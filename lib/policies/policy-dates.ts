@@ -86,7 +86,10 @@ export type PolicyDate = {
    * (premium-page-missing.ts partialCopy): the date may be on a page not on file, so it is never "not printed" (TE2 round 93 #5). */
   pagesOnFile?: { have: number[]; total: number };
   /** State "ended": the sentences the insurer's page prints, and whether they say it matured (TE2 round 107 #2). */
-  endedPrinted?: { sentences: string[]; matured: boolean; cancelled?: boolean; surrendered?: boolean; lapsed?: boolean; documentId: string };
+  endedPrinted?: { sentences: string[]; matured: boolean; cancelled?: boolean; surrendered?: boolean; lapsed?: boolean; /** The insurer ended it before the end date its schedule prints: only the letter is quoted. */ early?: boolean; documentId: string };
+  /** This person's cover ends or has ended by the insurer's letter while the policy goes on for others
+   * (person-end-dates.ts). With state "ended" it is never `endedPrinted`: the policy itself has not ended. */
+  personEnd?: import("@/lib/policies/person-end-words").PersonEnd;
   /** Days from today to endsOn (negative once it has passed). */
   daysLeft: number | null;
   startedOn: string | null;
@@ -96,7 +99,8 @@ export type PolicyDate = {
   renewal: { paidOn: string | null; paidText: string | null; until: string | null; untilText: string | null; documentId: string | null } | null;
   /** A renewal notice or statement of the same policy on file printing the period that follows endsOn (TE2 round 57 #1:
    * "Cover until 28 Feb 2027" while the renewal printing 1 Mar 2027 to 29 Feb 2028 was on file). */
-  nextTerm?: { from: string; fromText: string; until: string; untilText: string; documentId: string };
+  nextTerm?: { from: string; fromText: string; until: string; untilText: string; documentId: string;
+    /** The day that notice asks to be paid by, on Home only (renewal-pay-by.ts). */ payByText?: string };
   /** Set when one of its documents prints more than one of the person's policies: "I didn't renew it" is not offered. */
   severalPolicies?: boolean;
   /** Set when the policy's printed term, from its first start to its last end, is a short one (a single trip): once it has
@@ -288,7 +292,11 @@ export function policyDates(contract: DatedContract, covers: DatedCover[], payme
 /** The household's list: policies needing proof of renewal first, then the soonest end, then those printing no date, then
  * those the household said it did not renew. */
 export function householdPolicyDates(contracts: DatedContract[], covers: DatedCover[], payments: PaymentRecord[], today: number, notRenewed?: ReadonlySet<string>): PolicyDate[] {
-  const rank: Record<PolicyDateState, number> = { renewal_due: 0, ends_soon: 1, until: 2, renewed: 2, no_date: 3, not_renewed: 4, ended: 4 };
   return contracts.map((c) => policyDates(c, covers, payments, today, notRenewed))
-    .sort((a, b) => rank[a.state] - rank[b.state] || (a.endsOn ?? "9999").localeCompare(b.endsOn ?? "9999") || a.name.localeCompare(b.name));
+    .sort(inDateOrder);
+}
+const STATE_RANK: Record<PolicyDateState, number> = { renewal_due: 0, ends_soon: 1, until: 2, renewed: 2, no_date: 3, not_renewed: 4, ended: 4 };
+/** What needs an answer first, then by end date; what is over, last. */
+export function inDateOrder(a: PolicyDate, b: PolicyDate): number {
+  return STATE_RANK[a.state] - STATE_RANK[b.state] || (a.endsOn ?? "9999").localeCompare(b.endsOn ?? "9999") || a.name.localeCompare(b.name);
 }

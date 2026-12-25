@@ -3,7 +3,8 @@ import { withoutSetPasswordPass } from "@/lib/auth/set-password-pass";
 import { safeInviteNext } from "@/lib/auth/invite-return";
 import { sameSitePath } from "@/lib/auth/same-site-path";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { LINK_NOT_SENT_MESSAGE, confirmLinkSent } from "@/lib/auth/confirm-link";
+import { LINK_NOT_SENT_MESSAGE, LINK_SENT_EARLIER_MESSAGE, NEW_LINK_SENT_MESSAGE, isEmailNotConfirmed } from "@/lib/auth/confirm-link";
+import { sendConfirmLink } from "@/lib/auth/send-link";
 import { ensureDefaultHousehold } from "@/lib/household/repo";
 import { CONFIRM_EMAIL_MESSAGE, SIGNUP_CLOSED_MESSAGE, SignupClosedError } from "@/lib/auth/signup-gate";
 import { clientKey } from "@/lib/http/rate-limit";
@@ -49,6 +50,17 @@ export async function POST(request: Request) {
 
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+  // The right password, but the emailed link was never opened or has expired. "Incorrect email or password" left that
+  // person with no way in and no way to a new link; signing in now sends one.
+  if (isEmailNotConfirmed(error)) {
+    const inviteNext = safeInviteNext(next);
+    const carry = inviteNext ? `?next=${encodeURIComponent(inviteNext)}` : "";
+    const sent = await sendConfirmLink(() => supabase.auth.resend({ type: "signup", email, options: { emailRedirectTo: `${new URL(request.url).origin}/api/auth/callback${carry}` } }));
+    if (nativeForm) return backToLogin(sent === "sent" ? "new_link_sent" : sent === "earlier" ? "link_sent_earlier" : "confirm_email_failed");
+    return sent === "failed"
+      ? NextResponse.json({ error: LINK_NOT_SENT_MESSAGE }, { status: 503 })
+      : NextResponse.json({ error: sent === "sent" ? NEW_LINK_SENT_MESSAGE : LINK_SENT_EARLIER_MESSAGE, reasonCode: "CONFIRM_EMAIL_SENT" }, { status: 403 });
+  }
   if (error || !data.user) {
     // One generic message for "no such account" and "wrong password" alike
     // -- distinguishing them would let an attacker enumerate registered
@@ -75,21 +87,31 @@ export async function POST(request: Request) {
   } catch (e) {
     // Invite-only sign-up (lib/auth/signup-gate.ts): an account with no household gets no session unless it is invited
     // and its address is proven. An invited person is emailed a link that proves it (app/api/auth/callback).
-    if (!(e instanceof SignupClosedError)) throw e;
-    await supabase.auth.signOut().catch(() => {});
+    if (!(e instanceof SignupClosedError)) {
+      // The page's script says "Please try again" by itself; a form sent before it loaded would land on a bare error page.
+      if (!nativeForm) throw e;
+      console.error("[auth] signed in, but the household could not be opened", e);
+      await supabase.auth.signOut({ scope: "local" }).catch(() => {});
+      return backToLogin("try_again");
+    }
     if (e.reason === "unproven") {
       const origin = new URL(request.url).origin;
       // Signing in from an invitation link: the emailed link comes back to its join page (lib/auth/invite-return.ts).
       const inviteNext = safeInviteNext(next);
       const carry = inviteNext ? `?next=${encodeURIComponent(inviteNext)}` : "";
-      const sent = await confirmLinkSent(supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: `${origin}/api/auth/callback${carry}`, shouldCreateUser: false } }));
-      if (!sent) {
+      // Signing out also drops this browser's half of a link sent moments ago, so it happens inside: a refused email puts it back.
+      const sent = await sendConfirmLink(async () => {
+        await supabase.auth.signOut().catch(() => {});
+        return supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: `${origin}/api/auth/callback${carry}`, shouldCreateUser: false } });
+      });
+      if (sent === "failed") {
         if (nativeForm) return backToLogin("confirm_email_failed");
         return NextResponse.json({ error: LINK_NOT_SENT_MESSAGE }, { status: 503 });
       }
       if (nativeForm) return backToLogin("confirm_email");
-      return NextResponse.json({ error: CONFIRM_EMAIL_MESSAGE }, { status: 403 });
+      return NextResponse.json({ error: CONFIRM_EMAIL_MESSAGE, reasonCode: "CONFIRM_EMAIL_SENT" }, { status: 403 });
     }
+    await supabase.auth.signOut().catch(() => {});
     if (nativeForm) return backToLogin("invite_only");
     return NextResponse.json({ error: SIGNUP_CLOSED_MESSAGE }, { status: 403 });
   }

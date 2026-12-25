@@ -137,6 +137,8 @@ export async function ensureDefaultHousehold(
     // Two requests at the same moment (two tabs, a double sign-in) both found no household and each made one, so the
     // person had two (Test engineer, PR 1433: 5 of 6 tries). They now take turns, per person: the lock is held until
     // this transaction ends, and the second one looks again and finds the first one's household.
+    // The wait has an end, so a stuck first request can't hold up the others and their connections for good.
+    await client.query(`set local lock_timeout = '15s'`);
     await client.query(`select pg_advisory_xact_lock(hashtextextended('ensure-default-household:' || $1::text, 0))`, [userId]);
     const madeMeanwhile = await current();
     if (madeMeanwhile) return madeMeanwhile;

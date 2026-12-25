@@ -6,6 +6,7 @@ import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { formatMoney } from "@/lib/format/currency";
 import type { LifeStages, LifePolicy, LifeStage, LifeValue } from "@/lib/policies/life-stages";
+import { personEndLine, personEndNotShown } from "@/lib/policies/person-end-words";
 import { endedWords } from "@/lib/policies/ended-card-line";
 import { onlyPagesOnFile } from "@/lib/policies/premium-page-missing";
 import { shownInsurer } from "@/lib/policies/insurer-name";
@@ -21,7 +22,7 @@ import { datedCoverWords, timelineHow, timelineWorthDrawing } from "@/lib/polici
  * one. Nothing is added up or worked out. Members may view it. */
 /** A coming maturity printed only on the insurer's notice (lib/policies/maturity-notice.ts): its date and its own payout lines. */
 type Maturing = { name: string | null; insurer: string | null; on: string; onText: string; payout: string[] };
-type Payload = LifeStages & { member: { id: string; name: string | null } | null; maturing?: Maturing[]; babyAge?: string; onFile?: number; reading?: number; error?: string };
+type Payload = LifeStages & { member: { id: string; name: string | null } | null; maturing?: Maturing[]; babyAge?: string; onFile?: number; reading?: number; saidDied?: boolean; error?: string };
 
 const DAY = 86_400_000;
 const dayMs = (iso: string) => Date.parse(`${iso}T00:00:00Z`);
@@ -89,9 +90,10 @@ function Body({ data }: { data: Payload }) {
     </div>)}
     {!!notRenewedNames.length && <p className="muted">Not shown: {listOfNames(notRenewedNames)}, which the household said wasn&rsquo;t renewed.</p>}
     {/* The insurer's own page says it ended or matured (TE2 round 107 #2). */}
-    {(data.ended ?? []).map((e) => <p key={e.name} className="muted" data-testid="life-ended">Not shown: {e.name}, which the insurer&rsquo;s letter says {endedWords(e.kind ?? (e.matured ? "matured" : "ended"))}.</p>)}
+    {(data.ended ?? []).map((e) => <p key={e.name} className="muted" data-testid="life-ended">{e.personEnd ? personEndNotShown(e.name, e.personEnd) : <>Not shown: {e.name}, which the insurer&rsquo;s letter says {endedWords(e.kind ?? (e.matured ? "matured" : "ended"))}.</>}</p>)}
     {!!endedNames.length && <p className="muted">Not shown: {listOfNames(endedNames)}, which the household said {endedNames.length === 1 ? "has" : "have"} ended.</p>}
-    {data.age == null && !!policies.length && <p className="muted">Add {data.member!.name ? `${data.member!.name}’s` : "a"} date of birth in <Link href="/family">Family</Link> to see ages here.</p>}
+    {data.saidDied && !!policies.length && <p className="muted" data-testid="life-said-died">A letter on file says {data.member!.name ?? "this person"} has died, so no ages or timeline are shown.</p>}
+    {data.age == null && !data.saidDied && !!policies.length && <p className="muted">Add {data.member!.name ? `${data.member!.name}’s` : "a"} date of birth in <Link href="/family">Family</Link> to see ages here.</p>}
     {/* Several fold to one line, their names open on a tap (DC 15 Dec: "UI still looks very cluttered"); one stays a line. */}
     {/* With nothing else to show, the empty card below names them once (TE2 round 61 #5). */}
     {!!policies.length && noDates.length === 1 && <p className="muted">No end, premium or maturity date was found in {listOfNames(noDates)}, so it isn’t shown below.{missingPages}</p>}
@@ -108,6 +110,7 @@ function Body({ data }: { data: Payload }) {
       </li>)}</ul>
     </section>}
     {!policies.length ? maturing.length ? null : <section className="section"><div className="empty-card">{noDates.length ? <>No end, premium or maturity date was found in {listOfNames(noDates)}.{missingPages}</> : data.reading ? <span data-testid="life-still-reading">{namedAbove ? moreBeingReadLine(data.member!.name ?? "this person", data.reading) : readingDatesLine(data.member!.name ?? "This person", data.reading)}</span> : namedAbove ? <>No other policies to show for {data.member!.name ?? "this person"}.</> : data.onFile ? <span data-testid="life-read-no-dates">{readButNoDatesLine(data.member!.name ?? "This person", data.onFile)}</span> : unread ? <UnreadUploadsLine count={unread} member={role === "member"}/> : role === null || unread === undefined ? <>No policies on file for {data.member!.name ?? "this person"} yet.</> : role === "member" ? <>No policies on file for {data.member!.name ?? "this person"} yet. The household owner can upload a policy schedule, and its dates show here.</> : <>No policies on file for {data.member!.name ?? "this person"} yet. <Link href="/policies">Upload a policy schedule</Link> to see its dates here.</>}</div></section> : <>
+      {data.saidDied ? null : <>
       {/* Bars that all end within two years are slivers on a ten-year scale; the cards below give each date (TE2 round 81 #2). */}
       {(!anyDate || timelineWorthDrawing(policies, Date.now())) && <section className="section life-section" aria-labelledby="life-timeline-title">
         <h2 id="life-timeline-title">Timeline</h2>
@@ -131,6 +134,7 @@ function Body({ data }: { data: Payload }) {
         {!!periodOnly.length && <p className="muted" data-testid="life-period-only">{listOfNames(periodOnly)}: cover is for a year or less at a time, so {periodOnly.length === 1 ? "it isn’t" : "they aren’t"} placed in a stage.</p>}
         {!!stages[0]?.endNotPrinted.length && <p className="muted">End date not printed: {listOfNames(stages[0].endNotPrinted)}. {stages[0].endNotPrinted.length === 1 ? "It isn’t" : "They aren’t"} counted as ending in any stage.</p>}
       </section>}
+      </>}
       <section className="section life-section" aria-labelledby="life-policies-title">
         <h2 id="life-policies-title">{policies.length > 1 ? "Each policy" : "Policy dates"}</h2>
         <ul className="life-policies">{policies.map((p) => <PolicyCard key={p.key} p={p} />)}</ul>
@@ -193,6 +197,10 @@ function PolicyCard({ p }: { p: LifePolicy }) {
       {(p.premiumsEnd || p.premiumTerm || (!p.endsOn && !p.lapsed)) && <div><dt>Premiums</dt><dd>{p.premiumsEnd ? `Stop ${p.premiumsEnd.onText}${p.premiumsEnd.age ? ` (age ${p.premiumsEnd.age})` : ""}` : p.premiumTerm ? termWords(p.premiumTerm) : p.paidOnce ? "Paid once" : "End not printed"}</dd></div>}
       {p.matures && <div><dt>Matures</dt><dd>{p.matures.onText}{p.matures.age ? ` (age ${p.matures.age})` : ""}</dd></div>}
     </dl>
+    {!!p.maturityNotice?.length && <div data-testid="life-maturity-notice"><p>The insurer&rsquo;s maturity notice says:</p><ul className="muted">{p.maturityNotice.map((line) => <li key={line}>&ldquo;{line}&rdquo;</li>)}</ul></div>}
+    {p.personEnd && <p data-testid="life-person-end">{personEndLine(p.personEnd, p.endsOn)}</p>}
+    {/* Where this person's cover stops by age, in the document's own words (TE2 round 156 #5). */}
+    {p.ageLimit && <p data-testid="life-age-limit">Also printed: &ldquo;{p.ageLimit}&rdquo;</p>}
     {!!p.values.length && <details className="life-values"><summary>Values the documents print ({p.values.length})</summary><div className="life-table-wrap"><table className="life-table values">
       <thead><tr><th scope="col">At</th><th scope="col">What</th><th scope="col">Amount</th><th scope="col">Source</th></tr></thead>
       <tbody>{p.values.map((v, i) => <tr key={i}><th scope="row">{atWords(v)}</th><td data-label="What">{v.benefit}</td>

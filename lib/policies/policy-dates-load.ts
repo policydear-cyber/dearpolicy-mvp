@@ -7,8 +7,10 @@ import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { loadPolicyInventory } from "@/lib/policies/inventory";
 import { singaporeDay } from "@/lib/benefit-table/dates";
-import { dayOf, dayText, householdPolicyDates, printedProductName, renewalPapersOf, sharingDocuments, type DatedCover, type PaymentRecord, type PolicyDate } from "@/lib/policies/policy-dates";
+import { inDateOrder, dayOf, dayText, householdPolicyDates, printedProductName, renewalPapersOf, sharingDocuments, type DatedCover, type PaymentRecord, type PolicyDate } from "@/lib/policies/policy-dates";
 import { documentName, normalizedIdentifier } from "@/lib/policies/document-name";
+import { applyPersonEnds } from "@/lib/policies/person-end-dates";
+import { letterDay, printedEarlyEnd } from "@/lib/policies/early-policy-end";
 import { personCoverEnds, personEndedDocumentIds, type PersonCoverEnd } from "@/lib/policies/person-cover-end";
 import { lapseNoticesFor } from "@/lib/policies/lapse-notice";
 import { namesToldApart } from "@/lib/policies/same-name";
@@ -23,6 +25,9 @@ import { referenceRoles } from "@/lib/policies/inventory";
 import { notRenewedKey, notRenewedReady, notRenewedRows } from "@/lib/policies/not-renewed";
 import { inForceDocumentIds, inForceForDates, withoutEarlierSchedules } from "@/lib/policies/renewed-earlier";
 
+/** What an insurer's letter is filed as. */
+const EARLY_END_ROLES = ["other", "insurer_letter"];
+
 /** One person's policy dates from stored documents, readings, premium records and the household's "I didn't renew it"
  * answers (lib/policies/policy-dates.ts). No model call. `member` null: the household's first person. */
 /** The page's key for a policy: a hash of its inventory key, so a policy number never travels as an id (and the ID-number
@@ -31,7 +36,7 @@ export const pageKey = (contractKey: string) => createHash("sha256").update(cont
 type TablePerson = { covers: PersonCover[]; rows: TableRow[] };
 export async function loadPolicyDates(accountId: string, memberId: string | null, opts: { /** Only this person's own papers: no end carried from a co-insured person (the carry itself reads the other person this way). */ ownOnly?: boolean } = {}): Promise<{ memberId: string | null; policies: PolicyDate[]; /** Policies left out because every document is still being read. */ reading?: number; answersReady: boolean; contractKeys: Map<string, string>;
   /** The person's own benefit-table covers and rows, when the table is live (the Life stages page reads these too). */
-  table: TablePerson | null; /** A not-yet-started renewal's document -> the schedule in force (inForceForDates). */ inForceDoc?: Map<string, string>; name: string | null; displayName: string | null; dateOfBirth: string | null }> {
+  table: TablePerson | null; /** A not-yet-started renewal's document -> the schedule in force (inForceForDates). */ inForceDoc?: Map<string, string>; name: string | null; displayName: string | null; /** Who the person is to the household, as stored. */ relationship?: string | null; dateOfBirth: string | null }> {
   const people = (await query<{ id: string; display_name: string; preferred_name: string | null; relationship: string; date_of_birth: string | null }>(
     `SELECT id,display_name,preferred_name,relationship,date_of_birth::text AS date_of_birth FROM family_members WHERE account_id=$1 AND ${activePredicate()} ORDER BY created_at`, [accountId])).rows;
   const member = people.find((p) => p.id === memberId) ?? (memberId ? undefined : people[0]);
@@ -104,13 +109,15 @@ export async function loadPolicyDates(accountId: string, memberId: string | null
   const endPassed = (p: (typeof dated)[number]) => p.state === "renewal_due" || p.state === "not_renewed";
   const numbersOf = (c: (typeof contracts)[number] | undefined) => new Set((c?.documents ?? []).map((d) => normalizedIdentifier(d.policy_number)).filter((n): n is string => !!n && n.length >= 5));
   const allNumbers = contracts.map(numbersOf);
+  type EndRow = { id: string; policy_number: string | null; document_role: string | null; insurer: string | null; product_name: string | null; family: string[]; page_number: number; text: string };
+  let endRows: EndRow[] = [];
   if (passed.length) {
-    const rows = (await query<{ id: string; policy_number: string | null; document_role: string | null; page_number: number; text: string }>(
-      `SELECT d.id::text AS id,d.policy_number,d.document_role,pg.page_number,pg.text FROM policies d JOIN policy_pages pg ON pg.policy_id=d.id AND pg.account_id=d.account_id
+    const rows = endRows = (await query<EndRow>(
+      `SELECT d.id::text AS id,d.policy_number,d.document_role,d.insurer,d.product_name,ARRAY(SELECT f.display_name::text FROM family_members f WHERE f.account_id=d.account_id) AS family,pg.page_number,pg.text FROM policies d JOIN policy_pages pg ON pg.policy_id=d.id AND pg.account_id=d.account_id
         WHERE d.account_id=$1 AND ${activePredicate("d")} AND d.processing_status='ready' AND d.superseded_at IS NULL
           AND (d.family_member_id=$2 OR EXISTS (SELECT 1 FROM policy_members pm WHERE pm.policy_id=d.id AND pm.account_id=d.account_id AND pm.family_member_id=$2))
           AND d.id IN (SELECT policy_id FROM policy_pages WHERE account_id=$1 AND text ~* $3)
-        ORDER BY d.id,pg.page_number`, [accountId, member.id, PRINTED_END_SQL]).catch(() => ({ rows: [] as { id: string; policy_number: string | null; document_role: string | null; page_number: number; text: string }[] }))).rows;
+        ORDER BY d.id,pg.page_number`, [accountId, member.id, PRINTED_END_SQL]).catch(() => ({ rows: [] as EndRow[] }))).rows;
     for (const p of passed) {
       const own = numbersOf(contracts.find((c) => c.id === contractKeys.get(p.key)));
       const ids = [...new Set(rows.map((r) => r.id))].filter((id) => {
@@ -137,6 +144,40 @@ export async function loadPolicyDates(accountId: string, memberId: string | null
         p.state = "ended"; p.endedPrinted = { ...end, documentId: id };
         break;
       }
+    }
+  }
+  // A letter saying the policy ended on a day that has come, before the end date its schedule prints: it paid the claim it
+  // was for (TE2 round 158). Only a letter read whole (early-policy-end.ts), of a policy known to have started by that day,
+  // and nothing else of the policy may be dated after it or say that it runs on (Critic on #1474).
+  for (const p of dated.filter((x) => !x.severalPolicies && x.state !== "ended")) {
+    const started = printedDay((p.startedOn ?? "").slice(0, 10)), own = numbersOf(contracts.find((c) => c.id === contractKeys.get(p.key)));
+    if (started == null) continue;
+    // The policy's own names, from its schedule or certificate: a rider's letter carries the same number.
+    const products = [...new Set([p.name, ...inventory.documents.filter((d) => p.documentIds.includes(d.id) && !EARLY_END_ROLES.includes(d.document_role ?? "") && d.document_role !== "endorsement").map((d) => d.product_name ?? "")])].filter((n) => n.trim());
+    for (const id of new Set(endRows.map((r) => r.id))) {
+      const mine = endRows.filter((r) => r.id === id), number = normalizedIdentifier(mine[0].policy_number);
+      if (!EARLY_END_ROLES.includes(mine[0].document_role ?? "") || !number || number.length < 5 || !own.has(number) || allNumbers.filter((set) => set.has(number)).length !== 1) continue;
+      const end = printedEarlyEnd(mine.map((r) => ({ text: r.text ?? "" })), { number: mine[0].policy_number, insurer: mine[0].insurer, products, people: mine[0].family });
+      if (!end || end.day < started || !maturityDayCame(end.on, today)) continue;
+      const after = (iso: string | null | undefined) => { const d = iso ? printedDay(iso.slice(0, 10)) : null; return d != null && d > end.day; };
+      const same = (n: string | null | undefined) => normalizedIdentifier(n ?? null) === number;
+      if (payments.some((r) => (same(r.policy_number) || p.documentIds.includes(r.policy_id ?? "") || p.documentIds.includes(r.source_document_id ?? "")) && (after(r.payment_date) || after(r.period_start)))) continue;
+      const others = (await query<{ id: string; policy_number: string | null; document_role: string | null; effective_date: string | null; text: string | null }>(
+        `SELECT d.id::text AS id,d.policy_number,d.document_role,d.effective_date::text AS effective_date,pg.text FROM policies d LEFT JOIN policy_pages pg ON pg.policy_id=d.id AND pg.account_id=d.account_id
+          WHERE d.account_id=$1 AND ${activePredicate("d")} AND d.superseded_at IS NULL AND d.id::text<>$2 AND (d.policy_number IS NOT NULL OR d.id::text=ANY($3::text[])) ORDER BY d.id,pg.page_number`, [accountId, id, p.documentIds])).rows
+        .filter((d) => same(d.policy_number) || p.documentIds.includes(d.id));
+      if ([...new Set(others.map((d) => d.id))].some((other) => {
+        const pages = others.filter((d) => d.id === other), text = pages.map((d) => ({ text: d.text ?? "" }));
+        if (after(pages[0].effective_date)) return true;
+        if (![...EARLY_END_ROLES, "endorsement"].includes(pages[0].document_role ?? "")) return false;
+        const sent = letterDay(text);
+        if (sent != null && sent < end.day) return false;
+        // Any other letter of this policy, unless it is older or says the same, keeps it on: it may say the end was wrong
+        // in words no list holds ("Your policy has not ended.", "That letter was wrong."; Critic on #1474).
+        return !printedEarlyEnd(text, { number: pages[0].policy_number, insurer: mine[0].insurer, products, people: mine[0].family });
+      })) continue;
+      p.state = "ended"; p.endedPrinted = { sentences: [end.sentence], matured: false, early: true, documentId: id };
+      break;
     }
   }
   // The insurer's own notice that the policy lapsed or was terminated (a separate letter, standing: no later paper says it
@@ -259,8 +300,13 @@ export async function loadPolicyDates(accountId: string, memberId: string | null
     if (p.maturesOnEnd || !maturable(p)) continue;
     if (coverMaturesOn(maturing, p.documentIds, p.endsOn, dayOf)) p.maturesOnEnd = true;
   }
-  return { memberId: member.id, policies, reading, answersReady: await notRenewedReady(), contractKeys, table, inForceDoc: inForceDocumentIds(table?.covers, datedCovers),
-    name: member.preferred_name?.trim() || member.display_name, displayName: member.display_name, dateOfBirth: member.date_of_birth ?? null };
+  // Last, once the policy's own dates are settled: a letter that ends only this person's cover, while the policy goes on for
+  // the others (TE2 round 156 #1, #2). Never while reading another person's list for the carry above.
+  const name = member.preferred_name?.trim() || member.display_name;
+  const ends = opts.ownOnly || !policies.length ? new Map() : await personCoverEnds(accountId, today).catch(() => new Map());
+  const listed = ends.size ? applyPersonEnds(policies, ends, { id: member.id, name }, today).sort(inDateOrder) : policies;
+  return { memberId: member.id, policies: listed, reading, answersReady: await notRenewedReady(), contractKeys, table, inForceDoc: inForceDocumentIds(table?.covers, datedCovers),
+    name, displayName: member.display_name, relationship: member.relationship ?? null, dateOfBirth: member.date_of_birth ?? null };
 }
 
 /** The documents of a person's policies the household said it did not renew (still with no renewal evidence after that
@@ -287,7 +333,8 @@ export async function notRenewedByPerson(accountId: string): Promise<Map<string,
 export async function endedDocuments(accountId: string, memberId: string): Promise<{ ids: Set<string>; cancelled: Set<string>; surrendered?: Set<string>; lapsed?: Set<string>; matured?: Set<string>; ended?: Set<string> }> {
   if (!(await notRenewedRows(accountId, [memberId])).length && !(await printedEndMembers(accountId)).has(memberId)) return { ids: new Set(), cancelled: new Set() };
   const { policies } = await loadPolicyDates(accountId, memberId);
-  const gone = policies.filter((p) => p.state === "not_renewed" || p.state === "ended");
+  // Never one person's own end on a policy that goes on for others: its premium is still paid (person-end-dates.ts).
+  const gone = policies.filter((p) => (p.state === "not_renewed" || p.state === "ended") && !p.personEnd);
   // A surrender is said as one (TE2 round 144), a lapse notice as one, a cancellation as one.
   const printed = (kind: "cancelled" | "surrendered" | "lapsed") => new Set(gone.filter((p) => p.state === "ended" && p.endedPrinted?.cancelled
     && (p.endedPrinted.surrendered ? "surrendered" : p.endedPrinted.lapsed ? "lapsed" : "cancelled") === kind).flatMap((p) => p.documentIds));

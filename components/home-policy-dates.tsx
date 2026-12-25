@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import type { PolicyDate } from "@/lib/policies/policy-dates";
+import { personEndLine } from "@/lib/policies/person-end-words";
 import { undatedNames } from "@/lib/policies/undated-names";
 import { useHouseholdRole } from "@/components/household-role";
 
@@ -78,6 +79,7 @@ export function HomePolicyDates({ memberId, onChanged }: { memberId?: string | n
       : <li key={p.key} className={`home-date ${p.state}`} data-state={p.state}>
       <div className="home-date-head"><strong>{p.name}</strong><DateChip p={p} /></div>
       <DateLine p={p} owner={canAnswer} role={role} />
+      {p.personEnd && <p data-testid="home-date-person-end">{personEndLine(p.personEnd, p.endsOn)}</p>}
       {!!p.sooner.length && p.state !== "renewal_due" && p.state !== "not_renewed" && p.state !== "ended" && <small>{p.sooner.length === 1 ? "One cover ends sooner" : "Some covers end sooner"}: {p.sooner.map((s) => `${s.name} ${s.ended ? "was until" : "until"} ${s.endsText}${s.ended ? ", as printed" : ""}`).join("; ")}.</small>}
       {p.state === "renewal_due" && (canUpload || (canAnswer && !p.severalPolicies)) && <div className="home-date-actions">
         {canUpload && !p.maturesOnEnd && <Link href="/policies" className="button secondary compact" data-testid="home-dates-upload">{p.shortTerm ? "Upload the new certificate" : "Upload proof of renewal"}</Link>}
@@ -104,12 +106,13 @@ function DateChip({ p }: { p: PolicyDate }) {
   if (p.state === "no_date" && p.pagesOnFile) return <span className="home-date-chip unresolved" data-testid="home-date-pages-on-file">{pagesOnFileChip(p.pagesOnFile)}</span>;
   if (p.state === "no_date") return <span className="home-date-chip unresolved">End date not printed</span>;
   if (p.state === "not_renewed") return <span className="home-date-chip info">{p.maturesOnEnd ? "Matured" : p.shortTerm ? "Ended" : "Not renewed"}</span>;
-  if (p.state === "ended") return <span className="home-date-chip info" data-testid="home-date-ended">{p.endedPrinted?.matured ? "Matured" : p.endedPrinted?.lapsed ? "Lapsed" : p.endedPrinted?.surrendered ? "Surrendered" : p.endedPrinted?.cancelled ? "Cancelled" : "Ended"}</span>;
+  if (p.state === "ended") return <span className="home-date-chip info" data-testid="home-date-ended">{p.personEnd ? "Cover ended" : p.endedPrinted?.matured ? "Matured" : p.endedPrinted?.lapsed ? "Lapsed" : p.endedPrinted?.surrendered ? "Surrendered" : p.endedPrinted?.cancelled ? "Cancelled" : "Ended"}</span>;
   return null;
 }
 
 export function DateLine({ p, owner, role }: { p: PolicyDate; owner: boolean; role: "owner" | "member" | null }) {
-  if (p.state === "no_date") return null;
+  // One person's cover ended while the policy goes on: the letter's line under it says so, and nothing says the policy ended.
+  if (p.state === "no_date" || (p.state === "ended" && p.personEnd)) return null;
   // A plan whose last date is printed as its maturity date matures then, so it is asked whether it matured, never whether
   // it was renewed; it stays shown as cover until the household answers (DC 31 Oct; TE2 round 107 #3).
   if (p.state === "renewal_due" && p.maturesOnEnd) return <p>Its maturity date, <b>{p.endsText}</b>, has passed, as printed.</p>;
@@ -118,17 +121,17 @@ export function DateLine({ p, owner, role }: { p: PolicyDate; owner: boolean; ro
   if (p.state === "renewal_due" && p.shortTerm) return <p>Cover was for <b>{p.startedText}</b> to <b>{p.endsText}</b>, as printed.{role === "owner" ? " If it was extended, upload the new certificate or receipt." : role === "member" ? " If it was extended, the household owner can upload the new certificate or receipt." : null}</p>;
   if (p.state === "not_renewed" && p.shortTerm) return <p>{owner ? <>You said it has ended.</> : <>The household said it has ended.</>} Cover was until <b>{p.endsText}</b>, as printed, so it isn&rsquo;t shown as current cover.</p>;
   // A renewal notice on file is named, never taken as the renewal itself: only a payment shows it was renewed (Critic #1081).
-  if (p.state === "renewal_due" && p.nextTerm) return <p>Cover was until <b>{p.endsText}</b>, as printed. A renewal for <b>{p.nextTerm.fromText}</b> to <b>{p.nextTerm.untilText}</b> is on file.{role === "owner" ? " If you renewed it, upload the receipt." : role === "member" ? " If it was renewed, the household owner can upload the receipt." : null}</p>;
+  if (p.state === "renewal_due" && p.nextTerm) return <p>Cover was until <b>{p.endsText}</b>, as printed. A renewal for <b>{p.nextTerm.fromText}</b> to <b>{p.nextTerm.untilText}</b> is on file.{p.nextTerm.payByText ? <> It asks for payment by <b>{p.nextTerm.payByText}</b>.</> : null}{role === "owner" ? " If you renewed it, upload the receipt." : role === "member" ? " If it was renewed, the household owner can upload the receipt." : null}</p>;
   if (p.state === "renewal_due") return <p>Cover was until <b>{p.endsText}</b>, as printed.{role === "owner" ? " If you renewed it, upload the receipt, renewal notice or new schedule." : role === "member" ? " If it was renewed, the household owner can upload the receipt, renewal notice or new schedule." : null}</p>;
   // The insurer's own page says it ended or matured: quoted as printed, never the household's word (TE2 round 107 #2).
   // A cancelled policy's printed end date was never reached: only the letter is quoted (TE2 round 128).
   // So is a policy that prints no end date of its own (a maturity letter for it: TE2 on #1384 saw "Cover was until , as printed").
-  if (p.state === "ended" && (p.endedPrinted?.cancelled || !p.endsText)) return <p data-testid="home-date-ended-line">The insurer&rsquo;s letter says: &ldquo;{p.endedPrinted?.sentences.join(" ")}&rdquo; So it isn&rsquo;t shown as current cover.</p>;
+  if (p.state === "ended" && (p.endedPrinted?.cancelled || p.endedPrinted?.early || !p.endsText)) return <p data-testid="home-date-ended-line">The insurer&rsquo;s letter says: &ldquo;{p.endedPrinted?.sentences.join(" ")}&rdquo; So it isn&rsquo;t shown as current cover.</p>;
   if (p.state === "ended") return <p data-testid="home-date-ended-line">Cover was until <b>{p.endsText}</b>, as printed. The insurer&rsquo;s letter says: &ldquo;{p.endedPrinted?.sentences.join(" ")}&rdquo; So it isn&rsquo;t shown as current cover.</p>;
   if (p.state === "not_renewed") return <p>{owner ? <>You said you didn&rsquo;t renew it.</> : <>The household said it wasn&rsquo;t renewed.</>} Cover was until <b>{p.endsText}</b>, as printed, so it isn&rsquo;t shown as current cover.</p>;
   if (p.state === "renewed") return <p>Cover was until {p.endsText}. Renewed{p.renewal?.paidText ? <>: premium paid <b>{p.renewal.paidText}</b></> : null}{p.renewal?.untilText ? <> · cover until <b>{p.renewal.untilText}</b>, from the receipt</> : null}.</p>;
   const days = p.daysLeft ?? 0;
   // An endowment or savings plan whose last date is printed as its maturity date matures then (TE2 round 98 #2).
   if (p.maturesOnEnd) return <p>Matures on <b>{p.endsText}</b>, as printed{p.state === "ends_soon" ? (days === 0 ? " · today" : days === 1 ? " · tomorrow" : ` · in ${days} days`) : null}.</p>;
-  return <p>{p.startsText ? <>Cover from <b>{p.startsText}</b> until <b>{p.endsText}</b></> : <>Cover until <b>{p.endsText}</b></>}{/* Cover still to start: a count of days to its end reads as days to its start (TE2 round 153 #2). */}{p.state === "ends_soon" && !p.startsText ? (days === 0 ? " · ends today" : days === 1 ? " · tomorrow" : ` · in ${days} days`) : null}{p.nextTerm ? <> · renewal on file to <b>{p.nextTerm.untilText}</b></> : null}</p>;
+  return <p>{p.startsText ? <>Cover from <b>{p.startsText}</b> until <b>{p.endsText}</b></> : <>Cover until <b>{p.endsText}</b></>}{/* Cover still to start: a count of days to its end reads as days to its start (TE2 round 153 #2). */}{p.state === "ends_soon" && !p.startsText ? (days === 0 ? " · ends today" : days === 1 ? " · tomorrow" : ` · in ${days} days`) : null}{p.nextTerm?.payByText ? <>. The renewal notice asks for payment by <b>{p.nextTerm.payByText}</b>, for cover to <b>{p.nextTerm.untilText}</b>.</> : p.nextTerm ? <> · renewal notice for cover to <b>{p.nextTerm.untilText}</b></> : null}</p>;
 }

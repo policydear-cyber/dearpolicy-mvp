@@ -763,6 +763,12 @@ test("a premium a school, sponsor or union pays is named with that payer, never 
     assert.equal(premiumPayer("School Accident\nPremium: paid by the school.\n" + benefit), "school", benefit);
   // A payer outside the closed list is never guessed at.
   assert.equal(premiumPayer("Premium: paid by Riverside Academy Trust."), null);
+  // TE2 round 161 #3: the same statement the other way round, a whole sentence or none.
+  for (const [line, payer] of [["The school pays the premium.", "school"], ["Your employer pays the full premium", "employer"], ["The employer pays all premiums in full.", "employer"], ["The Trade Union has paid the premium.", "union"], ["The school pays for the premium.", "school"]] as const)
+    assert.equal(premiumPayer(`School Accident\nInsured pupil: Isla Moreno\nAccidental death: S$10,000\n${line}\nCall us with any question.`), payer, line);
+  for (const line of ["The school pays the premium for the first year.", "The school pays the premium\nfor the first year.", "The school pays half the premium.", "The school pays the premium and recovers it from parents.", "The school pays the premium.\nParents are billed each term.", "If you stay,\nthe school pays the premium.", "The school does not pay the premium.",
+    "The employer pays the premium. Dependants' premiums are paid by the member.", "The school pays the premium.\nThe employer pays the premium.", "Riverside Academy pays the premium.", "The school pays the premium.\nPremium for siblings: S$12 a month"])
+    assert.equal(premiumPayer(`School Accident\n${line}`), null, line);
   const none = { premium: null, premiumFrequency: null, premiumCurrency: null };
   const docs = new Map<string, TablePremiumDocument>([["sch", { insurer: "Harbour Mutual", lapsedOrEnded: false, employerPaid: true, payer: "school" }], ["grp", { insurer: "Meridian", lapsedOrEnded: false, employerPaid: true }]]);
   assert.deepEqual(unreadPremiumCovers([cover({ ...none, doc: "sch", product: "School Personal Accident" })], [], docs, new Set(), TODAY), [{ name: "School Personal Accident", why: "employer_paid", payer: "school" }]);

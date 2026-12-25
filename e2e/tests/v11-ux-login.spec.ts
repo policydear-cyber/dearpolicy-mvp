@@ -105,10 +105,11 @@ test.describe("sign-in works on the first click", () => {
   test("typed before the page finished loading: one click signs in", async ({ page, context }) => {
     hardenNavigation(page);
     await context.clearCookies();
-    // Hold back the page's scripts until the person has typed.
+    // Hold back the page's scripts until the person has typed (not its styles: the form isn't drawn without them, and this
+    // test then waited 30 s and typed late, testing nothing).
     let release!: () => void;
     const released = new Promise<void>((r) => { release = r; });
-    await page.route(/\/_next\/static\/chunks\//, async (route) => { await released; await route.continue(); });
+    await page.route(/\/_next\/static\/chunks\/.*\.js/, async (route) => { await released; await route.continue(); });
     await page.goto("/login?next=%2Fhousehold", { waitUntil: "commit" });
     const emailField = page.locator("#dp-email");
     const rendered = await emailField.waitFor({ state: "visible", timeout: 30_000 }).then(() => true).catch(() => false);

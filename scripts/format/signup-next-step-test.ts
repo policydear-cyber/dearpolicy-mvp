@@ -25,7 +25,7 @@ test("N3 someone joining by invitation is not told to upload their own first pol
   assert.match(form, /!inviteNext && emailOk && password\.length >= 8 \? <p id="su-ready-hint"/);
 });
 test("N4 the check-your-email notice says what follows the link: family and upload, or joining the household for an invited person", () => {
-  assert.match(form, /setNotice\(inviteNext \? "Check your email\. Open the link we sent to finish creating your account\. Then you join the household you were invited to\. Not there\? Check your spam folder, or sign up again with the right address\." : "Check your email\. Open the link we sent to finish creating your account\. Then add your family and upload your first policy\. Not there\? Check your spam folder, or sign up again with the right address\."\)/);
+  assert.match(form, /setNotice\(inviteNext \? "Check your email\. Open the link we sent to finish creating your account\. Then you join the household you were invited to\. Not there\? Check your spam folder, or sign up again with the right address\. If you already have an account with this email, sign in instead\." : "Check your email\. Open the link we sent to finish creating your account\. Then add your family and upload your first policy\. Not there\? Check your spam folder, or sign up again with the right address\. If you already have an account with this email, sign in instead\."\)/);
 });
 test("N5 the hint waits for a password the button accepts (8 characters)", () => {
   // The currency is waited for too, except from an invitation link, where the form has no such field.

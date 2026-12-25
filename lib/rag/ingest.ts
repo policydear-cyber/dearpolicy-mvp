@@ -29,7 +29,8 @@ import { factCheckExtraction, personPrinted } from "@/lib/documents/fact-check";
 import { nonPersonInsured } from "@/lib/documents/non-person-insured";
 import { PolicyExtractionSchema } from "@/lib/ai/extract-policy";
 import { normalizeCoverageCategory } from "@/lib/insurance";
-import { familyMembersForAccount, findFamilyMatchWithKind, householdNameMatches, onlyTheirWords, linkRelatedReferenceDocuments, preferHouseholdMatch, printedCurrencyCode, syncInsuredPersonToMember } from "@/lib/policies/linking";
+import { insuredIsAnother } from "@/lib/policies/insured-is-another";
+import { familyMembersForAccount, findFamilyMatchWithKind, householdNameMatches, namedOnlyThrough, onlyTheirWords, linkRelatedReferenceDocuments, preferHouseholdMatch, printedCurrencyCode, syncInsuredPersonToMember } from "@/lib/policies/linking";
 import { runPolicyQuarantineGate } from "@/lib/policies/quarantine/store";
 import { recordErrorEvent, recordEvent } from "@/lib/telemetry";
 import { resolveCorrelationId } from "@/lib/telemetry/correlation";
@@ -1294,7 +1295,11 @@ export async function processPolicy(args: ProcessPolicyArgs) {
       // Never when the printed name may be someone else in the household: every word of it is one of another member's
       // own (a given name alone, uploaded to one member's profile, when another member carries that given name; TE #561).
       if (!match && args.linkUploadMember && extraction.personalCoverageConfirmed && extraction.insuredPeople.length === 1 && !dismissed.has(nameKey(person.name))
-        && !family.some((member) => member.id !== args.familyMemberId && onlyTheirWords(person.name, member))) {
+        && !family.some((member) => member.id !== args.familyMemberId && onlyTheirWords(person.name, member))
+        // Nor when the insured's name only mentions them ("B/O Mei Tan", "Aiman bin Ahmad Faizal").
+        && !namedOnlyThrough(person.name, family.find((member) => member.id === args.familyMemberId))
+        // Nor when the document prints that chosen person as its employer, policyholder or payer: the insured is someone else.
+        && !insuredIsAnother(evidencePages.map((p) => p.text).join("\n"), person.name, family.find((member) => member.id === args.familyMemberId))) {
         match = family.find((member) => member.id === args.familyMemberId) ?? null;
         if (match) { link = { source: "upload_hint", confidence: 0.70 }; uploadProfileLinks.push(`${person.name} (linked to ${match.display_name}, the profile it was uploaded to)`); }
       }
