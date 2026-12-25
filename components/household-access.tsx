@@ -22,6 +22,7 @@ export function HouseholdAccess() {
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [status, setStatus] = useState("");
+  const [statusBad, setStatusBad] = useState(false);
   const [confirmMemberId, setConfirmMemberId] = useState<string | null>(null);
   const [confirmInvitationId, setConfirmInvitationId] = useState<string | null>(null);
   const [confirmTransferId, setConfirmTransferId] = useState<string | null>(null);
@@ -66,6 +67,7 @@ export function HouseholdAccess() {
     const response = await send(`/api/household/members/${member.userId}`, { method: "DELETE" });
     const payload = await response.json().catch(() => ({}));
     const isSelf = member.userId === callerUserId;
+    setStatusBad(!response.ok);
     setStatus(response.ok
       ? (isSelf ? "You left the household." : "Member removed.")
       : (customerMessage(payload.error, "Could not complete this action. Please try again in a moment.")));
@@ -131,6 +133,7 @@ export function HouseholdAccess() {
     setStatus("");
     const response = await send(`/api/household/invitations/${invitation.id}`, { method: "DELETE" });
     const payload = await response.json().catch(() => ({}));
+    setStatusBad(!response.ok);
     setStatus(response.ok ? `Invitation to ${invitation.email} revoked.` : (customerMessage(payload.error, "Could not revoke this invitation. Please try again in a moment.")));
     if (response.ok) await refresh();
   }
@@ -197,7 +200,7 @@ export function HouseholdAccess() {
             <div className="field"><label htmlFor="hh-invite-email">Email</label><input id="hh-invite-email" type="email" value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} placeholder="name@example.com" required /></div>
             <button className="button primary" type="submit" disabled={!inviteEmail.trim()}>Create invitation link</button>
           </form>
-          {inviteError && <div className="document-warning" style={{ marginTop: 12 }}>{inviteError}</div>}
+          {inviteError && <div className="upload-status error" role="alert" data-testid="invite-error">{inviteError}</div>}
           {inviteLink && (
             <div className="upload-status" style={{ marginTop: 12 }}>
               DearPolicy doesn&apos;t email this link. Copy it now and send it to them yourself, because it won&apos;t be shown again: <br />
@@ -230,7 +233,7 @@ export function HouseholdAccess() {
           )}
         </section>
       )}
-      {status && <div className="upload-status" role="status">{status}</div>}
+      {status && <div className={`upload-status${statusBad ? " error" : ""}`} role={statusBad ? "alert" : "status"} data-testid="access-status">{status}</div>}
     </>
   );
 }
