@@ -4,6 +4,7 @@
  *   DEARPOLICY_DISPOSABLE_DB=1 DATABASE_URL=postgres://... npm run coverage:paid-part-test */
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { NextRequest } from "next/server";
@@ -114,7 +115,7 @@ async function main() {
       const home = await (await dashboard(new NextRequest(`http://localhost/api/dashboard?familyMemberId=${member}`))).json() as { coverages: { category: string }[] };
       const page = async (k: string) => (await (await coverage(new NextRequest(`http://localhost/api/coverage?familyMemberId=${member}&category=${encodeURIComponent(k)}`))).json()) as { confirmed: { amount: string | null; notes: string | null }[]; verdict: string };
       const data = await (await list(new NextRequest("http://localhost/api/benefit-table"))).json() as BenefitTableData;
-      const printed = (await (await benefits(new NextRequest(`http://localhost/api/benefits?familyMemberId=${member}`))).json() as { benefits: { benefitName: string; pays: string; conditions: string[]; calculatedAgainst: { amount: string | null }[] }[] }).benefits;
+      const printed = (await (await benefits(new NextRequest(`http://localhost/api/benefits?familyMemberId=${member}`))).json() as { benefits: { benefitName: string; pays: string; conditions: string[]; paidClaim: string | null; calculatedAgainst: { amount: string | null }[] }[] }).benefits;
       return { printed, tile: (k: string) => JSON.stringify(home.coverages.find((c) => c.category === k)), ci: await page("Critical Illness"), death: await page("Death"), list: renderToStaticMarkup(createElement(BenefitTableCoverage, { data })).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ") };
     }
     try {
@@ -126,6 +127,9 @@ async function main() {
         assert.match(h.list, /S\$100,000 printed, but S\$70,000 is left after a paid claim/); assert.ok(h.list.includes(PAID) && h.list.includes(LEFT), h.list);
         const row = (n: string) => h.printed.find((b) => b.benefitName === n)!;
         assert.ok(row("Critical illness benefit").conditions.at(-1)?.includes(LEFT), JSON.stringify(h.printed)); assert.deepEqual(row("Death benefit").conditions, []);
+        // Beside the amount on the Schedule page, not only inside the closed "Source" part (TE2 round 179).
+        assert.ok(row("Critical illness benefit").paidClaim?.includes(LEFT)); assert.equal(row("Death benefit").paidClaim, null);
+        assert.match(readFileSync("app/schedule/page.tsx", "utf8"), /data-testid="schedule-paid-claim">\{benefit\.paidClaim\}/);
         assert.doesNotMatch(JSON.stringify(row("Heart attack").calculatedAgainst), /100,000/);
       });
       await test("paid out of the death sum, as the schedule prints: neither full sum is shown", async () => {

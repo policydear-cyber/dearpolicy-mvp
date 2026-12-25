@@ -15,6 +15,10 @@ import { dayOf, dayText } from "@/lib/policies/policy-dates";
 
 const DATE = PRINTED_DATE.replace(/^\(/, "(?<until>"), MONEY = String.raw`(?:\p{Sc}|[A-Z]{1,3}\p{Sc}|[A-Z]{3}\s?|RM\s?|Rp\.?\s?)\d[\d,]*(?:\.\d{1,2})?`;
 const YEARLY = String.raw`(?:annual|yearly|overall(?:\s+annual)?|policy[\s-]year)`, YEAR = String.raw`(?:\s+(?:for|in|of)\s+(?:this|the|your)\s+(?:current\s+)?policy\s+year)`;
+/** One benefit's own limit: "You have S$3,380.00 left for vet fees until 14/03/2027." (TE2 round 180). The letter is quoted
+ * whole, so it says which. Never money still to be paid, nor a limit that runs for life. */
+const NAMED = String.raw`(?:(?!(?:lifetime|premiums?|payments?|pay|loans?|instal\w*|arrears|the|your|a)\b)[\p{L}&/-]+\s+){1,5}`,
+  ONLY_NAMED = String.raw`(?:(?!(?:lifetime|premiums?|payments?|pay|loans?|instal\w*|arrears|the|your|a|until|till|to|if)\b)[\p{L}&/-]+)(?:\s+(?!(?:until|till|up|to|for|in|of|if|lifetime)\b)[\p{L}&/-]+){0,4}`;
 const LAST = String.raw`(?:,?\s+(?:until|till|up\s+to|to)\s+(?:the\s+)?${DATE})?`;
 const LEFT = [
   String.raw`(?:your|the)\s+remaining\s+${YEARLY}\s+limit${YEAR}?\s+(?:is|is\s+now)\s+${MONEY}${YEAR}?${LAST}`,
@@ -22,6 +26,12 @@ const LEFT = [
   String.raw`(?:you\s+(?:now\s+)?have|there\s+is)\s+${MONEY}\s+(?:left|remaining)\s+(?:of|on|in|under)\s+your\s+${YEARLY}\s+limit${YEAR}?${LAST}`,
   String.raw`${MONEY}\s+(?:of|on)\s+your\s+${YEARLY}\s+limit\s+(?:is\s+left|remains)${YEAR}?${LAST}`,
   String.raw`(?:remaining|balance)\s+${YEARLY}\s+limit${YEAR}?\s*:\s*${MONEY}${LAST}`,
+  String.raw`(?:your|the)\s+remaining\s+${NAMED}limit${YEAR}?\s+(?:is|is\s+now)\s+${MONEY}${YEAR}?${LAST}`,
+  String.raw`(?:your|the)\s+remaining\s+limit\s+for\s+${NAMED}(?:is|is\s+now)\s+${MONEY}${YEAR}?${LAST}`,
+  String.raw`(?:you\s+(?:now\s+|still\s+)?have|there\s+is)\s+${MONEY}\s+(?:left|remaining)\s+(?:for|of|on|in|under)\s+(?:your\s+|the\s+)?${NAMED}limit${YEAR}?${LAST}`,
+  String.raw`(?:you\s+(?:now\s+|still\s+)?have|there\s+is)\s+${MONEY}\s+(?:left|remaining)\s+for\s+(?:your\s+)?${ONLY_NAMED}${YEAR}?${LAST}`,
+  String.raw`you\s+have\s+(?:now\s+)?used\s+${MONEY}\s+of\s+(?:your|the)\s+${MONEY}\s+(?:${NAMED})?limit(?:\s+this\s+(?:policy\s+)?year|${YEAR})?${LAST}`,
+  String.raw`you\s+(?:now\s+|still\s+)?have\s+(?:\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:(?:${NAMED})?(?:visits?|sessions?|treatments?|consultations?)|(?!(?:working|calendar|business|full|more|free)\b)${NAMED}days?)\s+(?:left|remaining)(?:\s+this\s+(?:policy\s+)?year|${YEAR})?${LAST}`,
 ].map((s) => new RegExp(`^${s}[.]?$`, "iu"));
 /** Not yet a fact, or taken back. */
 const NOT_A_FACT = /\b(?:if|unless|once|estimat\w*|would|may|pending|proposed|for\s+example|illustrat\w*|in\s+error|by\s+mistake|disregard|ignore|appeal\w*|riders?)\b/iu;
@@ -31,7 +41,8 @@ export function limitLeftOf(pages: { text: string }[]): { words: string[]; until
   const body = letterBody(pages);
   if (!body || body.some((s) => NOT_A_FACT.test(s))) return null;
   const left = body.flatMap((s) => { const m = LEFT.map((re) => re.exec(s)).find(Boolean); return m ? [dayOf(m.groups?.until)] : []; });
-  return left.length === 1 ? { words: body, until: left[0] } : null;
+  // Two limits in one letter are both in the quote; two last days leave unknown when it is over.
+  return left.length && new Set(left).size === 1 ? { words: body, until: left[0] } : null;
 }
 
 type Cover = { coverKey: string; policyNumber: string | null; riderOf?: string | null; notInForce?: string | null; startDate: string | null; endDate: string | null; source: { documentId: string } };
