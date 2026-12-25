@@ -2326,7 +2326,8 @@ function inScale(doc: HouseholdDocument, pageText: string, rowAt: number, row: s
   // same schedule (PART_TITLE: "Section B", "Hospital benefits", "For your family") does not, where the table's own headings give a limit or
   // a sum insured, whatever its first column is called ("Event	Limit", "Plan	Limit"; Critic).
   const benefitTable = (head: string) => !/^\W*(?:(?:policy\s+)?year|age|funds?)\b/i.test(head) && (/^(?:benefits?|cover(?:age)?|items?|section|description|type\s+of\s+(?:benefit|cover))\b/i.test(head.trim()) || head.split("\t").slice(1).some((c) => /\b(?:limits?|sums?\s+(?:insured|assured)|maximum|benefits?|cover(?:age)?)\b/i.test(c)));
-  const ends = (line: string, head: string) => /^(?:(?:life|person)\s+)?(?:insured|assured|policyholder|member|name|policy(?:\s+(?:no\.?|number))?)(?:\s+(?:person|member|name))?\s*:\s*\S[^\t]{0,60}$/i.test(line.trim()) || TABLE_TITLE.test(line.trim()) && !rowLineOnly(line.trim()) && !(benefitTable(head) && PART_TITLE.test(line.trim()));
+  // "Dependant: Odell Castell", "Second policy: Harbour Hospital Plan": whose or which cover comes next.
+  const ends = (line: string, head: string) => (/^[A-Z][A-Za-z ./'-]{1,30}:\s*[A-Z\d][^\t]{0,60}$/.test(line.trim()) && !/^(?:notes?|units?|currency|section|part|table|schedule|figures|amounts|limits?|benefits?|cover)\b/i.test(line.trim())) || /^(?:(?:life|person)\s+)?(?:insured|assured|policyholder|member|name|policy(?:\s+(?:no\.?|number))?)(?:\s+(?:person|member|name))?\s*:\s*\S[^\t]{0,60}$/i.test(line.trim()) || TABLE_TITLE.test(line.trim()) && !rowLineOnly(line.trim()) && !(benefitTable(head) && PART_TITLE.test(line.trim()));
   // "Surgery: 5,000" straight under a note, or under other lines like it.
   if (cells.length < 2) {
     let i = at - 1;
