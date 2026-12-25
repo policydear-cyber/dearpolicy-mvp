@@ -13,7 +13,8 @@ const INCH = 914_400, MIN_WIDTH = 2.5 * INCH, MIN_HEIGHT = 0.8 * INCH;
 /** Unless it is a strip across the page (a table pasted in slices) or has the pixels of a whole page (a phone photo of
  * the schedule, shown two inches wide). */
 const STRIP = { width: 4 * INCH, height: 0.3 * INCH }, THUMBNAIL = { width: 1.5 * INCH, height: INCH, pixels: 900 };
-/** In a page header, where letterheads stand, only a picture that covers most of the page. */
+/** In a page header, where letterheads stand, only a picture that covers most of the page; as it is as often a border or a
+ * watermark behind the text, it is `slight` too. */
 const PAGE_WIDTH = 5 * INCH, PAGE_HEIGHT = 5 * INCH;
 const MIN_PIXELS = { width: 300, height: 80 };
 const MAX_DIMENSION = 2600; // as for an uploaded image (formats.ts)
@@ -46,7 +47,7 @@ export function docxShownPictures(documentXml: string, relsXml: string, header =
     const slight = !header && ((width >= STRIP.width && height >= STRIP.height) || (width >= THUMBNAIL.width && height >= THUMBNAIL.height));
     if (!large && !slight) return;
     const target = rels.get(id) ?? null, key = `${target ?? id}|${crop.join()}`;
-    if (!seen.has(key)) { seen.add(key); found.push(large ? { target, crop } : { target, crop, slight: true, strip: width >= STRIP.width }); }
+    if (!seen.has(key)) { seen.add(key); found.push(large && !header ? { target, crop } : { target, crop, slight: true, strip: width >= STRIP.width }); }
   };
   for (const m of shownXml(documentXml).matchAll(/<w:drawing\b[^>]*>([\s\S]*?)<\/w:drawing>|<v:shape\b([^>]*)>((?:(?!<w:drawing\b|<v:shape\b|<\/v:shape>)[\s\S])*)/g)) {
     if (m[1] === undefined) {

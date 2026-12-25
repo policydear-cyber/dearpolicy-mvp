@@ -132,6 +132,10 @@ async function main() {
     assert.equal(await withHeader("first", drawing("r9", 7, 9)), 0, "a leftover first-page header");
     assert.equal(await withHeader("first", drawing("r9", 7, 9), "<w:titlePg/>"), 1);
     assert.equal(await withHeader("even", drawing("r9", 7, 9)), 0);
+    const zip = await JSZip.loadAsync(Buffer.from(await docx(t(SAID) + `<w:sectPr><w:headerReference w:type="default" r:id="h1"/></w:sectPr>`, media, base + rel("h1", "header1.xml"))));
+    zip.file("word/header1.xml", `<w:hdr>${p(drawing("r9", 7, 9))}</w:hdr>`); zip.file("word/_rels/header1.xml.rels", `<Relationships>${rel("r9", "media/a.png")}</Relationships>`);
+    const border = await readDocx(new Uint8Array(await zip.generateAsync({ type: "nodebuffer" })));
+    assert.deepEqual(border.settle(border.pages.map((x) => (x.pageNumber > 1 ? { ...x, unreadable: true } : x))).map((x) => !!x.unreadable), [false, false], "a border or watermark behind the text is no page missed");
   });
   await test("L1 a locked Office file is said to be locked; an older one keeps its own words", () => {
     const ole = (name: string) => new Uint8Array(Buffer.concat([Buffer.from("d0cf11e0a1b11ae1", "hex"), Buffer.alloc(600), Buffer.from(name, "utf16le"), Buffer.alloc(400)]));
