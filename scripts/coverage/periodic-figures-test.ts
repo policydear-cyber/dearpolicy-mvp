@@ -61,14 +61,24 @@ async function readerTests() {
     ["Income Benefit RM4,000 paid every month until age 65", 4000, "month"], ["Hospital Cash Benefit: S$200 (daily)", 200, "day"],
     ["Hospital Cash Benefit S$200 for each day of hospitalisation", 200, "day"], ["Hospital Cash Benefit US$90 for every night in hospital", 90, "day"],
     ["Daily hospital cash benefit: S$150, max 500 days", 150, "day"], ["Temporary Total Disablement S$200 / wk", 200, "week"],
-    ["Weekly income: NZ$600", 600, "week"], ["Annual limit: S$150,000", 150000, "year"], ["Annual benefit limit (S$): 150,000", 150000, "year"],
+    ["Weekly income benefit: NZ$600", 600, "week"], ["Monthly benefit amount: S$3,500", 3500, "month"], ["Monthly benefit payable: S$3,500", 3500, "month"],
+    ["Daily room & board (S$): 450", 450, "day"], ["Rider\tMonthly disability income benefit: S$2,800", 2800, "month"], ["Annual limit: S$150,000", 150000, "year"], ["Annual benefit limit (S$): 150,000", 150000, "year"],
   ] as const) await test(`"${text}" prints ${want} beside its figure`, () => assert.equal(printedLinePeriod(text, amount), want));
   for (const [text, amount] of [
     ["Annual Travel Plan: S$500,000", 500000], ["Daily Protect Plan: S$100,000", 100000], ["Sum assured S$500,000 payable monthly", 500000],
     ["Death Benefit S$500,000 paid monthly over 10 years", 500000], ["Death S$500,000, payable yearly", 500000],
     ["Death Benefit S$500,000 (reviewed annually)", 500000], ["Yearly Renewable Term: S$500,000", 500000], ["Monthly statement: Death Benefit S$200,000", 200000],
     ["Death Benefit S$500,000 payable in monthly instalments", 500000], ["Annual Travel Accident Benefit: S$300,000", 300000],
-    ["Hospital cash S$3,000 for 30 days", 3000], ["Monthly income: 24 months; Death Benefit: S$100,000", 100000],
+    ["Hospital cash S$3,000 for 30 days", 3000],
+    // Critic on #1458: a product's name, a field run onto the line, a cap and the person's own salary are no income's period.
+    ["Monthly Saver Plan Death Benefit: S$100,000", 100000], ["Daily Protect Death Benefit: S$100,000", 100000], ["Payment mode: Monthly Death Benefit: S$100,000", 100000],
+    ["Frequency: Monthly  Death Benefit: S$100,000", 100000], ["Payment mode: Monthly Benefit: S$100,000", 100000], ["Billing Monthly Death Benefit (S$) 100,000", 100000],
+    ["Weekly income and death benefit: S$100,000", 100000], ["Accidental death on a day trip benefit: S$100,000", 100000], ["Loss on a night flight benefit: S$100,000", 100000],
+    ["Daily hospital cash benefit maximum: S$15,000", 15000], ["Daily cash benefit overall limit: S$15,000", 15000], ["Daily Cash lifetime maximum (S$) 15,000", 15000],
+    ["Monthly benefit maximum: S$360,000", 360000], ["Monthly benefit lifetime limit: S$360,000", 360000], ["Declared monthly income: S$8,000", 8000],
+    ["Last drawn monthly income (S$): 8,000", 8000], ["Your monthly income: S$8,000", 8000], ["Monthly income: S$8,000", 8000], ["Insured annual income: S$8,000", 8000],
+    ["Declared income (monthly): S$8,000", 8000], ["Declared income S$8,000 (monthly)", 8000], ["Basic salary S$8,000, paid monthly", 8000],
+    ["Annual and lifetime limit: S$150,000", 150000], ["Death Benefit S$100,000 payable monthly", 100000], ["Death S$100,000 (monthly)", 100000], ["Monthly income: 24 months; Death Benefit: S$100,000", 100000],
   ] as const) await test(`"${text}" still has no period`, () => assert.equal(printedLinePeriod(text, amount), null));
   await test("an income on a death cover is never shown as a sum, however its period is printed", () => {
     for (const text of ["Family Income Benefit S$2,000, payable monthly", "Income to family on death S$2,000 (monthly)", "Family monthly income: S$2,000"])

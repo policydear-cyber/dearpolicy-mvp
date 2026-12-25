@@ -91,23 +91,35 @@ const EVERY: [LinePeriod, string][] = [
   ["day", "(?:per|each|every|a)\\s+(?:day|night)|daily|nightly"], ["week", "(?:per|each|every|a)\\s+week|weekly"],
   ["month", "(?:per|each|every|a)\\s+(?:month|mth)|monthly|p\\.m\\."], ["year", "(?:per|each|every|a)\\s+(?:policy\\s+)?year|per\\s+annum|yearly|annually|annual|p\\.a\\."],
 ];
-// What a label's period is of: an income or a limit. "Annual Travel Plan: S$500,000" names a product, not a payment.
-const PAID_LABEL = EVERY.map(([p, w]) => [p, new RegExp(String.raw`(?:^|\s)(?:${w})\s+(?:[\p{L}&/-]+\s+){0,3}` + (p === "year" ? "(?:limits?|maximum|income)" : "(?:benefits?|income|cash|allowance|payouts?|pension|annuity|limits?|maximum)") + "$", "iu")] as const);
-const BRACKET_LABEL = EVERY.map(([p, w]) => [p, new RegExp(String.raw`\p{L}\s*\(\s*(?:${w})\s*\)$`, "iu")] as const);
+// The whole label in closed words: the period, then only words of an income or daily cash ("Monthly disability income
+// benefit"). A product's name, a second field run onto the line, a cap ("maximum", "lifetime limit"), a death benefit or the
+// person's own "monthly income" is no such label (Critic on #1458). A year only for a limit.
+const INCOME_WORD = "(?:hospital(?:i[sz]ation)?|cash|disability|income|family|room|(?:and|&)\\s+board|benefits?|allowance|payouts?|pension|annuity)";
+const PAID_LABEL = EVERY.map(([p, w]) => [p, new RegExp(p === "year" ? String.raw`^(?:${w})\s+(?:benefit\s+)?limit$` : String.raw`^(?:family\s+)?(?:${w})(?:\s+${INCOME_WORD})+(?:\s+(?:amount|payable))?$`, "iu")] as const);
+// "Monthly income: S$8,000" may be the person's salary: no period is read, so nothing is shown on an income cover.
+const OWN_INCOME = /^\S+\s+income$/iu;
+const BRACKET_LABEL = EVERY.map(([p, w]) => [p, new RegExp(String.raw`\b(?:benefits?|cash|allowance|payouts?|pension|annuity|limit)(?:\s+(?:amount|payable))?\s*\(\s*(?:${w})\s*\)$`, "iu")] as const);
 // Never a year after the figure: a sum "payable yearly" may be a premium's or an instalment's word.
 const PAID_AFTER = EVERY.filter(([p]) => p !== "year").map(([p, w]) => [p, new RegExp(String.raw`^\s*(?:\(\s*(?:payable\s+|paid\s+)?(?:${w})\s*\)|(?:,\s*)?(?:payable|paid)\s+(?:${w})(?=\s*(?:$|[.;]|(?:until|to|up\s+to)\s+age\s+\d)))`, "iu")] as const);
 const FOR_EACH_DAY = /^\s*for\s+(?:each|every)\s+(?:day|night)\b/iu;
 // A sum paid out in monthly parts is still a sum.
 const NAMES_THE_SUM = /\b(?:sum\s+(?:assured|insured)|lump\s+sum|instal?lments?)\b/iu;
+// What the person earns, printed beside the benefit, is never the cover's.
+const EARNINGS = /\b(?:salary|wages?|earnings?|earned|declared|drawn)\b/iu;
+const LUMP_WORD = /\b(?:death|life\s+cover|disablement|total\s+(?:and|&)\s+permanent|TPD|critical\s+illness)\b/iu;
+/** The words of the figure's own cell (after a line, a tab, a bar or a wide gap), without its colon and a bracket holding
+ * only the currency. */
+function cellLabel(before: string): string {
+  return before.replace(NO_LABEL_LEFT, "").replace(/\s*:$/u, "").replace(new RegExp(String.raw`\s*\(\s*${CODE}\s*\)$`, "u"), "").split(/[\n;|\t]|\s{2,}/u).pop()!.trim();
+}
 function periodBesideFigure(before: string, after: string): LinePeriod | null {
-  if (NAMES_THE_SUM.test(before + " " + after)) return null;
+  // "Death Benefit S$100,000 payable monthly" names no income: most often a sum paid out in parts, so it stays a sum.
+  if (NAMES_THE_SUM.test(before + " " + after) || EARNINGS.test(before) || (LUMP_WORD.test(before) && !/\bincome\b/iu.test(before))) return null;
   const found = new Set<LinePeriod>();
   if (FOR_EACH_DAY.test(after)) found.add("day");
   for (const [p, re] of PAID_AFTER) if (re.test(after)) found.add(p);
-  // The label with its own colon and a bracket holding only the currency taken off its end.
-  const row = before.split(/[\n;|]/).pop()!.replace(NO_LABEL_LEFT, "");
-  const label = row.replace(/\s*:$/u, "").replace(new RegExp(String.raw`\s*\(\s*${CODE}\s*\)$`, "u"), "").trim();
-  for (const [p, re] of PAID_LABEL) if (label !== before.trim() && re.test(label)) found.add(p);
+  const label = cellLabel(before);
+  for (const [p, re] of PAID_LABEL) if (label !== before.trim() && !OWN_INCOME.test(label) && re.test(label)) found.add(p);
   for (const [p, re] of BRACKET_LABEL) if (re.test(label)) found.add(p);
   return found.size === 1 ? [...found][0] : null;
 }
