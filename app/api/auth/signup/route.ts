@@ -94,6 +94,11 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: message }, { status: error.status && error.status < 500 ? error.status : 400 });
   }
 
+  // The address already has a confirmed account. With its "Confirm email" on, the auth service hides that: it answers with
+  // a made-up user (no identities, an id that is nobody's) and sends no email. No household is made for that id, and
+  // the answer stays the same as for a new address; the form's own line covers having an account already.
+  if (data.user && !data.session && data.user.identities?.length === 0) return NextResponse.json({ ok: true, needsEmailConfirmation: true });
+
   // A household must exist before the person can do anything in the app.
   // Creating it here (rather than waiting for first sign-in) means it also
   // exists under email-confirmation-required configurations, where no

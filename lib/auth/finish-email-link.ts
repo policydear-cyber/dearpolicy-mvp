@@ -29,7 +29,8 @@ export async function finishEmailLink(auth: LinkAuth, user: User, next: string, 
       beforeInviteOnlyCreate: async () => { proofTried = true; await secureFirstProof(auth); made = true; },
     });
   } catch (e) {
-    await auth.signOut().catch(() => {});
+    // This browser only: the same account may be setting up in another tab, and that one goes on.
+    await auth.signOut({ scope: "local" }).catch(() => {});
     if (e instanceof SignupClosedError) return "/login?error=invite_only";
     if (proofTried || (await currentSignupMode().catch(() => null))?.mode !== "open") return "/login?error=invalid_or_expired_link";
     throw e;

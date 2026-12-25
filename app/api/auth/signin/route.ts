@@ -3,7 +3,7 @@ import { withoutSetPasswordPass } from "@/lib/auth/set-password-pass";
 import { safeInviteNext } from "@/lib/auth/invite-return";
 import { sameSitePath } from "@/lib/auth/same-site-path";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { LINK_NOT_SENT_MESSAGE, confirmLinkSent } from "@/lib/auth/confirm-link";
+import { LINK_NOT_SENT_MESSAGE, NEW_LINK_SENT_MESSAGE, confirmLinkSent, isEmailNotConfirmed } from "@/lib/auth/confirm-link";
 import { ensureDefaultHousehold } from "@/lib/household/repo";
 import { CONFIRM_EMAIL_MESSAGE, SIGNUP_CLOSED_MESSAGE, SignupClosedError } from "@/lib/auth/signup-gate";
 import { clientKey } from "@/lib/http/rate-limit";
@@ -49,6 +49,17 @@ export async function POST(request: Request) {
 
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+  // The right password, but the emailed link was never opened or has expired. "Incorrect email or password" left that
+  // person with no way in and no way to a new link; signing in now sends one.
+  if (isEmailNotConfirmed(error)) {
+    const inviteNext = safeInviteNext(next);
+    const carry = inviteNext ? `?next=${encodeURIComponent(inviteNext)}` : "";
+    const sent = await confirmLinkSent(supabase.auth.resend({ type: "signup", email, options: { emailRedirectTo: `${new URL(request.url).origin}/api/auth/callback${carry}` } }));
+    if (nativeForm) return backToLogin(sent ? "new_link_sent" : "confirm_email_failed");
+    return sent
+      ? NextResponse.json({ error: NEW_LINK_SENT_MESSAGE, reasonCode: "CONFIRM_EMAIL_SENT" }, { status: 403 })
+      : NextResponse.json({ error: LINK_NOT_SENT_MESSAGE }, { status: 503 });
+  }
   if (error || !data.user) {
     // One generic message for "no such account" and "wrong password" alike
     // -- distinguishing them would let an attacker enumerate registered
@@ -88,7 +99,7 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: LINK_NOT_SENT_MESSAGE }, { status: 503 });
       }
       if (nativeForm) return backToLogin("confirm_email");
-      return NextResponse.json({ error: CONFIRM_EMAIL_MESSAGE }, { status: 403 });
+      return NextResponse.json({ error: CONFIRM_EMAIL_MESSAGE, reasonCode: "CONFIRM_EMAIL_SENT" }, { status: 403 });
     }
     if (nativeForm) return backToLogin("invite_only");
     return NextResponse.json({ error: SIGNUP_CLOSED_MESSAGE }, { status: 403 });

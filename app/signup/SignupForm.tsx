@@ -75,7 +75,7 @@ export default function SignupForm({ inviteOnly = false, footer = null, invitedN
         return;
       }
       if (data.needsEmailConfirmation) {
-        setNotice(inviteNext ? "Check your email. Open the link we sent to finish creating your account. Then you join the household you were invited to. Not there? Check your spam folder, or sign up again with the right address." : "Check your email. Open the link we sent to finish creating your account. Then add your family and upload your first policy. Not there? Check your spam folder, or sign up again with the right address.");
+        setNotice(inviteNext ? "Check your email. Open the link we sent to finish creating your account. Then you join the household you were invited to. Not there? Check your spam folder, or sign up again with the right address. If you already have an account with this email, sign in instead." : "Check your email. Open the link we sent to finish creating your account. Then add your family and upload your first policy. Not there? Check your spam folder, or sign up again with the right address. If you already have an account with this email, sign in instead.");
         return;
       }
       // One full-page navigation (as on sign-in): the app loads with the new session.

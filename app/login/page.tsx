@@ -9,13 +9,13 @@ import { safeInviteNext } from "@/lib/auth/invite-return";
 import { sameSitePath } from "@/lib/auth/same-site-path";
 import { send } from "@/components/customer-fetch";
 import { useFocusBack } from "@/components/use-focus-back";
+import { NEW_LINK_SENT_MESSAGE } from "@/lib/auth/confirm-link";
 
 const LINK_ERRORS: Record<string, string> = {
-  missing_code: "That link is incomplete. Please ask for a new one.",
-  invalid_or_expired_link: "That link has expired or has already been used. Please ask for a new one.",
+  missing_code: "That link is incomplete. Sign in below with your email and password. If your email still needs confirming, we’ll send you a new link.",
+  invalid_or_expired_link: "That link has expired or has already been used. Sign in below with your email and password. If your email still needs confirming, we’ll send you a new link.",
   invalid_credentials: "Incorrect email or password.",
   missing_credentials: "Enter your email and password.",
-  confirm_email: "Check your email. We sent you a link to confirm your address. Opening it signs you in.",
   confirm_email_failed: "We couldn’t email your confirmation link just now. Please try again in a few minutes.",
   other_browser: "That link opened in a different browser from the one you used here, so it could not sign you in. Sign in again in the browser you signed up in, and open the new link we email you there.",
   different_account: "That link was for a different account, so we signed you out. Sign in to the account you want to use.",
@@ -25,6 +25,8 @@ const LINK_ERRORS: Record<string, string> = {
 /** Good news shown above the form. email_confirmed: the emailed link was opened in another browser than the one that
  * asked for it, so the address is confirmed but this browser is not signed in yet (lib/auth/email-link.ts). */
 const LINK_NOTICES: Record<string, string> = {
+  confirm_email: "Check your email. We sent you a link to confirm your address. Opening it signs you in.",
+  new_link_sent: NEW_LINK_SENT_MESSAGE,
   email_confirmed: "If you just confirmed your email address, you can now sign in with your email and password.",
 };
 
@@ -55,11 +57,14 @@ function LoginForm() {
   // Invited and new here: the sign-up page keeps the invitation, so they come back to join after creating an account.
   const inviteNext = safeInviteNext(params.get("next"));
   const [error, setError] = useState("");
+  /** What to do next when signing in needs the emailed link: not an error. */
+  const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const holdFocus = useFocusBack(busy);
   const [showPassword, setShowPassword] = useState(false);
   const linkError = params.get("error");
-  const linkNotice = params.get("notice");
+  // The form's own post (before scripts load) comes back with ?error=, whichever of the two it is.
+  const linkNotice = params.get("notice") ?? (linkError && LINK_NOTICES[linkError] ? linkError : null);
 
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -74,6 +79,7 @@ function LoginForm() {
     holdFocus();
     setBusy(true);
     setError("");
+    setNotice("");
     try {
       const response = await send("/api/auth/signin", {
         method: "POST",
@@ -82,7 +88,8 @@ function LoginForm() {
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
-        setError(customerMessage(data.error, "Could not sign in. Please try again."));
+        const said = customerMessage(data.error, "Could not sign in. Please try again.");
+        if (data.reasonCode === "CONFIRM_EMAIL_SENT") setNotice(said); else setError(said);
         setBusy(false);
         return;
       }
@@ -108,12 +115,13 @@ function LoginForm() {
           : <p className="lead">Sign in to see your family&rsquo;s policies and ask about them.</p>}
       </div>
       {inviteNext ? <p className="auth-links invited-new" data-testid="login-invited-new">New to DearPolicy? <Link className="button secondary" href={`/signup?next=${encodeURIComponent(inviteNext)}`}>Create an account</Link></p> : null}
-      {linkError && LINK_ERRORS[linkError] ? (
+      {/* An old link's message goes once a new link is on its way: the two together read as if the new one failed. */}
+      {!notice && linkError && LINK_ERRORS[linkError] ? (
         <div className="alert error" role="alert">
           {LINK_ERRORS[linkError]}
         </div>
       ) : null}
-      {!linkError && linkNotice && LINK_NOTICES[linkNotice] ? (
+      {!notice && !(linkError && LINK_ERRORS[linkError]) && linkNotice && LINK_NOTICES[linkNotice] ? (
         <div className="alert" role="status">
           {LINK_NOTICES[linkNotice]}
         </div>
@@ -132,6 +140,11 @@ function LoginForm() {
         {error ? (
           <div className="alert error" role="alert">
             {error}
+          </div>
+        ) : null}
+        {notice ? (
+          <div className="alert" role="status">
+            {notice}
           </div>
         ) : null}
         <button className="button primary" type="submit" disabled={busy} aria-busy={busy} style={{ marginTop: 10 }}>

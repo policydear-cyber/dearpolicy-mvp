@@ -209,6 +209,9 @@ const server = http.createServer((req, res) => {
       const password = String(body.password ?? "");
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return authError(res, 400, "validation_failed", "Unable to validate email address: invalid format");
       if (password.length < MIN_PASSWORD) return authError(res, 422, "weak_password", "Password should be at least 8 characters.");
+      // A project with both confirmations on hides that a confirmed account exists: a made-up user, no email, no error.
+      // Here for addresses that start "hidden-"; the others get the plain refusal the other setting gives.
+      if (email.startsWith("hidden-") && findByEmail(email)?.email_confirmed_at) return send(res, 200, { ...publicUser(findByEmail(email)), id: randomUUID(), email_confirmed_at: null, identities: [] });
       if (findByEmail(email)) return authError(res, 422, "user_already_exists", "User already registered");
       const u = createUser({ email, password, confirmed: false });
       const token = b64url(randomBytes(18));
@@ -218,6 +221,22 @@ const server = http.createServer((req, res) => {
         link: `${PUBLIC_URL}/auth/v1/verify?token=${encodeURIComponent(token)}&type=signup&redirect_to=${encodeURIComponent(redirectTo)}` });
       stats.signups++;
       return send(res, 200, publicUser(u));
+    }
+
+    // supabase.auth.resend({ type: "signup" }): a new link for an address that is not confirmed yet, which ends the older
+    // ones; the same empty answer, and no email, for any other address.
+    if (route === "/resend" && req.method === "POST") {
+      const email = String(body.email ?? "").trim().toLowerCase();
+      const u = findByEmail(email);
+      if (u && !u.email_confirmed_at && body.type === "signup") {
+        for (const t of confirmTokens.values()) if (t.userId === u.id) t.used = true;
+        const token = b64url(randomBytes(18));
+        const redirectTo = url.searchParams.get("redirect_to") ?? "";
+        confirmTokens.set(token, { userId: u.id, challenge: body.code_challenge ?? null, method: body.code_challenge_method ?? null, redirectTo, used: false });
+        outbox.push({ email, type: "signup", at: new Date().toISOString(),
+          link: `${PUBLIC_URL}/auth/v1/verify?token=${encodeURIComponent(token)}&type=signup&redirect_to=${encodeURIComponent(redirectTo)}` });
+      }
+      return send(res, 200, {});
     }
 
     if (route === "/verify" && req.method === "GET") {
