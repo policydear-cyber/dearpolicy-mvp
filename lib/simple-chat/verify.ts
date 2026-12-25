@@ -378,40 +378,42 @@ function headedByCount(label: string, value: number, printed: string): boolean {
     || (said && value < 100 && new RegExp(String.raw`(?:^|\s)${THINGS_COUNTED}$`, "i").test(head));
 }
 const UNIT_BRACKET = /\(\s*(?:in\s+|no\.?\s+of\s+|number\s+of\s+)?(?:days?|weeks?|months?|mths?|years?|yrs?|nights?|visits?|units?|%|percent(?:age)?|times|sessions?|points?)\s*\)/i;
-/** Whole labels whose figure is a sum at any size where the column says it holds amounts: "Daily benefit	60", "Premium per
- * month	45", "Physiotherapy limit per visit	60". The shared rule leaves these out under 100, as a bare "Limit	10" may be a count; a
- * co-payment stays out too, as its figure may be a percentage. */
-const SMALL_SUM_LABEL = /^(?:daily\s+(?:hospital(?:isation)?\s+|cash\s+)?benefit|benefit\s+amount|(?:monthly\s+|quarterly\s+)?premium(?:\s+per\s+(?:month|quarter))?|(?:taxi|ambulance|transport)\s+fares?(?:\s+per\s+trip)?|(?:medicine|medication|doctor|gp|specialist|dental|dentist|clinic|physiotherapy|outpatient)\s+(?:per\s+visit\s+limit|limit\s+per\s+visit))$/i;
+/** The whole labels whose bare whole figure is a sum. A closed list, never "any label but a count": "Workers insured	3000",
+ * "Group policy	7001", "Land size	5000" and "Vehicles insured	150" each came out as S$ (Test engineer, PR 1479).
+ * At any size: a cost, what the household pays, or cash by the day or the week. */
+const EVERY = String.raw`(?:\s+(?:per|each|a)\s+(?:day|night|week|month|quarter|year|visit|trip|claim|accident|event|consultation|session|person))?`;
+const BARE_COST = new RegExp(String.raw`^(?:(?:(?:ambulance|consultation|specialist|doctor(?:['\u2019]s)?|gp|surgeon(?:['\u2019]s)?|anaesthetist(?:['\u2019]s)?|registration|admission|admin(?:istration)?|policy|service|theatre|room|ward|outpatient|emergency|dental|physiotherapy|medical\s+report)\s+)?(?:fees?|charges?)|(?:medical|dental|funeral|burial|repatriation|evacuation|travel|legal|hospital|surgical|outpatient|overseas\s+medical|emergency\s+medical)\s+expenses|(?:(?:policy|annual|overseas|claims?|compulsory|voluntary|own\s+damage|windscreen)\s+)?(?:excess|deductible)|(?:daily|weekly)\s+(?:(?:hospital(?:isation)?|accident|recovery|convalescence|icu)\s+)?(?:cash|income|allowance)|(?:(?:hospital(?:isation)?|recovery|convalescence|icu)\s+)?(?:cash|income|allowance)(?:\s+benefit)?(?=\s+(?:per|each|a)\s+(?:day|night|week)$))${EVERY}$`, "i");
+/** Above 100, the sum insured itself; from 1,000, a cover by its own name or the limit for the year or the policy. */
+const BARE_SUM_INSURED = /^(?:(?:basic|total|personal\s+accident)\s+)?(?:sum\s+(?:insured|assured)|lump\s+sum(?:\s+benefit)?)$/i;
+const BARE_COVER = /^(?:(?:accidental\s+)?death|(?:total\s+(?:and|&)\s+permanent\s+|total\s+|permanent\s+)?disab(?:ility|lement)|tpd|terminal\s+illness|critical\s+illness|cancer|personal\s+accident|personal\s+liability|surgical|surgery|medical|hospital(?:isation)?|dental|maternity|funeral|fracture|burns?|outpatient|maturity)(?:\s+benefit)?(?:\s+per\s+(?:adult|child|person))?$|^(?:annual|yearly|overall|lifetime|policy)\s+(?:benefit\s+)?limit(?:\s+per\s+(?:policy\s+)?year)?$/i;
+/** Under a column that says "Amount" ("Daily benefit	60" under "Limit" may be days), and a premium under "Premium" too. */
+const BARE_PREMIUM = /^(?:(?:annual|yearly|monthly|quarterly|basic|total|rider|hospital|gross|net)\s+)?premium(?:\s+per\s+(?:month|quarter|year))?$/i;
+const BARE_IN_AMOUNT = /^(?:benefit\s+amount|daily\s+(?:hospital(?:isation)?\s+|cash\s+)?benefit|(?:taxi|ambulance|transport)\s+fares?(?:\s+per\s+trip)?|(?:medicine|medication|doctor|gp|specialist|dental|dentist|clinic|physiotherapy|outpatient)\s+(?:per\s+visit\s+limit|limit\s+per\s+visit))$/i;
 const AMOUNT_COLUMN = /^(?:benefit\s+)?amounts?(?:\s+(?:payable|insured))?$/i;
-/** Under 1,000 a "Limit" or "Cover" column may hold days or a share ("Accident cover	365", "Overseas cover	180", "Income benefit
- * 75"), so the column must say it holds sums, or the label name a cost, or a cash sum by the day or the week. */
-const SUM_COLUMN = /^(?:sums?\s+(?:insured|assured)|(?:benefit\s+)?amounts?(?:\s+(?:payable|insured|assured))?|premiums?|fees?|charges?)$/i;
-const smallSumSaid = (label: string, column: string) => SUM_COLUMN.test(column) || /\b(?:fees?|expenses|deductible|excess)$/i.test(saidHead(label))
-  || SAID_COST_HEAD.test(saidHead(label)) && /\b(?:daily|weekly|(?:per|each|a)\s+(?:day|week|night))\b/i.test(label);
-/** Labels whose small bare figure is still a sum: what is paid each day or visit, a fee, a premium, what the household pays. */
-const SMALL_BARE_SUM = /\b(?:daily|weekly|per\s+(?:day|night|visit|trip|consultation|session|item|month|week)|fees?|charges?|costs?|fares?|premiums?|excess|deductible)\b/i;
-/** Things counted or measured, whatever the figure ("Lives insured	150", "Building area insured	900"). */
-const BARE_COUNT_LABEL = /\b(?:lives|employees|headcount|area|sq|floor|mileage|horsepower|tonnage)\b/i;
+/** Words on a line of the page that say its plain figures may be something else ("one unit is S$1,000", "expressed in days",
+ * "Amounts are per S$1,000 sum insured", "shown as a percentage"). */
+const FIGURES_ELSE = /%|\b(?:units?|percent(?:ages?)?|per\s+cent|expressed|numbers?\s+of|(?:in\s+|no\.?\s+of\s+)?(?:days|weeks|months|years|hours|visits)\s*\)|(?:in|no\.?\s+of)\s+(?:days|weeks|months|years|hours|visits)|multiples?|per\s+(?:S?\$|SGD)\s*[\d,]+)/i;
 /** Whether a row of a page that declares its currency ("Currency: SGD", "All amounts are in Singapore dollars") prices a bare
  * whole figure: "Hospital cash per day	90" and "Sum insured	5000" were left out as "not printed". Only a row of a label and
- * that one figure, under a column headed by a money word, whose label names money by the shared rule (saidLabelPrices), on a
- * page that prints no scale. */
-function bareRowPrices(pageText: string, row: string, value: number): boolean {
+ * that one figure, under a column headed by a money word, whose whole label is on the lists above, on a page that prints no
+ * scale and no line about units, shares or another currency. */
+function bareRowPrices(pageText: string, row: string, value: number, declared: string): boolean {
   const cells = row.split("\t").map((c) => c.trim());
-  if (cells.length !== 2 || !/^\d{1,7}$/.test(cells[1]) || Number(cells[1]) !== value || SAID_SCALE.test(pageText)) return false;
-  // "Hospital cash limit	365", "Hospital cash per disability	730": as likely days as a sum.
-  if (BARE_COUNT_LABEL.test(cells[0]) || ([180, 365, 366, 730, 1095].includes(value) && /\b(?:cash|income|allowance|cover(?:age)?|limit|maximum|max|per\s+(?:disability|confinement|admission))\b/i.test(cells[0]))) return false;
+  // A leading zero is a code, and 1900 to 2099 a year.
+  if (cells.length !== 2 || !/^[1-9]\d{0,6}$/.test(cells[1]) || /^(?:19|20)\d\d$/.test(cells[1]) || Number(cells[1]) !== value || SAID_SCALE.test(pageText)) return false;
   const lines = pageText.split("\n"), at = lines.findIndex((l) => l.trim() === row.trim());
   if (at < 0 || lines.filter((l) => l.trim() === row.trim()).length > 1) return false;
-  // The column's heading: the nearest row of cells above that holds no figure, with only rows of the same table between.
+  if (lines.some((l) => !l.includes("\t") && (FIGURES_ELSE.test(l) || rowNamesOtherCurrency(l, declared)))) return false;
+  // The column's heading: the nearest row of cells above that holds no figure, with only plain rows of the same table between.
   for (let i = at - 1; i >= 0; i--) {
     const above = lines[i].split("\t").map((c) => c.trim());
     if (above.length !== 2) return false;
-    if (/\d/.test(above[1]) || NO_COVER_CELL.test(above[1])) continue;
-    if (AMOUNT_COLUMN.test(above[1]) && SMALL_SUM_LABEL.test(cells[0])) return true;
-    // Up to 100 only what is paid each day or visit, a fee, a premium or what the household pays: "Income benefit	24" may be months.
-    if (value <= 100 && !SMALL_BARE_SUM.test(cells[0])) return false;
-    return saidMoneyHead(above[1]) && !SAID_NOT_MONEY_COLUMN.test(above[1].replace(SAID_APPLIES, " ")) && saidLabelPrices(cells[0], [cells[1]], 0) && (value >= 1000 || smallSumSaid(cells[0], above[1]));
+    if (/^(?:S?\$|SGD)?\s*\d[\d,.]*$/.test(above[1]) || NO_COVER_CELL.test(above[1])) continue;
+    if (!saidMoneyHead(above[1]) || SAID_NOT_MONEY_COLUMN.test(above[1].replace(SAID_APPLIES, " "))) return false;
+    // Under "Limit" or "Cover" a deductible of 3 or a daily cash of 365 may be days; under "Amount" or "Sum insured" it is a sum.
+    const sums = /^(?:(?:benefit\s+)?amounts?(?:\s+(?:payable|insured|assured))?|sums?\s+(?:insured|assured)|fees?|charges?)$/i.test(above[1]);
+    return (BARE_COST.test(cells[0]) && (sums || (value >= 20 && ![180, 365, 366, 730].includes(value)))) || (value > 100 && BARE_SUM_INSURED.test(cells[0])) || (value >= 1000 && BARE_COVER.test(cells[0])) || (AMOUNT_COLUMN.test(above[1]) && BARE_IN_AMOUNT.test(cells[0]))
+      || (/^(?:amounts?|premiums?)$/i.test(above[1]) && BARE_PREMIUM.test(cells[0]));
   }
   return false;
 }
@@ -2000,7 +2002,7 @@ function plainAmount(st: ModelStatement, found: Found, household: Household): Am
     // blocks it), and only when the amount given is in that currency. Home and Coverage show the same figure in it (live
     // f954eb2: PW9 and EJ7 cards said "Currency not stated" in chat while Home showed S$).
     const ownCurrency = !declared && amountShaped && (!signed || signed === "$" || signed === household.currency) ? householdCurrencyFor(household, doc, found.page, value, st.person ?? null) : null;
-    if (!(declared || ownCurrency || noCurrencyAnywhere) || !saidRowPriced || !(plainAmountsIn(found.excerpt).some((v) => sameValue(v, value)) || cells.some((v) => sameValue(v, value) && inQuote(v)) || (declared && inQuote(value) && rows.split("\n").length === 1 && bareRowPrices(pageText, rows, value))) || (declared && signed && signed !== "$" && signed !== declared)) return { ok: false, why: "the amount is not printed with its currency in the quoted words" };
+    if (!(declared || ownCurrency || noCurrencyAnywhere) || !saidRowPriced || !(plainAmountsIn(found.excerpt).some((v) => sameValue(v, value)) || cells.some((v) => sameValue(v, value) && inQuote(v)) || (declared && inQuote(value) && rows.split("\n").length === 1 && bareRowPrices(pageText, rows, value, declared))) || (declared && signed && signed !== "$" && signed !== declared)) return { ok: false, why: "the amount is not printed with its currency in the quoted words" };
     const at = [...found.excerpt.matchAll(PLAIN_AMOUNT)].find((m) => sameValue(Number(m[1].replace(/,/g, "")), value)) ?? [...found.excerpt.matchAll(/(?<![\d.,])\d[\d,]*(?:\.\d+)?(?![\d.,]*\d)/g)].find((m) => sameValue(Number(m[0].replace(/,/g, "")), value));
     // A figure whose row names a count or a rate is not money, whatever the page's currency (R59-6).
     const label = at ? found.excerpt.slice(Math.max(0, found.excerpt.lastIndexOf("\n", at.index) + 1), at.index) : "";

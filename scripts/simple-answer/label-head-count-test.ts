@@ -87,7 +87,7 @@ for (const row of ["Children\t500", "Children\t50", "Children covered\t500", "Ch
 // A bare whole figure on a page that declares its currency ("Currency: SGD") was always left out as "not printed": it is
 // shown where its row names money and its column is headed by a money word, and nowhere else (chat loop probe, 25 Dec).
 const FIELD = (row: string, head = "Benefit\tAmount", extra: string[] = []) => ["Cedar Mutual", "Currency: SGD", ...extra, head, "Accidental death\t80,000", row];
-for (const [row, n] of [["Hospital cash per day\t90", "90"], ["Daily hospital income\t100", "100"], ["Sum insured\t5000", "5,000"], ["Deductible\t500", "500"], ["Ambulance fee\t80", "80"], ["Death benefit per child\t500", "500"]]) test(`a bare sum is shown: ${row.replace("\t", " | ")}`, () => shown(ask(FIELD(row), row, `S$${n}`), `S$${n}`));
+for (const [row, n] of [["Hospital cash per day\t90", "90"], ["Daily hospital income\t100", "100"], ["Sum insured\t5000", "5,000"], ["Deductible\t500", "500"], ["Ambulance fee\t80", "80"], ["Death benefit per child\t5000", "5,000"]]) test(`a bare sum is shown: ${row.replace("\t", " | ")}`, () => shown(ask(FIELD(row), row, `S$${n}`), `S$${n}`));
 for (const row of ["Hospital cash days\t90", "Persons insured\t3", "Number of claims\t2", "Policy no\t48213", "Renewal premium\t2027", "Sum insured\t2030", "Benefit percentage\t80", "Postal code\t48583", "Overseas hospital cash (RM)\t500"]) test(`not a sum: ${row.replace("\t", " | ")}`, () => hidden(ask(FIELD(row), row, `S$${Number(row.split("\t")[1]).toLocaleString("en-US")}`)));
 for (const head of ["Benefit\tDays", "Benefit\tLimit (days)", "Benefit\tUnits", "Benefit\tCo-pay %", "Benefit\tPoints", "Benefit\tClass", "Benefit\tPriority"]) test(`under "${head.replace("\t", " | ")}" a bare figure is no sum`, () => hidden(ask(FIELD("Hospital cash\t90", head), "Hospital cash\t90", "S$90")));
 test("nor on a page that prints a scale", () => hidden(ask(FIELD("Sum insured\t500", "Benefit\tAmount", ["Figures in thousands"]), "Sum insured\t500", "S$500")));
@@ -111,12 +111,31 @@ for (const head of ["Benefit\tLimit", "Item\tCover", "Benefit\tBenefit"]) {
   for (const row of ["Accident cover\t365", "Overseas cover\t180", "Cover per trip\t180", "Daily limit\t180", "Cover per week\t168", "Income benefit\t75", "Monthly income\t60", "Survival benefit\t100", "Premiums paid\t120", "Benefit payout\t120"]) test(`under "${head.replace("\t", " | ")}" no sum: ${row.replace("\t", " | ")}`, () => hidden(ask(FIELD(row, head), row, `S$${row.split("\t")[1]}`)));
   for (const row of ["Hospital cash per day\t90", "Daily hospital income\t150", "Weekly income\t250", "Ambulance fee\t80", "Policy excess\t100", "Dental expenses\t300", "Surgical benefit\t7500"]) test(`under "${head.replace("\t", " | ")}" a sum: ${row.replace("\t", " | ")}`, () => shown(ask(FIELD(row, head), row, `S$${Number(row.split("\t")[1]).toLocaleString("en-US")}`), `S$${Number(row.split("\t")[1]).toLocaleString("en-US")}`));
 }
-for (const row of ["Fracture benefit\t800", "Death benefit per child\t500"]) test(`under "Sum insured" a sum: ${row.replace("\t", " | ")}`, () => shown(ask(FIELD(row, "Benefit\tSum insured"), row, `S$${Number(row.split("\t")[1]).toLocaleString("en-US")}`), `S$${Number(row.split("\t")[1]).toLocaleString("en-US")}`));
+for (const row of ["Fracture benefit\t8000", "Death benefit per child\t5000"]) test(`under "Sum insured" a sum: ${row.replace("\t", " | ")}`, () => shown(ask(FIELD(row, "Benefit\tSum insured"), row, `S$${Number(row.split("\t")[1]).toLocaleString("en-US")}`), `S$${Number(row.split("\t")[1]).toLocaleString("en-US")}`));
 
 // Counts, months, shares and areas under an "Amount" column (review of PR 1479).
 for (const row of ["Lives insured\t150", "Building area insured\t900", "Income benefit\t24", "Disability income\t60", "TPD benefit\t100", "Sum insured\t100", "Hospital cash limit\t365", "Hospital cash per disability\t730", "Disability income\t180", "Accident cover\t365", "Overseas cover\t180", "Cover per trip\t180"]) test(`under "Amount" no sum: ${row.replace("\t", " | ")}`, () => hidden(ask(FIELD(row), row, `S$${row.split("\t")[1]}`)));
-for (const row of ["Weekly income\t100", "Specialist fee\t45", "Fracture benefit\t800", "Daily hospital income\t150", "Accidental death\t20000"]) { const sum = `S$${Number(row.split("\t")[1]).toLocaleString("en-US")}`; test(`under "Amount" a sum: ${row.replace("\t", " | ")}`, () => shown(ask(FIELD(row), row, sum), sum)); }
+for (const row of ["Weekly income\t100", "Specialist fee\t45", "Fracture benefit\t8000", "Daily hospital income\t150", "Accidental death\t20000"]) { const sum = `S$${Number(row.split("\t")[1]).toLocaleString("en-US")}`; test(`under "Amount" a sum: ${row.replace("\t", " | ")}`, () => shown(ask(FIELD(row), row, sum), sum)); }
 test("under a premium column a small premium is shown", () => shown(ask(FIELD("Hospital premium\t240", "Plan\tPremium"), "Hospital premium\t240", "S$240"), "S$240"));
+
+// Only a label on the closed list is a sum, at any size and under any money column (Test engineer, PR 1479).
+const bare = (row: string) => `S$${Number(row.split("\t")[1]).toLocaleString("en-US")}`;
+for (const head of ["Benefit\tAmount", "Benefit\tSum insured", "Benefit\tLimit"]) for (const row of ["Workers insured\t3000", "Persons covered\t1500", "Students covered\t2400", "Group policy\t7001", "Land size\t5000", "Property size\t1250", "Vehicles insured\t150", "Workers insured\t120", "Maturity benefit\t105", "Hospital cover\t120", "Sum insured\t2049", "Hospital cash limit\t500"]) test(`under "${head.split("\t")[1]}" no sum: ${row.replace("\t", " | ")}`, () => hidden(ask(FIELD(row, head), row, bare(row))));
+for (const row of ["Deductible\t3", "Daily cash\t365", "Outpatient expenses\t12"]) test(`may be days under "Limit": ${row.replace("\t", " | ")}`, () => hidden(ask(FIELD(row, "Benefit\tLimit"), row, bare(row))));
+for (const row of ["Deductible\t20", "Annual limit\t50000", "Medical expenses\t1500", "Critical illness benefit\t30000", "Cash benefit each day\t50", "Annual premium\t420"]) test(`a sum under "Amount": ${row.replace("\t", " | ")}`, () => shown(ask(FIELD(row), row, bare(row)), bare(row)));
+// The page around the row can say its figure is something else.
+const SUM_ROW = "Sum insured\t5000";
+for (const line of ["All figures are in units of cover; one unit is S$1,000.", "All benefits are shown as a percentage of the salary.", "Deductibles are expressed in days.", "Amounts are per S$1,000 sum insured.", "Section B - Waiting periods (days)", "Section B - Malaysia (amounts in RM)", "Figures below are numbers of days."]) test(`not beside "${line}"`, () => hidden(ask(["Cedar Mutual", "Currency: SGD", line, "Benefit\tAmount", SUM_ROW], SUM_ROW, "S$5,000")));
+const page = (...rows: string[]) => ["Cedar Mutual", "Currency: SGD", ...rows];
+test("the control is shown", () => shown(ask(page("Benefit\tAmount", SUM_ROW), SUM_ROW, "S$5,000"), "S$5,000"));
+test("not where the row is printed twice", () => hidden(ask(page("Benefit\tAmount", SUM_ROW, "Plan B\tAmount", SUM_ROW), SUM_ROW, "S$5,000")));
+test("not with a third cell", () => hidden(ask(page("Benefit\tAmount\tUnit", "Sum insured\t5000\tpoints"), "Sum insured\t5000\tpoints", "S$5,000")));
+test("not with a third cell under a heading of two", () => hidden(ask(page("Benefit\tAmount", "Sum insured\t5000\tdays"), "Sum insured\t5000\tdays", "S$5,000")));
+test("not under a heading of three cells", () => hidden(ask(page("Benefit\tAmount\tUnit", SUM_ROW), SUM_ROW, "S$5,000")));
+test("not under a sub-heading that holds a digit", () => hidden(ask(page("Benefit\tAmount", "Waiting periods in days\tsee clause 4", SUM_ROW), SUM_ROW, "S$5,000")));
+for (const column of ["Value", "Code", "Amount (points)", "Limit (days)", "Number"]) test(`not under a column headed "${column}"`, () => hidden(ask(page(`Benefit\t${column}`, SUM_ROW), SUM_ROW, "S$5,000")));
+test("not on a page that states no currency", () => hidden(ask(["Cedar Mutual", "Benefit\tAmount", SUM_ROW], SUM_ROW, "S$5,000")));
+test("not as a code with a leading zero", () => hidden(ask(page("Benefit\tAmount", "Sum insured\t05000"), "Sum insured\t05000", "S$5,000")));
 
 for (const f of failures) console.error(`FAIL ${f}`);
 console.log(`label-head-count: ${passed} passed, ${failures.length} failed`);

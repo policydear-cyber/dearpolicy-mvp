@@ -418,6 +418,8 @@ for (const who of ["youngest", "other half", "two kids", "elderly mother", "boyf
 for (const who of ["5 year old", "3-year-old", "fiancé", "MIL", "ex", "godson", "client", "gf", "poor sick mum", "Leo", "best mate"]) test(`taking my ${who} is taking someone`, () => limitOnly(ask([`I took my ${who} to the clinic. I paid $800.`], "800")));
 for (const q of ["I went to A&E for my son's friend and paid $800.", "I went to A&E for my son's wife and paid $800.", "I went to A&E for my son's teacher and paid $800.", "I went to hospital for my son's birth and paid $800.", "I went to A&E for my son's friend's cough and paid $800.", "I went to A&E for my son's peace of mind and paid $800."]) test(`one sentence, not the son's: ${q}`, () => limitOnly(ask([q], "800", "ae", "Kofi Osei")));
 
+test("a sentence that starts another way is not that shape", () => limitOnly(ask(["I did not say I went to A&E for my son's cough and paid $800."], "800", "ae", "Kofi Osei")));
+
 for (const f of failures) console.error(`FAIL ${f}`);
 console.log(`bill-given: ${passed} passed, ${failures.length} failed`);
 if (failures.length) process.exit(1);
