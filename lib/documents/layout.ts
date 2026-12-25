@@ -717,14 +717,28 @@ const PAYMENTS_HEADING=/^(?:(?:your\s+)?(?:premiums?|contributions?|deductions?|
 const MOVED_COLUMN=/^(?:(?:total\s+)?(?:amounts?|sums?)\s+(?:claimed|reimbursed|settled|withdrawn|borrowed|repaid|received|used|utili[sz]ed)|claims?\s+(?:paid|settled|claimed)(?:\s+to\s+date)?|(?:paid|claimed|used)\s+to\s+date|(?:policy\s+)?loans?\s+(?:amounts?|balances?|outstanding)|outstanding\s+(?:loans?|balances?)(?:\s+balances?)?|repayments?|withdrawals?(?:\s+amounts?)?)(?:\s+\([^)]{1,20}\))?$/i;
 const MOVED_FIRST=/^(?:(?:claims?|(?:policy\s+)?loans?|withdrawals?|repayments?|receipts?|refunds?)\s+(?:dates?|no\.?|numbers?|ref(?:erence)?(?:\s+no\.?)?|id)|dates?\s+(?:of\s+(?:the\s+)?(?:claim|loan|withdrawal|repayment|receipt|refund|treatment|visit|admission)|received|claimed|settled|withdrawn|borrowed|repaid)|(?:treatment|visit|admission|settlement|repayment)\s+dates?|(?:policy\s+)?loans?(?:\s+types?)?|types?\s+of\s+loan|withdrawals?|benefits?\s+claimed)$/i;
 const MOVED_AMOUNT=/^(?:(?:total|net|gross)\s+)?(?:amounts?|sums?)(?:\s+(?:paid|received))?(?:\s+\([^)]{1,20}\))?$/i;
-function movedMoney(header:string[],headingAbove=""){
+/** Columns that stand beside moved money and say nothing of a cover: when, which, how it was paid, what it cost. */
+const MOVED_DETAIL=/^(?:.*\bdates?|dates?\b.*|due(?:\s+on)?|(?:receipt|claim|loan|cheque|transaction|reference|ref)?\s*(?:no\.?|numbers?|ref(?:erence)?|id)|status|(?:payment\s+)?(?:method|mode)|paid\s+(?:to|by|on)|payee|remarks?|notes?|descriptions?|interest(?:\s+(?:rate|charged|accrued))?|balance|purpose|clinic|hospital|provider)$/i;
+/** What a payment will be, not what one was ("Maximum amount paid", "What is paid", "Amount paid per day"). */
+const PROMISED=/\b(?:max(?:imum)?|limits?|up\s+to|we\s+(?:will\s+)?pay|(?:is|are|will\s+be)\s+paid|per\s+(?:day|visit|claim|night|week|month|year|event|accident)|payable|entitlement|insured|assured)\b/i;
+/** A line that names what the insurer pays out by date ("Cash back schedule", "Lump sums we pay"). */
+const NAMES_A_PAYOUT=/\b(?:cash\s*-?\s*backs?|guaranteed\s+(?:cash|payments?)|endowments?|lump\s+sums?|we\s+(?:will\s+)?pay|payments?\s+to\s+you|dividends?|allowances?|pensions?)\b/i;
+function movedMoney(header:string[],above:string[]=[]){
   const cells=header.map(cell=>cell.replace(/\s+/g," ").trim()).filter(Boolean),first=cells[0]??"",others=cells.slice(1);
-  if(!others.length||others.some(cell=>NAMES_A_BENEFIT.test(cell)||SAID_PLAN_COLUMN.test(cell)))return false;
-  if(MOVED_FIRST.test(first)||others.some(cell=>MOVED_COLUMN.test(cell)))return true;
-  if(/^claims?(?:\s+types?)?$/i.test(first)&&others.some(cell=>/\bpaid\b/i.test(cell)))return true;
-  // "Date | Amount" alone may list payouts to come, which the line above it then says.
-  return /^dates?$/i.test(first)&&others.some(cell=>MOVED_AMOUNT.test(cell))&&!NAMES_A_BENEFIT.test(headingAbove);
+  if(!others.length||header.some(cell=>/\d/.test(cell)||valueLike(cell))||PROMISED.test(first))return false;
+  // Every other column must be moved money or a detail of it, one of them money. Any column that may state the cover
+  // ("Benefit | Amount | Amount claimed", "Item | Entitlement | Amount used") keeps the table: the moved column alone is
+  // left out of its rows (Critic 2 on #1436).
+  const moved=(cell:string)=>MOVED_COLUMN.test(cell)&&!PROMISED.test(cell),amount=(cell:string)=>MOVED_AMOUNT.test(cell);
+  const firstMoved=MOVED_FIRST.test(first)||(/^claims?(?:\s+types?)?$/i.test(first)&&others.some(cell=>/\bpaid\b/i.test(cell)));
+  if(!others.every(cell=>moved(cell)||amount(cell)||MOVED_DETAIL.test(cell))||!others.some(cell=>moved(cell)||amount(cell)))return false;
+  // A bare "Amount" beside what was claimed may be the cover's own; "Amount paid" there is what was paid.
+  if(firstMoved)return true;
+  if(others.some(moved))return !others.some(cell=>amount(cell)&&!/\b(?:paid|received)\b/i.test(cell));
+  // "Date | Amount" alone may list payouts to come, which a line above it then says.
+  return /^dates?$/i.test(first)&&!above.some(line=>NAMES_A_BENEFIT.test(line)||NAMES_A_PAYOUT.test(line));
 }
+const linesAbove=(lines:PageLine[],at:number)=>[lines[at-1],lines[at-2]].map(line=>line&&line.cells.length<2?line.text:"");
 /** Rows named by a receipt or an invoice are money already paid or billed, whoever paid it. */
 const RECEIPT_HEADING=/^(?:official\s+)?(?:receipts?|invoices?)(?:\s+(?:no\.?|numbers?|ref(?:erence)?))?$/i;
 function paymentsTable(header:string[],headingAbove=""){
@@ -880,7 +894,7 @@ export function benefitRows(printed:PageLine[]):BenefitRow[]{
     // Round 7 (port): in a two-column schedule a row that says the cover is not there ("Outpatient: Not included
     // in this plan") is a line about what is excluded, not a benefit.
     const twoColumn=table.header.length===2;
-    if(!underExcludedHeading(table.from)&&!paymentsTable(table.header,lines[table.from-1]?.text??"")&&!movedMoney(table.header,lines[table.from-1]?.text??""))rows.push(...tableRows(lines,table).filter(row=>!(twoColumn&&/^(?:not (?:included|covered|applicable|available)|excluded|nil|none)\b/i.test(row.value.trim()))));
+    if(!underExcludedHeading(table.from)&&!paymentsTable(table.header,lines[table.from-1]?.text??"")&&!movedMoney(table.header,linesAbove(lines,table.from)))rows.push(...tableRows(lines,table).filter(row=>!(twoColumn&&/^(?:not (?:included|covered|applicable|available)|excluded|nil|none)\b/i.test(row.value.trim()))));
   }
   let stem:string|null=null,suppressed=false;
   // A two-column table states "Head" once and leaves the rows beneath it to
@@ -908,8 +922,9 @@ export function benefitRows(printed:PageLine[]):BenefitRow[]{
     if(suppressed)continue;
     const valueIndex=line.cells.findIndex(isValueCell);
     if(line.cells.length<2){if(!/^[\p{Ll}(]/u.test(whole))underMoved=false;}
-    else if(movedMoney(line.cells,lines[index-1]?.text??""))underMoved=true;
-    else if(underMoved&&(LABEL_HEADING.test(line.cells[0].replace(/\s+/g," ").trim())||SAID_PLAN_COLUMN.test(line.cells[1].replace(/\s+/g," ").trim())))underMoved=false;
+    else if(movedMoney(line.cells,linesAbove(lines,index)))underMoved=true;
+    // Any other row with no figure and no worded value heads something new.
+    else if(underMoved&&!line.cells.some(cell=>/\d/.test(cell)||valueLike(cell)))underMoved=false;
     if(underMoved&&valueIndex>=0)continue;
     if(valueIndex<0){
       underPayments=line.cells.length>=2&&paymentsTable(line.cells,lines[index-1]?.text??"");
