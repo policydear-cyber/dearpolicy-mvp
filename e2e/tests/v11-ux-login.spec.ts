@@ -283,6 +283,8 @@ test.describe("a signed-in person changes their password from Account settings",
 
   for (const cookiesArrive of [false, true]) test(`a reset that was saved but whose answer was lost${cookiesArrive ? " after its cookies" : ""} finishes on the next press`, async ({ page, context }) => {
     hardenNavigation(page);
+    // An address of its own: five reset emails an hour are sent per address, and this file already asks for one.
+    await context.setExtraHTTPHeaders({ "x-forwarded-for": `203.0.${Math.floor(Math.random() * 250)}.${1 + Math.floor(Math.random() * 250)}` });
     const resetEmail = emailFor(`ux-reset-lost-${cookiesArrive ? "b" : "a"}`), chosen = newPassword();
     try { await adminCreateUser(resetEmail, newPassword()); }
     catch (error) { if (!/already|exists|registered/i.test(String(error))) throw error; }
