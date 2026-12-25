@@ -2,6 +2,7 @@
  * by section. Pure, and used in the browser, so it takes only the fields the page receives. Nothing here changes an
  * amount: it chooses which rows to show first and how to word them, never a figure. */
 import type { Figure, TableRow } from "./assemble";
+import { isPeopleUnit } from "./per-unit";
 import { namesWaiverRider } from "@/lib/documents/waiver-rider";
 
 /** A qualifier as words to print beside a figure: "for child", "per family", "per insured person" (never "for per insured";
@@ -242,7 +243,8 @@ export function shortFigure(r: SummaryRow): { text: string; note: string | null 
   // Its period stays with it ("HK$2,000 a year"): a deductible a year is not one per claim (TE2 round 42 #2).
   const t = f.unit === "up_to" && !ownShare ? `Up to ${m(f)}${f.period ? " " + periodWords(f.period) : ""}` : ownShare && f.period && f.unit !== "per_day" ? `${m(f)} ${periodWords(f.period)}` : f.unit === "per_day" ? `${most}${m(f)} a day` : f.unit === "per_period" ? `${most}${m(f)} ${periodWords(f.period)}` : m(f);
   // "Up to S$25,000 per disability": the unit printed after the figure says what the limit is for (TE2 on PR 983).
-  return { text: r.perUnit && (f.unit === "up_to" || f.unit === "lump_sum") ? `${t} ${r.perUnit}` : t, note: null };
+  const unit = r.perUnit && !(r.qualifier && isPeopleUnit(r.perUnit)) ? r.perUnit : null;
+  return { text: unit && (f.unit === "up_to" || f.unit === "lump_sum") ? `${t} ${unit}` : t, note: null };
 }
 
 /** The small line under a benefit: who the figure is for, its days, and every condition ("Only 1 claim", "max 6 claims"),
