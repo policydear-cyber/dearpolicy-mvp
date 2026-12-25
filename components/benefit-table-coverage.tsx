@@ -34,7 +34,7 @@ import { SOME_AMOUNTS_USE_SETTINGS } from "@/lib/documents/household-currency-op
  * grouped by section. Each amount links to the page it is printed on. Shown only when DEARPOLICY_BENEFIT_TABLE is on. */
 type Source={documentId:string;document:string;page:number;excerpt:string};
 type Cover={personId:string;coverKey:string;notInForce?:string|null;product:string;cover:string;plan:string|null;riderOf:string|null;policyNumber:string|null;
-  sumInsured:number|null;notionalSum?:number|null;fallingWords?:string|null;agedWords?:string|null;ageStep?:{age:number;percent:number}|null;paidPart?:{words:string;remaining:number;currency:string|null;on:string}|null;premium:number|null;premiumFrequency:string|null;startDate:string|null;endDate:string|null;currency:string|null;
+  sumInsured:number|null;inThousands?:true;notionalSum?:number|null;fallingWords?:string|null;agedWords?:string|null;ageStep?:{age:number;percent:number}|null;paidPart?:{words:string;remaining:number;currency:string|null;on:string}|null;premium:number|null;premiumFrequency:string|null;startDate:string|null;endDate:string|null;currency:string|null;
   /** Its document prints that its premiums have ended. */
   premiumsEnded?:true;
   /** Its document stops short of its own page count (lib/policies/pages-on-file.ts). */
@@ -45,6 +45,10 @@ type Cover={personId:string;coverKey:string;notInForce?:string|null;product:stri
   paidTo?:string;
   /** A loan against this policy, in the insurer's words (lib/policies/policy-loan.ts). */
   policyLoan?:string;
+  /** What is left of this year's limit after a claim, in the insurer's words (lib/policies/limit-left.ts). */
+  limitLeft?:string;
+  /** An excess, limit or cover that changes from a printed day, in the insurer's words (lib/policies/terms-letter.ts). */
+  termsLetter?:string;
   source:Source;premiumSource?:Source|null;
   /** Earlier schedules of this very policy (same number, an earlier start): named here, never counted (assemble.ts coversOf). */
   earlierSchedules?:{documentId:string;document:string;page:number;from:string|null;to:string|null;sumInsured?:number|null;currency?:string|null;amended?:boolean}[];
@@ -142,7 +146,7 @@ function CoverCard({cover,rows:allRows,reading,listedWith,shared,sameAs,person,p
   const perUnit=restated?rows[0].perUnit:undefined;
   // An income ("Annuity income: S$850.00 per month for life") is never said as one sum: the period its own line prints
   // beside the figure goes with it (TE2 round 163 #1). A cover paid as one sum has none.
-  const sumUnit=perUnit??(upToPeriod?null:incomePeriod(cover));
+  const sumUnit=perUnit??(upToPeriod?null:incomePeriod(cover,rows));
   const list=<>
       {restated?null:<ul className="cov-key" data-testid="table-key">{key.map((r,i)=>{const b=benefitParts(r,name);
         return <li key={i} data-testid="table-row"><div className="b">{b.name}</div><span className="v">{b.pays}</span><PageLink source={r.source}/></li>;})}</ul>}
@@ -174,6 +178,8 @@ function CoverCard({cover,rows:allRows,reading,listedWith,shared,sameAs,person,p
     {sumIf&&(sumIf.line||sumIf.long.length)?<div className="cov-reading" data-testid="table-sum-conditions">{sumIf.line?<p>{sumIf.line}</p>:null}{sumIf.long.length?<details className="cov-long" data-testid="table-long-conditions"><summary>{plural(sumIf.long.length,"longer condition")}</summary>{sumIf.long.map((c,i)=><p key={i}>{c}</p>)}</details>:null}</div>:null}
     {charged.map((r,i)=>{const d=splitRowDetail(r),f=shortFigure(r);return <div className="muted cov-reading" data-testid="table-premium-row" key={"pr"+i}><p>{r.benefit}: {premiumLineFigure(r,f.text)} <PageLink source={r.source}/></p>{[d.line,f.note].filter(Boolean).length?<small>{[d.line,f.note].filter(Boolean).join(" · ")}</small>:null}{d.long.length?<details className="cov-long" data-testid="table-long-conditions"><summary>{plural(d.long.length,"longer condition")}</summary>{d.long.map((c,j)=><p key={j}>{c}</p>)}</details>:null}</div>;})}
     {cover.paidTo?<p className="cov-reading" data-testid="table-paid-to">{cover.paidTo}</p>:null}
+    {cover.termsLetter?.split("\n").map(note=><p className="cov-reading" data-testid="table-terms-letter" key={note}>{note}</p>)}
+    {cover.limitLeft?<p className="cov-reading" data-testid="table-limit-left">{cover.limitLeft}</p>:null}
     {cover.policyLoan?<p className="cov-reading" data-testid="table-policy-loan">{cover.policyLoan}</p>:null}
     {cover.bonusStatement?<p className="muted cov-reading" data-testid="table-bonus-statement">{cover.bonusStatement}</p>:null}
     {firstYearNote(cover)?<p className="muted cov-reading" data-testid="table-first-year">{firstYearNote(cover)}</p>:null}
