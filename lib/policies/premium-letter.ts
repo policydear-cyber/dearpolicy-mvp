@@ -1,0 +1,99 @@
+/**
+ * An insurer's letter that gives a policy's new premium from a printed day ("From 01/02/2027 your premium will be S$98.00
+ * per month."). Nothing said it anywhere: Premiums kept the schedule's S$84 (TE2 round 164 #1). It is said on that policy's
+ * row in the letter's own words. No total changes: the letter is quoted, never counted.
+ */
+import { PRINTED_DATE } from "@/lib/documents/letter-date";
+import { normalizedIdentifier } from "@/lib/policies/document-name";
+import { maybeSameInsurer, noticesAbout } from "@/lib/policies/lapse-warning";
+import { printsAnotherInsured } from "@/lib/policies/letter-person";
+import { dayOf, dayText } from "@/lib/policies/policy-dates";
+import { replacesCounted } from "@/lib/policies/upcoming-replaces";
+
+const DATE = PRINTED_DATE.replace(/^\(/, "(?<date>"), MONEY = String.raw`(?:\p{Sc}|[A-Z]{1,3}\p{Sc}|[A-Z]{3}\s?|RM\s?|Rp\.?\s?)(?<sum>\d[\d,]*(?:\.\d{1,2})?)`, OLD = MONEY.replace("?<sum>", "?:");
+const EVERY = String.raw`(?:\s*(?:/|per|a|each|every)\s*(?:month|mth|quarter|half[\s-]year|year|annum)|,?\s+(?:monthly|quarterly|half-yearly|yearly|annually))?`;
+// What the figure is said with, never a condition: anything else on the sentence leaves it unread.
+const TAIL = String.raw`(?:\s*[,(]?\s*(?:including|inclusive\s+of|before|excluding|exclusive\s+of|plus)\s+(?:(?:prevailing|any)\s+)?(?:GST|tax(?:es)?|VAT|levy|levies)\)?)?(?:,?\s+(?:up|down)\s+from\s+${OLD}${EVERY})?(?:\s+instead)?`;
+const FROM = String.raw`(?:from|with\s+effect\s+from|starting(?:\s+(?:from|on))?|effective(?:\s+from)?|beginning(?:\s+(?:from|on))?|as\s+(?:from|of)|on)`;
+const SUBJECT = String.raw`(?:your|the)\s+(?:new\s+|renewal\s+|revised\s+|total\s+)?(?:(?:monthly|quarterly|half-yearly|yearly|annual)\s+)?premiums?(?:\s+payable)?(?:\s+(?:for|of|on)\s+(?:this|your|the)\s+(?:policy|plan))?(?:\s+of\s+${OLD}${EVERY})?`;
+const BECOMES = String.raw`(?:(?:will|shall)\s+(?:be|become|(?:increase|decrease|change|rise|go\s+(?:up|down)|be\s+(?:increased|decreased|reduced|revised|adjusted|changed))(?:\s+from\s+${OLD}${EVERY})?\s+to)|(?:is|are)\s+(?:being\s+)?(?:increased|decreased|reduced|revised|adjusted|changed|changing|increasing|going\s+up|going\s+down)(?:\s+from\s+${OLD}${EVERY})?\s+to|(?:goes|rises|increases|changes|drops|falls)\s+(?:(?:up|down)\s+)?(?:from\s+${OLD}${EVERY}\s+)?to|is|becomes)`;
+const TODAY = String.raw`(?:please\s+note\s+that\s+|we\s+(?:are\s+writing|write)\s+to\s+(?:tell|inform)\s+you\s+that\s+)?`;
+const SHAPES = [
+  String.raw`${TODAY}${FROM}\s+(?:the\s+)?${DATE},?\s+${SUBJECT}\s+${BECOMES}\s+${MONEY}${EVERY}${TAIL}`,
+  String.raw`${TODAY}${SUBJECT}\s+${BECOMES}\s+${MONEY}${EVERY}${TAIL},?\s+(?:payable\s+)?${FROM}\s+(?:the\s+)?${DATE}`,
+  String.raw`(?:your\s+)?new\s+(?:(?:monthly|quarterly|yearly|annual)\s+)?premium\s+${FROM}\s+(?:the\s+)?${DATE}\s*:\s*${MONEY}${EVERY}${TAIL}`,
+  String.raw`${TODAY}${SUBJECT}\s+(?:will|shall)\s+(?:change|increase|decrease)\s+${FROM}\s+(?:the\s+)?${DATE}\s+to\s+${MONEY}${EVERY}${TAIL}`,
+  String.raw`${TODAY}${SUBJECT},?\s+${FROM}\s+(?:the\s+)?${DATE},?\s+${BECOMES}\s+${MONEY}${EVERY}${TAIL}`,
+  String.raw`${TODAY}(?:your|the)\s+new\s+(?:(?:monthly|yearly|annual)\s+)?premium\s+of\s+${MONEY}${EVERY}${TAIL}\s+(?:will\s+)?(?:takes?\s+effect|appl(?:y|ies)|starts?|begins?)\s+(?:${FROM}\s+)?${DATE}`,
+].map((s) => new RegExp(`^${s}[.!]?$`, "iu"));
+/** The letter says who or when its new premium is for, or that it may not come: it is not a plain fact for this policy. */
+const LIMITS_IT = /\b(?:(?<!\bcover(?:age)?\s)appl(?:y|ies)\s+only|only\s+(?:appl(?:y|ies)|if|when|to|for)|draft|keep\s+your\s+(?:current|existing|present)|(?:may|can|could)\s+(?:choose|keep|avoid|decline)|not\s+(?:to\s+)?(?:go(?:ing)?\s+ahead|proceed(?:ing)?))\b/iu;
+/** Lines that close most letters and set no condition on the premium. One with a figure of its own is no such line. */
+const COURTESY = /^(?:if|should)\s+you\s+(?:have\s+(?:any\s+)?(?:questions?|queries|concerns?|doubts?)|need\s+(?:any\s+|more\s+|further\s+)?(?:help|assistance|information|clarification)|require\s+(?:any\s+|more\s+|further\s+)?(?:help|assistance|information|clarification)|(?:currently\s+)?pay\s+(?:your\s+premiums?\s+)?by\s+(?:GIRO|credit\s+card|card|direct\s+debit|bank\s+transfer|standing\s+order)|(?:would\s+like|wish)\s+to\s+(?:speak|talk|discuss|contact))\b/iu;
+const isCourtesy = (s: string) => COURTESY.test(s) && !/\d[\d,]*\.\d{2}|\p{Sc}\s?\d|\d\s?%/u.test(s);
+/** A later letter that only says a payment came in leaves an earlier letter's new premium standing. */
+const PAID_IN = /^(?:thank\s+you\s+for\s+(?:your|the)\s+(?:premium\s+)?payment\b|(?:your|the)\s+premium(?:\s+payment)?\b[^.]{0,60}\b(?:has\s+been|was)\s+(?:received|paid)\b|we\s+have\s+received\s+your\s+(?:premium|payment)\b)/iu;
+const SPEAKS_OF_IT = /\b(?:premiums?|increase|cancel\w*|terminat\w*|surrender\w*|laps\w*|matur\w*|withdraw\w*)\b/iu;
+/** Whether a letter with no new premium that can be read puts an earlier letter's words in doubt. Pure. */
+export function doubtsEarlier(pages: { page: number; text: string }[]): boolean {
+  if ((pages[0]?.text ?? "").split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 5).some((l) => PART_HEADING.test(l))) return false;
+  return sentencesOf(pages.map((p) => p.text).join("\n\n")).some((s) => SPEAKS_OF_IT.test(s) && !isCourtesy(s) && !PAID_IN.test(s));
+}
+/** The page takes a change back, or puts the figure to a choice. */
+const NOT_CHANGING = /\b(?:will|shall)\s+not\s+(?:be\s+)?(?:increas\w*|chang\w*|rais\w*|revis\w*)\s+(?:your|the)\s+premium|\bpremiums?\b[^.]{0,60}\b(?:(?:will|shall|does|do|is|are)\s+(?:not|no\s+longer)\s+(?:be\s+)?(?:chang|increas|decreas|revis|adjust|going)|(?:will\s+)?(?:stays?|remains?)\s+(?:the\s+same|unchanged|at))|\b(?:disregard|ignore|withdrawn?|cancel(?:s|led)?)\b[^.]{0,60}\b(?:letter|notice|increase|change)\b|\b(?:sent|issued)\s+in\s+error\b/iu;
+const A_CHOICE = /\b(?:subject\s+to|acceptance|to\s+accept|(?:until|when|once|after)\s+you\s+(?:accept|agree|confirm|reply|sign))\b|\b(?:if|unless|should|once|provided|subject\s+to|option|quotation|quote|illustrat\w*|example|proposed|estimated|indicative)\b[^.\n]{0,120}\b(?:premium|S?\$|accept|agree|choose|upgrade|switch|increase)\b/iu;
+/** Another part's or person's premium, named in the letter's heading. */
+const PART_HEADING = /\b(?:riders?|supplementary|add-?ons?|quotation|proposal|illustration)\b/iu;
+
+export type PremiumLetter = { sentence: string; /** The day the new premium starts. */ from: number; amount: number };
+
+const sentencesOf = (text: string) => text.replace(/(?<!\n)\n(?=[ \t]*(?:[a-z]|\p{Sc}|[A-Z]{1,3}\p{Sc}\d|\d))/gu, " ").split(/\n|(?<=[.!?])\s+(?=\p{Lu})/u).map((x) => x.replace(/\s+/g, " ").trim()).filter(Boolean);
+
+/** The one new premium a letter states with its day, or null: two different ones, a choice or a change taken back say nothing. Pure. */
+export function premiumLetterOf(pages: { page: number; text: string }[]): PremiumLetter | null {
+  const text = pages.map((p) => p.text).join("\n\n");
+  if (!/\bpremium/i.test(text) || NOT_CHANGING.test(text.replace(/\s+/g, " ")) || (pages[0]?.text ?? "").split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 5).some((l) => PART_HEADING.test(l))) return null;
+  const said = sentencesOf(text).filter((s) => !isCourtesy(s)), found = new Map<string, PremiumLetter>();
+  if (said.some((s) => A_CHOICE.test(s) || LIMITS_IT.test(s))) return null;
+  for (const sentence of said) for (const re of SHAPES) {
+    const g = re.exec(sentence)?.groups, from = dayOf(g?.date?.replace(/(\d)(?:st|nd|rd|th)\b/i, "$1").replace(",", "")), amount = Number(g?.sum?.replace(/,/g, ""));
+    if (g && from != null && amount > 0) found.set(`${from}|${amount}`, { sentence, from, amount });
+  }
+  return found.size === 1 ? [...found.values()][0] : null;
+}
+
+type Item = { id: string; product_name?: string | null; policy_number?: string | null; insurer?: string | null; currency: string; amount: number; total: number; document_start?: string | null; period_start?: string | null; premiumLetter?: string };
+type Holder = { id: string; display_name: string; premiums: { items: Item[]; upcoming?: Pick<Item, "policy_number" | "product_name" | "total" | "period_start" | "document_start">[] } };
+
+/** Each counted premium with what a letter about that policy says of its new premium. Of several letters the latest printed
+ * stands, and one that takes it back or ends the policy clears it. Not said where the row already has that figure or comes from a paper starting on or after that day, or where two
+ * people each count a premium of that number: whose it is is not known. */
+export async function withPremiumLetters<P extends Holder>(accountId: string, people: P[]): Promise<P[]> {
+  const holds = (i: Item, d: { policy_number: string | null; product_name: string | null; insurer: string | null }, all: Item[]) => {
+    const number = normalizedIdentifier(d.policy_number), own = normalizedIdentifier(i.policy_number);
+    if (!maybeSameInsurer(i.insurer, d.insurer)) return false;
+    return number ? number.length >= 5 && own === number : replacesCounted({ product_name: d.product_name, currency: i.currency }, all) && replacesCounted({ product_name: d.product_name, currency: i.currency }, [i]);
+  };
+  return Promise.all(people.map(async (person) => {
+    if (!person.premiums.items.length) return person;
+    const items = person.premiums.items, said = new Map<string, string>();
+    const letters = (await noticesAbout(accountId, person.id, ["insurer_letter", "other"], "premium|increase|cancel|terminat|surrender|laps|matur|withdraw"))
+      .filter((d) => !printsAnotherInsured(d.pages, person.display_name)).map((d) => ({ d, change: premiumLetterOf(d.pages) })).filter((x) => x.change || doubtsEarlier(x.d.pages));
+    // Oldest first, so the latest one's words are left. One with no day counts as the oldest where it gives a new premium,
+    // and as the latest where it puts one in doubt.
+    const order = (x: (typeof letters)[number]) => x.d.day ?? (x.change ? -1 : Infinity);
+    for (const { d, change } of letters.sort((a, b) => (order(a) === order(b) ? 0 : order(a) - order(b)))) {
+      // A later letter about this policy that speaks of its premium or its end, and gives no new premium that can be read,
+      // leaves the earlier letter's words out of date (Critic on #1499).
+      const own = items.filter((i) => holds(i, d, items));
+      // The plan and its rider under one number: which one the letter means is not known.
+      if (own.length !== 1 || people.some((o) => o.id !== person.id && o.premiums.items.some((i) => holds(i, d, o.premiums.items)))) continue;
+      const item = own[0];
+      const start = Math.max(...[item.document_start, item.period_start].map((x) => dayOf(x?.slice(0, 10)) ?? -1));
+      const known = !change || start >= change.from || Math.abs(item.total - change.amount) < 0.005 || person.premiums.upcoming?.some((u) => replacesCounted({ ...u, currency: item.currency }, [item]) && Math.abs(u.total - change.amount) < 0.005);
+      said.set(item.id, known ? "" : `The insurer’s letter${d.day == null ? "" : ` of ${dayText(d.day)}`} says: “${change.sentence}”`);
+    }
+    const line = (i: Item) => said.get(i.id);
+    return items.some(line) ? { ...person, premiums: { ...person.premiums, items: items.map((i) => (line(i) ? { ...i, premiumLetter: line(i) } : i)) } } : person;
+  }));
+}

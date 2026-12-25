@@ -17,7 +17,7 @@ export function periodWords(period: string | null | undefined): string {
 }
 
 export type SummaryRow = Pick<TableRow, "benefit" | "section" | "pays" | "figure" | "qualifier" | "fromDay" | "maxDays" | "conditions"> & Partial<Pick<TableRow, "valueAt" | "perUnit">> &
-  Partial<Pick<TableRow, "percent" | "base" | "combinedLimit" | "coverEnded" | "notInForce">>;
+  Partial<Pick<TableRow, "eachPerson" | "percent" | "base" | "combinedLimit" | "coverEnded" | "notInForce">>;
 
 /** How a row with no amount pays, in the document's own words: "market value at the time of loss", "reinstatement cost". */
 const BASIS = /\b(?:(?:current\s+|prevailing\s+)?market\s+value|agreed\s+value|reinstatement(?:\s+(?:value|cost|basis))?|new\s+for\s+old|replacement\s+(?:value|cost)|(?:reasonable\s+)?cost\s+of\s+repairs?|indemnity\s+value)(?:\s+(?:at|as\s+at)\s+the\s+(?:time|date)\s+of\s+(?:the\s+)?(?:loss|damage|accident|claim))?/i;
@@ -326,11 +326,12 @@ export function money(n: number, currency: string | null): string {
  * confirm prints a sum that is not checked (live 13 Nov: two riders said "Sum insured not printed" while the page prints
  * their sums); a premium-waiver rider prints the premium it waives, not a sum of its own; otherwise no sum is printed.
  * "[amount not checked]" is lib/documents/layout-check NOT_CHECKED, written out as this module runs in the browser. */
-export function noSumText(cover: { cover: string; notionalSum?: number | null; currency?: string | null; fallingWords?: string | null; agedWords?: string | null; ageStep?: { age: number; percent: number } | null; source?: { excerpt?: string | null } | null }): string {
+export function noSumText(cover: { cover: string; notionalSum?: number | null; currency?: string | null; fallingWords?: string | null; agedWords?: string | null; ageStep?: { age: number; percent: number } | null; paidPart?: { remaining: number; currency: string | null } | null; source?: { excerpt?: string | null } | null }): string {
   const line = cover.source?.excerpt ?? "";
   if (line.includes("[amount not checked]")) return "Sum insured not checked against the page";
   if (cover.fallingWords && cover.notionalSum != null) return `${money(cover.notionalSum, cover.currency ?? null)} printed, but it falls over time`;
   if (cover.agedWords && cover.ageStep && cover.notionalSum != null) return `${money(cover.notionalSum, cover.currency ?? null)} printed, but it pays ${cover.ageStep.percent}% from age ${cover.ageStep.age}`;
+  if (cover.paidPart && cover.notionalSum != null) return `${money(cover.notionalSum, cover.currency ?? null)} printed, but ${money(cover.paidPart.remaining, cover.paidPart.currency)} is left after a paid claim`;
   if (namesWaiverRider(cover.cover)) return "Waives premiums: no sum of its own";
   return "Sum insured not printed";
 }

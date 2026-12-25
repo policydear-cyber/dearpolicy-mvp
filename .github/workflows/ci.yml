@@ -437,6 +437,8 @@ jobs:
         run: npm run policies:unread-amount-line-test
       - name: Benefits says when a listed policy has ended or has yet to start
         run: npm run schedule:term-note-test
+      - name: The insured is someone other than the uploader
+        run: npm run policies:insured-is-another-test
       - name: A fillable PDF form's typed values are read beside their labels (hidden, password and tick-box fields are not)
         run: npm run documents:form-field-values-test
       - name: A name with accents matches its own family member, printed with or without them, and never another person
@@ -483,6 +485,8 @@ jobs:
         run: npm run policies:printed-ended-test
       - name: An unpaid-premium notice gives the date the policy lapses
         run: npm run policies:lapse-warning-test
+      - name: A letter giving a new premium, quoted on that policy's row
+        run: npm run policies:premium-letter-test
       - name: Letter requests and letter dates
         run: npm run policies:letter-asks-test
       - name: A renewal notice's pay-by day, and a policy's next premium on its own row
@@ -712,6 +716,8 @@ jobs:
         run: npm run benefit-table:unplaced-note-test
       - name: Coverage lists every person and tells a member who can upload
         run: npm run benefit-table:coverage-people-test
+      - name: A limit for each insured person shows for everyone the certificate names, and no one else
+        run: npm run benefit-table:per-person-certificate-test
       - name: A waiting period on Benefits says what it is for, as printed
         run: npm run insurance:waiting-scope-test
       - name: Coverage sheets take their kind's colour, never a status (a lapsed cover is the plain sheet)

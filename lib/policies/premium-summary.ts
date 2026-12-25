@@ -381,7 +381,8 @@ export type TablePremiumDocument = { insurer: string | null; policyNumber?: stri
  * parents", "by the association members through their dues" are not; Critic #1131): an employer, or a school, college, university,
  * scheme sponsor, union, association or club (TE2 round 66 #1: "Premium: paid by the school."). A closed list: any other
  * payer keeps the usual line. */
-const PAYER = String.raw`(?:the\s+|your\s+)?((?:scheme\s+|plan\s+)?sponsor|employer|school|college|university|(?:trade\s+)?union|association|club)\b\s*(?=[.;\n]|$)`;
+const PAYER_NAME = String.raw`(?:the\s+|your\s+)?((?:scheme\s+|plan\s+)?sponsor|employer|school|college|university|(?:trade\s+)?union|association|club)\b`;
+const PAYER = String.raw`${PAYER_NAME}\s*(?=[.;\n]|$)`;
 const EMPLOYER_PAYS = new RegExp(String.raw`(?:\bpremiums?\b[^.;\n]{0,40}?\b(?:is|are)\s+|(?:^|\n)\s*premiums?\s*[:\-\u2013]\s*)(?:(?:fully|entirely|wholly)\s+)?(?:paid|borne|funded)\s+(?:in\s+full\s+|fully\s+|entirely\s+|wholly\s+)?by\s+${PAYER}`, "i");
 /** The same statement inside a run of joined text, where a table's lines run together: only to skip it in the payer vetoes,
  * never to decide that the employer pays. */
@@ -443,9 +444,16 @@ const payerOf = (payer: string | null): { employerPaid: boolean; payer?: string 
 export function employerPaysPremium(text: string): boolean {
   return premiumPayer(text) !== null;
 }
+/** "The school pays the premium.", a whole sentence with nothing else in it, is the same statement the other way round (TE2
+ * round 161 #3): read as "The premium is paid by the school.", so every rule here meets one form of it. "The school pays the
+ * premium for the first year", "pays half the premium" and "Your employer pays the premium and deducts it" stay as printed. */
+const PAYS_IT = new RegExp(String.raw`(?<=^|(?<!,)\n|[.;])([ \t]*)(${PAYER_NAME})[ \t]+(?:pays|(?:has|have)[ \t]+paid|is[ \t]+paying)[ \t]+(?:for[ \t]+)?(?:all[ \t]+(?:of[ \t]+)?|the[ \t]+(?:full|whole|entire)[ \t]+)?(?:the[ \t]+|your[ \t]+|this[ \t]+)?(?:policy[ \t]+)?premiums?(?:[ \t]+in[ \t]+full)?[ \t]*(?=[.;\n]|$)`, "gi");
+/** A line that runs on in lower case is not the whole sentence ("The school pays the premium / for the first year"). */
+const paidByForm = (text: string) => text.replace(PAYS_IT, (whole: string, before: string, payer: string, _name: string, at: number) => (/^\n[ \t]*\p{Ll}/u.test(text.slice(at + whole.length)) ? whole : `${before}The premium is paid by ${payer.toLowerCase()}`));
 /** Who the document says pays the premium ("employer", "school", "scheme sponsor"), by the rules above; null when it does
  * not say so plainly, or names two different payers. */
-export function premiumPayer(text: string): string | null {
+export function premiumPayer(printed: string): string | null {
+  const text = paidByForm(printed);
   // A cost printed in points alone (pointsOnlyCost) still meets every money veto below, read without its points lines
   // (pointsOnlyCost found them money-free, "deducted from your flex allowance" included): a priced plan beside it ("Plan B: S$40 a month") is money
   // (Critic, PR 1216).
@@ -1059,6 +1067,11 @@ async function premiumAgePassed(accountId: string, ages: Map<string, number>): P
     if (linked.length && linked.every((r) => { const a = ageOn(dayOf(r.date_of_birth), today); return a != null && a > age; })) out.add(id);
   }
   return out;
+}
+/** Every document of the household that prints its premiums as ended (paid up, or a last day or age that has passed): the rule
+ * Premiums leaves them out by, for a page that shows the printed premium. */
+export async function premiumsEndedDocuments(accountId: string): Promise<Set<string>> {
+  return new Set((await paidUpDocuments(accountId, null)).keys());
 }
 async function paidUpDocuments(accountId: string, ids: string[] | null): Promise<Map<string, DocumentLapse>> {
   const pages = await query<{ policy_id: string; page_number: number; text: string }>(`SELECT policy_id::text AS policy_id,page_number,text FROM policy_pages WHERE account_id=$1 AND policy_id IN (SELECT DISTINCT policy_id FROM policy_pages WHERE account_id=$1 AND ($2::text[] IS NULL OR policy_id::text=ANY($2::text[])) AND text ~* $3) ORDER BY policy_id,page_number`, [accountId, ids, PAID_UP_PAGE]).catch(() => ({ rows: [] as { policy_id: string; page_number: number; text: string }[] }));

@@ -17,6 +17,7 @@ import { sharedPolicyNote,sharedPolicyText } from "@/lib/policies/shared-policy"
 import { pointsToScheduleSum,SCHEDULE_SUM_POINTER } from "@/lib/policies/no-amount-pointer";
 import { AlternativeAmountsBlock,hasAlternatives,type AlternativeAmounts } from "@/components/alternative-amounts";
 import { CurrencyPicker } from "@/components/currency-picker";
+import { SOME_AMOUNTS_USE_SETTINGS } from "@/lib/documents/household-currency-options";
 import { shownInsurer } from "@/lib/policies/insurer-name";
 import { groupTermNote } from "@/lib/policies/term-note";
 import type { PolicyDate } from "@/lib/policies/policy-dates";
@@ -42,6 +43,8 @@ type Benefit={
   formulaKind:"none"|"sum_insured"|"fixed"|"expense_cap"|"daily";formulaValue:number|null;
   currency:string|null;factKey:string|null;offsetDays:number|null;maximumDays:number|null;
   pays:string;sourcePage:number|null;quote:string;conditions:string[];
+  /** The amount prints no currency and is said in the household's own (Account settings). */
+  currencyFromSettings?:true;
   needsConfirmation:boolean;attention:"confirm"|"unreadable"|null;
   /** A row of a table that prints one figure per plan, with the household's plan not known: no figure is used. */
   planColumns?:boolean;
@@ -232,6 +235,8 @@ export default function BenefitsPage(){
 
     {!loading&&benefits.length>0&&!search.trim()&&notListed.length>0&&<p className="schedule-not-listed" data-testid="schedule-not-listed">
       Not listed here: {namesInWords(notListed.map(d=>d.name))}. {notListed.length===1?"Its":"Their"} cover is on <Link className="text-link" href="/ledger">Coverage</Link>, and you can ask about {notListed.length===1?"it":"them"} in Ask DearPolicy.</p>}
+
+    {!loading&&visible.some(b=>b.currencyFromSettings)&&<p className="schedule-not-listed" data-testid="schedule-currency-note">{SOME_AMOUNTS_USE_SETTINGS}</p>}
 
     {loading?<div className="empty-card" role="status">Loading your benefits…</div>
       :!benefits.length?<div className="empty-card">{stillReading?((readStalled||stuck.length)&&!retrying?"No benefits to show yet.":"Your documents are still being read. You can already ask a question in Ask DearPolicy."):readyDocs>0?<>No benefit details have been listed from your documents yet. <Link className="text-link" href="/coverage">Coverage</Link> shows the cover found in them, and you can ask about any policy in Ask DearPolicy.</>:isOwner&&unreadUploads?<UnreadUploadsLine count={unreadUploads}/>:!canManageList&&unreadUploads?<UnreadUploadsLine count={unreadUploads} member/>:(isOwner||!canManageList)&&unreadUploads===undefined?<>No benefits yet.</>:isOwner?<>No benefits yet. Upload a policy schedule or certificate on <Link className="text-link" href="/policies">Documents</Link>.</>:!canManageList?<>No benefits yet. The household owner can upload a policy schedule or certificate.</>:<>No benefits yet.</>}</div>

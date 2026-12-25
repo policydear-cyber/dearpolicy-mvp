@@ -24,6 +24,10 @@ import { documentCardTitle } from "@/lib/policies/document-name";
 import { isPolicyQuarantineHeld, policyQuarantineLabel } from "@/lib/policies/quarantine/ui";
 import { GUARDS_VERSION, applyGuards, claimsOf, unfinishedCount, type FigureConfirmation, type GuardNote, type GuardRecord } from "./guards";
 import { runGuards, type GuardReader } from "./guard-run";
+import { paidPartOf, type PartLetter } from "@/lib/documents/paid-part";
+import { printedDay } from "./dates";
+import { normalizeCoverageCategory } from "@/lib/insurance";
+import { acceleratesText } from "@/lib/coverage/table-figures";
 import { figureCheckMode, figureChecksOn } from "./guard-flag";
 import { IMAGE_CHECK_VERSION, awaitingImageCheck, isImageCheckRecord, runImageCheck, type ImageCheckSetup } from "./image-check";
 import { LINKING_PROMPT, LINKING_SCHEMA, READING_PROMPT, READING_SCHEMA, pageReadingNote, partReadingNote, renderDocument, renderLinkingInput, type CoverType, type SectionLink, type SectionRef } from "./reading";
@@ -828,6 +832,26 @@ async function load(db: Db, accountId: string, marks?: LoadMarks): Promise<Loade
     }) };
 }
 
+/** The readings, with the sum of a cover a claim has paid part of held back beside what the insurer's letter says is left
+ * (lib/documents/paid-part). Nothing stored is changed. */
+async function withPaidParts(db: Db, accountId: string, readings: CheckedReading[], docs: Loaded["documents"]): Promise<CheckedReading[]> {
+  const letters = docs.filter((d) => ["insurer_letter", "other"].includes(d.file?.document_role ?? "") && d.file?.policy_number);
+  if (!letters.length || !readings.length) return readings;
+  const pages = await db("SELECT policy_id, page_number, text FROM policy_pages WHERE account_id=$1 AND policy_id = ANY($2::uuid[]) AND policy_id IN (SELECT policy_id FROM policy_pages WHERE account_id=$1 AND policy_id = ANY($2::uuid[]) AND text ~* 'claim|restor|reinstat|error|mistake') ORDER BY policy_id, page_number", [accountId, letters.map((d) => d.id)]).catch(() => []);
+  if (!pages.length) return readings;
+  const read: PartLetter[] = letters.map((d) => ({ id: d.id, number: d.file?.policy_number ?? null, role: d.file?.document_role ?? null, pages: pages.filter((p) => String(p.policy_id) === d.id).map((p) => ({ text: String(p.text ?? "") })) })).filter((l) => l.pages.length);
+  const key = (n: string | null | undefined) => (n ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const people = new Map<string, Set<string>>();
+  for (const r of readings) for (const c of r.covers) { const k = key(c.policyNumber); if (k) people.set(k, (people.get(k) ?? new Set()).add(c.person.trim().toLowerCase())); }
+  return readings.map((r) => {
+    const hit = r.covers.length ? paidPartOf(r.covers, r.periodFrom ? printedDay(r.periodFrom) : null, read, {
+      shared: r.covers.some((c) => (people.get(key(c.policyNumber))?.size ?? 0) > 1),
+      paysFrom: (c) => { const kind = normalizeCoverageCategory(c.cover); return acceleratesText([c.cover, c.product, c.source.excerpt, ...r.benefits.filter((b) => normalizeCoverageCategory(b.benefit) === kind).flatMap((b) => [b.benefit, b.section, b.source.excerpt, ...b.conditions])]); },
+    }) : null;
+    return hit ? { ...r, covers: r.covers.map((c) => (hit.covers.includes(c) ? { ...c, sumInsured: null, notionalSum: c.sumInsured, paidPart: hit.part } : c)) } : r;
+  });
+}
+
 /** Each person's table, with the documents still waiting to be read. */
 export async function tableFor(db: Db, accountId: string, marks?: LoadMarks): Promise<{ table: BenefitTable; documents: Loaded["documents"]; links: Loaded["links"]; figureChecks?: FigureCheck[] }> {
   const l = await load(db, accountId, marks);
@@ -838,7 +862,7 @@ export async function tableFor(db: Db, accountId: string, marks?: LoadMarks): Pr
   // A document still being read shows none of its reading: one whose reading is stored but whose sections are not linked
   // yet (its link run is still to come) would show only one unlinked section and no rows (TE #404).
   const waiting = new Set(l.documents.filter((d) => d.state === "waiting" || d.unlinked).map((d) => d.id));
-  const readings = l.readings.filter((r) => !waiting.has(r.documentId));
+  const readings = await withPaidParts(db, accountId, l.readings.filter((r) => !waiting.has(r.documentId)), l.documents);
   const table = assembleTable(readings, l.family, l.links);
   if (marks) marks.assemble = Date.now() - loadedAt;
   return { table, documents: l.documents, links: l.links, ...(l.figureChecks ? { figureChecks: l.figureChecks.filter((f) => !waiting.has(f.documentId)) } : {}) };

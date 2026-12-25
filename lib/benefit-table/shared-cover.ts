@@ -41,7 +41,8 @@ export function sharedCoverText(people: PersonLike[], person: { id: string; name
   // someone else's, so the doubt is not added (TE2 round 36 #3). A row naming no one, another person, or two, keeps the
   // sentence: a figure printed for someone else under this card is the case it exists for (Critic #955 MED 1).
   const own = nameKey(person.name), otherNames = people.filter((p) => p.id !== person.id).map((p) => nameKey(p.name)).filter(Boolean);
-  const ownRow = (r: SummaryRow) => { const q = ` ${nameKey(`${r.benefit} ${r.qualifier ?? ""}`)} `; return !!own && q.includes(` ${own} `) && !otherNames.some((n) => n !== own && q.includes(` ${n} `)); };
+  // A row whose own line gives its figure to each insured person is this person's too (TE2 on #1481).
+  const ownRow = (r: SummaryRow) => { if (r.eachPerson) return true; const q = ` ${nameKey(`${r.benefit} ${r.qualifier ?? ""}`)} `; return !!own && q.includes(` ${own} `) && !otherNames.some((n) => n !== own && q.includes(` ${n} `)); };
   // A row that shows only "See the page" (no amount, no share, no "As charged" or "Not covered" verdict) cannot be read
   // as someone else's figure, so it does not decide (TE2 round 38 #5: a family plan's "Annual premium for all insured
   // persons, no figure printed" kept the doubt beside a limit printed "for Wei Lim"). An "As charged" or "Not covered" row

@@ -48,6 +48,14 @@ test("RM: the claim pays the lesser of 25% of her printed sum assured and the ca
   assert.deepEqual(ask(MY, "Ng Siew Lan", "Early stage critical illness: 25% of Sum Assured per claim", 25).amounts, ["Ng Siew Lan: RM37,500"]);
 });
 
+test("the household's John Smith is the \"John Smith Jr\" his own linked certificate prints; never his son on a page that names both", () => {
+  const text = (lead: string) => `${lead}Insured: John Smith Jr\nPlan: Early CI Protector\nSum Assured: RM 150,000\nEarly stage critical illness: 25% of Sum Assured per claim, maximum RM 50,000 per claim`;
+  const claim = (lead: string, members = ["John Smith"]) => ask(house(members, [doc("a1", "Early CI Certificate.pdf", ["John Smith"], text(lead))]), "John Smith", "Early stage critical illness: 25% of Sum Assured per claim", 25).amounts;
+  assert.deepEqual(claim(""), ["John Smith: RM37,500"]);
+  assert.deepEqual(claim("Policyholder: John Smith\n"), [], "the father owns it, the son is insured");
+  assert.deepEqual(claim("", ["John Smith", "John Smith Jr"]), [], "the son is in the household");
+});
+
 test("S$: with no sum insured printed for him, the cap is not shown as what he can claim (no figure, an amount is said to be left out); the row stays, with its conditions", () => {
   const sg = house(["Lim Ah Kow"], [doc("b1", "Accident Plan Certificate.pdf", ["Lim Ah Kow"],
     "Personal Accident Plan\nInsured: Lim Ah Kow\nFractures: 15% of the Sum Insured\nor up to S$50,000, whichever is lesser\nMedical expenses\tS$2,000")]);

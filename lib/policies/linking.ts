@@ -29,8 +29,8 @@ function memberNames(member: FamilyCandidate) {
   return [member.display_name, member.preferred_name].filter((n): n is string => !!n && !!n.trim());
 }
 
-import { nameWords, onlyTheirWords, sameWhenJoined } from "@/lib/family/name-words";
-export { onlyTheirWords };
+import { generationOf, nameWords, onlyTheirWords, sameWhenJoined } from "@/lib/family/name-words";
+export { generationOf, onlyTheirWords };
 
 /** The family's candidates for a printed name by main's rule (exact on the full or preferred name; else every word of one
  * of them printed), then -- #530, where the preferred name became required -- a lone candidate found only through their
@@ -96,15 +96,6 @@ export function swappedPatronymic(a: string, b: string): boolean {
   return crossed || swapped(pa, pb) || swapped(pb, pa);
 }
 
-/** The mark that tells a parent and child of one name apart ("John Smith Jr", "Smith Sr, John", "John Smith III"), and the
- * name without it; null when there is none. Only after a name word and at the end of the name, before a comma, a dash,
- * an ID or something in brackets: "Junior Tan" and "Tan Junior Wei" are given names. */
-const GENERATION = /(?<=\p{L}[\p{M}.'\u2019]*[\s,(]+)(?:(jr|jnr|junior)|(sr|snr|senior)|(iii|ii|iv))(?![\p{L}\p{M}\p{N}'\u2019])\.?(?=\s*(?:$|[,();/|&]|\d)|\s+(?:[-\u2013\u2014]\s|[a-z]{1,2}[\d*]))/iu;
-export function generationOf(name: string | null | undefined): { mark: string; without: string } | null {
-  const m = GENERATION.exec(name ?? "");
-  if (!m) return null;
-  return { mark: m[1] ? "jr" : m[2] ? "sr" : m[3].toLowerCase(), without: (name ?? "").replace(GENERATION, " ") };
-}
 /** "O'Brien" and "OBrien", "D'Souza" and "DSouza": the short word before an apostrophe written onto the one after it. */
 const apostropheClosed = (n: string) => n.replace(/(?<![\p{L}\p{M}])([odln])['\u2018\u2019`\u00b4]\s?(?=\p{L})/giu, "$1");
 

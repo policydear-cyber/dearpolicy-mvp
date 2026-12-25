@@ -1,0 +1,117 @@
+/** TE2 round 159 #3: a hospital plan that started 20 days ago prints "Waiting period: 30 days from the start date for any
+ * illness" and Home said Covered with nothing of it. The tile now repeats the printed line while the days run. Real GET
+ * /api/dashboard on a disposable PostgreSQL, made-up households; no model call, no paid call.
+ *   DEARPOLICY_DISPOSABLE_DB=1 DATABASE_URL=postgres://... npm run -s coverage:new-policy-wait-test */
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { NextRequest } from "next/server";
+import { newPolicyWait, newPolicyWaitNote } from "@/lib/coverage/new-policy-wait";
+
+let passed = 0; const failures: string[] = [];
+async function test(name: string, fn: () => Promise<void> | void) {
+  try { await fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); }
+}
+
+const START = Math.floor(Date.UTC(2026, 11, 1) / 86_400_000);
+const page = (line: string, extra = "") => `Sable Health\nPOLICY SCHEDULE\nPolicy number SH-SG-90127\nPeriod of insurance: 1 Dec 2026 to 30 Nov 2027\nOverall limit: S$1,000,000 each policy year\nPre-existing conditions are not covered.\n${line}\n${extra}`;
+const read = (line: string, extra = "") => newPolicyWait(page(line, extra), START);
+async function pure() {
+  for (const [line, said] of [
+    ["Waiting period: 30 days from the start date for any illness.", "30 days from the start date for any illness"],
+    ["Waiting period: 30 days for any illness from the policy start date", "30 days for any illness from the policy start date"],
+    ["Waiting period: 90 days from commencement of the policy for critical illness", "90 days from commencement of the policy for critical illness"],
+    ["A waiting period of 30 days from the policy commencement date applies to all illnesses.", "30 days from the policy commencement date applies to all illnesses"],
+    ["Waiting period for critical illness: 3 months from the date of issue", "for critical illness: 3 months from the date of issue"],
+  ]) await test(`read: ${line}`, () => assert.equal(read(line, "Renewal date: 30 Nov 2027\nRenewable yearly")?.said, said));
+  const L = "Waiting period: 30 days from the start date for any illness.";
+  for (const [why, line, extra] of [
+    ["an exception on the line", "Waiting period: 30 days from the start date for any illness except accidents", ""],
+    ["an exception on the next line", "Waiting period: 30 days from the start date for any illness", "except where caused by an accident"],
+    ["the next sentence takes it back", L, "This does not apply to a transfer."],
+    ["waived elsewhere", L, "Waiting periods are waived for the insured person."],
+    ["a renewal schedule", L, "Renewal schedule"], ["an earlier start printed", L, "First issued 1 Dec 2019"], ["an earlier start date", L, "Original start date: 1 Dec 2019"], ["insured since", L, "Insured since 2019"],
+    ["a cover start before the period", L, "Cover start: 01/12/2019"], ["continuous cover", L, "Continuous cover from your last plan"],
+    ["a wait for each claim", "Waiting period: 7 days from the start date for each claim", ""], ["no start named", "Waiting period: 30 days for any illness", ""], ["two waits", L, "Waiting period: 90 days from the start date for critical illness."],
+  ] as const) await test(`CONTROL nothing: ${why}`, () => assert.equal(read(line, extra), null));
+  // Critic on #1487: whose wait it is, and every sign that the policy began before this schedule.
+  for (const head of ["Cancer Plus Rider benefits", "Rider: Cancer Plus", "Dental benefits", "For Omar Aziz only:", "Maternity",
+    "Section 3 Dental benefits", "3. Dental benefits", "3.2 Dental benefits", "Section 3: Dental", "Part B: Dental benefits", "Benefit 4 - Cancer Plus", "Add-on: Cancer Plus", "Dental benefits (S$500 a year)", "Dental benefits.",
+    "Insured person 2: Omar Aziz", "Omar Aziz: Plan B"]) await test(`CONTROL nothing under: ${head}`, () => assert.equal(read(`${head}\n${L}`), null));
+  for (const head of ["Section 1 Policy details", "2. General conditions", "Benefits (all amounts in S$)", "Benefits."]) await test(`still read under the policy's own heading: ${head}`, () => assert.ok(read(`${head}\n${L}`)));
+  await test("a longer title above the policy's particulars is no heading", () => assert.ok(newPolicyWait(`Sable Health\nInsurance Limited\nHarbour Road\nSable Hospital Plan\nPolicy number: SH-SG-90127\nStart date: 1 Dec 2026\n${L}`, START)));
+  await test("CONTROL a heading after the particulars still counts", () => assert.equal(newPolicyWait(`Sable Health\nPolicy number: SH-SG-90127\nStart date: 1 Dec 2026\nDental benefits\n${L}`, START), null));
+  for (const head of ["Schedule of benefits", "GENERAL CONDITIONS", "Waiting period"]) if (head !== "Waiting period") await test(`read under: ${head}`, () => assert.ok(read(`${head}\n${L}`)));
+  for (const extra of ["RENEWAL", "Renewal premium S$310.00", "Policy year 3", "Date joined: 1 Dec 2019", "Entry date: 01/12/2019", "Underwriting date 01/12/2019", "Transferred policy", "Your sixth year with us", "Issue date: 1 Dec 2019", "Issue date: 28 Nov 2025"]) await test(`CONTROL nothing beside: ${extra}`, () => assert.equal(read(L, extra), null));
+  for (const extra of ["Issue date: 28 Nov 2026", "Date of birth: 04/05/1981", "Policy year 1", "Renewal date: 30 Nov 2027", "Limits apply each policy year", "Guaranteed renewal"]) await test(`read beside: ${extra}`, () => assert.ok(read(L, extra)));
+  const d = (o: Record<string, unknown> = {}) => ({ id: "a", document_role: "personal_schedule", effective_date: "2026-12-01", policy_number: "SH-SG-90127", wait_text: page(L), ...o }) as Parameters<typeof newPolicyWaitNote>[1][number];
+  const NOTE = "Waiting period printed on this policy: 30 days from the start date for any illness";
+  await test("only tiles the wait is about", () => { assert.equal(newPolicyWaitNote("Hospitalisation", [d()], [d()], START + 20), NOTE); for (const c of ["Personal Accident", "Death", "Travel"]) assert.equal(newPolicyWaitNote(c, [d()], [d()], START + 20), null); });
+  for (const [scope, on] of [["critical illness", true], ["any critical illness", true], ["non critical illness", false], ["your spouse critical illness", false], ["pre-existing critical illness", false]] as const) await test(`the cover it names: ${scope}`, () => assert.equal(!!newPolicyWaitNote("Critical Illness", [d({ wait_text: page(`Waiting period: 90 days from the start date for ${scope}`) })], [], START + 20), on));
+  await test("only while it runs", () => { assert.equal(newPolicyWaitNote("Hospitalisation", [d()], [], START + 31), null); assert.equal(newPolicyWaitNote("Hospitalisation", [d()], [], START - 1), null); });
+  await test("a wording never says it", () => assert.equal(newPolicyWaitNote("Hospitalisation", [d({ document_role: "policy_wording" })], [], START + 20), null));
+}
+
+async function db() {
+  const url = process.env.DATABASE_URL ?? "";
+  if (process.env.DEARPOLICY_DISPOSABLE_DB !== "1" || !/@(localhost|127\.0\.0\.1)[:/]|host=\//.test(url)) {
+    console.log("reinstatement gap: database part skipped (set DEARPOLICY_DISPOSABLE_DB=1 and a local DATABASE_URL)"); return;
+  }
+  const ACCOUNT = randomUUID(), USER = randomUUID();
+  Object.assign(process.env, { DEV_AUTH_ENABLED: "1", DEV_ACCOUNT_ID: USER });
+  delete process.env.DEARPOLICY_BENEFIT_TABLE;
+  for (const k of Object.keys(process.env)) if (/API_KEY|ANTHROPIC_KEY|OPENAI_KEY/i.test(k)) delete process.env[k];
+  const localFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const u = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (!/^https?:\/\/(localhost|127\.0\.0\.1)[:/]/.test(u)) throw new Error("no network");
+    return localFetch(input, init);
+  }) as typeof fetch;
+  const { query } = await import("@/lib/db/client");
+  const { GET: home } = await import("@/app/api/dashboard/route");
+  await query("INSERT INTO accounts(id,name) VALUES($1,'Reinstatement test household')", [ACCOUNT]);
+  await query("INSERT INTO household_members(household_id,user_id,role) VALUES($1,$2,'owner')", [ACCOUNT, USER]);
+  const person = async (name: string) => (await query<{ id: string }>("INSERT INTO family_members(account_id,display_name,relationship) VALUES($1,$2,'self') RETURNING id", [ACCOUNT, name])).rows[0].id;
+  const doc = async (o: { product: string; member: string; number: string; role: string; text: string; cover?: boolean }) => {
+    const id = randomUUID();
+    await query(`INSERT INTO policies(id,account_id,family_member_id,insurer,product_name,policy_number,original_filename,storage_key,processing_status,processing_stage,quarantine_status,personal_coverage_confirmed,document_role)
+      VALUES($1,$2,$3,'Harbourline Assurance',$4,$5,$6,$7,'ready','ready','scan_clean',true,$8)`, [id, ACCOUNT, o.member, o.product, o.number, `${o.product}.pdf`, `test/${id}`, o.role]);
+    await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)", [ACCOUNT, id, o.text]);
+    await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source) VALUES($1,$2,$3,'user_declared')", [id, o.member, ACCOUNT]);
+    if (o.cover !== false) await query(`INSERT INTO policy_coverages(account_id,policy_id,family_member_id,category,amount,currency,product_name,source_page,evidence_text,confirmed,evidence_verified)
+      VALUES($1,$2,$3,'Critical Illness',100000,'SGD',$4,1,'Sum assured S$100,000',true,true)`, [ACCOUNT, id, o.member, o.product]);
+    return id;
+  };
+  const ciTile = async (member: string) => {
+    const res = await home(new NextRequest(`http://localhost/api/dashboard?poll=1&familyMemberId=${member}`));
+    const body = await res.json() as { coverages: { category: string; status: string; gapNote?: string | null }[] }; assert.equal(res.status, 200, JSON.stringify(body));
+    return body.coverages.find((c) => c.category === "Critical Illness")!;
+  };
+  const day = (ago: number) => new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10);
+  const LINE = "Waiting period: 30 days from the start date for critical illness.";
+  const sched = (no: string, start: string, extra = LINE) => `POLICY SCHEDULE\nPolicy number ${no}\nPeriod of insurance: ${start} to 2099-01-01\nCritical illness sum assured S$100,000\n${extra}`;
+  const dated = async (o: Parameters<typeof doc>[0] & { start: string }) => query("UPDATE policies SET effective_date=$1 WHERE id=$2", [o.start, await doc(o)]);
+  try {
+    const ray = await person("Raymond Teo"), ann = await person("Ann Lim"), kim = await person("Kim Ong"), bo = await person("Bo Tan");
+    await dated({ product: "CI Secure", member: ray, number: "CI-22318840", role: "personal_schedule", start: day(20), text: sched("CI-22318840", day(20)) });
+    await test("D1 day 20 of 30: Covered, with the printed waiting period", async () => { const t = await ciTile(ray); assert.equal(t.status, "covered"); assert.equal(t.gapNote, "Waiting period printed on this policy: 30 days from the start date for critical illness"); });
+    await dated({ product: "CI Secure", member: ann, number: "CI-22318841", role: "personal_schedule", start: day(45), text: sched("CI-22318841", day(45)) });
+    await test("D2 day 45 of 30: nothing", async () => assert.equal((await ciTile(ann)).gapNote ?? null, null));
+    await dated({ product: "CI Secure", member: kim, number: "CI-22318842", role: "personal_schedule", start: day(385), text: sched("CI-22318842", day(385)) });
+    await dated({ product: "CI Secure", member: kim, number: "CI-22318842", role: "personal_schedule", start: day(20), text: sched("CI-22318842", day(20)) });
+    await test("D3 last year's schedule of the same policy is on file: nothing", async () => assert.equal((await ciTile(kim)).gapNote ?? null, null));
+    await dated({ product: "CI Secure", member: bo, number: "CI-22318843", role: "personal_schedule", start: day(20), text: sched("CI-22318843", day(20)) });
+    await dated({ product: "Old CI", member: bo, number: "OC-7710", role: "personal_schedule", start: day(900), text: sched("OC-7710", day(900), "Premium S$20 a month") });
+    await test("D4 another policy also stands behind the tile: nothing", async () => assert.equal((await ciTile(bo)).gapNote ?? null, null));
+  } finally {
+    for (const t of ["policy_coverages", "policy_members", "policy_pages", "policies", "family_members"]) await query(`DELETE FROM ${t} WHERE account_id=$1`, [ACCOUNT]);
+    await query("DELETE FROM household_members WHERE household_id=$1", [ACCOUNT]);
+    await query("DELETE FROM accounts WHERE id=$1", [ACCOUNT]);
+  }
+}
+
+async function main() {
+  await pure(); await db();
+  if (failures.length) { console.error(failures.join("\n")); console.error(`new policy wait: ${passed} passed, ${failures.length} failed`); process.exit(1); }
+  console.log(`new policy wait: ${passed} passed, 0 failed`); process.exit(0);
+}
+void main();

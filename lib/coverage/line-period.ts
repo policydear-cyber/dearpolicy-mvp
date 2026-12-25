@@ -57,6 +57,12 @@ const isAmount = (figure: string, amount: number) => {
   const readings = [Number(plain.replace(/,/g, "")), Number(plain.replace(/\./g, "").replace(",", ".")), Number(plain.replace(/[.,]/g, ""))];
   return readings.some((v) => Number.isFinite(v) && Math.abs(v - amount) < 0.005);
 };
+// "S$100,000 | Monthly | S$85.00": how often the amount after it is paid (a premium's column), never the sum's. Only before
+// money (a currency mark or cents), never a term, a count or a date ("monthly 10 years", "monthly 01/01/2035").
+const NEXT_MONEY = String.raw`(?:(?:\p{Sc}|[A-Z]{1,3}\p{Sc}|[A-Z]{3}\s?|RM\s?|Rp\.?\s?)\d[\d,]*(?:\.\d{2})?|\d[\d,]*\.\d{2})(?![\d/.%-])(?!\s*(?:years?|yrs?|months?|mths?|payments?|instal?ments?|times|x)\b)`;
+const NEXT_AMOUNTS_PERIOD = new RegExp(String.raw`(?<=\d[\s|]*)\b(?:weekly|monthly|yearly|annual(?:ly)?)\b(?=[\s|]*${NEXT_MONEY})`, "giu");
+/** A line that names a figure paid over and over: its period is never taken for a premium's here. */
+const NAMES_AN_INCOME = /\b(?:income|annuity|pension)\b/iu;
 /** The period attached to the line's figure, or null. A period counts only where it is attached to the figure: right
  * after it ("S$150/day", "S$2,000 per month"), or in the figure's own label right before it, with no other figure or
  * clause break between ("Monthly benefit S$2,000", "Santunan harian Rp 500.000"). A period printed anywhere else on the
@@ -66,7 +72,9 @@ export function printedLinePeriod(text: string | null | undefined, amount?: numb
   const raw = String(text ?? "");
   if (!raw || PAYMENT.test(raw)) return null;
   // Same length, so positions still line up: "24 hours a day" and the like are blanked, never read.
-  const t = raw.replace(NOT_A_PAY_PERIOD, (w) => w.replace(/[\s\S]/g, " "));
+  const blank = (w: string) => w.replace(/[\s\S]/g, " ");
+  const unread = raw.replace(NOT_A_PAY_PERIOD, blank);
+  const t = lumpSum && !NAMES_AN_INCOME.test(raw) ? unread.replace(NEXT_AMOUNTS_PERIOD, blank) : unread;
   const figures = [...t.matchAll(FIGURE)];
   const own = amount == null ? figures : figures.filter((m) => isAmount(m[0], amount));
   if (own.length !== 1) return null;
@@ -79,7 +87,7 @@ export function printedLinePeriod(text: string | null | undefined, amount?: numb
   const after = t.slice(end).split(/[,;:\n(]|\s[-–—]\s|\d/)[0].replace(/^\s*(?:\p{Sc}|[A-Z]{2,3}\$?)(?=[\s/]|$)/u, "");
   const found = new Set<LinePeriod>([...periodsIn(label), ...AFTER.filter(([, re]) => re.test(after)).map(([p]) => p)]);
   if (found.size) return found.size === 1 ? [...found][0] : null;
-  if (lumpSum && !/\bincome\b/iu.test(t.slice(base, at))) return null;
+  if (lumpSum && !/\bincome\b/iu.test(t.slice(base, at)) && !TEMPORARY.test(cellLabel(t.slice(base, at)))) return null;
   return periodBesideFigure(t.slice(base, at), t.slice(end).split(/[\n\t|]/)[0]);
 }
 
@@ -95,7 +103,7 @@ const EVERY: [LinePeriod, string][] = [
 // The whole label in closed words: the period, then only words of an income or daily cash ("Monthly disability income
 // benefit"). A product's name, a second field run onto the line, a cap ("maximum", "lifetime limit"), a death benefit or the
 // person's own "monthly income" is no such label (Critic on #1458). A year only for a limit.
-const INCOME_WORD = "(?:hospital(?:i[sz]ation)?|cash|disability|income|family|room|(?:and|&)\\s+board|benefits?|allowance|payouts?|pension|annuity)";
+const INCOME_WORD = "(?:hospital(?:i[sz]ation)?|cash|disability|income|retirement|family|room|(?:and|&)\\s+board|benefits?|allowance|payouts?|pension|annuity)";
 const PAID_LABEL = EVERY.map(([p, w]) => [p, new RegExp(p === "year" ? String.raw`^(?:${w})\s+(?:benefit\s+)?limit$` : String.raw`^(?:family\s+)?(?:${w})(?:\s+${INCOME_WORD})+(?:\s+(?:amount|payable))?$`, "iu")] as const);
 // "Monthly income: S$8,000" may be the person's salary: no period is read, so nothing is shown on an income cover.
 const OWN_INCOME = /^\S+\s+income$/iu;
@@ -109,6 +117,12 @@ const NAMES_THE_SUM = /\b(?:sum\s+(?:assured|insured)|lump\s+sum|instal?lments?)
 // What the person earns, printed beside the benefit, is never the cover's.
 const EARNINGS = /\b(?:salary|wages?|earnings?|earned|declared|drawn|(?:your|take[\s-]?home|gross|net|basic)\s+pay|gross|pre-?disability|before\s+disability|expenses)\b/iu;
 const LUMP_WORD = /\b(?:death|life\s+cover|disablement|total\s+(?:and|&)\s+permanent|TPD|critical\s+illness)\b/iu;
+// "Temporary disablement S$200, payable weekly": paid while the person cannot work, never one sum. The whole label in closed
+// words, so "Permanent and temporary disablement S$100,000" stays a sum.
+const TEMPORARY = /^temporary\s+(?:(?:total|partial|(?:and\/or|and|or|&|\/)|accidental)\s+)*(?:disablement|disability)(?:\s+(?:due\s+to|from)\s+(?:an\s+)?accident)?(?:\s+(?:benefit|cover))?$/iu;
+// The person's own pay, as the whole label ("Gross monthly income", "Occupation: Teacher, monthly salary"): with no word
+// of a benefit it is never what an income cover pays. "Monthly income" alone is left, since a cover may be named so.
+const OWN_PAY = /(?:^|[,;:.]\s*)(?:(?:your|the\s+insured['’]?s?|insured['’]?s?|life\s+(?:assured|insured)['’]?s?|declared|current|average|last\s+drawn|annual|monthly)\s+)*(?:(?:gross|basic|declared|last\s+drawn|pre-?disability|take[\s-]?home)\s+(?:(?:annual|monthly|yearly)\s+)?(?:income|salary|earnings|pay|wages?)|(?:annual|monthly|yearly)\s+(?:salary|earnings|wages?))$/iu;
 /** The words of the figure's own cell (after a line, a tab, a bar or a wide gap), without its colon and a bracket holding
  * only the currency. */
 function cellLabel(before: string): string {
@@ -116,7 +130,7 @@ function cellLabel(before: string): string {
 }
 function periodBesideFigure(before: string, after: string): LinePeriod | null {
   // "Death Benefit S$100,000 payable monthly" names no income: most often a sum paid out in parts, so it stays a sum.
-  if (NAMES_THE_SUM.test(before + " " + after) || EARNINGS.test(before) || (LUMP_WORD.test(before) && !/\bincome\b/iu.test(before))) return null;
+  if (NAMES_THE_SUM.test(before + " " + after) || EARNINGS.test(before) || (LUMP_WORD.test(before) && !/\bincome\b/iu.test(before) && !TEMPORARY.test(cellLabel(before)))) return null;
   const found = new Set<LinePeriod>();
   if (FOR_EACH_DAY.test(after)) found.add("day");
   for (const [p, re] of PAID_AFTER) if (re.test(after)) found.add(p);
@@ -128,6 +142,12 @@ function periodBesideFigure(before: string, after: string): LinePeriod | null {
 
 /** What a schedule line's figure shows: its amount and printed period. A periodic category's figure with no printed
  * period is withheld (amount null). */
+/** Every place the line prints this amount is the person's own pay. */
+function namesOwnPay(evidenceText: string | null | undefined, amount: number): boolean {
+  const t = String(evidenceText ?? "");
+  const places = [...t.matchAll(FIGURE)].filter((m) => isAmount(m[0], amount));
+  return places.length > 0 && places.every((m) => OWN_PAY.test(cellLabel(t.slice(0, m.index!))));
+}
 /** Covers whose figure is one sum paid once (Home adds these up): never shown with a period. One printed with a period
  * attached to it ("Death benefit S$2,000 per month", a family income benefit) is not a sum, so it shows no figure and is
  * never added up, on every page. */
@@ -136,7 +156,7 @@ export function lineFigure(category: string, amount: number | null, evidenceText
   if (amount == null) return { amount: null, period: null };
   const period = printedLinePeriod(evidenceText, amount, LUMP_SUM_LINE_CATEGORIES.has(category));
   if (LUMP_SUM_LINE_CATEGORIES.has(category)) return { amount: period ? null : amount, period: null };
-  if (!period && PERIODIC_CATEGORIES.has(category)) return { amount: null, period: null };
+  if (PERIODIC_CATEGORIES.has(category) && (!period || namesOwnPay(evidenceText, amount))) return { amount: null, period: null };
   return { amount, period };
 }
 
