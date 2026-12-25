@@ -20,7 +20,7 @@ import { sharedCoverText } from "@/lib/benefit-table/shared-cover";
 import { repeatedCards } from "@/lib/benefit-table/repeat-card";
 import { paymentOnlyRow } from "@/lib/benefit-table/payment-row";
 import { notInForceNote } from "@/lib/benefit-table/row-status";
-import { headLimit, restatesSum, sumConditions, sumLimitPeriod, sumUpTo } from "@/lib/benefit-table/restated-sum";
+import { headLimit, incomePeriod, restatesSum, sumConditions, sumLimitPeriod, sumUpTo } from "@/lib/benefit-table/restated-sum";
 import { untitledPartTitle } from "@/lib/benefit-table/unplaced-title";
 import { coverSheet } from "@/components/cover-kinds";
 import { isoDateWords } from "@/lib/format/detail-date";
@@ -33,6 +33,8 @@ import { namedList } from "@/lib/documents/bare-name";
 type Source={documentId:string;document:string;page:number;excerpt:string};
 type Cover={personId:string;coverKey:string;notInForce?:string|null;product:string;cover:string;plan:string|null;riderOf:string|null;policyNumber:string|null;
   sumInsured:number|null;notionalSum?:number|null;fallingWords?:string|null;agedWords?:string|null;ageStep?:{age:number;percent:number}|null;premium:number|null;premiumFrequency:string|null;startDate:string|null;endDate:string|null;currency:string|null;
+  /** Its document prints that its premiums have ended. */
+  premiumsEnded?:true;
   source:Source;premiumSource?:Source|null;
   /** Earlier schedules of this very policy (same number, an earlier start): named here, never counted (assemble.ts coversOf). */
   earlierSchedules?:{documentId:string;document:string;page:number;from:string|null;to:string|null;sumInsured?:number|null;currency?:string|null;amended?:boolean}[];
@@ -108,7 +110,7 @@ function CoverCard({cover,rows:allRows,reading,listedWith,shared,sameAs,person,p
   // A premium whose line and page state no currency claims none, never a bare "$" (Critic R374 L1).
   const premiumCode=cover.premiumCurrency===undefined?cover.currency:cover.premiumCurrency;
   // One policy premium line attached to several covers is said once, for all of them (round 41 #3, lib/benefit-table/policy-premium.ts).
-  const premium=cover.premium!=null&&policyPremium?.kind!=="again"?`${premiumFigure(cover.premium,premiumCode)}${cover.premiumFrequency?` ${premiumHowOften(cover.premiumFrequency)}`:""}${policyPremium?.kind==="whole"?`, for ${policyPremium.count===2?"both":"all "+policyPremium.count} covers`:""}`:null;
+  const premium=!cover.premiumsEnded&&cover.premium!=null&&policyPremium?.kind!=="again"?`${premiumFigure(cover.premium,premiumCode)}${cover.premiumFrequency?` ${premiumHowOften(cover.premiumFrequency)}`:""}${policyPremium?.kind==="whole"?`, for ${policyPremium.count===2?"both":"all "+policyPremium.count} covers`:""}`:null;
   // A row that is the premium charged is not one of the cover's benefits: it shows as a quiet line on the card (or not
   // again where the card's own premium line already says it), and the benefits are the other rows (round 18,
   // lib/benefit-table/premium-row.ts).
@@ -127,7 +129,10 @@ function CoverCard({cover,rows:allRows,reading,listedWith,shared,sameAs,person,p
   // ...and the period that limit printed ("a year"), so the card says the whole limit once (TE2 round 43 #2).
   const upToPeriod=sumLimitPeriod(cover,rows,person)??limitHead?.period??null;
   // And the unit it printed after the figure ("per disability"): what the limit is for (lib/benefit-table/per-unit.ts).
-  const sumUnit=restated?rows[0].perUnit:undefined;
+  const perUnit=restated?rows[0].perUnit:undefined;
+  // An income ("Annuity income: S$850.00 per month for life") is never said as one sum: the period its own line prints
+  // beside the figure goes with it (TE2 round 163 #1). A cover paid as one sum has none.
+  const sumUnit=perUnit??(upToPeriod?null:incomePeriod(cover));
   const list=<>
       {restated?null:<ul className="cov-key" data-testid="table-key">{key.map((r,i)=>{const b=benefitParts(r,name);
         return <li key={i} data-testid="table-row"><div className="b">{b.name}</div><span className="v">{b.pays}</span><PageLink source={r.source}/></li>;})}</ul>}
@@ -151,7 +156,7 @@ function CoverCard({cover,rows:allRows,reading,listedWith,shared,sameAs,person,p
         {/* "Sum insured not printed" says nothing beside rows that print their own amounts (a hospital plan's limits, a
             rider's cap): left out there (TE2 round 36 #4). "Not checked" and a waiver rider's line are always kept. */}
         {cover.sumInsured!=null?<b data-testid={upTo?"table-sum-up-to":undefined}>{upTo?"Up to ":""}{money(cover.sumInsured,cover.currency)}{upToPeriod?" "+upToPeriod:""}{sumUnit?" "+sumUnit:""}</b>:noSumText(cover)==="Sum insured not printed"&&hidesNoSumLine(rows)?null:<b>{noSumText(cover)}</b>}
-        <small>{premium?<>Premium {premium} </>:null}<PageLink source={premium&&cover.premiumSource?cover.premiumSource:cover.source}/></small>
+        <small>{premium?<>Premium {premium} </>:cover.premiumsEnded&&cover.premium!=null?<>Premiums have ended, as printed </>:null}<PageLink source={premium&&cover.premiumSource?cover.premiumSource:cover.source}/></small>
         {/* With the row that restated it left out, the sum keeps its own page link where the one above goes to the premium's page (Critic #885). */}
         {restated&&premium&&cover.premiumSource&&(cover.premiumSource.documentId!==cover.source.documentId||cover.premiumSource.page!==cover.source.page)?<small data-testid="table-sum-page">Sum insured <PageLink source={cover.source}/></small>:null}
       </div>

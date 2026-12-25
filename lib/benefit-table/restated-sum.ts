@@ -1,3 +1,5 @@
+import { LUMP_SUM_LINE_CATEGORIES, linePeriodWords, printedLinePeriod } from "@/lib/coverage/line-period";
+import { normalizeCoverageCategory } from "@/lib/insurance";
 import { periodWords, shortFigure, splitRowDetail, type SummaryRow } from "@/lib/benefit-table/headline";
 
 /** Words that only say "this is the sum insured": a row named with nothing else adds no benefit to the cover's card. */
@@ -60,6 +62,13 @@ export function sumLimitPeriod(cover: CoverLike, rows: RowLike[], person: string
   if (!sumUpTo(cover, rows, person)) return null;
   const f = rows[0].figure;
   return f.kind === "printed" && f.period ? periodWords(f.period) : null;
+}
+
+/** The period the cover's own line prints beside its sum ("Annuity income: S$850.00 per month for life"), as words, or null. A
+ * cover paid as one sum has one only where its line names an income (lib/coverage/line-period). */
+export function incomePeriod(cover: { cover: string; sumInsured: number | null; source: { excerpt?: string } }): string | null {
+  if (cover.sumInsured == null) return null;
+  return linePeriodWords(printedLinePeriod(cover.source.excerpt, cover.sumInsured, LUMP_SUM_LINE_CATEGORIES.has(normalizeCoverageCategory(cover.cover)))) || null;
 }
 
 /** A card with several rows whose sum insured was read from the very line one of its rows prints as a limit ("Hospital and
