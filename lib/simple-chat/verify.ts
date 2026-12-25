@@ -2129,7 +2129,7 @@ const STAY_WORDS = String.raw`(?:in\s+(?:the\s+)?hospital|hospitali[sz]ed|admitt
 const NOT_LENGTH = String.raw`(?!\s+(?:ago|after|before|later|earlier|prior|since|from|into|of)\b)`;
 // The words between never start a second clause ("warded and took leave for 5 days", "admitted then rested at home for
 // 5 days": Test engineer, PR 1406 B2), so no "and", "then", "but" or a new subject.
-const FILLER = String.raw`(?:\s+(?!(?:for|about|around|within|after|before|by|until|of|ago|since|and|then|but|or|while|when|so|because|he|she|they|we|i|home)\b)[a-z][a-z0-9+&-]*){0,4}?`;
+const FILLER = String.raw`(?:\s+for\s+(?:observation|monitoring|tests|treatment|surgery|an?\s+operation))?(?:\s+(?!(?:for|about|around|within|after|before|by|until|of|ago|since|and|then|but|or|while|when|so|because|he|she|they|we|i|home)\b)[a-z][a-z0-9+&-]*){0,4}?`;
 const stayPatterns = (n: string) => [new RegExp(String.raw`\b${STAY_WORDS}\b${FILLER}(?:\s+(?:for|about|around)\s+${n}\s*days?\b(?!\s+ago\b)|\s+${n}\s*days?\b${NOT_LENGTH})`, "gi"),
   new RegExp(String.raw`\b${n}[\s-]*days?\s+(?:in\s+(?:the\s+)?hospital|hospital\s+stay|stay|in\s+(?:the\s+|a\s+|an\s+)?(?:(?:hospital|private|general|${WARD_CLASS})\s+)?ward|as\s+an?\s+in-?patient|warded|hospitali[sz]ed)\b`, "gi"), new RegExp(String.raw`\b${n}-day\s+(?:hospital\s+)?stay\b`, "gi"),
   // "My stay was 5 days", "my hospitalisation lasted 5 days", "a hospital stay of 5 days", "discharged after 5 days"
@@ -2137,8 +2137,6 @@ const stayPatterns = (n: string) => [new RegExp(String.raw`\b${STAY_WORDS}\b${FI
   // "Confinement" alone is the weeks at home after a birth, and "our stay", "his stay" are not the asker's own (Test
   // engineer, PR 1406 B3).
   new RegExp(String.raw`(?<!\b(?:our|his|her|their|your)\s+(?:(?:hospital|in-?patient)\s+)?)\b(?:(?:(?:hospital|in-?patient)\s+)?(?:stay|hospitali[sz]ation|admission)|(?:hospital|in-?patient)\s+confinement)\s+(?:was|is|lasted|took|will\s+be|would\s+be|of)\s+(?:for\s+)?(?:about\s+|around\s+)?${n}[\s-]*days?\b(?!\s+ago\b)`, "gi"),
-  // "I was in hospital 45 days after a fall": being in hospital, with its days straight after, is a length whatever follows.
-  new RegExp(String.raw`(?<!\b(?:admitted|warded|hospitali[sz]ed|sent|taken|rushed|went|go|going)\s+)\bin\s+(?:the\s+)?hospital\s+${n}\s*days?\b(?!\s+ago\b)`, "gi"),
   new RegExp(String.raw`\bdischarged\s+after\s+${n}[\s-]*days?\b`, "gi"),
   new RegExp(String.raw`\bhospital\s+cash\b[^.?!]{0,40}?\bfor\s+(?:a\s+)?${n}[\s-]*days?\b`, "gi")];
 /** Whether a length of stay the patterns found is a stay in hospital. "In hospital for 5 days", "admitted for 5 days" and
@@ -2157,7 +2155,16 @@ const PLACE_AFTER = new RegExp(String.raw`^\s+(?!${WITH_ILLNESS})(?:at|with|in|o
 /** "Stayed at Mount Alvernia for 5 days", "5 days at Gleneagles": a name after "at" may be the hospital's, so it is another
  * place only with a trip word in the sentence; "in Bali" and "with us" are places as they stand. */
 const namedAfterAt = (text: string, m: RegExpExecArray) => /\bat\s+$/i.test(m[0]) && /^[A-Z]/.test(text.slice(m.index + m[0].length));
-const elsewhere = (q: string, at: number) => { const sentence = sentenceAt(q, at).text; const m = STAY_ELSEWHERE.exec(sentence); return TRIP_SAID.test(sentence) || (!!m && !namedAfterAt(sentence, m)); };
+/** Whether a message says a hospital in its own words (a plan's name, "hospital cash", is not one). */
+const hospitalWordIn = (q: string) => /\b(?:hospitals?|hospitali[sz]\w*|warded|wards?|admitted|admission|discharged|in-?patient|ICU|HDU|A&E)\b/i.test(q.replace(HOSPITAL_PRODUCT, " "));
+const ROOM_SAID = /\b(?:in|at)\s+(?:the\s+|a\s+|an\s+)?(?:[a-z0-9+-]+\s+)?rooms?\b/i;
+/** `strict` is for a length the model did not give: with nothing but the household's words to go by, a name after "at"
+ * ("I stayed at Marina Bay Sands for 5 days") or a room is in hospital only where the message says a hospital itself
+ * (Test engineer, PR 1406 retest). */
+const elsewhere = (q: string, at: number, strict = false) => {
+  const sentence = sentenceAt(q, at).text, m = STAY_ELSEWHERE.exec(sentence), said = !strict || hospitalWordIn(q);
+  return TRIP_SAID.test(sentence) || (!!m && !(said && namedAfterAt(sentence, m))) || (!said && ROOM_SAID.test(sentence));
+};
 const TRIP_SAID = /\b(?:trips?|holidays?|vacations?|hotels?|resorts?|cruises?|tours?|(?<!(?:doctor(?:['’]s)?|GP|clinic|hospital|specialist|follow-?up)\s)visit(?:s|ed|ing)?(?!\s+(?:to\s+)?(?:the\s+|a\s+|my\s+)?(?:doctor|GP|clinic|hospital|A&E|specialist|polyclinic))|quarantine|chalets?|villas?|airbnb)\b/i;
 /** The sentence of a message that holds a position, and the part of it before that position. */
 function sentenceAt(q: string, at: number): { text: string; before: string } {
@@ -2174,12 +2181,12 @@ const hedged = (q: string, m: RegExpMatchArray) => {
   const at = m.index! + Math.max(0, m[0].search(new RegExp(String.raw`\b${v}(?![a-z\d])`, "i")));
   return /\b(?:(?:less|more|fewer)\s+than|almost|nearly|under|over|at\s+least|at\s+most|up\s+to|max(?:imum)?(?:\s+of)?)\s+$/i.test(q.slice(0, at)) || negated(q, at);
 };
-function hospitalStay(q: string, m: RegExpMatchArray): boolean {
+function hospitalStay(q: string, m: RegExpMatchArray, strict = false): boolean {
   if (negated(q, m.index!) || hedged(q, m)) return false;
   if (HOSPITAL_SAID.test(m[0].replace(HOSPITAL_PRODUCT, " "))) return true;
   // "My stay was 5 days in Bali": a place said straight after the length is where the stay was.
   const rest = q.slice(m.index! + m[0].length), after = PLACE_AFTER.exec(rest);
-  return !elsewhere(q, m.index!) && !(after && !namedAfterAt(rest, after));
+  return !elsewhere(q, m.index!, strict) && !(after && !((!strict || hospitalWordIn(q)) && namedAfterAt(rest, after)));
 }
 /** Whether every place the conversation's latest stay of this length is said gives it as another person's than the
  * card's: "My son was in hospital for 5 days. What is my hospital cash?" is the son's stay, never worked out on the
@@ -2222,7 +2229,7 @@ export function stayDaysSaid(asked: string[]): number | null {
   const n = String.raw`(\d{1,3}|${Object.keys(NUMBER_WORDS).join("|")})`;
   for (const q of asked) {
     const value = (m: RegExpMatchArray) => { const v = m[1] ?? m[2]; return /^\d+$/.test(v) ? Number(v) : NUMBER_WORDS[v.toLowerCase()]; };
-    const found = new Set(stayPatterns(n).flatMap((re) => [...q.matchAll(re)].filter((m) => hospitalStay(q, m)).map(value)));
+    const found = new Set(stayPatterns(n).flatMap((re) => [...q.matchAll(re)].filter((m) => hospitalStay(q, m, true)).map(value)));
     // "In ICU for 3 days and then in the general ward for 7 days", "2 days in ICU and 5 days in the ward": another length makes
     // the stay unclear (TE pr113 S3, R5). A claim window ("within 30 days") or a day said by when ("3 days ago") is not one.
     // Nor is "30 days to claim" or "a 90 days waiting period" (TE pr113 H1).
@@ -2258,7 +2265,7 @@ const BARE_DAYS_END = String.raw`(?=\s*(?:$|[.,;:?!)]|(?:so\s+far|instead|in\s+t
 /** A bare count of days is the stay's length only where its clause says nothing else: "It was 6 days", "and if it was 50
  * days?", "5 days at Gleneagles". "I was on MC for 5 days", "I rested 5 days" and "my flight was delayed 2 days" are days
  * of something else, each worked out as the hospital stay once an earlier message spoke of one (Test engineer, PR 1406). */
-const BARE_CLAUSE_WORD = /^(?:it|was|is|were|be|been|would|will|if|and|what|about|for|only|just|actually|sorry|no|yes|oh|ok|okay|wait|make|that|the|stay|stayed|hospital|in|total|so|far|instead|then|now|or|not|rather|though|how|much|do|does|did|i|get|around|altogether|all|this|time|my|me|admitted|warded|hospitali[sz]ed|ward|a|an|as|in-?patient|ended|up|being|there|days?|but|to|extended|discharged|after|turned|out|more|another|pay|paid|plan|cash|claim|can|could|we|still|already|when|became|came|say|suppose|let['’]?s|lasted|took|longer|shorter|end|by|counted|counts|said|says|recorded|ago|last|weeks?|months?|yesterday|today|recently|earlier|nights?)$/i;
+const BARE_CLAUSE_WORD = /^(?:it|was|is|were|be|been|would|will|if|and|what|about|for|only|just|actually|sorry|no|yes|oh|ok|okay|wait|make|that|the|stay|stayed|hospital|in|total|so|far|instead|then|now|or|not|rather|though|how|much|do|does|did|i|get|around|altogether|all|this|time|my|me|admitted|warded|hospitali[sz]ed|ward|a|an|as|in-?patient|ended|up|being|there|days?|but|to|extended|discharged|after|turned|out|more|another|pay|paid|plan|cash|claim|can|could|we|still|already|when|became|came|say|suppose|let['’]?s|lasted|took|longer|shorter|end|by|counted|counts|said|says|recorded|meant|mean|like|ago|last|weeks?|months?|yesterday|today|recently|earlier|nights?)$/i;
 function bareClause(q: string, m: RegExpMatchArray): boolean {
   const at = m.index!;
   const from = Math.max(0, ...[...q.slice(0, at).matchAll(/[.?!;,:\n]/g)].map((x) => x.index! + 1));

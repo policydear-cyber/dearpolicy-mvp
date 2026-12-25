@@ -125,6 +125,17 @@ for (const q of ["I was in hospital almost 5 days.", "I stayed nearly 5 days in 
 test("two lengths in one message leave the stay unclear", () => { for (const stayDays of [3, 5]) rateOnly(ask(["I was hospitalised for 3 days then 5 days in a community hospital. How much?"], { stayDays })); });
 test("\"not 5 days, only 3 days\" gives 3", () => worked(ask(["I was not in hospital for 5 days, only 3 days. How much?"], { stayDays: 3 }), "S$450", 3));
 
+// ---- Test engineer, PR 1406 retest: with no length from the model, a name after "at" or a room is in hospital only
+// where the message says a hospital itself; a date gap is not a length.
+for (const q of ["I stayed at Marina Bay Sands for 5 days. How much do I get?", "I stayed at Shangri-La for 5 days. How much do I get?", "I stayed at Hilton for 5 days. What is my hospital cash?",
+  "I stayed 5 days at Genting. How much do I get?", "I stayed in a single room for 5 days. How much do I get?", "I stayed in a private room for 5 days. What is my hospital cash?", "I stayed in the room for 5 days. How much do I get?",
+  "I was in hospital 5 days later. How much?", "I was back in hospital 5 days after discharge. How much?", "I ended up in hospital 5 days after the fall. How much?", "I was in hospital 5 days before my surgery was cancelled. How much?"])
+  test(`no length from the model, and none read from: ${q}`, () => rateOnly(ask([q], { stayDays: null })));
+for (const q of ["I was admitted and stayed at Mount Alvernia for 5 days. How much do I get?", "I was warded. I stayed in a single room for 5 days.", "I stayed at Gleneagles Hospital for 5 days."])
+  test(`no length from the model, read where the message says a hospital: ${q}`, () => worked(ask([q], { stayDays: null }), "S$750", 5));
+test("\"warded for observation for 5 days\" is a stay", () => { for (const stayDays of [5, null]) worked(ask(["I was warded for observation for 5 days. How much?"], { stayDays }), "S$750", 5); });
+for (const q of ["I meant 5 days.", "More like 5 days."]) test(`a correction gives the stay's length: ${q}`, () => worked(ask([q, "I was in hospital for 12 days. How much?"], { stayDays: 5 }), "S$750", 5));
+
 for (const f of failures) console.error(`FAIL ${f}`);
 console.log(`stay-is-hospital: ${passed} passed, ${failures.length} failed`);
 if (failures.length) process.exit(1);
