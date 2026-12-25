@@ -12,6 +12,7 @@
  * as missing rather than silently counted as zero.
  */
 import { upcomingKinds } from "@/lib/policies/upcoming-replaces";
+import { employerPlanIds } from "./employer-plan-load";
 import { uploadCanHelp } from "./left-out-upload";
 /** Papers whose whole purpose is the premium: one on file means another upload of the same kind adds nothing. */
 const PREMIUM_PAPER_ROLES = new Set(["premium_receipt", "renewal_notice", "renewal_statement"]);
@@ -1359,6 +1360,8 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
     if (memberId) elsewhereRefs.push({ entry, memberId, ids: ids.filter((x): x is string => !!x) });
   };
   let missingOnPremiumPaper = false;
+  // Policies missing a premium that are cover through work: no upload gets one counted.
+  let missingWork = new Set<string>();
   let missingPolicies: { policy_number: string | null; product_name: string | null; insurer: string | null }[] = [];
   const missingPage = new Map<string, number>();
   const missingPart = new Map<string, { have: number[]; total: number }>();
@@ -1477,6 +1480,14 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
         }
       }
     }
+    // Cover through work prints no premium for the employee, who gets no renewal notice or receipt for it either: it is still
+    // named as left out, with no upload asked for (TE2 round 172 #4). A page that is missing is still asked for.
+    if (left.length) {
+      const work = await employerPlanIds(accountId, left.flatMap((c) => c.documents.map((d) => d.id))).catch(() => new Set<string>());
+      const isWork = (c: (typeof left)[number]) => c.documents.length > 0 && c.documents.some((d) => work.has(d.id)) && !missingPage.has(c.name) && !missingPart.has(c.name);
+      missingWork = new Set(left.filter(isWork).map((c) => c.name));
+      for (const c of left) if (!isWork(c)) missingWork.delete(c.name);
+    }
     missingPolicies = unpaid.filter((c) => !paidElsewhere.has(c)).flatMap((c) => c.documents.map((d) => ({ policy_number: d.policy_number, product_name: d.product_name ?? c.name, insurer: d.insurer })));
   } catch { missing = []; }
   for (const row of sharedElsewhere) elsewhere(row.product_name?.trim() || (row.insurer ? row.insurer + " policy" : "a shared policy"), row.payer_name ?? "another family member", row.payer_id, [row.record_doc_id, row.policy_id], [row.policy_number], row.currency ?? null);
@@ -1572,6 +1583,6 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
   const readingNote = readingList.length && (items.length || oneOff.length) ? "The total " + (missingNote || shortNote || unclearNote ? "also " : "") + "leaves out "
     + firstFourAndMore(readingList) + ": " + (readingList.length === 1 ? "it is" : "they are") + " still being read." : null;
   const note = [missingNote, shortNote, unclearNote, readingNote, tableNote, upcomingNote, elsewhereNote].filter(Boolean).join(" ") || null;
-  return { monthly: annual / 12, annual, cashAnnual, medisaveAnnual, items, ...(Object.keys(recordCurrencies).length ? { recordCurrencies } : {}), oneOff, lapsed: summariseRecords(lapsedRows), ...(reading ? { reading } : {}), ...(upcoming.length ? { upcoming } : {}), ...(upcoming.length && !items.length && !oneOff.length && !missing.length && !shortPeriod.length && !unclear.length && !reading && !lapsedRows.length && !countedElsewhere.length && !tableLeftOut.length ? { laterOnly: true as const } : {}), shortPeriod, unclear, missing, countedElsewhere, ...(elsewhereNote ? { elsewhereNote } : {}), complete: missing.length === 0 && reading === 0 && shortPeriod.length === 0 && unclear.length === 0 && tableLeftOut.every((x) => leftOutKeepsTotal(x.why)) && items.length > 0, ...(paidByOthers.length ? { paidByOthersLine: paidByOthersLine(paidByOthers) } : {}), note, uploadCanHelp: uploadCanHelp(missingOnPremiumPaper ? 0 : missing.length, unclear.length, tableLeftOut),
+  return { monthly: annual / 12, annual, cashAnnual, medisaveAnnual, items, ...(Object.keys(recordCurrencies).length ? { recordCurrencies } : {}), oneOff, lapsed: summariseRecords(lapsedRows), ...(reading ? { reading } : {}), ...(upcoming.length ? { upcoming } : {}), ...(upcoming.length && !items.length && !oneOff.length && !missing.length && !shortPeriod.length && !unclear.length && !reading && !lapsedRows.length && !countedElsewhere.length && !tableLeftOut.length ? { laterOnly: true as const } : {}), shortPeriod, unclear, missing, countedElsewhere, ...(elsewhereNote ? { elsewhereNote } : {}), complete: missing.length === 0 && reading === 0 && shortPeriod.length === 0 && unclear.length === 0 && tableLeftOut.every((x) => leftOutKeepsTotal(x.why)) && items.length > 0, ...(paidByOthers.length ? { paidByOthersLine: paidByOthersLine(paidByOthers) } : {}), note, uploadCanHelp: uploadCanHelp(missingOnPremiumPaper ? 0 : missing.filter((name) => !missingWork.has(name)).length, unclear.length, tableLeftOut),
     ...(tableLeftOut.length && tableLeftOut.every((x) => x.why === "employer_paid") && !missing.length && !unclear.length && !items.length && !oneOff.length ? { employerPaidOnly: true, ...(note === tableNote ? { employerPaidLine: paidByOthersLine(tableLeftOut) } : {}) } : {}) };
 }

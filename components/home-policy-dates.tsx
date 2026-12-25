@@ -60,7 +60,7 @@ export function HomePolicyDates({ memberId, onChanged }: { memberId?: string | n
   }, [shown]);
   if (!list?.length) return null;
   // A policy printing its term in words ("Cover: whole life") is not one printing no date: it has its own row (TE2 round 74 #3).
-  const noDate = (p: PolicyDate) => p.state === "no_date" && !p.lifeTerm && !p.renewsYearly && !p.lapsed && !p.pagesOnFile;
+  const noDate = (p: PolicyDate) => p.state === "no_date" && !p.lifeTerm && !p.renewsYearly && !p.lapsed && !p.pagesOnFile && !p.endsWithJob;
   const undated = undatedNames(list.filter(noDate)), undatedCount = list.filter(noDate).length;
   return <section className="home-dates" id="policy-dates" data-testid="home-policy-dates" aria-labelledby="home-dates-title">
     <div className="home-dates-head"><h2 id="home-dates-title">Policy dates</h2><Link href={`/life-stages?member=${encodeURIComponent(memberId ?? "")}`} className="text-link">Life stages →</Link></div>
@@ -80,6 +80,7 @@ export function HomePolicyDates({ memberId, onChanged }: { memberId?: string | n
       <div className="home-date-head"><strong>{p.name}</strong><DateChip p={p} /></div>
       <DateLine p={p} owner={canAnswer} role={role} />
       {p.personEnd && <p data-testid="home-date-person-end">{personEndLine(p.personEnd, p.endsOn)}</p>}
+      {p.endsWithJob && <p data-testid="home-date-job-end">Also printed: &ldquo;{p.endsWithJob}&rdquo;</p>}
       {!!p.sooner.length && p.state !== "renewal_due" && p.state !== "not_renewed" && p.state !== "ended" && <small>{p.sooner.length === 1 ? "One cover ends sooner" : "Some covers end sooner"}: {p.sooner.map((s) => `${s.name} ${s.ended ? "was until" : "until"} ${s.endsText}${s.ended ? ", as printed" : ""}`).join("; ")}.</small>}
       {p.state === "renewal_due" && (canUpload || (canAnswer && !p.severalPolicies)) && <div className="home-date-actions">
         {canUpload && !p.maturesOnEnd && <Link href="/policies" className="button secondary compact" data-testid="home-dates-upload">{p.shortTerm ? "Upload the new certificate" : "Upload proof of renewal"}</Link>}

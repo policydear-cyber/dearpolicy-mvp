@@ -220,6 +220,7 @@
     "policies:renewed-earlier-test": "tsx scripts/policies/renewed-earlier-test.ts",
     "policies:person-end-dates-test": "node --import tsx scripts/policies/person-end-dates-test.ts",
     "policies:payouts-and-baby-letter-test": "node --import tsx scripts/policies/payouts-and-baby-letter-test.ts",
+    "policies:work-cover-test": "node --import tsx scripts/policies/work-cover-test.ts",
     "policies:age-limit-test": "node --import tsx scripts/policies/age-limit-test.ts",
     "policies:paid-once-test": "node --import tsx scripts/policies/paid-once-test.ts",
     "policies:ended-on-documents-test": "node --import tsx scripts/policies/ended-on-documents-test.ts",

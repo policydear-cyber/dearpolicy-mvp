@@ -96,14 +96,14 @@ test("LT5 a yearly renewal day with no year is said as printed (TE2 round 84 #2)
   assert.equal(r.policies[0].renewsYearly, "Renews each year on 1 Aug");
   assert.deepEqual(r.stages[0].endNotPrinted, []);
   const home = readFileSync("components/home-policy-dates.tsx", "utf8");
-  assert.match(home, /const noDate = \(p: PolicyDate\) => p\.state === "no_date" && !p\.lifeTerm && !p\.renewsYearly && !p\.lapsed && !p\.pagesOnFile;/);
+  assert.match(home, /const noDate = \(p: PolicyDate\) => p\.state === "no_date" && !p\.lifeTerm && !p\.renewsYearly && !p\.lapsed && !p\.pagesOnFile && !p\.endsWithJob;/);
   assert.match(home, /\{p\.renewsYearly\}, as printed/);
   assert.match(readFileSync("app/life-stages/page.tsx", "utf8"), /if \(!p\.endsOn && p\.renewsYearly\) return `\$\{p\.renewsYearly\}, as printed`;/);
   assert.match(readFileSync("lib/policies/policy-dates-load.ts", "utf8"), /printedYearlyRenewal\(pages\.filter/);
 });
 test("LT4 Home gives it its own row and chip; the page reads the term only for policies with no date", () => {
   const home = readFileSync("components/home-policy-dates.tsx", "utf8");
-  assert.match(home, /const noDate = \(p: PolicyDate\) => p\.state === "no_date" && !p\.lifeTerm && !p\.renewsYearly && !p\.lapsed && !p\.pagesOnFile;/);
+  assert.match(home, /const noDate = \(p: PolicyDate\) => p\.state === "no_date" && !p\.lifeTerm && !p\.renewsYearly && !p\.lapsed && !p\.pagesOnFile && !p\.endsWithJob;/);
   assert.match(home, /\{p\.lifeTerm\}, as printed/);
   assert.match(readFileSync("app/life-stages/page.tsx", "utf8"), /if \(!p\.endsOn && p\.lifeTerm\) return `\$\{p\.lifeTerm\}, as printed`;/);
   assert.match(readFileSync("lib/policies/policy-dates-load.ts", "utf8"), /policies\.filter\(\(p\) => p\.state === "no_date"\)\.flatMap/);

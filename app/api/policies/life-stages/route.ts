@@ -13,6 +13,7 @@ import { loadPaidOnce } from "@/lib/policies/paid-once";
 import { singaporeDay } from "@/lib/benefit-table/dates";
 import { personSaidDied } from "@/lib/family/said-died";
 import { maskShownText } from "@/lib/chat/identity-numbers";
+import { notFullyRead } from "@/lib/policies/not-fully-read";
 import { personDocumentsRead } from "@/lib/policies/person-documents-read";
 import { maturityNoticesFor, numbersOfDocuments, placeMaturityNotices } from "@/lib/policies/maturity-notice";
 import { dayOf, dayText } from "@/lib/policies/policy-dates";
@@ -57,12 +58,15 @@ export async function GET(request: NextRequest) {
     // Nothing to show although this person's documents were read: the page says that, not "No policies on file… Upload"
     // (TE2 round 78 #3). Counted only when the page would be empty.
     const onFile = loaded.memberId && !stages.policies.length ? await personDocumentsRead(ctx.householdId, loaded.memberId) : 0;
+    // Theirs, on file and not read (TE2 round 172 #2). Asked only when the page would be empty.
+    const unread = loaded.memberId && !stages.policies.length && !onFile ? await notFullyRead(ctx.householdId, loaded.memberId).catch(() => null) : null;
+    const notRead = unread?.count ? { count: unread.count, failed: unread.neverRead ?? 0, locked: unread.locked ?? 0 } : null;
     // Policies of theirs still being read: the page says so, never "No policies on file… Upload" (TE2 on #1287), and never
     // nothing at all beside the policies it does show (TE2 round 147 #4: a whole life policy missing with no word).
     const reading = loaded.reading ?? 0;
     // A baby under one: the heading says the age in words, as Family does ("3 weeks old"), not "age 0" (TE2 round 150 #3).
     const babyAge = stages.age === 0 ? ageWords(loaded.dateOfBirth ? String(loaded.dateOfBirth).slice(0, 10) : null, new Date(today * 86_400_000).toISOString().slice(0, 10)) : null;
-    return NextResponse.json(maskShownText({ member: loaded.memberId ? { id: loaded.memberId, name: loaded.name } : null, maturing, ...(babyAge ? { babyAge } : {}), ...(saidDied ? { saidDied } : {}), ...stages, onFile, reading }));
+    return NextResponse.json(maskShownText({ member: loaded.memberId ? { id: loaded.memberId, name: loaded.name } : null, maturing, ...(babyAge ? { babyAge } : {}), ...(saidDied ? { saidDied } : {}), ...(notRead ? { notRead } : {}), ...stages, onFile, reading }));
   } catch (error) {
     const response = routeErrorResponse(error);
     if (response.status === 500) return NextResponse.json({ error: "Life stages are unavailable" }, { status: 500 });
