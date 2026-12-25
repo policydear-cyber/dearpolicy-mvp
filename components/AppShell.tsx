@@ -209,12 +209,12 @@ export default function AppShell({ children, signedIn = true }: { children: Reac
             return (
               <Link className={`nav-item${active ? " active" : ""}${item.tab ? " nav-tab" : " nav-more-item"}${item.href === "/chat" ? " nav-ask" : ""}`} style={item.tab ? { "--tab": item.tab } as React.CSSProperties : undefined} href={item.href} key={item.href} aria-current={active ? "page" : undefined} aria-label={item.short ? item.label : undefined}>
                 <span className="nav-icon"><NavIcon name={item.icon} /></span>
-                {item.short ? <><span className="nav-label-full">{item.label}</span><span className="nav-label-short" aria-hidden="true">{item.short}</span></> : item.label}
+                {item.short ? <><span className="nav-label-full">{item.label}</span><span className="nav-label-short" aria-hidden="true">{item.short}</span></> : <span className="nav-label">{item.label}</span>}
               </Link>
             );
           })}
           {tabbed && <button type="button" className={`nav-item nav-more-toggle${moreActive ? " active" : ""}`} aria-expanded={moreOpen} aria-controls="nav-more-sheet" onClick={() => setMoreOpen((open) => !open)}>
-            <span className="nav-icon"><NavIcon name="more" /></span>More
+            <span className="nav-icon"><NavIcon name="more" /></span><span className="nav-label">More</span>
           </button>}
         </nav>
         {tabbed && moreOpen && <>
