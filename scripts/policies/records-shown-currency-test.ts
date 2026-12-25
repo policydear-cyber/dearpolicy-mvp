@@ -9,7 +9,7 @@ const summary = readFileSync("lib/policies/premium-summary.ts", "utf8");
 
 test("payment records take the resolved currency of the same record", () => {
   assert.match(page, /const shownCurrency = new Map<string, string>\(\(people \?\? \[\]\)\.flatMap\(\(person\) => \[\.\.\.person\.premiums\.items, \.\.\.person\.premiums\.oneOff\]\.filter\(\(i\) => i\.currencyStated !== false\)/);
-  assert.match(page, /recordAmountsShown\(\(records \?\? \[\]\)\.map\(\(r\) => \(\{ id: r\.id, amount: r\.amount, currency: shownCurrency\.get\(r\.id\) \?\? r\.currency \}\)\)\)/);
+  assert.match(page, /recordAmountsShown\(\(records \?\? \[\]\)\.map\(\(r\) => \(\{ id: r\.id, amount: r\.amount, currency: shownCurrency\.get\(r\.id\) \?\? r\.currency \}\)\), \(people \?\? \[\]\)\.map\(\(person\) => person\.premiums\)\)/);
   assert.match(page, /<strong>\{recordAmounts\.get\(r\.id\)\}<\/strong>/);
   // TE2 on PR 1300: a record left out of the total (paid up) keeps the currency the summary resolved for it.
   assert.match(page, /Object\.entries\(person\.premiums\.recordCurrencies \?\? \{\}\)\) if \(!shownCurrency\.has\(id\)\) shownCurrency\.set\(id, c\)/);
