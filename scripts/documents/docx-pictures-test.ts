@@ -49,7 +49,7 @@ async function main() {
     assert.equal(got.note, null, "its pages are the pictures: nothing to explain");
   });
   await test("W3 a file with no picture, or only logos and signatures, is read as before", async () => {
-    for (const body of [t(SAID), t(SAID) + p(drawing("r1", 2, 1)), t(SAID) + p(drawing("r1", 6, 0.5)), t(SAID) + p(drawing("missing"))]) {
+    for (const body of [t(SAID), t(SAID) + p(drawing("r2", 2, 1)), t(SAID) + p(drawing("r1", 0.9, 0.9)), t(SAID) + p(drawing("r1", 6, 0.2)), t(SAID) + p(drawing("missing"))]) {
       const got = await readDocx(await docx(body, media, base));
       assert.deepEqual([got.pages.length, got.ocrBytes, got.note], [1, null, null], body.slice(-120));
     }
@@ -105,6 +105,33 @@ async function main() {
     assert.ok(!heavy[0].unreadable && heavy[20].unreadable, "the pictures past the limit are named as not read");
     const long = await readDocx(await docx(t(SAID) + Array.from({ length: 101 }, (_, i) => p(drawing("r1", 6, 8, `<a:srcRect b="${i * 100}"/>`))).join(""), { "a.png": await image(320, 100).png().toBuffer() }, base));
     assert.deepEqual([long.pages[0].text, long.pages.length, pagesNeedingOcr(long.pages).length, !!long.pages[101].unreadable], [SAID, 102, 100, true]);
+  });
+  await test("W11 a thumbnail with a page's pixels and a table pasted in strips are read; nothing found in one is not missed", async () => {
+    const page = await image(1200, 1600).png().toBuffer(), strip = await image(1000, 90).png().toBuffer();
+    const got = await readDocx(await docx(t(SAID) + p(drawing("r1", 2, 2.6)) + p(drawing("r2", 6, 0.6)), { "a.png": page, "b.jpg": strip }, base));
+    assert.deepEqual(pagesNeedingOcr(got.pages), [2, 3]);
+    assert.deepEqual(got.settle(got.pages.map((x) => (x.pageNumber > 1 ? { ...x, unreadable: true } : x))).map((x) => !!x.unreadable), [false, false, false]);
+    const logo = await readDocx(await docx(t(SAID) + p(drawing("r1", 2, 1.5)) + p(drawing("r3", 2, 1.5)), { "a.png": await image(800, 600).png().toBuffer(), "c.png": Buffer.from("\x01\0\0\0 EMF drawing") }, base + rel("r3", "media/c.png")));
+    assert.equal(logo.pages.length, 1, "a logo is not");
+  });
+  await test("W12 a picture inside an old text box is read, and one in hidden text is not", () => {
+    const box = `<w:pict><v:shape style="width:460pt;height:620pt"><v:textbox><w:txbxContent><w:p><w:r>${drawing("r1")}</w:r></w:p></w:txbxContent></v:textbox></v:shape></w:pict>`;
+    assert.deepEqual(docxShownPictures(box, base).map((x) => x.target), ["word/media/a.png"]);
+    for (const on of ["<w:vanish/>", '<w:b/><w:vanish w:val="true"/><w:sz w:val="20"/>']) assert.deepEqual(docxShownPictures(`<w:r><w:rPr>${on}</w:rPr>${drawing("r1")}</w:r>`, base), [], on);
+    for (const off of ["<w:b/>", '<w:vanish w:val="0"/>']) assert.equal(docxShownPictures(`<w:r><w:rPr>${off}</w:rPr>${drawing("r1")}</w:r>`, base).length, 1, off);
+    assert.equal(docxShownPictures(`<w:r><w:rPr><w:vanish/></w:rPr><w:t>x</w:t></w:r><w:r><w:rPr><w:b/></w:rPr>${drawing("r1")}</w:r>`, base).length, 1, "hidden words beside it hide nothing else");
+  });
+  await test("W13 a full-page scan placed in a page header is read; a letterhead and a header no page prints are not", async () => {
+    const withHeader = async (type: string, picture: string, extra = "") => {
+      const zip = await JSZip.loadAsync(Buffer.from(await docx(t(SAID) + `<w:sectPr>${extra}<w:headerReference w:type="${type}" r:id="h1"/></w:sectPr>`, media, base + rel("h1", "header1.xml"))));
+      zip.file("word/header1.xml", `<w:hdr>${p(picture)}</w:hdr>`); zip.file("word/_rels/header1.xml.rels", `<Relationships>${rel("r9", "media/a.png")}</Relationships>`);
+      return (await readDocx(new Uint8Array(await zip.generateAsync({ type: "nodebuffer" })))).pages.length - 1;
+    };
+    assert.equal(await withHeader("default", drawing("r9", 7, 9)), 1);
+    assert.equal(await withHeader("default", drawing("r9", 7, 1.2)), 0, "a letterhead");
+    assert.equal(await withHeader("first", drawing("r9", 7, 9)), 0, "a leftover first-page header");
+    assert.equal(await withHeader("first", drawing("r9", 7, 9), "<w:titlePg/>"), 1);
+    assert.equal(await withHeader("even", drawing("r9", 7, 9)), 0);
   });
   await test("L1 a locked Office file is said to be locked; an older one keeps its own words", () => {
     const ole = (name: string) => new Uint8Array(Buffer.concat([Buffer.from("d0cf11e0a1b11ae1", "hex"), Buffer.alloc(600), Buffer.from(name, "utf16le"), Buffer.alloc(400)]));
