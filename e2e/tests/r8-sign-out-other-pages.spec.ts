@@ -118,3 +118,17 @@ test("Starting a new household: a guest Wi-Fi page is never read as started, and
   await expect(page.getByTestId("household-deleted").getByRole("status")).toHaveCount(0);
   await expect(start).toBeEnabled();
 });
+
+for (const [name, url, press] of [["Join household", "/invite?token=made-up-invitation-code-000", "Join household"], ["Start a new household", "/household/deleted", "Start a new household"]] as const) {
+  test(`${name}: keyboard focus comes back to the button after a press that did not go through`, async ({ page }) => {
+    await page.route("**/api/**", (route) => route.abort("internetdisconnected"));
+    await page.goto(url);
+    const button = page.getByRole("button", { name: press });
+    await expect(button).toBeEnabled();
+    await page.waitForLoadState("networkidle");
+    await button.focus();
+    await page.keyboard.press("Enter");
+    await expect(alert(page).filter({ hasText: NOT_REACHED })).toBeVisible();
+    await expect(button).toBeFocused({ timeout: 5_000 });
+  });
+}

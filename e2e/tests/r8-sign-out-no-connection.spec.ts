@@ -130,6 +130,26 @@ test("Keyboard focus comes back to Sign out on a slow device too", async ({ page
   await expect(button(page)).toBeFocused({ timeout: 5_000 });
 });
 
+test("Focus is never taken from someone who has started typing while Sign out was working", async ({ page }) => {
+  // The next keys missed the box, and a space pressed Sign out again (Test engineer, PR 1433).
+  let fail: () => void = () => {}, presses = 0;
+  await open(page, () => "drop");
+  await page.route("**/api/auth/signout", async (route) => { presses += 1; await new Promise<void>((r) => { fail = r; }); await route.abort("internetdisconnected"); });
+  await page.goto("/family");
+  const name = page.locator("#fm-new-name");
+  await expect(name).toBeVisible();
+  await button(page).click();
+  await expect.poll(() => presses).toBe(1);
+  await name.click();
+  await page.keyboard.type("Mei");
+  fail();
+  await expect(page.getByTestId("still-signed-in-notice")).toBeVisible();
+  await expect(name).toBeFocused();
+  await page.keyboard.type(" Tan");
+  await expect(name).toHaveValue("Mei Tan");
+  expect(presses).toBe(1);
+});
+
 test("The notice is about the press just made: it does not follow the person to another page", async ({ page }) => {
   await open(page, () => "drop");
   await button(page).click();

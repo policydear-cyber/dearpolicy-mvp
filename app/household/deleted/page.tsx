@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { send } from "@/components/customer-fetch";
 import { signOutHere } from "@/components/sign-out";
+import { useFocusBack } from "@/components/use-focus-back";
 import { customerMessage } from "@/components/customer-text";
 
 const FALLBACK = "A new household could not be started just now. Please try again in a moment.";
@@ -11,11 +12,12 @@ const FALLBACK = "A new household could not be started just now. Please try agai
  * fail; this says what happened and offers the two real next steps. */
 export default function HouseholdDeletedPage() {
   const [busy, setBusy] = useState<"" | "start" | "signout">("");
+  const holdFocus = useFocusBack(!!busy);
   const [error, setError] = useState("");
   /** What to do next, when starting needs a step elsewhere (the emailed link): not an error. */
   const [notice, setNotice] = useState("");
   async function startNew() {
-    setBusy("start"); setError(""); setNotice("");
+    holdFocus(); setBusy("start"); setError(""); setNotice("");
     try {
       const response = await send("/api/household/start", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
       if (!response.ok) {
@@ -34,7 +36,7 @@ export default function HouseholdDeletedPage() {
     }
   }
   async function signOut() {
-    setBusy("signout"); setError(""); setNotice("");
+    holdFocus(); setBusy("signout"); setError(""); setNotice("");
     const problem = await signOutHere();
     if (problem) { setError(`You\u2019re still signed in. ${problem}`); setBusy(""); return; }
     window.location.assign("/login");
