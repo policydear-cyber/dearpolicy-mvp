@@ -774,8 +774,10 @@ const HEADING_CURRENCY=new RegExp(String.raw`\(\s*(?:in\s+)?(${CURRENCY_MARKER})
 const BARE_FIGURE=/^(?:\d{1,3}(?:,\d{3})+|\d{1,9})(?:\.\d{1,2})?$/;
 const SCALES_FIGURES=/\b(?:thousands?|millions?|billions?|in\s+units\s+of|multiples\s+of)\b|['\u2019]\s?000|\b000s\b|\(\s*000\s*\)/i;
 const COVER_CONDITION=/\s*\(?\b(?:(?:up\s+)?(?:to|until|till|before|after|from|below|under)\s+age\s+\d+|(?:up\s+to|max(?:imum)?(?:\s+of)?|for|within|after|first)\s+(?:the\s+first\s+)?\d+\s+(?:consecutive\s+)?(?:days?|nights?|weeks?|months?|years?|visits?)(?:\s+(?:of|from)\s+(?:the\s+)?(?:accident|injury|diagnosis|admission|discharge))?)\b\)?/gi;
-/** A sum paid each time ("Dental per visit | 50"). Below 10 it may be a count ("Meals per day | 3"). */
+/** A sum paid each time ("Dental per visit | 50"). Below 10 it may be a count, and so may any small figure beside things
+ * that are counted ("Meals per day | 12", "Persons per night | 10"): a plural that is not a cost's own name. */
 const PAID_EACH=/\bper\s+(?:visit|consultation|day|night)\b/i;
+const COUNTED_EACH=/\b(?!(?:fees|expenses|charges|costs|bills|benefits|allowances)\b)(?:[a-z]+[^\Ws]s|people|children|men|women)\s+per\s/i;
 function withColumnCurrency(lines:PageLine[]):PageLine[]{
   const out=lines.slice();
   const clean=(cell:string)=>cell.replace(/\s+/g," ").trim();
@@ -799,10 +801,13 @@ function withColumnCurrency(lines:PageLine[]):PageLine[]{
       // figure is as often a count or a scale ("Children benefit | 2").
       // A condition on the cover that prints its own number says nothing about what the figure counts ("TPD to age 65",
       // "Hospital cash (max 90 days)"), so the label is judged without it: "Entry age" and "Cover to age" keep theirs.
+      // A figure that repeats the condition's number is the condition, not an amount ("Daily cash up to 90 days | 90").
+      const conditions=clean(cells[0]).match(COVER_CONDITION)?.flatMap(said=>said.match(/\d+/g)??[]).map(Number)??[];
+      if(bare.some(cell=>conditions.includes(Number(cell.replace(/,/g,"")))))continue;
       const label=clean(cells[0]).replace(COVER_CONDITION," ").replace(/\s+/g," ").trim();
       if(!bare.length||!saidLabelPrices(label,bare,Math.max(plans,2)))continue;
       const least=Math.min(...bare.map(cell=>Number(cell.replace(/,/g,""))));
-      if(least<100&&!SAID_COST_HEAD.test(saidHead(label))&&!(least>=10&&PAID_EACH.test(label)))continue;
+      if(least<100&&!SAID_COST_HEAD.test(saidHead(label))&&!(least>=10&&PAID_EACH.test(label)&&!COUNTED_EACH.test(label)))continue;
       const read=cells.map((cell,col)=>marks[col]&&BARE_FIGURE.test(cell.trim())?marks[col]+cell.trim():cell);
       out[j]={...lines[j],cells:read.filter(cell=>cell.trim()),rawCells:read};
     }

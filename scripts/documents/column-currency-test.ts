@@ -91,6 +91,15 @@ test("H16 a deductible under a currency heading is kept as the schedule's term, 
   const terms = costSharingRowsFromText(["Benefit\tAmount (S$)", "Surgery\t20,000", "Annual deductible\t3,500", "Deductible (days)\t90"].join("\n")).map((r) => `${r.label}|${r.value}|${r.line.replace("\t", " ")}`);
   assert.deepEqual(terms, ["Annual deductible|S$3,500|Annual deductible 3,500"]);
 });
+test("H17 a figure that repeats the condition's own number is not an amount, beside rows that are", () => {
+  assert.deepEqual(rows(["Benefit\tSum assured (S$)", "Income benefit to age 65\t65", "Daily cash up to 90 days\t90", "Hospital cash (max 365 days)\t365", "Disability benefit after 180 days\t180",
+    "Outpatient cover up to 104 weeks\t104", "Renewable to age 100\t100", "Hospital cash (max 90 days)\t150", "Dental per visit\t50"]), ["Hospital cash (max 90 days)|S$150|", "Dental per visit|S$50|"]);
+});
+test("H18 things counted per day or per visit are not amounts; a cost charged each time is", () => {
+  assert.deepEqual(rows(["Benefit\tLimit (S$)", "Meals per day\t12", "Persons per night\t10", "People per night\t10", "Beds per night\t20", "Guests per night\t10", "Patients per day\t40", "Calls per day\t24",
+    "Dental per visit\t50", "Physiotherapy per visit\t60", "Consultation fees per visit\t45", "Dental expenses per visit\t70"]),
+    ["Dental per visit|S$50|", "Physiotherapy per visit|S$60|", "Consultation fees per visit|S$45|", "Dental expenses per visit|S$70|"]);
+});
 
 console.log(`column currency: ${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);
