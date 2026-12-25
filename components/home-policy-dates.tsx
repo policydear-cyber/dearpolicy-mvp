@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import type { PolicyDate } from "@/lib/policies/policy-dates";
-import { personEndLine } from "@/lib/policies/person-end-dates";
+import { personEndLine } from "@/lib/policies/person-end-words";
 import { undatedNames } from "@/lib/policies/undated-names";
 import { useHouseholdRole } from "@/components/household-role";
 

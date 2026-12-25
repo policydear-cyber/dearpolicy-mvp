@@ -15,7 +15,7 @@
 
 import { endedKindOf, type EndedKind } from "@/lib/policies/ended-card-line";
 import { dayOf, dayText, type PolicyDate } from "@/lib/policies/policy-dates";
-import type { PersonEnd } from "@/lib/policies/person-end-dates";
+import type { PersonEnd } from "@/lib/policies/person-end-words";
 import { ageLimitFor, type AgeLimit } from "@/lib/policies/age-limit-rules";
 import { statedCurrencyCode } from "@/lib/format/currency";
 

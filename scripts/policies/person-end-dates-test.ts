@@ -7,7 +7,8 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createElement } from "react";
-import { applyPersonEnds, personEndLine, personEndNotShown } from "@/lib/policies/person-end-dates";
+import { applyPersonEnds } from "@/lib/policies/person-end-dates";
+import { personEndLine, personEndNotShown } from "@/lib/policies/person-end-words";
 import { dayOf, type PolicyDate } from "@/lib/policies/policy-dates";
 import { endedDocumentKinds } from "@/lib/policies/ended-card-line";
 import { lifeStages } from "@/lib/policies/life-stages";
@@ -91,6 +92,10 @@ test("Life stages: left out with the person's own line, or the line on its card"
   const page = readFileSync("app/life-stages/page.tsx", "utf8");
   assert.match(page, /e\.personEnd \? personEndNotShown\(e\.name, e\.personEnd\)/);
   assert.match(page, /p\.personEnd && <p data-testid="life-person-end">\{personEndLine\(p\.personEnd, p\.endsOn\)\}/);
+});
+test("the browser's pages take the words from a file with no imports: the dates file reaches the database (TE2: Home did not build)", () => {
+  assert.doesNotMatch(readFileSync("lib/policies/person-end-words.ts", "utf8"), /^import /m);
+  for (const f of ["components/home-policy-dates.tsx", "app/life-stages/page.tsx"]) assert.doesNotMatch(readFileSync(f, "utf8"), /import \{[^}]*\} from "@\/lib\/policies\/(?:person-end-dates|policy-dates|age-limit)"/, f);
 });
 test("Premiums and the Documents card never take it for the policy's own end", () =>
   assert.match(readFileSync("lib/policies/policy-dates-load.ts", "utf8"), /p\.state === "ended"\) && !p\.personEnd\)/));

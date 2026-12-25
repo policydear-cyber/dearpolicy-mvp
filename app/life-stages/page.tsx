@@ -6,7 +6,7 @@ import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { formatMoney } from "@/lib/format/currency";
 import type { LifeStages, LifePolicy, LifeStage, LifeValue } from "@/lib/policies/life-stages";
-import { personEndLine, personEndNotShown } from "@/lib/policies/person-end-dates";
+import { personEndLine, personEndNotShown } from "@/lib/policies/person-end-words";
 import { endedWords } from "@/lib/policies/ended-card-line";
 import { onlyPagesOnFile } from "@/lib/policies/premium-page-missing";
 import { shownInsurer } from "@/lib/policies/insurer-name";
