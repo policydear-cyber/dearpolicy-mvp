@@ -27,9 +27,9 @@ const reading = (product: string, number: string, sum: number, quote: string) =>
 
 async function main() {
   for (const say of ["The death benefit falls each year as shown below.", "The sum insured reduces by S$16,000 each year.", "Your cover will decrease every month in line with your mortgage.", "The sum assured is reduced by 5% each policy year\nover the policy term.",
-    "The death benefit decreases yearly to zero at the end of the term.", "Premium: S$52.00 per month\nThe cover amount reduces over the loan term.", "The death benefit decreases with your outstanding loan balance.", "This cover will reduce annually."])
+    "The death benefit decreases yearly to zero at the end of the term.", "Premium: S$52.00 per month\nThe cover amount reduces over the loan term.", "The death benefit decreases with your outstanding loan balance.", "This cover will reduce annually.", "The sum assured falls each year with the home loan", "The death benefit falls each year"])
     await test(`falls: ${say}`, () => assert.ok(fallingSum(plan, `Schedule\n${say}\nSee page 2.`)));
-  for (const say of ["The death benefit falls each year from age 65.", "The death benefit falls each year\nfrom age 65.", "The sum insured reduces each year (from age 65).", "If you withdraw,\nthe death benefit falls each year.", "The sum insured is reduced by any claim paid.",
+  for (const say of ["The death benefit falls each year from age 65.", "The death benefit falls each year\nfrom age 65.", "The sum insured reduces each year (from age 65).", "The sum insured reduces each year\nFrom age 65", "The sum insured reduces each year\nIf you withdraw money", "If you withdraw,\nthe death benefit falls each year.", "The sum insured is reduced by any claim paid.",
     "The premium falls each year.", "The surrender value of the death benefit falls each year.", "The sum insured does not fall each year.", "After age 70 the sum insured reduces each year.", "The sum insured reduces each year if you miss a premium.",
     "The rider's\nsum insured reduces each year.", "The rider sum insured reduces each year.", "The sum assured increases each year.", "The sum insured is reduced to 50% from age 70.", "The sum insured stays level each year."])
     await test(`keeps its sum: ${say}`, () => assert.equal(fallingSum(plan, `Schedule\n${say}\nSee page 2.`), null));

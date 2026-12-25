@@ -119,6 +119,22 @@ export const EITHER_WAY = (printed: string) => { const m = /^(\d{1,2})[/.-](\d{1
 export const sentencesOf = (pages: { text: string }[]) => pages.flatMap((p) => p.text.replace(/\n(?=[ \t]*[a-z])/g, " ").split("\n").flatMap((l) => l.replace(/\s+/g, " ").trim().split(/(?<=[.!?])(?<!\b(?:no|ref|mr|mrs|ms|mdm|dr)\.)\s+/i)).filter(Boolean));
 const isOpen = (s: string) => !/[.!?]$/.test(s);
 
+const NAME_ROW = /^(policyholder|policy\s*(?:holder|owner)|employee|member|insured(?:\s+(?:person|member|employee))?|life\s+(?:assured|insured)|name(?:\s+of\s+(?:employee|member|insured(?:\s+person)?))?)(?:\s+name)?\s*:\s*(.+)$/i;
+const NO_NAME = /^(?:(?:sir|madam|customer|member|policy\s*holder|valued|colleague|employee|insured|person|\/|or|and)\s*)*$/i;
+const nameWords = (n: string) => n.replace(/\s*[([].*$/, "").toLowerCase().split(/[^\p{L}]+/u).filter((w) => w && !/^(?:mr|mrs|ms|miss|mdm|madam|master|dr)$/.test(w));
+/** Whether every name the letter greets or prints as its employee, member or insured can be this person's: the same words, or
+ * one part of it that no one else in the household shares ("Dear Ms Aziz" only where she is the one Aziz). A policyholder
+ * row counts only where it shares a name with the household: it is most often the employer. */
+function writtenTo(lines: string[], person: CoverEndPerson, rest: readonly CoverEndPerson[]): boolean {
+  const greeted = lines.flatMap((l) => /^dear\s+(.+)$/i.exec(l)?.[1]?.replace(/[,.:\s]+$/, "") ?? []);
+  const mine = person.names.map(nameWords).filter((w) => w.length > 1), others = rest.flatMap((p) => p.names.map(nameWords)), family = new Set([...mine, ...others].flat());
+  const rows = lines.flatMap((l) => { const m = NAME_ROW.exec(l), w = nameWords(m?.[2] ?? ""); return m && w.length && (!/^policy/i.test(m[1]) || w.some((x) => family.has(x))) ? [m[2]] : []; });
+  return [...greeted, ...rows].filter((n) => !NO_NAME.test(n)).every((n) => {
+    const w = nameWords(n);
+    if (!w.length) return true;
+    return mine.some((m) => m.length === w.length ? m.every((x) => w.includes(x)) : w.length < m.length ? w.every((x) => m.includes(x)) && !others.some((o) => w.every((x) => o.includes(x))) : m.every((x, k) => w[k] === x));
+  });
+}
 /** Pure. `today` is a day count (singaporeDay); `number` is the letter's own policy number. */
 export function printedPersonCoverEnds(pages: { page: number; text: string }[], people: readonly CoverEndPerson[], today: number, letter: { documentId?: string; number?: string | null; /** The product the letter is filed under: its own name in the letterhead is no part of a cover ("Example Group Benefits"). */ product?: string | null } = {}): PersonCoverEnd[] {
   const heading = (pages[0]?.text ?? "").split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 3);
@@ -138,9 +154,8 @@ export function printedPersonCoverEnds(pages: { page: number; text: string }[], 
         const m = re.exec(sentence);
         if (!m) continue;
         const printed = m[2].replace(/(\d)(?:st|nd|rd|th)\b/i, "$1");
-        // "Your cover" is this person's only when the letter greets them, or no one by name.
-        const greeted = greeting < 0 ? "" : lines[greeting].replace(/^dear\s+/i, "").replace(/[,.:\s]+$/, "");
-        if (/^(?:(?!\byour\b).)*\byour\s+(?:insurance\s+)?cover/i.test(sentence) && /\blast\s+(?:working\s+)?day\b/i.test(sentence) && !/^(?:(?:sir|madam|customer|member|policyholder|valued|colleague|employee|\/|or|and)\s*)*$/i.test(greeted) && !person.names.some((n) => n.toLowerCase().split(/\s+/).some((w) => w.length > 1 && greeted.toLowerCase().split(/\s+/).includes(w)))) continue;
+        // "Your cover" is this person's only when no greeting or row names someone else (Critic and TE2 on #1500).
+        if (/\blast\s+(?:working\s+)?day\b/i.test(sentence) && /\byour\s+(?:insurance\s+)?cover/i.test(sentence) && !writtenTo(lines, person, rest)) continue;
         // A policy number in the sentence must be the letter's own.
         const other = [...sentence.matchAll(/\b(?:policy|plan|scheme)\s+(?:number\s+|no\.?\s*)?((?=[\w/-]*\d)[\w/-]+)/gi)].some((x) => normalizedIdentifier(x[1]) !== own);
         // "from 30/11/2026" is the first day without cover; "on" or "after" it is the last day with it.
