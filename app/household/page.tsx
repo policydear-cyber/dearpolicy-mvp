@@ -51,8 +51,16 @@ export default function HouseholdPage() {
   const [deleting, setDeleting] = useState(false);
   const [sending, once] = useSending();
 
+  /** The household could not be read: said as that. It used to read "You're not part of a household yet" to someone
+   * whose household was fine, and a dropped connection left "Loading" up for good (failed-answers walk, 25 Dec). */
+  const [loadFailed, setLoadFailed] = useState(false);
+
   async function refresh() {
-    const householdRes = await fetch("/api/household").then((r) => r.json());
+    const response = await send("/api/household");
+    const householdRes = await response.json().catch(() => ({}));
+    // The server lists the caller's memberships apart from the open household, so one without the other is a failed read.
+    if (!response.ok || !Array.isArray(householdRes.memberships) || (householdRes.memberships.length > 0 && !householdRes.activeHouseholdName)) return setLoadFailed(true);
+    setLoadFailed(false);
     const activeId: string | null = householdRes.activeHouseholdId ?? null;
     setActiveId(activeId);
     setHouseholds(Array.isArray(householdRes.households) ? householdRes.households : []);
@@ -69,8 +77,9 @@ export default function HouseholdPage() {
 
     if (activeId) {
       // Only to know whether the caller owns it (who may rename, export or delete); the list itself is on People.
-      const membersRes = await fetch("/api/household/members").then((r) => r.json()).catch(() => ({ members: [] }));
-      setMembers(membersRes.members ?? []);
+      // If it can't be read, the caller's own role still comes from their membership: an owner was told "Only the household owner can…".
+      const membersRes = await fetch("/api/household/members").then(async (r) => r.ok ? r.json() : null).catch(() => null);
+      setMembers(Array.isArray(membersRes?.members) ? membersRes.members : mine ? [mine] : []);
     } else {
       setMembers([]);
     }
@@ -168,7 +177,7 @@ export default function HouseholdPage() {
     }
   }
 
-  if (!loaded) return <div className="page"><p className="lead" role="status">Loading your household…</p></div>;
+  if (!loaded && !loadFailed) return <div className="page"><p className="lead" role="status">Loading your household…</p></div>;
 
   return (
     <div className="page">
@@ -179,7 +188,8 @@ export default function HouseholdPage() {
       </header>
       <AccountTabs />
 
-      {!householdName && <p className="lead">You&apos;re not part of a household yet. If someone invited you, open the invitation link they sent you.</p>}
+      {loadFailed && <div className="alert error" role="alert" data-testid="household-load-failed">{loaded ? <strong>This page may be out of date.</strong> : <strong>Your household couldn&rsquo;t be loaded.</strong>}<span> {loaded ? "" : "Nothing in it has changed. "}Refresh the page in a moment.</span></div>}
+      {loaded && !householdName && <p className="lead">You&apos;re not part of a household yet. If someone invited you, open the invitation link they sent you.</p>}
 
       {householdName !== null && (
         <>
