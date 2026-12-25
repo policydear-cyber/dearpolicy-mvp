@@ -575,6 +575,7 @@
     "documents:payroll-receipt-label-test": "node --import tsx scripts/documents/payroll-receipt-label-test.ts",
     "documents:moneda-nacional-test": "node --import tsx scripts/documents/moneda-nacional-test.ts",
     "documents:accented-names-test": "node --import tsx scripts/documents/accented-names-test.ts",
+    "documents:name-in-two-fields-test": "node --import tsx scripts/documents/name-in-two-fields-test.ts",
     "documents:date-labels-other-languages-test": "node --import tsx scripts/documents/date-labels-other-languages-test.ts",
     "documents:not-the-policys-end-test": "node --import tsx scripts/documents/not-the-policys-end-test.ts",
     "documents:application-paper-test": "node --import tsx scripts/documents/application-paper-test.ts",
