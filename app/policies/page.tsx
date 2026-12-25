@@ -16,7 +16,7 @@ import { isoDateWords } from "@/lib/format/detail-date";
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isPolicyQuarantineHeld, isPolicyScanRejected, policyQuarantineLabel } from "@/lib/policies/quarantine/ui";
 import { customerError } from "@/components/customer-text";
-import { READING_LIMIT_RESETS, coverReadingPending, failedDocumentAdvice, notReadPagesAdvice, readInPartAdvice, unreadablePagesAdvice } from "@/lib/documents/failure-advice";
+import { READING_LIMIT_RESETS, attachedDocumentsAdvice, coverReadingPending, failedDocumentAdvice, notReadPagesAdvice, readInPartAdvice, unreadablePagesAdvice } from "@/lib/documents/failure-advice";
 import { UPLOAD_ACCEPT, acceptedUpload } from "@/lib/documents/upload-accept";
 import { otherKindByName } from "@/lib/documents/other-kind";
 import { MAX_UPLOAD_BYTES, MAX_UPLOAD_LABEL, UploadError, uploadPolicyDocument } from "@/components/upload-document";
@@ -805,6 +805,7 @@ export default function PoliciesPage() {
             const missing = !processing && policy.processing_status === "ready" ? unreadablePagesAdvice(policy.processing_message) : null;
             // Scanned pages no reader looked at: not read yet, never "couldn't be read" (#323 follow-up).
             const unread = !processing && policy.processing_status === "ready" ? notReadPagesAdvice(policy.processing_message) : null;
+            const attached = !processing && policy.processing_status === "ready" ? attachedDocumentsAdvice(policy.processing_message) : null;
             // The retry path, where the card is: the same confirming Read again as the actions row below (re-reading
             // makes this document's cover unavailable for a minute, and that row says so).
             const readAgainButton = !canManage ? null : <div className="row-error-actions"><button type="button" className="mini-button" data-testid="read-again-pages" disabled={busy || !!deletingId || retryingId === policy.id} onClick={() => pressRead(policy)}>{retryingId === policy.id ? "Starting…" : confirmRereadId === policy.id ? CONFIRM_READ_AGAIN : "Read again"}</button></div>;
@@ -814,6 +815,7 @@ export default function PoliciesPage() {
               {part && <div className="accuracy-warning compact partial" data-testid="read-in-part"><span>{part.what}</span>{part.next && <details className="warning-next" open={policy.id === firstReadInPartId}><summary>What can I do?</summary><small>{canManage ? (policy.id === firstReadInPartId ? part.next : part.again) : OWNER_NEXT}</small></details>}</div>}
               {(() => { const original = policy.copy_of && policy.processing_status === "ready" && !processing ? policies.find((p) => p.id === policy.copy_of) : null; if (!original) return null; const line = copyOfLine(canManage);
                 return <div className="accuracy-warning compact" data-testid="copy-of"><span>{line.before}<a href={`#doc-${original.id}`}>{documentName(original)}</a>{line.after}</span></div>; })()}
+              {attached && <div className="accuracy-warning compact partial" data-testid="attached-not-read"><span>{attached.what} {canManage ? attached.next : "The household owner can upload it."}</span></div>}
               {!!policy.copies_kept && policy.processing_status === "ready" && !processing && <p className="document-found" data-testid="copies-kept">{copiesKeptLine(policy.copies_kept)}</p>}
               {/* Its insurer's letter on file says the policy ended: said on the card, never only "Ready" (TE2 round 144 #2). */}
               {!!policy.ended && policy.processing_status === "ready" && !processing && <p className="document-found" data-testid="policy-ended">{endedCardLine(policy.ended)}</p>}

@@ -700,7 +700,7 @@ function readyNote(extraction: PolicyExtraction, pages: PdfPage[], notes: string
     : "This is " + ROLE_WORDS[role as keyof typeof ROLE_WORDS] + ", not a policy, so nothing in it is counted as cover.");
   const bundle = notes.find((n) => n.startsWith("This file holds"));
   if (bundle) out.push(bundle);
-  const holds = notes.find((n) => /^This (?:PDF|Word file) has /.test(n));
+  const holds = notes.find((n) => /^This PDF has /.test(n));
   if (holds) out.push(holds);
   const turned = pages.filter((p) => p.turnedBy);
   if (turned.length) out.push((turned.length === 1 ? "Page " + turned[0].pageNumber + " was" : "Pages " + turned.map((p) => p.pageNumber).join(", ") + " were") + " sideways or upside down; DearPolicy turned " + (turned.length === 1 ? "it" : "them") + " upright to read " + (turned.length === 1 ? "it" : "them") + ".");

@@ -214,6 +214,15 @@ export function unreadablePagesAdvice(message: string | null | undefined): { tit
   };
 }
 
+/** A read PDF that carries other documents inside it (lib/documents/pdf-shell.ts attachedNote), found by its own exact
+ * shape wherever it sits: an insurer's email saved as a PDF with the schedule attached said only "Ready" (Test engineer
+ * on #1486). Allow-list: any other wording gives null. */
+const ATTACHED = /(?:^|\s)(This PDF has (?:another document|\d+ other documents) attached inside it, which DearPolicy did not read\.) (Open the PDF, save (?:that document|each one) and upload it on its own\.)(?=\s|$)/;
+export function attachedDocumentsAdvice(message: string | null | undefined): { what: string; next: string } | null {
+  const found = (message ?? "").match(ATTACHED);
+  return found ? { what: found[1], next: found[2] } : null;
+}
+
 /** Scanned pages of a ready document that no reader looked at (lib/documents/processing-errors.ts notReadPagesNote).
  * Found by its own exact shape wherever it sits, like the note above. Nothing is known to be wrong with those pages, so
  * the next step never asks for a clearer copy. Allow-list: any other wording gives null. */

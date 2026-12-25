@@ -2,11 +2,12 @@
  * a document read normally that also has others attached says so. Made-up files; no model.
  *   node --import tsx scripts/documents/pdf-shell-test.ts */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { PDFDocument, PDFName, PDFString, StandardFonts } from "pdf-lib";
 import { attachedDocuments, attachedNote, pdfShellProblem } from "@/lib/documents/pdf-shell";
 import { extractPdfPages } from "@/lib/documents/pdf";
 import { ADOBE_FORM_MESSAGE, ATTACHMENTS_ONLY_MESSAGE, USER_ACTIONABLE_PROCESSING_ERRORS } from "@/lib/documents/processing-errors";
-import { failedDocumentAdvice, failedDocumentChatAdvice } from "@/lib/documents/failure-advice";
+import { attachedDocumentsAdvice, failedDocumentAdvice, failedDocumentChatAdvice } from "@/lib/documents/failure-advice";
 
 let passed = 0; const failures: string[] = [];
 const test = async (name: string, run: () => Promise<void> | void) => { try { await run(); passed++; console.log("  ok  " + name); } catch (e) { failures.push(name); console.log(`  FAIL ${name}: ${(e as Error).message.slice(0, 300)}`); } };
@@ -58,6 +59,16 @@ async function main() {
       assert.deepEqual([card.kind, card.nextStep, chat.kind], [kind, "upload_another", kind]);
       assert.match(card.hint, step); assert.match(chat.step, step); assert.ok(!card.reason.includes("Open it"), "a member sees the reason only");
     }
+  });
+  await test("A7 a document that was read says so on its card, wherever the note stands", () => {
+    for (const n of [1, 3]) for (const message of [`Ready. ${attachedNote(n)}`, `Ready. Page 4 could not be read, so anything printed only there is not available. ${attachedNote(n)} The pages are out of order in the file; DearPolicy read them in their printed order.`]) {
+      const card = attachedDocumentsAdvice(message)!;
+      assert.equal(`${card.what} ${card.next}`, attachedNote(n), message);
+    }
+    for (const message of ["Ready.", null, "Ready. This PDF has 2 pages."]) assert.equal(attachedDocumentsAdvice(message), null);
+    const page = readFileSync("app/policies/page.tsx", "utf8");
+    assert.match(page, /const attached = !processing && policy\.processing_status === "ready" \? attachedDocumentsAdvice\(policy\.processing_message\) : null;/);
+    assert.match(page, /\{attached && <div [^>]*data-testid="attached-not-read"/);
   });
   console.log(`pdf shell: ${passed} passed, ${failures.length} failed`);
   if (failures.length) process.exit(1);
