@@ -35,7 +35,7 @@ assert.match(loader, /if \(!p\.severalPolicies\) \{/); n++;
 assert.match(loader, /printedPolicyLapse\(lapsePages\.filter\(\(r\) => r\.policy_id === id\)/); n++;
 assert.match(loader, /if \(lapses\.some\(Boolean\) && days\.length === 1\) \{ p\.lapsed = `Lapsed on \$\{dayText\(/); n++;
 const home = readFileSync("components/home-policy-dates.tsx", "utf8");
-assert.ok(home.includes('const noDate = (p: PolicyDate) => p.state === "no_date" && !p.lifeTerm && !p.renewsYearly && !p.lapsed && !p.pagesOnFile;')); n++;
+assert.ok(home.includes('const noDate = (p: PolicyDate) => p.state === "no_date" && !p.lifeTerm && !p.renewsYearly && !p.lapsed && !p.pagesOnFile && !p.endsWithJob;')); n++;
 assert.ok(home.includes('data-testid="home-date-lapsed">{p.lapsed}, as printed</span>')); n++;
 assert.ok(readFileSync("app/life-stages/page.tsx", "utf8").includes("if (!p.endsOn && p.lapsed) return `${p.lapsed}, as printed`;")); n++;
 const pageSrc = readFileSync("app/life-stages/page.tsx", "utf8");

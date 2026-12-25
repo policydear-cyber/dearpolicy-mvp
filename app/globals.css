@@ -1139,10 +1139,17 @@ a.mini-button { display: inline-flex; align-items: center; text-decoration: none
 @media (max-width: 900px) {
   .nav.nav-tabbed { overflow: visible; mask-image: none; -webkit-mask-image: none; position: relative; z-index: 49; background: var(--surface); }
   .nav.nav-tabbed .nav-more-item { display: none; }
-  .nav.nav-tabbed .nav-item { flex: 1 1 0; min-width: 0; order: var(--tab, 5); }
+  /* A phone's larger-text setting leaves the tab labels at their own size, as a phone's own tab bars do: five words at
+     twice the size do not fit one row. Where a browser enlarges them anyway, a tab is at least as wide as its label, so
+     none runs into the next. */
+  .nav.nav-tabbed { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  .nav.nav-tabbed .nav-item { flex: 1 1 0; min-width: min-content; padding-inline: 2px; order: var(--tab, 5); }
   /* Small phones: equal columns are narrower than "Documents", which then ran into "Ask". Each tab takes its label's
      width first and they share what is left. */
-  @media (max-width: 380px) { .nav.nav-tabbed .nav-item { flex: 1 1 auto; } }
+  @media (max-width: 380px) {
+    .nav.nav-tabbed .nav-item { flex: 1 1 auto; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+    .nav.nav-tabbed :is(.nav-label, .nav-label-short) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  }
   .nav-more-toggle { display: grid; background: transparent; font-family: inherit; cursor: pointer; }
   .nav.nav-tabbed .nav-label-full { display: none; }
   .nav.nav-tabbed .nav-label-short { display: inline; }
@@ -1389,8 +1396,9 @@ div.answer-point { display: grid; gap: var(--sp-1); }
 .home-top { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: var(--sp-4); align-items: start; }
 .home-cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); min-width: 0; }
 .home-cards > * { min-width: 0; }
-.home-cards-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); }
-.home-cards-head h1 { font-size: var(--fs-2xl); margin: 0; }
+.home-cards-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--sp-3); }
+/* The heading wraps beside Upload; only when its longest word leaves no room (larger phone text) does Upload go below. */
+.home-cards-head h1 { flex: 1 1 0; min-width: min-content; font-size: var(--fs-2xl); margin: 0; }
 .home-cards .member-strip { grid-template-columns: minmax(0, 1fr); padding: var(--sp-2); min-width: 0; }
 .home-cards .coverage-card { min-height: 136px; }
 .home-cards .coverage-name { margin-bottom: auto; }
@@ -2651,7 +2659,7 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
 /* Detail pass, round 16 (13 Dec 2026): two small guards. */
 /* A long plan name can no longer push the top bar sideways now that the logo keeps its size. */
 .sidebar .plan-badge, .mobile-bar .plan-badge { display: inline-block; max-width: 160px; padding-block: 0; overflow: hidden; line-height: 34px; text-overflow: ellipsis; white-space: nowrap; }
-@media (max-width: 760px) { .mobile-bar .plan-badge { line-height: 42px; } }
+@media (max-width: 760px) { .mobile-bar .plan-badge { line-height: 42px; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; } } /* larger phone text would grow the line past the bar */
 @media (min-width: 901px) and (max-width: 1240px) { .sidebar .plan-badge { max-width: 96px; } }
 /* A source label that wraps onto two lines sat tight under the line above it; it gets a little more room. */
 .answer-chips { margin-top: calc(var(--sp-2) + var(--sp-1)); }

@@ -60,6 +60,9 @@
 /* The pile keeps one height whichever question is picked, so nothing below it moves: tall enough for the longest
    document (measured by the Test engineer on PR 847). The padding keeps any taller one clear of the answer. */
 .landing-pile { min-height: 424px; margin-inline-start: var(--sp-2); }
+/* The sheets and the story picture are drawn to size: a phone's larger-text setting enlarges the page around them, not
+   the words printed on them, which ran off the paper mid-amount. The words beside them say the same at the larger size. */
+.landing-doc, .landing-fan, .landing-story-stage { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .landing-doc { --cover: var(--cover-other); position: absolute; left: 0; top: 0; width: 84%; background: var(--paper); color: var(--ink); border-radius: 6px 0 14px 14px; overflow: hidden;
   box-shadow: var(--sheet-shadow), 0 0 0 1px var(--paper-line); transform-origin: 30% 100%;
   transition: translate var(--t-move) var(--ease), rotate var(--t-move) var(--ease), z-index 0s linear calc(var(--t-move) / 3), filter var(--t-move) var(--ease); }

@@ -42,7 +42,7 @@
 .learn-index-head h1 { margin: 0; font-size: var(--fs-3xl); letter-spacing: -.02em; line-height: 1.1; }
 .learn-index-head .lead { margin: var(--sp-2) 0 0; max-width: 62ch; color: var(--ink-2); font-size: var(--fs-lg); line-height: 1.55; }
 
-.learn-search { margin: 0 0 var(--sp-3); display: grid; gap: var(--sp-2); max-width: 640px; }
+.learn-search { margin: 0 0 var(--sp-3); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); max-width: 640px; }
 .learn-search label { font-weight: 650; font-size: var(--fs-sm); }
 .learn-search input { min-height: 48px; padding: var(--sp-2) var(--sp-3); font: inherit; font-size: var(--fs-md); color: var(--ink); background: var(--surface); border: 0; box-shadow: inset 0 0 0 1.5px var(--line-strong); border-radius: var(--r-md); }
 .learn-search input:focus-visible { outline: none; box-shadow: inset 0 0 0 1.5px var(--ink), var(--focus); }

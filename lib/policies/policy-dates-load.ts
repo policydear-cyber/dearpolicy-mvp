@@ -11,6 +11,7 @@ import { inDateOrder, dayOf, dayText, householdPolicyDates, printedProductName, 
 import { documentName, normalizedIdentifier } from "@/lib/policies/document-name";
 import { applyPersonEnds } from "@/lib/policies/person-end-dates";
 import { letterDay, printedEarlyEnd } from "@/lib/policies/early-policy-end";
+import { withJobEnds } from "@/lib/policies/ends-with-job";
 import { personCoverEnds, personEndedDocumentIds, type PersonCoverEnd } from "@/lib/policies/person-cover-end";
 import { lapseNoticesFor } from "@/lib/policies/lapse-notice";
 import { namesToldApart } from "@/lib/policies/same-name";
@@ -176,7 +177,7 @@ export async function loadPolicyDates(accountId: string, memberId: string | null
         // in words no list holds ("Your policy has not ended.", "That letter was wrong."; Critic on #1474).
         return !printedEarlyEnd(text, { number: pages[0].policy_number, insurer: mine[0].insurer, products, people: mine[0].family });
       })) continue;
-      p.state = "ended"; p.endedPrinted = { sentences: [end.sentence], matured: false, early: true, ...(end.cancelled ? { cancelled: true } : {}), documentId: id };
+      p.state = "ended"; p.endedPrinted = { sentences: [end.sentence, ...(end.dayLine ? [end.dayLine] : [])], matured: false, early: true, ...(end.cancelled ? { cancelled: true } : {}), documentId: id };
       break;
     }
   }
@@ -306,6 +307,8 @@ export async function loadPolicyDates(accountId: string, memberId: string | null
   const name = member.preferred_name?.trim() || member.display_name;
   const ends = opts.ownOnly || !policies.length ? new Map() : await personCoverEnds(accountId, today).catch(() => new Map());
   const listed = ends.size ? applyPersonEnds(policies, ends, { id: member.id, name }, today).sort(inDateOrder) : policies;
+  // Cover that stops with the job, quoted from its own certificate (TE2 round 172 #3).
+  if (!opts.ownOnly) await withJobEnds(accountId, listed).catch(() => undefined);
   return { memberId: member.id, policies: listed, reading, answersReady: await notRenewedReady(), contractKeys, table, inForceDoc: inForceDocumentIds(table?.covers, datedCovers),
     name, displayName: member.display_name, relationship: member.relationship ?? null, dateOfBirth: member.date_of_birth ?? null };
 }

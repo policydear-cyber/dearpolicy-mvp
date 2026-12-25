@@ -90,6 +90,8 @@ export type PolicyDate = {
   /** This person's cover ends or has ended by the insurer's letter while the policy goes on for others
    * (person-end-dates.ts). With state "ended" it is never `endedPrinted`: the policy itself has not ended. */
   personEnd?: import("@/lib/policies/person-end-words").PersonEnd;
+  /** Its own paper prints that cover stops with the job: that sentence, as printed (ends-with-job.ts, TE2 round 172 #3). */
+  endsWithJob?: string;
   /** Days from today to endsOn (negative once it has passed). */
   daysLeft: number | null;
   startedOn: string | null;

@@ -84,7 +84,8 @@ async function main() {
     const records = readFileSync("app/records/page.tsx", "utf8"), life = readFileSync("app/life-stages/page.tsx", "utf8"), route = readFileSync("app/api/policies/life-stages/route.ts", "utf8");
     assert.ok(records.includes('<p data-testid="no-premiums-next-step">{heldReading?<span data-testid="premiums-still-reading">{stillReadingUploadsLine(readingDocs,!isOwner)}</span>:readDocs?noPremiumConfirmedLine(readDocs,unread??0,!isOwner,counts?.locked??unread??0):unread?<UnreadUploadsLine'));
     assert.ok(records.includes('{isOwner&&unread!==undefined&&!unread&&!readDocs&&!readingDocs&&<Link href="/policies" className="button primary">'));
-    assert.ok(life.includes(': data.onFile ? <span data-testid="life-read-no-dates">{readButNoDatesLine(data.member!.name ?? "This person", data.onFile)}</span> : unread ?'));
+    assert.ok(life.includes(': data.onFile ? <span data-testid="life-read-no-dates">{readButNoDatesLine(data.member!.name ?? "This person", data.onFile)}</span> : notRead ? <span data-testid="life-not-read">'));
+    assert.ok(life.includes('</span> : unread ? <UnreadUploadsLine'), "the household's unread uploads keep their line");
     assert.ok(life.indexOf("data.onFile ?") < life.indexOf("No policies on file for"), "before the upload ask");
     assert.match(route, /const onFile = loaded\.memberId && !stages\.policies\.length \? await personDocumentsRead\(ctx\.householdId, loaded\.memberId\) : 0;/);
   });
