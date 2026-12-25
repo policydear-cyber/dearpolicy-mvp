@@ -560,6 +560,7 @@
     "documents:waiver-rider-test": "node --import tsx scripts/documents/waiver-rider-test.ts",
     "documents:premium-heading-test": "node --import tsx scripts/documents/premium-heading-test.ts",
     "documents:bare-name-test": "node --import tsx scripts/documents/bare-name-test.ts",
+    "documents:names-as-one-word-test": "node --import tsx scripts/documents/names-as-one-word-test.ts",
     "documents:index-unit-test": "node --import tsx scripts/documents/index-unit-test.ts",
     "documents:scaled-full-value-test": "node --import tsx scripts/documents/scaled-full-value-test.ts",
     "documents:scale-words-test": "node --import tsx scripts/documents/scale-words-test.ts",
