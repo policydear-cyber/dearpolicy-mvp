@@ -47,6 +47,13 @@ async function main() {
     await query("INSERT INTO policy_members(account_id,policy_id,family_member_id) VALUES($1,$2,$3)", [acct, helper, sister]);
     assert.deepEqual(await unlinkedPremiums(acct), [], "linked: counted under its person");
     await query("DELETE FROM policy_members WHERE policy_id=$1", [helper]);
+    // Its receipt is linked to no one, but the schedule of the same number is linked: the policy is someone's (Critic).
+    const schedule = await loose("Example Helper Care Schedule", "Mia Reed", null);
+    await query("UPDATE policies SET policy_number=CASE id WHEN $1 THEN 'HC-100 200' ELSE 'hc100200' END WHERE id IN ($1,$2)", [helper, schedule]);
+    assert.deepEqual(await unlinkedPremiums(acct), ["Example Helper Care"], "no paper of the policy is linked");
+    await query("INSERT INTO policy_members(account_id,policy_id,family_member_id) VALUES($1,$2,$3)", [acct, schedule, sister]);
+    assert.deepEqual(await unlinkedPremiums(acct), [], "another paper of the same policy is linked");
+    await query("DELETE FROM policy_members WHERE policy_id=$1", [schedule]);
     const { dismissalsReady } = await import("@/lib/policies/name-dismissals");
     if (await dismissalsReady()) {
       await query("INSERT INTO policy_name_dismissals(account_id,policy_id,name_key,detected_name) VALUES($1,$2,'rosa cruz','Rosa Cruz')", [acct, helper]);

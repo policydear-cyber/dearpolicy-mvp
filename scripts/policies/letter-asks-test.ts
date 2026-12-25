@@ -44,6 +44,8 @@ async function main() {
   await test("thanks for a paper is word that it came", () => {
     const came = (text: string) => letterAnswersAsk([{ page: 1, text }], "Please send us the final hospital bill by 10/01/2027.");
     for (const t of ["Thank you for your hospital bill, which we received on 20/12/2026.", "Thank you for sending us the hospital bill."]) assert.equal(came(t), true, t);
+    assert.equal(came("Thank you for your claim and hospital bill."), true);
+    for (const t of ["Thank you for your claim for hospital bills.", "Thank you for your query about hospital bills.", "Thank you for your patience regarding hospital bills.", "Thank you for the hospital bill enquiry.", "Thank you for your interim hospital bill.", "We have received your interim hospital bill."]) assert.equal(came(t), false, t);
     for (const t of ["Thank you for your dental bill.", "Thank you for your claim.", "Thank you for your hospital bill. We still need your discharge summary."]) assert.equal(came(t), false, t);
   });
   await test("nothing is said for a day that has passed, a premium, an offer, a rule or two different days", () => {
