@@ -629,6 +629,34 @@ const isQuoteTitle = (line: string) => {
 const SAYS_QUOTE = /\bthis\s+(?:document\s+)?is\s+(?:only\s+)?an?\s+(?:insurance\s+|premium\s+)?(?:quotation|quote|proposal)\s*(?:,|and|only[,.]?(?:\s+it\s+is)?|[-\u2013\u2014])\s*(?:is\s+)?not\s+an?\s+(?:insurance\s+)?(?:policy|contract)\b|\bthis\s+(?:quotation|quote|proposal)\s+is\s+not\s+an?\s+(?:insurance\s+)?(?:policy|contract)\b/i;
 const NOT_A_QUOTE = ["personal_schedule", "certificate", "endorsement", "premium_receipt", "renewal_statement", "annual_statement", "policy_wording", "claim_form"] as const;
 
+const PLANS_SIDE_BY_SIDE = /\bplan\s+(?:[a-e]|[1-5]|i{1,3})\b[^\n]*\bplan\s+(?:[a-e]|[1-5]|i{1,3})\b/i;
+function ownSchedule(pages: Page[], fullText: string, insuredNames: string[]): boolean {
+  const title = titleLinesOf(pages);
+  if (!title.some((l) => /\b(?:schedule|table)\s+of\s+benefits\b|\bbenefits?\s+(?:schedule|table)\b/i.test(l))) return false;
+  if (title.some((l) => SWAP_NEVER.test(l) || SWAP_NEVER_HEADING.test(l) || /\b(?:guide|booklet|highlights|brochure|handbook|annual|yearly|employees?|staff)\b/i.test(l))) return false;
+  if (/\b(?:group|master)\s+(?:policy|insurance|scheme)\b|\b(?:specimen|sample)\b/i.test(fullText) || PLANS_SIDE_BY_SIDE.test(fullText) || SAYS_QUOTE.test(fullText)) return false;
+  return fullText.split("\n").some((line) => { const label = /\b(?:insured\s+person|life\s+(?:assured|insured)|name\s+of\s+(?:the\s+)?insured|insured(?:\s+(?:child|spouse|life|member|name))?)\b/i.exec(line);
+    return !!label && insuredNames.some((name) => looksLikeName(name) && namePrinted(line.slice(label.index), name)); });
+}
+
+/** Other titles the same kinds of paper carry. The reader named the kind right and lost it because the title was not one of
+ * the few words above: a "Policy Booklet", a "Member Handbook", a "Fact Sheet" were kept as no kind at all, and a "Cover
+ * Note" or "Evidence of Cover" lost its cover with the kind. Read on a short title line only, never in a sentence, and only
+ * to keep the kind the reader chose. */
+const TITLE_NOUN = String.raw`(?:insurance|assurance|takaful|cover(?:age)?|membership|scheme|plan|policy)`;
+const OTHER_TITLES: Partial<Record<NonNullable<PolicyExtraction["documentRole"]>, RegExp>> = {
+  policy_wording: new RegExp(String.raw`\bpolicy\s+(?:document|booklet|book|terms|jacket|contract|rules)\b|\b(?:cover|membership)\s+booklet\b|\b(?:terms|conditions|contract)\s+of\s+${TITLE_NOUN}\b|\bterms\s*(?:&|and)\s*conditions\b|\b(?:general|standard|membership|scheme)\s+(?:terms|rules)\b|\bproduct\s+disclosure\s+statement\b|\bmaster\s+policy\b|^(?:[\p{L}&'\u2019-]+\s+){0,5}(?:insurance|assurance|takaful)\s+policy$`, "iu"),
+  benefit_guide: new RegExp(String.raw`\b(?:member|membership|employee|staff|benefits?|insurance|plan|scheme|cover)(?:s|['\u2019]s?|s['\u2019])?\s+(?:handbook|guide|guidebook|booklet)\b|\bguide\s+to\s+(?:your\s+)?(?:[\p{L}-]+\s+){0,3}${TITLE_NOUN}\b|\b(?:enrol?l?ment|open\s+enrol?l?ment)\s+guide\b|\b(?:insurance|cover|benefits)\s+explained\b|\b(?:table|schedule)\s+of\s+cover(?:age)?\b|\b(?:coverage|cover|plan|benefits?)\s+(?:table|comparison)\b`, "iu"),
+  product_summary: new RegExp(String.raw`\b(?:product|policy|plan|cover(?:age)?|insurance)\s+(?:summary|overview|highlights?(?:\s+sheet)?)\b|\b(?:summary|outline|overview)\s+of\s+(?:your\s+)?${TITLE_NOUN}\b|\bfact\s*sheet\b|\bkey\s+features\b`, "iu"),
+  brochure: /\bflyer\b|\bproduct\s+guide\b/i,
+  claim_form: /\bclaims?\s+(?:notification\s+)?form\b|\bnotification\s+of\s+(?:a\s+)?claim\b/i,
+  // ("Confirmation of Cover" is the schedule: swapHeadingSays below.)
+  certificate: new RegExp(String.raw`\bcover\s+note\b|\b(?:evidence|proof|statement|confirmation(?!\s+of\s+cover)|letter)\s+of\s+(?:[\p{L}-]+\s+){0,2}?(?:insurance|cover(?:age)?|takaful|membership)\b|\b(?:insurance|cover(?:age)?|membership)\s+confirmation\b|\b(?:member|membership)\s+(?:id\s+)?card\b`, "iu"),
+};
+/** The short lines among the first six that can be the paper's title: a name, not a sentence and not a field with a value. */
+const titleLinesOf = (pages: Page[]) => linesWithoutContents(pages).slice(0, 6).map((l) => l.trim())
+  .filter((l) => l && l.split(/\s+/).length <= 9 && !SENTENCE_WORDS.test(l) && !/[.;!?]$|:\s*\S/.test(l));
+
 export function plausibleRole(role: PolicyExtraction["documentRole"], rawText: string, pages?: Page[], productNames: (string | null | undefined)[] = [], insuredNames: string[] = []): PolicyExtraction["documentRole"] {
   if (!role) return role;
   // Particulars and numbers are judged without a form's blank fields; the kind of document by its own words, as printed.
@@ -664,6 +692,10 @@ export function plausibleRole(role: PolicyExtraction["documentRole"], rawText: s
   const personSummary = PERSONAL_ROLES.has(role) && titled.has("benefit_guide") && summaryTitle
     && (particulars || (coverNumbered && (labelledInsured(fullText, insuredNames) || takafulNamed(fullText, insuredNames, false))));
   if (personSummary) titled.delete("benefit_guide");
+  // An individual policy's "Schedule of Benefits" is its schedule when it names its insured person beside the label ("Insured
+  // person: Ada Lim"), who the reader also found. Not a group or master policy's, nor one that sets several plans side by
+  // side: those amounts are no one person's.
+  if (role === "personal_schedule" && titled.has("benefit_guide") && particulars && ownSchedule(docPages, fullText, insuredNames)) titled.delete("benefit_guide");
   if (role === "personal_schedule") {
     if ([...titled].some((r) => r === "premium_receipt" || r === "renewal_statement" || r === "certificate" || r === "endorsement" || REFERENCE_ROLE_SET.has(r)) && !titled.has("personal_schedule")) return null;
     return role;
@@ -697,6 +729,12 @@ export function plausibleRole(role: PolicyExtraction["documentRole"], rawText: s
   // Only to keep a reading of one, and only when the title names no other kind: a schedule is never made a quotation by it.
   if (role === "policy_illustration" && !NOT_A_QUOTE.some((kind) => titled.has(kind))
     && (linesWithoutContents(docPages).slice(0, 6).some((line) => isQuoteTitle(line.trim())) || SAYS_QUOTE.test(fullText))) return role;
+  // "Policy Contract" may head a schedule or a wording; without one person's particulars (above) it is the wording.
+  const otherKinds = [...titled].filter((r) => r !== role && !(r === "personal_schedule" && role === "policy_wording" && !/\bschedule\b/i.test(titleLinesOf(docPages).join("\n"))));
+  // A personal kind never from a quotation, a request, a sample or a cancelled paper (the title's words; a cover note may well
+  // say how to claim or cancel further down).
+  if (!otherKinds.length && titleLinesOf(docPages).some((l) => OTHER_TITLES[role]?.test(l))
+    && !(PERSONAL_ROLES.has(role) && (titleLinesOf(docPages).some((l) => SWAP_NEVER.test(l) || SWAP_NEVER_HEADING.test(l)) || SAYS_QUOTE.test(fullText) || /\b(?:specimen|sample)\b/i.test(fullText)))) return role;
   if (titled.size) return titled.has(role) ? role : null;
   let text = fullText;
   for (const name of productNames) if (name && name.trim().length >= 4) text = text.split(new RegExp(name.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi")).join(" ");

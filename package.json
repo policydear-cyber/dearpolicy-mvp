@@ -229,6 +229,7 @@
     "policies:reference-link-note-test": "node --import tsx scripts/policies/reference-link-note-test.ts",
     "policies:one-payment-row-test": "node --import tsx scripts/policies/one-payment-row-test.ts",
     "documents:reference-roles-kept-test": "node --import tsx scripts/documents/reference-roles-kept-test.ts",
+    "documents:other-titles-test": "node --import tsx scripts/documents/other-titles-test.ts",
     "documents:comma-decimal-test": "node --import tsx scripts/documents/comma-decimal-test.ts",
     "documents:copy-of-test": "node --import tsx scripts/documents/copy-of-test.ts",
     "documents:membership-fee-test": "node --import tsx scripts/documents/membership-fee-test.ts",
