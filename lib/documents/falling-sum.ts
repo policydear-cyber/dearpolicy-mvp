@@ -20,7 +20,13 @@ const RUNS_ON = /(?:,|\b(?:if|when|where|unless|until|once|after|before|and|or|t
 /** The figure's own line says it is the starting sum: "Death benefit at the start: S$400,000", "Initial sum assured". A
  * plain "Sum insured: S$240,000" may be this year's own, as a schedule issued each year prints it (Critic on #1469). */
 const AT_START = /\b(?:at\s+(?:the\s+)?(?:start|outset|beginning|inception|commencement|policy\s+start)|(?:initial|original|starting|opening|first[\s-]year)\s+(?:death\s+benefit|(?:basic\s+)?sum|cover(?:age)?|benefit|amount|loan\s+cover))\b/iu;
-export const saysStartingSum = (line: string | null | undefined) => AT_START.test(line ?? "") && !AS_OF_NOW.test(line ?? "");
+/** "At the start of policy year 10", "at the beginning of the 10th policy year", "of each year": that year's own sum, not the
+ * policy's first one. Year 1 is the start. */
+const LATER_YEAR = /\b(?:years?\s*(?:no\.?\s*)?(?!0*1\b)\d+|(?!0*1st\b)\d+(?:st|nd|rd|th)\s+(?:policy\s+)?(?:year|anniversary)|(?:second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|each|every|any|that|next|last|final|relevant)\s+(?:policy\s+)?(?:year|anniversary))\b/iu;
+/** Two different sums on one line ("Original S$400,000, reduced S$240,000"): which one was read can't be told, so none is
+ * called the start. */
+const twoSums = (line: string) => new Set([...line.matchAll(/\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d{4,}(?:\.\d+)?(?![/-])/gu)].map((m) => Number(m[0].replace(/,/g, ""))).filter((n) => !(n >= 1900 && n <= 2100))).size > 1;
+export const saysStartingSum = (line: string | null | undefined) => { const l = line ?? ""; return AT_START.test(l) && !AS_OF_NOW.test(l) && !LATER_YEAR.test(l) && !twoSums(l); };
 const AS_OF_NOW = /\b(?:current(?:ly)?|now|today|as\s+at|as\s+of|this\s+(?:policy\s+)?year|remaining|outstanding|present)\b/iu;
 /** A cover of another kind ("Critical illness", "Personal accident"): a sentence about the death benefit is not about it. */
 const NOT_DEATH = /\b(?:critical|illness|disease|cancer|accident\w*|disab\w*|tpd|hospital\w*|medical|income|waiver)\b/iu;
