@@ -264,6 +264,7 @@ export function renderPageLayout(items:TextItem[],pageWidth:number):PageLayout{
   return {text:lines.map(line=>line.text).join("\n"),lines};
 }
 import { WORDED_SHARE_CELL } from "@/lib/policies/word-fractions";
+import { SAID_COST_HEAD, saidHead, saidLabelPrices } from "@/lib/documents/priced-label";
 /** A printed currency marker in front of an amount: a dollar sign with its
  * country prefix (S$, US$, HK$, A$ …), an ISO code (SGD, USD, EUR …), RM, € or
  * £. Only "S$"-style cells used to count, so a travel schedule printing
@@ -709,7 +710,7 @@ const PREMIUM_CHARGED_HEADING=/^(?:(?:(?:annual|yearly|monthly|quarterly|half[- 
 // one of them the cover's ("Coverage | Premium (S$) | Sum insured (S$)"). Beside any plainly named column it is a plan
 // (Critic 2 on #1411: "Classic (per year) | Premium (per year)" and "Standard | Premium | Annual limit" lost the tier).
 const PREMIUM_WORD_ALONE=/^(?:premiums?|contributions?)(?:\s+\([^)]{1,25}\))?$/i;
-const STATES_COVER_AMOUNT=/\b(?:sums?\s+(?:assured|insured)|(?:benefit|cover(?:age)?|insured)\s+amounts?|amounts?\s+(?:of\s+cover|insured|assured)|limits?(?:\s+of\s+(?:cover|liability|indemnity))?)\b/i;
+const STATES_COVER_AMOUNT=/\b(?:sums?\s+(?:assured|insured|covered)|(?:benefit|cover(?:age)?|insured)\s+amounts?|amounts?\s+(?:of\s+cover|insured|assured)|limits?(?:\s+of\s+(?:cover|liability|indemnity))?)\b/i;
 function premiumChargedColumn(header:string[],col:number){
   const clean=(cell:string)=>cell.replace(/\s+/g," ").trim();
   const cell=clean(header[col]??"");
@@ -728,7 +729,55 @@ function namedByTime(label:string){
   const rest=label.toLowerCase().replace(/\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|to|until|year|month|quarter|instal?ment|no|q[1-4]|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|\d+(?:st|nd|rd|th)?)\b/g,"");
   return /\d|[a-z]/i.test(label)&&rest.replace(/[\s\/.,\-\u2013#:]/g,"")==="";
 }
-export function benefitRows(lines:PageLine[]):BenefitRow[]{
+/** A column whose heading prints its currency ("Sum assured (S$)", "Plan A (US$)", "Limit (in RM)") states that
+ * currency for the bare figures under it: "Death | 100,000" under "Benefit | Sum assured (S$)" is S$100,000. Such a
+ * table gave no benefit at all, because a figure with no currency of its own is not read as an amount. The printed line
+ * is kept as printed; only the value read from it carries the heading's currency. This makes amounts where there were
+ * none, so it reads only what is plainly money (Critic 2 on #1413):
+ *  - only a heading that ends in the bracketed currency and nothing else: "(S$'000)" scales the figure. A table whose
+ *    heading row, or a line just above it, says thousands, millions or units is left unread;
+ *  - never a premium or contribution column: what it prints is the household's cost, and "Premium (S$)" alone cannot be
+ *    told from a plan;
+ *  - a row is priced by its own label, by the same rule the chat's answer check uses (lib/documents/priced-label.ts):
+ *    never a count, an age, a time, a rate or a code ("Hospital benefit days | 90", "Entry age | 65", "Plan code | 2041");
+ *  - the heading's currency ends with its table: at a row of another width, and at a row with no figure that is not a
+ *    worded value ("As charged"), which is the next table's heading ("Rider | Units"). */
+const HEADING_CURRENCY=new RegExp(String.raw`\(\s*(?:in\s+)?(${CURRENCY_MARKER})\s*\)$`);
+const BARE_FIGURE=/^(?:\d{1,3}(?:,\d{3})+|\d{1,9})(?:\.\d{1,2})?$/;
+const SCALES_FIGURES=/\b(?:thousands?|millions?|billions?|in\s+units\s+of|multiples\s+of)\b|['\u2019]\s?000|\b000s\b|\(\s*000\s*\)/i;
+function withColumnCurrency(lines:PageLine[]):PageLine[]{
+  const out=lines.slice();
+  const clean=(cell:string)=>cell.replace(/\s+/g," ").trim();
+  for(let i=0;i<lines.length;i++){
+    const head=lines[i].rawCells??lines[i].cells;
+    if(head.length<2||head.slice(1).some(cell=>cell&&valueLike(cell)))continue;
+    const marks=head.map((cell,col)=>col&&!/\b(?:premiums?|contributions?)\b/i.test(cell)?HEADING_CURRENCY.exec(clean(cell))?.[1]??null:null);
+    if(!marks.some(Boolean))continue;
+    const scaled=[lines[i].text,lines[i-1]?.text??"",lines[i-2]?.text??""].some(text=>SCALES_FIGURES.test(text));
+    const plans=marks.filter(Boolean).length;
+    let j=i+1;
+    for(;j<lines.length;j++){
+      const cells=lines[j].rawCells??lines[j].cells;
+      if(cells.length!==head.length)break;
+      const values=cells.slice(1).map(clean);
+      if(!values.some(cell=>/\d/.test(cell))&&!values.some(cell=>WORDED_VALUE.test(cell)))break;
+      if(scaled)continue;
+      const bare=cells.filter((cell,col)=>marks[col]&&BARE_FIGURE.test(cell.trim()));
+      // The label rule as the chat applies it under plan columns (a column that prints its currency is as plain as a
+      // plan), and a figure under 100 only beside a label headed by a cost's own name ("Daily cash | 80"): a small bare
+      // figure is as often a count or a scale ("Children benefit | 2").
+      const label=clean(cells[0]);
+      if(!bare.length||!saidLabelPrices(label,bare,Math.max(plans,2)))continue;
+      if(bare.some(cell=>Number(cell.replace(/,/g,""))<100)&&!SAID_COST_HEAD.test(saidHead(label)))continue;
+      const read=cells.map((cell,col)=>marks[col]&&BARE_FIGURE.test(cell.trim())?marks[col]+cell.trim():cell);
+      out[j]={...lines[j],cells:read.filter(cell=>cell.trim()),rawCells:read};
+    }
+    i=j-1;
+  }
+  return out;
+}
+export function benefitRows(printed:PageLine[]):BenefitRow[]{
+  const lines=withColumnCurrency(printed);
   const rows:BenefitRow[]=[];
   // Tables with a heading row are read by column, so each value keeps the
   // column it was printed under; their lines are not read again below.
