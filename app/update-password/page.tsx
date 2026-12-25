@@ -102,14 +102,16 @@ export default function UpdatePasswordPage({ searchParams }: { searchParams: Pro
 
   /** True once the password is saved; otherwise the reason is on the page. */
   const savePassword = async (): Promise<boolean> => {
+    // The same password again after a lost answer: if it turns out to be saved, the link's permission is used up.
+    const again = unanswered.current === password;
     const attempt = async (body: { password: string; currentPassword?: string }) => {
-      const response = await send("/api/auth/update-password", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+      const response = await send("/api/auth/update-password", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(again ? { ...body, again } : body) });
       return { response, data: await response.json().catch(() => ({})) };
     };
     let { response, data } = await attempt(askCurrent ? { password, currentPassword } : { password });
     // Setting up, and the answer to an earlier press of this very password was lost. If that press saved it, it is the
     // current password now: the server either says so, or asks for the current one and then says so.
-    const retried = first && unanswered.current === password;
+    const retried = first && again;
     const asked = first && data.reasonCode === "CURRENT_PASSWORD_REQUIRED";
     // Whatever is typed now, the password that may have been saved is the one from the unanswered press (Critic, PR 1515).
     if (asked && unanswered.current) ({ response, data } = await attempt({ password, currentPassword: unanswered.current }));

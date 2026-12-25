@@ -258,6 +258,8 @@ jobs:
         run: npm run policies:upcoming-replaces-test
       - name: A locked or unreadable document with no known name is not listed as "Document."
         run: npm run documents:bare-name-test
+      - name: A plan or insurer printed as one word is printed
+        run: npm run documents:names-as-one-word-test
       - name: Inflation-linked unit note
         run: npm run documents:index-unit-test
       - name: Buddhist-era dates are read as their common-era dates
@@ -290,6 +292,8 @@ jobs:
         run: npm run documents:non-person-insured-test
       - name: Portuguese, Spanish and German period labels and joins (Início/Fim de vigência, a, até, hasta, bis) are read; Vencimento is never an expiry
         run: npm run documents:date-labels-other-languages-test
+      - name: The end of a waiting period, an offer or a bill is not the policy end date
+        run: npm run documents:not-the-policys-end-test
       - name: A birth, issue, waiting-period, paid-to or customer-since date in any language is never the policy's start or end
         run: npm run documents:date-other-labels-test
       - name: A bare count on a premium line (10x, 12 parcelas, 6 cuotas, 12 months) is never the premium
@@ -380,6 +384,8 @@ jobs:
         run: npm run documents:takaful-labels-test
       - name: A personal document that fails one personal kind keeps the other when its wording supports it
         run: npm run documents:personal-role-swap-test
+      - name: A date written another common way is seen as printed
+        run: npm run documents:dates-written-other-ways-test
       - name: A cover's benefit card (dental, medical, panel) read as a certificate keeps that kind
         run: npm run documents:benefit-card-role-test
       - name: A benefits summary with a person's particulars keeps its personal kind
@@ -714,8 +720,12 @@ jobs:
         run: npm run benefit-table:field-line-sum-test
       - name: On a schedule with one column per person, no person is shown a row from another named person's column
         run: npm run benefit-table:life-column-test
+      - name: A share printed before a cap (5% of the bill, up to S$3,000) stays beside the figure
+        run: npm run benefit-table:share-words-test
       - name: Benefit table plan column holders test
         run: npm run benefit-table:plan-column-holders-test
+      - name: A joint schedule's benefits that say no one's name are named on each card, with the page and no amount
+        run: npm run benefit-table:also-printed-test
       - name: A row only for adults is not shown as a child's amount (by date of birth)
         run: npm run benefit-table:adult-row-child-test
       - name: Room, ward and network columns are kinds of stay under one plan, never other plans
