@@ -614,6 +614,14 @@ export function withoutBlankFields(text: string): string {
   return String(text ?? "").replace(blank, " ");
 }
 
+/** A quotation or a proposal is the paper given before a policy exists, as an illustration is (TE2 round 160: "Quotation" lost
+ * its kind and showed as "Document · Linked to your cover"). Its title line, made only of these words ("Your personalised
+ * travel insurance quote", "Quote and Summary of Cover"), or its own sentence that it is one and no policy. Never a field
+ * ("Quotation no.: Q-12" on a schedule) or a sentence about a quote ("Thank you for your quote"). */
+const QUOTE_TITLE = /^(?:(?:your|a|an|the|personal(?:i[sz]ed)?|formal|indicative|new|business|premium|insurance|assurance|takaful|policy|cover|life|term|whole|health|medical|hospital|dental|accident|travel|motor|car|home|contents|pet|group|critical|illness)\s+){0,6}(?:quotation|quote|(?<=\b(?:insurance|assurance|takaful|policy|premium|cover)\s)proposal)(?:\s+(?:summary|details|schedule|(?:and|&)\s+summary(?:\s+of\s+(?:cover|benefits))?))?$/i;
+const SAYS_QUOTE = /\bthis\s+(?:document\s+)?is\s+(?:only\s+)?an?\s+(?:insurance\s+|premium\s+)?(?:quotation|quote|proposal)\s*(?:,|and|only[,.]?(?:\s+it\s+is)?|[-\u2013\u2014])\s*(?:is\s+)?not\s+an?\s+(?:insurance\s+)?(?:policy|contract)\b|\bthis\s+(?:quotation|quote|proposal)\s+is\s+not\s+an?\s+(?:insurance\s+)?(?:policy|contract)\b/i;
+const NOT_A_QUOTE = ["personal_schedule", "certificate", "endorsement", "premium_receipt", "renewal_statement", "annual_statement", "policy_wording", "claim_form"] as const;
+
 export function plausibleRole(role: PolicyExtraction["documentRole"], rawText: string, pages?: Page[], productNames: (string | null | undefined)[] = [], insuredNames: string[] = []): PolicyExtraction["documentRole"] {
   if (!role) return role;
   // Particulars and numbers are judged without a form's blank fields; the kind of document by its own words, as printed.
@@ -679,6 +687,9 @@ export function plausibleRole(role: PolicyExtraction["documentRole"], rawText: s
   // here, never as a title kind: a personal schedule that opens with a "Key Facts" box stays a schedule (Critic, PR 1072).
   // Australia's "Product Disclosure Statement" too (TE2 round 65).
   if (role === "product_summary" && SUMMARY_SHEET.test(fullText) && !particulars && !titled.has("personal_schedule") && !titled.has("certificate")) return role;
+  // Only to keep a reading of one, and only when the title names no other kind: a schedule is never made a quotation by it.
+  if (role === "policy_illustration" && !NOT_A_QUOTE.some((kind) => titled.has(kind))
+    && (linesWithoutContents(docPages).slice(0, 6).some((line) => QUOTE_TITLE.test(line.trim())) || SAYS_QUOTE.test(fullText))) return role;
   if (titled.size) return titled.has(role) ? role : null;
   let text = fullText;
   for (const name of productNames) if (name && name.trim().length >= 4) text = text.split(new RegExp(name.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi")).join(" ");

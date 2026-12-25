@@ -15,11 +15,13 @@ const DEPENDANT = /\b(?:(?:step|grand|god)?(?:son|daughter|child)|kid|baby|infan
  * wording or a booklet that no plan of the person's is shown to include (Critic #519 M1: these WERE found in the
  * documents, so they are never said to be missing, only not on the person's own policy). Disability Income is never a gap
  * for a child or other dependant. */
-export function homeGaps(coverages: { category: string; status: string }[], relationship?: string | null): { missing: string[]; onFile: string[] } {
+export function homeGaps(coverages: { category: string; status: string }[], relationship?: string | null, under18 = false): { missing: string[]; onFile: string[] } {
   const status = new Map(coverages.map((c) => [c.category, c.status]));
   const kinds = GAP_CATEGORIES.filter((c) => !(c === "Disability Income" && DEPENDANT.test(relationship ?? "")));
   const open = kinds.filter((c) => status.get(c) !== "covered");
-  return { missing: open.filter((c) => status.get(c) !== "on_file"), onFile: open.filter((c) => status.get(c) === "on_file") };
+  // A child under 18 is never told that cover for death or permanent disability is a gap (TE2 round 161 #2, as Home's example
+  // questions: round 132 #2). Cover of these kinds that is on file still shows.
+  return { missing: open.filter((c) => status.get(c) !== "on_file" && !(under18 && (c === "Death" || c === "Total Permanent Disability"))), onFile: open.filter((c) => status.get(c) === "on_file") };
 }
 
 /** Home's gaps, under the cards: "No cover of these kinds was found", never "not covered", since a policy not uploaded
@@ -30,10 +32,11 @@ export function homeGaps(coverages: { category: string; status: string }[], rela
  * anything on file for it. A kind found only in wording says what that means in plain words (Live tester 12 Dec: a new
  * household could not tell whether it was a real gap) and what would show it as cover, without telling anyone to buy.
  * No product or insurer is suggested; the Learn guide explains what each kind is for. */
-export function HomeNotFound({missing,onFile=[],memberId,name,note,pending=false}:{missing:string[];onFile?:string[];memberId:string;name?:string|null;note?:string|null;pending?:boolean}){
+export function HomeNotFound({missing,onFile=[],memberId,name,note,pending=false,saidDied=false}:{missing:string[];onFile?:string[];memberId:string;name?:string|null;note?:string|null;pending?:boolean;saidDied?:boolean}){
   // Uploading is the household owner's (components/household-role): a member is told who can add it.
   const canManage=useCanManageHousehold();
-  if(!missing.length&&!onFile.length)return null;
+  // A letter on file says this person has died (lib/family/said-died.ts): no gaps for them (TE2 round 158 #4).
+  if(saidDied||(!missing.length&&!onFile.length))return null;
   const whose=name?`${name}\u2019s documents`:"your documents";
   const own=name?`${name}\u2019s own policy`:"your own policy";
   const who=name?`${name} has`:"you have";

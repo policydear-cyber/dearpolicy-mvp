@@ -75,3 +75,16 @@ test("a counted premium whose policy's printed end has passed says so under its 
   await expect(page.locator(".premium-breakdown-row", { hasText: "Example Car" }).getByTestId("premium-end-passed")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
+
+test("a policy's next premium is on its own row, on a phone too, and not again under the total (TE2 round 159 #2)", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  const pa = { ...item, id: "p4", product_name: "Example Accident", policy_number: "EA-556101", amount: 180, total: 180, annual: 180, monthly: 15, frequency: "yearly", shared: false };
+  const next = { ...pa, id: "p5", amount: 236, total: 236, annual: 236, monthly: 19.67, period_start: "2027-01-15" };
+  await mock(page, [{ ...payer, premiums: { ...payer.premiums, items: [item, pa], upcoming: [next], monthly: 70, annual: 840, totals: [{ currency: "SGD", monthly: 70, annual: 840 }],
+    note: "The total leaves out Example Accident at S$236 a year from 15 January 2027: it replaces the current premium from then." } }]);
+  await page.goto("/records");
+  await expect(page.getByTestId("premium-next")).toHaveText(["From 15 January 2027: S$236 a year"]);
+  await expect(page.locator(".premium-breakdown-row", { hasText: "Example Accident" }).getByTestId("premium-next")).toBeVisible();
+  await expect(page.getByTestId("premium-left-out")).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});

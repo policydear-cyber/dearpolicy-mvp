@@ -1,0 +1,134 @@
+/** Papers an insurer's letter asks for by a date (Home), and the day a letter prints as its own (Documents) (TE2 round 158
+ * #1 and #3). Made-up letters and names; the database part runs only against a disposable local PostgreSQL. No model call.
+ *   npm run -s policies:letter-asks-test */
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { letterAnswersAsk, letterAsksOf, letterAsksFor } from "@/lib/policies/letter-asks";
+import { maturityNoticesFor, numbersOfDocuments } from "@/lib/policies/maturity-notice";
+import { letterAskLine } from "@/lib/policies/lapse-notice-line";
+import { letterDateText } from "@/lib/documents/letter-date";
+import { dayOf } from "@/lib/policies/policy-dates";
+
+let passed = 0; const failures: string[] = [];
+async function test(name: string, fn: () => void | Promise<void>) {
+  try { await fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); }
+}
+const TODAY = dayOf("2026-12-25")!;
+const asks = (text: string) => letterAsksOf([{ page: 1, text }], TODAY).map((a) => a.sentence);
+const CLAIM = "Harbour Life\nPolicy Number: HL-5501278\nDate: 24/11/2026\nDear Nadia Haddad,\nWe have received your death claim.\nPlease send us the death certificate and your bank details by 31/01/2027.\nWe will write to you once the claim has been assessed.";
+
+async function main() {
+  await test("a letter's request for papers by a day still ahead is its own sentence", () => {
+    assert.deepEqual(asks(CLAIM), ["Please send us the death certificate and your bank details by 31/01/2027."]);
+    for (const s of ["We need your medical report by 15 January 2027.", "The completed claim form must reach us by 15 Jan 2027.", "Kindly submit the original hospital bills no later than 2027-01-15.",
+      "Please complete and return the enclosed form on or before 15/01/2027.", "Please send us the documents by 25/12/2026.", "The signed form should be returned by the 15 January 2027."]) assert.deepEqual(asks(s), [s], s);
+    assert.deepEqual(asks("Please send us the claim form and a copy of your\npassport by 31/01/2027."), ["Please send us the claim form and a copy of your passport by 31/01/2027."]);
+  });
+  await test("nothing is said for a day that has passed, a premium, an offer, a rule or two different days", () => {
+    for (const s of ["Please send us the documents by 24/12/2026.", "Please pay your premium of S$120.00 by 31/01/2027.", "Please send proof of your premium payment by 31/01/2027.",
+      "If you wish to convert, please send us the form by 31/01/2027.", "Please complete our survey form by 31/01/2027.", "Please send us the documents by 31/01/2027 or by 28/02/2027.",
+      "Please send us the documents within 30 days.", "Claims documents are kept by us.", "We require 30 days to process the documents.", "Your policy ends by 31/01/2027.", "Your documents were sent by 31/01/2027."]) assert.deepEqual(asks(s), [], s);
+  });
+  await test("more ways a letter asks, and sentences that only look like a request (Critic)", () => {
+    for (const s of ["You must submit the form by 31/01/2027.", "Please let us have your bank details by 31/01/2027.", "Please sign and return the claim form by 31/01/2027.", "Could you please send us the medical report by 31/01/2027."]) assert.deepEqual(asks(s), [s], s);
+    assert.deepEqual(asks("Please send us the Death Certificate and\nBank Details by 31/01/2027."), ["Please send us the Death Certificate and Bank Details by 31/01/2027."]);
+    for (const s of ["We require all insurers to submit reports by 31/01/2027.", "We need to update our records by 31/01/2027.", "Please return the form by 31/01/2027 to switch to our new plan.",
+      "Please send us receipts for treatment received before 31 January 2027.", "Please send the outstanding amount with this statement by 31/01/2027."]) assert.deepEqual(asks(s), [], s);
+  });
+  await test("the day first, a deadline line, a list of papers (TE2 on #1476)", () => {
+    for (const s of ["You have until 31/01/2027 to send us the medical report.", "Deadline to submit your claim documents: 31/01/2027", "All claim documents should be submitted by 31/01/2027.", "Please reply with your NRIC copy by 31/01/2027."]) assert.deepEqual(asks(s), [s], s);
+    for (const list of ["We need the following by 31/01/2027:\n- Death certificate\n- Bank details\nYours sincerely,", "We need the following by 31/01/2027:\n\n1. Death certificate;\n2. Bank details.\n\nWe will write again."]) assert.deepEqual(asks(list), ["We need the following by 31/01/2027: Death certificate; Bank details"], list);
+    for (const s of ["You have until 31/01/2027 to pay your premium.", "You have until 24/12/2026 to send us the medical report.", "All claims must be submitted by 31/01/2027.", "Deadline to opt out of marketing forms: 31/01/2027", "We offer the following by 31/01/2027:\n- Free information pack"]) assert.deepEqual(asks(s), [], s);
+    assert.equal(letterDateText("Harbour Life\nSeptember 2, 2026\nDear Nadia,"), "2 Sep 2026");
+    assert.equal(letterDateText("Date: September 2, 2026"), "2 Sep 2026");
+    assert.equal(letterDateText("Harbour Life\nSingapore, 2 September 2026"), "2 Sep 2026");
+    for (const s of ["Born, 2 September 1980", "Expires, 2 September 2030"]) assert.equal(letterDateText(s), null, s);
+  });
+  await test("a list is read whole or said to go on, never cut short (Critic)", () => {
+    const lead = "We need the following by 31/01/2027:";
+    const one = (text: string) => { const a = asks(text); assert.equal(a.length, 1, text + " -> " + JSON.stringify(a)); return a[0]; };
+    assert.equal(one(`${lead}\n- Death certificate\n- NRIC of the claimant\n- Bank details\nYours sincerely,`), `${lead} Death certificate; NRIC of the claimant; Bank details`);
+    assert.match(one(`${lead}\n- Death certificate\n- Dr. Lim's report\n- Bank details\n\nThank you.`), /Death certificate; Dr\. Lim's report; Bank details$/);
+    assert.doesNotMatch(one(`${lead}\nDeath certificate\nBank details\nYour claim documents are safe with us\nYours sincerely,`), /safe with us/);
+    assert.match(one(`${lead}\n- Premium receipts\n- Bank details\n\nThank you.`), /Premium receipts; Bank details$/);
+    assert.match(one("Please send us by 31/01/2027:\n- Death certificate\n- Bank details\n\nThank you."), /Death certificate; Bank details$/);
+    assert.deepEqual(asks("You have until 31/01/2027 to return the policy documents for a refund."), []);
+    for (const s of ["Admitted, 2 September 2026", "Discharged, 2 September 2026", "Birthday, 2 September 1980", "Maturity, 2 September 2040"]) assert.equal(letterDateText(s), null, s);
+  });
+  await test("the soonest comes first, and the same sentence is said once", () => {
+    const text = "Please send us the police report by 28/02/2027.\nPlease send us the claim form by 31/01/2027.\nPlease send us the claim form by 31/01/2027.";
+    assert.deepEqual(asks(text), ["Please send us the claim form by 31/01/2027.", "Please send us the police report by 28/02/2027."]);
+  });
+  await test("a letter answers an earlier one only when it says the papers came or the claim was decided", () => {
+    const answers = (text: string) => letterAnswersAsk([{ page: 1, text }]);
+    for (const s of ["We have received your documents.", "Your claim has been approved.", "We paid S$1,000 to your bank account.", "No further documents are needed.", "We have settled your claim."]) assert.equal(answers(s), true, s);
+    for (const s of ["We have received your death claim.", "Once we have received your documents we will write again.", "We will write to you once the claim has been assessed.", "Your annual statement is enclosed.",
+      "We have received your documents but still need the bank details by 31/01/2027.", "We have paid your annual bonus into your policy.", "We have accepted your change of address."]) assert.equal(answers(s), false, s);
+  });
+  await test("Home says it in the letter's words", () => {
+    assert.equal(letterAskLine("Harbour Joint Life", "Please send us the form by 31/01/2027."), "The insurer’s letter about Harbour Joint Life says: “Please send us the form by 31/01/2027.”");
+    assert.equal(letterAskLine(null, "Please send us the form by 31/01/2027."), "The insurer’s letter says: “Please send us the form by 31/01/2027.”");
+    assert.match(readFileSync("app/page.tsx", "utf8"), /data-testid="home-letter-asks"/);
+  });
+  await test("the day a letter prints as its own", () => {
+    assert.equal(letterDateText(CLAIM), "24 Nov 2026");
+    assert.equal(letterDateText("Harbour Life\n2 September 2026\nDear Nadia,"), "2 Sep 2026");
+    assert.equal(letterDateText("Date:\n02/09/2026\nDate of birth\n12/03/1980"), "2 Sep 2026");
+    assert.equal(letterDateText("Date of letter: 2nd September 2026\nDue date: 01/10/2026"), "2 Sep 2026");
+    for (const s of ["Date of birth: 01/02/1980", "Due date: 01/10/2026", "01/10/2026\n02/11/2026", "Date of birth\n12/03/1980", "Date of loss:\n12/11/2026", "Policy start date\n01/03/2015", "Your policy lapsed on 01/09/2026.", "", null]) assert.equal(letterDateText(s), null, String(s));
+    const page = readFileSync("app/policies/page.tsx", "utf8");
+    assert.ok(page.includes("readAsPolicyDocument(policy) ? null : policy.letter_date, authorityLabel(policy, !canManage)"));
+  });
+
+  const url = process.env.DATABASE_URL ?? "";
+  const db = process.env.DEARPOLICY_DISPOSABLE_DB === "1" && /@(localhost|127\.0\.0\.1)[:/]|host=\//.test(url);
+  if (db) {
+    const { query } = await import("@/lib/db/client");
+    const account = randomUUID();
+    await query("INSERT INTO accounts(id,name) VALUES($1,'Test household letters')", [account]);
+    const person = async (name: string, rel: string) => (await query<{ id: string }>("INSERT INTO family_members(account_id,display_name,relationship) VALUES($1,$2,$3) RETURNING id", [account, name, rel])).rows[0].id;
+    const nadia = await person("Nadia Haddad", "self"), omar = await person("Omar Haddad", "spouse"), lina = await person("Lina Haddad", "child");
+    const doc = async (role: string, product: string, number: string, text: string, people: string[], insurer = "Harbour Life") => {
+      const id = randomUUID();
+      await query(`INSERT INTO policies(id,account_id,family_member_id,product_name,insurer,policy_number,original_filename,storage_key,processing_status,quarantine_status,personal_coverage_confirmed,document_role,file_hash)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$7,'ready','scan_clean',true,$8,$9)`, [id, account, people[0], product, insurer, number, `${id}.pdf`, role, "sha256:" + id]);
+      await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)", [account, id, text]);
+      for (const p of people) await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source) VALUES($1,$2,$3,'upload')", [id, p, account]);
+      return id;
+    };
+    try {
+      await doc("personal_schedule", "Harbour Joint Life", "HL-5501278", "Policy Schedule", [nadia, omar]);
+      const letter = await doc("insurer_letter", "Harbour Joint Life", "HL-5501278", CLAIM, [omar]);
+      await test("shown for the person the letter is linked to and for the other person on that policy, never for others", async () => {
+        for (const who of [omar, nadia]) assert.deepEqual(await letterAsksFor(account, who, TODAY), [{ documentId: letter, title: "Harbour Joint Life", byText: "31/01/2027", sentence: "Please send us the death certificate and your bank details by 31/01/2027." }]);
+        assert.deepEqual(await letterAsksFor(account, lina, TODAY), []);
+      });
+      await test("an ordinary later letter leaves it; a later one that says the papers came ends it", async () => {
+        await doc("insurer_letter", "Harbour Joint Life", "HL-5501278", "Date: 01/12/2026\nYour annual statement is enclosed.", [omar]);
+        assert.equal((await letterAsksFor(account, nadia, TODAY)).length, 1);
+        await doc("insurer_letter", "Harbour Joint Life", "HL-5501278", "Date: 01/11/2026\nWe have received your documents.", [omar]);
+        assert.equal((await letterAsksFor(account, nadia, TODAY)).length, 1, "printed before the request");
+        await doc("insurer_letter", "Bayleaf Plan", "HL-5501278", "Date: 10/12/2026\nWe have received your documents.", [omar], "Bayleaf Assurance");
+        assert.equal((await letterAsksFor(account, nadia, TODAY)).length, 1, "another insurer's");
+        await doc("insurer_letter", "Harbour Joint Life", "HL-5501278", "Date: 10/12/2026\nWe have received your documents.", [omar]);
+        assert.deepEqual(await letterAsksFor(account, nadia, TODAY), []);
+      });
+      await test("a maturity notice addressed to the parent reaches the child whose policy it is, and nobody else (TE2 round 161 #1)", async () => {
+        const text = "Harbour Life\nPolicy Number: HL-7702208\nDear Nadia Haddad,\nYour policy matures on 31/01/2027.\nThe maturity amount is S$26,310.00, including bonuses of S$1,310.00.";
+        const schedule = await doc("personal_schedule", "Harbour Junior Saver", "HL-7702208", "Policy Schedule", [lina]);
+        await doc("insurer_letter", "Harbour Junior Saver", "HL-7702208", text, [nadia]);
+        for (const who of [lina, nadia]) assert.deepEqual((await maturityNoticesFor(account, who, TODAY)).map((x) => [x.on, x.payout]), [["2027-01-31", ["The maturity amount is S$26,310.00, including bonuses of S$1,310.00."]]]);
+        assert.deepEqual(await maturityNoticesFor(account, omar, TODAY), []);
+        assert.deepEqual([...await numbersOfDocuments(account, [schedule])], [[schedule, "HL-7702208"]]);
+        assert.equal((await numbersOfDocuments(randomUUID(), [schedule])).size, 0);
+        await doc("insurer_letter", "Bayleaf Saver", "HL-7702208", text, [omar], "Bayleaf Assurance");
+        assert.equal((await maturityNoticesFor(account, lina, TODAY)).length, 1, "another insurer's notice of that number");
+      });
+    } finally { await query("DELETE FROM accounts WHERE id=$1", [account]); }
+  }
+  for (const f of failures) console.error("FAIL " + f);
+  console.log(`letter asks: ${passed} passed, ${failures.length} failed${db ? "; database part ran" : "; database part skipped (set DEARPOLICY_DISPOSABLE_DB=1 and a local DATABASE_URL to run)"}`);
+  process.exit(failures.length ? 1 : 0);
+}
+void main();

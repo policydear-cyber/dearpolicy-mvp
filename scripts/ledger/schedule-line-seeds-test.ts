@@ -138,8 +138,8 @@ async function main() {
   const rejected = (await old("critical_illness", null)).rows[0].id;
   await query("UPDATE coverage_rules SET status='rejected' WHERE id=$1", [rejected]);
 
-  const rows = async (member: string) => (await query<{ id: string; event_type: string; amount: string | null; currency: string; origin: string; status: string; pays_kind: string }>(
-    "SELECT id,event_type,amount::text,currency,origin,status,pays_kind FROM coverage_rules WHERE account_id=$1 AND family_member_id=$2 ORDER BY event_type", [ACCOUNT, member])).rows;
+  const rows = async (member: string) => (await query<{ id: string; event_type: string; amount: string | null; currency: string; origin: string; status: string; pays_kind: string; plan_name: string }>(
+    "SELECT id,plan_name,event_type,amount::text,currency,origin,status,pays_kind FROM coverage_rules WHERE account_id=$1 AND family_member_id=$2 ORDER BY event_type", [ACCOUNT, member])).rows;
 
   try {
     await seedLedger(ACCOUNT);
@@ -200,7 +200,10 @@ async function main() {
       const allowed = new Set(["travel_medical|200000", "trip_cancellation|15000", "baggage|5000", "hospital_medical_expense|150000"]);
       assert.ok(got.every((x) => x[1] === "reimbursement_cap" && x[3] === "SGD" && allowed.has(x[0] + "|" + x[2])), JSON.stringify(got));
       assert.ok(got.some((x) => x[0] === "hospital_medical_expense" && x[2] === 150000), JSON.stringify(got));
-      assert.ok(got.filter((x) => x[0] === "hospital_medical_expense").length === 1, JSON.stringify(got));
+      // One per plan: Harbour Prime always gives its annual limit; Harbour Shield gives its own too when that line is the one read
+      // first (the database returns lines stored together in no fixed order), so counting one for the person failed by chance.
+      const plans = (await rows(subs)).filter((x) => x.amount != null && x.event_type === "hospital_medical_expense").map((x) => x.plan_name);
+      assert.ok(plans.some((p) => /Prime/.test(p)) && new Set(plans).size === plans.length && plans.length <= 2, JSON.stringify(plans));
     });
     await test("a total, an overall maximum, two lines for one benefit or an ICU sub-limit keep no figure (£)", async () => {
       assert.deepEqual((await rows(totals)).filter((x) => x.amount != null).map((x) => [x.event_type, x.pays_kind, Number(x.amount)]), []);

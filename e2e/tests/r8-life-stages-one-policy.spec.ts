@@ -107,3 +107,28 @@ test("the only cover has ended: named once, never followed by 'no end date could
   await expect(page.locator("main")).toContainText("No other policies to show for Wei Ming.");
   await expect(page.getByTestId("life-read-no-dates")).toHaveCount(0);
 });
+
+test("a letter on file says this person has died: dates stay, with no ages, timeline or stages (TE2 round 158 #4)", async ({ page }) => {
+  await page.route("**/api/**", async (route) => {
+    const p = new URL(route.request().url()).pathname;
+    if (p === "/api/household") return json(route, { activeHouseholdId: "h1", memberships: [{ householdId: "h1", role: "owner" }] });
+    if (p === "/api/policies/life-stages") return json(route, { member: { id: "m1", name: "Wei Ming" }, age: null, saidDied: true, stages: [stage(["Example Group Term", "Example Shield"])], renewalDue: [], notRenewed: [], noDates: [],
+      policies: [{ ...policy("a", "Example Group Term", "2040-01-01", "1 Jan 2040"), endAge: null }, { ...policy("b", "Example Shield", "2050-06-30", "30 Jun 2050"), endAge: null }] });
+    return json(route, {});
+  });
+  await page.goto("/life-stages?member=m1");
+  await expect(page.getByTestId("life-said-died")).toHaveText("A letter on file says Wei Ming has died, so no ages or timeline are shown.");
+  await expect(page.locator(".life-policy")).toHaveCount(2);
+  for (const h of ["Timeline", "At each stage"]) await expect(page.getByRole("heading", { name: h })).toHaveCount(0);
+  await expect(page.locator("main")).not.toContainText("date of birth");
+});
+
+test("the insurer's maturity notice is on the card of the policy it is about, in its own words (TE2 round 161 #1)", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  const saver = { ...policy("a", "Example Junior Saver", "2027-01-31", "31 Jan 2027"), matures: at("2027-01-31", "31 Jan 2027", 10), maturityNotice: ["The maturity amount is S$26,310.00, including bonuses of S$1,310.00."] };
+  await mock(page, [saver], [stage(["Example Junior Saver"])]);
+  await page.goto("/life-stages?member=m1");
+  await expect(page.locator(".life-policy").getByTestId("life-maturity-notice")).toHaveText("The insurer’s maturity notice says:“The maturity amount is S$26,310.00, including bonuses of S$1,310.00.”");
+  await expect(page.getByTestId("life-maturing")).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
