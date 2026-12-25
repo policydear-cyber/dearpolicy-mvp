@@ -215,7 +215,7 @@ for (const heads of [["Benefit\tSGD\tUSD"], ["Benefit\tLimit (S$)\tLimit (US$)"]
   test(`under "${heads.join(" / ").replace(/\t/g, " | ")}", a shifted row: ${row.replace(/\t/g, " | ")}, ${claim}`, () => hidden(ask([J, ...heads, "Dental expenses\t800\t600", row], row, claim)));
 test("under two lines of heading, a row that lines up", () => { const row = "Dental expenses\t800\t600", page = [J, "Benefit\tLimit\tLimit", "\tSGD\tUSD", row]; shown(ask(page, row, "S$800"), "S$800"); shown(ask(page, row, "US$600"), "US$600"); });
 for (const note of ["Figures in S$'000", "All figures in thousands", "(in thousands)", "S$ million", "S$m", "000s omitted", "Unit: S$'000", "All figures are in multiples of 1,000."]) test(`a scale on another page: "${note}"`, () => hidden(ask([J, "Benefit\tLimit (S$)", ROW], ROW, "S$5,000", null, [note])));
-for (const note of ["We insure more than a million families.", "000", "Page 1 of 100", "The limit is S$1 million for each policy year."]) test(`no scale on another page: "${note}"`, () => shown(ask([J, "Benefit\tLimit (S$)", ROW], ROW, "S$5,000", null, [note]), "S$5,000"));
+for (const note of ["We insure more than a million families.", "000", "Page 1 of 100", "Sum insured (S$)\t100,000", "Limit: S$1,000", "Sums insured S$10,000", "Benefit limit 1,000", "Sum insured\t1,000,000", "The limit is S$1 million for each policy year."]) test(`no scale on another page: "${note}"`, () => shown(ask([J, "Benefit\tLimit (S$)", ROW], ROW, "S$5,000", null, [note]), "S$5,000"));
 
 // The currency in the table's title, or in one sentence about all the page's amounts, by its sign or its code.
 const TABLE = ["Benefit\tSum insured", "Funeral expenses\t8,000", ROW];
