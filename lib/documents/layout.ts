@@ -14,7 +14,9 @@ export type PageLine = { cells:string[]; text:string; y:number;
   xs?:number[]; xe?:number[];
   /** The cells of a table row placed in their columns, empty ones kept, so a
    * value always sits under its own column heading. */
-  rawCells?:string[] };
+  rawCells?:string[];
+  /** A line that groups rows inside a table (markSections); the table goes on past it. */
+  section?:boolean };
 export type PageLayout = { text:string; lines:PageLine[] };
 
 /** A column break is a vertical strip of the page with no text in it at all. */
@@ -602,6 +604,38 @@ function detailRow(lines:PageLine[],at:number,head:string[]):boolean{
   }
   return false;
 }
+/** A line of one cell between a table's rows that groups them ("Section A", "Outpatient benefits"): the table goes on
+ * under its own heading. The table used to end there, so the rows under it lost their plans, and every plan's amount but
+ * the first. Never a line that heads other money ("Annual premiums", "Claims paid") or names a plan or a person: only a
+ * line that says it is a section, or that names a kind of benefit. */
+const SECTION_LINE=/^(?:section|part|category|group|module|division)\s+[\dA-Z]{1,4}\b|\b(?:benefits?|cover(?:age)?s?|expenses|treatments?|services|care|protection|hospitali[sz]ation|medical|surgical|surgery|outpatient|inpatient|dental|optical|maternity|accidents?|illness(?:es)?|disability|death|travel|baggage|liability|inconvenience|assistance)\b/i;
+const NOT_A_SECTION=/\b(?:premiums?|contributions?|payments?|paid|claims?|loans?|funds?|charges?|rates?|surrender|withdrawals?|values?|fees?|plans?|options?|deductibles?|excess|exclusions?|excluded|not\s+covered|not\s+payable|currency|page|continued)\b|[.;]\s+\S|[.;,]$|\d{3}|%/i;
+function markSections(lines:PageLine[]):PageLine[]{
+  const rawOf=(at:number)=>lines[at]?.rawCells??lines[at]?.cells??[];
+  const worth=(cell:string)=>/\d/.test(cell)||valueLike(cell);
+  const out=lines.slice();
+  for(let i=0;i<lines.length;i++){
+    const width=rawOf(i).length;
+    if(width<2||rawOf(i).filter(Boolean).length<2||rawOf(i).slice(1).some(worth))continue;
+    // As wide as the heading, or wider only by the signs printed apart from their figures.
+    const names=rawOf(i).filter(cell=>cell.trim()).length;
+    const fits=(row:string[])=>row.length===width||(row.length>width&&row.filter(cell=>cell.trim()&&!CURRENCY_ALONE.test(cell.trim())).length===names);
+    let j=i+1;
+    const found:number[]=[];
+    for(;j<lines.length;j++){
+      const cells=rawOf(j);
+      if(cells.length>=2){if(cells.slice(1).some(worth))continue;break;}
+      const text=lines[j].text.replace(/\s+/g," ").trim(),next=rawOf(j+1);
+      if(text.length>60||!SECTION_LINE.test(text)||NOT_A_SECTION.test(text)||!fits(next)||!next.slice(1).some(worth))break;
+      // Two cells a row is any list: there only a line that calls itself a section, or one straight under the heading.
+      if(width===2&&j!==i+1&&!/^(?:section|part|category|group|module|division)\s/i.test(text))break;
+      found.push(j);
+    }
+    for(const at of found)out[at]={...lines[at],section:true};
+    i=j-1;
+  }
+  return out;
+}
 type TableShape={header:string[];labelCol:number;rowNumberCol:number;valueCols:number[];from:number;to:number};
 /** Finds tables: a heading line of three or more cells with no amount in it,
  * followed by rows with the same number of column slots, at least one of
@@ -622,6 +656,7 @@ function findTables(lines:PageLine[]):TableShape[]{
     if(wide(i-1)===head.length&&head.slice(1).filter(Boolean).every(cell=>/^[\d,.\s-]+$/.test(cell))&&head.slice(1).some(cell=>/\d,\d{3}|\.\d/.test(cell)))continue;
     let j=i+1;
     while(j<lines.length){
+      if(lines[j].section){j++;continue;}
       const cells=lines[j].rawCells??lines[j].cells;
       if(cells.length<2||cells.length>head.length)break;
       if(cells.filter(Boolean).length<2)break;
@@ -629,7 +664,7 @@ function findTables(lines:PageLine[]):TableShape[]{
       j++;
     }
     if(j-i<2)continue;
-    const body=lines.slice(i+1,j).map(line=>line.rawCells??line.cells);
+    const body=lines.slice(i+1,j).filter(line=>!line.section).map(line=>line.rawCells??line.cells);
     // A table prints a value on most (over half) of its rows. Prose laid out in columns
     // beside a small table ("Monthly payouts | Year that new | Fixed monthly
     // payout" over wrapped sentences, then "2026 | $689") is not one: it is
@@ -667,6 +702,7 @@ const BARE_AMOUNT_LABEL=new RegExp(String.raw`^${CURRENCY_MARKER}\s?[\d,]+(?:\.\
 function tableRows(lines:PageLine[],table:TableShape):BenefitRow[]{
   const rows:BenefitRow[]=[];
   for(let index=table.from+1;index<table.to;index++){
+    if(lines[index].section)continue;
     const cells=lines[index].rawCells??lines[index].cells;
     // The heading printed again after a page break is not a row ("Benefit: Sum assured").
     const plain=(row:string[])=>row.map(cell=>cell.replace(/\(?\bcont(?:inued|'d|d)?\b\.?\)?/i,"").replace(/\s+/g," ").trim().toLowerCase()).join("|");
@@ -869,6 +905,7 @@ function withRowCurrency(lines:PageLine[]):PageLine[]{
     if(head.length<2||head.slice(1).some(cell=>cell&&(valueLike(cell)||signOf(cell)))||!head.slice(1).some(Boolean))continue;
     const body:number[]=[];
     for(let j=i+1;j<lines.length;j++){
+      if(lines[j].section)continue;
       const cells=rawOf(j);
       if(cells.length<2||!cells.slice(1).some(cell=>/\d/.test(cell)||signOf(cell)||WORDED_VALUE.test(clean(cell))))break;
       body.push(j);
@@ -932,7 +969,7 @@ const CONTACT_LABEL=/^(?:(?:office|home|emergency|24-?hour|customer\s+service|co
 /** A small bare figure beside what the household bears may be a percentage ("Co-payment per visit | 10"). */
 const COPAY_LABEL=/\bco-?\s?pay(?:ment)?s?\b/i;
 function withColumnCurrency(printed:PageLine[]):PageLine[]{
-  const lines=withRowCurrency(printed);
+  const lines=markSections(withRowCurrency(markSections(printed)));
   const out=lines.slice();
   const clean=(cell:string)=>cell.replace(/\s+/g," ").trim();
   const said=saidCurrencyOf(printed);
@@ -958,6 +995,7 @@ function withColumnCurrency(printed:PageLine[]):PageLine[]{
     const plans=marks.filter(Boolean).length;
     let j=i+1;
     for(;j<lines.length;j++){
+      if(lines[j].section)continue;
       const cells=lines[j].rawCells??lines[j].cells;
       if(cells.length!==head.length)break;
       const values=cells.slice(1).map(clean);
