@@ -92,6 +92,31 @@ for (const [name, head] of HEADS) for (const l of ["Limit (rand per year)", "Lim
 for (const row of ["Insured child (Tran Van Dong)\t5,000", "Family cover - Mr Dong\t5,000", "Dr Lim, Dr Rand\t5,000", "Named rider, Anna Rand\t5,000"]) test(`a name is not a currency: ${row.replace("\t", " | ")}`, () => shown(ask([...HEADS[0][1], "Accidental death\t80,000", row], row, "S$5,000"), "S$5,000"));
 for (const [name, head] of HEADS) for (const l of ["Limit in Rand", "Limit (Rand)", "Limit, South African Rand", "Limit - Danish Kroner", "Limit, Korean won", "Limit in won", "Limit (won)", "Limit (WON)", "Limit in Won per year"]) test(`under ${name}, "${l}" is left out`, () => hidden(ask([...head, "Accidental death\t80,000", `${l}\t5,000`], `${l}\t5,000`, "S$5,000")));
 
+// A column, a title, a mark or a note in another currency than the page's own ("Currency: SGD") counts for the rows under it.
+const FIELD = [J, "Currency\t: SGD"], ROW = "Emergency care\t5,000", hides = (name: string, lines: string[], row = ROW) => test(`left out: ${name}`, () => hidden(ask([...FIELD, ...lines], row, "S$5,000")));
+const keeps = (name: string, lines: string[], row = ROW) => test(`shown: ${name}`, () => shown(ask([...FIELD, ...lines], row, "S$5,000"), "S$5,000"));
+for (const c of ["THB", "RM", "IDR", "INR", "CHF", "Baht", "Yen", "kr", "z\u0142", "Rs", "Rand"]) {
+  hides(`a column headed Amount (${c})`, [`Benefit\tAmount (${c})`, "Room\t800", ROW]);
+  hides(`a column headed Amount in ${c}`, [`Benefit\tAmount in ${c}`, ROW]);
+  hides(`a table titled Overseas benefits (${c})`, [`Overseas benefits (${c})`, "Benefit\tAmount", "Room\t800", ROW]);
+  hides(`a label marked for ${c}`, ["Benefit\tAmount", "Emergency care*\t5,000", `* in ${c}`], "Emergency care*\t5,000");
+}
+for (const c of ["R", "Rs", "kr", "Rand"]) hides(`${c} before the figure`, ["Benefit\tAmount", `Emergency care\t${c} 5,000`], `Emergency care\t${c} 5,000`);
+hides("a section between the heading and the row", ["Benefit\tAmount", "Room\t800", "Section B - Malaysia (RM)", ROW]);
+hides("a subheading in the other currency's column", ["Benefit\tAmount (RM)", "Outpatient", "Clinic visit\t80", "Emergency", ROW]);
+hides("a sentence about all the figures", ["Benefit\tAmount", ROW, "All amounts are in Thai Baht (THB)."]);
+hides("a sentence about this kind of figure", ["Overseas cover", "Benefit\tAmount", ROW, "Note: all overseas benefits are in THB."]);
+hides("the figure under the other column", ["Benefit\tLimit (S$)\tLimit (RM)", "Emergency care\t1,600\t5,000"], "Emergency care\t1,600\t5,000");
+keeps("a later section in the other currency", ["Benefit\tAmount", ROW, "Overseas benefits (RM)", "Benefit\tAmount", "Room\t800"]);
+keeps("an earlier section in the other currency, then one in S$", ["Overseas benefits (RM)", "Benefit\tAmount", "Room\t800", "Local benefits (S$)", "Benefit\tAmount", ROW]);
+keeps("a neighbour's own currency", ["Benefit\tAmount", "Overseas room\t800 baht", ROW]);
+keeps("a sentence about another kind of figure", ["Benefit\tAmount", ROW, "All overseas benefits are in THB."]);
+keeps("a sentence about paying", ["Premiums may be paid in Thai Baht.", "Benefit\tAmount", ROW]);
+for (const who of ["MR WON", "Mr Rand", "Baht"]) keeps(`a column for a person: ${who}`, [`Benefit\tLimit for ${who}`, ROW]);
+keeps("another row's mark", ["Benefit\tAmount", ROW, "Room*\t800", "* in THB"]);
+keeps("a mark that names no currency", ["Benefit\tAmount", "Emergency care*\t5,000", "* once a year", "** in THB"], "Emergency care*\t5,000");
+keeps("a column that names both, S$ first in its own cell", ["Benefit\tAmount (S$)", ROW]);
+
 for (const f of failures) console.error(`FAIL ${f}`);
 console.log(`row-other-currency: ${passed} passed, ${failures.length} failed`);
 if (failures.length) process.exit(1);
