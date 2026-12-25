@@ -2890,6 +2890,8 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
   :root :is([aria-current="page"], [aria-current="true"], [aria-pressed="true"], [aria-selected="true"]) { forced-color-adjust: none; background: Highlight !important; color: HighlightText !important; border-color: Highlight !important; }
   :root :is([aria-current="page"], [aria-current="true"], [aria-pressed="true"], [aria-selected="true"]) * { background: none; color: inherit; border-color: currentColor; }
   :root :is([aria-current="page"], [aria-current="true"], [aria-pressed="true"], [aria-selected="true"]):focus-visible { outline-color: CanvasText !important; }
+  /* Drawn inside its own highlight, the ring takes the colour the system pairs with that highlight. */
+  :root .nav .nav-item[aria-current="page"]:focus-visible, :root .account-tabs a[aria-current="page"]:focus-visible { outline-color: HighlightText !important; }
   .progress-track { border: 1px solid CanvasText; }
   .progress-fill { forced-color-adjust: none; background: Highlight; }
 }

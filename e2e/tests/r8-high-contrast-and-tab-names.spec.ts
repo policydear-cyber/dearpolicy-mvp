@@ -42,6 +42,16 @@ for (const [name, width] of [["phone", 390], ["computer", 1280]] as const) {
       expect(await drawn(page, ".account-tabs [aria-current=page]")).toEqual(chosen);
       expect((await drawn(page, ".account-tabs a[href=\"/usage\"]")).backgroundColor).not.toBe(chosen.backgroundColor);
 
+      // The ring on a chosen link lies inside its highlight, so it must stand out from that, not from the page (Critic).
+      for (const link of [".account-tabs [aria-current=page]", ".nav [aria-current=page]"]) {
+        const el = page.locator(link).first();
+        if (!(await el.isVisible())) continue;
+        await page.keyboard.press("Tab");
+        await el.focus();
+        expect(await el.evaluate((node) => getComputedStyle(node).outlineColor), link).toBe(chosen.color);
+        await el.blur();
+      }
+
       let seen = 0;
       for (let press = 0; press < 25; press += 1) {
         await page.keyboard.press("Tab");
