@@ -148,10 +148,12 @@ function namesOwnPay(evidenceText: string | null | undefined, amount: number): b
   const places = [...t.matchAll(FIGURE)].filter((m) => isAmount(m[0], amount));
   return places.length > 0 && places.every((m) => OWN_PAY.test(cellLabel(t.slice(0, m.index!))));
 }
-/** The line prints this amount once, and names neither the person's pay nor a sum paid once or in parts: a period its row
+const PAID_ONCE = /\b(?:once|one[\s-]?(?:off|time)|single|drawings)\b/iu;
+/** The line prints this amount and no other figure, and names no premium and neither the person's pay nor a sum paid once or in parts: a period its row
  * was read with is the figure's own. */
 export function linePaysOver(line: string, amount: number): boolean {
-  return [...line.matchAll(FIGURE)].filter((m) => isAmount(m[0], amount)).length === 1 && !EARNINGS.test(line) && !NAMES_THE_SUM.test(line);
+  const figures = [...line.matchAll(FIGURE)], at = figures[0]?.index ?? 0;
+  return figures.length === 1 && isAmount(figures[0][0], amount) && !PAYMENT.test(line) && !EARNINGS.test(line) && !NAMES_THE_SUM.test(line) && !PAID_ONCE.test(line) && !OWN_INCOME.test(cellLabel(line.slice(0, at)));
 }
 /** Covers whose figure is one sum paid once (Home adds these up): never shown with a period. One printed with a period
  * attached to it ("Death benefit S$2,000 per month", a family income benefit) is not a sum, so it shows no figure and is

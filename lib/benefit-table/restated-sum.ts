@@ -87,7 +87,8 @@ function rowPeriod(cover: { cover: string; sumInsured: number | null; currency?:
   if (!own || !linePaysOver(own, cover.sumInsured)) return null;
   const same = rows.flatMap((r) => r.figure.kind === "printed" && r.figure.amount === cover.sumInsured && (r.figure.currency ?? null) === (cover.currency ?? null)
     && r.source.documentId === cover.source.documentId && r.source.page === cover.source.page && line(r.source) === own ? [r.figure.unit === "up_to" || r.figure.most || r.percent != null || r.qualifier || r.perUnit || r.coverEnded || r.notInForce ? null : r.figure.period ?? (r.figure.unit === "per_day" ? "day" : null)] : []);
-  return same.length && same[0] && new Set(same).size === 1 ? periodWords(same[0]) : null;
+  // A yearly figure on an income's line is most often a cap or a premium.
+  return same.length && same[0] && /^(?:day|week|month)$/.test(same[0]) && new Set(same).size === 1 ? periodWords(same[0]) : null;
 }
 function ownLinePeriod(cover: { cover: string; sumInsured: number | null; source: { excerpt?: string } }): string | null {
   const line = cover.source.excerpt ?? "";
