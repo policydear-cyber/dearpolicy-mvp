@@ -412,7 +412,7 @@ const NO_COVER_CELL = /^(?:not\s+applicable|not\s+covered|not\s+available|n\/?a|
 /** A cell that prints an amount with the period it is paid for after it ("500 per week, up to 52 weeks"). */
 const PERIOD_CELL = /^(?:up\s+to\s+)?(\d{1,3}(?:,\d{3})*(?:\.\d{2})?)\s+(?:per|a|each)\s+(?:day|week|month|year)\b/i;
 /** A row label that names money paid by time, never a count of visits or days. */
-const PAID_BY_TIME = /\b(?:income|allowance|cash|pension|annuity)\b/i;
+const PAID_BY_TIME = /\b(?:income|allowance|cash|pension|annuity)(?:\s+benefit)?(?=\s*$|\s*[(,:-]|\s+(?:while|whilst|during|for|if|when|per|in|on|after)\b)/i;
 function saidCurrencyTable(pageText: string, offset: number): { code: string; plans: number } | null {
   const lines = (pageText ?? "").slice(0, offset).split("\n");
   lines.pop();
@@ -1942,15 +1942,20 @@ function plainAmount(st: ModelStatement, found: Found, household: Household): Am
     // "Term" and "plan" in a cover's own name ("Term Life", "Long Term Care", "Harbour Flexi Plan", "Hospital Plan B") are
     // not what its figure counts; they count only as a cell of their own ("Premium Term", "Policy Term (Years)", "Plan",
     // "Plan No."), whatever money word is beside it (follow-up to #460: such covers' sums were dropped from the chat).
-    const counted = label.replace(/\bper\s+(?:policy\s+)?(?:year|visit|annum)\b/gi, " ").replace(/\b(?:term|plans?)\b/gi, " ");
     // The figure's own label: the nearest cell before it on its page row, a status cell ("In Force") aside. Only that cell
     // can make the figure a term or a plan number: "Plan Type:  Harbour Flexi Plan  Sum Assured:  100,000.00" is a sum (Critic #463).
     const printedFigure = at?.[1] ?? at?.[0] ?? "";
     const figureAt = new RegExp(String.raw`(?<![\d.,])${printedFigure.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\d.,]*\d)`);
     const rowText = rows.split("\n").find((l) => !!printedFigure && figureAt.test(l)) ?? "";
     const ownCell = rowText.slice(0, rowText.search(figureAt)).split(/\t| {2,}|:|\|/).map((c) => c.trim()).filter((c) => c && !STATUS_CELL.test(c)).at(-1) ?? "";
+    // A figure printed with its period ("500 per week, up to 52 weeks") is read by its row's own label alone: the cell
+    // before it under another plan column holds that plan's count of weeks, which says nothing of this figure. "Per day",
+    // "per week" and "per month" in a label say what the sum is paid for, as "per year" does ("Hospital cash per day").
+    const figureCell = rowText.includes("\t") ? rowText.split("\t").slice(1).find((c) => figureAt.test(c)) : undefined;
+    const ownLabel = figureCell && PERIOD_CELL.test(figureCell.trim()) ? rowText.split("\t")[0] : label;
+    const counted = ownLabel.replace(/\bper\s+(?:policy\s+)?(?:year|visit|annum|day|night|week|month|stay)\b/gi, " ").replace(/\b(?:term|plans?)\b/gi, " ");
     if (TERM_OR_PLAN_CELL.test(ownCell) || (TERM_OR_PLAN_BEFORE.test(label) && /^\d{1,4}(?:\.0+)?$/.test(at?.[1] ?? at?.[0] ?? ""))) return { ok: false, why: "the figure's row names a count or a rate, not money" };
-    if (/\b(?:units?|rates?|age|ages|years?|points?|factors?|percent(?:age)?|days?|months?|weeks?|times|ratio|count|number|no\.?|plans?|co-?insurance|sessions?|visits?|claims|stays?|admissions?|nights?|period|term|survival|waiting)\b/i.test(counted) && !/\b(?:premium|instalment|benefit|sum|amount|fee|cost|charge|payable|assured|insured|co-?payment|deductible|excess|income|allowance|cash)\b/i.test(counted)) return { ok: false, why: "the figure's row names a count or a rate, not money" };
+    if (/\b(?:units?|rates?|age|ages|years?|points?|factors?|percent(?:age)?|days?|months?|weeks?|times|ratio|count|number|no\.?|plans?|co-?insurance|sessions?|visits?|claims|stays?|admissions?|nights?|period|term|survival|waiting)\b/i.test(counted) && !/\b(?:premium|instalment|benefit|sum|amount|fee|cost|charge|payable|assured|insured|co-?payment|deductible|excess)\b/i.test(counted)) return { ok: false, why: "the figure's row names a count or a rate, not money" };
     // With no currency anywhere, nothing else says the figure is money: a row that names a count, a rate, an age or a term
     // gives no amount, whatever else it names ("Benefit Age  99", "Premium Term (Years)  20"), Critic #460.
     if (!declared && /\b(?:units?|rates?|ages?|years?|yrs?|points?|factors?|percent(?:age)?|days?|months?|weeks?|times|ratio|count|number|sessions?|visits?|claims|stays?|admissions?|nights?|co-?insurance|(?:premium|policy|benefit|cover(?:age)?|payment)\s+(?:term|period))\b|\bno\.(?!\w)/i.test(label)) return { ok: false, why: "the figure's row names a count or a rate, not money" };

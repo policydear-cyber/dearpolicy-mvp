@@ -82,6 +82,20 @@ test("N9 under a \"(S$)\" heading with plan columns: a further figure cell means
   hidden(ask(["Cedar Mutual", "Benefit\tPlan A\tPlan B", "(S$)", row], row, "S$200"));
 });
 
+// A count or a rate is never money because its label also names income, an allowance or cash (Test engineer, PR 1391 B1).
+const SIGN = (row: string) => ["Cedar Mutual", "Benefit\tAmount", "(S$)", row], ALL = (row: string) => ["Cedar Mutual", "All amounts are in Singapore dollars.", "Benefit\tAmount", row];
+for (const row of ["Hospital cash (days)\t90", "Hospital cash - maximum days\t365", "Hospital income days\t30", "Weekly income (weeks)\t52", "Income payout period (years)\t10", "Income waiting period (days)\t60", "Income start age\t65",
+  "Cash payout age\t65", "Daily allowance - maximum days\t30", "Income percentage\t75", "Number of cash payouts\t4", "Hospital cash days\t90 per year", "Income units\t10 per month", "Income payments\t12 per year", "Cash payouts\t4 per year",
+  "Free cash withdrawals\t4 per year", "Income benefit escalation\t3 per year"])
+  test(`B1 a count beside a money word under a (S$) line is left out: ${row.replace("\t", " | ")}`, () => hidden(ask(SIGN(row), row, `S$${row.match(/\t([\d,.]+)/)![1]}`)));
+for (const row of ["Income crediting rate\t3.50", "Cash bonus rate\t3.50", "Income units\t1,250.00", "Hospital cash maximum days\t1,000"])
+  test(`B1 the same on a page that declares its currency: ${row.replace("\t", " | ")}`, () => hidden(ask(ALL(row), row, `S$${row.match(/\t([\d,.]+)/)![1]}`)));
+for (const [row, amount] of [["Hospital cash per day\t150", "S$150"], ["Disability income per month\t1,200", "S$1,200"], ["Hospital cash\t150 per day, up to 90 days", "S$150"], ["Weekly income benefit\t500 per week, up to 52 weeks", "S$500"]])
+  test(`B1 the sum a label or cell says is paid by time is still shown: ${row.replace("\t", " | ")}`, () => shown(ask(SIGN(row), row, amount), amount));
+test("B1 a figure with its period beside a count of weeks in another column is left out", () => hidden(ask(["Cedar Mutual", "Benefit\tLimit\tWeeks", "(S$)", "Weekly income\t500 per week\t52 weeks"], "Weekly income\t500 per week\t52 weeks", "S$500")));
+test("B1 a plain figure beside a cell of visits is read with every cell before it, as before", () => hidden(ask(["Cedar Mutual", "Benefit\tVisits\tLimit", "(S$)", "Physiotherapy\t12 visits\t80"], "Physiotherapy\t12 visits\t80", "S$80")));
+test("B1 a plan cell that is a share of salary leaves the whole row out", () => hidden(ask(["Cedar Mutual", "Benefit\tPlan A\tPlan B", "(S$)", "Weekly income\t200 per week\t75% of salary\tNil"], "Weekly income\t200 per week\t75% of salary\tNil", "S$200")));
+
 for (const f of failures) console.error(`FAIL ${f}`);
 console.log(`paid-by-time-cell: ${passed} passed, ${failures.length} failed`);
 if (failures.length) process.exit(1);
