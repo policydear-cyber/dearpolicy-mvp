@@ -238,8 +238,9 @@ export function shortFigure(r: SummaryRow): { text: string; note: string | null 
   // A deductible, co-payment or excess limit is what the household pays, not what the policy pays: never "Up to" as if a
   // payout (TE2 round 36 #5). The figure is shown as printed beside its own label.
   const ownShare = ownShareName(r.benefit);
+  const most = f.most && !ownShare ? "Up to " : "";
   // Its period stays with it ("HK$2,000 a year"): a deductible a year is not one per claim (TE2 round 42 #2).
-  const t = f.unit === "up_to" && !ownShare ? `Up to ${m(f)}${f.period ? " " + periodWords(f.period) : ""}` : ownShare && f.period && f.unit !== "per_day" ? `${m(f)} ${periodWords(f.period)}` : f.unit === "per_day" ? `${m(f)} a day` : f.unit === "per_period" ? `${m(f)} ${periodWords(f.period)}` : m(f);
+  const t = f.unit === "up_to" && !ownShare ? `Up to ${m(f)}${f.period ? " " + periodWords(f.period) : ""}` : ownShare && f.period && f.unit !== "per_day" ? `${m(f)} ${periodWords(f.period)}` : f.unit === "per_day" ? `${most}${m(f)} a day` : f.unit === "per_period" ? `${most}${m(f)} ${periodWords(f.period)}` : m(f);
   // "Up to S$25,000 per disability": the unit printed after the figure says what the limit is for (TE2 on PR 983).
   return { text: r.perUnit && (f.unit === "up_to" || f.unit === "lump_sum") ? `${t} ${r.perUnit}` : t, note: null };
 }
