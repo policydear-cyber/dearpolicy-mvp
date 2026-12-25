@@ -4,6 +4,7 @@ import Link from "next/link";
 import { customerMessage } from "@/components/customer-text";
 import { getTurnstileToken } from "@/lib/security/turnstile-client";
 import { safeInviteNext } from "@/lib/auth/invite-return";
+import { useTypedEarly } from "@/components/use-typed-early";
 import { HOUSEHOLD_CURRENCIES, HOUSEHOLD_CURRENCY_LABELS, NO_HOUSEHOLD_CURRENCY } from "@/lib/documents/household-currency-options";
 import { EMAILED_LINK_TIMEOUT_MS, send } from "@/components/customer-fetch";
 import { StillWorking } from "@/components/still-working";
@@ -32,6 +33,7 @@ export default function SignupForm({ inviteOnly = false, footer = null, invitedN
   const [householdName, setHouseholdName] = useState("");
   // Compulsory (DC 18 Nov): nothing is chosen for the person.
   const [currency, setCurrency] = useState("");
+  useTypedEarly({ "su-household": setHouseholdName, "su-currency": setCurrency, "su-email": setEmail, "su-password": setPassword });
   const [error, setError] = useState("");
   // The server said this invitation can't be used with this address (not any other failure, such as a short password).
   const [invitationRefused, setInvitationRefused] = useState(false);

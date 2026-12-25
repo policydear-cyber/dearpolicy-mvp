@@ -94,7 +94,9 @@ function publicUser(u) {
     id: u.id, aud: "authenticated", role: "authenticated", email: u.email,
     email_confirmed_at: u.email_confirmed_at, confirmed_at: u.email_confirmed_at, confirmation_sent_at: u.confirmation_sent_at,
     last_sign_in_at: u.last_sign_in_at, app_metadata: { provider: "email", providers: ["email"] }, user_metadata: u.user_metadata ?? {},
-    identities: [], created_at: u.created_at, updated_at: u.updated_at, is_anonymous: false,
+    // A real user always has one; only the made-up user for an address that already has an account has none (sign-up reads this).
+    identities: [{ identity_id: u.id, id: u.id, user_id: u.id, provider: "email", identity_data: { email: u.email, sub: u.id }, created_at: u.created_at, updated_at: u.updated_at }],
+    created_at: u.created_at, updated_at: u.updated_at, is_anonymous: false,
   };
 }
 

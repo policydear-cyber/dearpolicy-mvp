@@ -1,6 +1,7 @@
 "use client";
 import { Suspense, useState } from "react";
 import Link from "next/link";
+import { useTypedEarly } from "@/components/use-typed-early";
 import { useSearchParams } from "next/navigation";
 import { EMAILED_LINK_TIMEOUT_MS, NO_CONNECTION_MESSAGE, send } from "@/components/customer-fetch";
 import { StillWorking } from "@/components/still-working";
@@ -29,6 +30,7 @@ export default function ResetPasswordPage() {
 function ResetPasswordForm() {
   const linkError = useSearchParams().get("error");
   const [email, setEmail] = useState("");
+  useTypedEarly({ "rp-email": setEmail });
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const holdFocus = useFocusBack(busy);

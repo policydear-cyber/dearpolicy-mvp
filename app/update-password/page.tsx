@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useTypedEarly } from "@/components/use-typed-early";
 import { useRouter } from "next/navigation";
 import { customerMessage } from "@/components/customer-text";
 import { safeInviteNext } from "@/lib/auth/invite-return";
@@ -11,6 +12,7 @@ export default function UpdatePasswordPage() {
   const router = useRouter();
   const [password, setPassword] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
+  useTypedEarly({ "up-password": setPassword });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const holdFocus = useFocusBack(busy);
