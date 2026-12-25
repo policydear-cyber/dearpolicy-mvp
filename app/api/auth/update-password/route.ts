@@ -3,7 +3,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { requireCurrentUser, UnauthenticatedError, type SessionUser } from "@/lib/auth/session";
 import { cookies } from "next/headers";
 import { currentPasswordIsRight, CURRENT_PASSWORD_REQUIRED_MESSAGE, CURRENT_PASSWORD_WRONG_MESSAGE } from "@/lib/auth/current-password";
-import { SET_PASSWORD_PASS_COOKIE, setPasswordPassIsFor } from "@/lib/auth/set-password-pass";
+import { SET_PASSWORD_PASS_COOKIE, setPasswordPassIsFor, withoutSetPasswordPass } from "@/lib/auth/set-password-pass";
 import { createDbRateLimiter } from "@/lib/http/db-rate-limit";
 
 export const runtime = "nodejs";
@@ -60,7 +60,12 @@ export async function POST(request: Request) {
   const supabase = await createSupabaseServerClient();
   const { error } = await supabase.auth.updateUser({ password });
   if (error) {
-    return NextResponse.json({ error: error.message, ...(error.code === "same_password" ? { reasonCode: "SAME_PASSWORD" } : {}) }, { status: 400 });
+    const same = error.code === "same_password";
+    const refused = NextResponse.json({ error: error.message, ...(same ? { reasonCode: "SAME_PASSWORD" } : {}) }, { status: 400 });
+    // The page says this is its second press of a password whose first answer was lost. It is the account's password, so
+    // the first press saved it and the pass has been used: it ends here, as it would have with the lost answer (Test
+    // engineer, PR 1515). What the page sends can only end a pass, never grant anything.
+    return same && body.again === true ? withoutSetPasswordPass(refused) : refused;
   }
   // The password is theirs again: any other device still signed in with the old one is signed out (best effort).
   await supabase.auth.signOut({ scope: "others" }).catch(() => undefined);

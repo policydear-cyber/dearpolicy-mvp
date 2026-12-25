@@ -1,6 +1,6 @@
 import type { PolicyExtraction } from "@/lib/ai/extract-policy";
 
-/** A person a policy only tells a story about: "Example: Tan Ah Kow is insured for S$250,000 and dies in year 3". The reading
+/** A person a policy only tells a story about: "Example: Mr X is insured for S$250,000 and dies in year 3". The reading
  * is shown whole pages of wording beside the schedule, and a name and a sum copied from such a story are printed in the
  * document, so the checks for printed facts let them through (Critic, 25 Dec). Pure.
  *
