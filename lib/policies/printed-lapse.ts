@@ -26,6 +26,7 @@ const STATUS_LAPSED = /(?:^|[\n.;]\s*)(?:(?:policy|plan|contract|cover(?:age)?)\
 const BARE_STATUS = /^[ \t]*status\s*[:\-–]?\s*lapsed\b/i;
 const BARE_STATUS_ANY = /^[ \t]*status\b\s*[:\-–]/gim;
 const STILL_IN_FORCE = /\b(?:remains?|continues?|stays?|is\s+still)\s+in\s+force\b/i;
+const IN_FORCE_AGAIN = /^(?:this|the|your)\s+(?:policy|plan|contract)(?:\s+(?:(?:number|no\.?)\s*)?(?=[A-Z0-9/-]*\d)[A-Z0-9][A-Z0-9/-]{3,})?\s+(?:is|has\s+been\s+put|was\s+put)\s+(?:(?:now|once\s+again|again)\s+(?:back\s+)?in\s+force|back\s+in\s+force|in\s+force\s+(?:again|once\s+more))(?:\s+(?:again|once\s+more))?(?:\s+(?:with\s+effect\s+)?from\s+\d{1,2}[\s/.-]+[A-Za-z0-9]+[\s/.,-]+\d{2,4}|\s+and\s+(?:your\s+)?cover\s+continues)?\s*\.?$/i;
 const OTHER_POLICY_ON = /^(?:(?:cover|benefits?|insurance|protection)\s+under\s+)?(?:(?:your|the|any|all|all\s+your)\s+other|another)\s+(?:policy|policies|plans?|contracts?)\b([^.;:!?]*?)\b(?:remains?|continues?|stays?|(?:is|are)\s+still)\s+in\s+force\.?$/i;
 const OTHER_ON_MORE = /\b(?:this|your|the|its?|and|both|but|as|like|unlike|while|whereas|replac\w*|which|that)\b/i;
 const IN_FORCE_STATUS = /(?:(?:policy|plan|contract|cover(?:age)?)\s+status\s*[:\-–]?\s*(?:in[\s-]?force|active|current)\b)|\(\s*in[\s-]?force\s*\)/i;
@@ -109,8 +110,13 @@ export function printedPolicyLapse(pages: { page: number; text: string }[]): Pri
   // "Cover under your other policy HM-9900001 continues in force." is about another policy: it never takes this one's
   // lapse back (TE2 on #1403: a real lapse went unsaid). Only a whole sentence whose subject is the other policy and
   // that names nothing else; every other "in force" on the page counts as on main, wrapped lines included (Critic #1416).
-  const stillOn = (text: string) => STILL_IN_FORCE.test(text.replace(/\n(?=[ \t]*[a-z])/g, " ").split(/(?<=[.!?])[ \t]+|\n+/)
-    .filter((x) => { const m = x.trim().match(OTHER_POLICY_ON); return !(m && !OTHER_ON_MORE.test(m[1])); }).join("\n"));
+  const stillOn = (text: string) => {
+    const kept = text.replace(/\n(?=[ \t]*[a-z])/g, " ").split(/(?<=[.!?])[ \t]+|\n+/).filter((x) => { const m = x.trim().match(OTHER_POLICY_ON); return !(m && !OTHER_ON_MORE.test(m[1])); });
+    // "This policy is in force again." / "Your policy is back in force." / "The policy is now in force." after the lapse
+    // sentence takes it back too (TE2 on #1416). Only that whole sentence, about this policy, with nothing else in it: a
+    // negative subject, another person's policy, a limit, a condition or an old fact all leave the lapse (Critic on #1426).
+    return STILL_IN_FORCE.test(kept.join("\n")) || kept.some((x) => IN_FORCE_AGAIN.test(x.trim()));
+  };
   if (pages.some((p) => stillOn(p.text))) return null;
   const back = printedReinstatement(pages);
   if (back && status.date && back.iso >= status.date) return null;
