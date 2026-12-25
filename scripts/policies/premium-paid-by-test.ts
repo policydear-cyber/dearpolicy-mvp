@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { ownerLine, paidByName, printedOwnerOrPayer, printedPolicyOwner } from "@/lib/policies/premium-owner";
+import { ownerLine, paidByName, printedCompanyOwner, printedOwnerOrPayer, printedPolicyOwner } from "@/lib/policies/premium-owner";
 
 let passed = 0;
 const t = (name: string, fn: () => void) => { fn(); passed++; };
@@ -53,6 +53,13 @@ t("an owner is not said to pay: only a Payer or Payor label says \"Paid by\" (La
   assert.equal(ownerLine("Sam", false), "Policy owner: Sam");
   assert.equal(ownerLine("Sam", true), "Paid by Sam");
 });
+t("a company printed as the owner is said as printed (TE2 round 166 #2)", () => {
+  for (const [line, name] of [["Policyholder: Finch Bakery Pte Ltd", "Finch Bakery Pte Ltd"], ["Policy Owner: FINCH & SONS (S) PTE. LTD.   Policy No: EX-1", "FINCH & SONS (S) PTE. LTD."], ["Policy holder: 3 Finches Sdn Bhd", "3 Finches Sdn Bhd"], ["Proposer: Finch, Reed LLP", "Finch, Reed LLP"]])
+    assert.deepEqual(printedCompanyOwner([line]), { name, payer: false }, line);
+  assert.deepEqual(printedCompanyOwner(["Payer: Finch Bakery Pte Ltd"]), { name: "Finch Bakery Pte Ltd", payer: true });
+  assert.deepEqual(printedCompanyOwner(["Policyholder: Finch Bakery Pte Ltd", "Policy owner: FINCH BAKERY PTE. LTD."]), { name: "Finch Bakery Pte Ltd", payer: false });
+  for (const pages of [["Policyholder: Sam Reed"], ["Policyholder: Finch Bakery"], ["Policyholder: Finch Bakery Pte Ltd", "Payer: Sam Reed"], ["Policyholder: Finch Bakery Pte Ltd", "Policyholder: Wren Cafe Pte Ltd"], ["Policyholder: Example Life Assurance Ltd"], ["The policyholder is Finch Bakery Pte Ltd"], ["Policyholder: see schedule issued to Finch Bakery Pte Ltd, or any person it names, Limited."]]) assert.equal(printedCompanyOwner(pages), null, pages.join(" / "));
+});
 t("Premiums shows it under the row", () => {
   const page = readFileSync("app/records/page.tsx", "utf8");
   assert.match(page, /\{item\.paidBy&&<span data-testid="premium-paid-by">\{item\.paidBy\}<\/span>\}/);
@@ -81,8 +88,9 @@ async function db() {
     const owned = await doc("Policy Schedule\nPolicy Owner: Sam Reed\nLife Assured: Ava Reed\nPremium: S$120.00 monthly");
     const self = await doc("Policy Schedule\nPolicy Owner: Ava Reed\nPremium: S$50.00 monthly");
     const none = await doc("Policy Schedule\nLife Assured: Ava Reed");
-    const m = await premiumPaidBy(acct, [owned, self, none], kid);
-    assert.deepEqual([...m], [[owned, "Policy owner: Sam Reed"]]);
+    const firm = await doc("Policy Schedule\nPolicyholder: Finch Bakery Pte Ltd\nPremium: S$75.00 monthly");
+    const m = await premiumPaidBy(acct, [owned, self, none, firm], kid);
+    assert.deepEqual([...m].sort(), [[owned, "Policy owner: Sam Reed"], [firm, "Policy owner: Finch Bakery Pte Ltd"]].sort());
     assert.equal((await premiumPaidBy(acct, [owned], dad)).size, 0, "on the owner's own section nothing is said");
     passed++;
   } finally {
