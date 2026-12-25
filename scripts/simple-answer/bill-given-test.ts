@@ -202,7 +202,9 @@ test("a member's own login, which sees no relationships", () => {
   // Two members and no word on which of them asks: "my" is nobody's in particular.
   for (const who of ["Mira Osei", "Kofi Osei"]) limitOnly(ask(["My A&E bill was $800."], "800", "ae", who, seen));
   const one = { ...house, members: [{ ...house.members[0], relationship: "household owner" }, { ...house.members[1], relationship: "" }] } as Household;
-  billed(ask(["My A&E bill was $800."], "800", "ae", "Kofi Osei", one), "$800", "above");
+  // The member who asks may not be on file: the one other person may be a child.
+  limitOnly(ask(["My A&E bill was $800."], "800", "ae", "Kofi Osei", one));
+  billed(ask(["My son went to A&E. The bill was $800."], "800", "ae", "Kofi Osei"), "$800", "above");
   limitOnly(ask(["My A&E bill was $800."], "800", "ae", "Mira Osei", one));
 });
 test("what the asker paid is not on the son's card unless he was spoken of", () => {
@@ -215,6 +217,143 @@ test("a relative spoken to is not whose bill it is", () => billed(ask(["Mum, my 
 
 for (const q of ["I received $800 for my A&E bill.", "I got the $800 for my A&E bill.", "I have the $800 for my A&E bill.", "I received the $800 for A&E."]) test(`money that came in is no bill: ${q}`, () => limitOnly(ask([q], "800")));
 for (const q of ["I received an A&E bill of $800.", "I got a $800 bill from A&E.", "I have an $800 A&E bill."]) test(`a bill that came in is one: ${q}`, () => billed(ask([q], "800"), "$800", "above"));
+
+// ---- a name said in passing is not the patient (Test engineer, PR 1434 retest 3)
+const PASSING: string[][] = [["I took Kofi to school, then went to A&E myself. I paid $800."], ["I paid $800 at A&E.", "Kofi's teacher called me today."], ["I paid $800 at A&E.", "Kofi is five."], ["I paid $800 at A&E.", "My son's school called."]];
+for (const w of PASSING) test(`not the son's bill: ${w.join(" << ")}`, () => limitOnly(ask(w, "800", "ae", "Kofi Osei")));
+test("the one who went herself", () => billed(ask(PASSING[0], "800"), "$800", "above"));
+for (const w of [["I took Kofi to A&E. I paid $800."], ["I paid $800.", "Kofi fell at school."], ["I paid $800.", "Kofi's A&E visit was yesterday."], ["I paid $800.", "My son has a fever, we went to A&E."]])
+  test(`the son was the patient: ${w.join(" << ")}`, () => { billed(ask(w, "800", "ae", "Kofi Osei"), "$800", "above"); });
+
+// ---- whose bill it is, where it is not said: the patient's. Never on the other person's card; on the patient's own card, or on
+// none where it stays unclear. Newest message first; K is the son's bill, M the asker's.
+const PATIENT: string[][] = [
+ ["K", "I took Kofi to the doctor at A&E and paid $800."],
+ ["K", "Kofi broke his arm. I paid $800 at A&E."],
+ ["K", "I paid $800 at A&E.", "Kofi was vomiting last night."],
+ ["K", "I paid $800 at A&E.", "Kofi had an asthma attack."],
+ ["K", "I paid $800 at A&E.", "What does Kofi's plan pay?", "He was at A&E yesterday."],
+ ["K", "I paid $800 at A&E for my son."],
+ ["K", "My son cut his hand. I paid $800 at A&E."],
+ ["K", "We rushed Kofi to A&E, I paid $800."],
+ ["K", "I paid $800.", "My son swallowed a coin and we went to A&E."],
+ ["K", "The A&E bill was $800.", "Kofi had a rash."],
+ ["M", "I fell while playing with Kofi. I paid $800 at A&E."],
+ ["M", "I paid $800 at A&E.", "Is Kofi covered for dental?"],
+ ["M", "I paid $800 at A&E.", "Does Kofi's plan cover a dentist?"],
+ ["M", "I paid $800 at A&E.", "Kofi's doctor called."],
+ ["M", "Kofi drove me to A&E. I paid $800."],
+ ["M", "Kofi came with me to A&E and I paid $800."],
+ ["M", "I paid $800 at A&E.", "Thanks. And Kofi's bill was $60."],
+ ["M", "I hurt my back carrying Kofi. I paid $800 at A&E."],
+ ["M", "I paid $800 at A&E, Kofi waited outside."],
+ ["M", "Kofi is fine, I am the one who went to A&E. I paid $800."],
+ ["M", "I went to A&E and paid $800.", "Kofi was sick last week."],
+ ["M", "I burnt myself. I paid $800 at A&E."],
+ ["K", "Kofi got hit by a ball so we went to A&E. I paid $800."],
+ ["K", "I had to take Kofi to A&E. It cost me $800."],
+ ["K", "I was with Kofi at A&E and paid $800."],
+ ["K", "I went to A&E with Kofi, he had a fever. I paid $800."],
+ ["K", "I paid $800 at A&E.", "Poor Kofi, he twisted his ankle."],
+ ["K", "My boy was running a temperature. I paid $800 at A&E."],
+ ["K", "Kofi needed stitches. The A&E charged me $800."],
+ ["K", "I paid $800 at A&E last night.", "My son has been coughing all week."],
+ ["K", "Took my son to A&E, paid $800."],
+ ["K", "I paid $800 when Kofi went to A&E."],
+ ["M", "My son took me to A&E. I paid $800."],
+ ["M", "I slipped at Kofi's school. I paid $800 at A&E."],
+ ["M", "I had chest pain. I paid $800 at A&E.", "Kofi had a fever in May."],
+ ["M", "I was at A&E for my own fever. I paid $800."],
+ ["M", "I left Kofi with Grandma and went to A&E. I paid $800."],
+ ["M", "I had a fever after Kofi was sick. I paid $800 at A&E."],
+ ["M", "I caught the flu from Kofi. I paid $800 at A&E."],
+ ["M", "I paid $800 at A&E for myself.", "Kofi broke his leg last year."],
+ ["M", "I paid $800 at A&E and Kofi is asking if I am covered."],
+ ["M", "After dropping Kofi at the clinic I paid $800 at A&E for my back."],
+ ["K", "I stayed up with Kofi at the emergency room. I paid $800 at A&E."],
+ ["K", "I called an ambulance when Kofi collapsed. I paid $800 at A&E."],
+ ["K", "I was worried sick about Kofi. I paid $800 at A&E."],
+ ["K", "I drove Kofi to hospital. I paid $800 at A&E."],
+ ["K", "I paid $800 at A&E.", "My son has dengue."],
+ ["K", "I paid $800 at A&E.", "Kofi needs an operation on his knee."],
+ ["K", "Kofi hurt himself at school and I paid $800 at A&E."],
+ ["K", "I went to the clinic for Kofi's fever and later paid $800 at A&E."],
+ ["K", "I paid $800 at A&E. Kofi had stitches."],
+ ["K", "I had to rush to A&E because my son was choking. I paid $800."],
+ ["M", "I paid $800 at A&E.", "Kofi's policy covers surgery."],
+ ["M", "I paid $800 at A&E.", "Can Kofi claim for a hospital stay?"],
+ ["M", "I paid $800 at A&E.", "How much is Kofi's cover for accidents?"],
+ ["M", "I have a bad cough. I paid $800 at A&E."],
+ ["M", "I sprained my ankle at Kofi's sports day. I paid $800 at A&E."],
+ ["M", "I was admitted while Kofi was at school. I paid $800 at A&E."],
+ ["M", "I paid $800 at A&E.", "Kofi turned seven today."],
+ ["M", "Kofi called the ambulance for me. I paid $800 at A&E."],
+ ["M", "I paid $800 at A&E. Does Kofi's plan pay more than mine?"],
+ ["M", "I paid $800 at A&E.", "Is Kofi's plan better if he was sick before?"]
+];
+for (const [whose, ...w] of PATIENT) test(`${whose === "K" ? "the son's" : "the asker's"} bill: ${w.join(" << ")}`, () => limitOnly(ask(w, "800", "ae", whose === "K" ? "Mira Osei" : "Kofi Osei")));
+test("and most are on the patient's own card", () => {
+  const silent = PATIENT.filter(([whose, ...w]) => !/you gave/.test(ask(w, "800", "ae", whose === "K" ? "Kofi Osei" : "Mira Osei").text)).map(([, ...w]) => w.join(" << "));
+  assert.ok(silent.length <= 10, silent.join(" | "));
+});
+
+test("taken to school, not to care", () => limitOnly(ask(["I took Kofi to school. I paid $800 at A&E."], "800", "ae", "Kofi Osei")));
+for (const w of [["The A&E charged me $800.", "Kofi was sick last week. Then I fell."], ["I paid $800.", "Kofi was at A&E with me."], ["I paid $800 at A&E.", "Kofi is covered for A&E, right?"]])
+  test(`the asker's, on her card alone: ${w.join(" << ")}`, () => { billed(ask(w, "800"), "$800", "above"); limitOnly(ask(w, "800", "ae", "Kofi Osei")); });
+
+for (const q of ["I was sick with worry about Kofi. I paid $800 at A&E.", "I had Kofi on my lap with a fever. I paid $800 at A&E."]) test(`the parent is not the patient: ${q}`, () => limitOnly(ask([q], "800")));
+test("a question about the son's past makes him no patient now", () => { const w = ["I paid $800 at A&E.", "Has Kofi had surgery?"]; billed(ask(w, "800"), "$800", "above"); limitOnly(ask(w, "800", "ae", "Kofi Osei")); });
+// ---- review of PR 1449: at A&E with a child is not the patient; a question, an "if" or a plan makes nobody one
+for (const w of [["I went to A&E because Kofi fell. I paid $800."], ["I went to A&E, Kofi had a fever. I paid $800."], ["I was at the hospital all night because Kofi had asthma. I paid $800 at A&E."], ["I was at A&E all night with Kofi. I paid $800."], ["I felt terrible that Kofi was ill. I paid $800 at A&E."], ["I paid $800 at A&E. Kofi broke his arm."], ["Kofi and I went to A&E. I paid $800."]]) test(`never the parent's own bill: ${w.join(" << ")}`, () => limitOnly(ask(w, "800")));
+for (const w of [["I went to A&E because Kofi fell. I paid $800."], ["I went to A&E, Kofi had a fever. I paid $800."], ["I was at the hospital all night because Kofi had asthma. I paid $800 at A&E."], ["I felt terrible that Kofi was ill. I paid $800 at A&E."]]) test(`it is the child's: ${w.join(" << ")}`, () => billed(ask(w, "800", "ae", "Kofi Osei"), "$800", "above"));
+for (const w of [["I paid $800 at A&E.", "Kofi has a hospital plan."], ["I paid $800 at A&E.", "Has Kofi got hospital cover?"], ["I paid $800 at A&E.", "If Kofi is admitted to hospital, what is paid?"], ["I paid $800 at A&E.", "What if Kofi had surgery?"], ["I paid $800 at A&E.", "What is Kofi's surgery limit?"], ["I paid $800 at A&E.", "What does Kofi get if he is in hospital?"]]) test(`talk of cover makes nobody the patient: ${w.join(" << ")}`, () => { billed(ask(w, "800"), "$800", "above"); limitOnly(ask(w, "800", "ae", "Kofi Osei")); });
+
+// ---- Test engineer's review of PR 1449: what is said after the figure never moves the asker's bill to the son's card
+for (const after of ["Luckily Kofi was not injured.", "Kofi's surgery is next month.", "Kofi's appointment was cancelled.", "Kofi had an appointment, so I went alone.", "Kofi is a doctor.", "My son is a doctor there.", "My son was at the clinic for work.",
+  "Kofi had asthma as a child.", "Kofi has asthma, so he stayed home.", "Kofi is ill a lot, but this time it was me.", "Kofi had the flu last month; this is about my own visit.", "Kofi was admitted last year and it was free.", "Kofi's visit last year was free.", "Kofi was worried sick.",
+  "Kofi went to the doctor last year for the same thing.", "Kofi broke his arm last year.", "Kofi didn't fall.", "Kofi almost fell.", "Kofi fell asleep.", "Kofi fell behind at school.", "Kofi cut his hair.", "Kofi broke his phone.", "Kofi hurt his knee, but I was the patient.", "It was not for Kofi.", "Kofi broke his arm. That was last year.", "Kofi hurt his knee. I was the one seen, though.", "Kofi has a fever."]) {
+  for (const bill of ["I paid $800 at A&E.", "I paid $800."]) test(`never the son's: ${bill} ${after}`, () => limitOnly(ask([`${bill} ${after}`], "800", "ae", "Kofi Osei")));
+}
+for (const after of ["It was for Kofi.", "That was Kofi's bill.", "It was for my son.", "Kofi was the patient."]) test(`the son's: I paid $800 at A&E. ${after}`, () => { billed(ask([`I paid $800 at A&E. ${after}`], "800", "ae", "Kofi Osei"), "$800", "above"); limitOnly(ask([`I paid $800 at A&E. ${after}`], "800")); });
+
+for (const after of ["Luckily Kofi was not injured.", "Kofi's surgery is next month.", "Kofi's appointment was cancelled.", "Kofi had an appointment, so I went alone.", "Kofi is a doctor.", "My son was at the clinic for work.", "Kofi had asthma as a child.", "Kofi is ill a lot, but this time it was me.",
+  "Kofi had the flu last month; this is about my own visit.", "Kofi was admitted last year and it was free."]) test(`still the asker's: I paid $800 at A&E. ${after}`, () => billed(ask([`I paid $800 at A&E. ${after}`], "800"), "$800", "above"));
+for (const after of ["Kofi was not well.", "Kofi's fever was high.", "Kofi was admitted.", "Kofi wasn't hurt last time, but he was admitted now."]) test(`unclear, so not the asker's: I paid $800 at A&E. ${after}`, () => limitOnly(ask([`I paid $800 at A&E. ${after}`], "800")));
+test("I went and paid: a word on the son's asthma does not make it his", () => limitOnly(ask(["I went to A&E and paid $800. Kofi has asthma."], "800", "ae", "Kofi Osei")));
+
+// A remark on someone else's injury after the bill may be about another day: on neither card, unless the asker said it was theirs.
+for (const after of ["Kofi broke his arm.", "Kofi fell off his bike.", "My son cut his left hand yesterday.", "Kofi had a fever."]) {
+  test(`unclear, so on neither card: I paid $800 at A&E. ${after}`, () => { for (const who of ["Mira Osei", "Kofi Osei"]) limitOnly(ask([`I paid $800 at A&E. ${after}`], "800", "ae", who)); });
+  for (const own of ["I went to A&E with a fever.", "I went to A&E for my back.", "I went to A&E with chest pain."]) test(`the asker's own visit: ${own} I paid $800. ${after}`, () => { billed(ask([`${own} I paid $800. ${after}`], "800"), "$800", "above"); limitOnly(ask([`${own} I paid $800. ${after}`], "800", "ae", "Kofi Osei")); });
+}
+for (const q of ["I went to A&E for my son's fever. I paid $800.", "I went to A&E for my son fever. I paid $800.", "I went to A&E with my son with a fever. I paid $800."]) test(`not the asker's complaint: ${q}`, () => limitOnly(ask([q], "800")));
+
+test("a complaint said with the figure is the asker's", () => { billed(ask(["I paid $800 at A&E for my ankle."], "800"), "$800", "above"); limitOnly(ask(["I paid $800 at A&E for my ankle."], "800", "ae", "Kofi Osei")); });
+
+for (const visit of ["I went to A&E for my son's cough.", "I went to A&E for my son's rash.", "I went to A&E for my son's broken arm.", "I was at A&E for Kofi's stomach ache.", "I went to A&E for a check on Kofi.", "I went to A&E with a crying Kofi."]) test(`never the parent's: ${visit} I paid $800.`, () => limitOnly(ask([`${visit} I paid $800.`], "800")));
+for (const visit of ["I went to A&E while Kofi was at school.", "I went to A&E without Kofi.", "I went to A&E after Kofi's party."]) test(`still the asker's: ${visit} I paid $800.`, () => { billed(ask([`${visit} I paid $800.`], "800"), "$800", "above"); limitOnly(ask([`${visit} I paid $800.`], "800", "ae", "Kofi Osei")); });
+
+// "I went to A&E" says who the patient was only where the message names nobody else, on file or not, and nothing of theirs.
+for (const visit of ["I went to A&E because of my son's cough.", "I went to A&E; Kofi's cough was bad.", "I went to A&E. It was Kofi's cough.", "I went to A&E for my colleague's cough.", "I went to A&E for my boss's cough.", "I went to A&E for James' cough.", "I went to A&E with a friend.", "I went to A&E with a fever patient."]) test(`never the asker's: ${visit} I paid $800.`, () => limitOnly(ask([`${visit} I paid $800.`], "800")));
+for (const visit of ["I went to A&E.", "It's true, I went to A&E.", "I went to the doctor's, I was at A&E.", "My son was at school when I went to A&E.", "After dropping Kofi at school I went to A&E."]) test(`the asker's: ${visit} I paid $800.`, () => { billed(ask([`${visit} I paid $800.`], "800"), "$800", "above"); });
+
+for (const visit of ["Kofi was away, so I went to A&E alone.", "My son was asleep, so I went to A&E by taxi.", "Kofi had exams, so I went to A&E on my own.", "The kids were at school. I went to A&E.", "I went to A&E, Kofi stayed home."]) test(`he was elsewhere, so the asker's: ${visit} I paid $800.`, () => { billed(ask([`${visit} I paid $800.`], "800"), "$800", "above"); limitOnly(ask([`${visit} I paid $800.`], "800", "ae", "Kofi Osei")); });
+for (const visit of ["Kofi had a fever, so I went to A&E alone.", "Kofi was at school and fell, I went to A&E.", "Kofi had a fever. I went to A&E for the fever.", "Kofi was at home with a cough, I went to A&E."]) test(`not the asker's: ${visit} I paid $800.`, () => limitOnly(ask([`${visit} I paid $800.`], "800")));
+for (const q of ["I paid $800 at A&E for my cough and Kofi's fever.", "My son called an ambulance for me, but it was Kofi who needed it. I paid $800."]) test(`two people in it, so unclear: ${q}`, () => limitOnly(ask([q], "800")));
+
+for (const q of ["The clinic's queue was long. I paid $800 at A&E.", "A friend told me about this app. I paid $800 at A&E."]) test(`still the asker's: ${q}`, () => { billed(ask([q], "800"), "$800", "above"); limitOnly(ask([q], "800", "ae", "Kofi Osei")); });
+
+for (const visit of ["I went to A&E. Kofi was asleep the whole time.", "I went to A&E, Kofi was asleep and burning hot.", "I went to A&E. Kofi was away from school, coughing.", "I went to A&E by myself with Kofi.", "I went to A&E alone with Kofi.", "I went to A&E alone with a very tired Kofi.", "I went to A&E without Kofi's card.", "I went to A&E, Kofi was at home crying."]) test(`he may be the patient, so not the asker's: ${visit} I paid $800.`, () => limitOnly(ask([`${visit} I paid $800.`], "800")));
+for (const visit of ["I went to A&E while Kofi was asleep.", "Kofi was busy at work, so I went to A&E."]) test(`plainly elsewhere, so the asker's: ${visit} I paid $800.`, () => billed(ask([`${visit} I paid $800.`], "800"), "$800", "above"));
+
+// Going alone, or oneself, does not say who the patient was where someone else is named.
+for (const visit of ["I went to A&E on my own to pick up Kofi, who had stitches.", "I went to A&E alone; Kofi was already there.", "I went to A&E alone for my son's cough.", "I went to A&E by myself for my son's cough.", "I went to A&E myself for my son's cough.", "I went to A&E myself to fetch Kofi.", "I went to A&E myself; Kofi was already there."]) test(`never the asker's: ${visit} I paid $800.`, () => limitOnly(ask([`${visit} I paid $800.`], "800")));
+for (const visit of ["I went to A&E alone.", "I went to A&E on my own with chest pain, Kofi drove.", "I went to A&E by myself.", "I took Kofi to school, then went to A&E myself."]) test(`the asker's: ${visit} I paid $800.`, () => billed(ask([`${visit} I paid $800.`], "800"), "$800", "above"));
+
+for (const visit of ["I took Kofi to A&E myself.", "I brought my son to A&E myself.", "I sent Kofi to A&E myself.", "My son fell and I drove to A&E myself."]) test(`the son's, though the asker went: ${visit} I paid $800.`, () => { limitOnly(ask([`${visit} I paid $800.`], "800")); billed(ask([`${visit} I paid $800.`], "800", "ae", "Kofi Osei"), "$800", "above"); });
+for (const visit of ["I took Kofi to school, then went to A&E myself.", "I dropped Kofi off and drove myself to A&E.", "Kofi had school so I went to A&E myself.", "I scalded myself making soup for Kofi."]) test(`the asker's: ${visit} I paid $800.`, () => { billed(ask([`${visit} I paid $800.`], "800"), "$800", "above"); limitOnly(ask([`${visit} I paid $800.`], "800", "ae", "Kofi Osei")); });
+
+test("he had dengue, and the asker went: not the asker's", () => limitOnly(ask(["My son had dengue and I went to A&E myself. I paid $800."], "800")));
 
 for (const f of failures) console.error(`FAIL ${f}`);
 console.log(`bill-given: ${passed} passed, ${failures.length} failed`);
