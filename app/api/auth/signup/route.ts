@@ -13,6 +13,7 @@ import { CONFIRM_EMAIL_MESSAGE, SIGNUP_CLOSED_MESSAGE, SignupClosedError } from 
 const INVITATION_NOT_FOR_EMAIL_MESSAGE = "This invitation was sent to a different email address, or it has expired. Use the address it was sent to, or ask the person who invited you for a new link.";
 
 /** Sign-up with an address that already has an account: what happened, then what to do. */
+const JUST_EMAILED_MESSAGE = "We\u2019ve just sent an email to this address. Check your inbox, or try again in a minute.";
 const ALREADY_REGISTERED_MESSAGE = "This email already has an account. Sign in instead, or reset your password if you have forgotten it.";
 
 export const runtime = "nodejs";
@@ -84,6 +85,9 @@ export async function POST(request: Request) {
     // Supabase's own message here (e.g. "User already registered") describes
     // only THIS attempt's outcome, not a separate lookup -- it doesn't leak
     // anything an attacker couldn't already infer from the attempt itself.
+    // Pressed again within a minute of the first email (its answer may have been lost on the way back): the auth service
+    // says only "For security purposes, you can only request this after 29 seconds", never that an email is waiting.
+    if (/only request this after/i.test(error.message)) return NextResponse.json({ error: JUST_EMAILED_MESSAGE }, { status: 429 });
     // Said in the household's words, with the next step (docs/copy.md), instead of the auth service's "User already registered".
     const message = /already (?:been )?(?:registered|exists)/i.test(error.message) ? ALREADY_REGISTERED_MESSAGE : error.message;
     return NextResponse.json({ error: message }, { status: error.status && error.status < 500 ? error.status : 400 });

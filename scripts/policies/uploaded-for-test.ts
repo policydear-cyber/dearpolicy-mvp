@@ -26,6 +26,13 @@ t("Documents: the nobody-yet line names the upload choice and has a one-tap appl
   assert.match(page, /uploaded for \{chosen\.display_name\}/);
   assert.match(page, /\{!readOnly && chosen && <button[^>]*onClick=\{\(\) => toggle\(chosen\)\}>Apply to \{chosen\.display_name\}<\/button>\}/);
 });
+t("Documents: a card that could not be read says whom it was uploaded for, never while it is read or once linked (TE2 round 152 #1)", () => {
+  const page = readFileSync("app/policies/page.tsx", "utf8");
+  assert.match(page, /\{!processing && policy\.processing_status === "failed" && uploadedForName\(policy, family\) && <p[^>]*data-testid="document-uploaded-for"><b>Uploaded for<\/b> \{uploadedForName\(policy, family\)\}<\/p>\}/);
+  assert.equal(uploadedForName({ upload_choice: "e", linked_people: [] }, family), "Ethan Wong");
+  assert.equal(uploadedForName({ upload_choice: "e", linked_people: [{ id: "k" }] }, family), null);
+  assert.equal(uploadedForName({ upload_choice: null, linked_people: [] }, family), null);
+});
 t("Home: the uploaded-for person is listed first, as the primary button", () => {
   const home = readFileSync("app/page.tsx", "utf8");
   assert.match(home, /const people=chosen\?\[chosen,\.\.\.data\.family\.filter\(m=>m\.id!==chosen\.id\)\]:data\.family;/);

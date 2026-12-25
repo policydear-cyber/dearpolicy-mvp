@@ -5,6 +5,7 @@ import { customerMessage } from "@/components/customer-text";
 import { getTurnstileToken } from "@/lib/security/turnstile-client";
 import { safeInviteNext } from "@/lib/auth/invite-return";
 import { HOUSEHOLD_CURRENCIES, HOUSEHOLD_CURRENCY_LABELS, NO_HOUSEHOLD_CURRENCY } from "@/lib/documents/household-currency-options";
+import { EMAILED_LINK_TIMEOUT_MS, send } from "@/components/customer-fetch";
 
 /** Shown above the form while sign-up is invite-only (DEARPOLICY_SIGNUP_MODE=invite, read by app/signup/page.tsx). */
 export const INVITE_ONLY_NOTE = "DearPolicy is open by invitation only at the moment. Use the email address your invitation was sent to.";
@@ -53,15 +54,19 @@ export default function SignupForm({ inviteOnly = false, footer = null, invitedN
         setError("We couldn't run the safety check. Refresh the page and try again.");
         return;
       }
-      const response = await fetch("/api/auth/signup", {
+      const response = await send("/api/auth/signup", {
         method: "POST",
+        timeoutMs: EMAILED_LINK_TIMEOUT_MS,
         headers: { "content-type": "application/json" },
         // An invited person is shown no household name or currency field, so both go empty; the route checks the invitation.
         body: JSON.stringify({ email, password, householdName, currency, ...(inviteNext ? { next: inviteNext } : {}), ...(turnstileToken ? { turnstileToken } : {}) }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
-        setError(customerMessage(data.error, "We couldn't create your account. Please try again."));
+        // Given up waiting (504): the account may well have been made and its email sent, so the inbox comes first.
+        setError(data.noConnection === true && response.status === 504
+          ? "We didn\u2019t hear back. Check your email for a link before trying again."
+          : customerMessage(data.error, "We couldn't create your account. Please try again."));
         setInvitationRefused(data.reasonCode === "INVITATION_NOT_FOR_EMAIL");
         return;
       }

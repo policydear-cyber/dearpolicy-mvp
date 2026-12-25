@@ -54,3 +54,18 @@ test("owner: the failed card keeps its next step and button", async ({ page }) =
   await expect(card.locator(".row-error-actions button").first()).toBeVisible();
   await expect(card).not.toContainText("Only the household owner");
 });
+
+test("two locked PDFs read alike: each card says whom it was uploaded for, for the owner and a member (TE2 round 152 #1)", async ({ page }) => {
+  const LOCKED = "This PDF is password protected and was uploaded without its password.";
+  for (const role of ["owner", "member"] as const) {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await mock(page, role);
+    await page.route("**/api/family", (route) => json(route, { family: [...family, { id: "m2", display_name: "Bea Tan", relationship: "spouse", policy_count: 0 }] }));
+    await page.route("**/api/policies", (route) => json(route, { documentSafetyMode: "malware_scan", policies: [{ ...doc("one", LOCKED), upload_choice: "m1" }, { ...doc("two", LOCKED), upload_choice: "m2" }, { ...doc("three", NO_TEXT), upload_choice: null }] }));
+    await page.setViewportSize({ width: 320, height: 800 });
+    await page.goto("/policies");
+    await expect(page.locator('[data-policy-id="one"]').getByTestId("document-uploaded-for")).toHaveText("Uploaded for Alex Tan");
+    await expect(page.locator('[data-policy-id="two"]').getByTestId("document-uploaded-for")).toHaveText("Uploaded for Bea Tan");
+    await expect(page.locator('[data-policy-id="three"]').getByTestId("document-uploaded-for")).toHaveCount(0);
+  }
+});
