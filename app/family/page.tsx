@@ -71,6 +71,7 @@ export default function FamilyPage() {
   const [sexField, setSexField] = useState(false);
   /** The family list (and whether a sex can be saved) has loaded: until then the form can't know which fields it needs. */
   const [loaded, setLoaded] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   /** The list really came back (an error answer leaves the people unknown, so nothing may be said about who is on file). */
   const [listKnown, setListKnown] = useState(false);
   const [status, setStatus] = useState("");
@@ -92,15 +93,20 @@ export default function FamilyPage() {
   const unanswered = useRef<{ name: string; dob: string; ids: string[] } | null>(null);
 
   async function refresh() {
-    const data = await fetch("/api/family").then((r) => r.json());
-    const members: Member[] = data.family ?? [];
+    const response = await fetch("/api/family");
+    const data = await response.json();
+    // An answer that is not the list (a server error, a sign-in that ended) is not an empty family: read as one, a
+    // household with people on file saw none and a live Add form, which invites adding everyone again (Critic, PR 1420).
+    if (!response.ok || !Array.isArray(data.family)) throw new Error("family list not loaded");
+    const members: Member[] = data.family;
     setFamily(members);
     setSexField(data.profile?.sexField === true);
     setListKnown(Array.isArray(data.family));
     setLoaded(true);
     setBaseline(Object.fromEntries(members.map((m) => [m.id, m])));
   }
-  useEffect(() => { void refresh(); }, []);
+  // The first read can fail (no connection): the page said nothing and the Add button stayed off for good.
+  useEffect(() => { void refresh().catch(() => setLoadFailed(true)); }, []);
 
   async function add(event: FormEvent) {
     event.preventDefault();
@@ -116,7 +122,7 @@ export default function FamilyPage() {
     if (dob > todayIso()) return setStatus("A date of birth can't be in the future.");
     if (dob < "1900-01-01") return setStatus("Check the year of that date of birth.");
     const wasFirst = listKnown && family.length === 0;
-    const added = async () => { unanswered.current = null; setName(""); setDob(""); setPreferred(""); setSex(""); setRelationship(""); setNewTried(false); setStatusIsError(false); setStatus("Family member added."); setFirstAdded(wasFirst); await refresh(); };
+    const added = async () => { unanswered.current = null; setName(""); setDob(""); setPreferred(""); setSex(""); setRelationship(""); setNewTried(false); setStatusIsError(false); setStatus("Family member added."); setFirstAdded(wasFirst); await refresh().catch(() => {}); };
     // The last Add got no answer. It may still have reached the server (only the answer was lost), and sending it again
     // would add the same person twice, with documents then linked to one or the other. So the list is read first: if
     // the person is there, they were added; if the list cannot be read either, nothing is sent (Test engineer, PR 1409).
@@ -131,7 +137,7 @@ export default function FamilyPage() {
         // sent: saying "added" for someone who was never sent would be untrue (Critic, PR 1409).
         if (before.name === name.trim() && before.dob === dob) return added();
         unanswered.current = null;
-        await refresh();
+        await refresh().catch(() => {});
       }
     }
     const response = await send("/api/family", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ displayName: name, relationship, dateOfBirth: dob, preferredName: preferred.trim(), ...(sexField ? { sex } : {}) }) });
@@ -160,7 +166,7 @@ export default function FamilyPage() {
     setStatusIsError(!response.ok);
     if (response.ok) { setEditing(null); setEditTried((t) => ({ ...t, [member.id]: false })); }
     setStatus(response.ok ? `Saved ${member.display_name}.` : (customerMessage(payload.error, "Your changes couldn't be saved. Try again in a moment.")));
-    if (response.ok) await refresh();
+    if (response.ok) await refresh().catch(() => {});
   }
 
   // A freshly-added or untouched profile has nothing to save -- showing an
@@ -186,7 +192,7 @@ export default function FamilyPage() {
     const payload = await response.json().catch(() => ({}));
     setStatusIsError(!response.ok);
     setStatus(response.ok ? `Removed ${member.display_name}.` : (customerMessage(payload.error, "This family member couldn't be removed. Try again in a moment.")));
-    if (response.ok) await refresh();
+    if (response.ok) await refresh().catch(() => {});
   }
 
   /** Which add-form fields are empty, by field id, in screen order. */
@@ -209,6 +215,10 @@ export default function FamilyPage() {
       <div className="section-heading"><div><h2>Your family</h2><p data-testid="family-intro">The people your policies cover.{canManage===true?<> Use each person&rsquo;s full name as their documents print it, so DearPolicy can match each document to them.</>:null}</p></div></div>
 
       <section className="section">
+        {/* On a slow connection the list takes a few seconds: a household with people on file saw none, and nothing
+            said why (slow-connection walk, 25 Dec). */}
+        {!loaded && !loadFailed && <div className="empty-card" role="status" data-testid="family-loading">Loading your family…</div>}
+        {!loaded && loadFailed && <div className="alert error" role="alert" data-testid="family-load-failed"><strong>Your family couldn&rsquo;t be loaded.</strong><span> Refresh the page in a moment.</span></div>}
         <div className="profile-list">
           {family.map((member, i) => (
             <div className="profile-card" key={member.id} data-testid="profile-card" data-person={i % 4}>
