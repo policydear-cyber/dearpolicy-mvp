@@ -218,7 +218,14 @@ async function main() {
   await test("T5 a field too small to show, a field shown in another form than stored, and a line break in a one-line box (TE on #1361 F5, F7, F9)", () => {
     const w = (extra: Record<string, unknown>) => ({ subtype: "Widget", fieldType: "Tx", fieldValue: "S$999,010", rect: [100, 500, 300, 518], ...extra });
     assert.deepEqual(formFieldItems([w({ rect: [100, 500, 100, 500] }), w({ rect: [100, 500, 101, 518] }), w({ rect: [100, 500, 300, 502] })]), []);
-    assert.deepEqual(formFieldItems([w({ fieldValue: "0.05", actions: { Format: ["AFPercent_Format(2, 0);"] } }), w({ actions: { Format: ["event.value = util.printf('%d', 3);"] } })]), [], "a percent format or an unknown script shows something else");
+    assert.deepEqual(formFieldItems([w({ fieldValue: "about 5", actions: { Format: ["AFPercent_Format(2, 0);"] } }), w({ actions: { Format: ["event.value = util.printf('%d', 3);"] } })]), [], "an unknown script, or a percent format over words, shows something this cannot work out");
+    const percent = (fieldValue: string, script: string) => formFieldItems([w({ fieldValue, actions: { Format: [script] } })]).map((i) => i.text);
+    assert.deepEqual(percent("0.05", "AFPercent_Format(2, 0);"), ["5.00%"], "a percent format shows the figure times a hundred, never the stored 0.05");
+    assert.deepEqual(percent("0.075", "AFPercent_Format(1, 2);"), ["7,5%"]);
+    // PDF.js lists a date's typing check beside its format; the check shows nothing of its own.
+    for (const [value, scripts] of [["01/03/2026", ['AFDate_FormatEx("dd/mm/yyyy");', 'AFDate_KeystrokeEx("dd/mm/yyyy");']], ["1 Mar 2026", ["AFDate_Format(5);", "AFDate_Keystroke(5);"]], ["14:30", ["AFTime_Format(0);", "AFTime_Keystroke(0);"]]] as [string, string[]][])
+      assert.deepEqual(formFieldItems([w({ fieldValue: value, actions: { Format: scripts } })]).map((i) => i.text), [value], scripts[0]);
+    assert.deepEqual(formFieldItems([w({ actions: { Format: ['AFDate_KeystrokeEx("dd/mm/yyyy");', "event.value = other();"] } })]), [], "a script of the form's own beside it is still unknown");
     // A number, date or fixed-shape format prints the same figure; most forms put one on every amount (TE on #1361 R3).
     const shown = (fieldValue: string, script: string) => formFieldItems([w({ fieldValue, actions: { Format: [script], Keystroke: ["x"] } })]).map((i) => i.text);
     assert.deepEqual(shown("250000", 'AFNumber_Format(2, 0, 0, 0, "S$", true);'), ["S$250,000.00"]);
@@ -232,6 +239,20 @@ async function main() {
     assert.equal(formFieldItems([w({ actions: { Keystroke: ["x"] } }), w({ actions: {} }), w({ actions: null })]).length, 3, "a field with no other shown form is read");
     assert.deepEqual(formFieldItems([w({ fieldValue: "Tan Ah Kow\nSum Assured: S$9,999,999" })]).map((i) => i.text), ["Tan Ah Kow Sum Assured: S$9,999,999"]);
     assert.deepEqual(formFieldItems([w({ fieldValue: "12 Linden Crescent\nUnit 04-18", multiLine: true, rect: [100, 480, 300, 524] })]).map((i) => i.text), ["12 Linden Crescent", "Unit 04-18"]);
+  });
+  await test("F12 a form as Acrobat makes it: dates with a typing check, and a percent field, are read beside their labels", async () => {
+    const { PDFDocument, PDFName, PDFString, StandardFonts } = await import("pdf-lib");
+    const doc = await PDFDocument.create(), page = doc.addPage([600, 800]), font = await doc.embedFont(StandardFonts.Helvetica), form = doc.getForm();
+    page.drawText("Certificate of insurance, Northshore Mutual (made up)", { x: 40, y: 760, size: 12, font });
+    ([["Start date", "01/03/2026", 'AFDate_FormatEx("dd/mm/yyyy");', 'AFDate_KeystrokeEx("dd/mm/yyyy");'], ["End date", "1 Mar 2036", "AFDate_Format(5);", "AFDate_Keystroke(5);"], ["Co-insurance", "0.1", "AFPercent_Format(0, 0);", "AFPercent_Keystroke(0, 0);"]] as const).forEach(([label, value, shows, checks], n) => {
+      const y = 700 - n * 30, field = form.createTextField(`f${n}`), js = (code: string) => doc.context.obj({ S: "JavaScript", JS: PDFString.of(code) });
+      page.drawText(label, { x: 40, y, size: 11, font });
+      field.setText(value);
+      field.addToPage(page, { x: 250, y: y - 4, width: 200, height: 18, font });
+      field.acroField.dict.set(PDFName.of("AA"), doc.context.obj({ F: js(shows), K: js(checks) }));
+    });
+    const text = (await extractPdfPages(await doc.save()))[0].text;
+    for (const line of ["Start date\t01/03/2026", "End date\t1 Mar 2036", "Co-insurance\t10%"]) assert.ok(text.includes(line), text);
   });
   await test("F8 the field reader alone: only shown, filled text and drop-down fields; bad shapes are skipped", () => {
     const w = (extra: Record<string, unknown>) => ({ subtype: "Widget", fieldType: "Tx", fieldValue: "S$10,000", rect: [100, 500, 300, 518], ...extra });

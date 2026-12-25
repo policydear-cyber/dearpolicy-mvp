@@ -123,6 +123,35 @@ test("C13 blocks side by side, each label above its value: every value stays in 
   ];
   assert.deepEqual(lines(rows, xs), ["Insured name Aaron Lim\tInsured name Bella Koh\tInsured name Chandra Raj", "Sum assured S$100,000\tSum assured S$200,000\tSum assured S$300,000"]);
 });
+const GRID = [60, 200, 330, 440];
+const details = (n: number): Row[] => [["Policy No", "HX-22-B", "Plan", "Gold"], ["Life assured", "Mei Okafor", "Smoker", "No"], ["Issue date", "1 Jan 2026", "Expiry date", "1 Jan 2046"]].slice(0, n).map((cells, k) => ({ y: 760 - k * 18, cells }));
+test("C14 a table set close under a wider grid of details keeps its rows, with or without printed signs", () => {
+  for (const n of [1, 2, 3]) for (const a of ["RM", "", "S$"]) {
+    const y = 760 - n * 18 - 10, body: Row[] = [["Benefit", "Plan A", "Plan B", null], ["Dental", `${a}500`, `${a}900`, null], ["Surgery", `${a}60,000`, `${a}80,000`, null]].map((cells, k) => ({ y: y - k * 18, cells }));
+    const title: Row = { y: 790, cells: ["Certificate of insurance for the household named below, issued by Kestrel Mutual (a made-up insurer), 2026", null, null, null] };
+    assert.deepEqual(lines([title, ...details(n), ...body], GRID).slice(-3), ["Benefit\tPlan A\tPlan B", `Dental\t${a}500\t${a}900`, `Surgery\t${a}60,000\t${a}80,000`], `${n} detail rows, "${a}"`);
+  }
+});
+test("C15 a list of payments set close under a plan table keeps its rows", () => {
+  const rows: Row[] = [{ y: 700, cells: ["Benefit", "Plan A", "Plan B"] }, { y: 682, cells: ["Dental", "500", "900"] }, { y: 664, cells: ["Surgery", "60,000", "80,000"] },
+    { y: 636, cells: ["Due date", "Amount paid", null] }, { y: 618, cells: ["1 Jan 2026", "420.00", null] }, { y: 600, cells: ["1 Feb 2026", "420.00", null] }];
+  assert.deepEqual(lines(rows).slice(-3), ["Due date\tAmount paid", "1 Jan 2026\t420.00", "1 Feb 2026\t420.00"]);
+});
+test("C16 in a block of wrapped rows, a wrapped name, limit or currency is still joined to its row", () => {
+  const wrapped = (above: (string | null)[], under: (string | null)[]): Row[] => [{ y: 720, cells: ["Benefit", "Limit", "Notes", "Section"] }, { y: 700, cells: above }, { y: 690, cells: under }, { y: 670, cells: ["Dental", "S$500", "Yearly", "2"] }];
+  for (const [above, under, want] of [
+    [["Accidental death", "SGD", null, null], ["Benefit", "100,000", null, null], "Accidental death Benefit\tSGD 100,000"],
+    [["Room and board", "S$300 per day up to", null, null], ["Ward", "120 days", null, null], "Room and board Ward\tS$300 per day up to 120 days"],
+    [["Daily income while", "S$100", null, null], ["in hospital", "120 days", null, null], "Daily income while in hospital\tS$100 120 days"],
+  ] as const) assert.ok(lines(wrapped([...above], [...under]), GRID).some((line) => line.startsWith(want)), `${want}\n${lines(wrapped([...above], [...under]), GRID).join("\n")}`);
+});
+test("C17 a row whose value is not finished goes on in the line under it (Critic 2)", () => {
+  for (const [value, name, under] of [["Not exceeding", "Benefit", "100,000"], ["Maximum:", "Benefit", "S$100,000"], ["Aggregate", "Benefit", "100,000"], ["Singapore dollars", "Benefit", "100,000"], ["S$100,000 /", "Benefit", "S$100,000"],
+    ["S$50,000 -", "Benefit", "S$100,000"], ["S$1,000 x", "Benefit", "12"], ["S$300 per day, maximum", "Ward", "S$3,000"]]) {
+    const rows: Row[] = [{ y: 720, cells: ["Benefit", "Limit", "Notes", "Section"] }, { y: 700, cells: ["Accidental death", value, null, null] }, { y: 690, cells: [name, under, null, null] }, { y: 670, cells: ["Dental", "S$500", "Yearly", "2"] }];
+    assert.ok(lines(rows, GRID).some((line) => line.startsWith(`Accidental death ${name}\t${value} ${under}`)), `${value}\n${lines(rows, GRID).join("\n")}`);
+  }
+});
 
 console.log(`close-set tables: ${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);
