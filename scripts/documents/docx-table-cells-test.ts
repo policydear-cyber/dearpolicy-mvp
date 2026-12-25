@@ -102,6 +102,15 @@ async function main() {
     // The next table's columns are its own.
     assert.deepEqual(lines(tbl(tr("Benefit", "Plan A", "Plan B")) + tbl(tr("Cover", "Sum insured", "Premium"), tr("Death", span("S$9,000", 2)))).slice(1), ["Cover\tSum insured\tPremium", "Death\tS$9,000"]);
   });
+  await test("M7 a row that adds the plans up is not each plan's amount, and a new heading row ends the plan headings (Critic 2 on #1443)", () => {
+    const under = (...row: string[]) => lines(tbl(tr("Benefit", "Basic", "Enhanced"), tr("Death", "S$10,000", "S$20,000"), tr(...row))).slice(2);
+    assert.deepEqual(under("Total sum assured", span("S$30,000", 2)), ["Total sum assured\tS$30,000"]);
+    assert.deepEqual(under("Total premium", span("S$500", 2)), ["Total premium\tS$500"]);
+    for (const shared of ["Total and permanent disability", "Total disablement", "Total annual limit"]) assert.deepEqual(under(shared, span("S$9,000", 2)), [`${shared}\tS$9,000\tS$9,000`]);
+    for (const heading of [["Cover", "Sum insured", "Premium"], ["Name", "Wei Tan", "Mei Tan"]]) {
+      assert.deepEqual(lines(tbl(tr("Benefit", "Plan A", "Plan B"), tr("Dental", span("S$500", 2)), tr(...heading), tr("Death", span("S$9,000", 2)))).slice(1), ["Dental\tS$500\tS$500", heading.join("\t"), "Death\tS$9,000"]);
+    }
+  });
   await test("M6 a row that starts under a later column keeps its amounts under their own headings", () => {
     const row = `<w:tr><w:trPr><w:gridBefore w:val="1"/></w:trPr>${tc("S$1,000", "")}${tc("S$2,000", "")}</w:tr>`;
     assert.equal(lines(tbl(tr("Benefit", "Plan A", "Plan B"), tr("Death", "S$10,000", "S$20,000"), row))[2], "\tS$1,000\tS$2,000");

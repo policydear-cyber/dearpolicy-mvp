@@ -475,11 +475,18 @@ export function docxMarginLines(xml: string, styles?: DocxStyles): string[] {
 const TIER_WORD = "(?:bronze|silver|gold|platinum|diamond|basic|standard|classic|essential|enhanced|premier|deluxe|elite|executive)";
 const PLAN_COLUMN = new RegExp(`^(?:(?:plan|option|tier|class|level|package)\\s+(?:[a-z]\\d?|\\d{1,4}|[ivx]{1,4}|${TIER_WORD})|${TIER_WORD}(?:\\s+(?:plan|option|tier|package))?)$`, "i");
 
+/** A row that adds the plans up ("Total premium", "Total sum assured", "Total"): its merged amount is all of them together,
+ * not each one's. "Total and permanent disability" and "Total annual limit" are benefits. */
+const ADDS_UP = /\btotals?\b(?!\s+(?:and|&|or|permanent|loss|disab\w*|paralysis|blindness|deafness|incapacity|knee|hip|(?:[\w-]+\s+){0,2}limits?)\b)/i;
+/** A later row that heads its columns with facts, not plans, ends the plan headings above it. */
+const FACT_COLUMN = /^(?:sums?\s+(?:insured|assured)|(?:(?:annual|yearly|monthly|total)\s+)?premiums?|limits?|amounts?|excess|deductibles?|waiting\s+periods?|date\s+of\s+birth)$/i;
+
 /** The slots of one Word table row, with a value merged across plan columns given to each plan it covers. The page prints
  * "Dental | S$500 | S$900" with the S$500 cell lying under both Plan A and Plan B: kept in the first slot only, Plan B
  * lost a benefit it has. Only a short value is repeated, never the row's own label, and only where every column it
  * covers is headed by a plan's name: across "Sum insured | Premium", or two people, one amount is not each column's. */
 function sharedByPlans(cells: string[], spans: number[], headings: string[]) {
+  if (ADDS_UP.test(cells[0] ?? "")) return cells;
   return cells.map((cell, at) => {
     const from = spans[at];
     if (cell || from === at || from === 0 || !cells[from] || cells[from].length > 60) return cell;
@@ -662,6 +669,7 @@ function docxBodyLines(xml: string, styles?: DocxStyles): DocxBody {
         if (tableDepth !== 1) break;
         if (open) { cells = []; spans = []; break; }
         if (cells.slice(1).filter((name) => PLAN_COLUMN.test(name)).length >= 2) planHeadings = cells;
+        else if (cells.slice(1).some((name) => FACT_COLUMN.test(name)) || /^names?$/i.test(cells[0] ?? "")) planHeadings = [];
         else cells = sharedByPlans(cells, spans, planHeadings);
         emit(cells.join("\t").replace(/\t+$/, ""));
         break;
