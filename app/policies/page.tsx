@@ -81,6 +81,8 @@ type Policy = {
   processing_stalled?: boolean;
   linked_people: LinkedPerson[];
   detected_people: DetectedPerson[];
+  /** What an insurer's letter on file says about a changed name (lib/family/name-change.ts). */
+  name_changes?: { name: string; memberId: string; memberName: string; line: string }[];
   named_on_pages?: { id: string; before: string }[];
   /** Printed names the household marked "Not in my family" on it (GET /api/policies); optional from an older server. */
   dismissed_names?: string[];
@@ -848,6 +850,8 @@ export default function PoliciesPage() {
               <label htmlFor={`who-${policy.id}-${person.name}`}>&ldquo;{person.name}&rdquo; is named in it. Who is this?</label>
               {/* An initial ("Mr S. Nkosi") that fits one person only is offered, never linked on its own (TE2 round 71 #4). */}
               {(() => { const suggested = initialSuggestion(person.name, family, namedOnDocument(policy, family)); return suggested ? <button type="button" className="button secondary" data-testid="initial-suggestion" onClick={() => void linkPerson(policy.id, person.name, suggested.id)}>It&rsquo;s {suggested.display_name}</button> : null; })()}
+              {/* The insurer's own letter says this name was changed: quoted, with that person offered, never linked on its own (TE2 round 177 #1). */}
+              {(policy.name_changes ?? []).filter((c) => c.name === person.name).map((c) => <span key={c.memberId} data-testid="name-change" style={{ gridColumn: "1 / -1" }}><small>{c.line}</small> <button type="button" className="button secondary" onClick={() => void linkPerson(policy.id, person.name, c.memberId)}>It&rsquo;s {c.memberName}</button></span>)}
               <select id={`who-${policy.id}-${person.name}`} defaultValue="" onChange={(e) => { const select = e.target; if (select.value === "__not_family") void markNotFamily(policy.id, person.name).then((taken) => { if (!taken) select.value = ""; }); else if (select.value) void linkPerson(policy.id, person.name, select.value); }}><option value="">Choose a family member…</option>{family.map((m) => <option key={m.id} value={m.id}>{m.display_name}</option>)}<option value="__not_family">Not in my family</option></select>
             </div>)}<small className="muted">Until you choose, nothing in it is used for that person.</small></div>}
           </> : !processing && policy.processing_status === "ready" ? <CoversPicker policy={policy} family={family} planChoice={planChoice} readOnly={!canManage} onSave={(a) => saveCoverage(policy, a)} referenceLinks={referenceLinks.map((p) => p.name)} /> : null}

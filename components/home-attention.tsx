@@ -64,7 +64,7 @@ export function HomeAsk({ memberId, name, viewerIsPerson = false, kinds: held = 
 /** What needs the household on Home, under the cards: a document that couldn't be read, a name to confirm, a claim waiting
  * on them. Nothing when nothing needs them (DC 16 Nov: Home only shows what matters). Built only from GET /api/policies and
  * GET /api/claims, the same data the Documents and Claims pages show. */
-export function HomeAttention({ memberId, family = [] }: { memberId?: string; family?: { id: string; policy_count: number; display_name?: string }[] } = {}) {
+export function HomeAttention({ memberId, family = [], askedAbove = [] }: { memberId?: string; family?: { id: string; policy_count: number; display_name?: string }[]; askedAbove?: string[] } = {}) {
   const canManage = useCanManageHousehold();
   const [policies, setPolicies] = useState<Policy[] | null>(null);
   const [claims, setClaims] = useState<Claim[] | null>(null);
@@ -106,7 +106,8 @@ export function HomeAttention({ memberId, family = [] }: { memberId?: string; fa
       : failed.length === 1
       ? `Answers can’t use it until it is read. ${canManage ? "You can" : "The household owner can"} try again or upload a clearer copy.`
       : `Answers can’t use them until they are read. ${canManage ? "You can" : "The household owner can"} try again or upload clearer copies.` });
-  const names = (here ? all : []).filter((p) => p.personal_coverage_confirmed && p.processing_status === "ready")
+  // A document whose one printed name "Whose document is this?" already asks about, above, is not asked about twice (TE2 round 177 #2).
+  const names = (here ? all : []).filter((p) => !askedAbove.includes(p.id) && p.personal_coverage_confirmed && p.processing_status === "ready")
     .flatMap((p) => p.detected_people.filter((n) => !n.matchedFamilyMemberId && !notFamily.includes(`${p.id}:${n.name}`)).map((n) => ({ policy: p, name: n.name })));
   // Saying who a printed name is belongs to the household owner (components/household-role): not a member's to-do.
   if (names.length && canManage) items.push({ key: "names", tone: "info", href: `/policies#doc-${names[0].policy.id}`, action: "Confirm",

@@ -17,12 +17,13 @@ import { allFromMedisave, blockMoney, medisaveLine, personMedisaveLine, recordAm
 import { recordWhen, recordsNeedingStart, singaporeToday } from "@/lib/policies/record-when";
 import { shownInsurer } from "@/lib/policies/insurer-name";
 import { endPassedLine } from "@/lib/policies/premium-end-words";
+import { unlinkedPremiumLine } from "@/lib/policies/unlinked-premium-line";
 import { nextOnRows } from "@/lib/policies/next-premium-line";
 import { noteParts, partsWithoutTotal } from "@/lib/format/premium-note";
 import { ownedForOthersLines, sharedElsewhereHeadline, sharedWith, sharedWithLine } from "@/lib/policies/shared-premium-lines";
 
 type RecordRow = { id: string; family_member_name: string | null; covered_names?: string | null; insurer: string | null; product_name: string | null; policy_number: string | null; amount: string; currency: string; frequency: string | null; payment_date: string | null; period_start: string | null; starts_on?: string | null; notes: string | null };
-type Person = { id: string; display_name: string; relationship: string; premiums: CountedPremiums; notRead?: { count: number; locked: number }; read?: number; applications?: number; lapses?: string[] };
+type Person = { id: string; display_name: string; relationship: string; premiums: CountedPremiums; notRead?: { count: number; locked: number; failed?: number }; read?: number; applications?: number; lapses?: string[] };
 
 // A premium is shown in its record's currency only when the record states one; premiums in two currencies are never added.
 // A row's figures in one style: "S$250/mo · S$3,000 / year", never "S$250.00/mo · S$3,000" (TE2 round 132 #3).
@@ -88,12 +89,15 @@ function PersonPremiums({ person, step, people, unownedLocked }: { person: Perso
   const note=sharedHeadline&&p.elsewhereNote&&p.note?p.note.replace(p.elsewhereNote,"").trim()||null:p.note;
   // Every unread document of theirs waits only for its password: that is the step, not another upload (TE2 round 60 #3).
   const waitsForPassword=person.notRead&&person.notRead.locked>=person.notRead.count?personNotRead(person.display_name,person.notRead.count,person.notRead.locked,person.notRead.locked,step==="owner"):null;
+  // All they have on file could not be read: said beside the name, with where the next step is, not only "Upload a policy
+  // schedule" (TE2 round 179 #1). Documents gives each file's own step.
+  const couldNotRead=person.notRead&&!waitsForPassword&&!person.read&&(person.notRead.failed??0)>=person.notRead.count?personNotRead(person.display_name,person.notRead.count,person.notRead.failed??0,person.notRead.locked,step==="owner",true):null;
   const noteShown=!!note&&!(p.employerPaidLine&&!p.totals.length);
   // Nothing of theirs on file while a PDF uploaded for no one waits for its password: it may be theirs, as Home says (TE2 round 81 #4).
   const lockedUnowned=mayBeLockedUnowned(person)?lockedUnownedLine(person.display_name,unownedLocked,step==="owner"):null;
   // Their only papers that could print a premium are applications whose cover has not started: said once, no upload ask (TE2 round 121 #3).
   const applicationOnly=asksToUpload(p)&&!!person.applications&&!person.notRead?.count&&!p.reading;
-  const uploadRow=asksToUpload(p)&&!applicationOnly?(p.reading?<div className="empty-row" data-testid="premium-still-reading">{readingPremiumLine(person.display_name,p.reading)}</div>:lockedUnowned?<div className="empty-row" data-testid="premium-locked-unowned">{lockedUnowned.text} {lockedUnowned.step}{step==="owner"?<> <Link href="/policies" className="text-link">Open Documents</Link></>:null}</div>:waitsForPassword?<div className="empty-row" data-testid="premium-needs-password">{waitsForPassword.title} {waitsForPassword.step}</div>:<div className="empty-row" data-testid="no-premium-on-file">{step==="owner"?<>Upload a policy schedule, renewal notice or receipt on <Link href="/policies" className="text-link">Documents</Link>.</>:<>The household owner can upload a policy schedule, renewal notice or receipt.</>}</div>):null;
+  const uploadRow=asksToUpload(p)&&!applicationOnly?(p.reading?<div className="empty-row" data-testid="premium-still-reading">{readingPremiumLine(person.display_name,p.reading)}</div>:lockedUnowned?<div className="empty-row" data-testid="premium-locked-unowned">{lockedUnowned.text} {lockedUnowned.step}{step==="owner"?<> <Link href="/policies" className="text-link">Open Documents</Link></>:null}</div>:waitsForPassword?<div className="empty-row" data-testid="premium-needs-password">{waitsForPassword.title} {waitsForPassword.step}</div>:couldNotRead?<div className="empty-row" data-testid="premium-not-read">{couldNotRead.title}{step==="owner"?<> <Link href="/policies" className="text-link">Open Documents</Link></>:null}</div>:<div className="empty-row" data-testid="no-premium-on-file">{step==="owner"?<>Upload a policy schedule, renewal notice or receipt on <Link href="/policies" className="text-link">Documents</Link>.</>:<>The household owner can upload a policy schedule, renewal notice or receipt.</>}</div>):null;
   // A premium not received, with the day the policy ends without it, as Home says it (TE2 round 174 #2).
   const lapses=person.lapses?.map(line=><p className="note premium-cost-line" data-testid="premium-lapses" key={line}>{line}</p>);
   // Nothing of their own on file at all, but a premium under someone else prints them as its policy owner or payer: that
@@ -131,7 +135,7 @@ export default function RecordsPage() {
   const [records,setRecords] = useState<RecordRow[]|null>(null); const [failed,setFailed] = useState(false);
   // Several records of one policy (its yearly schedules) say their start, so last year's never reads as current (TE2 round 113 #1).
   const datedRecords = recordsNeedingStart(records ?? []);
-  const [people,setPeople] = useState<Person[]|null>(null); const [unownedLocked,setUnownedLocked] = useState(0); const [peopleFailed,setPeopleFailed] = useState(false);
+  const [people,setPeople] = useState<Person[]|null>(null); const [unownedLocked,setUnownedLocked] = useState(0); const [unlinked,setUnlinked] = useState<string[]>([]); const [peopleFailed,setPeopleFailed] = useState(false);
   // Only the household owner can add a document, so only a confirmed owner is told to upload one: a confirmed member is
   // told the owner can, and until the role is known the page says neither.
   const role = useHouseholdRole(), isOwner = role === "owner";
@@ -163,7 +167,7 @@ export default function RecordsPage() {
 
   // Nothing is said about payments until they have loaded: "No payments found yet" before the list arrives is wrong.
   useEffect(()=>{
-    void fetch("/api/premiums/summary",typeof AbortSignal!=="undefined"&&typeof AbortSignal.timeout==="function"?{signal:AbortSignal.timeout(20000)}:undefined).then((x)=>{ if(!x.ok) throw new Error(); return x.json(); }).then((r)=>{setPeople(r.people ?? []);setUnownedLocked(Number(r.unownedLocked)||0);}).catch(()=>setPeopleFailed(true));
+    void fetch("/api/premiums/summary",typeof AbortSignal!=="undefined"&&typeof AbortSignal.timeout==="function"?{signal:AbortSignal.timeout(20000)}:undefined).then((x)=>{ if(!x.ok) throw new Error(); return x.json(); }).then((r)=>{setPeople(r.people ?? []);setUnownedLocked(Number(r.unownedLocked)||0);setUnlinked(r.unlinked ?? []);}).catch(()=>setPeopleFailed(true));
     void fetch("/api/premiums").then((x)=>{ if(!x.ok) throw new Error(); return x.json(); }).then((r)=>setRecords(r.records ?? [])).catch(()=>setFailed(true));
   },[]);
 
@@ -187,6 +191,8 @@ export default function RecordsPage() {
         {isOwner&&unread!==undefined&&!unread&&!readDocs&&!readingDocs&&<Link href="/policies" className="button primary"><Icon name="upload"/>Upload a document</Link>}</div>}
       {/* Said once for the page, not under each person: what the household can do about a premium a total leaves out (Live tester 12 Dec: the notes gave no next step). */}
       {!allEmpty&&!!people?.length&&!!unread&&<p className="note" data-testid="premiums-unread-note">{unread===1?`One of ${isOwner?"your":"the household’s"} uploads`:`${unread} of ${isOwner?"your":"the household’s"} uploads`} {notReadWords(unread,counts?.locked??unread)}, so a premium in {unread===1?"it":"them"} isn’t counted here. {isOwner?<>Documents shows what to do for {unread===1?"it":"each one"}. <Link href="/policies" className="text-link">Open Documents</Link></>:<>The household owner can see what to do on Documents.</>}</p>}
+      {/* A policy linked to no one has its premium in no person's total: named here, with where to say whose it is (TE2 round 176 #5). */}
+      {!!unlinked.length&&<p className="note" data-testid="premiums-unlinked">{unlinkedPremiumLine(unlinked)} {isOwner?<>Say whose {unlinked.length===1?"it is":"they are"} on <Link href="/policies" className="text-link">Documents</Link>.</>:<>The household owner can say whose {unlinked.length===1?"it is":"they are"}.</>}</p>}
       {/* Not when every premium an upload can get counted already has its own "Upload a policy schedule…" row under its person:
           the same advice three times on one page (TE2 round 51 #3). */}
       {isOwner&&!allEmpty&&people?.some((person)=>person.premiums?.uploadCanHelp===true&&!asksToUpload(person.premiums))&&<p className="note" data-testid="left-out-next-step">To have a premium that is left out counted, upload a document that prints its amount and how often it is paid, such as the latest renewal notice or receipt, on <Link href="/policies" className="text-link">Documents</Link>.</p>}

@@ -6,6 +6,9 @@
  * A premium to pay by a date is the lapse warning's (lib/policies/lapse-warning.ts), not this.
  */
 import { PRINTED_DATE } from "@/lib/documents/letter-date";
+import { query } from "@/lib/db/client";
+import { nameWords } from "@/lib/family/name-words";
+import { activePredicate } from "@/lib/lifecycle/scopes";
 import { dayOf } from "@/lib/policies/policy-dates";
 import { lapseWarningTitle, maybeSameInsurer, noticesAbout } from "@/lib/policies/lapse-warning";
 import { normalizedIdentifier } from "@/lib/policies/document-name";
@@ -47,10 +50,10 @@ const REVIEWED = /\b(?:received|considered|completed|concluded|finished|followin
 
 /** "We need the final hospital bill before we can assess it. Please send it by 10/01/2027.": the paper is in one sentence and
  * the day in the next (TE2 round 174 #1). The first says it is needed and gives no day; the second only sends "it". */
-const NEEDED = /^we\s+(?:(?:will|still|also)\s+)*(?:need|require|are\s+(?:still\s+)?waiting\s+for|have\s+not\s+(?:yet\s+)?received)\s+(?:(?:to\s+(?:see|have|receive)|sight\s+of)\s+)?(?:your|the|an?|these|this|copies|proof|certified|original|completed|signed)\b/i;
+const NEEDED = /^we\s+(?:(?:will|still|also)\s+)*(?:need|require|are\s+(?:still\s+)?waiting\s+for|have\s+not\s+(?:yet\s+)?received)\s+(?:(?:to\s+(?:see|have|receive)|sight\s+of)\s+)?(?:your|the|an?|these|this|copies|two|three|four|\d|some|more|further|additional|proof|certified|original|completed|signed)\b/i;
 const SEND_IT = new RegExp(String.raw`^(?:(?:please|kindly)\s+(?:also\s+)?(?:send|submit|provide|return|upload|mail|e-?mail|forward|let\s+us\s+have)\s+(?:it|them|this|these|those)|you\s+(?:must|need\s+to|should)\s+(?:send|submit|provide|return|upload)\s+(?:it|them|this|these|those)|we\s+(?:need|must\s+(?:have|receive))\s+(?:it|them|this|these|those)|(?:it|they|this|these)\s+(?:must|should)\s+reach)(?:\s+(?:to\s+)?us)?\s+(?:by|before|on\s+or\s+before|(?:no|not)\s+later\s+than)\s+(?:the\s+)?${PRINTED_DATE}\.?$`, "i");
 /** What is asked for is a paper or details, not a payment. */
-const PAPER = /\b(?:certificates?|documents?|papers|forms?|reports?|receipts?|bills|(?:hospital|medical|clinic|dental|itemi[sz]ed|doctor['\u2019]?s?)\s+bill|invoices?|bank\s+(?:account\s+)?details|cop(?:y|ies)|proof|evidence|statements?|questionnaires?|(?:doctor['\u2019]?s?['\u2019]?|medical|functional|disability|new|updated|latest)\s+(?:assessments?|letters?|notes?)|summar(?:y|ies)|vouchers?|information|records|passport)\b/i;
+const PAPER = /\b(?:certificates?|documents?|papers|forms?|reports?|receipts?|bills|(?:hospital|medical|clinic|dental|itemi[sz]ed|doctor['\u2019]?s?)\s+bill|bill\s+from\s+(?:the|your)\s+(?:hospital|clinic|doctor|dentist|surgeon)|invoices?|bank\s+(?:account\s+)?details|cop(?:y|ies)|proof|evidence|statements?|questionnaires?|(?:doctor['\u2019]?s?['\u2019]?|medical|functional|disability|new|updated|latest)\s+(?:assessments?|letters?|notes?)|summar(?:y|ies)|vouchers?|information|records|passport)\b/i;
 /** An offer, a rule or a payment, not something this household was asked to send. */
 const NOT_THIS = /\b(?:if|unless|in\s+case|should\s+you|whether|wish|would\s+like|want\s+to|prefer|optional|survey|feedback|premiums?|pay(?:ment)?s?|outstanding\s+(?:amount|balance|sum)|giro|example|e\.g\.|sample|specimen|illustrat\w*|discounts?|promotion\w*|prize|win|enjoy|switch|upgrade|renewal|opt[\s-]?(?:out|in)|for\s+an?\s+(?:full\s+)?refund|free[\s-]look|cooling[\s-]off|nominat\w*|cancel\w*|accountant|tax|any\s+claims?|claims\s+(?:for|arising|made)|all\s+claims?|do\s+not|no\s+longer|not\s+need)\b|\bto\s+(?:your|the|a)\s+(?:doctor|clinic|employer|agent|bank)\b/i;
 /** Why it is asked for: "to keep the payments going" is the benefit's, never a payment the household owes (TE2 round 165 #6). */
@@ -65,8 +68,9 @@ const BY = new RegExp(String.raw`\b(?:by|before|on\s+or\s+before|(?:no|not)\s+la
 /** A later letter about the same policy shows the papers came or the claim was decided. */
 const ANSWERED = /\bwe\s+(?:have\s+)?(?:now\s+)?received\s+(?:all\s+)?(?:your|the)\s+(?:claim\s+)?(?:documents|papers|death\s+certificate|(?:claim\s+)?forms?)\b|\bno\s+further\s+(?:documents|papers|information)\b|\bclaim\s+(?:has\s+(?:now\s+)?been|is|was)\s+(?:now\s+)?(?:approved|accepted|settled|paid|declined|rejected|closed)\b|\bwe\s+(?:have\s+)?(?:now\s+)?(?:approved|accepted|settled|paid|declined|rejected)\s+(?:your|the|this)\s+(?:\w+\s+){0,2}claim\b|\bwe\s+(?:have\s+)?paid\s+(?:you\s+)?(?:[A-Z]{0,3}\$|[A-Z]{3}\s?)\d(?!.*\b(?:bonus|dividend|refund|interest|premium|coupon)\b)/i;
 /** "We have received your hospital bill.": one paper. It answers only a request for that paper, never one for another ("medical
- * report"), nor the rest of a list, whose day still stands (Critic). */
-const ONE_RECEIVED = /\bwe\s+(?:have\s+)?(?:now\s+)?received\s+(?:your|the)\s+((?:[\w-]+\s+){0,3}(?:bills?|invoices?|summary|reports?)\b[^.;]*)/i;
+ * report"), nor the rest of a list, whose day still stands (Critic). Thanks for a query, a claim or patience about a bill is no word that
+ * the bill came, and an interim bill is not the final one. */
+const ONE_RECEIVED = /\b(?:we\s+(?:have\s+)?(?:now\s+)?received|thank\s+you\s+for(?:\s+sending(?:\s+us)?)?)\s+(?:your|the)\s+((?:(?!(?:for|about|regarding|concerning|on|over|with|interim|provisional|estimated|draft|partial)\b)[\w-]+\s+){0,3}(?:bills?|invoices?|summary|reports?)\b(?!\s+(?:claim|quer(?:y|ies)|enquir(?:y|ies)|request|question)s?\b)[^.;]*)/i;
 const PAPER_NAMED = /(?:\b([\w-]+)\s+)?\b(certificate|document|paper|form|report|receipt|bill|invoice|detail|proof|evidence|statement|questionnaire|assessment|letter|note|summar(?=y|ies)|voucher|information|record|passport)(?:s|y|ies)?\b/gi;
 const KIND_OF_PAPER = /^(?:medical|police|hospital|clinic|dental|discharge|doctor|accident|laboratory|lab|death|claim|specialist|repair|repairer|surveyor|x-ray|autopsy|toxicology)$/i;
 const papersNamed = (t: string) => [...t.matchAll(PAPER_NAMED)].map((m) => ({ kind: KIND_OF_PAPER.test(m[1] ?? "") ? m[1].toLowerCase() : null, noun: m[2].toLowerCase() }));
@@ -249,12 +253,23 @@ export function letterAnswersAsk(pages: { page: number; text: string }[], ask?: 
   return !!ask && came.length > 0 && receivedAll(came.join("; "), ask);
 }
 
-export type LetterAskDoc = { documentId: string; title: string | null; sentence: string; byText: string; /** An approval's last day: only the day is said. */ approval?: true; /** LetterAsk.declined. */ declined?: true };
+export type LetterAskDoc = { documentId: string; title: string | null; sentence: string; byText: string; /** An approval's last day: only the day is said. */ approval?: true; /** LetterAsk.declined. */ declined?: true; /** The family member the letter greets, when not the person shown. */ to?: string };
+
+/** The other family member a letter greets by whole name ("Dear Felix Quek,"), so a letter on a shared policy is not read as
+ * the person shown's own (TE2 round 178 #2). Null when it greets this person or anyone
+ * else beside them ("Dear Nadia and Omar Haddad"), or no one known. Pure. */
+export function letterGreets(pages: { text: string }[], familyMemberId: string, family: readonly { id: string; display_name: string }[]): string | null {
+  const greeting = /^[ \t]*dear[ \t]+([^\n]{2,80}?)[ \t]*,?[ \t]*$/imu.exec(pages[0]?.text ?? "")?.[1];
+  const key = (n: string) => nameWords(n).sort().join(" ");
+  const met = greeting && !/\s(?:and|&)\s|[,/]/i.test(greeting) ? family.filter((f) => key(f.display_name) && key(greeting) === key(f.display_name)) : [];
+  return met.length === 1 && met[0].id !== familyMemberId ? met[0].display_name : null;
+}
 
 /** The person's own letters (linked to them, or carrying the number of a policy of theirs) that ask for papers by a date
  * still ahead. One that another current letter of the same policy, printed on a later day, answers is left out. */
 export async function letterAsksFor(accountId: string, familyMemberId: string, today: number): Promise<LetterAskDoc[]> {
   const letters = await noticesAbout(accountId, familyMemberId, ["insurer_letter", "claim_decision"], null);
+  const family = letters.length ? (await query<{ id: string; display_name: string }>(`SELECT f.id::text AS id,f.display_name FROM family_members f WHERE f.account_id=$1 AND ${activePredicate("f")}`, [accountId])).rows : [];
   const seen = new Set<string>();
   return letters.flatMap((d) => {
     const found = letterAsksOf(d.pages, today);
@@ -265,11 +280,11 @@ export async function letterAsksFor(accountId: string, familyMemberId: string, t
     // A later decision on another claim does not end the right to have this one reviewed: only a letter about the review does.
     const answered = (a: LetterAsk) => later.some((o) => letterAnswersAsk(o.pages, a.sentence)), reviewed = later.some((o) => letterEndsReview(o.pages));
     const asks = found.filter((a) => !(a.review ? reviewed : answered(a)));
-    const title = lapseWarningTitle(d);
+    const title = lapseWarningTitle(d), to = letterGreets(d.pages, familyMemberId, family);
     const until: LetterAskDoc[] = approved && !later.some((o) => letterAnswersAsk(o.pages) || letterChangesApproval(o.pages)) && !seen.has(`${number}|approval|${approved}`)
       ? [{ documentId: d.id, title, sentence: "", byText: approved, approval: true }] : [];
     if (until.length) seen.add(`${number}|approval|${approved}`);
     // The same letter uploaded twice asks once.
-    return [...until, ...asks.filter((a) => { const k = `${number}|${a.sentence.toLowerCase()}`; return !seen.has(k) && !!seen.add(k); }).map(({ review: _review, ...a }) => ({ documentId: d.id, title, ...a }))];
+    return [...until, ...asks.filter((a) => { const k = `${number}|${a.sentence.toLowerCase()}`; return !seen.has(k) && !!seen.add(k); }).map(({ review: _review, ...a }) => ({ documentId: d.id, title, ...a, ...(to ? { to } : {}) }))];
   });
 }
