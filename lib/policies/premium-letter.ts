@@ -15,12 +15,13 @@ const EVERY = String.raw`(?:\s*(?:/|per|a|each|every)\s*(?:month|mth|quarter|hal
 // What the figure is said with, never a condition: anything else on the sentence leaves it unread.
 const TAIL = String.raw`(?:\s*[,(]?\s*(?:including|inclusive\s+of|before|excluding|exclusive\s+of|plus)\s+(?:(?:prevailing|any)\s+)?(?:GST|tax(?:es)?|VAT|levy|levies)\)?)?(?:,?\s+(?:up|down)\s+from\s+${OLD}${EVERY})?(?:\s+instead)?`;
 const FROM = String.raw`(?:from|with\s+effect\s+from|starting(?:\s+(?:from|on))?|effective(?:\s+from)?|beginning(?:\s+(?:from|on))?|as\s+(?:from|of)|on)`;
-const SUBJECT = String.raw`(?:your|the)\s+(?:new\s+|renewal\s+|revised\s+|total\s+)?(?:(?:monthly|quarterly|half-yearly|yearly|annual)\s+)?premiums?(?:\s+(?:for|of|on)\s+(?:this|your|the)\s+(?:policy|plan))?(?:\s+of\s+${OLD}${EVERY})?`;
-const BECOMES = String.raw`(?:(?:will|shall)\s+(?:be|become|(?:increase|decrease|change|rise|go\s+(?:up|down)|be\s+(?:increased|decreased|reduced|revised|adjusted|changed))(?:\s+from\s+${OLD}${EVERY})?\s+to)|(?:is|are)\s+(?:being\s+)?(?:increased|decreased|reduced|revised|adjusted|changed|changing|increasing|going\s+up|going\s+down)(?:\s+from\s+${OLD}${EVERY})?\s+to|is|becomes)`;
+const SUBJECT = String.raw`(?:your|the)\s+(?:new\s+|renewal\s+|revised\s+|total\s+)?(?:(?:monthly|quarterly|half-yearly|yearly|annual)\s+)?premiums?(?:\s+payable)?(?:\s+(?:for|of|on)\s+(?:this|your|the)\s+(?:policy|plan))?(?:\s+of\s+${OLD}${EVERY})?`;
+const BECOMES = String.raw`(?:(?:will|shall)\s+(?:be|become|(?:increase|decrease|change|rise|go\s+(?:up|down)|be\s+(?:increased|decreased|reduced|revised|adjusted|changed))(?:\s+from\s+${OLD}${EVERY})?\s+to)|(?:is|are)\s+(?:being\s+)?(?:increased|decreased|reduced|revised|adjusted|changed|changing|increasing|going\s+up|going\s+down)(?:\s+from\s+${OLD}${EVERY})?\s+to|(?:goes|rises|increases|changes|drops|falls)\s+(?:(?:up|down)\s+)?(?:from\s+${OLD}${EVERY}\s+)?to|is|becomes)`;
 const TODAY = String.raw`(?:please\s+note\s+that\s+|we\s+(?:are\s+writing|write)\s+to\s+(?:tell|inform)\s+you\s+that\s+)?`;
 const SHAPES = [
   String.raw`${TODAY}${FROM}\s+(?:the\s+)?${DATE},?\s+${SUBJECT}\s+${BECOMES}\s+${MONEY}${EVERY}${TAIL}`,
-  String.raw`${TODAY}${SUBJECT}\s+${BECOMES}\s+${MONEY}${EVERY}${TAIL},?\s+${FROM}\s+(?:the\s+)?${DATE}`,
+  String.raw`${TODAY}${SUBJECT}\s+${BECOMES}\s+${MONEY}${EVERY}${TAIL},?\s+(?:payable\s+)?${FROM}\s+(?:the\s+)?${DATE}`,
+  String.raw`(?:your\s+)?new\s+(?:(?:monthly|quarterly|yearly|annual)\s+)?premium\s+${FROM}\s+(?:the\s+)?${DATE}\s*:\s*${MONEY}${EVERY}${TAIL}`,
   String.raw`${TODAY}${SUBJECT}\s+(?:will|shall)\s+(?:change|increase|decrease)\s+${FROM}\s+(?:the\s+)?${DATE}\s+to\s+${MONEY}${EVERY}${TAIL}`,
   String.raw`${TODAY}${SUBJECT},?\s+${FROM}\s+(?:the\s+)?${DATE},?\s+${BECOMES}\s+${MONEY}${EVERY}${TAIL}`,
   String.raw`${TODAY}(?:your|the)\s+new\s+(?:(?:monthly|yearly|annual)\s+)?premium\s+of\s+${MONEY}${EVERY}${TAIL}\s+(?:will\s+)?(?:takes?\s+effect|appl(?:y|ies)|starts?|begins?)\s+(?:${FROM}\s+)?${DATE}`,
