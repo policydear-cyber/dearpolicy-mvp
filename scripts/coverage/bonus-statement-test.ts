@@ -59,7 +59,7 @@ async function main() {
     const { query } = await import("@/lib/db/client");
     const { GET } = await import("@/app/api/benefit-table/route");
     const { PROMPT_VERSION } = await import("@/lib/benefit-table/service");
-    const coverage = async (letters: { text: string; insurer?: string; number?: string }[], covers: [string, number][] = [["Whole Life", 50000]], printed = "", also = "") => {
+    const coverage = async (letters: { text: string; insurer?: string; number?: string }[], covers: [string, number][] = [["Whole Life", 50000]], printed = "", also = "", joint = false) => {
       const id = randomUUID(), user = randomUUID();
       Object.assign(process.env, { DEV_AUTH_ENABLED: "1", DEARPOLICY_BENEFIT_TABLE: "1", DEARPOLICY_ALPHA_ACCOUNTS: id, DEV_ACCOUNT_ID: user });
       await query("INSERT INTO accounts(id,name) VALUES($1,'Test household bonus statement')", [id]);
@@ -77,10 +77,11 @@ async function main() {
           return pid;
         };
         const quotes = covers.map(([cover, sum]) => `${cover}: S$${sum.toLocaleString("en-SG")}`);
-        for (const [name, of] of [["Noor Aziz", member], ...(second ? [[also, second] as const] : [])] as const) {
-        const pid = await doc("personal_schedule", "KW-40-19944", `Policy Schedule\nKite Whole Life With Profits\nPolicy Number: KW-40-19944\nInsured person: ${name}\n${printed}${quotes.join("\n")}`, "Example Life Co", of);
-        const reading = { document: { kind: "personal_proof", product: "Kite Whole Life With Profits", insurer: "Example Life Co", namedPeople: [name], plan: null, periodFrom: null, periodTo: null },
-          covers: covers.map(([cover, sum], i) => ({ person: name, product: "Kite Whole Life With Profits", cover, plan: null, riderOf: null, policyNumber: "KW-40-19944", sumInsured: sum, asOf: null, premium: null, premiumFrequency: null, startDate: null, endDate: null, page: 1, quote: quotes[i] })), benefits: [] };
+        for (const [name, of] of [["Noor Aziz", member], ...(second && !joint ? [[also, second] as const] : [])] as const) {
+        const pid = await doc("personal_schedule", "KW-40-19944", `Policy Schedule\nKite Whole Life With Profits\nPolicy Number: KW-40-19944\nInsured person: ${joint ? `${name}\nInsured person: ${also}` : name}\n${printed}${quotes.join("\n")}`, "Example Life Co", of);
+        const reading = { document: { kind: "personal_proof", product: "Kite Whole Life With Profits", insurer: "Example Life Co", namedPeople: joint ? [name, also] : [name], plan: null, periodFrom: null, periodTo: null },
+          covers: (joint ? [name, also] : [name]).flatMap((person) => covers.map(([cover, sum], i) => ({ person, product: "Kite Whole Life With Profits", cover, plan: null, riderOf: null, policyNumber: "KW-40-19944", sumInsured: sum, asOf: null, premium: null, premiumFrequency: null, startDate: null, endDate: null, page: 1, quote: quotes[i] }))), benefits: [] };
+        if (joint) await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source) VALUES($1,$2,$3,'upload')", [pid, second, id]);
         await query(`INSERT INTO benefit_readings(policy_id,account_id,reading,model,prompt_version,read_at) VALUES($1,$2,$3::jsonb,'test',$4,now())`, [pid, id, JSON.stringify({ document: reading, pages: [] }), PROMPT_VERSION]);
         }
         for (const l of letters) await doc("insurer_letter", l.number ?? "KW-40-19944", l.text, l.insurer ?? "Example Life Co");
@@ -126,6 +127,10 @@ async function main() {
         const times = async (row: string) => (await coverage([{ text: HEAD + row + body }], undefined, "", "Omar Aziz")).split("The insurer’s ").length - 1;
         assert.equal(await times(""), 0, body); assert.equal(await times("Life assured: Noor Aziz\n"), 1, body);
       }
+    });
+    await test("one schedule for two people: a letter that greets one of them is about both", async () => {
+      const shown = await coverage([{ text: HEAD + "Policyholder: Noor Aziz\nAny claim will be paid to Example Bank first, up to the loan still owed." }], [["Death benefit", 50000]], "", "Omar Aziz", true);
+      assert.equal(shown.split("The insurer’s letter").length - 1, 2, shown);
     });
     await test("only on the death cover", async () => { const shown = await coverage([{ text: HEAD + BODY }], [["Death benefit", 50000], ["Critical illness benefit", 50000]]); assert.equal(shown.split(SAID).length, 2, shown); });
     await test("a statement that prints another insured says nothing; a name with an ID after it is the same person", async () => {

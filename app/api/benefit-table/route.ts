@@ -15,6 +15,7 @@ import { readingLinksSql } from "@/lib/benefit-table/person-reading-sql";
 import { premiumsEndedDocuments } from "@/lib/policies/premium-summary";
 import { paidToOtherNotes } from "@/lib/policies/paid-to-other";
 import { normalizedIdentifier } from "@/lib/policies/document-name";
+import { numbersOnOtherPapers } from "@/lib/policies/letter-person";
 import { policyLoanNotes } from "@/lib/policies/policy-loan";
 import { bonusStatements } from "@/lib/policies/bonus-statement";
 import { notRenewedByPerson } from "@/lib/policies/policy-dates-load";
@@ -73,7 +74,7 @@ export async function GET(request:NextRequest){
     // A with-profits policy's statement of its death benefit with bonuses, quoted on that cover (TE2 round 163 #2). Optional.
     const insurerOf=new Map(documents.map(d=>[d.id,d.file.insurer??null]));
     // A number on two people's papers: a letter counts for the one it prints as insured (Critic on #1503).
-    const sharedFor=(id:string)=>new Set(table.people.filter(p=>p.id!==id).flatMap(p=>p.covers.map(c=>normalizedIdentifier(c.policyNumber)??"")).filter(Boolean));
+    const sharedFor=(id:string)=>numbersOnOtherPapers(table.people,id,normalizedIdentifier);
     const bonuses=new Map(await Promise.all(table.people.map(async p=>[p.id,await bonusStatements(accountId,p,insurerOf,sharedFor(p.id)).catch(()=>new Map<string,string>())] as const)));
     // Cover that pays a lender or a company, in the document's own words (TE2 round 166 #3 and #4). Optional.
     const household=table.people.map(p=>p.name);
