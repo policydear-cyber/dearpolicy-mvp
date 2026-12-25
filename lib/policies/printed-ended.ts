@@ -22,7 +22,11 @@ export type PrintedEnd = { sentences: string[]; matured: boolean; /** The insure
   /** The end was a surrender (TE2 round 144 A1/A2): said as one, never as "cancelled". */ surrendered?: boolean;
   /** The date a maturity sentence prints for itself ("Your policy matured on 01/12/2026.", "The maturity payout was paid to
    * you on 01/03/2016."), as printed: a maturity on a day that has come ends a policy whose schedule prints no end date. */
-  maturedOn?: string };
+  maturedOn?: string;
+  /** The day a "has ended" page gives for the end itself: "Your policy ended on 10/12/2026.", or, for "The policy has now
+   * ended.", the day it says the claim was paid (TE2 round 158: a policy that had paid S$250,000 on a death stayed
+   * "Covered" to 2042 with its premium counted). Such an end can come before the end date its schedule prints. */
+  endedOn?: string };
 
 /** A printed date: "1 March 2016", "1 Mar 2016", "March 1, 2016", "01/03/2016". */
 const DATE = String.raw`(?:\d{1,2}\s+[A-Za-z]{3,9}\.?,?\s+\d{4}|[A-Za-z]{3,9}\.?\s+\d{1,2},?\s+\d{4}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4})`;
@@ -31,6 +35,14 @@ const MONEY = String.raw`(?:[A-Z]{1,3}\$|\$|[A-Z]{3}\s?|RM\s?)\s*\d[\d,]*(?:\.\d
  * for Imran", "matured in value to S$12,000" never end the policy; Critic and TE2 on #1284). */
 const ENDS_HERE = String.raw`(?:\s+(?:on|as\s+at|with\s+effect\s+from|w\.?e\.?f\.?|since)\s+${DATE})?\s*[.!]?\s*$`;
 const ENDED = new RegExp(String.raw`\b(?:this|the|your)\s+(?:policy|plan|contract)\s+(?:has\s+(?:now\s+)?|had\s+|is\s+now\s+)?(?:fully\s+)?(?:ended|matured)` + ENDS_HERE, "i");
+/** What else a letter may say in the sentence that ends the policy, set aside before it is read: "and no more premiums are
+ * due", "when we paid the claim", "following payment of the death claim". Closed, at the end of the sentence. */
+const CLAIM = String.raw`(?:(?:the|your|this)\s+)?(?:(?:death|critical\s+illness|terminal\s+illness|disability|tpd)\s+)?(?:claim|benefit)`;
+const ENDING_TAIL = new RegExp(String.raw`(?:,?\s+(?:when\s+we\s+paid\s+${CLAIM}|(?:following|after|on|upon)\s+(?:the\s+)?payment\s+of\s+${CLAIM}|and\s+(?:no\s+(?:more|further)\s+premiums?\s+(?:is|are|will\s+be)\s+(?:due|payable)|you\s+(?:do\s+not|don['’]t)\s+need\s+to\s+pay\s+(?:any\s+)?(?:more|further)\s+premiums?)))+\s*[.!]?\s*$`, "i");
+/** The claim printed as paid on a date, as a whole sentence: "We paid S$250,000 to your bank account on 10/12/2026." */
+const CLAIM_PAID = new RegExp(String.raw`^(?:we\s+(?:have\s+)?paid\s+(?:you\s+)?(?:${CLAIM}(?:\s+of\s+)?)?(?:${MONEY})?|(?:the|your)\s+(?:(?:death|critical\s+illness|disability)\s+)?(?:claim|benefit)(?:\s+of\s+${MONEY})?\s+(?:was|has\s+been)\s+paid)(?:\s+(?:to\s+you|(?:in)?to\s+your\s+(?:\w+\s+){0,2}account))?\s+on\s+(${DATE})\s*[.!]?$`, "i");
+/** The page is about a claim that ends a policy, not a hospital bill or a refund. */
+const ENDING_CLAIM = /\b(?:death|critical\s+illness|terminal\s+illness|total\s+(?:and\s+|&\s+)?permanent\s+disability|tpd)\b/i;
 /** The policy's own maturity payout printed as paid on a date, and nothing after it: "The maturity payout of S$38,450.00
  * was paid to you on 01/03/2016." Never a payout with no date, or under another plan. */
 const PAID = new RegExp(String.raw`\b(?:the|your)\s+(?:guaranteed\s+|total\s+)?maturity\s+(?:payout|pay-?out|benefit|value|proceeds|amount|sum)(?:\s+of\s+${MONEY})?\s+(?:was|has\s+been)\s+(?:paid|credited|disbursed)(?:\s+(?:to\s+you|into\s+your\s+(?:\w+\s+){0,2}account))?\s+on\s+${DATE}\s*[.!]?\s*$`, "i");
@@ -113,7 +125,10 @@ export function printedPolicyEnd(pages: { page: number; text: string }[]): Print
   const found: string[] = [];
   let matured = false, cancelled = false, surrendered = false;
   const maturedOn: string[] = [];
-  for (const sentence of sentences) {
+  const endedOn: string[] = [];
+  let undatedEnd = false;
+  for (const printed of sentences) {
+    const sentence = printed.replace(ENDING_TAIL, ".");
     const c = CANCELLED.exec(sentence), sur = SURRENDERED.exec(sentence), nr = wholeLifeOnly || offerOpen ? null : NOT_RENEWED.exec(sentence);
     // On a page whose only "still on" words are a whole-life name, only a cancellation or surrender ends it.
     const m = (wholeLifeOnly ? null : ENDED.exec(sentence) ?? PAID.exec(sentence)) ?? c ?? sur ?? nr;
@@ -124,10 +139,11 @@ export function printedPolicyEnd(pages: { page: number; text: string }[]): Print
     if (before && !/(?:\bthat|[,:])$/i.test(before)) continue;
     // "when it expired on <date>" is part of the not-renewed shape itself, no condition; one before it still is.
     if (CONDITIONAL.test(m === nr ? before : sentence) || NOT_A_FACT.test(sentence) || PART.test(sentence)) continue;
-    if (sentence.length > 240) continue;
+    if (printed.length > 240) continue;
     if (m === c && CANCEL_RULE.test(sentence)) continue;
     if (m === sur && SURRENDER_NOT_WHOLE.test(sentence.slice(m.index))) continue;
-    found.push(sentence);
+    found.push(printed);
+    if (m !== c && m !== sur && m !== nr && !/matur/i.test(m[0])) { const on = new RegExp(String.raw`\b(?:on|as\s+at|with\s+effect\s+from|w\.?e\.?f\.?|since)\s+(${DATE})\s*[.!]?\s*$`, "i").exec(m[0]); if (on) endedOn.push(on[1]); else undatedEnd = true; }
     if (/matur/i.test(m[0])) {
       matured = true;
       const on = new RegExp(String.raw`\b(?:on|as\s+at|with\s+effect\s+from|w\.?e\.?f\.?|since)\s+(${DATE})\s*[.!]?\s*$`, "i").exec(m[0]);
@@ -137,9 +153,11 @@ export function printedPolicyEnd(pages: { page: number; text: string }[]): Print
     if (m === sur) { cancelled = true; surrendered = true; }
   }
   // A later sentence that says this policy is in force again, or renewed since, takes the end back (TE2 on #1435).
-  const endedOn = found.flatMap((x) => printedDateMatches(x)).map((d) => printedDay(d.iso)).filter((d): d is number => d != null);
-  if (found.length && takenBack(pages, new Set(found), endedOn, RENEWED_SINCE)) return null;
-  return found.length ? { sentences: [...new Set(found)], matured, ...(cancelled ? { cancelled: true } : {}), ...(surrendered ? { surrendered: true } : {}),
+  const foundDays = found.flatMap((x) => printedDateMatches(x)).map((d) => printedDay(d.iso)).filter((d): d is number => d != null);
+  if (found.length && takenBack(pages, new Set(found), foundDays, RENEWED_SINCE)) return null;
+  if (undatedEnd && !endedOn.length && sentences.some((x) => ENDING_CLAIM.test(x))) for (const x of sentences) { const paid = CLAIM_PAID.exec(x); if (paid) endedOn.push(paid[1]); }
+  const endDays = [...new Set(endedOn.map((d) => d.replace(/\s+/g, " ")))];
+  return found.length ? { sentences: [...new Set(found)], matured, ...(!offerOpen && endDays.length === 1 ? { endedOn: endDays[0] } : {}), ...(cancelled ? { cancelled: true } : {}), ...(surrendered ? { surrendered: true } : {}),
     // One date only: two maturity sentences with different dates say nothing sure.
     ...(new Set(maturedOn.map((d) => d.replace(/\s+/g, " "))).size === 1 ? { maturedOn: maturedOn[0].replace(/\s+/g, " ") } : {}) } : null;
 }

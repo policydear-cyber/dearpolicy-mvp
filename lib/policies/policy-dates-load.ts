@@ -123,18 +123,24 @@ export async function loadPolicyDates(accountId: string, memberId: string | null
         // A maturity the insurer prints with its date, on a day that has come, ends a policy whose own papers print no
         // end date (an endowment whose schedule shows no term: TE2 on #1363, its premium kept counting). Never a policy
         // that prints an end date still to come: there the two papers disagree, and nothing is ended.
-        const maturedDay = end?.matured && !end.cancelled ? maturityDay(end.maturedOn) : null;
+        // A letter saying the policy ended on a day that has come (it paid the claim it was for; TE2 round 158) ends it
+        // before the end date its schedule prints, on the same terms, and only when that schedule started before that day.
+        const letter = ["other", "insurer_letter"].includes(rows.find((r) => r.id === id)?.document_role ?? "");
+        const earlyDay = letter && end && !end.matured && !end.cancelled ? maturityDay(end.endedOn) : null;
+        const maturedDay = earlyDay ?? (end?.matured && !end.cancelled ? maturityDay(end.maturedOn) : null);
         // Nothing of the policy may be dated after that maturity (a later schedule or payment: the papers disagree).
         const laterThan = (iso: string | null | undefined) => { const d = iso ? printedDay(iso.slice(0, 10)) : null; return d != null && maturedDay != null && d > maturedDay; };
         const laterPaper = maturedDay != null && (inventory.documents.some((d) => d.id !== id && p.documentIds.includes(d.id) && laterThan(d.effective_date))
           || payments.some((r) => ((r.policy_id && p.documentIds.includes(r.policy_id)) || (r.source_document_id && p.documentIds.includes(r.source_document_id))) && (laterThan(r.payment_date) || laterThan(r.period_start))));
         const maturedNoDate = p.state === "no_date" && maturedDay != null && maturityDayCame(end?.maturedOn, today) && !laterPaper;
-        if (!end || (!endPassed(p) && !end.cancelled && !maturedNoDate)) continue;
+        const started = printedDay((p.startedOn ?? "").slice(0, 10));
+        const endedEarly = !endPassed(p) && earlyDay != null && maturityDayCame(end?.endedOn, today) && started != null && started <= earlyDay && !laterPaper;
+        if (!end || (!endPassed(p) && !end.cancelled && !maturedNoDate && !endedEarly)) continue;
         // Only a letter or notice cancels an in-force policy: a wording, summary, guide, brochure, illustration or form
         // states rules, not what happened to this policy (Critic, PR 1311).
         const role = rows.find((r) => r.id === id)?.document_role ?? "";
         if (!endPassed(p) && (REFERENCE_ROLES.has(role) || referenceRoles.has(role))) continue;
-        p.state = "ended"; p.endedPrinted = { ...end, documentId: id };
+        p.state = "ended"; p.endedPrinted = { sentences: end.sentences, matured: end.matured, ...(end.cancelled ? { cancelled: true } : {}), ...(end.surrendered ? { surrendered: true } : {}), ...(end.maturedOn ? { maturedOn: end.maturedOn } : {}), ...(endedEarly ? { early: true } : {}), documentId: id };
         break;
       }
     }
