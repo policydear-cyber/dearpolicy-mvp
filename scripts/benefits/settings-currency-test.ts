@@ -15,10 +15,10 @@ const test = async (name: string, fn: () => void | Promise<void>) => { try { awa
 
 async function main() {
   await test("money, and what isn't", () => {
-    for (const [q, v] of [["Critical illness benefit: $150,000", 150000], ["Hospital cash $80 a day", 80], ["Death 150,000.00", 150000], ["Limit 1,500 per trip", 1500], ["Death benefit: 150,000", 150000], ["Hospitalisation 200,000 (each policy year)", 200000], ["Lost baggage points and miles: $1,500", 1500]] as const) assert.ok(printsBareMoney(q, v), q);
+    for (const [q, v] of [["Critical illness benefit: $150,000", 150000], ["Hospital cash $80 a day", 80], ["Death 150,000.00", 150000], ["Limit 1,500 per trip", 1500], ["Death benefit: 150,000", 150000], ["Hospitalisation 200,000 (each policy year)", 200000], ["Dental: 1,000 per visit", 1000], ["Medical expenses 1,000 per member", 1000], ["Item 4 Baggage 3,000", 3000], ["Loss of credit cards 1,000", 1000], ["Lost baggage points and miles: $1,500", 1500]] as const) assert.ok(printsBareMoney(q, v), q);
     for (const [q, v] of [["Hospital cash 80 a day", 80], ["Up to 60 days", 60], ["Pays 50%", 50], ["US$150,000", 150000], ["$1.5 million", 1.5], ["$150,000", 15000], [null, 5],
       ["Welcome points: 10,000 points", 10000], ["Reward points: 10,000", 10000], ["Air miles 10,000 a year", 10000], ["Ambulance transfer: within 1,500 km", 1500], ["Units held: 10,000 units", 10000],
-      ["Baggage: up to 2,000 kg", 2000], ["Clause 4.10", 4.1], ["Panel of 1,500 clinics", 1500], ["Up to 1,500 wombats", 1500]] as const) assert.ok(!printsBareMoney(q, v), String(q));
+      ["Baggage: up to 2,000 kg", 2000], ["Clause 4.10", 4.1], ["Nursing care hours: 1,000", 1000], ["Rewards balance: 10,000", 10000], ["Days covered: 1,095", 1095], ["Loan interest rate: 5.50 a year", 5.5], ["Network doctors: 1,200", 1200], ["Number of claims: 1,200", 1200], ["Medical visits: 1,200", 1200], ["Panel of 1,500 clinics", 1500], ["Up to 1,500 wombats", 1500]] as const) assert.ok(!printsBareMoney(q, v), String(q));
   });
   const url = process.env.DATABASE_URL ?? "";
   if (process.env.DEARPOLICY_DISPOSABLE_DB !== "1" || !/@(localhost|127\.0\.0\.1)[:/]|host=\//.test(url)) console.log("settings currency: database part skipped (set DEARPOLICY_DISPOSABLE_DB=1 and a local DATABASE_URL)");

@@ -15,9 +15,13 @@ export type BareAmount = { policyId: string; page: number | null; value: number 
 /** "10,000 points", "within 1,500 km", "Units held: 10,000", "Clause 4.10": with no "$" beside it, a figure is money only when
  * the word after it is a limit's own ("per year", "each claim", "payable") and nothing on the line counts or measures
  * something else (Critic on #1483: points and kilometres were said in S$). */
-const MEASURED = /\b(?:points?|miles?|mileage|km|kms|kilomet(?:re|er)s?|kg|kgs|kilograms?|kilos?|grams?|lbs?|pounds\s+weight|units?|shares?|met(?:re|er)s?|cm|mm|feet|ft|sq\.?\s?(?:ft|m)|steps?|lit(?:re|er)s?|ml|mg|calories|kcal|clause|section|article|paragraph|page|item|version|rating|score|index|ratio|factor|multiple|exchange\s+rate|tokens?|credits?|stamps?|coins?|sessions?|visits?|members?|employees?|staff|persons\s+(?:insured|covered)|headcount|beds?|clinics?|hospitals|panel|cc|kw|bhp|odometer)\b/i;
+const MEASURED = /\b(?:points?|miles?|mileage|km|kms|kilomet(?:re|er)s?|kg|kgs|kilograms?|kilos?|grams?|lbs?|pounds\s+weight|units?|shares?|met(?:re|er)s?|cm|mm|feet|ft|sq\.?\s?(?:ft|m)|steps?|lit(?:re|er)s?|ml|mg|calories|kcal|clause|section|article|paragraph|page|version|rating|score|index|ratio|factor|multiple|exchange\s+rate|tokens?|credits|stamps?|coins?|sessions?|hours?|minutes?|days?\s+(?:covered|of\s+cover|insured)|(?:number|no\.?|count)\s+of|interest|rates?|balance|rewards?|network|doctors?|nurses?|(?<!\b(?:per|each|every|any\s+one)\s(?:insured\s)?)(?:visits?|members?|employees?)|staff|persons\s+(?:insured|covered)|headcount|beds?|clinics?|cc|kw|bhp|odometer)\b/i;
 const AFTER_MONEY = /^\s*(?:$|[.;:()\]|*†‡]|,(?!\d)|[-–—/]|(?:per|each|every|a|an|for|in|on|if|of|to|or|and|with|within|until|up|upon|only|payable|paid|maximum|max|minimum|limit|annual(?:ly)?|yearly|monthly|weekly|daily|total|overall|lump|one|any|as|after|from|less|subject|whichever|under|by|the|this|is|will|when|during|combined|aggregate|lifetime|nil|not|yes|no)\b|\d)/i;
-function countsSomething(line: string, value: number): boolean {
+/** ... and the line itself names what pays money: "Rewards balance: 10,000" and "Network doctors: 1,200" name none. */
+const NAMES_MONEY = /\b(?:sums?\s+(?:insured|assured)|benefits?|limits?|sub-?limits?|cover(?:age)?|expenses?|cash|death|disab\w+|dismemberment|critical|illness(?:es)?|hospitali[sz]ation|surg\w+|treatments?|accident\w*|medical|dental|outpatient|maternity|evacuation|repatriation|funeral|fees?|charges?|bills?|costs?|allowance|income|payout|compensation|loss|theft|damage|liability|cancellation|delay|baggage|luggage|belongings|room\s+and\s+board|room\s*&\s*board|deductible|excess|co-?pay\w*|premiums?|claims?)\b/i;
+function countsSomething(printed: string, value: number): boolean {
+  // "Item 4 Baggage 3,000": the row's own number is no measure.
+  const line = printed.replace(/^\s*(?:item|section|clause|benefit)\s+\d{1,2}[a-z]?[.):]?\s+(?=\p{L})/iu, "");
   if (MEASURED.test(line)) return true;
   return [...line.matchAll(/(?<![\w.,])\d[\d,]*(?:\.\d+)?/g)].some((m) => Math.abs(Number(m[0].replace(/,/g, "")) - value) < 0.005 && !AFTER_MONEY.test(line.slice(m.index! + m[0].length)));
 }
@@ -28,7 +32,7 @@ export function printsBareMoney(quote: string | null | undefined, value: number 
   const line = String(quote ?? "").normalize("NFKC");
   // A currency lettered on the row itself is the row's, never the household's.
   if (currenciesNamed(line).some((c) => c !== "$")) return false;
-  return (moneyShapedFigure(line, value) && !countsSomething(line, value)) || [...line.matchAll(/(?<![A-Za-z$])\$\s?(\d[\d,]*(?:\.\d{1,2})?)(?![\d.,]*\d|\s*(?:%|k\b|m\b|million|thousand))/gi)].some((m) => Math.abs(Number(m[1].replace(/,/g, "")) - value) < 0.005);
+  return (moneyShapedFigure(line, value) && NAMES_MONEY.test(line) && !countsSomething(line, value)) || [...line.matchAll(/(?<![A-Za-z$])\$\s?(\d[\d,]*(?:\.\d{1,2})?)(?![\d.,]*\d|\s*(?:%|k\b|m\b|million|thousand))/gi)].some((m) => Math.abs(Number(m[1].replace(/,/g, "")) - value) < 0.005);
 }
 
 /** For each row's page ("policyId:page"), the household's currency and whether the page itself states it. Two queries, and
