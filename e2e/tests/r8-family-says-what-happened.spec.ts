@@ -11,18 +11,18 @@ const json = (route: Route, body: unknown, status = 200) => route.fulfill({ stat
 const person = (id: string, name: string, relationship: string) => ({ notes: null, policy_count: 0, id, display_name: name, relationship, date_of_birth: "1985-03-02", sex: "unspecified", preferred_name: name.split(" ")[0] });
 
 /** The first read of the list works; every later one is lost. `change` answers the add, save or remove. */
-async function open(page: Page, change: (route: Route, method: string) => Promise<void>) {
+async function open(page: Page, change: (route: Route, method: string) => Promise<void>, others: ReturnType<typeof person>[] = []) {
   let reads = 0;
   await page.route("**/api/**", async (route) => {
     const p = new URL(route.request().url()).pathname, method = route.request().method();
     if (p === "/api/household") return json(route, { activeHouseholdId: "h1", memberships: [{ householdId: "h1", userId: "u1", role: "owner" }] });
-    if (p === "/api/family" && method === "GET") return ++reads === 1 ? json(route, { family: [person("m1", "Alex Tan", "self"), person("m2", "Mei Tan", "spouse")], profile: { sexField: true } }) : route.abort("internetdisconnected");
+    if (p === "/api/family" && method === "GET") return ++reads === 1 ? json(route, { family: [person("m1", "Alex Tan", "self"), person("m2", "Mei Tan", "spouse"), ...others], profile: { sexField: true } }) : route.abort("internetdisconnected");
     if (p.startsWith("/api/family")) return change(route, method);
     return json(route, {});
   });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/family");
-  await expect(page.getByTestId("profile-card")).toHaveCount(2);
+  await expect(page.getByTestId("profile-card")).toHaveCount(2 + others.length);
 }
 const mei = (page: Page) => page.getByTestId("profile-card").filter({ hasText: "Mei Tan" });
 
@@ -104,6 +104,58 @@ test("an edit under way on one person survives saving another", async ({ page })
   await expect(page.getByRole("link", { name: "See cover for Alexander Tan" })).toBeVisible();
   await expect(page.locator("#fm-m2-name")).toHaveValue("Mei Ling Tan");
   await expect(mei(page).getByRole("button", { name: "Save", exact: true })).toBeEnabled();
+});
+
+test("someone removed stays removed when an older, slower read of the list answers late", async ({ page }) => {
+  let reads = 0, changes = 0, first = 99, late: () => void = () => {};
+  const both = [person("m1", "Alex Tan", "self"), person("m2", "Mei Tan", "spouse")];
+  await page.route("**/api/**", async (route) => {
+    const p = new URL(route.request().url()).pathname, method = route.request().method();
+    if (p === "/api/household") return json(route, { activeHouseholdId: "h1", memberships: [{ householdId: "h1", userId: "u1", role: "owner" }] });
+    if (p === "/api/family") {
+      reads += 1;
+      if (changes === 1) await new Promise<void>((r) => { late = r; }); // the re-read after the save, held back
+      else if (changes === 2) return route.abort("internetdisconnected"); // the re-read after the removal, lost
+      return json(route, { family: both, profile: { sexField: true } });
+    }
+    if (method === "DELETE") { changes = 2; return json(route, { ok: true, status: "completed" }); }
+    if (method === "PATCH") { changes = 1; first = reads; return json(route, { member: {} }); }
+    return json(route, {});
+  });
+  await page.goto("/family");
+  await page.getByTestId("profile-card").first().getByRole("button", { name: "Edit details" }).click();
+  await page.locator("#fm-m1-name").fill("Alexander Tan");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect.poll(() => reads - first).toBe(1);
+  await page.getByRole("button", { name: "Delete Mei Tan" }).click();
+  await page.getByRole("button", { name: "Confirm delete Mei Tan" }).click();
+  await expect(page.getByTestId("profile-card")).toHaveCount(1);
+  const answered = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/family");
+  late();
+  await answered;
+  await page.waitForTimeout(300);
+  await expect(page.getByTestId("profile-card")).toHaveCount(1);
+  await expect(page.getByRole("link", { name: "See cover for Alexander Tan" })).toBeVisible();
+});
+
+for (const [answer, status, line] of [["removed", 200, "Removed Mei Tan."], ["already gone", 404, "Mei Tan is no longer in your family list."]] as const) {
+  test(`what happened to someone ${answer} is said once, on the screen`, async ({ page }) => {
+    await open(page, (route) => json(route, status === 200 ? { ok: true, status: "completed" } : { error: "Family member not found" }, status), ["Ravi Tan", "Sam Tan", "Kit Tan"].map((n, i) => person(`k${i}`, n, "child")));
+    await page.setViewportSize({ width: 320, height: 568 }); // a small phone: under the Add form is off its screen
+    await page.getByRole("button", { name: "Delete Mei Tan" }).click();
+    await page.getByRole("button", { name: "Confirm delete Mei Tan" }).click();
+    await expect(page.getByText(line)).toHaveCount(1);
+    await expect(page.getByText(line)).toBeInViewport();
+  });
+}
+
+test("a wrong date of birth is said on the card it is about", async ({ page }) => {
+  await open(page, (route) => json(route, {}));
+  await mei(page).getByRole("button", { name: "Edit details" }).click();
+  await page.locator("#fm-m2-dob").fill("2099-01-01");
+  await mei(page).getByRole("button", { name: "Save", exact: true }).click();
+  await expect(mei(page).getByRole("alert")).toHaveText("A date of birth can't be in the future.");
+  await expect(page.getByText("A date of birth can't be in the future.")).toHaveCount(1);
 });
 
 for (const [path, loading, failed] of [["/family", "family-loading", "Your family couldn’t be loaded."], ["/usage", "plan-loading", "Your plan couldn’t be loaded."]] as const) {
