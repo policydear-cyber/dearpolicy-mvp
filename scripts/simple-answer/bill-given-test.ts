@@ -74,6 +74,21 @@ for (const q of ["My premium is $800 a year. What does my plan pay for an A&E vi
   "Is the limit $800 for A&E?", "My co-payment was $800. What does A&E pay?", "I have $800 in savings. What does A&E pay?"])
   test(`a figure that is not a bill is never called one: ${q}`, () => limitOnly(ask([q], "800")));
 
+for (const q of ["Does it pay $800 for A&E?", "Will it pay $800?", "The plan costs $800. What does A&E pay?", "My policy cost me $800. What does A&E pay?", "Rider fee is $800. What does A&E pay?", "My insurance charges $800.",
+  "My plan paid $800 last time.", "The insurer paid $800 last year.", "I paid $800 a year for this. What does A&E pay?", "I paid $800 every month. What does A&E pay?", "My phone bill was $800.", "My rent costs $800.",
+  "My bill was less than $800.", "My bill was $800-900.", "Is A&E covered up to $800?", "Is A&E covered for $800?"])
+  test(`what the plan pays or costs, a repeated sum, another household bill or no exact sum: ${q}`, () => limitOnly(ask([q], "800")));
+for (const q of ["Spent $800 at A&E.", "A&E $800, how much back?", "$800 for A&E. How much can I claim?", "The A&E visit was $800.", "Does my plan cover my $800 A&E bill?", "How much does it pay if I was billed $800?"])
+  test(`said short, it is still the bill: ${q}`, () => billed(ask([q], "800"), "$800", "above"));
+for (const q of ["No, it was $80.", "$80 actually", "Sorry, I meant $80.", "$80, not $800"]) {
+  test(`a short correction gives the new bill: ${q}`, () => billed(ask([q, "My A&E bill was $800."], "80"), "$80", "within"));
+  test(`and the old figure is no longer the bill: ${q}`, () => limitOnly(ask([q, "My A&E bill was $800."], "800")));
+}
+test("a short figure corrects nothing where no bill was given", () => limitOnly(ask(["No, it was $80.", "My premium is $800 a year."], "80")));
+test("\"his bill\" is not on the asker's own card", () => limitOnly(ask(["His A&E bill was $800."], "800")));
+test("\"his bill\" is on the son's card", () => billed(ask(["His A&E bill was $800."], "800", "ae", "Kofi Osei"), "$800", "above"));
+test("a correction of a son's bill is not the asker's", () => limitOnly(ask(["No, it was $80.", "My son's A&E bill was $800."], "80")));
+
 // ---- a bill taken back, another kind's, another person's
 test("a bill corrected later, the old figure", () => limitOnly(ask(["Sorry, the bill was $80.", "My A&E bill was $800. How much will I get back?"], "800")));
 test("a bill corrected in the same breath, the old figure", () => limitOnly(ask(["My A&E bill was not $800, it was $80. How much will I get back?"], "800")));

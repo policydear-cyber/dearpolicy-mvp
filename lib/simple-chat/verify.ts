@@ -1958,7 +1958,7 @@ function plainAmount(st: ModelStatement, found: Found, household: Household): Am
       // Beside a figure printed with its own period, a cell that is only a length of time ("52 weeks", "Up to 365 days")
       // says how long it is paid, in a column of its own: "Weekly income	52 weeks	500 per week" prices the 500 (Test
       // engineer, PR 1391 confirm LOW). The length is never the amount.
-      const figured = parts.filter((c) => /\d/.test(c) && !(timed.length && TIME_COUNT_CELL.test(c))).length;
+      const figured = parts.filter((c) => /\d/.test(c) && !(timed.length === 1 && TIME_COUNT_CELL.test(c))).length;
       return (priced.length === 1 && (own.length === 1 || figured === 1)) || (columns > 1 && priced.length + none === columns && priced.length === figured) ? priced : [];
     }) : [];
     const inQuote = (v: number) => numbersIn(found.excerpt).some((n) => sameValue(n, v));
@@ -2163,7 +2163,7 @@ const PLACE_AFTER = new RegExp(String.raw`^\s+(?!${WITH_ILLNESS})(?:at|with|in|o
 /** "Stayed at Mount Alvernia for 5 days", "5 days at Gleneagles": a name after "at" may be the hospital's, so it is another
  * place only with a trip word in the sentence; "in Bali" and "with us" are places as they stand. */
 /** "At Grandma's", "at Tom's": a name with a possessive after "at" is someone's home (Critic, PR 1406 LOW). */
-const SOMEONES_HOME = /^(?:[A-Z][\w-]*\s*)+['’]s?(?![\w])/;
+const SOMEONES_HOME = /^(?!(?:St\.?|Saint)\s)(?!(?:[A-Z][\w.'’&-]*\s+(?:and\s+)?)*(?:Hospital|Medical|Clinic)\b)(?!(?:[A-Z][\w-]*\s+)*(?:Women|Children)['’]s\b)(?:[A-Z][\w-]*\s*)+['’]s(?![\w])/;
 const namedAfterAt = (text: string, m: RegExpExecArray) => /\bat\s+$/i.test(m[0]) && /^[A-Z]/.test(text.slice(m.index + m[0].length)) && !SOMEONES_HOME.test(text.slice(m.index + m[0].length));
 /** Whether a message says a hospital in its own words (a plan's name, "hospital cash", is not one). */
 /** Whether the stay's own part of its sentence (up to a comma) says a hospital in its own words (a plan's name, "hospital
@@ -3057,17 +3057,34 @@ function billMayBeUncovered(household: Household, c: Checked, checked: Checked[]
  * ("not $800, it was $80") kept its first figure; a specialist or dental bill was set against the A&E limit; and a son's
  * bill went on the asker's own card (chat loop probe, 25 Dec). A figure is a bill where a bill word ("bill", "charged",
  * "cost", "paid") is in its part of the sentence, nearer than any word for another kind of sum. */
-const BILL_WORD = /\b(?:bills?|billed|charged?|charges|costs?|invoiced?|receipt|fees?|paid|pay|came\s+to)\b/gi;
+const BILL_WORD = /\b(?:bills?|billed|charged?|charges|costs?|invoiced?|receipt|fees?|paid|spent|came\s+to)\b/gi;
+/** What stands straight before a figure that makes it no bill: what the plan pays, covers or costs ("does it pay $800",
+ * "the plan costs $800"), or no exact sum ("less than $800", "up to $800"). */
+const NOT_BILL_BEFORE = /(?:\b(?:it|they|you|plan|polic(?:y|ies)|insurance|insurer|rider|cover|company|employer)\s+(?:(?:will|would|can|only|also|has|have|already)\s+)*(?:pays?|paid|covers?|covered|gives?|gave|reimburses?|reimbursed)|\b(?:plan|polic(?:y|ies)|insurance|insurer|rider|cover)\s+(?:costs?|charges?|charged|(?:fees?|costs?|charges?|price|bill)\s+(?:is|was|are|were|of))|\bcovered\s+(?:for|up\s+to))\s+(?:me\s+|out\s+)?(?:about\s+|around\s+|only\s+|up\s+to\s+)?$|\b(?:(?:less|more)\s+than|under|over|up\s+to|at\s+least|at\s+most|between)\s+$/i;
+/** What stands straight after one: a sum paid again and again, or a range. */
+const NOT_BILL_AFTER = /^\s*(?:(?:a|an|per|each|every)\s+(?:year|month|week|quarter|annum)\b|yearly\b|monthly\b|weekly\b|annually\b|(?:-|–|to|or)\s*\$?\d)/i;
+const HOUSEHOLD_BILL = /\b(?:phone|mobile|rent|rental|electricity|water|utilit(?:y|ies)|internet|car|hotel|grocer(?:y|ies)|restaurant|tax|taxi|school)\b/i;
+/** "No, it was $80", "$80 actually", "I meant $80": a message of these words and one figure, which takes the place of the
+ * bill given before it. */
+const FIGURE_CORRECTED = /^[\s,.:;!-]*(?:(?:no|sorry|oops|wait|actually|correction|it|it['’]s|was|is|should|be|i|meant?|only|just|about|the|total|instead|rather|not)\b[\s,.:;!-]*)*$/i;
 const OTHER_SUM_WORD = /\b(?:premiums?|instalments?|sum\s+(?:insured|assured)|savings?|salary|wages?|earn(?:s|ed|ing)?|income|deposit|deductible|excess|co-?\s?pay(?:ment)?s?|co-?insurance|refund(?:ed)?|reimburse[sd]?|got\s+back|claimed|limits?|subsid(?:y|ies|ised|ized)|medisave|quoted?|estimate[sd]?)\b/gi;
 type BillSaid = { q: string; value: number; currency: string; raw: string };
 function billGiven(bill: number, written: string[], rowLabel: string, person: string | null, household: Household): BillSaid | null {
+  const said = latestBill(written, rowLabel, person, household);
+  return said && sameValue(said.value, bill) ? said : null;
+}
+function latestBill(written: string[], rowLabel: string, person: string | null, household: Household): BillSaid | null {
   // Where a figure stands in its message: "$80" is never found inside "$800".
   const where = (q: string, raw: string) => q.search(new RegExp(String.raw`${raw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\d]|[.,]\d)`));
   const rowKinds = BILL_KINDS.filter(([, printed]) => printed.test(rowLabel));
-  for (const q of written) {
+  for (const [turn, q] of written.entries()) {
     const figures = [...moneyFiguresIn(q).map((f) => ({ value: f.value, currency: f.currency, raw: f.raw ?? "" })),
       ...[...q.matchAll(/(\d[\d,]*(?:\.\d+)?)\s*(?:dollars?|sgd)\b/gi)].map((m) => ({ value: Number(m[1].replace(/,/g, "")), currency: /sgd/i.test(m[0]) ? "SGD" : "$", raw: m[0] }))]
       .map((f) => ({ ...f, raw: f.raw.trim().replace(/[.,;:!?]+$/, "") })).filter((f) => f.raw && where(q, f.raw) >= 0);
+    const kept = figures.filter((f) => !negated(q, where(q, f.raw)));
+    if (kept.length === 1 && FIGURE_CORRECTED.test(figures.reduce((t, f) => t.replace(f.raw, " "), q).trim())) {
+      return latestBill(written.slice(turn + 1), rowLabel, person, household) ? { q, ...kept[0] } : null;
+    }
     const bills: BillSaid[] = [];
     let unclear = false, corrected = false;
     for (const f of figures.sort((x, y) => where(q, x.raw) - where(q, y.raw))) {
@@ -3081,8 +3098,12 @@ function billGiven(bill: number, written: string[], rowLabel: string, person: st
       const part = q.slice(start, end), inPart = at - start;
       const gap = (m: RegExpMatchArray) => (m.index! < inPart ? inPart - (m.index! + m[0].length) : m.index! - (inPart + f.raw.length));
       const nearest = (re: RegExp) => Math.min(Infinity, ...[...part.matchAll(re)].map(gap));
-      const billAt = nearest(BILL_WORD), otherAt = nearest(OTHER_SUM_WORD);
+      const saidIn = (text: string) => BILL_KINDS.filter(([said]) => said.test(text));
+      // "A&E $800", "The A&E visit was $800": the row's own kind of care beside the figure says it is that bill.
+      const billWordAt = nearest(BILL_WORD), otherAt = nearest(OTHER_SUM_WORD);
+      const billAt = billWordAt < Infinity || !saidIn(part).some((k) => rowKinds.includes(k)) ? billWordAt : part.length;
       if (otherAt <= billAt && otherAt < Infinity) continue;
+      if (NOT_BILL_BEFORE.test(q.slice(from, at)) || NOT_BILL_AFTER.test(q.slice(at + f.raw.length)) || HOUSEHOLD_BILL.test(part)) continue;
       // "Not $800, it was $80", "$800, not $80": the figure the household takes back, and the one that takes its place
       // (or the one it would have replaced) is the bill though the bill word is said once.
       if (/(?:\bnot|n['\u2019]t)\s+(?:about\s+|around\s+)?$/i.test(q.slice(0, at))) { if (billAt < Infinity || bills.length) corrected = true; continue; }
@@ -3090,17 +3111,18 @@ function billGiven(bill: number, written: string[], rowLabel: string, person: st
       if (billAt === Infinity && !corrected) { unclear = true; continue; }
       // The kind of care said for this figure, in its own part or else earlier in its sentence: another kind than the
       // row's ("the specialist bill was $90" against the A&E limit) is another bill.
-      const saidIn = (text: string) => BILL_KINDS.filter(([said]) => said.test(text));
       const kinds = saidIn(part).length ? saidIn(part) : saidIn(sentence.before);
       if (kinds.length && rowKinds.length && !kinds.some((k) => rowKinds.includes(k))) continue;
       // "My son's A&E bill was $800" is the son's bill, never set against the limit on the asker's own card.
+      // So is "his A&E bill", on the card of the one who asks.
       if (anotherBefore(sentence.before, person, household)) continue;
+      if (/\b(?:his|her|their)\s+(?:[\w&-]+\s+){0,3}$/i.test(q.slice(start, at).replace(/\b(?:was|is|came\s+to|cost)\s*$/i, "")) && household.members.find((m) => m.name === person)?.relationship === "self") continue;
       bills.push({ q, ...f });
     }
     if (!bills.length) continue;
     // The latest message that gives a bill for this kind of care decides, and only where it gives one figure.
     if (unclear || new Set(bills.map((b) => b.value)).size !== 1) return null;
-    return sameValue(bills[0].value, bill) ? bills[0] : null;
+    return bills[0];
   }
   return null;
 }
