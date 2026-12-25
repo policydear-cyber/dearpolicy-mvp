@@ -95,10 +95,19 @@ const withTerms = (pages: { text: string }[], found: string): string | null => {
 export function premiumWaiverOf(pages: { page: number; text: string }[]): { sentence: string; until: number } | null {
   const said = sentencesOf(pages.map((p) => p.text).join("\n\n")).filter((s) => !isCourtesy(s));
   if (said.some((s) => TAKEN_BACK.test(s) || (!ENDS_IT.test(s) && (A_CHOICE.test(s) || LIMITS_IT.test(s)))) || (pages[0]?.text ?? "").split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 5).some((l) => PART_HEADING.test(l))) return null;
-  const found = said.filter((sentence) => WAIVED.some((re) => dayOf(re.exec(sentence)?.groups?.from) != null));
+  const approved = said.some((s) => CLAIM_APPROVED.test(s));
+  const found = said.filter((sentence) => WAIVED.some((re) => dayOf(re.exec(sentence)?.groups?.from) != null) || (approved && NOT_DUE.some((re) => re.test(sentence))));
   const sentence = new Set(found.map((s) => s.toLowerCase())).size === 1 ? withTerms(pages, found[0]) : null;
   return sentence ? { sentence, until: Infinity } : null;
 }
+
+/** "You do not need to pay premiums while we are paying you." (TE2 round 171), in a letter that says the claim is approved. */
+const WHILE_PAID = String.raw`(?:while|as\s+long\s+as|for\s+as\s+long\s+as)\s+(?:we\s+(?:are\s+paying|pay)\s+(?:you|your\s+claim)|(?:your|this|the)\s+(?:claim|benefit|monthly\s+benefit)\s+is\s+being\s+paid|you\s+(?:are\s+receiving|receive)\s+(?:this|the|your)\s+(?:\w+\s+){0,2}(?:benefit|payments?|claim))(?:\s+(?:this|the|your)\s+(?:\w+\s+){0,2}(?:benefit|claim))?`;
+const NOT_DUE = [
+  String.raw`(?:you\s+(?:do\s+not|don['\u2019]t|will\s+not)\s+(?:need|have)\s+to\s+pay\s+(?:any\s+|your\s+|the\s+)?premiums?)(?:\s+(?:for|on)\s+(?:this|your|the)\s+(?:policy|plan))?\s+${WHILE_PAID}`,
+  String.raw`(?:no\s+premiums?\s+(?:is|are|will\s+be)\s+(?:payable|due|needed|collected)|your\s+premiums?\s+(?:is|are|will\s+be)\s+waived)(?:\s+(?:for|on)\s+(?:this|your|the)\s+(?:policy|plan))?\s+${WHILE_PAID}`,
+].map((s) => new RegExp(`^${s}[.!]?$`, "iu"));
+const CLAIM_APPROVED = /^(?:we\s+(?:have\s+(?:approved|accepted)|are\s+pleased\s+to\s+(?:approve|accept))\s+your\s+(?:\w+\s+){0,3}claim|your\s+(?:\w+\s+){0,3}claim\s+(?:has\s+been|is|was)\s+(?:approved|accepted))\b/iu;
 
 /** The one pause in premiums a letter states, with its two days, or null. Pure. */
 export function premiumPauseOf(pages: { page: number; text: string }[]): { sentence: string; until: number } | null {
