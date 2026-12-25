@@ -10,7 +10,7 @@ import { listOfNames } from "@/lib/format/name-list";
 import { useCanManageHousehold, useHouseholdRole } from "@/components/household-role";
 import { UnreadUploadsLine, useUnreadUploads } from "@/components/unread-uploads";
 import { readButNoDatesLine, readingDatesLine, moreBeingReadLine } from "@/lib/format/read-no-dates";
-import { timelineHow, timelineWorthDrawing } from "@/lib/policies/timeline-shown";
+import { datedCoverWords, timelineHow, timelineWorthDrawing } from "@/lib/policies/timeline-shown";
 
 /** Life stages: one person's policies from now on, as their documents print them (lib/policies/life-stages.ts). A timeline
  * shows each policy to its printed end, when premiums stop and when it matures; a table shows what stays in place at each
@@ -204,7 +204,7 @@ function endWords(p: LifePolicy): string {
   if (!p.endsOn && p.lifeTerm) return `${p.lifeTerm}, as printed`;
   if (!p.endsOn && p.renewsYearly) return `${p.renewsYearly}, as printed`;
   if (!p.endsOn) return p.state === "renewed" ? "Renewed; new end date not printed" : "End not printed";
-  return `Until ${p.endsText}${p.endAge != null ? ` (age ${p.endAge})` : ""}${p.state === "renewed" ? ", from the renewal receipt" : p.renewalOnFile ? `, renewal on file to ${p.renewalOnFile.untilText}` : ""}`;
+  return datedCoverWords(p);
 }
 function stageLabel(s: LifeStage, i: number): string {
   const at = (x: { onText: string; age: number | null }) => (x.age != null ? `${x.onText} (age ${x.age})` : x.onText);

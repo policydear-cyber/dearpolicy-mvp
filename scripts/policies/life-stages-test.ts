@@ -5,7 +5,7 @@ for (const k of Object.keys(process.env)) if (/ANTHROPIC|OPENAI|_KEY$|PROXY/i.te
 globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { timelineHow, timelineWorthDrawing } from "@/lib/policies/timeline-shown";
+import { datedCoverWords, timelineHow, timelineWorthDrawing } from "@/lib/policies/timeline-shown";
 import { ageOn, currencyOfValue, lifeStages, type LifeCover, type LifeValueRow } from "@/lib/policies/life-stages";
 import type { PolicyDate } from "@/lib/policies/policy-dates";
 
@@ -63,6 +63,27 @@ test("stages break at each printed event; a policy with no printed end is never 
   assert.ok(!r.stages.some((s) => s.events.some((e) => e.policy === "Crisis Cover")));
 });
 
+test("cover that has not started says its first day beside its end (TE2 round 149 #3)", () => {
+  const trip = date("trip2", "Single Trip", ["t1"], { endsOn: "2027-01-24", endsText: "24 Jan 2027", startsText: "10 Jan 2027", shortTerm: true, periodTerm: true });
+  const running = date("home", "Home Contents", ["h1"], { endsOn: "2027-06-02", endsText: "2 Jun 2027", periodTerm: true });
+  const r = lifeStages({ dates: [trip, running, ...DATES], covers: COVERS, values: [], dateOfBirth: "1985-03-01", today: TODAY });
+  const words = (key: string) => datedCoverWords(r.policies.find((p) => p.key === key)!);
+  assert.equal(words("trip2"), "From 10 Jan 2027 until 24 Jan 2027");
+  assert.equal(words("home"), "Until 2 Jun 2027", "cover already running: its end only");
+  assert.equal(words("life"), "Until 1 Mar 2060 (age 75)");
+  // A long plan that has not started keeps its end age.
+  const later = lifeStages({ dates: [date("term", "Term Later", ["l1"], { endsOn: "2060-03-01", endsText: "1 Mar 2060", startsText: "1 Dec 2026" })], covers: [], values: [], dateOfBirth: "1985-03-01", today: TODAY });
+  assert.equal(datedCoverWords(later.policies[0]!), "From 1 Dec 2026 until 1 Mar 2060 (age 75)");
+  // A renewed policy's end is the receipt's: no start is said beside it.
+  const renewed = lifeStages({ dates: [date("rn", "Yearly Health", ["r1"], { state: "renewed", startsText: "1 Dec 2026", renewal: { until: "2027-12-01", untilText: "1 Dec 2027" } as PolicyDate["renewal"] })], covers: [], values: [], dateOfBirth: null, today: TODAY });
+  assert.equal(datedCoverWords(renewed.policies[0]!), "Until 1 Dec 2027, from the renewal receipt");
+  // No printed end: no start is carried, so it is never said alone.
+  const open = lifeStages({ dates: [date("op", "Open Plan", ["o1"], { startsText: "1 Dec 2026", lifeTerm: "Whole life" } as Partial<PolicyDate>)], covers: [], values: [], dateOfBirth: null, today: TODAY });
+  assert.equal(open.policies[0]!.startsText, undefined);
+  const page = readFileSync("app/life-stages/page.tsx", "utf8");
+  assert.ok(page.includes("  return datedCoverWords(p);"), "the page's dated line is these words");
+  assert.equal(page.match(/\{endWords\(p\)\}/g)?.length, 2, "the timeline and the card use the same words");
+});
 test("no date of birth: dates only, no ages", () => {
   const r = lifeStages({ dates: DATES, covers: COVERS, values: [], dateOfBirth: null, today: TODAY });
   assert.equal(r.age, null); assert.ok(r.stages.every((s) => s.from.age === null)); assert.equal(r.stages[1].from.onText, "1 Mar 2036");
@@ -180,7 +201,10 @@ test("a renewal notice on file is named beside the cover's own end, never carrie
   assert.equal(plain.endsOn, "2027-02-28"); assert.equal(plain.renewalOnFile, undefined);
   const paid = lifeStages({ dates: [date("g", "Garuda Sehat", ["g1"], { state: "renewed", endsOn: "2027-02-28", nextTerm: next, renewal: { paidOn: "2027-02-20", paidText: "20 Feb 2027", until: "2028-02-29", untilText: "29 Feb 2028", documentId: "r1" } })], covers: [], values: [], dateOfBirth: null, today: TODAY });
   assert.equal(paid.policies[0].renewalOnFile, undefined); assert.equal(paid.policies[0].endsOn, "2028-02-29");
-  assert.match(readFileSync("app/life-stages/page.tsx", "utf8"), /p\.renewalOnFile \? `, renewal on file to \$\{p\.renewalOnFile\.untilText\}` : ""/);
+  // The words themselves (they moved from the page to datedCoverWords, which both places on the page call).
+  assert.equal(datedCoverWords(g), "Until 28 Feb 2027 (age 41), renewal on file to 29 Feb 2028");
+  assert.equal(datedCoverWords(plain), "Until 28 Feb 2027 (age 41)");
+  assert.equal(datedCoverWords(paid.policies[0]), "Until 29 Feb 2028, from the renewal receipt");
   // Today's end worked out as the day before a renewal on file is not printed: the lead never says "as printed" (TE2 round 138 #2).
   assert.ok(readFileSync("app/life-stages/page.tsx", "utf8").includes('<p className="lead">End dates, when premiums stop and maturity payouts, from your documents.</p>'));
 });
