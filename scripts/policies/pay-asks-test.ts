@@ -18,13 +18,19 @@ const PLAN = "You have agreed to pay S$285.00 in three parts of S$95.00. The fir
 async function main() {
   await test("a day a letter asks for a payment by", () => {
     for (const s of [PLAN, "You must pay S$95.00 by 05/01/2027 to keep your policy in force.", "Please pay the first part by 05/01/2027.", "Your first instalment of S$95.00 is due on 05/01/2027.", "To keep your policy in force, please pay your premium of RM1,240.50 by 5 January 2027.",
-      "Your next payment must reach us by 05/01/2027.", "Please pay the overdue premium by Tuesday, 5 January 2027.", "The first part is due on 05/01/2027. The second part is due on 05/02/2027."]) assert.equal(ask(s), "by 5 Jan 2027", s);
+      "Your next payment must reach us by 05/01/2027.", "Please pay the overdue premium by Tuesday, 5 January 2027.", "You must pay in two parts. The first part is due on 05/01/2027. The second part is due on 05/02/2027."]) assert.equal(ask(s), "by 5 Jan 2027", s);
     assert.equal(ask("Please pay the first part before 05/01/2027."), "before 5 Jan 2027");
-    assert.equal(ask("The first part is due on 05/01/2027. The second part is due on 05/02/2027.", dayOf("2027-01-06")!), "by 5 Feb 2027", "the next one");
+    assert.equal(ask("You must pay in two parts. The first part is due on 05/01/2027. The second part is due on 05/02/2027.", dayOf("2027-01-06")!), "by 5 Feb 2027", "the next one");
   });
   await test("no day where nothing is to be paid by them by then", () => {
-    for (const s of ["The first part is due on 05/12/2026.", "Please pay your excess by 05/01/2027.", "Please pay the rider premium by 05/01/2027.", "Your premium was due on 05/01/2027.", "If you pay S$95.00 by 05/01/2027 you get a gift.", "Please pay S$95.00 by 05/01/2027 to enjoy a discount.",
+    for (const s of ["You must pay in two parts. The first part is due on 05/12/2026.", "The next payment is due on 05/01/2027.", "Your plan has started. The first part is due on 05/01/2027.", "Please pay your excess by 05/01/2027.", "Please pay the rider premium by 05/01/2027.", "Your premium was due on 05/01/2027.", "If you pay S$95.00 by 05/01/2027 you get a gift.", "Please pay S$95.00 by 05/01/2027 to enjoy a discount.",
       `${PLAN}\nWe will deduct each part by GIRO.`, `${PLAN}\nWe have received your first payment.`, "Please pay S$95.00 by 05/01/2027. This top-up is optional.", "We must pay you S$95.00 by 05/01/2027.", `${PLAN}\nThis letter was sent in error.`, "Please pay S$95.00 by 05/01/2027 if you want to add the rider."]) assert.equal(ask(s), null, s);
+    // Money coming to them, paid by someone or something else, nothing to do, treatment or more cover, or a day that moved (Critic).
+    for (const s of ["Your annuity has started. The first payment is due on 05/01/2027.", "We will pay your survival benefit in three parts. The first part is due on 05/01/2027.", "We will refund your premium in two parts. The first part is due on 05/01/2027.", "You will receive your money in parts. The final payment is due on 05/01/2027.",
+      "Your premium is paid from your MediSave. Your next payment is due on 05/01/2027.", "Your employer pays the premium. The next payment is due on 05/01/2027.", "Your standing order pays this. Your next payment is due on 05/01/2027.", "We will take it from your credit card. Your next payment is due on 05/01/2027.",
+      "You do not have to do anything. Your next payment is due on 05/01/2027.", "There is nothing to pay now. Your next payment is due on 05/01/2027.", "Your co-payment for the visit is S$95.00. Please pay S$95.00 by 05/01/2027.", "You asked us to raise your cover. Please pay S$95.00 by 05/01/2027.",
+      "You must pay S$95.00 by 05/01/2027. You now have until 05/02/2027.", "We have moved your payment date. You must pay S$95.00 by 05/01/2027. The new date is 05/02/2027."]) assert.equal(ask(s), null, s);
+    for (const s of ["Your yearly premium can be paid in two parts. The first part is due on 05/01/2027.", "Please pay S$95.00 by 05/01/2027. You can pay by credit card or bank transfer.", "Please pay S$95.00 by 05/01/2027. Your policy covers you until 1 June 2030.", "Please pay S$95.00 by 05/01/2027. We will send you a receipt. If you do not pay, you will not have cover."]) assert.equal(ask(s), "by 5 Jan 2027", s);
     assert.equal(payAskOf([{ page: 1, text: "Policy wording\nPlease pay the first part by 05/01/2027." }], TODAY), null, "greets no one");
   });
 
@@ -66,6 +72,14 @@ async function main() {
         await query("UPDATE policies SET superseded_at=now() WHERE id=$1", [other]); assert.deepEqual(await onHome(harold), [line]);
         await pay(-1); assert.deepEqual(await onHome(harold), []); assert.deepEqual(await onPremiums(harold), []);
         await query("DELETE FROM premium_records WHERE account_id=$1", [id]);
+      });
+      await test("a later letter that cancels the policy or moves the day ends it, though it speaks of no payment (Critic)", async () => {
+        for (const said of ["Your policy has been cancelled.", `You now have until ${day(50)}.`, "Our last letter was sent to you by mistake."]) {
+          const later = await doc("insurer_letter", HEAD.replace("10/12/2026", day(-1)) + said);
+          assert.deepEqual(await onHome(harold), [], said);
+          await query("UPDATE policies SET superseded_at=now() WHERE id=$1", [later]);
+        }
+        assert.deepEqual(await onHome(harold), [line]);
       });
       await test("the newest letter's day is the one said; one the lapse warning says is left to it", async () => {
         await doc("insurer_letter", text(40, -2)); assert.deepEqual(await onHome(harold), [`The insurer\u2019s letter of ${day(-2)} about Tern Life Direct asks for a payment by ${day(40)}.`]);

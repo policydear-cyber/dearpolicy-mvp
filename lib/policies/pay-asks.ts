@@ -28,18 +28,43 @@ const ASKS = [
 /** Taken for them, their own choice, or not a letter about this. */
 const NOT_THIS = /\b(?:giro|deduct\w*|debit\w*|auto[\s-]?pay|automatic\w*|charged?\s+to|collect\w*|optional|top[\s-]?ups?|riders?|add-?ons?|loan|claims?|excess|quot(?:e|ation)|offer\w*|propos\w*|illustrat\w*|example|specimen|if\s+you\s+(?:wish|want|would\s+like|choose|decide|agree|accept)|need\s+not|(?:do\s+not|don['’]t)\s+need\s+to|cancel\w*|surrender\w*|has\s+(?:lapsed|ended)|waive\w*)\b/iu;
 
+/** "We will send you a receipt" sends no money. */
+const NO_PAPER = String.raw`(?!\s+(?:you\s+)?(?:an?|the|your|another)\s+(?:[\p{L}-]+\s+)?(?:reminder|receipt|letter|notice|statement|copy|bill)\b)`;
+/** The money goes the other way ("Your annuity has started. The first payment is due on ..."), somebody or something else
+ * pays it, nothing has to be done, or it is a bill for treatment or for more cover (Critic). */
+const NOT_THEIRS = new RegExp([
+  String.raw`\bannuit(?:y|ies)\b|\bpay-?outs?\b|\bincome\b|\brefund\w*|\breimburs\w*|\bcash\s?back\b|\bcoupons?\b|\b(?:survival|cash|maturity|death|living|monthly)\s+(?:benefits?|money|proceeds|bonus)\b|\bpayable\s+to\s+you\b`,
+  String.raw`\bwe\s+(?:(?:will|shall|can|have|are|now|must)\s+){0,2}(?:pay(?:ing)?|send(?:ing)?|transfer(?:ring)?|credit(?:ing)?|tak(?:e|ing))\b${NO_PAPER}|\byou\s+(?:(?:will|shall|can|now)\s+){0,2}(?:receive|get)\b${NO_PAPER}|\b(?:paid|sent|transferred|credited)\s+(?:in)?to\s+you\b`,
+  String.raw`\bmedisave\b|\bcpf\b|\bstanding\s+order\b|\bemployers?\b|\b(?:your|the)\s+company\s+(?:will\s+)?pays?\b|\bfrom\s+your\s+(?:[\p{L}-]+\s+){0,2}(?:account|card)\b|\b(?:on\s+your\s+behalf|for\s+you)\b`,
+  String.raw`\b(?:do\s+not|don['\u2019]t|will\s+not|won['\u2019]t)\s+(?:need|have\s+to)\b|\bno\s+need\s+to\b|\bnothing\s+(?:(?:more|further|else)\s+)?(?:to|is)\b|\bno\s+(?:(?:further|other)\s+)?(?:action|payment)\b`,
+  String.raw`\bco-?pay\w*|\bco-?insurance\b|\bdeductible\b|\bclinic\b|\binvoice\b|\btoo\s+much\b|\boverpa\w*|\b(?:raise|increase|upgrade|extend|reinstate|top\s+up)\s+(?:your|the|this)\s+(?:policy|plan|cover\w*|sum|limit)\b|\bcan\s+be\s+reinstated\b`,
+].join("|"), "iu");
+/** The day itself was moved, in this letter or a later one: which day stands is not worked out here. */
+const DAY_MOVED = /\b(?:have|has|had)\s+until\b|\bmore\s+time\b|\b(?:new|revised|later)\s+(?:due\s+|payment\s+)?(?:date|day)\b|\b(?:extend\w*|postpon\w*|moved?|chang\w*|defer\w*)\s+(?:[\p{L}-]+\s+){0,4}(?:date|day|deadline|time)\b|\b(?:date|day|deadline)\s+(?:[\p{L}-]+\s+){0,3}(?:extended|postponed|moved|changed|deferred)\b/iu;
+/** What a later letter about the policy may say that ends the ask, though no payment is spoken of. */
+const ENDS_IT = /\b(?:cancel\w*|surrender\w*|lapsed|ended|terminat\w*|waive\w*|in\s+error|by\s+mistake|disregard|ignore|no\s+longer)\b/iu;
+
+/** "The next payment is due on ..." alone does not say who pays: the letter must also say that the household does. "Your
+ * first instalment" says so itself. */
+const DUE_ONLY = /\b(?:part|payment)\b[^.]*\b(?:due|payable)\b/iu, THEY_PAY = /\b(?:you\s+(?:have\s+)?(?:agreed|asked|chosen|must|need|should|still\s+need|have)\s+to\s+pay|you\s+(?:must|should|can|may|will)\s+pay|please\s+pay|(?:if|while|once|when)\s+you\s+(?:do\s+not\s+)?pay|your\s+(?:[\p{L}-]+\s+)?premiums?|you\s+owe)\b/iu;
+
 /** The next day a letter asks for a payment by, still ahead, or null. Read from a letter short enough to be read whole, and
  * only where nothing in it speaks of another way it is paid, of a choice, or of the money having come. Pure. */
 export function payAskOf(pages: { page: number; text: string }[], today: number): { day: number; before: boolean } | null {
   const body = letterBody(pages, 10);
-  if (!body?.length || body.some((s) => NOT_THIS.test(s) || WRONG_LETTER.test(s)) || moneyCame(pages)) return null;
+  if (!body?.length || body.some((s) => NOT_THIS.test(s) || NOT_THEIRS.test(s) || DAY_MOVED.test(s) || WRONG_LETTER.test(s)) || moneyCame(pages)) return null;
+  const theyPay = body.some((s) => THEY_PAY.test(s));
   const days = body.flatMap((s) => {
+    if (DUE_ONLY.test(s) && !theyPay) return [];
     const m = ASKS.map((re) => re.exec(s)).find(Boolean), day = m ? dayOf(m.slice(1).find((x) => x && x !== m.groups?.before)) : null, before = !!m && /^before\b/i.test(m.groups?.before ?? "");
     return day != null && day >= today + (before ? 1 : 0) ? [{ day, before }] : [];
   });
   return days.sort((a, b) => a.day - b.day)[0] ?? null;
 }
 const moneyCame = (pages: { text: string }[]) => settled(pages.map((p) => p.text.replace(/\s+/g, " ")).join(" ")) || letterSentences(pages.map((p) => p.text).join("\n\n")).some((s) => CAME_IN.test(s) && !/^(?:if|once|when|unless)\b/iu.test(s));
+
+/** A later letter that may take the ask back or move its day. */
+const mayEndIt = (pages: { text: string }[]) => letterSentences(pages.map((p) => p.text).join("\n\n")).some((s) => ENDS_IT.test(s) || DAY_MOVED.test(s));
 
 export type PayAskDoc = { id: string; insurer: string | null; policy_number: string | null; line: string };
 /** Home's and Premiums' line. The policy, the day, nothing worked out. Pure. */
@@ -49,7 +74,7 @@ export const payAskLine = (title: string | null, letterDay: number | null, ask: 
 /** The person's letters that ask for a payment by a day still ahead: the newest for each policy, until a payment of that
  * policy or a later letter that says the money came. One that a lapse warning already says is left to it. */
 export async function payAsksFor(accountId: string, person: { id: string; name: string }, today: number): Promise<PayAskDoc[]> {
-  const letters = (await noticesAbout(accountId, person.id, ["insurer_letter", "other"], "\\m(pay|payment|premium|instal+ment|due)\\M", 40)).filter((d) => !printsAnotherInsured(d.pages, person.name));
+  const letters = (await noticesAbout(accountId, person.id, ["insurer_letter", "other"], "\\m(pay|payment|premium|instal+ment|due|until|time|date|day|deadline|cancel[a-z]*|surrender[a-z]*|lapsed|ended|terminat[a-z]*|waive[a-z]*|error|mistake|disregard|ignore|longer)\\M", 40)).filter((d) => !printsAnotherInsured(d.pages, person.name));
   const asks = letters.flatMap((d) => { const ask = lapseWarningOf(d.pages) ? null : payAskOf(d.pages, today); return ask ? [{ d, ask }] : []; });
   if (!asks.length) return [];
   const paid = (await query<{ policy_number: string | null; payment_date: string }>(
@@ -58,7 +83,7 @@ export async function payAsksFor(accountId: string, person: { id: string; name: 
   const out = new Map<string, PayAskDoc>();
   for (const { d, ask } of asks) {
     const since = d.day ?? ask.day - 92;
-    if (letters.some((o) => o.id !== d.id && same(o, d) && (o.day ?? Infinity) > (d.day ?? -1) && (moneyCame(o.pages) || payAskOf(o.pages, today)))) continue;
+    if (letters.some((o) => o.id !== d.id && same(o, d) && (o.day ?? Infinity) > (d.day ?? -1) && (moneyCame(o.pages) || mayEndIt(o.pages) || payAskOf(o.pages, today)))) continue;
     if (number(d.policy_number) && paid.some((r) => { const on = dayOf(r.payment_date); return number(r.policy_number) === number(d.policy_number) && on != null && on >= since && on <= today; })) continue;
     // The same letter uploaded twice is one line.
     const line = payAskLine(lapseWarningTitle(d), d.day, ask), key = `${number(d.policy_number)}|${line}`;
