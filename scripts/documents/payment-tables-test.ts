@@ -121,5 +121,25 @@ test("P16 the premium list ends at the next heading, not at a wrapped name; a pr
   assert.deepEqual(rows(["Benefit\tAmount", "Death\tS$100,000", "Waiver of premium\tS$1,450 per year"]), ["Death|S$100,000|", "Waiver of premium|S$1,450 per year|"]);
 });
 
+test("P17 a plan called Premium keeps its column beside any plainly named plan, bracket or not", () => {
+  assert.deepEqual(rows(["Benefit\tClassic (per year)\tPremium (per year)", "Dental\tS$300\tS$600", "Optical\tS$100\tS$250"]),
+    ["Dental|S$300|Classic (per year)", "Dental|S$600|Premium (per year)", "Optical|S$100|Classic (per year)", "Optical|S$250|Premium (per year)"]);
+  const limit = rows(["Benefit\tStandard\tPremium\tAnnual limit", "Outpatient\tS$500\tS$1,000\tS$5,000"]);
+  assert.deepEqual(limit, ["Outpatient|S$500|Standard", "Outpatient|S$1,000|Premium", "Outpatient|S$5,000|Annual limit"]);
+  const marked = rows(["Benefit\tBasic (S$)\tPremium (S$)", "Dental\tS$300\tS$900"]);
+  assert.deepEqual(marked, ["Dental|S$300|Basic (S$)", "Dental|S$900|Premium (S$)"]);
+});
+test("P18 the bare word is the cost only when every other column of figures is the cover's own amount or a premium", () => {
+  assert.deepEqual(rows(["Coverage\tPremium (S$)\tSum insured (S$)", "Fire\tS$210\tS$400,000", "Theft\tS$90\tS$20,000"]),
+    ["Fire|S$400,000|Sum insured (S$)", "Theft|S$20,000|Sum insured (S$)"]);
+  assert.deepEqual(rows(["Benefit\tSum assured\tPremium\tAnnual premium", "Death\tHK$800,000\tHK$350\tHK$4,200"]), ["Death|HK$800,000|Sum assured"]);
+});
+test("P19 under a premium heading, a benefit worded by the premiums is kept; only a plain figure is the premium", () => {
+  const got = rows(["Benefit\tTotal premiums paid", "Death before age 70\t105% of total premiums paid", "Death\tS$420.00"]);
+  assert.deepEqual(got, ["Death before age 70|105% of total premiums paid|"]);
+  const table = rows(["Benefit\tSum assured\tAnnual premium", "Death\tS$100,000\tS$420.00 per year", "Maturity\tS$50,000\t101% of premiums paid"]);
+  assert.ok(table.includes("Maturity|101% of premiums paid|Annual premium") && !table.some((row) => /420/.test(row)), table.join("\n"));
+});
+
 console.log(`payment tables: ${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);
