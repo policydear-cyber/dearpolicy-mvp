@@ -20,22 +20,26 @@ const words = (line: string) => line.toLowerCase().replace(/['\u2018\u2019`]/g, 
 const only = (line: string) => words(line).every((w) => SCALE_LINE.has(w));
 const ONLY_ZEROS = /['\u2018\u2019`]\s?0{3}s?\b|\b0{3}'?s?\b/g;
 
+const YEAR = /(?<![\d,.$])(?:19|20)\d{2}(?![\d,.])/g;
 /** A line that says only what scale the figures are in, or a table's title that ends with it in brackets. */
 const isNote = (line: string) => {
   if (line.length >= 110 || line.includes("\t")) return false;
   if (COUNTED.test(line.trim())) return true;
-  if (!SCALED.test(line) || /\d/.test(line.replace(ONLY_ZEROS, ""))) return false;
+  if (!SCALED.test(line) || /\d/.test(line.replace(ONLY_ZEROS, "").replace(YEAR, ""))) return false;
   const bracket = /\([^()]*\)\s*$/.exec(line)?.[0];
   return only(line) || SAYS.test(line.trim()) || (!!bracket && NAMED.test(bracket) && only(bracket) && !line.includes(":"));
 };
 const isTabRow = (line: string) => line.split("\t").slice(1).some((c) => /^\W*(?:[a-z]{1,3}\$?)?\s*\d/i.test(c.trim()));
 /** A row of figures however it is laid out: "Premiums: 900", "Premiums earned 900". A page number, a date or a policy number is none. */
 const isRow = (line: string) => isTabRow(line) || (!isNote(line) && !/^\W*(?:page|policy|plan|certificate|contract|date|version|form|tel|phone|uen|reg)\b/i.test(line)
-  && /^[^\d\t]{2,60}(?::\s*|\s)(?:[a-z]{0,3}\$|[a-z]{2,3}\s)?\s?\d[\d,]*(?:\.\d{1,2})?\s*$/i.test(line));
+  && !/\s(?:19|20)\d{2}\s*$/.test(line) && /^[^\d\t]{2,60}(?::\s*|\s)(?:[a-z]{0,3}\$|[a-z]{2,3}\s)?\s?\d[\d,]*(?:\.\d{1,2})?\s*$/i.test(line));
 const isHeader = (line: string) => line.includes("\t") && !isTabRow(line);
 /** A short line of words over what follows: "Your cover". */
 const isHeading = (line: string) => /\p{L}/u.test(line) && line.length < 60 && !/[\d\t:]|[.,;]\s*$/.test(line) && !isNote(line);
 const MONEY_NAMED = /\$|\b(?:sgd|usd|rm|myr|hkd|aud|eur|gbp)\b/i, SIGNED = /(?:\$|\b(?:sgd|usd|rm|myr|hkd|aud|eur|gbp))\s?\d/i;
+
+/** "S$500,000" is written out in full: a note on another page (a company's results) says nothing of it. */
+const FULL = /^\d{1,3}(?:,\d{3})+(?:\.\d+)?$/, SIGN_BEFORE = /(?:\$|\b(?:sgd|usd|rm|myr|hkd|aud|eur|gbp))\s?$/i;
 
 /** `row`: the words the figure was read from; `value`: the figure as read, or as multiplied out. */
 export function inThousands(pages: readonly { page: number; text: string }[], page: number, row: string, value: number): boolean {
@@ -52,7 +56,7 @@ export function inThousands(pages: readonly { page: number; text: string }[], pa
       if (/^0{3}$/.test(m[0]) || /['\u2018\u2019`]\s?$/.test(lead) || !asRead(Number(m[0].replace(/,/g, "")))) { if (/^0{3}$/.test(m[0])) before = Math.max(0, m.index! - lead.length); continue; }
       // A percentage, or a figure that carries its own scale ("S$5 million"), is as printed.
       if (/^\s?(?:%|per\s?cent|thousand|million|mil\b|mn\b|m\b|k\b)/i.test(next)) continue;
-      if (SCALED.test(lead) || scaledAbove(lines, at, line, m.index!) || (!lines.some(isNote) && pages.some((p) => p.page !== page && p.text.split("\n").some(isNote) && !p.text.split("\n").some(isRow)))) return true;
+      if (SCALED.test(lead) || scaledAbove(lines, at, line, m.index!) || (!(FULL.test(m[0]) && SIGN_BEFORE.test(lead)) && !lines.some(isNote) && pages.some((p) => p.page !== page && p.text.split("\n").some(isNote) && !p.text.split("\n").some(isRow)))) return true;
     }
   }
   return false;
