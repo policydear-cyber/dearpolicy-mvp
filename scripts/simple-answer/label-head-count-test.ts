@@ -106,6 +106,13 @@ for (const row of SMALL_SUMS) {
 }
 for (const row of ["Limit per day\t10", "Co-payment\t10", "Daily benefit days\t60", "Daily benefit (days)\t60", "Daily benefit period\t60", "Premium term\t20", "Premium per month (RM)\t45", "Doctor visits\t12", "Doctor visit limit\t50", "Doctor visit limit per year\t12", "Physiotherapy limit\t10", "Medicine per month\t30", "Benefit amount multiple\t24", "Premium payable until age\t65"]) test(`still no sum: ${row.replace("\t", " | ")}`, () => hidden(ask(FIELD(row), row, `S$${row.split("\t")[1]}`)));
 
+// Under 1,000 a "Limit" or "Cover" column may hold days or a share: only a cost, or cash by the day or week, is a sum there.
+for (const head of ["Benefit\tLimit", "Item\tCover", "Benefit\tBenefit"]) {
+  for (const row of ["Accident cover\t365", "Overseas cover\t180", "Cover per trip\t180", "Daily limit\t180", "Cover per week\t168", "Income benefit\t75", "Monthly income\t60", "Survival benefit\t100", "Premiums paid\t120", "Benefit payout\t120"]) test(`under "${head.replace("\t", " | ")}" no sum: ${row.replace("\t", " | ")}`, () => hidden(ask(FIELD(row, head), row, `S$${row.split("\t")[1]}`)));
+  for (const row of ["Hospital cash per day\t90", "Daily hospital income\t150", "Weekly income\t250", "Ambulance fee\t80", "Policy excess\t100", "Dental expenses\t300", "Surgical benefit\t7500"]) test(`under "${head.replace("\t", " | ")}" a sum: ${row.replace("\t", " | ")}`, () => shown(ask(FIELD(row, head), row, `S$${Number(row.split("\t")[1]).toLocaleString("en-US")}`), `S$${Number(row.split("\t")[1]).toLocaleString("en-US")}`));
+}
+for (const row of ["Fracture benefit\t800", "Death benefit per child\t500"]) test(`under "Sum insured" a sum: ${row.replace("\t", " | ")}`, () => shown(ask(FIELD(row, "Benefit\tSum insured"), row, `S$${Number(row.split("\t")[1]).toLocaleString("en-US")}`), `S$${Number(row.split("\t")[1]).toLocaleString("en-US")}`));
+
 for (const f of failures) console.error(`FAIL ${f}`);
 console.log(`label-head-count: ${passed} passed, ${failures.length} failed`);
 if (failures.length) process.exit(1);

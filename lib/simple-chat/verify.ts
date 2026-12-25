@@ -383,6 +383,11 @@ const UNIT_BRACKET = /\(\s*(?:in\s+|no\.?\s+of\s+|number\s+of\s+)?(?:days?|weeks
  * co-payment stays out too, as its figure may be a percentage. */
 const SMALL_SUM_LABEL = /^(?:daily\s+(?:hospital(?:isation)?\s+|cash\s+)?benefit|benefit\s+amount|(?:monthly\s+|quarterly\s+)?premium(?:\s+per\s+(?:month|quarter))?|(?:taxi|ambulance|transport)\s+fares?(?:\s+per\s+trip)?|(?:medicine|medication|doctor|gp|specialist|dental|dentist|clinic|physiotherapy|outpatient)\s+(?:per\s+visit\s+limit|limit\s+per\s+visit))$/i;
 const AMOUNT_COLUMN = /^(?:benefit\s+)?amounts?(?:\s+(?:payable|insured))?$/i;
+/** Under 1,000 a "Limit" or "Cover" column may hold days or a share ("Accident cover	365", "Overseas cover	180", "Income benefit
+ * 75"), so the column must say it holds sums, or the label name a cost, or a cash sum by the day or the week. */
+const SUM_COLUMN = /^(?:sums?\s+(?:insured|assured)|(?:benefit\s+)?amounts?(?:\s+(?:payable|insured|assured))?)$/i;
+const smallSumSaid = (label: string, column: string) => SUM_COLUMN.test(column) || /\b(?:fees?|expenses|deductible|excess)$/i.test(saidHead(label))
+  || SAID_COST_HEAD.test(saidHead(label)) && /\b(?:daily|weekly|(?:per|each|a)\s+(?:day|week|night))\b/i.test(label);
 /** Whether a row of a page that declares its currency ("Currency: SGD", "All amounts are in Singapore dollars") prices a bare
  * whole figure: "Hospital cash per day	90" and "Sum insured	5000" were left out as "not printed". Only a row of a label and
  * that one figure, under a column headed by a money word, whose label names money by the shared rule (saidLabelPrices), on a
@@ -398,7 +403,7 @@ function bareRowPrices(pageText: string, row: string, value: number): boolean {
     if (above.length !== 2) return false;
     if (/\d/.test(above[1]) || NO_COVER_CELL.test(above[1])) continue;
     if (AMOUNT_COLUMN.test(above[1]) && SMALL_SUM_LABEL.test(cells[0])) return true;
-    return saidMoneyHead(above[1]) && !SAID_NOT_MONEY_COLUMN.test(above[1].replace(SAID_APPLIES, " ")) && saidLabelPrices(cells[0], [cells[1]], 0);
+    return saidMoneyHead(above[1]) && !SAID_NOT_MONEY_COLUMN.test(above[1].replace(SAID_APPLIES, " ")) && saidLabelPrices(cells[0], [cells[1]], 0) && (value >= 1000 || smallSumSaid(cells[0], above[1]));
   }
   return false;
 }
