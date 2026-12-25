@@ -306,14 +306,16 @@ const SAID_OF_IT = /^(?:this|these|it)\b/i;
 // own line elsewhere still counts (TE2 and Critic on #1446: a premium still due left the total). Only what is unmistakable:
 // "Riders: None", a rider named in a list under the plan, or a plan "with Critical Illness Rider" is no such heading.
 const RIDER_HEADING = /^(?!.*\b(?:plan|policy|with|and|no|nil|none|without|excluding)\b)[A-Za-z][A-Za-z\s'\u2019()/&-]{0,50}\b(?:rider|supplement)\s*:?$/i;
-const CONDITION_OPENED = /^\s*(?:if|when|once|unless)\b[^.!?]*,\s*$/i;
+const CONDITION_OPENED = /^\s*(?:if|once|unless)\b(?![^.!?]*\b(?:living|alive)\b)[^.!?]*,\s*$/i;
+/** A blank line, or a row naming the plan, the policy, its main benefit or a total, closes the rider's section. */
+const CLOSES_SECTION = /^$|\b(?:plan|policy|product|contract|basic|main\s+benefit|total|life\s+assured|policyholder)\b/i;
 function underRiderHeading(above: string[]): boolean {
   for (let i = above.length - 1; i >= 0; i--) {
     const line = above[i].trim();
-    if (!line || /\d/.test(line) || /:\s*\S/.test(line)) continue; // the section's own rows ("Sum assured: S$50,000")
-    if (!RIDER_HEADING.test(line)) return false;
-    const before = (above[i - 1] ?? "").trim();
-    return !before || /\d/.test(before) || /[.!?]$/.test(before);
+    if (CLOSES_SECTION.test(line)) return false;
+    if (/\d/.test(line) || /:\s*\S/.test(line)) continue; // the section's own rows ("Sum assured: S$50,000")
+    // It opens a section only at the top of the page, after a blank line, or with a colon: else it may be named in a list.
+    return RIDER_HEADING.test(line) && (!(above[i - 1] ?? "").trim() || line.endsWith(":"));
   }
   return false;
 }

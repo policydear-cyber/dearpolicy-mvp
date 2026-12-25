@@ -81,6 +81,11 @@ for (const [t, want] of [["WITH PROFITS. PREMIUMS PAYABLE TO AGE 65.", 65], ["Pr
   ["If you become totally disabled,\npremiums stop at age 60.", null], ["Premiums payable to age 65.\n\nCritical Illness Rider\nPremiums payable to age 65.", 65],
   ["Basic plan: Lotus Whole Life\nPremiums payable to age 65\n\nWaiver of Premium Rider\nPremiums payable to age 60", null],
   ["Lotus Whole Life\nCritical Illness Rider\nPremiums payable to age 65", 65], ["Riders\n- Critical Illness Rider\nPremiums payable to age 65", 65], ["Rider: Waiver of Premium Rider\nPremiums payable to age 65", 65],
+  // The rider's section closes, and the policy's own age below it is read (Critic on #1456).
+  ...["\nBasic plan: Lotus Whole Life\n", "Plan: Lotus Whole Life\nSum assured: S$100,000\n", "\nTotal annual premium: S$900.00\n", "\nPolicy number: EX-1301\n", "\nLotus Life 100\n", "\nMain benefit: Death\n"]
+    .map((x): [string, number] => ["Critical Illness Rider\nSum assured: S$50,000\n" + x + "Premiums payable to age 65", 65]),
+  ["Benefits\nDeath S$100,000\nCritical Illness Rider\nTotal: S$150,000\nPremiums payable to age 65", 65], ["Basic sum assured S$100,000\nWaiver of Premium Rider\n\nPremium S$900.00 a year\nPremiums payable to age 65", 65],
+  ["Lotus Life S$100,000\nAccident Rider\nLife assured: Tan Mei\nPremiums payable to age 65", 65], ["When you signed on 1 May 2020,\nPremiums payable to age 65", 65], ["If the life assured is living,\nPremiums payable to age 65", 65],
   ["No Rider\nPremiums payable to age 65", 65], ["If you have a question, call us.\nPremiums payable to age 65", 65],
   // The older wordings are read as before, whatever ordinary lines stand around them (Critic round 2 on #1446).
   ["Riders: None\nPremiums payable to age 65", 65], ["Premium details:\nPremiums payable to age 65", 65], ["12 Example Road,\nPremiums payable to age 65", 65], ["For the life assured\nPremiums payable to age 65", 65],
