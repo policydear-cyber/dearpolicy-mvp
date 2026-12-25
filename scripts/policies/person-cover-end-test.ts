@@ -40,6 +40,17 @@ async function main() {
   for (const x of ["Cover for Imran Aziz has been reinstated.", "His cover has been reinstated.", "Please return the form to keep the medical card for Imran Aziz.", "Please return the medical card for Hana Aziz.", "For enquiries about his other cover, call 6555 0100.", "No claims will be paid for dental treatment after this date.",
     "Your new premium is S$310.00 a year for Imran Aziz.", "You may apply to have his dental cover reinstated.", "We refer to your request dated 15/11/2026 to keep Imran Aziz on this policy.", "Cover has been reinstated.", "Cover for Hana Aziz and Imran Aziz has been reinstated."])
     await test(`still nothing ended beside: ${x}`, () => assert.deepEqual(read(`Cover for Imran Aziz ended on 30/11/2026.\n${x}`), []));
+  await test("a cover that ends on the person's last day of work (TE2 round 165 #2)", () => {
+    const grace: CoverEndPerson = { id: "self", names: ["Noor Aziz"], relationship: "self", only: true }, others = FAMILY.slice(1).map((p) => ({ ...p, only: false }));
+    const of = (body: string, to = "Noor Aziz", me = grace) => printedPersonCoverEnds([{ page: 1, text: `Example Mutual\nExample Group Benefits\nPolicy Number: GH-70881\nDate: 10/12/2026\nDear ${to},\n${body}` }], [me, ...others], TODAY, { number: "GH-70881", product: "Example Group Benefits" }).map((e) => [e.memberId, e.on, e.passed, e.convertBy]);
+    const SAID = "Your cover under this policy ends on your last day of work, 30/12/2026.", END = [["self", "2026-12-30", false, null]];
+    for (const body of [SAID, SAID + "\nYou may convert your group term life to a personal policy within 30 days.", "Your cover will end on your last day of employment (30 December 2026).", "Your insurance cover ends on your last working day, 30/12/2026."]) assert.deepEqual(of(body), END, body);
+    assert.deepEqual(of(SAID, "Ms Aziz"), END); assert.deepEqual(of(SAID, "Member"), END);
+    assert.deepEqual(of(SAID + "\nYou may convert your group term life to a personal policy by 29/01/2027."), [["self", "2026-12-30", false, "2027-01-29"]]);
+    for (const body of ["Your cover under this policy ends on your last day of work.", "Your dental cover ends on your last day of work, 30/12/2026.", "Your cover ends on your last day of work, 30/12/2026, unless you transfer.", SAID + "\nYour cover continues while you are on paid leave.", "Your cover starts on your first day of work, 30/12/2026."]) assert.deepEqual(of(body), [], body);
+    // A letter to someone else, or one linked to more than this person, is not about them.
+    assert.deepEqual(of(SAID, "Daniel Koh"), []); assert.deepEqual(of(SAID, "Noor Aziz", { ...grace, only: false }), []);
+  });
   await test("another letter brings the person back only by saying so", () => {
     const back = (text: string) => saysPersonBack([{ text }], { ...FAMILY.find((p) => p.id === "son")!, only: false }, FAMILY);
     for (const t of ["Cover for Imran Aziz has been reinstated.", "Imran Aziz\nHis cover has been reinstated.", "Cover for Hana Aziz and Imran Aziz has been reinstated.", "Cover for Imran Aziz has not been reinstated.\nWe will continue his cover.", "Imran Aziz\nCover for Hana Aziz has been reinstated.\nImran is also back.", "We wrote that:\nCover for Imran Aziz has not been reinstated.\nThat was wrong."]) assert.equal(back(t), true, t);
