@@ -2126,11 +2126,11 @@ const STAY_WORDS = String.raw`(?:in\s+(?:the\s+)?hospital|hospitali[sz]ed|admitt
 // "Admitted 10 days after the accident", "hospitalised 3 days ago" say when, not how long (Critic R169-4).
 // "Hospitalised for 12 days after the fall" is a length: "for" says so (TE pr113 S10). "Admitted within 30 days of the trip"
 // is not: the few words between never hold a word that says when (TE pr113 S5).
-const NOT_LENGTH = String.raw`(?!\s+(?:ago|after|before|later|earlier|prior|since|from|into|of)\b)`;
+const NOT_LENGTH = String.raw`(?!\s+(?:ago|after|before|later|earlier|prior|since|from|into|of|time)\b|['’]\s*time\b)`;
 // The words between never start a second clause ("warded and took leave for 5 days", "admitted then rested at home for
 // 5 days": Test engineer, PR 1406 B2), so no "and", "then", "but" or a new subject.
 const FILLER = String.raw`(?:\s+for\s+(?:observation|monitoring|tests|treatment|surgery|an?\s+operation))?(?:\s+(?!(?:for|about|around|within|after|before|by|until|of|ago|since|and|then|but|or|while|when|so|because|he|she|they|we|i|home)\b)[a-z][a-z0-9+&-]*){0,4}?`;
-const stayPatterns = (n: string) => [new RegExp(String.raw`\b${STAY_WORDS}\b${FILLER}(?:\s+(?:for|about|around)\s+${n}\s*days?\b(?!\s+ago\b)|\s+${n}\s*days?\b${NOT_LENGTH})`, "gi"),
+const stayPatterns = (n: string) => [new RegExp(String.raw`\b${STAY_WORDS}\b${FILLER}(?<!\bin)(?:\s+(?:for|about|around)\s+${n}\s*days?\b(?!\s+(?:ago|later|earlier|from\s+now|time)\b|['’]\s*time\b)|\s+${n}\s*days?\b${NOT_LENGTH})`, "gi"),
   new RegExp(String.raw`\b${n}[\s-]*days?\s+(?:in\s+(?:the\s+)?hospital|hospital\s+stay|stay|in\s+(?:the\s+|a\s+|an\s+)?(?:(?:hospital|private|general|${WARD_CLASS})\s+)?ward|as\s+an?\s+in-?patient|warded|hospitali[sz]ed)\b`, "gi"), new RegExp(String.raw`\b${n}-day\s+(?:hospital\s+)?stay\b`, "gi"),
   // "My stay was 5 days", "my hospitalisation lasted 5 days", "a hospital stay of 5 days", "discharged after 5 days"
   // (chat loop probe, 24 Dec: each gave the rate alone).
@@ -2156,13 +2156,23 @@ const PLACE_AFTER = new RegExp(String.raw`^\s+(?!${WITH_ILLNESS})(?:at|with|in|o
  * place only with a trip word in the sentence; "in Bali" and "with us" are places as they stand. */
 const namedAfterAt = (text: string, m: RegExpExecArray) => /\bat\s+$/i.test(m[0]) && /^[A-Z]/.test(text.slice(m.index + m[0].length));
 /** Whether a message says a hospital in its own words (a plan's name, "hospital cash", is not one). */
-const hospitalWordIn = (q: string) => /\b(?:hospitals?|hospitali[sz]\w*|warded|wards?|admitted|admission|discharged|in-?patient|ICU|HDU|A&E)\b/i.test(q.replace(HOSPITAL_PRODUCT, " "));
+/** Whether the stay's own part of its sentence (up to a comma) says a hospital in its own words (a plan's name, "hospital
+ * cash", is not one), and not as the place left behind: "I was discharged and then stayed at Shangri-La for 5 days", "I
+ * left hospital and stayed at Marina Bay Sands", "ICU nurse here, stayed in a shared room 5 days" say none (Test engineer,
+ * PR 1406 retest 2). */
+const hospitalWordIn = (q: string, at: number) => {
+  const sentence = sentenceAt(q, at), from = Math.max(0, sentence.before.lastIndexOf(",") + 1), rest = sentence.text.slice(sentence.before.length), end = rest.indexOf(",");
+  const part = (sentence.before.slice(from) + (end < 0 ? rest : rest.slice(0, end))).replace(HOSPITAL_PRODUCT, " ");
+  // The word must say the asker was in it ("warded", "admitted", "in hospital"), or be the name's own ("at Mount Alvernia
+  // Hospital"): "I work at the hospital and stayed at Sentosa" and "The hospital was full so I stayed at Raffles" say neither.
+  return (/\b(?:hospitali[sz]ed|warded|admitted|in-?patient|in\s+(?:the\s+|a\s+)?(?:hospital|ICU|HDU|ward))\b/i.test(part) || /\bat\s+(?:[A-Z][\w'’-]*\s+){1,4}(?:Hospital|Medical\s+Cent(?:re|er))\b/.test(part)) && !/\b(?:left|leaving|leave|discharged?|out\s+of|after|then|before)\b/i.test(part);
+};
 const ROOM_SAID = /\b(?:in|at)\s+(?:the\s+|a\s+|an\s+)?(?:[a-z0-9+-]+\s+)?rooms?\b/i;
 /** `strict` is for a length the model did not give: with nothing but the household's words to go by, a name after "at"
  * ("I stayed at Marina Bay Sands for 5 days") or a room is in hospital only where the message says a hospital itself
  * (Test engineer, PR 1406 retest). */
 const elsewhere = (q: string, at: number, strict = false) => {
-  const sentence = sentenceAt(q, at).text, m = STAY_ELSEWHERE.exec(sentence), said = !strict || hospitalWordIn(q);
+  const sentence = sentenceAt(q, at).text, m = STAY_ELSEWHERE.exec(sentence), said = !strict || hospitalWordIn(q, at);
   return TRIP_SAID.test(sentence) || (!!m && !(said && namedAfterAt(sentence, m))) || (!said && ROOM_SAID.test(sentence));
 };
 const TRIP_SAID = /\b(?:trips?|holidays?|vacations?|hotels?|resorts?|cruises?|tours?|(?<!(?:doctor(?:['’]s)?|GP|clinic|hospital|specialist|follow-?up)\s)visit(?:s|ed|ing)?(?!\s+(?:to\s+)?(?:the\s+|a\s+|my\s+)?(?:doctor|GP|clinic|hospital|A&E|specialist|polyclinic))|quarantine|chalets?|villas?|airbnb)\b/i;
@@ -2186,7 +2196,7 @@ function hospitalStay(q: string, m: RegExpMatchArray, strict = false): boolean {
   if (HOSPITAL_SAID.test(m[0].replace(HOSPITAL_PRODUCT, " "))) return true;
   // "My stay was 5 days in Bali": a place said straight after the length is where the stay was.
   const rest = q.slice(m.index! + m[0].length), after = PLACE_AFTER.exec(rest);
-  return !elsewhere(q, m.index!, strict) && !(after && !((!strict || hospitalWordIn(q)) && namedAfterAt(rest, after)));
+  return !elsewhere(q, m.index!, strict) && !(after && !((!strict || hospitalWordIn(q, m.index!)) && namedAfterAt(rest, after)));
 }
 /** Whether every place the conversation's latest stay of this length is said gives it as another person's than the
  * card's: "My son was in hospital for 5 days. What is my hospital cash?" is the son's stay, never worked out on the

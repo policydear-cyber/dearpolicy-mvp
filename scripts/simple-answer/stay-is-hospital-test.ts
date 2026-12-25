@@ -131,10 +131,19 @@ for (const q of ["I stayed at Marina Bay Sands for 5 days. How much do I get?", 
   "I stayed 5 days at Genting. How much do I get?", "I stayed in a single room for 5 days. How much do I get?", "I stayed in a private room for 5 days. What is my hospital cash?", "I stayed in the room for 5 days. How much do I get?",
   "I was in hospital 5 days later. How much?", "I was back in hospital 5 days after discharge. How much?", "I ended up in hospital 5 days after the fall. How much?", "I was in hospital 5 days before my surgery was cancelled. How much?"])
   test(`no length from the model, and none read from: ${q}`, () => rateOnly(ask([q], { stayDays: null })));
-for (const q of ["I was admitted and stayed at Mount Alvernia for 5 days. How much do I get?", "I was warded. I stayed in a single room for 5 days.", "I stayed at Gleneagles Hospital for 5 days."])
+for (const q of ["I was admitted and stayed at Mount Alvernia for 5 days. How much do I get?", "I was warded and stayed in a single room for 5 days.", "I stayed at Gleneagles Hospital for 5 days."])
   test(`no length from the model, read where the message says a hospital: ${q}`, () => worked(ask([q], { stayDays: null }), "S$750", 5));
 test("\"warded for observation for 5 days\" is a stay", () => { for (const stayDays of [5, null]) worked(ask(["I was warded for observation for 5 days. How much?"], { stayDays }), "S$750", 5); });
 for (const q of ["I meant 5 days.", "More like 5 days."]) test(`a correction gives the stay's length: ${q}`, () => worked(ask([q, "I was in hospital for 12 days. How much?"], { stayDays: 5 }), "S$750", 5));
+
+// ---- Test engineer, PR 1406 retest 2: "in N days" says when; a hospital left behind is not where the stay was.
+for (const q of ["I will be admitted for surgery in 5 days. How much?", "I am being admitted for tests in 5 days", "I'll be warded for an operation in 5 days", "I will be admitted for surgery in 5 days' time",
+  "I will be admitted in 5 days. How much?", "I will be admitted in about 5 days.", "I am admitted for surgery scheduled for 5 days later", "I left hospital and stayed at Marina Bay Sands for 5 days",
+  "I was discharged and then stayed at Shangri-La for 5 days", "I was discharged from hospital. I stayed at Marina Bay Sands for 5 days to recover.", "ICU nurse here, stayed in a shared room 5 days",
+  "After hospital I stayed at Marina Bay Sands for 5 days", "I work at the hospital and stayed at Sentosa for 5 days. How much?", "The hospital was full so I stayed at Raffles for 5 days. How much?"])
+  test(`no length from the model, and none read from: ${q}`, () => rateOnly(ask([q], { stayDays: null })));
+test("a hospital named after \"at\" is read with no length from the model", () => worked(ask(["I stayed at Mount Alvernia Hospital for 5 days. How much?"], { stayDays: null }), "S$750", 5));
+test("a stay to come with its length is still read", () => worked(ask(["I will be admitted for surgery for 5 days. How much?"], { stayDays: null }), "S$750", 5));
 
 for (const f of failures) console.error(`FAIL ${f}`);
 console.log(`stay-is-hospital: ${passed} passed, ${failures.length} failed`);
