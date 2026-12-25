@@ -3106,7 +3106,7 @@ function saysAnothers(q: string, person: string | null, household: Household): b
   });
 }
 /** Words for care, an illness or an injury: what makes "Leo was ..." or "Leo had ..." say that Leo was the patient. */
-const CARE_SAID = /\b(?:a\s*&\s*e|er|emergency|hospital|clinic|polyclinic|doctor|gp|specialist|dentist|dental|physio\w*|x-?ray|scan|surgery|operation|treatment|sick|ill|unwell|injur\w*|fever|temperature|flu|cough\w*|rash|asthma|attack|seizure|allerg\w*|pain|infection|vomit\w*|diarrh\w*|warded|admitted|accident|ambulance|stitches|appointment)\b/i;
+const CARE_SAID = /\b(?:a\s*&\s*e|er|emergency|hospital|clinic|polyclinic|doctor|gp|specialist|dentist|dental|physio\w*|x-?ray|scan|surgery|operation|treatment|sick|ill|unwell|not\s+well|injur\w*|fever|temperature|flu|cough\w*|rash|asthma|attack|seizure|allerg\w*|pain|infection|vomit\w*|diarrh\w*|warded|admitted|accident|ambulance|stitches|appointment)\b/i;
 /** Whether a message says one of the people a pattern names was the patient: taken to care, hurt, ill, seen by a doctor, or
  * with a bill or a visit of their own. A name said in passing ("I took Leo to school", "Leo's teacher called me", "Leo
  * drove me to A&E", "Is Leo covered for dental?") does not (Test engineer, PR 1434: each put the asker's own bill on Leo's
@@ -3136,6 +3136,21 @@ const wentTogether = (text: string, other: string) => CARE_SAID.test(text) && ne
 /** "My son has dengue": no list of illnesses ends, so anything someone else "has", "had" or "caught" leaves the asker's own
  * card without a bill, unless the asker says they were the patient. */
 const mayBePatient = (text: string, other: string) => toldParts(text).some((said) => new RegExp(String.raw`\b${other}\s+(?:just\s+|also\s+|still\s+)?(?:has|had|got|caught)\b(?!\s+(?:to|me)\b)`, "i").test(said));
+/** What is said after the figure puts the bill on someone's card only as a whole sentence that can mean nothing else: "Leo
+ * fell off his bike", "My son broke his arm", "It was for Leo". "Luckily Leo was not injured", "Leo's surgery is next month",
+ * "Leo broke his arm last year" and "Leo is ill a lot, but this time it was me" do not (Test engineer, PR 1449: each moved the
+ * asker's own bill to Leo's card). */
+const HURT_PART = "(?:arm|leg|wrist|ankle|knee|elbow|shoulder|foot|toe|finger|thumb|hand|head|chin|lip|nose|tooth|collarbone|hip|back)s?";
+const NOT_THIS_TIME = /\b(?:not|never|almost|nearly|last|next|ago|once|before|earlier|used|child|baby|years?|months?|weeks?|tomorrow|later|again|too|also|I|me|my\s+own|mine|myself)\b|n['\u2019]t\b/i;
+function hurtAfter(rest: string, who: string): boolean {
+  const told = new RegExp(String.raw`^(?:(?:because|as)\s+)?${who}\s+(?:(?:fell|slipped|tripped)(?:\s+(?:down|over|off|from|on|at)\b(?:\s+[\w&-]+){0,4})?|(?:broke|cut|burnt|burned|sprained|fractured|twisted|hurt|injured)\s+(?:his|her|their)\s+(?:left\s+|right\s+)?${HURT_PART}|had\s+(?:stitches|a\s+(?:high\s+)?fever)|(?:fainted|collapsed))(?:\s+(?:today|yesterday))?$|^(?:it|this|that)\s+was\s+for\s+${who}$`, "i");
+  return !NOT_THIS_TIME.test(rest) && rest.split(/[.!?;\n]+/).some((said) => told.test(said.replace(/^[\s,]+|\s+$/g, "")));
+}
+/** A sentence after the figure that is plainly not about this visit: another time, a denial of any injury, a job. It leaves the
+ * asker's own card as it is. */
+const NOT_THIS_VISIT = /\b(?:next|tomorrow|cancelled|postponed|last\s+year|years?\s+ago|as\s+a\s+(?:child|baby|kid))\b|(?:\bnot|n['\u2019]t)\s+(?:hurt|injured|ill|sick)\b|\bis\s+(?:a|the)\s+(?:doctor|nurse|dentist|surgeon)\b|\bfor\s+work\b/i;
+const SELF_AFTER = /\bI\s+went\s+(?:in\s+|there\s+)?alone\b|\bthis\s+time\s+it\s+was\s+(?:for\s+)?me\b(?!\s+who)|\bmy\s+own\s+(?:visit|bill|treatment)\b/i;
+const aboutVisit = (rest: string) => rest.split(/(?<=[.!?;\n])/).filter((said) => !NOT_THIS_VISIT.test(said) || /\bbut\b/i.test(said) && !SELF_AFTER.test(said)).join("");
 function selfPatient(text: string, other: string): boolean {
   const named = new RegExp(String.raw`\b${other}\b`, "i");
   const told = toldParts(text);
@@ -3221,10 +3236,12 @@ function latestBill(written: string[], rowLabel: string, person: string | null, 
       const theirs = `(?:${[...(namePattern(person ?? "") ? [namePattern(person ?? "")] : []), ...(kinFits ? [String.raw`(?:my|our)\s+(?:\w+\s+)?${kinFits}`] : [])].join("|") || "(?!)"})`;
       const anyOther = `(?:${others.join("|")})`;
       const everyoneElse = asker ? anyOther : `(?:${[theirs, anyOther].join("|")})`;
-      const mineSaid = MY_BILL.test(part) || selfPatient(q, everyoneElse);
+      const mineSaid = MY_BILL.test(part) || SELF_AFTER.test(rest) || selfPatient(q, everyoneElse);
+      // "I went to A&E and paid $800": the one who paid is said in the words before.
+      const iPaid = /\b(?:I|me|we|us)\b/.test(part) || /^\s*(?:then\s+|later\s+)?(?:paid|spent)\b/i.test(part) && /\b(?:I|we)\b/.test(sentence.before) && !new RegExp(theirs, "i").test(sentence.before);
       if (!asker && mineSaid) continue;
-      if (!asker && /\b(?:I|me|we|us)\b/.test(part) && !patientIn(upTo, theirs, true) && !patientIn(rest, theirs, false) && !older.some((t) => patientIn(t, theirs, false) && !selfPatient(t, everyoneElse))) continue;
-      if (asker && !mineSaid && (wentTogether(q, anyOther) || [q, ...older].some((t) => mayBePatient(t, anyOther) && !selfPatient(t, anyOther)) || patientIn(upTo, anyOther, true) || patientIn(rest, anyOther, false) || older.some((t) => patientIn(t, anyOther, false) && !selfPatient(t, anyOther)))) continue;
+      if (!asker && iPaid && !patientIn(upTo, theirs, true) && !hurtAfter(rest, theirs) && !older.some((t) => patientIn(t, theirs, false) && !selfPatient(t, everyoneElse))) continue;
+      if (asker && !mineSaid && (wentTogether(q, anyOther) || [upTo + aboutVisit(rest), ...older].some((t) => mayBePatient(t, anyOther) && !selfPatient(t, anyOther)) || patientIn(upTo, anyOther, true) || patientIn(aboutVisit(rest), anyOther, false) || older.some((t) => patientIn(t, anyOther, false) && !selfPatient(t, anyOther)))) continue;
       if (!mineSaid && anotherBefore(sentence.before && q.slice(0, from).trim() ? `${q.slice(0, from)} ${sentence.before.replace(/\bI\b/g, " ")}` : q.slice(0, at), person, household)) continue;
       if (!/\b(?:I|me|my|we|our)\b/i.test(q.slice(0, at))) {
         const about = written.slice(turn + 1).find((o) => /\b(?:I|me)\b/.test(o) || anotherBefore(o, person, household));
