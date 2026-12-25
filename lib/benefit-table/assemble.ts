@@ -20,7 +20,9 @@ import { PREMIUM, SCHEME_NAME, travelName } from "@/lib/coverage/table-figures";
 import { planTypeOf, type PlanType } from "@/lib/coverage/plan-type";
 import { shareOf as readShare } from "@/lib/format/share-of";
 import { anyMoneyFigures } from "@/lib/format/currency";
+import { alsoPrinted } from "./also-printed";
 import { printedPerPerson, printedPerUnit } from "./per-unit";
+import { shareBeforeCap } from "./share-words";
 import { limitPeriodPrinted } from "./check";
 import { WORDS_SHARE_WHY, ownShareName } from "./headline";
 const OWN_SHARE_PERIODS = ["year", "half_year", "quarter", "month", "week"];
@@ -137,6 +139,8 @@ export type PersonCover = CheckedCover & { personId: string; coverKey: string;
   /** Set when this cover was printed on more than one document: every copy's document and its reading's kind, the kept
    * one included, so a reader asking what documents hold it sees them all, in whatever order they were read. */
   copyDocuments?: { documentId: string; kind: CheckedReading["kind"] | null }[];
+  /** The benefits its document prints without saying whose they are (also-printed.ts). */
+  alsoPrinted?: string;
   /** Earlier schedules of this very policy (same person, cover type and printed policy number, an earlier printed start):
    * named on its card, never counted as a cover, and their rows not shown under it (coversOf, round 27). */
   earlierSchedules?: { documentId: string; document: string; page: number; from: string | null; to: string | null; sumInsured?: number | null; currency?: string | null;
@@ -175,7 +179,7 @@ export type BenefitTable = {
   notForPerson?: { personId: string; benefit: string; section: string | null; column: string | null; why: string; source: Source }[];
   /** Each row with a figure of its own shown for no one because its document prints the cover for two or more people and
    * the row does not say whose (whoseRows, NOT_TOLD_WHY): the chat says where it is printed instead of that it is missing. */
-  notToldRows?: { benefit: string; section: string | null; column: string | null; value: number | null; currency: string | null; source: Source }[];
+  notToldRows?: { benefit: string; section: string | null; column: string | null; value: number | null; currency: string | null; source: Source; coverKey?: string }[];
 };
 
 const norm = (s: string | null | undefined) => (s ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -2319,7 +2323,7 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
     // No holder fits: each was given the reason above, and the row is counted as told to no one, like whoseRows' empty set.
     if (byRole && !byRole.size) { notTold.add(sectionKeyOf(r.documentId, b)); notToldRows.push({ benefit: b.benefit, section: b.section, column: b.column, value: b.value, currency: b.currency, source: b.source }); continue; }
     const who = l.line ? undefined : whoseRows(r.documentId, b, l.cover, covers, family, perPersonRow(r, b, l.cover), byRole ?? planColumnHolders(r, b, l.cover), r.benefits.filter((x) => norm(x.section) === norm(b.section)).map((x) => x.column));
-    if (who && !who.size) { notTold.add(sectionKeyOf(r.documentId, b)); notToldRows.push({ benefit: b.benefit, section: b.section, column: b.column, value: b.value, currency: b.currency, source: b.source }); continue; }
+    if (who && !who.size) { notTold.add(sectionKeyOf(r.documentId, b)); notToldRows.push({ benefit: b.benefit, section: b.section, column: b.column, value: b.value, currency: b.currency, source: b.source, coverKey: l.cover }); continue; }
     // A row on a person's own document is only for that document's own lives (documentLives).
     const about = livesOf.get(r.documentId) ?? null;
     const holders = people.filter((x) => (!who || who.has(x.id)) && x.covers.some((c) => c.coverKey === l.cover));
@@ -2395,9 +2399,10 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
         // The schedule's whole sum, of which a claim has already paid part (lib/documents/paid-part).
         : c.paidPart && dated.kind === "printed" && r.documentId === c.source.documentId && Math.abs(dated.amount - (c.notionalSum ?? NaN)) < 0.005
           ? { kind: "none", why: `${money(dated.amount, dated.currency)} printed, but ${money(c.paidPart.remaining, c.paidPart.currency)} is left after a paid claim, as the insurer's letter of ${c.paidPart.on} says` } : dated;
+      const shareWords = figure.kind === "printed" && (figure.unit === "up_to" || figure.unit === "lump_sum") && !PREMIUM.test(b.benefit) ? shareBeforeCap(b.rowText ?? b.source.excerpt, figure.amount, [b.benefit, ...b.conditions], b.nextLine) : null;
       p.rows.push({ ...(Object.keys(at).length ? { valueAt: at } : {}), personId: p.id, person: p.name, coverKey: c.coverKey, coverSource: c.source, product: c.product, cover: c.cover, plan: c.plan, benefit: b.benefit,
         section: b.section, column: b.column, pays: b.pays, figure, fromDay: b.fromDay, maxDays: b.maxDays,
-        conditions: [...(kindColumn(b.column) && !b.conditions.some((x) => norm(x).includes(norm(b.column))) ? [b.column!.trim()] : []), ...(b.limitsHeading && belowSumInsured(figure, c) && !b.conditions.includes(b.source.excerpt) ? [...b.conditions, b.source.excerpt] : b.conditions), ...capNotes, ...(says && !b.conditions.some((x) => norm(x) === norm(says.words)) ? [says.words] : [])], source: b.source, baseSource: named ? named.cover.source : b.percentOf === "sum_insured" ? c.source : b.baseSource, linkWhy: l.why, qualifier: qualifierOf(b.column), ...(b.fromSettings ? { fromSettings: true as const } : {}),
+        conditions: [...(kindColumn(b.column) && !b.conditions.some((x) => norm(x).includes(norm(b.column))) ? [b.column!.trim()] : []), ...(b.limitsHeading && belowSumInsured(figure, c) && !b.conditions.includes(b.source.excerpt) ? [...b.conditions, b.source.excerpt] : b.conditions), ...capNotes, ...(says && !b.conditions.some((x) => norm(x) === norm(says.words)) ? [says.words] : []), ...(shareWords ? [shareWords] : [])], source: b.source, baseSource: named ? named.cover.source : b.percentOf === "sum_insured" ? c.source : b.baseSource, linkWhy: l.why, qualifier: qualifierOf(b.column), ...(b.fromSettings ? { fromSettings: true as const } : {}),
         ...perUnitOf(b.rowText ?? b.source.excerpt, figure, b.conditions, b.benefit, b.nextLine),
         percent: b.pays !== "percent" ? null : b.childLimit && figure.kind === "worked_out" && childStatusOf(b, named ? named.cover : c, singaporeDay(now)) === "child" ? b.childLimit.percent : b.value,
         ...(b.childLimit && b.pays === "percent" ? { childLimit: { ...b.childLimit, own: b.value!, status: childStatusOf(b, named ? named.cover : c, singaporeDay(now)),
@@ -2424,6 +2429,12 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
   }
   for (const s of sections) if (notTold.has(s.key) && !unlinkedSections.some((u) => u.section.key === s.key)) unlinkedSections.push({ section: s, why: NOT_TOLD_WHY, source: firstSource.get(s.key) ?? null });
   for (const s of sections) if (notTheirs.has(s.key) && !unlinkedSections.some((u) => u.section.key === s.key)) unlinkedSections.push({ section: s, why: NOT_THEIR_DOCUMENT_WHY, source: firstSource.get(s.key) ?? null });
+  // Named on the first card of each person's cover from that document, with no amount (also-printed.ts).
+  for (const p of people) { const done = new Set<string>(); for (const c of p.covers) {
+    const key = `${c.source.documentId}\u0000${c.coverKey}`; if (done.has(key)) continue; done.add(key);
+    const said = alsoPrinted(notToldRows, c, p.rows, covers.filter((x) => x.source.documentId === c.source.documentId).map((x) => x.person));
+    if (said) c.alsoPrinted = said;
+  } }
   const table: BenefitTable = { people, unmatchedCovers: unmatched, ambiguousCovers: ambiguous, illustrationCovers: illustration, unlinkedSections, staleConfirmations, refusedLinks, notForPerson, notToldRows };
   // Every benefit each document's reading names, also rows no person's table shows (a family schedule's fixed amounts):
   // kept beside the table, never in it, so what the table shows and sends is unchanged (benefitNamesRead).

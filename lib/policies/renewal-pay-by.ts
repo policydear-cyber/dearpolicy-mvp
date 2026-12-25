@@ -7,6 +7,7 @@ import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { PRINTED_DATE } from "@/lib/documents/letter-date";
 import { normalizedIdentifier } from "@/lib/policies/document-name";
+import { maybeSameInsurer } from "@/lib/policies/lapse-warning";
 import { dayOf, dayText, type PolicyDate } from "@/lib/policies/policy-dates";
 
 const BY = String.raw`(?:by|before|on\s+or\s+before|(?:no|not)\s+later\s+than)\s+(?:the\s+)?(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day,?\s+)?`;
@@ -64,34 +65,53 @@ export function renewalAsk(pages: { page: number; text: string }[]): { day: numb
   return days.size === 1 ? { day: [...days][0], before } : null;
 }
 
-/** Each policy whose next period comes from a renewal notice, with the day that notice asks to be paid by, when that day
- * has not passed and no payment for it is on file. Everything else about the policy stays as it is. */
+type Papers = { id: string; policy_number: string | null; insurer: string | null; document_role: string | null };
+/** Each policy whose renewal notice asks to be paid by a day that has not passed, when no payment for it is on file: beside
+ * the next period where the notice prints one, else on its own ("Your policy ends on 09/01/2027. Please pay by 09/01/2027 to
+ * renew." prints none, and the day was on no page: TE2 round 178 #1). Everything else about the policy stays as it is. */
 export async function withRenewalPayBy(accountId: string, policies: PolicyDate[], today: number): Promise<PolicyDate[]> {
-  const asked = policies.filter((p) => p.nextTerm && (p.state === "until" || p.state === "ends_soon" || p.state === "renewal_due"));
+  const runs = policies.filter((p) => p.endsOn && (p.state === "until" || p.state === "ends_soon" || p.state === "renewal_due") && !p.maturesOnEnd && !p.shortTerm && !p.startsText);
+  const asked = [...new Set([...policies.filter((p) => p.nextTerm && (p.state === "until" || p.state === "ends_soon" || p.state === "renewal_due")), ...runs.filter((p) => !p.nextTerm)])];
   if (!asked.length) return policies;
-  const ids = asked.map((p) => p.nextTerm!.documentId);
-  const [pages, papers, paid] = await Promise.all([
+  const own = [...new Set(asked.flatMap((p) => [...p.documentIds, ...(p.nextTerm ? [p.nextTerm.documentId] : [])]))];
+  const papers = (await query<Papers>(`SELECT p.id::text AS id,p.policy_number,p.insurer,p.document_role FROM policies p WHERE p.account_id=$1 AND ${activePredicate("p")}
+      AND (p.id::text=ANY($2::text[]) OR (p.document_role='renewal_statement' AND p.superseded_at IS NULL AND p.processing_status='ready'))`, [accountId, own])).rows;
+  const byId = new Map(papers.map((x) => [x.id, x]));
+  // The notices of a policy that prints no next period: its own, or one carrying its number from the same insurer.
+  const noticesOf = (p: PolicyDate): string[] => {
+    if (p.nextTerm) return [p.nextTerm.documentId];
+    const mine = p.documentIds.flatMap((id) => byId.get(id) ?? []);
+    return papers.filter((n) => n.document_role === "renewal_statement" && (p.documentIds.includes(n.id)
+      || mine.some((m) => normalizedIdentifier(m.policy_number).length >= 5 && normalizedIdentifier(m.policy_number) === normalizedIdentifier(n.policy_number) && maybeSameInsurer(m.insurer, n.insurer)))).map((n) => n.id);
+  };
+  const ids = [...new Set(asked.flatMap(noticesOf))];
+  if (!ids.length) return policies;
+  const [pages, paid] = await Promise.all([
     query<{ policy_id: string; page_number: number; text: string | null }>(
       "SELECT policy_id::text AS policy_id,page_number,text FROM policy_pages WHERE account_id=$1 AND policy_id::text=ANY($2::text[]) AND page_number<=3 ORDER BY page_number", [accountId, ids]),
-    query<{ id: string; policy_number: string | null }>(`SELECT p.id::text AS id,p.policy_number FROM policies p WHERE p.account_id=$1 AND p.id::text=ANY($2::text[]) AND ${activePredicate("p")}`, [accountId, ids]),
     query<{ policy_id: string | null; source_document_id: string | null; policy_number: string | null; payment_date: string }>(
       "SELECT policy_id::text AS policy_id,source_document_id::text AS source_document_id,policy_number,payment_date::text AS payment_date FROM premium_records WHERE account_id=$1 AND payment_date IS NOT NULL", [accountId])]);
   return policies.map((p) => {
     if (!asked.includes(p)) return p;
-    const notice = p.nextTerm!.documentId;
-    const ask = renewalAsk(pages.rows.filter((x) => x.policy_id === notice).map((x) => ({ page: x.page_number, text: x.text ?? "" })));
-    const day = ask?.day ?? null;
     // A day long before the new period, or long after it starts, is not this renewal's.
-    if (!ask || day == null || day < today + (ask.before ? 1 : 0) || Math.abs(day - dayOf(p.nextTerm!.from)!) > 92) return p;
-    const number = normalizedIdentifier(papers.rows.find((x) => x.id === notice)?.policy_number);
+    const from = dayOf(p.nextTerm?.from ?? p.endsOn)!;
+    const found = noticesOf(p).flatMap((notice) => {
+      const ask = renewalAsk(pages.rows.filter((x) => x.policy_id === notice).map((x) => ({ page: x.page_number, text: x.text ?? "" })));
+      return ask && ask.day >= today + (ask.before ? 1 : 0) && Math.abs(ask.day - from) <= 92 ? [{ notice, ...ask }] : [];
+    });
+    // Two notices with two days: which one stands is not known.
+    if (!found.length || new Set(found.map((x) => x.day)).size > 1) return p;
+    const { notice, day, before } = found[0], number = normalizedIdentifier(byId.get(notice)?.policy_number);
     // A payment of this policy made since the notice could have been sent, as lapse warnings are settled (lapse-warning.ts).
     // The notice's own record is not a payment: its date can be the day it asks for.
     const settled = paid.rows.some((r) => {
       const on = dayOf(r.payment_date);
       const doc = r.source_document_id ?? r.policy_id;
-      return doc !== notice && on != null && on <= today && on >= day - 92
+      return !found.some((x) => x.notice === doc) && on != null && on <= today && on >= day - 92
         && ((r.policy_id != null && p.documentIds.includes(r.policy_id)) || (!!number && normalizedIdentifier(r.policy_number) === number));
     });
-    return settled ? p : { ...p, nextTerm: { ...p.nextTerm!, payByText: dayText(day), ...(ask.before ? { payBefore: true as const } : {}) } };
+    if (settled) return p;
+    const by = { payByText: dayText(day), ...(before ? { payBefore: true as const } : {}) };
+    return p.nextTerm ? { ...p, nextTerm: { ...p.nextTerm, ...by } } : { ...p, renewalPayBy: by };
   });
 }

@@ -52,6 +52,11 @@ async function main() {
     assert.equal(line(policy), "Cover until 14 Jan 2027 · in 20 days · renewal notice for cover to 14 Jan 2028", "no day printed: as before");
     assert.match(line({ ...policy, state: "renewal_due", daysLeft: -3, nextTerm: { ...policy.nextTerm!, payByText: "31 Jan 2027" } }), /is on file\. It asks for payment by 31 Jan 2027\. If you renewed it, upload the receipt\.$/);
   });
+  await test("Home names the day of a notice that prints no next period (TE2 round 178 #1)", () => {
+    const p = { ...policy, nextTerm: undefined, renewalPayBy: { payByText: "12 Jan 2027" } };
+    assert.equal(line(p), "Cover until 14 Jan 2027 \u00b7 in 20 days. The renewal notice asks for payment by 12 Jan 2027.");
+    assert.match(line({ ...p, state: "renewal_due", daysLeft: -3, renewalPayBy: { payByText: "31 Jan 2027", payBefore: true } }), /as printed\. The renewal notice asks for payment before 31 Jan 2027\. If you renewed it, upload the receipt/);
+  });
   await test("before a day is not by it (TE2 on #1464)", () => {
     const before = (text: string) => renewalAsk([{ page: 1, text }])?.before;
     for (const s of ["Pay before 14/01/2027 to avoid a lapse in cover.", "Please pay before Thursday, 14 January 2027."]) assert.equal(before(s), true, s);
@@ -115,6 +120,32 @@ async function main() {
         assert.equal(await shown(), "14 Jan 2027");
         await pay(schedule, "2026-12-22");
         assert.equal(await shown(), undefined);
+      });
+      await test("a notice that prints no next period still gives its day, in its own policy and household only (TE2 round 178 #1)", async () => {
+        const add = async (number: string, role: string, text: string, insurer = "Tern Mutual") => {
+          const id = randomUUID();
+          await query(`INSERT INTO policies(id,account_id,family_member_id,product_name,insurer,policy_number,original_filename,storage_key,processing_status,quarantine_status,document_role,file_hash)
+            VALUES($1,$2,$6,'Tern Motor Plan',$7,$8,$3,$3,'ready','scan_clean',$4,$5)`, [id, account, `${id}.pdf`, role, "sha256:" + id, person, insurer, number]);
+          await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)", [account, id, text]);
+          return id;
+        };
+        const said = "Renewal Notice\nYour policy ends on 14/01/2027.\nPlease pay S$348.00 by 12/01/2027 to renew.";
+        const own = await add("TM-880042", "personal_schedule", "Policy Schedule");
+        const runs: PolicyDate = { ...policy, documentIds: [own], nextTerm: undefined };
+        const got = async (p: PolicyDate = runs, account_ = account) => (await withRenewalPayBy(account_, [p], TODAY))[0].renewalPayBy;
+        assert.equal(await got(), undefined);
+        await add("TM-880042", "renewal_statement", said, "Bayleaf Assurance"); await add("TM-999999", "renewal_statement", said);
+        assert.equal(await got(), undefined, "another insurer's, another number's");
+        await add("TM-880042", "renewal_statement", said);
+        assert.deepEqual(await got(), { payByText: "12 Jan 2027" });
+        for (const p of [{ ...runs, shortTerm: true }, { ...runs, maturesOnEnd: true }, { ...runs, state: "not_renewed" }] as PolicyDate[]) assert.equal(await got(p), undefined, "nothing to renew");
+        assert.equal(await got(runs, randomUUID()), undefined);
+        await add("TM-880042", "renewal_statement", said.replace("12/01/2027", "10/01/2027"));
+        assert.equal(await got(), undefined, "two notices, two days");
+        const paidOne = await add("TM-770011", "personal_schedule", "Policy Schedule"); await add("TM-770011", "renewal_statement", said);
+        assert.ok(await got({ ...runs, documentIds: [paidOne] }));
+        await query("INSERT INTO premium_records(account_id,policy_id,source_document_id,amount,currency,frequency,policy_number,payment_date) VALUES($1,$2,$2,348,'SGD','Annual','TM-770011','2026-12-20')", [account, paidOne]);
+        assert.equal(await got({ ...runs, documentIds: [paidOne] }), undefined, "paid since");
       });
     } finally { await query("DELETE FROM accounts WHERE id=$1", [account]); }
   }

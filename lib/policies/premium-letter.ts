@@ -133,7 +133,10 @@ export async function withPremiumLetters<P extends Holder>(accountId: string, pe
   return Promise.all(people.map(async (person) => {
     if (!person.premiums.items.length) return person;
     const items = person.premiums.items, said = new Map<string, { line: string; pause: string }>();
-    const letters = (await noticesAbout(accountId, person.id, ["insurer_letter", "other"], "premium|holiday|pay|paid|collect|deduct|claim|cover|paus|waive|increase|cancel|terminat|surrender|laps|matur|withdraw"))
+    // A renewal notice speaks here only where it states a new premium that can be read: "Your renewal premium is S$348.00 per
+    // year from 10/01/2027." was on no page when nothing was stored from the notice (TE2 round 178 #1).
+    const renewals = (await noticesAbout(accountId, person.id, ["renewal_statement"], "premium")).filter((d) => premiumLetterOf(d.pages)), isRenewal = new Set(renewals.map((d) => d.id));
+    const letters = [...await noticesAbout(accountId, person.id, ["insurer_letter", "other"], "premium|holiday|pay|paid|collect|deduct|claim|cover|paus|waive|increase|cancel|terminat|surrender|laps|matur|withdraw"), ...renewals]
       .filter((d) => !printsAnotherInsured(d.pages, person.display_name)).map((d) => ({ d, change: premiumLetterOf(d.pages), pause: premiumPauseOf(d.pages) ?? premiumWaiverOf(d.pages) })).map((x) => ({ ...x, doubts: doubtsEarlier(x.d.pages) })).filter((x) => x.change || x.pause || x.doubts || mayEndIt(x.d.pages));
     // Oldest first, so the latest one's words are left. One with no day counts as the oldest where it gives a new premium,
     // and as the latest where it puts one in doubt.
@@ -147,7 +150,7 @@ export async function withPremiumLetters<P extends Holder>(accountId: string, pe
       const item = own[0], before = said.get(item.id);
       const start = Math.max(...[item.document_start, item.period_start].map((x) => dayOf(x?.slice(0, 10)) ?? -1));
       const known = !change || start >= change.from || Math.abs(item.total - change.amount) < 0.005 || person.premiums.upcoming?.some((u) => replacesCounted({ ...u, currency: item.currency }, [item]) && Math.abs(u.total - change.amount) < 0.005);
-      const says = (sentence: string) => `The insurer’s letter${d.day == null ? "" : ` of ${dayText(d.day)}`} says: “${sentence}”`;
+      const says = (sentence: string) => `The insurer’s ${isRenewal.has(d.id) ? "renewal notice" : "letter"}${d.day == null ? "" : ` of ${dayText(d.day)}`} says: “${sentence}”`;
       // A pause that has ended is over; a pause and a new premium each leave the other's words standing.
       const line = change ? (known ? "" : says(change.sentence)) : pause || !doubts ? before?.line ?? "" : "", paused = pause ? (pause.until < today ? "" : says(pause.sentence)) : change ? before?.pause ?? "" : "";
       said.set(item.id, { line, pause: paused });

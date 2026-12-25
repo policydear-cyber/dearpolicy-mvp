@@ -72,6 +72,8 @@ export function coverageCurrencyVerified(stored: string | null | undefined, evid
   return statedCurrency(sourcePageText) === code;
 }
 
+/** A person's confirmed lines, those of one document in the order it prints them: a plan keeps the first line of each kind, so
+ * lines stored together must never come back in an order of the database's own choosing. */
 export async function confirmedOwnedCoverages(accountId: string, familyMemberId: string): Promise<OwnedCoverage[]> {
   const result = await query<{
     id:string;policy_id:string;family_member_id:string;category:string;amount:string|null;currency:string|null;coverage_product_name:string|null;
@@ -85,7 +87,8 @@ export async function confirmedOwnedCoverages(accountId: string, familyMemberId:
        FROM policy_coverages pc
        JOIN policies p ON p.id=pc.policy_id AND p.account_id=pc.account_id AND ${activePredicate("p")} AND ${trustedPolicyStatePredicate("p")}
       WHERE pc.account_id=$1 AND pc.family_member_id=$2 AND pc.confirmed=true AND pc.evidence_verified=true
-      ORDER BY p.document_authority DESC,p.effective_date DESC NULLS LAST,p.created_at DESC`,
+      ORDER BY p.document_authority DESC,p.effective_date DESC NULLS LAST,p.created_at DESC,p.id,
+               pc.source_page NULLS LAST,NULLIF(strpos((SELECT pp.text FROM policy_pages pp WHERE pp.policy_id=pc.policy_id AND pp.account_id=pc.account_id AND pp.page_number=pc.source_page LIMIT 1),pc.evidence_text),0) NULLS LAST,pc.created_at,pc.id`,
     [accountId, familyMemberId],
   );
   // A line whose own label names a premium, waiver, fund or surrender value or the person's own share is no cover: not a

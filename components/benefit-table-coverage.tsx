@@ -39,6 +39,8 @@ type Cover={personId:string;coverKey:string;notInForce?:string|null;product:stri
   premiumsEnded?:true;
   /** Its document stops short of its own page count (lib/policies/pages-on-file.ts). */
   pagesOnFile?:string;
+  /** The benefits its document prints without saying whose they are. */
+  alsoPrinted?:string;
   /** What the insurer's bonus statement says this pays on death, quoted (lib/policies/bonus-statement.ts). */
   bonusStatement?:string;
   /** Who outside the family it pays, in the document's words (lib/policies/paid-to-other.ts). */
@@ -185,6 +187,7 @@ function CoverCard({cover,rows:allRows,reading,listedWith,shared,sameAs,person,p
     {firstYearNote(cover)?<p className="muted cov-reading" data-testid="table-first-year">{firstYearNote(cover)}</p>:null}
     {/* A renewal: the earlier schedule of this policy is on file, replaced by this one, and not counted (round 27). */}
     {cover.earlierSchedules?.length?<p className="muted cov-reading" data-testid="table-earlier-schedule">{earlierScheduleLine(cover.earlierSchedules,day,money)}{" "}{cover.earlierSchedules.map((e,i)=><PageLink key={i} source={{documentId:e.documentId,document:e.document,page:e.page,excerpt:""}}/>)}</p>:null}
+    {cover.alsoPrinted?<p className="cov-reading" data-testid="table-also-printed">{cover.alsoPrinted}</p>:null}
     {/* A status the schedule prints on this cover's own row ("Manual Lapse"): said in the schedule's words, never hidden. */}
     {cover.pagesOnFile?<p className="cov-reading" data-testid="table-pages-on-file">{cover.pagesOnFile}</p>:null}
     {cover.notInForce?<p className="muted cov-reading" data-testid="table-not-in-force">{notInForceNote(cover.notInForce)} Your insurer can confirm.</p>:null}
@@ -449,7 +452,8 @@ export function BenefitTableCoverage({data:sent,reload}:{data:BenefitTableData;r
       <div className="cov-person-head"><h2>Also in your documents</h2></div>
       <ul className="cov-also">
         {(data.ambiguousCovers??[]).map((a,i)=><li key={"a"+i} data-testid="table-same-name"><span><strong>{a.cover.person}</strong>: {coverName(a.cover)}. {a.sameName===false?`This could be any of ${a.candidates.length} people in your family`:`${a.candidates.length} people in your family have this name`}, so it isn&rsquo;t under anyone yet. Choose who this document covers in <Link className="text-link" href="/policies">Documents</Link>.</span><PageLink source={a.cover.source}/></li>)}
-        {data.unmatchedCovers.map((c,i)=><li key={"u"+i}><span><strong>{c.person}</strong>: {coverName(c)}. {sameNameInFamily(c.person,data.people.map(p=>p.name))
+        {/* One line for a person and policy whose covers are named the same (TE2 round 176). */}
+        {data.unmatchedCovers.filter((c,i,all)=>all.findIndex(x=>x.person.trim()===c.person.trim()&&coverName(x)===coverName(c)&&x.source.documentId===c.source.documentId&&!!x.notFamily===!!c.notFamily)===i).map((c,i)=><li key={"u"+i}><span><strong>{c.person}</strong>: {coverName(c)}. {sameNameInFamily(c.person,data.people.map(p=>p.name))
           // A name already in the family that this document is not counted for (marked "Not in my family", or taken off it):
           // adding them again would make a second person; the way back is on the document's card (TE2 new-household round
           // 24). Worded for both ways, and a member is told the owner does it (Critic, PR 911).

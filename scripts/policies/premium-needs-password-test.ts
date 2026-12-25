@@ -50,17 +50,17 @@ async function main() {
     const of = (id: string) => pay.people.find((p) => p.id === id)!;
     const line = (id: string, owns = true) => { const p = of(id); return p.notRead.locked >= p.notRead.count ? personNotRead(p.display_name, p.notRead.count, p.notRead.locked, p.notRead.locked, owns) : null; };
     await test("the mother's only document waits for its password, and that is her step", () => {
-      assert.deepEqual(of(mother).notRead, { count: 1, locked: 1 });
+      assert.deepEqual(of(mother).notRead, { count: 1, locked: 1, failed: 1 });
       assert.ok(asksToUpload(of(mother).premiums), "nothing of hers is counted");
       assert.equal(`${line(mother)!.title} ${line(mother)!.step}`, "Chan Siu Ying’s document needs its password. Enter it on Documents.");
       assert.equal(line(mother, false)!.step, "The household owner can enter it on Documents.");
     });
-    await test("an unreadable document is not a password step: the upload is still asked for", () => {
-      assert.deepEqual(of(son).notRead, { count: 1, locked: 0 });
+    await test("an unreadable document is not a password step: the page says it could not be read", () => {
+      assert.deepEqual(of(son).notRead, { count: 1, locked: 0, failed: 1 });
       assert.equal(line(son), null);
     });
     await test("nothing on file: the upload is still asked for", () => {
-      assert.deepEqual(of(owner).notRead, { count: 0, locked: 0 });
+      assert.deepEqual(of(owner).notRead, { count: 0, locked: 0, failed: 0 });
       assert.equal(line(owner), null);
     });
     // A PDF uploaded for no one ("Not sure") waits for its password: a person with nothing on file is told it may be

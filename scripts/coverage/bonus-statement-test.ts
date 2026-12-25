@@ -93,6 +93,9 @@ async function main() {
   } else {
     const { query } = await import("@/lib/db/client");
     const { GET } = await import("@/app/api/benefit-table/route");
+    const { GET: homeGET } = await import("@/app/api/dashboard/route");
+    // Home's own lines about exclusions, filled in where a test asks for them.
+    let home: { lines: string[] } | null = null;
     const { PROMPT_VERSION } = await import("@/lib/benefit-table/service");
     const coverage = async (letters: { text: string; insurer?: string; number?: string }[], covers: [string, number][] = [["Whole Life", 50000]], printed = "", also = "", joint = false) => {
       const id = randomUUID(), user = randomUUID();
@@ -121,6 +124,7 @@ async function main() {
         }
         for (const l of letters) await doc("insurer_letter", l.number ?? "KW-40-19944", l.text, l.insurer ?? "Example Life Co");
         const data = await (await GET(new NextRequest("http://localhost/api/benefit-table"))).json() as BenefitTableData;
+        if (home) home.lines = ((await (await homeGET(new NextRequest(`http://localhost/api/dashboard?member=${member}`))).json()) as { exclusions?: string[] }).exclusions ?? [];
         return renderToStaticMarkup(createElement(BenefitTableCoverage, { data })).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
       } finally { await query("DELETE FROM household_members WHERE household_id=$1", [id]).catch(() => undefined); await query("DELETE FROM accounts WHERE id=$1", [id]).catch(() => undefined); }
     };
@@ -194,6 +198,10 @@ async function main() {
       for (const body of ["Scuba diving is now covered under your policy.", "We will pay for death caused by scuba diving from 01/07/2026.", "Your diving cover has been restored.", "We have withdrawn our letter of 20/05/2026.", "Our letter of 20/05/2026 no longer applies."]) {
         const now = await coverage([added, later(body)], two); assert.ok(now.includes(WHAT) && (now.includes(body) || now.includes("A later letter, of 20 Jun 2026, is also on file.")), `${body}: ${now}`);
       }
+      home = { lines: [] };
+      for (const [letters, want] of [[[added], ["The insurer\u2019s letter of 20 May 2026 adds an exclusion to Kite Whole Life With Profits."]], [[added, later("Your cover will renew on 01/07/2026.")], ["The insurer\u2019s letter of 20 May 2026 adds an exclusion to Kite Whole Life With Profits."]],
+        [[added, later("We have removed the exclusion for scuba diving from your policy.")], ["The insurer\u2019s letter of 20 May 2026 speaks of an exclusion on Kite Whole Life With Profits."]], [[{ ...added, number: "ZZ-10-55555" }], []], [[later(EXCESS)], []]] as const) { await coverage([...letters], two); assert.deepEqual(home.lines, want); }
+      home = null;
       assert.ok((await coverage([added, ...Array.from({ length: 14 }, (_, i) => later(`We will send your statement ${i + 1}.`))], two)).includes(WHAT), "not crowded out");
       assert.doesNotMatch(await coverage([{ ...added, number: "ZZ-10-55555" }], two), /scuba/);
     });

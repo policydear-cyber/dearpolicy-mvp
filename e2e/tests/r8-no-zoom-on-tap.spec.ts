@@ -14,6 +14,8 @@ async function mock(page: Page) {
     const p = new URL(route.request().url()).pathname;
     if (p === "/api/household") return json(route, { activeHouseholdId: "h1", households: [], memberships: [{ householdId: "h1", userId: "u1", role: "owner" }] });
     if (p === "/api/family") return json(route, { family: [me], profile: { sexField: true } });
+    // Ask can't show a list of chats that isn't one: without this the page failed a moment after it opened, and the check raced it.
+    if (p === "/api/chat/history") return json(route, { conversations: [], nextCursor: null });
     return json(route, {});
   });
 }

@@ -129,6 +129,15 @@ async function db() {
       for (const c of ["Travel", "Motor"]) { const card = list.find((x) => x.category === c); assert.equal(card?.status, "covered", JSON.stringify(list)); assert.ok(!card?.amount && !/\d/.test(card?.displayAmount ?? ""), JSON.stringify(card)); }
       for (const c of ["Overseas medical expenses", "Own damage"]) assert.equal(list.find((x) => x.category === c), undefined, JSON.stringify(list));
     });
+    await query(`INSERT INTO policy_coverages(account_id,policy_id,family_member_id,category,amount,currency,product_name,source_page,evidence_text,confirmed,evidence_verified)
+      VALUES($1,$2,$3,'Personal Accident',20000,'SGD','Tern Drive',1,'Personal accident, driver: S$20,000',true,true)`, [ACCOUNT, car, eli]);
+    await test("D8 accident cover found only on a car policy says so; a plan of its own takes the words away (TE2 round 176 #4)", async () => {
+      const pa = async () => (await cards(eli) as { category: string; status: string; partOf?: string[] }[]).find((x) => x.category === "Personal Accident");
+      const only = await pa(); assert.equal(only?.status, "covered"); assert.deepEqual(only?.partOf, ["car"]);
+      assert.equal((await cards(eli) as { category: string; partOf?: string[] }[]).find((x) => x.category === "Motor")?.partOf, undefined);
+      await doc("Tern Accident Plan", [eli], "Personal Accident", 100000, "Personal accident: S$100,000");
+      const both = await pa(); assert.equal(both?.status, "covered"); assert.equal(both?.partOf, undefined);
+    });
     const sue = await person("Sue Goh", "self");
     const mum = await doc("Mum and Baby", [sue], "Hospital Cash", 100, "Hospital cash: S$100 a day");
     await query("UPDATE policies SET policy_type='Maternity' WHERE id=$1", [mum]);

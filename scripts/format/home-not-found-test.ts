@@ -96,6 +96,16 @@ test("the dashboard sends the whole not-fully-read note and whether gaps wait fo
   assert.match(route, /gapsPending:notRead\.coverUnknown>0/);
   assert.match(readFileSync("app/page.tsx", "utf8"), /pending=\{data\?\.gapsPending===true\}/);
 });
+test("a kind held only as a benefit of a car or travel policy is named beside the gaps, never as nothing found (TE2 round 176 #4)", () => {
+  const part = (category: string, ...partOf: string[]) => ({ category, status: "covered", partOf });
+  const g = homeGaps([part("Personal Accident", "car"), part("Hospitalisation", "travel"), cov("Travel", "covered"), part("Hospital Cash", "travel")]);
+  assert.deepEqual(g.partOf, [{ category: "Hospitalisation", kinds: ["travel"] }, { category: "Personal Accident", kinds: ["car"] }]);
+  assert.ok(!g.missing.includes("Personal Accident") && !g.missing.includes("Hospitalisation"));
+  assert.equal(homeGaps([part("Death", "travel")], "Child", true).partOf, undefined);
+  const page = renderToStaticMarkup(createElement(HomeNotFound, { ...g, memberId: "m", name: "Ama" }));
+  assert.match(page, /Found only in a car policy:/); assert.match(page, /Found only in a travel policy:/);
+  assert.match(renderToStaticMarkup(createElement(HomeNotFound, { missing: [], partOf: [{ category: "Personal Accident", kinds: ["car", "travel"] }], memberId: "m" })), /Found only in car and travel policies:/);
+});
 test("nothing missing: nothing shown", () => { assert.equal(html([]), ""); });
 test("Home: cards only for Covered; gaps only once the person has a card and nothing is still being read", () => {
   const page = readFileSync("app/page.tsx", "utf8");

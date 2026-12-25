@@ -85,6 +85,13 @@ async function main() {
     };
     const LINE = `The insurer’s letter of 16 Dec 2026 says: “${SAID}”`, letter = { text: HEAD + SAID };
     await test("the letter's words are on the policy's row and the total stays", async () => { const [noor] = await page([letter]); assert.equal(noor.items.length, 1, JSON.stringify(noor)); assert.equal(noor.items[0].premiumLetter, LINE); assert.equal(noor.monthly, 84); });
+    await test("a renewal notice's new premium is quoted as the notice's, and one that states none is silent (TE2 round 178 #1)", async () => {
+      const words = "Your renewal premium is S$98.00 per month from 01/02/2027.", notice = { text: HEAD + words, role: "renewal_statement" };
+      const [noor] = await page([notice]);
+      assert.equal(noor.items[0].premiumLetter, `The insurer\u2019s renewal notice of 16 Dec 2026 says: \u201c${words}\u201d`); assert.equal(noor.monthly, 84);
+      assert.equal((await page([{ ...notice, text: HEAD + "Your policy is due for renewal. Please pay your premium by 14/01/2027." }]))[0].items[0].premiumLetter, undefined);
+      assert.equal((await page([{ ...notice, number: "ZZ-99-1234" }]))[0].items[0].premiumLetter, undefined);
+    });
     await test("a letter with no policy number goes by the product's name", async () => { const [noor] = await page([{ ...letter, number: null }]); assert.equal(noor.items[0].premiumLetter, LINE); });
     await test("another insurer's or another number's letter says nothing", async () => { for (const l of [{ ...letter, insurer: "Other Assurance" }, { ...letter, number: "ZZ-99-1234" }]) assert.equal((await page([l]))[0].items[0].premiumLetter, undefined); });
     await test("a later letter stands, also one that takes the change back", async () => {

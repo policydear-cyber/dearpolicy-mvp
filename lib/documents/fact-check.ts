@@ -260,6 +260,24 @@ export function dailyRatePrinted(text: string, value: number) {
 // ---------------------------------------------------------------------------
 // Names, people, numbers, dates
 // ---------------------------------------------------------------------------
+/** A brand printed as one word and read as two, or the other way round: "HarbourShield" or "www.harbourlife.com" for "Harbour
+ * Shield" and "Harbour Life". The same letters in the same order, in whole words on one line; eight letters or more, so short
+ * words that happen to run together ("in come") never count. Words run together only across one space or a hyphen: "at home.
+ * Care plan" and two cells of a row print no "HomeCare". An email address vouches for no one, nor does a website on an
+ * agent's or broker's line: it is as often theirs as the insurer's (Critic). */
+const AGENT_LINE = /\b(?:agent|agency|advis[eo]r|broker|intermediary|introducer|arranged\s+by|distribut(?:or|ed\s+by))s?\b/i;
+function printedAsOneWord(fullText: string, value: string): boolean {
+  const words = (text: string) => plainName(text).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const wanted = words(value).join("");
+  if (wanted.length < 8 || /\d/.test(wanted)) return false;
+  return fullText.split("\n").flatMap((line) => {
+    const text = line.replace(/\S*@\S*/g, " | ");
+    return (AGENT_LINE.test(text) ? text.replace(/\b(?:https?:|www\.)\S*/gi, " | ") : text).split(/[^\p{L}\p{M}\p{N}'\u2018\u2019\u02bc` -]+| {2,}| - /u);
+  }).some((part) => {
+    const row = words(part);
+    return row.some((_, from) => { let run = ""; for (let i = from; i < row.length && run.length < wanted.length; i++) run += row[i]; return run === wanted; });
+  });
+}
 /** A name (insurer, product, benefit) the document itself prints. */
 export function namePrinted(fullText: string, name: string | null | undefined) {
   const value = String(name ?? "").trim();
@@ -267,6 +285,7 @@ export function namePrinted(fullText: string, name: string | null | undefined) {
   if (looksLikeInjectedInstruction(value)) return false;
   const escaped = norm(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   if (new RegExp("(?<![a-z0-9])" + escaped + "(?![a-z0-9])").test(norm(fullText)) || nameAppears(fullText, value)) return true;
+  if (printedAsOneWord(fullText, value)) return true;
   // An abbreviation the document spells out ("PA" for "Personal Accident", "CI", "FDW").
   const words = value.split(/[^A-Za-z0-9]+/).filter(Boolean);
   if (!words.some((w) => /^[A-Z]{2,4}$/.test(w))) return false;
@@ -348,7 +367,9 @@ const DATE_LABELS: [Exclude<PrintedDateKind, "unlabelled">, RegExp][] = [
   // рождения", "Pago hasta", "Pago até", "Bezahlt bis", "Cliente desde", "Kunde seit".
   ["other", /(?<![\p{L}])(?:data\s+(?:de\s+)?nascimento|(?:nascimento|nacimiento)(?=\s*:?\s*$)|nascid[oa]\s+em|fecha\s+de\s+nacimiento|nacid[oa]\s+el|geburtsdatum|geboren|date\s+de\s+naissance|n[ée]e?\s+le|do[ğg]um\s+tarihi|data\s+urodzenia|ng[àa]y\s+sinh|ημερομην[ίι]α\s+γ[έε]ννησης|дата\s+рождения|pag[oa](?:d[oa])?\s+(?:at[ée]|hasta)|bezahlt\s+bis|pay[ée]\s+jusqu|clientes?\s+desde|kunde\s+seit|client\s+depuis|car[êe]ncia|carencia|wartezeit|d[ée]lai\s+de\s+carence)(?![\p{L}])/giu],
   ["other", /\b(?:date\s+of\s+birth|birth\s*date|born|d\.?o\.?b\.?|tarikh\s+lahir|age|valuation|bid\s+price|nav|as\s+at|receipt|date\s+of\s+payment|payment\s+(?:received|date)|paid(?:\s+on)?|statement\s+date|tarikh\s+penyata|claim|date\s+of\s+(?:accident|loss|admission|discharge|event)|admitted|discharged|letter|printed|^\s*date)/gi],
-  ["issue", /\b(?:date\s+of\s+issue|issue\s+date|issued(?:\s+on)?|date\s+issued)\b|(?<![\p{L}])(?:data\s+de\s+emiss[ãa]o|emitid[oa](?:\s+em)?|fecha\s+de\s+emisi[óo]n|ausstellungsdatum|date\s+d['’][ée]mission|tanzim\s+tarihi|data\s+wystawienia)(?![\p{L}])/giu],
+  // The day a member joined the scheme stands for the start only where no start is printed, as an issue date does; the day they
+  // joined the company never does.
+  ["issue", /\b(?:date\s+of\s+issue|issue\s+date|issued(?:\s+on)?|date\s+issued|date\s+joined(?:\s+(?:the\s+)?(?:scheme|plan|policy))?(?!\s+(?:the\s+)?(?:company|firm|employer|employment|service)))\b|(?<![\p{L}])(?:data\s+de\s+emiss[ãa]o|emitid[oa](?:\s+em)?|fecha\s+de\s+emisi[óo]n|ausstellungsdatum|date\s+d['’][ée]mission|tanzim\s+tarihi|data\s+wystawienia)(?![\p{L}])/giu],
   ["maturity", /\b(?:matur\w*)\b|만기|満期|满期|滿期/gi],
   ["start", /\b(?:start\w*|commenc\w*|effective|inception|from|begin\w*|valid\s+from|cover\s+start|mula|policy\s+date|in\s+force\s+since|contract\s+date|date\s+of\s+contract|in[íi]cio(?:\s+d[aeo]\s+(?:vig[êe]ncia|cobertura|seguro))?|data\s+de\s+in[íi]cio|vig[êe]ncia\s+desde|desde|fecha\s+de\s+(?:inicio|efecto)|versicherungsbeginn|date\s+d['’]effet)(?![a-z])|계약일|契約日|合同生效日/gi],
   // A renewal date both ends one period and starts the next.
@@ -372,7 +393,19 @@ const PREMIUM_TERM = /\b(?:premiums?|contributions?|payments?|pay(?:ing)?\s+term
 const OTHER_LIFE_TERM = /\b(?:child(?:ren)?|kids?|dependants?|dependents?|spouses?|partners?)\b/i;
 const OWN_PAYABLE = /\b(?:benefits?|cover|income)\s+payable\b/i;
 const premiumTerm = (label: string) => PREMIUM_TERM.test(label) || OTHER_LIFE_TERM.test(label) || (/\bpayable\b/i.test(label) && !OWN_PAYABLE.test(label));
+/** The words right before a date that make it another date than the policy's own end: a waiting or free-look period, an
+ * offer, a bill, a review, the end before this one, the last premium. "Waiting period ends: 30 May 2026" was taken as the day
+ * the cover ends, so a policy in force could be shown as ended. */
+const NOT_THE_POLICYS_END = new RegExp(String.raw`(?:\b(?:previous|prior|old|former)\s+(?:policy\s+|cover\s+)?(?:end|expiry|expiration|renewal)\s+date`
+  + String.raw`|(?<!\bafter\s+(?:the\s+|a\s+|your\s+|this\s+)?)\b(?:waiting|free[-\s]?look|cooling[-\s]?off|survival|elimination|deferment|probation(?:ary)?|exclusion|moratorium|contestab(?:le|ility)|promotion(?:al)?|guarantee)\s+period(?:\s+(?:end\s+date|end(?:s|ed|ing)?|expir\w+|until|till|to|up\s+to|is|on|date))*`
+  + String.raw`|\b(?:offer|quote|quotation|promotion|voucher|proposal|application|discount|price)s?\s+(?:is\s+|are\s+|remains?\s+)?(?:valid|open|ends?|expir\w+|good)(?:\s+(?:until|till|to|through|thru|on|by|date))*`
+  + String.raw`|\b(?:pay(?:ment)?|reply|respond|submit\w*|claims?|return\s+(?:the|this|your|it|them|enclosed))\s+(?:(?!(?:ends?|ended|expir\w*|ceases?|stops?|cover|policy)\b)\w+\s+){0,3}(?:by|before)`
+  + String.raw`|\b(?:next\s+)?(?:policy\s+)?review\s+date|\bnext\s+(?:premium|payment|bill|deduction|giro)(?:\s+(?:payment|deduction|payable|due|date|is|will\s+be|on|by|for))*`
+  + String.raw`|\bpremiums?\s+(?:are\s+|is\s+|to\s+be\s+)?(?:due|(?:payable|paid|pay(?:ment)?)(?=\s+(?:until|till|to|up\s+to|date|on|by|ends?)\b))(?:\s+(?:until|till|to|up\s+to|date|on|by|end\s+date|ends?))*)\s*[:=\-–|]?\s*(?:the\s+)?$`, "i");
 function labelKind(rawLabel: string): PrintedDateKind {
+  // One label for both ("Expiry date / premium due date: 28 Feb 2027") is still the end, unless what ends is one of those too
+  // ("Waiting period end date / review date", Critic).
+  if (NOT_THE_POLICYS_END.test(rawLabel) && !/(?<!\b(?:previous|prior|old|former|offer|quote|quotation|promotion|voucher|proposal|application|discount|price|premiums?|payments?|(?:waiting|look|off|survival|elimination|deferment|probation(?:ary)?|exclusion|moratorium|contestab(?:le|ility)|promotion(?:al)?|guarantee)\s+period)\s+(?:(?:policy|cover|term)\s+)?)\b(?:expiry|end)\s+date\s*(?:\/|&|and)\s*[^/&]{0,30}$/i.test(rawLabel) && !/(?<!\b(?:previous|prior|old|former)\s+(?:policy\s+|cover\s+)?)\brenew/i.test(rawLabel.slice(-40))) return "other";
   const label = premiumTerm(rawLabel) ? rawLabel : rawLabel.replace(AGE_AT_END, "$1");
   let best: { kind: PrintedDateKind; end: number } | null = null;
   for (const [kind, re] of DATE_LABELS) for (const m of label.matchAll(re)) {
@@ -452,6 +485,8 @@ export function printedDateKinds(pages: Page[], iso: string): PrintedDateKind[] 
 export function dateFitsRole(pages: Page[], iso: string, role: "start" | "end") {
   const kinds = printedDateKinds(pages, iso);
   if (!kinds.length) return false;
+  // On a renewal notice the day the premium is due is the day the policy renews.
+  if (role === "end" && pages.some((p) => /\brenewal\s+(?:notice|invitation|reminder|advice)\b/i.test(p.text.slice(0, 400)) && p.text.split("\n").some((l) => printedDateMatches(l).some((m) => m.iso === iso && /(?<!\bnext\s)\bpremiums?\s+(?:is\s+)?due(?:\s+(?:date|on|by))?\s*:?\s*$/i.test(l.slice(0, m.index)))))) return true;
   if (role === "end") return kinds.some((k) => k === "expiry" || k === "end" || k === "due" || k === "maturity" || k === "renewal" || k === "period" || k === "unlabelled");
   if (kinds.some((k) => k === "start" || k === "renewal" || k === "period" || k === "unlabelled")) return true;
   if (!kinds.includes("issue")) return false;
