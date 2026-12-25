@@ -18,3 +18,12 @@ export function noteParts(note: string, elsewhere?: string | null): { lead: stri
 export function partsWithoutTotal(parts: { lead: string; names: string; rest: string }[]) {
   return parts.map((x) => x.names && /^(?:The total (?:also )?|It also )leaves out $/.test(x.lead) ? { lead: "", names: x.names, rest: x.rest } : x);
 }
+/** The next premium of a counted policy is said on that policy's row (lib/policies/next-premium-line.ts), so the note's
+ * sentence for it is left out; the sentence after it then opens as the first one. Null when nothing else is said. */
+export function noteWithoutNext(note: string | null, elsewhere?: string | null): string | null {
+  if (!note) return note;
+  const parts = noteParts(note, elsewhere);
+  const kept = parts.filter((x) => !(x.names && /^: (?:it replaces the current premium|they replace the current premiums) from then\.$/.test(x.rest)));
+  if (kept.length === parts.length) return note;
+  return kept.map((x, i) => (i === 0 ? x.lead.replace(/^It also leaves out $/, "The total leaves out ") : x.lead) + x.names + x.rest).join(" ") || null;
+}

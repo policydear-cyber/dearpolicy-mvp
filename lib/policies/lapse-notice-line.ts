@@ -51,3 +51,9 @@ export function lapseNoticeLine(title: string, notice: LapseNotice): string {
 export function lapseWarningLine(title: string | null, lapsesOn: string): string {
   return `${title ?? "A policy"} lapses on ${printedDayShown(lapsesOn)} unless the unpaid premium is paid, as printed in the insurer's notice.`;
 }
+
+/** Home's line for papers an insurer's letter asks for by a date still ahead (lib/policies/letter-asks.ts): which policy,
+ * then the letter's own sentence (TE2 round 158 #1). Pure. */
+export function letterAskLine(title: string | null, sentence: string): string {
+  return `The insurer’s letter${title ? ` about ${title}` : ""} says: “${sentence}”`;
+}

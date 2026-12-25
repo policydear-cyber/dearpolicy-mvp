@@ -7,6 +7,7 @@
  */
 import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
+import { letterDay } from "@/lib/documents/letter-date";
 import { dayOf } from "@/lib/policies/policy-dates";
 import { insurerShortName, isPaperTypeName, normalizedIdentifier } from "@/lib/policies/document-name";
 import { printedPolicyLapse } from "@/lib/policies/printed-lapse";
@@ -68,21 +69,25 @@ export function isNoticeHeading(name: string | null | undefined): boolean {
   return /\b(?:reminder|notice|letter|warning|receipt|statement)\b/i.test(String(name ?? ""));
 }
 const insurerKey = (n: string | null | undefined) => (n?.trim() ? insurerShortName(n) : "").replace(/[^a-z0-9]/gi, "").toLowerCase();
+/** A policy number alone can be another insurer's: when both papers print an insurer, it must be the same one. Pure. */
+export function maybeSameInsurer(one: string | null | undefined, other: string | null | undefined): boolean {
+  const a = insurerKey(one), b = insurerKey(other);
+  return !a || !b || a === b;
+}
 /** The policy a lapse warning names on Home: the person's own policy of that number as it is on file, else the notice's
  * own product unless that is only the letter's heading; null then, and Home says "A policy". Pure. */
 export function lapseWarningTitle(w: Pick<LapseWarningDoc, "product_name" | "policy_name"> & Partial<Pick<LapseWarningDoc, "insurer" | "policy_name_insurer">>): string | null {
   const own = w.policy_name?.trim(), printed = w.product_name?.trim();
   // A name that only says what kind of paper it is ("Certificate of Insurance", "Policy Schedule") names no policy either.
   const named = (n: string | undefined) => !!n && !isNoticeHeading(n) && !isPaperTypeName(n);
-  // A policy number alone can be another insurer's: when both papers print an insurer, it must be the same one.
-  const a = insurerKey(w.insurer), b = insurerKey(w.policy_name_insurer);
-  return named(own) && (!a || !b || a === b) ? own! : named(printed) ? printed! : null;
+  return named(own) && maybeSameInsurer(w.insurer, w.policy_name_insurer) ? own! : named(printed) ? printed! : null;
 }
 
-/** The person's own notices (a notice or an insurer's letter, linked to them, current) that warn a premium is unpaid and
- * the policy lapses on a date not yet passed. A warning whose policy has a premium paid on or after 92 days before that
- * date (the grace period it is about) is settled and left out. Notices are short: only the first three pages are read. */
-export async function lapseWarningsFor(accountId: string, familyMemberId: string, today: number): Promise<LapseWarningDoc[]> {
+export type NoticeAbout = Omit<LapseWarningDoc, keyof LapseWarning> & { pages: { page: number; text: string }[]; /** The day the letter prints as its own. */ day: number | null };
+
+/** The person's own notices of these roles (linked to them, or carrying the number of a current document of theirs), with
+ * their first three pages: notices are short. `pattern` keeps only those whose pages print it. */
+export async function noticesAbout(accountId: string, familyMemberId: string, roles: string[], pattern: string | null): Promise<NoticeAbout[]> {
   const docs = await query<Omit<LapseWarningDoc, keyof LapseWarning | "policy_name" | "policy_name_insurer"> & { named_paper: { name: string | null; insurer: string | null } | null }>(
     `SELECT p.id::text AS id,p.product_name,p.original_filename,p.insurer,p.policy_number,
             -- The policy itself, as the person's own schedule or certificate of that number names it (not another letter).
@@ -95,24 +100,33 @@ export async function lapseWarningsFor(accountId: string, familyMemberId: string
               -- The schedule or certificate before a receipt or statement of the policy, then the newest.
               ORDER BY (coalesce(named.document_role,'') IN ('personal_schedule','certificate')) DESC,named.created_at DESC LIMIT 1) AS named_paper
        FROM policies p
-      WHERE p.account_id=$1 AND p.document_role IN ('other','insurer_letter') AND p.processing_status='ready' AND p.superseded_at IS NULL AND ${activePredicate("p")}
+      WHERE p.account_id=$1 AND p.document_role=ANY($3::text[]) AND p.processing_status='ready' AND p.superseded_at IS NULL AND ${activePredicate("p")}
         AND (EXISTS(SELECT 1 FROM policy_members pm WHERE pm.policy_id=p.id AND pm.account_id=p.account_id AND pm.family_member_id=$2 AND pm.source<>'scheme_reference_match')
           -- A reminder is often linked only by its printed policy number (TE2 on #1317): it counts when that number is the
           -- number of a current document of the person's own, linked to them directly.
           OR (length(regexp_replace(lower(coalesce(p.policy_number,'')),'[^a-z0-9]','','g'))>=5 AND EXISTS(SELECT 1 FROM policies own JOIN policy_members opm ON opm.policy_id=own.id AND opm.account_id=own.account_id
                 WHERE own.account_id=p.account_id AND own.id<>p.id AND ${activePredicate("own")} AND own.superseded_at IS NULL AND opm.family_member_id=$2 AND opm.source<>'scheme_reference_match'
                   AND regexp_replace(lower(coalesce(own.policy_number,'')),'[^a-z0-9]','','g')=regexp_replace(lower(coalesce(p.policy_number,'')),'[^a-z0-9]','','g'))))
-        AND EXISTS(SELECT 1 FROM policy_pages pg WHERE pg.policy_id=p.id AND pg.account_id=p.account_id AND pg.page_number<=3 AND pg.text ~* 'laps|grace')
-      ORDER BY p.created_at DESC LIMIT 12`, [accountId, familyMemberId]);
+        AND EXISTS(SELECT 1 FROM policy_pages pg WHERE pg.policy_id=p.id AND pg.account_id=p.account_id AND pg.page_number<=3 AND ($4::text IS NULL OR pg.text ~* $4))
+      ORDER BY p.created_at DESC LIMIT 12`, [accountId, familyMemberId, roles, pattern]);
   if (!docs.rows.length) return [];
   const pages = await query<{ policy_id: string; page_number: number; text: string }>(
     `SELECT policy_id::text AS policy_id,page_number,text FROM policy_pages WHERE account_id=$1 AND policy_id::text=ANY($2::text[]) AND page_number<=3 ORDER BY page_number`,
     [accountId, docs.rows.map((d) => d.id)]);
-  const found = docs.rows.flatMap((d) => {
-    const w = lapseWarningOf(pages.rows.filter((p) => p.policy_id === d.id).map((p) => ({ page: p.page_number, text: p.text ?? "" })));
+  return docs.rows.map(({ named_paper, ...doc }) => {
+    const own = pages.rows.filter((p) => p.policy_id === doc.id).map((p) => ({ page: p.page_number, text: p.text ?? "" }));
+    return { ...doc, policy_name: named_paper?.name ?? null, policy_name_insurer: named_paper?.insurer ?? null, pages: own, day: letterDay(own.find((p) => p.page === 1)?.text) };
+  });
+}
+
+/** The person's own notices (a notice or an insurer's letter, current) that warn a premium is unpaid and the policy lapses
+ * on a date not yet passed. A warning whose policy has a premium paid on or after 92 days before that date (the grace
+ * period it is about) is settled and left out. */
+export async function lapseWarningsFor(accountId: string, familyMemberId: string, today: number): Promise<LapseWarningDoc[]> {
+  const found = (await noticesAbout(accountId, familyMemberId, ["other", "insurer_letter"], "laps|grace")).flatMap(({ pages, day: _day, ...doc }) => {
+    const w = lapseWarningOf(pages);
     const day = w ? dayOf(w.lapsesOn) : null;
-    const { named_paper, ...doc } = d;
-    return w && day != null && day >= today ? [{ ...doc, policy_name: named_paper?.name ?? null, policy_name_insurer: named_paper?.insurer ?? null, ...w }] : [];
+    return w && day != null && day >= today ? [{ ...doc, ...w }] : [];
   });
   if (!found.length) return [];
   const paid = await query<{ policy_number: string | null; payment_date: string }>(
