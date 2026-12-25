@@ -66,6 +66,12 @@ for (const [t, want] of [["WITH PROFITS. PREMIUMS PAYABLE TO AGE 65.", 65], ["Pr
   ["Premiums are payable until age 67. Thereafter no premium is payable.", 67],
   ["Premiums are payable until age 67. Thereafter no premium is payable unless you renew.", null],
   ["Cover ends when the life assured reaches age 67.", null], ["Premiums are waived when the life assured reaches age 67 for the rider.", null],
+  // Plain wordings of the same end, as a whole sentence; anything more in it, or a number that is no age, stays unread.
+  ["Premiums stop when you turn 67.", 67], ["You stop paying premiums when you turn 67.", 67], ["You pay premiums until you turn 67.", 67], ["No more premiums after age 67.", 67],
+  ["No premiums are payable after age 67.", 67], ["Premiums are payable up to and including age 67.", 67], ["Premium cessation age: 67", 67], ["Premium payable to age: 67", 67],
+  ["Your cover stops when you turn 67.", null], ["Premiums increase when you turn 67.", null], ["Premiums do not stop when you turn 67.", null], ["The rider premium stops when you turn 67.", null],
+  ["You may stop paying premiums when you turn 67.", null], ["Premiums stop when your child turns 21.", null], ["No premiums are payable after 67.", null], ["No premiums are payable after 30 days.", null],
+  ["You pay premiums until 67.", null], ["No more premiums after age 67.\nPremiums are payable to age 85.", null], ["No more premiums after age 67.\nNext premium due: 1 May 2027", null],
   ["Rider premiums payable to age 60", null], ["Premiums payable to age 65\nRider: premiums payable to age 60", null], ["If you elect, premiums payable to age 65", null],
   ["Premiums payable until age 65. Next premium due 1 Mar 2027", null], ["Premium payable to age 65\nPremium due: S$300 on 01/05/2026", null],
   ["Premiums payable to age 65 for the Life Assured. Premium for the Policyholder payable until age 70", null], ["Premiums payable to age 65, then S$900 a year until age 99", null], ["Premiums payable to age 65.\nPremiums payable to age 70.", null], ["Entry age 41. Annual premium S$286.50", null]] as const)

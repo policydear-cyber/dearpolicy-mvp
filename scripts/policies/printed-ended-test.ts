@@ -163,5 +163,14 @@ for (const text of ["We confirm your no-claim discount was 30% when your policy 
 for (const text of ["If your policy was not renewed, please ignore this letter.", "If you have moved, your policy was not renewed.", "Your policy will end on 19/11/2027 if it is not renewed.", "Your policy was not renewed yet.", "Your rider was not renewed.",
   "Your policy was not renewed for the rider.", "Your spouse's policy was not renewed.", "Your policy was not renewed automatically, so please pay by 1 January 2027.", "Your policy was not renewed when it expired on 19/11/2026.\nIt has been reinstated."])
   check(`not renewed says nothing: ${text}`, () => assert.equal(one(text), null, text));
+// TE2 on #1435: a later sentence that takes the end back, or an offer still open, never leaves live cover hidden.
+for (const head of ["Your policy was not renewed.", "Your policy was surrendered on 01/12/2026.", "The policy has now ended."])
+  for (const tail of ["It is now in force again from 01/12/2026.", "Your policy is back in force.", "We have since renewed it.", "Your policy has since been renewed."]) check(`taken back: ${head} ${tail}`, () => assert.equal(one(head + "\n" + tail), null));
+const NUMBERED = "Policy no: EX-1301\nYour policy was surrendered on 01/12/2025.\n";
+for (const tail of ["Your policy no. EX-1301 is back in force.", "Your policy EX-1301 is back in force.", "Your policy is back in force from 05/12/2025."]) check(`taken back, own number or later date: ${tail}`, () => assert.equal(one(NUMBERED + tail), null));
+for (const tail of ["Your policy no. EX-9999 is back in force.", "Your policy EX-9999 is back in force.", "Your policy is back in force from 01/01/2025.", "We cannot confirm that\nYour policy is back in force."]) check(`not taken back: ${tail}`, () => assert.ok(one(NUMBERED + tail)));
+for (const tail of ["Please pay by 5 January 2027 to keep your cover.", "To keep your policy, please pay by 5 January 2027."]) check(`offer open: ${tail}`, () => assert.equal(one("Your policy was not renewed.\n" + tail), null));
+for (const text of ["Your motor insurance policy was not renewed.", "Your policy was surrendered on 01/12/2026.\nPlease contact us if you wish to take up a new policy.", "Your policy was not renewed.\nYour other policy is back in force.",
+  "Your policy was not renewed.\nYou did not pay the premium by the due date."]) check(`an end: ${text}`, () => assert.ok(one(text), text));
 if (failures.length) { console.error(failures.join("\n")); console.error(`${failures.length} failed, ${passed} passed`); process.exit(1); }
 console.log(`printed-ended: ${passed} passed`);
