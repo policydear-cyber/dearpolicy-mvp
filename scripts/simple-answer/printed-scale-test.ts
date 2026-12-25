@@ -46,8 +46,18 @@ const HIDDEN: Case[] = [
   ["a signed figure under a note", [["Figures in S$'000", "Benefit\tLimit", "Surgery\tS$5,000"]], "Surgery\tS$5,000"],
   ["a signed figure in a column in thousands", [["Benefit\tLimit ('000)", "Surgery\tS$5,000"]], "Surgery\tS$5,000"],
   ["the heading quoted with the row", [["Currency: SGD", "Benefit\tLimit ('000)", ROW]], "Benefit\tLimit ('000)\n" + ROW],
+  // Other words for the same note (Critic, PR 1521).
+  ...["Benefit limits are in thousands", "Sum insured in S$'000", "Coverage limits in thousands", "Schedule of benefits in S$'000", "Table 1: Benefits (S$'000)", "2. Schedule of benefits (S$'000)", "Please note that all figures are in thousands.", "All limits are per year and in thousands of Singapore dollars.", "All amounts are in Singapore dollars, in thousands", "Currency: SGD (thousands)", "Units: thousands of dollars", "Multiply all figures by 1,000"].map((note): Case => [note, [[DECLARED, note, ...TABLE]]]),
+  ["a title inside the table", [[DECLARED, "Figures in S$'000", "Benefit\tLimit", "Medical expenses\t800", "Section B", ROW]]],
+  ["the same headings under a title", [[DECLARED, "Figures in S$'000", "Benefit\tLimit", "Medical expenses\t800", "Hospital benefits", "Benefit\tLimit", ROW]]],
+  ["rows printed with colons", [["Figures in S$'000", "Medical expenses: S$800", "Surgery: S$5,000"]], "Surgery: S$5,000"],
 ];
 const SHOWN: Case[] = [
+  ["a colon row with no note", [["Figures in S$'000", "Fund\tSize", "Growth\t9,000", "Surgery: S$5,000"]], "Surgery: S$5,000"],
+  ...["Benefits are available in thousands of clinics", "Limits apply in millions of cases worldwide", "Without cover, amounts in thousands add up", "The amounts below are not in S$'000", "Amounts are rounded to the nearest S$'000.", "Sums insured are stated in thousands in the annual report only.", "Amount in S$ 1,000"].map((line): Case => [line, [[DECLARED, line, "Benefit\tLimit", "Medical expenses\t800", ROW]]]),
+  ["the next schedule, the note in the title of the one before", [["Currency: SGD", "Schedule A: figures in S$'000", "Benefit\tLimit", "Death\t800", "Schedule B: Hospital benefits", "Benefit\tLimit", ROW]]],
+  ["the next table, titled in dollars", [["Currency: SGD", "Figures in S$'000", "Benefit\tLimit", "Death\t800", "Hospital benefits, amounts in S$", "Benefit\tLimit", ROW]]],
+  ["claims in thousands", [[DECLARED, "Claims for these benefits can run in thousands of dollars.", ...TABLE]]],
   ["no scale", [[DECLARED, ...TABLE]]],
   ["a rate per thousand", [[DECLARED, "Premium rate per thousand sum insured: 1.20", ...TABLE]]],
   ["a column that is a rate per thousand", [["Currency: SGD", "Benefit\tLimit\tRate per thousand", "Surgery\t5,000\t1.2"]], "Surgery\t5,000\t1.2"],

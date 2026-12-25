@@ -2275,20 +2275,41 @@ const SCALE_NOTE = new RegExp(String.raw`^\W*?(?:notes?\s*:?\s+)?(?:(?:(?:all|th
 const SCALE_ALONE = /^\W*(?:one thousand|thousands|mio)\W*$/;
 /** A table's title that gives its scale: "Schedule of benefits (S$'000)". */
 const SCALED_TITLE = new RegExp(String.raw`^[^\t:.\d]*\(\s*(?:in\s+)?(?:${SCALE_SIGN}\s?)?(?:['\u2018\u2019${"`"}]0{3}s?|thousands?|millions?)\s*\)\W*$`, "i");
+/** The same in other words, where the whole line is made of words such a note uses: "Sum insured in S$'000", "Table 1: Benefits
+ * (S$'000)", "All limits are per year and in thousands of Singapore dollars" (Critic, PR 1521). One word more and it may be
+ * about something else: "Benefits in thousands of clinics", "Amounts are in dollars, not in thousands". A printed "S$ 1,000" may
+ * be the sum itself, so it is none here. */
+const SCALE_WORDS = new RegExp(String.raw`(?:${SCALE_SIGN}\s?)?['\u2018\u2019${"`"}]0{3}s?\b|\bin\s+(?:${SCALE_SIGN}\s?)?(?:thousands|millions)\b|\(\s*(?:${SCALE_SIGN}\s?)?(?:thousands|millions)\s*\)|(?<=^\W*units?\s*:\s*)(?:thousands|millions)\b`, "gi");
+const NOTE_FIGURE = /\b(?:limits?|amounts?|figures|sums?\s+(?:insured|assured)|benefits?|coverage|schedule|currency|units?)\b/i;
+const NOTE_WORD = /^(?:please|note|notes|that|all|the|these|figures|amounts?|sums?|insured|assured|limits?|benefits?|coverage|cover|schedule|table|currency|units?|values|dollar|dollars|singapore|malaysian|us|ringgit|sgd|usd|myr|s|rm|is|are|shown|stated|expressed|quoted|given|printed|below|above|here|of|in|and|per|person|year|policy|insurance|maximum|section|part|\d{1,2}|[a-d])$/i;
+const saysScale = (line: string) => {
+  const rest = line.replace(SCALE_WORDS, " ");
+  return rest !== line && NOTE_FIGURE.test(rest) && (rest.match(/[a-z]+|\d[\d,.]*\d|\d/gi) ?? []).every((w) => NOTE_WORD.test(w)) || /^\W*multiply\s+(?:all\s+|the\s+)*(?:figures|amounts|limits)\s+(?:(?:below|above|shown)\s+)?by\s+1,?000\W*$/i.test(line);
+};
+/** A title of its own that also gives the scale ("Schedule A: figures in S$'000"): it is for its own table alone. */
+const TITLE_LEAD = /^\W*(?:\d{1,2}[.):]|(?:schedule|table|section|part)\s+[\da-z]{1,2}\b)/i;
+/** One "Label: figure" line, a table row printed with no columns. */
+const LABELLED_FIGURE = /^[^:\t]{1,80}:\s*(?:[a-z]{1,3}\$?\s?|\$|\u00a3|\u20ac)?\d[\d,.]*\W*$/i;
 /** Whether the document says a figure in a table is in thousands or millions: in its own label, over its column, or in a note
  * on its table ("Figures in S$'000"). A page that declares its currency showed "5,000" under such a note as S$5,000 (chat loop
  * probe, 25 Dec). A note or a title is for the table under it, up to the next title or heading, or for the one it stands
  * under; "All figures ..." is for the rest of the page, and a note on a page with no table for the pages that have one. */
 function inScale(doc: HouseholdDocument, pageText: string, rowAt: number, row: string, value: number): boolean {
   const cells = row.split("\t").map((c) => c.trim());
-  if (cells.length < 2) return /^[^:]*\D:/.test(row) && scaledName(row.split(":")[0]);
+  if (cells.length < 2 && !LABELLED_FIGURE.test(row.trim())) return /^[^:]*\D:/.test(row) && scaledName(row.split(":")[0]);
   if (scaledName(cells[0])) return true;
   const isRow = (line: string) => line.includes("\t") && line.split("\t").slice(1).some((c) => !scaledName(c) && /^\W*(?:[a-z]{1,3}\$?)?\s*\d/i.test(c.trim()));
   const names = (line: string) => line.includes("\t") && !isRow(line);
   // A sentence that runs on into a line is no part of a note.
   const runsOn = (above: string) => !above.includes("\t") && /[a-z(,$]\s*$/.test(above) && above.trim().split(/\s+/).length > 3;
-  const isNote = (all: string[], i: number, alone = false) => !all[i].includes("\t") && all[i].length < 160 && ((SCALE_NOTE.test(all[i].trim()) || SCALE_ALONE.test(all[i]) || (alone && SCALED_TITLE.test(all[i]) && /\b(?:benefits?|sums?|limits?|schedule|cover)\b/i.test(all[i]) && !/\billustration\b/i.test(all[i]))) && !(i > 0 && !/^\W*(?:all|figures|amounts|sums|limits|benefits|values|unit|notes?|expressed|\()/i.test(all[i]) && runsOn(all[i - 1])));
+  const isNote = (all: string[], i: number, alone = false) => !all[i].includes("\t") && all[i].length < 160 && ((SCALE_NOTE.test(all[i].trim()) || SCALE_ALONE.test(all[i]) || saysScale(all[i]) || (alone && SCALED_TITLE.test(all[i]) && /\b(?:benefits?|sums?|limits?|schedule|cover)\b/i.test(all[i]) && !/\billustration\b/i.test(all[i]))) && !(i > 0 && !/^\W*(?:all|figures|amounts|sums|limits|benefits|values|unit|notes?|expressed|\()/i.test(all[i]) && runsOn(all[i - 1])));
   const lines = pageText.split("\n"), at = pageText.slice(0, rowAt).split("\n").length - 1;
+  // "Surgery: 5,000" straight under a note, or under other lines like it.
+  if (cells.length < 2) {
+    let i = at - 1;
+    while (i >= 0 && (!lines[i].trim() || (LABELLED_FIGURE.test(lines[i].trim()) && !isNote(lines, i)))) i--;
+    return scaledName(row.split(":")[0]) || (i >= 0 && isNote(lines, i));
+  }
   const col = cells.findIndex((c, i) => i > 0 && numbersIn(c).some((n) => sameValue(n, value)));
   for (let i = at - 1; col > 0 && i >= 0; i--) {
     if (!names(lines[i])) continue;
@@ -2302,16 +2323,20 @@ function inScale(doc: HouseholdDocument, pageText: string, rowAt: number, row: s
     }
     break;
   }
-  const notedBy = (above: string[]) => {
-    let noted: "table" | "page" | null = null, rows = 0, head = "";
-    for (const [i, line] of above.entries()) {
+  const notedBy = (above: string[], next = "") => {
+    let noted: "table" | "title" | "page" | null = null, rows = 0, head = "", title = "";
+    for (const [i, line] of [...above, next].entries()) {
       if (!line.trim()) continue;
-      if (isNote(above, i)) { noted = /^\W*(?:notes?\W+)?all\b/i.test(line) ? "page" : "table"; rows = 0; }
-      else if (SCALED_TITLE.test(line)) { noted = "table"; rows = 0; }
-      else if (isRow(line)) rows++;
+      if (isNote(above, i)) { noted = /^\W*(?:notes?\W+)?all\b/i.test(line) ? "page" : TITLE_LEAD.test(line) ? "title" : "table"; rows = 0; title = ""; }
+      else if (SCALED_TITLE.test(line)) { noted = "title"; rows = 0; title = ""; }
+      else if (isRow(line)) { rows++; title = ""; }
+      else if (!names(line)) title = line;
       else {
-        if (rows && line !== head && (noted === "table" || (names(line) && line.split("\t").some((c) => columnCurrency(c))))) noted = null;
-        if (names(line)) head = line;
+        // A title inside a table ("Section B") ends no note. Other column headings do, and so does a new title over the same
+        // ones where the note was in a title itself, or where the new title gives its own currency.
+        const other = line !== head || (!!title && (noted === "title" || /\bdollars\b|(?:s|us|a|hk)?\$|\b(?:rm|sgd|usd|myr)\b/i.test(title)));
+        if (rows && other && (noted !== "page" || line.split("\t").some((c) => columnCurrency(c)))) noted = null;
+        head = line; title = "";
       }
     }
     return !!noted;
