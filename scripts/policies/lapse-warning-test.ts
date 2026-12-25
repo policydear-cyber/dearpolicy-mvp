@@ -146,17 +146,6 @@ async function db() {
         assert.deepEqual((await page(who)).map((w) => [w.documentId, w.lapsesOn]), [[doc, future(9)]], end);
       }
     });
-    await test("D1f (TE2 round 175) a later letter that the premium came in settles the warning", async () => {
-      const ask = (n: string) => `Premium Reminder\n${future(-10)}\nPolicy Number: ${n}\nWe did not receive your premium of S$48.00 due on 01/12/2026.\nIf we do not receive it by ${future(9)}, your policy will end.`;
-      const cases: [string, number, string, boolean][] = [[`Thank you. We received your premium of S$48.00 on ${future(-4)}.\nYour policy continues and you do not need to do anything.`, -3, "", true], ["Your payment has been received.", -3, "", true],
-        ["We received your premium of S$48.00 on 14/12/2026.", -20, "", false], ["We received your premium of S$24.00 on 14/12/2026.", -3, "", false], ["We received your premium of S$48.00 on 14/12/2026.", -3, "ZZ-OTHER-9", false], ["We received your premium for October.", -3, "", false], [`We received your premium of S$48.00 on ${future(-60)}.`, -3, "", false],
-        ["We received your premium of S$48.00.\nHowever, the bank returned it.", -3, "", false], ["If we have received your premium, please ignore this.", -3, "", false], ["We received your letter.", -3, "", false]];
-      for (const [i, [body, days, number, settled]] of cases.entries()) {
-        const who = await person(`Paid ${i}`, "child"), n = `RT-SX-600${i}`; await notice(who, n, ask(n));
-        await notice(who, number || n, `Rowan Life\n${future(days)}\nPolicy Number: ${number || n}\nDear Customer\n${body}`);
-        assert.equal((await page(who)).length, settled ? 0 : 1, body + " " + days);
-      }
-    });
     const dan = await person("Dan Rao", "self");
     const own = randomUUID();
     await query(`INSERT INTO policies(id,account_id,family_member_id,insurer,policy_number,original_filename,storage_key,processing_status,processing_stage,quarantine_status,document_role)

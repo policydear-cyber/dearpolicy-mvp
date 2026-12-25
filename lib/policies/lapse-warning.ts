@@ -67,22 +67,6 @@ const CONDITION = /\b(?:if|unless|should|whether|in\s+case|where|wherever|when|w
 const unpaidFact = (sentence: string) => { const m = UNPAID.exec(sentence); return !!m && !CONDITION.test(sentence.slice(0, m.index)); };
 
 const sentencesOf = (pages: { text: string }[]) => pages.flatMap((p) => p.text.replace(/\n(?=[ \t]*[a-z])/g, " ").split(/\n|(?<=[.!?])\s+/)).map((x) => x.replace(/\s+/g, " ").trim()).filter(Boolean);
-/** "We received your premium of S$48.00 on 14/12/2026.", the whole sentence: a premium for a named month, a rider or a
- * person is not known to be the one that was missing. */
-const RECEIVED = new RegExp(String.raw`^(?:thank\s+you[.,!]?\s+)?(?:we\s+(?:have\s+)?(?:now\s+)?received\s+(?:your|the)\s+(?:(?:overdue|outstanding|missed|late)\s+)?(?:premium|payment|contribution)(?:\s+of\s+(?<a>${SUM}))?|(?:your|the)\s+(?:(?:overdue|outstanding|missed|late)\s+)?(?:premium|payment|contribution)(?:\s+of\s+(?<b>${SUM}))?\s+(?:was|has\s+(?:now\s+)?been)\s+received)(?:\s+on\s+(?<on>${DAY}))?(?:,?\s+(?:with\s+thanks|thank\s+you))?[.!]?$`, "iu");
-const STILL_OWED = /\b(?:unpaid|outstanding|overdue|remain(?:s|ing|der)?|balance|short(?:fall)?|part(?:ial)?(?:ly)?|bounced|rejected|returned|refund\w*|but|however|not\s+enough|less\s+than)\b/i;
-/** Whether a later letter about the policy says the premium the warning asked for came in: the same sum where both letters
- * print one, and nothing still owed (TE2 round 175: a paid-up policy still read "lapses on 01/01/2027"). Pure. */
-export function premiumCameIn(warning: { text: string }[], later: { text: string }[], asked: number): boolean {
-  const all = sentencesOf(later), m = all.map((s) => RECEIVED.exec(s)).find(Boolean);
-  if (!m || lapseWarningOf(later.map((p, i) => ({ page: i + 1, text: p.text }))) || all.some((s) => NOT_RECEIVED.test(s) || NOT_ARRIVED.test(s) || UNPAID.test(s) || STILL_OWED.test(s.replace(/\b(?:your|the)\s+(?:overdue|outstanding)\s+(?:premium|payment|contribution)\b/i, "")) || PART.test(s))) return false;
-  // Money that came well before the reminder is an earlier premium.
-  if (m.groups?.on && (dayOf(m.groups.on) ?? -1) < asked - 14) return false;
-  const amount = (s: string) => Number(s.replace(/[^\d.]/g, "")), sum = m.groups?.a ?? m.groups?.b;
-  const sums = sentencesOf(warning).filter((s) => /\b(?:premium|payment|contribution|pay|amount)\b/i.test(s)).flatMap((s) => [...s.matchAll(new RegExp(SUM, "gu"))].map((x) => amount(x[0])));
-  return !sum || !sums.length || sums.includes(amount(sum));
-}
-
 /** What a notice prints about an unpaid premium and the date the policy lapses, or null. Pure. */
 export function lapseWarningOf(pages: { page: number; text: string }[]): LapseWarning | null {
   const flat = pages.map((p) => p.text.replace(/\s+/g, " ")).join(" ");
@@ -173,19 +157,16 @@ export async function noticesAbout(accountId: string, familyMemberId: string, ro
  * on a date not yet passed. A warning whose policy has a premium paid on or after 92 days before that date (the grace
  * period it is about) is settled and left out. */
 export async function lapseWarningsFor(accountId: string, familyMemberId: string, today: number): Promise<LapseWarningDoc[]> {
-  const found = (await noticesAbout(accountId, familyMemberId, ["other", "insurer_letter"], "laps|grace|unpaid|overdue|outstanding|(not|n.t|yet to)[[:space:]]+([a-z]+[[:space:]]+){0,2}(receive|arrive|reach|come in)|not[[:space:]]+(been[[:space:]]+)?paid")).flatMap(({ pages, day: dated, ...doc }) => {
+  const found = (await noticesAbout(accountId, familyMemberId, ["other", "insurer_letter"], "laps|grace|unpaid|overdue|outstanding|(not|n.t|yet to)[[:space:]]+([a-z]+[[:space:]]+){0,2}(receive|arrive|reach|come in)|not[[:space:]]+(been[[:space:]]+)?paid")).flatMap(({ pages, day: _day, ...doc }) => {
     const w = lapseWarningOf(pages);
     const day = w ? dayOf(w.lapsesOn) : null;
-    return w && day != null && day >= today ? [{ doc: { ...doc, ...w } as LapseWarningDoc, pages, dated }] : [];
+    return w && day != null && day >= today ? [{ ...doc, ...w }] : [];
   });
   if (!found.length) return [];
-  const letters = await noticesAbout(accountId, familyMemberId, ["other", "insurer_letter", "premium_receipt"], "received");
   const paid = await query<{ policy_number: string | null; payment_date: string }>(
     `SELECT policy_number,payment_date::text AS payment_date FROM premium_records WHERE account_id=$1 AND payment_date IS NOT NULL AND policy_number IS NOT NULL`, [accountId]);
-  return found.filter(({ doc: w, pages, dated }) => {
+  return found.filter((w) => {
     const n = normalizedIdentifier(w.policy_number), day = dayOf(w.lapsesOn)!;
-    // Only a letter known to be later, about the same policy of the same insurer.
-    if (n && n.length >= 5 && dated != null && letters.some((l) => l.id !== w.id && l.day != null && l.day > dated && normalizedIdentifier(l.policy_number) === n && maybeSameInsurer(l.insurer, w.insurer) && premiumCameIn(pages, l.pages, dated))) return false;
     return !n || !paid.rows.some((r) => normalizedIdentifier(r.policy_number) === n && (dayOf(r.payment_date) ?? -1) >= day - 92);
-  }).map((x) => x.doc);
+  });
 }
