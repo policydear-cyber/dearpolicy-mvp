@@ -966,8 +966,8 @@ async function main() {
 
   await check("R59-5/6: no inferred currency beside another currency or 'unless stated'; a count or rate is never money", () => {
     const plain = (text: string, quote: string, amount: string) => amounts(r59(R59("Plain.pdf", text), [st({ kind: "amount", text: "A figure.", document: "D7", quote, amount })]).answer);
-    assert.deepEqual(plain("All amounts are in Singapore dollars unless stated otherwise.\nMedical expenses overseas (in US$)\t50,000.00", "Medical expenses overseas (in US$)\t50,000.00", "50,000.00"), []);
-    assert.deepEqual(plain("Currency\t: SGD\nMedical expenses (in US$)\t50,000.00", "Medical expenses (in US$)\t50,000.00", "50,000.00"), []);
+    assert.deepEqual(plain("All amounts are in Singapore dollars unless stated otherwise.\nMedical expenses overseas (in US$)\t50,000.00", "Medical expenses overseas (in US$)\t50,000.00", "50,000.00"), ["US$50,000"], "the row's own printed currency, never the page's");
+    assert.deepEqual(plain("Currency\t: SGD\nMedical expenses (in US$)\t50,000.00", "Medical expenses (in US$)\t50,000.00", "50,000.00"), ["US$50,000"], "the row's own printed currency, never the page's");
     assert.deepEqual(plain("Currency\t: SGD\nUnits allocated\t1,250.00", "Units allocated\t1,250.00", "1,250.00"), []);
     assert.deepEqual(plain("Currency\t: SGD\nFirst Year Instalment Premium : 376.68", "First Year Instalment Premium : 376.68", "376.68"), ["S$376.68"], "a premium year is money");
   });
@@ -1010,7 +1010,7 @@ async function main() {
     const plain = (text: string, quote: string, amount: string) => amounts(r59(R59("Plain2.pdf", text), [st({ kind: "amount", text: "A figure.", document: "D7", quote, amount })]).answer);
     assert.deepEqual(plain("All amounts are in Singapore dollars unless stated otherwise.\nMedical expenses\t50,000.00", "Medical expenses\t50,000.00", "50,000.00"), [], "unless stated otherwise");
     assert.deepEqual(plain("Currency\t: SGD\nMedical expenses\t50,000.00\nOverseas cap\tNZ$20,000", "Medical expenses\t50,000.00", "50,000.00"), [], "another currency's figure");
-    assert.deepEqual(plain("Currency\t: SGD\nMedical expenses (in US dollars)\t50,000.00", "Medical expenses (in US dollars)\t50,000.00", "50,000.00"), [], "another currency's name");
+    assert.deepEqual(plain("Currency\t: SGD\nMedical expenses (in US dollars)\t50,000.00", "Medical expenses (in US dollars)\t50,000.00", "50,000.00"), ["US$50,000"], "the row's own printed currency, never the page's");
     assert.deepEqual(plain("Currency\t: SGD\nAmbulance\tUp to 500.00", "Ambulance\tUp to 500.00", "500.00"), ["Up to S$500"], "a cap on a declared-currency page");
     assert.deepEqual(plain("Currency\t: SGD\nPlan code : 2045", "Plan code : 2045", "2045"), [], "a code is not written as an amount");
   });
@@ -1127,7 +1127,7 @@ async function main() {
   });
 
   await check("Live GP bill: an uncovered bill is shown as the household wrote it, only when nothing that may be the person's prints that kind of care", () => {
-    const PA = "Personal Accident Benefits\nHip\t75%\nFor claims matters, please contact the Customer Service Hotline at 6123 4567.";
+    const PA = "Personal Accident Benefits\nHip\t75%\nFor claims matters, please contact the Customer Service Hotline at 6123 4567.\nWritten notice of a claim must be given within 120 days.";
     const house = R59("Accident5.pdf", PA);
     const none = (ofBill: { bill: string } | null, kind: ModelStatement["kind"] = "not_found", person = "Ah Kow", text = "No cover in Ah Kow's documents pays a GP bill.") => st({ kind, text, person, ofBill });
     const cards = (h: Household, s: ModelStatement[], written: string[]) => r59(h, s, written).answer.statements!.filter((x) => x.id.endsWith("-bill"));

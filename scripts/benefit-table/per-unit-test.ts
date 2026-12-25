@@ -29,6 +29,15 @@ eq(printedPerUnit(null, 2000), null, "no text"); eq(printedPerUnit("S$2,000 per 
 // Critic LOW: a unit that runs on is not cut short.
 eq(printedPerUnit("S$25,000 per event of terrorism excluded", 25000), null, "per event of …");
 eq(printedPerUnit("S$2,000 per accident or illness", 2000), null, "per accident or illness");
+// TE2 round 176: what the limit is for is any printed unit, not only the ones listed.
+for (const u of ["each article", "per article", "any one article", "per item", "each item", "any one item", "per pair or set", "per tooth", "each vehicle", "per pregnancy", "per baby", "each eye", "each bag", "per bill", "each way", "for each window", "per lost key", "each glass panel"])
+  eq(perUnitOf(`Valuables: up to S$1,500 ${u}`, { kind: "printed", amount: 1500, currency: "SGD", unit: "up_to" }, []).perUnit, u, u);
+for (const u of ["each person", "per person", "each insured person", "each child", "per employee", "per person per trip", "per insured person per accident"])
+  eq(perUnitOf(`Medical expenses: up to S$1,000 ${u}`, { kind: "printed", amount: 1000, currency: "SGD", unit: "up_to" }, []).perUnit, u, u);
+for (const u of ["each with an excess", "per policy terms", "each policy year", "every six months", "per night", "in all", "each time we agree to pay you", "per person or family", "each S$500 excess", "as per schedule", "per person aged 70+", "per child under 18", "per person excluding children", "per person after 60 days", "each child named below", "each member's dependant", "per item if stolen", "per bag lost by an airline", "per bill after the first S$50", "any one article, S$5,000 in total", "per article up to S$5,000 in all", "per person (maximum S$5,000 per family)", "per attached list", "per clause 4", "per our approval", "each time you renew"])
+  eq(perUnitOf(`Valuables: up to S$1,500 ${u}`, { kind: "printed", amount: 1500, currency: "SGD", unit: "up_to" }, []).perUnit, undefined, u);
+eq(printedPerUnit("Valuables\tS$1,500 per article\tS$3,000", 1500), "per article", "its own cell"); eq(printedPerUnit("Valuables S$1,500 per lost key Baggage S$3,000", 1500), null, "runs into the next name"); eq(printedPerUnit("Items | S$1,500 | each claim S$300", 1500), null, "the next cell's own words");
+eq(shortFigure({ benefit: "Medical", section: null, pays: "up_to", figure: { kind: "printed", amount: 1000, currency: "SGD", unit: "up_to" }, qualifier: "per insured", fromDay: null, maxDays: null, conditions: [], perUnit: "each person" } as never).text, "Up to S$1,000", "the row's qualifier already says whose");
 // Shown with the figure on Coverage, Home tiles and claim lines (shortFigure); never on a period or a share.
 const row = (unit: "up_to" | "lump_sum" | "per_day", perUnit?: string) => ({ benefit: "Medical bills", section: null, pays: "up_to", figure: { kind: "printed", amount: 2000, currency: "SGD", unit },
   qualifier: null, fromDay: null, maxDays: null, conditions: [], ...(perUnit ? { perUnit } : {}) }) as never;
@@ -122,8 +131,19 @@ eq(shortFigure(ded(null)).text, "HK$2,000", "none: unchanged");
 }
 const chk = readFileSync("lib/benefit-table/check.ts", "utf8");
 assert.match(chk, /pays === "up_to" && limitPeriodPrinted\(b\.period!, ownRow\.text \?\? source\.excerpt, value\)/); checks++;
+// Critic on #1529: a unit is not cut short at a line break or a comma, whether the quote holds both lines or only the first.
+const VAL = { kind: "printed", amount: 1500, currency: "SGD", unit: "up_to" } as never;
+for (const [u, below, want] of [
+  ["per person", "aged 70+", undefined], ["per person", "(maximum S$5,000 per family)", undefined], ["per article", "up to S$5,000 in all", undefined],
+  ["per article", "Up to S$5,000 in all", undefined], ["per person,", "aged 70 and above", undefined],
+  ["per person, aged 70 and above", "", undefined], ["per article, limited to 3 articles", "", undefined], ["per pair or set, limited to 3", "", undefined],
+  ["per person", "Baggage: up to S$800", "per person"], ["per article", "Baggage: up to S$800", "per article"], ["(per article).", "3. Baggage S$800", "per article"], ["per person", "", "per person"],
+] as const) {
+  eq(perUnitOf(`Valuables: up to S$1,500 ${u}`, VAL, [], "Valuables", below).perUnit, want, `${u} / ${below}, next line apart`);
+  eq(perUnitOf(`Valuables: up to S$1,500 ${u}\n${below}`, VAL, [], "Valuables").perUnit, want, `${u} / ${below}, both lines quoted`);
+}
 // Wired: assemble sets it from the row's own printed line, unless a condition already says it.
 const src = readFileSync("lib/benefit-table/assemble.ts", "utf8");
-assert.match(src, /\.\.\.perUnitOf\(b\.rowText \?\? b\.source\.excerpt, figure, b\.conditions, b\.benefit\)/); checks++;
+assert.match(src, /\.\.\.perUnitOf\(b\.rowText \?\? b\.source\.excerpt, figure, b\.conditions, b\.benefit, b\.nextLine\)/); checks++;
 assert.match(src, /!conditions\.some\(\(c\) => c\.toLowerCase\(\)\.includes\(unit\.toLowerCase\(\)\)\)/); checks++;
 console.log(`per-unit-test: ${checks} checks passed`);
