@@ -320,6 +320,10 @@ function rowNamesOtherCurrency(row: string, declared: string | null): boolean {
   return OTHER_CODE.test(t) || OTHER_WORDS.test(withoutPlainDollarWording(t)) || ROW_CURRENCY_SIGN.test(t) || ROW_CURRENCY_WORD.test(t)
     || [...t.matchAll(WHOLE), ...t.matchAll(AMOUNT_SHAPED)].some((m) => CURRENCY_NAME_AFTER.test(t.slice(m.index! + m[0].length)));
 }
+/** The count and money words of the count-label rule (R59-6), and a bracket that holds only a unit. */
+const COUNT_LABEL_WORD = /\b(?:units?|rates?|age|ages|years?|points?|factors?|percent(?:age)?|days?|months?|weeks?|times|ratio|count|number|no\.?|plans?|co-?insurance|sessions?|visits?|claims|stays?|admissions?|nights?|period|term|survival|waiting)\b/gi;
+const MONEY_LABEL_WORD = /\b(?:premium|instalment|benefit|sum|amount|fee|cost|charge|payable|assured|insured|co-?payment|deductible|excess)\b/gi;
+const UNIT_BRACKET = /\(\s*(?:in\s+|no\.?\s+of\s+|number\s+of\s+)?(?:days?|weeks?|months?|mths?|years?|yrs?|nights?|visits?|units?|%|percent(?:age)?|times|sessions?|points?)\s*\)/i;
 function tableCurrency(pageText: string, offset: number): string | null {
   return moneyTable(pageText, offset) ? pageCurrency(`${pageText}\nCurrency\t: SGD`) : null;
 }
@@ -1978,7 +1982,17 @@ function plainAmount(st: ModelStatement, found: Found, household: Household): Am
     const ownLabel = figureCell && PERIOD_CELL.test(figureCell.trim()) ? rowText.split("\t")[0] : label;
     const counted = ownLabel.replace(/\bper\s+(?:policy\s+)?(?:year|visit|annum|day|night|week|month|stay)\b/gi, " ").replace(/\b(?:term|plans?)\b/gi, " ");
     if (TERM_OR_PLAN_CELL.test(ownCell) || (TERM_OR_PLAN_BEFORE.test(label) && /^\d{1,4}(?:\.0+)?$/.test(at?.[1] ?? at?.[0] ?? ""))) return { ok: false, why: "the figure's row names a count or a rate, not money" };
-    if (/\b(?:units?|rates?|age|ages|years?|points?|factors?|percent(?:age)?|days?|months?|weeks?|times|ratio|count|number|no\.?|plans?|co-?insurance|sessions?|visits?|claims|stays?|admissions?|nights?|period|term|survival|waiting)\b/i.test(counted) && !/\b(?:premium|instalment|benefit|sum|amount|fee|cost|charge|payable|assured|insured|co-?payment|deductible|excess)\b/i.test(counted)) return { ok: false, why: "the figure's row names a count or a rate, not money" };
+    // A money word in a label makes its figure money only where the label's own head ends at it: "Hospital benefit days
+    // 90", "Benefit rate 3.50", "Income benefit period (months) 24" and "Daily hospital income - days payable 60" name a
+    // count or a rate, and each was shown as S$ under a table's own "(S$)" line (Test engineer, PR 1391 B1 parity note).
+    // The head is the label before any comma, bracket, dash or "at/until/for/per ..." ("Death benefit up to age 75" and
+    // "Premium for the period ..." are sums); a bracket that holds only a unit ("(months)") and "days payable" are counts.
+    const labelCell = rowText.includes("\t") ? rowText.split("\t")[0] : ownCell;
+    const head = saidHead(labelCell).replace(/\b(?:term|plans?)\b/gi, " ");
+    const lastAt = (re: RegExp, text: string) => Math.max(-1, ...[...text.matchAll(re)].map((m) => m.index!));
+    const headCount = lastAt(COUNT_LABEL_WORD, head), headMoney = lastAt(MONEY_LABEL_WORD, head);
+    if ((headCount >= 0 && headMoney >= 0 && headCount > headMoney) || UNIT_BRACKET.test(labelCell) || /\b(?:days?|weeks?|months?|years?|nights?|visits?)\s+payable\b/i.test(labelCell)) return { ok: false, why: "the figure's row names a count or a rate, not money" };
+    if (new RegExp(COUNT_LABEL_WORD.source, "i").test(counted) && !new RegExp(MONEY_LABEL_WORD.source, "i").test(counted)) return { ok: false, why: "the figure's row names a count or a rate, not money" };
     // With no currency anywhere, nothing else says the figure is money: a row that names a count, a rate, an age or a term
     // gives no amount, whatever else it names ("Benefit Age  99", "Premium Term (Years)  20"), Critic #460.
     if (!declared && /\b(?:units?|rates?|ages?|years?|yrs?|points?|factors?|percent(?:age)?|days?|months?|weeks?|times|ratio|count|number|sessions?|visits?|claims|stays?|admissions?|nights?|co-?insurance|(?:premium|policy|benefit|cover(?:age)?|payment)\s+(?:term|period))\b|\bno\.(?!\w)/i.test(label)) return { ok: false, why: "the figure's row names a count or a rate, not money" };

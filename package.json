@@ -165,6 +165,7 @@
     "simple:row-other-currency-test": "node --import tsx scripts/simple-answer/row-other-currency-test.ts",
     "simple:stay-is-hospital-test": "node --import tsx scripts/simple-answer/stay-is-hospital-test.ts",
     "simple:stay-said-ways-test": "node --import tsx scripts/simple-answer/stay-said-ways-test.ts",
+    "simple:label-head-count-test": "node --import tsx scripts/simple-answer/label-head-count-test.ts",
     "simple:other-person-document-test": "node --import tsx scripts/simple-answer/other-person-document-test.ts",
     "simple:linked-count-person-first-test": "tsx scripts/simple-answer/linked-count-person-first-test.ts",
     "simple:person-corrections-test": "node --import tsx scripts/simple-answer/person-corrections-test.ts",
