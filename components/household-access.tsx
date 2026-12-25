@@ -37,24 +37,31 @@ export function HouseholdAccess() {
   const [inviteError, setInviteError] = useState("");
   const [sending, once] = useSending();
 
+  // The list could not be read. What is on screen stays: a new invitation's link is shown only once, and the block used to
+  // vanish with it when the read after "Create invitation link" failed (Test engineer, PR 1512).
+  const [readFailed, setReadFailed] = useState(false);
+
   async function refresh() {
-    const householdRes = await fetch("/api/household").then((r) => r.json()).catch(() => ({}));
+    const read = async (path: string) => { const r = await send(path); return r.ok ? r.json() : null; };
+    const householdRes = await read("/api/household");
+    if (!householdRes) return setReadFailed(true);
     const activeId: string | null = householdRes.activeHouseholdId ?? null;
     // Every entry in `memberships` belongs to the caller, so the entry for the active household names the
     // caller's own user id -- no separate "who am I" endpoint needed just to know which member row is "you".
     const mine = (householdRes.memberships ?? []).find((m: Member) => m.householdId === activeId);
-    setCallerUserId(mine?.userId ?? null);
     if (activeId) {
-      const [membersRes, invitationsRes] = await Promise.all([
-        fetch("/api/household/members").then((r) => r.json()).catch(() => ({ members: [] })),
-        fetch("/api/household/invitations").then((r) => r.json()).catch(() => ({ invitations: [] })),
-      ]);
+      const [membersRes, invitationsRes] = await Promise.all([read("/api/household/members"), read("/api/household/invitations")]);
+      if (!membersRes) return setReadFailed(true);
       setMembers(membersRes.members ?? []);
-      setInvitations(invitationsRes.invitations ?? []);
+      if (invitationsRes) setInvitations(invitationsRes.invitations ?? []);
+      // Only the owner is shown invitations, so only the owner is told theirs could not be read.
+      setReadFailed(!invitationsRes && mine?.role === "owner");
     } else {
       setMembers([]);
       setInvitations([]);
+      setReadFailed(false);
     }
+    setCallerUserId(mine?.userId ?? null);
     setLoaded(true);
   }
   useEffect(() => { void refresh(); }, []);
@@ -73,7 +80,11 @@ export function HouseholdAccess() {
     setStatus(response.ok
       ? (isSelf ? "You left the household." : "Member removed.")
       : (customerMessage(payload.error, "Could not complete this action. Please try again in a moment.")));
-    if (response.ok) await refresh();
+    if (response.ok) {
+      // Taken off the list here too, so they are gone even if the list can't be read again just now.
+      if (!isSelf) setMembers((list) => list.filter((m) => m.userId !== member.userId));
+      await refresh();
+    }
   }
 
   /** The owner hands the household to another member and becomes a member. Asked twice, like every other change here,
@@ -143,9 +154,18 @@ export function HouseholdAccess() {
     const payload = await response.json().catch(() => ({}));
     setStatusBad(!response.ok);
     setStatus(response.ok ? `Invitation to ${invitation.email} revoked.` : (customerMessage(payload.error, "Could not revoke this invitation. Please try again in a moment.")));
-    if (response.ok) await refresh();
+    if (response.ok) {
+      setInvitations((list) => list.filter((i) => i.id !== invitation.id));
+      await refresh();
+    }
   }
 
+  if (!loaded && readFailed) return (
+    <section className="section">
+      <div className="section-heading"><div><h2>Who can sign in</h2></div></div>
+      <div className="alert error" role="alert" data-testid="access-load-failed"><strong>This list couldn&rsquo;t be loaded.</strong><span> Nothing in it has changed. Refresh the page in a moment.</span></div>
+    </section>
+  );
   if (!loaded || !members.length) return null;
   return (
     <>
@@ -241,6 +261,7 @@ export function HouseholdAccess() {
           )}
         </section>
       )}
+      {readFailed && <div className="alert error" role="alert" data-testid="access-load-failed"><strong>Who can sign in may be out of date.</strong><span> {inviteLink ? "Copy the invitation link first, then refresh" : "Refresh"} the page in a moment.</span></div>}
       {status && <div className={`upload-status${statusBad ? " error" : ""}`} role={statusBad ? "alert" : "status"} data-testid="access-status">{status}</div>}
     </>
   );
