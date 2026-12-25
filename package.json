@@ -109,6 +109,7 @@
     "benefit-table:te155-test": "node --import tsx scripts/benefit-table/te-pr155-test.ts",
     "benefit-table:claim-note-test": "node --import tsx scripts/benefit-table/claim-note-test.ts",
     "benefit-table:all-accounts-test": "node --import tsx scripts/benefit-table/all-accounts-test.ts",
+    "coverage:many-at-once-test": "node --import tsx scripts/coverage/many-at-once-test.ts",
     "coverage:table-test": "node --import tsx scripts/coverage-table-figures-regressions.ts",
     "coverage:ci-by-cover-name-test": "node --import tsx scripts/coverage/ci-by-cover-name-test.ts",
     "coverage:joint-first-death-test": "node --import tsx scripts/coverage/joint-first-death-test.ts",
