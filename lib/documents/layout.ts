@@ -618,6 +618,7 @@ const SECTION_WORDS=new Set(("benefit benefits cover covers coverage expense exp
   +"and or of the to main basic core optional additional supplementary extra major minor general special overseas worldwide local other rider riders family").split(" "));
 const CARE_WORDS=/^(?:and|or|of|the|to|main|basic|core|optional|additional|supplementary|extra|major|minor|general|special|overseas|worldwide|local|other|family)$/;
 function isSectionLine(text:string){
+  text=text.replace(/\s*\(?\bcont(?:inued|'d|d)\.?\)?$/i,"");
   const prefix=SECTION_PREFIX.exec(text)?.[0]??"",rest=text.slice(prefix.length).trim();
   if(!rest)return !!prefix;
   const words=rest.toLowerCase().replace(/[,&\/]/g," ").split(/\s+/).filter(Boolean);
@@ -789,7 +790,7 @@ const MOVED_COLUMN=/^(?:(?:total\s+)?(?:amounts?|sums?)\s+(?:claimed|reimbursed|
 const MOVED_FIRST=/^(?:(?:claims?|(?:policy\s+)?loans?|withdrawals?|repayments?|receipts?|refunds?)\s+(?:dates?|no\.?|numbers?|ref(?:erence)?(?:\s+no\.?)?|id)|dates?\s+(?:of\s+(?:the\s+)?(?:claim|loan|withdrawal|repayment|receipt|refund|treatment|visit|admission)|received|claimed|settled|withdrawn|borrowed|repaid)|(?:treatment|visit|admission|settlement|repayment)\s+dates?|(?:policy\s+)?loans?(?:\s+types?)?|types?\s+of\s+loan|withdrawals?|benefits?\s+claimed)$/i;
 const MOVED_AMOUNT=/^(?:(?:total|net|gross)\s+)?(?:amounts?|sums?)(?:\s+(?:paid|received))?(?:\s+\([^)]{1,20}\))?$/i;
 /** Columns that stand beside moved money and say nothing of a cover: when, which, how it was paid, what it cost. */
-const MOVED_DETAIL=/^(?:.*\bdates?|dates?\b.*|due(?:\s+on)?|(?:receipt|claim|loan|cheque|transaction|reference|ref)?\s*(?:no\.?|numbers?|ref(?:erence)?|id)|status|(?:payment\s+)?(?:method|mode)|paid\s+(?:to|by|on)|payee|remarks?|notes?|descriptions?|interest(?:\s+(?:rate|charged|accrued))?|balance|purpose|clinic|hospital|provider)$/i;
+const MOVED_DETAIL=/^(?:.*\bdates?|dates?\b.*|due(?:\s+on)?|(?:receipt|claim|loan|cheque|transaction|reference|ref)?\s*(?:no\.?|numbers?|ref(?:erence)?|id)|status|(?:payment\s+)?(?:method|mode)|paid\s+(?:to|by|on)|payee|remarks?|notes?|descriptions?|interest(?:\s+(?:rate|charged|accrued))?|balance|purpose|clinic|hospital|provider|claims?(?:\s+types?)?|treatments?|type)$/i;
 /** What a payment will be, not what one was ("Maximum amount paid", "What is paid", "Amount paid per day"). */
 const PROMISED=/\b(?:max(?:imum)?|limits?|up\s+to|we\s+(?:will\s+)?pay|(?:is|are|will\s+be)\s+paid|per\s+(?:day|visit|claim|night|week|month|year|event|accident)|payable|entitlement|insured|assured)\b/i;
 /** A line that names what the insurer pays out by date ("Cash back schedule", "Lump sums we pay"). */
