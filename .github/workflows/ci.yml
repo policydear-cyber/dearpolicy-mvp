@@ -628,6 +628,8 @@ jobs:
 
       - name: Benefit rows - figures, detail lines and long clauses behind a control (offline)
         run: npm run benefit-table:headline-test
+      - name: Figures printed in thousands or millions are never kept as the plain amount (offline)
+        run: npm run benefit-table:in-thousands-test
 
       - name: Round 5 claims (member tier, message facts, claim interviews)
         run: npm run r5:claims-test

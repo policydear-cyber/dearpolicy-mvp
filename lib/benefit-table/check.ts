@@ -6,6 +6,7 @@
  * its page. A currency is only one the quote (or the base, or a currency the page declares for its table) prints; a
  * bare "$" stays unresolved. A condition is kept only when its words are printed in this document. Everything dropped
  * is listed with the reason, so a reading can be audited. */
+import { inThousands } from "@/lib/benefit-table/in-thousands";
 import { setsSumInsured } from "@/lib/benefit-table/sum-amendment";
 import { normalizePersonName } from "@/lib/insurance";
 import { DOT_MARKET, SCALE_WORD, printedNumber as scaledFigure, scaleOf } from "@/lib/format/printed-number";
@@ -2273,6 +2274,7 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
   // to the waiver's, Critic #460) keeps its own amount.
   const waiverLines = new Map<string, number[]>();
   const lineAt = (at: Source) => `${at.page}\u0000${at.excerpt.toLowerCase().replace(/\s+/g, " ").trim()}`;
+  const scaled = (at: Source, value: number) => inThousands(doc.pages, at.page, at.excerpt, value);
   for (const c of readCovers) {
     const label = `cover "${c?.cover}" for ${c?.person}`;
     const person = str(c?.person), product = str(c?.product), cover = str(c?.cover), quote = str(c?.quote);
@@ -2316,8 +2318,11 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
       if (sumLine) source = sumLine;
       else { out.dropped.push({ what: label, why: `sum insured ${sumInsured} not printed in the quote or on the page's one sum insured line for this life only; kept the cover without it` }); sumInsured = null; }
     }
+    // "Figures in S$'000": the bare figure is not the sum (lib/benefit-table/in-thousands.ts).
+    if (sumInsured != null && scaled(source, sumInsured)) { out.dropped.push({ what: label, why: `sum insured ${sumInsured} is printed in thousands or millions; kept the cover without it` }); sumInsured = null; }
     let premium = num(c.premium);
     // A premium printed on its own line counts only on the cover's own page, on a line that says it is a premium.
+    if (premium != null && (scaled(source, premium) || scaled(quoted, premium))) { out.dropped.push({ what: label, why: `premium ${premium} is printed in thousands or millions; kept the cover without it` }); premium = null; }
     let premiumSource: Source | null = null, premiumLabel: string | null = null;
     // A premium equal to the cover's sum insured is not proved by the quote that prints the sum insured: it needs its own
     // premium line (TE pr161 R1), and a stacked figure equal to the sum insured is not one (TE pr162 S1).
@@ -2373,7 +2378,7 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
     if (!Number.isFinite(premium) || premium <= 0 || (stacked.length && (c.sumInsured ?? c.notionalSum) != null && Math.abs(premium - (c.sumInsured ?? c.notionalSum)!) < 0.005)) continue;
     const at = find(line.trim(), c.page);
     const said = !at || at.page !== c.page || at.excerpt.includes("\n") ? null : stacked.length ? stacked[0].label : premiumLineLabel(at.excerpt, premium);
-    if (!at || !said || !isPlainPremium(said, takaful)) continue;
+    if (!at || !said || !isPlainPremium(said, takaful) || scaled(at, premium)) continue;
     const currency = statedCurrencyCode(at.excerpt) ?? declaredCurrency(text);
     if (c.currency && currency && c.currency !== currency) continue;
     const frequencies = premiumFrequencies(text, takaful);
@@ -2460,6 +2465,8 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
     if (!source) { out.dropped.push({ what: label, why: "quote not found in this document" }); continue; }
     if (fromCoverLine.has(b) && out.benefits.some((x) => x.source.page === source.page && flatLine(x.source.excerpt).includes(flatLine(source.excerpt)))) continue;
     let value = num(b.value), falls: string | null = null;
+    // A figure printed in thousands or millions, read bare or multiplied out: the row stays, with no amount.
+    if (value != null && pays !== "percent" && scaled(source, value)) { out.dropped.push({ what: label, why: `figure ${value} is printed in thousands or millions; kept the row without it` }); pays = "words"; value = null; }
     if (value != null && !printedIn(source, value)) { out.dropped.push({ what: label, why: `figure ${value} not printed in the quote` }); continue; }
     // A quote that runs over two rows prints the other row's figure too: a figure printed only on another row's line is
     // never this row's. The row stays, paid as its words say, with no figure (wrapped-quote gate P1).
@@ -2586,7 +2593,7 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
     if (percentOf === "fixed_amount") {
       baseAmount = num(b.baseAmount);
       baseSource = find(str(b.baseQuote), source.page);
-      if (baseAmount == null || !baseSource || baseSource.page !== source.page || !printedIn(baseSource, baseAmount)) {
+      if (baseAmount == null || !baseSource || baseSource.page !== source.page || !printedIn(baseSource, baseAmount) || scaled(baseSource, baseAmount)) {
         // The row stays with its share as printed and no amount: what it is a share of is not settled on its page.
         out.dropped.push({ what: label, why: "fixed base not printed on the row's page; kept the row with no amount" });
         percentOf = null; baseAmount = null; baseSource = null;
@@ -2596,7 +2603,7 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
     if (pays === "percent" && value != null && (percentOf === "other" || percentOf == null) && placed.has(source)) {
       const t = tableBase(pageText(source.page), placed.get(source)!.start, [str(b.section) ?? "", benefit].join(" "));
       const at = t ? find(t.line, source.page) : null;
-      if (t && at && at.page === source.page && printedIn(at, t.amount)) { percentOf = "fixed_amount"; baseAmount = t.amount; baseSource = at; }
+      if (t && at && at.page === source.page && printedIn(at, t.amount) && !scaled(at, t.amount)) { percentOf = "fixed_amount"; baseAmount = t.amount; baseSource = at; }
     }
     const currency = pays === "percent"
       ? (baseSource ? statedCurrencyCode(baseSource.excerpt) ?? declaredCurrency(pageText(source.page)) : null)
