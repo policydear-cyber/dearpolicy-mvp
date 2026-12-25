@@ -26,6 +26,12 @@ async function pure() {
       "We have changed the name on your policy from Ana Vale to Mira Stone.", "We have changed the name of your plan from Mira Vale to Mira Stone.", "We have changed your address from Vale Road to Stone Road."]) assert.equal(read(s), null, s);
     assert.equal(read("We have changed the name on your policy from Mira Vale to Mira Stone.", "Omar Vale"), null);
   });
+  await test("NC2b a name that is somebody else's on the policy, or shares nothing, says nothing (Critic)", () => {
+    for (const w of ["We have changed the name of the main driver", "We have updated the name of the insured helper", "We have changed the payee name", "We have updated the emergency contact name", "We have updated the name of your financial adviser", "We have changed the name on the bank account",
+      "We have changed the name of the joint insured", "We have changed the name of the second life insured", "We have changed the name of your dependant", "The name of the insured employee was changed", "We have changed the name of the patient", "We have changed the name of the person who pays"]) assert.equal(read(`${w} from Mira Vale to Mira Stone.`), null, w);
+    for (const w of ["As you asked, we have changed the name on your policy", "Following your marriage, we have changed your name", "We have corrected the spelling of your name", "The insured person\u2019s name has been changed", "We have changed your name on policy EX-10203"]) assert.equal(read(`${w} from Mira Vale to Mira Stone.`)?.memberId, "m", w);
+    assert.equal(read("We have changed the name on your policy from Ana Vale to Mira Stone.", "Ana Vale"), null);
+  });
   await test("NC3 pages: Home asks about the document once, with every answer; Documents offers the person, never links", () => {
     const home = readFileSync("app/page.tsx", "utf8"), attention = readFileSync("components/home-attention.tsx", "utf8"), docs = readFileSync("app/policies/page.tsx", "utf8");
     assert.match(home, /askedAbove=\{data&&role!=="member"\?unclaimedHere\.filter\(d=>d\.names\?\.length===1\)/);
