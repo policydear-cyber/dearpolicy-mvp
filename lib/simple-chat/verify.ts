@@ -2111,8 +2111,7 @@ const stayPatterns = (n: string) => [new RegExp(String.raw`\b${STAY_WORDS}\b${FI
   new RegExp(String.raw`\bhospital\s+cash\b[^.?!]{0,40}?\bfor\s+(?:a\s+)?${n}[\s-]*days?\b`, "gi")];
 /** Whether a length of stay the patterns found is a stay in hospital. "In hospital for 5 days", "admitted for 5 days" and
  * "a 5-day hospital stay" say so themselves (a plan's name, "hospital cash", is not the stay's own word). A bare "stayed 5
- * days" or "a 5-day stay" is a hospital stay only when its sentence says no other place and no trip for the stay, and the
- * conversation names a hospital: "My trip was
+ * days" or "a 5-day stay" is a hospital stay unless its sentence says another place or a trip for the stay: "My trip was
  * a 5-day stay in Bali. What does my hospital cash pay per day?", "I stayed home for 5 days with flu" and "My mother
  * stayed 5 days with us" were each worked out as a 5-day hospital stay (chat loop probe, 24 Dec). */
 const HOSPITAL_SAID = /\b(?:hospitals?|hospitali[sz]\w*|warded|wards?|admitted|admission|confinement|discharged|in-?patient)\b/i;
@@ -2129,14 +2128,11 @@ function sentenceAt(q: string, at: number): { text: string; before: string } {
 /** "It was not 5 days in hospital, it was 5 nights", "5 nights, not 5 days": a length said after "not" is the one the
  * household takes back, never the stay's (Test engineer, PR 1391 nights MED). */
 const negated = (q: string, at: number) => /(?:\bnot|n['’]t)\s+(?:for\s+)?(?:about\s+|around\s+)?$/i.test(q.slice(0, at));
-function hospitalStay(q: string, m: RegExpMatchArray, conversation: string[]): boolean {
+function hospitalStay(q: string, m: RegExpMatchArray): boolean {
   if (negated(q, m.index!)) return false;
   if (HOSPITAL_SAID.test(m[0].replace(HOSPITAL_PRODUCT, " "))) return true;
   // "My stay was 5 days in Bali": a place said straight after the length is where the stay was.
-  if (elsewhere(q, m.index!) || /^\s+(?:at|with|in|on|near|over)\s+(?!(?:the\s+|a\s+)?(?:hospital|ward|total|all)\b)/i.test(q.slice(m.index! + m[0].length))) return false;
-  // "Hospital cash for 25 days" asks what the benefit pays for that long a stay. "What about a 4-day stay?" after "I was
-  // in hospital for 5 days": the conversation has named the hospital.
-  return HOSPITAL_SAID.test(q) || conversation.some((c) => HOSPITAL_SAID.test(c));
+  return !elsewhere(q, m.index!) && !/^\s+(?:at|with|in|on|near|over)\s+(?!(?:the\s+|a\s+)?(?:hospital|ward|total|all)\b)/i.test(q.slice(m.index! + m[0].length));
 }
 /** Whether every place the conversation's latest stay of this length is said gives it as another person's than the
  * card's: "My son was in hospital for 5 days. What is my hospital cash?" is the son's stay, never worked out on the
@@ -2153,7 +2149,7 @@ function stayOfAnother(asked: string[], days: number, person: string | null, hou
   const first = (name: string) => name.trim().split(/\s+/)[0] ?? "";
   const own = household.members.find((m) => m.name === person);
   for (const q of asked) {
-    const said = stayPatterns(n).flatMap((re) => [...q.matchAll(re)]).filter((m) => hospitalStay(q, m, asked) && value(m) === days);
+    const said = stayPatterns(n).flatMap((re) => [...q.matchAll(re)]).filter((m) => hospitalStay(q, m) && value(m) === days);
     if (!said.length) continue;
     return said.every((m) => {
       const { before } = sentenceAt(q, m.index!);
@@ -2171,11 +2167,11 @@ function stayOfAnother(asked: string[], days: number, person: string | null, hou
 }
 /** The one length of stay the household's latest message describing a stay gives, or null: what a daily card is worked out
  * for when the model gave none (overnight run 23 Oct, N145). */
-export function stayDaysSaid(asked: string[], conversation: string[] = asked): number | null {
+export function stayDaysSaid(asked: string[]): number | null {
   const n = String.raw`(\d{1,3}|${Object.keys(NUMBER_WORDS).join("|")})`;
   for (const q of asked) {
     const value = (m: RegExpMatchArray) => { const v = m[1] ?? m[2]; return /^\d+$/.test(v) ? Number(v) : NUMBER_WORDS[v.toLowerCase()]; };
-    const found = new Set(stayPatterns(n).flatMap((re) => [...q.matchAll(re)].filter((m) => hospitalStay(q, m, conversation)).map(value)));
+    const found = new Set(stayPatterns(n).flatMap((re) => [...q.matchAll(re)].filter((m) => hospitalStay(q, m)).map(value)));
     // "In ICU for 3 days and then in the general ward for 7 days", "2 days in ICU and 5 days in the ward": another length makes
     // the stay unclear (TE pr113 S3, R5). A claim window ("within 30 days") or a day said by when ("3 days ago") is not one.
     // Nor is "30 days to claim" or "a 90 days waiting period" (TE pr113 H1).
@@ -2191,16 +2187,16 @@ const nightsAsDays = (q: string) => q.replace(/\bnight(s?)\b/gi, (_m, s: string)
  * (chat loop probe, 24 Dec), so the household is asked for the days instead (NIGHTS_QUESTION). */
 export function stayNightsSaid(asked: string[]): number | null {
   const q = asked[0] ?? "";
-  if (!/\bnights?\b/i.test(q) || stayDaysSaid([q], asked) != null) return null;
-  return stayDaysSaid([nightsAsDays(q)], asked.map(nightsAsDays));
+  if (!/\bnights?\b/i.test(q) || stayDaysSaid([q]) != null) return null;
+  return stayDaysSaid([nightsAsDays(q)]);
 }
 /** The same for a stay given in weeks ("hospitalised for a week", "two weeks in hospital"): a week in hospital may be six
  * days or eight as the hospital counts them, so the days are asked for and nothing is worked out from the weeks. */
 const weeksAsDays = (q: string) => q.replace(/\b(?:a|one)\s+week\b/gi, "1 day").replace(/\bweek(s?)\b/gi, (_m, s: string) => `day${s}`);
 export function stayWeeksSaid(asked: string[]): number | null {
   const q = asked[0] ?? "";
-  if (!/\bweeks?\b/i.test(q) || stayDaysSaid([q], asked) != null) return null;
-  return stayDaysSaid([weeksAsDays(q)], asked.map(weeksAsDays));
+  if (!/\bweeks?\b/i.test(q) || stayDaysSaid([q]) != null) return null;
+  return stayDaysSaid([weeksAsDays(q)]);
 }
 export const WEEKS_QUESTION = "How many days was the stay, as the hospital counts them? This benefit is paid by the day, and you gave weeks.";
 export const NIGHTS_QUESTION = "How many days was the stay, as the hospital counts them? This benefit is paid by the day, and you gave nights.";
@@ -2214,10 +2210,10 @@ function stayDaysWritten(asked: string[], days: number): boolean {
   // Once the conversation is about a hospital stay, a later "and if it was 50 days?" or "3 days so far" gives its length
   // (stress run 23 Oct, S050, S088).
   // A turn that names a day rule ("claim within 30 days", "a 90 days waiting period") gives no bare count (TE T2).
-  const bare = asked.some((q) => [...q.matchAll(new RegExp(String.raw`\b${STAY_WORDS}\b`, "gi"))].some((m) => hospitalStay(q, m, asked)))
+  const bare = asked.some((q) => [...q.matchAll(new RegExp(String.raw`\b${STAY_WORDS}\b`, "gi"))].some((m) => hospitalStay(q, m)))
     ? new RegExp(String.raw`\b${n}[\s-]*days?\b(?!\s*(?:'s\s+)?(?:waiting|period|ago|since|notice|of\s+(?:cover|the\s+policy)|to\s+(?:claim|notify|tell|inform)))${BARE_DAYS_END}`, "gi") : null;
   const ruleTurn = /\b(?:within|claim\w*|notif\w*|waiting|period|deadline|submit\w*)\b/i;
-  const lengths = (q: string, re: RegExp, stay: boolean) => [...q.matchAll(re)].filter((m) => (stay ? hospitalStay(q, m, asked) : !elsewhere(q, m.index!) && !negated(q, m.index!))).map((m) => { const v = m[1] ?? m[2]; return /^\d+$/.test(v) ? Number(v) : NUMBER_WORDS[v.toLowerCase()]; });
+  const lengths = (q: string, re: RegExp, stay: boolean) => [...q.matchAll(re)].filter((m) => (stay ? hospitalStay(q, m) : !elsewhere(q, m.index!) && !negated(q, m.index!))).map((m) => { const v = m[1] ?? m[2]; return /^\d+$/.test(v) ? Number(v) : NUMBER_WORDS[v.toLowerCase()]; });
   // A bare number in reply to the days question ("6", "six", "about 6"), which is asked only after a message that gave
   // the stay in nights or weeks: with the model's own length it is the stay's days.
   const reply = new RegExp(String.raw`^\s*(?:about\s+|around\s+)?${n}\s*[.!]?\s*$`, "i").exec(asked[0] ?? "");
@@ -2763,7 +2759,7 @@ export function readStayRule(pageText: string, offset: number, excerpt: string, 
 function stayPays(st: ModelStatement, found: Found, household: Household, amount: NonNullable<Checked["amount"]>, asked: string[]): Stay | null {
   // With none given, only the stay the latest message describes: never one from an earlier turn ("what's the daily amount
   // again" after "hospitalised for 15 days").
-  const stay = st.perDay?.stayDays ?? stayDaysSaid(asked.slice(0, 1), asked);
+  const stay = st.perDay?.stayDays ?? stayDaysSaid(asked.slice(0, 1));
   if (!stay || !Number.isInteger(stay) || stay < 1 || stay > 366 || !stayDaysWritten(asked, stay) || stayOfAnother(asked, stay, st.person ?? null, household)) return null;
   const page = household.documents[found.docIndex].pages.find((p) => p.page === found.page)!;
   const r = readStayRule(page.text, found.offset, found.excerpt, amount.value, household.members.map((m) => m.name), documentOwnWords(household.documents[found.docIndex]));

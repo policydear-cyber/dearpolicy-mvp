@@ -39,12 +39,14 @@ const SAID: [string[], number, string][] = [
   [["My stay was 5 days. How much hospital cash?"], 5, "S$750"], [["My hospital stay was 5 days."], 5, "S$750"], [["My hospitalisation lasted 5 days"], 5, "S$750"], [["My hospitalization lasted 12 days"], 12, "S$1,800"],
   [["A hospital stay of 5 days, how much?"], 5, "S$750"], [["The admission was for 5 days."], 5, "S$750"], [["I spent 5 days in the ward"], 5, "S$750"], [["I spent six days in a hospital ward"], 6, "S$900"],
   [["I was 5 days warded"], 5, "S$750"], [["I was 5 days hospitalised"], 5, "S$750"], [["5 days as an inpatient, how much?"], 5, "S$750"], [["I was discharged after 5 days"], 5, "S$750"], [["My stay was about 5 days in total", EARLIER], 5, "S$750"],
-  [["My stay was 5 days.", EARLIER], 5, "S$750"],
+  [["My stay was 5 days."], 5, "S$750"],
 ];
 for (const [written, days, total] of SAID) for (const given of [true, false]) test(`read (${given ? "length from the model" : "no length from the model"}): ${written[0]}`, () => worked(ask(written, { stayDays: given ? days : null }), total, days));
 
+for (const q of ["I was discharged after 5 days during my holiday in Bali.", "My admission was 5 days, on a trip to Penang.", "The confinement lasted 5 days while I was on holiday."])
+  test(`a stay in hospital on a trip is still read: ${q}`, () => worked(ask([q], { stayDays: 5 }), "S$750", 5));
 const NOT_SAID: [string[], number][] = [
-  [["My stay was 5 days."], 5], [["My stay was 5 days in Bali. What is my hospital cash?"], 5], [["My hotel stay was 5 days. What is my hospital cash?"], 5], [["My admission was 5 days ago"], 5],
+  [["My stay was 5 days in Bali. What is my hospital cash?"], 5], [["My hotel stay was 5 days. What is my hospital cash?"], 5], [["My admission was 5 days ago"], 5],
   [["My son's stay was 5 days. What is my hospital cash?"], 5], [["I was discharged 5 days ago"], 5], [["My stay was 5 days at my mother's place after the hospital."], 5], [["The trip took 5 days. I was in hospital once."], 5],
   [["I spent 5 days in the ICU"], 5],
 ];

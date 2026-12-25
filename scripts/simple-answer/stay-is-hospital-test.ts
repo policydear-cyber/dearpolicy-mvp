@@ -79,8 +79,7 @@ test("with no length from the model, a follow-up about another length of stay is
 test("a bare count of days after a stay elsewhere is not a hospital stay", () => rateOnly(ask(["5 days", "I stayed at a hotel in Bali. What does it pay per day?"], { stayDays: 5 })));
 test("a follow-up in nights about a stay asks for the days", () => assert.deepEqual(ask(["What about a 4-night stay?", "I was in hospital for 5 days. How much do I get?"]).questions, [NIGHTS_QUESTION]));
 test("read alone: a stay on a trip gives no length", () => assert.equal(stayDaysSaid(["My trip was a 5-day stay in Bali."]), null));
-test("read alone: a bare stay with no hospital in the conversation gives no length", () => assert.equal(stayDaysSaid(["What about a 6-day stay?"]), null));
-test("read alone: the same once the conversation named the hospital", () => assert.equal(stayDaysSaid(["What about a 6-day stay?"], ["What about a 6-day stay?", "I was in hospital for 4 days."]), 6));
+test("read alone: a bare stay with no place said is a hospital stay", () => assert.equal(stayDaysSaid(["What about a 6-day stay?"]), 6));
 
 // Days of something else, a length taken back, and the nearest person (Test engineer, PR 1391 nights MED).
 const FIVE_NIGHTS = "I was in hospital for 5 nights after a fall. How much do I get?";
