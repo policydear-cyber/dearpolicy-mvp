@@ -11,6 +11,7 @@
  */
 import { printedReinstatement, printedStatus } from "@/lib/chat/policy-status";
 import { normalizedIdentifier } from "@/lib/policies/document-name";
+import { printedDay } from "@/lib/benefit-table/dates";
 import { printedDateMatches } from "@/lib/documents/evidence";
 
 const POLICY_LAPSED = /\b(?:this|the|your)\s+(?:policy|plan|contract|cover(?:age)?)\s+(?:has\s+)?lapsed\b/i;
@@ -26,7 +27,11 @@ const STATUS_LAPSED = /(?:^|[\n.;]\s*)(?:(?:policy|plan|contract|cover(?:age)?)\
 const BARE_STATUS = /^[ \t]*status\s*[:\-–]?\s*lapsed\b/i;
 const BARE_STATUS_ANY = /^[ \t]*status\b\s*[:\-–]/gim;
 const STILL_IN_FORCE = /\b(?:remains?|continues?|stays?|is\s+still)\s+in\s+force\b/i;
-const IN_FORCE_AGAIN = /^(?:this|the|your)\s+(?:policy|plan|contract)(?:\s+(?:(?:number|no\.?)\s*)?(?=[A-Z0-9/-]*\d)[A-Z0-9][A-Z0-9/-]{3,})?\s+(?:is|has\s+been\s+put|was\s+put)\s+(?:(?:now|once\s+again|again)\s+(?:back\s+)?in\s+force|back\s+in\s+force|in\s+force\s+(?:again|once\s+more))(?:\s+(?:again|once\s+more))?(?:\s+(?:with\s+effect\s+)?from\s+\d{1,2}[\s/.-]+[A-Za-z0-9]+[\s/.,-]+\d{2,4}|\s+and\s+(?:your\s+)?cover\s+continues)?\s*\.?$/i;
+// Groups: 1 the policy number the sentence names, 2 the date it is in force from.
+const IN_FORCE_AGAIN = /^(?:we\s+(?:are|'re|’re)\s+(?:pleased|happy|glad|delighted)\s+to\s+(?:confirm|advise|inform\s+you|let\s+you\s+know|tell\s+you)\s+(?:that\s+)?)?(?:cover\s+under\s+)?(?:this|the|your)\s+(?:policy|plan|contract)(?:\s+(?:(?:number|no\.?)\s*)?((?=[A-Z0-9/-]*\d)[A-Z0-9][A-Z0-9/-]{3,}))?\s+(?:is|has\s+been\s+put|was\s+put)\s+(?:(?:now|once\s+again|again)\s+(?:back\s+)?in\s+force|back\s+in\s+force|in\s+force\s+(?:again|once\s+more))(?:\s+(?:again|once\s+more))?(?:\s+(?:with\s+effect\s+)?from\s+(\d{1,2}[\s/.-]+[A-Za-z0-9]+[\s/.,-]+\d{2,4}))?(?:\s+and\s+(?:(?:your\s+)?cover\s+continues|all\s+(?:your\s+)?benefits\s+apply))?\s*\.?$/i;
+/** A line that breaks off mid-sentence: what follows it on the next line is its clause, not a statement of its own. */
+const BROKEN_OFF = /\b(?:that|if|when|once|until|unless|whether|before|after|and|or|to)\s*$/i;
+const LABELLED_NUMBER = /\b(?:policy|plan|contract)\s+(?:number|no\b\.?)\s*[:\-–]?\s*((?=[A-Z0-9/-]*\d)[A-Z0-9][A-Z0-9/-]{3,})/gi;
 const OTHER_POLICY_ON = /^(?:(?:cover|benefits?|insurance|protection)\s+under\s+)?(?:(?:your|the|any|all|all\s+your)\s+other|another)\s+(?:policy|policies|plans?|contracts?)\b([^.;:!?]*?)\b(?:remains?|continues?|stays?|(?:is|are)\s+still)\s+in\s+force\.?$/i;
 const OTHER_ON_MORE = /\b(?:this|your|the|its?|and|both|but|as|like|unlike|while|whereas|replac\w*|which|that)\b/i;
 const IN_FORCE_STATUS = /(?:(?:policy|plan|contract|cover(?:age)?)\s+status\s*[:\-–]?\s*(?:in[\s-]?force|active|current)\b)|\(\s*in[\s-]?force\s*\)/i;
@@ -110,12 +115,20 @@ export function printedPolicyLapse(pages: { page: number; text: string }[]): Pri
   // "Cover under your other policy HM-9900001 continues in force." is about another policy: it never takes this one's
   // lapse back (TE2 on #1403: a real lapse went unsaid). Only a whole sentence whose subject is the other policy and
   // that names nothing else; every other "in force" on the page counts as on main, wrapped lines included (Critic #1416).
+  const labelled = new Set(pages.flatMap((p) => [...p.text.matchAll(LABELLED_NUMBER)].map((m) => normalizedIdentifier(m[1]))));
   const stillOn = (text: string) => {
     const kept = text.replace(/\n(?=[ \t]*[a-z])/g, " ").split(/(?<=[.!?])[ \t]+|\n+/).filter((x) => { const m = x.trim().match(OTHER_POLICY_ON); return !(m && !OTHER_ON_MORE.test(m[1])); });
     // "This policy is in force again." / "Your policy is back in force." / "The policy is now in force." after the lapse
     // sentence takes it back too (TE2 on #1416). Only that whole sentence, about this policy, with nothing else in it: a
     // negative subject, another person's policy, a limit, a condition or an old fact all leave the lapse (Critic on #1426).
-    return STILL_IN_FORCE.test(kept.join("\n")) || kept.some((x) => IN_FORCE_AGAIN.test(x.trim()));
+    // A date it is in force from must be read and not before the lapse, a policy number it names must not differ from the
+    // ones the document labels, and a line that finishes the one above it is no sentence of its own (Critic LOWs on #1426).
+    return STILL_IN_FORCE.test(kept.join("\n")) || kept.some((x, i) => {
+      const m = x.trim().match(IN_FORCE_AGAIN);
+      if (!m || (i > 0 && BROKEN_OFF.test(kept[i - 1]))) return false;
+      if (m[2]) { const from = printedDay(m[2].replace(/\s+/g, " ")), lapsed = printedDay(status.date); if (from == null || lapsed == null || from < lapsed) return false; }
+      return !m[1] || !labelled.size || labelled.has(normalizedIdentifier(m[1]));
+    });
   };
   if (pages.some((p) => stillOn(p.text))) return null;
   const back = printedReinstatement(pages);
@@ -295,7 +308,7 @@ export function premiumAgeEnd(pages: { page: number; text: string }[]): number |
   // a premium printed as due ("Premium due: S$300 on 01/05/2026"), says the premiums may not have stopped (Critic on PR 1300).
   for (const p of pages) {
     if (PREMIUM_DUE.test(p.text)) return null;
-    for (const sentence of p.text.split(/\n|(?<=[.!?;])\s+/)) if (/\bpremiums?\b/i.test(sentence)) { if (PREMIUM_AFTER.test(sentence) && !/\bno\s+(?:further\s+|more\s+)?premiums?\b/i.test(sentence)) return null; for (const m of sentence.matchAll(ANY_AGE)) if (Number(m[1] ?? m[2]) !== age) return null; }
+    for (const sentence of p.text.split(/\n|(?<=[.!?;])\s+/)) if (/\bpremiums?\b/i.test(sentence)) { if (PREMIUM_AFTER.test(sentence) && (!/\bno\s+(?:further\s+|more\s+)?premiums?\b/i.test(sentence) || /\b(?:unless|if|provided|but|except|until)\b/i.test(sentence))) return null; for (const m of sentence.matchAll(ANY_AGE)) if (Number(m[1] ?? m[2]) !== age) return null; }
   }
   return age!;
 }
