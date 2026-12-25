@@ -745,6 +745,7 @@
     "family:initial-suggestion-route-test": "node --import tsx scripts/family/initial-suggestion-route-test.ts",
     "policies:member-empty-documents-test": "tsx --test scripts/policies/member-empty-documents-test.ts",
     "benefit-table:per-unit-test": "tsx scripts/benefit-table/per-unit-test.ts",
+    "benefit-table:most-a-day-test": "node --import tsx scripts/benefit-table/most-a-day-test.ts",
     "premiums:statement-payments-test": "tsx scripts/premiums/statement-payments-test.ts",
     "chat:bill-question-test": "tsx scripts/chat/bill-question-test.ts",
     "policies:employer-paid-group-test": "node --import tsx scripts/policies/employer-paid-group-test.ts",
