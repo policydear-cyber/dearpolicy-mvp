@@ -465,7 +465,7 @@ test("a death or disability row under an accident section is personal accident; 
 
 test("conditions every row prints alike are shown; differing ones are left to the Coverage page", () => {
   const a = row("Hospital Income", { pays: "per_day", figure: { kind: "printed", amount: 50, currency: "AUD", unit: "per_day" }, conditions: ["after 2 nights"] });
-  assert.equal(tableDisplay([a, { ...a }]), "AUD 50 a day · after 2 nights");
+  assert.equal(tableDisplay([a, { ...a }]), "A$50 a day · after 2 nights");
   // A wording that limits nothing may differ; a limit ("after 2 nights") must agree.
   assert.equal(tableDisplay([{ ...a, conditions: ["as an inpatient"] }, { ...a, conditions: [] }]), "AUD 50 a day");
   assert.equal(tableDisplay([a, { ...a, conditions: [] }]), null);
