@@ -11,7 +11,7 @@ import { Icon } from "@/components/icons";
 import { HouseholdAccess } from "@/components/household-access";
 import { OwnerOnlyNote, useCanManageHousehold } from "@/components/household-role";
 import { profileGaps, PROFILE_GAP_FIELD } from "@/lib/household/member-profile";
-import { send } from "@/components/customer-fetch";
+import { NO_CONNECTION_MESSAGE, send } from "@/components/customer-fetch";
 import { useSending } from "@/components/use-sending";
 
 type Member = {
@@ -88,6 +88,8 @@ export default function FamilyPage() {
   /** Whose details are open for editing: the card shows who they are first, and the form only when asked for. */
   const [editing, setEditing] = useState<string | null>(null);
   const [sending, once] = useSending();
+  // An Add that got no answer: who it was for, and who was on the list then.
+  const unanswered = useRef<{ name: string; dob: string; ids: string[] } | null>(null);
 
   async function refresh() {
     const data = await fetch("/api/family").then((r) => r.json());
@@ -113,11 +115,23 @@ export default function FamilyPage() {
     setStatusIsError(true);
     if (dob > todayIso()) return setStatus("A date of birth can't be in the future.");
     if (dob < "1900-01-01") return setStatus("Check the year of that date of birth.");
+    const wasFirst = listKnown && family.length === 0;
+    const added = async () => { unanswered.current = null; setName(""); setDob(""); setPreferred(""); setSex(""); setRelationship(""); setNewTried(false); setStatusIsError(false); setStatus("Family member added."); setFirstAdded(wasFirst); await refresh(); };
+    // The last Add got no answer. It may still have reached the server (only the answer was lost), and sending it again
+    // would add the same person twice, with documents then linked to one or the other. So the list is read first: if
+    // the person is there, they were added; if the list cannot be read either, nothing is sent (Test engineer, PR 1409).
+    const before = unanswered.current;
+    if (before) {
+      const list = await send("/api/family");
+      const data = await list.json().catch(() => ({}));
+      if (!list.ok || !Array.isArray(data.family)) return setStatus(customerMessage(data.error, NO_CONNECTION_MESSAGE));
+      if ((data.family as Member[]).some((m) => !before.ids.includes(m.id) && m.display_name === before.name && (m.date_of_birth ?? "").slice(0, 10) === before.dob)) return added();
+    }
     const response = await send("/api/family", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ displayName: name, relationship, dateOfBirth: dob, preferredName: preferred.trim(), ...(sexField ? { sex } : {}) }) });
     const payload = await response.json().catch(() => ({}));
+    unanswered.current = payload.noConnection === true ? { name: name.trim(), dob, ids: family.map((m) => m.id) } : null;
     if (!response.ok) return setStatus(customerMessage(payload.error, "This family member couldn't be added. Try again in a moment."));
-    const wasFirst = listKnown && family.length === 0;
-    setName(""); setDob(""); setPreferred(""); setSex(""); setRelationship(""); setNewTried(false); setStatusIsError(false); setStatus("Family member added."); setFirstAdded(wasFirst); await refresh();
+    await added();
   }
 
   async function save(member: Member) {

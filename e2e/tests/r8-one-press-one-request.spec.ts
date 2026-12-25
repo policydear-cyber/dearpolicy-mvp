@@ -12,7 +12,7 @@ const json = (route: Route, body: unknown, status = 200) => route.fulfill({ stat
 const me = { notes: null, policy_count: 0, id: "m1", display_name: "Alex Tan", relationship: "self", date_of_birth: "1985-03-02", sex: "unspecified", preferred_name: "Alex" };
 
 /** Every changing request is counted and answered slowly, as on a weak connection. */
-async function mock(page: Page, opts: { emptyInvitation?: boolean; neverAnswer?: () => boolean } = {}) {
+async function mock(page: Page, opts: { emptyInvitation?: boolean; neverAnswer?: () => boolean; savedAnyway?: boolean; listDown?: () => boolean } = {}) {
   const sent: Record<string, number> = {};
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -21,8 +21,11 @@ async function mock(page: Page, opts: { emptyInvitation?: boolean; neverAnswer?:
     const req = route.request(), p = new URL(req.url()).pathname, m = req.method();
     if (m !== "GET") {
       sent[`${m} ${p}`] = (sent[`${m} ${p}`] ?? 0) + 1;
-      // The signal went mid-request: no answer ever comes.
-      if (opts.neverAnswer?.()) return;
+      // The signal went mid-request: no answer ever comes. With savedAnyway the server did get it, and saved it.
+      if (opts.neverAnswer?.()) {
+        if (opts.savedAnyway && p === "/api/family") family = [...family, { ...me, id: `m${family.length + 1}`, display_name: "Ben Tan", date_of_birth: "2015-03-02", relationship: "child", preferred_name: "Ben" }];
+        return;
+      }
       await new Promise((r) => setTimeout(r, 600));
     }
     if (p === "/api/household" && m === "GET") return json(route, { activeHouseholdId: "h1", activeHouseholdName: "The Tan family", activeHouseholdCurrency: "SGD", memberships: [{ householdId: "h1", userId: "u1", role: "owner" }], households: [] });
@@ -30,7 +33,7 @@ async function mock(page: Page, opts: { emptyInvitation?: boolean; neverAnswer?:
     if (p === "/api/household/members") return json(route, { members: [{ userId: "u1", role: "owner", createdAt: "2026-12-01T00:00:00Z", email: "alex@example.test", isSelf: true }] });
     if (p === "/api/household/invitations" && m === "GET") return json(route, { invitations: [] });
     if (p === "/api/household/invitations" && m === "POST") return opts.emptyInvitation ? route.fulfill({ status: 200, body: "" }) : json(route, { token: "t".repeat(43), expiresAt: "2026-12-31T00:00:00Z" }, 201);
-    if (p === "/api/family" && m === "GET") return json(route, { family, profile: { sexField: true } });
+    if (p === "/api/family" && m === "GET") { if (opts.listDown?.()) return route.abort("internetdisconnected"); return json(route, { family, profile: { sexField: true } }); }
     if (p === "/api/family" && m === "POST") { family = [...family, { ...me, id: `m${family.length + 1}`, display_name: "Ben Tan", preferred_name: "Ben" }]; return json(route, { member: { id: "m2" } }); }
     if (p.startsWith("/api/family/") && m === "PATCH") return json(route, { ok: true });
     return json(route, {});
@@ -143,5 +146,39 @@ test("Family: a request that is never answered ends with the not-reached line, a
   await page.clock.fastForward(1_000);
   await expect(page.locator(".profile-add-panel .upload-status")).toHaveText("Family member added.");
   expect(sent["POST /api/family"]).toBe(2);
+  expect(errors).toEqual([]);
+});
+
+test("Family: an Add that timed out but did reach the server is not sent again; the person shows once", async ({ page }) => {
+  // The answer was lost, not the request. Pressing again used to add the same person twice (Test engineer, PR 1409).
+  let dead = true, listDown = false;
+  const { sent, errors } = await mock(page, { neverAnswer: () => dead, savedAnyway: true, listDown: () => listDown });
+  await page.clock.install();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/family");
+  await page.locator("#fm-new-name").fill("Ben Tan");
+  await page.locator("#fm-new-relationship").selectOption("child");
+  await page.locator("#fm-new-dob").fill("2015-03-02");
+  await page.locator("#fm-new-sex").selectOption("unspecified");
+  await page.locator("#fm-new-preferred").fill("Ben");
+  await page.getByRole("button", { name: "+ Add person" }).click();
+  await expect(page.getByRole("button", { name: "Adding…" })).toBeVisible();
+  await page.clock.fastForward(31_000);
+  const status = page.locator(".profile-add-panel .upload-status");
+  await expect(status).toHaveText("DearPolicy couldn’t be reached. Check your connection and try again.");
+  // Still no connection: the list cannot be read, so nothing is sent and the person is told again.
+  dead = false; listDown = true;
+  await page.getByRole("button", { name: "+ Add person" }).click();
+  await expect(page.getByRole("button", { name: "+ Add person" })).not.toHaveAttribute("aria-busy", "true");
+  await expect(status).toHaveText("DearPolicy couldn’t be reached. Check your connection and try again.");
+  await expect(status).toHaveClass(/error/);
+  expect(sent["POST /api/family"]).toBe(1);
+  // Connection back: the list shows Ben was added the first time. Said so, form cleared, one card, no second request.
+  listDown = false;
+  await page.getByRole("button", { name: "+ Add person" }).click();
+  await expect(status).toHaveText("Family member added.");
+  await expect(page.locator("#fm-new-name")).toHaveValue("");
+  await expect(page.getByRole("button", { name: "Delete Ben Tan" })).toHaveCount(1);
+  expect(sent["POST /api/family"]).toBe(1);
   expect(errors).toEqual([]);
 });
