@@ -89,12 +89,13 @@ test("Y15 a list of covers with no heading row is read in the page's stated curr
   const note = "All amounts are in Singapore dollars.";
   assert.deepEqual(rows([note, "Your cover", "Death\t100,000", "Critical illness benefit\t50,000.00"]), ["Death|S$100,000|", "Critical illness benefit|S$50,000.00|"]);
   assert.deepEqual(rows(["Policy no\tP-1234", "Policy currency\tUSD", "Life assured\tAda Cole", "Death benefit\t250,000", "TPD\t250,000"]), ["Death benefit|US$250,000|", "TPD|US$250,000|"]);
+  for (const above of ["What you are covered for", "Your benefits at a glance", "Benefits payable", "Sum insured (S$)", "Life assured: Ada Cole"]) assert.deepEqual(rows([note, above, "Death\t100,000"]), ["Death|S$100,000|"], above);
   // Only a label that is a cover's own name: an income, a loan or a count in the same list is not one.
   assert.deepEqual(rows([note, "Your cover", "Death\t100,000", "Annual income\t80,000", "Death claims paid\t20,000", "Children\t2", "Total and permanent disability\t60,000"]), ["Death|S$100,000|", "Total and permanent disability|S$60,000|"]);
 });
 test("Y16 such a list gives nothing when what stands above it says its figures are something else, or the currency is open", () => {
   const note = "All amounts are in Singapore dollars.", list = ["Death\t1,200", "Critical illness\t2,300"];
-  for (const above of ["Benefit\tPremium", "Policy type\tCost of cover", "Benefit\tCash value", "Your annual premiums", "Claims", "Surrender value by cover", "Loans outstanding", "Previous cover", "Covers not included", "Price of each cover", "Annual amount for each cover", "Deductions", "We do not cover", "No longer covered", "Benefits removed", "Your protection gap", "Recommended cover", "Outstanding"]) assert.deepEqual(rows([note, above, ...list]), [], above);
+  for (const above of ["Benefit\tPremium", "Policy type\tCost of cover", "Benefit\tCash value", "Your annual premiums", "Claims", "Surrender value by cover", "Loans outstanding", "Previous cover", "Covers not included", "Price of each cover", "Annual amount for each cover", "Deductions", "We do not cover", "No longer covered", "Benefits removed", "Your protection gap", "Recommended cover", "Outstanding", "Premium (S$)", "What you are not covered for", "Premium payable", "Payable by you", "Payable", "Sums payable", "Premium type: Level"]) assert.deepEqual(rows([note, above, ...list]), [], above);
   // The heading is found above a note, and a title over several lines is not read by its last line alone.
   assert.deepEqual(rows(["Benefit\tPremium (S$)", note, ...list]), [], "a note between a premium heading and its rows");
   assert.deepEqual(rows([note, "Your annual premiums", "for 2026", "by cover", ...list]), [], "a title over three lines");

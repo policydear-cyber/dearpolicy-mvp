@@ -458,7 +458,7 @@ async function placeMargins(body: DocxBody, read: (name: string) => Promise<stri
 export function docxMarginLines(xml: string, styles?: DocxStyles): string[] {
   const of = `(?:${OF_WORD}|/)`;
   const counter = new RegExp(`(?:^|[^\\p{L}\\p{N}])(?:${PAGE_WORD}|pg\\.?|p\\.)\\s*\\d{1,3}(?:\\s*${of}\\s*\\d{0,3})?\\)?\\s*$`, "iu");
-  const labelled = /(?:^|[^\p{L}\p{N}])(?:no|nos|number|num|ref|reference|id)\b\s*[.:#]*\s*(?:pg\.?|p\.)\s*\d{1,3}\s*$/iu;
+  const labelled = /(?<!\bpage\s+)(?<![\p{L}\p{N}])(?:no|nos|number|num|ref|reference|id)\b\s*[.:#]*\s*(?:pg\.?|p\.)\s*\d{1,3}\s*$/iu;
   // All a line prints is a counter, its numbers there or not yet filled in ("3", "2 / 9", "Page of"): no words to keep.
   const bare = new RegExp(`^\\(?(?:\\d{1,3}(?:\\s*${of}\\s*\\d{1,3})?|${PAGE_WORD}(?:\\s*${of})?)\\)?$`, "iu");
   const tidy = (part: string) => part.replace(/[ \u00a0]+/g, " ").trim();
@@ -480,6 +480,11 @@ const PLAN_COLUMN = new RegExp(`^(?:(?:plan|option|tier|class|level|package)\\s+
 const ADDS_UP = /\btotals?\b(?!\s+(?:and|&|or|permanent|loss|disab\w*|paralysis|blindness|deafness|incapacity|knee|hip|(?:[\w-]+\s+){0,2}limits?)\b)/i;
 /** A later row that heads its columns with facts, not plans, ends the plan headings above it. */
 const FACT_COLUMN = /^(?:sums?\s+(?:insured|assured)|(?:(?:annual|yearly|monthly|total)\s+)?premiums?|limits?|amounts?|excess|deductibles?|waiting\s+periods?|date\s+of\s+birth)$/i;
+
+/** A later row that heads its columns with people ("Member | Ada Cole | Ben Cole") ends them too; a particular of the
+ * policy printed over all its plans ("Insured | Ada Cole") does not. */
+const namesPeople = (cells: string[]) => /^(?:members?|insured(?:\s+(?:persons?|members?))?|(?:life|lives|persons?)\s+(?:assured|insured|covered)|employees?|dependants?|persons?)\s*:?$/i.test(cells[0] ?? "")
+  && cells.slice(1).filter(Boolean).length >= 2 && !cells.slice(1).some((cell) => /\d/.test(cell));
 
 /** The slots of one Word table row, with a value merged across plan columns given to each plan it covers. The page prints
  * "Dental | S$500 | S$900" with the S$500 cell lying under both Plan A and Plan B: kept in the first slot only, Plan B
@@ -669,7 +674,7 @@ function docxBodyLines(xml: string, styles?: DocxStyles): DocxBody {
         if (tableDepth !== 1) break;
         if (open) { cells = []; spans = []; break; }
         if (cells.slice(1).filter((name) => PLAN_COLUMN.test(name)).length >= 2) planHeadings = cells;
-        else if (cells.slice(1).some((name) => FACT_COLUMN.test(name)) || /^names?$/i.test(cells[0] ?? "")) planHeadings = [];
+        else if (cells.slice(1).some((name) => FACT_COLUMN.test(name)) || /^names?$/i.test(cells[0] ?? "") || namesPeople(cells)) planHeadings = [];
         else cells = sharedByPlans(cells, spans, planHeadings);
         emit(cells.join("\t").replace(/\t+$/, ""));
         break;

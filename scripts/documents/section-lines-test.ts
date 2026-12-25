@@ -11,7 +11,7 @@ const HEAD = "Benefit\tPlan A\tPlan B", ONE = ["Dental\tS$500\tS$900", "Optical\
 const FIRST = ["Dental|S$500|Plan A", "Dental|S$900|Plan B", "Optical|S$300|Plan A", "Optical|S$400|Plan B"], SECOND = ["Surgery|S$5,000|Plan A", "Surgery|S$6,000|Plan B", "Scans|S$700|Plan A", "Scans|S$800|Plan B"];
 
 test("L1 section lines straight under the heading and between the rows keep every plan", () => {
-  for (const line of ["Section A", "Section 2 Travel inconvenience", "Part B - Hospital", "Outpatient benefits", "Accident cover", "Medical expenses overseas", "Hospital benefits (continued)", "Section B (cont'd)"]) {
+  for (const line of ["Section A", "Section 2 Travel inconvenience", "Part B - Hospital", "Outpatient benefits", "Accident cover", "Medical expenses overseas", "Hospital benefits (continued)", "Section B (cont'd)", "Hospital benefits cont.", "Table of benefits (Cont.)", "(continued)", "Schedule of benefits (continued)"]) {
     assert.deepEqual(rows([HEAD, line, ...ONE, ...TWO]), [...FIRST, ...SECOND], `under the heading: ${line}`);
     assert.deepEqual(rows([HEAD, ...ONE, line, ...TWO]), [...FIRST, ...SECOND], `between rows: ${line}`);
   }
@@ -22,7 +22,7 @@ test("L2 the currency of a heading, a column or the page reaches past a section 
   assert.deepEqual(rows(["All amounts are in S$", "Benefit\tClassic\tDeluxe", "Main benefits", "Dental\t500\t900", "Section B", "Surgery\t5,000\t6,000"]), ["Dental|S$500|Classic", "Dental|S$900|Deluxe", "Surgery|S$5,000|Classic", "Surgery|S$6,000|Deluxe"]);
 });
 test("L3 a line that heads other money, a plan or a person does not carry the plans on", () => {
-  for (const line of ["Annual premiums", "Premium for outpatient benefits", "Claims paid", "Medical claims paid", "Surrender values", "Accident plan C", "Deductibles", "Benefits not covered", "Mei Okafor"])
+  for (const line of ["Annual premiums", "Premium for outpatient benefits", "Claims paid", "Medical claims paid", "Surrender values", "Accident plan C", "Deductibles", "Benefits not covered", "Mei Okafor", "Schedule of benefits", "Annual premiums (continued)", "Table of premiums (cont.)", "Claims paid cont."])
     assert.deepEqual(rows([HEAD, ...ONE, line, ...TWO]).filter((row) => /Surgery.*Plan|Scans.*Plan/.test(row)), [], line);
   assert.ok(!rows(["Benefit\tSum assured (S$)", "Death\t100,000", "Fund values", "Growth\t1,234"]).some((row) => /1,234/.test(row)));
   assert.ok(!rows(["Benefit\tSum assured (S$)", "Death\t100,000", "Accident details", "Report\t1,234"]).some((row) => /1,234/.test(row)), "two cells a row: only a line that calls itself a section");

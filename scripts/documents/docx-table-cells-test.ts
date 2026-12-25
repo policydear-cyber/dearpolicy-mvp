@@ -107,9 +107,12 @@ async function main() {
     assert.deepEqual(under("Total sum assured", span("S$30,000", 2)), ["Total sum assured\tS$30,000"]);
     assert.deepEqual(under("Total premium", span("S$500", 2)), ["Total premium\tS$500"]);
     for (const shared of ["Total and permanent disability", "Total disablement", "Total annual limit"]) assert.deepEqual(under(shared, span("S$9,000", 2)), [`${shared}\tS$9,000\tS$9,000`]);
-    for (const heading of [["Cover", "Sum insured", "Premium"], ["Name", "Wei Tan", "Mei Tan"]]) {
+    for (const heading of [["Cover", "Sum insured", "Premium"], ["Name", "Wei Tan", "Mei Tan"], ["Member", "Ada Cole", "Ben Cole"], ["Life assured", "Ada Cole", "Ben Cole"]]) {
       assert.deepEqual(lines(tbl(tr("Benefit", "Plan A", "Plan B"), tr("Dental", span("S$500", 2)), tr(...heading), tr("Death", span("S$9,000", 2)))).slice(1), ["Dental\tS$500\tS$500", heading.join("\t"), "Death\tS$9,000"]);
     }
+  });
+  await test("M8 one person named over every plan does not end the plan headings", () => {
+    assert.equal(lines(tbl(tr("Benefit", "Plan A", "Plan B"), tr("Insured", span("Ada Cole", 2)), tr("Dental", span("S$500", 2))))[2], "Dental\tS$500\tS$500");
   });
   await test("M6 a row that starts under a later column keeps its amounts under their own headings", () => {
     const row = `<w:tr><w:trPr><w:gridBefore w:val="1"/></w:trPr>${tc("S$1,000", "")}${tc("S$2,000", "")}</w:tr>`;
@@ -149,7 +152,7 @@ async function main() {
     // other words, or when it says of how many pages, it is still the counter.
     for (const kept of ["Policy No: P.123", "Policy No. P.123", "Certificate Number: PG 12", "Ref: P.7", "Policy No | P.123"]) assert.deepEqual(docxMarginLines(`<w:ftr>${p(kept)}</w:ftr>`), [kept], kept);
     assert.deepEqual(docxMarginLines(`<w:ftr><w:p><w:r><w:t>Policy No:</w:t><w:tab/><w:t>P.123</w:t></w:r></w:p></w:ftr>`), ["Policy No\tP.123"]);
-    for (const [line, words] of [["Policy No: P.123 Page 1 of 4", "Policy No: P.123"], ["Policy No: AB1234 p. 2", "Policy No: AB1234"], ["Harbour Life | P. 3", "Harbour Life"], ["Schedule No: P. 2 of 5", "Schedule No"], ["Policy No: Page 2", "Policy No"], ["Policy No: P. 2/5", "Policy No"]]) assert.deepEqual(docxMarginLines(`<w:ftr>${p(line)}</w:ftr>`), [words], line);
+    for (const [line, words] of [["Policy No: P.123 Page 1 of 4", "Policy No: P.123"], ["Policy No: AB1234 p. 2", "Policy No: AB1234"], ["Harbour Life | P. 3", "Harbour Life"], ["Schedule No: P. 2 of 5", "Schedule No"], ["Policy No: Page 2", "Policy No"], ["Policy No: P. 2/5", "Policy No"], ["Harbour Life Page No: P.3", "Harbour Life Page No"]]) assert.deepEqual(docxMarginLines(`<w:ftr>${p(line)}</w:ftr>`), [words], line);
     // In another language's page words, and with no space before the counter (TE on #1360 F5).
     assert.deepEqual(docxMarginLines(`<w:ftr>${p("Made-Up Takaful | Halaman 1 dari 6")}${p("Beispiel Versicherung AG - Seite 1 von 6")}${p("Seguros Ejemplo, Página 1 de 6")}${p("Made-Up Insurance Ltd.Page 1 of 6")}</w:ftr>`),
       ["Made-Up Takaful", "Beispiel Versicherung AG", "Seguros Ejemplo", "Made-Up Insurance Ltd"]);

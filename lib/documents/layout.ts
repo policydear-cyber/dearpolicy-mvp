@@ -629,7 +629,9 @@ const SECTION_WORDS=new Set(("benefit benefits cover covers coverage expense exp
   +"and or of the to main basic core optional additional supplementary extra major minor general special overseas worldwide local other rider riders family").split(" "));
 const CARE_WORDS=/^(?:and|or|of|the|to|main|basic|core|optional|additional|supplementary|extra|major|minor|general|special|overseas|worldwide|local|other|family)$/;
 function isSectionLine(text:string){
-  text=text.replace(/\s*\(?\bcont(?:inued|'d|d)\.?\)?$/i,"");
+  // "(continued)", alone or after a title: the table it stands in goes on, so there the title may also name the table.
+  const goesOn=/\s*(?:\(\s*cont(?:inued|['\u2019]?d)?\.?\s*\)|\bcont(?:inued\b|['\u2019]?d\b\.?|\.))\s*$/i.exec(text);
+  if(goesOn){text=text.slice(0,goesOn.index).replace(/^(?:(?:table|schedule|summary|list)\s+of\s+)(?=(?:benefits|covers?|coverage)$)/i,"").trim();if(!text)return true;}
   const prefix=SECTION_PREFIX.exec(text)?.[0]??"",rest=text.slice(prefix.length).trim();
   if(!rest)return !!prefix;
   const words=rest.toLowerCase().replace(/[,&\/]/g," ").split(/\s+/).filter(Boolean);
@@ -1013,7 +1015,7 @@ const COVER_NAMED=/^(?:(?:basic|additional|accidental|group|early|advanced?|enha
 /** A title that says the list under it is the cover: every word of it is one of these ("Your cover", "Schedule of
  * benefits", "Policy schedule", "Section 2 Life cover"). A closed list, because a title can call the same rows a price in
  * too many ways ("Price of each cover", "Annual amount for each cover", "Deductions"; TE2 on #1452). */
-const COVER_TITLE=/^(?:(?:your|the|this|these|summary|schedule|table|list|of|and|what|is|are|we|you|cover|covers|covered|coverage|benefits?|policy|plan|insurance|assurance|certificate|insured|assured|sums?|basic|main|current|riders?|details|life|term|whole|group|personal|accident|health|medical|included|provided|section|part|[a-h]|\d{1,2})\b[\s:&.\u2013-]*)+$/i;
+const COVER_TITLE=/^(?:(?:your|the|this|these|summary|schedule|table|list|of|and|what|is|are|we|you|cover|covers|covered|coverage|benefits?|policy|plan|insurance|assurance|certificate|insured|assured|sums?|basic|main|current|riders?|details|for|at|a\s+glance|benefits?\s+payable|life|term|whole|group|personal|accident|health|medical|included|provided|section|part|[a-h]|\d{1,2})\b[\s:&.\u2013-]*)+$/i;
 /** The words by which the page states its currency, on a line of their own between a title and its list. */
 const CURRENCY_NOTE=/^\W*(?:(?:all|benefit|monetary)\s+)*(?:amounts?|figures?|limits?|sums?|benefits?|values?)\b.{0,60}\bin\b.{0,40}$|^\W*(?:(?:policy|contract|plan|benefit)\s+)?currency\b/i;
 /** A particular of the policy that may stand above its covers with a worded value ("Life assured | Ada Cole"). */
@@ -1027,7 +1029,13 @@ function unheadedAmount(lines:PageLine[],at:number,sign:string|null):PageLine|nu
   for(let from=at-1;from>=0;from--){
     const above=lines[from].rawCells??lines[from].cells,words=lines[from].text.replace(/\s+/g," ").trim();
     if(!words||(above.length<2&&CURRENCY_NOTE.test(words)))continue;
-    if(above.length<2){if(COVER_TITLE.test(words))break;return null;}
+    if(above.length<2){
+      // "Sum insured (S$)", and a particular printed in one cell ("Life assured: Ada Cole").
+      if(COVER_TITLE.test(words.replace(/\s*\((?:in\s+)?(?:[A-Z]{0,3}\$|[A-Z]{2,3}|[\u00a3\u20ac])\)$/,"")))break;
+      const field=/^([^:]{2,30}):\s*\S/.exec(words)?.[1];
+      if(field&&DETAIL_FIELD.test(field.trim()))continue;
+      return null;
+    }
     if(above.length>2||(!/\d/.test(above[1])&&!DETAIL_FIELD.test(above[0].replace(/\s+/g," ").trim())&&!COVER_NAMED.test(above[0].replace(/\s+/g," ").trim())))return null;
   }
   // Nor when the sentence under the list says so ("These are the yearly premiums.", "This cover was declined.").
