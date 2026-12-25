@@ -51,6 +51,13 @@ t("invited: told they are invited, and not asked for a household name or a curre
     assert.ok(html.includes(`/login?next=${encodeURIComponent(INVITED)}`), "sign-in keeps the invitation");
   }
 });
+// Invite-only: the household is made when the emailed link is opened, so what was typed here was lost and asked again.
+t("invite-only: the household name and currency are left for the page the emailed link opens, which asks for both", () => {
+  const html = invited("invite", null);
+  assert.ok(html.includes(note) && html.includes('id="su-email"') && html.includes('id="su-password"'));
+  assert.ok(!html.includes('id="su-household"') && !html.includes('id="su-currency"'));
+  assert.match(readFileSync("app/update-password/page.tsx", "utf8"), /<select id="up-currency" required/);
+});
 t("not invited: the household name and the compulsory currency are still asked", () => {
   for (const next of [null, "/invite", "/invite?token=short", "https://evil.example/invite?token=" + "a".repeat(43), "/household"]) {
     const html = invited(undefined, next);
