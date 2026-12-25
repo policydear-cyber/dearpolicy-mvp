@@ -18,10 +18,11 @@ const SAID = "From 01/02/2027 your premium will be S$98.00 per month.";
 const of = (body: string) => premiumLetterOf([{ page: 1, text: HEAD + body }]);
 async function main() {
   for (const [body, amount] of [[SAID + "\nYour cover stays the same.", 98], ["Your premium will increase from S$84.00 to S$98.00 per month from 1 February 2027.", 98], ["With effect from 1 Feb 2027, your monthly premium will be revised to S$98.00.", 98],
-    ["Your annual premium for this policy will change from 01/02/2027 to US$1,250.50 (including GST).", 1250.5], ["Your new premium of £42.10 a month takes effect on 1 February 2027.", 42.1], ["Your new premium is RM 180.00 monthly, starting from 01/02/2027.", 180], ["From 01/02/2027 your premium will be\nS$98.00 per month.", 98]] as const)
+    ["Your annual premium for this policy will change from 01/02/2027 to US$1,250.50 (including GST).", 1250.5], ["Your new premium of £42.10 a month takes effect on 1 February 2027.", 42.1], ["Your new premium is RM 180.00 monthly, starting from 01/02/2027.", 180], ["From 01/02/2027 your premium will be\nS$98.00 per month.", 98],
+    [SAID + "\nIf you have any questions about your premium, call us.\nIf you pay by GIRO, the new premium will be deducted automatically.\nShould you need help with your premium payments, contact your adviser.", 98], ["From 01/02/2027 your premium will be S$98.00 per month, up from S$84.00.", 98], ["Your premium of S$84.00 per month will increase to S$98.00 per month from 01/02/2027.", 98], ["Your new premium from 01/02/2027 is S$90.00 per month instead.", 90]] as const)
     await test(body, () => assert.equal(of(body)?.amount, amount));
   for (const body of ["If you accept this offer, from 01/02/2027 your premium will be S$98.00 per month.", "From 01/02/2027 your rider premium will be S$12.00 per month.", "Your premium of S$98.00 is due on 01/02/2027.", "Your premium of S$98.00 was received on 01/02/2027.",
-    SAID + "\nFrom 01/02/2028 your premium will be S$120.00 per month.", SAID + "\nIf you upgrade, your premium will be S$150.00 per month.", "Your premium will not increase in 2027.\n" + SAID, "Premiums will be reviewed from 01/02/2027.", "From 01/02/2027 your premium will increase by S$98.00 per month.", "Your son's premium will be S$98.00 per month from 01/02/2027."])
+    SAID + "\nFrom 01/02/2028 your premium will be S$120.00 per month.", SAID + "\nIf you upgrade, your premium will be S$150.00 per month.", "Your premium will not increase in 2027.\n" + SAID, "Premiums will be reviewed from 01/02/2027.", "From 01/02/2027 your premium will increase by S$98.00 per month.", SAID + "\nThe new premium applies only when you renew the policy.", SAID + "\nThis applies only to policyholders aged 65 and above.", SAID + "\nYou may keep your current premium by reducing your cover.", SAID + "\nThis is a draft.", SAID + "\nWe have decided not to go ahead with this increase.", "Your son's premium will be S$98.00 per month from 01/02/2027."])
     await test("says nothing: " + body, () => assert.equal(of(body), null));
   await test("a rider's letter or a quotation says nothing", () => { for (const title of ["Hospital Cash Rider", "Quotation"]) assert.equal(premiumLetterOf([{ page: 1, text: `Example Life Co\n${title}\nDate: 16/12/2026\n${SAID}` }]), null); });
 
@@ -66,9 +67,15 @@ async function main() {
     await test("a later letter stands, also one that takes the change back", async () => {
       const later = (body: string) => ({ text: (HEAD + body).replace("16/12/2026", "20/12/2026") });
       assert.match((await page([later("From 01/02/2027 your premium will be S$96.00 per month."), letter]))[0].items[0].premiumLetter ?? "", /20 Dec 2026 says: “From 01\/02\/2027 your premium will be S\$96\.00/);
-      assert.equal((await page([later("Your premium will not change. Please ignore our last letter."), letter]))[0].items[0].premiumLetter, undefined);
+      for (const body of ["Your premium will not change. Please ignore our last letter.", "We will not increase your premium.", "The increase we wrote about is withdrawn.", "We have decided not to go ahead with the premium increase.", "The increase in our last letter has been cancelled.", "Your policy has been cancelled."])
+        assert.equal((await page([later(body), letter]))[0]?.items[0]?.premiumLetter, undefined, body);
+      assert.match((await page([later("Your new premium from 01/02/2027 is S$90.00 per month instead."), letter]))[0].items[0].premiumLetter ?? "", /S\$90\.00/);
     });
     await test("a row that already has the new figure is not told it again", async () => { const [noor] = await page([letter], [{ amount: 98, product: "Heron Other", number: "HL-OT-7000" }]); assert.deepEqual(noor.items.map((i) => !!i.premiumLetter), noor.items.map((i) => i.amount === 84)); });
+    await test("a letter that prints another insured says nothing", async () => {
+      assert.equal((await page([{ text: HEAD + "Insured person: Omar Aziz\n" + SAID }]))[0].items[0].premiumLetter, undefined);
+      assert.equal((await page([{ text: HEAD + "Insured person: Noor Aziz (S****567A)\n" + SAID }]))[0].items[0].premiumLetter, LINE);
+    });
     await test("two people with a premium of that number: neither is told", async () => { for (const p of await page([letter], [{ who: 1 }])) for (const i of p.items) assert.equal(i.premiumLetter, undefined); });
     await test("a plan and another premium under one number: neither is told", async () => { for (const i of (await page([letter], [{ product: "Heron Cash Rider", amount: 12 }]))[0].items) assert.equal(i.premiumLetter, undefined); });
   }
