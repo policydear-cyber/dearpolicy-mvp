@@ -19,8 +19,9 @@ import { maskIdentityText } from "@/lib/chat/identity-numbers";
 import { readingCacheReady } from "@/lib/policies/read-failures";
 import { CHOSEN_KEY } from "@/lib/policies/upload-owner";
 import { replacedSchedules } from "@/lib/policies/replaced-schedules";
-import { CONTINUED_SQL, PAGE_MARK_SQL, missingLaterPages, pagesOnFileElsewhere, partialPage } from "@/lib/documents/partial-upload";
+import { CONTINUED_SQL, PAGE_MARK_SQL, lastPageMark, missingLaterPages, pagesOnFileElsewhere, partialPage } from "@/lib/documents/partial-upload";
 import { COPIES_KEPT_SQL, COPY_OF_SQL } from "@/lib/documents/copy-of";
+import { EMPLOYER_PLAN_SQL } from "@/lib/policies/employer-plan";
 import { APPLICATION_PAPER_SQL } from "@/lib/documents/application-paper";
 import { earlierScheduleSql, oneEachPeriod } from "@/lib/policies/earlier-schedules";
 import { documentName } from "@/lib/policies/document-name";
@@ -119,6 +120,8 @@ export async function GET(request: NextRequest) {
          ${COPIES_KEPT_SQL} AS copies_kept,
          -- TE2 round 91 #2: an acknowledgement of application whose cover has not started (lib/documents/application-paper.ts).
          ${APPLICATION_PAPER_SQL("p")} AS application_paper,
+         -- TE2 round 156 #3: an employer's scheme is not a "Personal policy" (lib/policies/employer-plan.ts).
+         ${EMPLOYER_PLAN_SQL("p")} AS employer_plan,
          -- Round 5: the people the document names and the tier each is covered
          -- as (employee / spouse / child), for the "who does this cover" picker.
          CASE WHEN jsonb_typeof(p.extracted_json->'insuredPeople')='array' THEN
@@ -146,6 +149,7 @@ export async function GET(request: NextRequest) {
       const tableTiers = await loadTableTiers(client, ctx.householdId, result.rows.map((r) => r.id));
       // A document uploaded in parts ("Page 1 of 2" and "Page 2 of 2" as two files of the same policy): together they are the
       // whole document, so neither is told to upload it (TE2 round 117 #1). Read from the printed marks, as each part's own note.
+      for (const r of result.rows) r.last_page_mark = lastPageMark(r.first_page_mark, r.last_page_mark, r.stored_page_count, r.page_count) as PolicyRow["last_page_mark"];
       const marks = result.rows.map((r) => {
         const first = partialPage(r.first_page_mark, false), last = missingLaterPages(r.last_page_mark, r.stored_page_count, r.last_page_continued === true);
         const lastMark = r.last_page_mark?.length === 2 && Number(r.last_page_mark[0]) >= 1 && Number(r.last_page_mark[1]) >= Number(r.last_page_mark[0]) ? { last: Number(r.last_page_mark[0]), of: Number(r.last_page_mark[1]) } : null;

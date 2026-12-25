@@ -78,10 +78,42 @@ async function main() {
   });
 
   // ---- 2. Merged cells ----
-  await test("M1 a cell merged across two columns takes two slots", () => {
+  const span = (text: string, n: number) => tc(text, `<w:gridSpan w:val="${n}"/>`);
+  await test("M1 a cell merged across two plan columns takes both slots and is said for both", () => {
     const got = lines(tbl(tr("Benefit", "Plan 1", "Plan 2", "Plan 3"), tr("Outpatient", tc("Not covered", `<w:gridSpan w:val="2"/>`), "A$1,500")));
-    assert.equal(got[1], "Outpatient\tNot covered\t\tA$1,500");
+    assert.equal(got[1], "Outpatient\tNot covered\tNot covered\tA$1,500");
     assert.ok(tiers(got.join("\n")).includes("Outpatient | A$1,500 | Plan 3"));
+  });
+  await test("M4 an amount merged across plans reaches every plan it covers, whatever the plans are called", () => {
+    const abc = lines(tbl(tr("Benefit", "Plan A", "Plan B", "Plan C"), tr("Death", "S$10,000", "S$20,000", "S$30,000"), tr("Funeral expenses", span("S$5,000", 3)), tr("Dental", "S$200", span("S$500", 2))));
+    assert.deepEqual(abc.slice(2), ["Funeral expenses\tS$5,000\tS$5,000\tS$5,000", "Dental\tS$200\tS$500\tS$500"]);
+    const got = tiers(abc.join("\n"));
+    for (const row of ["Funeral expenses | S$5,000 | Plan A", "Funeral expenses | S$5,000 | Plan C", "Dental | S$200 | Plan A", "Dental | S$500 | Plan B", "Dental | S$500 | Plan C"]) assert.ok(got.includes(row), `${row}\n${got.join("\n")}`);
+    assert.equal(lines(tbl(tr("Section", "Bronze", "Silver", "Gold"), tr("Baggage", span("£1,500", 2), "£3,000")))[1], "Baggage\t£1,500\t£1,500\t£3,000");
+    // The plans named on the second line of the heading, under a cell merged over all of them.
+    assert.deepEqual(lines(tbl(tr("Benefit", span("Limit per year", 2)), tr("", "Option 1", "Option 2"), tr("Dental", span("US$750", 2)))), ["Benefit\tLimit per year", "\tOption 1\tOption 2", "Dental\tUS$750\tUS$750"]);
+  });
+  await test("M5 a merged amount is never given to a column that is not a plan, to another person, or from the row's label", () => {
+    for (const headings of [["Cover", "Sum insured", "Premium"], ["Cover", "Plan limit", "Plan premium"], ["Cover", "Daniel Mbeki", "Grace Mbeki"], ["Cover", "Per visit", "Per year"]]) {
+      assert.equal(lines(tbl(tr(...headings), tr("Hospital", span("RM 9,000", 2))))[1], "Hospital\tRM 9,000", headings.join("|"));
+    }
+    assert.equal(lines(tbl(tr("Benefit", "Plan A", "Premium"), tr("Hospital", span("RM 9,000", 2))))[1], "Hospital\tRM 9,000");
+    assert.equal(lines(tbl(tr("Benefit", "Plan A", "Plan B"), tr(span("Section 1 Hospital", 3))))[1], "Section 1 Hospital");
+    // The next table's columns are its own.
+    assert.deepEqual(lines(tbl(tr("Benefit", "Plan A", "Plan B")) + tbl(tr("Cover", "Sum insured", "Premium"), tr("Death", span("S$9,000", 2)))).slice(1), ["Cover\tSum insured\tPremium", "Death\tS$9,000"]);
+  });
+  await test("M7 a row that adds the plans up is not each plan's amount, and a new heading row ends the plan headings (Critic 2 on #1443)", () => {
+    const under = (...row: string[]) => lines(tbl(tr("Benefit", "Basic", "Enhanced"), tr("Death", "S$10,000", "S$20,000"), tr(...row))).slice(2);
+    assert.deepEqual(under("Total sum assured", span("S$30,000", 2)), ["Total sum assured\tS$30,000"]);
+    assert.deepEqual(under("Total premium", span("S$500", 2)), ["Total premium\tS$500"]);
+    for (const shared of ["Total and permanent disability", "Total disablement", "Total annual limit"]) assert.deepEqual(under(shared, span("S$9,000", 2)), [`${shared}\tS$9,000\tS$9,000`]);
+    for (const heading of [["Cover", "Sum insured", "Premium"], ["Name", "Wei Tan", "Mei Tan"]]) {
+      assert.deepEqual(lines(tbl(tr("Benefit", "Plan A", "Plan B"), tr("Dental", span("S$500", 2)), tr(...heading), tr("Death", span("S$9,000", 2)))).slice(1), ["Dental\tS$500\tS$500", heading.join("\t"), "Death\tS$9,000"]);
+    }
+  });
+  await test("M6 a row that starts under a later column keeps its amounts under their own headings", () => {
+    const row = `<w:tr><w:trPr><w:gridBefore w:val="1"/></w:trPr>${tc("S$1,000", "")}${tc("S$2,000", "")}</w:tr>`;
+    assert.equal(lines(tbl(tr("Benefit", "Plan A", "Plan B"), tr("Death", "S$10,000", "S$20,000"), row))[2], "\tS$1,000\tS$2,000");
   });
   await test("M2 a cell merged down from the row above is an empty slot, not a shift", () => {
     const got = lines(tbl(tr("Person", "Cover", "Sum insured"), tr(tc("Ana Lima", `<w:vMerge w:val="restart"/>`), "Death", "S$100,000"), tr(tc("", "<w:vMerge/>"), "Disability", "S$60,000")));
@@ -113,6 +145,11 @@ async function main() {
     assert.deepEqual(docxMarginLines(`<w:ftr>${p("Harbourline Insurance plc - Page 2")}${p("Policy No: HL-20931 (Page 1/4)")}${p("Ref 2026/04, 3 of 9")}</w:ftr>`), ["Harbourline Insurance plc", "Policy No: HL-20931", "Ref 2026/04, 3 of 9"]);
     assert.deepEqual(docxMarginLines(`<w:ftr>${p("See page 4 for how to claim")}</w:ftr>`), ["See page 4 for how to claim"]);
     assert.deepEqual(docxMarginLines(`<w:ftr>${p("Visit our web page")}${p("Claims: see our home page | Page 2 of 2")}</w:ftr>`), ["Visit our web page", "Claims: see our home page"]);
+    // A short "P.123" straight after a number's own label is that number, in the same cell or the next one; after any
+    // other words, or when it says of how many pages, it is still the counter.
+    for (const kept of ["Policy No: P.123", "Policy No. P.123", "Certificate Number: PG 12", "Ref: P.7", "Policy No | P.123"]) assert.deepEqual(docxMarginLines(`<w:ftr>${p(kept)}</w:ftr>`), [kept], kept);
+    assert.deepEqual(docxMarginLines(`<w:ftr><w:p><w:r><w:t>Policy No:</w:t><w:tab/><w:t>P.123</w:t></w:r></w:p></w:ftr>`), ["Policy No\tP.123"]);
+    for (const [line, words] of [["Policy No: P.123 Page 1 of 4", "Policy No: P.123"], ["Policy No: AB1234 p. 2", "Policy No: AB1234"], ["Harbour Life | P. 3", "Harbour Life"], ["Schedule No: P. 2 of 5", "Schedule No"], ["Policy No: Page 2", "Policy No"], ["Policy No: P. 2/5", "Policy No"], ["Harbour Life Page No: P.3", "Harbour Life Page No"]]) assert.deepEqual(docxMarginLines(`<w:ftr>${p(line)}</w:ftr>`), [words], line);
     // In another language's page words, and with no space before the counter (TE on #1360 F5).
     assert.deepEqual(docxMarginLines(`<w:ftr>${p("Made-Up Takaful | Halaman 1 dari 6")}${p("Beispiel Versicherung AG - Seite 1 von 6")}${p("Seguros Ejemplo, Página 1 de 6")}${p("Made-Up Insurance Ltd.Page 1 of 6")}</w:ftr>`),
       ["Made-Up Takaful", "Beispiel Versicherung AG", "Seguros Ejemplo", "Made-Up Insurance Ltd"]);

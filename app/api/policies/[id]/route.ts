@@ -6,7 +6,8 @@ import { USER_ACTIONABLE_PROCESSING_ERRORS } from "@/lib/documents/processing-er
 import { requireHouseholdContext, requireHouseholdOwnerContext, routeErrorResponse } from "@/lib/auth/request-context";
 import { createUserSupabaseClient } from "@/lib/db/authz-client";
 import { maskShownText } from "@/lib/chat/identity-numbers";
-import { READING_POLICY_SQL, readAsPolicyDocument } from "@/lib/policies/document-filter";
+import { COVER_THROUGH_WORK, READING_POLICY_SQL, readAsPolicyDocument } from "@/lib/policies/document-filter";
+import { EMPLOYER_PLAN_SQL } from "@/lib/policies/employer-plan";
 import {
   DeletionValidationError,
   finishPolicyDeletion,
@@ -202,9 +203,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       ]);
       // What the document's own benefit reading found it to be (lib/policies/document-filter.ts readAsPolicyDocument).
       const readings = await client.query<{ ok: boolean }>("SELECT to_regclass('public.benefit_readings') IS NOT NULL AS ok");
-      const reading = readings.rows[0]?.ok ? await client.query<{ ok: boolean }>(
-        `SELECT ${READING_POLICY_SQL} AS ok FROM policies p WHERE p.id=$1 AND p.account_id=$2 AND ${activePredicate("p")}`, [id, ctx.householdId]) : null;
-      return { policy: { ...policy.rows[0], reading_policy: reading?.rows[0]?.ok === true }, members: members.rows, detected: detected.rows, coverages: coverages.rows, referenceCoverages: referenceCoverages.rows, premiums: premiums.rows };
+      const reading = await client.query<{ ok: boolean; work: boolean }>(
+        `SELECT ${readings.rows[0]?.ok ? READING_POLICY_SQL : "false"} AS ok, ${EMPLOYER_PLAN_SQL("p")} AS work FROM policies p WHERE p.id=$1 AND p.account_id=$2 AND ${activePredicate("p")}`, [id, ctx.householdId]);
+      return { policy: { ...policy.rows[0], reading_policy: reading.rows[0]?.ok === true, employer_plan: reading.rows[0]?.work === true }, members: members.rows, detected: detected.rows, coverages: coverages.rows, referenceCoverages: referenceCoverages.rows, premiums: premiums.rows };
     });
     if (!result) return NextResponse.json({ error: "Document not found" }, { status: 404 });
     const p = result.policy as Record<string, unknown> & { extracted_json?: Record<string, unknown> | null };
@@ -230,7 +231,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         policyType: correctedFields.policy_type ?? p.policy_type,
         correctedFields: Object.keys(correctedFields),
         // A pack filed as a letter whose own reading found the people it insures is called a policy document, never Correspondence.
-        documentRole: p.document_role, authorityLabel: readAsPolicyDocument({ document_role: p.document_role as string | null, reading_policy: p.reading_policy as boolean }) ? "Policy document" : p.document_authority_label,
+        documentRole: p.document_role, authorityLabel: readAsPolicyDocument({ document_role: p.document_role as string | null, reading_policy: p.reading_policy as boolean }) ? "Policy document" : p.document_authority_label === "Personal proof" && p.employer_plan ? COVER_THROUGH_WORK : p.document_authority_label,
         personalCoverageConfirmed: p.personal_coverage_confirmed, needsReview: p.needs_review, reviewReason: p.review_reason,
         pageCount: p.page_count, effectiveDate: p.effective_date, renewalOrExpiryDate: p.renewal_or_expiry_date,
         processingStatus: p.processing_status, processingStage: p.processing_stage, processingMessage: p.processing_message,

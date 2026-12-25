@@ -43,8 +43,14 @@ export function partialCopy(pages: { page_number: number; text: string }[]): { h
   return have.length && have.length < total ? { have, total } : null;
 }
 
+/** "only page 1 of 2 is on file", "only pages 1 and 2 of 4 are on file"; with a name, "... of 4 of Home Guard are on file". */
+export function onlyPagesOnFile(part: { have: number[]; total: number }, name?: string): string {
+  const { have, total } = part, one = have.length === 1;
+  const list = one ? String(have[0]) : have.slice(0, -1).join(", ") + " and " + have.at(-1);
+  return `only ${one ? "page" : "pages"} ${list} of ${total}${name ? ` of ${name}` : ""} ${one ? "is" : "are"} on file`;
+}
+
 /** "Home Guard: no premium could be confirmed, and only page 1 of 2 is on file". */
 export function partialCopyParts(named: { name: string; have: number[]; total: number }[]): string[] {
-  const list = (xs: number[]) => xs.length === 1 ? String(xs[0]) : xs.slice(0, -1).join(", ") + " and " + xs.at(-1);
-  return named.map((x) => `${x.name}: no premium could be confirmed, and only ${x.have.length === 1 ? "page" : "pages"} ${list(x.have)} of ${x.total} ${x.have.length === 1 ? "is" : "are"} on file`);
+  return named.map((x) => `${x.name}: no premium could be confirmed, and ${onlyPagesOnFile(x)}`);
 }
