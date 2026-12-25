@@ -25,8 +25,8 @@ const KIND = String.raw`(?:death|critical\s+illness|terminal\s+illness|(?:total\
 const CLAIM = String.raw`(?:the|your|this)\s+(?:${KIND}\s+)?(?:claim|benefit)`;
 const LEAD = String.raw`(?:(?:(?:we\s+(?:write|are\s+writing|wish|would\s+like|regret)\s+to\s+(?:confirm|inform\s+you|let\s+you\s+know|advise\s+you)|we\s+confirm|please\s+note)(?:\s+that)?|as\s+a\s+result,?|following\s+(?:this|the)\s+payment,?)\s+)?`;
 const NO_MORE = String.raw`(?:no\s+(?:more|further)\s+premiums?\s+(?:is|are|will\s+be)\s+(?:due|payable|needed)|you\s+(?:do\s+not|don['’]t)\s+(?:need|have)\s+to\s+pay\s+(?:any\s+)?(?:more|further)\s+premiums?)`;
-const TAIL = String.raw`(?:,?\s+(?:when\s+we\s+paid\s+${CLAIM}|(?:following|after|on|upon)\s+(?:the\s+)?payment\s+of\s+${CLAIM}|and\s+${NO_MORE}))*`;
-const END = new RegExp(String.raw`^${LEAD}(?:this|the|your)\s+${POLICY}(${NUMBER})\s+(?:has\s+(?:(?:now|therefore)\s+)?(?:ended|come\s+to\s+an\s+end)|(?:therefore\s+)?(?:ended|came\s+to\s+an\s+end))(?:\s+(?:on|with\s+effect\s+from)\s+(${DATE}))?${TAIL}\s*[.!]?$`, "iu");
+const TAIL = String.raw`(?:,?\s+(?:(?:when\s+we\s+paid|(?:following|after|on|upon)\s+(?:the\s+)?payment\s+of)\s+${CLAIM}(?:\s+on\s+(?<tail>${DATE}))?|and\s+${NO_MORE}))*`;
+const END = new RegExp(String.raw`^${LEAD}(?:this|the|your)\s+${POLICY}(${NUMBER})\s+(?:has\s+(?:(?:now|therefore)\s+)?(?:ended|ceased|terminated|come\s+to\s+an\s+end)|(?:therefore\s+)?(?:ended|ceased|terminated|came\s+to\s+an\s+end))(?:\s+(?:on|with\s+effect\s+from)\s+(${DATE}))?${TAIL}\s*[.!]?$`, "iu");
 const FOR_WHOM = String.raw`(?:\s+(?:for|on|following)\s+the\s+(?:sad\s+)?death\s+of\s+[\p{L}][\p{L}.'’ -]{1,60}?)?(?:\s+on\s+${DATE})?`;
 const PAID = new RegExp(String.raw`^(?:we\s+(?:have\s+)?paid\s+(?:you\s+)?(?:${CLAIM}(?:\s+of\s+)?)?(?:${MONEY})?|(?:the|your)\s+(?:${KIND}\s+)?(?:claim|benefit|payment)(?:\s+of\s+${MONEY})?\s+(?:was|has\s+been)\s+paid)(?:\s+(?:to\s+you|(?:in)?to\s+your\s+(?:\w+\s+){0,2}account))?\s+on\s+(${DATE})\s*[.!]?$`, "iu");
 /** The claim that ends a policy, named as such: never a hospital bill or a refund. */
@@ -44,8 +44,14 @@ const FINE = [
   String.raw`thank\s+you(?:\s+for\s+(?:insuring|being)\s+with\s+us|\s+for\s+(?:your\s+(?:support|business)|choosing\s+[\p{L}\d ]{2,40}))?`,
   String.raw`this\s+is\s+a\s+computer[\s-]generated\s+(?:letter|notice|document)(?:[.,;]?\s+(?:and\s+)?no\s+signature\s+is\s+(?:required|needed))?`, String.raw`no\s+signature\s+is\s+(?:required|needed)`,
   String.raw`(?:(?:if\s+you\s+have\s+(?:any\s+)?(?:questions?|queries)|for\s+(?:any\s+)?(?:enquir(?:y|ies)|quer(?:y|ies)|questions?|help)),?\s+)?(?:please\s+)?(?:call|contact|speak\s+to|email|write\s+to)\s+(?:(?:us|your\s+(?:\w+\s+)?(?:adviser|advisor|agent))(?:\s+(?:on|at)\s+[\w\s+@.-]{3,60})?|(?:us\s+)?(?:(?:on|at)\s+)?\+?\d[\d\s-]{5,16}\d)(?:\s+if\s+you\s+have\s+(?:any\s+)?(?:questions?|queries))?`,
+  String.raw`private\s+(?:and|&)\s+confidential|letter|by\s+(?:post|email|registered\s+(?:post|mail))`,
+  String.raw`(?:amount|sum|total)\s+paid\s*:\s*${MONEY}|(?:sum\s+(?:assured|insured)|${KIND}\s+(?:benefit|claim))\s*:\s*${MONEY}|payee\s*:\s*[\p{L}][\p{L}.'’ -]{1,60}|(?:payment|paid|settlement)\s+(?:date|on)\s*:\s*${DATE}`,
+  String.raw`(?:we\s+enclose|please\s+find\s+enclosed|enclosed\s+is)\s+(?:a|the|your)\s+(?:claim\s+|settlement\s+|payment\s+)+(?:statement|advice|voucher|letter)(?:\s+for\s+your\s+(?:records?|reference))?`,
+  String.raw`(?:the|this)\s+payment\s+(?:will\s+be|should\s+be|was|has\s+been)\s+credited(?:\s+to\s+your\s+(?:\w+\s+){0,2}account)?(?:\s+(?:within|in)\s+\d{1,2}\s+(?:working\s+|business\s+)?days)?`,
+  String.raw`please\s+allow\s+(?:up\s+to\s+)?\d{1,2}\s+(?:working\s+|business\s+)?days\s+for\s+(?:the\s+)?(?:payment|money|funds)\s+to\s+(?:reach|arrive|be\s+credited)(?:\s+(?:in|to)?\s*your\s+(?:\w+\s+){0,2}account)?`,
+  String.raw`your\s+(?:giro|direct\s+debit|standing\s+order)(?:\s+(?:deductions?|payments?|arrangement))?\s+(?:for\s+(?:this|the)\s+${POLICY}\s+)?(?:will\s+stop|has\s+stopped|will\s+be\s+(?:stopped|cancell?ed)|has\s+been\s+(?:stopped|cancell?ed))(?:\s+(?:on|from)\s+${DATE})?`,
   // The letter's own title.
-  String.raw`(?:(?:re|subject)\s*:\s*)?(?:(?:notice|confirmation|letter)\s+of\s+)?(?:(?:(?:payment|settlement)\s+of\s+)?(?:your\s+|the\s+)?${KIND}\s+claim(?:\s+(?:payment|settlement|paid))?|(?:your\s+)?claim\s+(?:payment|settlement|paid)|end\s+of\s+(?:your\s+|the\s+)?${POLICY}|your\s+${POLICY}\s+has\s+ended)`,
+  String.raw`(?:(?:re|subject)\s*:\s*)?(?:(?:notice|confirmation|letter)\s+of\s+)?(?:(?:(?:payment|settlement)\s+of\s+)?(?:your\s+|the\s+)?${KIND}\s+claim(?:\s+(?:payment|settlement|paid))?(?:\s*[-–:]\s*[\p{L}][\p{L}.'’ -]{1,60})?|(?:your\s+)?claim\s+(?:payment|settlement|paid)|end\s+of\s+(?:your\s+|the\s+)?${POLICY}|your\s+${POLICY}\s+has\s+ended)`,
   String.raw`claim\s+(?:number|no\.?|reference|ref\.?)\s*:\s*\S+`,
   String.raw`(?:life|person|name)\s+(?:assured|insured)\s*:\s*[\p{L}][\p{L}.'’ -]{1,60}`,
 ].map((b) => new RegExp(`^(?:${b})\\s*[.!]?$`, "iu"));
@@ -88,7 +94,7 @@ export function printedEarlyEnd(pages: { text: string }[], letter: EndLetter): E
     // A sentence may run over up to three lines.
     for (let k = 1; k <= 3 && i + k <= lines.length; k++) {
       const s = lines.slice(i, i + k).join(" "), end = END.exec(s), pay = end ? null : PAID.exec(s);
-      if (end) { if (/\d/.test(end[1] ?? "") && normalizedIdentifier(end[1].replace(/^,?\s*(?:number|no\.?)?\s*|,$/giu, "")) !== own) return null; ends.push(s); if (end[2]) dated.push(end[2]); used = k; }
+      if (end) { if (/\d/.test(end[1] ?? "") && normalizedIdentifier(end[1].replace(/^,?\s*(?:number|no\.?)?\s*|,$/giu, "")) !== own) return null; ends.push(s); for (const d of [end[2], end.groups?.tail]) if (d) dated.push(d); used = k; }
       else if (pay) { paid.push(pay[1]); used = k; }
       else if (FINE.some((re) => re.test(s))) used = k;
       if (used) { claim ||= ENDING_CLAIM.test(s); break; }
@@ -100,6 +106,8 @@ export function printedEarlyEnd(pages: { text: string }[], letter: EndLetter): E
     if (/^dear\s+[^:;]{2,60}[,:]?$/iu.test(l) || (ROW.test(l) && rowHolds(l)) || alone.some((re) => re.test(l))) continue;
     // A name and a title after the sign-off.
     if (ends.length && signed >= 0 && i - signed <= 3 && !/[.!?]$/.test(l) && !NOT_A_NAME.test(l) && !NOT_A_SIGNATURE.test(l)) continue;
+    // The insurer's address below the sign-off.
+    if (signed >= 0 && i > signed && !NOT_A_LETTERHEAD.test(l) && !NOT_A_NAME.test(l) && !NOT_A_SIGNATURE.test(l) && ADDRESS.test(l) && /\d/.test(l)) continue;
     // The letterhead above the greeting: the insurer's name on the first line, and an address.
     if (!/[.!?:]$/.test(l) && !NOT_A_LETTERHEAD.test(l) && !NOT_A_NAME.test(l) && (i === 0 ? !!insurer && sameName(insurer, l) : i < greeting && (ADDRESS.test(l) || /^\d{5,6}$/.test(l)))) continue;
     return null;
