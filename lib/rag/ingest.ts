@@ -201,15 +201,25 @@ const after = new RegExp(String.raw`\b${word}\b(?:\s+(?:${extra}))?(?:\s*\([^()0
   // A line below that goes on to a second payer ("- and your bank account", "as well as your employer", "The remainder is paid
   // by ...") or names one's money ("Bank account S$200.00"). "With effect from" a date is no payer.
   const SECOND_PAYER_BELOW = /^[\s\p{P}]*(?:(?:and|plus|or|as\s+well\s+as|along\s+with|together\s+with|(?:the\s+)?(?:remainder|remaining|balance|rest)|with(?!\s+effect))\b|[&+])|\b(?:bank\s+accounts?|employers?|credit\s+deduction)\b/iu;
-  const payerTailOnly = (l: string, next: string) => {
+  // The line below also makes MediSave a share when it names another way to pay, a limit, an excess or a part ("up to the
+  // Additional Withdrawal Limit", "Any excess is payable in cash", "GIRO S$212.00", "in part"), or prints money that is not the
+  // premium and not a benefit's own ("You pay S$212.00"); the second line below, when it says who pays the rest (Critic, 25 Dec).
+  const SHARE_BELOW = /\b(?:cash|giro|cards?|paynow|cheques?|ordinary\s+account|cpf\s+oa|medisave|subsid\w+|excess|(?<!(?:annual|lifetime|policy|year|benefit|claim)\s)limits?|up\s+to|in\s+part|part(?:ly|ially)|shortfall|outstanding)\b|\d\s?%/i;
+  const OWN_FIGURE = /\b(?:sums?\s+(?:assured|insured)|benefits?|cover(?:age)?|(?:annual|lifetime|policy|year|claim)\s+limits?|deductibles?|co-?insurance|co-?payments?)\b/i;
+  const REST_PAID = /\b(?:excess|remainder|remaining|balance|rest|shortfall|amounts?\s+(?:above|over|beyond))\b.*\b(?:paid|payable|pay|due|cash|giro|cards?|bank)\b/i;
+  const shareBelow = (k: number) => {
+    const next = lines[k + 1] ?? "", v = figure(next);
+    return SECOND_PAYER_BELOW.test(next) || SHARE_BELOW.test(next) || (v != null && v !== base && !OWN_FIGURE.test(next)) || REST_PAID.test(lines[k + 2] ?? "");
+  };
+  const payerTailOnly = (l: string, k: number) => {
     const m = l.match(/\b(?:paid|payable|deducted|charged)\s+(?:in\s+full\s+|fully\s+|wholly\s+|entirely\s+)?(?:from|by|via|using|through|to)\s+([\w'’ ]*?)\bmedisave\b(.*)$/i);
-    return !!m && !/\b(?:and|plus|with|or)\b/i.test(m[1]) && PAYER_TAIL.test(m[2]) && !SECOND_PAYER_BELOW.test(next);
+    return !!m && !/\b(?:and|plus|with|or)\b/i.test(m[1]) && PAYER_TAIL.test(m[2]) && !shareBelow(k);
   };
   const inFull = !pair && !ofWhich && base != null && baseAt >= 0 && !cashes.length
     && (!medisaves.length || (medisaves.length === 1 && medisaves[0].at === baseAt && Math.abs(medisaves[0].v - base) < 0.005))
     // On the premium's own line or the line right after it, naming no rider, other person or other plan, with no other
     // premium figure printed beside it (Critic on PR 1241: "Rider paid in full from MediSave" under the basic premium).
-    && [lines[baseAt], lines[baseAt + 1] ?? ""].some((l, i) => payerTailOnly(l, lines[baseAt + i + 1] ?? "") && /\b(?:paid|payable|deducted|charged)\s+(?:in\s+full\s+|fully\s+|wholly\s+|entirely\s+)?(?:from|by|via|using|through|to)\s+(?:(?:your|his|her|their|the)\s+)?(?:[\w'’ ]{0,30}?['’]s?\s+)?medisave\b/i.test(l)
+    && [lines[baseAt], lines[baseAt + 1] ?? ""].some((l, i) => payerTailOnly(l, baseAt + i) && /\b(?:paid|payable|deducted|charged)\s+(?:in\s+full\s+|fully\s+|wholly\s+|entirely\s+)?(?:from|by|via|using|through|to)\s+(?:(?:your|his|her|their|the)\s+)?(?:[\w'’ ]{0,30}?['’]s?\s+)?medisave\b/i.test(l)
       && !/\b(?:may|can|could|if|when|unless|option\w*|choose|elect\w*)\b/i.test(l)
       // Another payer or only a share: "MediSave and cash", "partly", "up to", "withdrawal limit", "balance".
       && !/\b(?:cash|cheque|giro|card|and\/or|or|partly|partially|part|portion|balance|up\s+to|limit|limits|withdrawal|excess|top-?up|remaining|rest)\b/i.test(l)
