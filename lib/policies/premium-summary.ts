@@ -903,6 +903,8 @@ type DocumentLapse = { lapse: PrintedLapse; records: { id: string; number: strin
 export type PremiumSummaryMemo = { filed?: Promise<FiledPremium[]>; lapsed?: Promise<Map<string, DocumentLapse>>; paidUp?: Promise<Map<string, DocumentLapse>>; employerPaid?: Promise<Map<string, string>>; rolePriced?: Promise<Map<string, string>>;
   pointedPages?: Promise<Map<string, { page_number: number; text: string }[]>>; premiumPapers?: Promise<{ id: string; policy_number: string | null; insurer: string | null }[]>;
   pageCounts?: Promise<Map<string, { page_number: number; text: string }[]>>;
+  /** The household's documents that print cover through work: one read for the household. */
+  workPlans?: Promise<Set<string>>;
   /** The household's "I didn't renew it" answers, every person's: one read for the household. */
   notRenewed?: Promise<import("@/lib/policies/not-renewed").NotRenewedRow[]>;
   /** The household's people with a page that may say a policy ended or matured: one read for the household. */
@@ -1483,7 +1485,8 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
     // Cover through work prints no premium for the employee, who gets no renewal notice or receipt for it either: it is still
     // named as left out, with no upload asked for (TE2 round 172 #4). A page that is missing is still asked for.
     if (left.length) {
-      const work = await employerPlanIds(accountId, left.flatMap((c) => c.documents.map((d) => d.id))).catch(() => new Set<string>());
+      // One read for the household when the summaries share a memo (the household total runs one per person).
+      const work = await (memo ? (memo.workPlans ??= employerPlanIds(accountId, null)) : employerPlanIds(accountId, left.flatMap((c) => c.documents.map((d) => d.id)))).catch(() => new Set<string>());
       const isWork = (c: (typeof left)[number]) => c.documents.length > 0 && c.documents.some((d) => work.has(d.id)) && !missingPage.has(c.name) && !missingPart.has(c.name);
       missingWork = new Set(left.filter(isWork).map((c) => c.name));
       for (const c of left) if (!isWork(c)) missingWork.delete(c.name);
