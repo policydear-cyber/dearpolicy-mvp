@@ -267,10 +267,10 @@ async function main() {
     assert.match(payments, /\{\(total\?noteParts\(note,elsewhere\):partsWithoutTotal\(noteParts\(note,elsewhere\)\)\)\.map\(\(x, i\) => <li key=\{i\}>\{x\.lead\}\{x\.names \? <strong>\{x\.names\}<\/strong> : null\}\{x\.rest\}<\/li>\)\}/, "every part of the note is drawn");
     // Tester feedback 19 Nov: each person's total stands out under their name, per month and per year, one line per
     // stated currency; "so far" while a premium is missing; no "Home shows the same cost" (Home lists none) or "Newest first".
-    assert.match(payments, /\{p\.totals\.length>0&&<PersonTotal p=\{p\}\/>\}/, "the total sits under the person's name");
+    assert.match(payments, /\{p\.totals\.length>0&&<PersonTotal p=\{p\} money=\{money\}\/>\}/, "the total sits under the person's name");
     assert.match(payments, /p\.complete\?"Total":"Total so far"/, "an incomplete total says so far");
-    assert.match(payments, /p\.totals\.map\(t=><strong key=\{t\.currency\}>\{oneStyle\(\[t\.monthly,t\.annual\],t\.currency\)\(t\.monthly\)\}/, "monthly, one line per currency");
-    assert.match(payments, /p\.totals\.map\(t=><strong key=\{t\.currency\}>\{oneStyle\(\[t\.monthly,t\.annual\],t\.currency\)\(t\.annual\)\}/, "yearly, one line per currency");
+    assert.match(payments, /p\.totals\.map\(t=><strong key=\{t\.currency\}>\{money\(t\.currency\)\(t\.monthly\)\}/, "monthly, one line per currency");
+    assert.match(payments, /p\.totals\.map\(t=><strong key=\{t\.currency\}>\{money\(t\.currency\)\(t\.annual\)\}/, "yearly, one line per currency");
     assert.doesNotMatch(payments, /Home shows the same cost|Newest first/, "no filler lines");
     // TE #560 N4: a person whose only premium is paid once, or whose premiums are all left out with a reason, is never told none was found.
     assert.match(payments, /p\.oneOff\.length\?"No monthly or yearly total: "/, "a one-off premium is not 'no premium found'");

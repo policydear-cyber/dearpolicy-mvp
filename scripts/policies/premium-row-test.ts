@@ -4,7 +4,7 @@
  *   node --import tsx scripts/policies/premium-row-test.ts */
 import assert from "node:assert/strict";
 import { premiumRowDetail, premiumSourceCaption, premiumSourceKind } from "@/lib/format/premium-source";
-import { allFromMedisave, medisaveLine, oneStyle, personMedisaveLine, recordAmountsShown } from "@/lib/format/premium-medisave";
+import { allFromMedisave, blockMoney, medisaveLine, oneStyle, personMedisaveLine, recordAmountsShown } from "@/lib/format/premium-medisave";
 import { readFileSync } from "node:fs";
 
 let passed = 0; const failures: string[] = [];
@@ -90,11 +90,11 @@ test("the part paid from MediSave is said under the row, only when the document'
   assert.equal(allFromMedisave({ ...all, totals: [{ currency: "SGD", annual: 620 }, { currency: "USD", annual: 100 }] }), false, "two totals: never");
   assert.equal(allFromMedisave({ ...all, totals: [{ currency: "SGD" }] }), false, "no total figure: never");
   const page = readFileSync("app/records/page.tsx", "utf8");
-  assert.ok(page.includes('{personMedisaveLine(p)&&<p data-testid="premium-total-medisave">{personMedisaveLine(p)}</p>}'));
+  assert.ok(page.includes('{personMedisaveLine(p,money)&&<p data-testid="premium-total-medisave">{personMedisaveLine(p,money)}</p>}'));
   assert.ok(page.includes('const label=allFromMedisave(p)?(p.complete?"Paid from MediSave":"Paid from MediSave so far"):p.complete?"Total":"Total so far";'));
-  assert.ok(page.includes('{!once&&!saidAbove&&medisaveLine(item)&&<span data-testid="premium-medisave">{medisaveLine(item)}</span>}'));
+  assert.ok(page.includes('{!once&&!saidAbove&&medisaveLine(item,money)&&<span data-testid="premium-medisave">{medisaveLine(item,money)}</span>}'));
   // When the person's line says MediSave pays all of it, no row says it again (TE2 round 141 #1).
-  assert.ok(page.includes('{p.items.map(i=><PremiumRow item={i} saidAbove={allFromMedisave(p)&&p.complete===true} key={i.id}/>)}'));
+  assert.ok(page.includes('{p.items.map(i=><PremiumRow item={i} saidAbove={allFromMedisave(p)&&p.complete===true} money={money} key={i.id}/>)}'));
 });
 test("the table's premiums carry their document's role", () => {
   const src = readFileSync("lib/policies/premium-summary.ts", "utf8");
@@ -117,11 +117,50 @@ test("a row's month and year figures share one money style (TE2 round 132 #3)", 
   const h = oneStyle([910, 10920], "SGD");
   assert.equal(`${h(910)} · ${h(10920)}`, "S$910 · S$10,920");
   const page = readFileSync("app/records/page.tsx", "utf8");
-  assert.match(page, /const rowMoney=\(i:CountedPremium,a:number,b:number\)=>oneStyle\(\[a,b\],i\.currencyStated===false\?null:i\.currency\);/);
-  assert.match(page, /rowMoney\(item,item\.monthly,item\.annual\)\(item\.monthly\)/);
-  assert.match(page, /rowMoney\(item,item\.total,item\.annual\)\(item\.total\)/);
-  assert.match(page, /oneStyle\(\[t\.monthly,t\.annual\],t\.currency\)\(t\.monthly\)/);
+  // The style is now the person's whole block's (TE2 round 149 #2): every row, total and MediSave line uses one formatter.
+  assert.match(page, /const rowMoney=\(i:CountedPremium,money:BlockMoney\)=>money\(i\.currencyStated===false\?null:i\.currency\);/);
+  assert.match(page, /rowMoney\(item,money\)\(item\.monthly\)/);
+  assert.match(page, /rowMoney\(item,money\)\(item\.total\)/);
+  assert.match(page, /rowMoney\(item,money\)\(item\.annual\)/);
+  assert.match(page, /rowMoney\(item,money\)\(item\.amount\)/);
+  assert.match(page, /\{money\(t\.currency\)\(t\.monthly\)\}/);
+  assert.match(page, /\{money\(t\.currency\)\(t\.annual\)\}/);
+  assert.match(page, /const money=blockMoney\(p\);/);
+  assert.doesNotMatch(page, /oneStyle\(/, "no figure on Premiums styled apart from its block");
   assert.doesNotMatch(page, /premiumMoney\(item,item\.(monthly|annual)\)/, "no row figure formatted on its own");
+});
+
+test("one person's block writes money one way (TE2 round 149 #2)", () => {
+  // A S$62 monthly premium beside a S$1,480 yearly one (S$123.33 a month, S$900 of it from MediSave).
+  const care = { monthly: 62, total: 62, annual: 744, currency: "SGD" };
+  const hospital = { monthly: 123.33, total: 1480, annual: 1480, medisaveAnnual: 900, currency: "SGD" };
+  const p = { totals: [{ currency: "SGD", monthly: 185.33, annual: 2224 }], medisaveAnnual: 900, items: [care, hospital], oneOff: [] };
+  const money = blockMoney(p), sgd = money("SGD");
+  assert.equal(`${sgd(62)}/mo · ${sgd(744)} / year`, "S$62.00/mo · S$744.00 / year");
+  assert.equal(`${sgd(123.33)}/mo · ${sgd(1480)} / year`, "S$123.33/mo · S$1,480.00 / year");
+  assert.equal(`${sgd(185.33)} | ${sgd(2224)}`, "S$185.33 | S$2,224.00");
+  assert.equal(medisaveLine(hospital, money), "MediSave pays S$900.00 of the S$1,480.00 a year.");
+  assert.equal(personMedisaveLine({ ...p, complete: true }, money), "Includes S$900.00 a year paid from MediSave.");
+  // Without the block the two lines keep their own style, as before.
+  assert.equal(medisaveLine(hospital), "MediSave pays S$900 of the S$1,480 a year.");
+  // Every figure whole: nothing gains ".00".
+  const whole = blockMoney({ totals: [{ currency: "SGD", monthly: 250, annual: 3000 }], items: [{ monthly: 250, total: 250, annual: 3000, currency: "SGD" }] });
+  assert.equal(`${whole("SGD")(250)} · ${whole("SGD")(3000)}`, "S$250 · S$3,000");
+  // A premium paid each quarter shows its quarter's figure, not the monthly one: a monthly figure with cents that is never
+  // shown does not give the block cents.
+  const quarterly = blockMoney({ totals: [], items: [{ monthly: 83.33, total: 250, annual: 1000, currency: "SGD" }] });
+  assert.equal(`${quarterly("SGD")(250)} · ${quarterly("SGD")(1000)}`, "S$250 · S$1,000");
+  // Another currency, and a premium in no stated currency, keep their own style.
+  const mixed = blockMoney({ totals: [{ currency: "SGD", monthly: 75.83, annual: 910 }, { currency: "USD", monthly: 100, annual: 1200 }],
+    items: [{ monthly: 75.83, total: 910, annual: 910, currency: "SGD" }, { monthly: 100, total: 100, annual: 1200, currency: "USD" }, { monthly: 40, total: 40, annual: 480, currency: "SGD", currencyStated: false }],
+    oneOff: [{ amount: 58, currency: "SGD" }] });
+  assert.equal(mixed("SGD")(910), "S$910.00");
+  assert.equal(mixed("SGD")(58), "S$58.00", "a one-off premium in the block's currency shares its style");
+  assert.equal(mixed("USD")(1200), "US$1,200");
+  assert.equal(mixed(null)(480).replace(/ \(.*?\)/g, ""), "480");
+  // A currency with no minor unit is never given cents.
+  const won = blockMoney({ totals: [{ currency: "KRW", monthly: 1000.5, annual: 12006 }], items: [] });
+  assert.equal(won("KRW")(12006), "₩12,006");
 });
 
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }
