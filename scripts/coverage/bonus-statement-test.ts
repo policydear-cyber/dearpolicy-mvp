@@ -81,9 +81,10 @@ async function main() {
     assert.deepEqual(notes(l(4, OFF, "22/06/2026"), l(3, "Our office is closed on Monday.", "21/06/2026"), l(2, ADDED), l(1, "Please read the exclusions in your policy.", "01/01/2026")), [says("22 Jun 2026", OFF), says("20 May 2026", ADDED), "A later letter, of 21 Jun 2026, is also on file. Read it on the Documents page."]);
     assert.deepEqual(notes(l(3, "Your statement is ready.", "22/06/2026"), l(2, "Your statement is ready.", "21/06/2026"), l(1, EXCESS)), [says("20 May 2026", EXCESS), "2 later letters are also on file, the last of 22 Jun 2026. Read them on the Documents page."]);
     assert.deepEqual(notes(l(1, [ADDED, ...Array.from({ length: 12 }, (_, i) => `This is note ${i + 1}.`)].join("\n"))), ["The insurer\u2019s letter of 20 May 2026 speaks of an exclusion on this policy. Read the whole letter on the Documents page."]);
+    assert.equal(notes({ ...l(2, "Your statement is ready."), day: null as never }, l(1, ADDED)).at(-1), "Another letter is also on file. Read it on the Documents page.", "no date: not known to be later");
     assert.deepEqual(notes(l(1, "The exclusion has been removed.")), []);
   });
-  for (const line of ["From 01/01/2027 we will no longer pay for paper statements.", "We no longer cover the cost of posting letters."]) await test(`no exclusion added: ${line}`, () => assert.equal(exclusionOf(line), null));
+  for (const line of ["From 01/01/2027 we will no longer pay for paper statements.", "We no longer cover the cost of posting letters.", "Your policy now excludes nothing."]) await test(`no exclusion added: ${line}`, () => assert.equal(exclusionOf(line), null));
   await test("an exclusion on a numbered policy", () => assert.ok(exclusionOf("We have added an exclusion to policy KW-40-19944.")));
 
   const url = process.env.DATABASE_URL ?? "";

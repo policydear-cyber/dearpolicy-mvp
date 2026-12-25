@@ -49,7 +49,7 @@ const ADDS = [
   String.raw`we\s+(?:have\s+)?(?:now\s+)?excluded\s+[^.]{2,100}?\s+from\s+${POLICY}`,
   String.raw`${FROM_DAY},?\s+(?:${POLICY}\s+will|we\s+will)\s+(?:not|no\s+longer)\s+(?:cover|pay\s+for)\s+(?!${NO_COVER})`,
   String.raw`(?:${POLICY}|we)\s+will\s+not\s+(?:cover|pay\s+for)\s+(?!${NO_COVER})[^.]{2,120}?\s+${FROM_DAY}`,
-  String.raw`${POLICY}\s+(?:now\s+excludes|(?:is|will\s+be)\s+(?:now\s+)?subject\s+to\s+(?:a|an|the|this)\s+(?:new\s+)?exclusion)\s+`,
+  String.raw`${POLICY}\s+(?:now\s+excludes(?!\s+(?:nothing|no)\b)|(?:is|will\s+be)\s+(?:now\s+)?subject\s+to\s+(?:a|an|the|this)\s+(?:new\s+)?exclusion)\s+`,
   String.raw`[^.]{2,100}?\s+(?:is|are|will\s+be)\s+(?:now\s+)?excluded\s+from\s+${POLICY}`,
   String.raw`we\s+(?:have\s+)?accepted\s+your\s+(?:application|proposal)\s+with\s+${EXCLUSION}`,
   String.raw`(?:${POLICY}|we)\s+(?:will\s+)?no\s+longer\s+(?:covers?|pays?\s+for)\s+(?!${NO_COVER})`,
@@ -86,8 +86,8 @@ export function policyLetterNotes(letters: readonly Letter[], start: number | nu
   });
   if (!quoted.size) return [];
   const oldest = letters.reduce((at, d, i) => (quoted.has(d.id) ? i : at), -1), later = letters.slice(0, oldest).filter((d) => !quoted.has(d.id)), dated = later.find((d) => d.day != null);
-  const more = !later.length ? [] : [later.length === 1 ? `A later letter${dated ? `, of ${dayText(dated.day!)},` : ""} is also on file. Read it on the Documents page.`
-    : `${later.length} later letters are also on file${dated ? `, the last of ${dayText(dated.day!)}` : ""}. Read them on the Documents page.`];
+  const more = !later.length ? [] : [later.length === 1 ? `${dated ? `A later letter, of ${dayText(dated.day!)},` : "Another letter"} is also on file. Read it on the Documents page.`
+    : `${later.length} ${later.every((d) => d.day != null) ? "later" : "other"} letters are also on file${dated ? `, the last of ${dayText(dated.day!)}` : ""}. Read them on the Documents page.`];
   return [...letters.flatMap((d) => quoted.get(d.id) ?? []), ...more];
 }
 const speaksOfTerms = (d: Letter) => d.pages.some((p) => p.text.split("\n").some((l) => ABOUT.test(l) && (TERM_LABEL.test(l.trim()) || !/^(?:dear\b|[^:]{2,40}:)/iu.test(l.trim()))));
