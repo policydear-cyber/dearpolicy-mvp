@@ -1,3 +1,4 @@
+import { normalizeCoverageCategory } from "@/lib/insurance";
 import { dayOf, dayText } from "@/lib/policies/policy-dates";
 
 /** A lapsed policy that was reinstated often leaves a window its letter prints as not covered ("Illnesses first diagnosed
@@ -14,6 +15,8 @@ import { dayOf, dayText } from "@/lib/policies/policy-dates";
 /** PostgreSQL (ARE) patterns, used with ~* on policy_pages.text. */
 export const REINSTATED_SQL = String.raw`\mreinstat[[:alpha:]]*`;
 export const NOT_COVERED_SQL = String.raw`\m(not|never)[[:space:]]+(be[[:space:]]+)?(covered|payable|paid|claimable)\M|\mexcluded\M`;
+/** The sentences the notes below read: something not covered, a waiting period, or the reinstatement itself. */
+export const GAP_SENTENCE_SQL = String.raw`${NOT_COVERED_SQL}|\mwaiting[[:space:]]+period|${REINSTATED_SQL}`;
 /** Sentences of a page: a full stop or semicolon before a space, or a blank line (a sentence may wrap across lines; a
  * date's dots never end one). */
 export const GAP_SPLIT_SQL = String.raw`[.;][[:space:]]+|\n[[:space:]]*\n`;
@@ -72,6 +75,66 @@ export function gapTileNote(tileNumbers: readonly (string | null | undefined)[],
   const [[key, lines]] = [...hits];
   if (lines.size !== 1) return null;
   const line = `Not covered: ${[...lines][0]}`;
+  if (keys.length === 1) return line;
+  const name = nameOf(key)?.trim();
+  return name ? `${name}: ${line[0].toLowerCase()}${line.slice(1)}` : null;
+}
+
+/** A reinstated policy's letter often starts its waiting period again: "Your policy has been reinstated with effect from
+ * 15/10/2026. Cover for critical illness starts again after a new waiting period of 90 days from that date." The tile said
+ * Covered with no word of it (TE2 round 158 #2), and a claim inside those days may be refused. The note repeats the
+ * length and the day it runs from, as printed, and stops once those days are over. Whole sentences in closed shapes only,
+ * about a policy the same document says was reinstated; a day it names as "that date" is the one printed reinstatement
+ * date. A cover it names must be the tile's own. Anything else says nothing. Pure. */
+const PRINTED_DATE = String.raw`(?:\d{1,2}(?:st|nd|rd|th)?[ /.-](?:\d{1,2}|[A-Za-z]{3,9}\.?)[ /.-]\d{4}|\d{4}-\d{2}-\d{2})`;
+const BACK_ON = new RegExp(String.raw`\b(?:your|the|this)\s+(?:policy|plan|cover(?:age)?)\b[^.;]{0,60}?\b(?:has\s+been|was|is)\s+(?:now\s+)?reinstated\s+(?:on|from|with\s+effect\s+from|effective(?:\s+from)?)\s+(${PRINTED_DATE})\s*$`, "i");
+const NOT_A_FACT = /\b(?:if|when|once|unless|until|should|would|may|might|can|will\s+be\s+reinstated|not|your\s+other|another|riders?)\b/i;
+const LENGTH = String.raw`(\d{1,3})[\s-](days?|months?)`;
+const FROM = String.raw`(?:\s+(?:from|after|on)\s+(?:(that\s+date|the\s+(?:date\s+of\s+reinstatement|reinstatement\s+date))|(${PRINTED_DATE})))`;
+const FOR = String.raw`(?:\s+(?:for|to|on)\s+(?:your\s+|the\s+)?([a-z][a-z /&-]{2,40}?)(?:\s+(?:benefits?|cover(?:age)?))?)?`;
+const WAITS: { re: RegExp; length: number; cover: number; that: number; date: number }[] = [
+  { re: new RegExp(String.raw`^(?:your\s+|the\s+)?cover(?:age)?${FOR}\s+(?:will\s+)?(?:starts?|begins?)\s+(?:again\s+)?after\s+a\s+new\s+waiting\s+period\s+of\s+${LENGTH}${FROM}?$`, "i"), cover: 1, length: 2, that: 4, date: 5 },
+  { re: new RegExp(String.raw`^a\s+new\s+waiting\s+period\s+of\s+${LENGTH}\s+(?:applies|will\s+apply|starts|begins|will\s+start)${FOR}${FROM}$`, "i"), length: 1, cover: 3, that: 4, date: 5 },
+  { re: new RegExp(String.raw`^a\s+new\s+${LENGTH}\s+waiting\s+period\s+(?:applies|will\s+apply|starts|begins|will\s+start)${FOR}${FROM}$`, "i"), length: 1, cover: 3, that: 4, date: 5 },
+  { re: new RegExp(String.raw`^(?:the|your)\s+waiting\s+period\s+of\s+${LENGTH}${FOR}\s+(?:will\s+)?(?:starts?|begins?|appl(?:y|ies))\s+again${FROM}$`, "i"), length: 1, cover: 3, that: 4, date: 5 },
+];
+const cleanDate = (d: string) => dayOf(d.replace(/(\d)(?:st|nd|rd|th)/, "$1"));
+
+/** The waiting period one document of a reinstated policy starts again, or null. */
+export function reinstatementWait(sentences: readonly string[]): { days: string; from: number; until: number; cover: string | null } | null {
+  const flat = sentences.map((s) => String(s ?? "").replace(/\s+/g, " ").trim().replace(/[.!]+$/, "")).filter(Boolean);
+  // A page's first sentence carries the letterhead before it; the reinstatement stands at its end.
+  const back = new Set(flat.flatMap((s) => { const m = BACK_ON.exec(s); return m && !NOT_A_FACT.test(m[0]) && !NOT_A_FACT.test(s.slice(Math.max(0, m.index - 40), m.index)) ? [cleanDate(m[1])] : []; }));
+  if (back.size !== 1 || [...back][0] == null) return null;
+  const found = new Map<string, { days: string; from: number; until: number; cover: string | null }>();
+  for (const s of flat) for (const w of WAITS) {
+    const m = w.re.exec(s);
+    if (!m) continue;
+    const from = m[w.date] ? cleanDate(m[w.date]) : [...back][0]!;
+    const n = Number(m[w.length]), unit = m[w.length + 1].toLowerCase().replace(/s$/, "");
+    if (from == null || !n) return null;
+    const until = unit === "day" ? from + n : (() => { const d = new Date(from * 86_400_000); d.setUTCMonth(d.getUTCMonth() + n); return Math.floor(d.getTime() / 86_400_000); })();
+    found.set(`${n} ${unit} ${from} ${m[w.cover] ?? ""}`, { days: `${n} ${unit}${n === 1 ? "" : "s"}`, from, until, cover: m[w.cover]?.trim() || null });
+    break;
+  }
+  return found.size === 1 ? [...found.values()][0] : null;
+}
+
+/** The tile's line: "New waiting period of 90 days from 15 Oct 2026", while it runs. */
+export function waitTileNote(category: string, tileNumbers: readonly (string | null | undefined)[], documents: readonly GapDocument[], today: number, nameOf: (number: string) => string | null | undefined): string | null {
+  const keys = [...new Set(tileNumbers.map(numberKey).filter((k) => k.length >= 4))];
+  const hits = new Map<string, string>();
+  for (const d of documents) {
+    const k = numberKey(d.policy_number);
+    if (!keys.includes(k)) continue;
+    const w = reinstatementWait(d.gap_sentences ?? []);
+    if (!w || w.until < today || (w.cover && normalizeCoverageCategory(w.cover) !== category)) continue;
+    const line = `New waiting period of ${w.days} from ${dayText(w.from)}`;
+    if (hits.has(k) && hits.get(k) !== line) return null;
+    hits.set(k, line);
+  }
+  if (hits.size !== 1) return null;
+  const [[key, line]] = [...hits];
   if (keys.length === 1) return line;
   const name = nameOf(key)?.trim();
   return name ? `${name}: ${line[0].toLowerCase()}${line.slice(1)}` : null;
