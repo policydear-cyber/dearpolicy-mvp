@@ -236,11 +236,20 @@ export function printedPaidUp(pages: { page: number; text: string }[], today: nu
  * Only one age, printed for the policy itself: a rider's or a benefit's premium age, a conditional sentence ("if you elect
  * premiums payable to age 65"), a premium still due, or two different ages say nothing. Whose age it is, and whether it has
  * passed, is the caller's to tell from the people the document covers. Pure. */
+// The age may be said by the policy anniversary after it or by the birthday ("payable until the policy anniversary after
+// age 67", "...following your 67th birthday", "Premium payment ends when the life assured reaches age 67"; TE2 round 149: a
+// 78-year-old's stopped premium was still counted). The caller counts it passed only once the person is older than that age,
+// by when that anniversary has come.
 // The premium's own figure and how often may stand between ("Premium: S$38.20 per month, payable until age 67"; TE2 round
 // 147 #1): one money figure with at most a frequency, nothing else.
-const PREMIUM_AGE_END = /\bpremiums?(?:\s+(?:payments?|term|paying\s+term|payment\s+term|period))?\s*:?\s*(?:(?:of\s+)?(?:[A-Z]{0,3}\$|RM|SGD|MYR|USD|GBP|EUR|AUD|HKD|\u00a3|\u20ac)\s?\d[\d,]*(?:\.\d{1,2})?(?:\s*(?:\/|per|a|each|every)\s*(?:month|year|annum|quarter|half[- ]year)|\s+(?:monthly|yearly|annually|quarterly|half[- ]yearly))?\s*[,;(\-\u2013]?\s*)?(?:(?:are|is)\s+)?(?:(?:payable|paid|due)\s+)?(?:(?:up\s+)?to|until|till|up\s+to|ceas(?:e|es|ing)\s+at|end(?:s|ing)?\s+at|stop(?:s|ping)?\s+at)\s+(?:the\s+)?(?:life\s+assured['’]s\s+|insured['’]s\s+)?age\s+(\d{2,3})\b/i;
+const PREMIUM_AGE_END = /\bpremiums?(?:\s+(?:payments?|term|paying\s+term|payment\s+term|period))?\s*:?\s*(?:(?:of\s+)?(?:[A-Z]{0,3}\$|RM|SGD|MYR|USD|GBP|EUR|AUD|HKD|\u00a3|\u20ac)\s?\d[\d,]*(?:\.\d{1,2})?(?:\s*(?:\/|per|a|each|every)\s*(?:month|year|annum|quarter|half[- ]year)|\s+(?:monthly|yearly|annually|quarterly|half[- ]yearly))?\s*[,;(\-\u2013]?\s*)?(?:(?:are|is)\s+)?(?:(?:payable|paid|due)\s+)?(?:(?:up\s+)?to|until|till|up\s+to|ceas(?:e|es|ing)\s+at|end(?:s|ing)?\s+at|stop(?:s|ping)?\s+at|(?:ceas(?:e|es)|ends?|stops?)\s+when\s+(?:the\s+)?(?:life\s+assured|insured(?:\s+person)?|you)\s+(?:reach(?:es)?|attains?|turns?))\s+(?:the\s+)?(?:policy\s+anniversary\s+(?:immediately\s+|next\s+)?(?:on\s+or\s+)?(?:after|following|nearest(?:\s+to)?)\s+)?(?:the\s+)?(?:(?:life\s+assured|insured)['’]s\s+|your\s+)?(?:age\s+(\d{2,3})\b|(\d{2,3})(?:st|nd|rd|th)\s+birthday\b)/i;
+const GOES_ON = /\b(?:then|thereafter|after\s+(?:which|that)|afterwards|from\s+then|reduc\w*|increas\w*|ris(?:e|es|ing)|renew\w*|revis\w*|review\w*|new\s+(?:premium|rate)|rate)\b|(?:[A-Z]{0,3}\$|RM|\u00a3|\u20ac)\s?\d/i;
+const PREMIUM_AFTER = /\b(?:from\s+then|thereafter|after\s+(?:which|that)|afterwards|from\s+that\s+(?:date|age|anniversary|birthday))\b/i;
+const AGE_BY_EVENT = /\banniversary\b|\bbirthday\b|\bwhen\b/i;
+const AGE_TAIL = /^\s*(?:\(?inclusive\)?)?\s*(?:,?\s*or\s+(?:dies|(?:on|upon|until)\s+(?:earlier\s+)?death)(?:\s*,?\s*whichever\s+(?:is|comes|occurs|happens)\s+(?:the\s+)?(?:earlier|first|sooner))?)?\s*[.;]?\s*$/i;
+const STAGED_PREMIUM = /\b(?:guaranteed|level|initial|first|introductory|starting|early|reduced|discounted|step\w*)\b/i;
 const PREMIUM_DUE = /\bpremiums?\s+(?:is\s+|are\s+)?due\b(?!\s+(?:until|till|up\s+to|to\s+age))/i;
-const ANY_AGE = /\bage\s+(\d{2,3})\b/gi;
+const ANY_AGE = /\bage\s+(\d{2,3})\b|\b(\d{2,3})(?:st|nd|rd|th)\s+birthday\b/gi;
 export function premiumAgeEnd(pages: { page: number; text: string }[]): number | null {
   if (pages.some((p) => STILL_DUE.test(p.text))) return null;
   const ages = new Set<number>();
@@ -252,14 +261,25 @@ export function premiumAgeEnd(pages: { page: number; text: string }[]): number |
       // month until age 40" is a rate band of a premium that goes on ("then S$60.00", "to age 55", "(age band 26-30)").
       // Nothing may follow on its line that continues it: another figure or age, "then", "thereafter", "and", a band, a
       // rise or a renewal; and it is no spouse's, child's or dependant's premium (Critic on #1364).
-      if (/\d/.test(m[0].replace(/\d{2,3}$/, ""))) {
+      if (/\d/.test(m[0].replace(/\d{2,3}(?:(?:st|nd|rd|th)\s+birthday)?$/i, ""))) {
         const rest = line.slice(line.indexOf(sentence) + m.index + m[0].length);
         if (!/\b(?:payable|paid|due)\s+(?:(?:up\s+)?to|until|till)\b/i.test(m[0])) continue;
         if (/\d|\b(?:then|thereafter|after\s+which|afterwards|from\s+age|and|band|next|increas\w*|ris(?:e|es|ing)|renew\w*|step\w*)\b/i.test(rest)) return null;
         if (/\b(?:spouse|wife|husband|partner|child(?:ren)?|dependa?nts?|son|daughter)(?:'s|’s)?\b/i.test(line)) return null;
       }
-      if (DATED_NOT_A_FACT.test(sentence) || PART_OF_POLICY.test(sentence.slice(0, m.index)) || PART_AFTER.test(sentence.slice(m.index))) return null;
-      const n = Number(m[1]);
+      // Said by an anniversary, a birthday or "ends when ... reaches": the age must end the sentence, bar "or dies / on death,
+      // whichever is earlier" or "inclusive". Anything else after it may say a premium goes on ("then at the renewal rate",
+      // "after which a higher premium applies", "or for 20 years, whichever is later"), and so may "level / initial / first"
+      // premiums before it (Critic on #1419).
+      // On any wording, what follows the age in its sentence may say the premium carries on at another amount ("until age
+      // 67, then S$20.00 a month", "and reduce to S$20.00 a month thereafter"; TE2 on #1419): that is no end.
+      // Read up to the next full stop, through any semicolon, colon or dash: more words after one of those say something
+      // else about the premium ("until age 67; a renewal premium then applies"; Critic on #1419).
+      const toStop = line.slice(line.indexOf(sentence) + m.index + m[0].length).split(/[.!?](?:\s|$)/)[0];
+      if (GOES_ON.test(toStop) || /(?:[;:]|\s[-\u2013\u2014])\s*\w/.test(toStop) || STAGED_PREMIUM.test(sentence.slice(0, m.index))) return null;
+      if (AGE_BY_EVENT.test(m[0]) && !AGE_TAIL.test(sentence.slice(m.index + m[0].length))) return null;
+      if (DATED_NOT_A_FACT.test(sentence.slice(0, m.index) + " " + sentence.slice(m.index + m[0].length)) || PART_OF_POLICY.test(sentence.slice(0, m.index)) || PART_AFTER.test(sentence.slice(m.index))) return null;
+      const n = Number(m[1] ?? m[2]);
       if (n >= 18 && n <= 120) ages.add(n);
     }
   }
@@ -269,7 +289,7 @@ export function premiumAgeEnd(pages: { page: number; text: string }[]): number |
   // a premium printed as due ("Premium due: S$300 on 01/05/2026"), says the premiums may not have stopped (Critic on PR 1300).
   for (const p of pages) {
     if (PREMIUM_DUE.test(p.text)) return null;
-    for (const sentence of p.text.split(/\n|(?<=[.!?;])\s+/)) if (/\bpremiums?\b/i.test(sentence)) for (const m of sentence.matchAll(ANY_AGE)) if (Number(m[1]) !== age) return null;
+    for (const sentence of p.text.split(/\n|(?<=[.!?;])\s+/)) if (/\bpremiums?\b/i.test(sentence)) { if (PREMIUM_AFTER.test(sentence) && !/\bno\s+(?:further\s+|more\s+)?premiums?\b/i.test(sentence)) return null; for (const m of sentence.matchAll(ANY_AGE)) if (Number(m[1] ?? m[2]) !== age) return null; }
   }
   return age!;
 }
