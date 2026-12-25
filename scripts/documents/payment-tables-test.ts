@@ -233,6 +233,12 @@ test("P33 one column of what was claimed does not take the whole benefit table w
   }
   assert.deepEqual(rows(["Benefit\tClassic\tDeluxe\tAmount claimed", "Dental\tS$500\tS$900\tS$120", "Optical\tS$300\tS$400\tS$90"]), ["Dental|S$500|Classic", "Dental|S$900|Deluxe", "Optical|S$300|Classic", "Optical|S$400|Deluxe"]);
 });
+test("P37 a column headed only \"Claimed\" or \"Used\" is not an amount of cover (Test engineer)", () => {
+  for (const word of ["Claimed", "Used", "Utilised"]) {
+    const got = rows([`Benefit\tAnnual limit\t${word}\tBalance`, "Dental\tS$500\tS$120\tS$380", "Optical\tS$300\tS$90\tS$210"]);
+    assert.ok(got.some((row) => row.startsWith("Dental|S$500")) && !got.some((row) => /S\$120|S\$90/.test(row)), got.join("\n"));
+  }
+});
 test("P34 a detail row about a claim or a withdrawal hides nothing under it, and a moved list ends at the next heading", () => {
   for (const detail of ["Claim no\tC-1", "Withdrawals\tNot allowed", "Loan type\tNone"]) assert.ok(rows([detail, "Death\tS$100,000", "Funeral\tS$5,000"]).includes("Death|S$100,000|"), detail);
   for (const heading of ["Section\tLimit", "Protection\tHow much", "Benefit\tSum assured"]) {
