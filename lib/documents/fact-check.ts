@@ -629,12 +629,41 @@ const isQuoteTitle = (line: string) => {
 const SAYS_QUOTE = /\bthis\s+(?:document\s+)?is\s+(?:only\s+)?an?\s+(?:insurance\s+|premium\s+)?(?:quotation|quote|proposal)\s*(?:,|and|only[,.]?(?:\s+it\s+is)?|[-\u2013\u2014])\s*(?:is\s+)?not\s+an?\s+(?:insurance\s+)?(?:policy|contract)\b|\bthis\s+(?:quotation|quote|proposal)\s+is\s+not\s+an?\s+(?:insurance\s+)?(?:policy|contract)\b/i;
 const NOT_A_QUOTE = ["personal_schedule", "certificate", "endorsement", "premium_receipt", "renewal_statement", "annual_statement", "policy_wording", "claim_form"] as const;
 
-const PLANS_SIDE_BY_SIDE = /\bplan\s+(?:[a-e]|[1-5]|i{1,3})\b[^\n]*\bplan\s+(?:[a-e]|[1-5]|i{1,3})\b/i;
+/** A title, or a stamp beside it, saying the paper no longer counts. */
+const NOT_IN_FORCE = /\b(?:void(?:ed)?|expired|lapsed|supersed\w*|replaced|withdrawn|terminated|invalid|not\s+valid|no\s+longer)\b/i;
+/** Column headings that measure one plan's benefit; any other heading beside another ("Silver   Gold", "Plan A   Plan B",
+ * "Employee   Spouse") sets plans or people side by side. */
+const MEASURE_COLUMN = /^(?:(?:maximum|annual|overall|total|your|the|max\.?|policy|benefit|basic)\s+)*(?:sums?\s+(?:insured|assured)|limits?|amounts?|benefits?|cover(?:age)?|premiums?|deductibles?|excess|co-?(?:insurance|payment|pay)|payable|currency|maximum|conditions?|remarks?|notes?|basis|frequency|terms?|expiry(?:\s+(?:date|age))?|start\s+date|end\s+date|waiting\s+period|section|code)(?:\s*\([^)]*\)|\s+(?:per|payable|limit|amount|insured|of|each|a|in)\b.*)?$/i;
+/** Whether a benefit row carries two figures with no heading that says they are one plan's own measures. */
+function plansSideBySide(fullText: string): boolean {
+  const rows = fullText.split("\n").map((l) => l.split(/\t+|\s{2,}|\s*\|\s*/).map((c) => c.trim()).filter(Boolean));
+  const figure = (c: string) => /\d/.test(c) && /^(?:up\s+to\s+)?(?:[A-Z]{0,3}\s?[$\u20ac\u00a3]|[A-Z]{2,3}\s?)?\d[\d,.]*(?:\s*(?:k|m|million|per\s.*|a\s.*|\/.*))?$/i.test(c) && !/\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}/.test(c);
+  let measures = false;
+  for (const cells of rows) {
+    if (/^(?:benefits?|cover(?:age)?|section|item|description)\b/i.test(cells[0] ?? "") && !cells.some(figure) && cells.slice(1).filter((c) => !MEASURE_COLUMN.test(c)).length > 1) return true;
+    if (cells.length > 2 && !cells.some(figure)) measures = cells.slice(1).every((c) => MEASURE_COLUMN.test(c));
+    else if (cells.length > 2 && cells.slice(1).filter(figure).length > 1 && !measures) return true;
+  }
+  return false;
+}
+/** The same table under other names, in columns or one under the other: "Basic | Classic | Premier", "Plan 100 ... Plan 200",
+ * "Plan | A | B | C", "Class 1" over "Class 2" (Critic, PR 1511). */
+const TIER = /\b(?:basic|classic|standard|premier|bronze|silver|gold|platinum|diamond|deluxe|superior|executive|elite|essential|enhanced|prestige|advance[d]?|comprehensive|economy|supreme)\b/gi;
+function severalPlans(text: string): boolean {
+  if (/^\W*(?:plans?|options?|class(?:es)?|tiers?|categor(?:y|ies)|levels?)\b\W*(?:[ \t|]+(?:[A-Z]|\d{1,4}|I{1,3})\b){2,}\W*$/im.test(text)) return true;
+  if (text.split("\n").some((line) => new Set((line.match(TIER) ?? []).map((w) => w.toLowerCase())).size > 1)) return true;
+  const named = new Map<string, Set<string>>();
+  for (const m of text.matchAll(/\b(plan|option|class|tier|category|level)[ \t]+([A-Z]|\d{1,4}|I{1,3})\b/gi)) named.set(m[1].toLowerCase(), (named.get(m[1].toLowerCase()) ?? new Set()).add(m[2].toLowerCase()));
+  return [...named.values()].some((ids) => ids.size > 1);
+}
+/** A policy an employer or another body holds, by its name or its policyholder. */
+const HELD_BY_A_GROUP = /\b(?:group|master)\s+(?:policy|insurance|scheme|plan|cover|term|life|hospital\w*|personal|medical|health|travel|critical|dental|outpatient|benefits?)\b|\b(?:employers?|employees?|sponsor)\b|\bpolicy\s*(?:holder|owner)\b[^\n]*\b(?:ltd|limited|llp|llc|inc|bhd|berhad|plc|corporation|company|association|union|society|school|university)\b/i;
 function ownSchedule(pages: Page[], fullText: string, insuredNames: string[]): boolean {
-  const title = titleLinesOf(pages);
+  // The table's own heading ("Benefit | Annual limit | Premium") may stand among the first lines; it is no title.
+  const title = titleLinesOf(pages).filter((l) => !/^(?:benefits?|cover(?:age)?|section|item|description)\b.*\b(?:limits?|sums?\s+(?:insured|assured)|amounts?|premiums?)\b/i.test(l));
   if (!title.some((l) => /\b(?:schedule|table)\s+of\s+benefits\b|\bbenefits?\s+(?:schedule|table)\b/i.test(l))) return false;
-  if (title.some((l) => SWAP_NEVER.test(l) || SWAP_NEVER_HEADING.test(l) || /\b(?:guide|booklet|highlights|brochure|handbook|annual|yearly|employees?|staff)\b/i.test(l))) return false;
-  if (/\b(?:group|master)\s+(?:policy|insurance|scheme)\b|\b(?:specimen|sample)\b/i.test(fullText) || PLANS_SIDE_BY_SIDE.test(fullText) || SAYS_QUOTE.test(fullText)) return false;
+  if (title.some((l) => SWAP_NEVER.test(l) || SWAP_NEVER_HEADING.test(l) || NOT_IN_FORCE.test(l) || /\b(?:guide|booklet|highlights|brochure|handbook|annual|yearly|employees?|staff|group|master|members?)\b/i.test(l))) return false;
+  if (HELD_BY_A_GROUP.test(fullText) || /\b(?:specimen|sample)\b/i.test(fullText) || plansSideBySide(fullText) || severalPlans(fullText) || SAYS_QUOTE.test(fullText)) return false;
   return fullText.split("\n").some((line) => { const label = /\b(?:insured\s+person|life\s+(?:assured|insured)|name\s+of\s+(?:the\s+)?insured|insured(?:\s+(?:child|spouse|life|member|name))?)\b/i.exec(line);
     return !!label && insuredNames.some((name) => looksLikeName(name) && namePrinted(line.slice(label.index), name)); });
 }
@@ -660,9 +689,28 @@ const OTHER_TITLES: Partial<Record<NonNullable<PolicyExtraction["documentRole"]>
 /** Titles of a payment or change paper that is none in force: not taken yet, turned down, given back, or a claim's money. */
 const NOT_THAT_PAPER = /\b(?:claims?|payouts?|refund\w*|revers(?:al|ed)|fail\w*|unsuccessful|reject\w*|declin\w*|cancel\w*|non[-\s]?renewal|not|loans?|withdrawals?|hospital\s+bill|medical\s+bill|quotations?|quote|requests?|forms?|applications?|proposed|proposals?|pending|samples?|specimens?|guide|how\s+to)\b/i;
 const TITLE_KEEPS = new Set(["premium_receipt", "renewal_statement", "annual_statement", "endorsement"]);
+/** A title that says the cover has ended, was refused or is only listed or enclosed: on any title line with no figure. */
+const COVER_NOT_GIVEN = /\b(?:expired|void(?:ed)?|lapsed?|den(?:ial|ied)|refus(?:al|ed)|reject(?:ion|ed)|terminat(?:ion|ed)|withdraw(?:n|al)|revoked|suspen(?:sion|ded)|end\s+of\s+cover|no\s+cover|enclos(?:ed|ures?)|attach(?:ed|ments?)|reports?|agreement)\b|^see\s/i;
+/** The title line itself is about something beside the cover ("Proof of Insurance Required", "Statement of Insurance Premiums"). */
+const ABOUT_COVER = /\b(?:required|proposed|pending|offers?|options?|exclusions?|premiums?|account|needs?|previous|former|conditional|reminder)\b/i;
 /** The short lines among the first six that can be the paper's title: a name, not a sentence and not a field with a value. */
 const titleLinesOf = (pages: Page[]) => linesWithoutContents(pages).slice(0, 6).map((l) => l.trim())
   .filter((l) => l && l.split(/\s+/).length <= 9 && !SENTENCE_WORDS.test(l) && !/[.;!?]$|:\s*\S/.test(l));
+
+/** "Documents enclosed" among the first lines: the titles under it are other papers'. */
+const listsEnclosures = (pages: Page[]) => linesWithoutContents(pages).slice(0, 6).some((l) => /^\W*(?:documents?|papers|items)\s+(?:enclosed|attached)\W*$/i.test(l));
+/** A paper about cover that is not in force, by its title: "Sample Cover Note", "Draft Policy Schedule", "Cover Note Quotation",
+ * "Application for Cover Note", or a stamp alone on its line ("SPECIMEN"). Read as a schedule, such a paper confirmed cover
+ * nobody has (TE2 on PR 1511). A schedule or certificate named by another title line is still that ("Policy Schedule" over
+ * "Application for Insurance", a policy pack). */
+const PAPER_NOUN = String.raw`(?:policy\s+schedule|schedule|certificate|cover\s+note|(?:insurance\s+)?policy|confirmation\s+of\s+cover(?:age)?|evidence\s+of\s+cover(?:age)?)`;
+const STAMP = /^\W*(?:specimen|sample|draft|void|cancelled|canceled)(?:\s+(?:only|copy))?\W*$/i;
+const NO_COVER_TITLE = new RegExp(String.raw`^\W*(?:sample|specimen|draft|cancelled|canceled|void|proposed)\s+(?:[\p{L}-]+\s+){0,2}?${PAPER_NOUN}\b|\b${PAPER_NOUN}\s*[-\u2013\u2014/(]?\s*(?:quotation|quote|application|request|proposal|specimen|sample|draft|cancelled|canceled)(?:\s+form)?\W*$|^\W*(?:application|request|proposal|quotation|quote)\s+for\s+(?:an?\s+|your\s+)?(?:[\p{L}-]+\s+){0,2}?${PAPER_NOUN}\b`, "iu");
+function notInForceTitle(pages: Page[]): boolean {
+  const title = titleLinesOf(pages);
+  if (title.some((l) => STAMP.test(l))) return true;
+  return title.some((l) => NO_COVER_TITLE.test(l)) && !title.some((l) => !NO_COVER_TITLE.test(l) && new RegExp(String.raw`\b${PAPER_NOUN}\b`, "i").test(l));
+}
 
 export function plausibleRole(role: PolicyExtraction["documentRole"], rawText: string, pages?: Page[], productNames: (string | null | undefined)[] = [], insuredNames: string[] = []): PolicyExtraction["documentRole"] {
   if (!role) return role;
@@ -685,6 +733,7 @@ export function plausibleRole(role: PolicyExtraction["documentRole"], rawText: s
   // title names a kind at all; and the generic personal schedule is not a document whose title
   // names it as a payment notice, a guide or wording.
   const docPages = pages ?? [{ pageNumber: 1, text: fullText }];
+  if (PERSONAL_ROLES.has(role) && notInForceTitle(docPages)) return null;
   const titled = titleRoles(docPages, productNames);
   // A benefits summary that prints one person's particulars and a policy number ("Flexible Benefits Summary 2026" over
   // "Employee: <name>", "Policy No. FB-2026-0042", "Personal Accident: S$100,000") is that person's own statement of
@@ -744,10 +793,10 @@ export function plausibleRole(role: PolicyExtraction["documentRole"], rawText: s
     // A payment, renewal, statement or change paper: its own title, about a premium or a policy's number, and nothing in the
     // title that says it is not that ("Claim Payment Confirmation", "Payment Received: Refund", "Policy Change Request").
     const title = titleLinesOf(docPages);
-    if (title.some((l) => OTHER_TITLES[role]!.test(l)) && !title.some((l) => NOT_THAT_PAPER.test(l)) && coverNumbered && !SAYS_QUOTE.test(fullText) && !/\b(?:specimen|sample)\b/i.test(fullText)
+    if (title.some((l) => OTHER_TITLES[role]!.test(l)) && !title.some((l) => NOT_THAT_PAPER.test(l) || (!/\d{2}/.test(l) && COVER_NOT_GIVEN.test(l))) && coverNumbered && !listsEnclosures(docPages) && !SAYS_QUOTE.test(fullText) && !/\b(?:specimen|sample)\b/i.test(fullText)
       && (role !== "premium_receipt" || /\b(?:premiums?|contributions?|subscriptions?)\b/i.test(fullText))) return role;
-  } else if (!otherKinds.length && titleLinesOf(docPages).some((l) => OTHER_TITLES[role]?.test(l))
-    && !(PERSONAL_ROLES.has(role) && (titleLinesOf(docPages).some((l) => SWAP_NEVER.test(l) || SWAP_NEVER_HEADING.test(l)) || SAYS_QUOTE.test(fullText) || /\b(?:specimen|sample)\b/i.test(fullText)))) return role;
+  } else if (!otherKinds.length && titleLinesOf(docPages).some((l) => OTHER_TITLES[role]?.test(l) && !(PERSONAL_ROLES.has(role) && ABOUT_COVER.test(l)))
+    && !(PERSONAL_ROLES.has(role) && (titleLinesOf(docPages).some((l) => SWAP_NEVER.test(l) || SWAP_NEVER_HEADING.test(l) || NOT_IN_FORCE.test(l) || (!/\d{2}/.test(l) && COVER_NOT_GIVEN.test(l))) || listsEnclosures(docPages) || SAYS_QUOTE.test(fullText) || /\b(?:specimen|sample)\b/i.test(fullText)))) return role;
   if (titled.size) return titled.has(role) ? role : null;
   let text = fullText;
   for (const name of productNames) if (name && name.trim().length >= 4) text = text.split(new RegExp(name.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi")).join(" ");

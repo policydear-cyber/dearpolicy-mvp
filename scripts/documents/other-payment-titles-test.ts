@@ -19,7 +19,7 @@ check("P1 the type the reader read right is kept", () => {
 });
 check("P2 a paper that is not that payment, renewal or change is not", () => {
   for (const [role, title] of [["premium_receipt", "Claim Payment Confirmation"], ["premium_receipt", "Refund Payment Confirmation"], ["premium_receipt", "Payment Confirmation - Unsuccessful"], ["premium_receipt", "Loan Payment Confirmation"],
-    ["premium_receipt", "Invoice"], ["premium_receipt", "Debit Note"], ["renewal_statement", "Renewal Offer Declined"], ["renewal_statement", "Notice of Non-Renewal"], ["endorsement", "Policy Change Request"], ["endorsement", "Proposed Policy Change"], ["annual_statement", "Sample Bonus Statement"]])
+    ["premium_receipt", "Invoice"], ["premium_receipt", "Debit Note"], ["renewal_statement", "Renewal Offer Declined"], ["renewal_statement", "Notice of Non-Renewal"], ["endorsement", "Policy Change Request"], ["endorsement", "Proposed Policy Change"], ["annual_statement", "Sample Bonus Statement"], ["renewal_statement", "Renewal Offer Expired"], ["renewal_statement", "Documents Enclosed\nRenewal Letter"]])
     assert.equal(kind(role, title + OWN), null, `${role}: ${title}`);
 });
 check("P3 the number, the person and the premium are still needed", () => {
@@ -31,6 +31,12 @@ check("P4 a title naming another kind decides, and a sentence is no title", () =
   assert.equal(kind("renewal_statement", "Policy Renewal\nPolicy Schedule" + OWN), null);
   assert.equal(kind("premium_receipt", "Certificate of Insurance\nPayment Confirmation" + OWN), null);
   assert.equal(kind("renewal_statement", "It is time to renew your policy and we have enclosed your papers" + OWN), null);
+});
+check("P5 a sample, quotation, application, draft or cancelled paper is nobody's cover, whatever personal type was read", () => {
+  for (const t of ["Sample Cover Note", "Cover Note Quotation", "Application for Cover Note", "Cancelled Cover Note", "Cover Note\nSpecimen", "Draft Cover Note", "Sample Policy Schedule", "Policy Schedule\nDRAFT", "Request for Certificate of Insurance", "Draft Travel Insurance Certificate"])
+    for (const role of ["personal_schedule", "certificate", "endorsement"]) for (const title of [t, t.toUpperCase()]) assert.equal(kind(role, title + OWN), null, `${role}: ${title}`);
+  for (const [role, title] of [["personal_schedule", "Policy Schedule"], ["personal_schedule", "Policy Schedule\nApplication for Insurance Policy"], ["certificate", "Certificate of Insurance"], ["personal_schedule", "Policy Schedule - Voidable Clauses Included"], ["personal_schedule", "Policy Schedule\nSample Medical Clinic"], ["personal_schedule", "Policy Schedule\nCancellation: 30 days' notice"]])
+    assert.equal(kind(role, title + OWN), role, title);
 });
 console.log(`other payment titles: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

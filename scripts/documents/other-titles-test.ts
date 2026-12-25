@@ -21,7 +21,12 @@ check("T2 one person's own Schedule of Benefits is their schedule", () => {
   assert.equal(kind("personal_schedule", "Schedule of Benefits" + OWN, []), null, "nobody read");
   assert.equal(kind("personal_schedule", "Schedule of Benefits" + OWN + "\nBenefit    Plan A    Plan B", ["Ada Lim"]), null, "several plans");
   assert.equal(kind("personal_schedule", "Schedule of Benefits" + OWN + "\nGroup policy: 8812", ["Ada Lim"]), null, "a group's");
-  for (const title of ["Employee Benefits Guide", "Benefits Booklet", "Staff Schedule of Benefits", "Sample Schedule of Benefits"]) assert.equal(kind("personal_schedule", title + OWN, ["Ada Lim"]), null, title);
+  const table = (...lines: string[]) => OWN.replace("Benefit    Sum insured\nDeath    S$100,000", lines.join("\n"));
+  for (const lines of [["Benefit    Silver    Gold", "Death    S$100,000    S$200,000"], ["Benefit\tEmployee\tSpouse", "Death\t100,000\t50,000"], ["Silver    Gold", "Death    S$100,000    S$200,000"], ["Benefit | Essential | Plus", "Death | S$100,000 | S$200,000"]])
+    assert.equal(kind("personal_schedule", "Schedule of Benefits" + table(...lines), ["Ada Lim"]), null, lines[0]);
+  for (const lines of [["Benefit    Sum insured    Deductible", "Surgery    S$100,000    S$500"], ["Benefit\tAnnual limit\tPremium (S$)", "Death\t100,000\t300.00"], ["Benefit    Plus plan", "Death    S$100,000"]])
+    assert.equal(kind("personal_schedule", "Schedule of Benefits" + table(...lines), ["Ada Lim"]), "personal_schedule", lines[0]);
+  for (const title of ["Employee Benefits Guide", "Benefits Booklet", "Staff Schedule of Benefits", "Group Schedule of Benefits", "Schedule of Benefits\nVoid", "Sample Schedule of Benefits"]) assert.equal(kind("personal_schedule", title + OWN, ["Ada Lim"]), null, title);
 });
 check("T3 wordings, guides, summaries and forms keep theirs", () => {
   const T: Record<string, string[]> = {
@@ -37,7 +42,7 @@ check("T4 one person's particulars still refuse a reference kind", () => {
 });
 check("T5 a personal kind still needs a person and a number, and a paper that is cover", () => {
   assert.equal(kind("certificate", "Cover Note" + TERMS), null, "nobody's");
-  for (const title of ["Proof of Insurance Request Form", "Cover Note Quotation", "Sample Cover Note", "Cancelled Cover Note", "Application for Confirmation of Cover"]) assert.equal(kind("certificate", title + OWN, ["Ada Lim"]), null, title);
+  for (const title of ["Proof of Insurance Request Form", "Cover Note Quotation", "Sample Cover Note", "Cancelled Cover Note", "Expired Cover Note", "Cover Note\nVoid", "Cover Note\nSUPERSEDED", "Application for Confirmation of Cover"]) assert.equal(kind("certificate", title + OWN, ["Ada Lim"]), null, title);
   assert.equal(kind("certificate", "Cover Note" + OWN + "\nThis is a quotation and not an insurance policy.", ["Ada Lim"]), null, "says it is a quotation");
 });
 check("T6 a title that names another kind decides, and a sentence is no title", () => {
@@ -48,6 +53,18 @@ check("T6 a title that names another kind decides, and a sentence is no title", 
   assert.equal(kind("policy_wording", "Policy Schedule\nPolicy Contract" + TERMS), null, "a schedule");
   assert.equal(kind("brochure", "Member Handbook" + TERMS), null, "a handbook is no brochure");
   assert.equal(kind("claim_form", "Policy Booklet" + TERMS), null);
+});
+check("T7 a schedule of several plans, or one a group holds, is no one person's (Critic)", () => {
+  const head = "Schedule of Benefits\nPolicy number: HL-1\nInsured person: Ada Lim\n";
+  for (const rows of ["Benefit    Basic    Classic    Premier\nDeath    100,000    200,000    300,000", "Benefit    Silver    Gold\nDeath    100,000    200,000", "Plan 100    Plan 200\nDeath    100,000    200,000", "Option 1    Option 2\nDeath    100,000    200,000",
+    "Plan    A    B    C\nDeath    100,000    200,000    300,000", "Plan A\nDeath    100,000\nPlan B\nDeath    200,000", "Class 1    Class 2\nDeath    100,000    50,000", "Group Term Life\nDeath    100,000", "Employer: Finch Bakery\nDeath    100,000", "Policyholder: Finch Bakery Pte Ltd\nDeath    100,000"])
+    assert.equal(kind("personal_schedule", head + rows, ["Ada Lim"]), null, rows);
+  for (const rows of ["Plan: Gold\nBenefit    Sum insured    Premium\nDeath    100,000    120", "Plan A\nDeath    100,000\nYour cover is Plan A."]) assert.equal(kind("personal_schedule", head + rows, ["Ada Lim"]), "personal_schedule", rows);
+});
+check("T8 a paper that says the cover ended, was refused or is only enclosed is no certificate (Critic)", () => {
+  for (const t of ["Cover Note Expired", "Void Cover Note", "Letter of Coverage Denial", "Letter of Refusal of Cover", "Letter of Termination of Cover", "Termination of Cover\nStatement of Cover", "End of Cover\nLetter of Cover", "Notice of Lapse\nStatement of Cover", "Letter of No Cover", "Proof of Insurance Required", "Proposed Cover Note", "Coverage Confirmation Pending",
+    "Proof of Previous Insurance", "Statement of Insurance Premiums", "Letter of Offer of Insurance", "Statement of Coverage Options", "Motor Accident Report\nCover Note", "Documents Enclosed\nCover Note\nPolicy Booklet", "Enclosures\nCover Note", "See cover note"]) for (const title of both(t)) assert.equal(kind("certificate", title + OWN, ["Ada Lim"]), null, title);
+  for (const t of ["Provisional Cover Note", "Cover Note\nPremium    S$450.00", "Cover Note\nTermination date    30 June 2027"]) assert.equal(kind("certificate", t + OWN, ["Ada Lim"]), "certificate", t);
 });
 console.log(`other titles: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);
