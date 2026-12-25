@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
 import { premiumLetterOf, premiumPauseOf, premiumWaiverOf } from "@/lib/policies/premium-letter";
+import { dayOf } from "@/lib/policies/policy-dates";
 
 for (const k of Object.keys(process.env)) if (/API_KEY|ANTHROPIC|OPENAI/i.test(k)) delete process.env[k];
 globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
@@ -30,9 +31,10 @@ async function main() {
   for (const body of [WAIVED + " You do not need to pay any more premiums while the waiver lasts.", WAIVED + "\nIf you recover, premiums of S$96.00 a month start again.", "Your premiums have been waived from 1 September 2026.", "All your future premiums are waived with effect from 01/09/2026 following your critical illness claim."])
     await test("waived: " + body, () => assert.ok(premiumWaiverOf([{ page: 1, text: HEAD + body }])));
   const APPROVED = "We have approved your claim and will pay you S$3,000.00 each month from 01/12/2026.", FREE = "You do not need to pay premiums while we are paying you.";
-  for (const body of [`${APPROVED}\nPlease send us a doctor's report by 28/02/2027 to keep the payments going.\n${FREE}`, "Your disability claim has been approved.\nNo premiums are payable for this policy while your claim is being paid.", `${APPROVED} You don\u2019t have to pay your premiums for this policy as long as we pay you this benefit.`])
+  for (const body of [`${APPROVED}\nPlease send us a doctor's report by 28/02/2027 to keep the payments going.\n${FREE}`, `We are paying you S$4,000.00 each month.\n${FREE}`, `We are paying you a monthly benefit of S$4,000 per month from 01/12/2026.\n${FREE}`, "Your disability claim has been approved.\nNo premiums are payable for this policy while your claim is being paid.", `${APPROVED} You don\u2019t have to pay your premiums for this policy as long as we pay you this benefit.`])
     await test("no premium while a claim is paid: " + body, () => { const w = premiumWaiverOf([{ page: 1, text: HEAD + body }]); assert.ok(w); assert.ok(w.sentence.includes("premiums")); });
-  for (const body of [FREE, `We have received your claim.\n${FREE}`, `Your claim has not been approved.\n${FREE}`, `${APPROVED}\nYou still need to pay premiums while we are paying you.`, `${APPROVED}\nThis letter was sent in error.\n${FREE}`, `If we approve your claim, you do not need to pay premiums while we are paying you.`])
+  await test("the line is over with the payments", () => { const until = (s: string) => premiumWaiverOf([{ page: 1, text: `${HEAD}${s}\n${FREE}` }])?.until; assert.equal(until("We are paying you S$4,000.00 each month until 01/11/2026."), dayOf("01/11/2026")); assert.equal(until("We are paying you S$4,000.00 each month from 01/09/2026 to 1 November 2026."), dayOf("01/11/2026")); assert.equal(until("We are paying you S$4,000.00 each month."), Infinity); });
+  for (const body of [FREE, `We are paying you S$4,000.00 each month while we look at your claim.\n${FREE}`, `You are paying us S$40.00 each month.\n${FREE}`, `We have received your claim.\n${FREE}`, `Your claim has not been approved.\n${FREE}`, `${APPROVED}\nYou still need to pay premiums while we are paying you.`, `${APPROVED}\nThis letter was sent in error.\n${FREE}`, `If we approve your claim, you do not need to pay premiums while we are paying you.`])
     await test("premium still due: " + body, () => assert.equal(premiumWaiverOf([{ page: 1, text: HEAD + body }]), null));
   for (const body of ["If you are disabled, we will waive your premiums from 01/09/2026.", "Your premiums have not been waived from 01/09/2026.", "We have waived the late fee from 01/09/2026.", "Your rider premiums are waived from 01/09/2026.", "Your premiums will be waived from 01/09/2026 if your claim is approved.", WAIVED + "\nOur letter was sent in error.", "Your premiums have been waived."])
     await test("no waiver: " + body, () => assert.equal(premiumWaiverOf([{ page: 1, text: HEAD + body }]), null));
