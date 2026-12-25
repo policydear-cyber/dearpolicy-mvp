@@ -78,10 +78,33 @@ async function main() {
   });
 
   // ---- 2. Merged cells ----
-  await test("M1 a cell merged across two columns takes two slots", () => {
+  const span = (text: string, n: number) => tc(text, `<w:gridSpan w:val="${n}"/>`);
+  await test("M1 a cell merged across two plan columns takes both slots and is said for both", () => {
     const got = lines(tbl(tr("Benefit", "Plan 1", "Plan 2", "Plan 3"), tr("Outpatient", tc("Not covered", `<w:gridSpan w:val="2"/>`), "A$1,500")));
-    assert.equal(got[1], "Outpatient\tNot covered\t\tA$1,500");
+    assert.equal(got[1], "Outpatient\tNot covered\tNot covered\tA$1,500");
     assert.ok(tiers(got.join("\n")).includes("Outpatient | A$1,500 | Plan 3"));
+  });
+  await test("M4 an amount merged across plans reaches every plan it covers, whatever the plans are called", () => {
+    const abc = lines(tbl(tr("Benefit", "Plan A", "Plan B", "Plan C"), tr("Death", "S$10,000", "S$20,000", "S$30,000"), tr("Funeral expenses", span("S$5,000", 3)), tr("Dental", "S$200", span("S$500", 2))));
+    assert.deepEqual(abc.slice(2), ["Funeral expenses\tS$5,000\tS$5,000\tS$5,000", "Dental\tS$200\tS$500\tS$500"]);
+    const got = tiers(abc.join("\n"));
+    for (const row of ["Funeral expenses | S$5,000 | Plan A", "Funeral expenses | S$5,000 | Plan C", "Dental | S$200 | Plan A", "Dental | S$500 | Plan B", "Dental | S$500 | Plan C"]) assert.ok(got.includes(row), `${row}\n${got.join("\n")}`);
+    assert.equal(lines(tbl(tr("Section", "Bronze", "Silver", "Gold"), tr("Baggage", span("£1,500", 2), "£3,000")))[1], "Baggage\t£1,500\t£1,500\t£3,000");
+    // The plans named on the second line of the heading, under a cell merged over all of them.
+    assert.deepEqual(lines(tbl(tr("Benefit", span("Limit per year", 2)), tr("", "Option 1", "Option 2"), tr("Dental", span("US$750", 2)))), ["Benefit\tLimit per year", "\tOption 1\tOption 2", "Dental\tUS$750\tUS$750"]);
+  });
+  await test("M5 a merged amount is never given to a column that is not a plan, to another person, or from the row's label", () => {
+    for (const headings of [["Cover", "Sum insured", "Premium"], ["Cover", "Plan limit", "Plan premium"], ["Cover", "Daniel Mbeki", "Grace Mbeki"], ["Cover", "Per visit", "Per year"]]) {
+      assert.equal(lines(tbl(tr(...headings), tr("Hospital", span("RM 9,000", 2))))[1], "Hospital\tRM 9,000", headings.join("|"));
+    }
+    assert.equal(lines(tbl(tr("Benefit", "Plan A", "Premium"), tr("Hospital", span("RM 9,000", 2))))[1], "Hospital\tRM 9,000");
+    assert.equal(lines(tbl(tr("Benefit", "Plan A", "Plan B"), tr(span("Section 1 Hospital", 3))))[1], "Section 1 Hospital");
+    // The next table's columns are its own.
+    assert.deepEqual(lines(tbl(tr("Benefit", "Plan A", "Plan B")) + tbl(tr("Cover", "Sum insured", "Premium"), tr("Death", span("S$9,000", 2)))).slice(1), ["Cover\tSum insured\tPremium", "Death\tS$9,000"]);
+  });
+  await test("M6 a row that starts under a later column keeps its amounts under their own headings", () => {
+    const row = `<w:tr><w:trPr><w:gridBefore w:val="1"/></w:trPr>${tc("S$1,000", "")}${tc("S$2,000", "")}</w:tr>`;
+    assert.equal(lines(tbl(tr("Benefit", "Plan A", "Plan B"), tr("Death", "S$10,000", "S$20,000"), row))[2], "\tS$1,000\tS$2,000");
   });
   await test("M2 a cell merged down from the row above is an empty slot, not a shift", () => {
     const got = lines(tbl(tr("Person", "Cover", "Sum insured"), tr(tc("Ana Lima", `<w:vMerge w:val="restart"/>`), "Death", "S$100,000"), tr(tc("", "<w:vMerge/>"), "Disability", "S$60,000")));
