@@ -437,6 +437,8 @@ jobs:
         run: npm run documents:docx-tracked-changes-test
       - name: A long scan saved as one image file keeps every page; an over-long one is refused whole with its reason
         run: npm run documents:long-scan-pages-test
+      - name: Two tables set one under the other in a PDF keep every row (a wrapped row is still joined)
+        run: npm run documents:close-set-tables-test
       - name: A scan made of several pictures, or inside a form, is put together and read (negative controls)
         run: npm run documents:multi-image-page-test
       - name: An illustration's columns are series of its one plan, not other plans
