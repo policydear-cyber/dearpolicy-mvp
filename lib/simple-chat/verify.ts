@@ -2514,6 +2514,8 @@ function figurePlace(pageText: string, found: Found, value: number): { start: nu
   }
   return null;
 }
+/** A title over what the household pays or is given back, whatever its rows are called. */
+const TITLE_OF_SUMS_OWED = /\b(?:premiums?|fees?|charges?|costs?|payments?|instal?ments?|discounts?|bonus(?:es)?|rebates?|refunds?|excess(?:es)?|taxe?s?|riders?)\b/i;
 /** The heading of the table a row stands in. A title, a blank line or a sentence ends that table, and so does a heading with
  * other columns: "Waiting period" over one table says nothing of the premiums printed under the next title (Test engineer,
  * PR 1540). */
@@ -2527,9 +2529,10 @@ function ownHeads(above: string[], width: number, row: string): string[] {
     // "Section B" and "Hospital benefits" stand inside the table (PART_TITLE), and its waiting period still holds (Critic).
     if (PART_TITLE.test(l.trim())) continue;
     // A gap between two benefits of one table: the row past it names a cover, and no premium or fee.
-    if (!l.trim() && COVER_WORD.test(row.split("\t")[0]) && !NOT_BENEFIT_AMOUNT.test(row.split("\t")[0])) continue;
-    // The first line of a label that wraps, "Hospital cash for each day in a" over "private ward | S$200", is no title.
-    if (!l.includes("\t") && l.trim() && /^\s*[a-z(]/.test(under) && under.includes("\t") && !/[.:;!?]\s*$/.test(l)) continue;
+    if (!l.trim() && COVER_WORD.test(row.split("\t")[0]) && !NOT_BENEFIT_AMOUNT.test(row.split("\t")[0]) && !/\b(?:bonus(?:es)?|excess|deductible|co-?pay\w*|rebates?|refunds?)\b/i.test(row.split("\t")[0])) continue;
+    // The first line of a label that wraps, "Hospital cash for each day in a" over "private ward | S$200", is no title. "Premiums" over
+    // "(a) Basic plan" or "basic plan" is one (Critic).
+    if (!l.includes("\t") && l.trim() && /^\s*[a-z(]/.test(under) && !/^\s*\([a-z\d]{1,3}\)/.test(under) && !NOT_BENEFIT_AMOUNT.test(l) && !NOT_BENEFIT_AMOUNT.test(under.split("\t")[0]) && !TITLE_OF_SUMS_OWED.test(l) && under.includes("\t") && !/[.:;!?]\s*$/.test(l)) continue;
     if (!l.includes("\t")) return [];
     const h = l.split("\t").map((c) => c.trim());
     // A row told in words is a row: "Dental | As charged | No deductible" is no heading for the "90 days" under it. Where its
@@ -2547,8 +2550,8 @@ function fitsTerm(head: string, cell: string): boolean {
   const more = String.raw`(?:\s*[(,;+/].*|\s+(?:of|per|each|every|an?|or|and|plus|for|from|after|up|min|max|minimum|maximum|subject|on|in|if|with|whichever|any|all)\b.*)?$`;
   const KIND = String.raw`(?:(?:consecutive|successive|continuous|calendar|working|business|full|whole|complete|policy)\s+)*`;
   if (/\b(?:waiting|deferred|deferment|survival)\b/i.test(head)) return new RegExp(String.raw`\d(?:st|nd|rd|th)?\s*\)?\s*-?\s*${KIND}(?:hours?|hrs?|days?|nights?|weeks?|months?|mths?|years?|yrs?)\b`, "i").test(cell) || (/\b(?:days|weeks|months|years)\b/i.test(head) && /^\d+$/.test(cell));
-  // "2 claims" is no number of days.
-  if (/\b(?:days|nights)\b/i.test(head) && /\d\s*(?:visits?|claims?|sessions?|treatments?|consultations?|trips?|times)\b/i.test(cell)) return false;
+  // "2 claims" is no number of days; "30 days or 2 claims" is (Critic).
+  if (!/\d\s*(?:(?:consecutive|successive|continuous|calendar|working|business|full|whole)\s+)*(?:days?|nights?|weeks?|months?)\b/i.test(cell) && /\b(?:days|nights)\b/i.test(head) && /\d\s*(?:visits?|claims?|sessions?|treatments?|consultations?|trips?|times)\b/i.test(cell)) return false;
   if (/^\W*(?:max|number|no)/i.test(head)) return new RegExp(String.raw`^(?:up\s+to\s+)?\d[\d,]*(?:\s+${KIND}(?:days?|nights?|weeks?|months?|visits?|claims?|sessions?|treatments?|consultations?|trips?|times))?` + more, "i").test(cell);
   // A share or a sum in words not thought of is still the co-pay ("S$50 excess", "10% above S$5,000"): dropping it is worse.
   if (/(?:\$|RM|\u00a3|\u20ac|\b[A-Z]{3})\s?\d|\d\s*(?:%|per\s?cent)/.test(cell) && !/\b(?:discount|rebate|refund|loading|bonus|instal?ments?|premiums?|due|cash\s?back|increase|interest)\b/i.test(cell)) return true;
@@ -2577,7 +2580,7 @@ function ownNote(after: string[], mark: string): string | null {
   return own.length === 1 ? own[0].slice(mark.length) : null;
 }
 /** The full stops that end a sentence, not the one of "Dr.", "e.g." or "no. 4". */
-const SENTENCE_STOP = String.raw`(?:[;!?]|(?<!\b(?:Drs?|Mrs?|Ms|Mdm|Prof|St|e\.g|i\.e|(?:[Aa]pprox|[Ii]ncl|[Ee]xcl|[Mm]ax|[Mm]in|Ltd|LTD)(?!\.\s+[A-Z][a-z])|vs|Pte|[Nn]os?(?=\.\s*\d)|para(?=\.\s*\d)|cl(?=\.\s*\d)|p(?=\.\s*\d)))\.)`;
+const SENTENCE_STOP = String.raw`(?:[;!?]|(?<!\b(?:Drs?|Mrs?|Ms|Mdm|Prof|St|e\.g|i\.e|[Aa]pprox|[Ii]ncl|[Ee]xcl|(?:[Mm]ax|[Mm]in|Ltd|LTD)(?!\.\s+[A-Z][a-z])|vs|Pte|[Nn]os?(?=\.\s*\d)|para(?=\.\s*\d)|cl(?=\.\s*\d)|p(?=\.\s*\d)))\.)`;
 /** The terms printed with a sum that its card does not say ("S$100 per day, from the 4th day" shown as S$100): from its own
  * cell, a cell of words beside it, its own sentence, or the footnote its row points to, word for word (chat loop probe, 25
  * Dec). A quote cut short hid them. */

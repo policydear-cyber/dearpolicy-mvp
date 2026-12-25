@@ -99,6 +99,14 @@ for (const part of ["Section B", "Hospital benefits", "Outpatient"]) carries(`it
 // What its heading names, in other words.
 for (const [column, cells] of Object.entries({ "Waiting period": ["30 consecutive days", "90 calendar days", "30th day"], "Co-pay": ["10%*", "S$50 excess", "10% above S$5,000", "10% co-insurance", "Member pays 10%", "Lower of 10% and S$50"], Excess: ["S$600 all claims", "First S$600"], "Maximum days": ["60 consecutive days", "30 days any one disability"], "Maximum visits": ["12 sessions"] })) for (const cell of cells)
   carries(`${column}: ${cell}`, [`Benefit\tLimit\t${column}`, `Surgery\tS$5,000\t${cell}`], "Surgery\tS$5,000", "S$5,000", `${column}: ${cell}`);
+for (const row of ["Accident excess", "Accident cover bonus"]) carries(`${row}, past a gap`, ["Benefit\tLimit\tWaiting period", "Surgery\tS$5,000\t30 days", "", `${row}\tS$850\t30 days`], `${row}\tS$850`, "S$850");
+// A title over "(a)" or a small letter is a title, not a label that wraps (Critic, PR 1550).
+for (const [title, row] of [["Premiums", "(a) Basic plan"], ["Optional riders", "(a) Dental cash"], ["Fees we charge", "(1) Late payment"], ["Premium due each year", "basic plan"], ["Discounts", "healthy living"]])
+  carries(`${title} over ${row}`, ["Benefit\tLimit\tWaiting period", "Surgery\tS$5,000\t30 days", title, `${row}\tS$850\t30 days`], `${row}\tS$850`, "S$850");
+for (const [label, rest] of [["Hospital cash for each day in a", "private ward"], ["Daily hospital", "income benefit"], ["Hospital cash", "(private ward)"]])
+  carries(`${label} wraps`, ["Benefit\tLimit\tWaiting period", "Surgery\tS$5,000\t30 days", label, `${rest}\tS$850\t90 days`], `${rest}\tS$850`, "S$850", "Waiting period: 90 days");
+for (const cell of ["30 days or 2 claims", "30 days (2 visits a day)", "90 days, 3 trips a year"]) carries(`Maximum days: ${cell}`, ["Benefit\tLimit\tMaximum days", `Surgery\tS$5,000\t${cell}`], "Surgery\tS$5,000", "S$5,000", `Maximum days: ${cell}`);
+carries("excl. before a capital", ["We pay S$5,000 for surgery excl. Dental surgery, only once a year."], "S$5,000 for surgery", "S$5,000", "We pay S$5,000 for surgery excl. Dental surgery, only once a year");
 // A cell that is not what its heading names says nothing of the sum.
 for (const [column, wrong, right] of [["Waiting period", "12 instalments", "3 months"], ["Co-pay", "5% discount", "10% of each bill"], ["Deductible", "2 claims", "S$500 per year"], ["Maximum days", "due 1 March 2027", "60 days per year"]]) {
   carries(`${column} over ${wrong}`, [`Benefit\tLimit\t${column}`, `Surgery\tS$5,000\t${wrong}`], "Surgery\tS$5,000", "S$5,000");
