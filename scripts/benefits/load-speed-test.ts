@@ -75,6 +75,24 @@ test("present only when every table, column and index exists; then running the f
   await db.close();
 });
 
+test("statements that only add columns run when one is missing, and not at all when all are there", async () => {
+  const { runAdditive } = await import("@/lib/db/additive-schema");
+  const db = new PGlite();
+  const ran: string[] = [];
+  const client = { query: (text: string, values?: unknown[]) => { if (/^ALTER/.test(text)) ran.push(text); return db.query<Record<string, unknown>>(text, values); } };
+  await db.exec("CREATE TABLE policies(id uuid PRIMARY KEY)");
+  const add = ["ALTER TABLE policies ADD COLUMN IF NOT EXISTS document_date date", "ALTER TABLE policies ADD COLUMN IF NOT EXISTS reading_cache jsonb"];
+  await runAdditive(client, add);
+  assert.equal(ran.length, 2, "both added");
+  await runAdditive(client, add);
+  assert.equal(ran.length, 2, "already there: no ALTER, so no table lock");
+  await db.exec("ALTER TABLE policies DROP COLUMN reading_cache");
+  await runAdditive(client, add);
+  assert.equal(ran.length, 4, "one missing: both run again");
+  assert.equal((await db.query("SELECT document_date, reading_cache FROM policies")).rows.length, 0);
+  await db.close();
+});
+
 test("both schema helpers check before they lock", () => {
   for (const file of ["lib/policies/benefit-catalog.ts", "lib/policies/condition-catalog.ts"]) {
     const src = readFileSync(file, "utf8");
