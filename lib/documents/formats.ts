@@ -27,6 +27,7 @@
  *     accepting them would promise a format production cannot parse;
  *   - GIF and everything unrecognised.
  */
+import { OTHER_KIND_MESSAGES } from "@/lib/documents/other-kind";
 import { PDFDocument } from "pdf-lib";
 import type { PdfPage } from "./pdf";
 import { OF_WORD, PAGE_WORD } from "./page-of";
@@ -37,6 +38,7 @@ export const SUPPORTED_UPLOAD_FORMATS: SupportedUploadFormat[] = ["pdf", "jpeg",
 
 /** One sentence every rejection can end with, so the person always learns
  * what WOULD work. */
+export { OTHER_KIND_MESSAGES };
 export const ACCEPTED_FORMATS_MESSAGE =
   "DearPolicy accepts PDF documents, photos or scans as JPEG, PNG, WebP or TIFF, and Word (.docx) files.";
 
@@ -90,6 +92,13 @@ function zipContains(bytes: Uint8Array, marker: string): boolean {
   if (headWindow.includes(needle)) return true;
   const tailWindow = buffer.subarray(Math.max(0, buffer.length - 256 * 1024));
   return tailWindow.includes(needle);
+}
+
+/** The name of the first file stored in a zip (its first local header: name length at byte 26, name from byte 30). */
+function zipFirstEntryName(bytes: Uint8Array): string {
+  if (bytes.length < 30 || ascii(bytes, 0, 4) !== "PK\x03\x04") return "";
+  const length = bytes[26] | (bytes[27] << 8);
+  return ascii(bytes, 30, Math.min(length, 256, Math.max(0, bytes.length - 30)));
 }
 
 /** Classifies the ACTUAL uploaded bytes by their real file signature.
@@ -153,6 +162,15 @@ export function sniffFileFormat(bytes: Uint8Array): FormatSniff {
 
   if (head4.startsWith("PK")) {
     if (zipContains(bytes, "word/document.xml")) return { ok: true, format: "docx" };
+    // A spreadsheet, a slide deck or an OpenDocument file is a zip inside, but the household uploaded a document, not
+    // an archive: "upload the documents inside it" told them nothing they could do.
+    // Only when the zip's own first entry is one of that kind's parts: a "download all" archive that holds a
+    // spreadsheet among other files shows the spreadsheet's inner names too, and is still an archive (Critic 2).
+    const first = zipFirstEntryName(bytes);
+    const office = /^(?:\[Content_Types\]\.xml$|_rels\/|docProps\/|customXml\/|xl\/|ppt\/)/.test(first);
+    const kind = office && zipContains(bytes, "xl/workbook.") ? "excel" : office && zipContains(bytes, "ppt/presentation.xml") ? "powerpoint"
+      : first === "mimetype" && zipContains(bytes, "application/vnd.oasis.opendocument") ? "opendocument" : null;
+    if (kind) return { ok: false, reasonCode: "UNSUPPORTED_FORMAT", message: OTHER_KIND_MESSAGES[kind] };
     return {
       ok: false,
       reasonCode: "ARCHIVE_FILE",
@@ -163,6 +181,14 @@ export function sniffFileFormat(bytes: Uint8Array): FormatSniff {
     return { ok: false, reasonCode: "ARCHIVE_FILE", message: `Archives are not accepted -- upload the documents inside it individually. ${ACCEPTED_FORMATS_MESSAGE}` };
   }
 
+  // Word, Excel and PowerPoint files saved in the format before 2007 (.doc, .xls, .ppt) share one signature.
+  if (bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0) {
+    return { ok: false, reasonCode: "UNSUPPORTED_FORMAT", message: OTHER_KIND_MESSAGES.oldOffice };
+  }
+  if (ascii(bytes, 0, 5) === "{\\rtf") return { ok: false, reasonCode: "UNSUPPORTED_FORMAT", message: OTHER_KIND_MESSAGES.rtf };
+  if (/^\s*(?:<!doctype\s+html|<html[\s>])/i.test(ascii(bytes, bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? 3 : 0, 256))) {
+    return { ok: false, reasonCode: "UNSUPPORTED_FORMAT", message: OTHER_KIND_MESSAGES.webPage };
+  }
   return { ok: false, reasonCode: "UNSUPPORTED_FORMAT", message: `That file format is not supported. ${ACCEPTED_FORMATS_MESSAGE}` };
 }
 
@@ -201,6 +227,11 @@ export function validateDocumentUpload(args: {
   // A file named .docx that is a zip with no Word document in it: the household uploaded a Word file, not an archive.
   if (!sniffed.ok && extension === ".docx" && sniffed.reasonCode === "ARCHIVE_FILE" && ascii(args.bytes, 0, 2) === "PK") {
     return { valid: false, reasonCode: "CORRUPTED_FILE", message: DAMAGED_DOCX_MESSAGE };
+  }
+  // A spreadsheet, slides or an older Office file named .pdf is told what it is: "not a real PDF" left the household
+  // to work that out (Test engineer on #1398). A web page saved as .pdf keeps the PDF message, which fits it.
+  if (!sniffed.ok && extension === ".pdf" && (Object.values(OTHER_KIND_MESSAGES) as string[]).includes(sniffed.message) && sniffed.message !== OTHER_KIND_MESSAGES.webPage) {
+    return { valid: false, reasonCode: sniffed.reasonCode, message: sniffed.message };
   }
   if (!sniffed.ok && extension === ".pdf" && (sniffed.reasonCode === "ARCHIVE_FILE" || sniffed.reasonCode === "UNSUPPORTED_FORMAT")) {
     return { valid: false, reasonCode: sniffed.reasonCode, message: NOT_A_REAL_PDF_MESSAGE };
