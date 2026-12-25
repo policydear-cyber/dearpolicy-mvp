@@ -681,7 +681,32 @@ const OTHER_TITLES: Partial<Record<NonNullable<PolicyExtraction["documentRole"]>
   claim_form: /\bclaims?\s+(?:notification\s+)?form\b|\bnotification\s+of\s+(?:a\s+)?claim\b/i,
   // ("Confirmation of Cover" is the schedule: swapHeadingSays below.)
   certificate: new RegExp(String.raw`\bcover\s+note\b|\b(?:evidence|proof|statement|confirmation(?!\s+of\s+cover)|letter)\s+of\s+(?:[\p{L}-]+\s+){0,2}?(?:insurance|cover(?:age)?|takaful|membership)\b|\b(?:insurance|cover(?:age)?|membership)\s+confirmation\b|\b(?:member|membership)\s+(?:id\s+)?card\b`, "iu"),
+  renewal_statement: /\brenewal\s+(?:reminder|offer|letter|terms|details|information|summary)\b|\b(?:policy|insurance|cover|membership|your)\s+renewal$|\brenewal\s+of\s+(?:your\s+)?(?:[\p{L}-]+\s+){0,2}(?:policy|insurance|cover|membership|plan)\b|\btime\s+to\s+renew\b/iu,
+  premium_receipt: /\bpayment\s+(?:confirmation|received|acknowledge?ment)\b|\b(?:confirmation|acknowledge?ment|proof)\s+of\s+(?:(?:your|premium|contribution)\s+)?payment\b/i,
+  annual_statement: /\b(?:policy\s+)?anniversary\s+statement\b|\bpolicy\s+value\s+statement\b|\b(?:(?:annual|yearly|reversionary)\s+)?bonus\s+(?:statement|notice)\b|\b(?:annual|yearly)\s+policy\s+(?:review|summary|update)\b/i,
+  endorsement: /\bpolicy\s+(?:alteration|variation|change|update)s?\b|\b(?:notice|confirmation|notification)\s+of\s+(?:(?:your|policy)\s+)?(?:change|alteration|variation)s?\b|\bchanges?\s+to\s+your\s+(?:[\p{L}-]+\s+){0,2}(?:policy|insurance|cover|plan)\b|\bpolicy\s+addendum\b|^addendum$/iu,
 };
+/** Titles of a payment or change paper that is none in force: not taken yet, turned down, given back, or a claim's money. */
+const NOT_THAT_PAPER = /\b(?:claims?|payouts?|refund\w*|revers(?:al|ed)|fail\w*|unsuccessful|reject\w*|declin\w*|cancel\w*|non[-\s]?renewal|not|loans?|withdrawals?|hospital\s+bill|medical\s+bill|quotations?|quote|requests?|forms?|applications?|proposed|proposals?|pending|samples?|specimens?|guide|how\s+to)\b/i;
+/** What the paper itself says undoes the kind its title gives: money going to the person, a payment that failed or has not come,
+ * a renewal refused, a change of the insurer's own address or notices, or one not made yet. A sentence with a condition or a
+ * "no" ("Premiums are not refunded if you cancel") undoes nothing. */
+const UNDOES: Partial<Record<NonNullable<PolicyExtraction["documentRole"]>, RegExp>> = {
+  premium_receipt: /\bwe(?:\s+have|['\u2019]ve)?\s+(?:now\s+)?(?:paid|transferred|credited|refunded|returned|sent\s+you)\b(?!\s+(?:a|the|your)\s+receipt)|\b(?:paid|credited|transferred|refunded)\s+(?:in)?to\s+(?:you\b|your\s+(?:[\p{L}-]+\s+){0,2}account)|\b(?:refund|payout|maturity|surrender|survival|claim|(?:cash|death)\s+benefit)\b[^.]*\b(?:paid|credited|amount)\b|\bclaim\s+(?:no\.?|number|ref(?:erence)?)(?![a-z])|\b(?:payment|premium|cheque|giro\s+deduction|transaction)\s+(?:(?:was|is|has|has\s+been)\s+)?(?:not\s+(?:been\s+)?(?:successful|received|made|completed|gone\s+through)|unsuccessful|failed|declined|rejected|returned|reversed|dishonou?red)\b|\b(?:payment|premium|cheque|transaction)\b.*\b(?:was|is|has\s+been|were)\s+(?:unsuccessful|declined|rejected|returned|reversed|dishonou?red|bounced)\b|\bclaims?\s+(?:payment|settlement|amount)\b.*\d|\b(?:(?:did|have|has)\s+not|(?:did|have|has)n['\u2019]t)\s+(?:yet\s+)?receive[d]?\s+(?:this|your|the|any)\s+(?:[\p{L}-]+\s+){0,2}?(?:payment|premium)\b|\b(?:still\s+)?(?:waiting|awaiting)\s+(?:for\s+)?your\s+(?:payment|premium)\b|\b(?:loan(?:\s+repayment)?|deposit)\s+(?:was\s+)?(?:received|paid|repaid)\b/iu,
+  renewal_statement: /\b(?:unable|cannot|can\s?not|can['\u2019]t|will\s+not|won['\u2019]t|not\s+able|decided\s+not)\b[^.]*\brenew(?:ed|al)?\b/i,
+  endorsement: /\bour\s+(?:[\p{L}-]+\s+){0,3}(?:address|office|telephone|phone|hotline|website|privacy|bank|name|opening\s+hours)\b|\b(?:could\s+not|cannot|can\s?not|unable\s+to|did\s+not|have\s+not|has\s+not|not\s+able\s+to)\s+(?:yet\s+)?(?:been\s+)?(?:ma[dk]e|appl(?:y|ied)|process(?:ed)?|change[d]?|accept(?:ed)?|agree[d]?|update[d]?)\b|\b(?:request|change|alteration)\s+is\s+(?:being\s+processed|under\s+review|pending)\b/iu,
+};
+const undoneByText = (role: NonNullable<PolicyExtraction["documentRole"]>, text: string) => text.replace(/[ \t]*\n(?=[ \t]*[a-z])/g, " ").split(/(?<=[.!?])\s+|\n/)
+  .some((line) => UNDOES[role]?.test(line) && !/\b(?:if|when|whenever|where|unless|until|once|should|before|after|any|please|call)\b/i.test(line) && !(role === "premium_receipt" && /\b(?:not|no)\s+(?:be\s+)?refund/i.test(line)));
+/** A receipt prints the premium itself: a row with its figure ("Premium: S$210.00", "Premium paid    S$210.00") or a sentence
+ * saying it was paid or received. Never one still to come, asked for again or left out (Test engineer: "Your premium of
+ * S$210.00 will be taken on 01/02/2027", "Premiums are not included"). */
+const PREMIUM_WORD = String.raw`(?:premiums?|contributions?|subscriptions?)`;
+const PREMIUM_ROW = new RegExp(String.raw`^\W*(?:[\p{L}-]+\s+){0,3}?${PREMIUM_WORD}\b[^.\d]{0,40}\d`, "iu");
+const PREMIUM_PAID = new RegExp(String.raw`\b${PREMIUM_WORD}\b.*\b(?:paid|received|deducted|debited|charged|collected)\b|\b(?:paid|received|receipt\s+of|deducted|debited|charged|collected|thank\s+you\s+for)\b.*\b${PREMIUM_WORD}\b`, "iu");
+const saysPremiumPaid = (text: string) => text.replace(/[ \t]*\n(?=[ \t]*[a-z])/g, " ").split(/(?<=[.!?])\s+|\n/)
+  .some((line) => /\d/.test(line) && (PREMIUM_ROW.test(line) || PREMIUM_PAID.test(line)) && !/\b(?:will|due|overdue|outstanding|unpaid|please|not|no|next|new|if|when|refund\w*|return\w*)\b/i.test(line));
+const TITLE_KEEPS = new Set(["premium_receipt", "renewal_statement", "annual_statement", "endorsement"]);
 /** A title that says the cover has ended, was refused or is only listed or enclosed: on any title line with no figure. */
 const COVER_NOT_GIVEN = /\b(?:expired|void(?:ed)?|lapsed?|den(?:ial|ied)|refus(?:al|ed)|reject(?:ion|ed)|terminat(?:ion|ed)|withdraw(?:n|al)|revoked|suspen(?:sion|ded)|end\s+of\s+cover|no\s+cover|enclos(?:ed|ures?)|attach(?:ed|ments?)|reports?|agreement)\b|^see\s/i;
 /** A letter under a plain title ("Letter of Cover") that tells the person they have no cover, or none any more: "We are unable
@@ -696,9 +721,13 @@ const TOLD_NO_COVER = [
   /(?<!\b(?:replac\w*|supersed\w*|renew\w*|than|of|from)\s)\b(?:your|this|the)\s+(?!(?:[\p{L}-]+\s+)?(?:previous|prior|old|earlier|last|former|expiring|other|existing)\s)(?:(?!replac|supersed|renew)[\p{L}-]+\s+){0,2}?(?:cover(?:age)?|policy|insurance|membership)\s+(?:(?:(?:number|no\.?)\s*)?(?=[\w/-]*\d)[\w/-]+\s+)?(?:has\s+(?:now\s+)?|had\s+)?(?:(?:was|been|is\s+now)\s+)?(?:ended|lapsed|expired|ceased|cancelled|canceled|terminated)\b/iu,
   /\byour\s+(?:cover(?:age)?|policy|insurance)\s+(?:(?=[\w/-]*\d)[\w/-]+\s+)?is\s+(?:cancell?ed|terminated)(?=\s*(?:[.!]|$)|\s+(?:from|on|with\s+effect)\b)/i,
   /\b(?:is|are|was|were)\s+(?:no\s+longer|not\s+(?:currently|yet))\s+(?:covered|insured)\b(?!\s+(?:for|against|under\s+(?:your|the)\s+(?:previous|old|former))\b)/i,
+  // The whole sentence, so "You are not covered while racing" and "for the first 30 days" stay terms.
+  /^\W*you\s+(?:are|were)\s+not\s+(?:covered|insured)(?:\s+(?:under|by)\s+(?:this|the|your|our)\s+(?:[\p{L}-]+\s+){0,2}?(?:policy|plan|cover|insurance|scheme))?\W*$/iu,
+  /^\W*(?:your\s+)?(?:cover(?:age)?|insurance)\s+(?:was|has\s+been|is)\s+(?:refused|declined|rejected)\W*$/i,
+  /^\W*(?:your\s+)?(?:cover(?:age)?|insurance|policy)\s+has\s+not\s+(?:yet\s+)?(?:started|begun|commenced)(?:\s+yet)?\W*$/i,
 ];
 /** Waiting for the household's money or the insurer's yes: never for a trip ("when you leave Singapore") or a waiting period. */
-const WAITS_FOR = /\byour\s+(?:[\p{L}-]+\s+){0,2}?(?:cover(?:age)?|policy|insurance)\s+will\s+(?:only\s+)?(?:start|begin|commence)\s+(?:only\s+)?(?:once|when|after|on\s+receipt|upon)\b[^.]*\b(?:premiums?|pay(?:ment|s)?|paid|receiv\w*|receipt|approv\w*|accept\w*|underwrit\w*|sign(?:ed)?|application|proposal)\b/iu;
+const WAITS_FOR = /(?:\byour\s+|^\W*)(?:[\p{L}-]+\s+){0,2}?(?:cover(?:age)?|policy|insurance)\s+will\s+(?:only\s+)?(?:start|begin|commence)\s+(?:only\s+)?(?:once|when|after|on\s+receipt|upon)\b[^.]*\b(?:premiums?|pay(?:ment|s)?|paid|receiv\w*|receipt|approv\w*|accept\w*|underwrit\w*|sign(?:ed)?|application|proposal)\b/iu;
 const CONDITIONAL = /\b(?:if|when|whenever|where|unless|until|once|should|(?<!\d[ \t]*)may(?![ \t]*\d)|might|would|will|shall|can\s+be|before|after|any|claims?)\b/i;
 const toldNoCover = (text: string) => text.replace(/[ \t]*\n(?=[ \t]*[a-z])/g, " ").split(/(?<=[.!?])\s+|\n/)
   .some((line) => WAITS_FOR.test(line) || (!CONDITIONAL.test(line) && TOLD_NO_COVER.some((said) => said.test(line))));
@@ -707,6 +736,34 @@ const ABOUT_COVER = /\b(?:required|proposed|pending|offers?|options?|exclusions?
 /** The short lines among the first six that can be the paper's title: a name, not a sentence and not a field with a value. */
 const titleLinesOf = (pages: Page[]) => linesWithoutContents(pages).slice(0, 6).map((l) => l.trim())
   .filter((l) => l && l.split(/\s+/).length <= 9 && !SENTENCE_WORDS.test(l) && !/[.;!?]$|:\s*\S/.test(l));
+
+/** "Documents enclosed" among the first lines: the titles under it are other papers'. */
+const listsEnclosures = (pages: Page[]) => linesWithoutContents(pages).slice(0, 6).some((l) => /^\W*(?:documents?|papers|items)\s+(?:enclosed|attached)\W*$/i.test(l));
+/** A paper about cover that is not in force, by its title: "Sample Cover Note", "Draft Policy Schedule", "Cover Note Quotation",
+ * "Application for Cover Note", or a stamp alone on its line ("SPECIMEN"). Read as a schedule, such a paper confirmed cover
+ * nobody has (TE2 on PR 1511). A schedule or certificate named by another title line is still that ("Policy Schedule" over
+ * "Application for Insurance", a policy pack). */
+const PAPER_NOUN = String.raw`(?:policy\s+schedule|schedule|certificate|cover\s+note|(?:insurance\s+)?policy|confirmation\s+of\s+cover(?:age)?|evidence\s+of\s+cover(?:age)?)`;
+/** "Cancelled" in small letters alone on a line is a table's heading or value ("Trip delay | Cancelled"), not a stamp. */
+const STAMP = { test: (line: string) => /^\W*(?:specimen|sample|draft)(?:\s+(?:only|copy))?\W*$/i.test(line) || /^\W*(?:VOID|CANCELL?ED)(?:\s+COPY)?\W*$/.test(line) };
+const NO_COVER_TITLE = new RegExp(String.raw`^\W*(?:sample|specimen|draft|cancelled|canceled|void|proposed)\s+(?:[\p{L}-]+\s+){0,2}?${PAPER_NOUN}\b|\b${PAPER_NOUN}\s*[-\u2013\u2014/(]?\s*(?:quotation|quote|application|request|proposal|specimen|sample|draft|cancelled|canceled)(?:\s+form)?\W*$|^\W*(?:application|request|proposal|quotation|quote)\s+for\s+(?:an?\s+|your\s+)?(?:[\p{L}-]+\s+){0,2}?${PAPER_NOUN}\b`, "iu");
+const ISSUED_TITLE = /^(?!.*\b(?:quot\w*|proposed|proposal|sample|specimen|draft)\b).*\b(?:policy\s+schedule|schedule\s+of\s+insurance|certificate\s+of\s+(?:[a-z-]+\s+){0,2}?(?:insurance|cover(?:age)?|assurance)|insurance\s+certificate|cover\s+note|confirmation\s+of\s+cover(?:age)?)\b/i;
+/** An issued paper under a shorter title ("Schedule", "Certificate", "Your Insurance Policy", "Policy Document"), on a page that
+ * prints a policy number: a quotation in front of it doesn't undo it (Critic). Never "About your policy" or a wording. */
+const SHORT_ISSUED_TITLE = /^\W*(?:(?:your|the|insurance|assurance|takaful|policy|cover|life|term|whole|health|medical|hospital|dental|accident|travel|motor|car|home|personal|group|critical|illness)\s+){0,5}(?:schedule|certificate|policy|policy\s+document)\W*$/i;
+const POLICY_NUMBERED = /\b(?:policy|certificate)\s*(?:no\b\.?|number|#)\s*:?\s*\S*\d/i;
+const issuedPage = (p: Page) => titleLinesOf([p]).some((l) => (ISSUED_TITLE.test(l) || (SHORT_ISSUED_TITLE.test(l) && POLICY_NUMBERED.test(p.text))) && !NO_COVER_TITLE.test(l));
+function notInForceTitle(pages: Page[]): boolean {
+  const title = titleLinesOf(pages);
+  if (title.some((l) => STAMP.test(l))) return true;
+  // The application a policy was issued on is often its first page: the schedule after it still counts. Never behind a sample,
+  // a draft, a quotation or a cancelled paper.
+  if (title.some((l) => NO_COVER_TITLE.test(l) && /\b(?:application|request|proposal)\b/i.test(l) && !/\b(?:sample|specimen|draft|cancell?ed|void|proposed|quot\w*)\b/i.test(l))
+    && pages.slice(1).some((p) => { const own = titleLinesOf([p]); return own.some((l) => ISSUED_TITLE.test(l) && !NO_COVER_TITLE.test(l)) && !own.some((l) => STAMP.test(l)); })) return false;
+  // "Insurance Quotation", "Insurance Proposal": the paper given before a policy exists, unless an issued one is in the pack.
+  if (title.some(isQuoteTitle) && !pages.some((p) => issuedPage(p) && !titleLinesOf([p]).some((l) => isQuoteTitle(l) || STAMP.test(l)))) return true;
+  return title.some((l) => NO_COVER_TITLE.test(l)) && !title.some((l) => !NO_COVER_TITLE.test(l) && new RegExp(String.raw`\b${PAPER_NOUN}\b`, "i").test(l));
+}
 
 export function plausibleRole(role: PolicyExtraction["documentRole"], rawText: string, pages?: Page[], productNames: (string | null | undefined)[] = [], insuredNames: string[] = []): PolicyExtraction["documentRole"] {
   if (!role) return role;
@@ -729,6 +786,7 @@ export function plausibleRole(role: PolicyExtraction["documentRole"], rawText: s
   // title names a kind at all; and the generic personal schedule is not a document whose title
   // names it as a payment notice, a guide or wording.
   const docPages = pages ?? [{ pageNumber: 1, text: fullText }];
+  if (PERSONAL_ROLES.has(role) && notInForceTitle(docPages)) return null;
   const titled = titleRoles(docPages, productNames);
   // A benefits summary that prints one person's particulars and a policy number ("Flexible Benefits Summary 2026" over
   // "Employee: <name>", "Policy No. FB-2026-0042", "Personal Accident: S$100,000") is that person's own statement of
@@ -784,8 +842,15 @@ export function plausibleRole(role: PolicyExtraction["documentRole"], rawText: s
   const otherKinds = [...titled].filter((r) => r !== role && !(r === "personal_schedule" && role === "policy_wording" && !/\bschedule\b/i.test(titleLinesOf(docPages).join("\n"))));
   // A personal kind never from a quotation, a request, a sample or a cancelled paper (the title's words; a cover note may well
   // say how to claim or cancel further down).
-  if (!otherKinds.length && titleLinesOf(docPages).some((l) => OTHER_TITLES[role]?.test(l) && !(PERSONAL_ROLES.has(role) && ABOUT_COVER.test(l)))
-    && !(PERSONAL_ROLES.has(role) && (titleLinesOf(docPages).some((l) => SWAP_NEVER.test(l) || SWAP_NEVER_HEADING.test(l) || NOT_IN_FORCE.test(l) || (!/\d{2}/.test(l) && COVER_NOT_GIVEN.test(l))) || linesWithoutContents(docPages).slice(0, 6).some((l) => /^\W*(?:documents?|papers|items)\s+(?:enclosed|attached)\W*$/i.test(l)) || SAYS_QUOTE.test(fullText) || toldNoCover(fullText) || /\b(?:specimen|sample)\b/i.test(fullText)))) return role;
+  if (!otherKinds.length && TITLE_KEEPS.has(role)) {
+    // A payment, renewal, statement or change paper: its own title, about a premium or a policy's number, and nothing in the
+    // title that says it is not that ("Claim Payment Confirmation", "Payment Received: Refund", "Policy Change Request").
+    const title = titleLinesOf(docPages);
+    if (title.some((l) => OTHER_TITLES[role]!.test(l)) && !title.some((l) => NOT_THAT_PAPER.test(l) || (!/\d{2}/.test(l) && COVER_NOT_GIVEN.test(l))) && coverNumbered && !listsEnclosures(docPages) && !SAYS_QUOTE.test(fullText) && !/\b(?:specimen|sample)\b/i.test(fullText)
+      && !undoneByText(role, fullText) && (role !== "endorsement" || !toldNoCover(fullText))
+      && (role !== "premium_receipt" || saysPremiumPaid(fullText))) return role;
+  } else if (!otherKinds.length && titleLinesOf(docPages).some((l) => OTHER_TITLES[role]?.test(l) && !(PERSONAL_ROLES.has(role) && ABOUT_COVER.test(l)))
+    && !(PERSONAL_ROLES.has(role) && (titleLinesOf(docPages).some((l) => SWAP_NEVER.test(l) || SWAP_NEVER_HEADING.test(l) || NOT_IN_FORCE.test(l) || (!/\d{2}/.test(l) && COVER_NOT_GIVEN.test(l))) || listsEnclosures(docPages) || SAYS_QUOTE.test(fullText) || toldNoCover(fullText) || /\b(?:specimen|sample)\b/i.test(fullText)))) return role;
   if (titled.size) return titled.has(role) ? role : null;
   let text = fullText;
   for (const name of productNames) if (name && name.trim().length >= 4) text = text.split(new RegExp(name.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi")).join(" ");
