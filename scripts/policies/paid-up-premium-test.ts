@@ -56,6 +56,10 @@ for (const [t, want] of [["WITH PROFITS. PREMIUMS PAYABLE TO AGE 65.", 65], ["Pr
   ["Level premiums are payable until the policy anniversary after age 67 and yearly renewable premiums after that.", null], ["Premiums are payable until the policy anniversary following your 67th birthday or for 20 years, whichever is later.", null],
   ["Level premiums are payable until the policy anniversary after age 67.", null], ["Initial premium payment ends when the life assured reaches age 67.", null],
   ["Premiums cease when the life assured reaches age 67 or dies, whichever is earlier.", 67], ["Premiums are payable until the policy anniversary after age 67 (inclusive).", 67],
+  // TE2 on #1419: a premium that carries on at another amount has not stopped, on the plain wording too.
+  ["Premiums are payable until age 67, then S$20.00 a month.", null], ["Premiums are payable until age 67 and reduce to S$20.00 a month thereafter.", null],
+  ["Premiums are payable until age 67. From then the premium is S$20.00 a month.", null], ["Premiums are payable until the policy anniversary after age 67.\nThereafter the premium is S$20.00 a month.", null],
+  ["Premiums are payable until age 67.\nCover continues for life after premiums stop.", 67],
   ["Cover ends when the life assured reaches age 67.", null], ["Premiums are waived when the life assured reaches age 67 for the rider.", null],
   ["Rider premiums payable to age 60", null], ["Premiums payable to age 65\nRider: premiums payable to age 60", null], ["If you elect, premiums payable to age 65", null],
   ["Premiums payable until age 65. Next premium due 1 Mar 2027", null], ["Premium payable to age 65\nPremium due: S$300 on 01/05/2026", null],
