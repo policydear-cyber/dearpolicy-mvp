@@ -372,6 +372,8 @@ jobs:
         run: npm run policies:person-end-dates-test
       - name: The age a policy prints for a person's cover to stop is said on Life stages
         run: npm run policies:age-limit-test
+      - name: Life stages quotes payouts printed before maturity; a baby's Home quotes the letter about them
+        run: npm run policies:payouts-and-baby-letter-test
       - name: A takaful certificate is a personal certificate
         run: npm run documents:takaful-labels-test
       - name: A personal document that fails one personal kind keeps the other when its wording supports it
@@ -396,6 +398,8 @@ jobs:
         run: npm run policies:one-payment-row-test
       - name: Summary sheets and blank claim forms keep their kind
         run: npm run documents:reference-roles-kept-test
+      - name: A document type read right is kept when its title says it another way
+        run: npm run documents:other-titles-test
       - name: A figure printed the European way is printed
         run: npm run documents:comma-decimal-test
       - name: A re-scan of a document already on file says it looks like a copy

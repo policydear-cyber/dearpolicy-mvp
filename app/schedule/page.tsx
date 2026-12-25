@@ -239,6 +239,7 @@ export default function BenefitsPage(){
     {!loading&&visible.some(b=>b.currencyFromSettings)&&<p className="schedule-not-listed" data-testid="schedule-currency-note">{SOME_AMOUNTS_USE_SETTINGS}</p>}
 
     {loading?<div className="empty-card" role="status">Loading your benefits…</div>
+      :error&&!benefits.length?null
       :!benefits.length?<div className="empty-card">{stillReading?((readStalled||stuck.length)&&!retrying?"No benefits to show yet.":"Your documents are still being read. You can already ask a question in Ask DearPolicy."):readyDocs>0?<>No benefit details have been listed from your documents yet. <Link className="text-link" href="/coverage">Coverage</Link> shows the cover found in them, and you can ask about any policy in Ask DearPolicy.</>:isOwner&&unreadUploads?<UnreadUploadsLine count={unreadUploads}/>:!canManageList&&unreadUploads?<UnreadUploadsLine count={unreadUploads} member/>:(isOwner||!canManageList)&&unreadUploads===undefined?<>No benefits yet.</>:isOwner?<>No benefits yet. Upload a policy schedule or certificate on <Link className="text-link" href="/policies">Documents</Link>.</>:!canManageList?<>No benefits yet. The household owner can upload a policy schedule or certificate.</>:<>No benefits yet.</>}</div>
       :!visible.length?<div className="empty-card">No benefit matches that search. Try another word.</div>
       :groups.map(([product,rows],groupIndex)=>
