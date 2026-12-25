@@ -94,6 +94,8 @@ for (const [row, amount] of [["Hospital cash per day\t150", "S$150"], ["Disabili
   test(`B1 the sum a label or cell says is paid by time is still shown: ${row.replace("\t", " | ")}`, () => shown(ask(SIGN(row), row, amount), amount));
 test("B1 a figure with its period beside a count of weeks in another column is left out", () => hidden(ask(["Cedar Mutual", "Benefit\tLimit\tWeeks", "(S$)", "Weekly income\t500 per week\t52 weeks"], "Weekly income\t500 per week\t52 weeks", "S$500")));
 test("B1 a plain figure beside a cell of visits is read with every cell before it, as before", () => hidden(ask(["Cedar Mutual", "Benefit\tVisits\tLimit", "(S$)", "Physiotherapy\t12 visits\t80"], "Physiotherapy\t12 visits\t80", "S$80")));
+for (const row of ["Hospital cash\tDays\t90 per year", "Weekly income\tMaximum weeks\t52 per year", "Hospital cash\tWaiting period\t3 per year"]) for (const head of [["Cedar Mutual", "Benefit\tDetail\tAmount", "(S$)"], ["Cedar Mutual", "SCHEDULE OF BENEFITS (amounts in S$)", "Benefit\tDetail\tAmount"]])
+  test(`C1 a label cell of its own between the row's label and the figure leaves it out (${head.at(-1) === "(S$)" ? "(S$) line" : "words"}): ${row.replace(/\t/g, " | ")}`, () => hidden(ask([...head, row], row, `S$${row.match(/\t(\d+) per/)![1]}`)));
 test("B1 a plan cell that is a share of salary leaves the whole row out", () => hidden(ask(["Cedar Mutual", "Benefit\tPlan A\tPlan B", "(S$)", "Weekly income\t200 per week\t75% of salary\tNil"], "Weekly income\t200 per week\t75% of salary\tNil", "S$200")));
 
 for (const f of failures) console.error(`FAIL ${f}`);

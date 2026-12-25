@@ -1897,12 +1897,13 @@ function plainAmount(st: ModelStatement, found: Found, household: Household): Am
     // A plan column may print that the plan has no such cover ("Not applicable", "Nil", "-"): the row still holds one cell
     // under each plan. A benefit paid by time ("Weekly income", "Hospital cash", "Daily allowance") may print its figure
     // with the period after it ("500 per week, up to 52 weeks"): the figure before the period is the amount, and what
-    // follows it (a count of weeks) never is.
+    // follows it (a count of weeks) never is. A words-only cell between the label and the figure ("Hospital cash	Days	90
+    // per year") is a label of its own: the row is not a label and its values, and nothing on it is read this way.
     const cells = table ? rows.split("\n").flatMap((line) => {
       const [label, ...parts] = line.split("\t").map((c) => c.trim());
       const none = parts.filter((c) => NO_COVER_CELL.test(c)).length;
       const own = parts.flatMap((c) => (/^\d{1,3}(?:,\d{3})*(?:\.\d{2})?$/.test(c) ? [Number(c.replace(/,/g, ""))] : []));
-      const timed = !own.length && PAID_BY_TIME.test(label ?? "") ? parts.flatMap((c) => { const m = PERIOD_CELL.exec(c); return m ? [Number(m[1].replace(/,/g, ""))] : []; }) : [];
+      const timed = !own.length && PAID_BY_TIME.test(label ?? "") && parts.every((c) => !c || NO_COVER_CELL.test(c) || /\d/.test(c)) ? parts.flatMap((c) => { const m = PERIOD_CELL.exec(c); return m ? [Number(m[1].replace(/,/g, ""))] : []; }) : [];
       const priced = own.length ? own : timed;
       const figured = parts.filter((c) => /\d/.test(c)).length;
       return (priced.length === 1 && (own.length === 1 || figured === 1)) || (columns > 1 && priced.length + none === columns && priced.length === figured) ? priced : [];
