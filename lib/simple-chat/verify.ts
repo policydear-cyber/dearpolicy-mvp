@@ -667,6 +667,22 @@ const SUM_CELL = (() => {
   const sum = String.raw`(?:(?:up\s+to|max(?:imum)?\.?(?:\s+of)?|limit(?:ed\s+to)?|not\s+exceeding)\s+)?(?:\d{1,3}(?:,\d{3})+(?:\.\d{2})?|\d+\.\d{2})(?:\.-|/-)?(?:\s*\(?(?:per|each|every|a|any\s+one|/)\s*(?:policy\s+|insured\s+)?(?:year|annum|person|adult|child|member|life|visit|day|night|week|month|trip|claim|accident|event|incident|illness|injury|disability|admission|lifetime|policy|period)\)?)*`;
   return new RegExp(String.raw`^${sum}(?:\s*(?:,|;|/|and)\s*${sum})*\s*[*\u2020\u2021^#]*$`, "i");
 })();
+/** Whether a subheading says the rows under it are in another currency than the column's heading: "Section B - Malaysia (RM)",
+ * "Part 2 Overseas benefits THB", "Section C - Thai Baht". */
+const subheadingNamesOther = (line: string, code: string) => rowNamesOtherCurrency(line, code) || rowNamesOtherCurrency(`(${titleCode(line)})`, code) || rowNamesOtherCurrency(`(in ${CURRENCY_TAIL.exec(line)?.slice(1).join("").trim() ?? ""})`, code);
+/** A row whose figure counts or describes, even in a column headed in a currency: a thing by its size, type or date, always;
+ * people, vehicles or rooms by a small bare number ("Children	3", never "Children	5,000"); a share by a figure up to 100. */
+const DESCRIBES = /\b(?:type|capacity|mileage|date|birth|built|size|area|territory|zone|duration|term|instal?lments?|frequency|weight|height|floors|items|horsepower|copies|pages?)\s*$/i;
+const COUNTED = /^(?:(?:total|insured|covered|eligible|named|additional)\s+)*(?:children|child|depend[ae]nts?|persons?|people|members?|lives|adults?|spouses?|employees?|workers?|students?|drivers?|passengers?|vehicles?|cars?|rooms?|bedrooms?|beds?|seats?|pets?|claims?|trips?|properties)(?:\s+(?:insured|covered|allowed))?$/i;
+const HEADCOUNT = /^(?:(?:total|insured|covered|eligible)\s+)*(?:members?|lives|employees|workers|staff|headcount)(?:\s+(?:insured|covered))?$/i;
+const A_SHARE = /\b(?:reimburse(?:ment|d)|share|percent(?:age)?|loading|discount|bonus|co-?\s?(?:pay(?:ment)?|insurance))\b/i;
+function rowCountsOrDescribes(label: string, printed: string, value: number): boolean {
+  if (DESCRIBES.test(label) || HEADCOUNT.test(label)) return true;
+  if (!/^[1-9]\d*$/.test(printed)) return false;
+  // A bare year, or a bare figure under 20, is a sum only beside a cost or cover known by name ("Consultation fee	15").
+  const unproven = (value < 20 || /^(?:19|20)\d\d$/.test(printed)) && ![BARE_COST, BARE_SUM_INSURED, BARE_COVER].some((sum) => sum.test(label));
+  return unproven || (value < 1000 && COUNTED.test(label)) || (value <= 100 && A_SHARE.test(label));
+}
 /** The currency of the column a figure stands in, where the table's own heading names it: "Benefit	Sum insured (S$)" over
  * "Accidental death	200,000". Such a table's amounts were left out unless the page said its currency once more (chat loop
  * probe, 25 Dec). The figure is a cell of its own; the row has as many cells as the heading; the heading names no rate, unit
@@ -676,14 +692,18 @@ function headedColumnCurrency(pageText: string, start: number, row: string, valu
   if (row.includes("\n") || SAID_SCALE.test(pageText)) return null;
   const cells = row.split("\t").map((c) => c.trim());
   const at = cells.findIndex((c, i) => i > 0 && ((/^(?:\d{1,3}(?:,\d{3})+|[1-9]\d*|0)(?:\.\d{2})?$/.test(c) && sameValue(Number(c.replace(/,/g, "")), value)) || (SUM_CELL.test(c) && plainAmountsIn(c).some((n) => sameValue(n, value)))));
-  if (at < 0 || IDENTIFIES.test(cells[0])) return null;
+  if (at < 0 || IDENTIFIES.test(cells[0]) || rowCountsOrDescribes(cells[0], cells[at], value)) return null;
   const lines = pageText.slice(0, start).split("\n").slice(0, -1);
+  // "All overseas benefits are in RM.": which rows a sentence means isn't settled here, so the column doesn't answer for them.
+  const saidIn = (code: string) => pageText.split("\n").some((l) => !l.includes("\t") && /\b(?:benefits?|limits?|amounts?|figures?|sums?|covers?|payable|paid)\b.*\bin\s/i.test(l) && rowNamesOtherCurrency(l, code));
   let unit: string | null = null;
+  const crossed: string[] = [];
   for (let i = lines.length - 1; i >= 0; i--) {
     if (!lines[i].trim()) continue;
     const above = lines[i].split("\t").map((c) => c.trim());
     if (above.length < 2) {
       if (unit || lines[i].length > 60 || !COVER_SUBHEADING.test(lines[i].trim()) || NOT_THE_SUM.test(lines[i])) return null;
+      crossed.push(lines[i].trim());
       continue;
     }
     const values = above.slice(1).filter(Boolean);
@@ -698,6 +718,7 @@ function headedColumnCurrency(pageText: string, start: number, row: string, valu
     if (unit ? Boolean(named) && named!.code !== unit : !named) return null;
     const code = unit ?? named!.code;
     const twin = above.some((c, j) => j !== at && j > 0 && numbersIn(cells[j]).some((n) => sameValue(n, value)) && (unit ? false : columnCurrency(c)?.code !== code || NOT_THE_SUM.test((columnCurrency(c)?.head ?? c).replace(SAID_APPLIES, " "))));
+    if (saidIn(code) || crossed.some((l) => subheadingNamesOther(l, code))) return null;
     return twin || NOT_THE_SUM.test(head.replace(SAID_APPLIES, " ")) ? null : code;
   }
   return null;
@@ -716,7 +737,16 @@ function notedCurrency(pageText: string, start: number): string | null {
     const named = m && columnCurrency(m[1]);
     if (named && !named.head) noted.add(named.code);
   }
-  if (noted.size) return noted.size === 1 ? settled([...noted][0]) : null;
+  if (noted.size) {
+    // The sentence is about amounts: never a table headed only by counts ("Members	Count", "Fund	Units held").
+    for (let j = at - 1; j >= 0 && lines[j].includes("\t"); j--) {
+      const heads = lines[j].split("\t").slice(1).map((c) => c.trim()).filter(Boolean);
+      if (!heads.length || heads.some((c) => SAID_VALUE_CELL.test(c) || WORDS_VALUE.test(c))) continue;
+      if (heads.every((c) => NOT_THE_SUM.test(c.replace(SAID_APPLIES, " ")) || /\b(?:count|quantity|qty|held)\b/i.test(c))) return null;
+      break;
+    }
+    return noted.size === 1 ? settled([...noted][0]) : null;
+  }
   // The title: a short line in brackets straight above the table's heading row, past rows of the table alone.
   let i = at - 1;
   while (i >= 0 && lines[i].includes("\t")) {

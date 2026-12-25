@@ -169,6 +169,15 @@ for (const note of ["All figures are in units of S$1,000.", "Figures in thousand
 test("a mark in another currency under a S$ column", () => hidden(ask([J, "Benefit\tLimit (S$)", "Emergency care*\t5,000", "* in RM"], "Emergency care*\t5,000", "S$5,000")));
 test("the same number with a unit elsewhere", () => hidden(ask([J, "Benefit\tLimit (S$)", "Excess\t14", "The excess is the first 14 days."], "Excess\t14", "S$14")));
 
+// A subheading in another currency, a figure that counts or describes, and a sentence over a table of counts (Critic, PR 1506).
+for (const sub of ["Section B - Malaysia (RM)", "Section B: Overseas benefits in RM", "Section B - Thailand THB", "Part 2 Overseas (US$)", "Section B - Thai Baht"]) test(`under a S$ column, a section "${sub}" is not S$`, () => hidden(column("Benefit\tLimit (S$)", ROW, "S$5,000", [sub])));
+for (const note of ["All overseas benefits are in RM.", "The limits for surgery are in RM."]) test(`under a S$ column, "${note}" under the table`, () => hidden(ask([J, "Benefit\tLimit (S$)", ROW, note], ROW, "S$5,000")));
+test("under a S$ column, a section in S$", () => shown(column("Benefit\tLimit (S$)", ROW, "S$5,000", ["Section B - Singapore (S$)"]), "S$5,000"));
+for (const row of ["Children\t3", "Dependants\t2", "Insured persons\t2", "Members\t1,200", "Vehicles\t2", "Beds\t4", "Room type\t2", "Territory\t3", "Seating capacity\t7", "Engine capacity\t1,600", "Mileage\t15,000", "Issue date\t2019", "Date of birth\t1980", "Reimbursement\t80", "Share of bill\t80", "Percentage payable\t100", "Loading\t25", "Instalments\t12", "Height\t170", "Helmets\t2"])
+  test(`under a S$ column, counts or describes: ${row.replace("\t", " | ")}`, () => hidden(column("Benefit\tLimit (S$)", row, `S$${row.split("\t")[1]}`)));
+for (const [row, amount] of [["Children\t5,000", "S$5,000"], ["Passengers\t100,000", "S$100,000"], ["Medical reimbursement\t5,000", "S$5,000"], ["Sum insured\t2000", "S$2,000"], ["Ambulance\t100", "S$100"], ["Consultation\t50", "S$50"], ["Consultation fee\t15", "S$15"]] as const) test(`under a S$ column, still a sum: ${row.replace("\t", " | ")}`, () => shown(column("Benefit\tLimit (S$)", row, amount), amount));
+for (const [head, row, amount] of [["Members\tCount", "Staff\t1,200", "S$1,200"], ["Fund\tUnits held", "Equity fund\t1,234.50", "S$1,234.50"]] as const) test(`"All amounts are in S$." is not about ${head.replace("\t", " | ")}`, () => hidden(ask([J, "Benefit\tSum insured", "Funeral expenses\t8,000", "All amounts are in S$.", head, row], row, amount)));
+
 // The currency in the table's title, or in one sentence about all the page's amounts, by its sign or its code.
 const TABLE = ["Benefit\tSum insured", "Funeral expenses\t8,000", ROW];
 for (const [c, amount] of [["S$", "S$5,000"], ["SGD", "S$5,000"], ["RM", "RM5,000"], ["US$", "US$5,000"]] as const) {
