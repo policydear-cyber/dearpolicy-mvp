@@ -16,17 +16,19 @@ import { notFullyRead, notFullyReadNote } from "@/lib/policies/not-fully-read";
 import { formatMoney } from "@/lib/format/currency";
 import { coverVerdict, provenLine } from "@/lib/coverage/cover-verdict";
 import { heldLines } from "@/lib/coverage/held-line";
+import { withoutDocuments } from "@/lib/coverage/ended-cover";
+import { notRenewedDocumentIds } from "@/lib/policies/policy-dates-load";
 
 export const runtime="nodejs";
 export const ROUTE_AUTH = "household-member" as const;
 /** The person's benefit-table rows for this category, each with the figure and page its document prints: the same rows
  * the Family page and the chat use. Empty where the benefit table is off or names nothing for the category. */
-async function tableRows(accountId:string,member:string,category:string,seen:{documents:{id:string;state:string}[];kind?:KindEntry|null;lineGone?:(documentId:string,amount:number|null,currency:string|null,evidence?:string|null)=>boolean}={documents:[]}){
+async function tableRows(accountId:string,member:string,category:string,gone:ReadonlySet<string>,seen:{documents:{id:string;state:string}[];kind?:KindEntry|null;lineGone?:(documentId:string,amount:number|null,currency:string|null,evidence?:string|null)=>boolean}={documents:[]}){
   try{
     const { benefitTableLive,appDb }=await import("@/lib/benefit-table/app");
     if(!(await benefitTableLive(accountId)))return [];
     const { tableFor }=await import("@/lib/benefit-table/service");
-    const { table,documents }=await tableFor(appDb,accountId);seen.documents=documents;const person=table.people.find(p=>p.id===member);
+    const { table,documents }=await tableFor(appDb,accountId);seen.documents=documents;const found=table.people.find(p=>p.id===member),person=found&&withoutDocuments(found,gone);
     // The whole-policy kind (travel, savings, investment) by the rule Home uses, so both pages say the same.
     seen.kind=personKinds(person?.covers??[],person?.rows??[]).get(category)??null;
     // Home's rule for a schedule line of cover its table marks not in force (lineNotInForce), so this page lists the same.
@@ -53,12 +55,16 @@ export async function GET(request:NextRequest){
   const seen:{documents:{id:string;state:string}[];kind?:KindEntry|null;lineGone?:(documentId:string,amount:number|null,currency:string|null,evidence?:string|null)=>boolean}={documents:[]};
   // Read before the transaction below: it uses the pool, and a request must never hold one connection while it waits for
   // another (five at once froze the server; TE2, 25 Dec).
-  const table=await tableRows(accountId,member,category,seen);
+  // A policy the household did not renew, or the insurer's own page says was surrendered, cancelled, lapsed or ended, is no
+  // current cover here either: Home left it out while this page still said "Covered" with its sum.
+  const gone=await notRenewedDocumentIds(accountId,member).catch(()=>new Set<string>());
+  const table=await tableRows(accountId,member,category,gone,seen);
   const payload = await createUserSupabaseClient(ctx.userId, async (client) => {
     const memberRow=await client.query<{display_name:string}>(`SELECT display_name FROM family_members WHERE id=$1 AND account_id=$2 AND ${activePredicate()}`,[member,accountId]);if(!memberRow.rows[0])return null;
     const confirmed=await client.query(`SELECT pc.id,pc.amount::text,pc.currency,pc.product_name AS coverage_product_name,pc.notes,pc.source_page,pc.evidence_text,pc.evidence_verified,pc.confirmed,p.id AS policy_id,p.insurer,p.product_name,p.policy_number,p.group_policy_number,p.document_role,p.document_authority_label,p.effective_date::text,p.original_filename FROM policy_coverages pc JOIN policies p ON p.id=pc.policy_id AND ${activePredicate("p")} AND ${trustedPolicyStatePredicate("p")} WHERE pc.account_id=$1 AND pc.family_member_id=$2 AND pc.category=$3 ORDER BY pc.confirmed DESC,pc.evidence_verified DESC,p.document_authority DESC,p.effective_date DESC NULLS LAST,p.created_at DESC`,[accountId,member,category]);
     const reference=await client.query(`SELECT prc.id,prc.product_name,prc.notes,prc.source_page,p.id AS policy_id,p.insurer,p.product_name AS document_product,p.policy_number,p.group_policy_number,p.document_role,p.original_filename FROM policy_reference_coverages prc JOIN policies p ON p.id=prc.policy_id AND ${activePredicate("p")} AND ${trustedPolicyStatePredicate("p")} JOIN policy_members pm ON pm.policy_id=p.id AND pm.account_id=p.account_id WHERE prc.account_id=$1 AND pm.family_member_id=$2 AND prc.category=$3 ORDER BY p.document_authority DESC,p.created_at DESC`,[accountId,member,category]);
     const owned=await client.query<{id:string;category:string;amount:string|null;currency:string|null;coverage_product_name:string|null;source_page:number|null;evidence_text:string|null;policy_id:string;insurer:string|null;policy_name:string|null;policy_number:string|null;group_policy_number:string|null;document_role:string|null;original_filename:string}>(`SELECT pc.id,pc.category,pc.amount::text,pc.currency,pc.product_name AS coverage_product_name,pc.source_page,pc.evidence_text,p.id AS policy_id,p.insurer,p.product_name AS policy_name,p.policy_number,p.group_policy_number,p.document_role,p.original_filename FROM policy_coverages pc JOIN policies p ON p.id=pc.policy_id AND ${activePredicate("p")} AND ${trustedPolicyStatePredicate("p")} WHERE pc.account_id=$1 AND pc.family_member_id=$2 AND pc.confirmed=true AND pc.evidence_verified=true`,[accountId,member]);
+    if(gone.size){confirmed.rows=confirmed.rows.filter(r=>!gone.has(String(r.policy_id)));owned.rows=owned.rows.filter(r=>!gone.has(r.policy_id));}
     // A line whose own label names a premium, waiver, fund or surrender value or the person's own share is no benefit sum
     // (lib/coverage/benefit-sum-line.ts): it is not this cover's amount, nor the owner a wording is read for. A cover whose
     // figure may be a waived premium or a value stays, with no figure.

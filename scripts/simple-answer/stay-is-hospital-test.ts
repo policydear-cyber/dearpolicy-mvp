@@ -53,10 +53,10 @@ test("a stay elsewhere stays out when the conversation named the hospital earlie
 // Another person's stay is never worked out on this person's card.
 test("a son's stay is not worked out on the asker's own card", () => rateOnly(ask(["My son was in hospital for 5 days. What is my hospital cash?"], { stayDays: 5 })));
 test("the same with no length from the model", () => rateOnly(ask(["My son was admitted for 5 days. What is my hospital cash?"])));
-for (const q of ["I was in hospital for 5 days with Leo.", "I was in hospital for 5 days to be with Leo.", "I spent 5 days in hospital with him.", "I was a carer in hospital for 5 days."])
+for (const q of ["I was in hospital for 5 days with Leo.", "I was in hospital for 5 days to be with Leo.", "I spent 5 days in hospital with him.", "I was a carer in hospital for 5 days.", "I was in the hospital ward with him for 5 days.", "I stayed in the hospital room with Leo for 5 days.", "I stayed in the ward with my son for 5 days."])
   test(`beside another member: ${q}`, () => rateOnly(ask([q], { stayDays: 5, members: [MIRA, LEO] })));
 test("a stay with my son is his on his own card", () => assert.ok(ask(["I was in hospital for 5 days with my son."], { stayDays: 5, person: LEO, members: [MIRA, LEO] }).cards.length > 1));
-for (const q of ["I was warded for 5 days together with Leo.", "I was in hospital for 5 days sharing a ward with Leo."]) test(`both were in hospital: ${q}`, () => assert.ok(ask([q], { stayDays: 5, members: [MIRA, LEO] }).cards.length > 1, q));
+for (const q of ["I was warded for 5 days together with Leo.", "I was in hospital for 5 days sharing a ward with Leo.", "I was in hospital for 5 days in the same room with Leo."]) test(`both were in hospital: ${q}`, () => assert.ok(ask([q], { stayDays: 5, members: [MIRA, LEO] }).cards.length > 1, q));
 test("Leo by the bed is not Leo in it", () => assert.ok(ask(["I was in hospital for 5 days with Leo by my side."], { stayDays: 5, members: [MIRA, LEO] }).cards.length > 1));
 // A carer's stay, or that of someone outside the household, was worked out on the asker's own card.
 for (const q of [

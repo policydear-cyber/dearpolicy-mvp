@@ -64,6 +64,17 @@ jobs:
         run: node --import tsx scripts/topology/apply-schema.ts
       - name: Seed one synthetic household with three synthetic documents and queued jobs
         run: node --import tsx scripts/topology/seed.ts
+      # The test job has no database, so every suite with a database part skipped it there. Run here, in a database of their
+      # own, because this job already has PostgreSQL. Fails if any of them still skips.
+      - name: Test suites with a database part (disposable database of their own)
+        env:
+          DATABASE_URL: postgresql://dearpolicy:dearpolicy@localhost:5432/db_suites
+          DATABASE_SSL: "off"
+          DEARPOLICY_LOCAL_PRODUCTION_PROOF: ""
+        run: |
+          PGPASSWORD=dearpolicy psql -h localhost -U dearpolicy -d dearpolicy -c "CREATE DATABASE db_suites"
+          npm run -s db:setup
+          npm run -s ci:db-suites
       - name: Production build
         run: npm run build
       - name: Generate a synthetic, run-scoped CRON_SECRET (never a real one)

@@ -21,6 +21,7 @@
 import { looksScanned } from "@/lib/chat/scanned-text";
 import { createHash } from "node:crypto";
 import { FIGURE_END, NO_SCALE_AFTER, PRINTED_FIGURE, groupsInLakhs, printedNumber } from "@/lib/format/printed-number";
+import { runAdditive } from "@/lib/db/additive-schema";
 import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 
@@ -59,28 +60,30 @@ export async function ensureEvidenceSchema() {
     try {
       const exists = (await query<{ t: string | null }>("SELECT to_regclass($1)::text AS t", ["public." + table])).rows[0]?.t;
       if (!exists) continue;
+      const columns: string[] = [];
       if (table === "policies") {
-        await query("ALTER TABLE policies ADD COLUMN IF NOT EXISTS document_date date");
-        await query("ALTER TABLE policies ADD COLUMN IF NOT EXISTS reading_cache jsonb");
+        columns.push("ALTER TABLE policies ADD COLUMN IF NOT EXISTS document_date date");
+        columns.push("ALTER TABLE policies ADD COLUMN IF NOT EXISTS reading_cache jsonb");
       } else if (table === "policy_members") {
-        await query("ALTER TABLE policy_members ADD COLUMN IF NOT EXISTS benefit_tier text");
+        columns.push("ALTER TABLE policy_members ADD COLUMN IF NOT EXISTS benefit_tier text");
       } else if (table === "policy_pages") {
-        await query("ALTER TABLE policy_pages ADD COLUMN IF NOT EXISTS extraction_method text");
+        columns.push("ALTER TABLE policy_pages ADD COLUMN IF NOT EXISTS extraction_method text");
       } else {
-        await query(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS source_text_start integer`);
-        await query(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS source_text_end integer`);
-        await query(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS extraction_method text`);
-        await query(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS passage_verified boolean`);
-        await query(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS conflict_note text`);
-        await query(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS amended_by_policy_id uuid`);
-        await query(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS amendment_note text`);
+        columns.push(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS source_text_start integer`);
+        columns.push(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS source_text_end integer`);
+        columns.push(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS extraction_method text`);
+        columns.push(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS passage_verified boolean`);
+        columns.push(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS conflict_note text`);
+        columns.push(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS amended_by_policy_id uuid`);
+        columns.push(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS amendment_note text`);
         // Round 5: the plan tier / person class a table value applies to, what
         // kind of schedule row it is, and the more authoritative document that
         // states the identical row (this copy is then not shown twice).
-        await query(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS tier text`);
-        await query(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS row_kind text`);
-        await query(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS duplicate_of_policy_id uuid`);
+        columns.push(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS tier text`);
+        columns.push(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS row_kind text`);
+        columns.push(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS duplicate_of_policy_id uuid`);
       }
+      await runAdditive({ query }, columns);
       ensured.add(table);
     } catch (error) {
       console.warn("evidence schema for " + table + " not applied:", error instanceof Error ? error.message : error);

@@ -10,6 +10,7 @@
  * offered are that table's own column headings ("Plan A", "Child",
  * "Dependants"); otherwise the relationship tiers (Employee / Spouse / Child).
  */
+import { runAdditive } from "@/lib/db/additive-schema";
 import { query } from "@/lib/db/client";
 import { baseLabel, pickMemberTier } from "@/lib/policies/member-tiers";
 
@@ -17,8 +18,7 @@ type TierGlobals = typeof globalThis & { __dearpolicyPolicyMemberTier?: Promise<
 
 export function ensurePolicyMemberTierSchema(): Promise<void> {
   const state = globalThis as TierGlobals;
-  state.__dearpolicyPolicyMemberTier ??= query(`ALTER TABLE policy_members ADD COLUMN IF NOT EXISTS benefit_tier text`)
-    .then(() => undefined)
+  state.__dearpolicyPolicyMemberTier ??= runAdditive({ query }, [`ALTER TABLE policy_members ADD COLUMN IF NOT EXISTS benefit_tier text`])
     .catch((error) => { state.__dearpolicyPolicyMemberTier = undefined; throw error; });
   return state.__dearpolicyPolicyMemberTier;
 }
