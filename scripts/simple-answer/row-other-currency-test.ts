@@ -66,6 +66,19 @@ test("with no currency declared, a row that names another currency is not given 
   assert.ok(!r.cards.some((c) => /S\$|RM/.test(c)), JSON.stringify(r));
 });
 
+// A code or a currency's name that is part of the cover's own name is not the row's currency (Test engineer, PR 1406).
+const NAMES: [string, string][] = [["CAD benefit\t50,000", "S$50,000"], ["Coronary artery disease (CAD)\t50,000", "S$50,000"], ["Cancer, CAD and stroke benefit\t30,000", "S$30,000"], ["CHF benefit\t50,000", "S$50,000"],
+  ["Congestive heart failure (CHF)\t50,000", "S$50,000"], ["ICU (CHF patients)\t7,000", "S$7,000"], ["AED (defibrillator) purchase\t2,000", "S$2,000"], ["INR monitoring\t1,500", "S$1,500"], ["PHP rider benefit\t10,000", "S$10,000"],
+  ["RM rider\t10,000", "S$10,000"], ["Room (RM) and board\t3,500", "S$3,500"], ["Top dollar plan benefit\t1,000", "S$1,000"], ["Loss of sterling silverware\t5,000", "S$5,000"], ["Yen Ling Clinic panel limit\t1,000", "S$1,000"],
+  ["Won Clinic panel benefit\t1,000", "S$1,000"], ["Franc family benefit\t5,000", "S$5,000"]];
+const UNITS: [string, string][] = [["Limit CAD\t5,000", "S$5,000"], ["Limit (CAD)\t5,000", "S$5,000"], ["Limit in CAD\t5,000", "S$5,000"], ["Limit\tCAD\t5,000", "S$5,000"], ["Limit\t5,000 CAD", "S$5,000"], ["Limit\tCAD 5,000", "S$5,000"],
+  ["Overseas treatment (RM)\t5,000", "S$5,000"], ["Benefit (in THB)\t5,000", "S$5,000"], ["Limit yen\t500,000", "S$500,000"], ["Limit (yen)\t500,000", "S$500,000"], ["Limit in francs\t5,000", "S$5,000"], ["Limit\t5,000 Swiss francs", "S$5,000"],
+  ["Limit in sterling\t5,000", "S$5,000"], ["Limit\t5,000 won", "S$5,000"], ["Cover (CHF)\t50,000", "S$50,000"], ["Weekly income\t500 per week, RM", "S$500"], ["Limit\t5,000 per trip (CAD)", "S$5,000"], ["Limit 5,000 per trip, CAD", "S$5,000"], ["Limit in CAD per trip\t5,000", "S$5,000"], ["Benefit payable in yen each year\t500,000", "S$500,000"]];
+for (const [name, head] of HEADS.slice(0, 2)) {
+  for (const [row, amount] of NAMES) test(`under ${name}, a code or currency word in the cover's own name is not its currency: ${row.replace(/\t/g, " | ")}`, () => shown(ask([...head, row, "Accidental death\t80,000"], row, amount), amount));
+  for (const [row, amount] of UNITS) test(`under ${name}, the same code or word as the row's unit is another currency: ${row.replace(/\t/g, " | ")}`, () => hidden(ask([...head, "Accidental death\t80,000", row], row, amount)));
+}
+
 for (const f of failures) console.error(`FAIL ${f}`);
 console.log(`row-other-currency: ${passed} passed, ${failures.length} failed`);
 if (failures.length) process.exit(1);

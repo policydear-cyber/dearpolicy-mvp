@@ -104,6 +104,27 @@ for (const q of ["My husband drove me to hospital and I stayed 5 days", "My wife
 test("a relative nearer the length than \"I\" takes it", () => rateOnly(ask(["I think my son was in hospital for 5 days"], { stayDays: 5 })));
 test("a length taken back and the right one given", () => worked(ask(["I was not in hospital for 5 days, it was 7 days"], { stayDays: 7 }), "S$1,050", 7));
 
+// ---- Test engineer, PR 1406
+for (const q of ["I was hospitalised and then on MC for 5 days.", "I was warded overnight and took leave for 5 days.", "I was admitted and was given MC for 5 days.", "I was admitted then rested at home for 5 days.",
+  "I was admitted overnight and then quarantined for 5 days.", "I was warded and my husband took leave for 5 days.", "I was warded and the bill came in for 5 days of physiotherapy", "I stayed in bed at home for 5 days.",
+  "I was hospitalised once and off work for 5 days.", "I was admitted for tests and given MC for 5 days.", "My confinement lasted 5 days. Can I claim hospital cash?", "My confinement was 5 days after the birth.",
+  "Our stay was 5 days. What does my hospital cash pay per day?", "His stay was 5 days. What is my hospital cash?", "I was in hospital for less than 5 days.", "I was in hospital for almost 5 days.",
+  "I was in hospital for not more than 5 days.", "I was never in hospital for more than 5 days.", "I wasn't in hospital for 5 days, it was 3.", "I was not in hospital for 5 days, it was 7 days."])
+  for (const stayDays of [5, null]) test(`days of leave, rest, home confinement, another's stay or no clear length are not a hospital stay (model ${stayDays}): ${q}`, () => rateOnly(ask([q], { stayDays })));
+for (const q of ["I was on MC for 5 days.", "I rested 5 days.", "I missed work for 5 days in total.", "Then I was quarantined for 5 days.", "My flight was delayed 5 days."]) {
+  test(`later days of something else are not the stay: ${q}`, () => rateOnly(ask([q, "I was in hospital for 12 days. How much?"], { stayDays: 5 })));
+  test(`and the stay given earlier is still worked out: ${q}`, () => worked(ask([q, "I was in hospital for 12 days. How much?"], { stayDays: 12 }), "S$1,800", 12));
+}
+for (const q of ["I was in hospital 5 days after a fall.", "in hospital 5 days after a fall", "I stayed 5 days with pneumonia. How much?", "I stayed 5 days in a B1 ward. How much?", "I was warded in a B1 ward for 5 days",
+  "I gave birth to my daughter and stayed in hospital for 5 days. How much?", "I stayed in hospital with my newborn daughter for 5 days.", "I was an inpatient for 5 days. How much?", "My hospital confinement lasted 5 days."])
+  test(`a hospital stay said plainly is worked out: ${q}`, () => worked(ask([q], { stayDays: 5 }), "S$750", 5));
+for (const q of ["It was 5 days in a private hospital in KL.", "5 days at Gleneagles.", "5 days at Gleneagles Hospital.", "I stayed 5 days after my doctor's visit."])
+  test(`a reply after a message about the stay gives its length: ${q}`, () => worked(ask([q, "I was hospitalised last week. How much?"], { stayDays: 5 }), "S$750", 5));
+for (const q of ["I was in hospital almost 5 days.", "I stayed nearly 5 days in hospital.", "I was hospitalised at least 5 days.", "I stayed in bed for 5 days with flu."])
+  test(`no clear length of a hospital stay: ${q}`, () => rateOnly(ask([q], { stayDays: 5 })));
+test("two lengths in one message leave the stay unclear", () => { for (const stayDays of [3, 5]) rateOnly(ask(["I was hospitalised for 3 days then 5 days in a community hospital. How much?"], { stayDays })); });
+test("\"not 5 days, only 3 days\" gives 3", () => worked(ask(["I was not in hospital for 5 days, only 3 days. How much?"], { stayDays: 3 }), "S$450", 3));
+
 for (const f of failures) console.error(`FAIL ${f}`);
 console.log(`stay-is-hospital: ${passed} passed, ${failures.length} failed`);
 if (failures.length) process.exit(1);

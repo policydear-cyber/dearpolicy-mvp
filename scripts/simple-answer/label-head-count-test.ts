@@ -56,6 +56,13 @@ test("a schedule line of fields: the figure's own field decides, not the fields 
 });
 test("the same line's count field is left out", () => { const line = "Sum Assured: 100,000.00  Benefit Days: 90.00"; hidden(ask(["Cedar Mutual", "Currency: SGD", "POLICY SCHEDULE", line], line, "S$90")); });
 
+// Words that say when or for whom a sum applies are not its unit (Test engineer, PR 1406: each was newly hidden).
+for (const [row, amount] of [["Total premium this year\t1,200.00", "S$1,200"], ["Premium due this year\t1,200.00", "S$1,200"], ["Premium year 1\t1,200.00", "S$1,200"], ["Benefit during waiting period\t1,000", "S$1,000"],
+  ["Juvenile benefit below age 5\t20,000", "S$20,000"]])
+  for (const head of [["(S$)"], ["Currency: SGD"]]) test(`a sum with a time or age after its money word is shown under ${head[0]}: ${row.replace("\t", " | ")}`, () => shown(ask(["Cedar Mutual", ...head, "Benefit\tAmount", row], row, amount), amount));
+for (const row of ["Benefit payout years\t10", "Premium term years\t20", "Benefit period\t24", "Benefit age\t85"])
+  test(`a count after the money word is still left out: ${row.replace("\t", " | ")}`, () => hidden(ask(["Cedar Mutual", "(S$)", "Benefit\tAmount", row], row, `S$${row.match(/\t(\d+)/)![1]}`)));
+
 for (const f of failures) console.error(`FAIL ${f}`);
 console.log(`label-head-count: ${passed} passed, ${failures.length} failed`);
 if (failures.length) process.exit(1);

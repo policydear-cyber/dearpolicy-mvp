@@ -43,7 +43,7 @@ const SAID: [string[], number, string][] = [
 ];
 for (const [written, days, total] of SAID) for (const given of [true, false]) test(`read (${given ? "length from the model" : "no length from the model"}): ${written[0]}`, () => worked(ask(written, { stayDays: given ? days : null }), total, days));
 
-for (const q of ["I was discharged after 5 days during my holiday in Bali.", "My admission was 5 days, on a trip to Penang.", "The confinement lasted 5 days while I was on holiday."])
+for (const q of ["I was discharged after 5 days during my holiday in Bali.", "My admission was 5 days, on a trip to Penang.", "The hospital confinement lasted 5 days while I was on holiday."])
   test(`a stay in hospital on a trip is still read: ${q}`, () => worked(ask([q], { stayDays: 5 }), "S$750", 5));
 const NOT_SAID: [string[], number][] = [
   [["My stay was 5 days in Bali. What is my hospital cash?"], 5], [["My hotel stay was 5 days. What is my hospital cash?"], 5], [["My admission was 5 days ago"], 5],
@@ -73,6 +73,11 @@ test("weeks said by when ask nothing", () => assert.deepEqual(ask(["I was in hos
 test("weeks of something else ask nothing", () => assert.deepEqual(ask(["I was off work for two weeks. What does my hospital cash pay per day?"]).questions, []));
 test("nights win over weeks in one message", () => assert.deepEqual(ask(["I was in hospital for 5 nights two weeks ago"]).questions, [NIGHTS_QUESTION]));
 test("read alone: weeks", () => { assert.equal(stayWeeksSaid(["I was hospitalised for a week"]), 1); assert.equal(stayWeeksSaid(["I stayed in hospital two weeks"]), 2); assert.equal(stayWeeksSaid(["I was in hospital for 5 days last week"]), null); });
+
+test("a follow-up in weeks after a stay worked out in days asks nothing beside the working (Test engineer, PR 1406)", () => {
+  const r = ask(["And what about 2 weeks in hospital?", "I was in hospital for 5 days. How much?"], { stayDays: 5 });
+  assert.deepEqual(r.questions, [], r.all);
+});
 
 for (const f of failures) console.error(`FAIL ${f}`);
 console.log(`stay-said-ways: ${passed} passed, ${failures.length} failed`);
