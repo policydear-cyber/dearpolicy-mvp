@@ -268,6 +268,12 @@ export async function loadPolicyDates(accountId: string, memberId: string | null
 export async function notRenewedDocumentIds(accountId: string, memberId: string): Promise<Set<string>> {
   return (await endedDocuments(accountId, memberId)).ids;
 }
+/** notRenewedDocumentIds for everyone in the household it may name any for: two queries when nothing has ended. */
+export async function notRenewedByPerson(accountId: string): Promise<Map<string, Set<string>>> {
+  const out = new Map<string, Set<string>>();
+  for (const id of new Set([...(await notRenewedRows(accountId)).map((r) => r.family_member_id), ...await printedEndMembers(accountId)])) out.set(id, await notRenewedDocumentIds(accountId, id));
+  return out;
+}
 /** notRenewedDocumentIds, and which of those documents belong to a policy the insurer printed was cancelled: Premiums
  * says why its premium is left out, never "no premium could be confirmed" (TE2 on PR 1311). */
 export async function endedDocuments(accountId: string, memberId: string): Promise<{ ids: Set<string>; cancelled: Set<string>; surrendered?: Set<string>; lapsed?: Set<string>; matured?: Set<string>; ended?: Set<string> }> {

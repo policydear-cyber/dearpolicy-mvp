@@ -14,6 +14,7 @@ import { premiumHowOften, sharedPolicyPremiums } from "@/lib/benefit-table/polic
 import { earlierScheduleLine } from "@/lib/benefit-table/earlier-schedule";
 import { benefitNames, bySection, hidesNoSumLine, keyBenefits, money, noSumText, shortFigure, splitRowDetail, type SummaryRow } from "@/lib/benefit-table/headline";
 import { rowsForCover } from "@/lib/benefit-table/cover-rows";
+import { withoutDocuments } from "@/lib/coverage/ended-cover";
 import { waitingNote } from "@/lib/benefit-table/waiting-note";
 import { sharedCoverText } from "@/lib/benefit-table/shared-cover";
 import { repeatedCards } from "@/lib/benefit-table/repeat-card";
@@ -46,7 +47,11 @@ type Person={id:string;name:string;covers:Cover[];rows:Row[];
   /** The person's schedule lines (what Home's tiles count), from GET /api/benefit-table. Optional: an older server sends none. */
   scheduleLines?:{policyId:string;category:string}[];
   /** The names of this person's documents still being read (GET /api/benefit-table). Optional: an older server sends none. */
-  reading?:string[]};
+  reading?:string[];
+  /** Documents of theirs whose policy Home no longer counts (GET /api/benefit-table). Optional: an older server sends none. */
+  ended?:string[];
+  /** The policies those covers were on, for the one line that says why they aren't listed (inForceOnly). */
+  endedNames?:string[]};
 type Other={person:string;product:string;cover:string;plan:string|null;source:Source};
 /** A document's card on Documents. */
 const docHref=(source:Source|null|undefined)=>source?.documentId?`/policies#doc-${encodeURIComponent(source.documentId)}`:"/policies";
@@ -229,6 +234,16 @@ function FigureChecks({checks,reload}:{checks:FigureCheck[];reload?:()=>Promise<
  * only when nothing they may already have uploaded is on its way here: no document of the household is still being read,
  * stalled, on hold or not yet read into this table, and Home counts no schedule line of theirs (Critic #359 M1, the same
  * rule as the page's empty state). */
+/** The person's covers without those of policies that are no longer in force (surrendered, cancelled, lapsed, not renewed),
+ * as Home and the cover pages leave them out, with the names of the policies left out. */
+export function inForceOnly(person:Person):Person{
+  if(!person.ended?.length)return person;
+  const gone=new Set(person.ended),kept=withoutDocuments(person,gone),still=new Set(kept.covers.map(c=>c.coverKey));
+  const left=person.covers.filter(c=>gone.has(c.source.documentId)&&!still.has(c.coverKey)),own=left.filter(c=>!c.riderOf);
+  return {...kept,endedNames:[...new Set((own.length?own:left).map(coverName))]};
+}
+const EndedLine=({names}:{names?:string[]})=>names?.length?<p className="muted cov-reading" data-testid="table-person-ended">No longer in force, so not listed: {namedList(names)??plural(names.length,"policy","policies")}.</p>:null;
+
 function NoCoverShown({person,pending}:{person:Person;pending:boolean}){
   const askUpload=!pending&&!person.scheduleLines?.length;
   // Uploading is the household owner's (components/household-role): a confirmed member is told who can, never to do it.
@@ -238,6 +253,11 @@ function NoCoverShown({person,pending}:{person:Person;pending:boolean}){
   if(reading)return <section className="cov-person" id={`person-${person.id}`} data-testid="table-person">
     <div className="cov-person-head"><h2>{person.name}</h2></div>
     <p className="muted cov-reading" data-testid="table-person-reading">{reading}</p>
+  </section>;
+  if(person.endedNames?.length)return <section className="cov-person" id={`person-${person.id}`} data-testid="table-person">
+    <div className="cov-person-head"><h2>{person.name}</h2></div>
+    <EndedLine names={person.endedNames}/>
+    <TellUs person={person}/>
   </section>;
   return <section className="cov-person" id={`person-${person.id}`} data-testid="table-person">
     <div className="cov-person-head"><h2>{person.name}</h2></div>
@@ -303,7 +323,9 @@ export function unplacedByDocument(parts:{section:{key:string;section?:string|nu
   return [...groups.values()];
 }
 
-export function BenefitTableCoverage({data,reload}:{data:BenefitTableData;reload?:()=>Promise<void>}){
+export function BenefitTableCoverage({data:sent,reload}:{data:BenefitTableData;reload?:()=>Promise<void>}){
+  // Policies no longer in force leave the page here, once, so nothing below counts or names them as cover.
+  const data={...sent,people:sent.people.map(inForceOnly)};
   const canUpload=useCanManageHousehold();
   // "waiting" is only a document DearPolicy is reading now; it needs nothing from the household. A document the table
   // never reads, or whose table reading was not stored, is "no_table": said not to be shown here, which claims nothing
@@ -326,7 +348,7 @@ export function BenefitTableCoverage({data,reload}:{data:BenefitTableData;reload
     tableUnread=data.documents.filter(d=>d.state==="table_unread"),
     // Read, but with pages DearPolicy could not read after several tries: the rest is shown, and those pages are named.
     readInPart=data.documents.filter(d=>d.state==="read_in_part");
-  const people=data.people.filter(p=>p.covers.length);
+  const people=data.people.filter(p=>p.covers.length||p.endedNames?.length);
   // Once anyone has cover here, everyone in the family is listed, so a person with none (a child with only a premium
   // record, say) is said to have none shown instead of silently missing from the page.
   // A row that is only what the policy costs ("Total Premium Payable") is not something it pays: left off this page.
@@ -336,7 +358,9 @@ export function BenefitTableCoverage({data,reload}:{data:BenefitTableData;reload
   // document) is not said to be missing from the summary: it is shown above (TE2 #985).
   // A cover listed under "Also in your documents" (a name not chosen yet, an illustration) is shown there: its own line is
   // not listed again as a part not in this summary (TE2 #1007 LOW).
-  const unlinked=withoutShownParts(data.unlinkedSections,[...listed,{covers:[...data.unmatchedCovers,...data.illustrationCovers,...(data.ambiguousCovers??[]).map(a=>a.cover)],rows:[]}]);
+  // Nor a part of a document whose covers have all left the page: its policy is no longer in force.
+  const shownDocuments=new Set(data.people.flatMap(p=>p.covers.map(c=>c.source.documentId))),overDocuments=new Set(data.people.flatMap(p=>p.ended??[]).filter(id=>!shownDocuments.has(id)));
+  const unlinked=withoutShownParts(data.unlinkedSections.filter(u=>!u.source||!overDocuments.has(u.source.documentId)),[...listed,{covers:[...data.unmatchedCovers,...data.illustrationCovers,...(data.ambiguousCovers??[]).map(a=>a.cover)],rows:[]}]);
   const anyShown=listed.length>0||data.unmatchedCovers.length>0||data.illustrationCovers.length>0||unlinked.length>0||!!data.ambiguousCovers?.length||!!data.figureChecks?.length;
   // Unplaced parts carry their own page-link note inside their closed list, so they alone never show the page-number hint
   // (TE2 round 33 #4: a wording-only household read "Tap a page number" with no page number in sight).
@@ -381,6 +405,7 @@ export function BenefitTableCoverage({data,reload}:{data:BenefitTableData;reload
       {person.covers.some(c=>c.fromSettings||rowsForCover(c,person.covers,person.rows).rows.some(r=>r.fromSettings))?<p className="muted cov-reading" data-testid="table-currency-note">{CURRENCY_NOTE_ONCE}</p>:null}
       {(()=>{const policyPremiums=sharedPolicyPremiums(person.covers);const card=(ci:number)=>{const c=person.covers[ci];const shown=rowsForCover(c,person.covers,person.rows);return <CoverCard key={c.coverKey+c.source.documentId+c.source.page} cover={c} rows={shown.rows} listedWith={shown.listedWith} reading={waiting.length>0} shared={sharedCoverText(data.people,person,c,shown.rows)} sameAs={repeats.get(`${person.id}:${ci}`)} policyPremium={policyPremiums.get(ci)} person={person.name}/>;};
         return groupRiders(person.covers,c=>{if(!c.riderOf||c.notInForce)return false;const shown=rowsForCover(c,person.covers,person.rows);return askless(shown.rows,shown.listedWith,!!waitingNote(c,shown.rows)||(c.sumInsured==null&&noSumText(c).includes("not checked")));}).map(seg=>seg.riders?<details className="cov-riders" data-testid="table-riders" key={"riders"+seg.indexes[0]}><summary>{ridersLabel(seg.indexes.map(i=>riderName(person.covers[i])),seg.indexes.length)}</summary>{seg.indexes.map(card)}</details>:card(seg.indexes[0]));})()}
+      <EndedLine names={person.endedNames}/>
       <TellUs person={person}/>
     </section>);})()}
     {data.unmatchedCovers.length||data.illustrationCovers.length||unlinked.length||data.ambiguousCovers?.length?<section className="cov-person" data-testid="table-also-found">
