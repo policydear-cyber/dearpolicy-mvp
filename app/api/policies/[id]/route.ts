@@ -6,7 +6,7 @@ import { USER_ACTIONABLE_PROCESSING_ERRORS } from "@/lib/documents/processing-er
 import { requireHouseholdContext, requireHouseholdOwnerContext, routeErrorResponse } from "@/lib/auth/request-context";
 import { createUserSupabaseClient } from "@/lib/db/authz-client";
 import { maskShownText } from "@/lib/chat/identity-numbers";
-import { COVER_THROUGH_WORK, READING_POLICY_SQL, readAsPolicyDocument } from "@/lib/policies/document-filter";
+import { ownCoverKind, READING_POLICY_SQL, readAsPolicyDocument } from "@/lib/policies/document-filter";
 import { EMPLOYER_PLAN_SQL } from "@/lib/policies/employer-plan";
 import {
   DeletionValidationError,
@@ -231,7 +231,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         policyType: correctedFields.policy_type ?? p.policy_type,
         correctedFields: Object.keys(correctedFields),
         // A pack filed as a letter whose own reading found the people it insures is called a policy document, never Correspondence.
-        documentRole: p.document_role, authorityLabel: readAsPolicyDocument({ document_role: p.document_role as string | null, reading_policy: p.reading_policy as boolean }) ? "Policy document" : p.document_authority_label === "Personal proof" && p.employer_plan ? COVER_THROUGH_WORK : p.document_authority_label,
+        documentRole: p.document_role, authorityLabel: readAsPolicyDocument({ document_role: p.document_role as string | null, reading_policy: p.reading_policy as boolean }) ? "Policy document" : p.document_authority_label === "Personal proof" ? ownCoverKind(p as { employer_plan?: boolean; group_policy_number?: string | null }) : p.document_authority_label,
         personalCoverageConfirmed: p.personal_coverage_confirmed, needsReview: p.needs_review, reviewReason: p.review_reason,
         pageCount: p.page_count, effectiveDate: p.effective_date, renewalOrExpiryDate: p.renewal_or_expiry_date,
         processingStatus: p.processing_status, processingStage: p.processing_stage, processingMessage: p.processing_message,

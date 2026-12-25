@@ -134,3 +134,24 @@ export function unreadAmountLine(sourcePage: number | null, quote: string | null
   if (rate && !/\d/.test(rateRest) && !RATE_OF_SOMETHING_ELSE.test(rateRest) && !MAY_STATE_AMOUNT.test(rateRest)) return `The passage on ${where} prints this as a yearly rate (${rate[1].replace(/\s+/g, "")} a year), not an amount, so no amount is worked out from it.`;
   return `The amount on ${where} could not be read.`;
 }
+
+/** The benefit's own printed line, with one amount after its name: "Accidental death: S$100,000", "Surgery: up to S$20,000
+ * each policy year". It was read, so the Benefits page quotes what follows the name, word for word, and works nothing out
+ * from it (TE2 round 157: "could not be read" was said right above such a line). A label that says more than the name
+ * ("Death of a child: S$5,000") is quoted with it, so no word that changes the meaning is lost. Null for a passage of more
+ * than one line, a table row, a label that doesn't hold the whole name, no amount with a currency sign or code, two of
+ * them, or a line about a cost, or cover the person doesn't have (Critic on #1463). */
+const COST_OR_NO_COVER = /\b(?:deductibles?|excess|co-?(?:pay(?:ment)?s?|insurance)|premiums?|fees?|charges?|levy|tax|gst|discounts?|rebates?|you(?:r\s+share)?\s+(?:must\s+|will\s+|shall\s+)?(?:pay|bear)|(?:paid|payable|borne)\s+by\s+(?:you|the\s+(?:insured|policy\s*holder|patient|member))|not|no|nil|never|without|except|exclu\w+|optional|lapsed?|ended|expired|cancell?ed|terminated|removed|withdrawn|surrendered|previous(?:ly)?|formerly|proposed|examples?|e\.g|illustrat\w+|sample|used|claimed|paid\s+(?:on|to|out))\b/iu;
+const MARKED_AMOUNT = /(?:\p{Sc}|\b[A-Z]{1,3}\p{Sc}|\b(?:SGD|USD|MYR|RM|GBP|EUR|HKD|AUD|NZD|CAD|JPY|CNY|IDR|THB|INR|PHP|BND|TWD)\b)\s?\p{Nd}[\p{Nd},.]*\p{Nd}|(?:\p{Sc}|\bRM)\s?\p{Nd}\b/gu;
+export function printedAmountLine(sourcePage: number | null, quote: string | null | undefined, benefitName: string | null | undefined): string | null {
+  const passage = (quote ?? "").trim();
+  if (!passage || passage.length >= 200 || /[\n\t|]/.test(passage)) return null;
+  const at = /^([^:\p{Nd}]{3,90}?)(?:\s*:\s*|\s+[-–—]\s+)(\S.*)$/u.exec(passage);
+  if (!at) return null;
+  const words = (x: string) => x.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const label = words(at[1]), name = words(benefitName ?? "");
+  if (!name || !(label === name || label.startsWith(name + " ")) || COST_OR_NO_COVER.test(passage)) return null;
+  const printed = at[2].trim().replace(/[.;,]+$/, "");
+  if (/:/.test(printed) || (printed.match(MARKED_AMOUNT) ?? []).length !== 1 || /[.;]\s/.test(printed)) return null;
+  return `${sourcePage ? `Page ${sourcePage}` : "The page"} prints “${label === name ? printed : passage.replace(/[.;,]+$/, "")}”.`;
+}
