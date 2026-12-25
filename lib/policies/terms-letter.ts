@@ -10,8 +10,8 @@
  * was said nowhere), whatever the schedule's start. None is ever dropped: a later letter about it is quoted beside it.
  */
 import { PRINTED_DATE } from "@/lib/documents/letter-date";
-import { normalizedIdentifier } from "@/lib/policies/document-name";
-import { maybeSameInsurer, noticesAbout } from "@/lib/policies/lapse-warning";
+import { isPaperTypeName, normalizedIdentifier } from "@/lib/policies/document-name";
+import { isNoticeHeading, maybeSameInsurer, noticesAbout } from "@/lib/policies/lapse-warning";
 import { letterBody, letterSentences } from "@/lib/policies/letter-body";
 import { letterIsFor } from "@/lib/policies/letter-person";
 import { dayOf, dayText } from "@/lib/policies/policy-dates";
@@ -104,7 +104,7 @@ export function exclusionAdded(letters: readonly Letter[]): { day: number | null
 export const exclusionLine = (title: string | null, x: { day: number | null; adds: boolean }) =>
   `The insurer’s letter${of(x.day)} ${x.adds ? "adds an exclusion to" : "speaks of an exclusion on"} ${title ?? "a policy"}.`;
 
-type Cover = { coverKey: string; policyNumber: string | null; riderOf?: string | null; notInForce?: string | null; startDate: string | null; source: { documentId: string } };
+type Cover = { product?: string | null; coverKey: string; policyNumber: string | null; riderOf?: string | null; notInForce?: string | null; startDate: string | null; source: { documentId: string } };
 /** What the latest letter about a policy's terms says, by cover key: once for each policy, on its first card. */
 export async function termsLetters(accountId: string, person: { id: string; name: string; covers: Cover[] }, insurerOf: ReadonlyMap<string, string | null>, shared: ReadonlySet<string>): Promise<Map<string, string>> {
   const out = new Map<string, string>();
@@ -120,10 +120,12 @@ export async function termsLetters(accountId: string, person: { id: string; name
 export async function exclusionLines(accountId: string, person: { id: string; name: string; covers: Cover[] }, insurerOf: ReadonlyMap<string, string | null>, shared: ReadonlySet<string>, titleOf: (documentId: string) => string | null): Promise<string[]> {
   return [...new Set((await lettersByPolicy(accountId, person, insurerOf, shared)).flatMap(({ cover, letters }) => {
     const x = exclusionAdded(letters);
-    return x ? [exclusionLine(titleOf(cover.source.documentId), x)] : [];
+    return x ? [exclusionLine(coverTitle(cover.product) ?? titleOf(cover.source.documentId), x)] : [];
   }))];
 }
 
+/** The policy as its cover names it: one paper can list several (Critic on #1536). Never only a kind of paper. */
+const coverTitle = (product: string | null | undefined) => { const n = product?.trim(); return n && !isPaperTypeName(n) && !isNoticeHeading(n) ? n : null; };
 /** Each policy's letters, newest first, on its first card. */
 async function lettersByPolicy<C extends Cover>(accountId: string, person: { id: string; name: string; covers: C[] }, insurerOf: ReadonlyMap<string, string | null>, shared: ReadonlySet<string>): Promise<{ cover: C; start: number | null; letters: Letter[] }[]> {
   const out: { cover: C; start: number | null; letters: Letter[] }[] = [], covers = person.covers.filter((c) => !c.notInForce && !c.riderOf && (normalizedIdentifier(c.policyNumber) ?? "").length >= 5);
