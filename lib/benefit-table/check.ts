@@ -18,6 +18,7 @@ import { statedCurrencyCode } from "@/lib/policies/benefit-rows";
 import { ANY_MONEY_FIGURE, ISO_CODES, MONEY_SIGN, anyMoneyFigures } from "@/lib/format/currency";
 import { printedDay } from "./dates";
 import { childColumn, childLimitIn, printedLife, withoutChildLimit, type ChildLimit, type PrintedLife, childLimitNotes, childShareAllowed } from "./child-limit";
+import { fallingSum, saysStartingSum } from "@/lib/documents/falling-sum";
 import { RIDER_NAME, printsNotionalSum } from "@/lib/documents/notional-sum";
 import { namesWaiverRider } from "@/lib/documents/waiver-rider";
 import { NOT_CHECKED as NOT_CHECKED_MARK } from "@/lib/documents/layout-check";
@@ -118,6 +119,9 @@ export type CheckedCover = ReadCover & { source: Source; currency: string | null
    * not represent the amount to be paid out for claims", lib/documents/notional-sum): kept here for matching only, while
    * sumInsured is null, so no tile, total or share uses it. */
   notionalSum?: number | null;
+  /** The words that say the cover's sum falls over time (lib/documents/falling-sum). notionalSum then holds the sum its
+   * schedule prints at the start: never today's amount, so sumInsured is null. */
+  fallingWords?: string | null;
   /** The premium's parts as the cover's own schedule line prints them: the benefit's own premium on its line, then each
    * extra charged on it on the lines below ("- Health Extra --- 201.80"). Set only when the parts add up exactly to the
    * premium (premiumPartsOf). */
@@ -2312,7 +2316,9 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
     // A page that says its sum insured is not what is paid (a bonus base): the figure is kept for matching only.
     // The note governs the basic plan: a rider listed on the same page keeps its own fixed sum (TE O1, Critic L4).
     const notional = sumInsured != null && printsNotionalSum(page) && !str(c.riderOf) && !RIDER_NAME.test(`${cover ?? ""} ${product ?? ""} ${quote}`);
-    out.covers.push({ person, product, cover, plan: str(c.plan), riderOf: str(c.riderOf), policyNumber, sumInsured: notional ? null : sumInsured, ...(notional ? { notionalSum: sumInsured } : {}), premium,
+    // A decreasing cover's printed sum is what it started at, not what it pays now (TE2 round 157).
+    const falling = sumInsured != null && !notional && !str(c.asOf) ? fallingSum({ names: [cover, str(c.plan), str(c.riderOf) ? null : product], line: source.excerpt, rider: !!str(c.riderOf) || RIDER_NAME.test(`${cover ?? ""} ${quote}`) }, page) : null;
+    out.covers.push({ person, product, cover, plan: str(c.plan), riderOf: str(c.riderOf), policyNumber, sumInsured: notional || falling ? null : sumInsured, ...(notional || falling ? { notionalSum: sumInsured } : {}), ...(falling ? { fallingWords: falling } : {}), premium,
       premiumFrequency: premium == null || !str(c.premiumFrequency) || !squashed(page).includes(squashed(str(c.premiumFrequency)!)) ? null : str(c.premiumFrequency), asOf: dateOnPage(str(c.asOf), page),
       startDate: dateOnPage(str(c.startDate), page), endDate: dateOnPage(str(c.endDate), page), page: source.page, quote, source, currency, premiumSource, premiumLabel,
       // A status the page prints on this cover's own row ("Manual Lapse"): read from the page's words, never the model's.
@@ -2432,7 +2438,7 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
     const source = find(quote, int(b.page), str(b.column));
     if (!source) { out.dropped.push({ what: label, why: "quote not found in this document" }); continue; }
     if (fromCoverLine.has(b) && out.benefits.some((x) => x.source.page === source.page && flatLine(x.source.excerpt).includes(flatLine(source.excerpt)))) continue;
-    let value = num(b.value);
+    let value = num(b.value), falls: string | null = null;
     if (value != null && !printedIn(source, value)) { out.dropped.push({ what: label, why: `figure ${value} not printed in the quote` }); continue; }
     // A quote that runs over two rows prints the other row's figure too: a figure printed only on another row's line is
     // never this row's. The row stays, paid as its words say, with no figure (wrapped-quote gate P1).
@@ -2479,8 +2485,9 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
     }
     // A figure equal to the sum insured its page says is not what is paid (lib/documents/notional-sum) is that notional
     // sum: the row stays, paid as its wording says, with no figure.
-    if (value != null && pays !== "percent" && out.covers.some((c) => c.notionalSum != null && c.page === source.page && Math.abs(c.notionalSum - value!) < 0.005)) {
+    if (value != null && pays !== "percent" && out.covers.some((c) => c.notionalSum != null && (!c.fallingWords || saysStartingSum(source.excerpt)) && c.page === source.page && Math.abs(c.notionalSum - value!) < 0.005)) {
       out.dropped.push({ what: label, why: `figure ${value} is the sum insured its page says is not the amount paid; kept the row without it` });
+      falls = out.covers.find((c) => c.fallingWords && saysStartingSum(source.excerpt) && c.notionalSum != null && c.page === source.page && Math.abs(c.notionalSum - value!) < 0.005)?.fallingWords ?? null;
       pays = "words"; value = null;
     }
     // A figure its quote prints only as what another scheme or plan pays, a total with another plan, an example or a
@@ -2579,6 +2586,8 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
       if (!words) continue;
       (find(words, null) ? conditions : droppedConditions).push(words);
     }
+    // The starting sum of a cover that falls over time stays on its row in the document's own words, beside why it isn't used.
+    if (falls) for (const words of [source.excerpt, falls]) if (!conditions.some((c) => flat(c).includes(flat(words)))) conditions.push(words);
     // A percentage's printed cap is kept only when its words, with the figure, are printed in the row itself or the lines
     // that continue it (never a neighbouring row's limit); a cap that
     // is claimed but not found, or a row whose words say it is capped with no cap read, gets no worked-out amount.

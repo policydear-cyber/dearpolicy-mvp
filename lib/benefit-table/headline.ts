@@ -325,9 +325,10 @@ export function money(n: number, currency: string | null): string {
  * confirm prints a sum that is not checked (live 13 Nov: two riders said "Sum insured not printed" while the page prints
  * their sums); a premium-waiver rider prints the premium it waives, not a sum of its own; otherwise no sum is printed.
  * "[amount not checked]" is lib/documents/layout-check NOT_CHECKED, written out as this module runs in the browser. */
-export function noSumText(cover: { cover: string; source?: { excerpt?: string | null } | null }): string {
+export function noSumText(cover: { cover: string; notionalSum?: number | null; currency?: string | null; fallingWords?: string | null; source?: { excerpt?: string | null } | null }): string {
   const line = cover.source?.excerpt ?? "";
   if (line.includes("[amount not checked]")) return "Sum insured not checked against the page";
+  if (cover.fallingWords && cover.notionalSum != null) return `${money(cover.notionalSum, cover.currency ?? null)} printed, but it falls over time`;
   if (namesWaiverRider(cover.cover)) return "Waives premiums: no sum of its own";
   return "Sum insured not printed";
 }
