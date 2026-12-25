@@ -20,13 +20,13 @@ function test(name: string, fn: () => void) {
 }
 type Doc = Household["documents"][number];
 const PAGE = ["CEDAR MUTUAL - OUTPATIENT SCHEDULE", "Insured: Mira Osei", "Insured child: Kofi Osei", "Benefit\tLimit per visit", "A&E visit\tUp to S$100 per visit",
-  "Specialist visit\tUp to S$150 per visit", "Dental treatment\tUp to S$300 per claim", "Other treatment\tUp to S$200 per claim"].join("\n");
+  "Specialist visit\tUp to S$150 per visit", "Dental treatment\tUp to S$300 per claim", "Other treatment\tUp to S$200 per claim", "Day surgery\tUp to S$500 per claim"].join("\n");
 const doc = { policyId: "u", name: "u.pdf", insurer: "Cedar Mutual", productName: "Outpatient", policyNumber: null, documentType: null, documentRole: "personal_schedule",
   effectiveDate: null, expiryDate: null, uploadedAt: "2026-11-01", uploadedFor: "Mira Osei", linkedPeople: ["Mira Osei", "Kofi Osei"], supersededAt: null,
   processingStatus: "ready", pages: [{ page: 1, text: PAGE }] } as unknown as Doc;
 const house = { accountId: "51515151-5151-4515-8515-515151515152", currency: "SGD", members: [{ name: "Mira Osei", relationship: "self" }, { name: "Kofi Osei", relationship: "son" }], documents: [doc] } as unknown as Household;
 const ROWS = { ae: ["A&E visit\tUp to S$100 per visit", "S$100"], specialist: ["Specialist visit\tUp to S$150 per visit", "S$150"], dental: ["Dental treatment\tUp to S$300 per claim", "S$300"],
-  other: ["Other treatment\tUp to S$200 per claim", "S$200"] } as const;
+  other: ["Other treatment\tUp to S$200 per claim", "S$200"], surgery: ["Day surgery\tUp to S$500 per claim", "S$500"] } as const;
 
 /** The cards of an answer whose model statement sets `bill` against a row's limit. `written` is newest first. */
 function ask(written: string[], bill: string, row: keyof typeof ROWS = "ae", person = "Mira Osei") {
@@ -128,6 +128,7 @@ for (const q of [
   "I was charged $800 by the hospital for A&E.",
   "I paid $800 for Mira at A&E."
 ]) test(`still their A&E bill: ${q}`, () => billed(ask([q], "$800"), "$800", "above"));
+test("a surgery bill is set against a surgery limit", () => billed(ask(["My surgery cost $800."], "$800", "surgery"), "$800", "above"));
 for (const q of ["Make that $80.", "It was actually about $80, I misread."]) test(`a correction replaces the bill: ${q}`, () => { limitOnly(ask([q, "My A&E bill was $800."], "$800")); billed(ask([q, "My A&E bill was $800."], "$80"), "$80", "within"); });
 
 for (const f of failures) console.error(`FAIL ${f}`);
