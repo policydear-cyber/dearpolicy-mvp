@@ -774,7 +774,7 @@ export function benefitRows(lines:PageLine[]):BenefitRow[]{
   // benefits ("Month | Amount deducted" over "January 2027 | S$140.00"). The list ends at the first row that is named.
   // The same for a two-column list of what each benefit costs ("Benefit | Annual premium"): every row under it is a
   // premium, until the next heading. A line that only finishes a wrapped name ("(per policy year)") ends nothing.
-  let underPayments=false,underPremiums=false;
+  let underPayments=false,underPremiums=false,premiumsByLine=false;
   for(const [index,line] of lines.entries()){
     if(inTable.has(index)){underPayments=false;underPremiums=false;continue;}
     if(consumedLines.has(index))continue;
@@ -792,13 +792,17 @@ export function benefitRows(lines:PageLine[]):BenefitRow[]{
       if(line.cells.length>=2){
         // A heading wrapped over two lines ("Benefit | Monthly", then "contribution" alone) is read whole.
         const under=lines[index+1],wrapped=under&&!inTable.has(index+1)&&under.cells.length===1&&under.text.trim().length<=30&&!AMOUNT.test(under.text)?" "+under.text.trim():"";
-        if(!(underPremiums&&line.cells.length===2&&!LABEL_HEADING.test(line.cells[0].replace(/\s+/g," ").trim())))underPremiums=line.cells.length===2&&(premiumChargedColumn(line.cells,1)||(!!wrapped&&premiumChargedColumn([line.cells[0],line.cells[1]+wrapped],1)));
+        if(!(underPremiums&&line.cells.length===2&&!LABEL_HEADING.test(line.cells[0].replace(/\s+/g," ").trim()))){underPremiums=line.cells.length===2&&(premiumChargedColumn(line.cells,1)||(!!wrapped&&premiumChargedColumn([line.cells[0],line.cells[1]+wrapped],1)));premiumsByLine=false;}
       }
       // A line on its own that heads a list of premiums starts one too ("Premium payable", then "Basic plan | S$420.00",
       // "Rider | S$152.40", "Total | S$572.40"), when the next line is a row with an amount. The bare word alone is as often a plan's name.
-      else if(PREMIUM_LIST_HEADING.test(whole)&&(lines[index+1]?.cells.length??0)===2&&PREMIUM_FIGURE.test((lines[index+1].cells[1]??"").replace(/\s+/g," ").trim()))underPremiums=true;
+      else if(PREMIUM_LIST_HEADING.test(whole)&&(lines[index+1]?.cells.length??0)===2&&PREMIUM_FIGURE.test((lines[index+1].cells[1]??"").replace(/\s+/g," ").trim())){underPremiums=true;premiumsByLine=true;}
       else if(!/^[\p{Ll}(]/u.test(whole))underPremiums=false;
     }
+    // A one-line heading is weaker evidence than a column heading, and a short schedule often lists its premium and then
+    // its cover in one run ("Your premium", "Annual premium | S$420.00", "Sum assured | S$100,000"): such a list ends at
+    // the first row whose label names cover or a benefit and no premium (Critic 2 on #1423).
+    else if(underPremiums&&premiumsByLine&&line.cells.length===2&&(()=>{const label=line.cells[0].replace(/\s+/g," ").trim();return (NAMES_A_BENEFIT.test(label)||STATES_COVER_AMOUNT.test(label))&&!/\b(?:premiums?|contributions?)\b/i.test(label);})())underPremiums=false;
     else if(underPremiums&&line.cells.length===2&&PREMIUM_FIGURE.test(line.cells[1].replace(/\s+/g," ").trim()))continue;
     else if(underPayments){
       if(namedByTime(line.cells.slice(0,valueIndex).join(" ").replace(/\s+/g," ").trim()))continue;

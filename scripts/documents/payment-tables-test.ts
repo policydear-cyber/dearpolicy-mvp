@@ -172,7 +172,7 @@ test("P25 a list under a one-line premium heading gives no benefit, and ends at 
   const got = rows(["Premium payable", "Basic plan\tS$420.00", "Critical illness rider\tS$152.40", "Total\tS$572.40", "Schedule of benefits", "Death\tS$100,000"]);
   assert.deepEqual(got, ["Death|S$100,000|"]);
   for (const heading of ["Premium details", "Your premium", "Annual contribution", "Total premium payable:"])
-    assert.deepEqual(rows([heading, "Death benefit\t£18.40", "Terminal illness\t£2.10"]), [], heading);
+    assert.deepEqual(rows([heading, "Basic plan\t£18.40", "Accident rider\t£2.10", "Total\t£20.50"]), [], heading);
 });
 test("P26 a section headed by a plan called Premium keeps its benefits", () => {
   assert.deepEqual(rows(["Premium", "Dental\tS$600", "Optical\tS$250"]), ["Dental|S$600|", "Optical|S$250|"]);
@@ -188,6 +188,14 @@ test("P27 a motor or home schedule's premium column is the cost; its excess colu
 test("P28 a column headed as the cost of the insurance is the cost", () => {
   assert.deepEqual(rows(["Benefit\tCost of insurance", "Death\tUS$42.00", "TPD\tUS$8.00"]), []);
   assert.deepEqual(rows(["Benefit\tSum assured\tMonthly cost of cover", "Death\tUS$100,000\tUS$42.00"]), ["Death|US$100,000|Sum assured"]);
+});
+
+test("P29 under a one-line premium heading, the list ends at the first row that names cover: a short schedule keeps its cover", () => {
+  assert.deepEqual(rows(["Your premium", "Annual premium\tS$420.00", "Sum assured\tS$100,000", "Death benefit\tS$100,000", "Hospital cash benefit\tS$150 per day"]),
+    ["Sum assured|S$100,000|", "Death benefit|S$100,000|", "Hospital cash benefit|S$150 per day|"]);
+  const got = rows(["Premium payable", "Total\tS$572.40", "Sum insured\tS$300,000", "Accidental death benefit\tS$50,000"]);
+  assert.ok(got.includes("Accidental death benefit|S$50,000|") && got.some((row) => /S\$300,000/.test(row)) && !got.some((row) => /572/.test(row)), got.join("\n"));
+  assert.deepEqual(rows(["Benefit\tAnnual premium", "Death benefit\tS$420.00", "Hospital cash benefit\tS$31.00"]), [], "a column heading still holds for every row");
 });
 
 console.log(`payment tables: ${passed} passed, ${failed} failed`);
