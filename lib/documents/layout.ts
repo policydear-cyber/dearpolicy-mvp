@@ -574,6 +574,21 @@ function headsNextTable(lines:PageLine[],head:number,at:number,header:string[]){
   if(!NEXT_TABLE_NAMES.test(first))return false;
   return kindChanges();
 }
+/** The name of a detail a schedule prints in a grid above its table ("Policy No | A123 | Plan | Gold"). */
+const DETAIL_NAME=/^(?:(?:the|your)\s+)?(?:(?:policy|certificate|contract|cover|plan|product|member(?:ship)?|proposal|application|client|customer|group|scheme|agent|adviser|premium|payment|basic|main|master)\s+)?(?:(?:no|nos|num|number|id|ref|reference|name|type|status|currency|date|term|holder|owner|frequency|mode|method|period|year|plan|product|occupation|gender|sex|age|nationality|address|email|phone|telephone|mobile|smoker(?:\s+status)?|smoking\s+status|commencement|inception|effective|issue|expiry|maturity|renewal|start|end|birth|policyholder|policyowner|insured|assured)|(?:life|lives|person|persons|name\s+of|date\s+of|period\s+of|issue|expiry|maturity|renewal|start|end|effective|commencement|inception)\s+(?:the\s+)?(?:life\s+)?(?:insured|assured|covered|birth|issue|commencement|expiry|maturity|insurance|policyholder|date))\.?\s*:?$/i;
+/** Whether a line is a row of such details and not the heading of the table under it: names and their values in turn, and
+ * the table's own heading row ("Benefit | Plan A | Plan B") follows before any amount. Taken for the heading, it gave
+ * every amount a "plan" called by the policy number, and the real plan's name was lost. */
+function detailRow(lines:PageLine[],at:number,head:string[]):boolean{
+  const cells=head.map(cell=>cell.replace(/\s+/g," ").trim());
+  if(cells.length<4||cells.length%2||!cells.every((cell,col)=>!!cell&&DETAIL_NAME.test(cell)===(col%2===0)))return false;
+  for(let next=at+1;next<Math.min(lines.length,at+9);next++){
+    const row=(lines[next].rawCells??lines[next].cells).map(cell=>cell.replace(/\s+/g," ").trim());
+    if(row.length>1&&LABEL_HEADING.test(row[0])&&row.slice(1).some(Boolean)&&!row.slice(1).some(cell=>cell&&valueLike(cell)))return true;
+    if(row.some(cell=>BARE_AMOUNT_LABEL.test(cell)&&!/^[\d,.]+$/.test(cell)))return false;
+  }
+  return false;
+}
 type TableShape={header:string[];labelCol:number;rowNumberCol:number;valueCols:number[];from:number;to:number};
 /** Finds tables: a heading line of three or more cells with no amount in it,
  * followed by rows with the same number of column slots, at least one of
@@ -588,6 +603,7 @@ function findTables(lines:PageLine[]):TableShape[]{
     const twoColumn=head.length===2&&TWO_COLUMN_LABEL.test(head[0]??"")&&TWO_COLUMN_VALUE.test(head[1]??"");
     if(!twoColumn&&(head.length<3||head.filter(Boolean).length<3))continue;
     if(head.slice(1).some(cell=>cell&&valueLike(cell)))continue;
+    if(detailRow(lines,i,head))continue;
     let j=i+1;
     while(j<lines.length){
       const cells=lines[j].rawCells??lines[j].cells;
@@ -636,6 +652,9 @@ function tableRows(lines:PageLine[],table:TableShape):BenefitRow[]{
   const rows:BenefitRow[]=[];
   for(let index=table.from+1;index<table.to;index++){
     const cells=lines[index].rawCells??lines[index].cells;
+    // The heading printed again after a page break is not a row ("Benefit: Sum assured").
+    const plain=(row:string[])=>row.map(cell=>cell.replace(/\(?\bcont(?:inued|'d|d)?\b\.?\)?/i,"").replace(/\s+/g," ").trim().toLowerCase()).join("|");
+    if(plain(cells)===plain(table.header))continue;
     let labelCol=table.labelCol;
     const namesColumn=(col:number)=>LABEL_HEADING.test((table.header[col]??"").replace(/\s+/g," ").trim());
     // The row's own name, when the label column does not hold it: its first worded cell after the label cell (or, with
@@ -783,6 +802,10 @@ const COVER_CONDITION=/\s*\(?\b(?:(?:up\s+)?(?:to|until|till|before|after|from|b
  * that are counted ("Meals per day | 12", "Persons per night | 10"): a plural that is not a cost's own name. */
 const PAID_EACH=/\bper\s+(?:visit|consultation|day|night)\b/i;
 const COUNTED_EACH=/\b(?!(?:fees|expenses|charges|costs|bills|benefits|allowances)\b)(?:[a-z]+[^\Ws]s|people|children|men|women)\s+per\s/i;
+/** A contact number is no amount ("Telephone | 62221234"); a cover for a phone keeps its own ("Mobile phone loss | 500"). */
+const CONTACT_LABEL=/^(?:(?:office|home|emergency|24-?hour|customer\s+service|contact|claims?)\s+)*(?:tele)?(?:phone|fax|facsimile|mobile|contact|whatsapp|hotline)(?:\s+(?:no|number|line))?\.?\s*:?$/i;
+/** A small bare figure beside what the household bears may be a percentage ("Co-payment per visit | 10"). */
+const COPAY_LABEL=/\bco-?\s?pay(?:ment)?s?\b/i;
 function withColumnCurrency(lines:PageLine[]):PageLine[]{
   const out=lines.slice();
   const clean=(cell:string)=>cell.replace(/\s+/g," ").trim();
@@ -817,9 +840,9 @@ function withColumnCurrency(lines:PageLine[]):PageLine[]{
       const conditions=clean(cells[0]).match(COVER_CONDITION)?.flatMap(said=>said.match(/\d+/g)??[]).map(Number)??[];
       if(bare.some(cell=>conditions.includes(Number(cell.replace(/,/g,"")))))continue;
       const label=clean(cells[0]).replace(COVER_CONDITION," ").replace(/\s+/g," ").trim();
-      if(!bare.length||!/\p{L}{2}/u.test(label)||!saidLabelPrices(label,bare,Math.max(plans,2)))continue;
+      if(!bare.length||!/\p{L}{2}/u.test(label)||CONTACT_LABEL.test(label)||!saidLabelPrices(label,bare,Math.max(plans,2)))continue;
       const least=Math.min(...bare.map(cell=>Number(cell.replace(/,/g,""))));
-      if(least<100&&!SAID_COST_HEAD.test(saidHead(label))&&!(least>=10&&PAID_EACH.test(label)&&!COUNTED_EACH.test(label)))continue;
+      if(least<100&&!SAID_COST_HEAD.test(saidHead(label))&&!(least>=10&&PAID_EACH.test(label)&&!COUNTED_EACH.test(label)&&!COPAY_LABEL.test(label)))continue;
       const read=cells.map((cell,col)=>marks[col]&&BARE_FIGURE.test(cell.trim())?marks[col]+cell.trim():cell);
       out[j]={...lines[j],cells:read.filter(cell=>cell.trim()),rawCells:read};
     }
