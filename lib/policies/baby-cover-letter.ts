@@ -6,7 +6,8 @@ import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { PRINTED_DATE } from "@/lib/documents/letter-date";
 import { dayOf } from "@/lib/policies/policy-dates";
-import { lapseWarningTitle, noticesAbout } from "@/lib/policies/lapse-warning";
+import { normalizedIdentifier } from "@/lib/policies/document-name";
+import { lapseWarningTitle, maybeSameInsurer, noticesAbout } from "@/lib/policies/lapse-warning";
 
 /** "Your son" or "your child" alone may be an older one, so those need "new". */
 const COVERED = new RegExp(String.raw`^your\s+(?:(?:new\s?-?(?:born)?\s+)?(?:baby|newborn)|new\s?-?(?:born)?\s+(?:child|son|daughter))\s+(?:is|will\s+be)\s+(?:(?:now|also|automatically)\s+)*covered\s+(?:under|by|on)\s+(?:your|this|the)\s+(?:policy|plan|cover)\b[^.;?]*?\b(?:until|till|up\s+to|to)\s+(?:and\s+including\s+)?(?:the\s+)?${PRINTED_DATE}\.?$`, "i");
@@ -20,6 +21,13 @@ export function babyCoverOf(pages: readonly { text: string }[], today: number): 
   const said = pages.flatMap((p) => p.text.replace(/\n(?=[ \t]*[a-z(])/g, " ").split(/\n|(?<=[.!?])\s+/)).map((s) => s.replace(/\s+/g, " ").trim());
   const found = said.flatMap((sentence, i) => { const m = COVERED.exec(sentence), day = m ? dayOf(m[1]) : null; return m && day != null && sentence.length <= 220 && !NOT_SAID.test(sentence) && !limited(said[i + 1]) ? [{ sentence, byText: m[1], day }] : []; });
   return found.length && new Set(found.map((f) => f.day)).size === 1 && found[0].day >= today ? found[0] : null;
+}
+
+/** A later letter that turns the baby's cover down or ends it takes the earlier line back (Critic). Pure. */
+const BABY = /\b(?:baby|babies|newborn|new\s?born|child|son|daughter)\b/i;
+const NO_COVER = /\b(?:not|never|cannot|can\s?not|unable|no\s+longer|declin\w*|reject\w*|refus\w*|turned\s+down|ended|ends|ceased|cancel\w*|withdrawn|instead)\b/i;
+export function babyCoverTakenBack(pages: readonly { text: string }[]): boolean {
+  return pages.some((p) => p.text.replace(/\n(?=[ \t]*[a-z(])/g, " ").split(/\n|(?<=[.!?])\s+/).some((s) => BABY.test(s) && NO_COVER.test(s)));
 }
 
 export type BabyCoverDoc = { documentId: string; title: string | null; sentence: string; byText: string; /** Whose letter it is: "your policy" is theirs. */ to: string };
@@ -37,9 +45,12 @@ export async function babyCoverLettersFor(accountId: string, familyMemberId: str
   const born = bornOf(babies[0])!, out = new Map<string, BabyCoverDoc>();
   for (const parent of people) {
     if (parent.id === familyMemberId) continue;
-    for (const d of await noticesAbout(accountId, parent.id, ["insurer_letter", "other"], "covered (under|by|on)")) {
-      const found = babyCoverOf(d.pages, today);
+    const letters = await noticesAbout(accountId, parent.id, ["insurer_letter", "claim_decision", "other"], null);
+    for (const d of letters) {
+      const found = babyCoverOf(d.pages, today), number = normalizedIdentifier(d.policy_number);
       if (!found || (d.day != null && d.day < born) || found.day < born || found.day - born > 183) continue;
+      // A letter of the same policy printed later, or with no day to tell.
+      if (letters.some((o) => o.id !== d.id && number && normalizedIdentifier(o.policy_number) === number && maybeSameInsurer(o.insurer, d.insurer) && (o.day == null || d.day == null || o.day > d.day) && babyCoverTakenBack(o.pages))) continue;
       const key = `${lapseWarningTitle(d)}|${found.sentence.toLowerCase()}`;
       if (!out.has(key)) out.set(key, { documentId: d.id, title: lapseWarningTitle(d), sentence: found.sentence, byText: found.byText, to: parent.name });
     }

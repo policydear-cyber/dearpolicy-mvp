@@ -81,6 +81,12 @@ async function main() {
         assert.deepEqual(got.map(({ documentId: _d, ...x }) => x), [{ title: "Harbour Family", sentence: SAID, byText: "08/01/2027", to: "Nadia Haddad" }], "uploaded twice, said once");
         assert.ok(letters.includes(got[0].documentId));
         for (const who of [nadia, sami]) assert.deepEqual(await babyCoverLettersFor(a, who, TODAY), []);
+        const later = await doc(a, "insurer_letter", "Harbour Family", "Date: 13/12/2026\nWe are unable to cover your baby.", nadia);
+        assert.equal((await babyCoverLettersFor(a, lina, TODAY)).length, 1, "an older letter takes nothing back");
+        await query("UPDATE policy_pages SET text=$2 WHERE policy_id=$1", [later, "Date: 20/12/2026\nWe are unable to cover your baby."]);
+        assert.deepEqual(await babyCoverLettersFor(a, lina, TODAY), [], "a later letter turned it down");
+        await query("UPDATE policy_pages SET text=$2 WHERE policy_id=$1", [later, "Date: 20/12/2026\nYour annual statement is enclosed."]);
+        assert.equal((await babyCoverLettersFor(a, lina, TODAY)).length, 1);
         await person(a, "Omar Haddad", "child", "2026-12-09");
         assert.deepEqual(await babyCoverLettersFor(a, lina, TODAY), [], "twins: which baby is not known");
       });
