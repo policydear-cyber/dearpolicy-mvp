@@ -39,26 +39,25 @@ const UNSETTLED=/\b(?:unless|otherwise|except|equivalent|elected|converted|conve
 const SCALED=/\bthousands?\b|['\u2019\u2018`]\s?000\b|\b000s\b|\$\s?000\b|\(\s*(?:000|k|m)\s*\)|\bmillions?\b|\bbillions?\b|\bin\s+k\b|\bx\s?1,?000\b|\bhundreds\b|\bmultiples?\s+of\b|\bin\s+units\s+of\b/i;
 const FOREIGN_WORDS=/\b(?:shillings?|dirhams?|riyals?|rials?|dinars?|rand|kron[aeo]r?|zloty|dong|taka|kyat|naira|cedis?|rubles?|roubles?|pataca|ringgit|baht|rupiah|rupees?|pesos?|francs?|renminbi|yuan|yen|euros?|sterling)\b/i;
 
-/** Whether the page prints or names a currency other than the one it states. A code counts where it stands as a unit:
- * beside a figure, after "in", alone in a cell, or in a bracket that does not abbreviate the words before it ("Coronary
- * artery disease (CAD)" names an illness). */
+/** A lone "$" straight after a place is that place's ("priced in Hong Kong $"). */
+const PLACED_DOLLAR=/\b(?:hong\s+kong|hk|usa?|u\.s\.|america[n]?|united\s+states|austral(?:ia|ian)|au|canad(?:a|ian)|ca|brunei|taiwan(?:ese)?|nt|new\s+zealand|nz|fiji(?:an)?|jamaican?|singapore|sg)\s+\$/i;
+const FIELD=String.raw`(?:(?:policy|contract|plan|benefit)\s+)?currency[ \t]*:?[ \t]*`;
+
+/** Whether anything on the page may be another currency, once the words that state its own are taken off. It fails
+ * closed: any "dollars" or "pounds" left over, any other "currency", any known code but one in a bracket that abbreviates
+ * the words before it ("Coronary artery disease (CAD)" names an illness; Critic 2 on #1436). */
 function otherCurrency(text:string,own:string):boolean{
-  let rest=text;
-  const mine=CURRENCIES.find(({code})=>code===own)!;
-  rest=rest.replace(new RegExp(String.raw`\b(?:${mine.name})\b`,"gi")," ").replace(new RegExp(String.raw`(?<![A-Za-z])${own}(?![A-Za-z])${mine.sign?`|${letters(mine.sign)}`:""}`,"g")," ");
-  if(FOREIGN_WORDS.test(rest))return true;
-  if(CURRENCIES.some(({name})=>new RegExp(String.raw`\b(?:${name})\b`,"i").test(rest)))return true;
+  const mine=CURRENCIES.find(({code})=>code===own)!,said=SAID.find(({code})=>code===own)!.one;
+  const rest=text.replace(new RegExp(String.raw`(?:^|(?<=[\t\n]))[ ]*${FIELD}${said}`,"gi")," ").replace(new RegExp(String.raw`\b(?:${mine.name})\b`,"gi")," ")
+    .replace(new RegExp(String.raw`(?<![A-Za-z])${own}(?![A-Za-z])${mine.sign?`|${letters(mine.sign)}`:""}`,"g")," ");
+  if(FOREIGN_WORDS.test(rest)||PLACED_DOLLAR.test(rest)||/\b(?:dollars?|pounds?|won(?!['\u2019]t)|currenc(?:y|ies))\b/i.test(rest))return true;
   if(/[A-Za-z]{1,3}\$|[€£¥₹₱฿₩₫₺₦₽₴₪]/.test(rest))return true;
-  const codes=new RegExp(String.raw`(?<![A-Za-z])(?:${CURRENCIES.map(({code})=>code).join("|")}|${OTHER_CODES}|RMB|RM|Rp|Rs)(?![A-Za-z])\.?`,"g");
+  const codes=new RegExp(String.raw`(?<![A-Za-z])(?:${CURRENCIES.map(({code})=>code).join("|")}|${OTHER_CODES}|RMB|RM|Rp|Rs)(?![A-Za-z])`,"g");
   for(const m of rest.matchAll(codes)){
     const before=rest.slice(0,m.index),after=rest.slice(m.index+m[0].length);
-    if(/^\s?\d/.test(after)||/\d\s?$/.test(before)||/\b(?:in|limit|amount)\s+$/i.test(before))return true;
-    if(/(?:^|[\t\n])\s*$/.test(before)&&/^\s*(?:$|[\t\n])/.test(after))return true;
-    if(/\(\s*(?:in\s+)?$/.test(before)&&/^\s*\)/.test(after)){
-      const words=before.replace(/\(\s*(?:in\s+)?$/,"").split(/[\t\n]/).pop()!.match(/[A-Za-z]+/g)??[];
-      const code=m[0].replace(".","").toUpperCase();
-      if(words.slice(-code.length).map(word=>word[0].toUpperCase()).join("")!==code)return true;
-    }
+    if(!/\(\s*$/.test(before)||!/^\s*\)/.test(after))return true;
+    const words=before.replace(/\(\s*$/,"").split(/[\t\n]/).pop()!.match(/[A-Za-z]+/g)??[];
+    if(words.slice(-m[0].length).map(word=>word[0].toUpperCase()).join("")!==m[0].toUpperCase())return true;
   }
   return false;
 }
@@ -79,9 +78,11 @@ export function saidCurrencyOf(lines:SaidLine[]):(heading:number)=>string|null{
     return settled.get(code)!;
   };
   const prose=lines.filter(line=>line.cells.length<2).map(line=>line.text.replace(/\s+/g," ").trim()).join("\n");
+  // A currency field beside a bank account is the account's ("Payment details", "Account no").
+  const bankLine=(at:number)=>lines.slice(Math.max(0,at-3),at+3).some(line=>/\b(?:bank|giro|account\s+(?:no|number|name)|payment\s+details|payee)\b/i.test(flat(line)));
   // The whole page: "All amounts are in S$" wherever it stands, or a currency field.
-  const page=sign(found(one=>new RegExp(String.raw`\ball\s+${MONEY_NOUN}${LINKS}\s+in\s+${one}${TAIL}`,"im").test(prose)
-    ||lines.some(line=>line.cells.some((cell,at)=>new RegExp(String.raw`^\s*(?:(?:policy|contract|plan|benefit)\s+)?currency\s*:?\s*${one}\s*$`,"i").test(`${cell} ${/currency\s*:?\s*$/i.test(cell)?line.cells[at+1]??"":""}`)))));
+  const page=sign(found(one=>new RegExp(String.raw`(?<!\b(?:not|if|where|when|whether|nearly|almost)\s+)\ball\s+${MONEY_NOUN}${LINKS}\s+in\s+${one}${TAIL}`,"im").test(prose)
+    ||lines.some((line,at)=>!bankLine(at)&&line.cells.some((cell,col)=>new RegExp(String.raw`^\s*${FIELD}${one}\s*$`,"i").test(`${cell} ${/currency\s*:?\s*$/i.test(cell)?line.cells[col+1]??"":""}`)))));
   if(page)return ()=>page;
   // One table: the title line straight above its heading row, by words or by a bracket at its end.
   return heading=>{
@@ -89,7 +90,7 @@ export function saidCurrencyOf(lines:SaidLine[]):(heading:number)=>string|null{
     while(at>=0&&!lines[at].text.trim())at--;
     if(at<0||lines[at].cells.length>1)return null;
     const title=lines[at].text.replace(/\s+/g," ").trim();
-    if(/\b(?:premiums?|contributions?|charges|not)\b/i.test(title))return null;
+    if(/\b(?:premiums?|contributions?|charges|not|if|where|when|whether|nearly|almost)\b/i.test(title))return null;
     return sign(found(one=>new RegExp(String.raw`\b${MONEY_NOUN}${LINKS}\s+in\s+${one}${TAIL}$`,"i").test(title)||new RegExp(String.raw`\(\s*(?:in\s+)?${one}\s*\)$`,"i").test(title)));
   };
 }

@@ -57,6 +57,16 @@ test("Y9 a premium beside a sum assured and an age or term column is the premium
 test("Y10 the line kept as evidence is the line as printed", () => {
   assert.equal(benefitRowsFromText(["All amounts are in S$", ...TABLE].join("\n"))[0].line, "Death\t100,000");
 });
+test("Y11 another section or column in another currency, however it is said, leaves the page's figures unpriced", () => {
+  for (const line of ["Section B (HK dollars)", "Section B - Taiwan dollars", "Overseas section (pounds)", "Section B: figures are in Hong Kong currency", "Section B in US currency", "Amounts in this section are in the policy's original currency",
+    "Overseas plan: AUD", "Overseas plan - amounts AUD", "The overseas plan is priced in Hong Kong $"])
+    assert.ok(!rows(["All amounts are in S$", ...TABLE, line, "Benefit\tLimit", "Surgery\t60,000"]).some((row) => /S\$/.test(row)), line);
+  for (const column of ["Limit in Brunei dollars", "Limit, AUD"]) assert.ok(!rows(["All amounts are in S$", `Benefit\t${column}`, "Surgery\t60,000", "Dental\t1,000"]).some((row) => /S\$/.test(row)), column);
+});
+test("Y12 a doubted or conditional statement, or a bank account's currency, states nothing", () => {
+  for (const line of ["Not all amounts are in S$", "If all amounts are in S$ the total is shown", "Where all amounts are in S$"]) assert.deepEqual(rows([line, ...TABLE]), [], line);
+  assert.deepEqual(rows(["Payment details", "Bank\tHarbour Bank", "Currency\tSGD", "Notes", ...TABLE]), []);
+});
 
 console.log(`said currency: ${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);
