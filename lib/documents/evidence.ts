@@ -322,20 +322,24 @@ const ORDINAL = "(?:st|nd|rd|th|ST|ND|RD|TH)?";
 /** Not inside a longer number or word; a date may follow the year of the one before it ("01/Mar/2026-28/Feb/2027"). */
 const DATE_STARTS = String.raw`(?<![A-Za-z\d]|(?<!\d{3})\d[-./])`;
 const DATE_STOPS = String.raw`(?![A-Za-z\d]|[./]\d|-\d(?!\d?[-/. ]))`;
-/** After a two-digit year: never the day of another date ("1 Mar 31 Mar 2026"), nor an amount or a count of something. */
-const SHORT_YEAR_STOPS = String.raw`(?![A-Za-z\d%]|[-./,:]\d| ?(?:st|nd|rd|th)\b|[-/. ]{1,3}${MONTH_NAME}\b| (?:days?|weeks?|months?|years?|visits?|times)\b)`;
+/** What a number counts, or a time of day: "6/12/24-month plans", "10/11/12 sessions", "1 Jan 20 per cent", "5 Jan 10 am". */
+const COUNTED = String.raw`(?!\s?%|[ -](?:or\s+\d|per\s?cent|(?:days?|nights?|weeks?|wks?|months?|mths?|years?|yrs?|visits?|times|sessions?|persons?|people|adults?|children|members?|units?|claims?|instal?ments?|payments?|hours?|hrs?|[ap]\.?m|noon|midnight)\b))`;
+/** After a two-digit year: never the day of another date ("1 Mar 31 Mar 2026", "Page 1 March 30, 2026"), nor an amount or a
+ * count of something. */
+const SHORT_YEAR_STOPS = String.raw`(?![A-Za-z\d%]|[-./,:]\d|,?\s+\d{4}(?!\d)| ?(?:st|nd|rd|th)\b|[-/. ]{1,3}${MONTH_NAME}\b)${COUNTED}`;
 const OTHER_DATE_TEXT = [
   // Day, month's name, four-digit year.
   String.raw`${DATE_STARTS}\d{1,2}${ORDINAL}(?:\s?[-/.]\s?|\s+(?:day\s+)?of\s+|\s*)${MONTH_NAME}(?:\.?,?\s+|\s?[-/.]\s?|)\d{4}${DATE_STOPS}`,
   // Year first or month first, joined by dashes or slashes.
-  String.raw`${DATE_STARTS}\d{4}[-/. ]${MONTH_NAME}[-/. ]\d{1,2}${DATE_STOPS}`,
+  String.raw`${DATE_STARTS}\d{4}[-/. ]${MONTH_NAME}[-/. ]\d{1,2}${DATE_STOPS}${COUNTED}`,
   String.raw`${DATE_STARTS}${MONTH_NAME}(?:[-/.]|\. )\d{1,2}${ORDINAL}(?:[-/.]|,? )\d{4}${DATE_STOPS}`,
   // Numbers with a space on both sides of the mark.
   String.raw`${DATE_STARTS}\d{1,2} [/.-] \d{1,2} [/.-] \d{4}${DATE_STOPS}`,
   // A two-digit year.
   String.raw`${DATE_STARTS}\d{1,2}${ORDINAL}[-/.]${MONTH_NAME}[-/.]\d{2}${SHORT_YEAR_STOPS}`,
   String.raw`${DATE_STARTS}\d{1,2}${ORDINAL} (?!may)${MONTH_NAME} ['’]?\d{2}${SHORT_YEAR_STOPS}`,
-  String.raw`(?<![\w$£€.,/-])\d{1,2}/\d{1,2}/\d{2}${SHORT_YEAR_STOPS}`,
+  // Never a list of ages, terms or a paper's own number ("Ages 5/10/15", "Terms of 5/10/15", "Form 01/03/26").
+  String.raw`(?<![\w$£€.,/-])(?<!\b(?:[Aa]ged?|[Aa]ges|[Tt]erms?|[Rr]atio|[Ww]ards?|[Ff]orm|[Ss]ection|[Cc]lause|[Rr]ef|[Nn]o|[Nn]umber|NO|REF|NUMBER)\.?:?\s(?:of\s)?)\d{1,2}/\d{1,2}/\d{2}${SHORT_YEAR_STOPS}`,
 ].join("|");
 /** A two-digit year: 00 to 39 is this century and 60 to 99 the last. In between a birth and a maturity look the same. */
 const shortYear = (yy: number) => (yy < 40 ? 2000 + yy : yy >= 60 ? 1900 + yy : null);
