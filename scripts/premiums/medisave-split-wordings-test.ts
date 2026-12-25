@@ -56,6 +56,10 @@ const whole: [string, string, number, { total: number; medisave: number; cash: n
   ["cash S$0.00 beside", "Annual Premium: S$612.00\nMediSave: S$612.00 (Cash: S$0.00)", 612, { total: 612, medisave: 612, cash: 0 }],
   ["cash S$0.00 below", "Annual premium S$612.00\nPayable by MediSave: S$612.00\nPayable in cash: S$0.00", 612, { total: 612, medisave: 612, cash: 0 }],
   ["paid in full, no figure", "Cover period: 01/10/2026 to 30/09/2027\nPremium due: S$238.50\nPaid in full from your MediSave Account on 01/10/2026", 238.5, { total: 238.5, medisave: 238.5, cash: 0 }],
+  // TE2 round 150 #1: a relative's MediSave is who pays, not another person's premium.
+  ["parent's MediSave, next line", "Premium: S$210.00 per year\nThe premium is paid in full from the parent's MediSave.", 210, { total: 210, medisave: 210, cash: 0 }],
+  ["your spouse's MediSave", "Annual premium: S$300.00\nPaid from your spouse's MediSave", 300, { total: 300, medisave: 300, cash: 0 }],
+  ["your parents\u2019 MediSave, same line", "Premium: S$210.00 per year, paid from your parents\u2019 MediSave", 210, { total: 210, medisave: 210, cash: 0 }],
   // TE2 round 132 #1: MediSave named as the payer without "in full", on the premium's own line or the next.
   ["policyholder's MediSave, same line", "Premium: S$180.00 per year, paid from the policyholder's MediSave", 180, { total: 180, medisave: 180, cash: 0 }],
   ["your MediSave Account, next line", "Annual premium S$180.00\nPaid from your MediSave Account", 180, { total: 180, medisave: 180, cash: 0 }],
@@ -98,6 +102,12 @@ const stillNone: [string, string, number][] = [
   ["in a year", "Annual premium S$180.00\nPaid from MediSave in 2026", 180],
   ["at a request", "Annual premium S$180.00\nPaid from MediSave at the policyholder's request", 180],
   ["a component's premium", "Annual premium S$180.00\nPremium for MediShield Life paid by MediSave", 180],
+  // Round 150 controls: a relation word outside the payer's own words, a second payer, or a condition still refuses it.
+  ["a child's premium, parent's MediSave", "Annual premium S$612.00\nChild's premium paid from the parent's MediSave", 612],
+  ["a rider's premium, parent's MediSave", "Annual premium S$612.00\nRider paid from the parent's MediSave", 612],
+  ["spouse's MediSave or cash", "Annual premium S$612.00\nPaid from your spouse's MediSave or in cash", 612],
+  ["spouse's MediSave for the child", "Annual premium S$612.00\nPaid from your spouse's MediSave for your child", 612],
+  ["parent's MediSave where sufficient", "Annual premium S$612.00\nPaid from the parent's MediSave where sufficient", 612],
   ["two lines below", "Annual premium S$612.00\nPolicy No: X1\nPaid in full from MediSave", 612],
 ];
 for (const [name, text, read] of stillNone) assert.equal(printedPremiumTable(text, read).split, null, name);

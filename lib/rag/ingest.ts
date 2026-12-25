@@ -187,6 +187,7 @@ const after = new RegExp(String.raw`\b${word}\b(?:\s+(?:${extra}))?(?:\s*\([^()0
   const ofWhich = !pair && base != null ? (ownLines.map((l) => l.match(/\bof which\s+(?:S\$|SGD)\s?(\d[\d,]*(?:\.\d{1,2})?)[^0-9$]{0,30}?\b(?:from|by|via|using|through)\s+medisave\b/i) ?? l.match(ofWhichFirst)).find(Boolean)
     ?? (baseLine >= 0 && !cashes.length && medisaves.length === 1 ? lines[baseLine].match(bracketed) : null)) : null;
   const ofWhichM = ofWhich ? Number(ofWhich[1].replace(/,/g, "")) : null;
+  const FAMILY_MEDISAVE = /\b(from|by|via|using|through|to)\s+(?:(?:your|his|her|their|the|a)\s+)?(?:(?:parent|spouse|husband|wife|partner|child|son|daughter)['’]s|(?:parents|children)['’](?:s)?)\s+medisave\b/i;
   // MediSave named as what pays the premium, with no figure of its own, on the premium's own line or the line right after it:
   // "Paid in full from your MediSave Account" (TE2 round 90 #1), "paid from the policyholder's MediSave", "Payable by
   // MediSave", "Deducted from your MediSave Account" (TE2 round 132 #1). With nothing else named as paying (no cash, no
@@ -210,7 +211,9 @@ const after = new RegExp(String.raw`\b${word}\b(?:\s+(?:${extra}))?(?:\s*\([^()0
       // The line after the premium says only who pays, nothing of its own before the payer words: "Premium for MediShield Life
       // paid by MediSave" names one component's premium, not this one (TE2 LOW on #1323).
       && (i === 0 || !l.slice(0, Math.max(0, l.search(/\b(?:paid|payable|deducted|charged)\b/i))).replace(/\b(?:the|this|your|annual|yearly|premiums?|is|are|to|be|will)\b|[^\p{L}\p{N}]/giu, "").trim())
-      && !/\b(?:riders?|spouse|husband|wife|partner|dependants?|child(?:ren)?|son|daughter|parents?|plan\s+[A-Z0-9]|supplementary|add-?on)\b/i.test(l)
+      // Whose MediSave it is ("paid in full from the parent's MediSave", a child's or older parent's plan) names the payer, not
+      // another person's premium (TE2 round 150 #1); a relation word anywhere else on the line still refuses it.
+      && !/\b(?:riders?|spouse|husband|wife|partner|dependants?|child(?:ren)?|son|daughter|parents?|plan\s+[A-Z0-9]|supplementary|add-?on)\b/i.test(l.replace(FAMILY_MEDISAVE, "$1 medisave"))
       && (l === lines[baseAt] || figure(l) == null))
     && !lines.slice(Math.max(0, baseAt - 2), baseAt + 3).some((l, k) => k !== Math.min(2, baseAt) && /\bpremium\b/i.test(l) && figure(l) != null && figure(l) !== base);
   const split = pair ? "of which MediSave pays S$" + money(pair.m) + " and cash S$" + money(pair.c)
