@@ -12,6 +12,7 @@ import { NO_PREMIUM_ROLES } from "@/lib/documents/paper-kinds";
 import { householdCurrencyOf } from "@/lib/household/currency";
 import { premiumEndsPassed } from "@/lib/policies/premium-end-passed";
 import { withPremiumLetters } from "@/lib/policies/premium-letter";
+import { singaporeDay } from "@/lib/benefit-table/dates";
 import { homeCurrencyFirst } from "@/lib/policies/home-currency-first";
 export const runtime = "nodejs";
 export const ROUTE_AUTH = "household-member" as const;
@@ -63,7 +64,7 @@ export async function GET(request: NextRequest) {
       return { id: m.id, display_name: m.display_name, relationship: m.relationship, premiums: withEnds, notRead, read, ...(applications ? { applications } : {}) };
     }));
     // A letter giving a policy's new premium from a printed day, quoted on that policy's row (TE2 round 164 #1).
-    const people = await withPremiumLetters(accountId, counted).catch(() => counted);
+    const people = await withPremiumLetters(accountId, counted, singaporeDay(new Date())).catch(() => counted);
     // PDFs uploaded for no one that wait for their password: a person with nothing of theirs on file is told one may be
     // theirs, as Home says, never only "Upload a policy schedule…" (TE2 round 81 #4). Asked only where that row would show.
     // Totals in two or more currencies list the household's own first (TE2 round 142 #2); asked only when someone has two.
