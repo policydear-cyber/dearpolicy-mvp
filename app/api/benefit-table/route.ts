@@ -16,7 +16,10 @@ import { readingLinksSql } from "@/lib/benefit-table/person-reading-sql";
 import { premiumsEndedDocuments } from "@/lib/policies/premium-summary";
 import { paidToOtherNotes } from "@/lib/policies/paid-to-other";
 import { normalizedIdentifier } from "@/lib/policies/document-name";
+import { singaporeDay } from "@/lib/benefit-table/dates";
+import { limitLeftNotes } from "@/lib/policies/limit-left";
 import { numbersOnOtherPapers } from "@/lib/policies/letter-person";
+import { termsLetters } from "@/lib/policies/terms-letter";
 import { policyLoanNotes } from "@/lib/policies/policy-loan";
 import { bonusStatements } from "@/lib/policies/bonus-statement";
 import { notRenewedByPerson } from "@/lib/policies/policy-dates-load";
@@ -84,6 +87,11 @@ export async function GET(request:NextRequest){
     const paidTo=new Map(await Promise.all(table.people.map(async p=>[p.id,await paidToOtherNotes(accountId,p,household,insurerOf,sharedFor(p.id)).catch(()=>new Map<string,string>())] as const)));
     // A loan against the policy, which takes from what it pays, in the insurer's words (TE2 round 167 #2). Optional.
     const loans=new Map(await Promise.all(table.people.map(async p=>[p.id,await policyLoanNotes(accountId,p,insurerOf,sharedFor(p.id)).catch(()=>new Map<string,string>())] as const)));
+    // What is left of this year's limit after a claim, in the insurer's words (TE2 round 168). Optional.
+    const today=singaporeDay(new Date());
+    const limits=new Map(await Promise.all(table.people.map(async p=>[p.id,await limitLeftNotes(accountId,p,insurerOf,sharedFor(p.id),today).catch(()=>new Map<string,string>())] as const)));
+    // An excess, limit or cover that changes from a printed day, in the insurer's words (TE2 round 169). Optional.
+    const terms=new Map(await Promise.all(table.people.map(async p=>[p.id,await termsLetters(accountId,p,insurerOf,sharedFor(p.id)).catch(()=>new Map<string,string>())] as const)));
     const names=distinctDocumentNames(listed),nameOf=(d:{id:string;file:Parameters<typeof documentName>[0]})=>names.get(d.id)??documentName(d.file);
     return NextResponse.json(maskShownText({enabled:true,documents:documents.map(d=>({id:d.id,name:nameOf(d),state:d.state,
       // A paper that holds no cover (a receipt, a renewal or annual statement, a letter, a bill): saying it "isn't shown on
@@ -96,7 +104,7 @@ export async function GET(request:NextRequest){
       hold:d.state==="held"?holdReason(d.file,malwareScanningIntentionallyDisabled()):null,
       // Read with pages it could not read: those pages, which the page names (Critic and TE #404).
       ...(d.unreadPages?.length?{unreadPages:d.unreadPages}:{})})),
-      people:table.people.map(p=>({...p,covers:p.covers.map(c=>({...c,...(endedPremium.has(c.source.documentId)?{premiumsEnded:true as const}:{}),...(partial.get(p.id)?.has(c.coverKey)?{pagesOnFile:partial.get(p.id)!.get(c.coverKey)}:{}),...(bonuses.get(p.id)?.has(c.coverKey)?{bonusStatement:bonuses.get(p.id)!.get(c.coverKey)}:{}),...(paidTo.get(p.id)?.has(c.coverKey)?{paidTo:paidTo.get(p.id)!.get(c.coverKey)}:{}),...(loans.get(p.id)?.has(c.coverKey)?{policyLoan:loans.get(p.id)!.get(c.coverKey)}:{})})),rows:p.rows.map(r=>({...r,figureText:figureText(r.figure)})),scheduleLines:lines.filter(l=>l.familyMemberId===p.id).map(l=>({policyId:l.policyId,category:l.category})),
+      people:table.people.map(p=>({...p,covers:p.covers.map(c=>({...c,...(endedPremium.has(c.source.documentId)?{premiumsEnded:true as const}:{}),...(partial.get(p.id)?.has(c.coverKey)?{pagesOnFile:partial.get(p.id)!.get(c.coverKey)}:{}),...(bonuses.get(p.id)?.has(c.coverKey)?{bonusStatement:bonuses.get(p.id)!.get(c.coverKey)}:{}),...(paidTo.get(p.id)?.has(c.coverKey)?{paidTo:paidTo.get(p.id)!.get(c.coverKey)}:{}),...(loans.get(p.id)?.has(c.coverKey)?{policyLoan:loans.get(p.id)!.get(c.coverKey)}:{}),...(limits.get(p.id)?.has(c.coverKey)?{limitLeft:limits.get(p.id)!.get(c.coverKey)}:{}),...(terms.get(p.id)?.has(c.coverKey)?{termsLetter:terms.get(p.id)!.get(c.coverKey)}:{})})),rows:p.rows.map(r=>({...r,figureText:figureText(r.figure)})),scheduleLines:lines.filter(l=>l.familyMemberId===p.id).map(l=>({policyId:l.policyId,category:l.category})),
         ...(ended.get(p.id)?.policy.size?{ended:[...ended.get(p.id)!.policy]}:{}),...(ended.get(p.id)?.own.size?{endedForThem:[...ended.get(p.id)!.own]}:{}),
         reading:readingFor(p.id,documents.map(d=>({id:d.id,name:nameOf(d),state:d.state})),readingLinks)})),
       covers:[...new Map(table.people.flatMap(p=>p.covers).map(c=>[c.coverKey,{key:c.coverKey,product:c.product,cover:c.cover,plan:c.plan,riderOf:c.riderOf??null}])).values()],

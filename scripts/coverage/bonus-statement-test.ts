@@ -9,6 +9,8 @@ import { NextRequest } from "next/server";
 import { BenefitTableCoverage, type BenefitTableData } from "@/components/benefit-table-coverage";
 import { bonusLineOf } from "@/lib/policies/bonus-statement";
 import { paidToOther } from "@/lib/policies/paid-to-other";
+import { limitLeftOf } from "@/lib/policies/limit-left";
+import { exclusionLetterOf, termsLetterOf } from "@/lib/policies/terms-letter";
 import { policyLoanOf } from "@/lib/policies/policy-loan";
 import { dayOf } from "@/lib/policies/policy-dates";
 
@@ -51,6 +53,24 @@ async function main() {
     await test(`a loan: ${line}`, () => { assert.deepEqual(loan(`${line}\nInterest of S$120.00 is owed as at 01/12/2026. ${LESS}`), [line, "Interest of S$120.00 is owed as at 01/12/2026.", LESS]); assert.deepEqual(loan(line), [line]); });
   for (const line of ["You can borrow up to S$3,000.00 on this policy.", "You may apply for a policy loan of S$3,000.00.", "Policy loan: S$0.00", LOAN + " It has been repaid.", LOAN + "\nYour policy loan is S$2,000.00.", "You have a home loan of S$3,000.00.", "Maximum policy loan: S$3,000.00", LOAN + "\nThe loan was repaid on 01/05/2026.", LOAN + "\nThis loan is now closed.", LOAN + "\nWe have written off this loan.", "If your request is approved:\n" + LOAN])
     await test(`no loan owed: ${line}`, () => assert.equal(loan(line), null));
+
+  const PAID8 = "We have paid S$8,200.00 for your hospital stay from 04/10/2026 to 07/10/2026.", leftOf = (text: string) => limitLeftOf([{ text: HEAD + text }]);
+  for (const line of ["Your remaining annual limit is S$241,800.00 until 28/02/2027.", "You have S$241,800.00 left of your annual limit.", "Remaining yearly limit: S$241,800.00", "Your remaining limit for this policy year is S$241,800.00."])
+    await test(`the year's limit left: ${line}`, () => assert.deepEqual(leftOf(`${PAID8}\n${line}`)?.words, [PAID8, line]));
+  for (const line of ["Your annual limit is S$250,000.00.", "Your remaining annual limit would be S$241,800.00.", "Your remaining limit for physiotherapy is S$800.00.", "Your remaining lifetime limit is S$241,800.00.", "Your remaining annual limit is S$241,800.00.\nThis letter was sent in error.", "Your remaining rider annual limit is S$2,000.00."])
+    await test(`no limit left read: ${line}`, () => assert.equal(leftOf(`${PAID8}\n${line}`), null));
+
+  const EXCESS = "Your excess will change from S$600 to S$900 each claim from 10/03/2027.", termsOf = (text: string) => termsLetterOf([{ text: HEAD + text }]);
+  for (const line of [EXCESS, "From 10/03/2027 your deductible will be S$4,000.00 each policy year.", "Your overseas medical limit will be reduced to S$50,000 with effect from 10 March 2027.", "Your co-payment will increase from 5% to 10% from 10/03/2027."])
+    await test(`a change of terms: ${line}`, () => assert.deepEqual(termsOf(`${line}\nNothing changes before that day.`), { words: [line, "Nothing changes before that day."], from: dayOf("10/03/2027") }));
+  for (const line of ["Your excess is S$600 each claim.", "Your excess will change if you add a driver from 10/03/2027.", "Your premium will change from S$600 to S$900 from 10/03/2027.", "Your excess may change to S$900 from 10/03/2027.", EXCESS + "\nPlease reply if you accept.", EXCESS + "\nThis letter was sent in error.", EXCESS + "\nYour deductible will be S$90 from 01/04/2027."])
+    await test(`no change of terms: ${line}`, () => assert.equal(termsOf(line), null));
+  const ADDED = "We have added an exclusion to your policy from 01/12/2026.", WHAT = "We will not pay for death caused by scuba diving.", exclusionOf = (text: string) => exclusionLetterOf([{ text: HEAD + text }]);
+  for (const line of [ADDED, "An exclusion for back pain has been added to your policy.", "From 01/12/2026 we will apply the following exclusion to your health plan:", "We have placed a permanent exclusion on your policy."])
+    await test(`an exclusion added: ${line}`, () => assert.deepEqual(exclusionOf(`${line}\n${WHAT}\nEverything else in your policy stays the same.`), { words: [line, WHAT, "Everything else in your policy stays the same."], whole: true }));
+  await test("a long letter: the exclusion's own sentence", () => assert.deepEqual(exclusionOf([ADDED, ...Array.from({ length: 12 }, (_, i) => `This is note ${i + 1} about how the policy works.`)].join("\n")), { words: [ADDED], whole: false }));
+  for (const line of ["We have removed the exclusion for scuba diving from your policy.", "The exclusion on your policy has been lifted.", "You are now covered for scuba diving."]) await test(`an exclusion taken off: ${line}`, () => assert.equal(exclusionOf(line), "off"));
+  for (const line of ["Please read the exclusions in your policy.", "Your policy has no exclusions.", `${ADDED}\nPlease sign and return this letter if you accept.`, `${ADDED}\nThis letter was sent in error.`, "We may add an exclusion to your policy."]) await test(`no exclusion added: ${line}`, () => assert.equal(exclusionOf(line), null));
 
   const url = process.env.DATABASE_URL ?? "";
   if (process.env.DEARPOLICY_DISPOSABLE_DB !== "1" || !/@(localhost|127\.0\.0\.1)[:/]|host=\//.test(url)) {
@@ -128,9 +148,31 @@ async function main() {
         assert.equal(await times(""), 0, body); assert.equal(await times("Life assured: Noor Aziz\n"), 1, body);
       }
     });
+    await test("what is left of the year's limit is quoted until its last day, or a later claim letter", async () => {
+      const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10).split("-").reverse().join("/"), on = (n: number, body: string, number?: string) => ({ text: HEAD.replace("20/05/2026", day(n)) + body, number });
+      const left = (until: number) => `Your remaining annual limit is S$241,800.00 until ${day(until)}.`, one: [string, number][] = [["Hospitalisation", 250000]];
+      const shown = await coverage([on(-30, `${PAID8}\n${left(60)}`)], one); assert.ok(shown.includes(`says: “${PAID8} ${left(60)}”`), shown); assert.match(shown, /S\$250,000/);
+      for (const [why, letters] of [["the year is over", [on(-90, left(-5))]], ["another number", [on(-30, left(60), "ZZ-10-55555")]], ["a later claim letter", [on(-30, left(60)), on(-3, "We have paid your claim of S$900.00.")]], ["no year printed", [on(-30, "Your remaining annual limit is S$241,800.00.")]], ["a year and more", [on(-30, left(500))]]] as const) assert.doesNotMatch(await coverage([...letters], one), /241,800/, why);
+      assert.doesNotMatch(await coverage([on(-30, left(60))], [["Hospitalisation", 250000], ["Personal Accident", 50000]]), /241,800/, "two cards");
+    });
     await test("one schedule for two people: a letter that greets one of them is about both", async () => {
       const shown = await coverage([{ text: HEAD + "Policyholder: Noor Aziz\nAny claim will be paid to Example Bank first, up to the loan still owed." }], [["Death benefit", 50000]], "", "Omar Aziz", true);
       assert.equal(shown.split("The insurer’s letter").length - 1, 2, shown);
+    });
+    await test("a change of terms is quoted once for the policy, until a later letter about them", async () => {
+      const one: [string, number][] = [["Own damage", 50000], ["Personal Accident", 20000]], shown = await coverage([{ text: `${HEAD}${EXCESS}` }], one);
+      assert.equal(shown.split(`says: “${EXCESS}”`).length, 2, shown);
+      const later = (body: string) => ({ text: HEAD.replace("20/05/2026", "20/06/2026") + body });
+      for (const body of ["Your excess will stay the same. It will not change.", "Your cover will end on 01/07/2026."]) assert.doesNotMatch(await coverage([{ text: HEAD + EXCESS }, later(body)], one), /S\$900/, body);
+      assert.match(await coverage([{ text: HEAD + EXCESS }, later("Our office hours will change from 1 July.")], one), /S\$900/);
+    });
+    await test("an added exclusion is quoted until a later letter takes it off; an ordinary later letter does not", async () => {
+      const two: [string, number][] = [["Death benefit", 50000], ["Critical illness benefit", 20000]], added = { text: `${HEAD}${ADDED}\n${WHAT}` };
+      const later = (body: string) => ({ text: HEAD.replace("20/05/2026", "20/06/2026") + body });
+      const shown = await coverage([added], two); assert.equal(shown.split(`of 20 May 2026 says: “${ADDED} ${WHAT}”`).length, 2, shown);
+      const both = await coverage([added, later("Your cover will renew on 01/07/2026."), later(EXCESS)], two); assert.ok(both.includes(WHAT) && both.includes(EXCESS), both);
+      assert.doesNotMatch(await coverage([added, later("We have removed the exclusion for scuba diving from your policy.")], two), /scuba/);
+      assert.doesNotMatch(await coverage([{ ...added, number: "ZZ-10-55555" }], two), /scuba/);
     });
     await test("only on the death cover", async () => { const shown = await coverage([{ text: HEAD + BODY }], [["Death benefit", 50000], ["Critical illness benefit", 50000]]); assert.equal(shown.split(SAID).length, 2, shown); });
     await test("a statement that prints another insured says nothing; a name with an ID after it is the same person", async () => {
