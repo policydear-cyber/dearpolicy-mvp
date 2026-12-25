@@ -6,7 +6,7 @@ import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { FAMILY_WITH_COUNTS_SQL, openingPerson } from "@/lib/family/opening-person";
 import { requireHouseholdContext, routeErrorResponse } from "@/lib/auth/request-context";
-import { COVERAGE_CATEGORIES,normalizeCoverageCategory,lineCoverageCategory,unlistedCoverKinds } from "@/lib/insurance";
+import { COVERAGE_CATEGORIES,normalizeCoverageCategory,lineCoverageCategory,isPolicyOwnKind,unlistedCoverKinds } from "@/lib/insurance";
 import { formatMoney, statedCurrencyCode } from "@/lib/format/currency";
 import { PERIODIC_CATEGORIES, lineFigure, linePeriodWords, type LinePeriod } from "@/lib/coverage/line-period";
 /** The period each chosen schedule line prints for its figure (lib/coverage/line-period.ts), by line. */
@@ -80,8 +80,8 @@ export async function GET(request:NextRequest){
     reminders:[{kind:"family",title:"Add your family and upload a policy",detail:"Nothing is on file yet. Add who is in your family, then upload a policy schedule or certificate so DearPolicy can show what it covers and costs.",href:"/"}],
     unclaimed:[],quality:{needsReview:0,referenceDocs:0,personalDocs:0},empty:true});
 
-  const coverageRows=await query<{id:string;policy_id:string;category:string;amount:string|null;currency:string|null;coverage_product_name:string|null;policy_key:string;document_product_name:string|null;insurer:string|null;group_policy_number:string|null;document_authority:number;effective_date:string|null;created_at:string;evidence_text:string|null;notes:string|null}>(`SELECT pc.id,p.id::text AS policy_id,pc.category,pc.amount::text,pc.currency,pc.evidence_text,pc.notes,pc.product_name AS coverage_product_name,coalesce(p.policy_number,p.id::text) AS policy_key,p.product_name AS document_product_name,p.insurer,p.group_policy_number,p.document_authority,p.effective_date::text,p.created_at::text FROM policy_coverages pc JOIN policies p ON p.id=pc.policy_id AND ${activePredicate("p")} AND ${trustedPolicyStatePredicate("p")} WHERE pc.account_id=$1 AND pc.family_member_id=$2 AND pc.confirmed=true AND pc.evidence_verified=true`,[accountId,active.id]);
-  type Chosen={policyId:string;category:string;amount:number|null;currency:string|null;evidence?:string|null;policyKey:string;productName:string|null;benefit:string|null;insurer:string|null;groupPolicyNumber:string|null;authority:number;effectiveDate:string|null;createdAt:string};
+  const coverageRows=await query<{id:string;policy_id:string;category:string;amount:string|null;currency:string|null;coverage_product_name:string|null;policy_key:string;document_product_name:string|null;policy_type:string|null;insurer:string|null;group_policy_number:string|null;document_authority:number;effective_date:string|null;created_at:string;evidence_text:string|null;notes:string|null}>(`SELECT pc.id,p.id::text AS policy_id,pc.category,pc.amount::text,pc.currency,pc.evidence_text,pc.notes,pc.product_name AS coverage_product_name,coalesce(p.policy_number,p.id::text) AS policy_key,p.product_name AS document_product_name,p.policy_type,p.insurer,p.group_policy_number,p.document_authority,p.effective_date::text,p.created_at::text FROM policy_coverages pc JOIN policies p ON p.id=pc.policy_id AND ${activePredicate("p")} AND ${trustedPolicyStatePredicate("p")} WHERE pc.account_id=$1 AND pc.family_member_id=$2 AND pc.confirmed=true AND pc.evidence_verified=true`,[accountId,active.id]);
+  type Chosen={policyId:string;policyType:string|null;category:string;amount:number|null;currency:string|null;evidence?:string|null;policyKey:string;productName:string|null;benefit:string|null;insurer:string|null;groupPolicyNumber:string|null;authority:number;effectiveDate:string|null;createdAt:string};
   const byPolicyCategory=new Map<string,Chosen[]>();
   // A line whose own label names a premium, waiver, fund or surrender value or the person's own share of a bill is no
   // tile and no part of a total (a "TPD Premium Waiver" line is stored under TPD); a cover whose figure may be a waived
@@ -96,7 +96,7 @@ export async function GET(request:NextRequest){
     // A figure paid per day, week or month carries its printed period; a periodic cover's figure with none is not shown
     // (lib/coverage/line-period.ts).
     const figure=lineFigure(category,row.amount==null?null:Number(row.amount),row.evidence_text);
-    const chosen:Chosen={policyId:row.policy_id,category,amount:figure.amount,currency:statedCurrencyCode(row.currency),evidence:row.evidence_text,policyKey:row.policy_key,productName:row.coverage_product_name??row.document_product_name,benefit:lineBenefit(row.notes,row.coverage_product_name),insurer:row.insurer,groupPolicyNumber:row.group_policy_number,authority:Number(row.document_authority),effectiveDate:row.effective_date,createdAt:row.created_at}; linePeriods.set(chosen,figure.period); list.push(chosen);
+    const chosen:Chosen={policyId:row.policy_id,policyType:row.policy_type,category,amount:figure.amount,currency:statedCurrencyCode(row.currency),evidence:row.evidence_text,policyKey:row.policy_key,productName:row.coverage_product_name??row.document_product_name,benefit:lineBenefit(row.notes,row.coverage_product_name),insurer:row.insurer,groupPolicyNumber:row.group_policy_number,authority:Number(row.document_authority),effectiveDate:row.effective_date,createdAt:row.created_at}; linePeriods.set(chosen,figure.period); list.push(chosen);
     byPolicyCategory.set(key,list);
   }
   const selected:Chosen[]=[]; const conflictCategories=new Set<string>();
@@ -128,7 +128,9 @@ export async function GET(request:NextRequest){
   // through the same in-force checks below as every listed kind.
   const listedKind=new Set<string>(COVERAGE_CATEGORIES);
   const withListed=new Set(selected.filter(x=>listedKind.has(x.category)).map(x=>x.policyKey));
-  const benefitOnly=new Set(selected.filter(x=>!listedKind.has(x.category)&&withListed.has(x.policyKey)));
+  // The policy's own kind keeps its card beside a listed tile ("Pregnancy Complications" on a maternity plan that also pays
+  // hospital cash; TE2 round 150 #2).
+  const benefitOnly=new Set(selected.filter(x=>!listedKind.has(x.category)&&withListed.has(x.policyKey)&&!isPolicyOwnKind(x.category,x.policyType)));
   const unlistedKinds=unlistedCoverKinds(selected.filter(x=>!benefitOnly.has(x)).map(x=>x.category));
   for(const x of selected)if(!benefitOnly.has(x))docSource(x.category,x.policyId,x.productName);
   const coverageMap=new Map<string,{total:number|null;currency:string|null;count:number;policyNames:string[];displayAmount:string|null;derived:boolean;fromTable?:boolean;parts?:TilePart[];known?:KnownSum|null;planNote?:string|null}>();
