@@ -48,7 +48,7 @@ test("An invited member is told what their own empty household is, and that nobo
 
   await member.goto("/household");
   const list = member.getByTestId("your-households");
-  await expect(list).toContainText("The empty one came with your account.");
+  await expect(list).toContainText("The one you own came with your account.");
   await expect(list.locator("li").filter({ hasText: "You are the owner" })).toContainText("Nothing in it yet");
   await expect(list.locator("li").filter({ hasText: "The Rivera home" })).toHaveText(/You are a memberOpen now$/);
   // At 320 px the whole currency name fits beside the arrow.
