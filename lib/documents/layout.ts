@@ -136,7 +136,11 @@ export function assembleTables(lines:PageLine[]):PageLine[]{
       // ("Accidental death, or" over "disablement | S$5,000 funeral") (Critic 2, second pass).
       const amount=(cell:string)=>!!cell&&isValueCell(cell);
       const ownName=!!cells[0]&&!/^\p{Ll}/u.test(cells[0].trim())&&!UNFINISHED_END.test(current?.[0]??"");
-      const nextRow=!!current&&!!cells[0]&&!runsOn(cells,current)&&(full(cells)
+      // Blocks set side by side, each label printed above its value ("Insured name | Insured name | Insured name" over
+      // "Aaron Lim | Bella Koh | Chandra Raj"): the line above says the same thing in every column, so the line under
+      // it holds its values and stays in its cells (Test engineer on #1396).
+      const labelsAbove=!!current&&current.length>=2&&current.every(cell=>cell&&cell.trim().toLowerCase()===current![0].trim().toLowerCase());
+      const nextRow=!!current&&!!cells[0]&&!labelsAbove&&!runsOn(cells,current)&&(full(cells)
         ?full(current)||(current.slice(1).some(amount)&&cells.slice(1).every(amount))
         :full(current)&&ownName&&cells.slice(1).some(amount));
       if(current&&wraps&&lastY-line.y<=smallest*1.15&&!nextRow){

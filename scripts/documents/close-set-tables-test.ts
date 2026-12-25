@@ -115,6 +115,14 @@ test("C12 a full row under a row with an empty plan is its own row: no amount mo
   for (const want of ["Dental|S$900|Plan B", "Optical|S$100|Plan A", "Optical|S$300|Plan B"]) assert.ok(got.includes(want), `${want}\n${got.join("\n")}`);
   assert.ok(got.every((row) => !row.startsWith("Dental Optical")), got.join("\n"));
 });
+test("C13 blocks side by side, each label above its value: every value stays in its label's cell (Test engineer)", () => {
+  const xs = [60, 230, 400];
+  const rows: Row[] = [
+    { y: 700, cells: ["Insured name", "Insured name", "Insured name"] }, { y: 688, cells: ["Aaron Lim", "Bella Koh", "Chandra Raj"] },
+    { y: 660, cells: ["Sum assured", "Sum assured", "Sum assured"] }, { y: 648, cells: ["S$100,000", "S$200,000", "S$300,000"] },
+  ];
+  assert.deepEqual(lines(rows, xs), ["Insured name Aaron Lim\tInsured name Bella Koh\tInsured name Chandra Raj", "Sum assured S$100,000\tSum assured S$200,000\tSum assured S$300,000"]);
+});
 
 console.log(`close-set tables: ${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);
