@@ -11,7 +11,7 @@ const HEAD = "Benefit\tPlan A\tPlan B", ONE = ["Dental\tS$500\tS$900", "Optical\
 const FIRST = ["Dental|S$500|Plan A", "Dental|S$900|Plan B", "Optical|S$300|Plan A", "Optical|S$400|Plan B"], SECOND = ["Surgery|S$5,000|Plan A", "Surgery|S$6,000|Plan B", "Scans|S$700|Plan A", "Scans|S$800|Plan B"];
 
 test("L1 section lines straight under the heading and between the rows keep every plan", () => {
-  for (const line of ["Section A", "Section 2 Travel inconvenience", "Part B - Hospital", "Outpatient benefits", "Accident cover", "Medical expenses overseas"]) {
+  for (const line of ["Section A", "Section 2 Travel inconvenience", "Part B - Hospital", "Outpatient benefits", "Accident cover", "Medical expenses overseas", "Hospital benefits (continued)", "Section B (cont'd)"]) {
     assert.deepEqual(rows([HEAD, line, ...ONE, ...TWO]), [...FIRST, ...SECOND], `under the heading: ${line}`);
     assert.deepEqual(rows([HEAD, ...ONE, line, ...TWO]), [...FIRST, ...SECOND], `between rows: ${line}`);
   }
