@@ -153,5 +153,20 @@ test("P21 under a premium heading, a percentage or words stay the row's benefit"
   assert.ok(got.includes("Death before age 70|105% of total premiums paid|") && !got.some((row) => /420/.test(row)), got.join("\n"));
 });
 
+test("P22 a two-column premium list printed straight under a two-column benefit list is its own list", () => {
+  const got = rows(["Benefit\tSum assured", "Death\t£150,000", "Terminal illness\t£150,000", "Benefit\tMonthly premium", "Death\t£18.40", "Terminal illness\t£0.00"]);
+  assert.deepEqual(got, ["Death|£150,000|", "Terminal illness|£150,000|"]);
+  const twoBenefitLists = rows(["Benefit\tLimit", "Dental\tS$500", "Benefit\tAmount", "Optical\tS$150"]);
+  assert.deepEqual(twoBenefitLists, ["Dental|S$500|", "Optical|S$150|"]);
+});
+test("P23 a premium heading with words after it is still the premium", () => {
+  for (const heading of ["Annual premium payable including all riders", "Monthly premium incl. GST", "Premium payable for this policy year", "Total contribution payable excluding stamp duty"])
+    assert.deepEqual(rows([`Benefit\t${heading}`, "Death\tS$420.00", "Critical illness\tS$310.00"]), [], heading);
+});
+test("P24 a premium heading wrapped over two lines is read whole", () => {
+  assert.deepEqual(rows(["Benefit\tMonthly", "contribution", "Hospital cash\tRM 45.00", "Surgery\tRM 12.00"]), []);
+  assert.deepEqual(rows(["Benefit\tMaximum", "per year", "Hospital cash\tRM 4,500", "Surgery\tRM 12,000"]), ["Hospital cash|RM 4,500|", "Surgery|RM 12,000|"]);
+});
+
 console.log(`payment tables: ${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);
