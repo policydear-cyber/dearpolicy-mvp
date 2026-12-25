@@ -54,6 +54,14 @@ test("P7 benefit tables laid out by number, period or year keep every row (Criti
   ];
   for (const [table, amount] of kept) assert.ok(rows(table).some((row) => row.includes(`|${amount}|`)), `${table[0]}\n${rows(table).join("\n")}`);
 });
+test("P8 what the insurer pays, printed by date or as 'amount paid', is still read (Test engineer)", () => {
+  const income = rows(["Payment date\tMonthly income\tPaid to", "01/01/2027\tS$1,200.00\tBank account", "01/02/2027\tS$1,200.00\tBank account"]);
+  assert.ok(income.some((row) => row.includes("|S$1,200.00|Monthly income")), income.join("\n"));
+  const paid = rows(["No.\tItem\tAmount paid", "1\tDeath\tS$100,000", "2\tTotal and permanent disability\tS$100,000"]);
+  assert.ok(paid.some((row) => row.startsWith("Death|S$100,000|")) && paid.length === 2, paid.join("\n"));
+  const coupon = rows(["Paid on\tGuaranteed cash coupon\tBonus", "01/06/2030\t€2,000\t€150"]);
+  assert.ok(coupon.some((row) => row.includes("|€2,000|Guaranteed cash coupon")), coupon.join("\n"));
+});
 
 console.log(`payment tables: ${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);
