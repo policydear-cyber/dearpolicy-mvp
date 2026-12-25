@@ -86,6 +86,7 @@ for (const [name, text] of [
   // TE2 on #1384: the letter goes on to say the policy carries on.
   ["reinvested, continues", "Your policy matured on 01/12/2026. The proceeds were reinvested in the same policy, which continues."],
   ["policy continues", "Your policy matured on 01/12/2026. Your policy continues for a further 10 years."],
+  ["policy continues on the same terms", "Your policy matured on 01/12/2026. Your policy continues on the same terms."],
   ["plan continues", "The policy has now ended its first term. The plan continues until 2040."],
   ["future", "The policy will end on 1 March 2036."],
   ["conditional", "If the policy has matured, the maturity value will be paid to you."],
@@ -123,7 +124,17 @@ for (const [name, text] of [
 ] as const) check(`not an end: ${name}`, () => assert.equal(one(text), null, text));
 
 // Still an end: "continues" that is not the policy carrying on.
-for (const text of ["Your policy matured on 01/12/2026. No further premiums are due and no cover continues.", "The policy has been cancelled with effect from 1 March 2026. The policy continues to be void."])
+for (const text of ["Your policy matured on 01/12/2026. No further premiums are due and no cover continues.", "The policy has been cancelled with effect from 1 March 2026. The policy continues to be void.",
+  // Critic on #1399: where the money went, another policy, a negation or a condition is not this policy carrying on.
+  "Your policy was surrendered on 01/12/2026. The surrender value was reinvested in unit trusts.",
+  "Your policy matured on 01/12/2026. The proceeds were reinvested in a fixed deposit with our bank.",
+  "Your policy matured on 01/12/2026. The proceeds may be reinvested with us.",
+  "Your policy matured on 01/12/2026. The proceeds may be reinvested in the same policy.",
+  "Your policy was surrendered on 01/12/2026. The policy no longer continues.",
+  "Your policy was cancelled from the start on 01/12/2026. The plan continues only if you pay.",
+  "Your policy matured on 01/12/2026. Your other policy P-222 continues.",
+  "Your policy was cancelled from the start on 01/12/2026. Your spouse's policy continues unchanged.",
+  "Your policy matured on 01/12/2026. The proceeds were paid to your bank account, which continues to receive your payouts."])
   check(`still an end: ${text}`, () => assert.ok(one(text), text));
 if (failures.length) { console.error(failures.join("\n")); console.error(`${failures.length} failed, ${passed} passed`); process.exit(1); }
 console.log(`printed-ended: ${passed} passed`);

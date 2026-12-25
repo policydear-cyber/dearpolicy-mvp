@@ -53,9 +53,22 @@ const CANCEL_RULE = /\b(?:where|wherever|in\s+case|provided|event|whether|upon|m
 const NOT_A_FACT = /\b(?:illustrat\w*|example|projected|projection|assum\w*|hypothetical|e\.g\.)/i;
 const PART = /\b(?:riders?|supplementary|add-?on|optional\s+benefits?|additional\s+benefits?)\b/i;
 /** The page says cover goes on, or the policy came back or rolled into another: never an end. */
-const STILL_ON = /\b(?:remains?|continues?|stays?|is\s+still)\s+in\s+force\b|\bcover(?:age)?\b[^.]{0,80}?\b(?:continues?|remains?|stays?)\b|\breinstat\w*|\bnew\s+(?:policy|plan|contract)\b|\brolled?\s+over\b|\b(?:has\s+been|was|is)\s+renewed\b|\bwhole[\s-]+(?:of[\s-]+)?life\b|\blifetime\s+cover|\b(?:remains?|is\s+still|stays?)\s+active\b|\bwill\s+(?:be\s+)?renew|\b(?:restored|reactivated|revived|resumed|reissued)\b|\bno\s+longer\s+(?:cancell?ed|void(?:ed)?|rescinded)\b|\breinvested\b|\b(?:policy|plan|contract)\b[^.]{0,40}?\bcontinues\b(?!\s+to\s+be\b)/i;
+const STILL_ON = /\b(?:remains?|continues?|stays?|is\s+still)\s+in\s+force\b|\bcover(?:age)?\b[^.]{0,80}?\b(?:continues?|remains?|stays?)\b|\breinstat\w*|\bnew\s+(?:policy|plan|contract)\b|\brolled?\s+over\b|\b(?:has\s+been|was|is)\s+renewed\b|\bwhole[\s-]+(?:of[\s-]+)?life\b|\blifetime\s+cover|\b(?:remains?|is\s+still|stays?)\s+active\b|\bwill\s+(?:be\s+)?renew|\b(?:restored|reactivated|revived|resumed|reissued)\b|\bno\s+longer\s+(?:cancell?ed|void(?:ed)?|rescinded)\b/i;
 /** "no cover continues", "no further coverage continues": the policy ended, said the other way round. */
 const WHOLE_LIFE = /\bwhole[\s-]+(?:of[\s-]+)?life\b|\blifetime\s+cover/gi;
+/** The letter says this same policy carries on (TE2 on #1384: "…matured on 01/12/2026. The proceeds were reinvested in
+ * the same policy, which continues."). Closed shapes (Critic on #1399): reinvested in this policy itself, never in
+ * something else; "this/the/your policy continues" as a plain fact, never another policy's, a negation or a condition. */
+const REINVESTED_HERE = /\breinvested\s+in(?:to)?\s+(?:the\s+same|this|your)\s+(?:policy|plan|contract)\b/i;
+const POLICY_CONTINUES = /(?:^|[.;!]\s+|,\s+)(?:(?:this|the|your)\s+(?:policy|plan|contract)|which)\s+continues\b(?!\s+to\s+be\b)([^.;!]*)/i;
+const NO_FACT_AFTER = /\b(?:no\s+longer|not|only|if|unless|until|provided|subject\s+to|may|will|should)\b/i;
+const policyCarriesOn = (t: string) => {
+  if (REINVESTED_HERE.test(t) && !/\b(?:may|can|could|will|would|if|not)\b[^.;!]{0,40}\breinvested\b/i.test(t)) return true;
+  const m = POLICY_CONTINUES.exec(t);
+  // ", which continues" stands only straight after this policy itself.
+  if (!m || NO_FACT_AFTER.test(m[1])) return false;
+  return !/which\s+continues/i.test(m[0]) || /\b(?:the\s+same|this|your)\s+(?:policy|plan|contract),\s+which\s+continues/i.test(t);
+};
 const NO_COVER_ON = /\bno\s+(?:further\s+)?cover(?:age)?\s+continues\b/gi;
 
 export function printedPolicyEnd(pages: { page: number; text: string }[]): PrintedEnd | null {
@@ -63,6 +76,7 @@ export function printedPolicyEnd(pages: { page: number; text: string }[]): Print
   // A whole-life plan's name ("Kestrel Whole Life Classic") says nothing against its surrender or cancellation: there the
   // whole-life words alone do not keep it on (TE2 round 144); every other "still on" word still does.
   if (flat.some((t) => STILL_ON.test(t.replace(NO_COVER_ON, " ").replace(WHOLE_LIFE, " ")))) return null;
+  if (flat.some(policyCarriesOn)) return null;
   const wholeLifeOnly = flat.some((t) => STILL_ON.test(t.replace(NO_COVER_ON, " ")));
   // A page headed for a rider or an add-on is about that part, whatever its sentence calls it.
   const heading = (pages[0]?.text ?? "").split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 3);
