@@ -363,12 +363,20 @@ function namesCurrency(line: string, declared: string): boolean {
 /** A sentence that gives figures of the page their currency: "All overseas benefits are in THB", "Amounts shown are in RM".
  * The currency comes straight after "in", so "Benefits are payable in Thailand, where baht is used" is none. */
 const FIGURES_IN = /^\W*(?:notes?\W+)?(?:\d+[.)]\s*)?(?:all\s+|the\s+)*((?:[a-z]+\s+){0,3}?)(?:benefits?|amounts?|limits?|figures?|sums?\s+(?:insured|assured)|covers?)\s+(?:(?:above|below|here|shown|stated|given|in\s+this\s+[a-z]+)\s+)*(?:(?:are|is)\s+)?(?:all\s+)?(?:(?:shown|stated|expressed|quoted|given|listed|printed|payable|paid)\s+)?(in\s+[^.,;]*)/i;
+/** What a marked note may say to give a unit: "in yen", "RM", "amounts shown in Thai baht". */
+const UNIT_NOTE = /^\W*(?:(?:this\s+|the\s+|all\s+)?(?:amounts?|limits?|figures?|sums?|benefits?|payable|paid|shown|stated|expressed|quoted|is|are|cover)\s+){0,4}(?:in\s+)?(?:[a-z$]+\s*){1,3}\W*$/i;
+/** A currency by its everyday name, alone on a title or after its dash ("Thai Baht", "Overseas benefits - Thai Baht"). "Baht
+ * Assurance" is a name. */
+const CURRENCY_TAIL = /(?:^|[-\u2013\u2014:,]\s*)(?:in\s+)?((?:thai|malaysian|indonesian|japanese|chinese|korean|indian|philippine|vietnamese|swiss|us|u\.s\.|hong\s+kong|australian|singapore)\s+)?(baht|ringgit|rupiah|yen|yuan|won|rupees?|pesos?|dong|francs?|euros?|dollars?)\s*$/i;
 /** "Limit for Mr Won", "Cover for Baht": a heading that says whose the figures are, not what they are in. */
 const PERSON_FOR = /\bfor\s+(?:(?:[Mm][Rr][Ss]?|[Mm][Ss]|[Mm][Dd][Mm]|[Mm]iss|MISS|[Dd][Rr])\.?\s+[A-Za-z]+|[A-Z][a-z]+(?:\s+[A-Z][a-z]+)*)/g;
+/** The code a title ends in ("Overseas benefits THB"). None after a rider's, a plan's or a person's own field ("Rider: CAD",
+ * "Adviser code: THB"), nor letters that also shorten a cover or a name ("CAD", "PHP"): those count only in a bracket. */
+const titleCode = (line: string) => (/\b(?:rider|code|plan|insurer|adviser|agent|name|ref(?:erence)?)\b/i.test(line) ? "" : /(?:^|[\s\u2013\u2014:,-])((?!CAD|CHF|MOP|INR|AED|PHP)[A-Z]{2,3})\s*$/.exec(line)?.[1] ?? "");
 /** Whether the table a row sits in is headed in another currency than the page's own: its column ("Amount (THB)"), the title
  * above it ("Overseas benefits (RM)"), the mark on its label ("Sum insured*", "* in THB"), or a sentence about these figures.
  * Under "Currency: SGD" each came out as S$ (chat loop probe, 25 Dec). The nearest line that names a currency decides. */
-function tableNamesOtherCurrency(pageText: string, start: number, rows: string, value: number, declared: string): boolean {
+function tableNamesOtherCurrency(pageText: string, start: number, rows: string, value: number, declared: string, notesOnly = false): boolean {
   const lines = pageText.split("\n"), at = pageText.slice(0, start).split("\n").length - 1;
   const row = (rows.split("\n").find((l) => numbersIn(l).some((n) => sameValue(n, value))) ?? rows).split("\t").map((c) => c.trim());
   const label = row[0] ?? "", own = (l: string) => namesCurrency(l, declared);
@@ -377,7 +385,7 @@ function tableNamesOtherCurrency(pageText: string, start: number, rows: string, 
   const other = (l: string) => rowNamesOtherCurrency(l.replace(PERSON_FOR, " "), declared) || (alone(l) ? rowNamesOtherCurrency(`(in ${alone(l)})`, declared) : false);
   const column = row.findIndex((c, i) => i > 0 && numbersIn(c).some((n) => sameValue(n, value)));
   let titles = "", above: boolean | null = null, header = false, plain = 0, settledTo = -1;
-  for (let i = at - 1; i >= 0 && above === null; i--) {
+  for (let i = at - 1; i >= 0 && above === null && !notesOnly; i--) {
     const line = lines[i], cells = line.split("\t").map((c) => c.trim());
     if (!line.trim()) continue;
     if (cells.length > 1) {
@@ -400,22 +408,29 @@ function tableNamesOtherCurrency(pageText: string, start: number, rows: string, 
     // A short line is a title; a sentence over the table is read with the notes, and a footnote ("* in yen") belongs to the
     // table above it.
     if (header && ++plain > 2) break;
-    if (line.length > 90 || /[.;]\s*$/.test(line) || /^\s*(?:[*\u2020\u2021^#]|\[[a-z\d]\]|\([a-z\d]\)|\d+[.)]?\s+in\b)/i.test(line)) continue;
+    if (line.length > 90 || /[.;]\s*$/.test(line) || /^\s*\d+[.)]?\s+in\b/i.test(line)) continue;
+    const footnote = /^\s*(?:[*\u2020\u2021^#]+|\[[a-z\d]\]|\([a-z\d]\))(.*)$/i.exec(line)?.[1];
+    if (footnote !== undefined && (/^\s*[*\u2020\u2021^#]/.test(line) || (UNIT_NOTE.test(footnote) && /^\W*(?:in|amounts?|shown|payable)\b|^\W*\w+\W*$/i.test(footnote)))) continue;
     titles += ` ${line}`;
     // "Plan: Rupee Shield", "Pound Road Clinic": a name is not a currency; a title gives one in brackets, after "in" or a
     // dash, or alone.
     // The page's own currency field ("Currency: SGD") settles only what stands above it, not a note under the table.
     if (own(line)) { above = false; if (/^\W*(?:policy\s+)?currency\b/i.test(line)) settledTo = i; }
-    else if ((other(line) && /[([]|\bin\b|currency\b/i.test(line)) || other(`(${/(?:^|[-\u2013\u2014:,]\s*)([A-Z]{2,3})\s*$/.exec(line)?.[1] ?? ""})`)) above = true;
+    else if ((other(line) && /[([]|\bin\b|currency\b/i.test(line)) || other(`(${titleCode(line)})`)
+      || other(`(in ${CURRENCY_TAIL.exec(line)?.slice(1).join("").trim() ?? ""})`)) above = true;
   }
   if (above) return true;
-  const settled = (line: number) => above === false && (settledTo < 0 || line < settledTo);
+  const settled = (line: number) => notesOnly || above === false && (settledTo < 0 || line < settledTo);
   const mark = /([*\u2020\u2021^#]+|\[[a-z\d]\]|\([a-z\d]\)|(?<=\s)(?<!\b(?:tier|plan|section|class|level|option|part|item|type|zone|area|group|year|phase|stage)\s)\d)\s*$/i.exec(label)?.[1] ?? /([*\u2020\u2021^#]+|\[[a-z\d]\]|\([a-z\d]\))\s*$/i.exec(row[column] ?? "")?.[1];
-  return lines.some((line, n) => {
-    if (line.includes("\t") && !mark || !other(line) || own(line)) return false;
+  return lines.some((printed, n) => {
+    // "* RM, not S$" says RM.
+    const line = printed.replace(/,?\s+not\s+(?:in\s+)?\S+\W*$/i, "");
+    if (line.includes("\t") && !mark || !other(line)) return false;
     const note = mark && line.trim().startsWith(mark) ? line.trim().slice(mark.length) : "";
     // Only a note that gives a unit ("* in yen", "(1) RM"), not one about bills or claims ("[a] Bills in RM are converted").
-    if (note && !/^[\w*\u2020\u2021^#]/.test(note) && /^\W*(?:(?:this\s+|the\s+|all\s+)?(?:amounts?|limits?|figures?|sums?|benefits?|payable|paid|shown|stated|expressed|quoted|is|are|cover)\s+){0,4}(?:in\s+)?(?:[a-z$]+\s*){1,3}\W*$/i.test(note)) return true;
+    if (note && !/^[\w*\u2020\u2021^#]/.test(note) && UNIT_NOTE.test(note) && !own(note)) return true;
+    // A marked note speaks only of the rows that carry its mark.
+    if (own(line) || /^\s*[*\u2020\u2021^#]/.test(line)) return false;
     if (settled(n)) return false;
     const about = FIGURES_IN.exec(line);
     if (!about || !other(about[2])) return false;
@@ -483,9 +498,14 @@ const SHARE_SAID = new RegExp(String.raw`\b${SHARE_NAME}\s*(?:\t|:|of|at|is|\()?
 const COMMON_LABEL_WORD = /^(?:hospital(?:isation)?|medical|benefits?|cover(?:age)?|per|day|daily|night|week|weekly|month|monthly|year|yearly|annual|visit|trip|claim|accident|person|total|basic|policy|limit|amount|sum|insured|assured|fees?|charges?|expenses|personal|overseas|the|and|for|each|adult|child)$/i;
 function givenAUnit(text: string, value: number, label: string): boolean {
   const names = label.split(/[^A-Za-z]+/).filter((w) => w.length > 2 && !COMMON_LABEL_WORD.test(w));
-  if (!names.length) return false;
-  const unit = new RegExp(String.raw`(?<![\d.,$])${value}(?:\s*%|(?:\s+|-)(?:(?:consecutive|calendar|working)\s+)?(?:days?|nights?|weeks?|months?|years?|hours?|visits?|times|per\s*cent|units?)\b)`, "i");
-  return text.split(/\n|[.;](?=\s|$)/).some((line) => unit.test(line) && names.some((w) => new RegExp(String.raw`(?<![A-Za-z-])${w}(?:e?s)?\b`, "i").test(line)));
+  // A sum by the day ("Hospital cash per day	90") is still one where a sentence says it is paid for 90 days; "within 30 days"
+  // is when to claim, never a size.
+  const daily = /\b(?:per|a|each)\s+(?:day|night)\b|\bdaily\b/i.test(label);
+  // A label of common words alone ("Medical benefit") must be named whole.
+  const whole = label.replace(/\s+per\s+.*$/i, "").trim().toLowerCase();
+  if (!names.length && whole.split(/\s+/).length < 2) return false;
+  const unit = new RegExp(String.raw`(?<!\b(?:within|after|every)\s+)(?<![\d.,$])${value}(?:\s*%|(?:\s+|-)(?:(?:consecutive|calendar|working)\s+)?(?:${daily ? "" : "days?|nights?|"}weeks?|months?|years?|hours?|visits?|times|per\s*cent|units?)\b)`, "i");
+  return text.split(/\n|[.;](?=\s|$)/).some((line) => unit.test(line) && (names.length ? names : [whole.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")]).some((w) => new RegExp(String.raw`(?<![A-Za-z-])${w}(?:e?s)?\b`, "i").test(line)));
 }
 /** Whether a row of a page that declares its currency ("Currency: SGD", "All amounts are in Singapore dollars") prices a bare
  * whole figure: "Hospital cash per day	90" and "Sum insured	5000" were left out as "not printed". Only a row of a label and
@@ -618,6 +638,99 @@ function saidCurrencyTable(pageText: string, offset: number): { code: string; pl
   // own currency test reads only beside a figure.
   if (!table || table.open || SAID_SCALE.test(pageText) || SAID_OTHER_CODE.test(pageText)) return null;
   return pageCurrency(`${pageText}\nCurrency\t: ${table.code}`) === table.code ? { code: table.code, plans: table.plans } : null;
+}
+/** The currencies a column's heading may name, each by its code, sign or full name. A bare "$" names none. */
+const COLUMN_CURRENCY: [string, string][] = [["SGD", String.raw`S\$|SGD|singapore\s+dollars?`], ["MYR", String.raw`RM|MYR|ringgit(?:\s+malaysia)?|malaysian\s+ringgit`], ["USD", String.raw`US\$|USD|(?:us|united\s+states)\s+dollars?`],
+  ["HKD", String.raw`HK\$|HKD|hong\s+kong\s+dollars?`], ["AUD", String.raw`AUD|A\$|australian\s+dollars?`], ["EUR", String.raw`\u20ac|EUR|euros?`], ["GBP", String.raw`\u00a3|GBP|pounds?\s+sterling`], ["THB", String.raw`THB|thai\s+baht`]];
+/** The one currency a heading cell gives its column, and the heading without it: "Sum insured (S$)", "Limit S$", "Amount in
+ * RM", "S$" alone. Null for none, for two, or where anything else stands with it ("S$ or US$", "S$'000", "S$ per unit"). */
+function columnCurrency(cell: string): { code: string; head: string } | null {
+  for (const [code, names] of COLUMN_CURRENCY) {
+    const m = new RegExp(String.raw`^(.*?)\s*(?:[(\[]\s*(?:in\s+)?(?:${names})\s*[)\]]|(?:^|[\s,/\u2013-])(?:in\s+)?(?:${names}))(?:\s+(?:per|each)\s+(?:insured\s+)?(?:person|adult|child|member|life|year|policy|policy\s+year|visit|day|week|month|trip|claim|accident))?\s*[*\u2020\u2021^#]*$`, "i").exec(cell.trim())
+      ?? new RegExp(String.raw`^(?:${names})\s+((?:sum|amount|limit|benefit|cover|premium)[a-z ]*)$`, "i").exec(cell.trim());
+    if (m) return COLUMN_CURRENCY.some(([, other]) => new RegExp(String.raw`(?<![A-Za-z])(?:${other})(?![A-Za-z])`, "i").test(m[1])) ? null : { code, head: m[1].trim() };
+  }
+  return null;
+}
+/** What a heading that prints a currency may still count: "Units (S$)", "Rate per 1,000 (S$)", "Amount per unit (S$)", "Loading %". */
+const NOT_THE_SUM = /\b(?:units?|rates?|factors?|points?|index|prices?|nav|per\s+(?:1,?000|thousand|mille|hundred|100)|or|and\/or|equivalent|days?|nights?|weeks?|visits?|sessions?|times|no\.|numbers?|ages?|multiples?)\b|%|['\u2019]?000\b/i;
+/** A subheading inside a table of cover ("Section B", "Medical expenses", "Personal accident benefits"). Any other line starts
+ * something else ("FUND HOLDINGS", "Policy details"). */
+const COVER_SUBHEADING = /^(?:(?:section|part)\s+[a-z\d]{1,3}\b.*|(?:[a-z&,'/-]+\s+){0,5}(?:benefits?|cover(?:age)?|expenses|accident|liability|treatment|care|inpatient|outpatient|in-?patient|out-?patient|hospitali[sz]ation|death|disability|illness|riders?|dental|maternity|travel|surgical|medical|optional))$/i;
+/** A label that identifies a thing, whatever column its figure stands in. */
+const IDENTIFIES = /\b(?:class|code|certificate|reference|ref|id|no\.?|number|postal|phone|fax|year|plan|grade|level|tier)\s*$/i;
+/** A value cell in words that belongs to a row of the table, not to a heading ("As charged", "Included"). */
+const WORDS_VALUE = /^(?:as\s+charged|fully?\s+covered|full\s+cover|covered|included|unlimited|yes|no|nil|none|n\/?a|not\s+(?:applicable|covered|available|included)|[-\u2013\u2014])$/i;
+/** A cell that prints a sum written as an amount with how far or how often it applies, and nothing else: "Up to 5,000", "5,000
+ * per policy year", "5,000 per visit, 20,000 per year", "5,000*". */
+const SUM_CELL = (() => {
+  const sum = String.raw`(?:(?:up\s+to|max(?:imum)?\.?(?:\s+of)?|limit(?:ed\s+to)?|not\s+exceeding)\s+)?(?:\d{1,3}(?:,\d{3})+(?:\.\d{2})?|\d+\.\d{2})(?:\.-|/-)?(?:\s*\(?(?:per|each|every|a|any\s+one|/)\s*(?:policy\s+|insured\s+)?(?:year|annum|person|adult|child|member|life|visit|day|night|week|month|trip|claim|accident|event|incident|illness|injury|disability|admission|lifetime|policy|period)\)?)*`;
+  return new RegExp(String.raw`^${sum}(?:\s*(?:,|;|/|and)\s*${sum})*\s*[*\u2020\u2021^#]*$`, "i");
+})();
+/** The currency of the column a figure stands in, where the table's own heading names it: "Benefit	Sum insured (S$)" over
+ * "Accidental death	200,000". Such a table's amounts were left out unless the page said its currency once more (chat loop
+ * probe, 25 Dec). The figure is a cell of its own; the row has as many cells as the heading; the heading names no rate, unit
+ * or count; only rows of the table and subheadings of cover stand between; no scale is printed on the page. A figure under
+ * two columns takes a currency only where both give the same. */
+function headedColumnCurrency(pageText: string, start: number, row: string, value: number): string | null {
+  if (row.includes("\n") || SAID_SCALE.test(pageText)) return null;
+  const cells = row.split("\t").map((c) => c.trim());
+  const at = cells.findIndex((c, i) => i > 0 && ((/^(?:\d{1,3}(?:,\d{3})+|[1-9]\d*|0)(?:\.\d{2})?$/.test(c) && sameValue(Number(c.replace(/,/g, "")), value)) || (SUM_CELL.test(c) && plainAmountsIn(c).some((n) => sameValue(n, value)))));
+  if (at < 0 || IDENTIFIES.test(cells[0])) return null;
+  const lines = pageText.slice(0, start).split("\n").slice(0, -1);
+  let unit: string | null = null;
+  for (let i = lines.length - 1; i >= 0; i--) {
+    if (!lines[i].trim()) continue;
+    const above = lines[i].split("\t").map((c) => c.trim());
+    if (above.length < 2) {
+      if (unit || lines[i].length > 60 || !COVER_SUBHEADING.test(lines[i].trim()) || NOT_THE_SUM.test(lines[i])) return null;
+      continue;
+    }
+    const values = above.slice(1).filter(Boolean);
+    if (above.length !== cells.length) return null;
+    // "Currency	: SGD" is a field of the page, never a column.
+    if (/\bcurrency\b/i.test(above[0]) || /^:/.test(above[at])) return null;
+    if (!unit && (SAID_VALUE_CELL.test(above[at]) || WORDS_VALUE.test(above[at]))) continue;
+    const named = columnCurrency(above[at]);
+    // A row of units alone under the heading ("	S$	days") gives the unit; the heading above it, the name.
+    if (!unit && named && !named.head && !above[0] && values.length) { unit = named.code; continue; }
+    const head = named?.head ?? above[at];
+    if (unit ? Boolean(named) && named!.code !== unit : !named) return null;
+    const code = unit ?? named!.code;
+    const twin = above.some((c, j) => j !== at && j > 0 && numbersIn(cells[j]).some((n) => sameValue(n, value)) && (unit ? false : columnCurrency(c)?.code !== code || NOT_THE_SUM.test((columnCurrency(c)?.head ?? c).replace(SAID_APPLIES, " "))));
+    return twin || NOT_THE_SUM.test(head.replace(SAID_APPLIES, " ")) ? null : code;
+  }
+  return null;
+}
+/** The one currency a page gives its figures by its sign or code, where nothing else on it settles one: "All amounts are in
+ * S$." wherever it stands, or the title of the table the row sits in ("Schedule of benefits (S$)", "Overseas cover (RM)").
+ * Only the names of a currency counted before. The page names no other currency and prints no scale. */
+function notedCurrency(pageText: string, start: number): string | null {
+  if (SAID_SCALE.test(pageText)) return null;
+  const lines = pageText.split("\n"), at = pageText.slice(0, start).split("\n").length - 1;
+  const settled = (code: string) => (code === "THB" ? null : pageCurrency(`${pageText}\nCurrency\t: ${code}`) === code ? code : null);
+  const noted = new Set<string>();
+  for (const line of lines) {
+    if (line.includes("\t")) continue;
+    const m = /^\W*(?:notes?\W+)?(?:\d+[.)]\s*)?(?:all\s+)(?:the\s+)?(?:amounts?|figures?|benefits?|limits?|sums?\s+(?:insured|assured))\s+(?:(?:shown|stated|quoted)\s+)?(?:are\s+)?(?:(?:shown|stated|expressed|quoted|given)\s+)?in\s+([^\s.]+(?:\s+dollars?)?)\s*\.?\s*$/i.exec(line);
+    const named = m && columnCurrency(m[1]);
+    if (named && !named.head) noted.add(named.code);
+  }
+  if (noted.size) return noted.size === 1 ? settled([...noted][0]) : null;
+  // The title: a short line in brackets straight above the table's heading row, past rows of the table alone.
+  let i = at - 1;
+  while (i >= 0 && lines[i].includes("\t")) {
+    const cells = lines[i].split("\t").slice(1).map((c) => c.trim()).filter(Boolean);
+    const heading = cells.length > 0 && !cells.some((c) => SAID_VALUE_CELL.test(c) || WORDS_VALUE.test(c));
+    i--;
+    if (!heading) continue;
+    if (!cells.every((c) => SAID_PLAN_COLUMN.test(c) || (saidMoneyHead(c) && !SAID_NOT_MONEY_COLUMN.test(c.replace(SAID_APPLIES, " "))))) return null;
+    const title = lines[i] ?? "";
+    if (title.includes("\t") || title.length > 80 || !/[)\]]\s*$/.test(title)) return null;
+    const named = columnCurrency(title);
+    return named && named.head && COVER_SUBHEADING.test(named.head.replace(/\b(?:schedule|table|summary)\s+of\s+/i, "")) && !NOT_THE_SUM.test(named.head) ? settled(named.code) : null;
+  }
+  return null;
 }
 /** A figure printed without a sign but written as an amount: grouped thousands ("300,000.00", "1,000") or two decimals
  * ("470.85"). A count, a code or a percentage never is. */
@@ -2044,16 +2157,19 @@ function plainAmount(st: ModelStatement, found: Found, household: Household): Am
     const signTable = tableCurrency(pageText, found.offset);
     // A page that already declares its currency ("All amounts are in Singapore dollars") is read as before: the words
     // over a table matter only where nothing else on the page settles the currency.
-    const said = signTable || pageCurrency(pageText) ? null : saidCurrencyTable(pageText, found.offset);
+    const rowAt = rowLine(pageText, found.offset).start;
+    const headed = headedColumnCurrency(pageText, rowAt, pageText.slice(rowAt).split("\n").slice(0, found.excerpt.split("\n").length).join("\n"), value);
+    const said = headed || signTable || pageCurrency(pageText) ? null : saidCurrencyTable(pageText, found.offset);
     const table = signTable ?? said?.code ?? null;
-    const pageDeclared = pageCurrency(pageText) ?? table;
+    const pageDeclared = pageCurrency(pageText) ?? table ?? (headed ? null : notedCurrency(pageText, rowAt));
     const columns = signTable ? moneyTable(pageText, found.offset)!.plans : said?.plans ?? 0;
     const signed = figures[0]?.currency;
     // Under a table's own currency heading, a whole figure alone in a value cell ("...for Illness	100") is an amount too.
     const rows = pageText.slice(rowLine(pageText, found.offset).start).split("\n").slice(0, found.excerpt.split("\n").length).join("\n");
     // A row that names another currency itself never takes the page's or the table's: with no currency of its own that
     // the chat can read, its figure is left out, never shown in the declared one. So with its column, its section or a note.
-    const declared = pageDeclared && (rowNamesOtherCurrency(rows, pageDeclared) || tableNamesOtherCurrency(pageText, rowLine(pageText, found.offset).start, rows, value, pageDeclared)) ? null : pageDeclared;
+    // The figure's own column, where its heading names the currency, comes before anything said of the page.
+    const declared = headed ? (rowNamesOtherCurrency(rows, headed) || tableNamesOtherCurrency(pageText, rowAt, rows, value, headed, true) || doc.pages.some((p) => FIGURES_NOTE.test(p.text) || (new RegExp(String.raw`\t\s*${value}\s*(?:\t|$)`).test(rows) && givenAUnit(p.text, value, rows.split("\t")[0]))) ? null : headed) : pageDeclared && (rowNamesOtherCurrency(rows, pageDeclared) || tableNamesOtherCurrency(pageText, rowLine(pageText, found.offset).start, rows, value, pageDeclared)) ? null : pageDeclared;
     // A row prices its figure only when it prints one, or one under each plan column: "Physiotherapy	80	12" under "Limit
     // Per Visit / Max visits" holds a count beside the limit, and no cell of it is read as money (R72-1).
     // A plan column may print that the plan has no such cover ("Not applicable", "Nil", "-"): the row still holds one cell
@@ -2103,7 +2219,7 @@ function plainAmount(st: ModelStatement, found: Found, household: Household): Am
     // blocks it), and only when the amount given is in that currency. Home and Coverage show the same figure in it (live
     // f954eb2: PW9 and EJ7 cards said "Currency not stated" in chat while Home showed S$).
     const ownCurrency = !declared && amountShaped && (!signed || signed === "$" || signed === household.currency) ? householdCurrencyFor(household, doc, found.page, value, st.person ?? null) : null;
-    if (!(declared || ownCurrency || noCurrencyAnywhere) || !saidRowPriced || !(plainAmountsIn(found.excerpt).some((v) => sameValue(v, value)) || cells.some((v) => sameValue(v, value) && inQuote(v)) || (declared && inQuote(value) && rows.split("\n").length === 1 && bareRowPrices(pageText, rows, value, declared) && !doc.pages.some((p) => (p.page !== found.page && FIGURES_NOTE.test(p.text)) || givenAUnit(p.text, value, rows.split("\t")[0])))) || (declared && signed && signed !== "$" && signed !== declared)) return { ok: false, why: "the amount is not printed with its currency in the quoted words" };
+    if (!(declared || ownCurrency || noCurrencyAnywhere) || !saidRowPriced || !(plainAmountsIn(found.excerpt).some((v) => sameValue(v, value)) || (headed && inQuote(value)) || cells.some((v) => sameValue(v, value) && inQuote(v)) || (declared && inQuote(value) && rows.split("\n").length === 1 && bareRowPrices(pageText, rows, value, declared) && !doc.pages.some((p) => (p.page !== found.page && FIGURES_NOTE.test(p.text)) || givenAUnit(p.text, value, rows.split("\t")[0])))) || (declared && signed && signed !== "$" && signed !== declared)) return { ok: false, why: "the amount is not printed with its currency in the quoted words" };
     const at = [...found.excerpt.matchAll(PLAIN_AMOUNT)].find((m) => sameValue(Number(m[1].replace(/,/g, "")), value)) ?? [...found.excerpt.matchAll(/(?<![\d.,])\d[\d,]*(?:\.\d+)?(?![\d.,]*\d)/g)].find((m) => sameValue(Number(m[0].replace(/,/g, "")), value));
     // A figure whose row names a count or a rate is not money, whatever the page's currency (R59-6).
     const label = at ? found.excerpt.slice(Math.max(0, found.excerpt.lastIndexOf("\n", at.index) + 1), at.index) : "";
