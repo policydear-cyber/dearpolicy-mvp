@@ -26,16 +26,19 @@ for (const how of ["drop", "wifi", "never"] as const) {
     await page.locator("#su-email").fill("someone@example.test");
     await page.locator("#su-password").fill("made-up-pass-1");
     const create = page.getByRole("button", { name: /create account/i });
-    await create.click();
+    await create.focus();
+    await page.keyboard.press("Enter");
     await expect.poll(() => sent).toBe(1);
     if (how === "never") {
       // Its answer can carry the cookie the emailed link needs, so it is not given up at 30 s like other buttons.
       await page.clock.fastForward(31_000);
+      await expect(page.getByTestId("still-working")).toContainText("Still working.");
       await expect(create).toHaveCount(0);
       await expect(page.locator(".alert.error")).toHaveCount(0);
       await page.clock.fastForward(90_000);
     }
     await expect(page.locator(".alert.error")).toHaveText(how === "never" ? "We didn’t hear back. Check your email for a link before trying again." : NOT_REACHED);
+    await expect(create).toBeFocused();
     await expect(page).toHaveURL(/\/signup/);
     await expect(page.locator("#su-email")).toHaveValue("someone@example.test");
     await expect(page.locator("#su-currency")).toHaveValue("SGD");

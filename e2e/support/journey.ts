@@ -158,7 +158,7 @@ export async function signUpThroughUi(page: Page, args: { email: string; passwor
   await page.getByLabel("Email").fill(args.email);
   await page.getByLabel("Password", { exact: true }).fill(args.password);
   await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page.getByRole("status")).toContainText("Open the link we sent to finish creating your account");
+  await expect(page.locator(".alert[role=status]")).toContainText("Open the link we sent to finish creating your account");
 }
 export async function signInThroughUi(page: Page, email: string, password: string, next?: string) {
   await page.goto(next ? `/login?next=${encodeURIComponent(next)}` : "/login");

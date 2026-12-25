@@ -4,7 +4,8 @@ import { requireCurrentUser } from "@/lib/auth/session";
 import { routeErrorResponse } from "@/lib/auth/request-context";
 import { ensureDefaultHousehold } from "@/lib/household/repo";
 import { CONFIRM_EMAIL_MESSAGE, SIGNUP_CLOSED_MESSAGE, SignupClosedError } from "@/lib/auth/signup-gate";
-import { LINK_NOT_SENT_MESSAGE, confirmLinkSent } from "@/lib/auth/confirm-link";
+import { LINK_NOT_SENT_MESSAGE } from "@/lib/auth/confirm-link";
+import { sendConfirmLink } from "@/lib/auth/send-link";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
@@ -30,12 +31,13 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     if (error instanceof SignupClosedError && error.reason === "unproven") {
       const user = await requireCurrentUser().catch(() => null);
-      let sent = false;
-      if (user?.email) {
+      let sent: Awaited<ReturnType<typeof sendConfirmLink>> = "failed";
+      const email = user?.email;
+      if (email) {
         const supabase = await createSupabaseServerClient();
-        sent = await confirmLinkSent(supabase.auth.signInWithOtp({ email: user.email, options: { emailRedirectTo: `${new URL(request.url).origin}/api/auth/callback`, shouldCreateUser: false } }));
+        sent = await sendConfirmLink(() => supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: `${new URL(request.url).origin}/api/auth/callback`, shouldCreateUser: false } }));
       }
-      if (!sent) return NextResponse.json({ error: LINK_NOT_SENT_MESSAGE }, { status: 503 });
+      if (sent === "failed") return NextResponse.json({ error: LINK_NOT_SENT_MESSAGE }, { status: 503 });
       // The page shows this as a next step, not as something that went wrong.
       return NextResponse.json({ error: CONFIRM_EMAIL_MESSAGE, reasonCode: "CONFIRM_EMAIL_SENT" }, { status: 403 });
     }
