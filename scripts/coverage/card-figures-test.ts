@@ -29,6 +29,17 @@ async function main() {
     ["Long-term care benefit", 600, "Monthly care benefit: S$600 per month", "a month"], ["CareShield supplement", 600, "Lifelong monthly payout S$600", "a month"], ["Long-term care", 600, "Monthly care benefit: S$600", "a month"], ["Long-term care", 100000, "Long-term care | Monthly payment | S$100,000 | S$45", null], ["Long-term care", 100000, "Long-term care | S$100,000 | Monthly", null], ["Long-term care", 100000, "Long-term care S$100,000 Monthly S$45.00", null], ["Long-term care", 100000, "Long-term care S$100,000 premium S$45 per month", null]] as const)
     await test(`${excerpt} (${cover}): ${want ?? "no period"}`, () => assert.equal(incomePeriod({ cover, sumInsured: sum, source: { excerpt } }), want));
 
+  // The income's own row on that page says the period where the cover's line does not (TE2 round 171).
+  {
+    const src = { documentId: "d", page: 1, excerpt: "Monthly benefit: S$3,000 while you cannot work" };
+    const row = (over: object, figure: object = {}) => ({ benefit: "Monthly benefit", section: null, pays: "per_period", figure: { kind: "printed", amount: 3000, currency: "SGD", unit: "per_period", period: "month", ...figure }, qualifier: null, fromDay: null, maxDays: null, conditions: [], source: src, ...over }) as never;
+    const card = (rows: never[], cover = "Disability Income") => incomePeriod({ cover, sumInsured: 3000, currency: "SGD", source: src }, rows);
+    for (const [name, rows, cover, want] of [["the row's period", [row({})], "Disability Income", "a month"], ["a daily row", [row({}, { unit: "per_day", period: null })], "Hospital Cash", "a day"], ["no row", [], "Disability Income", null], ["another amount", [row({}, { amount: 2500 })], "Disability Income", null], ["another currency", [row({}, { currency: "USD" })], "Disability Income", null],
+      ["another page", [row({ source: { ...src, page: 2 } })], "Disability Income", null], ["another document", [row({ source: { ...src, documentId: "e" } })], "Disability Income", null], ["a limit", [row({}, { unit: "up_to" })], "Disability Income", null], ["the most it pays", [row({}, { most: true })], "Disability Income", null], ["two periods", [row({}), row({}, { period: "year" })], "Disability Income", null],
+      ["one row with no period", [row({}), row({}, { unit: "lump_sum", period: null })], "Disability Income", null], ["a cover paid as one sum", [row({})], "Death", null]] as [string, never[], string, string | null][])
+      await test(`the card's period, ${name}: ${want ?? "none"}`, () => assert.equal(card(rows, cover), want));
+  }
+
   await test("a premium's column does not take the sum off Home and Coverage", () => {
     for (const [kind, line] of [["Death", "Term Life\tS$100,000\tMonthly\tS$85.00"], ["Critical Illness", "Critical illness | S$100,000 | Yearly | 850.00"]]) assert.equal(lineFigure(kind, 100000, line).amount, 100000, line);
     assert.equal(lineFigure("Death", 2000, "Death benefit S$2,000 per month").amount, null); assert.equal(lineFigure("Death", 2000, "Death benefit S$2,000 monthly").amount, null);

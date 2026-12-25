@@ -75,7 +75,18 @@ const PAID_CARE = /\b(?:daily|weekly|monthly)\s+(?:\p{L}[\p{L}-]*\s+){0,3}(?:ben
 const isPaidCare = (cover: string, line: string) => normalizeCoverageCategory(cover) === "Long-term Care" && PAID_CARE.test(line);
 /** The period the cover's own line prints beside its sum ("Annuity income: S$850.00 per month for life"), as words, or null.
  * Only for an income: any other cover is one sum, and a period on its line is how often the premium is paid (Critic on #1498). */
-export function incomePeriod(cover: { cover: string; sumInsured: number | null; source: { excerpt?: string } }): string | null {
+export function incomePeriod(cover: { cover: string; sumInsured: number | null; currency?: string | null; source: { excerpt?: string } & Partial<Source> }, rows: readonly RowLike[] = []): string | null {
+  return ownLinePeriod(cover) ?? rowPeriod(cover, rows);
+}
+/** An income's own row, on the same page, that prints the very figure of the card with a period ("Monthly benefit: S$3,000
+ * while you cannot work"): the card says it too, never a bare "S$3,000" (TE2 round 171). Every row of that figure must agree. */
+function rowPeriod(cover: { cover: string; sumInsured: number | null; currency?: string | null; source: Partial<Source> }, rows: readonly RowLike[]): string | null {
+  if (cover.sumInsured == null || !PERIODIC_CATEGORIES.has(normalizeCoverageCategory(cover.cover))) return null;
+  const same = rows.flatMap((r) => r.figure.kind === "printed" && r.figure.amount === cover.sumInsured && (r.figure.currency ?? null) === (cover.currency ?? null)
+    && r.source.documentId === cover.source.documentId && r.source.page === cover.source.page ? [r.figure.unit === "up_to" || r.figure.most || r.percent != null || r.coverEnded || r.notInForce ? null : r.figure.period ?? (r.figure.unit === "per_day" ? "day" : null)] : []);
+  return same.length && same[0] && new Set(same).size === 1 ? periodWords(same[0]) : null;
+}
+function ownLinePeriod(cover: { cover: string; sumInsured: number | null; source: { excerpt?: string } }): string | null {
   const line = cover.source.excerpt ?? "";
   if (cover.sumInsured == null || !(PERIODIC_CATEGORIES.has(normalizeCoverageCategory(cover.cover)) || INCOME_LINE.test(line) || isPaidCare(cover.cover, line))) return null;
   if (!PERIODIC_CATEGORIES.has(normalizeCoverageCategory(cover.cover)) && PREMIUM_COLUMN.test(line)) return null;
