@@ -34,7 +34,11 @@ async function mock(page: Page, opts: { emptyInvitation?: boolean; neverAnswer?:
     if (p === "/api/household/invitations" && m === "GET") return json(route, { invitations: [] });
     if (p === "/api/household/invitations" && m === "POST") return opts.emptyInvitation ? route.fulfill({ status: 200, body: "" }) : json(route, { token: "t".repeat(43), expiresAt: "2026-12-31T00:00:00Z" }, 201);
     if (p === "/api/family" && m === "GET") { if (opts.listDown?.()) return route.abort("internetdisconnected"); return json(route, { family, profile: { sexField: true } }); }
-    if (p === "/api/family" && m === "POST") { family = [...family, { ...me, id: `m${family.length + 1}`, display_name: "Ben Tan", preferred_name: "Ben" }]; return json(route, { member: { id: "m2" } }); }
+    if (p === "/api/family" && m === "POST") {
+      const sentBody = req.postDataJSON() as { displayName?: string; dateOfBirth?: string };
+      family = [...family, { ...me, id: `m${family.length + 1}`, display_name: sentBody.displayName ?? "Ben Tan", date_of_birth: sentBody.dateOfBirth ?? "2015-03-02", relationship: "child", preferred_name: "Ben" }];
+      return json(route, { member: { id: "m2" } });
+    }
     if (p.startsWith("/api/family/") && m === "PATCH") return json(route, { ok: true });
     return json(route, {});
   });
@@ -180,5 +184,33 @@ test("Family: an Add that timed out but did reach the server is not sent again; 
   await expect(page.locator("#fm-new-name")).toHaveValue("");
   await expect(page.getByRole("button", { name: "Delete Ben Tan" })).toHaveCount(1);
   expect(sent["POST /api/family"]).toBe(1);
+  expect(errors).toEqual([]);
+});
+
+test("Family: after a timed-out Add that reached the server, a different person typed next is sent, never called added unsent", async ({ page }) => {
+  // Ben's Add timed out but was saved. The person then types Cara instead: Cara must be sent, and both show (Critic, PR 1409).
+  let dead = true;
+  const { sent, errors } = await mock(page, { neverAnswer: () => dead, savedAnyway: true });
+  await page.clock.install();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/family");
+  await page.locator("#fm-new-name").fill("Ben Tan");
+  await page.locator("#fm-new-relationship").selectOption("child");
+  await page.locator("#fm-new-dob").fill("2015-03-02");
+  await page.locator("#fm-new-sex").selectOption("unspecified");
+  await page.locator("#fm-new-preferred").fill("Ben");
+  await page.getByRole("button", { name: "+ Add person" }).click();
+  await expect(page.getByRole("button", { name: "Adding…" })).toBeVisible();
+  await page.clock.fastForward(31_000);
+  await expect(page.locator(".profile-add-panel .upload-status")).toHaveText("DearPolicy couldn’t be reached. Check your connection and try again.");
+  dead = false;
+  await page.locator("#fm-new-name").fill("Cara Tan");
+  await page.locator("#fm-new-dob").fill("2017-06-09");
+  await page.getByRole("button", { name: "+ Add person" }).click();
+  await page.clock.fastForward(1_000);
+  await expect(page.locator(".profile-add-panel .upload-status")).toHaveText("Family member added.");
+  expect(sent["POST /api/family"]).toBe(2);
+  await expect(page.getByRole("button", { name: "Delete Ben Tan" })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Delete Cara Tan" })).toHaveCount(1);
   expect(errors).toEqual([]);
 });

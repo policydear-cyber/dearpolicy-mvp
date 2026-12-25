@@ -125,7 +125,14 @@ export default function FamilyPage() {
       const list = await send("/api/family");
       const data = await list.json().catch(() => ({}));
       if (!list.ok || !Array.isArray(data.family)) return setStatus(customerMessage(data.error, NO_CONNECTION_MESSAGE));
-      if ((data.family as Member[]).some((m) => !before.ids.includes(m.id) && m.display_name === before.name && (m.date_of_birth ?? "").slice(0, 10) === before.dob)) return added();
+      if ((data.family as Member[]).some((m) => !before.ids.includes(m.id) && m.display_name === before.name && (m.date_of_birth ?? "").slice(0, 10) === before.dob)) {
+        // That person was added. If the form still holds them, this press is done. If the form now holds someone else
+        // (or a corrected name), the list is brought up to date so the first person shows, and what is typed now is
+        // sent: saying "added" for someone who was never sent would be untrue (Critic, PR 1409).
+        if (before.name === name.trim() && before.dob === dob) return added();
+        unanswered.current = null;
+        await refresh();
+      }
     }
     const response = await send("/api/family", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ displayName: name, relationship, dateOfBirth: dob, preferredName: preferred.trim(), ...(sexField ? { sex } : {}) }) });
     const payload = await response.json().catch(() => ({}));
