@@ -719,9 +719,10 @@ function premiumChargedColumn(header:string[],col:number){
   const others=header.map(clean).filter((other,at)=>at!==col&&at!==0&&other&&!ROW_NUMBER_HEADING.test(other.replace(/\s+/g,""))&&!NOTES_HEADING.test(other)&&!LABEL_HEADING.test(other));
   return others.some(other=>STATES_COVER_AMOUNT.test(other))&&others.every(other=>STATES_COVER_AMOUNT.test(other)||PREMIUM_CHARGED_HEADING.test(other));
 }
-/** What a premium column prints for a premium: a figure, with or without its currency or period. A cell that words a
- * benefit by the premiums ("105% of total premiums paid") is the row's benefit, and is kept. */
-const PREMIUM_FIGURE=new RegExp(String.raw`^(?:${CURRENCY_MARKER}\s?)?[\d,]+(?:\.\d{1,2})?(?:\s*(?:(?:per|a|each|\/)\s*(?:month|year|annum|quarter|week)|(?:month|year|quarter|annual)ly|p\.?\s?[am]\.?))?$`,"i");
+/** Under a premium heading a cell is the premium whenever it starts with an amount, whatever follows it ("S$420.00*",
+ * "S$80.00 (incl. GST)", "$12.00 + GST", "35.00"; Critic 2 on #1411). It is the row's benefit only when it does not: a
+ * percentage ("105% of total premiums paid") or words ("Refund of all premiums paid", "Waived"). */
+const PREMIUM_FIGURE=new RegExp(String.raw`^(?:${CURRENCY_MARKER}\s?)?\d[\d,]*(?:\.\d+)?(?!\s?%|[\d,.])`);
 /** A row named by nothing but time ("01/01/2027", "January 2027", "Jan to Mar 2027", "2027", "Year 5", "2 01/04/2027"). */
 function namedByTime(label:string){
   const rest=label.toLowerCase().replace(/\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|to|until|year|month|quarter|instal?ment|no|q[1-4]|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|\d+(?:st|nd|rd|th)?)\b/g,"");
@@ -776,7 +777,11 @@ export function benefitRows(lines:PageLine[]):BenefitRow[]{
     const valueIndex=line.cells.findIndex(isValueCell);
     if(valueIndex<0){
       underPayments=line.cells.length>=2&&paymentsTable(line.cells,lines[index-1]?.text??"");
-      if(line.cells.length>=2)underPremiums=line.cells.length===2&&premiumChargedColumn(line.cells,1);
+      // Inside the list, a row whose cell is not read as an amount ("Rider D | 35.00", "Maturity | Refund of all
+      // premiums paid") is a row of the list; only a line whose first cell heads a column starts something new.
+      if(line.cells.length>=2){
+        if(!(underPremiums&&line.cells.length===2&&!LABEL_HEADING.test(line.cells[0].replace(/\s+/g," ").trim())))underPremiums=line.cells.length===2&&premiumChargedColumn(line.cells,1);
+      }
       else if(!/^[\p{Ll}(]/u.test(whole))underPremiums=false;
     }
     else if(underPremiums&&line.cells.length===2&&PREMIUM_FIGURE.test(line.cells[1].replace(/\s+/g," ").trim()))continue;

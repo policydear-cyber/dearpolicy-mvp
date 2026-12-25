@@ -141,5 +141,17 @@ test("P19 under a premium heading, a benefit worded by the premiums is kept; onl
   assert.ok(table.includes("Maturity|101% of premiums paid|Annual premium") && !table.some((row) => /420/.test(row)), table.join("\n"));
 });
 
+test("P20 a premium with a footnote mark, a tax note or other words after its figure is still the premium", () => {
+  const marked = ["Death\tS$420.00*", "TPD\tS$80.00 (incl. GST)", "CI\tS$90.00 incl. GST", "Rider B\t$12.00 + GST", "Rider A\tS$10.00 (waived in year 1)", "Rider C\tSGD 50.00", "Rider D\t35.00", "Rider E\tS$1,200 / year"];
+  assert.deepEqual(rows(["Benefit\tAnnual premium", ...marked]), []);
+  const table = rows(["Benefit\tSum assured\tAnnual premium", ...marked.map((row) => row.replace("\t", "\tS$100,000\t"))]);
+  assert.equal(table.length, marked.length, table.join("\n"));
+  assert.ok(table.every((row) => /\|S\$100,000\|Sum assured$/.test(row)), table.join("\n"));
+});
+test("P21 under a premium heading, a percentage or words stay the row's benefit", () => {
+  const got = rows(["Benefit\tTotal premiums paid", "Death before age 70\t105% of total premiums paid", "Maturity\tRefund of all premiums paid", "Death\tS$420.00"]);
+  assert.ok(got.includes("Death before age 70|105% of total premiums paid|") && !got.some((row) => /420/.test(row)), got.join("\n"));
+});
+
 console.log(`payment tables: ${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

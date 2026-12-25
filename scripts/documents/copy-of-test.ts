@@ -99,6 +99,15 @@ if (process.env.DEARPOLICY_DISPOSABLE_DB === "1" && process.env.DATABASE_URL) {
       await db.query(`UPDATE policies SET extracted_json=jsonb_set(extracted_json,'{documentNotes}',$2::jsonb) WHERE id=$1`,
         [kept, JSON.stringify(["“term-again.pdf” is a copy of this schedule.", "“term-third.pdf” is a copy of this schedule.", "“old.pdf” is an earlier schedule of this policy."])]);
       assert.equal(await keptOf(kept), 2);
+      // The note names a file, not a policy: a set-aside paper of another policy with the same file name is not this
+      // schedule's copy (Critic on PR 1356). The number is compared as printed, whatever its spacing or case.
+      const stranger = await doc({ number: "ZZ-99001" });
+      await db.query(`UPDATE policies SET original_filename='term-again.pdf', superseded_at=now() WHERE id=$1`, [stranger]);
+      await db.query(`UPDATE policies SET policy_number='XX-00000' WHERE id=$1`, [copyA]);
+      assert.equal(await keptOf(kept), 1, "the same file name on another policy's paper is not counted");
+      await db.query(`UPDATE policies SET policy_number='ck 66001' WHERE id=$1`, [copyA]);
+      assert.equal(await keptOf(kept), 2, "the same number, spaced and cased differently");
+      await db.query(`UPDATE policies SET lifecycle_state='soft_deleted' WHERE id=$1`, [stranger]);
       await db.query(`UPDATE policies SET lifecycle_state='soft_deleted' WHERE id=$1`, [copyB]);
       assert.equal(await keptOf(kept), 1, "a deleted copy is not said");
       await db.query(`UPDATE policies SET superseded_at=NULL WHERE id=$1`, [copyA]);
