@@ -281,6 +281,8 @@ async function main() {
         const { summarisePremiums } = await import("@/lib/policies/premium-summary");
         const s = await summarisePremiums(A, { id: john, display_name: "John Doe", preferred_name: null, relationship: "spouse" }, undefined, {});
         assert.equal(s.annual, 0, JSON.stringify(s.items.map((i) => [i.product_name, i.amount])));
+        // ... and say why, as they do for a surrendered policy (TE2 round 151).
+        assert.match(s.note ?? "", /Bluewater Family PA[^.]*the insurer's letter says it has ended/, JSON.stringify(s.note));
       } finally { await pool.query(`DELETE FROM premium_records WHERE id=$1`, [(rec.rows[0] as { id: string }).id]); }
       // Jane's policies are unchanged by John's letter.
       assert.equal(byName((await dates(A, jane)).policies, "Bluewater Term Life")?.state, "until");
@@ -461,6 +463,7 @@ async function main() {
       const { summarisePremiums } = await import("@/lib/policies/premium-summary");
       const s = await summarisePremiums(A, { id: jane, display_name: "Jane Doe", preferred_name: null, relationship: "self" }, undefined, {});
       assert.ok(!s.items.some((i) => i.product_name === "Bluewater Term Life"), JSON.stringify(s.items.map((i) => [i.product_name, i.amount])));
+      assert.match(s.note ?? "", /Bluewater Term Life[^.]*the insurer's letter says it has matured/, JSON.stringify(s.note));
       // A maturity still to come, a maturity with no date, and a date the rule cannot read as one day end nothing.
       for (const sentence of ["Your policy matured on 01/12/2030.", "Your policy has matured.", "Your policy matured on December 2026."]) {
         await say(sentence);

@@ -744,6 +744,7 @@
     "policies:employer-paid-fallback-test": "node --import tsx scripts/policies/employer-paid-fallback-test.ts",
     "policies:employee-premium-employer-test": "node --import tsx scripts/policies/employee-premium-employer-test.ts",
     "policies:upload-ask-on-file-test": "node --import tsx scripts/policies/upload-ask-on-file-test.ts",
+    "policies:premium-end-passed-test": "node --import tsx scripts/policies/premium-end-passed-test.ts",
     "policies:still-reading-premium-test": "node --import tsx scripts/policies/still-reading-premium-test.ts",
     "policies:application-premium-db-test": "node --import tsx scripts/policies/application-premium-db-test.ts",
     "policies:payment-records-test": "node --import tsx scripts/policies/payment-records-test.ts",
