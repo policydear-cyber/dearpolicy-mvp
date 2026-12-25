@@ -51,6 +51,7 @@ const HIDDEN: Case[] = [
   ["a title inside the table", [[DECLARED, "Figures in S$'000", "Benefit\tLimit", "Medical expenses\t800", "Section B", ROW]]],
   ["the whole schedule's title in thousands, then a title inside it (Critic)", [[DECLARED, "Schedule of benefits (S$'000)", "Benefit\tLimit", "Medical expenses\t800", "Hospital benefits", "Benefit\tLimit", ROW]]],
   ["the same headings under a title", [[DECLARED, "Figures in S$'000", "Benefit\tLimit", "Medical expenses\t800", "Hospital benefits", "Benefit\tLimit", ROW]]],
+  ["a note on a page of notes with a small table of its own", [[DECLARED, ...TABLE], ["Notes to the schedule", "Figures in S$'000", "Item\tReference", "Clause\t12"]]],
   ["rows printed with colons", [["Figures in S$'000", "Medical expenses: S$800", "Surgery: S$5,000"]], "Surgery: S$5,000"],
 ];
 const SHOWN: Case[] = [
@@ -58,6 +59,11 @@ const SHOWN: Case[] = [
   ...["Benefits are available in thousands of clinics", "Limits apply in millions of cases worldwide", "Without cover, amounts in thousands add up", "The amounts below are not in S$'000", "Amounts are rounded to the nearest S$'000.", "Sums insured are stated in thousands in the annual report only.", "Amount in S$ 1,000"].map((line): Case => [line, [[DECLARED, line, "Benefit\tLimit", "Medical expenses\t800", ROW]]]),
   ["the next schedule, the note in the title of the one before", [["Currency: SGD", "Schedule A: figures in S$'000", "Benefit\tLimit", "Death\t800", "Schedule B: Hospital benefits", "Benefit\tLimit", ROW]]],
   ["the next table, titled in dollars", [["Currency: SGD", "Figures in S$'000", "Benefit\tLimit", "Death\t800", "Hospital benefits, amounts in S$", "Benefit\tLimit", ROW]]],
+  // A schedule of its own after an illustration in thousands, with no heading row (Test engineer, PR 1521).
+  ...["Figures in S$'000", "Illustration (S$'000)", "Table 1: Benefits (S$'000)"].flatMap((note) => ["Policy schedule", "Schedule of benefits", "Section B", "Your cover"].map((title): Case => [`"${title}" after "${note}"`, [["Currency: SGD", note, "Year\tCash value", "5\t20", "10\t45", title, "Funeral grant\t3,500", ROW]]])),
+  ["a schedule after a column in thousands", [["Currency: SGD", "Year\tCash value (S$'000)", "5\t20", "Policy schedule", "Funeral grant\t3,500", ROW]]],
+  ["signed rows after an illustration", [["Illustration (S$'000)", "Year\tCash value", "5\t20", "10\t45", "Policy schedule", "Surgery\tS$5,000"]], "Surgery\tS$5,000"],
+  ["colon rows past a blank line", [["Figures in S$'000", "", "Medical expenses: S$800", "Surgery: S$5,000"]], "Surgery: S$5,000"],
   ["claims in thousands", [[DECLARED, "Claims for these benefits can run in thousands of dollars.", ...TABLE]]],
   ["no scale", [[DECLARED, ...TABLE]]],
   ["a rate per thousand", [[DECLARED, "Premium rate per thousand sum insured: 1.20", ...TABLE]]],

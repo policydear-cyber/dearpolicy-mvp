@@ -85,9 +85,17 @@ for (const h of ["Days ($)", "Limit ($'000)", "Units ($)", "Limit (NZ$)", "Limit
 for (const words of ["A fraudulent claim ends this policy.", "We may audit any claim.", "Audiology is covered.", "Travel in Europe is covered.", "Neurology clinics", "Amateur sports are covered."]) {
   expect(`beside "${words}"`, ["Currency: SGD", "Benefit\tLimit", "Funeral\t5,000", words], "Funeral\t5,000", "S$5,000", ["S$5,000"]);
 }
-for (const words of ["Overseas limits are in AUD.", "Premiums are paid in EUR", "The rider pays in euros.", "Rider sum insured EUR500"]) {
+for (const words of ["Overseas limits are in AUD.", "Premiums are paid in EUR", "The rider pays in euros.", "Rider sum insured EUR500", "5,000 ringgits", "Limits in USDs", "Figures in EURm", "TEUR 5", "Rate USDSGD", "LimitUSD", "USDollars", "The eurozone"]) {
   expect(`never beside "${words}"`, ["Currency: SGD", "Benefit\tLimit", "Funeral\t5,000", words], "Funeral\t5,000", "S$5,000", []);
 }
+
+// Two currencies side by side: 365, 2000 and a mark are cells of the row where it keeps the table's own rate.
+const TWO = ["Benefit\tSGD\tUSD", "Dental expenses\t800\t600"];
+table("365 beside 270", [...TWO, "Hospital cash\t365\t270"], ["S$365"], "S$365");
+table("2000 beside 1480", [...TWO, "Annual limit\t2000\t1480"], ["US$1,480"], "US$1,480");
+table("a note beside a sum", [...TWO, "Medical expenses\tSee note 1\t3,700"], ["US$3,700"], "US$3,700");
+table("a count beside a sum", [...TWO, "Medical expenses\t2\t5,000"], [], "US$5,000");
+table("a year beside a sum", [...TWO, "Medical expenses\t2024\t5,000"], [], "US$5,000");
 
 for (const f of failures) console.error("FAIL", f);
 if (failures.length) process.exit(1);

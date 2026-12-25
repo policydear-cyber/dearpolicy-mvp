@@ -295,7 +295,11 @@ export function pageCurrency(pageText: string): string | null {
   if (moneyFiguresIn(t).some((f) => f.currency !== "$" && f.currency !== code)) return null;
   // Whole words only: "fraudulent" and "audit" hold "AUD" and "Europe" holds "euro", and each hid every plain amount on its
   // page (chat loop probe, 25 Dec).
-  if (CURRENCY_NAMES.some(([other, name]) => other !== code && new RegExp(String.raw`(?<![A-Za-z])(?:${name})(?![A-Za-z])`, "i").test(t))) return null;
+  if (CURRENCY_NAMES.some(([other, name]) => other !== code && new RegExp(String.raw`(?<![A-Za-z])(?:${name})s?(?![A-Za-z])`, "i").test(t))) return null;
+  // Nor glued to another word, a code or a scale: "ringgits", "USDollars", "eurozone", "LimitUSD", "USDSGD", "EURm", "TEUR".
+  if (/(?<![A-Za-z])euro(?:zone|dollars?)/i.test(t) && code !== "EUR") return null;
+  if (/(?<![A-Za-z])US\s?dollars?(?![A-Za-z])/i.test(t) && code !== "USD") return null;
+  if (CURRENCY_NAMES.some(([other]) => other !== code && new RegExp(String.raw`(?:(?<![A-Za-z])(?:[TKM]|[A-Z]{3})?|[a-z])${other}(?![A-Za-z])|(?<![A-Za-z])${other}(?:[a-z]{1,2}|[A-Z]{3}|[KM])(?![A-Za-z])`).test(t))) return null;
   // Another currency's sign anywhere on the page; the declared currency's own sign is its figures ("Currency : US$").
   if (Object.entries(OTHER_SIGNS).some(([other, re]) => other !== code && re.test(t))) return null;
   for (const m of t.matchAll(QUALIFIED_FIELD_SIGN)) if (SIGN_CODE[m[1].toUpperCase()] !== code) return null;
@@ -763,7 +767,7 @@ function boxedCurrency(pageText: string, start: number, row: string, value: numb
 }
 /** Whether a cell can stand under a currency: a sum, with or without its sign and its terms ("up to S$5,000 per year"), or words
  * that say there is none. "Plan 2", "80%", "2024", "365" and "2" cannot: that row has a cell its heading does not. */
-const inMoneyColumn = (c: string) => !c || WORDS_VALUE.test(c) || NO_COVER_CELL.test(c)
+const inMoneyColumn = (c: string) => !c || /^(?:[-*\u2013\u2014\u2020]+|see\s+note\s*\(?[a-z\d]{0,2}\)?)$/i.test(c) || WORDS_VALUE.test(c) || NO_COVER_CELL.test(c)
   || (/^(?:(?:up\s+to|maximum|max\.?|limit(?:ed)?\s+(?:of|to))\s+)?(?:(?:[A-Z]{1,3}\$|[A-Z]{2,3}|\$|£|€)\s*)?\d/i.test(c) && !/^\d[\d.,]*\s*(?:%|x\b|days?\b|weeks?\b|months?\b|years?\b|visits?\b|times\b)/i.test(c)
     && !/^(?:1?\d|19\d\d|20\d\d|36[56])$/.test(c.replace(/^0$/, "")));
 /** The currency of the column a figure stands in, where the table's own heading names it: "Benefit	Sum insured (S$)" over
@@ -796,7 +800,7 @@ function headedColumnCurrency(pageText: string, start: number, row: string, valu
     }
     const values = above.slice(1).filter(Boolean);
     // Only a column of words may be empty on a row, on this one or on one above it.
-    const whole = above.length === cells.length || (above.length > cells.length && above.slice(cells.length).every((c) => WORDS_COLUMN.test(c)));
+    const whole = above.length === cells.length || above.length === row.split("\t").length || (above.length > cells.length && above.slice(cells.length).every((c) => WORDS_COLUMN.test(c)));
     const valued = !unit && !plans && (SAID_VALUE_CELL.test(above[at] ?? "") || WORDS_VALUE.test(above[at] ?? ""));
     if (!whole && !plans && !(valued && Math.abs(above.length - cells.length) === 1)) return null;
     if (!whole) uneven = true;
@@ -818,9 +822,12 @@ function headedColumnCurrency(pageText: string, start: number, row: string, valu
     // Words, a bare count, a share, a year or a plan's number in any currency's column mean the row's cells do not line up with the heading ("Medical
     // expenses	Inpatient	5,000" or "Medical expenses	2	5,000" under "Benefit	SGD	USD").
     const currencies = (units ?? above).flatMap((c, j) => (j > 0 && columnCurrency(c) ? [cells[j] ?? ""] : []));
+    // Unless they stand to each other as the sums of another row do: "365	270" under "800	600" is one sum in two currencies.
+    const rate = (row: string[]) => { const at = (units ?? above).flatMap((c, j) => (j > 0 && columnCurrency(c) ? [row[j]?.trim() ?? ""] : [])); return at.length === 2 && at.every((c) => /^\d[\d,]*(?:\.\d{2})?$/.test(c)) ? Number(at[0].replace(/,/g, "")) / Number(at[1].replace(/,/g, "")) : 0; };
+    const own = rate(cells), sameRate = own > 0 && lines.slice(i + 1).some((l) => Math.abs(rate(l.split("\t")) / own - 1) < 0.03);
     // Nor is it known which cell is missing from an uneven table.
     if (currencies.length > 1 && uneven) return null;
-    if (currencies.length > 1 && currencies.some((c) => !inMoneyColumn(c))) return null;
+    if (currencies.length > 1 && currencies.some((c) => !inMoneyColumn(c)) && !sameRate) return null;
     const twin = above.some((c, j) => j !== at && j > 0 && numbersIn(cells[j] ?? "").some((n) => sameValue(n, value)) && (unit ? false : columnCurrency(c)?.code !== code || NOT_THE_SUM.test((columnCurrency(c)?.head ?? c).replace(SAID_APPLIES, " "))));
     if (saidIn(code) || crossed.some((l) => subheadingNamesOther(l, code))) return null;
     return twin || NOT_THE_SUM.test(head.replace(SAID_APPLIES, " ")) ? null : code;
@@ -2290,6 +2297,8 @@ const saysScale = (line: string) => {
 };
 /** A title of its own that also gives the scale ("Schedule A: figures in S$'000"): it is for its own table alone. */
 const TITLE_LEAD = /^\W*(?:\d{1,2}[.):]|(?:schedule|table|section|part)\s+(?!(?:of|in|is)\b)[\da-z]{1,2}\b)/i;
+/** A line that can be a table's title: short, starting with a capital or a number, no sentence, no note mark. */
+const TABLE_TITLE = /^(?!page\b)(?:\d{1,2}[.)]\s*)?[A-Z][^\t:]{2,60}(?:(?<=\d):[^\t]{2,50})?(?<![.,;:])$/;
 /** One "Label: figure" line, a table row printed with no columns. */
 const LABELLED_FIGURE = /^[^:\t]{1,80}:\s*(?:[a-z]{1,3}\$?\s?|\$|\u00a3|\u20ac)?\d[\d,.]*\W*$/i;
 /** Whether the document says a figure in a table is in thousands or millions: in its own label, over its column, or in a note
@@ -2306,14 +2315,19 @@ function inScale(doc: HouseholdDocument, pageText: string, rowAt: number, row: s
   const runsOn = (above: string) => !above.includes("\t") && /[a-z(,$]\s*$/.test(above) && above.trim().split(/\s+/).length > 3;
   const isNote = (all: string[], i: number, alone = false) => !all[i].includes("\t") && all[i].length < 160 && ((SCALE_NOTE.test(all[i].trim()) || SCALE_ALONE.test(all[i]) || saysScale(all[i]) || (alone && SCALED_TITLE.test(all[i]) && /\b(?:benefits?|sums?|limits?|schedule|cover)\b/i.test(all[i]) && !/\billustration\b/i.test(all[i]))) && !(i > 0 && !/^\W*(?:all|figures|amounts|sums|limits|benefits|values|unit|notes?|expressed|\()/i.test(all[i]) && runsOn(all[i - 1])));
   const lines = pageText.split("\n"), at = pageText.slice(0, rowAt).split("\n").length - 1;
+  // A title over rows of its own ("Policy schedule" under an illustration in thousands) ends the table above it. A part of the
+  // same schedule ("Section B", "Hospital benefits" under "Benefit	Limit") does not.
+  const ends = (line: string, head: string) => TABLE_TITLE.test(line.trim()) && !rowLineOnly(line.trim()) && !(/^(?:benefits?|cover(?:age)?|items?|section|description|type\s+of\s+(?:benefit|cover))\b/i.test(head.trim()) && COVER_SUBHEADING.test(line.trim()));
   // "Surgery: 5,000" straight under a note, or under other lines like it.
   if (cells.length < 2) {
     let i = at - 1;
-    while (i >= 0 && (!lines[i].trim() || (LABELLED_FIGURE.test(lines[i].trim()) && !isNote(lines, i)))) i--;
+    while (i >= 0 && LABELLED_FIGURE.test(lines[i].trim()) && !isNote(lines, i)) i--;
     return scaledName(row.split(":")[0]) || (i >= 0 && isNote(lines, i));
   }
   const col = cells.findIndex((c, i) => i > 0 && numbersIn(c).some((n) => sameValue(n, value)));
+  const ownHead = lines.slice(0, at).filter(names).at(-1) ?? "";
   for (let i = at - 1; col > 0 && i >= 0; i--) {
+    if (!names(lines[i]) && !lines[i].includes("\t") && !isNote(lines, i) && ends(lines[i], ownHead)) break;
     if (!names(lines[i])) continue;
     const head = lines[i].split("\t").map((c) => c.trim());
     // Over its own column, or a cell that says only the scale, which is every column's.
@@ -2329,21 +2343,24 @@ function inScale(doc: HouseholdDocument, pageText: string, rowAt: number, row: s
     let noted: "table" | "title" | "page" | null = null, rows = 0, head = "", title = "";
     for (const [i, line] of [...above, next].entries()) {
       if (!line.trim()) continue;
-      if (isNote(above, i)) { noted = /^\W*(?:notes?\W+)?all\b/i.test(line) ? "page" : TITLE_LEAD.test(line) ? "title" : "table"; rows = 0; title = ""; }
+      if (i < above.length && isNote(above, i)) { noted = /^\W*(?:notes?\W+)?all\b/i.test(line) ? "page" : TITLE_LEAD.test(line) ? "title" : "table"; rows = 0; title = ""; }
       else if (SCALED_TITLE.test(line)) { noted = "title"; rows = 0; title = ""; }
-      else if (isRow(line)) { rows++; title = ""; }
+      else if (isRow(line)) {
+        if (rows && title && noted !== "page" && ends(title, head)) noted = null;
+        rows++; title = "";
+      }
       else if (!names(line)) title = line;
       else {
         // A title inside a table ("Section B") ends no note. Other column headings do, and so does a new title over the same
         // ones where the note was in a title itself, or where the new title gives its own currency.
-        const other = line !== head || (!!title && (noted === "title" || /\bdollars\b|(?:s|us|a|hk)?\$|\b(?:rm|sgd|usd|myr)\b/i.test(title)));
+        const other = line !== head || (!!title && (noted === "title" || ends(title, head) || /\bdollars\b|(?:s|us|a|hk)?\$|\b(?:rm|sgd|usd|myr)\b/i.test(title)));
         if (rows && other && (noted !== "page" || line.split("\t").some((c) => columnCurrency(c)))) noted = null;
         head = line; title = "";
       }
     }
     return !!noted;
   };
-  if (notedBy(lines.slice(0, at))) return true;
+  if (notedBy(lines.slice(0, at), lines[at])) return true;
   // The table of the page before it runs on: no heading of its own above the row, or the same one printed again.
   const own = lines.slice(0, at).filter(names), last = doc.pages.filter((p) => p.page < (doc.pages.find((x) => x.text === pageText)?.page ?? 0)).at(-1)?.text.split("\n") ?? [];
   if (last.some(isRow) && (!own.length || last.filter(names).at(-1) === own.at(-1)) && notedBy(last)) return true;
@@ -2352,7 +2369,7 @@ function inScale(doc: HouseholdDocument, pageText: string, rowAt: number, row: s
     if (isNote(lines, i, true) && !lines.slice(i + 1).some(isRow)) return true;
     if (lines[i].trim() && (names(lines[i]) || (!isRow(lines[i]) && !isNote(lines, i) && lines.slice(i).some(names)))) break;
   }
-  return doc.pages.some((p) => { const other = p.text.split("\n"); return p.text !== pageText && !other.some(isRow) && other.some((_, i) => isNote(other, i, true)); });
+  return doc.pages.some((p) => { const other = p.text.split("\n"); return p.text !== pageText && (!other.some(isRow) || (other.some((l) => /^\W*notes?\b[^\t]{0,40}$/i.test(l)) && !other.some((l) => isRow(l) && plainAmountsIn(l).length + moneyFiguresIn(l).length > 0))) && other.some((_, i) => isNote(other, i, true)); });
 }
 function plainAmount(st: ModelStatement, found: Found, household: Household): AmountCheck {
   const doc = household.documents[found.docIndex];
