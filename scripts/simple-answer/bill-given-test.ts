@@ -333,6 +333,16 @@ test("a complaint said with the figure is the asker's", () => { billed(ask(["I p
 for (const visit of ["I went to A&E for my son's cough.", "I went to A&E for my son's rash.", "I went to A&E for my son's broken arm.", "I was at A&E for Kofi's stomach ache.", "I went to A&E for a check on Kofi.", "I went to A&E with a crying Kofi."]) test(`never the parent's: ${visit} I paid $800.`, () => limitOnly(ask([`${visit} I paid $800.`], "800")));
 for (const visit of ["I went to A&E while Kofi was at school.", "I went to A&E without Kofi.", "I went to A&E after Kofi's party."]) test(`still the asker's: ${visit} I paid $800.`, () => { billed(ask([`${visit} I paid $800.`], "800"), "$800", "above"); limitOnly(ask([`${visit} I paid $800.`], "800", "ae", "Kofi Osei")); });
 
+// "I went to A&E" says who the patient was only where the message names nobody else, on file or not, and nothing of theirs.
+for (const visit of ["I went to A&E because of my son's cough.", "I went to A&E; Kofi's cough was bad.", "I went to A&E. It was Kofi's cough.", "I went to A&E for my colleague's cough.", "I went to A&E for my boss's cough.", "I went to A&E for James' cough.", "I went to A&E with a friend.", "I went to A&E with a fever patient."]) test(`never the asker's: ${visit} I paid $800.`, () => limitOnly(ask([`${visit} I paid $800.`], "800")));
+for (const visit of ["I went to A&E.", "It's true, I went to A&E.", "I went to the doctor's, I was at A&E.", "My son was at school when I went to A&E.", "After dropping Kofi at school I went to A&E."]) test(`the asker's: ${visit} I paid $800.`, () => { billed(ask([`${visit} I paid $800.`], "800"), "$800", "above"); });
+
+for (const visit of ["Kofi was away, so I went to A&E alone.", "My son was asleep, so I went to A&E by taxi.", "Kofi had exams, so I went to A&E on my own.", "The kids were at school. I went to A&E.", "I went to A&E, Kofi stayed home."]) test(`he was elsewhere, so the asker's: ${visit} I paid $800.`, () => { billed(ask([`${visit} I paid $800.`], "800"), "$800", "above"); limitOnly(ask([`${visit} I paid $800.`], "800", "ae", "Kofi Osei")); });
+for (const visit of ["Kofi had a fever, so I went to A&E alone.", "Kofi was at school and fell, I went to A&E.", "Kofi had a fever. I went to A&E for the fever.", "Kofi was at home with a cough, I went to A&E."]) test(`not the asker's: ${visit} I paid $800.`, () => limitOnly(ask([`${visit} I paid $800.`], "800")));
+for (const q of ["I paid $800 at A&E for my cough and Kofi's fever.", "My son called an ambulance for me, but it was Kofi who needed it. I paid $800."]) test(`two people in it, so unclear: ${q}`, () => limitOnly(ask([q], "800")));
+
+for (const q of ["Kofi was tired, so I went to A&E alone. I paid $800.", "The clinic's queue was long. I paid $800 at A&E.", "A friend told me about this app. I paid $800 at A&E."]) test(`still the asker's: ${q}`, () => { billed(ask([q], "800"), "$800", "above"); limitOnly(ask([q], "800", "ae", "Kofi Osei")); });
+
 for (const f of failures) console.error(`FAIL ${f}`);
 console.log(`bill-given: ${passed} passed, ${failures.length} failed`);
 if (failures.length) process.exit(1);
