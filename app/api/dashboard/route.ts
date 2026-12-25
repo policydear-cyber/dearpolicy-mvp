@@ -38,6 +38,7 @@ import { numbersOnOtherPapers } from "@/lib/policies/letter-person";
 import { payAsksFor } from "@/lib/policies/pay-asks";
 import { exclusionLines } from "@/lib/policies/terms-letter";
 import { babyCoverLettersFor } from "@/lib/policies/baby-cover-letter";
+import { expectingLettersFor } from "@/lib/policies/expecting-letter";
 import { personSaidDied } from "@/lib/family/said-died";
 import { namedWaitingFor } from "@/lib/home/named-waiting";
 import { familyMembersForAccount } from "@/lib/policies/linking";
@@ -327,7 +328,9 @@ export async function GET(request:NextRequest){
   const notStarted=notStartedCategories(tileDocs,starts,today);
   // What a reinstated policy's papers print as not covered, and a waiting period they start again.
   const gapDocs=gapDocumentsFor(siblingRows.rows,active.id);
-  const reinstatedNote=(category:string)=>[gapTileNote(tileNumbers(category),gapDocs,gapNameOf(category)),waitTileNote(category,tileNumbers(category),gapDocs,today,gapNameOf(category)),newPolicyWaitNote(category,[...(tileDocs.docs.get(category)??[])].map(id=>startRows.rows.find(r=>r.id===id)).filter((r):r is NonNullable<typeof r>=>!!r),siblingRows.rows,today)].filter(Boolean).join(". ")||null;
+  // The documents whose one kind of cover this is: a wait that names no benefit is then about it (TE2 round 185 #1).
+  const onlyTile=(category:string)=>new Set([...(tileDocs.docs.get(category)??[])].filter(id=>[...tileDocs.docs].filter(([,ids])=>[...ids].includes(id)).length===1));
+  const reinstatedNote=(category:string)=>[gapTileNote(tileNumbers(category),gapDocs,gapNameOf(category)),waitTileNote(category,tileNumbers(category),gapDocs,today,gapNameOf(category)),newPolicyWaitNote(category,[...(tileDocs.docs.get(category)??[])].map(id=>startRows.rows.find(r=>r.id===id)).filter((r):r is NonNullable<typeof r>=>!!r),siblingRows.rows,today,onlyTile(category))].filter(Boolean).join(". ")||null;
   const categories=[...COVERAGE_CATEGORIES,...unlistedKinds.filter(c=>coverageMap.has(c))].map((category)=>{const row=coverageMap.get(category);return{category,status:statusOf(category),...(statusOf(category)==="covered"&&notStarted.has(category)?{startsText:notStarted.get(category)}:{}),...(statusOf(category)==="covered"&&partOf.has(category)?{partOf:partOf.get(category)}:{}),reviewRequired:conflictCategories.has(category),partial:partial(category),amount:partial(category)?null:row?.total??null,displayAmount:partial(category)?null:row?.displayAmount??null,partialAmount:oneConfirmed(category,row)?row?.total??null:null,partialDisplay:oneConfirmed(category,row)?row?.displayAmount??null:null,currency:row?.currency??null,count:row?.count??0,policyNames:row?.policyNames??[],derived:row?.derived??false,fromTable:row?.fromTable??false,parts:row?.parts??null,known:row?.known??null,planNote:row?.planNote??null,...(statusOf(category)==="covered"&&category==="Death"&&jointTileNote(tileDocs.docs.get(category),jointDocs,(id)=>docNames.get(id)?.product)?{jointNote:jointTileNote(tileDocs.docs.get(category),jointDocs,(id)=>docNames.get(id)?.product)}:{}),...(statusOf(category)==="covered"&&reinstatedNote(category)?{gapNote:reinstatedNote(category)}:{}),sources:statusOf(category)==="covered"?namesWithStarts(sources.get(category),sourceDocs.get(category),starts,today,notStarted.has(category)):[],onFileDocuments:statusOf(category)==="on_file"?[...(onFileDocs.get(category)??[])].sort():[]};});
 
   // The premiums Home counts, from the same computation Payments shows (lib/policies/counted-premiums.ts).
@@ -375,7 +378,8 @@ export async function GET(request:NextRequest){
   // the policy is still in force; the date is what the household must act on. Only the date and the policy, never an amount.
   const lapseWarnings=(await lapseWarningsFor(accountId,active.id,today).catch(()=>[])).map(w=>({documentId:w.id,policyNumber:w.policy_number,productName:lapseWarningTitle(w),insurer:w.insurer,lapsesOn:w.lapsesOn,sentence:w.sentence}));
   // An insurer's letter asking for papers by a printed date still ahead, in its own words (TE2 round 158 #1).
-  const letterAsks=await letterAsksFor(accountId,active.id,today).catch(()=>[]);
+  // And what a letter tells a household expecting a baby: when to add the baby, and maternity not started by then (TE2 round 185 #2).
+  const letterAsks=[...await expectingLettersFor(accountId,active.id,today).catch(()=>[]),...await letterAsksFor(accountId,active.id,today).catch(()=>[])];
   // A payment or an instalment a letter asks for by a day still ahead (TE2 round 180 #1).
   const payAsks=(await payAsksFor(accountId,{id:active.id,name:active.display_name},today).catch(()=>[])).map(a=>a.line);
   // What a letter to a parent says of "your baby", on the baby's own Home (TE2 round 169 #1).

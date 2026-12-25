@@ -224,6 +224,7 @@
     "policies:replaced-schedules-test": "tsx scripts/policies/replaced-schedules-test.ts",
     "policies:renewed-earlier-test": "tsx scripts/policies/renewed-earlier-test.ts",
     "policies:person-end-dates-test": "node --import tsx scripts/policies/person-end-dates-test.ts",
+    "policies:expecting-letter-test": "node --import tsx scripts/policies/expecting-letter-test.ts",
     "policies:payouts-and-baby-letter-test": "node --import tsx scripts/policies/payouts-and-baby-letter-test.ts",
     "policies:work-cover-test": "node --import tsx scripts/policies/work-cover-test.ts",
     "policies:age-limit-test": "node --import tsx scripts/policies/age-limit-test.ts",
