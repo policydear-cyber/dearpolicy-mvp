@@ -19,7 +19,7 @@ export type PersonCoverEnd = { memberId: string; /** The printed day, ISO. */ on
   /** The last day the letter prints for converting to a personal plan, ISO. */ convertBy: string | null; /** The insurer's own sentence. */ sentence: string; /** The letter. */ documentId: string };
 export type CoverEndPerson = { id: string; /** Full names. */ names: string[]; relationship: string | null; /** The letter is linked to this person and no one else. */ only?: boolean };
 
-const DATE = String.raw`(?:\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9}\.?,?\s+\d{4}|[A-Za-z]{3,9}\.?\s+\d{1,2},?\s+\d{4}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4}|\d{4}-\d{2}-\d{2})`;
+export const DATE = String.raw`(?:\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9}\.?,?\s+\d{4}|[A-Za-z]{3,9}\.?\s+\d{1,2},?\s+\d{4}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4}|\d{4}-\d{2}-\d{2})`;
 const NUMBERED = String.raw`(?:\s+(?:number\s+|no\.?\s*)?(?=[\w/-]*\d)[\w/-]+)?`;
 const POLICY = String.raw`(?:this|the|your)\s+(?:group\s+)?(?:policy|plan|scheme)${NUMBERED}`;
 const UNDER = String.raw`(?:\s+(?:under|on|by)\s+${POLICY})?`;
@@ -32,7 +32,7 @@ const REASON = String.raw`(?:\s*,?\s+(?:at\s+your\s+request|(?:as|because|since|
 const LEAD = String.raw`^(?:(?:we\s+(?:write|are\s+writing|wish|would\s+like)\s+to\s+(?:confirm|inform\s+you|let\s+you\s+know|advise\s+you)|we\s+confirm|please\s+note)(?:\s+that)?\s+)?`;
 const END = String.raw`\s*[.!]?\s*$`;
 
-const escaped = (s: string) => s.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, String.raw`\s+`);
+export const escaped = (s: string) => s.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, String.raw`\s+`);
 const TITLE = String.raw`(?:(?:mr|mrs|ms|miss|mdm|madam|master|dr)\.?\s+)?`;
 const CHILD = /^(?:child|son|daughter)$/i, SPOUSE = /^(?:spouse|husband|wife|partner)$/i;
 /** What a letter to the policyholder may call this person. "Your son" is a child saved as a son, or the household's only
@@ -61,14 +61,14 @@ function shapes(person: CoverEndPerson, onlyChild: boolean): { subject: string; 
       String.raw`${who}['’]s?\s+last\s+day\s+of\s+${COVER}${UNDER}\s+(on|is|was|will\s+be)\s+(${DATE})`].map(full) };
 }
 /** The end was taken back, on this letter or a later one. */
-const TAKEN_BACK = /\b(?:in\s+error|by\s+mistake|disregard|ignore\s+(?:this|our|the)|withdrawn|reinstat\w*|re-instat\w*|restor\w*|added|re-?added|put\s+back|re-?joined|continu\w*|remains?|still|renew\w*|restart\w*|resum\w*|again|(?:is|are)\s+(?:now\s+)?(?:covered|insured))\b/i;
+export const TAKEN_BACK = /\b(?:in\s+error|by\s+mistake|disregard|ignore\s+(?:this|our|the)|withdrawn|reinstat\w*|re-instat\w*|restor\w*|added|re-?added|put\s+back|re-?joined|continu\w*|remains?|still|renew\w*|restart\w*|resum\w*|again|(?:is|are)\s+(?:now\s+)?(?:covered|insured))\b/i;
 const PART_LETTER = /\b(?:riders?|supplementary|add-?on|optional\s+benefits?)\b/i;
 /** A line that sets up the next one ("We cannot confirm that", "If we do not hear from you by 1 November,"). */
 const SETS_UP = /,$|\b(?:that|whether|if|when|unless|once|until|cannot|not|asked|you|we|by|before|after|or|and|but)\b/i;
 /** A letterhead row that says something about the letter itself or one part of the cover. */
-const NOT_A_LETTERHEAD = /\b(?:draft|sample|specimen|proposed|proposal|example\s+letter|section|benefits?|dental|vision|optical|outpatient|only|if|please|riders?)\b/i;
-const ROW = new RegExp(String.raw`^(?:(?:group\s+)?policy(?:\s+(?:number|no\.?|holder|owner))?|policyholder|plan|scheme|product|insurer|employer|employee|company|certificate(?:\s+(?:number|no\.?))?|member(?:ship)?(?:\s+(?:number|no\.?|id))?|(?:our\s+|your\s+)?ref(?:erence)?(?:\s+no\.?)?|(?:letter\s+|statement\s+)?date(?:\s+of\s+letter)?|address|tel(?:ephone)?|phone|email|website)\s*[:.]\s*\S.*$|^${DATE}$|^page\s+\d+(?:\s+of\s+\d+)?$`, "i");
-const SIGN_OFF = /^(?:yours\s+(?:sincerely|faithfully|truly)|(?:kind|best|warm)\s+regards|regards|sincerely)\s*,?$/i;
+export const NOT_A_LETTERHEAD = /\b(?:draft|sample|specimen|proposed|proposal|example\s+letter|section|benefits?|dental|vision|optical|outpatient|only|if|please|riders?)\b/i;
+export const ROW = new RegExp(String.raw`^(?:(?:group\s+)?policy(?:\s+(?:number|no\.?|holder|owner))?|policyholder|plan|scheme|product|insurer|employer|employee|company|certificate(?:\s+(?:number|no\.?))?|member(?:ship)?(?:\s+(?:number|no\.?|id))?|(?:our\s+|your\s+)?ref(?:erence)?(?:\s+no\.?)?|(?:letter\s+|statement\s+)?date(?:\s+of\s+letter)?|address|tel(?:ephone)?|phone|email|website)\s*[:.]\s*\S.*$|^${DATE}$|^page\s+\d+(?:\s+of\s+\d+)?$`, "i");
+export const SIGN_OFF = /^(?:yours\s+(?:sincerely|faithfully|truly)|(?:kind|best|warm)\s+regards|regards|sincerely)\s*,?$/i;
 const OTHERS = String.raw`(?:your\s+own|your\s+other\s+(?:dependants?|dependents?|children|child|family\s+members)|(?:all\s+|the\s+)?other\s+(?:insured\s+)?(?:persons?|people|members|dependants?|dependents?|children)|everyone\s+else)`;
 const GOES_ON = String.raw`(?:continues?|(?:is|are)\s+(?:not\s+affected|unaffected|unchanged)|remains?\s+(?:in\s+force|unchanged|covered)|(?:is|are)\s+still\s+covered|does\s+not\s+change)`;
 const PERSONAL_PLAN = String.raw`(?:a|an)\s+(?:new\s+)?(?:personal|individual)\s+(?:\w+\s+)?(?:plan|policy)`;
@@ -93,10 +93,10 @@ const CONVERT_BY = new RegExp(String.raw`\bconvert\b[^.;]{0,80}?\b(?:by|before|n
 const isoOf = (day: number) => new Date(day * 86_400_000).toISOString().slice(0, 10);
 const dayFrom = (printed: string) => maturityDay(printed.replace(/^([A-Za-z]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4})$/, "$2 $1 $3"));
 
-const MONTH_FIRST = (text: string) => [...text.matchAll(/\b(\d{1,2})[/.-](\d{1,2})[/.-]\d{4}\b/g)].some((m) => +m[1] <= 12 && +m[2] > 12);
-const EITHER_WAY = (printed: string) => { const m = /^(\d{1,2})[/.-](\d{1,2})[/.-]\d{4}$/.exec(printed); return !!m && +m[1] <= 12 && +m[2] <= 12 && m[1] !== m[2]; };
+export const MONTH_FIRST = (text: string) => [...text.matchAll(/\b(\d{1,2})[/.-](\d{1,2})[/.-]\d{4}\b/g)].some((m) => +m[1] <= 12 && +m[2] > 12);
+export const EITHER_WAY = (printed: string) => { const m = /^(\d{1,2})[/.-](\d{1,2})[/.-]\d{4}$/.exec(printed); return !!m && +m[1] <= 12 && +m[2] <= 12 && m[1] !== m[2]; };
 /** The letter in sentences, in order; a line ending mid-sentence is kept apart (`open`), so the next can be read with it. */
-const sentencesOf = (pages: { text: string }[]) => pages.flatMap((p) => p.text.replace(/\n(?=[ \t]*[a-z])/g, " ").split("\n").flatMap((l) => l.replace(/\s+/g, " ").trim().split(/(?<=[.!?])\s+/)).filter(Boolean));
+export const sentencesOf = (pages: { text: string }[]) => pages.flatMap((p) => p.text.replace(/\n(?=[ \t]*[a-z])/g, " ").split("\n").flatMap((l) => l.replace(/\s+/g, " ").trim().split(/(?<=[.!?])(?<!\b(?:no|ref|mr|mrs|ms|mdm|dr)\.)\s+/i)).filter(Boolean));
 const isOpen = (s: string) => !/[.!?]$/.test(s);
 
 /** Pure. `today` is a day count (singaporeDay); `number` is the letter's own policy number. */

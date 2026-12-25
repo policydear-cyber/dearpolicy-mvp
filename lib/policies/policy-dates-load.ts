@@ -9,6 +9,7 @@ import { loadPolicyInventory } from "@/lib/policies/inventory";
 import { singaporeDay } from "@/lib/benefit-table/dates";
 import { dayOf, dayText, householdPolicyDates, printedProductName, renewalPapersOf, sharingDocuments, type DatedCover, type PaymentRecord, type PolicyDate } from "@/lib/policies/policy-dates";
 import { documentName, normalizedIdentifier } from "@/lib/policies/document-name";
+import { letterDay, printedEarlyEnd, saysPolicyOn } from "@/lib/policies/early-policy-end";
 import { personEndedDocumentIds } from "@/lib/policies/person-cover-end";
 import { lapseNoticesFor } from "@/lib/policies/lapse-notice";
 import { namesToldApart } from "@/lib/policies/same-name";
@@ -22,6 +23,9 @@ import { REFERENCE_ROLES } from "@/lib/documents/intelligence";
 import { referenceRoles } from "@/lib/policies/inventory";
 import { notRenewedKey, notRenewedReady, notRenewedRows } from "@/lib/policies/not-renewed";
 import { inForceDocumentIds, inForceForDates, withoutEarlierSchedules } from "@/lib/policies/renewed-earlier";
+
+/** What an insurer's letter is filed as. */
+const EARLY_END_ROLES = ["other", "insurer_letter"];
 
 /** One person's policy dates from stored documents, readings, premium records and the household's "I didn't renew it"
  * answers (lib/policies/policy-dates.ts). No model call. `member` null: the household's first person. */
@@ -104,13 +108,15 @@ export async function loadPolicyDates(accountId: string, memberId: string | null
   const endPassed = (p: (typeof dated)[number]) => p.state === "renewal_due" || p.state === "not_renewed";
   const numbersOf = (c: (typeof contracts)[number] | undefined) => new Set((c?.documents ?? []).map((d) => normalizedIdentifier(d.policy_number)).filter((n): n is string => !!n && n.length >= 5));
   const allNumbers = contracts.map(numbersOf);
+  type EndRow = { id: string; policy_number: string | null; document_role: string | null; insurer: string | null; product_name: string | null; family: string[]; page_number: number; text: string };
+  let endRows: EndRow[] = [];
   if (passed.length) {
-    const rows = (await query<{ id: string; policy_number: string | null; document_role: string | null; page_number: number; text: string }>(
-      `SELECT d.id::text AS id,d.policy_number,d.document_role,pg.page_number,pg.text FROM policies d JOIN policy_pages pg ON pg.policy_id=d.id AND pg.account_id=d.account_id
+    const rows = endRows = (await query<EndRow>(
+      `SELECT d.id::text AS id,d.policy_number,d.document_role,d.insurer,d.product_name,ARRAY(SELECT f.display_name::text FROM family_members f WHERE f.account_id=d.account_id) AS family,pg.page_number,pg.text FROM policies d JOIN policy_pages pg ON pg.policy_id=d.id AND pg.account_id=d.account_id
         WHERE d.account_id=$1 AND ${activePredicate("d")} AND d.processing_status='ready' AND d.superseded_at IS NULL
           AND (d.family_member_id=$2 OR EXISTS (SELECT 1 FROM policy_members pm WHERE pm.policy_id=d.id AND pm.account_id=d.account_id AND pm.family_member_id=$2))
           AND d.id IN (SELECT policy_id FROM policy_pages WHERE account_id=$1 AND text ~* $3)
-        ORDER BY d.id,pg.page_number`, [accountId, member.id, PRINTED_END_SQL]).catch(() => ({ rows: [] as { id: string; policy_number: string | null; document_role: string | null; page_number: number; text: string }[] }))).rows;
+        ORDER BY d.id,pg.page_number`, [accountId, member.id, PRINTED_END_SQL]).catch(() => ({ rows: [] as EndRow[] }))).rows;
     for (const p of passed) {
       const own = numbersOf(contracts.find((c) => c.id === contractKeys.get(p.key)));
       const ids = [...new Set(rows.map((r) => r.id))].filter((id) => {
@@ -123,26 +129,49 @@ export async function loadPolicyDates(accountId: string, memberId: string | null
         // A maturity the insurer prints with its date, on a day that has come, ends a policy whose own papers print no
         // end date (an endowment whose schedule shows no term: TE2 on #1363, its premium kept counting). Never a policy
         // that prints an end date still to come: there the two papers disagree, and nothing is ended.
-        // A letter saying the policy ended on a day that has come (it paid the claim it was for; TE2 round 158) ends it
-        // before the end date its schedule prints, on the same terms, and only when that schedule started before that day.
-        const letter = ["other", "insurer_letter"].includes(rows.find((r) => r.id === id)?.document_role ?? "");
-        const earlyDay = letter && end && !end.matured && !end.cancelled ? maturityDay(end.endedOn) : null;
-        const maturedDay = earlyDay ?? (end?.matured && !end.cancelled ? maturityDay(end.maturedOn) : null);
+        const maturedDay = end?.matured && !end.cancelled ? maturityDay(end.maturedOn) : null;
         // Nothing of the policy may be dated after that maturity (a later schedule or payment: the papers disagree).
         const laterThan = (iso: string | null | undefined) => { const d = iso ? printedDay(iso.slice(0, 10)) : null; return d != null && maturedDay != null && d > maturedDay; };
         const laterPaper = maturedDay != null && (inventory.documents.some((d) => d.id !== id && p.documentIds.includes(d.id) && laterThan(d.effective_date))
           || payments.some((r) => ((r.policy_id && p.documentIds.includes(r.policy_id)) || (r.source_document_id && p.documentIds.includes(r.source_document_id))) && (laterThan(r.payment_date) || laterThan(r.period_start))));
         const maturedNoDate = p.state === "no_date" && maturedDay != null && maturityDayCame(end?.maturedOn, today) && !laterPaper;
-        const started = printedDay((p.startedOn ?? "").slice(0, 10));
-        const endedEarly = !endPassed(p) && earlyDay != null && maturityDayCame(end?.endedOn, today) && started != null && started <= earlyDay && !laterPaper;
-        if (!end || (!endPassed(p) && !end.cancelled && !maturedNoDate && !endedEarly)) continue;
+        if (!end || (!endPassed(p) && !end.cancelled && !maturedNoDate)) continue;
         // Only a letter or notice cancels an in-force policy: a wording, summary, guide, brochure, illustration or form
         // states rules, not what happened to this policy (Critic, PR 1311).
         const role = rows.find((r) => r.id === id)?.document_role ?? "";
         if (!endPassed(p) && (REFERENCE_ROLES.has(role) || referenceRoles.has(role))) continue;
-        p.state = "ended"; p.endedPrinted = { sentences: end.sentences, matured: end.matured, ...(end.cancelled ? { cancelled: true } : {}), ...(end.surrendered ? { surrendered: true } : {}), ...(end.maturedOn ? { maturedOn: end.maturedOn } : {}), ...(endedEarly ? { early: true } : {}), documentId: id };
+        p.state = "ended"; p.endedPrinted = { ...end, documentId: id };
         break;
       }
+    }
+  }
+  // A letter saying the policy ended on a day that has come, before the end date its schedule prints: it paid the claim it
+  // was for (TE2 round 158). Only a letter read whole (early-policy-end.ts), of a policy known to have started by that day,
+  // and nothing else of the policy may be dated after it or say that it runs on (Critic on #1474).
+  for (const p of dated.filter((x) => !x.severalPolicies && x.state !== "ended")) {
+    const started = printedDay((p.startedOn ?? "").slice(0, 10)), own = numbersOf(contracts.find((c) => c.id === contractKeys.get(p.key)));
+    if (started == null) continue;
+    for (const id of new Set(endRows.map((r) => r.id))) {
+      const mine = endRows.filter((r) => r.id === id), number = normalizedIdentifier(mine[0].policy_number);
+      if (!EARLY_END_ROLES.includes(mine[0].document_role ?? "") || !number || number.length < 5 || !own.has(number) || allNumbers.filter((set) => set.has(number)).length !== 1) continue;
+      const end = printedEarlyEnd(mine.map((r) => ({ text: r.text ?? "" })), { number: mine[0].policy_number, insurer: mine[0].insurer, product: mine[0].product_name, people: mine[0].family });
+      if (!end || end.day < started || !maturityDayCame(end.on, today)) continue;
+      const after = (iso: string | null | undefined) => { const d = iso ? printedDay(iso.slice(0, 10)) : null; return d != null && d > end.day; };
+      const same = (n: string | null | undefined) => normalizedIdentifier(n ?? null) === number;
+      if (payments.some((r) => (same(r.policy_number) || p.documentIds.includes(r.policy_id ?? "") || p.documentIds.includes(r.source_document_id ?? "")) && (after(r.payment_date) || after(r.period_start)))) continue;
+      const others = (await query<{ id: string; policy_number: string | null; document_role: string | null; effective_date: string | null; text: string | null }>(
+        `SELECT d.id::text AS id,d.policy_number,d.document_role,d.effective_date::text AS effective_date,pg.text FROM policies d LEFT JOIN policy_pages pg ON pg.policy_id=d.id AND pg.account_id=d.account_id
+          WHERE d.account_id=$1 AND ${activePredicate("d")} AND d.superseded_at IS NULL AND d.id::text<>$2 AND (d.policy_number IS NOT NULL OR d.id::text=ANY($3::text[])) ORDER BY d.id,pg.page_number`, [accountId, id, p.documentIds])).rows
+        .filter((d) => same(d.policy_number) || p.documentIds.includes(d.id));
+      if ([...new Set(others.map((d) => d.id))].some((other) => {
+        const pages = others.filter((d) => d.id === other), text = pages.map((d) => ({ text: d.text ?? "" }));
+        if (after(pages[0].effective_date)) return true;
+        if (![...EARLY_END_ROLES, "endorsement"].includes(pages[0].document_role ?? "")) return false;
+        const sent = letterDay(text);
+        return !(sent != null && sent < end.day) && saysPolicyOn(text);
+      })) continue;
+      p.state = "ended"; p.endedPrinted = { sentences: [end.sentence], matured: false, early: true, documentId: id };
+      break;
     }
   }
   // The insurer's own notice that the policy lapsed or was terminated (a separate letter, standing: no later paper says it

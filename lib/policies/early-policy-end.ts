@@ -1,0 +1,103 @@
+import { printedDay } from "@/lib/benefit-table/dates";
+import { normalizedIdentifier } from "@/lib/policies/document-name";
+import { DATE, escaped, NOT_A_LETTERHEAD, ROW, sentencesOf, SIGN_OFF, TAKEN_BACK } from "@/lib/policies/person-cover-end";
+import { maturityDay } from "@/lib/policies/printed-ended";
+
+/**
+ * An insurer's letter saying the policy ended before the end date its schedule prints, as when it has paid the claim it
+ * was for: "We paid S$250,000 to your bank account on 10/12/2026. The policy has now ended and no more premiums are due."
+ * (TE2 round 158: Death stayed "Covered" to 2042 and its premium counted.)
+ *
+ * It takes a running policy off current cover, so it is as strict as one person's end (person-cover-end.ts; Critic on
+ * #1474). The end is a whole sentence in a closed shape, about this/the/your policy and no named other. Its day is printed
+ * in it, or, with none, is the day the same letter says a death, critical illness or disability claim was paid. And every
+ * other line of the letter must be understood: a letterhead row, the claim, one of a few ordinary sentences, or a sign-off.
+ * Anything else ("This applies to the hospital part only.", "Premium holiday", "Draft") and nothing is ended.
+ */
+export type EarlyPolicyEnd = { /** The insurer's own sentence. */ sentence: string; /** The day, as printed. */ on: string; /** That day (a day count). */ day: number };
+/** What the letter is on file as: its policy number, and names that may stand alone on a line. */
+export type EndLetter = { number: string | null; insurer?: string | null; product?: string | null; people?: readonly string[] };
+
+const NUMBER = String.raw`(?:,?\s+(?:number\s+|no\.?\s*)?(?=[\w/-]*\d)[\w/-]+,?)?`;
+const POLICY = String.raw`(?:policy|plan|contract)`;
+const MONEY = String.raw`(?:[A-Z]{0,3}\p{Sc}|[A-Z]{3}\s?)\s?\d[\d,]*(?:\.\d+)?`;
+const KIND = String.raw`(?:death|critical\s+illness|terminal\s+illness|(?:total\s+(?:and|&)\s+permanent\s+)?disability|tpd)`;
+const CLAIM = String.raw`(?:the|your|this)\s+(?:${KIND}\s+)?(?:claim|benefit)`;
+const LEAD = String.raw`(?:(?:(?:we\s+(?:write|are\s+writing|wish|would\s+like|regret)\s+to\s+(?:confirm|inform\s+you|let\s+you\s+know|advise\s+you)|we\s+confirm|please\s+note)(?:\s+that)?|as\s+a\s+result,?|following\s+(?:this|the)\s+payment,?)\s+)?`;
+const NO_MORE = String.raw`(?:no\s+(?:more|further)\s+premiums?\s+(?:is|are|will\s+be)\s+(?:due|payable|needed)|you\s+(?:do\s+not|don['’]t)\s+(?:need|have)\s+to\s+pay\s+(?:any\s+)?(?:more|further)\s+premiums?)`;
+const TAIL = String.raw`(?:,?\s+(?:when\s+we\s+paid\s+${CLAIM}|(?:following|after|on|upon)\s+(?:the\s+)?payment\s+of\s+${CLAIM}|and\s+${NO_MORE}))*`;
+const END = new RegExp(String.raw`^${LEAD}(?:this|the|your)\s+${POLICY}(${NUMBER})\s+(?:has\s+(?:(?:now|therefore)\s+)?(?:ended|come\s+to\s+an\s+end)|(?:therefore\s+)?(?:ended|came\s+to\s+an\s+end))(?:\s+(?:on|with\s+effect\s+from)\s+(${DATE}))?${TAIL}\s*[.!]?$`, "iu");
+const FOR_WHOM = String.raw`(?:\s+(?:for|on|following)\s+the\s+(?:sad\s+)?death\s+of\s+[\p{L}][\p{L}.'’ -]{1,60}?)?(?:\s+on\s+${DATE})?`;
+const PAID = new RegExp(String.raw`^(?:we\s+(?:have\s+)?paid\s+(?:you\s+)?(?:${CLAIM}(?:\s+of\s+)?)?(?:${MONEY})?|(?:the|your)\s+(?:${KIND}\s+)?(?:claim|benefit|payment)(?:\s+of\s+${MONEY})?\s+(?:was|has\s+been)\s+paid)(?:\s+(?:to\s+you|(?:in)?to\s+your\s+(?:\w+\s+){0,2}account))?\s+on\s+(${DATE})\s*[.!]?$`, "iu");
+/** The claim that ends a policy, named as such: never a hospital bill or a refund. */
+const ENDING_CLAIM = new RegExp(String.raw`\b${KIND}\b`, "iu");
+const FINE = [
+  String.raw`we\s+(?:have\s+)?(?:accepted|approved|settled|assessed\s+and\s+accepted)\s+${CLAIM}(?:\s+of\s+${MONEY})?${FOR_WHOM}`,
+  String.raw`(?:the|your)\s+(?:${KIND}\s+)?claim(?:\s+of\s+${MONEY})?${FOR_WHOM}\s+(?:was|has\s+been)\s+(?:accepted|approved|settled)(?:\s+on\s+${DATE})?`,
+  String.raw`we\s+are\s+(?:very\s+|deeply\s+)?sorry\s+(?:for\s+your\s+loss|(?:to\s+(?:hear|learn)\s+(?:of|about)|for)\s+the\s+(?:death|loss|passing)\s+of\s+[\p{L}][\p{L}.'’ -]{1,60}?(?:,?\s+(?:who\s+died\s+)?on\s+${DATE})?)`,
+  String.raw`(?:please\s+accept|we\s+offer(?:\s+you)?)\s+our\s+(?:\w+\s+)?condolences(?:\s+(?:on|for)\s+(?:your\s+loss|the\s+(?:death|loss|passing)\s+of\s+[\p{L}][\p{L}.'’ -]{1,60}))?`,
+  String.raw`we\s+refer\s+to\s+your\s+(?:${KIND}\s+)?claim(?:\s+dated\s+${DATE})?`,
+  NO_MORE,
+  String.raw`(?:any|a)\s+(?:refund\s+of\s+(?:the\s+)?premiums?|premiums?\s+(?:you\s+)?(?:have\s+)?paid\s+after\s+(?:this|that)\s+date)(?:\s+of\s+${MONEY})?\s+(?:will\s+be|has\s+been)\s+(?:paid|credited|refunded|returned)(?:\s+to\s+(?:you|your\s+(?:\w+\s+){0,2}account))?`,
+  String.raw`please\s+(?:cancel|stop)\s+(?:your|any)\s+(?:giro|direct\s+debit|standing\s+order|standing\s+instructions?)(?:\s+for\s+(?:this|the|your)\s+${POLICY})?`,
+  String.raw`please\s+keep\s+this\s+(?:letter|notice)(?:\s+for\s+your\s+records?)?`,
+  String.raw`thank\s+you(?:\s+for\s+(?:insuring|being)\s+with\s+us|\s+for\s+(?:your\s+(?:support|business)|choosing\s+[\p{L}\d ]{2,40}))?`,
+  String.raw`this\s+is\s+a\s+computer[\s-]generated\s+(?:letter|notice|document)(?:[.,;]?\s+(?:and\s+)?no\s+signature\s+is\s+(?:required|needed))?`, String.raw`no\s+signature\s+is\s+(?:required|needed)`,
+  String.raw`(?:(?:if\s+you\s+have\s+(?:any\s+)?(?:questions?|queries)|for\s+(?:any\s+)?(?:enquir(?:y|ies)|quer(?:y|ies)|questions?|help)),?\s+)?(?:please\s+)?(?:call|contact|speak\s+to|email|write\s+to)\s+(?:(?:us|your\s+(?:\w+\s+)?(?:adviser|advisor|agent))(?:\s+(?:on|at)\s+[\w\s+@.-]{3,60})?|(?:us\s+)?(?:(?:on|at)\s+)?\+?\d[\d\s-]{5,16}\d)(?:\s+if\s+you\s+have\s+(?:any\s+)?(?:questions?|queries))?`,
+  // The letter's own title.
+  String.raw`(?:(?:re|subject)\s*:\s*)?(?:(?:notice|confirmation|letter)\s+of\s+)?(?:(?:(?:payment|settlement)\s+of\s+)?(?:your\s+|the\s+)?${KIND}\s+claim(?:\s+(?:payment|settlement|paid))?|(?:your\s+)?claim\s+(?:payment|settlement|paid)|end\s+of\s+(?:your\s+|the\s+)?${POLICY}|your\s+${POLICY}\s+has\s+ended)`,
+  String.raw`claim\s+(?:number|no\.?|reference|ref\.?)\s*:\s*\S+`,
+  String.raw`(?:life|person|name)\s+(?:assured|insured)\s*:\s*[\p{L}][\p{L}.'’ -]{1,60}`,
+].map((b) => new RegExp(`^(?:${b})\\s*[.!]?$`, "iu"));
+const TITLE = String.raw`(?:(?:mr|mrs|ms|miss|mdm|madam|master|dr)\.?\s+)?`;
+/** A name of something that is not the policy itself, standing where an insurer's name or address would. */
+const NOT_A_NAME = /\b(?:polic(?:y|ies)|plans?|contracts?|premiums?|instal?ments?|giro|payments?|holiday|cash|other|loan|account|vision|travel|cover(?:age)?|notice|letter|copy|void)\b/iu;
+/** Any policy number the letter prints: it must be the policy's own. */
+const NUMBERS = /\b(?:policy|plan|contract|certificate)\s*(?:(?:number|no\.?|#)\s*)?[:.]?\s*((?=[\w/-]*\d)[A-Z\d][\w/-]{3,})/giu;
+
+/** Pure. The end the letter prints, or null when any line of it isn't understood. */
+export function printedEarlyEnd(pages: { text: string }[], letter: EndLetter): EarlyPolicyEnd | null {
+  const own = normalizedIdentifier(letter.number ?? null), lines = sentencesOf(pages);
+  if (!own) return null;
+  if (lines.some((l) => [...l.matchAll(NUMBERS)].some((m) => printedDay(m[1]) == null && normalizedIdentifier(m[1]) !== own))) return null;
+  const greeting = lines.findIndex((l) => /^dear\b/i.test(l));
+  const alone = [letter.insurer, letter.product, ...(letter.people ?? [])].filter((n): n is string => !!n?.trim()).map((n) => new RegExp(`^${TITLE}${escaped(n)}$`, "iu"));
+  const ends: string[] = [], dated: string[] = [], paid: string[] = [];
+  let claim = false, signed = -1;
+  for (let i = 0; i < lines.length; i++) {
+    let used = 0;
+    // A sentence may run over up to three lines.
+    for (let k = 1; k <= 3 && i + k <= lines.length; k++) {
+      const s = lines.slice(i, i + k).join(" "), end = END.exec(s), pay = end ? null : PAID.exec(s);
+      if (end) { if (/\d/.test(end[1] ?? "") && normalizedIdentifier(end[1].replace(/^,?\s*(?:number|no\.?)?\s*|,$/giu, "")) !== own) return null; ends.push(s); if (end[2]) dated.push(end[2]); used = k; }
+      else if (pay) { paid.push(pay[1]); used = k; }
+      else if (FINE.some((re) => re.test(s))) used = k;
+      if (used) { claim ||= ENDING_CLAIM.test(s); break; }
+      if (/[.!?]$/.test(lines[i + k - 1])) break;
+    }
+    if (used) { i += used - 1; continue; }
+    const l = lines[i];
+    if (SIGN_OFF.test(l)) { signed = i; continue; }
+    if (/^dear\s+[^:;]{2,60}[,:]?$/iu.test(l) || ROW.test(l) || alone.some((re) => re.test(l))) continue;
+    // A name and a title after the sign-off.
+    if (ends.length && signed >= 0 && i - signed <= 3 && !/[.!?]$/.test(l) && !NOT_A_NAME.test(l)) continue;
+    // The letterhead: the insurer's name on the first line, and an address above the greeting.
+    if (!/[.!?:]$/.test(l) && !NOT_A_LETTERHEAD.test(l) && !NOT_A_NAME.test(l) && (i === 0 || (i < greeting && /\d/.test(l)))) continue;
+    return null;
+  }
+  const day = (s: string) => maturityDay(s.replace(/(\d)(?:st|nd|rd|th)\b/i, "$1").replace(/^([A-Za-z]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4})$/, "$2 $1 $3"));
+  const on = dated.length ? dated : claim ? paid : [], days = new Set(on.map(day));
+  if (!ends.length || days.size !== 1 || day(on[0]) == null) return null;
+  return { sentence: ends[0], on: on[0], day: day(on[0])! };
+}
+
+/** The letter's own printed date (a "Date:" row, or a date alone on a line near its top), as a day count, or null. */
+export function letterDay(pages: { text: string }[]): number | null {
+  for (const l of sentencesOf(pages).slice(0, 12)) {
+    const m = new RegExp(String.raw`^(?:(?:letter\s+)?date(?:\s+of\s+letter)?\s*[:.]\s*)?(${DATE})$`, "i").exec(l);
+    if (m) return maturityDay(m[1]);
+  }
+  return null;
+}
+/** Another letter of the same policy that may say it runs on, came back, or never ended, or that takes a premium. */
+export const saysPolicyOn = (pages: { text: string }[]): boolean => { const t = pages.map((p) => p.text).join(" ").replace(/\s+/g, " "); return TAKEN_BACK.test(t) || /\bin\s+force\b|\berror\b|\bmistake|\brevers\w*|\bpremiums?\b[^.]{0,60}\b(?:received|due|payable|paid)\b|\breceived\b[^.]{0,40}\bpremiums?\b/i.test(t); };
