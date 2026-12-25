@@ -18,7 +18,7 @@ import { statedCurrencyCode } from "@/lib/policies/benefit-rows";
 import { ANY_MONEY_FIGURE, ISO_CODES, MONEY_SIGN, anyMoneyFigures } from "@/lib/format/currency";
 import { printedDay } from "./dates";
 import { childColumn, childLimitIn, printedLife, withoutChildLimit, type ChildLimit, type PrintedLife, childLimitNotes, childShareAllowed } from "./child-limit";
-import { fallingSum } from "@/lib/documents/falling-sum";
+import { fallingSum, saysStartingSum } from "@/lib/documents/falling-sum";
 import { RIDER_NAME, printsNotionalSum } from "@/lib/documents/notional-sum";
 import { namesWaiverRider } from "@/lib/documents/waiver-rider";
 import { NOT_CHECKED as NOT_CHECKED_MARK } from "@/lib/documents/layout-check";
@@ -2485,9 +2485,9 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
     }
     // A figure equal to the sum insured its page says is not what is paid (lib/documents/notional-sum) is that notional
     // sum: the row stays, paid as its wording says, with no figure.
-    if (value != null && pays !== "percent" && out.covers.some((c) => c.notionalSum != null && c.page === source.page && Math.abs(c.notionalSum - value!) < 0.005)) {
+    if (value != null && pays !== "percent" && out.covers.some((c) => c.notionalSum != null && (!c.fallingWords || saysStartingSum(source.excerpt)) && c.page === source.page && Math.abs(c.notionalSum - value!) < 0.005)) {
       out.dropped.push({ what: label, why: `figure ${value} is the sum insured its page says is not the amount paid; kept the row without it` });
-      falls = out.covers.find((c) => c.fallingWords && c.notionalSum != null && c.page === source.page && Math.abs(c.notionalSum - value!) < 0.005)?.fallingWords ?? null;
+      falls = out.covers.find((c) => c.fallingWords && saysStartingSum(source.excerpt) && c.notionalSum != null && c.page === source.page && Math.abs(c.notionalSum - value!) < 0.005)?.fallingWords ?? null;
       pays = "words"; value = null;
     }
     // A figure its quote prints only as what another scheme or plan pays, a total with another plan, an example or a

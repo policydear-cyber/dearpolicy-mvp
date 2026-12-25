@@ -1,6 +1,7 @@
 /** Which of a person's benefit-table rows (lib/benefit-table) answer one Home tile or Coverage page category, and the
  * figure to show for it. Pure, and for any household: it reads only the benefit names and figures the person's own
  * documents print, never a scheme, product or insurer named in code. A category no row names stays as before. */
+import { saysStartingSum } from "@/lib/documents/falling-sum";
 import { rowDetail, shortFigure, type SummaryRow } from "@/lib/benefit-table/headline";
 import { MONEY_SIGN, normalizeCurrencyCode } from "@/lib/format/currency";
 import { canonicalInsurer } from "@/lib/policies/insurer-name";
@@ -668,6 +669,9 @@ export type HeldCover = { coverKey: string; holding?: string; name: string; docu
   /** The sum its page prints but says is not what is paid (lib/documents/notional-sum): a schedule line of that document
    * with this amount is the same notional figure, so it is named with no amount, never added up. */
   notionalSum?: number | null;
+  /** notionalSum is the starting sum of a cover that falls over time (lib/documents/falling-sum): only a line that says so
+   * itself is that figure, never a rider's or another cover's equal sum on the same document (Critic on #1469). */
+  falls?: boolean;
   /** The policy number its page prints, if any, and every number its other copies print (PersonCover.copyNumbers): two
    * covers printing different numbers are never one policy here. */
   policyNumber?: string | null; copyNumbers?: string[];
@@ -885,7 +889,7 @@ export function lumpSumParts(rows: TileRow[], lines: (ConfirmedLine & { name: st
   const lineCover = new Map<ConfirmedLine, (typeof covers)[number]>();
   // A schedule line that prints a held cover's notional sum, from that cover's own document, is that notional figure: no
   // amount anywhere on the tile, and it is the cover's part (a cover of that document with no sum of its own is taken).
-  const notional = new Set(lines.filter((l) => l.amount != null && held.some((h) => h.notionalSum != null && Math.abs(h.notionalSum - l.amount!) < 0.005
+  const notional = new Set(lines.filter((l) => l.amount != null && held.some((h) => h.notionalSum != null && (!h.falls || saysStartingSum((l as { evidence?: string | null }).evidence)) && Math.abs(h.notionalSum - l.amount!) < 0.005
     && !!h.documentId && l.documentIds.includes(h.documentId))));
   for (const l of lines) {
     const same = covers.filter((c) => !taken.has(c) && l.documentIds.some((d) => c.docs.has(d)));

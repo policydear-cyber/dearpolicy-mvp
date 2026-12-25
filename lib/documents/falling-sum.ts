@@ -4,22 +4,26 @@
  * (TE2 round 157). Such a sum is never a cover amount, a total or a share; the cover stays, and its printed sum is shown
  * with the words that say it falls.
  *
- * Closed shapes only, because a match withholds an amount: a whole sentence says the death benefit, sum insured or cover itself falls each year or month, over the
+ * Closed shapes only, because a match withholds an amount: the figure's own line says it is the start ("at the
+ * start", "initial"), and a whole sentence on its page says the death benefit, sum insured or cover itself falls each year or month, over the
  * term, or with the loan. A sentence tied to a case, a claim, an age or a later date ("falls each year from age 65",
  * "is reduced by any claim paid", "reduces if you withdraw") is not one: until then the printed sum is the sum. Nor is a
  * name alone ("Decreasing Term Assurance"): its yearly schedule may print the sum it pays this year. */
 const SUBJECT = String.raw`(?:(?:the|your|this|its)\s+)?(?:(?:amount\s+of\s+)?(?:life\s+)?cover(?:age)?(?:\s+amount)?|(?:basic\s+)?sum\s+(?:insured|assured)|(?<death>(?:amount\s+of\s+)?(?:the\s+)?death\s+(?:benefit|cover)(?:\s+amount)?)|benefit\s+amount)(?:\s+(?:under|of)\s+(?:this|the|your)\s+(?:policy|plan|basic\s+plan))?`;
 const FALLS = String.raw`(?:(?:will|shall)\s+)?(?:gradually\s+)?(?:falls?|reduces?|decreases?|declines?|goes?\s+down|steps?\s+down|(?:is|be)\s+(?:reduced|decreasing|reducing))`;
 const BY = String.raw`(?:\s+by\s+(?:an?\s+equal\s+amount|equal\s+amounts|(?:[A-Z]{0,3}\p{Sc}|[A-Z]{2,3}\s)?\s?\d[\d,.]*\s?%?)(?:\s+of\s+the\s+(?:original|initial|starting)\s+(?:sum\s+(?:insured|assured)|amount))?)?`;
-const WHEN = String.raw`(?:(?:(?:on|at)\s+)?(?:each|every)\s+(?:policy\s+)?(?:year|month|anniversary)|yearly|annually|monthly|over\s+(?:the|its|your)\s+(?:(?:policy|loan|mortgage|cover(?:age)?)\s+)?term|over\s+time|(?:in\s+line\s+)?with\s+(?:the|your)\s+(?:outstanding\s+)?(?:home\s+)?(?:loan|mortgage)(?:\s+balance)?)`;
+const WHEN = String.raw`(?:(?:(?:on|at)\s+)?(?:each|every)\s+(?:policy\s+)?(?:year|month|anniversary)|per\s+(?:year|annum|month)|yearly|annually|monthly|over\s+(?:the|its|your)\s+(?:(?:policy|loan|mortgage|cover(?:age)?)\s+)?term|over\s+time|(?:in\s+line\s+)?with\s+(?:the|your)\s+(?:outstanding\s+)?(?:home\s+)?(?:loan|mortgage)(?:\s+balance)?)`;
 const TAIL = String.raw`(?:\s+(?:${WHEN}|as\s+(?:shown|set\s+out|listed|stated)(?:\s+(?:below|above|overleaf|in\s+the\s+(?:table|schedule)(?:\s+(?:below|above|overleaf))?))?|(?:over|during|throughout|until\s+the\s+end\s+of)\s+(?:the|its|your)\s+(?:(?:policy|loan|cover(?:age)?)\s+)?term|(?:down\s+)?to\s+(?:zero|nil)(?:\s+(?:at|by)\s+the\s+end\s+of\s+(?:the|its|your)\s+(?:(?:policy|loan)\s+)?term)?))*`;
 const SENTENCE = new RegExp(String.raw`(?<=^|[.;:]\s+|\n[ \t]*)${SUBJECT}\s+${FALLS}${BY}\s+${WHEN}${TAIL}(?=\s*(?:[.;]|$)|[ \t]*\n(?!\s*(?:\p{Ll}|\()))`.replace(/\\s\+/g, String.raw`\s+`), "giu");
 /** The line before runs on into the sentence ("If you claim early,", "The rider's"): the match is then only part of one. */
 const RUNS_ON = /(?:,|\b(?:if|when|where|unless|until|once|after|before|and|or|the|of|that|which|to|for|with|rider(?:['’]s)?|not))\s*$/iu;
-/** The figure is said to be today's, or one year's own: it is not the starting sum. */
-const AS_OF_NOW = /\b(?:current(?:ly)?|now|today|as\s+at|as\s+of|this\s+(?:policy\s+)?year|policy\s+year|remaining|outstanding|present)\b/iu;
+/** The figure's own line says it is the starting sum: "Death benefit at the start: S$400,000", "Initial sum assured". A
+ * plain "Sum insured: S$240,000" may be this year's own, as a schedule issued each year prints it (Critic on #1469). */
+const AT_START = /\b(?:at\s+(?:the\s+)?(?:start|outset|beginning|inception|commencement|policy\s+start)|(?:initial|original|starting|opening|first[\s-]year)\s+(?:death\s+benefit|(?:basic\s+)?sum|cover(?:age)?|benefit|amount|loan\s+cover))\b/iu;
+export const saysStartingSum = (line: string | null | undefined) => AT_START.test(line ?? "") && !AS_OF_NOW.test(line ?? "");
+const AS_OF_NOW = /\b(?:current(?:ly)?|now|today|as\s+at|as\s+of|this\s+(?:policy\s+)?year|remaining|outstanding|present)\b/iu;
 /** A cover of another kind ("Critical illness", "Personal accident"): a sentence about the death benefit is not about it. */
-const NOT_DEATH = /\b(?:critical|illness|disease|cancer|accident\w*|disab\w*|hospital\w*|medical|income|waiver)\b/iu;
+const NOT_DEATH = /\b(?:critical|illness|disease|cancer|accident\w*|disab\w*|tpd|hospital\w*|medical|income|waiver)\b/iu;
 
 /** The sentence on the page that says the sum falls, as printed, or null. */
 function fallingSentence(page: string): { words: string; death: boolean } | null {
@@ -31,11 +35,10 @@ function fallingSentence(page: string): { words: string; death: boolean } | null
   return null;
 }
 
-/** The page's sentence that says this cover's printed sum falls over time, or null. It is about the basic plan, never a
+/** The page's sentence, beside a line that says its own figure is the starting sum, that says this cover's printed sum falls over time, or null. It is about the basic plan, never a
  * rider. */
 export function fallingSum(cover: { names: (string | null | undefined)[]; line: string | null | undefined; rider?: boolean }, page: string | null | undefined): string | null {
-  const line = cover.line ?? "";
-  if (AS_OF_NOW.test(line)) return null;
+  if (!saysStartingSum(cover.line)) return null;
   const sentence = cover.rider ? null : fallingSentence(String(page ?? "").normalize("NFKC"));
   const names = cover.names.filter((n): n is string => !!n);
   return sentence && !(sentence.death && names.some((n) => NOT_DEATH.test(n)) && !names.some((n) => /\bdeath\b/iu.test(n))) ? sentence.words : null;
