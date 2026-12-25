@@ -7,7 +7,7 @@
  * that starts on or after the day already prints the change.
  *
  * A letter that adds an exclusion is quoted the same way (TE2 round 171: "We will not pay for death caused by scuba diving"
- * was said nowhere): each one, whatever the schedule's start, until a later letter takes an exclusion off.
+ * was said nowhere), whatever the schedule's start. None is ever dropped: a later letter about it is quoted beside it.
  */
 import { PRINTED_DATE } from "@/lib/documents/letter-date";
 import { normalizedIdentifier } from "@/lib/policies/document-name";
@@ -25,7 +25,9 @@ const FROM = String.raw`(?:from|with\s+effect\s+from|starting(?:\s+(?:from|on))?
 const SHAPES = [String.raw`${SUBJECT}\s+(?:${CHANGES})\s+${FROM}`, String.raw`${FROM},?\s+${SUBJECT}\s+(?:${CHANGES})`].map((s) => new RegExp(`^${s}[.!]?$`, "iu"));
 /** A choice, a condition or a letter taken back is no plain change. */
 const NOT_PLAIN = /\b(?:if|unless|once|provided|subject\s+to|accept\w*|agree\w*|choose|option\w*|propos\w*|quotation|quote|estimat\w*|illustrat\w*|for\s+example|may|would|could|in\s+error|by\s+mistake|disregard|ignore|withdrawn|draft|will\s+not|riders?)\b/iu;
-const ABOUT = new RegExp(String.raw`\b(?:${TERM}s?|terms|cancel\w*|terminat\w*|surrender\w*|laps\w*)\b`, "iu");
+const ABOUT = new RegExp(String.raw`\b(?:${TERM}s?|terms|cancel\w*|terminat\w*|surrender\w*|laps\w*|ended|decided\s+not|in\s+error|by\s+mistake|disregard|ignore)\b`, "iu");
+/** "New excess from 10/03/2027: S$1,200": a later figure for a term, though on a labelled row. */
+const TERM_LABEL = new RegExp(String.raw`^(?:(?:your|the|new|revised|annual|yearly|overall)\s+){0,3}(?:excess|deductible|co-?payment|co-?insurance|limit)\b[^:]{0,40}:`, "iu");
 
 /** The whole letter where it gives one day for its changes, or null. Pure. */
 export function termsLetterOf(pages: { text: string }[]): { words: string[]; from: number } | null {
@@ -35,20 +37,42 @@ export function termsLetterOf(pages: { text: string }[]): { words: string[]; fro
   return days.size === 1 ? { words: body, from: [...days][0] } : null;
 }
 
-const EXCLUSION = String.raw`(?:(?:an?|the|this|these|two|three|new|further|additional|following|special|permanent)\s+){0,3}exclusions?(?:\s+(?:for|of|on)\s+[^.]{2,80}?)?`, POLICY = String.raw`(?:to|on|in|under)\s+(?:your|the|this)\s+(?:[\p{L}-]+\s+){0,4}(?:policy|plan|cover|rider)`;
-const ADDS = new RegExp(String.raw`^(?:(?:from|with\s+effect\s+from)\s+${PRINTED_DATE},?\s+)?(?:we\s+(?:have|will|are)\s+(?:now\s+)?(?:add(?:ed|ing)?|appl(?:ied|y|ying)|plac(?:ed|e|ing)|includ(?:ed|e|ing)|put)\s+${EXCLUSION}\s+${POLICY}|${EXCLUSION}\s+(?:has|have|will)\s+(?:now\s+)?(?:been|be)\s+(?:added|applied|placed|included|put)\s+${POLICY})(?:\s+(?:from|with\s+effect\s+from|as\s+from|starting|on)\s+(?:the\s+)?${PRINTED_DATE})?[^.]*[.!:]?$`, "iu");
-/** An offer still to be accepted, or a letter taken back, adds nothing. */
-const NOT_ADDED = /\b(?:accept\w*|agree\w*|propos\w*|quotation|offer\w*|application|would|in\s+error|by\s+mistake|disregard|ignore|withdrawn|draft|for\s+example)\b/iu;
-const TAKES_OFF = /\bexclusions?\b[^.]*\b(?:remov\w*|lift\w*|delet\w*|withdr\w*|cancel\w*|end(?:s|ed)|no\s+longer|taken\s+(?:off|out))\b|\b(?:remov\w*|lift\w*|delet\w*|withdr\w*|cancel\w*|taken\s+(?:off|out))\b[^.]*\bexclusions?\b|\b(?:are\s+now\s+covered|now\s+(?:cover|pay))\b/iu;
+const EXCLUSION = String.raw`(?:(?:an?|the|this|these|two|three|new|further|additional|following|special|permanent|temporary)\s+){0,3}exclusions?(?:\s+(?:for|of|on)\s+[^.]{2,80}?)?`, POLICY = String.raw`(?:your|the|this)\s+(?:[\p{L}-]+\s+){0,4}(?:policy|plan|cover|rider)`;
+const FROM_DAY = String.raw`(?:from|with\s+effect\s+from)\s+(?:the\s+)?${PRINTED_DATE}`;
+const ADDS = [
+  String.raw`we\s+(?:have\s+|will\s+|are\s+)?(?:now\s+)?(?:add(?:ed|ing)?|appl(?:ied|y|ying)|attach(?:ed|ing)?|plac(?:ed|e|ing)|includ(?:ed|e|ing)|put)\s+${EXCLUSION}\s+(?:to|on|in|under)\s+${POLICY}`,
+  String.raw`${EXCLUSION}\s+(?:has|have|will|was|were)\s+(?:now\s+)?(?:been\s+|be\s+)?(?:added|applied|attached|placed|included|put)\s+(?:to|on|in|under)\s+${POLICY}`,
+  String.raw`${EXCLUSION}\s+(?:now\s+appl(?:y|ies)|will\s+apply)\s+(?:to|on|under)\s+${POLICY}`,
+  String.raw`${POLICY}\s+(?:now\s+(?:has|carries|includes|contains)|(?:has\s+been|is|was)\s+(?:amended|changed|updated|endorsed)\s+(?:to\s+(?:add|include)|with))\s+${EXCLUSION}`,
+  String.raw`we\s+(?:have\s+)?(?:now\s+)?excluded\s+[^.]{2,100}?\s+from\s+${POLICY}`,
+  String.raw`${FROM_DAY},?\s+(?:${POLICY}\s+will|we\s+will)\s+(?:not|no\s+longer)\s+(?:cover|pay\s+for)\s+`,
+  String.raw`(?:${POLICY}|we)\s+(?:will\s+)?no\s+longer\s+(?:covers?|pays?\s+for)\s+`,
+].map((x) => new RegExp(String.raw`^(?:${FROM_DAY},?\s+)?${x}`, "iu"));
+/** A later letter that may take an exclusion off, or an earlier letter back: it is quoted too, never read as an answer. */
+const SPEAKS_OF_EXCLUSION = /\bexclu(?:sions?|ded?|des)\b|\b(?:covered?|cover\s+you)\b[^.]{0,80}\bagain\b|\bnow\s+(?:covered?|covers|pay)\s+(?:for|you)\b|\b(?:in\s+error|by\s+mistake|disregard|ignore)\b/iu;
 
-/** What a letter says of an exclusion: its words where it adds one, "off" where one is taken off, or null. Pure. */
-export function exclusionLetterOf(pages: { text: string }[]): { words: string[]; whole: boolean } | "off" | null {
-  const all = letterSentences(pages.map((p) => p.text).join("\n\n"));
-  if (all.some((s) => TAKES_OFF.test(s))) return "off";
-  const adds = all.find((s) => ADDS.test(s));
-  if (!adds || all.some((s) => NOT_ADDED.test(s))) return null;
+/** What a letter says where it adds an exclusion: the whole letter, or where it is too long, that sentence. Every other word
+ * of a letter quoted whole stays with it, so an offer or a way to end it is read as printed. Null for a paper that greets no
+ * one: a wording lists exclusions too. Pure. */
+export function exclusionLetterOf(pages: { text: string }[]): { words: string[]; whole: boolean } | null {
+  const all = letterSentences(pages.map((p) => p.text).join("\n\n")), adds = all.find((s) => ADDS.some((re) => re.test(s)));
+  if (!adds || !all.some((s) => /^dear\b/iu.test(s))) return null;
   const body = letterBody(pages, 8);
   return body?.includes(adds) ? { words: body, whole: true } : { words: [adds], whole: false };
+}
+
+type Letter = { day: number | null; pages: { text: string }[] };
+/** Every letter that adds an exclusion to one policy, newest first, and any later one that speaks of exclusions or takes a
+ * letter back: which exclusion a later letter means is often not known, so its words are shown and none is dropped. Pure. */
+export function exclusionNotes(letters: readonly Letter[], quote: (day: number | null, words: string[]) => string): string[] {
+  const added = letters.map((d) => exclusionLetterOf(d.pages)), last = added.reduce((at, x, i) => (x ? i : at), -1);
+  return letters.slice(0, last + 1).flatMap((d, i) => {
+    const own = added[i];
+    if (own) return [`${quote(d.day, own.words)}${own.whole ? "" : " Read the whole letter for what is not covered."}`];
+    const body = letterBody(d.pages, 8), text = letterSentences(d.pages.map((p) => p.text).join("\n\n"));
+    if (!text.some((s) => SPEAKS_OF_EXCLUSION.test(s))) return [];
+    return [body?.length ? quote(d.day, body) : `A later letter${d.day == null ? "" : `, of ${dayText(d.day)},`} also speaks of this. Read it on the Documents page.`];
+  });
 }
 
 type Cover = { coverKey: string; policyNumber: string | null; riderOf?: string | null; notInForce?: string | null; startDate: string | null; source: { documentId: string } };
@@ -56,10 +80,14 @@ type Cover = { coverKey: string; policyNumber: string | null; riderOf?: string |
 export async function termsLetters(accountId: string, person: { id: string; name: string; covers: Cover[] }, insurerOf: ReadonlyMap<string, string | null>, shared: ReadonlySet<string>): Promise<Map<string, string>> {
   const out = new Map<string, string>(), covers = person.covers.filter((c) => !c.notInForce && !c.riderOf && (normalizedIdentifier(c.policyNumber) ?? "").length >= 5);
   if (!covers.length) return out;
-  const letters = (await noticesAbout(accountId, person.id, ["insurer_letter", "renewal_statement", "other"], "will[[:space:]]|excess|deductible|cancel|terminat|surrender|laps|exclusion|now cover"))
+  const read = async (roles: string[], pattern: string) => (await noticesAbout(accountId, person.id, roles, pattern, 40))
     .filter((d) => letterIsFor(d.pages, person.name, shared.has(normalizedIdentifier(d.policy_number) ?? "")))
     .sort((a, b) => (b.day ?? Infinity) === (a.day ?? Infinity) ? 0 : (b.day ?? Infinity) - (a.day ?? Infinity));
-  const about = letters.filter((d) => d.pages.some((p) => p.text.split("\n").some((l) => ABOUT.test(l) && !/^(?:dear\b|[^:]{2,40}:)/iu.test(l.trim()))));
+  const BACK = "in error|by mistake|disregard|ignore";
+  const [letters, excluding] = await Promise.all([
+    read(["insurer_letter", "renewal_statement", "other"], `excess|deductible|co-?pay|co-?insurance|sum[[:space:]]+(assured|insured)|limit|(cover(age)?|benefit)[[:space:]]+will|decided[[:space:]]+not|cancel|terminat|surrender|laps|ended|${BACK}`),
+    read(["insurer_letter", "other"], `exclu|(cover|covered|covers|pay)[[:space:]]+for|again|no[[:space:]]+longer|not[[:space:]]+(cover|pay)|${BACK}`)]);
+  const about = letters.filter((d) => d.pages.some((p) => p.text.split("\n").some((l) => ABOUT.test(l) && (TERM_LABEL.test(l.trim()) || !/^(?:dear\b|[^:]{2,40}:)/iu.test(l.trim())))));
   const done = new Set<string>();
   for (const c of covers) {
     const number = normalizedIdentifier(c.policyNumber)!, start = dayOf(c.startDate?.slice(0, 10));
@@ -67,11 +95,7 @@ export async function termsLetters(accountId: string, person: { id: string; name
     done.add(number);
     const ofIt = (d: (typeof letters)[number]) => normalizedIdentifier(d.policy_number) === number && maybeSameInsurer(insurerOf.get(c.source.documentId), d.insurer);
     const quote = (day: number | null, words: string[]) => `The insurer’s letter${day == null ? "" : ` of ${dayText(day)}`} says: “${words.join(" ")}”`, notes: string[] = [];
-    for (const d of letters.filter(ofIt)) {
-      const added = exclusionLetterOf(d.pages);
-      if (added === "off") break;
-      if (added) notes.push(`${quote(d.day, added.words)}${added.whole ? "" : " Read the whole letter for what is not covered."}`);
-    }
+    notes.push(...exclusionNotes(excluding.filter(ofIt), quote));
     const latest = about.find(ofIt);
     const said = latest ? termsLetterOf(latest.pages) : null;
     if (said && (start == null || start < said.from) && !(exclusionLetterOf(latest!.pages))) notes.unshift(quote(latest!.day, said.words));
