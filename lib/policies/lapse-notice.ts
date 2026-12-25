@@ -116,8 +116,11 @@ const COVER_GOES_ON = [
 ];
 /** Facts that keep the policy from being ended but are not the notice saying cover goes on: premiums resumed, a payment
  * received. Home says only what was printed (Critic on #1403). */
-// Never a rider's or add-on's own premiums ("Rider premiums have resumed.": TE2 on #1414), which say nothing of the policy's.
-const PREMIUMS_RESUMED = /(?<!\b(?:riders?|add-?ons?)['’]?s?\s)\b(?:premiums?|payments?)\s+(?:was\s+|were\s+|has\s+(?:been\s+)?|have\s+(?:been\s+)?)?resumed\b/i;
+const PREMIUMS_RESUMED = /\b(?:premiums?|payments?)\s+(?:was\s+|were\s+|has\s+(?:been\s+)?|have\s+(?:been\s+)?)?resumed\b/i;
+/** A rider's or add-on's own premiums resuming ("Rider premiums have resumed.", "Rider premium payments have resumed.":
+ * TE2 on #1414) say nothing of the policy's, unless the policy is named with it in the sentence's subject ("Policy and
+ * rider premiums have resumed": Critic on #1425, read through ownSubject as for cover going on). */
+const PART_PREMIUMS_RESUMED = /\b(?:riders?|add-?ons?)['’]?s?\s+(?:premium\s+)?(?:premiums?|payments?)\s+(?:was\s+|were\s+|has\s+(?:been\s+)?|have\s+(?:been\s+)?)?resumed\b/i;
 /** A clause about something else going on, which says nothing about this policy (TE2 on #1403), so the notice still
  * ends it: one rider, add-on or benefit as the clause's subject ("Your rider continues in force", "The Accident Benefit
  * Rider remains in force", "Your Hospital Cash benefit is still in force"), or another policy ("Cover under your other
@@ -153,9 +156,10 @@ export function coverGoesOn(pages: { page: number; text: string }[]): boolean {
  * our reason not to end the policy, never the insurer's word on cover. Null when it prints none of them. Pure. */
 export function coverGoesOnSaid(pages: { page: number; text: string }[]): "cover" | "resumed" | "received" | null {
   const sentences = pages.flatMap((p) => p.text.replace(/\n(?=[ \t]*[a-z])/g, " ").split(/\n|(?<=[.!?])\s+/)).map((x) => x.replace(/\s+/g, " ").trim());
-  const clauses = sentences.filter((x) => !CONDITION.test(x)).flatMap((x) => { const own = ownSubject(x); return x.split(/[,;:]|\s(?:and|but|however|although|though|while|so)\s/i).filter((clause) => own || !aboutSomethingElse(clause)); }).filter((clause) => !NO_FACT_CLAUSE.test(clause));
+  const partOnly = new Set<string>();
+  const clauses = sentences.filter((x) => !CONDITION.test(x)).flatMap((x) => { const own = ownSubject(x); return x.split(/[,;:]|\s(?:and|but|however|although|though|while|so)\s/i).filter((clause) => { if (!own && PART_PREMIUMS_RESUMED.test(clause)) partOnly.add(clause); return own || !aboutSomethingElse(clause); }); }).filter((clause) => !NO_FACT_CLAUSE.test(clause));
   if (clauses.some((clause) => COVER_GOES_ON.some((re) => re.test(clause)) || MORE_FACTS.test(clause))) return "cover";
-  return clauses.some((clause) => PREMIUMS_RESUMED.test(clause)) ? "resumed" : clauses.some((clause) => PAYMENT_RECEIVED.test(clause)) ? "received" : null;
+  return clauses.some((clause) => PREMIUMS_RESUMED.test(clause) && !partOnly.has(clause)) ? "resumed" : clauses.some((clause) => PAYMENT_RECEIVED.test(clause)) ? "received" : null;
 }
 
 import type { LapseNotice, LapseNoticeDoc } from "@/lib/policies/lapse-notice-line";

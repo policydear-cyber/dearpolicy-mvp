@@ -128,7 +128,10 @@ t("the lapse date in Home's style, never a guess between day and month (TE2 roun
   assert.equal(said("Rider premiums have resumed."), null);
   assert.equal(said("Your rider's premiums have resumed from 01/12/2026."), null);
   assert.equal(said("Add-on premiums were resumed."), null);
-  assert.equal(said("Your policy and rider premiums have resumed."), null, "fails toward saying nothing");
+  assert.equal(said("Rider premium payments have resumed."), null);
+  // The policy named with the rider: its premiums resumed too (Critic on #1425).
+  for (const x of ["Policy and rider premiums have resumed.", "Your policy and rider premiums have resumed.", "Policy and add-on premiums were resumed.", "Your basic plan and rider premiums have resumed.", "Your policy's premiums have resumed.", "SecureLife Rider Plus premiums have resumed."])
+    assert.equal(said(x), "resumed", x);
   assert.equal(said("Your premiums have resumed."), "resumed");
   assert.equal(said("Premium payments have resumed."), "resumed");
   assert.equal(said("Premium payments resumed on 01/12/2026."), "resumed");
