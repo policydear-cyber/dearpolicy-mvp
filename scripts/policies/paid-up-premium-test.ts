@@ -51,6 +51,11 @@ for (const [t, want] of [["WITH PROFITS. PREMIUMS PAYABLE TO AGE 65.", 65], ["Pr
   ["Premiums are payable for 20 years or until age 67, whichever is earlier.", null], ["Premiums are payable until the policy anniversary after age 67.\nPremiums payable until your 70th birthday.", null],
   ["If you choose limited pay, premium payment ends when the life assured reaches age 67.", null], ["Rider premiums are payable until the policy anniversary after age 67.", null],
   ["Premium payment ends when the life assured reaches age 67 or when a claim is paid.", null], ["Premiums are payable until the policy anniversary after age 67 if you elect limited pay.", null],
+  // Critic on #1419: anything after the age that may say a premium goes on, or a staged premium before it, says nothing.
+  ["Premiums cease when the life assured reaches age 67, after which a higher premium applies.", null], ["Premiums are payable until the policy anniversary after age 67, then at the renewal rate.", null],
+  ["Level premiums are payable until the policy anniversary after age 67 and yearly renewable premiums after that.", null], ["Premiums are payable until the policy anniversary following your 67th birthday or for 20 years, whichever is later.", null],
+  ["Level premiums are payable until the policy anniversary after age 67.", null], ["Initial premium payment ends when the life assured reaches age 67.", null],
+  ["Premiums cease when the life assured reaches age 67 or dies, whichever is earlier.", 67], ["Premiums are payable until the policy anniversary after age 67 (inclusive).", 67],
   ["Cover ends when the life assured reaches age 67.", null], ["Premiums are waived when the life assured reaches age 67 for the rider.", null],
   ["Rider premiums payable to age 60", null], ["Premiums payable to age 65\nRider: premiums payable to age 60", null], ["If you elect, premiums payable to age 65", null],
   ["Premiums payable until age 65. Next premium due 1 Mar 2027", null], ["Premium payable to age 65\nPremium due: S$300 on 01/05/2026", null],
