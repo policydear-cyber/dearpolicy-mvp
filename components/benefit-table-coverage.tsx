@@ -33,7 +33,7 @@ import { SOME_AMOUNTS_USE_SETTINGS } from "@/lib/documents/household-currency-op
  * grouped by section. Each amount links to the page it is printed on. Shown only when DEARPOLICY_BENEFIT_TABLE is on. */
 type Source={documentId:string;document:string;page:number;excerpt:string};
 type Cover={personId:string;coverKey:string;notInForce?:string|null;product:string;cover:string;plan:string|null;riderOf:string|null;policyNumber:string|null;
-  sumInsured:number|null;notionalSum?:number|null;fallingWords?:string|null;agedWords?:string|null;ageStep?:{age:number;percent:number}|null;paidPart?:{words:string;remaining:number;currency:string|null;on:string}|null;premium:number|null;premiumFrequency:string|null;startDate:string|null;endDate:string|null;currency:string|null;
+  sumInsured:number|null;inThousands?:true;notionalSum?:number|null;fallingWords?:string|null;agedWords?:string|null;ageStep?:{age:number;percent:number}|null;paidPart?:{words:string;remaining:number;currency:string|null;on:string}|null;premium:number|null;premiumFrequency:string|null;startDate:string|null;endDate:string|null;currency:string|null;
   /** Its document prints that its premiums have ended. */
   premiumsEnded?:true;
   source:Source;premiumSource?:Source|null;
