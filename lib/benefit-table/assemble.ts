@@ -1133,9 +1133,9 @@ const PAYMENT_LABEL = /\b(?:price|fees?|premiums?|due|payable|total|quotes?|quot
 /** A deductible, co-payment or excess (an own-share row, ownShareName) the reader stored as a plain amount keeps the period printed
  * for that very figure ("Deductible: HK$2,000 per policy year" shows "a year"): per year and per claim change what the person
  * pays (TE2 round 42 #2). Only the figure's own period (limitPeriodPrinted), never a payout's. */
-export function perUnitOf(text: string | null | undefined, figure: Figure, conditions: string[], benefit = ""): { perUnit?: string } {
+export function perUnitOf(text: string | null | undefined, figure: Figure, conditions: string[], benefit = "", next?: string): { perUnit?: string } {
   if (figure.kind !== "printed" || (figure.unit !== "lump_sum" && figure.unit !== "up_to")) return {};
-  const unit = printedPerUnit(text, figure.amount) ?? printedPerPerson(text, figure.amount)
+  const unit = printedPerUnit(text, figure.amount, next) ?? printedPerPerson(text, figure.amount, next)
     ?? (!figure.period && ownShareName(benefit) ? ((p) => p ? periodWords(p) : null)(OWN_SHARE_PERIODS.find((p) => limitPeriodPrinted(p, text, figure.amount))) : null);
   return unit && !conditions.some((c) => c.toLowerCase().includes(unit.toLowerCase())) ? { perUnit: unit } : {};
 }
@@ -2397,7 +2397,7 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
       p.rows.push({ ...(Object.keys(at).length ? { valueAt: at } : {}), personId: p.id, person: p.name, coverKey: c.coverKey, coverSource: c.source, product: c.product, cover: c.cover, plan: c.plan, benefit: b.benefit,
         section: b.section, column: b.column, pays: b.pays, figure, fromDay: b.fromDay, maxDays: b.maxDays,
         conditions: [...(kindColumn(b.column) && !b.conditions.some((x) => norm(x).includes(norm(b.column))) ? [b.column!.trim()] : []), ...(b.limitsHeading && belowSumInsured(figure, c) && !b.conditions.includes(b.source.excerpt) ? [...b.conditions, b.source.excerpt] : b.conditions), ...capNotes, ...(says && !b.conditions.some((x) => norm(x) === norm(says.words)) ? [says.words] : [])], source: b.source, baseSource: named ? named.cover.source : b.percentOf === "sum_insured" ? c.source : b.baseSource, linkWhy: l.why, qualifier: qualifierOf(b.column), ...(b.fromSettings ? { fromSettings: true as const } : {}),
-        ...perUnitOf(b.rowText ?? b.source.excerpt, figure, b.conditions, b.benefit),
+        ...perUnitOf(b.rowText ?? b.source.excerpt, figure, b.conditions, b.benefit, b.nextLine),
         percent: b.pays !== "percent" ? null : b.childLimit && figure.kind === "worked_out" && childStatusOf(b, named ? named.cover : c, singaporeDay(now)) === "child" ? b.childLimit.percent : b.value,
         ...(b.childLimit && b.pays === "percent" ? { childLimit: { ...b.childLimit, own: b.value!, status: childStatusOf(b, named ? named.cover : c, singaporeDay(now)),
           days: statusDays(singaporeDay(now), (named ? named.cover : c).documentPeriodFrom, (named ? named.cover : c).documentPeriodTo),

@@ -131,8 +131,19 @@ eq(shortFigure(ded(null)).text, "HK$2,000", "none: unchanged");
 }
 const chk = readFileSync("lib/benefit-table/check.ts", "utf8");
 assert.match(chk, /pays === "up_to" && limitPeriodPrinted\(b\.period!, ownRow\.text \?\? source\.excerpt, value\)/); checks++;
+// Critic on #1529: a unit is not cut short at a line break or a comma, whether the quote holds both lines or only the first.
+const VAL = { kind: "printed", amount: 1500, currency: "SGD", unit: "up_to" } as never;
+for (const [u, below, want] of [
+  ["per person", "aged 70+", undefined], ["per person", "(maximum S$5,000 per family)", undefined], ["per article", "up to S$5,000 in all", undefined],
+  ["per article", "Up to S$5,000 in all", undefined], ["per person,", "aged 70 and above", undefined],
+  ["per person, aged 70 and above", "", undefined], ["per article, limited to 3 articles", "", undefined], ["per pair or set, limited to 3", "", undefined],
+  ["per person", "Baggage: up to S$800", "per person"], ["per article", "Baggage: up to S$800", "per article"], ["(per article).", "3. Baggage S$800", "per article"], ["per person", "", "per person"],
+] as const) {
+  eq(perUnitOf(`Valuables: up to S$1,500 ${u}`, VAL, [], "Valuables", below).perUnit, want, `${u} / ${below}, next line apart`);
+  eq(perUnitOf(`Valuables: up to S$1,500 ${u}\n${below}`, VAL, [], "Valuables").perUnit, want, `${u} / ${below}, both lines quoted`);
+}
 // Wired: assemble sets it from the row's own printed line, unless a condition already says it.
 const src = readFileSync("lib/benefit-table/assemble.ts", "utf8");
-assert.match(src, /\.\.\.perUnitOf\(b\.rowText \?\? b\.source\.excerpt, figure, b\.conditions, b\.benefit\)/); checks++;
+assert.match(src, /\.\.\.perUnitOf\(b\.rowText \?\? b\.source\.excerpt, figure, b\.conditions, b\.benefit, b\.nextLine\)/); checks++;
 assert.match(src, /!conditions\.some\(\(c\) => c\.toLowerCase\(\)\.includes\(unit\.toLowerCase\(\)\)\)/); checks++;
 console.log(`per-unit-test: ${checks} checks passed`);

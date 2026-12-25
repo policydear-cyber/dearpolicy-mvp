@@ -19,7 +19,16 @@ const PEOPLE_UNIT = String.raw`(?:per|each|for\s+each|any\s+one)\s+(?:insured\s+
 const PEOPLE = new RegExp(String.raw`^\s*(?:\(\s*)?(${PEOPLE_UNIT}(?:,?\s+${UNIT})?)\s*(?=$|[\n\t|.,;)])`, "i"), SET = /^\s*(?:\(\s*)?((?:per|each|any\s+one)\s+(?:pair|set)(?:\s+or\s+(?:pair|set))?)\s*(?=$|[\n\t|.,;)])/i;
 export const isPeopleUnit = (unit: string) => new RegExp(`^${PEOPLE_UNIT}`, "i").test(unit);
 
-export function printedPerUnit(text: string | null | undefined, amount: number | null | undefined): string | null {
+/** Nothing but closing punctuation follows the unit in its cell, and the next line starts a row of its own: "per person" / "aged 70+",
+ * "per article, limited to 3 articles" and "per person" / "(maximum S$5,000 per family)" are other limits (Critic on #1529). */
+function unitEnds(after: string, next: string | null | undefined): boolean {
+  const [line, ...more] = after.split("\n");
+  if (/^[\s.;)]*[\t|]/.test(line)) return true;
+  if (!/^[\s.;)]*$/.test(line)) return false;
+  const below = (more.length ? more.join("\n") : next ?? "").trimStart();
+  return !/^[a-z(,;+&\u2013\u2014-]/.test(below) && !/^(?:or|and|max(?:imum)?|limit(?:ed)?|subject|aged|up\s+to)\b/i.test(below);
+}
+export function printedPerUnit(text: string | null | undefined, amount: number | null | undefined, next?: string | null): string | null {
   if (!text || amount == null) return null;
   const hits = anyMoneyFigures(text).filter((f) => f.value === amount);
   // One printing of the figure only: two (another column, another row on the same line) could each carry a different unit.
@@ -29,14 +38,15 @@ export function printedPerUnit(text: string | null | undefined, amount: number |
   // "S$1,500 | each claim S$300": the next cell's own words about its own figure.
   if (m) return /^\s*[\t|]/.test(rest) && moneyLeft(rest.replace(/^\s*[\t|]\s*/, "")) ? null : m[1].replace(/\s+/g, " ");
   const p = SET.exec(rest) ?? PHRASE.exec(rest);
-  return p && !moneyLeft(rest) && (SET.test(rest) || !NOT_A_UNIT.test(p[1].replace(/^for\s+/i, ""))) ? p[1].replace(/\s+/g, " ") : null;
+  return p && !moneyLeft(rest) && unitEnds(rest.slice(p[0].length), next) && (SET.test(rest) || !NOT_A_UNIT.test(p[1].replace(/^for\s+/i, ""))) ? p[1].replace(/\s+/g, " ") : null;
 }
 /** The rest of the cell prints another amount ("each article, S$5,000 in all"): the unit alone would hide the total. */
 const moneyLeft = (rest: string) => anyMoneyFigures(rest.split(/[\n\t|]/)[0]).length > 0;
-export function printedPerPerson(text: string | null | undefined, amount: number | null | undefined): string | null {
+export function printedPerPerson(text: string | null | undefined, amount: number | null | undefined, next?: string | null): string | null {
   if (!text || amount == null) return null;
   const hits = anyMoneyFigures(text).filter((f) => f.value === amount);
   if (hits.length !== 1) return null;
   const rest = text.slice(hits[0].index + hits[0].length);
-  return moneyLeft(rest) ? null : PEOPLE.exec(rest)?.[1].replace(/\s+/g, " ") ?? null;
+  const m = PEOPLE.exec(rest);
+  return m && !moneyLeft(rest) && unitEnds(rest.slice(m[0].length), next) ? m[1].replace(/\s+/g, " ") : null;
 }
