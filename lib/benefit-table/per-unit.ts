@@ -1,7 +1,7 @@
 /** The unit a row's printed figure is a limit for, printed straight after it: "Up to S$25,000 per disability",
  * "S$2,000 per accident", "S$500 each visit". It changes what the figure means (once per disability, not once in all), so it
- * is the row's qualifier and is never dropped (TE2 on PR 983: Coverage showed "Up to S$25,000" alone). Only a closed list of
- * units, and only right after the row's own figure; a day, a week, a month or a year is the figure's period, shown
+ * is the row's qualifier and is never dropped (TE2 on PR 983: Coverage showed "Up to S$25,000" alone). Only right after
+ * the row's own figure: a closed list of units, or a short plain phrase that runs to the end of its cell ("each article"); a day, a week, a month or a year is the figure's period, shown
  * elsewhere. Returns the printed words ("per disability"), or null. Pure; any insurer. */
 import { anyMoneyFigures } from "@/lib/format/currency";
 
@@ -9,12 +9,44 @@ const UNIT = String.raw`(?:per|each|any\s+one|for\s+each)\s+(?:disability|accide
 // Not when the unit runs on ("per event of terrorism", "per accident or illness"): the words after it are part of it.
 const AFTER = new RegExp(String.raw`^\s*(?:\(\s*)?(${UNIT})(?!\s+(?:of|or|and)\b)`, "i");
 
-export function printedPerUnit(text: string | null | undefined, amount: number | null | undefined): string | null {
+// Any other short phrase, in plain small words up to the end of its cell or clause. Never a time (the figure's period), nor a
+// phrase that joins, limits or points elsewhere ("each with an excess", "per policy terms").
+const PHRASE = /^\s*\(?\s*((?:[Pp]er|[Ee]ach|[Ee]very|[Aa]ny\s+one|[Ff]or\s+(?:each|every|any\s+one))(?:\s+[a-z][a-z'\u2019-]*){1,3})\s*(?=$|[\n\t|.,;)])/;
+const NOT_A_UNIT = /\b(?:hours?|days?|nights?|weeks?|months?|quarters?|years?|annum|and|or|of|the|with|without|if|when|where|that|which|to|for|from|in|on|at|by|as|up|under|after|before|than|subject|not|no|except|exclud\w*|only|terms?|policy|plan|schedule|certificate|list|clause|endorsement|section|table|page|note|agreed|agreement|approval|attached|our|your|time|premiums?|cent|child(?:ren)?|persons?|insureds?|adults?|members?|employees?|dependants?|dependents?|spouse|life|lives|family)\b/i;
+/** Who the limit is for ("each person", "per person per trip"): said only where the row's own qualifier does not say it. */
+const PEOPLE_UNIT = String.raw`(?:per|each|for\s+each|any\s+one)\s+(?:insured\s+|eligible\s+|covered\s+|named\s+)?(?:person|child|adult|member|employee|dependant|dependent|passenger|guest|family\s+member|traveller)`;
+// To the end of its cell or clause: "per person aged 70+" is another limit than "per person" (Critic on #1529).
+const PEOPLE = new RegExp(String.raw`^\s*(?:\(\s*)?(${PEOPLE_UNIT}(?:,?\s+${UNIT})?)\s*(?=$|[\n\t|.,;)])`, "i"), SET = /^\s*(?:\(\s*)?((?:per|each|any\s+one)\s+(?:pair|set)(?:\s+or\s+(?:pair|set))?)\s*(?=$|[\n\t|.,;)])/i;
+export const isPeopleUnit = (unit: string) => new RegExp(`^${PEOPLE_UNIT}`, "i").test(unit);
+
+/** Nothing but closing punctuation follows the unit in its cell, and the next line starts a row of its own: "per person" / "aged 70+",
+ * "per article, limited to 3 articles" and "per person" / "(maximum S$5,000 per family)" are other limits (Critic on #1529). */
+function unitEnds(after: string, next: string | null | undefined): boolean {
+  const [line, ...more] = after.split("\n");
+  if (/^[\s.;)]*[\t|]/.test(line)) return true;
+  if (!/^[\s.;)]*$/.test(line)) return false;
+  const below = (more.length ? more.join("\n") : next ?? "").trimStart();
+  return !/^[a-z(,;+&\u2013\u2014-]/.test(below) && !/^(?:or|and|max(?:imum)?|limit(?:ed)?|subject|aged|up\s+to)\b/i.test(below);
+}
+export function printedPerUnit(text: string | null | undefined, amount: number | null | undefined, next?: string | null): string | null {
   if (!text || amount == null) return null;
   const hits = anyMoneyFigures(text).filter((f) => f.value === amount);
   // One printing of the figure only: two (another column, another row on the same line) could each carry a different unit.
   if (hits.length !== 1) return null;
   const rest = text.slice(hits[0].index + hits[0].length);
   const m = AFTER.exec(rest);
-  return m ? m[1].replace(/\s+/g, " ") : null;
+  // "S$1,500 | each claim S$300": the next cell's own words about its own figure.
+  if (m) return /^\s*[\t|]/.test(rest) && moneyLeft(rest.replace(/^\s*[\t|]\s*/, "")) ? null : m[1].replace(/\s+/g, " ");
+  const p = SET.exec(rest) ?? PHRASE.exec(rest);
+  return p && !moneyLeft(rest) && unitEnds(rest.slice(p[0].length), next) && (SET.test(rest) || !NOT_A_UNIT.test(p[1].replace(/^for\s+/i, ""))) ? p[1].replace(/\s+/g, " ") : null;
+}
+/** The rest of the cell prints another amount ("each article, S$5,000 in all"): the unit alone would hide the total. */
+const moneyLeft = (rest: string) => anyMoneyFigures(rest.split(/[\n\t|]/)[0]).length > 0;
+export function printedPerPerson(text: string | null | undefined, amount: number | null | undefined, next?: string | null): string | null {
+  if (!text || amount == null) return null;
+  const hits = anyMoneyFigures(text).filter((f) => f.value === amount);
+  if (hits.length !== 1) return null;
+  const rest = text.slice(hits[0].index + hits[0].length);
+  const m = PEOPLE.exec(rest);
+  return m && !moneyLeft(rest) && unitEnds(rest.slice(m[0].length), next) ? m[1].replace(/\s+/g, " ") : null;
 }

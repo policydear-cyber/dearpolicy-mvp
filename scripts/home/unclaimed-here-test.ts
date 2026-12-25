@@ -48,7 +48,7 @@ test("U7 the list Home is sent keeps real papers ahead of sales papers, so broch
   assert.equal(sent.length, 12);
   assert.deepEqual(sent.slice(0, 2), [schedule, unread], "asked-about papers first, in the order given");
   assert.deepEqual(unclaimedForHome([schedule, brochures[0], unread]), [schedule, unread, brochures[0]]);
-  assert.match(readFileSync("app/api/dashboard/route.ts", "utf8"), /const unclaimed=\{rows:unclaimedForHome\(unclaimedRows\.rows\.filter\(\(r\)=>!r\.nobody_here\)\)\.map\(/);
+  assert.match(readFileSync("app/api/dashboard/route.ts", "utf8"), /const unclaimedShown=unclaimedForHome\(unclaimedRows\.rows\.filter\(\(r\)=>!r\.nobody_here\)\);[\s\S]{0,400}const unclaimed=\{rows:unclaimedShown\.map\(/);
 });
 test("U5 Home draws the panel from the filtered list", () => {
   const page = readFileSync("app/page.tsx", "utf8");
@@ -67,7 +67,7 @@ test("U6 the household's to-dos (passwords, unread documents, names to confirm) 
   assert.equal(householdTodosHere(family, null), true, "no person shown");
   assert.equal(householdTodosHere([], "o"), true, "no person yet");
   const page = readFileSync("app/page.tsx", "utf8");
-  assert.match(page, /<HomeAttention memberId=\{active\?\.id\} family=\{data\?\.family\?\?\[\]\}\/>/);
+  assert.match(page, /<HomeAttention memberId=\{active\?\.id\} family=\{data\?\.family\?\?\[\]\} askedAbove=\{data&&role!=="member"\?unclaimedHere\.filter\(d=>d\.names\?\.length===1\)\.map\(d=>d\.id\):\[\]\}\/>/);
   const box = readFileSync("components/home-attention.tsx", "utf8");
   assert.match(box, /const all = \(policies \?\? \[\]\)\.filter\(\(p\) => here \|\| documentTodoHere\(p, memberId\)\);/);
   assert.match(box, /const names = \(here \? all : \[\]\)\.filter\(/);

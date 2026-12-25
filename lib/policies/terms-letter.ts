@@ -92,10 +92,41 @@ export function policyLetterNotes(letters: readonly Letter[], start: number | nu
 }
 const speaksOfTerms = (d: Letter) => d.pages.some((p) => p.text.split("\n").some((l) => ABOUT.test(l) && (TERM_LABEL.test(l.trim()) || !/^(?:dear\b|[^:]{2,40}:)/iu.test(l.trim()))));
 
+/** The newest letter of one policy (newest first) that adds an exclusion, and whether that still stands on its own: a longer
+ * letter, or a later one that speaks of exclusions, may take it back, so then it only "speaks of" one. Pure. */
+export function exclusionAdded(letters: readonly Letter[]): { day: number | null; adds: boolean } | null {
+  const at = letters.findIndex((d) => exclusionLetterOf(d.pages));
+  if (at < 0) return null;
+  const later = letters.slice(0, at).some((d) => letterSentences(d.pages.map((p) => p.text).join("\n\n")).some((s) => SPEAKS_OF_EXCLUSION.test(s)));
+  return { day: letters[at].day, adds: !later && !!exclusionLetterOf(letters[at].pages)!.words };
+}
+/** Home's line for it: which policy, and that Coverage has the letter's words (DC 16 Dec: nothing more). Pure. */
+export const exclusionLine = (title: string | null, x: { day: number | null; adds: boolean }) =>
+  `The insurer’s letter${of(x.day)} ${x.adds ? "adds an exclusion to" : "speaks of an exclusion on"} ${title ?? "a policy"}.`;
+
 type Cover = { coverKey: string; policyNumber: string | null; riderOf?: string | null; notInForce?: string | null; startDate: string | null; source: { documentId: string } };
 /** What the latest letter about a policy's terms says, by cover key: once for each policy, on its first card. */
 export async function termsLetters(accountId: string, person: { id: string; name: string; covers: Cover[] }, insurerOf: ReadonlyMap<string, string | null>, shared: ReadonlySet<string>): Promise<Map<string, string>> {
-  const out = new Map<string, string>(), covers = person.covers.filter((c) => !c.notInForce && !c.riderOf && (normalizedIdentifier(c.policyNumber) ?? "").length >= 5);
+  const out = new Map<string, string>();
+  for (const { cover, start, letters } of await lettersByPolicy(accountId, person, insurerOf, shared)) {
+    const notes = policyLetterNotes(letters, start);
+    if (notes.length) out.set(cover.coverKey, notes.join("\n"));
+  }
+  return out;
+}
+
+/** The person's policies with a letter that adds an exclusion, for Home, where the card says "Covered" with no such word:
+ * the same letters Coverage quotes. */
+export async function exclusionLines(accountId: string, person: { id: string; name: string; covers: Cover[] }, insurerOf: ReadonlyMap<string, string | null>, shared: ReadonlySet<string>, titleOf: (documentId: string) => string | null): Promise<string[]> {
+  return [...new Set((await lettersByPolicy(accountId, person, insurerOf, shared)).flatMap(({ cover, letters }) => {
+    const x = exclusionAdded(letters);
+    return x ? [exclusionLine(titleOf(cover.source.documentId), x)] : [];
+  }))];
+}
+
+/** Each policy's letters, newest first, on its first card. */
+async function lettersByPolicy<C extends Cover>(accountId: string, person: { id: string; name: string; covers: C[] }, insurerOf: ReadonlyMap<string, string | null>, shared: ReadonlySet<string>): Promise<{ cover: C; start: number | null; letters: Letter[] }[]> {
+  const out: { cover: C; start: number | null; letters: Letter[] }[] = [], covers = person.covers.filter((c) => !c.notInForce && !c.riderOf && (normalizedIdentifier(c.policyNumber) ?? "").length >= 5);
   if (!covers.length) return out;
   // Every letter about the policy, whatever it says: a later one may matter in words no pattern knows.
   const letters = (await noticesAbout(accountId, person.id, ["insurer_letter", "renewal_statement", "other"], null, 40))
@@ -106,8 +137,7 @@ export async function termsLetters(accountId: string, person: { id: string; name
     const number = normalizedIdentifier(c.policyNumber)!, start = dayOf(c.startDate?.slice(0, 10));
     if (done.has(number)) continue;
     done.add(number);
-    const notes = policyLetterNotes(letters.filter((d) => normalizedIdentifier(d.policy_number) === number && maybeSameInsurer(insurerOf.get(c.source.documentId), d.insurer)), start);
-    if (notes.length) out.set(c.coverKey, notes.join("\n"));
+    out.push({ cover: c, start, letters: letters.filter((d) => normalizedIdentifier(d.policy_number) === number && maybeSameInsurer(insurerOf.get(c.source.documentId), d.insurer)) });
   }
   return out;
 }
