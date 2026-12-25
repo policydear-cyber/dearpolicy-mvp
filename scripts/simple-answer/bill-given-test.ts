@@ -305,7 +305,7 @@ for (const q of ["I was sick with worry about Kofi. I paid $800 at A&E.", "I had
 test("a question about the son's past makes him no patient now", () => { const w = ["I paid $800 at A&E.", "Has Kofi had surgery?"]; billed(ask(w, "800"), "$800", "above"); limitOnly(ask(w, "800", "ae", "Kofi Osei")); });
 // ---- review of PR 1449: at A&E with a child is not the patient; a question, an "if" or a plan makes nobody one
 for (const w of [["I went to A&E because Kofi fell. I paid $800."], ["I went to A&E, Kofi had a fever. I paid $800."], ["I was at the hospital all night because Kofi had asthma. I paid $800 at A&E."], ["I was at A&E all night with Kofi. I paid $800."], ["I felt terrible that Kofi was ill. I paid $800 at A&E."], ["I paid $800 at A&E. Kofi broke his arm."], ["Kofi and I went to A&E. I paid $800."]]) test(`never the parent's own bill: ${w.join(" << ")}`, () => limitOnly(ask(w, "800")));
-for (const w of [["I went to A&E because Kofi fell. I paid $800."], ["I went to A&E, Kofi had a fever. I paid $800."], ["I was at the hospital all night because Kofi had asthma. I paid $800 at A&E."], ["I felt terrible that Kofi was ill. I paid $800 at A&E."], ["I paid $800 at A&E. Kofi broke his arm."]]) test(`it is the child's: ${w.join(" << ")}`, () => billed(ask(w, "800", "ae", "Kofi Osei"), "$800", "above"));
+for (const w of [["I went to A&E because Kofi fell. I paid $800."], ["I went to A&E, Kofi had a fever. I paid $800."], ["I was at the hospital all night because Kofi had asthma. I paid $800 at A&E."], ["I felt terrible that Kofi was ill. I paid $800 at A&E."]]) test(`it is the child's: ${w.join(" << ")}`, () => billed(ask(w, "800", "ae", "Kofi Osei"), "$800", "above"));
 for (const w of [["I paid $800 at A&E.", "Kofi has a hospital plan."], ["I paid $800 at A&E.", "Has Kofi got hospital cover?"], ["I paid $800 at A&E.", "If Kofi is admitted to hospital, what is paid?"], ["I paid $800 at A&E.", "What if Kofi had surgery?"], ["I paid $800 at A&E.", "What is Kofi's surgery limit?"], ["I paid $800 at A&E.", "What does Kofi get if he is in hospital?"]]) test(`talk of cover makes nobody the patient: ${w.join(" << ")}`, () => { billed(ask(w, "800"), "$800", "above"); limitOnly(ask(w, "800", "ae", "Kofi Osei")); });
 
 // ---- Test engineer's review of PR 1449: what is said after the figure never moves the asker's bill to the son's card
@@ -314,12 +314,21 @@ for (const after of ["Luckily Kofi was not injured.", "Kofi's surgery is next mo
   "Kofi went to the doctor last year for the same thing.", "Kofi broke his arm last year.", "Kofi didn't fall.", "Kofi almost fell.", "Kofi fell asleep.", "Kofi fell behind at school.", "Kofi cut his hair.", "Kofi broke his phone.", "Kofi hurt his knee, but I was the patient.", "It was not for Kofi.", "Kofi broke his arm. That was last year.", "Kofi hurt his knee. I was the one seen, though.", "Kofi has a fever."]) {
   for (const bill of ["I paid $800 at A&E.", "I paid $800."]) test(`never the son's: ${bill} ${after}`, () => limitOnly(ask([`${bill} ${after}`], "800", "ae", "Kofi Osei")));
 }
-for (const after of ["Kofi broke his arm.", "Kofi fell off his bike.", "My son cut his left hand yesterday.", "Kofi collapsed.", "It was for Kofi."]) test(`the son's: I paid $800 at A&E. ${after}`, () => { billed(ask([`I paid $800 at A&E. ${after}`], "800", "ae", "Kofi Osei"), "$800", "above"); limitOnly(ask([`I paid $800 at A&E. ${after}`], "800")); });
+for (const after of ["It was for Kofi.", "That was Kofi's bill.", "It was for my son.", "Kofi was the patient."]) test(`the son's: I paid $800 at A&E. ${after}`, () => { billed(ask([`I paid $800 at A&E. ${after}`], "800", "ae", "Kofi Osei"), "$800", "above"); limitOnly(ask([`I paid $800 at A&E. ${after}`], "800")); });
 
 for (const after of ["Luckily Kofi was not injured.", "Kofi's surgery is next month.", "Kofi's appointment was cancelled.", "Kofi had an appointment, so I went alone.", "Kofi is a doctor.", "My son was at the clinic for work.", "Kofi had asthma as a child.", "Kofi is ill a lot, but this time it was me.",
   "Kofi had the flu last month; this is about my own visit.", "Kofi was admitted last year and it was free."]) test(`still the asker's: I paid $800 at A&E. ${after}`, () => billed(ask([`I paid $800 at A&E. ${after}`], "800"), "$800", "above"));
 for (const after of ["Kofi was not well.", "Kofi's fever was high.", "Kofi was admitted.", "Kofi wasn't hurt last time, but he was admitted now."]) test(`unclear, so not the asker's: I paid $800 at A&E. ${after}`, () => limitOnly(ask([`I paid $800 at A&E. ${after}`], "800")));
 test("I went and paid: a word on the son's asthma does not make it his", () => limitOnly(ask(["I went to A&E and paid $800. Kofi has asthma."], "800", "ae", "Kofi Osei")));
+
+// A remark on someone else's injury after the bill may be about another day: on neither card, unless the asker said it was theirs.
+for (const after of ["Kofi broke his arm.", "Kofi fell off his bike.", "My son cut his left hand yesterday.", "Kofi had a fever."]) {
+  test(`unclear, so on neither card: I paid $800 at A&E. ${after}`, () => { for (const who of ["Mira Osei", "Kofi Osei"]) limitOnly(ask([`I paid $800 at A&E. ${after}`], "800", "ae", who)); });
+  for (const own of ["I went to A&E with a fever.", "I went to A&E for my back.", "I went to A&E with chest pain."]) test(`the asker's own visit: ${own} I paid $800. ${after}`, () => { billed(ask([`${own} I paid $800. ${after}`], "800"), "$800", "above"); limitOnly(ask([`${own} I paid $800. ${after}`], "800", "ae", "Kofi Osei")); });
+}
+for (const q of ["I went to A&E for my son's fever. I paid $800.", "I went to A&E for my son fever. I paid $800.", "I went to A&E with my son with a fever. I paid $800."]) test(`not the asker's complaint: ${q}`, () => limitOnly(ask([q], "800")));
+
+test("a complaint said with the figure is the asker's", () => { billed(ask(["I paid $800 at A&E for my ankle."], "800"), "$800", "above"); limitOnly(ask(["I paid $800 at A&E for my ankle."], "800", "ae", "Kofi Osei")); });
 
 for (const f of failures) console.error(`FAIL ${f}`);
 console.log(`bill-given: ${passed} passed, ${failures.length} failed`);

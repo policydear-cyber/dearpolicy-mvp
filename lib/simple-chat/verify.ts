@@ -3122,12 +3122,13 @@ function patientIn(text: string, who: string, own: boolean): boolean {
       && !/\b(?:school|class|work|home|park|airport)\b/i.test(said)
     || re(String.raw`\bfor\s+${who}\b(?!['’]s\s+(?!(?:[\w&-]+\s+){0,3}(?:bill|visit|treatment)\b))`).test(said) && (own || CARE_SAID.test(said))
     || (own || !/\$\s*\d|\d\s*(?:dollars?|sgd)\b/i.test(text)) && re(String.raw`\b${who}['’]s\s+(?:[\w&-]+\s+){0,3}(?:bill|visit|appointment|treatment|fever|fall|accident|injury|surgery|operation|stitches)\b`).test(said)
+    || re(String.raw`\b${who}\s+was\s+the\s+patient\b`).test(said)
     || !/\bme\b/i.test(said) && (re(String.raw`\b${who}\s+(?:\w+\s+){0,2}(?:fell|slipped|tripped|twisted|broke|cut|burn(?:t|ed)|sprained|fractured|swallowed|vomited|fainted|collapsed|choked|choking|bleeding|hurt|injured|(?:got|was)\s+(?:hit|knocked|bitten|stung|scalded))\b`).test(said)
       || re(String.raw`\b${who}\s+(?:\w+\s+)?(?:had|has|got|was|is|went|needed|needs|felt)\b`).test(said) && CARE_SAID.test(said)));
 }
 /** Whether a message says the one writing it was the patient: hurt, ill or taken to care ("I hurt my back", "I had chest pain",
  * "my own fever", "Leo drove me to A&E"). `other` is a pattern for anyone else: "I felt terrible, Leo was ill" is not it. */
-const SELF_HURT = /\bmyself\b|\bI\s+(?:(?:just|also|then|only)\s+)?(?:fell|slipped|tripped|twisted|hurt|cut|burn(?:t|ed)|broke|sprained|fractured|fainted|(?:was|felt)\s+(?:sick|ill|unwell)(?!\s+(?:about|with\s+worry))|was\s+(?:warded|admitted|hurt|injured))\b|\b(?:drove|took|brought|rushed|sent)\s+me\b|\bwith\s+me\s+to\b|\bone\s+who\s+went\b/i;
+const SELF_HURT = /\bmyself\b|\bI\s+(?:(?:just|also|then|only)\s+)?(?:fell|slipped|tripped|twisted|hurt|cut|burn(?:t|ed)|broke|sprained|fractured|fainted|(?:was|felt)\s+(?:sick|ill|unwell)(?!\s+(?:about|with\s+worry))|was\s+(?:warded|admitted|hurt|injured))\b|\b(?:drove|took|brought|rushed|sent)\s+me\b|\bwith\s+me\s+to\b|\bambulance\s+for\s+me\b|\bone\s+who\s+went\b/i;
 const ILLNESS_SAID = /\b(?:sick(?!\s+(?:about|with\s+worry))|ill|unwell|injur\w*|fever|temperature|flu|cough\w*|rash|asthma|attack|seizure|allerg\w*|pain|infection|vomit\w*|diarrh\w*|warded|admitted|accident|surgery|operation|stitches)\b/i;
 /** Being at A&E or a hospital, which a parent is with a child: it says who the patient was only where nobody else is. */
 const SELF_AT_CARE = /\bI\s+(?:(?:just|also|then|only)\s+)?(?:went\s+to|was\s+(?:at|in))\s+(?:the\s+)?(?:A\s*&\s*E|hospital|emergency|doctor|clinic|dentist)/i;
@@ -3136,24 +3137,26 @@ const wentTogether = (text: string, other: string) => CARE_SAID.test(text) && ne
 /** "My son has dengue": no list of illnesses ends, so anything someone else "has", "had" or "caught" leaves the asker's own
  * card without a bill, unless the asker says they were the patient. */
 const mayBePatient = (text: string, other: string) => toldParts(text).some((said) => new RegExp(String.raw`\b${other}\s+(?:just\s+|also\s+|still\s+)?(?:has|had|got|caught)\b(?!\s+(?:to|me)\b)`, "i").test(said));
-/** What is said after the figure puts the bill on someone's card only as a whole sentence that can mean nothing else: "Leo
- * fell off his bike", "My son broke his arm", "It was for Leo". "Luckily Leo was not injured", "Leo's surgery is next month",
- * "Leo broke his arm last year" and "Leo is ill a lot, but this time it was me" do not (Test engineer, PR 1449: each moved the
- * asker's own bill to Leo's card). */
-const HURT_PART = "(?:arm|leg|wrist|ankle|knee|elbow|shoulder|foot|toe|finger|thumb|hand|head|chin|lip|nose|tooth|collarbone|hip|back)s?";
-const NOT_THIS_TIME = /\b(?:not|never|almost|nearly|last|next|ago|once|before|earlier|used|child|baby|years?|months?|weeks?|tomorrow|later|again|too|also|I|me|my\s+own|mine|myself)\b|n['\u2019]t\b/i;
-function hurtAfter(rest: string, who: string): boolean {
-  const told = new RegExp(String.raw`^(?:(?:because|as)\s+)?${who}\s+(?:(?:fell|slipped|tripped)(?:\s+(?:down|over|off|from|on|at)\b(?:\s+[\w&-]+){0,4})?|(?:broke|cut|burnt|burned|sprained|fractured|twisted|hurt|injured)\s+(?:his|her|their)\s+(?:left\s+|right\s+)?${HURT_PART}|had\s+(?:stitches|a\s+(?:high\s+)?fever)|(?:fainted|collapsed))(?:\s+(?:today|yesterday))?$|^(?:it|this|that)\s+was\s+for\s+${who}$`, "i");
-  return !NOT_THIS_TIME.test(rest) && rest.split(/[.!?;\n]+/).some((said) => told.test(said.replace(/^[\s,]+|\s+$/g, "")));
+/** What is said after the figure puts the bill on someone's card only where it says so outright: "It was for Leo", "That was
+ * Leo's bill", "Leo was the patient". "Leo broke his arm" may be about another day, and "Luckily Leo was not injured" and
+ * "Leo's surgery is next month" are: each moved the asker's own bill to Leo's card (Test engineer, PR 1449). */
+function saidTheirs(rest: string, who: string): boolean {
+  const told = new RegExp(String.raw`^(?:it|this|that)\s+(?:was|is)\s+(?:for\s+${who}|${who}['\u2019]s(?:\s+(?:A\s*&\s*E\s+)?(?:bill|visit))?)$|^${who}\s+was\s+the\s+patient$`, "i");
+  return rest.split(/[.!?;\n]+/).some((said) => told.test(said.replace(/^[\s,]+|\s+$/g, "")));
 }
 /** A sentence after the figure that is plainly not about this visit: another time, a denial of any injury, a job. It leaves the
  * asker's own card as it is. */
 const NOT_THIS_VISIT = /\b(?:next|tomorrow|cancelled|postponed|last\s+year|years?\s+ago|as\s+a\s+(?:child|baby|kid))\b|(?:\bnot|n['\u2019]t)\s+(?:hurt|injured|ill|sick)\b|\bis\s+(?:a|the)\s+(?:doctor|nurse|dentist|surgeon)\b|\bfor\s+work\b/i;
 const SELF_AFTER = /\bI\s+went\s+(?:in\s+|there\s+)?alone\b|\bthis\s+time\s+it\s+was\s+(?:for\s+)?me\b(?!\s+who)|\bmy\s+own\s+(?:visit|bill|treatment)\b/i;
 const aboutVisit = (rest: string) => rest.split(/(?<=[.!?;\n])/).filter((said) => !NOT_THIS_VISIT.test(said) || /\bbut\b/i.test(said) && !SELF_AFTER.test(said)).join("");
+const HURT_PART = "(?:arm|leg|wrist|ankle|knee|elbow|shoulder|foot|feet|toe|finger|thumb|hand|head|forehead|face|eye|eyebrow|ear|chin|cheek|jaw|lip|tongue|nose|tooth|teeth|neck|skull|rib|collarbone|hip|back|heel|shin|calf|thigh|skin|nail|bone)s?";
+const COMPLAINT = "(?:pains?|fever|cough|flu|rash|asthma|injur(?:y|ies)|infection|stitches|surgery|operation|vomiting|diarrh\\w*|allergy|burns?|cuts?|sprain|fracture)";
+/** "I went to A&E with a fever", "for my back", "My husband and I went for my chest pain"; never "for my son's fever". */
+const MY_COMPLAINT = new RegExp(String.raw`\bfor\s+my\s+(?:own\s+)?(?:(?!${KIN}\b)\w+\s+){0,2}(?:${COMPLAINT}|${HURT_PART})\b(?!['\u2019]s)|\bI\s+(?:(?:just|also|then|only)\s+)?(?:went\s+to|was\s+(?:at|in))\s+(?:the\s+)?[\w&]+(?:\s+(?:last\s+night|yesterday|today))?\s+(?:with|for)\s+(?:an?\s+|some\s+|my\s+)?(?:(?!${KIN}\b)\w+\s+)?${COMPLAINT}\b(?!['\u2019]s)`, "i");
 function selfPatient(text: string, other: string): boolean {
   const named = new RegExp(String.raw`\b${other}\b`, "i");
   const told = toldParts(text);
+  if (told.some((said) => MY_COMPLAINT.test(said))) return true;
   if (told.some((said) => SELF_HURT.test(said) || /\bmy\s+own\b/i.test(said) && CARE_SAID.test(said))) return true;
   if (told.some((said) => {
     const at = said.search(ILLNESS_SAID), name = said.search(named);
@@ -3240,7 +3243,7 @@ function latestBill(written: string[], rowLabel: string, person: string | null, 
       // "I went to A&E and paid $800": the one who paid is said in the words before.
       const iPaid = /\b(?:I|me|we|us)\b/.test(part) || /^\s*(?:then\s+|later\s+)?(?:paid|spent)\b/i.test(part) && /\b(?:I|we)\b/.test(sentence.before) && !new RegExp(theirs, "i").test(sentence.before);
       if (!asker && mineSaid) continue;
-      if (!asker && iPaid && !patientIn(upTo, theirs, true) && !hurtAfter(rest, theirs) && !older.some((t) => patientIn(t, theirs, false) && !selfPatient(t, everyoneElse))) continue;
+      if (!asker && iPaid && !patientIn(upTo, theirs, true) && !saidTheirs(rest, theirs) && !older.some((t) => patientIn(t, theirs, false) && !selfPatient(t, everyoneElse))) continue;
       if (asker && !mineSaid && (wentTogether(q, anyOther) || [upTo + aboutVisit(rest), ...older].some((t) => mayBePatient(t, anyOther) && !selfPatient(t, anyOther)) || patientIn(upTo, anyOther, true) || patientIn(aboutVisit(rest), anyOther, false) || older.some((t) => patientIn(t, anyOther, false) && !selfPatient(t, anyOther)))) continue;
       if (!mineSaid && anotherBefore(sentence.before && q.slice(0, from).trim() ? `${q.slice(0, from)} ${sentence.before.replace(/\bI\b/g, " ")}` : q.slice(0, at), person, household)) continue;
       if (!/\b(?:I|me|my|we|our)\b/i.test(q.slice(0, at))) {
@@ -3253,7 +3256,7 @@ function latestBill(written: string[], rowLabel: string, person: string | null, 
       const own = (name ? plain.replace(new RegExp(String.raw`\b(?:${name})(?:['’]s)?(?![\w'’])`, "gi"), " ") : plain)
         .replace(RELATIVE_SAID, (r, word: string) => (fits?.test(word) ? " " : r)).replace(/(^|\s)['’]s(?=\s|$)/g, " ");
       // "800 dollars US", "$800 (US)": a capital "US" is a currency, not "us". A sum before or after a subsidy is not one bill.
-      if (/\bUS\b/.test(own) || !(BILL_WORDS_ONLY.test(own.trim()) || (BILL_AROUND(q.slice(0, at), q.slice(at + f.raw.length)) && !TAKES_BACK.test(part))) || (figures.length > 1 && /\b(?:after|before|less|minus)\s+(?:\w+\s+)?(?:subsid|discount|rebate|deduct)/i.test(q))) { unclear = true; continue; }
+      if (/\bUS\b/.test(own) || !(BILL_WORDS_ONLY.test(own.replace(MY_COMPLAINT, " ").trim()) || (BILL_AROUND(q.slice(0, at), q.slice(at + f.raw.length)) && !TAKES_BACK.test(part))) || (figures.length > 1 && /\b(?:after|before|less|minus)\s+(?:\w+\s+)?(?:subsid|discount|rebate|deduct)/i.test(q))) { unclear = true; continue; }
       billSentences.add(sentence.text);
       bills.push({ q, ...f });
     }
