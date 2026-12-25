@@ -90,6 +90,15 @@ carries("another column's word", ["Benefit\tSGD\tUSD", "Surgery\tNot covered\tUS
 for (const column of ["Waiting period", "Co-pay", "Deductible", "Maximum days"]) for (const [what, between] of [["a title", ["Premiums"]], ["a blank line", [""]], ["a sentence", ["Premiums are due every year."]], ["another heading", ["Item\tAmount"]]] as [string, string[]][])
   carries(`${column} past ${what}`, [`Benefit\tLimit\t${column}`, "Surgery\tS$5,000\t30 days", ...between, "Annual premium\tS$850\t30 days"], "Annual premium\tS$850", "S$850");
 carries("its own table's waiting period, rows down", ["Benefit\tLimit\tWaiting period", "Surgery\tS$5,000\t30 days", "Dental\tAs charged\t60 days", "Scans\tS$850\t90 days"], "Scans\tS$850", "S$850", "Waiting period: 90 days");
+// A row told in words is no heading: its "No deductible" is not the next row's (Critic, PR 1540).
+for (const words of ["After a 30-day waiting period", "No deductible", "Waiting period waived", "Subject to a 10% co-payment"]) for (const limit of ["As charged", "See page 4"]) {
+  carries(`${words}, ${limit}, on the row above`, ["Benefit\tLimit\tConditions", `Dental\t${limit}\t${words}`, "Scans\tS$850\t90 days"], "Scans\tS$850", "S$850");
+  carries(`${words}, ${limit}, under a waiting period`, ["Benefit\tLimit\tWaiting period", `Dental\t${limit}\t${words}`, "Scans\tS$850\t90 days"], "Scans\tS$850", "S$850", "Waiting period: 90 days");
+}
+for (const part of ["Section B", "Hospital benefits", "Outpatient"]) carries(`its own table's waiting period, under ${part}`, ["Benefit\tLimit\tWaiting period", "Surgery\tS$5,000\t30 days", part, "Scans\tS$850\t90 days"], "Scans\tS$850", "S$850", "Waiting period: 90 days");
+// What its heading names, in other words.
+for (const [column, cells] of Object.entries({ "Waiting period": ["30 consecutive days", "90 calendar days", "30th day"], "Co-pay": ["10%*", "S$50 excess", "10% above S$5,000", "10% co-insurance", "Member pays 10%", "Lower of 10% and S$50"], Excess: ["S$600 all claims", "First S$600"], "Maximum days": ["60 consecutive days", "30 days any one disability"], "Maximum visits": ["12 sessions"] })) for (const cell of cells)
+  carries(`${column}: ${cell}`, [`Benefit\tLimit\t${column}`, `Surgery\tS$5,000\t${cell}`], "Surgery\tS$5,000", "S$5,000", `${column}: ${cell}`);
 // A cell that is not what its heading names says nothing of the sum.
 for (const [column, wrong, right] of [["Waiting period", "12 instalments", "3 months"], ["Co-pay", "5% discount", "10% of each bill"], ["Deductible", "2 claims", "S$500 per year"], ["Maximum days", "due 1 March 2027", "60 days per year"]]) {
   carries(`${column} over ${wrong}`, [`Benefit\tLimit\t${column}`, `Surgery\tS$5,000\t${wrong}`], "Surgery\tS$5,000", "S$5,000");
@@ -98,6 +107,10 @@ for (const [column, wrong, right] of [["Waiting period", "12 instalments", "3 mo
 // "Not covered" on the line above is another benefit's.
 for (const above of [["Cosmetic surgery is not covered"], ["Cosmetic surgery\tNot covered"], ["War and riot are not covered", ""], ["If you were drunk we will not pay"], ["Loss of cash is never paid"]])
   carries(`below: ${above[0]}`, [...above, "S$5,000 for other surgery"], "S$5,000 for other surgery", "S$5,000");
+// "We do not pay" that wraps wants the sum on the next line.
+for (const above of ["We do not pay", "We will not pay you", "We won't pay for", "Call us first. We do not cover the"]) expect(`not paid, wrapped: ${above}`, [above, "S$5,000 for surgery overseas."], "S$5,000 for surgery", "S$5,000", null);
+for (const title of ["What we do not pay", "If you were drunk we do not pay"]) carries(`below: ${title}`, [title, "S$5,000 for other surgery"], "S$5,000 for other surgery", "S$5,000");
+carries("not paid unless, wrapped", ["We will not pay", "S$5,000 for surgery unless a doctor refers you."], "S$5,000 for surgery", "S$5,000", "S$5,000 for surgery unless a doctor refers you");
 // A mark is answered only by the notes of its own table, and only by one.
 const MARKED = ["Benefit\tLimit", "Surgery*\tS$5,000", "Dental\tS$300"];
 carries("its own note", [...MARKED, "", "Notes", "* Only at panel hospitals", "** Per visit"], "Surgery*\tS$5,000", "S$5,000", "Only at panel hospitals");

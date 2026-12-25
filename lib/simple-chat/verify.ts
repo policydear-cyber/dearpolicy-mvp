@@ -2517,8 +2517,14 @@ function figurePlace(pageText: string, found: Found, value: number): { start: nu
  * PR 1540). */
 function ownHeads(above: string[], width: number): string[] {
   for (const l of above.reverse()) {
+    // "Section B" and "Hospital benefits" stand inside the table (PART_TITLE), and its waiting period still holds (Critic).
+    if (PART_TITLE.test(l.trim())) continue;
     if (!l.includes("\t")) return [];
-    const h = l.split("\t").map((c) => c.trim()), named = h.slice(1).every((c) => !SAID_VALUE_CELL.test(c));
+    const h = l.split("\t").map((c) => c.trim());
+    // A row told in words is a row: "Dental | As charged | No deductible" is no heading for the "90 days" under it. Where its
+    // first line is not known, neither is its table (Critic).
+    if (h.slice(1).some((c) => WORDS_VALUE.test(c) || NO_COVER_CELL.test(c) || /\d\s?%|\d[\s-]*(?:hour|day|night|week|month|year)|^(?:see|refer|after|subject|if|only|not?|payable|paid)\b(?!\s*\.?\s*of\b)/i.test(c))) continue;
+    const named = h.slice(1).every((c) => !SAID_VALUE_CELL.test(c));
     if (named && h.length === width && width > 2) return h;
     if (named && h.slice(1).some(Boolean) && !h.slice(1).some((c) => WORDS_VALUE.test(c) || NO_COVER_CELL.test(c))) return [];
   }
@@ -2527,9 +2533,12 @@ function ownHeads(above: string[], width: number): string[] {
 /** Whether a cell is what its heading names: a length under "Waiting period", a share or a sum under "Co-pay", a count under
  * "Maximum days". "12 instalments" or "5% discount" there belongs to a row of something else. */
 function fitsTerm(head: string, cell: string): boolean {
-  const more = String.raw`(?:\s*[(,;+/].*|\s+(?:of|per|each|every|an?|or|and|plus|for|from|after|up|min|max|minimum|maximum|subject|on|in|if|with|whichever)\b.*)?$`;
-  if (/\b(?:waiting|deferred|deferment|survival)\b/i.test(head)) return /\d\s*\)?\s*-?\s*(?:hours?|hrs?|days?|weeks?|months?|mths?|years?|yrs?)\b/i.test(cell) || (/\b(?:days|weeks|months|years)\b/i.test(head) && /^\d+$/.test(cell));
-  if (/^\W*(?:max|number|no)/i.test(head)) return new RegExp(String.raw`^(?:up\s+to\s+)?\d[\d,]*(?:\s+(?:days?|nights?|weeks?|months?|visits?|claims?))?` + more, "i").test(cell);
+  const more = String.raw`(?:\s*[(,;+/].*|\s+(?:of|per|each|every|an?|or|and|plus|for|from|after|up|min|max|minimum|maximum|subject|on|in|if|with|whichever|any|all)\b.*)?$`;
+  const KIND = String.raw`(?:(?:consecutive|successive|continuous|calendar|working|business|full|whole|complete|policy)\s+)*`;
+  if (/\b(?:waiting|deferred|deferment|survival)\b/i.test(head)) return new RegExp(String.raw`\d(?:st|nd|rd|th)?\s*\)?\s*-?\s*${KIND}(?:hours?|hrs?|days?|nights?|weeks?|months?|mths?|years?|yrs?)\b`, "i").test(cell) || (/\b(?:days|weeks|months|years)\b/i.test(head) && /^\d+$/.test(cell));
+  if (/^\W*(?:max|number|no)/i.test(head)) return new RegExp(String.raw`^(?:up\s+to\s+)?\d[\d,]*(?:\s+${KIND}(?:days?|nights?|weeks?|months?|visits?|claims?|sessions?|treatments?|consultations?|trips?|times))?` + more, "i").test(cell);
+  // A share or a sum in words not thought of is still the co-pay ("S$50 excess", "10% above S$5,000"): dropping it is worse.
+  if (/(?:\$|RM|\u00a3|\u20ac|\b[A-Z]{3})\s?\d|\d\s*(?:%|per\s?cent)/.test(cell) && !/\b(?:discount|rebate|refund|loading|bonus|instal?ments?|premiums?|due|cash\s?back|increase|interest)\b/i.test(cell)) return true;
   return new RegExp(String.raw`^(?:(?:up\s+to|first|minimum|maximum|min\.?|max\.?)\s+)?(?:[A-Z]{0,3}\$|RM|[A-Z]{3}|\u00a3|\u20ac)?\s?\d[\d,]*(?:\.\d+)?\s*%?` + more, "i").test(cell);
 }
 /** A line that opens a note: "* Panel clinics only", "(1) Per policy year". */
@@ -2560,6 +2569,8 @@ const SENTENCE_STOP = String.raw`(?:[;!?]|(?<!\b(?:Drs?|Mrs?|Ms|Mdm|Prof|St|e\.g
  * cell, a cell of words beside it, its own sentence, or the footnote its row points to, word for word (chat loop probe, 25
  * Dec). A quote cut short hid them. */
 function unsaidTerms(pageText: string, found: Found, value: number, said: string): string[] {
+  // From a column that names a term, "Excess" too, which is no term word by itself (Critic).
+  const columns = new Set<string>();
   const place = figurePlace(pageText, found, value);
   if (!place) return [];
   const { line, at, end } = place, terms: string[] = [], tidy = (t: string) => t.replace(/\s+/g, " ").replace(/^[\s,;:.\u2013\u2014-]+|[\s,;:\u2013\u2014-]+$/g, "").trim();
@@ -2580,7 +2591,7 @@ function unsaidTerms(pageText: string, found: Found, value: number, said: string
       // Beside several sums, words under a heading of their own hold for the row ("Plan A | Plan B | Waiting period"); under a
       // heading printed twice, or none, they are the sum's just before them ("Plan A | Co-pay | Plan B | Co-pay").
       if (several && (!head || heads.filter((h) => h === head).length > 1) && (i < own || cells.some((_, k) => k > own && k < i && isSum(k)))) continue;
-      if (termColumn && /\d/.test(cell) && fitsTerm(head, cell.trim())) terms.push(`${head}: ${tidy(cell)}`);
+      if (termColumn && /\d/.test(cell) && fitsTerm(head, cell.trim())) { const t = `${head}: ${tidy(cell)}`; terms.push(t); columns.add(t); }
       else if (!/^\W*(?:[A-Z]{0,3}\$|RM|[A-Z]{3})?\s?\d/.test(cell.trim()) && !WORDS_VALUE.test(cell.trim()) && !moneyFiguresIn(cell).length) terms.push(tidy(cell));
     }
   } else {
@@ -2602,11 +2613,14 @@ function unsaidTerms(pageText: string, found: Found, value: number, said: string
     if (note) terms.push(tidy(note));
   }
   // "Up to S$2,000" is said by the amount itself.
-  return terms.filter((t) => t && TERM_WORD.test(t.replace(/\b(?:up\s+to|(?:a\s+)?max(?:imum)?(?:\s+of)?|not\s+(?:exceeding|more\s+than)|limited\s+to)\s+(?=(?:[A-Z]{0,3}\$|RM|[A-Z]{3})\s?\d|\d{1,3},\d{3})/gi, " ")) && !saysTerm(said, t));
+  return terms.filter((t) => t && (columns.has(t) || TERM_WORD.test(t.replace(/\b(?:up\s+to|(?:a\s+)?max(?:imum)?(?:\s+of)?|not\s+(?:exceeding|more\s+than)|limited\s+to)\s+(?=(?:[A-Z]{0,3}\$|RM|[A-Z]{3})\s?\d|\d{1,3},\d{3})/gi, " "))) && !saysTerm(said, t));
 }
 /** "We do not pay S$5,000 for surgery overseas": a sum said not to be paid is no benefit. "Not more than" is a limit. Read on
  * the sum's own line: "Cosmetic surgery is not covered" on the line above says nothing of it. */
 const NOT_PAID_BEFORE = /(?:\bnot|\bnever|n['\u2019]t)\s+(?:be\s+)?(?:pay|paid|cover(?:ed)?|payable|reimburse[d]?)\s+(?:(?:you|for|the|a|sum|of|benefit|insured)\s+)*(?:[A-Z]{0,3}\$|RM|[A-Z]{3})?\s*$/i;
+/** "We do not pay" at the end of a line wants the sum on the next; "is not covered", or "if you were drunk we will not pay", is
+ * finished, and says nothing of the line under it (Critic). */
+const PAY_NOT_WRAPS = /(?:^|[.;!?]\s+)(?!(?:[^.;!?]*\s)?(?:if|when|where|while|unless|once|after|before|what|which|that)\b)[^.;!?]*\bwe\s+(?:(?:do|will|shall|can)\s?not|(?:do|wo|sha|ca)n['\u2019]t|(?:will\s+)?never)\s+(?:pay|cover|reimburse)(?:\s+(?:you|for|the|a|sum|of|benefit))*\s*$/i;
 function plainAmount(st: ModelStatement, found: Found, household: Household): AmountCheck {
   const doc = household.documents[found.docIndex];
   const raw = (st.amount ?? "").trim();
@@ -2636,7 +2650,8 @@ function plainAmount(st: ModelStatement, found: Found, household: Household): Am
   }
   {
     const pageText = doc.pages.find((p) => p.page === found.page)?.text ?? "", place = figurePlace(pageText, found, value);
-    if (place && NOT_PAID_BEFORE.test(place.line.slice(0, place.at).split("\t").at(-1)!.replace(/\s+/g, " ")) && !/^[^.;]{0,200}\b(?:unless|until|except|more\s+than\s+once)\b/i.test(pageText.slice(place.start + place.end))) return { ok: false, why: "the page says the figure is not paid" };
+    const wraps = !!place && /^\W*(?:[A-Z]{0,3}\$|RM|[A-Z]{3})?\s*$/i.test(place.line.slice(0, place.at)) && PAY_NOT_WRAPS.test(pageText.slice(0, place.start).replace(/\n$/, "").split("\n").at(-1)!);
+    if (place && (wraps || NOT_PAID_BEFORE.test(place.line.slice(0, place.at).split("\t").at(-1)!.replace(/\s+/g, " "))) && !/^[^.;]{0,200}\b(?:unless|until|except|more\s+than\s+once)\b/i.test(pageText.slice(place.start + place.end))) return { ok: false, why: "the page says the figure is not paid" };
   }
   // Only a figure printed with its currency sign counts: a percentage, a count, a plan number or a code never does. A page
   // that declares one currency for all its figures (a policy schedule) gives that currency to a figure written as an amount.
