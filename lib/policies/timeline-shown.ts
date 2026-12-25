@@ -15,3 +15,11 @@ export function timelineWorthDrawing(policies: readonly Pick<LifePolicy, "endsOn
 export function timelineHow(openBarDrawn: boolean, agesShown: boolean): string {
   return [openBarDrawn ? "A dashed bar has no end printed." : "", agesShown ? "Ages along the bottom." : ""].filter(Boolean).join(" ");
 }
+
+/** A policy's printed end in words, under its name in the timeline and on its card (the page's endWords, for a policy
+ * with a printed end). Cover that has not started says its first day too, so "Until 24 Jan 2027" is not read as cover
+ * running today (TE2 round 149 #3). */
+export function datedCoverWords(p: LifePolicy): string {
+  const span = p.startsText ? `From ${p.startsText} until ${p.endsText}` : `Until ${p.endsText}`;
+  return `${span}${p.endAge != null ? ` (age ${p.endAge})` : ""}${p.state === "renewed" ? ", from the renewal receipt" : p.renewalOnFile ? `, renewal on file to ${p.renewalOnFile.untilText}` : ""}`;
+}

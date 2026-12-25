@@ -15,6 +15,6 @@ t(() => assert.equal(eachPaymentPeriod({ total: 1200, annual: 1200 }), null, "ye
 t(() => assert.equal(eachPaymentPeriod({ total: 0, annual: 0 }), null));
 t(() => assert.equal(eachPaymentPeriod({ total: 37, annual: 998.4 }), null, "figures that do not divide into a period"));
 const page = readFileSync("app/records/page.tsx", "utf8");
-t(() => assert.match(page, /eachPaymentPeriod\(item\)\?<><strong>\{rowMoney\(item,item\.total,item\.annual\)\(item\.total\)\}<small> \{eachPaymentPeriod\(item\)\}<\/small><\/strong><span>\{rowMoney\(item,item\.total,item\.annual\)\(item\.annual\)\} \/ year<\/span><\/>/));
+t(() => assert.match(page, /eachPaymentPeriod\(item\)\?<><strong>\{rowMoney\(item,money\)\(item\.total\)\}<small> \{eachPaymentPeriod\(item\)\}<\/small><\/strong><span>\{rowMoney\(item,money\)\(item\.annual\)\} \/ year<\/span><\/>/));
 t(() => assert.ok(page.includes("Premiums not paid monthly are spread over 12 months in the monthly total.")));
 console.log(`premium each payment: ${passed} passed`);

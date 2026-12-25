@@ -4,6 +4,7 @@ import Link from "next/link";
 import { customerMessage } from "@/components/customer-text";
 import { sgDate } from "@/components/format-date";
 import { send } from "@/components/customer-fetch";
+import { useSending } from "@/components/use-sending";
 
 type Member = { householdId: string; userId: string; role: "owner" | "member"; createdAt: string; email?: string | null; isSelf?: boolean };
 type Invitation = { id: string; householdId: string; email: string; role: "owner" | "member"; invitedBy: string; createdAt: string; expiresAt: string };
@@ -34,6 +35,7 @@ export function HouseholdAccess() {
   const [inviteFor, setInviteFor] = useState<{ email: string; expiresAt: string | null } | null>(null);
   const [copied, setCopied] = useState<"" | "copied" | "failed">("");
   const [inviteError, setInviteError] = useState("");
+  const [sending, once] = useSending();
 
   async function refresh() {
     const householdRes = await fetch("/api/household").then((r) => r.json()).catch(() => ({}));
@@ -99,6 +101,10 @@ export function HouseholdAccess() {
 
   async function createInvitation(event: FormEvent) {
     event.preventDefault();
+    await once("invite", () => createInvitationOnce());
+  }
+
+  async function createInvitationOnce() {
     setInviteError("");
     setInviteLink(null); setInviteFor(null); setCopied("");
     const response = await send("/api/household/invitations", {
@@ -108,7 +114,9 @@ export function HouseholdAccess() {
       body: JSON.stringify({ email: inviteEmail.trim(), role: "member" }),
     });
     const payload = await response.json().catch(() => ({}));
-    if (!response.ok) return setInviteError(customerMessage(payload.error, "Could not create this invitation. Please try again in a moment."));
+    // An answer with no link in it (an empty answer) is not an invitation: showing ".../invite?token=undefined" would
+    // hand the owner a link that opens nothing.
+    if (!response.ok || typeof payload.token !== "string" || !payload.token) return setInviteError(customerMessage(payload.error, "Could not create this invitation. Please try again in a moment."));
     // createInvitation() only ever returns the plaintext token once -- it
     // is never retrievable again after this response, so the link is
     // shown here for the owner to copy and send themselves (there is no
@@ -198,7 +206,7 @@ export function HouseholdAccess() {
           <div className="section-heading"><div><h2>Invite someone to sign in</h2><p>They join as a member: they see everything and can use Ask DearPolicy, and you stay the owner.</p></div></div>
           <form onSubmit={createInvitation} className="profile-add-grid">
             <div className="field"><label htmlFor="hh-invite-email">Email</label><input id="hh-invite-email" type="email" value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} placeholder="name@example.com" required /></div>
-            <button className="button primary" type="submit" disabled={!inviteEmail.trim()}>Create invitation link</button>
+            <button className="button primary" type="submit" disabled={!inviteEmail.trim()} aria-busy={sending.has("invite") || undefined}>{sending.has("invite") ? "Creating link\u2026" : "Create invitation link"}</button>
           </form>
           {inviteError && <div className="upload-status error" role="alert" data-testid="invite-error">{inviteError}</div>}
           {inviteLink && (

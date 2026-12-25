@@ -56,6 +56,8 @@ export function namesWithStarts(names: ReadonlyMap<string, string> | undefined, 
 /** The roles whose printed start dates the cover itself: a schedule or certificate. A wording, summary, notice or receipt
  * prints dates of its own (Critic on PR 1136, LOW), so it never makes a cover not yet started. */
 const DATING_ROLES: ReadonlySet<string> = new Set(["personal_schedule", "schedule", "certificate"]);
+/** The roles that add to a policy from their own date: an endorsement, or a rider issued as its own paper. */
+const AMENDING_ROLES: ReadonlySet<string> = new Set(["endorsement", "rider"]);
 export type StartDocument = { id: string; document_role: string | null; effective_date: string | null; policy_number: string | null };
 const numberKey = (n: string | null) => (n ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
 
@@ -72,9 +74,15 @@ export function datedStarts(docs: StartDocument[], others: StartDocument[], toda
     // on the endorsement is what it adds from that date ("adds a Critical Illness Rider with effect from 01/01/2027":
     // TE2 round 148 saw it "Covered" a week early). The policy's own covers stay tied to the started schedule too, so
     // they stay "Covered"; with no such schedule on file the endorsement may restate cover in force, and says nothing.
-    const amendsStarted = d.document_role === "endorsement" && !!key && (dayOf(d.effective_date) ?? -Infinity) > today
-      && others.some((o) => o.id !== d.id && numberKey(o.policy_number) === key && DATING_ROLES.has(o.document_role ?? "") && (dayOf(o.effective_date) ?? Infinity) <= today);
-    out.set(d.id, amendsStarted || (DATING_ROLES.has(d.document_role ?? "") && !startedSibling) ? d.effective_date : null);
+    // A paper stored as a separate rider is the same (TE2 on #1404). Where the schedule itself has yet to start, what the
+    // endorsement adds starts no sooner than the policy: the later of the two dates (Critic on #1404).
+    const base = !AMENDING_ROLES.has(d.document_role ?? "") || !key || (dayOf(d.effective_date) ?? -Infinity) <= today ? []
+      : others.filter((o) => o.id !== d.id && numberKey(o.policy_number) === key && DATING_ROLES.has(o.document_role ?? ""));
+    const baseDays = base.map((o) => dayOf(o.effective_date));
+    const amends = base.length > 0 && baseDays.every((x) => x != null);
+    const earliestBase = amends ? base.reduce((a, o) => (dayOf(o.effective_date)! < dayOf(a.effective_date)! ? o : a)) : null;
+    const amendedFrom = amends ? (dayOf(earliestBase!.effective_date)! > dayOf(d.effective_date)! ? earliestBase!.effective_date : d.effective_date) : null;
+    out.set(d.id, amends ? amendedFrom : DATING_ROLES.has(d.document_role ?? "") && !startedSibling ? d.effective_date : null);
   }
   return out;
 }
