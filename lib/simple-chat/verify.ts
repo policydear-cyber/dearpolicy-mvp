@@ -3111,21 +3111,41 @@ const CARE_SAID = /\b(?:a\s*&\s*e|er|emergency|hospital|clinic|polyclinic|doctor
  * with a bill or a visit of their own. A name said in passing ("I took Leo to school", "Leo's teacher called me", "Leo
  * drove me to A&E", "Is Leo covered for dental?") does not (Test engineer, PR 1434: each put the asker's own bill on Leo's
  * card). `own` is a message with the bill in it; in another, a bill of theirs with its own figure is a different bill. */
+/** The parts of a message that tell what happened: never a question, an "if", or talk of a plan, a cover or a limit ("If Leo is
+ * admitted to hospital", "Has Leo got hospital cover?", "Leo has a hospital plan"; review of PR 1449). */
+const toldParts = (text: string) => text.split(/[.!?;,:\n]+|\b(?:then|but|because|since|that|after|before|while|so)\b|\band\s+(?=(?:I|we)\b)/i)
+  .filter((said) => !/^\s*(?:(?:and|or|ok|okay|thanks)\s+)*(?:if|what|how|who|which|why|has|have|is|are|does|do|did|would|will|can|could|should|suppose|imagine|say)\b|\b(?:if|whether|plans?|cover(?:s|ed|age)?|polic(?:y|ies)|limits?|benefits?|insur\w+)\b/i.test(said));
 function patientIn(text: string, who: string, own: boolean): boolean {
   const re = (source: string) => new RegExp(source, "i");
-  return text.split(/[.!?;,\n]+|\bthen\b|\bbut\b|\band\s+(?=(?:I|we)\b)/i).some((said) =>
-    (re(String.raw`\b(?:took|take|taking|rushed|brought|bring|bringing|carried|sent)\s+${who}\b(?!['’]s)`).test(said) && (CARE_SAID.test(said) || own))
+  return toldParts(text).some((said) =>
+    (re(String.raw`\b(?:took|take|taking|rushed|drove|brought|bring|bringing|carried|sent)\s+${who}\b(?!['’]s)`).test(said) && (CARE_SAID.test(said) || own))
       && !/\b(?:school|class|work|home|park|airport)\b/i.test(said)
     || re(String.raw`\bfor\s+${who}\b(?!['’]s\s+(?!(?:[\w&-]+\s+){0,3}(?:bill|visit|treatment)\b))`).test(said) && (own || CARE_SAID.test(said))
     || (own || !/\$\s*\d|\d\s*(?:dollars?|sgd)\b/i.test(text)) && re(String.raw`\b${who}['’]s\s+(?:[\w&-]+\s+){0,3}(?:bill|visit|appointment|treatment|fever|fall|accident|injury|surgery|operation|stitches)\b`).test(said)
-    || !/\bme\b/i.test(said) && (re(String.raw`\b${who}\s+(?:\w+\s+){0,2}(?:fell|slipped|tripped|twisted|broke|cut|burn(?:t|ed)|sprained|fractured|swallowed|vomited|fainted|choked|hurt|injured)\b`).test(said)
-      || re(String.raw`\b${who}\s+(?:\w+\s+)?(?:had|has|got|was|is|went|needed|needs|felt)\b`).test(said) && CARE_SAID.test(said) && !/\b(?:covered|insured)\b/i.test(said)));
+    || !/\bme\b/i.test(said) && (re(String.raw`\b${who}\s+(?:\w+\s+){0,2}(?:fell|slipped|tripped|twisted|broke|cut|burn(?:t|ed)|sprained|fractured|swallowed|vomited|fainted|collapsed|choked|choking|bleeding|hurt|injured|(?:got|was)\s+(?:hit|knocked|bitten|stung|scalded))\b`).test(said)
+      || re(String.raw`\b${who}\s+(?:\w+\s+)?(?:had|has|got|was|is|went|needed|needs|felt)\b`).test(said) && CARE_SAID.test(said)));
 }
-/** Whether a message says the one writing it was the patient: "I went to A&E", "I hurt my back", "Leo drove me to A&E". */
-const SELF_PATIENT = /\bmyself\b|\bI\s+(?:(?:just|also|then|only)\s+)?(?:fell|slipped|tripped|twisted|hurt|cut|burn(?:t|ed)|broke|sprained|fractured|fainted|was\s+(?:sick|ill|unwell|warded|admitted|hurt|injured|at\s+A\s*&\s*E)|felt\s+(?:sick|ill|unwell)|went\s+to\s+(?:the\s+)?(?:A\s*&\s*E|hospital|emergency|doctor|clinic|dentist)(?!\s+with\s+(?!a\b|an\b|the\b|severe\b)))\b|\b(?:drove|took|brought|rushed|sent)\s+me\b|\bwith\s+me\s+to\b|\bone\s+who\s+went\b/i;
-/** The same, with "I had", "I caught" and an illness or care in that part of the sentence ("I had chest pain"), or "my own". */
-const selfPatient = (text: string) => SELF_PATIENT.test(text) || text.split(/[.!?;,\n]+|\bthen\b|\bbut\b|\bafter\b/i).some((said) =>
-  /\bI\s+(?:(?:just|also|then|only|still)\s+)?(?:had|have|got|caught|felt|was|needed)\b(?!\s+(?:to\b|with\b))/i.test(said) && CARE_SAID.test(said) && !/\bbill(?:ed)?\b|\bvisit\b/i.test(said) || /\bmy\s+own\b/i.test(said) && CARE_SAID.test(said));
+/** Whether a message says the one writing it was the patient: hurt, ill or taken to care ("I hurt my back", "I had chest pain",
+ * "my own fever", "Leo drove me to A&E"). `other` is a pattern for anyone else: "I felt terrible, Leo was ill" is not it. */
+const SELF_HURT = /\bmyself\b|\bI\s+(?:(?:just|also|then|only)\s+)?(?:fell|slipped|tripped|twisted|hurt|cut|burn(?:t|ed)|broke|sprained|fractured|fainted|(?:was|felt)\s+(?:sick|ill|unwell)(?!\s+(?:about|with\s+worry))|was\s+(?:warded|admitted|hurt|injured))\b|\b(?:drove|took|brought|rushed|sent)\s+me\b|\bwith\s+me\s+to\b|\bone\s+who\s+went\b/i;
+const ILLNESS_SAID = /\b(?:sick(?!\s+(?:about|with\s+worry))|ill|unwell|injur\w*|fever|temperature|flu|cough\w*|rash|asthma|attack|seizure|allerg\w*|pain|infection|vomit\w*|diarrh\w*|warded|admitted|accident|surgery|operation|stitches)\b/i;
+/** Being at A&E or a hospital, which a parent is with a child: it says who the patient was only where nobody else is. */
+const SELF_AT_CARE = /\bI\s+(?:(?:just|also|then|only)\s+)?(?:went\s+to|was\s+(?:at|in))\s+(?:the\s+)?(?:A\s*&\s*E|hospital|emergency|doctor|clinic|dentist)/i;
+/** "Leo and I went to A&E", "I was at A&E with Leo": either may have been the patient. */
+const wentTogether = (text: string, other: string) => CARE_SAID.test(text) && new RegExp(String.raw`\b(?:I|we)\b[^.!?]*\bwith\s+${other}\b(?!\s+(?:by|beside|helping|driving)\b)|\b${other}\s+and\s+I\b|\bI\s+and\s+${other}\b`, "i").test(text);
+/** "My son has dengue": no list of illnesses ends, so anything someone else "has", "had" or "caught" leaves the asker's own
+ * card without a bill, unless the asker says they were the patient. */
+const mayBePatient = (text: string, other: string) => toldParts(text).some((said) => new RegExp(String.raw`\b${other}\s+(?:just\s+|also\s+|still\s+)?(?:has|had|got|caught)\b(?!\s+(?:to|me)\b)`, "i").test(said));
+function selfPatient(text: string, other: string): boolean {
+  const named = new RegExp(String.raw`\b${other}\b`, "i");
+  const told = toldParts(text);
+  if (told.some((said) => SELF_HURT.test(said) || /\bmy\s+own\b/i.test(said) && CARE_SAID.test(said))) return true;
+  if (told.some((said) => {
+    const at = said.search(ILLNESS_SAID), name = said.search(named);
+    return /\bI\s+(?:(?:just|also|then|only|still)\s+)?(?:had|have|got|caught|felt|was|needed)\b(?!\s+(?:to\b|with\b|worried\b))/i.test(said) && at >= 0 && (name < 0 || name > at) && !/\bbill(?:ed)?\b|\bvisit\b/i.test(said);
+  })) return true;
+  return SELF_AT_CARE.test(text) && !patientIn(text, other, true) && !wentTogether(text, other);
+}
 const namePattern = (name: string) => (name.trim().split(/\s+/)[0] ?? "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 type BillSaid = { q: string; value: number; currency: string; raw: string };
 function billGiven(bill: number, written: string[], rowLabel: string, person: string | null, household: Household): BillSaid | null {
@@ -3194,16 +3214,17 @@ function latestBill(written: string[], rowLabel: string, person: string | null, 
       // Whose bill it is where it is not said: the patient's. "I went to A&E", "Leo drove me to A&E" and "my bill" say it was
       // the asker; "Leo broke his arm", "I took my son to A&E" say it was him. A member's own login sees no relationships and
       // does not say which member asks, nor that they are on file at all, so "my" is nobody's there unless one person is on file.
-      const upTo = q.slice(0, end), older = written.slice(turn + 1);
-      const mineSaid = MY_BILL.test(part) || selfPatient(upTo);
+      const upTo = q.slice(0, end), rest = q.slice(end), older = written.slice(turn + 1);
       const asker = rel === "self" || (!rel && household.members.length === 1);
       const others = [...household.members.filter((m) => m.name !== person && namePattern(m.name)).map((m) => namePattern(m.name)), String.raw`(?:my|our)\s+(?:\w+\s+)?${KIN}`, "he", "she"];
       const kinFits = Object.entries(RELATIVE_FITS).find(([k]) => k === (rel ?? "").toLowerCase())?.[1].source.replace(/^\^|\$$/g, "");
       const theirs = `(?:${[...(namePattern(person ?? "") ? [namePattern(person ?? "")] : []), ...(kinFits ? [String.raw`(?:my|our)\s+(?:\w+\s+)?${kinFits}`] : [])].join("|") || "(?!)"})`;
       const anyOther = `(?:${others.join("|")})`;
+      const everyoneElse = asker ? anyOther : `(?:${[theirs, anyOther].join("|")})`;
+      const mineSaid = MY_BILL.test(part) || selfPatient(q, everyoneElse);
       if (!asker && mineSaid) continue;
-      if (!asker && /\b(?:I|me|we|us)\b/.test(part) && !patientIn(upTo, theirs, true) && !older.some((t) => patientIn(t, theirs, false) && !selfPatient(t))) continue;
-      if (asker && !mineSaid && (patientIn(upTo, anyOther, true) || older.some((t) => patientIn(t, anyOther, false) && !selfPatient(t)))) continue;
+      if (!asker && /\b(?:I|me|we|us)\b/.test(part) && !patientIn(upTo, theirs, true) && !patientIn(rest, theirs, false) && !older.some((t) => patientIn(t, theirs, false) && !selfPatient(t, everyoneElse))) continue;
+      if (asker && !mineSaid && (wentTogether(q, anyOther) || [q, ...older].some((t) => mayBePatient(t, anyOther) && !selfPatient(t, anyOther)) || patientIn(upTo, anyOther, true) || patientIn(rest, anyOther, false) || older.some((t) => patientIn(t, anyOther, false) && !selfPatient(t, anyOther)))) continue;
       if (!mineSaid && anotherBefore(sentence.before && q.slice(0, from).trim() ? `${q.slice(0, from)} ${sentence.before.replace(/\bI\b/g, " ")}` : q.slice(0, at), person, household)) continue;
       if (!/\b(?:I|me|my|we|our)\b/i.test(q.slice(0, at))) {
         const about = written.slice(turn + 1).find((o) => /\b(?:I|me)\b/.test(o) || anotherBefore(o, person, household));
