@@ -99,20 +99,25 @@ export function generationOf(name: string | null | undefined): { mark: string; w
 }
 
 /** What a person can be to the one named after "of": "Child of Mei Tan" is not Mei Tan (closed list). */
-const RELATION = String.raw`(?:(?:new[-\s]?born|infant|baby)(?:\s+(?:girl|boy|son|daughter|child))?|(?:step|grand|unborn\s+)?(?:child(?:ren)?|sons?|daughters?)|spouse|wife|husband|(?:domestic\s+)?partner|depend[ae]nts?|parents?|mother|father|brother|sister|siblings?|family|(?:domestic\s+|foreign\s+)?(?:helper|worker|maid)|driver|nanny|employees?|staff)`;
+const RELATION = String.raw`(?:(?:new[-\s]?born|infant|baby)(?:\s+(?:girl|boy|son|daughter|child))?|(?:step|grand|unborn\s+)?(?:child(?:ren)?|sons?(?![-\s]in[-\s]law)|daughters?(?![-\s]in[-\s]law))|spouse|wife|husband|(?:domestic\s+)?partner|depend[ae]nts?|(?:parents?|mother|father|brother|sister|son|daughter)(?:[-\s]in[-\s]law)?|siblings?|nephew|niece|cousin|grand(?:father|mother|parents?)|fianc(?:\u00e9|e)e?|(?:legal\s+)?guardian|nominee|beneficiar(?:y|ies)|estate|family|(?:domestic\s+|foreign\s+)?(?:helper|worker|maid)|driver|nanny|employees?|staff)`;
 /** From here on the printing names someone else: "wife of ...", "B/O ..." (baby of), "c/o ...", "employed by ...". */
 const SOMEONE_ELSE = new RegExp(String.raw`(?<![\p{L}\p{M}])(?:(?:the\s+)?${RELATION}\s+of|[bc]\s*\/\s*o|care\s+of|employed\s+by)(?![\p{L}\p{M}])`, "iu");
 /** "Mei Tan's child": the person is only known through the one named. */
 const THEIRS = new RegExp(String.raw`^.*\p{L}['\u2019]s?\s+${RELATION}(?![\p{L}\p{M}])`, "iu");
 /** A hospital's name for a child not named yet, "Baby Girl Mei Tan" after the mother; with a colon it is a label. */
 const UNNAMED_CHILD = /^\s*(?:new[-\s]?born|infant|baby)(?:\s+(?:girl|boy|son|daughter))?\s+(?=\p{L})/iu;
-/** A company carrying a person's name: a legal form at the end of the one name printed, none of it set off. */
-const COMPANY = /^[^,(/\u2013\u2014-]*\s(?:pte\.?\s*ltd|pty\.?\s*ltd|ltd|limited|llp|llc|inc|incorporated|plc|sdn\.?\s*bhd|bhd|corp|corporation)\.?\s*$/iu;
+/** A company or a trust carrying a person's name: a legal form, "Trading" or "Trust" at the end of the one name printed,
+ * none of it set off. */
+const COMPANY = /^(?:[^,(/\u2013\u2014-]|(?<=\p{L})-(?=\p{L}))*\s(?:pte\.?\s*ltd|pty\.?\s*ltd|ltd|limited|llp|llc|inc|incorporated|plc|sdn\.?\s*bhd|bhd|corp|corporation|trading|enterprises?|holdings|trust)\.?\s*$/iu;
+/** What stands before the name is a label for it: "Child of policyholder - Tom Tan", "Employee of Acme Ltd: Ben Tan". */
+const LABELLED = new RegExp(String.raw`^\s*(?:the\s+)?${RELATION}\s+of\s[^:\u2013\u2014]*?(?::|\s[-\u2013\u2014])\s*(?=\p{L})`, "iu");
 
 /** The part of a printed name that is the insured person's own name: "Ada Tan, wife of Ben Tan" is Ada Tan. Empty when the
  * printing names them only through somebody else ("Child of Ben Tan", "B/O Ada Tan", "Ada Tan's helper") or is a company
  * ("Ben Tan Pte Ltd"): that cover is not Ben Tan's, however much of his name is in it. */
 export function ownNamePart(printed: string): string {
+  const labelled = printed.replace(LABELLED, "");
+  if (labelled !== printed) return ownNamePart(labelled);
   if (COMPANY.test(printed)) return "";
   const else_ = SOMEONE_ELSE.exec(printed);
   const own = (else_ ? printed.slice(0, else_.index) : printed).replace(THEIRS, " ");

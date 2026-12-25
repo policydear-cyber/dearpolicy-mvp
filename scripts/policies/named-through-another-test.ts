@@ -16,7 +16,7 @@ const MEI: P = ["Tan Mei Ling", "Mei Ling"], JOHN: P = ["John Smith", "John"], M
 check("N1 somebody's child, spouse or helper is not that somebody", () => {
   for (const printed of ["Child of Tan Mei Ling", "B/O TAN MEI LING", "B / O Tan Mei Ling", "Baby of Tan Mei Ling", "Baby Boy of Tan Mei Ling", "Newborn of Tan Mei Ling", "New-born son of Tan Mei Ling",
     "Baby Girl Tan Mei Ling", "Infant Tan Mei Ling", "Tan Mei Ling's child", "Tan Mei Ling\u2019s newborn son", "Spouse of Tan Mei Ling", "Dependants of Tan Mei Ling", "Helper of Tan Mei Ling", "The domestic helper of Tan Mei Ling",
-    "Employees of Tan Mei Ling", "Maid employed by Tan Mei Ling"]) {
+    "Employees of Tan Mei Ling", "Estate of Tan Mei Ling", "Beneficiary of Tan Mei Ling", "Nominee of Tan Mei Ling", "Legal guardian of Tan Mei Ling", "Fianc\u00e9e of Tan Mei Ling", "Daughter-in-law of Tan Mei Ling", "Nephew of Tan Mei Ling", "Maid employed by Tan Mei Ling"]) {
     assert.equal(who(printed, MEI), null, printed);
     assert.equal(familyNameCandidates(printed, people([MEI])).members.length, 0, printed);
   }
@@ -27,6 +27,8 @@ check("N2 the person named first is the insured; the one after \"of\" is not", (
   assert.equal(who("John Smith (Husband of Mary Smith)", JOHN, MARY), "John Smith:partial");
   assert.equal(who("Mary Smith c/o John Smith", JOHN, MARY), "Mary Smith:partial");
   assert.equal(who("Tom Smith (Child of John Smith)", JOHN, MARY), null);
+  for (const printed of ["Employee of Acme Ltd: John Smith", "Child of policyholder - John Smith", "Spouse of Mary Smith: John Smith"]) assert.equal(who(printed, JOHN, MARY), "John Smith:partial", printed);
+  assert.equal(who("Child of John Smith: Tom Smith", JOHN), null);
   assert.equal(who("Tom Smith Jr, son of John Smith", JOHN), null);
 });
 check("N3 a father's name after bin, binti, s/o or a/l does not make the insured the father", () => {
@@ -46,6 +48,8 @@ check("N4 the person whose own name it is still matches", () => {
 });
 check("N5 a company with a person's name is not the person", () => {
   for (const printed of ["John Smith Pte Ltd", "JOHN SMITH PTE. LTD.", "Smith John Limited", "John Smith Sdn Bhd", "John Smith Inc", "John Smith LLC"]) assert.equal(who(printed, JOHN), null, printed);
+  for (const printed of ["John Smith Trading", "John Smith Family Trust"]) assert.equal(who(printed, JOHN), null, printed);
+  assert.equal(who("Mary-Ann Lee Pte Ltd", ["Mary-Ann Lee", "Mary"]), null);
   assert.equal(who("Mei Ling Ltd", MEI), null);
 });
 check("N6 the son's mark counts wherever it stands, and as a number in words", () => {
