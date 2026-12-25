@@ -18,7 +18,7 @@ export default async function ConfirmPage({ searchParams }: { searchParams: Prom
     return (
       <div className="page" style={{ maxWidth: 420, paddingTop: 96 }}>
         <h1>That link is incomplete</h1>
-        <p className="lead">Open the link from the email again, or ask for a new one.</p>
+        <p className="lead">Open the link from the email again. If it still doesn&rsquo;t work, sign in, and we&rsquo;ll send you a new link if you need one.</p>
         <p className="auth-links" style={{ marginTop: 16 }}>
           <Link href="/login">Go to sign in</Link>
         </p>

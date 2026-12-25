@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { LINK_NOT_SENT_MESSAGE, confirmLinkSent } from "@/lib/auth/confirm-link";
+import { LINK_NOT_SENT_AFTER_SIGNUP_MESSAGE } from "@/lib/auth/confirm-link";
+import { keepEarlierLink, sendConfirmLink } from "@/lib/auth/send-link";
 import { ensureDefaultHousehold } from "@/lib/household/repo";
 import { invitedToSignUp, invitationIsFor } from "@/lib/auth/signup-invited";
 import { clientKey } from "@/lib/http/rate-limit";
@@ -76,11 +77,11 @@ export async function POST(request: Request) {
   const inviteNext = safeInviteNext(body.next);
   const carry = inviteNext ? `?next=${encodeURIComponent(inviteNext)}` : "";
   const supabase = await createSupabaseServerClient();
-  const { data, error } = await supabase.auth.signUp({
+  const { data, error } = await keepEarlierLink(() => supabase.auth.signUp({
     email,
     password,
     options: { emailRedirectTo: `${origin}/api/auth/callback${carry}` },
-  });
+  }));
 
   if (error) {
     // Supabase's own message here (e.g. "User already registered") describes
@@ -93,6 +94,11 @@ export async function POST(request: Request) {
     const message = /already (?:been )?(?:registered|exists)/i.test(error.message) ? ALREADY_REGISTERED_MESSAGE : error.message;
     return NextResponse.json({ error: message }, { status: error.status && error.status < 500 ? error.status : 400 });
   }
+
+  // The address already has a confirmed account. With its "Confirm email" on, the auth service hides that: it answers with
+  // a made-up user (no identities, an id that is nobody's) and sends no email. No household is made for that id, and
+  // the answer stays the same as for a new address; the form's own line covers having an account already.
+  if (data.user && !data.session && data.user.identities?.length === 0) return NextResponse.json({ ok: true, needsEmailConfirmation: true });
 
   // A household must exist before the person can do anything in the app.
   // Creating it here (rather than waiting for first sign-in) means it also
@@ -107,14 +113,23 @@ export async function POST(request: Request) {
         currency,
       });
     } catch (e) {
-      if (!(e instanceof SignupClosedError)) throw e;
+      if (!(e instanceof SignupClosedError)) {
+        if (data.session) throw e;
+        // The account is made and its email is on the way, so "We couldn't create your account" was untrue. Opening the
+        // link makes the household (lib/auth/finish-email-link.ts); its owner is then asked for the currency again.
+        console.error("[auth] signed up, but the household could not be made yet", e);
+        return NextResponse.json({ ok: true, needsEmailConfirmation: true });
+      }
       if (e.reason === "not_invited") return NextResponse.json({ error: SIGNUP_CLOSED_MESSAGE }, { status: 403 });
       // Invited, but the address is not proven yet. If the auth service signed them straight in (its "Confirm email" is
       // off), leave no session and email a sign-in link: opening it proves the address (app/api/auth/callback).
       if (data.session) {
-        await supabase.auth.signOut().catch(() => {});
-        const sent = await confirmLinkSent(supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: `${origin}/api/auth/callback${carry}`, shouldCreateUser: false } }));
-        if (!sent) return NextResponse.json({ error: LINK_NOT_SENT_MESSAGE }, { status: 503 });
+        // Signing out drops this browser's half of an earlier link, so it happens inside: a refused email puts it back.
+        const sent = await sendConfirmLink(async () => {
+          await supabase.auth.signOut().catch(() => {});
+          return supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: `${origin}/api/auth/callback${carry}`, shouldCreateUser: false } });
+        });
+        if (sent === "failed") return NextResponse.json({ error: LINK_NOT_SENT_AFTER_SIGNUP_MESSAGE }, { status: 503 });
       }
       return NextResponse.json({ ok: true, needsEmailConfirmation: true, message: CONFIRM_EMAIL_MESSAGE });
     }
