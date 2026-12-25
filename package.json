@@ -380,6 +380,7 @@
     "policies:printed-ended-test": "node --import tsx scripts/policies/printed-ended-test.ts",
     "policies:renewal-pay-by-test": "node --import tsx scripts/policies/renewal-pay-by-test.ts",
     "policies:premium-letter-test": "node --import tsx scripts/policies/premium-letter-test.ts",
+    "coverage:bonus-statement-test": "node --import tsx scripts/coverage/bonus-statement-test.ts",
     "policies:letter-asks-test": "node --import tsx scripts/policies/letter-asks-test.ts",
     "family:said-died-test": "node --import tsx scripts/family/said-died-test.ts",
     "policies:lapse-warning-test": "node --import tsx scripts/policies/lapse-warning-test.ts",
