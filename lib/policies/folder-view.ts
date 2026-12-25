@@ -2,6 +2,7 @@
  * documents the page already has. Client-safe: no server imports. */
 import type { FolderSlot } from "@/lib/policies/folders";
 import { insurerShortName, isCodeName, isPaperTypeName } from "@/lib/policies/document-name";
+import { namesToldApart } from "@/lib/policies/same-name";
 
 export type FolderView = {
   id: string;
@@ -83,6 +84,20 @@ export function folderTitle(folder: FolderView, docs: Map<string, FolderDoc>): s
   const people = folder.people.map((p) => p.name);
   const whose = people.length ? ` for ${people.length <= 2 ? people.join(" and ") : `${people.slice(0, -1).join(", ")} and ${people.at(-1)}`}` : "";
   return insurer ? `${insurer} policy${whose}` : `Policy${whose}`;
+}
+
+/** Each folder's title. Two of one person's policies with the same title are told apart by their own printed numbers, as on
+ * Home ("Osprey Accident Plan, policy OA-1001"; TE2 round 153 #3). A name the household gave is kept as it is. */
+export function folderTitles(folders: readonly FolderView[], docs: Map<string, FolderDoc>): Map<string, string> {
+  const plain = folders.map((f) => folderTitle(f, docs)), out = new Map(folders.map((f, i) => [f.id, plain[i]]));
+  folders.forEach((f, i) => {
+    if (f.name?.trim()) return;
+    const alike = folders.map((_, j) => j).filter((j) => plain[j].toLowerCase() === plain[i].toLowerCase() && !folders[j].name?.trim()
+      && (j === i || folders[j].people.some((p) => f.people.some((q) => q.id === p.id))));
+    const said = namesToldApart(alike.map((j) => ({ name: plain[j], numbers: folders[j].documents.map((d) => docs.get(d.policyId)?.policy_number) })));
+    out.set(f.id, said[alike.indexOf(i)]);
+  });
+  return out;
 }
 
 const insurerKey = (n: string | null) => (n?.trim() ? insurerShortName(n) : "").replace(/[^a-z0-9]/gi, "").toLowerCase();

@@ -195,6 +195,35 @@ async function main() {
     }
     for (const f of ["app/api/auth/signup/route.ts", "app/api/auth/signin/route.ts"]) assert.match(readFileSync(f, "utf8"), /signOut\(/, f + " leaves no session for an unproven address");
   });
+  await t("\"we sent you a link\" is said only when the link was sent, or a first one is already on its way", async () => {
+    const { confirmLinkSent, LINK_NOT_SENT_MESSAGE } = await import("@/lib/auth/confirm-link");
+    assert.equal(await confirmLinkSent(Promise.resolve({ error: null })), true);
+    assert.equal(await confirmLinkSent(Promise.resolve({ error: { message: "For security purposes, you can only request this after 29 seconds." } })), true);
+    assert.equal(await confirmLinkSent(Promise.resolve({ error: { message: "Email rate limit exceeded" } })), false);
+    assert.equal(await confirmLinkSent(Promise.resolve({ error: {} })), false);
+    assert.equal(await confirmLinkSent(Promise.reject(new Error("mail is down"))), false);
+    for (const f of ["app/api/auth/signup/route.ts", "app/api/auth/signin/route.ts", "app/api/household/start/route.ts"]) {
+      const src = readFileSync(f, "utf8");
+      assert.match(src, /await confirmLinkSent\(supabase\.auth\.signInWithOtp\(/, f);
+      assert.match(src, /if \(!sent\)[\s\S]{0,120}?LINK_NOT_SENT_MESSAGE/, f + " says so when it was not sent");
+    }
+    assert.ok(readFileSync("app/login/page.tsx", "utf8").includes(`confirm_email_failed: "${LINK_NOT_SENT_MESSAGE}"`), "the form without scripts says the same");
+  });
+  await t("two requests at once take turns: the household is looked for again after the per-person lock", async () => {
+    setEnv("open", "");
+    const { ensureDefaultHousehold } = await import("@/lib/household/repo");
+    const seen: string[] = [];
+    let locked = false;
+    const client = { async query(text: string) {
+      seen.push(text);
+      if (/pg_advisory_xact_lock/.test(text)) { locked = true; return { rows: [] }; }
+      // The other request made the household while this one waited.
+      if (/from household_members/.test(text)) return { rows: locked ? [{ household_id: "hh-first" }] : [] };
+      return { rows: [] };
+    }, release() {} };
+    assert.equal(await ensureDefaultHousehold("00000000-0000-4000-8000-000000000009", "x", { connect: async () => client } as never, { email: "a@example.org" }), "hh-first");
+    assert.ok(!seen.some((q) => /insert into accounts/.test(q)), "no second household");
+  });
   await t("a person already in a household is never affected by invite mode", async () => {
     setEnv("invite", "");
     const { f, run } = ensure({ member: "hh-existing" }, "stranger@example.org");

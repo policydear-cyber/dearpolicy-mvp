@@ -40,3 +40,21 @@ test("the remaining card loses the folder line once the folder holds only it", a
   await expect(lines).toHaveCount(0);
   expect(folderReads).toBeGreaterThan(reads);
 });
+
+test("two folders of one policy name carry their numbers, and fit a 320 px screen (TE2 round 153 #3)", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  const plan = (id: string, number: string) => ({ ...doc(id, "Osprey Accident Plan", "personal_schedule"), insurer: "Osprey Life", policy_number: number });
+  await page.route("**/api/**", async (route) => {
+    const p = new URL(route.request().url()).pathname;
+    if (p === "/api/household") return json(route, { activeHouseholdId: "h1", memberships: [{ householdId: "h1", role: "owner" }] });
+    if (p === "/api/family") return json(route, { family });
+    if (p === "/api/policies") return json(route, { documentSafetyMode: "malware_scan", policies: [plan("s1", "OA-1001"), plan("s2", "OA-2002")] });
+    if (p === "/api/policies/folders") return json(route, { ready: true, canManage: true, auto: false, handled: [], folders: ["1", "2"].map((n) => (
+      { id: `f${n}`, name: null, complete: true, people: [{ id: "m1", name: "Alex Tan" }], documents: [{ policyId: `s${n}`, slot: "schedule" }] })) });
+    return json(route, {});
+  });
+  await page.goto("/policies");
+  const titles = page.getByTestId("policy-folder").locator(".document-title strong");
+  await expect(titles).toHaveText([/Osprey Accident Plan, policy OA-1001$/, /Osprey Accident Plan, policy OA-2002$/]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
