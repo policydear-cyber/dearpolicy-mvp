@@ -12,6 +12,8 @@ export type NameChange = { name: string; memberId: string; memberName: string; s
 
 /** The day it counts from may follow: "... to Clara Nair with effect from 01/12/2026." */
 const FROM_TO = new RegExp(String.raw`\bnames?\b.*?\bfrom\s+(.{2,80}?)\s+to\s+(.{2,80}?)(?:,?\s+(?:(?:with\s+effect|effective)(?:\s+(?:from|on))?|from|as\s+(?:from|of)|on)\s+(?:the\s+)?${PRINTED_DATE})?\s*[.,;]?$`, "iu");
+/** "Clara Pereira is now known as Clara Nair." The whole sentence, so nothing else is said of either name. */
+const KNOWN_AS = /^(?:please\s+note\s+that\s+|our\s+records\s+(?:now\s+)?show\s+that\s+)?(.{2,80}?)\s+(?:is\s+now\s+known\s+as|has\s+changed\s+(?:her|his|their)\s+name\s+to)\s+(.{2,80}?)\s*[.,;]?$/iu;
 const CHANGED = /\b(?:changed|updated|amended|corrected)\b/iu;
 const NOT_THIS = /\b(?:not|cannot|can['’]t|if|unless|until|once|request\w*|ask(?:ed)?|proposed|beneficiar\w*|nominees?|(?:policy\s?)?(?:owner|holder)\w*|trustees?|payers?|payors?|assign\w*|transfer\w*|error|mistake|child|spouse|employer|company|plan\s+name|name\s+of\s+(?:your|the|this)\s+(?:plan|policy))\b/iu;
 /** Whose name it is: only words that say it is the name of the person the policy is on. A driver's, a payee's, an adviser's, a
@@ -28,8 +30,8 @@ const key = (name: string) => nameWords(name.replace(/["“”]/g, "")).sort().j
 export function nameChangeIn(pages: { text: string }[], asked: string, family: readonly { id: string; display_name: string }[]): NameChange | null {
   const old = key(asked); if (!old) return null;
   for (const sentence of letterSentences(pages.map((p) => p.text).join("\n\n"))) {
-    if (sentence.length > 240 || !CHANGED.test(sentence) || NOT_THIS.test(sentence.replace(AS_ASKED, ""))) continue;
-    const m = FROM_TO.exec(sentence); if (!m || key(m[1]) !== old || !ownName(sentence.slice(0, sentence.length - m[0].length + m[0].search(/\sfrom\s/iu)).replace(AS_ASKED, ""))) continue;
+    if (sentence.length > 240 || NOT_THIS.test(sentence.replace(AS_ASKED, ""))) continue;
+    const known = KNOWN_AS.exec(sentence), m = known ?? (CHANGED.test(sentence) ? FROM_TO.exec(sentence) : null); if (!m || key(m[1]) !== old || (!known && !ownName(sentence.slice(0, sentence.length - m[0].length + m[0].search(/\sfrom\s/iu)).replace(AS_ASKED, "")))) continue;
     // A changed name keeps a part of the old one; two names with nothing in common may be two people.
     if (!key(m[2]).split(" ").some((w) => w.length > 1 && old.split(" ").includes(w))) continue;
     const now = family.filter((f) => key(f.display_name) === key(m[2]));
