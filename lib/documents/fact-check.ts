@@ -703,9 +703,13 @@ const TOLD_NO_COVER = [
   /(?<!\b(?:replac\w*|supersed\w*|renew\w*|than|of|from)\s)\b(?:your|this|the)\s+(?!(?:[\p{L}-]+\s+)?(?:previous|prior|old|earlier|last|former|expiring|other|existing)\s)(?:(?!replac|supersed|renew)[\p{L}-]+\s+){0,2}?(?:cover(?:age)?|policy|insurance|membership)\s+(?:(?:(?:number|no\.?)\s*)?(?=[\w/-]*\d)[\w/-]+\s+)?(?:has\s+(?:now\s+)?|had\s+)?(?:(?:was|been|is\s+now)\s+)?(?:ended|lapsed|expired|ceased|cancelled|canceled|terminated)\b/iu,
   /\byour\s+(?:cover(?:age)?|policy|insurance)\s+(?:(?=[\w/-]*\d)[\w/-]+\s+)?is\s+(?:cancell?ed|terminated)(?=\s*(?:[.!]|$)|\s+(?:from|on|with\s+effect)\b)/i,
   /\b(?:is|are|was|were)\s+(?:no\s+longer|not\s+(?:currently|yet))\s+(?:covered|insured)\b(?!\s+(?:for|against|under\s+(?:your|the)\s+(?:previous|old|former))\b)/i,
+  // The whole sentence, so "You are not covered while racing" and "for the first 30 days" stay terms.
+  /^\W*you\s+(?:are|were)\s+not\s+(?:covered|insured)(?:\s+(?:under|by)\s+(?:this|the|your|our)\s+(?:[\p{L}-]+\s+){0,2}?(?:policy|plan|cover|insurance|scheme))?\W*$/iu,
+  /^\W*(?:your\s+)?(?:cover(?:age)?|insurance)\s+(?:was|has\s+been|is)\s+(?:refused|declined|rejected)\W*$/i,
+  /^\W*(?:your\s+)?(?:cover(?:age)?|insurance|policy)\s+has\s+not\s+(?:yet\s+)?(?:started|begun|commenced)(?:\s+yet)?\W*$/i,
 ];
 /** Waiting for the household's money or the insurer's yes: never for a trip ("when you leave Singapore") or a waiting period. */
-const WAITS_FOR = /\byour\s+(?:[\p{L}-]+\s+){0,2}?(?:cover(?:age)?|policy|insurance)\s+will\s+(?:only\s+)?(?:start|begin|commence)\s+(?:only\s+)?(?:once|when|after|on\s+receipt|upon)\b[^.]*\b(?:premiums?|pay(?:ment|s)?|paid|receiv\w*|receipt|approv\w*|accept\w*|underwrit\w*|sign(?:ed)?|application|proposal)\b/iu;
+const WAITS_FOR = /(?:\byour\s+|^\W*)(?:[\p{L}-]+\s+){0,2}?(?:cover(?:age)?|policy|insurance)\s+will\s+(?:only\s+)?(?:start|begin|commence)\s+(?:only\s+)?(?:once|when|after|on\s+receipt|upon)\b[^.]*\b(?:premiums?|pay(?:ment|s)?|paid|receiv\w*|receipt|approv\w*|accept\w*|underwrit\w*|sign(?:ed)?|application|proposal)\b/iu;
 const CONDITIONAL = /\b(?:if|when|whenever|where|unless|until|once|should|(?<!\d[ \t]*)may(?![ \t]*\d)|might|would|will|shall|can\s+be|before|after|any|claims?)\b/i;
 const toldNoCover = (text: string) => text.replace(/[ \t]*\n(?=[ \t]*[a-z])/g, " ").split(/(?<=[.!?])\s+|\n/)
   .some((line) => WAITS_FOR.test(line) || (!CONDITIONAL.test(line) && TOLD_NO_COVER.some((said) => said.test(line))));
