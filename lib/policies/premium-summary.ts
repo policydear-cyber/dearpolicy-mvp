@@ -1049,7 +1049,7 @@ async function paidUpRecordDocuments(accountId: string, rows: PremiumRecordRow[]
 }
 // Every page printedPaidUp can take: its paid-up forms and its dated premium ends (TE2 on PR 1230: "Premiums payable until
 // the policy anniversary on 1 May 2025" alone was never read).
-const PAID_UP_PAGE = "paid[- ]up|no[[:space:]]+further[[:space:]]+premium|premium[- ](paying[[:space:]]+)?(term|period)|payable[[:space:]]+(until|till|up[[:space:]]+to)|premiums?([[:space:]]+payments?)?[[:space:]]+(end|ends|ended|stop|stops|stopped|cease|ceases|ceased)|premium[[:space:]]+(end|cessation|expiry)[[:space:]]+date|premium[^\n]{0,50}[[:space:]]age[[:space:]]+[0-9]{2}";
+const PAID_UP_PAGE = "paid[- ]up|premiums[^\n]{0,20}(fully[[:space:]]+paid|paid[[:space:]]+in[[:space:]]+full)|no[[:space:]]+further[[:space:]]+premium|premium[- ](paying[[:space:]]+)?(term|period)|payable[[:space:]]+(until|till|up[[:space:]]+to)|premiums?([[:space:]]+payments?)?[[:space:]]+(end|ends|ended|stop|stops|stopped|cease|ceases|ceased)|premium[[:space:]]+(end|cessation|expiry)[[:space:]]+date|premium[^\n]{0,50}[[:space:]]age[[:space:]]+[0-9]{2}";
 /** "Premiums payable to age 65" (TE2 round 120 #2): of these documents (id -> printed premium age), the ones whose premiums
  * have stopped: every person the document is linked to has a date of birth on record and is past that age. Anyone linked
  * with no date of birth, or not yet past it, keeps it counted. One query, only when a document prints such an age. */

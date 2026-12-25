@@ -196,7 +196,7 @@ function bareStatusLine(pages: { page: number; text: string }[], bare: RegExp): 
 const NOT_PAID_UP_TAIL = String.raw`(?!\s*(?:(?:to|until|till|for|by|in|at|on|with|within|as|from|under)(?![\w-])|[$\d]|S\$))`;
 // Each form, and whether the policy must be its subject: "is paid up" of a payment, an account or an instalment is that
 // payment made ("Thank you. Your premium is paid up.", "Instalment 3 of 12 is now fully paid up"; Critic, PR 1230).
-const PAID_UP_FORMS: { re: RegExp; policySubject?: boolean }[] = [
+const PAID_UP_FORMS: { re: RegExp; policySubject?: boolean; noAmount?: boolean }[] = [
   { re: new RegExp(String.raw`\b(?:is|now|has\s+become|became)\s+(?:now\s+)?(?:a\s+)?(?:fully\s+)?paid[- ]up` + NOT_PAID_UP_TAIL, "i"), policySubject: true },
   { re: new RegExp(String.raw`\bstatus\s*:?\s*(?:fully\s+paid(?:[- ]up)?|paid[- ]up)` + NOT_PAID_UP_TAIL, "i") },
   { re: new RegExp(String.raw`\bpremiums?\s+(?:have\s+been|were|has\s+been|was)\s+(?:fully\s+)?paid[- ]up` + NOT_PAID_UP_TAIL, "i") },
@@ -204,8 +204,29 @@ const PAID_UP_FORMS: { re: RegExp; policySubject?: boolean }[] = [
   { re: /\bno\s+(?:further\s+)?premiums?\s+(?:is|are)\s+(?:now\s+)?(?:due|payable|required)\b/i },
   { re: /\bpremiums?\s*:\s*nil\b/i },
   { re: /\bpremium[- ](?:paying\s+)?(?:term|period)\s+(?:has\s+)?ended\b/i },
+  // A whole line or sentence, of all its premiums: "Premiums: fully paid", "All premiums are fully paid." (TE2 round 165 #5).
+  // It may be only this year's that is paid (maybeOnePeriodPaid): then the premium stays counted.
+  { re: /^\s*(?:all\s+)?(?:(?:the|your)\s+)?premiums\s*(?::|are|have\s+(?:now\s+)?(?:all\s+)?been|were)?\s*(?:now\s+|all\s+)?(?:fully\s+paid(?:[- ]up)?|paid\s+in\s+full)\s*\.?\s*$/i, noAmount: true },
   { re: /\bpremium(?:s|\s+payments)\s+(?:were\s+|have\s+)?(?:ceased|ended|stopped)\b/i },
 ];
+const PAYING = /\b(?:premiums?|contributions?|instal(?:l)?ments?|payments?|(?:amount|total)\s+(?:paid|due|payable|received))\b/i;
+const PERIOD_PAPER = /\b(?:receipts?|statement|tax\s+year|policy\s+year|period\s+of\s+(?:insurance|cover)|(?:insurance|cover|policy|billing)\s+period|premium\s+(?:frequency|mode)|(?:payment|billing)\s+(?:mode|frequency|method)|for\s+your\s+payment|renewal\s+(?:date|notice)|renew(?:s|able|ed))\b|^\s*period\b/im;
+const EVERY_SO_OFTEN = /\d\s*(?:(?:\/|per|a|each|every)\s*(?:year|annum|month|quarter|half[- ]year)|yearly|annually|monthly|quarterly|half[- ]yearly)\b/i;
+/** Whether "Premiums: fully paid" may be only this year's or month's: a figure stands with a premium or a payment, on its
+ * line or in the rows under its heading ("Premium (S$)	420", "Benefit	Premium" over "Death	S$420"), a figure is paid every
+ * so often and is no benefit, the paper is about one period, or the words stand under a rider. */
+function maybeOnePeriodPaid(pages: { text: string }[], form: RegExp): boolean {
+  return pages.some(({ text }) => {
+    const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
+    // A term or an age is no figure of a premium ("Premium term: 20 years").
+    const figure = (l: string) => /\d/.test(withoutDates(l).replace(/\b\d+[\s-]*(?:years?|yrs?)\b|\bage\s*:?\s*\d+/gi, " "));
+    return PERIOD_PAPER.test(text) || lines.some((l, i) => {
+      if (l.split(/(?<=[.!?;])\s+/).some((x) => form.test(x))) return lines.slice(Math.max(0, i - 2), i).some((x) => /\b(?:riders?|supplementary|add-?on|waiver)\b/i.test(x));
+      if (EVERY_SO_OFTEN.test(l) && !/\b(?:benefits?|income|payouts?|pays?|cash|allowance|assured|insured)\b/i.test(l)) return true;
+      return PAYING.test(l) && ((/\bdue\b/i.test(l) && /\d/.test(l)) || figure(l) || (!/\d/.test(l) && lines.slice(i + 1, i + 4).some(figure)));
+    });
+  });
+}
 const POLICY_SUBJECT = /\b(?:policy|plan|contract|cover(?:age)?|assurance|insurance|it|this)\b/i;
 const PAYMENT_SUBJECT = /\b(?:payments?|accounts?|instal(?:l)?ments?|amounts?|bills?|fees?|invoices?|balances?|receipts?|loans?|arrears)\b/i;
 const NOT_A_FACT = /\b(?:if|when|whenever|once|after|upon|until|unless|provided|will|would|may|can|could|should|option|request|elect\w*|during|while|whilst)\b/i;
@@ -250,7 +271,7 @@ export function printedPaidUp(pages: { page: number; text: string }[], today: nu
         return { date: null, printed: null, page: p.page, pageText: p.text };
       for (const form of PAID_UP_FORMS) {
         const m = form.re.exec(sentence);
-        if (!m) continue;
+        if (!m || (form.noAmount && maybeOnePeriodPaid(pages, form.re))) continue;
         const before = sentence.slice(0, m.index), near = before.trim().split(/\s+/).slice(-4).join(" ");
         if (NOT_A_FACT.test(words) || PART_OF_POLICY.test(before) || PART_AFTER.test(sentence.slice(m.index + m[0].length))) continue;
         if (PAYMENT_SUBJECT.test(near) || (form.policySubject && !POLICY_SUBJECT.test(near))) continue;

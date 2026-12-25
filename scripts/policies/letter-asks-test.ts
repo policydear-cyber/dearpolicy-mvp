@@ -67,6 +67,10 @@ async function main() {
     for (const s of ["We have reviewed your claim and are unable to pay it.", "We have now reviewed your claim for the clinic visit and approved it.", "You have 60 days to appeal.", "See overleaf for how to appeal.", "If you wish to appeal, call us.", "We have reviewed your policy.", "You may ask us to reconsider this decision."]) assert.equal(letterEndsReview([{ text: s }]), false, s);
     for (const s of ["We have received your appeal.", "We have reviewed our decision and it stays the same.", "We have completed our review of the decision.", "Following your request for a review, our decision is unchanged.", "We received your request to review our decision.", "Your appeal was unsuccessful."]) assert.equal(letterEndsReview([{ text: s }]), true, s);
   });
+  await test("a doctor's assessment asked for to keep a benefit paid (TE2 round 165 #6)", () => {
+    for (const s of ["Please send us a new doctor's assessment by 31/10/2027 to keep the payments going.", "Please send us a new medical report by 31/10/2027 so that your monthly payments can continue.", "Please send us an updated doctor’s letter by 31/10/2027 to continue receiving your benefit."]) assert.deepEqual(asks(s), [s], s);
+    for (const s of ["Please send us your premium payment by 31/10/2027 to keep the payments going.", "Please send proof of your payment by 31/10/2027 to keep your cover."]) assert.deepEqual(asks(s), [], s);
+  });
   await test("a list is read whole or said to go on, never cut short (Critic)", () => {
     const lead = "We need the following by 31/01/2027:";
     const one = (text: string) => { const a = asks(text); assert.equal(a.length, 1, text + " -> " + JSON.stringify(a)); return a[0]; };

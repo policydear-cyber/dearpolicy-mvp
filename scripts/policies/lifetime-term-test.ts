@@ -33,9 +33,21 @@ test("LT2b the policy's own type line, or whole life with its premium payable fo
     "Wren Whole Life Critical Care\nCover ends at age 85" + forLife, "Wren Whole Life\nExpiry date: see endorsement" + forLife, "Wren Whole Life\nNo death benefit is payable.\nPremiums are payable for life.", "Plan type: Term\nPlan type: Whole life"]) assert.equal(printedLifetimeTerm([t]), null, t);
   assert.equal(printedLifetimeTerm(["Policy type: Term", "Our whole life plan" + forLife]), null, "its own schedule says term; the booklet's page is about another plan");
   // The loader fetches a page for its type line alone, or "Policy type: Term" on a page with no whole life words is never seen.
-  assert.ok(readFileSync("lib/policies/policy-dates-load.ts", "utf8").includes("|(policy|plan|product|insurance|cover)[[:space:]]+type|type[[:space:]]+of[[:space:]]+(policy|plan|insurance|cover))'"));
+  assert.ok(readFileSync("lib/policies/policy-dates-load.ts", "utf8").includes("|(policy|plan|product|insurance|cover)[[:space:]]+type|type[[:space:]]+of[[:space:]]+(policy|plan|insurance|cover)|expir|period[[:space:]]+of|(term|endowment)[[:space:]]+(life|insurance|assurance|policy|plan)|(cover|coverage|policy|plan|insurance)[^\\n]{0,30}[[:space:]](end|ends|to|until|till|ceases?|stops?|term|period|terminates?))'"));
   assert.equal(printedLifetimeTerm(["Wren Whole Life\nPremium payment term: for life" + forLife, "Rider type: Term"]), "Whole life", "a premium term or a rider's type is no other plan");
   assert.equal(printedLifetimeTerm(["Wren Whole Life Plan\nPayable on death", "Premiums are payable for life."]), null, "on two pages, two papers' words are never joined");
+});
+test("LT2c a whole sentence that says the cover is for life (TE2 round 165 #4)", () => {
+  for (const t of ["Cover is for life", "Wren Lifelong Care\nYour cover is for life.\nS$600 a month", "This policy covers you for life.", "The plan covers the life assured for the whole of life.", "Your policy cover lasts for your lifetime.".replace("for your", "for the rest of your").replace("lifetime", "life")]) assert.equal(printedLifetimeTerm([t]), "Whole life", t);
+  for (const t of ["Cover is for life or until age 85.", "Your cover is for life insurance only.", "Rider cover is for life.", "Cover is not for life.", "If you pay every premium, your cover is for life.", "Cover is renewable for life.", "Cover is for life.\nCover ends at age 85.",
+    "Policy type: Term\nCover is for life.", "Premium cover is for life."]) assert.equal(printedLifetimeTerm([t]), null, t);
+});
+test("LT2d never for life beside an end, a yearly period, another plan or a rider's heading, on any page (Critic)", () => {
+  for (const t of ["Expiry: 01/05/2045", "Cover end: 1 May 2045", "Coverage until age 85", "Death cover to age 99", "This policy is renewable each year.", "Period of insurance: 01/01/2026 to 31/12/2026", "Plan B\nCover to 65"]) {
+    assert.equal(printedLifetimeTerm(["Cover is for life.\n" + t]), null, t); assert.equal(printedLifetimeTerm(["Cover is for life.", t]), null, `${t} on another page`);
+  }
+  assert.equal(printedLifetimeTerm(["Critical Illness Rider\nCover is for life."]), null);
+  for (const t of ["Premiums are payable until age 65.", "Premiums end on 1 May 2030.", "S$600 a month"]) assert.equal(printedLifetimeTerm(["Your cover is for life.\n" + t]), "Whole life", t);
 });
 test("LT6 a benefit printed as paid for life is said as printed, never as a date (TE2 rounds 90 #3 and 95)", () => {
   for (const t of ["Benefit payable for life while the disability lasts.", "LifeIncome Plus pays you a guaranteed monthly income for life.", "Monthly Annuity Payout: S$720, payable for life from 1 May 2024",

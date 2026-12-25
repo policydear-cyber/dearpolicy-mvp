@@ -46,9 +46,11 @@ const THE_REQUEST = /^(?:to\s+do\s+so,?\s+)?(?:(?:your|the|this|any|such)\s+(?:(
 const REVIEWED = /\b(?:received|considered|completed|concluded|finished|following|further\s+to|regarding|about|thank\s+you\s+for|outcome\s+of|result\s+of)\b(?!.*\bif\b)[^.]{0,30}\b(?:appeal|reconsideration|reassessment|request\s+(?:for\s+(?:an?\s+)?review|(?:that\s+we|(?:for\s+)?(?:us\s+)?to)\s+(?:review|reconsider|reassess))|review\s+of\s+(?:our|the|this|your)\s+(?:claim\s+)?decision)\b|\b(?:reviewed|reconsidered|reassessed)\s+(?:our|the|this)\s+(?:\w+\s+){0,2}decision\b|\breconsidered\s+your\s+claim\b|\b(?:you\s+)?asked\s+(?:us\s+)?(?:for|to)\s+(?:an?\s+)?(?:review|reconsider)\b|\b(?:your|the)\s+appeal\s+(?:has\s+(?:now\s+)?been|was|is)\s+(?:\w+\s+)?(?:received|successful|unsuccessful|accepted|allowed|upheld|dismissed|declined|rejected|closed|withdrawn)\b/i;
 
 /** What is asked for is a paper or details, not a payment. */
-const PAPER = /\b(?:certificates?|documents?|papers|forms?|reports?|receipts?|bills|invoices?|bank\s+(?:account\s+)?details|cop(?:y|ies)|proof|evidence|statements?|questionnaires?|summar(?:y|ies)|vouchers?|information|records|passport)\b/i;
+const PAPER = /\b(?:certificates?|documents?|papers|forms?|reports?|receipts?|bills|invoices?|bank\s+(?:account\s+)?details|cop(?:y|ies)|proof|evidence|statements?|questionnaires?|(?:doctor['\u2019]?s?['\u2019]?|medical|functional|disability|new|updated|latest)\s+(?:assessments?|letters?|notes?)|summar(?:y|ies)|vouchers?|information|records|passport)\b/i;
 /** An offer, a rule or a payment, not something this household was asked to send. */
 const NOT_THIS = /\b(?:if|unless|in\s+case|should\s+you|whether|wish|would\s+like|want\s+to|prefer|optional|survey|feedback|premiums?|pay(?:ment)?s?|outstanding\s+(?:amount|balance|sum)|giro|example|e\.g\.|sample|specimen|illustrat\w*|discounts?|promotion\w*|prize|win|enjoy|switch|upgrade|renewal|opt[\s-]?(?:out|in)|for\s+an?\s+(?:full\s+)?refund|free[\s-]look|cooling[\s-]off|nominat\w*|cancel\w*|accountant|tax|any\s+claims?|claims\s+(?:for|arising|made)|all\s+claims?|do\s+not|no\s+longer|not\s+need)\b|\bto\s+(?:your|the|a)\s+(?:doctor|clinic|employer|agent|bank)\b/i;
+/** Why it is asked for: "to keep the payments going" is the benefit's, never a payment the household owes (TE2 round 165 #6). */
+const TO_KEEP_PAYING = /\b(?:to\s+(?:keep|continue)\s+(?:receiving\s+)?(?:the|your)|so\s+(?:that\s+)?(?:we\s+can\s+(?:continue|keep)\s+)?(?:the|your))\s+(?:(?:monthly|benefit|income|claim)\s+){0,2}(?:payments?|payouts?|benefits?)\b(?!\s+up\s+to\s+date)(?:\s+(?:going|coming|can\s+(?:go\s+on|continue)|continues?|go\s+on|do\s+not\s+stop))?/i;
 /** "Receipts for treatment before 31/01/2027": that day is the treatment's, not the day to send them by. */
 const DAY_OF_CARE = /\b(?:treatments?|stay|admission|visits?|incurred|dated|issued|made|received|arising|expenses?|services?|care)\s+(?:on\s+or\s+)?before\b/i;
 const BY = new RegExp(String.raw`\b(?:by|before|on\s+or\s+before|(?:no|not)\s+later\s+than)\s+(?:the\s+)?${PRINTED_DATE}`, "gi");
@@ -133,7 +135,7 @@ export function letterAsksOf(pages: { page: number; text: string }[], today: num
       continue;
     }
     // What rules a request out is looked for in the request, not in the papers listed ("Premium receipts").
-    const sentence = said.replace(LISTED, ""), request = said.split(LISTED)[0];
+    const sentence = said.replace(LISTED, ""), request = said.split(LISTED)[0].replace(TO_KEEP_PAYING, " ");
     const first = UNTIL.exec(sentence) ?? DEADLINE.exec(sentence), allPapers = ALL_PAPERS.test(sentence);
     if (sentence.length > 220 || !(first || allPapers || ASK.test(sentence)) || !PAPER.test(sentence) || NOT_THIS.test(allPapers ? request.replace(/^all\s+(?:your\s+)?claim\s/i, "") : request) || DAY_OF_CARE.test(request)) continue;
     const dates = (first ? [first] : [...request.matchAll(BY)]).flatMap((m) => { const day = dayOf(m[1]); return day == null ? [] : [{ day, byText: m[1] }]; });
