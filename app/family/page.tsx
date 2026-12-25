@@ -11,7 +11,8 @@ import { Icon } from "@/components/icons";
 import { HouseholdAccess } from "@/components/household-access";
 import { OwnerOnlyNote, useCanManageHousehold } from "@/components/household-role";
 import { profileGaps, PROFILE_GAP_FIELD } from "@/lib/household/member-profile";
-import { send } from "@/components/customer-fetch";
+import { NO_CONNECTION_MESSAGE, send } from "@/components/customer-fetch";
+import { useSending } from "@/components/use-sending";
 
 type Member = {
   id: string; display_name: string; relationship: string; date_of_birth: string | null;
@@ -86,6 +87,9 @@ export default function FamilyPage() {
   useEffect(() => { if (showNextStep) nextStep.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" }); }, [showNextStep]);
   /** Whose details are open for editing: the card shows who they are first, and the form only when asked for. */
   const [editing, setEditing] = useState<string | null>(null);
+  const [sending, once] = useSending();
+  // An Add that got no answer: who it was for, and who was on the list then.
+  const unanswered = useRef<{ name: string; dob: string; ids: string[] } | null>(null);
 
   async function refresh() {
     const data = await fetch("/api/family").then((r) => r.json());
@@ -99,21 +103,49 @@ export default function FamilyPage() {
   useEffect(() => { void refresh(); }, []);
 
   async function add(event: FormEvent) {
-    event.preventDefault(); setStatus(""); setStatusFor(null); setStatusIsError(false); setFirstAdded(false);
+    event.preventDefault();
+    await once("add", () => addOnce());
+  }
+
+  async function addOnce() {
+    setStatus(""); setStatusFor(null); setStatusIsError(false); setFirstAdded(false);
     const empty = newEmpty.find(([, isEmpty]) => isEmpty);
     if (empty) { setNewTried(true); focusAfterRender(`fm-new-${empty[0]}`); return; }
     // Everything from here to the saved line is a problem, so it is shown as one (it used to show in the "saved" green).
     setStatusIsError(true);
     if (dob > todayIso()) return setStatus("A date of birth can't be in the future.");
     if (dob < "1900-01-01") return setStatus("Check the year of that date of birth.");
-    const response = await send("/api/family", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ displayName: name, relationship, dateOfBirth: dob, preferredName: preferred.trim(), ...(sexField ? { sex } : {}) }) });
-    const payload = await response.json();
-    if (!response.ok) return setStatus(customerMessage(payload.error, "This family member couldn't be added. Try again in a moment."));
     const wasFirst = listKnown && family.length === 0;
-    setName(""); setDob(""); setPreferred(""); setSex(""); setRelationship(""); setNewTried(false); setStatusIsError(false); setStatus("Family member added."); setFirstAdded(wasFirst); await refresh();
+    const added = async () => { unanswered.current = null; setName(""); setDob(""); setPreferred(""); setSex(""); setRelationship(""); setNewTried(false); setStatusIsError(false); setStatus("Family member added."); setFirstAdded(wasFirst); await refresh(); };
+    // The last Add got no answer. It may still have reached the server (only the answer was lost), and sending it again
+    // would add the same person twice, with documents then linked to one or the other. So the list is read first: if
+    // the person is there, they were added; if the list cannot be read either, nothing is sent (Test engineer, PR 1409).
+    const before = unanswered.current;
+    if (before) {
+      const list = await send("/api/family");
+      const data = await list.json().catch(() => ({}));
+      if (!list.ok || !Array.isArray(data.family)) return setStatus(customerMessage(data.error, NO_CONNECTION_MESSAGE));
+      if ((data.family as Member[]).some((m) => !before.ids.includes(m.id) && m.display_name === before.name && (m.date_of_birth ?? "").slice(0, 10) === before.dob)) {
+        // That person was added. If the form still holds them, this press is done. If the form now holds someone else
+        // (or a corrected name), the list is brought up to date so the first person shows, and what is typed now is
+        // sent: saying "added" for someone who was never sent would be untrue (Critic, PR 1409).
+        if (before.name === name.trim() && before.dob === dob) return added();
+        unanswered.current = null;
+        await refresh();
+      }
+    }
+    const response = await send("/api/family", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ displayName: name, relationship, dateOfBirth: dob, preferredName: preferred.trim(), ...(sexField ? { sex } : {}) }) });
+    const payload = await response.json().catch(() => ({}));
+    unanswered.current = payload.noConnection === true ? { name: name.trim(), dob, ids: family.map((m) => m.id) } : null;
+    if (!response.ok) return setStatus(customerMessage(payload.error, "This family member couldn't be added. Try again in a moment."));
+    await added();
   }
 
   async function save(member: Member) {
+    await once(`save-${member.id}`, () => saveOnce(member));
+  }
+
+  async function saveOnce(member: Member) {
     const empty = editEmpty(member).find(([, isEmpty]) => isEmpty);
     if (empty) {
       // An earlier "Saved …" or error line for this person would sit beside the Required marks: it no longer applies.
@@ -123,7 +155,7 @@ export default function FamilyPage() {
     if (member.date_of_birth && member.date_of_birth > todayIso()) return setStatus("A date of birth can't be in the future.");
     if (member.date_of_birth && member.date_of_birth < "1900-01-01") return setStatus("Check the year of that date of birth.");
     const response = await send(`/api/family/${member.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ displayName: member.display_name, relationship: member.relationship, dateOfBirth: member.date_of_birth, preferredName: member.preferred_name, notes: member.notes, ...(sexField ? { sex: member.sex ?? null } : {}) }) });
-    const payload = await response.json();
+    const payload = await response.json().catch(() => ({}));
     setStatusFor(member.id);
     setStatusIsError(!response.ok);
     if (response.ok) { setEditing(null); setEditTried((t) => ({ ...t, [member.id]: false })); }
@@ -209,7 +241,7 @@ export default function FamilyPage() {
               {statusFor === member.id && status && confirmId !== member.id ? <p className={`profile-status${statusIsError ? " error" : ""}`} role={statusIsError ? "alert" : undefined}>{status}</p> : null}
               {canManage && <div className="profile-actions">
                 {editing === member.id || isDirty(member) ? <>
-                  <button className="button secondary" disabled={!isDirty(member)} onClick={() => save(member)}>{isDirty(member) ? "Save" : "Saved"}</button>
+                  <button className="button secondary" disabled={!isDirty(member)} aria-busy={sending.has(`save-${member.id}`) || undefined} onClick={() => save(member)}>{sending.has(`save-${member.id}`) ? "Saving\u2026" : isDirty(member) ? "Save" : "Saved"}</button>
                   <button className="button secondary" onClick={() => { update(member.id, baseline[member.id]); setEditing(null); setEditTried((t) => ({ ...t, [member.id]: false })); }}>{isDirty(member) ? "Undo changes" : "Close"}</button>
                 </> : <button className="button secondary" aria-expanded={false} aria-controls={`fm-${member.id}-details`} onClick={() => setEditing(member.id)}>Edit details</button>}
                 {/* Someone still on a document can't be removed, so they are sent where the next step is, not offered a delete that fails. */}
@@ -238,7 +270,7 @@ export default function FamilyPage() {
           {sexField ? <div className="field"><label htmlFor="fm-new-sex">Sex <Req /></label><select id="fm-new-sex" value={sex} onChange={(e) => setSex(e.target.value)} required {...invalid("fm-new-sex", newShows("sex"))} aria-describedby={newShows("sex") ? "fm-new-sex-error fm-new-sex-note" : "fm-new-sex-note"}><option value="" disabled>Choose…</option>{SEXES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select><small id="fm-new-sex-note" className="field-note">Helps DearPolicy read &ldquo;she&rdquo; or &ldquo;he&rdquo; in your questions. &ldquo;Prefer not to say&rdquo; is fine.</small><Missing id="fm-new-sex" show={newShows("sex")} /></div> : null}
           <div className="field"><label htmlFor="fm-new-preferred">Preferred name <Req /></label><input id="fm-new-preferred" value={preferred} onChange={(e) => setPreferred(e.target.value)} placeholder="For example, Alex" autoComplete="off" required {...invalid("fm-new-preferred", newShows("preferred"))} aria-describedby={newShows("preferred") ? "fm-new-preferred-error fm-new-preferred-note" : "fm-new-preferred-note"} /><small id="fm-new-preferred-note" className="field-note">If they have no other name, use their full name again.</small><Missing id="fm-new-preferred" show={newShows("preferred")} /></div>
           {/* Never disabled once loaded: pressing Add with a field empty marks each empty field "Required". */}
-          <button className="button primary" type="submit" disabled={!loaded}>+ Add person</button>
+          <button className="button primary" type="submit" disabled={!loaded} aria-busy={sending.has("add") || undefined}>{sending.has("add") ? "Adding\u2026" : "+ Add person"}</button>
         </form>
         {status && !showNextStep && <div className={`upload-status${statusIsError && !statusFor ? " error" : ""}`} role={statusIsError && !statusFor ? "alert" : "status"}>{status}</div>}
       </section>}
