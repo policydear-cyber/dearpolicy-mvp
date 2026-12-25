@@ -184,6 +184,15 @@ async function main() {
       const got = figures(await rows(grp)).filter((x) => x[1] != null);
       assert.deepEqual(got, [["accidental_death", 600000, "SGD"], ["death", 1000000, "SGD"]]);
     });
+    await test("a document's lines come back in the order it prints them, wherever the database stores them", async () => {
+      const { confirmedOwnedCoverages } = await import("@/lib/coverage/facts");
+      const travel = async () => (await confirmedOwnedCoverages(ACCOUNT, rates)).filter((c) => c.category === "Travel").map((c) => c.amount);
+      for (const first of [10000000, 1500]) {
+        // Rewriting a row moves it behind the other one.
+        await query("UPDATE policy_coverages SET evidence_text=evidence_text WHERE account_id=$1 AND family_member_id=$2 AND amount=$3", [ACCOUNT, rates, first]);
+        assert.deepEqual(await travel(), [10000000, 1500], `after rewriting ${first}`);
+      }
+    });
     await test("a printed monthly benefit, daily allowance or travel limit keeps its amount with how it pays (£, RM)", async () => {
       const got = (await rows(rates)).filter((x) => x.amount != null).map((x) => [x.event_type, x.pays_kind, Number(x.amount), x.currency]);
       assert.deepEqual(got, [["disability_income", "per_month", 2400, "GBP"], ["hospital_daily_cash", "per_day", 200, "MYR"], ["travel_medical", "reimbursement_cap", 10000000, "GBP"]]);
