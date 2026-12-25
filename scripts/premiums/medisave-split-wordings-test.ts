@@ -66,6 +66,12 @@ const whole: [string, string, number, { total: number; medisave: number; cash: n
   ["the parent's MediSave, next line", "Premium: S$210.00 per year\nThe premium is paid in full from the parent's MediSave.", 210, { total: 210, medisave: 210, cash: 0 }],
   ["your spouse’s MediSave, same line", "Premium: S$210.00 per year, paid from your spouse’s MediSave", 210, { total: 210, medisave: 210, cash: 0 }],
   ["his daughter's MediSave Account", "Annual premium S$210.00\nDeducted from his daughter's MediSave Account", 210, { total: 210, medisave: 210, cash: 0 }],
+  ["the parent's MediSave, same line", "Premium: S$210.00 per year, paid in full from the parent's MediSave", 210, { total: 210, medisave: 210, cash: 0 }],
+  ["your spouse's MediSave, next line", "Annual premium S$210.00\nPaid from your spouse's MediSave.", 210, { total: 210, medisave: 210, cash: 0 }],
+  ["your parents' MediSave, same line", "Premium: S$210.00 per year, paid from your parents' MediSave", 210, { total: 210, medisave: 210, cash: 0 }],
+  // The closed tail after the payer words: a printed date, how often, the same figure.
+  ["a written date", "Annual premium S$180.00\nDeducted from your MediSave Account on 1 April 2026.", 180, { total: 180, medisave: 180, cash: 0 }],
+  ["yearly", "Annual premium S$180.00\nPaid from your MediSave Account yearly", 180, { total: 180, medisave: 180, cash: 0 }],
   ["deducted from MediSave", "Annual premium S$180.00\nDeducted from your MediSave Account on 01/04/2026", 180, { total: 180, medisave: 180, cash: 0 }],
   ["whose account", "Annual Premium: S$2,140.00\nPayable by MediSave (Policy Owner's account): S$1,800.00\nPayable by Cash: S$340.00", 2140, { total: 2140, medisave: 1800, cash: 340 }],
 ];
@@ -90,6 +96,16 @@ const stillNone: [string, string, number][] = [
   ["a spouse's premium", "Annual premium S$612.00\nSpouse's premium paid in full from MediSave", 612],
   // Round 132 controls: MediSave with another payer, only a share or a limit, is not all of it.
   ["MediSave and cash", "Annual premium S$612.00\nPayable by MediSave and cash", 612],
+  // A second payer in any words: MediSave does not pay it all (Critic, 25 Dec).
+  ["and your bank account", "Annual premium S$612.00\nPaid from your MediSave and your bank account", 612],
+  ["a mother's MediSave and yours", "Annual premium S$612.00\nPaid from your mother's MediSave and yours", 612],
+  ["and by credit deduction", "Annual premium S$612.00\nPaid from your MediSave and by credit deduction", 612],
+  ["& your bank account, same line", "Premium: S$612.00 per year, paid from your MediSave & your bank account", 612],
+  ["plus the employer", "Annual premium S$612.00\nPaid by MediSave plus your employer", 612],
+  ["together with", "Annual premium S$612.00\nPaid from your MediSave together with your employer", 612],
+  ["a comma, then another payer", "Annual premium S$612.00\nPaid from your MediSave Account, your employer", 612],
+  ["another payer first", "Annual premium S$612.00\nPaid from your savings and your mother's MediSave", 612],
+  ["another payer on the next line", "Annual premium S$612.00\nPaid from your MediSave Account\nand your bank account", 612],
   ["MediSave or cash", "Annual premium S$612.00\nPayable by MediSave or cash", 612],
   ["partly from MediSave", "Annual premium S$612.00\nPaid partly from your MediSave Account", 612],
   ["up to a limit", "Annual premium S$612.00\nPayable by MediSave up to the withdrawal limit", 612],
