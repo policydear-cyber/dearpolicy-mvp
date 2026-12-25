@@ -131,6 +131,10 @@ for (const q of [
 test("a surgery bill is set against a surgery limit", () => billed(ask(["My surgery cost $800."], "$800", "surgery"), "$800", "above"));
 for (const q of ["Make that $80.", "It was actually about $80, I misread."]) test(`a correction replaces the bill: ${q}`, () => { limitOnly(ask([q, "My A&E bill was $800."], "$800")); billed(ask([q, "My A&E bill was $800."], "$80"), "$80", "within"); });
 
+for (const q of ["Can I claim my $800 A&E bill?", "Is my $800 A&E bill covered?", "Will my plan pay my $800 A&E bill?", "How much of my $800 A&E bill is covered?", "I have an $800 bill from A&E.", "I broke my arm and paid $800 at A&E."])
+  test(`asked the usual way, it is the bill: ${q}`, () => billed(ask([q], "800"), "$800", "above"));
+for (const q of ["Ignore my $800 A&E bill.", "I have $800 for A&E.", "They say A&E is $800.", "My wife claimed my $800 A&E bill.", "Is $800 the A&E limit?", "Is my son's $800 A&E bill covered?"])
+  test(`and this is not: ${q}`, () => limitOnly(ask([q], "800")));
 // ---- a bill taken back, whatever the words (Test engineer, PR 1434): the old figure never stands
 for (const q of [
   "No it was $80, I checked the receipt.",

@@ -3120,7 +3120,7 @@ const BILL_QUESTION = /\b(?:how\s+much|what)\s+(?:does|do|will|would|can|could)\
 /** The only words a figure's own part of the sentence may hold for it to be the bill: a list of what else a sum might be
  * ("in premiums", "back from my claim", "estimated", "USD", "for Leo") never ended (Test engineer, PR 1434). Any other
  * word leaves the bill unclear: the limit is shown, with nothing said about a bill. */
-const BILL_WORDS_ONLY = /^(?:(?:i|we|me|us|my|our|his|her|their|the|an?|this|it|they|there|was|were|is|came|come|comes|to|at|for|of|from|by|with|on|in|after|when|if|and|so|hi|hello|suppose|say|says|said|assume|assuming|about|around|roughly|just|only|total|all|altogether|today|yesterday|last\s+(?:week|night|month)|this\s+(?:week|morning)|went|go|had|have|got\s+(?:an?|the|my|billed|charged)|a\s*&\s*e|emergency|department|room|gp|general\s+practitioner|doctor(?:['’]s)?|clinic|polyclinic|specialist|dental|dentist|physio(?:therapy|therapist)?|x-?ray|lab|scan|treatment|surgery|operation|visit|trip|appointment|consultation|hospital|bill|billed|charged?|charges|costs?|invoiced?|receipt|fees?|paid|spent|dollars?|sgd)(?![\w'’-])[\s,.:;!?()-]*)*$/i;
+const BILL_WORDS_ONLY = /^(?:(?:i|we|me|us|my|our|his|her|their|the|an?|this|it|they(?!\s+say)|there|was|were|is|came|come|comes|to|at|for|of|from|by|with|on|in|after|when|if|and|so|hi|hello|suppose|say|says|said|assume|assuming|about|around|roughly|just|only|total|all|altogether|today|yesterday|last\s+(?:week|night|month)|this\s+(?:week|morning)|went|go|(?:had|have|got)\s+(?:an?|the|my|billed|charged)|a\s*&\s*e|emergency|department|room|gp|general\s+practitioner|doctor(?:['’]s)?|clinic|polyclinic|specialist|dental|dentist|physio(?:therapy|therapist)?|x-?ray|lab|scan|treatment|surgery|operation|visit|trip|appointment|consultation|hospital|bill|billed|charged?|charges|costs?|invoiced?|receipt|fees?|paid|spent|dollars?|sgd)(?![\w'’-])[\s,.:;!?()-]*)*$/i;
 /** Words that take back something said before; "bill", "mine", "Leo's" or a figure beside them says it is the bill. */
 const TAKES_BACK = /\b(?:no|nope|not|sorry|wrong|meant|actually|wait|ignore|forget|disregard|scrap|misread|mistyped|mistake|double|half|instead|correction|oops)\b/i;
 const BILL_TAKEN_BACK = /\bbills?\b|\bmine\b|\b(?:double|half)\s+(?:that|it)\b|\bdollars?\b|\b(?!(?:it|that|what|let|here|there|he|she|who)['’]s)[a-z]+['’]s\b|\b(?:was|were|is)\s+for\b|\d/i;
@@ -3134,6 +3134,9 @@ function takesBillBack(text: string): boolean {
 }
 /** "my A&E bill", never "my son's A&E bill". */
 const MY_BILL = /\bmy\s+(?:own\s+)?(?:(?!\S*['’]s\b)\S+\s+){0,3}(?:bill|visit|fees?|charges|receipt|invoice)\b/i;
+/** "my $800 A&E bill": the figure stands inside the words for the bill, so nothing else in the sentence can make it another
+ * sum ("Can I claim my $800 A&E bill?", "Is my $800 A&E bill covered?"). */
+const BILL_AROUND = (before: string, after: string) => /\bmy\s+$/i.test(before) && /^\s+(?:(?:a\s*&\s*e|emergency|gp|clinic|doctor(?:['’]s)?|specialist|dental|physio(?:therapy)?|x-?ray|surgery)\s+)?bill\b/i.test(after);
 type BillSaid = { q: string; value: number; currency: string; raw: string };
 function billGiven(bill: number, written: string[], rowLabel: string, person: string | null, household: Household): BillSaid | null {
   const said = latestBill(written, rowLabel, person, household);
@@ -3175,7 +3178,7 @@ function latestBill(written: string[], rowLabel: string, person: string | null, 
       if (OTHER_CARE.test(part) && !OTHER_CARE.test(rowLabel) && !saidIn(part).some((k) => rowKinds.includes(k))) continue;
       // "Not $800, it was $80", "$800, not $80": the figure the household takes back, and the one that takes its place
       // (or the one it would have replaced) is the bill though the bill word is said once.
-      if (/(?:\bnot|n['\u2019]t)\s+(?:about\s+|around\s+)?$/i.test(q.slice(0, at))) { if (billAt < Infinity || bills.length) corrected = true; continue; }
+      if (/(?:\bnot|n['\u2019]t)\s+(?:about\s+|around\s+)?$/i.test(q.slice(0, at))) { if (billAt < Infinity || bills.length) corrected = true; else unclear = true; continue; }
       // A second figure with nothing to say what it is ("$800 before subsidy and $60 after") leaves the bill unclear.
       if (billAt === Infinity && !corrected) { unclear = true; continue; }
       // The kind of care said for this figure, in its own part or else earlier in its sentence: another kind than the
@@ -3206,7 +3209,7 @@ function latestBill(written: string[], rowLabel: string, person: string | null, 
       const own = (name ? plain.replace(new RegExp(String.raw`\b(?:${name})(?:['’]s)?(?![\w'’])`, "gi"), " ") : plain)
         .replace(RELATIVE_SAID, (r, word: string) => (fits?.test(word) ? " " : r)).replace(/(^|\s)['’]s(?=\s|$)/g, " ");
       // "800 dollars US", "$800 (US)": a capital "US" is a currency, not "us". A sum before or after a subsidy is not one bill.
-      if (/\bUS\b/.test(own) || !BILL_WORDS_ONLY.test(own.trim()) || (figures.length > 1 && /\b(?:after|before|less|minus)\s+(?:\w+\s+)?(?:subsid|discount|rebate|deduct)/i.test(q))) { unclear = true; continue; }
+      if (/\bUS\b/.test(own) || !(BILL_WORDS_ONLY.test(own.trim()) || (BILL_AROUND(q.slice(0, at), q.slice(at + f.raw.length)) && !TAKES_BACK.test(part))) || (figures.length > 1 && /\b(?:after|before|less|minus)\s+(?:\w+\s+)?(?:subsid|discount|rebate|deduct)/i.test(q))) { unclear = true; continue; }
       billSentences.add(sentence.text);
       bills.push({ q, ...f });
     }
