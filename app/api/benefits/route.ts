@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { paidPartWords } from "@/lib/documents/paid-part";
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { isUuid,query } from "@/lib/db/client";
@@ -240,6 +241,10 @@ export async function GET(request:NextRequest){
     const whoseOf=new Map(usableRows.map(row=>{const stub=resolved.get(row.id)!;
       return [row.id,sharedRowOwners({policyId:row.policy_id,tier:row.tier,formulaKind:stub.formulaKind,formulaValue:stub.formulaValue,currency:stub.currency,quote:row.quote},contractsByDocument.get(row.policy_id)??[])] as const;}));
     const ownerNames=new Map((inventory?.contracts??[]).map(c=>[c.ownerId,c.ownerName]));
+    // A sum a claim has paid part of (lib/documents/paid-part): the row stands as printed, with what the insurer's letter says
+    // is left beside it, and no share is worked out against it (TE2 round 162 #1). Optional: without the table, nothing is said.
+    const partPaid=(await tableOnce.catch(()=>null))?.table.people.flatMap(p=>p.covers.filter(c=>c.paidPart&&c.notionalSum!=null).map(c=>({personId:p.id,documentId:c.source.documentId,kind:normalizeCoverageCategory(c.cover),sum:c.notionalSum!,part:c.paidPart!})))??[];
+    const partPaidRow=(row:Row,value:number|null)=>partPaid.find(x=>x.documentId===row.policy_id&&value!=null&&Math.abs(x.sum-value)<0.005&&normalizeCoverageCategory(row.benefit_name)===x.kind)??null;
     const benefits=usableRows.filter(row=>{const whose=whoseOf.get(row.id);return !(member&&whose&&!whose.has(member));}).map(row=>{
       const stub=resolved.get(row.id)!;
       const whose=whoseOf.get(row.id)??null;
@@ -263,7 +268,7 @@ export async function GET(request:NextRequest){
       // Each person once, and only the person asked for: one person is often linked to a booklet by several documents.
       const calculatedAgainst=oncePerPerson((contractsByDocument.get(row.policy_id)??[]).filter(contract=>!member||contract.ownerId===member).filter(contract=>!whose||whose.has(contract.ownerId)).map(contract=>{
         const coverage=coverageForBenefit(contract,stub);
-        return coverage?{ownerId:contract.ownerId,owner:contract.ownerName,plan:coverage.productName??contract.name,amount:coverage.amount!=null?formatMoney(coverage.amount,coverage.currency):null}
+        return coverage?{ownerId:contract.ownerId,owner:contract.ownerName,plan:coverage.productName??contract.name,amount:coverage.amount!=null&&!partPaid.some(x=>x.personId===contract.ownerId&&contract.documents.some(d=>d.id===x.documentId)&&x.kind===normalizeCoverageCategory(coverage.category)&&Math.abs(x.sum-coverage.amount!)<0.005)?formatMoney(coverage.amount,coverage.currency):null}
           :{ownerId:contract.ownerId,owner:contract.ownerName,plan:null,amount:null};
       }));
       // A row that pays the whole sum insured in words: each person's own sum of the cover named the same, with its source.
@@ -302,7 +307,7 @@ export async function GET(request:NextRequest){
         // What the page adds after a name cut at its stored length: ")" or "…" (lib/policies/cut-name).
         nameSuffix:cutNameSuffix(row.benefit_name,row.quote),
         // A plan the household's documents settle: the "which plan is yours is not shown" note no longer applies.
-        conditions:conditionsWithPlan(stub.conditions,planFigure).concat(whose&&!whose.size?[NOT_TOLD_NOTE]:[]),planColumns,planFigure,
+        conditions:conditionsWithPlan(stub.conditions,planFigure).concat(whose&&!whose.size?[NOT_TOLD_NOTE]:[]).concat([partPaidRow(row,stub.formulaValue)].flatMap(x=>x?[paidPartWords(x.part)]:[])),planColumns,planFigure,
         requirements:stub.requirements,
         needsReview:row.needs_review,reviewedAt:row.reviewed_at,
         // Read from a heading above the row rather than from the row itself, and

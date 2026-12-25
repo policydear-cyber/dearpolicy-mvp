@@ -178,6 +178,9 @@ export async function GET(request:NextRequest){
       // A page about the product (its wording, summary or guide) is never a second policy (lib/coverage/table-figures twinDocument).
       const referenceDocs=new Set(loaded.documents.filter(d=>REFERENCE_DOCUMENT_ROLES.has(d.file?.document_role??"")).map(d=>d.id));
       const held=(person?.covers??[]).filter(c=>!c.notInForce).map(c=>({coverKey:c.coverKey,...(c.holding?{holding:c.holding}:{}),name:c.cover||c.product,documentId:c.source?.documentId??null,sumInsured:c.confirmation?.status==="corrected"?c.confirmation.sumInsured:c.sumInsured,currency:c.currency,notionalSum:c.notionalSum??null,...(c.fallingWords?{falls:true}:{}),policyNumber:c.policyNumber??null,...(c.copyNumbers?{copyNumbers:c.copyNumbers}:{}),...(c.copyDocuments?{copyDocumentIds:c.copyDocuments.map(x=>x.documentId)}:{}),...(referenceCover(c,referenceDocs)?{reference:true}:{}),...(c.riderOf?{words:coverWords(person?.rows??[],c.coverKey)}:{})}));
+      // A sum a claim has paid part of (lib/documents/paid-part) is that one cover's: an equal sum of another kind stays.
+      const paidPart=new Set((person?.covers??[]).filter(c=>c.paidPart).map(c=>c.coverKey));
+      const heldFor=(category:string)=>paidPart.size?held.map(h=>paidPart.has(h.coverKey)&&normalizeCoverageCategory(h.name)!==category?{...h,notionalSum:null}:h):held;
       const kinds=personKinds(person?.covers??[],person?.rows??[]);
       for(const category of [...COVERAGE_CATEGORIES,...unlistedKinds]){
         const rows=tileRows(categoryRows(category,person?.rows??[],person?.name));
@@ -197,7 +200,7 @@ export async function GET(request:NextRequest){
         // (a scheme's sum only its summary prints). A policy whose sum is not read is named with no amount, and there is
         // then no total, never a part sum (DC 27 Oct).
         if(LUMP_SUM_CATEGORIES.has(category)&&(rows.length||lines.length)){
-          const {parts,total,known}=lumpSumParts(rows,lines,held,category); const cur=coverageMap.get(category);
+          const {parts,total,known}=lumpSumParts(rows,lines,heldFor(category),category); const cur=coverageMap.get(category);
           const entry=cur??{total:null,currency:null,count:0,policyNames:[],displayAmount:null,derived:false,fromTable:true};
           entry.total=total; entry.displayAmount=null; entry.parts=parts; entry.known=known; entry.count=parts.length; entry.currency=total!=null?parts.find(p=>p.amount!=null)?.currency??null:null;
           entry.policyNames=[...new Set(parts.map(p=>p.name))]; coverageMap.set(category,entry);
