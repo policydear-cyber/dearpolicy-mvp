@@ -127,8 +127,13 @@ t("the lapse date in Home's style, never a guess between day and month (TE2 roun
   assert.equal(said("Premium payments resumed on 01/12/2026."), "resumed");
   for (const x of ["Your rider continues in force.", "The Accident Benefit Rider remains in force.", "Cover under your other policy HM-T9-9900001 continues in force.", "We received your premium for another policy.", "Your Hospital Cash benefit is still in force."])
     assert.equal(said(x), null, x);
-  for (const x of ["The policy continues with reduced benefits.", "Your policy remains in force without the rider.", "Your policy, including its riders, is back in force."])
+  for (const x of ["The policy continues with reduced benefits.", "Your policy remains in force without the rider.", "Your policy, including its riders, is back in force.",
+    // (Critic on #1414) the policy and something else; all of its benefits; a plan named "… Benefit": never dropped.
+    "Your policy and its riders remain in force.", "The basic policy and all benefits are back in force.", "This policy and your other policy remain in force.",
+    "Both this policy and your other policy HM-99 remain in force.", "All benefits are back in force.", "Your LifeCare Benefit is back in force.", "Your Hospital Income Benefit has been reinstated.",
+    "Your Family Benefit Plan remains in force.", "The death benefit remains payable and your policy remains in force."])
     assert.equal(said(x), "cover", x);
+  assert.equal(said("Your policy remains in force. Your other policy has lapsed."), "cover");
   // A surrendered policy's Home chip says so, as the sentence under it does.
   assert.match(readFileSync("components/home-policy-dates.tsx", "utf8"), /endedPrinted\?\.surrendered \? "Surrendered" : p\.endedPrinted\?\.cancelled \? "Cancelled"/);
 });
