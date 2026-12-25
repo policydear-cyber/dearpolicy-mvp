@@ -192,6 +192,14 @@ async function partB() {
     const res = await patch(kidId, hA, { displayName: "Lim Xin Yi", relationship: "child", dateOfBirth: "1817-04-09" });
     assert.equal(res.status, 400);
   });
+  await check("a person who has been removed can't be saved again: not found, and nothing is changed", async () => {
+    const id = (await pool.query<{ id: string }>(`INSERT INTO family_members(account_id,display_name,relationship,lifecycle_state) VALUES ($1,'Lim Removed','child','pending_deletion') RETURNING id`, [hA])).rows[0].id;
+    const res = await patch(id, hA, { displayName: "Lim Changed", relationship: "child", dateOfBirth: "2015-01-02", sex: "male" });
+    assert.equal(res.status, 404);
+    const row = (await pool.query<{ display_name: string; sex: string | null }>(`SELECT display_name, sex FROM family_members WHERE id=$1`, [id])).rows[0];
+    assert.equal(row.display_name, "Lim Removed"); assert.equal(row.sex, null);
+    await pool.query(`DELETE FROM family_members WHERE id=$1`, [id]);
+  });
   await check("the database refuses any other value too", async () => {
     await assert.rejects(pool.query(`UPDATE family_members SET sex='other' WHERE id=$1`, [kidId]));
   });
