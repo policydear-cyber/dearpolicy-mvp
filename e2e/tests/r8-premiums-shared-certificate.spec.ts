@@ -65,3 +65,13 @@ test("no MediSave part: no line beside the total", async ({ page }) => {
   await expect(page.getByText("S$55", { exact: true }).first()).toBeVisible();
   await expect(page.getByTestId("premium-total-medisave")).toHaveCount(0);
 });
+
+test("a counted premium whose policy's printed end has passed says so under its row, on a phone too; the other row does not (TE2 round 151 #2)", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  const car = { ...item, id: "p3", product_name: "Example Car", amount: 1340, total: 1340, annual: 1340, monthly: 111.67, frequency: "yearly", shared: false, endPassed: "19 Nov 2026" };
+  await mock(page, [{ ...payer, premiums: { ...payer.premiums, items: [item, car], monthly: 166.67, annual: 2000, totals: [{ currency: "SGD", monthly: 166.67, annual: 2000 }] } }]);
+  await page.goto("/records");
+  await expect(page.getByTestId("premium-end-passed")).toHaveText(["Its printed end date, 19 Nov 2026, has passed. Counted until “Renewed?” on Home is answered."]);
+  await expect(page.locator(".premium-breakdown-row", { hasText: "Example Car" }).getByTestId("premium-end-passed")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
