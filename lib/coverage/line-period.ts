@@ -57,8 +57,12 @@ const isAmount = (figure: string, amount: number) => {
   const readings = [Number(plain.replace(/,/g, "")), Number(plain.replace(/\./g, "").replace(",", ".")), Number(plain.replace(/[.,]/g, ""))];
   return readings.some((v) => Number.isFinite(v) && Math.abs(v - amount) < 0.005);
 };
-// "S$100,000 | Monthly | S$85.00": how often the amount after it is paid (a premium's column), never the sum's.
-const NEXT_AMOUNTS_PERIOD = /(?<=\d[\s|]*)\b(?:weekly|monthly|yearly|annual(?:ly)?)\b(?=[\s|]*(?:\p{Sc}|[A-Z]{1,3}\p{Sc}|[A-Z]{3}\b|RM|Rp\.?)?\s*\d)/giu;
+// "S$100,000 | Monthly | S$85.00": how often the amount after it is paid (a premium's column), never the sum's. Only before
+// money (a currency mark or cents), never a term, a count or a date ("monthly 10 years", "monthly 01/01/2035").
+const NEXT_MONEY = String.raw`(?:(?:\p{Sc}|[A-Z]{1,3}\p{Sc}|[A-Z]{3}\s?|RM\s?|Rp\.?\s?)\d[\d,]*(?:\.\d{2})?|\d[\d,]*\.\d{2})(?![\d/.%-])(?!\s*(?:years?|yrs?|months?|mths?|payments?|instal?ments?|times|x)\b)`;
+const NEXT_AMOUNTS_PERIOD = new RegExp(String.raw`(?<=\d[\s|]*)\b(?:weekly|monthly|yearly|annual(?:ly)?)\b(?=[\s|]*${NEXT_MONEY})`, "giu");
+/** A line that names a figure paid over and over: its period is never taken for a premium's here. */
+const NAMES_AN_INCOME = /\b(?:income|annuity|pension)\b/iu;
 /** The period attached to the line's figure, or null. A period counts only where it is attached to the figure: right
  * after it ("S$150/day", "S$2,000 per month"), or in the figure's own label right before it, with no other figure or
  * clause break between ("Monthly benefit S$2,000", "Santunan harian Rp 500.000"). A period printed anywhere else on the
@@ -70,7 +74,7 @@ export function printedLinePeriod(text: string | null | undefined, amount?: numb
   // Same length, so positions still line up: "24 hours a day" and the like are blanked, never read.
   const blank = (w: string) => w.replace(/[\s\S]/g, " ");
   const unread = raw.replace(NOT_A_PAY_PERIOD, blank);
-  const t = lumpSum ? unread.replace(NEXT_AMOUNTS_PERIOD, blank) : unread;
+  const t = lumpSum && !NAMES_AN_INCOME.test(raw) ? unread.replace(NEXT_AMOUNTS_PERIOD, blank) : unread;
   const figures = [...t.matchAll(FIGURE)];
   const own = amount == null ? figures : figures.filter((m) => isAmount(m[0], amount));
   if (own.length !== 1) return null;

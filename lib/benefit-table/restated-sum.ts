@@ -64,6 +64,8 @@ export function sumLimitPeriod(cover: CoverLike, rows: RowLike[], person: string
   return f.kind === "printed" && f.period ? periodWords(f.period) : null;
 }
 
+// "Retirement Income Plan | S$200,000 | Monthly | S$95.00": the row goes on to the premium, in columns.
+const PREMIUM_COLUMN = /\d\s*(?:\t|\||\s{2,})\s*(?:weekly|monthly|yearly|annual(?:ly)?)\s*(?:\t|\||\s{2,})\s*(?:\p{Sc}|[A-Z]{1,3}\p{Sc}|[A-Z]{3}\b|RM)?\s*\d/iu;
 // Paid over and over by its nature, or named so on the line. "Mortgage Protection S$200,000 Monthly" is a premium's column.
 const INCOME_LINE = /\b(?:income|annuity|pension)\b/iu;
 /** The period the cover's own line prints beside its sum ("Annuity income: S$850.00 per month for life"), as words, or null.
@@ -71,7 +73,7 @@ const INCOME_LINE = /\b(?:income|annuity|pension)\b/iu;
 export function incomePeriod(cover: { cover: string; sumInsured: number | null; source: { excerpt?: string } }): string | null {
   const line = cover.source.excerpt ?? "";
   if (cover.sumInsured == null || !(PERIODIC_CATEGORIES.has(normalizeCoverageCategory(cover.cover)) || INCOME_LINE.test(line))) return null;
-  // Read as strictly as a sum's line: a word standing before another amount is that amount's.
+  if (PREMIUM_COLUMN.test(line)) return null;
   return linePeriodWords(printedLinePeriod(line, cover.sumInsured, true)) || null;
 }
 

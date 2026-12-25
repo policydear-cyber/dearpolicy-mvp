@@ -23,12 +23,14 @@ async function main() {
     ["Critical Illness", 100000, "Critical illness benefit: S$100,000", null], ["Death", 500000, "Death benefit S$500,000 payable monthly", null], ["Death", 80000, "Death benefit: S$80,000 (premium S$90 per month)", null], ["Annuity", 850, "Annuity income: S$850.00", null], ["Annuity", null, "Annuity income per month", null],
     // How often the premium is paid is never the sum's period (Critic on #1498).
     ["Death", 100000, "Term Life\tS$100,000\tMonthly\tS$85.00", null], ["Whole Life", 200000, "Basic Plan\tS$200,000\tMonthly\tS$95.00", null], ["Endowment", 200000, "Endowment S$200,000 Monthly S$95.00", null], ["Mortgage Protection", 100000, "Mortgage Protection S$100,000 yearly 850.00", null], ["Home Contents", 60000, "Home contents\tS$60,000\tYearly", null],
-    ["Endowment", 200000, "Retirement Income Plan | S$200,000 | Monthly | S$95.00", null], ["Annuity", 1200, "Monthly retirement income: S$1,200", "a month"]] as const)
+    ["Endowment", 200000, "Retirement Income Plan | S$200,000 | Monthly | S$95.00", null], ["Annuity", 1200, "Monthly retirement income: S$1,200", "a month"], ["Annuity", 850, "Annuity income S$850.00 monthly S$10,200.00 yearly", "a month"], ["Annuity", 850, "Annuity income S$850.00 Monthly 01/01/2030", "a month"]] as const)
     await test(`${excerpt} (${cover}): ${want ?? "no period"}`, () => assert.equal(incomePeriod({ cover, sumInsured: sum, source: { excerpt } }), want));
 
   await test("a premium's column does not take the sum off Home and Coverage", () => {
     for (const [kind, line] of [["Death", "Term Life\tS$100,000\tMonthly\tS$85.00"], ["Critical Illness", "Critical illness | S$100,000 | Yearly | 850.00"]]) assert.equal(lineFigure(kind, 100000, line).amount, 100000, line);
     assert.equal(lineFigure("Death", 2000, "Death benefit S$2,000 per month").amount, null); assert.equal(lineFigure("Death", 2000, "Death benefit S$2,000 monthly").amount, null);
+    // An income, or a period followed by a term, a count or a date, stays withheld as a sum (Critic on #1498).
+    for (const [kind, sum, line] of [["Death", 5000, "Family income benefit S$5,000 monthly 10 years"], ["Death", 5000, "Family benefit S$5,000 monthly 10 years"], ["Death", 5000, "Family benefit S$5,000 monthly 120 months"], ["Death", 5000, "Family benefit S$5,000 Monthly 01/01/2035"], ["Critical Illness", 2000, "Critical illness income S$2,000 monthly 24 payments"], ["Total Permanent Disability", 3000, "Disability income S$3,000 yearly 5 years"], ["Death", 5000, "Family income benefit S$5,000 monthly S$600,000 in total"], ["Death", 5000, "Family income benefit S$5,000 Monthly S$85.00"]] as const) assert.equal(lineFigure(kind, sum, line).amount, null, line);
     assert.deepEqual(lineFigure("Disability Income", 3000, "Disability income\tS$3,000\tMonthly\tS$85.00"), { amount: 3000, period: "month" });
   });
   const url = process.env.DATABASE_URL ?? "";
