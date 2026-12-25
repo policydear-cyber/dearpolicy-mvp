@@ -684,7 +684,7 @@ test("Coverage: a benefit's long clauses sit behind a control, never in the row'
     const tail = ", so the premium above is not what is charged in that year.", head = "The page also prints a different premium for the first policy year";
     assert.equal(firstYearNote(base), `${head} (S$376.68, for the policy as a whole)${tail}`, "the first-year figure, never the later premium, in the premium's currency, for the whole policy, with no frequency");
     assert.equal(firstYearNote({ ...base, premium: 201.8 }), `${head} (S$376.68, for the policy as a whole)${tail}`, "a rider card says the same whole-policy figure");
-    assert.equal(firstYearNote({ ...base, currency: "USD" }), `${head} (USD 376.68, for the policy as a whole)${tail}`);
+    assert.equal(firstYearNote({ ...base, currency: "USD" }), `${head} (US$376.68, for the policy as a whole)${tail}`);
     assert.equal(firstYearNote({ ...base, currency: "SGD", premiumCurrency: "MYR" }), `${head} (MYR 376.68, for the policy as a whole)${tail}`, "the premium's own currency wins over the cover's");
     assert.equal(firstYearNote({ ...base, currency: "SGD", premiumCurrency: null }), `${head} (376.68 (currency not stated), for the policy as a whole)${tail}`, "no currency is said, never a bare $");
     assert.equal(firstYearNote({ ...base, currency: null }), `${head} (376.68 (currency not stated), for the policy as a whole)${tail}`);
