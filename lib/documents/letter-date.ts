@@ -3,6 +3,7 @@ import { dayOf, dayText } from "@/lib/policies/policy-dates";
 /** A printed date: "31 December 2026", "31 Dec 2026", "31/12/2026", "31-12-2026", "2026-12-31". */
 export const PRINTED_DATE = String.raw`(\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9}\.?,?\s+\d{4}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4}|\d{4}-\d{2}-\d{2})`;
 const LABELLED = new RegExp(String.raw`^(?:our\s+)?(?:(?:letter|notice)\s+)?date(?:\s+of\s+(?:this\s+)?(?:letter|notice|issue))?\s*[:.]?\s*${PRINTED_DATE}$`, "i");
+const OWN_LABEL = /^(?:our\s+)?(?:(?:letter|notice)\s+)?date(?:\s+of\s+(?:this\s+)?(?:letter|notice|issue))?\s*[:.]?$/i;
 const ALONE = new RegExp(String.raw`^${PRINTED_DATE}$`);
 
 /** The day a letter prints as its own, near the top of its first page: "Date: 02/09/2026", or a line that is only a date.
@@ -10,8 +11,10 @@ const ALONE = new RegExp(String.raw`^${PRINTED_DATE}$`);
  * other label ("Date of birth", "Due date") is not the letter's, and two different dates standing alone say nothing. Pure. */
 export function letterDay(page: string | null | undefined): number | null {
   const lines = (page ?? "").split(/\n/).map((l) => l.trim()).filter(Boolean).slice(0, 20);
-  const days = (re: RegExp) => new Set(lines.flatMap((l) => { const day = dayOf(re.exec(l)?.[1]?.replace(/(\d)(?:st|nd|rd|th)\b/i, "$1").replace(",", "")); return day == null ? [] : [day]; }));
-  for (const found of [days(LABELLED), days(ALONE)]) if (found.size) return found.size === 1 ? [...found][0] : null;
+  const days = (re: RegExp, from: string[]) => new Set(from.flatMap((l) => { const day = dayOf(re.exec(l)?.[1]?.replace(/(\d)(?:st|nd|rd|th)\b/i, "$1").replace(",", "")); return day == null ? [] : [day]; }));
+  // "Date of birth" on one line and the day on the next: the day is the label's, not the letter's.
+  const alone = lines.filter((l, i) => ALONE.test(l) && !(i && /\b(?:date|day|birth|dob|from|to|until|expiry|period)\b|:$/i.test(lines[i - 1]) && !OWN_LABEL.test(lines[i - 1])));
+  for (const found of [days(LABELLED, lines), days(ALONE, alone)]) if (found.size) return found.size === 1 ? [...found][0] : null;
   return null;
 }
 

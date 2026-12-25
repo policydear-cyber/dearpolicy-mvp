@@ -29,14 +29,21 @@ async function main() {
       "If you wish to convert, please send us the form by 31/01/2027.", "Please complete our survey form by 31/01/2027.", "Please send us the documents by 31/01/2027 or by 28/02/2027.",
       "Please send us the documents within 30 days.", "Claims documents are kept by us.", "We require 30 days to process the documents.", "Your policy ends by 31/01/2027.", "Your documents were sent by 31/01/2027."]) assert.deepEqual(asks(s), [], s);
   });
+  await test("more ways a letter asks, and sentences that only look like a request (Critic)", () => {
+    for (const s of ["You must submit the form by 31/01/2027.", "Please let us have your bank details by 31/01/2027.", "Please sign and return the claim form by 31/01/2027.", "Could you please send us the medical report by 31/01/2027."]) assert.deepEqual(asks(s), [s], s);
+    assert.deepEqual(asks("Please send us the Death Certificate and\nBank Details by 31/01/2027."), ["Please send us the Death Certificate and Bank Details by 31/01/2027."]);
+    for (const s of ["We require all insurers to submit reports by 31/01/2027.", "We need to update our records by 31/01/2027.", "Please return the form by 31/01/2027 to switch to our new plan.",
+      "Please send us receipts for treatment received before 31 January 2027.", "Please send the outstanding amount with this statement by 31/01/2027."]) assert.deepEqual(asks(s), [], s);
+  });
   await test("the soonest comes first, and the same sentence is said once", () => {
     const text = "Please send us the police report by 28/02/2027.\nPlease send us the claim form by 31/01/2027.\nPlease send us the claim form by 31/01/2027.";
     assert.deepEqual(asks(text), ["Please send us the claim form by 31/01/2027.", "Please send us the police report by 28/02/2027."]);
   });
   await test("a letter answers an earlier one only when it says the papers came or the claim was decided", () => {
     const answers = (text: string) => letterAnswersAsk([{ page: 1, text }]);
-    for (const s of ["We have received your documents.", "Your claim has been approved.", "We paid S$1,000 to your bank account.", "No further documents are needed."]) assert.equal(answers(s), true, s);
-    for (const s of ["We have received your death claim.", "Once we have received your documents we will write again.", "We will write to you once the claim has been assessed.", "Your annual statement is enclosed."]) assert.equal(answers(s), false, s);
+    for (const s of ["We have received your documents.", "Your claim has been approved.", "We paid S$1,000 to your bank account.", "No further documents are needed.", "We have settled your claim."]) assert.equal(answers(s), true, s);
+    for (const s of ["We have received your death claim.", "Once we have received your documents we will write again.", "We will write to you once the claim has been assessed.", "Your annual statement is enclosed.",
+      "We have received your documents but still need the bank details by 31/01/2027.", "We have paid your annual bonus into your policy.", "We have accepted your change of address."]) assert.equal(answers(s), false, s);
   });
   await test("Home says it in the letter's words", () => {
     assert.equal(letterAskLine("Harbour Joint Life", "Please send us the form by 31/01/2027."), "The insurer’s letter about Harbour Joint Life says: “Please send us the form by 31/01/2027.”");
@@ -46,8 +53,9 @@ async function main() {
   await test("the day a letter prints as its own", () => {
     assert.equal(letterDateText(CLAIM), "24 Nov 2026");
     assert.equal(letterDateText("Harbour Life\n2 September 2026\nDear Nadia,"), "2 Sep 2026");
+    assert.equal(letterDateText("Date:\n02/09/2026\nDate of birth\n12/03/1980"), "2 Sep 2026");
     assert.equal(letterDateText("Date of letter: 2nd September 2026\nDue date: 01/10/2026"), "2 Sep 2026");
-    for (const s of ["Date of birth: 01/02/1980", "Due date: 01/10/2026", "01/10/2026\n02/11/2026", "Your policy lapsed on 01/09/2026.", "", null]) assert.equal(letterDateText(s), null, String(s));
+    for (const s of ["Date of birth: 01/02/1980", "Due date: 01/10/2026", "01/10/2026\n02/11/2026", "Date of birth\n12/03/1980", "Date of loss:\n12/11/2026", "Policy start date\n01/03/2015", "Your policy lapsed on 01/09/2026.", "", null]) assert.equal(letterDateText(s), null, String(s));
     const page = readFileSync("app/policies/page.tsx", "utf8");
     assert.ok(page.includes("readAsPolicyDocument(policy) ? null : policy.letter_date, authorityLabel(policy, !canManage)"));
   });
