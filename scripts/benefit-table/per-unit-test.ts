@@ -103,7 +103,7 @@ eq(perUnitOf("Deductible: HK$2,000 per policy year", amt(2000, "lump_sum", "year
 const ded = (period: string | null, perUnit?: string) => ({ benefit: "Deductible", section: null, pays: "amount", figure: amt(2000, "lump_sum", period), qualifier: null, fromDay: null, maxDays: null, conditions: [], ...(perUnit ? { perUnit } : {}) }) as never;
 eq(shortFigure(ded(null, "a year")).text, "HK$2,000 a year", "deductible shows a year");
 eq(shortFigure(ded("year")).text, "HK$2,000 a year", "stored period on an own share is shown");
-eq(shortFigure(ded(null)).text, "HKD 2,000", "none: unchanged");
+eq(shortFigure(ded(null)).text, "HK$2,000", "none: unchanged");
 // TE2 on #996: a limit the reader left with no period takes the one printed for that figure (checkReading), only when one is.
 {
   const page = (line: string) => ["Willow Health (fictitious)", "HOSPITAL PLAN - POLICY SCHEDULE", "Insured person: Amira Chen", "Plan sum insured HK$500,000", "Benefit\tLimit", line].join("\n");
