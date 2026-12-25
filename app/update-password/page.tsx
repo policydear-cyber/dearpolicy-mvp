@@ -46,6 +46,8 @@ export default function UpdatePasswordPage({ searchParams }: { searchParams: Pro
   const [passwordSaved, setPasswordSaved] = useState(false);
   // The household kept other details than the ones on the page: said before going on, never passed over.
   const [kept, setKept] = useState<{ name: string; currency: string } | null>(null);
+  const keptHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { if (kept) keptHeading.current?.focus(); }, [kept]);
   const [timedOut, setTimedOut] = useState(false);
   // The server decides who must give their current password (app/api/auth/update-password): anyone not arriving from
   // an emailed link. From settings the field is there from the start; otherwise it appears when the server asks.
@@ -69,10 +71,10 @@ export default function UpdatePasswordPage({ searchParams }: { searchParams: Pro
         const response = await send("/api/household", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ firstSetUp: true, currency, name: householdName }) });
         // 403: this household belongs to someone else, who sets both.
         if (!response.ok && response.status !== 403) {
-          const { noConnection } = await response.json().catch(() => ({ noConnection: false }));
+          const { noConnection, error: said } = await response.json().catch(() => ({ noConnection: false, error: "" }));
           setError(noConnection === true
             ? "Your password is saved. We didn\u2019t hear back about your household\u2019s details, so they may be saved too. Please try again."
-            : "Your password is saved, but we couldn\u2019t save your household\u2019s details. Please try again.");
+            : `Your password is saved, but we couldn\u2019t save your household\u2019s details. ${customerMessage(said, "Please try again.")}`);
           return;
         }
         // Already set up, for example by an earlier press whose answer was lost. Different choices made since are not
@@ -108,13 +110,15 @@ export default function UpdatePasswordPage({ searchParams }: { searchParams: Pro
     // Setting up, and the answer to an earlier press of this very password was lost. If that press saved it, it is the
     // current password now: the server either says so, or asks for the current one and then says so.
     const retried = first && unanswered.current === password;
-    if (retried && data.reasonCode === "CURRENT_PASSWORD_REQUIRED") ({ response, data } = await attempt({ password, currentPassword: password }));
+    const asked = first && data.reasonCode === "CURRENT_PASSWORD_REQUIRED";
+    if (retried && asked) ({ response, data } = await attempt({ password, currentPassword: password }));
     if (!response.ok) {
       if (retried && data.reasonCode === "SAME_PASSWORD") return true;
-      // The earlier press never saved it and the link's time to set one has passed: only a new link helps now.
-      if (retried && response.status === 400 && data.noConnection !== true) {
+      // The link's time to set a first password has passed, and no earlier press saved one. There is no current password
+      // to ask for (nobody was ever told it), so only a new link helps. Any other refusal keeps its own reason.
+      if (asked && (data.reasonCode === "CURRENT_PASSWORD_REQUIRED" || data.reasonCode === "CURRENT_PASSWORD_WRONG")) {
         setTimedOut(true);
-        setError("We couldn\u2019t save your password, and the link you opened has run out. Send yourself a new one to set it.");
+        setError(`We couldn\u2019t save your password, because the link you opened has run out. Send yourself a new one to set it.${askHousehold ? "" : " Then open your invitation again to join."}`);
         return false;
       }
       if (data.reasonCode === "CURRENT_PASSWORD_REQUIRED") setServerAsksCurrent(true);
@@ -151,9 +155,9 @@ export default function UpdatePasswordPage({ searchParams }: { searchParams: Pro
 
   if (kept) return (
     <div className="page" style={{ maxWidth: 420, paddingTop: 96 }}>
-      <div className="folder-face"><span className="folder-tab" aria-hidden="true">Your family&rsquo;s policies</span><h1>You&rsquo;re set up</h1></div>
+      <div className="folder-face"><span className="folder-tab" aria-hidden="true">Your family&rsquo;s policies</span><h1 ref={keptHeading} tabIndex={-1} aria-describedby="setup-kept">You&rsquo;re set up</h1></div>
       <div className="field">
-        <p className="alert" role="status" data-testid="setup-kept">Your household was already saved as &ldquo;{kept.name}&rdquo;, with this policy currency: {(HOUSEHOLD_CURRENCY_LABELS as Record<string, string>)[kept.currency] ?? kept.currency}. Your latest changes weren&rsquo;t saved. You can change both in Account settings.</p>
+        <p className="alert" id="setup-kept" data-testid="setup-kept">Your household was already saved as &ldquo;{kept.name}&rdquo;, with this policy currency: {(HOUSEHOLD_CURRENCY_LABELS as Record<string, string>)[kept.currency] ?? kept.currency}. Your latest changes weren&rsquo;t saved. You can change both in Account settings.</p>
         <Link className="button primary" href="/household">Open Account settings</Link>
         <p className="auth-links"><Link href="/">Go to Home</Link></p>
       </div>
