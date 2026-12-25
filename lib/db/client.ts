@@ -99,8 +99,9 @@ export function sslConfig(input: SslConfigInput = {}): PoolConfig["ssl"] {
   return { rejectUnauthorized: true };
 }
 
-/** How long a request waits for a free database connection before it fails. */
-export const POOL_WAIT_MS = Number(process.env.DATABASE_POOL_WAIT_MS || 20_000);
+/** How long a request waits for a free database connection before it fails. A user transaction may wait this long for its
+ * turn and again for its connection (lib/db/authz-client.ts), and the routes may run 30 s, so both must fit inside that. */
+export const POOL_WAIT_MS = Number(process.env.DATABASE_POOL_WAIT_MS || 10_000);
 
 export const pool =
   globalForDb.dearPolicyPool ??
