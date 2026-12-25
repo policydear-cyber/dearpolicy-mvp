@@ -106,6 +106,21 @@ async function readerTests() {
     assert.deepEqual(lineFigure("Hospital Cash", 100, "Hospital cash S$100"), { amount: null, period: null });
   });
   await test("a periodic cover's figure with its period is shown with it", () => assert.deepEqual(lineFigure("Disability Income", 2400, "Monthly benefit £2,400"), { amount: 2400, period: "month" }));
+  await test("temporary disablement paid each week is never shown as one sum", () => {
+    for (const text of ["Temporary disablement S$200 payable weekly", "Temporary Total Disablement: S$200 (weekly)", "Temporary partial disability benefit\tS$200, paid each week"]) {
+      assert.equal(printedLinePeriod(text, 200), "week", text);
+      assert.deepEqual(lineFigure("Personal Accident", 200, text), { amount: null, period: null }, text);
+      assert.deepEqual(lineFigure("Disability Income", 200, text), { amount: 200, period: "week" }, text);
+    }
+    for (const text of ["Permanent and temporary disablement S$100,000, payable monthly", "Permanent disablement S$100,000 payable monthly", "Temporary disablement S$100,000"])
+      assert.deepEqual(lineFigure("Personal Accident", 100000, text), { amount: 100000, period: null }, text);
+  });
+  await test("the person's own pay is never what an income cover pays", () => {
+    for (const text of ["Gross monthly income S$5,000", "Occupation: Teacher, gross monthly income S$5,000", "Insured's monthly salary S$5,000 per month", "Basic salary\tS$5,000 a month", "Last drawn monthly income S$5,000"])
+      assert.deepEqual(lineFigure("Disability Income", 5000, text), { amount: null, period: null }, text);
+    for (const text of ["Monthly income benefit S$5,000", "Monthly benefit S$5,000", "Income replacement S$5,000 a month", "75% of gross monthly salary, monthly benefit S$5,000", "Salary protection S$5,000 per month", "Monthly benefit S$5,000; gross monthly income S$8,000"])
+      assert.deepEqual(lineFigure("Disability Income", 5000, text), { amount: 5000, period: "month" }, text);
+  });
   await test("a lump sum is unchanged", () => assert.deepEqual(lineFigure("Death", 500000, "Sum assured S$500,000"), { amount: 500000, period: null }));
 }
 
