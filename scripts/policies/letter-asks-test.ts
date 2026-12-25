@@ -4,9 +4,9 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { letterAnswersAsk, letterEndsReview, letterAsksOf, letterAsksFor } from "@/lib/policies/letter-asks";
+import { approvalUntil, letterAnswersAsk, letterEndsReview, letterAsksOf, letterAsksFor } from "@/lib/policies/letter-asks";
 import { maturityNoticesFor, numbersOfDocuments } from "@/lib/policies/maturity-notice";
-import { letterAskLine } from "@/lib/policies/lapse-notice-line";
+import { approvalUntilLine, letterAskLine } from "@/lib/policies/lapse-notice-line";
 import { letterDateText } from "@/lib/documents/letter-date";
 import { dayOf } from "@/lib/policies/policy-dates";
 
@@ -107,6 +107,23 @@ async function main() {
     assert.ok(page.includes("readAsPolicyDocument(policy) ? null : policy.letter_date, authorityLabel(policy, !canManage)"));
   });
 
+  await test("until when an approval of treatment is valid (TE2 round 168 #3)", () => {
+    const until = (...lines: string[]) => approvalUntil([{ page: 1, text: ["Date: 01/12/2026", ...lines].join("\n") }], TODAY);
+    const yes = "We have approved your surgery at Finch Hospital.";
+    for (const s of ["This approval covers up to S$18,000.00 and is valid until 31/01/2027.", "This approval is valid until 31/01/2027.", "The approval is valid from 15/12/2026 to 31/01/2027.", "This letter of guarantee expires on 31/01/2027.", "Approval valid until: 31/01/2027", "This pre-authorisation is valid up to 31/01/2027.",
+      "This approval is not a guarantee of payment and is valid until 31/01/2027.", "Please note this approval will be valid until 31/01/2027."]) assert.equal(until(yes, s), "31/01/2027", s);
+    assert.equal(until("Your knee operation has been approved.", "The approval is valid until 31 January 2027."), "31 January 2027");
+    for (const s of ["This approval was valid until 31/01/2027.", "This approval is no longer valid until 31/01/2027.", "This approval is valid until 01/11/2026.", "This offer is valid until 31/01/2027.", "Your policy is valid until 31/01/2027.", "Approval of your application is valid until 31/01/2027.",
+      "If we give approval, it is valid until 31/01/2027.", "Your premium rate approval is valid until 31/01/2027.", "This approval covers your stay.", "This approval is valid until discharge."]) assert.equal(until(yes, s), null, s);
+    assert.equal(until(yes, "This approval is valid until 31/01/2027.", "This approval is valid until 28/02/2027."), null, "two days");
+    assert.equal(until("We have not approved your surgery.", "This approval is valid until 31/01/2027."), null);
+    assert.equal(until("We are unable to approve your surgery.", "An approval is valid until 31/01/2027."), null);
+    assert.equal(until("We have approved your loan.", "This approval is valid until 31/01/2027."), null, "no treatment");
+    assert.equal(approvalUntilLine("Harbour Shield", "31/01/2027"), "The insurer’s approval of treatment under Harbour Shield is valid until 31 Jan 2027, as printed in its letter.");
+    assert.equal(approvalUntilLine(null, "31 January 2027"), "The insurer’s approval of treatment is valid until 31 Jan 2027, as printed in its letter.");
+    assert.match(readFileSync("app/page.tsx", "utf8"), /a\.approval\?approvalUntilLine\(a\.title,a\.byText\):letterAskLine\(a\.title,a\.sentence\)/);
+  });
+
   const url = process.env.DATABASE_URL ?? "";
   const db = process.env.DEARPOLICY_DISPOSABLE_DB === "1" && /@(localhost|127\.0\.0\.1)[:/]|host=\//.test(url);
   if (db) {
@@ -148,6 +165,19 @@ async function main() {
         assert.equal((await linasAsks()).length, 1);
         await doc("claim_decision", "Harbour Care", "HC-3301", "Date: 20/12/2026\nWe have reviewed our decision and it stays the same.", [lina]);
         assert.deepEqual(await linasAsks(), []);
+      });
+      await test("an approval's last day is said for its person, once, and ends with a later letter that changes it (TE2 round 168 #3)", async () => {
+        const text = "Date: 01/12/2026\nWe have approved your surgery at Finch Hospital.\nThis approval covers up to S$18,000.00 and is valid until 31/01/2027.\nPlease show this letter when you are admitted.";
+        const first = await doc("insurer_letter", "Harbour Shield", "HS-9004", text, [lina]);
+        const said = async (who: string) => (await letterAsksFor(account, who, TODAY)).filter((a) => a.approval);
+        const got = await said(lina);
+        assert.deepEqual(got, [{ documentId: first, title: "Harbour Shield", sentence: "", byText: "31/01/2027", approval: true }]);
+        assert.doesNotMatch(JSON.stringify(got), /18,000/);
+        assert.deepEqual(await said(omar), []);
+        await doc("insurer_letter", "Harbour Shield", "HS-9004", text, [lina]);
+        assert.equal((await said(lina)).length, 1, "uploaded twice");
+        await doc("insurer_letter", "Harbour Shield", "HS-9004", "Date: 10/12/2026\nWe have cancelled our approval of 01/12/2026.", [lina]);
+        assert.deepEqual(await said(lina), []);
       });
       await test("a maturity notice addressed to the parent reaches the child whose policy it is, and nobody else (TE2 round 161 #1)", async () => {
         const text = "Harbour Life\nPolicy Number: HL-7702208\nDear Nadia Haddad,\nYour policy matures on 31/01/2027.\nThe maturity amount is S$26,310.00, including bonuses of S$1,310.00.";

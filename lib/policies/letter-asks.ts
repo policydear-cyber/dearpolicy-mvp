@@ -61,6 +61,40 @@ const STILL_NEEDED = /\b(?:still|also)\s+(?:need|require|waiting|awaiting|outsta
 
 export type LetterAsk = { /** As printed. */ byText: string; sentence: string; /** The right to have a decision reviewed, not papers to send. */ review?: true };
 
+/** The last day of an insurer's approval of a treatment: "This approval covers up to S$18,000.00 and is valid until
+ * 31/01/2027." (TE2 round 168 #3: said nowhere, and a stay after that day needs a new one). Only the day is said, never the
+ * letter's amount. */
+const APPROVAL = String.raw`(?:(?:pre-?\s?)?(?:approval|authori[sz]ation|certification)|letters?\s+of\s+guarantee|guarantee\s+letters?|LOG)`;
+const VALID_UNTIL = String.raw`(?:valid(?:ity)?(?:\s+(?:period|from\s+(?:the\s+)?${PRINTED_DATE}))?\s*:?\s*(?:until|till|up\s+to|through|to)|expir(?:es|y)(?:\s+date)?\s*(?:on|:|is)|valid\s+for\s+(?:admissions?|treatments?|use)\s+(?:until|till|up\s+to|on\s+or\s+before|before))\s*:?\s*(?:and\s+including\s+)?(?:the\s+)?${PRINTED_DATE}`;
+const APPROVAL_UNTIL = new RegExp(String.raw`^(?:please\s+note\s+(?:that\s+)?)?(?:this|the|our|your)?\s*(?:\w+\s+)?${APPROVAL}\b(?:[^.;?]|\.\d){0,120}?\b${VALID_UNTIL}`, "i");
+/** What else is approved or guaranteed by a day, or an approval that does not stand. */
+const NOT_THIS_APPROVAL = /\b(?:no\s+longer|not|never|was|were|cannot|if|unless|once|example|e\.g\.|sample|specimen|quot\w*|offers?|applications?|proposal|underwriting|loans?|credit|rates?|premiums?|renewal|nominat\w*|giro|payment|withdrawn|cancelled|revoked|declined|rejected|previous|earlier|extended\s+from)\b/i;
+const OF_TREATMENT = /\b(?:surger(?:y|ies)|surgical|operations?|procedures?|treatments?|admission|admitted|hospitali[sz]\w*|hospital|scans?|therapy|chemotherapy|day\s+surgery)\b/i;
+const HAS_APPROVED = /\b(?:we\s+(?:have\s+|are\s+pleased\s+to\s+)?(?:pre-?\s?)?(?:approved?|authori[sz]ed?)|(?:has|have)\s+been\s+(?:pre-?\s?)?(?:approved|authori[sz]ed)|(?:is|are)\s+(?:pre-?\s?)?(?:approved|authori[sz]ed)|letters?\s+of\s+guarantee|guarantee\s+letter)\b/i;
+/** A later letter that changes or ends the approval. */
+const APPROVAL_CHANGED = new RegExp(String.raw`\b${APPROVAL}\b[^.]{0,80}\b(?:withdrawn|cancel\w*|revoked?|replace[sd]?|extended|no\s+longer|ended|expired|used)\b|\b(?:withdraw\w*|cancel\w*|revoked?|replaces?|extend\w*)\b[^.]{0,60}\b${APPROVAL}\b`, "i");
+
+/** The one day, still ahead, until which a letter's approval of a treatment is valid, as printed; null when the letter
+ * approves no treatment, or prints two different days (which one holds is not known). Pure. */
+export function approvalUntil(pages: { page: number; text: string }[], today: number): string | null {
+  const said = sentencesOf(pages).map((s) => s.replace(LISTED, ""));
+  if (!said.some((s) => HAS_APPROVED.test(s) && !/\b(?:not|unable|cannot|if|once|when|until|unless)\b/i.test(s)) || !said.some((s) => OF_TREATMENT.test(s))) return null;
+  const days = said.flatMap((s) => {
+    const m = APPROVAL_UNTIL.exec(s);
+    // "This approval is not a guarantee of payment and is valid until ..." still gives the day.
+    if (!m || NOT_THIS_APPROVAL.test(s.replace(/\bnot\s+an?\s+(?:guarantee|confirmation|admission|promise)\s+(?:of|that)\s+(?:(?:final|full|the|your|claim)\s+)*\w+/gi, " "))) return [];
+    const byText = m[m.length - 1], day = dayOf(byText);
+    return [{ day, byText }];
+  });
+  if (!days.length || new Set(days.map((d) => d.day)).size !== 1 || days[0].day == null || days[0].day < today) return null;
+  return days[0].byText;
+}
+
+/** Whether a later letter changes or ends an approval. Pure. */
+export function letterChangesApproval(pages: { text: string }[]): boolean {
+  return sentencesOf(pages).some((s) => APPROVAL_CHANGED.test(s));
+}
+
 /** A lead line ending in a colon with the papers listed under it, as one sentence: "We need the following by 31/01/2027:
  * Death certificate; Bank details". A marked list ("- ", "1.") is read whole, whatever each line names ("- NRIC"); without
  * marks, only lines that name a paper. Where the list goes on in a way that is not certain it ends in "…", so a paper is
@@ -152,7 +186,7 @@ export function letterAnswersAsk(pages: { page: number; text: string }[]): boole
   return !said.some((s) => STILL_NEEDED.test(s)) && said.some((s) => ANSWERED.test(s) && !/\b(?:if|once|when|after|until|unless|before)\b/i.test(s));
 }
 
-export type LetterAskDoc = { documentId: string; title: string | null; sentence: string; byText: string };
+export type LetterAskDoc = { documentId: string; title: string | null; sentence: string; byText: string; /** An approval's last day: only the day is said. */ approval?: true };
 
 /** The person's own letters (linked to them, or carrying the number of a policy of theirs) that ask for papers by a date
  * still ahead. One that another current letter of the same policy, printed on a later day, answers is left out. */
@@ -161,14 +195,18 @@ export async function letterAsksFor(accountId: string, familyMemberId: string, t
   const seen = new Set<string>();
   return letters.flatMap((d) => {
     const found = letterAsksOf(d.pages, today);
-    if (!found.length) return [];
+    const approved = approvalUntil(d.pages, today);
+    if (!found.length && !approved) return [];
     const number = normalizedIdentifier(d.policy_number);
     const later = number && d.day != null ? letters.filter((o) => o.id !== d.id && normalizedIdentifier(o.policy_number) === number && maybeSameInsurer(o.insurer, d.insurer) && o.day != null && o.day > d.day!) : [];
     // A later decision on another claim does not end the right to have this one reviewed: only a letter about the review does.
     const answered = later.some((o) => letterAnswersAsk(o.pages)), reviewed = later.some((o) => letterEndsReview(o.pages));
     const asks = found.filter((a) => !(a.review ? reviewed : answered));
     const title = lapseWarningTitle(d);
+    const until: LetterAskDoc[] = approved && !later.some((o) => letterAnswersAsk(o.pages) || letterChangesApproval(o.pages)) && !seen.has(`${number}|approval|${approved}`)
+      ? [{ documentId: d.id, title, sentence: "", byText: approved, approval: true }] : [];
+    if (until.length) seen.add(`${number}|approval|${approved}`);
     // The same letter uploaded twice asks once.
-    return asks.filter((a) => { const k = `${number}|${a.sentence.toLowerCase()}`; return !seen.has(k) && !!seen.add(k); }).map(({ review: _review, ...a }) => ({ documentId: d.id, title, ...a }));
+    return [...until, ...asks.filter((a) => { const k = `${number}|${a.sentence.toLowerCase()}`; return !seen.has(k) && !!seen.add(k); }).map(({ review: _review, ...a }) => ({ documentId: d.id, title, ...a }))];
   });
 }

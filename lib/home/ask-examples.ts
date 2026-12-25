@@ -10,7 +10,8 @@
  * accident (TE2 round 69 #5). At most three. */
 type Ask = [me: string, them: (who: string) => string];
 const BY_KIND: Record<string, Ask> = {
-  "Personal Accident": ["What can I claim for a broken arm?", (w) => `What can ${w} claim for a broken arm?`],
+  // Not a broken arm: accident cover may be an extra sum on death by accident alone, which pays nothing for one (TE2 round 168 #4).
+  "Personal Accident": ["What does my accident cover pay for?", (w) => `What does ${w}’s accident cover pay for?`],
   // Not "hospitalised overseas": many hospital plans cover only the home country, so a helper's, a baby's or a family
   // member abroad's example invited a "not found" (TE2 rounds 133-135 #2).
   Hospitalisation: ["What does my hospital cover pay for?", (w) => `What does ${w}’s hospital cover pay for?`],
