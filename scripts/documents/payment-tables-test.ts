@@ -168,11 +168,12 @@ test("P24 a premium heading wrapped over two lines is read whole", () => {
   assert.deepEqual(rows(["Benefit\tMaximum", "per year", "Hospital cash\tRM 4,500", "Surgery\tRM 12,000"]), ["Hospital cash|RM 4,500|", "Surgery|RM 12,000|"]);
 });
 
-test("P25 a list under a one-line premium heading gives no benefit, and ends at the next heading", () => {
+test("P25 under a one-line premium heading, the rows that add up to the list's Total are the premium's parts", () => {
   const got = rows(["Premium payable", "Basic plan\tS$420.00", "Critical illness rider\tS$152.40", "Total\tS$572.40", "Schedule of benefits", "Death\tS$100,000"]);
   assert.deepEqual(got, ["Death|S$100,000|"]);
   for (const heading of ["Premium details", "Your premium", "Annual contribution", "Total premium payable:"])
     assert.deepEqual(rows([heading, "Basic plan\t£18.40", "Accident rider\t£2.10", "Total\t£20.50"]), [], heading);
+  assert.deepEqual(rows(["Premium payable", "Death benefit\tS$420.00", "Critical illness benefit\tS$152.40", "Total premium\tS$572.40"]), [], "named by benefit, the parts still add up");
 });
 test("P26 a section headed by a plan called Premium keeps its benefits", () => {
   assert.deepEqual(rows(["Premium", "Dental\tS$600", "Optical\tS$250"]), ["Dental|S$600|", "Optical|S$250|"]);
@@ -190,17 +191,16 @@ test("P28 a column headed as the cost of the insurance is the cost", () => {
   assert.deepEqual(rows(["Benefit\tSum assured\tMonthly cost of cover", "Death\tUS$100,000\tUS$42.00"]), ["Death|US$100,000|Sum assured"]);
 });
 
-test("P29 under a one-line premium heading, the list ends at the row that states the cover's own amount: a short schedule keeps its cover", () => {
-  assert.deepEqual(rows(["Your premium", "Annual premium\tS$420.00", "Sum assured\tS$100,000", "Death benefit\tS$100,000", "Hospital cash benefit\tS$150 per day"]),
-    ["Sum assured|S$100,000|", "Death benefit|S$100,000|", "Hospital cash benefit|S$150 per day|"]);
-  const got = rows(["Premium payable", "Total\tS$572.40", "Sum insured\tS$300,000", "Accidental death benefit\tS$50,000"]);
-  assert.ok(got.includes("Accidental death benefit|S$50,000|") && got.some((row) => /S\$300,000/.test(row)) && !got.some((row) => /572/.test(row)), got.join("\n"));
+test("P29 under a one-line premium heading with no total that adds up, nothing is taken for a premium by its place", () => {
+  const keep = (lines: string[], want: string[]) => { const got = rows(lines); for (const row of want) assert.ok(got.includes(row), `${row}\n${got.join("\n")}`); };
+  keep(["Premium payable", "Single premium\tS$50,000", "Guaranteed maturity value\tS$61,000"], ["Guaranteed maturity value|S$61,000|"]);
+  keep(["Premium payable", "Annual premium\tS$1,200.00", "Maturity benefit\tS$48,300", "Death benefit\tS$100,000"], ["Maturity benefit|S$48,300|", "Death benefit|S$100,000|"]);
+  keep(["Your premium", "Annual premium\tS$420.00", "Death benefit\tS$100,000", "Hospital cash\tS$100 a day"], ["Death benefit|S$100,000|", "Hospital cash|S$100 a day|"]);
+  keep(["Premium payable", "Yearly\tS$420.00", "Personal accident\tS$20,000", "Medical expenses\tS$3,000"], ["Personal accident|S$20,000|", "Medical expenses|S$3,000|"]);
+  keep(["Premium payable", "Total\tS$572.40", "Sum insured\tS$300,000", "Accidental death benefit\tS$50,000"], ["Accidental death benefit|S$50,000|"]);
+  // A total that the rows above do not add up to proves nothing.
+  keep(["Premium payable", "Death benefit\tS$100,000", "Accident benefit\tS$50,000", "Total\tS$572.40"], ["Death benefit|S$100,000|", "Accident benefit|S$50,000|"]);
   assert.deepEqual(rows(["Benefit\tAnnual premium", "Death benefit\tS$420.00", "Hospital cash benefit\tS$31.00"]), [], "a column heading still holds for every row");
-});
-
-test("P30 under a one-line premium heading, a breakdown named by benefit is still premiums, with or without its total", () => {
-  assert.deepEqual(rows(["Premium payable", "Death benefit\tS$420.00", "Critical illness benefit\tS$152.40", "Total\tS$572.40"]), []);
-  assert.deepEqual(rows(["Premium payable", "Death benefit\tS$420.00", "Critical illness benefit\tS$152.40"]), []);
 });
 
 console.log(`payment tables: ${passed} passed, ${failed} failed`);
