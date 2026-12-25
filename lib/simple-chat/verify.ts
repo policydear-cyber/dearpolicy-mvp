@@ -299,7 +299,9 @@ export function pageCurrency(pageText: string): string | null {
   // Nor glued to another word, a code or a scale: "ringgits", "USDollars", "eurozone", "LimitUSD", "USDSGD", "EURm", "TEUR".
   if (/(?<![A-Za-z])euro(?:zone|dollars?)/i.test(t) && code !== "EUR") return null;
   if (/(?<![A-Za-z])US\s?dollars?(?![A-Za-z])/i.test(t) && code !== "USD") return null;
-  if (CURRENCY_NAMES.some(([other]) => other !== code && new RegExp(String.raw`(?:(?<![A-Za-z])(?:[TKM]|[A-Z]{3})?|[a-z])${other}(?![A-Za-z])|(?<![A-Za-z])${other}(?:[a-z]{1,2}|[A-Z]{3}|[KM])(?![A-Za-z])`).test(t))) return null;
+  // A word in capitals that only begins with a code is set aside: "TRAVEL IN EUROPE" hid every plain amount (chat loop, 25 Dec).
+  const printed = t.replace(/(?<![A-Za-z])(?:EUROPE|EUROPA|EUREKA|AUDITS|AUDIOS|AUDREY|MYRTLE|MYRIAD)(?![A-Za-z])/g, " ");
+  if (CURRENCY_NAMES.some(([other]) => other !== code && new RegExp(String.raw`(?:(?<![A-Za-z])(?:[TKM]|[A-Z]{3})?|[a-z])${other}(?![A-Za-z])|(?<![A-Za-z])${other}(?:[a-z]{1,2}|[A-Z]{3}|[KM])(?![A-Za-z])`).test(printed))) return null;
   // Another currency's sign anywhere on the page; the declared currency's own sign is its figures ("Currency : US$").
   if (Object.entries(OTHER_SIGNS).some(([other, re]) => other !== code && re.test(t))) return null;
   for (const m of t.matchAll(QUALIFIED_FIELD_SIGN)) if (SIGN_CODE[m[1].toUpperCase()] !== code) return null;
@@ -2424,7 +2426,7 @@ function inScale(doc: HouseholdDocument, pageText: string, rowAt: number, row: s
   // a sum insured, whatever its first column is called ("Event	Limit", "Plan	Limit"; Critic).
   const benefitTable = (head: string) => !/^\W*(?:(?:policy\s+)?year|age|funds?)\b/i.test(head) && (/^(?:benefits?|cover(?:age)?|items?|section|description|type\s+of\s+(?:benefit|cover))\b/i.test(head.trim()) || head.split("\t").slice(1).some((c) => /\b(?:limits?|sums?\s+(?:insured|assured)|maximum|benefits?|cover(?:age)?)\b/i.test(c)));
   // "Dependant: Odell Castell", "Second policy: Harbour Hospital Plan": whose or which cover comes next.
-  const ends = (line: string, head: string) => /^(?:(?:my|your|the|first|second|third|main|other|another|\d(?:st|nd|rd|th)?)\s+)?(?:spouse|wife|husband|partner|dependants?|dependents?|child|son|daughter|parent|mother|father|employee|policy|plan|rider|certificate|product)(?:\s+(?:\d{1,2}|name))?\s*:\s*[A-Z\d][^\t]{0,60}$/i.test(line.trim()) || /^(?:(?:life|person)\s+)?(?:insured|assured|policyholder|member|name|policy(?:\s+(?:no\.?|number))?)(?:\s+(?:person|member|name))?\s*:\s*\S[^\t]{0,60}$/i.test(line.trim()) || TABLE_TITLE.test(line.trim()) && !rowLineOnly(line.trim()) && !(benefitTable(head) && PART_TITLE.test(line.trim()));
+  const ends = (line: string, head: string) => /^(?:(?:my|your|the|first|second|third|main|other|another|\d(?:st|nd|rd|th)?)\s+)?(?:spouse|wife|husband|partner|dependants?|dependents?|child|son|daughter|parent|mother|father|employee|travell?er|policy|plan|scheme|module|rider|certificate|product)(?:\s+(?:\d{1,2}|name))?\s*:\s*[A-Z\d][^\t]{0,60}$/i.test(line.trim()) || /^(?:(?:life|person)\s+)?(?:insured|assured|policyholder|member|name|policy(?:\s+(?:no\.?|number))?)(?:\s+(?:person|member|name))?\s*:\s*\S[^\t]{0,60}$/i.test(line.trim()) || TABLE_TITLE.test(line.trim()) && !rowLineOnly(line.trim()) && !(benefitTable(head) && PART_TITLE.test(line.trim()));
   // "Surgery: 5,000" straight under a note, or under other lines like it.
   if (cells.length < 2) {
     let i = at - 1;
@@ -2515,10 +2517,19 @@ function figurePlace(pageText: string, found: Found, value: number): { start: nu
 /** The heading of the table a row stands in. A title, a blank line or a sentence ends that table, and so does a heading with
  * other columns: "Waiting period" over one table says nothing of the premiums printed under the next title (Test engineer,
  * PR 1540). */
-function ownHeads(above: string[], width: number): string[] {
+function ownHeads(above: string[], width: number, row: string): string[] {
+  let below = row;
   for (const l of above.reverse()) {
+    const under = below;
+    below = l;
+    // "Section B - What you pay" starts a table of the household's own costs (Test engineer, PR 1540).
+    if (/\b(?:you\s+pay|payable\s+by\s+you|your\s+(?:share|costs?))\b/i.test(l) && !l.includes("\t")) return [];
     // "Section B" and "Hospital benefits" stand inside the table (PART_TITLE), and its waiting period still holds (Critic).
     if (PART_TITLE.test(l.trim())) continue;
+    // A gap between two benefits of one table: the row past it names a cover, and no premium or fee.
+    if (!l.trim() && COVER_WORD.test(row.split("\t")[0]) && !NOT_BENEFIT_AMOUNT.test(row.split("\t")[0])) continue;
+    // The first line of a label that wraps, "Hospital cash for each day in a" over "private ward | S$200", is no title.
+    if (!l.includes("\t") && l.trim() && /^\s*[a-z(]/.test(under) && under.includes("\t") && !/[.:;!?]\s*$/.test(l)) continue;
     if (!l.includes("\t")) return [];
     const h = l.split("\t").map((c) => c.trim());
     // A row told in words is a row: "Dental | As charged | No deductible" is no heading for the "90 days" under it. Where its
@@ -2536,6 +2547,8 @@ function fitsTerm(head: string, cell: string): boolean {
   const more = String.raw`(?:\s*[(,;+/].*|\s+(?:of|per|each|every|an?|or|and|plus|for|from|after|up|min|max|minimum|maximum|subject|on|in|if|with|whichever|any|all)\b.*)?$`;
   const KIND = String.raw`(?:(?:consecutive|successive|continuous|calendar|working|business|full|whole|complete|policy)\s+)*`;
   if (/\b(?:waiting|deferred|deferment|survival)\b/i.test(head)) return new RegExp(String.raw`\d(?:st|nd|rd|th)?\s*\)?\s*-?\s*${KIND}(?:hours?|hrs?|days?|nights?|weeks?|months?|mths?|years?|yrs?)\b`, "i").test(cell) || (/\b(?:days|weeks|months|years)\b/i.test(head) && /^\d+$/.test(cell));
+  // "2 claims" is no number of days.
+  if (/\b(?:days|nights)\b/i.test(head) && /\d\s*(?:visits?|claims?|sessions?|treatments?|consultations?|trips?|times)\b/i.test(cell)) return false;
   if (/^\W*(?:max|number|no)/i.test(head)) return new RegExp(String.raw`^(?:up\s+to\s+)?\d[\d,]*(?:\s+${KIND}(?:days?|nights?|weeks?|months?|visits?|claims?|sessions?|treatments?|consultations?|trips?|times))?` + more, "i").test(cell);
   // A share or a sum in words not thought of is still the co-pay ("S$50 excess", "10% above S$5,000"): dropping it is worse.
   if (/(?:\$|RM|\u00a3|\u20ac|\b[A-Z]{3})\s?\d|\d\s*(?:%|per\s?cent)/.test(cell) && !/\b(?:discount|rebate|refund|loading|bonus|instal?ments?|premiums?|due|cash\s?back|increase|interest)\b/i.test(cell)) return true;
@@ -2564,7 +2577,7 @@ function ownNote(after: string[], mark: string): string | null {
   return own.length === 1 ? own[0].slice(mark.length) : null;
 }
 /** The full stops that end a sentence, not the one of "Dr.", "e.g." or "no. 4". */
-const SENTENCE_STOP = String.raw`(?:[;!?]|(?<!\b(?:Drs?|Mrs?|Ms|Mdm|Prof|St|e\.g|i\.e|approx|incl|excl|max|min|vs|Pte|Ltd|nos?(?=\.\s*\d)|para(?=\.\s*\d)|cl(?=\.\s*\d)|p(?=\.\s*\d)))\.)`;
+const SENTENCE_STOP = String.raw`(?:[;!?]|(?<!\b(?:Drs?|Mrs?|Ms|Mdm|Prof|St|e\.g|i\.e|(?:[Aa]pprox|[Ii]ncl|[Ee]xcl|[Mm]ax|[Mm]in|Ltd|LTD)(?!\.\s+[A-Z][a-z])|vs|Pte|[Nn]os?(?=\.\s*\d)|para(?=\.\s*\d)|cl(?=\.\s*\d)|p(?=\.\s*\d)))\.)`;
 /** The terms printed with a sum that its card does not say ("S$100 per day, from the 4th day" shown as S$100): from its own
  * cell, a cell of words beside it, its own sentence, or the footnote its row points to, word for word (chat loop probe, 25
  * Dec). A quote cut short hid them. */
@@ -2580,7 +2593,7 @@ function unsaidTerms(pageText: string, found: Found, value: number, said: string
     terms.push(tidy(line.slice(end).split(/[.;]\s|,\s+(?=[A-Z][^:,]{1,40}:)/)[0]), ...[...field[1].matchAll(/\(([^()]*)\)/g)].map((m) => tidy(m[1])));
   } else if (line.includes("\t")) {
     // Words under another plan's heading are that plan's; a length under "Waiting period" is this row's.
-    const cells = line.split("\t"), heads = ownHeads(pageText.slice(0, place.start).split("\n").slice(0, -1), cells.length);
+    const cells = line.split("\t"), heads = ownHeads(pageText.slice(0, place.start).split("\n").slice(0, -1), cells.length, line);
     const starts = cells.map((_, i) => cells.slice(0, i).reduce((n, c) => n + c.length + 1, 0)), own = cells.findIndex((c, i) => at >= starts[i] && at < starts[i] + c.length);
     const isSum = (i: number) => i > 0 && !TERM_COLUMN.test(heads[i] ?? "") && (moneyFiguresIn(cells[i]).length > 0 || /^\W*\d[\d,]*(?:\.\d+)?\W*$/.test(cells[i].trim()));
     const several = cells.some((_, i) => i !== own && isSum(i));
@@ -2601,7 +2614,7 @@ function unsaidTerms(pageText: string, found: Found, value: number, said: string
     while (first > 0 && n - first < 10 && lines[first - 1].trim() && !lines[first - 1].includes("\t") && runsOn(lines[first - 1], lines[first])) first--;
     while (last + 1 < lines.length && last - n < 10 && lines[last + 1].trim() && !lines[last + 1].includes("\t") && runsOn(lines[last], lines[last + 1])) last++;
     const before = [...lines.slice(first, n), line.slice(0, at)].join("\n"), after = [line.slice(end), ...lines.slice(n + 1, last + 1)].join("\n");
-    const head = before.slice(Math.max(0, ...[...before.matchAll(new RegExp(SENTENCE_STOP + String.raw`(?=\s)`, "gi"))].map((m) => m.index! + 1))).replace(/^\s*(?:[-\u2022\u2013*]|\([a-z\d]{1,3}\)|\d{1,2}[.)])\s/, "");
+    const head = before.slice(Math.max(0, ...[...before.matchAll(new RegExp(SENTENCE_STOP + String.raw`(?=\s)`, "g"))].map((m) => m.index! + 1))).replace(/^\s*(?:[-\u2022\u2013*]|\([a-z\d]{1,3}\)|\d{1,2}[.)])\s/, "");
     const stop = after.search(new RegExp(SENTENCE_STOP + String.raw`(?:\s|$)|\s[A-Z][a-z]+(?:\s[a-z]+){0,3}:\s`));
     const sentence = tidy(head + line.slice(at, end) + (stop < 0 ? after : after.slice(0, stop)));
     if (sentence.length <= 320) terms.push(sentence);
@@ -2621,6 +2634,8 @@ const NOT_PAID_BEFORE = /(?:\bnot|\bnever|n['\u2019]t)\s+(?:be\s+)?(?:pay|paid|c
 /** "We do not pay" at the end of a line wants the sum on the next; "is not covered", or "if you were drunk we will not pay", is
  * finished, and says nothing of the line under it (Critic). */
 const PAY_NOT_WRAPS = /(?:^|[.;!?]\s+)(?!(?:[^.;!?]*\s)?(?:if|when|where|while|unless|once|after|before|what|which|that)\b)[^.;!?]*\bwe\s+(?:(?:do|will|shall|can)\s?not|(?:do|wo|sha|ca)n['\u2019]t|(?:will\s+)?never)\s+(?:pay|cover|reimburse)(?:\s+(?:you|for|the|a|sum|of|benefit))*\s*$/i;
+/** A table row "Dental | We do not pay" is finished: it says nothing of the row under it (Test engineer, PR 1540). */
+const notPaidAbove = (line: string) => !line.includes("\t") && PAY_NOT_WRAPS.test(line);
 function plainAmount(st: ModelStatement, found: Found, household: Household): AmountCheck {
   const doc = household.documents[found.docIndex];
   const raw = (st.amount ?? "").trim();
@@ -2650,7 +2665,7 @@ function plainAmount(st: ModelStatement, found: Found, household: Household): Am
   }
   {
     const pageText = doc.pages.find((p) => p.page === found.page)?.text ?? "", place = figurePlace(pageText, found, value);
-    const wraps = !!place && /^\W*(?:[A-Z]{0,3}\$|RM|[A-Z]{3})?\s*$/i.test(place.line.slice(0, place.at)) && PAY_NOT_WRAPS.test(pageText.slice(0, place.start).replace(/\n$/, "").split("\n").at(-1)!);
+    const wraps = !!place && /^\W*(?:[A-Z]{0,3}\$|RM|[A-Z]{3})?\s*$/i.test(place.line.slice(0, place.at)) && notPaidAbove(pageText.slice(0, place.start).replace(/\n$/, "").split("\n").at(-1)!);
     if (place && (wraps || NOT_PAID_BEFORE.test(place.line.slice(0, place.at).split("\t").at(-1)!.replace(/\s+/g, " "))) && !/^[^.;]{0,200}\b(?:unless|until|except|more\s+than\s+once)\b/i.test(pageText.slice(place.start + place.end))) return { ok: false, why: "the page says the figure is not paid" };
   }
   // Only a figure printed with its currency sign counts: a percentage, a count, a plan number or a code never does. A page

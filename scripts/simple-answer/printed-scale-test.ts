@@ -107,7 +107,7 @@ for (const [row, sum] of [["Death: S$500,000", "S$500,000"], ["Funeral: S$3,500.
 
 // A title that is no part of the scaled table ends its scale; a part of it does not (Test engineer, PR 1521).
 const SCALED = ["Benefit\tSum insured (S$'000)", "Death\t200", "Critical illness\t250"];
-for (const title of ["Premiums", "Policy no. P-22871", "For Odell Castell", "Insured: Odell Castell", "Juniper Accident Plan", "Optional riders", "Rider benefits", "Motor insurance", "Fees and charges", "Section C Premiums", "Dependant: Odell Castell", "Spouse: Odell Castell", "Child: Ama Castell", "Second policy: Harbour Hospital Plan"])
+for (const title of ["Premiums", "Policy no. P-22871", "For Odell Castell", "Insured: Odell Castell", "Juniper Accident Plan", "Optional riders", "Rider benefits", "Motor insurance", "Fees and charges", "Section C Premiums", "Dependant: Odell Castell", "Spouse: Odell Castell", "Child: Ama Castell", "Second policy: Harbour Hospital Plan", "Traveller: Ama Castell", "Scheme: Gold"])
   test(`shown under a title of its own: ${title}`, () => assert.deepEqual(amounts([["Currency: SGD", ...SCALED, title, "Annual premium\t1,200"]], "Annual premium\t1,200", "S$1,200", null), ["S$1,200"]));
 for (const title of ["Section B", "Part 2: Outpatient", "Hospital benefits", "For your family", "2. Accident benefits", "Benefits: Outpatient", "Geographical area: Worldwide", "Waiting period: 30 days", "Room type: Single"])
   test(`left out under a part of the same table: ${title}`, () => assert.deepEqual(amounts([["Currency: SGD", ...SCALED, title, "Surgery\t5,000"]], "Surgery\t5,000", "S$5,000", null), []));

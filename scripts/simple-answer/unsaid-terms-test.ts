@@ -125,6 +125,22 @@ carries("Dr.", ["We pay S$5,000 for surgery if Dr. Tan or another panel surgeon 
 carries("e.g.", ["We pay S$5,000 for surgery, e.g. on a knee, only at panel hospitals. Call us first."], "S$5,000 for surgery", "S$5,000", "We pay S$5,000 for surgery, e.g. on a knee, only at panel hospitals");
 carries("a sentence that ends in no", ["Is dental paid? The answer is no. We pay S$5,000 for surgery only at panel hospitals."], "S$5,000 for surgery", "S$5,000", "We pay S$5,000 for surgery only at panel hospitals");
 
+// A gap or a wrapped label inside one table keeps its waiting period; "Section B - What you pay" does not (Test engineer, PR 1540).
+const WAIT = ["Benefit\tLimit\tWaiting period", "Surgery\tS$5,000\t30 days"];
+carries("a blank line between two benefits", [...WAIT, "", "Dental treatment\tS$850\t90 days"], "Dental treatment\tS$850", "S$850", "Waiting period: 90 days");
+carries("a wrapped label on the row above", ["Benefit\tLimit\tWaiting period", "Hospital cash for each day in a", "private ward\tS$200\t30 days", "Scans\tS$850\t90 days"], "Scans\tS$850", "S$850", "Waiting period: 90 days");
+carries("its own wrapped label", [...WAIT, "Cash for each day in a", "private ward\tS$200\t60 days"], "private ward\tS$200", "S$200", "Waiting period: 60 days");
+for (const [what, between] of [["what you pay", ["Section B - What you pay"]], ["a title after a blank line", ["", "Premiums"]], ["another heading after a blank line", ["", "Item\tAmount"]], ["a title that wraps", ["What each person in", "your family pays:"]]] as [string, string[]][])
+  carries(`never past ${what}`, [...WAIT, ...between, "Dental treatment\tS$850\t90 days"], "Dental treatment\tS$850", "S$850");
+for (const label of ["Annual premium", "Cancer premium", "Policy fee", "Hospital admission charges", "Item 4"]) carries(`${label} past a blank line`, [...WAIT, "", `${label}\tS$850\t90 days`], `${label}\tS$850`, "S$850");
+// "Ltd." and "max." end a sentence where a new one starts; "max. 3 visits" and "Pte. Ltd. hospitals" do not.
+carries("Ltd. at the end", ["We are Cedar Mutual Ltd. We pay S$5,000 for surgery only at panel hospitals."], "S$5,000 for surgery", "S$5,000", "We pay S$5,000 for surgery only at panel hospitals");
+carries("max. at the end", ["We pay S$5,000 for surgery per year max. Dental care is not covered."], "S$5,000 for surgery", "S$5,000", "We pay S$5,000 for surgery per year max");
+carries("max. before a count", ["We pay S$5,000 for surgery, max. 3 times a year. Call us first."], "S$5,000 for surgery", "S$5,000", "We pay S$5,000 for surgery, max. 3 times a year");
+carries("Dr. in the sentence before", ["Only Dr. Tan may refer you. We pay S$5,000 for surgery only at panel hospitals."], "S$5,000 for surgery", "S$5,000", "We pay S$5,000 for surgery only at panel hospitals");
+// "We do not pay" is carried over a line's end in a sentence, never out of a table's row.
+carries("a row that says we do not pay", ["Dental\tWe do not pay", "S$5,000\tSurgery"], "S$5,000\tSurgery", "S$5,000");
+
 for (const f of failures) console.error("FAIL", f);
 console.log(`unsaid terms: ${passed} checks passed${failures.length ? `, ${failures.length} failed` : ""}`);
 if (failures.length) process.exit(1);
