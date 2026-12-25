@@ -344,7 +344,7 @@ const DATE_LABELS: [Exclude<PrintedDateKind, "unlabelled">, RegExp][] = [
   ["other", /\b(?:date\s+of\s+birth|birth\s*date|born|d\.?o\.?b\.?|tarikh\s+lahir|age|valuation|bid\s+price|nav|as\s+at|receipt|date\s+of\s+payment|payment\s+(?:received|date)|paid(?:\s+on)?|statement\s+date|tarikh\s+penyata|claim|date\s+of\s+(?:accident|loss|admission|discharge|event)|admitted|discharged|letter|printed|^\s*date)/gi],
   ["issue", /\b(?:date\s+of\s+issue|issue\s+date|issued(?:\s+on)?|date\s+issued)\b|(?<![\p{L}])(?:data\s+de\s+emiss[ãa]o|emitid[oa](?:\s+em)?|fecha\s+de\s+emisi[óo]n|ausstellungsdatum|date\s+d['’][ée]mission|tanzim\s+tarihi|data\s+wystawienia)(?![\p{L}])/giu],
   ["maturity", /\b(?:matur\w*)\b|만기|満期|满期|滿期/gi],
-  ["start", /\b(?:start\w*|commenc\w*|effective|inception|from|begin\w*|valid\s+from|cover\s+start|mula|policy\s+date|in\s+force\s+since|contract\s+date|date\s+of\s+contract|in[íi]cio(?:\s+d[aeo]\s+(?:vig[êe]ncia|cobertura|seguro))?|data\s+de\s+in[íi]cio|vig[êe]ncia\s+desde|desde|fecha\s+de\s+(?:inicio|efecto)|versicherungsbeginn|date\s+d['’]effet)(?![a-z])|계약일|契約日|合同生效日/gi],
+  ["start", /\b(?:start\w*|commenc\w*|effective|inception|from|begin\w*|valid\s+from|cover\s+start|mula|policy\s+date|in\s+force\s+since|contract\s+date|date\s+of\s+contract|date\s+joined(?:\s+(?:the\s+)?(?:scheme|plan|policy))?|in[íi]cio(?:\s+d[aeo]\s+(?:vig[êe]ncia|cobertura|seguro))?|data\s+de\s+in[íi]cio|vig[êe]ncia\s+desde|desde|fecha\s+de\s+(?:inicio|efecto)|versicherungsbeginn|date\s+d['’]effet)(?![a-z])|계약일|契約日|合同生效日/gi],
   // A renewal date both ends one period and starts the next.
   ["renewal", /\b(?:renew\w*)\b/gi],
   // A payment due date, a grace period's end or a lapse: an end of sorts, never the expiry a reader can be corrected to.
@@ -366,7 +366,17 @@ const PREMIUM_TERM = /\b(?:premiums?|contributions?|payments?|pay(?:ing)?\s+term
 const OTHER_LIFE_TERM = /\b(?:child(?:ren)?|kids?|dependants?|dependents?|spouses?|partners?)\b/i;
 const OWN_PAYABLE = /\b(?:benefits?|cover|income)\s+payable\b/i;
 const premiumTerm = (label: string) => PREMIUM_TERM.test(label) || OTHER_LIFE_TERM.test(label) || (/\bpayable\b/i.test(label) && !OWN_PAYABLE.test(label));
+/** The words right before a date that make it another date than the policy's own end: a waiting or free-look period, an
+ * offer, a bill, a review, the end before this one, the last premium. "Waiting period ends: 30 May 2026" was taken as the day
+ * the cover ends, so a policy in force could be shown as ended. */
+const NOT_THE_POLICYS_END = new RegExp(String.raw`(?:\b(?:previous|prior|old|former)\s+(?:policy\s+|cover\s+)?(?:end|expiry|expiration|renewal)\s+date`
+  + String.raw`|\b(?:waiting|free[-\s]?look|cooling[-\s]?off|survival|elimination|deferment|probation(?:ary)?|exclusion|moratorium|contestab(?:le|ility)|promotion(?:al)?|guarantee)\s+period(?:\s+(?:end\s+date|end(?:s|ed|ing)?|expir\w+|until|till|to|up\s+to|is|on|date))*`
+  + String.raw`|\b(?:offer|quote|quotation|promotion|voucher|proposal|application|discount|price)s?\s+(?:is\s+|are\s+|remains?\s+)?(?:valid|open|ends?|expir\w+|good)(?:\s+(?:until|till|to|through|thru|on|by|date))*`
+  + String.raw`|\b(?:pay(?:ment)?|reply|respond|return|submit\w*|claims?)\s+(?:\w+\s+){0,3}(?:by|before)`
+  + String.raw`|\b(?:next\s+)?(?:policy\s+)?review\s+date|\bnext\s+(?:premium|payment|bill|deduction|giro)\b[\w\s]{0,20}`
+  + String.raw`|\bpremiums?\s+(?:are\s+|is\s+|to\s+be\s+)?(?:payable|paid|due|pay(?:ment)?)(?:\s+(?:until|till|to|up\s+to|date|on|by|end\s+date|ends?))*)\s*[:=\-–|]?\s*(?:the\s+)?$`, "i");
 function labelKind(rawLabel: string): PrintedDateKind {
+  if (NOT_THE_POLICYS_END.test(rawLabel) && !/\brenew/i.test(rawLabel.slice(-40))) return "other";
   const label = premiumTerm(rawLabel) ? rawLabel : rawLabel.replace(AGE_AT_END, "$1");
   let best: { kind: PrintedDateKind; end: number } | null = null;
   for (const [kind, re] of DATE_LABELS) for (const m of label.matchAll(re)) {
