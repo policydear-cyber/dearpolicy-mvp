@@ -1,6 +1,7 @@
 // What the first reading is shown of a document: whole pages, bounded, and a shorter sample when the reply is cut short.
 // Made-up papers. No model is called.
 import assert from "node:assert/strict";
+import { onlyPrintedAsGroupNumber } from "../../lib/documents/fact-check";
 import { withoutExamplePeople } from "../../lib/documents/example-person";
 import { POLICY_EXTRACTION_MAX_OUTPUT_TOKENS, READING_SAMPLE, SHORT_READING_SAMPLE, compactSample, smallerSample } from "../../lib/ai/extract-policy";
 import { TruncatedModelOutput } from "../../lib/ai/llm";
@@ -57,6 +58,11 @@ T("R8 a person printed anywhere else, or beside a label, or alone, is kept", () 
 });
 T("R9 the reply has room for thirty people, each with a cover and a payment", () => {
   assert.ok(POLICY_EXTRACTION_MAX_OUTPUT_TOKENS >= 10_000);
+});
+T("R10 a master policy's number is the group's, not the household's own policy number", () => {
+  const group = (text: string) => onlyPrintedAsGroupNumber([{ pageNumber: 1, text }], "GHS-2026-004");
+  for (const text of ["This booklet is not a contract. The master policy GHS-2026-004 prevails.", "Master Policy No: GHS-2026-004", "Group Master Policy Number GHS-2026-004", "Master Contract GHS-2026-004", "Group policy no. GHS-2026-004"]) assert.equal(group(text), true, text);
+  for (const text of ["Policy No: GHS-2026-004", "Master policy GHS-2026-004\nYour policy number: GHS-2026-004", "Master plan\tPolicy GHS-2026-004", "Headmaster policy GHS-2026-004"]) assert.equal(group(text), false, text);
 });
 console.log(`first reading size: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);
