@@ -378,6 +378,23 @@ test("send(): a button's request always comes back with an answer the screen can
     const page = await send("/api/household", { method: "PATCH" });
     assert.equal(page.status, 502);
     assert.deepEqual(await page.json(), {});
+    globalThis.fetch = (async () => new Response("<html>Server error</html>", { status: 500 })) as typeof fetch;
+    const broken = await send("/api/household", { method: "PATCH" });
+    assert.equal(broken.status, 500);
+    assert.deepEqual(await broken.json(), {});
+    // "200" with a page that is not ours (a guest Wi-Fi's sign-in page): nothing was saved, so it is never ok.
+    globalThis.fetch = (async () => new Response("<html>Sign in to this Wi-Fi</html>", { status: 200, headers: { "content-type": "text/html" } })) as typeof fetch;
+    const captive = await send("/api/family", { method: "POST" });
+    assert.equal(captive.ok, false);
+    assert.equal(captive.status, 502);
+    assert.deepEqual(await captive.json(), { error: NO_CONNECTION_MESSAGE, noConnection: true });
+    // A good answer with no body stays good.
+    for (const empty of ["", "  \n"]) {
+      globalThis.fetch = (async () => new Response(empty, { status: 200 })) as typeof fetch;
+      const none = await send("/api/x", { method: "POST" });
+      assert.equal(none.ok, true);
+      assert.deepEqual(await none.json(), {});
+    }
     // A normal answer passes through unchanged, ok or not.
     globalThis.fetch = (async () => new Response(JSON.stringify({ error: "Enter a full name." }), { status: 400, headers: { "content-type": "application/json" } })) as typeof fetch;
     const refused = await send("/api/family", { method: "POST" });

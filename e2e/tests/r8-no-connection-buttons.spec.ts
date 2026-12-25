@@ -12,8 +12,9 @@ const json = (route: Route, body: unknown, status = 200) => route.fulfill({ stat
 const NO_CONNECTION = "DearPolicy couldn’t be reached. Check your connection and try again.";
 const me = { notes: null, policy_count: 0, id: "m1", display_name: "Alex Tan", relationship: "self", date_of_birth: "1985-03-02", sex: "unspecified", preferred_name: "Alex" };
 
-/** `down` decides, per request, whether the connection is lost ("drop") or a gateway answers with a web page ("page"). */
-async function mock(page: Page, down: (method: string, path: string) => "drop" | "page" | null) {
+/** `down` decides, per request, whether the connection is lost ("drop"), a gateway answers with an error page ("page"),
+ *  or something in between answers 200 with a page of its own ("wifi": a guest Wi-Fi's sign-in page). */
+async function mock(page: Page, down: (method: string, path: string) => "drop" | "page" | "wifi" | null) {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   let family: unknown[] = [me];
@@ -21,6 +22,7 @@ async function mock(page: Page, down: (method: string, path: string) => "drop" |
     const req = route.request(), p = new URL(req.url()).pathname, m = req.method();
     const lost = down(m, p);
     if (lost === "drop") return route.abort("internetdisconnected");
+    if (lost === "wifi") return route.fulfill({ status: 200, contentType: "text/html", body: "<html><body>Sign in to this Wi-Fi</body></html>" });
     if (lost === "page") return route.fulfill({ status: 502, contentType: "text/html", body: "<html><body>Bad gateway</body></html>" });
     if (p === "/api/household" && m === "GET") return json(route, { activeHouseholdId: "h1", activeHouseholdName: "The Tan family", activeHouseholdCurrency: "SGD", memberships: [{ householdId: "h1", userId: "u1", role: "owner" }], households: [] });
     if (p === "/api/household" && m === "PATCH") return json(route, { ok: true });
@@ -91,5 +93,19 @@ test("Account settings: Save name with no connection says so; a gateway's error 
   await expect(page.getByText("Could not rename the household. Please try again in a moment.")).toBeVisible();
   await expect(page.getByText(NO_CONNECTION)).toHaveCount(0);
   await expect(page.getByText("Bad gateway")).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test("Family: a guest Wi-Fi's own page answering 200 is never shown as saved", async ({ page }) => {
+  const errors = await mock(page, (m, p) => (m === "POST" && p === "/api/family" ? "wifi" : null));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/family");
+  await fillBen(page);
+  await page.getByRole("button", { name: "+ Add person" }).click();
+  const status = page.locator(".profile-add-panel .upload-status");
+  await expect(status).toHaveText(NO_CONNECTION);
+  await expect(page.getByText("Family member added.")).toHaveCount(0);
+  await expect(page.locator("#fm-new-name")).toHaveValue("Ben Tan");
+  await expect(page.getByText("Sign in to this Wi-Fi")).toHaveCount(0);
   expect(errors).toEqual([]);
 });
