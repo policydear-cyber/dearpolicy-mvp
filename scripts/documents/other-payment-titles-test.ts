@@ -56,5 +56,15 @@ check("P7 a policy issued with its application in front is still that policy (Cr
   assert.equal(pack("personal_schedule", "Policy Application" + OWN, "Proposed Policy Schedule" + OWN), null);
   assert.equal(pack("personal_schedule", "Policy Application" + OWN, "Health questions"), null);
 });
+check("P8 a receipt says the premium was paid (Test engineer)", () => {
+  const own = OWN.replace("Premium: S$300.00\n", "");
+  for (const line of ["Your payment did not go through. Please pay your premium of S$210.00 again.", "Your premium of S$210.00 will be taken on 01/02/2027.", "You paid the hospital S$1,200.00. Send this with your claim. Premiums are not included.", "We have paid your cash benefit of S$5,000.00. No premium is due.", "Amount paid: S$210.00"])
+    for (const title of ["Payment Confirmation", "Proof of Payment"]) assert.equal(kind("premium_receipt", title + own + "\n" + line), null, line);
+  for (const line of ["We have received your premium of S$210.00 on 01/12/2026.", "Premium paid    S$210.00", "Annual premium: S$210.00", "Premium S$210.00 paid by card. Do not send cash.", "Thank you for your premium payment of S$210.00."])
+    assert.equal(kind("premium_receipt", "Payment Confirmation" + own + "\n" + line), "premium_receipt", line);
+  assert.equal(kind("endorsement", "Notice of Change" + OWN + "\nWe could not make this change."), null);
+  for (const title of ["Insurance Quotation", "Insurance Proposal"]) assert.equal(kind("personal_schedule", title + OWN), null, title);
+  assert.equal(kind("personal_schedule", "Policy Schedule\nTrip delay\nCancelled" + OWN), "personal_schedule", "a table's heading");
+});
 console.log(`other payment titles: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);
