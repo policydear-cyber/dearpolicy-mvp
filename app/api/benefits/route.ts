@@ -14,6 +14,7 @@ import { ensureConditionSchema } from "@/lib/policies/condition-catalog";
 import { inNumberedOrder } from "@/lib/policies/benefit-order";
 import { conditionEffect,describeCondition,type CoverCondition,type CoverConditionKind,type ExcludedCause } from "@/lib/insurance/cover-conditions";
 import { formatMoney } from "@/lib/format/currency";
+import { settingsCurrencyFor,type BareAmount } from "@/lib/policies/benefit-settings-currency";
 import { cutNameSuffix } from "@/lib/policies/cut-name";
 import { wholeSumAgainst } from "@/lib/policies/whole-sum";
 import { sumKindsOf } from "@/lib/policies/no-amount-pointer";
@@ -240,6 +241,10 @@ export async function GET(request:NextRequest){
     const whoseOf=new Map(usableRows.map(row=>{const stub=resolved.get(row.id)!;
       return [row.id,sharedRowOwners({policyId:row.policy_id,tier:row.tier,formulaKind:stub.formulaKind,formulaValue:stub.formulaValue,currency:stub.currency,quote:row.quote},contractsByDocument.get(row.policy_id)??[])] as const;}));
     const ownerNames=new Map((inventory?.contracts??[]).map(c=>[c.ownerId,c.ownerName]));
+    // An amount printed with no currency, said in the household's own as Coverage and Premiums say it. Shown only: the
+    // stored rule still has none. A failed read leaves "currency not stated".
+    const bareAmounts=new Map<string,BareAmount>(usableRows.map(row=>{const stub=resolved.get(row.id)!;return [row.id,{policyId:row.policy_id,page:row.source_page,value:stub.formulaValue,quote:row.quote,currency:stub.currency,kind:isScheduleTerm(row.row_kind)?"term":stub.formulaKind}];}));
+    const settingsCurrency=await settingsCurrencyFor(accountId,[...bareAmounts.values()]).catch(()=>()=>null);
     const benefits=usableRows.filter(row=>{const whose=whoseOf.get(row.id);return !(member&&whose&&!whose.has(member));}).map(row=>{
       const stub=resolved.get(row.id)!;
       const whose=whoseOf.get(row.id)??null;
@@ -259,6 +264,7 @@ export async function GET(request:NextRequest){
           {runIsUnique:runIsUnique(row),pageText:pageTexts.get(row.policy_id+":"+row.source_page)??null}));
         return picks.length&&picks.every(p=>p&&JSON.stringify(p)===JSON.stringify(picks[0]))?picks[0]:null;
       })():null;
+      const fromSettings=settingsCurrency(bareAmounts.get(row.id)!),saidIn=stub.currency??fromSettings?.code??null;
       const attention=term||planColumns?null:attentionFor({needsConfirmation,formulaKind:stub.formulaKind,maximumDays:stub.maximumDays,factKey:stub.factKey});
       // Each person once, and only the person asked for: one person is often linked to a booklet by several documents.
       const calculatedAgainst=oncePerPerson((contractsByDocument.get(row.policy_id)??[]).filter(contract=>!member||contract.ownerId===member).filter(contract=>!whose||whose.has(contract.ownerId)).map(contract=>{
@@ -295,7 +301,8 @@ export async function GET(request:NextRequest){
         traits:Array.isArray(row.traits)?row.traits:[],
         ...formula,
         // The whole point of the screen: the rule as a sentence, not a schema.
-        pays:term?describeScheduleTerm(row.row_kind!,stub.formulaValue,stub.currency,`${row.benefit_name} ${row.quote??""}`):describeBenefitFormula({...formula,quote:stub.quote,benefitName:stub.benefitName,reviewedAt:stub.reviewedAt}),
+        pays:term?describeScheduleTerm(row.row_kind!,stub.formulaValue,saidIn,`${row.benefit_name} ${row.quote??""}`):describeBenefitFormula({...formula,currency:saidIn,quote:stub.quote,benefitName:stub.benefitName,reviewedAt:stub.reviewedAt}),
+        ...(fromSettings&&!fromSettings.stated?{currencyFromSettings:true as const}:{}),
         // The column of a multi-column table: the plan tier or person class.
         tier:row.tier,rowKind:row.row_kind??"benefit",
         sourcePage:row.source_page,quote:row.quote,
