@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { paidUpDocumentIds } from "@/lib/policies/premium-summary";
 import { loadPaidOnce, paidOnceByDocument } from "@/lib/policies/paid-once";
 import { lifeStages, type LifeCover } from "@/lib/policies/life-stages";
 import type { PolicyDate } from "@/lib/policies/policy-dates";
@@ -28,6 +29,14 @@ assert.equal(show(new Map([["a", true], ["b", true]]), [], {}, ["a", "b", "lette
 assert.equal(show(new Map([["a", true]]), [{ documentId: "a", coverKey: "a1", name: "Income", premiumTerm: "10 years", page: 1 }]), undefined, "a printed premium term is said instead");
 assert.equal(show(new Map([["a", true]]), [], { severalPolicies: true }), undefined, "a file of several policies: whose premium it is isn't known");
 assert.match(readFileSync("app/life-stages/page.tsx", "utf8"), /p\.premiumTerm \? termWords\(p\.premiumTerm\) : p\.paidOnce \? "Paid once" : "End not printed"/);
+
+// A policy its document prints as paid up is not one with "no date found": its card says so (TE2 round 163 #3).
+const old = (paidUp: Set<string> | undefined, extra: Partial<PolicyDate> = {}, covers: LifeCover[] = []) => lifeStages({ dates: [date("Limited Pay Life", ["a"], { lifeTerm: undefined, ...extra })], covers, values: [], dateOfBirth: "1950-03-01", today: 20_812, paidUp });
+assert.deepEqual(old(undefined).noDates, ["Limited Pay Life"]);
+assert.deepEqual(old(new Set(["b"])).noDates, ["Limited Pay Life"], "another policy's paper");
+assert.deepEqual(old(new Set(["a"])).noDates, []); assert.equal(old(new Set(["a"])).policies[0]!.paidUp, true);
+assert.deepEqual(old(new Set(["a"]), { severalPolicies: true }).noDates, ["Limited Pay Life"], "a file of several policies: which is paid up isn't known");
+assert.match(readFileSync("app/life-stages/page.tsx", "utf8"), /p\.paidUp \? "Paid up, as printed"/);
 
 async function database() {
   const url = process.env.DATABASE_URL ?? "";
@@ -54,6 +63,11 @@ async function database() {
     await record(other, theirs, null, stranger, "single");
     const got = await loadPaidOnce(account, [single, mixed, none, table, theirs, receipt, topUp], [{ documentId: table, premium: 5000, frequency: "Single premium" }, { documentId: none, premium: null, frequency: "single" }]);
     assert.deepEqual([...got].sort(), [[single, true], [mixed, false], [table, true], [topUp, false]].sort(), "each document by its own premiums; another household's and a one-time receipt's are never read; a monthly top-up's receipt says no");
+    const page = (id: string, pid: string, text: string) => query("INSERT INTO policy_pages(policy_id,account_id,page_number,text) VALUES($1,$2,1,$3)", [pid, id, text]);
+    await page(account, single, "Example Limited Pay Life\nPremiums payable until 31/03/2018. All premiums have been paid.");
+    await page(account, mixed, "Example Life\nPremiums payable until 31/03/2098."); await page(other, theirs, "This policy is fully paid up.");
+    assert.deepEqual([...await paidUpDocumentIds(account, [single, mixed, none, theirs])], [single], "only what its own page prints, and never another household's");
+    assert.equal((await paidUpDocumentIds(account, [])).size, 0);
     return "database part passed";
   } finally { await query("DELETE FROM accounts WHERE id=ANY($1::uuid[])", [[account, other]]); }
 }

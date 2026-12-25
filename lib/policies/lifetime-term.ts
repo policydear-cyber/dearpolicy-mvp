@@ -6,6 +6,21 @@ const LABEL = String.raw`(?:cover(?:age)?|policy|insurance)\s*(?:term|period|dur
 const LIFE = String.raw`whole[\s-]+(?:of[\s-]+)?life|lifetime|for\s+life`;
 const TERM_LINE = new RegExp(String.raw`^\s*(?:${LABEL})\s*[:\-–]\s*(?:${LIFE})\s*\.?\s*$`, "im");
 
+/** Its own type, labelled on its own line ("Policy type: Whole life", "Plan type: Whole Life Insurance"). */
+const TYPE_LINE = /^\s*(?:type\s+of\s+(?:policy|plan|insurance|cover)|(?:basic\s+)?(?:policy|plan|product|insurance|cover)\s+type)\s*[:\-–]\s*whole[\s-]+(?:of[\s-]+)?life(?:\s+(?:insurance|assurance|policy|plan|cover))?\s*\.?\s*$/im;
+/** The policy's own premium payable for life ("Yearly premium: $1,042.00 payable for life"), never a rider's or on a condition. */
+const PREMIUM_FOR_LIFE = /\bpremiums?\b(?:[^.\n]|\.\d){0,60}?\bpayable\s+(?:for\s+(?:the\s+whole\s+of\s+)?life(?!\s*(?:insurance|assurance|cover|policy|plan|insured|assured|of|or|to)\b)|throughout\s+(?:your|the)\s+life(?:time)?\b)/i;
+const NOT_ITS_PREMIUM = /\b(?:riders?|supplementary|add-?ons?|waive\w*|waiver|if|unless|until|while|whilst|may|can|could|option(?:al)?|not|no\s+longer|limited)\b/i;
+/** A line that speaks of some other whole life plan, or of choosing one, is no name of this one. */
+const NOT_ITS_NAME = /\b(?:not|no|riders?|convert\w*|conversion|attach\w*|exchang\w*|switch\w*|options?|may|can|could|if|other|another|any|or|unlike|than|available)\b/i;
+/** A document that names itself whole life, pays on death and has its premium payable for life: an old policy with no "term"
+ * line of its own was told "End date not printed", with advice to find a paper that prints one (TE2 round 163 #4). All three
+ * in one page: a term or a savings plan never has the last. */
+function wholeLifeByPremium(text: string): boolean {
+  return text.split("\n").some((l) => l.trim().length <= 80 && /\bwhole[\s-]+(?:of[\s-]+)?life\b/i.test(l) && !NOT_ITS_NAME.test(l)) && /\bpayable\s+(?:on|upon)\s+(?:your\s+)?death\b|\bdeath\s+benefit\b/i.test(text)
+    && text.split(/\n|(?<=[.!?;])\s+/).some((s) => PREMIUM_FOR_LIFE.test(s) && !NOT_ITS_PREMIUM.test(s));
+}
+
 /** A benefit the policy prints as paid for the rest of a life: "Benefit payable for life while the disability lasts",
  * "Pays a monthly income for life", "lifetime income", "for as long as the annuitant lives" (TE2 rounds 90 #3 and 95: a
  * long-term care supplement and an income annuity were grouped under "End date not printed"). Said as printed ("Pays for
@@ -36,7 +51,7 @@ function paysForLife(text: string): boolean {
 /** "Whole life" when a page prints the policy's term as whole life (or lifetime); else "Pays for life" when it prints a
  * benefit paid for life (paysForLife); else null. */
 export function printedLifetimeTerm(texts: string[]): LifetimeTerm | null {
-  if (texts.some((t) => TERM_LINE.test(String(t ?? "")))) return "Whole life";
+  if (texts.some((t) => TERM_LINE.test(String(t ?? "")) || TYPE_LINE.test(String(t ?? "")) || wholeLifeByPremium(String(t ?? "")))) return "Whole life";
   return texts.some(paysForLife) ? "Pays for life" : null;
 }
 export type LifetimeTerm = "Whole life" | "Pays for life";

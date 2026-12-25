@@ -46,19 +46,22 @@ const settled = (text: string) => [...text.matchAll(SETTLED)].some((m) => !/\b(?
 const MONTH_FIRST = /\b(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\b/gi;
 
 /** The one day the notice asks to be paid by (a day count), or null when it prints none, or two. Pure. */
-export function renewalPayBy(pages: { page: number; text: string }[]): number | null {
+export const renewalPayBy = (pages: { page: number; text: string }[]): number | null => renewalAsk(pages)?.day ?? null;
+/** The same with `before`: "Pay before 14/01/2027" is not payment by that day, but before it (TE2 on #1464). Pure. */
+export function renewalAsk(pages: { page: number; text: string }[]): { day: number; before: boolean } | null {
   if (settled(pages.map((p) => p.text.replace(/\s+/g, " ")).join(" "))) return null;
   const said = pages.flatMap((p) => p.text.replace(MONTH_FIRST, "$2 $1 $3").replace(/(?<!\n)\n(?=[ \t]*[a-z\d])/g, " ").split(/\n|(?<=[.!?])\s+(?=[A-Z])/)).map((x) => x.replace(/\s+/g, " ").trim());
   const amountDue = said.some((x) => AMOUNT_DUE.test(x));
   const days = new Set<number>();
+  let before = false;
   for (const raw of said) {
     const s = raw.replace(IF_RENEWING, " ").trim();
     if (!s || s.length > 220 || !PAY.test(s) || NOT_THIS.test(s)) continue;
     const m = [...ASKS, ...(amountDue ? [DUE_DATE] : [])].map((re) => re.exec(s)).find(Boolean);
     const day = m ? dayOf(m[1].replace(/(\d)(?:st|nd|rd|th)\b/i, "$1").replace(",", "")) : null;
-    if (day != null) days.add(day);
+    if (m && day != null) { days.add(day); before ||= /(?<!\bon\s+or\s+)\bbefore\s+(?:the\s+)?(?:\w+day,?\s+)?$/i.test(m[0].slice(0, m[0].lastIndexOf(m[1]))); }
   }
-  return days.size === 1 ? [...days][0] : null;
+  return days.size === 1 ? { day: [...days][0], before } : null;
 }
 
 /** Each policy whose next period comes from a renewal notice, with the day that notice asks to be paid by, when that day
@@ -76,9 +79,10 @@ export async function withRenewalPayBy(accountId: string, policies: PolicyDate[]
   return policies.map((p) => {
     if (!asked.includes(p)) return p;
     const notice = p.nextTerm!.documentId;
-    const day = renewalPayBy(pages.rows.filter((x) => x.policy_id === notice).map((x) => ({ page: x.page_number, text: x.text ?? "" })));
+    const ask = renewalAsk(pages.rows.filter((x) => x.policy_id === notice).map((x) => ({ page: x.page_number, text: x.text ?? "" })));
+    const day = ask?.day ?? null;
     // A day long before the new period, or long after it starts, is not this renewal's.
-    if (day == null || day < today || Math.abs(day - dayOf(p.nextTerm!.from)!) > 92) return p;
+    if (!ask || day == null || day < today + (ask.before ? 1 : 0) || Math.abs(day - dayOf(p.nextTerm!.from)!) > 92) return p;
     const number = normalizedIdentifier(papers.rows.find((x) => x.id === notice)?.policy_number);
     // A payment of this policy made since the notice could have been sent, as lapse warnings are settled (lapse-warning.ts).
     // The notice's own record is not a payment: its date can be the day it asks for.
@@ -88,6 +92,6 @@ export async function withRenewalPayBy(accountId: string, policies: PolicyDate[]
       return doc !== notice && on != null && on <= today && on >= day - 92
         && ((r.policy_id != null && p.documentIds.includes(r.policy_id)) || (!!number && normalizedIdentifier(r.policy_number) === number));
     });
-    return settled ? p : { ...p, nextTerm: { ...p.nextTerm!, payByText: dayText(day) } };
+    return settled ? p : { ...p, nextTerm: { ...p.nextTerm!, payByText: dayText(day), ...(ask.before ? { payBefore: true as const } : {}) } };
   });
 }

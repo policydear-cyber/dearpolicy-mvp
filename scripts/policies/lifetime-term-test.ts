@@ -22,6 +22,13 @@ test("LT2 never a product name, prose, a mixed line or the premium term", () => 
   for (const t of ["Product: Whole Life Plus", "This whole life plan pays on death", "Cover: whole life and critical illness", "Premium term: whole life", "Premium payment term: to age 65", "Cover: to age 99", "Benefit period: Lifetime", "Benefit Period - Lifetime", "Benefit duration: for life", "Period: lifetime", "Duration: for life"])
     assert.equal(printedLifetimeTerm([t]), null, t);
 });
+test("LT2b the policy's own type line, or whole life with its premium payable for life and a benefit on death (TE2 round 163 #4)", () => {
+  const old = "Wren Whole Life With Profits\nSum assured: $50,000 with profits\nPayable on death\nYearly premium: $1,042.00 payable for life";
+  for (const t of ["Policy type: Whole Life", "Plan type: Whole of life insurance", "Type of policy: whole life", old, "Wren Whole Life Plan\nDeath benefit: S$20,000\nPremiums are payable for life."]) assert.equal(printedLifetimeTerm([t]), "Whole life", t);
+  for (const t of ["Policy type: Whole life and critical illness", "Rider type: Whole life", old.replace(" payable for life", ""), old.replace("Payable on death\n", ""), old.replace("Whole Life", "Family Life"), old.replace("Wren Whole Life With Profits", "Wren Hospital Income\nYou may convert to a whole life plan"),
+    old.replace("payable for life", "payable for life insurance"), old.replace("Yearly premium", "Rider premium"), "Wren Whole Life Plan\nDeath benefit: S$20,000\nPremiums are payable for life or until age 65."]) assert.equal(printedLifetimeTerm([t]), null, t);
+  assert.equal(printedLifetimeTerm(["Wren Whole Life Plan\nPayable on death", "Premiums are payable for life."]), null, "on two pages, two papers' words are never joined");
+});
 test("LT6 a benefit printed as paid for life is said as printed, never as a date (TE2 rounds 90 #3 and 95)", () => {
   for (const t of ["Benefit payable for life while the disability lasts.", "LifeIncome Plus pays you a guaranteed monthly income for life.", "Monthly Annuity Payout: S$720, payable for life from 1 May 2024",
     "Monthly income payable for life from May 1, 2024.", "Lifetime income of S$800 a month",
