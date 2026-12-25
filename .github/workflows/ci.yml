@@ -487,6 +487,8 @@ jobs:
         run: npm run policies:lapse-warning-test
       - name: A letter giving a new premium, quoted on that policy's row
         run: npm run policies:premium-letter-test
+      - name: A bonus statement is quoted on the policy's death cover
+        run: npm run coverage:bonus-statement-test
       - name: Letter requests and letter dates
         run: npm run policies:letter-asks-test
       - name: A renewal notice's pay-by day, and a policy's next premium on its own row

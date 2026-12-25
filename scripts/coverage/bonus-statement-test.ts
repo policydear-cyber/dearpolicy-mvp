@@ -1,0 +1,103 @@
+/** A with-profits policy's statement of its death benefit with bonuses is quoted on that cover on Coverage, and changes no
+ * figure (TE2 round 163 #2). Made-up documents; the route part uses a disposable PostgreSQL. No model call.
+ *   DEARPOLICY_DISPOSABLE_DB=1 DATABASE_URL=postgres://... npm run coverage:bonus-statement-test */
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { NextRequest } from "next/server";
+import { BenefitTableCoverage, type BenefitTableData } from "@/components/benefit-table-coverage";
+import { bonusLineOf } from "@/lib/policies/bonus-statement";
+import { paidToOther } from "@/lib/policies/paid-to-other";
+import { dayOf } from "@/lib/policies/policy-dates";
+
+for (const k of Object.keys(process.env)) if (/API_KEY|ANTHROPIC|OPENAI/i.test(k)) delete process.env[k];
+globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
+let passed = 0;
+const failures: string[] = [];
+async function test(name: string, fn: () => void | Promise<void>) {
+  try { await fn(); passed++; } catch (error) { failures.push(`${name}: ${error instanceof Error ? error.message : String(error)}`); }
+}
+const HEAD = "Example Life Co\nPolicy Number: KW-40-19944\nDate: 20/05/2026\nDear Noor Aziz,\n";
+const BODY = "Here is your yearly bonus statement as at 12/05/2026.\nBonuses added to date: S$33,250.00\nDeath benefit including bonuses: S$83,250.00\nCash value if you end the policy: S$61,480.00";
+const of = (body: string) => bonusLineOf([{ page: 1, text: HEAD + body }]);
+async function main() {
+  await test("the statement's line and its day", () => assert.deepEqual(of(BODY), { sentence: "Death benefit including bonuses: S$83,250.00", amount: 83250, day: dayOf("12/05/2026") }));
+  for (const [line, amount] of [["Sum assured with accumulated bonuses as at 12 May 2026: RM120,400.00", 120400], ["Total death benefit (including bonuses)\t$83,250", 83250], ["Amount payable on death plus reversionary bonuses to date is £41,200.50 as at 12/05/2026.", 41200.5]] as const)
+    await test(line, () => assert.equal(of(line)?.amount, amount));
+  for (const line of ["Death benefit: S$83,250.00", "Bonuses added to date: S$33,250.00", "Projected values\nDeath benefit including bonuses: S$183,250.00", "Death benefit including bonuses at maturity: S$183,250.00", "Death benefit including bonuses: 83,250", "Death benefit including bonuses: S$83,250.00 S$90,000.00",
+    "Death benefit including bonuses: S$83,250.00\nDeath benefit including bonuses: S$91,000.00", "If you keep the policy until 2040:\nDeath benefit including bonuses: S$183,250.00", "Cash value including bonuses: S$61,480.00"])
+    await test("says nothing: " + line, () => assert.equal(of(line), null));
+
+  const paid = (text: string) => paidToOther([{ text }], ["Noor Aziz", "Omar Aziz"]).map((x) => x.sentence.replace(/\.$/, ""));
+  for (const line of ["Any claim will be paid to Example Bank first, up to the loan still owed", "Your policy has been assigned to Example Bank from 15/02/2021", "All policy proceeds are payable to Hill Finance Ltd", "The death benefit is payable to the mortgagee", "This policy is assigned to Example Bank as security for your home loan"])
+    await test(`pays another: ${line}`, () => { assert.deepEqual(paid(line + "."), [line]); assert.deepEqual(paid(line + "\nPremium: S$75.00 per month"), [line]); });
+  for (const line of ["Any claim will be paid to your bank account.", "The death benefit is payable to the insured's estate.", "Any claim may be paid to Example Bank.", "If you assign the policy, any claim will be paid to Example Bank.", "The death benefit is payable to your nominee.", "Hospital claims are paid to the hospital.", "Premiums are payable to Example Bank.", "Any claim will be paid to Omar Aziz.", "The policy may be assigned to a bank."])
+    await test(`says nothing of who is paid: ${line}`, () => assert.deepEqual(paid(line), []));
+  await test("the policy owner: only one outside the household", () => {
+    const page = (owner: string) => paidToOther([{ text: `Life assured: Noor Aziz\n${owner}\nDeath benefit: S$500,000\nThe death benefit is payable to the policy owner\nPremium: S$75.00` }], ["Noor Aziz", "Omar Aziz"]);
+    assert.deepEqual(page("Policy owner: Example Bakery Pte Ltd"), [{ sentence: "The death benefit is payable to the policy owner", death: true, owner: "Example Bakery Pte Ltd" }]);
+    for (const own of ["Policy owner: Omar Aziz", "Policy owner: Noor Aziz", ""]) assert.deepEqual(page(own), [], own);
+  });
+
+  const url = process.env.DATABASE_URL ?? "";
+  if (process.env.DEARPOLICY_DISPOSABLE_DB !== "1" || !/@(localhost|127\.0\.0\.1)[:/]|host=\//.test(url)) {
+    console.log("bonus statement: route part skipped (set DEARPOLICY_DISPOSABLE_DB=1 and a local DATABASE_URL)");
+  } else {
+    const { query } = await import("@/lib/db/client");
+    const { GET } = await import("@/app/api/benefit-table/route");
+    const { PROMPT_VERSION } = await import("@/lib/benefit-table/service");
+    const coverage = async (letters: { text: string; insurer?: string; number?: string }[], covers: [string, number][] = [["Whole Life", 50000]], printed = "") => {
+      const id = randomUUID(), user = randomUUID();
+      Object.assign(process.env, { DEV_AUTH_ENABLED: "1", DEARPOLICY_BENEFIT_TABLE: "1", DEARPOLICY_ALPHA_ACCOUNTS: id, DEV_ACCOUNT_ID: user });
+      await query("INSERT INTO accounts(id,name) VALUES($1,'Test household bonus statement')", [id]);
+      await query("INSERT INTO household_members(household_id,user_id,role) VALUES($1,$2,'owner')", [id, user]);
+      try {
+        const member = (await query<{ id: string }>("INSERT INTO family_members(account_id,display_name,relationship) VALUES($1,'Noor Aziz','self') RETURNING id", [id])).rows[0].id;
+        const doc = async (role: string, number: string, text: string, insurer: string) => {
+          const pid = randomUUID();
+          await query(`INSERT INTO policies(id,account_id,family_member_id,product_name,insurer,policy_number,original_filename,storage_key,processing_status,quarantine_status,personal_coverage_confirmed,document_role,document_authority)
+            VALUES($1,$2,$3,'Kite Whole Life With Profits',$4,$5,$6,$6,'ready','scan_clean',true,$7,95)`, [pid, id, member, insurer, number, `${pid}.pdf`, role]);
+          await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source) VALUES($1,$2,$3,'upload')", [pid, member, id]);
+          await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)", [id, pid, text]);
+          return pid;
+        };
+        const quotes = covers.map(([cover, sum]) => `${cover}: S$${sum.toLocaleString("en-SG")}`);
+        const pid = await doc("personal_schedule", "KW-40-19944", `Policy Schedule\nKite Whole Life With Profits\nPolicy Number: KW-40-19944\nInsured person: Noor Aziz\n${printed}${quotes.join("\n")}`, "Example Life Co");
+        const reading = { document: { kind: "personal_proof", product: "Kite Whole Life With Profits", insurer: "Example Life Co", namedPeople: ["Noor Aziz"], plan: null, periodFrom: null, periodTo: null },
+          covers: covers.map(([cover, sum], i) => ({ person: "Noor Aziz", product: "Kite Whole Life With Profits", cover, plan: null, riderOf: null, policyNumber: "KW-40-19944", sumInsured: sum, asOf: null, premium: null, premiumFrequency: null, startDate: null, endDate: null, page: 1, quote: quotes[i] })), benefits: [] };
+        await query(`INSERT INTO benefit_readings(policy_id,account_id,reading,model,prompt_version,read_at) VALUES($1,$2,$3::jsonb,'test',$4,now())`, [pid, id, JSON.stringify({ document: reading, pages: [] }), PROMPT_VERSION]);
+        for (const l of letters) await doc("insurer_letter", l.number ?? "KW-40-19944", l.text, l.insurer ?? "Example Life Co");
+        const data = await (await GET(new NextRequest("http://localhost/api/benefit-table"))).json() as BenefitTableData;
+        return renderToStaticMarkup(createElement(BenefitTableCoverage, { data })).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+      } finally { await query("DELETE FROM household_members WHERE household_id=$1", [id]).catch(() => undefined); await query("DELETE FROM accounts WHERE id=$1", [id]).catch(() => undefined); }
+    };
+    const SAID = "The insurer’s statement of 20 May 2026 says: “Death benefit including bonuses: S$83,250.00”, as at 12 May 2026.";
+    await test("quoted on the cover; the schedule's sum stays", async () => { const shown = await coverage([{ text: HEAD + BODY }]); assert.ok(shown.includes(SAID), shown); assert.match(shown, /S\$50,000/); });
+    await test("the latest statement is the one said", async () => {
+      const old = (HEAD + BODY).replace("20/05/2026", "20/05/2025").replace("12/05/2026", "12/05/2025").replace("83,250", "81,000");
+      const shown = await coverage([{ text: HEAD + BODY }, { text: old }]); assert.ok(shown.includes(SAID)); assert.doesNotMatch(shown, /81,000/);
+    });
+    await test("who is paid is quoted on the covers it is about; a later release ends it", async () => {
+      const two: [string, number][] = [["Death benefit", 50000], ["Critical illness benefit", 20000]], NOTE = "The policy says: “The death benefit is payable to the policy owner.” It names Example Bakery Pte Ltd as the policy owner.";
+      const owned = await coverage([], two, "Policy owner: Example Bakery Pte Ltd\nThe death benefit is payable to the policy owner\n"); assert.equal(owned.split(NOTE).length, 2, owned); assert.match(owned, /S\$50,000/);
+      const assigned = { text: HEAD + "Your policy has been assigned to Example Bank from 15/02/2021.\nAny claim will be paid to Example Bank first, up to the loan still owed." };
+      const SAYS = "The insurer’s letter of 20 May 2026 says: “Your policy has been assigned to Example Bank from 15/02/2021.” “Any claim will be paid to Example Bank first, up to the loan still owed.”";
+      const both = await coverage([assigned], two); assert.equal(both.split(SAYS).length, 3, both);
+      const release = { text: HEAD.replace("20/05/2026", "20/06/2026") + "Example Bank has released its assignment of your policy." };
+      for (const l of [[assigned, release], [release, assigned]]) assert.doesNotMatch(await coverage(l, two), /Example Bank/);
+      assert.doesNotMatch(await coverage([{ ...assigned, number: "ZZ-10-55555" }], two), /Example Bank/);
+    });
+    await test("only on the death cover", async () => { const shown = await coverage([{ text: HEAD + BODY }], [["Death benefit", 50000], ["Critical illness benefit", 50000]]); assert.equal(shown.split(SAID).length, 2, shown); });
+    await test("a statement that prints another insured says nothing; a name with an ID after it is the same person", async () => {
+      assert.doesNotMatch(await coverage([{ text: HEAD + "Life assured: Omar Aziz\n" + BODY }]), /statement/);
+      assert.ok((await coverage([{ text: HEAD + "Policyholder/Life assured: Noor Aziz (S****567A)\n" + BODY }])).includes(SAID));
+    });
+    await test("another insurer's, another number's, or a lower figure says nothing", async () => {
+      for (const l of [{ text: HEAD + BODY, insurer: "Other Assurance" }, { text: HEAD + BODY, number: "ZZ-10-55555" }, { text: HEAD + BODY.replace("83,250", "50,000") }]) assert.doesNotMatch(await coverage([l]), /statement/);
+    });
+  }
+  if (failures.length) { console.error(failures.join("\n")); console.error(`bonus statement: ${passed} passed, ${failures.length} failed`); process.exit(1); }
+  console.log(`bonus statement: ${passed} passed, 0 failed`); process.exit(0);
+}
+void main();

@@ -13,6 +13,8 @@ import { scheduleLinesFor } from "@/lib/ledger/schedule-lines";
 import { readingFor, STILL_READING } from "@/lib/benefit-table/person-reading";
 import { readingLinksSql } from "@/lib/benefit-table/person-reading-sql";
 import { premiumsEndedDocuments } from "@/lib/policies/premium-summary";
+import { paidToOtherNotes } from "@/lib/policies/paid-to-other";
+import { bonusStatements } from "@/lib/policies/bonus-statement";
 import { notRenewedByPerson } from "@/lib/policies/policy-dates-load";
 import { readingCacheReady } from "@/lib/policies/read-failures";
 /** Roles of documents that set out terms and never name whose cover it is (Coverage empty state, round 28). */
@@ -66,6 +68,12 @@ export async function GET(request:NextRequest){
     const premiumsEnded=await premiumsEndedDocuments(accountId).catch(()=>new Set<string>());
     const priced=(id:string)=>new Set(table.people.flatMap(p=>p.covers.filter(c=>c.source.documentId===id&&c.premium!=null).map(c=>`${c.premium}|${c.product}`))).size;
     const endedPremium=new Set([...premiumsEnded].filter(id=>priced(id)===1));
+    // A with-profits policy's statement of its death benefit with bonuses, quoted on that cover (TE2 round 163 #2). Optional.
+    const insurerOf=new Map(documents.map(d=>[d.id,d.file.insurer??null]));
+    const bonuses=new Map(await Promise.all(table.people.map(async p=>[p.id,await bonusStatements(accountId,p,insurerOf).catch(()=>new Map<string,string>())] as const)));
+    // Cover that pays a lender or a company, in the document's own words (TE2 round 166 #3 and #4). Optional.
+    const household=table.people.map(p=>p.name);
+    const paidTo=new Map(await Promise.all(table.people.map(async p=>[p.id,await paidToOtherNotes(accountId,p,household,insurerOf).catch(()=>new Map<string,string>())] as const)));
     const names=distinctDocumentNames(listed),nameOf=(d:{id:string;file:Parameters<typeof documentName>[0]})=>names.get(d.id)??documentName(d.file);
     return NextResponse.json(maskShownText({enabled:true,documents:documents.map(d=>({id:d.id,name:nameOf(d),state:d.state,
       // A paper that holds no cover (a receipt, a renewal or annual statement, a letter, a bill): saying it "isn't shown on
@@ -78,7 +86,7 @@ export async function GET(request:NextRequest){
       hold:d.state==="held"?holdReason(d.file,malwareScanningIntentionallyDisabled()):null,
       // Read with pages it could not read: those pages, which the page names (Critic and TE #404).
       ...(d.unreadPages?.length?{unreadPages:d.unreadPages}:{})})),
-      people:table.people.map(p=>({...p,covers:p.covers.map(c=>endedPremium.has(c.source.documentId)?{...c,premiumsEnded:true as const}:c),rows:p.rows.map(r=>({...r,figureText:figureText(r.figure)})),scheduleLines:lines.filter(l=>l.familyMemberId===p.id).map(l=>({policyId:l.policyId,category:l.category})),
+      people:table.people.map(p=>({...p,covers:p.covers.map(c=>({...c,...(endedPremium.has(c.source.documentId)?{premiumsEnded:true as const}:{}),...(bonuses.get(p.id)?.has(c.coverKey)?{bonusStatement:bonuses.get(p.id)!.get(c.coverKey)}:{}),...(paidTo.get(p.id)?.has(c.coverKey)?{paidTo:paidTo.get(p.id)!.get(c.coverKey)}:{})})),rows:p.rows.map(r=>({...r,figureText:figureText(r.figure)})),scheduleLines:lines.filter(l=>l.familyMemberId===p.id).map(l=>({policyId:l.policyId,category:l.category})),
         ...(ended.get(p.id)?.policy.size?{ended:[...ended.get(p.id)!.policy]}:{}),...(ended.get(p.id)?.own.size?{endedForThem:[...ended.get(p.id)!.own]}:{}),
         reading:readingFor(p.id,documents.map(d=>({id:d.id,name:nameOf(d),state:d.state})),readingLinks)})),
       covers:[...new Map(table.people.flatMap(p=>p.covers).map(c=>[c.coverKey,{key:c.coverKey,product:c.product,cover:c.cover,plan:c.plan,riderOf:c.riderOf??null}])).values()],
