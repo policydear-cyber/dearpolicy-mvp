@@ -62,7 +62,7 @@ const isAmount = (figure: string, amount: number) => {
  * clause break between ("Monthly benefit S$2,000", "Santunan harian Rp 500.000"). A period printed anywhere else on the
  * line ("S$100 (max 30 days per year)", a waiting period, a premium) is not the figure's (coordinator, 31 Oct: strict
  * first). With the line's amount, the figure is the one printing that amount; without, the line's only figure. */
-export function printedLinePeriod(text: string | null | undefined, amount?: number | null): LinePeriod | null {
+export function printedLinePeriod(text: string | null | undefined, amount?: number | null, /** Cover paid as one sum (LUMP_SUM_LINE_CATEGORIES): the wider shapes count only on a line that names an income. */ lumpSum = false): LinePeriod | null {
   const raw = String(text ?? "");
   if (!raw || PAYMENT.test(raw)) return null;
   // Same length, so positions still line up: "24 hours a day" and the like are blanked, never read.
@@ -79,6 +79,7 @@ export function printedLinePeriod(text: string | null | undefined, amount?: numb
   const after = t.slice(end).split(/[,;:\n(]|\s[-–—]\s|\d/)[0].replace(/^\s*(?:\p{Sc}|[A-Z]{2,3}\$?)(?=[\s/]|$)/u, "");
   const found = new Set<LinePeriod>([...periodsIn(label), ...AFTER.filter(([, re]) => re.test(after)).map(([p]) => p)]);
   if (found.size) return found.size === 1 ? [...found][0] : null;
+  if (lumpSum && !/\bincome\b/iu.test(t.slice(base, at))) return null;
   return periodBesideFigure(t.slice(base, at), t.slice(end).split(/[\n\t|]/)[0]);
 }
 
@@ -101,11 +102,12 @@ const OWN_INCOME = /^\S+\s+income$/iu;
 const BRACKET_LABEL = EVERY.map(([p, w]) => [p, new RegExp(String.raw`\b(?:benefits?|cash|allowance|payouts?|pension|annuity|limit)(?:\s+(?:amount|payable))?\s*\(\s*(?:${w})\s*\)$`, "iu")] as const);
 // Never a year after the figure: a sum "payable yearly" may be a premium's or an instalment's word.
 const PAID_AFTER = EVERY.filter(([p]) => p !== "year").map(([p, w]) => [p, new RegExp(String.raw`^\s*(?:\(\s*(?:payable\s+|paid\s+)?(?:${w})\s*\)|(?:,\s*)?(?:payable|paid)\s+(?:${w})(?=\s*(?:$|[.;]|(?:until|to|up\s+to)\s+age\s+\d)))`, "iu")] as const);
-const FOR_EACH_DAY = /^\s*for\s+(?:each|every)\s+(?:day|night)\b/iu;
+// "for each day of hospitalisation", never "for each day surgery" or "for every day case" (TE2 on #1458).
+const FOR_EACH_DAY = /^\s*for\s+(?:each|every)\s+(?:day|night)(?=\s*(?:$|[.,;)])|\s+(?:of|in|spent|you|that|the\s+insured|up\s+to|after|from)\b)/iu;
 // A sum paid out in monthly parts is still a sum.
 const NAMES_THE_SUM = /\b(?:sum\s+(?:assured|insured)|lump\s+sum|instal?lments?)\b/iu;
 // What the person earns, printed beside the benefit, is never the cover's.
-const EARNINGS = /\b(?:salary|wages?|earnings?|earned|declared|drawn)\b/iu;
+const EARNINGS = /\b(?:salary|wages?|earnings?|earned|declared|drawn|(?:your|take[\s-]?home|gross|net|basic)\s+pay|gross|pre-?disability|before\s+disability|expenses)\b/iu;
 const LUMP_WORD = /\b(?:death|life\s+cover|disablement|total\s+(?:and|&)\s+permanent|TPD|critical\s+illness)\b/iu;
 /** The words of the figure's own cell (after a line, a tab, a bar or a wide gap), without its colon and a bracket holding
  * only the currency. */
@@ -132,7 +134,7 @@ function periodBesideFigure(before: string, after: string): LinePeriod | null {
 export const LUMP_SUM_LINE_CATEGORIES = new Set(["Death", "Total Permanent Disability", "Critical Illness", "Early Critical Illness", "Personal Accident"]);
 export function lineFigure(category: string, amount: number | null, evidenceText: string | null | undefined): { amount: number | null; period: LinePeriod | null } {
   if (amount == null) return { amount: null, period: null };
-  const period = printedLinePeriod(evidenceText, amount);
+  const period = printedLinePeriod(evidenceText, amount, LUMP_SUM_LINE_CATEGORIES.has(category));
   if (LUMP_SUM_LINE_CATEGORIES.has(category)) return { amount: period ? null : amount, period: null };
   if (!period && PERIODIC_CATEGORIES.has(category)) return { amount: null, period: null };
   return { amount, period };

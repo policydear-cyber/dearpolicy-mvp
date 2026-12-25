@@ -77,12 +77,17 @@ async function readerTests() {
     ["Daily hospital cash benefit maximum: S$15,000", 15000], ["Daily cash benefit overall limit: S$15,000", 15000], ["Daily Cash lifetime maximum (S$) 15,000", 15000],
     ["Monthly benefit maximum: S$360,000", 360000], ["Monthly benefit lifetime limit: S$360,000", 360000], ["Declared monthly income: S$8,000", 8000],
     ["Last drawn monthly income (S$): 8,000", 8000], ["Your monthly income: S$8,000", 8000], ["Monthly income: S$8,000", 8000], ["Insured annual income: S$8,000", 8000],
-    ["Declared income (monthly): S$8,000", 8000], ["Declared income S$8,000 (monthly)", 8000], ["Basic salary S$8,000, paid monthly", 8000],
+    ["Day surgery benefit: S$500 for each day surgery", 500], ["Surgery S$2,000 for each day surgery", 2000], ["Benefit S$500 for every day case", 500],
+    ["Take-home pay S$3,500 (per month)", 3500], ["Pre-disability income S$3,500 (per month)", 3500], ["Expenses S$3,500 (per month)", 3500], ["Declared income (monthly): S$8,000", 8000], ["Declared income S$8,000 (monthly)", 8000], ["Basic salary S$8,000, paid monthly", 8000],
     ["Annual and lifetime limit: S$150,000", 150000], ["Death Benefit S$100,000 payable monthly", 100000], ["Death S$100,000 (monthly)", 100000], ["Monthly income: 24 months; Death Benefit: S$100,000", 100000],
   ] as const) await test(`"${text}" still has no period`, () => assert.equal(printedLinePeriod(text, amount), null));
   await test("an income on a death cover is never shown as a sum, however its period is printed", () => {
     for (const text of ["Family Income Benefit S$2,000, payable monthly", "Income to family on death S$2,000 (monthly)", "Family monthly income: S$2,000"])
       assert.deepEqual(lineFigure("Death", 2000, text), { amount: null, period: null }, text);
+    // A sum on a line that names no income keeps its figure, however it is paid out (TE2 on #1458).
+    for (const [category, amount, text] of [["Critical Illness", 100000, "Major illness cover S$100,000, payable monthly"], ["Critical Illness", 100000, "Dread disease S$100,000 payable monthly"], ["Death", 250000, "Level term cover S$250,000, payable monthly"],
+      ["Personal Accident", 50000, "Accidental injury S$50,000, paid monthly"], ["Death", 60000, "Payor benefit S$60,000, payable monthly"]] as const)
+      assert.deepEqual(lineFigure(category, amount, text), { amount, period: null }, text);
     assert.deepEqual(lineFigure("Death", 500000, "Death Benefit: S$500,000"), { amount: 500000, period: null });
   });
   await test("a lump sum never shows a period; one paid per period shows no figure", () => {
