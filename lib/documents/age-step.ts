@@ -18,7 +18,7 @@ const AGE = String.raw`(?:(?:from|after|at|for\s+(?:all\s+|any\s+)?(?:insured\s+
 const FORMS = [{ re: new RegExp(String.raw`^${AGE},?\s+${ALL}\s+${SHARE}$`, "i"), age: 1, share: 5 }, { re: new RegExp(String.raw`^${ALL}\s+${SHARE},?\s+${AGE}$`, "i"), age: 4, share: 1 }];
 /** The same said of the reader or as a label: "If you are aged 70 or over, we pay 50% of the benefits shown", "Age 70 and
  * above: 50% of all benefits" (TE2 on #1480). */
-const WHOLE = String.raw`(?:(?:all|every|each)\s+(?:of\s+the\s+)?|the\s+|your\s+)(?:benefits?|sums?\s+(?:insured|assured)|amounts?|limits?)(?:\s+(?:shown|stated|listed|printed|payable))?(?:\s+(?:above|below|here|in\s+(?:this|the)\s+(?:schedule|table)))?`;
+const WHOLE = String.raw`(?:(?:all|every|each)\s+(?:of\s+the\s+)?(?:benefits?|sums?\s+(?:insured|assured)|amounts?|limits?)|(?:the|your)\s+(?:benefits|sums\s+(?:insured|assured)|amounts|limits|(?<one>benefit|sum\s+(?:insured|assured)|amount|limit)))(?:\s+(?:shown|stated|listed|printed|payable))?(?:\s+(?:above|below|here|in\s+(?:this|the)\s+(?:schedule|table)))?`;
 const OTHER_FORMS = [
   new RegExp(String.raw`^if\s+(?:you|the\s+(?:insured(?:\s+person)?|life\s+(?:insured|assured)))\s+(?:are|is)\s+(?:aged?\s+)?(?<age>\d{2})\s+(?:or|and)\s+(?:over|above|older),?\s+we\s+(?:will\s+)?(?:only\s+)?pay\s+(?<share>\d{1,2})\s?(?:%|per\s?cent)\s+of\s+${WHOLE}$`, "i"),
   new RegExp(String.raw`^(?:from\s+)?age[sd]?\s+(?<age>\d{2})\s+(?:or|and)\s+(?:over|above|older)\s*[:\u2013-]\s*(?<share>\d{1,2})\s?(?:%|per\s?cent)\s+of\s+${WHOLE}$`, "i"),
@@ -29,9 +29,11 @@ const PART_HEAD = /\b(?:riders?|optional|supplementary|add-?ons?|additional\s+be
 const HAS_MONEY = /(?:\p{Sc}|\b[A-Z]{3}\s?)\s?\d/u;
 /** Any other line that speaks of a reduction, or of what applies, may change the step. */
 const CHANGES_IT = /\breduc\w*|\bhalv\w*|\balready\b|\b(?:not|never|no\s+longer|only)\s+appl\w*|\bappl(?:y|ies)\s+(?:only|to)\b|\bin\s+full\b|\bunreduced\b|\b(?:stays?|remains?)\s+(?:at|the\s+same|unchanged)\b/i;
-/** A line on another page that takes the step back, or part of it: "The age reduction does not apply to accidental death." Its
- * premium or a claim's own reduction is not that. */
-const TAKES_BACK = (l: string) => /\breduc(?:ed|es?|tion)\b|\bhalv\w*/i.test(l) && /\b(?:not|never|no\s+longer|only|except\w*|unless|waived?|removed)\b/i.test(l) && /\bage\b|\bbenefits?\b|\bsums?\b|\bdeath\b|\bthis\s+reduction\b/i.test(l) && !/\bpremiums?\b|\bclaims?\b/i.test(l);
+/** A line on another page that takes the step back, or part of it: it names the step itself ("The age reduction does not apply
+ * to accidental death.", "Benefits are not reduced at any age."). An ordinary condition about a reduction ("reduced by any
+ * loan not repaid") doesn't, and the full sum stays withheld (Critic on #1494). */
+const NAMES_STEP = /\bage(?:[\s-](?:based|related))?\s+(?:reduction|limit\s+on\s+benefits)\b|\breduction\s+(?:from|at|after|for|because\s+of|due\s+to)\s+(?:the\s+)?age\b|\b(?:reduc(?:ed|es?|tion)|halved)\b[^.]{0,40}\b(?:at\s+any\s+age|because\s+of\s+(?:your\s+|their\s+)?age|(?:from|at|after)\s+age\s+\d{2}|whatever\s+(?:your|the\s+(?:insured(?:\s+person)?|life\s+(?:insured|assured))['’]s)\s+age)\b/i;
+const TAKES_BACK = (l: string) => NAMES_STEP.test(l) && /\b(?:not|never|no|no\s+longer|only|except\w*|unless|waived?|removed)\b/i.test(l) && !/\bpremiums?\b|\bclaims?\b/i.test(l);
 export const takesStepBack = (page: string | null | undefined): boolean => linesOf(page).some(TAKES_BACK);
 const linesOf = (page: string | null | undefined) => String(page ?? "").normalize("NFKC").replace(/\n(?=[ \t]*[a-z])/g, " ").split(/\n|(?<=[.;])\s+/).map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean);
 /** Whether a page with no step of its own says something that may change one printed elsewhere in the document. */
@@ -48,6 +50,8 @@ export function ageStep(page: string | null | undefined): AgeStep | null {
     const s = words.replace(/[.;]+$/, "");
     let hit = false;
     const other = OTHER_FORMS.map((re) => re.exec(s)?.groups).find(Boolean);
+    // "Age 70 and above: 50% of the benefit" under one of several amounts is that benefit's own line (Critic on #1494).
+    if (other?.one && lines.filter((l) => HAS_MONEY.test(l)).length > 1) { others++; continue; }
     if (other && Number(other.share) > 0) { if (!alone(lines, i)) return null; found.set(`${Number(other.age)}|${Number(other.share)}`, { age: Number(other.age), percent: Number(other.share), words: s + "." }); continue; }
     for (const f of FORMS) {
       const m = f.re.exec(s);
