@@ -27,6 +27,11 @@ test("a line printed for another person on the shared certificate gets the note,
   assert.equal(sharedCoverText(people, rahul, rahul.covers[0], [row("Death benefit", 250000)]),
     "Ng Siew Lan is also on this policy. Rahul Menon's own sum insured on it is S$150,000. An amount listed below may be for Ng Siew Lan rather than Rahul Menon.");
 });
+test("a limit printed for each insured person is theirs too: no doubt beside it and their own named sum, and the doubt stays with another row", () => {
+  const each = { ...row("Accident medical expenses", 2000), eachPerson: true as const }, own = row("Accidental death, Rahul Menon", 150000);
+  assert.equal(sharedCoverText(people, rahul, rahul.covers[0], [own, each]), null);
+  assert.match(sharedCoverText(people, rahul, rahul.covers[0], [own, each, row("Funeral expenses", 5000)]) ?? "", /may be for Ng Siew Lan/);
+});
 test("nothing extra when every amount listed is this person's own sum", () => {
   assert.equal(sharedCoverText(people, siew, siew.covers[0], [row("Death benefit", 250000)]), null);
 });
