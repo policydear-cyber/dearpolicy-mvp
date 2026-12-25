@@ -81,9 +81,35 @@ export function initialSuggestion<T extends Named & { id: string }>(printedName:
 /** The mark that tells a parent and child of one name apart ("John Smith Jr", "Smith Sr, John", "John Smith III"), and the
  * name without it; null when there is none. Only after a name word and at the end of the name, before a comma, a dash,
  * an ID or something in brackets: "Junior Tan" and "Tan Junior Wei" are given names. */
-const GENERATION = /(?<=\p{L}[\p{M}.'\u2019]*[\s,(]+)(?:(jr|jnr|junior)|(sr|snr|senior)|(iii|ii|iv))(?![\p{L}\p{M}\p{N}'\u2019])\.?(?=\s*(?:$|[,();/|&]|\d)|\s+(?:[-\u2013\u2014]\s|[a-z]{1,2}[\d*]))/iu;
+const GENERATION = /(?<=\p{L}[\p{M}.'\u2019]*[\s,(]+)(?:(jr|jnr|junior)|(sr|snr|senior)|(iii|ii|iv|(?<!\(\s*)(?:(?:the\s+)?(?:second|third)|2nd|3rd)))(?![\p{L}\p{M}\p{N}'\u2019])\.?(?=\s*(?:$|[,();/|&]|\d)|\s+(?:[-\u2013\u2014]\s|[a-z]{1,2}[\d*]))/iu;
+/** "Jr" is no given name, so it marks the son wherever it stands ("Jr. John Smith", "John Jr Smith"). "JR Tan" may be a
+ * person's initials, so in capitals only "JR." and "JNR" count. */
+const JR_ANYWHERE = /(?<![\p{L}\p{M}\p{N}'\u2019.])(?:Jr|Jnr|JNR|JR(?=\.))(?![\p{L}\p{M}\p{N}'\u2019])\.?/u;
+const ORDINAL = /third|3rd|iii/i;
 export function generationOf(name: string | null | undefined): { mark: string; without: string } | null {
-  const m = GENERATION.exec(name ?? "");
-  if (!m) return null;
-  return { mark: m[1] ? "jr" : m[2] ? "sr" : m[3].toLowerCase(), without: (name ?? "").replace(GENERATION, " ") };
+  const text = name ?? "", m = GENERATION.exec(text);
+  if (!m) return JR_ANYWHERE.test(text) ? { mark: "jr", without: text.replace(JR_ANYWHERE, " ") } : null;
+  const mark = m[1] ? "jr" : m[2] ? "sr" : ORDINAL.test(m[3]) ? "iii" : /iv/i.test(m[3]) ? "iv" : "ii";
+  return { mark, without: text.replace(GENERATION, " ") };
+}
+
+/** What a person can be to the one named after "of": "Child of Mei Tan" is not Mei Tan (closed list). */
+const RELATION = String.raw`(?:(?:new[-\s]?born|infant|baby)(?:\s+(?:girl|boy|son|daughter|child))?|(?:step|grand|unborn\s+)?(?:child(?:ren)?|sons?|daughters?)|spouse|wife|husband|(?:domestic\s+)?partner|depend[ae]nts?|parents?|mother|father|brother|sister|siblings?|family|(?:domestic\s+|foreign\s+)?(?:helper|worker|maid)|driver|nanny|employees?|staff)`;
+/** From here on the printing names someone else: "wife of ...", "B/O ..." (baby of), "c/o ...", "employed by ...". */
+const SOMEONE_ELSE = new RegExp(String.raw`(?<![\p{L}\p{M}])(?:(?:the\s+)?${RELATION}\s+of|[bc]\s*\/\s*o|care\s+of|employed\s+by)(?![\p{L}\p{M}])`, "iu");
+/** "Mei Tan's child": the person is only known through the one named. */
+const THEIRS = new RegExp(String.raw`^.*\p{L}['\u2019]s?\s+${RELATION}(?![\p{L}\p{M}])`, "iu");
+/** A hospital's name for a child not named yet, "Baby Girl Mei Tan" after the mother; with a colon it is a label. */
+const UNNAMED_CHILD = /^\s*(?:new[-\s]?born|infant|baby)(?:\s+(?:girl|boy|son|daughter))?\s+(?=\p{L})/iu;
+/** A company carrying a person's name: a legal form at the end of the one name printed, none of it set off. */
+const COMPANY = /^[^,(/\u2013\u2014-]*\s(?:pte\.?\s*ltd|pty\.?\s*ltd|ltd|limited|llp|llc|inc|incorporated|plc|sdn\.?\s*bhd|bhd|corp|corporation)\.?\s*$/iu;
+
+/** The part of a printed name that is the insured person's own name: "Ada Tan, wife of Ben Tan" is Ada Tan. Empty when the
+ * printing names them only through somebody else ("Child of Ben Tan", "B/O Ada Tan", "Ada Tan's helper") or is a company
+ * ("Ben Tan Pte Ltd"): that cover is not Ben Tan's, however much of his name is in it. */
+export function ownNamePart(printed: string): string {
+  if (COMPANY.test(printed)) return "";
+  const else_ = SOMEONE_ELSE.exec(printed);
+  const own = (else_ ? printed.slice(0, else_.index) : printed).replace(THEIRS, " ");
+  return UNNAMED_CHILD.test(own) || !nameWords(own).length ? "" : own;
 }

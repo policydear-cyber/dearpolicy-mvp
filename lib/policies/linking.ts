@@ -29,7 +29,7 @@ function memberNames(member: FamilyCandidate) {
   return [member.display_name, member.preferred_name].filter((n): n is string => !!n && !!n.trim());
 }
 
-import { generationOf, nameWords, onlyTheirWords, sameWhenJoined } from "@/lib/family/name-words";
+import { generationOf, nameWords, onlyTheirWords, ownNamePart, sameWhenJoined } from "@/lib/family/name-words";
 export { generationOf, onlyTheirWords };
 
 /** The family's candidates for a printed name by main's rule (exact on the full or preferred name; else every word of one
@@ -100,11 +100,16 @@ export function swappedPatronymic(a: string, b: string): boolean {
 const apostropheClosed = (n: string) => n.replace(/(?<![\p{L}\p{M}])([odln])['\u2018\u2019`\u00b4]\s?(?=\p{L})/giu, "$1");
 
 function candidates<T extends FamilyCandidate>(name: string, family0: T[]): { members: T[]; exact: boolean } {
+  // A name that says it is somebody else's child, spouse or helper, or a company, is not that somebody: "B/O Mei Tan" was
+  // linked to Mei Tan, and her baby's cover showed as hers. Unless a profile carries the printing itself.
+  const asPrinted = family0.some((member) => memberNames(member).some((n) => normalizePersonName(n) === normalizePersonName(name)));
+  const own = asPrinted ? name : ownNamePart(name);
+  if (own !== name) return own ? { members: candidates(own, family0).members, exact: false } : { members: [], exact: false };
   // "John Smith Jr" is not the profile "John Smith", who may be the father: it was linked to him as a partial match, and
   // the son's cover showed under him. Unless a profile carries the printed name itself, only one with the same mark can
   // be this person ("Jnr" and "Junior" are "Jr"); with none, the household is asked.
   const generation = generationOf(name);
-  if (generation && !family0.some((member) => memberNames(member).some((n) => normalizePersonName(n) === normalizePersonName(name)))) {
+  if (generation && !asPrinted) {
     const same = family0.flatMap((member) => {
       const full = generationOf(member.display_name), short = generationOf(member.preferred_name) ?? generationOf(`${member.display_name} ${member.preferred_name ?? ""}`);
       // The full name's own mark decides: a "John Smith Sr" who goes by "Junior" is not "John Smith Jr".
@@ -143,7 +148,14 @@ function candidates<T extends FamilyCandidate>(name: string, family0: T[]): { me
   // A name printed as it is wins; only with none is the same name with or without "bin ..." looked for, as a partial match.
   // A patronymic name is first matched by its own given name: "Aiman Faizal bin Ahmad Faizal" is Aiman Faizal, not the father
   // whose name follows "bin" (Critic on PR 1140); only when no one fits that way is the whole printed name used.
-  const fitting = (fit: (n: string | null | undefined) => boolean) => family.filter((member) => memberNames(member).some((n) => fit(n) || sameNameWithoutJoiner(name, n)));
+  // Nor is a profile found only in the father's name ever this person: "Aiman bin Ahmad Faizal" is not the Ahmad Faizal of
+  // a household that has not added Aiman, and "Ravi s/o Muthu Kumar" is not Muthu Kumar.
+  const parts = patronymicParts(name);
+  const theFather = (n: string) => {
+    const words = normalizePersonName(n).split(" ").filter(Boolean);
+    return !!parts && words.every((w) => parts.father.includes(w)) && untitled(parts.given).some((w) => !words.includes(w));
+  };
+  const fitting = (fit: (n: string | null | undefined) => boolean) => family.filter((member) => memberNames(member).some((n) => (fit(n) && !theFather(n)) || sameNameWithoutJoiner(name, n)));
   const at = joinerAt(name);
   const byGiven = at >= 0 ? fitting(fitsIn(new Set(normalizePersonName(name.slice(0, at)).split(" ")))) : [];
   let found = exact.length ? exact : byGiven.length ? byGiven : fitting(fits);

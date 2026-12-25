@@ -76,6 +76,8 @@ jobs:
         run: npm run policies:patronymic-name-test
       - name: Generation name suite (John Smith Jr is never linked to John Smith)
         run: npm run policies:generation-name-test
+      - name: Named through another suite (B/O Mei Tan is never linked to Mei Tan, nor a son to the father after bin)
+        run: npm run policies:named-through-another-test
       - name: A printed name with an initial is offered as the one person it fits, never linked on its own
         run: npm run family:initial-suggestion-test
 
