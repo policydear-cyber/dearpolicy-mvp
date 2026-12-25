@@ -2228,9 +2228,39 @@ function stayOfAnother(asked: string[], days: number, person: string | null, hou
   for (const q of asked) {
     const said = stayPatterns(n).flatMap((re) => [...q.matchAll(re)]).filter((m) => hospitalStay(q, m) && value(m) === days);
     if (!said.length) continue;
-    return said.every((m) => anotherBefore(sentenceAt(q, m.index!).before, person, household));
+    return said.every((m) => anotherBefore(sentenceAt(q, m.index!).before, person, household) || othersStay(q, m, person, household));
   }
   return false;
+}
+/** A stay that is a carer's, or whose own subject is someone who is not the card's person: "I stayed in the ward for 5 days
+ * to look after her", "Dana was in hospital for 5 days" (no member of the household), "My neighbour was warded", "The dog
+ * was warded". Each was worked out as the asker's own hospital stay (chat loop probe, 25 Dec). Only the stay's own part of
+ * the sentence (up to a comma, "and" or "but") is read for a carer's words, and only closed lists of people count: "with
+ * my broken arm", "because my appendix was infected" and "Unfortunately was in hospital" stay the asker's own. */
+const KIN = String.raw`(?:son|daughter|child|children|kids?|boy|girl|wife|husband|spouse|partner|mother|mum|mom|mummy|father|dad|daddy|parents?|brother|sister|grand(?:mother|father|ma|pa|son|daughter|child)|aunt|auntie|uncle|cousin|niece|nephew|(?:mother|father|son|daughter|brother|sister)-in-law|friend|helper|maid|neighbou?r)`;
+const CARER_SAID = new RegExp(String.raw`\b(?:(?:look(?:ed|ing)?\s+after|car(?:e|ed|ing)\s+for|tak(?:e|ing)\s+care\s+of|accompan(?:y|ied|ying)|(?:be|being)\s+with)\s+(?:him|her|them|(?:(?:my|our|the)\s+)?(?:\w+\s+)?${KIN}\b)|as\s+(?:an?|the|his|her|their|my\s+[\w'’]+)\s+(?:care-?(?:giver|r)|companion)\b|(?:by|at)\s+(?:his|her|their|(?:my|our)\s+${KIN}['’]s)\s+(?:side|bedside)\b|(?:while|when|because|as)\s+(?:he|she|(?:my|our)\s+(?:\w+\s+)?${KIN})\s+(?:was|were|had|is|has)\b|for\s+(?:my|our)\s+(?:\w+\s+)?${KIN}['’]s\s+(?:operation|surgery|treatment|admission|illness)\b)`, "i");
+/** "with my son" beside the stay: his stay or hers, unless he only visited or helped. */
+const STAY_WITH_KIN = new RegExp(String.raw`\bwith\s+(?:my|our)\s+(?!(?:new\s?born|new|baby)\b)(?:\w+\s+)?${KIN}\b(?!\s+(?:by|at|beside|visiting|looking|helping|caring|taking|around|there)\b|['’]s)`, "i");
+const NOT_FAMILY = /^(?:(?:my|our|the|an?|his|her|their)\s+)?(?:\S+\s+)?(?:neighbou?r|dog|cat|puppy|kitten|pet|teacher|classmate|flatmate|housemate|roommate|fianc[eé]e?|girlfriend|boyfriend|relative|in-?laws?|godson|goddaughter|godmother|godfather|employee|driver|nanny|landlord|landlady|client|customer|student|friend|colleague)$/i;
+const NOT_A_SUBJECT = /^(?:I|Me|Myself|My|Our|The|An?|This|That|These|Those|There|Here|It|We|You|If|In|On|At|For|After|Before|Since|Who|Which|What|When|Where|How|Why|And|But|So|Then|Or|Yes|No|Yeah|Ok|Okay|Hi|Hello|Hey|Sorry|Thanks|Was|Am|Is|Been|Just|Already|Also|Last|Next|First|Yesterday|Today|Tonight|Someday|Once|Still|Never|Stay|Hospital|Hospitali[sz]ation|Admission|Treatment|Surgery|Operation|Illness|Accident|Insured|Policyholder|Patient|(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day|January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec|Christmas|Easter|Dengue|Covid|[A-Z]\w*ly)$/i;
+function othersStay(q: string, m: RegExpMatchArray, person: string | null, household: Household): boolean {
+  const { text, before } = sentenceAt(q, m.index!);
+  const rest = text.slice(before.length), end = rest.search(/[,;]|\s(?:and|but)\s/);
+  const own = end < 0 ? rest : rest.slice(0, end);
+  if (/\bI\b[^,;]*$/.test(before + rest.slice(0, m[0].length)) && (CARER_SAID.test(own) || STAY_WITH_KIN.test(own))) return true;
+  // "My mum was in hospital. She stayed for 5 days": the person named nearest before "she" in the message.
+  const pronoun = [...(before + rest.slice(0, m[0].length)).matchAll(/\b(?:he|she|I)\b/gi)].at(-1);
+  if (pronoun && pronoun[0] !== "I" && /^(?:he|she)$/i.test(pronoun[0])) return anotherBefore(q.slice(0, m.index!), person, household);
+  // Who "was in hospital": the words right before the verb, from the sentence's start or its last comma or joining word.
+  const clause = /(?:^|[,;:]|\s(?:and|but|because|when|if|that)\s)\s*([^,;:]*?)$/i.exec(before.trimEnd())?.[1] ?? "";
+  const subject = /^(.+?)\s+(?:was|is|were|got|has|had)(?:\s+(?:been|being|also|just|then|only|recently))*$/i.exec(clause)?.[1]?.trim();
+  if (!subject || /\bI\b/.test(subject)) return false;
+  if (/^(?:someone|somebody)(?:\s+else)?$/i.test(subject) || NOT_FAMILY.test(subject)) return true;
+  // A name, alone or after a title or "Uncle", that is no part of the card's person's own ("Des" is Desmond).
+  const named = /^(?:(?:Mr|Mrs|Ms|Mdm|Madam|Miss|Dr|Uncle|Aunt|Auntie|Aunty|Cousin)\.?\s+)?([A-Z][\w'’-]*(?:\s+[A-Z][\w'’-]*){0,2})$/.exec(subject)?.[1];
+  if (!named || NOT_A_SUBJECT.test(named.split(/\s+/)[0])) return false;
+  const words = (person ?? "").toLowerCase().split(/\s+/);
+  return !named.toLowerCase().split(/\s+/).some((w) => words.some((o) => o.startsWith(w)));
 }
 /** Whether the person named nearest before a point in its sentence is someone other than the card's person. */
 function anotherBefore(before: string, person: string | null, household: Household): boolean {
