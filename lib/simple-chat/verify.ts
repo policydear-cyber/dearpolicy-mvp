@@ -376,7 +376,7 @@ function tableNamesOtherCurrency(pageText: string, start: number, rows: string, 
   const alone = (l: string) => /^(?:[*\u2020\u2021^#]+|\[[a-z\d]\]|\([a-z\d]\))?\s*(?:currency\b\s*[:\t-]?\s*)?\(?\s*([A-Z]{2,3}|Rp|Rs)\s*\)?$/i.exec(l.trim())?.[1];
   const other = (l: string) => rowNamesOtherCurrency(l.replace(PERSON_FOR, " "), declared) || (alone(l) ? rowNamesOtherCurrency(`(in ${alone(l)})`, declared) : false);
   const column = row.findIndex((c, i) => i > 0 && numbersIn(c).some((n) => sameValue(n, value)));
-  let titles = "", above: boolean | null = null, header = false, plain = 0;
+  let titles = "", above: boolean | null = null, header = false, plain = 0, settledTo = -1;
   for (let i = at - 1; i >= 0 && above === null; i--) {
     const line = lines[i], cells = line.split("\t").map((c) => c.trim());
     if (!line.trim()) continue;
@@ -404,18 +404,19 @@ function tableNamesOtherCurrency(pageText: string, start: number, rows: string, 
     titles += ` ${line}`;
     // "Plan: Rupee Shield", "Pound Road Clinic": a name is not a currency; a title gives one in brackets, after "in" or a
     // dash, or alone.
-    if (own(line)) above = false;
+    // The page's own currency field ("Currency: SGD") settles only what stands above it, not a note under the table.
+    if (own(line)) { above = false; if (/^\W*(?:policy\s+)?currency\b/i.test(line)) settledTo = i; }
     else if ((other(line) && /[([]|\bin\b|currency\b/i.test(line)) || other(`(${/(?:^|[-\u2013\u2014:,]\s*)([A-Z]{2,3})\s*$/.exec(line)?.[1] ?? ""})`)) above = true;
   }
   if (above) return true;
-  const settled = above === false;
+  const settled = (line: number) => above === false && (settledTo < 0 || line < settledTo);
   const mark = /([*\u2020\u2021^#]+|\[[a-z\d]\]|\([a-z\d]\)|(?<=\s)(?<!\b(?:tier|plan|section|class|level|option|part|item|type|zone|area|group|year|phase|stage)\s)\d)\s*$/i.exec(label)?.[1] ?? /([*\u2020\u2021^#]+|\[[a-z\d]\]|\([a-z\d]\))\s*$/i.exec(row[column] ?? "")?.[1];
-  return lines.some((line) => {
+  return lines.some((line, n) => {
     if (line.includes("\t") && !mark || !other(line) || own(line)) return false;
     const note = mark && line.trim().startsWith(mark) ? line.trim().slice(mark.length) : "";
     // Only a note that gives a unit ("* in yen", "(1) RM"), not one about bills or claims ("[a] Bills in RM are converted").
     if (note && !/^[\w*\u2020\u2021^#]/.test(note) && /^\W*(?:(?:this\s+|the\s+|all\s+)?(?:amounts?|limits?|figures?|sums?|benefits?|payable|paid|shown|stated|expressed|quoted|is|are|cover)\s+){0,4}(?:in\s+)?(?:[a-z$]+\s*){1,3}\W*$/i.test(note)) return true;
-    if (settled) return false;
+    if (settled(n)) return false;
     const about = FIGURES_IN.exec(line);
     if (!about || !other(about[2])) return false;
     const kinds = about[1].toLowerCase().split(/\s+/).filter((w) => w && !/^(?:these|such|other|and|of|shown|printed|stated|benefit|cover|policy|plan)$/.test(w));

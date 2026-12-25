@@ -150,6 +150,9 @@ keeps("a tier is not a note's number", ["Benefit\tAmount", "Tier 1\t5,000", "1. 
 keeps("a note about bills", ["Benefit\tAmount", "Emergency care[a]\t5,000", "[a] Bills in baht are converted at the bank rate."], "Emergency care[a]\t5,000");
 hides("a title that ends in the code", ["Thailand cover - THB", "Benefit\tAmount", ROW]);
 
+test("left out: a note under the table, whatever the page's own field says over it", () => hidden(ask([J, "Currency: SGD", "Benefit\tAmount", ROW, "Amounts above are shown in RM."], ROW, "S$5,000")));
+test("shown: a field in S$ after a note about the table before", () => shown(ask([J, "Benefit\tAmount", "Room\t800", "All amounts are in baht.", "Currency: SGD", "Benefit\tAmount", ROW], ROW, "S$5,000"), "S$5,000"));
+
 for (const f of failures) console.error(`FAIL ${f}`);
 console.log(`row-other-currency: ${passed} passed, ${failures.length} failed`);
 if (failures.length) process.exit(1);
