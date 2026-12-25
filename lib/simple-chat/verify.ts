@@ -293,7 +293,9 @@ export function pageCurrency(pageText: string): string | null {
   // (a row "(in US$)"): the page does not settle a figure's currency (R59-5).
   if (/\bunless\s+(?:otherwise\s+)?(?:stated|specified|shown|indicated)\b/i.test(t)) return null;
   if (moneyFiguresIn(t).some((f) => f.currency !== "$" && f.currency !== code)) return null;
-  if (CURRENCY_NAMES.some(([other, name]) => other !== code && new RegExp(String.raw`(?:${name})`, "i").test(t))) return null;
+  // Whole words only: "fraudulent" and "audit" hold "AUD" and "Europe" holds "euro", and each hid every plain amount on its
+  // page (chat loop probe, 25 Dec).
+  if (CURRENCY_NAMES.some(([other, name]) => other !== code && new RegExp(String.raw`(?<![A-Za-z])(?:${name})(?![A-Za-z])`, "i").test(t))) return null;
   // Another currency's sign anywhere on the page; the declared currency's own sign is its figures ("Currency : US$").
   if (Object.entries(OTHER_SIGNS).some(([other, re]) => other !== code && re.test(t))) return null;
   for (const m of t.matchAll(QUALIFIED_FIELD_SIGN)) if (SIGN_CODE[m[1].toUpperCase()] !== code) return null;
@@ -2287,7 +2289,7 @@ const saysScale = (line: string) => {
   return rest !== line && NOTE_FIGURE.test(rest) && (rest.match(/[a-z]+|\d[\d,.]*\d|\d/gi) ?? []).every((w) => NOTE_WORD.test(w)) || /^\W*multiply\s+(?:all\s+|the\s+)*(?:figures|amounts|limits)\s+(?:(?:below|above|shown)\s+)?by\s+1,?000\W*$/i.test(line);
 };
 /** A title of its own that also gives the scale ("Schedule A: figures in S$'000"): it is for its own table alone. */
-const TITLE_LEAD = /^\W*(?:\d{1,2}[.):]|(?:schedule|table|section|part)\s+[\da-z]{1,2}\b)/i;
+const TITLE_LEAD = /^\W*(?:\d{1,2}[.):]|(?:schedule|table|section|part)\s+(?!(?:of|in|is)\b)[\da-z]{1,2}\b)/i;
 /** One "Label: figure" line, a table row printed with no columns. */
 const LABELLED_FIGURE = /^[^:\t]{1,80}:\s*(?:[a-z]{1,3}\$?\s?|\$|\u00a3|\u20ac)?\d[\d,.]*\W*$/i;
 /** Whether the document says a figure in a table is in thousands or millions: in its own label, over its column, or in a note

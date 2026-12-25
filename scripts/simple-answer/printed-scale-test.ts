@@ -49,6 +49,7 @@ const HIDDEN: Case[] = [
   // Other words for the same note (Critic, PR 1521).
   ...["Benefit limits are in thousands", "Sum insured in S$'000", "Coverage limits in thousands", "Schedule of benefits in S$'000", "Table 1: Benefits (S$'000)", "2. Schedule of benefits (S$'000)", "Please note that all figures are in thousands.", "All limits are per year and in thousands of Singapore dollars.", "All amounts are in Singapore dollars, in thousands", "Currency: SGD (thousands)", "Units: thousands of dollars", "Multiply all figures by 1,000"].map((note): Case => [note, [[DECLARED, note, ...TABLE]]]),
   ["a title inside the table", [[DECLARED, "Figures in S$'000", "Benefit\tLimit", "Medical expenses\t800", "Section B", ROW]]],
+  ["the whole schedule's title in thousands, then a title inside it (Critic)", [[DECLARED, "Schedule of benefits (S$'000)", "Benefit\tLimit", "Medical expenses\t800", "Hospital benefits", "Benefit\tLimit", ROW]]],
   ["the same headings under a title", [[DECLARED, "Figures in S$'000", "Benefit\tLimit", "Medical expenses\t800", "Hospital benefits", "Benefit\tLimit", ROW]]],
   ["rows printed with colons", [["Figures in S$'000", "Medical expenses: S$800", "Surgery: S$5,000"]], "Surgery: S$5,000"],
 ];

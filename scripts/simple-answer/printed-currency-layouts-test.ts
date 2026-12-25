@@ -81,6 +81,14 @@ for (const claim of ["$5,000", "S$5,000", "5,000"]) table(`under a "$" column, c
 table("a \"$\" column on a page in ringgit", ["All amounts are in RM.", "Benefit\tLimit ($)", "Funeral\t5,000"], ["RM5,000"], "RM5,000");
 for (const h of ["Days ($)", "Limit ($'000)", "Units ($)", "Limit (NZ$)", "Limit C$"]) table(`under "${h}"`, [`Benefit\t${h}`, "Hospital cash\t90"], [], "$90");
 
+// A currency's code inside a word is no currency: "fraudulent" and "audit" hold "AUD", "Europe" and "neurology" hold "EUR".
+for (const words of ["A fraudulent claim ends this policy.", "We may audit any claim.", "Audiology is covered.", "Travel in Europe is covered.", "Neurology clinics", "Amateur sports are covered."]) {
+  expect(`beside "${words}"`, ["Currency: SGD", "Benefit\tLimit", "Funeral\t5,000", words], "Funeral\t5,000", "S$5,000", ["S$5,000"]);
+}
+for (const words of ["Overseas limits are in AUD.", "Premiums are paid in EUR", "The rider pays in euros.", "Rider sum insured EUR500"]) {
+  expect(`never beside "${words}"`, ["Currency: SGD", "Benefit\tLimit", "Funeral\t5,000", words], "Funeral\t5,000", "S$5,000", []);
+}
+
 for (const f of failures) console.error("FAIL", f);
 if (failures.length) process.exit(1);
 console.log(`printed currency layouts: ${passed} checks passed`);
