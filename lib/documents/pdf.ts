@@ -83,11 +83,21 @@ const FILL_LINE = /^[\s_.\-\u2013\u2014\u2026]*$/;
  * A number format prints the same figure with separators and a currency sign ("250000" as "S$250,000.00"); a date, time
  * or fixed-shape format (postal code, phone) prints the characters as typed. Most forms put one of these on every amount
  * and date, so leaving them out read the names and left every amount blank (Test engineer on #1361). A percent format
- * shows another figure ("0.05" as "5.00%") and any other script may show anything: those are left out. */
+ * shows the figure times a hundred ("0.05" as "5.00%"). Any other script may show anything and is left out. The check a
+ * form makes while the person types (AFDate_Keystroke) shows nothing of its own: PDF.js lists it beside a date's format,
+ * and every date field that Acrobat makes read as empty for it. */
 function shownFieldText(value: string, actions: Record<string, unknown> | null | undefined): string | null {
   const format = actions?.Format;
-  const script = (Array.isArray(format) ? format : format == null ? [] : [format]).filter((part): part is string => typeof part === "string").join(";").trim();
+  const script = (Array.isArray(format) ? format : format == null ? [] : [format]).filter((part): part is string => typeof part === "string")
+    .filter((part) => !/^\s*AF(?:Date|Time|Number|Percent|Special)_Keystroke(?:Ex)?\([^;]*\)\s*;?\s*$/.test(part)).join(";").trim();
   if (!script) return value;
+  const percent = /^AFPercent_Format\(\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*false\s*)?\)\s*;?$/.exec(script);
+  if (percent) {
+    const typed = value.replace(/\s+/g, "");
+    if (!/^-?(?:\d+(?:\.\d+)?|\.\d+)$/.test(typed)) return null;
+    const figure = (Number(typed) * 100).toFixed(Math.min(Number(percent[1]), 6));
+    return `${/^[23]$/.test(percent[2]) ? figure.replace(".", ",") : figure}%`;
+  }
   const number = /^AFNumber_Format\(\s*(\d+)\s*,\s*(\d+)\s*,\s*\d+\s*,\s*\d+\s*,\s*"((?:[^"\\]|\\.)*)"\s*,\s*(true|false)\s*\)\s*;?$/.exec(script);
   if (number) {
     const typed = value.replace(/\s+/g, "");

@@ -80,15 +80,18 @@ test("P10 under a heading for the household's own payments, a dated list gives n
     ["Premiums paid to date:", "Year\tAmount", "2026\t€1,020", "2027\t€1,020"],
   ]) assert.deepEqual(rows(list), [], list[0]);
 });
-test("P11 what the insurer pays by date or by year keeps every row", () => {
+test("P11 a benefit paid by date or by year keeps every row; claims already settled and a dated list that names nothing do not", () => {
   const income = rows(["Year\tGuaranteed income", "2040\tS$6,000", "2041\tS$6,000"]);
   assert.equal(income.filter((row) => /S\$6,000/.test(row)).length, 2, income.join("\n"));
   const claims = rows(["Claims payment history", "Date\tAmount\tStatus", "01/03/2027\tS$2,400\tPaid", "09/05/2027\tS$310\tPaid"]);
-  assert.equal(claims.filter((row) => /S\$2,400|S\$310/.test(row)).length, 2, claims.join("\n"));
+  // Corrected on #1436: a settled claim was kept as a benefit ("01/03/2027: S$2,400"), which is a wrong benefit amount.
+  assert.deepEqual(claims.filter((row) => /S\$2,400|S\$310/.test(row)), []);
   const payouts = rows(["Benefit payment history", "Date\tAmount", "01/03/2027\t£2,400", "09/05/2027\t£310"]);
   assert.equal(payouts.length, 2, payouts.join("\n"));
   const bare = rows(["Date\tAmount", "01/01/2027\tS$140.00", "01/02/2027\tS$140.00"]);
-  assert.equal(bare.length, 2, "a dated list that says nothing about who pays is left as it was\n" + bare.join("\n"));
+  // Corrected on #1436: a sum named by nothing but its date is not a benefit, whoever pays it.
+  assert.deepEqual(bare, []);
+  assert.equal(rows(["Maturity payouts", "Date\tAmount", "01/01/2037\tS$10,000", "01/01/2038\tS$10,000"]).length, 2, "unless the line above names the benefit");
 });
 test("P12 the payments list ends at the first named row: the benefit printed under it is read", () => {
   const got = rows(["Month\tPremium", "Jan 2027\t£45.00", "Feb 2027\t£45.00", "Death benefit\t£100,000", "2028\t£99"]);
@@ -201,6 +204,57 @@ test("P29 under a one-line premium heading with no total that adds up, nothing i
   // A total that the rows above do not add up to proves nothing.
   keep(["Premium payable", "Death benefit\tS$100,000", "Accident benefit\tS$50,000", "Total\tS$572.40"], ["Death benefit|S$100,000|", "Accident benefit|S$50,000|"]);
   assert.deepEqual(rows(["Benefit\tAnnual premium", "Death benefit\tS$420.00", "Hospital cash benefit\tS$31.00"]), [], "a column heading still holds for every row");
+});
+test("P30 claims, loans, withdrawals and receipts are money that has moved, never a benefit, alone or under a schedule", () => {
+  const S = (text: string) => text.replace(/\t(\d[\d,]*\.\d\d)(?=\t|$)/g, "\tS$$$1");
+  for (const [heading, ...body] of [["Claim date\tClaim paid", "3 Mar 2026\t1,250.00", "4 Mar 2026\t950.00"], ["Claim no\tDate of claim\tAmount paid", "C-1\t1 Jan 2026\t4,200.00", "C-2\t1 Feb 2026\t1,420.00"], ["Claim\tAmount paid", "Hospital stay\t4,200.00", "Dental\t1,420.00"],
+    ["Treatment\tAmount claimed\tAmount paid", "Surgery\t4,200.00\t4,000.00", "Dental\t1,420.00\t1,000.00"], ["Benefit claimed\tDate\tAmount paid", "Hospital cash\t1 Jan 2026\t4,200.00", "Dental\t1 Feb 2026\t1,420.00"], ["Loan date\tLoan amount", "3 Mar 2026\t5,000.00", "4 Mar 2026\t950.00"],
+    ["Loan type\tLoan amount\tOutstanding balance", "Policy loan\t5,000.00\t5,100.00", "Premium loan\t2,000.00\t2,100.00"], ["Loan\tAmount", "Policy loan\t5,000.00", "Automatic premium loan\t2,000.00"], ["Withdrawal date\tAmount", "1 Jan 2026\t5,000.00", "1 Feb 2026\t2,000.00"],
+    ["Date received\tReceipt no\tAmount", "1 Jan 2026\t88213\t420.00", "1 Feb 2026\t88214\t420.00"], ["Instalment\tDue\tAmount", "First\t1 Jan 2026\t420.00", "Second\t1 Feb 2026\t420.00"], ["Item\tAmount", "Policy loan outstanding\t5,000.00", "Automatic premium loan\t950.00"]])
+    for (const print of [(text: string) => text, S]) {
+      const list = [heading, ...body].map(print), note = "All amounts are in Singapore dollars (S$).";
+      assert.deepEqual(rows([note, ...list]).filter((row) => /S\$/.test(row)), [], `alone: ${heading}`);
+      assert.deepEqual(rows([note, "Benefit\tSum assured", "Death\tS$100,000", "Funeral\tS$5,000", ...list]).filter((row) => /S\$/.test(row)), ["Death|S$100,000|", "Funeral|S$5,000|"], `under a schedule: ${heading}`);
+      assert.deepEqual(rows([note, "Benefit\tPlan A\tPlan B", "Dental\tS$500\tS$900", ...list]).filter((row) => /S\$/.test(row)), ["Dental|S$500|Plan A", "Dental|S$900|Plan B"], `under plans: ${heading}`);
+    }
+});
+test("P31 a benefit table that also shows what was claimed keeps its limits, and covers named like loans or claims are kept", () => {
+  assert.deepEqual(rows(["Benefit\tAnnual limit\tAmount claimed", "Dental\tS$500\tS$120", "Optical\tS$300\tS$90"]).map((row) => row.split("|").slice(0, 2).join("|")), ["Dental|S$500", "Optical|S$300"]);
+  assert.deepEqual(rows(["Benefit\tSum assured", "Mortgage loan cover\tS$300,000", "Outstanding loan balance cover\tS$200,000", "Waiver of claim excess\tS$500"]), ["Mortgage loan cover|S$300,000|", "Outstanding loan balance cover|S$200,000|", "Waiver of claim excess|S$500|"]);
+  assert.deepEqual(rows(["Claim type\tMaximum limit", "Hospital stay\tS$5,000", "Surgery\tS$9,000"]).length, 2);
+});
+test("P32 a schedule straight under a table of plans is a list of its own, never the first plan's", () => {
+  assert.deepEqual(rows(["Benefit\tPlan A\tPlan B", "Dental\tS$500\tS$900", "Benefit\tSum assured", "Death\tS$100,000", "Funeral\tS$5,000"]), ["Dental|S$500|Plan A", "Dental|S$900|Plan B", "Death|S$100,000|", "Funeral|S$5,000|"]);
+});
+test("P33 one column of what was claimed does not take the whole benefit table with it (Critic 2 on #1436)", () => {
+  for (const heading of ["Benefit\tAmount\tAmount claimed", "Benefit\tMaximum\tPaid to date", "Cover\tWe pay\tClaims paid", "Item\tEntitlement\tAmount used", "Loan\tInsured amount\tOutstanding loan"]) {
+    const got = rows([heading, "Dental\tS$500\tS$120", "Optical\tS$300\tS$90"]);
+    assert.ok(got.some((row) => row.startsWith("Dental|S$500")) && got.some((row) => row.startsWith("Optical|S$300")) && !got.some((row) => /S\$120|S\$90/.test(row)), `${heading}\n${got.join("\n")}`);
+  }
+  assert.deepEqual(rows(["Benefit\tClassic\tDeluxe\tAmount claimed", "Dental\tS$500\tS$900\tS$120", "Optical\tS$300\tS$400\tS$90"]), ["Dental|S$500|Classic", "Dental|S$900|Deluxe", "Optical|S$300|Classic", "Optical|S$400|Deluxe"]);
+});
+test("P37 a column headed only \"Claimed\" or \"Used\" is not an amount of cover (Test engineer)", () => {
+  for (const word of ["Claimed", "Used", "Utilised"]) {
+    const got = rows([`Benefit\tAnnual limit\t${word}\tBalance`, "Dental\tS$500\tS$120\tS$380", "Optical\tS$300\tS$90\tS$210"]);
+    assert.ok(got.some((row) => row.startsWith("Dental|S$500")) && !got.some((row) => /S\$120|S\$90/.test(row)), got.join("\n"));
+  }
+});
+test("P34 a detail row about a claim or a withdrawal hides nothing under it, and a moved list ends at the next heading", () => {
+  for (const detail of ["Claim no\tC-1", "Withdrawals\tNot allowed", "Loan type\tNone"]) assert.ok(rows([detail, "Death\tS$100,000", "Funeral\tS$5,000"]).includes("Death|S$100,000|"), detail);
+  for (const heading of ["Section\tLimit", "Protection\tHow much", "Benefit\tSum assured"]) {
+    const got = rows(["Loan type\tAmount", "Policy loan\tS$120.00", heading, "Death\tS$100,000", "Funeral\tS$5,000"]);
+    assert.ok(got.includes("Death|S$100,000|") && !got.some((row) => /S\$120/.test(row)), `${heading}\n${got.join("\n")}`);
+  }
+});
+test("P35 a heading that says what will be paid is a limit, not a settled claim", () => {
+  for (const heading of ["Claim type\tMaximum amount paid", "Claim type\tWhat is paid", "Claim\tAmount paid per day", "Loan type\tMaximum we pay"]) {
+    const got = rows([heading, "Hospital stay\tS$5,000", "Surgery\tS$9,000"]);
+    assert.ok(got.some((row) => row.startsWith("Hospital stay|S$5,000")) && got.some((row) => row.startsWith("Surgery|S$9,000")), `${heading}\n${got.join("\n")}`);
+  }
+});
+test("P36 dated sums under a title that names a payout are kept, also with a sentence between", () => {
+  for (const title of [["Cash back schedule"], ["Cashback"], ["Guaranteed cash payments"], ["Anticipated endowment"], ["Lump sums we pay"], ["Payments to you"], ["Survival benefit", "We pay these sums while the life insured is living."]])
+    assert.equal(rows([...title, "Date\tAmount", "01/01/2037\tS$10,000", "01/01/2038\tS$10,000"]).filter((row) => /10,000/.test(row)).length, 2, title[0]);
 });
 
 console.log(`payment tables: ${passed} passed, ${failed} failed`);
