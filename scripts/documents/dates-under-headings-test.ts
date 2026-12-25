@@ -37,5 +37,13 @@ check("H5 a heading row that does not line up is not used", () => {
   assert.equal(dateFitsRole(page("Name\tStart Date\tEnd Date\n\n1 Jan 2026\t31 Dec 2026"), END, "end"), true);
   assert.deepEqual(printedDateKinds(page("Policy\tHolder\n1 Jan 2026\t31 Dec 2026"), START), ["unlabelled"], "headings that name no date");
 });
+check("H6 a label beside the date, a lost cell or rows that disagree: the row above is not its heading (Critic)", () => {
+  for (const t of ["Payment term\tUntil expiry date\nStart date\t1 Jan 2026\nEnd date\t31 Dec 2026", "Status\tStarted\tType\tEnds at 99\nEnd date\t31 Dec 2026\tStart date\t1 Jan 2026"]) assert.deepEqual(read(t), [START, END], t);
+  const lost = page("Name\tDate of birth\tStart Date\tEnd Date\nAda Lim\t1 Jan 2026\t31 Dec 2026\tActive");
+  assert.equal(dateFitsRole(lost, START, "start"), true); assert.equal(dateFitsRole(lost, END, "end"), true);
+  assert.equal(dateFitsRole(page("Name\tStart Date\tEnd Date\nBen Lim\tEnded\tEnded\nAda Lim\t1 Jan 2026\t31 Dec 2026"), START, "start"), true);
+  assert.deepEqual(read("Period\tPeriod\nStart Date\tEnd Date\n1 Jan 2026\t31 Dec 2026"), [START, END], "two heading rows");
+  assert.deepEqual(printedDateKinds(page("Date of Issue Start Date End Date\n1 Jan 2026 31 Dec 2026"), START), printedDateKinds(page("Date of Issue / Start Date / End Date\n1 Jan 2026 31 Dec 2026"), START), "three headings over two dates");
+});
 console.log(`dates under headings: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

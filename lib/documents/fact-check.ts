@@ -378,7 +378,9 @@ function labelKind(rawLabel: string): PrintedDateKind {
 /** The heading over a date printed in a table's row ("Start Date | End Date" over "1 Jan 2026 | 31 Dec 2026"): the cell in
  * the same place of the nearest row above with as many cells and no date in it. Without one, the only word before the
  * second date was the whole heading row, so a start read as the end. Where the columns were lost ("Start Date End Date"),
- * only a row of dates under exactly as many "... Date" headings. Null when the date's own cell carries a label. */
+ * only a row of dates under exactly as many "... Date" headings. Null when the date's own cell or the one before it carries a
+ * label ("Start date | 1 Jan 2026" under "Payment term | Until expiry date"), when a value stands under a start or end heading
+ * (a cell was lost, so the columns don't line up), and when two rows above name different dates (Critic). */
 const rowCells = (line: string) => line.split(/\t+| {2,}|\s*\|\s*/).map((c) => c.trim()).filter(Boolean);
 const LOOK_UP = 30;
 function headingOverDate(lines: string[], i: number, at: number): string | null {
@@ -388,14 +390,21 @@ function headingOverDate(lines: string[], i: number, at: number): string | null 
     // The cell the date stands in, counted by the cells printed before it on the line.
     const before = rowCells(line.slice(0, at) + "\u0001"), column = before.length - 1;
     if (/\p{L}{2}/u.test(before[column].replace("\u0001", ""))) return null;
+    if (column > 0 && !printedDateMatches(before[column - 1]).length && labelKind(before[column - 1]) !== "unlabelled") return null;
+    let heading: string | null = null;
     for (let k = i - 1; k >= 0 && k >= i - LOOK_UP; k--) {
       const above = rowCells(lines[k]);
-      if (above.length !== cells.length) return null;
-      if (!printedDateMatches(lines[k]).length) return /\p{L}{2}/u.test(above[column]) ? above[column] : null;
+      if (above.length !== cells.length) break;
+      if (printedDateMatches(lines[k]).length) continue;
+      const kind = labelKind(above[column]);
+      if (heading) { if (!["unlabelled", "period", labelKind(heading)].includes(kind)) return null; continue; }
+      if (kind === "unlabelled" || above.some((h, c) => ["start", "expiry", "issue"].includes(labelKind(h)) && /[\p{L}\d]/u.test(cells[c]) && !printedDateMatches(cells[c]).length)) return null;
+      heading = above[column];
     }
-    return null;
+    return heading;
   }
   if (found.length < 2 || /\p{L}{2}/u.test(found.reduceRight((text, m) => text.slice(0, m.index) + text.slice(m.index + m.length), line))) return null;
+  if (/\bdate\s+of\b/i.test(lines[i - 1] ?? "")) return null;
   const headings = (lines[i - 1] ?? "").match(/\p{L}[^\n]*?\bdate\b/giu) ?? [];
   return headings.length === found.length && !printedDateMatches(lines[i - 1] ?? "").length ? headings[nth] : null;
 }
