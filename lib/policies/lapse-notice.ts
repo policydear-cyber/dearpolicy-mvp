@@ -111,10 +111,13 @@ export function lapseNoticeSentence(pages: { page: number; text: string }[], pri
 const COVER_GOES_ON = [
   /\b(?:now|again|back|still)\s+in\s+force\b|\bin\s+force\s+(?:again|once\s+more)\b|\b(?:remains?|continues?|stays?|kept)\s+in\s+force\b/i,
   /(?<!\bno\s)(?<!\bwithout\s(?:a\s|any\s)?)\bpaid[\s-]*up\b|\bextended\s+term\b|\bconverted\b|\bcontinues\s+(?:as|in|to\s+(?:be|cover|protect|apply))\b|(?<!\bno\s(?:further\s|more\s)?)\b(?:cover(?:age)?|policy|plan|protection|insurance)\s+(?:of\s+\S+\s+)?(?:still\s+)?continues\b/i,
-  /\b(?:premiums?|payments?|cover(?:age)?|policy|plan)\s+(?:was\s+|were\s+|has\s+been\s+|have\s+been\s+)?resumed\b|\b(?:was|were|been|is\s+now|are\s+now|now)\s+(?:reinstated|restored|revived)\b/i,
-  /(?<!\bnot\s)(?<!\bnot\syet\s)(?<!\bnever\s)\breceived\s+(?:your|the|a|full)\s+(?:outstanding\s+|overdue\s+)?(?:payment|premium)\b|\bsince\s+received\b|\b(?:payment|premium)\s+(?:has\s+(?:now\s+|since\s+)?been|was)\s+received\b/i,
+  /\b(?:cover(?:age)?|policy|plan)\s+(?:was\s+|were\s+|has\s+been\s+|have\s+been\s+)?resumed\b|\b(?:was|were|been|is\s+now|are\s+now|now)\s+(?:reinstated|restored|revived)\b/i,
   /\b(?:kept|keeps|remains?|stays?|is\s+still)\s+(?:your\s+|the\s+)?(?:policy\s+|cover(?:age)?\s+|plan\s+)?active\b/i,
 ];
+/** Facts that keep the policy from being ended but are not the notice saying cover goes on: premiums resumed, a payment
+ * received. Home says only what was printed (Critic on #1403). */
+const PREMIUMS_RESUMED = /\b(?:premiums?|payments?)\s+(?:was\s+|were\s+|has\s+been\s+|have\s+been\s+)?resumed\b/i;
+const PAYMENT_RECEIVED = /(?<!\bnot\s)(?<!\bnot\syet\s)(?<!\bnever\s)\breceived\s+(?:your|the|a|full)\s+(?:outstanding\s+|overdue\s+)?(?:payment|premium)\b|\bsince\s+received\b|\b(?:payment|premium)\s+(?:has\s+(?:now\s+|since\s+)?been|was)\s+received\b/i;
 /** A sentence that sets a condition states no fact anywhere in it ("If payment is received within 30 days, cover will be
  * restored", "Once the policy has been reinstated, cover continues"). */
 const CONDITION = /\b(?:if|once|when|whenever|unless|provided|upon|after|as\s+soon\s+as|in\s+the\s+event|should\s+(?:you|the|your|we))\b|\?\s*$/i;
@@ -124,9 +127,16 @@ const CONDITION = /\b(?:if|once|when|whenever|unless|provided|upon|after|as\s+so
 const NO_FACT_CLAUSE = /\b(?:may|might|can|cannot|could|would|will|shall|must|should|need(?:s|ed)?\s+to|ha(?:s|ve)\s+to|to\s+(?:have|keep|get|make|reinstate|restore|revive|resume|continue)|in\s+order\s+to|please|apply|application|subject\s+to|not|never|no\s+longer|declined|refused|rejected|unable)\b|\bcan['’]t\b|n['’]t\b/i;
 const MORE_FACTS = /\b(?:remains?|is|are|stays?)\s+(?:still\s+|now\s+)?(?:in\s+place|active)\b|\bstill\s+covered\b|\bnow\s+provides\b|\breinstatement\b[^.]{0,40}\b(?:was|has\s+been|is)\s+(?:completed|approved|accepted)\b/i;
 export function coverGoesOn(pages: { page: number; text: string }[]): boolean {
+  return coverGoesOnSaid(pages) != null;
+}
+/** What the notice prints that keeps the policy from being ended: "cover" when it says cover itself goes on (in force,
+ * reinstated, paid-up, continues), else "resumed" (premiums resumed) or "received" (a payment received): those two are
+ * our reason not to end the policy, never the insurer's word on cover. Null when it prints none of them. Pure. */
+export function coverGoesOnSaid(pages: { page: number; text: string }[]): "cover" | "resumed" | "received" | null {
   const sentences = pages.flatMap((p) => p.text.replace(/\n(?=[ \t]*[a-z])/g, " ").split(/\n|(?<=[.!?])\s+/)).map((x) => x.replace(/\s+/g, " ").trim());
-  return sentences.some((x) => !CONDITION.test(x) && x.split(/[,;:]|\s(?:and|but|however|although|though|while|so)\s/i)
-    .some((clause) => !NO_FACT_CLAUSE.test(clause) && (COVER_GOES_ON.some((re) => re.test(clause)) || MORE_FACTS.test(clause))));
+  const clauses = sentences.filter((x) => !CONDITION.test(x)).flatMap((x) => x.split(/[,;:]|\s(?:and|but|however|although|though|while|so)\s/i)).filter((clause) => !NO_FACT_CLAUSE.test(clause));
+  if (clauses.some((clause) => COVER_GOES_ON.some((re) => re.test(clause)) || MORE_FACTS.test(clause))) return "cover";
+  return clauses.some((clause) => PREMIUMS_RESUMED.test(clause)) ? "resumed" : clauses.some((clause) => PAYMENT_RECEIVED.test(clause)) ? "received" : null;
 }
 
 import type { LapseNotice, LapseNoticeDoc } from "@/lib/policies/lapse-notice-line";
@@ -149,8 +159,9 @@ export async function lapseNoticesFor(accountId: string, familyMemberId: string)
     if (!notice) return [];
     const mine = pages.rows.filter((p) => p.policy_id === d.id).map((p) => ({ page: p.page_number, text: p.text ?? "" }));
     // The sentence is what ends the policy on Home and Premiums (policy-dates-load.ts): none when the notice says cover goes on.
-    const sentence = coverGoesOn(mine) ? null : lapseNoticeSentence(mine, notice.printed);
-    return [{ ...d, ...notice, ...(sentence ? { sentence } : {}) }];
+    const goesOn = coverGoesOnSaid(mine);
+    const sentence = goesOn ? null : lapseNoticeSentence(mine, notice.printed);
+    return [{ ...d, ...notice, ...(sentence ? { sentence } : {}), ...(goesOn ? { goesOn } : {}) }];
   });
   // A later paper of theirs for the same policy (its printed number, and its insurer when both print one) that says it was
   // reinstated undoes the notice, whatever role it was read as (TE2 round 139 #2: a "Confirmation of Reinstatement" stored

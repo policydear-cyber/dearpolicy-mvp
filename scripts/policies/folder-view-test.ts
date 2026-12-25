@@ -84,6 +84,23 @@ test("S6 already together in one folder: not suggested again; in two folders: st
   assert.deepEqual(folderSuggestions(docs, [f({ documents: [{ policyId: "a", slot: null }, { policyId: "b", slot: null }] })]), []);
   assert.equal(folderSuggestions(docs, [f({ documents: [{ policyId: "a", slot: null }] }), f({ id: "f2", documents: [{ policyId: "b", slot: null }] })]).length, 1);
 });
+test("S6b a receipt or statement of a policy that already has its folder: no 'Make them one policy?' (TE2 round 148 #3)", () => {
+  const schedule = d("s", { policy_number: "CL-IS-70033418", insurer: "Curlew Life", document_role: "personal_schedule" });
+  const folder = f({ documents: [{ policyId: "s", slot: "schedule" }] });
+  for (const role of ["premium_receipt", "annual_statement", "claim_receipt"]) {
+    const paper = d("r", { policy_number: "CL IS 70033418", insurer: "Curlew Life", document_role: role });
+    assert.deepEqual(folderSuggestions([schedule, paper], [folder]), [], role);
+    assert.deepEqual(sameNumberSchedules(folder, [schedule, paper], [folder]), [], role + ": nor offered into the folder (one a year would be)");
+  }
+  // CONTROL: with no folder yet, the two are still offered as one policy.
+  assert.equal(folderSuggestions([schedule, d("r", { policy_number: "CL IS 70033418", insurer: "Curlew Life", document_role: "premium_receipt" })], []).length, 1);
+  // CONTROL: a rider or a wording of that number outside the folder is still suggested, alone or beside a receipt.
+  for (const role of ["rider", "policy_wording", null]) {
+    const other = d("o", { policy_number: "CL-IS-70033418", insurer: "Curlew Life", document_role: role });
+    assert.equal(folderSuggestions([schedule, other], [folder]).length, 1, String(role));
+    assert.equal(folderSuggestions([schedule, other, d("r", { policy_number: "CL-IS-70033418", insurer: "Curlew Life", document_role: "premium_receipt" })], [folder]).length, 1, String(role) + " beside a receipt");
+  }
+});
 test("S7 a document linked to nobody: nothing suggested", () => {
   assert.deepEqual(folderSuggestions([d("a", { policy_number: "AB123456", linked_people: [] }), d("b", { policy_number: "AB123456" })], []), []);
 });

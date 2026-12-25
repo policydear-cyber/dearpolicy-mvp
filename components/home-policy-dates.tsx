@@ -104,7 +104,7 @@ function DateChip({ p }: { p: PolicyDate }) {
   if (p.state === "no_date" && p.pagesOnFile) return <span className="home-date-chip unresolved" data-testid="home-date-pages-on-file">{pagesOnFileChip(p.pagesOnFile)}</span>;
   if (p.state === "no_date") return <span className="home-date-chip unresolved">End date not printed</span>;
   if (p.state === "not_renewed") return <span className="home-date-chip info">{p.maturesOnEnd ? "Matured" : p.shortTerm ? "Ended" : "Not renewed"}</span>;
-  if (p.state === "ended") return <span className="home-date-chip info" data-testid="home-date-ended">{p.endedPrinted?.matured ? "Matured" : p.endedPrinted?.lapsed ? "Lapsed" : p.endedPrinted?.cancelled ? "Cancelled" : "Ended"}</span>;
+  if (p.state === "ended") return <span className="home-date-chip info" data-testid="home-date-ended">{p.endedPrinted?.matured ? "Matured" : p.endedPrinted?.lapsed ? "Lapsed" : p.endedPrinted?.surrendered ? "Surrendered" : p.endedPrinted?.cancelled ? "Cancelled" : "Ended"}</span>;
   return null;
 }
 

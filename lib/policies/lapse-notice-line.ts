@@ -1,7 +1,9 @@
 /** Home's words for an insurer's lapse notice (lib/policies/lapse-notice.ts). Pure, safe for the browser. */
 /** kind: how the policy ended, as printed; a lapse when absent. */
 /** sentence: the notice's own sentence saying so, when one is found. */
-export type LapseNotice = { printed: string; mayReinstate: boolean; kind?: "terminated" | "surrendered" | "cancelled"; sentence?: string };
+/** goesOn: what the same notice goes on to print: "cover" (back in force, reinstated, paid-up, continues), "resumed"
+ * (premiums resumed) or "received" (a payment received). Only "cover" is the insurer saying cover continues. */
+export type LapseNotice = { printed: string; mayReinstate: boolean; kind?: "terminated" | "surrendered" | "cancelled"; sentence?: string; goesOn?: "cover" | "resumed" | "received" };
 export type LapseNoticeDoc = { id: string; product_name: string | null; original_filename: string | null; insurer: string | null; document_role: string | null; policy_number: string | null } & LapseNotice;
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
@@ -35,7 +37,12 @@ export function printedDayShown(printed: string): string {
 /** What lapsed and when, as printed, and whether the notice offers reinstatement. Never more than the notice prints. */
 export function lapseNoticeLine(title: string, notice: LapseNotice): string {
   const ended = notice.kind ? `was ${notice.kind} on` : "lapsed on";
-  return `${title} ${ended} ${printedDayShown(notice.printed)}, as printed in the insurer's notice.${notice.mayReinstate ? " The notice says it may be reinstated." : ""}`;
+  const said = `${title} ${ended} ${printedDayShown(notice.printed)}, as printed in the insurer's notice.`;
+  // The notice itself says cover goes on after that: said beside the lapse, so the line never reads as "no cover" above a
+  // policy the page still shows as cover (TE2 on #1387). No offer of reinstatement then: it is not needed.
+  // Only what it prints: a payment received or premiums resumed is not the insurer's word that cover continues (Critic).
+  if (notice.goesOn) return `${said} The same notice says ${notice.goesOn === "cover" ? "cover continues" : notice.goesOn === "resumed" ? "premiums have resumed" : "a payment was since received"}.`;
+  return `${said}${notice.mayReinstate ? " The notice says it may be reinstated." : ""}`;
 }
 
 /** An insurer's warning that a premium is unpaid and the policy lapses on a printed date still ahead

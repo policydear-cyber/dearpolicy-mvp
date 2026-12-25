@@ -88,6 +88,9 @@ export function folderTitle(folder: FolderView, docs: Map<string, FolderDoc>): s
 const insurerKey = (n: string | null) => (n?.trim() ? insurerShortName(n) : "").replace(/[^a-z0-9]/gi, "").toLowerCase();
 const numberKey = (n: string | null) => (n ?? "").replace(/[^a-z0-9]/gi, "").toLowerCase();
 
+/** A receipt or a statement: a paper that comes every year or with every payment, never the policy itself. */
+const YEARLY_PAPER_ROLES = new Set(["premium_receipt", "annual_statement", "claim_receipt"]);
+
 export type FolderSuggestion = { policyNumber: string; policyIds: string[]; personIds: string[] };
 /** Documents that print the same policy number and are linked to the same person, not yet together in one folder: offered
  * as "Make these one policy?", never joined until the household says yes. Only the people every one of them is linked to
@@ -116,7 +119,10 @@ export function folderSuggestions(docs: FolderDoc[], folders: FolderView[], hand
       const outside = ids.filter((id) => !f.documents.some((d) => d.policyId === id));
       if (outside.length === ids.length) return false;
       const offered = new Set(sameNumberSchedules(f, docs, folders, handled).map((d) => d.id));
-      return outside.every((id) => offered.has(id));
+      // A receipt or statement of that policy is never offered into its folder (one a year would be), so it is no reason
+      // to ask "Make them one policy?" above a folder that already is that policy (TE2 round 148 #3).
+      const yearly = (id: string) => YEARLY_PAPER_ROLES.has(group.find((d) => d.id === id)?.document_role ?? "");
+      return outside.every((id) => offered.has(id) || yearly(id));
     })) continue;
     out.push({ policyNumber: group[0].policy_number!.trim(), policyIds: ids, personIds: shared });
   }
