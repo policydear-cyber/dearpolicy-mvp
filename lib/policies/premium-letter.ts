@@ -70,6 +70,24 @@ const PAUSED = [
   String.raw`${ASKED}(?:we\s+have\s+(?:approved|granted|agreed\s+to)\s+(?:your|a)|your)\s+premium\s+holiday\s+(?:is\s+|runs\s+|will\s+run\s+)?from\s+${D1}\s+(?:to|until|till)\s+${D2}`,
 ].map((s) => new RegExp(`^${s}[.!]?$`, "iu"));
 
+const AFTER_WHAT = String.raw`(?:,?\s+(?:after|because\s+of|following|due\s+to|as\s+a\s+result\s+of|under)\s+your\s+(?:\w+\s+){0,3}(?:claim|illness|disability|diagnosis|accident|rider|benefit))?`;
+/** Premiums the insurer has waived, as a fact with its first day: "We have waived your premiums from 01/09/2026 after your
+ * claim." (TE2 round 167 #1). It lasts until a later letter speaks of the premium. */
+const WAIVED = [
+  String.raw`${TODAY}we\s+(?:have\s+waived|are\s+waiving|will\s+waive|waived)\s+(?:all\s+)?(?:your|the)\s+(?:future\s+|remaining\s+)?premiums?(?:\s+(?:for|of|on)\s+(?:this|your|the)\s+(?:policy|plan))?${AFTER_WHAT}\s+${FROM}\s+${D1}${AFTER_WHAT}`,
+  String.raw`${TODAY}(?:all\s+)?(?:your|the)\s+(?:future\s+|remaining\s+)?premiums?(?:\s+(?:for|of|on)\s+(?:this|your|the)\s+(?:policy|plan))?\s+(?:is|are|will\s+be|has\s+been|have\s+been)\s+waived${AFTER_WHAT}\s+${FROM}\s+${D1}${AFTER_WHAT}`,
+].map((s) => new RegExp(`^${s}[.!]?$`, "iu"));
+/** What ends a waiver that has begun: it sets no condition on the waiver itself. */
+const WAIVER_ENDS = /^(?:if|when|once|should)\s+you\s+(?:recover|get\s+better|return\s+to\s+work|are\s+(?:well|able\s+to\s+work)|no\s+longer\s+(?:qualify|meet))\b|^(?:the|your|this)\s+waiver\s+(?:ends|stops|will\s+(?:end|stop)|lasts)\b/iu;
+
+/** The one waiver of premiums a letter states, or null. Pure. */
+export function premiumWaiverOf(pages: { page: number; text: string }[]): { sentence: string; until: number } | null {
+  const said = sentencesOf(pages.map((p) => p.text).join("\n\n")).filter((s) => !isCourtesy(s) && !WAIVER_ENDS.test(s));
+  if (said.some((s) => A_CHOICE.test(s) || LIMITS_IT.test(s) || /\bnot\s+(?:been\s+|be\s+)?(?:waived|approved)\b|\bin\s+error\b/iu.test(s)) || (pages[0]?.text ?? "").split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 5).some((l) => PART_HEADING.test(l))) return null;
+  const found = said.filter((sentence) => WAIVED.some((re) => dayOf(re.exec(sentence)?.groups?.from) != null));
+  return new Set(found.map((s) => s.toLowerCase())).size === 1 ? { sentence: found[0], until: Infinity } : null;
+}
+
 /** The one pause in premiums a letter states, with its two days, or null. Pure. */
 export function premiumPauseOf(pages: { page: number; text: string }[]): { sentence: string; until: number } | null {
   const said = sentencesOf(pages.map((p) => p.text).join("\n\n")).filter((s) => !isCourtesy(s));
@@ -93,8 +111,8 @@ export async function withPremiumLetters<P extends Holder>(accountId: string, pe
   return Promise.all(people.map(async (person) => {
     if (!person.premiums.items.length) return person;
     const items = person.premiums.items, said = new Map<string, { line: string; pause: string }>();
-    const letters = (await noticesAbout(accountId, person.id, ["insurer_letter", "other"], "premium|increase|cancel|terminat|surrender|laps|matur|withdraw"))
-      .filter((d) => !printsAnotherInsured(d.pages, person.display_name)).map((d) => ({ d, change: premiumLetterOf(d.pages), pause: premiumPauseOf(d.pages) })).filter((x) => x.change || x.pause || doubtsEarlier(x.d.pages));
+    const letters = (await noticesAbout(accountId, person.id, ["insurer_letter", "other"], "premium|waive|increase|cancel|terminat|surrender|laps|matur|withdraw"))
+      .filter((d) => !printsAnotherInsured(d.pages, person.display_name)).map((d) => ({ d, change: premiumLetterOf(d.pages), pause: premiumPauseOf(d.pages) ?? premiumWaiverOf(d.pages) })).filter((x) => x.change || x.pause || doubtsEarlier(x.d.pages));
     // Oldest first, so the latest one's words are left. One with no day counts as the oldest where it gives a new premium,
     // and as the latest where it puts one in doubt.
     const order = (x: (typeof letters)[number]) => x.d.day ?? (x.change || x.pause ? -1 : Infinity);
