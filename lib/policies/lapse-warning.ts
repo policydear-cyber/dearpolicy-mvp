@@ -10,6 +10,7 @@ import { activePredicate } from "@/lib/lifecycle/scopes";
 import { letterDay } from "@/lib/documents/letter-date";
 import { dayOf } from "@/lib/policies/policy-dates";
 import { insurerShortName, isPaperTypeName, normalizedIdentifier } from "@/lib/policies/document-name";
+import { letterBody } from "@/lib/policies/letter-body";
 import { printedPolicyLapse } from "@/lib/policies/printed-lapse";
 
 /** A printed date: "31 December 2026", "31 Dec 2026", "31/12/2026", "31-12-2026", "2026-12-31". */
@@ -67,6 +68,30 @@ const CONDITION = /\b(?:if|unless|should|whether|in\s+case|where|wherever|when|w
 const unpaidFact = (sentence: string) => { const m = UNPAID.exec(sentence); return !!m && !CONDITION.test(sentence.slice(0, m.index)); };
 
 const sentencesOf = (pages: { text: string }[]) => pages.flatMap((p) => p.text.replace(/\n(?=[ \t]*[a-z])/g, " ").split(/\n|(?<=[.!?])\s+/)).map((x) => x.replace(/\s+/g, " ").trim()).filter(Boolean);
+// A later letter that the premium came in: every sentence of its body is one of these closed shapes. Any other sentence ("The
+// cheque did not clear.", "Your December premium is still due.") leaves the warning up, since a warning shown a few days too
+// long harms far less than a lapse left unsaid (Critic on #1522).
+const RECEIVED = new RegExp(String.raw`^(?:thank\s+you[.,!]?\s+)?(?:we\s+(?:have\s+)?(?:now\s+)?received\s+(?:your|the)\s+(?:(?:overdue|outstanding|missed|late)\s+)?(?:premium|payment|contribution)(?:\s+of\s+(?<a>${SUM}))?|(?:your|the)\s+(?:(?:overdue|outstanding|missed|late)\s+)?(?:premium|payment|contribution)(?:\s+of\s+(?<b>${SUM}))?\s+(?:was|has\s+(?:now\s+)?been)\s+(?:received|paid)|thank\s+you\s+for\s+your\s+(?:premium|payment)\s+of\s+(?<c>${SUM}))(?:\s+on\s+(?<on>${DAY}))?(?:,?\s+(?:with\s+thanks|thank\s+you))?[.!]?$`, "iu");
+const GOES_ON = /^(?:your|the)\s+(?:policy|plan|cover(?:age)?)\s+(?:(?:now\s+)?(?:continues|remains|stays|is)(?:\s+(?:in\s+force|active|in\s+effect|as\s+(?:normal|before|usual)))?)(?:,?\s+and\s+you\s+(?:do\s+not|don[’']t)\s+need\s+to\s+do\s+anything(?:\s+(?:else|more|further))?)?[.!]?$/iu;
+const NOTHING_TO_DO = /^(?:you\s+(?:do\s+not|don[’']t)\s+need\s+to\s+do\s+anything(?:\s+(?:else|more|further))?|no\s+(?:further\s+)?action\s+is\s+(?:needed|required)|thank\s+you(?:\s+for\s+your\s+(?:payment|premium))?)[.!]?$/iu;
+const NEXT_DUE = new RegExp(String.raw`^your\s+next\s+(?:premium|payment|contribution)(?:\s+of\s+${SUM})?\s+(?:is|will\s+be)\s+due\s+on\s+(?<on>${DAY})[.!]?$`, "iu");
+const sumKey = (s: string) => s.replace(/\s+|\.00$|,/g, "").toUpperCase();
+/** Whether a later letter about the policy says the premium the warning asked for came in (TE2 round 175: a paid-up policy
+ * still read "lapses on 01/01/2027"). `warned`: the warning letter's own day. The one sum the warning prints, in the same
+ * currency, received on or after the one day it was due; what the receipt leaves unsaid needs "your policy continues". Pure. */
+export function premiumCameIn(warning: { page: number; text: string }[], later: { text: string }[], warned: number): boolean {
+  const ends = dayOf(lapseWarningOf(warning)?.lapsesOn ?? ""), body = letterBody(later, 8), m = (body ?? []).map((s) => RECEIVED.exec(s)).filter((x) => !!x);
+  if (ends == null || !body || m.length !== 1) return false;
+  const next = (s: string) => { const day = dayOf(NEXT_DUE.exec(s)?.groups?.on ?? ""); return day != null && day > ends; };
+  if (!body.every((s) => RECEIVED.test(s) || (GOES_ON.test(s) && !/^\S+\s+\S+\s+is[.!]?$/i.test(s)) || NOTHING_TO_DO.test(s) || next(s))) return false;
+  const said = sentencesOf(warning), sums = new Set(said.flatMap((s) => [...s.matchAll(new RegExp(SUM, "gu"))].map((x) => sumKey(x[0]))));
+  const due = new Set(said.flatMap((s) => [...s.matchAll(new RegExp(String.raw`\bdue\s+(?:on\s+)?(${DAY})`, "gi"))].map((x) => dayOf(x[1]))));
+  if (sums.size > 1 || due.size > 1 || due.has(null)) return false;
+  const sum = m[0].groups?.a ?? m[0].groups?.b ?? m[0].groups?.c, on = m[0].groups?.on, goesOn = body.some((s) => GOES_ON.test(s));
+  if (sum ? !sums.has(sumKey(sum)) : !goesOn) return false;
+  return on ? (dayOf(on) ?? -1) >= (([...due][0] as number | undefined) ?? warned) : goesOn;
+}
+
 /** What a notice prints about an unpaid premium and the date the policy lapses, or null. Pure. */
 export function lapseWarningOf(pages: { page: number; text: string }[]): LapseWarning | null {
   const flat = pages.map((p) => p.text.replace(/\s+/g, " ")).join(" ");
@@ -157,16 +182,19 @@ export async function noticesAbout(accountId: string, familyMemberId: string, ro
  * on a date not yet passed. A warning whose policy has a premium paid on or after 92 days before that date (the grace
  * period it is about) is settled and left out. */
 export async function lapseWarningsFor(accountId: string, familyMemberId: string, today: number): Promise<LapseWarningDoc[]> {
-  const found = (await noticesAbout(accountId, familyMemberId, ["other", "insurer_letter"], "laps|grace|unpaid|overdue|outstanding|(not|n.t|yet to)[[:space:]]+([a-z]+[[:space:]]+){0,2}(receive|arrive|reach|come in)|not[[:space:]]+(been[[:space:]]+)?paid")).flatMap(({ pages, day: _day, ...doc }) => {
+  const found = (await noticesAbout(accountId, familyMemberId, ["other", "insurer_letter"], "laps|grace|unpaid|overdue|outstanding|(not|n.t|yet to)[[:space:]]+([a-z]+[[:space:]]+){0,2}(receive|arrive|reach|come in)|not[[:space:]]+(been[[:space:]]+)?paid")).flatMap(({ pages, day: dated, ...doc }) => {
     const w = lapseWarningOf(pages);
     const day = w ? dayOf(w.lapsesOn) : null;
-    return w && day != null && day >= today ? [{ ...doc, ...w }] : [];
+    return w && day != null && day >= today ? [{ doc: { ...doc, ...w } as LapseWarningDoc, pages, dated }] : [];
   });
   if (!found.length) return [];
+  const letters = await noticesAbout(accountId, familyMemberId, ["other", "insurer_letter", "premium_receipt"], "received|been[[:space:]]+(now[[:space:]]+)?paid|for[[:space:]]+your[[:space:]]+(premium|payment)");
   const paid = await query<{ policy_number: string | null; payment_date: string }>(
     `SELECT policy_number,payment_date::text AS payment_date FROM premium_records WHERE account_id=$1 AND payment_date IS NOT NULL AND policy_number IS NOT NULL`, [accountId]);
-  return found.filter((w) => {
+  return found.filter(({ doc: w, pages, dated }) => {
     const n = normalizedIdentifier(w.policy_number), day = dayOf(w.lapsesOn)!;
+    // Only a letter known to be later, about the same policy of the same insurer.
+    if (n && n.length >= 5 && dated != null && letters.some((l) => l.id !== w.id && l.day != null && l.day > dated && normalizedIdentifier(l.policy_number) === n && maybeSameInsurer(l.insurer, w.insurer) && premiumCameIn(pages, l.pages, dated))) return false;
     return !n || !paid.rows.some((r) => normalizedIdentifier(r.policy_number) === n && (dayOf(r.payment_date) ?? -1) >= day - 92);
-  });
+  }).map((x) => x.doc);
 }
