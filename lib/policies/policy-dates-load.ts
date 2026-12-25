@@ -175,7 +175,7 @@ export async function loadPolicyDates(accountId: string, memberId: string | null
         // in words no list holds ("Your policy has not ended.", "That letter was wrong."; Critic on #1474).
         return !printedEarlyEnd(text, { number: pages[0].policy_number, insurer: mine[0].insurer, products, people: mine[0].family });
       })) continue;
-      p.state = "ended"; p.endedPrinted = { sentences: [end.sentence], matured: false, early: true, documentId: id };
+      p.state = "ended"; p.endedPrinted = { sentences: [end.sentence], matured: false, early: true, ...(end.cancelled ? { cancelled: true } : {}), documentId: id };
       break;
     }
   }
