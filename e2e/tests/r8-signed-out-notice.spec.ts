@@ -18,6 +18,7 @@ async function home(page: import("@playwright/test").Page) {
     if (p === "/api/test/ended") return json(route, { error: "Not authenticated" }, 401);
     if (p === "/api/test/confirm") return json(route, { error: "Please sign in again to confirm it's you before continuing." }, 401);
     if (p === "/api/auth/signin") return json(route, { error: "Incorrect email or password." }, 401);
+    if (p === "/api/auth/update-password") return json(route, { error: "Not authenticated" }, 401);
     if (p === "/api/test/refused") return json(route, { error: "Not authenticated" }, 403);
     return json(route, {});
   });
@@ -39,7 +40,10 @@ test("An action pressed after the sign-in ended says so in plain words, with the
   await expect(notice).toHaveText(/You’ve been signed out\. Sign in again to carry on\./);
   await expect(page.getByText("Not authenticated")).toHaveCount(0);
   const link = notice.getByRole("link", { name: "Sign in again" });
-  await expect(link).toHaveAttribute("href", "/login?next=%2Ffamily");
+  // Back to the page as it was opened, with what it was showing.
+  await expect(link).toHaveAttribute("href", "/login?next=%2Ffamily%3Ftab%3Dpeople");
+  // The page's own code can still read the answer it was given.
+  expect(await page.evaluate(() => fetch("/api/test/ended", { method: "POST" }).then((r) => r.json()))).toEqual({ error: "Not authenticated" });
   // It stays in view while the person scrolls, is tall enough to press, and does not push the page sideways.
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await expect(notice).toBeInViewport();
@@ -52,8 +56,22 @@ test("It is not shown for anything else: confirming it's you, a wrong password, 
   await home(page);
   expect(await ask(page, "/api/test/confirm")).toBe(401);
   expect(await ask(page, "/api/auth/signin")).toBe(401);
+  expect(await ask(page, "/api/auth/update-password")).toBe(401);
   expect(await ask(page, "/api/test/refused")).toBe(403);
   expect(await ask(page, "/api/dashboard")).toBe(200);
   await page.waitForTimeout(500);
   await expect(page.getByTestId("signed-out-notice")).toHaveCount(0);
+});
+
+test("Once the server answers this page as signed in again, the notice goes", async ({ page }) => {
+  await home(page);
+  expect(await ask(page, "/api/test/ended")).toBe(401);
+  const notice = page.getByTestId("signed-out-notice");
+  await expect(notice).toBeVisible();
+  // A refusal or another site's answer does not clear it; a good answer from this site's own API does.
+  expect(await ask(page, "/api/test/refused")).toBe(403);
+  await page.waitForTimeout(300);
+  await expect(notice).toBeVisible();
+  expect(await ask(page, "/api/dashboard")).toBe(200);
+  await expect(notice).toHaveCount(0);
 });
