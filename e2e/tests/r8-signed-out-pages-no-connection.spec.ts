@@ -95,3 +95,14 @@ for (const [first, hinted] of [["drop", true], ["wifi", false]] as const) {
     await expect(page.locator(".alert.error")).toHaveText(hinted ? `${refusal} If your last try went through, your password has already changed: try signing in with the new one.` : refusal);
   });
 }
+
+for (const width of [390, 320]) {
+  test(`Sign in at ${width}px: the Show button is not squeezed, and the page does not scroll sideways`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 700 });
+    await page.goto("/login");
+    const show = page.getByRole("button", { name: "Show password" });
+    const right = await show.evaluate((e) => { const words = document.createRange(); words.selectNodeContents(e); return e.getBoundingClientRect().right - words.getBoundingClientRect().right; });
+    expect(right).toBeGreaterThanOrEqual(8);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  });
+}
