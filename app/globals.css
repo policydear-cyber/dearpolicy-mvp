@@ -238,7 +238,7 @@ a.mini-button { display: inline-flex; align-items: center; text-decoration: none
 .upload-form input[type=file]::file-selector-button { min-height: 36px; padding: var(--sp-2) var(--sp-3); margin-right: var(--sp-2); border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--surface-2); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
 .field select:focus, .field input:focus, .chat-composer textarea:focus, .detected-row select:focus { border-color: var(--brand); box-shadow: var(--focus); }
 /* On the narrowest phones a long choice ("Singapore dollar (S$)") lost its end under the arrow. */
-@media (max-width: 340px) { .field select { padding-inline: var(--sp-2) var(--sp-1); } }
+@media (max-width: 350px) { .field select { padding-inline: var(--sp-2) var(--sp-1); } }
 /* A choice longer than its box ends in "…", never mid-letter. */
 .field select { text-overflow: ellipsis; }
 .alert { border-radius: var(--r-md); padding: var(--sp-3) var(--sp-3); margin: 0 0 var(--sp-4); display: grid; gap: var(--sp-1); font-size: var(--fs-sm); line-height: 1.5; }
@@ -1402,8 +1402,9 @@ div.answer-point { display: grid; gap: var(--sp-1); }
 .home-cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); min-width: 0; }
 .home-cards > * { min-width: 0; }
 .home-cards-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--sp-3); }
-/* The heading wraps beside Upload; only when its longest word leaves no room (larger phone text) does Upload go below. */
-.home-cards-head h1 { flex: 1 1 0; min-width: min-content; font-size: var(--fs-2xl); margin: 0; }
+/* The heading wraps beside Upload; only when its longest word leaves no room (larger phone text, a long name) does Upload
+   go below, and a name wider than the page is broken rather than pushing it sideways. */
+.home-cards-head h1 { flex: 1 1 0; flex-basis: min-content; min-width: 0; overflow-wrap: break-word; font-size: var(--fs-2xl); margin: 0; }
 .home-cards .member-strip { grid-template-columns: minmax(0, 1fr); padding: var(--sp-2); min-width: 0; }
 .home-cards .coverage-card { min-height: 136px; }
 .home-cards .coverage-name { margin-bottom: auto; }
@@ -1710,7 +1711,8 @@ h1 .title-icon .icon { width: 24px; height: 24px; }
   .coverage-grid { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
   .family-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); }
   .profile-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 480px), 1fr)); align-items: start; }
-  .profile-list .profile-fields { grid-template-columns: repeat(auto-fill, minmax(204px, 1fr)); } /* room for "Spouse or partner" at 16px */
+  .profile-list .profile-fields { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+  .profile-list .profile-fields:has(> .field > select) { grid-template-columns: repeat(auto-fill, minmax(204px, 1fr)); } /* Edit details: room for "Spouse or partner" at 16px */
   .chat-empty { max-width: 720px; }
 }
 
@@ -2262,7 +2264,11 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
 .premium-person-figures { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-5); }
 .premium-person-figures > div { display: grid; gap: 2px; min-width: 0; }
 .premium-person-figures small { font-size: var(--fs-xs); color: var(--ink-2); font-weight: 650; }
-.premium-person-figures strong { font-size: var(--fs-2xl); font-weight: 650; letter-spacing: -.02em; color: var(--money); font-variant-numeric: tabular-nums; line-height: 1.15; overflow-wrap: anywhere; }
+.premium-person-figures strong { font-size: var(--fs-2xl); font-weight: 650; letter-spacing: -.02em; color: var(--money); font-variant-numeric: tabular-nums; line-height: 1.15; }
+/* An amount is never split over two lines ("S$4,321.0" / "0"): a long one is set smaller until it fits its row. Digits are
+   about .62em wide. A phone's larger-text setting leaves these, already the page's largest figures, at their size. */
+.premium-person-figures { container-type: inline-size; }
+.premium-person-figures strong { white-space: nowrap; font-size: min(var(--fs-2xl), calc(100cqi / (var(--figure-length, 10) * .64))); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .premium-person-total p { margin: 0; font-size: var(--fs-xs); color: var(--ink-2); line-height: 1.45; }
 
 /* Quiet motion: CSS only, opacity and transform only (so nothing moves the layout), and switched off for anyone who asks
@@ -2468,7 +2474,7 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
 /* The People tab sits on cards; this tab's sections sat bare on the page, and each Save button dropped under its box.
    The sections take the same card, and on a wide screen the button sits beside the box it saves. */
 .page:has(> [data-testid="household-currency"]) > .section:not(.danger-zone) { background: var(--surface); border: 1px solid var(--edge); border-radius: var(--r-lg); padding: var(--sp-4); margin-top: var(--sp-3); }
-@media (max-width: 340px) { .page:has(> [data-testid="household-currency"]) > .section:not(.danger-zone) { padding-inline: var(--sp-3); } } /* room for "Hong Kong dollar (HK$)" */
+@media (max-width: 350px) { .page:has(> [data-testid="household-currency"]) > .section:not(.danger-zone) { padding-inline: var(--sp-3); } } /* room for "Hong Kong dollar (HK$)" */
 .page:has(> [data-testid="household-currency"]) > .section.danger-zone { margin-top: var(--sp-5); }
 .page:has(> [data-testid="household-currency"]) > .section .lead { max-width: 68ch; }
 @media (min-width: 601px) {

@@ -34,8 +34,8 @@ for (const [name, rows] of [
   });
 }
 
-test("At 320 px every currency name fits its box", async ({ browser }) => {
-  const context = await browser.newContext({ ...devices["Pixel 5"], viewport: { width: 320, height: 740 } });
+for (const width of [320, 343, 351]) test(`At ${width} px every currency name fits its box`, async ({ browser }) => {
+  const context = await browser.newContext({ ...devices["Pixel 5"], viewport: { width, height: 740 } });
   const page = await context.newPage();
   await open(page, [{ role: "owner", empty: false }, { role: "member", empty: false }]);
   const cut = await page.locator("#hh-currency").evaluate((el: HTMLSelectElement) => [...el.options].flatMap((o) => {

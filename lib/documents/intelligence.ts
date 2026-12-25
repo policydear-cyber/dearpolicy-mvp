@@ -116,7 +116,7 @@ export function formNames(text: string): string[] {
   const out: string[] = [];
   for (const line of text.toLowerCase().split("\n")) {
     const cells = line.split(/\t+| {2,}/).map((c) => c.trim()).filter(Boolean);
-    const family: string[] = [], given: string[] = [];
+    const family: string[] = [], given: string[] = [], owners = new Set<string>();
     for (let i = 0; i < cells.length; i++) {
       const m = /^(.*?)\s*:\s*(.*)$/.exec(cells[i]);
       if (!m) continue;
@@ -124,11 +124,73 @@ export function formNames(text: string): string[] {
       const label = m[1].replace(/\s*\([^)]*\)$/, ""), value = m[2] || (cells[i + 1] && !cells[i + 1].includes(":") ? cells[i + 1] : "");
       if (!FORM_NAME_VALUE.test(value) || STAND_IN.test(value)) continue;
       if (WHOLE_NAME_LABEL.test(label) && value.split(/[\s,]+/).filter(Boolean).length >= 2) out.push(value);
-      if (FAMILY_LABEL.test(label)) family.push(value);
-      if (GIVEN_LABEL.test(label)) given.push(value);
+      if (FAMILY_LABEL.test(label)) { family.push(value); owners.add(nameOwner(label)); }
+      if (GIVEN_LABEL.test(label)) { given.push(value); owners.add(nameOwner(label)); }
     }
-    if (family.length === 1 && given.length === 1) out.push(`${given[0]} ${family[0]}`);
+    if (family.length === 1 && given.length === 1 && sameOwner([...owners])) out.push(`${given[0]} ${family[0]}`);
   }
+  return out;
+}
+
+/** Whose name a field is ("Proposer's surname"): two fields with different owners are two people's, never one name (Critic). */
+const nameOwner = (label: string) => new RegExp(`^${NAME_OF}`).exec(label)?.[0].replace(/['\u2019]s? *$| *$/, "") ?? "";
+/** The words of a heading, or null for a field with its value, a table's row, or a sentence ("Call your agent with any
+ * question."). Its own number says nothing: "Insured person 1", "Section B: Traveller 2", "Beneficiary 2" (Critic). */
+const headingWords = (line: string) => {
+  const h = line.replace(/^(?:(?:section|part) [a-z\d]{1,3}\s*[:.)\u2013-]?|\d{1,2}[.)])\s*/, "").replace(/\s*(?:no\.? ?|#)?\d{1,2}\s*:?$/, "");
+  return h.split(" ").length > 8 || /:\s*\S|\t| {2,}|\d|[.?!]$/.test(h) || /^(?:please|call|contact (?:us|your)|ask|speak|if|for)\b/.test(h) ? null : h;
+};
+/** A field that doesn't say whose it is goes with the one beside it. */
+const sameOwner = (owners: string[]) => new Set(owners.filter(Boolean)).size <= 1;
+/** A block headed as somebody the policy does not cover says nothing about who it is for. A heading only: "Broker: Cedar
+ * Partners" is a field of its own. */
+const OTHER_ROLE_HEADING = /\b(?:emergency contact|contact person|next of kin|agent|advis[eo]r|broker|intermediary|beneficiar(?:y|ies)|nominees?|trustees?|guardian|witness|doctor|physician|employer|representative|prepared by|signed by)\b/;
+
+const PAYER_HEADING = /\b(?:payers?|payors?)\b/;
+const INSURED_HEADING = /\b(?:policy owners?|(?:persons?|people|lives|family members?) covered|main (?:life|person)|spouse|child(?:ren)?|dependants?|dependents?|insured|assured|travell?ers?|applicants?|proposers?|policy ?holders?|members?|about you|your details|personal (?:details|particulars|information))\b/;
+/** A family name and a given name printed as two fields one under the other ("Surname: Lim" over "Given name: Ada", either way
+ * round, a title, a middle name, a birth date or an ID between them): the person, and their cover, was dropped as "not printed". The fields must be
+ * whole lines and stand together. A run of them counts only when it splits evenly into pairs, each a family and a given name
+ * in the same order, so one person's given name is never joined to the next one's surname. It says who a paper names, and nothing more: a type or a
+ * figure still needs the name on one line (TE #561). Lower-case. */
+export function stackedNames(text: string): string[] {
+  const lines = text.toLowerCase().split("\n").map((l) => l.trim()).filter(Boolean), out: string[] = [];
+  const kindOf = (label: string) => { const l = label.replace(/\s*\([^)]*\)$/, "").trim(); return FAMILY_LABEL.test(l) ? "family" : GIVEN_LABEL.test(l) ? "given" : /^middle names?$/.test(l) ? "middle" : /^(?:title|salutation|date of birth|birth date|d\.?o\.?b\.?|gender|sex|nationality|(?:nric|fin|passport|id|identity card|ic)(?:[ /]+(?:nric|fin|passport|id))*(?: (?:no\.?|number))?)$/.test(l) ? "between" : null; };
+  let run: { kind: string; value: string; owner: string }[] = [], someoneElse = false;
+  const close = () => {
+    const parts = run.filter((f) => f.kind !== "between" && f.kind !== "middle");
+    if (parts.length >= 2 && parts.length % 2 === 0 && parts.every((f, i) => f.kind === parts[i % 2].kind && !!f.value) && parts[0].kind !== parts[1].kind
+      && (!someoneElse || parts.some((f) => f.owner)) && parts.every((f, i) => sameOwner([f.owner, parts[i - (i % 2)].owner]))) {
+      for (let i = 0; i < parts.length; i += 2) {
+        const [a, b] = [parts[i], parts[i + 1]], given = a.kind === "given" ? a : b, family = a.kind === "given" ? b : a;
+        const middle = (parts.length === 2 ? run : run.slice(run.indexOf(a), run.indexOf(b))).find((f) => f.kind === "middle")?.value;
+        out.push([given.value, middle, family.value].filter(Boolean).join(" "));
+      }
+    }
+    run = [];
+  };
+  for (let i = 0; i < lines.length; i++) {
+    const cells = lines[i].split(/\t+| {2,}/).map((c) => c.trim()).filter(Boolean);
+    const m = cells.length <= 2 ? /^([^:]*?)\s*:\s*([^:]*)$/.exec(cells.join(" ")) : null;
+    // "Surname<tab>Lim", and a label alone on its line over its value.
+    const label = m ? m[1] : cells[0], kind = kindOf(label);
+    // Two people side by side ("Given name | Ada | Ben"), maybe with one's box left empty: the columns can't be told apart.
+    if (!kind || cells.length > 2) {
+      close();
+      // The block's heading holds until another names the insured ("Emergency contact", "Relationship: Husband", then the
+      // fields; Test engineer).
+      const h = kind || /^relationship\b[^:]*:?$/.test(lines[i - 1] ?? "") ? null : headingWords(lines[i]);
+      // "Policyholder / payer" is the policy's own person; "Payer" alone may not be.
+      if (h) someoneElse = OTHER_ROLE_HEADING.test(h) || (!INSURED_HEADING.test(h) && (someoneElse || PAYER_HEADING.test(h)));
+      continue;
+    }
+    let value = m ? m[2] : cells[1] ?? "";
+    if (!value && lines[i + 1] && !lines[i + 1].includes(":") && !/\t| {2,}/.test(lines[i + 1]) && !kindOf(lines[i + 1])) value = lines[++i];
+    // A heading row ("Surname | Given name") names no one.
+    if (kindOf(value)) { close(); continue; }
+    run.push({ kind, owner: nameOwner(label), value: FORM_NAME_VALUE.test(value) && !STAND_IN.test(value) ? value : "" });
+  }
+  close();
   return out;
 }
 
@@ -138,8 +200,13 @@ export function formNames(text: string): string[] {
  * the line never do (a surname field, a given-name field and another person's field never make a name from words of each; TE #561).
  * Who the person is stays the household matcher's decision (lib/policies/linking). */
 export function formNamePrinted(text: string, name: string): boolean {
+  return namesHold(formNames(text), name);
+}
+/** The same for a name printed as two fields one under the other (stackedNames). */
+export const stackedNamePrinted = (text: string, name: string) => namesHold(stackedNames(text), name);
+function namesHold(names: string[], name: string): boolean {
   const wanted = formWords(name);
-  return wanted.length > 0 && formNames(text).some((n) => { const w = formWords(n); return wanted.every((x) => w.includes(x)); });
+  return wanted.length > 0 && names.some((n) => { const w = formWords(n); return wanted.every((x) => w.includes(x)); });
 }
 /** Is this person's name EXACTLY one of the form's names (formNames): the same words, in any order (surname and given
  * names from one line's two fields). What verifies a figure for a person: a part of a longer printed name never
@@ -153,8 +220,10 @@ const formWords = (n: string) => n.normalize("NFKC").toLowerCase().replace(/(?<!
   .split(/[^\p{L}\p{M}\p{N}]+/u).filter((w) => w && !["bin", "binte", "binti", "bte", "bt"].includes(w));
 
 const WHOLE_NAME_LABEL = /^(?:full name|life assured|insured person|policy ?holder|policy owner|(?:insured|traveller|traveler|applicant|proposer|policy ?holder)(?:'s)? (?:full )?name|name of (?:the )?(?:insured|policy ?holder|policy owner|proposer|applicant|traveller|traveler|life assured))$/;
-const FAMILY_LABEL = /^(?:family name|surname|last name)$/;
-const GIVEN_LABEL = /^(?:given names?|first names?)$/;
+const NAME_OF = String.raw`(?:(?:insured|insured person|life assured|traveller|traveler|applicant|proposer|policy ?holder|member|your)(?:['\u2019]s)? )?`;
+const FAMILY_WORD = String.raw`(?:family name|surname|last name)`, GIVEN_WORD = String.raw`(?:given names?|first names?|forenames?|first (?:and|&) middle names?)`;
+const FAMILY_LABEL = new RegExp(`^${NAME_OF}${FAMILY_WORD}(?: ?/ ?${FAMILY_WORD})?$`);
+const GIVEN_LABEL = new RegExp(`^${NAME_OF}${GIVEN_WORD}(?: ?/ ?${GIVEN_WORD})?$`);
 const FORM_NAME_VALUE = /^(?!(?:any|the|a|an|all|each|every|eligible|means|refers|see|as|please|must|should|enter|write|print|block|same|refer|to|in|on|your|n\/?a|nil)\b)[a-z][a-z.'/-]*(?:[ ,]+[a-z][a-z.'/-]*)*$/;
 const STAND_IN = /\b(?:john doe|jane doe|joe bloggs|name here|sample|specimen|example|test|dummy|xxx+|not applicable|insured|traveller|traveler|applicant|policy ?holder|proposer)\b/;
 

@@ -123,9 +123,17 @@ for (const cookiesArrive of [false, true]) test(`The password was saved but its 
   const go = page.getByRole("button", { name: "Save and continue" });
   await go.click();
   await expect(page.locator("form .alert.error")).toBeVisible();
+  const permission = async () => (await page.context().cookies()).filter((c) => c.name === "dp_set_password").length;
+  if (!cookiesArrive) {
+    // Only this second press ends the link's permission: someone resetting who first types their old password keeps it.
+    const plain = await page.evaluate(() => fetch("/api/auth/update-password", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ password: "Orchard-Gate-7731" }) }).then((r) => r.json()));
+    expect(plain.reasonCode).toBe("SAME_PASSWORD");
+    expect(await permission()).toBe(1);
+  }
   await go.click();
   await page.waitForURL((u) => u.pathname === "/");
   expect(await household(page)).toMatchObject({ activeHouseholdName: "The Rivera home", activeHouseholdCurrency: "SGD" });
+  expect(await permission(), "the link's permission ends with set-up").toBe(0);
 });
 
 test("The password was saved but its answer was lost, then another password is typed: that one is saved, with no false reason", async ({ page }) => {
