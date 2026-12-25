@@ -116,7 +116,8 @@ const COVER_GOES_ON = [
 ];
 /** Facts that keep the policy from being ended but are not the notice saying cover goes on: premiums resumed, a payment
  * received. Home says only what was printed (Critic on #1403). */
-const PREMIUMS_RESUMED = /\b(?:premiums?|payments?)\s+(?:was\s+|were\s+|has\s+(?:been\s+)?|have\s+(?:been\s+)?)?resumed\b/i;
+// Never a rider's or add-on's own premiums ("Rider premiums have resumed.": TE2 on #1414), which say nothing of the policy's.
+const PREMIUMS_RESUMED = /(?<!\b(?:riders?|add-?ons?)['’]?s?\s)\b(?:premiums?|payments?)\s+(?:was\s+|were\s+|has\s+(?:been\s+)?|have\s+(?:been\s+)?)?resumed\b/i;
 /** A clause about something else going on, which says nothing about this policy (TE2 on #1403), so the notice still
  * ends it: one rider, add-on or benefit as the clause's subject ("Your rider continues in force", "The Accident Benefit
  * Rider remains in force", "Your Hospital Cash benefit is still in force"), or another policy ("Cover under your other
