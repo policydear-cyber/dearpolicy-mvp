@@ -1025,12 +1025,22 @@ const HEADING_FIRST=/^(?:benefits?|covers?|coverage|items?|descriptions?|types?|
 /** A particular of the policy that may stand above its covers with a worded value ("Life assured | Ada Cole"). */
 const DETAIL_FIELD=/^(?:(?:name\s+of\s+)?(?:the\s+)?(?:policy\s*(?:holder|owner)|life\s+(?:assured|insured)|insured(?:\s+person)?|assured|insurer|proposer)|(?:policy|plan|product|contract)\s*(?:name|type|status|currency|no\.?|number)?|currency|gender|sex|occupation|smoker(?:\s+status)?|date\s+of\s+(?:birth|issue)|(?:policy\s+)?(?:issue|start|commencement|effective|end|expiry|maturity)\s+date|name)\s*:?$/i;
 /** What a particular may say that means the covers under it are not held ("Policy status | Lapsed", "Contract type | Quotation"). */
-const NOT_IN_FORCE=/\b(?:not|no|declin\w*|refus\w*|reject\w*|remov\w*|propos\w*|quot(?:e|ation)\w*|illustration|application|pending|lapsed?|cancel\w*|terminat\w*|surrender\w*|expired|ended|ceased|inactive|void|former(?:ly)?|previous(?:ly)?|exclu\w*|withdrawn|postponed)\b/i;
+const NOT_IN_FORCE=/\b(?:not|no|declin\w*|refus\w*|reject\w*|remov\w*|propos\w*|quot(?:e|ation)\w*|illustration|application|pending|lapsed?|cancel\w*|terminat\w*|surrender\w*|expired|ended|ceased|inactive|void|former(?:ly)?|previous(?:ly)?|exclu\w*|withdrawn|postponed|deceased|uninsured|waived|draft|void\w*|matured|suspended|cash\s+values?)\b/i;
+/** A policy's status opens a list only when it is one of these: every other word may mean the cover is not held. */
+const STATUS_FIELD=/^(?:policy|plan|product|contract)\s*status\s*:?$/i,IN_FORCE=/^(?:in[\s-]?force|active|current|issued|premium[\s-]paying|paid[\s-]up|not\s+lapsed|(?:in\s+)?free[\s-]look(?:\s+period)?)\.?$/i;
+/** Whether a particular says the covers under it are not held. Only the policy's status and kind and the insured's own
+ * line can: "Smoker status | No", "Expiry date | No expiry" and "Occupation | Former teacher" say nothing about it. */
+function takesCoverBack(field:string,value:string):boolean{
+  const name=field.replace(/\s+/g," ").trim(),said=value.replace(/\s+/g," ").trim();
+  if(STATUS_FIELD.test(name))return !IN_FORCE.test(said);
+  return /\b(?:type|name|policy\s*(?:holder|owner)|assured|insured(?:\s+person)?|proposer|(?:policy|plan|contract)\s*(?:no\.?|number))\s*:?$/i.test(name)&&NOT_IN_FORCE.test(said);
+}
 /** A particular printed in one cell: the insured's name alone ("Life assured: Ada Cole", with a title or an ID), or a
  * number or a date. Any other word after it may take the cover back ("Life assured: Ada Cole (declined)"; TE2). */
 function plainParticular(words:string):boolean{
   const [,field,value]=/^([^:]{2,30}):\s*(\S.*)$/.exec(words)??[];
-  if(!field||!DETAIL_FIELD.test(field.trim())||NOT_IN_FORCE.test(value))return false;
+  if(!field||!DETAIL_FIELD.test(field.trim())||takesCoverBack(field,value))return false;
+  if(STATUS_FIELD.test(field.trim()))return true;
   if(/\b(?:no\.?|number|date|date\s+of\s+(?:birth|issue))$/i.test(field.trim()))return /^[\w\/.\- ]*\d[\w\/.\- ]*$/.test(value);
   return /^(?:(?:the\s+)?name\b.*|(?:the\s+)?(?:policy\s*(?:holder|owner)|life\s+(?:assured|insured)|insured(?:\s+person)?|assured|proposer))$/i.test(field.trim())
     &&/^(?:(?:mr|mrs|ms|miss|mdm|madam|dr)\.?\s+)?\p{Lu}[\p{L}\p{M}'\u2019.-]*(?:,?\s+(?:\p{Lu}[\p{L}\p{M}'\u2019.-]*|bin|binte|binti|van|von|de|da|del|la|s\/o|d\/o|a\/l|a\/p)){0,6}(?:\s*\([\w*\- ]*\d[\w*\- ]*\))?$/u.test(value.replace(/^(?:mr|mrs|ms|miss|mdm|madam|dr)\b\.?\s+/i,""));
@@ -1052,7 +1062,7 @@ function unheadedAmount(lines:PageLine[],at:number,sign:string|null):PageLine|nu
       else return null;
       continue;
     }
-    if(above.length===2&&NOT_IN_FORCE.test(above[1]))return null;
+    if(above.length===2&&takesCoverBack(above[0],above[1]))return null;
     if(above.length===2&&(HEADING_FIRST.test(above[0].replace(/\s+/g," ").trim())||PRICED.test(above[1])))return null;
     if(above.length>2||(!/\d/.test(above[1])&&!DETAIL_FIELD.test(above[0].replace(/\s+/g," ").trim())&&!COVER_NAMED.test(above[0].replace(/\s+/g," ").trim())))return null;
   }
