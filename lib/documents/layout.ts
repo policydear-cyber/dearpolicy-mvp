@@ -801,8 +801,9 @@ export function benefitRows(lines:PageLine[]):BenefitRow[]{
     }
     // A one-line heading is weaker evidence than a column heading, and a short schedule often lists its premium and then
     // its cover in one run ("Your premium", "Annual premium | S$420.00", "Sum assured | S$100,000"): such a list ends at
-    // the first row whose label names cover or a benefit and no premium (Critic 2 on #1423).
-    else if(underPremiums&&premiumsByLine&&line.cells.length===2&&(()=>{const label=line.cells[0].replace(/\s+/g," ").trim();return (NAMES_A_BENEFIT.test(label)||STATES_COVER_AMOUNT.test(label))&&!/\b(?:premiums?|contributions?)\b/i.test(label);})())underPremiums=false;
+    // the first row whose label is the cover's own amount (sum assured, sum insured, limit). A row named by a benefit
+    // stays in the list: a premium breakdown is often named by benefit ("Death benefit | S$420.00"; Critic 2 on #1423).
+    else if(underPremiums&&premiumsByLine&&line.cells.length===2&&(()=>{const label=line.cells[0].replace(/\s+/g," ").trim();return STATES_COVER_AMOUNT.test(label)&&!/\b(?:premiums?|contributions?)\b/i.test(label);})())underPremiums=false;
     else if(underPremiums&&line.cells.length===2&&PREMIUM_FIGURE.test(line.cells[1].replace(/\s+/g," ").trim()))continue;
     else if(underPayments){
       if(namedByTime(line.cells.slice(0,valueIndex).join(" ").replace(/\s+/g," ").trim()))continue;
