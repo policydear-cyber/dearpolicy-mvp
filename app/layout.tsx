@@ -35,7 +35,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   return (
     <html lang="en" data-theme="light" style={{ "--font-face": face.style.fontFamily } as React.CSSProperties} suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: `try{var t=localStorage.getItem("dearpolicy-theme");if(t==="dark")document.documentElement.setAttribute("data-theme","dark")}catch(e){}` }} />
+        <script dangerouslySetInnerHTML={{ __html: `try{var t=localStorage.getItem("dearpolicy-theme");if(t==="dark")document.documentElement.setAttribute("data-theme","dark");if(localStorage.getItem("dearpolicy.homeSeen")==="1")document.documentElement.setAttribute("data-home-seen","1")}catch(e){}` }} />
       </head>
       <body>
         <AppShell signedIn={signedIn}>{children}</AppShell>

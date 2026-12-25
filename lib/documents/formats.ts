@@ -29,6 +29,7 @@
  */
 import { PDFDocument } from "pdf-lib";
 import type { PdfPage } from "./pdf";
+import { OF_WORD, PAGE_WORD } from "./page-of";
 
 export type SupportedUploadFormat = "pdf" | "jpeg" | "png" | "webp" | "tiff" | "docx";
 
@@ -308,7 +309,11 @@ export async function docxToPages(bytes: Uint8Array): Promise<PdfPage[]> {
     const JSZip = (await import("jszip")).default;
     const zip = await JSZip.loadAsync(Buffer.from(bytes));
     const xml = await zip.file("word/document.xml")?.async("string");
-    if (xml) structured = docxXmlToPageLines(xml);
+    if (xml) {
+      const body = docxBodyLines(xml);
+      structured = body.pages;
+      await placeMargins(body, async (name) => (await zip.file(name)?.async("string")) ?? null);
+    }
   } catch {
     structured = null;
   }
@@ -318,7 +323,7 @@ export async function docxToPages(bytes: Uint8Array): Promise<PdfPage[]> {
     const result = await mammoth.extractRawText({ buffer: Buffer.from(bytes) });
     structured = [result.value.split(/\n+/)];
   }
-  const printedPages = structured.map((lines) => lines.map((l) => l.replace(/[ \u00a0]+/g, " ").trim()).filter(Boolean)).filter((lines) => lines.length);
+  const printedPages = structured.map((lines) => lines.map((l) => l.replace(/[ \u00a0]+/g, " ").replace(/^ +|\s+$/g, "")).filter((l) => l.trim())).filter((lines) => lines.length);
   if (printedPages.length > 1) {
     return printedPages.map((lines, index) => ({ pageNumber: index + 1, text: lines.join("\n"), imageCount: 0, extractionMethod: "native" as const }));
   }
@@ -341,6 +346,96 @@ export async function docxToPages(bytes: Uint8Array): Promise<PdfPage[]> {
   return pages;
 }
 
+const marginKey = (line: string) => line.replace(/\s+/g, " ").trim().toLowerCase();
+
+type DocxSection = { /** Where the section ends: the page, and how many lines that page held then. */ page: number; line: number; /** Its own settings. */ xml: string };
+type DocxBody = { pages: string[][]; sections: DocxSection[] };
+
+/** Puts what Word prints at the top and bottom of each page (often the insurer, the policy number, the insured person)
+ * into the body's pages. Those words are kept in files of their own, and a document in sections (one per insured person,
+ * say) has its own for each section:
+ *  - only a file a section really uses is read: the one for ordinary pages, the first-page one only when the section
+ *    has a different first page, the even-page one only when the document prints odd and even pages differently. A
+ *    template's leftover header that no page shows is never read (another person's name and policy number);
+ *  - a section's header is put where that section starts, and its footer at the end of the page it starts on, so each
+ *    person's name stands above that person's own figures;
+ *  - a line is put once: one the body or an earlier section already prints is not repeated. */
+async function placeMargins(body: DocxBody, read: (name: string) => Promise<string | null>): Promise<void> {
+  const rels = new Map<string, string>();
+  for (const m of ((await read("word/_rels/document.xml.rels")) ?? "").matchAll(/<Relationship\b[^>]*>/g)) {
+    const id = /\bId="([^"]+)"/.exec(m[0])?.[1], target = /\bTarget="([^"]+)"/.exec(m[0])?.[1];
+    if (id && target && !/\bTargetMode="External"/.test(m[0])) rels.set(id, target.startsWith("/") ? target.slice(1) : "word/" + target.replace(/^\.\//, ""));
+  }
+  if (!rels.size) return;
+  const oddAndEven = /<w:evenAndOddHeaders(?![^>]*w:val="(?:0|false|off)")[^>]*>/.test((await read("word/settings.xml")) ?? "");
+  // Where each header and footer goes. A section's header stands where the section starts. Its footer stands where the
+  // section ends when that is on the page it started on (several sections on one page each keep their own footer under
+  // their own lines; Test engineer on #1360), else at the foot of the page it started on.
+  const placed: { page: number; line: number; lines: string[]; top: boolean; order: number }[] = [];
+  let start = { page: 0, line: 0 }, before = { top: new Set<string>(), bottom: new Set<string>() };
+  for (const [order, section] of body.sections.entries()) {
+    const differentFirst = /<w:titlePg(?![^>]*w:val="(?:0|false|off)")[^>]*>/.test(section.xml);
+    const used = (kind: "header" | "footer") => ["first", "default", "even"].flatMap((type) => {
+      if ((type === "first" && !differentFirst) || (type === "even" && !oddAndEven)) return [];
+      return [...section.xml.matchAll(new RegExp(`<w:${kind}Reference\\b[^>]*>`, "g"))].filter((m) => new RegExp(`w:type="${type}"`).test(m[0]))
+        .map((m) => rels.get(/r:id="([^"]+)"/.exec(m[0])?.[1] ?? "")).filter((name): name is string => !!name);
+    });
+    // A section that starts at the very end of a page's lines starts on the next page when there is one.
+    const at = start.line >= (body.pages[start.page]?.length ?? 0) && start.page + 1 < body.pages.length && start.line > 0 ? { page: start.page + 1, line: 0 } : start;
+    // A section with no line of its own (an empty paragraph that only ends it: a blank page in Word) places nothing, so
+    // its person's name never stands over the next section's figures (Critic #1360); its words stay unread, and unseen.
+    const empty = section.page === start.page && section.line === start.line;
+    if (!empty) {
+      // A line is left out only when this section's own lines already print it, or the section just before placed the
+      // very same line (one header running on over two sections is read once). Compared with everything read so far,
+      // a third section whose header repeats the first one's got none, and its figures stood under the second
+      // person's name (Test engineer on #1360: sections A, B, A).
+      const own = new Set<string>();
+      for (let page = at.page; page <= section.page; page++) {
+        const lines = body.pages[page] ?? [];
+        for (let line = page === at.page ? at.line : 0; line < (page === section.page ? section.line : lines.length); line++) own.add(marginKey(lines[line]));
+      }
+      const read1 = async (kind: "header" | "footer", last: Set<string>) => {
+        const all: string[] = [];
+        for (const name of used(kind)) all.push(...docxMarginLines((await read(name)) ?? ""));
+        const keys = new Set<string>(), kept = all.filter((line) => { const key = marginKey(line); if (keys.has(key)) return false; keys.add(key); return !own.has(key) && !last.has(key); });
+        return { kept, keys };
+      };
+      const top = await read1("header", before.top), bottom = await read1("footer", before.bottom);
+      before = { top: top.keys, bottom: bottom.keys };
+      placed.push({ ...at, lines: top.kept, top: true, order });
+      placed.push(at.page === section.page ? { page: section.page, line: section.line, lines: bottom.kept, top: false, order }
+        : { page: at.page, line: (body.pages[at.page] ?? []).length, lines: bottom.kept, top: false, order });
+    }
+    start = { page: section.page, line: section.line };
+  }
+  // Put in from the end of the document backwards, so no place is moved by the lines put in after it. At one place, a
+  // footer (of the section that ends there) comes before the header (of the section that starts there).
+  placed.sort((a, b) => b.page - a.page || b.line - a.line || Number(b.top) - Number(a.top) || b.order - a.order);
+  for (const place of placed) (body.pages[place.page] ?? (body.pages[place.page] = [])).splice(place.line, 0, ...place.lines);
+}
+
+/** The lines of one Word header or footer file, without its page counter. Word keeps the counter as the page it last
+ * showed ("Page 3 of 6"), alone on its line or beside other words ("Form ABC-12 <tab> Page 1 of 6", "Ltd.Page 1 of 6"),
+ * in the page words of any language the page-mark check knows (lib/documents/page-of.ts): left on the first page it
+ * would read as that page's own mark, and a whole document would be told it "stops at page 1 of 6". The counter is taken
+ * off wherever it ends a cell of the line and the other words are kept. A cell printed empty keeps its place, as in the
+ * body's tables, and a number in a table cell is a value, not a counter: a bare number is a counter only when it is all
+ * the line prints. Exported for tests. */
+export function docxMarginLines(xml: string): string[] {
+  const of = `(?:${OF_WORD}|/)`;
+  const counter = new RegExp(`(?:^|[^\\p{L}\\p{N}])(?:${PAGE_WORD}|pg\\.?|p\\.)\\s*\\d{1,3}(?:\\s*${of}\\s*\\d{0,3})?\\)?\\s*$`, "iu");
+  // All a line prints is a counter, its numbers there or not yet filled in ("3", "2 / 9", "Page of"): no words to keep.
+  const bare = new RegExp(`^\\(?(?:\\d{1,3}(?:\\s*${of}\\s*\\d{1,3})?|${PAGE_WORD}(?:\\s*${of})?)\\)?$`, "iu");
+  const tidy = (part: string) => part.replace(/[ \u00a0]+/g, " ").trim();
+  return docxXmlToPageLines(xml).flat().map((line) => {
+    if (bare.test(tidy(line.replace(/\t/g, " ")))) return "";
+    return line.split("\t")
+      .map((cell) => cell.split(/\s\|\s/).map((part) => tidy(part).replace(counter, "").replace(/[\s,;:(\-\u2013\u2014|]+$/, "").trim()).filter(Boolean).join(" | "))
+      .join("\t").replace(/\t+$/, "");
+  }).filter((line) => line.trim());
+}
+
 function decodeXmlText(value: string) {
   return value
     .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
@@ -350,10 +445,21 @@ function decodeXmlText(value: string) {
 
 /** word/document.xml -> pages of lines. Exported for regression tests. */
 export function docxXmlToPageLines(xml: string): string[][] {
+  return docxBodyLines(xml).pages;
+}
+
+/** The pages of lines, and where each section of the document ends (with that section's own settings). */
+function docxBodyLines(xml: string): DocxBody {
   const bodyStart = xml.indexOf("<w:body");
   const body = bodyStart >= 0 ? xml.slice(bodyStart) : xml;
   const pages: string[][] = [[]];
+  const sections: DocxSection[] = [];
+  let sectionXml: string | null = null;
+  const endSection = () => { if (sectionXml !== null) sections.push({ page: pages.length - 1, line: pages[pages.length - 1].length, xml: sectionXml }); sectionXml = null; };
   let breakPending = false;
+  // A paragraph's own line starts at its first word: a tab or space typed before it is an indent, not an empty table
+  // cell (only a table row keeps a leading empty slot; TE on #1360: a tab-indented row lost its plan columns).
+  const emitParagraph = (line: string) => emit(line.replace(/^\s+/, ""));
   const emit = (line: string) => {
     if (!line.trim()) return;
     if (breakPending && pages[pages.length - 1].length) pages.push([]);
@@ -365,13 +471,47 @@ export function docxXmlToPageLines(xml: string): string[][] {
   let cell = "";
   let cells: string[] = [];
   let inText = false;
-  const token = /<(\/?)(w:tbl|w:tr|w:tc|w:p|w:t|w:tab|w:br|w:cr|w:lastRenderedPageBreak)(?=[\s/>])([^>]*?)(\/?)>|<[^>]*>|([^<]+)/g;
+  // How many columns the cell being read covers (a cell merged across columns), and how many shapes' fallback copies
+  // the reader is inside.
+  let span = 1;
+  let fallbackDepth = 0;
+  // Words the page does not state: text moved away from here by a tracked change (its new place is read), text set as
+  // hidden, and text struck through. Read as printed, "Sum assured: S$50,000 S$80,000" gave a cancelled amount beside
+  // the amount in force, and a hidden draft figure was read as the document's own. A deleted run is saved as
+  // <w:delText>, which was never read. The setting counts only on the run itself: a paragraph mark's own, and the
+  // former settings a tracked change keeps (<w:rPrChange>), say nothing about the words.
+  let inRun = false, runUnstated = false, movedAway = 0, formerSettings = 0;
+  const on = (attrs: string) => !/w:val="(?:0|false|off)"/.test(attrs);
+  const token = /<(\/?)(w:tbl|w:tr|w:tc|w:p|w:r|w:t|w:tab|w:br|w:cr|w:lastRenderedPageBreak|w:gridSpan|w:txbxContent|w:sectPr|mc:Fallback|w:moveFrom|w:rPrChange|w:vanish|w:strike|w:dstrike)(?=[\s/>])([^>]*?)(\/?)>|<[^>]*>|([^<]+)/g;
   for (let m = token.exec(body); m; m = token.exec(body)) {
     const [, closing, tag, attrs, selfClosing, text] = m;
-    if (text !== undefined) { if (inText) paragraph += decodeXmlText(text); continue; }
+    if (text !== undefined) { if (inText && !fallbackDepth && !runUnstated && !movedAway) paragraph += decodeXmlText(text); continue; }
     if (!tag) continue;
     const open = !closing;
+    // A text box is saved twice, once for newer and once for older versions of Word (the "fallback"): the same words,
+    // so only the first copy is read.
+    if (tag === "mc:Fallback") { if (!selfClosing) fallbackDepth = Math.max(0, fallbackDepth + (open ? 1 : -1)); continue; }
+    if (fallbackDepth) continue;
     switch (tag) {
+      // The end of a section: its settings sit in the section's last paragraph (or, for the last section, after the
+      // last paragraph), so the section ends once that paragraph's line is out.
+      case "w:sectPr":
+        if (open && !fallbackDepth) { const end = selfClosing ? -1 : body.indexOf("</w:sectPr>", m.index); sectionXml = end < 0 ? m[0] : body.slice(m.index, end); }
+        break;
+      // A text box sits inside a paragraph and holds paragraphs of its own: what the paragraph printed before the box is
+      // kept (it was wiped when the box's first paragraph began), then the box's lines follow.
+      case "w:txbxContent":
+        if (open && !selfClosing && paragraph.trim()) {
+          if (tableDepth) cell += (cell ? " " : "") + paragraph.trim();
+          else emitParagraph(paragraph);
+          paragraph = "";
+        }
+        break;
+      case "w:gridSpan": { const n = /w:val="(\d+)"/.exec(attrs); if (open && tableDepth === 1 && n) span = Math.min(Math.max(Number(n[1]), 1), 60); break; }
+      case "w:r": if (!selfClosing) { inRun = open; runUnstated = false; } break;
+      case "w:moveFrom": if (!selfClosing) movedAway = Math.max(0, movedAway + (open ? 1 : -1)); break;
+      case "w:rPrChange": if (!selfClosing) formerSettings = Math.max(0, formerSettings + (open ? 1 : -1)); break;
+      case "w:vanish": case "w:strike": case "w:dstrike": if (open && inRun && !formerSettings && on(attrs)) runUnstated = true; break;
       case "w:t": inText = open && !selfClosing; break;
       // A run's <w:tab/> is a printed tab; a <w:tab w:val=… w:pos=…/> inside
       // paragraph properties is only a tab-stop definition.
@@ -381,7 +521,7 @@ export function docxXmlToPageLines(xml: string): string[][] {
       case "w:lastRenderedPageBreak": {
         const isPage = tag === "w:lastRenderedPageBreak" || /w:type="page"/.test(attrs);
         if (!isPage) { if (open) paragraph += " "; break; }
-        if (!tableDepth) { emit(paragraph); paragraph = ""; }
+        if (!tableDepth) { emitParagraph(paragraph); paragraph = ""; }
         breakPending = true;
         break;
       }
@@ -389,16 +529,24 @@ export function docxXmlToPageLines(xml: string): string[][] {
         if (open && !selfClosing) paragraph = "";
         else if (!open) {
           if (tableDepth) cell += (cell && paragraph.trim() ? " " : "") + paragraph.trim();
-          else emit(paragraph);
+          else { emitParagraph(paragraph); endSection(); }
           paragraph = "";
         }
         break;
       // Only the outermost table's rows and cells are structure; a table
       // nested inside a cell flows into that cell's text.
-      case "w:tc": if (tableDepth !== 1) break; if (open) cell = ""; else cells.push(cell.trim()); break;
-      case "w:tr": if (tableDepth !== 1) break; if (open) cells = []; else emit(cells.filter(Boolean).join("\t")); break;
+      // A cell printed empty keeps its place as an empty slot, as the PDF reader stores it (lib/documents/layout.ts):
+      // dropped, every value after it moved one column left, under another plan's or another person's heading. A cell
+      // merged across columns takes as many slots as it covers; one merged down from the row above is an empty slot.
+      case "w:tc":
+        if (tableDepth !== 1) break;
+        if (open) { cell = ""; span = 1; }
+        else if (!selfClosing) { cells.push(cell.trim()); for (let i = 1; i < span; i++) cells.push(""); }
+        break;
+      case "w:tr": if (tableDepth !== 1) break; if (open) cells = []; else emit(cells.join("\t").replace(/\t+$/, "")); break;
       case "w:tbl": tableDepth += open ? 1 : -1; if (tableDepth < 0) tableDepth = 0; break;
     }
   }
-  return pages;
+  endSection();
+  return { pages, sections };
 }

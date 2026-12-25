@@ -1692,6 +1692,25 @@ function perPersonRows(readings: CheckedReading[], columnsOn: Map<string, Set<st
     return plain ? "plain" : "column";
   };
 }
+/** Words that may make a figure some people's only, or one amount for several, on a plan column's row or a line beside its
+ * table (planColumnHolders): with any of them the row is shown for no one. */
+const PLAN_ROW_RISK = /\b(?:only|limited|reduc\w*|appl(?:y|ies|ied|icable)|class(?:es)?|principal|main|primary|employed|employment|working|occupations?|except\w*|exclud\w*|subject\s+to|famil(?:y|ies)|household|policy\s*holders?|policy\s*owners?|proposers?|first|second|third|named|dependa?nts?|spouses?|child(?:ren)?|adults?|once|shar\w*|aggregate|combined|together|half|per\s*cent|percent|endorsements?|see|refer|unless|other\s+than|instead)\b|%/i;
+/** A line of particulars fields alone ("Policy number: X | Policyholder: Ann Lee | Period of insurance: ..."): each cell is
+ * one field of a closed list. */
+const PARTICULARS_FIELD = /^(?:(?:policy|certificate|schedule|contract|reference|member(?:ship)?)\s*(?:number|no\.?|#)|policy\s*holder|policy\s*owner|insurer|insured\s+by|period(?:\s+of\s+(?:insurance|cover))?|issue\s+date|date\s+of\s+issue|issued(?:\s+on)?|effective\s+date|start\s+date|commencement\s+date|expiry\s+date|end\s+date|renewal\s+date|currency|area|territory|agent|adviser|intermediary|branch)\s*:\s*\S[^:]*$/i;
+const particularsLine = (line: string) => { const cells = line.split(/\t|\s{3,}/).map((c) => c.trim()).filter(Boolean); return cells.length > 0 && cells.every((c) => PARTICULARS_FIELD.test(c)); };
+/** Whole lines a schedule prints that say nothing about any amount or person. A closed list of shapes. */
+const CURRENCY_NAME = String.raw`(?:(?:singapore|us|u\.s\.|united\s+states|hong\s+kong|australian|new\s+zealand|canadian)\s+dollars?|dollars|ringgit(?:\s+malaysia)?|pounds?(?:\s+sterling)?|sterling|euros?|rupees|yen|baht|[A-Z]{3}|[A-Z]{0,2}\$|RM)`;
+const PRINTED_DATE = String.raw`(?:\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4}|\d{1,2}[\/.-]\d{1,2}[\/.-]\d{4})`;
+const CLOSED_LINE = new RegExp("^(?:" + [
+  String.raw`page\s+\d{1,3}(?:\s+of\s+\d{1,3})?`, String.raw`e\.?\s*&\s*o\.?\s*e\.?`, String.raw`authori[sz]ed\s+signat(?:ure|ory)`, String.raw`stamp\s+duty\s+paid\.?`,
+  String.raw`(?:[a-z]{1,12}\.\s+)?(?:all\s+)?(?:amounts|benefits|figures)\s+(?:are\s+)?(?:shown\s+)?in\s+${CURRENCY_NAME}(?:\s*\(${CURRENCY_NAME}\))?\.?`, String.raw`(?:policy\s+)?currency\s*:\s*${CURRENCY_NAME}`,
+  String.raw`please\s+read\s+(?:this\s+schedule\s+)?(?:together\s+)?with\s+(?:the|your)\s+policy(?:\s+wording)?\.?`, String.raw`this\s+schedule\s+forms\s+part\s+of\s+(?:the|your)\s+policy\.?`,
+  String.raw`thank\s+you\s+for\s+(?:insuring|choosing)\s+(?:with\s+)?us\.?`, String.raw`cover\s+(?:is|applies)\s+worldwide(?:,\s+24\s+hours\s+a\s+day)?\.?`,
+  String.raw`issued\s+(?:(?:in|at)\s+[A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,2}(?:\s+on\s+${PRINTED_DATE})?|on\s+${PRINTED_DATE}(?:\s+(?:in|at)\s+[A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,2})?)\.?`,
+  String.raw`area(?:\s+of\s+cover)?\s*:\s*(?:worldwide|[A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,2})`,
+  String.raw`(?:for\s+claims\s+call|(?:claims\s+|customer\s+service\s+)?(?:hotline|helpline|tel(?:ephone)?|phone|fax|call)\s*:?)\s*\+?[\d ()-]{6,}\.?`,
+].join("|") + ")$", "i");
 /** Why a section's rows are shown for no one when its document prints the cover for two or more people and the rows do
  * not say whose they are (whoseRows). */
 export const NOT_TOLD_WHY = "printed for more than one person on this document, and these rows do not say whose they are: not shown for anyone";
@@ -2109,6 +2128,79 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
       return roleFitsColumn(b.column, role) && columns.filter((x) => roleFitsColumn(x, role)).length === 1;
     }).map((c) => c.personId));
   };
+  /** The people a plan column's row is for, on a family schedule whose own lines print each person's plan and whose table
+   * has one column per plan ("Ana | Plan B", "Chidi | Plan B", "Leo | Child Plan" over "Benefit | Plan A | Plan B | Child
+   * Plan"): everyone this document prints with that plan, so two people on one plan are each shown their plan's figures
+   * (they were shown for no one: chat loop, 24 Dec). Null (the older rules decide) unless all of these hold:
+   * - the linked cover prints a plan, the row's column heading is exactly that plan, and no other column of its table is;
+   *   the table has two or more columns and every row of it is in one;
+   * - this document prints that cover for two or more people, each on a line of their own that prints the plan, under one
+   *   policy number;
+   * - the reader does not say the row is for some of them only, and the row prints a figure;
+   * - nothing may change a figure for some of the lives: no kind of life, age or figure-change word in the row's name,
+   *   section, conditions or footnote lines; no row of the table names a kind of life, and no row of the column names a person or is printed twice; no note off the rows
+   *   names a kind of life (a head line made only of the table's own column headings is no note); no line makes a figure
+   *   one limit shared by the lives (a premium line is no limit). */
+  const planColumnHolders = (r: CheckedReading, b: CheckedBenefit, coverKey: string): Set<string> | null => {
+    const type = types.find((t) => t.key === coverKey);
+    // The headings as printed, word for word: "Child Plan" and "Plan B" keep every word (headingWords drops unit words).
+    const pw = (x: string | null | undefined) => norm((x ?? "").replace(/\+/g, " plus "));
+    const plan = pw(type?.plan);
+    if (!plan || r.kind !== "personal_proof" || !b.column || pw(b.column) !== plan) return null;
+    if ((b.forWhom != null && b.forWhom !== "each_named_insured") || b.value == null || b.pays === "not_covered") return null;
+    const table = r.benefits.filter((x) => norm(x.section) === norm(b.section));
+    if (table.some((x) => !pw(x.column))) return null;
+    const columns = [...new Set(table.map((x) => pw(x.column)))];
+    if (columns.length < 2) return null;
+    const on = covers.filter((c) => c.coverKey === coverKey && c.source.documentId === r.documentId);
+    if (new Set(on.map((c) => c.personId)).size < 2 || new Set(r.covers.map((c) => norm(c.policyNumber ?? ""))).size > 1) return null;
+    // Each holder's own printed line: it names them and the plan, and no two holders share one line.
+    const lines = on.map((c) => norm(c.quote ?? ""));
+    // The plan is a whole cell of the line when the line prints cells; and no other column's longer heading that holds
+    // this plan's words ("Plan B Plus" beside "Plan B") is on the line: that person's plan is the longer one, whatever the
+    // reader gave (Critic on #1376).
+    const longer = columns.filter((c) => c !== plan && within(plan, c));
+    const planOnLine = (quote: string) => { const cells = quote.split(/\t|\||\s{2,}/).map((x) => pw(x)).filter(Boolean);
+      return (cells.length > 1 ? cells.includes(plan) : within(plan, pw(quote))) && !longer.some((c) => within(c, pw(quote))); };
+    if (new Set(lines).size !== lines.length || !on.every((c, i) => planOnLine(c.quote ?? "") && norm(c.person).split(" ").filter(Boolean).every((w) => within(w, lines[i])))) return null;
+    const column = table.filter((x) => pw(x.column) === plan);
+    const people = [...r.namedPeople, ...r.covers.map((c) => c.person)];
+    const wordsOf = (x: CheckedBenefit) => `${x.benefit} ${x.section ?? ""} ${x.conditions.join(" ")}`;
+    // Any row of the table, in any column: a table that tells lives apart in one row may do so for the rows around it.
+    if (table.some((x) => KIND_OF_LIFE.test(wordsOf(x)) || FIGURE_CHANGE.test(wordsOf(x)) || SHARED_LIMIT.test(wordsOf(x)) || /\b(?:age[ds]?|years?\s+old|under\s+\d|over\s+\d)\b/i.test(wordsOf(x)))) return null;
+    // A line the reading attached to one row as its condition may be the whole table's ("Paid once for the family."
+    // under the last row): a risk word in any row's condition gives no one any row (TE2 on #1376).
+    if (table.some((x) => x.conditions.some((c) => PLAN_ROW_RISK.test(c)))) return null;
+    if (column.some((x) => namesALife(x.benefit, people)) || contrastsTiers(column)) return null;
+    // One name twice, or one name and the same name with words after it ("Hospital cash", "Hospital cash for a child"),
+    // is a column printed per life.
+    const twice = (x: string, y: string) => { const p = labelWords(x).join(" "), q = labelWords(y).join(" "); return !!p && !!q && (p === q || p.startsWith(`${q} `) || q.startsWith(`${p} `)); };
+    if (column.some((x, i) => column.some((y, j) => j > i && twice(x.benefit, y.benefit)))) return null;
+    const headLine = (line: string) => { const cells = line.split("\t").map((c) => pw(c)).filter(Boolean); return cells.length > columns.length && columns.every((c) => cells.includes(c)) && cells.filter((c) => !columns.includes(c)).length === 1; };
+    if (r.lifeNotes == null || r.sharedNotes == null || r.plainBlockers == null || r.adminProse == null || r.adminProse.includes("\u0000")) return null;
+    // A row that carries a condition of its own, or whose name or section prints a risk word, is held back: this rule
+    // gives only rows that print a figure and nothing about who or when (TE2 on #1376: "Paid to the earner alone").
+    if (b.conditions.some((c) => !norm(b.rowText ?? b.source.excerpt).includes(norm(c))) || PLAN_ROW_RISK.test(wordsOf(b))) return null;
+    // Every other line the document prints must be one this rule can read as about every insured person alike. Two
+    // lists hold them: check.ts plainBlockers (lines outside the closed set of structural lines) and adminProse (lines
+    // passed as structural only by a word list). Each line must be: the table's own head or title, a line of
+    // particulars fields, a row's own condition (its row is held back above), the document's title or insurer line, the
+    // tail of a wrapped line, or a closed whole-line shape (CLOSED_LINE). Any other line, an exclusion or a claims
+    // sentence included, may change a figure for some of the lives and no word list can tell: no one (an allow-list;
+    // Critic and TE2 on #1376: "Death benefit nil for retirees", "We do not cover retirees", "Life assured: Ana Reyes").
+    const conditionOf = (line: string) => table.some((x) => x.conditions.some((c) => { const a = norm(c), l = norm(line); return !!l && (a.includes(l) || l.includes(a)); }));
+    const titleWords = new Set([...norm(r.product ?? "").split(" "), ..."policy schedule certificate of insurance cover note the and limited ltd pte plc berhad bhd company inc co".split(" ")].filter(Boolean));
+    const tableTitle = (line: string) => (r.tableHeads ?? []).includes(line.trim()) && !/\d/.test(line) && !PLAN_ROW_RISK.test(line.replace(/\bfor\s+each\s+insured(?:\s+person)?\b|\bper\s+insured\s+person\b/gi, " "));
+    // The document's title (its product's words and paper words), or a company's name alone on its line.
+    const title = (line: string) => !/\d/.test(line) && (norm(line).split(" ").filter(Boolean).every((w) => titleWords.has(w))
+      || /^[A-Z][\p{L}&'.-]*(?:\s+[A-Z&][\p{L}&'.-]*){0,5}\s+(?:Limited|Ltd\.?|Berhad|Bhd\.?|Company|Co\.?|Inc\.?|PLC|Insurance|Assurance|Takaful|Mutual|International)$/u.test(line.trim()));
+    const tail = (line: string) => (/^[a-z]{1,12}[.)]{1,2}$/.test(line.trim()) && !PLAN_ROW_RISK.test(line)) || /^(?:to|until|from|and)?\s*(?:\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4}|\d{1,2}[\/.-]\d{1,2}[\/.-]\d{4})\.?$/.test(line.trim());
+    const readable = (line: string) => headLine(line) || tableTitle(line) || particularsLine(line) || conditionOf(line) || title(line) || tail(line) || CLOSED_LINE.test(line.trim());
+    if ([...r.plainBlockers, ...r.adminProse].some((line) => !readable(line))) return null;
+
+    if (r.lifeNotes.some((line) => !headLine(line)) || r.sharedNotes.some((line) => !PREMIUM.test(line))) return null;
+    return new Set(on.map((c) => c.personId));
+  };
   const linkOf = new Map<string, SectionLink>();
   const amendedDocInto = new Map<string, string>();
   for (const [k, v] of amended) { const d = k.split("\u0001")[2]; amendedDocInto.set(d, amendedDocInto.has(d) && amendedDocInto.get(d) !== v.into ? "" : v.into); }
@@ -2202,7 +2294,7 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
     }
     // No holder fits: each was given the reason above, and the row is counted as told to no one, like whoseRows' empty set.
     if (byRole && !byRole.size) { notTold.add(sectionKeyOf(r.documentId, b)); notToldRows.push({ benefit: b.benefit, section: b.section, column: b.column, value: b.value, currency: b.currency, source: b.source }); continue; }
-    const who = l.line ? undefined : whoseRows(r.documentId, b, l.cover, covers, family, perPersonRow(r, b, l.cover), byRole, r.benefits.filter((x) => norm(x.section) === norm(b.section)).map((x) => x.column));
+    const who = l.line ? undefined : whoseRows(r.documentId, b, l.cover, covers, family, perPersonRow(r, b, l.cover), byRole ?? planColumnHolders(r, b, l.cover), r.benefits.filter((x) => norm(x.section) === norm(b.section)).map((x) => x.column));
     if (who && !who.size) { notTold.add(sectionKeyOf(r.documentId, b)); notToldRows.push({ benefit: b.benefit, section: b.section, column: b.column, value: b.value, currency: b.currency, source: b.source }); continue; }
     // A row on a person's own document is only for that document's own lives (documentLives).
     const about = livesOf.get(r.documentId) ?? null;
