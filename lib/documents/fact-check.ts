@@ -260,6 +260,18 @@ export function dailyRatePrinted(text: string, value: number) {
 // ---------------------------------------------------------------------------
 // Names, people, numbers, dates
 // ---------------------------------------------------------------------------
+/** A brand printed as one word and read as two, or the other way round: "HarbourShield" or "www.harbourlife.com" for "Harbour
+ * Shield" and "Harbour Life". The same letters in the same order, in whole words on one line; eight letters or more, so short
+ * words that happen to run together ("in come") never count. */
+function printedAsOneWord(fullText: string, value: string): boolean {
+  const words = (text: string) => plainName(text).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const wanted = words(value).join("");
+  if (wanted.length < 8 || /\d/.test(wanted)) return false;
+  return fullText.split("\n").some((line) => {
+    const row = words(line);
+    return row.some((_, from) => { let run = ""; for (let i = from; i < row.length && run.length < wanted.length; i++) run += row[i]; return run === wanted; });
+  });
+}
 /** A name (insurer, product, benefit) the document itself prints. */
 export function namePrinted(fullText: string, name: string | null | undefined) {
   const value = String(name ?? "").trim();
@@ -267,6 +279,7 @@ export function namePrinted(fullText: string, name: string | null | undefined) {
   if (looksLikeInjectedInstruction(value)) return false;
   const escaped = norm(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   if (new RegExp("(?<![a-z0-9])" + escaped + "(?![a-z0-9])").test(norm(fullText)) || nameAppears(fullText, value)) return true;
+  if (printedAsOneWord(fullText, value)) return true;
   // An abbreviation the document spells out ("PA" for "Personal Accident", "CI", "FDW").
   const words = value.split(/[^A-Za-z0-9]+/).filter(Boolean);
   if (!words.some((w) => /^[A-Z]{2,4}$/.test(w))) return false;
