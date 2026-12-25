@@ -14,7 +14,7 @@ const who = (name: string, ...family: P[]) => {
 
 check("G1 a marked name is never the profile without the mark", () => {
   for (const printed of ["John Smith Jr", "JOHN SMITH JR.", "John Smith, Jr.", "Smith Jr, John", "Mr John Smith Jnr", "John Smith Junior", "John Smith (Junior)", "John Smith Sr", "John Smith Senior", "John Smith II",
-    "John Smith III", "John Smith IV", "John Smith Jr (S****567A)", "Luis Garc\u00eda Jr", "John Smith Jr 12/03/1990"]) {
+    "John Smith III", "John Smith IV", "John Smith Jr (S****567A)", "Luis Garc\u00eda Jr", "John Smith Jr 12/03/1990", "John Smith Jr S1234567A", "John Smith Jr - Employee"]) {
     assert.equal(who(printed, "John Smith", "Ann Smith", "Luis Garc\u00eda"), null, printed);
     assert.equal(familyNameCandidates(printed, [{ id: "a", display_name: "John Smith" }]).members.length, 0, printed);
   }
@@ -31,6 +31,7 @@ check("G3 another mark is another person", () => {
   assert.equal(who("John Smith Jr", "John Smith Sr"), null);
   assert.equal(who("John Smith III", "John Smith Jr", "John Smith"), null);
   assert.equal(who("Peter Smith Jr", "John Smith Jr"), null);
+  assert.equal(who("John Smith Jr", ["John Smith Sr", "Junior"]), null, "the full name's own mark decides");
 });
 check("G4 a name with no mark is matched as before", () => {
   assert.equal(who("John Smith", "John Smith", "John Smith Jr"), "John Smith:exact");
@@ -46,6 +47,11 @@ check("G5 a given name is no mark", () => {
 });
 check("A1 an apostrophe left out is the same name", () => {
   for (const [printed, own] of [["O'Brien, Sean", "Sean OBrien"], ["SEAN O\u2019BRIEN", "Sean OBrien"], ["Sean OBrien", "Sean O'Brien"], ["O'BRIEN SEAN PATRICK", "Sean OBrien"], ["Ana Dsouza", "Ana D'Souza"]]) assert.equal(who(printed, own, "Mary Lim"), `${own}:partial`, printed);
+  // With the name they go by set, which every profile has (Test engineer: a real upload still asked).
+  for (const [printed, own, short] of [["O'Brien, Sean", "Sean OBrien", "Sean"], ["Sean O'Brien", "Sean OBrien", "Sean"], ["Sean OBrien", "Sean O'Brien", "Sean"], ["Maria D'Souza", "Maria DSouza", "Maria"]])
+    assert.equal(who(printed, [own, short], ["Sean Lim", "Sean"], ["Maria Tan", "Maria"]), `${own}:partial`, `${printed}, goes by ${short}`);
+  assert.equal(who("Sean O'Connor", ["Sean OBrien", "Sean"]), null);
+  assert.equal(who("Sean O'Brien", "Sean OBrien", ["Sean Patrick", "Sean"], "Sean Obrien"), null, "two who fit are never guessed between");
   assert.equal(who("Sean O'Brien", "Sean O'Brien", "Sean OBrien"), "Sean O'Brien:exact");
   assert.equal(who("Sean O'Brien", "Mary OBrien"), null);
   assert.equal(who("Sean O'Brien Jr", "Sean OBrien"), null);
