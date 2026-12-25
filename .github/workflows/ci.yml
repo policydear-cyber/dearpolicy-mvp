@@ -404,6 +404,8 @@ jobs:
         run: npm run documents:reference-roles-kept-test
       - name: A document type read right is kept when its title says it another way
         run: npm run documents:other-titles-test
+      - name: A renewal, receipt or change paper keeps its type when its title says it another way
+        run: npm run documents:other-payment-titles-test
       - name: A figure printed the European way is printed
         run: npm run documents:comma-decimal-test
       - name: A re-scan of a document already on file says it looks like a copy
@@ -463,6 +465,8 @@ jobs:
         run: npm run documents:docx-table-cells-test
       - name: Word pictures suite (a scanned page pasted into a Word file is read)
         run: npm run documents:docx-pictures-test
+      - name: A premium or a name printed another common way is kept
+        run: npm run documents:premium-printed-ways-test
       - name: Word files leave out deleted, moved-away, hidden and struck-through words (a cancelled amount is never read)
         run: npm run documents:docx-tracked-changes-test
       - name: A long scan saved as one image file keeps every page; an over-long one is refused whole with its reason
@@ -640,6 +644,8 @@ jobs:
 
       - name: Benefit rows - figures, detail lines and long clauses behind a control (offline)
         run: npm run benefit-table:headline-test
+      - name: Figures printed in thousands or millions are never kept as the plain amount (offline)
+        run: npm run benefit-table:in-thousands-test
 
       - name: Round 5 claims (member tier, message facts, claim interviews)
         run: npm run r5:claims-test

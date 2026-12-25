@@ -317,18 +317,21 @@ export function bySection<T extends { section: string | null }>(rows: T[]): { se
   return rest ? [...named, { section: named.length ? "Other" : "Benefits", rows: rest }] : named;
 }
 
-/** As lib/benefit-table/assemble.ts writes an amount (not imported from there: this module runs in the browser). */
+/** The dollar signs Home and Premiums write for these (lib/format/currency.ts), so one amount never reads two ways (TE2 round 170). */
+const DOLLARS: Record<string, string> = { SGD: "S$", USD: "US$", HKD: "HK$", AUD: "A$" };
+/** As lib/benefit-table/assemble.ts writes an amount, with those signs (not imported from there: this module runs in the browser). */
 export function money(n: number, currency: string | null): string {
-  return `${currency === "SGD" ? "S$" : currency ? currency + " " : "$"}${n.toLocaleString("en-US", { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 })}`;
+  return `${currency ? DOLLARS[currency] ?? currency + " " : "$"}${n.toLocaleString("en-US", { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 })}`;
 }
 
 /** What a cover card says in place of a sum it does not show, true to why: a line whose figures the page check could not
  * confirm prints a sum that is not checked (live 13 Nov: two riders said "Sum insured not printed" while the page prints
  * their sums); a premium-waiver rider prints the premium it waives, not a sum of its own; otherwise no sum is printed.
  * "[amount not checked]" is lib/documents/layout-check NOT_CHECKED, written out as this module runs in the browser. */
-export function noSumText(cover: { cover: string; notionalSum?: number | null; currency?: string | null; fallingWords?: string | null; agedWords?: string | null; ageStep?: { age: number; percent: number } | null; paidPart?: { remaining: number; currency: string | null } | null; source?: { excerpt?: string | null } | null }): string {
+export function noSumText(cover: { cover: string; notionalSum?: number | null; currency?: string | null; inThousands?: true; fallingWords?: string | null; agedWords?: string | null; ageStep?: { age: number; percent: number } | null; paidPart?: { remaining: number; currency: string | null } | null; source?: { excerpt?: string | null } | null }): string {
   const line = cover.source?.excerpt ?? "";
   if (line.includes("[amount not checked]")) return "Sum insured not checked against the page";
+  if (cover.inThousands) return "Printed in thousands or millions: see the page";
   if (cover.fallingWords && cover.notionalSum != null) return `${money(cover.notionalSum, cover.currency ?? null)} printed, but it falls over time`;
   if (cover.agedWords && cover.ageStep && cover.notionalSum != null) return `${money(cover.notionalSum, cover.currency ?? null)} printed, but it pays ${cover.ageStep.percent}% from age ${cover.ageStep.age}`;
   if (cover.paidPart && cover.notionalSum != null) return `${money(cover.notionalSum, cover.currency ?? null)} printed, but ${money(cover.paidPart.remaining, cover.paidPart.currency)} is left after a paid claim`;
