@@ -24,17 +24,17 @@ const WHEN_WORDS = /^(?:\s|(?:on|at|when|once|the|an?|your|their|his|her|you|the
 const TAIL = /^(?:\s+(?:years?(?:\s+(?:old|of\s+age))?|birthday))?(?:,?\s+(?:if|while|provided|as\s+long\s+as|unless)\s[^,;]*)?\s*\.$/i;
 /** A title above the sentence says what it is about: only these are about the policy as a whole ("Dental cover for children",
  * "Personal accident" are about one benefit, and the quote would lose that). */
-const WHOLE_TITLE = /^(?:\d+(?:\.\d+)*\.?\s*)?(?:(?:who|when|how\s+long)\b.{0,40}\b(?:cover(?:ed|age)?|insured|policy)\b.{0,20}|(?:age\s+limits?|eligib\w+|dependants?|dependents?|(?:insured\s+)?children|your\s+(?:children|dependants?)|(?:end|ending|termination|duration|term|period)\s+of\s+(?:cover(?:age)?|insurance|(?:the\s+|your\s+)?policy)|termination|general(?:\s+(?:conditions|provisions|terms))?|(?:important\s+)?notes?|important(?:\s+information)?|(?:terms(?:\s+(?:and|&)\s+conditions)?)|conditions|certificate(?:\s+of\s+insurance)?|policy\s+(?:schedule|conditions)))\s*:?$/i;
+export const WHOLE_TITLE = /^(?:\d+(?:\.\d+)*\.?\s*)?(?:(?:who|when|how\s+long)\b.{0,40}\b(?:cover(?:ed|age)?|insured|policy)\b.{0,20}|(?:age\s+limits?|eligib\w+|dependants?|dependents?|(?:insured\s+)?children|your\s+(?:children|dependants?)|(?:end|ending|termination|duration|term|period)\s+of\s+(?:cover(?:age)?|insurance|(?:the\s+|your\s+)?policy)|termination|general(?:\s+(?:conditions|provisions|terms))?|(?:important\s+)?notes?|important(?:\s+information)?|(?:terms(?:\s+(?:and|&)\s+conditions)?)|conditions|certificate(?:\s+of\s+insurance)?|policy\s+(?:schedule|conditions)))\s*:?$/i;
 /** Said of something other than cover on the whole policy, or of joining it. */
 const OTHER = /\b(?:premiums?|riders?|benefits?|waiver|sum\s+(?:assured|insured)|reduc\w*|halv\w*|entry|enrol\w*|join\w*|apply|application|except|spouse|parents?)\b/i;
 
 /** A page's sentences, a wrapped line joined to the one it continues. */
-function sentencesOf(text: string): string[] {
+export function sentencesOf(text: string): string[] {
   return text.replace(/\r/g, "").split(/\n(?=\s*(?:\p{Lu}|[•\-–*\d]))/u).flatMap((block) => block.replace(/\s+/g, " ").split(/(?<=[.;])\s+/))
     .map((s) => s.replace(/^[\s•\-–*]+/, "").trim()).filter(Boolean);
 }
 
-const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+export const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
 /** The age limits a document's pages print. `product` is the document's own stored name: printed at the top of
  * every page it says nothing about the section that runs on from the page before, so it is passed over as a title. Pure. */

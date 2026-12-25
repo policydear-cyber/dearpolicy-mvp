@@ -47,6 +47,7 @@ export type LifePolicy = {
   personEnd?: PersonEnd;
   /** The age its own document says this person's cover stops at, the sentence as printed (age-limit.ts; TE2 round 156 #5). */
   ageLimit?: string;
+  /** Its paper prints that cover stops with the job, as printed (ends-with-job.ts). */ endsWithJob?: string;
   /** With no end printed: "Lapsed on 3 Sep 2026", as its document prints (PolicyDate.lapsed). */
   lapsed?: string;
   /** When premiums stop, as printed (the latest of its covers), and the premium term in its own words when no date is. */
@@ -156,6 +157,7 @@ export function lifeStages(input: { dates: PolicyDate[]; covers: LifeCover[]; va
       endAge: end != null && !p.periodTerm ? ageOn(born, end) : null, ...(p.startsText && end != null && p.state !== "renewed" ? { startsText: p.startsText } : {}), ...(onFile && end != null && dayOf(onFile.until) != null && dayOf(onFile.until)! > end ? { renewalOnFile: { untilText: onFile.untilText } } : {}), ...(end == null && p.lifeTerm ? { lifeTerm: p.lifeTerm } : {}), ...(end == null && !p.lifeTerm && p.renewsYearly ? { renewsYearly: p.renewsYearly } : {}), ...(end == null && p.lapsed ? { lapsed: p.lapsed } : {}),
       ...(p.personEnd ? { personEnd: p.personEnd } : {}),
       ...(limitOf(p, end) ? { ageLimit: limitOf(p, end)! } : {}),
+      ...(p.endsWithJob ? { endsWithJob: p.endsWithJob } : {}),
       premiumsEnd: premiumDay != null ? at(premiumDay) : null, premiumTerm: premiumDay == null && terms.length === 1 ? terms[0] : null, ...(premiumDay == null && !terms.length && !p.severalPolicies && once(p.documentIds) ? { paidOnce: true as const } : {}),
       ...(premiumDay == null && !p.severalPolicies && p.documentIds.some((id) => input.paidUp?.has(id)) ? { paidUp: true as const } : p.premiumsForLife && premiumDay == null && !terms.length ? { premiumsForLife: true as const } : {}),
       // Else its last printed date, when the page prints it as the maturity date (TE2 round 98 #2: no "Matures" row).
@@ -163,7 +165,7 @@ export function lifeStages(input: { dates: PolicyDate[]; covers: LifeCover[]; va
   });
 
   // A policy that prints no date, term or value says nothing about any stage: named once, not in every stage.
-  const undated = (p: LifePolicy) => !p.endsOn && !p.lifeTerm && !p.renewsYearly && !p.lapsed && !p.premiumsEnd && !p.paidUp && !p.matures && !p.premiumTerm && !p.values.length && !p.payouts && p.state !== "renewed";
+  const undated = (p: LifePolicy) => !p.endsOn && !p.lifeTerm && !p.renewsYearly && !p.lapsed && !p.premiumsEnd && !p.paidUp && !p.matures && !p.premiumTerm && !p.values.length && !p.payouts && !p.endsWithJob && p.state !== "renewed";
   const policies = all.filter((p) => !undated(p));
   const noDates = all.filter(undated).map((p) => p.name);
   // The date may be on a page not on file, as Home says of the same policy (TE2 round 154 #3).

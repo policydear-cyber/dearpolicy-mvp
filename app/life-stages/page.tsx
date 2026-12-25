@@ -13,6 +13,7 @@ import { shownInsurer } from "@/lib/policies/insurer-name";
 import { listOfNames } from "@/lib/format/name-list";
 import { useCanManageHousehold, useHouseholdRole } from "@/components/household-role";
 import { UnreadUploadsLine, useUnreadUploads } from "@/components/unread-uploads";
+import { personNotRead } from "@/lib/format/home-view";
 import { readButNoDatesLine, readingDatesLine, moreBeingReadLine } from "@/lib/format/read-no-dates";
 import { datedCoverWords, timelineHow, timelineWorthDrawing } from "@/lib/policies/timeline-shown";
 
@@ -22,7 +23,7 @@ import { datedCoverWords, timelineHow, timelineWorthDrawing } from "@/lib/polici
  * one. Nothing is added up or worked out. Members may view it. */
 /** A coming maturity printed only on the insurer's notice (lib/policies/maturity-notice.ts): its date and its own payout lines. */
 type Maturing = { name: string | null; insurer: string | null; on: string; onText: string; payout: string[] };
-type Payload = LifeStages & { member: { id: string; name: string | null } | null; maturing?: Maturing[]; babyAge?: string; onFile?: number; reading?: number; saidDied?: boolean; error?: string };
+type Payload = LifeStages & { member: { id: string; name: string | null } | null; maturing?: Maturing[]; babyAge?: string; onFile?: number; notRead?: { count: number; failed: number; locked: number }; reading?: number; saidDied?: boolean; error?: string };
 
 const DAY = 86_400_000;
 const dayMs = (iso: string) => Date.parse(`${iso}T00:00:00Z`);
@@ -82,6 +83,8 @@ function Body({ data }: { data: Payload }) {
   const missingPages = (data.noDatesPart ?? []).map((x) => ` ${onlyPagesOnFile(x, noDates.length > 1 ? x.name : undefined).replace(/^o/, "O")}.`).join("");
   const nothingOnFile = !policies.length && !noDates.length && !renewalDue.length && !notRenewed.length && !(data.ended ?? []).length && !maturing.length;
   const role = useHouseholdRole();
+  // A document of this person's is on file and could not be read: said as Home says it, never "No policies on file" (TE2 round 172 #2).
+  const notRead = data.notRead ? personNotRead(data.member?.name ?? "This person", data.notRead.count, data.notRead.failed, data.notRead.locked, role !== "member", true) : null;
   const unread = useUnreadUploads(role !== null && nothingOnFile, { noneRead: true });
   return <>
     {/* A one-off cover (a single trip) is asked "Ended?", as on Home, never "Renewed?" (TE2 round 101 #3). */}
@@ -109,7 +112,7 @@ function Body({ data }: { data: Payload }) {
         {!!m.payout.length && <ul className="muted">{m.payout.map((line) => <li key={line}>&ldquo;{line}&rdquo;</li>)}</ul>}
       </li>)}</ul>
     </section>}
-    {!policies.length ? maturing.length ? null : <section className="section"><div className="empty-card">{noDates.length ? <>No end, premium or maturity date was found in {listOfNames(noDates)}.{missingPages}</> : data.reading ? <span data-testid="life-still-reading">{namedAbove ? moreBeingReadLine(data.member!.name ?? "this person", data.reading) : readingDatesLine(data.member!.name ?? "This person", data.reading)}</span> : namedAbove ? <>No other policies to show for {data.member!.name ?? "this person"}.</> : data.onFile ? <span data-testid="life-read-no-dates">{readButNoDatesLine(data.member!.name ?? "This person", data.onFile)}</span> : unread ? <UnreadUploadsLine count={unread} member={role === "member"}/> : role === null || unread === undefined ? <>No policies on file for {data.member!.name ?? "this person"} yet.</> : role === "member" ? <>No policies on file for {data.member!.name ?? "this person"} yet. The household owner can upload a policy schedule, and its dates show here.</> : <>No policies on file for {data.member!.name ?? "this person"} yet. <Link href="/policies">Upload a policy schedule</Link> to see its dates here.</>}</div></section> : <>
+    {!policies.length ? maturing.length ? null : <section className="section"><div className="empty-card">{noDates.length ? <>No end, premium or maturity date was found in {listOfNames(noDates)}.{missingPages}</> : data.reading ? <span data-testid="life-still-reading">{namedAbove ? moreBeingReadLine(data.member!.name ?? "this person", data.reading) : readingDatesLine(data.member!.name ?? "This person", data.reading)}</span> : namedAbove ? <>No other policies to show for {data.member!.name ?? "this person"}.</> : data.onFile ? <span data-testid="life-read-no-dates">{readButNoDatesLine(data.member!.name ?? "This person", data.onFile)}</span> : notRead ? <span data-testid="life-not-read">{notRead.title} {notRead.step || (role === "member" ? "The household owner can see what to do on Documents." : "Documents shows what to do.")} <Link className="text-link" href="/policies">Open Documents</Link></span> : unread ? <UnreadUploadsLine count={unread} member={role === "member"}/> : role === null || unread === undefined ? <>No policies on file for {data.member!.name ?? "this person"} yet.</> : role === "member" ? <>No policies on file for {data.member!.name ?? "this person"} yet. The household owner can upload a policy schedule, and its dates show here.</> : <>No policies on file for {data.member!.name ?? "this person"} yet. <Link href="/policies">Upload a policy schedule</Link> to see its dates here.</>}</div></section> : <>
       {data.saidDied ? null : <>
       {/* Bars that all end within two years are slivers on a ten-year scale; the cards below give each date (TE2 round 81 #2). */}
       {(!anyDate || timelineWorthDrawing(policies, Date.now())) && <section className="section life-section" aria-labelledby="life-timeline-title">
@@ -201,6 +204,7 @@ function PolicyCard({ p }: { p: LifePolicy }) {
     {p.personEnd && <p data-testid="life-person-end">{personEndLine(p.personEnd, p.endsOn)}</p>}
     {/* Where this person's cover stops by age, in the document's own words (TE2 round 156 #5). */}
     {p.ageLimit && <p data-testid="life-age-limit">Also printed: &ldquo;{p.ageLimit}&rdquo;</p>}
+    {p.endsWithJob && <p data-testid="life-job-end">Also printed: &ldquo;{p.endsWithJob}&rdquo;</p>}
     {/* Cash printed as paid before maturity (TE2 round 169 #2): the schedule's own lines. */}
     {p.payouts?.length === 1 && <p data-testid="life-payouts">Also printed: &ldquo;{p.payouts[0]}&rdquo;</p>}
     {(p.payouts?.length ?? 0) > 1 && <div data-testid="life-payouts"><p>Also printed:</p><ul className="muted">{p.payouts!.map((line) => <li key={line}>&ldquo;{line}&rdquo;</li>)}</ul></div>}

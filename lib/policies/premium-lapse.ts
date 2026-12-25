@@ -1,0 +1,28 @@
+import { lapseWarningLine } from "@/lib/policies/lapse-notice-line";
+import { lapseWarningsFor, lapseWarningTitle, maybeSameInsurer, type LapseWarningDoc } from "@/lib/policies/lapse-warning";
+import { normalizedIdentifier } from "@/lib/policies/document-name";
+
+type Item = { policy_number?: string | null; insurer?: string | null };
+type Holder = { id: string; premiums: { items: readonly Item[] } };
+
+/** Whose block on Premiums says each warning: a notice reaches everyone on its policy, so it is said once, with the person
+ * the policy's premium is counted for, else the first it reached. The same notice uploaded twice is one line. Pure. */
+export function placeLapses(people: readonly Holder[], found: readonly (readonly LapseWarningDoc[])[]): string[][] {
+  const pays = (p: Holder, w: LapseWarningDoc) => { const n = normalizedIdentifier(w.policy_number); return !!n && n.length >= 5 && p.premiums.items.some((i) => normalizedIdentifier(i.policy_number) === n && maybeSameInsurer(i.insurer, w.insurer)); };
+  const out = people.map(() => new Set<string>());
+  for (const w of new Map(found.flat().map((x) => [x.id, x])).values()) {
+    const reached = people.flatMap((_, i) => (found[i].some((x) => x.id === w.id) ? [i] : []));
+    const at = reached.find((i) => pays(people[i], w)) ?? reached[0];
+    // Their own copy of the warning: it carries the name their policy is on file under (Critic).
+    const own = found[at].find((x) => x.id === w.id)!;
+    out[at].add(lapseWarningLine(lapseWarningTitle(own), own.lapsesOn));
+  }
+  return out.map((s) => [...s]);
+}
+
+/** Premiums says what Home says of a premium not received: someone who opens Premiums to pay it saw only the monthly figure
+ * (TE2 round 174 #2). The same warnings as Home's (lapse-warning.ts), never an amount. */
+export async function withPremiumLapses<P extends Holder>(accountId: string, people: P[], today: number): Promise<(P & { lapses?: string[] })[]> {
+  const placed = placeLapses(people, await Promise.all(people.map((p) => lapseWarningsFor(accountId, p.id, today).catch(() => []))));
+  return people.map((p, i) => (placed[i].length ? { ...p, lapses: placed[i] } : p));
+}

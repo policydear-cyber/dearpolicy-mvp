@@ -14,7 +14,7 @@ import { maturityDay } from "@/lib/policies/printed-ended";
  * other line of the letter must be understood: a letterhead row, the claim, one of a few ordinary sentences, or a sign-off.
  * Anything else ("This applies to the hospital part only.", "Premium holiday", "Draft") and nothing is ended.
  */
-export type EarlyPolicyEnd = { /** The insurer's own sentence. */ sentence: string; /** The day, as printed. */ on: string; /** That day (a day count). */ day: number; /** The letter says it was cancelled, not that it ran out or paid. */ cancelled?: true };
+export type EarlyPolicyEnd = { /** The insurer's own sentence. */ sentence: string; /** The letter's own line for the day ("Date of cancellation: 30/11/2026"), when the sentence doesn't print it. */ dayLine?: string; /** The day, as printed. */ on: string; /** That day (a day count). */ day: number; /** The letter says it was cancelled, not that it ran out or paid. */ cancelled?: true };
 /** What the letter is on file as: its policy number, and names that may stand alone on a line. */
 export type EndLetter = { number: string | null; insurer?: string | null; /** The policy's own names, never the letter's: a rider's letter carries its base policy's number. */ products?: readonly string[]; people?: readonly string[] };
 
@@ -126,7 +126,7 @@ export function printedEarlyEnd(pages: { text: string }[], letter: EndLetter): E
     return !NOT_A_LETTERHEAD.test(m[2]); };
   const greeting = lines.findIndex((l) => /^dear\b/i.test(l));
   const alone = [letter.insurer, ...products, ...(letter.people ?? [])].filter((n): n is string => !!n?.trim()).map((n) => new RegExp(`^${TITLE}${escaped(n)}$`, "iu"));
-  const ends: string[] = [], dated: string[] = [], rowDays: string[] = [], paid: string[] = [];
+  const ends: string[] = [], dated: string[] = [], rowDays: string[] = [], rowLines: string[] = [], paid: string[] = [];
   let claim = false, cancelled = false, signed = -1;
   for (let i = 0; i < lines.length; i++) {
     let used = 0;
@@ -141,7 +141,7 @@ export function printedEarlyEnd(pages: { text: string }[], letter: EndLetter): E
     }
     if (used) { i += used - 1; continue; }
     const l = lines[i], row = CANCEL_ROW.exec(l);
-    if (row) { rowDays.push(row[1]); continue; }
+    if (row) { rowDays.push(row[1]); rowLines.push(l); continue; }
     if (SIGN_OFF.test(l)) { signed = i; continue; }
     if (/^dear\s+[^:;]{2,60}[,:]?$/iu.test(l) || (ROW.test(l) && rowHolds(l)) || alone.some((re) => re.test(l))) continue;
     // A name and a title after the sign-off.
@@ -157,7 +157,8 @@ export function printedEarlyEnd(pages: { text: string }[], letter: EndLetter): E
   dated.push(...rowDays);
   const on = dated.length ? dated : claim ? paid : [], days = new Set(on.map(day));
   if (!ends.length || days.size !== 1 || day(on[0]) == null) return null;
-  return { sentence: ends.find((s) => s.includes(on[0])) ?? ends[0], on: on[0], day: day(on[0])!, ...(cancelled ? { cancelled: true as const } : {}) };
+  const said = ends.find((s) => s.includes(on[0]));
+  return { sentence: said ?? ends[0], ...(!said && rowLines.length ? { dayLine: rowLines[0] } : {}), on: on[0], day: day(on[0])!, ...(cancelled ? { cancelled: true as const } : {}) };
 }
 
 /** The letter's own printed date (a "Date:" row, or a date alone on a line near its top), as a day count, or null. */

@@ -374,6 +374,8 @@ jobs:
         run: npm run policies:age-limit-test
       - name: Life stages quotes payouts printed before maturity; a baby's Home quotes the letter about them
         run: npm run policies:payouts-and-baby-letter-test
+      - name: Cover through work says it stops with the job and asks for no receipt; an unread document is said on Life stages
+        run: npm run policies:work-cover-test
       - name: A takaful certificate is a personal certificate
         run: npm run documents:takaful-labels-test
       - name: A personal document that fails one personal kind keeps the other when its wording supports it

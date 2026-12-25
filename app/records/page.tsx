@@ -22,7 +22,7 @@ import { noteParts, partsWithoutTotal } from "@/lib/format/premium-note";
 import { ownedForOthersLines, sharedElsewhereHeadline, sharedWith, sharedWithLine } from "@/lib/policies/shared-premium-lines";
 
 type RecordRow = { id: string; family_member_name: string | null; covered_names?: string | null; insurer: string | null; product_name: string | null; policy_number: string | null; amount: string; currency: string; frequency: string | null; payment_date: string | null; period_start: string | null; starts_on?: string | null; notes: string | null };
-type Person = { id: string; display_name: string; relationship: string; premiums: CountedPremiums; notRead?: { count: number; locked: number }; read?: number; applications?: number };
+type Person = { id: string; display_name: string; relationship: string; premiums: CountedPremiums; notRead?: { count: number; locked: number }; read?: number; applications?: number; lapses?: string[] };
 
 // A premium is shown in its record's currency only when the record states one; premiums in two currencies are never added.
 // A row's figures in one style: "S$250/mo · S$3,000 / year", never "S$250.00/mo · S$3,000" (TE2 round 132 #3).
@@ -94,16 +94,20 @@ function PersonPremiums({ person, step, people, unownedLocked }: { person: Perso
   // Their only papers that could print a premium are applications whose cover has not started: said once, no upload ask (TE2 round 121 #3).
   const applicationOnly=asksToUpload(p)&&!!person.applications&&!person.notRead?.count&&!p.reading;
   const uploadRow=asksToUpload(p)&&!applicationOnly?(p.reading?<div className="empty-row" data-testid="premium-still-reading">{readingPremiumLine(person.display_name,p.reading)}</div>:lockedUnowned?<div className="empty-row" data-testid="premium-locked-unowned">{lockedUnowned.text} {lockedUnowned.step}{step==="owner"?<> <Link href="/policies" className="text-link">Open Documents</Link></>:null}</div>:waitsForPassword?<div className="empty-row" data-testid="premium-needs-password">{waitsForPassword.title} {waitsForPassword.step}</div>:<div className="empty-row" data-testid="no-premium-on-file">{step==="owner"?<>Upload a policy schedule, renewal notice or receipt on <Link href="/policies" className="text-link">Documents</Link>.</>:<>The household owner can upload a policy schedule, renewal notice or receipt.</>}</div>):null;
+  // A premium not received, with the day the policy ends without it, as Home says it (TE2 round 174 #2).
+  const lapses=person.lapses?.map(line=><p className="note premium-cost-line" data-testid="premium-lapses" key={line}>{line}</p>);
   // Nothing of their own on file at all, but a premium under someone else prints them as its policy owner or payer: that
   // is said, in place of "No premium found yet. Upload a policy schedule…" (TE2 round 147 #2).
   const owned=mayBeLockedUnowned(person)&&!lockedUnowned&&!p.reading&&!person.applications?ownedForOthersLines(person,people):[];
   if(owned.length) return <section className="section premium-breakdown-panel">
     <div className="section-heading"><div><h2>{person.display_name}</h2>
+      {lapses}
       {owned.map(line=><p className="note premium-cost-line" data-testid="premium-owned-for-others" key={line}>{line}</p>)}</div></div>
   </section>;
   return <section className="section premium-breakdown-panel">
     <div className="section-heading"><div><h2>{person.display_name}</h2>
       {/* Premiums left out with a reason get no line here: "Not counted in the total" right below says it (TE2 round 44 #4). */}
+      {lapses}
       {laterOnly&&<p className="note premium-cost-line" data-testid="premium-later-only">{laterPremiumOnlyLine(person.display_name)}</p>}
       {!p.totals.length&&!leftOutOnly&&<p className="note premium-cost-line">{p.items.length?"These premiums are not added up: none of them says which currency it is in.":sharedHeadline?sharedElsewhereHeadline(person.display_name,p.countedElsewhere!,p.missing.length>0||p.oneOff.length>0):p.oneOff.length?"No monthly or yearly total: "+(p.oneOff.length===1?"the premium below is":"the premiums below are")+" paid once.":p.employerPaidLine?p.employerPaidLine:applicationOnly?applicationPremiumLine(person.display_name,person.applications!):person.read&&asksToUpload(p)&&!p.reading?noPremiumInDocumentsLine(person.display_name,person.read):"No premium found yet."}</p>}</div></div>
     {p.totals.length>0&&<PersonTotal p={p} money={money}/>}

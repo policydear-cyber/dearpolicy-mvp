@@ -4,6 +4,7 @@
  * PostgreSQL; no model call.
  *   DEARPOLICY_DISPOSABLE_DB=1 DATABASE_URL=postgres://... npm run policies:paid-out-policy-test */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
 import { printedEarlyEnd } from "@/lib/policies/early-policy-end";
@@ -61,7 +62,8 @@ async function main() {
     await test(`cancelled: ${text}`, () => { const e = end(text); assert.equal(e?.on, "30/11/2026"); assert.equal(e?.cancelled, true); assert.match(e!.sentence, /30\/11\/2026/); });
   for (const [text, by] of [["Your policy is cancelled from 30/11/2026.", 1], ["Your policy OL-88203 is cancelled at your request with effect from 30/11/2026.", 1], ["We have cancelled your policy at your request.\nCancellation date: 30/11/2026", 0],
     ["Date of cancellation: 30/11/2026\nWe confirm the cancellation of your policy OL-88203.", 0], ["We have processed your cancellation request.\nYour policy is cancelled from 30/11/2026.", 1]] as const)
-    await test(`cancelled, more wordings: ${text}`, () => { const e = end(text); assert.equal(e?.on, "30/11/2026"); assert.equal(e?.cancelled, true); if (by) assert.match(e!.sentence, /30\/11\/2026/); });
+    await test(`cancelled, more wordings: ${text}`, () => { const e = end(text); assert.equal(e?.on, "30/11/2026"); assert.equal(e?.cancelled, true); if (by) { assert.match(e!.sentence, /30\/11\/2026/); assert.equal(e!.dayLine, undefined); } else assert.match(e!.dayLine!, /^(?:Cancellation date|Date of cancellation): 30\/11\/2026$/); });
+  await test("Policy dates quotes the letter's day line with its sentence (TE2 round 170 #2)", () => assert.match(readFileSync("lib/policies/policy-dates-load.ts", "utf8"), /sentences: \[end\.sentence, \.\.\.\(end\.dayLine \? \[end\.dayLine\] : \[\]\)\]/));
   for (const text of ["Cancellation date: 30/11/2026", "Your policy is cancelled.", "Your policy is cancelled from 30/11/2026 unless you pay.", "Your policy is cancelled if you do not pay by 30/11/2026.", "We have processed your cancellation request.", "We have cancelled your policy from 30/11/2026.\nCancellation date: 31/12/2026",
     "Your policy ended on 30/11/2026.\nCancellation date: 30/11/2026", "Your travel policy is cancelled from 30/11/2026.", "Your rider is cancelled from 30/11/2026."]) await test(`not cancelled: ${text}`, () => assert.equal(end(text), null));
   await test("an end that isn't a cancellation is not called one", () => assert.equal(end(`Your policy ended on 10/12/2026.\n${REFUND}`)?.cancelled, undefined));
