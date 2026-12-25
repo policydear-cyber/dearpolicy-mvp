@@ -20,6 +20,8 @@ export type CountedPremiums = { monthly: number | null; annual: number | null; c
   totals: { currency: string; monthly: number; annual: number }[]; items: CountedPremium[];
   /** Premiums the record says are paid once (a single trip): listed with their source, never in the monthly or yearly cost. */
   oneOff: CountedPremium[];
+  /** Left out of the totals and named with their figure in `note`. */
+  shortPeriod?: PremiumItem[]; unclear?: PremiumItem[];
   cashAnnual: number | null; medisaveAnnual: number | null; missing: string[];
   /** This person's policies whose premium is on file under another family member (counted in that person's total). */
   countedElsewhere: { name: string; owner: string }[]; complete: boolean; note: string | null;
@@ -94,6 +96,8 @@ export async function countedPremiums(accountId: string, member: ClaimPerson, ta
   return { ...(summary.reading ? { reading: summary.reading } : {}), monthly: one?.monthly ?? (none ? 0 : null), annual: one?.annual ?? (none ? 0 : null), currency: one?.currency ?? null, totals: list, items, oneOff: summary.oneOff.map((i) => ({ ...withPayer(i), source: premiumSourceKind(i) })),
     ...(summary.laterOnly ? { laterOnly: true as const } : {}),
     ...(summary.upcoming?.length ? { upcoming: summary.upcoming.map((i) => ({ ...i, source: premiumSourceKind(i) })) } : {}),
+    // The figures its note prints, so the page's block shares their style.
+    ...(summary.shortPeriod.length ? { shortPeriod: summary.shortPeriod } : {}), ...(summary.unclear.length ? { unclear: summary.unclear } : {}),
     ...(summary.recordCurrencies ? { recordCurrencies: summary.recordCurrencies } : {}),
     cashAnnual: summary.cashAnnual, medisaveAnnual: summary.medisaveAnnual, missing: summary.missing, countedElsewhere: summary.countedElsewhere ?? [], ...(summary.elsewhereNote ? { elsewhereNote: summary.elsewhereNote } : {}), complete: summary.complete && !unstated.length,
     ...(summary.paidByOthersLine ? { paidByOthersLine: summary.paidByOthersLine } : {}),

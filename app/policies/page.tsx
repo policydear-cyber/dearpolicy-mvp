@@ -34,7 +34,7 @@ import { coversPlanPrompt } from "@/lib/policies/plan-choice";
 import { documentCardTitle, sameName, shownMatchedName } from "@/lib/policies/document-name";
 import { PRODUCT_INFO, authorityLabel, coverageSavedNotice, cardKindLabel, documentFilter, documentRoleLabel, plainAuthority, readAsPolicyDocument } from "@/lib/policies/document-filter";
 import { uploadOverrideLine } from "@/lib/policies/upload-override";
-import { offersOneTapApply, uploadedFor } from "@/lib/policies/uploaded-for";
+import { offersOneTapApply, uploadedFor, uploadedForName } from "@/lib/policies/uploaded-for";
 import { namedAsFor } from "@/lib/policies/named-as-for";
 import { PolicyFolders } from "@/components/policy-folders";
 import { cardFolderNames, type FolderView } from "@/lib/policies/folder-view";
@@ -769,6 +769,9 @@ export default function PoliciesPage() {
           {/* When the names printed in it are exactly the people it is for, the "Named in it" line below says "For" with its
               Change, so the same name is not shown twice (declutter, DC 15 Dec). */}
           {!processing && policy.personal_coverage_confirmed && !!personalLinks.length && !namedAsFor(policy, family, personalLinks.map((p) => p.name)) && <p className="document-for"><b>For</b> {personalLinks.map((p) => p.name).join(", ")}</p>}
+          {/* A document that could not be read has no name of its own: two locked PDFs read "Document" twice, so each says whom it
+              was uploaded for, as Home does (TE2 round 152 #1). Only the upload's own choice, and only while linked to nobody. */}
+          {!processing && policy.processing_status === "failed" && uploadedForName(policy, family) && <p className="document-for" data-testid="document-uploaded-for"><b>Uploaded for</b> {uploadedForName(policy, family)}</p>}
           {/* Two schedules of one renewed policy share a title, insurer and number: the earlier one says it was replaced (TE2 round 30). */}
           {!processing && policy.replaced_by_later && <p className="document-for" data-testid="document-replaced"><b>Replaced</b> by a later schedule of this policy</p>}
           {!!folderNames[policy.id]?.length && <p className="document-for" data-testid="document-in-policy"><b>In</b> {folderNames[policy.id].join(", ")}</p>}
