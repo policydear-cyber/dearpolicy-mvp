@@ -27,6 +27,12 @@ async function main() {
     assert.equal(says("We are sorry for the loss of Omar.", "Omar"), false, "one word is not enough to be sure who");
     assert.equal(saysDied([{ text: "Anything." }], null), false);
   });
+  await test("a living person named beside a death, an error, a question or a rule is never said to have died (Critic)", () => {
+    for (const s of ["Policy owner: Omar Haddad\nDied on: 12/11/2026", "Nadia Haddad, joint owner with Omar Haddad, died on 12/11/2026.", "Your mother, survived by Omar Haddad, died on 12/11/2026.", "The insured, whose policy is owned by Omar Haddad, died on 12/11/2026.",
+      "The son of Mr and Mrs Omar Haddad died on 12/11/2026.", "The wife of insured Omar Haddad died on 12/11/2026.", "We were told in error that Omar Haddad has died.", "We apologise for our letter saying Omar Haddad had died.", "Please confirm that Omar Haddad has died.",
+      "No claim for the death of Omar Haddad has been made.", "A claim on the death of Omar Haddad pays S$100,000.", "Benefits stop after Omar Haddad has died.", "We are sorry for the loss of Omar Haddad, Jr.", "We are sorry for the loss of Omar Haddad baggage."]) assert.equal(says(s), false, s);
+    for (const s of ["Omar Haddad (NRIC S1234567A) died on 12/11/2026.", "Name of deceased: Omar Haddad", "Omar Haddad (deceased)", "Following the death of Omar Haddad on 12/11/2026, we have reviewed the policy.", "Omar Haddad, the life assured, died on 12/11/2026."]) assert.equal(says(s), true, s);
+  });
   await test("the pages: no gaps, no ages or stages, and only questions a family still asks", () => {
     const home = readFileSync("app/page.tsx", "utf8"), life = readFileSync("app/life-stages/page.tsx", "utf8"), route = readFileSync("app/api/policies/life-stages/route.ts", "utf8");
     assert.equal((home.match(/saidDied=\{data\?\.saidDied===true\}/g) ?? []).length, 2, "the gaps and the ask box");
@@ -61,6 +67,10 @@ async function main() {
         await doc("insurer_letter", "We are sorry for the loss of Omar Haddad, who died on 12/11/2026.", [omar, nadia]);
         assert.equal(await personSaidDied(account, omar, "Omar Haddad"), true);
         assert.equal(await personSaidDied(account, nadia, "Nadia Haddad"), false);
+        const other = await person("Omar  HADDAD", "child");
+        assert.equal(await personSaidDied(account, omar, "Omar Haddad"), false, "two people of one name: which one is not known");
+        await query("DELETE FROM family_members WHERE id=$1", [other]);
+        assert.equal(await personSaidDied(account, omar, "Omar Haddad"), true);
       });
     } finally { await query("DELETE FROM accounts WHERE id=$1", [account]); }
   }
