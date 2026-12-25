@@ -33,10 +33,10 @@ async function main() {
     await test("no waiver: " + body, () => assert.equal(premiumWaiverOf([{ page: 1, text: HEAD + body }]), null));
   const terms = (body: string, of = premiumPauseOf) => of([{ page: 1, text: `${HEAD}Policy number: KW-1\n${body}\nYours sincerely\nClaims Department` }])?.sentence;
   const PAUSE1 = "Your premiums are paused from 01/11/2026 to 30/04/2027.";
-  for (const more of ["You will not be covered during this time.", "Your cover is also suspended during this time.", "You must repay the missed premiums by 31/05/2027.", "The pause will end early if you claim.", "Note: you will have no cover until then."])
+  for (const more of ["You will not be covered during this time.", "Your cover is also suspended during this time.", "You must repay the missed premiums by 31/05/2027.", "The pause will end early if you claim.", "Note: you will have no cover until then.", "This applies to the hospital rider only.", "We will collect S$20.00 a month instead.", "Your plan stops until then.", "This covers the critical illness rider only.", "This stops when you return to work.", "You must tell us when you return to work."])
     await test("quoted with the pause: " + more, () => { assert.equal(terms(`${PAUSE1}\n${more}`), `${PAUSE1} ${more}`); assert.equal(terms(`${WAIVED} ${more}`, premiumWaiverOf), `${WAIVED} ${more}`); });
   await test("a pause sent in error is not quoted", () => assert.equal(terms(`${PAUSE1}\nThis letter was sent in error.`), undefined));
-  await test("a row, a sign-off or a line about something else is not quoted with it", () => assert.equal(terms(`${PAUSE1}\nPremium: S$84.00 per month\nThank you for being with us.`), PAUSE1));
+  await test("a courtesy and the sign-off are not quoted; a longer letter is not quoted at all", () => { assert.equal(terms(`${PAUSE1}\nThank you for being with us.`), PAUSE1); assert.equal(terms([PAUSE1, ..."abcde"].join("\nWe say more here ") + "."), undefined); });
   const PAUSE = "As you asked, your premiums are paused from 01/11/2026 to 30/04/2027.";
   for (const body of [PAUSE + "\nYour cover continues during this time.\nYour next premium of S$52.00 is due on 01/05/2027.", "Your premium holiday runs from 1 November 2026 until 30 April 2027.", "We have approved your premium holiday from 01/11/2026 to 30/04/2027."])
     await test(body, () => { assert.ok(premiumPauseOf([{ page: 1, text: HEAD + body }])); assert.equal(of(body), null); });
@@ -96,6 +96,8 @@ async function main() {
     await test("a waiver is quoted until a later letter speaks of the premium", async () => {
       assert.equal(await said([dated(WAIVED, "15/10/2026")]), `The insurer’s letter of 15 Oct 2026 says: “${WAIVED}”`);
       assert.equal(await said([dated(WAIVED, "15/10/2026"), dated("Your premiums will start again on 01/01/2027.", "20/12/2026")]), undefined);
+      for (const later of ["The waiver has ended.", "Your claim has been declined, so the waiver no longer applies.", "We will collect S$75.00 a month again from 01/12/2026.", "Please start paying again from 01/12/2026."]) assert.equal(await said([dated(WAIVED, "15/10/2026"), dated(later, "20/12/2026")]), undefined, later);
+      assert.ok(await said([dated(WAIVED, "15/10/2026"), dated("We have moved to a new office.", "20/12/2026")]));
     });
     await test("a pause in premiums is quoted until it ends, beside a new premium; a later letter ends it", async () => {
       const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10).split("-").reverse().join("/");
