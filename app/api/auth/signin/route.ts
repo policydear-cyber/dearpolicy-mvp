@@ -86,7 +86,13 @@ export async function POST(request: Request) {
   } catch (e) {
     // Invite-only sign-up (lib/auth/signup-gate.ts): an account with no household gets no session unless it is invited
     // and its address is proven. An invited person is emailed a link that proves it (app/api/auth/callback).
-    if (!(e instanceof SignupClosedError)) throw e;
+    if (!(e instanceof SignupClosedError)) {
+      // The page's script says "Please try again" by itself; a form sent before it loaded would land on a bare error page.
+      if (!nativeForm) throw e;
+      console.error("[auth] signed in, but the household could not be opened", e);
+      await supabase.auth.signOut({ scope: "local" }).catch(() => {});
+      return backToLogin("try_again");
+    }
     await supabase.auth.signOut().catch(() => {});
     if (e.reason === "unproven") {
       const origin = new URL(request.url).origin;

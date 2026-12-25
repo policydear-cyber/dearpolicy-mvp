@@ -16,6 +16,7 @@ const LINK_ERRORS: Record<string, string> = {
   invalid_or_expired_link: "That link has expired or has already been used. Sign in below with your email and password. If your email still needs confirming, we’ll send you a new link.",
   invalid_credentials: "Incorrect email or password.",
   missing_credentials: "Enter your email and password.",
+  try_again: "We couldn’t finish signing you in just now. Wait a moment, then sign in below.",
   confirm_email_failed: "We couldn’t email your confirmation link just now. Please try again in a few minutes.",
   other_browser: "That link opened in a different browser from the one you used here, so it could not sign you in. Sign in again in the browser you signed up in, and open the new link we email you there.",
   different_account: "That link was for a different account, so we signed you out. Sign in to the account you want to use.",
