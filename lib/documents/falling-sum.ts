@@ -14,9 +14,11 @@ const FALLS = String.raw`(?:(?:will|shall)\s+)?(?:gradually\s+)?(?:falls?|reduce
 const BY = String.raw`(?:\s+by\s+(?:an?\s+equal\s+amount|equal\s+amounts|(?:[A-Z]{0,3}\p{Sc}|[A-Z]{2,3}\s)?\s?\d[\d,.]*\s?%?)(?:\s+of\s+the\s+(?:original|initial|starting)\s+(?:sum\s+(?:insured|assured)|amount))?)?`;
 const WHEN = String.raw`(?:(?:(?:on|at)\s+)?(?:each|every)\s+(?:policy\s+)?(?:year|month|anniversary)|per\s+(?:year|annum|month)|yearly|annually|monthly|over\s+(?:the|its|your)\s+(?:(?:policy|loan|mortgage|cover(?:age)?)\s+)?term|over\s+time|(?:in\s+line\s+)?with\s+(?:the|your)\s+(?:outstanding\s+)?(?:home\s+)?(?:loan|mortgage)(?:\s+balance)?)`;
 const TAIL = String.raw`(?:\s+(?:${WHEN}|as\s+(?:shown|set\s+out|listed|stated)(?:\s+(?:below|above|overleaf|in\s+the\s+(?:table|schedule)(?:\s+(?:below|above|overleaf))?))?|(?:over|during|throughout|until\s+the\s+end\s+of)\s+(?:the|its|your)\s+(?:(?:policy|loan|cover(?:age)?)\s+)?term|(?:down\s+)?to\s+(?:zero|nil)(?:\s+(?:at|by)\s+the\s+end\s+of\s+(?:the|its|your)\s+(?:(?:policy|loan)\s+)?term)?))*`;
-const SENTENCE = new RegExp(String.raw`(?<=^|[.;:]\s+|\n[ \t]*)${SUBJECT}\s+${FALLS}${BY}\s+${WHEN}${TAIL}(?=\s*(?:[.;]|$)|[ \t]*\n(?!\s*(?:\p{Ll}|\()))`.replace(/\\s\+/g, String.raw`\s+`), "giu");
+const SENTENCE = new RegExp(String.raw`(?<=^|[.;:]\s+|\n[ \t]*)${SUBJECT}\s+${FALLS}${BY}\s+${WHEN}${TAIL}(?=\s*(?:[.;]|$)|[ \t]*\n(?!\s*\())`.replace(/\\s\+/g, String.raw`\s+`), "giu");
 /** The line before runs on into the sentence ("If you claim early,", "The rider's"): the match is then only part of one. */
 const RUNS_ON = /(?:,|\b(?:if|when|where|unless|until|once|after|before|and|or|the|of|that|which|to|for|with|rider(?:['’]s)?|not))\s*$/iu;
+/** The next line goes on with this one: in lower case, or with a word that limits it. */
+const GOES_ON = /^[ \t]*\n\s*(?:\p{Ll}|(?:From|If|After|Until|Unless|When|Where|Only|Once|Subject|Starting|Beginning|Provided|Except|But)\b|(?:FROM|IF|AFTER|UNTIL|UNLESS|WHEN|ONLY|EXCEPT)\b)/u;
 /** The figure's own line says it is the starting sum: "Death benefit at the start: S$400,000", "Initial sum assured". A
  * plain "Sum insured: S$240,000" may be this year's own, as a schedule issued each year prints it (Critic on #1469). */
 const AT_START = /\b(?:at\s+(?:the\s+)?(?:start|outset|beginning|inception|commencement|policy\s+start)|(?:initial|original|starting|opening|first[\s-]year)\s+(?:death\s+benefit|(?:basic\s+)?sum|cover(?:age)?|benefit|amount|loan\s+cover))\b/iu;
@@ -35,7 +37,9 @@ const NOT_DEATH = /\b(?:critical|illness|disease|cancer|accident\w*|disab\w*|tpd
 function fallingSentence(page: string): { words: string; death: boolean } | null {
   for (const m of page.matchAll(SENTENCE)) {
     const before = page.slice(0, m.index).replace(/\s+$/u, "").split("\n").at(-1) ?? "";
-    if (RUNS_ON.test(before)) continue;
+    // The sentence goes on in lower case on the next line. Tested apart: under the "i" flag \p{Ll} takes capitals too, so any
+    // next line hid a sentence printed with no full stop (TE2 round 166 #1).
+    if (RUNS_ON.test(before) || GOES_ON.test(page.slice(m.index + m[0].length))) continue;
     return { words: m[0].replace(/\s+/gu, " ").trim() + ".", death: !!m.groups?.death };
   }
   return null;
