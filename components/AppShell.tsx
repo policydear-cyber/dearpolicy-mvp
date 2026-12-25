@@ -4,7 +4,7 @@ import { SignedOutNotice } from "@/components/signed-out-notice";
 import { NO_CONNECTION_MESSAGE, send } from "@/components/customer-fetch";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { HouseholdCurrencyPrompt } from "@/components/household-currency-prompt";
 import { clearHouseholdDeviceMemory } from "@/components/device-memory";
 import { Icon, type IconName } from "@/components/icons";
@@ -60,28 +60,42 @@ const NO_NAV_PATHS = new Set(["/household/deleted", "/privacy", "/terms"]);
  * button used to stay busy for good and the page said nothing, so someone handing a shared phone back believed they
  * had signed out (first-use walk, offline, 24 Dec). Now the page says they are still signed in, and the button works
  * again. Any answer from the server itself signs the person out, as before. */
-function SignOutButton({ onResult }: { onResult: (signedOut: boolean) => void }) {
+function SignOutButton({ onResult }: { onResult: (stillSignedIn: StillSignedIn) => void }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
   const signOut = async () => {
     setBusy(true);
-    onResult(true);
+    onResult("");
     const response = await send("/api/auth/signout", { method: "POST" });
-    // Only an answer that never came from the server (a lost connection, a page that is not ours) leaves the person
-    // signed in. Anything the server itself says, a refusal included (the sign-in had already ended), goes on to the
-    // sign-in page as before.
+    // The session cookie is the server's to clear, so the person is signed out only when the server did it. They are
+    // still signed in when the answer never came from the server (a lost connection, a page that is not ours), and
+    // when the server itself failed or was too busy (5xx, 429): going on to the sign-in page then told someone on a
+    // shared computer they had signed out when they had not (Test engineer, PR 1412). A refusal (the sign-in had
+    // already ended) goes on to the sign-in page as before.
     const body = response.ok ? null : await response.json().catch(() => null);
-    if (body?.noConnection === true) { setBusy(false); onResult(false); return; }
+    const still: StillSignedIn = body?.noConnection === true ? "unreached" : response.status >= 500 || response.status === 429 ? "failed" : "";
+    if (still) {
+      setBusy(false);
+      onResult(still);
+      // The button was off while it worked, which drops keyboard focus to the page: give it back once it is on again.
+      requestAnimationFrame(() => button.current?.focus());
+      return;
+    }
     clearHouseholdDeviceMemory();
     router.push("/login");
     router.refresh();
   };
   return (
-    <button type="button" className="theme-toggle sign-out icon-only" onClick={signOut} disabled={busy} aria-busy={busy} aria-label={busy ? "Signing out" : "Sign out"} data-tip={busy ? "Signing out…" : "Sign out"}>
+    <button ref={button} type="button" className="theme-toggle sign-out icon-only" onClick={signOut} disabled={busy} aria-busy={busy} aria-label={busy ? "Signing out" : "Sign out"} data-tip={busy ? "Signing out…" : "Sign out"}>
       <Icon name="signOut" />
     </button>
   );
 }
+
+/** Why a Sign out press left the person signed in: the server was not reached, or it answered that it failed. */
+type StillSignedIn = "" | "unreached" | "failed";
+const SIGN_OUT_FAILED_MESSAGE = "Signing out didn\u2019t work. Try again in a moment.";
 
 type Theme = "light" | "dark";
 function ThemeToggle({ theme, onToggle }: { theme: Theme; onToggle: () => void }) {
@@ -166,9 +180,9 @@ export default function AppShell({ children, signedIn = true }: { children: Reac
   const moreActive = moreItems.some((item) => isActive(item.href));
   const [moreOpen, setMoreOpen] = useState(false);
   // Sign out was pressed and the server could not be reached: the person is told they are still signed in.
-  const [stillSignedIn, setStillSignedIn] = useState(false);
+  const [stillSignedIn, setStillSignedIn] = useState<StillSignedIn>("");
   // It is about the press just made: it does not follow the person to another page.
-  useEffect(() => { setStillSignedIn(false); }, [pathname]);
+  useEffect(() => { setStillSignedIn(""); }, [pathname]);
   // Each tab names its page ("Documents · DearPolicy"), so several open tabs
   // and the browser history can be told apart. React places <title> in the head.
   const titled = [...items].sort((a, b) => b.href.length - a.href.length).find((item) => item.href !== "/" && isActive(item.href))
@@ -231,7 +245,7 @@ export default function AppShell({ children, signedIn = true }: { children: Reac
         </>}
         <div className="sidebar-footer">
           <div className="sidebar-controls">{householdPage && <PlanBadge />}<ThemeToggle theme={theme} onToggle={toggleTheme} />
-          {!signedOutPage && <SignOutButton onResult={(done) => setStillSignedIn(!done)} />}</div>
+          {!signedOutPage && <SignOutButton onResult={setStillSignedIn} />}</div>
           {unreachable && (
             <div className="service-fix" role="status">
               <p>DearPolicy can&rsquo;t be reached right now. Check your connection, then refresh the page.</p>
@@ -248,7 +262,7 @@ export default function AppShell({ children, signedIn = true }: { children: Reac
           <div className="mobile-bar-actions">
             {householdPage && <PlanBadge />}
             <ThemeToggle theme={theme} onToggle={toggleTheme} />
-            {!signedOutPage && <SignOutButton onResult={(done) => setStillSignedIn(!done)} />}
+            {!signedOutPage && <SignOutButton onResult={setStillSignedIn} />}
           </div>
         </div>
         {/* Household pages only; Account settings has its own currency section. */}
@@ -257,7 +271,7 @@ export default function AppShell({ children, signedIn = true }: { children: Reac
         {!signedOutPage && <SignedOutNotice path={pathname} />}
         {!signedOutPage && stillSignedIn && (
           <div className="alert error signed-out-notice" role="alert" data-testid="still-signed-in-notice">
-            <span><strong>You&rsquo;re still signed in.</strong> {NO_CONNECTION_MESSAGE}</span>
+            <span><strong>You&rsquo;re still signed in.</strong> {stillSignedIn === "failed" ? SIGN_OUT_FAILED_MESSAGE : NO_CONNECTION_MESSAGE}</span>
           </div>
         )}
         {children}
