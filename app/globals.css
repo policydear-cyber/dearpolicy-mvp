@@ -2836,3 +2836,10 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
 .admin-toolbar > .button { max-width: 100%; white-space: normal; }
 .admin-invite-form textarea { width: 100%; min-height: 44px; resize: vertical; background: var(--surface); border: 1px solid var(--input-line); border-radius: var(--r-sm); padding: var(--sp-2) var(--sp-3); color: var(--ink); outline: none; }
 .admin-invite-form textarea:focus { border-color: var(--brand); box-shadow: var(--focus); }
+
+/* An iPhone zooms the whole page in when a text box or a list smaller than 16px is tapped, and leaves it zoomed, so
+   every form (sign-in, sign-up, Family, Ask) jumped sideways on the first tap. On touch screens they are 16px; a
+   computer keeps the page's own size. (:root, so that a box's own rule, wherever it is, does not win.) */
+@media (pointer: coarse) {
+  :root :is(input:not([type=checkbox], [type=radio], [type=range], [type=file]), select, textarea) { font-size: 16px; }
+}
