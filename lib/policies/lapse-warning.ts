@@ -33,6 +33,8 @@ const POLICY_ENDS = String.raw`(?:your|the|this)\s+(?:policy|plan|contract|cover
 const PAY_BY = String.raw`(?:please\s+|you\s+must\s+|you\s+need\s+to\s+)?(?:pay|make)(?:\s+${THE_PREMIUM})?${WHEN}`;
 const ENDS_UNPAID = [String.raw`${NOT_PAID},?\s+(?:then\s+)?${POLICY_ENDS}`, String.raw`${POLICY_ENDS},?\s+${NOT_PAID}`, String.raw`${POLICY_ENDS}\s+(?:because|as)\s+(?:the|your)\s+(?:premium|payment)\s+(?:was|is|has)\s+(?:not\s+(?:been\s+)?(?:paid|received)|unpaid|overdue)`,
   String.raw`${PAY_BY}(?:,|\.)?\s+(?:or(?:\s+else)?|otherwise),?\s+${POLICY_ENDS}`].map((s) => new RegExp(`^${s}[.!]?$`, "iu"));
+/** "Your premium of S$155.00 due on 01/12/2026 has not arrived.", the whole sentence (TE2 on #1522). */
+const NOT_ARRIVED = new RegExp(String.raw`^(?:your|the)\s+(?:(?:monthly|quarterly|half-yearly|yearly|annual|latest|last|renewal)\s+)?(?:premium|contribution|payment)(?:\s+of\s+${SUM})?(?:,?\s+(?:which\s+was\s+)?due\s+on\s+${DAY},?)?\s+(?:has\s+(?:still\s+)?not\s+(?:yet\s+)?(?:arrived|reached\s+us|come\s+in)|did\s+not\s+(?:arrive|reach\s+us|come\s+in))[.!]?$`, "iu");
 /** The page says, as a fact, that the money came: "We received it on 05/12/2026.", "We have since taken it from your card." */
 const CAME_IN = /\b(?:we|you)\s+(?:have\s+)?(?:now\s+|since\s+|already\s+)*(?:received|paid|taken|collected|got)\b(?!\s+(?:no|nothing)\b)|\b(?:premium|payment)s?\b[^.;]{0,30}?\b(?<!\b(?:not|never|n[’']t)\s+(?:yet\s+)?)(?:reached\s+us|came\s+in|cleared|arrived|went\s+through)\b/iu;
 /** The letter itself is taken back. */
@@ -66,7 +68,7 @@ const unpaidFact = (sentence: string) => { const m = UNPAID.exec(sentence); retu
 /** What a notice prints about an unpaid premium and the date the policy lapses, or null. Pure. */
 export function lapseWarningOf(pages: { page: number; text: string }[]): LapseWarning | null {
   const flat = pages.map((p) => p.text.replace(/\s+/g, " ")).join(" ");
-  if (!(UNPAID.test(flat) || NOT_RECEIVED.test(flat)) || SETTLED.test(flat)) return null;
+  if (SETTLED.test(flat)) return null;
   // A notice that the policy has already lapsed is a lapse notice (lib/policies/lapse-notice.ts), not a warning.
   if (printedPolicyLapse(pages)?.printed) return null;
   const heading = (pages[0]?.text ?? "").split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 3);
@@ -77,7 +79,7 @@ export function lapseWarningOf(pages: { page: number; text: string }[]): LapseWa
   sentences.forEach((sentence, i) => {
     // "Please pay by 31/12/2026. Otherwise, your policy will lapse." is one statement.
     const before = [sentences[i - 1] ?? "", sentences[i - 2] ?? ""], joined = /^otherwise\b/i.test(sentence) ? `${before[0]} ${sentence}` : sentence, ends = cameIn ? null : endsUnpaidOn(joined);
-    if (ends && dayOf(ends) != null && !NOT_A_FACT.test(joined) && [sentence, ...before, joined === sentence ? "" : sentences[i - 3] ?? ""].some((s) => about(s) && (unpaidFact(s) || (NOT_RECEIVED.test(s) && !CONDITION.test(s))))) { dated.push({ lapsesOn: ends, sentence: joined }); return; }
+    if (ends && dayOf(ends) != null && !NOT_A_FACT.test(joined) && [sentence, ...before, joined === sentence ? "" : sentences[i - 3] ?? ""].some((s) => about(s) && (unpaidFact(s) || ((NOT_RECEIVED.test(s) || NOT_ARRIVED.test(s)) && !CONDITION.test(s))))) { dated.push({ lapsesOn: ends, sentence: joined }); return; }
     if (!LAPSE_SENTENCE.test(sentence) || NOT_A_FACT.test(sentence) || PART.test(sentence) || OTHER_SUBJECT.test(sentence) || sentence.length > 260) return;
     // The unpaid fact is in this sentence or one of the two just before it, never only somewhere else on the page.
     if (![sentence, ...before].some(unpaidFact)) return;
@@ -152,7 +154,7 @@ export async function noticesAbout(accountId: string, familyMemberId: string, ro
  * on a date not yet passed. A warning whose policy has a premium paid on or after 92 days before that date (the grace
  * period it is about) is settled and left out. */
 export async function lapseWarningsFor(accountId: string, familyMemberId: string, today: number): Promise<LapseWarningDoc[]> {
-  const found = (await noticesAbout(accountId, familyMemberId, ["other", "insurer_letter"], "laps|grace|unpaid|overdue|outstanding|(not|n.t|yet to)[[:space:]]+([a-z]+[[:space:]]+){0,2}receive|not[[:space:]]+(been[[:space:]]+)?paid")).flatMap(({ pages, day: _day, ...doc }) => {
+  const found = (await noticesAbout(accountId, familyMemberId, ["other", "insurer_letter"], "laps|grace|unpaid|overdue|outstanding|(not|n.t|yet to)[[:space:]]+([a-z]+[[:space:]]+){0,2}(receive|arrive|reach|come in)|not[[:space:]]+(been[[:space:]]+)?paid")).flatMap(({ pages, day: _day, ...doc }) => {
     const w = lapseWarningOf(pages);
     const day = w ? dayOf(w.lapsesOn) : null;
     return w && day != null && day >= today ? [{ ...doc, ...w }] : [];

@@ -26,6 +26,7 @@ async function pure() {
   const LATE = "We did not receive your premium of RM145.00 due on 01/12/2026.";
   for (const [text, on] of [[`${LATE}\nPlease pay by 31/12/2026 to keep your cover.\nIf we do not receive it, your policy will end on 31/12/2026.`, "31/12/2026"], [`${LATE}\nPlease pay S$145.00 by 31/12/2026 or your policy will lapse.`, "31/12/2026"], ["Your premium is overdue.\nYour policy will end on 31/12/2026 if you do not pay.", "31/12/2026"],
     [`${LATE}\nUnless you pay, your cover will stop on 5 January 2027.`, "5 January 2027"], ["We haven't received your monthly premium.\nIf it is not received by 20/12/2026, your policy will be cancelled on 31/12/2026.", "31/12/2026"],
+    ["Your premium of S$155.00 due on 01/12/2026 has not arrived.\nPlease pay by 31/12/2026 or your policy will lapse.", "31/12/2026"], [`${LATE}\nYour payment has not arrived.\nPlease pay soon to keep your cover.\nIf we do not receive it, your policy will end on 31/12/2026.`, "31/12/2026"],
     [`${LATE}\nIf payment is not made by 31/12/2026, your policy will end.`, "31/12/2026"], ...["Your payment has not arrived.", "Your payment has not yet reached us.", "Your payment did not come in."].map((l) => [`${LATE}\n${l}\nIf we do not receive it, your policy will end on 31/12/2026.`, "31/12/2026"] as const), [`${LATE}\nIf the premium is still unpaid on 31/12/2026, your policy will end.`, "31/12/2026"], [`${LATE}\nPlease pay by 31/12/2026. Otherwise, your policy will lapse.`, "31/12/2026"], [`${LATE}\nIf you have already paid, please ignore this letter.\nIf we do not receive it, your policy will end on 31/12/2026.`, "31/12/2026"]] as const)
     await test(`W3 (TE2 round 168) ${text.split("\n").pop()}`, () => assert.equal(one(text)?.lapsesOn, on));
   for (const [name, text] of [
@@ -46,6 +47,8 @@ async function pure() {
     ["it came in: We have since taken it from your card.", `${LATE}\nWe have since taken it from your card.\nIf you do not pay, your policy will end on 31/12/2026.`],
     ["it came in: Your payment on 20/12/2026 cleared this.", `${LATE}\nYour payment on 20/12/2026 cleared this.\nIf you do not pay, your policy will end on 31/12/2026.`],
     ["a letter sent in error", `${LATE}\nIf you do not pay, your policy will end on 31/12/2026.\nThis letter was sent in error.`],
+    ["a rider's premium has not arrived", "Your premium for your spouse has not arrived.\nIf we do not receive it, your policy will end on 31/12/2026."],
+    ["only if it has not arrived", "If your premium has not arrived, please call us.\nIf we do not receive it, your policy will end on 31/12/2026."],
     ["a letter to be ignored", `${LATE}\nIf you do not pay, your policy will end on 31/12/2026.\nPlease disregard this letter.`],
     ["not the premium: We did not receive your payment details.", "We did not receive your payment details.\nIf you do not pay, your policy will end on 31/12/2026."],
     ["not the premium: We did not receive your payment instructions form.", "We did not receive your payment instructions form.\nIf you do not pay, your policy will end on 31/12/2026."],
