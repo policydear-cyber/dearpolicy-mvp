@@ -130,11 +130,15 @@ export default function BenefitsPage(){
     if(!anyBenefit||!family.length)return;
     const stop=new AbortController();
     void (async()=>{
+      // Shown once everyone's dates are in: a shared policy never shows one person's answer while another's is on its way.
+      const all:Record<string,PolicyDate[]>={};
       for(const m of family){
         const payload=await fetch(`/api/policies/dates?member=${encodeURIComponent(m.id)}`,{cache:"no-store",signal:stop.signal}).then(r=>r.ok?r.json():null).catch(()=>null);
         if(stop.signal.aborted)return;
-        if(Array.isArray(payload?.policies))setDates(d=>({...d,[m.id]:payload.policies}));
+        if(!Array.isArray(payload?.policies))return;
+        all[m.id]=payload.policies;
       }
+      setDates(all);
     })();
     return ()=>stop.abort();
   },[anyBenefit,family]);
