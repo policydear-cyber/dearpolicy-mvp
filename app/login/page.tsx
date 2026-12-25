@@ -7,6 +7,7 @@ import { customerMessage } from "@/components/customer-text";
 import { safeInviteNext } from "@/lib/auth/invite-return";
 // Only ever navigate within this app after sign-in: `next` comes from the query string and could point anywhere.
 import { sameSitePath } from "@/lib/auth/same-site-path";
+import { send } from "@/components/customer-fetch";
 
 const LINK_ERRORS: Record<string, string> = {
   missing_code: "That link is incomplete. Please ask for a new one.",
@@ -70,7 +71,7 @@ function LoginForm() {
     setBusy(true);
     setError("");
     try {
-      const response = await fetch("/api/auth/signin", {
+      const response = await send("/api/auth/signin", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ email, password, ...(inviteNext ? { next: inviteNext } : {}) }),

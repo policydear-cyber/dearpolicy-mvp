@@ -92,11 +92,19 @@ for (const row of ["Income crediting rate\t3.50", "Cash bonus rate\t3.50", "Inco
   test(`B1 the same on a page that declares its currency: ${row.replace("\t", " | ")}`, () => hidden(ask(ALL(row), row, `S$${row.match(/\t([\d,.]+)/)![1]}`)));
 for (const [row, amount] of [["Hospital cash per day\t150", "S$150"], ["Disability income per month\t1,200", "S$1,200"], ["Hospital cash\t150 per day, up to 90 days", "S$150"], ["Weekly income benefit\t500 per week, up to 52 weeks", "S$500"]])
   test(`B1 the sum a label or cell says is paid by time is still shown: ${row.replace("\t", " | ")}`, () => shown(ask(SIGN(row), row, amount), amount));
-test("B1 a figure with its period beside a count of weeks in another column is left out", () => hidden(ask(["Cedar Mutual", "Benefit\tLimit\tWeeks", "(S$)", "Weekly income\t500 per week\t52 weeks"], "Weekly income\t500 per week\t52 weeks", "S$500")));
+const THREE = ["Cedar Mutual", "Benefit\tPaid for\tAmount", "(S$)"];
+for (const [row, amount] of [["Weekly income\t52 weeks\t500 per week", "S$500"], ["Hospital cash\tUp to 365 days\t150 per day", "S$150"], ["Weekly income\t500 per week\t52 weeks", "S$500"]])
+  test(`a length of time in a column of its own beside the amount with its period: the amount is shown (${row.replace(/\t/g, " | ")})`, () => shown(ask([...THREE, row], row, amount), amount));
+for (const [row, amount] of [["Weekly income\t52 weeks\t500 per week", "S$52"], ["Hospital cash\tUp to 365 days\t150 per day", "S$365"], ["Weekly income\t52 weeks\t26", "S$26"], ["Weekly income\t75% of salary\t500 per week", "S$500"], ["Weekly income\t52 weeks\t500 per week\t250 per week", "S$500"], ["Weekly income\t200 per week\t500 per week\t52 weeks", "S$200"]])
+  test(`the length is never the amount, and any other figure cell leaves the row out (${row.replace(/\t/g, " | ")}, ${amount})`, () => hidden(ask([...THREE, row], row, amount)));
+test("two amounts paid by time beside one length of time do not say whose each is", () => { const row = "Weekly income\t200 per week\t500 per week\t52 weeks"; for (const amount of ["S$200", "S$500"]) hidden(ask(["Cedar Mutual", "Benefit\tPlan A\tPlan B\tChild Plan", "(S$)", row], row, amount)); });
 test("B1 a plain figure beside a cell of visits is read with every cell before it, as before", () => hidden(ask(["Cedar Mutual", "Benefit\tVisits\tLimit", "(S$)", "Physiotherapy\t12 visits\t80"], "Physiotherapy\t12 visits\t80", "S$80")));
 for (const row of ["Hospital cash\tDays\t90 per year", "Weekly income\tMaximum weeks\t52 per year", "Hospital cash\tWaiting period\t3 per year"]) for (const head of [["Cedar Mutual", "Benefit\tDetail\tAmount", "(S$)"], ["Cedar Mutual", "SCHEDULE OF BENEFITS (amounts in S$)", "Benefit\tDetail\tAmount"]])
   test(`C1 a label cell of its own between the row's label and the figure leaves it out (${head.at(-1) === "(S$)" ? "(S$) line" : "words"}): ${row.replace(/\t/g, " | ")}`, () => hidden(ask([...head, row], row, `S$${row.match(/\t(\d+) per/)![1]}`)));
 test("B1 a plan cell that is a share of salary leaves the whole row out", () => hidden(ask(["Cedar Mutual", "Benefit\tPlan A\tPlan B", "(S$)", "Weekly income\t200 per week\t75% of salary\tNil"], "Weekly income\t200 per week\t75% of salary\tNil", "S$200")));
+
+// Beside a length, "90 per year" and "3 per day" may count days, and two lengths leave the row unclear (Test engineer, PR 1434).
+for (const [row, amount] of [["Hospital cash\tMax 30 days\t90 per year", "S$90"], ["Hospital cash\t30 days\t3 per day", "S$3"], ["Weekly income\t52 weeks\t104 weeks\t500 per week", "S$500"]]) test(`a figure that may be a count beside a length is left out: ${row.replace(/\t/g, " | ")}`, () => hidden(ask([...THREE, row], row, amount)));
 
 for (const f of failures) console.error(`FAIL ${f}`);
 console.log(`paid-by-time-cell: ${passed} passed, ${failures.length} failed`);

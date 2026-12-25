@@ -53,6 +53,48 @@ test("a stay elsewhere stays out when the conversation named the hospital earlie
 // Another person's stay is never worked out on this person's card.
 test("a son's stay is not worked out on the asker's own card", () => rateOnly(ask(["My son was in hospital for 5 days. What is my hospital cash?"], { stayDays: 5 })));
 test("the same with no length from the model", () => rateOnly(ask(["My son was admitted for 5 days. What is my hospital cash?"])));
+for (const q of ["I was in hospital for 5 days with Leo.", "I was in hospital for 5 days to be with Leo.", "I spent 5 days in hospital with him.", "I was a carer in hospital for 5 days."])
+  test(`beside another member: ${q}`, () => rateOnly(ask([q], { stayDays: 5, members: [MIRA, LEO] })));
+test("a stay with my son is his on his own card", () => assert.ok(ask(["I was in hospital for 5 days with my son."], { stayDays: 5, person: LEO, members: [MIRA, LEO] }).cards.length > 1));
+for (const q of ["I was warded for 5 days together with Leo.", "I was in hospital for 5 days sharing a ward with Leo."]) test(`both were in hospital: ${q}`, () => assert.ok(ask([q], { stayDays: 5, members: [MIRA, LEO] }).cards.length > 1, q));
+test("Leo by the bed is not Leo in it", () => assert.ok(ask(["I was in hospital for 5 days with Leo by my side."], { stayDays: 5, members: [MIRA, LEO] }).cards.length > 1));
+// A carer's stay, or that of someone outside the household, was worked out on the asker's own card.
+for (const q of [
+  "My mother was warded and I stayed in the ward for 5 days to look after her.",
+  "I stayed in hospital for 5 days with my son.",
+  "I stayed in the ward for 5 days as his caregiver.",
+  "I stayed in hospital 5 days while my daughter had surgery.",
+  "I stayed 5 days in hospital for my daughter's operation.",
+  "Dana was in hospital for 5 days.",
+  "I was in hospital for 5 days while my wife was ill.",
+  "I stayed in the ward for 5 days because my mum was warded.",
+  "Mr Tan was in hospital for 5 days.",
+  "Uncle Bob was in hospital for 5 days.",
+  "Kofi has been in hospital for 5 days.",
+  "My neighbour was warded for 5 days.",
+  "The dog was warded for 5 days at the vet.",
+  "Someone was in hospital for 5 days.",
+  "My mum was in hospital. She stayed for 5 days."
+]) test(`not the asker's stay: ${q}`, () => { rateOnly(ask([q], { stayDays: 5 })); rateOnly(ask([q])); });
+for (const q of [
+  "I was in hospital for 5 days because my appendix was infected.",
+  "I was in hospital for 5 days while they were monitoring me.",
+  "I was in hospital for 5 days with my broken arm.",
+  "I was in hospital for 5 days with my wife by my side.",
+  "I was in hospital for 5 days and my wife took care of the kids.",
+  "My wife looked after me while I was in hospital for 5 days.",
+  "I was in hospital for 5 days and my sister had to look after my son.",
+  "I was in hospital for 5 days when my son was born.",
+  "I was in hospital for 5 days while my wife was overseas.",
+  "I was warded for 5 days together with my wife after the accident.",
+  "Doctor Lim said I was in hospital for 5 days.",
+  "Assume I was hospitalised for 5 days.",
+  "Unfortunately was in hospital for 5 days.",
+  "Last May was in hospital for 5 days.",
+  "Mira was in hospital for 5 days.",
+  "The insured was in hospital for 5 days.",
+  "I gave birth and stayed in hospital for 5 days with my baby."
+]) test(`still the asker's stay: ${q}`, () => { for (const stayDays of [5, null]) assert.ok(ask([q], { stayDays }).cards.length > 1, q); });
 test("another member's stay, by name, is not worked out on this card", () => rateOnly(ask(["Leo was in hospital for 5 days. How much do I get?"], { stayDays: 5, members: [MIRA, LEO] })));
 test("a relative who is not in the household: not worked out on a child's card either", () => rateOnly(ask(["My mother was in hospital for 5 days."], { stayDays: 5, person: LEO, members: [MIRA, LEO] })));
 test("the son's stay is worked out on the son's own card", () => worked(ask(["My son was in hospital for 5 days. How much does his plan pay?"], { stayDays: 5, person: LEO, members: [MIRA, LEO] }), "S$750", 5));
@@ -124,6 +166,11 @@ for (const q of ["I was in hospital almost 5 days.", "I stayed nearly 5 days in 
   test(`no clear length of a hospital stay: ${q}`, () => rateOnly(ask([q], { stayDays: 5 })));
 test("two lengths in one message leave the stay unclear", () => { for (const stayDays of [3, 5]) rateOnly(ask(["I was hospitalised for 3 days then 5 days in a community hospital. How much?"], { stayDays })); });
 test("\"not 5 days, only 3 days\" gives 3", () => worked(ask(["I was not in hospital for 5 days, only 3 days. How much?"], { stayDays: 3 }), "S$450", 3));
+for (const q of ["I stayed 5 days at Grandma's.", "I stayed 5 days at Uncle Bob's.", "I stayed at Grandma's for 5 days. What does my hospital cash pay?", "I stayed at Tom's for 5 days. What does my hospital cash pay?", "My stay was 5 days at Aunt May's."])
+  test(`someone's home after "at" is another place: ${q}`, () => rateOnly(ask([q], { stayDays: 5 })));
+for (const q of ["I stayed at St Luke's for 5 days.", "I stayed at St Luke's Hospital for 5 days.", "I stayed at KK Women's for 5 days."])
+  test(`a hospital's own name with a possessive is not a home: ${q}`, () => worked(ask([q], { stayDays: 5 }), "S$750", 5));
+test("a hospital's name ending in s is still the hospital", () => worked(ask(["I stayed at Gleneagles for 5 days. How much do I get?"], { stayDays: 5 }), "S$750", 5));
 
 // ---- Test engineer, PR 1406 retest: with no length from the model, a name after "at" or a room is in hospital only
 // where the message says a hospital itself; a date gap is not a length.

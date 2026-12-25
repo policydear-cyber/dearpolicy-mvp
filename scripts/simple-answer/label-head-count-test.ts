@@ -50,6 +50,10 @@ for (const [row, amount] of [["Family Income Benefit Plan\t100,000", "S$100,000"
 for (const row of ["Cash benefit (nights)\t60 per year", "Income benefit (months)\t24 per year"])
   test(`a unit in the label's bracket stops a figure printed with its period: ${row.replace("\t", " | ")}`, () => hidden(ask(["Cedar Mutual", "Benefit\tAmount", "(S$)", row], row, `S$${row.match(/\t(\d+)/)![1]}`)));
 test("a plain bracket does not", () => { const row = "Weekly income (temporary total disablement)\t500 per week, up to 52 weeks"; shown(ask(["Cedar Mutual", "Benefit\tAmount", "(S$)", row], row, "S$500"), "S$500"); });
+for (const row of ["Physiotherapy per week\t3", "Home nursing per day\t8", "TCM per month\t4", "Dialysis per week\t3", "Limit per day\t6", "Maximum per stay\t30"])
+  test(`a small figure for a period with no money word in its label is a count: ${row.replace("\t", " | ")}`, () => hidden(ask(["Cedar Mutual", "Benefit\tAmount", "(S$)", row], row, `S$${row.match(/\t(\d+)/)![1]}`)));
+for (const [row, amount] of [["Hospital cash per day\t80", "S$80"], ["Daily allowance per day\t50", "S$50"], ["Room and board per day\t350", "S$350"], ["Benefit per day\t60", "S$60"], ["Recuperation allowance per stay\t300", "S$300"]])
+  test(`a sum for a period is shown: ${row.replace("\t", " | ")}`, () => shown(ask(["Cedar Mutual", "Benefit\tAmount", "(S$)", row], row, amount), amount));
 test("a schedule line of fields: the figure's own field decides, not the fields before it", () => {
   const line = "Plan Type: Harbour Flexi Plan  Benefit Term: 20  Sum Assured: 100,000.00";
   shown(ask(["Cedar Mutual", "Currency: SGD", "POLICY SCHEDULE", line], line, "S$100,000"), "S$100,000");
@@ -62,6 +66,17 @@ for (const [row, amount] of [["Total premium this year\t1,200.00", "S$1,200"], [
   for (const head of [["(S$)"], ["Currency: SGD"]]) test(`a sum with a time or age after its money word is shown under ${head[0]}: ${row.replace("\t", " | ")}`, () => shown(ask(["Cedar Mutual", ...head, "Benefit\tAmount", row], row, amount), amount));
 for (const row of ["Benefit payout years\t10", "Premium term years\t20", "Benefit period\t24", "Benefit age\t85"])
   test(`a count after the money word is still left out: ${row.replace("\t", " | ")}`, () => hidden(ask(["Cedar Mutual", "(S$)", "Benefit\tAmount", row], row, `S$${row.match(/\t(\d+)/)![1]}`)));
+
+// Real small sums on a "per day" row are money again (Test engineer, PR 1434: 34 of 59 were hidden); counts stay out.
+const SMALL = (row: string) => ["Cedar Mutual", "Benefit\tAmount", "(S$)", row];
+for (const [row, amount] of [["Room and board per day\t80", "S$80"], ["Ward charges per day\t90", "S$90"], ["Limit per day\t80", "S$80"], ["Companion bed per night\t60", "S$60"], ["Home nursing per day\t8.00", "S$8"], ["Physiotherapy fees per week\t20", "S$20"], ["Payout per month\t80", "S$80"], ["Travel delay per day\t20", "S$20"], ["Cover per day\t50", "S$50"]]) test(`a small sum per day is shown: ${row.replace("\t", " | ")}`, () => shown(ask(SMALL(row), row, amount), amount));
+for (const row of ["Therapy hours per week\t40", "Meals per day\t3", "Counselling per month\t4", "Companion bed per night\t1", "Psychiatric treatment per stay\t30"]) test(`a count per day is left out: ${row.replace("\t", " | ")}`, () => hidden(ask(SMALL(row), row, `S$${row.split("\t")[1]}`)));
+
+// A class, a type or a number of payments is no sum (review of PR 1434).
+for (const row of ["Ward class per day\t1", "Room type per day\t2", "Room sharing per night\t2", "Ward beds per night\t4", "Minimum hours in ward per day\t6", "Payments per month\t12", "Instalments per month\t1", "Persons per night\t30"]) test(`a count beside a place or payment word is left out: ${row.replace("\t", " | ")}`, () => hidden(ask(SMALL(row), row, `S$${row.split("\t")[1]}`)));
+
+// A sum of S$15 to S$24 a day under a limit's or a cover's own name (Test engineer, PR 1434 retest).
+for (const row of ["Limit per day\t20", "Sublimit per day\t20", "Companion bed per night\t20", "Subsidy per day\t20", "Car rental per day\t20", "Medicine per month\t20", "ICU per day\t20", "Outpatient per month\t20", "Overseas hospital per day\t20", "Quarantine per day\t20", "Cover per day\t20"]) test(`a sum under S$25 a day is shown: ${row.replace("\t", " | ")}`, () => shown(ask(SMALL(row), row, "S$20"), "S$20"));
 
 for (const f of failures) console.error(`FAIL ${f}`);
 console.log(`label-head-count: ${passed} passed, ${failures.length} failed`);

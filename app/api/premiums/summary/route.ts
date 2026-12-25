@@ -10,6 +10,7 @@ import { asksToUpload, mayBeLockedUnowned } from "@/lib/policies/left-out-upload
 import { personApplications, personDocumentsRead } from "@/lib/policies/person-documents-read";
 import { NO_PREMIUM_ROLES } from "@/lib/documents/paper-kinds";
 import { householdCurrencyOf } from "@/lib/household/currency";
+import { premiumEndsPassed } from "@/lib/policies/premium-end-passed";
 import { homeCurrencyFirst } from "@/lib/policies/home-currency-first";
 export const runtime = "nodejs";
 export const ROUTE_AUTH = "household-member" as const;
@@ -55,7 +56,10 @@ export async function GET(request: NextRequest) {
       const read = asksToUpload(premiums) ? await personDocumentsRead(accountId, m.id, NO_PREMIUM_ROLES).catch(() => 0) : 0;
       // Their applications whose cover has not started: the page says there is no premium yet, never asks for an upload (TE2 round 121 #3).
       const applications = asksToUpload(premiums) ? await personApplications(accountId, m.id, NO_PREMIUM_ROLES).catch(() => 0) : 0;
-      return { id: m.id, display_name: m.display_name, relationship: m.relationship, premiums, notRead, read, ...(applications ? { applications } : {}) };
+      // A counted premium whose policy's printed end has passed says so on its row (TE2 round 151 #2). The figures are unchanged.
+      const passed = premiums.items.length ? await premiumEndsPassed(accountId, m.id, premiums.items, covers ? covers.get(m.id) ?? [] : null).catch(() => new Map<string, string>()) : new Map<string, string>();
+      const withEnds = passed.size ? { ...premiums, items: premiums.items.map((i) => passed.has(i.id) ? { ...i, endPassed: passed.get(i.id) } : i) } : premiums;
+      return { id: m.id, display_name: m.display_name, relationship: m.relationship, premiums: withEnds, notRead, read, ...(applications ? { applications } : {}) };
     }));
     // PDFs uploaded for no one that wait for their password: a person with nothing of theirs on file is told one may be
     // theirs, as Home says, never only "Upload a policy schedule…" (TE2 round 81 #4). Asked only where that row would show.

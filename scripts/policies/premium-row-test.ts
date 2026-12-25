@@ -4,7 +4,7 @@
  *   node --import tsx scripts/policies/premium-row-test.ts */
 import assert from "node:assert/strict";
 import { premiumRowDetail, premiumSourceCaption, premiumSourceKind } from "@/lib/format/premium-source";
-import { allFromMedisave, blockMoney, medisaveLine, oneStyle, personMedisaveLine, recordAmountsShown } from "@/lib/format/premium-medisave";
+import { allFromMedisave, blockMoney, medisaveLine, oneStyle, personMedisaveLine, recordAmountsShown, upcomingFigure } from "@/lib/format/premium-medisave";
 import { readFileSync } from "node:fs";
 
 let passed = 0; const failures: string[] = [];
@@ -159,6 +159,15 @@ test("one person's block writes money one way (TE2 round 149 #2)", () => {
   assert.equal(mixed("USD")(1200), "US$1,200");
   assert.equal(mixed(null)(480).replace(/ \(.*?\)/g, ""), "480");
   // A currency with no minor unit is never given cents.
+  // The figures the note prints share the block's style (TE2 round 152 #2).
+  const next = { amount: 905, medisave: null, total: 905, currency: "SGD", currencyStated: true };
+  const p152 = { totals: [{ currency: "SGD", monthly: 193, annual: 2316 }], items: [{ monthly: 65, total: 780, annual: 780, currency: "SGD" }, { monthly: 128, total: 128, annual: 1536, currency: "SGD" }] };
+  assert.deepEqual(upcomingFigure(next, blockMoney({ ...p152, upcoming: [next] })), { figure: "S$905", split: "" });
+  const cents = { ...next, amount: 905.5, total: 905.5 };
+  assert.equal(blockMoney({ ...p152, upcoming: [cents] })("SGD")(780), "S$780.00", "a noted figure with cents: the whole block shows cents");
+  assert.equal(upcomingFigure(cents, blockMoney({ ...p152, upcoming: [cents] })).figure, "S$905.50");
+  assert.equal(blockMoney({ ...p152, shortPeriod: [cents] })("SGD")(780), "S$780.00");
+  assert.equal(upcomingFigure(next).figure, "S$905.00", "on its own: formatMoney's style, as before");
   const won = blockMoney({ totals: [{ currency: "KRW", monthly: 1000.5, annual: 12006 }], items: [] });
   assert.equal(won("KRW")(12006), "₩12,006");
 });
