@@ -55,14 +55,25 @@ const PAPER = /\b(?:certificates?|documents?|papers|forms?|reports?|receipts?|bi
 const NOT_THIS = /\b(?:if|unless|in\s+case|should\s+you|whether|wish|would\s+like|want\s+to|prefer|optional|survey|feedback|premiums?|pay(?:ment)?s?|outstanding\s+(?:amount|balance|sum)|giro|example|e\.g\.|sample|specimen|illustrat\w*|discounts?|promotion\w*|prize|win|enjoy|switch|upgrade|renewal|opt[\s-]?(?:out|in)|for\s+an?\s+(?:full\s+)?refund|free[\s-]look|cooling[\s-]off|nominat\w*|cancel\w*|accountant|tax|any\s+claims?|claims\s+(?:for|arising|made)|all\s+claims?|do\s+not|no\s+longer|not\s+need)\b|\bto\s+(?:your|the|a)\s+(?:doctor|clinic|employer|agent|bank)\b/i;
 /** Why it is asked for: "to keep the payments going" is the benefit's, never a payment the household owes (TE2 round 165 #6). */
 const TO_KEEP_PAYING = /\b(?:to\s+(?:keep|continue)\s+(?:receiving\s+)?(?:the|your)|so\s+(?:that\s+)?(?:we\s+can\s+(?:continue|keep)\s+)?(?:the|your))\s+(?:(?:monthly|benefit|income|claim)\s+){0,2}(?:payments?|payouts?|benefits?)\b(?!\s+up\s+to\s+date)(?:\s+(?:going|coming|can\s+(?:go\s+on|continue)|continues?|go\s+on|do\s+not\s+stop))?/i;
-/** What the insurer does with it, not a payment the household owes: "before we can pay your claim". */
-const TO_PAY_CLAIM = /\b(?:before|so(?:\s+that)?)\s+we\s+(?:can|are\s+able\s+to)\s+pay\s+(?:you|(?:your|the|this)\s+(?:\w+\s+)?claim)\b/i;
+/** What the insurer does with it, not a payment the household owes: "before we can pay your claim". A day right after it is the
+ * insurer's to pay by, not the household's to send by (Critic). */
+const TO_PAY_CLAIM = new RegExp(String.raw`\b(?:before|so(?:\s+that)?)\s+we\s+(?:can|are\s+able\s+to)\s+pay\s+(?:you|(?:your|the|this)\s+(?:\w+\s+)?claim)\b(?:\s+of\s+(?:[A-Z]{0,3}\$|[A-Z]{2,3}\s?)?\d[\d,.]*\d)?(?:\s+(?:by|before|on)\s+(?:the\s+)?${PRINTED_DATE})?`, "i");
 const requestOf = (s: string) => s.replace(TO_KEEP_PAYING, " ").replace(TO_PAY_CLAIM, " ");
 /** "Receipts for treatment before 31/01/2027": that day is the treatment's, not the day to send them by. */
 const DAY_OF_CARE = /\b(?:treatments?|stay|admission|visits?|incurred|dated|issued|made|received|arising|expenses?|services?|care)\s+(?:on\s+or\s+)?before\b/i;
 const BY = new RegExp(String.raw`\b(?:by|before|on\s+or\s+before|(?:no|not)\s+later\s+than)\s+(?:the\s+)?${PRINTED_DATE}`, "gi");
 /** A later letter about the same policy shows the papers came or the claim was decided. */
-const ANSWERED = /\bwe\s+(?:have\s+)?(?:now\s+)?received\s+(?:all\s+)?(?:your|the)\s+(?:claim\s+)?(?:documents|papers|death\s+certificate|(?:claim\s+)?forms?|(?:\w+\s+){0,2}(?:bills?|invoices?|summary|reports?))\b|\bno\s+further\s+(?:documents|papers|information)\b|\bclaim\s+(?:has\s+(?:now\s+)?been|is|was)\s+(?:now\s+)?(?:approved|accepted|settled|paid|declined|rejected|closed)\b|\bwe\s+(?:have\s+)?(?:now\s+)?(?:approved|accepted|settled|paid|declined|rejected)\s+(?:your|the|this)\s+(?:\w+\s+){0,2}claim\b|\bwe\s+(?:have\s+)?paid\s+(?:you\s+)?(?:[A-Z]{0,3}\$|[A-Z]{3}\s?)\d(?!.*\b(?:bonus|dividend|refund|interest|premium|coupon)\b)/i;
+const ANSWERED = /\bwe\s+(?:have\s+)?(?:now\s+)?received\s+(?:all\s+)?(?:your|the)\s+(?:claim\s+)?(?:documents|papers|death\s+certificate|(?:claim\s+)?forms?)\b|\bno\s+further\s+(?:documents|papers|information)\b|\bclaim\s+(?:has\s+(?:now\s+)?been|is|was)\s+(?:now\s+)?(?:approved|accepted|settled|paid|declined|rejected|closed)\b|\bwe\s+(?:have\s+)?(?:now\s+)?(?:approved|accepted|settled|paid|declined|rejected)\s+(?:your|the|this)\s+(?:\w+\s+){0,2}claim\b|\bwe\s+(?:have\s+)?paid\s+(?:you\s+)?(?:[A-Z]{0,3}\$|[A-Z]{3}\s?)\d(?!.*\b(?:bonus|dividend|refund|interest|premium|coupon)\b)/i;
+/** "We have received your hospital bill.": one paper. It answers only a request for that paper, never one for another ("medical
+ * report"), nor the rest of a list, whose day still stands (Critic). */
+const ONE_RECEIVED = /\bwe\s+(?:have\s+)?(?:now\s+)?received\s+(?:your|the)\s+((?:[\w-]+\s+){0,3}(?:bills?|invoices?|summary|reports?)\b[^.;]*)/i;
+const PAPER_NAMED = /(?:\b([\w-]+)\s+)?\b(certificate|document|paper|form|report|receipt|bill|invoice|detail|proof|evidence|statement|questionnaire|assessment|letter|note|summar(?=y|ies)|voucher|information|record|passport)(?:s|y|ies)?\b/gi;
+const KIND_OF_PAPER = /^(?:medical|police|hospital|clinic|dental|discharge|doctor|accident|laboratory|lab|death|claim|specialist|repair|repairer|surveyor|x-ray|autopsy|toxicology)$/i;
+const papersNamed = (t: string) => [...t.matchAll(PAPER_NAMED)].map((m) => ({ kind: KIND_OF_PAPER.test(m[1] ?? "") ? m[1].toLowerCase() : null, noun: m[2].toLowerCase() }));
+function receivedAll(received: string, ask: string): boolean {
+  const came = papersNamed(received), asked = papersNamed(ask);
+  return asked.length > 0 && asked.every((a) => came.some((c) => c.noun === a.noun && (!a.kind || !c.kind || a.kind === c.kind)));
+}
 /** The same later letter says something is still to come. */
 const STILL_NEEDED = /\b(?:still|also)\s+(?:need|require|waiting|awaiting|outstanding|missing|to\s+receive)\b|\b(?:remains?|are|is)\s+(?:still\s+)?outstanding\b|\bhave\s+not\s+(?:yet\s+)?received\b/i;
 
@@ -228,10 +239,14 @@ export function letterAsksOf(pages: { page: number; text: string }[], today: num
   return [...out.values()].sort((a, b) => a.day - b.day).map(({ day: _day, ...a }) => a);
 }
 
-/** Whether a letter says the papers were received or the claim was decided. Pure. */
-export function letterAnswersAsk(pages: { page: number; text: string }[]): boolean {
-  const said = sentencesOf(pages);
-  return !said.some((s) => STILL_NEEDED.test(s)) && said.some((s) => ANSWERED.test(s) && !/\b(?:if|once|when|after|until|unless|before)\b/i.test(s));
+/** Whether a letter says the papers were received or the claim was decided; `ask`: the request's own sentence, for a letter
+ * that says one paper came. Pure. */
+export function letterAnswersAsk(pages: { page: number; text: string }[], ask?: string): boolean {
+  const said = sentencesOf(pages).map((s) => s.replace(LISTED, "")), fact = (s: string) => !/\b(?:if|once|when|after|until|unless|before)\b/i.test(s);
+  if (said.some((s) => STILL_NEEDED.test(s))) return false;
+  if (said.some((s) => ANSWERED.test(s) && fact(s))) return true;
+  const came = said.flatMap((s) => { const m = fact(s) ? ONE_RECEIVED.exec(s) : null; return m ? [m[1]] : []; });
+  return !!ask && came.length > 0 && receivedAll(came.join("; "), ask);
 }
 
 export type LetterAskDoc = { documentId: string; title: string | null; sentence: string; byText: string; /** An approval's last day: only the day is said. */ approval?: true; /** LetterAsk.declined. */ declined?: true };
@@ -248,8 +263,8 @@ export async function letterAsksFor(accountId: string, familyMemberId: string, t
     const number = normalizedIdentifier(d.policy_number);
     const later = number && d.day != null ? letters.filter((o) => o.id !== d.id && normalizedIdentifier(o.policy_number) === number && maybeSameInsurer(o.insurer, d.insurer) && o.day != null && o.day > d.day!) : [];
     // A later decision on another claim does not end the right to have this one reviewed: only a letter about the review does.
-    const answered = later.some((o) => letterAnswersAsk(o.pages)), reviewed = later.some((o) => letterEndsReview(o.pages));
-    const asks = found.filter((a) => !(a.review ? reviewed : answered));
+    const answered = (a: LetterAsk) => later.some((o) => letterAnswersAsk(o.pages, a.sentence)), reviewed = later.some((o) => letterEndsReview(o.pages));
+    const asks = found.filter((a) => !(a.review ? reviewed : answered(a)));
     const title = lapseWarningTitle(d);
     const until: LetterAskDoc[] = approved && !later.some((o) => letterAnswersAsk(o.pages) || letterChangesApproval(o.pages)) && !seen.has(`${number}|approval|${approved}`)
       ? [{ documentId: d.id, title, sentence: "", byText: approved, approval: true }] : [];

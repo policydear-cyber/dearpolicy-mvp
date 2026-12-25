@@ -12,7 +12,10 @@ export function placeLapses(people: readonly Holder[], found: readonly (readonly
   const out = people.map(() => new Set<string>());
   for (const w of new Map(found.flat().map((x) => [x.id, x])).values()) {
     const reached = people.flatMap((_, i) => (found[i].some((x) => x.id === w.id) ? [i] : []));
-    out[reached.find((i) => pays(people[i], w)) ?? reached[0]].add(lapseWarningLine(lapseWarningTitle(w), w.lapsesOn));
+    const at = reached.find((i) => pays(people[i], w)) ?? reached[0];
+    // Their own copy of the warning: it carries the name their policy is on file under (Critic).
+    const own = found[at].find((x) => x.id === w.id)!;
+    out[at].add(lapseWarningLine(lapseWarningTitle(own), own.lapsesOn));
   }
   return out.map((s) => [...s]);
 }

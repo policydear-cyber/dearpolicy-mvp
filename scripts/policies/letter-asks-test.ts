@@ -32,7 +32,12 @@ async function main() {
     for (const l of [["We need the final hospital bill before we can assess it.", "Please send it by 10/12/2026."], ["We need your premium payment receipt.", "Please send it by 10/01/2027."], ["We do not need your receipts.", "Please send them by 10/01/2027."], ["We need your report before we can assess it.", "Please pay it by 10/01/2027."],
       ["If you wish to claim, we need your medical report.", "Please send it by 10/01/2027."], ["We need your medical report.", "Our office is closed.", "Please send it by 10/01/2027."], ["We have sent the hospital bill to your bank.", "Please pay it by 10/01/2027."], ["Please pay your hospital bill by 10/01/2027."], ["We need your medical report.", "Please send it to your doctor by 10/01/2027."],
       ["We will pay the hospital bill by 10/01/2027."]]) assert.deepEqual(asks(l.join("\n")), [], l.join(" / "));
-    assert.equal(letterAnswersAsk([{ page: 1, text: "We have received your hospital bill." }]), true);
+    const bill = "We need the final hospital bill before we can assess it. Please send it by 10/01/2027.", came = (text: string, ask?: string) => letterAnswersAsk([{ page: 1, text }], ask);
+    assert.equal(came("We have received your hospital bill.", bill), true); assert.equal(came("We have now received the final bill.", bill), true);
+    assert.equal(came("We have received your hospital bill and medical report.", "Please send us the hospital bill and medical report by 10/01/2027."), true);
+    // One paper answers no request for another, nor the rest of a list, nor an approval's day (Critic).
+    for (const [text, ask] of [["We have received your medical report.", bill], ["We have received your police report.", "We need your medical report by 10/01/2027."], ["We have received your medical report.", "Please send us the hospital bill and medical report by 10/01/2027."], ["We have received your hospital bill.", undefined]] as const) assert.equal(came(text, ask), false, text);
+    for (const s of ["We need the receipts so we can pay you by 10/01/2027.", "We need the hospital bill before we can pay your claim of S$500.00 by 10/01/2027."]) assert.deepEqual(asks(s), [], s);
     assert.equal(letterAnswersAsk([{ page: 1, text: "We have received your claim." }]), false);
   });
   await test("nothing is said for a day that has passed, a premium, an offer, a rule or two different days", () => {

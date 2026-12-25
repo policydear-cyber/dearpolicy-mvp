@@ -79,6 +79,7 @@ async function onPremiums() {
     const who = (id: string, ...numbers: string[]) => ({ id, premiums: { items: numbers.map((policy_number) => ({ policy_number, insurer: "Kestrel Assurance" })) } });
     const line = "Kestrel Whole Life lapses on 31 Dec 2026 unless the unpaid premium is paid, as printed in the insurer's notice.";
     assert.deepEqual(placeLapses([who("a"), who("b", "KA-WL 8901")], [[w("1", "KA-WL-8901")], [w("1", "KA-WL-8901")]]), [[], [line]], "the one who pays it");
+    assert.deepEqual(placeLapses([who("a", "KA-WL-8901"), who("b")], [[{ ...w("1", "KA-WL-8901"), product_name: "Premium Reminder", policy_name: "Kestrel Whole Life" }], [{ ...w("1", "KA-WL-8901"), product_name: "Premium Reminder" }]]), [[line], []], "named as the payer's own policy is (Critic)");
     assert.deepEqual(placeLapses([who("a"), who("b")], [[w("1", null)], [w("1", null)]]), [[line], []], "no premium counted: still said, once");
     assert.deepEqual(placeLapses([who("a", "KA-WL-8901")], [[w("1", "KA-WL-8901"), w("2", "KA-WL-8901")]]), [[line]], "uploaded twice");
     assert.deepEqual(placeLapses([who("a", "KA-WL-8901"), who("b")], [[], [w("1", "KA-WL-8901")]]), [[], [line]], "never with someone it did not reach");
