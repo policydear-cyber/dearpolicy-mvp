@@ -275,6 +275,7 @@ export default function FamilyPage() {
         {!loaded && loadFailed && <div className="alert error" role="alert" data-testid="family-load-failed"><strong>Your family couldn&rsquo;t be loaded.</strong><span> Refresh the page in a moment.</span></div>}
         {/* About someone whose card has gone: said where the cards are. Under the Add form it was off a phone's screen. */}
         {status && offList && <div ref={offListLine} className={`upload-status${statusIsError ? " error" : ""}`} role={statusIsError ? "alert" : "status"} style={{ marginBottom: "var(--sp-3)" }} data-testid="family-list-status">{status}</div>}
+        {canManage === false && loaded && listKnown && !family.length && <div className="empty-card" data-testid="family-none-yet">No one has been added yet. The people the household owner adds will show here.</div>}
         <div className="profile-list">
           {family.map((member, i) => (
             <div className="profile-card" key={member.id} data-testid="profile-card" data-person={i % 4}>

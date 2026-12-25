@@ -103,7 +103,7 @@ const EVERY: [LinePeriod, string][] = [
 // The whole label in closed words: the period, then only words of an income or daily cash ("Monthly disability income
 // benefit"). A product's name, a second field run onto the line, a cap ("maximum", "lifetime limit"), a death benefit or the
 // person's own "monthly income" is no such label (Critic on #1458). A year only for a limit.
-const INCOME_WORD = "(?:hospital(?:i[sz]ation)?|cash|disability|income|retirement|family|room|(?:and|&)\\s+board|benefits?|allowance|payouts?|pension|annuity)";
+const INCOME_WORD = "(?:hospital(?:i[sz]ation)?|cash|disability|care|income|retirement|family|room|(?:and|&)\\s+board|benefits?|allowance|payouts?|pension|annuity)";
 const PAID_LABEL = EVERY.map(([p, w]) => [p, new RegExp(p === "year" ? String.raw`^(?:${w})\s+(?:benefit\s+)?limit$` : String.raw`^(?:family\s+)?(?:${w})(?:\s+${INCOME_WORD})+(?:\s+(?:amount|payable))?$`, "iu")] as const);
 // "Monthly income: S$8,000" may be the person's salary: no period is read, so nothing is shown on an income cover.
 const OWN_INCOME = /^\S+\s+income$/iu;
