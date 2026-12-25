@@ -20,7 +20,7 @@ function test(name: string, fn: () => void) {
 type Card = { text: string; amount?: { text: string } | null };
 function ask(lines: string[], quote: string, amount: string) {
   const doc = { policyId: "p", name: "p.pdf", insurer: "Made-up Insurer", productName: "Made-up Plan", policyNumber: null, documentType: null, documentRole: "personal_schedule",
-    effectiveDate: null, expiryDate: null, uploadedAt: "2026-12-01", uploadedFor: "Chidi Okonkwo", linkedPeople: ["Chidi Okonkwo"], supersededAt: null, processingStatus: "ready", pages: [{ page: 1, text: lines.join("\n") }] };
+    effectiveDate: null, expiryDate: null, uploadedAt: "2026-12-01", uploadedFor: "Chidi Okonkwo", linkedPeople: ["Chidi Okonkwo"], supersededAt: null, processingStatus: "ready", pages: lines.join("\n").split("\n\f\n").map((text, i) => ({ page: i + 1, text })) };
   const house = { accountId: "61616161-6161-4616-8616-616161616161", currency: null, members: [{ name: "Chidi Okonkwo", relationship: "self" }], documents: [doc] } as unknown as Household;
   const raw = { bottomLine: "Here is what it prints.", nextSteps: [], question: null, statements: [{ kind: "amount", text: "What the schedule prints.", person: "Chidi Okonkwo", document: "D1", quote, amount, percentOf: null, conditions: [], alternativeGroup: null }] };
   const { answer } = verifyAnswer(house, readModelAnswer(raw)!, ["How much is the cover?"]);
@@ -137,6 +137,11 @@ for (const column of ["Value", "Code", "Amount (points)", "Limit (days)", "Numbe
 test("not on a page that states no currency", () => hidden(ask(["Cedar Mutual", "Benefit\tAmount", SUM_ROW], SUM_ROW, "S$5,000")));
 test("not as a code with a leading zero", () => hidden(ask(page("Benefit\tAmount", "Sum insured\t05000"), "Sum insured\t05000", "S$5,000")));
 
+// With a thousands comma too, under every way a page states its currency.
+for (const [name, top] of [["(S$)", ["Cedar Mutual", "Benefit\tAmount", "(S$)"]], ["Currency: SGD", ["Cedar Mutual", "Currency: SGD", "Benefit\tAmount"]], ["amounts in S$", ["Cedar Mutual", "SCHEDULE OF BENEFITS (amounts in S$)", "Benefit\tAmount"]]] as [string, string[]][]) {
+  for (const row of ["Workers insured\t3,000", "Persons covered\t1,500", "Lives insured\t1,500", "Vehicles insured\t150", "Floor area\t1,200", "Land size\t5,000", "Building area insured\t9,000", "Group policy\t7,001"]) test(`${name}, no sum: ${row.replace("\t", " | ")}`, () => hidden(ask([...top, "Accidental death\t80,000", row], row, `S$${row.split("\t")[1]}`)));
+  for (const row of ["Loss of vehicle\t30,000", "Workers compensation\t50,000", "Group personal accident\t10,000", "Student personal accident\t20,000", "Building\t500,000", "Passenger liability\t5,000"]) test(`${name}, a sum: ${row.replace("\t", " | ")}`, () => shown(ask([...top, "Accidental death\t80,000", row], row, `S$${row.split("\t")[1]}`), `S$${row.split("\t")[1]}`));
+}
 // The same said in a row of cells, above the table or below it (review of PR 1479).
 for (const line of ["Section B\tAmounts in RM", "Unit value\tS$10"]) {
   test(`not below the row "${line.replace("\t", " | ")}"`, () => hidden(ask(page(line, "Benefit\tAmount", SUM_ROW), SUM_ROW, "S$5,000")));
@@ -144,6 +149,14 @@ for (const line of ["Section B\tAmounts in RM", "Unit value\tS$10"]) {
 }
 test("a rider's row in cells changes nothing", () => shown(ask(page("Section B\tPersonal accident", "Benefit\tAmount", SUM_ROW), SUM_ROW, "S$5,000"), "S$5,000"));
 
+// More covers and costs by their usual names (review of PR 1479).
+for (const row of ["Surgical fees\t20000", "Baggage\t3000", "Emergency evacuation\t500000", "Trip cancellation\t5000", "Monthly benefit\t2400", "Room and board\t500"]) test(`a sum by its usual name: ${row.replace("\t", " | ")}`, () => shown(ask(FIELD(row), row, bare(row)), bare(row)));
+for (const row of ["Monthly benefit\t24", "Monthly benefit\t60", "Room and board\t120", "Baggage\t30", "Trip cancellation\t100", "Baggage allowance\t30"]) test(`too small to be sure: ${row.replace("\t", " | ")}`, () => hidden(ask(FIELD(row), row, bare(row))));
+
+for (const [name, page] of PAGES) for (const row of ["Cardholders insured\t1,200", "Headcount\t1,200", "Total lives\t3,000", "Built-up area (sq ft)\t1,200", "Floor area (sqm)\t1,200"])
+  test(`${name}, never a sum: ${row.replace("\t", " | ")}`, () => hidden(ask(page(row), row, "S$" + row.split("\t")[1])));
+
+test("a cover named by who it is for is a sum", () => shown(ask(PAGES[1][1]("Passengers\t100,000"), "Passengers\t100,000", "S$100,000"), "S$100,000"));
 // A note that explains the figures counts in a row of cells as well as on a line (Test engineer, PR 1479).
 for (const [row, amount] of [[SUM_ROW, "S$5,000"], ["Deductible\t20", "S$20"]] as const) for (const note of ["*\tDeductible is 20% of each claim", "Note\tAll benefits are a percentage of the sum insured", "Basis\t% of sum insured", "One unit\tS$1,000",
   "Basis\tUnits of S$1,000", "Figures\tin days", "Deductible type\tDays", "Sums insured are times annual salary.", "The excess is the first 14 days of each claim."]) {
@@ -151,6 +164,49 @@ for (const [row, amount] of [[SUM_ROW, "S$5,000"], ["Deductible\t20", "S$20"]] a
   test(`${row.replace("\t", " | ")}, nor below it: "${note.replace("\t", " | ")}"`, () => hidden(ask(page(note, "Benefit\tAmount", row), row, amount)));
 }
 test("a deductible beside plain rows is still a sum", () => shown(ask(page("Section B\tPersonal accident", "Benefit\tAmount", "Deductible\t20"), "Deductible\t20", "S$20"), "S$20"));
+
+// A sentence on another page that explains the figures (Test engineer, PR 1479). An ordinary page elsewhere changes nothing.
+const PAGE_BREAK = "\f";
+for (const note of ["All benefits are shown as a percentage of the sum insured.", "Sum insured is shown as a multiple of monthly salary.", "Sums insured are expressed in units of S$1,000.", "Limits are stated in days.", "Benefit amounts are in thousands."])
+  test(`a bare sum, not with this on the next page: ${note}`, () => hidden(ask([...page("Benefit\tAmount", SUM_ROW), PAGE_BREAK, "Notes to the schedule", note], SUM_ROW, "S$5,000")));
+for (const note of ["GST of 9% is included in the premium.", "You pay a co-payment of 10% of the bill.", "Claims must be made within 30 days.", "The benefit is paid after 14 days in hospital."])
+  test(`a bare sum, still, with this on the next page: ${note}`, () => shown(ask([...page("Benefit\tAmount", SUM_ROW), PAGE_BREAK, "Notes to the schedule", note], SUM_ROW, "S$5,000"), "S$5,000"));
+
+// The same number given a unit elsewhere in the document: the bare figure may be that.
+for (const [row, note] of [["Deductible\t20", "The deductible is 20% of each claim."], ["Excess\t14", "The excess is 14 consecutive days."], ["Hospital cash per day\t90", "Hospital cash is paid for up to 90 days."], ["Consultation fee\t40", "Consultations are covered for up to 40 visits."]] as const) {
+  const amount = `S$${row.split("\t")[1]}`;
+  test(`${row.replace("\t", " | ")}, not with "${note}" on the same page`, () => hidden(ask([...page("Benefit\tAmount", row), note], row, amount)));
+  test(`${row.replace("\t", " | ")}, nor on the next one`, () => hidden(ask([...page("Benefit\tAmount", row), PAGE_BREAK, note], row, amount)));
+  test(`${row.replace("\t", " | ")}, still, where another number has the unit`, () => shown(ask([...page("Benefit\tAmount", row), PAGE_BREAK, "Claims must be made within 30 days, or 120 days overseas."], row, amount), amount));
+}
+
+// A share by its own name leaves the page's sums alone; any other share does not.
+for (const line of ["Co-payment\t10%", "Co-insurance: 10%", "GST of 9% is included in the premium.", "A 10% co-payment applies to each claim.", "No claim discount\t20%"]) {
+  test(`a sum is still a sum beside "${line.replace("\t", " | ")}"`, () => shown(ask(page("Benefit\tAmount", SUM_ROW, line), SUM_ROW, "S$5,000"), "S$5,000"));
+  test(`and below it: "${line.replace("\t", " | ")}"`, () => shown(ask(page(line, "Benefit\tAmount", SUM_ROW), SUM_ROW, "S$5,000"), "S$5,000"));
+}
+for (const line of ["Co-payment\t10% of the sum insured, all figures in %", "Deductible\t20%", "Benefit\t80%", "Co-payment in units\t10%", "All figures are %, with a 10% co-payment."])
+  test(`not beside "${line.replace("\t", " | ")}"`, () => hidden(ask(page("Benefit\tAmount", SUM_ROW, line), SUM_ROW, "S$5,000")));
+
+// More wordings of the same notes (Test engineer, PR 1479), on the page and on the next one.
+for (const note of ["Sums insured are x monthly salary.", "Sum insured is 24 x basic monthly salary.", "Amounts are per 1,000 sum insured.", "Benefits are a share of the sum insured."]) {
+  test(`a bare sum, not with "${note}"`, () => hidden(ask([...page("Benefit\tAmount", SUM_ROW), note], SUM_ROW, "S$5,000")));
+  test(`nor with it on the next page: "${note}"`, () => hidden(ask([...page("Benefit\tAmount", SUM_ROW), PAGE_BREAK, note], SUM_ROW, "S$5,000")));
+}
+for (const note of ["Basis\tx monthly salary", "Rate\tper 1,000 sum assured", "Type\tTime excess", "Remarks\tmax days"]) test(`a bare sum, not beside "${note.replace("\t", " | ")}"`, () => hidden(ask(page("Benefit\tAmount", SUM_ROW, note), SUM_ROW, "S$5,000")));
+for (const note of ["You may claim up to 3 times a year.", "Pay on time.", "Page 1 x 2"]) test(`a sum is still a sum beside "${note}"`, () => shown(ask([...page("Benefit\tAmount", SUM_ROW), note], SUM_ROW, "S$5,000"), "S$5,000"));
+
+for (const note of ["Remarks\tpoints", "Remarks\tof sum insured", "Remarks\tfraction of sum insured", "Excess basis\tTime", "Scale\t1:1000"]) test(`a bare sum, not beside "${note.replace("\t", " | ")}"`, () => hidden(ask(page("Benefit\tAmount", SUM_ROW, note), SUM_ROW, "S$5,000")));
+test("a sum is still a sum beside a renewal guaranteed at all times", () => shown(ask(page("Benefit\tAmount", SUM_ROW, "Renewal\tat all times guaranteed"), SUM_ROW, "S$5,000"), "S$5,000"));
+
+// The same number given a unit in a sentence about something else is a coincidence (Test engineer, PR 1495).
+for (const [row, note] of [["Hospital cash per day\t90", "Pre-hospital treatment\t90 days"], ["Excess\t30", "Claims must be made within 30 days."], ["Deductible\t20", "Premium term\t20 years"], ["Daily hospital cash\t100", "Covers 100% of eligible bills"]] as const) {
+  const amount = `S$${row.split("\t")[1]}`;
+  test(`${row.replace("\t", " | ")}, still, with "${note.replace("\t", " | ")}" on the next page`, () => shown(ask([...page("Benefit\tAmount", row), PAGE_BREAK, note], row, amount), amount));
+}
+for (const line of ["Max days\t90", "Maximum visits\t20", "Visits per year\t20", "Maximum days per year\t120"]) test(`a sum is still a sum beside its neighbour ${line.replace("\t", " | ")}`, () => shown(ask(page("Benefit\tAmount", SUM_ROW, line), SUM_ROW, "S$5,000"), "S$5,000"));
+
+for (const line of ["Time excess\t7 days", "Limit\t3 x monthly salary", "Rate\t2.50 per 1,000"]) test(`a sum is still a sum beside a row about itself: ${line.replace("\t", " | ")}`, () => shown(ask(page("Benefit\tAmount", SUM_ROW, line), SUM_ROW, "S$5,000"), "S$5,000"));
 
 for (const f of failures) console.error(`FAIL ${f}`);
 console.log(`label-head-count: ${passed} passed, ${failures.length} failed`);
