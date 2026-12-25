@@ -328,13 +328,13 @@ export function money(n: number, currency: string | null): string {
  * confirm prints a sum that is not checked (live 13 Nov: two riders said "Sum insured not printed" while the page prints
  * their sums); a premium-waiver rider prints the premium it waives, not a sum of its own; otherwise no sum is printed.
  * "[amount not checked]" is lib/documents/layout-check NOT_CHECKED, written out as this module runs in the browser. */
-export function noSumText(cover: { cover: string; notionalSum?: number | null; currency?: string | null; inThousands?: true; fallingWords?: string | null; agedWords?: string | null; ageStep?: { age: number; percent: number } | null; paidPart?: { remaining: number; currency: string | null } | null; source?: { excerpt?: string | null } | null }): string {
+export function noSumText(cover: { cover: string; notionalSum?: number | null; currency?: string | null; inThousands?: true; fallingWords?: string | null; agedWords?: string | null; ageStep?: { age: number; percent: number } | null; paidPart?: { remaining: number; currency: string | null; other?: true } | null; source?: { excerpt?: string | null } | null }): string {
   const line = cover.source?.excerpt ?? "";
   if (line.includes("[amount not checked]")) return "Sum insured not checked against the page";
   if (cover.inThousands) return "Printed in thousands or millions: see the page";
   if (cover.fallingWords && cover.notionalSum != null) return `${money(cover.notionalSum, cover.currency ?? null)} printed, but it falls over time`;
   if (cover.agedWords && cover.ageStep && cover.notionalSum != null) return `${money(cover.notionalSum, cover.currency ?? null)} printed, but it pays ${cover.ageStep.percent}% from age ${cover.ageStep.age}`;
-  if (cover.paidPart && cover.notionalSum != null) return `${money(cover.notionalSum, cover.currency ?? null)} printed, but ${money(cover.paidPart.remaining, cover.paidPart.currency)} is left after a paid claim`;
+  if (cover.paidPart && cover.notionalSum != null) return `${money(cover.notionalSum, cover.currency ?? null)} printed, but ${cover.paidPart.other ? "part of it has been paid on a claim" : `${money(cover.paidPart.remaining, cover.paidPart.currency)} is left after a paid claim`}`;
   if (namesWaiverRider(cover.cover)) return "Waives premiums: no sum of its own";
   return "Sum insured not printed";
 }

@@ -10,6 +10,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { NextRequest } from "next/server";
 import { BenefitTableCoverage, type BenefitTableData } from "@/components/benefit-table-coverage";
 import { paidPartOf, paidPartWords, printedPaidPart } from "@/lib/documents/paid-part";
+import { noSumText } from "@/lib/benefit-table/headline";
 import { printedDay } from "@/lib/benefit-table/dates";
 
 for (const k of Object.keys(process.env)) if (/API_KEY|ANTHROPIC|OPENAI/i.test(k)) delete process.env[k];
@@ -42,10 +43,17 @@ async function pure() {
   for (const left of ["Your critical illness benefit is now S$70,000.", "Your critical illness cover is now S$70,000 after this payment.", "Your sum assured is now S$70,000.", "The balance of your critical illness benefit is S$70,000.", "You now have S$70,000 of critical illness cover left."])
     await test(`balance read: ${left}`, () => assert.equal(read(`${PAID}\n${left}`)?.remaining, 70000));
   const CLAIMED = "We have paid your early stage cancer claim of S$30,000.", NOW = "Your critical illness benefit is now S$70,000.";
-  for (const more of ["This is for early stage illnesses only. Your cover for advanced stages stays S$100,000.", "We still pay S$100,000 for a severe stage illness.", "Other illnesses are still covered for S$100,000.", "If this is your first claim it stays S$100,000.", "It goes back to S$100,000 on 01/01/2028.", "Your full cover returns after 12 months.", "This was paid from your other policy.", "The claim was for your husband."])
-    for (const balance of [NOW, "Your remaining critical illness benefit is S$70,000."]) await test(`nothing where the letter adds: ${more} (${balance})`, () => assert.equal(read(`${CLAIMED}\n${balance}\n${more}`), null));
-  for (const more of ["This is for this policy year only.", "We are still checking these figures.", "Your sum assured was S$100,000 before this claim.", "Your new premium is S$60.00 per month."])
-    await test(`quoted with the balance: ${more}`, () => { const r = read(`${CLAIMED}\n${NOW}\n${more}`); assert.equal(r?.remaining, 70000); assert.ok(r!.words.includes(more) && r!.words.includes(CLAIMED), r!.words); assert.equal(r!.cut, undefined); });
+  // The paid claim always stands: the schedule's sum is never given back as the plain amount, and the letter is quoted whole.
+  // Where it prints another amount for the cover, our own words give no figure (Critic on #1535, both ways).
+  const BALANCES = [NOW, "Your remaining sum assured is S$70,000."];
+  for (const [other, lines] of [[true, ["This is for early stage illnesses only. Your cover for advanced stages stays S$100,000.", "We still pay S$100,000 for a severe stage illness.", "Other illnesses are still covered for S$100,000.", "If this is your first claim it stays S$100,000.", "It goes back to S$100,000 on 01/01/2028."]],
+    [undefined, ["Your full cover returns after 12 months.", "This is for this policy year only.", "We are still checking these figures.", "Your sum assured was S$100,000 before this claim.", "Your new premium is S$60.00 per month.",
+      "Your cover continues from 11/12/2026.", "Please call 1800 123 4567 for help with this.", "Your policy ends after 20 years.", "We paid it within 14 days.", "Your next review is in March 2027.",
+      "Your sum assured of S$100,000 has been reduced by S$30,000.", "We took S$30,000 from your S$100,000 sum assured.", "This is 30% of your S$100,000 sum assured.", "Sum assured: S$100,000", "Your schedule shows S$100,000.", "You had S$100,000 of cover.",
+      "Your excess is S$500.", "You can buy extra cover of up to S$50,000.", "Our hotline costs S$0.10 a minute.", "If you have another policy with us, please send us its number.", "Your child can still be added to this policy.", "We paid it to your parent's bank account."]]] as const)
+    for (const more of lines) for (const balance of BALANCES) await test(`the paid claim stands: ${more} (${balance})`, () => { const r = read(`${CLAIMED}\n${balance}\n${more}`); assert.equal(r?.remaining, 70000); assert.ok(r!.words.includes(more) && r!.words.includes(CLAIMED), r!.words); assert.equal(r!.cut, undefined); assert.equal(r!.other, other); });
+  for (const more of ["This was paid from your other policy.", "The claim was for your husband.", "This claim was made under another policy."]) for (const balance of BALANCES) await test(`another's claim: ${more}`, () => assert.equal(read(`${CLAIMED}\n${balance}\n${more}`), null));
+  await test("with another amount for the cover the card gives no figure of its own", () => { const c = { cover: "Critical Illness", notionalSum: 100000, currency: "SGD" }; assert.equal(noSumText({ ...c, paidPart: { remaining: 70000, currency: "SGD", other: true } }), "S$100,000 printed, but part of it has been paid on a claim"); assert.match(noSumText({ ...c, paidPart: { remaining: 70000, currency: "SGD" } }), /S\$70,000 is left/); });
   await test("a letter too long to quote is said to be read in part", () => { const r = read([CLAIMED, NOW, ...Array.from({ length: 9 }, (_, i) => `This is note ${"abcdefghi"[i]} about your plan.`)].join("\n")); assert.equal(r?.words, NOW); assert.equal(r?.cut, true); assert.match(paidPartWords(r!), /Read the whole letter/); });
   const on = (covers: ReturnType<typeof cover>[], letters = [letter(BOTH)], from: number | null = null, o: Parameters<typeof paidPartOf>[3] = {}) => paidPartOf(covers, from, letters, o);
   await test("the critical illness cover, never an equal death sum", () => assert.equal(on([cover("Death", 100000), cover("Critical Illness", 100000)])?.covers.map((c) => c.cover).join(), "Critical Illness"));

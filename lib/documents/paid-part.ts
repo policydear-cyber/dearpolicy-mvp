@@ -17,7 +17,8 @@ import { letterBody } from "@/lib/policies/letter-body";
  * one remaining sum says nothing. Pure.
  */
 export type PaidPart = { /** The whole letter, or the balance's own sentence where the letter is too long to quote (`cut`): what is around the
-   * balance may limit it ("This is for early stage illnesses only."). */ words: string; cut?: true; remaining: number; currency: string | null; /** The letter's date, as printed. */ on: string };
+   * balance may limit it ("This is for early stage illnesses only."). */ words: string; cut?: true;
+  /** The letter prints another amount too: what is left is for its own words to say, not ours. */ other?: true; remaining: number; currency: string | null; /** The letter's date, as printed. */ on: string };
 export type PartLetter = { id: string; number: string | null; role: string | null; pages: { text: string }[] };
 
 const MONEY = String.raw`(?:[A-Z]{0,3}\p{Sc}|[A-Z]{3}\s?|RM\s?)\s?\d[\d,]*(?:\.\d{1,2})?`;
@@ -56,11 +57,14 @@ const PAID = [
 ];
 /** The sum may come back, or the letter may be about a part of the policy: nothing is said. */
 const OTHERWISE = /\b(?:restor\w*|reinstat\w*|reset|refill\w*|replenish\w*|riders?|draft|proposed|estimat\w*|for\s+example|illustrat\w*|supplementary|optional|incorrect|(?:in|by)\s+(?:error|mistake)|disregard|ignore|revers\w*|overturn\w*|(?:do|does|did|is|are|was|has|have|will)\s+not\s+(?:be(?:en)?\s+)?reduc\w*|only\s+if|if\s+you\s+accept|subject\s+to)\b/iu;
-/** The claim, or the balance, may be another policy's or person's, or the full sum comes back later. Asked of the letter itself only. */
-const ANOTHERS = /\b(?:(?:goes|comes|returns?)\s+(?:back\s+)?to\s+(?:the\s+|its\s+)?full|full\s+(?:cover|sum\s+assured|benefit)\s+(?:returns|comes\s+back)|(?:other|another)\s+(?:policy|plan)|(?:husband|wife|spouse|partner|son|daughter|child|mother|father|parent)(?:['\u2019]s)?)\b/iu;
-/** Another amount in the letter, that is not the claim's, the balance, what the sum was before, a premium or a death sum: the
- * cover may still pay it ("Your cover for advanced stages stays S$100,000."), so what is left can't be said. */
-const FIGURE = new RegExp(MONEY, "giu"), NOT_THIS_SUM = /\bpremiums?\b|\b(?:was|were|original(?:ly)?|previous(?:ly)?|before)\b|\b(?:claim\s+amount|amount\s+paid|payment|payout)\b|\b(?:death|life|hospital)\s+(?:benefit|cover(?:age)?|sum)\b/iu;
+/** The claim itself was another person's or another policy's. Said of the claim or its payment only: "If you have another policy
+ * with us" is not (Critic on #1535). */
+const WHOSE = String.raw`(?:(?:the|your)\s+(?:other|second)\s+(?:policy|plan)|another\s+(?:policy|plan|person)|(?:your\s+)?(?:\w+\s+)?(?:husband|wife|spouse|partner|son|daughter|child|mother|father|parent)(?:['\u2019]s)?)`;
+const ANOTHERS = new RegExp(String.raw`^(?:please\s+note\s+that\s+)?(?:(?:the|this|that)\s+(?:claim|payment|benefit|amount|sum)?\s*(?:was|is|has\s+been)|we\s+(?:have\s+)?paid\s+(?:it|this|the\s+claim))\s+(?:paid\s+|made\s+)?(?:for|from|under|on|about)\s+${WHOSE}\b`, "iu");
+/** Another amount in the letter that is not the claim's, the balance, what the sum was before, a premium or another cover's: this
+ * cover may still pay it ("Your cover for advanced stages stays S$100,000."), so our own words don't say how much is left.
+ * The letter is quoted all the same, and the schedule's sum is never given back as the plain amount. */
+const FIGURE = new RegExp(MONEY, "gu"), NOT_THIS_SUM = /\bpremiums?\b|\b(?:was|were|had|original(?:ly)?|previous(?:ly)?|before|reduced|schedule)\b|\b(?:claim\s+amount|amount\s+paid|payment|payout)\b|\b(?:death|life|hospital)\s+(?:benefit|cover(?:age)?|sum)\b|\b(?:excess|hotline|minute|fees?|buy|add)\b|^sum\s+(?:assured|insured)\s*:|%\s+of\b|\bfrom\s+your\b/iu;
 /** A person a letter prints as the insured. */
 const INSURED_ROW = /^(?:insured(?:\s+person)?|person\s+insured|life\s+(?:assured|insured)|name\s+of\s+(?:insured|life\s+(?:assured|insured)))\s*:\s*(.+?)\.?$/iu;
 /** A later letter that prints the policy's sum: the earlier one's words are out of date. */
@@ -86,9 +90,9 @@ export function printedPaidPart(pages: { text: string }[]): Printed | null {
   if (!left.length || new Set(left.map((x) => amountOf(x.figure))).size !== 1 || kinds.size > 1) return null;
   const remaining = amountOf(left[0].figure);
   const told = new Set([...left.map((x) => x.words), ...lines.filter((l) => PAID.some((re) => re.test(l)))]), known = new Set([...told].flatMap((l) => (l.match(FIGURE) ?? []).map(amountOf)));
-  if (lines.some((l) => !told.has(l) && !NOT_THIS_SUM.test(l) && (l.match(FIGURE) ?? []).some((f) => amountOf(f) !== remaining && (!known.has(amountOf(f)) || /\b(?:stays?|remains?|still|back|again|if)\b/iu.test(l))))) return null;
+  const other = lines.some((l) => !told.has(l) && !NOT_THIS_SUM.test(l) && (l.match(FIGURE) ?? []).some((f) => amountOf(f) !== remaining && (!known.has(amountOf(f)) || /\b(?:stays?|remains?|still|back|again|if)\b/iu.test(l))));
   const body = letterBody(pages, 8), whole = body?.length ? body.join(" ") : null;
-  return remaining > 0 ? { ...(whole?.includes(left[0].words) ? { words: whole } : { words: left[0].words, cut: true as const }), remaining, currency: statedCurrencyCode(left[0].figure), on: on!, day, kind: [...kinds][0] ?? null, sumKind: left.map((x) => x.kind).find(Boolean) ?? null, insured: lines.flatMap((l) => INSURED_ROW.exec(l)?.[1] ?? []) } : null;
+  return remaining > 0 ? { ...(whole?.includes(left[0].words) ? { words: whole } : { words: left[0].words, cut: true as const }), ...(other ? { other: true as const } : {}), remaining, currency: statedCurrencyCode(left[0].figure), on: on!, day, kind: [...kinds][0] ?? null, sumKind: left.map((x) => x.kind).find(Boolean) ?? null, insured: lines.flatMap((l) => INSURED_ROW.exec(l)?.[1] ?? []) } : null;
 }
 
 type PartCover = { person: string; cover: string; product?: string; policyNumber: string | null; sumInsured: number | null; currency: string | null; notInForce?: string | null };
@@ -117,7 +121,7 @@ export function paidPartOf<T extends PartCover>(covers: readonly T[], from: numb
   if (!cover || cover.sumInsured! <= last.remaining || (last.currency && cover.currency && last.currency !== cover.currency)) return null;
   // Paid out of an equal death sum: that sum is reduced with it.
   const same = o.paysFrom?.(cover) ? summed.filter((c) => c !== cover && c.sumInsured === cover.sumInsured && c.currency === cover.currency) : [];
-  return { covers: [cover, ...same], part: { words: last.words, ...(last.cut ? { cut: true as const } : {}), remaining: last.remaining, currency: last.currency ?? cover.currency, on: last.on } };
+  return { covers: [cover, ...same], part: { words: last.words, ...(last.cut ? { cut: true as const } : {}), ...(last.other ? { other: true as const } : {}), remaining: last.remaining, currency: last.currency ?? cover.currency, on: last.on } };
 }
 /** The letter's words alone, for a page that shows the figure as the schedule prints it. */
 export const paidPartWords = (p: PaidPart) => `The insurer's letter of ${p.on} says: “${p.words}”${p.cut ? " Read the whole letter on the Documents page." : ""}`;

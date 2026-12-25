@@ -14,11 +14,11 @@ import { letterIsFor } from "@/lib/policies/letter-person";
 import { dayOf, dayText } from "@/lib/policies/policy-dates";
 
 const DATE = PRINTED_DATE.replace(/^\(/, "(?<until>"), MONEY = String.raw`(?:\p{Sc}|[A-Z]{1,3}\p{Sc}|[A-Z]{3}\s?|RM\s?|Rp\.?\s?)\d[\d,]*(?:\.\d{1,2})?`;
-const YEARLY = String.raw`(?:annual|yearly|overall(?:\s+annual)?|policy[\s-]year)`, YEAR = String.raw`(?:\s+(?:for|in|of)\s+(?:this|the|your)\s+(?:current\s+)?policy\s+year)`;
+const YEARLY = String.raw`(?:annual|yearly|overall(?:\s+annual)?|policy[\s-]year)`, YEAR = String.raw`(?:\s+(?:for|in|of)\s+(?:this|the|your)\s+(?:current\s+)?policy\s+year|\s+this\s+(?:policy\s+)?year)`;
 /** One benefit's own limit: "You have S$3,380.00 left for vet fees until 14/03/2027." (TE2 round 180). The letter is quoted
  * whole, so it says which. Never money still to be paid, nor a limit that runs for life. */
-const NAMED = String.raw`(?:(?!(?:lifetime|premiums?|payments?|pay|loans?|instal\w*|arrears|the|your|a)\b)[\p{L}&/-]+\s+){1,5}`,
-  ONLY_NAMED = String.raw`(?:(?!(?:lifetime|premiums?|payments?|pay|loans?|instal\w*|arrears|the|your|a|until|till|to|if)\b)[\p{L}&/-]+)(?:\s+(?!(?:until|till|up|to|for|in|of|if|lifetime)\b)[\p{L}&/-]+){0,4}`;
+const NAMED = String.raw`(?:(?!(?:lifetime|premiums?|payments?|pay|loans?|instal\w*|arrears|settlement|credit|card|you|missed|reminder|cooling|grace|notice|the|your|a)\b)[\p{L}&/-]+\s+){1,5}`,
+  ONLY_NAMED = String.raw`(?:(?!(?:lifetime|premiums?|payments?|pay|loans?|instal\w*|arrears|settlement|credit|card|you|missed|reminder|cooling|grace|notice|the|your|a|until|till|to|if)\b)[\p{L}&/-]+)(?:\s+(?!(?:until|till|up|to|for|in|of|if|lifetime)\b)[\p{L}&/-]+){0,4}`;
 const LAST = String.raw`(?:,?\s+(?:until|till|up\s+to|to)\s+(?:the\s+)?${DATE})?`;
 const LEFT = [
   String.raw`(?:your|the)\s+remaining\s+${YEARLY}\s+limit${YEAR}?\s+(?:is|is\s+now)\s+${MONEY}${YEAR}?${LAST}`,
