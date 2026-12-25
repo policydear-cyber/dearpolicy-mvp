@@ -27,6 +27,7 @@ const BOTH = `${PAID}\n${LEFT}`;
 
 async function pure() {
   for (const [body, left] of [[BOTH, 70000], [`${PAID}\nYour reduced sum insured is now S$70,000.`, 70000], [`${PAID}\nRemaining sum assured: S$70,000`, 70000], [`Your critical illness claim of S$30,000 was paid on 07/12/2026.\nThe sum assured of your policy has been reduced from S$100,000 to S$70,000.`, 70000],
+    [`${PAID}\nS$70,000 of your sum assured remains.`, 70000], [`${PAID}\nThe balance sum assured of S$70,000 stays in force.`, 70000], [`Your claim for early stage critical illness has been approved and S$30,000.00 was paid on 07/12/2026.\nYour remaining sum assured is S$70,000.`, 70000],
     [`We paid S$30,000 for your critical illness claim.\nAfter this payment, your remaining critical illness cover is S$70,000.`, 70000], [`${PAID}\nThe sum assured remaining is S$70,000 after this payment.`, 70000]] as const)
     await test(`read: ${body.split("\n")[1]}`, () => assert.equal(read(body)?.remaining, left));
   for (const [why, body, date] of [["no claim was paid", LEFT], ["no figure is left printed", PAID], ["the claim is only accepted", `We have accepted your critical illness claim.\n${LEFT}`], ["a condition", `${PAID}\nYour remaining sum assured is S$70,000 if the claim is accepted.`],
@@ -75,6 +76,7 @@ async function main() {
     const { GET: dashboard } = await import("@/app/api/dashboard/route");
     const { GET: coverage } = await import("@/app/api/coverage/route");
     const { GET: list } = await import("@/app/api/benefit-table/route");
+    const { GET: benefits } = await import("@/app/api/benefits/route");
     const { PROMPT_VERSION } = await import("@/lib/benefit-table/service");
     async function household(id: string, body: string | null, schedule = SCHEDULE, conditions: string[] = []) {
       const user = randomUUID();
@@ -93,12 +95,15 @@ async function main() {
       await query(`INSERT INTO benefit_readings(policy_id,account_id,reading,model,prompt_version,read_at) VALUES($1,$2,$3::jsonb,'test',$4,now())`, [pid, id, JSON.stringify({ document: { ...reading, benefits: reading.benefits.map((b, i) => (i ? b : { ...b, conditions })) }, pages: [] }), PROMPT_VERSION]);
       for (const [i, k] of KINDS.entries()) await query(`INSERT INTO policy_coverages(account_id,policy_id,family_member_id,category,amount,currency,product_name,source_page,evidence_text,confirmed,evidence_verified)
           VALUES($1,$2,$3,$4,100000,'SGD','Heron Stage Cover',1,$5,true,true)`, [id, pid, member, k, LINES[i]]);
+      for (const [i, line] of [...LINES, "Heart attack: 20% of the critical illness sum assured"].entries()) await query(`INSERT INTO policy_benefits(id,account_id,policy_id,product_name,benefit_name,formula_kind,formula_value,currency,source_page,quote,needs_review)
+          VALUES($1,$2,$3,'Heron Stage Cover',$4,$5,$6,$7,1,$8,false)`, [randomUUID(), id, pid, line.split(":")[0], i < 2 ? "fixed" : "percent_of_sum_insured", i < 2 ? 100000 : 20, i < 2 ? "SGD" : null, line]);
       if (body) await add("insurer_letter", "Critical Illness", LETTER(body));
       process.env.DEV_ACCOUNT_ID = user;
       const home = await (await dashboard(new NextRequest(`http://localhost/api/dashboard?familyMemberId=${member}`))).json() as { coverages: { category: string }[] };
       const page = async (k: string) => (await (await coverage(new NextRequest(`http://localhost/api/coverage?familyMemberId=${member}&category=${encodeURIComponent(k)}`))).json()) as { confirmed: { amount: string | null; notes: string | null }[]; verdict: string };
       const data = await (await list(new NextRequest("http://localhost/api/benefit-table"))).json() as BenefitTableData;
-      return { tile: (k: string) => JSON.stringify(home.coverages.find((c) => c.category === k)), ci: await page("Critical Illness"), death: await page("Death"), list: renderToStaticMarkup(createElement(BenefitTableCoverage, { data })).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ") };
+      const printed = (await (await benefits(new NextRequest(`http://localhost/api/benefits?familyMemberId=${member}`))).json() as { benefits: { benefitName: string; pays: string; conditions: string[]; calculatedAgainst: { amount: string | null }[] }[] }).benefits;
+      return { printed, tile: (k: string) => JSON.stringify(home.coverages.find((c) => c.category === k)), ci: await page("Critical Illness"), death: await page("Death"), list: renderToStaticMarkup(createElement(BenefitTableCoverage, { data })).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ") };
     }
     try {
       await test("after a part-paid claim no page gives the full critical illness sum; the equal death sum stays", async () => {
@@ -107,6 +112,9 @@ async function main() {
         assert.equal(h.ci.confirmed[0].amount, null); assert.ok(h.ci.confirmed[0].notes?.includes(LEFT), String(h.ci.confirmed[0].notes)); assert.equal(h.ci.verdict, "covered");
         assert.equal(Number(h.death.confirmed[0].amount), 100000); assert.equal(h.death.confirmed[0].notes, null);
         assert.match(h.list, /S\$100,000 printed, but S\$70,000 is left after a paid claim/);
+        const row = (n: string) => h.printed.find((b) => b.benefitName === n)!;
+        assert.ok(row("Critical illness benefit").conditions[0]?.includes(LEFT), JSON.stringify(h.printed)); assert.deepEqual(row("Death benefit").conditions, []);
+        assert.doesNotMatch(JSON.stringify(row("Heart attack").calculatedAgainst), /100,000/);
       });
       await test("paid out of the death sum, as the schedule prints: neither full sum is shown", async () => {
         const says = "The critical illness benefit is an accelerated benefit: it is paid out of the death benefit.";
@@ -116,6 +124,7 @@ async function main() {
       await test("with no letter both sums stay", async () => {
         const h = await household(ids[1], null);
         assert.match(h.tile("Critical Illness"), /100000/); assert.equal(Number(h.ci.confirmed[0].amount), 100000); assert.doesNotMatch(h.list, /is left after/);
+        assert.ok(h.printed.length >= 3 && h.printed.every((b) => !b.conditions.some((c) => /letter/.test(c)))); assert.match(JSON.stringify(h.printed.find((b) => b.benefitName === "Heart attack")!.calculatedAgainst), /100,000/);
       });
     } finally {
       for (const a of ids) { await query("DELETE FROM household_members WHERE household_id=$1", [a]).catch(() => undefined); await query("DELETE FROM accounts WHERE id=$1", [a]).catch(() => undefined); }

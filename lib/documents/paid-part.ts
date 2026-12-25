@@ -32,6 +32,8 @@ const REMAINS = [
   String.raw`${LEAD}(?:the|your)\s+${SUM}${UNDER}\s+(?:remaining|left)\s+is\s+(?:now\s+)?(${MONEY})${FROM}`,
   String.raw`(?:remaining|balance|reduced)\s+${SUM}${UNDER}(?:\s+after\s+(?:this|the)\s+(?:payment|claim))?\s*:\s*(${MONEY})`,
   String.raw`${LEAD}(?:the|your)\s+${SUM}${UNDER}\s+(?:is|is\s+now|was|has\s+(?:now\s+)?been|will\s+be)\s+(?:now\s+)?reduced\s+(?:from\s+${MONEY}\s+)?to\s+(${MONEY})${FROM}`,
+  String.raw`${LEAD}(${MONEY})\s+of\s+(?:the|your)\s+${SUM}${UNDER}\s+(?:remains|is\s+(?:left|remaining))`,
+  String.raw`${LEAD}(?:the|your)\s+(?:remaining|reduced|balance)\s+${SUM}${UNDER}\s+of\s+(${MONEY})\s+(?:stays|remains|continues|is)\s+in\s+force`,
 ].map((b) => new RegExp(`^(?:${b})\\s*[.]?$`, "iu"));
 /** Nothing else may follow: "We have paid your claim for <another person>." is not this person's (Critic on #1496). */
 const AFTER_PAID = String.raw`(?:\s+(?:of\s+${MONEY}|on\s+${DATE}|(?:in)?to\s+(?:you|your\s+(?:\w+\s+){0,2}account)))*\s*\.?`;
@@ -39,6 +41,7 @@ const AFTER_PAID = String.raw`(?:\s+(?:of\s+${MONEY}|on\s+${DATE}|(?:in)?to\s+(?
 const PAID = [
   new RegExp(String.raw`^${LEAD}we\s+(?:have\s+)?paid\s+(?:you\s+)?(?:(?:${MONEY}\s+for|the|your|this|a)\s+)+(?:(${KIND})\s+)?(?:claim|benefit)${AFTER_PAID}$`, "iu"),
   new RegExp(String.raw`^${LEAD}(?:the|your)\s+(?:(${KIND})\s+)?(?:claim|benefit)(?:\s+of\s+${MONEY})?\s+(?:was|has\s+been)\s+paid${AFTER_PAID}$`, "iu"),
+  new RegExp(String.raw`^${LEAD}(?:the|your)\s+(?:claim\s+for\s+(${KIND})|(${KIND})\s+claim)\s+(?:was|has\s+been)\s+(?:approved|accepted)\s+and\s+${MONEY}\s+(?:was|has\s+been)\s+paid${AFTER_PAID}$`, "iu"),
 ];
 /** The sum may come back, or the letter may be about a part of the policy: nothing is said. */
 const OTHERWISE = /\b(?:restor\w*|reinstat\w*|reset|refill\w*|replenish\w*|riders?|draft|proposed|estimat\w*|for\s+example|illustrat\w*|supplementary|optional|incorrect|(?:in|by)\s+(?:error|mistake)|disregard|ignore|revers\w*|overturn\w*|(?:do|does|did|is|are|was|has|have|will)\s+not\s+(?:be(?:en)?\s+)?reduc\w*|only\s+if|if\s+you\s+accept|subject\s+to)\b/iu;
@@ -62,8 +65,8 @@ export function printedPaidPart(pages: { text: string }[]): Printed | null {
   if (day == null || lines.some((l) => OTHERWISE.test(l))) return null;
   const paid = lines.map((l) => PAID.map((re) => re.exec(l)).find(Boolean)).filter((m): m is RegExpExecArray => !!m);
   if (!paid.length) return null;
-  const left = lines.flatMap((l) => { const m = REMAINS.map((re) => re.exec(l)).find(Boolean); return m ? [{ words: l, figure: m.at(-1)!, kind: m.groups?.k1 ?? m.groups?.k2 ?? m.groups?.k3 ?? null }] : []; });
-  const kinds = new Set(paid.map((m) => m[1]?.toLowerCase()).filter(Boolean).map((k) => normalizeCoverageCategory(k!.replace(/^(?:early|intermediate|advanced|severe)[\s-]+(?:stage\s+)?/i, ""))));
+  const left = lines.flatMap((l) => { const m = REMAINS.map((re) => re.exec(l)).find(Boolean); return m ? [{ words: l, figure: m.slice(1).find((x) => /\d/.test(x ?? ""))!, kind: m.groups?.k1 ?? m.groups?.k2 ?? m.groups?.k3 ?? null }] : []; });
+  const kinds = new Set(paid.map((m) => (m[1] ?? m[2])?.toLowerCase()).filter(Boolean).map((k) => normalizeCoverageCategory(k!.replace(/^(?:early|intermediate|advanced|severe)[\s-]+(?:stage\s+)?/i, ""))));
   if (!left.length || new Set(left.map((x) => amountOf(x.figure))).size !== 1 || kinds.size > 1) return null;
   const remaining = amountOf(left[0].figure);
   return remaining > 0 ? { words: left[0].words, remaining, currency: statedCurrencyCode(left[0].figure), on: on!, day, kind: [...kinds][0] ?? null, sumKind: left.map((x) => x.kind).find(Boolean) ?? null, insured: lines.flatMap((l) => INSURED_ROW.exec(l)?.[1] ?? []) } : null;
@@ -97,4 +100,6 @@ export function paidPartOf<T extends PartCover>(covers: readonly T[], from: numb
   const same = o.paysFrom?.(cover) ? summed.filter((c) => c !== cover && c.sumInsured === cover.sumInsured && c.currency === cover.currency) : [];
   return { covers: [cover, ...same], part: { words: last.words, remaining: last.remaining, currency: last.currency ?? cover.currency, on: last.on } };
 }
-export const paidPartNote = (p: PaidPart) => `The insurer's letter of ${p.on} says: “${p.words}” So the schedule's sum is not shown as this person's amount.`;
+/** The letter's words alone, for a page that shows the figure as the schedule prints it. */
+export const paidPartWords = (p: PaidPart) => `The insurer's letter of ${p.on} says: “${p.words}”`;
+export const paidPartNote = (p: PaidPart) => `${paidPartWords(p)} So the schedule's sum is not shown as this person's amount.`;
