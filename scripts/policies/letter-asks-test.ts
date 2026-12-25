@@ -41,6 +41,11 @@ async function main() {
     for (const s of ["We need the receipts so we can pay you by 10/01/2027.", "We need the hospital bill before we can pay your claim of S$500.00 by 10/01/2027."]) assert.deepEqual(asks(s), [], s);
     assert.equal(letterAnswersAsk([{ page: 1, text: "We have received your claim." }]), false);
   });
+  await test("thanks for a paper is word that it came", () => {
+    const came = (text: string) => letterAnswersAsk([{ page: 1, text }], "Please send us the final hospital bill by 10/01/2027.");
+    for (const t of ["Thank you for your hospital bill, which we received on 20/12/2026.", "Thank you for sending us the hospital bill."]) assert.equal(came(t), true, t);
+    for (const t of ["Thank you for your dental bill.", "Thank you for your claim.", "Thank you for your hospital bill. We still need your discharge summary."]) assert.equal(came(t), false, t);
+  });
   await test("nothing is said for a day that has passed, a premium, an offer, a rule or two different days", () => {
     for (const s of ["Please send us the documents by 24/12/2026.", "Please pay your premium of S$120.00 by 31/01/2027.", "Please send proof of your premium payment by 31/01/2027.",
       "If you wish to convert, please send us the form by 31/01/2027.", "Please complete our survey form by 31/01/2027.", "Please send us the documents by 31/01/2027 or by 28/02/2027.",
