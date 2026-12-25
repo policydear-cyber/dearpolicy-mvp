@@ -513,6 +513,10 @@ const NEXT_TABLE_OTHER=/^(?:plans?|cover(?:age)?|(?:payment\s+)?(?:method|mode|f
 /** "Premium | Monthly | Annual": a premium table's own heading. Its rows are what the household pays, never a plan's benefit. */
 const PREMIUM_HEADING=/^(?:premiums?|contributions?)(?:\s+\([^)]{1,20}\))?$/i;
 const PERIOD_HEADING=/^(?:monthly|quarterly|half-?yearly|semi-?annual(?:ly)?|annual(?:ly)?|yearly|per\s+(?:month|quarter|year))$/i;
+/** Two cells that head a list of their own: dates, receipts, funds or years beside a heading of amounts ("Due date |
+ * Amount paid", "Policy year | Surrender value"), or a schedule's own two ("Benefit | Sum assured") under a wider table. */
+const NEXT_LIST_FIRST=/^(?:(?:(?:due|payment|paid|transaction|invoice|billing|receipt|deduction|instalment|posting|statement|policy|claim|premium)\s+)?(?:dates?|months?|periods?|years?|no\.?|numbers?)|(?:date|month)\s+(?:of\s+)?(?:payment|paid|due|receipt)|instal?lments?|receipts?|invoices?|payments?|funds?(?:\s+names?)?|end\s+of\s+(?:policy\s+)?year)$/i;
+const NEXT_LIST_AMOUNTS=/^(?:(?:total|net|gross|instalment|premium|payment|surrender|cash|fund|account|guaranteed|maturity)\s+)*(?:amounts?|premiums?|payments?|values?|balance|sum)(?:\s+(?:paid|due|payable|deducted|received|billed|charged|collected|outstanding))?(?:\s+\([^)]{1,20}\))?$/i;
 function headsNextTable(lines:PageLine[],head:number,at:number,header:string[]){
   const cellsOf=(index:number)=>lines[index].rawCells??lines[index].cells;
   const candidate=cellsOf(at);
@@ -521,6 +525,9 @@ function headsNextTable(lines:PageLine[],head:number,at:number,header:string[]){
   // read as one table, "Death | £18.40" stood as a benefit beside "Death | £150,000").
   const plain=(cell:string)=>cell.replace(/\s+/g," ").trim().toLowerCase();
   if(header.filter(Boolean).length===2&&candidate.length===2&&candidate.every(Boolean)&&!candidate.some(cell=>valueLike(cell))&&plain(candidate[0])===plain(header[0])&&plain(candidate[1])!==plain(header[1]))return true;
+  const pair=candidate.filter(Boolean).map(cell=>cell.replace(/\s+/g," ").trim());
+  if(pair.length===2&&!candidate.some(cell=>/\d/.test(cell)||valueLike(cell))&&at+1<lines.length&&cellsOf(at+1).slice(1).some(cell=>/\d/.test(cell))
+    &&((NEXT_LIST_FIRST.test(pair[0])&&NEXT_LIST_AMOUNTS.test(pair[1]))||(header.filter(Boolean).length>2&&TWO_COLUMN_LABEL.test(pair[0])&&TWO_COLUMN_VALUE.test(pair[1])&&!TWO_COLUMN_LABEL.test(plain(header.find(Boolean)??"")))))return true;
   if(candidate.filter(Boolean).length<3||candidate.some(cell=>cell&&valueLike(cell)))return false;
   const below:string[][]=[];
   for(let k=at+1;k<lines.length;k++){
@@ -607,6 +614,9 @@ function findTables(lines:PageLine[]):TableShape[]{
     if(!twoColumn&&(head.length<3||head.filter(Boolean).length<3))continue;
     if(head.slice(1).some(cell=>cell&&valueLike(cell)))continue;
     if(detailRow(lines,i,head))continue;
+    // A row of bare figures under a line as wide ("2 | 2,400 | 900" in a table of years) is a row, never a heading.
+    const wide=(at:number)=>(lines[at]?.rawCells??lines[at]?.cells??[]).length;
+    if(wide(i-1)===head.length&&head.slice(1).filter(Boolean).every(cell=>/^[\d,.\s-]+$/.test(cell))&&head.slice(1).some(cell=>/\d,\d{3}|\.\d/.test(cell)))continue;
     let j=i+1;
     while(j<lines.length){
       const cells=lines[j].rawCells??lines[j].cells;
@@ -718,10 +728,12 @@ const BARE_PREMIUM_HEADING=/^(?:(?:annual|yearly|monthly|quarterly|half[- ]yearl
 /** The heading printed over a list of the household's own payments ("Premium payment history", "Record of
  * contributions"). A heading that names a claim or a benefit is the insurer's payments, and is left alone. */
 const PAYMENTS_HEADING=/^(?:(?:your\s+)?(?:premiums?|contributions?|deductions?|billing|transactions?)(?:\s+(?:payments?|deductions?))?\s+(?:history|records?|statement|summary|details|schedule)|(?:history|records?|statement|summary|schedule)\s+of\s+(?:premiums?|contributions?|deductions?)(?:\s+(?:paid|payments?|deducted))?|(?:premiums?|contributions?)\s+(?:paid|received|deducted)(?:\s+to\s+date)?)\s*:?$/i;
+/** Rows named by a receipt or an invoice are money already paid or billed, whoever paid it. */
+const RECEIPT_HEADING=/^(?:official\s+)?(?:receipts?|invoices?)(?:\s+(?:no\.?|numbers?|ref(?:erence)?))?$/i;
 function paymentsTable(header:string[],headingAbove=""){
   const cells=header.map(cell=>cell.replace(/\s+/g," ").trim()).filter(Boolean);
   if(cells.some(cell=>NAMES_A_BENEFIT.test(cell)))return false;
-  if(PAYMENT_DATE_HEADING.test(cells[0]??""))return true;
+  if(PAYMENT_DATE_HEADING.test(cells[0]??"")||RECEIPT_HEADING.test(cells[0]??""))return true;
   if(!TIME_HEADING.test(cells[0]??""))return false;
   if(cells.slice(1).some(cell=>PAYMENT_COLUMN_HEADING.test(cell)||BARE_PREMIUM_HEADING.test(cell)||PAYMENT_DATE_HEADING.test(cell)))return true;
   const above=headingAbove.replace(/\s+/g," ").trim();

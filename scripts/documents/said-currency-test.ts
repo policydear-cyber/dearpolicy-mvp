@@ -67,6 +67,24 @@ test("Y12 a doubted or conditional statement, or a bank account's currency, stat
   for (const line of ["Not all amounts are in S$", "If all amounts are in S$ the total is shown", "Where all amounts are in S$"]) assert.deepEqual(rows([line, ...TABLE]), [], line);
   assert.deepEqual(rows(["Payment details", "Bank\tHarbour Bank", "Currency\tSGD", "Notes", ...TABLE]), []);
 });
+test("Y13 a list of payments, funds or yearly values straight under a schedule is its own table, with or without printed signs (Test engineer on #1436)", () => {
+  const signed = (lines: string[]) => lines.map((line) => line.replace(/\t(\d[\d,.]*)(?=\t|$)/g, "\tS$$$1"));
+  const paid = ["Due date\tAmount paid", "1 Jan 2026\t420.00", "1 Feb 2026\t420.00"];
+  const plans = ["Benefit\tPlan A\tPlan B", "Death\t100,000\t200,000", "Accident\t50,000\t60,000"];
+  const years = ["Policy year\tPremiums paid\tSurrender value", "1\t1,200\t500", "2\t2,400\t900"];
+  const funds = ["Fund\tUnits\tPrice", "Growth\t1,234\t1.20", "Bond\t500\t1.10"];
+  const note = "All amounts are in Singapore dollars (S$).";
+  for (const list of [paid, ["Payment date\tPremium", ...paid.slice(1)], ["Month\tAmount deducted", "January\t420.00", "February\t420.00"]]) for (const print of [(l: string[]) => l, signed]) {
+    assert.deepEqual(rows([note, ...print([...TABLE, ...list])]), read("S$"), list[0]);
+    assert.deepEqual(rows([note, ...print([...plans, ...list])]), ["Death|S$100,000|Plan A", "Death|S$200,000|Plan B", "Accident|S$50,000|Plan A", "Accident|S$60,000|Plan B"], list[0]);
+    assert.ok(!rows([note, ...print([...years, ...list])]).some((row) => /420/.test(row)), `years, then ${list[0]}`);
+    assert.ok(!rows([note, ...print([...funds, ...list])]).some((row) => /420/.test(row)), `funds, then ${list[0]}`);
+  }
+  for (const first of [years, funds]) assert.deepEqual(rows([note, ...first, ...TABLE]), read("S$"), `a schedule under ${first[0]}`);
+});
+test("Y14 a list of receipts gives no benefits", () => {
+  for (const heading of ["Receipt no\tDate\tAmount", "Official receipt number\tPayment date\tAmount", "Invoice no.\tDate\tAmount"]) assert.deepEqual(rows([heading, "R-101\t1 Jan 2026\tS$420.00", "R-102\t1 Feb 2026\tS$420.00"]), [], heading);
+});
 
 console.log(`said currency: ${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);
