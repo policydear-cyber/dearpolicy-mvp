@@ -389,6 +389,9 @@ test("Home's line for a policy the insurer's letter ended: no empty printed end 
   const text = (p: unknown) => renderToStaticMarkup(React.createElement(DateLine, { p: p as never, owner: true, role: "owner" })).replace(/<[^>]+>/g, "").replace(/&ldquo;|&rdquo;|&#x201C;|&#x201D;|\u201c|\u201d/g, '"').replace(/&rsquo;|&#x27;|\u2019/g, "'");
   const matured = { sentences: ["Your policy matured on 01/12/2026."], matured: true, maturedOn: "01/12/2026" };
   assert.equal(text({ ...base, state: "ended", endsText: null, endsOn: null, endedPrinted: matured }), `The insurer's letter says: "Your policy matured on 01/12/2026." So it isn't shown as current cover.`);
+  // A trip still to start has no day count: it would run to its end and read as the days to its start (TE2 round 153 #2).
+  assert.equal(text({ ...base, state: "ends_soon", startsText: "10 Jan 2027", endsText: "24 Jan 2027", daysLeft: 30 }), "Cover from 10 Jan 2027 until 24 Jan 2027");
+  assert.equal(text({ ...base, state: "ends_soon", endsText: "24 Jan 2027", daysLeft: 30 }), "Cover until 24 Jan 2027 · in 30 days");
   // With a printed end date the line still says it.
   const dated = text({ ...base, state: "ended", endedPrinted: matured });
   assert.match(dated, /^Cover was until \S[^,]*, as printed\. The insurer's letter says: "Your policy matured on 01\/12\/2026\." So it isn't shown as current cover\.$/);

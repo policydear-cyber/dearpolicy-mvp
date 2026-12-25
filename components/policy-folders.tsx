@@ -7,7 +7,7 @@ import { coverSheet } from "@/components/cover-kinds";
 import { customerError } from "@/components/customer-text";
 import { uploadPolicyDocument } from "@/components/upload-document";
 import { documentReadLabel } from "@/lib/documents/upload-problems";
-import { folderShown, folderSuggestions, folderTitle, policyStarters, sameNumberSchedules, slotForRole, SLOT_HINTS, SLOT_LABELS, type FolderDoc, type FolderSuggestion, type FolderView } from "@/lib/policies/folder-view";
+import { folderShown, folderSuggestions, folderTitle, folderTitles, policyStarters, sameNumberSchedules, slotForRole, SLOT_HINTS, SLOT_LABELS, type FolderDoc, type FolderSuggestion, type FolderView } from "@/lib/policies/folder-view";
 import type { FolderSlot } from "@/lib/policies/folders";
 
 /* Policy folders on the Documents page (sql/policy-folders.sql, app/api/policies/folders). The household puts the documents
@@ -80,7 +80,8 @@ export function PolicyFolders({ documents, family, name, onLibraryChanged, onFol
   const [creating, setCreating] = useState<{ people: string[]; existing: string[] } | null>(null);
   const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null);
   const docs = useMemo(() => new Map(documents.map((d) => [d.id, d])), [documents]);
-  const title = useCallback((f: FolderView) => folderTitle(f, docs), [docs]);
+  const titles = useMemo(() => folderTitles(folders, docs), [folders, docs]);
+  const title = useCallback((f: FolderView) => titles.get(f.id) ?? folderTitle(f, docs), [titles, docs]);
 
   const load = useCallback(async () => {
     const r = await fetch("/api/policies/folders", { cache: "no-store" }).then((x) => x.ok ? x.json() : null).catch(() => null) as { ready?: boolean; canManage?: boolean; auto?: boolean; handled?: string[]; folders?: FolderView[] } | null;

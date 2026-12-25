@@ -1167,15 +1167,40 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
   const inDocs = (row: PremiumRecordRow, ids: Set<string>) => ids.has(row.record_doc_id ?? "") || (!!row.policy_id && ids.has(row.policy_id));
   // An ended policy shared with another person may have its premium filed under them (the payer): it is still named
   // here with the insurer's reason, never silently gone from this person's page (#1387). Read only when something ended.
-  const filedElsewhere = !endedIds.size ? [] : (await query<{ policy_id: string | null; record_doc_id: string | null; product_name: string | null; insurer: string | null }>(
-    `SELECT pr.policy_id::text AS policy_id,coalesce(pr.source_document_id,pr.policy_id)::text AS record_doc_id,pr.product_name,pr.insurer FROM premium_records pr
+  const filedElsewhere = !endedIds.size ? [] : (await query<{ policy_id: string | null; record_doc_id: string | null; product_name: string | null; insurer: string | null; policy_number: string | null }>(
+    `SELECT pr.policy_id::text AS policy_id,coalesce(pr.source_document_id,pr.policy_id)::text AS record_doc_id,pr.product_name,pr.insurer,pr.policy_number FROM premium_records pr
       WHERE pr.account_id=$1 AND pr.family_member_id IS NOT NULL AND pr.family_member_id<>$2 AND (pr.policy_id::text=ANY($3::text[]) OR pr.source_document_id::text=ANY($3::text[]))`,
-    [accountId, member.id, [...endedIds]]).catch(() => ({ rows: [] as { policy_id: string | null; record_doc_id: string | null; product_name: string | null; insurer: string | null }[] }))).rows;
-  const endedNames = (ids: Set<string>) => [...new Set([
-    ...filedElsewhere.filter((row) => ids.has(row.record_doc_id ?? "") || (!!row.policy_id && ids.has(row.policy_id))).map((row) => row.product_name?.trim() || (row.insurer ? row.insurer + " policy" : "one policy")),
-    ...r.rows.filter((row) => inDocs(row, ids)).map((row) => row.product_name?.trim() || (row.insurer ? row.insurer + " policy" : "one policy")),
-    ...(tableIn?.covers ?? []).filter((c) => ids.has(c.source.documentId) && c.premium != null && c.premium > 0).map((c) => (c.product || c.cover || "").trim()).filter(Boolean),
-  ])];
+    [accountId, member.id, [...endedIds]]).catch(() => ({ rows: [] as { policy_id: string | null; record_doc_id: string | null; product_name: string | null; insurer: string | null; policy_number: string | null }[] }))).rows;
+  // One that shares its name with another policy of theirs is named with its own printed number, as Home does: "Osprey
+  // Accident Plan" counted above and "leaves out Osprey Accident Plan: ... has ended" read as one policy (TE2 round 153 #1).
+  // Every ended premium is read first, whatever it was read from; one with no number of its own takes the one number the
+  // rest of its document gives, so a policy read twice is said once (Critic on round 153).
+  const nameKey = (name: string | null | undefined) => (name ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+  const recordName = (row: { product_name: string | null; insurer: string | null }) => row.product_name?.trim() || (row.insurer ? row.insurer + " policy" : "one policy");
+  const others = endedIds.size ? [...r.rows.filter((row) => !inDocs(row, endedIds)).map((row) => ({ name: row.product_name, number: row.policy_number })),
+    ...(table?.covers ?? []).map((c) => ({ name: c.product || c.cover, number: c.policyNumber ?? null }))].map((o) => ({ key: nameKey(o.name), id: normalizedIdentifier(o.number) })) : [];
+  const endedRead = !endedIds.size ? [] : [
+    ...filedElsewhere.map((row) => ({ name: recordName(row), number: row.policy_number, docs: [row.record_doc_id, row.policy_id] })),
+    ...r.rows.filter((row) => inDocs(row, endedIds)).map((row) => ({ name: recordName(row), number: row.policy_number, docs: [row.record_doc_id, row.policy_id] })),
+    ...(tableIn?.covers ?? []).filter((c) => endedIds.has(c.source.documentId) && c.premium != null && c.premium > 0).map((c) => ({ name: (c.product || c.cover || "").trim(), number: c.policyNumber ?? null, docs: [c.source.documentId] })),
+  ].filter((e) => e.name);
+  const endedOnes = endedRead.map((e) => {
+    if (normalizedIdentifier(e.number)) return { ...e, id: normalizedIdentifier(e.number) };
+    const rest = endedRead.filter((o) => normalizedIdentifier(o.number) && nameKey(o.name) === nameKey(e.name) && o.docs.some((d) => !!d && e.docs.includes(d)));
+    const one = new Set(rest.map((o) => normalizedIdentifier(o.number))).size === 1 ? rest[0].number : null;
+    return { ...e, number: one, id: normalizedIdentifier(one) };
+    // One of a file of several numbered policies that gives no number itself says nothing more than they do.
+  }).filter((e, _, all) => e.id || !all.some((o) => o.id && nameKey(o.name) === nameKey(e.name) && o.docs.some((d) => !!d && e.docs.includes(d))));
+  const endedNames = (ids: Set<string>) => {
+    const said = new Map<string, string>();
+    for (const e of endedOnes.filter((x) => x.docs.some((d) => !!d && ids.has(d)))) {
+      const key = nameKey(e.name), alike = others.filter((o) => o.key === key);
+      const twin = !!e.id && !alike.some((o) => o.id === e.id) && (alike.length > 0 || endedOnes.some((o) => nameKey(o.name) === key && !!o.id && o.id !== e.id));
+      const at = twin ? key + "|" + e.id : key;
+      if (!said.has(at)) said.set(at, twin ? `${e.name}, policy ${e.number!.trim()}` : e.name);
+    }
+    return [...said.values()];
+  };
   const cancelledNames = endedNames(ended.cancelled);
   // ... and a surrendered one with that reason (TE2 round 144 A2).
   const surrenderedNames = endedNames(("surrendered" in ended ? ended.surrendered : undefined) ?? new Set<string>());
