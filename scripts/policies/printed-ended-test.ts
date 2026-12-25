@@ -83,6 +83,12 @@ for (const text of ["Your policy has been surrendered on 02/11/2026 subject to r
 check("surrender then the cash value was paid still ends", () => assert.equal(one("Your policy was surrendered on 02/11/2026 and the cash value of S$7,812.40 was paid to you.")?.surrendered, true));
 check("terminated wording without ended/matured is left to the lapse notice", () => assert.equal(one("Your policy was terminated on 1 May 2026."), null));
 for (const [name, text] of [
+  // TE2 on #1384: the letter goes on to say the policy carries on.
+  ["reinvested, continues", "Your policy matured on 01/12/2026. The proceeds were reinvested in the same policy, which continues."],
+  ["policy continues", "Your policy matured on 01/12/2026. Your policy continues for a further 10 years."],
+  ["reinvested in this policy", "Your policy matured on 01/12/2026. The maturity proceeds have been reinvested in this policy."],
+  ["policy continues on the same terms", "Your policy matured on 01/12/2026. Your policy continues on the same terms."],
+  ["plan continues", "The policy has now ended its first term. The plan continues until 2040."],
   ["future", "The policy will end on 1 March 2036."],
   ["conditional", "If the policy has matured, the maturity value will be paid to you."],
   ["upon maturity", "Upon maturity the maturity benefit has been paid in full to the policyholder."],
@@ -118,5 +124,26 @@ for (const [name, text] of [
   ["in respect of one person", "The policy has ended in respect of the second life assured."],
 ] as const) check(`not an end: ${name}`, () => assert.equal(one(text), null, text));
 
+// Still an end: "continues" that is not the policy carrying on.
+for (const text of ["Your policy matured on 01/12/2026. No further premiums are due and no cover continues.", "The policy has been cancelled with effect from 1 March 2026. The policy continues to be void.",
+  // Critic on #1399: where the money went, another policy, a negation or a condition is not this policy carrying on.
+  "Your policy was surrendered on 01/12/2026. The surrender value was reinvested in unit trusts.",
+  "Your policy matured on 01/12/2026. The proceeds were reinvested in a fixed deposit with our bank.",
+  "Your policy matured on 01/12/2026. The proceeds may be reinvested with us.",
+  "Your policy matured on 01/12/2026. The proceeds may be reinvested in the same policy.",
+  "Your policy was surrendered on 01/12/2026. The policy no longer continues.",
+  "Your policy was cancelled from the start on 01/12/2026. The plan continues only if you pay.",
+  "Your policy matured on 01/12/2026. Your other policy P-222 continues.",
+  "Your policy was cancelled from the start on 01/12/2026. Your spouse's policy continues unchanged.",
+  "Your policy matured on 01/12/2026. The proceeds were paid to your bank account, which continues to receive your payouts.",
+  "Your policy matured on 01/12/2026. Please tell us whether the proceeds should be reinvested in your policy.",
+  "Your policy was cancelled from the start on 01/12/2026. Your policy continues in our records as cancelled.",
+  "Your policy was cancelled from the start on 01/12/2026. The policy continues without cover.",
+  "Your policy matured on 01/12/2026. Your policy continues, however, to have no value.",
+  "Your policy was cancelled from the start on 01/12/2026. The policy continues for 30 days as a grace period and then ends.",
+  "Your policy was cancelled from the start on 01/12/2026. Unless you pay, the policy continues lapsed.",
+  "Your policy matured on 01/12/2026. The proceeds were reinvested in your plan with our bank, Savings Plan 2.",
+  "Your policy matured on 01/12/2026. Your husband's premium was reinvested in this policy before it ended."])
+  check(`still an end: ${text}`, () => assert.ok(one(text), text));
 if (failures.length) { console.error(failures.join("\n")); console.error(`${failures.length} failed, ${passed} passed`); process.exit(1); }
 console.log(`printed-ended: ${passed} passed`);

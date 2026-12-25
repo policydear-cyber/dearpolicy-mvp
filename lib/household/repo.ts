@@ -20,6 +20,7 @@ import { enqueueStoragePurge, householdStorageKeys, purgeSoon, type PurgeItem } 
 import { householdDecision, SignupClosedError } from "@/lib/auth/signup-gate";
 import { defaultMembership } from "@/lib/household/default-household";
 import { activePredicate } from "@/lib/lifecycle/scopes";
+import { recordErrorEvent } from "@/lib/telemetry";
 
 export class ForbiddenError extends Error {}
 export class NotFoundError extends Error {}
@@ -245,7 +246,15 @@ export async function removeMember(callerUserId: string, householdId: string, ta
   }, poolOverride);
   // Leaving on their own: the same, but a member cannot change invitations under their own access, so it is done
   // for them after they have left. Nothing here can add access: it only ends invitations.
-  if (callerUserId === targetUserId) await withServiceTransaction((client) => endInvitationsForFormerMember(client, householdId, targetUserId), poolOverride);
+  // They HAVE left by now, so a failure here must not read as "leaving failed" (Test engineer, PR 1393): it is noted
+  // for the operator, and the owner can still end that link by revoking it or inviting the address again.
+  if (callerUserId === targetUserId) {
+    try {
+      await withServiceTransaction((client) => endInvitationsForFormerMember(client, householdId, targetUserId), poolOverride);
+    } catch (error) {
+      void recordErrorEvent({ name: "household.leave.invitations_not_ended", correlationId: randomBytes(8).toString("hex"), route: null, error });
+    }
+  }
 }
 
 /** Ends this household's outstanding invitations to the address(es) `userId` joined it with. */
@@ -467,9 +476,13 @@ export async function acceptInvitation(
       expires_at: string;
       accepted_at: string | null;
       revoked_at: string | null;
-    }>(`select id, household_id, email, role, expires_at, accepted_at, revoked_at from household_invitations where token_hash = $1`, [
-      tokenHash,
-    ]);
+    }>(
+      // The row is locked until this acceptance commits: two presses of Join at the same moment (two tabs, a double
+      // tap) take turns, so the second finds the link used and is answered as already joined, and a removal that ends
+      // the invitation waits for it. Without the lock some callers got "Database error" (Test engineer, PR 1393).
+      `select id, household_id, email, role, expires_at, accepted_at, revoked_at from household_invitations where token_hash = $1 for update`,
+      [tokenHash],
+    );
     const invitation = rows[0];
     if (!invitation) throw new NotFoundError("Invitation not found");
     if (invitation.revoked_at) throw new ForbiddenError("This invitation has been revoked");
