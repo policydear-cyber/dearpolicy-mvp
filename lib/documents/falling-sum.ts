@@ -23,8 +23,8 @@ const GOES_ON = /^[ \t]*\n\s*(?:\p{Ll}|(?:From|If|After|Until|Unless|When|Where|
  * plain "Sum insured: S$240,000" may be this year's own, as a schedule issued each year prints it (Critic on #1469). */
 const AT_START = /\b(?:at\s+(?:the\s+)?(?:start|outset|beginning|inception|commencement|policy\s+start)|(?:policy\s+)?year\s+(?:1|one)|(?:in|during|for)\s+(?:(?:the|your|its)\s+)?first\s+(?:policy\s+)?year|(?:initial|original|starting|opening|first[\s-]year)\s+(?:death\s+benefit|(?:basic\s+)?sum|cover(?:age)?|benefit|amount|loan\s+cover))\b/iu;
 /** "At the start of policy year 10", "at the beginning of the 10th policy year", "of each year": that year's own sum, not the
- * policy's first one. Year 1 is the start. */
-const LATER_YEAR = /\b(?:years?\s*(?:no\.?\s*)?(?!0*1\b)\d+|(?!0*1st\b)\d+(?:st|nd|rd|th)\s+(?:policy\s+)?(?:year|anniversary)|(?:second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|each|every|any|that|next|last|final|relevant)\s+(?:policy\s+)?(?:year|anniversary))\b/iu;
+ * policy's first one. Year 1 is the start, "year 1 to 10" a sum that stays level for ten years (Critic on #1541). */
+const LATER_YEAR = /\b(?:years?\s*(?:no\.?\s*)?(?!0*1\b)\d+|year\s+(?:1|one)\s*(?:to|until|through|and|&|[-\u2013\u2014])\s*(?:year\s+)?(?:\d+|two|three|four|five|ten)\b|(?!0*1st\b)\d+(?:st|nd|rd|th)\s+(?:policy\s+)?(?:year|anniversary)|(?:second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|each|every|any|that|next|last|final|relevant)\s+(?:policy\s+)?(?:year|anniversary))\b/iu;
 /** The figure's own line says it falls: "Death benefit in year 1: S$400,000, falling each year with your loan" (TE2 round 181). The
  * fall comes straight after the sum, the line's only figure but "year 1", the step and the floor, and runs to the end of the
  * line: "S$400,000, premium S$40 falling each year" is the premium's (Critic on #1541). */

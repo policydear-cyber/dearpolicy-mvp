@@ -40,6 +40,8 @@ async function main() {
     await test(`starting sum: ${line}`, () => assert.equal(fallingSum({ ...plan, line }, `Schedule\n${line}\n${say}`), say));
   for (const line of ["Death benefit in year 5: S$320,000, falling each year", "Death benefit: S$320,000, falling each year", "Death benefit in year 1: S$400,000, falling each year from age 65", "Death benefit in year 1: S$400,000, reduced by any claim paid", "Death benefit in year 1: S$400,000, in year 2: S$384,000", "Death benefit in year 1: S$400,000, premium falling each year", "Death benefit in year 1: S$400,000, premium S$40 falling each year", "Death benefit in year 1: S$400,000, excess of S$500 reducing each year", "Death benefit in year 1: S$400,000, level for 20 years, falling each year"])
     await test(`its sum stays: ${line}`, () => assert.equal(fallingSum({ ...plan, line }, `Schedule\n${line}`), null));
+  for (const line of ["Death benefit, policy year 1 to 10: S$400,000", "Death benefit in year 1-10: S$400,000", "Death benefit, year 1 to year 5: S$400,000"])
+    await test(`level for some years: ${line}`, () => assert.equal(fallingSum({ ...plan, line }, `Schedule\n${line}\nThe death benefit falls each year.`), null));
   for (const below of ["from age 65", "(from age 65)", "If you withdraw money", "From age 65"])
     await test(`the line below limits the fall: ${below}`, () => { const line = "Death benefit in year 1: S$400,000, falling each year"; assert.equal(fallingSum({ ...plan, line }, `Schedule\n${line}\n${below}\nPremium: S$44.00`), null); });
   await test("only a line that says its figure is the start is withheld: a schedule issued each year prints this year's sum (Critic on #1469)", () => {
