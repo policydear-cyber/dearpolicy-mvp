@@ -116,7 +116,25 @@ const COVER_GOES_ON = [
 ];
 /** Facts that keep the policy from being ended but are not the notice saying cover goes on: premiums resumed, a payment
  * received. Home says only what was printed (Critic on #1403). */
-const PREMIUMS_RESUMED = /\b(?:premiums?|payments?)\s+(?:was\s+|were\s+|has\s+been\s+|have\s+been\s+)?resumed\b/i;
+const PREMIUMS_RESUMED = /\b(?:premiums?|payments?)\s+(?:was\s+|were\s+|has\s+(?:been\s+)?|have\s+(?:been\s+)?)?resumed\b/i;
+/** A clause about something else going on, which says nothing about this policy (TE2 on #1403), so the notice still
+ * ends it: one rider, add-on or benefit as the clause's subject ("Your rider continues in force", "The Accident Benefit
+ * Rider remains in force", "Your Hospital Cash benefit is still in force"), or another policy ("Cover under your other
+ * policy HM-9900001 continues", "your premium for another policy"). Held to the strict side, because dropping a fact
+ * hides cover (Critic on #1414):
+ * - only one part, never "all benefits" or "riders and benefits": all of a policy's benefits is the policy;
+ * - a plan named "… Benefit" ("Your LifeCare Benefit is back in force") may be the lapsed policy itself: kept;
+ * - a sentence whose subject holds the policy itself ("Your policy and its riders remain in force", "This policy and your
+ *   other policy remain in force") loses nothing (ownSubject). */
+const ONE_PART_SUBJECT = /^\W*(?:(?:[Yy]our|[Tt]he|[Tt]his|[Ii]ts|[Hh]is|[Hh]er|[Tt]heir)\s+)?(?:[\w'’-]+\s+){0,3}(?:[Rr]ider|RIDER|[Aa]dd-?[Oo]n|benefit)\s+(?:still\s+|now\s+|also\s+)?(?:continues?|remains?|stays?|is|are|was|were|has|have)\b/;
+const ANOTHER_POLICY = /\b(?:other|another|separate)\s+(?:policy|policies|plan|plans|contract)\b/i;
+/** The policy itself is in the sentence's subject: a policy word of its own (never "other/another policy") anywhere before
+ * the verb, whatever leads in ("Following your payment, policy HM-123 and its rider remain in force", "Cover under your
+ * policy and your other policy remains in force"). */
+const SUBJECT_VERB = /\b(?:continues?|remains?|stays?|is|are|was|were|has|have)\b/i;
+const OWN_POLICY_WORD = /(?<!\b(?:other|another|separate)\s)\b(?:policy|plan|contract)\b|\b(?:this|the|your|our)\s+cover(?:age)?\b/i;
+const ownSubject = (sentence: string) => { const verb = SUBJECT_VERB.exec(sentence); return OWN_POLICY_WORD.test(verb ? sentence.slice(0, verb.index) : sentence); };
+const aboutSomethingElse = (clause: string) => ONE_PART_SUBJECT.test(clause) || ANOTHER_POLICY.test(clause);
 const PAYMENT_RECEIVED = /(?<!\bnot\s)(?<!\bnot\syet\s)(?<!\bnever\s)\breceived\s+(?:your|the|a|full)\s+(?:outstanding\s+|overdue\s+)?(?:payment|premium)\b|\bsince\s+received\b|\b(?:payment|premium)\s+(?:has\s+(?:now\s+|since\s+)?been|was)\s+received\b/i;
 /** A sentence that sets a condition states no fact anywhere in it ("If payment is received within 30 days, cover will be
  * restored", "Once the policy has been reinstated, cover continues"). */
@@ -134,7 +152,7 @@ export function coverGoesOn(pages: { page: number; text: string }[]): boolean {
  * our reason not to end the policy, never the insurer's word on cover. Null when it prints none of them. Pure. */
 export function coverGoesOnSaid(pages: { page: number; text: string }[]): "cover" | "resumed" | "received" | null {
   const sentences = pages.flatMap((p) => p.text.replace(/\n(?=[ \t]*[a-z])/g, " ").split(/\n|(?<=[.!?])\s+/)).map((x) => x.replace(/\s+/g, " ").trim());
-  const clauses = sentences.filter((x) => !CONDITION.test(x)).flatMap((x) => x.split(/[,;:]|\s(?:and|but|however|although|though|while|so)\s/i)).filter((clause) => !NO_FACT_CLAUSE.test(clause));
+  const clauses = sentences.filter((x) => !CONDITION.test(x)).flatMap((x) => { const own = ownSubject(x); return x.split(/[,;:]|\s(?:and|but|however|although|though|while|so)\s/i).filter((clause) => own || !aboutSomethingElse(clause)); }).filter((clause) => !NO_FACT_CLAUSE.test(clause));
   if (clauses.some((clause) => COVER_GOES_ON.some((re) => re.test(clause)) || MORE_FACTS.test(clause))) return "cover";
   return clauses.some((clause) => PREMIUMS_RESUMED.test(clause)) ? "resumed" : clauses.some((clause) => PAYMENT_RECEIVED.test(clause)) ? "received" : null;
 }
