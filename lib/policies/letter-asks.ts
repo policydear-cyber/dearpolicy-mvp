@@ -19,11 +19,14 @@ const UNTIL = new RegExp(String.raw`^you\s+have\s+until\s+(?:the\s+)?${PRINTED_D
 const DEADLINE = new RegExp(String.raw`^(?:deadline|last\s+(?:day|date))\s+(?:to|for\s+you\s+to)\s+${GIVE}\b[^:]*(?::|\s+is)\s*${PRINTED_DATE}\.?$`, "i");
 const ALL_PAPERS = /^all\s+(?:(?:the|your|claim|supporting|original|required)\s+)*(?:documents|papers|forms|receipts)\s+(?:must|should)\s+be\s+(?:sent|submitted|returned)\b/i;
 /** "We need the following by 31/01/2027:", then a list of papers. */
-const LIST_LEAD = /\b(?:the\s+following|these)\b.*:$/i;
+const LIST_LEAD = new RegExp(String.raw`\b(?:the\s+following|these|(?:by|before|(?:no|not)\s+later\s+than)\s+(?:the\s+)?${PRINTED_DATE})\b.*:$`, "i");
+const BULLET = /^(?:[-*•·–▪●☐□]|\(?(?:\d{1,2}|[a-z]|[ivx]{1,4})[.)])\s+/i;
+/** Between a lead line and its list, until the sentence is shown. */
+const LISTED = "\u0002";
 /** What is asked for is a paper or details, not a payment. */
 const PAPER = /\b(?:certificates?|documents?|papers|forms?|reports?|receipts?|bills|invoices?|bank\s+(?:account\s+)?details|cop(?:y|ies)|proof|evidence|statements?|questionnaires?|summar(?:y|ies)|vouchers?|information|records|passport)\b/i;
 /** An offer, a rule or a payment, not something this household was asked to send. */
-const NOT_THIS = /\b(?:if|unless|in\s+case|should\s+you|whether|wish|would\s+like|want\s+to|prefer|optional|survey|feedback|premiums?|pay(?:ment)?s?|outstanding\s+(?:amount|balance|sum)|giro|example|e\.g\.|sample|specimen|illustrat\w*|discounts?|promotion\w*|prize|win|enjoy|switch|upgrade|renewal|opt[\s-]?(?:out|in)|nominat\w*|cancel\w*|accountant|tax|any\s+claims?|claims\s+(?:for|arising|made)|all\s+claims?|do\s+not|no\s+longer|not\s+need)\b|\bto\s+(?:your|the|a)\s+(?:doctor|clinic|employer|agent|bank)\b/i;
+const NOT_THIS = /\b(?:if|unless|in\s+case|should\s+you|whether|wish|would\s+like|want\s+to|prefer|optional|survey|feedback|premiums?|pay(?:ment)?s?|outstanding\s+(?:amount|balance|sum)|giro|example|e\.g\.|sample|specimen|illustrat\w*|discounts?|promotion\w*|prize|win|enjoy|switch|upgrade|renewal|opt[\s-]?(?:out|in)|for\s+an?\s+(?:full\s+)?refund|free[\s-]look|cooling[\s-]off|nominat\w*|cancel\w*|accountant|tax|any\s+claims?|claims\s+(?:for|arising|made)|all\s+claims?|do\s+not|no\s+longer|not\s+need)\b|\bto\s+(?:your|the|a)\s+(?:doctor|clinic|employer|agent|bank)\b/i;
 /** "Receipts for treatment before 31/01/2027": that day is the treatment's, not the day to send them by. */
 const DAY_OF_CARE = /\b(?:treatments?|stay|admission|visits?|incurred|dated|issued|made|received|arising|expenses?|services?|care)\s+(?:on\s+or\s+)?before\b/i;
 const BY = new RegExp(String.raw`\b(?:by|before|on\s+or\s+before|(?:no|not)\s+later\s+than)\s+(?:the\s+)?${PRINTED_DATE}`, "gi");
@@ -35,27 +38,40 @@ const STILL_NEEDED = /\b(?:still|also)\s+(?:need|require|waiting|awaiting|outsta
 export type LetterAsk = { /** As printed. */ byText: string; sentence: string };
 
 /** A lead line ending in a colon with the papers listed under it, as one sentence: "We need the following by 31/01/2027:
- * Death certificate; Bank details". Only lines that name a paper, up to six; with none, the lead says nothing alone. */
+ * Death certificate; Bank details". A marked list ("- ", "1.") is read whole, whatever each line names ("- NRIC"); without
+ * marks, only lines that name a paper. Where the list goes on in a way that is not certain it ends in "…", so a paper is
+ * never left out without saying so. With no paper in it, the lead says nothing alone. */
 function withLists(text: string): string {
   const lines = text.split("\n").map((l) => l.trim()), out: string[] = [];
   for (let i = 0; i < lines.length; i++) {
     if (!LIST_LEAD.test(lines[i])) { out.push(lines[i]); continue; }
     const items: string[] = [];
-    for (let j = i + 1; j < lines.length && items.length < 7; j++) {
-      const item = lines[j].replace(/^(?:[-*•·–]|\(?(?:\d{1,2}|[a-z])[.)])\s*/i, "").replace(/[;,.]$/, "");
-      if (!lines[j] && !items.length) continue;
-      if (!item || item.length > 80 || !PAPER.test(item) || /[.!?:]/.test(item) || /^(?:please|we|you|if)\b/i.test(item)) break;
-      items.push(item);
+    let j = i + 1, more = false;
+    while (j < lines.length && !lines[j]) j++;
+    const marked = BULLET.test(lines[j] ?? "");
+    for (; j < lines.length; j++) {
+      const line = lines[j];
+      if (!line) { let k = j; while (k < lines.length && !lines[k]) k++; if (marked && BULLET.test(lines[k] ?? "")) { j = k - 1; continue; } break; }
+      const item = line.replace(BULLET, "").replace(/[;,.]$/, "").replace(/[;,]?\s+and$/i, "");
+      if (marked && BULLET.test(line)) { items.push(item); continue; }
+      // A marked item that wraps goes on in lower case.
+      if (marked && /^[a-z(]/.test(line) && items.length) { items[items.length - 1] += ` ${item}`; continue; }
+      if (!marked && item.length <= 80 && PAPER.test(item) && !/[!?:]|\.\s/.test(item) && !/^(?:please|we|you|if)\b|\b(?:is|are|will|has|have|can)\b/i.test(item)) { items.push(item); continue; }
+      // A sentence, a greeting or a page mark ends the list; another short line may be one more paper.
+      more = !marked && !/[.!?:]$/.test(line) && line.length <= 60 && !/^(?:please|we|you|if|yours|thank|sincerely|regards|kind|best|page|this|for|the|our)\b/i.test(line);
+      break;
     }
-    if (!items.length || items.length > 6) { out.push(lines[i]); continue; }
-    out.push(`${lines[i]} ${items.join("; ")}`);
-    i += items.length;
-    while (i + 1 < lines.length && !lines[i + 1]) i++;
+    if (!items.some((x) => PAPER.test(x))) { out.push(lines[i]); continue; }
+    const kept: string[] = [];
+    for (const item of items) { if (kept.length === 6 || `${lines[i]} ${[...kept, item].join("; ")}`.length > 210) { more = true; break; } kept.push(item); }
+    if (!kept.length) { out.push(lines[i]); continue; }
+    out.push(`${lines[i]}${LISTED} ${kept.join("; ")}${more ? "; …" : ""}`, "");
+    i = j - 1;
   }
   return out.join("\n");
 }
 
-const sentencesOf = (pages: { text: string }[]) => pages.flatMap((p) => withLists(p.text).replace(/\n(?=[ \t]*[a-z])/g, " ")
+const sentencesOf = (pages: { text: string }[]) => pages.flatMap((p) => withLists(p.text).replace(/(?<!\n)\n(?=[ \t]*[a-z])/g, " ")
   // A request that wraps before a capital ("Please send us the Death Certificate and / Bank Details by ...") is one sentence.
   .replace(/(^|\n)([ \t]*(?:please|kindly)\b[^\n]*[^.!?:;\s])[ \t]*\n(?=[ \t]*\S)/gi, "$1$2 ").split(/\n|(?<=[.!?])(?<!\b(?:Dr|Mr|Mrs|Ms|No)\.)\s+/))
   .map((x) => x.replace(/\s+/g, " ").trim()).filter(Boolean);
@@ -63,10 +79,12 @@ const sentencesOf = (pages: { text: string }[]) => pages.flatMap((p) => withList
 /** The sentences of a letter that ask for papers by a printed date not yet passed, each once, soonest first. Pure. */
 export function letterAsksOf(pages: { page: number; text: string }[], today: number): LetterAsk[] {
   const out = new Map<string, LetterAsk & { day: number }>();
-  for (const sentence of sentencesOf(pages)) {
+  for (const said of sentencesOf(pages)) {
+    // What rules a request out is looked for in the request, not in the papers listed ("Premium receipts").
+    const sentence = said.replace(LISTED, ""), request = said.split(LISTED)[0];
     const first = UNTIL.exec(sentence) ?? DEADLINE.exec(sentence), all = ALL_PAPERS.test(sentence);
-    if (sentence.length > 220 || !(first || all || ASK.test(sentence)) || !PAPER.test(sentence) || NOT_THIS.test(all ? sentence.replace(/^all\s+(?:your\s+)?claim\s/i, "") : sentence) || DAY_OF_CARE.test(sentence)) continue;
-    const dates = (first ? [first] : [...sentence.matchAll(BY)]).flatMap((m) => { const day = dayOf(m[1]); return day == null ? [] : [{ day, byText: m[1] }]; });
+    if (sentence.length > 220 || !(first || all || ASK.test(sentence)) || !PAPER.test(sentence) || NOT_THIS.test(all ? request.replace(/^all\s+(?:your\s+)?claim\s/i, "") : request) || DAY_OF_CARE.test(request)) continue;
+    const dates = (first ? [first] : [...request.matchAll(BY)]).flatMap((m) => { const day = dayOf(m[1]); return day == null ? [] : [{ day, byText: m[1] }]; });
     // Two different dates in one sentence: which one to act by is not known.
     if (!dates.length || new Set(dates.map((d) => d.day)).size > 1 || dates[0].day < today) continue;
     out.set(sentence.toLowerCase(), { sentence, ...dates[0] });

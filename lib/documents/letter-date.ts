@@ -8,7 +8,7 @@ const ALONE = new RegExp(String.raw`^${PRINTED_DATE}$`);
 
 /** "September 2, 2026" as "2 September 2026", and a place before a day standing alone ("Singapore, 2 September 2026") left out (TE2 on #1476). */
 const dayFirst = (line: string) => line.replace(/^([A-Z][a-z]{2,8})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})$/, "$2 $1 $3").replace(/^((?:letter |notice )?date\s*[:.]?\s*)([A-Z][a-z]{2,8})\.?\s+(\d{1,2}),?\s+(\d{4})$/i, "$1$3 $2 $4")
-  .replace(/^(?!(?:born|due|issued|expires?|expiry|died|from|until|ends?|starts?|valid|effective|paid)\b)\p{Lu}\p{L}+(?: \p{Lu}\p{L}+)?,\s+(?=\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9}\.?,?\s+\d{4}$)/iu, "");
+  .replace(/^(?!(?:born|due|issued|expires?|expiry|died|from|until|ends?|starts?|valid|effective|paid|admi\w+|discharged?|birth\w*|matur\w+|renew\w*|lapsed?|commenc\w+|signed|hospital|surgery|accident|loss|received|payment)\b)\p{Lu}\p{L}+(?: \p{Lu}\p{L}+)?,\s+(?=\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9}\.?,?\s+\d{4}$)/iu, "");
 
 /** The day a letter prints as its own, near the top of its first page: "Date: 02/09/2026", or a line that is only a date.
  * Two lapse and reinstatement letters about one policy had identical cards on Documents (TE2 round 158 #3). A date with any

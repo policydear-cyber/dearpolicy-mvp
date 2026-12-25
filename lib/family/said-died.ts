@@ -14,7 +14,7 @@ import { PRINTED_DATE } from "@/lib/documents/letter-date";
 const TITLE = String.raw`(?:(?:mr|mrs|ms|miss|mdm|madam|dr)\.?\s+)?`;
 /** "in the event of the death of", "if", "upon the death of", "when": a rule, not news. "Wrongly", "please confirm", "no claim":
  * not said as a fact either. */
-const CONDITION = /\b(?:if|in\s+the\s+event|event\s+of|should|upon|whether|unless|until|(?<!\d\s)may(?!\s+\d)|might|would|could|assuming|example|e\.g\.|sample|specimen|illustrat\w*|not|never|no\s+claim|wrong(?:ly)?|incorrect(?:ly)?|(?:in|by|an|our)\s+(?:error|mistake)|mistaken(?:ly)?|apologi[sz]e\w*|(?:please|to)\s+(?:confirm|verify)|alive)\b|^(?:when(?:ever)?|once|where|after|before|has|did)\b|\?$/i;
+const CONDITION = /\b(?:if|in\s+the\s+event|event\s+of|should|upon|whether|unless|until|(?<!\d\s)may(?!\s+\d)|might|would|could|assuming|example|e\.g\.|sample|specimen|illustrat\w*|not|never|no\s+claim|wrong(?:ly)?|incorrect(?:ly)?|(?:in|by|an|our)\s+(?:error|mistake)|mistaken(?:ly)?|apologi[sz]e\w*|(?:please|to)\s+(?:confirm|verify)|alive|beneficiar(?:y|ies)\s+(?:on|upon|after|following)|payable\s+(?:on|upon|after|following))\b|^(?:when(?:ever)?|once|where|after|before|has|did)\b|\?$/i;
 
 /** The full name as printed, its words in order, whatever the case and spacing; never part of a longer name. */
 function namePattern(name: string): string | null {

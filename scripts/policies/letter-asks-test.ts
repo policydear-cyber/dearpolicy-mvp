@@ -44,6 +44,17 @@ async function main() {
     assert.equal(letterDateText("Harbour Life\nSingapore, 2 September 2026"), "2 Sep 2026");
     for (const s of ["Born, 2 September 1980", "Expires, 2 September 2030"]) assert.equal(letterDateText(s), null, s);
   });
+  await test("a list is read whole or said to go on, never cut short (Critic)", () => {
+    const lead = "We need the following by 31/01/2027:";
+    const one = (text: string) => { const a = asks(text); assert.equal(a.length, 1, text + " -> " + JSON.stringify(a)); return a[0]; };
+    assert.equal(one(`${lead}\n- Death certificate\n- NRIC of the claimant\n- Bank details\nYours sincerely,`), `${lead} Death certificate; NRIC of the claimant; Bank details`);
+    assert.match(one(`${lead}\n- Death certificate\n- Dr. Lim's report\n- Bank details\n\nThank you.`), /Death certificate; Dr\. Lim's report; Bank details$/);
+    assert.doesNotMatch(one(`${lead}\nDeath certificate\nBank details\nYour claim documents are safe with us\nYours sincerely,`), /safe with us/);
+    assert.match(one(`${lead}\n- Premium receipts\n- Bank details\n\nThank you.`), /Premium receipts; Bank details$/);
+    assert.match(one("Please send us by 31/01/2027:\n- Death certificate\n- Bank details\n\nThank you."), /Death certificate; Bank details$/);
+    assert.deepEqual(asks("You have until 31/01/2027 to return the policy documents for a refund."), []);
+    for (const s of ["Admitted, 2 September 2026", "Discharged, 2 September 2026", "Birthday, 2 September 1980", "Maturity, 2 September 2040"]) assert.equal(letterDateText(s), null, s);
+  });
   await test("the soonest comes first, and the same sentence is said once", () => {
     const text = "Please send us the police report by 28/02/2027.\nPlease send us the claim form by 31/01/2027.\nPlease send us the claim form by 31/01/2027.";
     assert.deepEqual(asks(text), ["Please send us the claim form by 31/01/2027.", "Please send us the police report by 28/02/2027."]);
