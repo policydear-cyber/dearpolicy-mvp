@@ -79,6 +79,15 @@ for (const [name, head] of HEADS.slice(0, 2)) {
   for (const [row, amount] of UNITS) test(`under ${name}, the same code or word as the row's unit is another currency: ${row.replace(/\t/g, " | ")}`, () => hidden(ask([...head, "Accidental death\t80,000", row], row, amount)));
 }
 
+// ---- a currency's name where a unit stands (25 Dec)
+for (const [name, head] of HEADS) {
+  for (const row of ["Limit in rand\t5,000", "Overseas limit (Vietnamese dong)\t5,000", "Limit in Danish kroner\t5,000", "Limit in Danish kroner (per year)\t5,000", "Overseas limit (Korean won)\t5,000", "Limit (naira)\t5,000", "Limit in Turkish lira\t5,000"])
+    test(`${name}: another currency by name is left out: ${row.replace("\t", " | ")}`, () => hidden(ask([...head, row], row, "S$5,000")));
+  for (const row of ["Cancer in colon\t5,000", "Benefit in Singapore dollars\t5,000", "Rand Street clinic limit\t5,000", "Award won in competition\t5,000", "Loss in transit (won prizes)\t5,000", "Limit (dong quai and herbs)\t5,000", "Benefit in cash\t5,000"])
+    if (name !== "amounts in S$" || !/^(?:Rand|Loss|Limit)/.test(row)) test(`${name}: no other currency, shown: ${row.replace("\t", " | ")}`, () => shown(ask([...head, row], row, "S$5,000"), "S$5,000"));
+}
+
+for (const [name, head] of HEADS) for (const l of ["Limit (rand per year)", "Limit, rand", "Limit - kroner", "Limit in Czech koruna"]) test(`under ${name}, "${l}" is left out`, () => hidden(ask([...head, "Accidental death\t80,000", `${l}\t5,000`], `${l}\t5,000`, "S$5,000")));
 for (const f of failures) console.error(`FAIL ${f}`);
 console.log(`row-other-currency: ${passed} passed, ${failures.length} failed`);
 if (failures.length) process.exit(1);
