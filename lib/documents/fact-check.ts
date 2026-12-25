@@ -646,11 +646,24 @@ function plansSideBySide(fullText: string): boolean {
   }
   return false;
 }
+/** The same table under other names, in columns or one under the other: "Basic | Classic | Premier", "Plan 100 ... Plan 200",
+ * "Plan | A | B | C", "Class 1" over "Class 2" (Critic, PR 1511). */
+const TIER = /\b(?:basic|classic|standard|premier|bronze|silver|gold|platinum|diamond|deluxe|superior|executive|elite|essential|enhanced|prestige|advance[d]?|comprehensive|economy|supreme)\b/gi;
+function severalPlans(text: string): boolean {
+  if (/^\W*(?:plans?|options?|class(?:es)?|tiers?|categor(?:y|ies)|levels?)\b\W*(?:[ \t|]+(?:[A-Z]|\d{1,4}|I{1,3})\b){2,}\W*$/im.test(text)) return true;
+  if (text.split("\n").some((line) => new Set((line.match(TIER) ?? []).map((w) => w.toLowerCase())).size > 1)) return true;
+  const named = new Map<string, Set<string>>();
+  for (const m of text.matchAll(/\b(plan|option|class|tier|category|level)[ \t]+([A-Z]|\d{1,4}|I{1,3})\b/gi)) named.set(m[1].toLowerCase(), (named.get(m[1].toLowerCase()) ?? new Set()).add(m[2].toLowerCase()));
+  return [...named.values()].some((ids) => ids.size > 1);
+}
+/** A policy an employer or another body holds, by its name or its policyholder. */
+const HELD_BY_A_GROUP = /\b(?:group|master)\s+(?:policy|insurance|scheme|plan|cover|term|life|hospital\w*|personal|medical|health|travel|critical|dental|outpatient|benefits?)\b|\b(?:employers?|employees?|sponsor)\b|\bpolicy\s*(?:holder|owner)\b[^\n]*\b(?:ltd|limited|llp|llc|inc|bhd|berhad|plc|corporation|company|association|union|society|school|university)\b/i;
 function ownSchedule(pages: Page[], fullText: string, insuredNames: string[]): boolean {
-  const title = titleLinesOf(pages);
+  // The table's own heading ("Benefit | Annual limit | Premium") may stand among the first lines; it is no title.
+  const title = titleLinesOf(pages).filter((l) => !/^(?:benefits?|cover(?:age)?|section|item|description)\b.*\b(?:limits?|sums?\s+(?:insured|assured)|amounts?|premiums?)\b/i.test(l));
   if (!title.some((l) => /\b(?:schedule|table)\s+of\s+benefits\b|\bbenefits?\s+(?:schedule|table)\b/i.test(l))) return false;
   if (title.some((l) => SWAP_NEVER.test(l) || SWAP_NEVER_HEADING.test(l) || NOT_IN_FORCE.test(l) || /\b(?:guide|booklet|highlights|brochure|handbook|annual|yearly|employees?|staff|group|master|members?)\b/i.test(l))) return false;
-  if (/\b(?:group|master)\s+(?:policy|insurance|scheme)\b|\b(?:specimen|sample)\b/i.test(fullText) || plansSideBySide(fullText) || SAYS_QUOTE.test(fullText)) return false;
+  if (HELD_BY_A_GROUP.test(fullText) || /\b(?:specimen|sample)\b/i.test(fullText) || plansSideBySide(fullText) || severalPlans(fullText) || SAYS_QUOTE.test(fullText)) return false;
   return fullText.split("\n").some((line) => { const label = /\b(?:insured\s+person|life\s+(?:assured|insured)|name\s+of\s+(?:the\s+)?insured|insured(?:\s+(?:child|spouse|life|member|name))?)\b/i.exec(line);
     return !!label && insuredNames.some((name) => looksLikeName(name) && namePrinted(line.slice(label.index), name)); });
 }
@@ -669,10 +682,13 @@ const OTHER_TITLES: Partial<Record<NonNullable<PolicyExtraction["documentRole"]>
   // ("Confirmation of Cover" is the schedule: swapHeadingSays below.)
   certificate: new RegExp(String.raw`\bcover\s+note\b|\b(?:evidence|proof|statement|confirmation(?!\s+of\s+cover)|letter)\s+of\s+(?:[\p{L}-]+\s+){0,2}?(?:insurance|cover(?:age)?|takaful|membership)\b|\b(?:insurance|cover(?:age)?|membership)\s+confirmation\b|\b(?:member|membership)\s+(?:id\s+)?card\b`, "iu"),
 };
-/** The short lines among the first six that can be the paper's title: a name, not a sentence, a field with a value or a
- * table's heading row ("Benefit   Annual limit"). */
+/** A title that says the cover has ended, was refused or is only listed or enclosed: on any title line with no figure. */
+const COVER_NOT_GIVEN = /\b(?:expired|void(?:ed)?|lapsed?|den(?:ial|ied)|refus(?:al|ed)|reject(?:ion|ed)|terminat(?:ion|ed)|withdraw(?:n|al)|revoked|suspen(?:sion|ded)|end\s+of\s+cover|no\s+cover|enclos(?:ed|ures?)|attach(?:ed|ments?)|reports?|agreement)\b|^see\s/i;
+/** The title line itself is about something beside the cover ("Proof of Insurance Required", "Statement of Insurance Premiums"). */
+const ABOUT_COVER = /\b(?:required|proposed|pending|offers?|options?|exclusions?|premiums?|account|needs?|previous|former|conditional|reminder)\b/i;
+/** The short lines among the first six that can be the paper's title: a name, not a sentence and not a field with a value. */
 const titleLinesOf = (pages: Page[]) => linesWithoutContents(pages).slice(0, 6).map((l) => l.trim())
-  .filter((l) => l && l.split(/\s+/).length <= 9 && !SENTENCE_WORDS.test(l) && !/[.;!?]$|:\s*\S/.test(l) && !/^(?:benefits?|cover(?:age)?|section|item|description)\s+(?:\|\s*)?(?:(?:maximum|annual|overall|total)\s+)?(?:sums?\s+(?:insured|assured)|limits?|amounts?|premiums?|deductibles?|excess)\b/i.test(l));
+  .filter((l) => l && l.split(/\s+/).length <= 9 && !SENTENCE_WORDS.test(l) && !/[.;!?]$|:\s*\S/.test(l));
 
 export function plausibleRole(role: PolicyExtraction["documentRole"], rawText: string, pages?: Page[], productNames: (string | null | undefined)[] = [], insuredNames: string[] = []): PolicyExtraction["documentRole"] {
   if (!role) return role;
@@ -750,8 +766,8 @@ export function plausibleRole(role: PolicyExtraction["documentRole"], rawText: s
   const otherKinds = [...titled].filter((r) => r !== role && !(r === "personal_schedule" && role === "policy_wording" && !/\bschedule\b/i.test(titleLinesOf(docPages).join("\n"))));
   // A personal kind never from a quotation, a request, a sample or a cancelled paper (the title's words; a cover note may well
   // say how to claim or cancel further down).
-  if (!otherKinds.length && titleLinesOf(docPages).some((l) => OTHER_TITLES[role]?.test(l))
-    && !(PERSONAL_ROLES.has(role) && (titleLinesOf(docPages).some((l) => SWAP_NEVER.test(l) || SWAP_NEVER_HEADING.test(l) || NOT_IN_FORCE.test(l)) || SAYS_QUOTE.test(fullText) || /\b(?:specimen|sample)\b/i.test(fullText)))) return role;
+  if (!otherKinds.length && titleLinesOf(docPages).some((l) => OTHER_TITLES[role]?.test(l) && !(PERSONAL_ROLES.has(role) && ABOUT_COVER.test(l)))
+    && !(PERSONAL_ROLES.has(role) && (titleLinesOf(docPages).some((l) => SWAP_NEVER.test(l) || SWAP_NEVER_HEADING.test(l) || NOT_IN_FORCE.test(l) || (!/\d{2}/.test(l) && COVER_NOT_GIVEN.test(l))) || linesWithoutContents(docPages).slice(0, 6).some((l) => /^\W*(?:documents?|papers|items)\s+(?:enclosed|attached)\W*$/i.test(l)) || SAYS_QUOTE.test(fullText) || /\b(?:specimen|sample)\b/i.test(fullText)))) return role;
   if (titled.size) return titled.has(role) ? role : null;
   let text = fullText;
   for (const name of productNames) if (name && name.trim().length >= 4) text = text.split(new RegExp(name.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi")).join(" ");
