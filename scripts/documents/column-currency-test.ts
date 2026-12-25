@@ -2,7 +2,7 @@
  * over "Death | 100,000" gave no benefit at all: a figure with no currency of its own was never read as an amount.
  * Made-up documents, any insurer and currency. [scripted] */
 import assert from "node:assert/strict";
-import { benefitRowsFromText } from "../../lib/documents/layout";
+import { benefitRowsFromText, costSharingRowsFromText } from "../../lib/documents/layout";
 
 let passed = 0, failed = 0;
 function test(name: string, run: () => void) {
@@ -76,6 +76,20 @@ test("H12 a table that says its figures are scaled, in its heading or just above
 test("H13 a premium or contribution column gets no currency, alone or beside the sum assured", () => {
   assert.deepEqual(rows(["Benefit\tPremium (S$)", "Death\t420.00", "Critical illness\t310.00"]), []);
   assert.deepEqual(rows(["Benefit\tContribution (RM)\tSum covered (RM)", "Death\t420.00\t100,000"]), ["Death|RM100,000|Sum covered (RM)"]);
+});
+
+test("H14 a condition with its own number in the row's name does not hide the row's amount", () => {
+  assert.deepEqual(rows(["Benefit\tSum assured (S$)", "TPD to age 65\t100,000", "Hospital cash (max 90 days)\t150", "Room and board (up to 120 days)\t300", "Death within 30 days of accident\t20,000", "Weekly income for 104 weeks\t1,000"]),
+    ["TPD to age 65|S$100,000|", "Hospital cash (max 90 days)|S$150|", "Room and board (up to 120 days)|S$300|", "Death within 30 days of accident|S$20,000|", "Weekly income for 104 weeks|S$1,000|"]);
+});
+test("H15 a sum paid each visit is read; a figure that counts something is not, however large", () => {
+  assert.deepEqual(rows(["Benefit\tLimit (£)", "Dental per visit\t50", "Outpatient per visit\t35", "Meals per day\t3", "Visits per year\t20", "Hours per day\t12"]), ["Dental per visit|£50|", "Outpatient per visit|£35|"]);
+  assert.deepEqual(rows(["Benefit\tSum assured (RM)", "Number of units\t1,000", "Maximum mileage\t12,000", "Policy number\t70,033", "Reward points\t5,000", "Days covered\t1,095", "Cover to age\t99", "Entry age\t65",
+    "Waiting period after 30 days\t120", "Stay up to 90 days\t120", "Cover for 12 months\t365"]), []);
+});
+test("H16 a deductible under a currency heading is kept as the schedule's term, in that currency", () => {
+  const terms = costSharingRowsFromText(["Benefit\tAmount (S$)", "Surgery\t20,000", "Annual deductible\t3,500", "Deductible (days)\t90"].join("\n")).map((r) => `${r.label}|${r.value}|${r.line.replace("\t", " ")}`);
+  assert.deepEqual(terms, ["Annual deductible|S$3,500|Annual deductible 3,500"]);
 });
 
 console.log(`column currency: ${passed} passed, ${failed} failed`);

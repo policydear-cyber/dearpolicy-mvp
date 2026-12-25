@@ -773,6 +773,9 @@ function namedByTime(label:string){
 const HEADING_CURRENCY=new RegExp(String.raw`\(\s*(?:in\s+)?(${CURRENCY_MARKER})\s*\)$`);
 const BARE_FIGURE=/^(?:\d{1,3}(?:,\d{3})+|\d{1,9})(?:\.\d{1,2})?$/;
 const SCALES_FIGURES=/\b(?:thousands?|millions?|billions?|in\s+units\s+of|multiples\s+of)\b|['\u2019]\s?000|\b000s\b|\(\s*000\s*\)/i;
+const COVER_CONDITION=/\s*\(?\b(?:(?:up\s+)?(?:to|until|till|before|after|from|below|under)\s+age\s+\d+|(?:up\s+to|max(?:imum)?(?:\s+of)?|for|within|after|first)\s+(?:the\s+first\s+)?\d+\s+(?:consecutive\s+)?(?:days?|nights?|weeks?|months?|years?|visits?)(?:\s+(?:of|from)\s+(?:the\s+)?(?:accident|injury|diagnosis|admission|discharge))?)\b\)?/gi;
+/** A sum paid each time ("Dental per visit | 50"). Below 10 it may be a count ("Meals per day | 3"). */
+const PAID_EACH=/\bper\s+(?:visit|consultation|day|night)\b/i;
 function withColumnCurrency(lines:PageLine[]):PageLine[]{
   const out=lines.slice();
   const clean=(cell:string)=>cell.replace(/\s+/g," ").trim();
@@ -794,9 +797,12 @@ function withColumnCurrency(lines:PageLine[]):PageLine[]{
       // The label rule as the chat applies it under plan columns (a column that prints its currency is as plain as a
       // plan), and a figure under 100 only beside a label headed by a cost's own name ("Daily cash | 80"): a small bare
       // figure is as often a count or a scale ("Children benefit | 2").
-      const label=clean(cells[0]);
+      // A condition on the cover that prints its own number says nothing about what the figure counts ("TPD to age 65",
+      // "Hospital cash (max 90 days)"), so the label is judged without it: "Entry age" and "Cover to age" keep theirs.
+      const label=clean(cells[0]).replace(COVER_CONDITION," ").replace(/\s+/g," ").trim();
       if(!bare.length||!saidLabelPrices(label,bare,Math.max(plans,2)))continue;
-      if(bare.some(cell=>Number(cell.replace(/,/g,""))<100)&&!SAID_COST_HEAD.test(saidHead(label)))continue;
+      const least=Math.min(...bare.map(cell=>Number(cell.replace(/,/g,""))));
+      if(least<100&&!SAID_COST_HEAD.test(saidHead(label))&&!(least>=10&&PAID_EACH.test(label)))continue;
       const read=cells.map((cell,col)=>marks[col]&&BARE_FIGURE.test(cell.trim())?marks[col]+cell.trim():cell);
       out[j]={...lines[j],cells:read.filter(cell=>cell.trim()),rawCells:read};
     }
@@ -920,7 +926,7 @@ export function benefitRows(printed:PageLine[]):BenefitRow[]{
  * terms they are, typed by their label, so "what is dad's deductible?" can
  * be answered from the page that prints it. */
 export function costSharingRowsFromText(text:string):BenefitRow[]{
-  const lines=linesFromStoredText(text);
+  const lines=withColumnCurrency(linesFromStoredText(text));
   const inTable=new Set<number>();
   for(const table of findTables(lines))for(let i=table.from;i<table.to;i++)inTable.add(i);
   const rows:BenefitRow[]=[];
