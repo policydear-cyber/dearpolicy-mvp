@@ -6,6 +6,7 @@ import { requireHouseholdContext, routeErrorResponse } from "@/lib/auth/request-
 import { loadPolicyDates } from "@/lib/policies/policy-dates-load";
 import { openingPersonId } from "@/lib/family/opening-person";
 import { lifeStages, type LifeCover, type LifeValueRow } from "@/lib/policies/life-stages";
+import { loadAgeLimits } from "@/lib/policies/age-limit";
 import { loadPaidOnce } from "@/lib/policies/paid-once";
 import { singaporeDay } from "@/lib/benefit-table/dates";
 import { maskShownText } from "@/lib/chat/identity-numbers";
@@ -34,7 +35,8 @@ export async function GET(request: NextRequest) {
     const today = singaporeDay(new Date());
     const paidOnce = await loadPaidOnce(ctx.householdId, loaded.policies.flatMap((p) => p.documentIds), (loaded.table?.covers ?? []).map((c) => ({
       documentId: loaded.inForceDoc?.get(c.source.documentId) ?? c.source.documentId, premium: c.premium, frequency: c.premiumFrequency }))).catch(() => undefined);
-    const stages = lifeStages({ dates: loaded.policies, covers, values, dateOfBirth: loaded.dateOfBirth, today, paidOnce });
+    const stages = lifeStages({ dates: loaded.policies, covers, values, dateOfBirth: loaded.dateOfBirth, today, paidOnce,
+      ageLimits: await loadAgeLimits(ctx.householdId, loaded.policies.flatMap((p) => p.documentIds)).catch(() => undefined), relationship: loaded.relationship });
     // A coming maturity printed only on the insurer's notice (TE2 round 143 #1): its date and its own payout lines, as
     // printed. One a policy above already matures on is not said twice.
     const shownMaturity = new Set(stages.policies.flatMap((p) => (p.matures ? [dayOf(p.matures.on)] : [])));

@@ -362,6 +362,8 @@ jobs:
         run: npm run policies:ended-on-documents-test
       - name: Life stages says a premium paid once is paid once (TE2 round 155; no DB needed for the pure part)
         run: npm run policies:paid-once-test
+      - name: The age a policy prints for a person's cover to stop is said on Life stages
+        run: npm run policies:age-limit-test
       - name: A takaful certificate is a personal certificate
         run: npm run documents:takaful-labels-test
       - name: A personal document that fails one personal kind keeps the other when its wording supports it

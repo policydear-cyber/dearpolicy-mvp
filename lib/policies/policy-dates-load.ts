@@ -30,7 +30,7 @@ export const pageKey = (contractKey: string) => createHash("sha256").update(cont
 type TablePerson = { covers: PersonCover[]; rows: TableRow[] };
 export async function loadPolicyDates(accountId: string, memberId: string | null, opts: { /** Only this person's own papers: no end carried from a co-insured person (the carry itself reads the other person this way). */ ownOnly?: boolean } = {}): Promise<{ memberId: string | null; policies: PolicyDate[]; /** Policies left out because every document is still being read. */ reading?: number; answersReady: boolean; contractKeys: Map<string, string>;
   /** The person's own benefit-table covers and rows, when the table is live (the Life stages page reads these too). */
-  table: TablePerson | null; /** A not-yet-started renewal's document -> the schedule in force (inForceForDates). */ inForceDoc?: Map<string, string>; name: string | null; displayName: string | null; dateOfBirth: string | null }> {
+  table: TablePerson | null; /** A not-yet-started renewal's document -> the schedule in force (inForceForDates). */ inForceDoc?: Map<string, string>; name: string | null; displayName: string | null; /** Who the person is to the household, as stored. */ relationship?: string | null; dateOfBirth: string | null }> {
   const people = (await query<{ id: string; display_name: string; preferred_name: string | null; relationship: string; date_of_birth: string | null }>(
     `SELECT id,display_name,preferred_name,relationship,date_of_birth::text AS date_of_birth FROM family_members WHERE account_id=$1 AND ${activePredicate()} ORDER BY created_at`, [accountId])).rows;
   const member = people.find((p) => p.id === memberId) ?? (memberId ? undefined : people[0]);
@@ -259,7 +259,7 @@ export async function loadPolicyDates(accountId: string, memberId: string | null
     if (coverMaturesOn(maturing, p.documentIds, p.endsOn, dayOf)) p.maturesOnEnd = true;
   }
   return { memberId: member.id, policies, reading, answersReady: await notRenewedReady(), contractKeys, table, inForceDoc: inForceDocumentIds(table?.covers, datedCovers),
-    name: member.preferred_name?.trim() || member.display_name, displayName: member.display_name, dateOfBirth: member.date_of_birth ?? null };
+    name: member.preferred_name?.trim() || member.display_name, displayName: member.display_name, relationship: member.relationship ?? null, dateOfBirth: member.date_of_birth ?? null };
 }
 
 /** The documents of a person's policies the household said it did not renew (still with no renewal evidence after that
