@@ -113,6 +113,11 @@ async function main() {
     assert.deepEqual(docxMarginLines(`<w:ftr>${p("Harbourline Insurance plc - Page 2")}${p("Policy No: HL-20931 (Page 1/4)")}${p("Ref 2026/04, 3 of 9")}</w:ftr>`), ["Harbourline Insurance plc", "Policy No: HL-20931", "Ref 2026/04, 3 of 9"]);
     assert.deepEqual(docxMarginLines(`<w:ftr>${p("See page 4 for how to claim")}</w:ftr>`), ["See page 4 for how to claim"]);
     assert.deepEqual(docxMarginLines(`<w:ftr>${p("Visit our web page")}${p("Claims: see our home page | Page 2 of 2")}</w:ftr>`), ["Visit our web page", "Claims: see our home page"]);
+    // A short "P.123" straight after a number's own label is that number, in the same cell or the next one; after any
+    // other words, or when it says of how many pages, it is still the counter.
+    for (const kept of ["Policy No: P.123", "Policy No. P.123", "Certificate Number: PG 12", "Ref: P.7", "Policy No | P.123"]) assert.deepEqual(docxMarginLines(`<w:ftr>${p(kept)}</w:ftr>`), [kept], kept);
+    assert.deepEqual(docxMarginLines(`<w:ftr><w:p><w:r><w:t>Policy No:</w:t><w:tab/><w:t>P.123</w:t></w:r></w:p></w:ftr>`), ["Policy No\tP.123"]);
+    for (const [line, words] of [["Policy No: P.123 Page 1 of 4", "Policy No: P.123"], ["Policy No: AB1234 p. 2", "Policy No: AB1234"], ["Harbour Life | P. 3", "Harbour Life"], ["Schedule No: P. 2 of 5", "Schedule No"], ["Policy No: Page 2", "Policy No"], ["Policy No: P. 2/5", "Policy No"]]) assert.deepEqual(docxMarginLines(`<w:ftr>${p(line)}</w:ftr>`), [words], line);
     // In another language's page words, and with no space before the counter (TE on #1360 F5).
     assert.deepEqual(docxMarginLines(`<w:ftr>${p("Made-Up Takaful | Halaman 1 dari 6")}${p("Beispiel Versicherung AG - Seite 1 von 6")}${p("Seguros Ejemplo, Página 1 de 6")}${p("Made-Up Insurance Ltd.Page 1 of 6")}</w:ftr>`),
       ["Made-Up Takaful", "Beispiel Versicherung AG", "Seguros Ejemplo", "Made-Up Insurance Ltd"]);

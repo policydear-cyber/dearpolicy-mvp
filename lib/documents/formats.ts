@@ -453,17 +453,19 @@ async function placeMargins(body: DocxBody, read: (name: string) => Promise<stri
  * would read as that page's own mark, and a whole document would be told it "stops at page 1 of 6". The counter is taken
  * off wherever it ends a cell of the line and the other words are kept. A cell printed empty keeps its place, as in the
  * body's tables, and a number in a table cell is a value, not a counter: a bare number is a counter only when it is all
- * the line prints. Exported for tests. */
+ * the line prints. A short "P.123" or "PG 12" straight after a number's own label ("Policy No: P.123") is that number,
+ * not a counter, unless it says of how many pages. Exported for tests. */
 export function docxMarginLines(xml: string, styles?: DocxStyles): string[] {
   const of = `(?:${OF_WORD}|/)`;
   const counter = new RegExp(`(?:^|[^\\p{L}\\p{N}])(?:${PAGE_WORD}|pg\\.?|p\\.)\\s*\\d{1,3}(?:\\s*${of}\\s*\\d{0,3})?\\)?\\s*$`, "iu");
+  const labelled = /(?:^|[^\p{L}\p{N}])(?:no|nos|number|num|ref|reference|id)\b\s*[.:#]*\s*(?:pg\.?|p\.)\s*\d{1,3}\s*$/iu;
   // All a line prints is a counter, its numbers there or not yet filled in ("3", "2 / 9", "Page of"): no words to keep.
   const bare = new RegExp(`^\\(?(?:\\d{1,3}(?:\\s*${of}\\s*\\d{1,3})?|${PAGE_WORD}(?:\\s*${of})?)\\)?$`, "iu");
   const tidy = (part: string) => part.replace(/[ \u00a0]+/g, " ").trim();
   return docxXmlToPageLines(xml, styles).flat().map((line) => {
     if (bare.test(tidy(line.replace(/\t/g, " ")))) return "";
     return line.split("\t")
-      .map((cell) => cell.split(/\s\|\s/).map((part) => tidy(part).replace(counter, "").replace(/[\s,;:(\-\u2013\u2014|]+$/, "").trim()).filter(Boolean).join(" | "))
+      .map((cell, c, all) => cell.split(/\s\|\s/).map((part, i, parts) => (labelled.test(`${parts[i - 1] ?? all[c - 1] ?? ""} ${tidy(part)}`) ? tidy(part) : tidy(part).replace(counter, "")).replace(/[\s,;:(\-\u2013\u2014|]+$/, "").trim()).filter(Boolean).join(" | "))
       .join("\t").replace(/\t+$/, "");
   }).filter((line) => line.trim());
 }
