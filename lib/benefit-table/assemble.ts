@@ -22,6 +22,7 @@ import { shareOf as readShare } from "@/lib/format/share-of";
 import { anyMoneyFigures } from "@/lib/format/currency";
 import { alsoPrinted } from "./also-printed";
 import { printedPerUnit } from "./per-unit";
+import { shareBeforeCap } from "./share-words";
 import { limitPeriodPrinted } from "./check";
 import { WORDS_SHARE_WHY, ownShareName } from "./headline";
 const OWN_SHARE_PERIODS = ["year", "half_year", "quarter", "month", "week"];
@@ -2398,9 +2399,10 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
         // The schedule's whole sum, of which a claim has already paid part (lib/documents/paid-part).
         : c.paidPart && dated.kind === "printed" && r.documentId === c.source.documentId && Math.abs(dated.amount - (c.notionalSum ?? NaN)) < 0.005
           ? { kind: "none", why: `${money(dated.amount, dated.currency)} printed, but ${money(c.paidPart.remaining, c.paidPart.currency)} is left after a paid claim, as the insurer's letter of ${c.paidPart.on} says` } : dated;
+      const shareWords = figure.kind === "printed" && (figure.unit === "up_to" || figure.unit === "lump_sum") && !PREMIUM.test(b.benefit) ? shareBeforeCap(b.rowText ?? b.source.excerpt, figure.amount, [b.benefit, ...b.conditions], b.nextLine) : null;
       p.rows.push({ ...(Object.keys(at).length ? { valueAt: at } : {}), personId: p.id, person: p.name, coverKey: c.coverKey, coverSource: c.source, product: c.product, cover: c.cover, plan: c.plan, benefit: b.benefit,
         section: b.section, column: b.column, pays: b.pays, figure, fromDay: b.fromDay, maxDays: b.maxDays,
-        conditions: [...(kindColumn(b.column) && !b.conditions.some((x) => norm(x).includes(norm(b.column))) ? [b.column!.trim()] : []), ...(b.limitsHeading && belowSumInsured(figure, c) && !b.conditions.includes(b.source.excerpt) ? [...b.conditions, b.source.excerpt] : b.conditions), ...capNotes, ...(says && !b.conditions.some((x) => norm(x) === norm(says.words)) ? [says.words] : [])], source: b.source, baseSource: named ? named.cover.source : b.percentOf === "sum_insured" ? c.source : b.baseSource, linkWhy: l.why, qualifier: qualifierOf(b.column), ...(b.fromSettings ? { fromSettings: true as const } : {}),
+        conditions: [...(kindColumn(b.column) && !b.conditions.some((x) => norm(x).includes(norm(b.column))) ? [b.column!.trim()] : []), ...(b.limitsHeading && belowSumInsured(figure, c) && !b.conditions.includes(b.source.excerpt) ? [...b.conditions, b.source.excerpt] : b.conditions), ...capNotes, ...(says && !b.conditions.some((x) => norm(x) === norm(says.words)) ? [says.words] : []), ...(shareWords ? [shareWords] : [])], source: b.source, baseSource: named ? named.cover.source : b.percentOf === "sum_insured" ? c.source : b.baseSource, linkWhy: l.why, qualifier: qualifierOf(b.column), ...(b.fromSettings ? { fromSettings: true as const } : {}),
         ...perUnitOf(b.rowText ?? b.source.excerpt, figure, b.conditions, b.benefit),
         percent: b.pays !== "percent" ? null : b.childLimit && figure.kind === "worked_out" && childStatusOf(b, named ? named.cover : c, singaporeDay(now)) === "child" ? b.childLimit.percent : b.value,
         ...(b.childLimit && b.pays === "percent" ? { childLimit: { ...b.childLimit, own: b.value!, status: childStatusOf(b, named ? named.cover : c, singaporeDay(now)),

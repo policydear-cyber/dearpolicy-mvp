@@ -714,6 +714,8 @@ jobs:
         run: npm run benefit-table:field-line-sum-test
       - name: On a schedule with one column per person, no person is shown a row from another named person's column
         run: npm run benefit-table:life-column-test
+      - name: A share printed before a cap (5% of the bill, up to S$3,000) stays beside the figure
+        run: npm run benefit-table:share-words-test
       - name: Benefit table plan column holders test
         run: npm run benefit-table:plan-column-holders-test
       - name: A joint schedule's benefits that say no one's name are named on each card, with the page and no amount

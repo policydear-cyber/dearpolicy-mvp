@@ -452,7 +452,8 @@ export function BenefitTableCoverage({data:sent,reload}:{data:BenefitTableData;r
       <div className="cov-person-head"><h2>Also in your documents</h2></div>
       <ul className="cov-also">
         {(data.ambiguousCovers??[]).map((a,i)=><li key={"a"+i} data-testid="table-same-name"><span><strong>{a.cover.person}</strong>: {coverName(a.cover)}. {a.sameName===false?`This could be any of ${a.candidates.length} people in your family`:`${a.candidates.length} people in your family have this name`}, so it isn&rsquo;t under anyone yet. Choose who this document covers in <Link className="text-link" href="/policies">Documents</Link>.</span><PageLink source={a.cover.source}/></li>)}
-        {data.unmatchedCovers.map((c,i)=><li key={"u"+i}><span><strong>{c.person}</strong>: {coverName(c)}. {sameNameInFamily(c.person,data.people.map(p=>p.name))
+        {/* One line for a person and policy whose covers are named the same (TE2 round 176). */}
+        {data.unmatchedCovers.filter((c,i,all)=>all.findIndex(x=>x.person.trim()===c.person.trim()&&coverName(x)===coverName(c)&&x.source.documentId===c.source.documentId&&!!x.notFamily===!!c.notFamily)===i).map((c,i)=><li key={"u"+i}><span><strong>{c.person}</strong>: {coverName(c)}. {sameNameInFamily(c.person,data.people.map(p=>p.name))
           // A name already in the family that this document is not counted for (marked "Not in my family", or taken off it):
           // adding them again would make a second person; the way back is on the document's card (TE2 new-household round
           // 24). Worded for both ways, and a member is told the owner does it (Critic, PR 911).
