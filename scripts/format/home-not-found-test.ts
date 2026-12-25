@@ -53,6 +53,11 @@ test("Death and Total Permanent Disability are never gaps for someone under 18; 
   assert.deepEqual(homeGaps([], "Child").missing, ["Hospitalisation", "Death", "Critical Illness", "Total Permanent Disability", "Personal Accident", "Travel"], "no date of birth: age not known");
   assert.deepEqual(homeGaps([cov("Death", "on_file")], "Child", true).onFile, ["Death"], "what is on file is still said");
 });
+test("Disability Income and Total Permanent Disability are never gaps from 70; everything else is as before (TE2 round 163 #4)", () => {
+  assert.deepEqual(homeGaps([], "Self", false, true).missing, ["Hospitalisation", "Death", "Critical Illness", "Personal Accident", "Travel"]);
+  assert.deepEqual(homeGaps([cov("Total Permanent Disability", "on_file")], "Self", false, true).onFile, ["Total Permanent Disability"]);
+  assert.match(readFileSync("lib/family/opening-person.ts", "utf8"), /\(f\.date_of_birth IS NOT NULL AND f\.date_of_birth <= current_date - interval '70 years'\) AS over_70/);
+});
 test("add-ons and covers only some households need are never gaps", () => {
   for (const c of ["Hospital Cash", "Early Critical Illness", "Home", "Motor", "Savings", "Investment", "Outpatient"]) assert.ok(!(GAP_CATEGORIES as readonly string[]).includes(c), c);
   assert.ok(!homeGaps([]).missing.includes("Hospital Cash"));
@@ -96,7 +101,7 @@ test("Home: cards only for Covered; gaps only once the person has a card and not
   const page = readFileSync("app/page.tsx", "utf8");
   assert.match(page, /const covered=\(data\?\.coverages\?\?\[\]\)\.filter\(c=>c\.status==="covered"\);/);
   assert.match(page, /covered\.map\(c=>/);
-  assert.match(page, /\{!loading&&!personEmpty&&covered\.length>0&&!data\?\.reading&&<HomeNotFound \{\.\.\.homeGaps\(data\?\.coverages\?\?\[\],active\?\.relationship,active\?\.under_18===true\)\}/);
+  assert.match(page, /\{!loading&&!personEmpty&&covered\.length>0&&!data\?\.reading&&<HomeNotFound \{\.\.\.homeGaps\(data\?\.coverages\?\?\[\],active\?\.relationship,active\?\.under_18===true,active\?\.over_70===true\)\}/);
   assert.doesNotMatch(page, /On file, please confirm|onFileNote/);
   assert.doesNotMatch(page, /"Not covered"|>Not covered</);
   // A person with documents on file but no card is never told to upload what they already uploaded, nor that they have no

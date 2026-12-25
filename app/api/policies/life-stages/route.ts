@@ -7,6 +7,7 @@ import { loadPolicyDates } from "@/lib/policies/policy-dates-load";
 import { openingPersonId } from "@/lib/family/opening-person";
 import { lifeStages, type LifeCover, type LifeValueRow } from "@/lib/policies/life-stages";
 import { loadAgeLimits } from "@/lib/policies/age-limit";
+import { paidUpDocumentIds } from "@/lib/policies/premium-summary";
 import { loadPaidOnce } from "@/lib/policies/paid-once";
 import { singaporeDay } from "@/lib/benefit-table/dates";
 import { personSaidDied } from "@/lib/family/said-died";
@@ -36,9 +37,11 @@ export async function GET(request: NextRequest) {
     const today = singaporeDay(new Date());
     const paidOnce = await loadPaidOnce(ctx.householdId, loaded.policies.flatMap((p) => p.documentIds), (loaded.table?.covers ?? []).map((c) => ({
       documentId: loaded.inForceDoc?.get(c.source.documentId) ?? c.source.documentId, premium: c.premium, frequency: c.premiumFrequency }))).catch(() => undefined);
+    // A policy its document prints as paid up, as Premiums reads it (TE2 round 163 #3: "No end, premium or maturity date was found").
+    const paidUp = await paidUpDocumentIds(ctx.householdId, loaded.policies.flatMap((p) => p.documentIds)).catch(() => undefined);
     // A letter on file says this person has died: no ages, timeline or stages to come (TE2 round 158 #4).
     const saidDied = !!loaded.memberId && await personSaidDied(ctx.householdId, loaded.memberId, loaded.displayName).catch(() => false);
-    const stages = lifeStages({ dates: loaded.policies, covers, values, dateOfBirth: saidDied ? null : loaded.dateOfBirth, today, paidOnce,
+    const stages = lifeStages({ dates: loaded.policies, covers, values, dateOfBirth: saidDied ? null : loaded.dateOfBirth, today, paidOnce, paidUp,
       ageLimits: await loadAgeLimits(ctx.householdId, loaded.policies.flatMap((p) => p.documentIds)).catch(() => undefined), relationship: loaded.relationship });
     // A coming maturity printed only on the insurer's notice (TE2 round 143 #1): its date and its own payout lines, as
     // printed. One about a policy above is said with that policy, never twice (TE2 round 161 #1).

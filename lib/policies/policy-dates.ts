@@ -72,7 +72,7 @@ export type PolicyDate = {
   /** The last printed end date of the policy's covers (ISO), and its document and page. */
   endsOn: string | null; endsText: string | null; source: { documentId: string; page: number | null } | null;
   /** A policy printing no end date whose term is printed in words instead ("Cover: whole life"; lifetime-term.ts). */
-  lifeTerm?: import("@/lib/policies/lifetime-term").LifetimeTerm;
+  lifeTerm?: import("@/lib/policies/lifetime-term").LifetimeTerm; /** A whole life policy whose own premium is printed as payable for life. */ premiumsForLife?: true;
   /** A policy printing no end date but a yearly renewal day ("renews yearly on 1 August"; lifetime-term.ts), said as printed:
    * "Renews each year on 1 Aug". */
   renewsYearly?: string;
@@ -100,7 +100,7 @@ export type PolicyDate = {
   /** A renewal notice or statement of the same policy on file printing the period that follows endsOn (TE2 round 57 #1:
    * "Cover until 28 Feb 2027" while the renewal printing 1 Mar 2027 to 29 Feb 2028 was on file). */
   nextTerm?: { from: string; fromText: string; until: string; untilText: string; documentId: string;
-    /** The day that notice asks to be paid by, on Home only (renewal-pay-by.ts). */ payByText?: string };
+    /** The day that notice asks to be paid by, on Home only (renewal-pay-by.ts). */ payByText?: string; /** It asks for payment before that day. */ payBefore?: true };
   /** Set when one of its documents prints more than one of the person's policies: "I didn't renew it" is not offered. */
   severalPolicies?: boolean;
   /** Set when the policy's printed term, from its first start to its last end, is a short one (a single trip): once it has

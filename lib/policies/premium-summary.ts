@@ -1088,6 +1088,12 @@ async function paidUpDocuments(accountId: string, ids: string[] | null): Promise
   for (const [id, { page }] of byAge) if (past.has(id)) found.set(id, { date: null, printed: PREMIUM_AGE_PASSED, page: page.page, pageText: page.text });
   return withRecords(accountId, found);
 }
+/** Of these documents, the ones that print their policy paid up, or its premiums' printed end date passed (printedPaidUp), for
+ * Life stages: the words Premiums leaves the premium out by, so the two pages agree (TE2 round 163 #3). */
+export async function paidUpDocumentIds(accountId: string, ids: readonly string[]): Promise<Set<string>> {
+  if (!ids.length) return new Set();
+  return new Set([...await paidUpDocuments(accountId, [...new Set(ids)])].filter(([, v]) => v.lapse.printed !== PREMIUM_AGE_PASSED).map(([id]) => id));
+}
 /** Every premium record of the account read from a lapsed document, whoever it is filed under. One query, and only when
  * a document prints a lapse. */
 async function withRecords(accountId: string, lapses: Map<string, PrintedLapse>): Promise<Map<string, DocumentLapse>> {

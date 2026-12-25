@@ -11,7 +11,7 @@ import { noteWithoutNext } from "@/lib/format/premium-note";
 import { blockMoney } from "@/lib/format/premium-medisave";
 import { nextOnRows, nextPremiumLines } from "@/lib/policies/next-premium-line";
 import { dayOf, dayText, type PolicyDate } from "@/lib/policies/policy-dates";
-import { renewalPayBy, withRenewalPayBy } from "@/lib/policies/renewal-pay-by";
+import { renewalAsk, renewalPayBy, withRenewalPayBy } from "@/lib/policies/renewal-pay-by";
 
 let passed = 0; const failures: string[] = [];
 async function test(name: string, fn: () => void | Promise<void>) {
@@ -51,6 +51,12 @@ async function main() {
     assert.equal(line({ ...policy, nextTerm: { ...policy.nextTerm!, payByText: "14 Jan 2027" } }), "Cover until 14 Jan 2027 · in 20 days. The renewal notice asks for payment by 14 Jan 2027, for cover to 14 Jan 2028.");
     assert.equal(line(policy), "Cover until 14 Jan 2027 · in 20 days · renewal notice for cover to 14 Jan 2028", "no day printed: as before");
     assert.match(line({ ...policy, state: "renewal_due", daysLeft: -3, nextTerm: { ...policy.nextTerm!, payByText: "31 Jan 2027" } }), /is on file\. It asks for payment by 31 Jan 2027\. If you renewed it, upload the receipt\.$/);
+  });
+  await test("before a day is not by it (TE2 on #1464)", () => {
+    const before = (text: string) => renewalAsk([{ page: 1, text }])?.before;
+    for (const s of ["Pay before 14/01/2027 to avoid a lapse in cover.", "Please pay before Thursday, 14 January 2027."]) assert.equal(before(s), true, s);
+    for (const s of ["Please pay on or before 14/01/2027.", "Please pay by 14/01/2027."]) assert.equal(before(s), false, s);
+    assert.match(line({ ...policy, nextTerm: { ...policy.nextTerm!, payByText: "14 Jan 2027", payBefore: true } }), /asks for payment before 14 Jan 2027, for cover to 14 Jan 2028\.$/);
   });
   const item = { product_name: "Wren Accident Plan", policy_number: "WA-556101", currency: "SGD", currencyStated: true, amount: 180, total: 180, annual: 180, monthly: 15 };
   const next = { ...item, amount: 236, total: 236, annual: 236, period_start: null, document_start: "2027-01-15" };

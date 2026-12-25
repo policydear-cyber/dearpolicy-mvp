@@ -15,13 +15,15 @@ const DEPENDANT = /\b(?:(?:step|grand|god)?(?:son|daughter|child)|kid|baby|infan
  * wording or a booklet that no plan of the person's is shown to include (Critic #519 M1: these WERE found in the
  * documents, so they are never said to be missing, only not on the person's own policy). Disability Income is never a gap
  * for a child or other dependant. */
-export function homeGaps(coverages: { category: string; status: string }[], relationship?: string | null, under18 = false): { missing: string[]; onFile: string[] } {
+export function homeGaps(coverages: { category: string; status: string }[], relationship?: string | null, under18 = false, over70 = false): { missing: string[]; onFile: string[] } {
   const status = new Map(coverages.map((c) => [c.category, c.status]));
   const kinds = GAP_CATEGORIES.filter((c) => !(c === "Disability Income" && DEPENDANT.test(relationship ?? "")));
   const open = kinds.filter((c) => status.get(c) !== "covered");
   // A child under 18 is never told that cover for death or permanent disability is a gap (TE2 round 161 #2, as Home's example
   // questions: round 132 #2). Cover of these kinds that is on file still shows.
-  return { missing: open.filter((c) => status.get(c) !== "on_file" && !(under18 && (c === "Death" || c === "Total Permanent Disability"))), onFile: open.filter((c) => status.get(c) === "on_file") };
+  // Nor someone of 70 or more that cover for lost income or permanent disability is one: those plans end by then (TE2 round 163 #4).
+  const notForThem = (c: string) => (under18 && (c === "Death" || c === "Total Permanent Disability")) || (over70 && (c === "Disability Income" || c === "Total Permanent Disability"));
+  return { missing: open.filter((c) => status.get(c) !== "on_file" && !notForThem(c)), onFile: open.filter((c) => status.get(c) === "on_file") };
 }
 
 /** Home's gaps, under the cards: "No cover of these kinds was found", never "not covered", since a policy not uploaded

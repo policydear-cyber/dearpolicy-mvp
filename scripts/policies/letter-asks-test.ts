@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { letterAnswersAsk, letterAsksOf, letterAsksFor } from "@/lib/policies/letter-asks";
+import { letterAnswersAsk, letterEndsReview, letterAsksOf, letterAsksFor } from "@/lib/policies/letter-asks";
 import { maturityNoticesFor, numbersOfDocuments } from "@/lib/policies/maturity-notice";
 import { letterAskLine } from "@/lib/policies/lapse-notice-line";
 import { letterDateText } from "@/lib/documents/letter-date";
@@ -44,6 +44,28 @@ async function main() {
     assert.equal(letterDateText("Date: September 2, 2026"), "2 Sep 2026");
     assert.equal(letterDateText("Harbour Life\nSingapore, 2 September 2026"), "2 Sep 2026");
     for (const s of ["Born, 2 September 1980", "Expires, 2 September 2030"]) assert.equal(letterDateText(s), null, s);
+  });
+  await test("the day until which a decision may be reviewed (TE2 round 164 #3)", () => {
+    for (const s of ["You may ask us to review this decision by 28/02/2027.", "If you disagree with our decision, you may appeal in writing by 28 February 2027.", "You have until 28/02/2027 to appeal.", "You have the right to request a review of the claim decision by 28/02/2027.",
+      "Any appeal must reach us by 28/02/2027.", "Should you wish to appeal, please write to us by 28/02/2027.", "You can ask us to reconsider your claim no later than 28/02/2027."]) assert.deepEqual(asks(s), [s], s);
+    assert.deepEqual(asks("You may ask us to review this decision. Your request must reach us by 28/02/2027."), ["You may ask us to review this decision. Your request must reach us by 28/02/2027."]);
+    for (const s of ["You may ask us to review this decision by 24/12/2026.", "You may ask us to review this decision within 60 days.", "We will review our decision by 28/02/2027.", "You may ask for a free policy review by 28/02/2027.", "You may not appeal this decision after review by 28/02/2027.",
+      "You can ask us to review your cover by 28/02/2027.", "You may ask us to review your premium by 28/02/2027.", "You may appeal by 28/02/2027 or by 31/03/2027.", "You may ask us to review this decision. We are open by 28/02/2027.", "Please support our charity appeal by 28/02/2027."]) assert.deepEqual(asks(s), [], s);
+  });
+  await test("a review right is the household's own, by its own day (Critic, #1497)", () => {
+    const D = "28/02/2027";
+    for (const s of [`Appeals must be lodged by ${D}.`, `The deadline to appeal is ${D}.`, `Appeals should be received on or before ${D}.`, `If you wish to appeal, we must receive your letter by ${D}.`, `You may appeal against this decision. To do so, write to us by ${D}.`,
+      `You may appeal by ${D} and we will look at your claim again.`, `You may ask us to review this decision and we will look at it again. Your appeal must reach us by ${D}.`]) assert.deepEqual(asks(s), [s], s);
+    for (const s of [`You may ask us to review the decision made by ${D}.`, `You may ask us to review your claim for treatment before ${D}.`, `You may ask us to review this decision, and we will reply by ${D}.`, `You may appeal this decision. Your appeal will be decided by ${D}.`,
+      `You may appeal this decision. You will receive our letter by ${D}.`, `You may appeal. This letter is valid if signed by ${D}.`, `Please ask your doctor to review the assessment by ${D}.`, `You must submit a claim and attend a medical review by ${D}.`]) assert.deepEqual(asks(s), [], s);
+    // Papers asked for so that the insurer can review the claim are papers to send, and end when they arrive.
+    const papers = letterAsksOf([{ page: 1, text: `Please send us the medical report so we can review your claim by ${D}.` }], TODAY);
+    assert.equal(papers.length, 1); assert.equal(papers[0]!.review, undefined);
+    assert.deepEqual(asks(`You may appeal this decision. Please return the claim form by ${D}.`), [`Please return the claim form by ${D}.`]);
+  });
+  await test("only a letter about the review ends the right to one (Critic, #1497)", () => {
+    for (const s of ["We have reviewed your claim and are unable to pay it.", "We have now reviewed your claim for the clinic visit and approved it.", "You have 60 days to appeal.", "See overleaf for how to appeal.", "If you wish to appeal, call us.", "We have reviewed your policy.", "You may ask us to reconsider this decision."]) assert.equal(letterEndsReview([{ text: s }]), false, s);
+    for (const s of ["We have received your appeal.", "We have reviewed our decision and it stays the same.", "We have completed our review of the decision.", "Following your request for a review, our decision is unchanged.", "We received your request to review our decision.", "Your appeal was unsuccessful."]) assert.equal(letterEndsReview([{ text: s }]), true, s);
   });
   await test("a list is read whole or said to go on, never cut short (Critic)", () => {
     const lead = "We need the following by 31/01/2027:";
@@ -113,6 +135,15 @@ async function main() {
         assert.equal((await letterAsksFor(account, nadia, TODAY)).length, 1, "another insurer's");
         await doc("insurer_letter", "Harbour Joint Life", "HL-5501278", "Date: 10/12/2026\nWe have received your documents.", [omar]);
         assert.deepEqual(await letterAsksFor(account, nadia, TODAY), []);
+      });
+      await test("a review right stays after another claim's later decision, and ends with a letter about the review (TE2 round 164 #3)", async () => {
+        const linasAsks = async () => (await letterAsksFor(account, lina, TODAY)).map((a) => a.sentence);
+        await doc("claim_decision", "Harbour Care", "HC-3301", "Date: 01/12/2026\nWe are unable to pay your claim of S$4,200.00.\nYou may ask us to review this decision by 28/02/2027.", [lina]);
+        assert.deepEqual(await linasAsks(), ["You may ask us to review this decision by 28/02/2027."]);
+        await doc("claim_decision", "Harbour Care", "HC-3301", "Date: 15/12/2026\nWe have reviewed your claim for your clinic visit. Your claim has been approved.", [lina]);
+        assert.equal((await linasAsks()).length, 1);
+        await doc("claim_decision", "Harbour Care", "HC-3301", "Date: 20/12/2026\nWe have reviewed our decision and it stays the same.", [lina]);
+        assert.deepEqual(await linasAsks(), []);
       });
       await test("a maturity notice addressed to the parent reaches the child whose policy it is, and nobody else (TE2 round 161 #1)", async () => {
         const text = "Harbour Life\nPolicy Number: HL-7702208\nDear Nadia Haddad,\nYour policy matures on 31/01/2027.\nThe maturity amount is S$26,310.00, including bonuses of S$1,310.00.";

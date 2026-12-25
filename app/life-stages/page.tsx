@@ -194,7 +194,7 @@ function PolicyCard({ p }: { p: LifePolicy }) {
       <div><dt>Cover</dt><dd>{endWords(p)}</dd></div>
       {/* With the cover's end printed and no premium end, premiums can't run past it: "End not printed" adds nothing there
           (TE2 round 48 #7: one-year and employer-paid policies). Without a cover end it stays. */}
-      {(p.premiumsEnd || p.premiumTerm || (!p.endsOn && !p.lapsed)) && <div><dt>Premiums</dt><dd>{p.premiumsEnd ? `Stop ${p.premiumsEnd.onText}${p.premiumsEnd.age ? ` (age ${p.premiumsEnd.age})` : ""}` : p.premiumTerm ? termWords(p.premiumTerm) : p.paidOnce ? "Paid once" : "End not printed"}</dd></div>}
+      {(p.premiumsEnd || p.premiumTerm || (!p.endsOn && !p.lapsed)) && <div><dt>Premiums</dt><dd>{p.premiumsEnd ? `Stop ${p.premiumsEnd.onText}${p.premiumsEnd.age ? ` (age ${p.premiumsEnd.age})` : ""}` : p.paidUp ? "Paid up, as printed" : p.premiumsForLife ? "Payable for life, as printed" : p.premiumTerm ? termWords(p.premiumTerm) : p.paidOnce ? "Paid once" : "End not printed"}</dd></div>}
       {p.matures && <div><dt>Matures</dt><dd>{p.matures.onText}{p.matures.age ? ` (age ${p.matures.age})` : ""}</dd></div>}
     </dl>
     {!!p.maturityNotice?.length && <div data-testid="life-maturity-notice"><p>The insurer&rsquo;s maturity notice says:</p><ul className="muted">{p.maturityNotice.map((line) => <li key={line}>&ldquo;{line}&rdquo;</li>)}</ul></div>}
