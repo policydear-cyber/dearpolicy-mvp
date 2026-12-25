@@ -45,9 +45,10 @@ test("the policy said to be in force again takes its lapse back (TE2 on #1416)",
 
 test("back in force said the way letters say it, with its date and number checked (TE2 and Critic on #1426)", () => {
   const L = "Policy Number: EX-1301\nThis policy lapsed on 1 March 2026.\n";
-  for (const t of ["We are pleased to confirm that your policy is back in force.", "We are happy to inform you that your policy EX-1301 is in force again from 1 April 2026.", "Your policy is back in force and all benefits apply.",
+  for (const t of ["We are pleased to confirm that your policy is back in force.", "We're pleased to confirm that your policy is back in force.", "We\u2019re happy to confirm that your policy number EX-1301 is now in force.", "Reinstatement\nYour policy no EX-1301 is back in force.", "We are happy to inform you that your policy EX-1301 is in force again from 1 April 2026.", "Your policy is back in force and all benefits apply.",
     "Cover under this policy is in force again.", "Your policy is back in force from 1 March 2026."]) assert.equal(one(L + t), null, t);
-  for (const t of ["The policy was put back in force from 1 April 2020.", "Your policy EX-9999 is now in force.", "We cannot confirm that\nThe policy is now in force.", "We are unable to confirm that your policy is back in force.",
+  for (const t of ["The policy was put back in force from 1 April 2020.", "Your policy EX-9999 is now in force.", "Your policy number EX-9999 is now in force.", "Your policy no EX-9999 is now in force.", "We are pleased to confirm that your policy number EX-9999 is now in force.",
+    "Policy Number: EX-9999\nYour policy number EX-9999 is now in force.", "We cannot confirm\nYour policy is now in force.", "This applies only where\nThe policy is now in force.", "We cannot confirm that\nThe policy is now in force.", "We are unable to confirm that your policy is back in force.",
     "We will be pleased to confirm that your policy is back in force once you pay.", "We are pleased to confirm that your rider is back in force.", "Cover under your other policy is in force again.", "Your policy is back in force and all benefits apply after 90 days."])
     assert.equal(one(L + t)?.date, "2026-03-01", t);
 });
