@@ -30,6 +30,18 @@ test("L3 a line that heads other money, a plan or a person does not carry the pl
 test("L4 a new heading after a section line sets its own plans", () => {
   assert.deepEqual(rows([HEAD, ...ONE, "Section B", "Benefit\tSilver\tGold", "Surgery\tS$5,000\tS$6,000"]), [...FIRST, "Surgery|S$5,000|Silver", "Surgery|S$6,000|Gold"]);
 });
+test("L5 a line with a bracket, a currency, a unit or a scale ends the table: nothing under it takes the heading's currency (Critic 2)", () => {
+  for (const heading of ["Benefit\tPlan A (S$)\tPlan B (S$)", "Benefit\tLimit (S$)"]) for (const line of ["Overseas medical expenses (US$)", "Section 2 Overseas (US$)", "Hospital benefit (days)", "Accident cover (in thousands)", "Accident cover, times salary"]) {
+    const two = heading.split("\t").length === 3, row = (label: string, a: string, b: string) => [label, a, ...(two ? [b] : [])].join("\t");
+    const got = rows([heading, row("Dental", "500", "900"), line, row("Medical", "9,000", "8,000"), row("Death", "120", "200")]);
+    assert.ok(got.some((r) => r.startsWith("Dental|S$500")) && !got.some((r) => /9,000|8,000|\$120|\$200/.test(r)), `${heading}, ${line}\n${got.join("\n")}`);
+  }
+});
+test("L6 the title of another table does not put its rows under this table's plans (Critic 2)", () => {
+  for (const line of ["Section C: Discounts", "Section D Limits used", "Section E - What you pay", "Your share of medical expenses", "Co-insurance for medical treatment", "Treatment prices", "Hospital services price list", "Dental expenses you incurred",
+    "Your medical expenses this year", "Medical history", "Previous cover", "Projected death benefit", "Benefits of a competitor", "Benefits under Kestrel Gold", "Medical cover for Jon Okafor", "Cover for spouse"])
+    assert.deepEqual(rows([HEAD, ...ONE, line, ...TWO]).filter((row) => /\|Plan [AB]$/.test(row)), FIRST, line);
+});
 
 console.log(`section lines: ${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

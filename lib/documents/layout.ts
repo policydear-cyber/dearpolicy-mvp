@@ -606,10 +606,23 @@ function detailRow(lines:PageLine[],at:number,head:string[]):boolean{
 }
 /** A line of one cell between a table's rows that groups them ("Section A", "Outpatient benefits"): the table goes on
  * under its own heading. The table used to end there, so the rows under it lost their plans, and every plan's amount but
- * the first. Never a line that heads other money ("Annual premiums", "Claims paid") or names a plan or a person: only a
- * line that says it is a section, or that names a kind of benefit. */
-const SECTION_LINE=/^(?:section|part|category|group|module|division)\s+[\dA-Z]{1,4}\b|\b(?:benefits?|cover(?:age)?s?|expenses|treatments?|services|care|protection|hospitali[sz]ation|medical|surgical|surgery|outpatient|inpatient|dental|optical|maternity|accidents?|illness(?:es)?|disability|death|travel|baggage|liability|inconvenience|assistance)\b/i;
-const NOT_A_SECTION=/\b(?:premiums?|contributions?|payments?|paid|claims?|loans?|funds?|charges?|rates?|surrender|withdrawals?|values?|fees?|plans?|options?|deductibles?|excess|exclusions?|excluded|not\s+covered|not\s+payable|currency|page|continued)\b|[.;]\s+\S|[.;,]$|\d{3}|%/i;
+ * the first. A closed list for the whole line: "Section X", then only kinds of care or cover and the words that join
+ * them. A bracket, a currency, a unit, a name or any other word may head another table ("Overseas medical expenses
+ * (US$)", "Hospital benefit (days)", "Section E - What you pay", "Medical cover for Jon Okafor"), so the table ends
+ * there (Critic 2 on this change). */
+const SECTION_PREFIX=/^(?:section|part|category|group|module|division)\s+(?:\d{1,2}|[A-Z]|[IVX]{1,4})(?:\s*[-\u2013\u2014:.])?(?:\s+|$)/i;
+const SECTION_WORDS=new Set(("benefit benefits cover covers coverage expense expenses treatment treatments service services care protection hospital hospitalisation hospitalization medical surgical surgery "
+  +"outpatient inpatient out-patient in-patient day-patient daycare dental optical vision maternity accident accidents accidental personal illness illnesses sickness critical disability disablement death life health travel baggage luggage "
+  +"trip delay cancellation inconvenience assistance emergency evacuation repatriation liability legal home contents building motor wellness screening preventive rehabilitation specialist consultation consultations diagnostic "
+  +"cancer mental physiotherapy pregnancy childbirth newborn transplant organ kidney dialysis "
+  +"and or of the to main basic core optional additional supplementary extra major minor general special overseas worldwide local other rider riders family").split(" "));
+const CARE_WORDS=/^(?:and|or|of|the|to|main|basic|core|optional|additional|supplementary|extra|major|minor|general|special|overseas|worldwide|local|other|family)$/;
+function isSectionLine(text:string){
+  const prefix=SECTION_PREFIX.exec(text)?.[0]??"",rest=text.slice(prefix.length).trim();
+  if(!rest)return !!prefix;
+  const words=rest.toLowerCase().replace(/[,&\/]/g," ").split(/\s+/).filter(Boolean);
+  return words.every(word=>SECTION_WORDS.has(word))&&words.some(word=>!CARE_WORDS.test(word));
+}
 function markSections(lines:PageLine[]):PageLine[]{
   const rawOf=(at:number)=>lines[at]?.rawCells??lines[at]?.cells??[];
   const worth=(cell:string)=>/\d/.test(cell)||valueLike(cell);
@@ -626,9 +639,9 @@ function markSections(lines:PageLine[]):PageLine[]{
       const cells=rawOf(j);
       if(cells.length>=2){if(cells.slice(1).some(worth))continue;break;}
       const text=lines[j].text.replace(/\s+/g," ").trim(),next=rawOf(j+1);
-      if(text.length>60||!SECTION_LINE.test(text)||NOT_A_SECTION.test(text)||!fits(next)||!next.slice(1).some(worth))break;
+      if(text.length>60||!isSectionLine(text)||!fits(next)||!next.slice(1).some(worth))break;
       // Two cells a row is any list: there only a line that calls itself a section, or one straight under the heading.
-      if(width===2&&j!==i+1&&!/^(?:section|part|category|group|module|division)\s/i.test(text))break;
+      if(width===2&&j!==i+1&&!SECTION_PREFIX.test(text))break;
       found.push(j);
     }
     for(const at of found)out[at]={...lines[at],section:true};
