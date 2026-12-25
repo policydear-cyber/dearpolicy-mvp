@@ -1,7 +1,7 @@
 // A person printed as "Surname: Lim" over "Given name: Ada" is that person. Made-up papers.
 import assert from "node:assert/strict";
 import { personNamed, personPrinted } from "../../lib/documents/fact-check";
-import { stackedNames } from "../../lib/documents/intelligence";
+import { formNames, stackedNames } from "../../lib/documents/intelligence";
 let pass = 0, fail = 0;
 const T = (name: string, fn: () => void) => { try { fn(); pass++; console.log("PASS", name); } catch (e) { fail++; console.log("FAIL", name, (e as Error).message); } };
 const HEAD = "Harbour Travel Insurance\nPolicy No.: HT-20418\n", TAIL = "\nDate of birth: 3 April 1980\nPlan: Gold";
@@ -20,6 +20,14 @@ T("N2 two people listed that way are two names, never a mix of them", () => {
 });
 T("N3 fields that do not pair up name no one", () => {
   for (const t of ["Given name: Zed\nSurname: Lim\nGiven name: Ada", "Surname: Lim\nGiven name: Ada\nGiven name: Ben\nSurname: Tan", "Surname: Lim\nPlan: Gold\nGiven name: Ada", "Surname:\nGiven name:", "Surname\nGiven name", "Surname: Lim\nGiven name:", "Surname: please print\nGiven name: Ada", "Surname\tGiven name\nLim\tTan"]) assert.deepEqual(stackedNames(HEAD + t + TAIL), [], t);
+});
+T("N3b two people's fields are never one name, and another role's block names no insured (Critic)", () => {
+  for (const t of ["Surname\t\tTan\nGiven name\tAda\tBen", "Proposer's surname: Lim\nInsured's given name: Ada", "Emergency contact\nSurname: Lim\nGiven name: Ada", "Your financial adviser:\nSurname: Lim\nGiven name: Ada", "Beneficiary\nSurname: Lim\nGiven name: Ada"]) assert.deepEqual(stackedNames(HEAD + t + TAIL), [], t);
+  for (const t of ["Proposer's surname: Lim\tInsured's given name: Ada", "Proposer surname: Lim  Life assured given name: Ada"]) assert.deepEqual(formNames(t), [], t);
+  assert.deepEqual(formNames("Insured's surname: Lim\tInsured's given name: Ada"), ["ada lim"]);
+  assert.deepEqual(stackedNames("Emergency contact\nSurname: Tan\nGiven name: Ben\nInsured person\nSurname: Lim\nGiven name: Ada"), ["ada lim"]);
+  for (const t of ["Broker: Cedar Partners\nSurname: Lim\nGiven name: Ada", "Agent code\tC20\nSurname: Lim\nGiven name: Ada", "Insured's surname: Lim\nGiven name: Ada"]) assert.deepEqual(stackedNames(t), ["ada lim"], t);
+  assert.deepEqual(stackedNames("Your contact details\nSurname: Lim\nGiven name: Ada"), ["ada lim"]);
 });
 T("N4 someone the paper does not name stays unnamed", () => {
   assert.equal(personNamed(HEAD + "Surname: Lim\nGiven name: Ada" + TAIL, "Ada Lin"), false);
