@@ -27,27 +27,34 @@ const COVER = String.raw`(?:insurance\s+)?cover(?:age)?`;
 const PAST = String.raw`(?:(?:has\s+)?ended|has\s+(?:now\s+)?ceased|ceased|stopped|(?:was|has\s+(?:now\s+)?been)\s+(?:cancell?ed|terminated|ended|stopped))`;
 const COMING = String.raw`(?:ends|ceases|stops|(?:will|is\s+(?:due\s+)?to)\s+(?:end|cease|stop|be\s+(?:cancell?ed|terminated|ended|stopped)))`;
 const ON = String.raw`\s+(on|after|from|with\s+effect\s+from|effective(?:\s+from)?|w\.?e\.?f\.?)\s+(${DATE})`;
+/** The kind of relative a plan drops as a whole ("parents are no longer covered"). */
+const GROUP = String.raw`(?:parents|children|spouses|dependants|dependents)`;
 /** A listed reason may follow: age, a request, marriage, leaving. Never a part of the cover or a second clause. */
-const REASON = String.raw`(?:\s*,?\s+(?:at\s+your\s+request|(?:as|because|since|following|due\s+to)\s+(?=[^,;.]*\b(?:age|aged|turn(?:s|ed)|request(?:ed)?|married|marriage|left|leaving|resigned|resignation|death|died|passed\s+away)\b)(?:(?!\b(?:cover\w*|benefits?|treatment|but|if|unless|until|except|only|may|might)\b)[^,;.?!]){0,100}))?`;
+const REASON = String.raw`(?:\s*,?\s+(?:at\s+your\s+request|(?:as|because|since|following|due\s+to)\s+(?=[^,;.]*\b(?:age|aged|turn(?:s|ed)|request(?:ed)?|married|marriage|left|leaving|resigned|resignation|death|died|passed\s+away)\b)(?:(?!\b(?:cover\w*|benefits?|treatment|but|if|unless|until|except|only|may|might)\b)[^,;.?!]){0,100}|(?:as|because|since)\s+${GROUP}\s+are\s+no\s+longer\s+(?:covered|eligible|insured)(?:\s+(?:under|on|by|for)\s+${POLICY})?))?`;
 const LEAD = String.raw`^(?:(?:we\s+(?:write|are\s+writing|wish|would\s+like)\s+to\s+(?:confirm|inform\s+you|let\s+you\s+know|advise\s+you)|we\s+confirm|please\s+note)(?:\s+that)?\s+)?`;
 const END = String.raw`\s*[.!]?\s*$`;
 
 export const escaped = (s: string) => s.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, String.raw`\s+`);
 const TITLE = String.raw`(?:(?:mr|mrs|ms|miss|mdm|madam|master|dr)\.?\s+)?`;
-const CHILD = /^(?:child|son|daughter)$/i, SPOUSE = /^(?:spouse|husband|wife|partner)$/i;
+const CHILD = /^(?:child|son|daughter)$/i, SPOUSE = /^(?:spouse|husband|wife|partner)$/i, PARENT = /^(?:parent|mother|father)$/i;
 /** What a letter to the policyholder may call this person. "Your son" is a child saved as a son, or the household's only
  * child: never a guess between two (Critic on #1461). */
-function relationWords(relationship: string | null, onlyChild: boolean): string | null {
+function relationWords(relationship: string | null, onlyChild: boolean, onlyParent: boolean): string | null {
   const r = (relationship ?? "").toLowerCase();
   if (CHILD.test(r)) return ["child", "dependant", "dependent", ...(r !== "daughter" && (r === "son" || onlyChild) ? ["son"] : []), ...(r !== "son" && (r === "daughter" || onlyChild) ? ["daughter"] : [])].join("|");
   if (SPOUSE.test(r)) return ["spouse", "partner", "dependant", "dependent", ...(r !== "wife" ? ["husband"] : []), ...(r !== "husband" ? ["wife"] : [])].join("|");
+  if (PARENT.test(r)) return ["parent", "dependant", "dependent", ...(r !== "father" && (r === "mother" || onlyParent) ? ["mother"] : []), ...(r !== "mother" && (r === "father" || onlyParent) ? ["father"] : [])].join("|");
   return null;
 }
-const ANY_RELATION = "(?:son|daughter|child|spouse|husband|wife|partner|dependant|dependent)";
+/** The same person as one of a kind the plan drops. */
+const groupOf = (relationship: string | null): string | null => { const r = relationship ?? ""; return CHILD.test(r) ? "children" : SPOUSE.test(r) ? "spouses" : PARENT.test(r) ? "parents" : null; };
+const ANY_RELATION = "(?:son|daughter|child|mother|father|parent|spouse|husband|wife|partner|dependant|dependent)";
 
-function shapes(person: CoverEndPerson, onlyChild: boolean): { subject: string; past: RegExp[]; coming: RegExp[] } | null {
+function shapes(person: CoverEndPerson, onlyChild: boolean, onlyParent = false): { subject: string; past: RegExp[]; coming: RegExp[] } | null {
   const names = person.names.map((n) => n.trim()).filter((n) => n.split(/\s+/).length > 1).map((n) => TITLE + escaped(n));
-  const relation = person.only ? relationWords(person.relationship, onlyChild) : null;
+  const relation = person.only ? relationWords(person.relationship, onlyChild, onlyParent) : null;
+  // "From 01/04/2027 your plan will no longer cover parents.", on a letter linked to the parent and no one else (TE2 round 182).
+  const group = person.only ? groupOf(person.relationship) : null;
   const alone = relation ? [String.raw`your\s+(?:${relation})`] : [];
   // "your son Kiran Rao", "your son, Kiran Rao,": the name decides.
   const named = names.map((n) => String.raw`(?:your\s+${ANY_RELATION},?\s+)?${n}(?:,(?=\s))?`);
@@ -57,11 +64,16 @@ function shapes(person: CoverEndPerson, onlyChild: boolean): { subject: string; 
   // "Your cover under this policy ends on your last day of work, 30/12/2026." on a letter linked to this person alone (TE2
   // round 165 #2): only someone leaving a job is written to so, and `mine` holds it to the person the letter greets.
   const leaving = (verb: string) => person.only ? [String.raw`your\s+${COVER}${UNDER}\s+${verb}\s+(on|after)\s+(?:your\s+)last\s+(?:working\s+day|day\s+(?:of|at)\s+(?:work|employment|service))\s*[,:(]?\s*(${DATE})\)?`] : [];
+  const dropped = `(?:${[who, ...(group ? [group] : [])].join("|")})`, noLonger = String.raw`${POLICY}\s+(?:will\s+no\s+longer|does\s+not|no\s+longer|will\s+not)\s+covers?\s+${dropped}`;
+  // Only the day after the last one is sure here: "not renewed on" a day could be either.
+  const NOT_RENEWED = String.raw`\s+(after|from|with\s+effect\s+from)\s+(${DATE})`;
   const full = (body: string) => new RegExp(LEAD + body + REASON + END, "i");
   return { subject: who,
     past: [...both(PAST), ...leaving(PAST), String.raw`${who}\s+(?:was|has\s+been)\s+removed\s+from\s+${POLICY}${ON}`, String.raw`we\s+(?:have\s+)?removed\s+${who}\s+from\s+${POLICY}${ON}`].map(full),
     coming: [...both(COMING), ...leaving(COMING), String.raw`${who}\s+(?:is|was|will)\s+(?:no\s+longer(?:\s+be)?|not\s+be)\s+(?:covered|insured)${UNDER}${ON}${UNDER}`, String.raw`${who}\s+(?:will|is\s+to)\s+be\s+removed\s+from\s+${POLICY}${ON}`,
-      String.raw`${who}['’]s?\s+last\s+day\s+of\s+${COVER}${UNDER}\s+(on|is|was|will\s+be)\s+(${DATE})`].map(full) };
+      String.raw`${who}['’]s?\s+last\s+day\s+of\s+${COVER}${UNDER}\s+(on|is|was|will\s+be)\s+(${DATE})`,
+      String.raw`we\s+(?:will|shall)\s+not\s+(?:be\s+renewing|renew)\s+(?:${COVER}\s+for\s+${who}|${who}['’]s?\s+${COVER})${UNDER}${NOT_RENEWED}`, String.raw`(?:(?:(?:your|the)\s+)?${COVER}\s+(?:for|of)\s+${who}|${who}['’]s?\s+${COVER})${UNDER}\s+will\s+not\s+be\s+renewed${NOT_RENEWED}`,
+      String.raw`(from|with\s+effect\s+from)\s+(${DATE}),?\s+${noLonger}`, String.raw`${noLonger}\s+(from|with\s+effect\s+from|after)\s+(${DATE})`].map(full) };
 }
 /** The end was taken back, on this letter or a later one. */
 export const TAKEN_BACK = /\b(?:in\s+error|by\s+mistake|disregard|ignore\s+(?:this|our|the)|withdrawn|reinstat\w*|re-instat\w*|restor\w*|added|re-?added|put\s+back|re-?joined|continu\w*|remains?|still|renew\w*|restart\w*|resum\w*|again|(?:is|are)\s+(?:now\s+)?(?:covered|insured))\b/i;
@@ -156,15 +168,17 @@ function writtenTo(lines: string[], person: CoverEndPerson, rest: readonly Cover
   });
 }
 /** Pure. `today` is a day count (singaporeDay); `number` is the letter's own policy number. */
-export function printedPersonCoverEnds(pages: { page: number; text: string }[], people: readonly CoverEndPerson[], today: number, letter: { documentId?: string; number?: string | null; /** The product the letter is filed under: its own name in the letterhead is no part of a cover ("Example Group Benefits"). */ product?: string | null } = {}): PersonCoverEnd[] {
+export function printedPersonCoverEnds(pages: { page: number; text: string }[], people: readonly CoverEndPerson[], today: number, letter: { documentId?: string; number?: string | null; /** The product the letter is filed under: its own name in the letterhead is no part of a cover ("Example Group Benefits"). */ product?: string | null; /** Its insurer on file: the same goes for its name ("Example Employee Benefits"). */ insurer?: string | null } = {}): PersonCoverEnd[] {
+  const company = (n: string | null | undefined) => (n ?? "").toLowerCase().replace(/[.,()]/g, " ").replace(/\b(?:pte|ltd|limited|inc|llc|plc|berhad|bhd)\b/g, " ").replace(/\s+/g, " ").trim();
   const heading = (pages[0]?.text ?? "").split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 3);
   if (heading.some((l) => PART_LETTER.test(l))) return [];
   const lines = sentencesOf(pages), greeting = lines.findIndex((l) => /^dear\b/i.test(l)), monthFirst = MONTH_FIRST(pages.map((p) => p.text).join("\n"));
   const onlyChild = people.filter((p) => CHILD.test(p.relationship ?? "")).length === 1;
+  const onlyParent = people.filter((p) => PARENT.test(p.relationship ?? "")).length === 1;
   const own = normalizedIdentifier(letter.number ?? null);
   const out: PersonCoverEnd[] = [];
   for (const person of people) {
-    const shape = shapes(person, onlyChild);
+    const shape = shapes(person, onlyChild, onlyParent);
     if (!shape) continue;
     // Another family member's own end, or cover said to go on, is no word about this person.
     const rest = people.filter((p) => p !== person), restShapes = rest.map((p) => shapes({ ...p, only: false }, false)).filter((x) => x != null);
@@ -201,6 +215,7 @@ export function printedPersonCoverEnds(pages: { page: number; text: string }[], 
       // The letterhead: what stands above the greeting, or with no greeting the first line alone (the insurer's name).
       const above = greeting >= 0 ? i < greeting : i === 0;
       if (above && letter.product?.trim() && lines[i].toLowerCase() === letter.product.trim().toLowerCase().replace(/\s+/g, " ")) continue;
+      if (above && company(letter.insurer) && company(lines[i]) === company(letter.insurer)) continue;
       if (above && isOpen(lines[i]) && !/:$/.test(lines[i]) && !NOT_A_LETTERHEAD.test(lines[i])) continue;
       // Every other line must have been understood (Critic on #1461).
       clear = false;
@@ -230,7 +245,7 @@ export function saysPersonBack(pages: { text: string }[], person: CoverEndPerson
 
 const LETTER_ROLES = ["other", "insurer_letter", "endorsement"];
 /** For SQL: a page worth reading with the rule above (a cheap first pass). */
-const PERSON_END_SQL = "(cover|coverage)[^.]{0,120}(ended|ends|ceased?s?|stop|end|terminated|cancell?ed)|no[[:space:]]+longer[^.]{0,20}(covered|insured)|not[[:space:]]+be[[:space:]]+(covered|insured)|removed|last[[:space:]]+day[[:space:]]+of";
+const PERSON_END_SQL = "(cover|coverage)[^.]{0,120}(ended|ends|ceased?s?|stop|end|terminated|cancell?ed)|no[[:space:]]+longer[^.]{0,20}(covered|insured)|not[[:space:]]+be[[:space:]]+(covered|insured)|not[[:space:]]+(be[[:space:]]+)?renew|(longer|not)[[:space:]]+cover|removed|last[[:space:]]+day[[:space:]]+of";
 
 /** Each schedule or certificate whose cover a letter of the same policy ends for one person, by document id. The letter must
  * print the policy's number and not another product's name; where two products share that number, the letter's own decides.
@@ -261,7 +276,7 @@ export async function personCoverEnds(accountId: string, today: number): Promise
     const letter = docs.find((d) => d.id === id), number = normalizedIdentifier(letter?.policy_number ?? null);
     if (!letter || !number || number.length < 5) continue;
     const people = family.map((m) => ({ id: m.id, names: names(m), relationship: m.relationship, only: letter.people?.length === 1 && letter.people[0] === m.id }));
-    for (const end of printedPersonCoverEnds(pages.filter((p) => p.id === id).map((p) => ({ page: p.page_number, text: p.text ?? "" })), people, today, { documentId: id, number: letter.policy_number, product: letter.product_name })) {
+    for (const end of printedPersonCoverEnds(pages.filter((p) => p.id === id).map((p) => ({ page: p.page_number, text: p.text ?? "" })), people, today, { documentId: id, number: letter.policy_number, product: letter.product_name, insurer: letter.insurer })) {
       const papers = docs.filter((d) => d.id !== id && !LETTER_ROLES.includes(d.document_role ?? "") && !REFERENCE_ROLES.has(d.document_role ?? "")
         && d.people?.includes(end.memberId) && normalizedIdentifier(d.policy_number) === number && either(d.insurer, letter.insurer));
       const mine = papers.filter((d) => oneProduct(d.product_name, letter.product_name));
@@ -275,7 +290,7 @@ export async function personCoverEnds(accountId: string, today: number): Promise
       if (rest.length) {
         const texts = (await query<{ id: string; text: string }>("SELECT policy_id::text AS id,text FROM policy_pages WHERE account_id=$1 AND policy_id::text=ANY($2::text[]) ORDER BY policy_id,page_number", [accountId, rest.map((d) => d.id)])).rows;
         if (rest.some((d) => saysPersonBack(texts.filter((t) => t.id === d.id).map((t) => ({ text: t.text ?? "" })), { ...person, only: d.people?.length === 1 && d.people[0] === person.id }, people)
-          && !printedPersonCoverEnds(texts.filter((t) => t.id === d.id).map((t) => ({ page: 1, text: t.text ?? "" })), people, today, { number: d.policy_number, product: d.product_name }).some((e) => e.memberId === end.memberId))) continue;
+          && !printedPersonCoverEnds(texts.filter((t) => t.id === d.id).map((t) => ({ page: 1, text: t.text ?? "" })), people, today, { number: d.policy_number, product: d.product_name, insurer: d.insurer }).some((e) => e.memberId === end.memberId))) continue;
       }
       // Two letters about one person: the later day stands.
       for (const d of mine) {

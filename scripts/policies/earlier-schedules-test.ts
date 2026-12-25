@@ -18,7 +18,9 @@ ok(() => assert.match(route, /FROM policies p WHERE p\.account_id=\$1 AND p\.sup
 const file = readFileSync("app/api/policies/[id]/file/route.ts", "utf8");
 ok(() => assert.match(file, /AND \(superseded_at IS NULL OR \$\{earlierScheduleSql\("policies"\)\}\)/));
 const page = readFileSync("app/policies/page.tsx", "utf8");
-ok(() => assert.match(page, /\{loaded && earlier\.length > 0 && <EarlierSchedules items=\{earlier\}\/>\}/));
+ok(() => assert.match(page, /\{loaded && earlier\.length > 0 && <EarlierSchedules items=\{earlier\} remove=\{canManage \? \{ confirmId: confirmDeleteId, deletingId, ask: setConfirmDeleteId, go: deleteConfirmed \} : null\}\/>\}/));
+// The owner can delete one uploaded by mistake, on a second press only (TE2 round 182).
+ok(() => assert.match(page, /onClick=\{\(\) => remove\.confirmId === e\.id \? void remove\.go\(e, `Deleted \$\{named\(e\)\}\.`\) : remove\.ask\(e\.id\)\}/));
 
 const url = process.env.DATABASE_URL ?? "";
 if (process.env.DEARPOLICY_DISPOSABLE_DB !== "1" || !/@(localhost|127\.0\.0\.1)[:/]|host=\//.test(url)) {
@@ -67,6 +69,18 @@ async function main() {
   ok(() => assert.ok(ids[0] === last || ids[0] === lastCopy, "latest first"));
   ok(() => assert.equal(ids[1], twoAgo));
   for (const x of [now, copyNow, other, deleted, receipt, unread]) ok(() => assert.ok(!ids.includes(x)));
+  // Deleting one takes that one off and leaves the year before and the current schedule (TE2 round 182).
+  {
+    const { requestPolicyDocumentDeletion } = await import("@/lib/lifecycle/coordinator");
+    const { createUserSupabaseClient } = await import("@/lib/db/authz-client");
+    const k = await household(), user = randomUUID();
+    await query("INSERT INTO household_members(household_id,user_id,role) VALUES($1,$2,'owner')", [k, user]);
+    const cur = await doc(k, { number: "HS-7710021", from: "2026-03-01", to: "2027-02-28" }), a = await doc(k, { number: "HS-7710021", from: "2025-03-01", to: "2026-02-28", superseded: true }), b = await doc(k, { number: "HS-7710021", from: "2024-03-01", to: "2025-02-28", superseded: true });
+    const before = await listed(k);
+    const said = await createUserSupabaseClient(user, (client) => requestPolicyDocumentDeletion({ client, accountId: k, actorUserId: user, policyId: a, reasonCategory: "user_requested", idempotencyKey: `delete:${a}` }));
+    const after = await listed(k), still = await opens(k, cur);
+    ok(() => assert.deepEqual([before, said.status, after, still], [[a, b], "accepted", [b], true]));
+  }
   // Another household never sees or opens them.
   const g = await household();
   const gList = await listed(g), gOpens = await opens(g, last);

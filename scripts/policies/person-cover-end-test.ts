@@ -95,6 +95,24 @@ async function main() {
     assert.deepEqual(read(t, FAMILY.slice(0, 2)).length, 1);
     for (const people of [as("child"), as("daughter"), as("son", "none"), as("son", "self"), as("son", "girl")]) assert.deepEqual(read(t, people), []);
   });
+  await test("a parent's cover ends, from an insurer whose name says benefits (TE2 round 182)", () => {
+    const home = (rel = "Parent", only = true): CoverEndPerson[] => [{ id: "me", names: ["Noor Aziz"], relationship: "Me" }, { id: "kid", names: ["Hana Aziz"], relationship: "Child" }, { id: "mum", names: ["Lina Haddad"], relationship: rel, only }];
+    const of = (body: string, people = home(), insurer: string | null = "Example Employee Benefits Pte. Ltd.", head = "Example Employee Benefits") => printedPersonCoverEnds([{ page: 1, text: `${head}\nExample Staff Family Care\nPolicy Number: GH-70881\nDate: 10/12/2026\nPolicyholder: Noor Aziz\nDear Noor Aziz,\n${body}\nCover for your other dependants continues.` }], people, TODAY, { number: "GH-70881", product: "Example Staff Family Care", insurer }).map((e) => [e.memberId, e.on, e.passed]);
+    const LAST = [["mum", "2027-03-31", false]], FIRST = [["mum", "2027-04-01", false]];
+    for (const t of ["Cover for Lina Haddad under this policy will end on 31/03/2027.", "Lina Haddad's cover under this policy ends on 31/03/2027 because parents are no longer covered.", "Your mother's cover under this policy ends on 31/03/2027.", "Cover for your parent under this policy will end on 31/03/2027.", "Cover for your mother, Lina Haddad, will end on 31/03/2027.",
+      "We will not renew Lina Haddad's cover after 31/03/2027.", "We will not be renewing cover for Lina Haddad under this policy after 31/03/2027.", "Lina Haddad's cover will not be renewed after 31/03/2027."]) assert.deepEqual(of(t), LAST, t);
+    for (const t of ["From 01/04/2027 your plan will no longer cover parents.", "Your plan will no longer cover parents from 01/04/2027.", "With effect from 1 April 2027, this policy will no longer cover Lina Haddad."]) assert.deepEqual(of(t), FIRST, t);
+    // A kind of relative, or "your mother", is her only on a letter linked to her alone; a name in full still is.
+    for (const t of ["From 01/04/2027 your plan will no longer cover parents.", "Your mother's cover under this policy ends on 31/03/2027."]) assert.deepEqual(of(t, home("Parent", false)), [], t);
+    assert.deepEqual(of("Your mother's cover ends on 31/03/2027.", [...home(), { id: "dad", names: ["Omar Haddad"], relationship: "Parent" }]), [], "two parents");
+    assert.deepEqual(of("Your father's cover ends on 31/03/2027.", home("Mother")), []);
+    for (const t of ["From 01/04/2027 your plan will no longer cover children.", "From 01/04/2027 your plan will no longer cover parents for dental treatment.", "From 01/04/2027 your plan may no longer cover parents.", "We will not renew Lina Haddad's cover on 31/03/2027.", "We will not renew Lina Haddad's dental cover after 31/03/2027.", "We will not renew Lina Haddad's cover after 31/03/2027 unless you reply.",
+      "Your mother-in-law's cover ends on 31/03/2027.", "Lina Haddad's cover ends on 31/03/2027 because parents are no longer covered for dental."]) assert.deepEqual(of(t), [], t);
+    // Only the insurer's own name is let through: a letterhead that names a part of the cover still stops it.
+    const SAID = "Cover for Lina Haddad will end on 31/03/2027.";
+    assert.deepEqual(of(SAID, home(), "Example Mutual"), []); assert.deepEqual(of(SAID, home(), null), []);
+    assert.deepEqual(of(SAID, home(), "Example Employee Benefits", "Example Employee Benefits\nDental benefits"), []);
+  });
   await test("a letter titled for a rider ends nobody's cover", () => assert.deepEqual(printedPersonCoverEnds([{ page: 1, text: "Dental Rider notice\nCover for Imran Aziz ended on 30/11/2026." }], FAMILY, TODAY), []));
 
   const url = process.env.DATABASE_URL ?? "";
