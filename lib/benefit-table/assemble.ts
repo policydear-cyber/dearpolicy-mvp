@@ -20,7 +20,7 @@ import { PREMIUM, SCHEME_NAME, travelName } from "@/lib/coverage/table-figures";
 import { planTypeOf, type PlanType } from "@/lib/coverage/plan-type";
 import { shareOf as readShare } from "@/lib/format/share-of";
 import { anyMoneyFigures } from "@/lib/format/currency";
-import { printedPerUnit } from "./per-unit";
+import { printedPerPerson, printedPerUnit } from "./per-unit";
 import { limitPeriodPrinted } from "./check";
 import { WORDS_SHARE_WHY, ownShareName } from "./headline";
 const OWN_SHARE_PERIODS = ["year", "half_year", "quarter", "month", "week"];
@@ -1135,7 +1135,7 @@ const PAYMENT_LABEL = /\b(?:price|fees?|premiums?|due|payable|total|quotes?|quot
  * pays (TE2 round 42 #2). Only the figure's own period (limitPeriodPrinted), never a payout's. */
 export function perUnitOf(text: string | null | undefined, figure: Figure, conditions: string[], benefit = ""): { perUnit?: string } {
   if (figure.kind !== "printed" || (figure.unit !== "lump_sum" && figure.unit !== "up_to")) return {};
-  const unit = printedPerUnit(text, figure.amount)
+  const unit = printedPerUnit(text, figure.amount) ?? printedPerPerson(text, figure.amount)
     ?? (!figure.period && ownShareName(benefit) ? ((p) => p ? periodWords(p) : null)(OWN_SHARE_PERIODS.find((p) => limitPeriodPrinted(p, text, figure.amount))) : null);
   return unit && !conditions.some((c) => c.toLowerCase().includes(unit.toLowerCase())) ? { perUnit: unit } : {};
 }

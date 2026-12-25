@@ -1,13 +1,21 @@
 /** The unit a row's printed figure is a limit for, printed straight after it: "Up to S$25,000 per disability",
  * "S$2,000 per accident", "S$500 each visit". It changes what the figure means (once per disability, not once in all), so it
- * is the row's qualifier and is never dropped (TE2 on PR 983: Coverage showed "Up to S$25,000" alone). Only a closed list of
- * units, and only right after the row's own figure; a day, a week, a month or a year is the figure's period, shown
+ * is the row's qualifier and is never dropped (TE2 on PR 983: Coverage showed "Up to S$25,000" alone). Only right after
+ * the row's own figure: a closed list of units, or a short plain phrase that runs to the end of its cell ("each article"); a day, a week, a month or a year is the figure's period, shown
  * elsewhere. Returns the printed words ("per disability"), or null. Pure; any insurer. */
 import { anyMoneyFigures } from "@/lib/format/currency";
 
-const UNIT = String.raw`(?:per|each|any\s+one|for\s+each)\s+(?:disability|accident|injury|illness|sickness|disease|claim|event|occurrence|incident|admission|hospitali[sz]ation|confinement|visit|consultation|trip|journey|fracture|surgery|operation|lifetime|condition)s?\b`;
+const UNIT = String.raw`(?:per|each|any\s+one|for\s+each)\s+(?:disability|accident|injury|illness|sickness|disease|claim|event|occurrence|incident|admission|hospitali[sz]ation|confinement|visit|consultation|trip|journey|fracture|surgery|operation|lifetime|condition|article|item|(?:pair|set)(?:\s+or\s+(?:pair|set))?|tooth|vehicle|pregnancy|baby|eye|bag|bill)s?\b`;
 // Not when the unit runs on ("per event of terrorism", "per accident or illness"): the words after it are part of it.
 const AFTER = new RegExp(String.raw`^\s*(?:\(\s*)?(${UNIT})(?!\s+(?:of|or|and)\b)`, "i");
+
+// Any other short phrase, in plain small words up to the end of its cell or clause. Never a time (the figure's period), nor a
+// phrase that joins, limits or points elsewhere ("each with an excess", "per policy terms").
+const PHRASE = /^\s*\(?\s*((?:[Pp]er|[Ee]ach|[Ee]very|[Aa]ny\s+one|[Ff]or\s+(?:each|every|any\s+one))(?:\s+[a-z][a-z'\u2019-]*){1,3})\s*(?=$|[\n\t|.,;)])/;
+const NOT_A_UNIT = /\b(?:hours?|days?|nights?|weeks?|months?|quarters?|years?|annum|and|or|of|the|with|without|if|when|where|that|which|to|for|from|in|on|at|by|as|up|under|after|before|than|subject|not|no|except|exclud\w*|only|terms?|policy|plan|schedule|certificate|premiums?|cent|child(?:ren)?|persons?|insureds?|adults?|members?|employees?|dependants?|dependents?|spouse|life|lives|family)\b/i;
+/** Who the limit is for ("each person", "per child"): said only where the row's own qualifier does not say it already. */
+const PEOPLE = /^\s*(?:\(\s*)?((?:per|each|for\s+each|any\s+one)\s+(?:insured\s+|eligible\s+|covered\s+|named\s+)?(?:person|child|adult|member|employee|dependant|dependent|passenger|guest|family\s+member|traveller)s?\b)(?!\s+(?:of|or|and)\b)/i;
+export const isPeopleUnit = (unit: string) => PEOPLE.test(unit);
 
 export function printedPerUnit(text: string | null | undefined, amount: number | null | undefined): string | null {
   if (!text || amount == null) return null;
@@ -15,6 +23,11 @@ export function printedPerUnit(text: string | null | undefined, amount: number |
   // One printing of the figure only: two (another column, another row on the same line) could each carry a different unit.
   if (hits.length !== 1) return null;
   const rest = text.slice(hits[0].index + hits[0].length);
-  const m = AFTER.exec(rest);
-  return m ? m[1].replace(/\s+/g, " ") : null;
+  const m = AFTER.exec(rest) ?? PHRASE.exec(rest);
+  return m && (AFTER.test(rest) || !NOT_A_UNIT.test(m[1].replace(/^for\s+/i, ""))) ? m[1].replace(/\s+/g, " ") : null;
+}
+export function printedPerPerson(text: string | null | undefined, amount: number | null | undefined): string | null {
+  if (!text || amount == null) return null;
+  const hits = anyMoneyFigures(text).filter((f) => f.value === amount);
+  return hits.length === 1 ? PEOPLE.exec(text.slice(hits[0].index + hits[0].length))?.[1].replace(/\s+/g, " ") ?? null : null;
 }
