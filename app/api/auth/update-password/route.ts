@@ -60,7 +60,7 @@ export async function POST(request: Request) {
   const supabase = await createSupabaseServerClient();
   const { error } = await supabase.auth.updateUser({ password });
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 400 });
+    return NextResponse.json({ error: error.message, ...(error.code === "same_password" ? { reasonCode: "SAME_PASSWORD" } : {}) }, { status: 400 });
   }
   // The password is theirs again: any other device still signed in with the old one is signed out (best effort).
   await supabase.auth.signOut({ scope: "others" }).catch(() => undefined);

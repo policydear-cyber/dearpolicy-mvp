@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { customerMessage } from "@/components/customer-text";
 import { getTurnstileToken } from "@/lib/security/turnstile-client";
@@ -27,6 +27,12 @@ export default function SignupForm({ inviteOnly = false, footer = null, invitedN
   useEffect(() => {
     try { setInviteNext(safeInviteNext(new URLSearchParams(window.location.search).get("next"))); } catch { /* none */ }
   }, []);
+  // The household's name and currency are its owner's to set. An invited person joins that household, so they are asked
+  // for neither. While sign-up is invite-only, a household is made only once the emailed link proves the address, and
+  // what was typed here was lost and asked again: both are asked once, on the page that link opens (app/update-password).
+  // Sign-up opened to everyone after this page was drawn: the server asks for the currency, so the fields appear.
+  const [currencyAsked, setCurrencyAsked] = useState(false);
+  const askHousehold = !inviteNext && (!inviteOnly || currencyAsked);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -40,6 +46,8 @@ export default function SignupForm({ inviteOnly = false, footer = null, invitedN
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const holdFocus = useFocusBack(busy);
+  const currencyRef = useRef<HTMLSelectElement>(null);
+  useEffect(() => { if (currencyAsked && !busy && !currencyRef.current?.value) currencyRef.current?.focus(); }, [currencyAsked, busy]);
   // The button stays disabled until the form can be sent; these lines say
   // why, instead of leaving a greyed-out button with no reason.
   const [emailTouched, setEmailTouched] = useState(false);
@@ -64,7 +72,7 @@ export default function SignupForm({ inviteOnly = false, footer = null, invitedN
         method: "POST",
         timeoutMs: EMAILED_LINK_TIMEOUT_MS,
         headers: { "content-type": "application/json" },
-        // An invited person is shown no household name or currency field, so both go empty; the route checks the invitation.
+        // Where the form shows no household name or currency field, both go empty; the route checks that this is allowed.
         body: JSON.stringify({ email, password, householdName, currency, ...(inviteNext ? { next: inviteNext } : {}), ...(turnstileToken ? { turnstileToken } : {}) }),
       });
       const data = await response.json().catch(() => ({}));
@@ -74,6 +82,7 @@ export default function SignupForm({ inviteOnly = false, footer = null, invitedN
           ? "We didn\u2019t hear back. Check your email for a link before trying again."
           : customerMessage(data.error, "We couldn't create your account. Please try again."));
         setInvitationRefused(data.reasonCode === "INVITATION_NOT_FOR_EMAIL");
+        if (data.reasonCode === "CURRENCY_REQUIRED") setCurrencyAsked(true);
         return;
       }
       if (data.needsEmailConfirmation) {
@@ -102,20 +111,18 @@ export default function SignupForm({ inviteOnly = false, footer = null, invitedN
           Someone who came from an invitation link has just been told which address to use, so it is not said twice. */}
       {inviteOnly && !inviteNext ? <p className="alert" role="note" data-testid="signup-invite-only">{INVITE_ONLY_NOTE}</p> : null}
       <form onSubmit={submit} className="field">
-        {/* The household's name and currency are its owner's to set. An invited person joins that household, so they are
-            asked for neither; if they later use a household of their own, Account settings asks for its currency. */}
-        {!inviteNext && <>
+        {askHousehold && <>
         <label htmlFor="su-household">Household name (optional)</label>
         <p className="field-hint" style={{ marginTop: 0 }}>For example, &ldquo;The Tan family&rdquo; or your own name. You can change it later.</p>
         <input id="su-household" suppressHydrationWarning type="text" value={householdName} onChange={(e) => setHouseholdName(e.target.value)} />
         <label htmlFor="su-currency" style={{ marginTop: 12 }}>Policy currency</label>
         <p id="su-currency-hint" className="field-hint" style={{ marginTop: 0 }}>Used only for amounts a document prints without a currency. A currency the document prints always comes first. You can change it later in Account settings.</p>
-        <select id="su-currency" suppressHydrationWarning required value={currency} onChange={(e) => setCurrency(e.target.value)} aria-describedby="su-currency-hint">
+        <select id="su-currency" ref={currencyRef} suppressHydrationWarning required value={currency} onChange={(e) => setCurrency(e.target.value)} aria-describedby="su-currency-hint">
           <option value="" disabled>Choose a currency…</option>
           {[...HOUSEHOLD_CURRENCIES, NO_HOUSEHOLD_CURRENCY].map((code) => <option value={code} key={code}>{HOUSEHOLD_CURRENCY_LABELS[code]}</option>)}
         </select>
         </>}
-        <label htmlFor="su-email" style={{ marginTop: inviteNext ? 0 : 12 }}>
+        <label htmlFor="su-email" style={{ marginTop: askHousehold ? 12 : 0 }}>
           Email
         </label>
         <input id="su-email" suppressHydrationWarning type="email" autoComplete="email" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} onBlur={() => setEmailTouched(true)} aria-invalid={emailLooksWrong || undefined} aria-describedby="su-email-hint" />
@@ -148,12 +155,12 @@ export default function SignupForm({ inviteOnly = false, footer = null, invitedN
             {notice}
           </div>
         ) : null}
-        <button className="button primary" type="submit" aria-busy={busy} disabled={busy || !email.trim() || password.length < 8 || (!inviteNext && !currency)} style={{ marginTop: 10 }} aria-describedby="su-ready-hint">
+        <button className="button primary" type="submit" aria-busy={busy} disabled={busy || !email.trim() || password.length < 8 || (askHousehold && !currency)} style={{ marginTop: 10 }} aria-describedby="su-ready-hint">
           {busy ? "Creating…" : "Create account"}
         </button>
         <StillWorking busy={busy} />
         {!busy && !email.trim() ? <p id="su-ready-hint" className={`field-hint${emailTouched ? " invalid" : ""}`}>{emailTouched ? "Enter your email to continue." : "Add your email and a password to create your account."}</p>
-          : !busy && !inviteNext && !currency ? <p id="su-ready-hint" className="field-hint">Choose your policy currency to continue.</p>
+          : !busy && askHousehold && !currency ? <p id="su-ready-hint" className="field-hint">Choose your policy currency to continue.</p>
           : !busy && !notice && !inviteNext && emailOk && password.length >= 8 ? <p id="su-ready-hint" className="field-hint" data-testid="signup-next-step">Next: you may need to open a link we email you. Then add your family and upload your first policy.</p> : null}
       </form>
       <p className="auth-links" style={{ marginTop: 16 }}>

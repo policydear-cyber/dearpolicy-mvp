@@ -29,7 +29,7 @@ test("N4 the check-your-email notice says what follows the link: family and uplo
 });
 test("N5 the hint waits for a password the button accepts (8 characters)", () => {
   // The currency is waited for too, except from an invitation link, where the form has no such field.
-  assert.match(form, /password\.length < 8 \|\| \(!inviteNext && !currency\)/);
+  assert.match(form, /password\.length < 8 \|\| \(askHousehold && !currency\)/);
   assert.match(form, /password\.length >= 8 \? <p id="su-ready-hint"/);
 });
 
