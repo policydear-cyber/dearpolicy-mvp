@@ -104,7 +104,7 @@ async function main() {
       const home = await (await dashboard(new NextRequest(`http://localhost/api/dashboard?familyMemberId=${member}`))).json() as { coverages: { category: string; amount: number | null }[] };
       const page = await (await coverage(new NextRequest(`http://localhost/api/coverage?familyMemberId=${member}&category=Death`))).json() as { confirmed: { amount: string | null }[] };
       const dates = (await loadPolicyDates(id, member)).policies.find((p) => p.name.includes("Heron"));
-      return { home: home.coverages.find((c) => c.category === "Death")?.amount ?? null, page: page.confirmed.map((c) => Number(c.amount)).sort((a, b) => a - b), state: dates?.state, early: dates?.endedPrinted?.early, ended: (await endedDocuments(id, member)).ended?.size ?? 0 };
+      return { home: home.coverages.find((c) => c.category === "Death")?.amount ?? null, page: page.confirmed.map((c) => Number(c.amount)).sort((a, b) => a - b), state: dates?.state, early: dates?.endedPrinted?.early, ended: await endedDocuments(id, member).then((e) => (dates?.endedPrinted?.cancelled ? e.cancelled : e.ended)?.size ?? 0) };
     }
     const on = printed(day(-15)), CLAIM = `We have accepted your claim for the death of Omar Aziz.\nWe paid S$250,000 to your bank account on ${on}.`;
     const over = { home: 50000, page: [50000], state: "ended", early: true }, on_ = { home: 300000, page: [50000, 250000] };
