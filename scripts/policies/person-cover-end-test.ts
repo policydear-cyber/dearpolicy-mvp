@@ -108,6 +108,14 @@ async function main() {
     assert.deepEqual(of("Your father's cover ends on 31/03/2027.", home("Mother")), []);
     for (const t of ["From 01/04/2027 your plan will no longer cover children.", "From 01/04/2027 your plan will no longer cover parents for dental treatment.", "From 01/04/2027 your plan may no longer cover parents.", "We will not renew Lina Haddad's cover on 31/03/2027.", "We will not renew Lina Haddad's dental cover after 31/03/2027.", "We will not renew Lina Haddad's cover after 31/03/2027 unless you reply.",
       "Your mother-in-law's cover ends on 31/03/2027.", "Lina Haddad's cover ends on 31/03/2027 because parents are no longer covered for dental."]) assert.deepEqual(of(t), [], t);
+    // The letter is her own: "your mother", or parents as a kind, is someone else (Critic).
+    const wife = (own: string, t: string) => printedPersonCoverEnds([{ page: 1, text: `Example Mutual\nPolicy Number: GH-70881\n${own}\n${t}` }], [{ id: "me", names: ["Noor Aziz"], relationship: "Me" }, { id: "wife", names: ["Sara Malik"], relationship: "Spouse", only: true }], TODAY, { number: "GH-70881" }).map((e) => [e.memberId, e.on]);
+    for (const t of ["From 01/04/2027 your plan will no longer cover spouses.", "Your spouse's cover ends on 31/03/2027."]) {
+      for (const own of ["Dear Sara Malik,", "Dear Ms Malik,", "Dear Sara,", "Dear Sir/Madam,", "Employee: Sara Malik\nDear Member,", "Policyholder: Example Trading Pte Ltd\nDear Member,"]) assert.deepEqual(wife(own, t), [], `${own} ${t}`);
+      for (const own of ["Dear Noor Aziz,", "Dear Mr Aziz,", "Policyholder: Noor Aziz\nDear Member,"]) assert.equal(wife(own, t).length, 1, `${own} ${t}`);
+    }
+    assert.deepEqual(wife("Dear Sara Malik,", "Sara Malik's cover ends on 31/03/2027."), [["wife", "2027-03-31"]], "her own name still is her");
+    assert.deepEqual(of("Cover for Lina Haddad will end on 31/03/2027.", home(), "Example Mutual Dental", "Example Mutual Dental"), []);
     // Only the insurer's own name is let through: a letterhead that names a part of the cover still stops it.
     const SAID = "Cover for Lina Haddad will end on 31/03/2027.";
     assert.deepEqual(of(SAID, home(), "Example Mutual"), []); assert.deepEqual(of(SAID, home(), null), []);

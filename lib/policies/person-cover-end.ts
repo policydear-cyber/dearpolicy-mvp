@@ -50,11 +50,11 @@ function relationWords(relationship: string | null, onlyChild: boolean, onlyPare
 const groupOf = (relationship: string | null): string | null => { const r = relationship ?? ""; return CHILD.test(r) ? "children" : SPOUSE.test(r) ? "spouses" : PARENT.test(r) ? "parents" : null; };
 const ANY_RELATION = "(?:son|daughter|child|mother|father|parent|spouse|husband|wife|partner|dependant|dependent)";
 
-function shapes(person: CoverEndPerson, onlyChild: boolean, onlyParent = false): { subject: string; past: RegExp[]; coming: RegExp[] } | null {
+function shapes(person: CoverEndPerson, onlyChild: boolean, onlyParent = false, toSomeoneElse = true): { subject: string; past: RegExp[]; coming: RegExp[] } | null {
   const names = person.names.map((n) => n.trim()).filter((n) => n.split(/\s+/).length > 1).map((n) => TITLE + escaped(n));
-  const relation = person.only ? relationWords(person.relationship, onlyChild, onlyParent) : null;
+  const relation = person.only && toSomeoneElse ? relationWords(person.relationship, onlyChild, onlyParent) : null;
   // "From 01/04/2027 your plan will no longer cover parents.", on a letter linked to the parent and no one else (TE2 round 182).
-  const group = person.only ? groupOf(person.relationship) : null;
+  const group = person.only && toSomeoneElse ? groupOf(person.relationship) : null;
   const alone = relation ? [String.raw`your\s+(?:${relation})`] : [];
   // "your son Kiran Rao", "your son, Kiran Rao,": the name decides.
   const named = names.map((n) => String.raw`(?:your\s+${ANY_RELATION},?\s+)?${n}(?:,(?=\s))?`);
@@ -167,6 +167,20 @@ function writtenTo(lines: string[], person: CoverEndPerson, rest: readonly Cover
     return mine.some((m) => m.length === w.length ? m.every((x) => w.includes(x)) : w.length < m.length ? w.every((x) => m.includes(x)) && !others.some((o) => w.every((x) => o.includes(x))) : m.every((x, k) => w[k] === x));
   });
 }
+/** Whether the letter is written to someone other than this person, whose relative they are. A wife's own plan that "will no
+ * longer cover spouses", or "your spouse's cover ends" on her own letter, is linked to her alone and ends nothing of hers
+ * (Critic, 25 Dec). A full name in the greeting or a holder's row decides; a part of one that could be theirs, or no name at
+ * all, is not someone else. */
+function toAnother(lines: string[], person: CoverEndPerson, rest: readonly CoverEndPerson[]): boolean {
+  const mine = person.names.map(nameWords).filter((w) => w.length), family = new Set([...mine, ...rest.flatMap((p) => p.names.map(nameWords))].flat());
+  const named = lines.flatMap((l) => {
+    const greeted = /^dear\s+(.+)$/i.exec(l)?.[1], row = /^(?:policy\s*(?:holder|owner)|employee|member)(?:\s+name)?\s*:\s*(.+)$/i.exec(l)?.[1], w = nameWords(greeted ?? row ?? "");
+    return !w.length || (greeted && NO_NAME.test(greeted.replace(/[,.:\s]+$/, ""))) || (row && !w.some((x) => family.has(x))) ? [] : [w];
+  });
+  const theirs = (w: string[]) => mine.some((m) => (w.length <= m.length ? w.every((x) => m.includes(x)) : m.every((x) => w.includes(x))));
+  const full = named.filter((w) => w.length > 1), deciding = full.length ? full : named;
+  return deciding.length > 0 && !deciding.some(theirs);
+}
 /** Pure. `today` is a day count (singaporeDay); `number` is the letter's own policy number. */
 export function printedPersonCoverEnds(pages: { page: number; text: string }[], people: readonly CoverEndPerson[], today: number, letter: { documentId?: string; number?: string | null; /** The product the letter is filed under: its own name in the letterhead is no part of a cover ("Example Group Benefits"). */ product?: string | null; /** Its insurer on file: the same goes for its name ("Example Employee Benefits"). */ insurer?: string | null } = {}): PersonCoverEnd[] {
   const company = (n: string | null | undefined) => (n ?? "").toLowerCase().replace(/[.,()]/g, " ").replace(/\b(?:pte|ltd|limited|inc|llc|plc|berhad|bhd)\b/g, " ").replace(/\s+/g, " ").trim();
@@ -178,10 +192,10 @@ export function printedPersonCoverEnds(pages: { page: number; text: string }[], 
   const own = normalizedIdentifier(letter.number ?? null);
   const out: PersonCoverEnd[] = [];
   for (const person of people) {
-    const shape = shapes(person, onlyChild, onlyParent);
+    const rest = people.filter((p) => p !== person), shape = shapes(person, onlyChild, onlyParent, toAnother(lines, person, rest));
     if (!shape) continue;
     // Another family member's own end, or cover said to go on, is no word about this person.
-    const rest = people.filter((p) => p !== person), restShapes = rest.map((p) => shapes({ ...p, only: false }, false)).filter((x) => x != null);
+    const restShapes = rest.map((p) => shapes({ ...p, only: false }, false)).filter((x) => x != null);
     const fine = [...harmless(alsoFirst(person, rest, shape.subject), restShapes.map((x) => x.subject).join("|") || "(?!)"), ...restShapes.flatMap((x) => [...x.past, ...x.coming])];
     const endIn = (sentence: string) => {
       for (const [coming, list] of [[false, shape.past], [true, shape.coming]] as const) for (const re of list) {
@@ -215,7 +229,8 @@ export function printedPersonCoverEnds(pages: { page: number; text: string }[], 
       // The letterhead: what stands above the greeting, or with no greeting the first line alone (the insurer's name).
       const above = greeting >= 0 ? i < greeting : i === 0;
       if (above && letter.product?.trim() && lines[i].toLowerCase() === letter.product.trim().toLowerCase().replace(/\s+/g, " ")) continue;
-      if (above && company(letter.insurer) && company(lines[i]) === company(letter.insurer)) continue;
+      // "Example Mutual Dental" on file as the insurer may be the letter's own department: a part of the cover still stops it.
+      if (above && company(letter.insurer) && !/\b(?:dental|vision|optical|outpatient|riders?|section)\b/i.test(lines[i]) && company(lines[i]) === company(letter.insurer)) continue;
       if (above && isOpen(lines[i]) && !/:$/.test(lines[i]) && !NOT_A_LETTERHEAD.test(lines[i])) continue;
       // Every other line must have been understood (Critic on #1461).
       clear = false;
