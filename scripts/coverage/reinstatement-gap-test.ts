@@ -70,6 +70,14 @@ async function pure() {
       const w = reinstatementWait([BACK, s]); assert.deepEqual([w?.days.replace(/s$/, ""), w?.from, w?.until], ["90 day", at("2026-10-15"), at("2027-01-13")], s);
     }
     assert.equal(reinstatementWait([BACK, "A new waiting period of 3 months applies from that date"])?.until, at("2027-01-15"));
+    // TE2 on #1478: the period not called new runs from the reinstatement, or it isn't one.
+    for (const s of ["A 90-day waiting period applies from the reinstatement date", "A waiting period of 90 days applies from the date of reinstatement", "The 90-day waiting period restarts from 15/10/2026", "The 90-day waiting period will start again from that date", "A new waiting period of 90 days will apply", "A new 90-day waiting period applies to critical illness", "Any critical illness diagnosed within 90 days from the date of reinstatement is not covered", "Critical illness first diagnosed within 90 days of reinstatement will not be covered"]) {
+      const w = reinstatementWait([BACK, s]); assert.deepEqual([w?.days, w?.from, w?.until], ["90 days", at("2026-10-15"), at("2027-01-13")], s);
+    }
+    for (const s of ["A 90-day waiting period applies from 01/02/2020", "A 90-day waiting period applies", "A waiting period of 90 days applies to critical illness", "Any critical illness diagnosed within 90 days from 01/02/2020 is not covered", "Any critical illness diagnosed within 90 days from the date of reinstatement is covered", "Any critical illness diagnosed within 90 days of birth is not covered", "A 90-day waiting period applies from the reinstatement date unless you were insured elsewhere", "The waiting period will start again from the reinstatement date"]) assert.equal(reinstatementWait([BACK, s]), null, s);
+    const twice = [BACK, "A new waiting period of 90 days applies from that date", "Any critical illness diagnosed within 90 days from the date of reinstatement is not covered"];
+    assert.equal(reinstatementWait(twice)?.cover, "critical illness"); assert.equal(reinstatementWait([...twice, "A new waiting period of 90 days applies to hospital stays from that date"]), null);
+    assert.equal(waitTileNote("Death", ["KL-1200"], [{ policy_number: "KL-1200", gap_sentences: [BACK, "Any critical illness diagnosed within 90 days from the date of reinstatement is not covered"] }], at("2026-12-25"), () => null), null, "an illness's wait is not another cover's");
   });
   await test("W2 anything else says nothing", () => {
     const W = "A new waiting period of 90 days applies from that date";

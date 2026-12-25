@@ -99,12 +99,21 @@ const NOT_A_FACT = /\b(?:if|when|once|unless|until|should|would|may|might|can|wi
 const LENGTH = String.raw`(\d{1,3})[\s-](days?|months?)`;
 const FROM = String.raw`(?:\s+(?:from|after|on)\s+(?:(that\s+date|the\s+(?:date\s+of\s+reinstatement|reinstatement\s+date))|(${PRINTED_DATE})))`;
 const FOR = String.raw`(?:\s+(?:for|to|on)\s+(?:your\s+|the\s+)?([a-z][a-z /&-]{2,40}?)(?:\s+(?:benefits?|cover(?:age)?))?)?`;
-const WAITS: { re: RegExp; length: number; cover: number; that: number; date: number }[] = [
+/** `ordinary`: the sentence doesn't call the period new, so it is one only when it runs from the reinstatement itself. */
+const WAITS: { re: RegExp; length: number; cover: number; that: number; date: number; ordinary?: true }[] = [
   { re: new RegExp(String.raw`^(?:your\s+|the\s+)?cover(?:age)?${FOR}\s+(?:will\s+)?(?:starts?|begins?)\s+(?:again\s+)?after\s+a\s+new\s+waiting\s+period\s+of\s+${LENGTH}${FROM}?$`, "i"), cover: 1, length: 2, that: 4, date: 5 },
   { re: new RegExp(String.raw`^a\s+new\s+waiting\s+period\s+of\s+${LENGTH}\s+(?:applies|will\s+apply|starts|begins|will\s+start)${FOR}${FROM}$`, "i"), length: 1, cover: 3, that: 4, date: 5 },
   { re: new RegExp(String.raw`^a\s+new\s+${LENGTH}\s+waiting\s+period\s+(?:applies|will\s+apply|starts|begins|will\s+start)${FOR}${FROM}$`, "i"), length: 1, cover: 3, that: 4, date: 5 },
   { re: new RegExp(String.raw`^(?:the|your)\s+waiting\s+period\s+of\s+${LENGTH}${FOR}\s+(?:will\s+)?(?:starts?|begins?|appl(?:y|ies))\s+again${FROM}$`, "i"), length: 1, cover: 3, that: 4, date: 5 },
+  // "A new waiting period of 90 days will apply." with no day: the reinstatement's.
+  { re: new RegExp(String.raw`^a\s+new\s+waiting\s+period\s+of\s+${LENGTH}\s+(?:applies|will\s+apply)${FOR}$`, "i"), length: 1, cover: 3, that: 4, date: 5 },
+  { re: new RegExp(String.raw`^a\s+new\s+${LENGTH}\s+waiting\s+period\s+(?:applies|will\s+apply)${FOR}$`, "i"), length: 1, cover: 3, that: 4, date: 5 },
+  { re: new RegExp(String.raw`^(?:a|the|your)\s+${LENGTH}\s+waiting\s+period${FOR}\s+(?:applies|will\s+apply|(?:will\s+)?(?:re-?)?(?:starts?|begins?)(?:\s+again)?)${FROM}$`, "i"), length: 1, cover: 3, that: 4, date: 5, ordinary: true },
+  { re: new RegExp(String.raw`^(?:a|the|your)\s+waiting\s+period\s+of\s+${LENGTH}${FOR}\s+(?:applies|will\s+apply|(?:will\s+)?(?:re-?)?(?:starts?|begins?))${FROM}$`, "i"), length: 1, cover: 3, that: 4, date: 5, ordinary: true },
 ];
+/** "Any critical illness diagnosed within 90 days from the date of reinstatement is not covered": the same wait, said of the
+ * illness. */
+WAITS.push({ re: new RegExp(String.raw`^(?:any\s+)?([a-z][a-z -]{2,40}?)\s+(?:first\s+)?diagnosed\s+(?:within|in\s+the\s+first)\s+${LENGTH}\s+(?:from|of|after)\s+(?:(that\s+date|(?:the\s+)?(?:date\s+of\s+reinstatement|reinstatement(?:\s+date)?))|(${PRINTED_DATE}))\s+(?:is|are|will)\s+not\s+(?:be\s+)?(?:covered|payable)$`, "i"), cover: 1, length: 2, that: 4, date: 5, ordinary: true });
 /** Any other word of a waiting period or the reinstatement ("We have waived this waiting period.", "The reinstatement was
  * cancelled.") may change what the note says, so with one, nothing is said (Critic on #1478). A lapse letter's offer to
  * apply for reinstatement, a title and a thank-you change nothing. */
@@ -130,8 +139,12 @@ export function reinstatementWait(sentences: readonly string[]): { days: string;
     const from = m[w.date] ? cleanDate(m[w.date]) : [...back][0]!;
     const n = Number(m[w.length]), unit = m[w.length + 1].toLowerCase().replace(/s$/, "");
     if (from == null || !n) return null;
+    if (w.ordinary && from !== [...back][0]) return null;
     const until = unit === "day" ? from + n : (() => { const d = new Date(from * 86_400_000); d.setUTCMonth(d.getUTCMonth() + n); return Math.floor(d.getTime() / 86_400_000); })();
-    found.set(`${n} ${unit} ${from} ${m[w.cover] ?? ""}`, { days: `${n} ${unit}${n === 1 ? "" : "s"}`, from, until, cover: m[w.cover]?.trim() || null });
+    const key = `${n} ${unit} ${from}`, cover = m[w.cover]?.trim() || null, before = found.get(key);
+    // The same wait said twice, once of a named cover, is that cover's; of two different covers, it is unclear.
+    if (before?.cover && cover && before.cover.toLowerCase() !== cover.toLowerCase()) return null;
+    found.set(key, { days: `${n} ${unit}${n === 1 ? "" : "s"}`, from, until, cover: before?.cover ?? cover });
     break;
   }
   return found.size === 1 ? [...found.values()][0] : null;
