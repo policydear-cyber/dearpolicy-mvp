@@ -4,6 +4,8 @@
 for (const k of Object.keys(process.env)) if (/ANTHROPIC|OPENAI|_KEY$|PROXY/i.test(k)) delete process.env[k];
 globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
 import assert from "node:assert/strict";
+import { endedWords } from "../../lib/policies/ended-card-line";
+import { onlyPagesOnFile } from "../../lib/policies/premium-page-missing";
 import { readFileSync } from "node:fs";
 import { datedCoverWords, timelineHow, timelineWorthDrawing } from "@/lib/policies/timeline-shown";
 import { ageOn, currencyOfValue, lifeStages, type LifeCover, type LifeValueRow } from "@/lib/policies/life-stages";
@@ -135,9 +137,20 @@ test("repeatedAt keeps only later whole years, once each and in order, and names
   assert.equal(vs.find((x) => x.policyYear === 10)!.repeatedAxis, "policy year");
   assert.equal(vs.find((x) => x.age === 45)!.repeatedAxis, "age");
 });
+test("a policy the insurer's letter ended is named with how, as Documents says it", () => {
+  const how = (o: object) => lifeStages({ dates: [date("k", "Term Classic", ["k1"], { state: "ended", endedPrinted: { sentences: [], matured: false, documentId: "l", ...o } })], covers: [], values: [], dateOfBirth: null, today: TODAY }).ended![0]!.kind!;
+  assert.deepEqual([how({ cancelled: true, lapsed: true }), how({ cancelled: true, surrendered: true }), how({ cancelled: true }), how({ matured: true }), how({})].map(endedWords),
+    ["has lapsed", "was surrendered", "was cancelled", "has matured", "has ended"]);
+});
 test("a policy that prints no date, term or value is named once and not drawn", () => {
   const r = lifeStages({ dates: [date("w", "Policy wording", ["w1"], { state: "no_date" }), ...DATES.slice(0, 1)], covers: COVERS, values: [], dateOfBirth: null, today: TODAY });
   assert.deepEqual(r.noDates, ["Policy wording"]);
+  assert.deepEqual(r.noDatesPart, [], "every page on file, or none counted");
+  // Only some of its pages are on file: said beside its name (TE2 round 154 #3); one that prints a value is shown, so not said.
+  const part = lifeStages({ dates: [date("c", "Critical Care", ["c9"], { state: "no_date", pagesOnFile: { have: [1, 2], total: 4 } }), date("t", "Termed", ["t1"], { state: "no_date", pagesOnFile: { have: [1], total: 2 } })], covers: [cover("t1", "t", { premiumTerm: "72" })], values: [], dateOfBirth: null, today: TODAY });
+  assert.deepEqual(part.noDatesPart, [{ name: "Critical Care", have: [1, 2], total: 4 }]);
+  assert.equal(onlyPagesOnFile(part.noDatesPart[0]!), "only pages 1 and 2 of 4 are on file");
+  assert.equal(onlyPagesOnFile({ have: [1], total: 3 }, "Critical Care"), "only page 1 of 3 of Critical Care is on file");
   assert.deepEqual(r.policies.map((p) => p.name), ["Term Protector"]);
   assert.ok(r.stages.every((s) => !s.endNotPrinted.includes("Policy wording")));
 });
