@@ -78,10 +78,15 @@ export function initialSuggestion<T extends Named & { id: string }>(printedName:
   return member;
 }
 
+/** The marks, as groups: Jr, Sr, a numeral. Written out, "Senior" and "Junior" are as often the age group a travel or group
+ * paper prints beside a name: never with an age after them ("Mary Tan Senior 68") nor in a column of their own, and "Senior"
+ * not in brackets or after a comma either ("Mary Tan (Senior)"; Test engineer on #1485). Nor a numeral in a column of its own. */
+const OWN_COLUMN = String.raw`(?<!\t[ ]*|[ ]{2})`, NO_AGE = String.raw`(?![\s,()]*(?:(?:aged?|age\s+group)(?!\p{L})|\d{1,3}(?:\s*(?:years?|yrs?|y\/?o)(?!\p{L})|[+)]|\s*(?:$|[\t\n,;|]|[ ]{2}))))`;
+export const GENERATION_MARK = String.raw`(?:(jr|jnr|${OWN_COLUMN}junior${NO_AGE})|(sr|snr|${OWN_COLUMN}(?<![,(][ ]*)senior${NO_AGE})|${OWN_COLUMN}(iii|ii|iv|(?<![(][ ]*)(?:(?:the\s+)?(?:second|third)|2nd|3rd)))`;
 /** The mark that tells a parent and child of one name apart ("John Smith Jr", "Smith Sr, John", "John Smith III"), and the
  * name without it; null when there is none. Only after a name word and at the end of the name, before a comma, a dash,
  * an ID or something in brackets: "Junior Tan" and "Tan Junior Wei" are given names. */
-const GENERATION = /(?<=\p{L}[\p{M}.'\u2019]*[\s,(]+)(?:(jr|jnr|junior)|(sr|snr|senior)|(iii|ii|iv|(?<!\(\s*)(?:(?:the\s+)?(?:second|third)|2nd|3rd)))(?![\p{L}\p{M}\p{N}'\u2019])\.?(?=\s*(?:$|[,();/|&]|\d)|\s+(?:[-\u2013\u2014]\s|[a-z]{1,2}[\d*]))/iu;
+const GENERATION = new RegExp(String.raw`(?<=\p{L}[\p{M}.'\u2019]*[\s,(]+)${GENERATION_MARK}(?![\p{L}\p{M}\p{N}'\u2019])\.?(?=\s*(?:$|[,();/|&]|\d)|\s+(?:[-\u2013\u2014]\s|[a-z]{1,2}[\d*]))`, "iu");
 /** "Jr" is no given name, so it marks the son wherever it stands ("Jr. John Smith", "John Jr Smith"). "JR Tan" may be a
  * person's initials, so in capitals only "JR." and "JNR" count. */
 const JR_ANYWHERE = /(?<![\p{L}\p{M}\p{N}'\u2019.])(?:Jr|Jnr|JNR|JR(?=\.))(?![\p{L}\p{M}\p{N}'\u2019])\.?/u;

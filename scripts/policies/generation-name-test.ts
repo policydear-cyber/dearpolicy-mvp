@@ -84,5 +84,15 @@ check("L3 a document linked to him that names only \"John Smith Jr\" is his, how
   for (const [text, people] of [["Policyholder: John Smith\n" + his, ["John Smith"]], [his, ["John Smith", "John Smith Jr"]], [his + "\nPayer: John Smith Sr", ["John Smith"]]] as [string, string[]][])
     assert.equal(otherLife(his, printedAs("John Smith", text, people), people), true, text);
 });
+check("L4 \"Senior\" or \"Junior\" as the age group a travel or group paper prints beside a name is no mark (Test engineer on #1485)", () => {
+  for (const page of ["Name  Category  Age\nMary Tan  Senior  68", "Name\tCategory\tAge\nMary Tan\tSenior\t68", "Mary Tan Senior 68", "Mary Tan Junior 8", "Insured person: Mary Tan (Senior)", "Insured person: Mary Tan, Senior, aged 68",
+    "Insured person: Mary Tan Senior (68 years)", "Insured person: Mary Tan (Senior, 68)", "Insured person: Mary Tan\tJunior", "Mary Tan  II  S$50,000"]) {
+    assert.equal(nameOnPage("Mary Tan", page), true, page);
+    assert.equal(otherLife(page, "Mary Tan", ["Mary Tan"]), false, page);
+  }
+  for (const printed of ["Mary Tan (Senior)", "Mary Tan, Senior", "Mary Tan, Senior, aged 68", "Mary Tan Senior 68", "Mary Tan Junior 8", "Mary Tan (Senior, 68)"]) assert.equal(who(printed, "Mary Tan"), "Mary Tan:partial", printed);
+  for (const printed of ["Mary Tan Senior", "MARY TAN SENIOR", "Mary Tan Senior S1234567A", "Tan Senior, Mary", "Mary Tan Junior 12/03/1990"]) assert.equal(who(printed, "Mary Tan"), null, printed);
+  assert.equal(nameOnPage("Mary Tan", "Insured person: Mary Tan Senior"), false);
+});
 console.log(`generation names: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

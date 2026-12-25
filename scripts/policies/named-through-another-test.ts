@@ -2,6 +2,7 @@
  * Faizal", "Ben Tan Pte Ltd") was linked to the person it mentions, and that cover showed as theirs. Made-up names; pure.
  *   node --import tsx scripts/policies/named-through-another-test.ts */
 import assert from "node:assert/strict";
+import { nameOnPage } from "@/lib/benefit-table/lives";
 import { ownNamePart } from "@/lib/family/name-words";
 import { familyNameCandidates, findFamilyMatchWithKind } from "@/lib/policies/linking";
 
@@ -51,6 +52,8 @@ check("N6 the son's mark counts wherever it stands, and as a number in words", (
   for (const printed of ["Jr. John Smith", "John Jr Smith", "John Smith 2nd", "John Smith the Third", "John Smith 3rd"]) assert.equal(who(printed, JOHN), null, printed);
   assert.equal(who("John Smith the Third", JOHN, ["John Smith III", "Trey"]), "John Smith III:exact");
   assert.equal(who("John Smith (Second)", JOHN), "John Smith:partial", "the second insured, not a second John");
+  assert.equal(nameOnPage("John Smith", "Life assured: John Smith the Third"), false);
+  assert.equal(nameOnPage("John Smith", "Life assured: John Smith\nSecond life assured: Mary Smith"), true);
   assert.equal(who("JR Tan", ["James Tan", "JR"]), "James Tan:partial", "initials");
 });
 check("N7 ordinary names are left whole", () => {
