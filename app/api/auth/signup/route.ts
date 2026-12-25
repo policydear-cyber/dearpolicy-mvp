@@ -64,7 +64,7 @@ export async function POST(request: Request) {
     // then made with no currency, a state the app already handles: nothing is assumed, and its owner is asked to choose
     // before using it (components/household-currency-prompt).
     const invitedNext = safeInviteNext(body.next);
-    if (!invitedNext && (await currentSignupMode()).mode !== "invite") return NextResponse.json({ error: "Choose the currency your policies are in." }, { status: 400 });
+    if (!invitedNext && (await currentSignupMode()).mode !== "invite") return NextResponse.json({ error: "Choose the currency your policies are in.", reasonCode: "CURRENCY_REQUIRED" }, { status: 400 });
     if (invitedNext) {
       const invited = await invitationIsFor(invitedNext.slice(invitedNext.indexOf("token=") + 6), email).catch(() => false);
       if (!invited) return NextResponse.json({ error: INVITATION_NOT_FOR_EMAIL_MESSAGE, reasonCode: "INVITATION_NOT_FOR_EMAIL" }, { status: 400 });

@@ -30,7 +30,9 @@ export default function SignupForm({ inviteOnly = false, footer = null, invitedN
   // The household's name and currency are its owner's to set. An invited person joins that household, so they are asked
   // for neither. While sign-up is invite-only, a household is made only once the emailed link proves the address, and
   // what was typed here was lost and asked again: both are asked once, on the page that link opens (app/update-password).
-  const askHousehold = !inviteNext && !inviteOnly;
+  // Sign-up opened to everyone after this page was drawn: the server asks for the currency, so the fields appear.
+  const [currencyAsked, setCurrencyAsked] = useState(false);
+  const askHousehold = !inviteNext && (!inviteOnly || currencyAsked);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -78,6 +80,7 @@ export default function SignupForm({ inviteOnly = false, footer = null, invitedN
           ? "We didn\u2019t hear back. Check your email for a link before trying again."
           : customerMessage(data.error, "We couldn't create your account. Please try again."));
         setInvitationRefused(data.reasonCode === "INVITATION_NOT_FOR_EMAIL");
+        if (data.reasonCode === "CURRENCY_REQUIRED") setCurrencyAsked(true);
         return;
       }
       if (data.needsEmailConfirmation) {

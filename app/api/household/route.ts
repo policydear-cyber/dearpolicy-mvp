@@ -5,7 +5,7 @@ import { listMemberships, renameHousehold } from "@/lib/household/repo";
 import { createUserSupabaseClient } from "@/lib/db/authz-client";
 import { requestHouseholdDeletion } from "@/lib/lifecycle/coordinator";
 import { activePredicate } from "@/lib/lifecycle/scopes";
-import { HouseholdCurrencyNotAvailable, householdCurrencySettingAvailable, setHouseholdCurrency, storedHouseholdCurrency, withdrawHouseholdCurrency } from "@/lib/household/currency";
+import { HouseholdCurrencyNotAvailable, householdCurrencySettingAvailable, setFirstHouseholdDetails, setHouseholdCurrency, storedHouseholdCurrency, withdrawHouseholdCurrency } from "@/lib/household/currency";
 import { parseHouseholdCurrencySetting } from "@/lib/documents/household-currency";
 
 export const runtime = "nodejs";
@@ -77,6 +77,19 @@ export async function PATCH(request: NextRequest) {
   try {
     const ctx = await requireHouseholdOwnerContext(request);
     const body = await request.json().catch(() => ({}));
+    // The page an invited person's first emailed link opens (app/update-password): name and currency together, once.
+    if (body.firstSetUp === true) {
+      const setting = parseHouseholdCurrencySetting(body.currency);
+      if (!setting) return NextResponse.json({ error: "Choose one of the listed currencies." }, { status: 400 });
+      const name = typeof body.name === "string" ? body.name.trim() : "";
+      if (name.length > 200) return NextResponse.json({ error: "Enter a household name up to 200 characters." }, { status: 400 });
+      try {
+        return NextResponse.json({ ok: true, applied: await setFirstHouseholdDetails(ctx.userId, ctx.householdId, { currency: setting, name: name || null }) });
+      } catch (error) {
+        if (error instanceof HouseholdCurrencyNotAvailable) return NextResponse.json({ error: "The currency setting is not available yet. Please try again later." }, { status: 503 });
+        throw error;
+      }
+    }
     // The household's own currency (owner-only, like the name): saved on its own.
     if (body.currency !== undefined && body.name === undefined) {
       const setting = parseHouseholdCurrencySetting(body.currency);

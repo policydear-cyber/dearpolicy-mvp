@@ -214,7 +214,7 @@ async function main() {
     assert.match(form, /password\.length < 8 \|\| \(askHousehold && !currency\)/);
     // Not asked only where this sign-up makes no household: an invitation to join one, or invite-only sign-up, whose
     // household is made by the emailed link; the page that link opens asks, just as compulsorily.
-    assert.match(form, /const askHousehold = !inviteNext && !inviteOnly;/);
+    assert.match(form, /const askHousehold = !inviteNext && \(!inviteOnly \|\| currencyAsked\);/);
     const setUp = readFileSync("app/update-password/page.tsx", "utf8");
     assert.match(setUp, /<select id="up-currency" required value=\{currency\}[^\n]*>\s*<option value="" disabled>Choose a currency…<\/option>/);
     assert.match(setUp, /\(askHousehold && !currency\)\}/);
@@ -226,7 +226,7 @@ async function main() {
     assert.match(route, /parseHouseholdCurrencySetting\(body\.currency\)/);
     // Refused unless the sign-up comes from an invitation the route itself has checked was issued to this address
     // (scripts/authz-http-regressions.ts scenario 12 runs that check against a database).
-    assert.match(route, /if \(!currency\) \{[\s\S]{0,1200}if \(!invitedNext && \(await currentSignupMode\(\)\)\.mode !== "invite"\) return NextResponse\.json\(\{ error: "Choose the currency your policies are in\." \}, \{ status: 400 \}\);\s*if \(invitedNext\) \{\s*const invited = await invitationIsFor\([^\n]*\.catch\(\(\) => false\);\s*if \(!invited\) return NextResponse\.json\(/);
+    assert.match(route, /if \(!currency\) \{[\s\S]{0,1200}if \(!invitedNext && \(await currentSignupMode\(\)\)\.mode !== "invite"\) return NextResponse\.json\(\{ error: "Choose the currency your policies are in\.", reasonCode: "CURRENCY_REQUIRED" \}, \{ status: 400 \}\);\s*if \(invitedNext\) \{\s*const invited = await invitationIsFor\([^\n]*\.catch\(\(\) => false\);\s*if \(!invited\) return NextResponse\.json\(/);
     assert.match(route, /ensureDefaultHousehold\([\s\S]*currency,\s*\}\)/);
     assert.match(read("lib/household/repo.ts"), /insert into accounts\(id, name, currency\)/);
   });

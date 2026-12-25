@@ -56,6 +56,23 @@ export async function setHouseholdCurrency(userId: string, householdId: string, 
   });
 }
 
+/**
+ * A new household's currency and, when given, its name, saved together the first time only: a household that already has
+ * a currency is left exactly as it is, so opening the set-up page again can't rename it or change how its amounts are
+ * read. False when nothing was changed for that reason.
+ */
+export async function setFirstHouseholdDetails(userId: string, householdId: string, details: { currency: HouseholdCurrencySetting; name: string | null }): Promise<boolean> {
+  return createUserSupabaseClient(userId, async (client) => {
+    try {
+      const { rowCount } = await client.query(`update accounts set currency = $1, name = coalesce($2, name) where id = $3 and currency is null and ${activePredicate()}`, [details.currency, details.name, householdId]);
+      return rowCount === 1;
+    } catch (error) {
+      if ((error as { code?: string })?.code === "42703") throw new HouseholdCurrencyNotAvailable();
+      throw error;
+    }
+  });
+}
+
 const numberKey = (n: string | null | undefined) => String(n ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 
 /** The page text of the household's other active documents of the same policy (by policy number): a schedule, an

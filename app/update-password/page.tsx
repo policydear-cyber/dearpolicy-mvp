@@ -26,17 +26,31 @@ export default function UpdatePasswordPage({ searchParams }: { searchParams: Pro
   const fromSettings = params.from === "settings";
   // An invited person whose emailed link has just made their household (lib/auth/finish-email-link.ts). Its name and
   // currency are asked here, once; someone going on to join another household is asked for neither.
-  const first = params.first === "1";
+  // Reopened later, or with Back, by someone whose household is set up or belongs to somebody else: an ordinary change of
+  // password. The server holds to the same rule when it saves (app/api/household).
+  const [setUp, setSetUp] = useState(false);
+  const first = params.first === "1" && !setUp;
+  useEffect(() => {
+    if (params.first !== "1") return;
+    let gone = false;
+    void (async () => {
+      const response = await send("/api/household", { cache: "no-store" });
+      const data = response.ok ? await response.json().catch(() => null) : null;
+      const mine = data?.memberships?.some((m: { householdId: string; role: string }) => m.householdId === data.activeHouseholdId && m.role === "owner");
+      if (!gone && data?.activeHouseholdId && (!mine || data.activeHouseholdCurrency)) setSetUp(true);
+    })();
+    return () => { gone = true; };
+  }, [params.first]);
   const askHousehold = first && !safeInviteNext(typeof params.next === "string" ? params.next : null);
-  // What an earlier press already saved, so the next one sends only the rest (a changed value is sent again).
-  const done = useRef({ password: false, currency: false });
+  // Saved by an earlier press whose other half failed: the next press sends only the rest.
+  const [passwordSaved, setPasswordSaved] = useState(false);
   // The server decides who must give their current password (app/api/auth/update-password): anyone not arriving from
   // an emailed link. From settings the field is there from the start; otherwise it appears when the server asks.
   const [serverAsksCurrent, setServerAsksCurrent] = useState(false);
   const askCurrent = fromSettings || serverAsksCurrent;
   const currentRef = useRef<HTMLInputElement>(null);
   // An earlier press whose answer never came back.
-  const unanswered = useRef(false);
+  const unanswered = useRef("");
   useEffect(() => { if (serverAsksCurrent) currentRef.current?.focus(); }, [serverAsksCurrent]);
 
   const submit = async (e: React.FormEvent) => {
@@ -45,15 +59,13 @@ export default function UpdatePasswordPage({ searchParams }: { searchParams: Pro
     setBusy(true);
     setError("");
     try {
-      if (!done.current.password && !(await savePassword())) return;
-      done.current.password = true;
+      if (!passwordSaved && !(await savePassword())) return;
       if (askHousehold) {
-        const saveHousehold = (body: { currency: string } | { name: string }) =>
-          send("/api/household", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-        if (!done.current.currency) done.current.currency = (await saveHousehold({ currency })).ok;
-        const named = !householdName.trim() || (done.current.currency && (await saveHousehold({ name: householdName })).ok);
-        if (!done.current.currency || !named) {
-          setError(`Your password is saved, but we couldn\u2019t save your ${done.current.currency ? "household name" : "policy currency"}. Please try again.`);
+        setPasswordSaved(true);
+        const response = await send("/api/household", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ firstSetUp: true, currency, name: householdName }) });
+        // 403: this household belongs to someone else, who sets both.
+        if (!response.ok && response.status !== 403) {
+          setError("Your password is saved, but we couldn\u2019t save your household\u2019s details. Please try again.");
           return;
         }
       }
@@ -67,19 +79,23 @@ export default function UpdatePasswordPage({ searchParams }: { searchParams: Pro
 
   /** True once the password is saved; otherwise the reason is on the page. */
   const savePassword = async (): Promise<boolean> => {
-    const response = await send("/api/auth/update-password", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(askCurrent ? { password, currentPassword } : { password }),
-    });
-    const data = await response.json().catch(() => ({}));
+    const attempt = async (body: { password: string; currentPassword?: string }) => {
+      const response = await send("/api/auth/update-password", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+      return { response, data: await response.json().catch(() => ({})) };
+    };
+    let { response, data } = await attempt(askCurrent ? { password, currentPassword } : { password });
+    // Setting up, and the answer to an earlier press of this very password was lost. If that press saved it, it is the
+    // current password now: the server either says so, or asks for the current one and then says so.
+    const retried = first && unanswered.current === password;
+    if (retried && data.reasonCode === "CURRENT_PASSWORD_REQUIRED") ({ response, data } = await attempt({ password, currentPassword: password }));
     if (!response.ok) {
+      if (retried && data.reasonCode === "SAME_PASSWORD") return true;
       if (data.reasonCode === "CURRENT_PASSWORD_REQUIRED") setServerAsksCurrent(true);
       // The answer can be lost after the password was changed. The next press then meets a refusal that makes no
       // sense on its own (the current password "isn't right", or the new one "should be different"), so that press
       // says what may have happened (Critic, PR 1437). 502 is a page that is not ours: nothing reached the server.
       if (data.noConnection === true) {
-        if (response.status !== 502) unanswered.current = true;
+        if (response.status !== 502) unanswered.current = password;
         setError(response.status === 504 ? "We didn\u2019t hear back, so your password may already have changed. Try signing in with the new one." : NO_CONNECTION_MESSAGE);
         return false;
       }
@@ -109,7 +125,7 @@ export default function UpdatePasswordPage({ searchParams }: { searchParams: Pro
   return (
     <div className="page" style={{ maxWidth: 420, paddingTop: 96 }}>
       <div className="folder-face"><span className="folder-tab" aria-hidden="true">Your family&rsquo;s policies</span><h1>{first ? "Finish setting up" : fromSettings ? "Change your password" : "Set a new password"}</h1>
-        {first && <p className="lead" data-testid="first-password-lead">Your email is confirmed. Choose the password you&rsquo;ll sign in with from now on. It replaces any password you typed before.</p>}
+        {first && <p className="lead" data-testid="first-password-lead">Your email is confirmed. Choose the password you&rsquo;ll sign in with from now on. Any password you typed before no longer works.</p>}
       </div>
       <form onSubmit={submit} className="field">
         {askCurrent && (
@@ -127,16 +143,17 @@ export default function UpdatePasswordPage({ searchParams }: { searchParams: Pro
           autoComplete="new-password"
           autoFocus={!fromSettings}
           value={password}
-          onChange={(e) => { done.current.password = false; setPassword(e.target.value); }}
+          readOnly={passwordSaved}
+          onChange={(e) => setPassword(e.target.value)}
         />
-        <p style={{ fontSize: 13, opacity: 0.75, marginTop: 4 }}>At least 8 characters.</p>
+        <p style={{ fontSize: 13, opacity: 0.75, marginTop: 4 }}>{passwordSaved ? "Saved." : "At least 8 characters."}</p>
         {askHousehold && <>
           <label htmlFor="up-household" style={{ marginTop: 12 }}>Household name (optional)</label>
           <p className="field-hint" style={{ marginTop: 0 }}>For example, &ldquo;The Tan family&rdquo; or your own name. You can change it later.</p>
           <input id="up-household" type="text" maxLength={200} value={householdName} onChange={(e) => setHouseholdName(e.target.value)} />
           <label htmlFor="up-currency" style={{ marginTop: 12 }}>Policy currency</label>
           <p id="up-currency-hint" className="field-hint" style={{ marginTop: 0 }}>Used only for amounts a document prints without a currency. A currency the document prints always comes first. You can change it later in Account settings.</p>
-          <select id="up-currency" required value={currency} onChange={(e) => { done.current.currency = false; setCurrency(e.target.value); }} aria-describedby="up-currency-hint">
+          <select id="up-currency" required value={currency} onChange={(e) => setCurrency(e.target.value)} aria-describedby="up-currency-hint">
             <option value="" disabled>Choose a currency…</option>
             {[...HOUSEHOLD_CURRENCIES, NO_HOUSEHOLD_CURRENCY].map((code) => <option value={code} key={code}>{HOUSEHOLD_CURRENCY_LABELS[code]}</option>)}
           </select>
