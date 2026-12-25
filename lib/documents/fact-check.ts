@@ -669,9 +669,10 @@ const OTHER_TITLES: Partial<Record<NonNullable<PolicyExtraction["documentRole"]>
   // ("Confirmation of Cover" is the schedule: swapHeadingSays below.)
   certificate: new RegExp(String.raw`\bcover\s+note\b|\b(?:evidence|proof|statement|confirmation(?!\s+of\s+cover)|letter)\s+of\s+(?:[\p{L}-]+\s+){0,2}?(?:insurance|cover(?:age)?|takaful|membership)\b|\b(?:insurance|cover(?:age)?|membership)\s+confirmation\b|\b(?:member|membership)\s+(?:id\s+)?card\b`, "iu"),
 };
-/** The short lines among the first six that can be the paper's title: a name, not a sentence and not a field with a value. */
+/** The short lines among the first six that can be the paper's title: a name, not a sentence, a field with a value or a
+ * table's heading row ("Benefit   Annual limit"). */
 const titleLinesOf = (pages: Page[]) => linesWithoutContents(pages).slice(0, 6).map((l) => l.trim())
-  .filter((l) => l && l.split(/\s+/).length <= 9 && !SENTENCE_WORDS.test(l) && !/[.;!?]$|:\s*\S/.test(l));
+  .filter((l) => l && l.split(/\s+/).length <= 9 && !SENTENCE_WORDS.test(l) && !/[.;!?]$|:\s*\S/.test(l) && !/^(?:benefits?|cover(?:age)?|section|item|description)\s+(?:\|\s*)?(?:(?:maximum|annual|overall|total)\s+)?(?:sums?\s+(?:insured|assured)|limits?|amounts?|premiums?|deductibles?|excess)\b/i.test(l));
 
 export function plausibleRole(role: PolicyExtraction["documentRole"], rawText: string, pages?: Page[], productNames: (string | null | undefined)[] = [], insuredNames: string[] = []): PolicyExtraction["documentRole"] {
   if (!role) return role;
