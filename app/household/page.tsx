@@ -145,6 +145,8 @@ export default function HouseholdPage() {
     try {
       const response = await send("/api/household", {
         method: "DELETE",
+        // Deleting everything a household holds can take longer than a save.
+        timeoutMs: 120_000,
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ confirmName }),
       });
@@ -203,7 +205,7 @@ export default function HouseholdPage() {
             <div className="section-heading"><div><h2>Household name</h2></div></div>
             <form onSubmit={saveName} className="profile-add-grid">
               <div className="field"><label htmlFor="hh-name">Name</label><input id="hh-name" value={nameInput} onChange={(e) => setNameInput(e.target.value)} maxLength={200} required disabled={!isOwner} /></div>
-              {isOwner && <button className="button primary" type="submit" disabled={!nameInput.trim() || nameInput.trim() === householdName} aria-busy={sending === "name" || undefined}>Save name</button>}
+              {isOwner && <button className="button primary" type="submit" disabled={!nameInput.trim() || nameInput.trim() === householdName} aria-busy={sending.has("name") || undefined}>{sending.has("name") ? "Saving\u2026" : "Save name"}</button>}
             </form>
             {!isOwner && <p className="lead" style={{ marginTop: 8 }}>Only the household owner can change its name.</p>}
             {status && <div className={`upload-status${statusBad ? " error" : ""}`} role={statusBad ? "alert" : "status"} data-testid="name-status">{status}</div>}
@@ -219,7 +221,7 @@ export default function HouseholdPage() {
                   {[...HOUSEHOLD_CURRENCIES, NO_HOUSEHOLD_CURRENCY].map((c) => <option key={c} value={c}>{HOUSEHOLD_CURRENCY_LABELS[c]}</option>)}
                 </select>
               </div>
-              {isOwner && <button className="button primary" type="submit" disabled={!currencyInput || currencyInput === currencySaved} aria-busy={sending === "currency" || undefined}>Save currency</button>}
+              {isOwner && <button className="button primary" type="submit" disabled={!currencyInput || currencyInput === currencySaved} aria-busy={sending.has("currency") || undefined}>{sending.has("currency") ? "Saving\u2026" : "Save currency"}</button>}
             </form>
             {!isOwner && <p className="lead" style={{ marginTop: 8 }}>Only the household owner can change its currency.</p>}
             {currencyStatus && <div className={`upload-status${currencyBad ? " error" : ""}`} role={currencyBad ? "alert" : "status"} data-testid="currency-status">{currencyStatus}</div>}

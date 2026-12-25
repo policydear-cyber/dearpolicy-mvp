@@ -206,7 +206,7 @@ export function HouseholdAccess() {
           <div className="section-heading"><div><h2>Invite someone to sign in</h2><p>They join as a member: they see everything and can use Ask DearPolicy, and you stay the owner.</p></div></div>
           <form onSubmit={createInvitation} className="profile-add-grid">
             <div className="field"><label htmlFor="hh-invite-email">Email</label><input id="hh-invite-email" type="email" value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} placeholder="name@example.com" required /></div>
-            <button className="button primary" type="submit" disabled={!inviteEmail.trim()} aria-busy={sending === "invite" || undefined}>Create invitation link</button>
+            <button className="button primary" type="submit" disabled={!inviteEmail.trim()} aria-busy={sending.has("invite") || undefined}>{sending.has("invite") ? "Creating link\u2026" : "Create invitation link"}</button>
           </form>
           {inviteError && <div className="upload-status error" role="alert" data-testid="invite-error">{inviteError}</div>}
           {inviteLink && (

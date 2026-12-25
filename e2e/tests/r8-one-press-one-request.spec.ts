@@ -12,14 +12,19 @@ const json = (route: Route, body: unknown, status = 200) => route.fulfill({ stat
 const me = { notes: null, policy_count: 0, id: "m1", display_name: "Alex Tan", relationship: "self", date_of_birth: "1985-03-02", sex: "unspecified", preferred_name: "Alex" };
 
 /** Every changing request is counted and answered slowly, as on a weak connection. */
-async function mock(page: Page, opts: { emptyInvitation?: boolean } = {}) {
+async function mock(page: Page, opts: { emptyInvitation?: boolean; neverAnswer?: () => boolean } = {}) {
   const sent: Record<string, number> = {};
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   let family: unknown[] = [me];
   await page.route("**/api/**", async (route) => {
     const req = route.request(), p = new URL(req.url()).pathname, m = req.method();
-    if (m !== "GET") { sent[`${m} ${p}`] = (sent[`${m} ${p}`] ?? 0) + 1; await new Promise((r) => setTimeout(r, 600)); }
+    if (m !== "GET") {
+      sent[`${m} ${p}`] = (sent[`${m} ${p}`] ?? 0) + 1;
+      // The signal went mid-request: no answer ever comes.
+      if (opts.neverAnswer?.()) return;
+      await new Promise((r) => setTimeout(r, 600));
+    }
     if (p === "/api/household" && m === "GET") return json(route, { activeHouseholdId: "h1", activeHouseholdName: "The Tan family", activeHouseholdCurrency: "SGD", memberships: [{ householdId: "h1", userId: "u1", role: "owner" }], households: [] });
     if (p === "/api/household" && m === "PATCH") return json(route, { ok: true });
     if (p === "/api/household/members") return json(route, { members: [{ userId: "u1", role: "owner", createdAt: "2026-12-01T00:00:00Z", email: "alex@example.test", isSelf: true }] });
@@ -54,8 +59,11 @@ test("Family: a double tap on Add person adds the person once, and the button wo
   await doubleTap(page, "+ Add person");
   // A third press a moment later, still unanswered.
   await page.waitForTimeout(150);
-  await expect(page.getByRole("button", { name: "+ Add person" })).toHaveAttribute("aria-busy", "true");
-  await page.getByRole("button", { name: "+ Add person" }).click();
+  // While it is out the button says so in words, and stays in place (not disabled, so it keeps focus).
+  const adding = page.getByRole("button", { name: "Adding…" });
+  await expect(adding).toHaveAttribute("aria-busy", "true");
+  await expect(adding).toBeEnabled();
+  await adding.click();
   await expect(page.locator(".profile-add-panel .upload-status")).toHaveText("Family member added.");
   expect(sent["POST /api/family"]).toBe(1);
   await expect(page.getByRole("button", { name: "+ Add person" })).not.toHaveAttribute("aria-busy", "true");
@@ -106,5 +114,34 @@ test("Family: an answer with no invitation in it is a problem, never a link that
   await expect(page.getByTestId("invite-error")).toHaveText("Could not create this invitation. Please try again in a moment.");
   await expect(page.getByText("token=undefined")).toHaveCount(0);
   await expect(page.locator("input[type=email]").last()).toHaveValue("gran@example.test");
+  expect(errors).toEqual([]);
+});
+
+test("Family: a request that is never answered ends with the not-reached line, and the next press sends again", async ({ page }) => {
+  let dead = true;
+  const { sent, errors } = await mock(page, { neverAnswer: () => dead });
+  await page.clock.install();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/family");
+  await page.locator("#fm-new-name").fill("Ben Tan");
+  await page.locator("#fm-new-relationship").selectOption("child");
+  await page.locator("#fm-new-dob").fill("2015-03-02");
+  await page.locator("#fm-new-sex").selectOption("unspecified");
+  await page.locator("#fm-new-preferred").fill("Ben");
+  await page.getByRole("button", { name: "+ Add person" }).click();
+  await expect(page.getByRole("button", { name: "Adding…" })).toBeVisible();
+  // Twenty seconds in it is still waiting; a press does nothing.
+  await page.clock.fastForward(20_000);
+  await page.getByRole("button", { name: "Adding…" }).click();
+  expect(sent["POST /api/family"]).toBe(1);
+  // Past the limit the person is told, the form is kept and the button is itself again.
+  await page.clock.fastForward(11_000);
+  await expect(page.locator(".profile-add-panel .upload-status.error")).toHaveText("DearPolicy couldn’t be reached. Check your connection and try again.");
+  await expect(page.locator("#fm-new-name")).toHaveValue("Ben Tan");
+  dead = false;
+  await page.getByRole("button", { name: "+ Add person" }).click();
+  await page.clock.fastForward(1_000);
+  await expect(page.locator(".profile-add-panel .upload-status")).toHaveText("Family member added.");
+  expect(sent["POST /api/family"]).toBe(2);
   expect(errors).toEqual([]);
 });

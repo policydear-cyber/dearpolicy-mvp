@@ -406,7 +406,31 @@ test("send(): a button's request always comes back with an answer the screen can
     assert.deepEqual(await made.json(), { member: { id: "m1" } });
     globalThis.fetch = (async () => new Response(null, { status: 204 })) as typeof fetch;
     assert.equal((await send("/api/x", { method: "DELETE" })).status, 204);
+    // A request that is never answered has an end: after the limit it comes back as not reached (Critic, PR 1409).
+    const hang = ((_input: unknown, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+    })) as typeof fetch;
+    globalThis.fetch = hang;
+    const started = Date.now();
+    const never = await send("/api/family", { method: "POST", timeoutMs: 40 });
+    assert.equal(never.ok, false);
+    assert.equal(never.status, 504);
+    assert.equal((await never.json()).error, NO_CONNECTION_MESSAGE);
+    assert.ok(Date.now() - started < 2000);
+    // So does an answer whose first byte came and whose rest never does.
+    globalThis.fetch = ((_input: unknown, init?: RequestInit) => Promise.resolve(new Response(new ReadableStream({
+      start(controller) { controller.enqueue(new TextEncoder().encode("{")); init?.signal?.addEventListener("abort", () => controller.error(new DOMException("aborted", "AbortError"))); },
+    }), { status: 200 }))) as typeof fetch;
+    const half = await send("/api/family", { method: "POST", timeoutMs: 40 });
+    assert.equal(half.status, 504);
+    // A request the page itself cancels is still the page's to handle, before or during the request.
+    globalThis.fetch = hang;
+    const mine = new AbortController();
+    const cancelled = send("/api/family", { signal: mine.signal, timeoutMs: 5000 });
+    mine.abort();
+    await assert.rejects(() => cancelled, (e: unknown) => e instanceof DOMException && e.name === "AbortError");
   } finally { globalThis.fetch = real; }
+  assert.match(read("components/customer-fetch.ts"), /SEND_TIMEOUT_MS = 30_000/);
   // The Family and Account settings buttons all go through it: none of their changes is sent with a bare fetch.
   for (const file of ["app/family/page.tsx", "components/household-access.tsx", "app/household/page.tsx"]) {
     const source = read(file);

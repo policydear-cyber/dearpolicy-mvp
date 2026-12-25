@@ -220,7 +220,7 @@ export default function FamilyPage() {
               {statusFor === member.id && status && confirmId !== member.id ? <p className={`profile-status${statusIsError ? " error" : ""}`} role={statusIsError ? "alert" : undefined}>{status}</p> : null}
               {canManage && <div className="profile-actions">
                 {editing === member.id || isDirty(member) ? <>
-                  <button className="button secondary" disabled={!isDirty(member)} aria-busy={sending === `save-${member.id}` || undefined} onClick={() => save(member)}>{isDirty(member) ? "Save" : "Saved"}</button>
+                  <button className="button secondary" disabled={!isDirty(member)} aria-busy={sending.has(`save-${member.id}`) || undefined} onClick={() => save(member)}>{sending.has(`save-${member.id}`) ? "Saving\u2026" : isDirty(member) ? "Save" : "Saved"}</button>
                   <button className="button secondary" onClick={() => { update(member.id, baseline[member.id]); setEditing(null); setEditTried((t) => ({ ...t, [member.id]: false })); }}>{isDirty(member) ? "Undo changes" : "Close"}</button>
                 </> : <button className="button secondary" aria-expanded={false} aria-controls={`fm-${member.id}-details`} onClick={() => setEditing(member.id)}>Edit details</button>}
                 {/* Someone still on a document can't be removed, so they are sent where the next step is, not offered a delete that fails. */}
@@ -249,7 +249,7 @@ export default function FamilyPage() {
           {sexField ? <div className="field"><label htmlFor="fm-new-sex">Sex <Req /></label><select id="fm-new-sex" value={sex} onChange={(e) => setSex(e.target.value)} required {...invalid("fm-new-sex", newShows("sex"))} aria-describedby={newShows("sex") ? "fm-new-sex-error fm-new-sex-note" : "fm-new-sex-note"}><option value="" disabled>Choose…</option>{SEXES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select><small id="fm-new-sex-note" className="field-note">Helps DearPolicy read &ldquo;she&rdquo; or &ldquo;he&rdquo; in your questions. &ldquo;Prefer not to say&rdquo; is fine.</small><Missing id="fm-new-sex" show={newShows("sex")} /></div> : null}
           <div className="field"><label htmlFor="fm-new-preferred">Preferred name <Req /></label><input id="fm-new-preferred" value={preferred} onChange={(e) => setPreferred(e.target.value)} placeholder="For example, Alex" autoComplete="off" required {...invalid("fm-new-preferred", newShows("preferred"))} aria-describedby={newShows("preferred") ? "fm-new-preferred-error fm-new-preferred-note" : "fm-new-preferred-note"} /><small id="fm-new-preferred-note" className="field-note">If they have no other name, use their full name again.</small><Missing id="fm-new-preferred" show={newShows("preferred")} /></div>
           {/* Never disabled once loaded: pressing Add with a field empty marks each empty field "Required". */}
-          <button className="button primary" type="submit" disabled={!loaded} aria-busy={sending === "add" || undefined}>+ Add person</button>
+          <button className="button primary" type="submit" disabled={!loaded} aria-busy={sending.has("add") || undefined}>{sending.has("add") ? "Adding\u2026" : "+ Add person"}</button>
         </form>
         {status && !showNextStep && <div className={`upload-status${statusIsError && !statusFor ? " error" : ""}`} role={statusIsError && !statusFor ? "alert" : "status"}>{status}</div>}
       </section>}
