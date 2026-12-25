@@ -69,7 +69,8 @@ test("intake stores the mark and reads cover through one switch; every list of w
   }
   const route = readFileSync("app/api/benefit-table/route.ts", "utf8");
   assert.match(route, /const noCoverPaper=\(f:\{document_role:string\|null;holds_cover\?:true\}\)=>NO_COVER_PAPER\.has\(f\.document_role\?\?""\)&&!f\.holds_cover;/);
-  assert.equal((route.match(/noCoverPaper\(d\.file\)/g) ?? []).length, 2);
+  // The list, the "holds no cover" mark, and the pages that could not be read (#1523).
+  assert.equal((route.match(/noCoverPaper\(d\.file\)/g) ?? []).length, 3);
 });
 
 console.log(`statement holds cover: ${passed} passed${failures.length ? `, ${failures.length} failed\n${failures.join("\n")}` : ""}`);
