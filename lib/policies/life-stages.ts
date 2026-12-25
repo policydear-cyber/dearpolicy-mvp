@@ -57,6 +57,7 @@ export type LifePolicy = {
   matures: { on: string; onText: string; age: number | null } | null;
   /** The insurer's maturity notice for this policy: its own payout lines, as printed (maturity-notice.ts). */ maturityNotice?: string[];
   values: LifeValue[];
+  /** Cash its schedule prints as paid on a day still ahead, each line as printed (printed-payouts.ts). */ payouts?: string[];
 };
 export type LifeStage = {
   /** The stage runs from `from` (today for the first) up to `to` (null for the last stage). */
@@ -112,7 +113,7 @@ function latest(texts: (string | null | undefined)[]): number | null {
 /** The person's policies and their life stages. `dates`: the person's policy dates (keys already as the page shows them);
  * `coverKeyDocs`: each table cover's own document, so a value row printed on an illustration is placed on the policy whose
  * schedule holds that cover. */
-export function lifeStages(input: { dates: PolicyDate[]; covers: LifeCover[]; values: LifeValueRow[]; dateOfBirth: string | null; today: number; /** By document id (age-limit.ts loadAgeLimits), and who the person is to the household. */ ageLimits?: ReadonlyMap<string, readonly AgeLimit[]>; relationship?: string | null; paidOnce?: ReadonlyMap<string, boolean>; /** Document ids (paidUpDocumentIds). */ paidUp?: ReadonlySet<string> }): LifeStages {
+export function lifeStages(input: { dates: PolicyDate[]; covers: LifeCover[]; values: LifeValueRow[]; dateOfBirth: string | null; today: number; /** By document id (age-limit.ts loadAgeLimits), and who the person is to the household. */ ageLimits?: ReadonlyMap<string, readonly AgeLimit[]>; relationship?: string | null; paidOnce?: ReadonlyMap<string, boolean>; /** Document ids (paidUpDocumentIds). */ paidUp?: ReadonlySet<string>; /** By document id (loadPrintedPayouts). */ payouts?: ReadonlyMap<string, readonly string[]> }): LifeStages {
   const born = dayOf(input.dateOfBirth);
   const at = (day: number) => ({ on: isoOf(day), onText: dayText(day), age: ageOn(born, day) });
   const docOfCover = new Map(input.covers.map((c) => [c.coverKey, c.documentId]));
@@ -126,6 +127,7 @@ export function lifeStages(input: { dates: PolicyDate[]; covers: LifeCover[]; va
     const limit = ageLimitFor([...seen.values()], { relationship: input.relationship ?? null, age: ageOn(born, input.today) });
     return limit && (end == null || (ageOn(born, end) ?? 0) <= limit.age) ? limit.sentence : null;
   };
+  const payoutsOf = (p: PolicyDate) => (p.severalPolicies ? [] : [...new Map(p.documentIds.flatMap((id) => input.payouts?.get(id) ?? []).map((l) => [l.toLowerCase(), l])).values()]);
   const all: LifePolicy[] = shown.map((p) => {
     const docs = new Set(p.documentIds);
     const covers = input.covers.filter((c) => docs.has(c.documentId));
@@ -150,11 +152,11 @@ export function lifeStages(input: { dates: PolicyDate[]; covers: LifeCover[]; va
       premiumsEnd: premiumDay != null ? at(premiumDay) : null, premiumTerm: premiumDay == null && terms.length === 1 ? terms[0] : null, ...(premiumDay == null && !terms.length && !p.severalPolicies && once(p.documentIds) ? { paidOnce: true as const } : {}),
       ...(premiumDay == null && !p.severalPolicies && p.documentIds.some((id) => input.paidUp?.has(id)) ? { paidUp: true as const } : p.premiumsForLife && premiumDay == null && !terms.length ? { premiumsForLife: true as const } : {}),
       // Else its last printed date, when the page prints it as the maturity date (TE2 round 98 #2: no "Matures" row).
-      matures: maturityDay != null ? at(maturityDay) : p.maturesOnEnd && end != null && p.state !== "renewed" ? at(end) : null, values };
+      matures: maturityDay != null ? at(maturityDay) : p.maturesOnEnd && end != null && p.state !== "renewed" ? at(end) : null, values, ...(payoutsOf(p).length ? { payouts: payoutsOf(p) } : {}) };
   });
 
   // A policy that prints no date, term or value says nothing about any stage: named once, not in every stage.
-  const undated = (p: LifePolicy) => !p.endsOn && !p.lifeTerm && !p.renewsYearly && !p.lapsed && !p.premiumsEnd && !p.paidUp && !p.matures && !p.premiumTerm && !p.values.length && p.state !== "renewed";
+  const undated = (p: LifePolicy) => !p.endsOn && !p.lifeTerm && !p.renewsYearly && !p.lapsed && !p.premiumsEnd && !p.paidUp && !p.matures && !p.premiumTerm && !p.values.length && !p.payouts && p.state !== "renewed";
   const policies = all.filter((p) => !undated(p));
   const noDates = all.filter(undated).map((p) => p.name);
   // The date may be on a page not on file, as Home says of the same policy (TE2 round 154 #3).

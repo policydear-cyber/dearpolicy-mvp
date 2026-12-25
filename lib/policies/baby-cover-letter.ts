@@ -1,0 +1,44 @@
+/** A letter to a parent that says their new baby is covered under the parent's policy until a printed day: "Your baby is
+ * covered under your policy for the first 30 days, until 08/01/2027." The baby's own Home said only that no policy document
+ * for them was on file, the opposite of what the letter tells the parent (TE2 round 169 #1). The letter's own sentence is
+ * quoted, never a cover verdict. */
+import { query } from "@/lib/db/client";
+import { activePredicate } from "@/lib/lifecycle/scopes";
+import { PRINTED_DATE } from "@/lib/documents/letter-date";
+import { dayOf } from "@/lib/policies/policy-dates";
+import { lapseWarningTitle, noticesAbout } from "@/lib/policies/lapse-warning";
+
+const COVERED = new RegExp(String.raw`^your\s+(?:new\s?-?(?:born)?\s+)?(?:baby|newborn|child|son|daughter)\s+(?:is|will\s+be)\s+(?:(?:now|also|automatically)\s+)*covered\s+(?:under|by|on)\s+(?:your|this|the)\s+(?:policy|plan|cover)\b[^.;?]*?\b(?:until|till|up\s+to|to)\s+(?:and\s+including\s+)?(?:the\s+)?${PRINTED_DATE}\.?$`, "i");
+const NOT_SAID = /\b(?:if|unless|once|provided|not|only|except|example|subject\s+to)\b/i;
+
+/** The one sentence, with its day still ahead; null when there is none, or two days. Pure. */
+export function babyCoverOf(pages: readonly { text: string }[], today: number): { sentence: string; byText: string; day: number } | null {
+  const said = pages.flatMap((p) => p.text.replace(/\n(?=[ \t]*[a-z(])/g, " ").split(/\n|(?<=[.!?])\s+/)).map((s) => s.replace(/\s+/g, " ").trim());
+  const found = said.flatMap((sentence) => { const m = COVERED.exec(sentence), day = m ? dayOf(m[1]) : null; return m && day != null && sentence.length <= 220 && !NOT_SAID.test(sentence) ? [{ sentence, byText: m[1], day }] : []; });
+  return found.length && new Set(found.map((f) => f.day)).size === 1 && found[0].day >= today ? found[0] : null;
+}
+
+export type BabyCoverDoc = { documentId: string; title: string | null; sentence: string; byText: string; /** Whose letter it is: "your policy" is theirs. */ to: string };
+
+const isoDay = (iso: string | null) => (iso ? Math.floor(Date.parse(`${iso}T00:00:00Z`) / 86_400_000) : null);
+
+/** For a child under one by date of birth, the only one in the household: what the letters to the others say of "your baby".
+ * The letter is no older than the birth and its last day no more than half a year after it, so it is about this baby. */
+export async function babyCoverLettersFor(accountId: string, familyMemberId: string, today: number): Promise<BabyCoverDoc[]> {
+  const people = (await query<{ id: string; name: string; dob: string | null }>(
+    `SELECT f.id::text AS id,coalesce(nullif(btrim(f.preferred_name),''),f.display_name) AS name,f.date_of_birth::text AS dob FROM family_members f WHERE f.account_id=$1 AND ${activePredicate("f")}`, [accountId])).rows;
+  const bornOf = (p: { dob: string | null }) => isoDay(p.dob);
+  const babies = people.filter((p) => { const b = bornOf(p); return b != null && b <= today && today - b < 366; });
+  if (babies.length !== 1 || babies[0].id !== familyMemberId) return [];
+  const born = bornOf(babies[0])!, out = new Map<string, BabyCoverDoc>();
+  for (const parent of people) {
+    if (parent.id === familyMemberId) continue;
+    for (const d of await noticesAbout(accountId, parent.id, ["insurer_letter", "other"], "covered (under|by|on)")) {
+      const found = babyCoverOf(d.pages, today);
+      if (!found || (d.day != null && d.day < born) || found.day < born || found.day - born > 183) continue;
+      const key = `${lapseWarningTitle(d)}|${found.sentence.toLowerCase()}`;
+      if (!out.has(key)) out.set(key, { documentId: d.id, title: lapseWarningTitle(d), sentence: found.sentence, byText: found.byText, to: parent.name });
+    }
+  }
+  return [...out.values()];
+}
