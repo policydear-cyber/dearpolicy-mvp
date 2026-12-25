@@ -114,6 +114,16 @@ for (const title of ["Section B", "Part 2: Outpatient", "Hospital benefits", "Fo
 for (const between of [["Section B"], []]) test(`a signed sum with cents is never in thousands${between.length ? ", in a later part" : ""}`, () => assert.deepEqual(amounts([[...SCALED, ...between, "Annual premium\tS$1,234.50"]], "Annual premium\tS$1,234.50", "S$1,234.50", null), ["S$1,234.50"]));
 test("a sum in thousands with cents and no sign stays left out", () => assert.deepEqual(amounts([["Currency: SGD", ...SCALED, "Surgery\t1,234.50"]], "Surgery\t1,234.50", "S$1,234.50", null), []));
 
+// A scale printed after the sum, in any capitals: "S$150K" was S$150, "S$1.5 Million" S$1.50 (chat loop probe, 26 Dec).
+for (const [printed, full] of [["S$150K", "S$150,000"], ["S$150 K", "S$150,000"], ["S$150k", "S$150,000"], ["S$1.5M", "S$1,500,000"], ["S$1.5 M", "S$1,500,000"], ["S$2 M", "S$2,000,000"], ["S$1.5 Million", "S$1,500,000"], ["S$1.5 MILLION", "S$1,500,000"], ["S$1.5-million", "S$1,500,000"], ["S$1.5 Mio", "S$1,500,000"], ["S$1.5 mn", "S$1,500,000"], ["S$5 Thousand", "S$5,000"], ["S$2 hundred thousand", "S$200,000"], ["S$5 lakh", "S$500,000"], ["SGD 150K", "S$150,000"]]) {
+  const row = `Surgery\t${printed}`, bare = /^\D*[\d.]+/.exec(printed)![0];
+  test(`${printed} is ${full}`, () => assert.deepEqual(amounts([[row]], row, full, null), [full]));
+  test(`${printed} as printed`, () => assert.deepEqual(amounts([[row]], row, printed, null), [full]));
+  test(`${printed} is never ${bare}`, () => assert.deepEqual(amounts([[row]], row, bare, null), []));
+}
+// "M" for a man, or a word that starts with the letter, is no scale.
+for (const row of ["Surgery\tS$5,000\tM", "Surgery\tS$5,000 M", "Surgery\tS$5,000 Maximum", "Surgery\tS$5,000 Minor claims"]) test(row, () => assert.deepEqual(amounts([[row]], row, "S$5,000", null), ["S$5,000"]));
+
 for (const f of failures) console.error("FAIL", f);
 console.log(`printed scale: ${passed} checks passed${failures.length ? `, ${failures.length} failed` : ""}`);
 if (failures.length) process.exit(1);
