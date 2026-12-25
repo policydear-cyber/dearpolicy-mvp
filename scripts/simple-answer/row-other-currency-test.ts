@@ -17,9 +17,9 @@ function test(name: string, fn: () => void) {
   try { fn(); passed++; } catch (error) { failures.push(`${name}: ${error instanceof Error ? error.message : String(error)}`); }
 }
 type Card = { text: string; amount?: { text: string } | null };
-function ask(lines: string[], quote: string, amount: string, currency: string | null = null) {
+function ask(lines: string[], quote: string, amount: string, currency: string | null = null, other: string[] = []) {
   const doc = { policyId: "p", name: "p.pdf", insurer: "Made-up Insurer", productName: "Made-up Plan", policyNumber: null, documentType: null, documentRole: "personal_schedule",
-    effectiveDate: null, expiryDate: null, uploadedAt: "2026-12-01", uploadedFor: "Chidi Okonkwo", linkedPeople: ["Chidi Okonkwo"], supersededAt: null, processingStatus: "ready", pages: [{ page: 1, text: lines.join("\n") }] };
+    effectiveDate: null, expiryDate: null, uploadedAt: "2026-12-01", uploadedFor: "Chidi Okonkwo", linkedPeople: ["Chidi Okonkwo"], supersededAt: null, processingStatus: "ready", pages: [{ page: 1, text: lines.join("\n") }, ...(other.length ? [{ page: 2, text: other.join("\n") }] : [])] };
   const house = { accountId: "61616161-6161-4616-8616-616161616161", currency, members: [{ name: "Chidi Okonkwo", relationship: "self" }], documents: [doc] } as unknown as Household;
   const raw = { bottomLine: "Here is what it prints.", nextSteps: [], question: null, statements: [{ kind: "amount", text: "What the schedule prints.", person: "Chidi Okonkwo", document: "D1", quote, amount, percentOf: null, conditions: [], alternativeGroup: null }] };
   const { answer } = verifyAnswer(house, readModelAnswer(raw)!, ["How much is the cover?"]);
@@ -206,6 +206,16 @@ for (const [row, amount] of [["Mileage\t15,000 per year", "S$15,000"], ["Mileage
 }
 for (const [row, amount, card] of [["Death or permanent disablement\t100,000", "S$100,000", "S$100,000"], ["Outpatient\tUp to 5,000", "S$5,000", "Up to S$5,000"], ["Jewellery\tUp to 1,000", "S$1,000", "Up to S$1,000"], ["Hospitalisation\t500", "S$500", "S$500"], ["Loss of hearing\t50,000", "S$50,000", "S$50,000"]] as const)
   test(`under a S$ column, still a sum: ${row.replace("\t", " | ")}`, () => shown(column("Benefit\tLimit (S$)", row, amount), card));
+
+// A limit on a distance, a time or people, a count beside its own words, and a row whose cells do not line up (Test engineer, PR 1506).
+for (const row of ["Trip duration limit\t180", "Mileage limit\t15,000", "Distance limit\t500", "Weight limit\t300", "Altitude limit\t3,000", "Member limit\t250", "Seating limit\t450", "Vehicle limit\t120", "Premium due date\t2,027", "Screening tests\t120", "Loss of one eye\t150", "Students\t2,400 per year", "Dependants\tup to 2,500", "Kilometres\tLimited to 15,000 per year", "Km allowance\t15,000 per year"])
+  test(`under a S$ column, a measure is no sum: ${row.replace("\t", " | ")}`, () => hidden(column("Benefit\tLimit (S$)", row, `S$${row.match(/[\d,]+(?=\D*$)/)![0]}`)));
+for (const [row, amount] of [["Annual limit\t50,000", "S$50,000"], ["Outpatient limit\t800", "S$800"], ["Limit per visit\t80", "S$80"], ["Overall policy limit\t200,000", "S$200,000"], ["A&E\t500", "S$500"], ["GP\t35", "S$35"], ["Jewellery\t5,000", "S$5,000"], ["Accidental death due to a road accident\t50,000", "S$50,000"]] as const) test(`under a S$ column, a sum: ${row.replace("\t", " | ")}`, () => shown(column("Benefit\tLimit (S$)", row, amount), amount));
+for (const heads of [["Benefit\tSGD\tUSD"], ["Benefit\tLimit (S$)\tLimit (US$)"], ["Benefit\tLimit\tLimit", "\tSGD\tUSD"]]) for (const row of ["Medical expenses\tInpatient\t5,000", "Medical expenses\t2\t5,000", "Medical expenses\tper year\t5,000"]) for (const claim of ["S$2", "S$5,000", "US$5,000"])
+  test(`under "${heads.join(" / ").replace(/\t/g, " | ")}", a shifted row: ${row.replace(/\t/g, " | ")}, ${claim}`, () => hidden(ask([J, ...heads, "Dental expenses\t800\t600", row], row, claim)));
+test("under two lines of heading, a row that lines up", () => { const row = "Dental expenses\t800\t600", page = [J, "Benefit\tLimit\tLimit", "\tSGD\tUSD", row]; shown(ask(page, row, "S$800"), "S$800"); shown(ask(page, row, "US$600"), "US$600"); });
+for (const note of ["Figures in S$'000", "All figures in thousands", "(in thousands)", "S$ million", "S$m", "000s omitted", "Unit: S$'000", "All figures are in multiples of 1,000."]) test(`a scale on another page: "${note}"`, () => hidden(ask([J, "Benefit\tLimit (S$)", ROW], ROW, "S$5,000", null, [note])));
+for (const note of ["We insure more than a million families.", "000", "Page 1 of 100", "The limit is S$1 million for each policy year."]) test(`no scale on another page: "${note}"`, () => shown(ask([J, "Benefit\tLimit (S$)", ROW], ROW, "S$5,000", null, [note]), "S$5,000"));
 
 // The currency in the table's title, or in one sentence about all the page's amounts, by its sign or its code.
 const TABLE = ["Benefit\tSum insured", "Funeral expenses\t8,000", ROW];
