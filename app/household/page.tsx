@@ -9,6 +9,7 @@ import { customerMessage } from "@/components/customer-text";
 import { clearHouseholdDeviceMemory } from "@/components/device-memory";
 import { HOUSEHOLD_CURRENCIES, HOUSEHOLD_CURRENCY_LABELS, NO_HOUSEHOLD_CURRENCY } from "@/lib/documents/household-currency-options";
 import { send } from "@/components/customer-fetch";
+import { useSending } from "@/components/use-sending";
 
 type Household = { householdId: string; name: string; role: "owner" | "member" };
 type Member = { householdId: string; userId: string; role: "owner" | "member"; createdAt: string; email?: string | null; isSelf?: boolean };
@@ -48,6 +49,7 @@ export default function HouseholdPage() {
   const [deleteError, setDeleteError] = useState("");
   const [needsReauth, setNeedsReauth] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [sending, once] = useSending();
 
   async function refresh() {
     const householdRes = await fetch("/api/household").then((r) => r.json());
@@ -99,6 +101,10 @@ export default function HouseholdPage() {
 
   async function saveName(event: FormEvent) {
     event.preventDefault();
+    await once("name", () => saveNameOnce());
+  }
+
+  async function saveNameOnce() {
     setStatus("");
     const response = await send("/api/household", {
       method: "PATCH",
@@ -114,6 +120,10 @@ export default function HouseholdPage() {
 
   async function saveCurrency(event: FormEvent) {
     event.preventDefault();
+    await once("currency", () => saveCurrencyOnce());
+  }
+
+  async function saveCurrencyOnce() {
     setCurrencyStatus("");
     const response = await send("/api/household", {
       method: "PATCH",
@@ -193,7 +203,7 @@ export default function HouseholdPage() {
             <div className="section-heading"><div><h2>Household name</h2></div></div>
             <form onSubmit={saveName} className="profile-add-grid">
               <div className="field"><label htmlFor="hh-name">Name</label><input id="hh-name" value={nameInput} onChange={(e) => setNameInput(e.target.value)} maxLength={200} required disabled={!isOwner} /></div>
-              {isOwner && <button className="button primary" type="submit" disabled={!nameInput.trim() || nameInput.trim() === householdName}>Save name</button>}
+              {isOwner && <button className="button primary" type="submit" disabled={!nameInput.trim() || nameInput.trim() === householdName} aria-busy={sending === "name" || undefined}>Save name</button>}
             </form>
             {!isOwner && <p className="lead" style={{ marginTop: 8 }}>Only the household owner can change its name.</p>}
             {status && <div className={`upload-status${statusBad ? " error" : ""}`} role={statusBad ? "alert" : "status"} data-testid="name-status">{status}</div>}
@@ -209,7 +219,7 @@ export default function HouseholdPage() {
                   {[...HOUSEHOLD_CURRENCIES, NO_HOUSEHOLD_CURRENCY].map((c) => <option key={c} value={c}>{HOUSEHOLD_CURRENCY_LABELS[c]}</option>)}
                 </select>
               </div>
-              {isOwner && <button className="button primary" type="submit" disabled={!currencyInput || currencyInput === currencySaved}>Save currency</button>}
+              {isOwner && <button className="button primary" type="submit" disabled={!currencyInput || currencyInput === currencySaved} aria-busy={sending === "currency" || undefined}>Save currency</button>}
             </form>
             {!isOwner && <p className="lead" style={{ marginTop: 8 }}>Only the household owner can change its currency.</p>}
             {currencyStatus && <div className={`upload-status${currencyBad ? " error" : ""}`} role={currencyBad ? "alert" : "status"} data-testid="currency-status">{currencyStatus}</div>}
