@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { paidPartWords } from "@/lib/documents/paid-part";
+import { startsLater, startsLaterWords, tableConditions } from "@/lib/policies/row-wait";
 import { fallingRowWords, saysStartingSum } from "@/lib/documents/falling-sum";
 import type { NextRequest } from "next/server";
 import { z } from "zod";
@@ -249,6 +250,9 @@ export async function GET(request:NextRequest){
     // A sum the document says is only the start of a cover that falls over time: the row stands as printed and says so, and no share is worked out against it.
     const falls=(await tableOnce.catch(()=>null))?.table.people.flatMap(p=>p.covers.filter(c=>c.fallingWords&&c.notionalSum!=null).map(c=>({personId:p.id,documentId:c.source.documentId,kind:normalizeCoverageCategory(c.cover),sum:c.notionalSum!,words:c.fallingWords!})))??[];
     const fallsRow=(row:Row,value:number|null)=>{const x=saysStartingSum(row.quote)?falls.find(f=>f.documentId===row.policy_id&&value!=null&&Math.abs(f.sum-value)<0.005&&normalizeCoverageCategory(row.benefit_name)===f.kind):null;return x?fallingRowWords(x.words):null;};
+    // A benefit the document says starts later than the policy says so beside its amount (lib/policies/row-wait).
+    const tableRowsAll=(await tableOnce.catch(()=>null))?.table.people.flatMap(p=>p.rows)??[];
+    const waits=(row:Row,conditions:string[],value:number|null)=>startsLaterWords(startsLater([...conditions,...tableConditions({documentId:row.policy_id,benefit:row.benefit_name,amount:value},tableRowsAll)]));
     const partPaidRow=(row:Row,value:number|null)=>partPaid.find(x=>x.documentId===row.policy_id&&value!=null&&Math.abs(x.sum-value)<0.005&&normalizeCoverageCategory(row.benefit_name)===x.kind)??null;
     // An amount printed with no currency, said in the household's own as Coverage and Premiums say it. Shown only: the
     // stored rule still has none. A failed read leaves "currency not stated".
@@ -318,7 +322,7 @@ export async function GET(request:NextRequest){
         // What the page adds after a name cut at its stored length: ")" or "…" (lib/policies/cut-name).
         nameSuffix:cutNameSuffix(row.benefit_name,row.quote),
         // A plan the household's documents settle: the "which plan is yours is not shown" note no longer applies.
-        conditions:conditionsWithPlan(stub.conditions,planFigure).concat(whose&&!whose.size?[NOT_TOLD_NOTE]:[]).concat([partPaidRow(row,stub.formulaValue)].flatMap(x=>x?[paidPartWords(x.part)]:[])),paidClaim:[partPaidRow(row,stub.formulaValue)].flatMap(x=>x?[paidPartWords(x.part)]:[])[0]??null,fallsNote:fallsRow(row,stub.formulaValue),planColumns,planFigure,
+        conditions:conditionsWithPlan(stub.conditions,planFigure).concat(whose&&!whose.size?[NOT_TOLD_NOTE]:[]).concat([partPaidRow(row,stub.formulaValue)].flatMap(x=>x?[paidPartWords(x.part)]:[])),paidClaim:[partPaidRow(row,stub.formulaValue)].flatMap(x=>x?[paidPartWords(x.part)]:[])[0]??null,fallsNote:fallsRow(row,stub.formulaValue),startsLater:waits(row,stub.conditions,stub.formulaValue),planColumns,planFigure,
         requirements:stub.requirements,
         needsReview:row.needs_review,reviewedAt:row.reviewed_at,
         // Read from a heading above the row rather than from the row itself, and

@@ -45,6 +45,25 @@ export function limitLeftOf(pages: { text: string }[]): { words: string[]; until
   return left.length && new Set(left).size === 1 ? { words: body, until: left[0] } : null;
 }
 
+/** An income claim paid at less than the policy's own benefit: "We will pay you S$3,200.00 a month ... This is 80% of your monthly
+ * income benefit because you still earn part of your income." Coverage gave the schedule's S$4,000 a month and nothing else
+ * (TE2 round 184). The schedule's sum stays; the letter is quoted whole. It says what is paid, as a fact, and that it is less. */
+const EACH = String.raw`(?:a|per|each|every)\s+(?:month|week)`, TO = DATE.replace("until", "to");
+const INCOME = String.raw`(?:(?:full|usual|maximum)\s+)?(?:(?:monthly|weekly)\s+)?(?:(?:disability|income|disability\s+income|income\s+protection)\s+)?benefit`;
+const PAYS = new RegExp(String.raw`^(?:from\s+${PRINTED_DATE},?\s+)?we\s+(?:will\s+(?:now\s+)?(?:pay|continue\s+(?:to\s+pay|paying))|are\s+(?:now\s+)?paying|have\s+started\s+(?:to\s+pay|paying))\s+you\s+${MONEY}\s+${EACH}\b(?:[^.]|\.(?=\d))*?(?:\s(?:until|to)\s+${TO})?\s*[.]?$`, "iu");
+const LESS = [
+  String.raw`(?:this|it|that)\s+is\s+(?<share>\d{1,2}(?:\.\d+)?)\s?%\s+of\s+your\s+${INCOME}(?:\s+(?:because|as|since)\b[^.]*)?`,
+  String.raw`(?:this|it|that)\s+is\s+(?:less|lower)\s+than\s+your\s+${INCOME}(?:\s+(?:because|as|since)\b[^.]*)?`,
+  String.raw`(?:your|the)\s+${INCOME}\s+(?:is|has\s+been)\s+(?:now\s+)?reduced\s+(?:from\s+${MONEY}(?:\s+${EACH})?\s+)?to\s+${MONEY}(?:\s+${EACH})?(?:\s+(?:because|as|since)\b[^.]*)?`,
+].map((s) => new RegExp(`^${s}[.]?$`, "iu"));
+const TAKEN_BACK = /\b(?:estimat\w*|pending|proposed|for\s+example|illustrat\w*|in\s+error|by\s+mistake|disregard|ignore|appeal\w*|riders?|declin\w*|no\s+longer|(?:have|has)\s+(?:stopped|ended))\b/iu;
+export function incomePaidLessOf(pages: { text: string }[]): { words: string[]; until: number | null } | null {
+  const body = letterBody(pages, 7);
+  if (!body || body.some((s) => TAKEN_BACK.test(s))) return null;
+  const pays = body.map((s) => PAYS.exec(s)).filter((m) => m != null);
+  return pays.length === 1 && body.some((s) => LESS.some((re) => re.test(s))) ? { words: body, until: dayOf(pays[0].groups?.to) } : null;
+}
+
 type Cover = { coverKey: string; policyNumber: string | null; riderOf?: string | null; notInForce?: string | null; startDate: string | null; endDate: string | null; source: { documentId: string } };
 /** What the latest claim letter says is left of the year's limit, by cover key, for one person's own covers. Said only where
  * the policy is one card, since which of two the limit belongs to is not known. */
@@ -58,6 +77,12 @@ export async function limitLeftNotes(accountId: string, person: { id: string; na
     const number = normalizedIdentifier(c.policyNumber);
     if (covers.filter((x) => normalizedIdentifier(x.policyNumber) === number).length !== 1) continue;
     const latest = letters.find((d) => normalizedIdentifier(d.policy_number) === number && maybeSameInsurer(insurerOf.get(c.source.documentId), d.insurer));
+    const income = latest?.day != null && latest.day <= today ? incomePaidLessOf(latest.pages) : null;
+    if (income) {
+      const from = dayOf(c.startDate?.slice(0, 10)), to = dayOf(c.endDate?.slice(0, 10));
+      if (!(income.until != null && income.until < today) && !(from != null && latest!.day! < from) && !(to != null && to < today)) out.set(c.coverKey, `The insurer’s letter of ${dayText(latest!.day!)} says: “${income.words.join(" ")}”`);
+      continue;
+    }
     const said = latest?.day != null ? limitLeftOf(latest.pages) : null, from = dayOf(c.startDate?.slice(0, 10)), to = dayOf(c.endDate?.slice(0, 10));
     if (!said || latest!.day! > today || (said.until != null && said.until < today)) continue;
     // One policy year: the cover's own printed period, no longer than a year, holds both the letter and today.
