@@ -58,8 +58,8 @@ async function main() {
   });
 
   await test("what takes a baby's cover back", () => {
-    for (const s of ["We are unable to cover your baby.", "Your newborn is no longer covered under your policy.", "We have declined your application to add your baby.", "Your baby's cover has ended."]) assert.equal(babyCoverTakenBack([{ text: s }]), true, s);
-    for (const s of ["If you do not add your baby by 08/01/2027, their cover ends.", "Your baby will not be covered unless you add them.", "Your son's claim was declined.", "Your daughter is not covered for dental care.", "We cannot pay the claim for your baby's cot.", "You do not need to do anything for your baby.", "Congratulations on your new baby."]) assert.equal(babyCoverTakenBack([{ text: s }]), false, s);
+    for (const s of ["We are unable to cover your baby.", "Your newborn is no longer covered under your policy.", "We have declined your application to add your baby.", "Your baby's cover has ended.", "We have removed your baby from your policy.", "Your baby's cover has stopped.", "Your baby is excluded from your policy."]) assert.equal(babyCoverTakenBack([{ text: s }]), true, s);
+    for (const s of ["If you do not add your baby by 08/01/2027, their cover ends.", "Your baby will not be covered unless you add them.", "Your son's claim was declined.", "Your daughter is not covered for dental care.", "We cannot pay the claim for your baby's cot.", "You do not need to do anything for your baby.", "Congratulations on your new baby.", "We cannot send a card for your baby yet.", "Your baby does not need a medical check to be covered.", "You do not need to pay more for your baby's cover.", "Your baby's cover is not affected by this change.", "Your baby's cover has not ended.", "Your older child is no longer covered from 01/01/2027."]) assert.equal(babyCoverTakenBack([{ text: s }]), false, s);
   });
 
   const url = process.env.DATABASE_URL ?? "", db = process.env.DEARPOLICY_DISPOSABLE_DB === "1" && /@(localhost|127\.0\.0\.1)[:/]|host=\//.test(url);

@@ -27,8 +27,8 @@ export function babyCoverOf(pages: readonly { text: string }[], today: number): 
  * the baby and of being covered: never "If you do not add your baby by ...", an older child, or a claim. Pure. */
 const BABY = /\b(?:baby|babies|newborn|new\s?-?born|new\s+(?:child|son|daughter))\b/i;
 const OF_COVER = /\b(?:cover\w*|insur\w*|polic(?:y|ies)|plan|add(?:ed|ing)?|includ\w*|enrol\w*|applications?)\b/i;
-const NOT_A_FACT = /\b(?:if|unless|until|once|should|need\s+not|claims?)\b/i;
-const NO_COVER = /\b(?:not|never|cannot|can\s?not|unable|no\s+longer|declin\w*|reject\w*|refus\w*|turned\s+down|ended|ends|ceased|cancel\w*|withdrawn|instead)\b/i;
+const NOT_A_FACT = /\b(?:if|unless|until|once|should|need\s+not|not\s+(?:need\w*|have\s+to|affect\w*|chang\w*|ended|end|stop\w*|removed|excluded|declined|rejected|refused|cancel\w*)|no\s+need|claims?|card|gift|older|elder)\b/i;
+const NO_COVER = /\b(?:not|never|cannot|can\s?not|unable|no\s+longer|declin\w*|reject\w*|refus\w*|turned\s+down|ended|ends|ceased|cancel\w*|withdrawn|removed|stopped|stops|excluded|instead)\b/i;
 export function babyCoverTakenBack(pages: readonly { text: string }[]): boolean {
   return pages.some((p) => p.text.replace(/\n(?=[ \t]*[a-z(])/g, " ").split(/\n|(?<=[.!?])\s+/).some((s) => BABY.test(s) && NO_COVER.test(s) && OF_COVER.test(s) && !NOT_A_FACT.test(s)));
 }
