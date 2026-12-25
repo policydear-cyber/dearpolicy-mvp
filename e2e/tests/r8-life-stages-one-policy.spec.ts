@@ -34,6 +34,16 @@ test("one policy: no stage table, the card says it", async ({ page }) => {
   await expect(card.locator("dt:text-is(\"Premiums\")")).toHaveCount(0);
 });
 
+test("cover that has not started says its first day, on the card and under its name in the timeline (TE2 round 149 #3)", async ({ page }) => {
+  const trip = { ...policy("t", "Example Single Trip", "2027-01-24", "24 Jan 2027"), endAge: null, startsText: "10 Jan 2027" };
+  const term = { ...policy("a", "Example Term Life", "2050-01-01", "1 Jan 2050"), endAge: 64 };
+  await mock(page, [trip, term], [stage(["Example Term Life"])]);
+  await page.goto("/life-stages?member=m1");
+  await expect(page.locator(".life-policy", { hasText: "Example Single Trip" }).locator("dt:text-is(\"Cover\") + dd")).toHaveText("From 10 Jan 2027 until 24 Jan 2027");
+  await expect(page.locator(".life-bar-name", { hasText: "Example Single Trip" }).locator("small")).toHaveText("From 10 Jan 2027 until 24 Jan 2027");
+  await expect(page.locator(".life-policy", { hasText: "Example Term Life" }).locator("dt:text-is(\"Cover\") + dd")).toHaveText("Until 1 Jan 2050 (age 64)");
+});
+
 test("no cover end printed: the card still says premiums' end isn't printed", async ({ page }) => {
   await mock(page, [{ ...policy("c", "Example Whole Life", "", ""), endsOn: null, endsText: null }], [stage(["Example Whole Life"])]);
   await page.goto("/life-stages?member=m1");

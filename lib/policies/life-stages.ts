@@ -29,6 +29,10 @@ export type LifePolicy = {
   key: string; name: string; insurer: string | null; state: PolicyDate["state"];
   /** The last day of cover as printed, or as the renewal receipt prints it; null when no end is printed. */
   endsOn: string | null; endsText: string | null; endAge: number | null;
+  /** Cover that has not started yet: its printed first day, as Home says it ("Cover from 10 Jan 2027 until 24 Jan 2027").
+   * Only beside a printed end, and never for a renewed policy, whose end is the renewal receipt's (TE2 round 149 #3: a trip
+   * starting in January read only "Until 24 Jan 2027"). The server's own PolicyDate.startsText; never worked out here. */
+  startsText?: string;
   /** The end comes from a renewal notice or statement on file, not from a payment: said beside it (TE2 #1081 LOW). */
   renewalOnFile?: { untilText: string };
   /** The term the policy prints in words instead of an end date ("Cover: whole life"; TE2 round 74 #3): its cover runs past
@@ -120,7 +124,7 @@ export function lifeStages(input: { dates: PolicyDate[]; covers: LifeCover[]; va
       .sort((a, b) => (a.policyYear ?? a.age ?? 0) - (b.policyYear ?? b.age ?? 0) || Number(a.projected) - Number(b.projected));
     return { key: p.key, name: p.name, insurer: p.insurer, state: p.state, endsOn: end != null ? isoOf(end) : null, endsText: end != null ? dayText(end) : null, // A plan printed for a year or less at a time (home, car, travel, a yearly health plan) ends a period, not a stage of
       // life: its end is said by date alone, with no age (TE2 round 66 #5: "Home and Contents · Until 2 Jun 2027 (age 40)").
-      endAge: end != null && !p.periodTerm ? ageOn(born, end) : null, ...(onFile && end != null && dayOf(onFile.until) != null && dayOf(onFile.until)! > end ? { renewalOnFile: { untilText: onFile.untilText } } : {}), ...(end == null && p.lifeTerm ? { lifeTerm: p.lifeTerm } : {}), ...(end == null && !p.lifeTerm && p.renewsYearly ? { renewsYearly: p.renewsYearly } : {}), ...(end == null && p.lapsed ? { lapsed: p.lapsed } : {}),
+      endAge: end != null && !p.periodTerm ? ageOn(born, end) : null, ...(p.startsText && end != null && p.state !== "renewed" ? { startsText: p.startsText } : {}), ...(onFile && end != null && dayOf(onFile.until) != null && dayOf(onFile.until)! > end ? { renewalOnFile: { untilText: onFile.untilText } } : {}), ...(end == null && p.lifeTerm ? { lifeTerm: p.lifeTerm } : {}), ...(end == null && !p.lifeTerm && p.renewsYearly ? { renewsYearly: p.renewsYearly } : {}), ...(end == null && p.lapsed ? { lapsed: p.lapsed } : {}),
       premiumsEnd: premiumDay != null ? at(premiumDay) : null, premiumTerm: premiumDay == null && terms.length === 1 ? terms[0] : null,
       // Else its last printed date, when the page prints it as the maturity date (TE2 round 98 #2: no "Matures" row).
       matures: maturityDay != null ? at(maturityDay) : p.maturesOnEnd && end != null && p.state !== "renewed" ? at(end) : null, values };

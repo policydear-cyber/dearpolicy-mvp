@@ -54,6 +54,9 @@ test("a premium partly paid from MediSave says how much under its row; one witho
   await expect(page.getByTestId("premium-medisave")).toHaveCount(1);
   await expect(page.getByTestId("premium-medisave")).toHaveText("MediSave pays S$1,230.00 of the S$1,646.50 a year.");
   await expect(page.getByTestId("premium-total-medisave")).toHaveText("Includes S$1,230.00 a year paid from MediSave.");
+  // The whole block in one money style: the whole-dollar row beside it shows cents too (TE2 round 149 #2).
+  await expect(page.locator(".premium-breakdown-value").first()).toHaveText("S$55.00/moS$660.00 / year");
+  await expect(page.locator(".premium-breakdown-value").nth(1)).toHaveText("S$137.21/moS$1,646.50 / year");
 });
 
 test("no MediSave part: no line beside the total", async ({ page }) => {
