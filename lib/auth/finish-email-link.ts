@@ -29,10 +29,14 @@ export async function finishEmailLink(auth: LinkAuth, user: User, next: string, 
       beforeInviteOnlyCreate: async () => { proofTried = true; await secureFirstProof(auth); made = true; },
     });
   } catch (e) {
-    await auth.signOut().catch(() => {});
+    // This browser only: the same account may be setting up in another tab, and that one goes on.
+    await auth.signOut({ scope: "local" }).catch(() => {});
     if (e instanceof SignupClosedError) return "/login?error=invite_only";
     if (proofTried || (await currentSignupMode().catch(() => null))?.mode !== "open") return "/login?error=invalid_or_expired_link";
-    throw e;
+    // Our own fault (a wait that ran out, a database error), after the link has been used. A bare error page left the
+    // person nowhere; the address is confirmed, so signing in is what works next.
+    console.error("[auth] an emailed link was accepted but its household could not be opened", e);
+    return "/login?error=try_again";
   }
 
   // First proof of an invited address: they set their own password first, then go on to the invitation's join page

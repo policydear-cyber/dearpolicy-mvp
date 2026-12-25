@@ -96,7 +96,33 @@ export function swappedPatronymic(a: string, b: string): boolean {
   return crossed || swapped(pa, pb) || swapped(pb, pa);
 }
 
+/** The mark that tells a parent and child of one name apart ("John Smith Jr", "Smith Sr, John", "John Smith III"), and the
+ * name without it; null when there is none. Only after a name word and at the end of the name, before a comma, a dash,
+ * an ID or something in brackets: "Junior Tan" and "Tan Junior Wei" are given names. */
+const GENERATION = /(?<=\p{L}[\p{M}.'\u2019]*[\s,(]+)(?:(jr|jnr|junior)|(sr|snr|senior)|(iii|ii|iv))(?![\p{L}\p{M}\p{N}'\u2019])\.?(?=\s*(?:$|[,();/|&]|\d)|\s+(?:[-\u2013\u2014]\s|[a-z]{1,2}[\d*]))/iu;
+export function generationOf(name: string | null | undefined): { mark: string; without: string } | null {
+  const m = GENERATION.exec(name ?? "");
+  if (!m) return null;
+  return { mark: m[1] ? "jr" : m[2] ? "sr" : m[3].toLowerCase(), without: (name ?? "").replace(GENERATION, " ") };
+}
+/** "O'Brien" and "OBrien", "D'Souza" and "DSouza": the short word before an apostrophe written onto the one after it. */
+const apostropheClosed = (n: string) => n.replace(/(?<![\p{L}\p{M}])([odln])['\u2018\u2019`\u00b4]\s?(?=\p{L})/giu, "$1");
+
 function candidates<T extends FamilyCandidate>(name: string, family0: T[]): { members: T[]; exact: boolean } {
+  // "John Smith Jr" is not the profile "John Smith", who may be the father: it was linked to him as a partial match, and
+  // the son's cover showed under him. Unless a profile carries the printed name itself, only one with the same mark can
+  // be this person ("Jnr" and "Junior" are "Jr"); with none, the household is asked.
+  const generation = generationOf(name);
+  if (generation && !family0.some((member) => memberNames(member).some((n) => normalizePersonName(n) === normalizePersonName(name)))) {
+    const same = family0.flatMap((member) => {
+      const full = generationOf(member.display_name), short = generationOf(member.preferred_name) ?? generationOf(`${member.display_name} ${member.preferred_name ?? ""}`);
+      // The full name's own mark decides: a "John Smith Sr" who goes by "Junior" is not "John Smith Jr".
+      if ((full ?? short)?.mark !== generation.mark) return [];
+      return [{ member, id: member.id, display_name: full?.without ?? member.display_name, preferred_name: null }];
+    });
+    const found = candidates(generation.without, same);
+    return { members: found.members.map((one) => one.member), exact: found.exact };
+  }
   // A household profile whose patronymic name has another given name than the printed one is never this person.
   // Nor is one whose name carries other accents on the same word ("Thư" is not "Thu" written with an accent of its own).
   // The name they go by counts too: someone who goes by "Hành" is not the "Hạnh" a document prints.
@@ -130,6 +156,13 @@ function candidates<T extends FamilyCandidate>(name: string, family0: T[]): { me
   const at = joinerAt(name);
   const byGiven = at >= 0 ? fitting(fitsIn(new Set(normalizePersonName(name.slice(0, at)).split(" ")))) : [];
   let found = exact.length ? exact : byGiven.length ? byGiven : fitting(fits);
+  // No one's full name fits: the same name with and without its apostrophe ("O'Brien, Sean" for Sean OBrien), a partial
+  // match. Before the name they go by, which fits first ("Sean") and is then turned down for the word that is not theirs.
+  if (!exact.length && !found.some((member) => fits(member.display_name))) {
+    const closed = apostropheClosed(name), closedFits = fitsIn(new Set(normalizePersonName(closed).split(" ")));
+    const same = family.filter((member) => { const own = apostropheClosed(member.display_name); return (closed !== name) !== (own !== member.display_name) && closedFits(own); });
+    if (same.length) return { members: same, exact: false };
+  }
   // A tie-breaker that never makes a match from nothing (Critic on PR 1143): when the whole printed name fits two or more
   // people and exactly one of them fits the words before a "bin", "binti", "a/l", "s/o" written in any case ("AIMAN FAIZAL
   // BIN AHMAD FAIZAL" fits the son and the father who goes by Ahmad), it is that one; the others are only named after it.

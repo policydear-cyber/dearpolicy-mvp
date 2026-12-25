@@ -1028,11 +1028,23 @@ const DETAIL_FIELD=/^(?:(?:name\s+of\s+)?(?:the\s+)?(?:policy\s*(?:holder|owner)
 const NOT_IN_FORCE=/\b(?:not|no|declin\w*|refus\w*|reject\w*|remov\w*|propos\w*|quot(?:e|ation)\w*|illustration|application|pending|lapsed?|cancel\w*|terminat\w*|surrender\w*|expired|ended|ceased|inactive|void|former(?:ly)?|previous(?:ly)?|exclu\w*|withdrawn|postponed|deceased|uninsured|waived|draft|void\w*|matured|suspended|cash\s+values?)\b/i;
 /** A policy's status opens a list only when it is one of these: every other word may mean the cover is not held. */
 const STATUS_FIELD=/^(?:policy|plan|product|contract)\s*status\s*:?$/i,IN_FORCE=/^(?:in[\s-]?force|active|current|issued|premium[\s-]paying|paid[\s-]up|not\s+lapsed|(?:in\s+)?free[\s-]look(?:\s+period)?)\.?$/i;
+/** What the policy is, from a closed list, so that a heading over prices is never taken for it ("Policy type | Cost of cover"). */
+const POLICY_KIND=/^(?:policy|plan|product|contract)\s*type\s*:?$/i;
+const KIND_NAMED=/^(?:(?:individual|group|personal|family|joint|participating|non-participating|level|decreasing|renewable|regular|limited|integrated|investment-linked|universal|whole|term|life|endowment|accident|health|medical|hospital|hospitalisation|hospitalization|critical|illness|disability|income|travel|motor|home|savings?|annuity|insurance|assurance|policy|plan|cover|protection|and|of|with|riders?)\b[\s,&\/-]*)+$/i;
+const INSURED_FIELD=/^(?:(?:the\s+)?name\b.*|(?:the\s+)?(?:policy\s*(?:holder|owner)|life\s+(?:assured|insured)|insured(?:\s+person)?|assured|proposer))\s*:?$/i;
+/** A person's name and nothing else: capitalised words and the small words names carry ("Ravi s/o Kumar", "Ana-Maria
+ * d'Souza", "Goh Siew Eng @ Lim"), with a title before or an ID in brackets after. */
+const isPlainName=(value:string)=>/^(?:\p{Lu}|d['\u2019]\p{Lu})[\p{L}\p{M}'\u2019.-]*(?:,?\s+(?:(?:\p{Lu}|d['\u2019]\p{Lu})[\p{L}\p{M}'\u2019.-]*|@|bin|binte|binti|van|von|der|de|da|del|la|s\/o|d\/o|a\/l|a\/p)){0,8}(?:\s*\([\w*\- ]*\d[\w*\- ]*\))?$/u.test(value.trim().replace(/^(?:mr|mrs|ms|miss|mdm|madam|dr)\b\.?\s+/i,""));
+/** One insured, or two of a joint policy ("Ada Cole and Ben Cole", "1. Ada Cole / 2. Ben Cole"), each with an age or not. */
+const plainNames=(value:string)=>value.split(/\s+and\s+|\s*[&;]\s*|\s+\/\s+/i).every((one)=>isPlainName(one.replace(/^\s*\(?\d\)?[.)]?\s+/,"").replace(/,?\s+(?:aged?|age:)\s+\d{1,3}$/i,"")));
 /** Whether a particular says the covers under it are not held. Only the policy's status and kind and the insured's own
  * line can: "Smoker status | No", "Expiry date | No expiry" and "Occupation | Former teacher" say nothing about it. */
 function takesCoverBack(field:string,value:string):boolean{
   const name=field.replace(/\s+/g," ").trim(),said=value.replace(/\s+/g," ").trim();
   if(STATUS_FIELD.test(name))return !IN_FORCE.test(said);
+  if(/^(?:policy|plan|product|contract|cover)\s*:?$/i.test(name))return NOT_IN_FORCE.test(said);
+  // After the insured's name, any words in brackets or of another kind may take it back ("Ada Cole (claims paid)").
+  if(/^(?:the\s+)?(?:life\s+(?:assured|insured)|insured(?:\s+person)?|assured)\s*:?$/i.test(name)&&/\p{Ll}/u.test(said))return !plainNames(said)||NOT_IN_FORCE.test(said);
   return /\b(?:type|name|policy\s*(?:holder|owner)|assured|insured(?:\s+person)?|proposer|(?:policy|plan|contract)\s*(?:no\.?|number))\s*:?$/i.test(name)&&NOT_IN_FORCE.test(said);
 }
 /** A particular printed in one cell: the insured's name alone ("Life assured: Ada Cole", with a title or an ID), or a
@@ -1042,8 +1054,7 @@ function plainParticular(words:string):boolean{
   if(!field||!DETAIL_FIELD.test(field.trim())||takesCoverBack(field,value))return false;
   if(STATUS_FIELD.test(field.trim()))return true;
   if(/\b(?:no\.?|number|date|date\s+of\s+(?:birth|issue))$/i.test(field.trim()))return /^[\w\/.\- ]*\d[\w\/.\- ]*$/.test(value);
-  return /^(?:(?:the\s+)?name\b.*|(?:the\s+)?(?:policy\s*(?:holder|owner)|life\s+(?:assured|insured)|insured(?:\s+person)?|assured|proposer))$/i.test(field.trim())
-    &&/^(?:(?:mr|mrs|ms|miss|mdm|madam|dr)\.?\s+)?\p{Lu}[\p{L}\p{M}'\u2019.-]*(?:,?\s+(?:\p{Lu}[\p{L}\p{M}'\u2019.-]*|bin|binte|binti|van|von|de|da|del|la|s\/o|d\/o|a\/l|a\/p)){0,6}(?:\s*\([\w*\- ]*\d[\w*\- ]*\))?$/u.test(value.replace(/^(?:mr|mrs|ms|miss|mdm|madam|dr)\b\.?\s+/i,""));
+  return POLICY_KIND.test(field.trim())&&KIND_NAMED.test(value.trim())||INSURED_FIELD.test(field.trim())&&isPlainName(value);
 }
 /** "Death | 100,000" in a list printed with no heading row, on a page that states its one currency in words. */
 function unheadedAmount(lines:PageLine[],at:number,sign:string|null):PageLine|null{
@@ -1063,6 +1074,7 @@ function unheadedAmount(lines:PageLine[],at:number,sign:string|null):PageLine|nu
       continue;
     }
     if(above.length===2&&takesCoverBack(above[0],above[1]))return null;
+    if(above.length===2&&POLICY_KIND.test(above[0].trim())&&KIND_NAMED.test(above[1].trim()))continue;
     if(above.length===2&&(HEADING_FIRST.test(above[0].replace(/\s+/g," ").trim())||PRICED.test(above[1])))return null;
     if(above.length>2||(!/\d/.test(above[1])&&!DETAIL_FIELD.test(above[0].replace(/\s+/g," ").trim())&&!COVER_NAMED.test(above[0].replace(/\s+/g," ").trim())))return null;
   }

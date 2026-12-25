@@ -19,6 +19,8 @@ import { AlternativeAmountsBlock,hasAlternatives,type AlternativeAmounts } from 
 import { CurrencyPicker } from "@/components/currency-picker";
 import { SOME_AMOUNTS_USE_SETTINGS } from "@/lib/documents/household-currency-options";
 import { shownInsurer } from "@/lib/policies/insurer-name";
+import { groupTermNote } from "@/lib/policies/term-note";
+import type { PolicyDate } from "@/lib/policies/policy-dates";
 import { UnreadUploadsLine, useUnreadUploads } from "@/components/unread-uploads";
 import { basesByPlan,planOf,rowNamesOwners,sharedBasis,type BasisLine } from "@/lib/policies/schedule-repeats";
 
@@ -85,6 +87,8 @@ export default function BenefitsPage(){
   const [conditions,setConditions]=useState<Condition[]>([]);
   const [family,setFamily]=useState<Member[]>([]);
   const [memberId,setMemberId]=useState("");
+  /** Each person's policy dates, as Home shows them: whether a listed policy has ended or has yet to start (term-note.ts). */
+  const [dates,setDates]=useState<Record<string,PolicyDate[]>>({});
   const [search,setSearch]=useState("");
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState(false);
@@ -125,6 +129,24 @@ export default function BenefitsPage(){
     void fetch("/api/family").then(r=>r.json()).then(p=>setFamily(p.family??[])).catch(()=>setFamily([]));
     void checkUnread();
   },[]); // eslint-disable-line react-hooks/exhaustive-deps
+  const anyBenefit=benefits.length>0;
+  // One person at a time, after the list: it never holds the benefits back, and a failed answer only leaves the line out.
+  useEffect(()=>{
+    if(!anyBenefit||!family.length)return;
+    const stop=new AbortController();
+    void (async()=>{
+      // Shown once everyone's dates are in: a shared policy never shows one person's answer while another's is on its way.
+      const all:Record<string,PolicyDate[]>={};
+      for(const m of family){
+        const payload=await fetch(`/api/policies/dates?member=${encodeURIComponent(m.id)}`,{cache:"no-store",signal:stop.signal}).then(r=>r.ok?r.json():null).catch(()=>null);
+        if(stop.signal.aborted)return;
+        if(!Array.isArray(payload?.policies))return;
+        all[m.id]=payload.policies;
+      }
+      setDates(all);
+    })();
+    return ()=>stop.abort();
+  },[anyBenefit,family]);
   // Only whether anything is still being read -- never which reader or how many.
   async function checkUnread():Promise<boolean>{
     try{
@@ -224,6 +246,7 @@ export default function BenefitsPage(){
           <div className="section-heading"><div><div className="eyebrow">{shownInsurer(rows[0].insurer)??"POLICY"}</div><h2>{groupHeading(groups,product)}</h2></div>
             <small>{shared(rows)?`${selectedPerson!.name} · shared policy`:(rows[0].documentOwners??rows[0].owners).length?(rows[0].documentOwners??rows[0].owners).join(" · "):canManageList?<Link className="text-link" href="/">Whose policy is this? →</Link>:"Not linked to anyone yet"}</small></div>
           {(()=>{const note=shared(rows);return note?<p className="muted" data-testid="shared-policy">{sharedPolicyText(note,selectedPerson!.name)}</p>:null;})()}
+          {(()=>{const note=groupTermNote(rows.map(r=>r.policyId),memberId?[dates[memberId]??[]]:family.map(m=>dates[m.id]??[]));return note?<p className="muted" data-testid="group-term">{note}</p>:null;})()}
           {(()=>{const k=[...new Set(rows.map(r=>r.policyId))].map(id=>docKinds[id]).filter(Boolean);
             // Said only when every document of the group with a kind agrees, as on Home and Coverage.
             const plan=k.length&&k.every(x=>x.plan&&x.plan===k[0].plan)?k[0]:null;

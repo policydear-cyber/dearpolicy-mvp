@@ -196,16 +196,18 @@ async function main() {
     for (const f of ["app/api/auth/signup/route.ts", "app/api/auth/signin/route.ts"]) assert.match(readFileSync(f, "utf8"), /signOut\(/, f + " leaves no session for an unproven address");
   });
   await t("\"we sent you a link\" is said only when the link was sent, or a first one is already on its way", async () => {
-    const { confirmLinkSent, LINK_NOT_SENT_MESSAGE } = await import("@/lib/auth/confirm-link");
-    assert.equal(await confirmLinkSent(Promise.resolve({ error: null })), true);
-    assert.equal(await confirmLinkSent(Promise.resolve({ error: { message: "For security purposes, you can only request this after 29 seconds." } })), true);
-    assert.equal(await confirmLinkSent(Promise.resolve({ error: { message: "Email rate limit exceeded" } })), false);
-    assert.equal(await confirmLinkSent(Promise.resolve({ error: {} })), false);
-    assert.equal(await confirmLinkSent(Promise.reject(new Error("mail is down"))), false);
+    const { LINK_NOT_SENT_MESSAGE } = await import("@/lib/auth/confirm-link");
+    const { sendConfirmLink } = await import("@/lib/auth/send-link");
+    assert.equal(await sendConfirmLink(() => Promise.resolve({ error: null })), "sent");
+    assert.equal(await sendConfirmLink(() => Promise.resolve({ error: { message: "For security purposes, you can only request this after 29 seconds." } })), "earlier");
+    assert.equal(await sendConfirmLink(() => Promise.resolve({ error: { message: "Email rate limit exceeded" } })), "failed");
+    assert.equal(await sendConfirmLink(() => Promise.resolve({ error: {} })), "failed");
+    assert.equal(await sendConfirmLink(() => Promise.reject(new Error("mail is down"))), "failed");
     for (const f of ["app/api/auth/signup/route.ts", "app/api/auth/signin/route.ts", "app/api/household/start/route.ts"]) {
       const src = readFileSync(f, "utf8");
-      assert.match(src, /await confirmLinkSent\(supabase\.auth\.signInWithOtp\(/, f);
-      assert.match(src, /if \(!sent\)[\s\S]{0,120}?LINK_NOT_SENT_MESSAGE/, f + " says so when it was not sent");
+      assert.match(src, /await sendConfirmLink\((?:\(\) =>|async \(\) => \{\s*await supabase\.auth\.signOut\(\)\.catch\(\(\) => \{\}\);\s*return) supabase\.auth\.signInWithOtp\(/, f);
+      assert.doesNotMatch(src, /signOut\(\)\.catch\(\(\) => \{\}\);\s*(?:if \(e\.reason === "unproven"\)|const sent)/, `${f}: signing out first would drop the half of a link sent moments ago`);
+      assert.match(src, /if \(sent === "failed"\)[\s\S]{0,120}?LINK_NOT_SENT(?:_AFTER_SIGNUP)?_MESSAGE/, f + " says so when it was not sent");
     }
     assert.ok(readFileSync("app/login/page.tsx", "utf8").includes(`confirm_email_failed: "${LINK_NOT_SENT_MESSAGE}"`), "the form without scripts says the same");
   });

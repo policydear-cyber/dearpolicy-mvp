@@ -25,7 +25,7 @@
  * Endpoints (GoTrue-compatible subset under /auth/v1):
  *   PUT /user (change own password),
  *   POST /signup, GET /verify, POST /token?grant_type=password|pkce|refresh_token,
- *   GET /user, POST /logout, POST /recover,
+ *   GET /user, POST /logout, POST /recover, POST /resend, POST /otp,
  *   POST|GET /admin/users, GET|DELETE /admin/users/:id   (service key only)
  * Test controls (never part of GoTrue):
  *   GET /__health, GET /__test/outbox?email=, GET /__test/users?email=,
@@ -94,7 +94,9 @@ function publicUser(u) {
     id: u.id, aud: "authenticated", role: "authenticated", email: u.email,
     email_confirmed_at: u.email_confirmed_at, confirmed_at: u.email_confirmed_at, confirmation_sent_at: u.confirmation_sent_at,
     last_sign_in_at: u.last_sign_in_at, app_metadata: { provider: "email", providers: ["email"] }, user_metadata: u.user_metadata ?? {},
-    identities: [], created_at: u.created_at, updated_at: u.updated_at, is_anonymous: false,
+    // A real user always has one; only the made-up user for an address that already has an account has none (sign-up reads this).
+    identities: [{ identity_id: u.id, id: u.id, user_id: u.id, provider: "email", identity_data: { email: u.email, sub: u.id }, created_at: u.created_at, updated_at: u.updated_at }],
+    created_at: u.created_at, updated_at: u.updated_at, is_anonymous: false,
   };
 }
 
@@ -126,6 +128,10 @@ function sessionFromAccess(req) {
   if (!user) return { error: "user_not_found" };
   return { claims, session: s, user, sid: claims.session_id };
 }
+// The real service sends one email a minute to an address and refuses the rest. Here only for addresses that start
+// "strict-", so the other specs need not wait.
+const tooSoon = (email) => email.startsWith("strict-") && outbox.some((m) => m.email === email && Date.now() - Date.parse(m.at) < 60_000);
+const refuseTooSoon = (res) => authError(res, 429, "over_email_send_rate_limit", "For security purposes, you can only request this after 42 seconds.");
 function findByEmail(email) { for (const u of users.values()) if (u.email === email) return u; return null; }
 function withQuery(url, params) {
   const u = new URL(url);
@@ -157,6 +163,11 @@ const server = http.createServer((req, res) => {
       const email = String(url.searchParams.get("email") ?? "").toLowerCase();
       const mails = outbox.filter((m) => m.email === email);
       return send(res, 200, { count: mails.length, latest: mails.at(-1) ?? null });
+    }
+    if (p === "/__test/age-mail" && req.method === "POST") {
+      const email = String(url.searchParams.get("email") ?? "").toLowerCase();
+      for (const m of outbox) if (m.email === email) m.at = new Date(Date.parse(m.at) - 3_600_000).toISOString();
+      return send(res, 200, {});
     }
     if (p === "/__test/users") {
       const u = findByEmail(String(url.searchParams.get("email") ?? "").toLowerCase());
@@ -209,6 +220,10 @@ const server = http.createServer((req, res) => {
       const password = String(body.password ?? "");
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return authError(res, 400, "validation_failed", "Unable to validate email address: invalid format");
       if (password.length < MIN_PASSWORD) return authError(res, 422, "weak_password", "Password should be at least 8 characters.");
+      // A project with both confirmations on hides that a confirmed account exists: a made-up user, no email, no error.
+      // Here for addresses that start "hidden-"; the others get the plain refusal the other setting gives.
+      if (email.startsWith("hidden-") && findByEmail(email)?.email_confirmed_at) return send(res, 200, { ...publicUser(findByEmail(email)), id: randomUUID(), email_confirmed_at: null, identities: [] });
+      if (tooSoon(email)) return refuseTooSoon(res);
       if (findByEmail(email)) return authError(res, 422, "user_already_exists", "User already registered");
       const u = createUser({ email, password, confirmed: false });
       const token = b64url(randomBytes(18));
@@ -218,6 +233,37 @@ const server = http.createServer((req, res) => {
         link: `${PUBLIC_URL}/auth/v1/verify?token=${encodeURIComponent(token)}&type=signup&redirect_to=${encodeURIComponent(redirectTo)}` });
       stats.signups++;
       return send(res, 200, publicUser(u));
+    }
+
+    // supabase.auth.resend({ type: "signup" }): a new link for an address that is not confirmed yet, which ends the older
+    // ones; the same empty answer, and no email, for any other address.
+    if (route === "/resend" && req.method === "POST") {
+      const email = String(body.email ?? "").trim().toLowerCase();
+      const u = findByEmail(email);
+      if (tooSoon(email)) return refuseTooSoon(res);
+      if (u && !u.email_confirmed_at && body.type === "signup") {
+        for (const t of confirmTokens.values()) if (t.userId === u.id) t.used = true;
+        const token = b64url(randomBytes(18));
+        const redirectTo = url.searchParams.get("redirect_to") ?? "";
+        confirmTokens.set(token, { userId: u.id, challenge: body.code_challenge ?? null, method: body.code_challenge_method ?? null, redirectTo, used: false });
+        outbox.push({ email, type: "signup", at: new Date().toISOString(),
+          link: `${PUBLIC_URL}/auth/v1/verify?token=${encodeURIComponent(token)}&type=signup&redirect_to=${encodeURIComponent(redirectTo)}` });
+      }
+      return send(res, 200, {});
+    }
+
+    // supabase.auth.signInWithOtp({ email }): a sign-in link for an account that exists.
+    if (route === "/otp" && req.method === "POST") {
+      const email = String(body.email ?? "").trim().toLowerCase();
+      const u = findByEmail(email);
+      if (!u) return authError(res, 422, "otp_disabled", "Signups not allowed for otp");
+      if (tooSoon(email)) return refuseTooSoon(res);
+      const token = b64url(randomBytes(18));
+      const redirectTo = url.searchParams.get("redirect_to") ?? "";
+      confirmTokens.set(token, { userId: u.id, challenge: body.code_challenge ?? null, method: body.code_challenge_method ?? null, redirectTo, used: false });
+      outbox.push({ email, type: "magiclink", at: new Date().toISOString(),
+        link: `${PUBLIC_URL}/auth/v1/verify?token=${encodeURIComponent(token)}&type=magiclink&redirect_to=${encodeURIComponent(redirectTo)}` });
+      return send(res, 200, {});
     }
 
     if (route === "/verify" && req.method === "GET") {
@@ -312,6 +358,7 @@ const server = http.createServer((req, res) => {
     if (route === "/recover" && req.method === "POST") {
       const email = String(body.email ?? "").trim().toLowerCase();
       const u = findByEmail(email);
+      if (tooSoon(email)) return refuseTooSoon(res);
       if (u) {
         // A real reset link: single use, bound to the PKCE challenge of the browser that asked, like the sign-up link above.
         const token = b64url(randomBytes(18));

@@ -4,8 +4,11 @@ import Link from "next/link";
 import { customerMessage } from "@/components/customer-text";
 import { getTurnstileToken } from "@/lib/security/turnstile-client";
 import { safeInviteNext } from "@/lib/auth/invite-return";
+import { useTypedEarly } from "@/components/use-typed-early";
 import { HOUSEHOLD_CURRENCIES, HOUSEHOLD_CURRENCY_LABELS, NO_HOUSEHOLD_CURRENCY } from "@/lib/documents/household-currency-options";
 import { EMAILED_LINK_TIMEOUT_MS, send } from "@/components/customer-fetch";
+import { StillWorking } from "@/components/still-working";
+import { useFocusBack } from "@/components/use-focus-back";
 
 /** Shown above the form while sign-up is invite-only (DEARPOLICY_SIGNUP_MODE=invite, read by app/signup/page.tsx). */
 export const INVITE_ONLY_NOTE = "DearPolicy is open by invitation only at the moment. Use the email address your invitation was sent to.";
@@ -30,11 +33,13 @@ export default function SignupForm({ inviteOnly = false, footer = null, invitedN
   const [householdName, setHouseholdName] = useState("");
   // Compulsory (DC 18 Nov): nothing is chosen for the person.
   const [currency, setCurrency] = useState("");
+  useTypedEarly({ "su-household": setHouseholdName, "su-currency": setCurrency, "su-email": setEmail, "su-password": setPassword });
   const [error, setError] = useState("");
   // The server said this invitation can't be used with this address (not any other failure, such as a short password).
   const [invitationRefused, setInvitationRefused] = useState(false);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const holdFocus = useFocusBack(busy);
   // The button stays disabled until the form can be sent; these lines say
   // why, instead of leaving a greyed-out button with no reason.
   const [emailTouched, setEmailTouched] = useState(false);
@@ -43,6 +48,7 @@ export default function SignupForm({ inviteOnly = false, footer = null, invitedN
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    holdFocus();
     setBusy(true);
     setError("");
     setInvitationRefused(false);
@@ -71,7 +77,7 @@ export default function SignupForm({ inviteOnly = false, footer = null, invitedN
         return;
       }
       if (data.needsEmailConfirmation) {
-        setNotice(inviteNext ? "Check your email. Open the link we sent to finish creating your account. Then you join the household you were invited to. Not there? Check your spam folder, or sign up again with the right address." : "Check your email. Open the link we sent to finish creating your account. Then add your family and upload your first policy. Not there? Check your spam folder, or sign up again with the right address.");
+        setNotice(inviteNext ? "Check your email. Open the link we sent to finish creating your account. Then you join the household you were invited to. Not there? Check your spam folder, or sign up again with the right address. If you already have an account with this email, sign in instead." : "Check your email. Open the link we sent to finish creating your account. Then add your family and upload your first policy. Not there? Check your spam folder, or sign up again with the right address. If you already have an account with this email, sign in instead.");
         return;
       }
       // One full-page navigation (as on sign-in): the app loads with the new session.
@@ -142,9 +148,10 @@ export default function SignupForm({ inviteOnly = false, footer = null, invitedN
             {notice}
           </div>
         ) : null}
-        <button className="button primary" type="submit" disabled={busy || !email.trim() || password.length < 8 || (!inviteNext && !currency)} style={{ marginTop: 10 }} aria-describedby="su-ready-hint">
+        <button className="button primary" type="submit" aria-busy={busy} disabled={busy || !email.trim() || password.length < 8 || (!inviteNext && !currency)} style={{ marginTop: 10 }} aria-describedby="su-ready-hint">
           {busy ? "Creating…" : "Create account"}
         </button>
+        <StillWorking busy={busy} />
         {!busy && !email.trim() ? <p id="su-ready-hint" className={`field-hint${emailTouched ? " invalid" : ""}`}>{emailTouched ? "Enter your email to continue." : "Add your email and a password to create your account."}</p>
           : !busy && !inviteNext && !currency ? <p id="su-ready-hint" className="field-hint">Choose your policy currency to continue.</p>
           : !busy && !notice && !inviteNext && emailOk && password.length >= 8 ? <p id="su-ready-hint" className="field-hint" data-testid="signup-next-step">Next: you may need to open a link we email you. Then add your family and upload your first policy.</p> : null}

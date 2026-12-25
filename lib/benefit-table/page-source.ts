@@ -1,7 +1,7 @@
 /** The stored file's pages for the page-image figure check (image-check.ts): which pages had their words read by OCR, and
  * one page of the stored file as the checker is shown it (a one-page PDF cut from the stored PDF, or from the PDF an image
  * upload is turned into, exactly as the reading saw it). The file is read once per check, only when a page is asked for.
- * A page the file cannot give (file gone, unreadable, a Word document) gives null: its figures are not confirmed. */
+ * A page the file cannot give (file gone, unreadable, a Word document of text alone) gives null: its figures are not confirmed. */
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import type { Db } from "./service";
 import type { PageSource } from "./image-check";
@@ -49,7 +49,9 @@ export const realPageFileTools: PageFileTools = {
   async asPdf(bytes) {
     const { sniffFileFormat, imageToPdf } = await import("@/lib/documents/formats");
     const s = sniffFileFormat(bytes);
-    if (!s.ok || s.format === "docx") return null;
+    if (!s.ok) return null;
+    // The pictures pasted into a Word file, under the page numbers the reading gave them; its text pages are never asked for.
+    if (s.format === "docx") return (await (await import("@/lib/documents/docx-pictures")).readDocx(bytes)).ocrBytes;
     return s.format === "pdf" ? bytes : new Uint8Array(await imageToPdf(bytes, s.format));
   },
   async onePage(pdf, page) { const { subsetPdf } = await import("@/lib/documents/ocr-hosted"); return new Uint8Array(await subsetPdf(pdf, [page])); },

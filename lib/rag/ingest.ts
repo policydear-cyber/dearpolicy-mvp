@@ -14,7 +14,8 @@ import { RIDER_OWN_PREMIUM_NOTE, sameRiderName } from "@/lib/policies/rider-prem
 export { RIDER_OWN_PREMIUM_NOTE } from "@/lib/policies/rider-premium";
 import { readPolicyFile, savePolicyFile } from "@/lib/storage";
 import { extractPdfPages, pdfDocumentTitle, type PdfPage } from "@/lib/documents/pdf";
-import { ACCEPTED_FORMATS_MESSAGE, docxToPages, imageToPdf, sniffFileFormat } from "@/lib/documents/formats";
+import { ACCEPTED_FORMATS_MESSAGE, imageToPdf, sniffFileFormat } from "@/lib/documents/formats";
+import { readDocx } from "@/lib/documents/docx-pictures";
 import { completePdfPagesWithOcr, pagesNeedingOcr } from "@/lib/documents/ocr";
 import { aiPageReaderOn, crossCheckKeepingUnread } from "@/lib/documents/ai-reader-switch";
 import { BaiduReadingPending, baiduWaitDelayMs, type BaiduWaitState } from "@/lib/documents/baidu-wait";
@@ -891,9 +892,11 @@ export async function processPolicy(args: ProcessPolicyArgs) {
     }
     let pages: PdfPage[];
     // The bytes the OCR step reads pages from: the original PDF, the PDF
-    // built from the uploaded image, or null for a .docx (pure text; there
-    // is nothing to OCR).
+    // built from the uploaded image, the pictures pasted into a .docx, or null
+    // for a .docx of text alone (there is nothing to OCR).
     let ocrSourceBytes: Uint8Array | null = null;
+    let pictureNote: string | null = null;
+    let settlePictures = (read: PdfPage[]) => read;
     // Round 7 (port): the title the PDF file itself carries (its document
     // properties), one more place a document states its product's name.
     let documentTitle: string | null = null;
@@ -913,7 +916,10 @@ export async function processPolicy(args: ProcessPolicyArgs) {
     };
     if (sniffed.format === "docx") {
       await progress(args, "reading_pdf", 12, "Reading the Word document's text…", "extracting");
-      pages = await opening(() => docxToPages(fileBytes));
+      // Its text, then each page scanned or photographed and pasted into it, which is read like any scanned page.
+      const word = await opening(() => readDocx(fileBytes));
+      ({ pages, ocrBytes: ocrSourceBytes, note: pictureNote } = word);
+      settlePictures = word.settle;
     } else {
       let pdfBytes = fileBytes;
       if (sniffed.format !== "pdf") {
@@ -984,6 +990,7 @@ export async function processPolicy(args: ProcessPolicyArgs) {
         readInPart = true;
       }
     }
+    pages = settlePictures(pages);
 
     // A page whose table text came out scrambled (labels before values, figures glued together) is read again from its
     // image, and its figures are used only when the two readings agree (lib/documents/layout-check.ts). A page they do
@@ -1045,7 +1052,7 @@ export async function processPolicy(args: ProcessPolicyArgs) {
     // Round 10: what real uploads bring -- several policies in one file, pages
     // out of order, pages photographed sideways, figures a scan prints unclearly,
     // handwriting. Each is handled here, once, and told to the household.
-    const messyNotes: string[] = [];
+    const messyNotes: string[] = pictureNote ? [pictureNote] : [];
     if (!args.bundleOf && ocrSourceBytes && sniffed.format === "pdf") {
       const segments = bundleSegments(pages);
       if (segments) {

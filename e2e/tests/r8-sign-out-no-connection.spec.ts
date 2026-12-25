@@ -158,3 +158,19 @@ test("The notice is about the press just made: it does not follow the person to 
   await expect(page).toHaveURL(/\/policies|\/documents/);
   await expect(page.getByTestId("still-signed-in-notice")).toHaveCount(0);
 });
+
+test("Focus is not pulled to Sign out on the page someone moved to while it was working", async ({ page }) => {
+  let fail: () => void = () => {}, presses = 0;
+  await open(page, () => "drop");
+  await page.route("**/api/auth/signout", async (route) => { presses += 1; await new Promise<void>((r) => { fail = r; }); await route.abort("internetdisconnected"); });
+  await button(page).focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => presses).toBe(1);
+  await page.getByRole("link", { name: "Documents" }).first().click();
+  await expect(page).toHaveURL(/\/policies|\/documents/);
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  fail();
+  await expect(button(page)).toBeEnabled();
+  await page.waitForTimeout(200);
+  await expect(button(page)).not.toBeFocused();
+});

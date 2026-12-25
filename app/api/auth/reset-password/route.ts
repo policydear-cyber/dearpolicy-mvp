@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { keepEarlierLink } from "@/lib/auth/send-link";
 import { clientKey } from "@/lib/http/rate-limit";
 import { createDbRateLimiter } from "@/lib/http/db-rate-limit";
 
@@ -25,8 +26,7 @@ export async function POST(request: Request) {
     const supabase = await createSupabaseServerClient();
     // Errors are intentionally swallowed -- see the comment on the response
     // below for why this endpoint never reveals whether the email matched.
-    await supabase.auth
-      .resetPasswordForEmail(email, { redirectTo: `${origin}/api/auth/callback?next=/update-password` })
+    await keepEarlierLink(() => supabase.auth.resetPasswordForEmail(email, { redirectTo: `${origin}/api/auth/callback?next=/update-password` }))
       .catch(() => {});
   }
 
