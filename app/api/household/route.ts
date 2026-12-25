@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { requireHouseholdContext, requireHouseholdOwnerContext, routeErrorResponse } from "@/lib/auth/request-context";
 import { requireCurrentUser, UnauthenticatedError, requireRecentAuthentication } from "@/lib/auth/session";
-import { listMemberships, renameHousehold } from "@/lib/household/repo";
+import { householdsWithContent, listMemberships, renameHousehold } from "@/lib/household/repo";
 import { createUserSupabaseClient } from "@/lib/db/authz-client";
 import { requestHouseholdDeletion } from "@/lib/lifecycle/coordinator";
 import { activePredicate } from "@/lib/lifecycle/scopes";
@@ -46,7 +46,7 @@ export async function GET(request: NextRequest) {
     // Someone in more than one household (their own, and a family's they were invited to) is shown each by name, so
     // they can open the other (app/household/page.tsx). Names are read through the RLS-enforced client: only the
     // caller's own households come back. One household: no extra read.
-    let households: Array<{ householdId: string; name: string; role: "owner" | "member" }> = [];
+    let households: Array<{ householdId: string; name: string; role: "owner" | "member"; empty: boolean }> = [];
     if (memberships.length > 1) {
       try {
         const named = await createUserSupabaseClient(user.id, (client) =>
@@ -56,7 +56,11 @@ export async function GET(request: NextRequest) {
           ),
         );
         const names = new Map(named.rows.map((r) => [r.id, r.name]));
-        households = memberships.filter((m) => names.has(m.householdId)).map((m) => ({ householdId: m.householdId, name: names.get(m.householdId)!, role: m.role }));
+        // Nothing on file yet: said on the list, so an invited person knows the household of their own is not a mistake.
+        // If that can't be read, nothing is called empty.
+        const ids = memberships.map((m) => m.householdId);
+        const used = await householdsWithContent(user.id, ids).catch(() => new Set(ids));
+        households = memberships.filter((m) => names.has(m.householdId)).map((m) => ({ householdId: m.householdId, name: names.get(m.householdId)!, role: m.role, empty: !used.has(m.householdId) }));
       } catch {
         // The page still works without the list.
       }
