@@ -1,4 +1,5 @@
 import { printedDay } from "@/lib/benefit-table/dates";
+import { onlyOtherPolicyOn } from "@/lib/policies/printed-lapse";
 /**
  * Whether an insurer's page states, as a fact, that the policy itself has ended or matured: "The policy has now ended.",
  * "Your plan matured on 1 March 2016.", "The maturity payout of S$38,450.00 was paid to you on 01/03/2016." (TE2 round 107
@@ -46,6 +47,11 @@ const SURRENDERED = new RegExp(String.raw`\b(?:this|the|your)\s+(?:policy|plan|c
  * 02/11/2026 subject to receipt of the original policy", "... for 3 units", "... by the previous owner and later transferred
  * to you"). "and the cash value was paid to you" is an ordinary close and still ends it. */
 const SURRENDER_NOT_WHOLE = /\b(?:subject\s+to|pending|provided|conditional\w*|units?|portion|partial\w*|part\s+of|withdraw\w*|transferr?ed|assigned|assignment|previous\s+(?:owner|policyholder)|former\s+(?:owner|policyholder))\b/i;
+/** "Your policy was not renewed.", "... was not renewed when it expired on 19/11/2026.", "Your policy expired on 19/11/2026
+ * and was not renewed." (TE2 round 151: an old car policy's no-claim letter; its S$1,340 a year stayed in the total). The
+ * whole sentence, so "not renewed yet", "not renewed if…" and "not renewed for the rider" say nothing. Like "has ended", it
+ * ends only a policy whose printed end date has passed (policy-dates-load.ts). */
+const NOT_RENEWED = new RegExp(String.raw`\b(?:this|the|your)\s+(?:(?:car|motor|vehicle|travel|home|health|medical|insurance)\s+)?(?:policy|plan|contract)\s+(?:was\s+not\s+renewed(?:\s+(?:on|after)\s+${DATE}|\s+when\s+it\s+(?:ended|expired)(?:\s+on\s+${DATE})?|\s+and\s+(?:has\s+)?(?:ended|expired)(?:\s+on\s+${DATE})?)?|(?:has\s+)?(?:ended|expired)\s+on\s+${DATE}\s+and\s+was\s+not\s+renewed)\s*[.!]?\s*$`, "i");
 const CONDITIONAL = /\b(?:if|when|whenever|once|should|unless|upon|until|in\s+the\s+event|will|would|shall|may|might|can|could|expected)\b/i;
 /** A terms page's standing rule ("Where premiums are unpaid, the policy is cancelled", "in case of fraud the policy may be
  * voided") is not a letter saying this policy was cancelled (Critic, PR 1311). */
@@ -67,8 +73,21 @@ const POLICY_CONTINUES = new RegExp(String.raw`^(?:this|the|your)\s+(?:policy|pl
 const policyCarriesOn = (t: string) => t.split(/(?<=[.!?])\s+/).map((x) => x.trim().replace(/[.!]+$/, "")).some((x) => REINVESTED_HERE.test(x) || POLICY_CONTINUES.test(x));
 const NO_COVER_ON = /\bno\s+(?:further\s+)?cover(?:age)?\s+continues\b/gi;
 
+/** Ordinary closing sentences of a surrender, cancellation or maturity letter that hold a "still on" word and yet say
+ * nothing of this policy going on: another policy is in force, this one cannot be reinstated, its cover does not continue,
+ * or the reader may take a new policy (a surrendered policy stayed "Covered" for any of them). Whole sentences in closed
+ * shapes only, set aside before STILL_ON is looked for; anything else keeps its say. */
+const POLICY_WORD = String.raw`(?:policy|plan|contract)`;
+const NOT_THIS_ONE_ON: readonly RegExp[] = [
+  new RegExp(String.raw`^(?:please\s+note\s+that\s+)?(?:(?:once|after)\s+(?:it\s+is\s+|it\s+has\s+been\s+)?(?:surrendered|cancell?ed|matured),?\s+)?(?:(?:this|the|your|a)\s+(?:(?:surrendered|cancell?ed|matured)\s+)?${POLICY_WORD}|it)\s+(?:cannot|can\s+not|can\s+no\s+longer|may\s+not|will\s+not)\s+be\s+(?:reinstated|revived|restored|reactivated|renewed)(?:\s+(?:once|after)\s+(?:it\s+(?:is|has\s+been)\s+)?(?:surrendered|cancell?ed|surrender|cancellation))?$`, "i"),
+  new RegExp(String.raw`^(?:please\s+note\s+that\s+)?(?:(?:your|the|all)\s+)?cover(?:age)?(?:\s+under\s+(?:this|the|your)\s+${POLICY_WORD})?\s+(?:(?:does|will)\s+not\s+(?:continue|remain\s+in\s+force)|no\s+longer\s+(?:continues|remains\s+in\s+force))(?:\s+(?:after|beyond|from)\s+(?:this|that)\s+date)?$`, "i"),
+  new RegExp(String.raw`^you\s+(?:may|can|are\s+welcome\s+to)\s+(?:apply\s+for|buy|purchase|take\s+(?:up|out))\s+a\s+new\s+${POLICY_WORD}(?:\s+(?:with\s+us|at\s+any\s+time|with\s+us\s+at\s+any\s+time))?$`, "i"),
+  new RegExp(String.raw`^if\s+you\s+(?:wish|want|would\s+like)\s+to\s+(?:apply\s+for|buy|purchase|take(?:\s+(?:up|out))?)\s+a\s+new\s+${POLICY_WORD}(?:\s+with\s+us)?,\s+please\s+(?:call|contact|speak\s+to|get\s+in\s+touch\s+with)\s+(?:us|your\s+(?:financial\s+)?(?:adviser|advisor|consultant|agent|representative))$`, "i"),
+];
+const setAside = (sentence: string) => { const t = sentence.trim().replace(/[.!]+$/, ""); return onlyOtherPolicyOn(t) || NOT_THIS_ONE_ON.some((re) => re.test(t)); };
+
 export function printedPolicyEnd(pages: { page: number; text: string }[]): PrintedEnd | null {
-  const flat = pages.map((p) => p.text.replace(/\s+/g, " "));
+  const flat = pages.map((p) => p.text.replace(/\n(?=[ \t]*[a-z])/g, " ").split(/\n|(?<=[.!?])\s+/).map((x) => x.replace(/\s+/g, " ").trim()).filter((x) => x && !setAside(x)).join(" "));
   // A whole-life plan's name ("Kestrel Whole Life Classic") says nothing against its surrender or cancellation: there the
   // whole-life words alone do not keep it on (TE2 round 144); every other "still on" word still does.
   if (flat.some((t) => STILL_ON.test(t.replace(NO_COVER_ON, " ").replace(WHOLE_LIFE, " ")))) return null;
@@ -83,15 +102,16 @@ export function printedPolicyEnd(pages: { page: number; text: string }[]): Print
   let matured = false, cancelled = false, surrendered = false;
   const maturedOn: string[] = [];
   for (const sentence of sentences) {
-    const c = CANCELLED.exec(sentence), sur = SURRENDERED.exec(sentence);
+    const c = CANCELLED.exec(sentence), sur = SURRENDERED.exec(sentence), nr = wholeLifeOnly ? null : NOT_RENEWED.exec(sentence);
     // On a page whose only "still on" words are a whole-life name, only a cancellation or surrender ends it.
-    const m = (wholeLifeOnly ? null : ENDED.exec(sentence) ?? PAID.exec(sentence)) ?? c ?? sur;
+    const m = (wholeLifeOnly ? null : ENDED.exec(sentence) ?? PAID.exec(sentence)) ?? c ?? sur ?? nr;
     if (!m) continue;
     const before = sentence.slice(0, m.index).trim();
     // The policy (or its maturity payout) is the subject: nothing before it but a lead-in ending in "that", a comma or a
     // colon ("We are pleased to confirm that…", "Dear Mr Lim,"). "Your son's plan under this policy has ended" is not it.
     if (before && !/(?:\bthat|[,:])$/i.test(before)) continue;
-    if (CONDITIONAL.test(sentence) || NOT_A_FACT.test(sentence) || PART.test(sentence)) continue;
+    // "when it expired on <date>" is part of the not-renewed shape itself, no condition; one before it still is.
+    if (CONDITIONAL.test(m === nr ? before : sentence) || NOT_A_FACT.test(sentence) || PART.test(sentence)) continue;
     if (sentence.length > 240) continue;
     if (m === c && CANCEL_RULE.test(sentence)) continue;
     if (m === sur && SURRENDER_NOT_WHOLE.test(sentence.slice(m.index))) continue;
@@ -110,7 +130,7 @@ export function printedPolicyEnd(pages: { page: number; text: string }[]): Print
 }
 
 /** For SQL: pages worth reading with printedPolicyEnd (a cheap first pass; the rule above decides). */
-export const PRINTED_END_SQL = "(policy|plan|contract)[[:space:]]+(has[[:space:]]+|had[[:space:]]+|was[[:space:]]+|is[[:space:]]+now[[:space:]]+)?(now[[:space:]]+)?(been[[:space:]]+)?(fully[[:space:]]+)?(ended|matured)|maturity[[:space:]]+(payout|pay-?out|benefit|value|proceeds|amount|sum|claim)|(policy|plan|contract)[[:space:]]+(was|has[[:space:]]+(now[[:space:]]+)?been|had[[:space:]]+been|is[[:space:]]+now|is)[[:space:]]+(cancell?ed|voided|rescinded)|(policy|plan|contract)[[:space:]]+(was|has[[:space:]]+(now[[:space:]]+)?been|had[[:space:]]+been)[[:space:]]+(fully[[:space:]]+)?surrendered";
+export const PRINTED_END_SQL = "(policy|plan|contract)[[:space:]]+(has[[:space:]]+|had[[:space:]]+|was[[:space:]]+|is[[:space:]]+now[[:space:]]+)?(now[[:space:]]+)?(been[[:space:]]+)?(fully[[:space:]]+)?(ended|matured)|maturity[[:space:]]+(payout|pay-?out|benefit|value|proceeds|amount|sum|claim)|(policy|plan|contract)[[:space:]]+(was|has[[:space:]]+(now[[:space:]]+)?been|had[[:space:]]+been|is[[:space:]]+now|is)[[:space:]]+(cancell?ed|voided|rescinded)|(policy|plan|contract)[[:space:]]+(was|has[[:space:]]+(now[[:space:]]+)?been|had[[:space:]]+been)[[:space:]]+(fully[[:space:]]+)?surrendered|was[[:space:]]+not[[:space:]]+renewed";
 
 /** The day a printed maturity date reads as, or null. */
 export function maturityDay(maturedOn: string | null | undefined): number | null {
