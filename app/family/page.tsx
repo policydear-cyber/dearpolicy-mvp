@@ -70,6 +70,7 @@ export default function FamilyPage() {
   const [sexField, setSexField] = useState(false);
   /** The family list (and whether a sex can be saved) has loaded: until then the form can't know which fields it needs. */
   const [loaded, setLoaded] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   /** The list really came back (an error answer leaves the people unknown, so nothing may be said about who is on file). */
   const [listKnown, setListKnown] = useState(false);
   const [status, setStatus] = useState("");
@@ -96,7 +97,8 @@ export default function FamilyPage() {
     setLoaded(true);
     setBaseline(Object.fromEntries(members.map((m) => [m.id, m])));
   }
-  useEffect(() => { void refresh(); }, []);
+  // The first read can fail (no connection): the page said nothing and the Add button stayed off for good.
+  useEffect(() => { void refresh().catch(() => setLoadFailed(true)); }, []);
 
   async function add(event: FormEvent) {
     event.preventDefault(); setStatus(""); setStatusFor(null); setStatusIsError(false); setFirstAdded(false);
@@ -177,6 +179,10 @@ export default function FamilyPage() {
       <div className="section-heading"><div><h2>Your family</h2><p data-testid="family-intro">The people your policies cover.{canManage===true?<> Use each person&rsquo;s full name as their documents print it, so DearPolicy can match each document to them.</>:null}</p></div></div>
 
       <section className="section">
+        {/* On a slow connection the list takes a few seconds: a household with people on file saw none, and nothing
+            said why (slow-connection walk, 25 Dec). */}
+        {!loaded && !loadFailed && <div className="empty-card" role="status" data-testid="family-loading">Loading your family…</div>}
+        {!loaded && loadFailed && <div className="alert error" role="alert" data-testid="family-load-failed"><strong>Your family couldn&rsquo;t be loaded.</strong><span> Refresh the page in a moment.</span></div>}
         <div className="profile-list">
           {family.map((member, i) => (
             <div className="profile-card" key={member.id} data-testid="profile-card" data-person={i % 4}>
