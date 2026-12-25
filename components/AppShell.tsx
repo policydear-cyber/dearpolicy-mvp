@@ -67,7 +67,11 @@ function SignOutButton({ onResult }: { onResult: (signedOut: boolean) => void })
     setBusy(true);
     onResult(true);
     const response = await send("/api/auth/signout", { method: "POST" });
-    if (!response.ok) { setBusy(false); onResult(false); return; }
+    // Only an answer that never came from the server (a lost connection, a page that is not ours) leaves the person
+    // signed in. Anything the server itself says, a refusal included (the sign-in had already ended), goes on to the
+    // sign-in page as before.
+    const body = response.ok ? null : await response.json().catch(() => null);
+    if (body?.noConnection === true) { setBusy(false); onResult(false); return; }
     clearHouseholdDeviceMemory();
     router.push("/login");
     router.refresh();
@@ -163,6 +167,8 @@ export default function AppShell({ children, signedIn = true }: { children: Reac
   const [moreOpen, setMoreOpen] = useState(false);
   // Sign out was pressed and the server could not be reached: the person is told they are still signed in.
   const [stillSignedIn, setStillSignedIn] = useState(false);
+  // It is about the press just made: it does not follow the person to another page.
+  useEffect(() => { setStillSignedIn(false); }, [pathname]);
   // Each tab names its page ("Documents · DearPolicy"), so several open tabs
   // and the browser history can be told apart. React places <title> in the head.
   const titled = [...items].sort((a, b) => b.href.length - a.href.length).find((item) => item.href !== "/" && isActive(item.href))

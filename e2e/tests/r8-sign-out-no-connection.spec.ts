@@ -10,7 +10,7 @@ import { test, expect, type Page, type Route } from "@playwright/test";
 
 const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 
-async function open(page: Page, signOut: () => "drop" | "wifi" | "ok") {
+async function open(page: Page, signOut: () => "drop" | "wifi" | "ok" | 401 | 500) {
   const errors: string[] = [];
   let sent = 0;
   page.on("pageerror", (e) => errors.push(e.message));
@@ -21,6 +21,8 @@ async function open(page: Page, signOut: () => "drop" | "wifi" | "ok") {
       const how = signOut();
       if (how === "drop") return route.abort("internetdisconnected");
       if (how === "wifi") return route.fulfill({ status: 200, contentType: "text/html", body: "<html><body>Sign in to this Wi-Fi</body></html>" });
+      if (how === 401) return json(route, { error: "Not authenticated" }, 401);
+      if (how === 500) return json(route, { error: "Something went wrong" }, 500);
       return json(route, { ok: true });
     }
     if (p === "/api/household") return json(route, { activeHouseholdId: "h1", memberships: [{ householdId: "h1", role: "owner" }] });
@@ -67,4 +69,26 @@ test("Sign out with a connection leaves for the sign-in page and shows no notice
   await expect(page.getByTestId("still-signed-in-notice")).toHaveCount(0);
   expect(sent()).toBe(1);
   expect(errors).toEqual([]);
+});
+
+for (const status of [401, 500] as const) {
+  test(`Sign out answered ${status} by the server itself leaves for the sign-in page, with no "still signed in"`, async ({ page }) => {
+    // A sign-in that had already ended (a page left open overnight) answers 401: the person is not "still signed in",
+    // and the server was reached (Critic, PR 1412).
+    const { errors, sent } = await open(page, () => status);
+    await button(page).click();
+    await expect(page).toHaveURL(/\/login/);
+    await expect(page.getByTestId("still-signed-in-notice")).toHaveCount(0);
+    expect(sent()).toBe(1);
+    expect(errors).toEqual([]);
+  });
+}
+
+test("The notice is about the press just made: it does not follow the person to another page", async ({ page }) => {
+  await open(page, () => "drop");
+  await button(page).click();
+  await expect(page.getByTestId("still-signed-in-notice")).toBeVisible();
+  await page.getByRole("link", { name: "Documents" }).first().click();
+  await expect(page).toHaveURL(/\/policies|\/documents/);
+  await expect(page.getByTestId("still-signed-in-notice")).toHaveCount(0);
 });
