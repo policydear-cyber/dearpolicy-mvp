@@ -48,7 +48,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
       const result = await client.query(
         `UPDATE family_members
             SET display_name=$1,relationship=$2,date_of_birth=$3,preferred_name=$4,notes=$5,updated_at=now()
-          WHERE id=$6 AND account_id=$7
+          WHERE id=$6 AND account_id=$7 AND ${activePredicate()}
           RETURNING id,display_name,relationship,date_of_birth::text,preferred_name,notes`,
         [body.displayName!.trim(), body.relationship!.trim(), body.dateOfBirth || null, body.preferredName?.trim() || null, body.notes?.trim() || null, id, ctx.householdId],
       );

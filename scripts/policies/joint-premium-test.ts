@@ -65,7 +65,7 @@ async function main() {
     await test("its renewal replaces the one counted in the holder's total; it is not 'left out' of this total (round 148 #2)", async () => {
       const s = await summarisePremiums(id, ben, { covers: [cover] as never, today });
       const note = s.note ?? "";
-      assert.match(note, /The premium for Example Home Contents is S\$284\.00 a year from 1 March 2099: it replaces the one counted in Ana Reed\u2019s total\./, note);
+      assert.match(note, /The premium for Example Home Contents is S\$284 a year from 1 March 2099: it replaces the one counted in Ana Reed\u2019s total\./, note);
       assert.doesNotMatch(note, /leaves out Example Home Contents/, note);
       assert.equal(Math.round(s.annual), 0);
     });

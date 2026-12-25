@@ -15,6 +15,7 @@
  * Pure: no I/O.
  */
 import { sameSitePath } from "@/lib/auth/same-site-path";
+import { safeInviteNext } from "@/lib/auth/invite-return";
 
 /** The emailed link types this app sends. "email" covers sign-up confirmation and the magic sign-in link. */
 export type EmailLinkType = "email" | "signup" | "magiclink" | "recovery";
@@ -69,5 +70,8 @@ export function isMissingCodeVerifier(error: unknown): boolean {
  */
 export function otherBrowserDestination(next: string | null, mode: "open" | "invite" = "open"): string {
   if (next === "/update-password") return "/reset-password?error=other_browser";
-  return mode === "invite" ? "/login?error=other_browser" : "/login?notice=email_confirmed";
+  const at = mode === "invite" ? "/login?error=other_browser" : "/login?notice=email_confirmed";
+  // An invited person still goes on to join: without it they landed in a new household of their own (Test engineer, PR 1437).
+  const invited = safeInviteNext(next);
+  return invited ? `${at}&next=${encodeURIComponent(invited)}` : at;
 }

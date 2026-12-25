@@ -28,7 +28,7 @@ import { ageOn } from "@/lib/policies/life-stages";
 import { dayOf } from "@/lib/policies/policy-dates";
 import { canonicalDeathInsurer } from "@/lib/claims/death-evidence";
 import { formatMoney, normalizeCurrencyCode, statedCurrencyCode } from "@/lib/format/currency";
-import { upcomingFigure } from "@/lib/format/premium-medisave";
+import { blockMoney, upcomingFigure } from "@/lib/format/premium-medisave";
 import { loadPolicyInventory, normalizedIdentifier } from "@/lib/policies/inventory";
 import { householdCurrencyOf } from "@/lib/household/currency";
 import { HOUSEHOLD_CURRENCY_NOTE, currenciesNamed, householdCurrencyPages } from "@/lib/documents/household-currency";
@@ -1475,12 +1475,18 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
       ...partialCopyParts(missing.filter((name) => !missingPage.has(name) && missingPart.has(name)).map((name) => ({ name, ...missingPart.get(name)! })))]
       .map((part, i) => (i === 0 && !unconfirmed.length ? "The total leaves out " : "It also leaves out ") + part + "."),
   ].filter(Boolean).join(" ") || null;
+  // Every figure the note prints shares the money style of the rows above it (TE2 round 152 #2).
+  const upcoming = [...summariseRecords(upcomingRows), ...tableUpcoming];
+  const stated = new Map<string, { currency: string; monthly: number; annual: number }>();
+  for (const i of items) if (i.currencyStated) { const t = stated.get(i.currency) ?? { currency: i.currency, monthly: 0, annual: 0 }; t.monthly += i.monthly; t.annual += i.annual; stated.set(i.currency, t); }
+  const block = blockMoney({ totals: [...stated.values()], medisaveAnnual, items, oneOff, upcoming, shortPeriod, unclear });
+  const noted = (i: PremiumItem) => block(i.currencyStated ? i.currency : null)(i.amount);
   const shortNote = shortPeriod.length
-    ? "The total " + (missingNote ? "also " : "") + "leaves out " + firstFourAndMore(shortPeriod.map((i) => { const [start, end] = coverPeriod(i); return (i.product_name ?? i.insurer ?? "a policy") + " (" + (i.currencyStated ? formatMoney(i.amount, i.currency) : formatMoney(i.amount, null)) + " for " + longDate(start!) + " to " + longDate(end!) + ")"; })) +
+    ? "The total " + (missingNote ? "also " : "") + "leaves out " + firstFourAndMore(shortPeriod.map((i) => { const [start, end] = coverPeriod(i); return (i.product_name ?? i.insurer ?? "a policy") + " (" + noted(i) + " for " + longDate(start!) + " to " + longDate(end!) + ")"; })) +
       ": the record prints no payment frequency, so it may be a one-off premium and is not counted as a yearly one."
     : null;
   const unclearNote = unclear.length
-    ? "The total " + (missingNote || shortNote ? "also " : "") + "leaves out " + firstFourAndMore(unclear.map((i) => (i.product_name ?? i.insurer ?? "a policy") + " (" + (i.currencyStated ? formatMoney(i.amount, i.currency) : formatMoney(i.amount, null)) + ", \u201c" + (i.frequency ?? "").trim() + "\u201d)")) +
+    ? "The total " + (missingNote || shortNote ? "also " : "") + "leaves out " + firstFourAndMore(unclear.map((i) => (i.product_name ?? i.insurer ?? "a policy") + " (" + noted(i) + ", \u201c" + (i.frequency ?? "").trim() + "\u201d)")) +
       ": how often " + (unclear.length === 1 ? "it is" : "they are") + " paid is not plain, so " + (unclear.length === 1 ? "it is" : "they are") + " not counted as a recurring cost."
     : null;
   // A premium an employer (or school, club …) pays is not the household's cost: beside premiums of their own it is said in one
@@ -1490,14 +1496,13 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
   // employer-paid plan is its own plain line, not folded under "Premiums left out" below a headline about the other plan.
   const paidByOthers = items.length || oneOff.length || countedElsewhere.length ? tableLeftOut.filter((x) => x.why === "employer_paid") : [];
   const tableNote = tableLeftOutNote(tableLeftOut.filter((x) => !paidByOthers.includes(x)), unsaid, !!(missingNote || shortNote || unclearNote));
-  const upcoming = [...summariseRecords(upcomingRows), ...tableUpcoming];
   // Each one is said by what it is, never all by the weakest reason (TE2 round 148 #1: one renewal beside one new premium
   // lost "replaces", so the renewal read as an extra cost):
   // - the next premium of a policy counted above replaces it (TE2 round 129 #2);
   // - the next premium of a policy counted in another person's total replaces that one; it was never in this total, so
   //   it is not said to be left out of it (TE2 round 148 #2);
   // - any other starts after today.
-  const upcomingWords = (i: (typeof upcoming)[number]) => { const f = upcomingFigure(i); return { name: i.product_name ?? i.insurer ?? "a policy", at: f.figure + paidEvery(i.frequency) + " from " + longDate(startOfRecord(i)!) + f.split }; };
+  const upcomingWords = (i: (typeof upcoming)[number]) => { const f = upcomingFigure(i, block); return { name: i.product_name ?? i.insurer ?? "a policy", at: f.figure + paidEvery(i.frequency) + " from " + longDate(startOfRecord(i)!) + f.split }; };
   const { replacing, forOthers, starting } = upcomingKinds(upcoming, items, countedElsewhere.map((c) => ({ ...c, ...elsewhereAbout.get(c) })));
   // The MediSave part its notice prints stays beside the figure (TE2 round 143 #5).
   const leftOutUpcoming = [

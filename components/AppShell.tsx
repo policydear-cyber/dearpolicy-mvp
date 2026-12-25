@@ -1,12 +1,11 @@
 "use client";
 
 import { SignedOutNotice } from "@/components/signed-out-notice";
-import { NO_CONNECTION_MESSAGE, send } from "@/components/customer-fetch";
+import { signOutHere } from "@/components/sign-out";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { HouseholdCurrencyPrompt } from "@/components/household-currency-prompt";
-import { clearHouseholdDeviceMemory } from "@/components/device-memory";
 import { Icon, type IconName } from "@/components/icons";
 import PublicShell from "@/components/public/PublicShell";
 import { PlanBadge, PlanProvider } from "@/components/plan-status";
@@ -60,29 +59,24 @@ const NO_NAV_PATHS = new Set(["/household/deleted", "/privacy", "/terms"]);
  * button used to stay busy for good and the page said nothing, so someone handing a shared phone back believed they
  * had signed out (first-use walk, offline, 24 Dec). Now the page says they are still signed in, and the button works
  * again. Any answer from the server itself signs the person out, as before. */
-function SignOutButton({ onResult }: { onResult: (stillSignedIn: StillSignedIn) => void }) {
+function SignOutButton({ onResult }: { onResult: (problem: string) => void }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
+  // The button is off while it works, which drops keyboard focus to the page. It is given back only once the button is
+  // on again: a button that is off can't take focus, and a slow phone could still be showing it off at the next frame.
+  const refocus = useRef(false);
+  useEffect(() => { if (!busy && refocus.current) { refocus.current = false; button.current?.focus(); } }, [busy]);
   const signOut = async () => {
     setBusy(true);
     onResult("");
-    const response = await send("/api/auth/signout", { method: "POST" });
-    // The session cookie is the server's to clear, so the person is signed out only when the server did it. They are
-    // still signed in when the answer never came from the server (a lost connection, a page that is not ours), and
-    // when the server answered anything but "done" or "you were not signed in" (an error, too many requests, a
-    // blocked request): going on to the sign-in page then told someone on a shared computer they had signed out when
-    // they had not (Test engineer, PR 1412). Only ok and 401 (the sign-in had already ended) go on to the sign-in page.
-    const body = response.ok ? null : await response.json().catch(() => null);
-    const still: StillSignedIn = body?.noConnection === true ? "unreached" : response.ok || response.status === 401 ? "" : "failed";
-    if (still) {
+    const problem = await signOutHere();
+    if (problem) {
+      refocus.current = true;
       setBusy(false);
-      onResult(still);
-      // The button was off while it worked, which drops keyboard focus to the page: give it back once it is on again.
-      requestAnimationFrame(() => button.current?.focus());
+      onResult(problem);
       return;
     }
-    clearHouseholdDeviceMemory();
     router.push("/login");
     router.refresh();
   };
@@ -92,10 +86,6 @@ function SignOutButton({ onResult }: { onResult: (stillSignedIn: StillSignedIn) 
     </button>
   );
 }
-
-/** Why a Sign out press left the person signed in: the server was not reached, or it answered that it failed. */
-type StillSignedIn = "" | "unreached" | "failed";
-const SIGN_OUT_FAILED_MESSAGE = "Signing out didn\u2019t work. Try again in a moment.";
 
 type Theme = "light" | "dark";
 function ThemeToggle({ theme, onToggle }: { theme: Theme; onToggle: () => void }) {
@@ -180,7 +170,7 @@ export default function AppShell({ children, signedIn = true }: { children: Reac
   const moreActive = moreItems.some((item) => isActive(item.href));
   const [moreOpen, setMoreOpen] = useState(false);
   // Sign out was pressed and the server could not be reached: the person is told they are still signed in.
-  const [stillSignedIn, setStillSignedIn] = useState<StillSignedIn>("");
+  const [stillSignedIn, setStillSignedIn] = useState("");
   // It is about the press just made: it does not follow the person to another page.
   useEffect(() => { setStillSignedIn(""); }, [pathname]);
   // Each tab names its page ("Documents · DearPolicy"), so several open tabs
@@ -271,7 +261,7 @@ export default function AppShell({ children, signedIn = true }: { children: Reac
         {!signedOutPage && <SignedOutNotice path={pathname} />}
         {!signedOutPage && stillSignedIn && (
           <div className="alert error signed-out-notice" role="alert" data-testid="still-signed-in-notice">
-            <span><strong>You&rsquo;re still signed in.</strong> {stillSignedIn === "failed" ? SIGN_OUT_FAILED_MESSAGE : NO_CONNECTION_MESSAGE}</span>
+            <span><strong>You&rsquo;re still signed in.</strong> {stillSignedIn}</span>
           </div>
         )}
         {children}
