@@ -27,10 +27,13 @@ export function babyCoverOf(pages: readonly { text: string }[], today: number): 
  * the baby and of being covered: never "If you do not add your baby by ...", an older child, or a claim. Pure. */
 const BABY = /\b(?:baby|babies|newborn|new\s?-?born|new\s+(?:child|son|daughter))\b/i;
 const OF_COVER = /\b(?:cover\w*|insur\w*|polic(?:y|ies)|plan|add(?:ed|ing)?|includ\w*|enrol\w*|applications?)\b/i;
-const NOT_A_FACT = /\b(?:if|unless|until|once|should|need\s+not|not\s+(?:need\w*|have\s+to|affect\w*|chang\w*|ended|end|stop\w*|removed|excluded|declined|rejected|refused|cancel\w*)|no\s+need|claims?|card|gift|older|elder)\b/i;
+const NOT_A_FACT = /\b(?:if|unless|until|once|should|need\s+not|not\s+(?:need\w*|have\s+to|affect\w*|chang\w*|ended|end|stop\w*|removed|excluded|declined|rejected|refused|cancel\w*)|not\s+yet|do\s+not\s+forget|waiting\s+period|conditions|(?:not\s+covered|excluded)\s+for)\b|\b(?:no\s+need|claims?|card|gift|older|elder)\b/i;
 const NO_COVER = /\b(?:not|never|cannot|can\s?not|unable|no\s+longer|declin\w*|reject\w*|refus\w*|turned\s+down|ended|ends|ceased|cancel\w*|withdrawn|removed|stopped|stops|excluded|instead)\b/i;
-export function babyCoverTakenBack(pages: readonly { text: string }[]): boolean {
-  return pages.some((p) => p.text.replace(/\n(?=[ \t]*[a-z(])/g, " ").split(/\n|(?<=[.!?])\s+/).some((s) => BABY.test(s) && NO_COVER.test(s) && OF_COVER.test(s) && !NOT_A_FACT.test(s)));
+/** "Your baby's cover ends on 08/01/2027.", a day still ahead: the same news again, not a refusal. */
+const ENDS_ON = new RegExp(String.raw`\b(?:ends?|stops?)\s+(?:on|after)\s+(?:the\s+)?${PRINTED_DATE}`, "i");
+export function babyCoverTakenBack(pages: readonly { text: string }[], today: number): boolean {
+  const ahead = (s: string) => { const m = ENDS_ON.exec(s), day = m ? dayOf(m[1]) : null; return day != null && day >= today; };
+  return pages.some((p) => p.text.replace(/\n(?=[ \t]*[a-z(])/g, " ").split(/\n|(?<=[.!?])\s+/).some((s) => BABY.test(s) && NO_COVER.test(s) && OF_COVER.test(s) && !NOT_A_FACT.test(s) && !ahead(s)));
 }
 
 /** Letters that name a baby or a new child: noticesAbout reads the newest dozen, which other letters would fill. */
@@ -56,7 +59,7 @@ export async function babyCoverLettersFor(accountId: string, familyMemberId: str
       const found = babyCoverOf(d.pages, today), number = normalizedIdentifier(d.policy_number);
       if (!found || (d.day != null && d.day < born) || found.day < born || found.day - born > 183) continue;
       // A letter of the same policy printed later, or with no day to tell.
-      if (letters.some((o) => o.id !== d.id && number && normalizedIdentifier(o.policy_number) === number && maybeSameInsurer(o.insurer, d.insurer) && (o.day == null || d.day == null || o.day > d.day) && babyCoverTakenBack(o.pages))) continue;
+      if (letters.some((o) => o.id !== d.id && number && normalizedIdentifier(o.policy_number) === number && maybeSameInsurer(o.insurer, d.insurer) && (o.day == null || d.day == null || o.day > d.day) && babyCoverTakenBack(o.pages, today))) continue;
       const key = `${lapseWarningTitle(d)}|${found.sentence.toLowerCase()}`;
       if (!out.has(key)) out.set(key, { documentId: d.id, title: lapseWarningTitle(d), sentence: found.sentence, byText: found.byText, to: parent.name });
     }
