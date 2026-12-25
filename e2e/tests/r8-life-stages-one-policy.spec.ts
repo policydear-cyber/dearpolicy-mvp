@@ -107,3 +107,18 @@ test("the only cover has ended: named once, never followed by 'no end date could
   await expect(page.locator("main")).toContainText("No other policies to show for Wei Ming.");
   await expect(page.getByTestId("life-read-no-dates")).toHaveCount(0);
 });
+
+test("a letter on file says this person has died: dates stay, with no ages, timeline or stages (TE2 round 158 #4)", async ({ page }) => {
+  await page.route("**/api/**", async (route) => {
+    const p = new URL(route.request().url()).pathname;
+    if (p === "/api/household") return json(route, { activeHouseholdId: "h1", memberships: [{ householdId: "h1", role: "owner" }] });
+    if (p === "/api/policies/life-stages") return json(route, { member: { id: "m1", name: "Wei Ming" }, age: null, saidDied: true, stages: [stage(["Example Group Term", "Example Shield"])], renewalDue: [], notRenewed: [], noDates: [],
+      policies: [{ ...policy("a", "Example Group Term", "2040-01-01", "1 Jan 2040"), endAge: null }, { ...policy("b", "Example Shield", "2050-06-30", "30 Jun 2050"), endAge: null }] });
+    return json(route, {});
+  });
+  await page.goto("/life-stages?member=m1");
+  await expect(page.getByTestId("life-said-died")).toHaveText("A letter on file says Wei Ming has died, so no ages or timeline are shown.");
+  await expect(page.locator(".life-policy")).toHaveCount(2);
+  for (const h of ["Timeline", "At each stage"]) await expect(page.getByRole("heading", { name: h })).toHaveCount(0);
+  await expect(page.locator("main")).not.toContainText("date of birth");
+});

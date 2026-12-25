@@ -9,6 +9,7 @@ import { lifeStages, type LifeCover, type LifeValueRow } from "@/lib/policies/li
 import { loadAgeLimits } from "@/lib/policies/age-limit";
 import { loadPaidOnce } from "@/lib/policies/paid-once";
 import { singaporeDay } from "@/lib/benefit-table/dates";
+import { personSaidDied } from "@/lib/family/said-died";
 import { maskShownText } from "@/lib/chat/identity-numbers";
 import { personDocumentsRead } from "@/lib/policies/person-documents-read";
 import { maturityNoticesFor } from "@/lib/policies/maturity-notice";
@@ -35,7 +36,9 @@ export async function GET(request: NextRequest) {
     const today = singaporeDay(new Date());
     const paidOnce = await loadPaidOnce(ctx.householdId, loaded.policies.flatMap((p) => p.documentIds), (loaded.table?.covers ?? []).map((c) => ({
       documentId: loaded.inForceDoc?.get(c.source.documentId) ?? c.source.documentId, premium: c.premium, frequency: c.premiumFrequency }))).catch(() => undefined);
-    const stages = lifeStages({ dates: loaded.policies, covers, values, dateOfBirth: loaded.dateOfBirth, today, paidOnce,
+    // A letter on file says this person has died: no ages, timeline or stages to come (TE2 round 158 #4).
+    const saidDied = !!loaded.memberId && await personSaidDied(ctx.householdId, loaded.memberId, loaded.displayName).catch(() => false);
+    const stages = lifeStages({ dates: loaded.policies, covers, values, dateOfBirth: saidDied ? null : loaded.dateOfBirth, today, paidOnce,
       ageLimits: await loadAgeLimits(ctx.householdId, loaded.policies.flatMap((p) => p.documentIds)).catch(() => undefined), relationship: loaded.relationship });
     // A coming maturity printed only on the insurer's notice (TE2 round 143 #1): its date and its own payout lines, as
     // printed. One a policy above already matures on is not said twice.
@@ -51,7 +54,7 @@ export async function GET(request: NextRequest) {
     const reading = loaded.reading ?? 0;
     // A baby under one: the heading says the age in words, as Family does ("3 weeks old"), not "age 0" (TE2 round 150 #3).
     const babyAge = stages.age === 0 ? ageWords(loaded.dateOfBirth ? String(loaded.dateOfBirth).slice(0, 10) : null, new Date(today * 86_400_000).toISOString().slice(0, 10)) : null;
-    return NextResponse.json(maskShownText({ member: loaded.memberId ? { id: loaded.memberId, name: loaded.name } : null, maturing, ...(babyAge ? { babyAge } : {}), ...stages, onFile, reading }));
+    return NextResponse.json(maskShownText({ member: loaded.memberId ? { id: loaded.memberId, name: loaded.name } : null, maturing, ...(babyAge ? { babyAge } : {}), ...(saidDied ? { saidDied } : {}), ...stages, onFile, reading }));
   } catch (error) {
     const response = routeErrorResponse(error);
     if (response.status === 500) return NextResponse.json({ error: "Life stages are unavailable" }, { status: 500 });

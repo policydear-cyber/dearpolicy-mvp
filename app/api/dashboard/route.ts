@@ -34,6 +34,7 @@ import { unclaimedForHome } from "@/lib/home/unclaimed-here";
 import { lapseNoticesFor } from "@/lib/policies/lapse-notice";
 import { lapseWarningTitle, lapseWarningsFor } from "@/lib/policies/lapse-warning";
 import { letterAsksFor } from "@/lib/policies/letter-asks";
+import { personSaidDied } from "@/lib/family/said-died";
 import { namedWaitingFor } from "@/lib/home/named-waiting";
 import { familyMembersForAccount } from "@/lib/policies/linking";
 import { GAP_SPLIT_SQL, NOT_COVERED_SQL, REINSTATED_SQL, gapTileNote, type GapDocument } from "@/lib/coverage/reinstatement-gap";
@@ -345,6 +346,8 @@ export async function GET(request:NextRequest){
   const lapseWarnings=(await lapseWarningsFor(accountId,active.id,today).catch(()=>[])).map(w=>({documentId:w.id,policyNumber:w.policy_number,productName:lapseWarningTitle(w),insurer:w.insurer,lapsesOn:w.lapsesOn,sentence:w.sentence}));
   // An insurer's letter asking for papers by a printed date still ahead, in its own words (TE2 round 158 #1).
   const letterAsks=await letterAsksFor(accountId,active.id,today).catch(()=>[]);
+  // A letter on file says this person has died: Home lists no gaps for them (TE2 round 158 #4).
+  const saidDied=await personSaidDied(accountId,active.id,active.display_name).catch(()=>false);
   // The whole note, with "so cover in them may be missing here" (design review 2: the short form dropped it).
   // Home lists each never-read upload under "Needs your attention" (components/home-attention.tsx), below this note.
   const notReadNote=notFullyReadNote(notRead,active.display_name,false,true);
@@ -379,7 +382,7 @@ export async function GET(request:NextRequest){
   const uploadsBroken=unreadIds.length>0&&unreadIds.every((id)=>householdUnread!.brokenIds?.includes(id)===true);
 
   // ID numbers in document names and notes are masked as chat masks them; ids are left as stored.
-  return NextResponse.json(maskShownText({family:familyResult.rows,activeMember:active,coverages:categories,reading,premiums,reminders,notFullyRead:notReadNote,personNotRead:{count:notRead.count,failed:notRead.neverRead??0,locked:notRead.locked??0},uploadsNotRead,uploadsBroken,gapsPending:notRead.coverUnknown>0,lapseNotices,lapseWarnings,letterAsks,unclaimed:unclaimed.rows,unownedLocked,namedWaiting,empty,quality:{needsReview:Number(q.needs_review),referenceDocs:Number(q.reference_docs),personalDocs:Number(q.personal_docs)}}));
+  return NextResponse.json(maskShownText({family:familyResult.rows,activeMember:active,coverages:categories,reading,premiums,reminders,notFullyRead:notReadNote,personNotRead:{count:notRead.count,failed:notRead.neverRead??0,locked:notRead.locked??0},uploadsNotRead,uploadsBroken,gapsPending:notRead.coverUnknown>0,lapseNotices,lapseWarnings,letterAsks,...(saidDied?{saidDied}:{}),unclaimed:unclaimed.rows,unownedLocked,namedWaiting,empty,quality:{needsReview:Number(q.needs_review),referenceDocs:Number(q.reference_docs),personalDocs:Number(q.personal_docs)}}));
  }catch(error){
   const authResponse=routeErrorResponse(error);
   if(authResponse.status===500)return NextResponse.json({error:"Dashboard error"},{status:500});

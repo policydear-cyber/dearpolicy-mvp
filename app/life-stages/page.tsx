@@ -22,7 +22,7 @@ import { datedCoverWords, timelineHow, timelineWorthDrawing } from "@/lib/polici
  * one. Nothing is added up or worked out. Members may view it. */
 /** A coming maturity printed only on the insurer's notice (lib/policies/maturity-notice.ts): its date and its own payout lines. */
 type Maturing = { name: string | null; insurer: string | null; on: string; onText: string; payout: string[] };
-type Payload = LifeStages & { member: { id: string; name: string | null } | null; maturing?: Maturing[]; babyAge?: string; onFile?: number; reading?: number; error?: string };
+type Payload = LifeStages & { member: { id: string; name: string | null } | null; maturing?: Maturing[]; babyAge?: string; onFile?: number; reading?: number; saidDied?: boolean; error?: string };
 
 const DAY = 86_400_000;
 const dayMs = (iso: string) => Date.parse(`${iso}T00:00:00Z`);
@@ -92,7 +92,8 @@ function Body({ data }: { data: Payload }) {
     {/* The insurer's own page says it ended or matured (TE2 round 107 #2). */}
     {(data.ended ?? []).map((e) => <p key={e.name} className="muted" data-testid="life-ended">{e.personEnd ? personEndNotShown(e.name, e.personEnd) : <>Not shown: {e.name}, which the insurer&rsquo;s letter says {endedWords(e.kind ?? (e.matured ? "matured" : "ended"))}.</>}</p>)}
     {!!endedNames.length && <p className="muted">Not shown: {listOfNames(endedNames)}, which the household said {endedNames.length === 1 ? "has" : "have"} ended.</p>}
-    {data.age == null && !!policies.length && <p className="muted">Add {data.member!.name ? `${data.member!.name}’s` : "a"} date of birth in <Link href="/family">Family</Link> to see ages here.</p>}
+    {data.saidDied && !!policies.length && <p className="muted" data-testid="life-said-died">A letter on file says {data.member!.name ?? "this person"} has died, so no ages or timeline are shown.</p>}
+    {data.age == null && !data.saidDied && !!policies.length && <p className="muted">Add {data.member!.name ? `${data.member!.name}’s` : "a"} date of birth in <Link href="/family">Family</Link> to see ages here.</p>}
     {/* Several fold to one line, their names open on a tap (DC 15 Dec: "UI still looks very cluttered"); one stays a line. */}
     {/* With nothing else to show, the empty card below names them once (TE2 round 61 #5). */}
     {!!policies.length && noDates.length === 1 && <p className="muted">No end, premium or maturity date was found in {listOfNames(noDates)}, so it isn’t shown below.{missingPages}</p>}
@@ -110,14 +111,14 @@ function Body({ data }: { data: Payload }) {
     </section>}
     {!policies.length ? maturing.length ? null : <section className="section"><div className="empty-card">{noDates.length ? <>No end, premium or maturity date was found in {listOfNames(noDates)}.{missingPages}</> : data.reading ? <span data-testid="life-still-reading">{namedAbove ? moreBeingReadLine(data.member!.name ?? "this person", data.reading) : readingDatesLine(data.member!.name ?? "This person", data.reading)}</span> : namedAbove ? <>No other policies to show for {data.member!.name ?? "this person"}.</> : data.onFile ? <span data-testid="life-read-no-dates">{readButNoDatesLine(data.member!.name ?? "This person", data.onFile)}</span> : unread ? <UnreadUploadsLine count={unread} member={role === "member"}/> : role === null || unread === undefined ? <>No policies on file for {data.member!.name ?? "this person"} yet.</> : role === "member" ? <>No policies on file for {data.member!.name ?? "this person"} yet. The household owner can upload a policy schedule, and its dates show here.</> : <>No policies on file for {data.member!.name ?? "this person"} yet. <Link href="/policies">Upload a policy schedule</Link> to see its dates here.</>}</div></section> : <>
       {/* Bars that all end within two years are slivers on a ten-year scale; the cards below give each date (TE2 round 81 #2). */}
-      {(!anyDate || timelineWorthDrawing(policies, Date.now())) && <section className="section life-section" aria-labelledby="life-timeline-title">
+      {!data.saidDied && (!anyDate || timelineWorthDrawing(policies, Date.now())) && <section className="section life-section" aria-labelledby="life-timeline-title">
         <h2 id="life-timeline-title">Timeline</h2>
         {anyDate ? <Timeline policies={policies} age={data.age} /> : <p className="muted">None of these policies prints an end, premium end or maturity date yet.</p>}
       </section>}
       {/* One policy: its card below says when its cover ends, when premiums stop and when it matures; a table of stages
           would only repeat that as "None" and "No change printed" (new-household score round 3, 15 Dec). */}
       {/* A plan printed for a year or less at a time is renewed or not each period: its end is no stage of life (TE2 round 62 #2). */}
-      {policies.length - periodOnly.length > 1 && <section className="section life-section" aria-labelledby="life-stages-title">
+      {!data.saidDied && policies.length - periodOnly.length > 1 && <section className="section life-section" aria-labelledby="life-stages-title">
         <h2 id="life-stages-title">At each stage</h2>
         <div className="life-table-wrap"><table className="life-table">
           {/* A Premiums column with no premium end printed in any stage only repeats "None" (TE2 round 48 #7). */}
