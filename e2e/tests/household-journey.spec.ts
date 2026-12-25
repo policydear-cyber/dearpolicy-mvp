@@ -243,7 +243,9 @@ test.describe.serial("synthetic household journey", () => {
     const childCard = page.locator(".profile-card").filter({ has: page.locator(`input[value="${child}"]`) });
     await childCard.getByRole("button", { name: "Delete" }).click();
     await childCard.getByRole("button", { name: "Confirm delete" }).click();
-    await expect(page.locator(".profile-add-panel .upload-status")).toContainText(`Removed ${child}`);
+    // Said above the family cards, where the person is looking (it used to show in the Add panel further down).
+    await expect(page.getByTestId("family-list-status")).toContainText(`Removed ${child}`);
+    await expect(page.getByTestId("family-list-status")).toBeInViewport();
     const familyAfter = (await api<{ family: { id: string }[] }>(page, "/api/family")).body.family ?? [];
     expect(familyAfter.map((f) => f.id)).not.toContain(ids[child]);
     // Deleted data is gone from the policy list the chat and claims read from.
