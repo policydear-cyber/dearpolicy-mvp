@@ -36,12 +36,16 @@ async function main() {
     ["Cash payout: S$5,000 on 01/09/2030", 6000, null],
     ["Cash payout: S$5,000 as at 01/09/2030", 5000, null],
     ["Cash payout: S$5,000 on 31/02/2030", 5000, null],
+    ["Guaranteed survival benefit due on 01/09/2030: S$5,000", 5000, "on 1 September 2030"],
+    ["Second education payout: S$5,000 payable on 01/09/2030", 5000, "on 1 September 2030"],
+    ...["Death benefit ends on", "Death benefit expires on", "Sum assured increased on", "Cover reduced on", "Benefit added on", "Benefit effective on", "Critical illness benefit from policy issued on", "Bonus declared on",
+      "Total sum insured on", "Death cover on", "Death benefit on", "Benefit on", "Monthly income first paid on", "Benefit first payable on", "Cash payout first paid on", "Maturity benefit ends on", "Yearly cash payout on"].map((l) => [`${l} 01/09/2030: S$5,000`, 5000, null] as const),
   ] as const) await test(`${line} (${amount}): ${want}`, () => assert.equal(paidOn(line, amount), want));
   await test("a day the row already says is not said twice", () => assert.equal(paidOn("Cash payout: S$5,000 on 01/09/2030", 5000, ["on 01/09/2030"]), null));
   for (const [code, want] of [["SGD", "S$1,500"], ["USD", "US$1,500"], ["HKD", "HK$1,500"], ["AUD", "A$1,500"], ["MYR", "MYR 1,500"], ["EUR", "EUR 1,500"], [null, "$1,500"]] as const)
     await test(`${code} is written ${want}`, () => assert.equal(money(1500, code), want));
 
-  const mark = (policy_id: string, page_number: number, text: string, policy_number: string | null = "HW-10-55221") => ({ policy_id, policy_number, page_number, text });
+  const mark = (policy_id: string, page_number: number, text: string, policy_number: string | null = "HW-10-55221", insurer: string | null = null, person: string | null = null) => ({ policy_id, policy_number, page_number, text, insurer, person });
   const ONE = "Only page 1 of 4 is on file. The rest may print more cover or conditions.";
   for (const [name, marks, want] of [
     ["one page of four", [mark("a", 1, "Page 1 of 4")], ONE],
@@ -49,6 +53,9 @@ async function main() {
     ["no count printed", [mark("a", 1, "")], undefined],
     ["the rest is another file", [mark("a", 1, "Page 1 of 2"), mark("b", 1, "Page 2 of 2", "HW 10 55221")], undefined],
     ["some of the rest is another file", [mark("a", 1, "Page 1 of 4"), mark("b", 1, "Page 2 of 4")], "Only pages 1 and 2 of 4 are on file. The rest may print more cover or conditions."],
+    ["the whole of it is another file", [mark("a", 1, "Page 1 of 2"), mark("b", 1, "Page 1 of 2"), mark("b", 2, "Page 2 of 2")], undefined],
+    ["the other file is another insurer's", [mark("a", 1, "Page 1 of 4", "HW-10-55221", "Example Life Co"), mark("b", 1, "Page 2 of 4", "HW-10-55221", "Sample General")], ONE],
+    ["the other file is another person's", [mark("a", 1, "Page 1 of 4", "HW-10-55221", null, "p1"), mark("b", 1, "Page 2 of 4", "HW-10-55221", null, "p2")], ONE],
     ["the other file is of another policy", [mark("a", 1, "Page 1 of 4"), mark("b", 1, "Page 2 of 4", "ZZ-10-99999")], ONE],
     ["the other file has no number", [mark("a", 1, "Page 1 of 4", null), mark("b", 1, "Page 2 of 4", null)], ONE],
   ] as const) await test(name, () => assert.equal(shortDocuments(["a"], [...marks]).get("a"), want));
@@ -62,7 +69,7 @@ async function main() {
     const { PROMPT_VERSION } = await import("@/lib/benefit-table/service");
     const LINES = [["Death benefit", 60000, ""], ["Cash payout", 5000, " on 01/09/2030"], ["Maturity benefit", 45000, " on 01/09/2034"]] as const;
     const quotes = LINES.map(([name, sum, when]) => `${name}: S$${sum.toLocaleString("en-SG")}${when}`);
-    const coverage = async (foot: string, rest: { text: string; number?: string }[] = []) => {
+    const coverage = async (foot: string, rest: { text: string; number?: string; role?: string }[] = []) => {
       const id = randomUUID(), user = randomUUID();
       Object.assign(process.env, { DEV_AUTH_ENABLED: "1", DEARPOLICY_BENEFIT_TABLE: "1", DEARPOLICY_ALPHA_ACCOUNTS: id, DEV_ACCOUNT_ID: user });
       await query("INSERT INTO accounts(id,name) VALUES($1,'Test household payout day')", [id]);
@@ -82,7 +89,7 @@ async function main() {
         benefits: LINES.map(([benefit, value], i) => ({ section: null, column: null, benefit, pays: "amount", value, period: null, basis: null, asOf: null, percentOf: null, baseAmount: null, baseQuote: null, cap: null, capQuote: null, fromDay: null, maxDays: null, conditions: [], page: 1, quote: quotes[i] })) };
       await query("INSERT INTO benefit_readings(policy_id,account_id,reading,model,prompt_version,read_at) VALUES($1,$2,$3::jsonb,'test',$4,now())", [pid, id, JSON.stringify({ document: reading, pages: [] }), PROMPT_VERSION]);
       await query("INSERT INTO benefit_links(account_id,section_key,cover_key,why,chosen_by) VALUES($1,$2,'kite study saver|death|','made up','household')", [id, `${pid}||`]);
-      for (const r of rest) await doc("other", r.number ?? "KS 40 19944", r.text);
+      for (const r of rest) await doc(r.role ?? "other", r.number ?? "KS 40 19944", r.text);
       const data = await (await GET(new NextRequest("http://localhost/api/benefit-table"))).json() as BenefitTableData;
       return renderToStaticMarkup(createElement(BenefitTableCoverage, { data })).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
     };
@@ -96,6 +103,8 @@ async function main() {
     await test("a schedule with pages missing says so once", async () => { const shown = await coverage("Page 1 of 4"); assert.equal(shown.split(ONE).length, 2, shown); });
     await test("the missing page on file as another upload counts; another policy's does not", async () => {
       assert.doesNotMatch(await coverage("Page 1 of 2", [{ text: "Riders\nPage 2 of 2" }]), /The rest may print/);
+      assert.doesNotMatch(await coverage("Page 1 of 2", [{ text: "Policy Schedule\nPage 1 of 2\nRiders\nPage 2 of 2" }]), /The rest may print/);
+      for (const role of ["annual_statement", "insurer_letter"]) assert.match(await coverage("Page 1 of 2", [{ text: "Annual statement\nPage 2 of 2", role }]), /Only page 1 of 2 is on file\./, role);
       assert.match(await coverage("Page 1 of 2", [{ text: "Riders\nPage 2 of 2", number: "ZZ-10-55555" }]), /Only page 1 of 2 is on file\./);
     });
   }
