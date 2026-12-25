@@ -173,7 +173,7 @@ for (const note of ["GST of 9% is included in the premium.", "You pay a co-payme
   test(`a bare sum, still, with this on the next page: ${note}`, () => shown(ask([...page("Benefit\tAmount", SUM_ROW), PAGE_BREAK, "Notes to the schedule", note], SUM_ROW, "S$5,000"), "S$5,000"));
 
 // The same number given a unit elsewhere in the document: the bare figure may be that.
-for (const [row, note] of [["Deductible\t20", "The deductible is 20% of each claim."], ["Excess\t14", "The excess is 14 consecutive days."], ["Hospital cash per day\t90", "Hospital cash is paid for up to 90 days."], ["Consultation fee\t40", "Consultations are covered for up to 40 visits."]] as const) {
+for (const [row, note] of [["Deductible\t20", "The deductible is 20% of each claim."], ["Excess\t14", "The excess is 14 consecutive days."], ["Consultation fee\t40", "Consultations are covered for up to 40 visits."]] as const) {
   const amount = `S$${row.split("\t")[1]}`;
   test(`${row.replace("\t", " | ")}, not with "${note}" on the same page`, () => hidden(ask([...page("Benefit\tAmount", row), note], row, amount)));
   test(`${row.replace("\t", " | ")}, nor on the next one`, () => hidden(ask([...page("Benefit\tAmount", row), PAGE_BREAK, note], row, amount)));
@@ -207,6 +207,13 @@ for (const [row, note] of [["Hospital cash per day\t90", "Pre-hospital treatment
 for (const line of ["Max days\t90", "Maximum visits\t20", "Visits per year\t20", "Maximum days per year\t120"]) test(`a sum is still a sum beside its neighbour ${line.replace("\t", " | ")}`, () => shown(ask(page("Benefit\tAmount", SUM_ROW, line), SUM_ROW, "S$5,000"), "S$5,000"));
 
 for (const line of ["Time excess\t7 days", "Limit\t3 x monthly salary", "Rate\t2.50 per 1,000"]) test(`a sum is still a sum beside a row about itself: ${line.replace("\t", " | ")}`, () => shown(ask(page("Benefit\tAmount", SUM_ROW, line), SUM_ROW, "S$5,000"), "S$5,000"));
+
+// A sum by the day stays one where a sentence says how many days it is paid for; "within 30 days" is never a size.
+for (const [row, note] of [["Hospital cash per day\t90", "Hospital cash is paid for up to 90 days."], ["Daily hospital benefit\t120", "Daily hospital benefit is paid for 120 days."], ["Consultation fee\t30", "Consultation claims must be made within 30 days."], ["Excess\t30", "The excess must be paid within 30 days."], ["Deductible\t12", "The deductible is waived after 12 months without a claim."]] as const) {
+  const amount = `S$${row.split("\t")[1]}`;
+  test(`${row.replace("\t", " | ")}, still, with "${note}"`, () => shown(ask([...page("Benefit\tAmount", row), note], row, amount), amount));
+}
+test("a sum by the day is not one beside its own percentage", () => hidden(ask([...page("Benefit\tAmount", "Hospital cash per day\t90"), "Hospital cash is 90% of the ward charge."], "Hospital cash per day\t90", "S$90")));
 
 for (const f of failures) console.error(`FAIL ${f}`);
 console.log(`label-head-count: ${passed} passed, ${failures.length} failed`);

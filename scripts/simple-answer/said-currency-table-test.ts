@@ -118,8 +118,9 @@ test("N29 the words in another document do not head this one's table", () =>
   hidden(ask("Mira Castell", [J, "Benefit\tAmount", "Death benefit\t120,000", "Yearly premium\tS$640.00"], "Death benefit\t120,000", "S$120,000", null, { otherDocument: [J, H, "Benefit\tAmount", "Funeral expenses\t3,500"] })));
 test("N30 a sum beside a second figure under headings that are not plans (no rate, unit or count word anywhere)", () =>
   hidden(under(H, "Cover\tSum assured\tYearly premium", "Term life\t300,000.00\t1,012.00", "S$300,000")));
-test("N31 the words in a cell of the heading row, one value column", () =>
-  hidden(ask("Mira Castell", [J, "Benefit\tAmounts in SGD", "Funeral expenses\t3,500", "Death benefit\t120,000"], "Death benefit\t120,000", "S$120,000")));
+// Left out until the figure's own column was read: the heading prints SGD over this very figure.
+test("P31 the words in a cell of the heading row are that column's", () =>
+  shown(ask("Mira Castell", [J, "Benefit\tAmounts in SGD", "Funeral expenses\t3,500", "Death benefit\t120,000"], "Death benefit\t120,000", "S$120,000"), "S$120,000"));
 test("N32 \"Plan 250 | Plan 500\" may be figures, not plan names: a row under them is not priced by column", () =>
   hidden(under(H, "Benefit\tPlan 250\tPlan 500", "Death\t100,000\t250,000", "S$250,000")));
 test("N33 a title after the table's rows ends it, with nothing else on the next table to stop it", () =>

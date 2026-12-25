@@ -336,6 +336,9 @@ export default function PoliciesPage() {
     }
   }
   const [loaded, setLoaded] = useState(false);
+  /** The list could not be read. It used to read "No documents yet. Upload…" to a household with documents on file, and
+   * a dropped connection left "Loading" up for good (failed-answers walk, 25 Dec). */
+  const [loadFailed, setLoadFailed] = useState(false);
   // Arriving from Family with ?person=, the filtered list is what they came for, so it is brought into view.
   useEffect(() => { if (loaded && personId) document.querySelector("[data-testid=person-filter]")?.scrollIntoView({ block: "start" }); }, [loaded, personId]);
   // "Open in Documents" from a chat source lands here with #doc-<id>: once the
@@ -374,9 +377,11 @@ export default function PoliciesPage() {
   async function refresh(polling = false): Promise<boolean> {
     const [f, p] = await Promise.all([
       fetch("/api/family", { cache: "no-store" }).then(async (r) => r.ok ? r.json() : null).catch(() => null) as Promise<{ family?: Member[] } | null>,
-      fetch("/api/policies", { cache: "no-store" }).then((r) => r.json()).catch((err) => { if (!polling) throw err; return null; }),
+      fetch("/api/policies", { cache: "no-store" }).then(async (r) => r.ok ? r.json() : null).catch(() => null),
     ]);
-    if (polling && !Array.isArray(p?.policies)) return false;
+    // What is on screen stays: an answer that is not the list says nothing about what is on file.
+    if (!Array.isArray(p?.policies)) { if (!polling) setLoadFailed(true); return false; }
+    setLoadFailed(false);
     // What each document was found to pay for. A household on the benefit table: from its table rows (documentTableKinds),
     // never from its Coverage rows, which stopped updating; the table not loaded (an error, offline): no Found line.
     // Otherwise from the Coverage rows; what only a plan type suggests is never shown as cover.
@@ -393,9 +398,9 @@ export default function PoliciesPage() {
       if (l) setBenefitReading(Object.fromEntries((l.reading?.documents ?? []).map((d) => [d.policyId, d])));
       if (t && l) setFound(documentFoundLabels(l.rows ?? []));
     }).catch(() => undefined);
-    setFamily(f?.family ?? []);
-    setFamilyKnown(!!f && Array.isArray(f.family));
-    setPolicies(p.policies ?? []);
+    // The same for the people: one failed check must not empty the "Who is this for?" list.
+    if (Array.isArray(f?.family)) { setFamily(f.family); setFamilyKnown(true); }
+    setPolicies(p.policies);
     setEarlier(Array.isArray(p.earlier) ? p.earlier : []);
     setPlanChoice(p.planChoice !== false);
     setLoaded(true);
@@ -640,6 +645,8 @@ export default function PoliciesPage() {
       if (!response.ok) throw new Error(payload.error || "Could not delete document");
       // A document deleted while it was being read was not set aside as a copy: it is no longer counted as one.
       wasActive.current.delete(policy.id);
+      // Taken off the list here too, so it is gone even if the list can't be read again just now.
+      setPolicies((list) => list.filter((p) => p.id !== policy.id));
       setLibraryNotice(`Deleted ${label}. It is no longer used in answers, and Home has been updated.`);
       await refresh();
       if (plan.status?.upgrade) plan.refresh();
@@ -888,7 +895,7 @@ export default function PoliciesPage() {
       foldedNow.current = new Set(rest.map((p) => p.id));
       // A card the household acted on inside the fold that now asks something (Read again, a plan to choose) moves out of it: say where it went.
       for (const id of leftTheFold(first, (p) => p.id, (id) => cardPlace.current.get(id))) { cardPlace.current.set(id, "first"); movedCard.current = id; }
-      return <>{first.map(card)}{rest.length > 0 && <details className="documents-more" data-testid="documents-more"><summary>{rest.length === 1 ? "1 more document" : `${rest.length} more documents`}</summary><div className="document-list rows">{rest.map(card)}</div></details>}</>; })()}{!shown.length && <div className="empty-card">{!loaded ? "Loading your documents…" : policies.length ? "No documents in this view." : !canManage || (familyKnown && !family.length) ? "No documents yet." : "No documents yet. Upload a policy schedule, certificate, renewal notice or benefits booklet above, and DearPolicy reads it for you."}</div>}</div>
+      return <>{first.map(card)}{rest.length > 0 && <details className="documents-more" data-testid="documents-more"><summary>{rest.length === 1 ? "1 more document" : `${rest.length} more documents`}</summary><div className="document-list rows">{rest.map(card)}</div></details>}</>; })()}{loadFailed && <div className="alert error" role="alert" data-testid="documents-load-failed"><strong>{loaded ? "This list may be out of date." : "Your documents couldn\u2019t be loaded."}</strong><span> {loaded ? "DearPolicy couldn\u2019t check it just now." : "They are safe."} Refresh the page in a moment.</span></div>}{!shown.length && !(loadFailed && !loaded) && <div className="empty-card">{!loaded ? "Loading your documents…" : policies.length ? "No documents in this view." : !canManage || (familyKnown && !family.length) ? "No documents yet." : "No documents yet. Upload a policy schedule, certificate, renewal notice or benefits booklet above, and DearPolicy reads it for you."}</div>}</div>
       {loaded && earlier.length > 0 && <EarlierSchedules items={earlier}/>}
       {/* After the list: the folders load a few seconds after the page and grow, so above the list they pushed the pills and every row down (Live tester, 26 Nov: layout shift 0.89 on Documents). */}
       {loaded && familyKnown && family.length > 0 && <PolicyFolders documents={policies} family={family} name={documentName} onLibraryChanged={async () => { await refresh(); }} onFolders={onFolders}/>}

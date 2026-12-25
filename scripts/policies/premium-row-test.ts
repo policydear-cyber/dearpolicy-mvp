@@ -172,7 +172,6 @@ test("one person's block writes money one way (TE2 round 149 #2)", () => {
   assert.equal(won("KRW")(12006), "₩12,006");
 });
 
-if (failures.length) { console.error(failures.join("\n")); process.exit(1); }
 test("Payment records amounts in one currency share one money style; another currency keeps its own (Critic on #1321)", () => {
   const shown = recordAmountsShown([
     { id: "a", amount: "1450", currency: "SGD" }, { id: "b", amount: "120.83", currency: "SGD" },
@@ -180,9 +179,16 @@ test("Payment records amounts in one currency share one money style; another cur
   ]);
   assert.equal(shown.get("a"), "S$1,450.00"); assert.equal(shown.get("b"), "S$120.83");
   assert.equal(shown.get("c"), "US$2,000"); assert.equal(shown.get("d"), "US$600");
+  // A block above that shows cents gives the records cents too, in that currency alone (TE2 round 168 #5).
+  const block = (monthly: number, annual: number, currency = "SGD") => ({ totals: [], items: [{ monthly, annual, currency }] });
+  const two = [{ id: "a", amount: 41, currency: "SGD" }, { id: "b", amount: 1410, currency: "SGD" }, { id: "c", amount: 2000, currency: "USD" }];
+  assert.deepEqual([...recordAmountsShown(two, [block(41, 492), block(117.5, 1410)]).values()], ["S$41.00", "S$1,410.00", "US$2,000"]);
+  assert.deepEqual([...recordAmountsShown(two, [block(41, 492), block(10.5, 126, "USD")]).values()], ["S$41", "S$1,410", "US$2,000.00"]);
+  assert.deepEqual([...recordAmountsShown(two).values()], ["S$41", "S$1,410", "US$2,000"]);
   const page = readFileSync("app/records/page.tsx", "utf8");
-  assert.match(page, /recordAmountsShown\(\(records \?\? \[\]\)\.map\(\(r\) => \(\{ id: r\.id, amount: r\.amount, currency: shownCurrency\.get\(r\.id\) \?\? r\.currency \}\)\)\)/);
+  assert.match(page, /recordAmountsShown\(\(records \?\? \[\]\)\.map\(\(r\) => \(\{ id: r\.id, amount: r\.amount, currency: shownCurrency\.get\(r\.id\) \?\? r\.currency \}\)\), \(people \?\? \[\]\)\.map\(\(person\) => person\.premiums\)\)/);
   assert.match(page, /<div className="payment-amount"><strong>\{recordAmounts\.get\(r\.id\)\}<\/strong>/);
 });
 
+if (failures.length) { console.error(failures.join("\n")); process.exit(1); }
 console.log(`premium row: ${passed} passed`);
