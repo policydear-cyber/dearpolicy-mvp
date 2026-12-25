@@ -45,5 +45,11 @@ T("N4b an emergency contact, adviser or beneficiary is not who the paper names; 
 T("N5 it says who the paper names, and proves no figure (TE #561)", () => {
   assert.equal(personPrinted(HEAD + "Surname: Lim\nGiven name: Ada" + TAIL, "Ada Lim"), false);
 });
+T("N4c the insured under a numbered heading, or after the adviser's block, is still named (Critic)", () => {
+  const FIELDS = "\nSurname: Lim\nGiven name: Ada", names = (h: string) => stackedNames("Harbour Travel\n" + h + FIELDS);
+  for (const h of ["Your adviser\nBen Tan\nInsured person 1", "Emergency contact\nDev Rao\nTraveller 2", "Your agent\nBen Tan\nPerson covered", "Your agent\nBen Tan\nSpouse", "Your agent\nBen Tan\nMain life", "Your agent\nBen Tan\nSection B: Insured person", "Your agent\nBen Tan\nDetails of dependants", "Policyholder / payer", "Policy owner (payer)", "Call your agent with any question.", "Insured person\nPlease ask your adviser for help."]) assert.deepEqual(names(h), ["ada lim"], h);
+  for (const h of ["Emergency contact 1", "Beneficiary 2", "Section C: Beneficiary", "Beneficiaries of the insured", "Insured person's emergency contact", "Payer", "Emergency contact\nRelationship: Husband", "Emergency contact\nRelationship\nSpouse"]) assert.deepEqual(names(h), [], h);
+  assert.deepEqual(stackedNames("Your adviser\nBen Tan\nInsured's surname: Lim\nInsured's given name: Ada"), ["ada lim"]);
+});
 console.log(`name in two fields: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

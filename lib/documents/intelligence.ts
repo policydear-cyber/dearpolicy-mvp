@@ -134,13 +134,20 @@ export function formNames(text: string): string[] {
 
 /** Whose name a field is ("Proposer's surname"): two fields with different owners are two people's, never one name (Critic). */
 const nameOwner = (label: string) => new RegExp(`^${NAME_OF}`).exec(label)?.[0].replace(/['\u2019]s? *$| *$/, "") ?? "";
+/** The words of a heading, or null for a field with its value, a table's row, or a sentence ("Call your agent with any
+ * question."). Its own number says nothing: "Insured person 1", "Section B: Traveller 2", "Beneficiary 2" (Critic). */
+const headingWords = (line: string) => {
+  const h = line.replace(/^(?:(?:section|part) [a-z\d]{1,3}\s*[:.)\u2013-]?|\d{1,2}[.)])\s*/, "").replace(/\s*(?:no\.? ?|#)?\d{1,2}\s*:?$/, "");
+  return h.split(" ").length > 8 || /:\s*\S|\t| {2,}|\d|[.?!]$/.test(h) || /^(?:please|call|contact (?:us|your)|ask|speak|if|for)\b/.test(h) ? null : h;
+};
 /** A field that doesn't say whose it is goes with the one beside it. */
 const sameOwner = (owners: string[]) => new Set(owners.filter(Boolean)).size <= 1;
 /** A block headed as somebody the policy does not cover says nothing about who it is for. A heading only: "Broker: Cedar
  * Partners" is a field of its own. */
-const OTHER_ROLE_HEADING = /\b(?:emergency contact|contact person|next of kin|agent|advis[eo]r|broker|intermediary|beneficiar(?:y|ies)|nominees?|trustees?|guardian|witness|doctor|physician|employer|payers?|payors?|representative|prepared by|signed by)\b/;
+const OTHER_ROLE_HEADING = /\b(?:emergency contact|contact person|next of kin|agent|advis[eo]r|broker|intermediary|beneficiar(?:y|ies)|nominees?|trustees?|guardian|witness|doctor|physician|employer|representative|prepared by|signed by)\b/;
 
-const INSURED_HEADING = /\b(?:insured|assured|travell?ers?|applicants?|proposers?|policy ?holders?|members?|about you|your details|personal (?:details|particulars|information))\b/;
+const PAYER_HEADING = /\b(?:payers?|payors?)\b/;
+const INSURED_HEADING = /\b(?:policy owners?|(?:persons?|people|lives|family members?) covered|main (?:life|person)|spouse|child(?:ren)?|dependants?|dependents?|insured|assured|travell?ers?|applicants?|proposers?|policy ?holders?|members?|about you|your details|personal (?:details|particulars|information))\b/;
 /** A family name and a given name printed as two fields one under the other ("Surname: Lim" over "Given name: Ada", either way
  * round, a title, a middle name, a birth date or an ID between them): the person, and their cover, was dropped as "not printed". The fields must be
  * whole lines and stand together. A run of them counts only when it splits evenly into pairs, each a family and a given name
@@ -153,7 +160,7 @@ export function stackedNames(text: string): string[] {
   const close = () => {
     const parts = run.filter((f) => f.kind !== "between" && f.kind !== "middle");
     if (parts.length >= 2 && parts.length % 2 === 0 && parts.every((f, i) => f.kind === parts[i % 2].kind && !!f.value) && parts[0].kind !== parts[1].kind
-      && !someoneElse && parts.every((f, i) => sameOwner([f.owner, parts[i - (i % 2)].owner]))) {
+      && (!someoneElse || parts.some((f) => f.owner)) && parts.every((f, i) => sameOwner([f.owner, parts[i - (i % 2)].owner]))) {
       for (let i = 0; i < parts.length; i += 2) {
         const [a, b] = [parts[i], parts[i + 1]], given = a.kind === "given" ? a : b, family = a.kind === "given" ? b : a;
         const middle = (parts.length === 2 ? run : run.slice(run.indexOf(a), run.indexOf(b))).find((f) => f.kind === "middle")?.value;
@@ -172,7 +179,9 @@ export function stackedNames(text: string): string[] {
       close();
       // The block's heading holds until another names the insured ("Emergency contact", "Relationship: Husband", then the
       // fields; Test engineer).
-      if (!kind && lines[i].split(" ").length <= 8 && !/:\s*\S|\t| {2,}|\d/.test(lines[i])) someoneElse = OTHER_ROLE_HEADING.test(lines[i]) || (someoneElse && !INSURED_HEADING.test(lines[i]));
+      const h = kind || /^relationship\b[^:]*:?$/.test(lines[i - 1] ?? "") ? null : headingWords(lines[i]);
+      // "Policyholder / payer" is the policy's own person; "Payer" alone may not be.
+      if (h) someoneElse = OTHER_ROLE_HEADING.test(h) || (!INSURED_HEADING.test(h) && (someoneElse || PAYER_HEADING.test(h)));
       continue;
     }
     let value = m ? m[2] : cells[1] ?? "";
