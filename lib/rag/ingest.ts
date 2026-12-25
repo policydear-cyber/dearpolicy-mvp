@@ -210,7 +210,9 @@ const after = new RegExp(String.raw`\b${word}\b(?:\s+(?:${extra}))?(?:\s*\([^()0
       // The line after the premium says only who pays, nothing of its own before the payer words: "Premium for MediShield Life
       // paid by MediSave" names one component's premium, not this one (TE2 LOW on #1323).
       && (i === 0 || !l.slice(0, Math.max(0, l.search(/\b(?:paid|payable|deducted|charged)\b/i))).replace(/\b(?:the|this|your|annual|yearly|premiums?|is|are|to|be|will)\b|[^\p{L}\p{N}]/giu, "").trim())
-      && !/\b(?:riders?|spouse|husband|wife|partner|dependants?|child(?:ren)?|son|daughter|parents?|plan\s+[A-Z0-9]|supplementary|add-?on)\b/i.test(l)
+      // Whose MediSave pays ("from the parent's MediSave", a baby's plan: TE2 round 150 #1) names the payer, not another
+      // person's premium, so only that possessive, right before "MediSave", is set aside here.
+      && !/\b(?:riders?|spouse|husband|wife|partner|dependants?|child(?:ren)?|son|daughter|parents?|plan\s+[A-Z0-9]|supplementary|add-?on)\b/i.test(l.replace(/\b(from|by|via|using|through|to)\s+(?:(?:your|his|her|their|the|a)\s+)?(?:spouse|husband|wife|partner|son|daughter|child|parent)(?:['’]s|s['’])\s+(?=medisave\b)/gi, "$1 "))
       && (l === lines[baseAt] || figure(l) == null))
     && !lines.slice(Math.max(0, baseAt - 2), baseAt + 3).some((l, k) => k !== Math.min(2, baseAt) && /\bpremium\b/i.test(l) && figure(l) != null && figure(l) !== base);
   const split = pair ? "of which MediSave pays S$" + money(pair.m) + " and cash S$" + money(pair.c)

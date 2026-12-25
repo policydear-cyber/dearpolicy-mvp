@@ -62,6 +62,10 @@ const whole: [string, string, number, { total: number; medisave: number; cash: n
   ["payable by MediSave, next line", "Annual premium S$180.00\nPayable by MediSave", 180, { total: 180, medisave: 180, cash: 0 }],
   ["in full, same line", "Premium: S$180.00 per year, paid in full from MediSave", 180, { total: 180, medisave: 180, cash: 0 }],
   ["the premium is paid", "Annual premium S$180.00\nThe premium is paid from your MediSave Account", 180, { total: 180, medisave: 180, cash: 0 }],
+  // TE2 round 150 #1: a family member's MediSave pays (a baby's plan): the possessive names the payer, not another's premium.
+  ["the parent's MediSave, next line", "Premium: S$210.00 per year\nThe premium is paid in full from the parent's MediSave.", 210, { total: 210, medisave: 210, cash: 0 }],
+  ["your spouse’s MediSave, same line", "Premium: S$210.00 per year, paid from your spouse’s MediSave", 210, { total: 210, medisave: 210, cash: 0 }],
+  ["his daughter's MediSave Account", "Annual premium S$210.00\nDeducted from his daughter's MediSave Account", 210, { total: 210, medisave: 210, cash: 0 }],
   ["deducted from MediSave", "Annual premium S$180.00\nDeducted from your MediSave Account on 01/04/2026", 180, { total: 180, medisave: 180, cash: 0 }],
   ["whose account", "Annual Premium: S$2,140.00\nPayable by MediSave (Policy Owner's account): S$1,800.00\nPayable by Cash: S$340.00", 2140, { total: 2140, medisave: 1800, cash: 340 }],
 ];
@@ -77,6 +81,12 @@ const stillNone: [string, string, number][] = [
   // Critic on PR 1241: "paid in full" said of a rider, another plan or another person is not this premium's split.
   ["a rider paid in full", "Basic premium: S$612.00\nRider premium: S$150.00\nRider paid in full from MediSave", 612],
   ["another plan paid in full", "Plan A annual premium S$612.00\nPlan B annual premium S$900.00\nPlan B paid in full from your MediSave", 612],
+  // Round 150 controls: another person's premium stays refused, whoever's MediSave pays it, as does a share or a limit.
+  ["a child's premium from a parent's MediSave", "Annual premium S$612.00\nChild's premium paid from the parent's MediSave", 612],
+  ["a rider from a parent's MediSave", "Annual premium S$612.00\nRider paid from the parent's MediSave", 612],
+  ["a parent's MediSave and cash", "Annual premium S$612.00\nPaid from the parent's MediSave and cash", 612],
+  ["a parent's MediSave up to a limit", "Annual premium S$612.00\nPaid from the parent's MediSave up to the withdrawal limit", 612],
+  ["paid for a spouse", "Annual premium S$612.00\nPaid from MediSave for your spouse", 612],
   ["a spouse's premium", "Annual premium S$612.00\nSpouse's premium paid in full from MediSave", 612],
   // Round 132 controls: MediSave with another payer, only a share or a limit, is not all of it.
   ["MediSave and cash", "Annual premium S$612.00\nPayable by MediSave and cash", 612],
