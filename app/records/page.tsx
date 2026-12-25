@@ -4,7 +4,7 @@ import { eachPaymentPeriod } from "@/lib/format/premium-each-payment";
 import { oneOffPeriodWords } from "@/lib/format/one-off-period";
 import { Icon } from "@/components/icons";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { useHouseholdRole } from "@/components/household-role";
 import { UnreadUploadsLine, noPremiumConfirmedLine, notReadWords, readingPremiumLine, stillReadingUploadsLine, useUploadCounts } from "@/components/unread-uploads";
 import { formatMoney } from "@/lib/format/currency";
@@ -42,6 +42,9 @@ const paidMonthly=(i:CountedPremium)=>Math.abs(i.annual-i.total*12)<0.005;
 /** A person whose monthly total spreads a yearly, half-yearly or quarterly premium over 12 months. */
 const spreadsOverYear=(p:CountedPremiums)=>p.totals.length>0&&p.items.some(i=>i.currencyStated!==false&&!paidMonthly(i));
 
+/** One of the page's large amounts. Its length is what lets a long one be set smaller instead of split (globals.css). */
+const Figure=({children}:{children:string})=><strong style={{"--figure-length":children.length} as CSSProperties}>{children}</strong>;
+
 /** Each person's total, the first thing under their name: per month and per year, one line per stated currency (premiums
  * in two currencies are never added), and "so far" while a policy's premium is still missing. */
 function PersonTotal({ p, money }: { p: CountedPremiums; money: BlockMoney }) {
@@ -50,8 +53,8 @@ function PersonTotal({ p, money }: { p: CountedPremiums; money: BlockMoney }) {
   return <div className="premium-person-total">
     <div className="premium-person-figures">
       {/* Each currency's month and year figures in one style: "S$910" beside "S$10,920", never "S$910.00" (TE2 round 132 #3). */}
-      <div><small>{label} each month</small>{p.totals.map(t=><strong key={t.currency}>{money(t.currency)(t.monthly)}</strong>)}</div>
-      <div><small>{label} each year</small>{p.totals.map(t=><strong key={t.currency}>{money(t.currency)(t.annual)}</strong>)}</div>
+      <div><small>{label} each month</small>{p.totals.map(t=><Figure key={t.currency}>{money(t.currency)(t.monthly)}</Figure>)}</div>
+      <div><small>{label} each year</small>{p.totals.map(t=><Figure key={t.currency}>{money(t.currency)(t.annual)}</Figure>)}</div>
     </div>
     {/* No "N premiums from your policy schedules": each card below names its source (TE2 round 30 #11). */}
     {/* How a yearly premium enters the monthly figure is said once for the page, not under each person (round 41 #4). */}

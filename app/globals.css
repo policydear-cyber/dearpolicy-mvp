@@ -1397,8 +1397,9 @@ div.answer-point { display: grid; gap: var(--sp-1); }
 .home-cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); min-width: 0; }
 .home-cards > * { min-width: 0; }
 .home-cards-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--sp-3); }
-/* The heading wraps beside Upload; only when its longest word leaves no room (larger phone text) does Upload go below. */
-.home-cards-head h1 { flex: 1 1 0; min-width: min-content; font-size: var(--fs-2xl); margin: 0; }
+/* The heading wraps beside Upload; only when its longest word leaves no room (larger phone text, a long name) does Upload
+   go below, and a name wider than the page is broken rather than pushing it sideways. */
+.home-cards-head h1 { flex: 1 1 0; flex-basis: min-content; min-width: 0; overflow-wrap: break-word; font-size: var(--fs-2xl); margin: 0; }
 .home-cards .member-strip { grid-template-columns: minmax(0, 1fr); padding: var(--sp-2); min-width: 0; }
 .home-cards .coverage-card { min-height: 136px; }
 .home-cards .coverage-name { margin-bottom: auto; }
@@ -2257,7 +2258,11 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
 .premium-person-figures { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-5); }
 .premium-person-figures > div { display: grid; gap: 2px; min-width: 0; }
 .premium-person-figures small { font-size: var(--fs-xs); color: var(--ink-2); font-weight: 650; }
-.premium-person-figures strong { font-size: var(--fs-2xl); font-weight: 650; letter-spacing: -.02em; color: var(--money); font-variant-numeric: tabular-nums; line-height: 1.15; overflow-wrap: anywhere; }
+.premium-person-figures strong { font-size: var(--fs-2xl); font-weight: 650; letter-spacing: -.02em; color: var(--money); font-variant-numeric: tabular-nums; line-height: 1.15; }
+/* An amount is never split over two lines ("S$4,321.0" / "0"): a long one is set smaller until it fits its row. Digits are
+   about .62em wide. A phone's larger-text setting leaves these, already the page's largest figures, at their size. */
+.premium-person-figures { container-type: inline-size; }
+.premium-person-figures strong { white-space: nowrap; font-size: min(var(--fs-2xl), calc(100cqi / (var(--figure-length, 10) * .64))); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .premium-person-total p { margin: 0; font-size: var(--fs-xs); color: var(--ink-2); line-height: 1.45; }
 
 /* Quiet motion: CSS only, opacity and transform only (so nothing moves the layout), and switched off for anyone who asks
