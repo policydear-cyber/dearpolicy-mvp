@@ -453,19 +453,46 @@ async function placeMargins(body: DocxBody, read: (name: string) => Promise<stri
  * would read as that page's own mark, and a whole document would be told it "stops at page 1 of 6". The counter is taken
  * off wherever it ends a cell of the line and the other words are kept. A cell printed empty keeps its place, as in the
  * body's tables, and a number in a table cell is a value, not a counter: a bare number is a counter only when it is all
- * the line prints. Exported for tests. */
+ * the line prints. A short "P.123" or "PG 12" straight after a number's own label ("Policy No: P.123") is that number,
+ * not a counter, unless it says of how many pages. Exported for tests. */
 export function docxMarginLines(xml: string, styles?: DocxStyles): string[] {
   const of = `(?:${OF_WORD}|/)`;
   const counter = new RegExp(`(?:^|[^\\p{L}\\p{N}])(?:${PAGE_WORD}|pg\\.?|p\\.)\\s*\\d{1,3}(?:\\s*${of}\\s*\\d{0,3})?\\)?\\s*$`, "iu");
+  const labelled = /(?<!\bpage\s+)(?<![\p{L}\p{N}])(?:no|nos|number|num|ref|reference|id)\b\s*[.:#]*\s*(?:pg\.?|p\.)\s*\d{1,3}\s*$/iu;
   // All a line prints is a counter, its numbers there or not yet filled in ("3", "2 / 9", "Page of"): no words to keep.
   const bare = new RegExp(`^\\(?(?:\\d{1,3}(?:\\s*${of}\\s*\\d{1,3})?|${PAGE_WORD}(?:\\s*${of})?)\\)?$`, "iu");
   const tidy = (part: string) => part.replace(/[ \u00a0]+/g, " ").trim();
   return docxXmlToPageLines(xml, styles).flat().map((line) => {
     if (bare.test(tidy(line.replace(/\t/g, " ")))) return "";
     return line.split("\t")
-      .map((cell) => cell.split(/\s\|\s/).map((part) => tidy(part).replace(counter, "").replace(/[\s,;:(\-\u2013\u2014|]+$/, "").trim()).filter(Boolean).join(" | "))
+      .map((cell, c, all) => cell.split(/\s\|\s/).map((part, i, parts) => (labelled.test(`${parts[i - 1] ?? all[c - 1] ?? ""} ${tidy(part)}`) ? tidy(part) : tidy(part).replace(counter, "")).replace(/[\s,;:(\-\u2013\u2014|]+$/, "").trim()).filter(Boolean).join(" | "))
       .join("\t").replace(/\t+$/, "");
   }).filter((line) => line.trim());
+}
+
+/** A column heading that names one plan to choose from: "Plan A", "Option 2", "Silver plan", "Gold". A closed list, so
+ * that a fact about one plan ("Plan limit", "Plan premium") is never taken for a plan of its own. */
+const TIER_WORD = "(?:bronze|silver|gold|platinum|diamond|basic|standard|classic|essential|enhanced|premier|deluxe|elite|executive)";
+const PLAN_COLUMN = new RegExp(`^(?:(?:plan|option|tier|class|level|package)\\s+(?:[a-z]\\d?|\\d{1,4}|[ivx]{1,4}|${TIER_WORD})|${TIER_WORD}(?:\\s+(?:plan|option|tier|package))?)$`, "i");
+
+/** A row that adds the plans up ("Total premium", "Total sum assured", "Total"): its merged amount is all of them together,
+ * not each one's. "Total and permanent disability" and "Total annual limit" are benefits. */
+const ADDS_UP = /\btotals?\b(?!\s+(?:and|&|or|permanent|loss|disab\w*|paralysis|blindness|deafness|incapacity|knee|hip|(?:[\w-]+\s+){0,2}limits?)\b)/i;
+/** A later row that heads its columns with facts, not plans, ends the plan headings above it. */
+const FACT_COLUMN = /^(?:sums?\s+(?:insured|assured)|(?:(?:annual|yearly|monthly|total)\s+)?premiums?|limits?|amounts?|excess|deductibles?|waiting\s+periods?|date\s+of\s+birth)$/i;
+
+/** The slots of one Word table row, with a value merged across plan columns given to each plan it covers. The page prints
+ * "Dental | S$500 | S$900" with the S$500 cell lying under both Plan A and Plan B: kept in the first slot only, Plan B
+ * lost a benefit it has. Only a short value is repeated, never the row's own label, and only where every column it
+ * covers is headed by a plan's name: across "Sum insured | Premium", or two people, one amount is not each column's. */
+function sharedByPlans(cells: string[], spans: number[], headings: string[]) {
+  if (ADDS_UP.test(cells[0] ?? "")) return cells;
+  return cells.map((cell, at) => {
+    const from = spans[at];
+    if (cell || from === at || from === 0 || !cells[from] || cells[from].length > 60) return cell;
+    for (let col = from; col < cells.length && spans[col] === from; col++) if (!PLAN_COLUMN.test(headings[col] ?? "")) return cell;
+    return cells[from];
+  });
 }
 
 function decodeXmlText(value: string) {
@@ -540,6 +567,9 @@ function docxBodyLines(xml: string, styles?: DocxStyles): DocxBody {
   let paragraph = "";
   let cell = "";
   let cells: string[] = [];
+  // For each slot of the row, the slot where its cell starts; and the table's latest row that names two plans or more.
+  let spans: number[] = [];
+  let planHeadings: string[] = [];
   let inText = false;
   // How many columns the cell being read covers (a cell merged across columns), and how many shapes' fallback copies
   // the reader is inside.
@@ -568,7 +598,7 @@ function docxBodyLines(xml: string, styles?: DocxStyles): DocxBody {
     return fromParagraph !== fromRun;
   });
   let runUnstated = false;
-  const token = /<(\/?)(w:tbl|w:tr|w:tc|w:p|w:r|w:t|w:tab|w:br|w:cr|w:lastRenderedPageBreak|w:gridSpan|w:txbxContent|w:sectPr|mc:Fallback|w:moveFrom|w:rPrChange|w:pPrChange|w:pPr|w:pStyle|w:rStyle|w:vanish|w:strike|w:dstrike)(?=[\s/>])([^>]*?)(\/?)>|<[^>]*>|([^<]+)/g;
+  const token = /<(\/?)(w:tbl|w:tr|w:tc|w:p|w:r|w:t|w:tab|w:br|w:cr|w:lastRenderedPageBreak|w:gridSpan|w:gridBefore|w:txbxContent|w:sectPr|mc:Fallback|w:moveFrom|w:rPrChange|w:pPrChange|w:pPr|w:pStyle|w:rStyle|w:vanish|w:strike|w:dstrike)(?=[\s/>])([^>]*?)(\/?)>|<[^>]*>|([^<]+)/g;
   for (let m = token.exec(body); m; m = token.exec(body)) {
     const [, closing, tag, attrs, selfClosing, text] = m;
     if (text !== undefined) { if (inText && !fallbackDepth && !runUnstated && !movedAway) paragraph += decodeXmlText(text); continue; }
@@ -631,10 +661,19 @@ function docxBodyLines(xml: string, styles?: DocxStyles): DocxBody {
       case "w:tc":
         if (tableDepth !== 1) break;
         if (open) { cell = ""; span = 1; }
-        else if (!selfClosing) { cells.push(cell.trim()); for (let i = 1; i < span; i++) cells.push(""); }
+        else if (!selfClosing) { const from = cells.length; for (let i = 0; i < span; i++) { cells.push(i ? "" : cell.trim()); spans.push(from); } }
         break;
-      case "w:tr": if (tableDepth !== 1) break; if (open) cells = []; else emit(cells.join("\t").replace(/\t+$/, "")); break;
-      case "w:tbl": tableDepth += open ? 1 : -1; if (tableDepth < 0) tableDepth = 0; break;
+      // Columns a row leaves out at its start, so its first cell stands under a later heading.
+      case "w:gridBefore": { const n = /w:val="(\d+)"/.exec(attrs); if (open && tableDepth === 1 && n && !cells.length) for (let i = 0; i < Math.min(Number(n[1]), 60); i++) { cells.push(""); spans.push(i); } break; }
+      case "w:tr":
+        if (tableDepth !== 1) break;
+        if (open) { cells = []; spans = []; break; }
+        if (cells.slice(1).filter((name) => PLAN_COLUMN.test(name)).length >= 2) planHeadings = cells;
+        else if (cells.slice(1).some((name) => FACT_COLUMN.test(name)) || /^names?$/i.test(cells[0] ?? "")) planHeadings = [];
+        else cells = sharedByPlans(cells, spans, planHeadings);
+        emit(cells.join("\t").replace(/\t+$/, ""));
+        break;
+      case "w:tbl": tableDepth += open ? 1 : -1; if (tableDepth < 0) tableDepth = 0; if (open && tableDepth === 1) planHeadings = []; break;
     }
   }
   endSection();
