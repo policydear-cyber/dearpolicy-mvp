@@ -119,6 +119,17 @@ test("A Sign out that did not go through keeps this device's memory and gives ke
   expect(errors).toEqual([]);
 });
 
+test("Keyboard focus comes back to Sign out on a slow device too", async ({ page }) => {
+  // On a slow device the next frame can come before the button is shown on again, and a button that is off can't take
+  // focus: the page lost it now and then (CI, PR 1433). Frames that come at once make that happen every time.
+  await page.addInitScript(() => { window.requestAnimationFrame = (run) => { run(performance.now()); return 0; }; });
+  await open(page, () => "drop");
+  await button(page).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("still-signed-in-notice")).toBeVisible();
+  await expect(button(page)).toBeFocused({ timeout: 5_000 });
+});
+
 test("The notice is about the press just made: it does not follow the person to another page", async ({ page }) => {
   await open(page, () => "drop");
   await button(page).click();
