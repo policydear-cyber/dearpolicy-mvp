@@ -377,6 +377,15 @@ test("signed-out notice: every route that answers without a sign-in is left out 
   assert.match(notice, /!url\.pathname\.startsWith\("\/api\/auth\/"\) && url\.pathname !== "\/api\/login" && url\.pathname !== "\/api\/health"/);
 });
 
+test("customerError(): a lost connection reads plainly in every browser's words, and a fault of ours doesn't pass for one", async () => {
+  const { customerError } = await import("../components/customer-text");
+  const { NO_CONNECTION_MESSAGE } = await import("../components/customer-fetch");
+  // Chrome, then two of Safari's, then Firefox (Test engineer, PR 1512: only Chrome's was tested).
+  for (const words of ["Failed to fetch", "Load failed", "The network connection was lost.", "NetworkError when attempting to fetch resource."]) assert.equal(customerError(new TypeError(words), "fallback"), NO_CONNECTION_MESSAGE, words);
+  assert.notEqual(customerError(new TypeError("Cannot read properties of undefined"), "fallback"), NO_CONNECTION_MESSAGE);
+  assert.notEqual(customerError(new Error("Load failed"), "fallback"), NO_CONNECTION_MESSAGE, "only the browser's own kind of error");
+});
+
 test("send(): a button's request always comes back with an answer the screen can show", async () => {
   const { send, NO_CONNECTION_MESSAGE } = await import("../components/customer-fetch");
   assert.equal(NO_CONNECTION_MESSAGE, "DearPolicy couldn\u2019t be reached. Check your connection and try again.");
