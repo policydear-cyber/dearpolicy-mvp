@@ -33,6 +33,11 @@ async function pure() {
     ["a cover start before the period", L, "Cover start: 01/12/2019"], ["continuous cover", L, "Continuous cover from your last plan"],
     ["a wait for each claim", "Waiting period: 7 days from the start date for each claim", ""], ["no start named", "Waiting period: 30 days for any illness", ""], ["two waits", L, "Waiting period: 90 days from the start date for critical illness."],
   ] as const) await test(`CONTROL nothing: ${why}`, () => assert.equal(read(line, extra), null));
+  // Critic on #1487: whose wait it is, and every sign that the policy began before this schedule.
+  for (const head of ["Cancer Plus Rider benefits", "Rider: Cancer Plus", "Dental benefits", "For Omar Aziz only:", "Maternity"]) await test(`CONTROL nothing under: ${head}`, () => assert.equal(read(`${head}\n${L}`), null));
+  for (const head of ["Schedule of benefits", "GENERAL CONDITIONS", "Waiting period"]) if (head !== "Waiting period") await test(`read under: ${head}`, () => assert.ok(read(`${head}\n${L}`)));
+  for (const extra of ["RENEWAL", "Renewal premium S$310.00", "Policy year 3", "Date joined: 1 Dec 2019", "Entry date: 01/12/2019", "Underwriting date 01/12/2019", "Transferred policy", "Your sixth year with us", "Issue date: 1 Dec 2019", "Issue date: 28 Nov 2025"]) await test(`CONTROL nothing beside: ${extra}`, () => assert.equal(read(L, extra), null));
+  for (const extra of ["Issue date: 28 Nov 2026", "Date of birth: 04/05/1981", "Policy year 1", "Renewal date: 30 Nov 2027", "Limits apply each policy year", "Guaranteed renewal"]) await test(`read beside: ${extra}`, () => assert.ok(read(L, extra)));
   const d = (o: Record<string, unknown> = {}) => ({ id: "a", document_role: "personal_schedule", effective_date: "2026-12-01", policy_number: "SH-SG-90127", wait_text: page(L), ...o }) as Parameters<typeof newPolicyWaitNote>[1][number];
   const NOTE = "Waiting period printed on this policy: 30 days from the start date for any illness";
   await test("only tiles the wait is about", () => { assert.equal(newPolicyWaitNote("Hospitalisation", [d()], [d()], START + 20), NOTE); for (const c of ["Personal Accident", "Death", "Travel"]) assert.equal(newPolicyWaitNote(c, [d()], [d()], START + 20), null); });

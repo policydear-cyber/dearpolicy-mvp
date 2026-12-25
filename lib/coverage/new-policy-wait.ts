@@ -28,19 +28,31 @@ const SHAPES: { re: RegExp; days: number; scope: number }[] = [
 const SCOPE_VETO = /\b(?:except|unless|if|when|other|each|every|per|not|only|waived?|covered|excluding|from|after|until|within|claims?|benefits?\s+payable)\b/i;
 /** The start may not be the first, or the cover carries over from an earlier policy. "Renewal date: 30 Nov 2027",
  * "renewable yearly" and "guaranteed renewal" say what comes next, not what came before. */
-const CAME_BEFORE = /\brenewed\b|\brenewal\s+(?:schedule|certificate|notice|confirmation|of|invitation|period)\b|(?<!pre-)\b(?:previous|prior|earlier|existing|original|old|current)\s+(?:policy|plan|cover(?:age)?|insurers?|schedule|start|commencement|inception|issue)\b|\b(?:replaces?|replacing|supersedes?)\s+(?:the|your|any|all|policy)\b|\b(?:transfer(?:red)?|switch(?:ed)?|upgraded?|convert(?:ed)?)\s+(?:from|to|on)\b|\bportab\w*|\bcontinu(?:ous|ously|ation|ed)\b|\breinstat(?:ed|ement)\b|\b(?:insured|member|covered|customer)\s+since\b|\b(?:first|originally)\s+(?:issued|insured|covered|joined|commenced|started|taken)\b|\bdate\s+first\b/i;
-const START_LINE = new RegExp(String.raw`\b(?:start|commence\w*|effective|inception|issued?|policy\s+date|insured\s+from|cover(?:ed|age)?\s+from|period\s+of\s+(?:insurance|cover))\b[^\n]{0,40}?(${DATE})`, "gi");
+const CAME_BEFORE = /\brenewed\b|(?<!guaranteed\s)\brenewal\b(?!\s+(?:date|is\s+guaranteed))|(?<!pre-)\b(?:previous|prior|earlier|existing|original|old|current|last)\s+(?:policy|plan|cover(?:age)?|insurers?|schedule|start|commencement|inception|issue)\b|\b(?:replaces?|replacing|supersedes?)\s+(?:the|your|any|all|policy)\b|\btransferred\b|\b(?:transfer|switch(?:ed)?|upgraded?|convert(?:ed)?)\s+(?:from|to|on)\b|\bportab\w*|\bcontinu(?:ous|ously|ation|ed)\b|\breinstat(?:ed|ement)\b|\b(?:insured|member|covered|customer|joined)\s+(?:since|in)\b|\b(?:first|originally)\s+(?:issued|insured|covered|joined|commenced|started|taken)\b|\bdate\s+first\b|\bpolicy\s+year\s*(?:no\.?|number)?\s*[:.]?\s*(?:[2-9]|[1-9]\d)\b|\b(?:second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|\d{1,2}(?:nd|rd|th))\s+(?:policy\s+)?year\b/i;
+/** A rider's wait, or a part's, isn't the policy's: with a rider on the document, or the line under a heading that names one
+ * benefit or one person, nothing is said (Critic on #1487). */
+const RIDER = /\briders?\b|\bsupplementary\b|\boptional\s+(?:benefits?|cover)\b/i;
+const OWN_HEAD = /^(?:(?:policy|benefits?|cover(?:age)?)\s+(?:schedule|details|particulars|information|summary|terms)|(?:schedule|summary|table|details)\s+of\s+(?:benefits?|cover(?:age)?|insurance)|benefits?|cover(?:age)?|general(?:\s+(?:terms|conditions|notes|information))?|(?:important\s+)?(?:notes?|information)|terms(?:\s+and\s+conditions)?|conditions|waiting\s+periods?|main\s+(?:benefits?|cover))\s*:?$/i;
+const isHeading = (l: string) => !!l && l.length <= 70 && !/\d/.test(l) && !/[.;,]$/.test(l) && !/:\s*\S/.test(l);
+/** Any other printed date before the start may be the policy's real first day. A birth date is not, nor an issue date shortly
+ * before it. */
+const ANY_DATE = new RegExp(String.raw`(?<!\d)${DATE}(?!\d)`, "gi");
+const NEAR = 60;
+const startedBefore = (lines: readonly string[], start: number) => lines.some((l) => !/\bbirth\b|\bborn\b|\bd\.?o\.?b\b/i.test(l) && [...l.matchAll(ANY_DATE)].some((m) => { const d = cleanDate(m[0]); return d == null || (d < start && !(d >= start - NEAR && /\bissued?\b|\bdated?\b|\bprinted\b|\bsigned\b|\bproposal\b|\bapplication\b/i.test(l))); }));
 const cleanDate = (d: string) => dayOf(d.replace(/(\d)(?:st|nd|rd|th)/, "$1"));
 
 export type NewPolicyWait = { said: string; from: number; until: number; scope: string };
 
 /** The waiting period a document prints from its own start, or null. `text`: every page. `start`: its printed start. */
 export function newPolicyWait(text: string, start: number | null): NewPolicyWait | null {
-  if (start == null || CAME_BEFORE.test(text)) return null;
-  for (const m of text.matchAll(START_LINE)) { const d = cleanDate(m[1]); if (d == null || d < start) return null; }
+  if (start == null || CAME_BEFORE.test(text) || RIDER.test(text)) return null;
   const lines = text.replace(/\r/g, "").split("\n").map((l) => l.replace(/\s+/g, " ").trim());
+  if (startedBefore(lines, start)) return null;
   const said = lines.flatMap((l, i) => (/waiting[\s-]+period|\bwaived\b|\bwaiting\s*$/i.test(l) ? [i] : []));
   if (said.length !== 1) return null;
+  // The nearest heading above it, past the document's own title lines, must be one of the whole policy's.
+  const head = lines.slice(0, said[0]).map((l, i) => [l, i] as const).filter(([l]) => isHeading(l)).pop();
+  if (head && head[1] > 2 && !OWN_HEAD.test(head[0])) return null;
   const line = lines[said[0]], next = lines[said[0] + 1] ?? "";
   // A line that runs on may carry its exception on the next one.
   if (!/[.!]$/.test(line) && /^(?:[a-z(,;&*]|except|unless|provided|if|this|it|does|but|and|or)\b|^[(,;&*]/i.test(next) && !/^[A-Z][\w /-]{1,30}:/.test(next)) return null;
