@@ -145,5 +145,23 @@ for (const text of ["Your policy matured on 01/12/2026. No further premiums are 
   "Your policy matured on 01/12/2026. The proceeds were reinvested in your plan with our bank, Savings Plan 2.",
   "Your policy matured on 01/12/2026. Your husband's premium was reinvested in this policy before it ended."])
   check(`still an end: ${text}`, () => assert.ok(one(text), text));
+
+// Ordinary closing sentences that hold a "still on" word and say nothing of this policy going on (a surrendered policy
+// stayed "Covered" for any of them); the same words about this policy, or with anything more in them, keep it on.
+for (const head of ["Your policy was surrendered on 01/12/2026.", "Your policy matured on 01/12/2026.", "Your policy was cancelled from the start on 01/12/2026."]) {
+  for (const tail of ["Your other policies remain in force.", "Cover under your other policy EX-9901 continues in force.", "A surrendered policy cannot be reinstated.", "Your policy cannot be reinstated once surrendered.",
+    "Please note that the policy can no longer be reinstated.", "Cover does not continue after this date.", "Coverage under this policy no longer continues.", "You may apply for a new policy at any time.",
+    "If you wish to take up a new policy, please contact your financial adviser.", "The policy cannot be\nreinstated."])
+    check(`still an end: ${head} ${tail}`, () => assert.ok(one(head + "\n" + tail), tail));
+  for (const tail of ["Your policy remains in force.", "The policy has been reinstated.", "Your new policy starts on 02/12/2026.", "The proceeds were moved to a new policy.", "If your policy cannot be reinstated, cover continues under the old terms.",
+    "Your other policy and this policy remain in force.", "Cover does not continue for the rider but continues for the policy.", "The policy cannot be reinstated online but was reinstated by our staff.", "You may apply for a new policy, or your cover continues.", "Your cover continues."])
+    check(`not an end: ${head} ${tail}`, () => assert.equal(one(head + "\n" + tail), null, tail));
+}
+// TE2 round 151: the insurer's letter says the policy was not renewed.
+for (const text of ["We confirm your no-claim discount was 30% when your policy ended on 19/11/2026.\nYour policy was not renewed.", "Your policy was not renewed and ended on 19/11/2026.", "Your policy expired on 19/11/2026 and was not renewed.",
+  "Your policy was not renewed when it expired on 19/11/2026.", "We confirm that your motor policy was not renewed after 19 November 2026."]) check(`not renewed is an end: ${text}`, () => { const r = one(text); assert.ok(r, text); assert.equal(r!.cancelled, undefined); assert.equal(r!.matured, false); });
+for (const text of ["If your policy was not renewed, please ignore this letter.", "If you have moved, your policy was not renewed.", "Your policy will end on 19/11/2027 if it is not renewed.", "Your policy was not renewed yet.", "Your rider was not renewed.",
+  "Your policy was not renewed for the rider.", "Your spouse's policy was not renewed.", "Your policy was not renewed automatically, so please pay by 1 January 2027.", "Your policy was not renewed when it expired on 19/11/2026.\nIt has been reinstated."])
+  check(`not renewed says nothing: ${text}`, () => assert.equal(one(text), null, text));
 if (failures.length) { console.error(failures.join("\n")); console.error(`${failures.length} failed, ${passed} passed`); process.exit(1); }
 console.log(`printed-ended: ${passed} passed`);

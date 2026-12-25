@@ -31,6 +31,28 @@ test("another policy still in force never takes this policy's lapse back (TE2 on
   for (const t of ["This policy lapsed on 1 March 2026. Cover under your other policy HM-T9-9900001 continues in\nforce.", "This policy lapsed on 1 March 2026. The other plan remains in force."]) assert.equal(one(t)?.date, "2026-03-01", t);
 });
 
+test("the policy said to be in force again takes its lapse back (TE2 on #1416)", () => {
+  const L = "This policy lapsed on 1 March 2026. ";
+  for (const t of ["This policy is in force again.", "Your policy is back in force.", "The policy is now in force.", "Your policy is once again in force.", "The policy has been put back in force.", "Your policy is now\nback in force.", "Your policy EX-1301 is back in force with effect from 1 April 2026.", "This policy is in force again and your cover continues."]) assert.equal(one(L + t), null, t);
+  // A condition, a refusal or what would happen is no such fact: the lapse stands.
+  for (const t of ["Once we receive your payment the policy is back in force.", "If you pay by 1 April 2026 your policy is in force again.", "The policy is not now in force.", "Your policy is no longer in force.",
+    "Your policy will be back in force after payment.", "The policy is back in force upon receipt of the premium.", "Your other policy is now in force.",
+    // Critic on #1426: a negative subject, another person's policy, a limit or an old fact.
+    "No cover is now in force.", "None of your policies is now in force.", "Your spouse's policy is in force again.", "Your policy is now in force until 1 March 2026.",
+    "The policy is now in force for the grace period only.", "The policy is now in force only as a paid-up policy of nil value.", "The policy was put back in force in 2024 and lapsed again.",
+    "Please disregard any statement that the policy is now in force.", "The rider is in force again.", "Is your policy back in force?"]) assert.equal(one(L + t)?.date, "2026-03-01", t);
+});
+
+test("back in force said the way letters say it, with its date and number checked (TE2 and Critic on #1426)", () => {
+  const L = "Policy Number: EX-1301\nThis policy lapsed on 1 March 2026.\n";
+  for (const t of ["We are pleased to confirm that your policy is back in force.", "We're pleased to confirm that your policy is back in force.", "We\u2019re happy to confirm that your policy number EX-1301 is now in force.", "Reinstatement\nYour policy no EX-1301 is back in force.", "We are happy to inform you that your policy EX-1301 is in force again from 1 April 2026.", "Your policy is back in force and all benefits apply.",
+    "Cover under this policy is in force again.", "Your policy is back in force from 1 March 2026."]) assert.equal(one(L + t), null, t);
+  for (const t of ["The policy was put back in force from 1 April 2020.", "Your policy EX-9999 is now in force.", "Your policy number EX-9999 is now in force.", "Your policy no EX-9999 is now in force.", "We are pleased to confirm that your policy number EX-9999 is now in force.",
+    "Policy Number: EX-9999\nYour policy number EX-9999 is now in force.", "We cannot confirm\nYour policy is now in force.", "This applies only where\nThe policy is now in force.", "We cannot confirm that\nThe policy is now in force.", "We are unable to confirm that your policy is back in force.",
+    "We will be pleased to confirm that your policy is back in force once you pay.", "We are pleased to confirm that your rider is back in force.", "Cover under your other policy is in force again.", "Your policy is back in force and all benefits apply after 90 days."])
+    assert.equal(one(L + t)?.date, "2026-03-01", t);
+});
+
 test("not the policy lapsing", () => {
   for (const t of ["The premium holiday lapsed on 1 May 2026.", "The policy lapsed on 1 May 2026 in respect of the supplementary benefit.",
     "The policy lapsed on 1 March 2026 owing to late payment. The policy remains in force.", "Rider lapsed on 1 May 2026.\nIf the policy lapsed for more than 6 months you must reapply.",

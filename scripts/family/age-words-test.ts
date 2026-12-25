@@ -1,7 +1,7 @@
 /** Family: a person's age in words; a baby is never "0 years old" (TE2 round 91 #4). Pure; any household. */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { ageWords } from "@/lib/family/age-words";
+import { ageWords, headingAge } from "@/lib/family/age-words";
 
 let passed = 0;
 const t = (name: string, fn: () => void) => { fn(); passed++; console.log(`ok - ${name}`); };
@@ -31,5 +31,16 @@ t("Family uses it", () => {
   const page = readFileSync("app/family/page.tsx", "utf8");
   assert.match(page, /ageWords\(baseline\[member\.id\]\?\.date_of_birth \?\? null, today\),/);
   assert.doesNotMatch(page, /function ageToday/);
+});
+t("a page heading says a baby's age in words, never \"age 0\" (TE2 round 150 #3)", () => {
+  assert.equal(headingAge(34), ", age 34");
+  assert.equal(headingAge(1), ", age 1");
+  assert.equal(headingAge(0, "3 weeks old"), ", 3 weeks old");
+  assert.equal(headingAge(0, "born today"), ", born today");
+  assert.equal(headingAge(34, "3 weeks old"), ", age 34", "only for a baby");
+  assert.equal(headingAge(null), "");
+  assert.equal(headingAge(undefined, null), "");
+  assert.match(readFileSync("app/life-stages/page.tsx", "utf8"), /\$\{name\}\$\{headingAge\(data\?\.age, data\?\.babyAge\)\}/);
+  assert.match(readFileSync("app/api/policies/life-stages/route.ts", "utf8"), /const babyAge = stages\.age === 0 \? ageWords\(/);
 });
 console.log(`age words: ${passed} passed`);

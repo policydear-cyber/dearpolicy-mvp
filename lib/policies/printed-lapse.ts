@@ -11,6 +11,7 @@
  */
 import { printedReinstatement, printedStatus } from "@/lib/chat/policy-status";
 import { normalizedIdentifier } from "@/lib/policies/document-name";
+import { printedDay } from "@/lib/benefit-table/dates";
 import { printedDateMatches } from "@/lib/documents/evidence";
 
 const POLICY_LAPSED = /\b(?:this|the|your)\s+(?:policy|plan|contract|cover(?:age)?)\s+(?:has\s+)?lapsed\b/i;
@@ -26,6 +27,12 @@ const STATUS_LAPSED = /(?:^|[\n.;]\s*)(?:(?:policy|plan|contract|cover(?:age)?)\
 const BARE_STATUS = /^[ \t]*status\s*[:\-–]?\s*lapsed\b/i;
 const BARE_STATUS_ANY = /^[ \t]*status\b\s*[:\-–]/gim;
 const STILL_IN_FORCE = /\b(?:remains?|continues?|stays?|is\s+still)\s+in\s+force\b/i;
+// Groups: 1 the policy number the sentence names, 2 the date it is in force from.
+const IN_FORCE_AGAIN = /^(?:we(?:\s+are|['’]re)\s+(?:pleased|happy|glad|delighted)\s+to\s+(?:confirm|advise|inform\s+you|let\s+you\s+know|tell\s+you)\s+(?:that\s+)?)?(?:cover\s+under\s+)?(?:this|the|your)\s+(?:policy|plan|contract)(?:\s+(?:(?:number|no\.?)\s*)?((?=[A-Z0-9/-]*\d)[A-Z0-9][A-Z0-9/-]{3,}))?\s+(?:is|has\s+been\s+put|was\s+put)\s+(?:(?:now|once\s+again|again)\s+(?:back\s+)?in\s+force|back\s+in\s+force|in\s+force\s+(?:again|once\s+more))(?:\s+(?:again|once\s+more))?(?:\s+(?:with\s+effect\s+)?from\s+(\d{1,2}[\s/.-]+[A-Za-z0-9]+[\s/.,-]+\d{2,4}))?(?:\s+and\s+(?:(?:your\s+)?cover\s+continues|all\s+(?:your\s+)?benefits\s+apply))?\s*\.?$/i;
+/** A line that breaks off mid-sentence: what follows it on the next line is its clause, not a statement of its own. It ends
+ * in a joining word, or ends with no stop after a word that denies or limits ("We cannot confirm", "This applies only where"). */
+const BROKEN_OFF = /\b(?:that|if|when|once|until|unless|whether|where|before|after|and|or|to)\s*$|\b(?:cannot|can['’]t|unable|not|only|never|unless|if|where)\b[^.!?:]*$/i;
+const LABELLED_NUMBER = /\b(?:policy|plan|contract)\s+(?:number|no\b\.?)\s*[:\-–]?\s*((?=[A-Z0-9/-]*\d)[A-Z0-9][A-Z0-9/-]{3,})/gi;
 const OTHER_POLICY_ON = /^(?:(?:cover|benefits?|insurance|protection)\s+under\s+)?(?:(?:your|the|any|all|all\s+your)\s+other|another)\s+(?:policy|policies|plans?|contracts?)\b([^.;:!?]*?)\b(?:remains?|continues?|stays?|(?:is|are)\s+still)\s+in\s+force\.?$/i;
 const OTHER_ON_MORE = /\b(?:this|your|the|its?|and|both|but|as|like|unlike|while|whereas|replac\w*|which|that)\b/i;
 const IN_FORCE_STATUS = /(?:(?:policy|plan|contract|cover(?:age)?)\s+status\s*[:\-–]?\s*(?:in[\s-]?force|active|current)\b)|\(\s*in[\s-]?force\s*\)/i;
@@ -109,8 +116,26 @@ export function printedPolicyLapse(pages: { page: number; text: string }[]): Pri
   // "Cover under your other policy HM-9900001 continues in force." is about another policy: it never takes this one's
   // lapse back (TE2 on #1403: a real lapse went unsaid). Only a whole sentence whose subject is the other policy and
   // that names nothing else; every other "in force" on the page counts as on main, wrapped lines included (Critic #1416).
-  const stillOn = (text: string) => STILL_IN_FORCE.test(text.replace(/\n(?=[ \t]*[a-z])/g, " ").split(/(?<=[.!?])[ \t]+|\n+/)
-    .filter((x) => { const m = x.trim().match(OTHER_POLICY_ON); return !(m && !OTHER_ON_MORE.test(m[1])); }).join("\n"));
+  // The number the lapse is about: the one labelled nearest above its sentence, else the only one labelled. The sentence
+  // that says it is in force again never vouches for its own number (Critic on #1430).
+  const numbersIn = (t: string) => [...t.split("\n").flatMap((l) => l.split(/(?<=[.!?])\s+(?!\d)/)).filter((x) => !IN_FORCE_AGAIN.test(x.trim())).join("\n").matchAll(LABELLED_NUMBER)].map((m) => normalizedIdentifier(m[1]));
+  const lapsePage = pages.map((p) => joined(p.text)).find((t) => t.includes(stated)), above = lapsePage ? numbersIn(lapsePage.slice(0, lapsePage.indexOf(stated))) : [];
+  const all = [...new Set(pages.flatMap((p) => numbersIn(joined(p.text))))];
+  const lapsedNumber = above.at(-1) ?? (all.length === 1 ? all[0] : null);
+  const stillOn = (text: string) => {
+    const kept = text.replace(/\n(?=[ \t]*[a-z])/g, " ").split(/(?<=[.!?])[ \t]+|\n+/).filter((x) => { const m = x.trim().match(OTHER_POLICY_ON); return !(m && !OTHER_ON_MORE.test(m[1])); });
+    // "This policy is in force again." / "Your policy is back in force." / "The policy is now in force." after the lapse
+    // sentence takes it back too (TE2 on #1416). Only that whole sentence, about this policy, with nothing else in it: a
+    // negative subject, another person's policy, a limit, a condition or an old fact all leave the lapse (Critic on #1426).
+    // A date it is in force from must be read and not before the lapse, a policy number it names must not differ from the
+    // ones the document labels, and a line that finishes the one above it is no sentence of its own (Critic LOWs on #1426).
+    return STILL_IN_FORCE.test(kept.join("\n")) || kept.some((x, i) => {
+      const m = x.trim().match(IN_FORCE_AGAIN);
+      if (!m || (i > 0 && BROKEN_OFF.test(kept[i - 1]))) return false;
+      if (m[2]) { const from = printedDay(m[2].replace(/\s+/g, " ")), lapsed = printedDay(status.date); if (from == null || lapsed == null || from < lapsed) return false; }
+      return !m[1] || !all.length || normalizedIdentifier(m[1]) === lapsedNumber;
+    });
+  };
   if (pages.some((p) => stillOn(p.text))) return null;
   const back = printedReinstatement(pages);
   if (back && status.date && back.iso >= status.date) return null;
@@ -236,11 +261,20 @@ export function printedPaidUp(pages: { page: number; text: string }[], today: nu
  * Only one age, printed for the policy itself: a rider's or a benefit's premium age, a conditional sentence ("if you elect
  * premiums payable to age 65"), a premium still due, or two different ages say nothing. Whose age it is, and whether it has
  * passed, is the caller's to tell from the people the document covers. Pure. */
+// The age may be said by the policy anniversary after it or by the birthday ("payable until the policy anniversary after
+// age 67", "...following your 67th birthday", "Premium payment ends when the life assured reaches age 67"; TE2 round 149: a
+// 78-year-old's stopped premium was still counted). The caller counts it passed only once the person is older than that age,
+// by when that anniversary has come.
 // The premium's own figure and how often may stand between ("Premium: S$38.20 per month, payable until age 67"; TE2 round
 // 147 #1): one money figure with at most a frequency, nothing else.
-const PREMIUM_AGE_END = /\bpremiums?(?:\s+(?:payments?|term|paying\s+term|payment\s+term|period))?\s*:?\s*(?:(?:of\s+)?(?:[A-Z]{0,3}\$|RM|SGD|MYR|USD|GBP|EUR|AUD|HKD|\u00a3|\u20ac)\s?\d[\d,]*(?:\.\d{1,2})?(?:\s*(?:\/|per|a|each|every)\s*(?:month|year|annum|quarter|half[- ]year)|\s+(?:monthly|yearly|annually|quarterly|half[- ]yearly))?\s*[,;(\-\u2013]?\s*)?(?:(?:are|is)\s+)?(?:(?:payable|paid|due)\s+)?(?:(?:up\s+)?to|until|till|up\s+to|ceas(?:e|es|ing)\s+at|end(?:s|ing)?\s+at|stop(?:s|ping)?\s+at)\s+(?:the\s+)?(?:life\s+assured['’]s\s+|insured['’]s\s+)?age\s+(\d{2,3})\b/i;
+const PREMIUM_AGE_END = /\bpremiums?(?:\s+(?:payments?|term|paying\s+term|payment\s+term|period))?\s*:?\s*(?:(?:of\s+)?(?:[A-Z]{0,3}\$|RM|SGD|MYR|USD|GBP|EUR|AUD|HKD|\u00a3|\u20ac)\s?\d[\d,]*(?:\.\d{1,2})?(?:\s*(?:\/|per|a|each|every)\s*(?:month|year|annum|quarter|half[- ]year)|\s+(?:monthly|yearly|annually|quarterly|half[- ]yearly))?\s*[,;(\-\u2013]?\s*)?(?:(?:are|is)\s+)?(?:(?:payable|paid|due)\s+)?(?:(?:up\s+)?to|until|till|up\s+to|ceas(?:e|es|ing)\s+at|end(?:s|ing)?\s+at|stop(?:s|ping)?\s+at|(?:ceas(?:e|es)|ends?|stops?)\s+when\s+(?:the\s+)?(?:life\s+assured|insured(?:\s+person)?|you)\s+(?:reach(?:es)?|attains?|turns?))\s+(?:the\s+)?(?:policy\s+anniversary\s+(?:immediately\s+|next\s+)?(?:on\s+or\s+)?(?:after|following|nearest(?:\s+to)?)\s+)?(?:the\s+)?(?:(?:life\s+assured|insured)['’]s\s+|your\s+)?(?:age\s+(\d{2,3})\b|(\d{2,3})(?:st|nd|rd|th)\s+birthday\b)/i;
+const GOES_ON = /\b(?:then|thereafter|after\s+(?:which|that)|afterwards|from\s+then|reduc\w*|increas\w*|ris(?:e|es|ing)|renew\w*|revis\w*|review\w*|new\s+(?:premium|rate)|rate)\b|(?:[A-Z]{0,3}\$|RM|\u00a3|\u20ac)\s?\d/i;
+const PREMIUM_AFTER = /\b(?:from\s+then|thereafter|after\s+(?:which|that)|afterwards|from\s+that\s+(?:date|age|anniversary|birthday))\b/i;
+const AGE_BY_EVENT = /\banniversary\b|\bbirthday\b|\bwhen\b/i;
+const AGE_TAIL = /^\s*(?:\(?inclusive\)?)?\s*(?:,?\s*or\s+(?:dies|(?:on|upon|until)\s+(?:earlier\s+)?death)(?:\s*,?\s*whichever\s+(?:is|comes|occurs|happens)\s+(?:the\s+)?(?:earlier|first|sooner))?)?\s*[.;]?\s*$/i;
+const STAGED_PREMIUM = /\b(?:guaranteed|level|initial|first|introductory|starting|early|reduced|discounted|step\w*)\b/i;
 const PREMIUM_DUE = /\bpremiums?\s+(?:is\s+|are\s+)?due\b(?!\s+(?:until|till|up\s+to|to\s+age))/i;
-const ANY_AGE = /\bage\s+(\d{2,3})\b/gi;
+const ANY_AGE = /\bage\s+(\d{2,3})\b|\b(\d{2,3})(?:st|nd|rd|th)\s+birthday\b/gi;
 export function premiumAgeEnd(pages: { page: number; text: string }[]): number | null {
   if (pages.some((p) => STILL_DUE.test(p.text))) return null;
   const ages = new Set<number>();
@@ -252,14 +286,25 @@ export function premiumAgeEnd(pages: { page: number; text: string }[]): number |
       // month until age 40" is a rate band of a premium that goes on ("then S$60.00", "to age 55", "(age band 26-30)").
       // Nothing may follow on its line that continues it: another figure or age, "then", "thereafter", "and", a band, a
       // rise or a renewal; and it is no spouse's, child's or dependant's premium (Critic on #1364).
-      if (/\d/.test(m[0].replace(/\d{2,3}$/, ""))) {
+      if (/\d/.test(m[0].replace(/\d{2,3}(?:(?:st|nd|rd|th)\s+birthday)?$/i, ""))) {
         const rest = line.slice(line.indexOf(sentence) + m.index + m[0].length);
         if (!/\b(?:payable|paid|due)\s+(?:(?:up\s+)?to|until|till)\b/i.test(m[0])) continue;
         if (/\d|\b(?:then|thereafter|after\s+which|afterwards|from\s+age|and|band|next|increas\w*|ris(?:e|es|ing)|renew\w*|step\w*)\b/i.test(rest)) return null;
         if (/\b(?:spouse|wife|husband|partner|child(?:ren)?|dependa?nts?|son|daughter)(?:'s|’s)?\b/i.test(line)) return null;
       }
-      if (DATED_NOT_A_FACT.test(sentence) || PART_OF_POLICY.test(sentence.slice(0, m.index)) || PART_AFTER.test(sentence.slice(m.index))) return null;
-      const n = Number(m[1]);
+      // Said by an anniversary, a birthday or "ends when ... reaches": the age must end the sentence, bar "or dies / on death,
+      // whichever is earlier" or "inclusive". Anything else after it may say a premium goes on ("then at the renewal rate",
+      // "after which a higher premium applies", "or for 20 years, whichever is later"), and so may "level / initial / first"
+      // premiums before it (Critic on #1419).
+      // On any wording, what follows the age in its sentence may say the premium carries on at another amount ("until age
+      // 67, then S$20.00 a month", "and reduce to S$20.00 a month thereafter"; TE2 on #1419): that is no end.
+      // Read up to the next full stop, through any semicolon, colon or dash: more words after one of those say something
+      // else about the premium ("until age 67; a renewal premium then applies"; Critic on #1419).
+      const toStop = line.slice(line.indexOf(sentence) + m.index + m[0].length).split(/[.!?](?:\s|$)/)[0];
+      if (GOES_ON.test(toStop) || /(?:[;:]|\s[-\u2013\u2014])\s*\w/.test(toStop) || STAGED_PREMIUM.test(sentence.slice(0, m.index))) return null;
+      if (AGE_BY_EVENT.test(m[0]) && !AGE_TAIL.test(sentence.slice(m.index + m[0].length))) return null;
+      if (DATED_NOT_A_FACT.test(sentence.slice(0, m.index) + " " + sentence.slice(m.index + m[0].length)) || PART_OF_POLICY.test(sentence.slice(0, m.index)) || PART_AFTER.test(sentence.slice(m.index))) return null;
+      const n = Number(m[1] ?? m[2]);
       if (n >= 18 && n <= 120) ages.add(n);
     }
   }
@@ -269,8 +314,13 @@ export function premiumAgeEnd(pages: { page: number; text: string }[]): number |
   // a premium printed as due ("Premium due: S$300 on 01/05/2026"), says the premiums may not have stopped (Critic on PR 1300).
   for (const p of pages) {
     if (PREMIUM_DUE.test(p.text)) return null;
-    for (const sentence of p.text.split(/\n|(?<=[.!?;])\s+/)) if (/\bpremiums?\b/i.test(sentence)) for (const m of sentence.matchAll(ANY_AGE)) if (Number(m[1]) !== age) return null;
+    for (const sentence of p.text.split(/\n|(?<=[.!?;])\s+/)) if (/\bpremiums?\b/i.test(sentence)) { if (PREMIUM_AFTER.test(sentence) && (!/\bno\s+(?:further\s+|more\s+)?premiums?\b/i.test(sentence) || /\b(?:unless|if|provided|but|except|until)\b/i.test(sentence))) return null; for (const m of sentence.matchAll(ANY_AGE)) if (Number(m[1] ?? m[2]) !== age) return null; }
   }
   return age!;
 }
 
+/** A whole sentence that says only that another policy is in force ("Your other policies remain in force."). */
+export function onlyOtherPolicyOn(sentence: string): boolean {
+  const m = sentence.trim().match(OTHER_POLICY_ON);
+  return !!m && !OTHER_ON_MORE.test(m[1]);
+}

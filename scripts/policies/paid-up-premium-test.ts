@@ -44,6 +44,28 @@ for (const [t, want] of [["WITH PROFITS. PREMIUMS PAYABLE TO AGE 65.", 65], ["Pr
   ["Premium S$38.20 monthly up to age 30 (age band 26-30)", null], ["Premium: S$500 a year - to age 85 sum assured S$100,000", null],
   ["Premium: S$38.20 per month, payable to age 45; S$52.00 per month payable to age 55", null], ["Premium: S$38.20 per month, payable until age 67 and thereafter at the rate then in force", null],
   ["Premium: S$38.20 per month, payable until age 67, renewable at the then rate", null], ["Spouse premium: S$38.20 per month, payable until age 67", null], ["Premium: S$38.20 per month, payable until age 21 of the child", null],
+  // TE2 round 149: the age said by the policy anniversary after it, by the birthday, or as "ends when ... reaches age N".
+  ["Premiums are payable until the policy anniversary after age 67.", 67], ["Premiums are payable until the policy anniversary following your 67th birthday.", 67],
+  ["Premiums are payable up to the policy anniversary nearest age 67.", 67], ["Premiums stop at the policy anniversary after age 67.", 67], ["Premium payment ends when the life assured reaches age 67.", 67],
+  ["Premiums cease when you attain age 70", 70], ["Premiums payable until the policy anniversary immediately following the Life Assured's 65th birthday", 65],
+  ["Premiums are payable for 20 years or until age 67, whichever is earlier.", null], ["Premiums are payable until the policy anniversary after age 67.\nPremiums payable until your 70th birthday.", null],
+  ["If you choose limited pay, premium payment ends when the life assured reaches age 67.", null], ["Rider premiums are payable until the policy anniversary after age 67.", null],
+  ["Premium payment ends when the life assured reaches age 67 or when a claim is paid.", null], ["Premiums are payable until the policy anniversary after age 67 if you elect limited pay.", null],
+  // Critic on #1419: anything after the age that may say a premium goes on, or a staged premium before it, says nothing.
+  ["Premiums cease when the life assured reaches age 67, after which a higher premium applies.", null], ["Premiums are payable until the policy anniversary after age 67, then at the renewal rate.", null],
+  ["Level premiums are payable until the policy anniversary after age 67 and yearly renewable premiums after that.", null], ["Premiums are payable until the policy anniversary following your 67th birthday or for 20 years, whichever is later.", null],
+  ["Level premiums are payable until the policy anniversary after age 67.", null], ["Initial premium payment ends when the life assured reaches age 67.", null],
+  ["Premiums cease when the life assured reaches age 67 or dies, whichever is earlier.", 67], ["Premiums are payable until the policy anniversary after age 67 (inclusive).", 67],
+  // TE2 on #1419: a premium that carries on at another amount has not stopped, on the plain wording too.
+  ["Premiums are payable until age 67, then S$20.00 a month.", null], ["Premiums are payable until age 67 and reduce to S$20.00 a month thereafter.", null],
+  ["Premiums are payable until age 67. From then the premium is S$20.00 a month.", null], ["Premiums are payable until the policy anniversary after age 67.\nThereafter the premium is S$20.00 a month.", null],
+  ["Premiums are payable until age 67.\nCover continues for life after premiums stop.", 67],
+  // Critic round 3 on #1419: more words after a semicolon or dash, and a guaranteed or level premium on the plain wording.
+  ["Premiums cease when the life assured reaches age 67; a renewal premium then applies.", null], ["Premiums are payable until age 67; a renewal premium then applies.", null],
+  ["Premiums are payable until age 67 - a higher premium applies later.", null], ["Level premiums are payable until age 67.", null], ["Guaranteed premiums are payable until the policy anniversary after age 67.", null],
+  ["Premiums are payable until age 67. Thereafter no premium is payable.", 67],
+  ["Premiums are payable until age 67. Thereafter no premium is payable unless you renew.", null],
+  ["Cover ends when the life assured reaches age 67.", null], ["Premiums are waived when the life assured reaches age 67 for the rider.", null],
   ["Rider premiums payable to age 60", null], ["Premiums payable to age 65\nRider: premiums payable to age 60", null], ["If you elect, premiums payable to age 65", null],
   ["Premiums payable until age 65. Next premium due 1 Mar 2027", null], ["Premium payable to age 65\nPremium due: S$300 on 01/05/2026", null],
   ["Premiums payable to age 65 for the Life Assured. Premium for the Policyholder payable until age 70", null], ["Premiums payable to age 65, then S$900 a year until age 99", null], ["Premiums payable to age 65.\nPremiums payable to age 70.", null], ["Entry age 41. Annual premium S$286.50", null]] as const)
@@ -119,6 +141,18 @@ async function main() {
       const s = await summarisePremiums(id, moi);
       assert.ok(!s.items.some((i) => i.product_name === "Eldercare Plan"), JSON.stringify(s.items.map((i) => i.product_name)));
       assert.match(s.note ?? "", /Eldercare Plan[^.]*premiums stopped at the age/, s.note ?? "");
+    });
+    // TE2 round 149: the age said by the policy anniversary after it; past it for one person, not for the other.
+    const care = (n: string) => `POLICY SCHEDULE\nPolicy No. ${n}\nCare Income Plan\nPremium: S$62.00 per month\nPremiums are payable until the policy anniversary after age 67.\nCover continues for life after premiums stop.`;
+    await policy("Care Income Plan", "CI-6701149", care("CI-6701149"), 744, moi);
+    const goh = await person("Goh Mei Ling", "1985-06-06");
+    await policy("Care Income Plan Two", "CI-6701150", care("CI-6701150"), 744, goh);
+    await test("A1c premiums payable until the policy anniversary after age 67: left out for a person past it, counted for one who is not", async () => {
+      const s = await summarisePremiums(id, moi);
+      assert.ok(!s.items.some((i) => i.product_name === "Care Income Plan"), JSON.stringify(s.items.map((i) => i.product_name)));
+      assert.match(s.note ?? "", /Care Income Plan[^.]*premiums stopped at the age/, s.note ?? "");
+      const young = await summarisePremiums(id, goh);
+      assert.ok(young.items.some((i) => i.product_name === "Care Income Plan Two"), JSON.stringify(young.items.map((i) => i.product_name)));
     });
     // A policy linked to two people, one past 65 and one not: whose age is meant is not known, so it is still counted.
     const two = await policy("Whole Life With Profits Joint", "SM-7704422", old("SM-7704422"), 286.5, moi);

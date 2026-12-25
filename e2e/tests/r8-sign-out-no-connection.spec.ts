@@ -10,7 +10,7 @@ import { test, expect, type Page, type Route } from "@playwright/test";
 
 const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 
-async function open(page: Page, signOut: () => "drop" | "wifi" | "ok" | 401 | 500) {
+async function open(page: Page, signOut: () => "drop" | "wifi" | "ok" | 401 | 500 | 429 | 403) {
   const errors: string[] = [];
   let sent = 0;
   page.on("pageerror", (e) => errors.push(e.message));
@@ -23,6 +23,8 @@ async function open(page: Page, signOut: () => "drop" | "wifi" | "ok" | 401 | 50
       if (how === "wifi") return route.fulfill({ status: 200, contentType: "text/html", body: "<html><body>Sign in to this Wi-Fi</body></html>" });
       if (how === 401) return json(route, { error: "Not authenticated" }, 401);
       if (how === 500) return json(route, { error: "Something went wrong" }, 500);
+      if (how === 429) return json(route, { error: "Too many requests" }, 429);
+      if (how === 403) return json(route, { error: "Cross-origin request blocked" }, 403);
       return json(route, { ok: true });
     }
     if (p === "/api/household") return json(route, { activeHouseholdId: "h1", memberships: [{ householdId: "h1", role: "owner" }] });
@@ -71,18 +73,51 @@ test("Sign out with a connection leaves for the sign-in page and shows no notice
   expect(errors).toEqual([]);
 });
 
-for (const status of [401, 500] as const) {
-  test(`Sign out answered ${status} by the server itself leaves for the sign-in page, with no "still signed in"`, async ({ page }) => {
-    // A sign-in that had already ended (a page left open overnight) answers 401: the person is not "still signed in",
-    // and the server was reached (Critic, PR 1412).
-    const { errors, sent } = await open(page, () => status);
+test("Sign out refused by the server (the sign-in had already ended) leaves for the sign-in page, with no \"still signed in\"", async ({ page }) => {
+  // A page left open overnight answers 401: the person is not "still signed in", and the server was reached (Critic, PR 1412).
+  const { errors, sent } = await open(page, () => 401);
+  await button(page).click();
+  await expect(page).toHaveURL(/\/login/);
+  await expect(page.getByTestId("still-signed-in-notice")).toHaveCount(0);
+  expect(sent()).toBe(1);
+  expect(errors).toEqual([]);
+});
+
+for (const status of [500, 429, 403] as const) {
+  test(`Sign out answered ${status}: the server did not sign the person out, so they are told they are still signed in`, async ({ page }) => {
+    // The session cookie is still there after a server error. Going on to the sign-in page told someone on a shared
+    // computer they had signed out when they had not (Test engineer, PR 1412). This replaces the earlier expectation
+    // that a 500 leaves for the sign-in page.
+    let failing = true;
+    const { errors, sent } = await open(page, () => (failing ? status : "ok"));
+    await button(page).click();
+    const notice = page.getByTestId("still-signed-in-notice");
+    await expect(notice).toHaveText("You’re still signed in. Signing out didn’t work. Try again in a moment.");
+    await expect(notice).toHaveAttribute("role", "alert");
+    await expect(page).toHaveURL(/\/family$/);
+    await expect(page.getByText("Something went wrong")).toHaveCount(0);
+    await expect(page.getByText("Too many requests")).toHaveCount(0);
+    await expect(page.getByText("Cross-origin request blocked")).toHaveCount(0);
+    failing = false;
     await button(page).click();
     await expect(page).toHaveURL(/\/login/);
-    await expect(page.getByTestId("still-signed-in-notice")).toHaveCount(0);
-    expect(sent()).toBe(1);
+    expect(sent()).toBe(2);
     expect(errors).toEqual([]);
   });
 }
+
+test("A Sign out that did not go through keeps this device's memory and gives keyboard focus back to the button", async ({ page }) => {
+  const { errors } = await open(page, () => "drop");
+  await page.evaluate(() => localStorage.setItem("dearpolicy.homeSeen", "1"));
+  await button(page).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("still-signed-in-notice")).toBeVisible();
+  // Still signed in, so what this device remembers about the household stays (it is cleared only on a real sign-out).
+  expect(await page.evaluate(() => localStorage.getItem("dearpolicy.homeSeen"))).toBe("1");
+  // The button was off while it worked; focus comes back to it, not to the page.
+  await expect(button(page)).toBeFocused();
+  expect(errors).toEqual([]);
+});
 
 test("The notice is about the press just made: it does not follow the person to another page", async ({ page }) => {
   await open(page, () => "drop");
