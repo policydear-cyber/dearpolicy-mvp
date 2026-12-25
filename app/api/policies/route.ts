@@ -1,4 +1,5 @@
 import { endedOnDocuments } from "@/lib/policies/ended-on-documents";
+import { letterDateText } from "@/lib/documents/letter-date";
 import type { EndedKind } from "@/lib/policies/ended-card-line";
 import { NextResponse, type NextRequest } from "next/server";
 import { isUuid,query } from "@/lib/db/client";
@@ -56,6 +57,7 @@ type PolicyRow = {
   /** The earlier document this one looks like a re-scan of (lib/documents/copy-of.ts). */
   copy_of: string | null;
   copies_kept: number;
+  letter_page: string | null;
 };
 
 export async function GET(request: NextRequest) {
@@ -118,6 +120,8 @@ export async function GET(request: NextRequest) {
          ${COPY_OF_SQL} AS copy_of,
          -- TE2 round 146 #2: the same schedule uploaded again and set aside as a copy is not listed; this one says so.
          ${COPIES_KEPT_SQL} AS copies_kept,
+         -- TE2 round 158 #3: two letters about one policy are told apart by the day each prints (lib/documents/letter-date.ts).
+         CASE WHEN p.document_role IN ('insurer_letter','claim_decision') THEN (SELECT left(pg.text,3000) FROM policy_pages pg WHERE pg.policy_id=p.id AND pg.account_id=p.account_id AND pg.page_number=1 LIMIT 1) END AS letter_page,
          -- TE2 round 91 #2: an acknowledgement of application whose cover has not started (lib/documents/application-paper.ts).
          ${APPLICATION_PAPER_SQL("p")} AS application_paper,
          -- TE2 round 156 #3: an employer's scheme is not a "Personal policy" (lib/policies/employer-plan.ts).
@@ -158,9 +162,9 @@ export async function GET(request: NextRequest) {
         return { id: r.id, policy_number: sure ? r.policy_number : null, insurer: r.insurer, member: r.family_member_id ?? null, role: r.document_role, start: r.doc_start, first, last: lastMark };
       });
       const wholeInParts = pagesOnFileElsewhere(marks);
-      return result.rows.map(({ insured_hints, first_page_mark, last_page_mark, last_page_continued, stored_page_count, doc_start: _docStart, ...rest }) => {
+      return result.rows.map(({ insured_hints, first_page_mark, last_page_mark, last_page_continued, stored_page_count, letter_page, doc_start: _docStart, ...rest }) => {
         const inParts = wholeInParts.has(rest.id);
-        const base = { ...rest, partial_page: inParts ? null : partialPage(first_page_mark, rest.personal_coverage_confirmed), missing_pages: inParts ? null : missingLaterPages(last_page_mark, stored_page_count, last_page_continued === true) };
+        const base = { ...rest, partial_page: inParts ? null : partialPage(first_page_mark, rest.personal_coverage_confirmed), missing_pages: inParts ? null : missingLaterPages(last_page_mark, stored_page_count, last_page_continued === true), letter_date: letterDateText(letter_page) };
         const columns = tableTiers.get(base.id) ?? [];
         const tierOptions = tierOptionsForDocument({ hints: (insured_hints ?? []).map((h) => h.hint), groupPolicyNumber: base.group_policy_number, policyType: base.policy_type, tableTiers: columns });
         // Who the document names, and as which tier -- used to pre-select.
