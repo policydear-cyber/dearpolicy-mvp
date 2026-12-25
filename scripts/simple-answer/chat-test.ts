@@ -982,7 +982,7 @@ async function main() {
       st({ kind: "amount", text: "Mobility aid.", person: "Ah Kow", document: "D7", quote: "Mobility aid upon Accidental Total & Permanent Disablement* Up to S$10,000", amount: "S$10,000" }),
     ]);
     assert.deepEqual(answer.statements!.filter((x) => x.amount).map((x) => [x.amount!.text, x.source!.policyName, x.conditions]), [
-      ["$250", "Test Terms", ["24 hours in hospital."]], ["Up to $2,000", "Test Terms", []], ["Up to S$10,000", "Test Summary", []]]);
+      ["$250", "Test Terms", ["24 hours in hospital.", "We will pay a one-time amount of $250 per hospitalisation"]], ["Up to $2,000", "Test Terms", []], ["Up to S$10,000", "Test Summary", []]]);
   });
 
   await check("TE 39ab335: a card on a document linked to nobody says so", () => {
@@ -1041,7 +1041,7 @@ async function main() {
     }
     const once = terms("We will pay $250 per hospitalisation.\nYou must be confined for a continuous period of at least 24 hours.");
     const moved = (t: Household["documents"][number]) => cards({ ...FIX_HOUSE, documents: [...FIX_HOUSE.documents, summary, t] }, [recup]);
-    assert.deepEqual(moved(once), [["$250", "Test Terms", ["24 hours in hospital."]]], "control: same people, cover and benefit");
+    assert.deepEqual(moved(once), [["$250", "Test Terms", ["24 hours in hospital.", "We will pay $250 per hospitalisation"]]], "control: same people, cover and benefit");
     assert.deepEqual(moved({ ...once, linkedPeople: ["Someone Else"] }), [["S$250", "Test Summary", []]], "another person's document");
     assert.deepEqual(moved({ ...once, linkedPeople: [] }), [["S$250", "Test Summary", []]], "a document linked to nobody");
     assert.deepEqual(moved({ ...once, pages: [{ page: 9, text: once.pages[0].text.replace("J. Hospital Recuperation Benefit", "K. Child Education Fund") }] }), [["S$250", "Test Summary", []]], "another benefit");

@@ -3,6 +3,7 @@ import { normalizeCoverageCategory } from "@/lib/insurance";
 import { statedCurrencyCode } from "@/lib/policies/benefit-rows";
 import { DATE, sentencesOf } from "@/lib/policies/person-cover-end";
 import { normalizedIdentifier } from "@/lib/policies/document-name";
+import { letterBody } from "@/lib/policies/letter-body";
 
 /**
  * A claim that paid part of a cover's sum, as the insurer's letter prints it: "We have paid your early stage critical
@@ -15,11 +16,18 @@ import { normalizedIdentifier } from "@/lib/policies/document-name";
  * a printed date that also says a claim was paid. A letter that speaks of a rider, of the sum coming back, or of more than
  * one remaining sum says nothing. Pure.
  */
-export type PaidPart = { /** The letter's own sentence. */ words: string; remaining: number; currency: string | null; /** The letter's date, as printed. */ on: string };
+export type PaidPart = { /** The whole letter, or the balance's own sentence where the letter is too long to quote (`cut`): what is around the
+   * balance may limit it ("This is for early stage illnesses only."). */ words: string; cut?: true;
+  /** The letter prints another amount too: what is left is for its own words to say, not ours. */ other?: true; remaining: number; currency: string | null; /** The letter's date, as printed. */ on: string };
 export type PartLetter = { id: string; number: string | null; role: string | null; pages: { text: string }[] };
 
 const MONEY = String.raw`(?:[A-Z]{0,3}\p{Sc}|[A-Z]{3}\s?|RM\s?)\s?\d[\d,]*(?:\.\d{1,2})?`;
 const KIND = String.raw`(?:(?:(?:early|intermediate|advanced|severe)[\s-]+(?:stage\s+)?)?critical\s+illness|total\s+(?:and\s+|&\s+)?permanent\s+disab(?:ility|lement)|tpd|terminal\s+illness|personal\s+accident|accident(?:al)?(?:\s+(?:injury|disablement))?|disability)`;
+/** Insurers often name the illness and not the cover: "your early stage illness claim", "your heart attack claim" (TE2 round
+ * 179). Each is one a critical illness cover pays for, so it counts as that kind, and only that cover is ever touched. A bare
+ * "illness claim" may be a hospital bill. */
+const ILLNESS = String.raw`(?:(?:early|intermediate|advanced|severe|late)[\s-]+stage\s+(?:illness|cancer)|cancer|carcinoma(?:[\s-]+in[\s-]+situ)?|heart\s+attack|stroke|(?:kidney|renal|liver)\s+failure|(?:major\s+)?organ\s+transplant|(?:coronary\s+artery\s+|heart\s+)?bypass(?:\s+surgery)?|angioplasty)`;
+const CLAIMED = String.raw`(?:${KIND}|${ILLNESS})`, IS_ILLNESS = new RegExp(`^${ILLNESS}$`, "iu");
 /** What the letter calls the sum. "Benefit" and "cover" may be one bill's balance ("Your remaining benefit is S$1,500" after an
  * accident claim), so they count only with a kind of cover that pays one sum, named in full (Critic on #1496). */
 const WHOLE_KIND = String.raw`(?:critical\s+illness|total\s+(?:and\s+|&\s+)?permanent\s+disab(?:ility|lement)|tpd)`;
@@ -34,17 +42,29 @@ const REMAINS = [
   String.raw`${LEAD}(?:the|your)\s+${SUM}${UNDER}\s+(?:is|is\s+now|was|has\s+(?:now\s+)?been|will\s+be)\s+(?:now\s+)?reduced\s+(?:from\s+${MONEY}\s+)?to\s+(${MONEY})${FROM}`,
   String.raw`${LEAD}(${MONEY})\s+of\s+(?:the|your)\s+${SUM}${UNDER}\s+(?:remains|is\s+(?:left|remaining))`,
   String.raw`${LEAD}(?:the|your)\s+(?:remaining|reduced|balance)\s+${SUM}${UNDER}\s+of\s+(${MONEY})\s+(?:stays|remains|continues|is)\s+in\s+force`,
+  String.raw`${LEAD}(?:the|your)\s+${SUM}${UNDER}\s+(?:is\s+now|now\s+stands\s+at)\s+(${MONEY})${FROM}`,
+  String.raw`${LEAD}(?:the|your)\s+(?:remaining\s+)?balance\s+(?:of|on)\s+(?:the|your)\s+${SUM}${UNDER}\s+is\s+(?:now\s+)?(${MONEY})${FROM}`,
+  String.raw`${LEAD}you\s+(?:now\s+|still\s+)?have\s+(${MONEY})\s+of\s+(?:(?:the|your)\s+)?${SUM}${UNDER}\s+(?:left|remaining)`,
 ].map((b) => new RegExp(`^(?:${b})\\s*[.]?$`, "iu"));
 /** Nothing else may follow: "We have paid your claim for <another person>." is not this person's (Critic on #1496). */
 const AFTER_PAID = String.raw`(?:\s+(?:of\s+${MONEY}|on\s+${DATE}|(?:in)?to\s+(?:you|your\s+(?:\w+\s+){0,2}account)))*\s*\.?`;
 /** A claim paid, as a fact: "We have paid your early stage critical illness claim of S$30,000.00." */
 const PAID = [
-  new RegExp(String.raw`^${LEAD}we\s+(?:have\s+)?paid\s+(?:you\s+)?(?:(?:${MONEY}\s+for|the|your|this|a)\s+)+(?:(${KIND})\s+)?(?:claim|benefit)${AFTER_PAID}$`, "iu"),
-  new RegExp(String.raw`^${LEAD}(?:the|your)\s+(?:(${KIND})\s+)?(?:claim|benefit)(?:\s+of\s+${MONEY})?\s+(?:was|has\s+been)\s+paid${AFTER_PAID}$`, "iu"),
-  new RegExp(String.raw`^${LEAD}(?:the|your)\s+(?:claim\s+for\s+(${KIND})|(${KIND})\s+claim)\s+(?:was|has\s+been)\s+(?:approved|accepted)\s+and\s+${MONEY}\s+(?:was|has\s+been)\s+paid${AFTER_PAID}$`, "iu"),
+  new RegExp(String.raw`^${LEAD}we\s+(?:have\s+)?paid\s+(?:you\s+)?(?:(?:${MONEY}\s+for|the|your|this|a)\s+)+(?:(${CLAIMED})\s+)?(?:claim|benefit)${AFTER_PAID}$`, "iu"),
+  new RegExp(String.raw`^${LEAD}(?:the|your)\s+(?:(${CLAIMED})\s+)?(?:claim|benefit)(?:\s+of\s+${MONEY})?\s+(?:was|has\s+been)\s+paid${AFTER_PAID}$`, "iu"),
+  new RegExp(String.raw`^${LEAD}(?:the|your)\s+(?:claim\s+for\s+(${CLAIMED})|(${CLAIMED})\s+claim)\s+(?:was|has\s+been)\s+(?:approved|accepted)\s+and\s+${MONEY}\s+(?:was|has\s+been)\s+paid${AFTER_PAID}$`, "iu"),
+  new RegExp(String.raw`^${LEAD}(?:the|your)\s+claim\s+for\s+(${CLAIMED})(?:\s+of\s+${MONEY})?\s+(?:was|has\s+been)\s+paid${AFTER_PAID}$`, "iu"),
 ];
 /** The sum may come back, or the letter may be about a part of the policy: nothing is said. */
 const OTHERWISE = /\b(?:restor\w*|reinstat\w*|reset|refill\w*|replenish\w*|riders?|draft|proposed|estimat\w*|for\s+example|illustrat\w*|supplementary|optional|incorrect|(?:in|by)\s+(?:error|mistake)|disregard|ignore|revers\w*|overturn\w*|(?:do|does|did|is|are|was|has|have|will)\s+not\s+(?:be(?:en)?\s+)?reduc\w*|only\s+if|if\s+you\s+accept|subject\s+to)\b/iu;
+/** The claim itself was another person's or another policy's. Said of the claim or its payment only: "If you have another policy
+ * with us" is not (Critic on #1535). */
+const WHOSE = String.raw`(?:(?:the|your)\s+(?:other|second)\s+(?:policy|plan)|another\s+(?:policy|plan|person)|(?:your\s+)?(?:\w+\s+)?(?:husband|wife|spouse|partner|son|daughter|child|mother|father|parent)(?:['\u2019]s)?)`;
+const ANOTHERS = new RegExp(String.raw`^(?:please\s+note\s+that\s+)?(?:(?:the|this|that)\s+(?:claim|payment|benefit|amount|sum)?\s*(?:was|is|has\s+been)|we\s+(?:have\s+)?paid\s+(?:it|this|the\s+claim))\s+(?:paid\s+|made\s+)?(?:for|from|under|on|about)\s+${WHOSE}\b`, "iu");
+/** Another amount in the letter that is not the claim's, the balance, what the sum was before, a premium or another cover's: this
+ * cover may still pay it ("Your cover for advanced stages stays S$100,000."), so our own words don't say how much is left.
+ * The letter is quoted all the same, and the schedule's sum is never given back as the plain amount. */
+const FIGURE = new RegExp(MONEY, "gu"), NOT_THIS_SUM = /\bpremiums?\b|\b(?:was|were|had|original(?:ly)?|previous(?:ly)?|before|reduced|schedule)\b|\b(?:claim\s+amount|amount\s+paid|payment|payout)\b|\b(?:death|life|hospital)\s+(?:benefit|cover(?:age)?|sum)\b|\b(?:excess|hotline|minute|fees?|buy|add)\b|^sum\s+(?:assured|insured)\s*:|%\s+of\b|\bfrom\s+your\b/iu;
 /** A person a letter prints as the insured. */
 const INSURED_ROW = /^(?:insured(?:\s+person)?|person\s+insured|life\s+(?:assured|insured)|name\s+of\s+(?:insured|life\s+(?:assured|insured)))\s*:\s*(.+?)\.?$/iu;
 /** A later letter that prints the policy's sum: the earlier one's words are out of date. */
@@ -62,14 +82,17 @@ type Printed = PaidPart & { day: number; /** The claim's kind, if named. */ kind
 /** What one letter prints: the claim's kind, if it names one, and what remains. */
 export function printedPaidPart(pages: { text: string }[]): Printed | null {
   const lines = sentencesOf(pages), on = dateOn(pages), day = on ? printedDay(on) : null;
-  if (day == null || lines.some((l) => OTHERWISE.test(l))) return null;
+  if (day == null || lines.some((l) => OTHERWISE.test(l) || ANOTHERS.test(l))) return null;
   const paid = lines.map((l) => PAID.map((re) => re.exec(l)).find(Boolean)).filter((m): m is RegExpExecArray => !!m);
   if (!paid.length) return null;
   const left = lines.flatMap((l) => { const m = REMAINS.map((re) => re.exec(l)).find(Boolean); return m ? [{ words: l, figure: m.slice(1).find((x) => /\d/.test(x ?? ""))!, kind: m.groups?.k1 ?? m.groups?.k2 ?? m.groups?.k3 ?? null }] : []; });
-  const kinds = new Set(paid.map((m) => (m[1] ?? m[2])?.toLowerCase()).filter(Boolean).map((k) => normalizeCoverageCategory(k!.replace(/^(?:early|intermediate|advanced|severe)[\s-]+(?:stage\s+)?/i, ""))));
+  const kinds = new Set(paid.map((m) => (m[1] ?? m[2])?.toLowerCase()).filter(Boolean).map((k) => IS_ILLNESS.test(k!) ? "Critical Illness" : normalizeCoverageCategory(k!.replace(/^(?:early|intermediate|advanced|severe)[\s-]+(?:stage\s+)?/i, ""))));
   if (!left.length || new Set(left.map((x) => amountOf(x.figure))).size !== 1 || kinds.size > 1) return null;
   const remaining = amountOf(left[0].figure);
-  return remaining > 0 ? { words: left[0].words, remaining, currency: statedCurrencyCode(left[0].figure), on: on!, day, kind: [...kinds][0] ?? null, sumKind: left.map((x) => x.kind).find(Boolean) ?? null, insured: lines.flatMap((l) => INSURED_ROW.exec(l)?.[1] ?? []) } : null;
+  const told = new Set([...left.map((x) => x.words), ...lines.filter((l) => PAID.some((re) => re.test(l)))]), known = new Set([...told].flatMap((l) => (l.match(FIGURE) ?? []).map(amountOf)));
+  const other = lines.some((l) => !told.has(l) && !NOT_THIS_SUM.test(l) && (l.match(FIGURE) ?? []).some((f) => amountOf(f) !== remaining && (!known.has(amountOf(f)) || /\b(?:stays?|remains?|still|back|again|if)\b/iu.test(l))));
+  const body = letterBody(pages, 8), whole = body?.length ? body.join(" ") : null;
+  return remaining > 0 ? { ...(whole?.includes(left[0].words) ? { words: whole } : { words: left[0].words, cut: true as const }), ...(other ? { other: true as const } : {}), remaining, currency: statedCurrencyCode(left[0].figure), on: on!, day, kind: [...kinds][0] ?? null, sumKind: left.map((x) => x.kind).find(Boolean) ?? null, insured: lines.flatMap((l) => INSURED_ROW.exec(l)?.[1] ?? []) } : null;
 }
 
 type PartCover = { person: string; cover: string; product?: string; policyNumber: string | null; sumInsured: number | null; currency: string | null; notInForce?: string | null };
@@ -98,8 +121,8 @@ export function paidPartOf<T extends PartCover>(covers: readonly T[], from: numb
   if (!cover || cover.sumInsured! <= last.remaining || (last.currency && cover.currency && last.currency !== cover.currency)) return null;
   // Paid out of an equal death sum: that sum is reduced with it.
   const same = o.paysFrom?.(cover) ? summed.filter((c) => c !== cover && c.sumInsured === cover.sumInsured && c.currency === cover.currency) : [];
-  return { covers: [cover, ...same], part: { words: last.words, remaining: last.remaining, currency: last.currency ?? cover.currency, on: last.on } };
+  return { covers: [cover, ...same], part: { words: last.words, ...(last.cut ? { cut: true as const } : {}), ...(last.other ? { other: true as const } : {}), remaining: last.remaining, currency: last.currency ?? cover.currency, on: last.on } };
 }
 /** The letter's words alone, for a page that shows the figure as the schedule prints it. */
-export const paidPartWords = (p: PaidPart) => `The insurer's letter of ${p.on} says: “${p.words}”`;
+export const paidPartWords = (p: PaidPart) => `The insurer's letter of ${p.on} says: “${p.words}”${p.cut ? " Read the whole letter on the Documents page." : ""}`;
 export const paidPartNote = (p: PaidPart) => `${paidPartWords(p)} So the schedule's sum is not shown as this person's amount.`;

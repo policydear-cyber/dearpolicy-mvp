@@ -2398,7 +2398,7 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
       const figure: Figure = step ? { kind: "none", why: `${dated.kind === "printed" ? `${money(dated.amount, dated.currency)} printed, but it` : "its printed amount"} pays ${step.percent}% from age ${step.age}` }
         // The schedule's whole sum, of which a claim has already paid part (lib/documents/paid-part).
         : c.paidPart && dated.kind === "printed" && r.documentId === c.source.documentId && Math.abs(dated.amount - (c.notionalSum ?? NaN)) < 0.005
-          ? { kind: "none", why: `${money(dated.amount, dated.currency)} printed, but ${money(c.paidPart.remaining, c.paidPart.currency)} is left after a paid claim, as the insurer's letter of ${c.paidPart.on} says` } : dated;
+          ? { kind: "none", why: `${money(dated.amount, dated.currency)} printed, but ${c.paidPart.other ? "part of it has been paid on a claim" : `${money(c.paidPart.remaining, c.paidPart.currency)} is left after a paid claim`}, as the insurer's letter of ${c.paidPart.on} says` } : dated;
       const shareWords = figure.kind === "printed" && (figure.unit === "up_to" || figure.unit === "lump_sum") && !PREMIUM.test(b.benefit) ? shareBeforeCap(b.rowText ?? b.source.excerpt, figure.amount, [b.benefit, ...b.conditions], b.nextLine) : null;
       p.rows.push({ ...(Object.keys(at).length ? { valueAt: at } : {}), personId: p.id, person: p.name, coverKey: c.coverKey, coverSource: c.source, product: c.product, cover: c.cover, plan: c.plan, benefit: b.benefit,
         section: b.section, column: b.column, pays: b.pays, figure, fromDay: b.fromDay, maxDays: b.maxDays,

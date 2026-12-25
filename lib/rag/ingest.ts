@@ -26,7 +26,7 @@ import { chunkPages } from "@/lib/documents/chunk";
 import { deletePolicyPassages, indexPolicyPassages, pineconeEnabled } from "@/lib/rag/pinecone";
 import { buildCodeOnlyExtraction, extractPolicyStructure, detectHighConfidenceReferenceRole, type PolicyExtraction } from "@/lib/ai/extract-policy";
 import { REFERENCE_ROLES, deterministicDocumentRole, formNameExact, documentAuthority, looksLikeActualPersonName, printedDocumentRole, roleOnReread, sanitizePolicyExtraction } from "@/lib/documents/intelligence";
-import { factCheckExtraction, personPrinted } from "@/lib/documents/fact-check";
+import { factCheckExtraction, personNamed } from "@/lib/documents/fact-check";
 import { nonPersonInsured } from "@/lib/documents/non-person-insured";
 import { PolicyExtractionSchema } from "@/lib/ai/extract-policy";
 import { normalizeCoverageCategory } from "@/lib/insurance";
@@ -1209,7 +1209,7 @@ export async function processPolicy(args: ProcessPolicyArgs) {
     let linkedByPrintedName = false;
     if (namedNobodyPrinted) {
       const fullText = pages.map((p) => p.text).join("\n");
-      const printed = family.filter((m) => personPrinted(fullText, m.display_name));
+      const printed = family.filter((m) => personNamed(fullText, m.display_name));
       if (printed.length === 1) { extraction.insuredPeople = [{ name: printed[0].display_name, relationshipHint: null, coverages: [] }]; linkedByPrintedName = true; }
     }
     const documentDate = documentDateFrom(pages, [extraction.startDate]);
