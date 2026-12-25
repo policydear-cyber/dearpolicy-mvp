@@ -149,8 +149,9 @@ export async function lapseNoticesFor(accountId: string, familyMemberId: string)
     if (!notice) return [];
     const mine = pages.rows.filter((p) => p.policy_id === d.id).map((p) => ({ page: p.page_number, text: p.text ?? "" }));
     // The sentence is what ends the policy on Home and Premiums (policy-dates-load.ts): none when the notice says cover goes on.
-    const sentence = coverGoesOn(mine) ? null : lapseNoticeSentence(mine, notice.printed);
-    return [{ ...d, ...notice, ...(sentence ? { sentence } : {}) }];
+    const goesOn = coverGoesOn(mine);
+    const sentence = goesOn ? null : lapseNoticeSentence(mine, notice.printed);
+    return [{ ...d, ...notice, ...(sentence ? { sentence } : {}), ...(goesOn ? { coverContinues: true } : {}) }];
   });
   // A later paper of theirs for the same policy (its printed number, and its insurer when both print one) that says it was
   // reinstated undoes the notice, whatever role it was read as (TE2 round 139 #2: a "Confirmation of Reinstatement" stored

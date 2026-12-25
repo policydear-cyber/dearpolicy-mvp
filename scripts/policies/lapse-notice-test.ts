@@ -109,6 +109,10 @@ t("the lapse date in Home's style, never a guess between day and month (TE2 roun
   assert.equal(printedDayShown("1 Marvel 2025"), "1 Marvel 2025", "only a real month word (Critic #1327)");
   assert.equal(printedDayShown("1 Sept 2025"), "1 Sep 2025");
   assert.equal(lapseNoticeLine("Plan X", { printed: "01/03/2025", mayReinstate: false }), "Plan X lapsed on 01/03/2025, as printed in the insurer's notice.");
+  // The same notice says cover goes on: said beside the lapse, and no offer of reinstatement then (TE2 on #1387).
+  assert.equal(lapseNoticeLine("Plan X", { printed: "15 August 2026", mayReinstate: true, coverContinues: true }), "Plan X lapsed on 15 Aug 2026, as printed in the insurer's notice. The same notice says cover continues.");
+  // A surrendered policy's Home chip says so, as the sentence under it does.
+  assert.match(readFileSync("components/home-policy-dates.tsx", "utf8"), /endedPrinted\?\.surrendered \? "Surrendered" : p\.endedPrinted\?\.cancelled \? "Cancelled"/);
 });
 t("a later letter that prints the policy reinstated undoes the lapse notice (TE2 round 139 #2)", () => {
   const letter = (x: string) => [{ page: 1, text: "Confirmation of Reinstatement\nPolicy No.: GY-118204\n" + x }];
