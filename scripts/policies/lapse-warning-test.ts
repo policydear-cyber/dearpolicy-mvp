@@ -26,8 +26,9 @@ async function pure() {
   const LATE = "We did not receive your premium of RM145.00 due on 01/12/2026.";
   for (const [text, on] of [[`${LATE}\nPlease pay by 31/12/2026 to keep your cover.\nIf we do not receive it, your policy will end on 31/12/2026.`, "31/12/2026"], [`${LATE}\nPlease pay S$145.00 by 31/12/2026 or your policy will lapse.`, "31/12/2026"], ["Your premium is overdue.\nYour policy will end on 31/12/2026 if you do not pay.", "31/12/2026"],
     [`${LATE}\nUnless you pay, your cover will stop on 5 January 2027.`, "5 January 2027"], ["We haven't received your monthly premium.\nIf it is not received by 20/12/2026, your policy will be cancelled on 31/12/2026.", "31/12/2026"],
+    ["Your premium of S$210.00 due on 01/12/2026 has not arrived.\nThis policy covers you, Milo Brandt and Nina Brandt.\nPlease pay by 04/12/2026.\nIf we do not receive it, your policy will end on 31/12/2026.", "31/12/2026"], [`${LATE}\nThis policy covers you and Nina Brandt.\nPlease pay online.\nIf we do not receive it, your policy will end on 31/12/2026.`, "31/12/2026"],
     ["Your premium of S$155.00 due on 01/12/2026 has not arrived.\nPlease pay by 31/12/2026 or your policy will lapse.", "31/12/2026"], [`${LATE}\nYour payment has not arrived.\nPlease pay soon to keep your cover.\nIf we do not receive it, your policy will end on 31/12/2026.`, "31/12/2026"],
-    [`${LATE}\nIf payment is not made by 31/12/2026, your policy will end.`, "31/12/2026"], ...["Your payment has not arrived.", "Your payment has not yet reached us.", "Your payment did not come in.", "Your payment hasn't arrived.", "No payment has arrived.", "Your payment has not actually reached us.", "Do not ignore this letter.", "Please do not disregard this letter.", "You must not ignore this notice.", "Don't ignore our reminders.", "Please ignore our earlier letter that said you had paid.", "The receipt was sent to you in error."].map((l) => [`${LATE}\n${l}\nIf we do not receive it, your policy will end on 31/12/2026.`, "31/12/2026"] as const), [`${LATE}\nIf the premium is still unpaid on 31/12/2026, your policy will end.`, "31/12/2026"], [`${LATE}\nPlease pay by 31/12/2026. Otherwise, your policy will lapse.`, "31/12/2026"], [`${LATE}\nIf you have already paid, please ignore this letter.\nIf we do not receive it, your policy will end on 31/12/2026.`, "31/12/2026"]] as const)
+    [`${LATE}\nIf we do not receive it by 31/12/2026, your policy will end on that day.`, "31/12/2026"], [`${LATE}\nIf payment is not made by 31/12/2026, your policy will end.`, "31/12/2026"], ...["Your payment has not arrived.", "Your payment has not yet reached us.", "Your payment did not come in.", "Your payment hasn't arrived.", "No payment has arrived.", "Your payment has not actually reached us.", "Do not ignore this letter.", "Please do not disregard this letter.", "You must not ignore this notice.", "Don't ignore our reminders.", "Please ignore our earlier letter that said you had paid.", "The receipt was sent to you in error."].map((l) => [`${LATE}\n${l}\nIf we do not receive it, your policy will end on 31/12/2026.`, "31/12/2026"] as const), [`${LATE}\nIf the premium is still unpaid on 31/12/2026, your policy will end.`, "31/12/2026"], [`${LATE}\nPlease pay by 31/12/2026. Otherwise, your policy will lapse.`, "31/12/2026"], [`${LATE}\nIf you have already paid, please ignore this letter.\nIf we do not receive it, your policy will end on 31/12/2026.`, "31/12/2026"]] as const)
     await test(`W3 (TE2 round 168) ${text.split("\n").pop()}`, () => assert.equal(one(text)?.lapsesOn, on));
   for (const [name, text] of [
     ["a policy's ordinary end", "Your policy will end on 31/12/2026."],
@@ -49,6 +50,7 @@ async function pure() {
     ["a letter sent in error", `${LATE}\nIf you do not pay, your policy will end on 31/12/2026.\nThis letter was sent in error.`],
     ["a rider's premium has not arrived", "Your premium for your spouse has not arrived.\nIf we do not receive it, your policy will end on 31/12/2026."],
     ["only if it has not arrived", "If your premium has not arrived, please call us.\nIf we do not receive it, your policy will end on 31/12/2026."],
+    ...["We are sorry, this letter was sent in error.", "Please ignore this letter, it was sent by mistake.", "We apologise, but this letter was issued by mistake."].map((l): [string, string] => [l, `${LATE}\nIf you do not pay, your policy will end on 31/12/2026.\n${l}`]),
     ["a letter to be ignored", `${LATE}\nIf you do not pay, your policy will end on 31/12/2026.\nPlease disregard this letter.`],
     ["not the premium: We did not receive your payment details.", "We did not receive your payment details.\nIf you do not pay, your policy will end on 31/12/2026."],
     ["not the premium: We did not receive your payment instructions form.", "We did not receive your payment instructions form.\nIf you do not pay, your policy will end on 31/12/2026."],
@@ -142,6 +144,17 @@ async function db() {
       for (const [i, end] of ["If we do not receive it, your policy will end on DAY.", "If it is not received by DAY, your policy will be cancelled.", "Unless you pay, your cover will stop on DAY."].entries()) {
         const who = await person(`Late ${i}`, "child"), doc = await notice(who, `ML-FL-338${i}`, `Payment Reminder\nPolicy Number: ML-FL-338${i}\nWe did not receive your premium of RM145.00 due on 01/12/2026.\n${end.replace("DAY", future(9))}`);
         assert.deepEqual((await page(who)).map((w) => [w.documentId, w.lapsesOn]), [[doc, future(9)]], end);
+      }
+    });
+    await test("D1f (TE2 round 175) a later letter that the premium came in settles the warning", async () => {
+      const ask = (n: string) => `Premium Reminder\n${future(-10)}\nPolicy Number: ${n}\nWe did not receive your premium of S$48.00 due on 01/12/2026.\nIf we do not receive it by ${future(9)}, your policy will end.`;
+      const cases: [string, number, string, boolean][] = [[`Thank you. We received your premium of S$48.00 on ${future(-4)}.\nYour policy continues and you do not need to do anything.`, -3, "", true], ["Your payment has been received.", -3, "", true],
+        ["We received your premium of S$48.00 on 14/12/2026.", -20, "", false], ["We received your premium of S$24.00 on 14/12/2026.", -3, "", false], ["We received your premium of S$48.00 on 14/12/2026.", -3, "ZZ-OTHER-9", false], ["We received your premium for October.", -3, "", false], [`We received your premium of S$48.00 on ${future(-60)}.`, -3, "", false],
+        ["We received your premium of S$48.00.\nHowever, the bank returned it.", -3, "", false], ["If we have received your premium, please ignore this.", -3, "", false], ["We received your letter.", -3, "", false]];
+      for (const [i, [body, days, number, settled]] of cases.entries()) {
+        const who = await person(`Paid ${i}`, "child"), n = `RT-SX-600${i}`; await notice(who, n, ask(n));
+        await notice(who, number || n, `Rowan Life\n${future(days)}\nPolicy Number: ${number || n}\nDear Customer\n${body}`);
+        assert.equal((await page(who)).length, settled ? 0 : 1, body + " " + days);
       }
     });
     const dan = await person("Dan Rao", "self");
