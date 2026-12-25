@@ -63,15 +63,18 @@ function SignOutButton({ onResult }: { onResult: (problem: string) => void }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
+  // The button is off while it works, which drops keyboard focus to the page. It is given back only once the button is
+  // on again: a button that is off can't take focus, and a slow phone could still be showing it off at the next frame.
+  const refocus = useRef(false);
+  useEffect(() => { if (!busy && refocus.current) { refocus.current = false; button.current?.focus(); } }, [busy]);
   const signOut = async () => {
     setBusy(true);
     onResult("");
     const problem = await signOutHere();
     if (problem) {
+      refocus.current = true;
       setBusy(false);
       onResult(problem);
-      // The button was off while it worked, which drops keyboard focus to the page: give it back once it is on again.
-      requestAnimationFrame(() => button.current?.focus());
       return;
     }
     router.push("/login");
