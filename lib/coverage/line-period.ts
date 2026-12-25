@@ -111,10 +111,10 @@ const EARNINGS = /\b(?:salary|wages?|earnings?|earned|declared|drawn|(?:your|tak
 const LUMP_WORD = /\b(?:death|life\s+cover|disablement|total\s+(?:and|&)\s+permanent|TPD|critical\s+illness)\b/iu;
 // "Temporary disablement S$200, payable weekly": paid while the person cannot work, never one sum. The whole label in closed
 // words, so "Permanent and temporary disablement S$100,000" stays a sum.
-const TEMPORARY = /^temporary\s+(?:(?:total|partial|(?:and\/or|and|or|&|\/)|accidental)\s+)*(?:disablement|disability)(?:\s+(?:due\s+to|from)\s+(?:an\s+)?accident)?(?:\s+(?:benefit|cover))?$/iu;
+const TEMPORARY = /^(?:\(?\d{0,2}[.)]\s*)?(?:accidental\s+)?temporary\s+(?:(?:total|partial|(?:and\/or|and|or|&|\/)|accidental)\s+)*(?:disablement|disability)(?:\s+(?:due\s+to|from)\s+(?:an\s+)?accident)?(?:\s+(?:benefit|cover))?,?$/iu;
 // The person's own pay, as the whole label ("Gross monthly income", "Occupation: Teacher, monthly salary"): with no word
 // of a benefit it is never what an income cover pays. "Monthly income" alone is left, since a cover may be named so.
-const OWN_PAY = /(?:^|[,;:.]\s*)(?:(?:your|the\s+insured['’]?s?|insured['’]?s?|life\s+(?:assured|insured)['’]?s?|declared|current|average|last\s+drawn|annual|monthly)\s+)*(?:(?:gross|basic|declared|last\s+drawn|pre-?disability|take[\s-]?home)\s+(?:(?:annual|monthly|yearly)\s+)?(?:income|salary|earnings|pay|wages?)|(?:annual|monthly|yearly)\s+(?:salary|earnings|wages?))$/iu;
+const OWN_PAY = /(?:^|[,;:.]\s*)(?:(?:your|the\s+insured['’]?s?|insured['’]?s?)\s+)?(?:salary|wages?)(?:\s+of)?$|(?:^|[,;:.]\s*)(?:(?:your|the\s+insured['’]?s?|insured['’]?s?|life\s+(?:assured|insured)['’]?s?|declared|current|average|last\s+drawn|annual|monthly)\s+)*(?:(?:gross|net|basic|declared|last\s+drawn|pre-?disability|take[\s-]?home)\s+(?:(?:annual|monthly|yearly)\s+)?(?:income|salary|earnings|pay|wages?)|(?:annual|monthly|yearly)\s+(?:salary|earnings|wages?))(?:\s+of)?$/iu;
 /** The words of the figure's own cell (after a line, a tab, a bar or a wide gap), without its colon and a bracket holding
  * only the currency. */
 function cellLabel(before: string): string {
