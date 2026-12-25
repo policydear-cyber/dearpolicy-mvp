@@ -14,6 +14,7 @@ import { premiumEndsPassed } from "@/lib/policies/premium-end-passed";
 import { withPremiumLapses } from "@/lib/policies/premium-lapse";
 import { withPremiumLetters } from "@/lib/policies/premium-letter";
 import { singaporeDay } from "@/lib/benefit-table/dates";
+import { unlinkedPremiums } from "@/lib/policies/unlinked-premiums";
 import { homeCurrencyFirst } from "@/lib/policies/home-currency-first";
 export const runtime = "nodejs";
 export const ROUTE_AUTH = "household-member" as const;
@@ -74,12 +75,14 @@ export async function GET(request: NextRequest) {
     const home = people.some((x) => x.premiums.totals.length > 1) ? await householdCurrencyOf(accountId) : null;
     const shown = home ? people.map((x) => ({ ...x, premiums: { ...x.premiums, totals: homeCurrencyFirst(x.premiums.totals, home) } })) : people;
     const unownedLocked = people.some((x) => mayBeLockedUnowned(x)) ? await unownedNotFullyRead(accountId).then((r) => r.locked ?? 0).catch(() => 0) : 0;
+    // Policies linked to no one whose premium was read: in no person's total, so the page names them (TE2 round 176 #5).
+    const unlinked = await unlinkedPremiums(accountId).catch(() => [] as string[]);
     const done = Date.now();
     // Where the time goes, for whoever measures the page (read from the response's Server-Timing header). Numbers only:
     // no name, figure or household id is written here.
     const timing = `auth;dur=${afterAuth - started}, family;dur=${afterFamily - afterAuth}, table;dur=${afterTable - afterFamily}, people;dur=${done - afterTable}, total;dur=${done - started}, ${first ? "cold" : "warm"};dur=0${Object.entries(marks).map(([step, ms]) => `, ${COUNT_MARK.test(step) ? "n" : "t"}_${step};dur=${Number(ms) || 0}`).join("")}`;
     console.info(`premiums/summary ${timing} people=${people.length}`);
-    return NextResponse.json(maskShownText({ people: shown, unownedLocked }), { headers: { "Server-Timing": timing } });
+    return NextResponse.json(maskShownText({ people: shown, unownedLocked, ...(unlinked.length ? { unlinked } : {}) }), { headers: { "Server-Timing": timing } });
   } catch (error) {
     return routeErrorResponse(error);
   }
