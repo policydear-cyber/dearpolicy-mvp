@@ -53,7 +53,7 @@ export async function POST(request: Request) {
       );
     }
     if (!user.email || !(await currentPasswordIsRight(user.email, current))) {
-      return NextResponse.json({ error: CURRENT_PASSWORD_WRONG_MESSAGE }, { status: 400 });
+      return NextResponse.json({ error: CURRENT_PASSWORD_WRONG_MESSAGE, reasonCode: "CURRENT_PASSWORD_WRONG" }, { status: 400 });
     }
   }
 
