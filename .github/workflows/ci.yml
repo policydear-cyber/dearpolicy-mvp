@@ -1122,6 +1122,12 @@ jobs:
       - name: Ask never shows a figure printed in thousands or millions as the plain sum
         run: npm run simple:printed-scale-test
 
+      - name: A sum's card in Ask carries the terms printed with it; a sum said not to be paid is not shown
+        run: npm run simple:unsaid-terms-test
+
+      - name: Ask shows a sum under 1,000, or with no comma, where the page gives its currency once
+        run: npm run simple:printed-small-sums-test
+
       - name: Only a stay in hospital, and the card's own person's, is worked out on a daily hospital benefit
         run: npm run simple:stay-is-hospital-test
 
