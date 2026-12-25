@@ -33,13 +33,15 @@ export type MissingPages = { last: number; of: number; alone?: true } | { contin
  * the next page"): on the LAST stored page, the next one was never uploaded. */
 export const CONTINUED_SQL = "\\mcontinued[ \\t]+(?:on[ \\t]+(?:the[ \\t]+)?(?:next[ \\t]+page|page[ \\t]+\\d{1,3}|reverse(?:[ \\t]+side)?|back)|overleaf)\\M";
 /** The mark missingLaterPages reads. A last stored page that prints none ("Page 1 of 4" on page 1, nothing on page 2, and no
- * more) takes the count the first page prints, when that first page is page 1 and the file holds fewer pages than the
- * count: Home and Premiums already say so from the same pages, and the card said only "Ready" (TE2 round 154 #1). The
- * file's own page count is used too, so a page that is there but gave no text is never called missing. */
+ * more) is counted on from the page its first one prints: Home and Premiums already say pages are missing from the same
+ * pages, and the card said only "Ready" (TE2 round 154 #1). A second file of the rest ("Page 3 of 4", then a page with no
+ * count) then ends on page 4, so the two files are the whole document. The file's own page count is used too, so a page
+ * that is there but gave no text is never called missing; a file longer than the count (a pack) says nothing. */
 export function lastPageMark(first: readonly (string | null)[] | null | undefined, last: readonly (string | null)[] | null | undefined, storedPages: number | null | undefined, filePages: number | null | undefined): readonly (string | null)[] | null {
   if (last) return last;
-  const held = Math.max(storedPages ?? 0, filePages ?? 0);
-  return first?.length === 2 && Number(first[0]) === 1 && !!storedPages && held < Number(first[1]) ? [String(held), first[1]] : null;
+  if (first?.length !== 2 || !storedPages) return null;
+  const start = Number(first[0]), end = start + Math.max(storedPages, filePages ?? 0) - 1;
+  return start >= 1 && end <= Number(first[1]) ? [String(end), first[1]] : null;
 }
 export function missingLaterPages(mark: readonly (string | null)[] | null | undefined, storedPages: number | null | undefined, continued = false): MissingPages | null {
   if (!mark || mark.length < 2) return continued ? { continued: true } : null;

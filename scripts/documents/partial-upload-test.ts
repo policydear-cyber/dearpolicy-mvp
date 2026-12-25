@@ -78,10 +78,17 @@ async function main() {
     assert.deepEqual(missingLaterPages(lastPageMark(["1", "4"], null, 2, 2), 2), { last: 2, of: 4 });
     assert.deepEqual(lastPageMark(["1", "4"], null, 2, null), ["2", "4"], "no page count stored");
     assert.deepEqual(lastPageMark(["1", "4"], ["3", "4"], 3, 3), ["3", "4"], "the last page's own mark wins");
-    assert.equal(lastPageMark(["1", "4"], null, 4, 4), null, "every page is there");
+    assert.equal(missingLaterPages(lastPageMark(["1", "4"], null, 4, 4), 4), null, "every page is there");
     assert.equal(lastPageMark(["1", "2"], null, 5, 5), null, "a pack that opens with a two-page letter");
     assert.equal(missingLaterPages(lastPageMark(["1", "4"], null, 2, 3), 2), null, "a page of the file gave no text: not said to be missing");
-    assert.equal(lastPageMark(["2", "4"], null, 2, 2), null, "a part that starts at page 2 has its own note");
+    assert.equal(missingLaterPages(lastPageMark(["2", "4"], null, 2, 2), 2), null, "a part that starts at page 2 has its own note");
+    // The two files of one policy, neither printing a count on its last page, are the whole document (Critic, TE2).
+    const half = (id: string, first: [string, string], stored: number) => {
+      const m = lastPageMark(first, null, stored, stored);
+      return { id, policy_number: "WL-CC-0553109", insurer: "Wren Life", first: partialPage(first, false), last: m ? { last: Number(m[0]), of: Number(m[1]) } : null };
+    };
+    assert.deepEqual([...pagesOnFileElsewhere([half("a", ["1", "4"], 2), half("b", ["3", "4"], 2)])].sort(), ["a", "b"]);
+    assert.equal(pagesOnFileElsewhere([half("a", ["1", "4"], 2), half("b", ["3", "4"], 1)]).size, 0, "page 4 is still missing");
     assert.equal(lastPageMark(null, null, 2, 2), null);
     assert.ok(readFileSync("app/api/policies/route.ts", "utf8").includes("r.last_page_mark = lastPageMark(r.first_page_mark, r.last_page_mark, r.stored_page_count, r.page_count)"));
     assert.deepEqual(missingLaterPages(null, 1, true), { continued: true }, "'Continued on page 2' on the last page");
