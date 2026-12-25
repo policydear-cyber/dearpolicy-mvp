@@ -127,7 +127,7 @@ async function main() {
         }
         for (const l of letters) await doc("insurer_letter", l.number ?? "KW-40-19944", l.text, l.insurer ?? "Example Life Co");
         const data = await (await GET(new NextRequest("http://localhost/api/benefit-table"))).json() as BenefitTableData;
-        if (home) home.lines = ((await (await homeGET(new NextRequest(`http://localhost/api/dashboard?member=${member}`))).json()) as { exclusions?: string[] }).exclusions ?? [];
+        if (home) home.lines = ((await (await homeGET(new NextRequest(`http://localhost/api/dashboard?familyMemberId=${member}`))).json()) as { exclusions?: string[] }).exclusions ?? [];
         return renderToStaticMarkup(createElement(BenefitTableCoverage, { data })).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
       } finally { await query("DELETE FROM household_members WHERE household_id=$1", [id]).catch(() => undefined); await query("DELETE FROM accounts WHERE id=$1", [id]).catch(() => undefined); }
     };
