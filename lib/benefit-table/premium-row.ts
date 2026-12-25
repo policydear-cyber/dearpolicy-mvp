@@ -22,7 +22,11 @@ type Source = { documentId: string; page: number };
  * never hidden unless the card already shows that same premium from the same page. */
 export function isPremiumRow(r: Pick<SummaryRow, "benefit" | "pays" | "figure">): boolean {
   // Read with any pays a printed premium can carry: "amount", or "per_period" for "S$55 a month" (Test engineer D1 on #900).
-  if (r.pays === "as_charged" || r.pays === "not_covered" || r.figure.kind !== "printed") return false;
+  if (r.pays === "as_charged" || r.pays === "not_covered") return false;
+  // A premium the reading stored as a plain value with no period ("Basic Premium 399.24" under a "Monthly ($)" heading) is
+  // still the premium charged, never a benefit of the cover (stored readings, 25 Dec). Not a running total the page prints
+  // ("Total premiums paid to date"), and not a value as at a date: those stay as they were.
+  if (r.figure.kind === "value" ? r.figure.asOf != null || /\bpaid\b|\bto[\s-]+date\b/i.test(r.benefit) : r.figure.kind !== "printed") return false;
   if (charged(r.benefit)) return true;
   // "Instalment Premium - Comprehensive Critical Illness Benefit": the premium named first, then the cover it is for. The
   // cover's own word "Benefit" does not make the row a payout (Live tester 16 Dec on #900: it stayed a benefit beside the
@@ -41,7 +45,7 @@ function charged(name: string): boolean {
 /** The card already says this premium: same amount, currency and page as its own premium line. */
 export function premiumOnCard(r: Pick<SummaryRow, "figure"> & { source: Source },
   cover: { premium: number | null; premiumSource?: Source | null; source: Source }, currency: string | null): boolean {
-  if (cover.premium == null || r.figure.kind !== "printed") return false;
+  if (cover.premium == null || (r.figure.kind !== "printed" && r.figure.kind !== "value")) return false;
   const at = cover.premiumSource ?? cover.source;
   return r.figure.amount === cover.premium && (r.figure.currency ?? null) === (currency ?? null) && r.source.documentId === at.documentId && r.source.page === at.page;
 }

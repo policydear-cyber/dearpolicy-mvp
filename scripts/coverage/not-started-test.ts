@@ -78,6 +78,22 @@ test("N8b an endorsement dated after today adds its own cover from then; the pol
   // A started endorsement beside a future one of the same number: the future one still dates its own cover.
   assert.equal(notStartedCategories(only, starts([rider], [rider, schedule, { ...rider, id: "e0", effective_date: "2024-01-01" }]), TODAY).get("Critical Illness"), "1 Jan 2027");
 });
+test("N8c a rider issued as its own paper is dated the same way; with the schedule still to start, the later date is said", () => {
+  const schedule: StartDocument = { id: "s", document_role: "personal_schedule", effective_date: "2022-05-01", policy_number: "TP-20418856" };
+  const rider: StartDocument = { id: "e", document_role: "rider", effective_date: "2027-01-01", policy_number: "TP-20418856" };
+  const only = tileDocuments(); noteTileDocument(only, "Critical Illness", "e");
+  const said = (docs: StartDocument[], others: StartDocument[]) => notStartedCategories(only, datedStarts(docs, others, TODAY), TODAY).get("Critical Illness");
+  assert.equal(said([rider], [rider, schedule]), "1 Jan 2027");
+  assert.equal(said([rider], [rider]), undefined, "no schedule on file");
+  assert.equal(said([{ ...rider, effective_date: "2026-06-01" }], [schedule]), undefined, "a rider in effect");
+  // The schedule starts on 1 March 2027, the endorsement is dated 1 January 2027: nothing starts before the policy.
+  for (const role of ["rider", "endorsement"]) {
+    assert.equal(said([{ ...rider, document_role: role }], [{ ...schedule, effective_date: "2027-03-01" }]), "1 Mar 2027", role);
+    assert.equal(said([{ ...rider, document_role: role, effective_date: "2027-06-01" }], [{ ...schedule, effective_date: "2027-03-01" }]), "1 Jun 2027", role);
+    // One schedule of the number prints no start: it may be current, so nothing is said.
+    assert.equal(said([{ ...rider, document_role: role }], [schedule, { ...schedule, id: "s2", effective_date: null }]), undefined, role);
+  }
+});
 test("N9 only a schedule or certificate dates the cover (Critic on PR 1136, LOW)", () => {
   const t = tileDocuments(); noteTileDocument(t, "Travel", "w");
   for (const role of ["policy_wording", "product_summary", "renewal_notice", null])
