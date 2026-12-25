@@ -18,7 +18,7 @@ const ALSO = ["scripts/benefit-table/coverage-recovery-test.ts", "scripts/polici
 const SYNTHETIC_MODEL = /-ingestion-regressions\.ts$/;
 /** No suite is given a key or token of an outside service. */
 const WITHOUT_KEYS = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/_(?:TOKEN|API_KEY)$/i.test(k))) as unknown as NodeJS.ProcessEnv;
-const AT_ONCE = Number(process.env.DB_SUITES_AT_ONCE ?? 4), LIMIT_MS = 180_000;
+const AT_ONCE = 4, LIMIT_MS = 180_000;
 
 /** A line saying the database part did not run ("skipped (set DEARPOLICY_DISPOSABLE_DB=1 ...)"). A passed case whose own name has the word
  * ("ok  E1: ... its skipped lines") is not one. */
