@@ -69,13 +69,17 @@ export function sumLimitPeriod(cover: CoverLike, rows: RowLike[], person: string
 const PREMIUM_COLUMN = /\d[\s|]*\b(?:weekly|monthly|yearly|annual(?:ly)?)\b[\s|]*(?:\p{Sc}|[A-Z]{1,3}\p{Sc}|[A-Z]{3}\b|RM)?\s*\d[\d,]*(?:\.\d+)?(?![\d,/-]|\.\d)(?![\s|]*(?:per\b|an?\b|each\b|every\b|\/|weekly|monthly|yearly|annual|years?\b|yrs?\b|months?\b|mths?\b|payments?\b|instal?ments?\b|times\b|in\s+total\b))/iu;
 // Paid over and over by its nature, or named so on the line. "Mortgage Protection S$200,000 Monthly" is a premium's column.
 const INCOME_LINE = /\b(?:income|annuity|pension)\b/iu;
+// Long-term care that is paid over and over says so in words ("Monthly care benefit: S$600", "S$600 per month"). A lone
+// "Monthly" column beside its sum is how often the premium is paid.
+const PAID_CARE = /\b(?:daily|weekly|monthly)\s+(?:\p{L}[\p{L}-]*\s+){0,3}(?:benefit|payouts?|cash)\b(?!\s+premium)|\b(?:per|an?|each|every)\s+(?:day|week|month)\b/iu;
+const isPaidCare = (cover: string, line: string) => normalizeCoverageCategory(cover) === "Long-term Care" && PAID_CARE.test(line);
 /** The period the cover's own line prints beside its sum ("Annuity income: S$850.00 per month for life"), as words, or null.
  * Only for an income: any other cover is one sum, and a period on its line is how often the premium is paid (Critic on #1498). */
 export function incomePeriod(cover: { cover: string; sumInsured: number | null; source: { excerpt?: string } }): string | null {
   const line = cover.source.excerpt ?? "";
-  if (cover.sumInsured == null || !(PERIODIC_CATEGORIES.has(normalizeCoverageCategory(cover.cover)) || INCOME_LINE.test(line))) return null;
+  if (cover.sumInsured == null || !(PERIODIC_CATEGORIES.has(normalizeCoverageCategory(cover.cover)) || INCOME_LINE.test(line) || isPaidCare(cover.cover, line))) return null;
   if (!PERIODIC_CATEGORIES.has(normalizeCoverageCategory(cover.cover)) && PREMIUM_COLUMN.test(line)) return null;
-  return linePeriodWords(printedLinePeriod(line, cover.sumInsured, true)) || null;
+  return linePeriodWords(printedLinePeriod(line, cover.sumInsured, !isPaidCare(cover.cover, line))) || null;
 }
 
 /** A card with several rows whose sum insured was read from the very line one of its rows prints as a limit ("Hospital and
