@@ -104,8 +104,17 @@ test("Starting a new household: a guest Wi-Fi page is never read as started, and
   // Invite-only sign-up: the server has emailed a link and says so. The page used to say "try again in a moment".
   const said = "Check your email. We sent you a link to confirm your address. Opening it signs you in.";
   await page.unroute("**/api/**");
-  await page.route("**/api/**", (route) => json(route, { error: said }, 403));
+  await page.route("**/api/**", (route) => json(route, { error: said, reasonCode: "CONFIRM_EMAIL_SENT" }, 403));
   await start.click();
-  await expect(alert(page)).toHaveText(said);
+  // A next step, not a failure: said as a notice, and the earlier error is gone.
+  await expect(page.getByTestId("household-deleted").getByRole("status")).toHaveText(said);
+  await expect(alert(page)).toHaveCount(0);
+  // Any other refusal is still an error, and the notice goes.
+  const closed = "DearPolicy is open by invitation only at the moment. If you were invited, use the email address the invitation was sent to.";
+  await page.unroute("**/api/**");
+  await page.route("**/api/**", (route) => json(route, { error: closed }, 403));
+  await start.click();
+  await expect(alert(page)).toHaveText(closed);
+  await expect(page.getByTestId("household-deleted").getByRole("status")).toHaveCount(0);
   await expect(start).toBeEnabled();
 });

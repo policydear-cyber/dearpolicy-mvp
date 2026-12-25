@@ -12,15 +12,18 @@ const FALLBACK = "A new household could not be started just now. Please try agai
 export default function HouseholdDeletedPage() {
   const [busy, setBusy] = useState<"" | "start" | "signout">("");
   const [error, setError] = useState("");
+  /** What to do next, when starting needs a step elsewhere (the emailed link): not an error. */
+  const [notice, setNotice] = useState("");
   async function startNew() {
-    setBusy("start"); setError("");
+    setBusy("start"); setError(""); setNotice("");
     try {
       const response = await send("/api/household/start", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
       if (!response.ok) {
         // The server's own sentence matters here: with invite-only sign-up it has just emailed a link, or sign-up is
         // closed, and "try again in a moment" sent the person round in circles.
         const payload = await response.json().catch(() => ({}));
-        setError(customerMessage(payload.error, FALLBACK));
+        const said = customerMessage(payload.error, FALLBACK);
+        if (payload.reasonCode === "CONFIRM_EMAIL_SENT") setNotice(said); else setError(said);
         setBusy("");
         return;
       }
@@ -31,7 +34,7 @@ export default function HouseholdDeletedPage() {
     }
   }
   async function signOut() {
-    setBusy("signout"); setError("");
+    setBusy("signout"); setError(""); setNotice("");
     const problem = await signOutHere();
     if (problem) { setError(`You\u2019re still signed in. ${problem}`); setBusy(""); return; }
     window.location.assign("/login");
@@ -45,6 +48,7 @@ export default function HouseholdDeletedPage() {
         <button type="button" className="button primary" disabled={!!busy} onClick={() => void startNew()}>{busy === "start" ? "Starting…" : "Start a new household"}</button>
         <button type="button" className="button secondary" disabled={!!busy} onClick={() => void signOut()}>{busy === "signout" ? "Signing out…" : "Sign out"}</button>
       </div>
+      {notice && <div className="alert" role="status" style={{ marginTop: 16 }}>{notice}</div>}
       {error && <div className="alert error" role="alert" style={{ marginTop: 16 }}>{error}</div>}
       <p className="muted" style={{ marginTop: 16 }}>A new household starts empty. You add your family and upload your documents again.</p>
     </div>
