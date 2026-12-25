@@ -26,6 +26,7 @@ import { coverSheet } from "@/components/cover-kinds";
 import { isoDateWords } from "@/lib/format/detail-date";
 import { riderNamesNumber } from "@/lib/benefit-table/rider-number";
 import { namedList } from "@/lib/documents/bare-name";
+import { SOME_AMOUNTS_USE_SETTINGS } from "@/lib/documents/household-currency-options";
 
 /** Coverage from the benefit table (lib/benefit-table), as a summary to read, with nothing to confirm: for each person,
  * one card per cover with its sum insured, premium and a few key benefits, and every other benefit in a collapsed list
@@ -102,7 +103,7 @@ const NO_BENEFITS_YET="No benefits are listed for it yet. If you have its policy
 /** The same line for a confirmed member, who cannot upload (components/household-role): says who can. */
 const NO_BENEFITS_YET_MEMBER="No benefits are listed for it yet. If the household owner uploads its policy wording or benefit summary, DearPolicy adds what it pays.";
 /** Said once for each person, not on every cover card: some figures here carry the currency set for the household. */
-const CURRENCY_NOTE_ONCE="Some amounts here use the currency from your account settings, where the document prints none.";
+const CURRENCY_NOTE_ONCE=SOME_AMOUNTS_USE_SETTINGS;
 function CoverCard({cover,rows:allRows,reading,listedWith,shared,sameAs,person,policyPremium}:{cover:Cover;rows:Row[];reading:boolean;listedWith?:Cover|null;shared?:string|null;sameAs?:string|null;person:string;policyPremium?:{kind:"whole"|"again";count:number}}){
   const noBenefitsYet=useCanManageHousehold()?NO_BENEFITS_YET:NO_BENEFITS_YET_MEMBER;
   // A premium whose line and page state no currency claims none, never a bare "$" (Critic R374 L1).
