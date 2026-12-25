@@ -75,6 +75,12 @@ t("an owner who is nobody in the family is said as printed (TE2 round 167 #3)", 
     // Someone in the family written another way is never called someone else.
     "Policyholder: Sam Reed", "Policyholder: Reed Sam", "Policyholder: S. Reed", "Policyholder: Samuel Sam Reed", "Policyholder: Lee Ann Reed"]) assert.equal(line(text), null, text);
   assert.equal(printedOutsideOwner(["Policyholder: Daniel Frost", "Payer: Sam Reed"], family), null, "two names");
+  // Joined or shortened names of the family, and words that are no name (Critic).
+  const home = [{ display_name: "Tan Wei Ling" }, { display_name: "Lim Boon Keng" }, { display_name: "Catherine Frost" }];
+  for (const name of ["Tan Weiling", "TAN WL", "Weiling Tan", "Lim BK", "Cathy Frost"]) assert.equal(printedOutsideOwner([`Policyholder: ${name}`], home), null, name);
+  for (const name of ["Tan Ah Kow", "Daniel Frost", "Lee Siew Eng"]) assert.equal(printedOutsideOwner([`Policyholder: ${name}`], home)?.name, name, name);
+  for (const text of ["Personal Details", "Contact Details", "Self Employed", "Main Member", "Marital Status", "Joint Lives", "Both Parents", "Direct Debit", "Third Party", "Payment Mode", "Reed Household", "Mr and Mrs Holt", "Mr Daniel Frost Mrs Jane Frost", "Finch Bakery", "Sole Proprietor"])
+    assert.equal(line(`Policyholder: ${text}`), null, text);
 });
 t("Premiums shows it under the row", () => {
   const page = readFileSync("app/records/page.tsx", "utf8");

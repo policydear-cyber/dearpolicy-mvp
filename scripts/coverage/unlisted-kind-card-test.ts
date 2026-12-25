@@ -9,6 +9,7 @@ import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
 import { isPolicyOwnKind, planTileOf, unlistedCoverKinds } from "@/lib/insurance";
 import { planNotCover } from "@/lib/coverage/plan-not-cover";
+import { planTileNotInForce } from "@/lib/coverage/table-figures";
 
 let passed = 0; const failures: string[] = [];
 async function test(name: string, fn: () => Promise<void> | void) {
@@ -37,7 +38,13 @@ async function pure() {
   });
   await test("U4 a policy typed as nothing but travel, motor or home cover has that tile (TE2 rounds 163 and 164 #2)", () => {
     for (const [t, tile] of [["Travel", "Travel"], ["Annual Travel Insurance", "Travel"], ["Travel (annual)", null], ["Single Trip Travel", "Travel"], ["Motor", "Motor"], ["Private Motor Car", "Motor"], ["Car insurance", "Motor"], ["Home contents", "Home"], ["Homeowner insurance", "Home"],
-      ["Travel and Personal Accident", null], ["Travel agent liability", null], ["Home care", null], ["Careshield", null], ["Personal Accident", null], ["Mortgage", null], ["", null], [null, null]] as [string | null, string | null][]) assert.equal(planTileOf(t), tile, String(t));
+      ["Travel and Personal Accident", null], ["Travel agent liability", null], ["Home care", null], ["Home Protection", null], ["Home Protection Plan", null], ["Travel Protection", "Travel"], ["Careshield", null], ["Personal Accident", null], ["Mortgage", null], ["", null], [null, null]] as [string | null, string | null][]) assert.equal(planTileOf(t), tile, String(t));
+  });
+  await test("U5 a whole policy's tile goes when every table row of its documents is marked not in force (Critic)", () => {
+    const row = (documentId: string, notInForce?: string) => ({ source: { documentId }, notInForce });
+    assert.equal(planTileNotInForce(["a"], [row("a", "Lapsed"), row("a", "Lapsed"), row("b")]), true);
+    assert.equal(planTileNotInForce(["a"], [row("a", "Lapsed"), row("a")]), false);
+    assert.equal(planTileNotInForce(["a"], [row("b", "Lapsed")]), false);
   });
   await test("U2 an annuity, pension or retirement income kind is on file, not Covered; maternity is cover", () => {
     for (const k of ["Annuity", "Retirement Income", "Pension", "Maturity"]) assert.equal(planNotCover(k), true, k);
@@ -133,6 +140,28 @@ async function db() {
       assert.equal(list.find((x) => x.category === "Hospital Cash")?.status, "covered");
       assert.equal(list.find((x) => x.category === "Dental"), undefined, JSON.stringify(list));
     });
+    // The same policy read into the benefit table, with the status its schedule prints on the row.
+    const { PROMPT_VERSION } = await import("@/lib/benefit-table/service");
+    Object.assign(process.env, { DEARPOLICY_BENEFIT_TABLE: "1", DEARPOLICY_ALPHA_ACCOUNTS: ACCOUNT });
+    const tabled = async (name: string, statuses: string[]) => {
+      const m = await person(name, "self"), lines = ["Overseas medical expenses\tS$500,000", "Baggage loss\tS$3,000"].map((l, i) => `${l}\t${statuses[i]}`);
+      const id = await doc(`Tern Annual ${name}`, [m], "Overseas medical expenses", 500000, lines[0]);
+      await query("UPDATE policies SET policy_type='Travel' WHERE id=$1", [id]);
+      await query("UPDATE policy_pages SET text=$2 WHERE policy_id=$1", [id, ["POLICY SCHEDULE", `Insured person: ${name}`, "Benefit\tSum insured\tStatus", ...lines].join("\n")]);
+      const cover = (line: string, sum: number) => ({ person: name, product: `Tern Annual ${name}`, cover: line.split("\t")[0], plan: null, riderOf: null, policyNumber: "TA-1", sumInsured: sum, asOf: null, premium: null, premiumFrequency: null, startDate: null, endDate: null, page: 1, quote: line });
+      await query(`INSERT INTO benefit_readings(policy_id,account_id,reading,model,prompt_version,read_at) VALUES($1,$2,$3::jsonb,'test',$4,now())`, [id, ACCOUNT, JSON.stringify({ pages: [], document: {
+        document: { kind: "personal_proof", product: `Tern Annual ${name}`, insurer: "Harbourline Assurance", namedPeople: [name], plan: null, periodFrom: null, periodTo: null }, benefits: [], covers: [cover(lines[0], 500000), cover(lines[1], 3000)] } }), PROMPT_VERSION]);
+      return cards(m);
+    };
+    await test("D8 a travel policy whose every row is marked lapsed has no Covered Travel card (Critic)", async () => {
+      const list = await tabled("Wes Pike", ["Lapsed", "Lapsed"]);
+      assert.notEqual(list.find((x) => x.category === "Travel")?.status, "covered", JSON.stringify(list));
+    });
+    await test("D9 CONTROL: with one row in force the Travel card stays Covered", async () => {
+      const list = await tabled("Ada Holt", ["Lapsed", "In force"]);
+      assert.equal(list.find((x) => x.category === "Travel")?.status, "covered", JSON.stringify(list));
+    });
+    delete process.env.DEARPOLICY_BENEFIT_TABLE; delete process.env.DEARPOLICY_ALPHA_ACCOUNTS;
     await test("D4 CONTROL: Home's listed kinds are unchanged and come first", async () => {
       const list = await cards(rachel);
       assert.equal(list[0].category, "Hospitalisation");

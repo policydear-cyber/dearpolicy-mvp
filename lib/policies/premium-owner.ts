@@ -85,16 +85,20 @@ export function paidByName(owner: string | null, family: readonly { id: string; 
 }
 
 /** Words an owner line prints in place of a person's name ("Same as life assured", "See schedule"), or that name no person. */
-const NOT_A_PERSON = /\b(?:same|see|as|above|below|insured|assured|life|schedule|not|applicable|none|nil|name|names?|the|your|you|policy|plan|owners?|holders?|person|advised|confirmed|employers?|employees?|company|trust|trustees?|estate|executors?|banks?|insurance|assurance|insurers?|limited|ltd|department|ministry|school|college|university|hospital|clinic|centre|center|association|society|union|group|date|number|no|occupation|address|relationship|monthly|yearly|annual|cash|giro|cheque|card|cpf|medisave)\b/i;
+const NOT_A_PERSON = /\b(?:same|see|as|above|below|insured|assured|life|schedule|not|applicable|none|nil|name|names?|the|your|you|policy|plan|owners?|holders?|person|advised|confirmed|employers?|employees?|company|trust|trustees?|estate|executors?|banks?|insurance|assurance|insurers?|limited|ltd|department|ministry|school|college|university|hospital|clinic|centre|center|association|society|union|group|date|number|no|occupation|address|relationship|monthly|yearly|annual|cash|giro|cheque|card|cpf|medisave|details|particulars|personal|contact|main|members?|self|employed|residential|status|citizen|email|mobile|marital|single|married|male|female|joint|lives|both|parents?|child(?:ren)?|spouse|father|mother|guardian|direct|debit|credit|transfer|third|party|household|family|premiums?|payable|payment|mode|sole|proprietor|electronic|copy|signature|applicant|nric|passport|currency|total|and|mr|mrs|ms|mdm|overseas|bakery|trading|ventures?|enterprises?|holdings?|services?|solutions|motors|studio|partners(?:hip)?)\b/i;
 const TITLE = /^(?:mr|mrs|ms|mdm|madam|miss|dr)\.?\s+/i;
 const wordsOf = (name: string) => name.normalize("NFKD").replace(/\p{M}+/gu, "").toLowerCase().split(/[^\p{L}]+/u).filter(Boolean);
 /** Whether a printed name may be this family member written another way: two words in common, every word of the shorter one in
- * the other, or an initial for a word ("D. Frost" for Daniel Frost). Such a name is left unsaid, never called someone else. */
+ * the other, or an initial for a word ("D. Frost" for Daniel Frost); or one word in common and the rest beginning alike
+ * ("Tan Weiling" and "TAN WL" for Tan Wei Ling, "Cathy Frost" for Catherine Frost). Such a name is left unsaid, never called
+ * someone else. */
 function maybeSamePerson(printed: string, member: string): boolean {
   const a = wordsOf(printed), b = wordsOf(member), like = (x: string, y: string) => x === y || (x.length === 1 && y.startsWith(x)) || (y.length === 1 && x.startsWith(y));
   const [short, long] = a.length <= b.length ? [a, b] : [b, a];
   const shared = short.filter((x) => long.some((y) => like(x, y))).length;
-  return shared >= 2 || shared === short.length;
+  if (shared >= 2 || shared === short.length || a.join("") === b.join("")) return true;
+  const restOf = (own: string[], other: string[]) => own.filter((x) => !other.includes(x)), restB = restOf(b, a);
+  return shared === 1 && restOf(a, b).some((x) => restB.some((y) => x[0] === y[0]));
 }
 /** The one person a document prints as its owner or payer who is nobody in the family, as printed: a child's plan held by a
  * parent who isn't in the household was in the child's total with no word of whose policy it is (TE2 round 167 #3). Pure. */
