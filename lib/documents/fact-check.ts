@@ -27,6 +27,8 @@ import { amountAppears, documentDateFrom, locatePassage, looksLikeInjectedInstru
 type Page = { pageNumber: number; text: string; imageCurrency?: string; imageCurrencies?: string[] };
 const norm = (value: string) => String(value ?? "").normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase();
 const nameKey = (value: string) => norm(value).replace(/[^a-z0-9]+/g, " ").trim();
+/** A person's name with its accents and apostrophes left out: "José García" is "Jose Garcia", "Nur'aini" is "Nuraini". */
+const plainName = (value: string) => String(value ?? "").normalize("NFD").replace(/\p{M}+/gu, "").replace(/(?<=\p{L})['\u2018\u2019\u02bc`](?=\p{L})/gu, "");
 
 // ---------------------------------------------------------------------------
 // Figures
@@ -299,8 +301,12 @@ export function looksLikeName(value: string | null | undefined) {
   return !looksLikeInjectedInstruction(v);
 }
 
-/** A person's name printed in the document: the full name, or every part of it on one line. */
+/** A person's name printed in the document: the full name, or every part of it on one line; accents and apostrophes, which a
+ * reader or a printer often leaves out, make no difference. */
 export function personPrinted(fullText: string, name: string) {
+  return personPrintedAs(fullText, name) || (!!plainName(name).trim() && personPrintedAs(plainName(fullText), plainName(name)));
+}
+function personPrintedAs(fullText: string, name: string) {
   const wanted = nameKey(name).split(" ").filter((w) => w.length > 1 && !["bin", "binte", "binti", "bte", "s", "o", "d"].includes(w));
   if (!wanted.length || looksLikeInjectedInstruction(name)) return false;
   // On a line of form name fields (lib/documents/intelligence formNames), the words must all come from ONE printed name,
@@ -917,7 +923,7 @@ export function factCheckExtraction(raw: PolicyExtraction, pages: Page[], opts: 
   const receiptLine = (line: string) => receiptDoc && RECEIPT_PAYING.test(line) && !NOT_A_PREMIUM_RECEIPT.test(line);
   // A payment is never vouched by a line saying it was not paid: a cheque returned, dishonoured or bounced, a payment
   // reversed, a premium unpaid (TE2 on #1272: "Received S$468.00 cheque returned unpaid" would be stored as paid).
-  const premiumLine = (text: string, amount: number, payment = false) => { const lines = text.split("\n"); return lines.some((line, i) => moneyPrinted(line, amount) && !(totalPrinted && EXCL_TAX.test(line)) && !(payment && NOT_PAID.test(line)) && (PAYING_LINE.test(line) || receiptLine(line) || feePremiumLine(line, amount) || underPremiumHeading(lines, i))); };
+  const premiumLine = (text: string, amount: number, payment = false) => { const lines = text.split("\n"); return lines.some((line, i) => moneyPrinted(line, amount) && !(totalPrinted && EXCL_TAX.test(line)) && !(payment && NOT_PAID.test(line)) && (PAYING_LINE.test(line) || receiptLine(line) || feePremiumLine(line, amount) || YOU_PAY.test(line) || underPremiumHeading(lines, i)) || (!(payment && NOT_PAID.test(line)) && underPremiumColumn(lines, i, amount))); };
   let premium = raw.premium;
   if (premium.amount != null && !pages.some((p) => premiumLine(p.text, premium.amount!))) { premium = { amount: null, currency: null, frequency: null }; dropped.push("a premium that is not printed in this document"); }
   if (premium.frequency && frequencyContradicted(fullText, premium.frequency)) premium = { ...premium, frequency: null };
@@ -975,7 +981,7 @@ export function factCheckExtraction(raw: PolicyExtraction, pages: Page[], opts: 
 }
 
 const FREQUENCIES: [string, RegExp][] = [
-  ["annual", /\b(?:annual(?:ly)?|yearly|per\s+annum|a\s+year|p\.a\.|every\s+year|12\s+months)\b/i],
+  ["annual", /(?<!\b(?:half|semi|bi)[-\s]?)\b(?:annual(?:ly)?|yearly|per\s+annum|a\s+year|p\.a\.|every\s+year|12\s+months)\b/i],
   ["monthly", /\b(?:monthly|per\s+month|a\s+month|every\s+month)\b/i],
   ["quarterly", /\b(?:quarterly|per\s+quarter|every\s+3\s+months)\b/i],
   ["half", /\b(?:half[-\s]?yearly|semi[-\s]?annual(?:ly)?|every\s+6\s+months)\b/i],
@@ -986,7 +992,8 @@ const FREQUENCIES: [string, RegExp][] = [
 // membership fee: ₱18,500.00" was dropped). Never a bare "fee": a doctor's, surgeon's or admin fee is not the premium. The
 // figure follows the label directly, and a line about what the plan pays back or limits never counts ("Gym membership fees:
 // reimbursed up to ₱5,000", "Membership fee waived …; plan limit ₱200,000"; TE2 on PR 1074).
-const FEE_PREMIUM = /\b(?:membership|subscription|annual\s+(?:membership|plan|subscription))\s+(?:fees?|dues)\b|\b(?:annual|membership|monthly)\s+dues\b/i;
+// A health plan's "Subscription: £45.00 per month" and "Monthly subscription £45.00" are its premium too.
+const FEE_PREMIUM = /\b(?:membership|subscription|annual\s+(?:membership|plan|subscription))\s+(?:fees?|dues)\b|\b(?:annual|yearly|monthly|quarterly|your|total)\s+subscription\b|^\W*subscription(?=\s*[:=\t]|\s{2})|\b(?:annual|membership|monthly)\s+dues\b/i;
 const FEE_FIGURE = new RegExp("(?:" + FEE_PREMIUM.source + String.raw`)\s*(?:\([^)\d]{0,20}\)\s*)?[:=–-]?\s*(?:[A-Z]{1,3}\s?)?[^\w\s]{0,2}\s?\d`, "i");
 const FEE_BENEFIT = /\bup\s+to\b|reimburs|\blimits?\b|\bwaived?\b|\bcovered\b|\bbenefits?\b|\bper\s+visit\b|\bmaximum\b|\brefund/i;
 // The label and the first figure after it, with its currency: only that figure is the fee ("Annual membership fee: ₱18,500.00;
@@ -1029,6 +1036,24 @@ const NOT_A_PREMIUM_RECEIPT = /\b(?:claims?|refund(?:ed)?|payouts?|reimburs\w*|b
 const NOT_PAID = /\b(?:unpaid|not\s+(?:been\s+)?paid|returned|dishono(?:u)?red|bounced|reversed|rejected|declined)\b/i;
 // "payment"/"paid" as words: "repayment" (a policy loan repaid) and "unpaid" never make a line about paying a premium.
 const PAYING_LINE = /premium|contribution|payable|(?<![a-z])payments?|(?<![a-z])(?:pre)?paid(?![a-z])|total|amount\s+due|giro|instal|deducted\s+from\s+(?:your\s+|the\s+employee'?s?\s+)?(?:salary|pay|payroll|wages)|(?:salary|payroll|wage)\s+deductions?|보험료|납입|保険料|保费|保費|pr[êé]mio(?!\s+(?:por|de)\s+sobreviv)|premio(?!\s+(?:por|de)\s+sobreviv)|\bprimas?(?:\s+(?:mensual|anual|neta|total|semestral|trimestral|[úu]nica|a\s+pagar)\b|\s*:)|mensalidade|cotisation|(?:y[ıi]ll[ıi]k|ayl[ıi]k|toplam|net|br[üu]t|[öo]denecek|pe[şs]in|taksit)\s+prim(?:i|ler[ıi]?)?\b(?!\s+(?:iade|muafiyet|indirim))|\bprim(?:i|ler[ıi]?)?\s*(?::|tutar[ıi]|bedel[ıi])|sk[łl]adk|ph[íi]\s+b[ảa]o\s+hi[ểe]m|t[ổo]ng\s+ph[íi]|ph[íi]\s+thanh\s+to[áa]n|s[ốo]\s+ti[ềe]n\s+thanh\s+to[áa]n|ασφ[άα]λιστρ|страхов(?:ая|ой|ую)\s+преми|страховой\s+взнос|(?<!leistungs)pr[äa]mie(?!n?(?:befreiung|r[üu]ckerstattung|frei))|(?<!eigen)beitrag(?!s?befreiung|s?r[üu]ckerstattung|sfrei)/i;
+/** "You pay S$100 a month": what the household pays for the cover, by the month or year. Never a share of a bill. */
+const YOU_PAY = /^\W*you(?:\s+will|['\u2019]ll)?\s+pay(?:\s+us)?\s+(?:[A-Z]{1,3}\s?)?[^\w\s]?\s?\d[\d,.]*\s+(?:(?:a|per|each|every)\s+(?:month|year|quarter|week)|monthly|yearly|annually)\b(?!.*\b(?:excess|deductible|co-?\s?pay\w*|co-?insurance|visit|claims?|bills?|treatment|towards?|limit|maximum|up\s+to)\b)/i;
+/** The figure stands under a column headed as the premium ("Premium | Frequency" over "S$100.00 | Monthly"): the heading in
+ * the same place of the nearest row above with as many cells and no figure. */
+const PREMIUM_COLUMN = /^(?:(?:your|total|annual|yearly|monthly|quarterly|half-?yearly|modal|gross|net|basic|regular|single|instal?lment|policy|current)\s+){0,3}(?:premiums?|contributions?)(?:\s+(?:payable|due|amount))?(?:\s*\([^)]*\))?$/i;
+function underPremiumColumn(lines: readonly string[], at: number, amount: number): boolean {
+  const split = (line: string) => line.split(/\t+| {2,}|\s*\|\s*/).map((c) => c.trim()).filter(Boolean);
+  const cells = split(lines[at] ?? "");
+  if (cells.length < 2) return false;
+  for (let k = at - 1; k >= 0 && k >= at - 30; k--) {
+    const above = split(lines[k]);
+    if (above.length !== cells.length) return false;
+    if (above.some((c) => /\d/.test(c.replace(/\([^)]*\)/g, "")))) continue;
+    if (!above.some((c) => PREMIUM_COLUMN.test(c))) return false;
+    return above.some((c, i) => PREMIUM_COLUMN.test(c) && (moneyPrinted(cells[i], amount) || moneyPrinted(`${c} ${cells[i]}`, amount)));
+  }
+  return false;
+}
 /** A line of a premium table whose heading alone says "premium" ("Premium table (annual):" then "Basic plan BasicCare: SGD
  * 310"; TE2 #954). The heading is within the three lines above, prints no figure, ends with a colon or is short (eight words
  * at most), and is not about a waiver, a rate or a benefit ("Premium Waiver Benefit", "Premium rates"); every line between
@@ -1069,9 +1094,9 @@ export function underPremiumHeading(lines: readonly string[], at: number): boole
 /** A payment frequency the document contradicts: its premium lines print a frequency, and never this one. */
 export function frequencyContradicted(fullText: string, frequency: string) {
   const f = frequency.toLowerCase();
-  const mine = FREQUENCIES.find(([k]) => f.includes(k) || (k === "annual" && /year/.test(f)) || (k === "half" && /semi/.test(f)));
+  const mine = /half|semi/.test(f) ? FREQUENCIES.find(([k]) => k === "half") : FREQUENCIES.find(([k]) => f.includes(k) || (k === "annual" && /year/.test(f)));
   if (!mine) return false;
-  const premiumLines = fullText.split("\n").filter((line) => /premium|contribution|instal|payable|payment|giro/i.test(line) || feePremiumLine(line)).join("\n");
+  const premiumLines = fullText.split("\n").filter((line) => /premium|contribution|instal|payable|payment|giro/i.test(line) || feePremiumLine(line) || YOU_PAY.test(line)).join("\n");
   const printed = FREQUENCIES.filter(([, re]) => re.test(premiumLines)).map(([k]) => k);
   return printed.length > 0 && !printed.includes(mine[0]);
 }

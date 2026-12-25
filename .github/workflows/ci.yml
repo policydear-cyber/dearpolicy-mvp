@@ -455,6 +455,8 @@ jobs:
         run: npm run documents:docx-table-cells-test
       - name: Word pictures suite (a scanned page pasted into a Word file is read)
         run: npm run documents:docx-pictures-test
+      - name: A premium or a name printed another common way is kept
+        run: npm run documents:premium-printed-ways-test
       - name: Word files leave out deleted, moved-away, hidden and struck-through words (a cancelled amount is never read)
         run: npm run documents:docx-tracked-changes-test
       - name: A long scan saved as one image file keeps every page; an over-long one is refused whole with its reason
