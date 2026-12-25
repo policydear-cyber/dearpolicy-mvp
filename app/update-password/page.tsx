@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { use, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useTypedEarly } from "@/components/use-typed-early";
 import { useRouter } from "next/navigation";
@@ -8,17 +8,17 @@ import { safeInviteNext } from "@/lib/auth/invite-return";
 import { NO_CONNECTION_MESSAGE, send } from "@/components/customer-fetch";
 import { useFocusBack } from "@/components/use-focus-back";
 
-export default function UpdatePasswordPage() {
+export default function UpdatePasswordPage({ searchParams }: { searchParams: Promise<{ from?: string | string[] }> }) {
   const router = useRouter();
   const [password, setPassword] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
-  useTypedEarly({ "up-password": setPassword });
+  useTypedEarly({ "up-current": setCurrentPassword, "up-password": setPassword });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const holdFocus = useFocusBack(busy);
   // Opened from Account settings by someone already signed in (not from an emailed link): they go back there afterwards.
-  const [fromSettings, setFromSettings] = useState(false);
-  useEffect(() => { setFromSettings(new URLSearchParams(window.location.search).get("from") === "settings"); }, []);
+  // Known from the first paint, so the Current password box doesn't arrive, and take over, while someone is typing.
+  const fromSettings = use(searchParams).from === "settings";
   // The server decides who must give their current password (app/api/auth/update-password): anyone not arriving from
   // an emailed link. From settings the field is there from the start; otherwise it appears when the server asks.
   const [serverAsksCurrent, setServerAsksCurrent] = useState(false);
@@ -26,7 +26,7 @@ export default function UpdatePasswordPage() {
   const currentRef = useRef<HTMLInputElement>(null);
   // An earlier press whose answer never came back.
   const unanswered = useRef(false);
-  useEffect(() => { if (askCurrent) currentRef.current?.focus(); }, [askCurrent]);
+  useEffect(() => { if (serverAsksCurrent) currentRef.current?.focus(); }, [serverAsksCurrent]);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -81,7 +81,7 @@ export default function UpdatePasswordPage() {
         {askCurrent && (
           <>
             <label htmlFor="up-current">Current password</label>
-            <input id="up-current" ref={currentRef} type="password" autoComplete="current-password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} />
+            <input id="up-current" autoFocus={fromSettings} ref={currentRef} type="password" autoComplete="current-password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} />
             {/* Someone whose emailed link has gone stale, or who has forgotten it, is not left stuck here. */}
             <p className="auth-links" style={{ marginBottom: 12 }} data-testid="update-password-forgot"><Link href="/reset-password">Forgot your current password?</Link></p>
           </>
@@ -91,7 +91,7 @@ export default function UpdatePasswordPage() {
           id="up-password"
           type="password"
           autoComplete="new-password"
-          autoFocus
+          autoFocus={!fromSettings}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
         />

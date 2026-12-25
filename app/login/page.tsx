@@ -60,6 +60,8 @@ function LoginForm() {
   const [error, setError] = useState("");
   /** What to do next when signing in needs the emailed link: not an error. */
   const [notice, setNotice] = useState("");
+  /** Once a new link has gone out, the old link's message stays away, whatever the next press says. */
+  const [newLinkSent, setNewLinkSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const holdFocus = useFocusBack(busy);
   const [showPassword, setShowPassword] = useState(false);
@@ -90,7 +92,7 @@ function LoginForm() {
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
         const said = customerMessage(data.error, "Could not sign in. Please try again.");
-        if (data.reasonCode === "CONFIRM_EMAIL_SENT") setNotice(said); else setError(said);
+        if (data.reasonCode === "CONFIRM_EMAIL_SENT") { setNotice(said); setNewLinkSent(true); } else setError(said);
         setBusy(false);
         return;
       }
@@ -117,12 +119,12 @@ function LoginForm() {
       </div>
       {inviteNext ? <p className="auth-links invited-new" data-testid="login-invited-new">New to DearPolicy? <Link className="button secondary" href={`/signup?next=${encodeURIComponent(inviteNext)}`}>Create an account</Link></p> : null}
       {/* An old link's message goes once a new link is on its way: the two together read as if the new one failed. */}
-      {!notice && linkError && LINK_ERRORS[linkError] ? (
+      {!newLinkSent && linkError && LINK_ERRORS[linkError] ? (
         <div className="alert error" role="alert">
           {LINK_ERRORS[linkError]}
         </div>
       ) : null}
-      {!notice && !(linkError && LINK_ERRORS[linkError]) && linkNotice && LINK_NOTICES[linkNotice] ? (
+      {!newLinkSent && !(linkError && LINK_ERRORS[linkError]) && linkNotice && LINK_NOTICES[linkNotice] ? (
         <div className="alert" role="status">
           {LINK_NOTICES[linkNotice]}
         </div>
