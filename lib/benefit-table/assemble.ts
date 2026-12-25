@@ -69,6 +69,8 @@ export type Figure =
   | { kind: "none"; why: string; share?: { percent: number; of: string; capWords: string | null; capPage: number | null; capMissing: boolean; held?: Held } };
 export type Held = { what: "sum_insured" | "cap"; status: "checking" | "confirm" };
 export type TableRow = {
+  /** Its own line gives the figure to each insured person (each-person-line.ts). */
+  eachPerson?: true;
   personId: string; person: string; coverKey: string; product: string; cover: string; plan: string | null;
   benefit: string; section: string | null; column: string | null; pays: CheckedBenefit["pays"]; figure: Figure;
   fromDay: number | null; maxDays: number | null; conditions: string[]; source: Source; baseSource: Source | null; linkWhy: string;
@@ -1604,19 +1606,6 @@ function plainHeads(r: CheckedReading, b: CheckedBenefit, householdNames: string
   };
   return r.tableHeads.every(plain) && (!(b.column ?? "").trim() || plain(b.column!));
 }
-/** A row whose own printed line, whole, says its figure is each insured person's ("Accident medical expenses, each insured
- * person: up to S$2,000 per accident", "Dental: S$500 per insured person each policy year"). A closed shape over the whole
- * line: its label, the phrase, one money figure and how often. Any other word, figure or person on it is not this shape. */
-const EACH_PERSON = String.raw`(?:for\s+)?(?:each|every|per)\s+(?:insured\s+(?:person|member)|person\s+insured|insured)`;
-const LINE_MONEY = String.raw`(?:up\s+to\s+|maximum\s+(?:of\s+)?)?(?:[A-Z]{2,3}\s?|[A-Z]{0,2}[$£€]\s?)\d[\d,]*(?:\.\d{2})?`;
-const LINE_OFTEN = String.raw`(?:,?\s+(?:per|each|every|a|for\s+(?:each|any\s+one))\s+(?:accident|event|trip|journey|claim|illness|disability|injury|(?:policy\s+)?year|day|visit))?`;
-const EACH_PERSON_LINE = new RegExp(String.raw`^([\p{L}][\p{L} &/'’-]{2,70}?)(?:,?\s+\(?${EACH_PERSON}\)?\s*[:\t]\s*${LINE_MONEY}${LINE_OFTEN}|\s*[:\t]\s*${LINE_MONEY}(?:${LINE_OFTEN},?\s+${EACH_PERSON}|,?\s+${EACH_PERSON}${LINE_OFTEN}))\s*\.?$`, "iu");
-function eachPersonLine(b: CheckedBenefit): boolean {
-  const m = EACH_PERSON_LINE.exec((b.rowText ?? b.source.excerpt).trim());
-  if (!m || !(b.pays === "amount" || b.pays === "up_to" || b.pays === "per_day")) return false;
-  const label = labelWords(b.benefit);
-  return label.length > 0 && label.join(" ") === labelWords(m[1]).join(" ");
-}
 function perPersonRows(readings: CheckedReading[], columnsOn: Map<string, Set<string>>, ownProof: (documentId: string, coverKey: string) => boolean, householdNames: string[] = []) {
   const figure = (x: CheckedBenefit) => `${x.pays}|${x.value}|${x.currency ?? ""}|${x.period ?? ""}`;
   const firstLine = (t: string) => norm(t.split("\n")[0]);
@@ -1651,9 +1640,9 @@ function perPersonRows(readings: CheckedReading[], columnsOn: Map<string, Set<st
     const marked = b.forWhom === "each_named_insured";
     if (b.value == null || b.pays === "percent" || b.pays === "not_covered") return false;
     // Its own whole line says "each insured person": what the other rows say of one person ("Accidental death, Ann Lee: ...")
-    // doesn't change it. A row for some lives, a note about a kind of life or a shared limit still does, and so does the
+    // doesn't change it, and no other line of the document leaves anyone out (each-person-line.ts). A row for some lives, a note about a kind of life or a shared limit still does, and so does the
     // same benefit printed again.
-    if (marked && !(b.column ?? "").trim() && eachPersonLine(b))
+    if (marked && !(b.column ?? "").trim() && b.eachPersonOwnLine && (b.pays === "amount" || b.pays === "up_to" || b.pays === "per_day"))
       return ownProof(r.documentId, coverKey) && !(r.lifeNotes ?? []).length && !contrastsTiers(r.benefits)
         && !KIND_OF_LIFE.test([b.benefit, b.section ?? "", b.rowText ?? b.source.excerpt, b.nextLine ?? "", ...b.conditions].join(" "))
         && !r.benefits.some((x) => x !== b && (norm(x.benefit) === norm(b.benefit) || (x.value != null && figure(x) !== figure(b) && sameBenefitPerLife(x.benefit, b.benefit))))
@@ -2404,7 +2393,7 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
           days: statusDays(singaporeDay(now), (named ? named.cover : c).documentPeriodFrom, (named ? named.cover : c).documentPeriodTo) } } : {}), percentOf: named ? "sum_insured" : b.pays === "percent" ? b.percentOf : null,
         base: named ? named.cover.sumInsured : b.pays !== "percent" ? null : b.percentOf === "sum_insured" ? c.sumInsured : b.percentOf === "fixed_amount" ? b.baseAmount : null,
         baseCorrected: named ? named.cover.confirmation?.status === "corrected" : b.pays === "percent" && b.percentOf === "sum_insured" && c.confirmation?.status === "corrected", capSource: b.capSource ?? null,
-        combinedLimit: (b.combinedLimit ?? false) || (!!b.limitsHeading && limitUnderHeading(figure, c)), ...(c.holding ? { holding: c.holding } : {}), coverEnded: c.ended ?? null, ...(c.notInForce || b.notInForce ? { notInForce: (c.notInForce || b.notInForce)! } : {}), ...(b.coverLine ? { coverLine: true } : {}) });
+        combinedLimit: (b.combinedLimit ?? false) || (!!b.limitsHeading && limitUnderHeading(figure, c)), ...(c.holding ? { holding: c.holding } : {}), coverEnded: c.ended ?? null, ...(c.notInForce || b.notInForce ? { notInForce: (c.notInForce || b.notInForce)! } : {}), ...(b.coverLine ? { coverLine: true } : {}), ...(everyNamed && b.eachPersonOwnLine ? { eachPerson: true as const } : {}) });
     }
   }
   // A cover's own schedule line is its row only while nothing else says what that very cover pays for the person: a wording

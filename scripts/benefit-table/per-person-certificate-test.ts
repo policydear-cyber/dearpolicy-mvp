@@ -256,6 +256,10 @@ for (const line of [EACH, "Accident medical expenses (per insured person): S$2,0
     for (const id of ["a", "b", "k"]) { assert.equal(of(id).length, 1, id); assert.match(of(id)[0], /S\$2,000/); }
     assert.deepEqual(of("c"), [], "not named on it");
   });
+test("ordinary certificate lines change nothing", () => {
+  const of = lines([{ line: EACH }], { before: ["Employer: Copper Logistics Pte Ltd", "Employee: Asha Rao", "Policy no. C-7", "Period of insurance: 01/04/2026 to 31/03/2027"], extra: ["Premiums are paid by the employer.", "If you have any questions, please call 6123 4567.", "This is a computer-generated certificate. No signature is required."] });
+  for (const id of ["a", "b", "k"]) assert.equal(of(id).length, 1, id);
+});
 test("a person whose own sum is the same figure doesn't make the row theirs alone", () => {
   const of = lines([{ line: EACH }], { lives: [["Asha Rao", 100000], ["Ben Rao", 50000], ["Kiran Rao", 2000]] });
   for (const id of ["a", "b", "k"]) assert.equal(of(id).length, 1, id);
@@ -270,6 +274,11 @@ for (const [why, rows, o] of [
   ["a shared limit", [{ line: EACH }], { extra: ["Accident medical expenses are shared by the family."] }],
   ["a child's rate below it", [{ line: EACH }], { extra: ["Children: S$1,000"] }],
   ["a note on children anywhere", [{ line: EACH }], { extra: ["Premiums are paid by the employer.", "Note: for insured children the limits are 50% of those shown."] }],
+  // Critic on #1481: another line leaves someone out, or shares or removes the benefit.
+  ...["Kiran Rao is covered for accidental death only.", "Accident medical expenses apply to the main insured only.", "This benefit is for employees only.", "S$4,000 in all for the whole policy.", "The limit above is an aggregate limit.", "Accident medical expenses were removed on 01/03/2026.", "Accident medical expenses: only if selected.", "Kiran's cover starts on 1 Jan 2027."]
+    .map((x): [string, Own[], Parameters<typeof lines>[1]?] => [`a line after it: ${x}`, [{ line: EACH }], { extra: ["Premiums are paid by the employer.", x] }]),
+  ...["Accident medical rider (Asha Rao)", "Plan B (Ben Rao)", "Cover for Ben Rao only", "Employees only", "Additional benefits for the policyholder", "Plan B"]
+    .map((x): [string, Own[], Parameters<typeof lines>[1]?] => [`under the heading ${x}`, [{ line: EACH }], { extra: [], before: [x] }]),
   ["the same benefit printed again", [{ line: EACH }, { line: "Accident medical expenses: up to S$500 per visit", value: 500, forWhom: null }]],
 ] as [string, Own[], Parameters<typeof lines>[1]?][])
   test(`no one: ${why}`, () => { const of = lines(rows, o); for (const id of ["a", "b", "k", "c"]) assert.deepEqual(of(id), [], id); });
