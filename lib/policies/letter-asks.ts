@@ -46,9 +46,11 @@ const THE_REQUEST = /^(?:to\s+do\s+so,?\s+)?(?:(?:your|the|this|any|such)\s+(?:(
 const REVIEWED = /\b(?:received|considered|completed|concluded|finished|following|further\s+to|regarding|about|thank\s+you\s+for|outcome\s+of|result\s+of)\b(?!.*\bif\b)[^.]{0,30}\b(?:appeal|reconsideration|reassessment|request\s+(?:for\s+(?:an?\s+)?review|(?:that\s+we|(?:for\s+)?(?:us\s+)?to)\s+(?:review|reconsider|reassess))|review\s+of\s+(?:our|the|this|your)\s+(?:claim\s+)?decision)\b|\b(?:reviewed|reconsidered|reassessed)\s+(?:our|the|this)\s+(?:\w+\s+){0,2}decision\b|\breconsidered\s+your\s+claim\b|\b(?:you\s+)?asked\s+(?:us\s+)?(?:for|to)\s+(?:an?\s+)?(?:review|reconsider)\b|\b(?:your|the)\s+appeal\s+(?:has\s+(?:now\s+)?been|was|is)\s+(?:\w+\s+)?(?:received|successful|unsuccessful|accepted|allowed|upheld|dismissed|declined|rejected|closed|withdrawn)\b/i;
 
 /** What is asked for is a paper or details, not a payment. */
-const PAPER = /\b(?:certificates?|documents?|papers|forms?|reports?|receipts?|bills|invoices?|bank\s+(?:account\s+)?details|cop(?:y|ies)|proof|evidence|statements?|questionnaires?|summar(?:y|ies)|vouchers?|information|records|passport)\b/i;
+const PAPER = /\b(?:certificates?|documents?|papers|forms?|reports?|receipts?|bills|invoices?|bank\s+(?:account\s+)?details|cop(?:y|ies)|proof|evidence|statements?|questionnaires?|(?:doctor['\u2019]?s?['\u2019]?|medical|functional|disability|new|updated|latest)\s+(?:assessments?|letters?|notes?)|summar(?:y|ies)|vouchers?|information|records|passport)\b/i;
 /** An offer, a rule or a payment, not something this household was asked to send. */
 const NOT_THIS = /\b(?:if|unless|in\s+case|should\s+you|whether|wish|would\s+like|want\s+to|prefer|optional|survey|feedback|premiums?|pay(?:ment)?s?|outstanding\s+(?:amount|balance|sum)|giro|example|e\.g\.|sample|specimen|illustrat\w*|discounts?|promotion\w*|prize|win|enjoy|switch|upgrade|renewal|opt[\s-]?(?:out|in)|for\s+an?\s+(?:full\s+)?refund|free[\s-]look|cooling[\s-]off|nominat\w*|cancel\w*|accountant|tax|any\s+claims?|claims\s+(?:for|arising|made)|all\s+claims?|do\s+not|no\s+longer|not\s+need)\b|\bto\s+(?:your|the|a)\s+(?:doctor|clinic|employer|agent|bank)\b/i;
+/** Why it is asked for: "to keep the payments going" is the benefit's, never a payment the household owes (TE2 round 165 #6). */
+const TO_KEEP_PAYING = /\b(?:to\s+(?:keep|continue)\s+(?:receiving\s+)?(?:the|your)|so\s+(?:that\s+)?(?:we\s+can\s+(?:continue|keep)\s+)?(?:the|your))\s+(?:(?:monthly|benefit|income|claim)\s+){0,2}(?:payments?|payouts?|benefits?)\b(?!\s+up\s+to\s+date)(?:\s+(?:going|coming|can\s+(?:go\s+on|continue)|continues?|go\s+on|do\s+not\s+stop))?/i;
 /** "Receipts for treatment before 31/01/2027": that day is the treatment's, not the day to send them by. */
 const DAY_OF_CARE = /\b(?:treatments?|stay|admission|visits?|incurred|dated|issued|made|received|arising|expenses?|services?|care)\s+(?:on\s+or\s+)?before\b/i;
 const BY = new RegExp(String.raw`\b(?:by|before|on\s+or\s+before|(?:no|not)\s+later\s+than)\s+(?:the\s+)?${PRINTED_DATE}`, "gi");
@@ -57,7 +59,69 @@ const ANSWERED = /\bwe\s+(?:have\s+)?(?:now\s+)?received\s+(?:all\s+)?(?:your|th
 /** The same later letter says something is still to come. */
 const STILL_NEEDED = /\b(?:still|also)\s+(?:need|require|waiting|awaiting|outstanding|missing|to\s+receive)\b|\b(?:remains?|are|is)\s+(?:still\s+)?outstanding\b|\bhave\s+not\s+(?:yet\s+)?received\b/i;
 
-export type LetterAsk = { /** As printed. */ byText: string; sentence: string; /** The right to have a decision reviewed, not papers to send. */ review?: true };
+export type LetterAsk = { /** As printed. */ byText: string; sentence: string; /** The right to have a decision reviewed, not papers to send. */ review?: true;
+  /** It says "if you disagree" without saying with what: the letter turned a claim down. */ declined?: true };
+
+/** "If you disagree, please write to us by 31/01/2027." in a letter that turns a claim down: the same right in other words
+ * (TE2 round 170 #1). Only the household's own writing to the insurer, by the one day the sentence ends its request with. */
+const DISAGREE = new RegExp(String.raw`^(?:if|should)\s+you\s+(?:disagree|do\s+not\s+agree|don['\u2019]t\s+agree|are\s+(?:not\s+(?:happy|satisfied)|unhappy|dissatisfied))(?:\s+with\s+(?:this|our|the)\s+(?:claim\s+)?(?:decision|outcome|result|assessment))?,?\s+(?:please\s+|kindly\s+|you\s+(?:may|can|must|should|need\s+to)\s+)(?:write|reply|appeal|tell|contact|let|e-?mail)\b[^.;?]*\b(?:by|before|on\s+or\s+before|(?:no|not)\s+later\s+than)\s+(?:the\s+)?${PRINTED_DATE}\.?$`, "i");
+const TURNED_DOWN = /\b(?:unable\s+to\s+(?:pay|accept|approve)|(?:cannot|can\s?not|will\s+not|won['\u2019]t)\s+(?:pay|accept|approve)|(?:declined?|rejected|turned\s+down|not\s+(?:payable|approved|accepted|successful)))\b/i;
+
+/** One claim of the household's, not claims in general ("Claims hotline", "Claims for ... are not payable"). */
+const THIS_CLAIM = /\b(?:your|this|the|[a-z]+['\u2019]s)\s+(?:\w+\s+)?claim\b|^(?:re\s*:?\s*)?(?:(?:hospital|medical|dental|travel|accident|outpatient|inpatient)\s+)?claim\b|\bclaim\s+(?:no|number|ref|reference|id)\b/i;
+/** Something else an insurer turns down: an application, a request to change the policy, a reinstatement. */
+const OTHER_REFUSAL = /\b(?:applications?|proposals?|requests?|reinstat\w*|riders?|increase|upgrade|renewals?)\b/i;
+/** The letter is about a claim, and what it turns down is that claim. */
+const claimTurnedDown = (all: readonly string[]) => all.some((s) => THIS_CLAIM.test(s)) && all.some((s) => TURNED_DOWN.test(s) && !/\b(?:if|premiums?|giro|card)\b|\bnot\s+(?:been\s+)?(?:declined|rejected|turned\s+down)\b/i.test(s) && (THIS_CLAIM.test(s) || (!OTHER_REFUSAL.test(s) && !/\bclaims\b/i.test(s))));
+
+/** The last day of an insurer's approval of a treatment: "This approval covers up to S$18,000.00 and is valid until
+ * 31/01/2027." (TE2 round 168 #3: said nowhere, and a stay after that day needs a new one). Only the day is said, never the
+ * letter's amount. */
+const APPROVAL = String.raw`(?:(?:pre-?\s?)?(?:approval|authori[sz]ation|certification)|letters?\s+of\s+guarantee|guarantee\s+letters?|LOG)`;
+const VALID_UNTIL = String.raw`(?:valid(?:ity)?(?:\s+(?:period|from\s+(?:the\s+)?${PRINTED_DATE}))?\s*:?\s*(?:until|till|up\s+to|through|to)|(?:will\s+)?expir(?:es?|y)(?:\s+date)?\s*(?:on|:|is)?|ends\s+on|valid\s+for\s+\d+\s+days,?\s+(?:until|to)|valid\s+for\s+(?:admissions?|treatments?|use)\s+(?:until|till|up\s+to|on\s+or\s+before|before))\s*:?\s*(?:and\s+including\s+)?(?:the\s+)?${PRINTED_DATE}`;
+const APPROVAL_UNTIL = new RegExp(String.raw`^(?:please\s+note\s+(?:that\s+)?)?(?:this|the|our|your)?\s*(?:\w+\s+)?${APPROVAL}\b(?:[^.;?]|\.\d){0,120}?\b${VALID_UNTIL}`, "i");
+/** What else is approved or guaranteed by a day, or an approval that does not stand. */
+const NOT_THIS_APPROVAL = /\b(?:no\s+longer|not|never|was|were|cannot|if|unless|once|example|e\.g\.|sample|specimen|quot\w*|offers?|applications?|proposal|underwriting|loans?|credit|rates?|premiums?|renewal|nominat\w*|giro|payment|withdrawn|cancelled|revoked|declined|rejected|previous|earlier|extended\s+from)\b/i;
+const OF_TREATMENT = /\b(?:surger(?:y|ies)|surgical|operations?|procedures?|treatments?|admission|admitted|hospitali[sz]\w*|hospital|scans?|therapy|chemotherapy|day\s+surgery)\b/i;
+const HAS_APPROVED = /\b(?:we\s+(?:have\s+|are\s+pleased\s+to\s+)?(?:pre-?\s?)?(?:approved?|authori[sz]ed?)|(?:has|have)\s+been\s+(?:pre-?\s?)?(?:approved|authori[sz]ed)|(?:is|are)\s+(?:pre-?\s?)?(?:approved|authori[sz]ed)|we\s+confirm\s+(?:our\s+|the\s+)?(?:pre-?\s?)?(?:approval|authori[sz]ation)|letters?\s+of\s+guarantee|guarantee\s+letter)\b/i;
+/** Approved, but no treatment: an application, a plan change, a GIRO, a doctor, a claim (Critic). */
+const APPROVED_ELSE = /\b(?:applications?|giro|debit|reinstat\w*|change|upgrade|polic(?:y|ies)|plan|waiver|exclusions?|panel|claims?|nominat\w*|loans?|(?:doctor|surgeon|clinic)\s+(?:has|have)\s+been|(?:has|have)\s+been\s+\w+\s+(?:as|for)\s+(?:an?\s+)?(?:panel|doctor))\b/i;
+/** "Approved under your policy" says which policy pays, not what is approved. */
+const underPolicy = (s: string) => s.replace(/\bunder\s+(?:(?:the|your|this)\s+)?(?:[\p{L}\d&'’-]+\s+){0,5}(?:policy|plan)\b(?:\s+(?:no\.?|number)\s*:?\s*[\w-]+)?/giu, " ");
+/** "Procedure: Cataract surgery": what the letter is about, on its own line. */
+const TREATMENT_LINE = /^(?:(?:proposed|planned|approved|type\s+of|name\s+of)\s+)?(?:procedure|treatment|surgery|operation|admission)\b[^:]{0,20}:\s*\S/i;
+/** The day is another thing's in the same sentence: the policy's end, a card's, a request's. */
+const DAY_OF_ANOTHER = /\b(?:polic(?:y|ies)|plan|your\s+cover(?:age)?|membership|card|requests?|doctor|lapsed?|suspended|subject\s+to)\b/i;
+/** A later letter that changes or ends the approval. */
+const APPROVAL_CHANGED = new RegExp(String.raw`\b${APPROVAL}\b[^.]{0,80}\b(?:withdrawn|cancel\w*|revoked?|replace[sd]?|extended|no\s+longer|ended|expired|used)\b|\b(?:withdraw\w*|cancel\w*|revoked?|replaces?|extend\w*)\b[^.]{0,60}\b${APPROVAL}\b`, "i");
+/** Or says the approval is other than it was, the treatment is refused, or the policy has ended (Critic): then the earlier letter's
+ * day no longer stands for sure. A second approval, for another treatment, leaves the first. */
+const NO_LONGER_STANDS = new RegExp(String.raw`\b${APPROVAL}\b[^.]{0,80}\b(?:void|revised|amended|reduced|suspended|superseded|now)\b|\b(?:supersed\w*|revis\w*|amend\w*|reduc\w*|suspend\w*|new|updated)\b[^.]{0,40}\b${APPROVAL}\b|\b${APPROVAL}\b[^.]{0,20}\bsupersedes\b|\b(?:declined?|rejected|refused?|(?:can\s?not|unable\s+to|no\s+longer|not)\s+(?:be\s+)?(?:approved?|cover(?:ed)?|pay|payable))\b|\bpolicy\b[^.]{0,30}\b(?:lapsed|terminated|cancelled|ended)\b`, "i");
+
+/** The one day, still ahead, until which a letter's approval of a treatment is valid, as printed; null when the letter
+ * approves no treatment, or prints two different days (which one holds is not known). Pure. */
+export function approvalUntil(pages: { page: number; text: string }[], today: number): string | null {
+  const said = sentencesOf(pages).map((s) => s.replace(LISTED, ""));
+  // The approving sentence names the treatment itself, or the letter prints it on its own line ("Procedure: ..."), or it is a
+  // letter of guarantee, which is only ever for one.
+  const forTreatment = (s: string) => OF_TREATMENT.test(s) || said.some((l) => TREATMENT_LINE.test(l)) || (/\bguarantee\b/i.test(s) && said.some((l) => OF_TREATMENT.test(l)));
+  if (!said.map(underPolicy).some((s) => HAS_APPROVED.test(s) && !/\b(?:not|unable|cannot|if|once|when|until|unless)\b/i.test(s) && !APPROVED_ELSE.test(s) && forTreatment(s))) return null;
+  const days = said.flatMap((s) => {
+    const m = APPROVAL_UNTIL.exec(s);
+    if (m && DAY_OF_ANOTHER.test(underPolicy(s))) return [];
+    // "This approval is not a guarantee of payment and is valid until ..." still gives the day.
+    if (!m || NOT_THIS_APPROVAL.test(s.replace(/\bnot\s+an?\s+(?:guarantee|confirmation|admission|promise)\s+(?:of|that)\s+(?:(?:final|full|the|your|claim)\s+)*\w+/gi, " "))) return [];
+    const byText = m[m.length - 1], day = dayOf(byText);
+    return [{ day, byText }];
+  });
+  if (!days.length || new Set(days.map((d) => d.day)).size !== 1 || days[0].day == null || days[0].day < today) return null;
+  return days[0].byText;
+}
+
+/** Whether a later letter changes or ends an approval. Pure. */
+export function letterChangesApproval(pages: { text: string }[]): boolean {
+  return sentencesOf(pages).some((s) => APPROVAL_CHANGED.test(s) || NO_LONGER_STANDS.test(s.replace(/\bnot\s+an?\s+guarantee\b/gi, " ")));
+}
 
 /** A lead line ending in a colon with the papers listed under it, as one sentence: "We need the following by 31/01/2027:
  * Death certificate; Bank details". A marked list ("- ", "1.") is read whole, whatever each line names ("- NRIC"); without
@@ -125,6 +189,12 @@ export function letterAsksOf(pages: { page: number; text: string }[], today: num
   let quoted = -1;
   for (const [i, said] of all.entries()) {
     if (i === quoted) continue; // already said with the sentence before it
+    const disagree = DISAGREE.exec(said);
+    if (disagree && said.length <= 220 && !NOT_A_REVIEW.test(said) && !OF_ANOTHER.test(said) && claimTurnedDown(all)) {
+      const day = dayOf(disagree[1]);
+      if (day != null && day >= today && [...said.matchAll(BY)].length === 1) out.set(said.toLowerCase(), { sentence: said, day, byText: disagree[1], review: true, declined: true });
+      continue;
+    }
     const review = reviewRight(all, i);
     if (review) {
       if (review.two) quoted = i + 1;
@@ -133,7 +203,7 @@ export function letterAsksOf(pages: { page: number; text: string }[], today: num
       continue;
     }
     // What rules a request out is looked for in the request, not in the papers listed ("Premium receipts").
-    const sentence = said.replace(LISTED, ""), request = said.split(LISTED)[0];
+    const sentence = said.replace(LISTED, ""), request = said.split(LISTED)[0].replace(TO_KEEP_PAYING, " ");
     const first = UNTIL.exec(sentence) ?? DEADLINE.exec(sentence), allPapers = ALL_PAPERS.test(sentence);
     if (sentence.length > 220 || !(first || allPapers || ASK.test(sentence)) || !PAPER.test(sentence) || NOT_THIS.test(allPapers ? request.replace(/^all\s+(?:your\s+)?claim\s/i, "") : request) || DAY_OF_CARE.test(request)) continue;
     const dates = (first ? [first] : [...request.matchAll(BY)]).flatMap((m) => { const day = dayOf(m[1]); return day == null ? [] : [{ day, byText: m[1] }]; });
@@ -150,7 +220,7 @@ export function letterAnswersAsk(pages: { page: number; text: string }[]): boole
   return !said.some((s) => STILL_NEEDED.test(s)) && said.some((s) => ANSWERED.test(s) && !/\b(?:if|once|when|after|until|unless|before)\b/i.test(s));
 }
 
-export type LetterAskDoc = { documentId: string; title: string | null; sentence: string; byText: string };
+export type LetterAskDoc = { documentId: string; title: string | null; sentence: string; byText: string; /** An approval's last day: only the day is said. */ approval?: true; /** LetterAsk.declined. */ declined?: true };
 
 /** The person's own letters (linked to them, or carrying the number of a policy of theirs) that ask for papers by a date
  * still ahead. One that another current letter of the same policy, printed on a later day, answers is left out. */
@@ -159,14 +229,18 @@ export async function letterAsksFor(accountId: string, familyMemberId: string, t
   const seen = new Set<string>();
   return letters.flatMap((d) => {
     const found = letterAsksOf(d.pages, today);
-    if (!found.length) return [];
+    const approved = approvalUntil(d.pages, today);
+    if (!found.length && !approved) return [];
     const number = normalizedIdentifier(d.policy_number);
     const later = number && d.day != null ? letters.filter((o) => o.id !== d.id && normalizedIdentifier(o.policy_number) === number && maybeSameInsurer(o.insurer, d.insurer) && o.day != null && o.day > d.day!) : [];
     // A later decision on another claim does not end the right to have this one reviewed: only a letter about the review does.
     const answered = later.some((o) => letterAnswersAsk(o.pages)), reviewed = later.some((o) => letterEndsReview(o.pages));
     const asks = found.filter((a) => !(a.review ? reviewed : answered));
     const title = lapseWarningTitle(d);
+    const until: LetterAskDoc[] = approved && !later.some((o) => letterAnswersAsk(o.pages) || letterChangesApproval(o.pages)) && !seen.has(`${number}|approval|${approved}`)
+      ? [{ documentId: d.id, title, sentence: "", byText: approved, approval: true }] : [];
+    if (until.length) seen.add(`${number}|approval|${approved}`);
     // The same letter uploaded twice asks once.
-    return asks.filter((a) => { const k = `${number}|${a.sentence.toLowerCase()}`; return !seen.has(k) && !!seen.add(k); }).map(({ review: _review, ...a }) => ({ documentId: d.id, title, ...a }));
+    return [...until, ...asks.filter((a) => { const k = `${number}|${a.sentence.toLowerCase()}`; return !seen.has(k) && !!seen.add(k); }).map(({ review: _review, ...a }) => ({ documentId: d.id, title, ...a }))];
   });
 }

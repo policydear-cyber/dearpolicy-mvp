@@ -427,6 +427,9 @@ const BENEFIT_LIMIT_LINE = /\b(?:up\s+to|limits?|sub-?limits?|maximum|max\.?|rei
 /** ...unless it also names a cost or how one is bought: "Top-up plan up to S$200 a year, deducted from salary". Whose limit it
  * is ("for Ana Reed (employee)", "per insured member", "per family member") is not a payer (TE2 #1006). */
 const COST_LINE = /\b(?:premiums?|contributions?|costs?|charge[sd]?|charging|fees?|rates?|price|payable|pay|paid|billed|levied|giro|deduct\w*|salary|payroll|optional|voluntary|additional|top-?up|buy|purchase\w*|plans?)\b/i;
+/** "Group hospital plan: up to S$80,000 each year": the kind of cover, not a plan for sale (TE2 round 165 #3). "Top-up plan"
+ * and "Plan B" stay a price's words. */
+const KIND_PLAN = /^(\s*(?:(?:group|basic|your)\s+)*(?:(?:hospital(?:i[sz]ation)?|surgical|medical|health|dental|outpatient|clinical|specialist|accident|(?:and|&))\s+)*(?:hospital(?:i[sz]ation)?|surgical|medical|health|dental|outpatient|clinical|specialist|accident))\s+plan(?=\s*:)/i;
 /** Two recurring figures on one line: a limit and a price ("Up to S$20,000 a year for Cal (child) at S$8 a month"; TE2 + Critic #1006). */
 const TWO_RECURRING = new RegExp(`${RECURRING_AMOUNT.source}[\\s\\S]*?${RECURRING_AMOUNT.source}`, "i");
 /** Anything paid by or from someone the line does not show is the employer ("payable by the member", "borne by Mr Tan",
@@ -485,7 +488,7 @@ const joinedRun = (text: string) => text.replace(/[^\S\n]*\n\s*/g, " \u2028 ").r
  * S$500 per year", "Dental: S$12 a month") still vetoes: it may be a price (Critic #1006). */
 function moneyVetoes(text: string): boolean {
   const joined = joinedRun(text);
-  const recurring = text.split(/\n+/).some((l) => RECURRING_AMOUNT.test(l) && !(BENEFIT_LIMIT_LINE.test(l) && !COST_LINE.test(l) && !TWO_RECURRING.test(l)));
+  const recurring = text.split(/\n+/).some((l) => RECURRING_AMOUNT.test(l) && !(BENEFIT_LIMIT_LINE.test(l) && !COST_LINE.test(l.replace(KIND_PLAN, "$1")) && !TWO_RECURRING.test(l)));
   return SELF_PAYS_ANY.test(joined) || PREMIUM_AMOUNT.test(joined) || AMOUNT_THEN_PREMIUM.test(text) || recurring;
 }
 /** premiumPayer's answer for a cost printed only in points or credits. */
@@ -1049,7 +1052,7 @@ async function paidUpRecordDocuments(accountId: string, rows: PremiumRecordRow[]
 }
 // Every page printedPaidUp can take: its paid-up forms and its dated premium ends (TE2 on PR 1230: "Premiums payable until
 // the policy anniversary on 1 May 2025" alone was never read).
-const PAID_UP_PAGE = "paid[- ]up|no[[:space:]]+further[[:space:]]+premium|premium[- ](paying[[:space:]]+)?(term|period)|payable[[:space:]]+(until|till|up[[:space:]]+to)|premiums?([[:space:]]+payments?)?[[:space:]]+(end|ends|ended|stop|stops|stopped|cease|ceases|ceased)|premium[[:space:]]+(end|cessation|expiry)[[:space:]]+date|premium[^\n]{0,50}[[:space:]]age[[:space:]]+[0-9]{2}";
+const PAID_UP_PAGE = "paid[- ]up|premiums[^\n]{0,20}(fully[[:space:]]+paid|paid[[:space:]]+in[[:space:]]+full)|no[[:space:]]+further[[:space:]]+premium|premium[- ](paying[[:space:]]+)?(term|period)|payable[[:space:]]+(until|till|up[[:space:]]+to)|premiums?([[:space:]]+payments?)?[[:space:]]+(end|ends|ended|stop|stops|stopped|cease|ceases|ceased)|premium[[:space:]]+(end|cessation|expiry)[[:space:]]+date|premium[^\n]{0,50}[[:space:]]age[[:space:]]+[0-9]{2}";
 /** "Premiums payable to age 65" (TE2 round 120 #2): of these documents (id -> printed premium age), the ones whose premiums
  * have stopped: every person the document is linked to has a date of birth on record and is past that age. Anyone linked
  * with no date of birth, or not yet past it, keeps it counted. One query, only when a document prints such an age. */

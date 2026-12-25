@@ -6,14 +6,14 @@ import { askExamples, askWhose } from "@/lib/home/ask-examples";
 
 test("first person only for the viewer's own Home, or with no person", () => {
   assert.deepEqual(askExamples("Lee Wei Ming", true), ["What does my cover pay for?"]);
-  assert.deepEqual(askExamples("Lee Wei Ming", true, ["Personal Accident"]), ["What can I claim for a broken arm?"]);
+  assert.deepEqual(askExamples("Lee Wei Ming", true, ["Personal Accident"]), ["What does my accident cover pay for?"]);
   assert.deepEqual(askExamples(null, false), askExamples("Lee Wei Ming", true));
   assert.deepEqual(askExamples("  ", false), askExamples("Lee Wei Ming", true));
 });
 
 test("anyone else by name, with no 'I'", () => {
   const q = askExamples("Tan Ah Kow", false, ["Personal Accident", "Hospitalisation", "Motor"]);
-  assert.deepEqual(q, ["What can Tan Ah Kow claim for a broken arm?", "What does Tan Ah Kow’s hospital cover pay for?", "What should Tan Ah Kow do after a car accident?"]);
+  assert.deepEqual(q, ["What does Tan Ah Kow’s accident cover pay for?", "What does Tan Ah Kow’s hospital cover pay for?", "What should Tan Ah Kow do after a car accident?"]);
   for (const x of q) assert.doesNotMatch(x, /\bI\b|\bI'm\b|\bme\b|\bmy\b/i);
 });
 
@@ -77,9 +77,9 @@ test("Home names the person shown by the name they go by (TE2 round 100 #4: \"Mu
 
 test("no death or disability example for someone under 18 by date of birth (TE2 round 132 #2)", () => {
   const kinds = ["Death", "Total Permanent Disability", "Personal Accident"];
-  assert.deepEqual(askExamples("Noah", false, kinds, true), ["What can Noah claim for a broken arm?"]);
+  assert.deepEqual(askExamples("Noah", false, kinds, true), ["What does Noah’s accident cover pay for?"]);
   assert.deepEqual(askExamples("Noah", false, ["Death"], true), ["What does Noah’s cover pay for?"], "only death cover: the general question");
-  assert.deepEqual(askExamples("Noah", false, kinds), ["What does Noah’s cover pay on death?", "What does Noah get if unable to work again?", "What can Noah claim for a broken arm?"], "no date of birth: nothing held back");
+  assert.deepEqual(askExamples("Noah", false, kinds), ["What does Noah’s cover pay on death?", "What does Noah get if unable to work again?", "What does Noah’s accident cover pay for?"], "no date of birth: nothing held back");
   const sql = readFileSync("lib/family/opening-person.ts", "utf8");
   assert.match(sql, /\(f\.date_of_birth IS NOT NULL AND f\.date_of_birth > current_date - interval '18 years'\) AS under_18/);
   assert.match(readFileSync("app/page.tsx", "utf8"), /under18=\{active\?\.under_18===true\}/);

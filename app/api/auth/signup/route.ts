@@ -3,6 +3,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { LINK_NOT_SENT_AFTER_SIGNUP_MESSAGE } from "@/lib/auth/confirm-link";
 import { keepEarlierLink, sendConfirmLink } from "@/lib/auth/send-link";
 import { ensureDefaultHousehold } from "@/lib/household/repo";
+import { currentSignupMode } from "@/lib/auth/current-signup-mode";
 import { invitedToSignUp, invitationIsFor } from "@/lib/auth/signup-invited";
 import { clientKey } from "@/lib/http/rate-limit";
 import { createDbRateLimiter } from "@/lib/http/db-rate-limit";
@@ -55,15 +56,19 @@ export async function POST(request: Request) {
   // document's amounts only when the document prints none (lib/documents/household-currency.ts).
   const currency = parseHouseholdCurrencySetting(body.currency);
   if (!currency) {
-    // The one exception: a person signing up from an invitation link that really was issued to this address joins
+    // Two exceptions, where this sign-up makes no household to set a currency for, so the form shows no such field.
+    // While sign-up is invite-only, the household is made when the emailed link is opened, and its currency is asked
+    // there (app/update-password). And a person signing up from an invitation link that really was issued to this address joins
     // someone else's household, whose owner set its currency, so they are not asked for one (the form shows no such
     // field). Checked here against the stored invitation, never taken from the request's word. Their own household is
     // then made with no currency, a state the app already handles: nothing is assumed, and its owner is asked to choose
     // before using it (components/household-currency-prompt).
     const invitedNext = safeInviteNext(body.next);
-    if (!invitedNext) return NextResponse.json({ error: "Choose the currency your policies are in." }, { status: 400 });
-    const invited = await invitationIsFor(invitedNext.slice(invitedNext.indexOf("token=") + 6), email).catch(() => false);
-    if (!invited) return NextResponse.json({ error: INVITATION_NOT_FOR_EMAIL_MESSAGE, reasonCode: "INVITATION_NOT_FOR_EMAIL" }, { status: 400 });
+    if (!invitedNext && (await currentSignupMode()).mode !== "invite") return NextResponse.json({ error: "Choose the currency your policies are in.", reasonCode: "CURRENCY_REQUIRED" }, { status: 400 });
+    if (invitedNext) {
+      const invited = await invitationIsFor(invitedNext.slice(invitedNext.indexOf("token=") + 6), email).catch(() => false);
+      if (!invited) return NextResponse.json({ error: INVITATION_NOT_FOR_EMAIL_MESSAGE, reasonCode: "INVITATION_NOT_FOR_EMAIL" }, { status: 400 });
+    }
   }
 
   // Invite-only sign-up (lib/auth/signup-gate.ts): checked before any account is made, so a person who is not invited

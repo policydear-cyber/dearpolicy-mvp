@@ -69,7 +69,7 @@ export async function resolveActiveMembership(userId: string, requestedHousehold
 
 /** Which of the caller's households hold a person or a document. Read through the RLS-enforced client, so a household the
  * caller is not a member of can never count. */
-async function householdsWithContent(userId: string, householdIds: string[], poolOverride?: Pick<Pool, "connect">): Promise<Set<string>> {
+export async function householdsWithContent(userId: string, householdIds: string[], poolOverride?: Pick<Pool, "connect">): Promise<Set<string>> {
   return createUserSupabaseClient(userId, async (client) => {
     const { rows } = await client.query<{ id: string }>(
       `select a.id from accounts a

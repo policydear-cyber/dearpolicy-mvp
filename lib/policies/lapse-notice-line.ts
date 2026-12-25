@@ -52,8 +52,15 @@ export function lapseWarningLine(title: string | null, lapsesOn: string): string
   return `${title ?? "A policy"} lapses on ${printedDayShown(lapsesOn)} unless the unpaid premium is paid, as printed in the insurer's notice.`;
 }
 
+/** Home's line for an insurer's approval of a treatment that ends on a printed day still ahead (lib/policies/letter-asks.ts
+ * approvalUntil): the day alone, never the letter's amount (TE2 round 168 #3). Pure. */
+export function approvalUntilLine(title: string | null, until: string): string {
+  return `The insurer’s approval of treatment${title ? ` under ${title}` : ""} is valid until ${printedDayShown(until)}, as printed in its letter.`;
+}
+
 /** Home's line for papers an insurer's letter asks for by a date still ahead (lib/policies/letter-asks.ts): which policy,
- * then the letter's own sentence (TE2 round 158 #1). Pure. */
-export function letterAskLine(title: string | null, sentence: string): string {
-  return `The insurer’s letter${title ? ` about ${title}` : ""} says: “${sentence}”`;
+ * then the letter's own sentence (TE2 round 158 #1). `to`: whose letter it is, when it is not the person shown (what a letter
+ * to a parent says of "your baby"; TE2 round 169 #1). `declined`: the sentence says "if you disagree" and the letter is about a claim (round 170 #1). Pure. */
+export function letterAskLine(title: string | null, sentence: string, to?: string | null, declined?: boolean): string {
+  return `The insurer’s letter${to ? ` to ${to}` : ""}${declined ? ` about a claim${title ? ` on ${title}` : ""}` : title ? ` about ${title}` : ""} says: “${sentence}”`;
 }
