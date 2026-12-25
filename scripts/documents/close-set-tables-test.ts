@@ -145,6 +145,13 @@ test("C16 in a block of wrapped rows, a wrapped name, limit or currency is still
     [["Daily income while", "S$100", null, null], ["in hospital", "120 days", null, null], "Daily income while in hospital\tS$100 120 days"],
   ] as const) assert.ok(lines(wrapped([...above], [...under]), GRID).some((line) => line.startsWith(want)), `${want}\n${lines(wrapped([...above], [...under]), GRID).join("\n")}`);
 });
+test("C17 a row whose value is not finished goes on in the line under it (Critic 2)", () => {
+  for (const [value, name, under] of [["Not exceeding", "Benefit", "100,000"], ["Maximum:", "Benefit", "S$100,000"], ["Aggregate", "Benefit", "100,000"], ["Singapore dollars", "Benefit", "100,000"], ["S$100,000 /", "Benefit", "S$100,000"],
+    ["S$50,000 -", "Benefit", "S$100,000"], ["S$1,000 x", "Benefit", "12"], ["S$300 per day, maximum", "Ward", "S$3,000"]]) {
+    const rows: Row[] = [{ y: 720, cells: ["Benefit", "Limit", "Notes", "Section"] }, { y: 700, cells: ["Accidental death", value, null, null] }, { y: 690, cells: [name, under, null, null] }, { y: 670, cells: ["Dental", "S$500", "Yearly", "2"] }];
+    assert.ok(lines(rows, GRID).some((line) => line.startsWith(`Accidental death ${name}\t${value} ${under}`)), `${value}\n${lines(rows, GRID).join("\n")}`);
+  }
+});
 
 console.log(`close-set tables: ${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

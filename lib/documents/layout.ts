@@ -144,10 +144,14 @@ export function assembleTables(lines:PageLine[]):PageLine[]{
       // rows, whether or not they fill the block: a table set close under a wider grid of details is narrower than it,
       // and all its lines were read as one row ("Benefit Dental Surgery | Plan A S$500 S$60,000"; Test engineer 2).
       const figure=(cell:string)=>amount(cell)||/^(?:\d{1,3}(?:,\d{3})+|\d{1,9})(?:\.\d{1,2})?$/.test(cell.trim())||WORDED_VALUE.test(cell.trim());
-      const sameShape=!!current&&ownName&&cells.filter(Boolean).length>=2&&cells.every((cell,col)=>!!cell===!!current![col])&&cells.slice(1).every(cell=>!cell||figure(cell))&&cells.slice(1).some(cell=>/\d/.test(cell))
-        // A currency left at the end of the line above belongs to the figure under it ("SGD" over "100,000").
-        &&!current!.slice(1).some(cell=>new RegExp(String.raw`(?:^|\s)${CURRENCY_MARKER}$`).test(cell.trim()));
-      const nextRow=!!current&&!!cells[0]&&!labelsAbove&&!runsOn(cells,current)&&(sameShape||(full(cells)
+      const sameShape=!!current&&ownName&&cells.filter(Boolean).length>=2&&cells.every((cell,col)=>!!cell===!!current![col])&&cells.slice(1).every(cell=>!cell||figure(cell))&&cells.slice(1).some(cell=>/\d/.test(cell));
+      // Only under a line that is complete: a heading, or a row whose every value is whole. "Accidental death | Not
+      // exceeding", "| SGD", "| S$100,000 /" or "| S$300 per day, maximum" goes on in the line under it (Critic 2).
+      const whole=(cell:string)=>figure(cell)&&!/(?:[\/\-\u2013\u2014:,;+&(]|\b(?:x|or|and|to|of|max(?:imum)?|min(?:imum)?|up|plus|per|a|the|for|in))\s*$/i.test(cell);
+      const headingLine=(row:string[])=>(LABEL_HEADING.test(row[0].trim())||TIME_HEADING.test(row[0].trim())||PAYMENT_DATE_HEADING.test(row[0].trim()))
+        &&row.slice(1).every(cell=>!cell||(!/\d{2}/.test(cell)&&!/[:,]\s*$/.test(cell)));
+      const closed=sameShape&&(headingLine(current!)||current!.slice(1).every(cell=>!cell||whole(cell)));
+      const nextRow=!!current&&!!cells[0]&&!labelsAbove&&!runsOn(cells,current)&&(closed||(full(cells)
         ?full(current)||(current.slice(1).some(amount)&&cells.slice(1).every(amount))
         :full(current)&&ownName&&cells.slice(1).some(amount)));
       if(current&&wraps&&lastY-line.y<=smallest*1.15&&!nextRow){
