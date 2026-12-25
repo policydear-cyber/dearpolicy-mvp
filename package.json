@@ -136,6 +136,7 @@
     "coverage:home-currency-test": "node --import tsx --import ./scripts/coverage/no-network.ts scripts/coverage/home-currency-test.ts",
     "coverage:periodic-figures-test": "node --import tsx --import ./scripts/coverage/no-network.ts scripts/coverage/periodic-figures-test.ts",
     "coverage:ended-policy-coverage-test": "node --import tsx scripts/coverage/ended-policy-coverage-test.ts",
+    "insurance:waiting-scope-test": "node --import tsx scripts/insurance/waiting-scope-test.ts",
     "coverage:falling-sum-test": "node --import tsx scripts/coverage/falling-sum-test.ts",
     "policies:person-cover-end-test": "node --import tsx scripts/policies/person-cover-end-test.ts",
     "coverage:te151-test": "node --import tsx --import ./scripts/coverage/no-network.ts scripts/coverage/te-pr151-test.ts",

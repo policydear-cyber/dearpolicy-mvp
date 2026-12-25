@@ -1062,6 +1062,22 @@ export function printedExclusion(quote:string|null|undefined):string|null{
  * wrongly is visible before a claim happens. That argument applies twice over
  * to a condition, because a wrong one takes money OFF an answer, so a person
  * has to be able to see every one of them and say which is wrong. */
+/** What a waiting period's own sentence says it is for: "Waiting period: 30 days from the start date for any illness." read
+ * as "pays nothing in the first 30 days of the cover", as if accidents weren't covered either (TE2 round 159 #2). `all`: the
+ * sentence says a waiting period of so many days and nothing more. `for`: who or what it is for, as printed. `words`: it
+ * says something else ("except for accidents"), so the sentence itself is shown. Pure. */
+const WAIT_FROM=String.raw`(?:,?\s+(?:from|after|starting\s+(?:on|from))\s+(?:the\s+)?(?:(?:policy|cover(?:age)?|plan)\s+)?(?:start|commencement|effective|inception|issue)(?:\s+date)?(?:\s+of\s+(?:the\s+|your\s+|this\s+)?(?:cover(?:age)?|policy|plan|insurance))?)?`;
+const WAIT_HEAD=String.raw`(?:(?:the|a|there\s+is\s+a)\s+)?(?:(?:general|initial)\s+)?(?:waiting\s+period(?:\s+(?:of|is))?\s*:?\s*\d{1,4}[\s-]*days?|\d{1,4}[\s-]*days?\s+waiting\s+period)(?:\s+applies)?`;
+const WAIT_SCOPE=String.raw`,?\s+(?:applies\s+)?(?:for|to)\s+((?:any\s+|all\s+)?[\p{L}][\p{L} ,/&-]{2,70}?)`;
+const WAIT_ALL=new RegExp(`^${WAIT_HEAD}${WAIT_FROM}$`,"iu"),WAIT_FOR=new RegExp(`^${WAIT_HEAD}(?:${WAIT_SCOPE}${WAIT_FROM.slice(0,-1)}|${WAIT_FROM}${WAIT_SCOPE})$`,"iu");
+const WAIT_MORE=/\b(?:except|unless|excluding|other\s+than|not|but|if|when|only|after|from|before|within|until|days?|insured|persons?|members?)\b/iu;
+export function waitingScope(quote:string|null|undefined):{all:true}|{for:string}|{words:string}{
+  const said=(quote??"").normalize("NFKC").replace(/\s+/g," ").trim().replace(/[.;,]+$/,"");
+  // A stored passage that is no waiting-period sentence says nothing here.
+  if(!/\bwaiting\b|\d\s*-?\s*days?\b/iu.test(said)||WAIT_ALL.test(said))return {all:true};
+  const m=WAIT_FOR.exec(said),what=(m?.[1]??m?.[2])?.trim();
+  return what&&!WAIT_MORE.test(what)?{for:what}:{words:said};
+}
 export function describeCondition(condition:CoverCondition){
   // A filing or system code stored as the cover ("1105 CD-594 COI_SAF") is not a name a household reads: the sentence
   // starts with what the condition does, and the label beside it names the document (Live 17 Dec).
@@ -1074,9 +1090,12 @@ export function describeCondition(condition:CoverCondition){
       if(printed)return cover+"does not pay for "+printed+carve;
       return cover+"does not pay when the cause is "+CAUSE_WORDS[condition.cause??"other"]+carve;
     }
-    case "waiting_period":
+    case "waiting_period":{
+      const scope=condition.conditionNames.length?null:waitingScope(condition.quote);
+      if(scope&&"words" in scope)return cover+(scope.words.length>200?scope.words.slice(0,200).replace(/\s+\S*$/,"")+"\u2026":scope.words);
       return cover+"pays nothing in the first "+(usableDays(condition.days)??"(unstated number of)")+" days of the cover"
-        +(condition.conditionNames.length?", for "+condition.conditionNames.slice(0,4).join(", "):"")+carve;
+        +(condition.conditionNames.length?", for "+condition.conditionNames.slice(0,4).join(", "):scope&&"for" in scope?", for "+scope.for:"")+carve;
+    }
     case "survival_period":
       return cover+"the insured must survive "+(usableDays(condition.days)??"(unstated number of)")+" days from diagnosis"+carve;
     case "time_bar_from_inception":
