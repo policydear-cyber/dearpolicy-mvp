@@ -802,23 +802,83 @@ const COVER_CONDITION=/\s*\(?\b(?:(?:up\s+)?(?:to|until|till|before|after|from|b
  * that are counted ("Meals per day | 12", "Persons per night | 10"): a plural that is not a cost's own name. */
 const PAID_EACH=/\bper\s+(?:visit|consultation|day|night)\b/i;
 const COUNTED_EACH=/\b(?!(?:fees|expenses|charges|costs|bills|benefits|allowances)\b)(?:[a-z]+[^\Ws]s|people|children|men|women)\s+per\s/i;
+const CURRENCY_ALONE=new RegExp(String.raw`^\(?\s*(${CURRENCY_MARKER})\s*\)?$`);
+const CURRENCY_COLUMN=/^(?:currency|curr\.?|ccy)(?:\s+code)?$/i;
+const FIGURE_THEN_CURRENCY=new RegExp(String.raw`^((?:\d{1,3}(?:,\d{3})+|\d{1,9})(?:\.\d{1,2})?)\s?((?!\$)${CURRENCY_MARKER})(?=$|\s|[*,;(])`);
+/** Plan names that do not say "plan" ("Classic | Deluxe | Premier"), a closed list. */
+const TIER_NAME=/^(?:(?:basic|classic|standard|deluxe|premier|gold|silver|bronze|platinum|diamond|titanium|ruby|sapphire|emerald|pearl|plus|elite|essential|superior|executive|prestige|enhanced|lite|select|supreme|economy|advance|advantage|comprehensive|ultimate|value)(?:\s+plus)?(?:\s+plan)?)$/i;
+const pricedColumn=(cell:string)=>SAID_PLAN_COLUMN.test(cell)||TIER_NAME.test(cell)||(saidMoneyHead(cell)&&!SAID_NOT_MONEY_COLUMN.test(cell.replace(SAID_APPLIES," ")));
+/** A row that prints its currency apart from its figure, put together so the row is read as if it stood beside it. The
+ * currency is the row's own print, so it needs none of the care of a heading's: only where it goes is settled here.
+ *  - after the figure: "100,000 SGD";
+ *  - in a cell of its own just before it, as a page sets a narrow column of signs: "Death | S$ | 100,000";
+ *  - in a column headed "Currency", wherever that stands: it goes to the money and plan columns only, never to an age
+ *    or a term beside it, and the column is taken out, so it is not read as a plan. */
+function withRowCurrency(lines:PageLine[]):PageLine[]{
+  const out=lines.slice();
+  const clean=(cell:string)=>cell.replace(/\s+/g," ").trim();
+  const mark=(sign:string)=>/[A-Za-z.]$/.test(sign)&&sign!=="RM"?`${sign} `:sign;
+  const put=(at:number,raw:string[])=>{out[at]={...lines[at],cells:raw.filter(cell=>cell.trim()),rawCells:raw};};
+  const cost=(cell:string)=>/\b(?:premiums?|contributions?)\b/i.test(cell);
+  let column:{at:number;head:string[]}|null=null;
+  // Under "Benefit | Premium" every figure is what the household pays: it is not made an amount here.
+  let premiums=false;
+  for(let i=0;i<lines.length;i++){
+    let raw=(lines[i].rawCells??lines[i].cells).slice();
+    if(raw.length<2){column=null;continue;}
+    const at=raw.findIndex((cell,col)=>col>0&&CURRENCY_COLUMN.test(clean(cell)));
+    if(at>0&&raw.length>2&&!raw.slice(1).some(cell=>cell&&valueLike(cell))){
+      column=(lines[i+1]?.rawCells??lines[i+1]?.cells??[]).length===raw.length?{at,head:raw.map(clean)}:null;
+      if(column){put(i,raw.filter((_,col)=>col!==at));continue;}
+    }
+    if(column){
+      const sign=raw.length===column.head.length?CURRENCY_ALONE.exec(clean(raw[column.at]))?.[1]:null;
+      const drop=column.at;
+      if(raw.length===column.head.length&&(sign||!clean(raw[drop]))){
+        const head=column.head;
+        raw=raw.map((cell,col)=>sign&&col>0&&BARE_FIGURE.test(clean(cell))&&!cost(head[col])&&pricedColumn(head[col])?mark(sign)+clean(cell):cell);
+        put(i,raw.filter((_,col)=>col!==drop));continue;
+      }
+      column=null;
+    }
+    if(!raw.some(cell=>/\d/.test(cell)))premiums=raw.length===2&&cost(raw[1]);
+    if(premiums)continue;
+    let changed=false;
+    for(let col=raw.length-1;col>0;col--){
+      const after=FIGURE_THEN_CURRENCY.exec(clean(raw[col]));
+      if(after){raw[col]=mark(after[2])+after[1]+clean(raw[col]).slice(after[0].length);changed=true;}
+      const sign=CURRENCY_ALONE.exec(clean(raw[col]))?.[1];
+      if(sign&&col+1<raw.length&&/^\d/.test(clean(raw[col+1]))&&!/%/.test(raw[col+1])){raw.splice(col,2,mark(sign)+clean(raw[col+1]));changed=true;}
+    }
+    if(changed)put(i,raw);
+  }
+  return out;
+}
 /** A contact number is no amount ("Telephone | 62221234"); a cover for a phone keeps its own ("Mobile phone loss | 500"). */
 const CONTACT_LABEL=/^(?:(?:office|home|emergency|24-?hour|customer\s+service|contact|claims?)\s+)*(?:tele)?(?:phone|fax|facsimile|mobile|contact|whatsapp|hotline)(?:\s+(?:no|number|line))?\.?\s*:?$/i;
 /** A small bare figure beside what the household bears may be a percentage ("Co-payment per visit | 10"). */
 const COPAY_LABEL=/\bco-?\s?pay(?:ment)?s?\b/i;
-function withColumnCurrency(lines:PageLine[]):PageLine[]{
+function withColumnCurrency(printed:PageLine[]):PageLine[]{
+  const lines=withRowCurrency(printed);
   const out=lines.slice();
   const clean=(cell:string)=>cell.replace(/\s+/g," ").trim();
-  const said=saidCurrencyOf(lines);
+  const said=saidCurrencyOf(printed);
   for(let i=0;i<lines.length;i++){
     const head=lines[i].rawCells??lines[i].cells;
     if(head.length<2||head.slice(1).some(cell=>cell&&valueLike(cell)))continue;
     const cost=(cell:string)=>/\b(?:premiums?|contributions?)\b/i.test(cell);
     let marks=head.map((cell,col)=>col&&!cost(cell)?HEADING_CURRENCY.exec(clean(cell))?.[1]??null:null);
+    // The signs on a line of their own under the headings ("Benefit | Classic | Deluxe" / " | S$ | S$"): the two lines are
+    // one heading, so it is moved down over them.
+    const under=lines[i+1]?.rawCells??lines[i+1]?.cells??[];
+    if(!marks.some(Boolean)&&under.length===head.length&&under.some(cell=>cell.trim())&&!clean(under[0])&&under.every(cell=>!cell.trim()||CURRENCY_ALONE.test(clean(cell)))){
+      marks=head.map((cell,col)=>col&&!cost(cell)?CURRENCY_ALONE.exec(clean(under[col]))?.[1]??null:null);
+      if(marks.some(Boolean)){out[i]={...lines[i],cells:[],rawCells:[]};out[i+1]={...lines[i],cells:head.filter(cell=>cell.trim()),rawCells:head};i++;}
+    }
     if(!marks.some(Boolean)){
-      const sign=said(i);
-      const money=(cell:string)=>SAID_PLAN_COLUMN.test(cell)||(saidMoneyHead(cell)&&!SAID_NOT_MONEY_COLUMN.test(cell.replace(SAID_APPLIES," ")));
-      if(sign)marks=head.map((cell,col)=>col&&!cost(cell)&&money(clean(cell))?sign:null);
+      // The first column's heading may state it for the table ("Benefits (S$) | Classic | Deluxe").
+      const sign=HEADING_CURRENCY.exec(clean(head[0]))?.[1]??said(i);
+      if(sign)marks=head.map((cell,col)=>col&&!cost(cell)&&pricedColumn(clean(cell))?sign:null);
     }
     if(!marks.some(Boolean))continue;
     const scaled=[lines[i].text,lines[i-1]?.text??"",lines[i-2]?.text??""].some(text=>SCALES_FIGURES.test(text.replace(/\d[\d,.]*\s*(?:thousand|million|billion)\b/gi," ")));

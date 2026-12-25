@@ -445,6 +445,8 @@ jobs:
         run: npm run documents:said-currency-test
       - name: Policy details printed above a table are not its heading, so every amount keeps its own plan
         run: npm run documents:detail-rows-test
+      - name: A row that prints its currency in its own column, cell or after the figure is read in that currency
+        run: npm run documents:row-currency-test
       - name: A spreadsheet, slides, an older Office file, rich text or a saved web page is named for what it is at upload
         run: npm run documents:other-kind-upload-test
       - name: Two tables set one under the other in a PDF keep every row (a wrapped row is still joined)
