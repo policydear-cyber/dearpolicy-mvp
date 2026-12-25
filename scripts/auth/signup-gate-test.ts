@@ -205,7 +205,7 @@ async function main() {
     for (const f of ["app/api/auth/signup/route.ts", "app/api/auth/signin/route.ts", "app/api/household/start/route.ts"]) {
       const src = readFileSync(f, "utf8");
       assert.match(src, /await confirmLinkSent\(supabase\.auth\.signInWithOtp\(/, f);
-      assert.match(src, /if \(!sent\)[\s\S]{0,120}?LINK_NOT_SENT_MESSAGE/, f + " says so when it was not sent");
+      assert.match(src, /if \(!sent\)[\s\S]{0,120}?LINK_NOT_SENT(?:_AFTER_SIGNUP)?_MESSAGE/, f + " says so when it was not sent");
     }
     assert.ok(readFileSync("app/login/page.tsx", "utf8").includes(`confirm_email_failed: "${LINK_NOT_SENT_MESSAGE}"`), "the form without scripts says the same");
   });

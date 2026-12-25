@@ -7,6 +7,9 @@
  */
 export const LINK_NOT_SENT_MESSAGE = "We couldn\u2019t email your confirmation link just now. Please try again in a few minutes.";
 
+/** The same after sign-up: the account is made by then, so creating it again would be refused. Signing in sends a new link. */
+export const LINK_NOT_SENT_AFTER_SIGNUP_MESSAGE = "Your account is made, but we couldn\u2019t email your confirmation link just now. Sign in in a few minutes and we\u2019ll send a new one.";
+
 export async function confirmLinkSent(sending: Promise<{ error: { message?: string } | null }>): Promise<boolean> {
   try {
     const { error } = await sending;
