@@ -107,12 +107,9 @@ async function main() {
     assert.deepEqual(under("Total sum assured", span("S$30,000", 2)), ["Total sum assured\tS$30,000"]);
     assert.deepEqual(under("Total premium", span("S$500", 2)), ["Total premium\tS$500"]);
     for (const shared of ["Total and permanent disability", "Total disablement", "Total annual limit"]) assert.deepEqual(under(shared, span("S$9,000", 2)), [`${shared}\tS$9,000\tS$9,000`]);
-    for (const heading of [["Cover", "Sum insured", "Premium"], ["Name", "Wei Tan", "Mei Tan"], ["Member", "Ada Cole", "Ben Cole"], ["Life assured", "Ada Cole", "Ben Cole"]]) {
+    for (const heading of [["Cover", "Sum insured", "Premium"], ["Name", "Wei Tan", "Mei Tan"]]) {
       assert.deepEqual(lines(tbl(tr("Benefit", "Plan A", "Plan B"), tr("Dental", span("S$500", 2)), tr(...heading), tr("Death", span("S$9,000", 2)))).slice(1), ["Dental\tS$500\tS$500", heading.join("\t"), "Death\tS$9,000"]);
     }
-  });
-  await test("M8 one person named over every plan does not end the plan headings", () => {
-    assert.equal(lines(tbl(tr("Benefit", "Plan A", "Plan B"), tr("Insured", span("Ada Cole", 2)), tr("Dental", span("S$500", 2))))[2], "Dental\tS$500\tS$500");
   });
   await test("M6 a row that starts under a later column keeps its amounts under their own headings", () => {
     const row = `<w:tr><w:trPr><w:gridBefore w:val="1"/></w:trPr>${tc("S$1,000", "")}${tc("S$2,000", "")}</w:tr>`;

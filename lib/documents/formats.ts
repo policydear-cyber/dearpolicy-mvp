@@ -481,11 +481,6 @@ const ADDS_UP = /\btotals?\b(?!\s+(?:and|&|or|permanent|loss|disab\w*|paralysis|
 /** A later row that heads its columns with facts, not plans, ends the plan headings above it. */
 const FACT_COLUMN = /^(?:sums?\s+(?:insured|assured)|(?:(?:annual|yearly|monthly|total)\s+)?premiums?|limits?|amounts?|excess|deductibles?|waiting\s+periods?|date\s+of\s+birth)$/i;
 
-/** A later row that heads its columns with people ("Member | Ada Cole | Ben Cole") ends them too; a particular of the
- * policy printed over all its plans ("Insured | Ada Cole") does not. */
-const namesPeople = (cells: string[]) => /^(?:members?|insured(?:\s+(?:persons?|members?))?|(?:life|lives|persons?)\s+(?:assured|insured|covered)|employees?|dependants?|persons?)\s*:?$/i.test(cells[0] ?? "")
-  && cells.slice(1).filter(Boolean).length >= 2 && !cells.slice(1).some((cell) => /\d/.test(cell));
-
 /** The slots of one Word table row, with a value merged across plan columns given to each plan it covers. The page prints
  * "Dental | S$500 | S$900" with the S$500 cell lying under both Plan A and Plan B: kept in the first slot only, Plan B
  * lost a benefit it has. Only a short value is repeated, never the row's own label, and only where every column it
@@ -674,7 +669,7 @@ function docxBodyLines(xml: string, styles?: DocxStyles): DocxBody {
         if (tableDepth !== 1) break;
         if (open) { cells = []; spans = []; break; }
         if (cells.slice(1).filter((name) => PLAN_COLUMN.test(name)).length >= 2) planHeadings = cells;
-        else if (cells.slice(1).some((name) => FACT_COLUMN.test(name)) || /^names?$/i.test(cells[0] ?? "") || namesPeople(cells)) planHeadings = [];
+        else if (cells.slice(1).some((name) => FACT_COLUMN.test(name)) || /^names?$/i.test(cells[0] ?? "")) planHeadings = [];
         else cells = sharedByPlans(cells, spans, planHeadings);
         emit(cells.join("\t").replace(/\t+$/, ""));
         break;

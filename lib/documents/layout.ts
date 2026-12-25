@@ -1024,6 +1024,17 @@ const PRICED=/\b(?:premiums?|contributions?|prices?|costs?|charges?|fees?|giro|i
 const HEADING_FIRST=/^(?:benefits?|covers?|coverage|items?|descriptions?|types?|(?:policy|plan|cover|benefit)\s+(?:types?|names?)|name\s+of\s+(?:cover|benefit|plan)|riders?|plans?|sections?)$/i;
 /** A particular of the policy that may stand above its covers with a worded value ("Life assured | Ada Cole"). */
 const DETAIL_FIELD=/^(?:(?:name\s+of\s+)?(?:the\s+)?(?:policy\s*(?:holder|owner)|life\s+(?:assured|insured)|insured(?:\s+person)?|assured|insurer|proposer)|(?:policy|plan|product|contract)\s*(?:name|type|status|currency|no\.?|number)?|currency|gender|sex|occupation|smoker(?:\s+status)?|date\s+of\s+(?:birth|issue)|(?:policy\s+)?(?:issue|start|commencement|effective|end|expiry|maturity)\s+date|name)\s*:?$/i;
+/** What a particular may say that means the covers under it are not held ("Policy status | Lapsed", "Contract type | Quotation"). */
+const NOT_IN_FORCE=/\b(?:not|no|declin\w*|refus\w*|reject\w*|remov\w*|propos\w*|quot(?:e|ation)\w*|illustration|application|pending|lapsed?|cancel\w*|terminat\w*|surrender\w*|expired|ended|ceased|inactive|void|former(?:ly)?|previous(?:ly)?|exclu\w*|withdrawn|postponed)\b/i;
+/** A particular printed in one cell: the insured's name alone ("Life assured: Ada Cole", with a title or an ID), or a
+ * number or a date. Any other word after it may take the cover back ("Life assured: Ada Cole (declined)"; TE2). */
+function plainParticular(words:string):boolean{
+  const [,field,value]=/^([^:]{2,30}):\s*(\S.*)$/.exec(words)??[];
+  if(!field||!DETAIL_FIELD.test(field.trim())||NOT_IN_FORCE.test(value))return false;
+  if(/\b(?:no\.?|number|date|date\s+of\s+(?:birth|issue))$/i.test(field.trim()))return /^[\w\/.\- ]*\d[\w\/.\- ]*$/.test(value);
+  return /^(?:(?:the\s+)?name\b.*|(?:the\s+)?(?:policy\s*(?:holder|owner)|life\s+(?:assured|insured)|insured(?:\s+person)?|assured|proposer))$/i.test(field.trim())
+    &&/^(?:(?:mr|mrs|ms|miss|mdm|madam|dr)\.?\s+)?\p{Lu}[\p{L}\p{M}'\u2019.-]*(?:,?\s+(?:\p{Lu}[\p{L}\p{M}'\u2019.-]*|bin|binte|binti|van|von|de|da|del|la|s\/o|d\/o|a\/l|a\/p)){0,6}(?:\s*\([\w*\- ]*\d[\w*\- ]*\))?$/u.test(value.replace(/^(?:mr|mrs|ms|miss|mdm|madam|dr)\b\.?\s+/i,""));
+}
 /** "Death | 100,000" in a list printed with no heading row, on a page that states its one currency in words. */
 function unheadedAmount(lines:PageLine[],at:number,sign:string|null):PageLine|null{
   const cells=lines[at].rawCells??lines[at].cells;
@@ -1037,10 +1048,11 @@ function unheadedAmount(lines:PageLine[],at:number,sign:string|null):PageLine|nu
     if(above.length<2){
       // "Sum insured (S$)", and a particular printed in one cell ("Life assured: Ada Cole").
       if(COVER_TITLE.test(words.replace(/\s*\((?:in\s+)?(?:[A-Z]{0,3}\$|[A-Z]{2,3}|[\u00a3\u20ac])\)$/,"")))opened=true;
-      else if(DETAIL_FIELD.test(/^([^:]{2,30}):\s*\S/.exec(words)?.[1].trim()??""))detailed=true;
+      else if(plainParticular(words))detailed=true;
       else return null;
       continue;
     }
+    if(above.length===2&&NOT_IN_FORCE.test(above[1]))return null;
     if(above.length===2&&(HEADING_FIRST.test(above[0].replace(/\s+/g," ").trim())||PRICED.test(above[1])))return null;
     if(above.length>2||(!/\d/.test(above[1])&&!DETAIL_FIELD.test(above[0].replace(/\s+/g," ").trim())&&!COVER_NAMED.test(above[0].replace(/\s+/g," ").trim())))return null;
   }
