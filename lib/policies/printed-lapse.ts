@@ -26,6 +26,7 @@ const STATUS_LAPSED = /(?:^|[\n.;]\s*)(?:(?:policy|plan|contract|cover(?:age)?)\
 const BARE_STATUS = /^[ \t]*status\s*[:\-–]?\s*lapsed\b/i;
 const BARE_STATUS_ANY = /^[ \t]*status\b\s*[:\-–]/gim;
 const STILL_IN_FORCE = /\b(?:remains?|continues?|stays?|is\s+still)\s+in\s+force\b/i;
+const OTHER_POLICY = /\b(?:your|the|any|an|all)\s+other\s+(?:policy|policies|plans?|contracts?)\b|\banother\s+(?:policy|plan|contract)\b/i;
 const IN_FORCE_STATUS = /(?:(?:policy|plan|contract|cover(?:age)?)\s+status\s*[:\-–]?\s*(?:in[\s-]?force|active|current)\b)|\(\s*in[\s-]?force\s*\)/i;
 const RIDER_PART = /\b(?:riders?|supplementary|add-?on)\b/i;
 const PART_OF_POLICY = /\b(?:riders?|benefits?|supplementary|add-?on)\b/i;
@@ -104,7 +105,10 @@ export function printedPolicyLapse(pages: { page: number; text: string }[]): Pri
   const which = said.test(stated) ? said : bare;
   const at = stated.search(which), before = stated.slice(0, at), after = stated.slice(at + stated.match(which)![0].length);
   if (PART_OF_POLICY.test(before) || PART_AFTER.test(after) || CONDITIONAL.test(before)) return null;
-  if (pages.some((p) => STILL_IN_FORCE.test(p.text))) return null;
+  // "Cover under your other policy HM-9900001 continues in force." is about another policy: it never takes this one's
+  // lapse back (TE2 on #1403: a real lapse went unsaid). Only a sentence that names the other policy and not this one.
+  const stillOn = (text: string) => text.split(/(?<=[.!?])\s+|\n+/).some((x) => STILL_IN_FORCE.test(x) && !(OTHER_POLICY.test(x) && !/\bthis\s+(?:policy|plan|contract)\b/i.test(x)));
+  if (pages.some((p) => stillOn(p.text))) return null;
   const back = printedReinstatement(pages);
   if (back && status.date && back.iso >= status.date) return null;
   const home = pages.find((p) => said.test(joined(p.text))) ?? pages.find((p) => joined(p.text).split("\n").some((l) => which.test(l)));

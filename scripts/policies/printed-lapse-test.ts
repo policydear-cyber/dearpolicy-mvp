@@ -14,6 +14,16 @@ test("the policy's own lapse, in the ways letters say it", () => {
     "Inpatient Hospital Benefit\nThis policy\nlapsed on 1 March 2026 due to non-payment."]) assert.equal(one(t)?.date, "2026-03-01", t);
 });
 
+test("another policy still in force never takes this policy's lapse back (TE2 on #1403)", () => {
+  for (const t of ["This policy lapsed on 1 March 2026. Cover under your other policy HM-T9-9900001 continues in force.",
+    "This policy lapsed on 1 March 2026.\nAnother policy you hold with us, EX-2201, remains in force.",
+    "This policy lapsed on 1 March 2026. All other policies remain in force."]) assert.equal(one(t)?.date, "2026-03-01", t);
+  // This policy itself said to be in force, alone or beside the other one: no lapse is said.
+  for (const t of ["This policy lapsed on 1 March 2026. Your other policy and this policy remain in force.",
+    "This policy lapsed on 1 March 2026. Your other policy was cancelled. The policy remains in force.",
+    "This policy lapsed on 1 March 2026. Cover continues in force."]) assert.equal(one(t), null, t);
+});
+
 test("not the policy lapsing", () => {
   for (const t of ["The premium holiday lapsed on 1 May 2026.", "The policy lapsed on 1 May 2026 in respect of the supplementary benefit.",
     "The policy lapsed on 1 March 2026 owing to late payment. The policy remains in force.", "Rider lapsed on 1 May 2026.\nIf the policy lapsed for more than 6 months you must reapply.",
