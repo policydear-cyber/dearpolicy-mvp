@@ -59,16 +59,12 @@ const WHOLE_LIFE = /\bwhole[\s-]+(?:of[\s-]+)?life\b|\blifetime\s+cover/gi;
 /** The letter says this same policy carries on (TE2 on #1384: "…matured on 01/12/2026. The proceeds were reinvested in
  * the same policy, which continues."). Closed shapes (Critic on #1399): reinvested in this policy itself, never in
  * something else; "this/the/your policy continues" as a plain fact, never another policy's, a negation or a condition. */
-const REINVESTED_HERE = /\breinvested\s+in(?:to)?\s+(?:the\s+same|this|your)\s+(?:policy|plan|contract)\b/i;
-const POLICY_CONTINUES = /(?:^|[.;!]\s+|,\s+)(?:(?:this|the|your)\s+(?:policy|plan|contract)|which)\s+continues\b(?!\s+to\s+be\b)([^.;!]*)/i;
-const NO_FACT_AFTER = /\b(?:no\s+longer|not|only|if|unless|until|provided|subject\s+to|may|will|should)\b/i;
-const policyCarriesOn = (t: string) => {
-  if (REINVESTED_HERE.test(t) && !/\b(?:may|can|could|will|would|if|not)\b[^.;!]{0,40}\breinvested\b/i.test(t)) return true;
-  const m = POLICY_CONTINUES.exec(t);
-  // ", which continues" stands only straight after this policy itself.
-  if (!m || NO_FACT_AFTER.test(m[1])) return false;
-  return !/which\s+continues/i.test(m[0]) || /\b(?:the\s+same|this|your)\s+(?:policy|plan|contract),\s+which\s+continues/i.test(t);
-};
+const CARRY_TAIL = String.raw`(?:\s+(?:on\s+the\s+same\s+terms|unchanged|as\s+before|in\s+force|with\s+the\s+same\s+cover|for\s+a\s+further\s+\d{1,2}\s+years?))?`;
+/** Whole sentences only, stated as a fact: the proceeds were reinvested in this policy itself (and nothing after it but
+ * ", which continues"), or this policy continues (and nothing after it but a closed tail). */
+const REINVESTED_HERE = new RegExp(String.raw`^(?:the|your)\s+(?:maturity\s+)?(?:proceeds|payout|benefit|value|amount|sum)\s+(?:was|were|has\s+been|have\s+been)\s+reinvested\s+in(?:to)?\s+(?:the\s+same|this|your)\s+(?:policy|plan|contract)(?:,\s+which\s+continues${CARRY_TAIL})?$`, "i");
+const POLICY_CONTINUES = new RegExp(String.raw`^(?:this|the|your)\s+(?:policy|plan|contract)\s+continues${CARRY_TAIL}$`, "i");
+const policyCarriesOn = (t: string) => t.split(/(?<=[.!?])\s+/).map((x) => x.trim().replace(/[.!]+$/, "")).some((x) => REINVESTED_HERE.test(x) || POLICY_CONTINUES.test(x));
 const NO_COVER_ON = /\bno\s+(?:further\s+)?cover(?:age)?\s+continues\b/gi;
 
 export function printedPolicyEnd(pages: { page: number; text: string }[]): PrintedEnd | null {

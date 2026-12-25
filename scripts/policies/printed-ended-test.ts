@@ -86,6 +86,7 @@ for (const [name, text] of [
   // TE2 on #1384: the letter goes on to say the policy carries on.
   ["reinvested, continues", "Your policy matured on 01/12/2026. The proceeds were reinvested in the same policy, which continues."],
   ["policy continues", "Your policy matured on 01/12/2026. Your policy continues for a further 10 years."],
+  ["reinvested in this policy", "Your policy matured on 01/12/2026. The maturity proceeds have been reinvested in this policy."],
   ["policy continues on the same terms", "Your policy matured on 01/12/2026. Your policy continues on the same terms."],
   ["plan continues", "The policy has now ended its first term. The plan continues until 2040."],
   ["future", "The policy will end on 1 March 2036."],
@@ -134,7 +135,15 @@ for (const text of ["Your policy matured on 01/12/2026. No further premiums are 
   "Your policy was cancelled from the start on 01/12/2026. The plan continues only if you pay.",
   "Your policy matured on 01/12/2026. Your other policy P-222 continues.",
   "Your policy was cancelled from the start on 01/12/2026. Your spouse's policy continues unchanged.",
-  "Your policy matured on 01/12/2026. The proceeds were paid to your bank account, which continues to receive your payouts."])
+  "Your policy matured on 01/12/2026. The proceeds were paid to your bank account, which continues to receive your payouts.",
+  "Your policy matured on 01/12/2026. Please tell us whether the proceeds should be reinvested in your policy.",
+  "Your policy was cancelled from the start on 01/12/2026. Your policy continues in our records as cancelled.",
+  "Your policy was cancelled from the start on 01/12/2026. The policy continues without cover.",
+  "Your policy matured on 01/12/2026. Your policy continues, however, to have no value.",
+  "Your policy was cancelled from the start on 01/12/2026. The policy continues for 30 days as a grace period and then ends.",
+  "Your policy was cancelled from the start on 01/12/2026. Unless you pay, the policy continues lapsed.",
+  "Your policy matured on 01/12/2026. The proceeds were reinvested in your plan with our bank, Savings Plan 2.",
+  "Your policy matured on 01/12/2026. Your husband's premium was reinvested in this policy before it ended."])
   check(`still an end: ${text}`, () => assert.ok(one(text), text));
 if (failures.length) { console.error(failures.join("\n")); console.error(`${failures.length} failed, ${passed} passed`); process.exit(1); }
 console.log(`printed-ended: ${passed} passed`);
