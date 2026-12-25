@@ -262,13 +262,19 @@ export function dailyRatePrinted(text: string, value: number) {
 // ---------------------------------------------------------------------------
 /** A brand printed as one word and read as two, or the other way round: "HarbourShield" or "www.harbourlife.com" for "Harbour
  * Shield" and "Harbour Life". The same letters in the same order, in whole words on one line; eight letters or more, so short
- * words that happen to run together ("in come") never count. */
+ * words that happen to run together ("in come") never count. Words run together only across one space or a hyphen: "at home.
+ * Care plan" and two cells of a row print no "HomeCare". An email address vouches for no one, nor does a website on an
+ * agent's or broker's line: it is as often theirs as the insurer's (Critic). */
+const AGENT_LINE = /\b(?:agent|agency|advis[eo]r|broker|intermediary|introducer|arranged\s+by|distribut(?:or|ed\s+by))s?\b/i;
 function printedAsOneWord(fullText: string, value: string): boolean {
   const words = (text: string) => plainName(text).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
   const wanted = words(value).join("");
   if (wanted.length < 8 || /\d/.test(wanted)) return false;
-  return fullText.split("\n").some((line) => {
-    const row = words(line);
+  return fullText.split("\n").flatMap((line) => {
+    const text = line.replace(/\S*@\S*/g, " | ");
+    return (AGENT_LINE.test(text) ? text.replace(/\b(?:https?:|www\.)\S*/gi, " | ") : text).split(/[^\p{L}\p{M}\p{N}'\u2018\u2019\u02bc` -]+| {2,}| - /u);
+  }).some((part) => {
+    const row = words(part);
     return row.some((_, from) => { let run = ""; for (let i = from; i < row.length && run.length < wanted.length; i++) run += row[i]; return run === wanted; });
   });
 }
