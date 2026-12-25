@@ -717,10 +717,18 @@ function labelsSum(label: string, printed: string, value: number): boolean {
 /** Whether a line says only what scale the figures are in: "Figures in S$'000", "(in thousands)", "S$m", "000s omitted",
  * "Unit: S$'000". Every word is one of a closed list, so prose that mentions a million is never one, nor
  * is a sum ("Sum insured (S$)	100,000"). */
-const SCALE_WORDS = new Set("all the figures figure amounts amount sums sum insured assured limits limit benefits benefit values value are is shown stated expressed quoted given in of unit units currency omitted note notes singapore us malaysian dollars dollar ringgit s$ us$ rm sgd usd myr $".split(" "));
+const SCALE_WORDS = new Set("all the figures figure amounts amount sums sum insured assured limits limit benefits benefit values value are is shown stated expressed quoted given in of unit units currency omitted note notes singapore us malaysian dollars dollar ringgit s$ us$ rm sgd usd myr $ one".split(" "));
+/** The unit a page counts in, printed as a figure ("Figures in S$1,000", "Unit: 1,000"): never across a cell. */
+const COUNTED_IN = /\b(?:in|units?(?: of)?) ?:? ?(?:(?:s|us)?\$|rm|sgd|usd|myr)? ?10{0,2}(?:(?:[, ]?0{3}){1,2}|(?: ?(?:thousand|million|mil|mn|mio)))s?(?![\d,.]*\d)\b/g;
+/** The same unit in the plural ("(S$1,000s)", "In S$1,000's"), which no sum is. */
+const COUNTED_PLURAL = /(?<![\d,.])1(?:[, ]?0{3}){1,2} ?(?:'s|s)\b/g;
+/** A sum in words ("S$1 million") is an amount, not the unit a page counts in. */
+const WORDED_SUM = /\d ?(?:thousands?|millions?|mil|mn|mio|m)\b/;
 const isScaleLine = (line: string) => {
-  const words = line.toLowerCase().replace(/[\u2018\u2019`]/g, "'").replace(/\b(?:unless|except)\b.*$/, "").match(/\d+(?:[,.]\d+)+|(?:s|us)?\$(?:m(?:n|il)?\b)?|'?\b0{3}s?\b|[a-z]+|\d+/g) ?? [];
-  const scale = (w: string) => /^(?:thousands?|millions?|hundreds?|multiples?|mn|mil|'?0{3}s?|(?:s|us)?\$m(?:n|il)?)$/.test(w);
+  const text = line.toLowerCase().replace(/[\u2018\u2019`]/g, "'").replace(COUNTED_PLURAL, " thousand").replace(COUNTED_IN, "in thousand");
+  if (WORDED_SUM.test(text)) return false;
+  const words = text.replace(/\b(?:unless|except)\b.*$/, "").match(/\d+(?:[,.]\d+)+|(?:s|us)?\$(?:m(?:n|il)?\b)?|'?\b0{3}s?\b|[a-z]+|\d+/g) ?? [];
+  const scale = (w: string) => /^(?:thousands?|millions?|hundreds?|multiples?|mn|mil|mio|'?0{3}s?|(?:s|us)?\$m(?:n|il)?)$/.test(w);
   return words.some(scale) && words.every((w) => scale(w) || SCALE_WORDS.has(w) || (/^10*(?:,000)*$/.test(w) && words.some((m) => /^multiples?$/.test(m)))) && !(words.length === 1 && words[0] === "000");
 };
 /** The currency of the column a figure stands in, where the table's own heading names it: "Benefit	Sum insured (S$)" over
