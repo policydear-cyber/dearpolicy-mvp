@@ -27,6 +27,7 @@
  *     accepting them would promise a format production cannot parse;
  *   - GIF and everything unrecognised.
  */
+import { OTHER_KIND_MESSAGES } from "@/lib/documents/other-kind";
 import { PDFDocument } from "pdf-lib";
 import type { PdfPage } from "./pdf";
 import { OF_WORD, PAGE_WORD } from "./page-of";
@@ -37,6 +38,7 @@ export const SUPPORTED_UPLOAD_FORMATS: SupportedUploadFormat[] = ["pdf", "jpeg",
 
 /** One sentence every rejection can end with, so the person always learns
  * what WOULD work. */
+export { OTHER_KIND_MESSAGES };
 export const ACCEPTED_FORMATS_MESSAGE =
   "DearPolicy accepts PDF documents, photos or scans as JPEG, PNG, WebP or TIFF, and Word (.docx) files.";
 
@@ -108,16 +110,6 @@ export const NOT_A_REAL_PDF_MESSAGE =
  * fresh copy can (TE2 r54 #4). */
 export const DAMAGED_PDF_MESSAGE =
   "This PDF looks damaged or incomplete. Download it again from your insurer or email, then upload it.";
-/** A document of a kind DearPolicy does not read, named for what it is, with the step that gets it in: the household
- * was told "Archives are not accepted" for a spreadsheet, and "That file format is not supported" for an older Word file. */
-export const OTHER_KIND_MESSAGES = {
-  excel: "This is an Excel spreadsheet, which DearPolicy can't read. Open it and save or print it as a PDF, then upload that.",
-  powerpoint: "This is a PowerPoint file, which DearPolicy can't read. Open it and save it as a PDF, then upload that.",
-  opendocument: "This is an OpenDocument file, which DearPolicy can't read. Open it and save it as a PDF or a Word (.docx) file, then upload that.",
-  oldOffice: "This file is in an older Word, Excel or PowerPoint format (.doc, .xls or .ppt), which DearPolicy can't read. Open it and save it as a PDF, or a Word file as .docx, then upload that.",
-  rtf: "This is a rich text (.rtf) file, which DearPolicy can't read. Open it and save it as a PDF or a Word (.docx) file, then upload that.",
-  webPage: "This is a saved web page, which DearPolicy can't read. Open it in your browser and print it to PDF, then upload that.",
-} as const;
 /** A file named .docx whose zip holds no Word document (TE2 r59 #3: it was called an "archive"). */
 export const DAMAGED_DOCX_MESSAGE =
   "This Word file looks damaged. Open it in Word and save it again, or download it again, then upload it.";
@@ -235,6 +227,11 @@ export function validateDocumentUpload(args: {
   // A file named .docx that is a zip with no Word document in it: the household uploaded a Word file, not an archive.
   if (!sniffed.ok && extension === ".docx" && sniffed.reasonCode === "ARCHIVE_FILE" && ascii(args.bytes, 0, 2) === "PK") {
     return { valid: false, reasonCode: "CORRUPTED_FILE", message: DAMAGED_DOCX_MESSAGE };
+  }
+  // A spreadsheet, slides or an older Office file named .pdf is told what it is: "not a real PDF" left the household
+  // to work that out (Test engineer on #1398). A web page saved as .pdf keeps the PDF message, which fits it.
+  if (!sniffed.ok && extension === ".pdf" && (Object.values(OTHER_KIND_MESSAGES) as string[]).includes(sniffed.message) && sniffed.message !== OTHER_KIND_MESSAGES.webPage) {
+    return { valid: false, reasonCode: sniffed.reasonCode, message: sniffed.message };
   }
   if (!sniffed.ok && extension === ".pdf" && (sniffed.reasonCode === "ARCHIVE_FILE" || sniffed.reasonCode === "UNSUPPORTED_FORMAT")) {
     return { valid: false, reasonCode: sniffed.reasonCode, message: NOT_A_REAL_PDF_MESSAGE };

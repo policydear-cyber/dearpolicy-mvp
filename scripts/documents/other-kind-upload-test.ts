@@ -3,6 +3,8 @@
  * is not supported". Made-up file bytes; nothing is uploaded. [scripted] */
 import assert from "node:assert/strict";
 import { DAMAGED_DOCX_MESSAGE, NOT_A_REAL_PDF_MESSAGE, OTHER_KIND_MESSAGES, validateDocumentUpload } from "../../lib/documents/formats";
+import { otherKindByName } from "../../lib/documents/other-kind";
+import { acceptedUpload } from "../../lib/documents/upload-accept";
 
 let passed = 0, failed = 0;
 function test(name: string, run: () => void) {
@@ -58,9 +60,13 @@ test("K4 messages already given for a wrongly named file are unchanged", () => {
   assert.equal(refused("Policy.docx", zip("nothing.txt")).message, DAMAGED_DOCX_MESSAGE);
   assert.match(refused("setup.doc", bytesOf("MZ", new Array(64).fill(0))).message, /Executable/);
 });
-test("K5 a spreadsheet named as a Word file or a PDF is told what it is or that it is not a real PDF, never 'damaged Word file'", () => {
+test("K5 a spreadsheet, slides or an older Office file named as a Word file or a PDF is told what it is (Test engineer)", () => {
   assert.equal(refused("Statement.docx", XLSX).message, OTHER_KIND_MESSAGES.excel);
-  assert.equal(refused("Statement.pdf", XLSX).message, NOT_A_REAL_PDF_MESSAGE);
+  assert.equal(refused("Statement.pdf", XLSX, "application/pdf").message, OTHER_KIND_MESSAGES.excel);
+  assert.equal(refused("Summary.pdf", PPTX, "application/pdf").message, OTHER_KIND_MESSAGES.powerpoint);
+  assert.equal(refused("Schedule.pdf", OLD, "application/pdf").message, OTHER_KIND_MESSAGES.oldOffice);
+  // A web page saved as .pdf keeps the message that already fits it.
+  assert.equal(refused("My policies.pdf", HTML, "application/pdf").message, NOT_A_REAL_PDF_MESSAGE);
 });
 test("K6 plain text and unknown bytes keep the general message", () => {
   assert.match(refused("notes.txt", bytesOf("Sum assured 100,000 for the policy year 2027")).message, /That file format is not supported/);
@@ -78,6 +84,26 @@ test("K8 an archive that holds a spreadsheet, slides or an OpenDocument file amo
 test("K9 a spreadsheet whose first stored part is not the content list is still named (saved by another program)", () => {
   for (const first of ["xl/_rels/workbook.xml.rels", "_rels/.rels", "docProps/app.xml"])
     assert.equal(refused("Statement.xlsx", zip(first, "xl/workbook.xml", "[Content_Types].xml")).message, OTHER_KIND_MESSAGES.excel, first);
+});
+test("K10 the upload page, which decides by the file's name before sending, gives the same messages (Test engineer)", () => {
+  const byName: [string, string, string][] = [
+    ["Premium statement 2027.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", OTHER_KIND_MESSAGES.excel],
+    ["Renewal.XLS", "application/vnd.ms-excel", OTHER_KIND_MESSAGES.oldOffice], ["Schedule.doc", "application/msword", OTHER_KIND_MESSAGES.oldOffice],
+    ["Summary.pptx", "", OTHER_KIND_MESSAGES.powerpoint], ["Summary.ppt", "", OTHER_KIND_MESSAGES.oldOffice],
+    ["Schedule.odt", "", OTHER_KIND_MESSAGES.opendocument], ["Sheet.ods", "", OTHER_KIND_MESSAGES.opendocument], ["Deck.odp", "", OTHER_KIND_MESSAGES.opendocument],
+    ["Endorsement.rtf", "application/rtf", OTHER_KIND_MESSAGES.rtf], ["My policies.html", "text/html", OTHER_KIND_MESSAGES.webPage], ["portal.mhtml", "", OTHER_KIND_MESSAGES.webPage],
+    ["download", "application/vnd.oasis.opendocument.text", OTHER_KIND_MESSAGES.opendocument],
+  ];
+  for (const [name, type, message] of byName) {
+    assert.equal(acceptedUpload({ name, type }), false, `${name} is refused by the page`);
+    assert.equal(otherKindByName({ name, type }), message, name);
+  }
+  for (const [name, type] of [["notes.txt", "text/plain"], ["data.csv", "text/csv"], ["documents.zip", "application/zip"], ["IMG_0413.HEIC", "image/heic"]]) assert.equal(otherKindByName({ name, type }), null, name);
+  // A file the page accepts is never given one of these.
+  for (const [name, type] of [["Schedule.pdf", "application/pdf"], ["Policy.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"], ["scan.jpg", "image/jpeg"], ["scan.tiff", "image/tiff"], ["my.doc.pdf", "application/pdf"]]) {
+    assert.equal(acceptedUpload({ name, type }), true, name);
+    assert.equal(otherKindByName({ name, type }), null, name);
+  }
 });
 
 console.log(`other-kind upload: ${passed} passed, ${failed} failed`);

@@ -31,7 +31,7 @@ test("choosing a file of the wrong kind after a PDF lets the PDF go", async ({ p
   await page.setInputFiles("#up-file", pdf);
   await expect(drop).toContainText("travel-schedule.pdf");
   await page.setInputFiles("#up-file", sheet);
-  await expect(page.locator(".upload-status.error")).toContainText("That file type can't be read");
+  await expect(page.locator(".upload-status.error")).toContainText("This is an Excel spreadsheet");
   await expect(drop).not.toContainText("travel-schedule.pdf");
   await expect(drop).not.toContainText("budget.xlsx");
   await expect(drop).toContainText("Choose a file or take a photo");
@@ -107,5 +107,5 @@ test("an iPhone HEIC photo is told how to get a photo that can be read", async (
   await expect(page.locator(".upload-status.error")).toContainText("Share or export the photo as a JPEG");
   await expect(page.getByTestId("upload-drop")).not.toContainText("travel-schedule.pdf");
   await page.setInputFiles("#up-file", sheet);
-  await expect(page.locator(".upload-status.error")).toContainText("That file type can't be read.");
+  await expect(page.locator(".upload-status.error")).toContainText("save or print it as a PDF, then upload that.");
 });
