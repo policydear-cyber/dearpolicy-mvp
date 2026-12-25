@@ -358,6 +358,25 @@ test("customerMessage: the server's signed-out answer is said in plain words, an
   assert.match(shell, /\{!signedOutPage && <SignedOutNotice path=\{pathname\} \/>\}/);
 });
 
+test("signed-out notice: every route that answers without a sign-in is left out of its watch", () => {
+  // A good answer from a watched route clears the notice, so a route that answers signed out must not be watched
+  // (components/signed-out-notice.tsx `watched`). A new public route has to be added there, or this fails.
+  const publicRoutes: string[] = [];
+  const walk = (dir: string) => {
+    for (const name of readdirSync(dir)) {
+      const full = path.join(dir, name);
+      if (statSync(full).isDirectory()) walk(full);
+      else if (name === "route.ts" && /ROUTE_AUTH = "public"/.test(readFileSync(full, "utf8"))) publicRoutes.push("/" + path.relative("app", path.dirname(full)).split(path.sep).join("/"));
+    }
+  };
+  walk(path.resolve("app/api"));
+  assert.ok(publicRoutes.length >= 3, publicRoutes.join(","));
+  const leftOut = (p: string) => p.startsWith("/api/auth/") || p === "/api/login" || p === "/api/health";
+  assert.deepEqual(publicRoutes.filter((p) => !leftOut(p)), []);
+  const notice = read("components/signed-out-notice.tsx");
+  assert.match(notice, /!url\.pathname\.startsWith\("\/api\/auth\/"\) && url\.pathname !== "\/api\/login" && url\.pathname !== "\/api\/health"/);
+});
+
 test("send(): a button's request always comes back with an answer the screen can show", async () => {
   const { send, NO_CONNECTION_MESSAGE } = await import("../components/customer-fetch");
   assert.equal(NO_CONNECTION_MESSAGE, "DearPolicy couldn\u2019t be reached. Check your connection and try again.");

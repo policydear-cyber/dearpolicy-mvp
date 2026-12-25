@@ -655,6 +655,7 @@ function tableRows(lines:PageLine[],table:TableShape):BenefitRow[]{
     for(const col of moved?[table.labelCol,...table.valueCols]:table.valueCols){
       if(col===labelCol)continue;
       const value=(cells[col]??"").replace(/\s+/g," ").trim();
+      if(premiumChargedColumn(table.header,col)&&PREMIUM_FIGURE.test(value))continue;
       // The cell the name moved from is kept only as a value it really is (a shared "S$5,000 overall"), never as a
       // group name read as a value.
       if(moved&&col===table.labelCol&&!valueLike(value))continue;
@@ -681,10 +682,51 @@ const NAMES_A_BENEFIT=/\b(?:benefits?|cover(?:age|ed)?|sums?\s+(?:assured|insure
 /** The first column counts time, not benefits. A benefit table that also prints each benefit's premium ("Benefit | Sum
  * assured | Premium payable") is a benefit table. */
 const TIME_HEADING=/^(?:dates?|(?:end\s+of\s+)?(?:policy\s+)?years?|months?|periods?|instal?ments?(?:\s+no\.?)?|no\.?)$/i;
-function paymentsTable(header:string[]){
+/** Beside a first column that counts time, a column headed by the premium alone is what the household pays
+ * ("Month | Premium", "Year | Annual premium"), and a second column of payment dates is a list of instalments
+ * ("Instalment | Due date | Amount"). */
+const BARE_PREMIUM_HEADING=/^(?:(?:annual|yearly|monthly|quarterly|half[- ]yearly|modal|regular|total)\s+)?(?:premiums?|contributions?)(?:\s+\([^)]{1,20}\))?$/i;
+/** The heading printed over a list of the household's own payments ("Premium payment history", "Record of
+ * contributions"). A heading that names a claim or a benefit is the insurer's payments, and is left alone. */
+const PAYMENTS_HEADING=/^(?:(?:your\s+)?(?:premiums?|contributions?|deductions?|billing|transactions?)(?:\s+(?:payments?|deductions?))?\s+(?:history|records?|statement|summary|details|schedule)|(?:history|records?|statement|summary|schedule)\s+of\s+(?:premiums?|contributions?|deductions?)(?:\s+(?:paid|payments?|deducted))?|(?:premiums?|contributions?)\s+(?:paid|received|deducted)(?:\s+to\s+date)?)\s*:?$/i;
+function paymentsTable(header:string[],headingAbove=""){
   const cells=header.map(cell=>cell.replace(/\s+/g," ").trim()).filter(Boolean);
   if(cells.some(cell=>NAMES_A_BENEFIT.test(cell)))return false;
-  return PAYMENT_DATE_HEADING.test(cells[0]??"")||(TIME_HEADING.test(cells[0]??"")&&cells.slice(1).some(cell=>PAYMENT_COLUMN_HEADING.test(cell)));
+  if(PAYMENT_DATE_HEADING.test(cells[0]??""))return true;
+  if(!TIME_HEADING.test(cells[0]??""))return false;
+  if(cells.slice(1).some(cell=>PAYMENT_COLUMN_HEADING.test(cell)||BARE_PREMIUM_HEADING.test(cell)||PAYMENT_DATE_HEADING.test(cell)))return true;
+  const above=headingAbove.replace(/\s+/g," ").trim();
+  return PAYMENTS_HEADING.test(above)&&!NAMES_A_BENEFIT.test(above)&&!/\bclaims?\b/i.test(above);
+}
+/** A column of what each benefit or rider costs, known by its own heading ("Annual premium", "Premium payable",
+ * "Monthly contribution (incl. GST)", "Premium (S$)"). Its figures are what the household pays, never what the policy
+ * pays: "Benefit | Annual premium" over "Death | S$420.00" was stored as a death benefit of S$420. The bare word
+ * "Premium" is also a plan's name ("Basic | Premium"), so alone it counts only beside a column that states the cover's
+ * own amount ("Coverage | Premium | Sum insured"). A premium the policy waives or pays back is named in the row, not here. */
+const PREMIUM_CHARGED_HEADING=/^(?:(?:(?:annual|yearly|monthly|quarterly|half[- ]yearly|modal|regular|total|gross|net|instal?ment|renewal)\s+)+(?:premiums?|contributions?)(?:\s+(?:payable|paid|due|amount))?|(?:premiums?|contributions?)\s+(?:payable|paid|due|amount|per\s+(?:month|year|annum|quarter)|(?:each|a)\s+(?:month|year|quarter)))(?:\s+\([^)]{1,25}\))?$|^(?:premiums?|contributions?)\s+\((?:incl|excl|with\b|before\b|after\b)[^)]{0,25}\)?$/i;
+// "Premium" alone, or with only a bracket a plan column carries too ("Premium (per year)", "Premium (S$)"), is as often
+// a plan's name: it is the cost only when every other column of figures states the cover's own amount or a premium, and
+// one of them the cover's ("Coverage | Premium (S$) | Sum insured (S$)"). Beside any plainly named column it is a plan
+// (Critic 2 on #1411: "Classic (per year) | Premium (per year)" and "Standard | Premium | Annual limit" lost the tier).
+const PREMIUM_WORD_ALONE=/^(?:premiums?|contributions?)(?:\s+\([^)]{1,25}\))?$/i;
+const STATES_COVER_AMOUNT=/\b(?:sums?\s+(?:assured|insured)|(?:benefit|cover(?:age)?|insured)\s+amounts?|amounts?\s+(?:of\s+cover|insured|assured)|limits?(?:\s+of\s+(?:cover|liability|indemnity))?)\b/i;
+function premiumChargedColumn(header:string[],col:number){
+  const clean=(cell:string)=>cell.replace(/\s+/g," ").trim();
+  const cell=clean(header[col]??"");
+  if(PREMIUM_CHARGED_HEADING.test(cell))return true;
+  if(!PREMIUM_WORD_ALONE.test(cell))return false;
+  // The first column names the rows; a row-number or notes column says nothing either way.
+  const others=header.map(clean).filter((other,at)=>at!==col&&at!==0&&other&&!ROW_NUMBER_HEADING.test(other.replace(/\s+/g,""))&&!NOTES_HEADING.test(other)&&!LABEL_HEADING.test(other));
+  return others.some(other=>STATES_COVER_AMOUNT.test(other))&&others.every(other=>STATES_COVER_AMOUNT.test(other)||PREMIUM_CHARGED_HEADING.test(other));
+}
+/** Under a premium heading a cell is the premium whenever it starts with an amount, whatever follows it ("S$420.00*",
+ * "S$80.00 (incl. GST)", "$12.00 + GST", "35.00"; Critic 2 on #1411). It is the row's benefit only when it does not: a
+ * percentage ("105% of total premiums paid") or words ("Refund of all premiums paid", "Waived"). */
+const PREMIUM_FIGURE=new RegExp(String.raw`^(?:${CURRENCY_MARKER}\s?)?\d[\d,]*(?:\.\d+)?(?!\s?%|[\d,.])`);
+/** A row named by nothing but time ("01/01/2027", "January 2027", "Jan to Mar 2027", "2027", "Year 5", "2 01/04/2027"). */
+function namedByTime(label:string){
+  const rest=label.toLowerCase().replace(/\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|to|until|year|month|quarter|instal?ment|no|q[1-4]|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|\d+(?:st|nd|rd|th)?)\b/g,"");
+  return /\d|[a-z]/i.test(label)&&rest.replace(/[\s\/.,\-\u2013#:]/g,"")==="";
 }
 export function benefitRows(lines:PageLine[]):BenefitRow[]{
   const rows:BenefitRow[]=[];
@@ -707,7 +749,7 @@ export function benefitRows(lines:PageLine[]):BenefitRow[]{
     // Round 7 (port): in a two-column schedule a row that says the cover is not there ("Outpatient: Not included
     // in this plan") is a line about what is excluded, not a benefit.
     const twoColumn=table.header.length===2;
-    if(!underExcludedHeading(table.from)&&!paymentsTable(table.header))rows.push(...tableRows(lines,table).filter(row=>!(twoColumn&&/^(?:not (?:included|covered|applicable|available)|excluded|nil|none)\b/i.test(row.value.trim()))));
+    if(!underExcludedHeading(table.from)&&!paymentsTable(table.header,lines[table.from-1]?.text??""))rows.push(...tableRows(lines,table).filter(row=>!(twoColumn&&/^(?:not (?:included|covered|applicable|available)|excluded|nil|none)\b/i.test(row.value.trim()))));
   }
   let stem:string|null=null,suppressed=false;
   // A two-column table states "Head" once and leaves the rows beneath it to
@@ -717,8 +759,15 @@ export function benefitRows(lines:PageLine[]):BenefitRow[]{
   let area:string|null=null,section:string|null=null;
   // A line that finished the amount of the row above it is part of that row, never a row of its own.
   const consumedLines=new Set<number>();
+  // A short list of payments is often not found as a table (two columns, or a first column of bare numbers). Its heading
+  // row is read the same way: under one that heads the household's payments, the rows named by nothing but time are not
+  // benefits ("Month | Amount deducted" over "January 2027 | S$140.00"). The list ends at the first row that is named.
+  // The same for a two-column list of what each benefit costs ("Benefit | Annual premium"): every row under it is a
+  // premium, until the next heading. A line that only finishes a wrapped name ("(per policy year)") ends nothing.
+  let underPayments=false,underPremiums=false;
   for(const [index,line] of lines.entries()){
-    if(inTable.has(index)||consumedLines.has(index))continue;
+    if(inTable.has(index)){underPayments=false;underPremiums=false;continue;}
+    if(consumedLines.has(index))continue;
     const whole=line.text.replace(/\s+/g," ").trim();
     if(NOT_A_BENEFIT_TABLE.test(whole))suppressed=true;
     // A premium table ends where the next table or the next bulleted section starts ("• Disability Benefit Schedule"):
@@ -726,6 +775,20 @@ export function benefitRows(lines:PageLine[]):BenefitRow[]{
     else if(suppressed&&(NEW_TABLE.test(whole)||(startsBenefitSchedule(line)&&!firstValueRowIsBand(lines,index))))suppressed=false;
     if(suppressed)continue;
     const valueIndex=line.cells.findIndex(isValueCell);
+    if(valueIndex<0){
+      underPayments=line.cells.length>=2&&paymentsTable(line.cells,lines[index-1]?.text??"");
+      // Inside the list, a row whose cell is not read as an amount ("Rider D | 35.00", "Maturity | Refund of all
+      // premiums paid") is a row of the list; only a line whose first cell heads a column starts something new.
+      if(line.cells.length>=2){
+        if(!(underPremiums&&line.cells.length===2&&!LABEL_HEADING.test(line.cells[0].replace(/\s+/g," ").trim())))underPremiums=line.cells.length===2&&premiumChargedColumn(line.cells,1);
+      }
+      else if(!/^[\p{Ll}(]/u.test(whole))underPremiums=false;
+    }
+    else if(underPremiums&&line.cells.length===2&&PREMIUM_FIGURE.test(line.cells[1].replace(/\s+/g," ").trim()))continue;
+    else if(underPayments){
+      if(namedByTime(line.cells.slice(0,valueIndex).join(" ").replace(/\s+/g," ").trim()))continue;
+      underPayments=false;
+    }
     if(valueIndex<0||line.cells.length<2){
       // "2. Permanent Total Loss of" carries no amount of its own but names the
       // rows under it, which would otherwise read as "(b) Whole eye".
