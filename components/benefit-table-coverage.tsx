@@ -39,6 +39,8 @@ type Cover={personId:string;coverKey:string;notInForce?:string|null;product:stri
   premiumsEnded?:true;
   /** Its document stops short of its own page count (lib/policies/pages-on-file.ts). */
   pagesOnFile?:string;
+  /** The benefits its document prints without saying whose they are. */
+  alsoPrinted?:string;
   /** What the insurer's bonus statement says this pays on death, quoted (lib/policies/bonus-statement.ts). */
   bonusStatement?:string;
   /** Who outside the family it pays, in the document's words (lib/policies/paid-to-other.ts). */
@@ -185,6 +187,7 @@ function CoverCard({cover,rows:allRows,reading,listedWith,shared,sameAs,person,p
     {firstYearNote(cover)?<p className="muted cov-reading" data-testid="table-first-year">{firstYearNote(cover)}</p>:null}
     {/* A renewal: the earlier schedule of this policy is on file, replaced by this one, and not counted (round 27). */}
     {cover.earlierSchedules?.length?<p className="muted cov-reading" data-testid="table-earlier-schedule">{earlierScheduleLine(cover.earlierSchedules,day,money)}{" "}{cover.earlierSchedules.map((e,i)=><PageLink key={i} source={{documentId:e.documentId,document:e.document,page:e.page,excerpt:""}}/>)}</p>:null}
+    {cover.alsoPrinted?<p className="cov-reading" data-testid="table-also-printed">{cover.alsoPrinted}</p>:null}
     {/* A status the schedule prints on this cover's own row ("Manual Lapse"): said in the schedule's words, never hidden. */}
     {cover.pagesOnFile?<p className="cov-reading" data-testid="table-pages-on-file">{cover.pagesOnFile}</p>:null}
     {cover.notInForce?<p className="muted cov-reading" data-testid="table-not-in-force">{notInForceNote(cover.notInForce)} Your insurer can confirm.</p>:null}
