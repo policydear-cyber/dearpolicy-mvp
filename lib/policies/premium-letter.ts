@@ -98,7 +98,9 @@ export function premiumWaiverOf(pages: { page: number; text: string }[]): { sent
   const approved = said.some((s) => CLAIM_APPROVED.test(s) || PAYS_NOW.test(s));
   const found = said.filter((sentence) => WAIVED.some((re) => dayOf(re.exec(sentence)?.groups?.from) != null) || (approved && NOT_DUE.some((re) => re.test(sentence))));
   const sentence = new Set(found.map((s) => s.toLowerCase())).size === 1 ? withTerms(pages, found[0]) : null;
-  return sentence ? { sentence, until: Infinity } : null;
+  // "We are paying you S$4,000.00 each month until 01/11/2026.": the line is over with the payments.
+  const last = Math.min(...said.filter((s) => PAYS_NOW.test(s)).map((s) => dayOf(new RegExp(String.raw`\b(?:until|to)\s+${D2}`, "iu").exec(s)?.groups?.until) ?? Infinity));
+  return sentence ? { sentence, until: last } : null;
 }
 
 /** "You do not need to pay premiums while we are paying you." (TE2 round 171), in a letter that says the claim is approved. */
@@ -108,7 +110,7 @@ const NOT_DUE = [
   String.raw`(?:no\s+premiums?\s+(?:is|are|will\s+be)\s+(?:payable|due|needed|collected)|your\s+premiums?\s+(?:is|are|will\s+be)\s+waived)(?:\s+(?:for|on)\s+(?:this|your|the)\s+(?:policy|plan))?\s+${WHILE_PAID}`,
 ].map((s) => new RegExp(`^${s}[.!]?$`, "iu"));
 /** Or says it is being paid: "We are paying you S$4,000.00 each month." (TE2 round 178). */
-const PAYS_NOW = /^we\s+(?:are\s+(?:now\s+)?paying|(?:have\s+)?started\s+paying)\s+you\s+(?:(?:a|your)\s+(?:\w+\s+){0,2}benefit\s+of\s+)?(?:\p{Sc}|[A-Z]{1,3}\p{Sc}|[A-Z]{3}\s?|RM\s?)\d[\d,]*(?:\.\d{1,2})?\s*(?:(?:each|every|a|per)\s+month|monthly)(?:\s+(?:from|since|until|to)\s+[\d\p{L} /,-]{4,40})?[.!]?$/iu;
+const PAYS_NOW = /^we\s+(?:are\s+(?:now\s+)?paying|(?:have\s+)?started\s+paying)\s+you\s+(?:(?:a|your)\s+(?:\w+\s+){0,2}benefit\s+of\s+)?(?:\p{Sc}|[A-Z]{1,3}\p{Sc}|[A-Z]{3}\s?|RM\s?)\d[\d,]*(?:\.\d{1,2})?\s*(?:(?:each|every|a|per)\s+month|monthly)(?:\s+(?:from|since|until|to)\s+[\d\p{L} /,-]{4,50})?[.!]?$/iu;
 const CLAIM_APPROVED = /^(?:we\s+(?:have\s+(?:approved|accepted)|are\s+pleased\s+to\s+(?:approve|accept))\s+your\s+(?:\w+\s+){0,3}claim|your\s+(?:\w+\s+){0,3}claim\s+(?:has\s+been|is|was)\s+(?:approved|accepted))\b/iu;
 
 /** The one pause in premiums a letter states, with its two days, or null. Pure. */

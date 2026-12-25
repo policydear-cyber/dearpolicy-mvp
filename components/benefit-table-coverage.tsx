@@ -34,7 +34,7 @@ import { SOME_AMOUNTS_USE_SETTINGS } from "@/lib/documents/household-currency-op
  * grouped by section. Each amount links to the page it is printed on. Shown only when DEARPOLICY_BENEFIT_TABLE is on. */
 type Source={documentId:string;document:string;page:number;excerpt:string};
 type Cover={personId:string;coverKey:string;notInForce?:string|null;product:string;cover:string;plan:string|null;riderOf:string|null;policyNumber:string|null;
-  sumInsured:number|null;inThousands?:true;notionalSum?:number|null;fallingWords?:string|null;agedWords?:string|null;ageStep?:{age:number;percent:number}|null;paidPart?:{words:string;remaining:number;currency:string|null;on:string}|null;premium:number|null;premiumFrequency:string|null;startDate:string|null;endDate:string|null;currency:string|null;
+  sumInsured:number|null;inThousands?:true;notionalSum?:number|null;fallingWords?:string|null;agedWords?:string|null;ageStep?:{age:number;percent:number}|null;paidPart?:{words:string;cut?:true;remaining:number;currency:string|null;on:string}|null;premium:number|null;premiumFrequency:string|null;startDate:string|null;endDate:string|null;currency:string|null;
   /** Its document prints that its premiums have ended. */
   premiumsEnded?:true;
   /** Its document stops short of its own page count (lib/policies/pages-on-file.ts). */
@@ -183,6 +183,8 @@ function CoverCard({cover,rows:allRows,reading,listedWith,shared,sameAs,person,p
     {cover.policyLoan?<p className="cov-reading" data-testid="table-policy-loan">{cover.policyLoan}</p>:null}
     {cover.bonusStatement?<p className="muted cov-reading" data-testid="table-bonus-statement">{cover.bonusStatement}</p>:null}
     {firstYearNote(cover)?<p className="muted cov-reading" data-testid="table-first-year">{firstYearNote(cover)}</p>:null}
+    {/* A claim has paid part of the sum: the letter in its own words, since what is around the balance may limit it. */}
+    {cover.paidPart&&cover.notionalSum!=null?<p className="cov-reading" data-testid="table-paid-part">The insurer&rsquo;s letter of {cover.paidPart.on} says: &ldquo;{cover.paidPart.words}&rdquo;{cover.paidPart.cut?<> Read the whole letter on the <Link className="text-link" href="/policies">Documents page</Link>.</>:null}</p>:null}
     {/* A renewal: the earlier schedule of this policy is on file, replaced by this one, and not counted (round 27). */}
     {cover.earlierSchedules?.length?<p className="muted cov-reading" data-testid="table-earlier-schedule">{earlierScheduleLine(cover.earlierSchedules,day,money)}{" "}{cover.earlierSchedules.map((e,i)=><PageLink key={i} source={{documentId:e.documentId,document:e.document,page:e.page,excerpt:""}}/>)}</p>:null}
     {/* A status the schedule prints on this cover's own row ("Manual Lapse"): said in the schedule's words, never hidden. */}
