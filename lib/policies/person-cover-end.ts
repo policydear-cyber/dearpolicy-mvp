@@ -175,7 +175,13 @@ export function printedPersonCoverEnds(pages: { page: number; text: string }[], 
 export function saysPersonBack(pages: { text: string }[], person: CoverEndPerson, people: readonly CoverEndPerson[] = []): boolean {
   const full = (p: CoverEndPerson) => shapes({ ...p, only: false }, false)?.subject, who = full(person) ?? "(?!)";
   const none = notBack(who, people.filter((p) => p.id !== person.id).map(full).filter(Boolean).join("|") || "(?!)").map((b) => new RegExp(`^(?:${b})\\s*[.!]?$`, "iu"));
-  const text = sentencesOf(pages).filter((s) => !none.some((re) => re.test(s))).join(" ");
+  const all = sentencesOf(pages), kept = all.filter((s) => !none.some((re) => re.test(s))), own = shapes(person, false);
+  // Set aside only when nothing else in the letter speaks of this person or says something was wrong ("Imran is also back.",
+  // "That was wrong."; Critic on #1475). Their name alone on a line, a row, or their own dated end is no such word.
+  const first = person.names.map((n) => n.trim().split(/\s+/)[0]).filter((n) => n.length > 1).map(escaped).join("|") || "(?!)";
+  const more = kept.some((s) => /\b(?:wrong|incorrect|mistake\w*|error)\b/i.test(s) || (new RegExp(`(?<![\\p{L}])(?:${first})(?![\\p{L}])`, "iu").test(s)
+    && !new RegExp(`^(?:${who})$`, "iu").test(s) && !/^dear\b/i.test(s) && !/^[^:]{2,40}:\s*\S/.test(s) && ![...own?.past ?? [], ...own?.coming ?? []].some((re) => re.test(s))));
+  const text = (more ? all : kept).join(" ");
   return TAKEN_BACK.test(text) && (person.only || person.names.some((n) => new RegExp(escaped(n), "i").test(pages.map((p) => p.text).join(" ").replace(/\s+/g, " "))));
 }
 

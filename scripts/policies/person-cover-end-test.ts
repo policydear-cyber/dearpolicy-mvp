@@ -41,8 +41,8 @@ async function main() {
     await test(`still nothing ended beside: ${x}`, () => assert.deepEqual(read(`Cover for Imran Aziz ended on 30/11/2026.\n${x}`), []));
   await test("another letter brings the person back only by saying so", () => {
     const back = (text: string) => saysPersonBack([{ text }], { ...FAMILY.find((p) => p.id === "son")!, only: false }, FAMILY);
-    for (const t of ["Cover for Imran Aziz has been reinstated.", "Imran Aziz\nHis cover has been reinstated.", "Cover for Hana Aziz and Imran Aziz has been reinstated.", "Cover for Imran Aziz has not been reinstated.\nWe will continue his cover."]) assert.equal(back(t), true, t);
-    for (const t of ["Cover for Imran Aziz has not been reinstated.", "Imran Aziz\nYou may apply to have cover reinstated.", "Imran Aziz's cover ended.\nCover for Hana Aziz has been reinstated."]) assert.equal(back(t), false, t);
+    for (const t of ["Cover for Imran Aziz has been reinstated.", "Imran Aziz\nHis cover has been reinstated.", "Cover for Hana Aziz and Imran Aziz has been reinstated.", "Cover for Imran Aziz has not been reinstated.\nWe will continue his cover.", "Imran Aziz\nCover for Hana Aziz has been reinstated.\nImran is also back.", "We wrote that:\nCover for Imran Aziz has not been reinstated.\nThat was wrong."]) assert.equal(back(t), true, t);
+    for (const t of ["Cover for Imran Aziz has not been reinstated.", "Imran Aziz\nYou may apply to have cover reinstated.", "Imran Aziz's cover ended on 30/11/2026.\nCover for Hana Aziz has been reinstated."]) assert.equal(back(t), false, t);
   });
   await test("a day still to come is not passed, and the day to convert by is read", () => {
     assert.deepEqual(read("Imran Aziz turns 25 on 14/01/2027.\nCover for Imran Aziz under this policy ends on 31/03/2027.\nImran Aziz may convert to a personal plan within 30 days of that date.\nCover for your other dependants continues."), [["son", "2027-03-31", false, "2027-04-30"]]);
