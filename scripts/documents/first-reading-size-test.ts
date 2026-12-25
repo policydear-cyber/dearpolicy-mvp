@@ -1,7 +1,8 @@
 // What the first reading is shown of a document: whole pages, bounded, and a shorter sample when the reply is cut short.
 // Made-up papers. No model is called.
 import assert from "node:assert/strict";
-import { READING_SAMPLE, SHORT_READING_SAMPLE, compactSample, smallerSample } from "../../lib/ai/extract-policy";
+import { withoutExamplePeople } from "../../lib/documents/example-person";
+import { POLICY_EXTRACTION_MAX_OUTPUT_TOKENS, READING_SAMPLE, SHORT_READING_SAMPLE, compactSample, smallerSample } from "../../lib/ai/extract-policy";
 import { TruncatedModelOutput } from "../../lib/ai/llm";
 let pass = 0, fail = 0;
 const T = (name: string, fn: () => void) => { try { fn(); pass++; console.log("PASS", name); } catch (e) { fail++; console.log("FAIL", name, (e as Error).message); } };
@@ -38,6 +39,24 @@ T("R6 a dropped connection still reads a minimal sample, and any other failure s
   assert.equal(smallerSample(pages, shown(pages), new Error("fetch failed")), compactSample(pages, 4_200, 1_350));
   assert.equal(smallerSample(pages, shown(pages), new Error("(401) authentication")), null);
   assert.equal(smallerSample(pages, shown(pages), new TruncatedModelOutput("did not match", "{}", false)), null);
+});
+const reading = (role: string, ...names: string[]) => ({ documentRole: role, insuredPeople: names.map((name) => ({ name, relationshipHint: null, coverages: [] })) }) as never;
+const left = (role: string, names: string[], ...texts: string[]) => withoutExamplePeople(reading(role, ...names), texts.map((text) => ({ text }))).insuredPeople.map((p) => p.name);
+const SCHEDULE = "Policy schedule\nLife assured: Lim Mei Hua\nSum assured: S$100,000";
+T("R7 a person of the wording's example is not an insured person", () => {
+  for (const story of ["Example: Tan Ah Kow is insured for S$250,000 and dies in year 3.", "Case study\nMr Tan Ah Kow, age 35\nDeath benefit S$250,000", "Illustration 1\nTan Ah Kow buys this plan.\nTan Ah Kow pays S$900 a year.", "For example, Tan Ah Kow has a sum assured of S$250,000."])
+    assert.deepEqual(left("personal_schedule", ["Lim Mei Hua", "Tan Ah Kow"], SCHEDULE, "General provisions\n" + story), ["Lim Mei Hua"], story);
+});
+T("R8 a person printed anywhere else, or beside a label, or alone, is kept", () => {
+  const story = "Example: Tan Ah Kow is insured for S$250,000.";
+  assert.deepEqual(left("personal_schedule", ["Lim Mei Hua", "Tan Ah Kow"], SCHEDULE + "\nSecond life assured\nTan Ah Kow", story), ["Lim Mei Hua", "Tan Ah Kow"]);
+  assert.deepEqual(left("certificate", ["Lim Mei Hua", "Tan Ah Kow"], SCHEDULE, "Example\nInsured person: Tan Ah Kow"), ["Lim Mei Hua", "Tan Ah Kow"]);
+  assert.deepEqual(left("certificate", ["Tan Ah Kow"], story), ["Tan Ah Kow"]);
+  assert.deepEqual(left("policy_illustration", ["Lim Mei Hua", "Tan Ah Kow"], SCHEDULE, story), ["Lim Mei Hua", "Tan Ah Kow"]);
+  assert.deepEqual(left("certificate", ["Lim Mei Hua", "Tan Ah Kow"], SCHEDULE + "\nTan Ah Kow, for example a spouse, is also covered."), ["Lim Mei Hua", "Tan Ah Kow"]);
+});
+T("R9 the reply has room for thirty people, each with a cover and a payment", () => {
+  assert.ok(POLICY_EXTRACTION_MAX_OUTPUT_TOKENS >= 10_000);
 });
 console.log(`first reading size: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

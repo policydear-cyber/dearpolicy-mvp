@@ -48,8 +48,10 @@ export const PolicyExtractionSchema = z.object({
 });
 
 export type PolicyExtraction = z.infer<typeof PolicyExtractionSchema>;
-/** The policy-extraction reply's output bound (it had none: an unbounded request). Room for a multi-person schedule. */
-export const POLICY_EXTRACTION_MAX_OUTPUT_TOKENS = 6000;
+/** The policy-extraction reply's output bound (it had none: an unbounded request). Room for a multi-person schedule: thirty
+ * people with a cover and a payment each are about 20,000 characters, 6,000 tokens, which the bound of 6,000 cut short
+ * (Critic, 25 Dec). */
+export const POLICY_EXTRACTION_MAX_OUTPUT_TOKENS = 10_000;
 
 const REFERENCE_ROLE_PATTERNS: Array<{ role: NonNullable<PolicyExtraction["documentRole"]>; test: (text: string) => boolean }> = [
   { role: "product_summary", test: (text) => /product summar(?:y|ies)/i.test(text) && /refer to (?:your )?certificate of insurance/i.test(text) },

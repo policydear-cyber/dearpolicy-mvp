@@ -27,6 +27,7 @@ import { deletePolicyPassages, indexPolicyPassages, pineconeEnabled } from "@/li
 import { buildCodeOnlyExtraction, extractPolicyStructure, detectHighConfidenceReferenceRole, type PolicyExtraction } from "@/lib/ai/extract-policy";
 import { REFERENCE_ROLES, deterministicDocumentRole, formNameExact, documentAuthority, looksLikeActualPersonName, printedDocumentRole, roleOnReread, sanitizePolicyExtraction } from "@/lib/documents/intelligence";
 import { factCheckExtraction, personPrinted } from "@/lib/documents/fact-check";
+import { withoutExamplePeople } from "@/lib/documents/example-person";
 import { nonPersonInsured } from "@/lib/documents/non-person-insured";
 import { PolicyExtractionSchema } from "@/lib/ai/extract-policy";
 import { normalizeCoverageCategory } from "@/lib/insurance";
@@ -688,7 +689,7 @@ export function verifiedExtraction(raw: PolicyExtraction, pages: { pageNumber: n
   const roleFromReader = deterministicDocumentRole(rolePages, null) == null;
   // The household's own currency is decided on every page of the document, a page left out included (DC 17 Nov).
   const householdCurrency = householdCurrencyPages(rolePages, opts.householdCurrency, opts.relatedTexts);
-  const checked = factCheckExtraction(verifyExtractionEvidence(sanitizePolicyExtraction(raw, pages, rolePages), pages), pages, { roleFromReader, documentTitle: opts.documentTitle, householdCurrency }).extraction;
+  const checked = factCheckExtraction(verifyExtractionEvidence(withoutExamplePeople(sanitizePolicyExtraction(raw, pages, rolePages), rolePages), pages), pages, { roleFromReader, documentTitle: opts.documentTitle, householdCurrency }).extraction;
   return crossCheckPrintedFacts(checked, pages);
 }
 
