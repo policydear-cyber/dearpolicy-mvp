@@ -340,6 +340,24 @@ test("sign-in: form values read at submit, button disabled only while busy, one 
   assert.match(login, /name="password"/);
 });
 
+test("customerMessage: the server's signed-out answer is said in plain words, and nothing else is caught by it", async () => {
+  const { SIGNED_OUT_MESSAGE, isSignedOutAnswer } = await import("../components/customer-text");
+  assert.equal(SIGNED_OUT_MESSAGE, "You\u2019ve been signed out. Sign in again to carry on.");
+  for (const raw of ["Not authenticated", "Not authenticated.", " not authenticated "]) {
+    assert.equal(customerMessage(raw, "fallback"), SIGNED_OUT_MESSAGE);
+    assert.equal(isSignedOutAnswer(raw), true);
+  }
+  // A person who IS signed in and is asked to confirm it, a wrong password and any other message keep their own words.
+  for (const other of ["Please sign in again to confirm it's you before continuing.", "Incorrect email or password.", "This person is not authenticated yet", "Enter a full name."]) {
+    assert.equal(customerMessage(other, "fallback"), other);
+    assert.equal(isSignedOutAnswer(other), false);
+  }
+  assert.equal(isSignedOutAnswer(undefined), false);
+  // The shell watches every household page for it, and never the signed-out pages.
+  const shell = readFileSync(new URL("../components/AppShell.tsx", import.meta.url), "utf8");
+  assert.match(shell, /\{!signedOutPage && <SignedOutNotice path=\{pathname\} \/>\}/);
+});
+
 test("customerMessage/customerAnswerText: the endowment defect fixture never reaches a household", () => {
   const raw = "429 You exceeded your current quota, please check your plan and billing details. For more information on this error, read the docs: https://platform.openai.com/docs/guides/error-codes/api-errors. (org-AbCdEf1234567890 insufficient_quota)";
   assert.equal(customerMessage(raw, "fallback"), "fallback");
