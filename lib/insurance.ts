@@ -145,6 +145,25 @@ export function lineCoverageCategory(category: string, ...lineTexts: (string | n
   const t = lineTexts.filter(Boolean).join(" ").replace(A_AND_E, "A&E");
   return ACCIDENT_TIED.test(t) && !ILLNESS.test(t) && !OTHER_CAUSE.test(t) ? "Personal Accident" : c;
 }
+/** An outpatient line that names nothing but one treatment ("Outpatient kidney dialysis", "Outpatient cancer treatment") is
+ * that treatment's cover: Home's Outpatient card reads as GP, clinic and specialist visits, and offered "Can I claim for a GP
+ * visit?" for it (TE2 round 183). The line's whole label must be the treatment; any other word ("consultations", "including")
+ * leaves it Outpatient. Only for what Home and Coverage show: the stored category, which claims read, stays. */
+const DIALYSIS = /\b(?:(?:kidney|renal|peritoneal)\s+)?(?:ha?emo[\s-]?)?dialysis\b/gi;
+const CANCER_CARE = /\b(?:cancer(?:\s+drugs?)?(?:\s+(?:treatments?|therap(?:y|ies)))?|chemo[\s-]?therapy|radio[\s-]?therapy|radiation\s+therapy|immuno[\s-]?therapy)\b/gi;
+const TREATMENT_FILL = /\b(?:out-?\s?patient|treatments?|benefits?|cover|for|and|or|of|the|limit)\b/gi;
+export function outpatientTreatment(...lineTexts: (string | null | undefined)[]): string | null {
+  for (const text of lineTexts) {
+    const label = (text ?? "").split(/[:\t|\n\d]|\p{Sc}|\s[-\u2013\u2014]\s/u)[0];
+    const dialysis = label.search(DIALYSIS) >= 0, cancer = label.search(CANCER_CARE) >= 0;
+    if (!dialysis && !cancer || /\p{L}/u.test(label.replace(DIALYSIS, " ").replace(CANCER_CARE, " ").replace(TREATMENT_FILL, " "))) continue;
+    return dialysis && cancer ? "Kidney dialysis and cancer treatment" : dialysis ? "Kidney dialysis" : "Cancer treatment";
+  }
+  return null;
+}
+/** The category Home and Coverage show a stored line under. */
+export const shownCategory = (category: string, ...lineTexts: (string | null | undefined)[]) =>
+  normalizeCoverageCategory(category) === "Outpatient" ? outpatientTreatment(...lineTexts) ?? category : category;
 export function normalizeCoverageCategory(value: string) {
   const v = value.toLowerCase();
   if (/hospital.*cash|daily.*hospital.*cash|cash.*hospital/.test(v)) return "Hospital Cash";

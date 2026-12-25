@@ -6,7 +6,7 @@ import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { FAMILY_WITH_COUNTS_SQL, openingPerson } from "@/lib/family/opening-person";
 import { requireHouseholdContext, routeErrorResponse } from "@/lib/auth/request-context";
-import { COVERAGE_CATEGORIES,normalizeCoverageCategory,lineCoverageCategory,isPolicyOwnKind,planTileOf,unlistedCoverKinds } from "@/lib/insurance";
+import { COVERAGE_CATEGORIES,normalizeCoverageCategory,lineCoverageCategory,shownCategory,isPolicyOwnKind,planTileOf,unlistedCoverKinds } from "@/lib/insurance";
 import { formatMoney, statedCurrencyCode } from "@/lib/format/currency";
 import { PERIODIC_CATEGORIES, lineFigure, linePeriodWords, type LinePeriod } from "@/lib/coverage/line-period";
 /** The period each chosen schedule line prints for its figure (lib/coverage/line-period.ts), by line. */
@@ -98,7 +98,7 @@ export async function GET(request:NextRequest){
   // A policy the household said it did not renew after its printed end date (Home's Policy dates, DC 19 Nov) is not current
   // cover: its documents give no card here until a renewal receipt or newer schedule is on file, or the household undoes it.
   const notRenewed=await notRenewedDocumentIds(accountId,active.id).catch(()=>new Set<string>());
-  coverageRows.rows=asBenefitLines(coverageRows.rows.filter(row=>!notRenewed.has(row.policy_id)),row=>row.evidence_text);
+  coverageRows.rows=asBenefitLines(coverageRows.rows.filter(row=>!notRenewed.has(row.policy_id)),row=>row.evidence_text).map(row=>({...row,category:shownCategory(row.category,row.evidence_text)}));
   for(const row of coverageRows.rows){
     const category=lineCoverageCategory(row.category,row.evidence_text);
     const key=`${row.policy_key}|${category}`; const list=byPolicyCategory.get(key)??[];
