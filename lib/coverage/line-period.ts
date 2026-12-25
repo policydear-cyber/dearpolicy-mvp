@@ -19,9 +19,9 @@ const WORDS: [LinePeriod, string[]][] = [
   ["day", ["per day", "a day", "each day", "every day", "per night", "a night", "daily", "per diem", "p\\.d\\.", "/ ?day", "/ ?night",
     "harian", "per hari", "sehari", "setiap hari", "/ ?hari", "por día", "por dia", "diari[oa]s?", "diári[oa]s?", "pro tag", "täglich(?:e[nrs]?)?", "tägl\\.",
     "par jour", "journali(?:er|ère)s?", "al giorno", "giornaliero", "giornaliera", "mỗi ngày", "hằng ngày", "hàng ngày", "/ ?ngày"]],
-  ["week", ["per week", "a week", "each week", "every week", "weekly", "/ ?week", "mingguan", "per minggu", "seminggu", "/ ?minggu", "semanal(?:es)?", "semanais", "por semana",
+  ["week", ["per week", "a week", "each week", "every week", "weekly", "/ ?week", "/ ?wk", "mingguan", "per minggu", "seminggu", "/ ?minggu", "semanal(?:es)?", "semanais", "por semana",
     "pro woche", "wöchentlich(?:e[nrs]?)?", "par semaine", "hebdomadaire", "alla settimana", "settimanale", "mỗi tuần", "hằng tuần", "hàng tuần"]],
-  ["month", ["per month", "a month", "each month", "every month", "monthly", "/ ?month", "/ ?mth", "per mth", "p\\.m\\.", "bulanan", "per bulan", "sebulan",
+  ["month", ["per month", "a month", "each month", "every month", "monthly", "/ ?month", "/ ?mth", "/ ?mo", "per mth", "p\\.m\\.", "bulanan", "per bulan", "sebulan",
     "setiap bulan", "/ ?bulan", "mensual(?:es)?", "por mes", "mensa(?:l|is)", "por mês", "pro monat", "monatlich(?:e[nrs]?)?", "monatl\\.", "par mois", "mensuel(?:le)?s?",
     "al mese", "mensile", "mỗi tháng", "hằng tháng", "hàng tháng", "/ ?tháng"]],
   ["year", ["per year", "a year", "each year", "every year", "per annum", "p\\.a\\.", "annual", "annually", "yearly", "/ ?year", "/ ?yr",
@@ -78,6 +78,37 @@ export function printedLinePeriod(text: string | null | undefined, amount?: numb
   const label = t.slice(from, at);
   const after = t.slice(end).split(/[,;:\n(]|\s[-–—]\s|\d/)[0].replace(/^\s*(?:\p{Sc}|[A-Z]{2,3}\$?)(?=[\s/]|$)/u, "");
   const found = new Set<LinePeriod>([...periodsIn(label), ...AFTER.filter(([, re]) => re.test(after)).map(([p]) => p)]);
+  if (found.size) return found.size === 1 ? [...found][0] : null;
+  return periodBesideFigure(t.slice(base, at), t.slice(end).split(/[\n\t|]/)[0]);
+}
+
+// Printed with a label, a colon, a bracket or "payable" between the figure and its period, in closed shapes only
+// ("Monthly benefit: S$3,500", "Monthly Benefit (S$) 3,500", "S$3,500 (per month)", "S$2,000, payable monthly", "S$200 for
+// each day of hospitalisation"). Any other words there leave the figure with no period, as before.
+const CODE = String.raw`(?:\p{Sc}|[A-Z]{1,3}\p{Sc}|[A-Z]{3}|RM|Rp\.?)`;
+const NO_LABEL_LEFT = new RegExp(String.raw`[\s\u00a0]*${CODE}?[\s\u00a0]*$`, "u");
+const EVERY: [LinePeriod, string][] = [
+  ["day", "(?:per|each|every|a)\\s+(?:day|night)|daily|nightly"], ["week", "(?:per|each|every|a)\\s+week|weekly"],
+  ["month", "(?:per|each|every|a)\\s+(?:month|mth)|monthly|p\\.m\\."], ["year", "(?:per|each|every|a)\\s+(?:policy\\s+)?year|per\\s+annum|yearly|annually|annual|p\\.a\\."],
+];
+// What a label's period is of: an income or a limit. "Annual Travel Plan: S$500,000" names a product, not a payment.
+const PAID_LABEL = EVERY.map(([p, w]) => [p, new RegExp(String.raw`(?:^|\s)(?:${w})\s+(?:[\p{L}&/-]+\s+){0,3}` + (p === "year" ? "(?:limits?|maximum|income)" : "(?:benefits?|income|cash|allowance|payouts?|pension|annuity|limits?|maximum)") + "$", "iu")] as const);
+const BRACKET_LABEL = EVERY.map(([p, w]) => [p, new RegExp(String.raw`\p{L}\s*\(\s*(?:${w})\s*\)$`, "iu")] as const);
+// Never a year after the figure: a sum "payable yearly" may be a premium's or an instalment's word.
+const PAID_AFTER = EVERY.filter(([p]) => p !== "year").map(([p, w]) => [p, new RegExp(String.raw`^\s*(?:\(\s*(?:payable\s+|paid\s+)?(?:${w})\s*\)|(?:,\s*)?(?:payable|paid)\s+(?:${w})(?=\s*(?:$|[.;]|(?:until|to|up\s+to)\s+age\s+\d)))`, "iu")] as const);
+const FOR_EACH_DAY = /^\s*for\s+(?:each|every)\s+(?:day|night)\b/iu;
+// A sum paid out in monthly parts is still a sum.
+const NAMES_THE_SUM = /\b(?:sum\s+(?:assured|insured)|lump\s+sum|instal?lments?)\b/iu;
+function periodBesideFigure(before: string, after: string): LinePeriod | null {
+  if (NAMES_THE_SUM.test(before + " " + after)) return null;
+  const found = new Set<LinePeriod>();
+  if (FOR_EACH_DAY.test(after)) found.add("day");
+  for (const [p, re] of PAID_AFTER) if (re.test(after)) found.add(p);
+  // The label with its own colon and a bracket holding only the currency taken off its end.
+  const row = before.split(/[\n;|]/).pop()!.replace(NO_LABEL_LEFT, "");
+  const label = row.replace(/\s*:$/u, "").replace(new RegExp(String.raw`\s*\(\s*${CODE}\s*\)$`, "u"), "").trim();
+  for (const [p, re] of PAID_LABEL) if (label !== before.trim() && re.test(label)) found.add(p);
+  for (const [p, re] of BRACKET_LABEL) if (re.test(label)) found.add(p);
   return found.size === 1 ? [...found][0] : null;
 }
 

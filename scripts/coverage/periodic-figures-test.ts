@@ -53,6 +53,28 @@ async function readerTests() {
   for (const [text, amount, want] of [["Hospital Cash S$150/day ICU S$300/day", 150, "day"], ["S$150/night", 150, "day"],
     ["RM100 sehari, maksimum RM10,000 setahun", 100, "day"], ["RM100 sehari, maksimum RM10,000 setahun", 10000, "year"]] as const)
     await test(`"${text}" (${amount}) prints ${want}`, () => assert.equal(printedLinePeriod(text, amount), want));
+  // A colon, a bracket or "payable" between the figure and its period (25 Dec): these incomes were hidden, or shown as a sum.
+  for (const [text, amount, want] of [
+    ["Monthly benefit: S$3,500", 3500, "month"], ["Monthly Benefit (S$)\t3,500", 3500, "month"], ["Monthly Benefit (S$): 3,500", 3500, "month"],
+    ["Benefit amount (per month): £2,400", 2400, "month"], ["Disability Income A$7,500 (per month)", 7500, "month"],
+    ["Disability Income Benefit S$3,500 payable monthly", 3500, "month"], ["Family Income Benefit S$2,000, payable monthly", 2000, "month"],
+    ["Income Benefit RM4,000 paid every month until age 65", 4000, "month"], ["Hospital Cash Benefit: S$200 (daily)", 200, "day"],
+    ["Hospital Cash Benefit S$200 for each day of hospitalisation", 200, "day"], ["Hospital Cash Benefit US$90 for every night in hospital", 90, "day"],
+    ["Daily hospital cash benefit: S$150, max 500 days", 150, "day"], ["Temporary Total Disablement S$200 / wk", 200, "week"],
+    ["Weekly income: NZ$600", 600, "week"], ["Annual limit: S$150,000", 150000, "year"], ["Annual benefit limit (S$): 150,000", 150000, "year"],
+  ] as const) await test(`"${text}" prints ${want} beside its figure`, () => assert.equal(printedLinePeriod(text, amount), want));
+  for (const [text, amount] of [
+    ["Annual Travel Plan: S$500,000", 500000], ["Daily Protect Plan: S$100,000", 100000], ["Sum assured S$500,000 payable monthly", 500000],
+    ["Death Benefit S$500,000 paid monthly over 10 years", 500000], ["Death S$500,000, payable yearly", 500000],
+    ["Death Benefit S$500,000 (reviewed annually)", 500000], ["Yearly Renewable Term: S$500,000", 500000], ["Monthly statement: Death Benefit S$200,000", 200000],
+    ["Death Benefit S$500,000 payable in monthly instalments", 500000], ["Annual Travel Accident Benefit: S$300,000", 300000],
+    ["Hospital cash S$3,000 for 30 days", 3000], ["Monthly income: 24 months; Death Benefit: S$100,000", 100000],
+  ] as const) await test(`"${text}" still has no period`, () => assert.equal(printedLinePeriod(text, amount), null));
+  await test("an income on a death cover is never shown as a sum, however its period is printed", () => {
+    for (const text of ["Family Income Benefit S$2,000, payable monthly", "Income to family on death S$2,000 (monthly)", "Family monthly income: S$2,000"])
+      assert.deepEqual(lineFigure("Death", 2000, text), { amount: null, period: null }, text);
+    assert.deepEqual(lineFigure("Death", 500000, "Death Benefit: S$500,000"), { amount: 500000, period: null });
+  });
   await test("a lump sum never shows a period; one paid per period shows no figure", () => {
     assert.deepEqual(lineFigure("Death", 500000, "Yearly Renewable Term Life Cover S$500,000"), { amount: 500000, period: null });
     assert.deepEqual(lineFigure("Death", 2000, "Death benefit S$2,000 per month"), { amount: null, period: null });
@@ -121,7 +143,7 @@ async function routeTests() {
   try {
     for (const account of [OLD, TABLE]) {
       const which = account === OLD ? "without the table" : "with the table";
-      const [tom, daniel, aiman, dewi, priya] = await household(account, ["Tom Bennett", "Daniel Nguyen", "Aiman Rahman", "Dewi Wijaya", "Priya Nair"]);
+      const [tom, daniel, aiman, dewi, priya, grace] = await household(account, ["Tom Bennett", "Daniel Nguyen", "Aiman Rahman", "Dewi Wijaya", "Priya Nair", "Grace Koh"]);
       await line(account, tom, { product: "Larkfield Income Protection", number: "LIP-1", category: "Disability Income", sum: 2400, currency: "GBP", text: "Monthly benefit £2,400" });
       await line(account, tom, { product: "Hawthorn Income Cover", number: "HIC-2", category: "Disability Income", sum: 1000, currency: "GBP", text: "Income benefit £1,000 per month" });
       await line(account, daniel, { product: "Banksia Income Protect", number: "BIP-1", category: "Disability Income", sum: 7500, currency: null, text: "Monthly benefit 7,500" });
@@ -131,6 +153,9 @@ async function routeTests() {
       await line(account, priya, { product: "Lighthouse MediPlan", number: "LM-2", category: "Hospitalisation", sum: 500000, currency: "SGD", text: "Annual limit S$500,000" });
       await line(account, priya, { product: "Harbour Life Plan", number: "HL-3", category: "Death", sum: 200000, currency: "SGD", text: "Sum assured S$200,000" });
       await line(account, priya, { product: "Lighthouse Term Plan", number: "LT-4", category: "Death", sum: 150000, currency: "SGD", text: "Sum assured S$150,000" });
+      await line(account, grace, { product: "Willow Income Plan", number: "WI-1", category: "Disability Income", sum: 3500, currency: "SGD", text: "Monthly benefit: S$3,500" });
+      await line(account, grace, { product: "Willow Family Plan", number: "WF-2", category: "Death", sum: 2000, currency: "SGD", text: "Family Income Benefit S$2,000, payable monthly" });
+      await line(account, grace, { product: "Willow Term Plan", number: "WT-3", category: "Death", sum: 300000, currency: "SGD", text: "Death Benefit: S$300,000" });
 
       await test(`${which}: one monthly income shows with "a month", never as a bare amount`, async () => {
         const t = tile(await home(account, daniel), "Disability Income");
@@ -172,6 +197,13 @@ async function routeTests() {
         assert.ok(!/3,000/.test([none.summary, ...none.details].join("\n")), none.summary);
         const death = await answerPortfolioQuestion(account, priya, "How much death cover do I have?");
         assert.match(death.summary, /350,000/); // lump sums in one currency still add up
+      });
+      await test(`${which}: an income printed with a colon shows "a month", and a family's monthly income is never added to a death sum`, async () => {
+        const b = await home(account, grace);
+        assert.match(tile(b, "Disability Income").displayAmount ?? "", /3,500.* a month$/);
+        assert.ok(!/302,?000/.test(JSON.stringify(tile(b, "Death"))), JSON.stringify(tile(b, "Death")));
+        assert.deepEqual((await detail(account, grace, "Disability Income")).map((r) => [Number(r.amount), r.period]), [[3500, "month"]]);
+        assert.deepEqual((await detail(account, grace, "Death")).map((r) => r.amount == null ? null : Number(r.amount)).sort(), [300000, null]);
       });
       await test(`${which}: lump sums still add up (control)`, async () => {
         const t = tile(await home(account, priya), "Death");
