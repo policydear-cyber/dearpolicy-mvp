@@ -23,7 +23,34 @@ async function pure() {
     assert.equal(one("Your contribution has not been paid. Please pay before your policy lapses on 5 Mar 2027.")?.lapsesOn, "5 Mar 2027");
     assert.equal(one("Your premium due on 01/11/2026 is overdue. The policy will lapse on 31/12/2026 if it stays unpaid.")?.lapsesOn, "31/12/2026");
   });
+  const LATE = "We did not receive your premium of RM145.00 due on 01/12/2026.";
+  for (const [text, on] of [[`${LATE}\nPlease pay by 31/12/2026 to keep your cover.\nIf we do not receive it, your policy will end on 31/12/2026.`, "31/12/2026"], [`${LATE}\nPlease pay S$145.00 by 31/12/2026 or your policy will lapse.`, "31/12/2026"], ["Your premium is overdue.\nYour policy will end on 31/12/2026 if you do not pay.", "31/12/2026"],
+    [`${LATE}\nUnless you pay, your cover will stop on 5 January 2027.`, "5 January 2027"], ["We haven't received your monthly premium.\nIf it is not received by 20/12/2026, your policy will be cancelled on 31/12/2026.", "31/12/2026"],
+    [`${LATE}\nIf payment is not made by 31/12/2026, your policy will end.`, "31/12/2026"], [`${LATE}\nIf the premium is still unpaid on 31/12/2026, your policy will end.`, "31/12/2026"], [`${LATE}\nPlease pay by 31/12/2026. Otherwise, your policy will lapse.`, "31/12/2026"], [`${LATE}\nIf you have already paid, please ignore this letter.\nIf we do not receive it, your policy will end on 31/12/2026.`, "31/12/2026"]] as const)
+    await test(`W3 (TE2 round 168) ${text.split("\n").pop()}`, () => assert.equal(one(text)?.lapsesOn, on));
   for (const [name, text] of [
+    ["a policy's ordinary end", "Your policy will end on 31/12/2026."],
+    ["an ordinary end after an unpaid premium", `${LATE}\nYour policy will end on 31/12/2026.`],
+    ["an end with no unpaid premium", "If you do not pay a premium in time, your policy will end on 31/12/2026."],
+    ["another paper not received", `${LATE}\nIf we do not receive your medical form, your policy will end on 31/12/2026.`],
+    ["one part of the cover", `${LATE}\nIf you do not pay, your dental cover will end on 31/12/2026.`],
+    ["paying is not the reason", `${LATE}\nIf you pay by 20/12/2026, your policy will end on 31/12/2027.`],
+    ["received, it runs on", `${LATE}\nIf we receive it by 20/12/2026, your policy will end on 31/12/2027 as planned.`],
+    ["already paid", `${LATE}\nIf you have paid, your policy will end on 31/12/2026 as shown in your schedule.`],
+    ["a claim", `${LATE}\nYour policy will end on 31/12/2026 if you made a claim.`],
+    ["part of the cover", `${LATE}\nIf you do not pay, your cover will end on 31/12/2026 for critical illness only.`],
+    ["another person", `${LATE}\nIf you do not pay, your policy will end on 31/12/2026 for your spouse.`],
+    ["it came in: We received it on 05/12/2026.", `${LATE}\nWe received it on 05/12/2026.\nIf you do not pay, your policy will end on 31/12/2026.`],
+    ["it came in: You have now paid.", `${LATE}\nYou have now paid.\nIf you do not pay, your policy will end on 31/12/2026.`],
+    ["it came in: Your payment has now reached us.", `${LATE}\nYour payment has now reached us.\nIf you do not pay, your policy will end on 31/12/2026.`],
+    ["it came in: We have since taken it from your card.", `${LATE}\nWe have since taken it from your card.\nIf you do not pay, your policy will end on 31/12/2026.`],
+    ["it came in: Your payment on 20/12/2026 cleared this.", `${LATE}\nYour payment on 20/12/2026 cleared this.\nIf you do not pay, your policy will end on 31/12/2026.`],
+    ["not the premium: We did not receive your payment details.", "We did not receive your payment details.\nIf you do not pay, your policy will end on 31/12/2026."],
+    ["not the premium: We did not receive your payment instructions form.", "We did not receive your payment instructions form.\nIf you do not pay, your policy will end on 31/12/2026."],
+    ["not the premium: We did not receive your premium discount form.", "We did not receive your premium discount form.\nIf you do not pay, your policy will end on 31/12/2026."],
+    ["not the premium: We did not receive any premium for your rider.", "We did not receive any premium for your rider.\nIf you do not pay, your policy will end on 31/12/2026."],
+    ["not the premium: Omar's premium is overdue.", "Omar's premium is overdue.\nIf you do not pay, your policy will end on 31/12/2026."],
+    ["paid after a late start", `${LATE}\nIf we do not receive it, your policy will end on 31/12/2026.\nYour premium has been received.`],
     ["no unpaid premium (a wording's rule)", "If a premium is not paid within the grace period of 60 days, the policy will lapse on the day after it ends."],
     ["paid after all", NOTICE + "\nThank you for your payment received on 20/11/2026."],
     ["already lapsed", "Your premium has not been received. Your policy lapsed on 31/12/2026."],
@@ -105,6 +132,12 @@ async function db() {
     const id = await notice(arj, "HL-DI-55210", text(future(7)));
     await test("D1 the reminder's lapse date shows for its person", async () => {
       const w = await page(arj); assert.equal(w.length, 1, JSON.stringify(w)); assert.equal(w[0].documentId, id); assert.equal(w[0].lapsesOn, future(7)); assert.equal(w[0].policyNumber, "HL-DI-55210");
+    });
+    await test("D1e (TE2 round 168) a letter with neither \"lapse\" nor \"grace\" shows on the page", async () => {
+      for (const [i, end] of ["If we do not receive it, your policy will end on DAY.", "If it is not received by DAY, your policy will be cancelled.", "Unless you pay, your cover will stop on DAY."].entries()) {
+        const who = await person(`Late ${i}`, "child"), doc = await notice(who, `ML-FL-338${i}`, `Payment Reminder\nPolicy Number: ML-FL-338${i}\nWe did not receive your premium of RM145.00 due on 01/12/2026.\n${end.replace("DAY", future(9))}`);
+        assert.deepEqual((await page(who)).map((w) => [w.documentId, w.lapsesOn]), [[doc, future(9)]], end);
+      }
     });
     const dan = await person("Dan Rao", "self");
     const own = randomUUID();

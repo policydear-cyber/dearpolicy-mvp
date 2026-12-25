@@ -664,6 +664,85 @@ const isQuoteTitle = (line: string) => {
 const SAYS_QUOTE = /\bthis\s+(?:document\s+)?is\s+(?:only\s+)?an?\s+(?:insurance\s+|premium\s+)?(?:quotation|quote|proposal)\s*(?:,|and|only[,.]?(?:\s+it\s+is)?|[-\u2013\u2014])\s*(?:is\s+)?not\s+an?\s+(?:insurance\s+)?(?:policy|contract)\b|\bthis\s+(?:quotation|quote|proposal)\s+is\s+not\s+an?\s+(?:insurance\s+)?(?:policy|contract)\b/i;
 const NOT_A_QUOTE = ["personal_schedule", "certificate", "endorsement", "premium_receipt", "renewal_statement", "annual_statement", "policy_wording", "claim_form"] as const;
 
+/** A title, or a stamp beside it, saying the paper no longer counts. */
+const NOT_IN_FORCE = /\b(?:void(?:ed)?|expired|lapsed|supersed\w*|replaced|withdrawn|terminated|invalid|not\s+valid|no\s+longer)\b/i;
+/** Column headings that measure one plan's benefit; any other heading beside another ("Silver   Gold", "Plan A   Plan B",
+ * "Employee   Spouse") sets plans or people side by side. */
+const MEASURE_COLUMN = /^(?:(?:maximum|annual|overall|total|your|the|max\.?|policy|benefit|basic)\s+)*(?:sums?\s+(?:insured|assured)|limits?|amounts?|benefits?|cover(?:age)?|premiums?|deductibles?|excess|co-?(?:insurance|payment|pay)|payable|currency|maximum|conditions?|remarks?|notes?|basis|frequency|terms?|expiry(?:\s+(?:date|age))?|start\s+date|end\s+date|waiting\s+period|section|code)(?:\s*\([^)]*\)|\s+(?:per|payable|limit|amount|insured|of|each|a|in)\b.*)?$/i;
+/** Whether a benefit row carries two figures with no heading that says they are one plan's own measures. */
+function plansSideBySide(fullText: string): boolean {
+  const rows = fullText.split("\n").map((l) => l.split(/\t+|\s{2,}|\s*\|\s*/).map((c) => c.trim()).filter(Boolean));
+  const figure = (c: string) => /\d/.test(c) && /^(?:up\s+to\s+)?(?:[A-Z]{0,3}\s?[$\u20ac\u00a3]|[A-Z]{2,3}\s?)?\d[\d,.]*(?:\s*(?:k|m|million|per\s.*|a\s.*|\/.*))?$/i.test(c) && !/\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}/.test(c);
+  let measures = false;
+  for (const cells of rows) {
+    if (/^(?:benefits?|cover(?:age)?|section|item|description)\b/i.test(cells[0] ?? "") && !cells.some(figure) && cells.slice(1).filter((c) => !MEASURE_COLUMN.test(c)).length > 1) return true;
+    if (cells.length > 2 && !cells.some(figure)) measures = cells.slice(1).every((c) => MEASURE_COLUMN.test(c));
+    else if (cells.length > 2 && cells.slice(1).filter(figure).length > 1 && !measures) return true;
+  }
+  return false;
+}
+/** The same table under other names, in columns or one under the other: "Basic | Classic | Premier", "Plan 100 ... Plan 200",
+ * "Plan | A | B | C", "Class 1" over "Class 2" (Critic, PR 1511). */
+const TIER = /\b(?:basic|classic|standard|premier|bronze|silver|gold|platinum|diamond|deluxe|superior|executive|elite|essential|enhanced|prestige|advance[d]?|comprehensive|economy|supreme)\b/gi;
+function severalPlans(text: string): boolean {
+  if (/^\W*(?:plans?|options?|class(?:es)?|tiers?|categor(?:y|ies)|levels?)\b\W*(?:[ \t|]+(?:[A-Z]|\d{1,4}|I{1,3})\b){2,}\W*$/im.test(text)) return true;
+  if (text.split("\n").some((line) => new Set((line.match(TIER) ?? []).map((w) => w.toLowerCase())).size > 1)) return true;
+  const named = new Map<string, Set<string>>();
+  for (const m of text.matchAll(/\b(plan|option|class|tier|category|level)[ \t]+([A-Z]|\d{1,4}|I{1,3})\b/gi)) named.set(m[1].toLowerCase(), (named.get(m[1].toLowerCase()) ?? new Set()).add(m[2].toLowerCase()));
+  return [...named.values()].some((ids) => ids.size > 1);
+}
+/** A policy an employer or another body holds, by its name or its policyholder. */
+const HELD_BY_A_GROUP = /\b(?:group|master)\s+(?:policy|insurance|scheme|plan|cover|term|life|hospital\w*|personal|medical|health|travel|critical|dental|outpatient|benefits?)\b|\b(?:employers?|employees?|sponsor)\b|\bpolicy\s*(?:holder|owner)\b[^\n]*\b(?:ltd|limited|llp|llc|inc|bhd|berhad|plc|corporation|company|association|union|society|school|university)\b/i;
+function ownSchedule(pages: Page[], fullText: string, insuredNames: string[]): boolean {
+  // The table's own heading ("Benefit | Annual limit | Premium") may stand among the first lines; it is no title.
+  const title = titleLinesOf(pages).filter((l) => !/^(?:benefits?|cover(?:age)?|section|item|description)\b.*\b(?:limits?|sums?\s+(?:insured|assured)|amounts?|premiums?)\b/i.test(l));
+  if (!title.some((l) => /\b(?:schedule|table)\s+of\s+benefits\b|\bbenefits?\s+(?:schedule|table)\b/i.test(l))) return false;
+  if (title.some((l) => SWAP_NEVER.test(l) || SWAP_NEVER_HEADING.test(l) || NOT_IN_FORCE.test(l) || /\b(?:guide|booklet|highlights|brochure|handbook|annual|yearly|employees?|staff|group|master|members?)\b/i.test(l))) return false;
+  if (HELD_BY_A_GROUP.test(fullText) || /\b(?:specimen|sample)\b/i.test(fullText) || plansSideBySide(fullText) || severalPlans(fullText) || SAYS_QUOTE.test(fullText) || toldNoCover(fullText)) return false;
+  return fullText.split("\n").some((line) => { const label = /\b(?:insured\s+person|life\s+(?:assured|insured)|name\s+of\s+(?:the\s+)?insured|insured(?:\s+(?:child|spouse|life|member|name))?)\b/i.exec(line);
+    return !!label && insuredNames.some((name) => looksLikeName(name) && namePrinted(line.slice(label.index), name)); });
+}
+
+/** Other titles the same kinds of paper carry. The reader named the kind right and lost it because the title was not one of
+ * the few words above: a "Policy Booklet", a "Member Handbook", a "Fact Sheet" were kept as no kind at all, and a "Cover
+ * Note" or "Evidence of Cover" lost its cover with the kind. Read on a short title line only, never in a sentence, and only
+ * to keep the kind the reader chose. */
+const TITLE_NOUN = String.raw`(?:insurance|assurance|takaful|cover(?:age)?|membership|scheme|plan|policy)`;
+const OTHER_TITLES: Partial<Record<NonNullable<PolicyExtraction["documentRole"]>, RegExp>> = {
+  policy_wording: new RegExp(String.raw`\bpolicy\s+(?:document|booklet|book|terms|jacket|contract|rules)\b|\b(?:cover|membership)\s+booklet\b|\b(?:terms|conditions|contract)\s+of\s+${TITLE_NOUN}\b|\bterms\s*(?:&|and)\s*conditions\b|\b(?:general|standard|membership|scheme)\s+(?:terms|rules)\b|\bproduct\s+disclosure\s+statement\b|\bmaster\s+policy\b|^(?:[\p{L}&'\u2019-]+\s+){0,5}(?:insurance|assurance|takaful)\s+policy$`, "iu"),
+  benefit_guide: new RegExp(String.raw`\b(?:member|membership|employee|staff|benefits?|insurance|plan|scheme|cover)(?:s|['\u2019]s?|s['\u2019])?\s+(?:handbook|guide|guidebook|booklet)\b|\bguide\s+to\s+(?:your\s+)?(?:[\p{L}-]+\s+){0,3}${TITLE_NOUN}\b|\b(?:enrol?l?ment|open\s+enrol?l?ment)\s+guide\b|\b(?:insurance|cover|benefits)\s+explained\b|\b(?:table|schedule)\s+of\s+cover(?:age)?\b|\b(?:coverage|cover|plan|benefits?)\s+(?:table|comparison)\b`, "iu"),
+  product_summary: new RegExp(String.raw`\b(?:product|policy|plan|cover(?:age)?|insurance)\s+(?:summary|overview|highlights?(?:\s+sheet)?)\b|\b(?:summary|outline|overview)\s+of\s+(?:your\s+)?${TITLE_NOUN}\b|\bfact\s*sheet\b|\bkey\s+features\b`, "iu"),
+  brochure: /\bflyer\b|\bproduct\s+guide\b/i,
+  claim_form: /\bclaims?\s+(?:notification\s+)?form\b|\bnotification\s+of\s+(?:a\s+)?claim\b/i,
+  // ("Confirmation of Cover" is the schedule: swapHeadingSays below.)
+  certificate: new RegExp(String.raw`\bcover\s+note\b|\b(?:evidence|proof|statement|confirmation(?!\s+of\s+cover)|letter)\s+of\s+(?:[\p{L}-]+\s+){0,2}?(?:insurance|cover(?:age)?|takaful|membership)\b|\b(?:insurance|cover(?:age)?|membership)\s+confirmation\b|\b(?:member|membership)\s+(?:id\s+)?card\b`, "iu"),
+};
+/** A title that says the cover has ended, was refused or is only listed or enclosed: on any title line with no figure. */
+const COVER_NOT_GIVEN = /\b(?:expired|void(?:ed)?|lapsed?|den(?:ial|ied)|refus(?:al|ed)|reject(?:ion|ed)|terminat(?:ion|ed)|withdraw(?:n|al)|revoked|suspen(?:sion|ded)|end\s+of\s+cover|no\s+cover|enclos(?:ed|ures?)|attach(?:ed|ments?)|reports?|agreement)\b|^see\s/i;
+/** A letter under a plain title ("Letter of Cover") that tells the person they have no cover, or none any more: "We are unable
+ * to offer you cover.", "Your cover ended on 30/11/2026.", "Your cover will start once we receive your premium." (Test
+ * engineer, PR 1511). A whole sentence about this person; one with a condition is a general term ("Your cover ends if you
+ * stop paying", "We will tell you when your cover has ended"). */
+const TOLD_NO_COVER = [
+  // Cover, and all of it: never "We cannot give you advice" or "We cannot cover you for dental care".
+  /\b(?:unable|cannot|can\s?not|can['\u2019]t|not\s+able|regret|sorry)\b.*\b(?:(?:offer|provide|give)\s+(?:to\s+)?you\s+(?:with\s+)?(?:any\s+|this\s+|the\s+)?(?:[\p{L}-]+\s+)?(?:cover(?:age)?|insurance|(?:a\s+)?policy)|(?:insure|cover)\s+you|offer\s+(?:any\s+)?(?:cover(?:age)?|insurance)\s+to\s+you)\b(?!\s+(?:for|against|outside|in|while|during|on|abroad|over)\b)/iu,
+  /\b(?:declined|rejected|refused|turned\s+down)\s+your\s+(?:application|proposal|request)\b|\byour\s+(?:application|proposal)\b.*\b(?:declined|rejected|refused|unsuccessful|not\s+(?:been\s+)?accepted)\b/i,
+  // Never the one before it ("Your previous policy expired on 30/11/2026", "Replaces the policy expired on ...").
+  /(?<!\b(?:replac\w*|supersed\w*|renew\w*|than|of|from)\s)\b(?:your|this|the)\s+(?!(?:[\p{L}-]+\s+)?(?:previous|prior|old|earlier|last|former|expiring|other|existing)\s)(?:(?!replac|supersed|renew)[\p{L}-]+\s+){0,2}?(?:cover(?:age)?|policy|insurance|membership)\s+(?:(?:(?:number|no\.?)\s*)?(?=[\w/-]*\d)[\w/-]+\s+)?(?:has\s+(?:now\s+)?|had\s+)?(?:(?:was|been|is\s+now)\s+)?(?:ended|lapsed|expired|ceased|cancelled|canceled|terminated)\b/iu,
+  /\byour\s+(?:cover(?:age)?|policy|insurance)\s+(?:(?=[\w/-]*\d)[\w/-]+\s+)?is\s+(?:cancell?ed|terminated)(?=\s*(?:[.!]|$)|\s+(?:from|on|with\s+effect)\b)/i,
+  /\b(?:is|are|was|were)\s+(?:no\s+longer|not\s+(?:currently|yet))\s+(?:covered|insured)\b(?!\s+(?:for|against|under\s+(?:your|the)\s+(?:previous|old|former))\b)/i,
+];
+/** Waiting for the household's money or the insurer's yes: never for a trip ("when you leave Singapore") or a waiting period. */
+const WAITS_FOR = /\byour\s+(?:[\p{L}-]+\s+){0,2}?(?:cover(?:age)?|policy|insurance)\s+will\s+(?:only\s+)?(?:start|begin|commence)\s+(?:only\s+)?(?:once|when|after|on\s+receipt|upon)\b[^.]*\b(?:premiums?|pay(?:ment|s)?|paid|receiv\w*|receipt|approv\w*|accept\w*|underwrit\w*|sign(?:ed)?|application|proposal)\b/iu;
+const CONDITIONAL = /\b(?:if|when|whenever|where|unless|until|once|should|(?<!\d[ \t]*)may(?![ \t]*\d)|might|would|will|shall|can\s+be|before|after|any|claims?)\b/i;
+const toldNoCover = (text: string) => text.replace(/[ \t]*\n(?=[ \t]*[a-z])/g, " ").split(/(?<=[.!?])\s+|\n/)
+  .some((line) => WAITS_FOR.test(line) || (!CONDITIONAL.test(line) && TOLD_NO_COVER.some((said) => said.test(line))));
+/** The title line itself is about something beside the cover ("Proof of Insurance Required", "Statement of Insurance Premiums"). */
+const ABOUT_COVER = /\b(?:required|proposed|pending|offers?|options?|exclusions?|premiums?|account|needs?|previous|former|conditional|reminder)\b/i;
+/** The short lines among the first six that can be the paper's title: a name, not a sentence and not a field with a value. */
+const titleLinesOf = (pages: Page[]) => linesWithoutContents(pages).slice(0, 6).map((l) => l.trim())
+  .filter((l) => l && l.split(/\s+/).length <= 9 && !SENTENCE_WORDS.test(l) && !/[.;!?]$|:\s*\S/.test(l));
+
 export function plausibleRole(role: PolicyExtraction["documentRole"], rawText: string, pages?: Page[], productNames: (string | null | undefined)[] = [], insuredNames: string[] = []): PolicyExtraction["documentRole"] {
   if (!role) return role;
   // Particulars and numbers are judged without a form's blank fields; the kind of document by its own words, as printed.
@@ -699,6 +778,10 @@ export function plausibleRole(role: PolicyExtraction["documentRole"], rawText: s
   const personSummary = PERSONAL_ROLES.has(role) && titled.has("benefit_guide") && summaryTitle
     && (particulars || (coverNumbered && (labelledInsured(fullText, insuredNames) || takafulNamed(fullText, insuredNames, false))));
   if (personSummary) titled.delete("benefit_guide");
+  // An individual policy's "Schedule of Benefits" is its schedule when it names its insured person beside the label ("Insured
+  // person: Ada Lim"), who the reader also found. Not a group or master policy's, nor one that sets several plans side by
+  // side: those amounts are no one person's.
+  if (role === "personal_schedule" && titled.has("benefit_guide") && particulars && ownSchedule(docPages, fullText, insuredNames)) titled.delete("benefit_guide");
   if (role === "personal_schedule") {
     if ([...titled].some((r) => r === "premium_receipt" || r === "renewal_statement" || r === "certificate" || r === "endorsement" || REFERENCE_ROLE_SET.has(r)) && !titled.has("personal_schedule")) return null;
     return role;
@@ -732,6 +815,12 @@ export function plausibleRole(role: PolicyExtraction["documentRole"], rawText: s
   // Only to keep a reading of one, and only when the title names no other kind: a schedule is never made a quotation by it.
   if (role === "policy_illustration" && !NOT_A_QUOTE.some((kind) => titled.has(kind))
     && (linesWithoutContents(docPages).slice(0, 6).some((line) => isQuoteTitle(line.trim())) || SAYS_QUOTE.test(fullText))) return role;
+  // "Policy Contract" may head a schedule or a wording; without one person's particulars (above) it is the wording.
+  const otherKinds = [...titled].filter((r) => r !== role && !(r === "personal_schedule" && role === "policy_wording" && !/\bschedule\b/i.test(titleLinesOf(docPages).join("\n"))));
+  // A personal kind never from a quotation, a request, a sample or a cancelled paper (the title's words; a cover note may well
+  // say how to claim or cancel further down).
+  if (!otherKinds.length && titleLinesOf(docPages).some((l) => OTHER_TITLES[role]?.test(l) && !(PERSONAL_ROLES.has(role) && ABOUT_COVER.test(l)))
+    && !(PERSONAL_ROLES.has(role) && (titleLinesOf(docPages).some((l) => SWAP_NEVER.test(l) || SWAP_NEVER_HEADING.test(l) || NOT_IN_FORCE.test(l) || (!/\d{2}/.test(l) && COVER_NOT_GIVEN.test(l))) || linesWithoutContents(docPages).slice(0, 6).some((l) => /^\W*(?:documents?|papers|items)\s+(?:enclosed|attached)\W*$/i.test(l)) || SAYS_QUOTE.test(fullText) || toldNoCover(fullText) || /\b(?:specimen|sample)\b/i.test(fullText)))) return role;
   if (titled.size) return titled.has(role) ? role : null;
   let text = fullText;
   for (const name of productNames) if (name && name.trim().length >= 4) text = text.split(new RegExp(name.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi")).join(" ");

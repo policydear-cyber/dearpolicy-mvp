@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
-import { premiumLetterOf } from "@/lib/policies/premium-letter";
+import { premiumLetterOf, premiumPauseOf, premiumWaiverOf } from "@/lib/policies/premium-letter";
 
 for (const k of Object.keys(process.env)) if (/API_KEY|ANTHROPIC|OPENAI/i.test(k)) delete process.env[k];
 globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
@@ -26,6 +26,22 @@ async function main() {
   for (const body of ["If you accept this offer, from 01/02/2027 your premium will be S$98.00 per month.", "From 01/02/2027 your rider premium will be S$12.00 per month.", "Your premium of S$98.00 is due on 01/02/2027.", "Your premium of S$98.00 was received on 01/02/2027.",
     SAID + "\nFrom 01/02/2028 your premium will be S$120.00 per month.", SAID + "\nIf you upgrade, your premium will be S$150.00 per month.", "Your premium will not increase in 2027.\n" + SAID, "Premiums will be reviewed from 01/02/2027.", "From 01/02/2027 your premium will increase by S$98.00 per month.", SAID + "\nThe new premium applies only when you renew the policy.", SAID + "\nThis applies only to policyholders aged 65 and above.", SAID + "\nYou may keep your current premium by reducing your cover.", SAID + "\nIf you pay by credit card, your premium will be S$102.00 per month.", SAID + "\nThe change is subject to your acceptance.", SAID + "\nPlease reply by 10/01/2027 to accept the new premium.", SAID + "\nThis is a draft.", SAID + "\nWe have decided not to go ahead with this increase.", "Your son's premium will be S$98.00 per month from 01/02/2027."])
     await test("says nothing: " + body, () => assert.equal(of(body), null));
+  const WAIVED = "We have waived your premiums from 01/09/2026 after your claim.";
+  for (const body of [WAIVED + " You do not need to pay any more premiums while the waiver lasts.", WAIVED + "\nIf you recover, premiums of S$96.00 a month start again.", "Your premiums have been waived from 1 September 2026.", "All your future premiums are waived with effect from 01/09/2026 following your critical illness claim."])
+    await test("waived: " + body, () => assert.ok(premiumWaiverOf([{ page: 1, text: HEAD + body }])));
+  for (const body of ["If you are disabled, we will waive your premiums from 01/09/2026.", "Your premiums have not been waived from 01/09/2026.", "We have waived the late fee from 01/09/2026.", "Your rider premiums are waived from 01/09/2026.", "Your premiums will be waived from 01/09/2026 if your claim is approved.", WAIVED + "\nOur letter was sent in error.", "Your premiums have been waived."])
+    await test("no waiver: " + body, () => assert.equal(premiumWaiverOf([{ page: 1, text: HEAD + body }]), null));
+  const terms = (body: string, of = premiumPauseOf) => of([{ page: 1, text: `${HEAD}Policy number: KW-1\n${body}\nYours sincerely\nClaims Department` }])?.sentence;
+  const PAUSE1 = "Your premiums are paused from 01/11/2026 to 30/04/2027.";
+  for (const more of ["You will not be covered during this time.", "Your cover is also suspended during this time.", "You must repay the missed premiums by 31/05/2027.", "The pause will end early if you claim.", "Note: you will have no cover until then.", "This applies to the hospital rider only.", "We will collect S$20.00 a month instead.", "Your plan stops until then.", "This covers the critical illness rider only.", "This stops when you return to work.", "You must tell us when you return to work."])
+    await test("quoted with the pause: " + more, () => { assert.equal(terms(`${PAUSE1}\n${more}`), `${PAUSE1} ${more}`); assert.equal(terms(`${WAIVED} ${more}`, premiumWaiverOf), `${WAIVED} ${more}`); });
+  await test("a pause sent in error is not quoted", () => assert.equal(terms(`${PAUSE1}\nThis letter was sent in error.`), undefined));
+  await test("a courtesy and the sign-off are not quoted; a longer letter is not quoted at all", () => { assert.equal(terms(`${PAUSE1}\nThank you for being with us.`), PAUSE1); assert.equal(terms([PAUSE1, ..."abcde"].join("\nWe say more here ") + "."), undefined); });
+  const PAUSE = "As you asked, your premiums are paused from 01/11/2026 to 30/04/2027.";
+  for (const body of [PAUSE + "\nYour cover continues during this time.\nYour next premium of S$52.00 is due on 01/05/2027.", "Your premium holiday runs from 1 November 2026 until 30 April 2027.", "We have approved your premium holiday from 01/11/2026 to 30/04/2027."])
+    await test(body, () => { assert.ok(premiumPauseOf([{ page: 1, text: HEAD + body }])); assert.equal(of(body), null); });
+  for (const body of ["You may ask for your premiums to be paused from 01/11/2026 to 30/04/2027.", "If you agree, your premiums will be paused from 01/11/2026 to 30/04/2027.", "Your rider premiums are paused from 01/11/2026 to 30/04/2027.", "Your cover is paused from 01/11/2026 to 30/04/2027.", "Your premiums are paused from 01/11/2026.", "Your premiums are not paused from 01/11/2026 to 30/04/2027."])
+    await test("no pause: " + body, () => assert.equal(premiumPauseOf([{ page: 1, text: HEAD + body }]), null));
   await test("a rider's letter or a quotation says nothing", () => { for (const title of ["Hospital Cash Rider", "Quotation"]) assert.equal(premiumLetterOf([{ page: 1, text: `Example Life Co\n${title}\nDate: 16/12/2026\n${SAID}` }]), null); });
 
   const url = process.env.DATABASE_URL ?? "";
@@ -76,6 +92,22 @@ async function main() {
       assert.match((await page([later("Your new premium from 01/02/2027 is S$90.00 per month instead."), letter]))[0].items[0].premiumLetter ?? "", /S\$90\.00/);
     });
     await test("a row that already has the new figure is not told it again", async () => { const [noor] = await page([letter], [{ amount: 98, product: "Heron Other", number: "HL-OT-7000" }]); assert.deepEqual(noor.items.map((i) => !!i.premiumLetter), noor.items.map((i) => i.amount === 84)); });
+    const dated = (body: string, on: string) => ({ text: HEAD.replace("16/12/2026", on) + body }), said = async (l: { text: string }[]) => { const [noor] = await page(l); assert.equal(noor.monthly, 84); return noor.items[0].premiumLetter; };
+    await test("a waiver is quoted until a later letter speaks of the premium", async () => {
+      assert.equal(await said([dated(WAIVED, "15/10/2026")]), `The insurer’s letter of 15 Oct 2026 says: “${WAIVED}”`);
+      assert.equal(await said([dated(WAIVED, "15/10/2026"), dated("Your premiums will start again on 01/01/2027.", "20/12/2026")]), undefined);
+      for (const later of ["The waiver has ended.", "Your claim has been declined, so the waiver no longer applies.", "We will collect S$75.00 a month again from 01/12/2026.", "Please start paying again from 01/12/2026."]) assert.equal(await said([dated(WAIVED, "15/10/2026"), dated(later, "20/12/2026")]), undefined, later);
+      assert.ok(await said([dated(WAIVED, "15/10/2026"), dated("We have moved to a new office.", "20/12/2026")]));
+    });
+    await test("a pause in premiums is quoted until it ends, beside a new premium; a later letter ends it", async () => {
+      const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10).split("-").reverse().join("/");
+      const pause = (from: number, to: number) => `As you asked, your premiums are paused from ${day(from)} to ${day(to)}.`;
+      assert.equal(await said([dated(pause(-30, 150), "15/10/2026")]), `The insurer’s letter of 15 Oct 2026 says: “${pause(-30, 150)}”`);
+      assert.equal(await said([dated(pause(-90, -2), "15/09/2026")]), undefined);
+      const both = await said([dated(pause(-30, 150), "15/10/2026"), letter]); assert.ok(both?.includes(pause(-30, 150)) && both.includes(LINE), both);
+      assert.equal(await said([dated(pause(-30, 150), "15/10/2026"), dated("You have asked us to start your premiums again.", "20/12/2026")]), undefined);
+      for (const later of ["Your payment holiday has ended early.", "Your premium for January has been received and your payments have started again."]) assert.equal(await said([dated(pause(-30, 150), "15/10/2026"), dated(later, "20/12/2026")]), undefined, later);
+    });
     await test("a letter that prints another insured says nothing", async () => {
       assert.equal((await page([{ text: HEAD + "Insured person: Omar Aziz\n" + SAID }]))[0].items[0].premiumLetter, undefined);
       for (const row of ["Insured person: Omar Noor Aziz", "Name of insured person: Omar Aziz", "Insured person:\nOmar Aziz", "Life Assured's Name: Omar Aziz"]) assert.equal((await page([{ text: HEAD + row + "\n" + SAID }]))[0].items[0].premiumLetter, undefined, row);

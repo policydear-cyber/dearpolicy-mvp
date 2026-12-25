@@ -254,7 +254,7 @@ export default function AppShell({ children, signedIn = true }: { children: Reac
         </div>
         {/* Household pages only; Account settings has its own currency section. */}
         {/* Not on the join page: an invited person is about to join a household whose owner chose its currency. */}
-        {householdPage && pathname !== "/household" && pathname !== "/invite" && <HouseholdCurrencyPrompt key={pathname} />}
+        {householdPage && pathname !== "/household" && pathname !== "/invite" && pathname !== "/update-password" && <HouseholdCurrencyPrompt key={pathname} />}
         {!signedOutPage && <SignedOutNotice path={pathname} />}
         {!signedOutPage && stillSignedIn && (
           <div className="alert error signed-out-notice" role="alert" data-testid="still-signed-in-notice">

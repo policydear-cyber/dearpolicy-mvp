@@ -86,7 +86,9 @@ jobs:
           # Warm up next dev's on-demand compilation so the first test is not a compile timeout.
           # The two export [id] routes are included: a first request that arrives while next dev is still compiling the
           # download route got a framework 404 right after the status route said "ready" (#673, journey step 20).
-          for p in / /chat /family /policies /household /claims /reviewer /api/family /api/policies /api/household /api/household/members /api/household/invitations /api/household/export /api/household/export/00000000-0000-4000-8000-000000000000 /api/household/export/00000000-0000-4000-8000-000000000000/download /api/claims /api/chat/history; do
+          # The routes the journeys save through are too: "Record decision" got the same framework 404 on its first request
+          # (#1486, #1402). A GET is enough; a POST-only route is compiled and answers 405.
+          for p in / /chat /family /policies /household /claims /reviewer /api/family /api/policies /api/household /api/household/members /api/household/invitations /api/household/export /api/household/export/00000000-0000-4000-8000-000000000000 /api/household/export/00000000-0000-4000-8000-000000000000/download /api/claims /api/chat/history /api/chat/history/00000000-0000-4000-8000-000000000000 /api/policies/link-person /api/policies/00000000-0000-4000-8000-000000000000 /api/policies/upload/start /api/policies/upload/part /api/policies/upload/finalize /api/claims/00000000-0000-4000-8000-000000000000 /api/claims/00000000-0000-4000-8000-000000000000/indicative /api/claims/evidence /api/claims/evidence/upload /api/claims/evidence/00000000-0000-4000-8000-000000000000/ci-match /api/reviewer/assignments /api/reviewer/assignments/00000000-0000-4000-8000-000000000000 /reviewer/assignments/00000000-0000-4000-8000-000000000000; do
             curl -s -o /dev/null --max-time 180 "http://localhost:3000$p" || true
             curl -s -o /dev/null --max-time 180 "http://localhost:3001$p" || true
           done

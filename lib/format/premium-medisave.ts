@@ -49,11 +49,13 @@ export function blockMoney(p: BlockPremiums): BlockMoney {
 
 /** Payment records lists amounts one under another, so the amounts in one currency share a style ("S$1,450.00" over
  * "S$120.83", never "S$1,450" over "S$120.83"); a different currency keeps its own (Critic on #1321). Returns each
- * record's shown amount by id. */
-export function recordAmountsShown(records: { id: string; amount: number | string; currency: string | null | undefined }[]): Map<string, string> {
+ * record's shown amount by id. Where a person's block above shows that currency with cents, so do the records: one premium
+ * never reads "S$41.00/mo" there and "S$41" here (TE2 round 168 #5). */
+export function recordAmountsShown(records: { id: string; amount: number | string; currency: string | null | undefined }[], blocks: readonly BlockPremiums[] = []): Map<string, string> {
   const byCurrency = new Map<string, number[]>();
   for (const r of records) byCurrency.set(r.currency ?? "", [...(byCurrency.get(r.currency ?? "") ?? []), Number(r.amount)]);
-  return new Map(records.map((r) => [r.id, oneStyle(byCurrency.get(r.currency ?? "")!, r.currency)(Number(r.amount))]));
+  const above = blocks.map((b) => blockMoney(b)), cents = (c: string | null | undefined) => above.some((money) => /\.\d{2}(?=\D*$)/.test(money(c)(1000)));
+  return new Map(records.map((r) => [r.id, oneStyle([...byCurrency.get(r.currency ?? "")!, ...(cents(r.currency) ? [0.5] : [])], r.currency)(Number(r.amount))]));
 }
 
 /** Premiums: the part of a counted premium paid from MediSave, said under its row, so a household budgeting from the page

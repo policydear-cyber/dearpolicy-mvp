@@ -312,12 +312,52 @@ function eraYear(era: string, n: string): number | null {
   const y = /^(?:元|gannen)$/i.test(n) ? 1 : Number(n);
   return e && Number.isInteger(y) && y >= 1 && y <= e[2] ? e[1] + y : null;
 }
+/** The other ways an English paper writes a date: "01-Mar-2026", "01/MAR/2026", "1ST MARCH 2026", "1 Sept. 2026", "1st day of
+ * March 2026", "01MAR2026", "2026-Mar-01", "Mar-01-2026", "01 / 03 / 2026", and with a two-digit year "01-Mar-26", "1 Mar '26",
+ * "01/03/26". None was seen as a date, so a start or end read right from such a paper was thrown away as "not printed".
+ * The month must be a month's name, never a word that begins like one. Digits alone ("01032026") and "01-03-26" stay unread:
+ * they are as often a reference number. */
+const MONTH_NAME = String.raw`(?:[Jj]an(?:uary)?|JAN(?:UARY)?|[Ff]eb(?:ruary)?|FEB(?:RUARY)?|[Mm]ar(?:ch)?|MAR(?:CH)?|[Aa]pr(?:il)?|APR(?:IL)?|[Mm]ay|MAY|[Jj]une?|JUNE?|[Jj]uly?|JULY?|[Aa]ug(?:ust)?|AUG(?:UST)?|[Ss]ept?(?:ember)?|SEPT?(?:EMBER)?|[Oo]ct(?:ober)?|OCT(?:OBER)?|[Nn]ov(?:ember)?|NOV(?:EMBER)?|[Dd]ec(?:ember)?|DEC(?:EMBER)?)`;
+const ORDINAL = "(?:st|nd|rd|th|ST|ND|RD|TH)?";
+/** Not inside a longer number or word; a date may follow the year of the one before it ("01/Mar/2026-28/Feb/2027"). */
+const DATE_STARTS = String.raw`(?<![A-Za-z\d]|(?<!\d{3})\d[-./])`;
+const DATE_STOPS = String.raw`(?![A-Za-z\d]|[./]\d|-\d(?!\d?[-/. ]))`;
+/** After a two-digit year: never the day of another date ("1 Mar 31 Mar 2026"), nor an amount or a count of something. */
+const SHORT_YEAR_STOPS = String.raw`(?![A-Za-z\d%]|[-./,:]\d| ?(?:st|nd|rd|th)\b|[-/. ]{1,3}${MONTH_NAME}\b| (?:days?|weeks?|months?|years?|visits?|times)\b)`;
+const OTHER_DATE_TEXT = [
+  // Day, month's name, four-digit year.
+  String.raw`${DATE_STARTS}\d{1,2}${ORDINAL}(?:\s?[-/.]\s?|\s+(?:day\s+)?of\s+|\s*)${MONTH_NAME}(?:\.?,?\s+|\s?[-/.]\s?|)\d{4}${DATE_STOPS}`,
+  // Year first or month first, joined by dashes or slashes.
+  String.raw`${DATE_STARTS}\d{4}[-/. ]${MONTH_NAME}[-/. ]\d{1,2}${DATE_STOPS}`,
+  String.raw`${DATE_STARTS}${MONTH_NAME}(?:[-/.]|\. )\d{1,2}${ORDINAL}(?:[-/.]|,? )\d{4}${DATE_STOPS}`,
+  // Numbers with a space on both sides of the mark.
+  String.raw`${DATE_STARTS}\d{1,2} [/.-] \d{1,2} [/.-] \d{4}${DATE_STOPS}`,
+  // A two-digit year.
+  String.raw`${DATE_STARTS}\d{1,2}${ORDINAL}[-/.]${MONTH_NAME}[-/.]\d{2}${SHORT_YEAR_STOPS}`,
+  String.raw`${DATE_STARTS}\d{1,2}${ORDINAL} (?!may)${MONTH_NAME} ['’]?\d{2}${SHORT_YEAR_STOPS}`,
+  String.raw`(?<![\w$£€.,/-])\d{1,2}/\d{1,2}/\d{2}${SHORT_YEAR_STOPS}`,
+].join("|");
+/** A two-digit year: 00 to 39 is this century and 60 to 99 the last. In between a birth and a maturity look the same. */
+const shortYear = (yy: number) => (yy < 40 ? 2000 + yy : yy >= 60 ? 1900 + yy : null);
+/** One date written one of those ways: undefined when `raw` is not one, null when it is one but no real date. */
+function parseOtherDate(raw: string): string | null | undefined {
+  if (!new RegExp(`^(?:${OTHER_DATE_TEXT})$`).test(raw)) return undefined;
+  const parts = raw.toLowerCase().match(/\d+|[a-z]+/g)!.filter((p) => !/^(?:st|nd|rd|th|day|of)$/.test(p));
+  const named = parts.findIndex((p) => /^[a-z]/.test(p));
+  const month = named < 0 ? +parts[1] : MONTHS.findIndex((x) => x.startsWith(parts[named].slice(0, 3))) + 1;
+  const rest = named < 0 ? [parts[0], parts[2]] : parts.filter((_, i) => i !== named);
+  const [day, year] = rest[0].length === 4 ? [rest[1], rest[0]] : rest;
+  const y = year.length === 4 ? +year : shortYear(+year);
+  return y == null ? null : isoFrom(y, month, +day);
+}
 /** Parses one printed date: 2025-01-31, 31/01/2025 (day first, as printed in
  * Singapore), 31 January 2025, 31 Jan 2025, January 31, 2025, and a date in a named era ("1 May Reiwa 15", "令和15年5月1日",
  * "ROC 112/05/01"). */
 export function parsePrintedDate(raw: string): string | null {
   const era = parseEraDate(raw.trim());
   if (era !== undefined) return era;
+  const other = parseOtherDate(raw.trim());
+  if (other !== undefined) return other;
   const s = raw.trim().toLowerCase().replace(/,/g, " ").replace(/\s+/g, " ");
   let m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s);
   if (m) return isoFrom(+m[1], +m[2], +m[3]);
@@ -349,7 +389,7 @@ function parseEraDate(raw: string): string | null | undefined {
   return undefined;
 }
 const ERA_DATE_TEXT = String.raw`\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9},?\s+${ERA_LATIN}\s+(?:\d{1,3}|[Gg]annen)\b|[A-Za-z]{3,9}\s+\d{1,2}(?:st|nd|rd|th)?,?\s+${ERA_LATIN}\s+(?:\d{1,3}|[Gg]annen)\b|${ERA_HAN}\s?(?:\d{1,3}|元)\s?年\s?\d{1,2}\s?月\s?\d{1,2}\s?日|(?:ROC|R\.O\.C\.)\s?\d{2,3}[/.-]\d{1,2}[/.-]\d{1,2}(?![/.-]?\d)`;
-const DATE_TEXT = String.raw`(${ERA_DATE_TEXT}|(?<![\d.,])\d{4}\.\s?\d{1,2}\.\s?\d{1,2}\.?(?![\d]|\.\d|-(?!\d{4}[./])\w)|(?<![\d/,])\d{4}\/\d{1,2}\/\d{1,2}(?![\d/]|-(?!\d{4}[./])\w)|\d{4}\s?[년年]\s?\d{1,2}\s?[월月]\s?\d{1,2}\s?[일日]|\d{4}-\d{1,2}-\d{1,2}|(?<!\d[./])\d{1,2}[/.-]\d{1,2}[/.-]\d{4}|\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9},?\s+\d{4}|[A-Za-z]{3,9}\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4})`;
+const DATE_TEXT = String.raw`(${ERA_DATE_TEXT}|(?<![\d.,])\d{4}\.\s?\d{1,2}\.\s?\d{1,2}\.?(?![\d]|\.\d|-(?!\d{4}[./])\w)|(?<![\d/,])\d{4}\/\d{1,2}\/\d{1,2}(?![\d/]|-(?!\d{4}[./])\w)|\d{4}\s?[년年]\s?\d{1,2}\s?[월月]\s?\d{1,2}\s?[일日]|\d{4}-\d{1,2}-\d{1,2}|(?<!\d[./])\d{1,2}[/.-]\d{1,2}[/.-]\d{4}|\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9},?\s+\d{4}|[A-Za-z]{3,9}\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}|${OTHER_DATE_TEXT})`;
 /** Every date printed in the text, as ISO dates. */
 export function printedDates(text: string): string[] {
   return [...String(text ?? "").matchAll(new RegExp(DATE_TEXT, "g"))].map((m) => parsePrintedDate(m[1])).filter((d): d is string => !!d);

@@ -38,7 +38,11 @@ const CANCELS = [
   String.raw`${CANCEL_LEAD}we\s+(?:have\s+)?(?:now\s+)?(?:cancell?ed|terminated)\s+(?:this|the|your)\s+${POLICY}(?<num>${NUMBER})${FROM_DAY("a")}(?:,?\s+${ASKED})?${FROM_DAY("b")}`,
   String.raw`${CANCEL_LEAD}(?:this|the|your)\s+${POLICY}(?<num>${NUMBER})\s+(?:was|has\s+(?:now\s+)?been|is\s+now)\s+(?:cancell?ed|terminated)${FROM_DAY("a")}(?:,?\s+${ASKED})?${FROM_DAY("b")}`,
   String.raw`(?:we\s+(?:(?:write|are\s+writing)\s+to\s+)?confirm|this\s+(?:letter\s+)?(?:confirms|is\s+to\s+confirm))\s+the\s+(?:cancellation|termination)\s+of\s+(?:this|the|your)\s+${POLICY}(?<num>${NUMBER})${FROM_DAY("a")}(?:,?\s+${ASKED})?${FROM_DAY("b")}`,
+  // "Your policy is cancelled from 30/11/2026.": said of now, so only with its day.
+  String.raw`${CANCEL_LEAD}(?:this|the|your)\s+${POLICY}(?<num>${NUMBER})\s+is\s+(?:cancell?ed|terminated)(?:,?\s+${ASKED})?,?\s+(?:on|from|as\s+of|with\s+effect\s+from|effective(?:\s+from)?)\s+(?<a>${DATE})(?:,?\s+${ASKED})?`,
 ].map((b) => new RegExp(`^(?:${b})\\s*[.!]?$`, "iu"));
+/** The day in a row of its own. It dates a cancellation the letter states; alone it ends nothing. */
+const CANCEL_ROW = new RegExp(String.raw`^(?:(?:effective\s+)?date\s+of\s+(?:cancellation|termination)|(?:cancellation|termination)\s+(?:effective\s+)?date|cancelled\s+(?:from|on|with\s+effect\s+from))\s*:\s*(${DATE})\s*\.?$`, "iu");
 /** Words no person's name holds: "Payee: Omar Aziz still covered" is more than a name. */
 const NAME_ONLY = String.raw`\b(?:still|cover\w*|insured|assured|until|till|from|is|are|was|were|remains?|stays?|not|only|and|continu\w*|in\s+force|active|reinstat\w*|revers\w*)\b`;
 /** Beside a cancellation or an end, what a letter of one says and nothing more. */
@@ -51,7 +55,7 @@ const AFTER_CANCEL = [
   String.raw`(?:any\s+)?claims?\s+for\s+(?:treatment|events?)\s+(?:received\s+|happening\s+)?(?:after|on\s+or\s+after)\s+(?:that|this)\s+date\s+(?:will|can)\s*not\s+be\s+(?:paid|accepted|covered|made)`,
   String.raw`(?:you\s+(?:can|may)\s+still\s+(?:claim|send\s+(?:us\s+)?claims)|claims?\s+(?:can|may)\s+still\s+be\s+(?:made|sent|submitted))\s+for\s+(?:treatment|events?)\s+(?:received\s+|that\s+happened\s+)?before\s+(?:that|this)\s+date`,
   String.raw`please\s+(?:destroy|return|cut\s+up)\s+your\s+(?:medical|insurance|membership|health|policy)\s+cards?`, String.raw`you\s+are\s+no\s+longer\s+(?:covered|insured)(?:\s+(?:from|after)\s+(?:that|this)\s+date)?`,
-  String.raw`(?:the|your)\s+refund\s+will\s+be\s+(?:paid|credited|made)(?:\s+(?:in)?to\s+(?:you|your\s+(?:\w+\s+){0,2}account))?\s+(?:by|on|before)\s+${DATE}`, String.raw`we\s+have\s+(?:now\s+)?processed\s+your\s+request\s+to\s+(?:cancel|terminate|end)\s+(?:this|the|your)\s+${POLICY}`,
+  String.raw`(?:the|your)\s+refund\s+will\s+be\s+(?:paid|credited|made)(?:\s+(?:in)?to\s+(?:you|your\s+(?:\w+\s+){0,2}account))?\s+(?:by|on|before)\s+${DATE}`, String.raw`we\s+have\s+(?:now\s+)?processed\s+(?:your\s+request\s+to\s+(?:cancel|terminate|end)\s+(?:this|the|your)\s+${POLICY}|(?:your|the)\s+(?:cancellation(?:\s+request)?|request\s+for\s+cancellation))`,
   String.raw`we\s+are\s+sorry\s+to\s+see\s+you\s+(?:go|leave)`, String.raw`we\s+hope\s+to\s+(?:serve|insure|welcome)\s+you\s+(?:again|back)(?:\s+(?:soon|in\s+(?:the\s+)?future))?`,
   String.raw`(?:(?:re|subject)\s*:\s*)?(?:(?:notice|confirmation|letter)\s+of\s+)?(?:${POLICY}\s+cancellation|cancellation(?:\s+of\s+(?:your\s+|the\s+)?${POLICY})?)(?:\s+(?:notice|letter|confirmation))?`,
 ].map((b) => new RegExp(`^(?:${b})\\s*[.!]?$`, "iu"));
@@ -89,7 +93,7 @@ const NOT_A_NAME = /\b(?:polic(?:y|ies)|plans?|contracts?|premiums?|instal?ments
 /** A rider's or an add-on's letter: that part ended, not the policy (Critic on #1474). */
 const PART = /\b(?:riders?|supplementary|add-?ons?|optional|additional\s+benefits?)\b/iu;
 /** After the sign-off stand a name and a title, never a cover or a remark. */
-const NOT_A_SIGNATURE = /\b(?:hospital|income|accident|medical|dental|critical|illness|disability|death|part|only|is|are|was|were|not|wrong|this|that|if|you|we)\b/iu;
+const NOT_A_SIGNATURE = /\b(?:hospital|income|accident|medical|dental|critical|illness|disability|death|part|only|is|are|was|were|not|wrong|this|that|if|you|we|error|please|disregard|ignore|void|pending|draft|withdrawn|under\s+review|approval|subject\s+to)\b/iu;
 /** An address below the sign-off, in a closed shape: a house or block number and a street, a unit, a building, the city and its
  * postcode. "Still in force until 31/12/2027, Singapore" and "Reversed on 15/12/2026, see level 2" are not one (Critic on
  * #1489). */
@@ -122,7 +126,7 @@ export function printedEarlyEnd(pages: { text: string }[], letter: EndLetter): E
     return !NOT_A_LETTERHEAD.test(m[2]); };
   const greeting = lines.findIndex((l) => /^dear\b/i.test(l));
   const alone = [letter.insurer, ...products, ...(letter.people ?? [])].filter((n): n is string => !!n?.trim()).map((n) => new RegExp(`^${TITLE}${escaped(n)}$`, "iu"));
-  const ends: string[] = [], dated: string[] = [], paid: string[] = [];
+  const ends: string[] = [], dated: string[] = [], rowDays: string[] = [], paid: string[] = [];
   let claim = false, cancelled = false, signed = -1;
   for (let i = 0; i < lines.length; i++) {
     let used = 0;
@@ -136,7 +140,8 @@ export function printedEarlyEnd(pages: { text: string }[], letter: EndLetter): E
       if (/[.!?]$/.test(lines[i + k - 1])) break;
     }
     if (used) { i += used - 1; continue; }
-    const l = lines[i];
+    const l = lines[i], row = CANCEL_ROW.exec(l);
+    if (row) { rowDays.push(row[1]); continue; }
     if (SIGN_OFF.test(l)) { signed = i; continue; }
     if (/^dear\s+[^:;]{2,60}[,:]?$/iu.test(l) || (ROW.test(l) && rowHolds(l)) || alone.some((re) => re.test(l))) continue;
     // A name and a title after the sign-off.
@@ -148,6 +153,8 @@ export function printedEarlyEnd(pages: { text: string }[], letter: EndLetter): E
     return null;
   }
   const day = (s: string) => maturityDay(s.replace(/(\d)(?:st|nd|rd|th)\b/i, "$1").replace(/^([A-Za-z]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4})$/, "$2 $1 $3"));
+  if (rowDays.length && !cancelled) return null;
+  dated.push(...rowDays);
   const on = dated.length ? dated : claim ? paid : [], days = new Set(on.map(day));
   if (!ends.length || days.size !== 1 || day(on[0]) == null) return null;
   return { sentence: ends.find((s) => s.includes(on[0])) ?? ends[0], on: on[0], day: day(on[0])!, ...(cancelled ? { cancelled: true as const } : {}) };

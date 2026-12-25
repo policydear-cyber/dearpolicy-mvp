@@ -8,6 +8,7 @@ import { openingPersonId } from "@/lib/family/opening-person";
 import { lifeStages, type LifeCover, type LifeValueRow } from "@/lib/policies/life-stages";
 import { loadAgeLimits } from "@/lib/policies/age-limit";
 import { paidUpDocumentIds } from "@/lib/policies/premium-summary";
+import { loadPrintedPayouts } from "@/lib/policies/printed-payouts";
 import { loadPaidOnce } from "@/lib/policies/paid-once";
 import { singaporeDay } from "@/lib/benefit-table/dates";
 import { personSaidDied } from "@/lib/family/said-died";
@@ -42,7 +43,9 @@ export async function GET(request: NextRequest) {
     // A letter on file says this person has died: no ages, timeline or stages to come (TE2 round 158 #4).
     const saidDied = !!loaded.memberId && await personSaidDied(ctx.householdId, loaded.memberId, loaded.displayName).catch(() => false);
     const stages = lifeStages({ dates: loaded.policies, covers, values, dateOfBirth: saidDied ? null : loaded.dateOfBirth, today, paidOnce, paidUp,
-      ageLimits: await loadAgeLimits(ctx.householdId, loaded.policies.flatMap((p) => p.documentIds)).catch(() => undefined), relationship: loaded.relationship });
+      ageLimits: await loadAgeLimits(ctx.householdId, loaded.policies.flatMap((p) => p.documentIds)).catch(() => undefined), relationship: loaded.relationship,
+      // Cash the schedule prints as paid on a day to come (TE2 round 169 #2); none for someone a letter says has died.
+      payouts: saidDied ? undefined : await loadPrintedPayouts(ctx.householdId, loaded.policies.flatMap((p) => p.documentIds), today).catch(() => undefined) });
     // A coming maturity printed only on the insurer's notice (TE2 round 143 #1): its date and its own payout lines, as
     // printed. One about a policy above is said with that policy, never twice (TE2 round 161 #1).
     const notices = loaded.memberId ? await maturityNoticesFor(ctx.householdId, loaded.memberId, today).catch(() => []) : [];

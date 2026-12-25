@@ -4,9 +4,9 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { letterAnswersAsk, letterEndsReview, letterAsksOf, letterAsksFor } from "@/lib/policies/letter-asks";
+import { approvalUntil, letterChangesApproval, letterAnswersAsk, letterEndsReview, letterAsksOf, letterAsksFor } from "@/lib/policies/letter-asks";
 import { maturityNoticesFor, numbersOfDocuments } from "@/lib/policies/maturity-notice";
-import { letterAskLine } from "@/lib/policies/lapse-notice-line";
+import { approvalUntilLine, letterAskLine } from "@/lib/policies/lapse-notice-line";
 import { letterDateText } from "@/lib/documents/letter-date";
 import { dayOf } from "@/lib/policies/policy-dates";
 
@@ -67,6 +67,10 @@ async function main() {
     for (const s of ["We have reviewed your claim and are unable to pay it.", "We have now reviewed your claim for the clinic visit and approved it.", "You have 60 days to appeal.", "See overleaf for how to appeal.", "If you wish to appeal, call us.", "We have reviewed your policy.", "You may ask us to reconsider this decision."]) assert.equal(letterEndsReview([{ text: s }]), false, s);
     for (const s of ["We have received your appeal.", "We have reviewed our decision and it stays the same.", "We have completed our review of the decision.", "Following your request for a review, our decision is unchanged.", "We received your request to review our decision.", "Your appeal was unsuccessful."]) assert.equal(letterEndsReview([{ text: s }]), true, s);
   });
+  await test("a doctor's assessment asked for to keep a benefit paid (TE2 round 165 #6)", () => {
+    for (const s of ["Please send us a new doctor's assessment by 31/10/2027 to keep the payments going.", "Please send us a new medical report by 31/10/2027 so that your monthly payments can continue.", "Please send us an updated doctor’s letter by 31/10/2027 to continue receiving your benefit."]) assert.deepEqual(asks(s), [s], s);
+    for (const s of ["Please send us your premium payment by 31/10/2027 to keep the payments going.", "Please send proof of your payment by 31/10/2027 to keep your cover."]) assert.deepEqual(asks(s), [], s);
+  });
   await test("a list is read whole or said to go on, never cut short (Critic)", () => {
     const lead = "We need the following by 31/01/2027:";
     const one = (text: string) => { const a = asks(text); assert.equal(a.length, 1, text + " -> " + JSON.stringify(a)); return a[0]; };
@@ -101,6 +105,41 @@ async function main() {
     for (const s of ["Date of birth: 01/02/1980", "Due date: 01/10/2026", "01/10/2026\n02/11/2026", "Date of birth\n12/03/1980", "Date of loss:\n12/11/2026", "Policy start date\n01/03/2015", "Your policy lapsed on 01/09/2026.", "", null]) assert.equal(letterDateText(s), null, String(s));
     const page = readFileSync("app/policies/page.tsx", "utf8");
     assert.ok(page.includes("readAsPolicyDocument(policy) ? null : policy.letter_date, authorityLabel(policy, !canManage)"));
+  });
+
+  await test("\"if you disagree\" in a letter that turns a claim down (TE2 round 170 #1)", () => {
+    const no = ["Date: 09/12/2026", "We have reviewed your claim for a skin condition.", "We are unable to pay it, as the condition is not one the policy covers."];
+    for (const s of ["If you disagree, please write to us by 31/01/2027.", "If you do not agree with this decision, you may write to us no later than 31 January 2027.", "Should you disagree with our decision, please contact us in writing before 31/01/2027."]) assert.deepEqual(asks([...no, s].join("\n")), [s], s);
+    for (const s of ["If you disagree, please write to us.", "If you disagree, please write to us by 31/01/2026.", "If you disagree, please ask your doctor to write to us by 31/01/2027.", "If you disagree, please write to us by 31/01/2027 or by 28/02/2027.", "If you disagree with the new premium, please write to us by 31/01/2027."]) assert.deepEqual(asks([...no, s].join("\n")), [], s);
+    assert.deepEqual(asks("Your address has changed.\nIf you disagree, please write to us by 31/01/2027."), [], "no claim turned down");
+    const D = "If you disagree, please write to us by 31/01/2027.";
+    for (const l of ["Your application to increase your cover has been declined.\nClaims hotline: 6123 4567", "We are unable to accept your request to add your son.\nFor claims, call us.", "Your renewal terms have changed.\nClaims for pre-existing conditions are not payable.", "Your claim has been paid.\nYour request to add a rider was rejected.", "Your claim was not declined."]) assert.deepEqual(asks(`${l}\n${D}`), [], l);
+    for (const l of ["We are unable to pay your claim.", "Claim number C-1\nWe have declined it.", "Hospital claim: stay on 03/12/2026\nThis is not payable."]) assert.deepEqual(asks(`${l}\n${D}`), [D], l);
+    assert.equal(letterAskLine("Harbour Care", "If you disagree, please write to us by 31/01/2027.", null, true), "The insurer’s letter about a claim on Harbour Care says: “If you disagree, please write to us by 31/01/2027.”");
+  });
+  await test("until when an approval of treatment is valid (TE2 round 168 #3)", () => {
+    const until = (...lines: string[]) => approvalUntil([{ page: 1, text: ["Date: 01/12/2026", ...lines].join("\n") }], TODAY);
+    const yes = "We have approved your surgery at Finch Hospital.";
+    for (const s of ["This approval covers up to S$18,000.00 and is valid until 31/01/2027.", "This approval is valid until 31/01/2027.", "The approval is valid from 15/12/2026 to 31/01/2027.", "This letter of guarantee expires on 31/01/2027.", "Approval valid until: 31/01/2027", "This pre-authorisation is valid up to 31/01/2027.",
+      "This approval is not a guarantee of payment and is valid until 31/01/2027.", "Please note this approval will be valid until 31/01/2027."]) assert.equal(until(yes, s), "31/01/2027", s);
+    assert.equal(until("Your knee operation has been approved.", "The approval is valid until 31 January 2027."), "31 January 2027");
+    for (const s of ["This approval was valid until 31/01/2027.", "This approval is no longer valid until 31/01/2027.", "This approval is valid until 01/11/2026.", "This offer is valid until 31/01/2027.", "Your policy is valid until 31/01/2027.", "Approval of your application is valid until 31/01/2027.",
+      "If we give approval, it is valid until 31/01/2027.", "Your premium rate approval is valid until 31/01/2027.", "This approval covers your stay.", "This approval is valid until discharge."]) assert.equal(until(yes, s), null, s);
+    assert.equal(until(yes, "This approval is valid until 31/01/2027.", "This approval is valid until 28/02/2027."), null, "two days");
+    assert.equal(until("We have not approved your surgery.", "This approval is valid until 31/01/2027."), null);
+    assert.equal(until("We are unable to approve your surgery.", "An approval is valid until 31/01/2027."), null);
+    assert.equal(until("We have approved your loan.", "This approval is valid until 31/01/2027."), null, "no treatment");
+    // The day is the policy's or another thing's, or what is approved is no treatment (Critic).
+    for (const s of ["This approval is valid for 30 days, and your policy is valid until 31/01/2027.", "This approval covers your policy, which expires on 31/01/2027.", "This approval is subject to your policy being valid until 31/01/2027.", "This approval letter must be shown before your cover expires on 31/01/2027.", "The approval of your policy is valid until 31/01/2027.", "Hospital approval of your doctor is valid until 31/01/2027."]) assert.equal(until(yes, s), null, s);
+    for (const s of ["We have approved your GIRO application.", "Your application for Hospital Shield has been approved.", "We have approved your reinstatement of the hospital plan.", "We have approved your change to a higher hospital plan.", "Your claim for surgery has been approved.", "We have authorised Finch Bank to debit your account for hospital cover.", "Your doctor has been approved as a panel surgeon for surgery."])
+      assert.equal(until(s, "You asked about hospital admission.", "This approval is valid until 31/01/2027."), null, s);
+    for (const lines of [["We have approved your surgery under your Harbour Shield policy.", "This approval is valid until 31/01/2027."], ["Your request has been approved.", "Procedure: Cataract surgery", "This approval is valid until 31/01/2027."], ["We confirm approval for your admission to Finch Hospital.", "This approval will expire on 31/01/2027."], [yes, "This approval ends on 31/01/2027."], [yes, "The approval is valid for 60 days, until 31/01/2027."]])
+      assert.equal(until(...lines), "31/01/2027", lines.join(" / "));
+    for (const s of ["The approval given on 01/12/2026 is void.", "This letter of guarantee supersedes our letter of 01/12/2026.", "Your approval is now valid until 28/02/2027.", "We have declined your surgery.", "We can no longer cover your surgery.", "Your policy lapsed on 20/12/2026.", "Our approval is suspended."]) assert.equal(letterChangesApproval([{ text: s }]), true, s);
+    for (const s of ["We have approved your eye scan. This approval is valid until 28/02/2027.", "This approval is not a guarantee of payment.", "Your annual statement is enclosed."]) assert.equal(letterChangesApproval([{ text: s }]), false, s);
+    assert.equal(approvalUntilLine("Harbour Shield", "31/01/2027"), "The insurer’s approval of treatment under Harbour Shield is valid until 31 Jan 2027, as printed in its letter.");
+    assert.equal(approvalUntilLine(null, "31 January 2027"), "The insurer’s approval of treatment is valid until 31 Jan 2027, as printed in its letter.");
+    assert.match(readFileSync("app/page.tsx", "utf8"), /a\.approval\?approvalUntilLine\(a\.title,a\.byText\):letterAskLine\(a\.title,a\.sentence,a\.to,a\.declined\)/);
   });
 
   const url = process.env.DATABASE_URL ?? "";
@@ -144,6 +183,19 @@ async function main() {
         assert.equal((await linasAsks()).length, 1);
         await doc("claim_decision", "Harbour Care", "HC-3301", "Date: 20/12/2026\nWe have reviewed our decision and it stays the same.", [lina]);
         assert.deepEqual(await linasAsks(), []);
+      });
+      await test("an approval's last day is said for its person, once, and ends with a later letter that changes it (TE2 round 168 #3)", async () => {
+        const text = "Date: 01/12/2026\nWe have approved your surgery at Finch Hospital.\nThis approval covers up to S$18,000.00 and is valid until 31/01/2027.\nPlease show this letter when you are admitted.";
+        const first = await doc("insurer_letter", "Harbour Shield", "HS-9004", text, [lina]);
+        const said = async (who: string) => (await letterAsksFor(account, who, TODAY)).filter((a) => a.approval);
+        const got = await said(lina);
+        assert.deepEqual(got, [{ documentId: first, title: "Harbour Shield", sentence: "", byText: "31/01/2027", approval: true }]);
+        assert.doesNotMatch(JSON.stringify(got), /18,000/);
+        assert.deepEqual(await said(omar), []);
+        await doc("insurer_letter", "Harbour Shield", "HS-9004", text, [lina]);
+        assert.equal((await said(lina)).length, 1, "uploaded twice");
+        await doc("insurer_letter", "Harbour Shield", "HS-9004", "Date: 10/12/2026\nWe have cancelled our approval of 01/12/2026.", [lina]);
+        assert.deepEqual(await said(lina), []);
       });
       await test("a maturity notice addressed to the parent reaches the child whose policy it is, and nobody else (TE2 round 161 #1)", async () => {
         const text = "Harbour Life\nPolicy Number: HL-7702208\nDear Nadia Haddad,\nYour policy matures on 31/01/2027.\nThe maturity amount is S$26,310.00, including bonuses of S$1,310.00.";
