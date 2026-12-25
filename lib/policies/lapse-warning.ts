@@ -15,10 +15,15 @@ import { printedPolicyLapse } from "@/lib/policies/printed-lapse";
 /** A printed date: "31 December 2026", "31 Dec 2026", "31/12/2026", "31-12-2026", "2026-12-31". */
 const DATE = String.raw`(\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9}\.?,?\s+\d{4}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4}|\d{4}-\d{2}-\d{2})`;
 /** The premium is said to be unpaid, as a fact. */
-const UNPAID = /\b(?:premium|contribution|payment)s?\b(?:[^.]|\.\d|\d\.){0,120}?\b(?:has|have)\s+not\s+(?:yet\s+)?been\s+(?:received|paid)\b|\b(?:premium|contribution)s?\b(?:[^.]|\.\d|\d\.){0,80}?\b(?:is|are|remains?)\s+(?:still\s+)?(?:unpaid|outstanding|overdue)\b|\b(?:unpaid|outstanding|overdue)\s+(?:premium|contribution)s?\b|\bwe\s+have\s+not\s+(?:yet\s+)?received\s+(?:your|the)\s+(?:premium|contribution|payment)/i;
+const UNPAID = /\b(?:premium|contribution|payment)s?\b(?:[^.]|\.\d|\d\.){0,120}?\b(?:has|have)\s+not\s+(?:yet\s+)?been\s+(?:received|paid)\b|\b(?:premium|contribution)s?\b(?:[^.]|\.\d|\d\.){0,80}?\b(?:is|are|remains?)\s+(?:still\s+)?(?:unpaid|outstanding|overdue)\b|\b(?:unpaid|outstanding|overdue)\s+(?:premium|contribution)s?\b|\bwe\s+(?:(?:have\s+not|haven[’']t)\s+(?:yet\s+)?received|did\s+not\s+receive|didn[’']t\s+receive|are\s+(?:still|yet)\s+to\s+receive)\s+(?:your|the|any)\s+(?:(?:monthly|quarterly|half-yearly|yearly|annual|latest|last|renewal)\s+)?(?:premium|contribution|payment)/i;
 /** The sentence that says when the policy lapses: "the policy will lapse", "your policy lapses on", "before your policy
  * lapses", "the grace period ends on". The date is taken from this sentence only. */
 const LAPSE_SENTENCE = /\b(?:policy|plan|contract|cover(?:age)?)\s+(?:will|shall|would)\s+lapse\b|\b(?:policy|plan|contract)\s+lapses\s+on\b|\bbefore\s+(?:your|the|this)\s+(?:policy|plan|contract)\s+lapses\b|\bgrace\s+period\s+(?:ends|expires|will\s+end|will\s+expire)\b|\b(?:policy|plan|contract)\s+will\s+be\s+(?:terminated|cancelled)\s+if\b/i;
+const ENDS = String.raw`\b(?:your|the|this)\s+(?:policy|plan|contract|cover(?:age)?)\s+(?:will|shall)\s+(?:lapse|end|stop|cease|terminate|be\s+(?:cancelled|canceled|terminated|ended|stopped))\b`;
+/** The policy ends because the premium stays unpaid, said in one sentence: "If we do not receive it, your policy will end on
+ * 31/12/2026.", "Please pay by 31/12/2026 or your policy will lapse." (TE2 round 168). A policy's ordinary end names no payment. */
+const STAYS_UNPAID = String.raw`(?:\b(?:if|unless)\s+(?:we|you|it|this|the\s+(?:premium|payment|amount)|your\s+(?:premium|payment))\b[^.;]{0,60}?\b(?:receiv\w*(?!\s+(?:your|the|any|a|an)\s+(?!premium|payment|amount|contribution|money))|pay|paid|payment|made)\b)`;
+const ENDS_UNPAID = new RegExp(`${STAYS_UNPAID}.{0,120}?${ENDS}|${ENDS}.{0,60}?${STAYS_UNPAID}|\\bpay\\b.{0,100}?\\b(?:or|otherwise),?\\s+(?:else\\s+)?${ENDS}`, "i");
 /** The page says the premium was paid after all, or the policy came back: no warning stands. */
 const SETTLED = /\b(?:thank\s+you\s+for\s+your\s+(?:payment|premium)|(?:premium|payment)\s+(?:has\s+been|was)\s+received|(?:was|has\s+been|is\s+now)\s+reinstated)\b/i;
 const NOT_A_FACT = /\b(?:illustrat\w*|example|e\.g\.|sample|specimen|hypothetical)\b/i;
@@ -33,6 +38,8 @@ export type LapseWarning = { /** The printed date the policy lapses if the premi
  * premium by", "before", "no later than", "on or before"), never after "due", "from", "after", "as at" or "within N days"
  * (Critic on #1317: "within 30 days from 01/11/2026" is the due date, "As at 05/12/2026" the notice's date). */
 const LAPSE_DATE = new RegExp(String.raw`(?:\blapses?\s+(?:on|by)|\b(?:ends|expires|end|expire)\s+on|(?<!\bdue\s)(?<!\bdue\s\s)\b(?:by|before|no\s+later\s+than|on\s+or\s+before))\s+` + DATE, "gi");
+/** The end's own date, beside which a date to pay by is another day ("If not received by 20/12/2026, your policy will end on 31/12/2026."). */
+const END_DATE = new RegExp(ENDS + String.raw`\s+(?:on|from|with\s+effect\s+from)\s+` + DATE, "gi");
 /** A clause word that makes what follows a rule, not a fact ("If your premium has not been received…"). */
 const CONDITION = /\b(?:if|unless|should|whether|in\s+case|where|wherever|when|whenever|once|provided)\b/i;
 /** Whether the sentence states, as a fact, that the premium is unpaid: the match has no condition word before it. */
@@ -49,10 +56,11 @@ export function lapseWarningOf(pages: { page: number; text: string }[]): LapseWa
   const sentences = pages.flatMap((p) => p.text.replace(/\n(?=[ \t]*[a-z])/g, " ").split(/\n|(?<=[.!?])\s+/)).map((x) => x.replace(/\s+/g, " ").trim()).filter(Boolean);
   const dated: LapseWarning[] = [];
   sentences.forEach((sentence, i) => {
-    if (!LAPSE_SENTENCE.test(sentence) || NOT_A_FACT.test(sentence) || PART.test(sentence) || OTHER_SUBJECT.test(sentence) || sentence.length > 260) return;
+    if (!(LAPSE_SENTENCE.test(sentence) || ENDS_UNPAID.test(sentence)) || NOT_A_FACT.test(sentence) || PART.test(sentence) || OTHER_SUBJECT.test(sentence) || sentence.length > 260) return;
     // The unpaid fact is in this sentence or one of the two just before it, never only somewhere else on the page.
     if (![sentence, sentences[i - 1] ?? "", sentences[i - 2] ?? ""].some(unpaidFact)) return;
-    for (const m of sentence.matchAll(LAPSE_DATE)) if (dayOf(m[1]) != null) dated.push({ lapsesOn: m[1], sentence });
+    const ends = [...sentence.matchAll(END_DATE)];
+    for (const m of ends.length ? ends : sentence.matchAll(LAPSE_DATE)) if (dayOf(m[1]) != null) dated.push({ lapsesOn: m[1], sentence });
   });
   // Two different lapse dates on one notice: which one stands is not known, so none is said.
   const days = new Set(dated.map((d) => dayOf(d.lapsesOn)));

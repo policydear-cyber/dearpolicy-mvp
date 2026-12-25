@@ -23,7 +23,17 @@ async function pure() {
     assert.equal(one("Your contribution has not been paid. Please pay before your policy lapses on 5 Mar 2027.")?.lapsesOn, "5 Mar 2027");
     assert.equal(one("Your premium due on 01/11/2026 is overdue. The policy will lapse on 31/12/2026 if it stays unpaid.")?.lapsesOn, "31/12/2026");
   });
+  const LATE = "We did not receive your premium of RM145.00 due on 01/12/2026.";
+  for (const [text, on] of [[`${LATE}\nPlease pay by 31/12/2026 to keep your cover.\nIf we do not receive it, your policy will end on 31/12/2026.`, "31/12/2026"], [`${LATE}\nPlease pay S$145.00 by 31/12/2026 or your policy will lapse.`, "31/12/2026"], ["Your premium is overdue.\nYour policy will end on 31/12/2026 if you do not pay.", "31/12/2026"],
+    [`${LATE}\nUnless you pay, your cover will stop on 5 January 2027.`, "5 January 2027"], ["We haven't received your monthly premium.\nIf it is not received by 20/12/2026, your policy will be cancelled on 31/12/2026.", "31/12/2026"]] as const)
+    await test(`W3 (TE2 round 168) ${text.split("\n").pop()}`, () => assert.equal(one(text)?.lapsesOn, on));
   for (const [name, text] of [
+    ["a policy's ordinary end", "Your policy will end on 31/12/2026."],
+    ["an ordinary end after an unpaid premium", `${LATE}\nYour policy will end on 31/12/2026.`],
+    ["an end with no unpaid premium", "If you do not pay a premium in time, your policy will end on 31/12/2026."],
+    ["another paper not received", `${LATE}\nIf we do not receive your medical form, your policy will end on 31/12/2026.`],
+    ["one part of the cover", `${LATE}\nIf you do not pay, your dental cover will end on 31/12/2026.`],
+    ["paid after a late start", `${LATE}\nIf we do not receive it, your policy will end on 31/12/2026.\nYour premium has been received.`],
     ["no unpaid premium (a wording's rule)", "If a premium is not paid within the grace period of 60 days, the policy will lapse on the day after it ends."],
     ["paid after all", NOTICE + "\nThank you for your payment received on 20/11/2026."],
     ["already lapsed", "Your premium has not been received. Your policy lapsed on 31/12/2026."],
