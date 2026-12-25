@@ -455,6 +455,13 @@ export function sourcesWithoutLeftOut(names: Map<string, string> | undefined, le
   const kept = new Set(keptKeys);
   for (const k of leftOutKeys) if (!kept.has(k)) names.delete(k);
 }
+/** Whether the tile a whole policy has by its type (lib/insurance.ts planTileOf) is for cover the person's table marks not in
+ * force: its documents hold table rows, of any kind, and every one of them is marked. No line of the policy is of the tile's
+ * own kind, so lineNotInForce finds no row for it and a lapsed travel policy would stand as Covered (Critic). */
+export function planTileNotInForce(documentIds: (string | null)[], rows: { notInForce?: string | null; source?: { documentId?: string | null } | null }[]): boolean {
+  const own = rows.filter((r) => !!r.source?.documentId && documentIds.includes(r.source.documentId));
+  return own.length > 0 && own.every((r) => !!r.notInForce);
+}
 /** Whether a schedule line of this category is for cover the person's table marks not in force: its documents hold table
  * rows of the category, and every one of them is of a cover whose own schedule row prints such a status. A line whose
  * document also holds a cover of the category in force, or no table row of it at all, still counts (TE pr725 F1a). */

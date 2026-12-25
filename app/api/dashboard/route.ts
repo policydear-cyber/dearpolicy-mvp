@@ -6,7 +6,7 @@ import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { FAMILY_WITH_COUNTS_SQL, openingPerson } from "@/lib/family/opening-person";
 import { requireHouseholdContext, routeErrorResponse } from "@/lib/auth/request-context";
-import { COVERAGE_CATEGORIES,normalizeCoverageCategory,lineCoverageCategory,isPolicyOwnKind,unlistedCoverKinds } from "@/lib/insurance";
+import { COVERAGE_CATEGORIES,normalizeCoverageCategory,lineCoverageCategory,isPolicyOwnKind,planTileOf,unlistedCoverKinds } from "@/lib/insurance";
 import { formatMoney, statedCurrencyCode } from "@/lib/format/currency";
 import { PERIODIC_CATEGORIES, lineFigure, linePeriodWords, type LinePeriod } from "@/lib/coverage/line-period";
 /** The period each chosen schedule line prints for its figure (lib/coverage/line-period.ts), by line. */
@@ -16,7 +16,7 @@ import { NO_COVER_READING_ROLES, noCoverReadingSql } from "@/lib/documents/messy
 import type { TablePremiumCover } from "@/lib/policies/premium-summary";
 import { countedPremiums } from "@/lib/policies/counted-premiums";
 import { notDismissedClause, notDismissedCondition } from "@/lib/policies/name-dismissals";
-import { categoryRows, lineNotInForce, sourcesWithoutLeftOut, tileWithoutLeftOut, confirmedTotalComplete, coverWords, LUMP_SUM_CATEGORIES, lumpSumParts, partName, referenceCover, REFERENCE_DOCUMENT_ROLES, personKinds, tableDisplay, tileRows, wordingDescribes, type KnownSum, type TilePart } from "@/lib/coverage/table-figures";
+import { categoryRows, lineNotInForce, planTileNotInForce, sourcesWithoutLeftOut, tileWithoutLeftOut, confirmedTotalComplete, coverWords, LUMP_SUM_CATEGORIES, lumpSumParts, partName, referenceCover, REFERENCE_DOCUMENT_ROLES, personKinds, tableDisplay, tileRows, wordingDescribes, type KnownSum, type TilePart } from "@/lib/coverage/table-figures";
 import { maskShownText } from "@/lib/chat/identity-numbers";
 import { asBenefitLine, asBenefitLines } from "@/lib/coverage/benefit-sum-line";
 import { OWNED_BY_MEMBER, householdNotFullyRead, notFullyRead, notFullyReadNote, unownedNotFullyRead } from "@/lib/policies/not-fully-read";
@@ -34,6 +34,7 @@ import { unclaimedForHome } from "@/lib/home/unclaimed-here";
 import { lapseNoticesFor } from "@/lib/policies/lapse-notice";
 import { lapseWarningTitle, lapseWarningsFor } from "@/lib/policies/lapse-warning";
 import { letterAsksFor } from "@/lib/policies/letter-asks";
+import { babyCoverLettersFor } from "@/lib/policies/baby-cover-letter";
 import { personSaidDied } from "@/lib/family/said-died";
 import { namedWaitingFor } from "@/lib/home/named-waiting";
 import { familyMembersForAccount } from "@/lib/policies/linking";
@@ -131,6 +132,10 @@ export async function GET(request:NextRequest){
   // travel plan, "Terminal Illness" beside Death) is part of that tile, never a card of its own (TE2 on #1314). It goes
   // through the same in-force checks below as every listed kind.
   const listedKind=new Set<string>(COVERAGE_CATEGORIES);
+  // A policy whose document types it as travel, motor or home cover has that tile, with no figure, when no line of it names
+  // the kind itself: its benefits are part of it (TE2 rounds 163 and 164 #2).
+  const planTiles=new Set<Chosen>();
+  for(const x of [...selected]){const tile=planTileOf(x.policyType);if(tile&&!selected.some(y=>y.policyKey===x.policyKey&&y.category===tile)){const whole:Chosen={...x,category:tile,amount:null,currency:null,evidence:null,benefit:null};planTiles.add(whole);selected.push(whole);}}
   const withListed=new Set(selected.filter(x=>listedKind.has(x.category)).map(x=>x.policyKey));
   // The policy's own kind keeps its card beside a listed tile ("Pregnancy Complications" on a maternity plan that also pays
   // hospital cash; TE2 round 150 #2).
@@ -185,8 +190,8 @@ export async function GET(request:NextRequest){
       const kinds=personKinds(person?.covers??[],person?.rows??[]);
       for(const category of [...COVERAGE_CATEGORIES,...unlistedKinds]){
         const rows=tileRows(categoryRows(category,person?.rows??[],person?.name));
-        const printedLines=selected.filter(x=>x.category===category&&!benefitOnly.has(x)).map(x=>({name:x.productName??"Policy",benefit:x.benefit,amount:x.amount,currency:x.currency,evidence:x.evidence??null,documentIds:coverageRows.rows.filter(r=>r.policy_key===x.policyKey&&normalizeCoverageCategory(r.category)===category).map(r=>r.policy_id)}));
-        const lines=printedLines.filter(l=>!lineNotInForce(category,l.documentIds,person?.rows??[],person?.name,l.amount,l.currency,l.evidence));
+        const printedLines=selected.filter(x=>x.category===category&&!benefitOnly.has(x)).map(x=>({name:x.productName??"Policy",benefit:x.benefit,amount:x.amount,currency:x.currency,evidence:x.evidence??null,wholePlan:planTiles.has(x),documentIds:coverageRows.rows.filter(r=>r.policy_key===x.policyKey&&(planTiles.has(x)||normalizeCoverageCategory(r.category)===category)).map(r=>r.policy_id)}));
+        const lines=printedLines.filter(l=>l.wholePlan?!planTileNotInForce(l.documentIds,person?.rows??[]):!lineNotInForce(category,l.documentIds,person?.rows??[],person?.name,l.amount,l.currency,l.evidence));
         // Every schedule line of this kind is for cover the schedule marks not in force, and no row in force is of this kind:
         // the tile built from those lines above is taken back (TE pr725 F3: the person's only cover of a kind, lapsed, still
         // showed as covered with its sum). A whole-policy kind held by another cover in force is still added below (Critic).
@@ -357,6 +362,8 @@ export async function GET(request:NextRequest){
   const lapseWarnings=(await lapseWarningsFor(accountId,active.id,today).catch(()=>[])).map(w=>({documentId:w.id,policyNumber:w.policy_number,productName:lapseWarningTitle(w),insurer:w.insurer,lapsesOn:w.lapsesOn,sentence:w.sentence}));
   // An insurer's letter asking for papers by a printed date still ahead, in its own words (TE2 round 158 #1).
   const letterAsks=await letterAsksFor(accountId,active.id,today).catch(()=>[]);
+  // What a letter to a parent says of "your baby", on the baby's own Home (TE2 round 169 #1).
+  const babyLetters=await babyCoverLettersFor(accountId,active.id,today).catch(()=>[]);
   // A letter on file says this person has died: Home lists no gaps for them (TE2 round 158 #4).
   const saidDied=await personSaidDied(accountId,active.id,active.display_name).catch(()=>false);
   // The whole note, with "so cover in them may be missing here" (design review 2: the short form dropped it).
@@ -393,7 +400,7 @@ export async function GET(request:NextRequest){
   const uploadsBroken=unreadIds.length>0&&unreadIds.every((id)=>householdUnread!.brokenIds?.includes(id)===true);
 
   // ID numbers in document names and notes are masked as chat masks them; ids are left as stored.
-  return NextResponse.json(maskShownText({family:familyResult.rows,activeMember:active,coverages:categories,reading,premiums,reminders,notFullyRead:notReadNote,personNotRead:{count:notRead.count,failed:notRead.neverRead??0,locked:notRead.locked??0},uploadsNotRead,uploadsBroken,gapsPending:notRead.coverUnknown>0,lapseNotices,lapseWarnings,letterAsks,...(saidDied?{saidDied}:{}),unclaimed:unclaimed.rows,unownedLocked,namedWaiting,empty,quality:{needsReview:Number(q.needs_review),referenceDocs:Number(q.reference_docs),personalDocs:Number(q.personal_docs)}}));
+  return NextResponse.json(maskShownText({family:familyResult.rows,activeMember:active,coverages:categories,reading,premiums,reminders,notFullyRead:notReadNote,personNotRead:{count:notRead.count,failed:notRead.neverRead??0,locked:notRead.locked??0},uploadsNotRead,uploadsBroken,gapsPending:notRead.coverUnknown>0,lapseNotices,lapseWarnings,letterAsks:[...babyLetters,...letterAsks],...(saidDied?{saidDied}:{}),unclaimed:unclaimed.rows,unownedLocked,namedWaiting,empty,quality:{needsReview:Number(q.needs_review),referenceDocs:Number(q.reference_docs),personalDocs:Number(q.personal_docs)}}));
  }catch(error){
   const authResponse=routeErrorResponse(error);
   if(authResponse.status===500)return NextResponse.json({error:"Dashboard error"},{status:500});
