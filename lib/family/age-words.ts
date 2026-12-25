@@ -20,3 +20,10 @@ export function ageWords(dob: string | null | undefined, today: string | null | 
   // Born today is said as that, never "0 days old".
   return days === 0 ? "born today" : `${days} ${days === 1 ? "day" : "days"} old`;
 }
+
+/** The age beside a person's name in a page heading: "34" as ", age 34"; a baby under one in words, as Family says it
+ * (", 3 weeks old"), never ", age 0" (TE2 round 150 #3). `babyAge` is the server's ageWords, sent only for a baby. */
+export function headingAge(age: number | null | undefined, babyAge?: string | null): string {
+  if (age === 0 && babyAge) return `, ${babyAge}`;
+  return age != null ? `, age ${age}` : "";
+}
