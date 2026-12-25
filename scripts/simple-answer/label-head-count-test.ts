@@ -113,6 +113,11 @@ for (const head of ["Benefit\tLimit", "Item\tCover", "Benefit\tBenefit"]) {
 }
 for (const row of ["Fracture benefit\t800", "Death benefit per child\t500"]) test(`under "Sum insured" a sum: ${row.replace("\t", " | ")}`, () => shown(ask(FIELD(row, "Benefit\tSum insured"), row, `S$${Number(row.split("\t")[1]).toLocaleString("en-US")}`), `S$${Number(row.split("\t")[1]).toLocaleString("en-US")}`));
 
+// Counts, months, shares and areas under an "Amount" column (review of PR 1479).
+for (const row of ["Lives insured\t150", "Building area insured\t900", "Income benefit\t24", "Disability income\t60", "TPD benefit\t100", "Sum insured\t100", "Hospital cash limit\t365", "Hospital cash per disability\t730", "Disability income\t180", "Accident cover\t365", "Overseas cover\t180", "Cover per trip\t180"]) test(`under "Amount" no sum: ${row.replace("\t", " | ")}`, () => hidden(ask(FIELD(row), row, `S$${row.split("\t")[1]}`)));
+for (const row of ["Weekly income\t100", "Specialist fee\t45", "Fracture benefit\t800", "Daily hospital income\t150", "Accidental death\t20000"]) { const sum = `S$${Number(row.split("\t")[1]).toLocaleString("en-US")}`; test(`under "Amount" a sum: ${row.replace("\t", " | ")}`, () => shown(ask(FIELD(row), row, sum), sum)); }
+test("under a premium column a small premium is shown", () => shown(ask(FIELD("Hospital premium\t240", "Plan\tPremium"), "Hospital premium\t240", "S$240"), "S$240"));
+
 for (const f of failures) console.error(`FAIL ${f}`);
 console.log(`label-head-count: ${passed} passed, ${failures.length} failed`);
 if (failures.length) process.exit(1);
