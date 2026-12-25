@@ -94,7 +94,13 @@ test("Y15 a list of covers with no heading row is read in the page's stated curr
 });
 test("Y16 such a list gives nothing when what stands above it says its figures are something else, or the currency is open", () => {
   const note = "All amounts are in Singapore dollars.", list = ["Death\t1,200", "Critical illness\t2,300"];
-  for (const above of ["Benefit\tPremium", "Policy type\tCost of cover", "Benefit\tCash value", "Your annual premiums", "Claims", "Surrender value by cover", "Loans outstanding", "Previous cover", "Covers not included"]) assert.deepEqual(rows([note, above, ...list]), [], above);
+  for (const above of ["Benefit\tPremium", "Policy type\tCost of cover", "Benefit\tCash value", "Your annual premiums", "Claims", "Surrender value by cover", "Loans outstanding", "Previous cover", "Covers not included", "Price of each cover", "Annual amount for each cover", "Deductions", "We do not cover", "No longer covered", "Benefits removed", "Your protection gap", "Recommended cover", "Outstanding"]) assert.deepEqual(rows([note, above, ...list]), [], above);
+  // The heading is found above a note, and a title over several lines is not read by its last line alone.
+  assert.deepEqual(rows(["Benefit\tPremium (S$)", note, ...list]), [], "a note between a premium heading and its rows");
+  assert.deepEqual(rows([note, "Your annual premiums", "for 2026", "by cover", ...list]), [], "a title over three lines");
+  assert.deepEqual(rows(["Your annual premiums", note, ...list]), [], "a note between a premium title and its rows");
+  for (const below of ["These are the yearly premiums.", "This cover was declined."]) assert.deepEqual(rows([note, "Your cover", ...list, below]), [], below);
+  assert.deepEqual(rows([note, "Your cover", ...list, "This policy is issued in Singapore."]).length, 2, "an ordinary sentence below");
   assert.deepEqual(rows(["Your cover", ...list]), [], "no currency stated");
   assert.deepEqual(rows([note, "Limits abroad are in euros", ...list]), [], "two currencies");
   assert.deepEqual(rows([note, "Your cover", "Death\t2049", "Critical illness\t90"]), [], "a year and an age");
