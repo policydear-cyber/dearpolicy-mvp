@@ -20,7 +20,7 @@ const NOT_THIS = /\b(?:not|cannot|can['’]t|if|unless|until|once|request\w*|ask
  * contact's, a dependant's or a second life's name names somebody else, and there is no end of such words, so any word not
  * listed here says nothing (Critic). */
 const ITS_OWN = new Set(("we have has had been was is were are changed updated amended corrected now today the your this our name names surname last full first family married maiden legal "
-  + "spelling of on in under for policy plan certificate schedule records record system files number no insured insured's insureds person's life assured's following after marriage deed poll and").split(" "));
+  + "spelling of on in under for policy plan certificate schedule records record system files number no insured insured's insureds person person's life assured assured's following after marriage deed poll and").split(" "));
 const ownName = (lead: string) => (lead.toLowerCase().replace(/\u2019/g, "'").match(/[\p{L}\d'-]+/gu) ?? []).every((w) => ITS_OWN.has(w) || /\d/.test(w));
 /** "As you asked, we have changed ...": done, not a request. */
 const AS_ASKED = /^as\s+(?:you\s+)?(?:asked|requested|agreed)(?:\s+by\s+you)?,?\s+/iu;
