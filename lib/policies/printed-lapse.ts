@@ -33,8 +33,8 @@ const IN_FORCE_AGAIN = /^(?:dear\s+[^,.:;!?\n]{1,60},\s*)?(?:we\s+have\s+receive
  * in a joining word, or ends with no stop after a word that denies or limits ("We cannot confirm", "This applies only where"). */
 const BROKEN_OFF = /\b(?:that|if|when|once|until|unless|whether|where|before|after|and|or|to)\s*$|\b(?:cannot|can['’]t|unable|not|only|never|unless|if|where)\b[^.!?:]*$/i;
 const LABELLED_NUMBER = /\b(?:policy|plan|contract)\s+(?:number|no\b\.?)\s*[:\-–]?\s*((?=[A-Z0-9/-]*\d)[A-Z0-9][A-Z0-9/-]{3,})/gi;
-/** "policy no. EX-1301": the stop after "no" ends no sentence. */
-const joinNo = (t: string) => t.replace(/\b(policy|plan|contract)\s+no\.\s+(?=[A-Z0-9])/gi, "$1 no ");
+/** "policy no. EX-1301", "Dear Mr. Tan": the stop after "no" or a title ends no sentence. */
+const joinNo = (t: string) => t.replace(/\b(Mrs?|Ms|Mdm|Dr)\.\s+(?=[A-Z])/g, "$1 ").replace(/\b(policy|plan|contract)\s+no\.\s+(?=[A-Z0-9])/gi, "$1 no ");
 /** The policy numbers a text labels, never by a sentence that says a policy is in force again (Critic on #1430). */
 const numbersIn = (t: string) => [...t.split("\n").flatMap((l) => joinNo(l).split(/(?<=[.!?])\s+(?!\d)/)).filter((x) => !IN_FORCE_AGAIN.test(x.trim())).join("\n").matchAll(LABELLED_NUMBER)].map((m) => normalizedIdentifier(m[1]));
 const OTHER_POLICY_ON = /^(?:(?:cover|benefits?|insurance|protection)\s+under\s+)?(?:(?:your|the|any|all|all\s+your)\s+other|another)\s+(?:policy|policies|plans?|contracts?)\b([^.;:!?]*?)\b(?:remains?|continues?|stays?|(?:is|are)\s+still)\s+in\s+force\.?$/i;
@@ -125,7 +125,8 @@ export function printedPolicyLapse(pages: { page: number; text: string }[]): Pri
   const lapsePage = pages.map((p) => joined(p.text)).find((t) => t.includes(stated)), above = lapsePage ? numbersIn(lapsePage.slice(0, lapsePage.indexOf(stated))) : [];
   const all = [...new Set(pages.flatMap((p) => numbersIn(joined(p.text))))];
   const lapsedNumber = above.at(-1) ?? (all.length === 1 ? all[0] : null);
-  const stillOn = (text: string) => {
+  const lapsedOnPage = pages.findIndex((p) => which.test(joined(p.text)));
+  const stillOn = (text: string, page: number) => {
     const kept = joinNo(text.replace(/\n(?=[ \t]*[a-z])/g, " ")).split(/(?<=[.!?])[ \t]+|\n+/).filter((x) => { const m = x.trim().match(OTHER_POLICY_ON); return !(m && !OTHER_ON_MORE.test(m[1])); });
     // "This policy is in force again." / "Your policy is back in force." / "The policy is now in force." after the lapse
     // sentence takes it back too (TE2 on #1416). Only that whole sentence, about this policy, with nothing else in it: a
@@ -134,12 +135,15 @@ export function printedPolicyLapse(pages: { page: number; text: string }[]): Pri
     // ones the document labels, and a line that finishes the one above it is no sentence of its own (Critic LOWs on #1426).
     return STILL_IN_FORCE.test(kept.join("\n")) || kept.some((x, i) => {
       const m = x.trim().match(IN_FORCE_AGAIN);
-      if (!m || (i > 0 && BROKEN_OFF.test(kept[i - 1]))) return false;
+      if (!m || (i > 0 && (BROKEN_OFF.test(kept[i - 1]) || /[:,]\s*$/.test(kept[i - 1])))) return false;
+      // A welcome letter's undated "Your policy is now in force." before the lapse is an old fact (Critic on #1446); "back" or
+      // "again" in force says there was a lapse, wherever it stands.
+      if (!m[2] && !/\b(?:back|again|once\s+more)\b/i.test(x) && lapsedOnPage >= 0 && (page < lapsedOnPage || (page === lapsedOnPage && i < kept.findIndex((k) => which.test(k))))) return false;
       if (m[2]) { const from = printedDay(m[2].replace(/\s+/g, " ")), lapsed = printedDay(status.date); if (from == null || lapsed == null || from < lapsed) return false; }
       return !m[1] || !all.length || normalizedIdentifier(m[1]) === lapsedNumber;
     });
   };
-  if (pages.some((p) => stillOn(p.text))) return null;
+  if (pages.some((p, i) => stillOn(p.text, i))) return null;
   const back = printedReinstatement(pages);
   if (back && status.date && back.iso >= status.date) return null;
   const home = pages.find((p) => said.test(joined(p.text))) ?? pages.find((p) => joined(p.text).split("\n").some((l) => which.test(l)));
@@ -288,6 +292,15 @@ const PLAIN_AGE_END = new RegExp(String.raw`^(?:` + [
   String.raw`premiums?\s+(?:(?:is|are)\s+)?payable\s+up\s+to\s+and\s+including`,
   String.raw`premium\s+cessation\s+age\s*:?`, String.raw`premiums?\s+payable\s+(?:up\s+)?to\s+age\s*:`,
 ].join("|") + String.raw`)(?:\s+age|(?<=turn|reach|age|:))\s+(\d{2,3})\s*\.?$`, "i");
+const PART_HEADING = /\b(?:riders?|supplement(?:ary)?s?|add-?ons?|waiver\s+of\s+premium|child(?:ren)?|spouse|dependa?nts?|optional|example)\b/i;
+/** The nearest heading above names a rider, a supplement or another life: a short line with no figure and no full stop, a
+ * "label: value" row passed over unless it names the part or the plan. */
+function partHeadingAbove(above: string[]): boolean {
+  const heading = [...above].reverse().map((l) => l.trim()).find((l) => l && l.length <= 60 && !/\d/.test(l) && !/[.,;]$/.test(l) && (!/:\s*\S/.test(l) || PART_HEADING.test(l) || /^(?:plan|product|policy|contract)\b/i.test(l)));
+  return !!heading && PART_HEADING.test(heading);
+}
+const CONDITION_ABOVE = /^\s*(?:for|if|when|once|unless|where|should|provided)\b[^.!?]*$|[,:]\s*$/i; // "For Plan B," opens the sentence below it too
+const LIMITED_AFTER = /^(?:this|these|it)\s+(?:only\s+)?(?:appl(?:y|ies)|(?:is|are))\s+(?:only\s+)?(?:to|for)\b/i;
 const plainAgeEnds = (text: string) => text.split("\n").map((line) => line.split(/(?<=[.!?;])\s+/)
   .map((x) => x.trim().replace(PLAIN_AGE_END, "Premiums stop at age $1.")).join(" ")).join("\n");
 export function premiumAgeEnd(printed: { page: number; text: string }[]): number | null {
@@ -295,9 +308,14 @@ export function premiumAgeEnd(printed: { page: number; text: string }[]): number
   if (pages.some((p) => STILL_DUE.test(p.text))) return null;
   const ages = new Set<number>();
   for (const p of pages) {
-    for (const line of p.text.replace(/[^\S\n]+/g, " ").split("\n")) for (const sentence of line.split(/(?<=[.!?;])\s+/)) {
+    const lines = p.text.replace(/[^\S\n]+/g, " ").split("\n");
+    for (const [at, line] of lines.entries()) for (const sentence of line.split(/(?<=[.!?;])\s+/)) {
       const m = PREMIUM_AGE_END.exec(sentence);
       if (!m) continue;
+      // Under a rider's or a child's heading, finishing a condition on the line above, or limited by what follows it, the age
+      // is not the policy's own (Critic on #1446).
+      if (partHeadingAbove(lines.slice(0, at)) || CONDITION_ABOVE.test(lines.slice(0, at).filter((l) => l.trim()).at(-1) ?? "")
+        || LIMITED_AFTER.test((line.slice(line.indexOf(sentence) + sentence.length) + " " + (lines[at + 1] ?? "")).trim())) return null;
       // With the premium's figure in between, only the explicit "payable/paid/due until age N" is an end: a bare "S$X per
       // month until age 40" is a rate band of a premium that goes on ("then S$60.00", "to age 55", "(age band 26-30)").
       // Nothing may follow on its line that continues it: another figure or age, "then", "thereafter", "and", a band, a
@@ -341,18 +359,22 @@ export function onlyOtherPolicyOn(sentence: string): boolean {
   return !!m && !OTHER_ON_MORE.test(m[1]);
 }
 
-/** Whether the pages say, in a whole sentence and as a fact, that this policy is in force again ("Your policy is back in
- * force."), after an end printed on `endedOn` (each a printed date's day, when known). The sentence's own number must be the
- * only one the pages label, and its "from" date must not be before the end. Pure. */
-export function inForceAgain(pages: { text: string }[], endedOn: number[]): boolean {
+/** Whether a sentence after the printed end (`ended`, its sentences; `endedOn`, their dates' days) says, whole and as a
+ * fact, that this policy is in force again ("Your policy is back in force.") or matches `renewed`. A welcome letter's "Your
+ * policy is now in force." before the end never does. Its own number must be the only one the pages label, its "from" date
+ * not before the end, and "It" is this policy only straight after the end's own sentence (Critic on #1446). Pure. */
+export function takenBack(pages: { text: string }[], ended: Set<string>, endedOn: number[], renewed: RegExp): boolean {
   const labelled = [...new Set(pages.flatMap((p) => numbersIn(p.text)))];
-  return pages.some((p) => {
-    const kept = joinNo(p.text.replace(/\n(?=[ \t]*[a-z])/g, " ")).split(/(?<=[.!?])[ \t]+|\n+/);
-    return kept.some((x, i) => {
-      const m = x.trim().replace(/^it\s+(?=is\b)/i, "this policy ").match(IN_FORCE_AGAIN);
-      if (!m || (i > 0 && BROKEN_OFF.test(kept[i - 1]))) return false;
-      if (m[2]) { const from = printedDay(m[2].replace(/\s+/g, " ")); if (from == null || endedOn.some((d) => from < d)) return false; }
-      return !m[1] || !labelled.length || (labelled.length === 1 && labelled[0] === normalizedIdentifier(m[1]));
-    });
+  const all = pages.flatMap((p) => joinNo(p.text.replace(/\n(?=[ \t]*[a-z])/g, " ")).split(/(?<=[.!?])\s+|\n+/)).map((x) => x.replace(/\s+/g, " ").trim()).filter(Boolean);
+  const ends = new Set([...ended].map((x) => joinNo(x)));
+  const last = all.reduce((at, x, i) => ends.has(x) ? i : at, -1);
+  return last >= 0 && all.some((x, i) => {
+    if (i <= last || BROKEN_OFF.test(all[i - 1]) || /[:,]$/.test(all[i - 1])) return false;
+    if (/^it\b|\brenewed\s+it\b/i.test(x) && i !== last + 1) return false;
+    if (renewed.test(x)) return true;
+    const m = x.replace(/^it\s+(?=is\b)/i, "this policy ").match(IN_FORCE_AGAIN);
+    if (!m) return false;
+    if (m[2]) { const from = printedDay(m[2].replace(/\s+/g, " ")); if (from == null || endedOn.some((d) => from < d)) return false; }
+    return !m[1] || !labelled.length || (labelled.length === 1 && labelled[0] === normalizedIdentifier(m[1]));
   });
 }

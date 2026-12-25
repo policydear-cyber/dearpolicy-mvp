@@ -1,6 +1,6 @@
 import { printedDay } from "@/lib/benefit-table/dates";
 import { printedDateMatches } from "@/lib/documents/evidence";
-import { inForceAgain, onlyOtherPolicyOn } from "@/lib/policies/printed-lapse";
+import { onlyOtherPolicyOn, takenBack } from "@/lib/policies/printed-lapse";
 /**
  * Whether an insurer's page states, as a fact, that the policy itself has ended or matured: "The policy has now ended.",
  * "Your plan matured on 1 March 2016.", "The maturity payout of S$38,450.00 was paid to you on 01/03/2016." (TE2 round 107
@@ -72,10 +72,14 @@ const CARRY_TAIL = String.raw`(?:\s+(?:on\s+the\s+same\s+terms|unchanged|as\s+be
 const REINVESTED_HERE = new RegExp(String.raw`^(?:the|your)\s+(?:maturity\s+)?(?:proceeds|payout|benefit|value|amount|sum)\s+(?:was|were|has\s+been|have\s+been)\s+reinvested\s+in(?:to)?\s+(?:the\s+same|this|your)\s+(?:policy|plan|contract)(?:,\s+which\s+continues${CARRY_TAIL})?$`, "i");
 const POLICY_CONTINUES = new RegExp(String.raw`^(?:this|the|your)\s+(?:policy|plan|contract)\s+continues${CARRY_TAIL}$`, "i");
 const policyCarriesOn = (t: string) => t.split(/(?<=[.!?])\s+/).map((x) => x.trim().replace(/[.!]+$/, "")).some((x) => REINVESTED_HERE.test(x) || POLICY_CONTINUES.test(x));
-/** The end taken back (TE2 on #1435): "We have since renewed it.", "Your policy has since been renewed." */
-const RENEWED_SINCE = /\bwe\s+have\s+(?:since|now)\s+renewed\s+(?:it|(?:this|the|your)\s+(?:policy|plan|contract))\b|\b(?:it|(?:this|the|your)\s+(?:policy|plan|contract))\s+has\s+(?:since|now)\s+been\s+renewed\b/i;
-/** "Please pay by 5 January 2027 to keep your cover.", "To keep your policy, pay by…": cover can still be kept. */
-const KEEP_COVER_OFFER = /\bpay\b[^.!?]{0,80}\bto\s+(?:keep|continue|maintain)\s+(?:your\s+|the\s+)?(?:cover(?:age)?|policy|plan)\b|\bto\s+(?:keep|continue|maintain)\s+(?:your\s+|the\s+)?(?:cover(?:age)?|policy|plan)\b[^.!?]{0,40}\bpay\b/i;
+/** The end taken back (TE2 on #1435), as a whole sentence only: "We have since renewed it.", "Your policy has since been
+ * renewed." A condition, a denial or another policy in it is no such sentence (Critic on #1446). */
+const RENEWED_SINCE = /^(?:we\s+have\s+(?:since|now)\s+renewed\s+(it|(?:this|the|your)\s+(?:policy|plan|contract))|(it|(?:this|the|your)\s+(?:policy|plan|contract))\s+has\s+(?:since|now)\s+been\s+renewed)\s*\.?$/i;
+/** A whole request still open, in the present: "Please pay S$500.00 by 5 January 2027 to keep your cover.", "To keep your
+ * policy, please pay by…", "You can still renew your policy by…". What was asked once and not paid is no offer. */
+const COVER = String.raw`(?:it|(?:your\s+|the\s+)?(?:cover(?:age)?|policy|plan)(?:\s+(?:going|in\s+force))?)`;
+const KEEP = String.raw`(?:keep|continue|maintain|renew)\s+` + COVER;
+const KEEP_COVER_OFFER = new RegExp(String.raw`^(?:please\s+pay\b(?:(?!\b(?:not|never|if|unless)\b)[^!?;:]){0,80}\bto\s+${KEEP}|to\s+${KEEP}\s*,?\s*(?:please\s+)?pay\b(?:(?!\b(?:not|never|if|unless)\b)[^!?;:]){0,80}|you\s+can\s+still\s+renew(?:\s+${COVER})?(?:\s+by\s+paying\s+(?:[A-Z]{0,3}\$|SGD\s?)?[\d.,]+)?(?:\s+(?:by|until|before)\s+[\w\s/-]{4,30})?)\s*\.?$`, "i");
 const NO_COVER_ON = /\bno\s+(?:further\s+)?cover(?:age)?\s+continues\b/gi;
 
 /** Ordinary closing sentences of a surrender, cancellation or maturity letter that hold a "still on" word and yet say
@@ -97,15 +101,15 @@ export function printedPolicyEnd(pages: { page: number; text: string }[]): Print
   // A whole-life plan's name ("Kestrel Whole Life Classic") says nothing against its surrender or cancellation: there the
   // whole-life words alone do not keep it on (TE2 round 144); every other "still on" word still does.
   if (flat.some((t) => STILL_ON.test(t.replace(NO_COVER_ON, " ").replace(WHOLE_LIFE, " ")))) return null;
-  if (flat.some((t) => policyCarriesOn(t) || t.split(/(?<=[.!?])\s+/).some((x) => RENEWED_SINCE.test(x)))) return null;
-  // An offer still open to keep the cover: "was not renewed" is not yet the end.
-  const offerOpen = flat.some((t) => KEEP_COVER_OFFER.test(t));
+  if (flat.some(policyCarriesOn)) return null;
   const wholeLifeOnly = flat.some((t) => STILL_ON.test(t.replace(NO_COVER_ON, " ")));
   // A page headed for a rider or an add-on is about that part, whatever its sentence calls it.
   const heading = (pages[0]?.text ?? "").split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 3);
   if (heading.some((l) => PART.test(l))) return null;
   // Lines are cut apart (a heading or a "Policy No.:" line is never part of a sentence), except a line wrapped mid-sentence.
   const sentences = pages.flatMap((p) => p.text.replace(/\n(?=[ \t]*[a-z])/g, " ").split(/\n|(?<=[.!?])\s+/)).map((x) => x.replace(/\s+/g, " ").trim()).filter(Boolean);
+  // An offer still open to keep the cover: "was not renewed" is not yet the end.
+  const offerOpen = sentences.some((t) => KEEP_COVER_OFFER.test(t));
   const found: string[] = [];
   let matured = false, cancelled = false, surrendered = false;
   const maturedOn: string[] = [];
@@ -132,9 +136,9 @@ export function printedPolicyEnd(pages: { page: number; text: string }[]): Print
     if (m === c) cancelled = true;
     if (m === sur) { cancelled = true; surrendered = true; }
   }
-  // A later sentence that says this policy is in force again takes the end back (TE2 on #1435).
+  // A later sentence that says this policy is in force again, or renewed since, takes the end back (TE2 on #1435).
   const endedOn = found.flatMap((x) => printedDateMatches(x)).map((d) => printedDay(d.iso)).filter((d): d is number => d != null);
-  if (found.length && inForceAgain(pages, endedOn)) return null;
+  if (found.length && takenBack(pages, new Set(found), endedOn, RENEWED_SINCE)) return null;
   return found.length ? { sentences: [...new Set(found)], matured, ...(cancelled ? { cancelled: true } : {}), ...(surrendered ? { surrendered: true } : {}),
     // One date only: two maturity sentences with different dates say nothing sure.
     ...(new Set(maturedOn.map((d) => d.replace(/\s+/g, " "))).size === 1 ? { maturedOn: maturedOn[0].replace(/\s+/g, " ") } : {}) } : null;
