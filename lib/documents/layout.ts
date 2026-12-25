@@ -129,7 +129,16 @@ export function assembleTables(lines:PageLine[]):PageLine[]{
       // too, with a cell left empty or not ("TPD | S$100,000 | ").
       const full=(row:string[])=>row.every(cell=>cell);
       const runsOn=(row:string[],above:string[])=>row.slice(1).every((cell,k)=>!cell||CONNECTOR_START.test(cell)||/^[\p{Ll}(\[]/u.test(cell.trim())||UNFINISHED_END.test(above[k+1]??""));
-      const nextRow=!!current&&full(current)&&!!cells[0]&&!runsOn(cells,current)&&(full(cells)||cells.slice(1).some(cell=>cell&&isValueCell(cell)));
+      // A line that fills every column is the next row when the row above does too, or when the row above already has
+      // an amount and this line brings one for every plan ("Dental | | S$900" then "Optical | S$100 | S$300": joined,
+      // Optical's S$100 stood under a name starting with Dental). A line that leaves a plan empty is the next row only
+      // when its first cell starts a name of its own: not lower-case, and not under a name that stops unfinished
+      // ("Accidental death, or" over "disablement | S$5,000 funeral") (Critic 2, second pass).
+      const amount=(cell:string)=>!!cell&&isValueCell(cell);
+      const ownName=!!cells[0]&&!/^\p{Ll}/u.test(cells[0].trim())&&!UNFINISHED_END.test(current?.[0]??"");
+      const nextRow=!!current&&!!cells[0]&&!runsOn(cells,current)&&(full(cells)
+        ?full(current)||(current.slice(1).some(amount)&&cells.slice(1).every(amount))
+        :full(current)&&ownName&&cells.slice(1).some(amount));
       if(current&&wraps&&lastY-line.y<=smallest*1.15&&!nextRow){
         cells.forEach((cell,col)=>{if(cell)current![col]=joinWrapped(current![col],cell);});
       }else{flush();current=cells;currentY=line.y;}

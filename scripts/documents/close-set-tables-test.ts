@@ -99,6 +99,22 @@ test("C10 two tables where a row leaves a plan empty: still every row its own li
   const got = lines(rows);
   for (const want of ["Death\tS$100,000\tS$200,000", "Total and permanent disability\tS$100,000", "Dental\tS$500\tS$900", "Optical\t\tS$300"]) assert.ok(got.includes(want), `${want}\n${got.join("\n")}`);
 });
+test("C11 a wrapped row whose second line has part of the name and an amount under one plan stays one row (Critic 2)", () => {
+  const head: Row = { y: 700, cells: ["Benefit payable under this policy", "Plan A", "Plan B"] };
+  assert.deepEqual(lines([head, { y: 680, cells: ["Accidental death, or", "S$100,000 plus", "S$200,000"] }, { y: 670, cells: ["disablement", "S$5,000 funeral", null] }, { y: 650, cells: ["Hospital cash each day", "S$100", "S$200"] }, { y: 640, cells: ["in hospital", null, null] }]),
+    ["Benefit payable under this policy\tPlan A\tPlan B", "Accidental death, or disablement\tS$100,000 plus S$5,000 funeral\tS$200,000", "Hospital cash each day in hospital\tS$100\tS$200"]);
+  assert.deepEqual(lines([head, { y: 680, cells: ["Dental", "S$500", "S$900"] }, { y: 670, cells: ["after accident", null, "S$50 excess"] }, { y: 650, cells: ["Optical each policy year", "S$100", "S$200"] }, { y: 640, cells: ["for adults", null, null] }]),
+    ["Benefit payable under this policy\tPlan A\tPlan B", "Dental after accident\tS$500\tS$900 S$50 excess", "Optical each policy year for adults\tS$100\tS$200"]);
+});
+test("C12 a full row under a row with an empty plan is its own row: no amount moves under another benefit's name (Critic 2)", () => {
+  const rows: Row[] = [
+    { y: 723, cells: ["Benefit payable under this policy", "Plan A", "Plan B"] }, { y: 705, cells: ["Death", "S$100,000", "S$200,000"] }, { y: 687, cells: ["Total and permanent disability", "S$100,000", "S$200,000"] },
+    { y: 655, cells: ["Benefit payable under this policy", "Plan A", "Plan B"] }, { y: 637, cells: ["Dental", null, "S$900"] }, { y: 619, cells: ["Optical", "S$100", "S$300"] },
+  ];
+  const got = read(rows);
+  for (const want of ["Dental|S$900|Plan B", "Optical|S$100|Plan A", "Optical|S$300|Plan B"]) assert.ok(got.includes(want), `${want}\n${got.join("\n")}`);
+  assert.ok(got.every((row) => !row.startsWith("Dental Optical")), got.join("\n"));
+});
 
 console.log(`close-set tables: ${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);
