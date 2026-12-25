@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
-import { lapseWarningOf } from "@/lib/policies/lapse-warning";
+import { isNoticeHeading, lapseWarningOf, lapseWarningTitle } from "@/lib/policies/lapse-warning";
 
 let passed = 0; const failures: string[] = [];
 async function test(name: string, fn: () => Promise<void> | void) {
@@ -45,6 +45,26 @@ async function pure() {
   ] as const) await test(`CONTROL ${name}`, () => assert.equal(one(text), null, text));
 }
 
+async function titles() {
+  await test("T1 a letter's heading is no policy name; a plan name is", () => {
+    for (const h of ["Premium Reminder", "Final Notice", "Lapse Warning Letter", "NOTICE OF PREMIUM DUE", "Reminder Letter", "Premium Receipt", "Annual Statement"]) assert.equal(isNoticeHeading(h), true, h);
+    for (const n of ["Harbourline Critical Care", "Kestrel Term 20", "NoticeBoard Shield", "Letterman Life", null, ""]) assert.equal(isNoticeHeading(n), false, String(n));
+    assert.equal(lapseWarningTitle({ product_name: "Premium Reminder", policy_name: "Kestrel Term 20" }), "Kestrel Term 20");
+    assert.equal(lapseWarningTitle({ product_name: "Kestrel Term", policy_name: "Kestrel Term 20" }), "Kestrel Term 20", "the policy's own paper wins");
+    assert.equal(lapseWarningTitle({ product_name: "Kestrel Term 20", policy_name: null }), "Kestrel Term 20");
+    assert.equal(lapseWarningTitle({ product_name: "Premium Reminder", policy_name: null }), null);
+    assert.equal(lapseWarningTitle({ product_name: "  ", policy_name: " " }), null);
+    // (Critic) the own paper's name can itself be only a paper's name: that names no policy either.
+    for (const paper of ["Certificate of Insurance", "Policy Schedule", "Premium Receipt", "Annual Statement", "Renewal Notice"])
+      assert.equal(lapseWarningTitle({ product_name: "Premium Reminder", policy_name: paper }), null, paper);
+    assert.equal(lapseWarningTitle({ product_name: "Kestrel Term 20", policy_name: "Certificate of Insurance" }), "Kestrel Term 20");
+    // A number alone can be another insurer's: the own paper names the policy only when the insurers agree or one is blank.
+    assert.equal(lapseWarningTitle({ product_name: "Premium Reminder", policy_name: "Kestrel Term 20", insurer: "Harbourline Assurance", policy_name_insurer: "Northgate Life" }), null);
+    assert.equal(lapseWarningTitle({ product_name: "Premium Reminder", policy_name: "Kestrel Term 20", insurer: "Harbourline Assurance", policy_name_insurer: "HARBOURLINE ASSURANCE" }), "Kestrel Term 20");
+    assert.equal(lapseWarningTitle({ product_name: "Premium Reminder", policy_name: "Kestrel Term 20", insurer: "Harbourline Assurance", policy_name_insurer: null }), "Kestrel Term 20");
+  });
+}
+
 async function db() {
   const url = process.env.DATABASE_URL ?? "";
   if (process.env.DEARPOLICY_DISPOSABLE_DB !== "1" || !/@(localhost|127\.0\.0\.1)[:/]|host=\//.test(url)) {
@@ -67,7 +87,7 @@ async function db() {
   const person = async (name: string, rel: string) => (await query<{ id: string }>("INSERT INTO family_members(account_id,display_name,relationship) VALUES($1,$2,$3) RETURNING id", [ACCOUNT, name, rel])).rows[0].id;
   const page = async (member: string) => {
     const res = await home(new NextRequest(`http://localhost/api/dashboard?poll=1&familyMemberId=${member}`));
-    const body = await res.json() as { lapseWarnings?: { documentId: string; lapsesOn: string; policyNumber: string | null }[] }; assert.equal(res.status, 200, JSON.stringify(body));
+    const body = await res.json() as { lapseWarnings?: { documentId: string; lapsesOn: string; policyNumber: string | null; productName: string | null }[] }; assert.equal(res.status, 200, JSON.stringify(body));
     return body.lapseWarnings ?? [];
   };
   const notice = async (member: string, number: string, text: string) => {
@@ -96,6 +116,34 @@ async function db() {
     await test("D1b (TE2) a reminder linked only by its printed number shows for the person whose own policy has that number", async () => {
       const w = await page(dan); assert.equal(w.length, 1, JSON.stringify(w)); assert.equal(w[0].documentId, viaNumber);
     });
+    await test("D1d the warning names the policy as the person's own schedule does, never the letter's heading", async () => {
+      // The reminder's stored product is its heading; the schedule has no product yet: no name, so Home says "A policy".
+      await query("UPDATE policies SET product_name='Premium Reminder' WHERE id=$1", [viaNumber]);
+      assert.equal((await page(dan))[0].productName, null);
+      // The schedule of that number names the policy.
+      await query("UPDATE policies SET product_name='Harbourline Critical Care' WHERE id=$1", [own]);
+      assert.equal((await page(dan))[0].productName, "Harbourline Critical Care");
+      // (Critic) a receipt newer than the schedule never takes the name from it.
+      const receipt = randomUUID();
+      await query(`INSERT INTO policies(id,account_id,family_member_id,insurer,policy_number,product_name,original_filename,storage_key,processing_status,processing_stage,quarantine_status,document_role,created_at)
+        VALUES($1,$2,$3,'Harbourline Assurance','HL-CI-90011','Harbourline Payment Slip','Paid.pdf',$4,'ready','ready','scan_clean','premium_receipt',now()+interval '1 hour')`, [receipt, ACCOUNT, dan, `test/${receipt}`]);
+      await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source) VALUES($1,$2,$3,'user_declared')", [receipt, dan, ACCOUNT]);
+      assert.equal((await page(dan))[0].productName, "Harbourline Critical Care");
+      // A schedule whose stored name is only "Certificate of Insurance" names no policy: Home says "A policy".
+      await query("UPDATE policies SET product_name='Certificate of Insurance' WHERE id=$1", [own]);
+      assert.equal((await page(dan))[0].productName, null);
+      await query("UPDATE policies SET superseded_at=now() WHERE id=$1", [receipt]);
+      // A reminder that prints the plan's name keeps it when no schedule names the policy.
+      await query("UPDATE policies SET product_name=NULL WHERE id=$1", [own]);
+      await query("UPDATE policies SET product_name='Harbourline CI Plan' WHERE id=$1", [viaNumber]);
+      assert.equal((await page(dan))[0].productName, "Harbourline CI Plan");
+      // Another person's schedule of the same number never names it.
+      const stranger = randomUUID();
+      await query(`INSERT INTO policies(id,account_id,family_member_id,insurer,policy_number,product_name,original_filename,storage_key,processing_status,processing_stage,quarantine_status,document_role)
+        VALUES($1,$2,$3,'Harbourline Assurance','HL-CI-90011','Someone Else Plan','Schedule.pdf',$4,'ready','ready','scan_clean','personal_schedule')`, [stranger, ACCOUNT, arj, `test/${stranger}`]);
+      await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source) VALUES($1,$2,$3,'user_declared')", [stranger, arj, ACCOUNT]);
+      assert.equal((await page(dan))[0].productName, "Harbourline CI Plan");
+    });
     const eve = await person("Eve Rao", "spouse");
     const other = await notice(eve, "HL-XX-1234", text(future(10)).replace("HL-DI-55210", "HL-XX-1234"));
     await query("UPDATE policy_members SET source='scheme_reference_match' WHERE policy_id=$1", [other]);
@@ -115,7 +163,7 @@ async function db() {
 }
 
 async function main() {
-  await pure(); await db();
+  await pure(); await titles(); await db();
   if (failures.length) { console.error(failures.join("\n")); console.error(`lapse warning: ${passed} passed, ${failures.length} failed`); process.exit(1); }
   console.log(`lapse warning: ${passed} passed, 0 failed`); process.exit(0);
 }
