@@ -24,13 +24,15 @@ const NOT_TODAY = /\b(?:project\w*|illustrat\w*|estimat\w*|assum\w*|for\s+exampl
  * "These figures are projected …", "payable only if you keep the policy until 2040" (Critic on #1503). "Future bonuses are
  * not guaranteed" is about other bonuses. */
 const TAKES_FROM_IT = /\b(?:less|loans?|deduct\w*|reduc\w*|minus|owed|only\s+(?:if|when|payable)|payable\s+only|illustrat\w*|(?:this|these|the\s+above|above|figures?|amounts?|values?)\b[^.\n]*\b(?:project\w*|estimat\w*|not\s+guaranteed|may\s+(?:change|be\s+lower|differ)|draft|error)|(?:this|these|the\s+above)\b[^.\n]*\b(?:provided|if))\b/iu;
+/** "No policy loan is outstanding.", "Policy loan: Nil": nothing is taken off. */
+const NO_LOAN = /^(?:(?:there\s+is|you\s+have)\s+)?no\s+(?:outstanding\s+)?(?:policy\s+)?loans?(?:\s+(?:is|are)?\s*(?:outstanding|owed|on\s+(?:this|your)\s+policy))?[.]?$|^(?:outstanding\s+)?(?:policy\s+)?loans?(?:\s+(?:balance|outstanding))?\s*:\s*(?:nil|none|(?:\p{Sc}|[A-Z]{1,3}\p{Sc}|[A-Z]{3}\s?)?0(?:\.0+)?)$/iu;
 
 export type BonusLine = { sentence: string; amount: number; /** The day the figure is as at, when one is printed. */ day: number | null };
 
 /** The one death benefit with bonuses a statement prints, or null: two different ones, or a projection, say nothing. Pure. */
 export function bonusLineOf(pages: { page: number; text: string }[]): BonusLine | null {
   const found = new Map<number, BonusLine>();
-  if (pages.some((p) => p.text.split(/\n/).some((l) => TAKES_FROM_IT.test(l) && !LINE.test(l.trim())))) return null;
+  if (pages.some((p) => p.text.split(/\n/).some((l) => TAKES_FROM_IT.test(l) && !NO_LOAN.test(l) && !LINE.test(l.trim())))) return null;
   const days = new Set(pages.flatMap((p) => [...p.text.replace(/\s+/g, " ").matchAll(AS_AT_DAY)].flatMap((m) => dayOf(m[1]) ?? [])));
   for (const p of pages) {
     const lines = p.text.split("\n").map((l) => l.replace(/ +/g, " ").trim()).filter(Boolean);

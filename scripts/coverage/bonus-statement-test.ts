@@ -32,6 +32,7 @@ async function main() {
 
   for (const more of ["These figures are projected at 4.25% a year and are not guaranteed.", "This is an illustration only.", "This amount is payable only if you keep the policy until 2040.", "Less policy loan: S$20,000.00", "A policy loan of S$20,000.00 will be taken from this."])
     await test("a line after it that limits it: " + more, () => assert.equal(of(`${BODY}\n${more}`), null));
+  for (const more of ["No policy loan is outstanding.", "Policy loan: Nil"]) await test("no loan leaves it: " + more, () => assert.equal(of(`${BODY}\n${more}`)?.amount, 83250));
   await test("other bonuses that are not guaranteed leave it", () => assert.equal(of(`${BODY}\nFuture bonuses are not guaranteed.`)?.amount, 83250));
   const paid = (text: string) => paidToOther([{ text }], ["Noor Aziz", "Omar Aziz"]).map((x) => x.sentence.replace(/\.$/, ""));
   for (const line of ["Any claim will be paid to Example Bank first, up to the loan still owed", "Your policy has been assigned to Example Bank from 15/02/2021", "All policy proceeds are payable to Hill Finance Ltd", "The death benefit is payable to the mortgagee", "This policy is assigned to Example Bank as security for your home loan"])
@@ -41,13 +42,14 @@ async function main() {
   await test("the policy owner: only one outside the household", () => {
     const page = (owner: string) => paidToOther([{ text: `Life assured: Noor Aziz\n${owner}\nDeath benefit: S$500,000\nThe death benefit is payable to the policy owner\nPremium: S$75.00` }], ["Noor Aziz", "Omar Aziz"]);
     assert.deepEqual(page("Policy owner: Example Bakery Pte Ltd"), [{ sentence: "The death benefit is payable to the policy owner", death: true, owner: "Example Bakery Pte Ltd" }]);
+    assert.equal(page("Policyholder: Aziz Bakery Pte Ltd")[0]?.owner, "Aziz Bakery Pte Ltd");
     for (const own of ["Policy owner: Omar Aziz", "Policy owner: Noor Aziz", ""]) assert.deepEqual(page(own), [], own);
   });
 
-  const LOAN = "You have a policy loan of S$3,000.00 on this policy.", LESS = "Any payout will be reduced by the loan and the interest.", loan = (text: string) => policyLoanOf([{ text }]);
+  const LOAN = "You have a policy loan of S$3,000.00 on this policy.", LESS = "Any payout will be reduced by the loan and the interest.", loan = (text: string) => policyLoanOf([{ text: HEAD + text }]);
   for (const line of [LOAN, "Your policy loan is S$3,000.00 as at 01/12/2026.", "Outstanding policy loan: S$3,000.00", "There is a loan of S$3,000.00 against your policy."])
     await test(`a loan: ${line}`, () => { assert.deepEqual(loan(`${line}\nInterest of S$120.00 is owed as at 01/12/2026. ${LESS}`), [line, "Interest of S$120.00 is owed as at 01/12/2026.", LESS]); assert.deepEqual(loan(line), [line]); });
-  for (const line of ["You can borrow up to S$3,000.00 on this policy.", "You may apply for a policy loan of S$3,000.00.", "Policy loan: S$0.00", LOAN + " It has been repaid.", LOAN + "\nYour policy loan is S$2,000.00.", "You have a home loan of S$3,000.00.", "Maximum policy loan: S$3,000.00"])
+  for (const line of ["You can borrow up to S$3,000.00 on this policy.", "You may apply for a policy loan of S$3,000.00.", "Policy loan: S$0.00", LOAN + " It has been repaid.", LOAN + "\nYour policy loan is S$2,000.00.", "You have a home loan of S$3,000.00.", "Maximum policy loan: S$3,000.00", LOAN + "\nThe loan was repaid on 01/05/2026.", LOAN + "\nThis loan is now closed.", LOAN + "\nWe have written off this loan.", "If your request is approved:\n" + LOAN])
     await test(`no loan owed: ${line}`, () => assert.equal(loan(line), null));
 
   const url = process.env.DATABASE_URL ?? "";
@@ -103,7 +105,7 @@ async function main() {
       assert.doesNotMatch(await coverage([{ ...assigned, number: "ZZ-10-55555" }], two), /Example Bank/);
       const later = (body: string) => ({ text: HEAD.replace("20/05/2026", "20/06/2026") + body }), own = "Your policy has been assigned to Example Bank from 15/02/2021.\n";
       assert.match(await coverage([], two, own), /The policy says: “Your policy has been assigned to Example Bank/);
-      for (const gone of ["The assignment to Example Bank has ended.", "The assignment has been lifted.", "Example Bank has no further interest in your policy.", "Your loan with Example Bank has been fully repaid and the policy is yours again."]) {
+      for (const gone of ["The assignment to Example Bank has ended.", "The assignment has been lifted.", "Example Bank has no further interest in your policy.", "Your loan with Example Bank has been fully repaid and the policy is yours again.", "Example Bank no longer has any rights over your policy."]) {
         assert.doesNotMatch(await coverage([assigned, later(gone)], two), /Example Bank/, gone); assert.doesNotMatch(await coverage([later(gone)], two, own), /Example Bank/, gone);
       }
       assert.doesNotMatch(await coverage([{ text: assigned.text + "\nThe assignment ended on 01/03/2025." }], two), /Example Bank/);
@@ -113,7 +115,8 @@ async function main() {
     await test("a loan on the policy is quoted until a later letter says it is repaid", async () => {
       const owed = { text: HEAD + `${LOAN} ${LESS}` }, shown = await coverage([owed]);
       assert.ok(shown.includes(`The insurer’s letter of 20 May 2026 says: “${LOAN}” “${LESS}”`), shown); assert.match(shown, /S\$50,000/);
-      for (const later of ["Your policy loan has been repaid.", "Your policy loan has changed."]) assert.doesNotMatch(await coverage([owed, { text: HEAD.replace("20/05/2026", "20/06/2026") + later }]), /3,000/, later);
+      const ends = "If you do not pay, your cover will end on 31/12/2026."; assert.ok((await coverage([{ text: owed.text + "\n" + ends }])).includes(`“${ends}”`));
+      for (const later of ["Your policy loan has been repaid.", "Your policy loan has changed.", "Your loan has been fully repaid.", "Thank you for repaying your loan in full.", "We have received your loan repayment. Nothing more is owed.", "Your loan balance is now S$1,000.00."]) assert.doesNotMatch(await coverage([owed, { text: HEAD.replace("20/05/2026", "20/06/2026") + later }]), /3,000/, later);
       assert.doesNotMatch(await coverage([{ ...owed, number: "ZZ-10-55555" }]), /3,000/);
       assert.doesNotMatch(await coverage([{ text: owed.text.replace("Dear", "Insured person: Omar Aziz\nDear") }]), /3,000/);
     });

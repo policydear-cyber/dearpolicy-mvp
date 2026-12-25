@@ -29,6 +29,8 @@ const FAMILY = /\b(?:you|your|insured|life\s+assured|estate|beneficiar\w*|nomine
 /** The page or letter is wrong or no more than an example. */
 const WRONG = /\b(?:in\s+error|by\s+mistake|disregard|ignore|draft|proposed|for\s+example|no\s+longer|not\s+(?:been\s+)?assigned)\b/iu;
 const CONDITION = /\b(?:if|unless|should|when|where|until|once|provided|subject\s+to|may|option\w*|request\w*)\b/iu;
+/** A company, though it carries the family's name ("Aziz Bakery Pte Ltd"). */
+const COMPANY = /\b(?:pte|ltd|limited|sdn|bhd|inc|incorporated|llp|llc|plc|corp(?:oration)?|company)\b/iu;
 const OWNER_ROW = /^(?:policy\s*(?:owner|holder)|owner|proposer)(?:\s+name)?\s*:\s*(.+)$/iu;
 
 export type PaidToOther = { sentence: string; /** The sentence is about the death benefit alone. */ death: boolean; /** The policy owner the page prints, when the sentence only says "the policy owner". */ owner: string | null };
@@ -39,7 +41,7 @@ const words = (n: string) => n.toLowerCase().split(/[^\p{L}]+/u).filter((w) => w
 export function paidToOther(pages: { text: string }[], household: readonly string[]): PaidToOther[] {
   const said = pages.flatMap((p) => sentencesOf(p.text)), family = new Set(household.flatMap(words));
   const owners = new Set(said.flatMap((s) => { const v = OWNER_ROW.exec(s)?.[1]?.trim(); return v && /\p{L}{2}/u.test(v) ? [v] : []; }));
-  const owner = owners.size === 1 ? [...owners][0] : null, outside = owner != null && !words(owner).some((w) => family.has(w));
+  const owner = owners.size === 1 ? [...owners][0] : null, outside = owner != null && (COMPANY.test(owner) || !words(owner).some((w) => family.has(w)));
   const out = new Map<string, PaidToOther>();
   for (const sentence of said) {
     const m = PAYS.exec(sentence) ?? ASSIGNED.exec(sentence), payee = m?.groups?.payee?.replace(/\s+first$/i, "").trim();
@@ -51,7 +53,7 @@ export function paidToOther(pages: { text: string }[], household: readonly strin
   return [...out.values()];
 }
 
-const TOPIC = /\bassign|\bmortgagee\b|(?<!\bpolicy\s)\bloans?\b|\binterest\s+in\s+(?:your|this|the)\s+policy\b|\byours\s+again\b/iu;
+const TOPIC = /\bassign|\bmortgagee\b|(?<!\bpolicy\s)\bloans?\b|\binterest\s+in\s+(?:your|this|the)\s+policy\b|\byours\s+again\b|\brights?\s+over\b/iu;
 const LENDER_NAME = /\b(?:\p{Lu}[\p{L}&'’-]*\s+)+(?:Bank|Finance|Leasing|Credit\s+Union|Building\s+Society)\b/u;
 const speaks = (s: string, loan: boolean) => (loan ? TOPIC : /\bassign/iu).test(s) || LENDER_NAME.test(s) && !/\b(?:giro|account|premiums?|pay(?:able)?\s+by)\b/iu.test(s);
 const speaksOfIt = (pages: { text: string }[]) => pages.some((p) => sentencesOf(p.text).some((s) => speaks(s, true) || PAYS.test(s) && !FAMILY.test(s)));
@@ -71,7 +73,7 @@ export async function paidToOtherNotes(accountId: string, person: { id: string; 
   if (!covers.length) return out;
   const pages = (await query<{ id: string; text: string }>("SELECT policy_id::text AS id,text FROM policy_pages WHERE account_id=$1 AND policy_id::text=ANY($2::text[]) AND page_number<=6 AND policy_id IN (SELECT policy_id FROM policy_pages WHERE account_id=$1 AND policy_id::text=ANY($2::text[]) AND text ~* '(payable|paid|assigned)[[:space:]]+(first[[:space:]]+)?to[[:space:]]') ORDER BY policy_id,page_number",
     [accountId, [...new Set(covers.map((c) => c.source.documentId))]])).rows;
-  const letters = (await noticesAbout(accountId, person.id, ["insurer_letter", "other", "endorsement"], "assign|mortgagee|loan|payable to|paid to|interest in (your|this|the) policy|yours again"))
+  const letters = (await noticesAbout(accountId, person.id, ["insurer_letter", "other", "endorsement"], "assign|mortgagee|loan|payable to|paid to|interest in (your|this|the) policy|yours again|rights? over|bank|finance"))
     .filter((d) => !printsAnotherInsured(d.pages, person.name))
     // A letter with no printed day may be the latest, so it is read as such.
     .sort((a, b) => ((b.day ?? Infinity) === (a.day ?? Infinity) ? 0 : (b.day ?? Infinity) - (a.day ?? Infinity)));
