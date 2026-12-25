@@ -111,7 +111,8 @@ export default function UpdatePasswordPage({ searchParams }: { searchParams: Pro
     // current password now: the server either says so, or asks for the current one and then says so.
     const retried = first && unanswered.current === password;
     const asked = first && data.reasonCode === "CURRENT_PASSWORD_REQUIRED";
-    if (retried && asked) ({ response, data } = await attempt({ password, currentPassword: password }));
+    // Whatever is typed now, the password that may have been saved is the one from the unanswered press (Critic, PR 1515).
+    if (asked && unanswered.current) ({ response, data } = await attempt({ password, currentPassword: unanswered.current }));
     if (!response.ok) {
       if (retried && data.reasonCode === "SAME_PASSWORD") return true;
       // The link's time to set a first password has passed, and no earlier press saved one. There is no current password

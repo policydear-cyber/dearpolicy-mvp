@@ -1,11 +1,12 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { customerMessage } from "@/components/customer-text";
 import { send } from "@/components/customer-fetch";
 import { signOutHere } from "@/components/sign-out";
 import { useFocusBack } from "@/components/use-focus-back";
+import { useTypedEarly } from "@/components/use-typed-early";
 import { inviteReturnPath } from "@/lib/auth/invite-return";
 
 /** Sign-in that comes back to this invitation; a malformed code gets plain sign-in rather than a mangled return. */
@@ -24,6 +25,11 @@ function InviteForm() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const holdFocus = useFocusBack(busy);
+  // Off until the page can act on a press. Before that, on a slow phone, the browser sent the bare form itself: the
+  // page came back without the invitation, asking for a code (member walk, 25 Dec).
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
+  useTypedEarly({ "invite-code": setToken });
 
   // The invitation only works for the address it was sent to: let them switch account and come back to this link.
   async function signInAsSomeoneElse() {
@@ -80,7 +86,7 @@ function InviteForm() {
       <section className="section">
         <form onSubmit={submit} className="profile-add-grid">
           {!fromLink && <div className="field"><label htmlFor="invite-code">Invitation code</label><input id="invite-code" value={token} onChange={(e) => setToken(e.target.value)} placeholder="Paste the code from your invitation link" required /></div>}
-          <button className="button primary" type="submit" disabled={!token.trim() || busy}>{busy ? "Joining…" : "Join household"}</button>
+          <button className="button primary" type="submit" disabled={!ready || !token.trim() || busy}>{busy ? "Joining…" : "Join household"}</button>
         </form>
         {error && <div className="alert error" role="alert" style={{ marginTop: 12 }}>{error}</div>}
         {error && <p style={{ marginTop: 12 }}><button type="button" className="button secondary" onClick={() => void signInAsSomeoneElse()} disabled={busy}>Sign in with another email</button></p>}

@@ -128,6 +128,31 @@ for (const cookiesArrive of [false, true]) test(`The password was saved but its 
   expect(await household(page)).toMatchObject({ activeHouseholdName: "The Rivera home", activeHouseholdCurrency: "SGD" });
 });
 
+test("The password was saved but its answer was lost, then another password is typed: that one is saved, with no false reason", async ({ page }) => {
+  await openTheLink(page);
+  let lose = true;
+  await page.route("**/api/auth/update-password", async (route) => {
+    if (!lose) return route.continue();
+    lose = false;
+    expect((await route.fetch()).status()).toBe(200);
+    await route.abort();
+  });
+  await page.locator("#up-password").fill("Orchard-Gate-7731");
+  await page.locator("#up-currency").selectOption("SGD");
+  const go = page.getByRole("button", { name: "Save and continue" });
+  await go.click();
+  await expect(page.locator("form .alert.error")).toBeVisible();
+  await page.locator("#up-password").fill("Meadow-Bridge-5520");
+  await go.click();
+  await page.waitForURL((u) => u.pathname === "/");
+  await page.context().clearCookies();
+  await page.goto("/login");
+  await page.locator("#dp-email").fill(email);
+  await page.locator("#dp-password").fill("Meadow-Bridge-5520");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.waitForURL((u) => u.pathname === "/");
+});
+
 // Test engineer, PR 1492: the page went Home as if the changed currency had been saved.
 for (const changed of [true, false]) test(`The details were saved but the answer was lost, then sent again ${changed ? "with another currency: says what was kept" : "unchanged: goes on"}`, async ({ page }) => {
   await openTheLink(page);
