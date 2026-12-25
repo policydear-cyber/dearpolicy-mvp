@@ -398,6 +398,10 @@ for (const q of ["I went to the doctor for my son's peace of mind. I paid $800."
 for (const what of ["cough", "high fever", "sore throat", "ear infection", "swollen ankle", "tummy ache", "dengue", "food poisoning"]) test(`one visit for the son's ${what}`, () => billed(ask([`I went to A&E for my son's ${what} today. I paid $800.`], "800", "ae", "Kofi Osei"), "$800", "above"));
 for (const what of ["NRIC", "old scans", "crutches", "inhaler"]) test(`taking my ${what} is taking no one`, () => billed(ask([`I took my ${what} to the clinic. I paid $800.`], "800"), "$800", "above"));
 
+for (const q of ["I went to the clinic for my son's cough. I paid $800 for my consultation.", "I went to A&E for my son's cough. My consultation was $800.", "I went to the clinic for my son's cough. I paid $800 for my jab."]) test(`"my" after it is not the son's: ${q}`, () => limitOnly(ask([q], "800", "ae", "Kofi Osei")));
+for (const why of ["because Kofi fell last year", "because Kofi never had a fever", "after Kofi fell off his bike years ago", "because Kofi nearly fell"]) test(`no reason for this bill: ${why}`, () => limitOnly(ask([`I paid $800 at A&E ${why}.`], "800", "ae", "Kofi Osei")));
+test("a son who was the patient and paid keeps his bill", () => billed(ask(["Kofi went to A&E. Kofi paid the $800 bill."], "800", "ae", "Kofi Osei"), "$800", "above"));
+
 for (const f of failures) console.error(`FAIL ${f}`);
 console.log(`bill-given: ${passed} passed, ${failures.length} failed`);
 if (failures.length) process.exit(1);

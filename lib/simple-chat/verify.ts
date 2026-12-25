@@ -324,9 +324,9 @@ const UNIT_NAMES = String.raw`(?:rand|dong|taka|kyat|riel|kron[aeo]r?|korun[ay]?
 const UNIT_OF = String.raw`(?:south\s+african|vietnamese|bangladeshi|burmese|myanmar|cambodian|(?:south\s+)?korean|danish|norwegian|swedish|icelandic|czech|turkish|uae|emirati|moroccan|qatari|saudi|omani|iranian|yemeni|kuwaiti|bahraini|jordanian|iraqi|tunisian|kenyan|ugandan|tanzanian|polish|hungarian|russian|belarusian|nigerian|ghanaian|maca[nu]ese|macau|kazakh|ukrainian|bulgarian|zambian|malawian|gambian)`;
 const UNIT_AFTER = String.raw`\s*(?=$|[\t\n(),;:|]|per\b)`, UNIT_BEFORE = String.raw`(?:\bin\s+|\(\s*(?:in\s+)?|,\s*|\s[-\u2013\u2014]\s+)(?:the\s+)?`;
 // A capital may be a person's or a clinic's name ("Insured child (Tran Van Dong)", "Dr Lim, Dr Rand"), so it counts only
-// after "in", alone in its bracket or after its country; "won" is also what is done with a prize ("Prizes, if won").
+// after "in", alone in its bracket or after its country; a bare "won" is read by UNIT_ONLY.
 const ROW_CURRENCY_UNITS = [new RegExp(String.raw`${UNIT_BEFORE}(?:[A-Za-z]+\s+){0,2}${UNIT_NAMES}${UNIT_AFTER}`, "m"), new RegExp(String.raw`(?:\bin\s+(?:the\s+)?(?:[a-z]+\s+)?|\(\s*)${UNIT_NAMES}${UNIT_AFTER}`, "im"),
-  new RegExp(String.raw`${UNIT_BEFORE}${UNIT_OF}\s+(?:${UNIT_NAMES}|won)${UNIT_AFTER}`, "im"), /(?:\bin\s+|\(\s*)won\s*(?=$|[\t\n(),;:|]|per\b)/im];
+  new RegExp(String.raw`${UNIT_BEFORE}${UNIT_OF}\s+(?:${UNIT_NAMES}|won)${UNIT_AFTER}`, "im")];
 const UNIT_ONLY = new RegExp(String.raw`(?<![A-Za-z])(?:${OTHER_CODES}|RM|Rp)(?![A-Za-z-])|\b(?:[Ww]on|[Yy]en|[Yy]uan|[Ff]rancs?|[Ss]terling|[Dd]ollar)\b`, "g");
 function unitPlaced(t: string, at: number, token: string): boolean {
   const before = t.slice(0, at), after = t.slice(at + token.length);
@@ -3128,7 +3128,8 @@ const toldParts = (text: string) => text.split(/[.!?;,:\n]+|\b(?:then|but|becaus
 /** "I went to A&E for my son's cough. I paid $800." is the son's bill only where that is the one visit told: "Yesterday I went
  * to A&E myself", "but this time for mine" and "Later I went to A&E" are another (Test engineer, PR 1462). What someone is
  * taken in for is a closed list: "my husband's peace of mind", "my son's memo" and "Otto's visiting hours" are no complaint. */
-const oneVisit = (text: string) => !/\b(?:myself|mine|my\s+own|alone|last|ago|once|earlier|later|again|another|other|also|too|next|before|after|time|back\s+(?:to|at))\b/i.test(text)
+const oneVisit = (text: string, who: string) => !/\b(?:myself|mine|my\s+own|alone|last|ago|once|earlier|later|again|another|other|also|too|next|before|after|time|back\s+(?:to|at))\b/i.test(text)
+  && !/\bmy\b/i.test(text.replace(new RegExp(String.raw`\b${who}\b`, "gi"), " "))
   && [...text.matchAll(/\b(?:A\s*&\s*E|hospital|emergency|doctor|clinic|dentist)\b/gi)].filter((m) => !/\bpaid\b[^.!?;]*$/i.test(text.slice(0, m.index))).length === 1;
 function patientIn(text: string, who: string, own: boolean): boolean {
   const re = (source: string) => new RegExp(source, "i");
@@ -3139,7 +3140,7 @@ function patientIn(text: string, who: string, own: boolean): boolean {
       && !/\b(?:school|class|work|home|park|airport)\b/i.test(said)
     || re(String.raw`\bfor\s+${who}\b(?!['’]s\s+(?!(?:[\w&-]+\s+){0,3}(?:bill|visit|treatment)\b))`).test(said) && (own || CARE_SAID.test(said))
     || (own || !/\$\s*\d|\d\s*(?:dollars?|sgd)\b/i.test(text)) && re(String.raw`\b${who}['’]s\s+(?:[\w&-]+\s+){0,3}(?:bill|visit|appointment|treatment|fever|fall|accident|injury|surgery|operation|stitches)\b`).test(said)
-    || oneVisit(text) && re(String.raw`\b(?:went\s+to|was\s+at|were\s+at)\s+(?:the\s+)?(?:A\s*&\s*E|hospital|emergency|doctor|clinic|dentist)\s+for\s+${who}['\u2019]s\s+${COMPLAINT_SAID}(?:\s+(?:today|yesterday|this\s+(?:morning|afternoon|evening|week)))?(?:\s+and\s+paid\b.*)?\s*$`).test(said)
+    || oneVisit(text, who) && re(String.raw`\b(?:went\s+to|was\s+at|were\s+at)\s+(?:the\s+)?(?:A\s*&\s*E|hospital|emergency|doctor|clinic|dentist)\s+for\s+${who}['\u2019]s\s+${COMPLAINT_SAID}(?:\s+(?:today|yesterday|this\s+(?:morning|afternoon|evening|week)))?(?:\s+and\s+paid\b.*)?\s*$`).test(said)
     || re(String.raw`\b${who}\s+was\s+the\s+(?:patient|one\s+(?:hurt|injured|treated))\b`).test(said)
     || !/\bme\b/i.test(said) && (re(String.raw`\b${who}\s+(?:\w+\s+){0,2}(?:fell|slipped|tripped|twisted|(?:broke|cut)(?!\s+(?:his|her|their|the|a|some)\s+(?!(?:\w+\s+){0,2}${HURT_PART}\b))|burn(?:t|ed)|sprained|fractured|swallowed|vomited|fainted|collapsed|choked|choking|bleeding|hurt|injured|(?:got|was)\s+(?:hit|knocked|bitten|stung|scalded))\b`).test(said)
       || re(String.raw`\b${who}\s+(?:\w+\s+)?(?:had|has|got|was|is|went|needed|needs|felt)\b`).test(said) && CARE_SAID.test(said)));

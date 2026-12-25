@@ -90,7 +90,7 @@ for (const [name, head] of HEADS) {
 for (const [name, head] of HEADS) for (const l of ["Limit (rand per year)", "Limit, rand", "Limit - kroner", "Limit in Czech koruna"]) test(`under ${name}, "${l}" is left out`, () => hidden(ask([...head, "Accidental death\t80,000", `${l}\t5,000`], `${l}\t5,000`, "S$5,000")));
 // A person's or a clinic's name that is spelt like a currency hides nothing (review of PR 1462).
 for (const row of ["Insured child (Tran Van Dong)\t5,000", "Family cover - Mr Dong\t5,000", "Dr Lim, Dr Rand\t5,000", "Named rider, Anna Rand\t5,000"]) test(`a name is not a currency: ${row.replace("\t", " | ")}`, () => shown(ask([...HEADS[0][1], "Accidental death\t80,000", row], row, "S$5,000"), "S$5,000"));
-for (const [name, head] of HEADS) for (const l of ["Limit in Rand", "Limit (Rand)", "Limit, South African Rand", "Limit - Danish Kroner", "Limit, Korean won", "Limit in won"]) test(`under ${name}, "${l}" is left out`, () => hidden(ask([...head, "Accidental death\t80,000", `${l}\t5,000`], `${l}\t5,000`, "S$5,000")));
+for (const [name, head] of HEADS) for (const l of ["Limit in Rand", "Limit (Rand)", "Limit, South African Rand", "Limit - Danish Kroner", "Limit, Korean won", "Limit in won", "Limit (won)", "Limit (WON)", "Limit in Won per year"]) test(`under ${name}, "${l}" is left out`, () => hidden(ask([...head, "Accidental death\t80,000", `${l}\t5,000`], `${l}\t5,000`, "S$5,000")));
 
 for (const f of failures) console.error(`FAIL ${f}`);
 console.log(`row-other-currency: ${passed} passed, ${failures.length} failed`);
