@@ -47,6 +47,9 @@ test("under plan columns, the row's own label decides for every column", () => {
 });
 for (const [row, amount] of [["Family Income Benefit Plan\t100,000", "S$100,000"], ["Premium Waiver Benefit Term Rider\t250.00", "S$250"]])
   test(`a cover's own name with "plan" or "term" after its money word is a sum: ${row.replace("\t", " | ")}`, () => shown(ask(["Cedar Mutual", "Currency: SGD", "Benefit\tAmount", row], row, amount), amount));
+for (const row of ["Cash benefit (nights)\t60 per year", "Income benefit (months)\t24 per year"])
+  test(`a unit in the label's bracket stops a figure printed with its period: ${row.replace("\t", " | ")}`, () => hidden(ask(["Cedar Mutual", "Benefit\tAmount", "(S$)", row], row, `S$${row.match(/\t(\d+)/)![1]}`)));
+test("a plain bracket does not", () => { const row = "Weekly income (temporary total disablement)\t500 per week, up to 52 weeks"; shown(ask(["Cedar Mutual", "Benefit\tAmount", "(S$)", row], row, "S$500"), "S$500"); });
 test("a schedule line of fields: the figure's own field decides, not the fields before it", () => {
   const line = "Plan Type: Harbour Flexi Plan  Benefit Term: 20  Sum Assured: 100,000.00";
   shown(ask(["Cedar Mutual", "Currency: SGD", "POLICY SCHEDULE", line], line, "S$100,000"), "S$100,000");
