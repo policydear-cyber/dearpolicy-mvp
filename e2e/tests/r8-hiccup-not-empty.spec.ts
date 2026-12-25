@@ -80,6 +80,22 @@ for (const how of ["error", "lost"] as const) {
     await expect(page.getByText("Only the household owner can change its name.")).toHaveCount(0);
   });
 
+  test(`Household ${when} just after a new name was saved: never says nothing changed`, async ({ page }) => {
+    const failing = { paths: ["/api/household"], how: null as Failure };
+    await mock(page, failing);
+    await page.route("**/api/household", (route) => {
+      if (route.request().method() !== "PATCH") return route.fallback();
+      failing.how = how;
+      return json(route, { ok: true });
+    });
+    await page.goto("/household");
+    await page.locator("#hh-name").fill("The Rivera house");
+    await page.getByRole("button", { name: "Save name" }).click();
+    await expect(page.getByTestId("name-status")).toHaveText("Household name saved.");
+    await expect(page.getByTestId("household-load-failed")).toHaveText("This page may be out of date. Refresh the page in a moment.");
+    await expect(page.locator("#hh-name")).toHaveValue("The Rivera house");
+  });
+
   test(`Past events and benefits ${when}: the problem is not followed by "nothing yet"`, async ({ page }) => {
     await mock(page, { paths: ["/api/claims", "/api/benefits"], how });
     await page.goto("/claims");

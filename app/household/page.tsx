@@ -188,7 +188,7 @@ export default function HouseholdPage() {
       </header>
       <AccountTabs />
 
-      {loadFailed && <div className="alert error" role="alert" data-testid="household-load-failed"><strong>Your household couldn&rsquo;t be loaded.</strong><span> Nothing in it has changed. Refresh the page in a moment.</span></div>}
+      {loadFailed && <div className="alert error" role="alert" data-testid="household-load-failed">{loaded ? <strong>This page may be out of date.</strong> : <strong>Your household couldn&rsquo;t be loaded.</strong>}<span> {loaded ? "" : "Nothing in it has changed. "}Refresh the page in a moment.</span></div>}
       {loaded && !householdName && <p className="lead">You&apos;re not part of a household yet. If someone invited you, open the invitation link they sent you.</p>}
 
       {householdName !== null && (
