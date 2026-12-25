@@ -9,6 +9,7 @@ import { loadPolicyInventory } from "@/lib/policies/inventory";
 import { singaporeDay } from "@/lib/benefit-table/dates";
 import { dayOf, dayText, householdPolicyDates, printedProductName, renewalPapersOf, sharingDocuments, type DatedCover, type PaymentRecord, type PolicyDate } from "@/lib/policies/policy-dates";
 import { documentName, normalizedIdentifier } from "@/lib/policies/document-name";
+import { personCoverEnds, personEndedDocumentIds, type PersonCoverEnd } from "@/lib/policies/person-cover-end";
 import { lapseNoticesFor } from "@/lib/policies/lapse-notice";
 import { namesToldApart } from "@/lib/policies/same-name";
 import type { PersonCover, TableRow } from "@/lib/benefit-table/assemble";
@@ -266,7 +267,20 @@ export async function loadPolicyDates(accountId: string, memberId: string | null
  * date), or that the insurer's own page says have ended or matured (state "ended"): Home's cards and Premiums leave them
  * out of current cover and cost. Empty, with no further reads, when neither is on file for this person. */
 export async function notRenewedDocumentIds(accountId: string, memberId: string): Promise<Set<string>> {
-  return (await endedDocuments(accountId, memberId)).ids;
+  // And the papers whose cover the insurer's letter ended for this person alone (person-cover-end.ts): the policy goes on
+  // for the others, so it is taken off this person's cover only, never out of the premiums.
+  const [{ ids }, own] = await Promise.all([endedDocuments(accountId, memberId), personEndedDocumentIds(accountId, memberId, singaporeDay(new Date())).catch(() => new Set<string>())]);
+  return own.size ? new Set([...ids, ...own]) : ids;
+}
+/** notRenewedDocumentIds for everyone in the household it may name any for, with the papers ended for that person alone
+ * (`own`: the policy goes on for the others) apart from those whose policy is over. A few queries when nothing has ended. */
+export async function notRenewedByPerson(accountId: string): Promise<Map<string, { policy: Set<string>; own: Set<string> }>> {
+  const out = new Map<string, { policy: Set<string>; own: Set<string> }>();
+  const of = (id: string) => out.get(id) ?? out.set(id, { policy: new Set(), own: new Set() }).get(id)!;
+  for (const id of new Set([...(await notRenewedRows(accountId)).map((r) => r.family_member_id), ...await printedEndMembers(accountId)])) of(id).policy = (await endedDocuments(accountId, id)).ids;
+  for (const [documentId, ends] of await personCoverEnds(accountId, singaporeDay(new Date())).catch(() => new Map<string, PersonCoverEnd[]>()))
+    for (const e of ends) if (e.passed && !out.get(e.memberId)?.policy.has(documentId)) of(e.memberId).own.add(documentId);
+  return out;
 }
 /** notRenewedDocumentIds, and which of those documents belong to a policy the insurer printed was cancelled: Premiums
  * says why its premium is left out, never "no premium could be confirmed" (TE2 on PR 1311). */

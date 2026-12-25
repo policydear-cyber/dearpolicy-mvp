@@ -431,6 +431,8 @@ jobs:
 
       - name: No-amount reason suite (why a benefit shows no amount, including a yearly rate)
         run: npm run policies:unread-amount-line-test
+      - name: Benefits says when a listed policy has ended or has yet to start
+        run: npm run schedule:term-note-test
       - name: A fillable PDF form's typed values are read beside their labels (hidden, password and tick-box fields are not)
         run: npm run documents:form-field-values-test
       - name: A name with accents matches its own family member, printed with or without them, and never another person
@@ -439,6 +441,8 @@ jobs:
         run: npm run documents:locked-pdf-test
       - name: Word files keep empty table cells in place, and read page headers, footers and text boxes once
         run: npm run documents:docx-table-cells-test
+      - name: Word pictures suite (a scanned page pasted into a Word file is read)
+        run: npm run documents:docx-pictures-test
       - name: Word files leave out deleted, moved-away, hidden and struck-through words (a cancelled amount is never read)
         run: npm run documents:docx-tracked-changes-test
       - name: A long scan saved as one image file keeps every page; an over-long one is refused whole with its reason
@@ -574,6 +578,8 @@ jobs:
         run: npm run benefit-table:coverage-premium-test
       - name: Coverage - a limit keeps the unit printed after it ("per disability", "per accident")
         run: npm run benefit-table:per-unit-test
+      - name: Coverage - a daily limit keeps "up to"
+        run: npm run benefit-table:most-a-day-test
 
       - name: Benefit group headings and document names
         run: npm run policies:benefits-document-name-test

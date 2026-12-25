@@ -56,7 +56,7 @@ export type FamilyMember = { id: string; display_name: string; preferred_name?: 
 /** `sameName`: every candidate has the printed name itself; false when each only fits part of it ("Wei Jie" and "Wei"). */
 export type AmbiguousCover = { cover: CheckedCover; documentId: string; candidates: { id: string; name: string }[]; sameName: boolean };
 export type Figure =
-  | { kind: "printed"; amount: number; currency: string | null; unit: "lump_sum" | "up_to" | "per_day" | "per_period"; period?: string | null }
+  | { kind: "printed"; amount: number; currency: string | null; unit: "lump_sum" | "up_to" | "per_day" | "per_period"; period?: string | null; /** A daily or periodic figure its line prints as the most it pays ("up to S$500 a day"). */ most?: true }
   | { kind: "value"; amount: number; currency: string | null; asOf: string | null }
   | { kind: "projected"; amount: number; currency: string | null; basis: "non_guaranteed" | "illustrated"; asOf: string | null }
   /** capped: the percentage came to more than the most the row pays, so the amount is that printed cap. */
@@ -516,9 +516,17 @@ const childWhyOf = (b: Pick<CheckedBenefit, "childLimit">, cover: Pick<PersonCov
   const r = personStatusWhy(cover.life, b.childLimit, statusDays(today, cover.documentPeriodFrom, cover.documentPeriodTo));
   return r.status ? null : r.why;
 };
+/** "Up to" and its like, ending where the figure starts. */
+const MOST = /\b(?:up\s+to|(?:a\s+)?maximum(?:\s+of)?|max\.?(?:\s+of)?|not\s+(?:exceeding|more\s+than)|no\s+more\s+than|limited\s+to|capped\s+at)\s*:?\s*(?:(?:[A-Z]{1,3})?\p{Sc}|[A-Z]{2,3})?\s*$/iu;
+/** A line that prints the figure as a limit everywhere it prints it: "Room and board: up to S$500 a day" pays up to S$500 a
+ * day, never S$500 a day (TE2 round 157). */
+export function printedAsMost(line: string | null | undefined, amount: number): boolean {
+  const at = [...(line ?? "").matchAll(/\d[\d,]*(?:\.\d+)?/g)].filter((m) => Number(m[0].replace(/,/g, "")) === amount);
+  return at.length > 0 && at.every((m) => MOST.test(line!.slice(0, m.index)));
+}
 function baseFigure(b: CheckedBenefit, cover: PersonCover, today: number): Figure {
   if (b.pays === "amount" || b.pays === "up_to" || b.pays === "per_day" || b.pays === "per_period")
-    return { kind: "printed", amount: b.value!, currency: b.currency, unit: b.pays === "amount" ? "lump_sum" : b.pays, period: b.period };
+    return { kind: "printed", amount: b.value!, currency: b.currency, unit: b.pays === "amount" ? "lump_sum" : b.pays, period: b.period, ...((b.pays === "per_day" || b.pays === "per_period") && printedAsMost(b.source.excerpt, b.value!) ? { most: true as const } : {}) };
   if (b.pays === "value") return { kind: "value", amount: b.value!, currency: b.currency, asOf: b.asOf };
   // A child's share read two ways (check.ts foldChildColumns): no amount for anyone.
   if (b.pays === "percent" && b.childLimitConflict) return { kind: "none", why: "the row's share for an insured child was read two ways: see the document" };
@@ -2429,5 +2437,5 @@ export function figureText(f: Figure): string {
   if (f.kind === "value") return `${m} value${f.asOf ? ` as of ${f.asOf}` : " (date not stated)"}`;
   if (f.kind === "projected") return `${m} projected, ${f.basis === "non_guaranteed" ? "not guaranteed" : "an illustration"}${f.asOf ? ` (${f.asOf})` : ""}: not an amount held or payable`;
   if (f.kind === "worked_out") return `${m}, worked out: ${f.how}`;
-  return f.unit === "up_to" ? `up to ${m}${f.period ? " " + periodWords(f.period) : ""}` : f.unit === "per_day" ? `${m} a day` : f.unit === "per_period" ? `${m} ${periodWords(f.period)}` : m;
+  return f.unit === "up_to" ? `up to ${m}${f.period ? " " + periodWords(f.period) : ""}` : f.unit === "per_day" ? `${f.most ? "up to " : ""}${m} a day` : f.unit === "per_period" ? `${f.most ? "up to " : ""}${m} ${periodWords(f.period)}` : m;
 }
