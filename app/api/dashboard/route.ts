@@ -29,6 +29,7 @@ import { onFileDocumentName } from "@/lib/coverage/on-file-note";
 import { lineBenefit } from "@/lib/coverage/line-benefit";
 import { homeCardShowsAmount, pickCoverByName, readablePolicyName } from "@/lib/coverage/home-card";
 import { notRenewedDocumentIds } from "@/lib/policies/policy-dates-load";
+import { withoutDocuments } from "@/lib/coverage/ended-cover";
 import { unclaimedForHome } from "@/lib/home/unclaimed-here";
 import { lapseNoticesFor } from "@/lib/policies/lapse-notice";
 import { lapseWarningTitle, lapseWarningsFor } from "@/lib/policies/lapse-warning";
@@ -170,9 +171,7 @@ export async function GET(request:NextRequest){
       const coverDoc=(name:string|null|undefined)=>{const covers=person?.covers??[];const i=pickCoverByName(name??"",covers.map(c=>[c.cover,c.product,c.cover?partName(c.cover):null,c.product?partName(c.product):null]));return i<0?undefined:covers[i];};
       const tablePerson=loaded.table.people.find(p=>p.id===active.id);
       // Covers of a policy the household said it did not renew, and the rows read for those covers alone, are left out.
-      const droppedKeys=new Set((tablePerson?.covers??[]).filter(c=>notRenewed.has(c.source.documentId)).map(c=>c.coverKey));
-      for(const c of tablePerson?.covers??[])if(!notRenewed.has(c.source.documentId))droppedKeys.delete(c.coverKey);
-      const person=tablePerson&&notRenewed.size?{...tablePerson,covers:tablePerson.covers.filter(c=>!notRenewed.has(c.source.documentId)),rows:tablePerson.rows.filter(r=>!droppedKeys.has(r.coverKey)&&!notRenewed.has(r.source.documentId))}:tablePerson;
+      const person=tablePerson&&withoutDocuments(tablePerson,notRenewed);
       tableCovers=person?.covers??[];
       // A page about the product (its wording, summary or guide) is never a second policy (lib/coverage/table-figures twinDocument).
       const referenceDocs=new Set(loaded.documents.filter(d=>REFERENCE_DOCUMENT_ROLES.has(d.file?.document_role??"")).map(d=>d.id));
