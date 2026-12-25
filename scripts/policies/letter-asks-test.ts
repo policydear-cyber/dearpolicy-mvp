@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { approvalUntil, letterChangesApproval, letterAnswersAsk, letterEndsReview, letterAsksOf, letterAsksFor } from "@/lib/policies/letter-asks";
+import { approvalUntil, letterChangesApproval, letterAnswersAsk, letterEndsReview, letterAsksOf, letterAsksFor, letterGreets } from "@/lib/policies/letter-asks";
 import { maturityNoticesFor, numbersOfDocuments } from "@/lib/policies/maturity-notice";
 import { approvalUntilLine, letterAskLine } from "@/lib/policies/lapse-notice-line";
 import { letterDateText } from "@/lib/documents/letter-date";
@@ -167,6 +167,12 @@ async function main() {
 
   const url = process.env.DATABASE_URL ?? "";
   const db = process.env.DEARPOLICY_DISPOSABLE_DB === "1" && /@(localhost|127\.0\.0\.1)[:/]|host=\//.test(url);
+  await test("whose letter it is, when it greets another family member (TE2 round 178 #2)", () => {
+    const family = [{ id: "a", display_name: "Nadia Haddad" }, { id: "b", display_name: "Omar Haddad" }, { id: "c", display_name: "Lina Haddad" }];
+    const to = (text: string, who = "a") => letterGreets([{ text }], who, family);
+    for (const g of ["Dear Omar Haddad,", "Harbour Life\nDear Mr Omar Haddad", "Dear HADDAD OMAR,"]) { assert.equal(to(g), "Omar Haddad", g); assert.equal(to(g, "b"), null, g); }
+    for (const g of ["Dear Nadia and Omar Haddad,", "Dear Nadia Haddad and Omar Haddad,", "Dear Customer,", "Dear Mr Haddad,", "Dear Omar,", "Dear Sam Haddad,", "Omar Haddad", ""]) assert.equal(to(g), null, g);
+  });
   if (db) {
     const { query } = await import("@/lib/db/client");
     const account = randomUUID();
@@ -185,7 +191,8 @@ async function main() {
       await doc("personal_schedule", "Harbour Joint Life", "HL-5501278", "Policy Schedule", [nadia, omar]);
       const letter = await doc("insurer_letter", "Harbour Joint Life", "HL-5501278", CLAIM, [omar]);
       await test("shown for the person the letter is linked to and for the other person on that policy, never for others", async () => {
-        for (const who of [omar, nadia]) assert.deepEqual(await letterAsksFor(account, who, TODAY), [{ documentId: letter, title: "Harbour Joint Life", byText: "31/01/2027", sentence: "Please send us the death certificate and your bank details by 31/01/2027." }]);
+        // It greets Nadia: on Omar's page it is said to be hers (TE2 round 178 #2).
+        for (const who of [omar, nadia]) assert.deepEqual(await letterAsksFor(account, who, TODAY), [{ documentId: letter, title: "Harbour Joint Life", byText: "31/01/2027", sentence: "Please send us the death certificate and your bank details by 31/01/2027.", ...(who === omar ? { to: "Nadia Haddad" } : {}) }]);
         assert.deepEqual(await letterAsksFor(account, lina, TODAY), []);
       });
       await test("an ordinary later letter leaves it; a later one that says the papers came ends it", async () => {
