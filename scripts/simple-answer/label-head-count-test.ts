@@ -137,6 +137,13 @@ for (const column of ["Value", "Code", "Amount (points)", "Limit (days)", "Numbe
 test("not on a page that states no currency", () => hidden(ask(["Cedar Mutual", "Benefit\tAmount", SUM_ROW], SUM_ROW, "S$5,000")));
 test("not as a code with a leading zero", () => hidden(ask(page("Benefit\tAmount", "Sum insured\t05000"), "Sum insured\t05000", "S$5,000")));
 
+// The same said in a row of cells, above the table or below it (review of PR 1479).
+for (const line of ["Section B\tAmounts in RM", "Unit value\tS$10"]) {
+  test(`not below the row "${line.replace("\t", " | ")}"`, () => hidden(ask(page(line, "Benefit\tAmount", SUM_ROW), SUM_ROW, "S$5,000")));
+  test(`nor above it: "${line.replace("\t", " | ")}"`, () => hidden(ask(page("Benefit\tAmount", SUM_ROW, line), SUM_ROW, "S$5,000")));
+}
+test("a rider's row in cells changes nothing", () => shown(ask(page("Section B\tPersonal accident", "Benefit\tAmount", SUM_ROW), SUM_ROW, "S$5,000"), "S$5,000"));
+
 for (const f of failures) console.error(`FAIL ${f}`);
 console.log(`label-head-count: ${passed} passed, ${failures.length} failed`);
 if (failures.length) process.exit(1);

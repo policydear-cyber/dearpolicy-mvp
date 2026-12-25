@@ -403,7 +403,8 @@ function bareRowPrices(pageText: string, row: string, value: number, declared: s
   if (cells.length !== 2 || !/^[1-9]\d{0,6}$/.test(cells[1]) || /^(?:19|20)\d\d$/.test(cells[1]) || Number(cells[1]) !== value || SAID_SCALE.test(pageText)) return false;
   const lines = pageText.split("\n"), at = lines.findIndex((l) => l.trim() === row.trim());
   if (at < 0 || lines.filter((l) => l.trim() === row.trim()).length > 1) return false;
-  if (lines.some((l) => !l.includes("\t") && (FIGURES_ELSE.test(l) || rowNamesOtherCurrency(l, declared)))) return false;
+  // Another currency or a unit in a row of cells says it too ("Section B	Amounts in RM", "Unit value	S$10").
+  if (lines.some((l) => rowNamesOtherCurrency(l, declared) || (/^\s*units?\b/i.test(l) || !l.includes("\t")) && FIGURES_ELSE.test(l))) return false;
   // The column's heading: the nearest row of cells above that holds no figure, with only plain rows of the same table between.
   for (let i = at - 1; i >= 0; i--) {
     const above = lines[i].split("\t").map((c) => c.trim());
