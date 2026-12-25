@@ -775,6 +775,7 @@
     "policies:generation-name-test": "node --import tsx scripts/policies/generation-name-test.ts",
     "policies:named-through-another-test": "node --import tsx scripts/policies/named-through-another-test.ts",
     "family:initial-suggestion-test": "node --import tsx scripts/family/initial-suggestion-test.ts",
+    "policies:pay-asks-test": "node --import tsx scripts/policies/pay-asks-test.ts",
     "family:name-change-test": "node --import tsx scripts/family/name-change-test.ts",
     "family:initial-suggestion-route-test": "node --import tsx scripts/family/initial-suggestion-route-test.ts",
     "policies:member-empty-documents-test": "tsx --test scripts/policies/member-empty-documents-test.ts",
