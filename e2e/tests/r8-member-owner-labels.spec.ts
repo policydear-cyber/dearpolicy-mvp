@@ -63,20 +63,20 @@ test("Documents: a member's note says what happened and who can read it again; t
   await expect(page.getByTestId("review-note-benefits")).toContainText("Benefits not read yetReading it again can try once more.");
 });
 
-test("Documents: a card says 'Personal policy', for a member and the owner alike, never 'Your own policy'; the filter pill says 'Personal policies' for both (rounds 9, 13)", async ({ page }) => {
+test("Documents: a card says 'Personal policy', for a member and the owner alike, never 'Your own policy'; the filter pill says 'Policies' for both (rounds 9, 13)", async ({ page }) => {
   await mock(page, "member");
   await page.goto("/policies");
   const card = page.locator(".document-title").first();
   await expect(card).toContainText("Personal policy");
   await expect(card).not.toContainText("Your own policy");
-  await expect(page.locator(".filter-pills")).toContainText("Personal policies");
+  await expect(page.locator(".filter-pills")).toContainText("Policies");
   await expect(page.locator(".filter-pills")).not.toContainText("Your policies");
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await mock(page, "owner");
   await page.goto("/policies");
   await expect(page.locator(".document-title").first()).toContainText("Personal policy");
   await expect(page.locator(".document-title").first()).not.toContainText("Your own policy");
-  await expect(page.locator(".filter-pills")).toContainText("Personal policies");
+  await expect(page.locator(".filter-pills")).toContainText("Policies");
   await expect(page.locator(".filter-pills")).not.toContainText("Your policies");
 });
 
