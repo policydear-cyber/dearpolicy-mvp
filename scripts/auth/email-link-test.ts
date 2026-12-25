@@ -62,6 +62,11 @@ async function main() {
   await t("the callback says 'confirmed, sign in' for that case (and the reset page for a reset link), never 'expired'", () => {
     assert.equal(otherBrowserDestination("/"), "/login?notice=email_confirmed");
     assert.equal(otherBrowserDestination("/invite?token=abc"), "/login?notice=email_confirmed");
+    // A real invitation goes with them to sign-in, and nothing else does.
+    const join = `/invite?token=${"a".repeat(43)}`;
+    assert.equal(otherBrowserDestination(join), `/login?notice=email_confirmed&next=${encodeURIComponent(join)}`);
+    assert.equal(otherBrowserDestination(join, "invite"), `/login?error=other_browser&next=${encodeURIComponent(join)}`);
+    assert.equal(otherBrowserDestination("//evil.example/invite"), "/login?notice=email_confirmed");
     assert.equal(otherBrowserDestination("/update-password"), "/reset-password?error=other_browser");
     // Critic MED-1: invite-only, the link is also the proof that makes the household, so "sign in with your password"
     // would only email another link: say to open it in the browser that asked for it.

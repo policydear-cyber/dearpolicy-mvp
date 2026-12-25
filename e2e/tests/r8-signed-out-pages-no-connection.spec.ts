@@ -11,6 +11,7 @@ import { test, expect, type Page, type Route } from "@playwright/test";
 
 const NOT_REACHED = "DearPolicy couldn’t be reached. Check your connection and try again.";
 const MAY_HAVE_CHANGED = "We didn’t hear back, so your password may already have changed. Try signing in with the new one.";
+const CHECK_EMAIL = "We didn’t hear back. Check your email for a link before trying again.";
 const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 type How = "drop" | "wifi" | "never" | "ok";
 
@@ -49,8 +50,14 @@ for (const { name, url, path, fill, done } of PAGES) {
       const submit = page.locator('form button[type="submit"]');
       await submit.click();
       await expect.poll(sent).toBe(1);
-      if (how === "never") await page.clock.fastForward(31_000);
-      await expect(page.locator(".alert.error")).toHaveText(name === "Change password" && how === "never" ? MAY_HAVE_CHANGED : NOT_REACHED);
+      if (how === "never" && name === "Reset password") {
+        // Its answer can carry the cookie the emailed link needs, so it is not given up at 30 s like the others.
+        await page.clock.fastForward(31_000);
+        await expect(submit).toHaveText("Sending…");
+        await expect(page.locator(".alert.error")).toHaveCount(0);
+        await page.clock.fastForward(90_000);
+      } else if (how === "never") await page.clock.fastForward(31_000);
+      await expect(page.locator(".alert.error")).toHaveText(how !== "never" || name === "Sign in" ? NOT_REACHED : name === "Change password" ? MAY_HAVE_CHANGED : CHECK_EMAIL);
       await expect(page).toHaveURL(new RegExp(url));
       await expect(submit).toBeEnabled();
       state.how = "ok";
