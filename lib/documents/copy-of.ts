@@ -39,7 +39,7 @@ export const COPIES_KEPT_SQL = `(SELECT count(*)::int FROM jsonb_array_elements_
     THEN p.extracted_json->'documentNotes' ELSE '[]'::jsonb END) n(note)
   WHERE n.note LIKE '% is a copy of this schedule.' AND EXISTS(SELECT 1 FROM policies c WHERE c.account_id=p.account_id AND c.id<>p.id
     AND c.superseded_at IS NOT NULL AND ${activePredicate("c")}
-    AND coalesce(p.policy_number,'')<>'' AND regexp_replace(upper(coalesce(c.policy_number,'')),'[^A-Z0-9]','','g')=regexp_replace(upper(p.policy_number),'[^A-Z0-9]','','g')
+    AND regexp_replace(upper(coalesce(p.policy_number,'')),'[^A-Z0-9]','','g')<>'' AND regexp_replace(upper(coalesce(c.policy_number,'')),'[^A-Z0-9]','','g')=regexp_replace(upper(p.policy_number),'[^A-Z0-9]','','g')
     AND n.note = '“' || coalesce(c.original_filename,'an earlier upload') || '” is a copy of this schedule.'))`;
 
 /** Documents' line on the schedule kept when the same schedule was uploaded again: no file name, nothing to do. */
