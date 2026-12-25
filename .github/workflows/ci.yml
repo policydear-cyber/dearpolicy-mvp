@@ -441,6 +441,8 @@ jobs:
         run: npm run documents:locked-pdf-test
       - name: Word files keep empty table cells in place, and read page headers, footers and text boxes once
         run: npm run documents:docx-table-cells-test
+      - name: Word pictures suite (a scanned page pasted into a Word file is read)
+        run: npm run documents:docx-pictures-test
       - name: Word files leave out deleted, moved-away, hidden and struck-through words (a cancelled amount is never read)
         run: npm run documents:docx-tracked-changes-test
       - name: A long scan saved as one image file keeps every page; an over-long one is refused whole with its reason
