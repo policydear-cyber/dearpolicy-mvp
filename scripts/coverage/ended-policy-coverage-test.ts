@@ -23,6 +23,26 @@ async function main() {
     assert.deepEqual(withoutDocuments(person, new Set(["1"])), { covers: [at("a", "2")], rows: [at("a", "2")] });
     assert.equal(withoutDocuments(person, new Set()), person);
   });
+  const source = (documentId: string) => ({ documentId, document: "Family Care", page: 1, excerpt: `Page of ${documentId}` });
+  const cover = (personId: string, documentId: string, product = "Family Care", policyNumber: string | null = null) => ({ personId, coverKey: `${product}|${policyNumber}`, product, cover: product, plan: null, riderOf: null, policyNumber, sumInsured: 20000, premium: null, premiumFrequency: null, startDate: null, endDate: null, currency: "SGD", source: source(documentId) });
+  const html = (people: object[], unlinked: string[] = []) => renderToStaticMarkup(createElement(BenefitTableCoverage, { data: { enabled: true, people: people.map((p) => ({ rows: [], covers: [], ...p })), documents: [], unmatchedCovers: [], illustrationCovers: [],
+    unlinkedSections: unlinked.map((d) => ({ section: { key: d, document: d, section: "Surgery", column: null }, source: source(d) })) } as unknown as BenefitTableData })).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  await test("cover ended for one person alone is said of that person, and the document's other parts stay (Critic on #1466)", () => {
+    const text = html([{ id: "a", name: "Imran Aziz", covers: [cover("a", "d1")], endedForThem: ["d1"] }, { id: "b", name: "Hana Aziz" }], ["d1"]);
+    assert.match(text, /Cover for Imran Aziz has ended, so not listed: Family Care\./); assert.doesNotMatch(text, /No longer in force|20,000/); assert.match(text, /Also in your documents/);
+  });
+  await test("a part of a document whose policy is over is not listed", () => {
+    const text = html([{ id: "a", name: "Imran Aziz", covers: [cover("a", "d1")], ended: ["d1"] }], ["d1"]);
+    assert.match(text, /No longer in force, so not listed: Family Care\./); assert.doesNotMatch(text, /Also in your documents/);
+  });
+  await test("two policies of one name, one over: the one left out is named with its number", () => {
+    const text = html([{ id: "a", name: "Imran Aziz", covers: [cover("a", "d1", "Kestrel Life", "KL-1"), cover("a", "d2", "Kestrel Life", "KL-2")], ended: ["d1"] }]);
+    assert.match(text, /not listed: Kestrel Life \(policy KL-1\)\./); assert.match(text, /policy KL-2/);
+  });
+  await test("the line shows while another document of theirs is still being read", () => {
+    const text = html([{ id: "a", name: "Imran Aziz", covers: [cover("a", "d1")], ended: ["d1"], reading: ["New schedule"] }]);
+    assert.match(text, /still being read/); assert.match(text, /No longer in force, so not listed: Family Care\./);
+  });
   const url = process.env.DATABASE_URL ?? "";
   if (process.env.DEARPOLICY_DISPOSABLE_DB !== "1" || !/@(localhost|127\.0\.0\.1)[:/]|host=\//.test(url)) {
     console.log("ended policy on Coverage: route part skipped (set DEARPOLICY_DISPOSABLE_DB=1 and a local DATABASE_URL)");

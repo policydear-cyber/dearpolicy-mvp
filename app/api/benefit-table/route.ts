@@ -59,7 +59,7 @@ export async function GET(request:NextRequest){
     const listed=documents.filter(d=>d.state!=="read"&&!(d.state==="no_table"&&noCoverPaper(d.file)));
     // Policies Home no longer counts (surrendered, cancelled, lapsed, not renewed): the page leaves their covers out and says
     // so. The covers themselves are still sent: Documents says what every document was found to pay for. Optional.
-    const ended=await notRenewedByPerson(accountId).catch(()=>new Map<string,Set<string>>());
+    const ended=await notRenewedByPerson(accountId).catch(()=>new Map<string,{policy:Set<string>;own:Set<string>}>());
     const names=distinctDocumentNames(listed),nameOf=(d:{id:string;file:Parameters<typeof documentName>[0]})=>names.get(d.id)??documentName(d.file);
     return NextResponse.json(maskShownText({enabled:true,documents:documents.map(d=>({id:d.id,name:nameOf(d),state:d.state,
       // A paper that holds no cover (a receipt, a renewal or annual statement, a letter, a bill): saying it "isn't shown on
@@ -73,7 +73,7 @@ export async function GET(request:NextRequest){
       // Read with pages it could not read: those pages, which the page names (Critic and TE #404).
       ...(d.unreadPages?.length?{unreadPages:d.unreadPages}:{})})),
       people:table.people.map(p=>({...p,rows:p.rows.map(r=>({...r,figureText:figureText(r.figure)})),scheduleLines:lines.filter(l=>l.familyMemberId===p.id).map(l=>({policyId:l.policyId,category:l.category})),
-        ...(ended.get(p.id)?.size?{ended:[...ended.get(p.id)!]}:{}),
+        ...(ended.get(p.id)?.policy.size?{ended:[...ended.get(p.id)!.policy]}:{}),...(ended.get(p.id)?.own.size?{endedForThem:[...ended.get(p.id)!.own]}:{}),
         reading:readingFor(p.id,documents.map(d=>({id:d.id,name:nameOf(d),state:d.state})),readingLinks)})),
       covers:[...new Map(table.people.flatMap(p=>p.covers).map(c=>[c.coverKey,{key:c.coverKey,product:c.product,cover:c.cover,plan:c.plan,riderOf:c.riderOf??null}])).values()],
       unmatchedCovers:table.unmatchedCovers,ambiguousCovers:table.ambiguousCovers,illustrationCovers:table.illustrationCovers,

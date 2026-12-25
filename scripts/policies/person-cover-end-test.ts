@@ -71,6 +71,7 @@ async function main() {
     const { query } = await import("@/lib/db/client");
     const { GET: dashboard } = await import("@/app/api/dashboard/route");
     const { GET: coverage } = await import("@/app/api/coverage/route");
+    const { GET: table } = await import("@/app/api/benefit-table/route");
     const DAY = 86_400_000, printed = (days: number) => new Date(Date.now() + 8 * 3_600_000 + days * DAY).toISOString().slice(0, 10).split("-").reverse().join("/"), iso = (days: number) => new Date(Date.now() + days * DAY).toISOString().slice(0, 10);
     async function household(id: string, o: { letter?: string; number?: string; later?: boolean; second?: string; product?: string; back?: string }) {
       accounts.push(id);
@@ -104,7 +105,8 @@ async function main() {
         listed.push(cov.confirmed.length);
       }
       const ends = await personCoverEnds(id, printedDay(printed(0))!);
-      return { ids, certificate, status, listed, ends };
+      const list = await (await table(new NextRequest("http://localhost/api/benefit-table"))).json() as { people?: { id: string; ended?: string[]; endedForThem?: string[] }[] };
+      return { ids, certificate, status, listed, ends, list };
     }
     try {
       for (const table of [false, true]) {
@@ -114,6 +116,8 @@ async function main() {
         await test(`${which}: the son's cover ended; the others stay covered`, async () => {
           const h = await household(next(), { letter: `Cover for Imran Aziz under this policy ended on ${printed(-20)}.` });
           assert.deepEqual(h.status, ["covered", "not_covered", "covered"]); assert.deepEqual(h.listed, [1, 0, 1]);
+          // The full coverage list is told of it for him alone, and never that the policy is over.
+          if (table) assert.deepEqual(h.ids.map((m) => { const p = h.list.people!.find((x) => x.id === m)!; return [p.ended ?? [], p.endedForThem ?? []]; }), [[[], []], [[], [h.certificate]], [[], []]]);
           assert.deepEqual([...h.ends].map(([id, e]) => [id, e.map((x) => [x.memberId, x.passed])]), [[h.certificate, [[h.ids[1], true]]]]);
         });
         for (const [what, o, ends] of [["the day is still to come", { letter: `Cover for Imran Aziz under this policy ends on ${printed(60)}.` }, 1], ["the letter prints another policy's number", { letter: `Cover for Imran Aziz ended on ${printed(-20)}.`, number: "GH-99999" }, 0],
