@@ -6,7 +6,8 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
-import { isNoticeHeading, lapseWarningOf, lapseWarningTitle } from "@/lib/policies/lapse-warning";
+import { isNoticeHeading, lapseWarningOf, lapseWarningTitle, premiumCameIn } from "@/lib/policies/lapse-warning";
+import { dayOf } from "@/lib/policies/policy-dates";
 
 let passed = 0; const failures: string[] = [];
 async function test(name: string, fn: () => Promise<void> | void) {
@@ -145,6 +146,26 @@ async function db() {
         const who = await person(`Late ${i}`, "child"), doc = await notice(who, `ML-FL-338${i}`, `Payment Reminder\nPolicy Number: ML-FL-338${i}\nWe did not receive your premium of RM145.00 due on 01/12/2026.\n${end.replace("DAY", future(9))}`);
         assert.deepEqual((await page(who)).map((w) => [w.documentId, w.lapsesOn]), [[doc, future(9)]], end);
       }
+    });
+    await test("D1f (TE2 round 175) a later letter that the premium came in settles the warning", async () => {
+      const ask = (n: string) => `Premium Reminder\n${future(-10)}\nPolicy Number: ${n}\nWe did not receive your premium of S$48.00 due on ${future(-15)}.\nIf we do not receive it by ${future(9)}, your policy will end.`;
+      const got = `We received your premium of S$48.00 on ${future(-4)}.`;
+      const cases: [string, number, string, boolean][] = [[`Thank you. ${got}\nYour policy continues and you do not need to do anything.`, -3, "", true], [got, -3, "", true], [`Thank you for your payment of S$48.00 on ${future(-4)}.`, -3, "", true], ["Your premium of S$48.00 has now been paid.\nYour policy continues.", -3, "", true], ["Your overdue premium has been received.\nYour policy stays in force.", -3, "", true], ["Your payment has been received.\nYour policy stays in force.", -3, "", true], [`${got}\nYour next premium of S$48.00 is due on ${future(40)}.`, -3, "", true],
+        [got, -20, "", false], [got, -3, "ZZ-OTHER-9", false], [got.replace("48.00", "24.00"), -3, "", false], [got.replace("S$", "US$"), -3, "", false], [`We received your premium of S$48.00 on ${future(-16)}.`, -3, "", false], ["Your payment has been received.", -3, "", false], ["We received your premium of S$48.00.", -3, "", false],
+        ...["Your December premium is still due.", "You still owe S$48.00.", "You need to pay one more premium.", "We could not accept it.", "Your bank did not honour it.", "The cheque did not clear.", "We have sent it back to you.", "It came too late.", "We are checking it.", `Your policy will still end on ${future(9)}.`, `Your policy will end on ${future(9)}.`, "It was for policy ZZ-10-55555.",
+          "This letter was sent in error.", "Please ignore this letter.", "However, the bank returned it.", "It pays for November 2026.", "Please pay S$48.00 more by 31/12/2026.", "We still need your premium for December.", "It has been used for your premium due on 01/11/2026.", `Your next premium is due on ${future(5)}.`, "Your policy continues until 31/12/2026.", "Your policy is."].map((l): [string, number, string, boolean] => [`${got}\n${l}`, -3, "", false]),
+        ["We received your premium for October.\nYour policy continues.", -3, "", false], ["We received your payment. It was for your home policy.", -3, "", false], ["If we have received your premium, please ignore this.", -3, "", false], ["We received your letter.\nYour policy continues.", -3, "", false]];
+      for (const [i, [body, days, number, settled]] of cases.entries()) {
+        const who = await person(`Paid ${i}`, "child"), n = `RT-SX-600${i}`; await notice(who, n, ask(n));
+        await notice(who, number || n, `Rowan Life\n${future(days)}\nPolicy Number: ${number || n}\nDear Customer\n${body}`);
+        assert.equal((await page(who)).length, settled ? 0 : 1, body + " " + days);
+      }
+    });
+    await test("D1g two premiums missed are not settled by one", () => {
+      const w = (...l: string[]) => [{ page: 1, text: ["Premium Reminder", "Policy Number: RT-SX-7001", ...l, "If we do not receive it by 31/12/2026, your policy will end."].join("\n") }], paid = [{ text: "Dear Customer\nWe received your premium of S$48.00 on 14/12/2026.\nYour policy continues." }], day = dayOf("10/12/2026")!;
+      assert.equal(premiumCameIn(w("We did not receive your premium of S$48.00 due on 01/12/2026."), paid, day), true);
+      assert.equal(premiumCameIn(w("We did not receive your premium of S$48.00 due on 01/11/2026.", "We did not receive your premium of S$48.00 due on 01/12/2026."), paid, day), false);
+      assert.equal(premiumCameIn(w("We did not receive your premium of S$48.00 due on 01/12/2026.", "Please pay S$96.00."), paid, day), false);
     });
     const dan = await person("Dan Rao", "self");
     const own = randomUUID();
