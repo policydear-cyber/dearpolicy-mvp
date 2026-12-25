@@ -313,6 +313,18 @@ async function partB() {
       const [p] = await rows(`SELECT needs_review,review_reason FROM policies WHERE id=$1`, [twoOnOne]);
       assert.equal(p.needs_review, true); assert.match(p.review_reason, /2 named insured people are not linked/);
     });
+    // TE2 round 161 #1: a helper's policy names the person who uploaded it as the employer, so its cover is not theirs.
+    const sarah = await member(a, "Sarah Goh");
+    const roled = async (n: number, line: string) => ingest("roled", a, sarah, true, { name: `${PREFIX}-roled-${n}.pdf`, buffer: await certificatePdf({ label: `Roled${n}`, policyNumber: `${PREFIX}-RL-${n}`, insuredNames: ["Rosalinda Cruz"], amounts: [60000], exclusions: [line] }) });
+    const helper = await roled(1, "Employer: Sarah Goh"), nickname = await roled(2, "Agent: Marcus Tay");
+    await t("D1: the chosen person printed as the employer -> the insured is someone else, nobody's cover until the household says", async () => {
+      assert.deepEqual(await rows(`SELECT family_member_id FROM policy_members WHERE policy_id=$1`, [helper]), []);
+      assert.deepEqual(await rows(`SELECT family_member_id FROM policy_coverages WHERE policy_id=$1 AND family_member_id IS NOT NULL`, [helper]), []);
+      assert.deepEqual(await rows(`SELECT detected_name,matched_family_member_id FROM policy_detected_people WHERE policy_id=$1`, [helper]), [{ detected_name: "Rosalinda Cruz", matched_family_member_id: null }]);
+      const [p] = await rows(`SELECT needs_review,review_reason FROM policies WHERE id=$1`, [helper]);
+      assert.equal(p.needs_review, true); assert.match(p.review_reason, /not linked to a family profile/);
+    });
+    await t("D1 CONTROL: the same paper without that line keeps the upload choice", async () => assert.deepEqual(await rows(`SELECT family_member_id,source FROM policy_members WHERE policy_id=$1`, [nickname]), [{ family_member_id: sarah, source: "upload_hint" }]));
     const isolated = await ingest("isolation-b-pdf", b, josephineB, true);
     await t("isolation: household B's Josephine policy links only inside household B", async () => {
       const links = await rows(`SELECT family_member_id,account_id FROM policy_members WHERE policy_id=$1`, [isolated]);
