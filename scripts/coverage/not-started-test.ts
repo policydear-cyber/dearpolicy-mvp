@@ -58,6 +58,26 @@ test("N8 an early renewal that supersedes today's schedule (same number): Covere
   const other: StartDocument = { ...current, policy_number: "HL-9999" };
   assert.equal(notStartedCategories(t, datedStarts([renewal], [renewal, other], TODAY), TODAY).get("Hospitalisation"), "1 Jan 2027", "another number is another policy");
 });
+test("N8b an endorsement dated after today adds its own cover from then; the policy's started covers stay Covered (TE2 round 148)", () => {
+  const schedule: StartDocument = { id: "s", document_role: "personal_schedule", effective_date: "2022-05-01", policy_number: "TP-20418856" };
+  const rider: StartDocument = { id: "e", document_role: "endorsement", effective_date: "2027-01-01", policy_number: "tp 20418856" };
+  const starts = (docs: StartDocument[], others: StartDocument[]) => datedStarts(docs, others, TODAY);
+  // Critical illness is found only on the endorsement; death is on the schedule and restated on the endorsement.
+  const t = tileDocuments(); noteTileDocument(t, "Critical Illness", "e"); noteTileDocument(t, "Death", "s"); noteTileDocument(t, "Death", "e");
+  const out = notStartedCategories(t, starts([schedule, rider], [schedule, rider]), TODAY);
+  assert.equal(out.get("Critical Illness"), "1 Jan 2027");
+  assert.equal(out.has("Death"), false);
+  const only = tileDocuments(); noteTileDocument(only, "Critical Illness", "e");
+  // No schedule of the policy on file, or only one that has not started or prints no start, or of another number: Covered.
+  assert.equal(notStartedCategories(only, starts([rider], [rider]), TODAY).size, 0, "no schedule on file");
+  assert.equal(notStartedCategories(only, starts([rider], [rider, { ...schedule, effective_date: null }]), TODAY).size, 0, "schedule prints no start");
+  assert.equal(notStartedCategories(only, starts([rider], [rider, { ...schedule, policy_number: "TP-99999999" }]), TODAY).size, 0, "another policy");
+  assert.equal(notStartedCategories(only, starts([rider], [rider, { ...schedule, document_role: "policy_wording" }]), TODAY).size, 0, "a wording does not date the policy");
+  // An endorsement already in effect, or printing no date: Covered.
+  for (const eff of ["2026-12-01", null]) assert.equal(notStartedCategories(only, starts([{ ...rider, effective_date: eff }], [schedule]), TODAY).size, 0, String(eff));
+  // A started endorsement beside a future one of the same number: the future one still dates its own cover.
+  assert.equal(notStartedCategories(only, starts([rider], [rider, schedule, { ...rider, id: "e0", effective_date: "2024-01-01" }]), TODAY).get("Critical Illness"), "1 Jan 2027");
+});
 test("N9 only a schedule or certificate dates the cover (Critic on PR 1136, LOW)", () => {
   const t = tileDocuments(); noteTileDocument(t, "Travel", "w");
   for (const role of ["policy_wording", "product_summary", "renewal_notice", null])
