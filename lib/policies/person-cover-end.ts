@@ -73,6 +73,12 @@ const OTHERS = String.raw`(?:your\s+own|your\s+other\s+(?:dependants?|dependents
 const GOES_ON = String.raw`(?:continues?|(?:is|are)\s+(?:not\s+affected|unaffected|unchanged)|remains?\s+(?:in\s+force|unchanged|covered)|(?:is|are)\s+still\s+covered|does\s+not\s+change)`;
 const PERSONAL_PLAN = String.raw`(?:a|an)\s+(?:new\s+)?(?:personal|individual)\s+(?:\w+\s+)?(?:plan|policy)`;
 const CONVERT_WHEN = String.raw`(?:\s+(?:within\s+\d{1,3}\s+days\s+(?:of|after|from)\s+(?:that|this)\s+date|(?:by|before|no\s+later\s+than)\s+${DATE}))?`;
+/** Words of coming back that put this person back on nothing: a denial, a chance to ask, another person's own return. */
+const notBack = (who: string, family: string): string[] => [
+  String.raw`(?:${COVER}\s+for\s+${who}|${who}['’]s?\s+${COVER}|(?:his|her|this|the)\s+${COVER})${UNDER}\s+(?:has\s+not\s+been|was\s+not|will\s+not\s+be|cannot\s+be)\s+(?:reinstated|restored|renewed)`,
+  String.raw`(?:${who}|he|she|you)\s+(?:may|can)\s+apply\s+(?:to\s+have\s+(?:${COVER}|(?:his|her|this|the)\s+${COVER}|${COVER}\s+for\s+${who})\s+reinstated|to\s+reinstate\s+(?:${COVER}|(?:his|her|this|the)\s+${COVER}|${COVER}\s+for\s+${who})|for\s+reinstatement)(?:\s+(?:within\s+\d{1,3}\s+days(?:\s+(?:of|after|from)\s+(?:that|this)\s+date)?|(?:by|before)\s+${DATE}))?`,
+  String.raw`(?:${COVER}\s+for\s+(?:${family})|(?:${family})['’]s?\s+${COVER})${UNDER}\s+(?:has\s+(?:now\s+)?been|was|is)\s+(?:reinstated|restored|renewed)(?:\s+(?:on|from|with\s+effect\s+from)\s+${DATE})?`,
+];
 const harmless = (who: string, family: string): RegExp[] => [
   String.raw`(?:${COVER}\s+for\s+)?(?:${family})(?:['’]s?\s+${COVER})?\s+${GOES_ON}`,
   String.raw`(?:a|any)\s+refund\s+of\s+(?:the\s+)?premiums?(?:\s+of\s+[\p{L}$£€]{0,4}\s?[\d,.]*\d)?\s+(?:will\s+be|has\s+been)\s+(?:paid|credited|made)(?:\s+to\s+(?:you|your\s+(?:bank\s+)?account))?`,
@@ -84,6 +90,16 @@ const harmless = (who: string, family: string): RegExp[] => [
   String.raw`claims?\s+for\s+treatment\s+(?:received\s+)?(?:before|up\s+to)\s+(?:that|this)\s+date\s+(?:can|may|will)\s+still\s+be\s+(?:made|paid|submitted|claimed)`,
   String.raw`(?:your|the)\s+(?:next\s+)?premium\s+(?:has\s+been|will\s+be)\s+(?:reduced|adjusted|recalculated)(?:\s+from\s+${DATE})?`,
   String.raw`(?:if\s+you\s+have\s+(?:any\s+)?(?:questions?|queries)[^.;]{0,40},\s+)?please\s+(?:call|contact|speak\s+to|email|write\s+to)\s+(?:us|your\s+(?:\w+\s+)?(?:adviser|advisor|agent|HR\s+(?:team|department)))(?:\s+(?:on|at)\s+[\w\s+@.-]{3,60})?(?:\s+if\s+you\s+have\s+(?:any\s+)?(?:questions?|queries))?`,
+  // What such letters ordinarily add (TE2 on #1461): the card, the phone line, claims after the day, the request, the new premium.
+  String.raw`(?:please\s+|kindly\s+)(?:return|destroy|cut\s+up)\s+(?:the|his|her|their|your|any)\s+(?:(?:medical|membership|member|health|insurance|e-?)\s*)?cards?(?:\s+(?:for|of|issued\s+to)\s+(?:${who}|him|her))?(?:\s+to\s+(?:us|your\s+(?:HR\s+(?:team|department)|employer|adviser|advisor|agent)))?`,
+  String.raw`for\s+(?:any\s+)?(?:enquir(?:y|ies)|quer(?:y|ies)|questions?|assistance|help),?\s+(?:please\s+)?(?:call|contact|email)(?:\s+us)?(?:\s+(?:on|at))?\s+(?:\+?\d[\d\s-]{5,16}\d|[\w.+-]+@[\w-]+(?:\.[\w-]+)+)`,
+  String.raw`we\s+(?:are|were)\s+sorry\s+to\s+see\s+(?:you|him|her|them|${who})\s+go`,
+  String.raw`no\s+claims?\s+(?:will|can)\s+be\s+(?:paid|made|accepted)\s+for\s+treatment\s+(?:received\s+)?(?:after|on\s+or\s+after|from)\s+(?:that|this)\s+date`,
+  String.raw`treatment\s+(?:received\s+)?(?:after|on\s+or\s+after|from)\s+(?:that|this)\s+date\s+(?:is|will)\s+not\s+(?:be\s+)?(?:covered|paid)`,
+  String.raw`(?:we\s+refer\s+to|thank\s+you\s+for)\s+your\s+(?:request|letter|e-?mail|instructions?)\s+(?:dated|of)\s+${DATE}(?:\s+to\s+remove\s+${who}\s+from\s+${POLICY})?`,
+  String.raw`(?:your|the)\s+new\s+(?:(?:total|yearly|annual|monthly)\s+)?premium\s+(?:is|will\s+be)\s+[\p{L}$£€]{0,4}\s?\d[\d,.]*(?:\s*(?:a|an|per|each|every)\s+(?:year|annum|month|quarter)|\s+(?:yearly|annually|monthly))?(?:\s+(?:from|with\s+effect\s+from)\s+${DATE})?`,
+  // Not back, only able to ask, or someone else back.
+  ...notBack(who, family),
   String.raw`(?:insured\s+)?(?:person|dependant|dependent|member|child|spouse|name)\s*:\s*${who}`,
   String.raw`(?:(?:re|subject)\s*:\s*)?(?:notice\s+of\s+)?(?:end|termination|cancellation)\s+of\s+(?:dependant['’]?s?\s+|dependent['’]?s?\s+)?${COVER}(?:\s*(?:for|of|:|-|–)\s*${who})?`,
   String.raw`(?:${who})`,
@@ -96,7 +112,7 @@ const dayFrom = (printed: string) => maturityDay(printed.replace(/^([A-Za-z]{3,9
 const MONTH_FIRST = (text: string) => [...text.matchAll(/\b(\d{1,2})[/.-](\d{1,2})[/.-]\d{4}\b/g)].some((m) => +m[1] <= 12 && +m[2] > 12);
 const EITHER_WAY = (printed: string) => { const m = /^(\d{1,2})[/.-](\d{1,2})[/.-]\d{4}$/.exec(printed); return !!m && +m[1] <= 12 && +m[2] <= 12 && m[1] !== m[2]; };
 /** The letter in sentences, in order; a line ending mid-sentence is kept apart (`open`), so the next can be read with it. */
-const sentencesOf = (pages: { text: string }[]) => pages.flatMap((p) => p.text.replace(/\n(?=[ \t]*[a-z])/g, " ").split("\n").flatMap((l) => l.replace(/\s+/g, " ").trim().split(/(?<=[.!?])\s+/)).filter(Boolean));
+export const sentencesOf = (pages: { text: string }[]) => pages.flatMap((p) => p.text.replace(/\n(?=[ \t]*[a-z])/g, " ").split("\n").flatMap((l) => l.replace(/\s+/g, " ").trim().split(/(?<=[.!?])(?<!\b(?:no|ref|mr|mrs|ms|mdm|dr)\.)\s+/i)).filter(Boolean));
 const isOpen = (s: string) => !/[.!?]$/.test(s);
 
 /** Pure. `today` is a day count (singaporeDay); `number` is the letter's own policy number. */
@@ -156,9 +172,17 @@ export function printedPersonCoverEnds(pages: { page: number; text: string }[], 
   return out;
 }
 /** Another letter about the same policy that names the person and says cover goes on, came back, or the end was a mistake. */
-export function saysPersonBack(pages: { text: string }[], person: CoverEndPerson): boolean {
-  const text = pages.map((p) => p.text).join(" ").replace(/\s+/g, " ");
-  return TAKEN_BACK.test(text) && (person.only || person.names.some((n) => new RegExp(escaped(n), "i").test(text)));
+export function saysPersonBack(pages: { text: string }[], person: CoverEndPerson, people: readonly CoverEndPerson[] = []): boolean {
+  const full = (p: CoverEndPerson) => shapes({ ...p, only: false }, false)?.subject, who = full(person) ?? "(?!)";
+  const none = notBack(who, people.filter((p) => p.id !== person.id).map(full).filter(Boolean).join("|") || "(?!)").map((b) => new RegExp(`^(?:${b})\\s*[.!]?$`, "iu"));
+  const all = sentencesOf(pages), kept = all.filter((s) => !none.some((re) => re.test(s))), own = shapes(person, false);
+  // Set aside only when nothing else in the letter speaks of this person or says something was wrong ("Imran is also back.",
+  // "That was wrong."; Critic on #1475). Their name alone on a line, a row, or their own dated end is no such word.
+  const first = person.names.map((n) => n.trim().split(/\s+/)[0]).filter((n) => n.length > 1).map(escaped).join("|") || "(?!)";
+  const more = kept.some((s) => /\b(?:wrong|incorrect|mistake\w*|error)\b/i.test(s) || (new RegExp(`(?<![\\p{L}])(?:${first})(?![\\p{L}])`, "iu").test(s)
+    && !new RegExp(`^(?:${who})$`, "iu").test(s) && !/^dear\b/i.test(s) && !/^[^:]{2,40}:\s*\S/.test(s) && ![...own?.past ?? [], ...own?.coming ?? []].some((re) => re.test(s))));
+  const text = (more ? all : kept).join(" ");
+  return TAKEN_BACK.test(text) && (person.only || person.names.some((n) => new RegExp(escaped(n), "i").test(pages.map((p) => p.text).join(" ").replace(/\s+/g, " "))));
 }
 
 const LETTER_ROLES = ["other", "insurer_letter", "endorsement"];
@@ -207,7 +231,7 @@ export async function personCoverEnds(accountId: string, today: number): Promise
       const person = people.find((p) => p.id === end.memberId)!;
       if (rest.length) {
         const texts = (await query<{ id: string; text: string }>("SELECT policy_id::text AS id,text FROM policy_pages WHERE account_id=$1 AND policy_id::text=ANY($2::text[]) ORDER BY policy_id,page_number", [accountId, rest.map((d) => d.id)])).rows;
-        if (rest.some((d) => saysPersonBack(texts.filter((t) => t.id === d.id).map((t) => ({ text: t.text ?? "" })), { ...person, only: d.people?.length === 1 && d.people[0] === person.id })
+        if (rest.some((d) => saysPersonBack(texts.filter((t) => t.id === d.id).map((t) => ({ text: t.text ?? "" })), { ...person, only: d.people?.length === 1 && d.people[0] === person.id }, people)
           && !printedPersonCoverEnds(texts.filter((t) => t.id === d.id).map((t) => ({ page: 1, text: t.text ?? "" })), people, today, { number: d.policy_number }).some((e) => e.memberId === end.memberId))) continue;
       }
       // Two letters about one person: the later day stands.
