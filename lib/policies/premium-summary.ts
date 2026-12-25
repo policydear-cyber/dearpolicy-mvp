@@ -11,7 +11,7 @@
  * and MediSave split shown; and a policy with no premium evidence is named
  * as missing rather than silently counted as zero.
  */
-import { replacesCounted } from "@/lib/policies/upcoming-replaces";
+import { upcomingKinds } from "@/lib/policies/upcoming-replaces";
 import { uploadCanHelp } from "./left-out-upload";
 /** Papers whose whole purpose is the premium: one on file means another upload of the same kind adds nothing. */
 const PREMIUM_PAPER_ROLES = new Set(["premium_receipt", "renewal_notice", "renewal_statement"]);
@@ -1484,12 +1484,22 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
   const paidByOthers = items.length || oneOff.length || countedElsewhere.length ? tableLeftOut.filter((x) => x.why === "employer_paid") : [];
   const tableNote = tableLeftOutNote(tableLeftOut.filter((x) => !paidByOthers.includes(x)), unsaid, !!(missingNote || shortNote || unclearNote));
   const upcoming = [...summariseRecords(upcomingRows), ...tableUpcoming];
-  const upcomingNote = upcoming.length ? "The total " + (missingNote || shortNote || unclearNote || tableNote ? "also " : "") + "leaves out "
-    // The MediSave part its notice prints stays beside the figure (TE2 round 143 #5).
-    + firstFourAndMore(upcoming.map((i) => { const f = upcomingFigure(i); return (i.product_name ?? i.insurer ?? "a policy") + " at " + f.figure + paidEvery(i.frequency) + " from " + longDate(startOfRecord(i)!) + f.split; }))
-    // Each one the next premium of a policy counted above: said to replace it, never read as an extra cost (TE2 round 129 #2).
-    + ": " + (upcoming.every((u) => replacesCounted(u, items)) ? (upcoming.length === 1 ? "it replaces the current premium from then" : "they replace the current premiums from then")
-      : (upcoming.length === 1 ? "that premium starts" : "those premiums start") + " after today") + "." : null;
+  // Each one is said by what it is, never all by the weakest reason (TE2 round 148 #1: one renewal beside one new premium
+  // lost "replaces", so the renewal read as an extra cost):
+  // - the next premium of a policy counted above replaces it (TE2 round 129 #2);
+  // - the next premium of a policy counted in another person's total replaces that one; it was never in this total, so
+  //   it is not said to be left out of it (TE2 round 148 #2);
+  // - any other starts after today.
+  const upcomingWords = (i: (typeof upcoming)[number]) => { const f = upcomingFigure(i); return { name: i.product_name ?? i.insurer ?? "a policy", at: f.figure + paidEvery(i.frequency) + " from " + longDate(startOfRecord(i)!) + f.split }; };
+  const { replacing, forOthers, starting } = upcomingKinds(upcoming, items, countedElsewhere);
+  // The MediSave part its notice prints stays beside the figure (TE2 round 143 #5).
+  const leftOutUpcoming = [
+    replacing.length ? firstFourAndMore(replacing.map((i) => { const w = upcomingWords(i); return w.name + " at " + w.at; })) + ": " + (replacing.length === 1 ? "it replaces the current premium from then" : "they replace the current premiums from then") + "." : null,
+    starting.length ? firstFourAndMore(starting.map((i) => { const w = upcomingWords(i); return w.name + " at " + w.at; })) + ": " + (starting.length === 1 ? "that premium starts" : "those premiums start") + " after today." : null,
+  ].filter(Boolean).map((part, i) => (i === 0 ? "The total " + (missingNote || shortNote || unclearNote || tableNote ? "also " : "") + "leaves out " : "It also leaves out ") + part);
+  const upcomingNote = [...leftOutUpcoming,
+    ...forOthers.map(({ item, owner }) => { const w = upcomingWords(item); return "The premium for " + w.name + " is " + w.at + ": it replaces the one counted in " + owner + "\u2019s total."; }),
+  ].join(" ") || null;
   // Beside a counted premium, a policy still being read is named, so "Total so far" says why (Critic on #1288). With nothing
   // counted, the page's own "still being read" row says it instead.
   const readingList = [...new Set(readingNames)];

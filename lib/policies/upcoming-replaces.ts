@@ -16,3 +16,17 @@ export function replacesCounted(next: Premium, counted: readonly Premium[]): boo
   // Both print a number: it must be the same policy's. One prints none: the product name decides.
   return a && b ? a.length >= 5 && a === b : true;
 }
+
+/** Premiums that start after today, each by what it is (TE2 round 148 #1 and #2): the next premium of a policy counted in
+ * this person's total (`replacing`); the next premium of a policy whose premium is counted in one other person's total
+ * (`forOthers`, with that person: it was never in this total); any other (`starting`). Order kept. Pure. */
+export function upcomingKinds<T extends Premium>(upcoming: readonly T[], counted: readonly Premium[], countedElsewhere: readonly { name: string; owner: string }[]): { replacing: T[]; forOthers: { item: T; owner: string }[]; starting: T[] } {
+  const replacing = upcoming.filter((u) => replacesCounted(u, counted));
+  const ownerOf = (u: T) => {
+    const hits = name(u) ? countedElsewhere.filter((c) => c.name.trim().toLowerCase().replace(/\s+/g, " ") === name(u)) : [];
+    return new Set(hits.map((c) => c.owner)).size === 1 ? hits[0].owner : null;
+  };
+  const rest = upcoming.filter((u) => !replacing.includes(u));
+  const forOthers = rest.flatMap((item) => { const owner = ownerOf(item); return owner ? [{ item, owner }] : []; });
+  return { replacing, forOthers, starting: rest.filter((u) => !forOthers.some((f) => f.item === u)) };
+}
