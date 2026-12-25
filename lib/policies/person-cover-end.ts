@@ -124,11 +124,20 @@ const NO_NAME = /^(?:(?:sir|madam|customer|member|policy\s*holder|valued|colleag
 const nameWords = (n: string) => n.replace(/\s*[([].*$/, "").toLowerCase().split(/[^\p{L}]+/u).filter((w) => w && !/^(?:mr|mrs|ms|miss|mdm|madam|master|dr)$/.test(w));
 /** Whether every name the letter greets or prints as its employee, member or insured can be this person's: the same words, or
  * one part of it that no one else in the household shares ("Dear Ms Aziz" only where she is the one Aziz). A policyholder
- * row counts only where it shares a name with the household: it is most often the employer. */
+ * row counts only where it shares a name with the household: it is most often the employer. A letter that greets no one by
+ * name ("Dear Sir/Madam") must print this person's full name somewhere, and no other family member's (Critic on #1500). */
+const BEFORE_A_NAME = String.raw`(?:^|[:,;(–-]\s*|\b(?:mr|mrs|ms|miss|mdm|madam|dr|attention|attn|to|for|re|of|name|employee|member|insured)\.?\s+)`;
+const nameRun = (words: string[]) => words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("[\\s,.-]+");
 function writtenTo(lines: string[], person: CoverEndPerson, rest: readonly CoverEndPerson[]): boolean {
   const greeted = lines.flatMap((l) => /^dear\s+(.+)$/i.exec(l)?.[1]?.replace(/[,.:\s]+$/, "") ?? []);
   const mine = person.names.map(nameWords).filter((w) => w.length > 1), others = rest.flatMap((p) => p.names.map(nameWords)), family = new Set([...mine, ...others].flat());
   const rows = lines.flatMap((l) => { const m = NAME_ROW.exec(l), w = nameWords(m?.[2] ?? ""); return m && w.length && (!/^policy/i.test(m[1]) || w.some((x) => family.has(x))) ? [m[2]] : []; });
+  const named = greeted.filter((n) => !NO_NAME.test(n) && nameWords(n).length);
+  if (!named.length) {
+    const prints = (w: string[], before: string) => new RegExp(`${before}${nameRun(w)}(?![\\p{L}\\p{N}])`, "iu");
+    if (others.some((o) => o.length > 1 && lines.some((l) => prints(o, "(?<![\\p{L}\\p{N}])").test(l)))) return false;
+    if (!mine.some((m) => lines.some((l) => prints(m, BEFORE_A_NAME).test(l)))) return false;
+  }
   return [...greeted, ...rows].filter((n) => !NO_NAME.test(n)).every((n) => {
     const w = nameWords(n);
     if (!w.length) return true;

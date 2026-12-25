@@ -46,13 +46,17 @@ async function main() {
     const withRow = (row: string, body: string) => printedPersonCoverEnds([{ page: 1, text: `Example Mutual\nPolicy Number: GH-70881\n${row}\nDear Sir/Madam,\n${body}` }], [grace, ...others], TODAY, { number: "GH-70881" }).map((e) => [e.memberId, e.on, e.passed, e.convertBy]);
     const SAID = "Your cover under this policy ends on your last day of work, 30/12/2026.", END = [["self", "2026-12-30", false, null]];
     for (const body of [SAID, SAID + "\nYou may convert your group term life to a personal policy within 30 days.", "Your cover will end on your last day of employment (30 December 2026).", "Your insurance cover ends on your last working day, 30/12/2026."]) assert.deepEqual(of(body), END, body);
-    assert.deepEqual(of(SAID, "Member"), END);
+    // A greeting that names no one: her full name must be printed, and no other family member's.
+    const near = (above: string, to: string) => printedPersonCoverEnds([{ page: 1, text: `Example Mutual\n${above}\nPolicy Number: GH-70881\nDear ${to},\n${SAID}` }], [grace, ...others], TODAY, { number: "GH-70881" }).map((e) => [e.memberId, e.on, e.passed, e.convertBy]);
+    for (const above of ["Ms Noor Aziz\n12 Elm Road", "Attention: Noor Aziz", "Staff name: Noor Aziz", "Re: Noor Aziz", "Employee: Noor Aziz (S****567A)"]) for (const to of ["Sir/Madam", "Member"]) assert.deepEqual(near(above, to), END, above);
+    for (const above of ["", "Mr Imran Aziz\n12 Elm Road", "Attention: Imran Aziz", "Staff name: Imran Aziz", "Re: Imran Aziz", "Mr Daniel Koh\n12 Elm Road", "Omar Noor Aziz\n12 Elm Road", "Attention: Omar Noor Aziz", "Ms Noor Aziz\nMr Imran Aziz"]) for (const to of ["Sir/Madam", "Member"]) assert.deepEqual(near(above, to), [], above);
     assert.deepEqual(of(SAID + "\nYou may convert your group term life to a personal policy by 29/01/2027."), [["self", "2026-12-30", false, "2027-01-29"]]);
     for (const body of ["Your cover under this policy ends on your last day of work.", "Your dental cover ends on your last day of work, 30/12/2026.", "Your cover ends on your last day of work, 30/12/2026, unless you transfer.", SAID + "\nYour cover continues while you are on paid leave.", "Your cover starts on your first day of work, 30/12/2026."]) assert.deepEqual(of(body), [], body);
     // A letter to someone else, or one linked to more than this person, is not about them.
     for (const to of ["Daniel Koh", "Imran Aziz", "Mr Imran Aziz", "Mr Aziz", "Omar Aziz", "Omar Noor Aziz", "Imran"]) assert.deepEqual(of(SAID, to), [], to);
     for (const row of ["Member: Imran Aziz", "Employee: Omar Aziz", "Insured person: Imran Aziz", "Policyholder: Omar Aziz"]) assert.deepEqual(withRow(row, SAID), [], row);
-    for (const row of ["Member: Noor Aziz", "Employee: Ms Noor Aziz (S****567A)", "Policyholder: Example Logistics", "Member: 12345"]) assert.deepEqual(withRow(row, SAID), END, row);
+    for (const row of ["Member: Noor Aziz", "Employee: Ms Noor Aziz (S****567A)", "Policyholder: Example Logistics\nMember: Noor Aziz"]) assert.deepEqual(withRow(row, SAID), END, row);
+    for (const row of ["Policyholder: Example Logistics", "Member: 12345"]) assert.deepEqual(withRow(row, SAID), [], row);
     // One Aziz in the household: "Dear Ms Aziz" is her.
     assert.equal(printedPersonCoverEnds([{ page: 1, text: `Example Mutual\nPolicy Number: GH-70881\nDear Ms Aziz,\n${SAID}` }], [grace, { id: "mum", names: ["Lina Haddad"], relationship: "parent" }], TODAY, { number: "GH-70881" }).length, 1);
     assert.deepEqual(of(SAID, "Noor Aziz", { ...grace, only: false }), []);
