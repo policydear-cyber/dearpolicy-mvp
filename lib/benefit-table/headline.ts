@@ -17,7 +17,7 @@ export function periodWords(period: string | null | undefined): string {
 }
 
 export type SummaryRow = Pick<TableRow, "benefit" | "section" | "pays" | "figure" | "qualifier" | "fromDay" | "maxDays" | "conditions"> & Partial<Pick<TableRow, "valueAt" | "perUnit">> &
-  Partial<Pick<TableRow, "percent" | "base" | "combinedLimit" | "coverEnded" | "notInForce">>;
+  Partial<Pick<TableRow, "eachPerson" | "percent" | "base" | "combinedLimit" | "coverEnded" | "notInForce">>;
 
 /** How a row with no amount pays, in the document's own words: "market value at the time of loss", "reinstatement cost". */
 const BASIS = /\b(?:(?:current\s+|prevailing\s+)?market\s+value|agreed\s+value|reinstatement(?:\s+(?:value|cost|basis))?|new\s+for\s+old|replacement\s+(?:value|cost)|(?:reasonable\s+)?cost\s+of\s+repairs?|indemnity\s+value)(?:\s+(?:at|as\s+at)\s+the\s+(?:time|date)\s+of\s+(?:the\s+)?(?:loss|damage|accident|claim))?/i;
