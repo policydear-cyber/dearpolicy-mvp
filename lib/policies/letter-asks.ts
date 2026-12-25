@@ -67,6 +67,13 @@ export type LetterAsk = { /** As printed. */ byText: string; sentence: string; /
 const DISAGREE = new RegExp(String.raw`^(?:if|should)\s+you\s+(?:disagree|do\s+not\s+agree|don['\u2019]t\s+agree|are\s+(?:not\s+(?:happy|satisfied)|unhappy|dissatisfied))(?:\s+with\s+(?:this|our|the)\s+(?:claim\s+)?(?:decision|outcome|result|assessment))?,?\s+(?:please\s+|kindly\s+|you\s+(?:may|can|must|should|need\s+to)\s+)(?:write|reply|appeal|tell|contact|let|e-?mail)\b[^.;?]*\b(?:by|before|on\s+or\s+before|(?:no|not)\s+later\s+than)\s+(?:the\s+)?${PRINTED_DATE}\.?$`, "i");
 const TURNED_DOWN = /\b(?:unable\s+to\s+(?:pay|accept|approve)|(?:cannot|can\s?not|will\s+not|won['\u2019]t)\s+(?:pay|accept|approve)|(?:declined?|rejected|turned\s+down|not\s+(?:payable|approved|accepted|successful)))\b/i;
 
+/** One claim of the household's, not claims in general ("Claims hotline", "Claims for ... are not payable"). */
+const THIS_CLAIM = /\b(?:your|this|the|[a-z]+['\u2019]s)\s+(?:\w+\s+)?claim\b|^(?:re\s*:?\s*)?(?:(?:hospital|medical|dental|travel|accident|outpatient|inpatient)\s+)?claim\b|\bclaim\s+(?:no|number|ref|reference|id)\b/i;
+/** Something else an insurer turns down: an application, a request to change the policy, a reinstatement. */
+const OTHER_REFUSAL = /\b(?:applications?|proposals?|requests?|reinstat\w*|riders?|increase|upgrade|renewals?)\b/i;
+/** The letter is about a claim, and what it turns down is that claim. */
+const claimTurnedDown = (all: readonly string[]) => all.some((s) => THIS_CLAIM.test(s)) && all.some((s) => TURNED_DOWN.test(s) && !/\b(?:if|premiums?|giro|card)\b|\bnot\s+(?:been\s+)?(?:declined|rejected|turned\s+down)\b/i.test(s) && (THIS_CLAIM.test(s) || (!OTHER_REFUSAL.test(s) && !/\bclaims\b/i.test(s))));
+
 /** The last day of an insurer's approval of a treatment: "This approval covers up to S$18,000.00 and is valid until
  * 31/01/2027." (TE2 round 168 #3: said nowhere, and a stay after that day needs a new one). Only the day is said, never the
  * letter's amount. */
@@ -183,7 +190,7 @@ export function letterAsksOf(pages: { page: number; text: string }[], today: num
   for (const [i, said] of all.entries()) {
     if (i === quoted) continue; // already said with the sentence before it
     const disagree = DISAGREE.exec(said);
-    if (disagree && said.length <= 220 && !NOT_A_REVIEW.test(said) && !OF_ANOTHER.test(said) && all.some((s) => /\bclaims?\b/i.test(s)) && all.some((s) => TURNED_DOWN.test(s) && !/\b(?:if|premiums?|giro|card)\b/i.test(s))) {
+    if (disagree && said.length <= 220 && !NOT_A_REVIEW.test(said) && !OF_ANOTHER.test(said) && claimTurnedDown(all)) {
       const day = dayOf(disagree[1]);
       if (day != null && day >= today && [...said.matchAll(BY)].length === 1) out.set(said.toLowerCase(), { sentence: said, day, byText: disagree[1], review: true, declined: true });
       continue;

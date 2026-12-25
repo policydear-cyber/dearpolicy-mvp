@@ -112,6 +112,9 @@ async function main() {
     for (const s of ["If you disagree, please write to us by 31/01/2027.", "If you do not agree with this decision, you may write to us no later than 31 January 2027.", "Should you disagree with our decision, please contact us in writing before 31/01/2027."]) assert.deepEqual(asks([...no, s].join("\n")), [s], s);
     for (const s of ["If you disagree, please write to us.", "If you disagree, please write to us by 31/01/2026.", "If you disagree, please ask your doctor to write to us by 31/01/2027.", "If you disagree, please write to us by 31/01/2027 or by 28/02/2027.", "If you disagree with the new premium, please write to us by 31/01/2027."]) assert.deepEqual(asks([...no, s].join("\n")), [], s);
     assert.deepEqual(asks("Your address has changed.\nIf you disagree, please write to us by 31/01/2027."), [], "no claim turned down");
+    const D = "If you disagree, please write to us by 31/01/2027.";
+    for (const l of ["Your application to increase your cover has been declined.\nClaims hotline: 6123 4567", "We are unable to accept your request to add your son.\nFor claims, call us.", "Your renewal terms have changed.\nClaims for pre-existing conditions are not payable.", "Your claim has been paid.\nYour request to add a rider was rejected.", "Your claim was not declined."]) assert.deepEqual(asks(`${l}\n${D}`), [], l);
+    for (const l of ["We are unable to pay your claim.", "Claim number C-1\nWe have declined it.", "Hospital claim: stay on 03/12/2026\nThis is not payable."]) assert.deepEqual(asks(`${l}\n${D}`), [D], l);
     assert.equal(letterAskLine("Harbour Care", "If you disagree, please write to us by 31/01/2027.", null, true), "The insurer’s letter about a claim on Harbour Care says: “If you disagree, please write to us by 31/01/2027.”");
   });
   await test("until when an approval of treatment is valid (TE2 round 168 #3)", () => {

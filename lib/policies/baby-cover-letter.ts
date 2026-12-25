@@ -8,13 +8,17 @@ import { PRINTED_DATE } from "@/lib/documents/letter-date";
 import { dayOf } from "@/lib/policies/policy-dates";
 import { lapseWarningTitle, noticesAbout } from "@/lib/policies/lapse-warning";
 
-const COVERED = new RegExp(String.raw`^your\s+(?:new\s?-?(?:born)?\s+)?(?:baby|newborn|child|son|daughter)\s+(?:is|will\s+be)\s+(?:(?:now|also|automatically)\s+)*covered\s+(?:under|by|on)\s+(?:your|this|the)\s+(?:policy|plan|cover)\b[^.;?]*?\b(?:until|till|up\s+to|to)\s+(?:and\s+including\s+)?(?:the\s+)?${PRINTED_DATE}\.?$`, "i");
+/** "Your son" or "your child" alone may be an older one, so those need "new". */
+const COVERED = new RegExp(String.raw`^your\s+(?:(?:new\s?-?(?:born)?\s+)?(?:baby|newborn)|new\s?-?(?:born)?\s+(?:child|son|daughter))\s+(?:is|will\s+be)\s+(?:(?:now|also|automatically)\s+)*covered\s+(?:under|by|on)\s+(?:your|this|the)\s+(?:policy|plan|cover)\b[^.;?]*?\b(?:until|till|up\s+to|to)\s+(?:and\s+including\s+)?(?:the\s+)?${PRINTED_DATE}\.?$`, "i");
 const NOT_SAID = /\b(?:if|unless|once|provided|not|only|except|example|subject\s+to)\b/i;
+/** The next sentence limits this one ("This applies only if you add your baby by ..."): never quoted without it. */
+const LIMITS_IT = /^(?:this|it|that|such|the|cover|however|but)\b/i, AFTERWARDS = /\bafter\s+(?:that|this|then|the)\b/i;
 
 /** The one sentence, with its day still ahead; null when there is none, or two days. Pure. */
 export function babyCoverOf(pages: readonly { text: string }[], today: number): { sentence: string; byText: string; day: number } | null {
+  const limited = (next?: string) => !!next && LIMITS_IT.test(next) && NOT_SAID.test(next) && !AFTERWARDS.test(next);
   const said = pages.flatMap((p) => p.text.replace(/\n(?=[ \t]*[a-z(])/g, " ").split(/\n|(?<=[.!?])\s+/)).map((s) => s.replace(/\s+/g, " ").trim());
-  const found = said.flatMap((sentence) => { const m = COVERED.exec(sentence), day = m ? dayOf(m[1]) : null; return m && day != null && sentence.length <= 220 && !NOT_SAID.test(sentence) ? [{ sentence, byText: m[1], day }] : []; });
+  const found = said.flatMap((sentence, i) => { const m = COVERED.exec(sentence), day = m ? dayOf(m[1]) : null; return m && day != null && sentence.length <= 220 && !NOT_SAID.test(sentence) && !limited(said[i + 1]) ? [{ sentence, byText: m[1], day }] : []; });
   return found.length && new Set(found.map((f) => f.day)).size === 1 && found[0].day >= today ? found[0] : null;
 }
 

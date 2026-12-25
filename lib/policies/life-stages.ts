@@ -127,7 +127,14 @@ export function lifeStages(input: { dates: PolicyDate[]; covers: LifeCover[]; va
     const limit = ageLimitFor([...seen.values()], { relationship: input.relationship ?? null, age: ageOn(born, input.today) });
     return limit && (end == null || (ageOn(born, end) ?? 0) <= limit.age) ? limit.sentence : null;
   };
-  const payoutsOf = (p: PolicyDate) => (p.severalPolicies ? [] : [...new Map(p.documentIds.flatMap((id) => input.payouts?.get(id) ?? []).map((l) => [l.toLowerCase(), l])).values()]);
+  // None for a policy printed as lapsed; and where two of its papers print the same payout differently, which one holds is not known.
+  const payoutsOf = (p: PolicyDate) => {
+    if (p.severalPolicies || p.lapsed) return [];
+    const byDoc = p.documentIds.map((id) => [...(input.payouts?.get(id) ?? [])]).filter((l) => l.length);
+    const named = (l: string) => l.toLowerCase().split(/[:\d$£€]/)[0].trim(), said = byDoc.map((ls) => new Set(ls.map((l) => l.toLowerCase())));
+    if (byDoc.some((ls, i) => byDoc.some((others, j) => i !== j && ls.some((l) => !said[j].has(l.toLowerCase()) && others.some((o) => named(o) === named(l)))))) return [];
+    return [...new Map(byDoc.flat().map((l) => [l.toLowerCase(), l])).values()];
+  };
   const all: LifePolicy[] = shown.map((p) => {
     const docs = new Set(p.documentIds);
     const covers = input.covers.filter((c) => docs.has(c.documentId));
