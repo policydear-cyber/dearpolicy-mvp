@@ -720,7 +720,7 @@ const triggerOnly = (c: string) => /^\s*if\b/i.test(c) && c.toLowerCase().split(
  * mark). Any negated mention anywhere in the cover's wording leaves the cover unmarked (TE P149-1). */
 const ACCEL = /\baccelerat\w*/gi;
 const NEGATED = /(?:\b(?:non|not|no|never|without)\b|n['’]t\b|\bnon-?)[^.;:,()]*$/i;
-function acceleratesText(texts: (string | null | undefined)[]): boolean {
+export function acceleratesText(texts: (string | null | undefined)[]): boolean {
   let affirmative = false;
   for (const t of texts) {
     if (!t) continue;

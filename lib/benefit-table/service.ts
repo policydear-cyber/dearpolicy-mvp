@@ -26,6 +26,8 @@ import { GUARDS_VERSION, applyGuards, claimsOf, unfinishedCount, type FigureConf
 import { runGuards, type GuardReader } from "./guard-run";
 import { paidPartOf, type PartLetter } from "@/lib/documents/paid-part";
 import { printedDay } from "./dates";
+import { normalizeCoverageCategory } from "@/lib/insurance";
+import { acceleratesText } from "@/lib/coverage/table-figures";
 import { figureCheckMode, figureChecksOn } from "./guard-flag";
 import { IMAGE_CHECK_VERSION, awaitingImageCheck, isImageCheckRecord, runImageCheck, type ImageCheckSetup } from "./image-check";
 import { LINKING_PROMPT, LINKING_SCHEMA, READING_PROMPT, READING_SCHEMA, pageReadingNote, partReadingNote, renderDocument, renderLinkingInput, type CoverType, type SectionLink, type SectionRef } from "./reading";
@@ -838,9 +840,15 @@ async function withPaidParts(db: Db, accountId: string, readings: CheckedReading
   const pages = await db("SELECT policy_id, page_number, text FROM policy_pages WHERE account_id=$1 AND policy_id = ANY($2::uuid[]) AND policy_id IN (SELECT policy_id FROM policy_pages WHERE account_id=$1 AND policy_id = ANY($2::uuid[]) AND text ~* 'claim|restor|reinstat|error|mistake') ORDER BY policy_id, page_number", [accountId, letters.map((d) => d.id)]).catch(() => []);
   if (!pages.length) return readings;
   const read: PartLetter[] = letters.map((d) => ({ id: d.id, number: d.file?.policy_number ?? null, role: d.file?.document_role ?? null, pages: pages.filter((p) => String(p.policy_id) === d.id).map((p) => ({ text: String(p.text ?? "") })) })).filter((l) => l.pages.length);
+  const key = (n: string | null | undefined) => (n ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const people = new Map<string, Set<string>>();
+  for (const r of readings) for (const c of r.covers) { const k = key(c.policyNumber); if (k) people.set(k, (people.get(k) ?? new Set()).add(c.person.trim().toLowerCase())); }
   return readings.map((r) => {
-    const hit = r.covers.length ? paidPartOf(r.covers, r.periodFrom ? printedDay(r.periodFrom) : null, read) : null;
-    return hit ? { ...r, covers: r.covers.map((c) => (c === hit.cover ? { ...c, sumInsured: null, notionalSum: c.sumInsured, paidPart: hit.part } : c)) } : r;
+    const hit = r.covers.length ? paidPartOf(r.covers, r.periodFrom ? printedDay(r.periodFrom) : null, read, {
+      shared: r.covers.some((c) => (people.get(key(c.policyNumber))?.size ?? 0) > 1),
+      paysFrom: (c) => { const kind = normalizeCoverageCategory(c.cover); return acceleratesText([c.cover, c.product, c.source.excerpt, ...r.benefits.filter((b) => normalizeCoverageCategory(b.benefit) === kind).flatMap((b) => [b.benefit, b.section, b.source.excerpt, ...b.conditions])]); },
+    }) : null;
+    return hit ? { ...r, covers: r.covers.map((c) => (hit.covers.includes(c) ? { ...c, sumInsured: null, notionalSum: c.sumInsured, paidPart: hit.part } : c)) } : r;
   });
 }
 

@@ -33,8 +33,20 @@ async function pure() {
     ["it would be", `${PAID}\nYour remaining sum assured would be S$70,000.`], ["it comes back", `${BOTH}\nYour full sum assured will be restored after 12 months.`], ["a rider's letter", `Critical Illness Rider\n${BOTH}`], ["two sums left", `${BOTH}\nYour remaining critical illness cover is S$50,000.`],
     ["the letter has no date", BOTH, "Your claim"], ["a past letter was wrong", `${BOTH}\nThis replaces our last letter, which was sent in error.`], ["the premium left", `${PAID}\nYour remaining premium is S$70.00.`]] as const)
     await test(`nothing when ${why}`, () => assert.equal(read(body, date), null));
-  const on = (covers: ReturnType<typeof cover>[], letters = [letter(BOTH)], from: number | null = null) => paidPartOf(covers, from, letters);
-  await test("the critical illness cover, never an equal death sum", () => assert.equal(on([cover("Death", 100000), cover("Critical Illness", 100000)])?.cover.cover, "Critical Illness"));
+  const on = (covers: ReturnType<typeof cover>[], letters = [letter(BOTH)], from: number | null = null, o: Parameters<typeof paidPartOf>[3] = {}) => paidPartOf(covers, from, letters, o);
+  await test("the critical illness cover, never an equal death sum", () => assert.equal(on([cover("Death", 100000), cover("Critical Illness", 100000)])?.covers.map((c) => c.cover).join(), "Critical Illness"));
+  await test("a death sum the illness cover is paid out of is reduced with it", () => assert.deepEqual(on([cover("Death", 100000), cover("Critical Illness", 100000)], undefined, null, { paysFrom: (c) => c.cover === "Critical Illness" })?.covers.map((c) => c.cover), ["Critical Illness", "Death"]));
+  await test("a number on two people's papers: only the person the letter prints as insured", () => {
+    const named = [letter(`Insured person: Noor Aziz\n${BOTH}`)];
+    assert.ok(on([cover("Critical Illness", 100000)], named, null, { shared: true })); assert.equal(on([cover("Critical Illness", 100000, { person: "Omar Aziz" })], named, null, { shared: true }), null); assert.equal(on([cover("Critical Illness", 100000, { person: "Omar Aziz" })], named), null);
+    assert.equal(on([cover("Critical Illness", 100000)], undefined, null, { shared: true }), null);
+  });
+  const PA = [cover("Personal Accident", 100000)], CI = [cover("Critical Illness", 100000)], DEATH = [cover("Death", 100000)];
+  for (const [why, covers, body] of [["a bill's balance", PA, "We have paid your accident claim of S$500.\nYour remaining benefit is S$1,500."], ["an accident benefit's balance", PA, "We have paid your accident claim of S$500.\nYour remaining accident benefit is S$1,500."], ["a cover's balance with no kind", DEATH, "We have paid your claim of S$500.\nYour remaining cover is S$1,500."],
+    ["the early benefit's balance", CI, `${PAID}\nYour remaining early critical illness benefit is S$20,000.`], ["an accident claim, a critical illness cover", CI, `We have paid your accident claim of S$500.\n${LEFT}`], ["a disability claim, an accident cover", PA, `We have paid your disability claim of S$500.\n${LEFT}`], ["another person's claim", CI, `We have paid your claim for Kiran Aziz.\n${LEFT}`],
+    ["a claim that takes nothing off", CI, `${BOTH}\nThis does not reduce your sum assured.`], ["only if they accept", CI, `${BOTH}\nThis is only if you accept this payment.`], ["another kind's sum", [...DEATH], `We have paid your claim of S$500.\nYour remaining critical illness sum assured is S$70,000.`]] as const)
+    await test(`nothing on ${why}`, () => assert.equal(on([...covers], [letter(body)]), null));
+  for (const later of ["Your sum assured was increased to S$150,000.", "Your remaining sum assured is S$100,000. Please ignore our last letter."]) await test(`nothing once a later letter says: ${later}`, () => assert.equal(on(CI, [letter(BOTH), letter(later, { date: "Date: 20/12/2026" })]), null));
   await test("the policy's one cover when no kind of its own is named", () => assert.equal(on([cover("Death", 100000)], [letter(`We have paid your claim of S$30,000.\n${LEFT}`)])?.part.remaining, 70000));
   await test("the latest letter counts", () => assert.equal(on([cover("Critical Illness", 100000)], [letter(BOTH), letter(`${PAID}\nYour remaining sum assured is S$40,000.`, { date: "Date: 20/12/2026" })])?.part.remaining, 40000));
   for (const [why, r] of [["two critical illness covers", () => on([cover("Critical Illness", 100000), cover("Critical Illness", 50000)])], ["no kind named and two covers", () => on([cover("Death", 100000), cover("Critical Illness", 100000)], [letter(`We have paid your claim.\n${LEFT}`)])],
@@ -57,14 +69,14 @@ async function main() {
   if (process.env.DEARPOLICY_DISPOSABLE_DB !== "1" || !/@(localhost|127\.0\.0\.1)[:/]|host=\//.test(url)) {
     console.log("paid part: route part skipped (set DEARPOLICY_DISPOSABLE_DB=1 and a local DATABASE_URL)");
   } else {
-    const ids = [randomUUID(), randomUUID()];
+    const ids = [randomUUID(), randomUUID(), randomUUID()];
     Object.assign(process.env, { DEV_AUTH_ENABLED: "1", DEARPOLICY_BENEFIT_TABLE: "1", DEARPOLICY_ALPHA_ACCOUNTS: ids.join(",") });
     const { query } = await import("@/lib/db/client");
     const { GET: dashboard } = await import("@/app/api/dashboard/route");
     const { GET: coverage } = await import("@/app/api/coverage/route");
     const { GET: list } = await import("@/app/api/benefit-table/route");
     const { PROMPT_VERSION } = await import("@/lib/benefit-table/service");
-    async function household(id: string, body: string | null) {
+    async function household(id: string, body: string | null, schedule = SCHEDULE, conditions: string[] = []) {
       const user = randomUUID();
       await query("INSERT INTO accounts(id,name) VALUES($1,'Test household paid part')", [id]);
       await query("INSERT INTO household_members(household_id,user_id,role) VALUES($1,$2,'owner')", [id, user]);
@@ -77,8 +89,8 @@ async function main() {
         await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)", [id, pid, text]);
         return pid;
       };
-      const pid = await add("personal_schedule", "Critical Illness", SCHEDULE);
-      await query(`INSERT INTO benefit_readings(policy_id,account_id,reading,model,prompt_version,read_at) VALUES($1,$2,$3::jsonb,'test',$4,now())`, [pid, id, JSON.stringify({ document: reading, pages: [] }), PROMPT_VERSION]);
+      const pid = await add("personal_schedule", "Critical Illness", schedule);
+      await query(`INSERT INTO benefit_readings(policy_id,account_id,reading,model,prompt_version,read_at) VALUES($1,$2,$3::jsonb,'test',$4,now())`, [pid, id, JSON.stringify({ document: { ...reading, benefits: reading.benefits.map((b, i) => (i ? b : { ...b, conditions })) }, pages: [] }), PROMPT_VERSION]);
       for (const [i, k] of KINDS.entries()) await query(`INSERT INTO policy_coverages(account_id,policy_id,family_member_id,category,amount,currency,product_name,source_page,evidence_text,confirmed,evidence_verified)
           VALUES($1,$2,$3,$4,100000,'SGD','Heron Stage Cover',1,$5,true,true)`, [id, pid, member, k, LINES[i]]);
       if (body) await add("insurer_letter", "Critical Illness", LETTER(body));
@@ -95,6 +107,11 @@ async function main() {
         assert.equal(h.ci.confirmed[0].amount, null); assert.ok(h.ci.confirmed[0].notes?.includes(LEFT), String(h.ci.confirmed[0].notes)); assert.equal(h.ci.verdict, "covered");
         assert.equal(Number(h.death.confirmed[0].amount), 100000); assert.equal(h.death.confirmed[0].notes, null);
         assert.match(h.list, /S\$100,000 printed, but S\$70,000 is left after a paid claim/);
+      });
+      await test("paid out of the death sum, as the schedule prints: neither full sum is shown", async () => {
+        const says = "The critical illness benefit is an accelerated benefit: it is paid out of the death benefit.";
+        const h = await household(ids[2], BOTH, `${SCHEDULE}\n${says}`, [says]);
+        assert.doesNotMatch(h.tile("Critical Illness"), /100000/); assert.doesNotMatch(h.tile("Death"), /100000/); assert.equal(h.death.confirmed[0].amount, null);
       });
       await test("with no letter both sums stay", async () => {
         const h = await household(ids[1], null);
