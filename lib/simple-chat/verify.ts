@@ -2299,6 +2299,10 @@ const saysScale = (line: string) => {
 const TITLE_LEAD = /^\W*(?:\d{1,2}[.):]|(?:schedule|table|section|part)\s+(?!(?:of|in|is)\b)[\da-z]{1,2}\b)/i;
 /** A line that can be a table's title: short, starting with a capital or a number, no sentence, no note mark. */
 const TABLE_TITLE = /^(?!page\b)(?:\d{1,2}[.)]\s*)?[A-Z][^\t:]{2,60}(?:(?<=\d):[^\t]{2,50})?(?<![.,;:])$/;
+/** A title that is plainly a part of the schedule above it: "Section B", "Part 2: Outpatient", "Hospital benefits", "For your
+ * family". Any other ("Premiums", "Policy no. P-22871", "For Odell Castell", "Optional riders") starts something else (Test
+ * engineer, PR 1521: a premium of S$1,234.50 under a table in thousands was left out). */
+const PART_TITLE = /^(?:\d{1,2}[.)]\s*)?(?:(?:section|part)\s+(?:[a-z]|\d{1,2}|[ivx]{1,4})\b(?!.*\b(?:premiums?|policy|fees?|charges?|riders?|claims?|insured|payments?)\b).*|(?:(?:your|the|main|basic|core|other|additional|extra|hospital|medical|surgical|inpatient|outpatient|in-patient|out-patient|dental|maternity|accident|accidental|personal|critical|illness|life|death|disability|travel|overseas|emergency|cancer|home|contents|liability|and|&)\s+){0,4}(?:benefits?|cover|coverage|expenses|treatment|care)|(?:(?:in|out)-?patient|hospitali[sz]ation|surgery|surgical|maternity|dental|accident|liability|death|disability)|for\s+(?:you|(?:you\s+and\s+)?your\s+(?:family|spouse|children|child|home)|each\s+(?:person|adult|child)|adults|children))$/i;
 /** One "Label: figure" line, a table row printed with no columns. */
 const LABELLED_FIGURE = /^[^:\t]{1,80}:\s*(?:[a-z]{1,3}\$?\s?|\$|\u00a3|\u20ac)?\d[\d,.]*\W*$/i;
 /** Whether the document says a figure in a table is in thousands or millions: in its own label, over its column, or in a note
@@ -2309,6 +2313,9 @@ function inScale(doc: HouseholdDocument, pageText: string, rowAt: number, row: s
   const cells = row.split("\t").map((c) => c.trim());
   if (cells.length < 2 && !LABELLED_FIGURE.test(row.trim())) return /^[^:]*\D:/.test(row) && scaledName(row.split(":")[0]);
   if (scaledName(cells[0])) return true;
+  // "S$1,234.50": no page prints a sum in thousands with its sign and its cents.
+  const signedCents = cells.slice(1).filter((c) => numbersIn(c).some((n) => sameValue(n, value)));
+  if (value >= 100 && signedCents.length && signedCents.every((c) => /^(?:[a-z]{1,3}\$|\$|rm|[a-z]{3}|\u00a3|\u20ac)\s?\d[\d,]*\.\d{2}(?!\d)(?!\s*(?:k|m|mil|mio|million|thousand)\b)/i.test(c))) return false;
   const isRow = (line: string) => line.includes("\t") && line.split("\t").slice(1).some((c) => !scaledName(c) && /^\W*(?:[a-z]{1,3}\$?)?\s*\d/i.test(c.trim()));
   const names = (line: string) => line.includes("\t") && !isRow(line);
   // A sentence that runs on into a line is no part of a note.
@@ -2316,10 +2323,10 @@ function inScale(doc: HouseholdDocument, pageText: string, rowAt: number, row: s
   const isNote = (all: string[], i: number, alone = false) => !all[i].includes("\t") && all[i].length < 160 && ((SCALE_NOTE.test(all[i].trim()) || SCALE_ALONE.test(all[i]) || saysScale(all[i]) || (alone && SCALED_TITLE.test(all[i]) && /\b(?:benefits?|sums?|limits?|schedule|cover)\b/i.test(all[i]) && !/\billustration\b/i.test(all[i]))) && !(i > 0 && !/^\W*(?:all|figures|amounts|sums|limits|benefits|values|unit|notes?|expressed|\()/i.test(all[i]) && runsOn(all[i - 1])));
   const lines = pageText.split("\n"), at = pageText.slice(0, rowAt).split("\n").length - 1;
   // A title over rows of its own ("Policy schedule" under an illustration in thousands) ends the table above it. A part of the
-  // same schedule ("Section B", "Hospital benefits", "For your family") does not, where the table's own headings give a limit or
+  // same schedule (PART_TITLE: "Section B", "Hospital benefits", "For your family") does not, where the table's own headings give a limit or
   // a sum insured, whatever its first column is called ("Event	Limit", "Plan	Limit"; Critic).
   const benefitTable = (head: string) => !/^\W*(?:(?:policy\s+)?year|age|funds?)\b/i.test(head) && (/^(?:benefits?|cover(?:age)?|items?|section|description|type\s+of\s+(?:benefit|cover))\b/i.test(head.trim()) || head.split("\t").slice(1).some((c) => /\b(?:limits?|sums?\s+(?:insured|assured)|maximum|benefits?|cover(?:age)?)\b/i.test(c)));
-  const ends = (line: string, head: string) => TABLE_TITLE.test(line.trim()) && !rowLineOnly(line.trim()) && !(benefitTable(head) && !/\b(?:schedule|summary|illustration|table|certificate)\b/i.test(line));
+  const ends = (line: string, head: string) => /^(?:(?:life|person)\s+)?(?:insured|assured|policyholder|member|name|policy(?:\s+(?:no\.?|number))?)(?:\s+(?:person|member|name))?\s*:\s*\S[^\t]{0,60}$/i.test(line.trim()) || TABLE_TITLE.test(line.trim()) && !rowLineOnly(line.trim()) && !(benefitTable(head) && PART_TITLE.test(line.trim()));
   // "Surgery: 5,000" straight under a note, or under other lines like it.
   if (cells.length < 2) {
     let i = at - 1;
