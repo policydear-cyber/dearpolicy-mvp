@@ -40,7 +40,7 @@ check("P5 a sample, quotation, application, draft or cancelled paper is nobody's
     assert.equal(kind(role, title + OWN), role, title);
 });
 check("P6 what the paper says can undo the kind its title gives (Critic)", () => {
-  for (const line of ["We have paid S$2,000.00 to your bank account.", "S$2,000.00 has been credited to your account.", "We have refunded your premium of S$300.00.", "Your payment was not successful.", "Your premium payment failed.", "Claim number: C-1", "Your cash payout of S$5,000 was paid.", "Maturity benefit paid: S$45,000", "We are still waiting for your payment.", "Loan repayment received: S$500"])
+  for (const line of ["We have paid S$2,000.00 to your bank account.", "S$2,000.00 has been credited to your account.", "We have refunded your premium of S$300.00.", "Your payment was not successful.", "Your premium payment failed.", "Claim number: C-1", "Your cash payout of S$5,000 was paid.", "Maturity benefit paid: S$45,000", "We are still waiting for your payment.", "Loan repayment received: S$500", "Your premium payment of S$300.00 was reversed by your bank.", "Claim payment: S$2,000.00"])
     assert.equal(kind("premium_receipt", "Payment Confirmation" + OWN + "\n" + line), null, line);
   for (const line of ["We have received your payment of S$300.00.", "Paid to Harbour Life on 1 Dec 2026.", "Premiums are not refunded if you cancel.", "If your payment is not successful, we will tell you.", "We have sent you this receipt by email."]) assert.equal(kind("premium_receipt", "Payment Confirmation" + OWN + "\n" + line), "premium_receipt", line);
   for (const line of ["We cannot renew your policy.", "Your policy will not be renewed."]) assert.equal(kind("renewal_statement", "Renewal Letter" + OWN + "\n" + line), null, line);
