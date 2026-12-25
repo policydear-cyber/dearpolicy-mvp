@@ -149,6 +149,20 @@ carries("Dr. in the sentence before", ["Only Dr. Tan may refer you. We pay S$5,0
 // "We do not pay" is carried over a line's end in a sentence, never out of a table's row.
 carries("a row that says we do not pay", ["Dental\tWe do not pay", "S$5,000\tSurgery"], "S$5,000\tSurgery", "S$5,000");
 
+// Words that make it another sum: a share, a multiple, one end of a range, an old or later sum, an example, a rider not taken.
+for (const [row, amount, term] of [
+  ["Loss of one eye\t50% of S$100,000", "S$100,000", "50% of S$100,000"], ["Burns\t2 times S$50,000", "S$50,000", "2 times S$50,000"], ["Dental\tThe lower of S$500 and the bill", "S$500", "The lower of S$500 and the bill"],
+  ["Dental\tS$500 to S$1,000", "S$1,000", "S$500 to S$1,000"], ["Dental\tS$500 - S$1,000", "S$500", "S$500 - S$1,000"], ["Surgery\tS$5,000 (previously S$3,000)", "S$3,000", "S$5,000 (previously S$3,000)"],
+  ["Hospital cash\tS$200/day", "S$200", "per day"], ["Hospital cash\tS$200 daily", "S$200", "daily"], ["Dental rider (declined)\tS$500", "S$500", "declined"], ["Dental (per year)\tS$500", "S$500", "per year"],
+  ["Surgery\tS$8,000 from 1 March 2027", "S$8,000", "from 1 March 2027"], ["Surgery\tS$8,000\tStarting March 2027", "S$8,000", "Starting March 2027"],
+] as [string, string, string][]) carries(row, [row], row, amount, term);
+for (const [line, amount] of [["We pay 80% of the bill up to S$2,000 for dental work.", "S$2,000"], ["Surgery limit increased from S$3,000 to S$5,000.", "S$3,000"], ["Surgery limit increased from S$3,000 to S$5,000.", "S$5,000"], ["Without this rider we pay S$1,000 for surgery.", "S$1,000"], ["We pay S$5,000 in Singapore and S$2,000 elsewhere.", "S$2,000"], ["We pay whichever is lower, S$5,000 or the bill.", "S$5,000"], ["From 1 March 2027 the surgery limit is S$8,000.", "S$8,000"], ["Example: a dental bill of S$900. We pay S$720.", "S$720"]] as [string, string][])
+  expect(line, [line], line, amount, { amount: /up to/.test(line) ? `Up to ${amount}` : amount, conditions: [line.replace(/\.$/, "")] });
+// Nothing to add: a name in brackets, a sum already said with its words, an example that ended.
+for (const row of ["Surgery (day case)\tS$5,000", "Accident (Mira)\tS$5,000", "Daily hospital cash\tS$5,000", "Surgery (1)\tS$5,000", "Hospital (A&E) care\tS$5,000"]) carries(row, [row], row, "S$5,000");
+expect("already said", ["Loss of one eye\t50% of S$100,000"], "Loss of one eye\t50% of S$100,000", "S$100,000", { amount: "S$100,000", conditions: [] }, "Loss of one eye pays 50% of S$100,000.");
+carries("a new line after an example", ["Example: a dental bill of S$900.", "We pay S$720 for scans."], "We pay S$720 for scans.", "S$720");
+
 for (const f of failures) console.error("FAIL", f);
 console.log(`unsaid terms: ${passed} checks passed${failures.length ? `, ${failures.length} failed` : ""}`);
 if (failures.length) process.exit(1);

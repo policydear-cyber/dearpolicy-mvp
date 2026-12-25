@@ -2487,6 +2487,12 @@ function inScale(doc: HouseholdDocument, pageText: string, rowAt: number, row: s
 }
 /** Words that hold a sum to something: how often, how long, how much, or what must be so first. */
 const TERM_WORD = /n['\u2019]t\b|\b(?:an?\s+(?:day|night|week|month|year|visit|claim|trip)|twice|per|each|every|once|only|if|unless|except|excluding|provided|subject\s+to|less|after|before|until|from\s+the|within|up\s+to|maximum|max|at\s+least|minimum|limited\s+to|not|panel|waiting|deductible|co-?pay(?:ment)?|co-?insurance|lifetime)\b/i;
+/** Words that make the sum beside them another sum: a share or a multiple of it, the lower of two, one end of a range, what it
+ * was before or will be later, an example, a rider not taken. "50% of S$100,000" and "S$5,000 (previously S$3,000)" were shown
+ * as S$100,000 and S$3,000 (chat loop probe, 26 Dec). */
+const CHANGES_SUM = /\d\s*(?:to|-|\u2013|\u2014)\s*(?:[A-Z]{0,3}\$|RM|[A-Z]{3}\s)\s?\d|\d\s?%|\bper\s?cent\b|\b(?:half|double|triple|times|lower|lesser|smaller|greater|higher|whichever|elsewhere|without|previous(?:ly)?|formerly|(?:increas|decreas|reduc|rais|lower|chang|revis)ed|depending|example|illustrat(?:ion|ive)|optional|declined|waived|suspended|daily|weekly|fortnightly|monthly|quarterly|yearly|annually)\b|\/\s?(?:day|night|week|month|year|visit|trip)\b|\b(?:from|on|starting)\s+(?:\d{1,2}(?:st|nd|rd|th)?\s+)?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(?:\d{1,2},?\s+)?\d{4}\b/i;
+/** What stands before a sum in its own cell and changes it: "50% of", "2 times", "the lower of", "S$500 to". */
+const CHANGED_BEFORE = /\d\s?%|\bper\s?cent\b|\b(?:half|double|triple|times|lower|lesser|smaller|greater|higher|whichever|previous(?:ly)?|formerly|example|from)\b|\d\s*(?:to|-|\u2013|\u2014)\s*(?:[A-Z]{0,3}\$|RM|[A-Z]{3})?\s*$/i;
 /** A column that holds every sum of its row to something, whatever its cell looks like. */
 const TERM_COLUMN = /\b(?:waiting|deferred|deferment|survival|co-?pay(?:ment)?|co-?insurance|deductible|excess)\b|^\W*(?:max(?:imum|\.)?|number\s+of|no\.?\s+of)\s+(?:number\s+of\s+)?(?:days|nights|weeks|months|visits|claims)\b/i;
 /** A column that holds the words of its row, whichever sum they stand beside: "Conditions", "Remarks", "How often". Any other
@@ -2601,7 +2607,9 @@ function unsaidTerms(pageText: string, found: Found, value: number, said: string
     const isSum = (i: number) => i > 0 && !TERM_COLUMN.test(heads[i] ?? "") && (moneyFiguresIn(cells[i]).length > 0 || /^\W*\d[\d,]*(?:\.\d+)?\W*$/.test(cells[i].trim()));
     const several = cells.some((_, i) => i !== own && isSum(i));
     for (const [i, cell] of cells.entries()) {
-      if (i === own) { terms.push(tidy(cell.slice(end - starts[i])).replace(/^\((.*)\)$/, "$1")); continue; }
+      if (i === own) { terms.push(CHANGED_BEFORE.test(cell.slice(0, at - starts[i])) || /^\s*(?:to|-|\u2013|\u2014)\s*(?:[A-Z]{0,3}\$|RM|[A-Z]{3})\s?\d/.test(cell.slice(end - starts[i])) ? tidy(cell) : cell.slice(end - starts[i]).replace(/^\s*\/\s?(?=[a-z])/i, "per ").replace(/^[\s,;:.\u2013\u2014-]+|[\s,;:\u2013\u2014-]+$/g, "").replace(/^\((.*)\)$/, "$1").replace(/\s+/g, " ").trim()); continue; }
+      // "Dental rider (declined)", "Surgery (per year)": what its own label puts in brackets.
+      if (i === 0) terms.push(...[...cell.matchAll(/\(([^()]*)\)/g)].map((m) => tidy(m[1])));
       const head = heads[i] ?? "", termColumn = TERM_COLUMN.test(head);
       if (i === 0 || isSum(i) || SAID_PLAN_COLUMN.test(head) || (head && !termColumn && !ROW_WORDS_COLUMN.test(head))) continue;
       // Beside several sums, words under a heading of their own hold for the row ("Plan A | Plan B | Waiting period"); under a
@@ -2620,7 +2628,11 @@ function unsaidTerms(pageText: string, found: Found, value: number, said: string
     const head = before.slice(Math.max(0, ...[...before.matchAll(new RegExp(SENTENCE_STOP + String.raw`(?=\s)`, "g"))].map((m) => m.index! + 1))).replace(/^\s*(?:[-\u2022\u2013*]|\([a-z\d]{1,3}\)|\d{1,2}[.)])\s/, "");
     const stop = after.search(new RegExp(SENTENCE_STOP + String.raw`(?:\s|$)|\s[A-Z][a-z]+(?:\s[a-z]+){0,3}:\s`));
     const sentence = tidy(head + line.slice(at, end) + (stop < 0 ? after : after.slice(0, stop)));
-    if (sentence.length <= 320) terms.push(sentence);
+    // "Example: a dental bill of S$900. We pay S$720.": the example runs on over its sentences.
+    const example = /(?:^|[\n.]\s*)((?:for\s+example|example|illustration)\b[^\n]*)$/i.exec(before);
+    const whole = example ? tidy(example[1] + line.slice(at, end) + (stop < 0 ? after : after.slice(0, stop))) : sentence;
+    if (whole.length <= 320) terms.push(whole);
+    else if (sentence.length <= 320) terms.push(sentence);
   }
   const MARK = /(?:\*+|[\u2020\u2021\u00b9\u00b2\u00b3]|\(\d\))(?=\s*(?:\t|$))/;
   const mark = (MARK.exec(line.split("\t")[0]) ?? MARK.exec(line.slice(end).split("\t")[0]))?.[0];
@@ -2629,7 +2641,7 @@ function unsaidTerms(pageText: string, found: Found, value: number, said: string
     if (note) terms.push(tidy(note));
   }
   // "Up to S$2,000" is said by the amount itself.
-  return terms.filter((t) => t && (columns.has(t) || TERM_WORD.test(t.replace(/\b(?:up\s+to|(?:a\s+)?max(?:imum)?(?:\s+of)?|not\s+(?:exceeding|more\s+than)|limited\s+to)\s+(?=(?:[A-Z]{0,3}\$|RM|[A-Z]{3})\s?\d|\d{1,3},\d{3})/gi, " "))) && !saysTerm(said, t));
+  return terms.filter((t) => t && (columns.has(t) || CHANGES_SUM.test(t) || TERM_WORD.test(t.replace(/\b(?:up\s+to|(?:a\s+)?max(?:imum)?(?:\s+of)?|not\s+(?:exceeding|more\s+than)|limited\s+to)\s+(?=(?:[A-Z]{0,3}\$|RM|[A-Z]{3})\s?\d|\d{1,3},\d{3})/gi, " "))) && !saysTerm(said, t));
 }
 /** "We do not pay S$5,000 for surgery overseas": a sum said not to be paid is no benefit. "Not more than" is a limit. Read on
  * the sum's own line: "Cosmetic surgery is not covered" on the line above says nothing of it. */
