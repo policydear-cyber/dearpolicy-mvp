@@ -24,6 +24,11 @@ test("G3 a real heading row of plans, people or measures is still the heading", 
 test("G4 a grid with amounts straight under it is left as it was", () => {
   assert.equal(rows(["Plan\tSilver\tPlan\tGold", "Dental\tS$500\tDental\tS$900", "Surgery\tS$600\tSurgery\tS$950"]).filter((row) => /S\$/.test(row)).length > 0, true);
 });
+test("G6 two people or two plans side by side keep whose amount is whose", () => {
+  assert.deepEqual(rows(["Name\tMei\tName\tJon", "Benefit\tSum assured\tPremium\tSum assured", "Death\tS$1,000\tS$20\tS$2,000"]).filter((row) => row.startsWith("Death")).map((row) => row.split("|").slice(1).join("|")).filter((row) => /1,000|2,000/.test(row)), ["S$1,000|Mei", "S$2,000|Jon"]);
+  const plans = rows(["Plan\tSilver\tPlan\tGold", "Benefit\tLimit\tBenefit\tLimit", "Dental\tS$500\tDental\tS$900"]);
+  assert.ok(plans.includes("Dental|S$500|Silver") && plans.includes("Dental|S$900|Gold"), plans.join("\n"));
+});
 test("G5 the heading printed again is not a benefit, with or without \"(continued)\"", () => {
   assert.deepEqual(rows([...TWO, "Benefit\tSum assured", "Critical illness\tRM70,000"]), [...TWO_ROWS, "Critical illness|RM70,000|"]);
   assert.deepEqual(rows([...TWO, "Benefit (continued)\tSum assured", "Critical illness\tRM70,000"]), [...TWO_ROWS, "Critical illness|RM70,000|"]);

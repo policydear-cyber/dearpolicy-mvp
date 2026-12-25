@@ -582,6 +582,9 @@ const DETAIL_NAME=/^(?:(?:the|your)\s+)?(?:(?:policy|certificate|contract|cover|
 function detailRow(lines:PageLine[],at:number,head:string[]):boolean{
   const cells=head.map(cell=>cell.replace(/\s+/g," ").trim());
   if(cells.length<4||cells.length%2||!cells.every((cell,col)=>!!cell&&DETAIL_NAME.test(cell)===(col%2===0)))return false;
+  // The same name twice is two people or two plans side by side ("Name | Mei | Name | Jon"), which head the table.
+  const names=cells.filter((_,col)=>col%2===0).map(cell=>cell.toLowerCase().replace(/[\s:]+$/,""));
+  if(new Set(names).size<names.length)return false;
   for(let next=at+1;next<Math.min(lines.length,at+9);next++){
     const row=(lines[next].rawCells??lines[next].cells).map(cell=>cell.replace(/\s+/g," ").trim());
     if(row.length>1&&LABEL_HEADING.test(row[0])&&row.slice(1).some(Boolean)&&!row.slice(1).some(cell=>cell&&valueLike(cell)))return true;
@@ -802,7 +805,8 @@ const COVER_CONDITION=/\s*\(?\b(?:(?:up\s+)?(?:to|until|till|before|after|from|b
  * that are counted ("Meals per day | 12", "Persons per night | 10"): a plural that is not a cost's own name. */
 const PAID_EACH=/\bper\s+(?:visit|consultation|day|night)\b/i;
 const COUNTED_EACH=/\b(?!(?:fees|expenses|charges|costs|bills|benefits|allowances)\b)(?:[a-z]+[^\Ws]s|people|children|men|women)\s+per\s/i;
-/** A contact number is no amount ("Telephone | 62221234"); a cover for a phone keeps its own ("Mobile phone loss | 500"). */
+/** A number to call is no amount ("Telephone | 62221234": seven digits or more, no thousands comma); a cover for the
+ * device keeps its own ("Mobile | 800"). */
 const CONTACT_LABEL=/^(?:(?:office|home|emergency|24-?hour|customer\s+service|contact|claims?)\s+)*(?:tele)?(?:phone|fax|facsimile|mobile|contact|whatsapp|hotline)(?:\s+(?:no|number|line))?\.?\s*:?$/i;
 /** A small bare figure beside what the household bears may be a percentage ("Co-payment per visit | 10"). */
 const COPAY_LABEL=/\bco-?\s?pay(?:ment)?s?\b/i;
@@ -840,7 +844,7 @@ function withColumnCurrency(lines:PageLine[]):PageLine[]{
       const conditions=clean(cells[0]).match(COVER_CONDITION)?.flatMap(said=>said.match(/\d+/g)??[]).map(Number)??[];
       if(bare.some(cell=>conditions.includes(Number(cell.replace(/,/g,"")))))continue;
       const label=clean(cells[0]).replace(COVER_CONDITION," ").replace(/\s+/g," ").trim();
-      if(!bare.length||!/\p{L}{2}/u.test(label)||CONTACT_LABEL.test(label)||!saidLabelPrices(label,bare,Math.max(plans,2)))continue;
+      if(!bare.length||!/\p{L}{2}/u.test(label)||(CONTACT_LABEL.test(label)&&bare.some(cell=>/^\s*\d{7,}\s*$/.test(cell)))||!saidLabelPrices(label,bare,Math.max(plans,2)))continue;
       const least=Math.min(...bare.map(cell=>Number(cell.replace(/,/g,""))));
       if(least<100&&!SAID_COST_HEAD.test(saidHead(label))&&!(least>=10&&PAID_EACH.test(label)&&!COUNTED_EACH.test(label)&&!COPAY_LABEL.test(label)))continue;
       const read=cells.map((cell,col)=>marks[col]&&BARE_FIGURE.test(cell.trim())?marks[col]+cell.trim():cell);

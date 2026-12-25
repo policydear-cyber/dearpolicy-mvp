@@ -101,8 +101,8 @@ test("H18 things counted per day or per visit are not amounts; a cost charged ea
     ["Dental per visit|S$50|", "Physiotherapy per visit|S$60|", "Consultation fees per visit|S$45|", "Dental expenses per visit|S$70|"]);
 });
 test("H19 a contact number, and a small co-payment that may be a percentage, get no currency", () => {
-  assert.deepEqual(rows(["Benefit\tAmount (S$)", "Telephone\t62221234", "Fax No.\t62221235", "Emergency hotline\t62221236", "Mobile phone loss\t500", "Phone replacement\t1,000", "Dental per visit\t50"]),
-    ["Mobile phone loss|S$500|", "Phone replacement|S$1,000|", "Dental per visit|S$50|"]);
+  assert.deepEqual(rows(["Benefit\tAmount (S$)", "Telephone\t62221234", "Fax No.\t62221235", "Emergency hotline\t62221236", "Mobile phone loss\t500", "Phone replacement\t1,000", "Mobile\t800", "Phone\t1,000", "Dental per visit\t50"]),
+    ["Mobile phone loss|S$500|", "Phone replacement|S$1,000|", "Mobile|S$800|", "Phone|S$1,000|", "Dental per visit|S$50|"]);
   assert.deepEqual(costSharingRowsFromText(["Benefit\tAmount (S$)", "Surgery\t20,000", "Co-payment per visit\t10"].join("\n")), []);
 });
 
