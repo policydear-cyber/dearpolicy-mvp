@@ -3,6 +3,7 @@ import { requireHouseholdContext, requireHouseholdOwnerContext, routeErrorRespon
 import { requireCurrentUser, UnauthenticatedError, requireRecentAuthentication } from "@/lib/auth/session";
 import { householdsWithContent, listMemberships, renameHousehold } from "@/lib/household/repo";
 import { forgetOpenHousehold, lastOpenHouseholdIsGone } from "@/lib/household/open-household-cookie";
+import { anotherHouseholdIsOpen } from "@/lib/household/shown-household";
 import { createUserSupabaseClient } from "@/lib/db/authz-client";
 import { requestHouseholdDeletion } from "@/lib/lifecycle/coordinator";
 import { activePredicate } from "@/lib/lifecycle/scopes";
@@ -81,6 +82,8 @@ export async function GET(request: NextRequest) {
 export async function PATCH(request: NextRequest) {
   try {
     const ctx = await requireHouseholdOwnerContext(request);
+    const elsewhere = anotherHouseholdIsOpen(ctx.householdId, request.nextUrl.searchParams.get("household"));
+    if (elsewhere) return elsewhere;
     const body = await request.json().catch(() => ({}));
     // The page an invited person's first emailed link opens (app/update-password): name and currency together, once.
     if (body.firstSetUp === true) {
@@ -132,6 +135,8 @@ export async function PATCH(request: NextRequest) {
 export async function DELETE(request: NextRequest) {
   try {
     const ctx = await requireHouseholdOwnerContext(request);
+    const elsewhere = anotherHouseholdIsOpen(ctx.householdId, request.nextUrl.searchParams.get("household"));
+    if (elsewhere) return elsewhere;
     requireRecentAuthentication(ctx.user);
     const body = await request.json().catch(() => ({}));
     const confirmName = typeof body.confirmName === "string" ? body.confirmName.trim() : "";

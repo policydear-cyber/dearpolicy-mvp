@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState, type FormEvent } from "react";
+import { forHousehold } from "@/components/for-household";
 import { send } from "@/components/customer-fetch";
 import { customerMessage } from "@/components/customer-text";
 import { HOUSEHOLD_CURRENCIES, HOUSEHOLD_CURRENCY_LABELS, NO_HOUSEHOLD_CURRENCY } from "@/lib/documents/household-currency-options";
@@ -15,6 +16,7 @@ type HouseholdState = { activeHouseholdId: string | null; activeHouseholdName?: 
  */
 export function HouseholdCurrencyPrompt() {
   const [needed, setNeeded] = useState(false);
+  const [asksFor, setAsksFor] = useState<string | null>(null);
   // The household last open here is no longer theirs, and this one opened instead.
   const [openedInstead, setOpenedInstead] = useState<{ id: string; name: string } | null>(null);
   const [choice, setChoice] = useState("");
@@ -32,7 +34,7 @@ export function HouseholdCurrencyPrompt() {
         const owner = data.memberships?.some((m) => m.householdId === data.activeHouseholdId && m.role === "owner");
         if (!cancelled && data.lastOpenGone && data.activeHouseholdId) setOpenedInstead({ id: data.activeHouseholdId, name: data.activeHouseholdName ?? "" });
         // Nobody is asked before the setting can be stored (Critic #534 M1).
-        if (!cancelled && data.currencySettingAvailable && data.activeHouseholdId && owner && !data.activeHouseholdCurrency) setNeeded(true);
+        if (!cancelled && data.currencySettingAvailable && data.activeHouseholdId && owner && !data.activeHouseholdCurrency) { setAsksFor(data.activeHouseholdId); setNeeded(true); }
       } catch { /* nothing shown when it can't be read */ }
     })();
     return () => { cancelled = true; };
@@ -49,7 +51,7 @@ export function HouseholdCurrencyPrompt() {
     setBusy(true);
     setError("");
     try {
-      const response = await fetch("/api/household", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ currency: choice }) });
+      const response = await fetch(forHousehold("/api/household", asksFor), { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ currency: choice }) });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) { setError(customerMessage(payload.error, "Could not save the currency. Please try again in a moment.")); return; }
       // Nothing on the page changes: the choice is used when a document is read (lib/rag/ingest.ts), and a household with

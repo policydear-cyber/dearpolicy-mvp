@@ -8,6 +8,7 @@ import { Icon } from "@/components/icons";
 import { customerMessage } from "@/components/customer-text";
 import { clearHouseholdDeviceMemory } from "@/components/device-memory";
 import { HOUSEHOLD_CURRENCIES, HOUSEHOLD_CURRENCY_LABELS, NO_HOUSEHOLD_CURRENCY } from "@/lib/documents/household-currency-options";
+import { forHousehold } from "@/components/for-household";
 import { send } from "@/components/customer-fetch";
 import { useSending } from "@/components/use-sending";
 
@@ -115,7 +116,7 @@ export default function HouseholdPage() {
 
   async function saveNameOnce() {
     setStatus("");
-    const response = await send("/api/household", {
+    const response = await send(forHousehold("/api/household", activeId), {
       method: "PATCH",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ name: nameInput }),
@@ -134,7 +135,7 @@ export default function HouseholdPage() {
 
   async function saveCurrencyOnce() {
     setCurrencyStatus("");
-    const response = await send("/api/household", {
+    const response = await send(forHousehold("/api/household", activeId), {
       method: "PATCH",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ currency: currencyInput }),
@@ -152,7 +153,7 @@ export default function HouseholdPage() {
     setNeedsReauth(false);
     setDeleting(true);
     try {
-      const response = await send("/api/household", {
+      const response = await send(forHousehold("/api/household", activeId), {
         method: "DELETE",
         // Deleting everything a household holds can take longer than a save.
         timeoutMs: 120_000,

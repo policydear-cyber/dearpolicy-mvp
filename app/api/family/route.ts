@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { isValidDateString } from "@/lib/db/client";
 import { requireHouseholdContext, requireHouseholdOwnerContext, routeErrorResponse } from "@/lib/auth/request-context";
+import { anotherHouseholdIsOpen } from "@/lib/household/shown-household";
 import { createUserSupabaseClient } from "@/lib/db/authz-client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { hasSexColumn, parseSex } from "@/lib/household/member-profile";
@@ -43,7 +44,7 @@ export async function GET(request: NextRequest) {
     );
     const documentsOf = (id: string) => [...new Map(linked.filter((d) => d.member === id).map((d) => [d.id, { id: d.id, name: documentName(d), only: d.people <= 1 }])).values()];
     // sexField: whether a sex can be saved yet, so the Family page asks for it only then.
-    return NextResponse.json({ family: result.rows.map((m) => ({ ...m, documents: documentsOf(m.id) })), profile: { sexField } });
+    return NextResponse.json({ family: result.rows.map((m) => ({ ...m, documents: documentsOf(m.id) })), profile: { sexField }, householdId: ctx.householdId });
   } catch (error) {
     return routeErrorResponse(error);
   }
@@ -52,6 +53,8 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const ctx = await requireHouseholdOwnerContext(request);
+    const elsewhere = anotherHouseholdIsOpen(ctx.householdId, request.nextUrl.searchParams.get("household"));
+    if (elsewhere) return elsewhere;
     const body = (await request.json().catch(() => ({}))) as { displayName?: string; relationship?: string; dateOfBirth?: string | null; preferredName?: string | null; sex?: unknown };
     const sex = parseSex(body.sex);
     if (sex === "invalid") return NextResponse.json({ error: "Choose female, male or prefer not to say." }, { status: 400 });
