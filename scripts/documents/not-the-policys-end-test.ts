@@ -1,6 +1,6 @@
 // The end of a waiting period, an offer or a bill is not the day the policy ends. Made-up papers.
 import assert from "node:assert/strict";
-import { dateFitsRole } from "../../lib/documents/fact-check";
+import { dateFitsRole, labelledDate } from "../../lib/documents/fact-check";
 let pass = 0, fail = 0;
 const T = (name: string, fn: () => void) => { try { fn(); pass++; console.log("PASS", name); } catch (e) { fail++; console.log("FAIL", name, (e as Error).message); } };
 const fits = (text: string, iso: string, role: "start" | "end") => dateFitsRole([{ page_number: 1, text }] as never, iso, role);
@@ -23,6 +23,19 @@ T("E4 the day a member joined the scheme is a start", () => {
   for (const t of ["Date joined scheme:", "Date joined the plan:", "Join date:", "Risk commencement date:"]) assert.equal(fits(`${t} 1 March 2026`, "2026-03-01", "start"), true, t);
   assert.equal(fits("Date joined company: 1 March 2026", "2026-03-01", "start"), false);
   assert.equal(fits("Date: 1 March 2026", "2026-03-01", "start"), false);
+});
+T("E5 a real start or end beside those words is kept (Critic)", () => {
+  for (const t of ["Next premium and expiry date:", "Next payment and end of cover", "Your cover for claims ends before", "The policy you pay for ends by", "Trip: return by", "Return before", "Premium payable: 1 June 2025 to", "Premium payable 01/06/2025 -"]) assert.equal(fits(`${t} 30 May 2026`, "2026-05-30", "end"), true, t);
+  for (const t of ["Premium payable: 1 June 2025 to 30 May 2026", "Premium payable 01/06/2025 - 30/05/2026", "Cover starts after the waiting period on 1 June 2025"]) assert.equal(fits(t, "2025-06-01", "start"), true, t);
+  for (const t of ["Previous renewal date:", "Please return the form by", "Return your claim form before", "Next premium is due on", "Premium payment end date:"]) assert.equal(fits(`${t} 30 May 2026`, "2026-05-30", "end"), false, t);
+  assert.equal(fits("Renewal Notice\nPremium due date: 30 May 2026", "2026-05-30", "end"), true);
+  assert.equal(fits("Renewal Notice\nNext premium due date: 30 May 2026", "2026-05-30", "end"), false);
+});
+T("E6 the day a member joined never displaces the printed start (Critic)", () => {
+  const start = (text: string) => labelledDate([{ page_number: 1, text }] as never, "start");
+  assert.equal(start("Date joined scheme: 1 March 2015\nPeriod of insurance: 1 June 2025 to 30 May 2026"), "2025-06-01");
+  assert.equal(fits("Date joined scheme: 1 March 2015\nStart date: 1 June 2025", "2015-03-01", "start"), false);
+  assert.equal(fits("Date joined company: 1 March 2015", "2015-03-01", "start"), false);
 });
 console.log(`not the policy's end: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);
