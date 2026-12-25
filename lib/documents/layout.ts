@@ -653,8 +653,9 @@ function tableRows(lines:PageLine[],table:TableShape):BenefitRow[]{
     if(PAYMENT_LABEL.test(label)||(PREMIUM_LABEL.test(label)&&!PREMIUM_BENEFIT.test(label)))continue;
     if(NOT_A_BENEFIT_LABEL.some(pattern=>pattern.test(label)))continue;
     for(const col of moved?[table.labelCol,...table.valueCols]:table.valueCols){
-      if(col===labelCol||premiumChargedColumn(table.header,col))continue;
+      if(col===labelCol)continue;
       const value=(cells[col]??"").replace(/\s+/g," ").trim();
+      if(premiumChargedColumn(table.header,col)&&PREMIUM_FIGURE.test(value))continue;
       // The cell the name moved from is kept only as a value it really is (a shared "S$5,000 overall"), never as a
       // group name read as a value.
       if(moved&&col===table.labelCol&&!valueLike(value))continue;
@@ -702,14 +703,26 @@ function paymentsTable(header:string[],headingAbove=""){
  * pays: "Benefit | Annual premium" over "Death | S$420.00" was stored as a death benefit of S$420. The bare word
  * "Premium" is also a plan's name ("Basic | Premium"), so alone it counts only beside a column that states the cover's
  * own amount ("Coverage | Premium | Sum insured"). A premium the policy waives or pays back is named in the row, not here. */
-const PREMIUM_CHARGED_HEADING=/^(?:(?:(?:annual|yearly|monthly|quarterly|half[- ]yearly|modal|regular|total|gross|net|instal?ment|renewal)\s+)+(?:premiums?|contributions?)(?:\s+(?:payable|paid|due|amount))?|(?:premiums?|contributions?)\s+(?:payable|paid|due|amount|per\s+(?:month|year|annum|quarter)|(?:each|a)\s+(?:month|year|quarter)))(?:\s+\([^)]{1,25}\))?$|^(?:premiums?|contributions?)\s+\((?:[A-Z]{0,3}[$\u00a3\u20ac\u00a5]|[A-Z]{2,3}\)|incl|excl|with\b|before\b|after\b|per\b|annual|monthly|yearly)[^)]{0,25}\)?$/i;
-const PREMIUM_WORD_ALONE=/^(?:premiums?|contributions?)$/i;
+const PREMIUM_CHARGED_HEADING=/^(?:(?:(?:annual|yearly|monthly|quarterly|half[- ]yearly|modal|regular|total|gross|net|instal?ment|renewal)\s+)+(?:premiums?|contributions?)(?:\s+(?:payable|paid|due|amount))?|(?:premiums?|contributions?)\s+(?:payable|paid|due|amount|per\s+(?:month|year|annum|quarter)|(?:each|a)\s+(?:month|year|quarter)))(?:\s+\([^)]{1,25}\))?$|^(?:premiums?|contributions?)\s+\((?:incl|excl|with\b|before\b|after\b)[^)]{0,25}\)?$/i;
+// "Premium" alone, or with only a bracket a plan column carries too ("Premium (per year)", "Premium (S$)"), is as often
+// a plan's name: it is the cost only when every other column of figures states the cover's own amount or a premium, and
+// one of them the cover's ("Coverage | Premium (S$) | Sum insured (S$)"). Beside any plainly named column it is a plan
+// (Critic 2 on #1411: "Classic (per year) | Premium (per year)" and "Standard | Premium | Annual limit" lost the tier).
+const PREMIUM_WORD_ALONE=/^(?:premiums?|contributions?)(?:\s+\([^)]{1,25}\))?$/i;
 const STATES_COVER_AMOUNT=/\b(?:sums?\s+(?:assured|insured)|(?:benefit|cover(?:age)?|insured)\s+amounts?|amounts?\s+(?:of\s+cover|insured|assured)|limits?(?:\s+of\s+(?:cover|liability|indemnity))?)\b/i;
 function premiumChargedColumn(header:string[],col:number){
-  const cell=(header[col]??"").replace(/\s+/g," ").trim();
+  const clean=(cell:string)=>cell.replace(/\s+/g," ").trim();
+  const cell=clean(header[col]??"");
   if(PREMIUM_CHARGED_HEADING.test(cell))return true;
-  return PREMIUM_WORD_ALONE.test(cell)&&header.some((other,at)=>at!==col&&STATES_COVER_AMOUNT.test(other));
+  if(!PREMIUM_WORD_ALONE.test(cell))return false;
+  // The first column names the rows; a row-number or notes column says nothing either way.
+  const others=header.map(clean).filter((other,at)=>at!==col&&at!==0&&other&&!ROW_NUMBER_HEADING.test(other.replace(/\s+/g,""))&&!NOTES_HEADING.test(other)&&!LABEL_HEADING.test(other));
+  return others.some(other=>STATES_COVER_AMOUNT.test(other))&&others.every(other=>STATES_COVER_AMOUNT.test(other)||PREMIUM_CHARGED_HEADING.test(other));
 }
+/** Under a premium heading a cell is the premium whenever it starts with an amount, whatever follows it ("S$420.00*",
+ * "S$80.00 (incl. GST)", "$12.00 + GST", "35.00"; Critic 2 on #1411). It is the row's benefit only when it does not: a
+ * percentage ("105% of total premiums paid") or words ("Refund of all premiums paid", "Waived"). */
+const PREMIUM_FIGURE=new RegExp(String.raw`^(?:${CURRENCY_MARKER}\s?)?\d[\d,]*(?:\.\d+)?(?!\s?%|[\d,.])`);
 /** A row named by nothing but time ("01/01/2027", "January 2027", "Jan to Mar 2027", "2027", "Year 5", "2 01/04/2027"). */
 function namedByTime(label:string){
   const rest=label.toLowerCase().replace(/\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|to|until|year|month|quarter|instal?ment|no|q[1-4]|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|\d+(?:st|nd|rd|th)?)\b/g,"");
@@ -792,10 +805,14 @@ export function benefitRows(printed:PageLine[]):BenefitRow[]{
     const valueIndex=line.cells.findIndex(isValueCell);
     if(valueIndex<0){
       underPayments=line.cells.length>=2&&paymentsTable(line.cells,lines[index-1]?.text??"");
-      if(line.cells.length>=2)underPremiums=line.cells.length===2&&premiumChargedColumn(line.cells,1);
+      // Inside the list, a row whose cell is not read as an amount ("Rider D | 35.00", "Maturity | Refund of all
+      // premiums paid") is a row of the list; only a line whose first cell heads a column starts something new.
+      if(line.cells.length>=2){
+        if(!(underPremiums&&line.cells.length===2&&!LABEL_HEADING.test(line.cells[0].replace(/\s+/g," ").trim())))underPremiums=line.cells.length===2&&premiumChargedColumn(line.cells,1);
+      }
       else if(!/^[\p{Ll}(]/u.test(whole))underPremiums=false;
     }
-    else if(underPremiums&&line.cells.length===2)continue;
+    else if(underPremiums&&line.cells.length===2&&PREMIUM_FIGURE.test(line.cells[1].replace(/\s+/g," ").trim()))continue;
     else if(underPayments){
       if(namedByTime(line.cells.slice(0,valueIndex).join(" ").replace(/\s+/g," ").trim()))continue;
       underPayments=false;

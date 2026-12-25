@@ -358,6 +358,64 @@ test("customerMessage: the server's signed-out answer is said in plain words, an
   assert.match(shell, /\{!signedOutPage && <SignedOutNotice path=\{pathname\} \/>\}/);
 });
 
+test("send(): a button's request always comes back with an answer the screen can show", async () => {
+  const { send, NO_CONNECTION_MESSAGE } = await import("../components/customer-fetch");
+  assert.equal(NO_CONNECTION_MESSAGE, "DearPolicy couldn\u2019t be reached. Check your connection and try again.");
+  assert.equal(customerMessage(NO_CONNECTION_MESSAGE, "fallback"), NO_CONNECTION_MESSAGE, "the sentence is fit to show as it is");
+  const real = globalThis.fetch;
+  try {
+    // The connection is lost: no throw, an answer that is not ok, with the plain sentence.
+    globalThis.fetch = (async () => { throw new TypeError("Failed to fetch"); }) as typeof fetch;
+    const lost = await send("/api/family", { method: "POST" });
+    assert.equal(lost.ok, false);
+    assert.equal(lost.status, 503);
+    assert.deepEqual(await lost.json(), { error: NO_CONNECTION_MESSAGE, noConnection: true });
+    // A request the page cancelled itself is not a lost connection.
+    globalThis.fetch = (async () => { throw new DOMException("cancelled", "AbortError"); }) as typeof fetch;
+    await assert.rejects(() => send("/api/family"), (e: unknown) => e instanceof DOMException && e.name === "AbortError");
+    // A gateway's web page: same status, an empty JSON body, so the screen's own fallback words are used.
+    globalThis.fetch = (async () => new Response("<html>Bad gateway</html>", { status: 502, headers: { "content-type": "text/html" } })) as typeof fetch;
+    const page = await send("/api/household", { method: "PATCH" });
+    assert.equal(page.status, 502);
+    assert.deepEqual(await page.json(), {});
+    globalThis.fetch = (async () => new Response("<html>Server error</html>", { status: 500 })) as typeof fetch;
+    const broken = await send("/api/household", { method: "PATCH" });
+    assert.equal(broken.status, 500);
+    assert.deepEqual(await broken.json(), {});
+    // "200" with a page that is not ours (a guest Wi-Fi's sign-in page): nothing was saved, so it is never ok.
+    globalThis.fetch = (async () => new Response("<html>Sign in to this Wi-Fi</html>", { status: 200, headers: { "content-type": "text/html" } })) as typeof fetch;
+    const captive = await send("/api/family", { method: "POST" });
+    assert.equal(captive.ok, false);
+    assert.equal(captive.status, 502);
+    assert.deepEqual(await captive.json(), { error: NO_CONNECTION_MESSAGE, noConnection: true });
+    // A good answer with no body stays good.
+    for (const empty of ["", "  \n"]) {
+      globalThis.fetch = (async () => new Response(empty, { status: 200 })) as typeof fetch;
+      const none = await send("/api/x", { method: "POST" });
+      assert.equal(none.ok, true);
+      assert.deepEqual(await none.json(), {});
+    }
+    // A normal answer passes through unchanged, ok or not.
+    globalThis.fetch = (async () => new Response(JSON.stringify({ error: "Enter a full name." }), { status: 400, headers: { "content-type": "application/json" } })) as typeof fetch;
+    const refused = await send("/api/family", { method: "POST" });
+    assert.equal(refused.status, 400);
+    assert.deepEqual(await refused.json(), { error: "Enter a full name." });
+    globalThis.fetch = (async () => new Response(JSON.stringify({ member: { id: "m1" } }), { status: 201 })) as typeof fetch;
+    const made = await send("/api/family", { method: "POST" });
+    assert.equal(made.ok, true);
+    assert.deepEqual(await made.json(), { member: { id: "m1" } });
+    globalThis.fetch = (async () => new Response(null, { status: 204 })) as typeof fetch;
+    assert.equal((await send("/api/x", { method: "DELETE" })).status, 204);
+  } finally { globalThis.fetch = real; }
+  // The Family and Account settings buttons all go through it: none of their changes is sent with a bare fetch.
+  for (const file of ["app/family/page.tsx", "components/household-access.tsx", "app/household/page.tsx"]) {
+    const source = read(file);
+    assert.doesNotMatch(source, /await fetch\([^)]*\{\s*method:/, file);
+    assert.doesNotMatch(source, /await fetch\(`[^`]*`, \{ method:/, file);
+    assert.match(source, /await send\(/, file);
+  }
+});
+
 test("customerMessage/customerAnswerText: the endowment defect fixture never reaches a household", () => {
   const raw = "429 You exceeded your current quota, please check your plan and billing details. For more information on this error, read the docs: https://platform.openai.com/docs/guides/error-codes/api-errors. (org-AbCdEf1234567890 insufficient_quota)";
   assert.equal(customerMessage(raw, "fallback"), "fallback");

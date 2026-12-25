@@ -8,6 +8,7 @@ import { Icon } from "@/components/icons";
 import { customerMessage } from "@/components/customer-text";
 import { clearHouseholdDeviceMemory } from "@/components/device-memory";
 import { HOUSEHOLD_CURRENCIES, HOUSEHOLD_CURRENCY_LABELS, NO_HOUSEHOLD_CURRENCY } from "@/lib/documents/household-currency-options";
+import { send } from "@/components/customer-fetch";
 
 type Household = { householdId: string; name: string; role: "owner" | "member" };
 type Member = { householdId: string; userId: string; role: "owner" | "member"; createdAt: string; email?: string | null; isSelf?: boolean };
@@ -24,6 +25,9 @@ export default function HouseholdPage() {
   const [opening, setOpening] = useState("");
   const [openError, setOpenError] = useState("");
   const [status, setStatus] = useState("");
+  // Whether the line under each Save button is a problem (drawn as one, and announced) or the saved confirmation.
+  const [statusBad, setStatusBad] = useState(false);
+  const [currencyBad, setCurrencyBad] = useState(false);
   // The household's own currency: what is stored ("" = not chosen, shown as the default) and what is picked.
   const [currencySaved, setCurrencySaved] = useState("");
   const [currencyInput, setCurrencyInput] = useState("");
@@ -80,7 +84,7 @@ export default function HouseholdPage() {
     setOpening(householdId);
     setOpenError("");
     try {
-      const response = await fetch("/api/household/switch", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ householdId }) });
+      const response = await send("/api/household/switch", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ householdId }) });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok || payload.activeHouseholdId !== householdId) throw new Error("not opened");
       // What this browser remembered belongs to the household just left.
@@ -96,12 +100,13 @@ export default function HouseholdPage() {
   async function saveName(event: FormEvent) {
     event.preventDefault();
     setStatus("");
-    const response = await fetch("/api/household", {
+    const response = await send("/api/household", {
       method: "PATCH",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ name: nameInput }),
     });
     const payload = await response.json().catch(() => ({}));
+    setStatusBad(!response.ok);
     if (!response.ok) return setStatus(customerMessage(payload.error, "Could not rename the household. Please try again in a moment."));
     setStatus("Household name saved.");
     await refresh();
@@ -110,12 +115,13 @@ export default function HouseholdPage() {
   async function saveCurrency(event: FormEvent) {
     event.preventDefault();
     setCurrencyStatus("");
-    const response = await fetch("/api/household", {
+    const response = await send("/api/household", {
       method: "PATCH",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ currency: currencyInput }),
     });
     const payload = await response.json().catch(() => ({}));
+    setCurrencyBad(!response.ok);
     if (!response.ok) return setCurrencyStatus(customerMessage(payload.error, "Could not save the currency. Please try again in a moment."));
     setCurrencyStatus((payload.withdrawn ? "Saved. Amounts that used your previous choice are no longer shown. " : "Saved. ")
       + "Documents you upload from now on use it. For a document already uploaded, choose Read again on the Documents page.");
@@ -127,7 +133,7 @@ export default function HouseholdPage() {
     setNeedsReauth(false);
     setDeleting(true);
     try {
-      const response = await fetch("/api/household", {
+      const response = await send("/api/household", {
         method: "DELETE",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ confirmName }),
@@ -190,7 +196,7 @@ export default function HouseholdPage() {
               {isOwner && <button className="button primary" type="submit" disabled={!nameInput.trim() || nameInput.trim() === householdName}>Save name</button>}
             </form>
             {!isOwner && <p className="lead" style={{ marginTop: 8 }}>Only the household owner can change its name.</p>}
-            {status && <div className="upload-status">{status}</div>}
+            {status && <div className={`upload-status${statusBad ? " error" : ""}`} role={statusBad ? "alert" : "status"} data-testid="name-status">{status}</div>}
           </section>
 
           <section className="section" data-testid="household-currency">
@@ -206,7 +212,7 @@ export default function HouseholdPage() {
               {isOwner && <button className="button primary" type="submit" disabled={!currencyInput || currencyInput === currencySaved}>Save currency</button>}
             </form>
             {!isOwner && <p className="lead" style={{ marginTop: 8 }}>Only the household owner can change its currency.</p>}
-            {currencyStatus && <div className="upload-status">{currencyStatus}</div>}
+            {currencyStatus && <div className={`upload-status${currencyBad ? " error" : ""}`} role={currencyBad ? "alert" : "status"} data-testid="currency-status">{currencyStatus}</div>}
           </section>
 
           {isOwner && <HouseholdExportPanel />}

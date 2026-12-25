@@ -31,12 +31,15 @@ export function copyOfLine(canManage: boolean): { before: string; after: string 
 
 /** How many uploads of this same schedule reading set aside as copies (lib/rag/ingest.ts files the older one as superseded
  * and writes on this one "“<file>” is a copy of this schedule."). Counted only while that copy is still on file, not
- * deleted, so a deleted copy is never said (TE2 round 146 #2: 8 files uploaded, "All 7", and no word why). `p` is the
+ * deleted, so a deleted copy is never said (TE2 round 146 #2: 8 files uploaded, "All 7", and no word why). The note
+ * names the copy by its file name only, so the copy must also print this schedule's policy number: a set-aside paper of
+ * another policy that happens to share the file name ("schedule.pdf") is never counted (Critic on PR 1356). `p` is the
  * outer query's policies alias. */
 export const COPIES_KEPT_SQL = `(SELECT count(*)::int FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof(p.extracted_json->'documentNotes')='array'
     THEN p.extracted_json->'documentNotes' ELSE '[]'::jsonb END) n(note)
   WHERE n.note LIKE '% is a copy of this schedule.' AND EXISTS(SELECT 1 FROM policies c WHERE c.account_id=p.account_id AND c.id<>p.id
     AND c.superseded_at IS NOT NULL AND ${activePredicate("c")}
+    AND coalesce(p.policy_number,'')<>'' AND regexp_replace(upper(coalesce(c.policy_number,'')),'[^A-Z0-9]','','g')=regexp_replace(upper(p.policy_number),'[^A-Z0-9]','','g')
     AND n.note = '“' || coalesce(c.original_filename,'an earlier upload') || '” is a copy of this schedule.'))`;
 
 /** Documents' line on the schedule kept when the same schedule was uploaded again: no file name, nothing to do. */
