@@ -5,7 +5,7 @@
  * maturity, a past maturity and a notice printing two dates give nothing. Made-up notices, no database, no model.
  */
 import assert from "node:assert/strict";
-import { maturityNoticeOf, stillComing } from "@/lib/policies/maturity-notice";
+import { maturityNoticeOf, placeMaturityNotices, stillComing } from "@/lib/policies/maturity-notice";
 
 let n = 0;
 const of = (text: string) => maturityNoticeOf([{ page: 1, text }]);
@@ -65,4 +65,16 @@ assert.equal(stillComing(pastNotice!.on, day("2026-12-24")), false); n++;
 assert.equal(stillComing("2026-12-24", day("2026-12-24")), true); n++;
 assert.equal(stillComing("2027-01-15", day("2026-12-24")), true); n++;
 assert.equal(stillComing("not a date", day("2026-12-24")), false); n++;
+// TE2 round 161 #1: the notice is said with the policy it is about, on whoever's page that policy is.
+const notice = { on: "2027-01-31", payout: ["The maturity amount is S$26,310.00, including bonuses of S$1,310.00."], policy_number: "HL-JS-2208", insurer: "Heron Life" };
+const listed = { key: "a", insurer: "Heron Life", on: "2027-01-31", numbers: ["hl js 2208"] };
+const place = (ns: (typeof notice | { on: string; payout: string[]; policy_number: string | null; insurer: string | null })[], ps: { key: string; insurer: string | null; on: string; numbers: (string | null)[] }[]) => { const r = placeMaturityNotices(ns, ps); return [[...r.withPolicy], r.alone.length]; };
+assert.deepEqual(place([notice], [listed]), [[["a", notice.payout]], 0]); n++;
+assert.deepEqual(place([notice], []), [[], 1], "the policy is not listed"); n++;
+assert.deepEqual(place([notice], [{ ...listed, on: "2027-02-28" }]), [[], 1], "another day than the schedule prints: said on its own"); n++;
+assert.deepEqual(place([notice], [{ ...listed, numbers: ["HL-JS-9999"] }]), [[], 1], "another policy that matures the same day"); n++;
+assert.deepEqual(place([notice], [{ ...listed, insurer: "Wren Life" }]), [[], 1], "another insurer's policy of that number"); n++;
+assert.deepEqual(place([{ ...notice, policy_number: null }], [listed]), [[], 0], "no number to tell them apart: not said twice"); n++;
+assert.deepEqual(place([notice], [{ ...listed, numbers: [null] }]), [[], 0]); n++;
+assert.deepEqual(place([notice, { ...notice, payout: ["Maturity value: S$25,000.00"] }], [listed]), [[["a", notice.payout]], 0], "the newest notice only"); n++;
 console.log(`maturity-notice-test: ${n} passed`);

@@ -8,6 +8,8 @@
 import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { printedDateMatches } from "@/lib/documents/evidence";
+import { normalizedIdentifier } from "@/lib/policies/document-name";
+import { maybeSameInsurer, noticesAbout } from "@/lib/policies/lapse-warning";
 
 export type MaturityNotice = { /** ISO day the policy matures, as printed. */ on: string; /** The sentence that says so. */ sentence: string;
   /** The notice's own lines about the maturity payout, as printed (a total with its guaranteed and non-guaranteed parts). */ payout: string[] };
@@ -55,21 +57,40 @@ export function stillComing(on: string, today: number): boolean {
   return Number.isFinite(day) && day >= today;
 }
 
-/** The person's own insurer letters and notices (linked to them, current, read) that print a maturity date from `today`
- * on (a Singapore day number). Notices are short: only the first three pages are read. */
+/** The person's own insurer letters and notices that print a maturity date from `today` on (a Singapore day number): linked
+ * to them, or carrying the number of a policy of theirs, as a letter's requests are found (noticesAbout). A notice addressed
+ * to the parent who owns the policy showed only on the parent's page, never on the child's, whose policy it is (TE2 round
+ * 161 #1). Notices are short: only the first three pages are read. */
 export async function maturityNoticesFor(accountId: string, familyMemberId: string, today: number): Promise<MaturityNoticeDoc[]> {
-  const docs = await query<Omit<MaturityNoticeDoc, keyof MaturityNotice>>(
-    `SELECT p.id::text AS id,p.product_name,p.insurer,p.policy_number FROM policies p
-      WHERE p.account_id=$1 AND p.document_role IN ('other','insurer_letter') AND p.processing_status='ready' AND p.superseded_at IS NULL AND ${activePredicate("p")}
-        AND EXISTS(SELECT 1 FROM policy_members pm WHERE pm.policy_id=p.id AND pm.account_id=p.account_id AND pm.family_member_id=$2 AND pm.source<>'scheme_reference_match')
-        AND EXISTS(SELECT 1 FROM policy_pages pg WHERE pg.policy_id=p.id AND pg.account_id=p.account_id AND pg.page_number<=3 AND pg.text ~* 'matur')
-      ORDER BY p.created_at DESC LIMIT 12`, [accountId, familyMemberId]);
-  if (!docs.rows.length) return [];
-  const pages = await query<{ policy_id: string; page_number: number; text: string }>(
-    `SELECT policy_id::text AS policy_id,page_number,text FROM policy_pages WHERE account_id=$1 AND policy_id::text=ANY($2::text[]) AND page_number<=3 ORDER BY page_number`,
-    [accountId, docs.rows.map((d) => d.id)]);
-  return docs.rows.flatMap((d) => {
-    const n = maturityNoticeOf(pages.rows.filter((p) => p.policy_id === d.id).map((p) => ({ page: p.page_number, text: p.text ?? "" })));
-    return n && stillComing(n.on, today) ? [{ ...d, ...n }] : [];
+  return (await noticesAbout(accountId, familyMemberId, ["other", "insurer_letter"], "matur")).flatMap((d) => {
+    // The same number on another insurer's policy is another policy.
+    if (!maybeSameInsurer(d.insurer, d.policy_name_insurer)) return [];
+    const n = maturityNoticeOf(d.pages);
+    return n && stillComing(n.on, today) ? [{ id: d.id, product_name: d.product_name, insurer: d.insurer, policy_number: d.policy_number, ...n }] : [];
   });
+}
+
+type Maturing = { key: string; insurer: string | null; on: string; numbers: readonly (string | null)[] };
+/** Where each notice is said: with the policy it is about, when that policy is listed and matures on the same day (its own
+ * payout lines were dropped there, so only the schedule's older figure was left), else on its own. A notice for a day some
+ * listed policy matures on, with no number on one side to tell them apart, is not said a second time. Pure. */
+export function placeMaturityNotices<N extends Pick<MaturityNoticeDoc, "on" | "payout" | "policy_number" | "insurer">>(notices: readonly N[], policies: readonly Maturing[]): { withPolicy: Map<string, string[]>; alone: N[] } {
+  const withPolicy = new Map<string, string[]>(), alone: N[] = [];
+  const key = (x: string | null | undefined) => { const n = normalizedIdentifier(x); return n && n.length >= 5 ? n : null; };
+  for (const n of notices) {
+    const day = policies.filter((p) => p.on === n.on), number = key(n.policy_number);
+    const own = number ? day.filter((p) => maybeSameInsurer(p.insurer, n.insurer) && p.numbers.some((x) => key(x) === number)) : [];
+    if (own.length === 1) {
+      // Newest first: an older notice of the same policy never adds a second figure.
+      if (n.payout.length && !withPolicy.has(own[0].key)) withPolicy.set(own[0].key, n.payout);
+    } else if (!day.length || (number && day.every((p) => p.numbers.some((x) => key(x))))) alone.push(n);
+  }
+  return { withPolicy, alone };
+}
+
+/** The policy number each of these documents prints. */
+export async function numbersOfDocuments(accountId: string, ids: string[]): Promise<Map<string, string | null>> {
+  if (!ids.length) return new Map();
+  const r = await query<{ id: string; policy_number: string | null }>(`SELECT p.id::text AS id,p.policy_number FROM policies p WHERE p.account_id=$1 AND p.id::text=ANY($2::text[]) AND ${activePredicate("p")}`, [accountId, ids]);
+  return new Map(r.rows.map((x) => [x.id, x.policy_number]));
 }

@@ -12,7 +12,7 @@ import { singaporeDay } from "@/lib/benefit-table/dates";
 import { personSaidDied } from "@/lib/family/said-died";
 import { maskShownText } from "@/lib/chat/identity-numbers";
 import { personDocumentsRead } from "@/lib/policies/person-documents-read";
-import { maturityNoticesFor } from "@/lib/policies/maturity-notice";
+import { maturityNoticesFor, numbersOfDocuments, placeMaturityNotices } from "@/lib/policies/maturity-notice";
 import { dayOf, dayText } from "@/lib/policies/policy-dates";
 
 /** One person's policies across the stages of their life (lib/policies/life-stages.ts), for the Life stages page. Read from
@@ -41,11 +41,13 @@ export async function GET(request: NextRequest) {
     const stages = lifeStages({ dates: loaded.policies, covers, values, dateOfBirth: saidDied ? null : loaded.dateOfBirth, today, paidOnce,
       ageLimits: await loadAgeLimits(ctx.householdId, loaded.policies.flatMap((p) => p.documentIds)).catch(() => undefined), relationship: loaded.relationship });
     // A coming maturity printed only on the insurer's notice (TE2 round 143 #1): its date and its own payout lines, as
-    // printed. One a policy above already matures on is not said twice.
-    const shownMaturity = new Set(stages.policies.flatMap((p) => (p.matures ? [dayOf(p.matures.on)] : [])));
-    const maturing = loaded.memberId ? (await maturityNoticesFor(ctx.householdId, loaded.memberId, today).catch(() => []))
-      .filter((n) => !shownMaturity.has(dayOf(n.on)))
-      .map((n) => ({ name: n.product_name?.trim() || null, insurer: n.insurer, on: n.on, onText: dayText(dayOf(n.on)!), payout: n.payout })) : [];
+    // printed. One about a policy above is said with that policy, never twice (TE2 round 161 #1).
+    const notices = loaded.memberId ? await maturityNoticesFor(ctx.householdId, loaded.memberId, today).catch(() => []) : [];
+    const matures = stages.policies.flatMap((p) => (p.matures ? [{ key: p.key, insurer: p.insurer, on: p.matures.on, documentIds: loaded.policies.find((d) => d.key === p.key)?.documentIds ?? [] }] : []));
+    const numbers = notices.length && matures.length ? await numbersOfDocuments(ctx.householdId, matures.flatMap((p) => p.documentIds)).catch(() => new Map<string, string | null>()) : new Map<string, string | null>();
+    const placed = placeMaturityNotices(notices, matures.map((p) => ({ ...p, numbers: p.documentIds.map((id) => numbers.get(id) ?? null) })));
+    const maturing = placed.alone.map((n) => ({ name: n.product_name?.trim() || null, insurer: n.insurer, on: n.on, onText: dayText(dayOf(n.on)!), payout: n.payout }));
+    stages.policies = stages.policies.map((p) => (placed.withPolicy.has(p.key) ? { ...p, maturityNotice: placed.withPolicy.get(p.key) } : p));
     // Nothing to show although this person's documents were read: the page says that, not "No policies on file… Upload"
     // (TE2 round 78 #3). Counted only when the page would be empty.
     const onFile = loaded.memberId && !stages.policies.length ? await personDocumentsRead(ctx.householdId, loaded.memberId) : 0;

@@ -53,6 +53,7 @@ export type LifePolicy = {
   premiumsEnd: { on: string; onText: string; age: number | null } | null; premiumTerm: string | null;
   /** Every premium its documents print is paid once (paid-once.ts), and no end or term of premiums is printed. */ paidOnce?: true;
   matures: { on: string; onText: string; age: number | null } | null;
+  /** The insurer's maturity notice for this policy: its own payout lines, as printed (maturity-notice.ts). */ maturityNotice?: string[];
   values: LifeValue[];
 };
 export type LifeStage = {

@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { letterAnswersAsk, letterAsksOf, letterAsksFor } from "@/lib/policies/letter-asks";
+import { maturityNoticesFor, numbersOfDocuments } from "@/lib/policies/maturity-notice";
 import { letterAskLine } from "@/lib/policies/lapse-notice-line";
 import { letterDateText } from "@/lib/documents/letter-date";
 import { dayOf } from "@/lib/policies/policy-dates";
@@ -112,6 +113,17 @@ async function main() {
         assert.equal((await letterAsksFor(account, nadia, TODAY)).length, 1, "another insurer's");
         await doc("insurer_letter", "Harbour Joint Life", "HL-5501278", "Date: 10/12/2026\nWe have received your documents.", [omar]);
         assert.deepEqual(await letterAsksFor(account, nadia, TODAY), []);
+      });
+      await test("a maturity notice addressed to the parent reaches the child whose policy it is, and nobody else (TE2 round 161 #1)", async () => {
+        const text = "Harbour Life\nPolicy Number: HL-7702208\nDear Nadia Haddad,\nYour policy matures on 31/01/2027.\nThe maturity amount is S$26,310.00, including bonuses of S$1,310.00.";
+        const schedule = await doc("personal_schedule", "Harbour Junior Saver", "HL-7702208", "Policy Schedule", [lina]);
+        await doc("insurer_letter", "Harbour Junior Saver", "HL-7702208", text, [nadia]);
+        for (const who of [lina, nadia]) assert.deepEqual((await maturityNoticesFor(account, who, TODAY)).map((x) => [x.on, x.payout]), [["2027-01-31", ["The maturity amount is S$26,310.00, including bonuses of S$1,310.00."]]]);
+        assert.deepEqual(await maturityNoticesFor(account, omar, TODAY), []);
+        assert.deepEqual([...await numbersOfDocuments(account, [schedule])], [[schedule, "HL-7702208"]]);
+        assert.equal((await numbersOfDocuments(randomUUID(), [schedule])).size, 0);
+        await doc("insurer_letter", "Bayleaf Saver", "HL-7702208", text, [omar], "Bayleaf Assurance");
+        assert.equal((await maturityNoticesFor(account, lina, TODAY)).length, 1, "another insurer's notice of that number");
       });
     } finally { await query("DELETE FROM accounts WHERE id=$1", [account]); }
   }

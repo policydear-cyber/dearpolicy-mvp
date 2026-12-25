@@ -197,6 +197,7 @@ function PolicyCard({ p }: { p: LifePolicy }) {
       {(p.premiumsEnd || p.premiumTerm || (!p.endsOn && !p.lapsed)) && <div><dt>Premiums</dt><dd>{p.premiumsEnd ? `Stop ${p.premiumsEnd.onText}${p.premiumsEnd.age ? ` (age ${p.premiumsEnd.age})` : ""}` : p.premiumTerm ? termWords(p.premiumTerm) : p.paidOnce ? "Paid once" : "End not printed"}</dd></div>}
       {p.matures && <div><dt>Matures</dt><dd>{p.matures.onText}{p.matures.age ? ` (age ${p.matures.age})` : ""}</dd></div>}
     </dl>
+    {!!p.maturityNotice?.length && <div data-testid="life-maturity-notice"><p>The insurer&rsquo;s maturity notice says:</p><ul className="muted">{p.maturityNotice.map((line) => <li key={line}>&ldquo;{line}&rdquo;</li>)}</ul></div>}
     {p.personEnd && <p data-testid="life-person-end">{personEndLine(p.personEnd, p.endsOn)}</p>}
     {/* Where this person's cover stops by age, in the document's own words (TE2 round 156 #5). */}
     {p.ageLimit && <p data-testid="life-age-limit">Also printed: &ldquo;{p.ageLimit}&rdquo;</p>}

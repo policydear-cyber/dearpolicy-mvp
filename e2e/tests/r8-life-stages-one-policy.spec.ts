@@ -122,3 +122,13 @@ test("a letter on file says this person has died: dates stay, with no ages, time
   for (const h of ["Timeline", "At each stage"]) await expect(page.getByRole("heading", { name: h })).toHaveCount(0);
   await expect(page.locator("main")).not.toContainText("date of birth");
 });
+
+test("the insurer's maturity notice is on the card of the policy it is about, in its own words (TE2 round 161 #1)", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  const saver = { ...policy("a", "Example Junior Saver", "2027-01-31", "31 Jan 2027"), matures: at("2027-01-31", "31 Jan 2027", 10), maturityNotice: ["The maturity amount is S$26,310.00, including bonuses of S$1,310.00."] };
+  await mock(page, [saver], [stage(["Example Junior Saver"])]);
+  await page.goto("/life-stages?member=m1");
+  await expect(page.locator(".life-policy").getByTestId("life-maturity-notice")).toHaveText("The insurer’s maturity notice says:“The maturity amount is S$26,310.00, including bonuses of S$1,310.00.”");
+  await expect(page.getByTestId("life-maturing")).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
