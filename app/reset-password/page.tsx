@@ -3,6 +3,8 @@ import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { EMAILED_LINK_TIMEOUT_MS, NO_CONNECTION_MESSAGE, send } from "@/components/customer-fetch";
+import { StillWorking } from "@/components/still-working";
+import { useFocusBack } from "@/components/use-focus-back";
 
 /** Why a reset link sent the person back here (app/api/auth/callback). */
 const LINK_ERRORS: Record<string, string> = {
@@ -29,10 +31,12 @@ function ResetPasswordForm() {
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
+  const holdFocus = useFocusBack(busy);
   const [problem, setProblem] = useState<string | null>(null);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    holdFocus();
     setBusy(true);
     setProblem(null);
     try {
@@ -80,9 +84,10 @@ function ResetPasswordForm() {
         <form onSubmit={submit} className="field">
           <label htmlFor="rp-email">Email</label>
           <input id="rp-email" type="email" autoComplete="email" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} />
-          <button className="button primary" type="submit" disabled={busy || !email.trim()} style={{ marginTop: 10 }}>
+          <button className="button primary" type="submit" aria-busy={busy} disabled={busy || !email.trim()} style={{ marginTop: 10 }}>
             {busy ? "Sending…" : "Send reset link"}
           </button>
+          <StillWorking busy={busy} />
         </form>
         </>
       )}

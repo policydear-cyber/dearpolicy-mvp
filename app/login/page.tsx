@@ -8,6 +8,7 @@ import { safeInviteNext } from "@/lib/auth/invite-return";
 // Only ever navigate within this app after sign-in: `next` comes from the query string and could point anywhere.
 import { sameSitePath } from "@/lib/auth/same-site-path";
 import { send } from "@/components/customer-fetch";
+import { useFocusBack } from "@/components/use-focus-back";
 
 const LINK_ERRORS: Record<string, string> = {
   missing_code: "That link is incomplete. Please ask for a new one.",
@@ -55,6 +56,7 @@ function LoginForm() {
   const inviteNext = safeInviteNext(params.get("next"));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const holdFocus = useFocusBack(busy);
   const [showPassword, setShowPassword] = useState(false);
   const linkError = params.get("error");
   const linkNotice = params.get("notice");
@@ -69,6 +71,7 @@ function LoginForm() {
       setError("Enter your email and password.");
       return;
     }
+    holdFocus();
     setBusy(true);
     setError("");
     try {

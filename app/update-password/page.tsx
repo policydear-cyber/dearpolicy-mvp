@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { customerMessage } from "@/components/customer-text";
 import { safeInviteNext } from "@/lib/auth/invite-return";
 import { NO_CONNECTION_MESSAGE, send } from "@/components/customer-fetch";
+import { useFocusBack } from "@/components/use-focus-back";
 
 export default function UpdatePasswordPage() {
   const router = useRouter();
@@ -12,6 +13,7 @@ export default function UpdatePasswordPage() {
   const [currentPassword, setCurrentPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const holdFocus = useFocusBack(busy);
   // Opened from Account settings by someone already signed in (not from an emailed link): they go back there afterwards.
   const [fromSettings, setFromSettings] = useState(false);
   useEffect(() => { setFromSettings(new URLSearchParams(window.location.search).get("from") === "settings"); }, []);
@@ -26,6 +28,7 @@ export default function UpdatePasswordPage() {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    holdFocus();
     setBusy(true);
     setError("");
     try {
@@ -96,7 +99,7 @@ export default function UpdatePasswordPage() {
             {error}
           </div>
         ) : null}
-        <button className="button primary" type="submit" disabled={busy || password.length < 8 || (askCurrent && !currentPassword)} style={{ marginTop: 10 }}>
+        <button className="button primary" type="submit" aria-busy={busy} disabled={busy || password.length < 8 || (askCurrent && !currentPassword)} style={{ marginTop: 10 }}>
           {busy ? "Saving…" : "Save new password"}
         </button>
         {fromSettings && <p className="auth-links" data-testid="update-password-back"><Link href="/household">Back to Account settings</Link></p>}
