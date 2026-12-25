@@ -35,17 +35,6 @@ const REMAINS = [
   String.raw`${LEAD}(${MONEY})\s+of\s+(?:the|your)\s+${SUM}${UNDER}\s+(?:remains|is\s+(?:left|remaining))`,
   String.raw`${LEAD}(?:the|your)\s+(?:remaining|reduced|balance)\s+${SUM}${UNDER}\s+of\s+(${MONEY})\s+(?:stays|remains|continues|is)\s+in\s+force`,
 ].map((b) => new RegExp(`^(?:${b})\\s*[.]?$`, "iu"));
-/** "Cover" with no kind named: it is the policy's sum only in a letter whose claim is of a kind that pays one sum. After an
- * accident or hospital claim it may be one bill's balance. */
-const COVER_LEFT = [
-  String.raw`${LEAD}(?:the|your)\s+(?:remaining|reduced|new)\s+cover(?:age)?${UNDER}\s+(?:is|is\s+now|will\s+be)\s+(?:now\s+)?(${MONEY})${FROM}`,
-  String.raw`${LEAD}your\s+cover(?:age)?${UNDER}\s+(?:is\s+now|has\s+(?:now\s+)?been\s+reduced\s+to|is\s+reduced\s+to)\s+(${MONEY})${FROM}`,
-  String.raw`(?:remaining|reduced)\s+cover(?:age)?(?:\s+after\s+(?:this|the)\s+(?:payment|claim))?\s*:\s*(${MONEY})`,
-  String.raw`${LEAD}you\s+(?:now\s+)?have\s+(${MONEY})\s+of\s+cover(?:age)?\s+(?:left|remaining)${UNDER}`,
-].map((b) => new RegExp(`^(?:${b})\\s*[.]?$`, "iu"));
-/** The product's own name, which may hold "Stage": the letterhead, or a labelled row. */
-const PLAN_NAME_ROW = /^(?:policy|plan|product)(?:\s+name)?\s*:|^(?:\p{Lu}[\p{L}'’-]*\s*){2,6}$/u;
-const PAYS_ONE_SUM = new Set(["Critical Illness", "Total Permanent Disability"]);
 /** Nothing else may follow: "We have paid your claim for <another person>." is not this person's (Critic on #1496). */
 const AFTER_PAID = String.raw`(?:\s+(?:of\s+${MONEY}|on\s+${DATE}|(?:in)?to\s+(?:you|your\s+(?:\w+\s+){0,2}account)))*\s*\.?`;
 /** A claim paid, as a fact: "We have paid your early stage critical illness claim of S$30,000.00." */
@@ -59,9 +48,7 @@ const OTHERWISE = /\b(?:restor\w*|reinstat\w*|reset|refill\w*|replenish\w*|rider
 /** A person a letter prints as the insured. */
 const INSURED_ROW = /^(?:insured(?:\s+person)?|person\s+insured|life\s+(?:assured|insured)|name\s+of\s+(?:insured|life\s+(?:assured|insured)))\s*:\s*(.+?)\.?$/iu;
 /** A later letter that prints the policy's sum: the earlier one's words are out of date. */
-const PRINTS_SUM = new RegExp(String.raw`\b(?:sum\s+(?:assured|insured)|cover(?:age)?|benefit)\b.*${MONEY}|${MONEY}\s+of\s+cover`, "iu");
-/** A limit of its own for a stage, or any smaller limit: the "cover" left may be that limit's (Critic on #1507). */
-const OWN_LIMIT = /\b(?:early|intermediate|advanced|severe|stages?|(?:sub-?)?limits?|maximum|up\s+to|per\s+(?:claim|condition|event|year))\b/iu;
+const PRINTS_SUM = new RegExp(String.raw`\bsum\s+(?:assured|insured)\b.*${MONEY}`, "iu");
 const sameName = (a: string, b: string) => { const w = (n: string) => n.toLowerCase().split(/[^\p{L}]+/u).filter((x) => x && !/^(?:mr|mrs|ms|miss|mdm|madam|dr)$/.test(x)).sort().join(" "); return w(a) === w(b); };
 const ONE_SUM = new Set(["Death", "Total Permanent Disability", "Critical Illness", "Personal Accident"]);
 const LETTERS = new Set(["insurer_letter", "other"]);
@@ -80,7 +67,6 @@ export function printedPaidPart(pages: { text: string }[]): Printed | null {
   if (!paid.length) return null;
   const left = lines.flatMap((l) => { const m = REMAINS.map((re) => re.exec(l)).find(Boolean); return m ? [{ words: l, figure: m.slice(1).find((x) => /\d/.test(x ?? ""))!, kind: m.groups?.k1 ?? m.groups?.k2 ?? m.groups?.k3 ?? null }] : []; });
   const kinds = new Set(paid.map((m) => (m[1] ?? m[2])?.toLowerCase()).filter(Boolean).map((k) => normalizeCoverageCategory(k!.replace(/^(?:early|intermediate|advanced|severe)[\s-]+(?:stage\s+)?/i, ""))));
-  if (PAYS_ONE_SUM.has([...kinds][0] ?? "") && !lines.some((l) => OWN_LIMIT.test(l) && !PAID.some((re) => re.test(l)) && !PLAN_NAME_ROW.test(l))) for (const l of lines) { const m = COVER_LEFT.map((re) => re.exec(l)).find(Boolean); if (m) left.push({ words: l, figure: m.slice(1).find((x) => /\d/.test(x ?? ""))!, kind: m.groups?.k3 ?? null }); }
   if (!left.length || new Set(left.map((x) => amountOf(x.figure))).size !== 1 || kinds.size > 1) return null;
   const remaining = amountOf(left[0].figure);
   return remaining > 0 ? { words: left[0].words, remaining, currency: statedCurrencyCode(left[0].figure), on: on!, day, kind: [...kinds][0] ?? null, sumKind: left.map((x) => x.kind).find(Boolean) ?? null, insured: lines.flatMap((l) => INSURED_ROW.exec(l)?.[1] ?? []) } : null;
