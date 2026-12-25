@@ -141,6 +141,15 @@ for (const c of ["THB", "RM"]) {
 keeps("each plan's column in S$", ["Benefit\tPlan A\tPlan B", "\tS$\tS$", "Emergency care\t5,000\t9,000"], "Emergency care\t5,000\t9,000");
 keeps("another numbered note", ["Benefit\tAmount", "Emergency care (1)\t5,000", "(1) once a year", "(2) in THB"], "Emergency care (1)\t5,000");
 
+// A footnote belongs to the table above it, a name is not a currency, and the nearest heading wins (Test engineer, PR 1495).
+keeps("another table's footnote just above", ["Benefit\tAmount", "Overseas room*\t800", "* in yen", "Home benefits", "Benefit\tAmount", ROW]);
+for (const name of ["Plan: Rupee Shield", "Insurer: Baht Assurance Pte Ltd", "Peso Plus", "Pound Road"]) keeps(`a table titled ${name}`, [name, "Benefit\tAmount", ROW]);
+keeps("its own column in S$, whatever a note says of the rest", ["Benefit\tAmount (S$)", ROW, "All amounts are in baht."]);
+keeps("its own section in S$, whatever a note says of the rest", ["Overseas benefits", "Benefit\tAmount", "Room\t800", "All amounts are in baht.", "Home benefits (S$)", "Benefit\tAmount", ROW]);
+keeps("a tier is not a note's number", ["Benefit\tAmount", "Tier 1\t5,000", "1. Overseas claims are paid in RM."], "Tier 1\t5,000");
+keeps("a note about bills", ["Benefit\tAmount", "Emergency care[a]\t5,000", "[a] Bills in baht are converted at the bank rate."], "Emergency care[a]\t5,000");
+hides("a title that ends in the code", ["Thailand cover - THB", "Benefit\tAmount", ROW]);
+
 for (const f of failures) console.error(`FAIL ${f}`);
 console.log(`row-other-currency: ${passed} passed, ${failures.length} failed`);
 if (failures.length) process.exit(1);

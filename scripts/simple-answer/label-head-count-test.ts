@@ -173,7 +173,7 @@ for (const note of ["GST of 9% is included in the premium.", "You pay a co-payme
   test(`a bare sum, still, with this on the next page: ${note}`, () => shown(ask([...page("Benefit\tAmount", SUM_ROW), PAGE_BREAK, "Notes to the schedule", note], SUM_ROW, "S$5,000"), "S$5,000"));
 
 // The same number given a unit elsewhere in the document: the bare figure may be that.
-for (const [row, note] of [["Deductible\t20", "The deductible is 20% of each claim."], ["Excess\t14", "Nothing is paid for the first 14 consecutive days."], ["Hospital cash per day\t90", "Hospital cash is paid for up to 90 days."], ["Consultation fee\t40", "A limit of 40 visits applies."]] as const) {
+for (const [row, note] of [["Deductible\t20", "The deductible is 20% of each claim."], ["Excess\t14", "The excess is 14 consecutive days."], ["Hospital cash per day\t90", "Hospital cash is paid for up to 90 days."], ["Consultation fee\t40", "Consultations are covered for up to 40 visits."]] as const) {
   const amount = `S$${row.split("\t")[1]}`;
   test(`${row.replace("\t", " | ")}, not with "${note}" on the same page`, () => hidden(ask([...page("Benefit\tAmount", row), note], row, amount)));
   test(`${row.replace("\t", " | ")}, nor on the next one`, () => hidden(ask([...page("Benefit\tAmount", row), PAGE_BREAK, note], row, amount)));
@@ -187,7 +187,6 @@ for (const line of ["Co-payment\t10%", "Co-insurance: 10%", "GST of 9% is includ
 }
 for (const line of ["Co-payment\t10% of the sum insured, all figures in %", "Deductible\t20%", "Benefit\t80%", "Co-payment in units\t10%", "All figures are %, with a 10% co-payment."])
   test(`not beside "${line.replace("\t", " | ")}"`, () => hidden(ask(page("Benefit\tAmount", SUM_ROW, line), SUM_ROW, "S$5,000")));
-test("a co-payment's own bare figure beside its share", () => hidden(ask(page("Benefit\tAmount", "Deductible\t10", "Co-payment\t10%"), "Deductible\t10", "S$10")));
 
 // More wordings of the same notes (Test engineer, PR 1479), on the page and on the next one.
 for (const note of ["Sums insured are x monthly salary.", "Sum insured is 24 x basic monthly salary.", "Amounts are per 1,000 sum insured.", "Benefits are a share of the sum insured."]) {
@@ -199,6 +198,15 @@ for (const note of ["You may claim up to 3 times a year.", "Pay on time.", "Page
 
 for (const note of ["Remarks\tpoints", "Remarks\tof sum insured", "Remarks\tfraction of sum insured", "Excess basis\tTime", "Scale\t1:1000"]) test(`a bare sum, not beside "${note.replace("\t", " | ")}"`, () => hidden(ask(page("Benefit\tAmount", SUM_ROW, note), SUM_ROW, "S$5,000")));
 test("a sum is still a sum beside a renewal guaranteed at all times", () => shown(ask(page("Benefit\tAmount", SUM_ROW, "Renewal\tat all times guaranteed"), SUM_ROW, "S$5,000"), "S$5,000"));
+
+// The same number given a unit in a sentence about something else is a coincidence (Test engineer, PR 1495).
+for (const [row, note] of [["Hospital cash per day\t90", "Pre-hospital treatment\t90 days"], ["Excess\t30", "Claims must be made within 30 days."], ["Deductible\t20", "Premium term\t20 years"], ["Daily hospital cash\t100", "Covers 100% of eligible bills"]] as const) {
+  const amount = `S$${row.split("\t")[1]}`;
+  test(`${row.replace("\t", " | ")}, still, with "${note.replace("\t", " | ")}" on the next page`, () => shown(ask([...page("Benefit\tAmount", row), PAGE_BREAK, note], row, amount), amount));
+}
+for (const line of ["Max days\t90", "Maximum visits\t20", "Visits per year\t20", "Maximum days per year\t120"]) test(`a sum is still a sum beside its neighbour ${line.replace("\t", " | ")}`, () => shown(ask(page("Benefit\tAmount", SUM_ROW, line), SUM_ROW, "S$5,000"), "S$5,000"));
+
+for (const line of ["Time excess\t7 days", "Limit\t3 x monthly salary", "Rate\t2.50 per 1,000"]) test(`a sum is still a sum beside a row about itself: ${line.replace("\t", " | ")}`, () => shown(ask(page("Benefit\tAmount", SUM_ROW, line), SUM_ROW, "S$5,000"), "S$5,000"));
 
 for (const f of failures) console.error(`FAIL ${f}`);
 console.log(`label-head-count: ${passed} passed, ${failures.length} failed`);
