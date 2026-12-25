@@ -139,8 +139,8 @@ export function unreadAmountLine(sourcePage: number | null, quote: string | null
  * each policy year". It was read, so the Benefits page quotes what follows the name, word for word, and works nothing out
  * from it (TE2 round 157: "could not be read" was said right above such a line). A label that says more than the name
  * ("Death of a child: S$5,000") is quoted with it, so no word that changes the meaning is lost. Null for a passage of more
- * than one line, a table row, a label that doesn't hold the whole name, no amount with a currency sign or code, two of
- * them, or a line about a cost, or cover the person doesn't have (Critic on #1463). */
+ * than one line, a table row, a label that doesn't hold the whole name, no amount with a currency sign or code, more
+ * than two of them, or a line about a cost, or cover the person doesn't have (Critic on #1463). */
 const COST_OR_NO_COVER = /\b(?:deductibles?|excess|co-?(?:pay(?:ment)?s?|insurance)|premiums?|fees?|charges?|levy|tax|gst|discounts?|rebates?|you(?:r\s+share)?\s+(?:must\s+|will\s+|shall\s+)?(?:pay|bear)|(?:paid|payable|borne)\s+by\s+(?:you|the\s+(?:insured|policy\s*holder|patient|member))|not|no|nil|never|without|except|exclu\w+|optional|lapsed?|ended|expired|cancell?ed|terminated|removed|withdrawn|surrendered|previous(?:ly)?|formerly|proposed|examples?|e\.g|illustrat\w+|sample|used|claimed|paid\s+(?:on|to|out))\b/iu;
 /** Whose fees a policy pays back, by the name of what is billed: "Surgical fees", "Doctor's consultation charges", "Legal
  * fees", "Course fees if you cannot finish the term" (TE2 round 181). "Policy fee" and "Admin charge" are the household's own cost (TE2 round 176), and so may be a
@@ -149,6 +149,7 @@ const PROVIDER_FEES = /^(?:in-?hospital\s+|daily\s+|pre-?\s?hospital\s+|post-?\s
 /** A bill already made out, not a benefit: "Hospital charges: S$8,200 billed on 04/10/2026". */
 const THEIR_BILL = /\b(?:your|share|billed|invoice\w*|due|outstanding|owed?|balance|total|on\s+\d)\b/iu;
 const MARKED_AMOUNT = /(?:\p{Sc}|\b[A-Z]{1,3}\p{Sc}|\b(?:SGD|USD|MYR|RM|GBP|EUR|HKD|AUD|NZD|CAD|JPY|CNY|IDR|THB|INR|PHP|BND|TWD)\b)\s?\p{Nd}[\p{Nd},.]*\p{Nd}|(?:\p{Sc}|\bRM)\s?\p{Nd}\b/gu;
+const EACH_ITS_OWN = /\b(?:less|own\s+share|individuals?|couples?|family|essential|deluxe|under\s+\d|over\s+\d|plans?|options?|tiers?|class(?:es)?|levels?|silver|gold|platinum|basic|standard|premier|adults?|child(?:ren)?|spouse|dependants?|employees?|aged?|death|tpd|disab\w*|illness)\b/iu;
 export function printedAmountLine(sourcePage: number | null, quote: string | null | undefined, benefitName: string | null | undefined): string | null {
   const passage = (quote ?? "").trim();
   if (!passage || passage.length >= 200 || /[\n\t|]/.test(passage)) return null;
@@ -161,6 +162,11 @@ export function printedAmountLine(sourcePage: number | null, quote: string | nul
   const fees = billed && limit && name.length >= words(billed[0]).length ? billed[0] : null, rest = fees ? `${at[1].trim().slice(fees.length)} ${at[2]}` : passage;
   if (!name || !(label === name || label.startsWith(name + " ")) || COST_OR_NO_COVER.test(rest) || (fees && THEIR_BILL.test(rest))) return null;
   const printed = at[2].trim().replace(/[.;,]+$/, "");
-  if (/:/.test(printed) || (printed.match(MARKED_AMOUNT) ?? []).length !== 1 || /[.;]\s/.test(printed)) return null;
-  return `${sourcePage ? `Page ${sourcePage}` : "The page"} prints “${label === name ? printed : passage.replace(/[.;,]+$/, "")}”.`;
+  if (/:/.test(printed) || /[.;]\s/.test(printed)) return null;
+  // Two amounts of the one benefit ("up to US$1,500, and US$300 for any one item") are quoted together, with its name. Never
+  // bare columns ("S$10,000 S$20,000") or one amount for each plan, age or person, or less the person's own share (TE2 round 183).
+  const amounts = [...printed.matchAll(MARKED_AMOUNT)];
+  if (!amounts.length || amounts.length > 2) return null;
+  if (amounts.length === 2 && (EACH_ITS_OWN.test(passage) || !/\p{L}{2,}|^\s*\($/u.test(printed.slice(amounts[0].index + amounts[0][0].length, amounts[1].index).trimEnd()))) return null;
+  return `${sourcePage ? `Page ${sourcePage}` : "The page"} prints “${label === name && amounts.length === 1 ? printed : passage.replace(/[.;,]+$/, "")}”.`;
 }

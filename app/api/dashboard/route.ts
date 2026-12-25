@@ -6,7 +6,7 @@ import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { FAMILY_WITH_COUNTS_SQL, openingPerson } from "@/lib/family/opening-person";
 import { requireHouseholdContext, routeErrorResponse } from "@/lib/auth/request-context";
-import { COVERAGE_CATEGORIES,normalizeCoverageCategory,lineCoverageCategory,isPolicyOwnKind,planTileOf,unlistedCoverKinds } from "@/lib/insurance";
+import { COVERAGE_CATEGORIES,normalizeCoverageCategory,lineCoverageCategory,shownCategory,TREATMENT_KINDS,isPolicyOwnKind,planTileOf,unlistedCoverKinds } from "@/lib/insurance";
 import { formatMoney, statedCurrencyCode } from "@/lib/format/currency";
 import { PERIODIC_CATEGORIES, lineFigure, linePeriodWords, type LinePeriod } from "@/lib/coverage/line-period";
 /** The period each chosen schedule line prints for its figure (lib/coverage/line-period.ts), by line. */
@@ -98,7 +98,7 @@ export async function GET(request:NextRequest){
   // A policy the household said it did not renew after its printed end date (Home's Policy dates, DC 19 Nov) is not current
   // cover: its documents give no card here until a renewal receipt or newer schedule is on file, or the household undoes it.
   const notRenewed=await notRenewedDocumentIds(accountId,active.id).catch(()=>new Set<string>());
-  coverageRows.rows=asBenefitLines(coverageRows.rows.filter(row=>!notRenewed.has(row.policy_id)),row=>row.evidence_text);
+  coverageRows.rows=asBenefitLines(coverageRows.rows.filter(row=>!notRenewed.has(row.policy_id)),row=>row.evidence_text).map(row=>({...row,category:shownCategory(row.category,row.evidence_text)}));
   for(const row of coverageRows.rows){
     const category=lineCoverageCategory(row.category,row.evidence_text);
     const key=`${row.policy_key}|${category}`; const list=byPolicyCategory.get(key)??[];
@@ -143,8 +143,10 @@ export async function GET(request:NextRequest){
   const withListed=new Set(selected.filter(x=>listedKind.has(x.category)).map(x=>x.policyKey));
   // The policy's own kind keeps its card beside a listed tile ("Pregnancy Complications" on a maternity plan that also pays
   // hospital cash; TE2 round 150 #2).
-  const benefitOnly=new Set(selected.filter(x=>!listedKind.has(x.category)&&withListed.has(x.policyKey)&&!isPolicyOwnKind(x.category,x.policyType)));
-  const unlistedKinds=unlistedCoverKinds(selected.filter(x=>!benefitOnly.has(x)).map(x=>x.category));
+  // Dialysis or cancer treatment that main carded as Outpatient keeps a card of its own: the usual hospital plan has both (Critic on #1545).
+  const benefitOnly=new Set(selected.filter(x=>!listedKind.has(x.category)&&withListed.has(x.policyKey)&&!isPolicyOwnKind(x.category,x.policyType)&&!TREATMENT_KINDS.includes(x.category)));
+  // A treatment's own kind may be known only from the benefit table (TE2 on #1545); it shows only where something names it.
+  const unlistedKinds=[...new Set([...unlistedCoverKinds(selected.filter(x=>!benefitOnly.has(x)).map(x=>x.category)),...TREATMENT_KINDS])];
   for(const x of selected)if(!benefitOnly.has(x))docSource(x.category,x.policyId,x.productName);
   const coverageMap=new Map<string,{total:number|null;currency:string|null;count:number;policyNames:string[];displayAmount:string|null;derived:boolean;fromTable?:boolean;parts?:TilePart[];known?:KnownSum|null;planNote?:string|null}>();
   for(const category of new Set(selected.map(x=>x.category))){

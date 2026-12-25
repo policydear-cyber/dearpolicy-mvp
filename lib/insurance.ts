@@ -145,6 +145,34 @@ export function lineCoverageCategory(category: string, ...lineTexts: (string | n
   const t = lineTexts.filter(Boolean).join(" ").replace(A_AND_E, "A&E");
   return ACCIDENT_TIED.test(t) && !ILLNESS.test(t) && !OTHER_CAUSE.test(t) ? "Personal Accident" : c;
 }
+/** An outpatient line that names nothing but one treatment ("Outpatient kidney dialysis", "Outpatient cancer treatment") is
+ * that treatment's cover: Home's Outpatient card reads as GP, clinic and specialist visits, and offered "Can I claim for a GP
+ * visit?" for it (TE2 round 183). The line's whole label must be the treatment; any other word ("consultations", "including")
+ * leaves it Outpatient. Only for what Home and Coverage show: the stored category, which claims read, stays. */
+const DIALYSIS = /\b(?:(?:kidney|renal|peritoneal)\s+)?(?:ha?emo[\s-]?)?dialysis\b/gi;
+const CANCER_CARE = /\b(?:cancer(?:\s+drugs?)?(?:\s+(?:treatments?|therap(?:y|ies)))?|chemo[\s-]?therapy|radio[\s-]?therapy|radiation\s+therapy|immuno[\s-]?therapy)\b/gi;
+const TREATMENT_FILL = /\b(?:out-?\s?patient|treatments?|benefits?|cover|for|and|or|of|the|limit|as\s+charged)\b/gi;
+const AMOUNT_WORDS = /\b(?:up\s+to|max(?:imum)?|we\s+pay|per|an?|each|every|(?:policy\s+)?(?:month|year)(?:['’]s)?|monthly|annual(?:ly)?|yearly)\b/gi;
+const AMOUNT = /(?:[A-Z]{0,3}\p{Sc}|\b[A-Z]{2,3}\s)?\s?\d[\d,]*(?:\.\d+)?/gu;
+/** Outpatient cover beside the treatment ("Outpatient, kidney dialysis"), not the treatment's own word. */
+const OUTPATIENT_TOO = /\bout-?\s?patient\b\s*(?:[,;/&+]|and\b|or\b)/i;
+export const TREATMENT_KINDS = ["Kidney dialysis", "Cancer treatment", "Kidney dialysis and cancer treatment"];
+export function outpatientTreatment(...lineTexts: (string | null | undefined)[]): string | null {
+  for (const text of lineTexts) {
+    const whole = (text ?? "").trim(), label = whole.split(/[:\t|\n\d]|\p{Sc}|\s[-\u2013\u2014]\s/u)[0];
+    // Or the whole of a line with one amount: "Up to S$3,000 a month for outpatient cancer treatment".
+    for (const words of [label, (whole.match(AMOUNT) ?? []).length === 1 ? whole.replace(AMOUNT, " ") : ""]) {
+      const said = words.replace(AMOUNT_WORDS, " ");
+      const dialysis = said.search(DIALYSIS) >= 0, cancer = said.search(CANCER_CARE) >= 0;
+      if (!dialysis && !cancer || OUTPATIENT_TOO.test(said) || /\p{L}/u.test(said.replace(DIALYSIS, " ").replace(CANCER_CARE, " ").replace(TREATMENT_FILL, " "))) continue;
+      return dialysis && cancer ? TREATMENT_KINDS[2] : dialysis ? TREATMENT_KINDS[0] : TREATMENT_KINDS[1];
+    }
+  }
+  return null;
+}
+/** The category Home and Coverage show a stored line under. */
+export const shownCategory = (category: string, ...lineTexts: (string | null | undefined)[]) =>
+  normalizeCoverageCategory(category) === "Outpatient" ? outpatientTreatment(...lineTexts) ?? category : category;
 export function normalizeCoverageCategory(value: string) {
   const v = value.toLowerCase();
   if (/hospital.*cash|daily.*hospital.*cash|cash.*hospital/.test(v)) return "Hospital Cash";
