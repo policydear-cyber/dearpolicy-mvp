@@ -29,6 +29,6 @@ export default function ClaimsPage(){
    :d.requestedDocuments.length
     ?<Link className="claim-pack-link" href={`/claims/${c.id}`} data-testid="claim-requested-documents">Upload: {d.requestedDocuments.slice(0,3).join("; ")}{d.requestedDocuments.length>3?"; …":""} →</Link>
     :<Link className="claim-pack-link" href={`/claims/${c.id}`}>Open this claim →</Link>}
- </div>;}):<div className="empty-card">Nothing here yet.</div>}</div></section>
+ </div>;}):error?null:<div className="empty-card">Nothing here yet.</div>}</div></section>
  </div>;
 }

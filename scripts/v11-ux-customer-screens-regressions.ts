@@ -481,7 +481,8 @@ test("a household with no people is asked to add them before choosing a file, ne
   assert.match(page, /loaded && familyKnown && !family\.length \? <div className="upload-form" data-testid="upload-needs-family">/);
   // A failed family fetch is not an empty family: the prompt shows only when the list was read (TE #416).
   assert.match(page, /fetch\("\/api\/family", \{ cache: "no-store" \}\)\.then\(async \(r\) => r\.ok \? r\.json\(\) : null\)\.catch\(\(\) => null\)/);
-  assert.match(page, /setFamilyKnown\(!!f && Array\.isArray\(f\.family\)\)/);
+  assert.match(page, /if \(Array\.isArray\(f\?\.family\)\) \{ setFamily\(f\.family\); setFamilyKnown\(true\); \}/);
+  assert.equal((page.match(/setFamilyKnown\(/g) ?? []).length, 1, "nothing else says the list is known");
   // The empty Library under the prompt points to no upload "above" (TE #416).
   // The prompt above already says to add people first: the list says only that there are none (value audit round 30).
   assert.match(page, /!canManage \|\| \(familyKnown && !family\.length\) \? "No documents yet\." :/);
@@ -683,7 +684,7 @@ test("Coverage: a benefit's long clauses sit behind a control, never in the row'
     const tail = ", so the premium above is not what is charged in that year.", head = "The page also prints a different premium for the first policy year";
     assert.equal(firstYearNote(base), `${head} (S$376.68, for the policy as a whole)${tail}`, "the first-year figure, never the later premium, in the premium's currency, for the whole policy, with no frequency");
     assert.equal(firstYearNote({ ...base, premium: 201.8 }), `${head} (S$376.68, for the policy as a whole)${tail}`, "a rider card says the same whole-policy figure");
-    assert.equal(firstYearNote({ ...base, currency: "USD" }), `${head} (USD 376.68, for the policy as a whole)${tail}`);
+    assert.equal(firstYearNote({ ...base, currency: "USD" }), `${head} (US$376.68, for the policy as a whole)${tail}`);
     assert.equal(firstYearNote({ ...base, currency: "SGD", premiumCurrency: "MYR" }), `${head} (MYR 376.68, for the policy as a whole)${tail}`, "the premium's own currency wins over the cover's");
     assert.equal(firstYearNote({ ...base, currency: "SGD", premiumCurrency: null }), `${head} (376.68 (currency not stated), for the policy as a whole)${tail}`, "no currency is said, never a bare $");
     assert.equal(firstYearNote({ ...base, currency: null }), `${head} (376.68 (currency not stated), for the policy as a whole)${tail}`);
@@ -752,7 +753,9 @@ test("Documents: a long reading never promises a minute, keeps checking for an h
   assert.ok(family.indexOf('<section className="profile-add-panel"') > 0 && family.indexOf('<section className="profile-add-panel"') < family.indexOf("family-start-note"), "the note sits in the owner's add panel, not the owner-only branch");
   assert.match(page, /waitedMinutes >= LONG_WAIT_MINUTES \? "Still working\./);
   assert.match(page, /\}, \[activeCount, pollingPaused\]\);/);
-  assert.match(page, /if \(polling && !Array\.isArray\(p\?\.policies\)\) return false;/);
+  // An answer that is not the list changes nothing on screen, and only a check the person can see says so.
+  assert.match(page, /if \(!Array\.isArray\(p\?\.policies\)\) \{ if \(!polling\) setLoadFailed\(true\); return false; \}/);
+  assert.ok(page.indexOf("if (!Array.isArray(p?.policies))") < page.indexOf("setPolicies(p.policies)"), "checked before the list is replaced");
   assert.match(page, /document\.hidden \? Promise\.resolve\(true\) : refresh\(true\)\.catch\(\(\) => false\)/);
   assert.match(page, /refresh\(true\)\.catch\(\(\) => false\); \}\}>Check again/);
   assert.match(page, /pollingPaused && \[\.\.\.now\]\.some\(\(id\) => !lastActive\.current\.has\(id\)\)\) \{ pollingSince\.current = Date\.now\(\); setPollingPaused\(false\)/);
