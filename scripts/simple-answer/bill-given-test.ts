@@ -341,10 +341,14 @@ for (const visit of ["Kofi was away, so I went to A&E alone.", "My son was aslee
 for (const visit of ["Kofi had a fever, so I went to A&E alone.", "Kofi was at school and fell, I went to A&E.", "Kofi had a fever. I went to A&E for the fever.", "Kofi was at home with a cough, I went to A&E."]) test(`not the asker's: ${visit} I paid $800.`, () => limitOnly(ask([`${visit} I paid $800.`], "800")));
 for (const q of ["I paid $800 at A&E for my cough and Kofi's fever.", "My son called an ambulance for me, but it was Kofi who needed it. I paid $800."]) test(`two people in it, so unclear: ${q}`, () => limitOnly(ask([q], "800")));
 
-for (const q of ["Kofi was tired, so I went to A&E alone. I paid $800.", "The clinic's queue was long. I paid $800 at A&E.", "A friend told me about this app. I paid $800 at A&E."]) test(`still the asker's: ${q}`, () => { billed(ask([q], "800"), "$800", "above"); limitOnly(ask([q], "800", "ae", "Kofi Osei")); });
+for (const q of ["The clinic's queue was long. I paid $800 at A&E.", "A friend told me about this app. I paid $800 at A&E."]) test(`still the asker's: ${q}`, () => { billed(ask([q], "800"), "$800", "above"); limitOnly(ask([q], "800", "ae", "Kofi Osei")); });
 
 for (const visit of ["I went to A&E. Kofi was asleep the whole time.", "I went to A&E, Kofi was asleep and burning hot.", "I went to A&E. Kofi was away from school, coughing.", "I went to A&E by myself with Kofi.", "I went to A&E alone with Kofi.", "I went to A&E alone with a very tired Kofi.", "I went to A&E without Kofi's card.", "I went to A&E, Kofi was at home crying."]) test(`he may be the patient, so not the asker's: ${visit} I paid $800.`, () => limitOnly(ask([`${visit} I paid $800.`], "800")));
 for (const visit of ["I went to A&E while Kofi was asleep.", "Kofi was busy at work, so I went to A&E."]) test(`plainly elsewhere, so the asker's: ${visit} I paid $800.`, () => billed(ask([`${visit} I paid $800.`], "800"), "$800", "above"));
+
+// Going alone, or oneself, does not say who the patient was where someone else is named.
+for (const visit of ["I went to A&E on my own to pick up Kofi, who had stitches.", "I went to A&E alone; Kofi was already there.", "I went to A&E alone for my son's cough.", "I went to A&E by myself for my son's cough.", "I went to A&E myself for my son's cough.", "I went to A&E myself to fetch Kofi.", "I went to A&E myself; Kofi was already there."]) test(`never the asker's: ${visit} I paid $800.`, () => limitOnly(ask([`${visit} I paid $800.`], "800")));
+for (const visit of ["I went to A&E alone.", "I went to A&E on my own with chest pain, Kofi drove.", "I went to A&E by myself.", "I took Kofi to school, then went to A&E myself."]) test(`the asker's: ${visit} I paid $800.`, () => billed(ask([`${visit} I paid $800.`], "800"), "$800", "above"));
 
 for (const f of failures) console.error(`FAIL ${f}`);
 console.log(`bill-given: ${passed} passed, ${failures.length} failed`);
