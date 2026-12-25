@@ -202,7 +202,9 @@ test("a member's own login, which sees no relationships", () => {
   // Two members and no word on which of them asks: "my" is nobody's in particular.
   for (const who of ["Mira Osei", "Kofi Osei"]) limitOnly(ask(["My A&E bill was $800."], "800", "ae", who, seen));
   const one = { ...house, members: [{ ...house.members[0], relationship: "household owner" }, { ...house.members[1], relationship: "" }] } as Household;
-  billed(ask(["My A&E bill was $800."], "800", "ae", "Kofi Osei", one), "$800", "above");
+  // The member who asks may not be on file: the one other person may be a child.
+  limitOnly(ask(["My A&E bill was $800."], "800", "ae", "Kofi Osei", one));
+  billed(ask(["My son went to A&E. The bill was $800."], "800", "ae", "Kofi Osei"), "$800", "above");
   limitOnly(ask(["My A&E bill was $800."], "800", "ae", "Mira Osei", one));
 });
 test("what the asker paid is not on the son's card unless he was spoken of", () => {
@@ -215,6 +217,13 @@ test("a relative spoken to is not whose bill it is", () => billed(ask(["Mum, my 
 
 for (const q of ["I received $800 for my A&E bill.", "I got the $800 for my A&E bill.", "I have the $800 for my A&E bill.", "I received the $800 for A&E."]) test(`money that came in is no bill: ${q}`, () => limitOnly(ask([q], "800")));
 for (const q of ["I received an A&E bill of $800.", "I got a $800 bill from A&E.", "I have an $800 A&E bill."]) test(`a bill that came in is one: ${q}`, () => billed(ask([q], "800"), "$800", "above"));
+
+// ---- a name said in passing is not the patient (Test engineer, PR 1434 retest 3)
+const PASSING: string[][] = [["I took Kofi to school, then went to A&E myself. I paid $800."], ["I paid $800 at A&E.", "Kofi's teacher called me today."], ["I paid $800 at A&E.", "Kofi is five."], ["I paid $800 at A&E.", "My son's school called."]];
+for (const w of PASSING) test(`not the son's bill: ${w.join(" << ")}`, () => limitOnly(ask(w, "800", "ae", "Kofi Osei")));
+test("the one who went herself", () => billed(ask(PASSING[0], "800"), "$800", "above"));
+for (const w of [["I took Kofi to A&E. I paid $800."], ["I paid $800.", "Kofi fell at school."], ["I paid $800.", "Kofi's A&E visit was yesterday."], ["I paid $800.", "My son has a fever, we went to A&E."]])
+  test(`the son was the patient: ${w.join(" << ")}`, () => { billed(ask(w, "800", "ae", "Kofi Osei"), "$800", "above"); });
 
 for (const f of failures) console.error(`FAIL ${f}`);
 console.log(`bill-given: ${passed} passed, ${failures.length} failed`);

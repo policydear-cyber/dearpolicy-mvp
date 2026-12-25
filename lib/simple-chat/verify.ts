@@ -3105,10 +3105,16 @@ function saysAnothers(q: string, person: string | null, household: Household): b
     return others.includes(w) || new RegExp(String.raw`^${KIN}$`, "i").test(w) || (!!m[2] && /^[A-Z]/.test(m[1]));
   });
 }
-/** Whether a message names a person, by first name or by a word for a relative that fits them. */
+const CARE_SAID = /\b(?:a\s*&\s*e|er|emergency|hospital|clinic|polyclinic|doctor|gp|specialist|dentist|dental|physio\w*|x-?ray|scan|surgery|operation|treatment|bill|visit|fell|fall|sick|ill|unwell|hurt|injur\w*|fever|broke\w*|cut|burn\w*|sprain\w*|fractur\w*|warded|admitted|accident|ambulance|stitches|appointment|check-?up)\b/i;
+/** Whether a message speaks of a person as the patient: by first name or a word for a relative that fits them, in a part of
+ * a sentence that names care, an illness or an injury, or after "for". "I took Leo to school" and "Leo's teacher called me"
+ * do not (Test engineer, PR 1434: each put the asker's own bill on Leo's card). */
 function speaksOf(text: string, person: string | null, rel: string | undefined): boolean {
   const first = ((person ?? "").trim().split(/\s+/)[0] ?? "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), fits = RELATIVE_FITS[(rel ?? "").toLowerCase()];
-  return (!!first && new RegExp(String.raw`\b${first}\b`, "i").test(text)) || [...text.matchAll(RELATIVE_SAID)].some((r) => fits?.test(r[1]));
+  const patient = (at: number, word: string, said: string) => /\b(?:for|about)\s+$/i.test(said.slice(0, at)) && !/^['’]s\s/.test(said.slice(at + word.length))
+    || (CARE_SAID.test(said) && !(/^['’]s\s+(?!(?:[\w&-]+\s+){0,3}(?:bill|visit|treatment|appointment|fever|fall|accident|injury|surgery|operation|stitches)\b)/i.test(said.slice(at + word.length))));
+  return text.split(/[.!?;,\n]+|\bthen\b|\bbut\b|\bwhile\b/i).some((said) => (!!first && [...said.matchAll(new RegExp(String.raw`\b${first}\b`, "gi"))].some((r) => patient(r.index!, r[0], said)))
+    || [...said.matchAll(RELATIVE_SAID)].some((r) => fits?.test(r[1]) && patient(r.index!, r[0], said)));
 }
 type BillSaid = { q: string; value: number; currency: string; raw: string };
 function billGiven(bill: number, written: string[], rowLabel: string, person: string | null, household: Household): BillSaid | null {
@@ -3174,11 +3180,12 @@ function latestBill(written: string[], rowLabel: string, person: string | null, 
       if (/\b(?:his|her|their)\s+(?:[\w&-]+\s+){0,3}$/i.test(q.slice(start, at).replace(/\b(?:was|is|came\s+to|cost)\s*$/i, "")) && rel === "self") continue;
       // "My son went to A&E. The bill was $800." is the son's, unless the asker says "my bill"; and so is "The bill was
       // $800." when the message before it was about him.
-      const mineSaid = MY_BILL.test(part);
+      // "I took Leo to school, then went to A&E myself. I paid $800" is the asker's bill, whoever else was named.
+      const mineSaid = MY_BILL.test(part) || (/\bI\b/.test(part) && /\bmyself\b/i.test(q.slice(0, end)));
       // "My A&E bill" and "I paid $800" are the asker's. A member's own login sees no relationships and does not say which
-      // member asks, so only a household with one such member says who "my" is. On anyone else's card the bill counts only
-      // where that person was spoken of ("My son went to A&E", then "I paid $800").
-      const asker = rel === "self" || (!rel && household.members.filter((m) => !m.relationship).length === 1);
+      // member asks, nor that they are on file at all, so "my" is nobody's there unless one person is on file. On anyone
+      // else's card the bill counts only where that person was spoken of as the patient ("My son went to A&E", then "I paid $800").
+      const asker = rel === "self" || (!rel && household.members.length === 1);
       if (!asker && mineSaid) continue;
       if (!asker && /\b(?:I|me|we|us)\b/.test(part) && ![q.slice(0, end), ...written.slice(turn + 1)].some((t) => speaksOf(t, person, rel))) continue;
       if (!mineSaid && anotherBefore(sentence.before && q.slice(0, from).trim() ? `${q.slice(0, from)} ${sentence.before.replace(/\bI\b/g, " ")}` : q.slice(0, at), person, household)) continue;
