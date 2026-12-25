@@ -120,6 +120,9 @@ export type TableRow = {
 /** What the household said about one person's cover: that its sum insured is right, or the figure it should be. */
 export type Confirmation = { personId: string; coverKey: string; status: "confirmed" | "corrected"; sumInsured: number | null; updatedAt?: string | null };
 export type PersonCover = CheckedCover & { personId: string; coverKey: string;
+  /** This person has reached the age from which every benefit of the page pays a share of its printed sum (ageStep), so
+   * notionalSum holds that sum and sumInsured is null. */
+  agedWords?: string;
   /** Set when the person holds two or more policies of this cover type with different printed policy numbers: this one's
    * own key, so a tile counts each policy (coversOf). Unset otherwise. */
   holding?: string;
@@ -325,7 +328,8 @@ export function coversOf(readings: CheckedReading[], family: FamilyMember[], tod
     // self may be insured there as that parent's dependent child (Critic on #518 round 2).
     const parentHere = match.member.relationship?.trim().toLowerCase() === "self" && r.covers.some((o) => o !== c
       && /^(?:parent|mother|father)$/i.test(((m) => m && m !== "nobody" ? m.member.relationship?.trim() ?? "" : "")(householdRecord(o.person, r.documentId, family) ?? findFamilyMatchWithKind(o.person, family))));
-    found.push({ ...c, ...householdLife(c.life, parentHere ? { relationship: null } : match.member), personId: match.member.id, coverKey: coverKeyOf(c), confirmation: null, ended: coverEnded(c, r, today), documentPeriodFrom: r.periodFrom ?? null, documentPeriodTo: r.periodTo ?? null, documentKind: r.kind, ...(r.setsSum ? { setsSum: true } : {}), planType: planTypeOf(c, r.planType ?? null, { product: r.product, baseCovers: r.covers.filter((x) => !x.riderOf).length }) });
+    const aged = c.ageStep && c.sumInsured != null && (ageOn(match.member.date_of_birth, today) ?? 0) >= c.ageStep.age ? { sumInsured: null, notionalSum: c.sumInsured, agedWords: c.ageStep.words } : {};
+    found.push({ ...c, ...aged, ...householdLife(c.life, parentHere ? { relationship: null } : match.member), personId: match.member.id, coverKey: coverKeyOf(c), confirmation: null, ended: coverEnded(c, r, today), documentPeriodFrom: r.periodFrom ?? null, documentPeriodTo: r.periodTo ?? null, documentKind: r.kind, ...(r.setsSum ? { setsSum: true } : {}), planType: planTypeOf(c, r.planType ?? null, { product: r.product, baseCovers: r.covers.filter((x) => !x.riderOf).length }) });
   }
   // One person's printed policy numbers for one cover type, grouped where they may be one policy's number written two ways
   // ("MT-104455", "MT104455", "00104455", "104455-01"; TE P152 F1).
@@ -537,6 +541,7 @@ function baseFigure(b: CheckedBenefit, cover: PersonCover, today: number): Figur
   if (withheld) return { kind: "none", why: heldWords(withheld) };
   if (b.pays !== "percent") return { kind: "none", why: b.pays === "not_covered" ? "printed as not covered" : b.pays === "as_charged" ? "paid as charged, no limit printed on this row"
     : b.pays === "words" && b.paymentSchedule ? "payment schedule, not a cover amount"
+    : b.pays === "words" && b.startingSum ? "the starting sum, not today's amount"
     : b.pays === "words" && /\d\s*%/.test(b.source.excerpt) ? WORDS_SHARE_WHY : "no figure printed" };
   // A row whose words say it is capped, with no cap read and checked (or a reading from before caps were read), is never
   // worked out: the uncapped figure could be more than it pays.
