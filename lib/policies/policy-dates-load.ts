@@ -270,14 +270,16 @@ export async function notRenewedDocumentIds(accountId: string, memberId: string)
 }
 /** notRenewedDocumentIds, and which of those documents belong to a policy the insurer printed was cancelled: Premiums
  * says why its premium is left out, never "no premium could be confirmed" (TE2 on PR 1311). */
-export async function endedDocuments(accountId: string, memberId: string): Promise<{ ids: Set<string>; cancelled: Set<string>; surrendered?: Set<string>; lapsed?: Set<string> }> {
+export async function endedDocuments(accountId: string, memberId: string): Promise<{ ids: Set<string>; cancelled: Set<string>; surrendered?: Set<string>; lapsed?: Set<string>; matured?: Set<string>; ended?: Set<string> }> {
   if (!(await notRenewedRows(accountId, [memberId])).length && !(await printedEndMembers(accountId)).has(memberId)) return { ids: new Set(), cancelled: new Set() };
   const { policies } = await loadPolicyDates(accountId, memberId);
   const gone = policies.filter((p) => p.state === "not_renewed" || p.state === "ended");
   // A surrender is said as one (TE2 round 144), a lapse notice as one, a cancellation as one.
   const printed = (kind: "cancelled" | "surrendered" | "lapsed") => new Set(gone.filter((p) => p.state === "ended" && p.endedPrinted?.cancelled
     && (p.endedPrinted.surrendered ? "surrendered" : p.endedPrinted.lapsed ? "lapsed" : "cancelled") === kind).flatMap((p) => p.documentIds));
-  return { ids: new Set(gone.flatMap((p) => p.documentIds)), cancelled: printed("cancelled"), surrendered: printed("surrendered"), lapsed: printed("lapsed") };
+  // One the insurer says matured, ended or was not renewed is said too, never dropped from the total in silence (TE2 round 151).
+  const over = (matured: boolean) => new Set(gone.filter((p) => p.state === "ended" && !!p.endedPrinted && !p.endedPrinted.cancelled && !!p.endedPrinted.matured === matured).flatMap((p) => p.documentIds));
+  return { ids: new Set(gone.flatMap((p) => p.documentIds)), cancelled: printed("cancelled"), surrendered: printed("surrendered"), lapsed: printed("lapsed"), matured: over(true), ended: over(false) };
 }
 /** The household's people with a document whose page may say a policy ended or matured (printedPolicyEnd decides): one
  * read for the household, so Premiums reads further only for them (r10 query budget). */

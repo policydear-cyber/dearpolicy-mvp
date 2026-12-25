@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { customerMessage } from "@/components/customer-text";
 import { safeInviteNext } from "@/lib/auth/invite-return";
+import { NO_CONNECTION_MESSAGE, send } from "@/components/customer-fetch";
 
 export default function UpdatePasswordPage() {
   const router = useRouter();
@@ -19,6 +20,8 @@ export default function UpdatePasswordPage() {
   const [serverAsksCurrent, setServerAsksCurrent] = useState(false);
   const askCurrent = fromSettings || serverAsksCurrent;
   const currentRef = useRef<HTMLInputElement>(null);
+  // An earlier press whose answer never came back.
+  const unanswered = useRef(false);
   useEffect(() => { if (askCurrent) currentRef.current?.focus(); }, [askCurrent]);
 
   const submit = async (e: React.FormEvent) => {
@@ -26,7 +29,7 @@ export default function UpdatePasswordPage() {
     setBusy(true);
     setError("");
     try {
-      const response = await fetch("/api/auth/update-password", {
+      const response = await send("/api/auth/update-password", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(askCurrent ? { password, currentPassword } : { password }),
@@ -34,6 +37,18 @@ export default function UpdatePasswordPage() {
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
         if (data.reasonCode === "CURRENT_PASSWORD_REQUIRED") setServerAsksCurrent(true);
+        // The answer can be lost after the password was changed. The next press then meets a refusal that makes no
+        // sense on its own (the current password "isn't right", or the new one "should be different"), so that press
+        // says what may have happened (Critic, PR 1437). 502 is a page that is not ours: nothing reached the server.
+        if (data.noConnection === true) {
+          if (response.status !== 502) unanswered.current = true;
+          setError(response.status === 504 ? "We didn\u2019t hear back, so your password may already have changed. Try signing in with the new one." : NO_CONNECTION_MESSAGE);
+          return;
+        }
+        if (unanswered.current && response.status === 400) {
+          setError(`${customerMessage(data.error, "We couldn't change your password.")} If your last try went through, your password has already changed: try signing in with the new one.`);
+          return;
+        }
         setError(customerMessage(data.error, fromSettings ? "We couldn't change your password. Sign out, sign in again, then try once more." : "We couldn't change your password. The link may have expired. Ask for a new one from “Forgot your password?” on the sign-in page."));
         return;
       }

@@ -72,7 +72,7 @@ async function main() {
         assert.deepEqual(s.items.map((i) => [i.amount, Math.round(i.annual)]), [[85, 1020]], JSON.stringify(s.items.map((i) => [i.amount, i.source_role])));
         assert.equal(Math.round(s.annual), 1020);
         assert.deepEqual((s.upcoming ?? []).map((i) => i.amount), [90]);
-        assert.ok(s.note && noteParts(s.note).some((p) => p.names === "Example CI Plan at S$90.00 a month from 1 February 2099" && /^: it replaces the current premium from then\.$/.test(p.rest)), String(s.note));
+        assert.ok(s.note && noteParts(s.note).some((p) => p.names === "Example CI Plan at S$90 a month from 1 February 2099" && /^: it replaces the current premium from then\.$/.test(p.rest)), String(s.note));
         assert.deepEqual(s.missing, []);
       });
       await test(`chat's total is today's premium and names next year's with its start, bound to its page (${order})`, async () => {
@@ -128,8 +128,8 @@ async function main() {
       await test("a renewal beside a premium that only starts later: each is said by what it is (round 148 #1)", async () => {
         const s = await summarisePremiums(h.id, h.member);
         const parts = noteParts(String(s.note));
-        assert.ok(parts.some((p) => p.names === "Example CI Plan at S$90.00 a month from 1 February 2099" && p.rest === ": it replaces the current premium from then."), String(s.note));
-        assert.ok(parts.some((p) => p.lead === "It also leaves out " && p.names === "Example Home Plan at S$35.00 a month from 1 February 2099" && p.rest === ": that premium starts after today."), String(s.note));
+        assert.ok(parts.some((p) => p.names === "Example CI Plan at S$90 a month from 1 February 2099" && p.rest === ": it replaces the current premium from then."), String(s.note));
+        assert.ok(parts.some((p) => p.lead === "It also leaves out " && p.names === "Example Home Plan at S$35 a month from 1 February 2099" && p.rest === ": that premium starts after today."), String(s.note));
       });
     }
     {
@@ -152,7 +152,7 @@ async function main() {
         assert.deepEqual(s.items.map((i) => i.amount), [], JSON.stringify(s.items.map((i) => i.amount)));
         assert.equal(Math.round(s.annual), 0);
         assert.deepEqual((s.upcoming ?? []).map((i) => i.amount), [51]);
-        assert.ok(s.note && noteParts(s.note).some((p) => p.names === "Example CI Care at S$51.00 a month from 1 February 2099" && /starts after today/.test(p.rest)), String(s.note));
+        assert.ok(s.note && noteParts(s.note).some((p) => p.names === "Example CI Care at S$51 a month from 1 February 2099" && /starts after today/.test(p.rest)), String(s.note));
         assert.equal(s.laterOnly, true, "Premiums says no current premium was found (TE2 round 138 #1)");
       });
       // Beside it, a current premium left out because its frequency is unclear: a current premium is on file, so never
