@@ -16,6 +16,7 @@ import { isoDateWords } from "@/lib/format/detail-date";
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isPolicyQuarantineHeld, isPolicyScanRejected, policyQuarantineLabel } from "@/lib/policies/quarantine/ui";
 import { customerError } from "@/components/customer-text";
+import { send } from "@/components/customer-fetch";
 import { READING_LIMIT_RESETS, attachedDocumentsAdvice, coverReadingPending, failedDocumentAdvice, notReadPagesAdvice, readInPartAdvice, unreadablePagesAdvice } from "@/lib/documents/failure-advice";
 import { UPLOAD_ACCEPT, acceptedUpload } from "@/lib/documents/upload-accept";
 import { otherKindByName } from "@/lib/documents/other-kind";
@@ -378,8 +379,10 @@ export default function PoliciesPage() {
    * reading never empties the library or ends the polling as if every document had finished. Returns whether it got one. */
   async function refresh(polling = false): Promise<boolean> {
     const [f, p] = await Promise.all([
-      fetch("/api/family", { cache: "no-store" }).then(async (r) => r.ok ? r.json() : null).catch(() => null) as Promise<{ family?: Member[] } | null>,
-      fetch("/api/policies", { cache: "no-store" }).then(async (r) => r.ok ? r.json() : null).catch(() => null),
+      // `send` gives up after 30 seconds: a server that never answered left "Loading your documents…" up for good, and
+      // stopped the checks on a document being read.
+      send("/api/family", { cache: "no-store" }).then(async (r) => r.ok ? r.json() : null) as Promise<{ family?: Member[] } | null>,
+      send("/api/policies", { cache: "no-store" }).then(async (r) => r.ok ? r.json() : null),
     ]);
     // What is on screen stays: an answer that is not the list says nothing about what is on file.
     if (!Array.isArray(p?.policies)) { if (!polling) setLoadFailed(true); return false; }
@@ -899,7 +902,8 @@ export default function PoliciesPage() {
       foldedNow.current = new Set(rest.map((p) => p.id));
       // A card the household acted on inside the fold that now asks something (Read again, a plan to choose) moves out of it: say where it went.
       for (const id of leftTheFold(first, (p) => p.id, (id) => cardPlace.current.get(id))) { cardPlace.current.set(id, "first"); movedCard.current = id; }
-      return <>{first.map(card)}{rest.length > 0 && <details className="documents-more" data-testid="documents-more"><summary>{rest.length === 1 ? "1 more document" : `${rest.length} more documents`}</summary><div className="document-list rows">{rest.map(card)}</div></details>}</>; })()}{loadFailed && <div className="alert error" role="alert" data-testid="documents-load-failed"><strong>{loaded ? "This list may be out of date." : "Your documents couldn\u2019t be loaded."}</strong><span> {loaded ? "DearPolicy couldn\u2019t check it just now." : "They are safe."} Refresh the page in a moment.</span></div>}{!shown.length && !(loadFailed && !loaded) && <div className="empty-card">{!loaded ? "Loading your documents…" : policies.length ? "No documents in this view." : !canManage || (familyKnown && !family.length) ? "No documents yet." : "No documents yet. Upload a policy schedule, certificate, renewal notice or benefits booklet above, and DearPolicy reads it for you."}</div>}</div>
+      return <>{first.map(card)}{rest.length > 0 && <details className="documents-more" data-testid="documents-more"><summary>{rest.length === 1 ? "1 more document" : `${rest.length} more documents`}</summary><div className="document-list rows">{rest.map(card)}</div></details>}</>; })()}{loadFailed && <div className="alert error" role="alert" data-testid="documents-load-failed"><strong>{loaded ? "This list may be out of date." : "Your documents couldn\u2019t be loaded."}</strong><span> {loaded ? "DearPolicy couldn\u2019t check it just now." : "They are safe."} Refresh the page in a moment.</span></div>}{/* A list that could not be read is never called empty: after a first upload that worked, "No documents yet. Upload…" asked for it again. */}
+      {!shown.length && !(loadFailed && !policies.length) && <div className="empty-card">{!loaded ? "Loading your documents…" : policies.length ? "No documents in this view." : !canManage || (familyKnown && !family.length) ? "No documents yet." : "No documents yet. Upload a policy schedule, certificate, renewal notice or benefits booklet above, and DearPolicy reads it for you."}</div>}</div>
       {loaded && earlier.length > 0 && <EarlierSchedules items={earlier}/>}
       {/* After the list: the folders load a few seconds after the page and grow, so above the list they pushed the pills and every row down (Live tester, 26 Nov: layout shift 0.89 on Documents). */}
       {loaded && familyKnown && family.length > 0 && <PolicyFolders documents={policies} family={family} name={documentName} onLibraryChanged={async () => { await refresh(); }} onFolders={onFolders}/>}

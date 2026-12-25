@@ -4,7 +4,7 @@ import { eachPaymentPeriod } from "@/lib/format/premium-each-payment";
 import { oneOffPeriodWords } from "@/lib/format/one-off-period";
 import { Icon } from "@/components/icons";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { useHouseholdRole } from "@/components/household-role";
 import { UnreadUploadsLine, noPremiumConfirmedLine, notReadWords, readingPremiumLine, stillReadingUploadsLine, useUploadCounts } from "@/components/unread-uploads";
 import { formatMoney } from "@/lib/format/currency";
@@ -43,6 +43,9 @@ const paidMonthly=(i:CountedPremium)=>Math.abs(i.annual-i.total*12)<0.005;
 /** A person whose monthly total spreads a yearly, half-yearly or quarterly premium over 12 months. */
 const spreadsOverYear=(p:CountedPremiums)=>p.totals.length>0&&p.items.some(i=>i.currencyStated!==false&&!paidMonthly(i));
 
+/** One of the page's large amounts. Its length is what lets a long one be set smaller instead of split (globals.css). */
+const Figure=({children}:{children:string})=><strong style={{"--figure-length":children.length} as CSSProperties}>{children}</strong>;
+
 /** Each person's total, the first thing under their name: per month and per year, one line per stated currency (premiums
  * in two currencies are never added), and "so far" while a policy's premium is still missing. */
 function PersonTotal({ p, money }: { p: CountedPremiums; money: BlockMoney }) {
@@ -51,8 +54,8 @@ function PersonTotal({ p, money }: { p: CountedPremiums; money: BlockMoney }) {
   return <div className="premium-person-total">
     <div className="premium-person-figures">
       {/* Each currency's month and year figures in one style: "S$910" beside "S$10,920", never "S$910.00" (TE2 round 132 #3). */}
-      <div><small>{label} each month</small>{p.totals.map(t=><strong key={t.currency}>{money(t.currency)(t.monthly)}</strong>)}</div>
-      <div><small>{label} each year</small>{p.totals.map(t=><strong key={t.currency}>{money(t.currency)(t.annual)}</strong>)}</div>
+      <div><small>{label} each month</small>{p.totals.map(t=><Figure key={t.currency}>{money(t.currency)(t.monthly)}</Figure>)}</div>
+      <div><small>{label} each year</small>{p.totals.map(t=><Figure key={t.currency}>{money(t.currency)(t.annual)}</Figure>)}</div>
     </div>
     {/* No "N premiums from your policy schedules": each card below names its source (TE2 round 30 #11). */}
     {/* How a yearly premium enters the monthly figure is said once for the page, not under each person (round 41 #4). */}
@@ -97,7 +100,7 @@ function PersonPremiums({ person, step, people, unownedLocked }: { person: Perso
   const lockedUnowned=mayBeLockedUnowned(person)?lockedUnownedLine(person.display_name,unownedLocked,step==="owner"):null;
   // Their only papers that could print a premium are applications whose cover has not started: said once, no upload ask (TE2 round 121 #3).
   const applicationOnly=asksToUpload(p)&&!!person.applications&&!person.notRead?.count&&!p.reading;
-  const uploadRow=asksToUpload(p)&&!applicationOnly?(p.reading?<div className="empty-row" data-testid="premium-still-reading">{readingPremiumLine(person.display_name,p.reading)}</div>:lockedUnowned?<div className="empty-row" data-testid="premium-locked-unowned">{lockedUnowned.text} {lockedUnowned.step}{step==="owner"?<> <Link href="/policies" className="text-link">Open Documents</Link></>:null}</div>:waitsForPassword?<div className="empty-row" data-testid="premium-needs-password">{waitsForPassword.title} {waitsForPassword.step}</div>:couldNotRead?<div className="empty-row" data-testid="premium-not-read">{couldNotRead.title}{step==="owner"?<> <Link href="/policies" className="text-link">Open Documents</Link></>:null}</div>:<div className="empty-row" data-testid="no-premium-on-file">{step==="owner"?<>Upload a policy schedule, renewal notice or receipt on <Link href="/policies" className="text-link">Documents</Link>.</>:<>The household owner can upload a policy schedule, renewal notice or receipt.</>}</div>):null;
+  const uploadRow=asksToUpload(p)&&!applicationOnly?(p.reading?<div className="empty-row" data-testid="premium-still-reading">{readingPremiumLine(person.display_name,p.reading)}</div>:lockedUnowned?<div className="empty-row" data-testid="premium-locked-unowned">{lockedUnowned.text} {lockedUnowned.step}{step==="owner"?<> <Link href="/policies" className="text-link">Open Documents</Link></>:null}</div>:waitsForPassword?<div className="empty-row" data-testid="premium-needs-password">{waitsForPassword.title} {waitsForPassword.step}</div>:couldNotRead?<div className="empty-row" data-testid="premium-not-read">{couldNotRead.title}{step==="owner"?<> <Link href="/policies" className="text-link">Open Documents</Link></>:" The household owner can open it on Documents."}</div>:<div className="empty-row" data-testid="no-premium-on-file">{step==="owner"?<>Upload a policy schedule, renewal notice or receipt on <Link href="/policies" className="text-link">Documents</Link>.</>:<>The household owner can upload a policy schedule, renewal notice or receipt.</>}</div>):null;
   // A premium not received, with the day the policy ends without it, as Home says it (TE2 round 174 #2).
   const lapses=person.lapses?.map(line=><p className="note premium-cost-line" data-testid="premium-lapses" key={line}>{line}</p>);
   // Nothing of their own on file at all, but a premium under someone else prints them as its policy owner or payer: that

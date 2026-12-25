@@ -35,6 +35,7 @@ import { lapseNoticesFor } from "@/lib/policies/lapse-notice";
 import { lapseWarningTitle, lapseWarningsFor } from "@/lib/policies/lapse-warning";
 import { letterAsksFor } from "@/lib/policies/letter-asks";
 import { numbersOnOtherPapers } from "@/lib/policies/letter-person";
+import { payAsksFor } from "@/lib/policies/pay-asks";
 import { exclusionLines } from "@/lib/policies/terms-letter";
 import { babyCoverLettersFor } from "@/lib/policies/baby-cover-letter";
 import { personSaidDied } from "@/lib/family/said-died";
@@ -375,6 +376,8 @@ export async function GET(request:NextRequest){
   const lapseWarnings=(await lapseWarningsFor(accountId,active.id,today).catch(()=>[])).map(w=>({documentId:w.id,policyNumber:w.policy_number,productName:lapseWarningTitle(w),insurer:w.insurer,lapsesOn:w.lapsesOn,sentence:w.sentence}));
   // An insurer's letter asking for papers by a printed date still ahead, in its own words (TE2 round 158 #1).
   const letterAsks=await letterAsksFor(accountId,active.id,today).catch(()=>[]);
+  // A payment or an instalment a letter asks for by a day still ahead (TE2 round 180 #1).
+  const payAsks=(await payAsksFor(accountId,{id:active.id,name:active.display_name},today).catch(()=>[])).map(a=>a.line);
   // What a letter to a parent says of "your baby", on the baby's own Home (TE2 round 169 #1).
   const babyLetters=await babyCoverLettersFor(accountId,active.id,today).catch(()=>[]);
   // A letter on file says this person has died: Home lists no gaps for them (TE2 round 158 #4).
@@ -413,7 +416,7 @@ export async function GET(request:NextRequest){
   const uploadsBroken=unreadIds.length>0&&unreadIds.every((id)=>householdUnread!.brokenIds?.includes(id)===true);
 
   // ID numbers in document names and notes are masked as chat masks them; ids are left as stored.
-  return NextResponse.json(maskShownText({family:familyResult.rows,activeMember:active,coverages:categories,reading,premiums,reminders,notFullyRead:notReadNote,personNotRead:{count:notRead.count,failed:notRead.neverRead??0,locked:notRead.locked??0},uploadsNotRead,uploadsBroken,gapsPending:notRead.coverUnknown>0,lapseNotices,lapseWarnings,letterAsks:[...babyLetters,...letterAsks],...(saidDied?{saidDied}:{}),...(exclusions.length?{exclusions}:{}),unclaimed:unclaimed.rows,unownedLocked,namedWaiting,empty,quality:{needsReview:Number(q.needs_review),referenceDocs:Number(q.reference_docs),personalDocs:Number(q.personal_docs)}}));
+  return NextResponse.json(maskShownText({family:familyResult.rows,activeMember:active,coverages:categories,reading,premiums,reminders,notFullyRead:notReadNote,personNotRead:{count:notRead.count,failed:notRead.neverRead??0,locked:notRead.locked??0},uploadsNotRead,uploadsBroken,gapsPending:notRead.coverUnknown>0,lapseNotices,lapseWarnings,letterAsks:[...babyLetters,...letterAsks],...(saidDied?{saidDied}:{}),...(exclusions.length?{exclusions}:{}),...(payAsks.length?{payAsks}:{}),unclaimed:unclaimed.rows,unownedLocked,namedWaiting,empty,quality:{needsReview:Number(q.needs_review),referenceDocs:Number(q.reference_docs),personalDocs:Number(q.personal_docs)}}));
  }catch(error){
   const authResponse=routeErrorResponse(error);
   if(authResponse.status===500)return NextResponse.json({error:"Dashboard error"},{status:500});

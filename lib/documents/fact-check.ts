@@ -17,7 +17,7 @@ import { nonPersonInsured } from "@/lib/documents/non-person-insured";
 import { FALLING_SUM_NOTE, fallingSum } from "@/lib/documents/falling-sum";
 import { NOTIONAL_SUM_NOTE, RIDER_NAME, printsNotionalSum } from "@/lib/documents/notional-sum";
 import { WAIVER_RIDER_NOTE, namesWaiverRider } from "@/lib/documents/waiver-rider";
-import { PERSONAL_AUTHORITY_ROLES, formNamePrinted, formNames } from "@/lib/documents/intelligence";
+import { PERSONAL_AUTHORITY_ROLES, formNamePrinted, formNames, stackedNamePrinted } from "@/lib/documents/intelligence";
 import { NOT_CHECKED } from "@/lib/documents/layout-check";
 import { thousandsStyle } from "@/lib/documents/currency-misread";
 import { PESO_P } from "@/lib/documents/peso-mark";
@@ -260,6 +260,24 @@ export function dailyRatePrinted(text: string, value: number) {
 // ---------------------------------------------------------------------------
 // Names, people, numbers, dates
 // ---------------------------------------------------------------------------
+/** A brand printed as one word and read as two, or the other way round: "HarbourShield" or "www.harbourlife.com" for "Harbour
+ * Shield" and "Harbour Life". The same letters in the same order, in whole words on one line; eight letters or more, so short
+ * words that happen to run together ("in come") never count. Words run together only across one space or a hyphen: "at home.
+ * Care plan" and two cells of a row print no "HomeCare". An email address vouches for no one, nor does a website on an
+ * agent's or broker's line: it is as often theirs as the insurer's (Critic). */
+const AGENT_LINE = /\b(?:agent|agency|advis[eo]r|broker|intermediary|introducer|arranged\s+by|distribut(?:or|ed\s+by))s?\b/i;
+function printedAsOneWord(fullText: string, value: string): boolean {
+  const words = (text: string) => plainName(text).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const wanted = words(value).join("");
+  if (wanted.length < 8 || /\d/.test(wanted)) return false;
+  return fullText.split("\n").flatMap((line) => {
+    const text = line.replace(/\S*@\S*/g, " | ");
+    return (AGENT_LINE.test(text) ? text.replace(/\b(?:https?:|www\.)\S*/gi, " | ") : text).split(/[^\p{L}\p{M}\p{N}'\u2018\u2019\u02bc` -]+| {2,}| - /u);
+  }).some((part) => {
+    const row = words(part);
+    return row.some((_, from) => { let run = ""; for (let i = from; i < row.length && run.length < wanted.length; i++) run += row[i]; return run === wanted; });
+  });
+}
 /** A name (insurer, product, benefit) the document itself prints. */
 export function namePrinted(fullText: string, name: string | null | undefined) {
   const value = String(name ?? "").trim();
@@ -267,6 +285,7 @@ export function namePrinted(fullText: string, name: string | null | undefined) {
   if (looksLikeInjectedInstruction(value)) return false;
   const escaped = norm(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   if (new RegExp("(?<![a-z0-9])" + escaped + "(?![a-z0-9])").test(norm(fullText)) || nameAppears(fullText, value)) return true;
+  if (printedAsOneWord(fullText, value)) return true;
   // An abbreviation the document spells out ("PA" for "Personal Accident", "CI", "FDW").
   const words = value.split(/[^A-Za-z0-9]+/).filter(Boolean);
   if (!words.some((w) => /^[A-Z]{2,4}$/.test(w))) return false;
@@ -318,6 +337,9 @@ function personPrintedAs(fullText: string, name: string) {
     const words = new Set(nameKey(line).split(" ")); return wanted.every((w) => words.has(w));
   });
 }
+/** Does the document name this person: personPrinted, or a surname field over a given name field. For who a paper is about,
+ * never for proving a figure. */
+export const personNamed = (fullText: string, name: string) => personPrinted(fullText, name) || (!looksLikeInjectedInstruction(name) && stackedNamePrinted(fullText, name));
 const GROUP_LABEL = /group\s+(?:policy|scheme|contract|master)\s*(?:no\.?|number|#)?\s*[:#-]?\s*$/i;
 /** Is this number only ever printed as a GROUP policy number? */
 export function onlyPrintedAsGroupNumber(pages: Page[], number: string) {
@@ -1037,7 +1059,7 @@ export function factCheckExtraction(raw: PolicyExtraction, pages: Page[], opts: 
   // People: printed in the document, one entry per person, a relationship only as printed near them.
   const people: PolicyExtraction["insuredPeople"] = [];
   for (const person of raw.insuredPeople) {
-    if (!personPrinted(fullText, person.name)) { dropped.push("a person who is not named in this document"); continue; }
+    if (!personNamed(fullText, person.name)) { dropped.push("a person who is not named in this document"); continue; }
     // A pet a pet policy covers is not one of its insured people: its cover is never a family member's own (TE2 round 136 #1).
     if (nonPersonInsured(person.name, fullText)) continue;
     const same = people.find((p) => nameKey(p.name) === nameKey(person.name));
@@ -1144,7 +1166,7 @@ export function factCheckExtraction(raw: PolicyExtraction, pages: Page[], opts: 
     }
     const date = (d: string | null) => (d && iso(d) && printedDates(fullText).includes(iso(d)!) ? d : null);
     const rec = { ...p, sourcePage, frequency: p.frequency && frequencyContradicted(fullText, p.frequency) ? null : p.frequency, paymentDate: date(p.paymentDate), periodStart: date(p.periodStart), periodEnd: date(p.periodEnd),
-      insuredPersonName: p.insuredPersonName && personPrinted(fullText, p.insuredPersonName) ? p.insuredPersonName : null,
+      insuredPersonName: p.insuredPersonName && personNamed(fullText, p.insuredPersonName) ? p.insuredPersonName : null,
       policyNumber: p.policyNumber && printedNumber(p.policyNumber) ? p.policyNumber : null,
       insurer: p.insurer && namePrinted(fullText, p.insurer) ? p.insurer : null,
       productName: p.productName && namePrinted(fullText, p.productName) ? p.productName : null,

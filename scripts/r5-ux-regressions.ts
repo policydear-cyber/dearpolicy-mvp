@@ -269,8 +269,9 @@ async function main() {
     // stated currency; "so far" while a premium is missing; no "Home shows the same cost" (Home lists none) or "Newest first".
     assert.match(payments, /\{p\.totals\.length>0&&<PersonTotal p=\{p\} money=\{money\}\/>\}/, "the total sits under the person's name");
     assert.match(payments, /p\.complete\?"Total":"Total so far"/, "an incomplete total says so far");
-    assert.match(payments, /p\.totals\.map\(t=><strong key=\{t\.currency\}>\{money\(t\.currency\)\(t\.monthly\)\}/, "monthly, one line per currency");
-    assert.match(payments, /p\.totals\.map\(t=><strong key=\{t\.currency\}>\{money\(t\.currency\)\(t\.annual\)\}/, "yearly, one line per currency");
+    assert.match(payments, /p\.totals\.map\(t=><Figure key=\{t\.currency\}>\{money\(t\.currency\)\(t\.monthly\)\}/, "monthly, one line per currency");
+    assert.match(payments, /p\.totals\.map\(t=><Figure key=\{t\.currency\}>\{money\(t\.currency\)\(t\.annual\)\}/, "yearly, one line per currency");
+    assert.match(payments, /const Figure=\(\{children\}:\{children:string\}\)=><strong style=\{\{"--figure-length":children\.length\} as CSSProperties\}>\{children\}<\/strong>;/, "a figure is shown exactly as given");
     assert.doesNotMatch(payments, /Home shows the same cost|Newest first/, "no filler lines");
     // TE #560 N4: a person whose only premium is paid once, or whose premiums are all left out with a reason, is never told none was found.
     assert.match(payments, /p\.oneOff\.length\?"No monthly or yearly total: "/, "a one-off premium is not 'no premium found'");
