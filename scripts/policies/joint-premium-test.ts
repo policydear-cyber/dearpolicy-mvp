@@ -50,6 +50,33 @@ async function main() {
       assert.equal(s.uploadCanHelp, false);
       assert.equal(Math.round(s.annual), 0, "never counted twice");
     });
+    // TE2 round 148 #2: its renewal notice, linked to both, is the next premium of the policy counted under Ana. For Ben
+    // it was "left out of the total", which never held it; now it replaces the one counted in Ana's total.
+    const renewal = async (number: string) => {
+      const rid = randomUUID();
+      await query(`INSERT INTO policies(id,account_id,family_member_id,product_name,insurer,policy_number,policy_type,original_filename,storage_key,processing_status,quarantine_status,personal_coverage_confirmed,document_role,document_authority,effective_date)
+        VALUES($1,$2,$3,'Example Home Contents','Example General',$5,'Home',$4,$4,'ready','scan_clean',true,'renewal_statement',95,'2099-03-01')`, [rid, id, ana.id, `${rid}.pdf`, number]);
+      for (const m of [ana.id, ben.id]) await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source) VALUES($1,$2,$3,'upload')", [rid, m, id]);
+      await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)", [id, rid, `RENEWAL NOTICE\nPolicy no. ${number}\nPremium from 1 March 2099: S$284.00 a year`]);
+      await query("INSERT INTO premium_records(account_id,policy_id,family_member_id,amount,currency,frequency,source_document_id,source_page,policy_number,product_name,insurer) VALUES($1,$2,$3,284,'SGD','annual',$2,1,$4,'Example Home Contents','Example General')", [id, rid, ben.id, number]);
+      return rid;
+    };
+    const same = await renewal("HC 55120");
+    await test("its renewal replaces the one counted in the holder's total; it is not 'left out' of this total (round 148 #2)", async () => {
+      const s = await summarisePremiums(id, ben, { covers: [cover] as never, today });
+      const note = s.note ?? "";
+      assert.match(note, /The premium for Example Home Contents is S\$284\.00 a year from 1 March 2099: it replaces the one counted in Ana Reed\u2019s total\./, note);
+      assert.doesNotMatch(note, /leaves out Example Home Contents/, note);
+      assert.equal(Math.round(s.annual), 0);
+    });
+    await query("DELETE FROM policies WHERE id=$1", [same]);
+    await renewal("HC-99999");
+    await test("CONTROL (Critic) a renewal of another policy of that product (another number) only starts after today", async () => {
+      const s = await summarisePremiums(id, ben, { covers: [cover] as never, today });
+      const note = s.note ?? "";
+      assert.doesNotMatch(note, /replaces the one counted in/, note);
+      assert.match(note, /leaves out Example Home Contents at S\$284\.00 a year from 1 March 2099: that premium starts after today\./, note);
+    });
   } finally {
     for (const t of ["premium_records", "policy_pages", "policy_members", "policies", "family_members"]) await query(`DELETE FROM ${t} WHERE account_id=$1`, [id]).catch(() => undefined);
     await query("DELETE FROM accounts WHERE id=$1", [id]).catch(() => undefined);
