@@ -20,6 +20,7 @@ import { printedDay } from "./dates";
 import { eachPersonLine, noOneLeftOut } from "./each-person-line";
 import { childColumn, childLimitIn, printedLife, withoutChildLimit, type ChildLimit, type PrintedLife, childLimitNotes, childShareAllowed } from "./child-limit";
 import { ageStep, mayChangeStep, takesStepBack, type AgeStep } from "@/lib/documents/age-step";
+import type { PaidPart } from "@/lib/documents/paid-part";
 import { fallingSum, saysStartingSum } from "@/lib/documents/falling-sum";
 import { RIDER_NAME, printsNotionalSum } from "@/lib/documents/notional-sum";
 import { namesWaiverRider } from "@/lib/documents/waiver-rider";
@@ -127,6 +128,9 @@ export type CheckedCover = ReadCover & { source: Source; currency: string | null
   /** From an age its page prints, every benefit pays a share of the sum shown (lib/documents/age-step). Applied per person,
    * by their date of birth (assemble.ts coversOf). */
   ageStep?: AgeStep | null;
+  /** A claim has paid part of its sum, and the insurer's letter prints what is left (lib/documents/paid-part). notionalSum
+   * then holds the schedule's sum: never today's amount, so sumInsured is null. */
+  paidPart?: PaidPart | null;
   /** The premium's parts as the cover's own schedule line prints them: the benefit's own premium on its line, then each
    * extra charged on it on the lines below ("- Health Extra --- 201.80"). Set only when the parts add up exactly to the
    * premium (premiumPartsOf). */

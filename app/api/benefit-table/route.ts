@@ -12,6 +12,7 @@ import { maskShownText } from "@/lib/chat/identity-numbers";
 import { scheduleLinesFor } from "@/lib/ledger/schedule-lines";
 import { readingFor, STILL_READING } from "@/lib/benefit-table/person-reading";
 import { readingLinksSql } from "@/lib/benefit-table/person-reading-sql";
+import { premiumsEndedDocuments } from "@/lib/policies/premium-summary";
 import { notRenewedByPerson } from "@/lib/policies/policy-dates-load";
 import { readingCacheReady } from "@/lib/policies/read-failures";
 /** Roles of documents that set out terms and never name whose cover it is (Coverage empty state, round 28). */
@@ -60,6 +61,11 @@ export async function GET(request:NextRequest){
     // Policies Home no longer counts (surrendered, cancelled, lapsed, not renewed): the page leaves their covers out and says
     // so. The covers themselves are still sent: Documents says what every document was found to pay for. Optional.
     const ended=await notRenewedByPerson(accountId).catch(()=>new Map<string,{policy:Set<string>;own:Set<string>}>());
+    // A premium is not still charged on a policy whose own page prints that its premiums have ended (TE2 round 163 #4). Only
+    // where the document prints one premium: a plan's end is not its rider's. Optional.
+    const premiumsEnded=await premiumsEndedDocuments(accountId).catch(()=>new Set<string>());
+    const priced=(id:string)=>new Set(table.people.flatMap(p=>p.covers.filter(c=>c.source.documentId===id&&c.premium!=null).map(c=>`${c.premium}|${c.product}`))).size;
+    const endedPremium=new Set([...premiumsEnded].filter(id=>priced(id)===1));
     const names=distinctDocumentNames(listed),nameOf=(d:{id:string;file:Parameters<typeof documentName>[0]})=>names.get(d.id)??documentName(d.file);
     return NextResponse.json(maskShownText({enabled:true,documents:documents.map(d=>({id:d.id,name:nameOf(d),state:d.state,
       // A paper that holds no cover (a receipt, a renewal or annual statement, a letter, a bill): saying it "isn't shown on
@@ -72,7 +78,7 @@ export async function GET(request:NextRequest){
       hold:d.state==="held"?holdReason(d.file,malwareScanningIntentionallyDisabled()):null,
       // Read with pages it could not read: those pages, which the page names (Critic and TE #404).
       ...(d.unreadPages?.length?{unreadPages:d.unreadPages}:{})})),
-      people:table.people.map(p=>({...p,rows:p.rows.map(r=>({...r,figureText:figureText(r.figure)})),scheduleLines:lines.filter(l=>l.familyMemberId===p.id).map(l=>({policyId:l.policyId,category:l.category})),
+      people:table.people.map(p=>({...p,covers:p.covers.map(c=>endedPremium.has(c.source.documentId)?{...c,premiumsEnded:true as const}:c),rows:p.rows.map(r=>({...r,figureText:figureText(r.figure)})),scheduleLines:lines.filter(l=>l.familyMemberId===p.id).map(l=>({policyId:l.policyId,category:l.category})),
         ...(ended.get(p.id)?.policy.size?{ended:[...ended.get(p.id)!.policy]}:{}),...(ended.get(p.id)?.own.size?{endedForThem:[...ended.get(p.id)!.own]}:{}),
         reading:readingFor(p.id,documents.map(d=>({id:d.id,name:nameOf(d),state:d.state})),readingLinks)})),
       covers:[...new Map(table.people.flatMap(p=>p.covers).map(c=>[c.coverKey,{key:c.coverKey,product:c.product,cover:c.cover,plan:c.plan,riderOf:c.riderOf??null}])).values()],
