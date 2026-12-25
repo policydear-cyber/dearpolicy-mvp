@@ -75,10 +75,21 @@ test("An invited member is told what their own empty household is, and that nobo
   await member.goto("/household");
   await list.getByRole("button", { name: /^Open/ }).click();
   await member.waitForURL((u) => u.pathname === "/");
-  const own = await post(member, "/api/family", alex);
+  const own = await post(member, "/api/family", { ...alex, displayName: "Jo Rivera", preferredName: "Jo" });
   expect(own.ok, own.text).toBe(true);
   await member.goto("/household");
   await expect(list.locator("li").filter({ hasText: "You are the owner" })).toHaveText(/You are the ownerOpen now$/);
   await expect(list).not.toContainText("came with your account");
+
+  // They go back to the household they joined and leave it: its family goes from the screen, and their own is there.
+  await list.getByRole("button", { name: /^Open/ }).click();
+  await member.waitForURL((u) => u.pathname === "/");
+  await member.goto("/family");
+  await expect(member.getByTestId("profile-card")).toContainText("Alex Rivera");
+  await member.getByRole("button", { name: "Leave" }).click();
+  await member.getByRole("button", { name: "Confirm" }).click();
+  await expect(member.getByTestId("left-household")).toHaveText("You left the household.");
+  await expect(member.getByTestId("profile-card")).toContainText("Jo Rivera");
+  await expect(member.getByText("Alex Rivera")).toHaveCount(0);
   await member.context().close();
 });
