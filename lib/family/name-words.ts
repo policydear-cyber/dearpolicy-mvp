@@ -79,9 +79,9 @@ export function initialSuggestion<T extends Named & { id: string }>(printedName:
 }
 
 /** The marks, as groups: Jr, Sr, a numeral. Written out, "Senior" and "Junior" are as often the age group a travel or group
- * paper prints beside a name: never with an age after them ("Mary Tan Senior 68") nor in a column of their own, and "Senior"
+ * paper prints beside a name: never with a bare age after them ("Mary Tan Senior 68"; "John Smith Junior, aged 12" is the son) nor in a column of their own, and "Senior"
  * not in brackets or after a comma either ("Mary Tan (Senior)"; Test engineer on #1485). Nor a numeral in a column of its own. */
-const OWN_COLUMN = String.raw`(?<!\t[ ]*|[ ]{2})`, NO_AGE = String.raw`(?![\s,()]*(?:(?:aged?|age\s+group)(?!\p{L})|\d{1,3}(?:\s*(?:years?|yrs?|y\/?o)(?!\p{L})|[+)]|\s*(?:$|[\t\n,;|]|[ ]{2}))))`;
+const OWN_COLUMN = String.raw`(?<!\t[ ]*|[ ]{2})`, NO_AGE = String.raw`(?![\s(]*(?:age\s+group(?!\p{L})|\d{1,3}(?:\s*(?:years?|yrs?|y\/?o)(?!\p{L})|[+)]|\s*(?:$|[\t\n,;|]|[ ]{2}))))`;
 export const GENERATION_MARK = String.raw`(?:(jr|jnr|${OWN_COLUMN}junior${NO_AGE})|(sr|snr|${OWN_COLUMN}(?<![,(][ ]*)senior${NO_AGE})|${OWN_COLUMN}(iii|ii|iv))`;
 /** The mark that tells a parent and child of one name apart ("John Smith Jr", "Smith Sr, John", "John Smith III"), and the
  * name without it; null when there is none. Only after a name word and at the end of the name, before a comma, a dash,

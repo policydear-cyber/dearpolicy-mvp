@@ -93,6 +93,10 @@ check("L4 \"Senior\" or \"Junior\" as the age group a travel or group paper prin
   for (const printed of ["Mary Tan (Senior)", "Mary Tan, Senior", "Mary Tan, Senior, aged 68", "Mary Tan Senior 68", "Mary Tan Junior 8", "Mary Tan (Senior, 68)"]) assert.equal(who(printed, "Mary Tan"), "Mary Tan:partial", printed);
   for (const printed of ["Mary Tan Senior", "MARY TAN SENIOR", "Mary Tan Senior S1234567A", "Tan Senior, Mary", "Mary Tan Junior 12/03/1990"]) assert.equal(who(printed, "Mary Tan"), null, printed);
   assert.equal(nameOnPage("Mary Tan", "Insured person: Mary Tan Senior"), false);
+  for (const son of ["John Smith Junior, aged 12", "John Smith Junior, age 12", "John Smith Senior, aged 68"]) {
+    assert.equal(who(son, "John Smith"), null, son);
+    assert.equal(otherLife(`Policyholder: John Smith\nLife assured: ${son}\nSum assured S$100,000`, "John Smith", ["John Smith"]), true, son);
+  }
 });
 console.log(`generation names: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);
