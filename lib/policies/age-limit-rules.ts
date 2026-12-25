@@ -13,7 +13,18 @@ const ENDS = String.raw`(?:(?:will\s+)?(?:ends?|ceases?|stops?|terminates?|expir
 const COVER = String.raw`(?:insurance\s+)?cover(?:age)?`;
 /** The sentence's opening: what is covered until then, or whose cover ends. Anything else before the verb is not read. */
 const CHILD_LIMIT = new RegExp(String.raw`^(?:${CHILD_WORD}\s+(?:is|are|will\s+be|can\s+be|may\s+be|remains?)\s+covered\s+(?:only\s+)?(?:until|till|up\s+to)\b|${COVER}\s+(?:for|of)\s+${CHILD_WORD}\s+${ENDS}\b|${CHILD_WORD}(?:['’]s?)?\s+${COVER}\s+${ENDS}\b)`, "i");
-const ADULT_LIMIT = new RegExp(String.raw`^(?:(?:the|this|your|all)\s+)?${COVER}\s+(?:under\s+this\s+policy\s+)?${ENDS}\b`, "i");
+const ADULT_LIMIT = new RegExp(String.raw`^(?:(?:the|this|your|all)\s+)?${COVER}\s+(?:(?:under|on)\s+(?:this|the|your)\s+(?:group\s+)?(?:policy|plan|scheme|certificate)\s+)?${ENDS}\b`, "i");
+/** An adult's sentence says that it is the whole policy's cover, or stands under a title that does. */
+const WHOLE_COVER = /\b(?:under|on)\s+(?:this|the|your)\s+(?:group\s+)?(?:policy|plan|scheme|certificate)\b|\bemploye[er]s?\b|\bemployment\b/i;
+/** All that may stand between the opening and the age: when, on whose birthday. "for smokers", "the youngest child" is a part of
+ * the people or the cover. */
+const WHEN_WORDS = /^(?:\s|(?:on|at|when|once|the|an?|your|their|his|her|you|they|he|she|insured|person|person['\u2019]?s|life|assured|assured['\u2019]?s|child|child['\u2019]?s|dependant|dependant['\u2019]?s|dependent|dependent['\u2019]?s|reach|reaches|turns?|attains?|policy|renewal|anniversary|date|day|end|year|month|first|next|last|immediately|following|after|before|of|in|which|nearest|birthday|or|employee|employment|leaves?|ceases?|with|company|employer)\b)*$/i;
+/** After the age, only its unit or a condition said in full; "for dental treatment", "in Plan B", "of the policyholder" is not
+ * everyone's cover on the whole policy. */
+const TAIL = /^(?:\s+(?:years?(?:\s+(?:old|of\s+age))?|birthday))?(?:,?\s+(?:if|while|provided|as\s+long\s+as|unless)\s[^,;]*)?\s*\.$/i;
+/** A title above the sentence says what it is about: only these are about the policy as a whole ("Dental cover for children",
+ * "Personal accident" are about one benefit, and the quote would lose that). */
+const WHOLE_TITLE = /^(?:\d+(?:\.\d+)*\.?\s*)?(?:(?:who|when|how\s+long)\b.{0,40}\b(?:cover(?:ed|age)?|insured|policy)\b.{0,20}|(?:age\s+limits?|eligib\w+|dependants?|dependents?|(?:insured\s+)?children|your\s+(?:children|dependants?)|(?:end|ending|termination|duration|term|period)\s+of\s+(?:cover(?:age)?|insurance|(?:the\s+|your\s+)?policy)|termination|general(?:\s+(?:conditions|provisions|terms))?|(?:important\s+)?notes?|important(?:\s+information)?|(?:terms(?:\s+(?:and|&)\s+conditions)?)|conditions|certificate(?:\s+of\s+insurance)?|policy\s+(?:schedule|conditions)))\s*:?$/i;
 /** Said of something other than cover on the whole policy, or of joining it. */
 const OTHER = /\b(?:premiums?|riders?|benefits?|waiver|sum\s+(?:assured|insured)|reduc\w*|halv\w*|entry|enrol\w*|join\w*|apply|application|except|spouse|parents?)\b/i;
 
@@ -23,14 +34,24 @@ function sentencesOf(text: string): string[] {
     .map((s) => s.replace(/^[\s•\-–*]+/, "").trim()).filter(Boolean);
 }
 
-/** The age limits a document's pages print. Pure. */
-export function printedAgeLimits(pages: readonly string[]): AgeLimit[] {
+const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+/** The age limits a document's pages print. `product` is the document's own stored name: as a page's title it is about the
+ * whole policy too (a certificate headed with its plan's name). Pure. */
+export function printedAgeLimits(pages: readonly string[], product: string | null = null): AgeLimit[] {
+  const own = plain(product ?? "");
   const out = new Map<string, AgeLimit>();
-  for (const s of pages.flatMap(sentencesOf)) {
+  for (const page of pages) for (const [at, s] of sentencesOf(page).entries()) {
     if (s.length > 220 || !/\.$/.test(s) || OTHER.test(s)) continue;
     const child = CHILD_LIMIT.test(s);
     if (!child && !ADULT_LIMIT.test(s)) continue;
     const ages = [...s.matchAll(new RegExp(AGE, "gi"))].map((m) => Number(m[1] ?? m[2]));
+    const opening = (child ? CHILD_LIMIT : ADULT_LIMIT).exec(s)![0].length, named = [...s.matchAll(new RegExp(AGE, "gi"))];
+    if (!named.length || !WHEN_WORDS.test(s.slice(opening, named[0].index)) || !TAIL.test(s.slice(named[0].index! + named[0][0].length))) continue;
+    // The nearest title above, past other sentences and "Label: value" lines.
+    const title = sentencesOf(page).slice(0, at).reverse().find((t) => !/[.;]$/.test(t) && !/:\s*\S/.test(t) && !/\t/.test(t));
+    const whole = !!title && (WHOLE_TITLE.test(title) || (own.length >= 5 && plain(title) === own));
+    if (title ? !whole : !child && !WHOLE_COVER.test(s)) continue;
     if (new Set(ages).size !== 1 || (s.match(/\d+/g) ?? []).length !== ages.length) continue;
     if (child ? ages[0] < 15 || ages[0] > 30 : ages[0] < 50 || ages[0] > 120) continue;
     out.set(s.toLowerCase(), { sentence: s, age: ages[0], child });

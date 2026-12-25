@@ -14,7 +14,7 @@ const read = (t: string) => printedAgeLimits([t]).map((l) => [l.sentence, l.age,
 for (const [text, want] of [
   [`Premiums are paid by the employer.\n${CHILD}\nCover ends when the employee leaves the company.`, [CHILD, 25, true]],
   [ADULT, [ADULT, 65, false]],
-  ["Coverage terminates when the\ninsured person reaches age 70.", ["Coverage terminates when the insured person reaches age 70.", 70, false]],
+  ["When cover ends\nCoverage terminates when the\ninsured person reaches age 70.", ["Coverage terminates when the insured person reaches age 70.", 70, false]],
   ["• Cover for a dependent child ends on the child's 21st birthday.", ["Cover for a dependent child ends on the child's 21st birthday.", 21, true]],
   ["Each child's coverage ceases when the child turns age 25.", ["Each child's coverage ceases when the child turns age 25.", 25, true]],
   ["Children are covered up to age 23.", ["Children are covered up to age 23.", 23, true]],
@@ -23,6 +23,16 @@ for (const [text, want] of [
 for (const text of ["Children may join up to age 18.", "Premiums end at age 65.", "Cover for the spouse ends at age 65.", "Your child's cover ends at age 23, or 25 if in full-time study.",
   "Cover ends at age 65 and the sum assured is reduced.", "Cover under the disability rider ends at age 65.", "The waiver benefit cover ends at age 65.", "Cover ends 30 days after age 65.",
   "Cover ends at age 65 or 70.", "Cover ends at age", "Entry age: cover is offered to a child up to age 18.", "A child is covered from 15 days old.", "Cover ends at ages 65 to 70."]) assert.deepEqual(read(text), [], text);
+
+// One benefit's, one group's or another person's age is never the policy's (Critic).
+for (const text of ["Personal accident\nCover ends when you reach age 65.", "Dental cover for children\nCover ends at age 60.", "Cover ends at age 65 for total and permanent disability.",
+  "A child is covered until age 21 for dental treatment.", "Your cover ends at age 65 in Plan B.", "Cover ends for smokers at age 60.", "Cover ceases when the youngest child reaches age 50.",
+  "Cover ends at age 65.", "Dental\nA child is covered until age 21."]) assert.deepEqual(read(text), [], text);
+assert.equal(read("Children are covered until age 18.").length, 1);
+assert.equal(read("A child is covered until age 25 if in full-time education.").length, 1, "its condition is quoted with it");
+// A page headed with the policy's own name is about the policy; another product's name is not.
+const under = (title: string, product: string | null) => printedAgeLimits([`${title}\nPolicy no: FG-70881\n${CHILD}`], product).length;
+assert.deepEqual([under("Fennel Group Care", "Fennel Group Care"), under("FENNEL GROUP CARE", "Fennel Group-Care"), under("Fennel Dental", "Fennel Group Care"), under("Fennel Group Care Dental", "Fennel Group Care"), under("Fennel Group Care", null)], [1, 1, 0, 0, 0]);
 
 const limits = printedAgeLimits([CHILD, ADULT]);
 const who = (relationship: string | null, age: number | null) => ageLimitFor(limits, { relationship, age })?.age ?? null;
@@ -57,7 +67,7 @@ async function database() {
       return pid;
     };
     for (const id of [account, other]) await query("INSERT INTO accounts(id,name) VALUES($1,'Test household age limit')", [id]);
-    const mine = await policy(account, ["Certificate", `Terms\n${CHILD}`]), plain = await policy(account, ["Cover starts on 1 April 2026."]), theirs = await policy(other, [CHILD]);
+    const mine = await policy(account, ["Certificate", `Fennel Group Care\n${CHILD}`]), plain = await policy(account, ["Cover starts on 1 April 2026."]), theirs = await policy(other, [CHILD]);
     const got = await loadAgeLimits(account, [mine, plain, theirs]);
     assert.deepEqual([...got].map(([id, l]) => [id, l.map((x) => x.sentence)]), [[mine, [CHILD]]], "another household's page is never read");
     assert.equal((await loadAgeLimits(account, [])).size, 0);
