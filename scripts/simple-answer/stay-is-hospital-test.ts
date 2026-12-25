@@ -143,6 +143,13 @@ for (const q of ["I will be admitted for surgery in 5 days. How much?", "I am be
   "After hospital I stayed at Marina Bay Sands for 5 days", "I work at the hospital and stayed at Sentosa for 5 days. How much?", "The hospital was full so I stayed at Raffles for 5 days. How much?"])
   test(`no length from the model, and none read from: ${q}`, () => rateOnly(ask([q], { stayDays: null })));
 test("a hospital named after \"at\" is read with no length from the model", () => worked(ask(["I stayed at Mount Alvernia Hospital for 5 days. How much?"], { stayDays: null }), "S$750", 5));
+// ---- Test engineer, PR 1406 retest 3: another person's hospital word, or a negated one, is not the asker's stay.
+for (const q of ["My wife was admitted so I stayed at Marina Bay Sands for 5 days. How much?", "My mum is in hospital so I stayed at Marina Bay Sands for 5 days.", "My son was warded and I stayed at Pan Pacific Orchard for 5 days.",
+  "My baby is in hospital and I stayed at Ronald McDonald House for 5 days.", "My wife is in ICU and I stayed in a shared room for 5 days.", "I was not admitted but stayed at Marina Bay Sands for 5 days.",
+  "Instead of being warded I stayed at Marina Bay Sands for 5 days.", "I was warded and then stayed at Shangri-La for 5 days.", "I was warded last year, this time I stayed at Marina Bay Sands for 5 days.", "I was admitted for 5 days' time. How much?"])
+  test(`no length from the model, and none read from: ${q}`, () => rateOnly(ask([q], { stayDays: null })));
+for (const q of ["I stayed at Raffles Medical Centre for 5 days.", "I got admitted and stayed at Mount Alvernia for 5 days."])
+  test(`no length from the model, read where the asker was in hospital: ${q}`, () => worked(ask([q], { stayDays: null }), "S$750", 5));
 test("a stay to come with its length is still read", () => worked(ask(["I will be admitted for surgery for 5 days. How much?"], { stayDays: null }), "S$750", 5));
 
 for (const f of failures) console.error(`FAIL ${f}`);
