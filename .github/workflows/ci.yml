@@ -441,6 +441,8 @@ jobs:
         run: npm run documents:payment-tables-test
       - name: A bare figure under a column heading that prints its currency is read in that currency; a heading that scales its figures is not read
         run: npm run documents:column-currency-test
+      - name: A schedule that states its currency once, in words, gives its benefits in it
+        run: npm run documents:said-currency-test
       - name: A spreadsheet, slides, an older Office file, rich text or a saved web page is named for what it is at upload
         run: npm run documents:other-kind-upload-test
       - name: Two tables set one under the other in a PDF keep every row (a wrapped row is still joined)

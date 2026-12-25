@@ -1,0 +1,62 @@
+/** Scripted tests (no model, no spend): a schedule that states its currency once, in words, and prints bare figures under
+ * "Sum assured" or "Plan A" gives its benefits in that currency; anything that leaves the currency open gives none.
+ * Every document here is made up. Run: node --import tsx scripts/documents/said-currency-test.ts */
+import assert from "node:assert/strict";
+import { benefitRowsFromText } from "../../lib/documents/layout";
+
+let passed = 0, failed = 0;
+const test = (name: string, run: () => void) => { try { run(); passed++; console.log(`  ok  ${name}`); } catch (e) { failed++; console.log(`  FAIL ${name}\n${(e as Error).message}`); } };
+const rows = (lines: string[]) => benefitRowsFromText(lines.join("\n")).map((r) => `${r.label}|${r.value}|${r.tier ?? ""}`);
+const TABLE = ["Benefit\tSum assured", "Death\t100,000", "Accidental death\t50,000", "Hospital cash\t150"];
+const read = (sign: string) => [`Death|${sign}100,000|`, `Accidental death|${sign}50,000|`, `Hospital cash|${sign}150|`];
+
+test("Y1 the currency stated in a line above the table, below it or inside a paragraph", () => {
+  for (const [line, sign] of [["All amounts are in Singapore dollars", "S$"], ["All amounts shown are in Singapore Dollars (S$).", "S$"], ["All figures in HK$", "HK$"], ["All sums insured are stated in Ringgit Malaysia (RM)", "RM"],
+    ["Please read this with your policy. All amounts are in US dollars. Terms apply.", "US$"], ["All benefit amounts are in GBP", "£"], ["All limits are expressed in euros", "€"], ["All amounts are in Swiss francs", "CHF "]] as const) {
+    assert.deepEqual(rows([line, ...TABLE]), read(sign), `above: ${line}`);
+    assert.deepEqual(rows([...TABLE, line]), read(sign), `below: ${line}`);
+  }
+});
+test("Y2 a currency field, in one cell or two", () => {
+  for (const line of ["Currency: USD", "Policy currency\tUSD", "Policy Currency:\tUS Dollars", "Currency : US$"]) assert.deepEqual(rows(["Policy No\tA-123-X", line, ...TABLE]), read("US$"), line);
+});
+test("Y3 the table's own title, by words or by a bracket, for that table only", () => {
+  for (const line of ["SCHEDULE OF BENEFITS (amounts in S$)", "Schedule of Benefits (S$)", "Benefits (SGD)", "Amounts shown in S$", "Schedule (amounts in S$, for each insured person)"]) assert.deepEqual(rows([line, ...TABLE]), read("S$"), line);
+  assert.deepEqual(rows(["Schedule of Benefits (S$)", "Benefit\tSum assured", "Death\t100,000", "Rider summary", "Rider\tSum assured", "Income rider\t40,000"]), ["Death|S$100,000|"]);
+});
+test("Y4 every plan column is read, each under its own plan", () => {
+  assert.deepEqual(rows(["All amounts are in S$", "Benefit\tPlan A\tPlan B", "Dental\t500\t900", "Surgery\t60,000\t80,000"]), ["Dental|S$500|Plan A", "Dental|S$900|Plan B", "Surgery|S$60,000|Plan A", "Surgery|S$80,000|Plan B"]);
+});
+test("Y5 nothing is read when the page leaves the currency open", () => {
+  for (const line of ["", "All amounts in $", "All amounts are in dollars", "All amounts are in S$ unless stated otherwise", "All amounts are in S$ or the equivalent in local currency", "Currency options: SGD, USD", "All premiums are in S$",
+    "Claims are paid in S$", "Amounts are not in S$", "Premiums (S$)"]) assert.deepEqual(rows([line, ...TABLE]), [], line);
+});
+test("Y6 nor when another currency is printed or named anywhere on it", () => {
+  for (const line of ["Overseas limit (US$)\t5,000", "Overseas limit KES\t5,000", "Overseas limit\tRM5,000", "Overseas limit\t5,000 baht", "Emergency cover is paid in Australian dollars", "Limit abroad\t€5,000", "Payable in rupees"])
+    assert.ok(!rows(["All amounts are in S$", ...TABLE, line]).some((row) => /S\$/.test(row)), line);
+  assert.equal(rows(["All amounts are in S$", ...TABLE, "Coronary artery disease (CAD)\t20,000"]).at(-1), "Coronary artery disease (CAD)|20,000|", "an illness's initials are not a currency");
+});
+test("Y7 nor when the figures are scaled; a sum written in millions scales nothing", () => {
+  for (const line of ["All amounts are in S$'000", "All amounts are in thousands of S$", "All amounts are in S$ (000)", "Figures are in units of S$1,000. All amounts are in S$"]) assert.deepEqual(rows([line, ...TABLE]), [], line);
+  assert.deepEqual(rows(["All amounts are in S$", "Liability is covered up to S$1 million.", ...TABLE]), read("S$"));
+});
+test("Y8 only a money or plan column is priced: ages, units and what the household pays are not", () => {
+  assert.deepEqual(rows(["All amounts are in S$", "Fund\tUnits", "Growth fund\t1,234"]), []);
+  assert.deepEqual(rows(["All amounts are in S$", "Benefit\tPremium", "Death\t420"]), []);
+  assert.deepEqual(rows(["Currency: USD", "Policy year\tDeath benefit", "1\t100,000", "2\t100,000"]), []);
+  const got = rows(["All amounts are in S$", "Benefit\tExpiry age\tSum assured", "Death\t99\t100,000"]);
+  assert.ok(got.includes("Death|S$100,000|Sum assured") && !got.some((row) => row.includes("S$99")), got.join("\n"));
+});
+test("Y9 a premium beside a sum assured and an age or term column is the premium, never a benefit", () => {
+  for (const term of ["Expiry age", "Cover ceases at age", "Policy term", "Term (years)", "Expiry date", "Benefit period"]) {
+    const got = rows([`Benefit\t${term}\tSum assured\tPremium`, "Death\t99\tS$100,000\tS$420.00", "TPD\t70\tS$50,000\tS$20.00"]);
+    assert.ok(got.includes("Death|S$100,000|Sum assured") && !got.some((row) => /420|S\$20/.test(row)), `${term}\n${got.join("\n")}`);
+  }
+  assert.ok(rows(["Benefit\tClassic\tPremium", "Dental\tS$500\tS$900"]).includes("Dental|S$900|Premium"), "a plan called Premium stays a plan");
+});
+test("Y10 the line kept as evidence is the line as printed", () => {
+  assert.equal(benefitRowsFromText(["All amounts are in S$", ...TABLE].join("\n"))[0].line, "Death\t100,000");
+});
+
+console.log(`said currency: ${passed} passed, ${failed} failed`);
+if (failed) process.exit(1);

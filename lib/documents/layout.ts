@@ -264,7 +264,8 @@ export function renderPageLayout(items:TextItem[],pageWidth:number):PageLayout{
   return {text:lines.map(line=>line.text).join("\n"),lines};
 }
 import { WORDED_SHARE_CELL } from "@/lib/policies/word-fractions";
-import { SAID_COST_HEAD, saidHead, saidLabelPrices } from "@/lib/documents/priced-label";
+import { SAID_APPLIES, SAID_COST_HEAD, SAID_NOT_MONEY_COLUMN, SAID_PLAN_COLUMN, saidHead, saidLabelPrices, saidMoneyHead } from "@/lib/documents/priced-label";
+import { saidCurrencyOf } from "@/lib/documents/said-currency";
 /** A printed currency marker in front of an amount: a dollar sign with its
  * country prefix (S$, US$, HK$, A$ …), an ISO code (SGD, USD, EUR …), RM, € or
  * £. Only "S$"-style cells used to count, so a travel schedule printing
@@ -737,6 +738,7 @@ function premiumBreakdown(lines:PageLine[],heading:number):number[]{
   }
   return [];
 }
+const COVER_TERM_HEADING=/^(?:(?:cover(?:age)?|policy|benefit|premium|payment|entry|expiry|maturity|maximum|max\.?|start|end|commencement|effective|issue|renewal|insured)\s+)*(?:age|term|date|period|duration|expiry|maturity|expires|ceases|ends)(?:\s+(?:at|on)(?:\s+age)?)?(?:\s*\((?:years?|yrs?)\))?$/i;
 function premiumChargedColumn(header:string[],col:number){
   const clean=(cell:string)=>cell.replace(/\s+/g," ").trim();
   const cell=clean(header[col]??"");
@@ -746,7 +748,8 @@ function premiumChargedColumn(header:string[],col:number){
   const others=header.map(clean).filter((other,at)=>at!==col&&at!==0&&other&&!ROW_NUMBER_HEADING.test(other.replace(/\s+/g,""))&&!NOTES_HEADING.test(other)&&!LABEL_HEADING.test(other));
   // A column of what the household bears on a claim ("Excess", "Deductible") is no plan either: a motor or home schedule
   // prints "Section | Sum insured | Premium | Excess" (Test engineer on #1411).
-  return others.some(other=>STATES_COVER_AMOUNT.test(other))&&others.every(other=>STATES_COVER_AMOUNT.test(other)||PREMIUM_CHARGED_HEADING.test(other)||BEARS_ON_CLAIM.test(other));
+  // Nor is a column that says how long the cover lasts ("Benefit | Expiry age | Sum assured | Premium").
+  return others.some(other=>STATES_COVER_AMOUNT.test(other))&&others.every(other=>STATES_COVER_AMOUNT.test(other)||PREMIUM_CHARGED_HEADING.test(other)||BEARS_ON_CLAIM.test(other)||COVER_TERM_HEADING.test(other));
 }
 /** Under a premium heading a cell is the premium whenever it starts with an amount, whatever follows it ("S$420.00*",
  * "S$80.00 (incl. GST)", "$12.00 + GST", "35.00"; Critic 2 on #1411). It is the row's benefit only when it does not: a
@@ -769,7 +772,9 @@ function namedByTime(label:string){
  *  - a row is priced by its own label, by the same rule the chat's answer check uses (lib/documents/priced-label.ts):
  *    never a count, an age, a time, a rate or a code ("Hospital benefit days | 90", "Entry age | 65", "Plan code | 2041");
  *  - the heading's currency ends with its table: at a row of another width, and at a row with no figure that is not a
- *    worded value ("As charged"), which is the next table's heading ("Rider | Units"). */
+ *    worded value ("As charged"), which is the next table's heading ("Rider | Units").
+ * A page or a table's title may state the currency instead ("All amounts are in S$", lib/documents/said-currency.ts). Then
+ * no column says it is money, so a column is priced only when its heading does ("Sum assured", "Limit", "Plan A"). */
 const HEADING_CURRENCY=new RegExp(String.raw`\(\s*(?:in\s+)?(${CURRENCY_MARKER})\s*\)$`);
 const BARE_FIGURE=/^(?:\d{1,3}(?:,\d{3})+|\d{1,9})(?:\.\d{1,2})?$/;
 const SCALES_FIGURES=/\b(?:thousands?|millions?|billions?|in\s+units\s+of|multiples\s+of)\b|['\u2019]\s?000|\b000s\b|\(\s*000\s*\)/i;
@@ -781,12 +786,19 @@ const COUNTED_EACH=/\b(?!(?:fees|expenses|charges|costs|bills|benefits|allowance
 function withColumnCurrency(lines:PageLine[]):PageLine[]{
   const out=lines.slice();
   const clean=(cell:string)=>cell.replace(/\s+/g," ").trim();
+  const said=saidCurrencyOf(lines);
   for(let i=0;i<lines.length;i++){
     const head=lines[i].rawCells??lines[i].cells;
     if(head.length<2||head.slice(1).some(cell=>cell&&valueLike(cell)))continue;
-    const marks=head.map((cell,col)=>col&&!/\b(?:premiums?|contributions?)\b/i.test(cell)?HEADING_CURRENCY.exec(clean(cell))?.[1]??null:null);
+    const cost=(cell:string)=>/\b(?:premiums?|contributions?)\b/i.test(cell);
+    let marks=head.map((cell,col)=>col&&!cost(cell)?HEADING_CURRENCY.exec(clean(cell))?.[1]??null:null);
+    if(!marks.some(Boolean)){
+      const sign=said(i);
+      const money=(cell:string)=>SAID_PLAN_COLUMN.test(cell)||(saidMoneyHead(cell)&&!SAID_NOT_MONEY_COLUMN.test(cell.replace(SAID_APPLIES," ")));
+      if(sign)marks=head.map((cell,col)=>col&&!cost(cell)&&money(clean(cell))?sign:null);
+    }
     if(!marks.some(Boolean))continue;
-    const scaled=[lines[i].text,lines[i-1]?.text??"",lines[i-2]?.text??""].some(text=>SCALES_FIGURES.test(text));
+    const scaled=[lines[i].text,lines[i-1]?.text??"",lines[i-2]?.text??""].some(text=>SCALES_FIGURES.test(text.replace(/\d[\d,.]*\s*(?:thousand|million|billion)\b/gi," ")));
     const plans=marks.filter(Boolean).length;
     let j=i+1;
     for(;j<lines.length;j++){
@@ -805,7 +817,7 @@ function withColumnCurrency(lines:PageLine[]):PageLine[]{
       const conditions=clean(cells[0]).match(COVER_CONDITION)?.flatMap(said=>said.match(/\d+/g)??[]).map(Number)??[];
       if(bare.some(cell=>conditions.includes(Number(cell.replace(/,/g,"")))))continue;
       const label=clean(cells[0]).replace(COVER_CONDITION," ").replace(/\s+/g," ").trim();
-      if(!bare.length||!saidLabelPrices(label,bare,Math.max(plans,2)))continue;
+      if(!bare.length||!/\p{L}{2}/u.test(label)||!saidLabelPrices(label,bare,Math.max(plans,2)))continue;
       const least=Math.min(...bare.map(cell=>Number(cell.replace(/,/g,""))));
       if(least<100&&!SAID_COST_HEAD.test(saidHead(label))&&!(least>=10&&PAID_EACH.test(label)&&!COUNTED_EACH.test(label)))continue;
       const read=cells.map((cell,col)=>marks[col]&&BARE_FIGURE.test(cell.trim())?marks[col]+cell.trim():cell);
