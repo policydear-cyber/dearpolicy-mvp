@@ -18,7 +18,7 @@ const SENTENCE = new RegExp(String.raw`(?<=^|[.;:]\s+|\n[ \t]*)${SUBJECT}\s+${FA
 /** The line before runs on into the sentence ("If you claim early,", "The rider's"): the match is then only part of one. */
 const RUNS_ON = /(?:,|\b(?:if|when|where|unless|until|once|after|before|and|or|the|of|that|which|to|for|with|rider(?:['’]s)?|not))\s*$/iu;
 /** The next line goes on with this one: in lower case, or with a word that limits it. */
-const GOES_ON = /^[ \t]*\n\s*(?:\p{Ll}|(?:From|If|After|Until|Unless|When|Where|Only|Once|Subject|Starting|Beginning|Provided|Except|But)\b|(?:FROM|IF|AFTER|UNTIL|UNLESS|WHEN|ONLY|EXCEPT)\b)/u;
+const GOES_ON = /^[ \t]*\n\s*(?!If\b[^.,;\n]+,\s*(?:please\s+)?(?:call|phone|contact|tell|email|write\s+to|speak\s+to|let)\b[^.\n]*\.[ \t]*(?:\n|$))(?:\p{Ll}|(?:From|If|After|Until|Unless|When|Where|Only|Once|Subject|Starting|Beginning|Provided|Except|But)\b|(?:FROM|IF|AFTER|UNTIL|UNLESS|WHEN|ONLY|EXCEPT)\b)/u;
 /** The figure's own line says it is the starting sum: "Death benefit at the start: S$400,000", "Initial sum assured". A
  * plain "Sum insured: S$240,000" may be this year's own, as a schedule issued each year prints it (Critic on #1469). */
 const AT_START = /\b(?:at\s+(?:the\s+)?(?:start|outset|beginning|inception|commencement|policy\s+start)|(?:policy\s+)?year\s+(?:1|one)|(?:in|during|for)\s+(?:(?:the|your|its)\s+)?first\s+(?:policy\s+)?year|(?:initial|original|starting|opening|first[\s-]year)\s+(?:death\s+benefit|(?:basic\s+)?sum|cover(?:age)?|benefit|amount|loan\s+cover))\b/iu;
@@ -69,4 +69,6 @@ export function fallingSum(cover: { names: (string | null | undefined)[]; line: 
   const names = cover.names.filter((n): n is string => !!n);
   return sentence && !(sentence.death && names.some((n) => NOT_DEATH.test(n)) && !names.some((n) => /\bdeath\b/iu.test(n))) ? sentence.words : null;
 }
+/** Beside a printed starting sum on Benefits, with the document's own words (TE2 round 181). */
+export const fallingRowWords = (words: string) => `The document says “${words}” This is the sum at the start, not today's.`;
 export const FALLING_SUM_NOTE = "The document says this cover falls over time, so its printed sum is not shown as today's amount.";
