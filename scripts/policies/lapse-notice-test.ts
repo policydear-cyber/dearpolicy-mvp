@@ -131,9 +131,12 @@ t("the lapse date in Home's style, never a guess between day and month (TE2 roun
     // (Critic on #1414) the policy and something else; all of its benefits; a plan named "… Benefit": never dropped.
     "Your policy and its riders remain in force.", "The basic policy and all benefits are back in force.", "This policy and your other policy remain in force.",
     "Both this policy and your other policy HM-99 remain in force.", "All benefits are back in force.", "Your LifeCare Benefit is back in force.", "Your Hospital Income Benefit has been reinstated.",
-    "Your Family Benefit Plan remains in force.", "The death benefit remains payable and your policy remains in force."])
+    "Your Family Benefit Plan remains in force.", "The death benefit remains payable and your policy remains in force.",
+    // The policy is in the subject without opening the sentence (Critic on #1414, second round).
+    "Following your payment, policy HM-123 and its rider remain in force.", "Cover under your policy and your other policy remains in force.", "We confirm that your policy and its rider remain in force."])
     assert.equal(said(x), "cover", x);
   assert.equal(said("Your policy remains in force. Your other policy has lapsed."), "cover");
+  assert.equal(coverGoesOnSaid([{ page: 1, text: "NOTICE\nYour policy has lapsed. Your rider continues in force." }]), null);
   // A surrendered policy's Home chip says so, as the sentence under it does.
   assert.match(readFileSync("components/home-policy-dates.tsx", "utf8"), /endedPrinted\?\.surrendered \? "Surrendered" : p\.endedPrinted\?\.cancelled \? "Cancelled"/);
 });
