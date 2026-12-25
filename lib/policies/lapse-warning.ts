@@ -29,12 +29,17 @@ const DAY = DATE.replace(/^\(/, "(?:"), SUM = String.raw`(?:\p{Sc}|[A-Z]{1,3}\p{
 const THE_PREMIUM = String.raw`(?:it|this|(?:(?:the|your|this)\s+)?(?:(?:overdue|unpaid|outstanding|full|missed|late)\s+)?(?:premium|payment|contribution|amount|sum)s?(?:\s+due)?(?:\s+of\s+${SUM})?|${SUM})`;
 const WHEN = String.raw`(?:\s+(?:to\s+us|in\s+full))?(?:\s+(?:by|before|on|on\s+or\s+before|no\s+later\s+than)\s+${DAY})?`;
 const NOT_PAID = String.raw`(?:if\s+(?:we\s+(?:do\s+not|don[’']t|have\s+not|haven[’']t)\s+receive[d]?\s+${THE_PREMIUM}|you\s+(?:do\s+not|don[’']t|have\s+not|haven[’']t)\s+(?:pay|paid)(?:\s+${THE_PREMIUM})?|${THE_PREMIUM}\s+(?:is|has)\s+(?:still\s+)?(?:not\s+(?:been\s+)?(?:received|paid|made)|unpaid|outstanding|overdue)|${THE_PREMIUM}\s+(?:remains?|stays?)\s+unpaid)|unless\s+(?:you\s+pay(?:\s+${THE_PREMIUM})?|we\s+receive\s+${THE_PREMIUM}|${THE_PREMIUM}\s+(?:is|has\s+been)\s+(?:received|paid|made)))${WHEN}`;
-const POLICY_ENDS = String.raw`(?:your|the|this)\s+(?:policy|plan|contract|cover(?:age)?)\s+(?:will|shall)\s+(?:lapse|end|stop|cease|terminate|be\s+(?:cancelled|canceled|terminated|ended|stopped))(?:\s+(?:on|from|with\s+effect\s+from)\s+(?<ends>${DAY}))?`;
+const POLICY_ENDS = String.raw`(?:your|the|this)\s+(?:policy|plan|contract|cover(?:age)?)\s+(?:will|shall)\s+(?:lapse|end|stop|cease|terminate|be\s+(?:cancelled|canceled|terminated|ended|stopped))(?:\s+(?:on|from|with\s+effect\s+from)\s+(?:(?<ends>${DAY})|that\s+(?:day|date)))?`;
 const PAY_BY = String.raw`(?:please\s+|you\s+must\s+|you\s+need\s+to\s+)?(?:pay|make)(?:\s+${THE_PREMIUM})?${WHEN}`;
 const ENDS_UNPAID = [String.raw`${NOT_PAID},?\s+(?:then\s+)?${POLICY_ENDS}`, String.raw`${POLICY_ENDS},?\s+${NOT_PAID}`, String.raw`${POLICY_ENDS}\s+(?:because|as)\s+(?:the|your)\s+(?:premium|payment)\s+(?:was|is|has)\s+(?:not\s+(?:been\s+)?(?:paid|received)|unpaid|overdue)`,
   String.raw`${PAY_BY}(?:,|\.)?\s+(?:or(?:\s+else)?|otherwise),?\s+${POLICY_ENDS}`].map((s) => new RegExp(`^${s}[.!]?$`, "iu"));
+/** "Your premium of S$155.00 due on 01/12/2026 has not arrived.", the whole sentence (TE2 on #1522). */
+const NOT_ARRIVED = new RegExp(String.raw`^(?:your|the)\s+(?:(?:monthly|quarterly|half-yearly|yearly|annual|latest|last|renewal)\s+)?(?:premium|contribution|payment)(?:\s+of\s+${SUM})?(?:,?\s+(?:which\s+was\s+)?due\s+on\s+${DAY},?)?\s+(?:(?:has\s+(?:still\s+)?not|hasn[’']t)\s+(?:yet\s+|actually\s+)?(?:arrived|reached\s+us|come\s+in)|did(?:\s+not|n[’']t)\s+(?:arrive|reach\s+us|come\s+in))[.!]?$`, "iu");
 /** The page says, as a fact, that the money came: "We received it on 05/12/2026.", "We have since taken it from your card." */
-const CAME_IN = /\b(?:we|you)\s+(?:have\s+)?(?:now\s+|since\s+|already\s+)*(?:received|paid|taken|collected|got)\b(?!\s+(?:no|nothing)\b)|\b(?:premium|payment)s?\b[^.;]{0,30}?\b(?:reached\s+us|came\s+in|cleared|arrived|went\s+through)\b/iu;
+const CAME_IN = /\b(?:we|you)\s+(?:have\s+)?(?:now\s+|since\s+|already\s+)*(?:received|paid|taken|collected|got)\b(?!\s+(?:no|nothing)\b)|(?<!\bno\s)\b(?:premium|payment)s?\b[^.;]{0,30}?\b(?<!(?:\b(?:not|never)|n[’']t)\s+(?:yet\s+|actually\s+|even\s+)?)(?:reached\s+us|came\s+in|cleared|arrived|went\s+through)\b/iu;
+/** The letter itself is taken back, in a whole sentence about this letter only: never "Do not ignore this letter." or
+ * "The receipt was sent to you in error." (Critic on #1522). */
+const WRONG_LETTER = /^(?:(?:we\s+are\s+)?sorry,?\s+(?:but\s+)?|we\s+apologi[sz]e,?\s+(?:but\s+)?)?(?:(?:this|our|your)\s+(?:letter|notice|reminder)\s+(?:was|has\s+been)\s+(?:sent|issued)(?:\s+to\s+you)?\s+(?:in\s+error|by\s+mistake)|(?:please\s+)?(?:disregard|ignore)\s+this\s+(?:letter|notice|reminder)(?:,?\s+(?:it|which)\s+was\s+(?:sent|issued)\s+(?:to\s+you\s+)?(?:in\s+error|by\s+mistake))?)[.!]?$/iu;
 /** The date a sentence of that shape gives: the end's own, else the one day to pay by. */
 function endsUnpaidOn(sentence: string): string | null {
   const m = ENDS_UNPAID.map((re) => re.exec(sentence)).find(Boolean);
@@ -61,21 +66,23 @@ const CONDITION = /\b(?:if|unless|should|whether|in\s+case|where|wherever|when|w
 /** Whether the sentence states, as a fact, that the premium is unpaid: the match has no condition word before it. */
 const unpaidFact = (sentence: string) => { const m = UNPAID.exec(sentence); return !!m && !CONDITION.test(sentence.slice(0, m.index)); };
 
+const sentencesOf = (pages: { text: string }[]) => pages.flatMap((p) => p.text.replace(/\n(?=[ \t]*[a-z])/g, " ").split(/\n|(?<=[.!?])\s+/)).map((x) => x.replace(/\s+/g, " ").trim()).filter(Boolean);
 /** What a notice prints about an unpaid premium and the date the policy lapses, or null. Pure. */
 export function lapseWarningOf(pages: { page: number; text: string }[]): LapseWarning | null {
   const flat = pages.map((p) => p.text.replace(/\s+/g, " ")).join(" ");
-  if (!(UNPAID.test(flat) || NOT_RECEIVED.test(flat)) || SETTLED.test(flat)) return null;
+  if (SETTLED.test(flat)) return null;
   // A notice that the policy has already lapsed is a lapse notice (lib/policies/lapse-notice.ts), not a warning.
   if (printedPolicyLapse(pages)?.printed) return null;
   const heading = (pages[0]?.text ?? "").split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 3);
   if (heading.some((l) => PART.test(l))) return null;
-  const sentences = pages.flatMap((p) => p.text.replace(/\n(?=[ \t]*[a-z])/g, " ").split(/\n|(?<=[.!?])\s+/)).map((x) => x.replace(/\s+/g, " ").trim()).filter(Boolean);
+  const sentences = sentencesOf(pages);
   const dated: LapseWarning[] = [];
-  const cameIn = sentences.some((s) => CAME_IN.test(s) && !CONDITION.test(s)), about = (s: string) => !PART.test(s) && !OTHER_SUBJECT.test(s) && !/\b\p{Lu}[\p{L}-]*['’]s?\s+(?:premium|payment|contribution)/u.test(s);
+  const cameIn = sentences.some((s) => (CAME_IN.test(s) || WRONG_LETTER.test(s)) && !CONDITION.test(s)), about = (s: string) => !PART.test(s) && !OTHER_SUBJECT.test(s) && !/\b\p{Lu}[\p{L}-]*['’]s?\s+(?:premium|payment|contribution)/u.test(s);
   sentences.forEach((sentence, i) => {
     // "Please pay by 31/12/2026. Otherwise, your policy will lapse." is one statement.
     const before = [sentences[i - 1] ?? "", sentences[i - 2] ?? ""], joined = /^otherwise\b/i.test(sentence) ? `${before[0]} ${sentence}` : sentence, ends = cameIn ? null : endsUnpaidOn(joined);
-    if (ends && dayOf(ends) != null && !NOT_A_FACT.test(joined) && [sentence, ...before, joined === sentence ? "" : sentences[i - 3] ?? ""].some((s) => about(s) && (unpaidFact(s) || (NOT_RECEIVED.test(s) && !CONDITION.test(s))))) { dated.push({ lapsesOn: ends, sentence: joined }); return; }
+    // The unpaid fact may stand a few lines up ("This policy covers you, Milo and Nina.", "Please pay by …" between them).
+    if (ends && dayOf(ends) != null && !NOT_A_FACT.test(joined) && [sentence, ...sentences.slice(Math.max(0, i - 6), i)].some((s) => about(s) && (unpaidFact(s) || ((NOT_RECEIVED.test(s) || NOT_ARRIVED.test(s)) && !CONDITION.test(s))))) { dated.push({ lapsesOn: ends, sentence: joined }); return; }
     if (!LAPSE_SENTENCE.test(sentence) || NOT_A_FACT.test(sentence) || PART.test(sentence) || OTHER_SUBJECT.test(sentence) || sentence.length > 260) return;
     // The unpaid fact is in this sentence or one of the two just before it, never only somewhere else on the page.
     if (![sentence, ...before].some(unpaidFact)) return;
@@ -150,7 +157,7 @@ export async function noticesAbout(accountId: string, familyMemberId: string, ro
  * on a date not yet passed. A warning whose policy has a premium paid on or after 92 days before that date (the grace
  * period it is about) is settled and left out. */
 export async function lapseWarningsFor(accountId: string, familyMemberId: string, today: number): Promise<LapseWarningDoc[]> {
-  const found = (await noticesAbout(accountId, familyMemberId, ["other", "insurer_letter"], "laps|grace|unpaid|overdue|outstanding|receive|not[[:space:]]+(been[[:space:]]+)?paid")).flatMap(({ pages, day: _day, ...doc }) => {
+  const found = (await noticesAbout(accountId, familyMemberId, ["other", "insurer_letter"], "laps|grace|unpaid|overdue|outstanding|(not|n.t|yet to)[[:space:]]+([a-z]+[[:space:]]+){0,2}(receive|arrive|reach|come in)|not[[:space:]]+(been[[:space:]]+)?paid")).flatMap(({ pages, day: _day, ...doc }) => {
     const w = lapseWarningOf(pages);
     const day = w ? dayOf(w.lapsesOn) : null;
     return w && day != null && day >= today ? [{ ...doc, ...w }] : [];
