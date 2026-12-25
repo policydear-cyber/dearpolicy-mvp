@@ -31,9 +31,17 @@ const SCOPE_VETO = /\b(?:except|unless|if|when|other|each|every|per|not|only|wai
 const CAME_BEFORE = /\brenewed\b|(?<!guaranteed\s)\brenewal\b(?!\s+(?:date|is\s+guaranteed))|(?<!pre-)\b(?:previous|prior|earlier|existing|original|old|current|last)\s+(?:policy|plan|cover(?:age)?|insurers?|schedule|start|commencement|inception|issue)\b|\b(?:replaces?|replacing|supersedes?)\s+(?:the|your|any|all|policy)\b|\btransferred\b|\b(?:transfer|switch(?:ed)?|upgraded?|convert(?:ed)?)\s+(?:from|to|on)\b|\bportab\w*|\bcontinu(?:ous|ously|ation|ed)\b|\breinstat(?:ed|ement)\b|\b(?:insured|member|covered|customer|joined)\s+(?:since|in)\b|\b(?:first|originally)\s+(?:issued|insured|covered|joined|commenced|started|taken)\b|\bdate\s+first\b|\bpolicy\s+year\s*(?:no\.?|number)?\s*[:.]?\s*(?:[2-9]|[1-9]\d)\b|\b(?:second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|\d{1,2}(?:nd|rd|th))\s+(?:policy\s+)?year\b/i;
 /** A rider's wait, or a part's, isn't the policy's: with a rider on the document, or the line under a heading that names one
  * benefit or one person, nothing is said (Critic on #1487). */
-const RIDER = /\briders?\b|\bsupplementary\b|\boptional\s+(?:benefits?|cover)\b/i;
+const RIDER = /\briders?\b|\badd-?\s?ons?\b|\bsupplementary\b|\boptional\s+(?:benefits?|cover)\b/i;
 const OWN_HEAD = /^(?:(?:policy|benefits?|cover(?:age)?)\s+(?:schedule|details|particulars|information|summary|terms)|(?:schedule|summary|table|details)\s+of\s+(?:benefits?|cover(?:age)?|insurance)|benefits?|cover(?:age)?|general(?:\s+(?:terms|conditions|notes|information))?|(?:important\s+)?(?:notes?|information)|terms(?:\s+and\s+conditions)?|conditions|waiting\s+periods?|main\s+(?:benefits?|cover))\s*:?$/i;
+/** A heading without its number and a closing bracket: "Section 3 Dental benefits", "3. Dental benefits", "Part B: Dental
+ * benefits", "Benefit 4 - Cancer Plus", "Dental benefits (S$500 a year)". */
+const NUMBERED = /^(?:(?:section|part|benefit|item|clause|schedule|table|annex|appendix)\s+(?:\d{1,2}(?:\.\d{1,2})*|[A-Z]|[IVX]{1,4})\b\s*[:.)\-–—]*|\(?(?:\d{1,2}(?:\.\d{1,2})*|[A-Z]|[ivx]{1,4})[.)](?!\d)|\d{1,2}(?:\.\d{1,2})+)\s*(?=\S)/i;
+const bareHeading = (l: string) => { const s = l.replace(NUMBERED, "").replace(/\s*\([^()]*\)\s*[:.]?$/, ""); return s.split(" ").length <= 3 ? s.replace(/\.$/, "") : s; };
 const isHeading = (l: string) => !!l && l.length <= 70 && !/\d/.test(l) && !/[.;,]$/.test(l) && !/:\s*\S/.test(l);
+/** The line right above names one person, or a person and their plan: the wait may be theirs alone. */
+const ONE_PERSON = /^(?:(?:insured|covered)(?:\s+(?:persons?|members?|adult|child))?|(?:life|lives)\s+(?:assured|insured)|members?|dependants?|spouse|child|name)(?:\s+(?:\d{1,2}|name))?\s*[:\-–]|^[A-Z][\p{L}'’-]+(?:\s+[A-Z][\p{L}'’-]+){1,4}\s*[:\-–]\s*(?:plan|class|option|tier)\b/iu;
+/** The policy's own particulars: headings printed above the first of these are its title, however many lines it takes. */
+const PARTICULARS = /^(?:policy|certificate|contract|membership)\s*(?:no\.?|number|holder|owner)\b|^(?:policy\s?holder|insured|life\s+(?:assured|insured)|proposer)\b[^:]{0,20}:/i;
 /** Any other printed date before the start may be the policy's real first day. A birth date is not, nor an issue date shortly
  * before it. */
 const ANY_DATE = new RegExp(String.raw`(?<!\d)${DATE}(?!\d)`, "gi");
@@ -51,8 +59,10 @@ export function newPolicyWait(text: string, start: number | null): NewPolicyWait
   const said = lines.flatMap((l, i) => (/waiting[\s-]+period|\bwaived\b|\bwaiting\s*$/i.test(l) ? [i] : []));
   if (said.length !== 1) return null;
   // The nearest heading above it, past the document's own title lines, must be one of the whole policy's.
-  const head = lines.slice(0, said[0]).map((l, i) => [l, i] as const).filter(([l]) => isHeading(l)).pop();
-  if (head && head[1] > 2 && !OWN_HEAD.test(head[0])) return null;
+  const head = lines.slice(0, said[0]).map((l, i) => [bareHeading(l), i] as const).filter(([l]) => isHeading(l)).pop();
+  const particulars = lines.slice(0, said[0]).findIndex((l) => PARTICULARS.test(l));
+  if (head && head[1] > 2 && head[1] > particulars && !OWN_HEAD.test(head[0])) return null;
+  if (ONE_PERSON.test(lines.slice(0, said[0]).filter(Boolean).pop() ?? "")) return null;
   const line = lines[said[0]], next = lines[said[0] + 1] ?? "";
   // A line that runs on may carry its exception on the next one.
   if (!/[.!]$/.test(line) && /^(?:[a-z(,;&*]|except|unless|provided|if|this|it|does|but|and|or)\b|^[(,;&*]/i.test(next) && !/^[A-Z][\w /-]{1,30}:/.test(next)) return null;
