@@ -449,6 +449,12 @@ a.mini-button { display: inline-flex; align-items: center; text-decoration: none
    (new-household score, 15 Dec: Family overflowed to 422px at 390px). */
 .profile-fields > .field { min-width: 0; }
 .profile-fields > .field > span { overflow-wrap: anywhere; }
+/* A box never runs over the one beside it, whatever its own natural width (a date box has a wide one). */
+.profile-fields > .field > input, .profile-fields > .field > select { width: 100%; min-width: 0; }
+@media (max-width: 480px) {
+  /* Half of a phone's card is too narrow for a full date and its calendar button. */
+  .profile-fields > .field:has(> input[type="date"]) { grid-column: 1 / -1; }
+}
 .button.danger, .button.danger:hover { border-color: var(--critical); color: var(--critical); }
 .document-list { display: grid; gap: var(--sp-3); }
 .document-card, .folder-card { background: var(--surface); border: 1px solid var(--edge); border-radius: var(--r-lg); padding: var(--sp-3); display: grid; gap: var(--sp-3); }
