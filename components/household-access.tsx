@@ -56,6 +56,9 @@ export function HouseholdAccess() {
       if (invitationsRes) setInvitations(invitationsRes.invitations ?? []);
       // Only the owner is shown invitations, so only the owner is told theirs could not be read.
       setReadFailed(!invitationsRes && mine?.role === "owner");
+    } else if (loaded && (householdRes.memberships ?? []).length) {
+      // Still in a household, and the server couldn't say which one just now (it answers 200 with none): not "nobody" (Critic).
+      return setReadFailed(true);
     } else {
       setMembers([]);
       setInvitations([]);
