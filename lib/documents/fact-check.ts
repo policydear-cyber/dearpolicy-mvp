@@ -27,6 +27,8 @@ import { amountAppears, documentDateFrom, locatePassage, looksLikeInjectedInstru
 type Page = { pageNumber: number; text: string; imageCurrency?: string; imageCurrencies?: string[] };
 const norm = (value: string) => String(value ?? "").normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase();
 const nameKey = (value: string) => norm(value).replace(/[^a-z0-9]+/g, " ").trim();
+/** A person's name with its accents and apostrophes left out: "José García" is "Jose Garcia", "Nur'aini" is "Nuraini". */
+const plainName = (value: string) => String(value ?? "").normalize("NFD").replace(/\p{M}+/gu, "").replace(/[øØđĐłŁ]/g, (c) => ({ ø: "o", Ø: "O", đ: "d", Đ: "D", ł: "l", Ł: "L" })[c]!).replace(/(?<=\p{L})['\u2018\u2019\u02bc`](?=\p{L})/gu, "");
 
 // ---------------------------------------------------------------------------
 // Figures
@@ -299,8 +301,12 @@ export function looksLikeName(value: string | null | undefined) {
   return !looksLikeInjectedInstruction(v);
 }
 
-/** A person's name printed in the document: the full name, or every part of it on one line. */
+/** A person's name printed in the document: the full name, or every part of it on one line; accents and apostrophes, which a
+ * reader or a printer often leaves out, make no difference. */
 export function personPrinted(fullText: string, name: string) {
+  return personPrintedAs(fullText, name) || (!!plainName(name).trim() && personPrintedAs(plainName(fullText), plainName(name)));
+}
+function personPrintedAs(fullText: string, name: string) {
   const wanted = nameKey(name).split(" ").filter((w) => w.length > 1 && !["bin", "binte", "binti", "bte", "s", "o", "d"].includes(w));
   if (!wanted.length || looksLikeInjectedInstruction(name)) return false;
   // On a line of form name fields (lib/documents/intelligence formNames), the words must all come from ONE printed name,
@@ -681,7 +687,32 @@ const OTHER_TITLES: Partial<Record<NonNullable<PolicyExtraction["documentRole"]>
   claim_form: /\bclaims?\s+(?:notification\s+)?form\b|\bnotification\s+of\s+(?:a\s+)?claim\b/i,
   // ("Confirmation of Cover" is the schedule: swapHeadingSays below.)
   certificate: new RegExp(String.raw`\bcover\s+note\b|\b(?:evidence|proof|statement|confirmation(?!\s+of\s+cover)|letter)\s+of\s+(?:[\p{L}-]+\s+){0,2}?(?:insurance|cover(?:age)?|takaful|membership)\b|\b(?:insurance|cover(?:age)?|membership)\s+confirmation\b|\b(?:member|membership)\s+(?:id\s+)?card\b`, "iu"),
+  renewal_statement: /\brenewal\s+(?:reminder|offer|letter|terms|details|information|summary)\b|\b(?:policy|insurance|cover|membership|your)\s+renewal$|\brenewal\s+of\s+(?:your\s+)?(?:[\p{L}-]+\s+){0,2}(?:policy|insurance|cover|membership|plan)\b|\btime\s+to\s+renew\b/iu,
+  premium_receipt: /\bpayment\s+(?:confirmation|received|acknowledge?ment)\b|\b(?:confirmation|acknowledge?ment|proof)\s+of\s+(?:(?:your|premium|contribution)\s+)?payment\b/i,
+  annual_statement: /\b(?:policy\s+)?anniversary\s+statement\b|\bpolicy\s+value\s+statement\b|\b(?:(?:annual|yearly|reversionary)\s+)?bonus\s+(?:statement|notice)\b|\b(?:annual|yearly)\s+policy\s+(?:review|summary|update)\b/i,
+  endorsement: /\bpolicy\s+(?:alteration|variation|change|update)s?\b|\b(?:notice|confirmation|notification)\s+of\s+(?:(?:your|policy)\s+)?(?:change|alteration|variation)s?\b|\bchanges?\s+to\s+your\s+(?:[\p{L}-]+\s+){0,2}(?:policy|insurance|cover|plan)\b|\bpolicy\s+addendum\b|^addendum$/iu,
 };
+/** Titles of a payment or change paper that is none in force: not taken yet, turned down, given back, or a claim's money. */
+const NOT_THAT_PAPER = /\b(?:claims?|payouts?|refund\w*|revers(?:al|ed)|fail\w*|unsuccessful|reject\w*|declin\w*|cancel\w*|non[-\s]?renewal|not|loans?|withdrawals?|hospital\s+bill|medical\s+bill|quotations?|quote|requests?|forms?|applications?|proposed|proposals?|pending|samples?|specimens?|guide|how\s+to)\b/i;
+/** What the paper itself says undoes the kind its title gives: money going to the person, a payment that failed or has not come,
+ * a renewal refused, a change of the insurer's own address or notices, or one not made yet. A sentence with a condition or a
+ * "no" ("Premiums are not refunded if you cancel") undoes nothing. */
+const UNDOES: Partial<Record<NonNullable<PolicyExtraction["documentRole"]>, RegExp>> = {
+  premium_receipt: /\bwe(?:\s+have|['\u2019]ve)?\s+(?:now\s+)?(?:paid|transferred|credited|refunded|returned|sent\s+you)\b(?!\s+(?:a|the|your)\s+receipt)|\b(?:paid|credited|transferred|refunded)\s+(?:in)?to\s+(?:you\b|your\s+(?:[\p{L}-]+\s+){0,2}account)|\b(?:refund|payout|maturity|surrender|survival|claim|(?:cash|death)\s+benefit)\b[^.]*\b(?:paid|credited|amount)\b|\bclaim\s+(?:no\.?|number|ref(?:erence)?)(?![a-z])|\b(?:payment|premium|cheque|giro\s+deduction|transaction)\s+(?:(?:was|is|has|has\s+been)\s+)?(?:not\s+(?:been\s+)?(?:successful|received|made|completed|gone\s+through)|unsuccessful|failed|declined|rejected|returned|reversed|dishonou?red)\b|\b(?:payment|premium|cheque|transaction)\b.*\b(?:was|is|has\s+been|were)\s+(?:unsuccessful|declined|rejected|returned|reversed|dishonou?red|bounced)\b|\bclaims?\s+(?:payment|settlement|amount)\b.*\d|\b(?:(?:did|have|has)\s+not|(?:did|have|has)n['\u2019]t)\s+(?:yet\s+)?receive[d]?\s+(?:this|your|the|any)\s+(?:[\p{L}-]+\s+){0,2}?(?:payment|premium)\b|\b(?:still\s+)?(?:waiting|awaiting)\s+(?:for\s+)?your\s+(?:payment|premium)\b|\b(?:loan(?:\s+repayment)?|deposit)\s+(?:was\s+)?(?:received|paid|repaid)\b/iu,
+  renewal_statement: /\b(?:unable|cannot|can\s?not|can['\u2019]t|will\s+not|won['\u2019]t|not\s+able|decided\s+not)\b[^.]*\brenew(?:ed|al)?\b/i,
+  endorsement: /\bour\s+(?:[\p{L}-]+\s+){0,3}(?:address|office|telephone|phone|hotline|website|privacy|bank|name|opening\s+hours)\b|\b(?:could\s+not|cannot|can\s?not|unable\s+to|did\s+not|have\s+not|has\s+not|not\s+able\s+to)\s+(?:yet\s+)?(?:been\s+)?(?:ma[dk]e|appl(?:y|ied)|process(?:ed)?|change[d]?|accept(?:ed)?|agree[d]?|update[d]?)\b|\b(?:request|change|alteration)\s+is\s+(?:being\s+processed|under\s+review|pending)\b/iu,
+};
+const undoneByText = (role: NonNullable<PolicyExtraction["documentRole"]>, text: string) => text.replace(/[ \t]*\n(?=[ \t]*[a-z])/g, " ").split(/(?<=[.!?])\s+|\n/)
+  .some((line) => UNDOES[role]?.test(line) && !/\b(?:if|when|whenever|where|unless|until|once|should|before|after|any|please|call)\b/i.test(line) && !(role === "premium_receipt" && /\b(?:not|no)\s+(?:be\s+)?refund/i.test(line)));
+/** A receipt prints the premium itself: a row with its figure ("Premium: S$210.00", "Premium paid    S$210.00") or a sentence
+ * saying it was paid or received. Never one still to come, asked for again or left out (Test engineer: "Your premium of
+ * S$210.00 will be taken on 01/02/2027", "Premiums are not included"). */
+const PREMIUM_WORD = String.raw`(?:premiums?|contributions?|subscriptions?)`;
+const PREMIUM_ROW = new RegExp(String.raw`^\W*(?:[\p{L}-]+\s+){0,3}?${PREMIUM_WORD}\b[^.\d]{0,40}\d`, "iu");
+const PREMIUM_PAID = new RegExp(String.raw`\b${PREMIUM_WORD}\b.*\b(?:paid|received|deducted|debited|charged|collected)\b|\b(?:paid|received|receipt\s+of|deducted|debited|charged|collected|thank\s+you\s+for)\b.*\b${PREMIUM_WORD}\b`, "iu");
+const saysPremiumPaid = (text: string) => text.replace(/[ \t]*\n(?=[ \t]*[a-z])/g, " ").split(/(?<=[.!?])\s+|\n/)
+  .some((line) => /\d/.test(line) && (PREMIUM_ROW.test(line) || PREMIUM_PAID.test(line)) && !/\b(?:will|due|overdue|outstanding|unpaid|please|not|no|next|new|if|when|refund\w*|return\w*)\b/i.test(line));
+const TITLE_KEEPS = new Set(["premium_receipt", "renewal_statement", "annual_statement", "endorsement"]);
 /** A title that says the cover has ended, was refused or is only listed or enclosed: on any title line with no figure. */
 const COVER_NOT_GIVEN = /\b(?:expired|void(?:ed)?|lapsed?|den(?:ial|ied)|refus(?:al|ed)|reject(?:ion|ed)|terminat(?:ion|ed)|withdraw(?:n|al)|revoked|suspen(?:sion|ded)|end\s+of\s+cover|no\s+cover|enclos(?:ed|ures?)|attach(?:ed|ments?)|reports?|agreement)\b|^see\s/i;
 /** A letter under a plain title ("Letter of Cover") that tells the person they have no cover, or none any more: "We are unable
@@ -696,9 +727,13 @@ const TOLD_NO_COVER = [
   /(?<!\b(?:replac\w*|supersed\w*|renew\w*|than|of|from)\s)\b(?:your|this|the)\s+(?!(?:[\p{L}-]+\s+)?(?:previous|prior|old|earlier|last|former|expiring|other|existing)\s)(?:(?!replac|supersed|renew)[\p{L}-]+\s+){0,2}?(?:cover(?:age)?|policy|insurance|membership)\s+(?:(?:(?:number|no\.?)\s*)?(?=[\w/-]*\d)[\w/-]+\s+)?(?:has\s+(?:now\s+)?|had\s+)?(?:(?:was|been|is\s+now)\s+)?(?:ended|lapsed|expired|ceased|cancelled|canceled|terminated)\b/iu,
   /\byour\s+(?:cover(?:age)?|policy|insurance)\s+(?:(?=[\w/-]*\d)[\w/-]+\s+)?is\s+(?:cancell?ed|terminated)(?=\s*(?:[.!]|$)|\s+(?:from|on|with\s+effect)\b)/i,
   /\b(?:is|are|was|were)\s+(?:no\s+longer|not\s+(?:currently|yet))\s+(?:covered|insured)\b(?!\s+(?:for|against|under\s+(?:your|the)\s+(?:previous|old|former))\b)/i,
+  // The whole sentence, so "You are not covered while racing" and "for the first 30 days" stay terms.
+  /^\W*you\s+(?:are|were)\s+not\s+(?:covered|insured)(?:\s+(?:under|by)\s+(?:this|the|your|our)\s+(?:[\p{L}-]+\s+){0,2}?(?:policy|plan|cover|insurance|scheme))?\W*$/iu,
+  /^\W*(?:your\s+)?(?:cover(?:age)?|insurance)\s+(?:was|has\s+been|is)\s+(?:refused|declined|rejected)\W*$/i,
+  /^\W*(?:your\s+)?(?:cover(?:age)?|insurance|policy)\s+has\s+not\s+(?:yet\s+)?(?:started|begun|commenced)(?:\s+yet)?\W*$/i,
 ];
 /** Waiting for the household's money or the insurer's yes: never for a trip ("when you leave Singapore") or a waiting period. */
-const WAITS_FOR = /\byour\s+(?:[\p{L}-]+\s+){0,2}?(?:cover(?:age)?|policy|insurance)\s+will\s+(?:only\s+)?(?:start|begin|commence)\s+(?:only\s+)?(?:once|when|after|on\s+receipt|upon)\b[^.]*\b(?:premiums?|pay(?:ment|s)?|paid|receiv\w*|receipt|approv\w*|accept\w*|underwrit\w*|sign(?:ed)?|application|proposal)\b/iu;
+const WAITS_FOR = /(?:\byour\s+|^\W*)(?:[\p{L}-]+\s+){0,2}?(?:cover(?:age)?|policy|insurance)\s+will\s+(?:only\s+)?(?:start|begin|commence)\s+(?:only\s+)?(?:once|when|after|on\s+receipt|upon)\b[^.]*\b(?:premiums?|pay(?:ment|s)?|paid|receiv\w*|receipt|approv\w*|accept\w*|underwrit\w*|sign(?:ed)?|application|proposal)\b/iu;
 const CONDITIONAL = /\b(?:if|when|whenever|where|unless|until|once|should|(?<!\d[ \t]*)may(?![ \t]*\d)|might|would|will|shall|can\s+be|before|after|any|claims?)\b/i;
 const toldNoCover = (text: string) => text.replace(/[ \t]*\n(?=[ \t]*[a-z])/g, " ").split(/(?<=[.!?])\s+|\n/)
   .some((line) => WAITS_FOR.test(line) || (!CONDITIONAL.test(line) && TOLD_NO_COVER.some((said) => said.test(line))));
@@ -707,6 +742,34 @@ const ABOUT_COVER = /\b(?:required|proposed|pending|offers?|options?|exclusions?
 /** The short lines among the first six that can be the paper's title: a name, not a sentence and not a field with a value. */
 const titleLinesOf = (pages: Page[]) => linesWithoutContents(pages).slice(0, 6).map((l) => l.trim())
   .filter((l) => l && l.split(/\s+/).length <= 9 && !SENTENCE_WORDS.test(l) && !/[.;!?]$|:\s*\S/.test(l));
+
+/** "Documents enclosed" among the first lines: the titles under it are other papers'. */
+const listsEnclosures = (pages: Page[]) => linesWithoutContents(pages).slice(0, 6).some((l) => /^\W*(?:documents?|papers|items)\s+(?:enclosed|attached)\W*$/i.test(l));
+/** A paper about cover that is not in force, by its title: "Sample Cover Note", "Draft Policy Schedule", "Cover Note Quotation",
+ * "Application for Cover Note", or a stamp alone on its line ("SPECIMEN"). Read as a schedule, such a paper confirmed cover
+ * nobody has (TE2 on PR 1511). A schedule or certificate named by another title line is still that ("Policy Schedule" over
+ * "Application for Insurance", a policy pack). */
+const PAPER_NOUN = String.raw`(?:policy\s+schedule|schedule|certificate|cover\s+note|(?:insurance\s+)?policy|confirmation\s+of\s+cover(?:age)?|evidence\s+of\s+cover(?:age)?)`;
+/** "Cancelled" in small letters alone on a line is a table's heading or value ("Trip delay | Cancelled"), not a stamp. */
+const STAMP = { test: (line: string) => /^\W*(?:specimen|sample|draft)(?:\s+(?:only|copy))?\W*$/i.test(line) || /^\W*(?:VOID|CANCELL?ED)(?:\s+COPY)?\W*$/.test(line) };
+const NO_COVER_TITLE = new RegExp(String.raw`^\W*(?:sample|specimen|draft|cancelled|canceled|void|proposed)\s+(?:[\p{L}-]+\s+){0,2}?${PAPER_NOUN}\b|\b${PAPER_NOUN}\s*[-\u2013\u2014/(]?\s*(?:quotation|quote|application|request|proposal|specimen|sample|draft|cancelled|canceled)(?:\s+form)?\W*$|^\W*(?:application|request|proposal|quotation|quote)\s+for\s+(?:an?\s+|your\s+)?(?:[\p{L}-]+\s+){0,2}?${PAPER_NOUN}\b`, "iu");
+const ISSUED_TITLE = /^(?!.*\b(?:quot\w*|proposed|proposal|sample|specimen|draft)\b).*\b(?:policy\s+schedule|schedule\s+of\s+insurance|certificate\s+of\s+(?:[a-z-]+\s+){0,2}?(?:insurance|cover(?:age)?|assurance)|insurance\s+certificate|cover\s+note|confirmation\s+of\s+cover(?:age)?)\b/i;
+/** An issued paper under a shorter title ("Schedule", "Certificate", "Your Insurance Policy", "Policy Document"), on a page that
+ * prints a policy number: a quotation in front of it doesn't undo it (Critic). Never "About your policy" or a wording. */
+const SHORT_ISSUED_TITLE = /^\W*(?:(?:your|the|insurance|assurance|takaful|policy|cover|life|term|whole|health|medical|hospital|dental|accident|travel|motor|car|home|personal|group|critical|illness)\s+){0,5}(?:schedule|certificate|policy|policy\s+document)\W*$/i;
+const POLICY_NUMBERED = /\b(?:policy|certificate)\s*(?:no\b\.?|number|#)\s*:?\s*\S*\d/i;
+const issuedPage = (p: Page) => titleLinesOf([p]).some((l) => (ISSUED_TITLE.test(l) || (SHORT_ISSUED_TITLE.test(l) && POLICY_NUMBERED.test(p.text))) && !NO_COVER_TITLE.test(l));
+function notInForceTitle(pages: Page[]): boolean {
+  const title = titleLinesOf(pages);
+  if (title.some((l) => STAMP.test(l))) return true;
+  // The application a policy was issued on is often its first page: the schedule after it still counts. Never behind a sample,
+  // a draft, a quotation or a cancelled paper.
+  if (title.some((l) => NO_COVER_TITLE.test(l) && /\b(?:application|request|proposal)\b/i.test(l) && !/\b(?:sample|specimen|draft|cancell?ed|void|proposed|quot\w*)\b/i.test(l))
+    && pages.slice(1).some((p) => { const own = titleLinesOf([p]); return own.some((l) => ISSUED_TITLE.test(l) && !NO_COVER_TITLE.test(l)) && !own.some((l) => STAMP.test(l)); })) return false;
+  // "Insurance Quotation", "Insurance Proposal": the paper given before a policy exists, unless an issued one is in the pack.
+  if (title.some(isQuoteTitle) && !pages.some((p) => issuedPage(p) && !titleLinesOf([p]).some((l) => isQuoteTitle(l) || STAMP.test(l)))) return true;
+  return title.some((l) => NO_COVER_TITLE.test(l)) && !title.some((l) => !NO_COVER_TITLE.test(l) && new RegExp(String.raw`\b${PAPER_NOUN}\b`, "i").test(l));
+}
 
 export function plausibleRole(role: PolicyExtraction["documentRole"], rawText: string, pages?: Page[], productNames: (string | null | undefined)[] = [], insuredNames: string[] = []): PolicyExtraction["documentRole"] {
   if (!role) return role;
@@ -729,6 +792,7 @@ export function plausibleRole(role: PolicyExtraction["documentRole"], rawText: s
   // title names a kind at all; and the generic personal schedule is not a document whose title
   // names it as a payment notice, a guide or wording.
   const docPages = pages ?? [{ pageNumber: 1, text: fullText }];
+  if (PERSONAL_ROLES.has(role) && notInForceTitle(docPages)) return null;
   const titled = titleRoles(docPages, productNames);
   // A benefits summary that prints one person's particulars and a policy number ("Flexible Benefits Summary 2026" over
   // "Employee: <name>", "Policy No. FB-2026-0042", "Personal Accident: S$100,000") is that person's own statement of
@@ -784,8 +848,15 @@ export function plausibleRole(role: PolicyExtraction["documentRole"], rawText: s
   const otherKinds = [...titled].filter((r) => r !== role && !(r === "personal_schedule" && role === "policy_wording" && !/\bschedule\b/i.test(titleLinesOf(docPages).join("\n"))));
   // A personal kind never from a quotation, a request, a sample or a cancelled paper (the title's words; a cover note may well
   // say how to claim or cancel further down).
-  if (!otherKinds.length && titleLinesOf(docPages).some((l) => OTHER_TITLES[role]?.test(l) && !(PERSONAL_ROLES.has(role) && ABOUT_COVER.test(l)))
-    && !(PERSONAL_ROLES.has(role) && (titleLinesOf(docPages).some((l) => SWAP_NEVER.test(l) || SWAP_NEVER_HEADING.test(l) || NOT_IN_FORCE.test(l) || (!/\d{2}/.test(l) && COVER_NOT_GIVEN.test(l))) || linesWithoutContents(docPages).slice(0, 6).some((l) => /^\W*(?:documents?|papers|items)\s+(?:enclosed|attached)\W*$/i.test(l)) || SAYS_QUOTE.test(fullText) || toldNoCover(fullText) || /\b(?:specimen|sample)\b/i.test(fullText)))) return role;
+  if (!otherKinds.length && TITLE_KEEPS.has(role)) {
+    // A payment, renewal, statement or change paper: its own title, about a premium or a policy's number, and nothing in the
+    // title that says it is not that ("Claim Payment Confirmation", "Payment Received: Refund", "Policy Change Request").
+    const title = titleLinesOf(docPages);
+    if (title.some((l) => OTHER_TITLES[role]!.test(l)) && !title.some((l) => NOT_THAT_PAPER.test(l) || (!/\d{2}/.test(l) && COVER_NOT_GIVEN.test(l))) && coverNumbered && !listsEnclosures(docPages) && !SAYS_QUOTE.test(fullText) && !/\b(?:specimen|sample)\b/i.test(fullText)
+      && !undoneByText(role, fullText) && (role !== "endorsement" || !toldNoCover(fullText))
+      && (role !== "premium_receipt" || saysPremiumPaid(fullText))) return role;
+  } else if (!otherKinds.length && titleLinesOf(docPages).some((l) => OTHER_TITLES[role]?.test(l) && !(PERSONAL_ROLES.has(role) && ABOUT_COVER.test(l)))
+    && !(PERSONAL_ROLES.has(role) && (titleLinesOf(docPages).some((l) => SWAP_NEVER.test(l) || SWAP_NEVER_HEADING.test(l) || NOT_IN_FORCE.test(l) || (!/\d{2}/.test(l) && COVER_NOT_GIVEN.test(l))) || listsEnclosures(docPages) || SAYS_QUOTE.test(fullText) || toldNoCover(fullText) || /\b(?:specimen|sample)\b/i.test(fullText)))) return role;
   if (titled.size) return titled.has(role) ? role : null;
   let text = fullText;
   for (const name of productNames) if (name && name.trim().length >= 4) text = text.split(new RegExp(name.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi")).join(" ");
@@ -1006,7 +1077,7 @@ export function factCheckExtraction(raw: PolicyExtraction, pages: Page[], opts: 
   const receiptLine = (line: string) => receiptDoc && RECEIPT_PAYING.test(line) && !NOT_A_PREMIUM_RECEIPT.test(line);
   // A payment is never vouched by a line saying it was not paid: a cheque returned, dishonoured or bounced, a payment
   // reversed, a premium unpaid (TE2 on #1272: "Received S$468.00 cheque returned unpaid" would be stored as paid).
-  const premiumLine = (text: string, amount: number, payment = false) => { const lines = text.split("\n"); return lines.some((line, i) => moneyPrinted(line, amount) && !(totalPrinted && EXCL_TAX.test(line)) && !(payment && NOT_PAID.test(line)) && (PAYING_LINE.test(line) || receiptLine(line) || feePremiumLine(line, amount) || underPremiumHeading(lines, i))); };
+  const premiumLine = (text: string, amount: number, payment = false) => { const lines = text.split("\n"); return lines.some((line, i) => moneyPrinted(line, amount) && !(totalPrinted && EXCL_TAX.test(line)) && !(payment && NOT_PAID.test(line)) && (PAYING_LINE.test(line) || receiptLine(line) || feePremiumLine(line, amount) || YOU_PAY.test(line) || underPremiumHeading(lines, i)) || (!(payment && NOT_PAID.test(line)) && underPremiumColumn(lines, i, amount, payment))); };
   let premium = raw.premium;
   if (premium.amount != null && !pages.some((p) => premiumLine(p.text, premium.amount!))) { premium = { amount: null, currency: null, frequency: null }; dropped.push("a premium that is not printed in this document"); }
   if (premium.frequency && frequencyContradicted(fullText, premium.frequency)) premium = { ...premium, frequency: null };
@@ -1064,10 +1135,10 @@ export function factCheckExtraction(raw: PolicyExtraction, pages: Page[], opts: 
 }
 
 const FREQUENCIES: [string, RegExp][] = [
-  ["annual", /\b(?:annual(?:ly)?|yearly|per\s+annum|a\s+year|p\.a\.|every\s+year|12\s+months)\b/i],
+  ["annual", /(?<!\b(?:half|semi|bi)[-\s]?|\btwice\s)\b(?:annual(?:ly)?|yearly|per\s+annum|a\s+year|p\.a\.|every\s+year|12\s+months)\b/i],
   ["monthly", /\b(?:monthly|per\s+month|a\s+month|every\s+month)\b/i],
-  ["quarterly", /\b(?:quarterly|per\s+quarter|every\s+3\s+months)\b/i],
-  ["half", /\b(?:half[-\s]?yearly|semi[-\s]?annual(?:ly)?|every\s+6\s+months)\b/i],
+  ["quarterly", /\b(?:quarterly|per\s+quarter|every\s+(?:3|three)\s+months)\b/i],
+  ["half", /\b(?:half[-\s]?yearly|(?:semi|bi)[-\s]?annual(?:ly)?|twice\s+(?:a|per|each|every)\s+year|every\s+(?:6|six)\s+months)\b/i],
   ["single", /\b(?:single\s+premium|one[-\s]?time|lump\s+sum\s+premium)\b/i],
 ];
 // A takaful plan's premium is its "contribution" (TE2 on PR 1057: "Monthly contribution: RM210.00" was dropped).
@@ -1075,7 +1146,8 @@ const FREQUENCIES: [string, RegExp][] = [
 // membership fee: ₱18,500.00" was dropped). Never a bare "fee": a doctor's, surgeon's or admin fee is not the premium. The
 // figure follows the label directly, and a line about what the plan pays back or limits never counts ("Gym membership fees:
 // reimbursed up to ₱5,000", "Membership fee waived …; plan limit ₱200,000"; TE2 on PR 1074).
-const FEE_PREMIUM = /\b(?:membership|subscription|annual\s+(?:membership|plan|subscription))\s+(?:fees?|dues)\b|\b(?:annual|membership|monthly)\s+dues\b/i;
+// A health plan's "Subscription: £45.00 per month" and "Monthly subscription £45.00" are its premium too.
+const FEE_PREMIUM = /\b(?:membership|subscription|annual\s+(?:membership|plan|subscription))\s+(?:fees?|dues)\b|\b(?:annual|yearly|monthly|quarterly|your|total)\s+subscription\b|^\W*subscription(?=\s*[:=\t]|\s{2})|\b(?:annual|membership|monthly)\s+dues\b/i;
 const FEE_FIGURE = new RegExp("(?:" + FEE_PREMIUM.source + String.raw`)\s*(?:\([^)\d]{0,20}\)\s*)?[:=–-]?\s*(?:[A-Z]{1,3}\s?)?[^\w\s]{0,2}\s?\d`, "i");
 const FEE_BENEFIT = /\bup\s+to\b|reimburs|\blimits?\b|\bwaived?\b|\bcovered\b|\bbenefits?\b|\bper\s+visit\b|\bmaximum\b|\brefund/i;
 // The label and the first figure after it, with its currency: only that figure is the fee ("Annual membership fee: ₱18,500.00;
@@ -1118,6 +1190,43 @@ const NOT_A_PREMIUM_RECEIPT = /\b(?:claims?|refund(?:ed)?|payouts?|reimburs\w*|b
 const NOT_PAID = /\b(?:unpaid|not\s+(?:been\s+)?paid|returned|dishono(?:u)?red|bounced|reversed|rejected|declined)\b/i;
 // "payment"/"paid" as words: "repayment" (a policy loan repaid) and "unpaid" never make a line about paying a premium.
 const PAYING_LINE = /premium|contribution|payable|(?<![a-z])payments?|(?<![a-z])(?:pre)?paid(?![a-z])|total|amount\s+due|giro|instal|deducted\s+from\s+(?:your\s+|the\s+employee'?s?\s+)?(?:salary|pay|payroll|wages)|(?:salary|payroll|wage)\s+deductions?|보험료|납입|保険料|保费|保費|pr[êé]mio(?!\s+(?:por|de)\s+sobreviv)|premio(?!\s+(?:por|de)\s+sobreviv)|\bprimas?(?:\s+(?:mensual|anual|neta|total|semestral|trimestral|[úu]nica|a\s+pagar)\b|\s*:)|mensalidade|cotisation|(?:y[ıi]ll[ıi]k|ayl[ıi]k|toplam|net|br[üu]t|[öo]denecek|pe[şs]in|taksit)\s+prim(?:i|ler[ıi]?)?\b(?!\s+(?:iade|muafiyet|indirim))|\bprim(?:i|ler[ıi]?)?\s*(?::|tutar[ıi]|bedel[ıi])|sk[łl]adk|ph[íi]\s+b[ảa]o\s+hi[ểe]m|t[ổo]ng\s+ph[íi]|ph[íi]\s+thanh\s+to[áa]n|s[ốo]\s+ti[ềe]n\s+thanh\s+to[áa]n|ασφ[άα]λιστρ|страхов(?:ая|ой|ую)\s+преми|страховой\s+взнос|(?<!leistungs)pr[äa]mie(?!n?(?:befreiung|r[üu]ckerstattung|frei))|(?<!eigen)beitrag(?!s?befreiung|s?r[üu]ckerstattung|sfrei)/i;
+/** "You pay S$100 a month": what the household pays for the cover, by the month or year. The whole sentence, so a deductible, a
+ * loan or a rent ("You pay S$3,500 a year before we pay anything") never counts (TE2). */
+const YOU_PAY = /^\W*you(?:\s+will|['\u2019]ll)?\s+pay(?:\s+us)?\s+(?:[A-Z]{1,3}\s?)?[^\w\s]?\s?\d[\d,.]*\s+(?:(?:a|per|each|every)\s+(?:month|year|quarter|week)|monthly|yearly|annually)(?:\s+for\s+(?:this|your|the)\s+(?:(?:insurance\s+)?(?:cover|policy|plan)|insurance))?[\s.]*$/i;
+/** The figure stands under a column headed as the premium ("Premium | Frequency" over "S$100.00 | Monthly"): the heading in
+ * the same place of the nearest row above with as many cells and no figure. */
+const PREMIUM_COLUMN = /^(?:(?:your|total|annual|yearly|monthly|quarterly|half-?yearly|modal|gross|net|basic|regular|single|instal?lment|policy|current)\s+){0,3}(?:premiums?|contributions?)(?:\s+(?:payable|due|amount))?(?:\s*\([^)]*\))?$/i;
+const tableCells = (line: string) => line.split(/\t+| {2,}|\s*\|\s*/).map((c) => c.trim()).filter(Boolean);
+const figureOf = (cell: string) => (/\d/.test(cell) ? cell.replace(/[^\d.]/g, "").replace(/\.0+$/, "") : "");
+/** The heading row of the premium column a line's table stands under, and which cell it is; null when there is none. */
+function premiumColumn(lines: readonly string[], at: number): { head: number; column: number; heading: string } | null {
+  const cells = tableCells(lines[at] ?? "");
+  if (cells.length < 2) return null;
+  for (let k = at - 1; k >= 0 && k >= at - 30; k--) {
+    const above = tableCells(lines[k]);
+    if (above.length !== cells.length) return null;
+    if (above.some((c) => /\d/.test(c.replace(/\([^)]*\)/g, "")))) continue;
+    const column = above.findIndex((c, i) => PREMIUM_COLUMN.test(c) && !/^total\s+(?:premiums|contributions)\b/i.test(c) && /\d/.test(cells[i]));
+    return column < 0 ? null : { head: k, column, heading: above[column] };
+  }
+  return null;
+}
+/** Rates by age or a projection by year: what others pay, or this policy may cost later. */
+const RATE_COLUMN = /^(?:(?:attained|entry|current)\s+)?age(?:\s+(?:band|group|range|(?:at\s+)?(?:next|last)\s+birthday).*)?$|^(?:(?:end\s+of\s+)?policy\s+)?year$/i;
+function underPremiumColumn(lines: readonly string[], at: number, amount: number, payment: boolean): boolean {
+  const found = premiumColumn(lines, at), cells = tableCells(lines[at] ?? "");
+  if (!found || !(moneyPrinted(cells[found.column], amount) || moneyPrinted(`${found.heading} ${cells[found.column]}`, amount))) return false;
+  // The row's own label says it is something else ("Cash value | S$4,000.00" in a table headed "Item | Premium").
+  if (cells.some((c, i) => i !== found.column && !/\d/.test(c) && /\b(?:cash\s+value|surrender|sum\s+(?:insured|assured)|refund\w*|excess|deductible|discount|rebate|waive\w*|claims?|payout|riders?|add-?\s?ons?|optional)\b/i.test(c))) return false;
+  if (/^(?:riders?|add-?\s?ons?|optional\b.*)$/i.test(tableCells(lines[found.head])[0])) return false;
+  if (payment) return !/\b(?:overdue|outstanding|due|waived|pending|missed|failed|cancell?ed)\b/i.test(lines[at]);
+  const figures = new Set<string>();
+  for (let k = found.head + 1; k < lines.length; k++) { const row = tableCells(lines[k]); if (row.length !== cells.length) break; const f = figureOf(row[found.column]); if (f) figures.add(f); }
+  // Several different premiums, one a benefit, a rider or an age: which is the policy's is not said, except by the row called
+  // the total or the one that gives a frequency (Critic: "Hospital | S$80" beside "Death | S$120" is not the premium).
+  if (figures.size > 1) return !RATE_COLUMN.test(tableCells(lines[found.head])[0]) && cells.some((c, i) => i !== found.column && (/^(?:grand\s+)?total\b/i.test(c) || FREQUENCIES.some(([, re]) => re.test(c))));
+  return true;
+}
 /** A line of a premium table whose heading alone says "premium" ("Premium table (annual):" then "Basic plan BasicCare: SGD
  * 310"; TE2 #954). The heading is within the three lines above, prints no figure, ends with a colon or is short (eight words
  * at most), and is not about a waiver, a rate or a benefit ("Premium Waiver Benefit", "Premium rates"); every line between
@@ -1158,9 +1267,11 @@ export function underPremiumHeading(lines: readonly string[], at: number): boole
 /** A payment frequency the document contradicts: its premium lines print a frequency, and never this one. */
 export function frequencyContradicted(fullText: string, frequency: string) {
   const f = frequency.toLowerCase();
-  const mine = FREQUENCIES.find(([k]) => f.includes(k) || (k === "annual" && /year/.test(f)) || (k === "half" && /semi/.test(f)));
+  const mine = /half|semi/.test(f) ? FREQUENCIES.find(([k]) => k === "half") : FREQUENCIES.find(([k]) => f.includes(k) || (k === "annual" && /year/.test(f)));
   if (!mine) return false;
-  const premiumLines = fullText.split("\n").filter((line) => /premium|contribution|instal|payable|payment|giro/i.test(line) || feePremiumLine(line)).join("\n");
+  const lines = fullText.split("\n");
+  // "S$100.00 | Monthly" under "Premium | Frequency" prints the premium's frequency too (Critic).
+  const premiumLines = lines.filter((line, i) => /premium|contribution|instal|payable|payment|giro/i.test(line) || feePremiumLine(line) || YOU_PAY.test(line) || !!premiumColumn(lines, i)).join("\n");
   const printed = FREQUENCIES.filter(([, re]) => re.test(premiumLines)).map(([k]) => k);
   return printed.length > 0 && !printed.includes(mine[0]);
 }
