@@ -36,8 +36,11 @@ async function main() {
     const card = (rows: never[], cover = "Disability Income") => incomePeriod({ cover, sumInsured: 3000, currency: "SGD", source: src }, rows);
     for (const [name, rows, cover, want] of [["the row's period", [row({})], "Disability Income", "a month"], ["a daily row", [row({}, { unit: "per_day", period: null })], "Hospital Cash", "a day"], ["no row", [], "Disability Income", null], ["another amount", [row({}, { amount: 2500 })], "Disability Income", null], ["another currency", [row({}, { currency: "USD" })], "Disability Income", null],
       ["another page", [row({ source: { ...src, page: 2 } })], "Disability Income", null], ["another document", [row({ source: { ...src, documentId: "e" } })], "Disability Income", null], ["a limit", [row({}, { unit: "up_to" })], "Disability Income", null], ["the most it pays", [row({}, { most: true })], "Disability Income", null], ["two periods", [row({}), row({}, { period: "year" })], "Disability Income", null],
+      ["another line of that amount", [row({ source: { ...src, excerpt: "Rehabilitation: S$3,000 a year" } }, { period: "year" })], "Disability Income", null], ["for each child", [row({ qualifier: "child" })], "Disability Income", null], ["per person", [row({ perUnit: "person" })], "Disability Income", null],
       ["one row with no period", [row({}), row({}, { unit: "lump_sum", period: null })], "Disability Income", null], ["a cover paid as one sum", [row({})], "Death", null]] as [string, never[], string, string | null][])
       await test(`the card's period, ${name}: ${want ?? "none"}`, () => assert.equal(card(rows, cover), want));
+    for (const excerpt of ["Declared monthly salary: S$3,000", "Lump sum on permanent disability: S$3,000", "Sum insured S$3,000 in monthly instalments", "Income benefit S$3,000, rehabilitation S$3,000 a year"])
+      await test(`the card's period, not from "${excerpt}"`, () => assert.equal(incomePeriod({ cover: "Disability Income", sumInsured: 3000, currency: "SGD", source: { ...src, excerpt } }, [row({ source: { ...src, excerpt } }, { period: "week" })]), null));
   }
 
   await test("a premium's column does not take the sum off Home and Coverage", () => {

@@ -1,4 +1,4 @@
-import { PERIODIC_CATEGORIES, linePeriodWords, printedLinePeriod } from "@/lib/coverage/line-period";
+import { PERIODIC_CATEGORIES, linePaysOver, linePeriodWords, printedLinePeriod } from "@/lib/coverage/line-period";
 import { normalizeCoverageCategory } from "@/lib/insurance";
 import { periodWords, shortFigure, splitRowDetail, type SummaryRow } from "@/lib/benefit-table/headline";
 
@@ -75,15 +75,18 @@ const PAID_CARE = /\b(?:daily|weekly|monthly)\s+(?:\p{L}[\p{L}-]*\s+){0,3}(?:ben
 const isPaidCare = (cover: string, line: string) => normalizeCoverageCategory(cover) === "Long-term Care" && PAID_CARE.test(line);
 /** The period the cover's own line prints beside its sum ("Annuity income: S$850.00 per month for life"), as words, or null.
  * Only for an income: any other cover is one sum, and a period on its line is how often the premium is paid (Critic on #1498). */
-export function incomePeriod(cover: { cover: string; sumInsured: number | null; currency?: string | null; source: { excerpt?: string } & Partial<Source> }, rows: readonly RowLike[] = []): string | null {
+export function incomePeriod(cover: { cover: string; sumInsured: number | null; currency?: string | null; source: { excerpt?: string } & Partial<Source> }, rows: readonly (RowLike & { source: { excerpt?: string } })[] = []): string | null {
   return ownLinePeriod(cover) ?? rowPeriod(cover, rows);
 }
-/** An income's own row, on the same page, that prints the very figure of the card with a period ("Monthly benefit: S$3,000
- * while you cannot work"): the card says it too, never a bare "S$3,000" (TE2 round 171). Every row of that figure must agree. */
-function rowPeriod(cover: { cover: string; sumInsured: number | null; currency?: string | null; source: Partial<Source> }, rows: readonly RowLike[]): string | null {
+/** The row read from the very line the card's figure was ("Monthly benefit: S$3,000 while you cannot work"), with a period:
+ * the card says it too, never a bare "S$3,000" (TE2 round 171). Another line's period is never lent ("Health screening S$200
+ * per year" under hospital cash, Critic on #1525). Every row of that line must agree. */
+function rowPeriod(cover: { cover: string; sumInsured: number | null; currency?: string | null; source: { excerpt?: string } & Partial<Source> }, rows: readonly (RowLike & { source: { excerpt?: string } })[]): string | null {
   if (cover.sumInsured == null || !PERIODIC_CATEGORIES.has(normalizeCoverageCategory(cover.cover))) return null;
+  const line = (s: { excerpt?: string }) => (s.excerpt ?? "").replace(/\s+/g, " ").trim(), own = line(cover.source);
+  if (!own || !linePaysOver(own, cover.sumInsured)) return null;
   const same = rows.flatMap((r) => r.figure.kind === "printed" && r.figure.amount === cover.sumInsured && (r.figure.currency ?? null) === (cover.currency ?? null)
-    && r.source.documentId === cover.source.documentId && r.source.page === cover.source.page ? [r.figure.unit === "up_to" || r.figure.most || r.percent != null || r.coverEnded || r.notInForce ? null : r.figure.period ?? (r.figure.unit === "per_day" ? "day" : null)] : []);
+    && r.source.documentId === cover.source.documentId && r.source.page === cover.source.page && line(r.source) === own ? [r.figure.unit === "up_to" || r.figure.most || r.percent != null || r.qualifier || r.perUnit || r.coverEnded || r.notInForce ? null : r.figure.period ?? (r.figure.unit === "per_day" ? "day" : null)] : []);
   return same.length && same[0] && new Set(same).size === 1 ? periodWords(same[0]) : null;
 }
 function ownLinePeriod(cover: { cover: string; sumInsured: number | null; source: { excerpt?: string } }): string | null {
