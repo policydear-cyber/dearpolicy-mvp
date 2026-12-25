@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { withoutSetPasswordPass } from "@/lib/auth/set-password-pass";
 import { safeInviteNext } from "@/lib/auth/invite-return";
 import { sameSitePath } from "@/lib/auth/same-site-path";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -62,8 +63,8 @@ export async function POST(request: Request) {
   // A DearPolicy staff reviewer who belongs to no household is sent to the
   // reviewer area instead, and never gets a household of their own.
   if (await isReviewerOnlyAccount(data.user.id)) {
-    if (nativeForm) return formRedirect("/reviewer");
-    return NextResponse.json({ ok: true, destination: "/reviewer" });
+    if (nativeForm) return withoutSetPasswordPass(formRedirect("/reviewer"));
+    return withoutSetPasswordPass(NextResponse.json({ ok: true, destination: "/reviewer" }));
   }
   try {
     await ensureDefaultHousehold(data.user.id, `${email.split("@")[0]}'s household`, undefined, {
@@ -87,6 +88,7 @@ export async function POST(request: Request) {
     if (nativeForm) return backToLogin("invite_only");
     return NextResponse.json({ error: SIGNUP_CLOSED_MESSAGE }, { status: 403 });
   }
-  if (nativeForm) return formRedirect(next ?? "/");
-  return NextResponse.json({ ok: true, destination: null });
+  // A password sign-in starts a new session: a set-password pass left by an earlier emailed link does not carry over.
+  if (nativeForm) return withoutSetPasswordPass(formRedirect(next ?? "/"));
+  return withoutSetPasswordPass(NextResponse.json({ ok: true, destination: null }));
 }

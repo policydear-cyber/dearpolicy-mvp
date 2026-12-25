@@ -558,6 +558,70 @@ async function main() {
     }
   });
 
+  scenario("15. a removed member's outstanding invitation ends with the membership; a member who presses Join on a new link is simply let in", async () => {
+    const { acceptInvitation, createInvitation, removeMember, ForbiddenError: Forbidden } = await import("@/lib/household/repo");
+    const address = "came-and-went@example.com";
+    const other = "someone-else@example.com";
+    const rows = async (sql: string, params: unknown[]) => (await db.query<{ n: number }>(sql, params)).rows[0].n;
+    const members = () => rows("SELECT count(*)::int AS n FROM household_members WHERE household_id=$1 AND user_id=$2", [accountA, ownerB]);
+    const pending = (email: string) => rows("SELECT count(*)::int AS n FROM household_invitations WHERE household_id=$1 AND lower(email)=$2 AND accepted_at IS NULL AND revoked_at IS NULL", [accountA, email]);
+    try {
+      const first = await createInvitation(ownerA, accountA, address);
+      assert.equal(await acceptInvitation(first.token, ownerB, address), accountA);
+      // The owner invites the same address again while the person is in the household. The invitation that was used
+      // stays as it was (inviting again ends only outstanding ones), and so does an invitation to anyone else.
+      const kept = await createInvitation(ownerA, accountA, other);
+      const second = await createInvitation(ownerA, accountA, address);
+      assert.equal(await rows("SELECT count(*)::int AS n FROM household_invitations WHERE household_id=$1 AND lower(email)=$2 AND accepted_by=$3 AND revoked_at IS NULL", [accountA, address, ownerB]), 1, "the invitation they joined with is left alone");
+      assert.equal(await pending(other), 1, "another address's invitation is left alone");
+      // Pressing Join on the new link while already in the household: let in, nothing added. This answered 500.
+      assert.equal(await acceptInvitation(second.token, ownerB, address), accountA);
+      assert.equal(await members(), 1, "still one membership");
+      assert.equal((await db.query<{ role: string }>("SELECT role FROM household_members WHERE household_id=$1 AND user_id=$2", [accountA, ownerB])).rows[0].role, "member");
+      await assert.rejects(() => acceptInvitation(second.token, ownerB, address), Forbidden, "that link is used up");
+      // Someone else's link is never accepted by a member just because they are a member.
+      await assert.rejects(() => acceptInvitation(kept.token, ownerB, address), Forbidden);
+      assert.equal(await pending(other), 1);
+
+      // A third invitation is outstanding when the owner removes the person: it ends with the membership, however the
+      // owner typed the address. Another household's invitation to that same address is not this household's to end.
+      const third = await createInvitation(ownerA, accountA, "Came-And-Went@Example.com");
+      const elsewhere = await createInvitation(ownerB, accountB, address);
+      const pendingInB = () => rows("SELECT count(*)::int AS n FROM household_invitations WHERE household_id=$1 AND lower(email)=$2 AND accepted_at IS NULL AND revoked_at IS NULL", [accountB, address]);
+      await removeMember(ownerA, accountA, ownerB);
+      assert.equal(await members(), 0);
+      assert.equal(await pending(address), 0, "no outstanding invitation is left for the removed person");
+      await assert.rejects(() => acceptInvitation(third.token, ownerB, address), Forbidden, "the removed person cannot come back with the old link");
+      assert.equal(await members(), 0);
+      assert.equal(await pending(other), 1, "removing one person ends nobody else's invitation");
+      assert.equal(await pendingInB(), 1, "another household's invitation to the same address stays");
+      assert.ok(elsewhere.token);
+
+      // The owner can still choose to invite them back, and that new link works.
+      const back = await createInvitation(ownerA, accountA, address);
+      assert.equal(await acceptInvitation(back.token, ownerB, address), accountA);
+      // Leaving on their own ends an outstanding invitation the same way.
+      const fifth = await createInvitation(ownerA, accountA, address);
+      await removeMember(ownerB, accountA, ownerB);
+      assert.equal(await members(), 0);
+      assert.equal(await pending(address), 0, "leaving ends the outstanding invitation too");
+      assert.equal(await pendingInB(), 1, "leaving one household ends nothing in another");
+
+      // Two presses of Join at the same moment take turns: one joins, the other is told the link is used; one row.
+      const sixth = await createInvitation(ownerA, accountA, address);
+      const both = await Promise.allSettled([acceptInvitation(sixth.token, ownerB, address), acceptInvitation(sixth.token, ownerB, address)]);
+      assert.equal(both.filter((r) => r.status === "fulfilled").length, 1, "exactly one press joins");
+      const refused = both.find((r) => r.status === "rejected") as PromiseRejectedResult;
+      assert.ok(refused.reason instanceof Forbidden, `the other is a plain refusal, not a database error: ${String(refused.reason)}`);
+      assert.equal(await members(), 1);
+      await assert.rejects(() => acceptInvitation(fifth.token, ownerB, address), Forbidden);
+      assert.equal(await pending(other), 1);
+    } finally {
+      await db.query("DELETE FROM household_members WHERE household_id=$1 AND user_id=$2", [accountA, ownerB]);
+      await db.query("DELETE FROM household_invitations WHERE lower(email) = ANY($1)", [[address, other]]);
+    }
+  });
+
   let failures = 0;
   for (const { name, run } of scenarios) {
     try {

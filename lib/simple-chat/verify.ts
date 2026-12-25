@@ -407,6 +407,12 @@ function saidLabelPrices(label: string, cells: string[], plans: number): boolean
   return (saidMoneyHead(label) && (!tiny || SAID_COST_HEAD.test(saidHead(label)))) || (!year && (!small || plans > 1));
 }
 const SAID_OTHER_CODE = /\((?:[^()\n]*[\s,])?(?:RM|Rp|MYR|USD|JPY|THB|IDR|HKD|AUD|EUR|GBP|CNY|RMB|INR|PHP|VND|KRW|TWD|NZD|CAD|CHF)\)/;
+/** A plan column's cell that says the plan has no such cover. */
+const NO_COVER_CELL = /^(?:not\s+applicable|not\s+covered|not\s+available|n\/?a|nil|none|[-–—])$/i;
+/** A cell that prints an amount with the period it is paid for after it ("500 per week, up to 52 weeks"). */
+const PERIOD_CELL = /^(?:up\s+to\s+)?(\d{1,3}(?:,\d{3})*(?:\.\d{2})?)\s+(?:per|a|each)\s+(?:day|week|month|year)\b/i;
+/** A row label that names money paid by time, never a count of visits or days. */
+const PAID_BY_TIME = /\b(?:income|allowance|cash|pension|annuity)(?:\s+benefit)?(?=\s*$|\s*[(,:-]|\s+(?:while|whilst|during|for|if|when|per|in|on|after)\b)/i;
 function saidCurrencyTable(pageText: string, offset: number): { code: string; plans: number } | null {
   const lines = (pageText ?? "").slice(0, offset).split("\n");
   lines.pop();
@@ -469,7 +475,7 @@ type Base = { found: Found; cover: string; asOf: string | null };
 type Stay = { value: number; text: string; currencyResolved: boolean; stay: number; payable: number; rule: string; working: string; yearly: boolean };
 type Bill = { text: string; currencyResolved: boolean; bill: string; within: boolean };
 type Count = { value: number; text: string; currencyResolved: boolean; count: number; payable: number; most: number | null; unit: string; rule: string };
-type Checked = { s: ModelStatement; found: Found | null; amount: { value: number; text: string; currencyResolved: boolean; illustration: boolean; fromSettings?: boolean } | null; person: string | null; note: string | null; base?: Base | null; conditions?: string[]; stay?: Stay | null; count?: Count | null; bill?: Bill | null; billed?: Billed | null; uncovered?: string | null; whole?: string | null;
+type Checked = { s: ModelStatement; found: Found | null; amount: { value: number; text: string; currencyResolved: boolean; illustration: boolean; fromSettings?: boolean } | null; person: string | null; note: string | null; base?: Base | null; conditions?: string[]; stay?: Stay | null; /** The stay was given in nights, and this daily card could be worked out for a stay given in days. */ nights?: number | null; count?: Count | null; bill?: Bill | null; billed?: Billed | null; uncovered?: string | null; whole?: string | null;
   /** A point about one file, or one person's files, stated from the library's record (libraryFact, libraryList). */
   libraryDoc?: number; libraryPerson?: string;
   /** The library's count of files (libraryCount). */
@@ -1888,9 +1894,19 @@ function plainAmount(st: ModelStatement, found: Found, household: Household): Am
     const rows = pageText.slice(rowLine(pageText, found.offset).start).split("\n").slice(0, found.excerpt.split("\n").length).join("\n");
     // A row prices its figure only when it prints one, or one under each plan column: "Physiotherapy	80	12" under "Limit
     // Per Visit / Max visits" holds a count beside the limit, and no cell of it is read as money (R72-1).
+    // A plan column may print that the plan has no such cover ("Not applicable", "Nil", "-"): the row still holds one cell
+    // under each plan. A benefit paid by time ("Weekly income", "Hospital cash", "Daily allowance") may print its figure
+    // with the period after it ("500 per week, up to 52 weeks"): the figure before the period is the amount, and what
+    // follows it (a count of weeks) never is. A words-only cell between the label and the figure ("Hospital cash	Days	90
+    // per year") is a label of its own: the row is not a label and its values, and nothing on it is read this way.
     const cells = table ? rows.split("\n").flatMap((line) => {
-      const own = [...line.matchAll(/\t[ ]*(\d{1,3}(?:,\d{3})*(?:\.\d{2})?)[ ]*(?=\t|$)/g)].map((m) => Number(m[1].replace(/,/g, "")));
-      return own.length === 1 || (columns > 1 && own.length === columns) ? own : [];
+      const [label, ...parts] = line.split("\t").map((c) => c.trim());
+      const none = parts.filter((c) => NO_COVER_CELL.test(c)).length;
+      const own = parts.flatMap((c) => (/^\d{1,3}(?:,\d{3})*(?:\.\d{2})?$/.test(c) ? [Number(c.replace(/,/g, ""))] : []));
+      const timed = !own.length && PAID_BY_TIME.test(label ?? "") && parts.every((c) => !c || NO_COVER_CELL.test(c) || /\d/.test(c)) ? parts.flatMap((c) => { const m = PERIOD_CELL.exec(c); return m ? [Number(m[1].replace(/,/g, ""))] : []; }) : [];
+      const priced = own.length ? own : timed;
+      const figured = parts.filter((c) => /\d/.test(c)).length;
+      return (priced.length === 1 && (own.length === 1 || figured === 1)) || (columns > 1 && priced.length + none === columns && priced.length === figured) ? priced : [];
     }) : [];
     const inQuote = (v: number) => numbersIn(found.excerpt).some((n) => sameValue(n, v));
     // Under a currency said in words, the row itself must price its figure: one figure on the row, or one under each plan
@@ -1902,7 +1918,8 @@ function plainAmount(st: ModelStatement, found: Found, household: Household): Am
       const years = values.length > 1 && values.every((v, i) => Number.isInteger(v) && v >= 1900 && v <= 2100 && (i === 0 || v === values[i - 1] + 1));
       // A label that names a time or a count ("Cover ends	2,049", "Expiry age	65") holds no money either.
       const counted = line.includes("\t") && !saidLabelPrices(line.split("\t")[0].trim(), line.split("\t").slice(1), said.plans);
-      return !years && !counted && (figures <= 1 || (said.plans > 1 && figures === said.plans));
+      const none = line.includes("\t") ? line.split("\t").slice(1).filter((c) => NO_COVER_CELL.test(c.trim())).length : 0;
+      return !years && !counted && (figures <= 1 || (said.plans > 1 && figures + none === said.plans));
     });
     // A document that prints no currency anywhere (a schedule of plain figures, no sign, code or currency field on any page):
     // a printed amount is still the document's amount, shown as printed with its currency said to be not stated, never
@@ -1926,13 +1943,18 @@ function plainAmount(st: ModelStatement, found: Found, household: Household): Am
     // "Term" and "plan" in a cover's own name ("Term Life", "Long Term Care", "Harbour Flexi Plan", "Hospital Plan B") are
     // not what its figure counts; they count only as a cell of their own ("Premium Term", "Policy Term (Years)", "Plan",
     // "Plan No."), whatever money word is beside it (follow-up to #460: such covers' sums were dropped from the chat).
-    const counted = label.replace(/\bper\s+(?:policy\s+)?(?:year|visit|annum)\b/gi, " ").replace(/\b(?:term|plans?)\b/gi, " ");
     // The figure's own label: the nearest cell before it on its page row, a status cell ("In Force") aside. Only that cell
     // can make the figure a term or a plan number: "Plan Type:  Harbour Flexi Plan  Sum Assured:  100,000.00" is a sum (Critic #463).
     const printedFigure = at?.[1] ?? at?.[0] ?? "";
     const figureAt = new RegExp(String.raw`(?<![\d.,])${printedFigure.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\d.,]*\d)`);
     const rowText = rows.split("\n").find((l) => !!printedFigure && figureAt.test(l)) ?? "";
     const ownCell = rowText.slice(0, rowText.search(figureAt)).split(/\t| {2,}|:|\|/).map((c) => c.trim()).filter((c) => c && !STATUS_CELL.test(c)).at(-1) ?? "";
+    // A figure printed with its period ("500 per week, up to 52 weeks") is read by its row's own label alone: the cell
+    // before it under another plan column holds that plan's count of weeks, which says nothing of this figure. "Per day",
+    // "per week" and "per month" in a label say what the sum is paid for, as "per year" does ("Hospital cash per day").
+    const figureCell = rowText.includes("\t") ? rowText.split("\t").slice(1).find((c) => figureAt.test(c)) : undefined;
+    const ownLabel = figureCell && PERIOD_CELL.test(figureCell.trim()) ? rowText.split("\t")[0] : label;
+    const counted = ownLabel.replace(/\bper\s+(?:policy\s+)?(?:year|visit|annum|day|night|week|month|stay)\b/gi, " ").replace(/\b(?:term|plans?)\b/gi, " ");
     if (TERM_OR_PLAN_CELL.test(ownCell) || (TERM_OR_PLAN_BEFORE.test(label) && /^\d{1,4}(?:\.0+)?$/.test(at?.[1] ?? at?.[0] ?? ""))) return { ok: false, why: "the figure's row names a count or a rate, not money" };
     if (/\b(?:units?|rates?|age|ages|years?|points?|factors?|percent(?:age)?|days?|months?|weeks?|times|ratio|count|number|no\.?|plans?|co-?insurance|sessions?|visits?|claims|stays?|admissions?|nights?|period|term|survival|waiting)\b/i.test(counted) && !/\b(?:premium|instalment|benefit|sum|amount|fee|cost|charge|payable|assured|insured|co-?payment|deductible|excess)\b/i.test(counted)) return { ok: false, why: "the figure's row names a count or a rate, not money" };
     // With no currency anywhere, nothing else says the figure is money: a row that names a count, a rate, an age or a term
@@ -2062,6 +2084,17 @@ export function stayDaysSaid(asked: string[]): number | null {
   }
   return null;
 }
+/** A message with its nights written as days ("4 nights in hospital" as "4 days in hospital"), for reading a stay's length. */
+const nightsAsDays = (q: string) => q.replace(/\bnight(s?)\b/gi, (_m, s: string) => `day${s}`);
+/** The length of stay the household's latest message gives in nights and not in days ("in hospital for 4 nights", "a
+ * 4-night stay"), or null. A night is not a day: a benefit paid by the day is never worked out from nights
+ * (chat loop probe, 24 Dec), so the household is asked for the days instead (NIGHTS_QUESTION). */
+export function stayNightsSaid(asked: string[]): number | null {
+  const q = asked[0] ?? "";
+  if (!/\bnights?\b/i.test(q) || stayDaysSaid([q]) != null) return null;
+  return stayDaysSaid([nightsAsDays(q)]);
+}
+export const NIGHTS_QUESTION = "How many days was the stay, as the hospital counts them? This benefit is paid by the day, and you gave nights.";
 function stayDaysWritten(asked: string[], days: number): boolean {
   const n = String.raw`(\d{1,3}|${Object.keys(NUMBER_WORDS).join("|")})`;
   const res = stayPatterns(n);
@@ -3851,7 +3884,12 @@ export function verifyAnswer(household: Household, model: ModelAnswer, written: 
           continue;
         }
       }
-      checked.push({ s: st, found: at, amount: r.amount, person, note: null, base: r.base ?? null, whole, stay: !r.amount.illustration && (st.perDay || !model.statements.some((x) => x.perDay)) ? stayPays(st, at, household, r.amount, written) : null, count: st.perDay || st.ofBill ? null : countPays(at, household, r.amount, written, st.conditions, st.rowConditions), bill: st.ofBill && !r.amount.illustration ? billAgainst(st, at, household, r.amount, written) : null });
+      const stay = !r.amount.illustration && (st.perDay || !model.statements.some((x) => x.perDay)) ? stayPays(st, at, household, r.amount, written) : null;
+      // Nights given for a benefit paid by the day: nothing is worked out, and only when the same stay given in days would
+      // be (its row prints every term a stay needs) is the household asked for the days.
+      const nightsGiven = !stay && !r.amount.illustration ? stayNightsSaid(written) : null;
+      const nights = nightsGiven && stayPays({ ...st, perDay: { stayDays: nightsGiven } }, at, household, r.amount, [nightsAsDays(written[0]), ...written.slice(1)]) ? nightsGiven : null;
+      checked.push({ s: st, found: at, amount: r.amount, person, note: null, base: r.base ?? null, whole, stay, nights, count: st.perDay || st.ofBill ? null : countPays(at, household, r.amount, written, st.conditions, st.rowConditions), bill: st.ofBill && !r.amount.illustration ? billAgainst(st, at, household, r.amount, written) : null });
     } else if (st.kind === "fact") {
       // A point that also says something about cover, pay, claims or terms ("… under the Shield policy, with a 30-day
       // waiting period") keeps its own words (Critic #936 LOW): a condition is never folded into a list.
@@ -4155,7 +4193,11 @@ export function verifyAnswer(household: Household, model: ModelAnswer, written: 
   // One question back at most: the first one the model asks; any further question is left out.
   const asked = model.question ? sentences(model.question).filter(asks) : [];
   report.questionsLeftOut.push(...asked.slice(1));
-  const question = asked.length ? withoutMoney(asked[0], report.sentencesLeftOut, read) : "";
+  // The days of a stay given in nights are the one fact that changes the amount: that question is asked, and the model's
+  // own is left out (one question back at most).
+  const askDays = checked.some((c) => c.nights);
+  if (askDays) report.questionsLeftOut.push(...asked.slice(0, 1));
+  const question = askDays ? NIGHTS_QUESTION : asked.length ? withoutMoney(asked[0], report.sentencesLeftOut, read) : "";
   // Only the question that is shown counts: a model question with no "?" is not shown, so its tell-me step stays
   // (Critic #933 MED).
   const qWords = new Set(askWords(question));

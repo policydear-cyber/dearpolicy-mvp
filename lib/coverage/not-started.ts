@@ -68,7 +68,13 @@ export function datedStarts(docs: StartDocument[], others: StartDocument[], toda
   for (const d of docs) {
     const key = numberKey(d.policy_number);
     const startedSibling = !!key && others.some((o) => o.id !== d.id && numberKey(o.policy_number) === key && ((dayOf(o.effective_date) ?? -Infinity) <= today));
-    out.set(d.id, DATING_ROLES.has(d.document_role ?? "") && !startedSibling ? d.effective_date : null);
+    // An endorsement dated after today, beside the started schedule or certificate of the same policy: a cover found only
+    // on the endorsement is what it adds from that date ("adds a Critical Illness Rider with effect from 01/01/2027":
+    // TE2 round 148 saw it "Covered" a week early). The policy's own covers stay tied to the started schedule too, so
+    // they stay "Covered"; with no such schedule on file the endorsement may restate cover in force, and says nothing.
+    const amendsStarted = d.document_role === "endorsement" && !!key && (dayOf(d.effective_date) ?? -Infinity) > today
+      && others.some((o) => o.id !== d.id && numberKey(o.policy_number) === key && DATING_ROLES.has(o.document_role ?? "") && (dayOf(o.effective_date) ?? Infinity) <= today);
+    out.set(d.id, amendsStarted || (DATING_ROLES.has(d.document_role ?? "") && !startedSibling) ? d.effective_date : null);
   }
   return out;
 }

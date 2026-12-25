@@ -74,3 +74,18 @@ test("only the two emailed-link routes issue the pass, and only on their own red
   assert.match(lib, /if \(!leadsToSetPassword\(destination\)\) return response;/);
   assert.match(lib, /httpOnly: true,/);
 });
+
+test("the pass ends with its sign-in: sign-out and a password sign-in both remove it", async () => {
+  const { withoutSetPasswordPass, SET_PASSWORD_PASS_COOKIE: name } = await import("../../lib/auth/set-password-pass");
+  const { NextResponse } = await import("next/server");
+  const cleared = withoutSetPasswordPass(NextResponse.json({ ok: true })).headers.get("set-cookie") ?? "";
+  assert.match(cleared, new RegExp(`^${name}=;`));
+  assert.match(cleared, /Expires=Thu, 01 Jan 1970/);
+  const signout = readFileSync("app/api/auth/signout/route.ts", "utf8");
+  assert.match(signout, /return withoutSetPasswordPass\(NextResponse\.json\(\{ ok: true \}\)\);/);
+  const signin = readFileSync("app/api/auth/signin/route.ts", "utf8");
+  // Every successful answer of the sign-in route goes through it (two JSON answers, two form redirects).
+  assert.equal((signin.match(/return withoutSetPasswordPass\(/g) ?? []).length, 4);
+  assert.doesNotMatch(signin, /return NextResponse\.json\(\{ ok: true/);
+  assert.doesNotMatch(signin, /return formRedirect\("\/reviewer"\)|return formRedirect\(next \?\? "\/"\)/);
+});

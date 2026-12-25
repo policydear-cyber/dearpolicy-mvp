@@ -18,6 +18,7 @@ import { isPolicyQuarantineHeld, isPolicyScanRejected, policyQuarantineLabel } f
 import { customerError } from "@/components/customer-text";
 import { READING_LIMIT_RESETS, coverReadingPending, failedDocumentAdvice, notReadPagesAdvice, readInPartAdvice, unreadablePagesAdvice } from "@/lib/documents/failure-advice";
 import { UPLOAD_ACCEPT, acceptedUpload } from "@/lib/documents/upload-accept";
+import { otherKindByName } from "@/lib/documents/other-kind";
 import { MAX_UPLOAD_BYTES, MAX_UPLOAD_LABEL, UploadError, uploadPolicyDocument } from "@/components/upload-document";
 import { OwnerOnlyNote, useCanManageHousehold } from "@/components/household-role";
 import { UpgradeLink, UpgradePrompt, usePlanStatus } from "@/components/plan-status";
@@ -169,7 +170,10 @@ const WRONG_KIND = "That file type can't be read. Use a PDF, Word (.docx), scan 
 /** An iPhone photo (HEIC/HEIF) is a photo, so "use a photo" would read oddly: say how to get one that can be read. */
 const HEIC_PHOTO = "iPhone photos in HEIC format can't be read yet. Share or export the photo as a JPEG, or take a screenshot of it, and upload that.";
 function kindRefusal(files: { name: string; type: string }[]): string {
-  return files.some((f) => /\.hei[cf]$/i.test(f.name) || /^image\/hei[cf]/i.test(f.type)) ? HEIC_PHOTO : WRONG_KIND;
+  if (files.some((f) => /\.hei[cf]$/i.test(f.name) || /^image\/hei[cf]/i.test(f.type))) return HEIC_PHOTO;
+  // A spreadsheet, slides, an older Word file, rich text or a saved web page is told what it is and how to get it in.
+  for (const f of files) { const named = otherKindByName(f); if (named) return named; }
+  return WRONG_KIND;
 }
 /** The same limits the upload itself enforces (components/upload-document.ts), said before the file is shown as chosen. */
 function sizeRefusal(f: File): string | null {
