@@ -652,7 +652,14 @@ const OTHER_TITLES: Partial<Record<NonNullable<PolicyExtraction["documentRole"]>
   claim_form: /\bclaims?\s+(?:notification\s+)?form\b|\bnotification\s+of\s+(?:a\s+)?claim\b/i,
   // ("Confirmation of Cover" is the schedule: swapHeadingSays below.)
   certificate: new RegExp(String.raw`\bcover\s+note\b|\b(?:evidence|proof|statement|confirmation(?!\s+of\s+cover)|letter)\s+of\s+(?:[\p{L}-]+\s+){0,2}?(?:insurance|cover(?:age)?|takaful|membership)\b|\b(?:insurance|cover(?:age)?|membership)\s+confirmation\b|\b(?:member|membership)\s+(?:id\s+)?card\b`, "iu"),
+  renewal_statement: /\brenewal\s+(?:reminder|offer|letter|terms|details|information|summary)\b|\b(?:policy|insurance|cover|membership|your)\s+renewal$|\brenewal\s+of\s+(?:your\s+)?(?:[\p{L}-]+\s+){0,2}(?:policy|insurance|cover|membership|plan)\b|\btime\s+to\s+renew\b/iu,
+  premium_receipt: /\bpayment\s+(?:confirmation|received|acknowledge?ment)\b|\b(?:confirmation|acknowledge?ment|proof)\s+of\s+(?:(?:your|premium|contribution)\s+)?payment\b/i,
+  annual_statement: /\b(?:policy\s+)?anniversary\s+statement\b|\bpolicy\s+value\s+statement\b|\b(?:(?:annual|yearly|reversionary)\s+)?bonus\s+(?:statement|notice)\b|\b(?:annual|yearly)\s+policy\s+(?:review|summary|update)\b/i,
+  endorsement: /\bpolicy\s+(?:alteration|variation|change|update)s?\b|\b(?:notice|confirmation|notification)\s+of\s+(?:(?:your|policy)\s+)?(?:change|alteration|variation)s?\b|\bchanges?\s+to\s+your\s+(?:[\p{L}-]+\s+){0,2}(?:policy|insurance|cover|plan)\b|\bpolicy\s+addendum\b|^addendum$/iu,
 };
+/** Titles of a payment or change paper that is none in force: not taken yet, turned down, given back, or a claim's money. */
+const NOT_THAT_PAPER = /\b(?:claims?|payouts?|refund\w*|revers(?:al|ed)|fail\w*|unsuccessful|reject\w*|declin\w*|cancel\w*|non[-\s]?renewal|not|loans?|withdrawals?|hospital\s+bill|medical\s+bill|quotations?|quote|requests?|forms?|applications?|proposed|proposals?|pending|samples?|specimens?|guide|how\s+to)\b/i;
+const TITLE_KEEPS = new Set(["premium_receipt", "renewal_statement", "annual_statement", "endorsement"]);
 /** The short lines among the first six that can be the paper's title: a name, not a sentence and not a field with a value. */
 const titleLinesOf = (pages: Page[]) => linesWithoutContents(pages).slice(0, 6).map((l) => l.trim())
   .filter((l) => l && l.split(/\s+/).length <= 9 && !SENTENCE_WORDS.test(l) && !/[.;!?]$|:\s*\S/.test(l));
@@ -733,7 +740,13 @@ export function plausibleRole(role: PolicyExtraction["documentRole"], rawText: s
   const otherKinds = [...titled].filter((r) => r !== role && !(r === "personal_schedule" && role === "policy_wording" && !/\bschedule\b/i.test(titleLinesOf(docPages).join("\n"))));
   // A personal kind never from a quotation, a request, a sample or a cancelled paper (the title's words; a cover note may well
   // say how to claim or cancel further down).
-  if (!otherKinds.length && titleLinesOf(docPages).some((l) => OTHER_TITLES[role]?.test(l))
+  if (!otherKinds.length && TITLE_KEEPS.has(role)) {
+    // A payment, renewal, statement or change paper: its own title, about a premium or a policy's number, and nothing in the
+    // title that says it is not that ("Claim Payment Confirmation", "Payment Received: Refund", "Policy Change Request").
+    const title = titleLinesOf(docPages);
+    if (title.some((l) => OTHER_TITLES[role]!.test(l)) && !title.some((l) => NOT_THAT_PAPER.test(l)) && coverNumbered && !SAYS_QUOTE.test(fullText) && !/\b(?:specimen|sample)\b/i.test(fullText)
+      && (role !== "premium_receipt" || /\b(?:premiums?|contributions?|subscriptions?)\b/i.test(fullText))) return role;
+  } else if (!otherKinds.length && titleLinesOf(docPages).some((l) => OTHER_TITLES[role]?.test(l))
     && !(PERSONAL_ROLES.has(role) && (titleLinesOf(docPages).some((l) => SWAP_NEVER.test(l) || SWAP_NEVER_HEADING.test(l)) || SAYS_QUOTE.test(fullText) || /\b(?:specimen|sample)\b/i.test(fullText)))) return role;
   if (titled.size) return titled.has(role) ? role : null;
   let text = fullText;
