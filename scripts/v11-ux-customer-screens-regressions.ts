@@ -480,7 +480,7 @@ test("a household with no people is asked to add them before choosing a file, ne
   const page = read("app/policies/page.tsx");
   assert.match(page, /loaded && familyKnown && !family\.length \? <div className="upload-form" data-testid="upload-needs-family">/);
   // A failed family fetch is not an empty family: the prompt shows only when the list was read (TE #416).
-  assert.match(page, /fetch\("\/api\/family", \{ cache: "no-store" \}\)\.then\(async \(r\) => r\.ok \? r\.json\(\) : null\)\.catch\(\(\) => null\)/);
+  assert.match(page, /send\("\/api\/family", \{ cache: "no-store" \}\)\.then\(async \(r\) => r\.ok \? r\.json\(\) : null\)/);
   assert.match(page, /if \(Array\.isArray\(f\?\.family\)\) \{ setFamily\(f\.family\); setFamilyKnown\(true\); \}/);
   assert.equal((page.match(/setFamilyKnown\(/g) ?? []).length, 1, "nothing else says the list is known");
   // The empty Library under the prompt points to no upload "above" (TE #416).
