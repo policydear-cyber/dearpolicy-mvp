@@ -34,7 +34,9 @@ const PAY_BY = String.raw`(?:please\s+|you\s+must\s+|you\s+need\s+to\s+)?(?:pay|
 const ENDS_UNPAID = [String.raw`${NOT_PAID},?\s+(?:then\s+)?${POLICY_ENDS}`, String.raw`${POLICY_ENDS},?\s+${NOT_PAID}`, String.raw`${POLICY_ENDS}\s+(?:because|as)\s+(?:the|your)\s+(?:premium|payment)\s+(?:was|is|has)\s+(?:not\s+(?:been\s+)?(?:paid|received)|unpaid|overdue)`,
   String.raw`${PAY_BY}(?:,|\.)?\s+(?:or(?:\s+else)?|otherwise),?\s+${POLICY_ENDS}`].map((s) => new RegExp(`^${s}[.!]?$`, "iu"));
 /** The page says, as a fact, that the money came: "We received it on 05/12/2026.", "We have since taken it from your card." */
-const CAME_IN = /\b(?:we|you)\s+(?:have\s+)?(?:now\s+|since\s+|already\s+)*(?:received|paid|taken|collected|got)\b(?!\s+(?:no|nothing)\b)|\b(?:premium|payment)s?\b[^.;]{0,30}?\b(?:reached\s+us|came\s+in|cleared|arrived|went\s+through)\b/iu;
+const CAME_IN = /\b(?:we|you)\s+(?:have\s+)?(?:now\s+|since\s+|already\s+)*(?:received|paid|taken|collected|got)\b(?!\s+(?:no|nothing)\b)|\b(?:premium|payment)s?\b[^.;]{0,30}?\b(?<!\b(?:not|never|n[’']t)\s+(?:yet\s+)?)(?:reached\s+us|came\s+in|cleared|arrived|went\s+through)\b/iu;
+/** The letter itself is taken back. */
+const WRONG_LETTER = /\b(?:sent|issued)\s+(?:to\s+you\s+)?(?:in\s+error|by\s+mistake)\b|\b(?:disregard|ignore)\s+(?:this|our)\b/iu;
 /** The date a sentence of that shape gives: the end's own, else the one day to pay by. */
 function endsUnpaidOn(sentence: string): string | null {
   const m = ENDS_UNPAID.map((re) => re.exec(sentence)).find(Boolean);
@@ -71,7 +73,7 @@ export function lapseWarningOf(pages: { page: number; text: string }[]): LapseWa
   if (heading.some((l) => PART.test(l))) return null;
   const sentences = pages.flatMap((p) => p.text.replace(/\n(?=[ \t]*[a-z])/g, " ").split(/\n|(?<=[.!?])\s+/)).map((x) => x.replace(/\s+/g, " ").trim()).filter(Boolean);
   const dated: LapseWarning[] = [];
-  const cameIn = sentences.some((s) => CAME_IN.test(s) && !CONDITION.test(s)), about = (s: string) => !PART.test(s) && !OTHER_SUBJECT.test(s) && !/\b\p{Lu}[\p{L}-]*['’]s?\s+(?:premium|payment|contribution)/u.test(s);
+  const cameIn = sentences.some((s) => (CAME_IN.test(s) || WRONG_LETTER.test(s)) && !CONDITION.test(s)), about = (s: string) => !PART.test(s) && !OTHER_SUBJECT.test(s) && !/\b\p{Lu}[\p{L}-]*['’]s?\s+(?:premium|payment|contribution)/u.test(s);
   sentences.forEach((sentence, i) => {
     // "Please pay by 31/12/2026. Otherwise, your policy will lapse." is one statement.
     const before = [sentences[i - 1] ?? "", sentences[i - 2] ?? ""], joined = /^otherwise\b/i.test(sentence) ? `${before[0]} ${sentence}` : sentence, ends = cameIn ? null : endsUnpaidOn(joined);
@@ -150,7 +152,7 @@ export async function noticesAbout(accountId: string, familyMemberId: string, ro
  * on a date not yet passed. A warning whose policy has a premium paid on or after 92 days before that date (the grace
  * period it is about) is settled and left out. */
 export async function lapseWarningsFor(accountId: string, familyMemberId: string, today: number): Promise<LapseWarningDoc[]> {
-  const found = (await noticesAbout(accountId, familyMemberId, ["other", "insurer_letter"], "laps|grace|unpaid|overdue|outstanding|receive|not[[:space:]]+(been[[:space:]]+)?paid")).flatMap(({ pages, day: _day, ...doc }) => {
+  const found = (await noticesAbout(accountId, familyMemberId, ["other", "insurer_letter"], "laps|grace|unpaid|overdue|outstanding|(not|n.t|yet to)[[:space:]]+([a-z]+[[:space:]]+){0,2}receive|not[[:space:]]+(been[[:space:]]+)?paid")).flatMap(({ pages, day: _day, ...doc }) => {
     const w = lapseWarningOf(pages);
     const day = w ? dayOf(w.lapsesOn) : null;
     return w && day != null && day >= today ? [{ ...doc, ...w }] : [];
