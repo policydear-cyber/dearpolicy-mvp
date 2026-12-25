@@ -71,7 +71,7 @@ const PREMIUM_COLUMN = /\d[\s|]*\b(?:weekly|monthly|yearly|annual(?:ly)?)\b[\s|]
 const INCOME_LINE = /\b(?:income|annuity|pension)\b/iu;
 // Long-term care that is paid over and over says so in words ("Monthly care benefit: S$600", "S$600 per month"). A lone
 // "Monthly" column beside its sum is how often the premium is paid.
-const PAID_CARE = /\b(?:daily|weekly|monthly)\s+(?:\p{L}[\p{L}-]*\s+){0,3}(?:benefit|payouts?|payments?|cash)\b(?!\s+premium)|\b(?:per|an?|each|every)\s+(?:day|week|month)\b/iu;
+const PAID_CARE = /\b(?:daily|weekly|monthly)\s+(?:\p{L}[\p{L}-]*\s+){0,3}(?:benefit|payouts?|cash)\b(?!\s+premium)|\b(?:per|an?|each|every)\s+(?:day|week|month)\b/iu;
 const isPaidCare = (cover: string, line: string) => normalizeCoverageCategory(cover) === "Long-term Care" && PAID_CARE.test(line);
 /** The period the cover's own line prints beside its sum ("Annuity income: S$850.00 per month for life"), as words, or null.
  * Only for an income: any other cover is one sum, and a period on its line is how often the premium is paid (Critic on #1498). */
@@ -79,7 +79,7 @@ export function incomePeriod(cover: { cover: string; sumInsured: number | null; 
   const line = cover.source.excerpt ?? "";
   if (cover.sumInsured == null || !(PERIODIC_CATEGORIES.has(normalizeCoverageCategory(cover.cover)) || INCOME_LINE.test(line) || isPaidCare(cover.cover, line))) return null;
   if (!PERIODIC_CATEGORIES.has(normalizeCoverageCategory(cover.cover)) && PREMIUM_COLUMN.test(line)) return null;
-  return linePeriodWords(printedLinePeriod(line, cover.sumInsured, true)) || null;
+  return linePeriodWords(printedLinePeriod(line, cover.sumInsured, !isPaidCare(cover.cover, line))) || null;
 }
 
 /** A card with several rows whose sum insured was read from the very line one of its rows prints as a limit ("Hospital and
