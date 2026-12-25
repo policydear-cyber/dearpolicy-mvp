@@ -364,6 +364,8 @@ jobs:
         run: npm run policies:paid-once-test
       - name: One person's cover ends while the policy goes on for others
         run: npm run policies:person-end-dates-test
+      - name: The age a policy prints for a person's cover to stop is said on Life stages
+        run: npm run policies:age-limit-test
       - name: A takaful certificate is a personal certificate
         run: npm run documents:takaful-labels-test
       - name: A personal document that fails one personal kind keeps the other when its wording supports it

@@ -193,6 +193,8 @@ function PolicyCard({ p }: { p: LifePolicy }) {
       {p.matures && <div><dt>Matures</dt><dd>{p.matures.onText}{p.matures.age ? ` (age ${p.matures.age})` : ""}</dd></div>}
     </dl>
     {p.personEnd && <p data-testid="life-person-end">{personEndLine(p.personEnd, p.endsOn)}</p>}
+    {/* Where this person's cover stops by age, in the document's own words (TE2 round 156 #5). */}
+    {p.ageLimit && <p data-testid="life-age-limit">Also printed: &ldquo;{p.ageLimit}&rdquo;</p>}
     {!!p.values.length && <details className="life-values"><summary>Values the documents print ({p.values.length})</summary><div className="life-table-wrap"><table className="life-table values">
       <thead><tr><th scope="col">At</th><th scope="col">What</th><th scope="col">Amount</th><th scope="col">Source</th></tr></thead>
       <tbody>{p.values.map((v, i) => <tr key={i}><th scope="row">{atWords(v)}</th><td data-label="What">{v.benefit}</td>
