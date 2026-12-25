@@ -114,10 +114,10 @@ function Body({ data }: { data: Payload }) {
         <h2 id="life-stages-title">At each stage</h2>
         <div className="life-table-wrap"><table className="life-table">
           {/* A Premiums column with no premium end printed in any stage only repeats "None" (TE2 round 48 #7). */}
-          <thead><tr><th scope="col">Stage</th><th scope="col">Still running, as printed</th>{anyPaying && <th scope="col">Premiums</th>}<th scope="col">What changes</th></tr></thead>
+          <thead><tr><th scope="col">Stage</th><th scope="col">Printed to end later</th>{anyPaying && <th scope="col">Premiums</th>}<th scope="col">What changes</th></tr></thead>
           <tbody>{stages.map((s, i) => <tr key={s.from.on}>
             <th scope="row">{stageLabel(s, i)}</th>
-            <td data-label="Still running, as printed">{s.inPlace.length ? s.inPlace.join(", ") : "None"}{s.renewedNoEnd.length ? <small>Renewed; new end date not printed: {s.renewedNoEnd.join(", ")}</small> : null}</td>
+            <td data-label="Printed to end later">{s.inPlace.length ? s.inPlace.join(", ") : "None"}{s.renewedNoEnd.length ? <small>Renewed; new end date not printed: {s.renewedNoEnd.join(", ")}</small> : null}</td>
             {anyPaying && <td data-label="Premiums">{s.paying.length ? `Premiums run past this point, as printed: ${s.paying.join(", ")}` : "None with an end date printed after this point"}</td>}
             <td data-label="What changes">{s.events.length ? <ul>{s.events.map((e, j) => <li key={j}>{e.policy}: {e.kind === "premiums_end" ? "premiums stop" : e.kind === "matures" ? "matures" : "cover ends, as printed"}</li>)}</ul> : "No change printed"}</td>
           </tr>)}</tbody>
