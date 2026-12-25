@@ -350,6 +350,11 @@ for (const visit of ["I went to A&E while Kofi was asleep.", "Kofi was busy at w
 for (const visit of ["I went to A&E on my own to pick up Kofi, who had stitches.", "I went to A&E alone; Kofi was already there.", "I went to A&E alone for my son's cough.", "I went to A&E by myself for my son's cough.", "I went to A&E myself for my son's cough.", "I went to A&E myself to fetch Kofi.", "I went to A&E myself; Kofi was already there."]) test(`never the asker's: ${visit} I paid $800.`, () => limitOnly(ask([`${visit} I paid $800.`], "800")));
 for (const visit of ["I went to A&E alone.", "I went to A&E on my own with chest pain, Kofi drove.", "I went to A&E by myself.", "I took Kofi to school, then went to A&E myself."]) test(`the asker's: ${visit} I paid $800.`, () => billed(ask([`${visit} I paid $800.`], "800"), "$800", "above"));
 
+for (const visit of ["I took Kofi to A&E myself.", "I brought my son to A&E myself.", "I sent Kofi to A&E myself.", "My son fell and I drove to A&E myself."]) test(`the son's, though the asker went: ${visit} I paid $800.`, () => { limitOnly(ask([`${visit} I paid $800.`], "800")); billed(ask([`${visit} I paid $800.`], "800", "ae", "Kofi Osei"), "$800", "above"); });
+for (const visit of ["I took Kofi to school, then went to A&E myself.", "I dropped Kofi off and drove myself to A&E.", "Kofi had school so I went to A&E myself.", "I scalded myself making soup for Kofi."]) test(`the asker's: ${visit} I paid $800.`, () => { billed(ask([`${visit} I paid $800.`], "800"), "$800", "above"); limitOnly(ask([`${visit} I paid $800.`], "800", "ae", "Kofi Osei")); });
+
+test("he had dengue, and the asker went: not the asker's", () => limitOnly(ask(["My son had dengue and I went to A&E myself. I paid $800."], "800")));
+
 for (const f of failures) console.error(`FAIL ${f}`);
 console.log(`bill-given: ${passed} passed, ${failures.length} failed`);
 if (failures.length) process.exit(1);

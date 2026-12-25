@@ -3130,7 +3130,7 @@ function patientIn(text: string, who: string, own: boolean): boolean {
 }
 /** Whether a message says the one writing it was the patient: hurt, ill or taken to care ("I hurt my back", "I had chest pain",
  * "my own fever", "Leo drove me to A&E"). `other` is a pattern for anyone else: "I felt terrible, Leo was ill" is not it. */
-const SELF_HURT = /\bI\s+(?:(?:just|also|then|only)\s+)?(?:fell|slipped|tripped|twisted|hurt|cut|burn(?:t|ed)|broke|sprained|fractured|fainted|(?:was|felt)\s+(?:sick|ill|unwell)(?!\s+(?:about|with\s+worry))|was\s+(?:warded|admitted|hurt|injured))\b|\b(?:drove|took|brought|rushed|sent)\s+me\b|\bwith\s+me\s+to\b|\bone\s+who\s+went\b/i;
+const SELF_HURT = /\bI\s+(?:scalded|injured|hit|bruised|poisoned|stabbed|grazed)\s+myself\b|\bI\s+(?:(?:just|also|then|only)\s+)?(?:fell|slipped|tripped|twisted|hurt|cut|burn(?:t|ed)|broke|sprained|fractured|fainted|(?:was|felt)\s+(?:sick|ill|unwell)(?!\s+(?:about|with\s+worry))|was\s+(?:warded|admitted|hurt|injured))\b|\b(?:drove|took|brought|rushed|sent)\s+me\b|\bwith\s+me\s+to\b|\bone\s+who\s+went\b/i;
 const ILLNESS_SAID = /\b(?:sick(?!\s+(?:about|with\s+worry))|ill|unwell|injur\w*|fever|temperature|flu|cough\w*|rash|asthma|attack|seizure|allerg\w*|pain|infection|vomit\w*|diarrh\w*|warded|admitted|accident|surgery|operation|stitches)\b/i;
 /** Being at A&E or a hospital, which a parent is with a child: it says who the patient was only where nobody else is. */
 const SELF_AT_CARE = /\bI\s+(?:(?:just|also|then|only)\s+)?(?:went\s+to|was\s+(?:at|in))\s+(?:the\s+)?(?:A\s*&\s*E|hospital|emergency|doctor|clinic|dentist)/i;
@@ -3167,9 +3167,11 @@ function namesSomeone(text: string, other: string): boolean {
 function selfPatient(text: string, other: string): boolean {
   const named = new RegExp(String.raw`\b${other}\b`, "i");
   const told = toldParts(text);
-  // "I took Leo to school, then went to A&E myself"; not "I went to A&E myself for my son's cough".
+  // "I took Leo to school, then went to A&E myself"; not "I went to A&E myself for my son's cough"
+  // or "I took Leo to A&E myself".
   const myself = text.search(/(?<!\bby\s)\bmyself\b/i);
-  if (myself >= 0 && !namesSomeone(text.slice(myself), other)) return true;
+  if (myself >= 0 && !namesSomeone(text.slice(myself), other) && !patientIn(text, other, true)
+    && !told.some((said) => new RegExp(String.raw`\b${other}\s+(?:fell|slipped|tripped|had|got|has|felt|hurt|cut|broke|burnt)\b`, "i").test(said))) return true;
   if (/\bcalled\s+(?:an|the)\s+ambulance\s+for\s+me\b(?!,?\s+but\b)/i.test(text) || told.some((said) => MY_COMPLAINT.test(said))) return true;
   if (told.some((said) => SELF_HURT.test(said) || /(?<!\bon\s)\bmy\s+own\b/i.test(said) && CARE_SAID.test(said))) return true;
   if (told.some((said) => {
