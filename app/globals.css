@@ -447,7 +447,7 @@ a.mini-button { display: inline-flex; align-items: center; text-decoration: none
 .profile-fields[hidden] { display: none; }
 /* A long sign-in email (or any unbroken value) wraps inside its cell instead of widening the grid past a phone's width
    (new-household score, 15 Dec: Family overflowed to 422px at 390px). */
-.profile-fields > .field { min-width: 0; }
+.profile-fields > .field { min-width: 0; align-content: start; }
 .profile-fields > .field > span { overflow-wrap: anywhere; }
 /* A box never runs over the one beside it, whatever its own natural width (a date box has a wide one). */
 .profile-fields > .field > input, .profile-fields > .field > select { width: 100%; min-width: 0; }
