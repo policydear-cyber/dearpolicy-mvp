@@ -148,7 +148,7 @@ export function lifeStages(input: { dates: PolicyDate[]; covers: LifeCover[]; va
       ...(p.personEnd ? { personEnd: p.personEnd } : {}),
       ...(limitOf(p, end) ? { ageLimit: limitOf(p, end)! } : {}),
       premiumsEnd: premiumDay != null ? at(premiumDay) : null, premiumTerm: premiumDay == null && terms.length === 1 ? terms[0] : null, ...(premiumDay == null && !terms.length && !p.severalPolicies && once(p.documentIds) ? { paidOnce: true as const } : {}),
-      ...(premiumDay == null && !p.severalPolicies && p.documentIds.some((id) => input.paidUp?.has(id)) ? { paidUp: true as const } : p.premiumsForLife ? { premiumsForLife: true as const } : {}),
+      ...(premiumDay == null && !p.severalPolicies && p.documentIds.some((id) => input.paidUp?.has(id)) ? { paidUp: true as const } : p.premiumsForLife && premiumDay == null && !terms.length ? { premiumsForLife: true as const } : {}),
       // Else its last printed date, when the page prints it as the maturity date (TE2 round 98 #2: no "Matures" row).
       matures: maturityDay != null ? at(maturityDay) : p.maturesOnEnd && end != null && p.state !== "renewed" ? at(end) : null, values };
   });

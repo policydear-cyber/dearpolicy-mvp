@@ -28,15 +28,22 @@ const LISTED = "\u0002";
  * 28/02/2027." (TE2 round 164 #3: said nowhere, and the right is lost once the day passes). A review of the policy, a price or
  * the insurer's own review is not this. */
 const REVIEW = String.raw`(?:appeal(?:s|ing)?|(?:review|re-?consider|re-?assess|re-?examine|look\s+(?:again\s+)?at)(?:ation|ment|ing)?\b[^.]*\b(?:decision|claim|outcome|result|assessment)|(?:review|reconsideration|reassessment))`;
-const MAY_ASK = new RegExp(String.raw`\byou\s+(?:may|can|could|must|should|need\s+to|have\s+(?:the|a)\s+right\s+to|are\s+entitled\s+to|have\s+until\s+.*\bto)\s+(?!not\b)(?:\w+\s+){0,2}(?:ask|request|apply|write|contact|appeal|lodge|submit|file|send|make|tell|let|seek)\b|^(?:to\s+appeal|(?:any|an|your|all)\s+(?:appeals?|requests?\s+for\s+(?:an?\s+)?(?:review|reconsideration|reassessment))\s+(?:must|should|has\s+to|have\s+to|needs?\s+to)\b)|\b(?:please|kindly)\s+(?:write|contact|appeal|submit|send|tell|let|ask|request|lodge)\b`, "i");
+const MAY_ASK = new RegExp(String.raw`\byou\s+(?:may|can|could|must|should|need\s+to|have\s+(?:the|a)\s+right\s+to|are\s+entitled\s+to|have\s+until\s+.*\bto)\s+(?!not\b)(?:\w+\s+){0,2}(?:ask|request|apply|write|contact|appeal|lodge|submit|file|send|make|tell|let|seek)\b|^(?:to\s+appeal|if\s+you\s+(?:wish|want|would\s+like)\s+to\s+appeal,\s+we\s+must\s+receive|(?:the\s+)?(?:deadline|last\s+(?:day|date))\s+(?:to|for)\s+(?:an?\s+|your\s+)?appeal(?:s|ing)?\b|(?:(?:any|an|your|all)\s+)?(?:appeals?|requests?\s+for\s+(?:an?\s+)?(?:review|reconsideration|reassessment))\s+(?:must|should|has\s+to|have\s+to|needs?\s+to)\b)|\b(?:please|kindly)\s+(?:write|contact|appeal|submit|send|tell|let|ask|request|lodge)\b`, "i");
 const REVIEW_OF = new RegExp(String.raw`\b${REVIEW}\b`, "i");
 const A_DECISION = /\b(?:appeals?|decision|claim|outcome|result|assessment)\b/i;
-const NOT_A_REVIEW = /\b(?:premiums?|cannot|can\s?not|may\s+not|no\s+longer|not\s+(?:be\s+)?(?:able|entitled)|survey|feedback|example|e\.g\.|sample|specimen|(?:policy|plan|cover(?:age)?|portfolio|needs|financial|annual|free)\s+review|charity|donat\w*|any\s+claims|claims\s+(?:for|made))\b/i;
+const NOT_A_REVIEW = /\b(?:premiums?|cannot|can\s?not|may\s+not|no\s+longer|not\s+(?:be\s+)?(?:able|entitled)|survey|feedback|example|e\.g\.|sample|specimen|(?:policy|plan|cover(?:age)?|portfolio|needs|financial|annual|free)\s+review|(?:medical|health|dental|salary)\s+review|court\w*|charity|donat\w*|any\s+claims|claims\s+(?:for|made))\b/i;
+/** It is a right to have a decision looked at again, not papers asked for so that the insurer can review the claim ("Please
+ * send us the medical report so we can review your claim"), nor something to ask a doctor or an employer. */
+const A_RIGHT = /\b(?:appeal\w*|you\s+(?:may|can|could|have\s+(?:the|a)\s+right|have\s+until|are\s+entitled)|(?:if|should)\s+you|(?:request|ask\s+for|apply\s+for|lodge|seek)\s+(?:an?\s+)?(?:\w+\s+)?(?:review|reconsideration|reassessment))\b/i;
+const OF_ANOTHER = /\b(?:ask|tell|contact|write\s+to|let)\s+(?:your|the|a)\s+(?:\w+\s+)?(?:employer|doctor|clinic|hospital|agent|adviser|advisor|broker|bank)\b/i;
+/** The day is not the household's to act by: the decision's own, the treatment's, or the insurer's answer. */
+const NOT_ITS_DAY = new RegExp(String.raw`\b(?:decisions?|claims?|outcomes?|results?|assessments?|letters?)\s+(?:(?:that\s+)?(?:was|were|is|are)\s+)?(?:made|issued|taken|given|dated|sent|signed)\s+(?:to\s+you\s+|by\s+us\s+)?(?:by|before|on\s+or\s+before)\b|\b(?:we|you)\s*(?:['\u2019]ll|\s+will|\s+shall|\s+aim\s+to|\s+expect\s+to)\s+(?!lose\b|need\b|have\s+to\b)|\bwill\s+be\s+(?:\w+\s+)?(?:decided|answered|sent|reviewed|considered|completed|issued|given|made)\b`, "i");
 const REVIEW_UNTIL = new RegExp(String.raw`\byou\s+have\s+until\s+(?:the\s+)?${PRINTED_DATE}\s+to\b`, "i");
+const REVIEW_DAY = new RegExp(String.raw`^(?:the\s+)?(?:deadline|last\s+(?:day|date))\s+(?:to|for)\s+(?:an?\s+|your\s+)?appeal(?:s|ing)?\b[^:]*(?::|\s+is)\s*${PRINTED_DATE}`, "i");
 /** "You may ask us to review this decision. Your request must reach us by 28/02/2027.": the day is in the next sentence. */
-const THE_REQUEST = /^(?:please|kindly|your|the|this|any|such|you)\b.*\b(?:requests?|appeals?|letter|form|writ(?:e|ing))\b/i;
+const THE_REQUEST = /^(?:to\s+do\s+so,?\s+)?(?:(?:your|the|this|any|such)\s+(?:(?:written|completed|signed|enclosed|review|appeal)\s+)*(?:requests?|appeals?|letter|form)\b.*\b(?:must|should|has\s+to|have\s+to|needs?\s+to)\s+(?:reach|arrive|be\s+(?:sent|received|submitted|made|lodged|returned))\b|(?:please\s+|kindly\s+|you\s+(?:must|should|need\s+to|have\s+to|can|may)\s+)(?:\w+\s+){0,2}(?:write|request|appeal|lodge|(?:send|submit|make|put)\b.*\b(?:requests?|appeals?|letter|writing))\b)|^to\s+do\s+so,?\s+(?:please\s+)?(?:write|send|contact|lodge|submit)\b/i;
 /** A later letter about the review itself: it was asked for, or decided. */
-const REVIEWED = /\b(?:appeal|reconsider\w*|(?:request\s+for|asked\s+(?:us\s+)?(?:for|to))\s+(?:an?\s+)?review|re-?assess\w*|(?:have\s+)?(?:now\s+)?reviewed\s+(?:our|the|this|your))\b/i;
+const REVIEWED = /\b(?:received|considered|completed|concluded|finished|following|further\s+to|regarding|about|thank\s+you\s+for|outcome\s+of|result\s+of)\b(?!.*\bif\b)[^.]{0,30}\b(?:appeal|reconsideration|reassessment|request\s+(?:for\s+(?:an?\s+)?review|(?:that\s+we|(?:for\s+)?(?:us\s+)?to)\s+(?:review|reconsider|reassess))|review\s+of\s+(?:our|the|this|your)\s+(?:claim\s+)?decision)\b|\b(?:reviewed|reconsidered|reassessed)\s+(?:our|the|this)\s+(?:\w+\s+){0,2}decision\b|\breconsidered\s+your\s+claim\b|\b(?:you\s+)?asked\s+(?:us\s+)?(?:for|to)\s+(?:an?\s+)?(?:review|reconsider)\b|\b(?:your|the)\s+appeal\s+(?:has\s+(?:now\s+)?been|was|is)\s+(?:\w+\s+)?(?:received|successful|unsuccessful|accepted|allowed|upheld|dismissed|declined|rejected|closed|withdrawn)\b/i;
 
 /** What is asked for is a paper or details, not a payment. */
 const PAPER = /\b(?:certificates?|documents?|papers|forms?|reports?|receipts?|bills|invoices?|bank\s+(?:account\s+)?details|cop(?:y|ies)|proof|evidence|statements?|questionnaires?|summar(?:y|ies)|vouchers?|information|records|passport)\b/i;
@@ -92,15 +99,22 @@ const sentencesOf = (pages: { text: string }[]) => pages.flatMap((p) => withList
   .map((x) => x.replace(/\s+/g, " ").trim()).filter(Boolean);
 
 /** The sentence, or it and the next, that gives the household the right to ask for a review, with its day. Pure. */
-function reviewRight(said: string[], i: number): { sentence: string; dates: RegExpExecArray[] } | null {
-  const one = said[i], right = (s: string) => MAY_ASK.test(s) && REVIEW_OF.test(s) && A_DECISION.test(s) && !NOT_A_REVIEW.test(s);
+function reviewRight(said: string[], i: number): { sentence: string; dates: RegExpExecArray[]; two?: true } | null {
+  const one = said[i], right = (s: string) => MAY_ASK.test(s) && REVIEW_OF.test(s) && A_DECISION.test(s) && A_RIGHT.test(s) && !NOT_A_REVIEW.test(s) && !OF_ANOTHER.test(s);
+  // What is said up to the day: "You may appeal by 28/02/2027 and we will look at it again" is still the household's day.
+  const theirs = (s: string, dates: RegExpExecArray[]) => { const last = dates[dates.length - 1], upTo = s.slice(0, last.index + last[0].length); return !NOT_ITS_DAY.test(upTo) && !DAY_OF_CARE.test(upTo.replace(/\bbe\s+received\b/gi, " ")); };
   if (one.includes(LISTED) || !right(one)) return null;
-  const until = REVIEW_UNTIL.exec(one), own = until ? [until] : [...one.matchAll(BY)] as RegExpExecArray[];
-  if (own.length) return { sentence: one, dates: own };
+  const until = REVIEW_UNTIL.exec(one) ?? REVIEW_DAY.exec(one), own = until ? [until] : [...one.matchAll(BY)] as RegExpExecArray[];
+  if (own.length) return theirs(one, own) ? { sentence: one, dates: own } : null;
   const next = said[i + 1];
-  if (!next || next.includes(LISTED) || !THE_REQUEST.test(next) || NOT_A_REVIEW.test(next)) return null;
+  if (!next || next.includes(LISTED) || !THE_REQUEST.test(next) || NOT_A_REVIEW.test(next) || /\bclaim\s+form\b/i.test(next)) return null;
   const dates = [...next.matchAll(BY)] as RegExpExecArray[];
-  return dates.length ? { sentence: `${one} ${next}`, dates } : null;
+  return dates.length && theirs(next, dates) ? { sentence: `${one} ${next}`, dates, two: true } : null;
+}
+
+/** Whether a later letter is about the review itself: asked for, or decided. Pure. */
+export function letterEndsReview(pages: { text: string }[]): boolean {
+  return sentencesOf(pages).some((s) => REVIEWED.test(s) && !MAY_ASK.test(s));
 }
 
 /** The sentences of a letter that ask for papers by a printed date not yet passed, or say until when a decision may be
@@ -108,9 +122,12 @@ function reviewRight(said: string[], i: number): { sentence: string; dates: RegE
 export function letterAsksOf(pages: { page: number; text: string }[], today: number): LetterAsk[] {
   const out = new Map<string, LetterAsk & { day: number }>();
   const all = sentencesOf(pages);
+  let quoted = -1;
   for (const [i, said] of all.entries()) {
+    if (i === quoted) continue; // already said with the sentence before it
     const review = reviewRight(all, i);
     if (review) {
+      if (review.two) quoted = i + 1;
       const days = review.dates.flatMap((m) => { const day = dayOf(m[1]); return day == null ? [] : [{ day, byText: m[1] }]; });
       if (review.sentence.length <= 260 && days.length === review.dates.length && new Set(days.map((d) => d.day)).size === 1 && days[0].day >= today) out.set(review.sentence.toLowerCase(), { sentence: review.sentence, ...days[0], review: true });
       continue;
@@ -146,7 +163,7 @@ export async function letterAsksFor(accountId: string, familyMemberId: string, t
     const number = normalizedIdentifier(d.policy_number);
     const later = number && d.day != null ? letters.filter((o) => o.id !== d.id && normalizedIdentifier(o.policy_number) === number && maybeSameInsurer(o.insurer, d.insurer) && o.day != null && o.day > d.day!) : [];
     // A later decision on another claim does not end the right to have this one reviewed: only a letter about the review does.
-    const answered = later.some((o) => letterAnswersAsk(o.pages)), reviewed = later.some((o) => sentencesOf(o.pages).some((s) => REVIEWED.test(s) && !MAY_ASK.test(s)));
+    const answered = later.some((o) => letterAnswersAsk(o.pages)), reviewed = later.some((o) => letterEndsReview(o.pages));
     const asks = found.filter((a) => !(a.review ? reviewed : answered));
     const title = lapseWarningTitle(d);
     // The same letter uploaded twice asks once.

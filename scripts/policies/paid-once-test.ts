@@ -40,6 +40,7 @@ assert.match(readFileSync("app/life-stages/page.tsx", "utf8"), /p\.paidUp \? "Pa
 // "Yearly premium ... payable for life" is no "End not printed" (TE2 on #1497).
 assert.equal(old(undefined, { lifeTerm: "Whole life", premiumsForLife: true }).policies[0]!.premiumsForLife, true);
 assert.equal(old(new Set(["a"]), { lifeTerm: "Whole life", premiumsForLife: true }).policies[0]!.premiumsForLife, undefined, "paid up wins");
+assert.equal(old(undefined, { lifeTerm: "Whole life", premiumsForLife: true }, [{ documentId: "a", coverKey: "a1", name: "Life", premiumTerm: "20 years", page: 1 }]).policies[0]!.premiumsForLife, undefined, "a printed premium term is said instead");
 assert.match(readFileSync("app/life-stages/page.tsx", "utf8"), /p\.premiumsForLife \? "Payable for life, as printed"/);
 
 async function database() {
