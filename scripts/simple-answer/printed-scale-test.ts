@@ -52,6 +52,9 @@ const HIDDEN: Case[] = [
   ["the whole schedule's title in thousands, then a title inside it (Critic)", [[DECLARED, "Schedule of benefits (S$'000)", "Benefit\tLimit", "Medical expenses\t800", "Hospital benefits", "Benefit\tLimit", ROW]]],
   ["the same headings under a title", [[DECLARED, "Figures in S$'000", "Benefit\tLimit", "Medical expenses\t800", "Hospital benefits", "Benefit\tLimit", ROW]]],
   ["a note on a page of notes with a small table of its own", [[DECLARED, ...TABLE], ["Notes to the schedule", "Figures in S$'000", "Item\tReference", "Clause\t12"]]],
+  ["colon rows past a blank line (Critic)", [["Figures in S$'000", "", "Medical expenses: S$800", "Surgery: S$5,000"]], "Surgery: S$5,000"],
+  ...["Plan\tLimit", "Event\tLimit", "Name of benefit\tSum insured", "\tLimit"].flatMap((head) => ["Section B", "Hospital benefits", "For your family"].map((title): Case => [`"${title}" inside "${head}" (Critic)`, [[DECLARED, "Figures in S$'000", head, "Medical expenses\t800", title, ROW]]])),
+  ["a column in thousands past a title inside its table (Critic)", [[DECLARED, "Event\tLimit (S$'000)", "Medical expenses\t800", "Overseas treatment", ROW]]],
   ["rows printed with colons", [["Figures in S$'000", "Medical expenses: S$800", "Surgery: S$5,000"]], "Surgery: S$5,000"],
 ];
 const SHOWN: Case[] = [
@@ -63,7 +66,7 @@ const SHOWN: Case[] = [
   ...["Figures in S$'000", "Illustration (S$'000)", "Table 1: Benefits (S$'000)"].flatMap((note) => ["Policy schedule", "Schedule of benefits", "Section B", "Your cover"].map((title): Case => [`"${title}" after "${note}"`, [["Currency: SGD", note, "Year\tCash value", "5\t20", "10\t45", title, "Funeral grant\t3,500", ROW]]])),
   ["a schedule after a column in thousands", [["Currency: SGD", "Year\tCash value (S$'000)", "5\t20", "Policy schedule", "Funeral grant\t3,500", ROW]]],
   ["signed rows after an illustration", [["Illustration (S$'000)", "Year\tCash value", "5\t20", "10\t45", "Policy schedule", "Surgery\tS$5,000"]], "Surgery\tS$5,000"],
-  ["colon rows past a blank line", [["Figures in S$'000", "", "Medical expenses: S$800", "Surgery: S$5,000"]], "Surgery: S$5,000"],
+  ["colon rows past a blank line, the note closing a table", [["Year\tCash value", "5\t20", "Figures in S$'000", "", "Medical expenses: S$800", "Surgery: S$5,000"]], "Surgery: S$5,000"],
   ["claims in thousands", [[DECLARED, "Claims for these benefits can run in thousands of dollars.", ...TABLE]]],
   ["no scale", [[DECLARED, ...TABLE]]],
   ["a rate per thousand", [[DECLARED, "Premium rate per thousand sum insured: 1.20", ...TABLE]]],
@@ -98,6 +101,9 @@ for (const [name, pages, quote = ROW, currency = null] of HIDDEN) {
   test(`left out, also when scaled up: ${name}`, () => assert.deepEqual(amounts(pages, quote, "S$5,000,000", currency), []));
 }
 for (const [name, pages, quote = ROW, currency = null] of SHOWN) test(`shown: ${name}`, () => assert.deepEqual(amounts(pages, quote, "S$5,000", currency).map((x) => x.replace(/^Up to /, "")), ["S$5,000"]));
+
+// Past a blank line, a sum no page prints in thousands stays (Test engineer).
+for (const [row, sum] of [["Death: S$500,000", "S$500,000"], ["Funeral: S$3,500.00", "S$3,500"]]) test(`shown past a blank line: ${row}`, () => assert.deepEqual(amounts([["Figures in S$'000", "", "Medical expenses: S$800", row]], row, sum, null), [sum]));
 
 for (const f of failures) console.error("FAIL", f);
 console.log(`printed scale: ${passed} checks passed${failures.length ? `, ${failures.length} failed` : ""}`);

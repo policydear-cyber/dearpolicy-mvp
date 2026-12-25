@@ -2316,13 +2316,20 @@ function inScale(doc: HouseholdDocument, pageText: string, rowAt: number, row: s
   const isNote = (all: string[], i: number, alone = false) => !all[i].includes("\t") && all[i].length < 160 && ((SCALE_NOTE.test(all[i].trim()) || SCALE_ALONE.test(all[i]) || saysScale(all[i]) || (alone && SCALED_TITLE.test(all[i]) && /\b(?:benefits?|sums?|limits?|schedule|cover)\b/i.test(all[i]) && !/\billustration\b/i.test(all[i]))) && !(i > 0 && !/^\W*(?:all|figures|amounts|sums|limits|benefits|values|unit|notes?|expressed|\()/i.test(all[i]) && runsOn(all[i - 1])));
   const lines = pageText.split("\n"), at = pageText.slice(0, rowAt).split("\n").length - 1;
   // A title over rows of its own ("Policy schedule" under an illustration in thousands) ends the table above it. A part of the
-  // same schedule ("Section B", "Hospital benefits" under "Benefit	Limit") does not.
-  const ends = (line: string, head: string) => TABLE_TITLE.test(line.trim()) && !rowLineOnly(line.trim()) && !(/^(?:benefits?|cover(?:age)?|items?|section|description|type\s+of\s+(?:benefit|cover))\b/i.test(head.trim()) && COVER_SUBHEADING.test(line.trim()));
+  // same schedule ("Section B", "Hospital benefits", "For your family") does not, where the table's own headings give a limit or
+  // a sum insured, whatever its first column is called ("Event	Limit", "Plan	Limit"; Critic).
+  const benefitTable = (head: string) => !/^\W*(?:(?:policy\s+)?year|age|funds?)\b/i.test(head) && (/^(?:benefits?|cover(?:age)?|items?|section|description|type\s+of\s+(?:benefit|cover))\b/i.test(head.trim()) || head.split("\t").slice(1).some((c) => /\b(?:limits?|sums?\s+(?:insured|assured)|maximum|benefits?|cover(?:age)?)\b/i.test(c)));
+  const ends = (line: string, head: string) => TABLE_TITLE.test(line.trim()) && !rowLineOnly(line.trim()) && !(benefitTable(head) && !/\b(?:schedule|summary|illustration|table|certificate)\b/i.test(line));
   // "Surgery: 5,000" straight under a note, or under other lines like it.
   if (cells.length < 2) {
     let i = at - 1;
     while (i >= 0 && LABELLED_FIGURE.test(lines[i].trim()) && !isNote(lines, i)) i--;
-    return scaledName(row.split(":")[0]) || (i >= 0 && isNote(lines, i));
+    // A blank line between the note and its first line changes nothing, unless the note closes a table above it, or the sum is
+    // one no page prints in thousands: "S$500,000", "S$3,500.00" (Test engineer).
+    let note = i;
+    while (note >= 0 && !lines[note].trim()) note--;
+    const before = lines.slice(0, Math.max(note, 0)).filter((l) => l.trim()).at(-1) ?? "";
+    return scaledName(row.split(":")[0]) || (note >= 0 && isNote(lines, note) && (note === i || (!isRow(before) && value < 100000 && !/\.\d{2}\W*$/.test(row))));
   }
   const col = cells.findIndex((c, i) => i > 0 && numbersIn(c).some((n) => sameValue(n, value)));
   const ownHead = lines.slice(0, at).filter(names).at(-1) ?? "";
