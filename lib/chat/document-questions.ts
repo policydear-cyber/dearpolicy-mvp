@@ -131,7 +131,7 @@ type Unusable = "password" | "incomplete" | "unopenable" | "photo" | "limit" | "
  * reasons: a reason it does not know is the generic "failed", never guessed from its words. */
 const FAILED_KIND: Record<FailedDocumentChatAdvice["kind"], Unusable> = {
   password_missing: "password", password_wrong: "password", incomplete: "incomplete", unopenable: "unopenable", photo: "photo",
-  limit: "limit", service: "service", no_text: "scan", reading_failed: "failed", unknown: "failed", too_long: "failed",
+  limit: "limit", service: "service", no_text: "scan", reading_failed: "failed", unknown: "failed", too_long: "failed", attachments: "failed", adobe_form: "failed",
 };
 const failureOf = (d: Doc) => d.failure ?? failedDocumentChatAdvice(null, { hasPages: false });
 function unusableKind(d: Doc): Unusable | null {

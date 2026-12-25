@@ -40,6 +40,12 @@ export const INCOMPLETE_PDF_MESSAGE =
 /** A scan saved as one image file (a multi-page TIFF) with more pages than are read from one such file. */
 export const SCAN_TOO_LONG_MESSAGE =
   "This scan has more pages than DearPolicy reads from one image file, so none of it has been read. Save it as a PDF, or split it into shorter files, and upload that.";
+/** A PDF that only carries other documents inside it (a portfolio): its own page says nothing (lib/documents/pdf-shell.ts). */
+export const ATTACHMENTS_ONLY_MESSAGE =
+  "This PDF only holds other documents attached inside it, which DearPolicy can’t open, so none of its contents are available. Open it in Adobe Acrobat Reader, save each document inside it, and upload those.";
+/** An Adobe form that shows "Please wait..." in every other program. */
+export const ADOBE_FORM_MESSAGE =
+  "This PDF is a form that only Adobe Acrobat Reader can show, so none of its contents are available. Open it in Adobe Acrobat Reader, print it to PDF, and upload the printed copy.";
 export const DOCUMENT_READING_FAILED_MESSAGE =
   "DearPolicy could not finish reading this document, so the insured people, benefits and amounts in it are not available.";
 /** Round 5: the reading SERVICE failed (a provider outage, a timeout), not
@@ -76,6 +82,8 @@ export const USER_ACTIONABLE_PROCESSING_ERRORS: ReadonlySet<string> = new Set([
   UNREADABLE_PHOTO_MESSAGE,
   INCOMPLETE_PDF_MESSAGE,
   SCAN_TOO_LONG_MESSAGE,
+  ATTACHMENTS_ONLY_MESSAGE,
+  ADOBE_FORM_MESSAGE,
   DOCUMENT_READING_FAILED_MESSAGE,
   DOCUMENT_READING_SERVICE_MESSAGE,
   READING_LIMIT_REACHED_MESSAGE,
