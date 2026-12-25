@@ -1,4 +1,4 @@
-/** A joint schedule's benefit that doesn't say whose it is stays on nobody's card, and each card now says so by name, with
+/** A joint schedule's benefit that no person could be told for stays on nobody's card, and each card now says so by name, with
  * the page and no amount (TE2 rounds 175, 177 and 178). Made-up documents; no model, database or network.
  *   npm run benefit-table:also-printed-test */
 import assert from "node:assert/strict";
@@ -28,8 +28,10 @@ function joint(people: string[], product: string, cover: string, sum: [string, n
   return { t, page };
 }
 const JOINT: [string, string[], string, string, [string, number], [string, string, number, string][], string][] = [
-  ["hospital cash of a family plan", ["Ana Reyes", "Chidi Okonkwo", "Leo Okonkwo"], "Willow Family Plan", "Hospitalisation", ["Overall limit", 150000], [["Hospital cash: S$100 a day", "Hospital cash", 100, "per_day"]], "This document also prints Hospital cash, but doesn’t say whose it is. See page 1 of the document."],
-  ["a home policy in two names", ["Ana Reyes", "Chidi Okonkwo"], "Willow Home", "Home contents", ["Contents", 50000], [["Renovations: S$90,000", "Renovations", 90000, "up_to"], ["Valuables: S$1,500", "Valuables", 1500, "up_to"]], "This document also prints Renovations and Valuables, but doesn’t say whose they are. See page 1 of the document."],
+  ["hospital cash of a family plan", ["Ana Reyes", "Chidi Okonkwo", "Leo Okonkwo"], "Willow Family Plan", "Hospitalisation", ["Overall limit", 150000], [["Hospital cash: S$100 a day", "Hospital cash", 100, "per_day"]], "This document also prints Hospital cash. We couldn’t tell who it is for, so it isn’t shown here. See page 1 of the document."],
+  ["a home policy in two names", ["Ana Reyes", "Chidi Okonkwo"], "Willow Home", "Home contents", ["Contents", 50000], [["Renovations: S$90,000", "Renovations", 90000, "up_to"], ["Valuables: S$1,500", "Valuables", 1500, "up_to"]], "This document also prints Renovations and Valuables. We couldn’t tell who they are for, so they aren’t shown here. See page 1 of the document."],
+  // The rows say spouse, each and shared in words not read as a person's: the line must not say the document is silent.
+  ["rows that say whose in their own words", ["Ana Reyes", "Chidi Okonkwo"], "Willow Duo", "Death", ["Death benefit", 50000], [["Spouse accidental death: S$20,000", "Spouse accidental death", 20000, "up_to"], ["Hospital cash: S$100 for each insured person", "Hospital cash", 100, "per_day"], ["Renovations: S$90,000 shared by both", "Renovations", 90000, "up_to"]], "This document also prints Spouse accidental death, Hospital cash and Renovations. We couldn’t tell who they are for, so they aren’t shown here. See page 1 of the document."],
 ];
 for (const [name, people, product, cover, sum, rows, says] of JOINT)
   test(name, () => {
@@ -45,9 +47,12 @@ test("one person's schedule says nothing", () => assert.doesNotMatch(joint(["Ana
 const at = (documentId = "d", page = 1) => ({ documentId, page }), COVER = { coverKey: "k", source: at() };
 const row = (benefit: string, over: Partial<NotTold> = {}): NotTold => ({ benefit, section: null, column: null, coverKey: "k", source: at(), ...over });
 const PURE: [string, NotTold[], { benefit: string; source: { documentId: string; page: number } }[], RegExp | null][] = [
-  ["many are counted", ["A cover", "B cover", "C cover", "D cover", "E cover"].map((b) => row(b)), [], /prints A cover, B cover, C cover and 2 more, but/],
-  ["four are all named", ["A cover", "B cover", "C cover", "D cover"].map((b) => row(b)), [], /prints A cover, B cover, C cover and D cover, but/],
-  ["said once for two columns, on two pages", [row("Dental", { column: "Plan A" }), row("Dental:", { column: "Plan B", source: at("d", 3) })], [], /prints Dental, but doesn’t say whose it is\. See pages 1 and 3 of/],
+  ["many are counted", ["A cover", "B cover", "C cover", "D cover", "E cover"].map((b) => row(b)), [], /prints A cover, B cover, C cover and 2 more\. We/],
+  ["four are all named", ["A cover", "B cover", "C cover", "D cover"].map((b) => row(b)), [], /prints A cover, B cover, C cover and D cover\. We/],
+  ["said once for two columns, on two pages", [row("Dental", { column: "Plan A" }), row("Dental:", { column: "Plan B", source: at("d", 3) })], [], /prints Dental\. We couldn’t tell who it is for, so it isn’t shown here\. See pages 1 and 3 of/],
+  ["three pages are each named", [1, 4, 9].map((n) => row(`Cover ${"ABC"[[1, 4, 9].indexOf(n)]}`, { source: at("d", n) })), [], /See pages 1, 4 and 9 of/],
+  ["an excess", [row("Own damage excess")], [], null],
+  ["a surrender value", [row("Surrender value")], [], null],
   ["another document's row", [row("Dental", { source: at("e") })], [], null],
   ["another cover's row", [row("Dental", { coverKey: "z" })], [], null],
   ["a role column's row has no cover", [row("Dental", { coverKey: undefined })], [], null],
@@ -62,6 +67,8 @@ for (const [name, rows, shown, want] of PURE)
     const got = alsoPrinted(rows, COVER, shown, ["Ana Reyes", "Chidi Okonkwo"]);
     if (want) assert.match(got ?? "", want); else assert.equal(got, null);
   });
+
+test("the line never says what the document leaves out", () => assert.doesNotMatch(alsoPrinted([row("Dental")], COVER, [], []) ?? "x doesn’t say", /doesn’t say|not say/));
 
 if (failures.length) console.error(failures.join("\n\n"));
 console.log(`also printed: ${passed} passed, ${failures.length} failed`);
