@@ -3162,7 +3162,9 @@ function selfPatient(text: string, other: string): boolean {
     const at = said.search(ILLNESS_SAID), name = said.search(named);
     return /\bI\s+(?:(?:just|also|then|only|still)\s+)?(?:had|have|got|caught|felt|was|needed)\b(?!\s+(?:to\b|with\b|worried\b))/i.test(said) && at >= 0 && (name < 0 || name > at) && !/\bbill(?:ed)?\b|\bvisit\b/i.test(said);
   })) return true;
-  return SELF_AT_CARE.test(text) && !patientIn(text, other, true) && !wentTogether(text, other);
+  // "I went to A&E for my son's cough", "with a crying Kofi": no list of complaints ends, so where the same part names someone
+  // else it does not say who the patient was (review of PR 1449).
+  return told.some((said) => SELF_AT_CARE.test(said) && !named.test(said.replace(/\bwithout\b.*/i, ""))) && !patientIn(text, other, true) && !wentTogether(text, other);
 }
 const namePattern = (name: string) => (name.trim().split(/\s+/)[0] ?? "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 type BillSaid = { q: string; value: number; currency: string; raw: string };

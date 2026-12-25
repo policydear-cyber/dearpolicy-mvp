@@ -330,6 +330,9 @@ for (const q of ["I went to A&E for my son's fever. I paid $800.", "I went to A&
 
 test("a complaint said with the figure is the asker's", () => { billed(ask(["I paid $800 at A&E for my ankle."], "800"), "$800", "above"); limitOnly(ask(["I paid $800 at A&E for my ankle."], "800", "ae", "Kofi Osei")); });
 
+for (const visit of ["I went to A&E for my son's cough.", "I went to A&E for my son's rash.", "I went to A&E for my son's broken arm.", "I was at A&E for Kofi's stomach ache.", "I went to A&E for a check on Kofi.", "I went to A&E with a crying Kofi."]) test(`never the parent's: ${visit} I paid $800.`, () => limitOnly(ask([`${visit} I paid $800.`], "800")));
+for (const visit of ["I went to A&E while Kofi was at school.", "I went to A&E without Kofi.", "I went to A&E after Kofi's party."]) test(`still the asker's: ${visit} I paid $800.`, () => { billed(ask([`${visit} I paid $800.`], "800"), "$800", "above"); limitOnly(ask([`${visit} I paid $800.`], "800", "ae", "Kofi Osei")); });
+
 for (const f of failures) console.error(`FAIL ${f}`);
 console.log(`bill-given: ${passed} passed, ${failures.length} failed`);
 if (failures.length) process.exit(1);
