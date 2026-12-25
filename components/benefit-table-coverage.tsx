@@ -40,6 +40,8 @@ type Cover={personId:string;coverKey:string;notInForce?:string|null;product:stri
   bonusStatement?:string;
   /** Who outside the family it pays, in the document's words (lib/policies/paid-to-other.ts). */
   paidTo?:string;
+  /** A loan against this policy, in the insurer's words (lib/policies/policy-loan.ts). */
+  policyLoan?:string;
   source:Source;premiumSource?:Source|null;
   /** Earlier schedules of this very policy (same number, an earlier start): named here, never counted (assemble.ts coversOf). */
   earlierSchedules?:{documentId:string;document:string;page:number;from:string|null;to:string|null;sumInsured?:number|null;currency?:string|null;amended?:boolean}[];
@@ -169,6 +171,7 @@ function CoverCard({cover,rows:allRows,reading,listedWith,shared,sameAs,person,p
     {sumIf&&(sumIf.line||sumIf.long.length)?<div className="cov-reading" data-testid="table-sum-conditions">{sumIf.line?<p>{sumIf.line}</p>:null}{sumIf.long.length?<details className="cov-long" data-testid="table-long-conditions"><summary>{plural(sumIf.long.length,"longer condition")}</summary>{sumIf.long.map((c,i)=><p key={i}>{c}</p>)}</details>:null}</div>:null}
     {charged.map((r,i)=>{const d=splitRowDetail(r),f=shortFigure(r);return <div className="muted cov-reading" data-testid="table-premium-row" key={"pr"+i}><p>{r.benefit}: {premiumLineFigure(r,f.text)} <PageLink source={r.source}/></p>{[d.line,f.note].filter(Boolean).length?<small>{[d.line,f.note].filter(Boolean).join(" · ")}</small>:null}{d.long.length?<details className="cov-long" data-testid="table-long-conditions"><summary>{plural(d.long.length,"longer condition")}</summary>{d.long.map((c,j)=><p key={j}>{c}</p>)}</details>:null}</div>;})}
     {cover.paidTo?<p className="cov-reading" data-testid="table-paid-to">{cover.paidTo}</p>:null}
+    {cover.policyLoan?<p className="cov-reading" data-testid="table-policy-loan">{cover.policyLoan}</p>:null}
     {cover.bonusStatement?<p className="muted cov-reading" data-testid="table-bonus-statement">{cover.bonusStatement}</p>:null}
     {firstYearNote(cover)?<p className="muted cov-reading" data-testid="table-first-year">{firstYearNote(cover)}</p>:null}
     {/* A renewal: the earlier schedule of this policy is on file, replaced by this one, and not counted (round 27). */}

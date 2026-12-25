@@ -9,6 +9,7 @@ import { NextRequest } from "next/server";
 import { BenefitTableCoverage, type BenefitTableData } from "@/components/benefit-table-coverage";
 import { bonusLineOf } from "@/lib/policies/bonus-statement";
 import { paidToOther } from "@/lib/policies/paid-to-other";
+import { policyLoanOf } from "@/lib/policies/policy-loan";
 import { dayOf } from "@/lib/policies/policy-dates";
 
 for (const k of Object.keys(process.env)) if (/API_KEY|ANTHROPIC|OPENAI/i.test(k)) delete process.env[k];
@@ -39,6 +40,12 @@ async function main() {
     assert.deepEqual(page("Policy owner: Example Bakery Pte Ltd"), [{ sentence: "The death benefit is payable to the policy owner", death: true, owner: "Example Bakery Pte Ltd" }]);
     for (const own of ["Policy owner: Omar Aziz", "Policy owner: Noor Aziz", ""]) assert.deepEqual(page(own), [], own);
   });
+
+  const LOAN = "You have a policy loan of S$3,000.00 on this policy.", LESS = "Any payout will be reduced by the loan and the interest.", loan = (text: string) => policyLoanOf([{ text }]);
+  for (const line of [LOAN, "Your policy loan is S$3,000.00 as at 01/12/2026.", "Outstanding policy loan: S$3,000.00", "There is a loan of S$3,000.00 against your policy."])
+    await test(`a loan: ${line}`, () => { assert.deepEqual(loan(`${line}\nInterest of S$120.00 is owed as at 01/12/2026. ${LESS}`), [line, LESS]); assert.deepEqual(loan(line), [line]); });
+  for (const line of ["You can borrow up to S$3,000.00 on this policy.", "You may apply for a policy loan of S$3,000.00.", "Policy loan: S$0.00", LOAN + " It has been repaid.", LOAN + "\nYour policy loan is S$2,000.00.", "You have a home loan of S$3,000.00.", "Maximum policy loan: S$3,000.00"])
+    await test(`no loan owed: ${line}`, () => assert.equal(loan(line), null));
 
   const url = process.env.DATABASE_URL ?? "";
   if (process.env.DEARPOLICY_DISPOSABLE_DB !== "1" || !/@(localhost|127\.0\.0\.1)[:/]|host=\//.test(url)) {
@@ -87,6 +94,13 @@ async function main() {
       const release = { text: HEAD.replace("20/05/2026", "20/06/2026") + "Example Bank has released its assignment of your policy." };
       for (const l of [[assigned, release], [release, assigned]]) assert.doesNotMatch(await coverage(l, two), /Example Bank/);
       assert.doesNotMatch(await coverage([{ ...assigned, number: "ZZ-10-55555" }], two), /Example Bank/);
+    });
+    await test("a loan on the policy is quoted until a later letter says it is repaid", async () => {
+      const owed = { text: HEAD + `${LOAN} ${LESS}` }, shown = await coverage([owed]);
+      assert.ok(shown.includes(`The insurer’s letter of 20 May 2026 says: “${LOAN}” “${LESS}”`), shown); assert.match(shown, /S\$50,000/);
+      for (const later of ["Your policy loan has been repaid.", "Your policy loan has changed."]) assert.doesNotMatch(await coverage([owed, { text: HEAD.replace("20/05/2026", "20/06/2026") + later }]), /3,000/, later);
+      assert.doesNotMatch(await coverage([{ ...owed, number: "ZZ-10-55555" }]), /3,000/);
+      assert.doesNotMatch(await coverage([{ text: owed.text.replace("Dear", "Insured person: Omar Aziz\nDear") }]), /3,000/);
     });
     await test("only on the death cover", async () => { const shown = await coverage([{ text: HEAD + BODY }], [["Death benefit", 50000], ["Critical illness benefit", 50000]]); assert.equal(shown.split(SAID).length, 2, shown); });
     await test("a statement that prints another insured says nothing; a name with an ID after it is the same person", async () => {
