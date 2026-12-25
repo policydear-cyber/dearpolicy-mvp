@@ -17,9 +17,9 @@ function test(name: string, fn: () => void) {
   try { fn(); passed++; } catch (error) { failures.push(`${name}: ${error instanceof Error ? error.message : String(error)}`); }
 }
 type Card = { text: string; amount?: { text: string } | null };
-function ask(lines: string[], quote: string, amount: string, currency: string | null = null) {
+function ask(lines: string[], quote: string, amount: string, currency: string | null = null, other: string[] = []) {
   const doc = { policyId: "p", name: "p.pdf", insurer: "Made-up Insurer", productName: "Made-up Plan", policyNumber: null, documentType: null, documentRole: "personal_schedule",
-    effectiveDate: null, expiryDate: null, uploadedAt: "2026-12-01", uploadedFor: "Chidi Okonkwo", linkedPeople: ["Chidi Okonkwo"], supersededAt: null, processingStatus: "ready", pages: [{ page: 1, text: lines.join("\n") }] };
+    effectiveDate: null, expiryDate: null, uploadedAt: "2026-12-01", uploadedFor: "Chidi Okonkwo", linkedPeople: ["Chidi Okonkwo"], supersededAt: null, processingStatus: "ready", pages: [{ page: 1, text: lines.join("\n") }, ...(other.length ? [{ page: 2, text: other.join("\n") }] : [])] };
   const house = { accountId: "61616161-6161-4616-8616-616161616161", currency, members: [{ name: "Chidi Okonkwo", relationship: "self" }], documents: [doc] } as unknown as Household;
   const raw = { bottomLine: "Here is what it prints.", nextSteps: [], question: null, statements: [{ kind: "amount", text: "What the schedule prints.", person: "Chidi Okonkwo", document: "D1", quote, amount, percentOf: null, conditions: [], alternativeGroup: null }] };
   const { answer } = verifyAnswer(house, readModelAnswer(raw)!, ["How much is the cover?"]);
@@ -141,6 +141,93 @@ for (const c of ["THB", "RM"]) {
 keeps("each plan's column in S$", ["Benefit\tPlan A\tPlan B", "\tS$\tS$", "Emergency care\t5,000\t9,000"], "Emergency care\t5,000\t9,000");
 keeps("another numbered note", ["Benefit\tAmount", "Emergency care (1)\t5,000", "(1) once a year", "(2) in THB"], "Emergency care (1)\t5,000");
 
+// The currency printed in the figure's own column heading, on a page that says it nowhere else.
+const column = (heading: string, row: string, amount: string, rest: string[] = [], before: string[] = []) => ask([J, "SCHEDULE", ...before, heading, "Funeral expenses" + "\t800".repeat(row.split("\t").length - 1), ...rest, row], row, amount, "SGD");
+for (const h of ["Sum insured (S$)", "Limit S$", "Sum Insured (SGD)", "S$", "SGD", "Limit per year (S$)", "Sum insured (S$) per person", "Benefit amount in S$", "Plan A (S$)", "Gold (S$)", "Sum Insured (S$)*", "S$ Amount", "Limits (Singapore dollars)", "Sum insured [S$]"])
+  for (const [row, amount] of [["Emergency care\t5,000", "S$5,000"], ["Weekly income\t300", "S$300"]] as const) test(`a column headed ${h}: ${row.replace("\t", " | ")}`, () => shown(column(`Benefit\t${h}`, row, amount), amount));
+for (const [h, amount] of [["RM", "RM5,000"], ["MYR", "RM5,000"], ["US$", "US$5,000"], ["HK$", "HK$5,000"], ["EUR", "\u20ac5,000"], ["THB", "THB 5,000"]] as const) {
+  test(`a column headed (${h}) is in ${h}`, () => shown(column(`Benefit\tLimit (${h})`, ROW, amount), amount));
+  test(`a column headed (${h}) is never S$`, () => hidden(column(`Benefit\tLimit (${h})`, ROW, "S$5,000")));
+  test(`a column headed (${h}) is in ${h}, also on a page in S$`, () => shown(ask([...FIELD, `Benefit\tLimit (${h})`, ROW], ROW, amount), amount));
+}
+const TWO = "Emergency care\t5,000\t3,700";
+test("two currencies, each in its column: S$", () => shown(column("Benefit\tSGD\tUSD", TWO, "S$5,000"), "S$5,000"));
+test("two currencies, each in its column: US$", () => shown(column("Benefit\tSGD\tUSD", TWO, "US$3,700"), "US$3,700"));
+test("two currencies, one taken for the other", () => hidden(column("Benefit\tSGD\tUSD", TWO, "S$3,700")));
+test("the same figure under two currencies names neither", () => hidden(column("Benefit\tSGD\tUSD", "Emergency care\t5,000\t5,000", "S$5,000")));
+test("the same figure under two plans in S$", () => shown(column("Benefit\tPlan A (S$)\tPlan B (S$)", "Emergency care\t5,000\t5,000", "S$5,000"), "S$5,000"));
+test("a limit beside a count", () => shown(column("Benefit\tLimit (S$)\tVisits", "Physiotherapy\t500\t12", "S$500"), "S$500"));
+test("the count beside the limit", () => hidden(column("Benefit\tLimit (S$)\tVisits", "Physiotherapy\t500\t12", "S$12")));
+test("a unit row under the heading, in S$", () => shown(ask([J, "Benefit\tLimit", "\tS$", "Room\t800", ROW], ROW, "S$5,000"), "S$5,000"));
+test("a subheading of cover inside the table", () => shown(column("Benefit\tLimit (S$)", ROW, "S$5,000", ["Section B - Medical expenses"]), "S$5,000"));
+test("a row in words inside the table", () => shown(column("Benefit\tLimit (S$)", ROW, "S$5,000", ["Ward charges\tAs charged"]), "S$5,000"));
+for (const h of ["Units (S$)", "Rate per 1,000 (S$)", "Amount per unit (S$)", "Limit (S$'000)", "Limit (S$ or US$)", "Limit ($)", "Days (S$)"]) test(`a column headed ${h} gives no S$ sum`, () => hidden(column(`Benefit\t${h}`, "Emergency care\t90", "S$90")));
+for (const row of ["Number of visits\t12", "Waiting period (days)\t30", "Persons insured\t3", "Expiry age\t99", "Year of issue\t2019", "Plan\t2", "Postal code\t520123", "Occupation class\t2", "Co-payment (%)\t10", "Policy number\t70012345"])
+  test(`under a S$ column, not a sum: ${row.replace("\t", " | ")}`, () => hidden(column("Benefit\tLimit (S$)", row, `S$${Number(row.split("\t")[1]).toLocaleString("en-US")}`)));
+for (const rest of [["Age band\tLoading"], ["FUND HOLDINGS"], ["Policy details"], ["Waiting periods in days"], ["Benefit\tDays"]]) test(`the heading does not reach past "${rest[0].replace("\t", " | ")}"`, () => hidden(column("Benefit\tLimit (S$)", "Reference\t4,000.00", "S$4,000", rest)));
+for (const note of ["All figures are in units of S$1,000.", "Figures in thousands", "Sums insured are expressed as a multiple of monthly salary."]) test(`a note changes the figures: ${note}`, () => hidden(ask([J, "Benefit\tLimit (S$)", ROW, note], ROW, "S$5,000")));
+test("a mark in another currency under a S$ column", () => hidden(ask([J, "Benefit\tLimit (S$)", "Emergency care*\t5,000", "* in RM"], "Emergency care*\t5,000", "S$5,000")));
+test("the same number with a unit elsewhere", () => hidden(ask([J, "Benefit\tLimit (S$)", "Excess\t14", "The excess is the first 14 days."], "Excess\t14", "S$14")));
+
+// A subheading in another currency, a figure that counts or describes, and a sentence over a table of counts (Critic, PR 1506).
+for (const sub of ["Section B - Malaysia (RM)", "Section B: Overseas benefits in RM", "Section B - Thailand THB", "Part 2 Overseas (US$)", "Section B - Thai Baht"]) test(`under a S$ column, a section "${sub}" is not S$`, () => hidden(column("Benefit\tLimit (S$)", ROW, "S$5,000", [sub])));
+for (const note of ["All overseas benefits are in RM.", "The limits for surgery are in RM."]) test(`under a S$ column, "${note}" under the table`, () => hidden(ask([J, "Benefit\tLimit (S$)", ROW, note], ROW, "S$5,000")));
+test("under a S$ column, a section in S$", () => shown(column("Benefit\tLimit (S$)", ROW, "S$5,000", ["Section B - Singapore (S$)"]), "S$5,000"));
+for (const row of ["Children\t3", "Dependants\t2", "Insured persons\t2", "Members\t1,200", "Vehicles\t2", "Beds\t4", "Room type\t2", "Territory\t3", "Seating capacity\t7", "Engine capacity\t1,600", "Mileage\t15,000", "Issue date\t2019", "Date of birth\t1980", "Reimbursement\t80", "Share of bill\t80", "Percentage payable\t100", "Loading\t25", "Instalments\t12", "Height\t170", "Helmets\t2"])
+  test(`under a S$ column, counts or describes: ${row.replace("\t", " | ")}`, () => hidden(column("Benefit\tLimit (S$)", row, `S$${row.split("\t")[1]}`)));
+for (const [row, amount] of [["Children\t5,000", "S$5,000"], ["Passengers\t100,000", "S$100,000"], ["Medical reimbursement\t5,000", "S$5,000"], ["Sum insured\t2000", "S$2,000"], ["Ambulance\t100", "S$100"], ["Consultation\t50", "S$50"], ["Consultation fee\t15", "S$15"]] as const) test(`under a S$ column, still a sum: ${row.replace("\t", " | ")}`, () => shown(column("Benefit\tLimit (S$)", row, amount), amount));
+for (const [head, row, amount] of [["Members\tCount", "Staff\t1,200", "S$1,200"], ["Fund\tUnits held", "Equity fund\t1,234.50", "S$1,234.50"]] as const) test(`"All amounts are in S$." is not about ${head.replace("\t", " | ")}`, () => hidden(ask([J, "Benefit\tSum insured", "Funeral expenses\t8,000", "All amounts are in S$.", head, row], row, amount)));
+
+// Only a label that names a sum is one, whatever its column's heading prints; the rest say nothing (Test engineer, PR 1506).
+const NO_SUMS = ["Cover ceases at\t70", "Salary multiple\t36", "Sum insured (x monthly salary)\t24", "Time excess\t30", "NCD\t25", "Loading\t150", "Pro-ration\t85", "Family members\t25", "Occupants\t25", "Quantity\t25", "Telephone\t62221234", "Policy\t7,001", "Account\t120,345", "NRIC last digits\t1,234",
+  "Engine capacity (cc)\t1,600", "Odometer\t45,000", "Units insured\t1,200", "Benefit band\t25", "Benefit option\t25", "Score\t720", "Sum insured\t2024", "Distance (km)\t500", "Benefit months\t24", "Operations\t25", "Accidents\t25", "Ward\t45", "Whole life\t99", "Length of cover\t365", "Notice of loss\t30", "Level of cover\t85", "Degree of disability\t75", "Reference to cover\t1,234", "Agent code\t4,512"];
+const NAMED_SUMS: [string, string][] = [["Loss of sight in one eye\t50,000", "S$50,000"], ["Death due to accident\t200,000", "S$200,000"], ["Room and board per day\t350", "S$350"], ["X-ray\t45", "S$45"], ["Personal items\t1,000", "S$1,000"], ["Level term\t250,000", "S$250,000"], ["Monthly instalment\t120", "S$120"], ["(a) Travel delay\t100", "S$100"],
+  ["Medical expenses - overseas\t5,000", "S$5,000"], ["Damage to contents\t20,000", "S$20,000"], ["Total\t55,000", "S$55,000"]];
+for (const head of ["Benefit\tAmount (S$)", "Item\tSum insured (S$)", "Benefit\tSGD", "Currency: SGD\nBenefit\tAmount (S$)"]) {
+  const at = head.replace(/[\t\n]/g, " | ");
+  // Beside "Currency: SGD" a figure with a comma is the page's own, as before.
+  for (const row of NO_SUMS.filter((r) => !head.startsWith("Currency") || !r.includes(","))) test(`under "${at}", no sum: ${row.replace("\t", " | ")}`, () => hidden(ask([J, ...head.split("\n"), "Accidental death\t100,000", row], row, `S$${Number(row.split("\t")[1].replace(/,/g, "")).toLocaleString("en-US")}`)));
+  for (const [row, amount] of NAMED_SUMS) test(`under "${at}", a sum: ${row.replace("\t", " | ")}`, () => shown(ask([J, ...head.split("\n"), "Accidental death\t100,000", row], row, amount), amount));
+}
+for (const row of ["Mileage\t12,000", "Policy\t7,001", "Employees\t1,250", "Adults\t2,400"]) test(`under a title in S$, no sum: ${row.replace("\t", " | ")}`, () => hidden(ask([J, "Schedule of benefits (S$)", "Benefit\tAmount", "Accidental death\t100,000", row], row, `S$${row.split("\t")[1]}`)));
+test("a row that does not line up with two currency columns", () => { for (const claim of ["S$5,000", "US$5,000"]) hidden(ask([J, "Benefit\tSGD\tUSD", "Death\t8,000\t6,000", "Medical\tInpatient\t5,000"], "Medical\tInpatient\t5,000", claim)); });
+for (const line of ["FUND HOLDINGS", "Policy details", "Insured persons"]) test(`under a S$ column, past "${line}"`, () => hidden(column("Benefit\tLimit (S$)", ROW, "S$5,000", [line])));
+test("\"Currency : SGD\" is no column's heading", () => hidden(ask([J, "Currency\t: SGD", "Surgery\t500"], "Surgery\t500", "S$500")));
+test("two sentences in two currencies", () => hidden(ask([J, "All amounts are in S$.", "All limits are in RM.", "Benefit\tSum insured", ROW], ROW, "S$5,000")));
+test("a title of something else in S$", () => hidden(ask([J, "Fund holdings (S$)", "Benefit\tSum insured", ROW], ROW, "S$5,000")));
+for (const note of ["All figures are in S$ thousands unless stated", "Amounts are in thousands of Singapore dollars, unless stated otherwise."]) test(`a column under "${note}"`, () => hidden(ask([J, note, "Benefit\tLimit (S$)", ROW], ROW, "S$5,000")));
+test("a title over a table in thousands", () => hidden(ask([J, "Schedule of benefits (S$)", "Benefit\tSum insured", ROW, "Figures in thousands"], ROW, "S$5,000")));
+
+// Words beside a figure don't make it a sum, a stay's days and a share of 100 aren't sums, and "Death or ..." is one cover (Critic, PR 1506).
+for (const [row, amount] of [["Mileage\t15,000 per year", "S$15,000"], ["Mileage\tUp to 15,000", "S$15,000"], ["Employees\tup to 1,200", "S$1,200"], ["Members\tup to 1,200", "S$1,200"], ["Policy\t7,001 per year", "S$7,001"], ["Insured persons\t1,250", "S$1,250"], ["Drivers\t1,250", "S$1,250"],
+  ["Hospitalisation\t365", "S$365"], ["ICU\t180", "S$180"], ["Loss of hearing\t100", "S$100"], ["Total permanent disability\t100", "S$100"]] as const) {
+  test(`under a S$ column, no sum: ${row.replace("\t", " | ")}`, () => hidden(column("Benefit\tLimit (S$)", row, amount)));
+  test(`under a title in S$, no sum: ${row.replace("\t", " | ")}`, () => hidden(ask([J, "Schedule of benefits (S$)", "Benefit\tAmount", "Accidental death\t100,000", row], row, amount)));
+}
+for (const [row, amount, card] of [["Death or permanent disablement\t100,000", "S$100,000", "S$100,000"], ["Outpatient\tUp to 5,000", "S$5,000", "Up to S$5,000"], ["Jewellery\tUp to 1,000", "S$1,000", "Up to S$1,000"], ["Hospitalisation\t500", "S$500", "S$500"], ["Loss of hearing\t50,000", "S$50,000", "S$50,000"]] as const)
+  test(`under a S$ column, still a sum: ${row.replace("\t", " | ")}`, () => shown(column("Benefit\tLimit (S$)", row, amount), card));
+
+// A limit on a distance, a time or people, a count beside its own words, and a row whose cells do not line up (Test engineer, PR 1506).
+for (const row of ["Trip duration limit\t180", "Mileage limit\t15,000", "Distance limit\t500", "Weight limit\t300", "Altitude limit\t3,000", "Member limit\t250", "Seating limit\t450", "Vehicle limit\t120", "Premium due date\t2,027", "Screening tests\t120", "Loss of one eye\t150", "Students\t2,400 per year", "Dependants\tup to 2,500", "Kilometres\tLimited to 15,000 per year", "Km allowance\t15,000 per year"])
+  test(`under a S$ column, a measure is no sum: ${row.replace("\t", " | ")}`, () => hidden(column("Benefit\tLimit (S$)", row, `S$${row.match(/[\d,]+(?=\D*$)/)![0]}`)));
+for (const [row, amount] of [["Annual limit\t50,000", "S$50,000"], ["Outpatient limit\t800", "S$800"], ["Limit per visit\t80", "S$80"], ["Overall policy limit\t200,000", "S$200,000"], ["A&E\t500", "S$500"], ["GP\t35", "S$35"], ["Jewellery\t5,000", "S$5,000"], ["Accidental death due to a road accident\t50,000", "S$50,000"]] as const) test(`under a S$ column, a sum: ${row.replace("\t", " | ")}`, () => shown(column("Benefit\tLimit (S$)", row, amount), amount));
+for (const heads of [["Benefit\tSGD\tUSD"], ["Benefit\tLimit (S$)\tLimit (US$)"], ["Benefit\tLimit\tLimit", "\tSGD\tUSD"]]) for (const row of ["Medical expenses\tInpatient\t5,000", "Medical expenses\t2\t5,000", "Medical expenses\tper year\t5,000"]) for (const claim of ["S$2", "S$5,000", "US$5,000"])
+  test(`under "${heads.join(" / ").replace(/\t/g, " | ")}", a shifted row: ${row.replace(/\t/g, " | ")}, ${claim}`, () => hidden(ask([J, ...heads, "Dental expenses\t800\t600", row], row, claim)));
+test("under two lines of heading, a row that lines up", () => { const row = "Dental expenses\t800\t600", page = [J, "Benefit\tLimit\tLimit", "\tSGD\tUSD", row]; shown(ask(page, row, "S$800"), "S$800"); shown(ask(page, row, "US$600"), "US$600"); });
+for (const note of ["Figures in S$'000", "All figures in thousands", "(in thousands)", "S$ million", "S$m", "000s omitted", "Unit: S$'000", "All figures are in multiples of 1,000."]) test(`a scale on another page: "${note}"`, () => hidden(ask([J, "Benefit\tLimit (S$)", ROW], ROW, "S$5,000", null, [note])));
+for (const note of ["We insure more than a million families.", "000", "Page 1 of 100", "Sum insured (S$)\t100,000", "Limit: S$1,000", "Sums insured S$10,000", "Benefit limit 1,000", "Sum insured\t1,000,000", "The limit is S$1 million", "Sum insured S$1 million", "Limit in S$\t1,000", "Limit S$1.5 mio", "Limits\t1,000", "The limit is S$1 million for each policy year."]) test(`no scale on another page: "${note}"`, () => shown(ask([J, "Benefit\tLimit (S$)", ROW], ROW, "S$5,000", null, [note]), "S$5,000"));
+for (const note of ["Figures in S$1,000", "Unit: 1,000", "Unit: S$1,000", "(in S$1,000)", "Figures in units of 1,000", "Figures in S$1 million", "In S$1,000's", "In S$1,000\u2019s", "(S$1,000s)", "Figures are in one thousand", "Amounts in S$ mio"]) test(`a unit printed as a figure: "${note}"`, () => hidden(ask([J, "Benefit\tLimit (S$)", ROW], ROW, "S$5,000", null, [note])));
+
+// The currency in the table's title, or in one sentence about all the page's amounts, by its sign or its code.
+const TABLE = ["Benefit\tSum insured", "Funeral expenses\t8,000", ROW];
+for (const [c, amount] of [["S$", "S$5,000"], ["SGD", "S$5,000"], ["RM", "RM5,000"], ["US$", "US$5,000"]] as const) {
+  test(`a table titled Schedule of benefits (${c})`, () => shown(ask([J, `Schedule of benefits (${c})`, ...TABLE], ROW, amount), amount));
+  test(`a note under the table: All amounts are in ${c}.`, () => shown(ask([J, ...TABLE, `All amounts are in ${c}.`], ROW, amount), amount));
+}
+test("a title in S$ over an earlier table", () => hidden(ask([J, "Schedule of benefits (S$)", "Benefit\tSum insured", "Room\tS$800", "FUND HOLDINGS", "Fund\tValue", "Equity fund\t5,000"], "Equity fund\t5,000", "S$5,000")));
+for (const note of ["All amounts are in S$ or US$.", "All amounts are in S$'000.", "Not all amounts are in S$.", "All premiums are in S$.", "All amounts are in $."]) test(`a sentence that settles nothing: ${note}`, () => { const x = ask([J, ...TABLE, note], ROW, "S$5,000"); assert.ok(!x.cards.some((c) => /S\$/.test(c)), JSON.stringify(x)); });
+test("two sentences that differ", () => hidden(ask([J, ...TABLE, "All amounts are in S$.", "All amounts are in RM."], ROW, "S$5,000")));
+test("a title in S$ over a column of units", () => hidden(ask([J, "Schedule of benefits (S$)", "Benefit\tUnits", ROW], ROW, "S$5,000")));
 // A footnote belongs to the table above it, a name is not a currency, and the nearest heading wins (Test engineer, PR 1495).
 keeps("another table's footnote just above", ["Benefit\tAmount", "Overseas room*\t800", "* in yen", "Home benefits", "Benefit\tAmount", ROW]);
 for (const name of ["Plan: Rupee Shield", "Insurer: Baht Assurance Pte Ltd", "Peso Plus", "Pound Road"]) keeps(`a table titled ${name}`, [name, "Benefit\tAmount", ROW]);
@@ -152,6 +239,21 @@ hides("a title that ends in the code", ["Thailand cover - THB", "Benefit\tAmount
 
 test("left out: a note under the table, whatever the page's own field says over it", () => hidden(ask([J, "Currency: SGD", "Benefit\tAmount", ROW, "Amounts above are shown in RM."], ROW, "S$5,000")));
 test("shown: a field in S$ after a note about the table before", () => shown(ask([J, "Benefit\tAmount", "Room\t800", "All amounts are in baht.", "Currency: SGD", "Benefit\tAmount", ROW], ROW, "S$5,000"), "S$5,000"));
+
+// More titles and notes in another currency (review of PR 1495).
+for (const title of ["(b) Overseas benefits (THB)", "2. Overseas benefits (RM)", "Overseas benefits THB", "Overseas benefits - Thai Baht", "Thai Baht", "Overseas cover, in Japanese yen"]) hides(`a table titled ${title}`, [title, "Benefit\tAmount", ROW]);
+for (const title of ["(b) Overseas benefits", "Baht Assurance", "Plan - Dirham Gold", "Mr Won", "Agent: Yen Ling"]) keeps(`a table titled ${title}`, [title, "Benefit\tAmount", ROW]);
+hides("a mark that says RM, not S$", ["Benefit\tAmount", "Emergency care*\t5,000", "* RM, not S$"], "Emergency care*\t5,000");
+keeps("a mark that says S$, not RM", ["Benefit\tAmount", "Emergency care*\t5,000", "* S$, not baht"], "Emergency care*\t5,000");
+keeps("a lettered note of the table before", ["Benefit\tAmount", "Room (a)\t800", "(a) in THB", "Benefit\tAmount", ROW]);
+
+// The sum with how far or how often it applies, in a column headed in its currency.
+for (const [cell, amount] of [["Up to 5,000", "Up to S$5,000"], ["Max. 5,000", "Up to S$5,000"], ["5,000 per policy year", "S$5,000"], ["5,000/year", "S$5,000"], ["5,000 (per year)", "S$5,000"], ["5,000*", "S$5,000"], ["5,000 per visit, 20,000 per year", "S$5,000"], ["5,000.00 any one accident", "S$5,000"]] as const)
+  test(`a S$ column's cell: ${cell}`, () => shown(column("Benefit\tLimit (S$)", `Emergency care\t${cell}`, "S$5,000"), amount));
+for (const cell of ["5,000 points", "5,000 units", "5,000 or RM 15,000", "5,000 km", "2 x 5,000 shares", "from 5,000 to be agreed"]) test(`not from a S$ column's cell: ${cell}`, () => hidden(column("Benefit\tLimit (S$)", `Emergency care\t${cell}`, "S$5,000")));
+
+for (const title of ["CAD", "MOP", "Rider: CAD", "Adviser code: THB", "Plan: Gold PHP"]) keeps(`a table titled ${title}`, [title, "Benefit\tAmount", ROW]);
+keeps("a marked note, for a row without the mark", ["Benefit\tAmount", ROW, "Room*\t800", "* Amount in THB"]);
 
 for (const f of failures) console.error(`FAIL ${f}`);
 console.log(`row-other-currency: ${passed} passed, ${failures.length} failed`);
