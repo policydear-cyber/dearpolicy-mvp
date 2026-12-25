@@ -48,6 +48,10 @@ const ADDS = [
   String.raw`${POLICY}\s+(?:now\s+(?:has|carries|includes|contains)|(?:has\s+been|is|was)\s+(?:amended|changed|updated|endorsed)\s+(?:to\s+(?:add|include)|with))\s+${EXCLUSION}`,
   String.raw`we\s+(?:have\s+)?(?:now\s+)?excluded\s+[^.]{2,100}?\s+from\s+${POLICY}`,
   String.raw`${FROM_DAY},?\s+(?:${POLICY}\s+will|we\s+will)\s+(?:not|no\s+longer)\s+(?:cover|pay\s+for)\s+(?!${NO_COVER})`,
+  String.raw`(?:${POLICY}|we)\s+will\s+not\s+(?:cover|pay\s+for)\s+(?!${NO_COVER})[^.]{2,120}?\s+${FROM_DAY}`,
+  String.raw`${POLICY}\s+(?:now\s+excludes|(?:is|will\s+be)\s+(?:now\s+)?subject\s+to\s+(?:a|an|the|this)\s+(?:new\s+)?exclusion)\s+`,
+  String.raw`[^.]{2,100}?\s+(?:is|are|will\s+be)\s+(?:now\s+)?excluded\s+from\s+${POLICY}`,
+  String.raw`we\s+(?:have\s+)?accepted\s+your\s+(?:application|proposal)\s+with\s+${EXCLUSION}`,
   String.raw`(?:${POLICY}|we)\s+(?:will\s+)?no\s+longer\s+(?:covers?|pays?\s+for)\s+(?!${NO_COVER})`,
 ].map((x) => new RegExp(String.raw`^(?:${FROM_DAY},?\s+)?${x}`, "iu"));
 /** A later letter that may take an exclusion off, or an earlier letter back: it is quoted too, never read as an answer. */
