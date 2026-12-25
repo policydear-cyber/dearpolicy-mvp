@@ -1,3 +1,4 @@
+import { nameChangeNotes, type NameChangeNote } from "@/lib/family/name-change-load";
 import { endedOnDocuments } from "@/lib/policies/ended-on-documents";
 import { letterDateText } from "@/lib/documents/letter-date";
 import type { EndedKind } from "@/lib/policies/ended-card-line";
@@ -249,6 +250,9 @@ export async function GET(request: NextRequest) {
            FROM policies p WHERE p.account_id=$1 AND ${activePredicate("p")} AND ${earlierScheduleSql("p")} ${memberClause}`, params);
       return oneEachPeriod(rows.rows);
     }).catch((error) => { console.warn("Earlier schedules unavailable:", error instanceof Error ? error.message : error); return []; });
+    // A printed name waiting for the owner that an insurer's letter says was changed (lib/family/name-change.ts, TE2 round 177 #1).
+    const nameChanges = await nameChangeNotes(ctx.householdId, policies.filter((p) => p.processing_status === "ready").map((p) => ({ id: p.id, policy_number: p.policy_number, insurer: p.insurer,
+      names: p.detected_people.filter((n) => !n.matchedFamilyMemberId).map((n) => n.name) }))).catch(() => new Map<string, NameChangeNote[]>());
     return NextResponse.json({
       documentSafetyMode,
       planChoice,
@@ -263,6 +267,7 @@ export async function GET(request: NextRequest) {
         scan_result_detail: userFacingScanResultDetail(p),
         processing_stalled: stalledIds.has(p.id),
         ...(replaced.has(p.id) ? { replaced_by_later: true } : {}),
+        ...(nameChanges.has(p.id) ? { name_changes: nameChanges.get(p.id)!.map(({ name, memberId, memberName, line }) => ({ name, memberId, memberName, line })) } : {}),
         ...(ended.has(p.id) ? { ended: ended.get(p.id) } : {}),
         processing_error: p.processing_error ? (USER_ACTIONABLE_PROCESSING_ERRORS.has(p.processing_error) ? p.processing_error : POLICY_PROCESSING_STOPPED_MESSAGE) : null,
       })),

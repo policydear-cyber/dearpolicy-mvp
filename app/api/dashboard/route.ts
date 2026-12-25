@@ -43,6 +43,7 @@ import { GAP_SENTENCE_SQL, GAP_SPLIT_SQL, REINSTATED_SQL, gapTileNote, gapDocume
 import { DEATH_BENEFIT_SQL, FIRST_DEATH_SQL, OTHER_BENEFIT_SQL, SECOND_DEATH_SQL, SENTENCE_SPLIT_SQL, firstDeathDocuments, jointTileNote, type JointDocument } from "@/lib/coverage/joint-cover";
 import { datedStarts, namesWithStarts, noteTileDocument, notStartedCategories, resetTileDocuments, tileDocuments, type StartDocument } from "@/lib/coverage/not-started";
 import { singaporeDay } from "@/lib/benefit-table/dates";
+import { nameChangeNotes, type NameChangeNote } from "@/lib/family/name-change-load";
 import { partOfPlans } from "@/lib/coverage/part-of-plan";
 /** The document's own naming fields, read beside an on-file line or wording (documentName). */
 type OnFileDoc={doc_product:string|null;original_filename:string;doc_insurer:string|null;document_role:string|null;policy_number:string|null;doc_type:string|null};
@@ -342,8 +343,9 @@ export async function GET(request:NextRequest){
   // A document whose every named person the household answered "Not in my family" for (a domestic helper's policy) has
   // nobody in the family to choose, so it is not asked about: choosing a person would count its premium as theirs (TE2 r60 #1).
   const keptName=await notDismissedCondition("pd");
-  const unclaimedRows=await query<{id:string;original_filename:string;product_name:string|null;insurer:string|null;document_role:string|null;nobody_here:boolean;upload_choice:string|null}>(
-    `SELECT p.id,p.original_filename,p.product_name,p.insurer,p.document_role,${await readingCacheReady()?`p.reading_cache->'${CHOSEN_KEY}'->>'member'`:"NULL"} AS upload_choice,
+  const unclaimedRows=await query<{id:string;original_filename:string;product_name:string|null;insurer:string|null;document_role:string|null;policy_number:string|null;names:string[];nobody_here:boolean;upload_choice:string|null}>(
+    `SELECT p.id,p.original_filename,p.product_name,p.insurer,p.document_role,p.policy_number,
+            ARRAY(SELECT DISTINCT pd.detected_name FROM policy_detected_people pd WHERE pd.policy_id=p.id AND pd.account_id=p.account_id AND pd.matched_family_member_id IS NULL${keptName?` AND ${keptName}`:""} ORDER BY 1) AS names,${await readingCacheReady()?`p.reading_cache->'${CHOSEN_KEY}'->>'member'`:"NULL"} AS upload_choice,
             ${keptName?`(EXISTS(SELECT 1 FROM policy_detected_people pd WHERE pd.policy_id=p.id AND pd.account_id=p.account_id)
              AND NOT EXISTS(SELECT 1 FROM policy_detected_people pd WHERE pd.policy_id=p.id AND pd.account_id=p.account_id AND ${keptName}))`:"false"} AS nobody_here
        FROM policies p
@@ -351,7 +353,10 @@ export async function GET(request:NextRequest){
         AND NOT EXISTS(SELECT 1 FROM policy_members pm WHERE pm.policy_id=p.id AND pm.account_id=p.account_id)
       ORDER BY p.created_at DESC LIMIT 200`,[accountId]);
   // Twelve shown, counted after the filter, so documents left out never push older ones off the list (Critic, PR 1095).
-  const unclaimed={rows:unclaimedForHome(unclaimedRows.rows.filter((r)=>!r.nobody_here)).map(({nobody_here:_,...r})=>r)};
+  const unclaimedShown=unclaimedForHome(unclaimedRows.rows.filter((r)=>!r.nobody_here));
+  // What an insurer's letter on file says about a printed name being asked about (lib/family/name-change.ts, TE2 round 177 #1).
+  const nameNotes=await nameChangeNotes(accountId,unclaimedShown).catch(()=>new Map<string,NameChangeNote[]>());
+  const unclaimed={rows:unclaimedShown.map(({nobody_here:_,policy_number:_n,...r})=>({...r,...(nameNotes.has(r.id)?{nameNotes:nameNotes.get(r.id)!.map(n=>n.line)}:{})}))};
   const reminders:{kind:string;title:string;detail:string;href:string}[]=[];
   if(!premiumItems.length)reminders.push({kind:"payment",title:"Add your latest premium record",detail:"Upload a renewal notice or premium receipt so DearPolicy can track whether the cover is still being paid for.",href:"/records"});
   else{const now=Date.now();const staleMonthly=premiumItems.find((p)=>/month/i.test(p.frequency??"")&&now-new Date(p.payment_date||p.period_start||p.created_at).getTime()>45*86400000);const staleAnnual=premiumItems.find((p)=>/year|annual/i.test(p.frequency??"")&&now-new Date(p.payment_date||p.period_start||p.created_at).getTime()>330*86400000);if(staleMonthly)reminders.push({kind:"payment",title:"Upload this month's premium record",detail:`${staleMonthly.product_name??staleMonthly.insurer??"A monthly policy"} has no recent payment record.`,href:"/records"});else if(staleAnnual)reminders.push({kind:"payment",title:"Upload the latest annual renewal",detail:`${staleAnnual.product_name??staleAnnual.insurer??"An annual policy"} may have a newer premium or renewal notice.`,href:"/records"});}

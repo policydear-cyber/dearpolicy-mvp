@@ -1,0 +1,27 @@
+/** An insurer's paper that says a policy's name was changed: "We have changed the name on your policy from Clara Pereira to
+ * Clara Nair." DearPolicy asked who "Clara Pereira" was with that letter on file (TE2 round 177 #1). The sentence is quoted
+ * beside the question; nobody is linked by it, the owner still chooses. Pure.
+ *
+ * Both names must be known already: the first is the printed name being asked about, the second one family member's whole
+ * name. A change of who holds, pays for or is paid by the policy names two people, so it says nothing. */
+import { nameWords } from "@/lib/family/name-words";
+import { letterSentences } from "@/lib/policies/letter-body";
+
+export type NameChange = { name: string; memberId: string; memberName: string; sentence: string };
+
+const FROM_TO = /\bnames?\b.*?\bfrom\s+(.{2,80}?)\s+to\s+(.{2,80}?)\s*[.,;]?$/iu;
+const CHANGED = /\b(?:changed|updated|amended|corrected)\b/iu;
+const NOT_THIS = /\b(?:not|cannot|can['’]t|if|unless|until|once|request\w*|ask(?:ed)?|proposed|beneficiar\w*|nominees?|(?:policy\s?)?(?:owner|holder)\w*|trustees?|payers?|payors?|assign\w*|transfer\w*|error|mistake|child|spouse|employer|company|plan\s+name|name\s+of\s+(?:your|the|this)\s+(?:plan|policy))\b/iu;
+const key = (name: string) => nameWords(name.replace(/["“”]/g, "")).sort().join(" ");
+
+/** The change this paper prints for one of `asked`, to one member of `family`, or null. */
+export function nameChangeIn(pages: { text: string }[], asked: string, family: readonly { id: string; display_name: string }[]): NameChange | null {
+  const old = key(asked); if (!old) return null;
+  for (const sentence of letterSentences(pages.map((p) => p.text).join("\n\n"))) {
+    if (sentence.length > 240 || !CHANGED.test(sentence) || NOT_THIS.test(sentence)) continue;
+    const m = FROM_TO.exec(sentence); if (!m || key(m[1]) !== old) continue;
+    const now = family.filter((f) => key(f.display_name) === key(m[2]));
+    if (now.length === 1 && key(now[0].display_name) !== old) return { name: asked, memberId: now[0].id, memberName: now[0].display_name, sentence };
+  }
+  return null;
+}
