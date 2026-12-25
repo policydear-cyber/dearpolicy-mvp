@@ -1102,6 +1102,18 @@ jobs:
       - name: A row that names another currency ("5,000 baht", "(RM)") is never shown in the currency its page declares
         run: npm run simple:row-other-currency-test
 
+      - name: A sum whose label or spread-out heading prints its currency is shown in chat, and a count is not
+        run: npm run simple:printed-currency-layouts-test
+
+      - name: Ask never states a length, a share or a cover that its own quoted words contradict; the card says what is printed
+        run: npm run simple:printed-terms-test
+
+      - name: Ask never says of one member what only another's document prints
+        run: npm run simple:whose-words-test
+
+      - name: Ask never shows a figure printed in thousands or millions as the plain sum
+        run: npm run simple:printed-scale-test
+
       - name: Only a stay in hospital, and the card's own person's, is worked out on a daily hospital benefit
         run: npm run simple:stay-is-hospital-test
 

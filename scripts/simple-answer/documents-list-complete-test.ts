@@ -19,7 +19,7 @@ function test(name: string, fn: () => void) {
 }
 const base = { policyId: "dddddddd-0000-4000-8000-000000000001", name: "x.pdf", insurer: "Example Insurance", productName: null, policyNumber: null, documentType: null,
   documentRole: "personal_schedule", effectiveDate: null, expiryDate: null, uploadedAt: "2026-10-28", uploadedFor: "Rowan Hartley", linkedPeople: ["Rowan Hartley"],
-  supersededAt: null, processingStatus: "ready", pages: [{ page: 1, text: "Example Shield policy schedule for the insured" }], tableState: "read" } as unknown as HouseholdDocument;
+  supersededAt: null, processingStatus: "ready", pages: [{ page: 1, text: "Example Shield policy schedule for the insured\nWaiting period: 30 days" }], tableState: "read" } as unknown as HouseholdDocument;
 const doc = (n: number, extra: Partial<HouseholdDocument>): HouseholdDocument => ({ ...base, policyId: `dddddddd-0000-4000-8000-00000000000${n}`, ...extra });
 const H = { accountId: "33333333-3333-4333-8333-333333333333", members: [{ name: "Rowan Hartley", relationship: "self" }, { name: "Mei Hartley", relationship: "spouse" }],
   documents: [doc(1, { name: "Shield.pdf", productName: "Example Shield" }), doc(2, { name: "Care.pdf", productName: "Example Care", linkedPeople: ["Rowan Hartley", "Mei Hartley"] }),
