@@ -14,6 +14,7 @@ import { HOUSEHOLD_CURRENCY_NOTE, type HouseholdPageCurrency } from "@/lib/docum
 import { OWN_FIGURE_CHECKS, amountOnlyInContext, figureContextWords, namePrinted as nameWordsOnLine, personOnlyInExample, specimenHeading, specimenPage } from "@/lib/documents/own-figure";
 import type { PolicyExtraction } from "@/lib/ai/extract-policy";
 import { nonPersonInsured } from "@/lib/documents/non-person-insured";
+import { FALLING_SUM_NOTE, fallingSum } from "@/lib/documents/falling-sum";
 import { NOTIONAL_SUM_NOTE, RIDER_NAME, printsNotionalSum } from "@/lib/documents/notional-sum";
 import { WAIVER_RIDER_NOTE, namesWaiverRider } from "@/lib/documents/waiver-rider";
 import { PERSONAL_AUTHORITY_ROLES, formNamePrinted, formNames } from "@/lib/documents/intelligence";
@@ -1214,6 +1215,9 @@ function checkCoverage<C extends PolicyExtraction["insuredPeople"][number]["cove
   // line with no amount: the cover is held, its figure is never a cover amount (Home, Coverage, chat, claims).
   if (coverage.amount != null && printsNotionalSum(text) && !RIDER_NAME.test(`${coverage.productName ?? ""} ${coverage.evidenceText ?? ""}`))
     return { ...coverage, amount: null, notes: [notes, NOTIONAL_SUM_NOTE].filter(Boolean).join(" · "), evidenceVerified: ok && coverage.evidenceVerified === true };
+  // A decreasing cover's printed sum is its starting figure (lib/documents/falling-sum): held, with no amount used.
+  if (coverage.amount != null && fallingSum({ names: [coverage.productName, coverage.category], line: coverage.evidenceText, rider: RIDER_NAME.test(`${coverage.productName ?? ""} ${coverage.evidenceText ?? ""}`) }, text))
+    return { ...coverage, amount: null, notes: [notes, FALLING_SUM_NOTE].filter(Boolean).join(" · "), evidenceVerified: ok && coverage.evidenceVerified === true };
   if (fromHousehold && ok && coverage.evidenceVerified === true)
     return { ...coverage, currency: fromHousehold.code, notes: (fromHousehold.stated ? [notes] : [notes, HOUSEHOLD_CURRENCY_NOTE]).filter(Boolean).join(" · ") || null, evidenceVerified: true };
   return { ...coverage, notes, evidenceVerified: ok && coverage.evidenceVerified === true };

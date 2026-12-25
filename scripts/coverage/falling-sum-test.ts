@@ -1,0 +1,110 @@
+/** A decreasing cover's printed sum is what it started at, not what it pays now ("Death benefit at the start: S$400,000 ...
+ * The death benefit falls each year as shown below."; TE2 round 157): never a cover's sum, a tile's amount or part of a
+ * total, while its printed words stay. Made-up documents; the route part uses a disposable PostgreSQL. No model call.
+ *   DEARPOLICY_DISPOSABLE_DB=1 DATABASE_URL=postgres://... npm run coverage:falling-sum-test */
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { NextRequest } from "next/server";
+import { BenefitTableCoverage, type BenefitTableData } from "@/components/benefit-table-coverage";
+import { FALLING_SUM_NOTE, fallingSum } from "@/lib/documents/falling-sum";
+
+for (const k of Object.keys(process.env)) if (/API_KEY|ANTHROPIC|OPENAI/i.test(k)) delete process.env[k];
+globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
+let passed = 0;
+const failures: string[] = [];
+async function test(name: string, fn: () => void | Promise<void>) {
+  try { await fn(); passed++; } catch (error) { failures.push(`${name}: ${error instanceof Error ? error.message : String(error)}`); }
+}
+const plan = { names: ["Death", "Harbour Loan Cover"], line: "Death benefit at the start: S$400,000" };
+const LOAN_PAGE = (say: string) => `Policy Schedule\nHarbour Loan Cover\nPolicy no. HL-334501\nLife Assured: Noor Aziz\nDeath benefit at the start: S$400,000\n${say}\nDeath benefit in policy year 10: S$240,000\nPremium: S$52.00 per month`;
+const reading = (product: string, number: string, sum: number, quote: string) => ({ document: { kind: "personal_proof", product, insurer: "Example Life Co", namedPeople: ["Noor Aziz"], plan: null, periodFrom: null, periodTo: null },
+  covers: [{ person: "Noor Aziz", product, cover: "Death", plan: null, riderOf: null, policyNumber: number, sumInsured: sum, asOf: null, premium: null, premiumFrequency: null, startDate: null, endDate: null, page: 1, quote }],
+  benefits: [{ section: null, column: null, benefit: "Death benefit", pays: "amount", value: sum, percentOf: null, baseAmount: null, baseQuote: null, fromDay: null, maxDays: null, conditions: [], page: 1, quote }] });
+
+async function main() {
+  for (const say of ["The death benefit falls each year as shown below.", "The sum insured reduces by S$16,000 each year.", "Your cover will decrease every month in line with your mortgage.", "The sum assured is reduced by 5% each policy year\nover the policy term.",
+    "The death benefit decreases yearly to zero at the end of the term.", "Premium: S$52.00 per month\nThe cover amount reduces over the loan term.", "The death benefit decreases with your outstanding loan balance.", "This cover will reduce annually."])
+    await test(`falls: ${say}`, () => assert.ok(fallingSum(plan, `Schedule\n${say}\nSee page 2.`)));
+  for (const say of ["The death benefit falls each year from age 65.", "The death benefit falls each year\nfrom age 65.", "The sum insured reduces each year (from age 65).", "If you withdraw,\nthe death benefit falls each year.", "The sum insured is reduced by any claim paid.",
+    "The premium falls each year.", "The surrender value of the death benefit falls each year.", "The sum insured does not fall each year.", "After age 70 the sum insured reduces each year.", "The sum insured reduces each year if you miss a premium.",
+    "The rider's\nsum insured reduces each year.", "The rider sum insured reduces each year.", "The sum assured increases each year.", "The sum insured is reduced to 50% from age 70.", "The sum insured stays level each year."])
+    await test(`keeps its sum: ${say}`, () => assert.equal(fallingSum(plan, `Schedule\n${say}\nSee page 2.`), null));
+  await test("a name alone withholds nothing: a yearly schedule may print this year's sum", () => {
+    for (const name of ["Decreasing Term Assurance", "Mortgage Reducing Term Assurance"]) assert.equal(fallingSum({ names: [name], line: "Sum assured S$300,000" }, "Sum assured S$300,000"), null, name);
+  });
+  await test("today's figure, a rider and another kind of cover keep their sum", () => {
+    const page = "The death benefit falls each year.";
+    assert.equal(fallingSum({ names: ["Decreasing Term"], line: "Current sum assured: S$240,000" }, page), null);
+    assert.equal(fallingSum({ names: ["Critical Care"], line: "Critical Care S$50,000", rider: true }, page), null);
+    assert.equal(fallingSum({ names: ["Critical illness", "Harbour Loan Cover"], line: "Critical illness: S$100,000" }, page), null);
+  });
+  const { checkReading } = await import("@/lib/benefit-table/check");
+  const read = (say: string) => checkReading({ id: "doc-f", name: "Schedule.pdf", readable: true, pages: [{ page: 1, text: LOAN_PAGE(say) }] } as never, reading("Harbour Loan Cover", "HL-334501", 400000, "Death benefit at the start: S$400,000") as never);
+  await test("the table keeps the cover and the printed words, with no sum", () => {
+    const r = read("The death benefit falls each year as shown below."), row = r.benefits[0];
+    assert.equal(r.covers.length, 1); assert.equal(r.covers[0].sumInsured, null); assert.equal(r.covers[0].notionalSum, 400000);
+    assert.equal(row.value, null); assert.deepEqual(row.conditions, ["Death benefit at the start: S$400,000", "The death benefit falls each year as shown below."]);
+  });
+  await test("control: a level plan keeps its sum and its row", () => {
+    const r = read("The death benefit stays level.");
+    assert.equal(r.covers[0].sumInsured, 400000); assert.equal(r.covers[0].fallingWords, undefined); assert.equal(r.benefits[0].value, 400000);
+  });
+
+  const url = process.env.DATABASE_URL ?? "";
+  if (process.env.DEARPOLICY_DISPOSABLE_DB !== "1" || !/@(localhost|127\.0\.0\.1)[:/]|host=\//.test(url)) {
+    console.log("falling sum: route part skipped (set DEARPOLICY_DISPOSABLE_DB=1 and a local DATABASE_URL)");
+  } else {
+    const ids = [randomUUID(), randomUUID()];
+    Object.assign(process.env, { DEV_AUTH_ENABLED: "1", DEARPOLICY_BENEFIT_TABLE: "1", DEARPOLICY_ALPHA_ACCOUNTS: ids.join(",") });
+    const { query } = await import("@/lib/db/client");
+    const { GET: dashboard } = await import("@/app/api/dashboard/route");
+    const { GET: coverage } = await import("@/app/api/coverage/route");
+    const { GET: list } = await import("@/app/api/benefit-table/route");
+    const { PROMPT_VERSION } = await import("@/lib/benefit-table/service");
+    async function household(id: string, say: string) {
+      const user = randomUUID();
+      await query("INSERT INTO accounts(id,name) VALUES($1,'Test household falling sum')", [id]);
+      await query("INSERT INTO household_members(household_id,user_id,role) VALUES($1,$2,'owner')", [id, user]);
+      const member = (await query<{ id: string }>("INSERT INTO family_members(account_id,display_name,relationship) VALUES($1,'Noor Aziz','self') RETURNING id", [id])).rows[0].id;
+      const add = async (product: string, number: string, sum: number, text: string, quote: string) => {
+        const pid = randomUUID();
+        await query(`INSERT INTO policies(id,account_id,family_member_id,product_name,insurer,policy_number,policy_type,original_filename,storage_key,processing_status,quarantine_status,personal_coverage_confirmed,document_role,document_authority)
+          VALUES($1,$2,$3,$4,'Example Life Co',$5,'Life',$6,$6,'ready','scan_clean',true,'personal_schedule',95)`, [pid, id, member, product, number, `${pid}.pdf`]);
+        await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source) VALUES($1,$2,$3,'upload')", [pid, member, id]);
+        await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)", [id, pid, text]);
+        await query(`INSERT INTO benefit_readings(policy_id,account_id,reading,model,prompt_version,read_at) VALUES($1,$2,$3::jsonb,'test',$4,now())`, [pid, id, JSON.stringify({ document: reading(product, number, sum, quote), pages: [] }), PROMPT_VERSION]);
+        await query(`INSERT INTO policy_coverages(account_id,policy_id,family_member_id,category,amount,currency,product_name,source_page,evidence_text,confirmed,evidence_verified)
+          VALUES($1,$2,$3,'Death',$4,'SGD',$5,1,$6,true,true)`, [id, pid, member, sum, product, quote]);
+      };
+      await add("Harbour Loan Cover", "HL-334501", 400000, LOAN_PAGE(say), "Death benefit at the start: S$400,000");
+      await add("Heron Term", "HT-889902", 50000, "Policy Schedule\nHeron Term\nPolicy no. HT-889902\nLife Assured: Noor Aziz\nDeath benefit: S$50,000", "Death benefit: S$50,000");
+      process.env.DEV_ACCOUNT_ID = user;
+      const home = await (await dashboard(new NextRequest(`http://localhost/api/dashboard?familyMemberId=${member}`))).json() as { coverages: { category: string; amount: number | null }[] };
+      const page = await (await coverage(new NextRequest(`http://localhost/api/coverage?familyMemberId=${member}&category=Death`))).json() as { confirmed: { amount: string | null; notes: string | null; product_name: string }[]; verdict: string };
+      const data = await (await list(new NextRequest("http://localhost/api/benefit-table"))).json() as BenefitTableData;
+      return { tile: JSON.stringify(home.coverages.find((c) => c.category === "Death")), page, list: renderToStaticMarkup(createElement(BenefitTableCoverage, { data })).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ") };
+    }
+    try {
+      await test("Home, Coverage and the full list never give the starting sum as today's; the cover and the other policy stay", async () => {
+        const h = await household(ids[0], "The death benefit falls each year as shown below.");
+        assert.doesNotMatch(h.tile, /[^\d](?:400000|450000)[^\d]/); assert.match(h.tile, /50000/); assert.match(h.tile, /Harbour Loan Cover/);
+        const loan = h.page.confirmed.find((c) => c.product_name === "Harbour Loan Cover")!, term = h.page.confirmed.find((c) => c.product_name === "Heron Term")!;
+        assert.equal(loan.amount, null); assert.ok(loan.notes?.includes(FALLING_SUM_NOTE)); assert.equal(Number(term.amount), 50000); assert.equal(term.notes, null);
+        assert.equal(h.page.verdict, "covered");
+        assert.match(h.list, /S\$400,000 printed, but it falls over time/); assert.match(h.list, /S\$50,000/);
+      });
+      await test("control: with a level benefit both sums stay and add up", async () => {
+        const h = await household(ids[1], "The death benefit stays level.");
+        assert.match(h.tile, /450000/); assert.deepEqual(h.page.confirmed.map((c) => Number(c.amount)).sort(), [400000, 50000]); assert.doesNotMatch(h.list, /falls over time/);
+      });
+    } finally {
+      for (const a of ids) { await query("DELETE FROM household_members WHERE household_id=$1", [a]).catch(() => undefined); await query("DELETE FROM accounts WHERE id=$1", [a]).catch(() => undefined); }
+    }
+  }
+  console.log(`falling sum: ${passed} passed, ${failures.length} failed`);
+  for (const f of failures) console.error(" - " + f);
+  process.exit(failures.length ? 1 : 0);
+}
+void main();
