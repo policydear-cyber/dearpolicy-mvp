@@ -319,9 +319,11 @@ export function bySection<T extends { section: string | null }>(rows: T[]): { se
   return rest ? [...named, { section: named.length ? "Other" : "Benefits", rows: rest }] : named;
 }
 
-/** As lib/benefit-table/assemble.ts writes an amount (not imported from there: this module runs in the browser). */
+/** The dollar signs Home and Premiums write for these (lib/format/currency.ts), so one amount never reads two ways (TE2 round 170). */
+const DOLLARS: Record<string, string> = { SGD: "S$", USD: "US$", HKD: "HK$", AUD: "A$" };
+/** As lib/benefit-table/assemble.ts writes an amount, with those signs (not imported from there: this module runs in the browser). */
 export function money(n: number, currency: string | null): string {
-  return `${currency === "SGD" ? "S$" : currency ? currency + " " : "$"}${n.toLocaleString("en-US", { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 })}`;
+  return `${currency ? DOLLARS[currency] ?? currency + " " : "$"}${n.toLocaleString("en-US", { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 })}`;
 }
 
 /** What a cover card says in place of a sum it does not show, true to why: a line whose figures the page check could not

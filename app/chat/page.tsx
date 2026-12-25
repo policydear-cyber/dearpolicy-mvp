@@ -422,10 +422,11 @@ function ChatContent(){
   }
   useEffect(()=>{
     let live=true;
-    fetch("/api/family").then(r=>r.json()).then(data=>{
-      if(!live)return;const members=data.family??[];setFamily(members);
-      const saved=params.get("conversation")??params.get("claim");if(saved)void restore(saved);
-    }).catch(e=>{if(live)setError(customerError(e,"DearPolicy couldn't load your family members. Please refresh the page."));});
+    fetch("/api/family").then(async r=>{const data=await r.json().catch(()=>null);if(!r.ok||!Array.isArray(data?.family))throw new Error("DearPolicy couldn't load your family members. Please refresh the page.");return data;}).then(data=>{
+      if(!live)return;const members=data.family;setFamily(members);
+    }).catch(e=>{if(live)setError(customerError(e,"DearPolicy couldn't load your family members. Please refresh the page."));}).finally(()=>{
+      const saved=params.get("conversation")??params.get("claim");if(live&&saved)void restore(saved);
+    });
     return()=>{live=false;controller.current?.abort();requestVersion.current++;};
   },[]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(()=>{
