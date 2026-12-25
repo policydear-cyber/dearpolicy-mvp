@@ -26,7 +26,8 @@ const STATUS_LAPSED = /(?:^|[\n.;]\s*)(?:(?:policy|plan|contract|cover(?:age)?)\
 const BARE_STATUS = /^[ \t]*status\s*[:\-–]?\s*lapsed\b/i;
 const BARE_STATUS_ANY = /^[ \t]*status\b\s*[:\-–]/gim;
 const STILL_IN_FORCE = /\b(?:remains?|continues?|stays?|is\s+still)\s+in\s+force\b/i;
-const OTHER_POLICY = /\b(?:your|the|any|an|all)\s+other\s+(?:policy|policies|plans?|contracts?)\b|\banother\s+(?:policy|plan|contract)\b/i;
+const OTHER_POLICY_ON = /^(?:(?:cover|benefits?|insurance|protection)\s+under\s+)?(?:(?:your|the|any|all|all\s+your)\s+other|another)\s+(?:policy|policies|plans?|contracts?)\b([^.;:!?]*?)\b(?:remains?|continues?|stays?|(?:is|are)\s+still)\s+in\s+force\.?$/i;
+const OTHER_ON_MORE = /\b(?:this|your|the|its?|and|both|but|as|like|unlike|while|whereas|replac\w*|which|that)\b/i;
 const IN_FORCE_STATUS = /(?:(?:policy|plan|contract|cover(?:age)?)\s+status\s*[:\-–]?\s*(?:in[\s-]?force|active|current)\b)|\(\s*in[\s-]?force\s*\)/i;
 const RIDER_PART = /\b(?:riders?|supplementary|add-?on)\b/i;
 const PART_OF_POLICY = /\b(?:riders?|benefits?|supplementary|add-?on)\b/i;
@@ -106,8 +107,10 @@ export function printedPolicyLapse(pages: { page: number; text: string }[]): Pri
   const at = stated.search(which), before = stated.slice(0, at), after = stated.slice(at + stated.match(which)![0].length);
   if (PART_OF_POLICY.test(before) || PART_AFTER.test(after) || CONDITIONAL.test(before)) return null;
   // "Cover under your other policy HM-9900001 continues in force." is about another policy: it never takes this one's
-  // lapse back (TE2 on #1403: a real lapse went unsaid). Only a sentence that names the other policy and not this one.
-  const stillOn = (text: string) => text.split(/(?<=[.!?])\s+|\n+/).some((x) => STILL_IN_FORCE.test(x) && !(OTHER_POLICY.test(x) && !/\bthis\s+(?:policy|plan|contract)\b/i.test(x)));
+  // lapse back (TE2 on #1403: a real lapse went unsaid). Only a whole sentence whose subject is the other policy and
+  // that names nothing else; every other "in force" on the page counts as on main, wrapped lines included (Critic #1416).
+  const stillOn = (text: string) => STILL_IN_FORCE.test(text.replace(/\n(?=[ \t]*[a-z])/g, " ").split(/(?<=[.!?])[ \t]+|\n+/)
+    .filter((x) => { const m = x.trim().match(OTHER_POLICY_ON); return !(m && !OTHER_ON_MORE.test(m[1])); }).join("\n"));
   if (pages.some((p) => stillOn(p.text))) return null;
   const back = printedReinstatement(pages);
   if (back && status.date && back.iso >= status.date) return null;
