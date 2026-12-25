@@ -46,13 +46,14 @@ async function database() {
     };
     const record = (id: string, pid: string | null, source: string | null, member: string, frequency: string | null) => query(
       `INSERT INTO premium_records(account_id,policy_id,source_document_id,family_member_id,insurer,product_name,amount,currency,frequency) VALUES($1,$2,$3,$4,'Example Life Co','Example Income',1000,'SGD',$5)`, [id, pid, source, member, frequency]);
-    const [single, mixed, none, table] = [await policy(account, sam), await policy(account, sam), await policy(account, sam), await policy(account, sam)], theirs = await policy(other, stranger), receipt = await policy(account, sam, "premium_receipt");
+    const [single, mixed, none, table] = [await policy(account, sam), await policy(account, sam), await policy(account, sam), await policy(account, sam)], theirs = await policy(other, stranger), receipt = await policy(account, sam, "premium_receipt"), topUp = await policy(account, sam, "premium_receipt");
     await record(account, single, null, sam, "single");
     await record(account, single, mixed, sam, "single"); await record(account, mixed, null, sam, "monthly");
     await record(account, single, receipt, sam, "one-time");
+    await record(account, single, topUp, sam, "monthly");
     await record(other, theirs, null, stranger, "single");
-    const got = await loadPaidOnce(account, [single, mixed, none, table, theirs, receipt], [{ documentId: table, premium: 5000, frequency: "Single premium" }, { documentId: none, premium: null, frequency: "single" }]);
-    assert.deepEqual([...got].sort(), [[single, true], [mixed, false], [table, true]].sort(), "each document by its own premiums; another household's and a receipt's are never read");
+    const got = await loadPaidOnce(account, [single, mixed, none, table, theirs, receipt, topUp], [{ documentId: table, premium: 5000, frequency: "Single premium" }, { documentId: none, premium: null, frequency: "single" }]);
+    assert.deepEqual([...got].sort(), [[single, true], [mixed, false], [table, true], [topUp, false]].sort(), "each document by its own premiums; another household's and a one-time receipt's are never read; a monthly top-up's receipt says no");
     return "database part passed";
   } finally { await query("DELETE FROM accounts WHERE id=ANY($1::uuid[])", [[account, other]]); }
 }
