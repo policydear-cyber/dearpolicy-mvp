@@ -1035,6 +1035,8 @@ const INSURED_FIELD=/^(?:(?:the\s+)?name\b.*|(?:the\s+)?(?:policy\s*(?:holder|ow
 /** A person's name and nothing else: capitalised words and the small words names carry ("Ravi s/o Kumar", "Ana-Maria
  * d'Souza", "Tan Ah Kow @ Lim"), with a title before or an ID in brackets after. */
 const isPlainName=(value:string)=>/^(?:\p{Lu}|d['\u2019]\p{Lu})[\p{L}\p{M}'\u2019.-]*(?:,?\s+(?:(?:\p{Lu}|d['\u2019]\p{Lu})[\p{L}\p{M}'\u2019.-]*|@|bin|binte|binti|van|von|der|de|da|del|la|s\/o|d\/o|a\/l|a\/p)){0,8}(?:\s*\([\w*\- ]*\d[\w*\- ]*\))?$/u.test(value.trim().replace(/^(?:mr|mrs|ms|miss|mdm|madam|dr)\b\.?\s+/i,""));
+/** One insured, or two of a joint policy ("Ada Cole and Ben Cole", "1. Ada Cole / 2. Ben Cole"), each with an age or not. */
+const plainNames=(value:string)=>value.split(/\s+and\s+|\s*[&;]\s*|\s+\/\s+/i).every((one)=>isPlainName(one.replace(/^\s*\(?\d\)?[.)]?\s+/,"").replace(/,?\s+(?:aged?|age:)\s+\d{1,3}$/i,"")));
 /** Whether a particular says the covers under it are not held. Only the policy's status and kind and the insured's own
  * line can: "Smoker status | No", "Expiry date | No expiry" and "Occupation | Former teacher" say nothing about it. */
 function takesCoverBack(field:string,value:string):boolean{
@@ -1042,7 +1044,7 @@ function takesCoverBack(field:string,value:string):boolean{
   if(STATUS_FIELD.test(name))return !IN_FORCE.test(said);
   if(/^(?:policy|plan|product|contract|cover)\s*:?$/i.test(name))return NOT_IN_FORCE.test(said);
   // After the insured's name, any words in brackets or of another kind may take it back ("Ada Cole (claims paid)").
-  if(/^(?:the\s+)?(?:life\s+(?:assured|insured)|insured(?:\s+person)?|assured)\s*:?$/i.test(name)&&/\p{Ll}/u.test(said))return !isPlainName(said)||NOT_IN_FORCE.test(said);
+  if(/^(?:the\s+)?(?:life\s+(?:assured|insured)|insured(?:\s+person)?|assured)\s*:?$/i.test(name)&&/\p{Ll}/u.test(said))return !plainNames(said)||NOT_IN_FORCE.test(said);
   return /\b(?:type|name|policy\s*(?:holder|owner)|assured|insured(?:\s+person)?|proposer|(?:policy|plan|contract)\s*(?:no\.?|number))\s*:?$/i.test(name)&&NOT_IN_FORCE.test(said);
 }
 /** A particular printed in one cell: the insured's name alone ("Life assured: Ada Cole", with a title or an ID), or a
