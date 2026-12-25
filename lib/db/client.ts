@@ -99,6 +99,9 @@ export function sslConfig(input: SslConfigInput = {}): PoolConfig["ssl"] {
   return { rejectUnauthorized: true };
 }
 
+/** How long a request waits for a free database connection before it fails. */
+export const POOL_WAIT_MS = Number(process.env.DATABASE_POOL_WAIT_MS || 20_000);
+
 export const pool =
   globalForDb.dearPolicyPool ??
   new Pool({
@@ -113,6 +116,9 @@ export const pool =
     // exhaust Postgres's own (much lower) direct-connection limit.
     max: Number(process.env.DATABASE_POOL_MAX ?? 5),
     idleTimeoutMillis: 30_000,
+    // Without a limit, callers that each hold a connection and wait for one more wait for ever, and every later request on
+    // the instance with them (five Coverage loads at once, 25 Dec). A miss now fails that one request instead.
+    connectionTimeoutMillis: POOL_WAIT_MS,
   });
 
 // Reused across invocations on the same warm instance either way (the module
