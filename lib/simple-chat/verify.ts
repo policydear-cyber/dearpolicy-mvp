@@ -320,7 +320,13 @@ const ROW_CURRENCY_WORD = /\b(?:sterling|rupiah|baht|ringgit|renminbi|yuan|yen|r
 /** The rest of the currency names, only where a unit stands: after "in", alone in a bracket, or after a
  * comma or dash, with nothing or "per year" after it in its cell ("Limit in rand", "Overseas limit (Vietnamese dong)", "Limit in Danish kroner (per year)"). Each was shown as S$.
  * Names that are words of their own ("colon", "marks", "real", "sole") are left out, and so is "dollars". */
-const ROW_CURRENCY_UNIT = /(?:\bin\s+|\(\s*(?:in\s+)?|,\s*|\s[-\u2013\u2014]\s+)(?:the\s+)?(?:[A-Za-z]+\s+){0,2}(?:rand|dong|taka|kyat|riel|won|kron[aeo]r?|korun[ay]?|lira|dirhams?|rials?|dinars?|shillings?|zlot(?:y|ys|e)|forints?|rubles?|roubles?|naira|cedis?|patacas?|tenge|hryvnias?|leva|guilders?|afghanis?|kwacha|dalasi)\s*(?=$|[\t\n(),;:|]|per\b)/im;
+const UNIT_NAMES = String.raw`(?:rand|dong|taka|kyat|riel|kron[aeo]r?|korun[ay]?|lira|dirhams?|rials?|dinars?|shillings?|zlot(?:y|ys|e)|forints?|rubles?|roubles?|naira|cedis?|patacas?|tenge|hryvnias?|leva|guilders?|afghanis?|kwacha|dalasi)`;
+const UNIT_OF = String.raw`(?:south\s+african|vietnamese|bangladeshi|burmese|myanmar|cambodian|(?:south\s+)?korean|danish|norwegian|swedish|icelandic|czech|turkish|uae|emirati|moroccan|qatari|saudi|omani|iranian|yemeni|kuwaiti|bahraini|jordanian|iraqi|tunisian|kenyan|ugandan|tanzanian|polish|hungarian|russian|belarusian|nigerian|ghanaian|maca[nu]ese|macau|kazakh|ukrainian|bulgarian|zambian|malawian|gambian)`;
+const UNIT_AFTER = String.raw`\s*(?=$|[\t\n(),;:|]|per\b)`, UNIT_BEFORE = String.raw`(?:\bin\s+|\(\s*(?:in\s+)?|,\s*|\s[-\u2013\u2014]\s+)(?:the\s+)?`;
+// A capital may be a person's or a clinic's name ("Insured child (Tran Van Dong)", "Dr Lim, Dr Rand"), so it counts only
+// after "in", alone in its bracket or after its country; "won" is also what is done with a prize ("Prizes, if won").
+const ROW_CURRENCY_UNITS = [new RegExp(String.raw`${UNIT_BEFORE}(?:[A-Za-z]+\s+){0,2}${UNIT_NAMES}${UNIT_AFTER}`, "m"), new RegExp(String.raw`(?:\bin\s+(?:the\s+)?(?:[a-z]+\s+)?|\(\s*)${UNIT_NAMES}${UNIT_AFTER}`, "im"),
+  new RegExp(String.raw`${UNIT_BEFORE}${UNIT_OF}\s+(?:${UNIT_NAMES}|won)${UNIT_AFTER}`, "im"), /(?:\bin\s+|\(\s*)won\s*(?=$|[\t\n(),;:|]|per\b)/im];
 const UNIT_ONLY = new RegExp(String.raw`(?<![A-Za-z])(?:${OTHER_CODES}|RM|Rp)(?![A-Za-z-])|\b(?:[Ww]on|[Yy]en|[Yy]uan|[Ff]rancs?|[Ss]terling|[Dd]ollar)\b`, "g");
 function unitPlaced(t: string, at: number, token: string): boolean {
   const before = t.slice(0, at), after = t.slice(at + token.length);
@@ -344,7 +350,7 @@ function rowNamesOtherCurrency(row: string, declared: string | null): boolean {
   // currency counts only as the row's unit ("in foreign currency", "(local currency)"), which ROW_CURRENCY_WORD reads.
   const t = named.replace(/\bforeign\s+currenc(?:y|ies)\b/gi, (m, at: number, all: string) => (/(?:\bin\s+(?:the\s+|a\s+|an\s+)?|\(\s*)$/i.test(all.slice(0, at)) ? m : " "))
     .replace(UNIT_ONLY, (m, at: number, all: string) => (unitPlaced(all, at, m) ? m : " ".repeat(m.length)));
-  return OTHER_CODE.test(t) || OTHER_WORDS.test(withoutPlainDollarWording(t)) || ROW_CURRENCY_SIGN.test(t) || ROW_CURRENCY_WORD.test(t) || ROW_CURRENCY_UNIT.test(t)
+  return OTHER_CODE.test(t) || OTHER_WORDS.test(withoutPlainDollarWording(t)) || ROW_CURRENCY_SIGN.test(t) || ROW_CURRENCY_WORD.test(t) || ROW_CURRENCY_UNITS.some((unit) => unit.test(t))
     || [...t.matchAll(WHOLE), ...t.matchAll(AMOUNT_SHAPED)].some((m) => CURRENCY_NAME_AFTER.test(t.slice(m.index! + m[0].length)));
 }
 /** The count and money words of the count-label rule (R59-6), and a bracket that holds only a unit. */
@@ -3144,7 +3150,7 @@ const SELF_AT_CARE = /\bI\s+(?:(?:just|also|then|only)\s+)?(?:went\s+to|was\s+(?
 /** "Leo and I went to A&E", "I was at A&E with Leo": either may have been the patient. */
 const wentTogether = (text: string, other: string) => CARE_SAID.test(text) && new RegExp(String.raw`\b(?:I|we)\b[^.!?]*\bwith\s+${other}\b(?!\s+(?:by|beside|helping|driving)\b)|\b${other}\s+and\s+I\b|\bI\s+and\s+${other}\b`, "i").test(text);
 /** What someone "has" that is plainly no illness: "My husband has the receipt", "My son has just turned five". */
-const PLAIN_THING = /\b(?:receipts?|jobs?|work|schools?|class(?:es)?|exams?|homework|child(?:ren)?|kids?|birthday|turned|gone|moved|left|arrived|started|finished|paid|asked|told|car|money|meeting|question)\b/i;
+const PLAIN_THING = /\b(?:receipts?|jobs?|work|schools?|class(?:es)?|exams?|homework|child(?:ren)?|kids?|birthday|turned\s+(?:\d|one\b|two\b|three\b|four\b|five\b|six\b|seven\b|eight\b|nine\b|ten\b|eleven\b|twelve\b)|gone\s+(?:home|back|out|to)|(?:moved|left|arrived|started|finished)(?=\s*(?:$|[.,;!?])|\s+(?:school|work|home|house|out|for|a\s+(?:new\s+)?job|primary|secondary|university|college)\b)|paid|asked|told|car|money|meeting|question)(?![a-z])/i;
 /** "My son has dengue": no list of illnesses ends, so anything someone else "has", "had" or "caught" leaves the asker's own
  * card without a bill, unless the asker says they were the patient. */
 const mayBePatient = (text: string, other: string) => toldParts(text).some((said) => new RegExp(String.raw`\b${other}\s+(?:just\s+|also\s+|still\s+)?(?:has|had|got|caught)\b(?!\s+(?:to|me)\b)`, "i").test(said) && !PLAIN_THING.test(said));
@@ -3180,7 +3186,7 @@ function namesSomeone(text: string, other: string): boolean {
   return new RegExp(String.raw`\b${other}\b`, "i").test(left) || /\w['\u2019]s\b|s['\u2019]\s|\b(?:patient|friend|colleague|boss|neighbou?r|helper|maid|nanny|tenant|classmate|roommate|cousin|nephew|niece|someone|somebody|they|them|their|him|her|his|baby|child|kids?)\b/i.test(left);
 }
 /** "I took him to A&E myself", "the kids", "my toddler": someone was taken to care, whoever they are. */
-const TOOK_SOMEONE = /\b(?:took|taken|brought|drove|rushed|carried|sent|accompanied)\s+(?:him|her|them|(?:my|our|the|a)\s+(?!(?:taxi|cab|grab|car|bus|train|mrt|bike|motorbike|ambulance|lift|ride|bag|things|documents|letter|form)\b)\w+)\s+(?:\w+\s+)?to\s+(?:the\s+)?(?:A\s*&\s*E|hospital|emergency|doctor|clinic|dentist)\b/i;
+const TOOK_SOMEONE = /\b(?:took|taken|brought|drove|rushed|carried|sent|accompanied)\s+(?:him|her|them|(?:my|our)\s+(?!(?:own|taxi|cab|grab|car|bus|train|mrt|bike|bicycle|motorbike|motorcycle|scooter|van|ambulance|lift|ride|bags?|things|stuff|documents?|papers?|letters?|forms?|laptop|phone|passport|wallet|ic|(?:\w+\s+)?cards?|medicines?|medication|pills|records|reports?|results|referral|x-?rays?|jacket|book|insurance|policy|receipts?)\b)\w+|(?:the|a)\s+(?:(?:little|poor|two|three|other|younger|older|elder|eldest|youngest)\s+)*(?:kids?|child(?:ren)?|bab(?:y|ies)|toddler|boys?|girls?|twins|family|friend|colleague|neighbou?r|helper|maid|nanny|patient|man|woman|lady|couple|teenager|student|stranger))\s+(?:\w+\s+)?to\s+(?:the\s+)?(?:A\s*&\s*E|hospital|emergency|doctor|clinic|dentist)\b/i;
 function selfPatient(text: string, other: string): boolean {
   const named = new RegExp(String.raw`\b${other}\b`, "i");
   const told = toldParts(text);
@@ -3297,7 +3303,7 @@ function latestBill(written: string[], rowLabel: string, person: string | null, 
       // "800 dollars US", "$800 (US)": a capital "US" is a currency, not "us". A sum before or after a subsidy is not one bill.
       // "I paid $800 at A&E because Kofi fell": the reason says whose bill it is, and is no word about the sum.
       const reason = own.search(/\b(?:because|after|when|since)\b/i), why = reason < 0 ? "" : part.slice(part.search(/\b(?:because|after|when|since)\b/i));
-      const said = (reason >= 0 && (asker ? selfPatient(why, anyOther) : hurtBecause(why, theirs)) ? own.slice(0, reason) : own).replace(MY_COMPLAINT, " ");
+      const said = (reason >= 0 && (asker ? selfPatient(why, anyOther) : hurtBecause(why, theirs) && !new RegExp(String.raw`\b(?:${anyOther}|and)\b`, "i").test(q.slice(start + part.search(/\b(?:because|after|when|since)\b/i)).split(/[.!?;\n]/)[0].replace(new RegExp(String.raw`\b(?:he|she)\b|${theirs}`, "gi"), " "))) ? own.slice(0, reason) : own).replace(MY_COMPLAINT, " ");
       if (/\bUS\b/.test(own) || !(BILL_WORDS_ONLY.test(said.trim()) || (BILL_AROUND(q.slice(0, at), q.slice(at + f.raw.length)) && !TAKES_BACK.test(part))) || (figures.length > 1 && /\b(?:after|before|less|minus)\s+(?:\w+\s+)?(?:subsid|discount|rebate|deduct)/i.test(q))) { unclear = true; continue; }
       billSentences.add(sentence.text);
       bills.push({ q, ...f });

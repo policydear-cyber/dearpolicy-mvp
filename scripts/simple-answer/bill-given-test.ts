@@ -383,6 +383,12 @@ test("a taxi taken to A&E is nobody", () => billed(ask(["I took a taxi to A&E. I
 
 test("with him at A&E, and paid: his bill, not the asker's", () => { const w = ["I was with Kofi at A&E and paid $800."]; billed(ask(w, "800", "ae", "Kofi Osei"), "$800", "above"); limitOnly(ask(w, "800")); });
 
+// ---- review of PR 1462
+for (const visit of ["I took my laptop to the clinic.", "I took my passport to the clinic.", "I took the wrong bus to the clinic."]) test(`a thing taken along is nobody: ${visit} I paid $800 at A&E.`, () => billed(ask([`${visit} I paid $800.`], "800"), "$800", "above"));
+for (const after of ["My son has gone pale.", "Kofi has turned blue.", "My son has started wheezing."]) test(`he may be ill, so not the asker's: I paid $800 at A&E. ${after}`, () => limitOnly(ask([`I paid $800 at A&E. ${after}`], "800")));
+for (const after of ["My son has gone home.", "My son has started school.", "Kofi has turned five."]) test(`a plain thing: I paid $800 at A&E. ${after}`, () => billed(ask([`I paid $800 at A&E. ${after}`], "800"), "$800", "above"));
+for (const q of ["I paid $800 at A&E because Kofi fell and Otto broke his arm.", "I paid $800 at A&E because Kofi fell on Otto.", "I paid $800 at A&E because Kofi fell and a friend broke an arm."]) test(`a reason that names two is unclear: ${q}`, () => { for (const who of ["Mira Osei", "Kofi Osei", "Otto Osei"]) limitOnly(ask([q], "800", "ae", who, four)); });
+
 for (const f of failures) console.error(`FAIL ${f}`);
 console.log(`bill-given: ${passed} passed, ${failures.length} failed`);
 if (failures.length) process.exit(1);
