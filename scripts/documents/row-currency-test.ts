@@ -46,7 +46,34 @@ test("C9 a payment, premium or deductible stays what it was", () => {
   assert.deepEqual(rows(["Due date\tCurrency\tAmount paid", "1 Jan 2026\tSGD\t420.00", "1 Feb 2026\tSGD\t420.00"]), []);
   assert.deepEqual(rows(["Benefit\tCurrency\tPremium", "Death\tSGD\t420.00", "Accident\tSGD\t20.00"]).filter((row) => /SGD/.test(row)), []);
   for (const row of [["Death\tS$\t420.00", "Accident\tS$\t20.00"], ["Death\t420.00 SGD", "Accident\t20.00 SGD"]]) assert.deepEqual(rows(["Benefit\tPremium", ...row]).filter((r) => /S\$|SGD/.test(r)), [], row[0]);
-  assert.deepEqual(costSharingRowsFromText(["Annual deductible\t3,500 SGD", "Deductible per claim\tS$\t500"].join("\n")).map((r) => `${r.label}|${r.value}`), ["Annual deductible|SGD 3,500", "Deductible per claim|S$500"]);
+  assert.deepEqual(costSharingRowsFromText(["Annual deductible\t3,500 SGD", "Deductible per claim\t500 SGD"].join("\n")).map((r) => `${r.label}|${r.value}`), ["Annual deductible|SGD 3,500", "Deductible per claim|SGD 500"]);
+});
+test("C10 a column of signs is known by its cells, whatever its heading, and never marks an age, a term or a date", () => {
+  for (const heading of ["Policy currency", "Benefit currency", "Cur", "Unit"]) for (const [term, value] of [["Expiry age", "99"], ["Policy term", "20 years"], ["Expiry date", "1 Jan 2046"]]) {
+    const got = rows([`Benefit\t${heading}\t${term}\tSum assured`, `Death\tSGD\t${value}\t100,000`, `Accident\tSGD\t${value}\t50,000`]);
+    assert.ok(got.includes("Death|SGD 100,000|Sum assured") && !got.some((row) => row.includes(`SGD ${value}`)), `${heading}, ${term}\n${got.join("\n")}`);
+  }
+  const blank = rows(["Benefit\t\tExpiry age\tSum assured", "Death\tSGD\t99\t100,000", "Accident\tSGD\t70\t50,000"]);
+  assert.ok(!blank.some((row) => /SGD ?(?:99|70)|100,000\|Expiry/.test(row)), blank.join("\n"));
+});
+test("C11 a premium beside the sum assured, each with its own sign, is never the sum assured", () => {
+  for (const lines of [["Benefit\t\tSum assured\t\tPremium", "Death\tS$\t100,000\tS$\t420.00", "Accident\tS$\t50,000\tS$\t20.00"], ["Benefit\tSum assured\t\tPremium\t", "Death\t100,000\tS$\t420.00\tS$", "Accident\t50,000\tS$\t20.00\tS$"],
+    ["Benefit\tSum assured\tPremium", "Death\tS$\t100,000\tS$\t420.00", "Accident\tS$\t50,000\tS$\t20.00"]]) {
+    const got = rows(lines);
+    assert.ok(got.some((row) => row.startsWith("Death|S$100,000|")) && !got.some((row) => /420|20\.00/.test(row)), `${lines[0]}\n${got.join("\n")}`);
+  }
+});
+test("C12 signs after the figures join backwards, each under its own plan; one that could go either way is left", () => {
+  const want = ["Dental|RM500|Plan A", "Dental|RM900|Plan B", "Surgery|RM60,000|Plan A", "Surgery|RM80,000|Plan B"];
+  assert.deepEqual(rows(["Benefit\tPlan A\t\tPlan B\t", "Dental\t500\tRM\t900\tRM", "Surgery\t60,000\tRM\t80,000\tRM"]), want);
+  assert.deepEqual(rows(["Benefit\tPlan A\tPlan B", "Dental\t500\tRM\t900\tRM", "Surgery\t60,000\tRM\t80,000\tRM"]), want);
+  assert.ok(!rows(["Benefit\tPlan A\t\tPlan B", "Dental\t500\tRM\t900", "Surgery\t60,000\tRM\t80,000"]).some((row) => /RM\d/.test(row)));
+});
+test("C13 a first heading that names a premium or a fee, a scaled table and a count give no amounts", () => {
+  for (const first of ["Annual premium (S$)", "Fees payable (S$)", "Contribution (S$)"]) assert.deepEqual(rows([`${first}\tClassic\tDeluxe`, "Age 30\t500\t900", "Adult\t600\t950"]).filter((row) => /S\$/.test(row)), [], first);
+  assert.ok(!rows(["Amounts in thousands", "Benefit\tCurrency\tSum assured", "Death\tSGD\t100", "Accident\tSGD\t50"]).some((row) => /SGD/.test(row)));
+  assert.ok(!rows(["Benefit\tCurrency\tSum assured", "Death\tSGD\t100,000", "Hospital days\tSGD\t30"]).some((row) => /SGD 30/.test(row)));
+  assert.ok(!rows(["Benefit\tLimit", "Surgery\t20,000 RM", "Rooms\t4 RM"]).some((row) => /RM4/.test(row)));
 });
 
 console.log(`row currency: ${passed} passed, ${failed} failed`);
