@@ -11,11 +11,16 @@ const json = (route: Route, body: unknown, status = 200) => route.fulfill({ stat
 const EMPTY_HOME = { family: [], activeMember: null, coverages: [], premiums: { monthly: null, annual: null, items: [] }, documents: [], reading: 0 };
 
 async function home(page: import("@playwright/test").Page) {
+  // As on the real site: once the sign-in has ended, EVERY household request is refused (the page's own background
+  // requests too), until the person is signed in again.
+  let ended = false;
   await page.route("**/api/**", async (route) => {
     const p = new URL(route.request().url()).pathname;
+    if (p === "/api/test/ended") { ended = true; return json(route, { error: "Not authenticated" }, 401); }
+    if (p === "/api/test/signed-in-again") { ended = false; return json(route, { ok: true }); }
+    if (ended && !p.startsWith("/api/test/") && !p.startsWith("/api/auth/")) return json(route, { error: "Not authenticated" }, 401);
     if (p === "/api/household") return json(route, { activeHouseholdId: "h1", memberships: [{ householdId: "h1", role: "owner" }] });
     if (p === "/api/dashboard") return json(route, EMPTY_HOME);
-    if (p === "/api/test/ended") return json(route, { error: "Not authenticated" }, 401);
     if (p === "/api/test/confirm") return json(route, { error: "Please sign in again to confirm it's you before continuing." }, 401);
     if (p === "/api/auth/signin") return json(route, { error: "Incorrect email or password." }, 401);
     if (p === "/api/auth/update-password") return json(route, { error: "Not authenticated" }, 401);
@@ -72,6 +77,9 @@ test("Once the server answers this page as signed in again, the notice goes", as
   expect(await ask(page, "/api/test/refused")).toBe(403);
   await page.waitForTimeout(300);
   await expect(notice).toBeVisible();
-  expect(await ask(page, "/api/dashboard")).toBe(200);
+  // Signed out, the page's other requests are refused too, and the notice stays.
+  expect(await ask(page, "/api/dashboard")).toBe(401);
+  await expect(notice).toBeVisible();
+  expect(await ask(page, "/api/test/signed-in-again")).toBe(200);
   await expect(notice).toHaveCount(0);
 });
