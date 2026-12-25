@@ -33,10 +33,14 @@ const CASES: [string, boolean][] = [
   ["Employee: Haddad, Omar", true], ["Employee: An Nguyen", true],
   // TE2 on 1460: words, not a name, also in capitals; and more ways a scheme names its employee.
   ["Employee: Full-time staff only", false], ["Employee: Full-Time Staff Only", false], ["Employee: Refers to staff", false], ["Employee: Please tick", false], ["Employee: Discount applies", false],
-  ["Employee: NOT APPLICABLE", false], ["EMPLOYEE: OMAR HADDAD", true], ["Employee: Omar bin Haddad", true], ["Employee: Nadia Haddad D/O Omar", false], ["Employee: Nadia d/o Omar Haddad", true],
+  ["Employee: NOT APPLICABLE", false], ["EMPLOYEE: OMAR HADDAD", true], ["Employee: Omar bin Haddad", true], ["Employee: Nadia Haddad D/O Omar", true], ["Employee: Nadia d/o Omar Haddad", true],
   ["Employee: Omar Haddad   Plan: A", true], ["Employee: Omar Haddad (Plan A)", true], ["Employee: Siân O'Brien-Lée", true], ["Employee: Anyi Notting", true],
   ["Employee (Member): Omar Haddad", true], ["Insured member (employee): Omar Haddad", true], ["Employee's name: Omar Haddad", true],
   ["Your employer pays the premium for this cover.", true], ["Your employer pays the premium for your spouse only.", false], ["Ask whether your employer pays the premium.", false],
+  // Critic: a name in any of its printed forms, with an ID, a date of birth or a plan after it; never a heading in capitals.
+  ["Employee: Ravi A/L Kumar", true], ["Employee: Maria da Silva", true], ["Employee: See Kok Wah", true], ["Employee: A. Rahman bin Ali", true],
+  ["Employee: Omar Haddad S1234567A", true], ["Employee: Omar Haddad NRIC: S1234567A", true], ["Employee: Omar Haddad Date of birth: 1 Jan 1980", true], ["Employee: Omar Haddad - Manager", true], ["Employee: Omar Haddad | Plan: A", true],
+  ["Employee: Group Term Life", false], ["Employee: Sum Insured", false], ["Employee: Contact HR", false], ["Employee: To Be Confirmed", false], ["Employee: See Schedule", false], ["Employee: Basic Salary", false],
   // A school's or a union's group cover is not through work.
   ["Group policy: GP-20\nInsured student: Lina Haddad\nPremium: paid by the school", false],
   // Someone the household or a business employs.
