@@ -59,7 +59,13 @@ const ANSWERED = /\bwe\s+(?:have\s+)?(?:now\s+)?received\s+(?:all\s+)?(?:your|th
 /** The same later letter says something is still to come. */
 const STILL_NEEDED = /\b(?:still|also)\s+(?:need|require|waiting|awaiting|outstanding|missing|to\s+receive)\b|\b(?:remains?|are|is)\s+(?:still\s+)?outstanding\b|\bhave\s+not\s+(?:yet\s+)?received\b/i;
 
-export type LetterAsk = { /** As printed. */ byText: string; sentence: string; /** The right to have a decision reviewed, not papers to send. */ review?: true };
+export type LetterAsk = { /** As printed. */ byText: string; sentence: string; /** The right to have a decision reviewed, not papers to send. */ review?: true;
+  /** It says "if you disagree" without saying with what: the letter turned a claim down. */ declined?: true };
+
+/** "If you disagree, please write to us by 31/01/2027." in a letter that turns a claim down: the same right in other words
+ * (TE2 round 170 #1). Only the household's own writing to the insurer, by the one day the sentence ends its request with. */
+const DISAGREE = new RegExp(String.raw`^(?:if|should)\s+you\s+(?:disagree|do\s+not\s+agree|don['\u2019]t\s+agree|are\s+(?:not\s+(?:happy|satisfied)|unhappy|dissatisfied))(?:\s+with\s+(?:this|our|the)\s+(?:claim\s+)?(?:decision|outcome|result|assessment))?,?\s+(?:please\s+|kindly\s+|you\s+(?:may|can|must|should|need\s+to)\s+)(?:write|reply|appeal|tell|contact|let|e-?mail)\b[^.;?]*\b(?:by|before|on\s+or\s+before|(?:no|not)\s+later\s+than)\s+(?:the\s+)?${PRINTED_DATE}\.?$`, "i");
+const TURNED_DOWN = /\b(?:unable\s+to\s+(?:pay|accept|approve)|(?:cannot|can\s?not|will\s+not|won['\u2019]t)\s+(?:pay|accept|approve)|(?:declined?|rejected|turned\s+down|not\s+(?:payable|approved|accepted|successful)))\b/i;
 
 /** The last day of an insurer's approval of a treatment: "This approval covers up to S$18,000.00 and is valid until
  * 31/01/2027." (TE2 round 168 #3: said nowhere, and a stay after that day needs a new one). Only the day is said, never the
@@ -161,6 +167,12 @@ export function letterAsksOf(pages: { page: number; text: string }[], today: num
   let quoted = -1;
   for (const [i, said] of all.entries()) {
     if (i === quoted) continue; // already said with the sentence before it
+    const disagree = DISAGREE.exec(said);
+    if (disagree && said.length <= 220 && !NOT_A_REVIEW.test(said) && !OF_ANOTHER.test(said) && all.some((s) => /\bclaims?\b/i.test(s)) && all.some((s) => TURNED_DOWN.test(s) && !/\b(?:if|premiums?|giro|card)\b/i.test(s))) {
+      const day = dayOf(disagree[1]);
+      if (day != null && day >= today && [...said.matchAll(BY)].length === 1) out.set(said.toLowerCase(), { sentence: said, day, byText: disagree[1], review: true, declined: true });
+      continue;
+    }
     const review = reviewRight(all, i);
     if (review) {
       if (review.two) quoted = i + 1;
@@ -186,7 +198,7 @@ export function letterAnswersAsk(pages: { page: number; text: string }[]): boole
   return !said.some((s) => STILL_NEEDED.test(s)) && said.some((s) => ANSWERED.test(s) && !/\b(?:if|once|when|after|until|unless|before)\b/i.test(s));
 }
 
-export type LetterAskDoc = { documentId: string; title: string | null; sentence: string; byText: string; /** An approval's last day: only the day is said. */ approval?: true };
+export type LetterAskDoc = { documentId: string; title: string | null; sentence: string; byText: string; /** An approval's last day: only the day is said. */ approval?: true; /** LetterAsk.declined. */ declined?: true };
 
 /** The person's own letters (linked to them, or carrying the number of a policy of theirs) that ask for papers by a date
  * still ahead. One that another current letter of the same policy, printed on a later day, answers is left out. */

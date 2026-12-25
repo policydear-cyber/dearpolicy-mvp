@@ -60,7 +60,7 @@ export function approvalUntilLine(title: string | null, until: string): string {
 
 /** Home's line for papers an insurer's letter asks for by a date still ahead (lib/policies/letter-asks.ts): which policy,
  * then the letter's own sentence (TE2 round 158 #1). `to`: whose letter it is, when it is not the person shown (what a letter
- * to a parent says of "your baby"; TE2 round 169 #1). Pure. */
-export function letterAskLine(title: string | null, sentence: string, to?: string | null): string {
-  return `The insurer’s letter${to ? ` to ${to}` : ""}${title ? ` about ${title}` : ""} says: “${sentence}”`;
+ * to a parent says of "your baby"; TE2 round 169 #1). `declined`: the sentence says "if you disagree" and the letter is about a claim (round 170 #1). Pure. */
+export function letterAskLine(title: string | null, sentence: string, to?: string | null, declined?: boolean): string {
+  return `The insurer’s letter${to ? ` to ${to}` : ""}${declined ? ` about a claim${title ? ` on ${title}` : ""}` : title ? ` about ${title}` : ""} says: “${sentence}”`;
 }

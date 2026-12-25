@@ -107,6 +107,13 @@ async function main() {
     assert.ok(page.includes("readAsPolicyDocument(policy) ? null : policy.letter_date, authorityLabel(policy, !canManage)"));
   });
 
+  await test("\"if you disagree\" in a letter that turns a claim down (TE2 round 170 #1)", () => {
+    const no = ["Date: 09/12/2026", "We have reviewed your claim for a skin condition.", "We are unable to pay it, as the condition is not one the policy covers."];
+    for (const s of ["If you disagree, please write to us by 31/01/2027.", "If you do not agree with this decision, you may write to us no later than 31 January 2027.", "Should you disagree with our decision, please contact us in writing before 31/01/2027."]) assert.deepEqual(asks([...no, s].join("\n")), [s], s);
+    for (const s of ["If you disagree, please write to us.", "If you disagree, please write to us by 31/01/2026.", "If you disagree, please ask your doctor to write to us by 31/01/2027.", "If you disagree, please write to us by 31/01/2027 or by 28/02/2027.", "If you disagree with the new premium, please write to us by 31/01/2027."]) assert.deepEqual(asks([...no, s].join("\n")), [], s);
+    assert.deepEqual(asks("Your address has changed.\nIf you disagree, please write to us by 31/01/2027."), [], "no claim turned down");
+    assert.equal(letterAskLine("Harbour Care", "If you disagree, please write to us by 31/01/2027.", null, true), "The insurer’s letter about a claim on Harbour Care says: “If you disagree, please write to us by 31/01/2027.”");
+  });
   await test("until when an approval of treatment is valid (TE2 round 168 #3)", () => {
     const until = (...lines: string[]) => approvalUntil([{ page: 1, text: ["Date: 01/12/2026", ...lines].join("\n") }], TODAY);
     const yes = "We have approved your surgery at Finch Hospital.";
@@ -121,7 +128,7 @@ async function main() {
     assert.equal(until("We have approved your loan.", "This approval is valid until 31/01/2027."), null, "no treatment");
     assert.equal(approvalUntilLine("Harbour Shield", "31/01/2027"), "The insurer’s approval of treatment under Harbour Shield is valid until 31 Jan 2027, as printed in its letter.");
     assert.equal(approvalUntilLine(null, "31 January 2027"), "The insurer’s approval of treatment is valid until 31 Jan 2027, as printed in its letter.");
-    assert.match(readFileSync("app/page.tsx", "utf8"), /a\.approval\?approvalUntilLine\(a\.title,a\.byText\):letterAskLine\(a\.title,a\.sentence,a\.to\)/);
+    assert.match(readFileSync("app/page.tsx", "utf8"), /a\.approval\?approvalUntilLine\(a\.title,a\.byText\):letterAskLine\(a\.title,a\.sentence,a\.to,a\.declined\)/);
   });
 
   const url = process.env.DATABASE_URL ?? "";
