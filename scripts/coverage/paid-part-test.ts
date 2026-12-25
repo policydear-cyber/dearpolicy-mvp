@@ -113,7 +113,7 @@ async function main() {
         assert.equal(Number(h.death.confirmed[0].amount), 100000); assert.equal(h.death.confirmed[0].notes, null);
         assert.match(h.list, /S\$100,000 printed, but S\$70,000 is left after a paid claim/);
         const row = (n: string) => h.printed.find((b) => b.benefitName === n)!;
-        assert.ok(row("Critical illness benefit").conditions[0]?.includes(LEFT), JSON.stringify(h.printed)); assert.deepEqual(row("Death benefit").conditions, []);
+        assert.ok(row("Critical illness benefit").conditions.at(-1)?.includes(LEFT), JSON.stringify(h.printed)); assert.deepEqual(row("Death benefit").conditions, []);
         assert.doesNotMatch(JSON.stringify(row("Heart attack").calculatedAgainst), /100,000/);
       });
       await test("paid out of the death sum, as the schedule prints: neither full sum is shown", async () => {
