@@ -10,6 +10,7 @@
 import { test, expect, type Page, type Route } from "@playwright/test";
 
 const NOT_REACHED = "DearPolicy couldn’t be reached. Check your connection and try again.";
+const MAY_HAVE_CHANGED = "We didn’t hear back, so your password may already have changed. Try signing in with the new one.";
 const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 type How = "drop" | "wifi" | "never" | "ok";
 
@@ -49,7 +50,7 @@ for (const { name, url, path, fill, done } of PAGES) {
       await submit.click();
       await expect.poll(sent).toBe(1);
       if (how === "never") await page.clock.fastForward(31_000);
-      await expect(page.locator(".alert.error")).toHaveText(NOT_REACHED);
+      await expect(page.locator(".alert.error")).toHaveText(name === "Change password" && how === "never" ? MAY_HAVE_CHANGED : NOT_REACHED);
       await expect(page).toHaveURL(new RegExp(url));
       await expect(submit).toBeEnabled();
       state.how = "ok";
@@ -58,4 +59,27 @@ for (const { name, url, path, fill, done } of PAGES) {
       expect(sent()).toBe(2);
     });
   }
+}
+
+for (const [first, hinted] of [["drop", true], ["wifi", false]] as const) {
+  test(`Change password refused after an answer lost by ${first}: ${hinted ? "says it may already have changed" : "says only the refusal, since nothing reached the server"}`, async ({ page }) => {
+    // The first press may have changed it, so the old password "isn't right" any more (Critic, PR 1437).
+    const refusal = "Your current password isn't right. Check it and try again.";
+    let presses = 0;
+    await page.route("**/api/**", async (route) => {
+      if (!route.request().url().endsWith("/api/auth/update-password")) return json(route, {});
+      presses += 1;
+      if (presses > 1) return json(route, { error: refusal }, 400);
+      return first === "drop" ? route.abort("connectionreset") : route.fulfill({ status: 200, contentType: "text/html", body: "<html>Wi-Fi</html>" });
+    });
+    await page.goto("/update-password?from=settings");
+    await expect(page.locator("#up-current")).toBeVisible();
+    await page.locator("#up-current").fill("Old-pass-2026");
+    await page.locator("#up-password").fill("New-pass-2026");
+    const save = page.locator('form button[type="submit"]');
+    await save.click();
+    await expect(page.locator(".alert.error")).toHaveText(NOT_REACHED);
+    await save.click();
+    await expect(page.locator(".alert.error")).toHaveText(hinted ? `${refusal} If your last try went through, your password has already changed: try signing in with the new one.` : refusal);
+  });
 }

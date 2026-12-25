@@ -62,7 +62,10 @@ export default function SignupForm({ inviteOnly = false, footer = null, invitedN
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
-        setError(customerMessage(data.error, "We couldn't create your account. Please try again."));
+        // Given up waiting (504): the account may well have been made and its email sent, so the inbox comes first.
+        setError(data.noConnection === true && response.status === 504
+          ? "We didn\u2019t hear back. Check your email for a link before trying again."
+          : customerMessage(data.error, "We couldn't create your account. Please try again."));
         setInvitationRefused(data.reasonCode === "INVITATION_NOT_FOR_EMAIL");
         return;
       }

@@ -67,6 +67,16 @@ t("an address that already has an account is told so with the next step, not the
   for (const m of ["User already registered", "user already exists", "A user with this email address has already been registered"]) assert.ok(re.test(m), m);
   for (const m of ["Password should be at least 8 characters", "Email rate limit exceeded", "Signups not allowed for this instance"]) assert.ok(!re.test(m), m);
 });
+t("a second sign-up within a minute says an email is already on its way, not the auth service's countdown", () => {
+  const route = readFileSync("app/api/auth/signup/route.ts", "utf8");
+  assert.match(/const JUST_EMAILED_MESSAGE = "([^"]+)";/.exec(route)?.[1] ?? "", /just sent an email.*Check your inbox/);
+  const rule = /if \(\/([^\n]+)\/i\.test\(error\.message\)\) return NextResponse\.json\(\{ error: JUST_EMAILED_MESSAGE \}, \{ status: 429 \}\);/.exec(route)?.[1] ?? "";
+  assert.ok(rule, "the rule is in the route");
+  const re = new RegExp(rule, "i");
+  assert.ok(re.test("For security purposes, you can only request this after 29 seconds."));
+  // The service-wide limit is not "we just emailed you".
+  for (const m of ["Email rate limit exceeded", "User already registered", "Signups not allowed for this instance"]) assert.ok(!re.test(m), m);
+});
 t("no network calls", () => assert.equal(fetches, 0));
 console.log(`\nsignup invite note: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);
