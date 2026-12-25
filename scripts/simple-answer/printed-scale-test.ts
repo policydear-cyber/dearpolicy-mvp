@@ -121,6 +121,7 @@ for (const [printed, full] of [["S$150K", "S$150,000"], ["S$150 K", "S$150,000"]
   test(`${printed} as printed`, () => assert.deepEqual(amounts([[row]], row, printed, null), [full]));
   test(`${printed} is never ${bare}`, () => assert.deepEqual(amounts([[row]], row, bare, null), []));
 }
+for (const row of ["Fee\tS$50 M 35", "Fee\tS$50 M/F"]) test(row, () => assert.deepEqual(amounts([[row]], row, "S$50,000,000", null), []));
 // "M" for a man, or a word that starts with the letter, is no scale.
 for (const row of ["Surgery\tS$5,000\tM", "Surgery\tS$5,000 M", "Surgery\tS$5,000 Maximum", "Surgery\tS$5,000 Minor claims"]) test(row, () => assert.deepEqual(amounts([[row]], row, "S$5,000", null), ["S$5,000"]));
 
