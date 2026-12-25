@@ -226,6 +226,30 @@ test("P31 a benefit table that also shows what was claimed keeps its limits, and
 test("P32 a schedule straight under a table of plans is a list of its own, never the first plan's", () => {
   assert.deepEqual(rows(["Benefit\tPlan A\tPlan B", "Dental\tS$500\tS$900", "Benefit\tSum assured", "Death\tS$100,000", "Funeral\tS$5,000"]), ["Dental|S$500|Plan A", "Dental|S$900|Plan B", "Death|S$100,000|", "Funeral|S$5,000|"]);
 });
+test("P33 one column of what was claimed does not take the whole benefit table with it (Critic 2 on #1436)", () => {
+  for (const heading of ["Benefit\tAmount\tAmount claimed", "Benefit\tMaximum\tPaid to date", "Cover\tWe pay\tClaims paid", "Item\tEntitlement\tAmount used", "Loan\tInsured amount\tOutstanding loan"]) {
+    const got = rows([heading, "Dental\tS$500\tS$120", "Optical\tS$300\tS$90"]);
+    assert.ok(got.some((row) => row.startsWith("Dental|S$500")) && got.some((row) => row.startsWith("Optical|S$300")) && !got.some((row) => /S\$120|S\$90/.test(row)), `${heading}\n${got.join("\n")}`);
+  }
+  assert.deepEqual(rows(["Benefit\tClassic\tDeluxe\tAmount claimed", "Dental\tS$500\tS$900\tS$120", "Optical\tS$300\tS$400\tS$90"]), ["Dental|S$500|Classic", "Dental|S$900|Deluxe", "Optical|S$300|Classic", "Optical|S$400|Deluxe"]);
+});
+test("P34 a detail row about a claim or a withdrawal hides nothing under it, and a moved list ends at the next heading", () => {
+  for (const detail of ["Claim no\tC-1", "Withdrawals\tNot allowed", "Loan type\tNone"]) assert.ok(rows([detail, "Death\tS$100,000", "Funeral\tS$5,000"]).includes("Death|S$100,000|"), detail);
+  for (const heading of ["Section\tLimit", "Protection\tHow much", "Benefit\tSum assured"]) {
+    const got = rows(["Loan type\tAmount", "Policy loan\tS$120.00", heading, "Death\tS$100,000", "Funeral\tS$5,000"]);
+    assert.ok(got.includes("Death|S$100,000|") && !got.some((row) => /S\$120/.test(row)), `${heading}\n${got.join("\n")}`);
+  }
+});
+test("P35 a heading that says what will be paid is a limit, not a settled claim", () => {
+  for (const heading of ["Claim type\tMaximum amount paid", "Claim type\tWhat is paid", "Claim\tAmount paid per day", "Loan type\tMaximum we pay"]) {
+    const got = rows([heading, "Hospital stay\tS$5,000", "Surgery\tS$9,000"]);
+    assert.ok(got.some((row) => row.startsWith("Hospital stay|S$5,000")) && got.some((row) => row.startsWith("Surgery|S$9,000")), `${heading}\n${got.join("\n")}`);
+  }
+});
+test("P36 dated sums under a title that names a payout are kept, also with a sentence between", () => {
+  for (const title of [["Cash back schedule"], ["Cashback"], ["Guaranteed cash payments"], ["Anticipated endowment"], ["Lump sums we pay"], ["Payments to you"], ["Survival benefit", "We pay these sums while the life insured is living."]])
+    assert.equal(rows([...title, "Date\tAmount", "01/01/2037\tS$10,000", "01/01/2038\tS$10,000"]).filter((row) => /10,000/.test(row)).length, 2, title[0]);
+});
 
 console.log(`payment tables: ${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);
