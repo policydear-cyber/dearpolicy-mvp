@@ -30,9 +30,16 @@ for (const text of ["Personal accident\nCover ends when you reach age 65.", "Den
   "Cover ends at age 65.", "Dental\nA child is covered until age 21."]) assert.deepEqual(read(text), [], text);
 assert.equal(read("Children are covered until age 18.").length, 1);
 assert.equal(read("A child is covered until age 25 if in full-time education.").length, 1, "its condition is quoted with it");
-// A page headed with the policy's own name is about the policy; another product's name is not.
+// A child's sentence under the policy's own name is read; under another product's name it is not.
 const under = (title: string, product: string | null) => printedAgeLimits([`${title}\nPolicy no: FG-70881\n${CHILD}`], product).length;
 assert.deepEqual([under("Fennel Group Care", "Fennel Group Care"), under("FENNEL GROUP CARE", "Fennel Group-Care"), under("Fennel Dental", "Fennel Group Care"), under("Fennel Group Care Dental", "Fennel Group Care"), under("Fennel Group Care", null)], [1, 1, 0, 0, 0]);
+// The policy's name runs along the top of every page, so it is passed over: the title above it decides, else the no-title rule (Critic).
+const named = (text: string, product: string) => printedAgeLimits([text], product).map((l) => l.age);
+assert.deepEqual(named("Dental\nFennel Group Care\nCover ends when you reach age 65.", "Fennel Group Care"), []);
+assert.deepEqual(named("Death benefit\nWe pay the sum insured.\nCritical illness\nCover ends when you reach age 65.", "Critical Illness"), []);
+assert.deepEqual(named("Fennel Group Care\nCover ends when you reach age 65.", "Fennel Group Care"), [], "it may be a section that runs on");
+assert.deepEqual(named("Fennel Group Care\nCover under this policy ends at age 65.", "Fennel Group Care"), [65]);
+assert.deepEqual(named("When cover ends\nFennel Group Care\nCover ends at age 65.", "Fennel Group Care"), [65]);
 
 const limits = printedAgeLimits([CHILD, ADULT]);
 const who = (relationship: string | null, age: number | null) => ageLimitFor(limits, { relationship, age })?.age ?? null;

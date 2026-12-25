@@ -36,8 +36,8 @@ function sentencesOf(text: string): string[] {
 
 const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
-/** The age limits a document's pages print. `product` is the document's own stored name: as a page's title it is about the
- * whole policy too (a certificate headed with its plan's name). Pure. */
+/** The age limits a document's pages print. `product` is the document's own stored name: printed at the top of
+ * every page it says nothing about the section that runs on from the page before, so it is passed over as a title. Pure. */
 export function printedAgeLimits(pages: readonly string[], product: string | null = null): AgeLimit[] {
   const own = plain(product ?? "");
   const out = new Map<string, AgeLimit>();
@@ -49,9 +49,8 @@ export function printedAgeLimits(pages: readonly string[], product: string | nul
     const opening = (child ? CHILD_LIMIT : ADULT_LIMIT).exec(s)![0].length, named = [...s.matchAll(new RegExp(AGE, "gi"))];
     if (!named.length || !WHEN_WORDS.test(s.slice(opening, named[0].index)) || !TAIL.test(s.slice(named[0].index! + named[0][0].length))) continue;
     // The nearest title above, past other sentences and "Label: value" lines.
-    const title = sentencesOf(page).slice(0, at).reverse().find((t) => !/[.;]$/.test(t) && !/:\s*\S/.test(t) && !/\t/.test(t));
-    const whole = !!title && (WHOLE_TITLE.test(title) || (own.length >= 5 && plain(title) === own));
-    if (title ? !whole : !child && !WHOLE_COVER.test(s)) continue;
+    const title = sentencesOf(page).slice(0, at).reverse().find((t) => !/[.;]$/.test(t) && !/:\s*\S/.test(t) && !/\t/.test(t) && !(own.length >= 5 && plain(t) === own));
+    if (title ? !WHOLE_TITLE.test(title) : !child && !WHOLE_COVER.test(s)) continue;
     if (new Set(ages).size !== 1 || (s.match(/\d+/g) ?? []).length !== ages.length) continue;
     if (child ? ages[0] < 15 || ages[0] > 30 : ages[0] < 50 || ages[0] > 120) continue;
     out.set(s.toLowerCase(), { sentence: s, age: ages[0], child });
