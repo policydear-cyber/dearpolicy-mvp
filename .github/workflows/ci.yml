@@ -429,6 +429,8 @@ jobs:
 
       - name: No-amount reason suite (why a benefit shows no amount, including a yearly rate)
         run: npm run policies:unread-amount-line-test
+      - name: Benefits says when a listed policy has ended or has yet to start
+        run: npm run schedule:term-note-test
       - name: A fillable PDF form's typed values are read beside their labels (hidden, password and tick-box fields are not)
         run: npm run documents:form-field-values-test
       - name: A name with accents matches its own family member, printed with or without them, and never another person
