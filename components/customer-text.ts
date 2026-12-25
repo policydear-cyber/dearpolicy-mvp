@@ -13,6 +13,7 @@
  * server logs and in the operator area.
  */
 
+import { NO_CONNECTION_MESSAGE } from "@/components/customer-fetch";
 import { plainWords } from "@/lib/simple-chat/plain";
 
 /** Words and shapes that only ever belong to the system, never to a household. */
@@ -41,9 +42,14 @@ export function customerMessage(message: unknown, fallback: string): string {
   return text;
 }
 
-/** The message of a caught error, guarded the same way. */
+/** What the browser itself throws when a request never reached the site (Chrome, Safari, Firefox, in that order). */
+const LOST_CONNECTION = /^(failed to fetch|load failed|the network connection was lost\.?|the internet connection appears to be offline\.?|networkerror when attempting to fetch resource\.?)/i;
+
+/** The message of a caught error, guarded the same way. A dropped connection is said plainly: Ask showed "Failed to
+ * fetch" (failed-answers walk, 25 Dec). */
 export function customerError(error: unknown, fallback: string): string {
   if (error instanceof DOMException && error.name === "AbortError") return fallback;
+  if (error instanceof TypeError && LOST_CONNECTION.test(error.message)) return NO_CONNECTION_MESSAGE;
   return customerMessage(error instanceof Error ? error.message : error, fallback);
 }
 
