@@ -95,6 +95,8 @@ type Policy = {
   /** The earlier document this one looks like a re-scan of (lib/documents/copy-of.ts). */
   copy_of?: string | null;
   copies_kept?: number;
+  /** The day a letter prints as its own, "2 Sep 2026" (lib/documents/letter-date.ts). */
+  letter_date?: string | null;
   /** Its policy ended, as the insurer's own page prints it (lib/policies/ended-on-documents.ts). */
   ended?: EndedKind;
   /** Cover tiers the document describes (e.g. Employee / Spouse / Child). */
@@ -755,7 +757,7 @@ export default function PoliciesPage() {
           <div className="document-main">
           <div className="document-head">
             <div className="policy-logo" data-card={coverSheet(documentName(policy), documentName(policy)).card}>{(shownInsurer(policy.insurer) ?? documentName(policy)).slice(0, 2).toUpperCase()}</div>
-            <div className="document-title"><strong>{documentName(policy)}</strong>{(policy.processing_status === "failed" && !processing) || (processing && policy.processing_stalled) ? null : <span>{processing ? readingWaitCopy(policy.processing_stage, waitedMinutes).eta : [shownInsurer(policy.insurer) ?? "Insurer not known yet", cardKindLabel(policy.application_paper ? "Application" : readAsPolicyDocument(policy) ? "Policy document" : roleLabel(policy.document_role), authorityLabel(policy, !canManage)), authorityLabel(policy, !canManage), ...numbers].filter(Boolean).join(" · ")}</span>}
+            <div className="document-title"><strong>{documentName(policy)}</strong>{(policy.processing_status === "failed" && !processing) || (processing && policy.processing_stalled) ? null : <span>{processing ? readingWaitCopy(policy.processing_stage, waitedMinutes).eta : [shownInsurer(policy.insurer) ?? "Insurer not known yet", cardKindLabel(policy.application_paper ? "Application" : readAsPolicyDocument(policy) ? "Policy document" : roleLabel(policy.document_role), authorityLabel(policy, !canManage)), readAsPolicyDocument(policy) ? null : policy.letter_date, authorityLabel(policy, !canManage), ...numbers].filter(Boolean).join(" · ")}</span>}
               {/* Its numbers sit with what it is, so the actions stand alone. */}
               {!!numbers.length && (processing || policy.processing_status === "failed") && <small className="document-numbers">{numbers.join(" · ")}</small>}</div>
               {!processing && !quarantineHeld && !scanRejected && (() => {
