@@ -27,9 +27,13 @@ async function pure() {
     assert.deepEqual(unlistedCoverKinds(["Maternity", "Annuity", "Dental", "Death of Life Insured's Spouse", "Retirement Income"]), ["Maternity", "Annuity", "Dental", "Death of Life Insured's Spouse", "Retirement Income"]);
   });
   await test("U3 a kind is the policy's own when the policy is typed as it, never by a listed kind's or a general word (TE2 round 150 #2)", () => {
-    for (const [c, t] of [["Pregnancy Complications", "Maternity"], ["Maternity", "Maternity Insurance"], ["Childbirth", "Pregnancy cover"], ["Dental Surgery", "Dental"]]) assert.equal(isPolicyOwnKind(c, t), true, `${c} / ${t}`);
+    for (const [c, t] of [["Pregnancy Complications", "Maternity"], ["Maternity", "Maternity Insurance"], ["Childbirth", "Pregnancy cover"], ["Dental Surgery", "Dental"], ["Annuity", "Annuity"], ["Dental", "Group Hospital and Dental"]]) assert.equal(isPolicyOwnKind(c, t), true, `${c} / ${t}`);
     for (const [c, t] of [["Overseas Medical", "Travel"], ["Travel Delay", "Travel Insurance"], ["Medical", "Medical Insurance"], ["Hospital Meals", "Hospitalisation"], ["Pregnancy Complications", "Hospitalisation"],
-      ["Terminal Illness", "Term Life"], ["Accidental Dental", "Personal Accident"], ["Pregnancy Complications", null], ["Family Benefit", "Family Plan"]] as [string, string | null][]) assert.equal(isPolicyOwnKind(c, t), false, `${c} / ${t}`);
+      ["Terminal Illness", "Term Life"], ["Accidental Dental", "Personal Accident"], ["Pregnancy Complications", null], ["Family Benefit", "Family Plan"],
+      // The type is free text: a word it shares with a line is no kind of its own (Critic on #1431).
+      ["Trip Cancellation", "Single Trip Travel"], ["Purchase Protection", "Travel Protection"], ["Income Protection", "Personal Accident Protection"], ["Vehicle Towing", "Motor Vehicle"],
+      ["Surgical Implants", "Hospital & Surgical"], ["Surgical Benefit", "Hospital & Surgical"], ["Multi Claim", "Critical Illness Multi-pay"], ["Life Event Option", "Term Life"],
+      ["Family Life Event", "Whole Life"], ["Life Stage Benefit", "Life Insurance"], ["International Evacuation", "International Health"]] as [string, string | null][]) assert.equal(isPolicyOwnKind(c, t), false, `${c} / ${t}`);
   });
   await test("U2 an annuity, pension or retirement income kind is on file, not Covered; maternity is cover", () => {
     for (const k of ["Annuity", "Retirement Income", "Pension", "Maturity"]) assert.equal(planNotCover(k), true, k);
