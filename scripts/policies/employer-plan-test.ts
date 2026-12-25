@@ -31,6 +31,12 @@ const CASES: [string, boolean][] = [
   ["Premiums are paid by the employer or by you.", false], ["Premiums are paid by the employer until 31 Mar 2026, then by you.", false],
   ["Premium: paid by the employer (tick if this applies)", false],
   ["Employee: Haddad, Omar", true], ["Employee: An Nguyen", true],
+  // TE2 on 1460: words, not a name, also in capitals; and more ways a scheme names its employee.
+  ["Employee: Full-time staff only", false], ["Employee: Full-Time Staff Only", false], ["Employee: Refers to staff", false], ["Employee: Please tick", false], ["Employee: Discount applies", false],
+  ["Employee: NOT APPLICABLE", false], ["EMPLOYEE: OMAR HADDAD", true], ["Employee: Omar bin Haddad", true], ["Employee: Nadia Haddad D/O Omar", false], ["Employee: Nadia d/o Omar Haddad", true],
+  ["Employee: Omar Haddad   Plan: A", true], ["Employee: Omar Haddad (Plan A)", true], ["Employee: Siân O'Brien-Lée", true], ["Employee: Anyi Notting", true],
+  ["Employee (Member): Omar Haddad", true], ["Insured member (employee): Omar Haddad", true], ["Employee's name: Omar Haddad", true],
+  ["Your employer pays the premium for this cover.", true], ["Your employer pays the premium for your spouse only.", false], ["Ask whether your employer pays the premium.", false],
   // A school's or a union's group cover is not through work.
   ["Group policy: GP-20\nInsured student: Lina Haddad\nPremium: paid by the school", false],
   // Someone the household or a business employs.
@@ -48,12 +54,15 @@ test("Documents: the badge", () => {
   assert.equal(authorityLabel({ ...card, employer_plan: true }), "Cover through work");
   assert.equal(authorityLabel({ ...card, employer_plan: true }, true), "Cover through work", "a member reads the same");
   assert.equal(authorityLabel(card), "Personal policy", "control");
+  assert.equal(authorityLabel({ ...card, group_policy_number: "GP-20" }), "Group cover", "a school's or a union's scheme");
+  assert.equal(authorityLabel({ ...card, group_policy_number: "GP-20", employer_plan: true }), "Cover through work");
+  assert.equal(authorityLabel({ ...card, group_policy_number: " " }), "Personal policy");
   assert.equal(authorityLabel({ ...card, personal_coverage_confirmed: false, document_role: "policy_wording", employer_plan: true }), "Product info", "a booklet stays product info");
   assert.equal(documentFilter(card), "personal");
   assert.equal(authorityLabel({ ...card, document_role: "premium_receipt", document_authority_label: "Current account record", employer_plan: true }), "A statement or receipt from your insurer");
 });
 test("the card and its Details say the same", () => {
-  assert.match(readFileSync("app/api/policies/[id]/route.ts", "utf8"), /=== "Personal proof" && p\.employer_plan \? COVER_THROUGH_WORK/);
+  assert.match(readFileSync("app/api/policies/[id]/route.ts", "utf8"), /=== "Personal proof" \? ownCoverKind\(/);
   assert.match(readFileSync("app/api/policies/route.ts", "utf8"), /\$\{EMPLOYER_PLAN_SQL\("p"\)\} AS employer_plan/);
 });
 
