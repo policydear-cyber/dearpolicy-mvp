@@ -34,6 +34,19 @@ test("rows that pay a premium back, or are not a printed amount, stay benefits",
   assert.equal(isPremiumRow({ ...r("Annual Premium"), pays: "as_charged" as "amount" }), false);
 });
 
+test("a premium stored as a plain value with no period is still the premium, never a benefit (stored readings, 25 Dec)", () => {
+  const value = (amount: number, asOf: string | null = null) => ({ kind: "value" as const, amount, currency: null, asOf });
+  const v = (benefit: string, figure = value(399.24)) => ({ benefit, pays: "value" as "amount", figure });
+  for (const name of ["Basic Premium", "Total Premium", "Premium", "Rider premium", "Modal premium (quarterly)"]) assert.equal(isPremiumRow(v(name)), true, name);
+  // A running total, a value as at a date, a tier and a payout stay as they were.
+  for (const name of ["Total Basic Premiums Paid To-Date", "Total premiums paid", "Premiums paid to date", "Premium Ward", "Return of Premium", "Cash value", "Surrender value"]) assert.equal(isPremiumRow(v(name, value(47909))), false, name);
+  assert.equal(isPremiumRow(v("Basic Premium", value(399.24, "31 December 2026"))), false);
+  // The card's own premium from the same page is not said twice.
+  const cover = { premium: 399.24, premiumSource: null, source: { documentId: "d", page: 2 } };
+  assert.equal(premiumOnCard({ ...v("Basic Premium"), source: { documentId: "d", page: 2 } }, cover, null), true);
+  assert.equal(premiumOnCard({ ...v("Basic Premium"), source: { documentId: "d", page: 3 } }, cover, null), false);
+});
+
 test("a premium named first, then the cover it is for, is a premium row (Live tester 16 Dec on #900)", () => {
   for (const name of ["Instalment Premium - Comprehensive Critical Illness Benefit", "Instalment Premium - Health Extra", "Annual Premium \u2013 Critical Illness Benefits", "Monthly premium - Early CI Benefit"])
     assert.equal(isPremiumRow(r(name)), true, name);

@@ -55,6 +55,30 @@ async function main() {
       await doc(h, { number: "GY-118204", role: "insurer_letter", text: "Confirmation of Reinstatement\nYour policy has been reinstated." });
       assert.deepEqual((await lapseNoticesFor(h.id, h.memberId)).map((n) => n.printed), ["01/09/2026"]);
     });
+    await test("a notice that itself says cover goes on carries that, so Home says so beside the lapse (TE2 on #1387)", async () => {
+      const { lapseNoticeLine } = await import("@/lib/policies/lapse-notice-line");
+      const h = await household("Maren");
+      await doc(h, { number: "GY-118204", role: "other", text: NOTICE + "\nWe have since received your payment and the policy is back in force." });
+      const [n] = await lapseNoticesFor(h.id, h.memberId);
+      assert.equal(n?.goesOn, "cover", JSON.stringify(n));
+      assert.equal(n.sentence, undefined, "it never ends the policy");
+      assert.equal(lapseNoticeLine("Harbour CI Cover", n), "Harbour CI Cover lapsed on 01/09/2026, as printed in the insurer's notice. The same notice says cover continues.");
+      // CONTROL: an offer is not cover going on.
+      const k = await household("Petra");
+      await doc(k, { number: "GY-118204", role: "other", text: NOTICE + "\nYou may apply to reinstate it within 2 years." });
+      const [m] = await lapseNoticesFor(k.id, k.memberId);
+      assert.equal(m?.goesOn, undefined);
+      assert.equal(lapseNoticeLine("Harbour CI Cover", m), "Harbour CI Cover lapsed on 01/09/2026, as printed in the insurer's notice. The notice says it may be reinstated.");
+    });
+    await test("(Critic) a notice that only says a payment was received says that, never 'cover continues'", async () => {
+      const { lapseNoticeLine } = await import("@/lib/policies/lapse-notice-line");
+      const h = await household("Signe");
+      await doc(h, { number: "GY-118204", role: "other", text: NOTICE + "\nWe have since received your premium." });
+      const [n] = await lapseNoticesFor(h.id, h.memberId);
+      assert.equal(n?.goesOn, "received", JSON.stringify(n));
+      assert.equal(n.sentence, undefined, "it still never ends the policy");
+      assert.equal(lapseNoticeLine("Harbour CI Cover", n), "Harbour CI Cover lapsed on 01/09/2026, as printed in the insurer's notice. The same notice says a payment was since received.");
+    });
   } finally {
     for (const id of accounts) await query("DELETE FROM accounts WHERE id=$1", [id]).catch(() => undefined);
   }

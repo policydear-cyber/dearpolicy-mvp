@@ -119,6 +119,20 @@ async function main() {
       });
     }
     {
+      // TE2 round 148 #1: a renewal beside a premium that only starts later keeps "replaces"; each is said by what it is.
+      const h = await household("Noor"); accounts.push(h.id);
+      await doc(h, { product: "Example CI Plan", number: "CI-77310", role: "personal_schedule", start: PAST, amount: 85 });
+      await doc(h, { product: "Example CI Plan", number: "CI-77310", role: "renewal_statement", start: FUTURE, amount: 90 });
+      await doc(h, { product: "Example Home Plan", number: "HM-11111", role: "personal_schedule", start: PAST, amount: 30 });
+      await doc(h, { product: "Example Home Plan", number: "HM-99999", role: "renewal_statement", start: FUTURE, amount: 35 });
+      await test("a renewal beside a premium that only starts later: each is said by what it is (round 148 #1)", async () => {
+        const s = await summarisePremiums(h.id, h.member);
+        const parts = noteParts(String(s.note));
+        assert.ok(parts.some((p) => p.names === "Example CI Plan at S$90.00 a month from 1 February 2099" && p.rest === ": it replaces the current premium from then."), String(s.note));
+        assert.ok(parts.some((p) => p.lead === "It also leaves out " && p.names === "Example Home Plan at S$35.00 a month from 1 February 2099" && p.rest === ": that premium starts after today."), String(s.note));
+      });
+    }
+    {
       const h = await household("Ari"); accounts.push(h.id);
       await doc(h, { product: "Example Term", number: "TM-55001", role: "personal_schedule", start: FUTURE, amount: 40 });
       await test("a policy whose only premium starts later keeps it, as before", async () => {
