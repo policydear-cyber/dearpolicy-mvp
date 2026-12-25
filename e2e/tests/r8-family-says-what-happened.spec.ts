@@ -53,6 +53,7 @@ test("a saved edit shows as saved even when the list can't be read again", async
   await page.locator("#fm-m2-name").fill("Mei Ling Tan");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.locator(".profile-status", { hasText: "Saved Mei Ling Tan." })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Saved Mei Ling Tan." })).toHaveCount(1); // announced, once
   await expect(page.getByRole("link", { name: "See cover for Mei Ling Tan" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
 });
@@ -146,6 +147,14 @@ for (const [answer, status, line] of [["removed", 200, "Removed Mei Tan."], ["al
     await page.getByRole("button", { name: "Confirm delete Mei Tan" }).click();
     await expect(page.getByText(line)).toHaveCount(1);
     await expect(page.getByText(line)).toBeInViewport();
+    const gap = await page.evaluate(() => document.querySelector('[data-testid="profile-card"]')!.getBoundingClientRect().top - document.querySelector('[data-testid="family-list-status"]')!.getBoundingClientRect().bottom);
+    expect(gap).toBeGreaterThanOrEqual(8);
+    // The next removal does not show this line on the next person while it is under way.
+    await page.route("**/api/family/*", () => {});
+    await page.getByRole("button", { name: "Delete Ravi Tan" }).click();
+    await page.getByRole("button", { name: "Confirm delete Ravi Tan" }).click();
+    await expect(page.getByRole("button", { name: "Delete Ravi Tan" })).toBeVisible();
+    await expect(page.getByText(line)).toHaveCount(0);
   });
 }
 

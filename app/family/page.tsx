@@ -229,7 +229,8 @@ export default function FamilyPage() {
     // popup) while still requiring a deliberate second click before anything
     // irreversible happens.
     if (confirmId !== member.id) { setConfirmId(member.id); return; }
-    setConfirmId(null); setStatusFor(member.id);
+    // The line about the last person would otherwise show on this one while the request is under way.
+    setConfirmId(null); setStatus(""); setStatusIsError(false); setStatusFor(member.id);
     const response = await send(`/api/family/${member.id}`, { method: "DELETE" });
     const payload = await response.json().catch(() => ({}));
     setStatusIsError(!response.ok);
@@ -271,7 +272,7 @@ export default function FamilyPage() {
         {!loaded && !loadFailed && <div className="empty-card" role="status" data-testid="family-loading">Loading your family…</div>}
         {!loaded && loadFailed && <div className="alert error" role="alert" data-testid="family-load-failed"><strong>Your family couldn&rsquo;t be loaded.</strong><span> Refresh the page in a moment.</span></div>}
         {/* About someone whose card has gone: said where the cards are. Under the Add form it was off a phone's screen. */}
-        {status && offList && <div ref={offListLine} className={`upload-status${statusIsError ? " error" : ""}`} role={statusIsError ? "alert" : "status"} data-testid="family-list-status">{status}</div>}
+        {status && offList && <div ref={offListLine} className={`upload-status${statusIsError ? " error" : ""}`} role={statusIsError ? "alert" : "status"} style={{ marginBottom: "var(--sp-3)" }} data-testid="family-list-status">{status}</div>}
         <div className="profile-list">
           {family.map((member, i) => (
             <div className="profile-card" key={member.id} data-testid="profile-card" data-person={i % 4}>
@@ -301,7 +302,7 @@ export default function FamilyPage() {
               {confirmId === member.id && <div className="profile-remove-warning" role="alert">{member.policy_count
                 ? (() => { const w = removeLinkedWarning(baseline[member.id]?.display_name ?? member.display_name, member.policy_count, member.documents ?? []); return <><strong>{w.lead}</strong> {w.step}</>; })()
                 : <><strong>Remove {baseline[member.id]?.display_name ?? member.display_name} from your household?</strong> This can&rsquo;t be undone. Saved answers that used their cover are marked out of date when reopened. If DearPolicy still has chats or claims about them, it keeps them and says so.</>}</div>}
-              {statusFor === member.id && status && confirmId !== member.id ? <p className={`profile-status${statusIsError ? " error" : ""}`} role={statusIsError ? "alert" : undefined}>{status}</p> : null}
+              {statusFor === member.id && status && confirmId !== member.id ? <p className={`profile-status${statusIsError ? " error" : ""}`} role={statusIsError ? "alert" : "status"}>{status}</p> : null}
               {canManage && <div className="profile-actions">
                 {editing === member.id || isDirty(member) ? <>
                   <button className="button secondary" disabled={!isDirty(member)} aria-busy={sending.has(`save-${member.id}`) || undefined} onClick={() => save(member)}>{sending.has(`save-${member.id}`) ? "Saving\u2026" : isDirty(member) ? "Save" : "Saved"}</button>
