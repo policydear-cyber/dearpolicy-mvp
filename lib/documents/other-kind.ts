@@ -5,6 +5,7 @@ export const OTHER_KIND_MESSAGES = {
   powerpoint: "This is a PowerPoint file, which DearPolicy can't read. Open it and save it as a PDF, then upload that.",
   opendocument: "This is an OpenDocument file, which DearPolicy can't read. Open it and save it as a PDF or a Word (.docx) file, then upload that.",
   oldOffice: "This file is in an older Word, Excel or PowerPoint format (.doc, .xls or .ppt), which DearPolicy can't read. Open it and save it as a PDF, or a Word file as .docx, then upload that.",
+  lockedOffice: "This Word, Excel or PowerPoint file is locked with a password. Open it with the password and save it as a PDF, or remove the password and save a Word file again as .docx, then upload that.",
   rtf: "This is a rich text (.rtf) file, which DearPolicy can't read. Open it and save it as a PDF or a Word (.docx) file, then upload that.",
   webPage: "This is a saved web page, which DearPolicy can't read. Open it in your browser and print it to PDF, then upload that.",
 } as const;

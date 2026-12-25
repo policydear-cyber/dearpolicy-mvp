@@ -183,7 +183,10 @@ export function sniffFileFormat(bytes: Uint8Array): FormatSniff {
 
   // Word, Excel and PowerPoint files saved in the format before 2007 (.doc, .xls, .ppt) share one signature.
   if (bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0) {
-    return { ok: false, reasonCode: "UNSUPPORTED_FORMAT", message: OTHER_KIND_MESSAGES.oldOffice };
+    // A newer file (.docx, .xlsx) locked with a password is wrapped in it too, under this name: calling a .docx "an older
+    // format" and asking for a .docx gave its owner nothing to do.
+    const locked = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).includes(Buffer.from("EncryptedPackage", "utf16le"));
+    return { ok: false, reasonCode: "UNSUPPORTED_FORMAT", message: locked ? OTHER_KIND_MESSAGES.lockedOffice : OTHER_KIND_MESSAGES.oldOffice };
   }
   if (ascii(bytes, 0, 5) === "{\\rtf") return { ok: false, reasonCode: "UNSUPPORTED_FORMAT", message: OTHER_KIND_MESSAGES.rtf };
   if (/^\s*(?:<!doctype\s+html|<html[\s>])/i.test(ascii(bytes, bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? 3 : 0, 256))) {
