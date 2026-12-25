@@ -14,7 +14,7 @@ const OFTEN = String.raw`(?:,?\s+(?:per|each|every|a|for\s+(?:each|any\s+one))\s
 const LINE = new RegExp(String.raw`^([\p{L}][\p{L} &/'’-]{2,70}?)(?:,?\s+\(?${EACH}\)?\s*[:\t]\s*${LIMIT}${OFTEN}|\s*[:\t]\s*${LIMIT}(?:${OFTEN},?\s+${EACH}|,?\s+${EACH}${OFTEN}))\s*\.?$`, "iu");
 
 /** Words that limit, share or take away a benefit, wherever they stand. */
-const LIMITS = /\b(?:only|main|principal|primary|employees?|policy\s*holders?|policy\s*owners?|aggregate|in\s+all|in\s+total|altogether|removed|deleted|withdrawn|cancell?ed|selected|chosen|opted|optional|riders?|if|unless|except(?:ion)?s?|exclud\w*|not|never|no\s+longer|whole\s+policy|per\s+(?:policy|family|household)|combined|shared|joint(?:ly)?|appl(?:y|ies)\s+to|restricted|reduc\w*|instead|ceas\w*|ended)\b/i;
+const LIMITS = /\b(?:only|main|principal|primary|employees?|policy\s*holders?|policy\s*owners?|aggregate|in\s+all|in\s+total|altogether|removed|deleted|withdrawn|cancell?ed|selected|chosen|opted|optional|riders?|if|unless|except(?:ion)?s?|exclud\w*|not|never|no\s+longer|whole\s+policy|per\s+(?:policy|family|household)|combined|shared|joint(?:ly)?|appl(?:y|ies)\s+to|restricted|reduc\w*|instead|ceas\w*|ended|(?:family|household|group|joint)\s+(?:limit|maximum|max|cap|total)|(?:the\s+|whole\s+|entire\s+)(?:family|household)|all\s+(?:the\s+)?(?:insured\s+)?(?:persons|members|lives)(?:\s+insured)?\s+(?:together|limit)|previous|former|managers|directors|executives)\b/i;
 /** Lines a certificate prints that hold such a word and say nothing of who has a benefit. */
 const FINE = [
   /^if\s+you\s+have\s+(?:any\s+)?(?:questions?|queries)\b[^.]{0,80}\.?$/i, /^(?:this\s+is\s+a\s+computer[\s-]generated\s+\w+[.,;]?\s*(?:and\s+)?)?no\s+signature\s+is\s+(?:required|needed)\.?$/i,
