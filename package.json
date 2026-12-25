@@ -298,6 +298,7 @@
     "policies:benefit-people-test": "node --import tsx scripts/policies/benefit-people-test.ts",
     "policies:premium-row-test": "node --import tsx scripts/policies/premium-row-test.ts",
     "policies:accented-name-match-test": "node --import tsx scripts/policies/accented-name-match-test.ts",
+    "policies:employer-plan-test": "node --import tsx scripts/policies/employer-plan-test.ts",
     "policies:document-filter-test": "node --import tsx scripts/policies/document-filter-test.ts",
     "policies:uploaded-for-test": "node --import tsx scripts/policies/uploaded-for-test.ts",
     "policies:lapse-reinstated-db-test": "node --import tsx scripts/policies/lapse-reinstated-db-test.ts",
