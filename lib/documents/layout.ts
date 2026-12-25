@@ -709,13 +709,34 @@ function paymentsTable(header:string[],headingAbove=""){
  * pays: "Benefit | Annual premium" over "Death | S$420.00" was stored as a death benefit of S$420. The bare word
  * "Premium" is also a plan's name ("Basic | Premium"), so alone it counts only beside a column that states the cover's
  * own amount ("Coverage | Premium | Sum insured"). A premium the policy waives or pays back is named in the row, not here. */
-const PREMIUM_CHARGED_HEADING=/^(?:(?:(?:annual|yearly|monthly|quarterly|half[- ]yearly|modal|regular|total|gross|net|instal?ment|renewal)\s+)+(?:premiums?|contributions?)(?:\s+(?:payable|paid|due|amount))?|(?:premiums?|contributions?)\s+(?:payable|paid|due|amount|per\s+(?:month|year|annum|quarter)|(?:each|a)\s+(?:month|year|quarter)))(?:\s+(?:including|excluding|incl\.?|excl\.?|for|with|before|after)\b.{0,40}|\s+\([^)]{1,25}\))?$|^(?:premiums?|contributions?)\s+\((?:incl|excl|with\b|before\b|after\b)[^)]{0,25}\)?$/i;
+const PREMIUM_CHARGED_HEADING=/^(?:(?:(?:annual|monthly|yearly|total)\s+)?cost\s+of\s+(?:insurance|cover(?:age)?)|(?:(?:annual|yearly|monthly|quarterly|half[- ]yearly|modal|regular|total|gross|net|instal?ment|renewal)\s+)+(?:premiums?|contributions?)(?:\s+(?:payable|paid|due|amount))?|(?:premiums?|contributions?)\s+(?:payable|paid|due|amount|per\s+(?:month|year|annum|quarter)|(?:each|a)\s+(?:month|year|quarter)))(?:\s+(?:including|excluding|incl\.?|excl\.?|for|with|before|after)\b.{0,40}|\s+\([^)]{1,25}\))?$|^(?:premiums?|contributions?)\s+\((?:incl|excl|with\b|before\b|after\b)[^)]{0,25}\)?$/i;
 // "Premium" alone, or with only a bracket a plan column carries too ("Premium (per year)", "Premium (S$)"), is as often
 // a plan's name: it is the cost only when every other column of figures states the cover's own amount or a premium, and
 // one of them the cover's ("Coverage | Premium (S$) | Sum insured (S$)"). Beside any plainly named column it is a plan
 // (Critic 2 on #1411: "Classic (per year) | Premium (per year)" and "Standard | Premium | Annual limit" lost the tier).
 const PREMIUM_WORD_ALONE=/^(?:premiums?|contributions?)(?:\s+\([^)]{1,25}\))?$/i;
 const STATES_COVER_AMOUNT=/\b(?:sums?\s+(?:assured|insured|covered)|(?:benefit|cover(?:age)?|insured)\s+amounts?|amounts?\s+(?:of\s+cover|insured|assured)|limits?(?:\s+of\s+(?:cover|liability|indemnity))?)\b/i;
+const BEARS_ON_CLAIM=/^(?:(?:policy\s+|voluntary\s+|compulsory\s+|standard\s+)?(?:excess|deductible)(?:\s+\([^)]{1,25}\))?)$/i;
+/** A line on its own that heads a list of what is charged ("Premium payable", "Premium details", "Your premium"). */
+const PREMIUM_LIST_HEADING=/^(?:(?:your\s+)?(?:annual|monthly|yearly|total|instal?ment)\s+(?:premiums?|contributions?)|your\s+(?:premiums?|contributions?)|(?:your\s+)?(?:(?:annual|monthly|yearly|total|instal?ment)\s+)?(?:premiums?|contributions?)\s+(?:payable|due|details|summary|breakdown|information|computation|calculation))\s*:?$/i;
+const PREMIUM_TOTAL_LABEL=/^(?:grand\s+)?total(?:\s+(?:annual\s+|monthly\s+|yearly\s+)?(?:premiums?|contributions?|amount|payable)(?:\s+(?:payable|due))?)?\s*:?$|^amount\s+(?:due|payable)\s*:?$/i;
+/** The lines of a premium breakdown under a one-line premium heading: two-cell rows that each start with an amount, up
+ * to a Total row that the amounts above it add up to. Empty when there is no such total. */
+function premiumBreakdown(lines:PageLine[],heading:number):number[]{
+  const amount=(cell:string)=>{const m=/\d[\d,]*(?:\.\d+)?/.exec(cell);return m?Number(m[0].replace(/,/g,"")):NaN;};
+  const parts:number[]=[];let sum=0;
+  for(let at=heading+1;at<lines.length&&parts.length<12;at++){
+    const cells=lines[at].cells;
+    if(cells.length!==2)return [];
+    const value=cells[1].replace(/\s+/g," ").trim();
+    if(!PREMIUM_FIGURE.test(value))return [];
+    const figure=amount(value);
+    if(!Number.isFinite(figure))return [];
+    if(PREMIUM_TOTAL_LABEL.test(cells[0].replace(/\s+/g," ").trim()))return parts.length&&Math.abs(sum-figure)<0.005?[...parts,at]:[];
+    parts.push(at);sum+=figure;
+  }
+  return [];
+}
 function premiumChargedColumn(header:string[],col:number){
   const clean=(cell:string)=>cell.replace(/\s+/g," ").trim();
   const cell=clean(header[col]??"");
@@ -723,7 +744,9 @@ function premiumChargedColumn(header:string[],col:number){
   if(!PREMIUM_WORD_ALONE.test(cell))return false;
   // The first column names the rows; a row-number or notes column says nothing either way.
   const others=header.map(clean).filter((other,at)=>at!==col&&at!==0&&other&&!ROW_NUMBER_HEADING.test(other.replace(/\s+/g,""))&&!NOTES_HEADING.test(other)&&!LABEL_HEADING.test(other));
-  return others.some(other=>STATES_COVER_AMOUNT.test(other))&&others.every(other=>STATES_COVER_AMOUNT.test(other)||PREMIUM_CHARGED_HEADING.test(other));
+  // A column of what the household bears on a claim ("Excess", "Deductible") is no plan either: a motor or home schedule
+  // prints "Section | Sum insured | Premium | Excess" (Test engineer on #1411).
+  return others.some(other=>STATES_COVER_AMOUNT.test(other))&&others.every(other=>STATES_COVER_AMOUNT.test(other)||PREMIUM_CHARGED_HEADING.test(other)||BEARS_ON_CLAIM.test(other));
 }
 /** Under a premium heading a cell is the premium whenever it starts with an amount, whatever follows it ("S$420.00*",
  * "S$80.00 (incl. GST)", "$12.00 + GST", "35.00"; Critic 2 on #1411). It is the row's benefit only when it does not: a
@@ -836,8 +859,14 @@ export function benefitRows(printed:PageLine[]):BenefitRow[]{
       if(line.cells.length>=2){
         // A heading wrapped over two lines ("Benefit | Monthly", then "contribution" alone) is read whole.
         const under=lines[index+1],wrapped=under&&!inTable.has(index+1)&&under.cells.length===1&&under.text.trim().length<=30&&!AMOUNT.test(under.text)?" "+under.text.trim():"";
-        if(!(underPremiums&&line.cells.length===2&&!LABEL_HEADING.test(line.cells[0].replace(/\s+/g," ").trim())))underPremiums=line.cells.length===2&&(premiumChargedColumn(line.cells,1)||(!!wrapped&&premiumChargedColumn([line.cells[0],line.cells[1]+wrapped],1)));
+        if(!(underPremiums&&line.cells.length===2&&!LABEL_HEADING.test(line.cells[0].replace(/\s+/g," ").trim()))){underPremiums=line.cells.length===2&&(premiumChargedColumn(line.cells,1)||(!!wrapped&&premiumChargedColumn([line.cells[0],line.cells[1]+wrapped],1)));}
       }
+      // A line on its own that heads a list of premiums ("Premium payable", then "Basic plan | S$420.00", "Rider |
+      // S$152.40", "Total | S$572.40") is weaker evidence than a column heading: a short schedule prints its premium and
+      // then its cover under the same line. The list's own total decides: the rows above a Total row that add up to it,
+      // to the cent, are the premium's parts, whatever they are named, and nothing else under the heading is touched
+      // (Critic 2 and Test engineer on #1423).
+      else if(PREMIUM_LIST_HEADING.test(whole)){for(const at of premiumBreakdown(lines,index))consumedLines.add(at);}
       else if(!/^[\p{Ll}(]/u.test(whole))underPremiums=false;
     }
     else if(underPremiums&&line.cells.length===2&&PREMIUM_FIGURE.test(line.cells[1].replace(/\s+/g," ").trim()))continue;
