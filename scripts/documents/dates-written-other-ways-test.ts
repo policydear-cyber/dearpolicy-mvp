@@ -28,6 +28,11 @@ T("D3 what is not a date stays no date", () => {
   for (const t of ["Policy no. 01032026", "Sort code 12-03-26", "Claim 3 may 26 times", "You 2 may 10 of them", "Cover 24/7/365", "Section 1.3.26", "S$1/3/26", "1 Mar 26%", "1 Mar 26 days", "31-Feb-2026", "31/02/26", "45/12/26",
     "Ref AB01-Mar-2026X", "10 Marina 26", "12 Decks-2026", "Form 9/01/03/26", "3 Augustus 26", "01-Mar-20261", "1 Mar 1,000"]) assert.deepEqual(printedDates(t), [], t);
 });
+T("D3b a count, a time, a list of ages or a paper's number is no date (Critic)", () => {
+  for (const t of ["6/12/24-month plans", "6/12/24 mths", "10/11/12 sessions", "Ages 5/10/15", "Terms of 5/10/15 or 20 years", "Policy no. 01/03/26", "Policy number: 01/03/26", "Section 3/4/05", "5 Jan 10 am", "by 5 Jan 12 noon", "1 Jan 20 per cent", "1 May 26 persons", "2026 May 12 months", "2025 Jan 10%"]) assert.deepEqual(printedDates(t), [], t);
+  for (const t of ["Page 1 March 30, 2026", "Page 1 Mar 30 2026"]) assert.deepEqual(printedDates(t), ["2026-03-30"], t);
+  for (const t of ["Start date 01/03/26 at noon", "1 Mar 26 12:00", "From 01/03/26 to 31/03/26"]) assert.equal(printedDates(t)[0], "2026-03-01", t);
+});
 T("D4 a period without its first year is never read as a two-digit year", () => {
   for (const t of ["1 Mar - 31 Mar 2026", "1 Mar 31 Mar 2026", "1 Mar to 31 Mar 2026", "1-Mar-31-Mar-2026"]) assert.deepEqual(printedDates(t).filter((d) => !d.startsWith("2026")), [], t);
 });
