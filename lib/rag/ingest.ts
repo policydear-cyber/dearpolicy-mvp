@@ -3,6 +3,7 @@ import { referenceRoles } from "@/lib/policies/inventory";
 import { indexUnitOf, indexUnitSentence } from "@/lib/documents/index-unit";
 import { POLICY_PROCESSING_FAILED_MESSAGE, recordProcessingFailure } from "@/lib/diagnostics/processing-failures";
 import { HOLDS_COVER_KEY, NON_COVER_ROLES, PAYMENT_ROLES, ROLE_WORDS, statementHoldsCover, bundleSegments, mendOcrRows, printedOrder, printsPolicyNumber, settleOcrFigures, type BundleSegment } from "@/lib/documents/messy";
+import { attachedDocuments, attachedNote, pdfShellProblem } from "@/lib/documents/pdf-shell";
 import { DOCUMENT_READ_IN_PART_MESSAGE, DOCUMENT_READ_IN_PART_FINAL_MESSAGE, DOCUMENT_READING_FAILED_MESSAGE, INCOMPLETE_PDF_MESSAGE, UNREADABLE_PHOTO_MESSAGE, DOCUMENT_READING_RETRY_MESSAGE, DOCUMENT_READING_SERVICE_MESSAGE, TemporaryProcessingError, isQuotaOrSpendStop, noPagesProblem, quotaStopReason, UNOPENABLE_DOCUMENT_MESSAGE, UNREADABLE_DOCUMENT_MESSAGE, USER_ACTIONABLE_PROCESSING_ERRORS, UserActionableProcessingError, unreadablePagesNote, notReadPagesNote, withPageNotes } from "@/lib/documents/processing-errors";
 import { documentDateFrom, ensureEvidenceSchema, evidenceColumnsReady, policyNumberAppears, printedDateAppears, printedDateMatches, printedDates } from "@/lib/documents/evidence";
 import { annotateCoverageEvidence, annotateLedgerEvidence, isCopyOf, markConflicts } from "@/lib/documents/evidence-store";
@@ -700,6 +701,8 @@ function readyNote(extraction: PolicyExtraction, pages: PdfPage[], notes: string
     : "This is " + ROLE_WORDS[role as keyof typeof ROLE_WORDS] + ", not a policy, so nothing in it is counted as cover.");
   const bundle = notes.find((n) => n.startsWith("This file holds"));
   if (bundle) out.push(bundle);
+  const holds = notes.find((n) => /^This PDF has /.test(n));
+  if (holds) out.push(holds);
   const turned = pages.filter((p) => p.turnedBy);
   if (turned.length) out.push((turned.length === 1 ? "Page " + turned[0].pageNumber + " was" : "Pages " + turned.map((p) => p.pageNumber).join(", ") + " were") + " sideways or upside down; DearPolicy turned " + (turned.length === 1 ? "it" : "them") + " upright to read " + (turned.length === 1 ? "it" : "them") + ".");
   if (notes.some((n) => n.startsWith("The pages of this file are out of order"))) out.push("The pages are out of order in the file; DearPolicy read them in their printed order.");
@@ -896,7 +899,8 @@ export async function processPolicy(args: ProcessPolicyArgs) {
     // built from the uploaded image, the pictures pasted into a .docx, or null
     // for a .docx of text alone (there is nothing to OCR).
     let ocrSourceBytes: Uint8Array | null = null;
-    let pictureNote: string | null = null;
+    // What the file holds besides its own pages of text (pictures in a Word file, documents attached inside a PDF).
+    let fileNote: string | null = null;
     let settlePictures = (read: PdfPage[]) => read;
     // Round 7 (port): the title the PDF file itself carries (its document
     // properties), one more place a document states its product's name.
@@ -919,7 +923,7 @@ export async function processPolicy(args: ProcessPolicyArgs) {
       await progress(args, "reading_pdf", 12, "Reading the Word document's text…", "extracting");
       // Its text, then each page scanned or photographed and pasted into it, which is read like any scanned page.
       const word = await opening(() => readDocx(fileBytes));
-      ({ pages, ocrBytes: ocrSourceBytes, note: pictureNote } = word);
+      ({ pages, ocrBytes: ocrSourceBytes, note: fileNote } = word);
       settlePictures = word.settle;
     } else {
       let pdfBytes = fileBytes;
@@ -938,6 +942,11 @@ export async function processPolicy(args: ProcessPolicyArgs) {
           await progress(args, "reading_pdf", pct, `Reading page ${completed} of ${total}…`, "extracting").catch(() => undefined);
         }
       }));
+      if (sniffed.format === "pdf") {
+        const attached = await attachedDocuments(pdfBytes, args.pdfPassword).catch(() => 0), problem = pdfShellProblem(pages, attached);
+        if (problem) throw new UserActionableProcessingError(problem);
+        fileNote = attachedNote(attached);
+      }
       if (sniffed.format === "pdf") documentTitle = await pdfDocumentTitle(pdfBytes, args.pdfPassword).catch(() => null);
     }
 
@@ -1053,7 +1062,7 @@ export async function processPolicy(args: ProcessPolicyArgs) {
     // Round 10: what real uploads bring -- several policies in one file, pages
     // out of order, pages photographed sideways, figures a scan prints unclearly,
     // handwriting. Each is handled here, once, and told to the household.
-    const messyNotes: string[] = pictureNote ? [pictureNote] : [];
+    const messyNotes: string[] = fileNote ? [fileNote] : [];
     if (!args.bundleOf && ocrSourceBytes && sniffed.format === "pdf") {
       const segments = bundleSegments(pages);
       if (segments) {

@@ -598,6 +598,7 @@
     "documents:wrapped-row-check-test": "node --import tsx scripts/documents/wrapped-row-check-test.ts",
     "documents:layout-codes-tables-test": "node --import tsx scripts/documents/layout-codes-tables-test.ts",
     "documents:form-field-values-test": "node --import tsx scripts/documents/form-field-values-test.ts",
+    "documents:pdf-shell-test": "node --import tsx scripts/documents/pdf-shell-test.ts",
     "documents:docx-table-cells-test": "node --import tsx scripts/documents/docx-table-cells-test.ts",
     "documents:docx-pictures-test": "node --import tsx scripts/documents/docx-pictures-test.ts",
     "documents:docx-tracked-changes-test": "node --import tsx scripts/documents/docx-tracked-changes-test.ts",
