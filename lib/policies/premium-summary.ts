@@ -95,7 +95,7 @@ export type PremiumSummary = { monthly: number; annual: number; cashAnnual: numb
   /** Premiums read from a document that prints the policy lapsed (printedPolicyLapse): never in the totals; listed so a
    * premium answer can say why each is left out (TE2 on #1017). */
   lapsed?: PremiumItem[];
-  /** Premiums for a short period with no frequency (PremiumItem.shortPeriod): left out of the totals, and named in the note. */
+  /** Premiums with no frequency for a period that is not about a year, short or 13 months to 6 years (PremiumItem.shortPeriod): left out of the totals, and named in the note. */
   shortPeriod: PremiumItem[];
   /** Premiums whose printed frequency names neither a recurring period nor a one-off (PremiumItem.unclearFrequency): left
    * out of the totals, and named in the note. */
@@ -254,13 +254,16 @@ export function isUnclearFrequency(row: Pick<PremiumRecordRow, "frequency">) {
 /** A premium with no payment frequency whose record prints a cover period of at most SHORT_TERM_DAYS (29 Sep to 4 Oct) is
  * not known to be yearly: S$73.17 for a six-day trip is not S$73.17 a year (Home tile showed "S$6.10/month", 27 Oct), and
  * a monthly plan's statement for October is not a year's premium either (Critic R264). A year's renewal (1 Jan to 31 Dec)
- * or an end date alone stays yearly, as before (Critic R263). */
+ * or an end date alone stays yearly, as before (Critic R263). Nor is one whose printed cover runs well over a year and up
+ * to six (a helper's policy for 26 months, home fire cover for 5 years): that figure is most often paid once for the whole
+ * period, and counting it every year overstated the total. A longer term (a 25-year life policy) stays yearly, as before. */
+const OVER_A_YEAR_DAYS = 400, SIX_YEARS_DAYS = 6 * 366;
 export function isShortPeriodPremium(row: Pick<PremiumRecordRow, "frequency" | "period_start" | "period_end" | "document_start" | "document_end">) {
   if (isOneOffPremium(row) || isUnclearFrequency(row) || RECURRING.test(row.frequency ?? "")) return false;
   const [start, end] = coverPeriod(row);
   if (!start || !end) return false;
   const days = (Date.parse(end.slice(0, 10)) - Date.parse(start.slice(0, 10))) / 86_400_000;
-  return Number.isFinite(days) && days >= 0 && days <= SHORT_TERM_DAYS;
+  return Number.isFinite(days) && days >= 0 && (days <= SHORT_TERM_DAYS || (days > OVER_A_YEAR_DAYS && days <= SIX_YEARS_DAYS));
 }
 /** The record's own period, else the one its document prints (both ends from one source, never mixed). */
 function coverPeriod(row: Pick<PremiumRecordRow, "period_start" | "period_end" | "document_start" | "document_end">): [string | null, string | null] {
