@@ -1033,7 +1033,7 @@ const POLICY_KIND=/^(?:policy|plan|product|contract)\s*type\s*:?$/i;
 const KIND_NAMED=/^(?:(?:individual|group|personal|family|joint|participating|non-participating|level|decreasing|renewable|regular|limited|integrated|investment-linked|universal|whole|term|life|endowment|accident|health|medical|hospital|hospitalisation|hospitalization|critical|illness|disability|income|travel|motor|home|savings?|annuity|insurance|assurance|policy|plan|cover|protection|and|of|with|riders?)\b[\s,&\/-]*)+$/i;
 const INSURED_FIELD=/^(?:(?:the\s+)?name\b.*|(?:the\s+)?(?:policy\s*(?:holder|owner)|life\s+(?:assured|insured)|insured(?:\s+person)?|assured|proposer))\s*:?$/i;
 /** A person's name and nothing else: capitalised words and the small words names carry ("Ravi s/o Kumar", "Ana-Maria
- * d'Souza", "Tan Ah Kow @ Lim"), with a title before or an ID in brackets after. */
+ * d'Souza", "Goh Siew Eng @ Lim"), with a title before or an ID in brackets after. */
 const isPlainName=(value:string)=>/^(?:\p{Lu}|d['\u2019]\p{Lu})[\p{L}\p{M}'\u2019.-]*(?:,?\s+(?:(?:\p{Lu}|d['\u2019]\p{Lu})[\p{L}\p{M}'\u2019.-]*|@|bin|binte|binti|van|von|der|de|da|del|la|s\/o|d\/o|a\/l|a\/p)){0,8}(?:\s*\([\w*\- ]*\d[\w*\- ]*\))?$/u.test(value.trim().replace(/^(?:mr|mrs|ms|miss|mdm|madam|dr)\b\.?\s+/i,""));
 /** One insured, or two of a joint policy ("Ada Cole and Ben Cole", "1. Ada Cole / 2. Ben Cole"), each with an age or not. */
 const plainNames=(value:string)=>value.split(/\s+and\s+|\s*[&;]\s*|\s+\/\s+/i).every((one)=>isPlainName(one.replace(/^\s*\(?\d\)?[.)]?\s+/,"").replace(/,?\s+(?:aged?|age:)\s+\d{1,3}$/i,"")));
