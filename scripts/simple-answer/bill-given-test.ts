@@ -213,6 +213,9 @@ test("what the asker paid is not on the son's card unless he was spoken of", () 
 });
 test("a relative spoken to is not whose bill it is", () => billed(ask(["Mum, my A&E bill was $800."], "800"), "$800", "above"));
 
+for (const q of ["I received $800 for my A&E bill.", "I got the $800 for my A&E bill.", "I have the $800 for my A&E bill.", "I received the $800 for A&E."]) test(`money that came in is no bill: ${q}`, () => limitOnly(ask([q], "800")));
+for (const q of ["I received an A&E bill of $800.", "I got a $800 bill from A&E.", "I have an $800 A&E bill."]) test(`a bill that came in is one: ${q}`, () => billed(ask([q], "800"), "$800", "above"));
+
 for (const f of failures) console.error(`FAIL ${f}`);
 console.log(`bill-given: ${passed} passed, ${failures.length} failed`);
 if (failures.length) process.exit(1);
