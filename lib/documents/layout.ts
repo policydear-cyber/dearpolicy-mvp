@@ -830,8 +830,8 @@ const FIGURE_CELL=new RegExp(`${BARE_FIGURE.source.slice(0,-1)}(?:\\s*\\*+|\\s+p
  *  - a code after the figure in its own cell ("100,000 SGD");
  *  - a column of signs, known by its cells and not by its heading ("Currency", "Unit", none): every filled cell is one.
  *    One headed column prices every money or plan column of its row; columns of signs with no heading, or several, each
- *    belong to the figure beside them, before or after, whichever side fits every one of them;
- *  - the same signs in rows wider than a heading that leaves no room for them.
+ *    belong to the figure beside them, before or after, whichever side fits every one of them, also in rows wider than
+ *    a heading that leaves no room for them.
  * A sign put on the wrong figure is a wrong amount (Critic 2 on this change: an age, and a premium shown as the sum
  * assured), so where the sides are not settled, or a sign's figure stands under a heading that is neither money, a plan
  * nor a premium beside one, the table is left as printed. */
@@ -855,38 +855,38 @@ function withRowCurrency(lines:PageLine[]):PageLine[]{
       body.push(j);
     }
     if(!body.length)continue;
-    const money=(col:number)=>!PREMIUM_COLUMN.test(head[col])&&pricedColumn(head[col]);
-    const anyMoney=head.some((_,col)=>col>0&&money(col));
-    // A premium's sign is put back beside it, so the premium is known for one, only where a sum assured stands with it.
-    const takes=(col:number)=>col>0&&col<head.length&&(money(col)||(anyMoney&&PREMIUM_COLUMN.test(head[col])));
-    if(anyMoney&&!isScaled(lines,i)){
-      const even=body.filter(at=>rawOf(at).length===head.length);
-      const signs=head.map((_,col)=>col).filter(col=>{const filled=even.map(at=>clean(rawOf(at)[col])).filter(Boolean);return col>0&&filled.length>0&&filled.every(cell=>signOf(cell));});
-      const headed=signs.length===1&&!!head[signs[0]];
-      const way=headed?0:side(signs,col=>!signs.includes(col)&&takes(col));
-      if(signs.length&&(headed||way)){
-        const kept=(raw:string[])=>raw.filter((_,col)=>!signs.includes(col));
-        out[i]={...lines[i],cells:kept(head).filter(Boolean),rawCells:kept(head)};
-        for(const at of even){
-          const raw=rawOf(at).slice();
-          const mark=(sign:string|null,col:number)=>{const figure=clean(raw[col]);if(sign&&FIGURE_CELL.test(figure)&&(PREMIUM_COLUMN.test(head[col])||prices(raw[0],figure)))raw[col]=join(sign,figure);};
-          if(headed)head.forEach((_,col)=>{if(col>0&&money(col))mark(signOf(raw[signs[0]]),col);});
-          else for(const col of signs)mark(signOf(raw[col]),col+way);
-          put(at,kept(raw));
-        }
-      }
-      for(const at of body){
+    // Rows of one width are read together, so a row with an empty plan keeps the signs' places its neighbours show.
+    const named=head.filter(Boolean);
+    let heading:string[]|null=null;
+    if(!isScaled(lines,i))for(const width of new Set(body.map(at=>rawOf(at).length))){
+      if(width<head.length)continue;
+      const rows=body.filter(at=>rawOf(at).length===width);
+      const signs=Array.from({length:width},(_,col)=>col).filter(col=>{const filled=rows.map(at=>clean(rawOf(at)[col])).filter(Boolean);return col>0&&filled.length>0&&filled.every(cell=>signOf(cell));});
+      if(!signs.length)continue;
+      const kept=<T,>(raw:T[])=>raw.filter((_,col)=>!signs.includes(col));
+      // The headings of the columns that are left: as many as the headings printed, in their order (a page prints "Plan
+      // A" over the sign, over the figure or over both), or else the headings in the same places.
+      const names=width-signs.length===named.length?named:width===head.length?kept(head):null;
+      if(!names)continue;
+      const nameAt=(col:number)=>names[col-signs.filter(place=>place<col).length]??"";
+      const money=(col:number)=>!PREMIUM_COLUMN.test(nameAt(col))&&pricedColumn(nameAt(col));
+      const figures=Array.from({length:width},(_,col)=>col).filter(col=>col>0&&!signs.includes(col));
+      const anyMoney=figures.some(money);
+      // A premium's sign is put back beside it, so the premium is known for one, only where a sum assured stands with it.
+      const takes=(col:number)=>figures.includes(col)&&(money(col)||(anyMoney&&PREMIUM_COLUMN.test(nameAt(col))));
+      const headed=signs.length===1&&names!==named&&!!head[signs[0]];
+      const way=headed?0:side(signs,takes);
+      if(!anyMoney||!(headed||way))continue;
+      for(const at of rows){
         const raw=rawOf(at).slice();
-        if(raw.length<=head.length)continue;
-        const places=raw.map((_,col)=>col).filter(col=>col>0&&signOf(raw[col]));
-        if(!places.length||raw.length-places.length!==head.length)continue;
-        const heading=(col:number)=>col-places.filter(place=>place<col).length;
-        const row=side(places,col=>!places.includes(col)&&FIGURE_CELL.test(clean(raw[col]))&&takes(heading(col)));
-        if(!row||!places.every(col=>PREMIUM_COLUMN.test(head[heading(col+row)])||prices(raw[0],clean(raw[col+row]))))continue;
-        for(const col of places)raw[col+row]=join(signOf(raw[col])!,clean(raw[col+row]));
-        put(at,raw.filter((_,col)=>!places.includes(col)));
+        const mark=(sign:string|null,col:number)=>{const figure=clean(raw[col]);if(sign&&FIGURE_CELL.test(figure)&&(PREMIUM_COLUMN.test(nameAt(col))||prices(raw[0],figure)))raw[col]=join(sign,figure);};
+        if(headed){for(const col of figures)if(money(col))mark(signOf(raw[signs[0]]),col);}
+        else for(const col of signs)mark(signOf(raw[col]),col+way);
+        put(at,kept(raw));
       }
+      heading??=names;
     }
+    if(heading)out[i]={...lines[i],cells:heading.filter(Boolean),rawCells:heading};
     i=body[body.length-1];
   }
   // A code after its figure, in the same cell. Under "Benefit | Premium" every figure is what the household pays: it is

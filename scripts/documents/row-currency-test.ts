@@ -75,6 +75,14 @@ test("C13 a first heading that names a premium or a fee, a scaled table and a co
   assert.ok(!rows(["Benefit\tCurrency\tSum assured", "Death\tSGD\t100,000", "Hospital days\tSGD\t30"]).some((row) => /SGD 30/.test(row)));
   assert.ok(!rows(["Benefit\tLimit", "Surgery\t20,000 RM", "Rooms\t4 RM"]).some((row) => /RM4/.test(row)));
 });
+test("C14 narrow sign columns are matched to the plans by order, whichever heading cell is blank or missing (Test engineer)", () => {
+  const body = ["Dental\tS$\t500\tS$\t900", "Surgery\tS$\t60,000\tS$\t80,000"];
+  const want = ["Dental|S$500|Plan A", "Dental|S$900|Plan B", "Surgery|S$60,000|Plan A", "Surgery|S$80,000|Plan B"];
+  for (const heading of ["Benefit\tPlan A\tPlan B", "Benefit\t\tPlan A\t\tPlan B", "Benefit\tPlan A\t\tPlan B", "Benefit\tPlan A\t\tPlan B\t"]) {
+    assert.deepEqual(rows([heading, ...body]), want, heading);
+    assert.deepEqual(rows([heading, ...body, "Maternity\t\t\tS$\t5,000"]), [...want, "Maternity|S$5,000|Plan B"], `an empty plan: ${heading}`);
+  }
+});
 
 console.log(`row currency: ${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);
