@@ -1,4 +1,4 @@
-import { LUMP_SUM_LINE_CATEGORIES, linePeriodWords, printedLinePeriod } from "@/lib/coverage/line-period";
+import { PERIODIC_CATEGORIES, linePeriodWords, printedLinePeriod } from "@/lib/coverage/line-period";
 import { normalizeCoverageCategory } from "@/lib/insurance";
 import { periodWords, shortFigure, splitRowDetail, type SummaryRow } from "@/lib/benefit-table/headline";
 
@@ -64,11 +64,15 @@ export function sumLimitPeriod(cover: CoverLike, rows: RowLike[], person: string
   return f.kind === "printed" && f.period ? periodWords(f.period) : null;
 }
 
-/** The period the cover's own line prints beside its sum ("Annuity income: S$850.00 per month for life"), as words, or null. A
- * cover paid as one sum has one only where its line names an income (lib/coverage/line-period). */
+// Paid over and over by its nature, or named so on the line. "Mortgage Protection S$200,000 Monthly" is a premium's column.
+const INCOME_LINE = /\b(?:income|annuity|pension)\b/iu;
+/** The period the cover's own line prints beside its sum ("Annuity income: S$850.00 per month for life"), as words, or null.
+ * Only for an income: any other cover is one sum, and a period on its line is how often the premium is paid (Critic on #1498). */
 export function incomePeriod(cover: { cover: string; sumInsured: number | null; source: { excerpt?: string } }): string | null {
-  if (cover.sumInsured == null) return null;
-  return linePeriodWords(printedLinePeriod(cover.source.excerpt, cover.sumInsured, LUMP_SUM_LINE_CATEGORIES.has(normalizeCoverageCategory(cover.cover)))) || null;
+  const line = cover.source.excerpt ?? "";
+  if (cover.sumInsured == null || !(PERIODIC_CATEGORIES.has(normalizeCoverageCategory(cover.cover)) || INCOME_LINE.test(line))) return null;
+  // Read as strictly as a sum's line: a word standing before another amount is that amount's.
+  return linePeriodWords(printedLinePeriod(line, cover.sumInsured, true)) || null;
 }
 
 /** A card with several rows whose sum insured was read from the very line one of its rows prints as a limit ("Hospital and

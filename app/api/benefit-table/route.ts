@@ -64,7 +64,7 @@ export async function GET(request:NextRequest){
     // A premium is not still charged on a policy whose own page prints that its premiums have ended (TE2 round 163 #4). Only
     // where the document prints one premium: a plan's end is not its rider's. Optional.
     const premiumsEnded=await premiumsEndedDocuments(accountId).catch(()=>new Set<string>());
-    const priced=(id:string)=>new Set(table.people.flatMap(p=>p.covers.filter(c=>c.source.documentId===id&&c.premium!=null).map(c=>c.premium))).size;
+    const priced=(id:string)=>new Set(table.people.flatMap(p=>p.covers.filter(c=>c.source.documentId===id&&c.premium!=null).map(c=>`${c.premium}|${c.product}`))).size;
     const endedPremium=new Set([...premiumsEnded].filter(id=>priced(id)===1));
     const names=distinctDocumentNames(listed),nameOf=(d:{id:string;file:Parameters<typeof documentName>[0]})=>names.get(d.id)??documentName(d.file);
     return NextResponse.json(maskShownText({enabled:true,documents:documents.map(d=>({id:d.id,name:nameOf(d),state:d.state,
