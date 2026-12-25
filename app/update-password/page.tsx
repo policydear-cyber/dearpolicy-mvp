@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { customerMessage } from "@/components/customer-text";
 import { safeInviteNext } from "@/lib/auth/invite-return";
+import { send } from "@/components/customer-fetch";
 
 export default function UpdatePasswordPage() {
   const router = useRouter();
@@ -26,7 +27,7 @@ export default function UpdatePasswordPage() {
     setBusy(true);
     setError("");
     try {
-      const response = await fetch("/api/auth/update-password", {
+      const response = await send("/api/auth/update-password", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(askCurrent ? { password, currentPassword } : { password }),

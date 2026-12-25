@@ -2,6 +2,7 @@
 import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { NO_CONNECTION_MESSAGE, send } from "@/components/customer-fetch";
 
 /** Why a reset link sent the person back here (app/api/auth/callback). */
 const LINK_ERRORS: Record<string, string> = {
@@ -35,7 +36,7 @@ function ResetPasswordForm() {
     setBusy(true);
     setProblem(null);
     try {
-      const res = await fetch("/api/auth/reset-password", {
+      const res = await send("/api/auth/reset-password", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ email }),
@@ -43,7 +44,10 @@ function ResetPasswordForm() {
       // A refusal is the same for every email (the limit is per connection, a failure is ours), so telling the person
       // reveals nothing about accounts. A success is always shown the same way, whether or not the email matched an
       // account -- see app/api/auth/reset-password/route.ts for why.
+      const body = res.ok ? null : await res.json().catch(() => null);
       if (res.ok) setSent(true);
+      // Nothing of ours answered (no connection, or a guest Wi-Fi's own page): no link was sent, and why is said.
+      else if (body?.noConnection === true) setProblem(NO_CONNECTION_MESSAGE);
       else setProblem(res.status === 429 ? SEND_PROBLEMS.tooMany : SEND_PROBLEMS.failed);
     } catch {
       setProblem(SEND_PROBLEMS.failed);

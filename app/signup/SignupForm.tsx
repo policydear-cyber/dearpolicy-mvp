@@ -5,6 +5,7 @@ import { customerMessage } from "@/components/customer-text";
 import { getTurnstileToken } from "@/lib/security/turnstile-client";
 import { safeInviteNext } from "@/lib/auth/invite-return";
 import { HOUSEHOLD_CURRENCIES, HOUSEHOLD_CURRENCY_LABELS, NO_HOUSEHOLD_CURRENCY } from "@/lib/documents/household-currency-options";
+import { send } from "@/components/customer-fetch";
 
 /** Shown above the form while sign-up is invite-only (DEARPOLICY_SIGNUP_MODE=invite, read by app/signup/page.tsx). */
 export const INVITE_ONLY_NOTE = "DearPolicy is open by invitation only at the moment. Use the email address your invitation was sent to.";
@@ -53,7 +54,7 @@ export default function SignupForm({ inviteOnly = false, footer = null, invitedN
         setError("We couldn't run the safety check. Refresh the page and try again.");
         return;
       }
-      const response = await fetch("/api/auth/signup", {
+      const response = await send("/api/auth/signup", {
         method: "POST",
         headers: { "content-type": "application/json" },
         // An invited person is shown no household name or currency field, so both go empty; the route checks the invitation.
