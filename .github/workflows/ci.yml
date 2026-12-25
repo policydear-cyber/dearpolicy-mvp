@@ -1047,6 +1047,9 @@ jobs:
       - name: A count or a rate is not money because its label also has a money word ("Benefit days 90")
         run: npm run simple:label-head-count-test
 
+      - name: Only a figure written as the household's own bill for that care is "the bill you gave"
+        run: npm run simple:bill-given-test
+
       - name: "A premium answer to 'how much a year' gets each person's yearly total as Payments counts it (never the model's sum)"
         run: npm run simple:premium-total-test
       - name: Simple chat premium card uses a started renewal premium

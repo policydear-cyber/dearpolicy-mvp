@@ -1,0 +1,97 @@
+/** Scripted tests: the "bill you gave" line on a per-visit or per-claim limit is written only for a figure the household
+ * wrote as a bill for that kind of care, their own, in the latest message that gives one. Before, any money figure in the
+ * conversation that matched was called their bill: "My premium is $800 a year", "I earn $800 a week", "I paid a $800
+ * deductible"; a bill corrected later, or in the same breath ("not $800, it was $80"), kept the first figure; a
+ * specialist or dental bill was set against the A&E limit; and a son's bill went on the asker's own card (chat loop probe,
+ * 25 Dec). The limit itself is always shown. Made-up household (Cedar Mutual, Mira and Kofi Osei). No model, database or
+ * network.
+ *   npm run -s simple:bill-given-test */
+import assert from "node:assert/strict";
+import type { Household } from "@/lib/simple-chat/library";
+import { readModelAnswer, verifyAnswer } from "@/lib/simple-chat/verify";
+
+for (const k of Object.keys(process.env)) if (/ANTHROPIC|OPENAI|PINECONE/i.test(k)) delete process.env[k];
+globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
+
+let passed = 0;
+const failures: string[] = [];
+function test(name: string, fn: () => void) {
+  try { fn(); passed++; } catch (error) { failures.push(`${name}: ${error instanceof Error ? error.message : String(error)}`); }
+}
+type Doc = Household["documents"][number];
+const PAGE = ["CEDAR MUTUAL - OUTPATIENT SCHEDULE", "Insured: Mira Osei", "Insured child: Kofi Osei", "Benefit\tLimit per visit", "A&E visit\tUp to S$100 per visit",
+  "Specialist visit\tUp to S$150 per visit", "Dental treatment\tUp to S$300 per claim", "Other treatment\tUp to S$200 per claim"].join("\n");
+const doc = { policyId: "u", name: "u.pdf", insurer: "Cedar Mutual", productName: "Outpatient", policyNumber: null, documentType: null, documentRole: "personal_schedule",
+  effectiveDate: null, expiryDate: null, uploadedAt: "2026-11-01", uploadedFor: "Mira Osei", linkedPeople: ["Mira Osei", "Kofi Osei"], supersededAt: null,
+  processingStatus: "ready", pages: [{ page: 1, text: PAGE }] } as unknown as Doc;
+const house = { accountId: "51515151-5151-4515-8515-515151515152", currency: "SGD", members: [{ name: "Mira Osei", relationship: "self" }, { name: "Kofi Osei", relationship: "son" }], documents: [doc] } as unknown as Household;
+const ROWS = { ae: ["A&E visit\tUp to S$100 per visit", "S$100"], specialist: ["Specialist visit\tUp to S$150 per visit", "S$150"], dental: ["Dental treatment\tUp to S$300 per claim", "S$300"],
+  other: ["Other treatment\tUp to S$200 per claim", "S$200"] } as const;
+
+/** The cards of an answer whose model statement sets `bill` against a row's limit. `written` is newest first. */
+function ask(written: string[], bill: string, row: keyof typeof ROWS = "ae", person = "Mira Osei") {
+  const [quote, amount] = ROWS[row];
+  const raw = { bottomLine: "Here is what it prints.", nextSteps: [], question: null, statements: [{ kind: "amount", text: "The limit for this visit.", person, document: "D1", quote, amount, percentOf: null, conditions: [], alternativeGroup: null, ofBill: { bill } }] };
+  const { answer } = verifyAnswer(house, readModelAnswer(raw)!, written);
+  const cards = ((answer.statements ?? []) as { text: string; amount?: { text: string } | null }[]).filter((s) => s.amount);
+  return { cards, text: cards.map((c) => c.text).join(" | "), limit: cards.some((c) => c.amount!.text === `Up to ${amount}`) };
+}
+/** The limit is shown, with the bill as the household wrote it. */
+function billed(r: ReturnType<typeof ask>, raw: string, side: "above" | "within") {
+  assert.ok(r.limit, r.text);
+  assert.match(r.text, new RegExp(`${raw.replace(/[$.]/g, "\\$&")}(?: bill)? you gave is ${side} the`), r.text);
+}
+/** The limit is shown, and nothing is said about a bill. */
+function limitOnly(r: ReturnType<typeof ask>) {
+  assert.ok(r.limit, r.text);
+  assert.doesNotMatch(r.text, /you gave/, r.text);
+  assert.doesNotMatch(r.text, /reimbursed/, r.text);
+}
+
+// ---- a bill, said in the ways households say it
+for (const q of ["My A&E bill was $800. How much will I get back?", "A&E charged me $800.", "I went to A&E and paid $800.", "I was billed $800 at the emergency department.",
+  "Does my plan cover my $800 A&E bill?", "My $800 A&E bill is over the limit, right?", "The bill was $800.", "If my A&E bill is $800, what do I get back?", "The A&E fees came to $800 in all.",
+  "My husband drove me to A&E and I paid $800.", "The invoice was S$800.", "My premium is $500 a year and my A&E bill was $800.", "I earn $3,000 a month. My A&E bill was $800.",
+  "My A&E bill was $800, well above the $100 limit I think.", "My A&E bill was $800, not $80."])
+  test(`a bill is set against the limit: ${q}`, () => billed(ask([q], "800"), "$800", "above"));
+test("a bill in dollars written out", () => billed(ask(["The A&E visit cost me 800 dollars."], "800"), "800 dollars", "above"));
+test("a bill within the limit", () => billed(ask(["My A&E bill came to $80."], "80"), "$80", "within"));
+test("a bill given in an earlier message", () => billed(ask(["How much do I get back?", "My A&E bill was $800."], "800"), "$800", "above"));
+test("a later bill for another kind of care leaves the A&E bill", () => billed(ask(["And my dental bill was $300?", "My A&E bill was $800."], "800"), "$800", "above"));
+test("the later dental bill is the dental row's", () => billed(ask(["And my dental bill was $300?", "My A&E bill was $800."], "300", "dental"), "$300", "within"));
+test("each bill of one message against its own row: A&E", () => billed(ask(["My A&E bill was $800 and the specialist bill was $90. What do I get?"], "800"), "$800", "above"));
+test("each bill of one message against its own row: specialist", () => billed(ask(["My A&E bill was $800 and the specialist bill was $90. What do I get?"], "90", "specialist"), "$90", "within"));
+test("a corrected bill, the new figure", () => billed(ask(["Sorry, the bill was $80.", "My A&E bill was $800. How much will I get back?"], "80"), "$80", "within"));
+test("a bill corrected in the same breath, the new figure", () => billed(ask(["My A&E bill was not $800, it was $80. How much will I get back?"], "80"), "$80", "within"));
+test("a child's bill on the child's own card", () => billed(ask(["My son's A&E bill was $800. What does his plan pay?"], "800", "ae", "Kofi Osei"), "$800", "above"));
+test("a child's bill by name on the child's own card", () => billed(ask(["Kofi's A&E bill was $800."], "800", "ae", "Kofi Osei"), "$800", "above"));
+test("a bill of any kind against a row that names no kind of care", () => billed(ask(["My dental bill was $800."], "800", "other"), "$800", "above"));
+
+// ---- a figure that is not a bill
+for (const q of ["My premium is $800 a year. What does my plan pay for an A&E visit?", "I earn $800 a week. What does A&E pay?", "My sum insured is $800. What does A&E pay?",
+  "The hospital asked for a $800 deposit. What does A&E pay?", "I paid a $800 deductible. What does A&E pay?", "I already got $800 back from my employer. What does A&E pay?",
+  "I paid the $800 premium last week. What does A&E pay?", "My salary is $800. What does my plan pay for A&E?", "The clinic quoted $800 for the visit. What would I get back?",
+  "Is the limit $800 for A&E?", "My co-payment was $800. What does A&E pay?", "I have $800 in savings. What does A&E pay?"])
+  test(`a figure that is not a bill is never called one: ${q}`, () => limitOnly(ask([q], "800")));
+
+// ---- a bill taken back, another kind's, another person's
+test("a bill corrected later, the old figure", () => limitOnly(ask(["Sorry, the bill was $80.", "My A&E bill was $800. How much will I get back?"], "800")));
+test("a bill corrected in the same breath, the old figure", () => limitOnly(ask(["My A&E bill was not $800, it was $80. How much will I get back?"], "800")));
+test("\"$800, not $80\": the figure taken back", () => limitOnly(ask(["My A&E bill was $800, not $80."], "80")));
+test("a specialist bill is never set against the A&E limit", () => limitOnly(ask(["My A&E bill was $800 and the specialist bill was $90. What do I get for A&E?"], "90")));
+test("a dental bill is never set against the A&E limit", () => limitOnly(ask(["My dental bill was $800. What does my plan pay?"], "800")));
+test("a kind of care said earlier in the sentence is the bill's", () => limitOnly(ask(["I went to the dentist and paid $800."], "800")));
+test("a bill word and a premium at the same distance: not a bill", () => limitOnly(ask(["I paid $800 premium this year. What does A&E pay?"], "800")));
+test("an A&E bill is never set against the dental limit", () => limitOnly(ask(["My A&E bill was $200."], "200", "dental")));
+test("a son's bill is never on the asker's own card", () => limitOnly(ask(["My son Kofi's A&E bill was $800. What does my plan pay for me?"], "800")));
+test("a son's bill by family word is never on the asker's own card", () => limitOnly(ask(["My son's A&E bill was $800."], "800")));
+test("the asker's bill is never on the son's card", () => limitOnly(ask(["Mira's A&E bill was $800. What about Kofi?"], "800", "ae", "Kofi Osei")));
+test("two figures for one bill leave it unclear", () => limitOnly(ask(["My A&E bill was $800 before subsidy and $60 after. What do I get back?"], "800")));
+test("two bills of one kind leave it unclear", () => limitOnly(ask(["My A&E bill was $800 and my other A&E bill was $60."], "800")));
+test("a figure the household never wrote", () => limitOnly(ask(["My A&E bill was $800."], "700")));
+test("a bill in another currency", () => limitOnly(ask(["My A&E bill was US$800."], "800")));
+test("a bill for several visits", () => limitOnly(ask(["My A&E bill was $800 for 2 visits."], "800")));
+
+for (const f of failures) console.error(`FAIL ${f}`);
+console.log(`bill-given: ${passed} passed, ${failures.length} failed`);
+if (failures.length) process.exit(1);

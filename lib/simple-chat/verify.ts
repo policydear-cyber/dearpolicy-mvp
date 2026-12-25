@@ -2228,23 +2228,26 @@ function stayOfAnother(asked: string[], days: number, person: string | null, hou
   for (const q of asked) {
     const said = stayPatterns(n).flatMap((re) => [...q.matchAll(re)]).filter((m) => hospitalStay(q, m) && value(m) === days);
     if (!said.length) continue;
-    return said.every((m) => {
-      const { before } = sentenceAt(q, m.index!);
-      // The person named nearest before the stay is the one whose stay it is ("Mira was in hospital for 5 nights and Otto
-      // was in hospital for 5 days" gives Otto the days).
-      const last = (name: string) => Math.max(-1, ...[...before.matchAll(new RegExp(String.raw`\b${first(name).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\b`, "gi"))].map((x) => x.index!));
-      // "I gave birth to my daughter and stayed in hospital for 5 days", "in hospital with my newborn son": the relative is
-      // not the one who stayed.
-      const relatives = [...before.matchAll(RELATIVE_SAID)].filter((r) => !/\b(?:birth\s+to|delivered|with)\s+$/i.test(before.slice(0, r.index!)));
-      const fits = (r: string) => !!RELATIVE_FITS[(own?.relationship ?? "").toLowerCase()]?.test(r);
-      // "My husband drove me to hospital and I stayed 5 days", "My wife thinks I was in hospital for 5 days": "I" nearer
-      // the length than the relative keeps the stay.
-      const mine = Math.max(own && first(own.name) ? last(own.name) : -1, ...[...before.matchAll(/\bI\b/g)].map((x) => x.index!), ...relatives.filter((r) => fits(r[1])).map((r) => r.index!));
-      const theirs = Math.max(-1, ...household.members.filter((o) => o.name !== person && first(o.name)).map((o) => last(o.name)), ...relatives.filter((r) => !fits(r[1])).map((r) => r.index!));
-      return theirs > mine;
-    });
+    return said.every((m) => anotherBefore(sentenceAt(q, m.index!).before, person, household));
   }
   return false;
+}
+/** Whether the person named nearest before a point in its sentence is someone other than the card's person. */
+function anotherBefore(before: string, person: string | null, household: Household): boolean {
+  const first = (name: string) => name.trim().split(/\s+/)[0] ?? "";
+  const own = household.members.find((m) => m.name === person);
+  // The person named nearest before the stay is the one whose stay it is ("Mira was in hospital for 5 nights and Otto
+  // was in hospital for 5 days" gives Otto the days).
+  const last = (name: string) => Math.max(-1, ...[...before.matchAll(new RegExp(String.raw`\b${first(name).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\b`, "gi"))].map((x) => x.index!));
+  // "I gave birth to my daughter and stayed in hospital for 5 days", "in hospital with my newborn son": the relative is
+  // not the one who stayed.
+  const relatives = [...before.matchAll(RELATIVE_SAID)].filter((r) => !/\b(?:birth\s+to|delivered|with)\s+$/i.test(before.slice(0, r.index!)));
+  const fits = (r: string) => !!RELATIVE_FITS[(own?.relationship ?? "").toLowerCase()]?.test(r);
+  // "My husband drove me to hospital and I stayed 5 days", "My wife thinks I was in hospital for 5 days": "I" nearer
+  // the length than the relative keeps the stay.
+  const mine = Math.max(own && first(own.name) ? last(own.name) : -1, ...[...before.matchAll(/\bI\b/g)].map((x) => x.index!), ...relatives.filter((r) => fits(r[1])).map((r) => r.index!));
+  const theirs = Math.max(-1, ...household.members.filter((o) => o.name !== person && first(o.name)).map((o) => last(o.name)), ...relatives.filter((r) => !fits(r[1])).map((r) => r.index!));
+  return theirs > mine;
 }
 /** The one length of stay the household's latest message describing a stay gives, or null: what a daily card is worked out
  * for when the model gave none (overnight run 23 Oct, N145). */
@@ -3048,13 +3051,67 @@ function billMayBeUncovered(household: Household, c: Checked, checked: Checked[]
     }));
 }
 
+/** The bill the household gave for a row's kind of care, or null: the figure they wrote as a bill, in the latest message
+ * that gives one for this kind of care. "My premium is $800 a year", "I earn $800 a week" and "I paid a $800 deductible"
+ * were each called "the $800 bill you gave"; a bill corrected later ("Sorry, the bill was $80") or in the same breath
+ * ("not $800, it was $80") kept its first figure; a specialist or dental bill was set against the A&E limit; and a son's
+ * bill went on the asker's own card (chat loop probe, 25 Dec). A figure is a bill where a bill word ("bill", "charged",
+ * "cost", "paid") is in its part of the sentence, nearer than any word for another kind of sum. */
+const BILL_WORD = /\b(?:bills?|billed|charged?|charges|costs?|invoiced?|receipt|fees?|paid|pay|came\s+to)\b/gi;
+const OTHER_SUM_WORD = /\b(?:premiums?|instalments?|sum\s+(?:insured|assured)|savings?|salary|wages?|earn(?:s|ed|ing)?|income|deposit|deductible|excess|co-?\s?pay(?:ment)?s?|co-?insurance|refund(?:ed)?|reimburse[sd]?|got\s+back|claimed|limits?|subsid(?:y|ies|ised|ized)|medisave|quoted?|estimate[sd]?)\b/gi;
+type BillSaid = { q: string; value: number; currency: string; raw: string };
+function billGiven(bill: number, written: string[], rowLabel: string, person: string | null, household: Household): BillSaid | null {
+  // Where a figure stands in its message: "$80" is never found inside "$800".
+  const where = (q: string, raw: string) => q.search(new RegExp(String.raw`${raw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\d]|[.,]\d)`));
+  const rowKinds = BILL_KINDS.filter(([, printed]) => printed.test(rowLabel));
+  for (const q of written) {
+    const figures = [...moneyFiguresIn(q).map((f) => ({ value: f.value, currency: f.currency, raw: f.raw ?? "" })),
+      ...[...q.matchAll(/(\d[\d,]*(?:\.\d+)?)\s*(?:dollars?|sgd)\b/gi)].map((m) => ({ value: Number(m[1].replace(/,/g, "")), currency: /sgd/i.test(m[0]) ? "SGD" : "$", raw: m[0] }))]
+      .map((f) => ({ ...f, raw: f.raw.trim().replace(/[.,;:!?]+$/, "") })).filter((f) => f.raw && where(q, f.raw) >= 0);
+    const bills: BillSaid[] = [];
+    let unclear = false, corrected = false;
+    for (const f of figures.sort((x, y) => where(q, x.raw) - where(q, y.raw))) {
+      const at = where(q, f.raw);
+      const sentence = sentenceAt(q, at);
+      const from = at - sentence.before.length;
+      // Its own part of the sentence: up to a comma, a semicolon, "and" or "but" on each side.
+      const cuts = [...sentence.text.matchAll(/[,;]\s|\s(?:and|but)\s/gi)].map((m) => ({ at: from + m.index!, end: from + m.index! + m[0].length }));
+      const start = Math.max(from, ...cuts.filter((c) => c.end <= at).map((c) => c.end));
+      const end = Math.min(from + sentence.text.length, ...cuts.filter((c) => c.at >= at + f.raw.length).map((c) => c.at));
+      const part = q.slice(start, end), inPart = at - start;
+      const gap = (m: RegExpMatchArray) => (m.index! < inPart ? inPart - (m.index! + m[0].length) : m.index! - (inPart + f.raw.length));
+      const nearest = (re: RegExp) => Math.min(Infinity, ...[...part.matchAll(re)].map(gap));
+      const billAt = nearest(BILL_WORD), otherAt = nearest(OTHER_SUM_WORD);
+      if (otherAt <= billAt && otherAt < Infinity) continue;
+      // "Not $800, it was $80", "$800, not $80": the figure the household takes back, and the one that takes its place
+      // (or the one it would have replaced) is the bill though the bill word is said once.
+      if (/(?:\bnot|n['\u2019]t)\s+(?:about\s+|around\s+)?$/i.test(q.slice(0, at))) { if (billAt < Infinity || bills.length) corrected = true; continue; }
+      // A second figure with nothing to say what it is ("$800 before subsidy and $60 after") leaves the bill unclear.
+      if (billAt === Infinity && !corrected) { unclear = true; continue; }
+      // The kind of care said for this figure, in its own part or else earlier in its sentence: another kind than the
+      // row's ("the specialist bill was $90" against the A&E limit) is another bill.
+      const saidIn = (text: string) => BILL_KINDS.filter(([said]) => said.test(text));
+      const kinds = saidIn(part).length ? saidIn(part) : saidIn(sentence.before);
+      if (kinds.length && rowKinds.length && !kinds.some((k) => rowKinds.includes(k))) continue;
+      // "My son's A&E bill was $800" is the son's bill, never set against the limit on the asker's own card.
+      if (anotherBefore(sentence.before, person, household)) continue;
+      bills.push({ q, ...f });
+    }
+    if (!bills.length) continue;
+    // The latest message that gives a bill for this kind of care decides, and only where it gives one figure.
+    if (unclear || new Set(bills.map((b) => b.value)).size !== 1) return null;
+    return sameValue(bills[0].value, bill) ? bills[0] : null;
+  }
+  return null;
+}
+
 /** How much of a bill the household gave a per-visit or per-claim limit could cover (the A&E bill of $800 against
  * Outpatient Medicare's S$100 limit per visit): the card shows the limit and says whether the bill is above or within it,
  * with no worked figure (what is paid or left over), and the bill as the household wrote it. Only
  * when the bill is one figure the household wrote in this conversation, in no other currency than the limit's, and the
  * limit is printed as a limit: "Up to", or a row under a "Limit(s) Per Visit/Claim/..." heading on its page. A co-payment,
  * deductible, excess or premium row is never a limit. Nothing else (co-payment, eligibility) is taken off. */
-function billAgainst(st: ModelStatement, found: Found, household: Household, amount: NonNullable<Checked["amount"]>, written: string[]): Bill | null {
+function billAgainst(st: ModelStatement, found: Found, household: Household, amount: NonNullable<Checked["amount"]>, written: string[], person: string | null): Bill | null {
   const nums = numbersIn(st.ofBill?.bill ?? "");
   if (nums.length !== 1 || !(nums[0] > 0)) return null;
   const bill = nums[0];
@@ -3064,11 +3121,11 @@ function billAgainst(st: ModelStatement, found: Found, household: Household, amo
   // A count may have words between it and what it counts ("her 2 A&E visits", R72-2); a plural visit or claim, or "twice",
   // means more than one whatever the words.
   const MANY = /\b(?:\d+|two|three|four|five|six|seven|eight|nine|ten|several|multiple|both)\s+(?:[^\s\d]+\s+){0,3}(?:days|nights|weeks|months|times)\b|\b(?:visits|claims|bills|admissions|sessions|consultations|trips|twice)\b/i;
-  const mention = billWritten(bill, written);
-  if (!mention || (mention.currency !== "$" && SIGN[mention.currency] !== sign) || MANY.test(mention.q)) return null;
-  const raw = mention.raw.trim();
   const page = household.documents[found.docIndex].pages.find((p) => p.page === found.page)!.text;
   const row = rowLine(page, found.offset).text;
+  const mention = billGiven(bill, written, row.split("\t")[0], person, household);
+  if (!mention || (mention.currency !== "$" && SIGN[mention.currency] !== sign) || MANY.test(mention.q)) return null;
+  const raw = mention.raw.trim();
   if (/co-?\s?pay|deductible|excess|premium/i.test(row)) return null;
   // A per-day, per-week or per-year sum is not a limit on one bill (P6, P7).
   if (/\bper\s+(?:day|night|week|month|year|policy\s+year|annum|lifetime|admission)\b|\b(?:daily|weekly|annual|annually)\b/i.test(`${row} ${found.excerpt}`)) return null;
@@ -4105,7 +4162,7 @@ export function verifyAnswer(household: Household, model: ModelAnswer, written: 
       const nights = nightsGiven && stayPays({ ...st, perDay: { stayDays: nightsGiven } }, at, household, r.amount, [nightsAsDays(written[0]), ...written.slice(1)]) ? nightsGiven : null;
       const weeksGiven = !stay && !nights && !r.amount.illustration ? stayWeeksSaid(written) : null;
       const weeks = weeksGiven && stayPays({ ...st, perDay: { stayDays: weeksGiven } }, at, household, r.amount, [weeksAsDays(written[0]), ...written.slice(1)]) ? weeksGiven : null;
-      checked.push({ s: st, found: at, amount: r.amount, person, note: null, base: r.base ?? null, whole, stay, nights, weeks, count: st.perDay || st.ofBill ? null : countPays(at, household, r.amount, written, st.conditions, st.rowConditions), bill: st.ofBill && !r.amount.illustration ? billAgainst(st, at, household, r.amount, written) : null });
+      checked.push({ s: st, found: at, amount: r.amount, person, note: null, base: r.base ?? null, whole, stay, nights, weeks, count: st.perDay || st.ofBill ? null : countPays(at, household, r.amount, written, st.conditions, st.rowConditions), bill: st.ofBill && !r.amount.illustration ? billAgainst(st, at, household, r.amount, written, person) : null });
     } else if (st.kind === "fact") {
       // A point that also says something about cover, pay, claims or terms ("… under the Shield policy, with a 30-day
       // waiting period") keeps its own words (Critic #936 LOW): a condition is never folded into a list.
