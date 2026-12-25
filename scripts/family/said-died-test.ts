@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { dayOf } from "@/lib/policies/policy-dates";
 import { personSaidDied, saysDied } from "@/lib/family/said-died";
 import { askExamples, kindsStillAsked } from "@/lib/home/ask-examples";
 
@@ -11,7 +12,7 @@ let passed = 0; const failures: string[] = [];
 async function test(name: string, fn: () => void | Promise<void>) {
   try { await fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); }
 }
-const says = (text: string, who = "Omar Haddad") => saysDied([{ text }], who);
+const says = (text: string, who = "Omar Haddad") => saysDied([{ text }], who, dayOf("2026-12-25")!);
 
 async function main() {
   await test("a letter that says so, as a fact", () => {
@@ -25,12 +26,13 @@ async function main() {
       "Omar Haddad has not died.", "Life assured: Omar Haddad. Death benefit: S$100,000.", "Dear Omar Haddad, we are sorry for the loss of your mother.", "Your late payment for Omar Haddad was received.",
       "Nadia Haddad, wife of Omar Haddad, died on 12/11/2026."]) assert.equal(says(s), false, s);
     assert.equal(says("We are sorry for the loss of Omar.", "Omar"), false, "one word is not enough to be sure who");
-    assert.equal(saysDied([{ text: "Anything." }], null), false);
+    assert.equal(saysDied([{ text: "Anything." }], null, 0), false);
   });
   await test("a living person named beside a death, an error, a question or a rule is never said to have died (Critic)", () => {
     for (const s of ["Policy owner: Omar Haddad\nDied on: 12/11/2026", "Nadia Haddad, joint owner with Omar Haddad, died on 12/11/2026.", "Your mother, survived by Omar Haddad, died on 12/11/2026.", "The insured, whose policy is owned by Omar Haddad, died on 12/11/2026.",
       "The son of Mr and Mrs Omar Haddad died on 12/11/2026.", "The wife of insured Omar Haddad died on 12/11/2026.", "We were told in error that Omar Haddad has died.", "We apologise for our letter saying Omar Haddad had died.", "Please confirm that Omar Haddad has died.",
-      "No claim for the death of Omar Haddad has been made.", "A claim on the death of Omar Haddad pays S$100,000.", "Benefits stop after Omar Haddad has died.", "We are sorry for the loss of Omar Haddad, Jr.", "We are sorry for the loss of Omar Haddad baggage."]) assert.equal(says(s), false, s);
+      "No claim for the death of Omar Haddad has been made.", "A claim on the death of Omar Haddad pays S$100,000.", "Benefits stop after Omar Haddad has died.", "We are sorry for the loss of Omar Haddad, Jr.", "We are sorry for the loss of Omar Haddad baggage.",
+      "Beneficiary on the death of Omar Haddad on 31/12/2050 or before."]) assert.equal(says(s), false, s);
     for (const s of ["Omar Haddad (NRIC S1234567A) died on 12/11/2026.", "Name of deceased: Omar Haddad", "Omar Haddad (deceased)", "Following the death of Omar Haddad on 12/11/2026, we have reviewed the policy.", "Omar Haddad, the life assured, died on 12/11/2026."]) assert.equal(says(s), true, s);
   });
   await test("the pages: no gaps, no ages or stages, and only questions a family still asks", () => {

@@ -7,6 +7,9 @@
  */
 import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
+import { singaporeDay } from "@/lib/benefit-table/dates";
+import { dayOf } from "@/lib/policies/policy-dates";
+import { PRINTED_DATE } from "@/lib/documents/letter-date";
 
 const TITLE = String.raw`(?:(?:mr|mrs|ms|miss|mdm|madam|dr)\.?\s+)?`;
 /** "in the event of the death of", "if", "upon the death of", "when": a rule, not news. "Wrongly", "please confirm", "no claim":
@@ -65,16 +68,20 @@ const sentencesOf = (text: string) => text.replace(/[ \t]+/g, " ")
   .replace(new RegExp(String.raw`(\b(?:of|that|late|${RELATION}|mr|mrs|ms|miss|mdm|madam|dr)[.,]?) ?\n ?(?=(?:(?:mr|mrs|ms|miss|mdm|madam|dr)\.? )?${HERE})`, "giu"), "$1 ")
   .replace(/ ?\n ?(?=[\p{Ll}\d])/gu, " ").split(/\n|(?<=[.!?])(?<!\b(?:Dr|Mr|Mrs|Ms|Mdm|No)\.)\s+/).map((x) => x.replace(/\s+/g, " ").trim()).filter(Boolean);
 
-/** Pure. */
-export function saysDied(pages: { text: string }[], fullName: string | null | undefined): boolean {
+/** A sentence that prints a day still to come is a term, not news ("Beneficiary on the death of <name> on 31/12/2050"; TE2). */
+const printsLaterDay = (s: string, today: number) => [...s.matchAll(new RegExp(PRINTED_DATE, "g"))].some((m) => (dayOf(m[1]) ?? today) > today);
+
+/** Pure. `today`: a Singapore day number. */
+export function saysDied(pages: { text: string }[], fullName: string | null | undefined, today: number): boolean {
   const name = namePattern(fullName ?? "");
   if (!name) return false;
-  return pages.some((p) => sentencesOf(marked(p.text, name)).some((s) => s.length <= 400 && s.includes(HERE) && !CONDITION.test(s) && SAID.some((re) => re.test(s))));
+  return pages.some((p) => sentencesOf(marked(p.text, name)).some((s) => s.length <= 400 && s.includes(HERE) && !CONDITION.test(s) && !printsLaterDay(s, today) && SAID.some((re) => re.test(s))));
 }
 
 /** The person's own letters, claim decisions and notices (linked to them, current, read): only the first three pages. */
 export async function personSaidDied(accountId: string, familyMemberId: string, fullName: string | null | undefined): Promise<boolean> {
   if (!namePattern(fullName ?? "")) return false;
+  const today = singaporeDay(new Date());
   // Two people here of one full name (a grandfather and a grandson): the letter does not say which.
   const same = await query<{ n: number }>(
     `SELECT count(*)::int AS n FROM family_members f WHERE f.account_id=$1 AND ${activePredicate("f")} AND f.id<>$2 AND regexp_replace(lower(btrim(f.display_name)),'[[:space:]]+',' ','g')=regexp_replace(lower(btrim($3::text)),'[[:space:]]+',' ','g')`,
@@ -86,5 +93,5 @@ export async function personSaidDied(accountId: string, familyMemberId: string, 
         AND EXISTS(SELECT 1 FROM policy_members pm WHERE pm.policy_id=p.id AND pm.account_id=p.account_id AND pm.family_member_id=$2 AND pm.source<>'scheme_reference_match')
         AND pg.text ~* 'died|deceased|passed[[:space:]]+away|death[[:space:]]+of|passing[[:space:]]+of|loss[[:space:]]+of|[[:<:]]late[[:>:]]'
       ORDER BY p.created_at DESC,pg.page_number LIMIT 60`, [accountId, familyMemberId]);
-  return pages.rows.some((r) => saysDied([{ text: r.text ?? "" }], fullName));
+  return pages.rows.some((r) => saysDied([{ text: r.text ?? "" }], fullName, today));
 }
