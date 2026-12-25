@@ -66,5 +66,13 @@ check("P8 a receipt says the premium was paid (Test engineer)", () => {
   for (const title of ["Insurance Quotation", "Insurance Proposal"]) assert.equal(kind("personal_schedule", title + OWN), null, title);
   assert.equal(kind("personal_schedule", "Policy Schedule\nTrip delay\nCancelled" + OWN), "personal_schedule", "a table's heading");
 });
+check("P9 a policy issued with its quotation in front is still that policy, whatever its short title (Critic)", () => {
+  const pack = (...pages: string[]) => plausibleRole("personal_schedule", pages.join("\n"), pages.map((text, i) => ({ pageNumber: i + 1, text })) as never, [], ["Ada Lim"]);
+  for (const front of ["Insurance Quotation", "Insurance Proposal"]) {
+    for (const title of ["Schedule", "Certificate", "Policy Document", "Your Insurance Policy", "Policy Schedule"]) assert.equal(pack(front + OWN, title + OWN), "personal_schedule", `${front}, ${title}`);
+    for (const back of ["About your policy" + OWN, "Policy Document\nGeneral terms", "Schedule\nDRAFT" + OWN, "Policy Wording" + OWN]) assert.equal(pack(front + OWN, back), null, `${front}, ${back}`);
+  }
+  assert.equal(kind("premium_receipt", "Payment Confirmation" + OWN + "\nWe did not receive this payment."), null);
+});
 console.log(`other payment titles: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);
