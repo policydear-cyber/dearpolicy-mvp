@@ -11,7 +11,7 @@ import { HOUSEHOLD_CURRENCIES, HOUSEHOLD_CURRENCY_LABELS, NO_HOUSEHOLD_CURRENCY 
 import { send } from "@/components/customer-fetch";
 import { useSending } from "@/components/use-sending";
 
-type Household = { householdId: string; name: string; role: "owner" | "member" };
+type Household = { householdId: string; name: string; role: "owner" | "member"; empty?: boolean };
 type Member = { householdId: string; userId: string; role: "owner" | "member"; createdAt: string; email?: string | null; isSelf?: boolean };
 
 export default function HouseholdPage() {
@@ -186,11 +186,11 @@ export default function HouseholdPage() {
           {households.length > 1 && (
             <section className="section" data-testid="your-households">
               <div className="section-heading"><div><h2>Your households</h2></div></div>
-              <p className="lead">Your account is in more than one household. Each keeps its own family, documents and answers.</p>
+              <p className="lead">Your account is in more than one household. Each keeps its own family, documents and answers.{households.some((h) => h.role === "owner" && h.empty) && households.some((h) => h.role === "member") && " The empty one came with your account."}</p>
               <ul className="household-list">
                 {households.map((h) => (
                   <li key={h.householdId} data-open={h.householdId === activeId ? "true" : undefined}>
-                    <span><strong>{h.name}</strong><small>{h.role === "owner" ? "You are the owner" : "You are a member"}</small></span>
+                    <span><strong>{h.name}</strong><small>{h.role === "owner" ? "You are the owner" : "You are a member"}{h.role === "owner" && h.empty ? ". Nothing in it yet" : ""}</small></span>
                     {h.householdId === activeId
                       ? <span className="household-open-now">Open now</span>
                       : <button type="button" className="button secondary" disabled={!!opening} onClick={() => void openHousehold(h.householdId)}>{opening === h.householdId ? "Opening\u2026" : <>Open<span className="sr-only"> {h.name}</span></>}</button>}
