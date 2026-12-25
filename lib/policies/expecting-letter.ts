@@ -50,10 +50,19 @@ export function expectingLetterOf(pages: readonly { text: string }[]): Expecting
 }
 
 /** A later letter says the baby is on the policy. Pure. */
-const ON_IT = /\b(?:(?:has|have)\s+(?:now\s+)?(?:been\s+)?(?:added|included|enrolled|registered)|(?:is|are)\s+now\s+(?:covered|insured|included))\b/i;
+const ON_IT = /\b(?:(?:has|have)\s+(?:now\s+)?(?:been\s+)?(?:added|included|enrolled|registered)|(?:was|were)\s+(?:added|included|enrolled|registered)|(?:is|are)\s+now\s+(?:covered|insured|included)|(?:is|are)\s+(?:covered|insured)\s+(?:from|since))\b/i;
 export const saysBabyAdded = (pages: readonly { text: string }[]) => pages.some((p) => p.text.replace(/\n(?=[ \t]*[a-z(])/g, " ").split(/\n|(?<=[.!?])\s+/).some((s) => BABY.test(s) && ON_IT.test(s) && !/\b(?:if|once|when|until|unless|not)\b/i.test(s)));
 
-const PATTERN = String.raw`\m(birth|baby|newborn|new[ -]?born)\M`;
+/** The pregnancy ended, in any later letter of the person's: nothing about a baby to come is said again (Critic). */
+const LOSS = /\bmiscarr\w*|\bstill[\s-]?(?:birth|born)\b|\byour\s+loss\b|\bcondolences?\b|\bloss\s+of\s+(?:your|the|a)\s+(?:\w+\s+)?(?:baby|child|pregnancy|son|daughter)\b|\bpregnancy\s+(?:loss|(?:has\s+)?ended)\b|\btermination\s+of\s+(?:the\s+|your\s+)?pregnancy\b/i;
+/** A later letter on the policy that ends it, or says the baby can't be added (Critic). */
+const ENDED = /\b(?:policy|plan|cover)\s+(?:(?:has|have)\s+(?:now\s+)?(?:been\s+)?|was\s+|is\s+(?:now\s+)?)?(?:ended|cancelled|canceled|terminated|lapsed|surrendered)\b/i;
+const REFUSED = /\b(?:cannot|can\s+not|can['’]t|unable\s+to|no\s+longer)\b[^.]*\b(?:add|include|cover)(?:ed|d)?\b/i;
+/** The baby had been born when the letter was written: its days run from about then (Critic). */
+const BORN = /\bcongratulations\s+on\s+(?:the\s+(?:safe\s+)?(?:birth|arrival)|your\s+(?:new\s+)?(?:baby|newborn|son|daughter|arrival))\b|\b(?:was|were)\s+born\b|\bhas\s+(?:been\s+born|arrived)\b/i;
+const textOf = (pages: readonly { text: string }[]) => pages.map((p) => p.text).join("\n").replace(/\s+/g, " ");
+
+const PATTERN = String.raw`\m(birth|baby|newborn|new[ -]?born|miscarr[a-z]*|still[ -]?(birth|born)|pregnancy|condolences?|your loss)\M|\m(policy|plan|cover)[[:space:]]+(has|have|was|is|now|been|[[:space:]])*(ended|cancelled|canceled|terminated|lapsed|surrendered)\M`;
 const isoDay = (iso: string | null) => (iso ? Math.floor(Date.parse(`${iso}T00:00:00Z`) / 86_400_000) : null);
 export type ExpectingLetterDoc = { documentId: string; title: string | null; sentence: string; byText: string; to?: string };
 
@@ -72,16 +81,20 @@ export async function expectingLettersFor(accountId: string, familyMemberId: str
   for (const { d, said } of read) {
     const number = normalizedIdentifier(d.policy_number), title = lapseWarningTitle(d), to = letterGreets(d.pages, familyMemberId, family);
     const later = letters.filter((o) => o.id !== d.id && number && normalizedIdentifier(o.policy_number) === number && maybeSameInsurer(o.insurer, d.insurer) && (o.day == null || d.day == null || o.day > d.day));
+    // A later letter ends the policy, refuses the baby or says the pregnancy ended: this one is out of date.
+    if (letters.some((o) => o.id !== d.id && (o.day == null || d.day == null || o.day >= d.day) && LOSS.test(textOf(o.pages))) || LOSS.test(textOf(d.pages))) continue;
+    if (later.some((o) => ENDED.test(textOf(o.pages)) || o.pages.some((p) => p.text.replace(/\n(?=[ \t]*[a-z(])/g, " ").split(/\n|(?<=[.!?])\s+/).some((s) => BABY.test(s) && REFUSED.test(s))))) continue;
+    const newer = later.filter((o) => o.day != null && d.day != null).map((o) => expectingLetterOf(o.pages));
     const put = (x: { sentence: string; byText: string }) => { const key = `${number}|${x.sentence.toLowerCase()}`; if (!out.has(key)) out.set(key, { documentId: d.id, title, sentence: x.sentence, byText: x.byText, ...(to ? { to } : {}) }); };
     const from = d.day ?? (said.due == null ? null : said.due - 280);
     if (from == null) continue;
     // The baby this letter is about: born no more than two months before it.
     const babies = family.filter((f) => { const b = isoDay(f.dob); return b != null && b <= today && b >= from - 60; });
-    if (said.add && !later.some((o) => saysBabyAdded(o.pages)) && !babies.some((b) => number && b.numbers?.some((n) => normalizedIdentifier(n) === number))) {
-      const last = babies.length ? Math.max(...babies.map((b) => isoDay(b.dob)!)) + said.add.days : said.due != null ? said.due + 30 + said.add.days : from + 280 + said.add.days;
+    if (said.add && !newer.some((n) => n.add) && !later.some((o) => saysBabyAdded(o.pages)) && !babies.some((b) => number && b.numbers?.some((n) => normalizedIdentifier(n) === number))) {
+      const last = babies.length ? Math.max(...babies.map((b) => isoDay(b.dob)!)) + said.add.days : BORN.test(textOf(d.pages)) ? from + said.add.days : said.due != null ? said.due + 30 + said.add.days : from + 280 + said.add.days;
       if (today <= last) put(said.add);
     }
-    if (said.notStarted && said.notStarted.day >= today && !babies.length && !later.some((o) => o.pages.some((p) => /\bmaternity\b/i.test(p.text)))) put(said.notStarted);
+    if (said.notStarted && said.notStarted.day >= today && !babies.length && !newer.some((n) => n.due != null) && !later.some((o) => saysBabyAdded(o.pages)) && !later.some((o) => o.pages.some((p) => /\bmaternity\b/i.test(p.text)))) put(said.notStarted);
   }
   return [...out.values()];
 }

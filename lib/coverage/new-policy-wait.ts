@@ -103,7 +103,14 @@ const UNNAMED = new RegExp(String.raw`^waiting\s+period\s*[:\-–]?\s*(?:of\s+)?
 /** A sentence that bounds or takes back the one before it. */
 const BOUNDS_IT = /^(?:this|it|the\s+waiting|except|however|but|accidents?|no\s+wait\w*|unless|provided|does)\b/i;
 
-export type PrintedWait = { said: string; until: number; /** "" when the line names no benefit. */ scope: string; sentence: boolean };
+export type PrintedWait = { said: string; until: number; /** "" when the line names no benefit. */ scope: string; sentence: boolean; /** What the line above is about, for a line that names no benefit. */ under: string };
+/** Anywhere on the document, a line that takes a wait back or bounds it (Critic). */
+const TAKES_BACK = /^(?:except|unless|however|but|provided)\b|\b(?:do(?:es)?|shall|will)\s+not\s+apply\b|\bnot\s+applicable\s+(?:to|for|if|when)\b|\b(?:covered|cover\s+(?:starts|begins))\s+(?:from|on)\s+(?:the\s+)?(?:day\s+(?:one|1)|first\s+day|start)\b|\bfrom\s+day\s+(?:one|1)\b|\bimmediate(?:ly)?\s+cover/i;
+/** The line above says whom or what the wait is for (Critic). */
+const FOR_SOME = /^(?:if|where|when|for|under|members?|persons?|people|anyone|adults?|children)\b(?!\s*:\s*\S)|\bages?\b(?!\s*:)|\baged\b|\bonly\s*:?$/i;
+/** A line above that names a benefit or a condition, and not the policy's own particulars. */
+const A_BENEFIT = /\b(?:benefits?|cover(?:age|ed)?|maternity|pregnan\w*|dental|optical|vision|conditions?|illness\w*|diseases?|cancer|hospital\w*|surg\w*|outpatient|specialists?|physio\w*|psych\w*|mental|hernia|cataracts?|joints?|treatments?|therapy|screening|accident\w*|death|disab\w*|cash|allowance)\b/i;
+const PARTICULAR = /\b(?:date|start|end|number|insured|assured|premium)\b/i;
 
 /** Each whole line of the document that prints what is not paid yet, read as strictly as newPolicyWait; empty when any other
  * line about a waiting period is not understood. */
@@ -111,7 +118,7 @@ export function printedWaits(text: string, start: number | null): PrintedWait[] 
   // "Not covered in the first 30 days" is no "covered in 2019".
   if (start == null || CAME_BEFORE.test(text.replace(/\bnot\s+covered\s+in\s+the\s+first\b/gi, "not covered during the first")) || RIDER.test(text)) return [];
   const lines = text.replace(/\r/g, "").split("\n").map((l) => l.replace(/\s+/g, " ").trim());
-  if (startedBefore(lines, start)) return [];
+  if (startedBefore(lines, start) || lines.some((l) => TAKES_BACK.test(l))) return [];
   const after = (n: number, unit: string) => { if (/^d/i.test(unit)) return start + n; const d = new Date(start * 86_400_000); d.setUTCMonth(d.getUTCMonth() + n); return Math.floor(d.getTime() / 86_400_000); };
   const particulars = lines.findIndex((l) => PARTICULARS.test(l));
   const out: PrintedWait[] = [];
@@ -123,12 +130,12 @@ export function printedWaits(text: string, start: number | null): PrintedWait[] 
       if (!m) continue;
       const scope = m[s.scope].trim();
       if (SCOPE_VETO.test(scope)) break;
-      if (s.dated) { const day = cleanDate(m[3]); if (day != null) found = { said: flat, until: /^until$/i.test(m[2]) ? day : day - 1, scope, sentence: true }; }
-      else if (Number(m[2]) >= (/^d/i.test(m[3]) ? 14 : 1)) found = { said: flat, until: after(Number(m[2]), m[3]), scope, sentence: true };
+      if (s.dated) { const day = cleanDate(m[3]); if (day != null) found = { said: flat, until: /^until$/i.test(m[2]) ? day : day - 1, scope, sentence: true, under: "" }; }
+      else if (Number(m[2]) >= (/^d/i.test(m[3]) ? 14 : 1)) found = { said: flat, until: after(Number(m[2]), m[3]), scope, sentence: true, under: "" };
       break;
     }
     const unnamed = found ? null : UNNAMED.exec(flat);
-    if (unnamed && Number(unnamed[1])) found = { said: flat.replace(/^waiting\s+period\s*[:\-–]?\s*(?:of\s+)?/i, ""), until: after(Number(unnamed[1]), unnamed[2]), scope: "", sentence: false };
+    if (unnamed && Number(unnamed[1])) found = { said: flat.replace(/^waiting\s+period\s*[:\-–]?\s*(?:of\s+)?/i, ""), until: after(Number(unnamed[1]), unnamed[2]), scope: "", sentence: false, under: (lines.slice(0, i).filter(Boolean).pop() ?? "").replace(/^.*[.!]$/, "").split(/[:\t]|\s(?=[A-Z]{0,3}\$|\d)/)[0] };
     if (!found) {
       // Any other word of a wait, but its own heading, may change what the lines read say.
       if (/waiting[\s-]+period|\bwaived\b|\bwaiting\s*$/i.test(line) && !/^waiting\s+periods?\s*:?$/i.test(line)) return [];
@@ -136,7 +143,8 @@ export function printedWaits(text: string, start: number | null): PrintedWait[] 
     }
     const above = lines.slice(0, i), head = above.map((l, k) => [bareHeading(l), k] as const).filter(([l, k]) => isHeading(l) && !SAID_AS_SENTENCE.some((s) => s.re.test(above[k].replace(/[.!]$/, "")))).pop();
     if (head && head[1] > 2 && head[1] > particulars && !OWN_HEAD.test(head[0])) return [];
-    if (ONE_PERSON.test(above.filter(Boolean).pop() ?? "") || BOUNDS_IT.test(next)) return [];
+    const right = above.filter(Boolean).pop() ?? "";
+    if (ONE_PERSON.test(right) || FOR_SOME.test(right) || BOUNDS_IT.test(next)) return [];
     if (!/[.!]$/.test(line) && /^(?:[a-z(,;&*]|except|unless|provided|if|and|or)\b|^[(,;&*]/i.test(next) && !/^[A-Z][\w /-]{1,30}:/.test(next) && !/^[A-Z]/.test(next)) return [];
     out.push(found);
   }
@@ -162,10 +170,12 @@ export function newPolicyWaitNote(category: string, tileDocs: readonly WaitDocum
   if (key && sameNumber.some((o) => o.id !== doc.id && numberKey(o.policy_number) === key && (dayOf(o.effective_date) ?? start) < start)) return null;
   if (!wait) {
     // The sentence before the plain period: it says what is not paid, and until when.
+    if (category === "Disability Income") return null;
     const single = only.has(doc.id) && WAITS_FOR_ILLNESS.has(category);
-    const about = doc.wait_text ? printedWaits(doc.wait_text, start).filter((w) => w.until >= today && (!w.scope ? single : ILLNESS.test(w.scope) ? ILLNESS_TILES.has(category) || single : (/^cancer$/i.test(w.scope) && category === "Critical Illness") || namedCover(w.scope) === category)) : [];
-    const said = about.find((w) => w.sentence) ?? about[0];
-    return !said ? null : said.sentence ? `Printed on this policy: ${said.said}` : `Waiting period printed on this policy: ${said.said}`;
+    const about = doc.wait_text ? printedWaits(doc.wait_text, start).filter((w) => w.until >= today && (!w.scope ? single && (OWN_HEAD.test(w.under) || PARTICULAR.test(w.under) || !A_BENEFIT.test(w.under) || namedCover(w.under) === category) : ILLNESS.test(w.scope) ? ILLNESS_TILES.has(category) || single : (/^cancer$/i.test(w.scope) && category === "Critical Illness") || namedCover(w.scope) === category)) : [];
+    // Each sentence still running: "cancer, 90 days" is not said without "critical illness, 30 days". Two periods that name nothing say nothing.
+    const sentences = [...new Set(about.filter((w) => w.sentence).map((w) => w.said))], periods = [...new Set(about.map((w) => w.said))];
+    return sentences.length ? `Printed on this policy: ${sentences.join(". ")}` : periods.length === 1 ? `Waiting period printed on this policy: ${periods[0]}` : null;
   }
   if (wait.until < today) return null;
   if (ILLNESS.test(wait.scope) ? !ILLNESS_TILES.has(category) : namedCover(wait.scope) !== category) return null;

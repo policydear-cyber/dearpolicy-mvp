@@ -69,10 +69,26 @@ async function main() {
       });
       await test("a later letter, or a letter with no day, or an old one", async () => {
         const a = await household(), nadia = await person(a, "Nadia Haddad", "self"); await doc(a, "insurer_letter", letter("15/12/2026", DUE), nadia);
-        const later = await doc(a, "insurer_letter", "Date: 20/12/2026\nYour baby has been added to your policy.", nadia); assert.deepEqual(await said(a, nadia), [DUE]);
+        const later = await doc(a, "insurer_letter", "Date: 20/12/2026\nYour baby has been added to your policy.", nadia); assert.deepEqual(await said(a, nadia), [], "the baby is born and on the policy");
         await query("UPDATE policy_pages SET text=$2 WHERE policy_id=$1", [later, "Date: 01/12/2026\nYour baby has been added to your policy."]); assert.deepEqual(await said(a, nadia), [ADD, DUE], "an older letter");
         const b = await household(), tara = await person(b, "Tara Haddad", "self"); await doc(b, "insurer_letter", letter().replace("Date: 15/12/2026\n", ""), tara); assert.deepEqual(await said(b, tara), []);
         const c = await household(), mei = await person(c, "Mei Haddad", "self"); await doc(c, "insurer_letter", letter("15/12/2024"), mei); assert.deepEqual(await said(c, mei), []);
+      });
+      const T30 = "To add your baby, please tell us within 30 days of the birth.", T60 = T30.replace("30", "60");
+      const after = async (first: string, ...more: [string, string, string?][]) => { const a = await household(), nadia = await person(a, "Nadia Haddad", "self"); await doc(a, "insurer_letter", first, nadia); for (const [day, body, number] of more) await doc(a, "insurer_letter", `Date: ${day}\nDear Nadia Haddad,\n${body}`, nadia, number); return said(a, nadia); };
+      const old = (body: string, day = "01/12/2026") => `Date: ${day}\nDear Nadia Haddad,\n${body}`;
+      await test("nothing about a baby to come once a letter says the pregnancy ended (Critic)", async () => {
+        for (const s of ["We are sorry to learn of your miscarriage.", "We are sorry to hear of the loss of your baby.", "Please accept our condolences."]) { assert.deepEqual(await after(old(`${T30}\n${DUE}`), ["15/12/2026", s]), [], s); assert.deepEqual(await after(old(`${T30}\n${DUE}`), ["15/12/2026", s, "ZZ-998877"]), [], `${s} from another policy`); }
+      });
+      await test("a later letter ends the policy, refuses the baby or says the baby is on it (Critic)", async () => {
+        for (const s of ["Your policy has been cancelled from 10/12/2026.", "We cannot add your baby to the policy.", "Your baby Lina is covered from 10/12/2026.", "Lina Haddad, your newborn, was added to the policy on 10/12/2026."]) assert.deepEqual(await after(old(T30), ["15/12/2026", s]), [], s);
+        assert.deepEqual(await after(old(T30), ["15/12/2026", "Please send us your bank details for the baby bonus."]), [T30], "a letter about something else");
+      });
+      await test("the newest days and the newest due day (Critic)", async () => {
+        assert.deepEqual(await after(old(T30), ["15/12/2026", T60]), [T60]); assert.deepEqual(await after(old(DUE), ["15/12/2026", "Your baby is due on 01/03/2027."]), []);
+      });
+      await test("a letter written after the birth: its days run from then, not for a pregnancy's length (Critic)", async () => {
+        for (const s of ["Congratulations on the birth of your baby.", "Your baby was born on 01/10/2026."]) { assert.deepEqual(await after(old(`${s}\n${T30}`, "15/10/2026")), [], s); assert.deepEqual(await after(old(`${s}\n${T30}`, "10/12/2026")), [T30], s); }
       });
     } finally { for (const a of accounts) await query("DELETE FROM accounts WHERE id=$1", [a]).catch(() => undefined); }
   }
