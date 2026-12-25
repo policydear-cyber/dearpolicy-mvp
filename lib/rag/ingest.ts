@@ -197,10 +197,13 @@ const after = new RegExp(String.raw`\b${word}\b(?:\s+(?:${extra}))?(?:\s*\([^()0
   // After the payer words nothing but the account, the figure, how often, and a date: "Paid from your MediSave and your bank
   // account", "... mother's MediSave and yours", "... and by credit deduction" each name a second payer, and MediSave does
   // not pay it all (Critic, 25 Dec). A closed list, so a tail it does not know leaves the premium unsplit.
-  const PAYER_TAIL = /^(?:\s+(?:savings\s+)?accounts?)?(?:\s*:?\s*(?:S\$|SGD)\s?\d[\d,]*(?:\.\d{1,2})?)?(?:\s+(?:yearly|annually|monthly|quarterly))?(?:\s+on\s+(?:\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{1,2}\s+[a-z]{3,9}\.?,?\s+\d{4}|[a-z]{3,9}\s+\d{1,2},?\s+\d{4}))?\s*[.;)]*\s*$/i;
+  const PAYER_TAIL = /^(?:\s+(?:savings|funds))?(?:\s+accounts?)?(?:\s*\(MA\))?(?:\s+automatically)?(?:\s+in\s+full)?(?:\s*:?\s*(?:S\$|SGD)\s?\d[\d,]*(?:\.\d{1,2})?)?(?:\s+(?:yearly|annually|monthly|quarterly))?(?:\s+(?:on|from|as\s+at)\s+(?:\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{1,2}\s+[a-z]{3,9}\.?,?\s+\d{4}|[a-z]{3,9}\s+\d{1,2},?\s+\d{4}))?\s*[.;)]*\s*$/i;
+  // A line below that goes on to a second payer ("- and your bank account", "as well as your employer", "The remainder is paid
+  // by ...") or names one's money ("Bank account S$200.00"). "With effect from" a date is no payer.
+  const SECOND_PAYER_BELOW = /^[\s\p{P}]*(?:(?:and|plus|or|as\s+well\s+as|along\s+with|together\s+with|(?:the\s+)?(?:remainder|remaining|balance|rest)|with(?!\s+effect))\b|[&+])|\b(?:bank\s+accounts?|employers?|credit\s+deduction)\b/iu;
   const payerTailOnly = (l: string, next: string) => {
     const m = l.match(/\b(?:paid|payable|deducted|charged)\s+(?:in\s+full\s+|fully\s+|wholly\s+|entirely\s+)?(?:from|by|via|using|through|to)\s+([\w'’ ]*?)\bmedisave\b(.*)$/i);
-    return !!m && !/\b(?:and|plus|with|or)\b/i.test(m[1]) && PAYER_TAIL.test(m[2]) && !/^\s*(?:and|plus|with|or|&|\+)(?:\s|$)/i.test(next);
+    return !!m && !/\b(?:and|plus|with|or)\b/i.test(m[1]) && PAYER_TAIL.test(m[2]) && !SECOND_PAYER_BELOW.test(next);
   };
   const inFull = !pair && !ofWhich && base != null && baseAt >= 0 && !cashes.length
     && (!medisaves.length || (medisaves.length === 1 && medisaves[0].at === baseAt && Math.abs(medisaves[0].v - base) < 0.005))
