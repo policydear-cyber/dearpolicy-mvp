@@ -37,6 +37,11 @@ test("LT2b the policy's own type line, or whole life with its premium payable fo
   assert.equal(printedLifetimeTerm(["Wren Whole Life\nPremium payment term: for life" + forLife, "Rider type: Term"]), "Whole life", "a premium term or a rider's type is no other plan");
   assert.equal(printedLifetimeTerm(["Wren Whole Life Plan\nPayable on death", "Premiums are payable for life."]), null, "on two pages, two papers' words are never joined");
 });
+test("LT2c a whole sentence that says the cover is for life (TE2 round 165 #4)", () => {
+  for (const t of ["Cover is for life", "Wren Lifelong Care\nYour cover is for life.\nS$600 a month", "This policy covers you for life.", "The plan covers the life assured for the whole of life.", "Your policy cover lasts for your lifetime.".replace("for your", "for the rest of your").replace("lifetime", "life")]) assert.equal(printedLifetimeTerm([t]), "Whole life", t);
+  for (const t of ["Cover is for life or until age 85.", "Your cover is for life insurance only.", "Rider cover is for life.", "Cover is not for life.", "If you pay every premium, your cover is for life.", "Cover is renewable for life.", "Cover is for life.\nCover ends at age 85.",
+    "Policy type: Term\nCover is for life.", "Premium cover is for life."]) assert.equal(printedLifetimeTerm([t]), null, t);
+});
 test("LT6 a benefit printed as paid for life is said as printed, never as a date (TE2 rounds 90 #3 and 95)", () => {
   for (const t of ["Benefit payable for life while the disability lasts.", "LifeIncome Plus pays you a guaranteed monthly income for life.", "Monthly Annuity Payout: S$720, payable for life from 1 May 2024",
     "Monthly income payable for life from May 1, 2024.", "Lifetime income of S$800 a month",
