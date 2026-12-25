@@ -2,6 +2,7 @@
  * the household's "John Smith" and the son's cover showed under his father. And "O'Brien" is "OBrien". Made-up names; pure.
  *   node --import tsx scripts/policies/generation-name-test.ts */
 import assert from "node:assert/strict";
+import { nameOnPage, otherLife } from "@/lib/benefit-table/lives";
 import { familyNameCandidates, findFamilyMatchWithKind, generationOf } from "@/lib/policies/linking";
 
 let pass = 0, fail = 0;
@@ -55,6 +56,26 @@ check("A1 an apostrophe left out is the same name", () => {
   assert.equal(who("Sean O'Brien", "Sean O'Brien", "Sean OBrien"), "Sean O'Brien:exact");
   assert.equal(who("Sean O'Brien", "Mary OBrien"), null);
   assert.equal(who("Sean O'Brien Jr", "Sean OBrien"), null);
+});
+check("L1 a page about the son is not about the father, nor the other way round", () => {
+  for (const line of ["Life assured: John Smith Jr", "Life Assured\tJOHN SMITH JR.", "Insured person: Smith, John Jr", "Insured: Smith Jr, John", "Life assured: John Smith Junior", "Life assured: John Smith III", "Life assured: John Smith Jr (S****567A)", "Life assured: John Smith Jr, age 12"]) {
+    const page = `Policy Schedule\n${line}\nDeath benefit\tS$100,000`;
+    assert.equal(nameOnPage("John Smith", page), false, line);
+    assert.equal(otherLife(page, "John Smith", ["John Smith"]), true, line);
+  }
+  const son = "Policy Schedule\nLife assured: John Smith Junior\nDeath benefit\tS$100,000";
+  assert.equal(nameOnPage("John Smith Junior", son), true);
+  assert.equal(otherLife(son, "John Smith Jr", ["John Smith Jr"]), false, "Jr and Junior are one mark");
+  assert.equal(otherLife("Life assured: John Michael Smith Jr", "John Smith", []), true);
+  assert.equal(otherLife("Life assured: John Smith and John Smith Jr", "John Smith", []), true, "both lives on one line");
+  assert.equal(nameOnPage("John Smith Jr", "Life assured: John Smith Sr"), false);
+});
+check("L2 a page that prints the plain name too is still his, unless the son is in the household", () => {
+  const page = "Life assured: John Smith\nBeneficiary: John Smith Jr\nAnnual premium S$420.00";
+  assert.equal(nameOnPage("John Smith", page), true);
+  assert.equal(otherLife(page, "John Smith", ["John Smith"]), false);
+  assert.equal(otherLife(page, "John Smith", ["John Smith", "John Smith Jr"]), true, "as for any other member named on the page");
+  for (const plain of ["Life assured: Ann Lee\nSenior plan", "Insured: Ann Lee, Senior Clerk", "Life assured: Ann Lee\nPlan II"]) { assert.equal(nameOnPage("Ann Lee", plain), true, plain); assert.equal(otherLife(plain, "Ann Lee", ["Ann Lee"]), false, plain); }
 });
 console.log(`generation names: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

@@ -77,3 +77,13 @@ export function initialSuggestion<T extends Named & { id: string }>(printedName:
   if (mine && onDocument.some((n) => { const theirs = titleGroup(n.name); return !!theirs && theirs !== mine; })) return null;
   return member;
 }
+
+/** The mark that tells a parent and child of one name apart ("John Smith Jr", "Smith Sr, John", "John Smith III"), and the
+ * name without it; null when there is none. Only after a name word and at the end of the name, before a comma, a dash,
+ * an ID or something in brackets: "Junior Tan" and "Tan Junior Wei" are given names. */
+const GENERATION = /(?<=\p{L}[\p{M}.'\u2019]*[\s,(]+)(?:(jr|jnr|junior)|(sr|snr|senior)|(iii|ii|iv))(?![\p{L}\p{M}\p{N}'\u2019])\.?(?=\s*(?:$|[,();/|&]|\d)|\s+(?:[-\u2013\u2014]\s|[a-z]{1,2}[\d*]))/iu;
+export function generationOf(name: string | null | undefined): { mark: string; without: string } | null {
+  const m = GENERATION.exec(name ?? "");
+  if (!m) return null;
+  return { mark: m[1] ? "jr" : m[2] ? "sr" : m[3].toLowerCase(), without: (name ?? "").replace(GENERATION, " ") };
+}
