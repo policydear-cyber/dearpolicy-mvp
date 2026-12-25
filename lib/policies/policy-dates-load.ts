@@ -273,7 +273,8 @@ export async function notRenewedDocumentIds(accountId: string, memberId: string)
 export async function endedDocuments(accountId: string, memberId: string): Promise<{ ids: Set<string>; cancelled: Set<string>; surrendered?: Set<string>; lapsed?: Set<string>; matured?: Set<string>; ended?: Set<string> }> {
   if (!(await notRenewedRows(accountId, [memberId])).length && !(await printedEndMembers(accountId)).has(memberId)) return { ids: new Set(), cancelled: new Set() };
   const { policies } = await loadPolicyDates(accountId, memberId);
-  const gone = policies.filter((p) => p.state === "not_renewed" || p.state === "ended");
+  // Never one person's own end on a policy that goes on for others: its premium is still paid (person-end-dates.ts).
+  const gone = policies.filter((p) => (p.state === "not_renewed" || p.state === "ended") && !p.personEnd);
   // A surrender is said as one (TE2 round 144), a lapse notice as one, a cancellation as one.
   const printed = (kind: "cancelled" | "surrendered" | "lapsed") => new Set(gone.filter((p) => p.state === "ended" && p.endedPrinted?.cancelled
     && (p.endedPrinted.surrendered ? "surrendered" : p.endedPrinted.lapsed ? "lapsed" : "cancelled") === kind).flatMap((p) => p.documentIds));

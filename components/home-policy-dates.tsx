@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import type { PolicyDate } from "@/lib/policies/policy-dates";
+import { personEndLine } from "@/lib/policies/person-end-dates";
 import { undatedNames } from "@/lib/policies/undated-names";
 import { useHouseholdRole } from "@/components/household-role";
 
@@ -78,6 +79,7 @@ export function HomePolicyDates({ memberId, onChanged }: { memberId?: string | n
       : <li key={p.key} className={`home-date ${p.state}`} data-state={p.state}>
       <div className="home-date-head"><strong>{p.name}</strong><DateChip p={p} /></div>
       <DateLine p={p} owner={canAnswer} role={role} />
+      {p.personEnd && <p data-testid="home-date-person-end">{personEndLine(p.personEnd, p.endsOn)}</p>}
       {!!p.sooner.length && p.state !== "renewal_due" && p.state !== "not_renewed" && p.state !== "ended" && <small>{p.sooner.length === 1 ? "One cover ends sooner" : "Some covers end sooner"}: {p.sooner.map((s) => `${s.name} ${s.ended ? "was until" : "until"} ${s.endsText}${s.ended ? ", as printed" : ""}`).join("; ")}.</small>}
       {p.state === "renewal_due" && (canUpload || (canAnswer && !p.severalPolicies)) && <div className="home-date-actions">
         {canUpload && !p.maturesOnEnd && <Link href="/policies" className="button secondary compact" data-testid="home-dates-upload">{p.shortTerm ? "Upload the new certificate" : "Upload proof of renewal"}</Link>}
@@ -104,12 +106,13 @@ function DateChip({ p }: { p: PolicyDate }) {
   if (p.state === "no_date" && p.pagesOnFile) return <span className="home-date-chip unresolved" data-testid="home-date-pages-on-file">{pagesOnFileChip(p.pagesOnFile)}</span>;
   if (p.state === "no_date") return <span className="home-date-chip unresolved">End date not printed</span>;
   if (p.state === "not_renewed") return <span className="home-date-chip info">{p.maturesOnEnd ? "Matured" : p.shortTerm ? "Ended" : "Not renewed"}</span>;
-  if (p.state === "ended") return <span className="home-date-chip info" data-testid="home-date-ended">{p.endedPrinted?.matured ? "Matured" : p.endedPrinted?.lapsed ? "Lapsed" : p.endedPrinted?.surrendered ? "Surrendered" : p.endedPrinted?.cancelled ? "Cancelled" : "Ended"}</span>;
+  if (p.state === "ended") return <span className="home-date-chip info" data-testid="home-date-ended">{p.personEnd ? "Cover ended" : p.endedPrinted?.matured ? "Matured" : p.endedPrinted?.lapsed ? "Lapsed" : p.endedPrinted?.surrendered ? "Surrendered" : p.endedPrinted?.cancelled ? "Cancelled" : "Ended"}</span>;
   return null;
 }
 
 export function DateLine({ p, owner, role }: { p: PolicyDate; owner: boolean; role: "owner" | "member" | null }) {
-  if (p.state === "no_date") return null;
+  // One person's cover ended while the policy goes on: the letter's line under it says so, and nothing says the policy ended.
+  if (p.state === "no_date" || (p.state === "ended" && p.personEnd)) return null;
   // A plan whose last date is printed as its maturity date matures then, so it is asked whether it matured, never whether
   // it was renewed; it stays shown as cover until the household answers (DC 31 Oct; TE2 round 107 #3).
   if (p.state === "renewal_due" && p.maturesOnEnd) return <p>Its maturity date, <b>{p.endsText}</b>, has passed, as printed.</p>;

@@ -87,6 +87,9 @@ export type PolicyDate = {
   pagesOnFile?: { have: number[]; total: number };
   /** State "ended": the sentences the insurer's page prints, and whether they say it matured (TE2 round 107 #2). */
   endedPrinted?: { sentences: string[]; matured: boolean; cancelled?: boolean; surrendered?: boolean; lapsed?: boolean; documentId: string };
+  /** This person's cover ends or has ended by the insurer's letter while the policy goes on for others
+   * (person-end-dates.ts). With state "ended" it is never `endedPrinted`: the policy itself has not ended. */
+  personEnd?: import("@/lib/policies/person-end-dates").PersonEnd;
   /** Days from today to endsOn (negative once it has passed). */
   daysLeft: number | null;
   startedOn: string | null;
