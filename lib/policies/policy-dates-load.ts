@@ -7,8 +7,9 @@ import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { loadPolicyInventory } from "@/lib/policies/inventory";
 import { singaporeDay } from "@/lib/benefit-table/dates";
-import { dayOf, dayText, householdPolicyDates, printedProductName, renewalPapersOf, sharingDocuments, type DatedCover, type PaymentRecord, type PolicyDate } from "@/lib/policies/policy-dates";
+import { inDateOrder, dayOf, dayText, householdPolicyDates, printedProductName, renewalPapersOf, sharingDocuments, type DatedCover, type PaymentRecord, type PolicyDate } from "@/lib/policies/policy-dates";
 import { documentName, normalizedIdentifier } from "@/lib/policies/document-name";
+import { applyPersonEnds } from "@/lib/policies/person-end-dates";
 import { letterDay, printedEarlyEnd } from "@/lib/policies/early-policy-end";
 import { personCoverEnds, personEndedDocumentIds, type PersonCoverEnd } from "@/lib/policies/person-cover-end";
 import { lapseNoticesFor } from "@/lib/policies/lapse-notice";
@@ -35,7 +36,7 @@ export const pageKey = (contractKey: string) => createHash("sha256").update(cont
 type TablePerson = { covers: PersonCover[]; rows: TableRow[] };
 export async function loadPolicyDates(accountId: string, memberId: string | null, opts: { /** Only this person's own papers: no end carried from a co-insured person (the carry itself reads the other person this way). */ ownOnly?: boolean } = {}): Promise<{ memberId: string | null; policies: PolicyDate[]; /** Policies left out because every document is still being read. */ reading?: number; answersReady: boolean; contractKeys: Map<string, string>;
   /** The person's own benefit-table covers and rows, when the table is live (the Life stages page reads these too). */
-  table: TablePerson | null; /** A not-yet-started renewal's document -> the schedule in force (inForceForDates). */ inForceDoc?: Map<string, string>; name: string | null; displayName: string | null; dateOfBirth: string | null }> {
+  table: TablePerson | null; /** A not-yet-started renewal's document -> the schedule in force (inForceForDates). */ inForceDoc?: Map<string, string>; name: string | null; displayName: string | null; /** Who the person is to the household, as stored. */ relationship?: string | null; dateOfBirth: string | null }> {
   const people = (await query<{ id: string; display_name: string; preferred_name: string | null; relationship: string; date_of_birth: string | null }>(
     `SELECT id,display_name,preferred_name,relationship,date_of_birth::text AS date_of_birth FROM family_members WHERE account_id=$1 AND ${activePredicate()} ORDER BY created_at`, [accountId])).rows;
   const member = people.find((p) => p.id === memberId) ?? (memberId ? undefined : people[0]);
@@ -299,8 +300,13 @@ export async function loadPolicyDates(accountId: string, memberId: string | null
     if (p.maturesOnEnd || !maturable(p)) continue;
     if (coverMaturesOn(maturing, p.documentIds, p.endsOn, dayOf)) p.maturesOnEnd = true;
   }
-  return { memberId: member.id, policies, reading, answersReady: await notRenewedReady(), contractKeys, table, inForceDoc: inForceDocumentIds(table?.covers, datedCovers),
-    name: member.preferred_name?.trim() || member.display_name, displayName: member.display_name, dateOfBirth: member.date_of_birth ?? null };
+  // Last, once the policy's own dates are settled: a letter that ends only this person's cover, while the policy goes on for
+  // the others (TE2 round 156 #1, #2). Never while reading another person's list for the carry above.
+  const name = member.preferred_name?.trim() || member.display_name;
+  const ends = opts.ownOnly || !policies.length ? new Map() : await personCoverEnds(accountId, today).catch(() => new Map());
+  const listed = ends.size ? applyPersonEnds(policies, ends, { id: member.id, name }, today).sort(inDateOrder) : policies;
+  return { memberId: member.id, policies: listed, reading, answersReady: await notRenewedReady(), contractKeys, table, inForceDoc: inForceDocumentIds(table?.covers, datedCovers),
+    name, displayName: member.display_name, relationship: member.relationship ?? null, dateOfBirth: member.date_of_birth ?? null };
 }
 
 /** The documents of a person's policies the household said it did not renew (still with no renewal evidence after that
@@ -327,7 +333,8 @@ export async function notRenewedByPerson(accountId: string): Promise<Map<string,
 export async function endedDocuments(accountId: string, memberId: string): Promise<{ ids: Set<string>; cancelled: Set<string>; surrendered?: Set<string>; lapsed?: Set<string>; matured?: Set<string>; ended?: Set<string> }> {
   if (!(await notRenewedRows(accountId, [memberId])).length && !(await printedEndMembers(accountId)).has(memberId)) return { ids: new Set(), cancelled: new Set() };
   const { policies } = await loadPolicyDates(accountId, memberId);
-  const gone = policies.filter((p) => p.state === "not_renewed" || p.state === "ended");
+  // Never one person's own end on a policy that goes on for others: its premium is still paid (person-end-dates.ts).
+  const gone = policies.filter((p) => (p.state === "not_renewed" || p.state === "ended") && !p.personEnd);
   // A surrender is said as one (TE2 round 144), a lapse notice as one, a cancellation as one.
   const printed = (kind: "cancelled" | "surrendered" | "lapsed") => new Set(gone.filter((p) => p.state === "ended" && p.endedPrinted?.cancelled
     && (p.endedPrinted.surrendered ? "surrendered" : p.endedPrinted.lapsed ? "lapsed" : "cancelled") === kind).flatMap((p) => p.documentIds));

@@ -404,6 +404,22 @@ test("a son who was the patient and paid keeps his bill", () => billed(ask(["Kof
 
 for (const said of ["They gave me a jab and I paid $800.", "We were both treated and I paid $800.", "I was treated and paid $800.", "I ended up being warded. I paid $800.", "I caught it from him. I paid $800.", "They kept me overnight. I paid $800.", "They did not see him. I paid $800.", "I paid $800 for me."]) test(`not said to be the son's: for my son's cough. ${said}`, () => limitOnly(ask([`I went to A&E for my son's cough. ${said}`], "800", "ae", "Kofi Osei")));
 
+// The visit and its bill in one sentence are the son's, as before PR 1462; anything more said before the figure is not.
+for (const q of ["I went to A&E for my son's cough and paid $800.", "I went to A&E for my son's check-up and paid $800.", "I went to A&E for my son's flu jab and paid $800.", "Yesterday I went to A&E for Kofi's ear infection and paid $800.", "I went to A&E for my son's sore throat last night and I paid $800."]) {
+  test(`one sentence, the son's: ${q}`, () => billed(ask([q], "800", "ae", "Kofi Osei"), "$800", "above"));
+  test(`and not the asker's: ${q}`, () => limitOnly(ask([q], "800")));
+}
+for (const q of ["I went to A&E for my son's cough and mine and paid $800.", "I went to A&E for my son's cough and got a jab and paid $800.", "I went to A&E for my son's cough and paid for my own jab, $800.", "I went to A&E for my son's cough and paid to be seen, which was $800.", "I went to A&E for my son's cough last week. I went to A&E and paid $800."]) test(`more than one breath: ${q}`, () => limitOnly(ask([q], "800", "ae", "Kofi Osei")));
+// Taking a thing is taking no one; a person, by any of the usual words, may be the patient.
+for (const what of ["glasses", "wheelchair", "keys", "handbag", "umbrella", "hearing aid", "old scans", "time"]) test(`taking my ${what} leaves the asker's bill`, () => billed(ask([`I took my ${what} to the clinic. I paid $800.`], "800"), "$800", "above"));
+for (const who of ["youngest", "other half", "two kids", "elderly mother", "boyfriend", "mother-in-law", "twins", "colleague", "nanna", "granddad", "ah ma", "hubby", "newborn", "stepson", "grandkids"]) test(`taking my ${who} does not`, () => limitOnly(ask([`I took my ${who} to the clinic. I paid $800.`], "800")));
+
+// Whoever is taken to care, by any word, leaves the asker's card without the bill: only things are listed (review of PR 1479).
+for (const who of ["5 year old", "3-year-old", "fiancé", "MIL", "ex", "godson", "client", "gf", "poor sick mum", "Leo", "best mate"]) test(`taking my ${who} is taking someone`, () => limitOnly(ask([`I took my ${who} to the clinic. I paid $800.`], "800")));
+for (const q of ["I went to A&E for my son's friend and paid $800.", "I went to A&E for my son's wife and paid $800.", "I went to A&E for my son's teacher and paid $800.", "I went to hospital for my son's birth and paid $800.", "I went to A&E for my son's friend's cough and paid $800.", "I went to A&E for my son's peace of mind and paid $800."]) test(`one sentence, not the son's: ${q}`, () => limitOnly(ask([q], "800", "ae", "Kofi Osei")));
+
+test("a sentence that starts another way is not that shape", () => limitOnly(ask(["I did not say I went to A&E for my son's cough and paid $800."], "800", "ae", "Kofi Osei")));
+
 for (const f of failures) console.error(`FAIL ${f}`);
 console.log(`bill-given: ${passed} passed, ${failures.length} failed`);
 if (failures.length) process.exit(1);
