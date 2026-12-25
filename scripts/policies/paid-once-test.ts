@@ -38,20 +38,21 @@ async function database() {
     for (const id of [account, other]) await query("INSERT INTO accounts(id,name) VALUES($1,'Test household paid once')", [id]);
     const person = async (id: string) => (await query<{ id: string }>("INSERT INTO family_members(account_id,display_name,relationship) VALUES($1,'Sam Reed','self') RETURNING id", [id])).rows[0].id;
     const sam = await person(account), stranger = await person(other);
-    const policy = async (id: string, member: string) => {
+    const policy = async (id: string, member: string, role = "personal_schedule") => {
       const pid = randomUUID();
-      await query(`INSERT INTO policies(id,account_id,family_member_id,product_name,insurer,policy_type,original_filename,storage_key,processing_status,quarantine_status)
-        VALUES($1,$2,$3,'Example Income','Example Life Co','Annuity',$4,$4,'ready','scan_clean')`, [pid, id, member, `${pid}.pdf`]);
+      await query(`INSERT INTO policies(id,account_id,family_member_id,product_name,insurer,policy_type,original_filename,storage_key,processing_status,quarantine_status,document_role)
+        VALUES($1,$2,$3,'Example Income','Example Life Co','Annuity',$4,$4,'ready','scan_clean',$5)`, [pid, id, member, `${pid}.pdf`, role]);
       return pid;
     };
     const record = (id: string, pid: string | null, source: string | null, member: string, frequency: string | null) => query(
       `INSERT INTO premium_records(account_id,policy_id,source_document_id,family_member_id,insurer,product_name,amount,currency,frequency) VALUES($1,$2,$3,$4,'Example Life Co','Example Income',1000,'SGD',$5)`, [id, pid, source, member, frequency]);
-    const [single, mixed, none, table] = [await policy(account, sam), await policy(account, sam), await policy(account, sam), await policy(account, sam)], theirs = await policy(other, stranger);
+    const [single, mixed, none, table] = [await policy(account, sam), await policy(account, sam), await policy(account, sam), await policy(account, sam)], theirs = await policy(other, stranger), receipt = await policy(account, sam, "premium_receipt");
     await record(account, single, null, sam, "single");
     await record(account, single, mixed, sam, "single"); await record(account, mixed, null, sam, "monthly");
+    await record(account, single, receipt, sam, "one-time");
     await record(other, theirs, null, stranger, "single");
-    const got = await loadPaidOnce(account, [single, mixed, none, table, theirs], [{ documentId: table, premium: 5000, frequency: "Single premium" }, { documentId: none, premium: null, frequency: "single" }]);
-    assert.deepEqual([...got].sort(), [[single, true], [mixed, false], [table, true]].sort(), "each document by its own premiums; another household's is never read");
+    const got = await loadPaidOnce(account, [single, mixed, none, table, theirs, receipt], [{ documentId: table, premium: 5000, frequency: "Single premium" }, { documentId: none, premium: null, frequency: "single" }]);
+    assert.deepEqual([...got].sort(), [[single, true], [mixed, false], [table, true]].sort(), "each document by its own premiums; another household's and a receipt's are never read");
     return "database part passed";
   } finally { await query("DELETE FROM accounts WHERE id=ANY($1::uuid[])", [[account, other]]); }
 }
