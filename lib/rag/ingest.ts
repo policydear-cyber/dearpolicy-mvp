@@ -209,7 +209,7 @@ const after = new RegExp(String.raw`\b${word}\b(?:\s+(?:${extra}))?(?:\s*\([^()0
     String.raw`\b(?:cash|giro|(?:credit|debit|bank)\s+cards?|cards?\s+ending|visa|mastercard|amex|paynow|nets|axs|srs|cheques?|direct\s+debit|(?:internet|online|mobile)\s+banking|ordinary\s+account|cpf\s+oa|subsid\w+)\b`,
     String.raw`['’]s?\s+medisave\b|\b(?:another|other|joint)\s+medisave\b`,
     // Someone who pays, or a share.
-    String.raw`\b(?:paid|payable|billed|charged|borne)\s+(?:separately\s+)?(?:by|to)\b|\b(?:half|jointly|difference|shortfall|outstanding|excess|part(?:ly|ially)|in\s+part|capped)\b`,
+    String.raw`\b(?:paid|payable|billed|charged|borne)\s+(?:separately\s+)?(?:by|to)\b|\b(?:half|jointly|difference|shortfall|outstanding|excess|part(?:ly|ially)|in\s+part|capped|insufficient|not\s+enough|standing\s+instruction)\b`,
     // A limit or a condition on what MediSave pays.
     String.raw`^\W*subject\s+to\b|\bup\s+to\b|(?<!(?:annual|lifetime|policy|year|benefit|claim)\s)\blimits?\b`,
   ].join("|"), "i");
