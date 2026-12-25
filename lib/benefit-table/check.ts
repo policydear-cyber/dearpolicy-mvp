@@ -18,6 +18,7 @@ import { statedCurrencyCode } from "@/lib/policies/benefit-rows";
 import { ANY_MONEY_FIGURE, ISO_CODES, MONEY_SIGN, anyMoneyFigures } from "@/lib/format/currency";
 import { printedDay } from "./dates";
 import { childColumn, childLimitIn, printedLife, withoutChildLimit, type ChildLimit, type PrintedLife, childLimitNotes, childShareAllowed } from "./child-limit";
+import { ageStep, mayChangeStep, type AgeStep } from "@/lib/documents/age-step";
 import { fallingSum, saysStartingSum } from "@/lib/documents/falling-sum";
 import { RIDER_NAME, printsNotionalSum } from "@/lib/documents/notional-sum";
 import { namesWaiverRider } from "@/lib/documents/waiver-rider";
@@ -122,6 +123,9 @@ export type CheckedCover = ReadCover & { source: Source; currency: string | null
   /** The words that say the cover's sum falls over time (lib/documents/falling-sum). notionalSum then holds the sum its
    * schedule prints at the start: never today's amount, so sumInsured is null. */
   fallingWords?: string | null;
+  /** From an age its page prints, every benefit pays a share of the sum shown (lib/documents/age-step). Applied per person,
+   * by their date of birth (assemble.ts coversOf). */
+  ageStep?: AgeStep | null;
   /** The premium's parts as the cover's own schedule line prints them: the benefit's own premium on its line, then each
    * extra charged on it on the lines below ("- Health Extra --- 201.80"). Set only when the parts add up exactly to the
    * premium (premiumPartsOf). */
@@ -281,6 +285,11 @@ export type CheckedBenefit = ReadBenefit & { source: Source; currency: string | 
   /** A row paid as its words say whose printed money figures only say when or how a large claim is paid in parts (verify.ts
    * scheduleFigure): shown as a payment schedule, not as "no figure printed". */
   paymentSchedule?: boolean;
+  /** Its printed figure is the starting sum of a cover that falls over time (lib/documents/falling-sum): said as that, not
+   * as "no figure printed" beside the figure itself (TE2 on #1469). */
+  startingSum?: true;
+  /** From an age its document prints, every benefit pays a share of the amount shown (lib/documents/age-step). */
+  ageStep?: AgeStep;
   /** The currency the row's cap itself prints ("up to S$15,000"), when it prints one: a cap in another currency than the
    * amount it limits cannot be compared with it, so no amount is worked out (assemble.ts). */
   capCurrency?: string | null;
@@ -2053,6 +2062,10 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
   out.tierLines = tierLinesOf(doc.pages);
   const household = asHousehold(doc);
   const pageText = (n: number) => doc.pages.find((p) => p.page === n)?.text ?? "";
+  // The page's own step, or the only one a one-product document prints on another page.
+  const steps = doc.pages.map((p) => ({ page: p.page, step: ageStep(p.text) })).filter((x) => x.step);
+  const oneProduct = new Set(((raw as { covers?: { product?: unknown }[] } | null)?.covers ?? []).map((c) => squashed(str(c?.product) ?? ""))).size === 1;
+  const stepFor = (n: number): AgeStep | null => steps.find((x) => x.page === n)?.step ?? (steps.length === 1 && oneProduct && !mayChangeStep(pageText(n)) ? steps[0].step : null);
   const documentLapse = printedPolicyLapse(doc.pages.map((p) => ({ page: p.page, text: p.text ?? "" })));
   const takaful = doc.pages.some((p) => TAKAFUL_CUE.test(p.text));
   // Where on its page each located quote is printed, for reading the row around it.
@@ -2318,7 +2331,7 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
     const notional = sumInsured != null && printsNotionalSum(page) && !str(c.riderOf) && !RIDER_NAME.test(`${cover ?? ""} ${product ?? ""} ${quote}`);
     // A decreasing cover's printed sum is what it started at, not what it pays now (TE2 round 157).
     const falling = sumInsured != null && !notional && !str(c.asOf) ? fallingSum({ names: [cover, str(c.plan), str(c.riderOf) ? null : product], line: source.excerpt, rider: !!str(c.riderOf) || RIDER_NAME.test(`${cover ?? ""} ${quote}`) }, page) : null;
-    out.covers.push({ person, product, cover, plan: str(c.plan), riderOf: str(c.riderOf), policyNumber, sumInsured: notional || falling ? null : sumInsured, ...(notional || falling ? { notionalSum: sumInsured } : {}), ...(falling ? { fallingWords: falling } : {}), premium,
+    out.covers.push({ person, product, cover, plan: str(c.plan), riderOf: str(c.riderOf), policyNumber, sumInsured: notional || falling ? null : sumInsured, ...(notional || falling ? { notionalSum: sumInsured } : {}), ...(falling ? { fallingWords: falling } : {}), ...(sumInsured != null && !notional && !falling && stepFor(source.page) ? { ageStep: stepFor(source.page) } : {}), premium,
       premiumFrequency: premium == null || !str(c.premiumFrequency) || !squashed(page).includes(squashed(str(c.premiumFrequency)!)) ? null : str(c.premiumFrequency), asOf: dateOnPage(str(c.asOf), page),
       startDate: dateOnPage(str(c.startDate), page), endDate: dateOnPage(str(c.endDate), page), page: source.page, quote, source, currency, premiumSource, premiumLabel,
       // A status the page prints on this cover's own row ("Manual Lapse"): read from the page's words, never the model's.
@@ -2752,7 +2765,7 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
       fromDay, maxDays, conditions: kind === "benefit_cap" && !conditions.includes(source.excerpt) ? [...conditions, source.excerpt] : conditions,
       page: source.page, quote, source, currency, baseSource, capSource, capUnread, droppedConditions, combinedLimit: kind === "combined",
       limitsHeading: LIMITS_HEADING.test(str(b.section) ?? ""), ...(capCurrency ? { capCurrency } : {}), ...(columnMarks.length ? { columnMarks } : {}),
-      ...(ownShareNamed ? { ownShareNamed } : {}), ...(baseFromWords && percentOf === "sum_insured" ? { baseFromWords, ...(shareSentence ? { shareSentence } : {}) } : {}), ...(paymentSchedule && pays === "words" ? { paymentSchedule } : {}), ...(lines ?? {}), ...(childLimit ? { childLimit } : {}), ...(childNote ? { childNote } : {}),
+      ...(ownShareNamed ? { ownShareNamed } : {}), ...(baseFromWords && percentOf === "sum_insured" ? { baseFromWords, ...(shareSentence ? { shareSentence } : {}) } : {}), ...(falls ? { startingSum: true as const } : {}), ...(stepFor(source.page) ? { ageStep: stepFor(source.page)! } : {}), ...(paymentSchedule && pays === "words" ? { paymentSchedule } : {}), ...(lines ?? {}), ...(childLimit ? { childLimit } : {}), ...(childNote ? { childNote } : {}),
       ...(b.forWhom === "each_named_insured" || b.forWhom === "some_insured" ? { forWhom: b.forWhom } : {}),
       // Only a value row (a table of values by year) keeps its age or year: an age limit on an ordinary benefit ("Death or
       // TPD before age 70") is never a year the row is printed for (Critic MED-8).
