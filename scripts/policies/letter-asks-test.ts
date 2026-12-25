@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { approvalUntil, letterAnswersAsk, letterEndsReview, letterAsksOf, letterAsksFor } from "@/lib/policies/letter-asks";
+import { approvalUntil, letterChangesApproval, letterAnswersAsk, letterEndsReview, letterAsksOf, letterAsksFor } from "@/lib/policies/letter-asks";
 import { maturityNoticesFor, numbersOfDocuments } from "@/lib/policies/maturity-notice";
 import { approvalUntilLine, letterAskLine } from "@/lib/policies/lapse-notice-line";
 import { letterDateText } from "@/lib/documents/letter-date";
@@ -126,6 +126,14 @@ async function main() {
     assert.equal(until("We have not approved your surgery.", "This approval is valid until 31/01/2027."), null);
     assert.equal(until("We are unable to approve your surgery.", "An approval is valid until 31/01/2027."), null);
     assert.equal(until("We have approved your loan.", "This approval is valid until 31/01/2027."), null, "no treatment");
+    // The day is the policy's or another thing's, or what is approved is no treatment (Critic).
+    for (const s of ["This approval is valid for 30 days, and your policy is valid until 31/01/2027.", "This approval covers your policy, which expires on 31/01/2027.", "This approval is subject to your policy being valid until 31/01/2027.", "This approval letter must be shown before your cover expires on 31/01/2027.", "The approval of your policy is valid until 31/01/2027.", "Hospital approval of your doctor is valid until 31/01/2027."]) assert.equal(until(yes, s), null, s);
+    for (const s of ["We have approved your GIRO application.", "Your application for Hospital Shield has been approved.", "We have approved your reinstatement of the hospital plan.", "We have approved your change to a higher hospital plan.", "Your claim for surgery has been approved.", "We have authorised Finch Bank to debit your account for hospital cover.", "Your doctor has been approved as a panel surgeon for surgery."])
+      assert.equal(until(s, "You asked about hospital admission.", "This approval is valid until 31/01/2027."), null, s);
+    for (const lines of [["We have approved your surgery under your Harbour Shield policy.", "This approval is valid until 31/01/2027."], ["Your request has been approved.", "Procedure: Cataract surgery", "This approval is valid until 31/01/2027."], ["We confirm approval for your admission to Finch Hospital.", "This approval will expire on 31/01/2027."], [yes, "This approval ends on 31/01/2027."], [yes, "The approval is valid for 60 days, until 31/01/2027."]])
+      assert.equal(until(...lines), "31/01/2027", lines.join(" / "));
+    for (const s of ["The approval given on 01/12/2026 is void.", "This letter of guarantee supersedes our letter of 01/12/2026.", "Your approval is now valid until 28/02/2027.", "We have declined your surgery.", "We can no longer cover your surgery.", "Your policy lapsed on 20/12/2026.", "Our approval is suspended."]) assert.equal(letterChangesApproval([{ text: s }]), true, s);
+    for (const s of ["We have approved your eye scan. This approval is valid until 28/02/2027.", "This approval is not a guarantee of payment.", "Your annual statement is enclosed."]) assert.equal(letterChangesApproval([{ text: s }]), false, s);
     assert.equal(approvalUntilLine("Harbour Shield", "31/01/2027"), "The insurer’s approval of treatment under Harbour Shield is valid until 31 Jan 2027, as printed in its letter.");
     assert.equal(approvalUntilLine(null, "31 January 2027"), "The insurer’s approval of treatment is valid until 31 Jan 2027, as printed in its letter.");
     assert.match(readFileSync("app/page.tsx", "utf8"), /a\.approval\?approvalUntilLine\(a\.title,a\.byText\):letterAskLine\(a\.title,a\.sentence,a\.to,a\.declined\)/);
