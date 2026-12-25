@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
 import { printedDay } from "@/lib/benefit-table/dates";
-import { personCoverEnds, printedPersonCoverEnds, type CoverEndPerson } from "@/lib/policies/person-cover-end";
+import { personCoverEnds, printedPersonCoverEnds, saysPersonBack, type CoverEndPerson } from "@/lib/policies/person-cover-end";
 
 let passed = 0;
 const failures: string[] = [];
@@ -29,6 +29,20 @@ async function main() {
     assert.deepEqual(read("Cover for Imran Aziz ended on 30/11/2026.\nCover for Hana Aziz ended on 15/12/2026."), [["son", "2026-11-30", true, null], ["girl", "2026-12-15", true, null]]);
     assert.deepEqual(printedPersonCoverEnds([{ page: 1, text: "Example Mutual\nPolicy No: GH-70881\nDate: 02/12/2026\nCover for Imran Aziz ended on 30/11/2026." }], FAMILY, TODAY, { number: "GH-70881" }).length, 1);
     for (const head of ["DRAFT\nDear Noor Aziz,", "Proposed change\nDear Noor Aziz,", "Policy No: GH-70881\nVision Care"]) assert.deepEqual(printedPersonCoverEnds([{ page: 1, text: `Example Mutual\n${head}\nCover for Imran Aziz ended on 30/11/2026.` }], FAMILY, TODAY, { number: "GH-70881" }), [], head);
+  });
+  // TE2 on #1461: what these letters ordinarily add never makes the letter unreadable.
+  for (const x of ["Please return the medical card for Imran Aziz.", "Please destroy the medical card.", "Please return his membership card to your HR department.", "For enquiries, call 6555 0100.", "For any queries, please contact us at help@example.com.", "We are sorry to see you go.",
+    "No claims will be paid for treatment after this date.", "Treatment after that date will not be covered.", "Your new premium is S$310.00 a year.", "Your new annual premium will be SGD 1,310.00 from 01/12/2026.", "Cover for Imran Aziz has not been reinstated.", "His cover has not been reinstated.",
+    "You may apply to have cover reinstated.", "You may apply to have his cover reinstated within 30 days of that date.", "Cover for Hana Aziz has been reinstated from 01/12/2026."])
+    await test(`still ended beside: ${x}`, () => assert.deepEqual(read(`Cover for Imran Aziz ended on 30/11/2026.\n${x}`), [["son", "2026-11-30", true, null]]));
+  await test("a request the letter answers", () => { for (const x of ["We refer to your request dated 15/11/2026.", "Thank you for your letter of 15 November 2026.", "We refer to your request dated 15/11/2026 to remove Imran Aziz from this policy."]) assert.deepEqual(read(`${x}\nCover for Imran Aziz ended on 30/11/2026.`).length, 1, x); });
+  for (const x of ["Cover for Imran Aziz has been reinstated.", "His cover has been reinstated.", "Please return the form to keep the medical card for Imran Aziz.", "Please return the medical card for Hana Aziz.", "For enquiries about his other cover, call 6555 0100.", "No claims will be paid for dental treatment after this date.",
+    "Your new premium is S$310.00 a year for Imran Aziz.", "You may apply to have his dental cover reinstated.", "We refer to your request dated 15/11/2026 to keep Imran Aziz on this policy.", "Cover has been reinstated.", "Cover for Hana Aziz and Imran Aziz has been reinstated."])
+    await test(`still nothing ended beside: ${x}`, () => assert.deepEqual(read(`Cover for Imran Aziz ended on 30/11/2026.\n${x}`), []));
+  await test("another letter brings the person back only by saying so", () => {
+    const back = (text: string) => saysPersonBack([{ text }], { ...FAMILY.find((p) => p.id === "son")!, only: false }, FAMILY);
+    for (const t of ["Cover for Imran Aziz has been reinstated.", "Imran Aziz\nHis cover has been reinstated.", "Cover for Hana Aziz and Imran Aziz has been reinstated.", "Cover for Imran Aziz has not been reinstated.\nWe will continue his cover."]) assert.equal(back(t), true, t);
+    for (const t of ["Cover for Imran Aziz has not been reinstated.", "Imran Aziz\nYou may apply to have cover reinstated.", "Imran Aziz's cover ended.\nCover for Hana Aziz has been reinstated."]) assert.equal(back(t), false, t);
   });
   await test("a day still to come is not passed, and the day to convert by is read", () => {
     assert.deepEqual(read("Imran Aziz turns 25 on 14/01/2027.\nCover for Imran Aziz under this policy ends on 31/03/2027.\nImran Aziz may convert to a personal plan within 30 days of that date.\nCover for your other dependants continues."), [["son", "2027-03-31", false, "2027-04-30"]]);
