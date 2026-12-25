@@ -10,7 +10,7 @@ import { BenefitTableCoverage, type BenefitTableData } from "@/components/benefi
 import { bonusLineOf } from "@/lib/policies/bonus-statement";
 import { paidToOther } from "@/lib/policies/paid-to-other";
 import { limitLeftOf } from "@/lib/policies/limit-left";
-import { exclusionLetterOf, exclusionNotes, termsLetterOf } from "@/lib/policies/terms-letter";
+import { exclusionLetterOf, policyLetterNotes, termsLetterOf } from "@/lib/policies/terms-letter";
 import { policyLoanOf } from "@/lib/policies/policy-loan";
 import { dayOf } from "@/lib/policies/policy-dates";
 
@@ -67,19 +67,24 @@ async function main() {
     await test(`no change of terms: ${line}`, () => assert.equal(termsOf(line), null));
   const ADDED = "We have added an exclusion to your policy from 01/12/2026.", WHAT = "We will not pay for death caused by scuba diving.", exclusionOf = (text: string) => exclusionLetterOf([{ text: HEAD + text }]);
   for (const line of [ADDED, "An exclusion for back pain has been added to your policy.", "From 01/12/2026 we will apply the following exclusion to your health plan:", "We have placed a permanent exclusion on your policy."])
-    await test(`an exclusion added: ${line}`, () => assert.deepEqual(exclusionOf(`${line}\n${WHAT}\nEverything else in your policy stays the same.`), { words: [line, WHAT, "Everything else in your policy stays the same."], whole: true }));
-  await test("a long letter: the exclusion's own sentence", () => assert.deepEqual(exclusionOf([ADDED, ...Array.from({ length: 12 }, (_, i) => `This is note ${i + 1} about how the policy works.`)].join("\n")), { words: [ADDED], whole: false }));
+    await test(`an exclusion added: ${line}`, () => assert.deepEqual(exclusionOf(`${line}\n${WHAT}\nEverything else in your policy stays the same.`), { words: [line, WHAT, "Everything else in your policy stays the same."] }));
+  await test("a long letter is not quoted in part", () => assert.deepEqual(exclusionOf([ADDED, ...Array.from({ length: 9 }, (_, i) => `This is note ${i + 1} about how the policy works.`), "This is an offer. It starts only if you sign and return this letter."].join("\n")), { words: null }));
   for (const line of ["Your policy now has an exclusion for scuba diving.", "An exclusion now applies to your policy.", "We have excluded scuba diving from your policy.", "From 01/12/2026 your policy will not cover death caused by scuba diving.", "We have attached an exclusion to your policy.", "We added an exclusion to your policy on 01/12/2026.", "Your policy has been amended to add an exclusion for scuba diving.", "Your policy no longer covers scuba diving."])
-    await test(`an exclusion added: ${line}`, () => assert.deepEqual(exclusionOf(line), { words: [line], whole: true }));
+    await test(`an exclusion added: ${line}`, () => assert.deepEqual(exclusionOf(line), { words: [line] }));
   for (const line of ["You can cancel your policy within 14 days if you do not want this exclusion.", "This exclusion will not be removed.", "We may remove this exclusion after two years.", "The exclusion ends on 01/12/2028.", "You now pay S$75.00 a month.", "Please tell us if you do not agree.", "This followed your application to increase your cover.", "Your policy still offers cover for all other causes."])
-    await test(`an ordinary sentence keeps the exclusion: ${line}`, () => assert.deepEqual(exclusionOf(`${ADDED}\n${WHAT}\n${line}`), { words: [ADDED, WHAT, line], whole: true }));
+    await test(`an ordinary sentence keeps the exclusion: ${line}`, () => assert.deepEqual(exclusionOf(`${ADDED}\n${WHAT}\n${line}`), { words: [ADDED, WHAT, line] }));
   for (const line of ["Please read the exclusions in your policy.", "Your policy has no exclusions.", "We may add an exclusion to your policy.", "We will not cover you if you do not pay."]) await test(`no exclusion added: ${line}`, () => assert.equal(exclusionOf(line), null));
   await test("a wording that greets no one adds nothing", () => assert.equal(exclusionLetterOf([{ text: `Policy wording\n${ADDED}` }]), null));
-  await test("letters of an exclusion: newest first, an unrelated one left out, an earlier one not about it left out", () => {
-    const l = (day: number, text: string) => ({ day, pages: [{ text: HEAD + text }] }), say = (_: number | null, w: string[]) => w.join(" ");
-    assert.deepEqual(exclusionNotes([l(5, "We have removed the exclusion for back pain from your policy."), l(4, "Our office is closed on Monday."), l(3, ADDED), l(2, "Please read the exclusions in your policy.")], say), ["We have removed the exclusion for back pain from your policy.", ADDED]);
-    assert.deepEqual(exclusionNotes([l(5, "The exclusion has been removed.")], say), []);
+  await test("a policy's letters: newest first, and a later one that isn't quoted is named", () => {
+    const l = (id: number, text: string, at = "20/05/2026") => ({ id: String(id), day: dayOf(at), pages: [{ text: HEAD + text }] }), notes = (...x: ReturnType<typeof l>[]) => policyLetterNotes(x, null), OFF = "We have removed the exclusion for back pain from your policy.";
+    const says = (day: string, text: string) => `The insurer\u2019s letter of ${day} says: \u201c${text}\u201d`;
+    assert.deepEqual(notes(l(4, OFF, "22/06/2026"), l(3, "Our office is closed on Monday.", "21/06/2026"), l(2, ADDED), l(1, "Please read the exclusions in your policy.", "01/01/2026")), [says("22 Jun 2026", OFF), says("20 May 2026", ADDED), "A later letter, of 21 Jun 2026, is also on file. Read it on the Documents page."]);
+    assert.deepEqual(notes(l(3, "Your statement is ready.", "22/06/2026"), l(2, "Your statement is ready.", "21/06/2026"), l(1, EXCESS)), [says("20 May 2026", EXCESS), "2 later letters are also on file, the last of 22 Jun 2026. Read them on the Documents page."]);
+    assert.deepEqual(notes(l(1, [ADDED, ...Array.from({ length: 12 }, (_, i) => `This is note ${i + 1}.`)].join("\n"))), ["The insurer\u2019s letter of 20 May 2026 speaks of an exclusion on this policy. Read the whole letter on the Documents page."]);
+    assert.deepEqual(notes(l(1, "The exclusion has been removed.")), []);
   });
+  for (const line of ["From 01/01/2027 we will no longer pay for paper statements.", "We no longer cover the cost of posting letters."]) await test(`no exclusion added: ${line}`, () => assert.equal(exclusionOf(line), null));
+  await test("an exclusion on a numbered policy", () => assert.ok(exclusionOf("We have added an exclusion to policy KW-40-19944.")));
 
   const url = process.env.DATABASE_URL ?? "";
   if (process.env.DEARPOLICY_DISPOSABLE_DB !== "1" || !/@(localhost|127\.0\.0\.1)[:/]|host=\//.test(url)) {
@@ -161,7 +166,7 @@ async function main() {
       const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10).split("-").reverse().join("/"), on = (n: number, body: string, number?: string) => ({ text: HEAD.replace("20/05/2026", day(n)) + body, number });
       const left = (until: number) => `Your remaining annual limit is S$241,800.00 until ${day(until)}.`, one: [string, number][] = [["Hospitalisation", 250000]];
       const shown = await coverage([on(-30, `${PAID8}\n${left(60)}`)], one); assert.ok(shown.includes(`says: “${PAID8} ${left(60)}”`), shown); assert.match(shown, /S\$250,000/);
-      for (const [why, letters] of [["the year is over", [on(-90, left(-5))]], ["another number", [on(-30, left(60), "ZZ-10-55555")]], ["a later claim letter", [on(-30, left(60)), on(-3, "We have paid your claim of S$900.00.")]], ["a later payment", [on(-30, left(60)), on(-3, "A payment of S$900.00 was made for your hospital stay.")]], ["a later bill", [on(-30, left(60)), on(-3, "We have settled your hospital bill of S$900.00.")]], ["taken back", [on(-30, left(60)), on(-3, "Our last letter was sent in error.")]], ["no year printed", [on(-30, "Your remaining annual limit is S$241,800.00.")]], ["a year and more", [on(-30, left(500))]]] as const) assert.doesNotMatch(await coverage([...letters], one), /241,800/, why);
+      for (const [why, letters] of [["the year is over", [on(-90, left(-5))]], ["another number", [on(-30, left(60), "ZZ-10-55555")]], ["a later claim letter", [on(-30, left(60)), on(-3, "We have paid your claim of S$900.00.")]], ["a later payment", [on(-30, left(60)), on(-3, "A payment of S$900.00 was made for your hospital stay.")]], ["a later bill", [on(-30, left(60)), on(-3, "We have settled your hospital bill of S$900.00.")]], ["taken back", [on(-30, left(60)), on(-3, "Our last letter was sent in error.")]], ...["We have reimbursed you S$900.00 for your surgery.", "Our letter of last week was wrong.", "Your cover has been cancelled.", "Our office is closed on Monday."].map((body): [string, ReturnType<typeof on>[]] => [`any later letter: ${body}`, [on(-30, left(60)), on(-3, body)]]), ["no year printed", [on(-30, "Your remaining annual limit is S$241,800.00.")]], ["a year and more", [on(-30, left(500))]]] as const) assert.doesNotMatch(await coverage([...letters], one), /241,800/, why);
       assert.doesNotMatch(await coverage([on(-30, left(60))], [["Hospitalisation", 250000], ["Personal Accident", 50000]]), /241,800/, "two cards");
     });
     await test("one schedule for two people: a letter that greets one of them is about both", async () => {
@@ -175,6 +180,7 @@ async function main() {
       for (const body of ["Your excess will stay the same. It will not change.", "Your cover will end on 01/07/2026."]) assert.doesNotMatch(await coverage([{ text: HEAD + EXCESS }, later(body)], one), /S\$900/, body);
       assert.match(await coverage([{ text: HEAD + EXCESS }, later("Our office hours will change from 1 July.")], one), /S\$900/);
       for (const body of ["Our letter of 20/05/2026 was sent in error. Please ignore it.", "We have decided not to make this change.", "Your policy ended on 01/06/2026.", "New excess from 10/03/2027: S$1,200", "Excess: S$600 each claim"]) assert.doesNotMatch(await coverage([{ text: HEAD + EXCESS }, later(body)], one), /S\$900/, body);
+      for (const body of ["We have withdrawn this change.", "This change has been put off until 10/09/2027.", "Our letter of 20/05/2026 was wrong.", "You will now pay the first S$700 of each claim.", "Your policy has been replaced by policy ZZ-10-55555."]) { const now = await coverage([{ text: HEAD + EXCESS }, later(body)], one); assert.ok(!/S\$900/.test(now) || now.includes("A later letter, of 20 Jun 2026, is also on file."), `${body}: ${now}`); }
     });
     await test("an added exclusion is quoted until a later letter takes it off; an ordinary later letter does not", async () => {
       const two: [string, number][] = [["Death benefit", 50000], ["Critical illness benefit", 20000]], added = { text: `${HEAD}${ADDED}\n${WHAT}` };
@@ -183,6 +189,9 @@ async function main() {
       const both = await coverage([added, later("Your cover will renew on 01/07/2026."), later(EXCESS)], two); assert.ok(both.includes(WHAT) && both.includes(EXCESS), both);
       for (const body of ["We have removed the exclusion for back pain from your policy.", "Our letter of 20/05/2026 was sent in error. Please ignore it.", "The exclusion was added by mistake.", "We have decided not to apply the exclusion.", "You are covered for scuba diving again.", "If you cancel your policy the exclusion ends."]) {
         const now = await coverage([added, later(body)], two); assert.ok(now.includes(WHAT) && now.includes(`of 20 Jun 2026 says: “${body}”`), `${body}: ${now}`);
+      }
+      for (const body of ["Scuba diving is now covered under your policy.", "We will pay for death caused by scuba diving from 01/07/2026.", "Your diving cover has been restored.", "We have withdrawn our letter of 20/05/2026.", "Our letter of 20/05/2026 no longer applies."]) {
+        const now = await coverage([added, later(body)], two); assert.ok(now.includes(WHAT) && (now.includes(body) || now.includes("A later letter, of 20 Jun 2026, is also on file.")), `${body}: ${now}`);
       }
       assert.ok((await coverage([added, ...Array.from({ length: 14 }, (_, i) => later(`We will send your statement ${i + 1}.`))], two)).includes(WHAT), "not crowded out");
       assert.doesNotMatch(await coverage([{ ...added, number: "ZZ-10-55555" }], two), /scuba/);

@@ -37,68 +37,72 @@ export function termsLetterOf(pages: { text: string }[]): { words: string[]; fro
   return days.size === 1 ? { words: body, from: [...days][0] } : null;
 }
 
-const EXCLUSION = String.raw`(?:(?:an?|the|this|these|two|three|new|further|additional|following|special|permanent|temporary)\s+){0,3}exclusions?(?:\s+(?:for|of|on)\s+[^.]{2,80}?)?`, POLICY = String.raw`(?:your|the|this)\s+(?:[\p{L}-]+\s+){0,4}(?:policy|plan|cover|rider)`;
+const EXCLUSION = String.raw`(?:(?:an?|the|this|these|two|three|new|further|additional|following|special|permanent|temporary)\s+){0,3}exclusions?(?:\s+(?:for|of|on)\s+[^.]{2,80}?)?`, POLICY = String.raw`(?:(?:your|the|this)\s+(?:[\p{L}-]+\s+){0,4}(?:policy|plan|cover|rider)|policy\s+(?:number\s+|no\.?\s+)?[A-Z0-9][A-Z0-9/-]{4,})`;
 const FROM_DAY = String.raw`(?:from|with\s+effect\s+from)\s+(?:the\s+)?${PRINTED_DATE}`;
+/** What an office stops doing is no exclusion: "we will no longer pay for paper statements". */
+const NO_COVER = String.raw`(?:the\s+)?(?:cost\s+of\s+)?(?:paper|printed|posted|posting|postage|statements?|letters?|cheques?|bank|card)\b`;
 const ADDS = [
   String.raw`we\s+(?:have\s+|will\s+|are\s+)?(?:now\s+)?(?:add(?:ed|ing)?|appl(?:ied|y|ying)|attach(?:ed|ing)?|plac(?:ed|e|ing)|includ(?:ed|e|ing)|put)\s+${EXCLUSION}\s+(?:to|on|in|under)\s+${POLICY}`,
   String.raw`${EXCLUSION}\s+(?:has|have|will|was|were)\s+(?:now\s+)?(?:been\s+|be\s+)?(?:added|applied|attached|placed|included|put)\s+(?:to|on|in|under)\s+${POLICY}`,
   String.raw`${EXCLUSION}\s+(?:now\s+appl(?:y|ies)|will\s+apply)\s+(?:to|on|under)\s+${POLICY}`,
   String.raw`${POLICY}\s+(?:now\s+(?:has|carries|includes|contains)|(?:has\s+been|is|was)\s+(?:amended|changed|updated|endorsed)\s+(?:to\s+(?:add|include)|with))\s+${EXCLUSION}`,
   String.raw`we\s+(?:have\s+)?(?:now\s+)?excluded\s+[^.]{2,100}?\s+from\s+${POLICY}`,
-  String.raw`${FROM_DAY},?\s+(?:${POLICY}\s+will|we\s+will)\s+(?:not|no\s+longer)\s+(?:cover|pay\s+for)\s+`,
-  String.raw`(?:${POLICY}|we)\s+(?:will\s+)?no\s+longer\s+(?:covers?|pays?\s+for)\s+`,
+  String.raw`${FROM_DAY},?\s+(?:${POLICY}\s+will|we\s+will)\s+(?:not|no\s+longer)\s+(?:cover|pay\s+for)\s+(?!${NO_COVER})`,
+  String.raw`(?:${POLICY}|we)\s+(?:will\s+)?no\s+longer\s+(?:covers?|pays?\s+for)\s+(?!${NO_COVER})`,
 ].map((x) => new RegExp(String.raw`^(?:${FROM_DAY},?\s+)?${x}`, "iu"));
 /** A later letter that may take an exclusion off, or an earlier letter back: it is quoted too, never read as an answer. */
 const SPEAKS_OF_EXCLUSION = /\bexclu(?:sions?|ded?|des)\b|\b(?:covered?|cover\s+you)\b[^.]{0,80}\bagain\b|\bnow\s+(?:covered?|covers|pay)\s+(?:for|you)\b|\b(?:in\s+error|by\s+mistake|disregard|ignore)\b/iu;
 
-/** What a letter says where it adds an exclusion: the whole letter, or where it is too long, that sentence. Every other word
- * of a letter quoted whole stays with it, so an offer or a way to end it is read as printed. Null for a paper that greets no
- * one: a wording lists exclusions too. Pure. */
-export function exclusionLetterOf(pages: { text: string }[]): { words: string[]; whole: boolean } | null {
+/** What a letter says where it adds an exclusion: the whole letter, or no words where it is too long to quote, since what is
+ * left out may be that it is an offer or was sent in error. Null for a paper that greets no one: a wording lists exclusions
+ * too. Pure. */
+export function exclusionLetterOf(pages: { text: string }[]): { words: string[] | null } | null {
   const all = letterSentences(pages.map((p) => p.text).join("\n\n")), adds = all.find((s) => ADDS.some((re) => re.test(s)));
   if (!adds || !all.some((s) => /^dear\b/iu.test(s))) return null;
   const body = letterBody(pages, 8);
-  return body?.includes(adds) ? { words: body, whole: true } : { words: [adds], whole: false };
+  return { words: body?.includes(adds) ? body : null };
 }
 
-type Letter = { day: number | null; pages: { text: string }[] };
-/** Every letter that adds an exclusion to one policy, newest first, and any later one that speaks of exclusions or takes a
- * letter back: which exclusion a later letter means is often not known, so its words are shown and none is dropped. Pure. */
-export function exclusionNotes(letters: readonly Letter[], quote: (day: number | null, words: string[]) => string): string[] {
+type Letter = { id: string; day: number | null; pages: { text: string }[] };
+const of = (day: number | null) => (day == null ? "" : ` of ${dayText(day)}`);
+const says = (d: Letter, words: string[]) => `The insurer’s letter${of(d.day)} says: “${words.join(" ")}”`;
+
+/** What one policy's letters (newest first) say of its terms: the change of terms still standing, every letter that adds an
+ * exclusion, and any later one that speaks of exclusions. Which exclusion a later letter means is often not known, so none
+ * is dropped, and a later letter that is not quoted is always named: a quote is never given as the last word. Pure. */
+export function policyLetterNotes(letters: readonly Letter[], start: number | null): string[] {
+  const quoted = new Map<string, string>();
+  const latest = letters.find((d) => speaksOfTerms(d)), said = latest ? termsLetterOf(latest.pages) : null;
+  if (said && (start == null || start < said.from)) quoted.set(latest!.id, says(latest!, said.words));
   const added = letters.map((d) => exclusionLetterOf(d.pages)), last = added.reduce((at, x, i) => (x ? i : at), -1);
-  return letters.slice(0, last + 1).flatMap((d, i) => {
-    const own = added[i];
-    if (own) return [`${quote(d.day, own.words)}${own.whole ? "" : " Read the whole letter for what is not covered."}`];
-    const body = letterBody(d.pages, 8), text = letterSentences(d.pages.map((p) => p.text).join("\n\n"));
-    if (!text.some((s) => SPEAKS_OF_EXCLUSION.test(s))) return [];
-    return [body?.length ? quote(d.day, body) : `A later letter${d.day == null ? "" : `, of ${dayText(d.day)},`} also speaks of this. Read it on the Documents page.`];
+  letters.slice(0, last + 1).forEach((d, i) => {
+    const text = letterSentences(d.pages.map((p) => p.text).join("\n\n")), body = added[i] ? added[i]!.words : letterBody(d.pages, 8);
+    if (added[i] && !body) quoted.set(d.id, `The insurer’s letter${of(d.day)} speaks of an exclusion on this policy. Read the whole letter on the Documents page.`);
+    else if (body?.length && (added[i] || text.some((s) => SPEAKS_OF_EXCLUSION.test(s)))) quoted.set(d.id, says(d, body));
   });
+  if (!quoted.size) return [];
+  const oldest = letters.reduce((at, d, i) => (quoted.has(d.id) ? i : at), -1), later = letters.slice(0, oldest).filter((d) => !quoted.has(d.id)), dated = later.find((d) => d.day != null);
+  const more = !later.length ? [] : [later.length === 1 ? `A later letter${dated ? `, of ${dayText(dated.day!)},` : ""} is also on file. Read it on the Documents page.`
+    : `${later.length} later letters are also on file${dated ? `, the last of ${dayText(dated.day!)}` : ""}. Read them on the Documents page.`];
+  return [...letters.flatMap((d) => quoted.get(d.id) ?? []), ...more];
 }
+const speaksOfTerms = (d: Letter) => d.pages.some((p) => p.text.split("\n").some((l) => ABOUT.test(l) && (TERM_LABEL.test(l.trim()) || !/^(?:dear\b|[^:]{2,40}:)/iu.test(l.trim()))));
 
 type Cover = { coverKey: string; policyNumber: string | null; riderOf?: string | null; notInForce?: string | null; startDate: string | null; source: { documentId: string } };
 /** What the latest letter about a policy's terms says, by cover key: once for each policy, on its first card. */
 export async function termsLetters(accountId: string, person: { id: string; name: string; covers: Cover[] }, insurerOf: ReadonlyMap<string, string | null>, shared: ReadonlySet<string>): Promise<Map<string, string>> {
   const out = new Map<string, string>(), covers = person.covers.filter((c) => !c.notInForce && !c.riderOf && (normalizedIdentifier(c.policyNumber) ?? "").length >= 5);
   if (!covers.length) return out;
-  const read = async (roles: string[], pattern: string) => (await noticesAbout(accountId, person.id, roles, pattern, 40))
+  // Every letter about the policy, whatever it says: a later one may matter in words no pattern knows.
+  const letters = (await noticesAbout(accountId, person.id, ["insurer_letter", "renewal_statement", "other"], null, 40))
     .filter((d) => letterIsFor(d.pages, person.name, shared.has(normalizedIdentifier(d.policy_number) ?? "")))
     .sort((a, b) => (b.day ?? Infinity) === (a.day ?? Infinity) ? 0 : (b.day ?? Infinity) - (a.day ?? Infinity));
-  const BACK = "in error|by mistake|disregard|ignore";
-  const [letters, excluding] = await Promise.all([
-    read(["insurer_letter", "renewal_statement", "other"], `excess|deductible|co-?pay|co-?insurance|sum[[:space:]]+(assured|insured)|limit|(cover(age)?|benefit)[[:space:]]+will|decided[[:space:]]+not|cancel|terminat|surrender|laps|ended|${BACK}`),
-    read(["insurer_letter", "other"], `exclu|(cover|covered|covers|pay)[[:space:]]+for|again|no[[:space:]]+longer|not[[:space:]]+(cover|pay)|${BACK}`)]);
-  const about = letters.filter((d) => d.pages.some((p) => p.text.split("\n").some((l) => ABOUT.test(l) && (TERM_LABEL.test(l.trim()) || !/^(?:dear\b|[^:]{2,40}:)/iu.test(l.trim())))));
   const done = new Set<string>();
   for (const c of covers) {
     const number = normalizedIdentifier(c.policyNumber)!, start = dayOf(c.startDate?.slice(0, 10));
     if (done.has(number)) continue;
     done.add(number);
-    const ofIt = (d: (typeof letters)[number]) => normalizedIdentifier(d.policy_number) === number && maybeSameInsurer(insurerOf.get(c.source.documentId), d.insurer);
-    const quote = (day: number | null, words: string[]) => `The insurer’s letter${day == null ? "" : ` of ${dayText(day)}`} says: “${words.join(" ")}”`, notes: string[] = [];
-    notes.push(...exclusionNotes(excluding.filter(ofIt), quote));
-    const latest = about.find(ofIt);
-    const said = latest ? termsLetterOf(latest.pages) : null;
-    if (said && (start == null || start < said.from) && !(exclusionLetterOf(latest!.pages))) notes.unshift(quote(latest!.day, said.words));
+    const notes = policyLetterNotes(letters.filter((d) => normalizedIdentifier(d.policy_number) === number && maybeSameInsurer(insurerOf.get(c.source.documentId), d.insurer)), start);
     if (notes.length) out.set(c.coverKey, notes.join("\n"));
   }
   return out;

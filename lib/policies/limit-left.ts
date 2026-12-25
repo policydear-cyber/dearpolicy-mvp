@@ -4,8 +4,7 @@
  * quoted whole on that policy's card; the limit stays as the schedule prints it and nothing is worked out.
  *
  * It holds for one policy year only: the letter must fall in the period its cover prints, a printed last day must not have
- * passed, and the latest letter that may be about a claim, a payment or a limit is the one read: any other later one may have
- * used some of it.
+ * passed, and it must be the latest letter about the policy: any later one may have used some of it.
  */
 import { PRINTED_DATE } from "@/lib/documents/letter-date";
 import { normalizedIdentifier } from "@/lib/policies/document-name";
@@ -41,7 +40,7 @@ type Cover = { coverKey: string; policyNumber: string | null; riderOf?: string |
 export async function limitLeftNotes(accountId: string, person: { id: string; name: string; covers: Cover[] }, insurerOf: ReadonlyMap<string, string | null>, shared: ReadonlySet<string>, today: number): Promise<Map<string, string>> {
   const out = new Map<string, string>(), covers = person.covers.filter((c) => !c.notInForce && !c.riderOf && (normalizedIdentifier(c.policyNumber) ?? "").length >= 5);
   if (!covers.length) return out;
-  const letters = (await noticesAbout(accountId, person.id, ["insurer_letter", "other", "claim_decision", "claim_receipt"], "limit|claim|paid|payment|settle|bill|hospital|in error|by mistake|disregard|ignore", 40))
+  const letters = (await noticesAbout(accountId, person.id, ["insurer_letter", "other", "renewal_statement", "claim_decision", "claim_receipt"], null, 40))
     // A letter with no printed day can't be placed in a policy year, and may be the latest: it stops an earlier one.
     .filter((d) => letterIsFor(d.pages, person.name, shared.has(normalizedIdentifier(d.policy_number) ?? ""))).sort((a, b) => (b.day ?? Infinity) === (a.day ?? Infinity) ? 0 : (b.day ?? Infinity) - (a.day ?? Infinity));
   for (const c of covers) {
