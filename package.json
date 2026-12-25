@@ -571,6 +571,7 @@
     "documents:form-field-values-test": "node --import tsx scripts/documents/form-field-values-test.ts",
     "documents:docx-table-cells-test": "node --import tsx scripts/documents/docx-table-cells-test.ts",
     "documents:docx-tracked-changes-test": "node --import tsx scripts/documents/docx-tracked-changes-test.ts",
+    "documents:other-kind-upload-test": "node --import tsx scripts/documents/other-kind-upload-test.ts",
     "documents:long-scan-pages-test": "node --import tsx scripts/documents/long-scan-pages-test.ts",
     "documents:label-spelling-check-test": "node --import tsx scripts/documents/label-spelling-check-test.ts",
     "documents:sentence-paragraph-check-test": "node --import tsx scripts/documents/sentence-paragraph-check-test.ts",
