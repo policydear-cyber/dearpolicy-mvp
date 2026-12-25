@@ -14,6 +14,14 @@ for (const l of ["Employer: Sarah Goh", "Employer\tSarah Goh", "Name of employer
   test(`someone else: ${l}`, () => assert.equal(is(page(l)), true));
 for (const [why, l] of [["no such line", ""], ["another employer", "Employer: Example Trading Pte Ltd"], ["in a sentence", "Please ask your employer or Sarah Goh for a copy."], ["only part of the name", "Employer: Sarah"], ["also an insured", "Employer: Sarah Goh\nInsured member: Sarah Goh"], ["the agent", "Agent: Sarah Goh"]] as const)
   test(`CONTROL as before: ${why}`, () => assert.equal(is(page(l)), false));
+// Critic on #1490: other layouts of the same thing.
+for (const l of ["Insured person: Rosalinda Cruz\tEmployer: Sarah Goh", "Insured person: Rosalinda Cruz   Employer: Sarah Goh", "Insured person: Rosalinda Cruz Employer: Sarah Goh", "Employer\nSarah Goh", "Insured's employer: Sarah Goh", "Helper's employer: Sarah Goh", "Employer / Policyholder: Sarah Goh", "Employer: Ms. Sarah Goh S1234567D", "Insured (Employer): Sarah Goh"])
+  test(`someone else, laid out: ${JSON.stringify(l)}`, () => assert.equal(is(page(l)), true));
+// ... and papers where the insured really is the uploader.
+for (const who of ["The policyholder", "Policy owner", "Same as policyholder", "As above", "Main Insured", "Sarha Gohh"]) test(`CONTROL the insured is printed as: ${who}`, () => assert.equal(is(`Policyholder: Sarah Goh\nInsured person: ${who}`, who), false));
+for (const text of ["Policyholder: Sarah Goh\nInsured person: Teo Siew Lan @ Sarah Goh", "Policyholder: Sarah Goh\nInsured person: Teo Siew Lan (also known as Sarah Goh)", "Policyholder: Sarah Goh (formerly Teo Siew Lan)\nInsured person: Teo Siew Lan", "Policyholder: Sarah Goh\nInsured person: Teo Siew Lan\nRelationship to policyholder: Self", "Policyholder: Sarah Goh\nInsured person: Teo Siew Lan\nRelationship\tSelf", "Policyholder and insured: Sarah Goh\nEmployer: Sarah Goh", "Policyholder / Insured person: Sarah Goh"])
+  test(`CONTROL one person, two names: ${JSON.stringify(text)}`, () => assert.equal(is(text, "Teo Siew Lan"), false));
+test("a relationship of another kind changes nothing", () => assert.equal(is("Policyholder: Sarah Goh\nInsured person: Teo Siew Lan\nRelationship to policyholder: Mother", "Teo Siew Lan"), true));
 test("CONTROL a name that shares a word may be the same person", () => { assert.equal(is(page("Policyholder: Sarah Goh"), "Sarah Lim"), false); assert.equal(is(page("Policyholder: Sarah Goh"), "Goh Mei Hua"), false); });
 test("CONTROL the name she goes by", () => assert.equal(is(page("Policyholder: Sarah Goh"), "Bee Hua Tan", { ...sarah, preferred_name: "Bee" }), false));
 test("CONTROL another script, a one-word name, nobody chosen", () => { assert.equal(is(page("Policyholder: Sarah Goh"), "\u5433\u7f8e\u534e"), false); assert.equal(is(page("Policyholder: Sarah Goh"), "Rosalinda"), false); assert.equal(insuredIsAnother(page("Employer: Sarah Goh"), "Rosalinda Cruz", undefined), false); });
