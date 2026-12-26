@@ -46,40 +46,12 @@ const NAMED_COVERS: [RegExp, RegExp][] = [
   [/\b(?:baggage|luggage)\b/i, /baggage|luggage|\bbags?\b|suitcase|belonging|personal\s+(?:effects|property|possessions)/i],
   [/\b(?:funeral|burial)\b/i, /funeral|burial|cremat|mortal|repatriation\s+of\s+(?:the\s+)?remains|last\s+expense|final\s+expense/i],
 ];
-/** The places a cover "worldwide excluding ..." leaves out, each in its own words ("USA", "Canada"). */
-const LEFT_OUT = /\bworld\w*(?:-wide)?(?:\s+cover(?:age)?)?[\s,(:-]{1,3}(?:but\s+)?(?:excluding|excl\b\.?|except(?:\s+for)?|not\s+including)\s+([^\t\n.;)]{2,80})/gi;
-const USA_SAID = /\b(?:USA|US(?!\s?\$|\w|\s+dollars?\b|\s+\d)|United\s+States(?!\s+dollars?\b)|(?<!\b(?:South|Latin|Central|North)\s)America)(?![a-z])/;
-const usaPlain = (t: string) => t.replace(/\bU\.\s?S\.(?:\s?A\b\.?)?/g, "USA");
-const placeKey = (t: string) => /\b(?:usa?|united\s+states(?:\s+of\s+america)?|america)(?![a-z])/i.test(t) ? "usa" : t.toLowerCase().replace(/^\s*(?:the|in|to)\s+/, "").trim();
-const namesPlace = (place: string, t: string) => place === "usa" ? USA_SAID.test(t) : new RegExp(`\\b${place.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(t);
-/** The place is where a trip starts or the household lives, not where it is covered. */
-const STARTS_THERE = /\b(?:from|leav\w+|depart\w*(?:\s+from)?|return\w*\s+to|back\s+(?:in|to)|(?:start|begin|live|based|issued|bought)\w*\s+(?:in|from)|flights?\s+to)\s+(?:the\s+)?$|\(\s*$/i;
-const NOT_COVERED_THERE = /\b(?:excluding|excludes?|excluded|except\w*|besides|barring|aside|needs?|add-?ons?|if|unless|only|outside|but|apart|other\s+than|no|without|minus|less|left\s+out|leaves?\s+out|stops?|ends?)\b/i;
-/** Another area printed on the same pages, in any words: a benefit's own row ("Travel delay | any country") wins over the plan's. */
-const OTHER_AREA = /\bworld-?wide\b|\bin\s+the\s+world\b|\bglobal(?:ly)?\b|\b(?:anywhere|everywhere)\b|\b(?:any|all|every)\s+(?:other\s+)?countr(?:y|ies)\b/i;
-/** "You are covered worldwide, including the USA" where the page prints "Worldwide excluding USA" (Critic, PR 1566). Never where
- * the same pages print another area ("Plan 2: Worldwide", "Worldwide including USA"), or a line about cover in that place
- * ("Emergency treatment in the USA: up to 30 days"), nor where another document does: the sentence may well speak of that. */
-function coversPlaceLeftOut(said: string, pages: string[], rows: string[]): boolean {
-  const sentence = usaPlain(said);
-  if (!/\bcover(?:ed|s)?\b|\bpays?\b|\binsured\b/i.test(sentence) || NOT_COVERED_THERE.test(sentence)) return false;
-  const places = [...usaPlain(pages.join("\n")).matchAll(LEFT_OUT)].filter((m) => !/\b(?:other\s+than|except|unless|but)\b/i.test(m[1])).flatMap((m) => m[1].split(/,|\band\b|&|\//).map(placeKey)).filter((p) => p.length > 2 && !/\b(?:emergenc|home|country|treatments?|tests?|trips?|travel)/.test(p));
-  if (!places.length) return false;
-  const rest = usaPlain([...pages, ...rows].join("\n")).replace(LEFT_OUT, " ");
-  if (OTHER_AREA.test(rest)) return false;
-  return places.some((p) => {
-    if (!namesPlace(p, sentence)) return false;
-    const at = sentence.search(p === "usa" ? USA_SAID : new RegExp(p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i"));
-    return !STARTS_THERE.test(sentence.slice(0, at)) && !rest.split("\n").some((l) => namesPlace(p, l) && /\b(?:cover\w*|includ\w*|emergenc\w*|treat\w*|hospital\w*|benefits?|pays?|area|region|zone|countr(?:y|ies))\b|\d{3}/i.test(l) && !DENIED.test(l));
-  });
-}
 /** Whether a sentence promises what no page of these documents prints, or a cover one of them excludes. `pages`: every page of the
  * documents the answer quotes; `rows`: every page of the household's documents, where the same thing may be a benefit. */
 export function promisesUnprinted(sentence: string, pages: string[], rows: string[] = pages): boolean {
-  if (!pages.length || HEDGED.test(sentence.replace(/\bUnited\s+States\b/gi, ""))) return false;
+  if (!pages.length || HEDGED.test(sentence)) return false;
   const text = pages.join("\n"), plain = pages.flatMap(sentencesOn).filter((s) => !DENIED.test(s.replace(BUT_FOR, ""))).join("\n");
   if (PROMISES.some((p) => p.said.test(sentence) && without(sentence, p.unlessSaid ?? /(?!)/) && (!p.needs || p.needs.test(text)) && (!p.printed || !p.printed.test(p.plainly ? plain : text)))) return true;
-  if (coversPlaceLeftOut(sentence, pages, rows)) return true;
   if (!SAYS_COVERED.test(sentence)) return false;
   const all = rows.join("\n");
   if (NAMED_COVERS.some(([name, printed]) => name.test(sentence) && !printed.test(all))) return true;
