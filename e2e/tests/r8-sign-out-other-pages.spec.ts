@@ -166,8 +166,9 @@ test("The household-deleted page: someone with another household goes on to it, 
   await told.getByRole("link", { name: "Open “The Rivera home”" }).click();
   await page.waitForURL((u) => u.pathname === "/");
   // The dev server runs the page's effect twice, so the first of two moves Home can be cut short by the second.
+  // Read from the page, not with toHaveURL(function): that waits for a navigation and fails at once when one is cut short.
   await page.goto("/household/deleted", { waitUntil: "commit" });
-  await expect(page).toHaveURL((u) => u.pathname === "/");
+  await expect.poll(() => new URL(page.url()).pathname, { timeout: 20_000 }).toBe("/");
 });
 
 test("The household-deleted page opened later says nothing until it knows, and never when it can't", async ({ page }) => {
