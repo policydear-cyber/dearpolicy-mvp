@@ -366,4 +366,10 @@ test("Invited, and left before choosing a password: finishing from the reminder 
   await page.locator("#up-password").fill("Orchard-Gate-7731");
   await page.getByRole("button", { name: "Save and continue" }).click();
   await page.waitForURL((u) => u.pathname + u.search === invite);
+  await page.getByRole("button", { name: "Join household" }).click();
+  await page.waitForURL((u) => u.pathname === "/");
+  // Back to the set-up page afterwards does not keep the used invitation again (Test engineer 1, PR 1608).
+  await page.goto(`/update-password?first=1&next=${encodeURIComponent(invite)}`);
+  await page.waitForLoadState("networkidle");
+  expect(await page.evaluate(() => localStorage.getItem("dearpolicy.invite"))).toBeNull();
 });

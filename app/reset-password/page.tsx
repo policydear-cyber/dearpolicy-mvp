@@ -1,6 +1,7 @@
 "use client";
 import { Suspense, useEffect, useState } from "react";
-import { rememberedInvite } from "@/components/device-memory";
+import { rememberInvite, rememberedInvite } from "@/components/device-memory";
+import { safeInviteNext } from "@/lib/auth/invite-return";
 import Link from "next/link";
 import { useTypedEarly } from "@/components/use-typed-early";
 import { useSearchParams } from "next/navigation";
@@ -29,7 +30,9 @@ export default function ResetPasswordPage() {
 }
 
 function ResetPasswordForm() {
-  const reason = useSearchParams().get("error");
+  const params = useSearchParams();
+  const reason = params.get("error");
+  const inviteNext = safeInviteNext(params.get("next"));
   // Only a name of ours: "constructor" or "__proto__" is on every object, and broke the page.
   const linkError = reason && Object.hasOwn(LINK_ERRORS, reason) ? LINK_ERRORS[reason] : null;
   const [email, setEmail] = useState("");
@@ -37,7 +40,7 @@ function ResetPasswordForm() {
   const [sent, setSent] = useState(false);
   // Came from an invitation: the way back is the sign-in page that goes on to it.
   const [backTo, setBackTo] = useState("/login");
-  useEffect(() => { const invited = rememberedInvite(); if (invited) setBackTo(`/login?next=${encodeURIComponent(invited)}`); }, []);
+  useEffect(() => { if (inviteNext) rememberInvite(inviteNext); const invited = rememberedInvite(); if (invited) setBackTo(`/login?next=${encodeURIComponent(invited)}`); }, [inviteNext]);
   const [busy, setBusy] = useState(false);
   const holdFocus = useFocusBack(busy);
   const [problem, setProblem] = useState<string | null>(null);
