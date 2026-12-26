@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
 import { printedAgeLimits } from "@/lib/policies/age-limit-rules";
-import { changeByLines, withChildBirthday } from "@/lib/policies/own-days";
+import { changeByLines, mayStayLonger, withChildBirthday } from "@/lib/policies/own-days";
 import { letterAsksOf } from "@/lib/policies/letter-asks";
 import { maturityNoticeOf } from "@/lib/policies/maturity-notice";
 import { dayOf, type PolicyDate } from "@/lib/policies/policy-dates";
@@ -50,6 +50,11 @@ async function main() {
     ["already ended", RULE, LEO, policy({ state: "ended" })],
   ] as const) await test(`CONTROL ${why}`, () => { const r = of(text, person, p); assert.deepEqual([r.endsOn, r.personEnd, r.pastBirthday], [p.endsOn, undefined, undefined]); });
 
+  await test("a paper that may let a child stay settles no birthday, whatever its words or page (Critic 2)", () => {
+    for (const s of ["Children in national service stay covered until 25.", "An incapacitated child stays covered after that age.", "This does not apply to a child who is still in school.", "The cover may be extended to age 25 on request.", "However, it goes on if you ask us.", "Your son or daughter in full-time study remains insured up to 25."]) assert.equal(mayStayLonger([`${RULE}\n${s}`]), true, s);
+    assert.equal(mayStayLonger([RULE, "Your daughter remains insured up to 25 while at university."]), true, "another page");
+    for (const s of ["Premium: S$540.00 a year", "Insured child: Leo Sorrel", "This policy renews each year on 1 May.", ""]) assert.equal(mayStayLonger([`${RULE}\n${s}`]), false, s);
+  });
   const CHANGE = "You can change this plan to a whole life plan without health questions until 28 February 2027.";
   await test("the last day to change a plan is quoted while it is ahead", () => {
     for (const s of [CHANGE, "You may convert this policy to any whole life plan we offer by 28/02/2027."]) assert.deepEqual(changeByLines([`Policy Schedule\n${s}\nPremium: S$540.00 a year`], TODAY), [s]);
@@ -65,6 +70,7 @@ async function main() {
     assert.deepEqual(letterAsksOf(pages(LETTER), TODAY), [{ sentence: "Please tell us which bank account to use by 15 January 2027.", byText: "15 January 2027" }]);
   });
   await test("CONTROL a payment that is not the maturity's, or an account to take a premium from", () => {
+    for (const t of ["Death benefit", "Survival benefit"]) assert.deepEqual(maturityNoticeOf(pages(`${LETTER}\n${t}\nWe will pay you S$100,000.`))?.payout, ["We will pay you S$42,380.00."], t);
     for (const s of ["We will pay you S$42,380.00 if you do not claim.", "We will pay you up to S$42,380.00.", "We will pay you S$200.00 for each night."]) assert.deepEqual(maturityNoticeOf(pages(LETTER.replace("We will pay you S$42,380.00.", s)))?.payout, [], s);
     for (const s of ["Your premium is due.\nPlease tell us which bank account to use by 15 January 2027.", "Please tell us which bank account to use for your GIRO by 15 January 2027.", "Please tell your employer which bank account to use by 15 January 2027.", "Please tell us which bank account to use by 15 January 2026."])
       assert.deepEqual(letterAsksOf(pages(s), TODAY), [], s);
@@ -91,11 +97,16 @@ async function main() {
       };
       await paper([nadia, leo], "Larch Family Plan", "LH-33018", `Policy Schedule\nLarch Health\nLarch Family Plan\nPolicy Number: LH-33018\nInsured person: Nadia Sorrel\nInsured person: Leo Sorrel\n${RULE}`);
       await paper([nadia], "Larch Ten Year Term", "LT-60925", `Policy Schedule\nLarch Health\nLarch Ten Year Term\nPolicy Number: LT-60925\nInsured person: Nadia Sorrel\n${change}`);
+      await paper([leo], "Larch Student Plan", "LS-10077", `Policy Schedule\nLarch Health\nLarch Student Plan\nPolicy Number: LS-10077\nPolicyholder: Leo Sorrel\n${RULE}`);
+      await query("UPDATE policies SET extracted_json=jsonb_build_object('policyholder','LEO SORREL') WHERE account_id=$1 AND policy_number='LS-10077'", [id]);
+      await paper([nadia, leo], "Larch Care Plan", "LC-20088", `Policy Schedule\nLarch Health\nLarch Care Plan\nPolicy Number: LC-20088\nInsured person: Leo Sorrel\n${RULE}`);
+      await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) SELECT account_id,id,2,'A daughter or son at university remains insured up to 25.' FROM policies WHERE account_id=$1 AND policy_number='LC-20088'", [id]);
       type P = { name: string; endsOn: string | null; personEnd?: { byAge?: { age: number } }; changeBy?: string };
       const read = async (get: typeof dates, path: string, who: string): Promise<P[]> => { const r = await get(new NextRequest(`http://localhost/api/policies/${path}?member=${who}`)); assert.equal(r.status, 200); return (await r.json()).policies; };
       for (const [name, get, path] of [["Home", dates, "dates"], ["Life stages", stages, "life-stages"]] as const) await test(`${name}: the child's own last day, the parent's policy day, and the change by its day`, async () => {
         const his = (await read(get, path, leo)).find((p) => p.name === "Larch Family Plan")!, hers = await read(get, path, nadia);
         assert.deepEqual([his.endsOn, his.personEnd?.byAge?.age], [day(50), 21]);
+        for (const n of ["Larch Student Plan", "Larch Care Plan"]) assert.deepEqual((await read(get, path, leo)).filter((p) => p.name === n).map((p) => [p.endsOn, p.personEnd]), [[day(120), undefined]], n);
         assert.deepEqual(hers.filter((p) => p.name === "Larch Family Plan").map((p) => [p.endsOn, p.personEnd]), [[day(120), undefined]]);
         assert.equal(hers.find((p) => p.name === "Larch Ten Year Term")?.changeBy, change); assert.equal(his.changeBy, undefined);
       });

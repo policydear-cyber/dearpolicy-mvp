@@ -2,7 +2,7 @@ import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { PRINTED_DATE } from "@/lib/documents/letter-date";
 import { loadAgeLimits } from "@/lib/policies/age-limit";
-import { CHILD_RELATION, ageLimitFor, plain, sentencesOf, type AgeLimit } from "@/lib/policies/age-limit-rules";
+import { CHILD_RELATION, ON_THE_BIRTHDAY as ENDS_ON_BIRTHDAY, ageLimitFor, plain, sentencesOf, type AgeLimit } from "@/lib/policies/age-limit-rules";
 import { applyPersonEnds } from "@/lib/policies/person-end-dates";
 import { dayOf, dayText, type PolicyDate } from "@/lib/policies/policy-dates";
 
@@ -24,11 +24,23 @@ function birthday(born: string, age: number): number | null {
   return m ? Date.UTC(Number(m[1]) + age, Number(m[2]) - 1, Number(m[3])) / 86_400_000 : null;
 }
 
+/** Another line about children or their age that may let one stay: "Children in national service stay covered until 25.", "However, it goes
+ * on if you ask us.", "The cover may be extended". Then the birthday alone settles nothing and no date is moved (Critic 2). */
+const ABOUT_CHILD = /\b(?:child(?:ren)?|dependants?|dependents?|sons?|daughters?|birthday|students?|school|university|college|national\s+service|unmarried)\b/i;
+const STAYS = /\b(?:stays?|remains?|continues?|continued|keeps?|extend\w*|extension|still|goes\s+on|does\s+not\s+apply|unless|except\w*|full[\s-]?time|(?:covered|insured|eligible)\s+(?:to|until|till|up\s+to|if|while)|up\s+to\s+(?:age\s+)?\d)\b/i;
+export function mayStayLonger(pages: readonly string[]): boolean {
+  return pages.some((text) => { const all = sentencesOf(text); return all.some((s, i) => {
+    if (ENDS_ON_BIRTHDAY.test(s)) return /^(?:however|but|unless|except\w*|otherwise|provided|if|this\s+(?:does|rule|limit|age))\b|\bextended\b/i.test(all[i + 1] ?? "");
+    return ABOUT_CHILD.test(s) && STAYS.test(s);
+  }); });
+}
+
 /** Ends a child's cover on the birthday their policy names. `limits` by document id (age-limit.ts). Pure. */
-export function withChildBirthday(policies: PolicyDate[], limits: ReadonlyMap<string, readonly AgeLimit[]>, person: OwnDaysPerson, today: number): PolicyDate[] {
+export function withChildBirthday(policies: PolicyDate[], limits: ReadonlyMap<string, readonly AgeLimit[]>, person: OwnDaysPerson, today: number,
+  /** Documents that may let a child stay longer, or whose policyholder is this person: a rule for that holder's children is not theirs. */ unsettled: ReadonlySet<string> = new Set()): PolicyDate[] {
   if (!person.dateOfBirth || !CHILD_RELATION.test((person.relationship ?? "").trim())) return policies;
   return policies.map((p) => {
-    if (p.shortTerm || p.severalPolicies || p.personEnd || p.lapsed || !(p.state === "until" || p.state === "ends_soon" || p.state === "renewed")) return p;
+    if (p.shortTerm || p.severalPolicies || p.personEnd || p.lapsed || p.documentIds.some((id) => unsettled.has(id)) || !(p.state === "until" || p.state === "ends_soon" || p.state === "renewed")) return p;
     const said = new Map(p.documentIds.flatMap((id) => limits.get(id) ?? []).map((l) => [plain(l.sentence), l]));
     // Two different rules for a child on the policy's papers: which one holds is not known.
     const limit = ageLimitFor([...said.values()], { relationship: person.relationship, age: 0 });
@@ -65,11 +77,16 @@ export async function withOwnDays(accountId: string, policies: PolicyDate[], per
   const ids = [...new Set(current.flatMap((p) => p.documentIds))];
   if (!ids.length) return policies;
   const child = !!person.dateOfBirth && CHILD_RELATION.test((person.relationship ?? "").trim());
-  const [limits, pages] = await Promise.all([child ? loadAgeLimits(accountId, ids) : new Map<string, AgeLimit[]>(),
+  const [limits, pages, papers] = await Promise.all([child ? loadAgeLimits(accountId, ids) : new Map<string, AgeLimit[]>(),
     query<{ id: string; text: string }>(`SELECT pg.policy_id::text AS id,pg.text FROM policy_pages pg JOIN policies d ON d.id=pg.policy_id AND d.account_id=pg.account_id
       WHERE pg.account_id=$1 AND pg.policy_id=ANY($2::uuid[]) AND ${activePredicate("d")} AND d.document_role IN ('personal_schedule','schedule','certificate')
-        AND pg.text ~* 'you[[:space:]]+(can|may|have)[^.]*(change|convert|switch)' ORDER BY pg.policy_id,pg.page_number`, [accountId, ids])]);
-  return withChildBirthday(policies, limits, person, today).map((p) => {
+        AND pg.text ~* 'you[[:space:]]+(can|may|have)[^.]*(change|convert|switch)' ORDER BY pg.policy_id,pg.page_number`, [accountId, ids]),
+    child ? query<{ id: string; own: boolean; text: string | null }>(`SELECT d.id::text AS id,EXISTS(SELECT 1 FROM family_members m WHERE m.id=$3 AND m.account_id=d.account_id AND ${activePredicate("m")}
+          AND lower(btrim(d.extracted_json->>'policyholder')) IN (lower(btrim(m.display_name)),lower(btrim(m.preferred_name)))) AS own,
+        (SELECT string_agg(pg.text,E'\\n' ORDER BY pg.page_number) FROM policy_pages pg WHERE pg.policy_id=d.id AND pg.account_id=d.account_id AND pg.text ~* '(child|dependant|dependent|daughter|son|birthday|student|school|university|college|national[[:space:]]+service|unmarried)') AS text
+      FROM policies d WHERE d.account_id=$1 AND d.id=ANY($2::uuid[]) AND ${activePredicate("d")}`, [accountId, ids, person.id]) : { rows: [] }]);
+  const unsettled = new Set(papers.rows.filter((r) => r.own || mayStayLonger([r.text ?? ""])).map((r) => r.id));
+  return withChildBirthday(policies, limits, person, today, unsettled).map((p) => {
     if (!current.some((c) => c.key === p.key)) return p;
     const lines = [...new Map(p.documentIds.flatMap((id) => changeByLines(pages.rows.filter((r) => r.id === id).map((r) => r.text), today)).map((s) => [plain(s), s])).values()];
     return lines.length === 1 ? { ...p, changeBy: lines[0] } : p;

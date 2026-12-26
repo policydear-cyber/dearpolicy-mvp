@@ -9,7 +9,7 @@ export type AgeLimit = { sentence: string; age: number; child: boolean; /** It e
 /** Somewhere on the paper a child who studies or serves may stay longer: then the birthday alone settles nothing. */
 const STUDIES = /\b(?:full[\s-]?time|students?|stud(?:y|ies|ying)|education|university|college|national\s+service|disab(?:led|ility)\s+child)\b/i;
 /** "ends on the child's 21st birthday.": the whole of the sentence from its verb on. */
-const ON_THE_BIRTHDAY = /\b(?:(?:ends?|ceases?|stops?|terminates?|expires?)\s+on|covered\s+(?:only\s+)?(?:until|till|up\s+to))\s+(?:the|their|his|her|its|your)\s+(?:child(?:ren)?['\u2019]?s?['\u2019]?\s+)?\d{2}(?:st|nd|rd|th)\s+birthday\s*\.$/i;
+export const ON_THE_BIRTHDAY = /\b(?:(?:ends?|ceases?|stops?|terminates?|expires?)\s+on|covered\s+(?:only\s+)?(?:until|till|up\s+to))\s+(?:the|their|his|her|its|your)\s+(?:child(?:ren)?['\u2019]?s?['\u2019]?\s+)?\d{2}(?:st|nd|rd|th)\s+birthday\s*\.$/i;
 
 const AGE = String.raw`(?:\bage[sd]?\s+(?:of\s+)?(\d{2,3})\b(?!\s*(?:-|–|to\s+\d))|\b(\d{2,3})(?:st|nd|rd|th)\s+birthday\b)`;
 const CHILD_WORD = String.raw`(?:(?:an?|each|any|every|your|the)\s+)?(?:(?:insured|covered|eligible|unmarried|dependent|dependant)\s+){0,2}(?:child(?:ren)?|dependants?|dependents?)`;
