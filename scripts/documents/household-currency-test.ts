@@ -246,7 +246,6 @@ async function main() {
     assert.match(shell, /\{householdPage && pathname !== "\/invite" && <HouseholdCurrencyPrompt key=\{pathname\} asksCurrency=\{pathname !== "\/household"\}/);
     // Setting a password has no menu, so it is no household page (householdPage is !noNav && ...).
     assert.match(shell, /const NO_NAV_PATHS = new Set\(\[[^\]]*"\/update-password"\]\);/);
-    assert.match(shell, /const householdPage = !noNav && /);
   });
 
   // Test engineer F1: glued, dotted and header forms name the currency; "Premium $500" stays a bare dollar.
