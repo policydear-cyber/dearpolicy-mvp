@@ -7,7 +7,7 @@
  * bare "$" stays unresolved. A condition is kept only when its words are printed in this document. Everything dropped
  * is listed with the reason, so a reading can be audited. */
 import { inThousands } from "@/lib/benefit-table/in-thousands";
-import { setsDeathBenefit, setsSumInsured, type NewSum } from "@/lib/benefit-table/sum-amendment";
+import { setsDeathBenefit, wholeSumChange, type NewSum, type WholeSum } from "@/lib/benefit-table/sum-amendment";
 import { normalizePersonName } from "@/lib/insurance";
 import { DOT_MARKET, SCALE_WORD, printedNumber as scaledFigure, scaleOf } from "@/lib/format/printed-number";
 import { categoryOfBenefit } from "@/lib/coverage/table-figures";
@@ -356,7 +356,7 @@ export type CheckedReading = { documentId: string; document: string; pageCurrenc
   /** What the document's own pages say the plan is, when they say savings or investment (lib/coverage/plan-type.ts). */
   planType?: PlanType | null;
   /** The document is an amendment that sets the policy's sum insured to a new figure (lib/benefit-table/sum-amendment.ts). */
-  setsSum?: boolean;
+  setsSum?: WholeSum;
   /** The document is an amendment that sets only the death benefit to this figure. */
   setsDeath?: NewSum;
   /** The document's own field lines that say what kind of plan or insured it is ("Coverage type: Family", "Plan: Elite
@@ -2100,7 +2100,8 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
   out.planType = planTypeOfPages(doc.pages);
   // An endorsement that sets the sum insured to a new figure (lib/benefit-table/sum-amendment.ts): its cover replaces the
   // same policy's earlier schedule on Coverage (assemble.ts coversOf; round 43 #1).
-  if (setsSumInsured(doc.pages)) out.setsSum = true;
+  const whole = wholeSumChange(doc.pages);
+  if (whole) out.setsSum = whole;
   else { const death = setsDeathBenefit(doc.pages); if (death != null) out.setsDeath = death; }
   out.tierLines = tierLinesOf(doc.pages);
   const household = asHousehold(doc);
