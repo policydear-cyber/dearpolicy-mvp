@@ -61,3 +61,35 @@ test("A document is uploaded to the household shown, and one refused is never se
   expect(sent).toEqual(["POST /api/policies/upload/start?household=h1"]);
   await expect(page.getByTestId("upload-drop")).toContainText("travel-schedule.pdf");
 });
+
+for (const changed of [false, true]) {
+  test(`Add pressed again after its answer was lost, with another household open by then: nobody is said to be added${changed ? ", nor added there" : ""}`, async ({ page }) => {
+    await mock(page);
+    const adds: string[] = [];
+    await page.route(/\/api\/family(\?.*)?$/, (route) => {
+      const url = new URL(route.request().url());
+      if (route.request().method() === "POST") {
+        adds.push(url.search);
+        return adds.length === 1 ? route.abort() : route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ member: { ...ALEX, id: "p9" } }) });
+      }
+      // The other household, opened in another tab after the first press, has a person of the same name and date.
+      const sam = { ...ALEX, id: "p7", display_name: "Sam Rivera", relationship: "child", date_of_birth: "2014-06-01", preferred_name: "Sam" };
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(adds.length ? { family: [sam], profile: { sexField: true }, householdId: "h2" } : { family: [ALEX], profile: { sexField: true }, householdId: "h1" }) });
+    });
+    await page.goto("/family");
+    await page.locator("#fm-new-name").fill("Sam Rivera");
+    await page.locator("#fm-new-relationship").selectOption("child");
+    await page.locator("#fm-new-dob").fill("2014-06-01");
+    await page.locator("#fm-new-sex").selectOption("unspecified");
+    await page.locator("#fm-new-preferred").fill("Sam");
+    const add = page.getByRole("button", { name: "Add person" });
+    await add.click();
+    await expect.poll(() => adds.length).toBe(1);
+    await expect(add).toBeEnabled();
+    if (changed) await page.locator("#fm-new-name").fill("Sam A Rivera");
+    await add.click();
+    await expect(page.getByText(REFUSED)).toBeVisible();
+    expect(adds).toEqual(["?household=h1"]);
+    await expect(page.locator("#fm-new-name")).toHaveValue(changed ? "Sam A Rivera" : "Sam Rivera");
+  });
+}

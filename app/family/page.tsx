@@ -13,6 +13,7 @@ import { HouseholdAccess, LEFT_HOUSEHOLD } from "@/components/household-access";
 import { OwnerOnlyNote, useCanManageHousehold } from "@/components/household-role";
 import { profileGaps, PROFILE_GAP_FIELD } from "@/lib/household/member-profile";
 import { forHousehold } from "@/components/for-household";
+import { ANOTHER_HOUSEHOLD_MESSAGE } from "@/lib/household/another-household-message";
 import { NO_CONNECTION_MESSAGE, send } from "@/components/customer-fetch";
 import { useSending } from "@/components/use-sending";
 
@@ -183,11 +184,14 @@ export default function FamilyPage() {
     // The last Add got no answer. It may still have reached the server (only the answer was lost), and sending it again
     // would add the same person twice, with documents then linked to one or the other. So the list is read first: if
     // the person is there, they were added; if the list cannot be read either, nothing is sent (Test engineer, PR 1409).
-    const before = unanswered.current;
+    const before = unanswered.current, shown = household.current;
     if (before) {
       const list = await send("/api/family");
       const data = await list.json().catch(() => ({}));
       if (!list.ok || !Array.isArray(data.family)) return setStatus(customerMessage(data.error, NO_CONNECTION_MESSAGE));
+      // The list is of the household open now. If that is another one, it says nothing about the last press (the same
+      // person can be in both), and what is typed now belongs to the household on screen, not to that one.
+      if (shown && data.householdId && data.householdId !== shown) return setStatus(ANOTHER_HOUSEHOLD_MESSAGE);
       const arrived = (data.family as Member[]).find((m) => !before.ids.includes(m.id) && m.display_name === before.name && (m.date_of_birth ?? "").slice(0, 10) === before.dob);
       if (arrived) {
         // That person was added. If the form still holds them, this press is done. If the form now holds someone else
@@ -198,7 +202,7 @@ export default function FamilyPage() {
         await refresh().catch(() => {});
       }
     }
-    const response = await send(forHousehold("/api/family", household.current), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ displayName: name, relationship, dateOfBirth: dob, preferredName: preferred.trim(), ...(sexField ? { sex } : {}) }) });
+    const response = await send(forHousehold("/api/family", shown), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ displayName: name, relationship, dateOfBirth: dob, preferredName: preferred.trim(), ...(sexField ? { sex } : {}) }) });
     const payload = await response.json().catch(() => ({}));
     unanswered.current = payload.noConnection === true ? { name: name.trim(), dob, ids: family.map((m) => m.id) } : null;
     if (!response.ok) return setStatus(customerMessage(payload.error, "This family member couldn't be added. Try again in a moment."));
