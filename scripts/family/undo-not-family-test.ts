@@ -29,7 +29,7 @@ ok("Documents: the line with Undo for the owner only; Undo takes the answer back
   assert.match(line, /putBackName\(policy\.id, name\)/);
   const put = page.slice(page.indexOf("async function putBackName"), page.indexOf("async function undoMarkNotFamily"));
   assert.match(put, /postNotFamily\(policyId, detectedName, false\)/);
-  assert.match(put, /await refresh\(\)/);
+  assert.match(put, /await refreshAfterChange\(\)/);
 });
 ok("Coverage: a family name marked not in the family is sent to its document, not asked to be added again", () => {
   const card = readFileSync("components/benefit-table-coverage.tsx", "utf8");

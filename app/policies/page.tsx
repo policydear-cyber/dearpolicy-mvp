@@ -28,7 +28,7 @@ import { UpgradeLink, UpgradePrompt, usePlanStatus } from "@/components/plan-sta
 import { POLL_LIMIT_MS, pollDelay } from "@/lib/documents/poll-schedule";
 import { leftTheFold, splitAfter } from "@/lib/policies/held-rows";
 import { canFold } from "@/lib/policies/fold-documents";
-import { CONFIRM_READ_AGAIN, LONG_WAIT_MINUTES, documentReadLabel, isReadingFinishedLine, mayHaveArrived, CHANGE_NOT_CONFIRMED, isReadingNotice, pressReadAgain, readingFinishedSummary, readingNotice, readingWaitCopy } from "@/lib/documents/upload-problems";
+import { CONFIRM_READ_AGAIN, LONG_WAIT_MINUTES, documentReadLabel, isReadingFinishedLine, mayHaveArrived, CHANGE_NOT_CONFIRMED, CHANGE_NOT_SENT, isReadingNotice, pressReadAgain, readingFinishedSummary, readingNotice, readingWaitCopy } from "@/lib/documents/upload-problems";
 import type { ReadingDocument } from "@/components/reading-status";
 import { coverSheet, documentFoundLabels, documentTableKinds, OTHER_LABEL, type KindRow } from "@/components/cover-kinds";
 import { NOT_FAMILY_KEY } from "@/components/device-memory";
@@ -290,7 +290,7 @@ export default function PoliciesPage() {
     setNotFamily(next);
     try { localStorage.setItem(NOT_FAMILY_KEY, JSON.stringify(next)); } catch { /* storage unavailable */ }
   }
-  /** True after a change whose answer never came and whose list could not be read again either: what is on screen may be
+  /** Set after a change whose answer never came, or that was saved, and whose list could not be read again: what is on screen may be
    * older than what is saved. Holds how many times the list had been asked for by then (0: sure): only a list asked for
    * later settles it, never a check on a document being read that was already on its way. */
   const unsure = useRef(0);
@@ -299,16 +299,25 @@ export default function PoliciesPage() {
    * before anything else can be pressed: "who it covers" is saved as a whole list, and the next tap on an old one took
    * off a person the server had just added (Test engineer 1, PR 1610). */
   async function change(url: string, init: RequestInit): Promise<{ response: Response; payload: Record<string, unknown> & { error?: string } }> {
-    if (unsure.current) await readAfterLostAnswer();
+    if (unsure.current) await readAfterLostAnswer(CHANGE_NOT_SENT);
     const response = await send(url, { ...init, timeoutMs: FINISH_LIMIT_MS });
     const payload = await response.json().catch(() => ({}));
-    if (payload.noConnection) await readAfterLostAnswer();
+    // A gateway that gave up says nothing about what the server did.
+    if (payload.noConnection || (response.status >= 500 && !payload.error)) await readAfterLostAnswer(CHANGE_NOT_CONFIRMED);
+    // An error of ours can come after part of the work is done: what it says is shown, over the list as it is now.
+    if (response.status >= 500) await refreshAfterChange(true);
     return { response, payload };
   }
-  async function readAfterLostAnswer(): Promise<never> {
+  async function readAfterLostAnswer(once: string): Promise<never> {
     unsure.current = Math.max(1, listsAsked.current);
     await refresh(true);
-    throw new Error(unsure.current ? NO_CONNECTION_MESSAGE : CHANGE_NOT_CONFIRMED);
+    throw new Error(unsure.current ? NO_CONNECTION_MESSAGE : once);
+  }
+  /** After a change was answered. When the list can't be read, the one on screen is from before the change, and the next
+   * tap on it would take the change back: it is read again before that tap counts (Test engineer 1, PR 1610). */
+  async function refreshAfterChange(polling = false): Promise<void> {
+    const asked = Math.max(1, listsAsked.current);
+    if (!(await refresh(polling)) && listShown.current <= asked) unsure.current = Math.max(unsure.current, asked);
   }
   async function postNotFamily(policyId: string, detectedName: string, notFamily: boolean) {
     const { response, payload } = await change("/api/policies/link-person", {
@@ -334,7 +343,7 @@ export default function PoliciesPage() {
       }
       setUndoNotFamily({ policyId, detectedName, notice });
       setLibraryNotice(notice);
-      if (result.remembered) await refresh();
+      if (result.remembered) await refreshAfterChange();
       return true;
     } catch (error) {
       setLibraryNotice(customerError(error, "Could not save that answer. Please try again in a moment."));
@@ -349,7 +358,7 @@ export default function PoliciesPage() {
       saveNotFamily(notFamily.filter((k) => k !== `${policyId}:${detectedName}`));
       if (undoNotFamily?.policyId === policyId && undoNotFamily.detectedName === detectedName) setUndoNotFamily(null);
       setLibraryNotice(`Undone: ${detectedName} is no longer marked as not in your family on this document.`);
-      await refresh();
+      await refreshAfterChange();
     } catch (error) {
       setLibraryNotice(customerError(error, "Could not undo that. Please try again in a moment."));
     }
@@ -363,7 +372,7 @@ export default function PoliciesPage() {
       saveNotFamily(notFamily.filter((k) => k !== `${policyId}:${detectedName}`));
       setUndoNotFamily(null);
       setLibraryNotice("");
-      await refresh();
+      await refreshAfterChange();
     } catch (error) {
       setLibraryNotice(customerError(error, "Could not undo that. Please try again in a moment."));
     }
@@ -623,7 +632,7 @@ export default function PoliciesPage() {
       if (!response.ok) throw new Error(payload.error || "Could not start reading it again.");
       setStatus(""); setStatusIsError(false);
       setLibraryNotice(readingNotice(label, "again"));
-      await refresh();
+      await refreshAfterChange();
     } catch (err) {
       setLibraryNotice(customerError(err, "Could not start reading it again. Please try later."));
     } finally {
@@ -648,7 +657,7 @@ export default function PoliciesPage() {
     setStatus(""); setStatusIsError(false);
     setLibraryNotice(readingNotice(label, "with the password you entered"));
     setPasswordFor(null);
-    await refresh();
+    await refreshAfterChange();
   }
 
   // Who a document covers: one or several people (a group booklet names
@@ -666,7 +675,7 @@ export default function PoliciesPage() {
       return m ? `${m.display_name}${a.planTier ? ` (${a.planTier})` : ""}` : null;
     }).filter(Boolean);
     setLibraryNotice(coverageSavedNotice(label, names as string[], policy));
-    await refresh();
+    await refreshAfterChange();
   }
 
   async function linkPerson(policyId: string, detectedName: string, familyMemberId: string): Promise<boolean> {
@@ -679,7 +688,7 @@ export default function PoliciesPage() {
       if (!response.ok) throw new Error(payload.error || "Could not link person");
       const who = family.find((m) => m.id === familyMemberId)?.display_name;
       setLibraryNotice(who ? `Saved: ${detectedName} is ${who}. This document is now used for ${who} on every page.` : `Linked ${detectedName} to the selected family profile.`);
-      await refresh();
+      await refreshAfterChange();
       return true;
     } catch (error) {
       setLibraryNotice(customerError(error, "Could not link that person. Please try again in a moment."));
@@ -715,7 +724,7 @@ export default function PoliciesPage() {
       setEarlier((list) => list.filter((e) => e.id !== policy.id));
       setComing((list) => list.filter((e) => e.id !== policy.id));
       setLibraryNotice(done);
-      await refresh();
+      await refreshAfterChange();
       if (plan.status?.upgrade) plan.refresh();
     } catch (error) {
       setLibraryNotice(customerError(error, "Could not delete that document. Please try again in a moment."));
