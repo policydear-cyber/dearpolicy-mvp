@@ -32,7 +32,7 @@ export function startsLater(conditions: readonly (string | null | undefined)[]):
   return [...new Set(said)];
 }
 
-type TableRow = { benefit: string; conditions: string[]; besideAmount?: string; youPay?: true; eachPerson?: true; personId?: string; figure: { kind: string; amount?: number }; source: { documentId: string; page: number; excerpt: string } };
+type TableRow = { benefit: string; conditions: string[]; besideAmount?: string; youPay?: true; eachPerson?: true; thing?: string; personId?: string; figure: { kind: string; amount?: number }; source: { documentId: string; page: number; excerpt: string } };
 type StoredRow = { documentId: string; benefit: string; amount: number | null; page: number | null; quote: string | null };
 const nameOf = (x: string) => x.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 /** The checked benefit table's rows of this very row: the same document, page, name and, where both have one, amount, read from the
@@ -51,7 +51,7 @@ export function tableConditions(row: StoredRow, rows: readonly TableRow[]): stri
   return new Set(same.map((r) => JSON.stringify(startsLater(r.conditions).sort()))).size === 1 ? same[0].conditions : [];
 }
 /** The people the benefit table gives this very row's amount to by the line's own words: "up to S$150,000 a year for each insured person". */
-export const eachPersons = (row: StoredRow, rows: readonly TableRow[]): Set<string> => new Set(row.amount == null ? [] : sameRows(row, rows).flatMap((r) => (r.eachPerson && r.personId && r.figure.amount != null ? [r.personId] : [])));
+export const eachPersons = (row: StoredRow, rows: readonly TableRow[]): Set<string> => new Set(row.amount == null ? [] : sameRows(row, rows).flatMap((r) => ((r.eachPerson || r.thing) && r.personId && r.figure.amount != null ? [r.personId] : [])));
 /** The amounts it gives people from this row's own line, where the line prints each person's. */
 export const personsAmounts = (row: StoredRow, rows: readonly TableRow[]): number[] => [...new Set(sameRows({ ...row, amount: null }, rows).flatMap((r) => (r.eachPerson && r.personId && r.figure.amount != null ? [r.figure.amount] : [])))];
 /** The words this row's own line prints beside its amount, as Coverage shows them ("S$200 per day, double in ICU", "up to S$2,000 a year
