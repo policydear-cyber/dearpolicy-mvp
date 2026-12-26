@@ -597,7 +597,10 @@ const LABELLED_PERSON_BARE = /(?<!\p{L})(?:[Ee]mployee|EMPLOYEE|[Mm]ember|MEMBER
  * line. As above, only when the name is one of the document's own insured people. Never a beneficiary, a payer or an adviser. */
 const LABELLED_HOLDER = new RegExp(String.raw`(?:^|\t|[ ]{2,})[ \t]*(?:(?:the|your)\s+)?(?:(?:main|named|principal|permitted|additional|other|insured|authori[sz]ed)\s+drivers?|drivers?|(?:(?:lead|named|insured|main|other)\s+)?travell?ers?`
   + String.raw`|who(?:['’]s|\s+is)\s+(?:covered|insured)|(?:persons?|people)\s+(?:covered|insured)|policy[ -]?(?:holder|owner)s?(?:['’]s)?|certificate\s+holder|card\s?holder|insured\s+(?:part(?:y|ies)|student)|insured\(s\)|insureds?|(?:li(?:fe|ves)\s+)?assured|li(?:fe|ves)\s+covered`
-  + String.raw`|subscriber|enrollee|annuitant|student|proposer|issued\s+to|(?:(?:foreign\s+)?domestic\s+)?(?:worker|helper)|your\s+details)(?:\s+name)?(?:\s+\d)?[ \t]*(?:[:\t][ \t]*\n?|\n|[ ])[ \t]*(?:\d{1,2}[.)][ \t]*)?(?=\p{Lu})([^\t\n]{2,80})`, "gimu");
+  + String.raw`|subscriber|enrollee|annuitant|student|proposer|issued\s+to)(?:\s+name)?(?:\s+\d)?[ \t]*(?:[:\t][ \t]*\n?|\n|[ ])[ \t]*(?:\d{1,2}[.)][ \t]*)?(?=\p{Lu})([^\t\n]{2,80})`, "gimu");
+/** "Worker: Siti Aminah", "Your details: Oriel Tamsin": work permits, payslips, bonds, complaints and address changes print these
+ * too, so they count only where the heading is about insurance and the page prints when the cover starts and ends. */
+const LABELLED_ON_COVER = /(?:^|\t|[ ]{2,})[ \t]*(?:(?:(?:foreign[ ]+)?domestic[ ]+)?(?:worker|helper)|your[ ]+details)(?:[ ]+name)?[ \t]*(?:[:\t][ \t]*\n?|\n)[ \t]*(?=\p{Lu})([^\t\n]{2,80})/gimu;
 /** "Name: Tobias Quill" alone names someone only with a colon, or as a form's own column. */
 const LABELLED_NAME = /(?:^|\t|[ ]{2,})[ \t]*(?:full[ ]+)?name[ \t]*[:\t][ \t]*(?=\p{Lu})([^\t\n]{2,80})/gimu;
 /** Whose "Name:" it is when a block's own heading says so ("Emergency contact" / "Name: Tobias Quill"): nobody the policy covers. */
@@ -623,24 +626,43 @@ const OTHER_PAPER = /\b(?:invoice|bill|receipt|booking|itinerary|e-?ticket|reser
 const ANSWERS_THEM = /\b(?:approved|declined|rejected|received|assessed|settled|paid|reviewed|accept)\s+(?:your|the|this)\s+(?:claim|application|proposal)\b|\bthank\s+you\s+for\s+your\s+(?:enquiry|application|claim)\b/i;
 const anyPaperLabels = (text: string) => (INSURANCE_SAID.test(text) || HEALTH_PLAN.test(text) || healthCard(text)) && !ANSWERS_THEM.test(text)
   && !text.split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 6).some((l) => l.split(/\s+/).length <= 8 && !/[:]/.test(l) && OTHER_PAPER.test(l));
+const headLines = (text: string) => text.split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 6);
+/** The insurer's own word in the heading: a gym, a motor club, a union and a library print "cover" and "insurance" further down. */
+const INSURER_HEADING = /\b(?:insur(?:ance|er|ers)|assurance|takaful|health\s*care|(?:health|medical|dental|vision)\s+(?:plan|scheme|fund|aid|cover|insurance))\b/i;
+/** A paper that asks for the money or offers the cover: its person is not covered by it yet. */
+const NOT_YET_SAID = /\b(?:renewal\s+(?:invitation|offer|quote|notice)|renewal\s+is\s+(?:ready|due)|(?:special|your)\s+offer|offer\s+for\s+you|pay(?:ment)?\b[^.\n]{0,40}\bto\s+(?:stay|be|start|keep|renew|activate)|payment\s+(?:is\s+)?(?:pending|outstanding|overdue)|(?:policy|cover)\s+(?:is\s+not\s+(?:yet\s+)?(?:active|in\s+force)|has\s+(?:expired|lapsed|ended))|until\s+you\s+pay|once\s+you\s+pay)\b/i;
+/** "We will not pay if the policy is not in force" is a condition, not this person's state. */
+const notYet = (text: string) => text.split(/(?<=[.!?])\s+|\n/).some((l) => NOT_YET_SAID.test(l) && !/\b(?:if|when|where|unless|should)\b/i.test(l));
+const DATE = String.raw`(?:\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4}-\d{2}-\d{2}|\d{1,2}(?:st|nd|rd|th)?\s+\p{L}{3,9},?\s+\d{4}|\p{L}{3,9}\s+\d{1,2},?\s+\d{4})`;
+const PERIOD_PRINTED = new RegExp(String.raw`(?<![\p{L}\d])${DATE}[ \t]*(?:to|until|till|through|[-\u2013])[ \t]*${DATE}|\bcover(?:age)?\s+(?:from|starts?|begins?)\b[^\n]{0,30}${DATE}[^]{0,60}\bcover(?:age)?\s+(?:to|until|ends?)\b[^\n]{0,30}${DATE}|\b(?:start|commencement|inception|effective)\s+date\b[^\n]{0,20}${DATE}[^]{0,60}\b(?:end|expiry|expiration)\s+date\b[^\n]{0,20}${DATE}`, "iu");
+const coverPeriodPrinted = (text: string) => !notYet(text) && headLines(text).some((l) => /\b(?:insurance|assurance|policy|takaful|cover)\b/i.test(l) && !/[:\d]|\b(?:must|buy|bought|required|needs?|deduction)\b/i.test(l)) && PERIOD_PRINTED.test(text);
+/** A name that signs the page ("Yours sincerely" / "Oriel Tamsin" / "Head of Claims") is the insurer's own staff. */
+const SIGNS = /^(?:yours\b|(?:kind(?:est)?|best|warm)\s+regards|regards|sincerely|signed|signature|issued\s+by|prepared\s+by|authori[sz]ed\s+(?:by|signatory)|(?:for\s+and\s+)?on\s+behalf\s+of|contact\b)/i;
+const JOB = /\b(?:manager|director|officer|executive|head\s+of|president|chief|signatory|underwriter|advis[eo]r|consultant|agent|broker)\b/i;
 /** The person's name alone on a line, as cards and apps print it ("Membership card" / "Oriel Tamsin", "Hi Oriel Tamsin" under "Your
  * cover at a glance"). It names whose cover this is only on a paper that is a cover's card, or that prints when the cover starts
  * and when it ends, and is no letter: "Dear Oriel Tamsin" opens letters about anything. */
 const COVER_DATES = /\b(?:cover(?:age)?|policy|insurance|valid(?:ity)?|effective)\b[^\n]{0,40}\b(?:starts?|from|begins?|period)\b[^\n]{0,40}\d{2}/i, COVER_DATES_END = /\b(?:cover(?:age)?|policy|insurance)\b[^\n]{0,40}\b(?:ends?|until|expires?|expiry)\b[^\n]{0,40}\d{2}|\b(?:from|valid|period)\b[^\n]{0,50}\d{2}[ \t]*(?:to|until|till|through|[-\u2013])[ \t]*[^\n]{0,20}\d{2}/i;
 function namedAlone(fullText: string, insuredNames: string[], pages: Page[]): boolean {
-  if (!anyPaperLabels(fullText) || /^\s*dear\b/im.test(fullText) || SAYS_QUOTE.test(fullText) || NOT_LIVE.test(fullText)) return false;
-  const card = linesWithoutContents(pages).slice(0, 6).some((l) => COVER_CARD_TITLE.test(l.trim()) || MEMBER_CARD_TITLE.test(l.trim()));
+  if (!anyPaperLabels(fullText) || /^\s*dear\b/im.test(fullText) || SAYS_QUOTE.test(fullText) || NOT_LIVE.test(fullText) || notYet(fullText)) return false;
+  const card = linesWithoutContents(pages).slice(0, 6).some((l) => COVER_CARD_TITLE.test(l.trim()) || MEMBER_CARD_TITLE.test(l.trim())) && headLines(fullText).slice(0, 3).some((l) => INSURER_HEADING.test(l));
   if (!card && !(COVER_DATES.test(fullText) && COVER_DATES_END.test(fullText))) return false;
   const plain = (t: string) => t.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}'\u2019]+/gu, " ").trim();
   const names = new Set(insuredNames.map(plain).filter((n) => n.includes(" ")));
   const lines = fullText.split("\n").map((l) => l.trim());
-  return lines.some((l, i) => names.has(plain(l.replace(/^(?:hi|hello)[ ,]+/i, ""))) && !SOMEBODY_ELSES.test(lines.slice(0, i).reverse().find(Boolean) ?? ""));
+  return lines.some((l, i) => {
+    if (!names.has(plain(l.replace(/^(?:hi|hello)[ ,]+/i, "")))) return false;
+    const above = lines.slice(0, i).reverse().find(Boolean) ?? "", below = lines.slice(i + 1).find(Boolean) ?? "";
+    return !SOMEBODY_ELSES.test(above) && !SIGNS.test(above) && !JOB.test(below);
+  });
 }
 const MEMBER_CARD_TITLE = /^(?:[\p{Lu}\d][\p{L}\d&'\u2019.-]*\s+){0,5}?(?:member(?:ship)?|(?:medical|dental|health|vision|insurance)(?:\s+plan)?)\s+(?:id(?:entification)?\s+)?card$/iu;
 /** What a health plan's card prints and no other card does ("RxBIN", "Copays: PCP $20", "Plan type: PPO"): two of them beside a
  * member's name and number are that member's card, whether or not it says so. */
 const CARD_FIELDS = [/\brx\s?(?:bin|pcn|grp|group)\b/i, /\bco-?pays?(?:ments?)?\b/i, /\b(?:PCP|primary\s+care)\b/, /\b(?:PPO|HMO|EPO|POS)\b/, /\b(?:in|out)[- ](?:of[- ])?network\b/i, /\bdeductible\b/i, /\bgroup\s*(?:no\b\.?|number\b|#|:)/i, /\b(?:panel|network)\s+(?:clinics?|hospitals?|providers?)\b/i, /\b(?:urgent|emergency)\s+(?:care|room)\b/i];
-const healthCard = (text: string) => CARD_FIELDS.filter((f) => f.test(text)).length >= 2;
+/** Papers about the plan that print the same fields: a referral, an authorisation, a payment summary, a choice of plans. */
+const ABOUT_THE_PLAN = /\b(?:referral|authori[sz]ation|pre-?certification|payment|remittance|choose|compare|open\s+enrol?ment|options?|summary|explanation|request|savings|discount|appeal|notice|letter)\b/i;
+const healthCard = (text: string) => !headLines(text).slice(0, 3).some((l) => ABOUT_THE_PLAN.test(l)) && CARD_FIELDS.filter((f) => f.test(text)).length >= 2;
 const AFTER_NAME = /\s[-–—|]\s|[,;(|\t]/;
 const TITLE_WORD = /^(?:mr|mrs|ms|miss|mx|dr|prof|master|mstr|madam|mdm|sir|dame|rev|smt|shri|sri|encik|puan|tuan|cik)$/;
 /** A benefit row that opens with the person and their relationship in brackets, then a dash or colon and the cover:
@@ -653,7 +675,7 @@ function labelledInsured(fullText: string, insuredNames: string[]): boolean {
   const names = insuredNames.map((n) => untitled(words(n))).filter((w) => w.length >= 2);
   if (!names.length) return false;
   // Long runs of spaces are cut to a column gap first: the label patterns take seconds over them.
-  const even = fullText.replace(/ {3,}/g, "  "), others = anyPaperLabels(even) ? [...even.matchAll(LABELLED_HOLDER), ...[...even.matchAll(LABELLED_NAME)].filter((m) => !nameIsSomebodyElses(even, m.index ?? 0))] : [];
+  const even = fullText.replace(/ {3,}/g, "  "), others = anyPaperLabels(even) ? [...even.matchAll(LABELLED_HOLDER), ...(coverPeriodPrinted(even) ? even.matchAll(LABELLED_ON_COVER) : []), ...[...even.matchAll(LABELLED_NAME)].filter((m) => !nameIsSomebodyElses(even, m.index ?? 0))] : [];
   for (const m of [...fullText.matchAll(LABELLED_PERSON), ...fullText.matchAll(LABELLED_PERSON_BARE), ...others].flatMap((found) => found[1].split(/\s+(?:&|and)\s+/i))) {
     const value = words(m.split(AFTER_NAME)[0]);
     while (value.length > 2 && TITLE_WORD.test(value[0])) value.shift();
