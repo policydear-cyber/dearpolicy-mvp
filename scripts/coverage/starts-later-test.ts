@@ -25,7 +25,7 @@ async function main() {
   }
   for (const k of Object.keys(process.env)) if (/API_KEY|ANTHROPIC|OPENAI/i.test(k)) delete process.env[k];
   globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
-  const ids = Array.from({ length: 7 }, () => randomUUID());
+  const ids = Array.from({ length: 9 }, () => randomUUID());
   Object.assign(process.env, { DEV_AUTH_ENABLED: "1", DEARPOLICY_BENEFIT_TABLE: "1", DEARPOLICY_ALPHA_ACCOUNTS: ids.join(",") });
   const { query } = await import("@/lib/db/client");
   const { GET: dashboard } = await import("@/app/api/dashboard/route");
@@ -33,7 +33,7 @@ async function main() {
   const { appDb } = await import("@/lib/benefit-table/app");
   const { coverKeyOf, sectionKeyOf } = await import("@/lib/benefit-table/assemble");
   const iso = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
-  async function household(id: string, plans: [product: string, number: string, rows: Row[], from: number, to: number][]) {
+  async function household(id: string, plans: [product: string, number: string, rows: Row[], from: number, to: number][], type = "Life") {
     const user = randomUUID();
     await query("INSERT INTO accounts(id,name) VALUES($1,'Test household starts later')", [id]);
     await query("INSERT INTO household_members(household_id,user_id,role) VALUES($1,$2,'owner')", [id, user]);
@@ -43,7 +43,7 @@ async function main() {
       const pid = randomUUID();
       links.push({ section: sectionKeyOf(pid, { section: null, column: null }), cover: coverKeyOf({ product, cover: product, plan: null }), why: "the certificate's own cover" });
       await query(`INSERT INTO policies(id,account_id,family_member_id,product_name,insurer,policy_number,policy_type,original_filename,storage_key,processing_status,quarantine_status,personal_coverage_confirmed,document_role,document_authority,effective_date)
-        VALUES($1,$2,$3,$4,'Example Health',$5,'Life',$6,$6,'ready','scan_clean',true,'certificate',95,$7)`, [pid, id, member, product, number, `${pid}.pdf`, iso(from)]);
+        VALUES($1,$2,$3,$4,'Example Health',$5,$8,$6,$6,'ready','scan_clean',true,'certificate',95,$7)`, [pid, id, member, product, number, `${pid}.pdf`, iso(from), type]);
       await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source) VALUES($1,$2,$3,'upload')", [pid, member, id]);
       await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)", [id, pid, `Certificate of Insurance\n${product}\nPolicy no. ${number}\nInsured: Noor Aziz\n${rows.map(line).join("\n")}`]);
       await query("INSERT INTO benefit_readings(policy_id,account_id,reading,model,prompt_version,read_at) VALUES($1,$2,$3::jsonb,'test',$4,now())", [pid, id, JSON.stringify({ document: reading(product, number, rows, iso(from), iso(to)), pages: [] }), PROMPT_VERSION]);
@@ -54,6 +54,7 @@ async function main() {
     return (category: string) => home.coverages.find((c) => c.category === category) ?? {};
   }
   type Tile = { status?: string; amount?: number | null; startsText?: string; parts?: { name: string; amount: number | null; startsText?: string }[] | null };
+  let n = 2;
   const DEATH = "Death benefit";
   await test("two life plans, one starting next month: only the one in force is today's total", async () => {
     const t = (await household(ids[0], [["Finch Staff Life", "FL-88011", [[DEATH, 96000], ["Hospital bills", 40000]], -250, 115], ["Wren Home Life", "WR-55901", [[DEATH, 120000]], 10, 3650]]))("Death") as Tile;
@@ -68,11 +69,13 @@ async function main() {
     assert.equal(tile("Hospitalisation").status, "covered");
   });
   await test("what the person pays, a pet's or a daily benefit in a bracket is no hospital cover", async () => {
-    let n = 2;
     for (const b of ["Hospital bills (deductible)", "Hospital bills (your share)", "Hospital treatment (pets)", "Hospitalisation (daily)", "Hospital expenses (excess)"]) {
       const t = (await household(ids[n++], [["Finch Care", "FC-10021", [[b, 2000]], -50, 300]]))("Hospitalisation") as Tile & { displayAmount?: string | null };
       assert.deepEqual([t.status, t.amount ?? null, t.displayAmount ?? null], ["not_covered", null, null], b);
     }
+  });
+  await test("a pet plan's or a travel plan's hospital bill is not the person's hospital cover", async () => {
+    for (const type of ["Pet", "Travel"]) assert.equal((await household(ids[n++], [["Merle Care", "MC-10021", [["Hospital bills", 5000]], -50, 300]], type))("Hospitalisation").status, "not_covered", type);
   });
   console.log(`starts later: ${passed} passed, ${failures.length} failed`);
   for (const f of failures) console.error(" - " + f);
