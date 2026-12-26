@@ -990,7 +990,8 @@ test("Document details: each label sits above its value (a definition list the s
 
 test("Coverage: each person's 'Something wrong? Tell us' button says whose cover to a screen reader, not only on screen (TE2 #931)", () => {
   const src = read("components/benefit-table-coverage.tsx");
-  assert.match(src, />Something wrong<span className="sr-only"> for \{person\.name\}<\/span>\? Tell us<\/button>/);
+  assert.match(src, /<TellUs about=\{\{personId:person\.id\}\} name=\{person\.name\}/);
+  assert.match(readFileSync("components/tell-us.tsx", "utf8"), />Something wrong<span className="sr-only"> \{"documentId" in about \? "in" : "for"\} \{name\}<\/span>\? Tell us<\/button>/);
 });
 test("Ask: an answer that waits on a fact says so at its top and jumps to the question, which stays below, once", () => {
   const chat = read("app/chat/page.tsx");
