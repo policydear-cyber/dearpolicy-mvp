@@ -595,6 +595,22 @@ for (const [layout, sep] of [["tab", "\t"], ["space", " "]] as const) {
     assert.match(r.dropped[0].why, /more than one percentage/);
   });
 }
+// Live check, 26 Dec: "Page 12 of 36" below the row counted as a second limit, so the printed S$50,000 was left out and
+// Coverage showed 15% with no maximum.
+test("caps: numbers in the lines below a row that ends with its own 'whichever is lesser' are no second limit; a limit there still is", () => {
+  const read2 = (row: string, below: string, capQuote: string | null, quote = row) => {
+    const probe: SourceDoc = { id: "probe-below", name: "Probe.pdf", readable: true, pages: [{ page: 1, text: `GROUP PERSONAL ACCIDENT (S$)\n${row}${below}` }] };
+    return checkReading(probe, doc("product_summary", [], [benefit({ section: "GROUP PERSONAL ACCIDENT", pays: "percent", percentOf: "sum_insured", benefit: "Coma", value: 15, page: 1, quote, cap: capQuote ? 50000 : null, capQuote })])).benefits[0]?.cap ?? null;
+  };
+  const row = "Coma\t15% of Sum Insured\nor up to S$50,000, whichever is lesser", words = "or up to S$50,000, whichever is lesser";
+  for (const below of ["", "\nPage 12 of 36", "\n*This Benefit can only be claimed under one Scheme.\nPage 12 of 36", ".\nSpecific Provision - In the case of successive events with fewer than 10 days between each one, they are one.", "\n14\n"]) {
+    assert.equal(read2(row, below, words), 50000, below); assert.equal(read2(row, below, null), 50000, below);
+  }
+  assert.equal(read2("Coma will be 15% of the Sum Insured or maximum of S$50,000, whichever is the lesser.", "\nFewer than 10 days between two events: one event.", "maximum of S$50,000, whichever is the lesser"), 50000);
+  for (const below of ["\nor 500 per day", " or 500 per day", " (500 per day)", "\nSubject to 500 per day", "\nor 10% of annual salary", "\nMaximum 20,000 for a child", "\nS$500 per day", "\nDaily limit 500"]) {
+    assert.equal(read2(row, below, words), null, below); assert.equal(read2(row, below, null), null, below);
+  }
+});
 // Critic R96-1: a lettered, numbered or lower-case row below is its own row, never a continuation of the one above.
 for (const [layout, hip, wrist] of [
   ["(a)/(b)", "(a) Hip 75%", "(b) Wrist 20% up to S$5,000"],

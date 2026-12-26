@@ -1832,6 +1832,18 @@ function noteSentences(text: string): string[] {
 }
 /** Words that say a figure is capped: a percentage row with them pays at most a printed limit. */
 export const CAP_WORDS = /\bup\s+to\b|\bmax(?:imum)?\b|\bwhichever\s+is\s+(?:the\s+)?(?:lower|lesser|less|smaller)\b|\bnot\s+(?:to\s+)?exceed|\blimited\s+to\b|\bcapped\b|\bsubject\s+to\s+(?:a\s+)?(?:maximum|limit)\b/i;
+/** "Whichever is lower" beside a number that is neither the row's share nor its cap: a second limit. A row that ends with
+ * its own "15% of Sum Insured or up to S$50,000, whichever is lesser" has named both, so the numbers of the lines below
+ * ("Page 12 of 36", "fewer than 10 days between each one") are only a limit of it when those lines go on with one: they
+ * start with "or", go on in the row's own line, or have a cap word, money or a percentage (live check, 26 Dec: the printed S$50,000 was left out of a 15% share). */
+function whicheverOfMore(row: string, near: string, cap: number | null, value: number | null): boolean {
+  if (!/\bwhichever\b/i.test(`${row}\n${near}`)) return false;
+  const more = (t: string) => [...t.matchAll(/\d[\d,]*(?:\.\d+)?/g)].some((m) => ![cap, value].includes(Number(m[0].replace(/,/g, ""))));
+  const own = row.replace(ITEM_MARKER, "");
+  const settled = /\bwhichever\s+is\s+(?:the\s+)?(?:lower|lesser|less|smaller)(?:\s+amount)?\s*[.;)]*\s*$/i.test(row) && cap != null && printsNumber(row, cap)
+    && !near.split("\n").some((l) => CONNECTIVE.test(l) || NEAR_CAP.test(l) || PERCENT.test(l) || moneyIn(l).length > 0 || /^[\s.,;(].*\d/.test(l));
+  return more(settled ? own : `${own}\n${near}`);
+}
 /** A list lead line and the marked item lines after it (gate round 25). */
 const LIST_LEAD = /^[ \t]*(?:the\s+following\s+(?:limits\s+|benefits\s+)?(?:is|are)\s+(?:not\s+)?(?:shared|pooled|joint|per\s+(?:insured\s+)?person)\b|(?:shared|pooled|joint)\s+(?:by|between|among(?:st)?|for|with)\b)[^:\n]*:[ \t]*$/im;
 const LIST_ITEM = /^[ \t]*(?:\(\s*(?:[a-z]|i{1,3}|iv|vi{0,3}|ix|x|\d{1,2})\s*\)|(?:[a-z]|i{1,3}|iv|vi{0,3}|ix|x|\d{1,2})[).]|[\u2022\-\u2013])\s+\S/i;
@@ -2728,8 +2740,7 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
       const otherMoney = moneyIn(row).some((m) => m.value !== claimed);
       // "Whichever" with any other number near the row ("or 500 per day, whichever is lower") is a second limit (Critic R103-1).
       // A leading item number ("1. Hip 75%") is the row's own.
-      const otherWhichever = /\bwhichever\b/i.test(`${row}\n${near}`)
-        && [...`${row.replace(ITEM_MARKER, "")}\n${near}`.matchAll(/\d[\d,]*(?:\.\d+)?/g)].some((m) => ![claimed, value].includes(Number(m[0].replace(/,/g, ""))));
+      const otherWhichever = whicheverOfMore(row, near, claimed, value);
       if (tied && (otherPercent || otherMoney || otherWhichever)) {
         out.dropped.push({ what: label, why: `cap ${claimed} printed with another limit; no amount is worked out for it` });
         capUnread = true;
@@ -2737,7 +2748,7 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
         cap = claimed; capSource = s;
       } else if (claimed == null && capInRow(row) != null && !otherPercent && !otherMoneyThan(row, capInRow(row)!) && !NEAR_CAP.test(near)
         && moneyCapPrinted(withWordsAfter(source, plainText(row)), capInRow(row)!, curOf(source.page).declared, curOf(source.page).mixed) && printedOnOwnRow(ownRow, capInRow(row)!)
-        && !(/\bwhichever\b/i.test(`${row}\n${near}`) && [...`${row.replace(ITEM_MARKER, "")}\n${near}`.matchAll(/\d[\d,]*(?:\.\d+)?/g)].some((m) => ![capInRow(row), value].includes(Number(m[0].replace(/,/g, "")))))) {
+        && !whicheverOfMore(row, near, capInRow(row), value)) {
         // No cap read, but the row's own words print exactly one money figure right after a cap word ("100% Sum Insured (up
         // to S$400,000)", "subject to a maximum amount of S$25,000"): that is its cap (overnight run 23 Oct, N016, N083).
         cap = capInRow(row); capSource = source;
