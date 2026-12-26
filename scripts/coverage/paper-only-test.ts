@@ -31,7 +31,11 @@ async function main() {
     assert.equal(paperWords({ papers: ["a receipt", "a welcome letter"], title: "X" }), "A receipt and a welcome letter are on file for X, but not its schedule, which would show what it covers:");
   });
   await test("a person with no card at all still sees the paper that names their cover (TE2 round 192 #2)", () => {
-    assert.ok(readFileSync("app/page.tsx", "utf8").includes("(covered.length>0||!!data?.coverages?.some(c=>c.paperOnly?.length))&&!data?.reading&&<HomeNotFound"));
+    assert.ok(readFileSync("app/page.tsx", "utf8").includes("!covered.length&&!data?.reading&&<HomeNotFound missing={[]} paperOnly={homeGaps(data?.coverages??[]).paperOnly}"));
+    const only = homeGaps([{ category: "Hospitalisation", status: "not_covered", paperOnly: [{ papers: ["a renewal notice"], title: "Harbour Shield" }] }, { category: "Death", status: "not_covered" }]).paperOnly;
+    const text = renderToStaticMarkup(createElement(HomeNotFound, { missing: [], paperOnly: only, memberId: "m", name: "Nadia" })).replace(/<[^>]+>/g, "|");
+    assert.match(text, /A renewal notice is on file for Harbour Shield, but not its schedule/); assert.doesNotMatch(text, /No cover of these kinds|Death/);
+    assert.equal(renderToStaticMarkup(createElement(HomeNotFound, { missing: [], paperOnly: undefined, memberId: "m", name: "Nadia" })), "");
   });
   await test("a national scheme has no schedule, so none is asked for (TE2 round 191)", () => {
     const g = homeGaps([{ category: "Hospitalisation", status: "not_covered", paperOnly: [{ papers: ["a renewal notice"], title: "MediShield Life", scheme: true }] }]);
