@@ -60,10 +60,11 @@ const BY_WHOM = [
   new RegExp(String.raw`^${SUM}${part(WHOM_AFTER, 1)}${SPLIT}${SUM}${part(WHOM_AFTER, 2)}\s*\.?$`, "iu"),
   new RegExp(String.raw`^${part(WHOM_BEFORE, 1)}${SUM}${SPLIT}${part(WHOM_BEFORE, 2)}${SUM}\s*\.?$`, "iu"),
 ];
+const whom = (w: string) => w.toLowerCase().replace(/ren$/, "").replace(/s$/, "").replace(/[\s-]+/g, "");
 export function byWhom(own: string): boolean {
   const g = BY_WHOM.map((re) => re.exec(own.trim())?.groups).find(Boolean);
   if (!g) return false;
-  const one = (g.w1 ?? g.v1).toLowerCase(), two = (g.w2 ?? g.v2).toLowerCase(), figures = moneyIn(own);
+  const one = whom(g.w1 ?? g.v1), two = whom(g.w2 ?? g.v2), figures = moneyIn(own);
   return one !== two && figures.length === 2 && figures[0].value !== figures[1].value;
 }
 const PLAIN = new Set("payable paid daily weekly monthly yearly annually per a an the and or on in is are session sessions occurrence basis each every day week month year visit trip event claim person tooth amount sum benefit also for up to".split(" "));

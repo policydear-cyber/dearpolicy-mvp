@@ -26,7 +26,7 @@ test("a plain amount, its own unit and what the row already says add nothing", (
 });
 test("two people's figures on one line say whose each is", () => {
   for (const [l, n] of [["Trip cancellation\tS$5,000 (adult) / S$2,000 (child)", 2000], ["Trip cancellation\tS$5,000 (adult) / S$2,000 (child)", 5000], ["Trip cancellation: S$5,000 adult / S$2,000 child", 5000], ["Death: S$5,000 self / S$2,500 spouse", 2500], ["Baggage: US$800 per adult and US$300 per child", 300], ["Hospital cash: Employee: S$200 a day; Spouse: S$100 a day", 100]] as const) assert.equal(beside(l, n), l.split(/:\s|\t/).slice(1).join(": "), l);
-  for (const l of ["Death: S$5,000 self / S$2,500 self", "Death: S$5,000 (adult) / S$5,000 (child)", "Death: Adult S$5,000 Child S$2,000", "Death: S$5,000 (adult) / S$2,000 (child) S$38.00", "Death: S$5,000 (Omar) / S$2,000 (Nora)", "Death: S$5,000 adult / S$2,000 child Plan B"]) assert.equal(beside(l, 5000), null, l);
+  for (const l of ["Death: S$5,000 self / S$2,500 self", "Death: S$5,000 (adults) / S$2,000 (adult)", "Death: S$5,000 (children) / S$2,000 (child)", "Death: S$5,000 (adult) / S$5,000 (child)", "Death: Adult S$5,000 Child S$2,000", "Death: S$5,000 (adult) / S$2,000 (child) S$38.00", "Death: S$5,000 (Omar) / S$2,000 (Nora)", "Death: S$5,000 adult / S$2,000 child Plan B"]) assert.equal(beside(l, 5000), null, l);
   assert.equal(beside("Trip cancellation: S$5,000 (adult) / S$2,000 (child)", 5000, ["S$5,000 (adult) / S$2,000 (child)"]), null);
 });
 test("where a benefit must be used, and what it must come with", () => {

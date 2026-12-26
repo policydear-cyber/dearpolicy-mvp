@@ -23,12 +23,10 @@ const EACH = String.raw`(?:\s+(?:(?:for\s+)?(?:each|every|per|an?)\s+(?:claim|ye
 const CHANGES = String.raw`will\s+(?:be\s+(?:changed|increased|raised|reduced|lowered|revised)|change|increase|rise|go\s+up|go\s+down|decrease|fall|reduce)(?:\s+from\s+${AMOUNT}${EACH})?\s+to\s+${AMOUNT}${EACH}|will\s+be\s+${AMOUNT}${EACH}|(?:is|are)\s+(?:being\s+)?(?:chang(?:ing|ed)|increas(?:ing|ed)|rais(?:ing|ed)|rising|going\s+(?:up|down)|decreas(?:ing|ed)|reduc(?:ing|ed)|lowered|revised)(?:\s+from\s+${AMOUNT}${EACH})?\s+to\s+${AMOUNT}${EACH}|has\s+(?:been\s+)?(?:changed|increased|raised|reduced|decreased|lowered|revised|gone\s+(?:up|down))(?:\s+from\s+${AMOUNT}${EACH})?\s+to\s+${AMOUNT}${EACH}`;
 /** The same said of the insurer: "We are raising your excess from S$500 to S$1,000 from 01/02/2027." (TE2 round 178). */
 const WE_CHANGE = String.raw`we\s+(?:(?:are|will\s+be)\s+(?:changing|increasing|raising|reducing|lowering|decreasing|revising)|will\s+(?:change|increase|raise|reduce|lower|decrease|revise)|have\s+(?:changed|increased|raised|reduced|lowered|decreased|revised))\s+${SUBJECT}(?:\s+from\s+${AMOUNT}${EACH})?\s+to\s+${AMOUNT}${EACH}`;
-/** "From 1 June 2027 you will pay 20% of every vet bill." (TE2 round 221). Of a bill or a claim only: "you will pay S$85.00 a month" is a premium. */
-const YOU_PAY = String.raw`you(?:\s+will|[’']ll)\s+(?:now\s+|have\s+to\s+|need\s+to\s+)?pay\s+(?:the\s+first\s+)?${AMOUNT}\s+(?:of|on|towards|for)\s+(?:each|every|any|all|your|the)\s+(?:[\p{L}-]+\s+){0,3}(?:bills?|claims?|visits?|treatments?|stays?)`;
 const FROM = String.raw`(?:from|with\s+effect\s+from|starting(?:\s+(?:from|on))?|as\s+from|on)\s+(?:the\s+)?${DATE}`;
 /** "As you asked, the death benefit is reduced from S$120,000 to S$100,000 from 1 December 2026." (TE2 round 194). */
 const ASKED = String.raw`(?:(?:as\s+(?:you\s+(?:have\s+)?|per\s+your\s+)?(?:asked|requested|request|instructed|instructions?)|(?:at|following|further\s+to|in\s+line\s+with|based\s+on)\s+your\s+(?:recent\s+)?(?:request|instructions?))(?:\s+(?:of|dated|on)\s+(?:the\s+)?${PRINTED_DATE})?,?\s+)?`;
-const SHAPES = [String.raw`${SUBJECT}\s+(?:${CHANGES})\s+${FROM}`, String.raw`${FROM},?\s+${SUBJECT}\s+(?:${CHANGES})`, String.raw`${WE_CHANGE}\s+${FROM}`, String.raw`${FROM},?\s+${WE_CHANGE}`, String.raw`${YOU_PAY}\s+${FROM}`, String.raw`${FROM},?\s+${YOU_PAY}`].map((s) => new RegExp(`^${ASKED}${s}[.!]?$`, "iu"));
+const SHAPES = [String.raw`${SUBJECT}\s+(?:${CHANGES})\s+${FROM}`, String.raw`${FROM},?\s+${SUBJECT}\s+(?:${CHANGES})`, String.raw`${WE_CHANGE}\s+${FROM}`, String.raw`${FROM},?\s+${WE_CHANGE}`].map((s) => new RegExp(`^${ASKED}${s}[.!]?$`, "iu"));
 /** A choice, a condition or a letter taken back is no plain change. */
 const NOT_PLAIN = /\b(?:if|unless|once|provided|subject\s+to|accept\w*|agree\w*|choose|option\w*|propos\w*|quotation|quote|estimat\w*|illustrat\w*|for\s+example|may|would|could|in\s+error|by\s+mistake|disregard|ignore|withdrawn|draft|will\s+not|riders?)\b/iu;
 const ABOUT = new RegExp(String.raw`\b(?:${TERM}s?|terms|cancel\w*|terminat\w*|surrender\w*|laps\w*|ended|decided\s+not|in\s+error|by\s+mistake|disregard|ignore)\b`, "iu");
@@ -73,7 +71,7 @@ const LEAVES_OUT = [
   String.raw`there\s+is\s+no\s+cover\s+for\s`, String.raw`not\s+covered\s*:`,
 ].map((x) => new RegExp(`^${x}`, "iu"));
 /** What a policy costs or how it is run, and nothing left out at all, is no exclusion (Critic on #1638). */
-const NOT_LEFT_OUT = /\b(?:premiums?|payments?|interest|fees?|charges?|tax(?:es)?|gst|loans?|commissions?|bonus(?:es)?|refunds?|gifts?|vouchers?|address|(?:in|by|from)\s+this\s+(?:letter|offer|notice)|(?:medical|health)\s+(?:checks?|reports?|examinations?)|nothing)\b|\bno\s+(?:\p{L}+\s+){1,3}(?:is|are)\s+excluded\b|^(?:please|if|you\s+(?:can|may))\b|\b(?:claim|request)\s+(?:of|dated|number|no\.?)\b/iu;
+const NOT_LEFT_OUT = /\b(?:premiums?|payments?|interest|fees?|charges?|tax(?:es)?|gst|loans?|commissions?|bonus(?:es)?|refunds?|gifts?|vouchers?|change\s+of\s+address|(?:in|by)\s+this\s+(?:letter|notice)|from\s+this\s+offer|(?:medical|health)\s+(?:checks?|reports?|examinations?)|nothing)\b|\bno\s+(?:\p{L}+\s+){1,3}(?:is|are)\s+excluded\b|^(?:please|if|you\s+(?:can|may))\b|\b(?:claim|request)\s+(?:of|dated|number|no\.?)\b/iu;
 /** What the exclusion goes on to say is no part of it: "Asthma is not covered unless you pay an extra premium." */
 const itself = (s: string) => { const head = s.split(/,?\s+(?:unless|until|even)\b|,\s+(?:and|but|while|so)\b/iu)[0]; return LEAVES_OUT.some((re) => re.test(head)) ? head : s; };
 const leavesOut = (s: string) => LEAVES_OUT.some((re) => re.test(s)) && !NOT_LEFT_OUT.test(itself(s)) && !new RegExp(String.raw`^${NO_COVER}`, "iu").test(s);
@@ -122,7 +120,7 @@ export function exclusionAdded(letters: readonly Letter[]): { day: number | null
   if (at < 0) return null;
   const later = letters.slice(0, at).some((d) => letterSentences(d.pages.map((p) => p.text).join("\n\n")).some((s) => SPEAKS_OF_EXCLUSION.test(s)));
   // An acceptance on changed terms may still be an offer, and says so in too many ways: Home only says that it speaks of one.
-  const adds = letterSentences(letters[at].pages.map((p) => p.text).join("\n\n")).some((s) => ADDS.some((re) => re.test(s)));
+  const adds = letterSentences(letters[at].pages.map((p) => p.text).join("\n\n")).some((s) => ADDS.some((re) => re.test(s)) && !/\b(?:accepted|approved)\b/iu.test(s));
   return { day: letters[at].day, adds: !later && adds && !!exclusionLetterOf(letters[at].pages)!.words };
 }
 /** Home's line for it: which policy, and that Coverage has the letter's words (DC 16 Dec: nothing more). Pure. */

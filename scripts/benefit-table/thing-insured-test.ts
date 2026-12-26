@@ -29,6 +29,13 @@ async function main() {
     for (const [b, line, kind] of [["Lost rent", "Lost rent: up to S$2,400 a month, for up to 6 months", "home"], ["Loss of rental income", "Loss of rental income: S$2,400 a month", "home"], ["Injury to a tenant", "Injury to a tenant: up to S$1,000,000", "home"], ["Temporary stay elsewhere", "Temporary stay elsewhere: up to S$9,000", "home"], ["Damage your dog causes", "Damage your dog causes: up to S$100,000", "pet"]] as const) assert.equal(thingRow(row(b, line), kind, PEOPLE), true, line);
     for (const [b, line] of [["Lost rent", "Lost rent: up to S$2,400 a month for each owner"], ["Injury to you", "Injury to you: up to S$5,000"], ["Injury to a family member", "Injury to a family member: S$5,000"], ["Lost wages", "Lost wages: up to S$2,400 a month"], ["Injury to a tenant", "Injury to a tenant: up to S$5,000 per person"]] as const) assert.equal(thingRow(row(b, line), "home", PEOPLE), false, line);
   });
+  await test("a row about someone hurt costs only itself, above or below Contents (Critic)", () => {
+    for (const l of ["Injury to a tenant: up to S$1,000,000", "Injury to a tenant: up to S$5,000 per person", "Injury to visitors: up to S$5,000 per person", "Injury to a guest: up to S$5,000 each person", "Lost rent: up to S$2,400 a month for each owner"]) {
+      assert.equal(thing("Tern Home Plan", `${JOINT}\nContents: up to S$60,000\n${l}`), "home", l);
+      assert.equal(thingRow(row("Contents", undefined, { nextLine: l }), "home", PEOPLE), true, l); assert.equal(thingRow(row("Contents", undefined, { prevLine: l }), "home", PEOPLE), true, l);
+    }
+    for (const l of ["Limits for each tenant: S$60,000", "Contents, each person: S$30,000", "Cover for a tenant"]) assert.equal(thingRow(row("Contents", undefined, { prevLine: l }), "home", PEOPLE), false, l);
+  });
   await test("a line that says more than its label and one limit is left as it was (Critic on #1630)", () => {
     for (const b of ["Personal accident", "Family personal liability", "Death", "Personal belongings", "Hospital bills", "Contents worn by you", "Home nursing"]) assert.equal(thingRow(row(b), "home", PEOPLE), false, b);
     for (const more of ["for each insured person", "for Hana", "per person", "shared by both", ", half each", "belonging to the policyholder", "of the main applicant", "for your parent's room", "of your domestic helper", "of your son or daughter", "any one individual", "for the first named", "a head", "S$20,000"])

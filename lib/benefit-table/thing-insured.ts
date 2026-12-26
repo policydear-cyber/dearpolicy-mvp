@@ -29,8 +29,11 @@ const TWO_THINGS = /^(?:(?:insured|covered)\s+)?(?:vehicles|cars|motorcycles|pet
 const BY_PERSON = /\b(?:each|every|per|any\s+one|either)\s+(?:\p{L}+\s+){0,2}(?:persons?|insureds?|owners?|members?|policyholders?|holders?|individuals?|spouses?|adults?)\b|\b(?:separately|respectively|half|halves|(?:equal|own)\s+shares?|shared\s+(?:by|between|among))\b/u;
 const OWN_ROW = new RegExp(String.raw`^\p{L}[^:\t]{2,60}[:\t]\s*(?:up\s+to\s+)?(?:[A-Z]{2,3}\s?|[A-Z]{0,3}\p{Sc}\s?)\d`, "iu");
 const PERSON_WORDS = /\b(?:(?:for|to|of)\s+)?(?:each|every|per|any\s+one|either)\s+(?:\p{L}+\s+){0,2}?(?:persons?|insureds?|owners?|members?|policyholders?|holders?|individuals?|spouses?|adults?)(?:\s+(?:insured|persons?|members?|owners?))?\b/gu;
+/** Labels whose limit speaks of itself only: "Injury to a tenant: up to S$5,000 per person" is each person hurt, never each owner
+ * (Critic on the rows of TE2 round 213). */
+const OWN_LABEL = /^(?:injury\s+to\b|(?:loss\s+of|lost)\s+rent|(?:alternative|temporary)\s|damage\s+(?:caused\s+by\s+)?your\s+(?:pet|dog|cat)\b)/u;
 /** That row's own name, without its person words, is a benefit of its own: not "Maximum for each insured person", nor "Contents, each person". */
-const ownRow = (l: string) => { const left = OWN_ROW.test(l) ? flat(flat(l.split(/[:\t]/)[0]).replace(PERSON_WORDS, " ")) : ""; return left.split(" ").some((w) => w.length > 2 && !/^(?:max(?:imum)?|limits?|most|totals?|amounts?|sums?|cover(?:ed)?|benefits?|insured|assured|overall|the|all|and|for|any|payable|paid|pays?|payouts?|shares?|claims?|annual|yearly)$/u.test(w)) && !LABELS.some(([, re]) => re.test(left)); };
+const ownRow = (l: string) => { const left = OWN_ROW.test(l) ? flat(flat(l.split(/[:\t]/)[0]).replace(PERSON_WORDS, " ")) : ""; return left.split(" ").some((w) => w.length > 2 && !/^(?:max(?:imum)?|limits?|most|totals?|amounts?|sums?|cover(?:ed)?|benefits?|insured|assured|overall|the|all|and|for|any|payable|paid|pays?|payouts?|shares?|claims?|annual|yearly)$/u.test(w)) && (OWN_LABEL.test(left) || !LABELS.some(([, re]) => re.test(left))); };
 /** Who owns how much of the home says nothing of what the plan pays: "You each own half of the property." */
 const OWNING = /^(?:you|both|the\s+(?:insured|owners?))\b[\p{L} ]{0,30}\bown\s+(?:(?:an?\s+)?(?:half|equal\s+shares?)(?:\s+share)?)\s+(?:of|in)\s+(?:the|this|your)\s+(?:property|home|house|flat|apartment|car|vehicle)$/u;
 /** What may follow a name in the insured block: "born 2 May 1984", "age 42", "NRIC S1234567A". */
@@ -84,7 +87,7 @@ export function thingRow(b: Row, thing: ThingInsured, people: readonly string[])
   if (!line.toLowerCase().startsWith(b.benefit.trim().toLowerCase()) || !new RegExp(String.raw`^\s*[:\t\u2013-]\s*${LIMIT}\s*\.?$`, "iu").test(line.slice(b.benefit.trim().length))) return false;
   // The line above may name the insured people themselves ("Insured: Ann Lee and Ben Lee"), never head a part for some of them.
   const above = (b.prevLine ?? "").trim(), below = (b.nextLine ?? "").trim();
-  if (about(b.section) || b.conditions.some(about) || (about(above) && !/^(?:names?\s+of\s+)?(?:the\s+)?(?:insured(?:\s+(?:persons?|names?))?|policy\s?(?:holders?|owners?)|owners?)\s*[:\t]/iu.test(above))) return false;
+  if (about(b.section) || b.conditions.some(about) || (about(above) && !(OWN_LABEL.test(flat(above)) && ownRow(above)) && !/^(?:names?\s+of\s+)?(?:the\s+)?(?:insured(?:\s+(?:persons?|names?))?|policy\s?(?:holders?|owners?)|owners?)\s*[:\t]/iu.test(above))) return false;
   return !/^[\p{Ll}(*]/u.test(below) && !/^(?:only|not|except|excluding|unless|if|when|while|provided|subject|applies|payable)\b/iu.test(below) && !(about(below) && !ownRow(below));
 }
 /** Beside a cover two people share, when every amount under it is the thing's. */
