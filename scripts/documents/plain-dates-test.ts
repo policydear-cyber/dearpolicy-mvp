@@ -66,5 +66,25 @@ T("D9 a stamp, a form or somebody else's date never turns a day-first paper roun
 T("D10 its own dates still show it, labelled on the line or over a row of dates", () => {
   for (const l of ["Effective Date\tExpiration Date\n02/05/2026\t02/19/2026", "Policy period: 02/05/2026 - 02/19/2026", "Expires 02/19/2026", "Travel dates\n02/05/2026 - 02/19/2026"]) assert.equal(writesMonthFirst(l), true, l);
 });
+T("D-short a short year shows the month first as well, under the paper's own label", () => {
+  const Y = ["2026-03-15", "2027-03-15"], A = ["2026-03-01", "2027-03-01"];
+  assert.deepEqual(read("Policy Period: 03/15/26 to 03/15/27", ...(Y as [string, string])), Y);
+  assert.deepEqual(read("Effective Date: 03-15-26\nExpiration Date: 03-15-27", ...(Y as [string, string])), Y);
+  assert.deepEqual(read("Issue Date: 02/20/26\nEffective Date: 03/01/26\nExpiration Date: 03/01/27", ...(A as [string, string])), A);
+  assert.deepEqual(read("Issue Date: 02/20/26\nEffective Date: 03/01/26\nExpiration Date: 03/01/27", "2026-01-03", "2027-01-03"), [null, null]);
+  assert.deepEqual(read("Period of insurance: 05/03/26 to 04/03/27", "2026-03-05", "2027-03-04"), ["2026-03-05", "2027-03-04"]);
+  for (const other of ["Liability limits 10/20/10", "Date of birth: 02/20/84", "Printed 02/20/26", "Form HX-1 (Rev. 10/25/24)", "Policy No: 10-20-12", "Effective 02/20/26, 10:22 AM", "Period 15/03/26 to 14/03/27\nIssue date 02/20/26"]) assert.equal(writesMonthFirst(other + "\nPeriod of insurance: 05/03/26 to 04/03/27"), false, other);
+});
+T("D-lists a list of choices under a word for a period is no date, and turns nothing round", () => {
+  for (const l of ["Premium payment period: 10/15/20 years", "Waiting period: 7/14/28 days", "Elimination period 7/14/28", "Cover period (days): 7/14/27", "Benefit period | 12/24/26", "Period: 5/25/30", "Expiry 12/24/26 months", "Maturity: 10/15/25-year options", "Effective cover 10/20/30"])
+    assert.deepEqual([writesMonthFirst(`${l}\nPeriod of insurance: 05/03/26 to 04/03/27`), ...read(`${l}\nPeriod of insurance: 05/03/26 to 04/03/27`, "2026-03-05", "2027-03-04")], [false, "2026-03-05", "2027-03-04"], l);
+  for (const l of ["Effective Date: 03/15/26", "Policy period: 03/15/26 - 03/15/27", "Issued on 02/20/26\nYour cover starts in March 2026"]) assert.equal(writesMonthFirst(l), true, l);
+});
+T("D-boxes the boxes of a form, and a date run together after its label", () => {
+  const Y = ["2026-03-15", "2027-03-14"] as [string, string];
+  for (const text of ["Start date: 1 5 0 3 2 0 2 6\nEnd date: 1 4 0 3 2 0 2 7", "Start date | 1 | 5 | 0 | 3 | 2 | 0 | 2 | 6 |\nEnd date | 1 | 4 | 0 | 3 | 2 | 0 | 2 | 7 |", "Start date (DD/MM/YYYY): 1 5 / 0 3 / 2 0 2 6\nEnd date (DD/MM/YYYY): 1 4 / 0 3 / 2 0 2 7", "Start date: 20260315\nEnd date: 20270314"]) assert.deepEqual(read(text, ...Y), Y, text);
+  for (const text of ["Policy no 1 5 0 3 2 0 2 6", "Policy number: 20260315", "Sum insured from 20260315.50", "Up to 20260315", "Claims from 1 5 0 3 2 0 2 6 4", "Start code 20260315A"]) assert.equal(plainDates(text), text);
+});
+T("D-spaces a long run of spaces or digits is read quickly", () => { const at = Date.now(); for (const l of ["Start date" + " ".repeat(30000) + "x", "from ".repeat(8000), "date: " + "1 ".repeat(15000)]) plainDates(l); assert.ok(Date.now() - at < 1500, String(Date.now() - at)); });
 console.log(`plain dates: ${failed} failed`);
 if (failed) process.exit(1);

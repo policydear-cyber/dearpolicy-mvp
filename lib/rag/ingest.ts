@@ -1,3 +1,4 @@
+import { apartFromFigures } from "@/lib/documents/raised-marks";
 import { unverifiedPrinted as unverifiedPrintedOf } from "@/lib/documents/worked-out-share";
 import { referenceRoles } from "@/lib/policies/inventory";
 import { indexUnitOf, indexUnitSentence } from "@/lib/documents/index-unit";
@@ -1149,6 +1150,8 @@ export async function processPolicy(args: ProcessPolicyArgs) {
     if (pages.some((p) => p.legibility === "poor")) messyNotes.push("This is handwriting or hard to read: only parts of it could be read with confidence, so nothing in it is used as a policy fact.");
     // A transcribed table's broken columns are joined back into rows before anything reads it.
     pages = pages.map((p) => (p.extractionMethod === "ocr" ? { ...p, text: mendOcrRows(p.text) } : p));
+    // A superscript note number typed after a figure ("S$150\u00b9") would be read as one more digit.
+    pages = pages.map((p) => (apartFromFigures(p.text) === p.text ? p : { ...p, text: apartFromFigures(p.text), ...(p.lines ? { lines: p.lines.map((l) => ({ ...l, text: apartFromFigures(l.text), cells: l.cells.map(apartFromFigures), ...(l.rawCells ? { rawCells: l.rawCells.map(apartFromFigures) } : {}) })) } : {}) }));
     const settled = settleOcrFigures(pages);
     pages = settled.pages;
     messyNotes.push(...settled.notes);
