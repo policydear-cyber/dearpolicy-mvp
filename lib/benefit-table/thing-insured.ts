@@ -24,7 +24,10 @@ const TWO_THINGS = /^(?:(?:insured|covered)\s+)?(?:vehicles|cars|motorcycles|pet
 /** The document's limits work by person or share: "The limits above apply to each insured person separately", "Each co-owner is paid half".
  * A row with its own label and limit ("Accidental injury, each person: S$5,000") speaks of itself only. */
 const BY_PERSON = /\b(?:each|every|per|any\s+one|either)\s+(?:\p{L}+\s+){0,2}(?:persons?|insureds?|owners?|members?|policyholders?|holders?|individuals?|spouses?|adults?)\b|\b(?:separately|respectively|half|halves|(?:equal|own)\s+shares?|shared\s+(?:by|between|among))\b/u;
-const OWN_ROW = new RegExp(String.raw`^(?!(?:all\s+)?(?:the\s+)?(?:limits?|amounts?|sums?|cover|benefits?)\b)\p{L}[^:\t]{2,60}[:\t]\s*(?:up\s+to\s+)?(?:[A-Z]{2,3}\s?|[A-Z]{0,3}\p{Sc}\s?)\d`, "iu");
+const OWN_ROW = new RegExp(String.raw`^\p{L}[^:\t]{2,60}[:\t]\s*(?:up\s+to\s+)?(?:[A-Z]{2,3}\s?|[A-Z]{0,3}\p{Sc}\s?)\d`, "iu");
+const PERSON_WORDS = /\b(?:(?:for|to|of)\s+)?(?:each|every|per|any\s+one|either)\s+(?:\p{L}+\s+){0,2}?(?:persons?|insureds?|owners?|members?|policyholders?|holders?|individuals?|spouses?|adults?)(?:\s+(?:insured|persons?|members?|owners?))?\b/gu;
+/** That row's own name, without its person words, is a benefit of its own: not "Maximum for each insured person", nor "Contents, each person". */
+const ownRow = (l: string) => { const left = OWN_ROW.test(l) ? flat(flat(l.split(/[:\t]/)[0]).replace(PERSON_WORDS, " ")) : ""; return left.split(" ").some((w) => w.length > 2 && !/^(?:max(?:imum)?|limits?|most|totals?|amounts?|sums?|cover(?:ed)?|benefits?|insured|assured|overall|the|all|and|for|any|payable|paid|pays?|annual|yearly)$/u.test(w)) && !LABELS.some(([, re]) => re.test(left)); };
 /** A line that may name one of the two without giving that person a thing of their own. */
 const NAMES_ONE = /^(?:dear\b|(?:policy\s*(?:holder|owner)|proposer|payer|correspondence|postal|mailing)\b)/iu;
 const LIMIT = String.raw`(?:up\s+to\s+)?(?:[A-Z]{2,3}\s?|[A-Z]{0,3}\p{Sc}\s?)\d[\d,]*(?:\.\d{1,2})?(?:\s+(?:a|an|per|each|every)\s+(?:policy\s+)?year)?`;
@@ -55,7 +58,7 @@ export function oneThing(pages: readonly { text: string }[], covers: readonly Co
     while (end < lines.length && who[end].length === 1 && bare(end) && !seen.has(who[end][0])) seen.add(who[end++][0]);
     if (seen.size === people.length) { together = true; i = end - 1; } else if (!NAMES_ONE.test(lines[i])) return null;
   }
-  if (!together || lines.some((l) => TWO_THINGS.test(l) || (BY_PERSON.test(flat(l)) && !OWN_ROW.test(l)))) return null;
+  if (!together || lines.some((l) => TWO_THINGS.test(l) || (BY_PERSON.test(flat(l)) && !ownRow(l)))) return null;
   const opened = new Map<string, Set<string>>();
   for (const line of lines) if (THING_ROW.test(line)) {
     const label = flat(line.split(/[:\t]/)[0]).split(" ").filter((w) => !/\d/.test(w)).join(" ");
@@ -72,7 +75,7 @@ export function thingRow(b: Row, thing: ThingInsured, people: readonly string[])
   // The line above may name the insured people themselves ("Insured: Ann Lee and Ben Lee"), never head a part for some of them.
   const above = (b.prevLine ?? "").trim(), below = (b.nextLine ?? "").trim();
   if (about(b.section) || b.conditions.some(about) || (about(above) && !/^(?:names?\s+of\s+)?(?:the\s+)?(?:insured(?:\s+(?:persons?|names?))?|policy\s?(?:holders?|owners?)|owners?)\s*[:\t]/iu.test(above))) return false;
-  return !/^[\p{Ll}(*]/u.test(below) && !/^(?:only|not|except|excluding|unless|if|when|while|provided|subject|applies|payable)\b/iu.test(below) && !(about(below) && !/\d/.test(below));
+  return !/^[\p{Ll}(*]/u.test(below) && !/^(?:only|not|except|excluding|unless|if|when|while|provided|subject|applies|payable)\b/iu.test(below) && !(about(below) && !ownRow(below));
 }
 /** Beside a cover two people share, when every amount under it is the thing's. */
 export const thingWords: Record<ThingInsured, string> = { home: "These amounts are for the home, not for each person.", vehicle: "These amounts are for the vehicle, not for each person.", pet: "These amounts are for the pet, not for each person." };
