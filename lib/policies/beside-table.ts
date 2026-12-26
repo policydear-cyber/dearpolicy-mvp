@@ -38,7 +38,7 @@ const isOffer=(s:string)=>OFFER.test(s)&&!(INSURER_PAYS.test(s)&&!FOR_BUYING.tes
 const IN_ALL=new RegExp(String.raw`(?:^|\b(?:pays?|reimburses?|covers?|payable|paid|is|are|be)\s+(?:you\s+)?)\W*(?:up\s+to|(?:a\s+)?maximum\s+of|(?:no|not)\s+more\s+than|at\s+most)?\s*${MONEY}\s+in\s+(?:all|aggregate)\s+(?:for|under|in|during|per)\s+(?:(?:any|each|every|all|one|single|the|this|your|a)\s+){0,3}(?:policy|plan|events?|accidents?|occurrences?|years?|period|trips?|claims?|persons?|insured)\b(?:(?!\bfor\b)[\p{L}\s])*\W*$`,"iu");
 /** A sentence about a person by name is a story or a letter, not the policy's rule. */
 const NAMED_PERSON=/\b(?:Mr|Mrs|Ms|Mdm|Madam|Miss)\.?\s+(\p{Lu}[\p{L}'\u2019-]*)/gu;
-/** Unless the page prints them as the person it is about: "Life assured: Mr Tan Wei Ming", "Dear Mdm Lee" (Critic). */
+/** Unless the page prints them as the person it is about: "Life assured: Mr A Person", "Dear Mdm Lee" (Critic). */
 const namesTheirs=(page:string,surname:string)=>new RegExp(String.raw`(?:insured(?:\s+person)?|assured|policy\s?holder|policy\s?owner|member|employee|beneficiary|nominee|name|dear)\s*(?:[:\t]|\s)\s*(?:Mr|Mrs|Ms|Mdm|Madam|Miss)\.?\s+${surname}(?!\p{L})`,"iu").test(page);
 const namedStory=(s:string,page:string)=>[...s.matchAll(NAMED_PERSON)].some(m=>!namesTheirs(page,m[1]));
 /** A sum payable on a calendar day or every month by the page's own words, with no event, is an instalment. */
