@@ -25,7 +25,6 @@ import { loadHousehold, renderLibrary, spouseMeant, type Household } from "./lib
 import { OTHER_EXCLUSIONS_ID, membersMentioned, otherExclusionsNote, samePerson } from "./other-exclusions";
 import { ASKS_YEARLY, TOTAL_SHOWN_LINE, YEARLY_TOTAL_ID, namesOneProduct, totalsFirst, withoutNotAdded, withoutAddUpStep, yearlyPremiumStatements } from "./premium-total";
 import { premiumAboutOnePlan } from "@/lib/chat/premium-answer";
-import { coversNotSaid, withUnsaid } from "./covers-not-said";
 import { amountCards, noteTripsOver } from "./trip-over-note";
 import { noteComingSchedules, schedulesWaitingOf } from "./coming-schedule-note";
 import { endedTripsOf } from "@/lib/policies/trips-over";
@@ -540,11 +539,6 @@ export async function runSimpleChat(context: ChatContext, opts: { check?: () => 
       answer.statements = noteBareSums(answer.statements, fromRows.report, (id, text) => ({ id, kind: "uncertainty", text, fullText: text, conditions: [] }));
       // A cover left out because the event falls inside its dated waiting period is named with the period.
       answer.statements = noteWaitingHidden(answer.statements, fromRows.report, (id, text) => ({ id, kind: "uncertainty", text, fullText: text, conditions: [] }), message);
-      // Covers held for the very thing asked, whatever their names say, join that note too (live 26 Dec: a life plan left out of
-      // "my death cover"; an accident plan with medical reimbursement left out of an A&E bill).
-      const unsaid = namesOneProduct(message, household) ? [] : coversNotSaid([message, ...history.filter((t) => t.role === "user").map((t) => t.text).reverse()], rows!, Object.entries(fromRows.report.cards ?? {}).filter(([, c]) => answer.statements!.some((st) => st.amount && st.text === c.text && (!c.person || !st.personName || samePerson(st.personName, c.person)))).map(([id]) => id), answer.statements, answer.bottomLine ?? answer.summary ?? "",
-        context.conversation.family_member_id ? context.family.filter((f) => f.id === context.conversation.family_member_id).map((f) => f.display_name) : household.members.map((m) => m.name), household.members.map((m) => m.name));
-      if (unsaid.length) fromRows.report.alsoIn = withUnsaid(fromRows.report.alsoIn, unsaid);
       // Covers of the same kind the answer never mentions are named, so a documented benefit is never silently left out.
       answer.statements = noteAlsoInDocuments(answer.statements, fromRows.report, (id, text) => ({ id, kind: "uncertainty", text, fullText: text, conditions: [] }));
       answer.statements = noteLapsedOfKind(answer.statements, fromRows.report, (id, text) => ({ id, kind: "uncertainty", text, fullText: text, conditions: [] }));
@@ -678,8 +672,13 @@ export async function runSimpleChat(context: ChatContext, opts: { check?: () => 
   mark("premium_total");
   // Amounts from the cover of a trip that is over say when it ended, as Home does (live check, 26 Dec).
   const endedOf = deps.endedTrips ?? (deps.model ? null : endedTripsOf);
-  // Its product alone: "(file 1 of 2)" tells nobody which trip, the day it ended does (Critic, PR 1578).
-  const named = (id: string) => { const d = household.documents.find((o) => o.policyId === id); return d ? d.productName?.trim() || docLabel(household, d) : "This cover"; };
+  // Its product and, in a household of two or more, whose it is: two people hold plans of one name (Test engineer, PR 1591).
+  // Never "(file 1 of 2)": that tells nobody which trip, the day it ended does (Critic, PR 1578).
+  const named = (c: { documentId: string; personId: string }) => {
+    const d = household.documents.find((o) => o.policyId === c.documentId), who = household.members.length > 1 ? context.family.find((f) => f.id === c.personId)?.display_name : null;
+    const plan = d ? d.productName?.trim() || docLabel(household, d) : "cover";
+    return who ? `${who}\u2019s ${plan}` : d ? plan : "This cover";
+  };
   const waitingOf = deps.schedulesWaiting ?? (deps.model ? null : schedulesWaitingOf);
   const tripCards = (endedOf || waitingOf) && rows && answer.statements ? amountCards(answer.statements, fromRows.report?.cards ?? {}, rows) : [];
   if (endedOf && tripCards.length) {

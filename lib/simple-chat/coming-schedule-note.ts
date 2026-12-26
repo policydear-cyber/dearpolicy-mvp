@@ -16,15 +16,18 @@ export async function schedulesWaitingOf(accountId: string, documentIds: readonl
     FROM policies p WHERE p.account_id=$1 AND ${comingScheduleSql("p")} AND p.extracted_json->'${COMING_KEY}'->>'current'=ANY($2::text[])`, [accountId, [...documentIds]])).rows;
 }
 
+/** "2027-02-30" is no day. */
+const realDay = (iso: string) => { const d = new Date(`${iso}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(iso); };
+
 /** The answer's points, with one note after the last amount of each document whose next schedule waits. The earliest start of a
  * document is the one said; a start that has come, or can't be read, says nothing. */
-export function noteComingSchedules<T extends { id: string; text: string }>(statements: T[], cards: readonly TripCard[], waiting: readonly Waiting[], today: string, label: (documentId: string) => string, make: (id: string, text: string) => T): T[] {
+export function noteComingSchedules<T extends { id: string; text: string }>(statements: T[], cards: readonly TripCard[], waiting: readonly Waiting[], today: string, label: (card: TripCard) => string, make: (id: string, text: string) => T): T[] {
   const from = new Map<string, string>();
-  for (const w of waiting) if (w.from > today && isoDateWords(w.from) && (!from.has(w.current) || w.from < from.get(w.current)!)) from.set(w.current, w.from);
+  for (const w of waiting) if (w.from > today && realDay(w.from) && isoDateWords(w.from) && (!from.has(w.current) || w.from < from.get(w.current)!)) from.set(w.current, w.from);
   const last = new Map<string, number>();
   statements.forEach((s, i) => {
     for (const c of cards) if (c.statementId === s.id && from.has(c.documentId))
-      last.set(`Your next schedule for ${label(c.documentId)} starts on ${isoDateWords(from.get(c.documentId)!)}. Its amounts here are from the schedule before that one.`, i);
+      last.set(`The next schedule for ${label(c)} starts on ${isoDateWords(from.get(c.documentId)!)}. Its amounts here are from the schedule before that one.`, i);
   });
   const notes = [...last];
   return !notes.length ? statements : statements.flatMap((s, i) => [s, ...notes.flatMap(([text, at], n) => (at === i && !statements.some((o) => o.text === text) ? [make(`coming-schedule-${n + 1}`, text)] : []))]);

@@ -37,7 +37,7 @@ const paper = (id: string, type: string, product: string): Paper => ({ id, polic
 const dated = (o: object) => ({ state: "renewal_due", documentIds: [TRIP], endsOn: "2026-10-04", endsText: "4 Oct 2026", daysLeft: -83, shortTerm: true, severalPolicies: false, nextTerm: null, maturesOnEnd: false, personEnd: false, ...o });
 const over = (o: object = {}, product = "Juniper Single Trip") => endedTrips([dated(o)] as never, [paper(TRIP, "Travel", product), paper(HOSPITAL, "Health", "Juniper Hospital Care")]);
 
-async function turn(ended: (() => Promise<ReadonlyMap<string, { text: string; day: string }>>) | undefined, schedulesWaiting: () => Promise<Waiting[]> = async () => []): Promise<{ id: string; text: string; amount?: { text: string } | null }[]> {
+async function turn(ended: (() => Promise<ReadonlyMap<string, { text: string; day: string }>>) | undefined, schedulesWaiting: () => Promise<Waiting[]> = async () => [], o: { now?: string; house?: Household } = {}): Promise<{ id: string; text: string; amount?: { text: string } | null }[]> {
   const model: SimpleModel = { choice: { provider: "anthropic", model: "test" }, async call(c: SimpleModelCall) {
     const ids = [...c.library.matchAll(/\n(R\d+) \|[^\n]*per day/gi)].map((m) => m[1]);
     return { json: { bottomLine: "Here is what each cover pays for a hospital stay.", nextSteps: [], question: null, statements: ids.map((row) => ({ kind: "amount", text: "x", person: PERSON, document: null, quote: null, amount: null, percentOf: null, conditions: [],
@@ -46,7 +46,7 @@ async function turn(ended: (() => Promise<ReadonlyMap<string, { text: string; da
   const context = { request: { accountId: house.accountId, familyMemberId: null, question, submittedQuestion: question }, family: [{ id: "p1", display_name: PERSON, preferred_name: null, relationship: "self" }], people: [],
     conversation: { id: "c1", account_id: house.accountId, family_member_id: null, title: "t", revision: 1, state: { subjects: {} } }, token: {}, holdings: [] } as unknown as ChatContext;
   const saved: { answer: { statements?: never[] } }[] = [];
-  await runSimpleChat(context, {}, { model, household: async () => house, history: async () => [], save: (async (x: unknown) => { saved.push(x as never); }) as never, ledger: false, table: async () => table, today: () => new Date("2026-12-26T04:00:00Z"), endedTrips: ended as never, schedulesWaiting });
+  await runSimpleChat(context, {}, { model, household: async () => o.house ?? house, history: async () => [], save: (async (x: unknown) => { saved.push(x as never); }) as never, ledger: false, table: async () => table, today: () => new Date(o.now ?? "2026-12-26T04:00:00Z"), endedTrips: ended as never, schedulesWaiting });
   return saved[0].answer.statements ?? [];
 }
 const NOTE = "was for a trip that ended 4 Oct 2026. Its amounts here are only for that trip.";
@@ -84,12 +84,19 @@ async function main() {
     assert.deepEqual(noteTripsOver(had, [card("a", TRIP)], new Map([["p1", over()]]), () => "Trip plan", (id, t) => ({ id, kind: "uncertainty", text: t })).map((s) => s.id), ["a", "n"]); });
 
   // A renewal uploaded before it starts waits on file: the amounts are the schedule in force's, and the answer says so.
-  const NEXT = "Your next schedule for Juniper Hospital Care starts on 1 February 2027. Its amounts here are from the schedule before that one.";
+  const NEXT = "The next schedule for Juniper Hospital Care starts on 1 February 2027. Its amounts here are from the schedule before that one.";
   await test("the hospital plan's next schedule is named after its amount", async () => {
     const st = await turn(async () => new Map(), async () => [{ current: HOSPITAL, from: "2027-02-01" }]), at = st.findIndex((s) => s.text === NEXT);
     assert.equal(st.filter((s) => /next schedule/.test(s.text)).length, 1, JSON.stringify(st.map((s) => s.text))); assert.equal(st[at - 1].amount?.text, "S$80"); });
-  for (const [name, w] of [["a start that has come", [{ current: HOSPITAL, from: "2026-12-26" }]], ["a start that can't be read", [{ current: HOSPITAL, from: "soon" }]], ["another document's", [{ current: "x", from: "2027-02-01" }]]] as const)
+  for (const [name, w] of [["a start that has come", [{ current: HOSPITAL, from: "2026-12-26" }]], ["a start that can't be read", [{ current: HOSPITAL, from: "soon" }]], ["a day that does not exist", [{ current: HOSPITAL, from: "2027-02-30" }]], ["another document's", [{ current: "x", from: "2027-02-01" }]]] as const)
     await test(`${name} says nothing`, async () => { const st = await turn(async () => new Map(), async () => [...w]); assert.equal(st.filter((s) => s.amount).length, 2); assert.ok(!st.some((s) => /next schedule/.test(s.text))); });
+  // The day is Singapore's: 00:30 there on 1 February is still 31 January in UTC.
+  for (const [now, n] of [["2027-01-31T15:30:00Z", 1], ["2027-01-31T16:30:00Z", 0]] as const) await test(`at ${now} the schedule of 1 February is ${n ? "to come" : "in force"}`, async () => {
+    const st = await turn(async () => new Map(), async () => [{ current: HOSPITAL, from: "2027-02-01" }], { now }); assert.equal(st.filter((s) => /next schedule/.test(s.text)).length, n); });
+  await test("in a household of two both notes say whose plan it is", async () => {
+    const st = await turn(async () => over(), async () => [{ current: HOSPITAL, from: "2027-02-01" }], { house: { ...house, members: [...house.members, { name: "Otto Castell", relationship: "spouse" }] } as Household });
+    assert.ok(st.some((s) => s.text === `${PERSON}\u2019s Juniper Single Trip ${NOTE}`), JSON.stringify(st.map((s) => s.text)));
+    assert.ok(st.some((s) => s.text.startsWith(`The next schedule for ${PERSON}\u2019s Juniper Hospital Care starts on 1 February 2027.`))); });
   await test("schedules that can't be read never fail the answer", async () => { const st = await turn(async () => over(), async () => { throw new Error("down"); }); assert.equal(st.filter((s) => s.amount).length, 2); assert.ok(st.some((s) => s.text.includes(NOTE))); });
   await test("two that wait: the earliest start, once, after the last amount", () => {
     const out = noteComingSchedules(["a", "b", "c"].map((id) => ({ id, text: id })), [card("a", HOSPITAL), card("b", HOSPITAL), card("c", TRIP)], [{ current: HOSPITAL, from: "2028-02-01" }, { current: HOSPITAL, from: "2027-02-01" }], "2026-12-26", () => "Juniper Hospital Care", (id, text) => ({ id, text }));
