@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { familyPages } from "@/lib/documents/family-pages";
 import { TruncatedModelOutput, structuredCompletion } from "./llm";
 import type { PdfPage } from "@/lib/documents/pdf";
 import { UNTRUSTED_DOCUMENT_NOTICE, cachedReading, delimitDocument, readingModelIdentity } from "@/lib/documents/evidence";
@@ -336,14 +337,22 @@ export function smallerSample(pages: PdfPage[], read: string, error: unknown): s
   return isTransientModelError(error) ? compactSample(pages, 4_200, 1_350) : null;
 }
 
+/** The sample with the pages that name someone of the household and are not in it (lib/documents/family-pages). */
+export function withFamilyPages(sample: string, pages: PdfPage[], familyNames: readonly string[], perPageChars: number): string {
+  const more = familyPages(sample, pages, familyNames, perPageChars);
+  return more ? sample + "\n\n" + more : sample;
+}
+
 /** `owner` (household + document) is recorded on the model_executions
- * provenance row, so an extracted fact can be traced to the call that read it. */
-export async function extractPolicyStructure(pages: PdfPage[], owner?: { accountId: string; policyId: string }): Promise<PolicyExtraction> {
+ * provenance row, so an extracted fact can be traced to the call that read it. `familyNames` only choose which pages are
+ * read: they are never sent with them. */
+export async function extractPolicyStructure(pages: PdfPage[], owner?: { accountId: string; policyId: string }, familyNames: readonly string[] = []): Promise<PolicyExtraction> {
   const referenceRole = detectHighConfidenceReferenceRole(pages);
   if (referenceRole) return buildDeterministicReferenceExtraction(pages, referenceRole);
 
   // Bounded, whatever the document's length. The full PDF is still indexed separately for RAG.
-  const primarySample = compactSample(pages, READING_SAMPLE.maxChars, READING_SAMPLE.perPageChars);
+  const firstSample = compactSample(pages, READING_SAMPLE.maxChars, READING_SAMPLE.perPageChars);
+  const primarySample = withFamilyPages(firstSample, pages, familyNames, READING_SAMPLE.perPageChars);
   // Cached by the exact sample read (derived from the document's own text),
   // so a retried job or a re-upload of identical bytes never pays for the
   // same extraction twice.
@@ -366,8 +375,10 @@ export async function extractPolicyStructure(pages: PdfPage[], owner?: { account
   } catch (error) {
     // One deliberate smaller fallback is more useful than retrying the same request three times. This keeps total failure
     // time bounded.
-    const fallbackSample = smallerSample(pages, primarySample, error);
-    if (fallbackSample === null) throw error;
+    const smaller = smallerSample(pages, primarySample, error);
+    if (smaller === null) throw error;
+    const fallbackSample = withFamilyPages(smaller, pages, familyNames, SHORT_READING_SAMPLE.perPageChars);
+    if (fallbackSample === primarySample) throw error;
     return cachedReading(owner, "policy_extraction_fallback", { sample: fallbackSample, prompt: POLICY_EXTRACTION_SYSTEM_PROMPT }, model, () => structuredCompletion({
       role: "reading",
       operation: "policy_extraction",

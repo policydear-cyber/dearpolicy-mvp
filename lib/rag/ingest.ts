@@ -1128,7 +1128,9 @@ export async function processPolicy(args: ProcessPolicyArgs) {
 
     let raw: PolicyExtraction;
     try {
-      raw = await extractPolicyStructure(pages, { accountId: args.accountId, policyId: args.policyId });
+      // Only to choose which pages are read when the list of people runs past the first five; the names are not sent.
+      const familyNames = (await familyMembersForAccount(args.accountId)).map((f) => f.display_name);
+      raw = await extractPolicyStructure(pages, { accountId: args.accountId, policyId: args.policyId }, familyNames);
     } catch (error) {
       // The reading service failed on a document whose text is readable.
       // With attempts left, the job retries. On the last attempt the

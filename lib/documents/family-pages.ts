@@ -1,0 +1,52 @@
+import { personNamed } from "@/lib/documents/fact-check";
+
+/** The pages the first reading would otherwise miss that name someone of this household.
+ *
+ * The first reading is shown at most five pages of a document. An employer's list of members, or a pack of certificates, can
+ * run to more, and the page that names the household's own person may not be among them: the paper then links to nobody and
+ * nothing says why (Test engineer: eight pages of lists showed 112 of 196 people). Pure. */
+export const FAMILY_PAGES_MOST = 4;
+
+/** A name that can tell one person from the many of a list: at least two words. */
+const tellsApart = (name: string) => name.trim().split(/\s+/).filter((w) => /\p{L}{2}/u.test(w)).length >= 2;
+
+/** An amount: "S$90,000", "RM 500", "90,000.00". */
+const AMOUNT = /(?:\$|\u20ac|\u00a3|\u20b1|\b(?:[A-Z]{3}|RM|Rs\.?|HK|US)\s?)\s?\d|\b\d{1,3}(?:,\d{3})+\b/;
+/** A line that prints the name beside an amount: the person's own row of cover. */
+const ownRow = (text: string, name: string) => text.split("\n").find((line) => AMOUNT.test(line) && personNamed(line, name));
+
+/** Further page text for the reading, "" when the sample already shows what the document says of the household's people. A
+ * name the sample lacks brings the page with that person's row of cover, or else the first page that prints it. A name it
+ * shows only without an amount ("Dear Nadia Rahman" in the covering letter) brings the page with the row. The page is given
+ * from its top, or from a little above the name where that is lower than one page's share. */
+export function familyPages(sample: string, pages: readonly { pageNumber: number; text: string }[], names: readonly string[], perPageChars: number): string {
+  let shown = sample;
+  const added: { page: number; from: number; block: string }[] = [];
+  for (const name of [...new Set(names)].filter(tellsApart)) {
+    if (added.length >= FAMILY_PAGES_MOST) break;
+    if (ownRow(shown, name)) continue;
+    const rowPage = pages.find((p) => ownRow(p.text, name));
+    const page = rowPage ?? (personNamed(shown, name) ? undefined : pages.find((p) => personNamed(p.text, name)));
+    if (!page) continue;
+    const row = rowPage && ownRow(rowPage.text, name);
+    const at = row ? page.text.indexOf(row) : nameAt(page.text, name);
+    const from = at < perPageChars * 0.9 ? 0 : page.text.lastIndexOf("\n", at - Math.floor(perPageChars / 3)) + 1;
+    const block = `--- PAGE ${page.pageNumber} ---\n${page.text.slice(from, from + perPageChars)}`;
+    added.push({ page: page.pageNumber, from, block });
+    shown += "\n\n" + block;
+  }
+  return added.sort((a, b) => a.page - b.page || a.from - b.from).map((x) => x.block).join("\n\n");
+}
+
+/** Where on the page the name begins: the first line that prints it, alone or with the two lines under it. */
+function nameAt(text: string, name: string): number {
+  const lines = text.split("\n");
+  for (const together of [1, 3]) {
+    let at = 0;
+    for (let i = 0; i < lines.length; i++) {
+      if (personNamed(lines.slice(i, i + together).join("\n"), name)) return at;
+      at += lines[i].length + 1;
+    }
+  }
+  return 0;
+}
