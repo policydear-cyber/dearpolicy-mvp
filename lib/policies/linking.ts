@@ -308,15 +308,18 @@ export async function linkRelatedReferenceDocuments(accountId: string, policyId:
 }
 
 const PAID_ROLES = ["premium_receipt", "renewal_statement", "annual_statement", "claim_receipt"];
+/** Marks a match made by this rule, so it alone is looked at again (a plan match has 0.95 or 0.82). */
+const LOOSE_PAGE_CONFIDENCE = 0.9;
 /** A page uploaded on its own is filed with the person whose schedule it completes (lib/documents/loose-page.ts), whichever of
  * the two was read first. A plan match only: what it prints is their plan's wording, never cover of its own. A page that
- * anyone is already linked to, or that names someone, is left as it is. */
+ * anyone is already linked to, or that names someone, is left as it is. A match this rule made is taken back once another
+ * member's schedule of that number is read: the page could then be either's. */
 export async function linkLoosePages(accountId: string, policyId: string): Promise<number> {
   const rows = (await query<{ id: string; policy_number: string | null; product_name: string | null; insurer: string | null; document_role: string | null; confirmed: boolean; members: string[]; named: boolean }>(
     `SELECT p.id::text,p.policy_number,p.product_name,p.insurer,p.document_role,p.personal_coverage_confirmed AS confirmed,
             ARRAY(SELECT pm.family_member_id::text FROM policy_members pm WHERE pm.policy_id=p.id AND pm.account_id=p.account_id AND pm.source<>'scheme_reference_match') AS members,
             EXISTS(SELECT 1 FROM policy_detected_people pd WHERE pd.policy_id=p.id AND pd.account_id=p.account_id)
-              OR EXISTS(SELECT 1 FROM policy_members pm WHERE pm.policy_id=p.id AND pm.account_id=p.account_id) AS named
+              OR EXISTS(SELECT 1 FROM policy_members pm WHERE pm.policy_id=p.id AND pm.account_id=p.account_id AND NOT (pm.source='scheme_reference_match' AND pm.confidence=${LOOSE_PAGE_CONFIDENCE})) AS named
        FROM policies p WHERE p.account_id=$1 AND ${activePredicate("p")} AND p.policy_number IS NOT NULL`, [accountId])).rows;
   const number = policyNumberKey(rows.find((r) => r.id === policyId)?.policy_number ?? null);
   const same = number ? rows.filter((r) => policyNumberKey(r.policy_number) === number) : [];
@@ -327,8 +330,9 @@ export async function linkLoosePages(accountId: string, policyId: string): Promi
   let linked = 0;
   for (const r of loose) {
     const owner = loosePageOwner(paper(r), same.filter((s) => s.confirmed).map(paper));
-    if (!owner || await isExcluded(accountId, r.id, owner) || !(await schemeLinksForTheirOwnDocuments(accountId, [{ policy_id: r.id, family_member_id: owner, confidence: 0.9 }])).length) continue;
-    await query(`INSERT INTO policy_members(policy_id,family_member_id,account_id,source,confidence) VALUES($1,$2,$3,'scheme_reference_match',0.90) ON CONFLICT(policy_id,family_member_id) DO NOTHING`, [r.id, owner, accountId]);
+    await query(`DELETE FROM policy_members WHERE policy_id=$1 AND account_id=$2 AND source='scheme_reference_match' AND confidence=${LOOSE_PAGE_CONFIDENCE} AND family_member_id::text IS DISTINCT FROM $3::text`, [r.id, accountId, owner]);
+    if (!owner || await isExcluded(accountId, r.id, owner) || !(await schemeLinksForTheirOwnDocuments(accountId, [{ policy_id: r.id, family_member_id: owner, confidence: LOOSE_PAGE_CONFIDENCE }])).length) continue;
+    await query(`INSERT INTO policy_members(policy_id,family_member_id,account_id,source,confidence) VALUES($1,$2,$3,'scheme_reference_match',${LOOSE_PAGE_CONFIDENCE}) ON CONFLICT(policy_id,family_member_id) DO NOTHING`, [r.id, owner, accountId]);
     linked++;
   }
   return linked;

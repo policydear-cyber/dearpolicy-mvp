@@ -72,6 +72,19 @@ async function main() {
         for (const o of [page("HL-LT-3301", "Insured child: Corvin Tamsin\n"), { ...page("HL-LT-3301"), role: "premium_receipt" }, { ...page("HL-LT-3301"), detected: "Nobody Known" }]) { const id = await doc(o); await linkLoosePages(account, id); assert.deepEqual(await links(id), []); }
         const held = await doc({ ...page("HL-LT-3301"), member: corvin }); await linkLoosePages(account, held); assert.deepEqual(await links(held), ["corvin:ai_name_match"]);
       });
+      await T("D3 another member's schedule of that number read later takes the match back; one of the same person's keeps it", async () => {
+        await doc({ ...schedule("HL-LT-5501", "Oriel Tamsin"), member: oriel });
+        const id = await doc(page("HL-LT-5501")); await linkLoosePages(account, id); assert.deepEqual(await links(id), ["oriel:scheme_reference_match"]);
+        const again = await doc({ ...schedule("HL-LT-5501", "Oriel Tamsin"), member: oriel }); await linkLoosePages(account, again); assert.deepEqual(await links(id), ["oriel:scheme_reference_match"]);
+        const other = await doc({ ...schedule("HL-LT-5501", "Corvin Tamsin"), member: corvin }); await linkLoosePages(account, other); assert.deepEqual(await links(id), [], "it could be either's");
+      });
+      await T("D4 a match made another way, or by the household, is never taken back", async () => {
+        await doc({ ...schedule("HL-LT-6601", "Oriel Tamsin"), member: oriel });
+        const plan = await doc(page("HL-LT-6601")), own = await doc(page("HL-LT-6601"));
+        await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source,confidence) VALUES($1,$2,$3,'scheme_reference_match',0.82),($4,$2,$3,'user_declared',1)", [plan, corvin, account, own]);
+        const other = await doc({ ...schedule("HL-LT-6601", "Corvin Tamsin"), member: corvin }); await linkLoosePages(account, other);
+        assert.deepEqual(await links(plan), ["corvin:scheme_reference_match"]); assert.deepEqual(await links(own), ["corvin:user_declared"]);
+      });
     } finally { await query("DELETE FROM accounts WHERE id=$1", [account]).catch(() => undefined); await pool.end(); }
   }
   console.log(`loose page: ${failed} failed`);
