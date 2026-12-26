@@ -138,6 +138,12 @@ function scaleOf(text: string, m: RegExpMatchArray, digits: string, word: string
   return { mult: MULT[word.toLowerCase().replace(/\s+/g, " ")] ?? 1, raw: m[0] };
 }
 export type StatedFigure = { raw: string; value: number; currency: string };
+/** The forms FIGURE does not read, each naming its currency beside a whole sum: "Singapore Dollars 150,000", "150K SGD",
+ * "150,000 (SGD)" (Ask showed no amount for them, 26 Dec). A closed list; a sum in thousands prints its comma. */
+const DOLLAR_NAMES: Record<string, string> = { singapore: "SGD", us: "USD", "hong kong": "HKD", australian: "AUD" };
+const NO_SUM_BEFORE = String.raw`(?<!\b(?:in|per|each|every|units?\s+of|plan|option|tier|class|level)\s)`;
+const NAMED_FIRST = new RegExp(String.raw`(?<![A-Za-z])${NO_SUM_BEFORE}(Singapore|US|Hong Kong|Australian)[ \u00a0]Dollars?[ \u00a0]?(\d{1,3}(?:,\d{3})*(?:\.\d\d)?)(?![\d,.]*\d|[ \u00a0]?(?!(?:per|each|for|a)\s)[A-Za-z%])`, "gi");
+const CODE_LAST = new RegExp(String.raw`(?<![\w,.$/-])(?<!\b(?:SGD|USD|MYR|HKD|AUD|EUR|GBP|JPY|PHP|CNY|IDR|THB|INR|KRW|NZD|CHF|CAD|TWD|VND|BND|RM|dollars?)\s)${NO_SUM_BEFORE}(?:(\d{1,3})K[ \u00a0](SGD|USD|MYR|HKD|AUD|EUR|GBP)\b|(\d{1,3}(?:,\d{3})+(?:\.\d\d)?)[ \u00a0]\((SGD|S\$|USD|US\$|MYR|RM|HKD|HK\$|AUD|A\$|EUR|GBP)\))(?![ \u00a0\t]*\d)`, "gi");
 /** Every money figure a text states, with its currency. */
 export function figuresIn(text: string): StatedFigure[] {
   const out: StatedFigure[] = [];
@@ -149,6 +155,9 @@ export function figuresIn(text: string): StatedFigure[] {
     const { mult, raw } = scaleOf(plain, m, digits, m[6]), value = Number(digits) * mult;
     if (currency && Number.isFinite(value)) out.push({ raw, value, currency: currency.toUpperCase() });
   }
+  const sum = (digits: string) => Number(digits.replace(/,/g, ""));
+  for (const m of plain.matchAll(NAMED_FIRST)) out.push({ raw: m[0], value: sum(m[2]), currency: DOLLAR_NAMES[m[1].toLowerCase()] });
+  for (const m of plain.matchAll(CODE_LAST)) out.push(m[1] ? { raw: m[0], value: sum(m[1]) * 1e3, currency: m[2].toUpperCase() } : { raw: m[0], value: sum(m[3]), currency: SYMBOL[m[4].replace("$", "").toUpperCase()] ?? m[4].toUpperCase() });
   return out;
 }
 /** A bare "$" figure names no currency ("$5,000"): its currency is "$" (never SGD). */
