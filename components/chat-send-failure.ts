@@ -4,6 +4,8 @@
  * That refusal keeps the server's own words and gets a link to add family members; only a real stale-chat refusal
  * reads as a conflict. */
 export type SendFailure = "no_family" | "conflict" | "other";
+/** The question was asked on a page that shows another household than the one open now: the server's own words say so. */
+export const ANOTHER_HOUSEHOLD_CODE = "another_household_open";
 
 const NO_FAMILY_CODE = "no_family_members";
 /** The answer-time refusal for the same case (lib/chat/workflow.ts, lib/simple-chat/hook.ts and the flagged loop hook). */
@@ -14,6 +16,7 @@ const CONFLICT_TEXT = /chat changed|reopen it|changed while|changed underneath/i
 /** status: the HTTP status, or null for a failure that only has a message (a failed answer job). */
 export function sendFailure(status: number | null, text: string, code?: unknown): SendFailure {
   if (code === NO_FAMILY_CODE || NO_FAMILY_TEXT.test(text.trim())) return "no_family";
+  if (code === ANOTHER_HOUSEHOLD_CODE) return "other";
   if (status === 409 || CONFLICT_TEXT.test(text)) return "conflict";
   return "other";
 }

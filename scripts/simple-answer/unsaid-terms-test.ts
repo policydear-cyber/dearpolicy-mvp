@@ -161,6 +161,7 @@ for (const [line, amount] of [["We pay 80% of the bill up to S$2,000 for dental 
 // Nothing to add: a name in brackets, a sum already said with its words, an example that ended.
 for (const row of ["Surgery (day case)\tS$5,000", "Accident (Mira)\tS$5,000", "Daily hospital cash\tS$5,000", "Surgery (1)\tS$5,000", "Hospital (A&E) care\tS$5,000"]) carries(row, [row], row, "S$5,000");
 expect("already said", ["Loss of one eye\t50% of S$100,000"], "Loss of one eye\t50% of S$100,000", "S$100,000", { amount: "S$100,000", conditions: [] }, "Loss of one eye pays 50% of S$100,000.");
+carries("a limit in the label", ["Dental (S$500 a year)\tS$80"], "Dental (S$500 a year)\tS$80", "S$80", "Dental (S$500 a year)");
 carries("a new line after an example", ["Example: a dental bill of S$900.", "We pay S$720 for scans."], "We pay S$720 for scans.", "S$720");
 
 for (const f of failures) console.error("FAIL", f);
