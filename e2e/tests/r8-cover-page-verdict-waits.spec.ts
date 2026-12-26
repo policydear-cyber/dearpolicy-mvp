@@ -40,6 +40,19 @@ test("dates that can't be checked are said so, never Covered", async ({ page }) 
   await expect(covered(page)).toHaveCount(0);
 });
 
+test("a server that never answers stops saying it is checking after 30 seconds, and a late answer still counts", async ({ page }) => {
+  let release = () => {};
+  const held = new Promise<void>((done) => { release = done; });
+  await page.clock.install();
+  await open(page, async () => { await held; return { json: { activeMember: { id: MEMBER }, coverages: [{ ...tile, endedText: "4 Oct 2026" }] } }; });
+  await expect(page.getByRole("heading", { name: "Checking its dates…" })).toBeVisible();
+  await page.clock.fastForward(31_000);
+  await expect(page.getByText(/couldn\u2019t check its dates/)).toBeVisible();
+  await expect(covered(page)).toHaveCount(0);
+  release();
+  await expect(page.getByRole("heading", { name: "Ended 4 Oct 2026" })).toBeVisible();
+});
+
 test("control: cover in force says Covered once its dates are in", async ({ page }) => {
   await open(page, async () => ({ json: { activeMember: { id: MEMBER }, coverages: [tile] } }));
   await expect(covered(page)).toBeVisible();
