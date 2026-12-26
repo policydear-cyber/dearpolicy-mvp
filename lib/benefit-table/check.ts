@@ -335,6 +335,8 @@ export type CheckedBenefit = ReadBenefit & { source: Source; currency: string | 
   /** Its own whole line says the figure is each insured person's, and no other line of the document may leave one of them out
    * (each-person-line.ts). */
   eachPersonOwnLine?: true;
+  /** Those of its conditions the reading did not give: sentences the document prints about it elsewhere (taken-off.ts). */
+  quoted?: string[];
   /** A child's share printed in the row's own amount cell ("100% of the Sum Insured. For an insured child under 18,
    * limited to 25% of the Sum Insured.", lib/benefit-table/child-limit.ts): the row's own share is for everyone else, and
    * this one only for a person the schedule's own line proves is that child (assemble.ts baseFigure). Set only when the
@@ -2874,7 +2876,7 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
     && noOneLeftOut(doc.pages, b.rowText ?? b.source.excerpt, [...out.namedPeople, ...out.covers.map((c) => c.person)])) b.eachPersonOwnLine = true;
   // "An early stage payment is taken off the major stage amount.": on both rows, so the two are not taken as one sum.
   const ties = takenOffSentences(doc.pages, { product: out.product, people: [...out.namedPeople, ...out.covers.map((c) => c.person ?? ""), ...(doc.people ?? [])] }), names = ties.length ? [...new Set([...out.benefits.map((b) => b.benefit), ...out.covers.map((c) => c.cover ?? "")])].filter(Boolean) : [];
-  if (ties.length) for (const b of out.benefits) for (const said of takenOffFor(b.benefit, names, ties)) if (!b.conditions.some((c) => flat(c).includes(flat(said)))) b.conditions = [...b.conditions, said];
+  if (ties.length) for (const b of out.benefits) for (const said of takenOffFor(b.benefit, names, ties)) if (!b.conditions.some((c) => flat(c).includes(flat(said)))) { b.conditions = [...b.conditions, said]; b.quoted = [...(b.quoted ?? []), said]; }
   return out;
 }
 

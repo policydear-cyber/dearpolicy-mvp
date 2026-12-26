@@ -43,8 +43,12 @@ async function main() {
     assert.deepEqual(said("Hospital cash is paid from the hospital stay."), []);
   });
   await test("Home's card keeps the amount it had", () => {
-    const row = (conditions: string[]) => ({ figure: { kind: "printed", amount: 200000, currency: "SGD", unit: "lump_sum" }, pays: "amount", benefit: DEATH, conditions } as never);
-    assert.ok(tableDisplay([row([])])); assert.equal(tableDisplay([row(["Critical illness payments are taken off the death benefit."])]), tableDisplay([row([])]));
+    const row = (conditions: string[], quoted?: string[]) => ({ ...(quoted ? { quoted } : {}), figure: { kind: "printed", amount: 200000, currency: "SGD", unit: "lump_sum" }, pays: "amount", benefit: DEATH, conditions } as never);
+    assert.ok(tableDisplay([row([])])); const said = "Critical illness payments are taken off the death benefit.";
+    assert.equal(tableDisplay([row([said], [said])]), tableDisplay([row([])])); assert.equal(tableDisplay([row([said], [said]), row([])]), tableDisplay([row([])]));
+    // A condition the reading gave counts whole, as before: the limit in it is never lost (Critic).
+    for (const own of [`${said} Maximum 2 claims.`, `${said} Only for accidents.`]) { assert.equal(tableDisplay([row([own])]), null, own); assert.equal(tableDisplay([row([said, own], [said])]), null, own); }
+    assert.equal(tableDisplay([row([said, "Only for accidents."], [said])]), tableDisplay([row(["Only for accidents."])]));
   });
   await test("other ways insurers write it", () => {
     for (const s of ["We will deduct any early stage payment from the major stage amount.", "If we pay the early stage benefit, the major stage benefit is reduced by that amount.", "If we have paid the early stage benefit, the major stage benefit will be reduced by the same amount."]) assert.deepEqual(on(s), [EARLY, MAJOR], s);
