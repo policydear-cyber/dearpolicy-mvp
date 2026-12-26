@@ -57,6 +57,8 @@ async function tableRows(accountId:string,member:string,category:string,gone:Rea
       return sums.size===1?[...sums][0]:null;};
     return categoryRows(category,person?.rows??[],person?.name,hospitalPlanDocuments(documents)).map(r=>{const f=shortFigure(r);const others=holders(r.source.documentId).filter(p=>p.id!==member).map(p=>person&&sameName(p.name,person.name)?`another household member named ${p.name}`:p.name);
       return{benefit:r.benefit,product:r.product,cover:r.cover,plan:r.plan,figure:f.text,note:f.note,detail:rowDetail(r)||null,document:name(r.source.documentId,r.source.document),page:r.source.page,excerpt:r.source.excerpt,documentId:r.source.documentId,
+        // The document of the cover the row belongs to, as Home's card takes it: a benefit is often read from the plan's wording.
+        coverDocumentId:(person?.covers??[]).find(c=>!!r.coverKey&&c.coverKey===r.coverKey)?.source?.documentId??r.source.documentId,
         shared:others.length?{others,ownSum:ownSum(r.source.documentId)}:null};});
   }catch(error){console.warn("Benefit table unavailable for Coverage:",error instanceof Error?error.message:error);return [];}
 }
@@ -111,10 +113,10 @@ export async function GET(request:NextRequest){
   const verdict=coverVerdict({proven:proven+payload.derived.length+payload.table.length+(seen.kind?.current?.length?1:0),
     unmatchedLines:payload.confirmed.length-proven,referenceOnly:payload.derived.length?0:payload.reference.length,held:payload.held});
   // A figure of a trip that is over says so on its own card, by the rule Home's card goes by. Optional.
-  const trips=await endedTripsOf(accountId,member,[...confirmedShown.map(r=>r.policy_id),...payload.table.map(r=>r.documentId)]).catch(()=>new Map<string,{text:string}>());
+  const trips=await endedTripsOf(accountId,member,[...confirmedShown.map(r=>r.policy_id),...payload.table.flatMap(r=>[r.documentId,r.coverDocumentId])]).catch(()=>new Map<string,{text:string}>());
   const over=(id:string)=>trips.has(id)?{endedText:trips.get(id)!.text}:{};
   const shownRows=confirmedShown.map(r=>({...r,...over(r.policy_id)})).map(r=>provenLine(r as {confirmed?:boolean|null;evidence_verified?:boolean|null})?r:{...r,amount:null,period:null}).map(r=>toCheck?.has(r.policy_id)?{...r,nameToCheck:toCheck.get(r.policy_id)}:r);
-  const tableShown=payload.table.map(({documentId,...r})=>({...r,...over(documentId),...(toCheck?.has(documentId)?{nameToCheck:toCheck.get(documentId)}:{})}));
+  const tableShown=payload.table.map(({documentId,coverDocumentId,...r})=>({...r,...over(coverDocumentId),...(toCheck?.has(documentId)?{nameToCheck:toCheck.get(documentId)}:{})}));
   const {held:_held,...shown}=payload;void _held;
   return NextResponse.json(maskShownText({...shown,confirmed:shownRows,table:tableShown,verdict,kind:seen.kind??null,notFullyRead:notRead}));
  }catch(error){return routeErrorResponse(error);}

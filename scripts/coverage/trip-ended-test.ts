@@ -89,7 +89,7 @@ async function home() {
   if (process.env.DEARPOLICY_DISPOSABLE_DB !== "1" || !/@(localhost|127\.0\.0\.1)[:/]|host=\//.test(url)) { console.log("trip ended, Home: skipped (set DEARPOLICY_DISPOSABLE_DB=1 and a local DATABASE_URL)"); return; }
   for (const k of Object.keys(process.env)) if (/API_KEY|ANTHROPIC|OPENAI/i.test(k)) delete process.env[k];
   globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
-  const read = Array.from({ length: 3 }, () => randomUUID() as string);
+  const read = Array.from({ length: 4 }, () => randomUUID() as string);
   Object.assign(process.env, { DEV_AUTH_ENABLED: "1", DEARPOLICY_BENEFIT_TABLE: "1", DEARPOLICY_ALPHA_ACCOUNTS: read.join(",") });
   const { query } = await import("@/lib/db/client");
   const { GET: dashboard } = await import("@/app/api/dashboard/route");
@@ -98,7 +98,7 @@ async function home() {
   const { appDb } = await import("@/lib/benefit-table/app");
   const { coverKeyOf, sectionKeyOf } = await import("@/lib/benefit-table/assemble");
   // With `id`, each plan's benefit reading is on file too: its rows sit under a cover the paper calls `cover`.
-  async function household(plans: (Plan & { cover?: string })[], id = randomUUID() as string) {
+  async function household(plans: (Plan & { cover?: string; /** A wording: its benefits belong to this product's cover. */ of?: string })[], id = randomUUID() as string) {
     const user = randomUUID();
     await query("INSERT INTO accounts(id,name) VALUES($1,'Test household trip ended')", [id]);
     await query("INSERT INTO household_members(household_id,user_id,role) VALUES($1,$2,'owner')", [id, user]);
@@ -118,10 +118,10 @@ async function home() {
       for (const { id: pid, product_name, policy_number } of (await query<{ id: string; product_name: string; policy_number: string | null }>("SELECT id::text,product_name,policy_number FROM policies WHERE account_id=$1", [id])).rows) {
         const p = plans.find((x) => x.number === policy_number && x.product === product_name)!; if (!p.cover) continue;
         const quote = (l: [string, string, number]) => `${l[1]}: S$${l[2].toLocaleString("en-US")}`, from = p.from == null ? null : iso(p.from), to = p.to == null ? null : iso(p.to);
-        links.push({ section: sectionKeyOf(pid, { section: null, column: null }), cover: coverKeyOf({ product: p.product, cover: p.cover, plan: null }), why: "its own cover" });
-        const document = { document: { kind: "personal_proof", product: p.product, insurer: "Kestrel Insurance", namedPeople: ["Noor Aziz"], plan: null, periodFrom: from, periodTo: to },
-          covers: [{ person: "Noor Aziz", product: p.product, cover: p.cover, plan: null, riderOf: null, policyNumber: p.number, sumInsured: null, asOf: null, premium: null, premiumFrequency: null, startDate: from, endDate: to, page: 1, quote: quote(p.lines![0]) }],
-          benefits: p.lines!.map((l) => ({ section: null, column: null, benefit: l[1], pays: "amount", value: l[2], period: null, basis: null, percentOf: null, baseAmount: null, baseQuote: null, cap: null, capQuote: null, conditions: [], page: 1, quote: quote(l), _link: 0 })) };
+        links.push({ section: sectionKeyOf(pid, { section: null, column: null }), cover: coverKeyOf({ product: p.of ?? p.product, cover: p.cover, plan: null }), why: "its own cover" });
+        const document = { document: { kind: p.of ? "reference" : "personal_proof", product: p.product, insurer: "Kestrel Insurance", namedPeople: p.of ? [] : ["Noor Aziz"], plan: null, periodFrom: from, periodTo: to },
+          covers: p.of ? [] : [{ person: "Noor Aziz", product: p.product, cover: p.cover, plan: null, riderOf: null, policyNumber: p.number, sumInsured: null, asOf: null, premium: null, premiumFrequency: null, startDate: from, endDate: to, page: 1, quote: quote(p.lines![0]) }],
+          benefits: p.lines!.map((l) => ({ section: null, column: null, benefit: l[1], pays: "amount", value: l[2], period: null, basis: null, percentOf: null, baseAmount: null, baseQuote: null, cap: null, capQuote: null, conditions: [], page: 1, quote: quote(l), _link: p.of ? null : 0 })) };
         await query("INSERT INTO benefit_readings(policy_id,account_id,reading,model,prompt_version,read_at) VALUES($1,$2,$3::jsonb,'test',$4,now())", [pid, id, JSON.stringify({ document, pages: [] }), PROMPT_VERSION]);
       }
       const standIn: TableModel = { choice: { provider: "anthropic", model: "test-model" }, async call() { return { json: { links }, stopReason: "end_turn", model: "test-model", input: 1, output: 1, ms: 1 }; } };
@@ -168,6 +168,19 @@ async function home() {
     assert.ok(travel.table.length && own.table.length);
     for (const x of travel.table) { assert.equal(x.endedText, words(-83)); assert.equal(x.documentId, undefined); }
     for (const x of own.table) assert.equal(x.endedText, /Single Trip/.test(x.product) ? words(-83) : undefined, x.product);
+  });
+  await test("the cover's own page: a figure read from the trip's wording is the trip's too (live check of 1572)", async () => {
+    const { GET: cover } = await import("@/app/api/coverage/route");
+    // The wording's own name says annual trips too, so on its own it is held to no trip; its benefits are the certificate's.
+    const wording = { product: "Kestrel Travel, single and annual trips", type: "Travel", number: null, role: "policy_wording", from: null, to: null, cover: "Travel insurance", of: single.product, lines: [["Travel", "Baggage delay", 700], ["Personal Accident", "Accidental injury on a trip", 40000]] as Plan["lines"], pages: "Kestrel Travel\nBaggage delay: S$700\nAccidental injury on a trip: S$40,000" };
+    const { member } = await household([{ ...single, cover: "Travel insurance" }, wording, { ...accident, cover: "Accident cover" }], read[3]);
+    const rows = async (category: string) => (await (await cover(new NextRequest(`http://localhost/api/coverage?familyMemberId=${member}&category=${encodeURIComponent(category)}`))).json() as { table: { benefit: string; endedText?: string; coverDocumentId?: string }[] }).table;
+    const travel = await rows("Travel"), pa = await rows("Personal Accident");
+    if (process.env.SHOW) console.log(JSON.stringify([travel, pa], null, 1));
+    assert.equal(travel.find((x) => x.benefit === "Baggage delay")?.endedText, words(-83), JSON.stringify(travel));
+    assert.ok(pa.some((x) => /Personal accident cover/.test(x.benefit)));
+    for (const x of pa) assert.equal(x.endedText, /Personal accident cover/.test(x.benefit) ? undefined : words(-83), x.benefit);
+    assert.ok([...travel, ...pa].every((x) => x.coverDocumentId === undefined));
   });
   await test("Policy dates and Life stages say of a trip what its card says: nothing is asked once it is over", async () => {
     const { GET: dates } = await import("@/app/api/policies/dates/route");
