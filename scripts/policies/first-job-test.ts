@@ -24,6 +24,11 @@ async function main() {
     for (const a of ["Please apply by 31 January 2027.", "They must apply by 31 January 2027.", "You need to apply before 31 January 2027."]) assert.deepEqual(ends(E, OWN, a, YOURS), ["finn 2027-01-20 2027-01-31"], a);
     assert.deepEqual(ends(E, OWN), ["finn 2027-01-20 -"]);
   });
+  await test("two children leaving in one letter: each one's end, and only their own day to apply", () => {
+    const I = "Ivo Brandt turns 21 on 3 February 2027 and will no longer be covered from that day.", IVO = "Ivo can move to a plan of their own.", A = "Please apply by 31 January 2027.", B = "Please apply by 14 February 2027.";
+    for (const [l, want] of [[[E, I, OWN], ["finn 2027-01-20 -", "ivo 2027-02-03 -"]], [[E, OWN, A, I, IVO, B], ["finn 2027-01-20 2027-01-31", "ivo 2027-02-03 2027-02-14"]], [[E, I, OWN, A, IVO, B], ["finn 2027-01-20 2027-01-31", "ivo 2027-02-03 2027-02-14"]], [[E, I, IVO, B], ["finn 2027-01-20 -", "ivo 2027-02-03 2027-02-14"]],
+      [[E, I, "He can take a plan of his own if he applies by 14 February 2027."], ["finn 2027-01-20 -", "ivo 2027-02-03 2027-02-14"]], [[E, IVO, B], ["finn 2027-01-20 -"]], [[E, "Ivo can stay on this plan until he is 25."], []]] as [string[], string[]][]) assert.deepEqual(ends(...l), want, l.join(" / "));
+  });
   await test("and never a rule, a condition, a part of the cover or someone else's birthday", () => {
     for (const l of [["Finn Brandt turns 25 on 20 January 2027.", "The plan covers children until age 25."], ["Finn Brandt turns 25 on 20 January 2027 and will no longer be covered from that day unless you send us proof of study."], ["Finn Brandt's cover ends on 20 January 2027, when Finn turns 25, unless he is a student."], ["Finn Brandt turns 25 on 20 January 2027 and will no longer be covered for dental care from that day."],
       ["Finn Brandt turns 25 on 20 January 2027 and will still be covered from that day."], ["If Finn Brandt turns 25 on 20 January 2027, his cover will end."], [E, "This applies to the dental part only."], ["Finn Tan's cover ends on 20 January 2027, when Finn turns 25."], ["We will stop covering Finn Brandt's dental bills on 20 January 2027."]]) assert.deepEqual(ends(...l), [], l.join(" / "));

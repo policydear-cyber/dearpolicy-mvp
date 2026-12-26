@@ -196,6 +196,9 @@ const TAKE_OWN_PLAN = String.raw`${OWN_ONE}(?:,?\s+(?:if\s+(?:he|she|they|you)\s
 /** "Please apply by 31 January 2027." in a sentence of its own, after the offer. */
 const THEN_APPLY = String.raw`(?:please\s+apply|(?:you|he|she|they)\s+(?:must|need(?:s)?\s+to|ha(?:ve|s)\s+to|should)\s+apply)`;
 const THEIR_PLAN_BY = new RegExp(String.raw`(?:${OWN_ONE}[.;]\s+${THEN_APPLY}\s+|${OWN_ONE},?\s+(?:if\s+(?:he|she|they|you)\s+(?:applies|apply)\s+)?|if\s+[^.,;]{2,60}?\s(?:applies|apply)\s+)(?:by|before|on\s+or\s+before|no\s+later\s+than)\s+(${DATE})`, "i");
+/** A plan of one's own offered to `who`, or, told by "he" or "they", to whoever was named last. */
+const offerTo = (who: string) => new RegExp(String.raw`^(?:${who})\s+(?:${TAKE_OWN_PLAN}|(?:may|can)\s+apply\s+for\s+${PERSONAL_PLAN}(?:${CONVERT_WHEN}|\s+within\s+\d{1,3}\s+days))\s*[.!]?$`, "iu");
+const OFFER_TOLD = new RegExp(String.raw`^(?:(?:he|she|they|you)\s+(?:can|may)|if\s+(?:he|she|they|you)\s+appl(?:y|ies)|${THEN_APPLY})\b`, "i");
 /** Words of coming back that put this person back on nothing: a denial, a chance to ask, another person's own return. */
 const notBack = (who: string, family: string): string[] => [
   String.raw`(?:${COVER}\s+for\s+${who}|${who}['’]s?\s+${COVER}|(?:his|her|this|the)\s+${COVER})${UNDER}\s+(?:has\s+not\s+been|was\s+not|will\s+not\s+be|cannot\s+be)\s+(?:reinstated|restored|renewed)`,
@@ -332,6 +335,10 @@ export function printedPersonCoverEnds(pages: { page: number; text: string }[], 
     // "You" is this person only on a letter linked to them alone and written to them.
     const toThem = !!person.only && writtenTo(lines, person, rest);
     if (toThem) fine.push(LEFT_ONLY, FAMILY_TOO, ...AFTER_LEAVING);
+    // Two children leaving in one letter: the other one's offer is no word about this one's cover, nor its day to apply theirs.
+    const othersOffer = offerTo(goesOn.map((x) => x.subject).join("|") || "(?!)"), othersEnd = restShapes.flatMap((x) => [...x.past, ...x.coming]), notTheirs = new Set<number>();
+    const theirName = new RegExp(String.raw`^(?:${alsoFirst(person, rest, shape.subject)})(?![\p{L}])`, "iu");
+    let otherLast = false;
     const alongside = new Set<string>();
     const endIn = (sentence: string) => {
       const { said, also } = toThem ? withRelative(sentence, person, rest, onlyChild) : { said: sentence, also: [] };
@@ -363,8 +370,15 @@ export function printedPersonCoverEnds(pages: { page: number; text: string }[], 
       let used = 0;
       for (let k = 1; k <= 3 && i + k <= lines.length; k++) {
         const joined = lines.slice(i, i + k).join(" "), end = endIn(joined);
-        if (end) { if (i > 0 && isOpen(lines[i - 1]) && !/^dear\b/i.test(lines[i - 1]) && !/^[^:]{2,40}:\s*\S/.test(lines[i - 1]) && SETS_UP.test(lines[i - 1])) clear = false; hits.push(end); used = k; break; }
-        if (fine.some((re) => re.test(joined))) { used = k; break; }
+        if (end) { if (i > 0 && isOpen(lines[i - 1]) && !/^dear\b/i.test(lines[i - 1]) && !/^[^:]{2,40}:\s*\S/.test(lines[i - 1]) && SETS_UP.test(lines[i - 1])) clear = false; hits.push(end); used = k; otherLast = false; break; }
+        const offered = othersOffer.test(joined);
+        if (offered || fine.some((re) => re.test(joined))) {
+          used = k;
+          if (offered || othersEnd.some((re) => re.test(joined))) otherLast = true;
+          else if (!OFFER_TOLD.test(joined) && theirName.test(joined)) otherLast = false;
+          if (offered || (otherLast && OFFER_TOLD.test(joined))) for (let j = i; j < i + k; j++) notTheirs.add(j);
+          break;
+        }
         if (!isOpen(lines[i + k - 1])) break;
       }
       if (used) { i += used - 1; continue; }
@@ -384,7 +398,7 @@ export function printedPersonCoverEnds(pages: { page: number; text: string }[], 
     const { day, printed, first } = hits[0];
     const passed = maturityDayCame(printed.replace(/^([A-Za-z]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4})$/, "$2 $1 $3"), first ? today : today - 1);
     if (toThem && [...lines.join(" ").matchAll(TREATED_UNTIL)].some((m) => { const until = dayFrom(m[2].replace(/(\d)(?:st|nd|rd|th)\b/i, "$1")); return until == null || until - (/^before$/i.test(m[1]) ? 1 : 0) > day; })) continue;
-    const text = lines.join(" "), within = CONVERT_WITHIN.exec(text) ?? OWN_PLAN_WITHIN.exec(text), by = CONVERT_BY.exec(text) ?? (toThem ? OFFER_BY.exec(text) : null) ?? THEIR_PLAN_BY.exec(text);
+    const text = lines.filter((_, j) => !notTheirs.has(j)).join(" "), within = CONVERT_WITHIN.exec(text) ?? OWN_PLAN_WITHIN.exec(text), by = CONVERT_BY.exec(text) ?? (toThem ? OFFER_BY.exec(text) : null) ?? THEIR_PLAN_BY.exec(text);
     // "That date" is the last one printed before it: after "Mats turns 21 on 20 February 2027." it is not the day the cover ends.
     const thatDay = within ? dayFrom(([...text.slice(0, within.index).matchAll(new RegExp(DATE, "g"))].at(-1)?.[0] ?? "").replace(/(\d)(?:st|nd|rd|th)\b/i, "$1")) : null;
     const last = within ? (thatDay === day ? day + Number(within[1]) : null) : by && !(monthFirst && EITHER_WAY(by[1])) ? dayFrom(by[1]) : null;
