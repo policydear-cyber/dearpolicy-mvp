@@ -1251,7 +1251,10 @@ export async function processPolicy(args: ProcessPolicyArgs) {
     // Terms only: a wording, summary, guide or rider paper (the roles chat reads as terms, inventory.ts referenceRoles). A
     // brochure, illustration, claim form or welcome letter is no terms paper and is not kept with the person this way (Critic LOW).
     const termsNamingNobody = referenceRoles.has(extraction.documentRole ?? "") && extraction.insuredPeople.length === 0;
-    if (args.linkUploadMember && (isPaymentDocument || noCover || readInPart || termsNamingNobody || petOnly || (namedNobodyPrinted && !linkedByPrintedName)) && !extraction.personalCoverageConfirmed) {
+    // A bill that prints its patient, who is another member of the family, is that person's and not the one's it was uploaded for.
+    const patients = extraction.documentRole === "medical_bill" ? extraction.insuredPeople.map((p) => findFamilyMatchWithKind(p.name, family)) : [];
+    const patientIsAnother = patients.length > 0 && patients.every((m) => m?.kind === "exact" && m.member.id !== args.familyMemberId);
+    if (args.linkUploadMember && !patientIsAnother && (isPaymentDocument || noCover || readInPart || termsNamingNobody || petOnly || (namedNobodyPrinted && !linkedByPrintedName)) && !extraction.personalCoverageConfirmed) {
       const { notExcludedClause } = await import("@/lib/policies/member-exclusions");
       await query(
         `INSERT INTO policy_members(policy_id,family_member_id,account_id,source,confidence)

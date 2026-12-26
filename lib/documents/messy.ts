@@ -113,6 +113,33 @@ export function schedulePage(pages: Pick<PdfPage, "pageNumber" | "text">[]): num
   return null;
 }
 
+/** The label a bill or a claim paper prints its patient under, at the start of a line or of a column. */
+const PATIENT_LABEL = /(?:^|\t|\s{2,})(?:patient(?:['’]?s)?(?:\s+(?:full\s+)?name)?|name\s+of\s+(?:the\s+)?patient)\s*(?:[:：]\s*|\t+\s*:?\s*|\s{2,}|$)/i;
+/** What follows the name on the same line: another label, a number or a bracket. */
+const AFTER_PATIENT = /\s*(?:[\t(\d:：|]|\s{2,}|\b(?:nric|fin|dob|d\.o\.b|mrn|hrn|passport|ward|visit|bill|invoice|doctor|dr|admitted|admission|discharged?|tel|phone|email|room|bed|date|age|sex|gender|id)\b).*$/iu;
+/** A patient's class or share of the bill, printed where a name could stand ("Patient: Private Paying"). */
+const NOT_A_PATIENT = /\b(?:patients?|private|subsidi[sz]ed|resident|citizen|foreign(?:er)?|paying|pays?|paid|share|portion|responsibility|surgery|walk-?in|walk|new|existing|returning|cash|outpatient|inpatient|copy|details|information|particulars|account|total|charges?)\b/i;
+const PATIENT_TITLE = /^(?:mr|mrs|ms|miss|mdm|madam|master|mstr|dr)\.?\s+/i;
+/** The people a bill or claim paper prints as its patient ("Patient: Tara Selvam", "Patient Name" over the name on the
+ * next line), each once. Two or more words shaped like a name, in letters of any language; anything else names nobody. */
+export function patientsNamed(pages: Pick<PdfPage, "text">[]): string[] {
+  const found = new Map<string, string>();
+  for (const page of pages) {
+    const lines = printedLines(page.text);
+    lines.forEach((line, i) => {
+      const label = PATIENT_LABEL.exec(line);
+      if (!label) return;
+      const beside = line.slice(label.index + label[0].length);
+      const name = (beside.trim() ? beside : label.index === 0 ? lines[i + 1] ?? "" : "").trim().replace(PATIENT_TITLE, "").replace(AFTER_PATIENT, "").replace(/[\s,.;-]+$/, "");
+      const words = name.replace(/,/g, " ").split(/\s+/).filter(Boolean);
+      if (words.length < 2 || words.length > 7 || NOT_A_NAME.test(name) || NOT_A_PATIENT.test(name)) return;
+      if (!words.every((w) => /^\p{Lu}[\p{L}\p{M}.'’-]*$/u.test(w) || NAME_PARTICLE.test(w)) || !words.some((w) => /\p{L}[\p{L}\p{M}]/u.test(w))) return;
+      found.set(words.join(" ").toLowerCase(), words.join(" ") === name ? name : name.replace(/\s+/g, " "));
+    });
+  }
+  return [...found.values()];
+}
+
 /** Letters, claim decisions, bills, app screenshots and notes, by what the page itself prints; null for anything else. */
 /** A claim decision titled so on its first lines, with no letter salutation or amount (TE2 round 127 #2: "Claim Decision",
  * "Claim No.", "We regret that this claim is not payable." was filed as a plain letter). Only a title line: "how we make

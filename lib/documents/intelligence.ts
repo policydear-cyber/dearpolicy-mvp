@@ -2,7 +2,7 @@ import type { PdfPage } from "@/lib/documents/pdf";
 import { printsParticulars, wordingTitled, withoutSchedulePointers } from "@/lib/documents/wording-heading";
 import type { PolicyExtraction } from "@/lib/ai/extract-policy";
 import { OWN_FIGURE_CHECKS, specimenPage } from "@/lib/documents/own-figure";
-import { NON_COVER_ROLES, correspondenceRole, schedulePage, statusNotice, statusNoticeRole } from "@/lib/documents/messy";
+import { NON_COVER_ROLES, correspondenceRole, patientsNamed, schedulePage, statusNotice, statusNoticeRole } from "@/lib/documents/messy";
 
 export const PERSONAL_AUTHORITY_ROLES = new Set([
   "personal_schedule",
@@ -521,8 +521,11 @@ const NON_COVER_NOTES: Record<string, string> = {
 };
 function nonCoverExtraction(raw: PolicyExtraction, role: string, pages: PdfPage[]): PolicyExtraction {
   const text = pages.map((p) => p.text).join("\n").replace(/\s+/g, " ").toLowerCase();
-  const people = raw.insuredPeople.filter((p) => looksLikeActualPersonName(p.name) && text.includes(p.name.trim().replace(/\s+/g, " ").toLowerCase()))
+  const named = raw.insuredPeople.filter((p) => looksLikeActualPersonName(p.name) && text.includes(p.name.trim().replace(/\s+/g, " ").toLowerCase()))
     .map((p) => ({ ...p, name: p.name.trim().replace(/\s+/g, " "), coverages: [] }));
+  // A bill is the patient's, whoever pays it or read it out; a claim paper that named nobody is its patient's too.
+  const patients = role === "medical_bill" || (!named.length && (role === "claim_decision" || role === "insurer_letter")) ? patientsNamed(pages) : [];
+  const people = patients.length ? patients.map((name) => named.find((p) => p.name.toLowerCase() === name.toLowerCase()) ?? { name, relationshipHint: null, coverages: [] }) : named;
   // A hospital is not an insurer; neither are the family's own notes.
   const insurer = role === "medical_bill" || role === "personal_notes" ? null : raw.insurer;
   return {
