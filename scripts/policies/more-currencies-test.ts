@@ -43,7 +43,16 @@ T("C6 a sentence's amount is read with the currency it prints", () => {
   }
   assert.deepEqual(of("We will pay a funeral benefit of $5,000.", null, 5000), ["fixed", 5000, null], "a bare sign is still no currency");
   assert.equal(of("We will pay a funeral benefit under form SAR 123456.", "SAR", 123456)[0], "none");
+  // Two sums in one sentence: each figure keeps its own currency, and a bare "$" takes none from the sum beside it.
+  for (const [sums, code] of [["HK$5,000 (S$850)", "HKD"], ["A$5,000 or S$4,500", "AUD"], ["S$5,000 or A$5,500", "SGD"], ["NZ$5,000 (A$4,600)", "NZD"], ["\u20ac5,000 (CHF 4,800)", "EUR"], ["AED 5,000 or SAR 5,100", "AED"], ["$5,000 (AED 18,000)", null], ["AED 18,000 ($5,000)", null], ["\u20a95,000,000 or $5,000", null], ["$5,000 (all sums in SGD)", "SGD"]] as const)
+    assert.deepEqual(of(`We will pay a funeral benefit of ${sums}.`, null, 5000), ["fixed", 5000, code], sums);
   assert.equal(of("We will pay a funeral benefit of Rs 5,000.", "INR", 5000)[0], "none", "rupees of several countries");
+});
+T("C6b a sentence that prints two currencies keeps each figure's own (Test engineer)", () => {
+  for (const [quote, value, code] of [["We will pay S$500 (US$370) for burns.", 500, "SGD"], ["We will pay A$400 (about US$260) for burns.", 400, "AUD"], ["We will pay HK$5,000 (US$640) for burns.", 5000, "HKD"],
+    ["We will pay \u20ac900 (S$1,300) for burns.", 900, "EUR"], ["We will pay NZ$750 for burns. Claims are paid in S$.", 750, "NZD"], ["We will pay S$500 (US$370) for burns.", 370, "USD"]] as [string, number, string][])
+    for (const said of [null, code]) { const f = validateCatalogFormula({ kind: "fixed", value, currency: said, quote, factKey: null, offsetDays: null, maximumDays: null, benefitName: "Burns benefit" }); assert.ok(f.formulaKind === "none" ? value === 370 : f.currency === code && f.formulaValue === value, quote + JSON.stringify(f)); }
+});
 T("C7 a monthly sum is said to be a month's in these currencies too, never one lump sum", () => {
   for (const c of ["S$", "AED ", "ZAR ", "NT$", "\u20a9"]) { assert.equal(paidMonthly("Income benefit", `Income benefit ${c}2,000 per month`), true, c); assert.equal(paidMonthly("Income benefit", `Income benefit ${c}2,000 per month, up to ${c}48,000`), false, "two figures: " + c); }
 });
