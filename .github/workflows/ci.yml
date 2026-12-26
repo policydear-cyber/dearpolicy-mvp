@@ -780,6 +780,8 @@ jobs:
         run: npm run documents:raised-marks-test
       - name: Word tables inside tables, lists in one row, line breaks and marks
         run: npm run documents:word-layout-test
+      - name: Word files saved online or by other programs keep their tables
+        run: npm run documents:word-parts-test
       - name: A policy may name its person as main driver, traveller or certificate holder
         run: npm run documents:more-person-labels-test
       - name: A benefit written in a sentence beside a table that was read is kept
