@@ -824,7 +824,8 @@ async function settleSameSchedule(args: { accountId: string; policyId: string },
       WHERE id=$1 AND account_id=$2`, [older, args.accountId, note]);
     await query(`UPDATE policies SET extracted_json=jsonb_set(coalesce(extracted_json,'{}'::jsonb),'{documentNotes}',coalesce(extracted_json->'documentNotes','[]'::jsonb)||to_jsonb($3::text)),updated_at=now()
       WHERE id=$1 AND account_id=$2 AND NOT coalesce(extracted_json->'documentNotes','[]'::jsonb) @> to_jsonb($3::text)`, [newer, args.accountId, `“${olderFile}” is ${samePeriod ? "a copy of this schedule" : "an earlier schedule of this policy"}.`]);
-    await clearSetAsideConflicts(args.accountId, newer);
+    // A copy states the same amounts: nothing conflicts, and its rows stay marked as the kept schedule's duplicates.
+    if (!samePeriod) await clearSetAsideConflicts(args.accountId, newer);
     if (older === args.policyId) return;
   }
 }
