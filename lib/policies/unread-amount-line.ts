@@ -153,6 +153,10 @@ const EACH_ITS_OWN = /\b(?:less|own\s+share|individuals?|couples?|family|essenti
 export function printedAmountLine(sourcePage: number | null, quote: string | null | undefined, benefitName: string | null | undefined): string | null {
   const passage = (quote ?? "").trim();
   if (!passage || passage.length >= 200 || /[\n\t|]/.test(passage)) return null;
+  // "Arlo Renner - hospital and surgical bills: up to S$100,000 a year": the line opens with who it is for, and is quoted whole.
+  const lead = /^\p{Lu}[\p{L}.'\u2019-]*(?:\s+\p{Lu}[\p{L}.'\u2019-]*){1,4}\s*[-\u2013\u2014:]\s+/u.exec(passage)?.[0] ?? null;
+  if (lead && !COST_OR_NO_COVER.test(lead) && !EACH_ITS_OWN.test(lead) && printedAmountLine(sourcePage, passage.slice(lead.length), benefitName) && !passage.toLowerCase().startsWith((benefitName ?? "").trim().toLowerCase()))
+    return `${sourcePage ? `Page ${sourcePage}` : "The page"} prints \u201c${passage.replace(/[.;,]+$/, "")}\u201d.`;
   const at = /^([^:\p{Nd}]{3,90}?)(?:\s*:\s*|\s+[-–—]\s+)(\S.*)$/u.exec(passage);
   if (!at) return null;
   const words = (x: string) => x.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();

@@ -14,12 +14,15 @@ import { PRINTED_DATE } from "@/lib/documents/letter-date";
 import { dayText } from "@/lib/policies/policy-dates";
 
 const DAY = PRINTED_DATE.replace(/^\(/, "(?:"), MONEY = String.raw`(?:\p{Sc}|[A-Z]{1,3}\p{Sc}|[A-Z]{3}\s?|RM\s?|Rp\.?\s?)(?<sum>\d[\d,]*(?:\.\d{1,2})?)`;
-const ON_IT = String.raw`(?:\s+(?:on|against|under|from)\s+(?:this|your|the)\s+(?:policy|plan))?`, AS_AT = String.raw`(?:,?\s+as\s+(?:at|of|on)\s+${DAY})?`;
+const ON_IT = String.raw`(?:\s+(?:on|against|under|from)\s+(?:this|your|the)\s+(?:policy|plan))?`, AS_AT = String.raw`(?:,?\s+(?:as\s+(?:at|of|on)|on)\s+${DAY})?`;
 const OWES = [
   String.raw`(?:you\s+have|there\s+is|you\s+owe)\s+(?:a|an)\s+(?:outstanding\s+)?policy\s+loan\s+(?:balance\s+)?of\s+${MONEY}(?:\s+outstanding)?${ON_IT}${AS_AT}`,
   String.raw`(?:you\s+have|there\s+is|you\s+owe)\s+a\s+loan\s+of\s+${MONEY}\s+(?:on|against|under|from)\s+(?:this|your|the)\s+(?:policy|plan)${AS_AT}`,
   String.raw`(?:your|the)\s+(?:outstanding\s+)?policy\s+loan(?:\s+(?:balance|outstanding|amount))?\s+(?:is|stands\s+at)\s+${MONEY}${AS_AT}`,
-  String.raw`(?:outstanding\s+)?policy\s+loan(?:\s+(?:balance|outstanding|owed))?(?:\s*\(?as\s+(?:at|of|on)\s+${DAY}\)?)?\s*:\s*${MONEY}${AS_AT}`,
+  String.raw`(?:outstanding\s+)?(?:policy\s+loan(?:\s+(?:balance|outstanding|owed))?|loan\s+(?:balance|outstanding|owed))(?:\s*\(?(?:as\s+(?:at|of|on)|on)\s+${DAY}\)?)?\s*:\s*${MONEY}${AS_AT}`,
+  // "You owe S$6,250.00 on your policy loan.", "The amount owed on your policy loan is S$6,250.00 as at …" (TE2 round 197).
+  String.raw`you\s+(?:now\s+|still\s+)?owe\s+${MONEY}\s+on\s+(?:this|your|the)\s+policy\s+loan${AS_AT}`,
+  String.raw`(?:the\s+)?(?:total\s+)?(?:amount|balance)\s+(?:owed|owing|outstanding|due)?\s*(?:on|of)\s+(?:this|your|the)\s+policy\s+loan\s+(?:is|was)\s+${MONEY}${AS_AT}`,
 ].map((s) => new RegExp(`^${s}[.]?$`, "iu"));
 /** Paid back, wrong, or only an offer. */
 const NOT_OWED = /\b(?:(?:has|have|had)\s+(?:now\s+)?been\s+(?:fully\s+)?(?:repaid|settled|cleared|paid)|(?:fully|now)\s+(?:repaid|settled|paid)|(?:was|is|were)\s+(?:now\s+)?(?:fully\s+)?(?:repaid|closed|settled|cleared|written\s+off)|written\s+off|(?:is|are|if|once|when)\b[^.]*\bapproved|no\s+(?:policy\s+)?loan|no\s+longer|nothing\s+(?:is\s+)?ow(?:ed|ing)|in\s+error|by\s+mistake|disregard|quotation|illustrat\w*|for\s+example|not\s+(?:yet\s+)?(?:been\s+)?(?:approved|paid\s+out))\b|\b(?:may|can|could)\s+(?:borrow|take|apply)\b/iu;

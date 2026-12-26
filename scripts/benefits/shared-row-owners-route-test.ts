@@ -45,6 +45,11 @@ async function main() {
     assert.deepEqual([...sharedRowOwners(row({ formulaKind: "none", formulaValue: null, quote: "Death S$300,000 S$120,000" }), two)!], [], "a line printing both sums is no one's");
     assert.equal(sharedRowOwners(row({ formulaKind: "none", formulaValue: null, quote: "Pays on diagnosis of a covered condition" }), two), null);
     assert.deepEqual([...sharedRowOwners(row({ formulaKind: "sum_insured", formulaValue: 1, quote: "100% of Sum Insured (S$300,000)" }), two)!], ["j"]);
+    // The row's own line opens with one of their names (TE2 round 197), whatever its amount; never two names, a longer name, or two people of one name.
+    const cap = (quote: string, of = two) => { const o = sharedRowOwners(row({ formulaKind: "expense_cap", formulaValue: 80000, quote }), of); return o && [...o]; };
+    for (const q of ["John Roe - hospital and surgical bills: up to S$80,000 a year", "JOHN ROE: hospital bills up to S$80,000", "John Roe\tHospital bills\tS$80,000", "John Roe\u2019s hospital bills: up to S$80,000"]) assert.deepEqual(cap(q), ["k"], q);
+    for (const q of ["John Roe - hospital bills with Jane Doe: up to S$80,000", "John Roe Tan - hospital bills: up to S$80,000", "Hospital bills for John Roe's stay: up to S$80,000", "John Roe-Smith: S$80,000", "Hospital bills: up to S$80,000"]) assert.deepEqual(cap(q), [], q);
+    assert.deepEqual(cap("John Roe - hospital bills: up to S$80,000", [...two, c("m", "John Roe", 1)]), []);
     // A wording both reference, held as no one's own document: unchanged.
     assert.equal(sharedRowOwners(row({}), two.map((x) => ({ ...x, documents: [{ id: "other" }] }))), null);
   });
