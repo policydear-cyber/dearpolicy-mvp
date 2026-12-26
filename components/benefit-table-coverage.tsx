@@ -44,6 +44,8 @@ type Cover={personId:string;coverKey:string;notInForce?:string|null;product:stri
   alsoPrinted?:string;
   /** What the insurer's bonus statement says this pays on death, quoted (lib/policies/bonus-statement.ts). */
   bonusStatement?:string;
+  /** The printed last day of a trip that is over (ISO). Absent for any other cover. */
+  tripEnded?:string;
   /** Who outside the family it pays, in the document's words (lib/policies/paid-to-other.ts). */
   paidTo?:string;
   /** A loan against this policy, in the insurer's words (lib/policies/policy-loan.ts). */
@@ -184,6 +186,7 @@ function CoverCard({cover,rows:allRows,reading,listedWith,shared,sameAs,person,p
     </header>
     {sumIf&&(sumIf.line||sumIf.long.length)?<div className="cov-reading" data-testid="table-sum-conditions">{sumIf.line?<p>{sumIf.line}</p>:null}{sumIf.long.length?<details className="cov-long" data-testid="table-long-conditions"><summary>{plural(sumIf.long.length,"longer condition")}</summary>{sumIf.long.map((c,i)=><p key={i}>{c}</p>)}</details>:null}</div>:null}
     {charged.map((r,i)=>{const d=splitRowDetail(r),f=shortFigure(r);return <div className="muted cov-reading" data-testid="table-premium-row" key={"pr"+i}><p>{r.benefit}: {premiumLineFigure(r,f.text)} <PageLink source={r.source}/></p>{[d.line,f.note].filter(Boolean).length?<small>{[d.line,f.note].filter(Boolean).join(" · ")}</small>:null}{d.long.length?<details className="cov-long" data-testid="table-long-conditions"><summary>{plural(d.long.length,"longer condition")}</summary>{d.long.map((c,j)=><p key={j}>{c}</p>)}</details>:null}</div>;})}
+    {cover.tripEnded?<p className="cov-reading" data-testid="table-trip-ended">This trip ended on {day(cover.tripEnded)}.</p>:null}
     {cover.nameToCheck?<p className="cov-reading" data-testid="table-name-to-check">{cover.nameToCheck}</p>:null}
     {fees.length?<details className="cov-all" data-testid="table-charges"><summary>What this policy charges ({fees.length})</summary>
       <table className="cov-table"><tbody>{fees.map((r,i)=>{const b=benefitParts(r,x=>x.benefit);return <tr key={i}><td className="b">{b.name}</td><td className="v">{b.pays}</td><td className="p"><PageLink source={r.source}/></td></tr>;})}</tbody></table></details>:null}

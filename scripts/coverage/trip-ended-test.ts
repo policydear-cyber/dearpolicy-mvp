@@ -89,7 +89,7 @@ async function home() {
   if (process.env.DEARPOLICY_DISPOSABLE_DB !== "1" || !/@(localhost|127\.0\.0\.1)[:/]|host=\//.test(url)) { console.log("trip ended, Home: skipped (set DEARPOLICY_DISPOSABLE_DB=1 and a local DATABASE_URL)"); return; }
   for (const k of Object.keys(process.env)) if (/API_KEY|ANTHROPIC|OPENAI/i.test(k)) delete process.env[k];
   globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
-  const read = Array.from({ length: 6 }, () => randomUUID() as string);
+  const read = Array.from({ length: 7 }, () => randomUUID() as string);
   Object.assign(process.env, { DEV_AUTH_ENABLED: "1", DEARPOLICY_BENEFIT_TABLE: "1", DEARPOLICY_ALPHA_ACCOUNTS: read.join(",") });
   const { query } = await import("@/lib/db/client");
   const { GET: dashboard } = await import("@/app/api/dashboard/route");
@@ -192,6 +192,14 @@ async function home() {
       const live = table.filter((x) => /9,000/.test(x.figure)); assert.ok(live.length, JSON.stringify(table));
       for (const x of live) assert.equal(x.endedText, undefined, `order ${i}`);
     }
+  });
+  await test("Coverage: the ended trip's card gives its last day, and no other card does (live check, 26 Dec)", async () => {
+    const { GET: table } = await import("@/app/api/benefit-table/route");
+    const covers = async (plans: (Plan & { cover?: string })[]) => { await household(plans, read[6]); const j = await (await table(new NextRequest("http://localhost/api/benefit-table"))).json() as { people: { covers: { product: string; tripEnded?: string }[] }[] }; return j.people.flatMap((p) => p.covers); };
+    const list = await covers([{ ...single, cover: "Travel insurance" }, { ...accident, cover: "Accident cover" }, { ...single, cover: "Travel insurance", product: "Kestrel Winter Trip", number: "KT-30418", from: 20, to: 30 }]);
+    assert.equal(list.length, 3);
+    for (const c of list) assert.equal(c.tripEnded, /Single Trip/.test(c.product) ? iso(-83) : undefined, c.product);
+    assert.match(readFileSync("components/benefit-table-coverage.tsx", "utf8"), /This trip ended on \{day\(cover\.tripEnded\)\}\./);
   });
   await test("Policy dates and Life stages say of a trip what its card says: nothing is asked once it is over", async () => {
     const { GET: dates } = await import("@/app/api/policies/dates/route");
