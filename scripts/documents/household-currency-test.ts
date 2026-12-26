@@ -241,7 +241,7 @@ async function main() {
     assert.doesNotMatch(prompt, /localStorage|sessionStorage|Not now|onDismiss|Remind me/i);
     const shell = read("components/AppShell.tsx");
     // Household pages only: never the sign-in, reviewer, operator or admin areas, and not Account settings (its own section).
-    assert.match(shell, /const householdPage = !noNav && !reviewerArea && !operatorArea && !adminArea;/);
+    assert.match(shell, /const householdPage = !publicView && !authFrame && !noNav && !reviewerArea && !operatorArea && !adminArea;/);
     // Nor the join page: an invited person is about to join a household whose owner chose its currency.
     assert.match(shell, /\{householdPage && pathname !== "\/household" && pathname !== "\/invite" && pathname !== "\/update-password" && <HouseholdCurrencyPrompt/);
   });

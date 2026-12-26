@@ -80,6 +80,7 @@ const CLASSIFICATION_PATTERN = /export const ROUTE_AUTH\s*=\s*"([a-z-]+)"\s*as c
 export const MEMBER_ALLOWED_MUTATIONS: Record<string, string> = {
   "app/api/chat/route.ts POST": "asking a question (Ask DearPolicy is for every member)",
   "app/api/chat/jobs/[id]/route.ts DELETE": "cancelling one's own question while it is answered",
+  "app/api/feedback/route.ts POST": "a note to us; it changes nothing in the household",
   "app/api/reading-reports/route.ts POST": "a note to us that something was read wrongly; it changes nothing on the page",
   "app/api/household/switch/route.ts POST": "choosing which of one's own households to view",
   "app/api/household/invitations/accept/route.ts POST": "accepting an invitation (always joins as a member)",

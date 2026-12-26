@@ -3,6 +3,8 @@ import { authorizeJobRunner, runJobBatch } from "@/lib/jobs/cron-runner";
 import { PRODUCTION_JOB_TYPES } from "@/lib/jobs/processors";
 import { scrubDeletedDocuments } from "@/lib/lifecycle/content-scrub";
 import { purgeSoon } from "@/lib/storage/purge";
+import { forgetOldFeedback } from "@/lib/feedback/store";
+import { forgetOldInputRecords } from "@/lib/inputs/record";
 import { forgetOldReadingRecords } from "@/lib/reading-quality/store";
 import { queueStoredImageChecksEverywhere, requeueStuckTableWorkEverywhere } from "@/lib/benefit-table/app";
 import { kickChain, kickHop, kickIfPending, KICK_CHAIN_HEADER, KICK_HOP_HEADER, runKickedLink } from "@/lib/jobs/self-kick";
@@ -35,6 +37,8 @@ export async function GET(request: NextRequest) {
   await purgeSoon();
   // Reports and masked layouts kept long enough are deleted (never throws).
   await forgetOldReadingRecords();
+  await forgetOldFeedback();
+  await forgetOldInputRecords();
   // A long policy's table reading (or its link run) whose run died is queued again before the batch runs, so the daily run
   // goes on with it when the app is idle (lib/benefit-table/app.ts; bounded, never throws).
   await requeueStuckTableWorkEverywhere();

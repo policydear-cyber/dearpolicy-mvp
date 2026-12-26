@@ -33,6 +33,7 @@ import { NO_COVER_READING_ROLES } from "@/lib/documents/messy";
 import { trustedPolicyStatePredicate } from "@/lib/policies/trusted";
 import { nameToCheckNotes } from "@/lib/policies/name-to-check-notes";
 import { notListedDocuments } from "@/lib/policies/benefits-not-listed";
+import { recorded } from "@/lib/inputs/record";
 
 export const runtime="nodejs";
 
@@ -432,7 +433,7 @@ const Patch=z.object({
   needsReview:z.boolean().optional(),
 });
 
-export async function PATCH(request:NextRequest){
+export const PATCH = recorded("correction", "benefit", async (request:NextRequest) => {
   try{
     const body=Patch.parse(await request.json().catch(()=>({})));
     const ctx=await requireHouseholdOwnerContext(request),accountId=ctx.householdId;
@@ -475,13 +476,13 @@ export async function PATCH(request:NextRequest){
     if(authResponse.status===500)return NextResponse.json({error:"Could not save the correction"},{status:500});
     return authResponse;
   }
-}
+});
 
 const Remove=z.object({id:z.string().uuid()});
 /** A row that is not a benefit at all — a heading the parser mistook for one.
  * Only the catalogue is affected: the document, its pages and any confirmed
  * cover are untouched, and re-indexing the document rebuilds the row. */
-export async function DELETE(request:NextRequest){
+export const DELETE = recorded("correction", "benefit", async (request:NextRequest) => {
   try{
     const body=Remove.parse(await request.json().catch(()=>({})));
     const ctx=await requireHouseholdOwnerContext(request);
@@ -495,4 +496,4 @@ export async function DELETE(request:NextRequest){
     if(authResponse.status===500)return NextResponse.json({error:"Could not remove the benefit"},{status:500});
     return authResponse;
   }
-}
+});

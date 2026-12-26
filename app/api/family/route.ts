@@ -5,6 +5,7 @@ import { createUserSupabaseClient } from "@/lib/db/authz-client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { hasSexColumn, parseSex } from "@/lib/household/member-profile";
 import { documentName } from "@/lib/policies/document-name";
+import { recorded } from "@/lib/inputs/record";
 import { linkPapersNaming } from "@/lib/policies/added-person";
 
 export const runtime = "nodejs";
@@ -50,7 +51,7 @@ export async function GET(request: NextRequest) {
   }
 }
 
-export async function POST(request: NextRequest) {
+export const POST = recorded("detail", "family", async (request: NextRequest) => {
   try {
     const ctx = await requireHouseholdOwnerContext(request);
     const body = (await request.json().catch(() => ({}))) as { displayName?: string; relationship?: string; dateOfBirth?: string | null; preferredName?: string | null; sex?: unknown };
@@ -109,7 +110,7 @@ export async function POST(request: NextRequest) {
     }
     return routeErrorResponse(error);
   }
-}
+});
 
 // A narrow, local control-flow signal -- thrown inside the
 // createUserSupabaseClient() callback so the duplicate-"self"-profile check

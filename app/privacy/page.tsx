@@ -45,8 +45,8 @@ export default function PrivacyPage() {
           <li><strong>Your documents:</strong> the policy schedules, certificates, wordings and letters you upload, and what we read from them, such as insurers, policy numbers, covers, amounts, premiums and dates. Insurance documents can contain identity numbers and health information. We show identity numbers masked in answers (for example S****567D).</li>
           <li><strong>Your claims and questions:</strong> claims you start, the evidence you add to them, and your questions and DearPolicy&rsquo;s answers.</li>
           <li><strong>Records that keep the service working:</strong> sign-in attempts (to stop password guessing), error logs, and a record of how much reading and answering each household uses.</li>
-          <li><strong>What went wrong when we read a document:</strong> the kind of file, its number of pages and which kinds of mistake were found, such as &ldquo;end date not used&rdquo;. This record never holds names, amounts, policy numbers or wording from the document.</li>
-          <li><strong>What you tell us is wrong:</strong> the note you send from &ldquo;Something wrong? Tell us&rdquo;.</li>
+          <li><strong>How things went.</strong> Each time you add a document, ask a question, correct something or fill in a form, we record how it went. For example: answered, no amount found, could not be read, or corrected afterwards. This record holds only the kind of input and the kind of problem. It never holds your question, the answer, names, amounts, policy numbers or wording from a document.</li>
+          <li><strong>What you send us.</strong> When you use &ldquo;Something wrong? Tell us&rdquo; or send feedback or a suggestion, we keep your note. Only the DearPolicy team can read it. Please leave out policy numbers and health details.</li>
         </ul>
       </section>
 
@@ -57,8 +57,8 @@ export default function PrivacyPage() {
           We do not sell your information, and we do not use it for advertising.
         </p>
         <p>
-          <strong>To read documents better for everyone.</strong> We compare the records of what went wrong across all households to find what to fix first, and we read the notes you send us.
-          We do not use your documents, notes or page layouts to train AI models.
+          <strong>To make DearPolicy better for everyone.</strong> We compare these records across all households to find what to fix first, and we read your notes to fix problems and plan improvements. We build and test each fix with made-up documents.
+          We do not use your documents, questions, notes or page layouts to train AI models.
         </p>
         <p>
           <strong>Page layouts, only if you say yes.</strong> The household owner can choose to let us keep the layout of pages that were read wrongly, to fix the problem for everyone. Names, amounts and other details are hidden before anything is kept: words become xxx and digits become 9. Only common insurance words and currency signs stay.
@@ -94,7 +94,7 @@ export default function PrivacyPage() {
         <h2>Removing your information</h2>
         <ul>
           <li><strong>A document:</strong> delete it from Documents. Its file is removed from storage, and everything read from it is deleted: its page text, the passages used to search it (in our database and in Pinecone), and the covers, amounts, names and policy numbers taken from it. We keep only a record that a document was deleted and when, with none of its content. If a step cannot finish straight away, it is retried automatically until it does. Answers DearPolicy already gave you that quoted it, or drew on it, are replaced by a note that the document was deleted (the questions you typed stay), claim calculations that used it keep only that a calculation was made, coverage summaries are worked out again without it, and the links between its sections and your covers are removed.</li>
-          <li><strong>What we keep to read documents better:</strong> the record of what went wrong, your notes about a document and its page layouts are deleted with the document. Your notes are deleted after 90 days in any case, and page layouts after 180 days.</li>
+          <li><strong>What we keep to make DearPolicy better:</strong> Notes are deleted after 90 days. Records of how things went are deleted after 180 days, and so are page layouts. Anything about a document is deleted with that document, and everything is deleted with your account.</li>
           <li><strong>Your whole household:</strong> the owner can choose &ldquo;Permanently delete household&rdquo;. Its family profiles, documents, claims and chats are removed, and their files are deleted from storage straight after.</li>
           <li><strong>A copy first:</strong> the owner can download an export of the household before deleting it.</li>
           <li><strong>Your sign-in:</strong> to close the account itself, contact us at the address above.</li>

@@ -13,6 +13,7 @@ import type { ClaimPerson } from "@/lib/claims/person";
 import { describePays } from "@/lib/ledger/answer";
 import { maskShownText } from "@/lib/chat/identity-numbers";
 import { ledgerReadDocuments,ledgerReadUnderway,ledgerReadingInProgress,pendingDocumentCount,readPendingDocuments } from "@/lib/ledger/extract";
+import { recorded } from "@/lib/inputs/record";
 
 export const runtime="nodejs";
 export const ROUTE_AUTH = "household-member" as const;
@@ -79,7 +80,7 @@ const Patch=z.object({
   detail:z.string().max(200).nullable().optional(),
   planName:z.string().min(1).max(200).optional(),
 });
-export async function PATCH(request:NextRequest){
+export const PATCH = recorded("correction", "cover", async (request:NextRequest) => {
   try{
     const body=Patch.parse(await request.json().catch(()=>({})));
     const ctx=await requireHouseholdOwnerContext(request),accountId=ctx.householdId;
@@ -103,7 +104,7 @@ export async function PATCH(request:NextRequest){
     if(authResponse.status===500)return NextResponse.json({error:"Could not update the row"},{status:400});
     return authResponse;
   }
-}
+});
 
 const Add=z.object({
   familyMemberId:z.string().uuid(),
@@ -114,7 +115,7 @@ const Add=z.object({
   currency:z.string().max(3).optional(),
   detail:z.string().max(200).nullable().optional(),
 }).refine(add=>add.amount==null||add.paysKind==="percent_of_sum"||add.paysKind==="stated"||!!statedCurrencyCode(add.currency),{message:"State the currency of this amount.",path:["currency"]});
-export async function POST(request:NextRequest){
+export const POST = recorded("detail", "cover", async (request:NextRequest) => {
   try{
     const body=await request.json().catch(()=>({}));
     // Finishing the reading of documents already on file ("read") happens when anyone opens Coverage, so any member may
@@ -145,4 +146,4 @@ export async function POST(request:NextRequest){
     if(authResponse.status===500)return NextResponse.json({error:"Could not add the row"},{status:400});
     return authResponse;
   }
-}
+});

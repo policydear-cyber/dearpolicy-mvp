@@ -7,6 +7,7 @@ import { requestHouseholdDeletion } from "@/lib/lifecycle/coordinator";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { HouseholdCurrencyNotAvailable, householdCurrencySettingAvailable, setFirstHouseholdDetails, setHouseholdCurrency, storedHouseholdCurrency, withdrawHouseholdCurrency } from "@/lib/household/currency";
 import { parseHouseholdCurrencySetting } from "@/lib/documents/household-currency";
+import { recorded } from "@/lib/inputs/record";
 
 export const runtime = "nodejs";
 // "authenticated" rather than "household-member": a brand-new user with no
@@ -77,7 +78,7 @@ export async function GET(request: NextRequest) {
  * renameHousehold() surfaces a non-owner's attempt as the same
  * NotFoundError a genuinely missing household would produce (see
  * lib/household/repo.ts's comment on why that's deliberate). */
-export async function PATCH(request: NextRequest) {
+export const PATCH = recorded("detail", "household", async (request: NextRequest) => {
   try {
     const ctx = await requireHouseholdOwnerContext(request);
     const body = await request.json().catch(() => ({}));
@@ -118,7 +119,7 @@ export async function PATCH(request: NextRequest) {
   } catch (error) {
     return routeErrorResponse(error);
   }
-}
+});
 
 /** Owner-only, destructive: permanently deletes the active household and
  * (via ON DELETE CASCADE) every policy, claim, family member, and document

@@ -43,13 +43,14 @@ delete process.env.R10_METER;
 
 // ----------------------------------------------------------------- budgets
 // Queries per turn, measured on the base household and held with headroom.
-// A budget is a ceiling on a deterministic count, not a timing.
+// A budget is a ceiling on a deterministic count, not a timing. The four chat ones include the one short record every saved
+// turn leaves of how it went (lib/inputs/record.ts); it doesn't grow with the household or its documents.
 const BUDGET = {
-  direct: 25,          // greetings, thanks: answered in code
-  policy: 60,          // a policy question for one person
-  policyFirst: 62,     // the same question the first time: + the cited pages' text (cached 10 min) + one per-process column probe
+  direct: 26,          // greetings, thanks: answered in code
+  policy: 61,          // a policy question for one person
+  policyFirst: 63,     // the same question the first time: + the cited pages' text (cached 10 min) + one per-process column probe
   family: 125,         // a whole-household question (scales with people, not documents)
-  claim: 80,           // a claim interview or what-if turn
+  claim: 81,           // a claim interview or what-if turn
   modelCallsSteady: 2, // a repeated (steady-state) turn
   modelCallsFirst: 11, // first time a question needs the wording read: 1 interpretation + 8 windows + 1 narration + 1 relevance
   promptChars: 16_000, // the largest single prompt

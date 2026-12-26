@@ -4,6 +4,7 @@ import { z } from "zod";
 import { requireHouseholdOwnerContext, routeErrorResponse } from "@/lib/auth/request-context";
 import { appDb, benefitTableLive } from "@/lib/benefit-table/app";
 import { TableInputError, setLink } from "@/lib/benefit-table/service";
+import { recorded } from "@/lib/inputs/record";
 
 export const runtime="nodejs";
 export const ROUTE_AUTH = "household-member" as const;
@@ -11,7 +12,7 @@ export const ROUTE_AUTH = "household-member" as const;
 const Body=z.object({ section:z.string().min(1).max(600), cover:z.string().min(1).max(600).nullable() });
 
 /** The household says which cover a part of a document belongs to, or none. Kept through re-reads. */
-export async function POST(request:NextRequest){
+export const POST = recorded("correction", "cover", async (request:NextRequest) => {
   try{
     const ctx=await requireHouseholdOwnerContext(request),accountId=ctx.householdId;
     if(!(await benefitTableLive(accountId)))return NextResponse.json({enabled:false},{status:404});
@@ -25,4 +26,4 @@ export async function POST(request:NextRequest){
     if(authResponse.status===500)return NextResponse.json({error:"Could not save that"},{status:500});
     return authResponse;
   }
-}
+});

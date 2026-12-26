@@ -1,5 +1,5 @@
 -- Learning from reading mistakes (never from what a document says), so a weakness one household's upload shows becomes one
--- general fix for every household. Four tables, all written and read only by the server.
+-- general fix for every household. Six tables, all written and read only by the server.
 --
 --   reading_report_cards    one row per document: what kind of file it was and which kinds of problem its reading had, as
 --                           fixed codes (lib/reading-quality/problems.ts). No name, amount, policy number or wording.
@@ -12,9 +12,9 @@
 --                           the household changes its mind, and with the document.
 --
 -- Every row goes with its document (lib/lifecycle/content-scrub.ts) and with its household (ON DELETE CASCADE).
--- Additive only: four new tables. Requires sql/schema.sql (accounts, policies, family_members). Code deployed before this
+-- Additive only: six new tables. Requires sql/schema.sql (accounts, policies, family_members). Code deployed before this
 -- file is applied works as before: nothing is recorded, and a report goes to the server log as it did.
--- Rollback: DROP TABLE IF EXISTS reading_layouts, household_reading_choices, reading_problem_reports, reading_report_cards;
+-- Rollback: DROP TABLE IF EXISTS input_outcomes, feedback_notes, reading_layouts, household_reading_choices, reading_problem_reports, reading_report_cards;
 CREATE TABLE IF NOT EXISTS reading_report_cards (
   policy_id uuid PRIMARY KEY REFERENCES policies(id) ON DELETE CASCADE,
   account_id uuid NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
@@ -62,11 +62,38 @@ CREATE TABLE IF NOT EXISTS reading_layouts (
 );
 CREATE INDEX IF NOT EXISTS idx_reading_layouts_account ON reading_layouts(account_id);
 
+-- What a person wrote in "Share feedback" (every page). Their own words, so personal data: shown only in the admin console
+-- and deleted 90 days after it was sent. Who in the household sent it is not kept.
+CREATE TABLE IF NOT EXISTS feedback_notes (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id uuid NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  kind text NOT NULL CHECK (kind IN ('idea', 'problem', 'like')),
+  message text NOT NULL CHECK (char_length(message) BETWEEN 1 AND 2000),
+  status text NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'done')),
+  handled_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_feedback_notes_account ON feedback_notes(account_id, created_at DESC);
+
+-- How each question, upload, correction or typed detail went, in fixed codes (lib/inputs/kinds.ts): never what was typed,
+-- asked or answered. Deleted after 180 days.
+CREATE TABLE IF NOT EXISTS input_outcomes (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id uuid NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  input text NOT NULL,
+  place text NOT NULL,
+  outcome text NOT NULL CHECK (outcome IN ('answered', 'not_found', 'asked_back', 'saved', 'refused', 'failed')),
+  problems text[] NOT NULL DEFAULT '{}',
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_input_outcomes_created ON input_outcomes(created_at);
+CREATE INDEX IF NOT EXISTS idx_input_outcomes_account ON input_outcomes(account_id);
+
 -- Service-only, like every other infrastructure table (sql/infrastructure-rls.sql).
 DO $$
 DECLARE t text;
 BEGIN
-  FOREACH t IN ARRAY ARRAY['reading_report_cards', 'reading_problem_reports', 'household_reading_choices', 'reading_layouts'] LOOP
+  FOREACH t IN ARRAY ARRAY['reading_report_cards', 'reading_problem_reports', 'household_reading_choices', 'reading_layouts', 'feedback_notes', 'input_outcomes'] LOOP
     EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('DROP POLICY IF EXISTS %I ON public.%I', t || '_no_client_access', t);
     EXECUTE format('CREATE POLICY %I ON public.%I FOR ALL TO PUBLIC USING (false) WITH CHECK (false)', t || '_no_client_access', t);

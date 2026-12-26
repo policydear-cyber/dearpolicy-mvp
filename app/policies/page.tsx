@@ -248,7 +248,8 @@ export default function PoliciesPage() {
   // A ready document is read again only after a second click: it re-runs the reading on the PDF already kept.
   const [confirmRereadId, setConfirmRereadId] = useState<string | null>(null);
   const [detailsId, setDetailsId] = useState<string | null>(null);
-  const fixedReports = useFixedReports();
+  // Asked again whenever a reading starts or ends, so the note goes with the re-read it asked for.
+  const fixedReports = useFixedReports(policies.filter(isProcessing).map((p) => p.id).join());
   /** A ready document's row shows Preview, Details and Delete; Read again, rarely needed, shows once its details are open
    * (or while it waits for its confirming press), so a row carries three actions, not four (DC 15 Dec: "UI still looks
    * very cluttered"). A document that needs reading again says so in its card, with its own Read again button. */
@@ -887,7 +888,7 @@ export default function PoliciesPage() {
             return null;
           })()}
           {/* A reading problem they told us about is fixed (app/api/reading-reports); gone once the document is read again. */}
-          {canManage && !processing && policy.processing_status === "ready" && fixedReports.documents.includes(policy.id) && <div className="document-found" data-testid="report-fixed"><b>A problem reported here is fixed.</b> Choose Read again to update this document.{!manageOpen(policy) && !cardAsksReread(policy) && <div className="row-error-actions"><button type="button" className="mini-button" disabled={busy || !!deletingId || retryingId === policy.id} onClick={() => pressRead(policy)}>{retryingId === policy.id ? "Starting…" : confirmRereadId === policy.id ? CONFIRM_READ_AGAIN : "Read again"}</button></div>}</div>}
+          {canManage && !processing && policy.processing_status === "ready" && fixedReports.documents.includes(policy.id) && <div className="document-found" data-testid="report-fixed"><b>A problem reported here is fixed.</b> Choose Read again to update this document.{detailsId !== policy.id && !cardAsksReread(policy) && <div className="row-error-actions"><button type="button" className="mini-button" disabled={busy || !!deletingId || retryingId === policy.id} onClick={() => pressRead(policy)}>{retryingId === policy.id ? "Starting…" : confirmRereadId === policy.id ? CONFIRM_READ_AGAIN : "Read again"}</button></div>}</div>}
           {!processing && !policy.processing_error && passwordFor === policy.id && <LockedPdf policy={policy} wrong={false} rereading onUnlock={(password) => unlock(policy, password)} />}
           {/* Why, and the one next step that can work for this kind of failure (lib/documents/failure-advice.ts). */}
           {!processing && policy.processing_error && (() => {

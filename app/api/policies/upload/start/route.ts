@@ -10,6 +10,7 @@ import { UPLOAD_COPY } from "@/lib/documents/upload-problems";
 import { signUploadIntent, UPLOAD_INTENT_TTL_MS } from "../intent-token";
 import { mayAddDocument, PlanCheckUnavailable } from "@/lib/billing/household-plan";
 import { limitForCaller } from "@/lib/billing/limit-for-caller";
+import { recorded } from "@/lib/inputs/record";
 
 export const runtime = "nodejs";
 export const ROUTE_AUTH = "household-member" as const;
@@ -36,7 +37,7 @@ const Schema = z.object({
  *     at most 4 MB.
  * plus a signed intent token for /api/policies/upload/finalize.
  */
-export async function POST(request: NextRequest) {
+export const POST = recorded("document", "upload", async (request: NextRequest) => {
   try {
     const body = Schema.parse(await request.json().catch(() => ({})));
     const ctx = await requireHouseholdOwnerContext(request);
@@ -81,4 +82,4 @@ export async function POST(request: NextRequest) {
     if (authResponse.status === 500) return NextResponse.json({ error: UPLOAD_COPY.startFailed }, { status: 500 });
     return authResponse;
   }
-}
+}, { savedElsewhere: true });

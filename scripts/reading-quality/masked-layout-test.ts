@@ -43,6 +43,31 @@ test("an illness, a test and a device that share a currency's code are hidden; t
   assert.equal(maskText("\u24d9\u24de\u24d7\u24dd \u{1f159}"), "xxxx x", "letters drawn as symbols");
 });
 
+test("a person the household never named is hidden by the label beside them, even when every part of the name is a listed word (TE2)", () => {
+  const gone = (text: string) => assert.doesNotMatch(maskText(text), /Page|Day|Ward|Holder|Basic Page/, text);
+  for (const label of ["Agent", "Adviser", "Beneficiary", "Beneficiaries", "Witness", "Nominee", "Attending doctor", "Prepared by", "Signed", "Trustee", "Contact"]) {
+    gone(`${label}: Page Day`);
+    gone(`${label}\tDaisy Ward`);
+    gone(`${label}\nPage Day\nDaisy Ward`);
+    gone(`${label}:\n\nPage Day`);
+  }
+  gone("Name of agent: Page Day");
+  gone("Agent's name\tPage Day");
+  gone("Agent code\t123\tPage Day");
+  gone("Dear Mr Ward,");
+  gone("Seen by Dr Holder on 3 May");
+  gone("Page Day\nWitness");
+  gone("Beneficiary\tRelationship\tShare\nPage Day\tSpouse\t50%\nDaisy Ward\tChild\t50%");
+  gone("Benefit\tBeneficiary\nDeath\tPage Day");
+  assert.equal(maskText("\u2820\u2801 \u{1f1f8}\u{1f1ec}"), "xx xx", "braille and flag letters");
+});
+
+test("a person's label does not take the rest of the page with it", () => {
+  assert.equal(maskText("Agent: Page Day\nBenefit\tSum insured\nDeath\tS$100,000"), "Xxx: Xxx Xxx\nBenefit\tSum insured\nDeath\tS$999,999");
+  assert.equal(maskText("Agent\tDaisy Ward\nPolicy number\t123\nPlan\tBasic"), "Xxx\tXxx Xxx\nPolicy number\t999\nPlan\tBasic");
+  assert.equal(maskText("Beneficiary\tPlan\nPage Day\tBasic\n\nBenefit\tLimit"), "Xxx\tXxx\nXxx Xxx\tBasic\n\nBenefit\tLimit");
+});
+
 // The property that matters: whatever the text, no word outside the fixed list and no digit but 9 comes out.
 test("nothing outside the fixed list survives, on every readable document in the test library", () => {
   const src = readFileSync("lib/reading-quality/masked-layout.ts", "utf8");
@@ -85,6 +110,7 @@ test("a report card says what went wrong in codes only", () => {
   assert.deepEqual(readCard(facts), { outcome: "read", fileKind: "pdf", pageCount: 2, scannedPages: 0, problems: [] });
   assert.deepEqual(readCard({ ...facts, pages: [{ extractionMethod: "ocr", unchecked: true }, { ...page, unreadable: true }], dropped: ["an insurer name that is not printed in this document"], documentRole: null, amountsNotConfirmed: 2, peopleNotMatched: 1 }),
     { outcome: "read_in_part", fileKind: "scan", pageCount: 2, scannedPages: 1, problems: ["read_in_part", "pages_not_checked", "type_unknown", "insurer", "person_not_matched", "amount_not_confirmed"] });
+  assert.deepEqual(readCard({ ...facts, listShortened: true }).problems, ["list_shortened"]);
   assert.equal(readCard({ ...facts, format: "jpeg", pages: [{ extractionMethod: "ocr" }] }).fileKind, "photo");
   assert.deepEqual(failedCard(null, "anything else"), { outcome: "not_read", fileKind: "unknown", pageCount: 0, scannedPages: 0, problems: ["not_read"] });
 });
