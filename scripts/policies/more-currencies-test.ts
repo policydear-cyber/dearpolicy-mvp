@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { benefitRowsFromText } from "../../lib/documents/layout";
 import { parseBenefitValue } from "../../lib/policies/benefit-rows";
+import { paidMonthly } from "../../lib/policies/paid-monthly";
 import { statesAPrice } from "../../lib/policies/model-row-shape";
 
 let failed = 0;
@@ -30,6 +31,9 @@ T("C4 a code beside a reference number, a rate or a count is no amount", () => {
 });
 T("C5 a premium in these currencies is refused as one in S$ is", () => {
   for (const c of ["S$", "AED ", "NT$"]) { assert.deepEqual(benefitRowsFromText(`Benefit\tAnnual premium\nDeath\t${c}420.00\nHospital cash\t${c}36.00`), [], c); assert.equal(statesAPrice(`Annual premium ${c}420`), true, c); }
+});
+T("C7 a monthly sum is said to be a month's in these currencies too, never one lump sum", () => {
+  for (const c of ["S$", "AED ", "ZAR ", "NT$", "\u20a9"]) { assert.equal(paidMonthly("Income benefit", `Income benefit ${c}2,000 per month`), true, c); assert.equal(paidMonthly("Income benefit", `Income benefit ${c}2,000 per month, up to ${c}48,000`), false, "two figures: " + c); }
 });
 console.log(`more currencies: ${failed} failed`);
 if (failed) process.exit(1);
