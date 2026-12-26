@@ -758,8 +758,12 @@ jobs:
         run: npm run policies:amount-wordings-test
       - name: A benefit table printed in another market's currency is read in that currency
         run: npm run policies:more-currencies-test
+      - name: A policy may name its person as main driver, traveller or certificate holder
+        run: npm run documents:more-person-labels-test
       - name: A benefit written in a sentence beside a table that was read is kept
         run: npm run policies:beside-table-test
+      - name: A certificate with no policy number on the page says so
+        run: npm run documents:no-policy-number-test
       - name: A bill belongs to the person on its Patient line
         run: npm run documents:patient-line-test
       - name: Whole pages are read for benefits and conditions
