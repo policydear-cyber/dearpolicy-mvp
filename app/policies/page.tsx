@@ -406,7 +406,8 @@ export default function PoliciesPage() {
       if (t && l) setFound(documentFoundLabels(l.rows ?? []));
     }).catch(() => undefined);
     // The same for the people: one failed check must not empty the "Who is this for?" list.
-    if (Array.isArray(f?.family)) { setFamily(f.family); setFamilyKnown(true); household.current = f.householdId ?? null; }
+    if (Array.isArray(f?.family)) { setFamily(f.family); setFamilyKnown(true); }
+    if (f?.householdId) household.current = f.householdId;
     setPolicies(p.policies);
     setEarlier(Array.isArray(p.earlier) ? p.earlier : []);
     setPlanChoice(p.planChoice !== false);
