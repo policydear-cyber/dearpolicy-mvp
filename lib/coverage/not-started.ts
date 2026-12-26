@@ -5,6 +5,7 @@
  * Fails toward "Covered": a cover any of whose policies is not tied to a document, a document with no printed start, or a
  * document that has started (a current schedule beside next year's renewal notice), is not a cover that has yet to start. */
 import { PRINTED_DATE } from "@/lib/documents/letter-date";
+import { coverStartsLater } from "@/lib/coverage/cover-starts-later";
 import { dayOf, dayText } from "@/lib/policies/policy-dates";
 
 export type TileDocuments = { docs: Map<string, Set<string>>; untied: Set<string> };
@@ -76,7 +77,7 @@ export function partsWithStarts<P extends { amount: number | null }>(parts: P[],
 const DATING_ROLES: ReadonlySet<string> = new Set(["personal_schedule", "schedule", "certificate"]);
 /** The roles that add to a policy from their own date: an endorsement, or a rider issued as its own paper. */
 const AMENDING_ROLES: ReadonlySet<string> = new Set(["endorsement", "rider"]);
-export type StartDocument = { id: string; document_role: string | null; effective_date: string | null; policy_number: string | null; /** The pages of a paper that is no schedule but may print the cover's own period. */ period_text?: string | null };
+export type StartDocument = { id: string; document_role: string | null; effective_date: string | null; policy_number: string | null; /** The pages of a paper that is no schedule but may print the cover's own period. */ period_text?: string | null; /** Its pages that may print a later start of the cover itself (cover-starts-later.ts). */ start_text?: string | null };
 const numberKey = (n: string | null) => (n ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
 
 /** A confirmation e-mail or welcome letter often is the only paper of a trip: "You are covered for this trip. Period of cover:
@@ -95,7 +96,12 @@ function printsOwnPeriod(d: StartDocument): boolean {
  * cover, or another document of the same printed policy number (a superseded schedule included) that has started or prints
  * no start. An early renewal schedule that supersedes today's is not cover that starts later (Critic on PR 1136, MED). `others`:
  * the household's documents sharing a policy number with the tile documents, superseded ones too. */
-export function datedStarts(docs: StartDocument[], others: StartDocument[], today: number): Map<string, string | null> {
+export function datedStarts(tileDocs: StartDocument[], siblings: StartDocument[], today: number): Map<string, string | null> {
+  const own = (d: StartDocument): StartDocument => {
+    const later = DATING_ROLES.has(d.document_role ?? "") ? coverStartsLater(d.start_text, d.effective_date) : null;
+    return later == null ? d : { ...d, effective_date: new Date(later * 86_400_000).toISOString().slice(0, 10) };
+  };
+  const docs = tileDocs.map(own), others = siblings.map(own);
   const out = new Map<string, string | null>();
   for (const d of docs) {
     const key = numberKey(d.policy_number);
