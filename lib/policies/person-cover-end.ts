@@ -112,6 +112,20 @@ const SOMEONE_GOES_ON = /\b(?:continu\w*|remains?|still|stays?|unaffected|unchan
 /** Beside such an end: the leaving itself, and the family's own cover going with it. */
 const LEFT_ONLY = yours(String.raw`(?:${LEFT}|${LEFT_ON}|(?:we\s+(?:understand|note)\s+(?:that\s+)?)${LEFT}(?:\s+on\s+${DATE})?)`);
 const FAMILY_TOO = yours(String.raw`(?:(?:the\s+)?cover(?:age)?\s+(?:of|for)\s+your\s+(?:family|dependants|dependents)|your\s+(?:family|dependants|dependents)['’]s?\s+cover(?:age)?)${MY_PLAN}\s+(?:has\s+)?(?:also\s+)?(?:ended|ceased|stopped)(?:\s+${THAT_DAY}|\s+too|\s+as\s+well)?`);
+/** What such a letter goes on to offer (TE2, 26 Dec: "You can change your group life cover to a personal policy. Please apply by
+ * 30/09/2026. No health questions are asked." silenced the end above it). A plan still to be bought is no cover today. */
+const YOU_ALL = String.raw`you(?:\s+and\s+your\s+(?:family|spouse|children|dependants|dependents))?`;
+const OWN_PLAN = String.raw`(?:(?:a|an)\s+(?:new\s+)?(?:personal|individual)|your\s+own(?:\s+(?:personal|individual))?)\s+(?:(?:term\s+)?(?:life|health|hospital|medical|insurance)\s+)?(?:plan|policy|cover(?:age)?)`;
+const WITHIN = String.raw`within\s+(?:\d{1,3})\s+days(?:\s+(?:of|after|from)\s+(?:${THAT_DAY}|this\s+(?:letter|date)|${DATE}|leaving|your\s+last\s+day(?:\s+(?:of|at)\s+work)?))?`;
+const APPLY_WHEN = String.raw`(?:\s+(?:${WITHIN}|(?:by|before|on\s+or\s+before|no\s+later\s+than)\s+${DATE}))?`;
+const OFFER = String.raw`${YOU_ALL}\s+(?:can|may)\s+(?:(?:change|convert|switch|move)\s+(?:(?:your|the|this)\s+(?:group\s+)?(?:(?:term\s+)?(?:life|health|hospital|medical)\s+)?(?:insurance|cover(?:age)?|plan|policy)\s+)?(?:in)?to|buy|take\s+(?:up|out)|apply\s+for)\s+${OWN_PLAN}`;
+const APPLY = String.raw`(?:please\s+apply|you\s+(?:must|need\s+to|have\s+to|should|can|may)\s+apply(?:\s+for\s+(?:it|this))?|to\s+do\s+(?:so|this),\s+(?:please\s+)?apply)`;
+const STILL_CLAIM = String.raw`${YOU_ALL}\s+(?:can|may)\s+(?:still\s+)?(?:claim|make\s+(?:a\s+)?claims?|send\s+(?:us\s+)?claims?)\s+for\s+(?:any\s+)?(?:treatment|bills?|visits?)\s+(?:you\s+(?:had|received)\s+|received\s+|dated\s+)?(?:before|up\s+to|on\s+or\s+before|until)\s+(?:(?:and\s+including\s+)?${DATE}|${THAT_DAY.replace(String.raw`(?:on\s+)?`, "")}|then)`;
+const AFTER_LEAVING: RegExp[] = [OFFER + APPLY_WHEN, APPLY + APPLY_WHEN, String.raw`(?:no|we\s+(?:do|will)\s+not\s+ask\s+(?:any\s+)?)\s*(?:health|medical)\s+questions?(?:\s+(?:are|will\s+be)\s+asked)?`, String.raw`no\s+(?:health|medical)\s+(?:check|check-?up|examination|exam|test)s?\s+(?:is|are|will\s+be)\s+(?:needed|required)`,
+  STILL_CLAIM + String.raw`(?:\s+(?:by|until)\s+${DATE})?`, String.raw`we\s+wish\s+you\s+(?:well|all\s+the\s+best|every\s+success)(?:\s+in\s+your\s+(?:new\s+)?(?:job|role|career|future\s+endeavou?rs))?`].map(yours);
+const CLAIMS_BEFORE = [yours(STILL_CLAIM + String.raw`(?:\s+(?:by|until)\s+${DATE})?`), /^claims?\s+for\s+treatment\b.*\bstill\s+be\b/i];
+/** The day to apply by, on the offer's own sentence or the "Please apply by" right after it. */
+const OFFER_BY = new RegExp(String.raw`${OFFER}(?:[.;]?\s+${APPLY})?\s+(?:by|before|on\s+or\s+before|no\s+later\s+than)\s+(${DATE})`, "i");
 const FAMILY_NAMED = new RegExp(AND_FAMILY, "i");
 /** "You left X Pte. Ltd. on 31/08/2026." and "Your cover ended on that day." are one statement: they are read together. */
 function leavingJoined(lines: string[]): string[] {
@@ -251,7 +265,7 @@ export function printedPersonCoverEnds(pages: { page: number; text: string }[], 
     const fine = [...harmless(alsoFirst(person, rest, shape.subject), restShapes.map((x) => x.subject).join("|") || "(?!)", another ? keptWith(person.relationship) : undefined), ...restShapes.flatMap((x) => [...x.past, ...x.coming])];
     // "You" is this person only on a letter linked to them alone and written to them.
     const toThem = !!person.only && writtenTo(lines, person, rest);
-    if (toThem) fine.push(LEFT_ONLY, FAMILY_TOO);
+    if (toThem) fine.push(LEFT_ONLY, FAMILY_TOO, ...AFTER_LEAVING);
     const endIn = (sentence: string) => {
       if (toThem && !ONE_PART.test(sentence)) for (const [k, re] of YOURS.entries()) {
         const m = re.exec(sentence);
@@ -300,14 +314,14 @@ export function printedPersonCoverEnds(pages: { page: number; text: string }[], 
     if (!clear || !hits.length || new Set(hits.map((h) => h.day)).size !== 1 || hits[0].day == null) continue;
     const { day, printed, first } = hits[0];
     const passed = maturityDayCame(printed.replace(/^([A-Za-z]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4})$/, "$2 $1 $3"), first ? today : today - 1);
-    const text = lines.join(" "), within = CONVERT_WITHIN.exec(text), by = CONVERT_BY.exec(text);
+    const text = lines.join(" "), within = CONVERT_WITHIN.exec(text), by = CONVERT_BY.exec(text) ?? (toThem ? OFFER_BY.exec(text) : null);
     const last = within ? day + Number(within[1]) : by && !(monthFirst && EITHER_WAY(by[1])) ? dayFrom(by[1]) : null;
     const end = { on: isoOf(day), passed, convertBy: last == null ? null : isoOf(last), sentence: hits[0].sentence, documentId: letter.documentId ?? "", ...(hits.every((h) => h.leftJob) ? { dayNotPrinted: true as const } : {}) };
     out.push({ memberId: person.id, ...end });
     // "Your cover and your family's cover ended on 31/08/2026.": everyone covered under this policy's number with them.
     // Not when the letter also says someone's cover goes on, and held to papers that name the one written to as well: a husband
     // and wife at one employer each have a certificate of their own under the same number.
-    if (toThem && !lines.some((l) => SOMEONE_GOES_ON.test(l)) && lines.some((l) => FAMILY_TOO.test(l) || (FAMILY_NAMED.test(l) && YOURS.some((re) => re.test(l))))) for (const p of rest) if (!out.some((e) => e.memberId === p.id)) out.push({ memberId: p.id, ...end, withMember: person.id });
+    if (toThem && !lines.some((l) => SOMEONE_GOES_ON.test(l) && !CLAIMS_BEFORE.some((re) => re.test(l))) && lines.some((l) => FAMILY_TOO.test(l) || (FAMILY_NAMED.test(l) && YOURS.some((re) => re.test(l))))) for (const p of rest) if (!out.some((e) => e.memberId === p.id)) out.push({ memberId: p.id, ...end, withMember: person.id });
   }
   return out;
 }

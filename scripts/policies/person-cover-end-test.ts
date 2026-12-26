@@ -135,6 +135,13 @@ async function main() {
       "Your last day of work was 31/08/2026. Your cover ended on the same day.", "Your last working day was 31/08/2026.\nYour cover ended on 31/08/2026.", "Because you have left the company, your cover stopped on 31/08/2026.", "Your employment ended on 31/08/2026 and so did your cover.",
       "As you left your job on 31/08/2026, your group insurance has ended.", "We understand that you have left Alder Trading.\nYour cover ended on 31/08/2026.\nPlease return your medical card to your HR department.\nYours sincerely,\nExample Health"]) assert.deepEqual(of(body), END, body);
     assert.deepEqual(of("You are no longer covered under the group policy from 01/09/2026."), [["self", "2026-09-01", true]]);
+    // What such a letter goes on to say (TE2, 26 Dec).
+    const LEFT = "You left Alder Trading Pte Ltd on 31/08/2026.\nYour cover under your employer's plan ended on that day.\n";
+    for (const more of ["You can change your group life cover to a personal policy.", "Please apply by 30/09/2026. No health questions are asked.", "You can change your group life cover to a personal policy.\nPlease apply by 30/09/2026. No health questions are asked.", "You can buy your own policy by 30/09/2026.",
+      "You and your family can still claim for treatment before 31/08/2026.", "Please return your member card.", "You may apply for an individual health plan within 30 days of leaving.\nNo medical examination is needed.\nWe wish you well in your new job."]) assert.deepEqual(of(LEFT + more), END, more);
+    for (const more of ["If you were in hospital on that day, your cover goes on until you go home.", "You can keep your group life cover until 30/09/2026.", "You have changed your group life cover to a personal policy.", "You can still claim for treatment after 31/08/2026.", "Please apply by 30/09/2026 or your cover will continue."]) assert.deepEqual(of(LEFT + more), [], more);
+    assert.equal(printedPersonCoverEnds([{ page: 1, text: `Example Health\nPolicy Number: EH-88011\nDear Priya Raman,\n${LEFT}You can change your group life cover to a personal policy.\nPlease apply by 30/01/2027.` }], [me, spouse], TODAY, { number: "EH-88011" })[0].convertBy, "2027-01-30");
+    assert.deepEqual(of("Your cover and your family's cover ended on 31/08/2026.\nYou and your family can still claim for treatment before that day."), [...END, ["spouse", "2026-08-31", true]]);
     assert.deepEqual(of("As you have left Alder Trading, your cover will end on 31/12/2026."), [["self", "2026-12-31", false]]);
     // The last day of work is the last day with cover, not the first without.
     assert.deepEqual(of("Your last day of work is 25/12/2026. Your cover ends on that day."), [["self", "2026-12-25", false]]);
