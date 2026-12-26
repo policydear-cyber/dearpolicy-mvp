@@ -10,6 +10,7 @@ import { createUserSupabaseClient } from "@/lib/db/authz-client";
 import { categoryRows, hospitalPlanDocuments, lineNotInForce, personKinds, wordingDescribes, type KindEntry } from "@/lib/coverage/table-figures";
 import { rowDetail, shortFigure } from "@/lib/benefit-table/headline";
 import { maskShownText } from "@/lib/chat/identity-numbers";
+import { nameToCheckNotes } from "@/lib/policies/name-to-check-notes";
 import { sameName } from "@/lib/policies/shared-policy";
 import { documentCardTitle } from "@/lib/policies/document-name";
 import { notFullyRead, notFullyReadNote } from "@/lib/policies/not-fully-read";
@@ -54,7 +55,7 @@ async function tableRows(accountId:string,member:string,category:string,gone:Rea
     const ownSum=(documentId:string)=>{const sums=new Set((person?.covers??[]).filter(x=>x.source?.documentId===documentId).map(x=>{const sum=x.confirmation?.status==="corrected"?x.confirmation.sumInsured:x.sumInsured;return sum!=null?formatMoney(sum,x.currency):null;}).filter((x):x is string=>!!x));
       return sums.size===1?[...sums][0]:null;};
     return categoryRows(category,person?.rows??[],person?.name,hospitalPlanDocuments(documents)).map(r=>{const f=shortFigure(r);const others=holders(r.source.documentId).filter(p=>p.id!==member).map(p=>person&&sameName(p.name,person.name)?`another household member named ${p.name}`:p.name);
-      return{benefit:r.benefit,product:r.product,cover:r.cover,plan:r.plan,figure:f.text,note:f.note,detail:rowDetail(r)||null,document:name(r.source.documentId,r.source.document),page:r.source.page,excerpt:r.source.excerpt,
+      return{benefit:r.benefit,product:r.product,cover:r.cover,plan:r.plan,figure:f.text,note:f.note,detail:rowDetail(r)||null,document:name(r.source.documentId,r.source.document),page:r.source.page,excerpt:r.source.excerpt,documentId:r.source.documentId,
         shared:others.length?{others,ownSum:ownSum(r.source.documentId)}:null};});
   }catch(error){console.warn("Benefit table unavailable for Coverage:",error instanceof Error?error.message:error);return [];}
 }
@@ -100,14 +101,17 @@ export async function GET(request:NextRequest){
   const notRead=notFullyReadNote(await notFullyRead(accountId,member,seen.documents),payload.member.name);
   // ID numbers in quotes, excerpts and evidence are masked as chat masks them; ids are left as stored.
   // A figure paid per period carries its printed period; a periodic cover's figure with none is not shown (lib/coverage/line-period.ts).
+  // A policy in the name of somebody not in Family says so on its own card, as Home and Documents do (TE2 round 187). Optional.
+  const toCheck=(await nameToCheckNotes(accountId).catch(()=>new Map<string,Map<string,string>>())).get(member);
   const confirmedShown=(payload.confirmed as {amount:string|null;evidence_text:string|null;policy_id:string;notes?:string|null}[]).map(r=>{const falls=r.amount==null?null:seen.falls?.(r.policy_id,Number(r.amount),r.evidence_text);if(falls)return{...r,amount:null,period:null,notes:[r.notes,falls].filter(Boolean).join(" · ")};const f=lineFigure(category,r.amount==null?null:Number(r.amount),r.evidence_text);return{...r,amount:f.amount==null?null:r.amount,period:f.period};});
   // The same verdict Home's tile gives (lib/coverage/cover-verdict.ts). A line not yet matched to its page, or wording with no
   // plan of the person's that it describes, is "on file, please confirm": listed without its amount, never "Covered".
   const proven=(payload.confirmed as {confirmed?:boolean|null;evidence_verified?:boolean|null}[]).filter(provenLine).length;
   const verdict=coverVerdict({proven:proven+payload.derived.length+payload.table.length+(seen.kind?.current?.length?1:0),
     unmatchedLines:payload.confirmed.length-proven,referenceOnly:payload.derived.length?0:payload.reference.length,held:payload.held});
-  const shownRows=confirmedShown.map(r=>provenLine(r as {confirmed?:boolean|null;evidence_verified?:boolean|null})?r:{...r,amount:null,period:null});
+  const shownRows=confirmedShown.map(r=>provenLine(r as {confirmed?:boolean|null;evidence_verified?:boolean|null})?r:{...r,amount:null,period:null}).map(r=>toCheck?.has(r.policy_id)?{...r,nameToCheck:toCheck.get(r.policy_id)}:r);
+  const tableShown=payload.table.map(({documentId,...r})=>toCheck?.has(documentId)?{...r,nameToCheck:toCheck.get(documentId)}:r);
   const {held:_held,...shown}=payload;void _held;
-  return NextResponse.json(maskShownText({...shown,confirmed:shownRows,verdict,kind:seen.kind??null,notFullyRead:notRead}));
+  return NextResponse.json(maskShownText({...shown,confirmed:shownRows,table:tableShown,verdict,kind:seen.kind??null,notFullyRead:notRead}));
  }catch(error){return routeErrorResponse(error);}
 }
