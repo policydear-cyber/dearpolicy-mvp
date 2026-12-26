@@ -5,6 +5,7 @@ import { POLICY_PROCESSING_FAILED_MESSAGE, recordProcessingFailure } from "@/lib
 import { HOLDS_COVER_KEY, NON_COVER_ROLES, PAYMENT_ROLES, ROLE_WORDS, statementHoldsCover, bundleSegments, mendOcrRows, printedOrder, printsPolicyNumber, settleOcrFigures, type BundleSegment } from "@/lib/documents/messy";
 import { attachedDocuments, attachedNote, pdfShellProblem } from "@/lib/documents/pdf-shell";
 import { DOCUMENT_READ_IN_PART_MESSAGE, DOCUMENT_READ_IN_PART_FINAL_MESSAGE, DOCUMENT_READING_FAILED_MESSAGE, INCOMPLETE_PDF_MESSAGE, UNREADABLE_PHOTO_MESSAGE, DOCUMENT_READING_RETRY_MESSAGE, DOCUMENT_READING_SERVICE_MESSAGE, TemporaryProcessingError, isQuotaOrSpendStop, noPagesProblem, quotaStopReason, UNOPENABLE_DOCUMENT_MESSAGE, UNREADABLE_DOCUMENT_MESSAGE, USER_ACTIONABLE_PROCESSING_ERRORS, UserActionableProcessingError, unreadablePagesNote, notReadPagesNote, withPageNotes } from "@/lib/documents/processing-errors";
+import { LONG_LIST_NOTE } from "@/lib/documents/failure-advice";
 import { documentDateFrom, ensureEvidenceSchema, evidenceColumnsReady, policyNumberAppears, printedDateAppears, printedDateMatches, printedDates } from "@/lib/documents/evidence";
 import { annotateCoverageEvidence, annotateLedgerEvidence, isCopyOf, markConflicts } from "@/lib/documents/evidence-store";
 import { classifyPipelineError } from "@/lib/jobs/pipeline-worker";
@@ -694,7 +695,7 @@ export function verifiedExtraction(raw: PolicyExtraction, pages: { pageNumber: n
 }
 
 /** Round 10: what the household should know about how this upload was read, in a sentence or two. */
-function readyNote(extraction: PolicyExtraction, pages: PdfPage[], notes: string[]): string | null {
+export function readyNote(extraction: PolicyExtraction, pages: PdfPage[], notes: string[]): string | null {
   const role = extraction.documentRole ?? "";
   const out: string[] = [];
   if (NON_COVER_ROLES.has(role)) out.push(role === "personal_notes" && pages.some((p) => p.legibility === "poor")
@@ -704,6 +705,7 @@ function readyNote(extraction: PolicyExtraction, pages: PdfPage[], notes: string
   if (bundle) out.push(bundle);
   const holds = notes.find((n) => /^This PDF has /.test(n));
   if (holds) out.push(holds);
+  if (notes.includes(LONG_LIST_NOTE)) out.push(LONG_LIST_NOTE);
   const turned = pages.filter((p) => p.turnedBy);
   if (turned.length) out.push((turned.length === 1 ? "Page " + turned[0].pageNumber + " was" : "Pages " + turned.map((p) => p.pageNumber).join(", ") + " were") + " sideways or upside down; DearPolicy turned " + (turned.length === 1 ? "it" : "them") + " upright to read " + (turned.length === 1 ? "it" : "them") + ".");
   if (notes.some((n) => n.startsWith("The pages of this file are out of order"))) out.push("The pages are out of order in the file; DearPolicy read them in their printed order.");
@@ -1130,7 +1132,7 @@ export async function processPolicy(args: ProcessPolicyArgs) {
     try {
       // Only to choose which pages are read when the list of people runs past the first five; the names are not sent.
       const familyNames = (await familyMembersForAccount(args.accountId)).map((f) => f.display_name);
-      raw = await extractPolicyStructure(pages, { accountId: args.accountId, policyId: args.policyId }, familyNames);
+      raw = await extractPolicyStructure(pages, { accountId: args.accountId, policyId: args.policyId }, familyNames, () => messyNotes.push(LONG_LIST_NOTE));
     } catch (error) {
       // The reading service failed on a document whose text is readable.
       // With attempts left, the job retries. On the last attempt the

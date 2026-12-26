@@ -345,8 +345,9 @@ export function withFamilyPages(sample: string, pages: PdfPage[], familyNames: r
 
 /** `owner` (household + document) is recorded on the model_executions
  * provenance row, so an extracted fact can be traced to the call that read it. `familyNames` only choose which pages are
- * read: they are never sent with them. */
-export async function extractPolicyStructure(pages: PdfPage[], owner?: { accountId: string; policyId: string }, familyNames: readonly string[] = []): Promise<PolicyExtraction> {
+ * read: they are never sent with them. `onShortened` is told when the reply was too long to finish and the document was read
+ * once more on the shorter sample, so the household can be told that people or cover may be missing. */
+export async function extractPolicyStructure(pages: PdfPage[], owner?: { accountId: string; policyId: string }, familyNames: readonly string[] = [], onShortened?: () => void): Promise<PolicyExtraction> {
   const referenceRole = detectHighConfidenceReferenceRole(pages);
   if (referenceRole) return buildDeterministicReferenceExtraction(pages, referenceRole);
 
@@ -379,7 +380,7 @@ export async function extractPolicyStructure(pages: PdfPage[], owner?: { account
     if (smaller === null) throw error;
     const fallbackSample = withFamilyPages(smaller, pages, familyNames, SHORT_READING_SAMPLE.perPageChars);
     if (fallbackSample === primarySample) throw error;
-    return cachedReading(owner, "policy_extraction_fallback", { sample: fallbackSample, prompt: POLICY_EXTRACTION_SYSTEM_PROMPT }, model, () => structuredCompletion({
+    const shorter = await cachedReading(owner, "policy_extraction_fallback", { sample: fallbackSample, prompt: POLICY_EXTRACTION_SYSTEM_PROMPT }, model, () => structuredCompletion({
       role: "reading",
       operation: "policy_extraction",
       householdId: owner?.accountId,
@@ -392,5 +393,7 @@ export async function extractPolicyStructure(pages: PdfPage[], owner?: { account
       timeoutMs: 180_000,
       attempts: 1,
       }));
+    if (error instanceof TruncatedModelOutput && error.truncated) onShortened?.();
+    return shorter;
   }
 }

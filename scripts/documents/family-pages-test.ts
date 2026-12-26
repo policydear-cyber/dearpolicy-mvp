@@ -1,7 +1,10 @@
 // A long list of people: the first reading is shown the pages that name the household's own people, wherever they are printed.
 // Made-up papers; a stand-in reader, no model and no network.
 import assert from "node:assert/strict";
-import { READING_SAMPLE, compactSample, extractPolicyStructure, withFamilyPages } from "../../lib/ai/extract-policy";
+import { readFileSync } from "node:fs";
+import { LONG_LIST_NOTE, longListAdvice } from "../../lib/documents/failure-advice";
+import { readyNote } from "../../lib/rag/ingest";
+import { READING_SAMPLE, buildCodeOnlyExtraction, compactSample, extractPolicyStructure, withFamilyPages } from "../../lib/ai/extract-policy";
 import { FAMILY_PAGES_MOST, familyPages } from "../../lib/documents/family-pages";
 import { personNamed } from "../../lib/documents/fact-check";
 let pass = 0, fail = 0;
@@ -72,6 +75,33 @@ const COVER = "Certificate of Insurance\nHarbour Group Cover\nPolicy number HG-5
     }
     assert.ok(sent.length >= 1 && sent[0].includes("Nadia Rahman"), `${sent.length} calls`);
     assert.ok(!sent.some((s) => s.includes("Zebedee")));
+  });
+  await T("F9 a reply too long to finish is read again on less, and the document's card says so", async () => {
+    const env = { READING_MODEL_PROVIDER: "groq", GROQ_API_KEY: "test-token-NOT-REAL", GROQ_BASE_URL: "http://reader.test" };
+    const before = Object.fromEntries(Object.keys(env).map((k) => [k, process.env[k]])), realFetch = globalThis.fetch;
+    const whole = JSON.stringify(buildCodeOnlyExtraction(doc(COVER)));
+    let told = 0, calls = 0, cutFirst = true;
+    globalThis.fetch = (async () => {
+      const cut = cutFirst && calls++ === 0;
+      return new Response(JSON.stringify({ model: "stand-in", id: "x", choices: [{ message: { content: cut ? whole.slice(0, 60) : whole }, finish_reason: cut ? "length" : "stop" }], usage: {} }), { status: 200, headers: { "content-type": "application/json" } });
+    }) as typeof fetch;
+    Object.assign(process.env, env);
+    try {
+      const pages = doc(COVER, ...[2, 3, 4, 5].map((n) => roster(n) + "\n" + roster(n + 10)));
+      await extractPolicyStructure(pages, undefined, [], () => { told++; });
+      assert.equal(told, 1); assert.equal(calls, 2);
+      cutFirst = false;
+      await extractPolicyStructure(pages, undefined, [], () => { told++; });
+      assert.equal(told, 1, "a reading that finished says nothing");
+    } finally {
+      globalThis.fetch = realFetch;
+      for (const [k, v] of Object.entries(before)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+    }
+    const note = readyNote(buildCodeOnlyExtraction(doc(COVER)), doc(COVER), [LONG_LIST_NOTE]);
+    assert.equal(longListAdvice("Ready. " + note)?.what, LONG_LIST_NOTE);
+    assert.equal(longListAdvice("Ready."), null); assert.equal(longListAdvice(null), null);
+    assert.equal(readyNote(buildCodeOnlyExtraction(doc(COVER)), doc(COVER), []), null);
+    assert.ok(readFileSync("app/policies/page.tsx", "utf8").includes('data-testid="long-list"'));
   });
   console.log(`family pages: ${pass} passed, ${fail} failed`);
   if (fail) process.exit(1);
