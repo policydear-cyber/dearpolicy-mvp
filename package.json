@@ -810,6 +810,7 @@
     "policies:beside-table-test": "node --import tsx scripts/policies/beside-table-test.ts",
     "documents:no-policy-number-test": "node --import tsx scripts/documents/no-policy-number-test.ts",
     "documents:patient-line-test": "node --import tsx scripts/documents/patient-line-test.ts",
+    "documents:card-kinds-test": "node --import tsx scripts/documents/card-kinds-test.ts",
     "policies:catalog-whole-read-test": "node --import tsx scripts/policies/catalog-whole-read-test.ts",
     "public-site:auth-boundary-test": "node --import tsx --test scripts/public-site/auth-boundary-test.ts",
     "policies:records-shown-currency-test": "tsx --test scripts/policies/records-shown-currency-test.ts",
