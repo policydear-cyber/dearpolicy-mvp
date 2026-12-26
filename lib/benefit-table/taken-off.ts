@@ -36,15 +36,22 @@ const words = (t: string) => (t.normalize("NFKC").toLowerCase().match(/\p{L}+/gu
 const GOES_ON = /^(?:(?:this|that)(?!\s+(?:plan|policy|certificate|document|schedule|letter|page|product|table|contract)\b)|these|those|it|they|however|but|except|unless|only|otherwise|provided)\b|\bnot\s+(?:be\s+)?(?:taken|deducted|subtracted|reduced|lowered|apply|applied)\b|^(?:if|where|when|for|with|under|on|before|after)\b.*\b(?:this|that)\b/iu;
 /** One plan, rider, option or person among several: "Plan B", "the Restore rider", "your spouse". "This policy" and "your plan" are the whole paper. */
 const ONE_PLAN = /\b[Pp]lans?\s+(?:\p{Lu}|\d)/u, ONE_OF = /\b(?:riders?|options?|optional|spouse|husband|wife|partner|son|daughter|child(?:ren)?|dependants?)\b/iu;
-const one = (t: string, own: readonly string[]) => { const rest = own.reduce((x, o) => (o.trim() ? x.split(o.trim()).join(" ") : x), t); return ONE_PLAN.test(rest) || ONE_OF.test(rest); };
+const without = (t: string, own: readonly string[]) => own.reduce((x, o) => (o.trim() ? x.split(o.trim()).join(" ") : x), t);
+const one = (t: string, own: readonly string[]) => { const rest = without(t, own); return ONE_PLAN.test(rest) || ONE_OF.test(rest); };
 /** A heading over ordinary notes: "Notes:", "Important notes:", "How your benefits work together:". */
-const NOTES = /^(?:(?:important|general|other|additional)\s+)?(?:notes?|remarks?|information|terms|conditions|benefits?)\b[^:]{0,40}:$|^how\b[^:]*:$/iu;
+const NOTES = /^(?!.*\bfor\b)(?:(?:important|general|other|additional)\s+)?(?:notes?|remarks?|information|terms|conditions|benefits?)\b[^:]{0,40}:$|^how\b[^:]*:$/iu;
+/** A line above that points at what follows, or is for some members or one plan by its own name: "The following applies to Gold members only.",
+ * "Basic plan", "The rule below ended on 1 January 2025." */
+const POINTS = /\b(?:the\s+following|below)\b|\bonly\s*[.:]?$|(?<!\b(?:your|this|the|our|a|each|every|same|whole))\s(?:plans?|members?)\b|^members?\b/iu;
+/** A next sentence about both amounts, some members or an exception: "Gold members keep both amounts." */
+const ALSO = /\b(?:both|each|exceptions?|reductions?|members?)\b/iu, NOT_ABOUT = /\b(?:premiums?|costs?)\b/iu;
 /** A line right above that says when it holds: "Before 2024", "Previous terms". */
 const WHEN = /^(?!.*[.!?]$)(?!.*\p{Sc}\s?\d).*(?:\b(?:before|after|until|from)\s.*\d|\b(?:only|previous|old|former)\b)/iu;
 export type TakenOff = { sentence: string; from: string[]; to: string[] };
 /** The sentences of a document's pages that say one payment comes off another amount. */
 export function takenOffSentences(pages: readonly { text: string }[], known: { product?: string | null; people?: readonly string[] } = {}): TakenOff[] {
   const own = [known.product ?? ""], people = new Set((known.people ?? []).map((n) => words(n).join(" ")).filter(Boolean));
+  const names = (t: string) => [...people].some((n) => ` ${words(t).join(" ")} `.includes(` ${n} `));
   return pages.flatMap((p) => letterSentences(p.text)).flatMap((sentence, i, all) => {
     if (sentence.length > 200 || /\d/.test(sentence) || OTHER.test(sentence.replace(/^(?:if|when|once)\s+we\b/i, ""))) return [];
     const m = SHAPES.map((re) => re.exec(sentence)).find(Boolean), r = m ? null : REVERSED.exec(sentence);
@@ -53,10 +60,12 @@ export function takenOffSentences(pages: readonly { text: string }[], known: { p
     if (!from.length || !to.length ) return [];
     // Under a line that says whose, which or when, it is not said of the whole paper ("Plan B only:", "This section is for the Restore rider.").
     const above = all[i - 1] ?? "";
-    if ((/:$/.test(above) && !NOTES.test(above)) || WHEN.test(above) || (!/\p{Sc}\s?\d/u.test(above) && one(above, own)) || people.has(words(above).join(" "))) return [];
+    if ((/:$/.test(above) && !NOTES.test(above)) || WHEN.test(above) || (!/\p{Sc}\s?\d/u.test(above) && one(above, own)) || people.has(words(above).join(" ")) || POINTS.test(without(above, own))
+      || (names(above) && !/^[\p{L}\s]{4,30}:/u.test(above))) return [];
     // Quoted with the sentences that change it, or not at all (Critic on #1606).
     let end = i + 1;
-    while (end < all.length && (GOES_ON.test(all[end]) || (/[.!]$/.test(all[end]) && (one(all[end], own) || /\bin\s+full\b|\bfull\s+(?:\p{L}+\s+){0,3}(?:amount|sum|benefit)\b/iu.test(all[end]))))) end++;
+    const changes = (t: string) => GOES_ON.test(t) || (/[.!]$/.test(t) && !NOT_ABOUT.test(t) && (one(t, own) || names(t) || ALSO.test(t) || /\bin\s+full\b|\bfull\s+(?:\p{L}+\s+){0,3}(?:amount|sum|benefit)\b/iu.test(t)));
+    while (end < all.length && (changes(all[end]) || (end > i + 1 && /\bexceptions?\b/iu.test(all[end - 1])))) end++;
     const whole = all.slice(i, end).join(" ");
     return end - i > 3 || whole.length > 400 ? [] : [{ sentence: whole, from, to }];
   });
