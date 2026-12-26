@@ -75,7 +75,7 @@ T("G16 four columns under headings of their own are one row each", () => {
 });
 T("G18 a benefit paid per day or per visit is a benefit of its own, and one line of details leaves its whole list as printed", () => {
   const list = (first: string) => page([[700, [A, "Accidental death"], [150, "S$90,000"], [300, first], [430, "S$150"]], [684, [A, "Medical expenses"], [150, "S$5,000"], [300, "Trip cancellation"], [430, "S$3,000"]], [668, [A, "Lost baggage"], [150, "S$1,200"], [300, "Travel delay"], [430, "S$400"]]]);
-  for (const own of ["Hospital cash per day", "Dental care each visit", "Accident overseas"]) assert.match(list(own), new RegExp(`\\n${own}\\tS\\$150\\nTrip cancellation\\tS\\$3,000\\nTravel delay\\tS\\$400$`));
+  for (const own of ["Hospital cash per day", "Cash each visit", "Care overseas"]) assert.match(list(own), new RegExp(`\\n${own}\\tS\\$150\\nTrip cancellation\\tS\\$3,000\\nTravel delay\\tS\\$400$`));
   assert.match(list("Per day"), /\tPer day\tS\$150\nMedical expenses\tS\$5,000\tTrip cancellation\tS\$3,000\n/);
 });
 
