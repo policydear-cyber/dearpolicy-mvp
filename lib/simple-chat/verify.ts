@@ -2681,6 +2681,18 @@ const unsaidLetter = (cut: string, line: string, above: string) => {
   const cents = cut.replace(CENTS_M, elsewhere || WHY_CENTS.test(line) || wrapped ? "$1 " : "");
   return cents === cut && elsewhere ? cut.replace(EITHER_M, "$1") : cents;
 };
+/** Words of a price near a figure: a cost, a fee, a sum paid each month, a woman's price beside a man's. */
+const SAYS_PRICE = /\b(?:costs?|charges?|fees?|prices?|payable\s+by\s+you|you\s+pay|contributions?|a\s+month|per\s+month|each\s+month|modal|payment\s+mode|deductions?\s+from\s+salary|tariffs?)\b|\d\s?[FY]\b/i;
+/** A line that is about prices and no row of its own: it prints no figure, only what a price is worked out on ("Charges per S$1,000"),
+ * or a few dollars like the ones in question ("Total monthly premium S$5.00"). "Surgeon's fees | S$5,000" is a row of its own. */
+const NOT_A_ROW = (line: string) => { const sums = moneyFiguresIn(line); return !sums.length || /^\s*(?:costs?|charges?|fees?|prices?|rates?|premiums?)\b[^\t|]*$/i.test(line) || sums.every((f) => f.value < 100 && !/\dM/.test(f.raw)); };
+/** A title of what is paid out ("Schedule of benefits", "Your cover at a glance"): a price said above it is not about the rows under it. */
+const BENEFITS_TITLE = /^\W*(?:(?:your|the|summary|schedule|table|list|key|main|policy|plan|of|insurance)\s+)*(?:benefits?|cover(?:age)?)(?:\s+(?:at\s+a\s+glance|summary|schedule|table|details|provided|payable))?\W*$/i;
+/** A sentence of the paper ("We pay hospital charges in full.", "Fees and charges: see page 4") is no heading of a table of prices.
+ * "Death benefit | S$1.50M" under it was shown as S$1.50 (Critic, PR 1616). */
+const IS_PROSE = (line: string) => !/\bM\s*(?:=|:|is|means)/.test(line) && (/[a-z)]\.\s*$/.test(line) || /\b(?:see|refer|we|our|there\s+is)\b/i.test(line));
+/** "S$1.50M", "S$2.00M": read as cents, these are a few dollars. */
+const FEW_DOLLARS_M = /((?:\$|RM|[A-Z]{3})\s?)\d\.\d0\s?M(?![A-Za-z])/g;
 const CENTS_M = /((?:\$|RM|[A-Z]{3})\s?(?:\d{1,3}\.\d0|\d{2,3}(?=\s)))\s?M(?![A-Za-z])/g;
 /** A quote whose "S$85M" stands under a heading of premiums, sexes or sizes, with the letter set aside: "Premium per month (M =
  * male)" over "35 | S$85M" (Test engineer, PR 1550). A heading prints no sum, and one that names a cover too settles nothing. */
@@ -2700,7 +2712,19 @@ function withoutLetters(pageText: string, found: Found): Found {
   // each person insured"), no amount is read at all: a limit of S$1.50 is worse than none (Critic, PR 1578).
   const printed = pageText.split("\n"), first = pageText.slice(0, row.start).split("\n").length - 1, quoted = found.excerpt.split("\n");
   const lines = quoted.map((l, i) => (coverInMillions(printed, first + i) ? inMillions(l) : coversInMillions(l) ? unsaidLetter(l, printed[first + i] ?? "", printed[first + i - 1] ?? "") : l));
-  if (lines.some((l, i) => l !== quoted[i])) return { ...found, excerpt: lines.join("\n") };
+  // "Death benefit | S$1.50M" with no word of a price on its line, over it or under it: S$1.50 is no cover, and S$1.5 million is only a
+  // guess under a label no list holds, so no amount is read (Critic, PR 1591). Each line of a quote for itself. Another row's own fee
+  // ("Surgeon's fees | S$5,000") says nothing of this one.
+  // The heading may stand any number of rows above it, and the reason underneath ("Total monthly premium S$5.00", "(M = monthly)").
+  const ends = (i: number) => [printed[i] ?? "", /^\s*(?:per|a|monthly)\b/i.test(printed[i + 1] ?? "") ? printed[i + 1] : ""].join("\n");
+  // Only from the last title of benefits down, and never a sentence. A row of its own with a small fee ("Claim fee S$50.00") is no
+  // price of this one; a small premium is.
+  const from = (i: number) => { for (let k = i - 1; k >= 0; k--) if (BENEFITS_TITLE.test(printed[k]!)) return k; return 0; };
+  const about = (i: number) => [...printed.slice(from(i), i), ...printed.slice(i + 1, i + 9)].filter((l) => NOT_A_ROW(l) && !IS_PROSE(l));
+  const priced = (i: number) => [LETTER_MEANS_ELSE, SAYS_PRICE].some((why) => why.test(ends(i)) || about(i).some((l) => why.test(l) && (why === LETTER_MEANS_ELSE || !moneyFiguresIn(l).length || /^\s*(?:charges?|costs?|prices?|rates?)\b/i.test(l))))
+    || LETTER_MEANS_ELSE.test(printed.slice(Math.max(from(i), i - 8), i).filter((l) => !IS_PROSE(l)).join("\n"));
+  const read = lines.map((l, i) => (l !== quoted[i] || priced(first + i) ? l : l.replace(FEW_DOLLARS_M, "")));
+  if (read.some((l, i) => l !== quoted[i])) return { ...found, excerpt: read.join("\n") };
   if (!LETTER.test(found.excerpt)) return found;
   const heads = above.slice(-3).join("\n");
   if (!LETTER_MEANS_ELSE.test(heads) || /\b(?:benefits?|limits?|cover(?:age)?|sums?\s+(?:insured|assured))\b/i.test(heads)) return found;

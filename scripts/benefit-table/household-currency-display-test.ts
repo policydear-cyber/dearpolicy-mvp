@@ -56,6 +56,44 @@ test("D4 a lettered currency wins: S$ stays S$ for a USD household, no S$S$", ()
   assert.equal(out!.covers[0]!.currency, "SGD");
   assert.equal(out!.benefits[0]!.fromSettings, undefined);
 });
+test("D-marks: a currency printed as KSh, GHS, TTD or kr is never shown in the household's own", () => {
+  const code: Record<string, string | null> = { "KSh ": "KES", "KES ": "KES", "TSh ": "TZS", "USh ": "UGX", "Dhs ": "AED", "GHS ": "GHS", "NGN ": "NGN", "TTD ": "TTD", "BWP ": "BWP", "XCD ": "XCD", "PLN ": "PLN", "RMB ": "CNY", "MOP$": "MOP", "kr ": null, "Rs. ": null };
+  for (const [sign, want] of Object.entries(code)) {
+    const r = reading("dm", "MPA-9", `${sign}100,000`, `${sign}50,000`);
+    assert.equal(r.benefits[0]!.currency, want, sign);
+    const [out] = withHouseholdCurrency([r], "SGD");
+    assert.equal(out!.benefits[0]!.currency, want, `${sign} in an S$ household`);
+    assert.notEqual(out!.covers[0]!.currency, "SGD", `${sign} cover in an S$ household`);
+    // Printed on another line only: the document's bare amounts are not called S$ either.
+    const beside = reading("dn", "MPA-8", "$100,000", "$50,000", `Limit outside the country ${sign}20,000`);
+    assert.equal(withHouseholdCurrency([beside], "SGD")[0]!.benefits[0]!.currency, null, `${sign} elsewhere on the page`);
+  }
+});
+test("D-marks: shorthand and names that only look like a currency hold nothing", () => {
+  for (const line of ["TTD 500 days", "TTD\t100,000", "TSH 4.5 mIU/L", "BWP 80", "Mr Marsh 200,000", "Cash 5,000", "KR1 clinic", "Section Kr. 5"]) {
+    const r = reading("dq", "MPA-7", "$100,000", "$50,000", line);
+    assert.equal(withHouseholdCurrency([r], "SGD")[0]!.benefits[0]!.currency, "SGD", line);
+  }
+});
+test("D-marks: the letters of a cover (GHS, TTD) beside a figure are no cedi and no Trinidad dollar", () => {
+  // Said on the figure's own cell: "$50,000 GHS" was shown as cedis.
+  for (const cell of ["$50,000 GHS", "$50,000 TTD", "$50,000.00 TTD"]) {
+    const [r] = withHouseholdCurrency([reading("dg", "MPA-6", "$100,000", cell)], "SGD");
+    assert.equal(r!.benefits[0]!.currency, "SGD", cell);
+  }
+  // Said on another line of a plain "$" page: it holds nothing.
+  for (const line of ["Group Hospital & Surgical (GHS)\nAnnual premium GHS 1,200.00", "GHS - Group Hospital and Surgical: GHS 245.00", "Yearly premium: GHS 245.00  GTL 120.00", "Temporary Total Disablement (TTD)\nTTD 1,500.00 per week", "TTD 1,500.00  TPD 100,000.00"]) {
+    const r = reading("dh", "MPA-5", "$100,000", "$50,000", line);
+    assert.equal(withHouseholdCurrency([r], "SGD")[0]!.benefits[0]!.currency, "SGD", line);
+  }
+  // A document in S$ stays one in S$ only.
+  assert.deepEqual(reading("di", "MPA-4", "S$100,000", "S$50,000", "S$1,500.00 TTD per week").pageCurrencies!.named, ["SGD"]);
+  // Real cedis and Trinidad dollars still count, a hospital cover's too, and other codes after a "$" figure.
+  for (const [cell, code] of [["GHS 50,000", "GHS"], ["TTD 50,000", "TTD"], ["$50,000 BND", "BND"]]) assert.equal(reading("dj", "MPA-3", `${cell}`.replace("50,000", "100,000"), cell!, "Hospital & Surgical cover").benefits[0]!.currency, code, cell);
+});
+test("D-marks: a figure printed once with a mark and once with a bare $ has no currency of its own", () => {
+  for (const cell of ["KSh 50,000 abroad, $50,000 at home", "$50,000 at home, KSh 50,000 abroad"]) assert.equal(withHouseholdCurrency([reading("dk", "MPA-2", "$100,000", cell)], "SGD")[0]!.benefits[0]!.currency ?? null, null, cell);
+});
 test("D5 a document that letters another currency anywhere is not filled", () => {
   const r = reading("d3", "MPA-2", "$100,000", "$50,000", "All premiums are payable in US$ only.");
   assert.ok(r.pageCurrencies!.named.includes("USD"), JSON.stringify(r.pageCurrencies));
