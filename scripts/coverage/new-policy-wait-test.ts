@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
-import { newPolicyWait, newPolicyWaitNote } from "@/lib/coverage/new-policy-wait";
+import { newPolicyWait, newPolicyWaitNote, waitsOnTile, withoutOthersPolicy } from "@/lib/coverage/new-policy-wait";
 
 let passed = 0; const failures: string[] = [];
 async function test(name: string, fn: () => Promise<void> | void) {
@@ -84,6 +84,28 @@ async function pure() {
   await test("never on income cover, whichever way it is said (Critic)", () => assert.equal(say("Disability Income", "No benefit is paid for disability income in the first 90 days."), null));
   await test("two sentences are both said (Critic)", () => assert.equal(say(CI, "No benefit is paid for cancer found in the first 90 days.\nNo benefit is paid for critical illness found in the first 30 days."), "Printed on this policy: No benefit is paid for cancer found in the first 90 days. No benefit is paid for critical illness found in the first 30 days"));
   await test("CONTROL an earlier paper of the same policy", () => assert.equal(newPolicyWaitNote(CI, [ci("Illness is not covered in the first 30 days.")], [d({ id: "b", effective_date: "2025-12-01" })], at, one), null));
+  await test("another insurer's policy replaced, and accidents excepted on the wait's own line (TE2 round 196 #2)", () => {
+    const REPLACED = "This policy replaces your policy FE-3301-8 with Fern Health.", W = "Waiting period: 30 days from the start date, except for accidents";
+    assert.equal(say(H, `${REPLACED}\n${W}.`), "Waiting period printed on this policy: 30 days from the start date, except for accidents");
+    assert.equal(say(H, `${W.replace(",", "")}.`), "Waiting period printed on this policy: 30 days from the start date except for accidents");
+    // The same insurer's older policy may have served the wait; so may one with no insurer named, or a cover carried over.
+    for (const t of ["This policy replaces your policy FE-3301-8 with Sable Health.", "This policy replaces your policy FE-3301-8.", "This policy replaces your policy FE-3301-8 with effect from 1 December 2026.", "This policy replaces your policy FE-3301-8 with Enhanced Shield.",
+      `${REPLACED}\nYour continuous cover with Fern Health is recognised.`, `${REPLACED}\nTransferred from Fern Health`]) assert.equal(say(H, `${t}\n${W}.`), null, t);
+    for (const t of ["Waits already served are honoured.", "Time you already served counts.", "This is a switch of insurer with no break in cover.", "We credit the waiting time you have served."]) assert.equal(say(H, `${REPLACED}\n${t}\n${W}.`), null, `${t} (Critic)`);
+    // "Insured person: ..." right above is the policy's own when nobody else is named (TE2 on #1600).
+    const ONE = "Insured person: Selby Corrin", SAYS = "Waiting period printed on this policy: 30 days from the start date, except for accidents";
+    for (const t of [`${ONE}\n${REPLACED}`, ONE, `Life assured: Selby Corrin\n${ONE}`]) assert.equal(say(H, `${t}\n${W}.`), SAYS, t);
+    assert.equal(read(`${ONE}\n${L}`)?.said, "30 days from the start date for any illness");
+    for (const t of [`Insured person: Tove Corrin\nPlan A\n${ONE}`, "Insured person: Selby Corrin and Tove Corrin", "Insured persons: Selby Corrin", "Insured person 1: Selby Corrin", `Spouse Tove Corrin\n${ONE}`, "Selby Corrin: Plan A"]) assert.equal(say(H, `${t}\n${W}.`), null, t);
+    for (const t of ["Husband: Tove Corrin", "Additional insured person: Tove Corrin", "Also covered: Tove Corrin", "Main insured: Tove Corrin", "Daughter Ana Corrin joins on 1 January 2027."]) assert.equal(say(H, `${ONE}\n${W}.\n${t}`), null, `${t} (Critic)`);
+    for (const t of [`${W} and emergencies.`, `${W}.\nThis does not apply to accidents.`, "Waiting period: 30 days from the start date, except for cancer."]) assert.equal(say(H, t), null, t);
+    assert.equal(withoutOthersPolicy(`${REPLACED}\nPlan: Basic`), "Plan: Basic");
+  });
+  await test("a hospital plan that also pays cash says its wait once, on the first of the two", () => {
+    assert.deepEqual(["Hospitalisation", "Hospital Cash"].map((c) => waitsOnTile(["Hospital Cash", "Hospitalisation"], c)), [true, false]);
+    assert.equal(waitsOnTile(["Hospital Cash"], "Hospital Cash"), true);
+    for (const kinds of [["Hospitalisation", "Critical Illness"], ["Death", "Hospital Cash"]]) for (const c of kinds) assert.equal(waitsOnTile(kinds, c), false, `${kinds}`);
+  });
   await test("a wording never says it", () => assert.equal(newPolicyWaitNote("Hospitalisation", [d({ document_role: "policy_wording" })], [], START + 20), null));
 }
 

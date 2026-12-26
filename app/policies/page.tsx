@@ -211,6 +211,8 @@ export default function PoliciesPage() {
   const [familyKnown, setFamilyKnown] = useState(false);
   /** The household whose people and documents are shown, so an upload never lands in another one opened since. */
   const household = useRef<string | null>(null);
+  /** Presses before this time are ignored: the message naming the household has only just appeared. */
+  const readFirst = useRef(0);
   const [policies, setPolicies] = useState<Policy[]>([]);
   /** Last year's schedules of renewed policies (lib/policies/earlier-schedules.ts). */
   const [earlier, setEarlier] = useState<EarlierSchedule[]>([]);
@@ -252,7 +254,8 @@ export default function PoliciesPage() {
   // A ready document is read again only after a second click: it re-runs the reading on the PDF already kept.
   const [confirmRereadId, setConfirmRereadId] = useState<string | null>(null);
   const [detailsId, setDetailsId] = useState<string | null>(null);
-  const fixedReports = useFixedReports();
+  // Asked again whenever a reading starts or ends, so the note goes with the re-read it asked for.
+  const fixedReports = useFixedReports(policies.filter(isProcessing).map((p) => p.id).join());
   /** A ready document's row shows Preview, Details and Delete; Read again, rarely needed, shows once its details are open
    * (or while it waits for its confirming press), so a row carries three actions, not four (DC 15 Dec: "UI still looks
    * very cluttered"). A document that needs reading again says so in its card, with its own Read again button. */
@@ -530,7 +533,7 @@ export default function PoliciesPage() {
 
   async function upload(e: FormEvent) {
     e.preventDefault();
-    if (!file) return;
+    if (!file || Date.now() < readFirst.current) return;
     setBusy(true);
     setStatusIsError(false);
     setAtDocumentLimit(false);
@@ -544,6 +547,7 @@ export default function PoliciesPage() {
         const mine = await send("/api/household", { cache: "no-store" }).then(async (r) => r.ok ? r.json() : null).catch(() => null) as { memberships?: { householdId: string }[]; activeHouseholdId?: string | null; activeHouseholdName?: string | null; lastOpenGone?: boolean } | null;
         const same = !!mine && mine.activeHouseholdId === household.current;
         if (!(same && mine.memberships?.length === 1 && !mine.lastOpenGone)) {
+          readFirst.current = Date.now() + 1000; // a second press already on its way is not an answer to this message
           throw new UploadError(same && mine.activeHouseholdName
             ? `You have \u201c${mine.activeHouseholdName}\u201d open. If this document belongs there, press Upload and read again.`
             : "Your documents have only just loaded. Check them below, then press Upload and read again.");
@@ -781,7 +785,7 @@ export default function PoliciesPage() {
 
     <section className="section">
       <div className="section-heading"><div className="icon-heading"><span className="title-icon"><Icon name="documents"/></span><h2>Documents on file</h2></div></div>
-      {forPerson.length > 0 && <div className="filter-pills" onFocus={(e) => (e.target as HTMLElement).scrollIntoView?.({ block: "nearest", inline: "nearest" })}><button className={view === "all" ? "active" : ""} onClick={() => setFilter("all")}>All <b>{forPerson.length}</b></button>{counts.personal > 0 && <button className={view === "personal" ? "active" : ""} onClick={() => setFilter("personal")}>Policies <b>{counts.personal}</b></button>}{counts.reference > 0 && <button className={view === "reference" ? "active" : ""} onClick={() => setFilter("reference")}>{PRODUCT_INFO} <b>{counts.reference}</b></button>}{counts.attention > 0 && <button className={view === "attention" ? "active" : ""} data-testid="filter-needs-a-look" onClick={() => setFilter("attention")}>Needs a look <b>{counts.attention}</b></button>}</div>}
+      {forPerson.length > 0 && <div className="filter-pills" onFocus={(e) => (e.target as HTMLElement).scrollIntoView?.({ block: "nearest", inline: "nearest" })}><button className={view === "all" ? "active" : ""} aria-pressed={view === "all"} onClick={() => setFilter("all")}>All <b>{forPerson.length}</b></button>{counts.personal > 0 && <button className={view === "personal" ? "active" : ""} aria-pressed={view === "personal"} onClick={() => setFilter("personal")}>Policies <b>{counts.personal}</b></button>}{counts.reference > 0 && <button className={view === "reference" ? "active" : ""} aria-pressed={view === "reference"} onClick={() => setFilter("reference")}>{PRODUCT_INFO} <b>{counts.reference}</b></button>}{counts.attention > 0 && <button className={view === "attention" ? "active" : ""} data-testid="filter-needs-a-look" aria-pressed={view === "attention"} onClick={() => setFilter("attention")}>Needs a look <b>{counts.attention}</b></button>}</div>}
       {personId && <p className="document-person-filter" data-testid="person-filter">Showing documents linked to <b>{family.find((m) => m.id === personId)?.display_name ?? "one person"}</b>. <button type="button" className="text-link" onClick={() => { setPersonId(null); window.history.replaceState(null, "", "/policies"); }}>Show all documents</button></p>}
 
       {libraryNotice && <div className="upload-status library-notice" role="status" data-testid="library-notice">{libraryNotice}{undoNotFamily?.notice === libraryNotice && <button type="button" className="mini-button" onClick={undoMarkNotFamily}>Undo</button>}<button type="button" className="mini-button" onClick={() => { setLibraryNotice(""); setUndoNotFamily(null); }} aria-label="Dismiss">✕</button></div>}
@@ -917,7 +921,7 @@ export default function PoliciesPage() {
             return null;
           })()}
           {/* A reading problem they told us about is fixed (app/api/reading-reports); gone once the document is read again. */}
-          {canManage && !processing && policy.processing_status === "ready" && fixedReports.documents.includes(policy.id) && <div className="document-found" data-testid="report-fixed"><b>A problem reported here is fixed.</b> Choose Read again to update this document.{!manageOpen(policy) && !cardAsksReread(policy) && <div className="row-error-actions"><button type="button" className="mini-button" disabled={busy || !!deletingId || retryingId === policy.id} onClick={() => pressRead(policy)}>{retryingId === policy.id ? "Starting…" : confirmRereadId === policy.id ? CONFIRM_READ_AGAIN : "Read again"}</button></div>}</div>}
+          {canManage && !processing && policy.processing_status === "ready" && fixedReports.documents.includes(policy.id) && <div className="document-found" data-testid="report-fixed"><b>A problem reported here is fixed.</b> Choose Read again to update this document.{detailsId !== policy.id && !cardAsksReread(policy) && <div className="row-error-actions"><button type="button" className="mini-button" disabled={busy || !!deletingId || retryingId === policy.id} onClick={() => pressRead(policy)}>{retryingId === policy.id ? "Starting…" : confirmRereadId === policy.id ? CONFIRM_READ_AGAIN : "Read again"}</button></div>}</div>}
           {!processing && !policy.processing_error && passwordFor === policy.id && <LockedPdf policy={policy} wrong={false} rereading onUnlock={(password) => unlock(policy, password)} />}
           {/* Why, and the one next step that can work for this kind of failure (lib/documents/failure-advice.ts). */}
           {!processing && policy.processing_error && (() => {

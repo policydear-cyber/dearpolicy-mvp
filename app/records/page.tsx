@@ -1,5 +1,6 @@
 "use client";
 
+import { askTwice } from "@/lib/format/ask-twice";
 import { eachPaymentPeriod } from "@/lib/format/premium-each-payment";
 import { oneOffPeriodWords } from "@/lib/format/one-off-period";
 import { Icon } from "@/components/icons";
@@ -170,7 +171,7 @@ export default function RecordsPage() {
 
   // Nothing is said about payments until they have loaded: "No payments found yet" before the list arrives is wrong.
   useEffect(()=>{
-    void fetch("/api/premiums/summary",typeof AbortSignal!=="undefined"&&typeof AbortSignal.timeout==="function"?{signal:AbortSignal.timeout(20000)}:undefined).then((x)=>{ if(!x.ok) throw new Error(); return x.json(); }).then((r)=>{setPeople(r.people ?? []);setUnownedLocked(Number(r.unownedLocked)||0);setUnlinked(r.unlinked ?? []);}).catch(()=>setPeopleFailed(true));
+    void askTwice("/api/premiums/summary").then((x)=>x.json()).then((r)=>{setPeople(r.people ?? []);setUnownedLocked(Number(r.unownedLocked)||0);setUnlinked(r.unlinked ?? []);}).catch(()=>setPeopleFailed(true));
     void fetch("/api/premiums").then((x)=>{ if(!x.ok) throw new Error(); return x.json(); }).then((r)=>setRecords(r.records ?? [])).catch(()=>setFailed(true));
   },[]);
 

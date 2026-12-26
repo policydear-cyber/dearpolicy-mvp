@@ -3,12 +3,13 @@ import { z } from "zod";
 import { requireHouseholdOwnerContext, routeErrorResponse } from "@/lib/auth/request-context";
 import { createUserSupabaseClient } from "@/lib/db/authz-client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
-import { syncInsuredPersonToMember } from "@/lib/policies/linking";
+import { dropLoosePageMatches, syncInsuredPersonToMember } from "@/lib/policies/linking";
 import type { PolicyExtraction } from "@/lib/ai/extract-policy";
 import { moveDetectedName, NobodyWouldBeLeft, rebuildForAddedPeople, saveDocumentCoverage } from "@/lib/policies/coverage-assignments";
 import { exclusionsReady } from "@/lib/policies/member-exclusions";
 import { dismissalsReady, nameKeySql } from "@/lib/policies/name-dismissals";
 import { ensurePolicyMemberTierSchema, loadTableTiers, normalizePlanTier, tierOptionsForDocument } from "@/lib/policies/member-tier";
+import { recorded } from "@/lib/inputs/record";
 import { refreshReviewState } from "@/lib/policies/review-state";
 
 export const runtime = "nodejs";
@@ -42,7 +43,7 @@ class FamilyMemberNotFound extends Error {}
 class NobodyLeft extends Error {}
 class NameNotFound extends Error {}
 
-export async function POST(request: NextRequest) {
+export const POST = recorded("correction", "person", async (request: NextRequest) => {
   try {
     const raw = await request.json().catch(() => ({}));
     if (raw && typeof raw === "object" && Array.isArray((raw as { assignments?: unknown }).assignments)) {
@@ -174,6 +175,10 @@ export async function POST(request: NextRequest) {
       return { ok: true, refresh: true };
     });
 
+    // Said to be theirs ("Whose document is this?" on Home): the match of a single page to somebody else goes. The choice is
+    // already saved, so a failure here leaves only that match.
+    if ("declared" in result) await dropLoosePageMatches(ctx.householdId, body.policyId, [body.familyMemberId!])
+      .catch((error) => console.warn("Dropping an automatic match failed:", error instanceof Error ? error.message : error));
     if ("notFoundExtraction" in result) return NextResponse.json({ error: "Policy extraction not found" }, { status: 404 });
     if ("move" in result && result.move) {
       // One transaction: the old person off, the chosen one on (or the name remembered as not the family's).
@@ -201,4 +206,4 @@ export async function POST(request: NextRequest) {
     if (authResponse.status === 500) return NextResponse.json({ error: "Link failed" }, { status: 500 });
     return authResponse;
   }
-}
+});

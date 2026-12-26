@@ -5,6 +5,8 @@ import { scrubDeletedDocuments } from "@/lib/lifecycle/content-scrub";
 import { bringInComingEverywhere, settleEndedEverywhere } from "@/lib/policies/coming-schedules";
 import { settleStoredSchedule } from "@/lib/rag/ingest";
 import { purgeSoon } from "@/lib/storage/purge";
+import { forgetOldFeedback } from "@/lib/feedback/store";
+import { forgetOldInputRecords } from "@/lib/inputs/record";
 import { forgetOldReadingRecords } from "@/lib/reading-quality/store";
 import { queueStoredImageChecksEverywhere, requeueStuckTableWorkEverywhere } from "@/lib/benefit-table/app";
 import { kickChain, kickHop, kickIfPending, KICK_CHAIN_HEADER, KICK_HOP_HEADER, runKickedLink } from "@/lib/jobs/self-kick";
@@ -41,6 +43,8 @@ export async function GET(request: NextRequest) {
   await settleEndedEverywhere(settleStoredSchedule);
   // Reports and masked layouts kept long enough are deleted (never throws).
   await forgetOldReadingRecords();
+  await forgetOldFeedback();
+  await forgetOldInputRecords();
   // A long policy's table reading (or its link run) whose run died is queued again before the batch runs, so the daily run
   // goes on with it when the app is idle (lib/benefit-table/app.ts; bounded, never throws).
   await requeueStuckTableWorkEverywhere();

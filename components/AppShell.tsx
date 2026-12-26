@@ -6,6 +6,7 @@ import { useFocusBack } from "@/components/use-focus-back";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { FeedbackDialog, useFeedbackOffered } from "@/components/feedback";
 import { HouseholdCurrencyPrompt } from "@/components/household-currency-prompt";
 import { Icon, type IconName } from "@/components/icons";
 import PublicShell from "@/components/public/PublicShell";
@@ -52,7 +53,7 @@ const operatorNav: NavItem[] = [
 // /confirm is where an emailed link lands, before this browser is signed in (lib/auth/email-link.ts).
 const SIGNED_OUT_PATHS = new Set(["/login", "/signup", "/reset-password", "/privacy", "/terms", "/confirm"]);
 /** Signed in, but with no household to navigate. */
-const NO_NAV_PATHS = new Set(["/household/deleted", "/privacy", "/terms"]);
+const NO_NAV_PATHS = new Set(["/household/deleted", "/household/none", "/privacy", "/terms"]);
 
 /** Ends the Supabase session on the server (which clears the session cookie), then leaves for the sign-in page.
  *
@@ -166,6 +167,11 @@ export default function AppShell({ children, signedIn = true }: { children: Reac
   const moreItems = tabbed ? items.filter((item) => !item.tab) : [];
   const moreActive = moreItems.some((item) => isActive(item.href));
   const [moreOpen, setMoreOpen] = useState(false);
+  // Household pages carry the household's plan beside the light/dark switch (components/plan-status.tsx) and "Share
+  // feedback", which opens only when pressed.
+  const householdPage = !publicView && !authFrame && !noNav && !reviewerArea && !operatorArea && !adminArea;
+  const feedbackOffered = useFeedbackOffered(householdPage);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
   // Sign out was pressed and the server could not be reached: the person is told they are still signed in.
   const [stillSignedIn, setStillSignedIn] = useState("");
   // It is about the press just made: it does not follow the person to another page.
@@ -176,7 +182,7 @@ export default function AppShell({ children, signedIn = true }: { children: Reac
     ?? (pathname === "/" && items.length ? items[0] : null);
   // Pages reached through another menu item still name themselves in the browser tab.
   const ownTitles: Record<string, string> = { "/login": "Sign in", "/signup": "Create your account", "/reset-password": "Reset password", "/privacy": "Privacy", "/terms": "Terms of use", "/confirm": "Confirm",
-    "/invite": "Join a household", "/update-password": "Set a new password", "/household/deleted": "Household deleted", "/life-stages": "Life stages",
+    "/invite": "Join a household", "/update-password": "Set a new password", "/household/deleted": "Household deleted", "/household/none": "Start a household", "/life-stages": "Life stages",
     "/ledger": "Coverage", "/schedule": "Benefits", "/coverage": "Coverage", "/family": "People", "/usage": "Plan usage", "/claims": "Past events" };
   const pageName = ownTitles[pathname] ?? (pathname.startsWith("/claims/") ? ownTitles["/claims"] : titled?.short ?? titled?.label);
   const pageTitle = pageName ? `${pageName} · DearPolicy` : "DearPolicy";
@@ -192,8 +198,6 @@ export default function AppShell({ children, signedIn = true }: { children: Reac
   const publicThemeToggle = <ThemeToggle theme={theme} onToggle={toggleTheme} />;
   if (publicView) return <PublicShell onLearn={pathname.startsWith("/learn")} themeToggle={publicThemeToggle}>{children}</PublicShell>;
   if (authFrame) return <PublicShell onLearn={false} authPage themeToggle={publicThemeToggle}><title>{pageTitle}</title><div className="auth-frame">{children}</div></PublicShell>;
-  // The household's plan beside the light/dark switch (components/plan-status.tsx): household pages only.
-  const householdPage = !noNav && !reviewerArea && !operatorArea && !adminArea;
   return (
     <PlanProvider enabled={householdPage}>
     <div className={`app-shell${noNav || adminArea ? " no-nav" : ""}${adminArea ? " admin-shell" : ""}`}>
@@ -214,7 +218,7 @@ export default function AppShell({ children, signedIn = true }: { children: Reac
               </Link>
             );
           })}
-          {tabbed && <button type="button" className={`nav-item nav-more-toggle${moreActive ? " active" : ""}`} aria-expanded={moreOpen} aria-controls="nav-more-sheet" onClick={() => setMoreOpen((open) => !open)}>
+          {tabbed && <button type="button" className={`nav-item nav-more-toggle${moreActive ? " active" : ""}`} aria-current={moreActive ? "true" : undefined} aria-expanded={moreOpen} aria-controls="nav-more-sheet" onClick={() => setMoreOpen((open) => !open)}>
             <span className="nav-icon"><NavIcon name="more" /></span><span className="nav-label">More</span>
           </button>}
         </nav>
@@ -229,10 +233,13 @@ export default function AppShell({ children, signedIn = true }: { children: Reac
                 </Link>
               );
             })}
+            {feedbackOffered && <button type="button" role="menuitem" className="nav-more-link" onClick={() => { setMoreOpen(false); setFeedbackOpen(true); }}>
+              <span className="nav-icon"><NavIcon name="feedback" /></span>Share feedback
+            </button>}
           </div>
         </>}
         <div className="sidebar-footer">
-          <div className="sidebar-controls">{householdPage && <PlanBadge />}<ThemeToggle theme={theme} onToggle={toggleTheme} />
+          <div className="sidebar-controls">{feedbackOffered && <button type="button" className="theme-toggle feedback-top" aria-label="Share feedback" onClick={() => setFeedbackOpen(true)}><Icon name="feedback" /><span>Feedback</span></button>}{householdPage && <PlanBadge />}<ThemeToggle theme={theme} onToggle={toggleTheme} />
           {!signedOutPage && <SignOutButton onResult={setStillSignedIn} />}</div>
           {unreachable && (
             <div className="service-fix" role="status">
@@ -255,7 +262,7 @@ export default function AppShell({ children, signedIn = true }: { children: Reac
         </div>
         {/* Household pages only; Account settings has its own currency section. */}
         {/* Not on the join page: an invited person is about to join a household whose owner chose its currency. */}
-        {householdPage && pathname !== "/household" && pathname !== "/invite" && pathname !== "/update-password" && <HouseholdCurrencyPrompt key={pathname} />}
+        {householdPage && pathname !== "/household" && pathname !== "/invite" && pathname !== "/update-password" && <HouseholdCurrencyPrompt key={pathname} needsHousehold={!pathname.startsWith("/learn")} />}
         {!signedOutPage && <SignedOutNotice path={pathname} />}
         {!signedOutPage && stillSignedIn && (
           <div className="alert error signed-out-notice" role="alert" data-testid="still-signed-in-notice">
@@ -264,7 +271,9 @@ export default function AppShell({ children, signedIn = true }: { children: Reac
         )}
         {children}
         {!noNav && !adminArea && <p className="trust-line mobile-privacy" data-testid="mobile-privacy"><Icon name="lock" />{hosted ? "Private to your household." : "Stays on this computer."}</p>}
+        {feedbackOffered && <p className="feedback-line"><button type="button" className="link-button" onClick={() => setFeedbackOpen(true)}>Share feedback</button></p>}
       </main>
+      {feedbackOffered && <FeedbackDialog open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />}
     </div>
     </PlanProvider>
   );

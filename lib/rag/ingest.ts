@@ -4,11 +4,13 @@ import { indexUnitOf, indexUnitSentence } from "@/lib/documents/index-unit";
 import { POLICY_PROCESSING_FAILED_MESSAGE, recordProcessingFailure } from "@/lib/diagnostics/processing-failures";
 import { failedCard, readCard } from "@/lib/reading-quality/report-card";
 import { addReadingProblems, saveReportCard } from "@/lib/reading-quality/store";
-import { HOLDS_COVER_KEY, NON_COVER_ROLES, PAYMENT_ROLES, ROLE_WORDS, statementHoldsCover, bundleSegments, mendOcrRows, printedOrder, printsPolicyNumber, settleOcrFigures, type BundleSegment } from "@/lib/documents/messy";
+import type { StatedRow } from "@/lib/policies/replaces-earlier";
+import { HOLDS_COVER_KEY, NON_COVER_ROLES, PAYMENT_ROLES, ROLE_WORDS, statementHoldsCover, bundleSegments, mendOcrRows, printedOrder, settleOcrFigures, type BundleSegment } from "@/lib/documents/messy";
 import { attachedDocuments, attachedNote, pdfShellProblem } from "@/lib/documents/pdf-shell";
 import { DOCUMENT_READ_IN_PART_MESSAGE, DOCUMENT_READ_IN_PART_FINAL_MESSAGE, DOCUMENT_READING_FAILED_MESSAGE, INCOMPLETE_PDF_MESSAGE, UNREADABLE_PHOTO_MESSAGE, DOCUMENT_READING_RETRY_MESSAGE, DOCUMENT_READING_SERVICE_MESSAGE, TemporaryProcessingError, isQuotaOrSpendStop, noPagesProblem, quotaStopReason, UNOPENABLE_DOCUMENT_MESSAGE, UNREADABLE_DOCUMENT_MESSAGE, USER_ACTIONABLE_PROCESSING_ERRORS, UserActionableProcessingError, unreadablePagesNote, notReadPagesNote, withPageNotes } from "@/lib/documents/processing-errors";
 import { singaporeToday } from "@/lib/policies/record-when";
 import { LONG_LIST_NOTE, NO_NUMBER_NOTE } from "@/lib/documents/failure-advice";
+import { plainDates, withPlainDates } from "@/lib/documents/plain-dates";
 import { documentDateFrom, ensureEvidenceSchema, evidenceColumnsReady, policyNumberAppears, printedDateAppears, printedDateMatches, printedDates } from "@/lib/documents/evidence";
 import { annotateCoverageEvidence, annotateLedgerEvidence, isCopyOf, markConflicts } from "@/lib/documents/evidence-store";
 import { classifyPipelineError } from "@/lib/jobs/pipeline-worker";
@@ -36,7 +38,7 @@ import { nonPersonInsured } from "@/lib/documents/non-person-insured";
 import { PolicyExtractionSchema } from "@/lib/ai/extract-policy";
 import { normalizeCoverageCategory } from "@/lib/insurance";
 import { insuredIsAnother } from "@/lib/policies/insured-is-another";
-import { allNameOthers, familyMembersForAccount, findFamilyMatchWithKind, householdNameMatches, namedOnlyThrough, onlyTheirWords, linkRelatedReferenceDocuments, preferHouseholdMatch, printedCurrencyCode, syncInsuredPersonToMember } from "@/lib/policies/linking";
+import { allNameOthers, familyMembersForAccount, findFamilyMatchWithKind, householdNameMatches, namedOnlyThrough, onlyTheirWords, linkLoosePages, linkRelatedReferenceDocuments, preferHouseholdMatch, printedCurrencyCode, syncInsuredPersonToMember } from "@/lib/policies/linking";
 import { runPolicyQuarantineGate } from "@/lib/policies/quarantine/store";
 import { recordErrorEvent, recordEvent } from "@/lib/telemetry";
 import { resolveCorrelationId } from "@/lib/telemetry/correlation";
@@ -513,7 +515,7 @@ const FIRST_START_AFTER = /^\s*\(?\s*(?:policy\s+start|commenc|inception|origina
  * gives null, and the premium is not recorded. ISO date. */
 export function renewalPremiumStart(text: string, amount: number | null, currency: string | null): string | null {
   if (amount == null) return null;
-  const lines = String(text ?? "").split("\n");
+  const lines = plainDates(String(text ?? "")).split("\n");
   const startsOn = (line: string) => [...new Set(printedDateMatches(line).filter((d) => {
     const before = line.slice(Math.max(0, d.index - 40), d.index), word = NEW_PREMIUM_STARTS.exec(before);
     if (!word) return false;
@@ -607,11 +609,11 @@ export async function settleRiderPremiums(accountId: string, policyNumber: strin
   }
 }
 export function crossCheckPrintedFacts<T extends { policyNumber: string | null; startDate: string | null; renewalOrExpiryDate: string | null; documentNotes: string[] }>(extraction: T, pages: { text: string }[]): T {
-  const notes = [...extraction.documentNotes];
+  const notes = [...extraction.documentNotes], datePages = withPlainDates(pages);
   let { policyNumber, startDate, renewalOrExpiryDate } = extraction;
   if (policyNumber && !policyNumberAppears(pages, policyNumber)) { notes.push("A policy number was reported that is not printed in this document; it was not kept."); policyNumber = null; }
-  if (startDate && !printedDateAppears(pages, startDate)) { notes.push("A start date was reported that is not printed in this document; it was not kept."); startDate = null; }
-  if (renewalOrExpiryDate && !printedDateAppears(pages, renewalOrExpiryDate)) { notes.push("An expiry date was reported that is not printed in this document; it was not kept."); renewalOrExpiryDate = null; }
+  if (startDate && !printedDateAppears(datePages, startDate)) { notes.push("A start date was reported that is not printed in this document; it was not kept."); startDate = null; }
+  if (renewalOrExpiryDate && !printedDateAppears(datePages, renewalOrExpiryDate)) { notes.push("An expiry date was reported that is not printed in this document; it was not kept."); renewalOrExpiryDate = null; }
   return { ...extraction, policyNumber, startDate, renewalOrExpiryDate, documentNotes: notes };
 }
 
@@ -776,25 +778,44 @@ async function settleSameSchedule(args: { accountId: string; policyId: string },
   const mine = pages.map((p) => p.text).join("\n");
   const myNative = pages.every((p) => (p.extractionMethod ?? "native") === "native");
   const { differentPeople, insuredOf, insuredPeopleSql, namedOnlyIn } = await import("@/lib/policies/insured-names");
-  const others = (await query<{ id: string; original_filename: string | null; policy_number: string | null; effective_date: string | null; renewal_or_expiry_date: string | null; native: boolean; text: string; people: unknown }>(
-    `SELECT p.id::text,${insuredPeopleSql("p")} AS people,p.original_filename,p.policy_number,p.effective_date::text,p.renewal_or_expiry_date::text,
+  // The benefits a schedule gives an amount for, by their printed names, and what the plan is called.
+  type Stated = { product: string | null; benefits: StatedRow[] | null };
+  const stated = `p.product_name AS product,(SELECT jsonb_agg(jsonb_build_object('name',b.benefit_name,'value',b.formula_value,'line',b.quote)) FROM policy_benefits b WHERE b.policy_id=p.id AND b.account_id=p.account_id) AS benefits`;
+  const others = (await query<{ id: string; original_filename: string | null; policy_number: string | null; effective_date: string | null; renewal_or_expiry_date: string | null; native: boolean; text: string; people: unknown; document_role: string | null } & Stated>(
+    `SELECT p.id::text,p.document_role,${stated},${insuredPeopleSql("p")} AS people,p.original_filename,p.policy_number,p.effective_date::text,p.renewal_or_expiry_date::text,
             bool_and(coalesce(to_jsonb(pp)->>'extraction_method','native')='native') AS native,string_agg(pp.text,E'\n' ORDER BY pp.page_number) AS text
        FROM policies p JOIN policy_pages pp ON pp.policy_id=p.id AND pp.account_id=p.account_id
       WHERE p.account_id=$1 AND p.id<>$2 AND ${activePredicate("p")} AND p.superseded_at IS NULL AND p.processing_status='ready' AND p.document_role=ANY($3::text[])
-      GROUP BY p.id,p.account_id,p.extracted_json,p.original_filename,p.policy_number,p.effective_date,p.renewal_or_expiry_date`, [args.accountId, args.policyId, SCHEDULE_ROLES])).rows;
-  const me = (await query<{ f: string | null; people: unknown }>(`SELECT p.original_filename f,${insuredPeopleSql("p")} AS people FROM policies p WHERE p.id=$1 AND p.account_id=$2 AND ${activePredicate("p")}`, [args.policyId, args.accountId])).rows[0];
+      GROUP BY p.id,p.account_id,p.document_role,p.product_name,p.extracted_json,p.original_filename,p.policy_number,p.effective_date,p.renewal_or_expiry_date`, [args.accountId, args.policyId, SCHEDULE_ROLES])).rows;
+  const me = (await query<{ f: string | null; people: unknown } & Stated>(`SELECT p.original_filename f,${stated},${insuredPeopleSql("p")} AS people FROM policies p WHERE p.id=$1 AND p.account_id=$2 AND ${activePredicate("p")}`, [args.policyId, args.accountId])).rows[0];
   const myFile = me?.f ?? "this upload", myPeople = insuredOf(me?.people);
-  const myDates = new Set(printedDates(mine));
+  const myDates = new Set(printedDates(plainDates(mine)));
+  // A plan changed in the middle of its year: the new schedule says that it replaces this one (lib/policies/replaces-earlier.ts).
+  const { onePolicy, statedAmounts, takesThePlaceOf } = await import("@/lib/policies/replaces-earlier"), { REPLACED_BY_KEY, REPLACED_FROM_KEY } = await import("@/lib/policies/earlier-schedules");
+  const myPaper = { id: args.policyId, text: mine, start: extraction.startDate ?? null, end: extraction.renewalOrExpiryDate || null, endorsement: extraction.documentRole === "endorsement", product: me?.product ?? null, benefits: statedAmounts(me?.benefits), people: myPeople, number: extraction.policyNumber ?? null };
+  const papers = [myPaper, ...others.map((o) => ({ id: o.id, text: o.text, start: o.effective_date, end: o.renewal_or_expiry_date, endorsement: o.document_role === "endorsement", product: o.product, benefits: statedAmounts(o.benefits), people: insuredOf(o.people), number: o.policy_number }))];
+  /** The one schedule that `newer` says it replaces. Two that fit can't be told apart: none. Both must name who they insure. */
+  const replacedBy = (newer: (typeof papers)[number]) => { const fit = papers.filter((o) => o !== newer && takesThePlaceOf(newer, o) && o.people.length && newer.people.length && !namedOnlyIn(o.people, newer.people).length && onePolicy(newer, o)); return fit.length === 1 ? fit[0].id : null; };
   for (const other of others) {
     const theirPeople = insuredOf(other.people);
     if (differentPeople(myPeople, theirPeople)) continue;
-    const same = (extraction.policyNumber && printsPolicyNumber(other.text, extraction.policyNumber)) || (other.policy_number && printsPolicyNumber(mine, other.policy_number));
-    if (!same) continue;
+    if (!onePolicy(myPaper, { text: other.text, number: other.policy_number, product: other.product })) continue;
     const myEnd = extraction.renewalOrExpiryDate || null, theirEnd = other.renewal_or_expiry_date;
-    const shared = printedDates(other.text).filter((d) => myDates.has(d)).length;
+    const shared = printedDates(plainDates(other.text)).filter((d) => myDates.has(d)).length;
     const samePeriod = myEnd && theirEnd ? myEnd === theirEnd : shared >= 2;
     let older: string, newer: string, olderFile: string, newerFile: string, note: string;
-    if (samePeriod) {
+    const mineReplaces = replacedBy(myPaper) === other.id, changed = mineReplaces || replacedBy(papers.find((p) => p.id === other.id)!) === args.policyId;
+    if (changed) {
+      [older, newer, olderFile, newerFile] = mineReplaces ? [other.id, args.policyId, other.original_filename ?? "an earlier upload", myFile] : [args.policyId, other.id, myFile, other.original_filename ?? "an earlier upload"];
+      const start = (mineReplaces ? extraction.startDate : other.effective_date)!, { setAsideUntilStart, waitsForStart } = await import("@/lib/policies/coming-schedules");
+      if (waitsForStart(start, myEnd!, singaporeToday())) {
+        await setAsideUntilStart(args.accountId, newer, start, older);
+        await clearSetAsideConflicts(args.accountId, older);
+        if (newer === args.policyId) return;
+        continue;
+      }
+      note = `An earlier schedule of the same policy, replaced from ${new Date(start + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })} by the schedule “${newerFile}”, which says so; kept for reference.`;
+    } else if (samePeriod) {
       const keepMine = myNative && !other.native;
       [older, newer, olderFile, newerFile] = keepMine ? [other.id, args.policyId, other.original_filename ?? "an earlier upload", myFile] : [args.policyId, other.id, myFile, other.original_filename ?? "an earlier upload"];
       // A copy is proven to state the same amounts, and the one set aside states no amount the kept one lacks. Two
@@ -831,15 +852,19 @@ async function settleSameSchedule(args: { accountId: string; policyId: string },
       if (olderEnd >= singaporeToday() && !(start && start >= olderEnd) && (older === args.policyId ? namedOnlyIn(myPeople, theirPeople) : namedOnlyIn(theirPeople, myPeople)).length) continue;
       note = `An earlier schedule of the same policy (ending ${new Date(olderEnd + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })}), replaced by the newer schedule “${newerFile}”; kept for reference.`;
     } else continue;
+    // The mark goes first: a schedule is never set aside in the middle of its period without it (bringBackReplaced).
+    if (changed) await query(`UPDATE policies SET extracted_json=coalesce(extracted_json,'{}'::jsonb)||jsonb_build_object('${REPLACED_FROM_KEY}',$3::text,'${REPLACED_BY_KEY}',$4::text) WHERE id=$1 AND account_id=$2`, [older, args.accountId, mineReplaces ? extraction.startDate : other.effective_date, newer]);
+    // What the older one had replaced itself now waits on the new one: with the middle one deleted, nothing comes back.
+    if (changed) await query(`UPDATE policies SET extracted_json=jsonb_set(extracted_json,'{${REPLACED_BY_KEY}}',to_jsonb($3::text)) WHERE account_id=$1 AND ${activePredicate()} AND superseded_at IS NOT NULL AND extracted_json->>'${REPLACED_BY_KEY}'=$2`, [args.accountId, older, newer]);
     const { supersedePolicyDocument } = await import("@/lib/policies/quarantine/store");
     await supersedePolicyDocument({ accountId: args.accountId, oldPolicyId: older, newPolicyId: newer });
     await query(`UPDATE policies SET processing_message=concat_ws(' ', nullif(processing_message,''), $3::text),
         extracted_json=jsonb_set(coalesce(extracted_json,'{}'::jsonb),'{documentNotes}',coalesce(extracted_json->'documentNotes','[]'::jsonb)||to_jsonb($3::text)),updated_at=now()
       WHERE id=$1 AND account_id=$2`, [older, args.accountId, note]);
     await query(`UPDATE policies SET extracted_json=jsonb_set(coalesce(extracted_json,'{}'::jsonb),'{documentNotes}',coalesce(extracted_json->'documentNotes','[]'::jsonb)||to_jsonb($3::text)),updated_at=now()
-      WHERE id=$1 AND account_id=$2 AND NOT coalesce(extracted_json->'documentNotes','[]'::jsonb) @> to_jsonb($3::text)`, [newer, args.accountId, `“${olderFile}” is ${samePeriod ? "a copy of this schedule" : "an earlier schedule of this policy"}.`]);
+      WHERE id=$1 AND account_id=$2 AND NOT coalesce(extracted_json->'documentNotes','[]'::jsonb) @> to_jsonb($3::text)`, [newer, args.accountId, `“${olderFile}” is ${samePeriod && !changed ? "a copy of this schedule" : "an earlier schedule of this policy"}.`]);
     // A copy states the same amounts: nothing conflicts, and its rows stay marked as the kept schedule's duplicates.
-    if (!samePeriod) await clearSetAsideConflicts(args.accountId, newer);
+    if (!samePeriod || changed) await clearSetAsideConflicts(args.accountId, newer);
     if (older === args.policyId) return;
   }
 }
@@ -1268,18 +1293,22 @@ export async function processPolicy(args: ProcessPolicyArgs) {
       const printed = family.filter((m) => personNamed(fullText, m.display_name));
       if (printed.length === 1) { extraction.insuredPeople = [{ name: printed[0].display_name, relationshipHint: null, coverages: [] }]; linkedByPrintedName = true; }
     }
-    const documentDate = documentDateFrom(pages, [extraction.startDate]);
+    const documentDate = documentDateFrom(withPlainDates(pages), [extraction.startDate]);
     const authority = documentAuthority(extraction.documentRole, extraction.personalCoverageConfirmed);
     // An annual statement printing one person's own cover with its amount holds that cover: read for it like a schedule,
     // and its payments kept as payments (TE2 round 59 #2, insurance held in super). Stored on the reading for the pages
     // that list what intake reads (lib/documents/messy.ts noCoverReadingSql).
     const holdsCover = statementHoldsCover(extraction);
+    // A schedule set aside keeps what lists it and brings it back when it is read again.
+    const { COMING_KEY } = await import("@/lib/policies/coming-schedules"), { REPLACED_BY_KEY, REPLACED_FROM_KEY } = await import("@/lib/policies/earlier-schedules");
+    const SET_ASIDE_KEYS = [COMING_KEY, REPLACED_BY_KEY, REPLACED_FROM_KEY].map((k) => `'${k}'`).join(",");
 
     await query(
       `UPDATE policies SET insurer=$1,product_name=$2,policy_number=$3,group_policy_number=$4,policy_type=$5,document_role=$6,
        personal_coverage_confirmed=$7,document_authority=$8,document_authority_label=$9,effective_date=$10,renewal_or_expiry_date=$11,
        page_count=$12,extracted_json=$13::jsonb || CASE WHEN extracted_json ? 'benefitTableReadingStarted' THEN jsonb_build_object('benefitTableReadingStarted', extracted_json->'benefitTableReadingStarted') ELSE '{}'::jsonb END
-         || CASE WHEN extracted_json ? 'benefitTableProgress' THEN jsonb_build_object('benefitTableProgress', extracted_json->'benefitTableProgress') ELSE '{}'::jsonb END,processing_status='indexing',processing_stage='organising',processing_progress=61,
+         || CASE WHEN extracted_json ? 'benefitTableProgress' THEN jsonb_build_object('benefitTableProgress', extracted_json->'benefitTableProgress') ELSE '{}'::jsonb END
+         || coalesce((SELECT jsonb_object_agg(k.key,k.value) FROM jsonb_each(CASE WHEN superseded_at IS NOT NULL AND jsonb_typeof(extracted_json)='object' THEN extracted_json ELSE '{}'::jsonb END) k WHERE k.key IN (${SET_ASIDE_KEYS})),'{}'::jsonb),processing_status='indexing',processing_stage='organising',processing_progress=61,
        processing_message='Organising people, coverage and payment evidence…',updated_at=now()
        WHERE id=$14 AND account_id=$15`,
       [
@@ -1490,6 +1519,7 @@ export async function processPolicy(args: ProcessPolicyArgs) {
     }
     if (extraction.policyNumber) await settleRiderPremiums(args.accountId, extraction.policyNumber);
     await linkRelatedReferenceDocuments(args.accountId, args.policyId, extraction.groupPolicyNumber);
+    await linkLoosePages(args.accountId, args.policyId).catch((error) => console.warn("Loose pages could not be matched:", error instanceof Error ? error.message : error));
 
     // An amount worked out from a printed share is not one that "could not be checked word for word", and is no reason to
     // flag the document "Some details not used yet" (lib/documents/worked-out-share.ts): the message, the review flag and
@@ -1682,7 +1712,7 @@ export async function processPolicy(args: ProcessPolicyArgs) {
       ).catch(() => undefined);
     }
     // Which kinds of problem this reading had, as codes and never what the document says (lib/reading-quality; never throws).
-    await saveReportCard(args.accountId, args.policyId, () => readCard({ format: sniffed.format, pages, dropped, documentRole: extraction.documentRole, readInPart,
+    await saveReportCard(args.accountId, args.policyId, () => readCard({ format: sniffed.format, pages, dropped, documentRole: extraction.documentRole, readInPart, listShortened: messyNotes.includes(LONG_LIST_NOTE),
       amountsNotConfirmed: extraction.personalCoverageConfirmed ? unverifiedPrinted : 0, peopleNotMatched: extraction.personalCoverageConfirmed ? unmatched : 0, namedNobodyPrinted }));
     if (benefitRulesFailed) await addReadingProblems(args.accountId, args.policyId, ["benefits_not_read"]);
     // The Coverage Ledger gains this document's rows the moment it is ready,

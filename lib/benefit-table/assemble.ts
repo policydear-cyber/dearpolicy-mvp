@@ -16,17 +16,18 @@
 import { familyNameCandidates, findFamilyMatchWithKind } from "@/lib/policies/linking";
 import { nameKey } from "@/lib/policies/name-dismissals";
 import { printedDay, singaporeDay } from "./dates";
-import type { NewSum } from "./sum-amendment";
+import { changesSumOf, type NewSum, type WholeSum } from "./sum-amendment";
 import { categoryOfBenefit, PREMIUM, SCHEME_NAME, travelName } from "@/lib/coverage/table-figures";
 import { planTypeOf, type PlanType } from "@/lib/coverage/plan-type";
 import { shareOf as readShare } from "@/lib/format/share-of";
 import { anyMoneyFigures } from "@/lib/format/currency";
 import { alsoPrinted } from "./also-printed";
-import { printedPerDay, printedPerPerson, printedPerUnit } from "./per-unit";
+import { printedHowOften, printedPerDay, printedPerPerson, printedPerUnit } from "./per-unit";
 import { shareBeforeCap } from "./share-words";
 import { lineQualifier } from "./line-qualifier";
 import { limitPeriodPrinted } from "./check";
 import { WORDS_SHARE_WHY, ownShareName } from "./headline";
+import { youPayThis } from "./you-pay";
 const OWN_SHARE_PERIODS = ["year", "half_year", "quarter", "month", "week"];
 import { CAP_WORDS, FIGURE_CHANGE, SHARED_LIMIT, TIED_TO_LIVES, livesTogether, marksIn, namesTheLives, noteMarkOf, numbersIn, bindsToGroup, sharesLimitStrongly, sharesStronglyAmong, withoutOwnShareCap, withoutTravelTogether, type CheckedBenefit, type CheckedCover, type CheckedReading, type Source } from "./check";
 import type { CoverType, SectionLink, SectionRef } from "./reading";
@@ -90,6 +91,8 @@ export type TableRow = {
   perUnit?: string;
   /** What the row's own line prints beside its amount, as printed, when no condition says it (line-qualifier.ts). Shown with the conditions. */
   besideAmount?: string;
+  /** The figure is what the household pays, by its own printed words (you-pay.ts): never a benefit paid. */
+  youPay?: true;
   /** Where the cover this row was placed under was read: a person can hold two covers of one cover type (two policies of
    * one product, a renewal), so a card shows only the rows placed under its very cover (lib/benefit-table/cover-rows.ts;
    * new-household score round 27: an RM 30,000 policy's card listed the RM 80,000 policy's rows). */
@@ -163,7 +166,7 @@ export type PersonCover = CheckedCover & { personId: string; coverKey: string;
   /** What its document is (CheckedReading.kind): a premium is taken for Home only from a personal schedule or certificate. */
   documentKind?: CheckedReading["kind"];
   /** Its document is an amendment setting the policy's sum insured to a new figure (CheckedReading.setsSum). */
-  setsSum?: boolean;
+  setsSum?: WholeSum;
   /** Its document is an amendment that sets only this death cover's sum (CheckedReading.setsDeath). */
   setsDeath?: NewSum;
   /** Savings or investment, when the cover's name or its document's own words say so (lib/coverage/plan-type.ts). */
@@ -345,7 +348,7 @@ export function coversOf(readings: CheckedReading[], family: FamilyMember[], tod
     const parentHere = match.member.relationship?.trim().toLowerCase() === "self" && r.covers.some((o) => o !== c
       && /^(?:parent|mother|father)$/i.test(((m) => m && m !== "nobody" ? m.member.relationship?.trim() ?? "" : "")(householdRecord(o.person, r.documentId, family) ?? findFamilyMatchWithKind(o.person, family))));
     const aged = c.ageStep && c.sumInsured != null && (ageOn(match.member.date_of_birth, today) ?? 0) >= c.ageStep.age ? { sumInsured: null, notionalSum: c.sumInsured, agedWords: c.ageStep.words } : {};
-    found.push({ ...c, ...aged, ...householdLife(c.life, parentHere ? { relationship: null } : match.member), personId: match.member.id, coverKey: coverKeyOf(c), confirmation: null, ended: coverEnded(c, r, today), documentPeriodFrom: r.periodFrom ?? null, documentPeriodTo: r.periodTo ?? null, documentKind: r.kind, ...(r.setsSum ? { setsSum: true } : r.setsDeath && c.sumInsured === r.setsDeath.to && categoryOfBenefit(c.cover || c.product || "") === "Death" ? { setsDeath: r.setsDeath } : {}), planType: planTypeOf(c, r.planType ?? null, { product: r.product, baseCovers: r.covers.filter((x) => !x.riderOf).length }) });
+    found.push({ ...c, ...aged, ...householdLife(c.life, parentHere ? { relationship: null } : match.member), personId: match.member.id, coverKey: coverKeyOf(c), confirmation: null, ended: coverEnded(c, r, today), documentPeriodFrom: r.periodFrom ?? null, documentPeriodTo: r.periodTo ?? null, documentKind: r.kind, ...(r.setsSum ? (changesSumOf(r.setsSum, c) ? { setsSum: r.setsSum } : {}) : r.setsDeath && c.sumInsured === r.setsDeath.to && categoryOfBenefit(c.cover || c.product || "") === "Death" ? { setsDeath: r.setsDeath } : {}), planType: planTypeOf(c, r.planType ?? null, { product: r.product, baseCovers: r.covers.filter((x) => !x.riderOf).length }) });
   }
   // One person's printed policy numbers for one cover type, grouped where they may be one policy's number written two ways
   // ("MT-104455", "MT104455", "00104455", "104455-01"; TE P152 F1).
@@ -360,9 +363,14 @@ export function coversOf(readings: CheckedReading[], family: FamilyMember[], tod
   // and a copy with no number is dropped, in whatever order they were read (TE P152 F2): two policies of one product
   // (TE P148-3, Critic Q4), or one policy re-numbered, which the tiles list but never add up (Critic R258).
   const groups = new Map<string, PersonCover[]>();
-  for (const c of found) { const k = `${c.personId}\u0000${c.coverKey}\u0000${c.sumInsured}`; groups.set(k, [...(groups.get(k) ?? []), c]); }
+  // An endorsement that puts a sum back to what it was ("reduced from S$150,000 to S$100,000", after a raise from S$100,000) is
+  // no copy of the first schedule, though number and sum are the same: the raised sum stood as the cover (Critic on #1586).
+  const putsBack = (c: PersonCover) => { const from = (c.setsSum ?? c.setsDeath)?.from; return from != null && from !== c.sumInsured && found.some((x) => x !== c && (x.setsSum || x.setsDeath) && x.sumInsured === from
+    && x.personId === c.personId && sameAmendedCover(renewalKeyOf(x.coverKey), renewalKeyOf(c.coverKey)) && !!x.policyNumber && !!c.policyNumber && samePolicyNumber(x.policyNumber, c.policyNumber)); };
+  const groupKey = (c: PersonCover) => `${c.personId}\u0000${c.coverKey}\u0000${c.sumInsured}${putsBack(c) ? `\u0000${c.source.documentId}` : ""}`;
+  for (const c of found) { const k = groupKey(c); groups.set(k, [...(groups.get(k) ?? []), c]); }
   for (const c of found) {
-    const group = groups.get(`${c.personId}\u0000${c.coverKey}\u0000${c.sumInsured}`)!;
+    const group = groups.get(groupKey(c))!;
     const numbers = new Set(group.map((x) => numberOf.get(x)).filter(Boolean));
     if (numbers.size <= 1 ? group[0] === c : numberOf.has(c) && group.find((x) => numberOf.get(x) === numberOf.get(c)) === c) {
       // A copy that was not kept may print a number the kept copy does not (a wording page with none, read before the
@@ -373,6 +381,9 @@ export function coversOf(readings: CheckedReading[], family: FamilyMember[], tod
       const ofThisPolicy = numbers.size <= 1 ? group : group.filter((x) => numberOf.get(x) === numberOf.get(c));
       const starts = [...new Set(ofThisPolicy.map((x) => x.startDate).filter((d): d is string => !!d))];
       if (ofThisPolicy.length > 1 && starts.length) c.copyStarts = starts;
+      // The schedule printed again with the new sum, read before the endorsement that set it: the change is still said of it.
+      const change = c.setsSum || c.setsDeath ? undefined : ofThisPolicy.find((x) => x.setsSum || x.setsDeath);
+      if (change?.setsSum) c.setsSum = change.setsSum; else if (change?.setsDeath) c.setsDeath = change.setsDeath;
       if (group.length > 1) c.copyDocuments = group.map((x) => ({ documentId: x.source.documentId, kind: x.documentKind ?? null }));
       covers.push(c);
     }
@@ -436,19 +447,27 @@ export function coversOf(readings: CheckedReading[], family: FamilyMember[], tod
   // schedule's other rows stay listed under the kept cover (an endorsement changes the sum, not the benefits it lists): a
   // percentage of the sum is worked out on the new sum, and an amount, which may be a share of the old sum, shows none.
   // A row printing the old sum or the old premium is withheld, with the reason. Without every one of these, or where the endorsement adds to the sum (sum-amendment.ts), both stay as read.
-  for (const c of [...covers]) {
+  // A sum changed twice: the first endorsement's sum is itself replaced, by a later one that prints this very sum as the one it
+  // changes. Oldest first, so each schedule is taken in before its own replacement goes.
+  for (const c of [...covers].sort((a, b) => (startOf(a) ?? Infinity) - (startOf(b) ?? Infinity))) {
     const s = startOf(c);
-    if (!c.policyNumber || s == null || c.documentKind !== "personal_proof" || c.setsSum || c.setsDeath) continue;
+    if (!c.policyNumber || s == null || c.documentKind !== "personal_proof") continue;
     const by = covers.filter((x) => x !== c && (x.setsSum || x.setsDeath) && x.personId === c.personId && sameAmendedCover(renewalKey(x), renewalKey(c)) && !!x.policyNumber
       && samePolicyNumber(x.policyNumber, c.policyNumber!) && x.source.documentId !== c.source.documentId && x.documentKind === "personal_proof"
       && startField(x) === startField(c) && (startOf(x) ?? -Infinity) > s && x.sumInsured != null
       // A change that starts after today leaves today's sum in force, so both stay, each with its own start (Critic on #1560);
       // and one "from" another sum than this schedule's is of another cover.
-      && startOf(x)! <= today && (printedDay(x.setsDeath?.on ?? null) ?? -Infinity) <= today && (x.setsDeath?.from == null || x.setsDeath.from === c.sumInsured));
+      && startOf(x)! <= today && (printedDay((x.setsSum ?? x.setsDeath)!.on) ?? -Infinity) <= today
+      && ((x.setsSum ?? x.setsDeath)!.from === c.sumInsured || ((x.setsSum ?? x.setsDeath)!.from == null && !c.setsSum && !c.setsDeath)));
     if (!by.length) continue;
     const kept = by.reduce((a, b) => (startOf(b)! > startOf(a)! ? b : a));
     kept.earlierSchedules = [...(kept.earlierSchedules ?? []), { documentId: c.source.documentId, document: c.source.document, page: c.source.page, from: c.startDate ?? c.documentPeriodFrom ?? null, to: c.endDate ?? c.documentPeriodTo ?? null, sumInsured: c.sumInsured ?? null, currency: c.currency ?? null, amended: true },
       ...(c.earlierSchedules ?? [])];
+    // What this one had replaced now stands under the kept cover too.
+    for (const old of c.earlierSchedules ?? []) if (old.amended) for (const [k, v] of [...amended]) if (v.into === c.coverKey && k.split("\u0001")[0] === c.personId && k.split("\u0001")[2] === old.documentId) {
+      const moved = { ...v, into: kept.coverKey, deathOnly: v.deathOnly && !!kept.setsDeath };
+      amended.set(k, moved); amended.set(earlierKey(c.personId, kept.coverKey, old.documentId), moved);
+    }
     for (const d of [c.source.documentId, ...(c.copyDocuments ?? []).map((x) => x.documentId)]) for (const k of new Set([c.coverKey, kept.coverKey])) amended.set(earlierKey(c.personId, k, d), { sum: c.sumInsured ?? null, premium: c.premium ?? null, into: kept.coverKey, ...(kept.setsDeath ? { deathOnly: true } : {}) });
     covers.splice(covers.indexOf(c), 1);
   }
@@ -1150,11 +1169,13 @@ const PAYMENT_LABEL = /\b(?:price|fees?|premiums?|due|payable|total|quotes?|quot
 /** { perUnit } for a printed lump sum or "up to" figure whose own line prints its unit after it, unless a condition says it. */
 /** A deductible, co-payment or excess (an own-share row, ownShareName) the reader stored as a plain amount keeps the period printed
  * for that very figure ("Deductible: HK$2,000 per policy year" shows "a year"): per year and per claim change what the person
- * pays (TE2 round 42 #2). Only the figure's own period (limitPeriodPrinted), never a payout's. */
+ * pays (TE2 round 42 #2). A payout read as one sum keeps only the period printed straight after it (printedHowOften): "S$1,400 weekly"
+ * is no S$1,400. */
 export function perUnitOf(text: string | null | undefined, figure: Figure, conditions: string[], benefit = "", next?: string): { perUnit?: string } {
   if (figure.kind !== "printed" || (figure.unit !== "lump_sum" && figure.unit !== "up_to")) return {};
   const unit = printedPerUnit(text, figure.amount, next) ?? printedPerPerson(text, figure.amount, next) ?? (figure.period ? null : printedPerDay(text, figure.amount))
-    ?? (!figure.period && ownShareName(benefit) ? ((p) => p ? periodWords(p) : null)(OWN_SHARE_PERIODS.find((p) => limitPeriodPrinted(p, text, figure.amount))) : null);
+    ?? (!figure.period && ownShareName(benefit) ? ((p) => p ? periodWords(p) : null)(OWN_SHARE_PERIODS.find((p) => limitPeriodPrinted(p, text, figure.amount))) : null)
+    ?? (figure.period || figure.unit !== "lump_sum" || ownShareName(benefit) ? null : printedHowOften(text, figure.amount));
   return unit && !conditions.some((c) => c.toLowerCase().includes(unit.toLowerCase())) ? { perUnit: unit } : {};
 }
 /** The shapes a plain row's cell and conditions may print besides its money figures. */
@@ -2420,9 +2441,10 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
       const besideWhat = b.pays === "as_charged" ? "as_charged" as const : b.pays === "percent" && b.value != null ? { percent: b.value } : figure.kind === "printed" && b.pays === "amount" ? figure.amount : null;
       const beside = !shareWords && besideWhat != null && !PREMIUM.test(b.benefit)
         ? lineQualifier(b.rowText ?? b.source.excerpt, b.benefit, besideWhat, [...(figure.kind === "none" && figure.share?.capWords ? [figure.share.capWords] : []), b.benefit, b.section ?? "", b.column ?? "", ...b.conditions, ...capNotes, ...(says ? [says.words] : []), ...(b.fromDay ? [`from day ${b.fromDay} from the ${b.fromDay}`] : []), ...(b.maxDays ? [`up to ${b.maxDays} days for ${b.maxDays} days maximum ${b.maxDays} days`] : [])], b.nextLine) : null;
-      p.rows.push({ ...(Object.keys(at).length ? { valueAt: at } : {}), personId: p.id, person: p.name, coverKey: c.coverKey, coverSource: c.source, product: c.product, cover: c.cover, plan: c.plan, benefit: b.benefit,
+      const youPay = figure.kind !== "printed" || PREMIUM.test(b.benefit) || ownShareName(b.benefit) ? null : youPayThis(b.rowText ?? b.source.excerpt, b.benefit, figure.amount);
+      p.rows.push({ ...(Object.keys(at).length ? { valueAt: at } : {}), ...(youPay ? { youPay: true as const } : {}), personId: p.id, person: p.name, coverKey: c.coverKey, coverSource: c.source, product: c.product, cover: c.cover, plan: c.plan, benefit: b.benefit,
         section: b.section, column: b.column, pays: b.pays, figure, fromDay: b.fromDay, maxDays: b.maxDays,
-        conditions: [...(kindColumn(b.column) && !b.conditions.some((x) => norm(x).includes(norm(b.column))) ? [b.column!.trim()] : []), ...(b.limitsHeading && belowSumInsured(figure, c) && !b.conditions.includes(b.source.excerpt) ? [...b.conditions, b.source.excerpt] : b.conditions), ...capNotes, ...(says && !b.conditions.some((x) => norm(x) === norm(says.words)) ? [says.words] : []), ...(shareWords ? [shareWords] : [])], ...(beside ? { besideAmount: beside } : {}), source: b.source, baseSource: named ? named.cover.source : b.percentOf === "sum_insured" ? c.source : b.baseSource, linkWhy: l.why, qualifier: qualifierOf(b.column), ...(b.fromSettings ? { fromSettings: true as const } : {}),
+        conditions: [...(kindColumn(b.column) && !b.conditions.some((x) => norm(x).includes(norm(b.column))) ? [b.column!.trim()] : []), ...(b.limitsHeading && belowSumInsured(figure, c) && !b.conditions.includes(b.source.excerpt) ? [...b.conditions, b.source.excerpt] : b.conditions), ...capNotes, ...(says && !b.conditions.some((x) => norm(x) === norm(says.words)) ? [says.words] : []), ...(shareWords ? [shareWords] : [])], ...(beside ? { besideAmount: beside } : youPay && !b.conditions.some((x) => norm(x).includes(norm(youPay))) ? { besideAmount: youPay } : {}), source: b.source, baseSource: named ? named.cover.source : b.percentOf === "sum_insured" ? c.source : b.baseSource, linkWhy: l.why, qualifier: qualifierOf(b.column), ...(b.fromSettings ? { fromSettings: true as const } : {}),
         ...(figure.kind === "none" && carriesOn(b.nextLine) ? { moreBelow: true as const } : {}),
         ...perUnitOf(b.rowText ?? b.source.excerpt, figure, b.conditions, b.benefit, b.nextLine),
         percent: b.pays !== "percent" ? null : b.childLimit && figure.kind === "worked_out" && childStatusOf(b, named ? named.cover : c, singaporeDay(now)) === "child" ? b.childLimit.percent : b.value,

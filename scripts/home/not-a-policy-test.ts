@@ -19,11 +19,11 @@ async function main() {
   });
   await test("Home says the paper on file is not a policy, and never offers to ask what it covers", () => {
     const page = readFileSync("app/page.tsx", "utf8");
-    assert.match(page, /active\?\.cover_count===0\?\(\(\)=>\{const l=notAPolicyLine\(name\?\?"This person",active\.policy_count,role==="owner"&&active\.relationship==="self",canManage\)/);
+    assert.match(page, /active\?\.cover_count===0\?\(\(\)=>\{const l=notAPolicyLine\(name\?\?"This person",active\.policy_count,role==="owner"&&active\.relationship==="self",canManage,data\?\.letterAsks\?\.some\(a=>a\.added\)\)/);
     assert.match(page, /\{l\.upload&&<Link href="\/policies"/);
   });
   await test("the owner is asked to upload; a member is told the owner can, with no link", () => {
-    assert.deepEqual(notAPolicyLine("Dewi Santoso", 1, false, true), { text: "Dewi Santoso\u2019s only document is not a policy schedule or certificate. ", upload: "Upload one to see what covers them." });
+    assert.deepEqual(notAPolicyLine("Dewi Santoso", 1, false, true), { text: "Dewi Santoso\u2019s only document is not a policy schedule or certificate. ", upload: "Upload one to see what covers Dewi Santoso." });
     assert.deepEqual(notAPolicyLine("Dewi Santoso", 1, false, false), { text: "Dewi Santoso\u2019s only document is not a policy schedule or certificate. The household owner can upload a policy schedule or certificate.", upload: null });
     assert.deepEqual(notAPolicyLine("Budi", 2, true, true), { text: "None of your 2 documents is a policy schedule or certificate. ", upload: "Upload one to see what covers you." });
     assert.equal(notAPolicyLine("Budi", 1, true, true).text, "Your only document is not a policy schedule or certificate. ");

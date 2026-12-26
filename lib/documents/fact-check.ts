@@ -22,6 +22,7 @@ import { NOT_CHECKED } from "@/lib/documents/layout-check";
 import { thousandsStyle } from "@/lib/documents/currency-misread";
 import { PESO_P } from "@/lib/documents/peso-mark";
 import { headingLines, withoutSchedulePointers } from "@/lib/documents/wording-heading";
+import { withPlainDates, writesMonthFirst } from "@/lib/documents/plain-dates";
 import { amountAppears, documentDateFrom, locatePassage, looksLikeInjectedInstruction, nameAppears, parsePrintedDate, printedDateMatches, printedDates } from "@/lib/documents/evidence";
 
 type Page = { pageNumber: number; text: string; imageCurrency?: string; imageCurrencies?: string[] };
@@ -550,6 +551,13 @@ const MEMBER_NUMBER_PRINTED = /\b(?:membership|member)\s+(?:no\.?|number)[ \t]*[
  * the label (Test engineer: such a page lost its kind and its cover). Never a year or a date. A wording or a guide prints its own
  * edition so ("Policy Ref: HPW/2024/01"): it keeps a personal kind and never takes a reference kind away. */
 const NUMBER_SHORT_LABEL = /\b(?:policy|certificate|member(?:ship)?)\s*(?:#|(?:ref(?:erence)?|id)\b\.?)(?:\s+(?:no\.?|number))?[ \t]*[:#.]?[ \t]*(?!(?:19|20)\d{2}(?![\w/-]))(?!\d{1,2}[/-]\d{1,2}[/-]\d)(?=[A-Z0-9/-]*\d)[A-Z0-9][A-Z0-9/-]{3,}/i;
+/** "Policy: CM26-PC-0033", "Your policy: 8823-1190-7", "Policy schedule no. 0091-22", "Schedule number: ...", "Agreement number: ...":
+ * the label and its number alone in the line or the column, at least three digits together, never a year or a date. It keeps a
+ * personal kind only, like the labels above. Never a "Document no.": a wording and a hospital's bill print their own so. An
+ * "Agreement number" is also a loan's, a hired car's or a phone's: it counts only on a paper that speaks of insurance (AGREEMENT_OF_COVER). */
+const NUMBER_ALONE = /(?:^|\n|\t|[ ]{2})[ ]?(?:(?:your|our)[ ])?(?:policy(?:\/certificate)?[ ]?[:\t]|(?:policy[ ])?(?:schedule|agreement)[ ](?:no\b\.?|number\b|#)[ ]?:?)[ \t]?(?!(?:19|20)\d{2}(?![\w/-]))(?!\d{1,2}[/-]\d{1,2}[/-]\d)(?=[A-Z0-9/-]*\d{3})[A-Z0-9][A-Z0-9/-]{3,}[ ]?(?=\n|\t|[ ]{2}|$)/i;
+const AGREEMENT_NUMBER = /(?:^|\n|\t|[ ]{2})[ ]?(?:(?:your|our)[ ])?agreement[ ](?:no\b|number\b|#)/i, AGREEMENT_OF_COVER = /\b(?:insurance|assurance|takaful|policy)\b/i, OTHER_AGREEMENT = /\b(?:loan|tenan\w*|leas(?:e|ing)|hire|hired|rental|rent|subscription|broadband|devices?)\b/i;
+const numberedAlone = (text: string) => NUMBER_ALONE.test(text) && (!AGREEMENT_NUMBER.test(text) || (AGREEMENT_OF_COVER.test(text) && !OTHER_AGREEMENT.test(text)));
 const SCHEME_NUMBER_PRINTED = /\b(?:scheme|plan|contract|card|confirmation|cover\s+note)\s*(?:\bno\b\.?|\bnumber\b|#)[ \t]*[:#.]?[ \t]*(?=[A-Z0-9/-]*\d)[A-Z0-9]/i;
 /** The person labels of other languages' schedules and certificates, as a label: at the start of a line or a column, then a
  * colon or a capitalised name ("Titular Rafael Oliveira: R$ 500.000,00 hospital", "Segurado: Juliana Souza", "Asegurado:
@@ -585,8 +593,8 @@ const LABELLED_PERSON_BARE = /(?<!\p{L})(?:[Ee]mployee|EMPLOYEE|[Mm]ember|MEMBER
  * "Assured", "Certificate holder"), at the start of a line or of a column, with the name beside the label or on the next
  * line. As above, only when the name is one of the document's own insured people. Never a beneficiary, a payer or an adviser. */
 const LABELLED_HOLDER = new RegExp(String.raw`(?:^|\t|[ ]{2,})[ \t]*(?:(?:the|your)\s+)?(?:(?:main|named|principal|permitted|additional|other|insured|authori[sz]ed)\s+drivers?|drivers?|(?:(?:lead|named|insured|main|other)\s+)?travell?ers?`
-  + String.raw`|who(?:['’]s|\s+is)\s+(?:covered|insured)|(?:persons?|people)\s+(?:covered|insured)|policy[ -]?(?:holder|owner)s?(?:['’]s)?|certificate\s+holder|card\s?holder|insured\s+part(?:y|ies)|insured\(s\)|insureds?|(?:li(?:fe|ves)\s+)?assured`
-  + String.raw`|subscriber|annuitant|insured\s+student|student|proposer|issued\s+to)(?:\s+name)?(?:\s+\d)?[ \t]*(?:[:\t][ \t]*\n?|\n|[ ])[ \t]*(?=\p{Lu})([^\t\n]{2,80})`, "gimu");
+  + String.raw`|who(?:['’]s|\s+is)\s+(?:covered|insured)|(?:persons?|people)\s+(?:covered|insured)|policy[ -]?(?:holder|owner)s?(?:['’]s)?|certificate\s+holder|card\s?holder|insured\s+(?:part(?:y|ies)|student)|insured\(s\)|insureds?|(?:li(?:fe|ves)\s+)?assured|li(?:fe|ves)\s+covered`
+  + String.raw`|subscriber|annuitant|student|proposer|issued\s+to)(?:\s+name)?(?:\s+\d)?[ \t]*(?:[:\t][ \t]*\n?|\n|[ ])[ \t]*(?=\p{Lu})([^\t\n]{2,80})`, "gimu");
 /** "Name: Tobias Quill" alone names someone only with a colon, or as a form's own column. */
 const LABELLED_NAME = /(?:^|\t|[ ]{2,})[ \t]*(?:full[ ]+)?name[ \t]*[:\t][ \t]*(?=\p{Lu})([^\t\n]{2,80})/gimu;
 /** Whose "Name:" it is when a block's own heading says so ("Emergency contact" / "Name: Tobias Quill"): nobody the policy covers. */
@@ -892,7 +900,7 @@ export function plausibleRole(role: PolicyExtraction["documentRole"], rawText: s
   const particulars = personalWords(fullText) && numbered;
   // A group certificate may print only its scheme or plan number beside the member (TE2 round 58 #1, "Scheme no."): enough
   // to keep a personal kind, with the same particulars still needed.
-  const coverNumbered = numbered || NUMBER_SHORT_LABEL.test(fullText) || SCHEME_NUMBER_PRINTED.test(fullText);
+  const coverNumbered = numbered || NUMBER_SHORT_LABEL.test(fullText) || numberedAlone(fullText) || SCHEME_NUMBER_PRINTED.test(fullText);
   const coverParticulars = personalWords(fullText) && coverNumbered;
   if (PERSONAL_ROLES.has(role) && !coverParticulars && !(coverNumbered && (labelledInsured(fullText, insuredNames) || takafulNamed(fullText, insuredNames, false)))) return null;
   // Generic wording never prints one person's particulars and policy number.
@@ -1082,11 +1090,13 @@ export function factCheckExtraction(raw: PolicyExtraction, pages: Page[], opts: 
   if (policyNumber && groupPolicyNumber && nameKey(policyNumber) === nameKey(groupPolicyNumber) && onlyPrintedAsGroupNumber(pages, policyNumber)) policyNumber = null;
 
   // Dates: printed in a line that reads like that role, and in order.
+  // Checked on the pages with their dates written out (month first where the paper prints them so; lib/documents/plain-dates).
+  const datePages = withPlainDates(pages), dateText = datePages.map((p) => p.text).join("\n"), monthFirst = writesMonthFirst(fullText);
   let startDate = raw.startDate, renewalOrExpiryDate = raw.renewalOrExpiryDate;
-  const iso = (d: string | null) => (d ? parsePrintedDate(d) ?? (/^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null) : null);
+  const iso = (d: string | null) => (d ? parsePrintedDate(monthFirst ? d.trim().replace(/^(\d{1,2})([/.-])(\d{1,2})(?=\2\d{2,4}$)/, "$3$2$1") : d) ?? (/^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null) : null);
   let startDropped = false, endDropped = false;
-  if (startDate && iso(startDate) && printedDates(fullText).includes(iso(startDate)!) && !dateFitsRole(pages, iso(startDate)!, "start")) { startDate = drop("a start date this document prints for something else"); startDropped = true; }
-  if (renewalOrExpiryDate && iso(renewalOrExpiryDate) && printedDates(fullText).includes(iso(renewalOrExpiryDate)!) && !dateFitsRole(pages, iso(renewalOrExpiryDate)!, "end")) { renewalOrExpiryDate = drop("an expiry date this document prints for something else"); endDropped = true; }
+  if (startDate && iso(startDate) && printedDates(dateText).includes(iso(startDate)!) && !dateFitsRole(datePages, iso(startDate)!, "start")) { startDate = drop("a start date this document prints for something else"); startDropped = true; }
+  if (renewalOrExpiryDate && iso(renewalOrExpiryDate) && printedDates(dateText).includes(iso(renewalOrExpiryDate)!) && !dateFitsRole(datePages, iso(renewalOrExpiryDate)!, "end")) { renewalOrExpiryDate = drop("an expiry date this document prints for something else"); endDropped = true; }
   if (startDate && renewalOrExpiryDate && iso(startDate) && iso(renewalOrExpiryDate) && iso(startDate)! > iso(renewalOrExpiryDate)!) {
     dropped.push("a start date later than the expiry date (the two were not used)");
     startDate = null; renewalOrExpiryDate = null; startDropped = endDropped = true;
@@ -1094,8 +1104,8 @@ export function factCheckExtraction(raw: PolicyExtraction, pages: Page[], opts: 
   // Round 13: a date the reader got wrong is replaced only by the one date this document prints
   // under that very label ("Commencement date", "Maturity date", the two ends of its printed period)
   // -- never guessed, and never when it prints more than one.
-  if (startDropped && !startDate) startDate = labelledDate(pages, "start");
-  if (endDropped && !renewalOrExpiryDate) renewalOrExpiryDate = labelledDate(pages, "end");
+  if (startDropped && !startDate) startDate = labelledDate(datePages, "start");
+  if (endDropped && !renewalOrExpiryDate) renewalOrExpiryDate = labelledDate(datePages, "end");
   if (startDate && renewalOrExpiryDate && iso(startDate)! > iso(renewalOrExpiryDate)!) { startDate = null; renewalOrExpiryDate = null; }
   // A date is kept in its common-era form: a reading that copied a Buddhist-era year ("2570-03-31") is stored as 2027-03-31,
   // never shown as 2570 (TE2 round 70 #2; lib/documents/evidence commonEraYear).
@@ -1103,7 +1113,7 @@ export function factCheckExtraction(raw: PolicyExtraction, pages: Page[], opts: 
   if (renewalOrExpiryDate && iso(renewalOrExpiryDate)) renewalOrExpiryDate = iso(renewalOrExpiryDate);
   // Round 13: sanity bounds. Cover does not start more than a year after the document itself was
   // written (a renewal notice or a schedule is issued shortly before its period, never years ahead).
-  const written = documentDateFrom(pages);
+  const written = documentDateFrom(datePages);
   if (startDate && iso(startDate) && written && isoMs(iso(startDate)!) - isoMs(written) > 400 * DAY_MS) startDate = drop("a start date implausibly far after the date of this document");
   // An endowment's or ILP's maturity is its term after its start: a date that is not is some other date.
   const term = printedTermYears(fullText);
@@ -1206,7 +1216,7 @@ export function factCheckExtraction(raw: PolicyExtraction, pages: Page[], opts: 
   const receiptLine = (line: string) => receiptDoc && RECEIPT_PAYING.test(line) && !NOT_A_PREMIUM_RECEIPT.test(line);
   // A payment is never vouched by a line saying it was not paid: a cheque returned, dishonoured or bounced, a payment
   // reversed, a premium unpaid (TE2 on #1272: "Received S$468.00 cheque returned unpaid" would be stored as paid).
-  const premiumLine = (text: string, amount: number, payment = false) => { const lines = text.split("\n"); return lines.some((line, i) => moneyPrinted(line, amount) && !(totalPrinted && EXCL_TAX.test(line)) && !(payment && NOT_PAID.test(line)) && (PAYING_LINE.test(line) || receiptLine(line) || feePremiumLine(line, amount) || YOU_PAY.test(line) || underPremiumHeading(lines, i)) || (!(payment && NOT_PAID.test(line)) && underPremiumColumn(lines, i, amount, payment))); };
+  const premiumLine = (text: string, amount: number, payment = false) => { const lines = text.split("\n"); return lines.some((line, i) => moneyPrinted(line, amount) && !(totalPrinted && EXCL_TAX.test(line)) && !(payment && NOT_PAID.test(line)) && (PAYING_LINE.test(line) || receiptLine(line) || feePremiumLine(line, amount) || YOU_PAY.test(line) || premiumAsCost(lines, i) || underPremiumHeading(lines, i)) || (!(payment && NOT_PAID.test(line)) && underPremiumColumn(lines, i, amount, payment))); };
   let premium = raw.premium;
   if (premium.amount != null && !pages.some((p) => premiumLine(p.text, premium.amount!))) { premium = { amount: null, currency: null, frequency: null }; dropped.push("a premium that is not printed in this document"); }
   if (premium.frequency && frequencyContradicted(fullText, premium.frequency)) premium = { ...premium, frequency: null };
@@ -1220,7 +1230,7 @@ export function factCheckExtraction(raw: PolicyExtraction, pages: Page[], opts: 
       if (!printedOn) { dropped.push("a payment that is not printed in this document"); return []; }
       sourcePage = printedOn.pageNumber;
     }
-    const date = (d: string | null) => (d && iso(d) && printedDates(fullText).includes(iso(d)!) ? d : null);
+    const date = (d: string | null) => (d && iso(d) && printedDates(dateText).includes(iso(d)!) ? iso(d) : null);
     const rec = { ...p, sourcePage, frequency: p.frequency && frequencyContradicted(fullText, p.frequency) ? null : p.frequency, paymentDate: date(p.paymentDate), periodStart: date(p.periodStart), periodEnd: date(p.periodEnd),
       insuredPersonName: p.insuredPersonName && personNamed(fullText, p.insuredPersonName) ? p.insuredPersonName : null,
       policyNumber: p.policyNumber && printedNumber(p.policyNumber) ? p.policyNumber : null,
@@ -1322,6 +1332,17 @@ const PAYING_LINE = /premium|contribution|payable|(?<![a-z])payments?|(?<![a-z])
 /** "You pay S$100 a month": what the household pays for the cover, by the month or year. The whole sentence, so a deductible, a
  * loan or a rent ("You pay S$3,500 a year before we pay anything") never counts (TE2). */
 const YOU_PAY = /^\W*you(?:\s+will|['\u2019]ll)?\s+pay(?:\s+us)?\s+(?:[A-Z]{1,3}\s?)?[^\w\s]?\s?\d[\d,.]*\s+(?:(?:a|per|each|every)\s+(?:month|year|quarter|week)|monthly|yearly|annually)(?:\s+for\s+(?:this|your|the)\s+(?:(?:insurance\s+)?(?:cover|policy|plan)|insurance))?[\s.]*$/i;
+/** A premium called a cost or a price: "Plan cost: US$143.00", "Annual cost: £320", "Your price for the year: £320", "Price:
+ * S$20 a month", "Your cover costs S$20 a month". The line must be that label and its figure alone, and name the insurance or
+ * say how often: "Purchase price", "Repair cost" and "Cost of treatment" are other sums. "Cost of insurance" is left out: in an
+ * investment-linked plan it is a charge taken from the units, beside the premium. So is a bare "Rate": "Rate: S$500 per week"
+ * is what an income plan pays (Critic). */
+const COST_NAME = String.raw`(?:insurance|policy|plan|cover(?:age)?|protection)`, OFTEN = String.raw`(?:(?:a|per|each|every)\s+(?:month|year|quarter|week|annum)|p\.\s?a\.?|\/\s?(?:month|mth|mo|year|yr)|monthly|yearly|annually|quarterly)`;
+const COST_FIGURE = String.raw`(?:[A-Z]{1,3}\s?)?[^\w\s]?\s?\d[\d,.]*(?:\s?[A-Z]{3})?`, COST_TAX = String.raw`(?:\s*,?\s*\(?(?:incl(?:uding|usive\s+of|\.)?)\s+(?:\d{1,2}(?:\.\d{1,2})?%\s*)?[^()\d\n]{2,30}\)?)?`;
+const COST_LABEL = String.raw`(?:(?:your|the|total|full)\s+)*(?:(?:annual|yearly|monthly|quarterly)\s+(?:${COST_NAME}\s+)?(?:cost|price)|${COST_NAME}\s+(?:cost|price)|(?:cost|price)\s+(?:of|for)\s+(?:your|this)\s+${COST_NAME}|(?:cost|price)\s+for\s+(?:the|this)\s+(?:year|period)|(?:cost|price)\s+(?:per|a|each)\s+(?:month|year|quarter|annum)|(?:annual|yearly|monthly|quarterly)\s+(?:cost|price)\s+(?:of|for)\s+(?:(?:your|this|the)\s+)?(?:policy|plan|cover(?:age)?)|what\s+your\s+${COST_NAME}\s+costs?(?:\s+you)?)`;
+const PREMIUM_AS_COST = new RegExp(String.raw`^\W*(?:${COST_LABEL}${COST_TAX}\s*(?::|=|-|–|\t|is|\s)\s*${COST_FIGURE}(?:\s*${OFTEN})?|(?:your\s+)?(?:cost|price|direct\s+debit)\s*[:=\t-]\s*${COST_FIGURE}\s*${OFTEN}|what\s+you(?:['’]ll|\s+will)?\s+pay\s*:?\s*${COST_FIGURE}\s*${OFTEN}|(?:your|this)\s+${COST_NAME}\s+costs?\s+(?:you\s+)?${COST_FIGURE}\s*${OFTEN})${COST_TAX}[\s.]*$`, "i");
+const COST_LABEL_ALONE = new RegExp(String.raw`^\W*${COST_LABEL}${COST_TAX}\s*:?\s*$`, "i"), COST_FIGURE_ALONE = new RegExp(String.raw`^\s*${COST_FIGURE}(?:\s*${OFTEN})?${COST_TAX}\s*$`, "i");
+const premiumAsCost = (lines: readonly string[], i: number) => PREMIUM_AS_COST.test(lines[i].replace(/\s{2,}/g, "  ")) || (i > 0 && COST_FIGURE_ALONE.test(lines[i].trim()) && COST_LABEL_ALONE.test(lines[i - 1].trim()));
 /** The figure stands under a column headed as the premium ("Premium | Frequency" over "S$100.00 | Monthly"): the heading in
  * the same place of the nearest row above with as many cells and no figure. */
 const PREMIUM_COLUMN = /^(?:(?:your|total|annual|yearly|monthly|quarterly|half-?yearly|modal|gross|net|basic|regular|single|instal?lment|policy|current)\s+){0,3}(?:premiums?|contributions?)(?:\s+(?:payable|due|amount))?(?:\s*\([^)]*\))?$/i;
@@ -1400,7 +1421,7 @@ export function frequencyContradicted(fullText: string, frequency: string) {
   if (!mine) return false;
   const lines = fullText.split("\n");
   // "S$100.00 | Monthly" under "Premium | Frequency" prints the premium's frequency too (Critic).
-  const premiumLines = lines.filter((line, i) => /premium|contribution|instal|payable|payment|giro/i.test(line) || feePremiumLine(line) || YOU_PAY.test(line) || !!premiumColumn(lines, i)).join("\n");
+  const premiumLines = lines.filter((line, i) => /premium|contribution|instal|payable|payment|giro/i.test(line) || feePremiumLine(line) || YOU_PAY.test(line) || premiumAsCost(lines, i) || !!premiumColumn(lines, i)).join("\n");
   const printed = FREQUENCIES.filter(([, re]) => re.test(premiumLines)).map(([k]) => k);
   return printed.length > 0 && !printed.includes(mine[0]);
 }

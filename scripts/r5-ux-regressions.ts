@@ -138,8 +138,10 @@ async function main() {
     assert.equal(none, "None (leave “$” as is)");
     assert.ok(none.length <= 24, "fits a closed select at 390px");
     const deleted = read("app/household/deleted/page.tsx");
-    assert.match(deleted, /Start a new household/);
-    assert.match(deleted, /Sign out/);
+    assert.match(deleted, /<StartHousehold /);
+    const next = read("components/start-household.tsx");
+    assert.match(next, /Start a new household/);
+    assert.match(next, /Sign out/);
     assert.match(read("app/api/household/start/route.ts"), /ROUTE_AUTH = "authenticated"/);
   });
   await test("chat: 2,000-character limit with a counter, a conflict says what happened and offers a reload, the open chat survives a reload", () => {
@@ -251,7 +253,7 @@ async function main() {
     assert.ok(!/summarisePremiums\(/.test(dashboard), "Home has no premium count of its own");
     assert.match(summary, /countedPremiums\(accountId,/, "the Payments summary counts through the same helper");
     assert.ok(!/runAfterResponse|readPendingDocuments|seedLedger/.test(summary), "the Payments summary reads only, starting no background work");
-    assert.match(payments, /fetch\("\/api\/premiums\/summary"[,)]/, "Payments loads the counted premiums");
+    assert.match(payments, /askTwice\("\/api\/premiums\/summary"\)/, "Payments loads the counted premiums");
     const source = read("lib/format/premium-source.ts");
     assert.match(payments, /<span>\{premiumRowDetail\(item\)\}<\/span>/, "each premium names where it was read");
     // DC 16 Nov: Home shows no premiums (its cards come first, decluttered); Payments is where every premium is listed.

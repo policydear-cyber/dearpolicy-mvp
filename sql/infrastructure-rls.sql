@@ -47,7 +47,7 @@ DECLARE
     'scan_provider_events', 'processing_failure_diagnostics',
     'claim_reviewers', 'claim_review_assignments', 'claim_reviewer_audit_log',
     'household_plans', 'household_question_counts', 'benefit_checked_readings', 'signup_invites', 'site_settings',
-    'reading_report_cards', 'reading_problem_reports', 'household_reading_choices', 'reading_layouts'
+    'reading_report_cards', 'reading_problem_reports', 'household_reading_choices', 'reading_layouts', 'feedback_notes', 'input_outcomes'
   ];
 BEGIN
   FOREACH t IN ARRAY infra LOOP
