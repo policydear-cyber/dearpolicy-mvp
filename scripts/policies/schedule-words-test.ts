@@ -53,7 +53,7 @@ async function main() {
         covers: rows.map((r) => ({ person, product, cover: r[0], plan: null, riderOf: null, policyNumber: number, sumInsured: null, asOf: null, premium: null, premiumFrequency: null, startDate: null, endDate: null, page: 1, quote: r[2] })),
         benefits: rows.map((r, i) => ({ section: null, column: null, benefit: r[0], pays: r[3], value: r[1], period: r[4], basis: null, percentOf: null, baseAmount: null, baseQuote: null, cap: null, capQuote: null, conditions: [], page: 1, quote: r[2], _link: i })) };
       await query("INSERT INTO benefit_readings(policy_id,account_id,reading,model,prompt_version,read_at) VALUES($1,$2,$3::jsonb,'test',$4,now())", [pid, id, JSON.stringify({ document, pages: [] }), PROMPT_VERSION]);
-      for (const r of rows) await query("INSERT INTO policy_benefits(account_id,policy_id,benefit_name,formula_kind,formula_value,currency,source_page,quote) VALUES($1,$2,$3,$6,$4,'SGD',1,$5)", [id, pid, r[0], r[1], r[2], r[0] === "GP visit" ? "expense_cap" : "fixed"]);
+      for (const r of rows) await query("INSERT INTO policy_benefits(account_id,policy_id,benefit_name,formula_kind,formula_value,currency,source_page,quote) VALUES($1,$2,$3,$6,$4,CASE WHEN $5 LIKE '%S$%' THEN 'SGD' END,1,$5)", [id, pid, r[0], r[1], r[2], r[0] === "GP visit" ? "expense_cap" : "fixed"]);
       const data = await (await coverage(new NextRequest("http://localhost/api/benefit-table"))).json() as BenefitTableData;
       const listed = await (await schedule(new NextRequest(`http://localhost/api/benefits?familyMemberId=${member}`))).json() as { benefits: { benefitName: string; pays: string; conditions: string[]; printedBeside: string | null }[] };
       if (process.env.SHOW) console.log(renderToStaticMarkup(createElement(BenefitTableCoverage, { data })).replace(/<[^>]+>/g, " ").replace(/\s+/g, " "), listed.benefits);
@@ -64,6 +64,10 @@ async function main() {
       if (process.env.SHOW) console.log(listed);
       assert.deepEqual(listed.map((b) => [b.benefitName, b.pays, b.printedBeside]).sort(), [["Dental treatment", "S$900.00", null], ["GP visit", "You pay S$10.00", "The document says \u201cS$10 co-pay per visit\u201d"],
         ["Hospital cash", "S$200.00", "The document says \u201cS$200 per day, double in ICU\u201d"], ["Outpatient treatment", "S$2,000", "The document says \u201cup to S$2,000 a year with 20% co-insurance\u201d"], ["Specialist", "You pay up to S$50", null]]);
+    });
+    await test("a co-pay in a bare $ is still what the person pays", async () => {
+      const { listed } = await pages([["GP visit", 40, "GP visit: $40 co-pay per visit", "amount", null]]);
+      assert.deepEqual(listed.map((b) => b.pays), ["You pay 40 (currency not stated in the policy wording)"]);
     });
   }
   console.log(`schedule words: ${passed} passed, ${failures.length} failed`);
