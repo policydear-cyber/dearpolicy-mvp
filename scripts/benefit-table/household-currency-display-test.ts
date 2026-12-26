@@ -56,6 +56,25 @@ test("D4 a lettered currency wins: S$ stays S$ for a USD household, no S$S$", ()
   assert.equal(out!.covers[0]!.currency, "SGD");
   assert.equal(out!.benefits[0]!.fromSettings, undefined);
 });
+test("D-marks: a currency printed as KSh, GHS, TTD or kr is never shown in the household's own", () => {
+  const code: Record<string, string | null> = { "KSh ": "KES", "KES ": "KES", "TSh ": "TZS", "USh ": "UGX", "Dhs ": "AED", "GHS ": "GHS", "NGN ": "NGN", "TTD ": "TTD", "BWP ": "BWP", "XCD ": "XCD", "PLN ": "PLN", "RMB ": "CNY", "MOP$": "MOP", "kr ": null, "Rs. ": null };
+  for (const [sign, want] of Object.entries(code)) {
+    const r = reading("dm", "MPA-9", `${sign}100,000`, `${sign}50,000`);
+    assert.equal(r.benefits[0]!.currency, want, sign);
+    const [out] = withHouseholdCurrency([r], "SGD");
+    assert.equal(out!.benefits[0]!.currency, want, `${sign} in an S$ household`);
+    assert.notEqual(out!.covers[0]!.currency, "SGD", `${sign} cover in an S$ household`);
+    // Printed on another line only: the document's bare amounts are not called S$ either.
+    const beside = reading("dn", "MPA-8", "$100,000", "$50,000", `Limit outside the country ${sign}20,000`);
+    assert.equal(withHouseholdCurrency([beside], "SGD")[0]!.benefits[0]!.currency, null, `${sign} elsewhere on the page`);
+  }
+});
+test("D-marks: shorthand and names that only look like a currency hold nothing", () => {
+  for (const line of ["TTD 500 days", "TTD\t100,000", "TSH 4.5 mIU/L", "BWP 80", "Mr Marsh 200,000", "Cash 5,000", "KR1 clinic", "Section Kr. 5"]) {
+    const r = reading("dq", "MPA-7", "$100,000", "$50,000", line);
+    assert.equal(withHouseholdCurrency([r], "SGD")[0]!.benefits[0]!.currency, "SGD", line);
+  }
+});
 test("D5 a document that letters another currency anywhere is not filled", () => {
   const r = reading("d3", "MPA-2", "$100,000", "$50,000", "All premiums are payable in US$ only.");
   assert.ok(r.pageCurrencies!.named.includes("USD"), JSON.stringify(r.pageCurrencies));

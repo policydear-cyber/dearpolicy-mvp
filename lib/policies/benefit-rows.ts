@@ -1,6 +1,6 @@
 import { FIGURE_END, NO_SCALE_AFTER, PRINTED_FIGURE, groupsInLakhs, printedNumber } from "@/lib/format/printed-number";
 import { explicitCurrency } from "@/lib/chat/policy-analysis";
-import { MORE_CURRENCY_CODES, MORE_CURRENCY_SIGNS, isIsoCurrency, normalizeCurrencyCode } from "@/lib/format/currency";
+import { MORE_CURRENCY_CODES, MORE_CURRENCY_SIGNS, isIsoCurrency, letteredSignCurrency, normalizeCurrencyCode } from "@/lib/format/currency";
 import { linesFromStoredText } from "@/lib/documents/layout";
 import type { CatalogFormulaKind } from "./benefit-catalog";
 import { wordedShare } from "./word-fractions";
@@ -68,6 +68,10 @@ function statedCode(text:string):string|null{
 // Never a rate, a multiple or a count: "IRR 4.25%", "IRR 1,250 bps", "SAR 1.5x", "TRY 3 times" (Critic #269 M1).
 const MONEY_SHAPED=String.raw`(?:\d{1,3}(?:[.,' \u00a0]\d{3})+(?:[.,]\d{1,2})?|\d{3,}(?:[.,]\d{1,2})?|\d+[.,]\d{2})(?!\d|[.,]\d)(?!\s?(?:%|x\b|×|times\b|per\s?cent|percent|bps\b|basis\s+points?))`;
 function printedMarker(text:string):string|null{
+  // "EC$", "TT$", "KSh" first: "EC$900" was taken for Canadian dollars by its last letter.
+  const lettered=letteredSignCurrency(text);
+  if(lettered)return lettered;
+  if(/(?:^|[^A-Za-z])XCD\s?\d/i.test(text))return "XCD";
   if(/(?:^|[^A-Za-z])RM\s?\d/.test(text))return "MYR";
   // Signs of one currency only (TE #145 India parity). "Rs" is left out: rupees of several countries print it.
   if(/₹\s?\d/.test(text))return "INR";
