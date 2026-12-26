@@ -58,6 +58,13 @@ for (const [name, text] of [
 for (const more of ["A charge may apply if a deduction fails.", "This is for your Hospital Cash Plan.", "For your medical insurance, March 2026"])
   T(`S10 "${more}" leaves a deduction advice its payment`, () => assert.equal(read(R, "GIRO DEDUCTION ADVICE" + NO + "We have deducted S$35.04 from your MediSave account on 01/03/2026\n" + more, { paid: 35.04, date: D }).paymentRecords[0]?.amount, 35.04));
 T("S11 a gym's renewal is no insurance paper", () => assert.equal(read(W, "Your membership renews soon\nMembership number: MR-552010\nRenewal price: S$420.50 a year").documentRole, null));
+const GOT = "We received your premium of S$420.50 on 1 March 2026.";
+for (const said of ["Your bank returned this payment.", "This payment was later reversed.", "The payment has been declined by your card issuer.", "Your cheque was dishonoured.", "Your bank has rejected your GIRO payment.", "This payment did not go through.", "It was later returned."])
+  for (const title of ["Premium receipt", "GIRO DEDUCTION ADVICE"]) T(`S12 "${said}" under a ${title} is no payment`, () => {
+    assert.equal(read(R, title + NO + GOT + "\n" + said, { paid: 420.5, date: D }).paymentRecords.length, 0);
+    assert.equal(read(R, title + NO + GOT + " " + said, { paid: 420.5, date: D }).paymentRecords.length, 0, "on the same line"); });
+for (const said of ["If your bank returns this payment, your cover ends.", "A fee applies when a payment is returned.", "Your previous payment was returned.", "This payment has not been refunded.", "Premium S$35.04\nThis payment was returned.", "Thank you.\nKeep this receipt.\nIt was printed by a computer.", "Any payment that is declined will be charged again."])
+  T(`S13 "${said.split("\n")[0]}" leaves the payment`, () => assert.equal(read(R, "Premium receipt" + NO + GOT + "\n" + said, { paid: 420.5, date: D }).paymentRecords[0]?.amount, 420.5));
 T("S9 long runs of spaces are read quickly", () => { const at = Date.now(); for (const l of ["We have deducted " + "1 ".repeat(8000), "Thank you for your" + " ".repeat(20000) + "x", "Your " + "a ".repeat(8000) + "renewal", "Your new price" + " ".repeat(20000) + "x"]) read(R, "DEBIT ADVICE\n" + l + NO, { paid: 5 }); assert.ok(Date.now() - at < 3000, String(Date.now() - at)); });
 console.log(`said titles: ${failed} failed`);
 if (failed) process.exit(1);
