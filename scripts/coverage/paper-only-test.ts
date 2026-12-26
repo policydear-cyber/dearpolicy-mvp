@@ -130,6 +130,9 @@ async function main() {
         await h.doc("claim_decision", { text: letter(-5, `We have paid S$3,180.00 to the hospital.\nPlease pay S$1,500.00 to the hospital by ${day(14)}.`) });
         assert.deepEqual((await h.at()).payAsks, [`The insurer\u2019s letter of ${day(-5)} about Harbour Shield asks for a payment to the hospital by ${day(14)}.`]); assert.equal((await h.at(h.omar)).payAsks, undefined);
         await h.doc("claim_decision", { text: letter(-1, "We have now paid the whole hospital bill.") }); assert.equal((await h.at()).payAsks, undefined);
+        // The bill itself (TE2 round 193 #2).
+        await h.doc("medical_bill", { text: `Marsh Lane Hospital\nHospital bill 88120\nPatient: Nadia Haddad\nBalance due: S$1,500.00\nPlease pay by ${day(14)}.` });
+        assert.deepEqual((await h.at()).payAsks, [`A hospital bill (88120) asks for payment by ${day(14)}.`]); assert.equal((await h.at(h.omar)).payAsks, undefined);
       });
     } finally { for (const a of accounts) await query("DELETE FROM accounts WHERE id=$1", [a]).catch(() => undefined); }
   }

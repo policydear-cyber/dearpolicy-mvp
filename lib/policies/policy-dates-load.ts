@@ -4,6 +4,7 @@ import { coverMaturesOn, printedMaturityOn } from "@/lib/policies/maturity-date"
 import { STILL_READING } from "@/lib/benefit-table/person-reading";
 import { createHash } from "node:crypto";
 import { query } from "@/lib/db/client";
+import { oncePerRequest } from "@/lib/db/once-per-request";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { loadPolicyInventory } from "@/lib/policies/inventory";
 import { singaporeDay } from "@/lib/benefit-table/dates";
@@ -35,9 +36,13 @@ const EARLY_END_ROLES = ["other", "insurer_letter"];
  * mask can never change it). `contractKeys` maps it back on the server. */
 export const pageKey = (contractKey: string) => createHash("sha256").update(contractKey).digest("hex").slice(0, 24);
 type TablePerson = { covers: PersonCover[]; rows: TableRow[] };
-export async function loadPolicyDates(accountId: string, memberId: string | null, opts: { /** Only this person's own papers: no end carried from a co-insured person (the carry itself reads the other person this way). */ ownOnly?: boolean } = {}): Promise<{ memberId: string | null; policies: PolicyDate[]; /** Policies left out because every document is still being read. */ reading?: number; answersReady: boolean; contractKeys: Map<string, string>;
+type LoadedPolicyDates = { memberId: string | null; policies: PolicyDate[]; /** Policies left out because every document is still being read. */ reading?: number; answersReady: boolean; contractKeys: Map<string, string>;
   /** The person's own benefit-table covers and rows, when the table is live (the Life stages page reads these too). */
-  table: TablePerson | null; /** A not-yet-started renewal's document -> the schedule in force (inForceForDates). */ inForceDoc?: Map<string, string>; name: string | null; displayName: string | null; /** Who the person is to the household, as stored. */ relationship?: string | null; dateOfBirth: string | null }> {
+  table: TablePerson | null; /** A not-yet-started renewal's document -> the schedule in force (inForceForDates). */ inForceDoc?: Map<string, string>; name: string | null; displayName: string | null; /** Who the person is to the household, as stored. */ relationship?: string | null; dateOfBirth: string | null };
+/** Read once in a request (lib/db/once-per-request.ts): callers only read what it gives. */
+export const loadPolicyDates = (accountId: string, memberId: string | null, opts: { /** Only this person's own papers: no end carried from a co-insured person (the carry itself reads the other person this way). */ ownOnly?: boolean } = {}): Promise<LoadedPolicyDates> =>
+  oncePerRequest(["policy dates", accountId, memberId, !!opts.ownOnly], () => readPolicyDates(accountId, memberId, opts)).then((loaded) => ({ ...loaded }));
+async function readPolicyDates(accountId: string, memberId: string | null, opts: { ownOnly?: boolean }): Promise<LoadedPolicyDates> {
   const people = (await query<{ id: string; display_name: string; preferred_name: string | null; relationship: string; date_of_birth: string | null }>(
     `SELECT id,display_name,preferred_name,relationship,date_of_birth::text AS date_of_birth FROM family_members WHERE account_id=$1 AND ${activePredicate()} ORDER BY created_at`, [accountId])).rows;
   const member = people.find((p) => p.id === memberId) ?? (memberId ? undefined : people[0]);
@@ -369,7 +374,8 @@ export async function printedEndMembers(accountId: string): Promise<Set<string>>
   return new Set([...own, ...co.rows.map((x) => x.m).filter(Boolean)]);
 }
 /** printedEndMembers, without the people who only share a document with one of them. */
-async function printedEndMembersOwn(accountId: string): Promise<Set<string>> {
+const printedEndMembersOwn = (accountId: string): Promise<Set<string>> => oncePerRequest(["printed ends", accountId], () => readPrintedEndMembersOwn(accountId));
+async function readPrintedEndMembersOwn(accountId: string): Promise<Set<string>> {
   const r = await query<{ m: string }>(
     `SELECT m FROM (SELECT d.id,d.family_member_id::text AS m FROM policies d WHERE d.account_id=$1 AND d.family_member_id IS NOT NULL
          UNION SELECT pm.policy_id,pm.family_member_id::text FROM policy_members pm WHERE pm.account_id=$1) x
