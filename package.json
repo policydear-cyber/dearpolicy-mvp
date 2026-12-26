@@ -184,6 +184,7 @@
     "simple:unsaid-terms-test": "node --import tsx scripts/simple-answer/unsaid-terms-test.ts",
     "simple:printed-small-sums-test": "node --import tsx scripts/simple-answer/printed-small-sums-test.ts",
     "simple:days-said-test": "node --import tsx scripts/simple-answer/days-said-test.ts",
+    "simple:trip-over-note-test": "node --import tsx scripts/simple-answer/trip-over-note-test.ts",
     "simple:covers-not-said-test": "node --import tsx scripts/simple-answer/covers-not-said-test.ts",
     "simple:unprinted-promise-test": "node --import tsx scripts/simple-answer/unprinted-promise-test.ts",
     "simple:stay-is-hospital-test": "node --import tsx scripts/simple-answer/stay-is-hospital-test.ts",

@@ -26,6 +26,8 @@ import { OTHER_EXCLUSIONS_ID, membersMentioned, otherExclusionsNote, samePerson 
 import { ASKS_YEARLY, TOTAL_SHOWN_LINE, YEARLY_TOTAL_ID, namesOneProduct, totalsFirst, withoutNotAdded, withoutAddUpStep, yearlyPremiumStatements } from "./premium-total";
 import { premiumAboutOnePlan } from "@/lib/chat/premium-answer";
 import { coversNotSaid, withUnsaid } from "./covers-not-said";
+import { amountCards, noteTripsOver } from "./trip-over-note";
+import { endedTripsOf } from "@/lib/policies/trips-over";
 import { askPremiums, PREMIUMS_NOT_SHOWN_ID, premiumsNotShown, premiumsNotShownNote } from "./premiums-not-shown";
 import { countedPremiums, tableCoversByMember } from "@/lib/policies/counted-premiums";
 import { addNextPremiumRows, rowsWithLaterPaper, useStartedPremium } from "@/lib/simple-chat/current-premium";
@@ -60,7 +62,9 @@ export type SimpleDeps = { model?: SimpleModel; household?: (accountId: string) 
   tableStates?: (accountId: string) => Promise<ReadonlyMap<string, string> | null>;
   /** The Payments page's count for one person (lib/policies/counted-premiums.ts), read only when a premium row may have a
    * later started premium (current-premium.ts). */
-  countedPremiums?: typeof countedPremiums };
+  countedPremiums?: typeof countedPremiums;
+  /** One person's documents of a trip that is over, by Home's rule. Read from the database only on a real turn. */
+  endedTrips?: typeof endedTripsOf };
 
 /** The signed-in household's benefit table when DEARPOLICY_BENEFIT_TABLE is live, otherwise null. */
 async function liveTable(accountId: string): Promise<{ table: BenefitTable; states: ReadonlyMap<string, string> } | null> {
@@ -671,6 +675,16 @@ export async function runSimpleChat(context: ChatContext, opts: { check?: () => 
     }
   }
   mark("premium_total");
+  // Amounts from the cover of a trip that is over say when it ended, as Home does (live check, 26 Dec).
+  const endedOf = deps.endedTrips ?? (deps.model ? null : endedTripsOf);
+  const tripCards = endedOf && rows && answer.statements ? amountCards(answer.statements, fromRows.report?.cards ?? {}, rows) : [];
+  if (endedOf && tripCards.length) {
+    const ended = new Map(await Promise.all([...new Set(tripCards.map((c) => c.personId))].map(async (id) =>
+      [id, await endedOf(request.accountId, id, [...new Set(tripCards.filter((c) => c.personId === id).map((c) => c.documentId))]).catch(() => new Map())] as const)));
+    const named = (id: string) => { const d = household.documents.find((o) => o.policyId === id); return d ? docLabel(household, d) : "This cover"; };
+    answer.statements = noteTripsOver(answer.statements!, tripCards, ended, named, (id, text) => ({ id, kind: "uncertainty", text, fullText: text, conditions: [] }));
+  }
+  mark("trips_over");
   answer.conversationId = conversation.id;
   answer.conversationRevision = conversation.revision + 1;
   enforceLiveChatMonetaryBoundary(answer, { claimContext: false });
