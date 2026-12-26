@@ -27,7 +27,11 @@ const ASKS = [
   String.raw`${A_PART}\s+(?:is|will\s+be|falls)\s+(?:due|payable)\s+(?<before>on\s+(?:the\s+)?|${BY})${PRINTED_DATE}`,
   String.raw`${A_PART}\s+(?:must|should|needs?\s+to)\s+(?:be\s+(?:paid|made|received)|reach\s+us)\s+(?<before>${BY})${PRINTED_DATE}`,
   String.raw`(?:we\s+(?:must|need\s+to)\s+receive|we\s+need)\s+(?:your|the)\s+(?:(?:overdue|unpaid|outstanding|full)\s+)*(?:premium|payment)(?:\s+of\s+${SUM})?\s+(?<before>${BY})${PRINTED_DATE}(?:,?\s+${KEEP})?${ELSE}?`,
+  // The premium is named by the sentence, or by an earlier one: "We have not received your premium of S$45.00. Please pay by ..." (TE2 round 194).
+  String.raw`(?:${KEEP},?\s+)?(?:please|kindly|you\s+(?:must|need\s+to|should))\s+(?<bare>pay|make\s+(?:the\s+)?payment)(?:\s+(?:to\s+us|in\s+full))?\s+(?<before>${BY})${PRINTED_DATE}(?:,?\s+${KEEP})?${ELSE}?`,
 ].map((s) => new RegExp(`^${s}[.!]?$`, "iu"));
+const TO_KEEP = new RegExp(String.raw`\b${KEEP}|${ELSE}[.!]?$`, "iu");
+const NOT_IN_YET = /\bpremium\b/iu, NOT_PAID = /\b(?:not\s+(?:yet\s+)?(?:been\s+)?(?:received|paid|arrived)|unpaid|overdue|outstanding)\b/iu;
 /** What happens if they do not pay: "If you do not pay, we will cancel your policy.", "You cannot make a claim until we receive
  * it." Its "cancel" and "claim" are no other subject: that letter has the most at stake (TE2). */
 const OR_ELSE = /^(?:(?:if|unless)\s+(?:you\s+(?:do\s+not\s+|don['\u2019]t\s+)?pay|we\s+(?:do\s+not\s+|don['\u2019]t\s+)?receive)\b|otherwise\b|you\s+(?:cannot|can['\u2019]t|will\s+not\s+be\s+able\s+to)\s+(?:make\s+a\s+)?claim\s+(?:until|unless)\s+(?:we\s+receive|you\s+pay)\b)/iu;
@@ -64,9 +68,10 @@ export function payAskOf(pages: { page: number; text: string }[], today: number)
   const body = letterBody(pages, 10);
   if (!body?.length || body.some((s) => NOT_THIS.test(besides(s)) || NOT_THEIRS.test(besides(s)) || DAY_MOVED.test(s) || WRONG_LETTER.test(s)) || moneyCame(pages)) return null;
   const theyPay = body.some((s) => THEY_PAY.test(s));
-  const days = body.flatMap((s) => {
+  const days = body.flatMap((s, i) => {
     if (DUE_ONLY.test(s) && !theyPay) return [];
-    const m = ASKS.map((re) => re.exec(s)).find(Boolean), day = m ? dayOf(m.slice(1).find((x) => x && x !== m.groups?.before)) : null, before = !!m && /^before\b/i.test(m.groups?.before ?? "");
+    const m = ASKS.map((re) => re.exec(s)).find(Boolean), day = m ? dayOf(m.slice(1).find((x) => x && x !== m.groups?.before && x !== m.groups?.bare)) : null, before = !!m && /^before\b/i.test(m.groups?.before ?? "");
+    if (m?.groups?.bare && !TO_KEEP.test(s) && !body.slice(0, i).some((x) => NOT_IN_YET.test(x) && NOT_PAID.test(x) && !/\b(?:if|unless|when|once)\b/iu.test(x))) return [];
     return day != null && day >= today + (before ? 1 : 0) ? [{ day, before }] : [];
   });
   return days.sort((a, b) => a.day - b.day)[0] ?? null;

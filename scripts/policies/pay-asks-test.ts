@@ -22,6 +22,10 @@ async function main() {
     assert.equal(ask("Please pay the first part before 05/01/2027."), "before 5 Jan 2027");
     assert.equal(ask("You must pay in two parts. The first part is due on 05/01/2027. The second part is due on 05/02/2027.", dayOf("2027-01-06")!), "by 5 Feb 2027", "the next one");
   });
+  await test("the premium named a sentence before, or only what paying keeps (TE2 round 194)", () => {
+    for (const s of ["We have not received your premium of S$45.00.\nPlease pay by 5 January 2027 to keep your policy in force.", "We have not received your premium of S$45.00. Please pay by 5 January 2027.", "Please pay by 05/01/2027 to keep your cover.", "Your premium is overdue. You must make payment by 05/01/2027."]) assert.equal(ask(s), "by 5 Jan 2027", s);
+    for (const s of ["Please pay by 05/01/2027.", "Your visit is on 2 January 2027. Please pay by 05/01/2027.", "If your premium has not been received we will write to you. Please pay by 05/01/2027.", "We have not received your rider premium of S$45.00. Please pay by 05/01/2027.", "Please pay by 05/01/2027 to keep your place on the course."]) assert.equal(ask(s), null, s);
+  });
   await test("no day where nothing is to be paid by them by then", () => {
     for (const s of ["You must pay in two parts. The first part is due on 05/12/2026.", "The next payment is due on 05/01/2027.", "Your plan has started. The first part is due on 05/01/2027.", "Please pay your excess by 05/01/2027.", "Please pay the rider premium by 05/01/2027.", "Your premium was due on 05/01/2027.", "If you pay S$95.00 by 05/01/2027 you get a gift.", "Please pay S$95.00 by 05/01/2027 to enjoy a discount.",
       `${PLAN}\nWe will deduct each part by GIRO.`, `${PLAN}\nWe have received your first payment.`, "Please pay S$95.00 by 05/01/2027. This top-up is optional.", "We must pay you S$95.00 by 05/01/2027.", `${PLAN}\nThis letter was sent in error.`, "Please pay S$95.00 by 05/01/2027 if you want to add the rider."]) assert.equal(ask(s), null, s);

@@ -35,6 +35,17 @@ async function main() {
     for (const s of ["Settled by insurer: S$10,026.00\nBalance due from patient: S$4,614.00", "MediSave: S$0.00\nBalance due: S$4,614.00", "Amount due from insurer: S$0.00\nBalance due from patient: S$4,614.00", "Bill to: Ivo Lindgren", "You can pay by GIRO or card.", "If your insurer has paid this bill, please ignore it.", "Your previous balance: S$0.00\nBalance due: S$4,614.00", "Payable by patient: S$4,614.00\nMediSave: S$10,026.00"])
       assert.equal(of(WHOLE + s + PAY), "by 9 Jan 2027", s);
   });
+  await test("a bill whose whole sum was paid, and one where only a part was (TE2 on this change)", () => {
+    const WHOLE = "Fern Road Hospital\nTax Invoice\nInvoice No. FR/26/00812\nPatient Name: Ivo Lindgren\n", DUE = "\nDue date: 09/01/2027";
+    for (const s of ["Total Amount: S$900.00\nTotal paid: S$900.00", "Total Amount: S$900.00\nYour payment of S$900.00 was received on 20 December 2026.", "Total Amount: S$900.00\nBill settled by Kestrel Health", "Amount payable: S$900.00\nTotal paid: S$900.00", "Amount payable: S$900.00\nPayment of S$900.00 received on 20 December 2026"]) assert.equal(of(WHOLE + s + DUE), null, s);
+    for (const s of ["Total Amount: S$900.00", "Total Amount: S$900.00\nTotal paid: S$600.00\nBalance due: S$300.00", "Subtotal: S$900.00\nLess insurance: S$600.00\nTotal: S$300.00", "Total Amount: S$900.00\nMediSave: S$0.00", "Total Amount: S$900.00\nPayment of S$900.00 must be received by 9 January 2027.",
+      "Total Amount: S$900.00\nPayments are not cancelled.", "Total Amount: S$900.00\nFor example, pay at any AXS machine.", "Total Amount: S$900.00\nThis bill must be settled by 9 January 2027."]) assert.equal(of(WHOLE + s + DUE), "by 9 Jan 2027", s);
+  });
+  await test("more ways a bill asks", () => {
+    for (const s of ["Payment terms: please pay by 9 January 2027.", "Due by 9 January 2027", "Please pay your share of S$300.00 by 9 January 2027.", "Pay online by 9 January 2027.", "We would be grateful if you could pay by 9 January 2027.", "Payment should reach us by 9 January 2027.",
+      "Please settle the outstanding amount of S$300.00 by 9 January 2027 to avoid a late fee.", "Please pay S$300.00 by 9 January 2027 at any AXS machine."]) assert.equal(of(BILL + s), "by 9 Jan 2027", s);
+    for (const s of ["Please pay S$300.00 by 9 January 2027 at any counter if you are not insured.", "Please pay by 9 January 2027 to avoid a late fee or by 20 January 2027 with one."]) assert.equal(of(BILL + s), null, s);
+  });
   await test("a day gone, two days, a case, a changed day, or a day of something else", () => {
     for (const s of ["Please pay by 20 December 2026.", "Please pay before 26 December 2026.", "Please pay by 9 January 2027.\nPayment due date: 20/01/2027", "If you are not claiming, please pay by 9 January 2027.", "If your claim is declined:\nPlease pay by 9 January 2027.", "Please pay by 9 January 2027.\nYour payment date has been extended.",
       "Next review: 9 January 2027", "Please send your claim by 9 January 2027.", "Please pay within 14 days.", "Kestrel Health will pay by 9 January 2027.", "Antenatal visit\nDue date: 9 January 2027"]) assert.equal(of(BILL + s), null, s);
@@ -44,6 +55,7 @@ async function main() {
     assert.equal(line(BILL + PAY), "A hospital bill (88120) asks for payment by 9 Jan 2027.");
     assert.equal(line(`Fern Road Clinic\nInvoice No: INV-2041\nTotal: S$80.00\n${PAY}`), "A clinic bill (INV-2041) asks for payment by 9 Jan 2027.");
     assert.equal(line(`Dr Ada Quill\nBill date: 20/12/2026\nTotal: S$80.00\n${PAY}`), "A medical bill asks for payment by 9 Jan 2027.");
+    assert.equal(line(`Fern Road Hospital\nInvoice No. FR/26/00812\nTotal: S$80.00\n${PAY}`), "A hospital bill (FR/26/00812) asks for payment by 9 Jan 2027.");
     for (const t of ["Total bill: S$14,640.00", "Bill date: 20 December 2026", "Bill 20/12/2026", "Hospital bill\n4 December 2026", "Bill amount 14640.00"]) assert.equal(billNumber([{ text: t }]), null, t);
   });
 
