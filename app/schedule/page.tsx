@@ -46,6 +46,7 @@ type Benefit={
   /** What the insurer's letter says is left of this sum after a paid claim, in its own words: said beside the amount. */
   paidClaim?:string|null;
   fallsNote?:string|null;
+  startsLater?:string|null;
   /** The amount prints no currency and is said in the household's own (Account settings). */
   currencyFromSettings?:true;
   needsConfirmation:boolean;attention:"confirm"|"unreadable"|null;
@@ -270,6 +271,7 @@ export default function BenefitsPage(){
                 <p className={line.established?"pays-cell":"muted-cell"}>{line.text}</p>
                 {benefit.paidClaim&&<small className="pays-basis" data-testid="schedule-paid-claim">{benefit.paidClaim}</small>}
                 {benefit.fallsNote&&<small className="pays-basis" data-testid="schedule-falls">{benefit.fallsNote}</small>}
+                {benefit.startsLater&&<small className="pays-basis" data-testid="schedule-starts-later">{benefit.startsLater}</small>}
                 {pointsToScheduleSum(benefit,line.text)&&<small className="pays-basis" data-testid="schedule-sum-pointer">{SCHEDULE_SUM_POINTER} <Link className="text-link" href="/ledger">See Coverage →</Link></small>}
                 {!basis&&!plans&&basisOf(benefit).map((c,i)=><small key={i} className="pays-basis">{c.owner}: {c.amount}{c.plan?` (${c.plan})`:""}</small>)}
                 {plans&&planOf(basisOf(benefit))&&<small className="pays-basis" data-testid="schedule-row-plan">Sum insured used: {planOf(basisOf(benefit))}</small>}
