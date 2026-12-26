@@ -8,7 +8,7 @@ import { assembleTable, coverKeyOf, sameRenewalKey, sectionKeyOf, type FamilyMem
 import { checkReading, type CheckedReading, type SourceDoc } from "@/lib/benefit-table/check";
 import { rowsForCover } from "@/lib/benefit-table/cover-rows";
 import { earlierScheduleLine } from "@/lib/benefit-table/earlier-schedule";
-import { setsSumInsured } from "@/lib/benefit-table/sum-amendment";
+import { setsDeathBenefit, setsSumInsured } from "@/lib/benefit-table/sum-amendment";
 import { money } from "@/lib/benefit-table/headline";
 
 for (const k of Object.keys(process.env)) if (/ANTHROPIC|OPENAI|GEMINI|_API_KEY/i.test(k)) delete process.env[k];
@@ -252,6 +252,25 @@ test("setsSumInsured: an amendment setting the sum to a figure, never one adding
       " Extra amount of S$20,000 for accidents.", " In addition to this, a supplementary S$10,000 benefit is given."].map((t) => `Endorsement No. 2\nThe sum assured is increased to S$200,000${t}`)];
   for (const t of no) assert.ok(!setsSumInsured([{ text: t }]), t);
 });
+test("a new sum in an endorsement's other words, and a raised death benefit alone (TE2 round 189 #1)", () => {
+  const on = (t: string) => [{ text: `Policy Endorsement\nPolicy Number: HL-TS-8901\n${t}` }];
+  for (const t of ["New sum assured: S$150,000", "Sum assured: S$150,000 (previously S$100,000)", "Cover amount changed to S$150,000", "The sum insured is increased from US$100,000.00 to US$150,000.00."])
+    assert.deepEqual([setsSumInsured(on(t)), setsDeathBenefit(on(t))], [true, null], t);
+  for (const t of ["Death benefit is increased from S$100,000 to S$150,000", "Your death benefit has been increased to RM 150,000.", "The amount of life cover is raised to £150,000.",
+    "Death benefit revised to S$150,000 with effect from 1 November 2026", "We have increased your death benefit from S$100,000.00 to S$150,000.00."]) assert.deepEqual([setsSumInsured(on(t)), setsDeathBenefit(on(t))?.to], [false, 150000], t);
+  for (const t of ["Accidental death benefit is increased to S$150,000", "Your spouse's death benefit is increased to S$150,000", "Death benefit is increased to 150% of the sum", "Death benefit is increased to S$150,000 from age 60.",
+    "Death benefit is increased to S$150,000 if death is by accident.", "Death benefit is increased by S$50,000", "New sum assured: S$150,000 for accidental death", "Death benefit is increased to S$150,000.\nDeath benefit is increased to S$90,000.",
+    "Death benefit is increased to S$150,000.\nAn extra S$20,000 is paid on accidental death."]) assert.deepEqual([setsSumInsured(on(t)), setsDeathBenefit(on(t))], [false, null], t);
+  // A line break never hides whose benefit it is or what it depends on (Critic on #1560).
+  const raise = "Death benefit is increased from S$100,000 to S$150,000";
+  for (const t of [`Accidental\n${raise}`, `Your spouse's\n${raise}`, `The following\n${raise}`, `${raise}\nif death is caused by an accident`, `${raise}\nfor your spouse`, `${raise}\nuntil age 65 only`, `${raise}.\nThis takes effect only when we receive your premium.`,
+    `${raise}. It applies only to accidents.`, "Death benefit will be increased to S$150,000."]) assert.equal(setsDeathBenefit(on(t)), null, t);
+  for (const t of [raise, `Heron Term Secure\n${raise}\nTotal and permanent disability benefit stays at S$100,000`, `Endorsement effective date: 01/11/2026\n${raise}\nNew premium: S$51.00 per month`, `We have changed your policy.\n${raise}.\nAll other terms stay the same.`])
+    assert.deepEqual(setsDeathBenefit(on(t)), { to: 150000, from: 100000, on: null }, t);
+  assert.equal(setsDeathBenefit(on("Death benefit will be increased to S$150,000 with effect from 15 January 2027."))?.on, "15 January 2027");
+  assert.ok(!setsSumInsured(on("Cover amount changed to S$150,000\nfor accidental death")));
+  assert.equal(setsDeathBenefit([{ text: "Policy Schedule\nDeath benefit is increased to S$150,000" }]), null);
+});
 for (const sign of ["S$", "RM", "US$"]) {
   test(`${sign}: an endorsement raising the sum from a later date is one cover with the new sum; the schedule's other rows stay`, () => {
     const s = schedule(sign), e = endorsement(2, sign, "CI 40021", 200000, "01/01/2026");
@@ -279,6 +298,7 @@ test("an endorsement adding to the sum, one with no amendment words, or starting
   two(endorsement(2, "S$", "CI-40021", 50000, "01/01/2026", { words: "An additional critical illness sum insured is increased to S$50,000 from 01/01/2026." }));
   two(endorsement(2, "S$", "CI-40021", 200000, "01/01/2026", { words: "Critical illness sum insured S$200,000 from 01/01/2026.", product: "Maple Top Up" }));
   two(endorsement(2, "S$", "CI-40021", 200000, "01/02/2025"));
+  two(endorsement(2, "S$", "CI-40021", 200000, "01/01/2099"));
   two(endorsement(2, "S$", "CI-40021", 200000, "01/01/2026", { kind: "product_summary" }));
 });
 test("TE2 #1000 MED 1: the schedule's rows with no link of their own are placed under the endorsed cover, never listed as a part not placed", () => {

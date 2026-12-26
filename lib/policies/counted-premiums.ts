@@ -16,6 +16,8 @@ import type { ClaimPerson } from "@/lib/claims/person";
 export type CountedPremium = PremiumItem & { source: PremiumSourceKind | null;
   /** Its policy's printed end, when that has passed and Home still asks "Renewed?" (lib/policies/premium-end-passed.ts). */
   endPassed?: string;
+  /** Its policy's first day as printed, when no part of it has started (lib/policies/premium-end-passed.ts). */
+  startsLater?: string;
   /** What an insurer's letter says of its new premium, quoted (lib/policies/premium-letter.ts). */
   premiumLetter?: string };
 export type CountedPremiums = { monthly: number | null; annual: number | null; currency: string | null;

@@ -35,8 +35,12 @@ export function currenciesNamed(text: string): string[] {
   const before = new RegExp(String.raw`(?<![A-Za-z])([\[({]?)(${LETTERS})\.?([\])}]?)\.?(\s{0,3}\.?${SEPS}?\s{0,2}[\[(]?\s?)\$`, "g");
   // A letter that is the benefit's own label, not a currency: after a word ("Plan A $100", "Class C - $50"), in list markers
   // ("(A) $100", "A) $100"), after a digit ("Option 1A $100"). Glued to the sign ("A$", "C$") it is a currency.
+  // The letter may end a list of plans, classes, wards or tables ("Table 2 A/B/C $760", "Class B2/C $2,000", "Plans A-C $500"):
+  // live, 26 Dec, one such row left a whole booklet's amounts with no currency.
+  const LABEL_LIST = /(?<![A-Za-z])(?:plans?|class(?:es)?|wards?|tables?|options?|types?|tiers?|levels?|categor(?:y|ies)|groups?)\s+(?:\d{1,2}\s+)?(?:[A-Z]\d?\+?\s*(?:[\/,&\u2013-]|\band\b|\bor\b)\s*){0,8}$/i;
+  const endsLabelList = (text: string, off: number) => LABEL_LIST.test(text.slice(Math.max(0, off - 60), off));
   const labelBefore = (text: string, off: number, open: string, close: string, n: string, gap: string) =>
-    (n === "A" || n === "C" || n === "M" || n === "R") && gap !== "" && (open !== "" || close !== "" || /[A-Za-z]{2,} *[\[({]?$/.test(text.slice(Math.max(0, off - 14), off)) || /\d$/.test(text.slice(Math.max(0, off - 1), off)));
+    (n === "A" || n === "C" || n === "M" || n === "R") && gap !== "" && (open !== "" || close !== "" || endsLabelList(text, off) || /[A-Za-z]{2,} *[\[({]?$/.test(text.slice(Math.max(0, off - 14), off)) || /\d$/.test(text.slice(Math.max(0, off - 1), off)));
   for (const m of rest.matchAll(before)) {
     const open = m[1]!, word = m[2]!, close = m[3]!, gap = m[4]!, n = norm(word);
     if (!n || NOT_CURRENCY.has(n.toLowerCase())) continue;
@@ -87,7 +91,7 @@ export function currenciesNamed(text: string): string[] {
   // Letters, then a figure, then the sign ("HK 100 $").
   for (const m of t.matchAll(/(?<![A-Za-z])([A-Za-z]{1,4})\s\d[\d,.]*\s?\$/g)) { const c = known(m[1]!); if (c) out.push(c); }
   // Letters before "($)" ("Sum Assured US ($)", "Hong Kong ($)").
-  for (const m of t.matchAll(new RegExp(String.raw`(?<![A-Za-z])(${LETTERS})\.?\s?\(\s*\$\s*\)`, "g"))) { const c = known(m[1]!); if (c) out.push(c); else if (!NOT_CURRENCY.has(norm(m[1]!).toLowerCase()) && norm(m[1]!).length <= 2) out.push("?"); }
+  for (const m of t.matchAll(new RegExp(String.raw`(?<![A-Za-z])(${LETTERS})\.?\s?\(\s*\$\s*\)`, "g"))) { if (norm(m[1]!).length === 1 && endsLabelList(t, m.index!)) continue; const c = known(m[1]!); if (c) out.push(c); else if (!NOT_CURRENCY.has(norm(m[1]!).toLowerCase()) && norm(m[1]!).length <= 2) out.push("?"); }
   // "Dollars (US)", "$ (Singapore)", "Hong Kong ($)": a country or code in brackets beside the dollar word or sign.
   const named = (raw: string) => { const w = raw.toLowerCase().replace(/[.']/g, "").replace(/\s+/g, " ").trim(); return countryCode(w) ?? (w === "a" ? "AUD" : null); };
   for (const m of t.matchAll(/(?:\bdollars?|\$)\s*\(\s*([A-Za-z.' ]{1,16}?)\s*\)/gi)) out.push(named(m[1]!) ?? "$");

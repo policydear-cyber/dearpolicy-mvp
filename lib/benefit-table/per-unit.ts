@@ -5,7 +5,7 @@
  * elsewhere. Returns the printed words ("per disability"), or null. Pure; any insurer. */
 import { anyMoneyFigures } from "@/lib/format/currency";
 
-const UNIT = String.raw`(?:per|each|any\s+one|for\s+each)\s+(?:disability|accident|injury|illness|sickness|disease|claim|event|occurrence|incident|admission|hospitali[sz]ation|confinement|visit|consultation|trip|journey|fracture|surgery|operation|lifetime|condition)s?\b`;
+const UNIT = String.raw`(?:(?:per|each|any\s+one|for\s+each)\s+(?:disability|accident|injury|illness|sickness|disease|claim|event|occurrence|incident|admission|hospitali[sz]ation|confinement|visit|consultation|trip|journey|fracture|surgery|operation|lifetime|condition)s?\b|an?\s+(?:visit|consultation|session|admission|trip|claim|event|accident|stay)\b(?=\s*(?:$|[\n\t|.,;()]))|(?:per|each)\s+stay\b)`;
 // Not when the unit runs on ("per event of terrorism", "per accident or illness"): the words after it are part of it.
 const AFTER = new RegExp(String.raw`^\s*(?:\(\s*)?(${UNIT})(?!\s+(?:of|or|and)\b)`, "i");
 
