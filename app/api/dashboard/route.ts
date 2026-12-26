@@ -36,6 +36,7 @@ import { lapseWarningTitle, lapseWarningsFor } from "@/lib/policies/lapse-warnin
 import { letterAsksFor } from "@/lib/policies/letter-asks";
 import { numbersOnOtherPapers } from "@/lib/policies/letter-person";
 import { payAsksFor } from "@/lib/policies/pay-asks";
+import { sharingReads } from "@/lib/db/once-per-request";
 import { billAsksFor } from "@/lib/policies/bill-pay-by";
 import { exclusionLines } from "@/lib/policies/terms-letter";
 import { babyCoverLettersFor } from "@/lib/policies/baby-cover-letter";
@@ -64,7 +65,9 @@ export const runtime="nodejs";
 export const ROUTE_AUTH = "household-member" as const;
 export const maxDuration=60;
 
-export async function GET(request:NextRequest){
+/** One answer, many readers of the same pages: each question is put to the database once (lib/db/once-per-request.ts). */
+export async function GET(request:NextRequest){return sharingReads(()=>dashboard(request));}
+async function dashboard(request:NextRequest){
  try{
   const ctx=await requireHouseholdContext(request); const accountId=ctx.householdId; const url=new URL(request.url);
   // The person should never have to ask DearPolicy to read a document or

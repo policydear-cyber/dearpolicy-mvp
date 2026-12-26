@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { trustedPolicyStatePredicate } from "@/lib/policies/trusted";
 import { lineFigure } from "@/lib/coverage/line-period";
 import { isUuid } from "@/lib/db/client";
+import { sharingReads } from "@/lib/db/once-per-request";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { asBenefitLines } from "@/lib/coverage/benefit-sum-line";
 import { lineCoverageCategory,normalizeCoverageCategory,shownCategory } from "@/lib/insurance";
@@ -62,7 +63,8 @@ async function tableRows(accountId:string,member:string,category:string,gone:Rea
         shared:others.length?{others,ownSum:ownSum(r.source.documentId)}:null};});
   }catch(error){console.warn("Benefit table unavailable for Coverage:",error instanceof Error?error.message:error);return [];}
 }
-export async function GET(request:NextRequest){
+export async function GET(request: NextRequest) { return sharingReads(() => coverage(request)); }
+async function coverage(request: NextRequest) {
  try{
   const ctx = await requireHouseholdContext(request);
   const url=new URL(request.url);const member=url.searchParams.get("familyMemberId");const category=normalizeCoverageCategory(url.searchParams.get("category")??"");if(!member||!category)return NextResponse.json({error:"familyMemberId and category are required"},{status:400});if(!isUuid(member))return NextResponse.json({error:"Family member not found"},{status:404});
