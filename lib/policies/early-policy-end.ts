@@ -14,7 +14,7 @@ import { maturityDay } from "@/lib/policies/printed-ended";
  * other line of the letter must be understood: a letterhead row, the claim, one of a few ordinary sentences, or a sign-off.
  * Anything else ("This applies to the hospital part only.", "Premium holiday", "Draft") and nothing is ended.
  */
-export type EarlyPolicyEnd = { /** The insurer's own sentence. */ sentence: string; /** The letter's own line for the day ("Date of cancellation: 30/11/2026"), when the sentence doesn't print it. */ dayLine?: string; /** The day, as printed. */ on: string; /** That day (a day count). */ day: number; /** The letter says it was cancelled, not that it ran out or paid. */ cancelled?: true; /** Whom its "Insured person" rows name. */ insured?: string[] };
+export type EarlyPolicyEnd = { /** The insurer's own sentence. */ sentence: string; /** The letter's own line for the day ("Date of cancellation: 30/11/2026"), when the sentence doesn't print it. */ dayLine?: string; /** The day, as printed. */ on: string; /** That day (a day count). */ day: number; /** The letter says it was cancelled, not that it ran out or paid. */ cancelled?: true; /** Whom the "Insured person" rows of a cancellation name (never of a paid claim, which names who died). */ insured?: string[] };
 /** What the letter is on file as: its policy number, and names that may stand alone on a line. */
 export type EndLetter = { number: string | null; insurer?: string | null; /** The policy's own names, never the letter's: a rider's letter carries its base policy's number. */ products?: readonly string[]; people?: readonly string[] };
 
@@ -126,9 +126,9 @@ const BARE_POLICY = new RegExp(String.raw`(^|,\s+|\b(?:that|of|cancell?ed|termin
 const kindOf = (word: string) => KINDS.findIndex((k) => k.includes(word));
 /** The one kind the policy's own name says, the insurer's words aside, or -1: "Fern Car and Home" is two, so "your car
  * insurance" may be a part of it, and "Heron Life Hospital Plan" of Heron Life is a hospital plan (Critic on #1599). */
-const kindNamed = (product: string, insurer: string) => { const said = new Set([...wordsOf(product)].filter((w) => !wordsOf(insurer).has(w)).map(kindOf).filter((k) => k >= 0)); return said.size === 1 ? [...said][0] : -1; };
+const kindNamed = (product: string, insurer: string) => { if (/\band\b|[&+]/i.test(product)) return -1; const said = new Set([...wordsOf(product)].filter((w) => !wordsOf(insurer).has(w)).map(kindOf).filter((k) => k >= 0)); return said.size === 1 ? [...said][0] : -1; };
 const plainly = (s: string, products: readonly string[], insurer: string) => [...products].filter((p) => wordsOf(p).size > 1).sort((a, b) => b.length - a.length)
-  .reduce((t, p) => t.replace(new RegExp(String.raw`(^|\b(?:this|the|your|cancell?ed|terminated|(?:cancellation|termination)\s+of)\s+)${escaped(p.trim())}(?:\s+(?:(?:insurance\s+)?${POLICY}|insurance))?(?=\s+(?:on|from|as|with|effective|was|has|is|at)\b|[.,]|$)`, "iu"), (_, lead: string) => `${/\b(?:this|the|your)\s+$/i.test(lead) ? lead : `${lead}your `}policy`), s)
+  .reduce((t, p) => t.replace(new RegExp(String.raw`(^|\b(?:this|the|your|cancell?ed|terminated|(?:cancellation|termination)\s+of)\s+)${escaped(p.trim())}(?:\s+(?:(?:insurance\s+)?${POLICY}|insurance))?(?=\s+(?:on|from|as|with|effective|was|has|is|at)\b|\s+(?:(?:number|no\.?)\s*)?(?=[\w/-]*\d)[\w/-]{4,}|[.,]|$)`, "iu"), (_, lead: string) => `${/\b(?:this|the|your)\s+$/i.test(lead) ? lead : `${lead}your `}policy`), s)
   // "Your travel policy" is this one only when its own name says travel and nothing else.
   .replace(KIND_OF_POLICY, (all, the: string, kind?: string) => !kind || (products.length > 0 && products.every((p) => kindNamed(p, insurer) === kindOf(kind.toLowerCase()))) ? `${the} policy` : all).replace(BARE_POLICY, "$1your ")
   .replace(/\b(?:mon|tues|wednes|thurs|fri|satur|sun)day,?\s+(?=\d)/giu, "");
@@ -195,7 +195,7 @@ export function printedEarlyEnd(pages: { text: string }[], letter: EndLetter): E
   const on = dated.length ? dated : claim ? paid : [], days = new Set(on.map(day));
   if (!ends.length || days.size !== 1 || day(on[0]) == null) return null;
   const said = ends.find((s) => s.includes(on[0]));
-  return { sentence: said ?? ends[0], ...(!said && rowLines.length ? { dayLine: rowLines.find((l) => l.includes(on[0])) ?? rowLines[0] } : {}), on: on[0], day: day(on[0])!, ...(cancelled ? { cancelled: true as const } : {}), ...(insuredNames.length ? { insured: insuredNames } : {}) };
+  return { sentence: said ?? ends[0], ...(!said && rowLines.length ? { dayLine: rowLines.find((l) => l.includes(on[0])) ?? rowLines[0] } : {}), on: on[0], day: day(on[0])!, ...(cancelled ? { cancelled: true as const } : {}), ...(cancelled && insuredNames.length ? { insured: insuredNames } : {}) };
 }
 
 /** The letter's own printed date (a "Date:" row, or a date alone on a line near its top), as a day count, or null. */
