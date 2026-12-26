@@ -1,5 +1,7 @@
 import { FIGURE_END, NO_SCALE_AFTER, PRINTED_FIGURE, groupsInLakhs, printedNumber } from "@/lib/format/printed-number";
 import { WORD_FRACTIONS } from "./word-fractions";
+import { statedCurrencyCode as currencyPrinted } from "./benefit-rows";
+import { CURRENCY_MARKER } from "@/lib/documents/layout";
 import { replacedFigures } from "./amendments";
 import { pointsElsewhere, printsAmount } from "./model-row-shape";
 import { paidMonthly } from "./paid-monthly";
@@ -1110,7 +1112,8 @@ export function validateCatalogFormula(input:{
   // quotes none -- it is paid in the cover's own currency, which is verified
   // against the personal schedule when used. Nothing is defaulted to SGD, and
   // a currency supplied by the reader but absent from the quote is not proof.
-  const quoted=explicitCurrency(input.quote);
+  // "A$400", "HK$5,000", "AED 2,000": a sign or code explicitCurrency does not know is still what the clause writes.
+  const quoted=explicitCurrency(input.quote)??currencyPrinted(input.quote);
   const declared=input.currency?statedCurrency(input.currency):null;
   if(quoted&&declared&&quoted!==declared)return none;
   const currency:string|null=quoted??(input.kind==="sum_insured"&&input.coverageCurrency?statedCurrency(input.coverageCurrency):null);
@@ -1135,7 +1138,8 @@ export function validateCatalogFormula(input:{
   }
   if(!numericTokens(quote).includes(String(value)))return none;
   // The printed figure is read whole and in its own grouping, so "€50.000" proves fifty thousand and never fifty.
-  const money=quote.match(new RegExp(String.raw`\b(?:sgd|usd|myr|php|eur|gbp)\s*(${PRINTED_FIGURE})${FIGURE_END}${NO_SCALE_AFTER}|(?:s\$|us\$|\$|€|£)\s*(${PRINTED_FIGURE})${FIGURE_END}${NO_SCALE_AFTER}`,"iu"));
+  const money=quote.match(new RegExp(String.raw`\b(?:sgd|usd|myr|php|eur|gbp)\s*(${PRINTED_FIGURE})${FIGURE_END}${NO_SCALE_AFTER}|(?:s\$|us\$|\$|€|£)\s*(${PRINTED_FIGURE})${FIGURE_END}${NO_SCALE_AFTER}`,"iu"))
+    ??(quoted?input.quote.match(new RegExp(String.raw`${CURRENCY_MARKER}\s?(${PRINTED_FIGURE})${FIGURE_END}${NO_SCALE_AFTER}`,"u")):null);
   if(!money||printedNumber(money[1]??money[2],null,{lakh:groupsInLakhs(quote)})!==value)return none;
   if(input.kind==="fixed"){
     if(/\bup to\b|maximum|limit|cap|per day|daily|reimburs|expense|actual cost/.test(quote))return none;

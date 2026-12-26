@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { benefitRowsFromText } from "../../lib/documents/layout";
 import { parseBenefitValue } from "../../lib/policies/benefit-rows";
+import { validateCatalogFormula } from "../../lib/policies/benefit-catalog";
 import { statesAPrice } from "../../lib/policies/model-row-shape";
 
 let failed = 0;
@@ -29,6 +30,18 @@ T("C4 a code beside a reference number, a rate or a count is no amount", () => {
 });
 T("C5 a premium in these currencies is refused as one in S$ is", () => {
   for (const c of ["S$", "AED ", "NT$"]) { assert.deepEqual(benefitRowsFromText(`Benefit\tAnnual premium\nDeath\t${c}420.00\nHospital cash\t${c}36.00`), [], c); assert.equal(statesAPrice(`Annual premium ${c}420`), true, c); }
+});
+T("C6 a sentence's amount is read with the currency it prints", () => {
+  const of = (quote: string, currency: string | null, value: number, kind = "fixed", factKey: string | null = null) => { const f = validateCatalogFormula({ kind, value, currency, quote, factKey, offsetDays: null, maximumDays: null, benefitName: "Funeral benefit" }); return [f.formulaKind, f.formulaValue, f.currency]; };
+  for (const [sign, code] of [["S$", "SGD"], ["A$", "AUD"], ["HK$", "HKD"], ["NZ$", "NZD"], ["NT$", "TWD"], ["AED ", "AED"], ["HKD ", "HKD"], ["AUD ", "AUD"], ["ZAR ", "ZAR"], ["\u20a9", "KRW"], ["RM", "MYR"]]) {
+    assert.deepEqual(of(`We will pay a funeral benefit of ${sign}5,000.`, code, 5000), ["fixed", 5000, code], sign);
+    assert.deepEqual(of(`We will reimburse ambulance costs up to ${sign}250 per accident.`, code, 250, "expense_cap", "ambulanceBill"), ["expense_cap", 250, code], sign);
+    assert.equal(of(`We will pay a funeral benefit of ${sign}5,000.`, code, 500)[0], "none", "another figure: " + sign);
+    assert.equal(of(`We will pay a funeral benefit of ${sign}5,000.`, code === "SGD" ? "USD" : "SGD", 5000)[0], "none", "another currency: " + sign);
+  }
+  assert.deepEqual(of("We will pay a funeral benefit of $5,000.", null, 5000), ["fixed", 5000, null], "a bare sign is still no currency");
+  assert.equal(of("We will pay a funeral benefit under form SAR 123456.", "SAR", 123456)[0], "none");
+  assert.equal(of("We will pay a funeral benefit of Rs 5,000.", "INR", 5000)[0], "none", "rupees of several countries");
 });
 console.log(`more currencies: ${failed} failed`);
 if (failed) process.exit(1);
