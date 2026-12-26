@@ -129,7 +129,7 @@ export const NO_ROWS_YET = "Amounts are not shown yet: your documents have not b
 
 const SIGN: Record<string, string> = { SGD: "S$", USD: "US$", MYR: "RM", HKD: "HK$" };
 const money = (n: number, currency: string | null) => `${currency ? SIGN[currency] ?? currency + " " : "$"}${n.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
-const baseName = (s: string) => s.replace(/\s*\([^)]*\)\s*$/, "").trim();
+export const baseName = (s: string) => s.replace(/\s*\([^)]*\)\s*$/, "").trim();
 
 /** Every person's rows, numbered, with the library index of the document each row (and its base) is printed in. A row
  * whose document is not in the library (removed since) is left out. After the benefit rows come each person's own cover
@@ -2668,7 +2668,7 @@ export function noteLeftOutAmounts<T extends { id: string; kind: string; text: s
 
 /** A row's kind of cover: its benefit's own name first ("Coverage against 10 early critical illnesses"), else its cover's
  * and product's ("Early Crisis Cover Provider" under a critical illness plan). "other" when neither says. */
-function rowKind(r: ChatRow): string {
+export function rowKind(r: ChatRow): string {
   const own = kindOfName(r.benefit).id;
   return own !== "other" ? own : coverSheet(r.product ?? "", r.cover ?? "").card;
 }
@@ -2862,7 +2862,7 @@ function ownWords(r: Pick<ChatRow, "cover" | "product" | "plan">): string[] {
 const GENERIC_COVER_WORDS = new Set(("critical illness illnesses care cover coverage plan plus benefit benefits life health insurance protection sum assured insured "
   + "basic rider group term accident accidental hospital medical early major the of and for with").split(" "));
 /** A cover's whole name, as words on word boundaries, in the answer's words; a name of generic words only never counts. */
-function namedIn(name: string, text: string, anyWords = false): boolean {
+export function namedIn(name: string, text: string, anyWords = false): boolean {
   const words = name.toLowerCase().split(/[^\p{L}\d]+/u).filter(Boolean);
   if (!words.length || (!anyWords && words.every((w) => GENERIC_COVER_WORDS.has(w)))) return false;
   return new RegExp(`(?<![\\p{L}\\d])${words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("[^\\p{L}\\d]+")}(?![\\p{L}\\d])`, "u").test(text);
@@ -2990,7 +2990,7 @@ function sumOnly(r: ChatRow): boolean {
 }
 /** A sum insured row (sumOnly) whose cover, product and plan name no kind of event: it says what the plan is
  * written for, never what it pays on. A cover named for its event ("Life", "Critical illness") is not one. */
-function bareSum(r: ChatRow): boolean {
+export function bareSum(r: ChatRow): boolean {
   if (r.premium || !sumOnly(r)) return false;
   // The section and qualifier count too: a "Sum Assured" row under the section "Death Benefit" is named for death (Critic #758).
   const kind = kindOfName([r.cover, r.product ?? "", r.plan ?? "", r.section ?? "", r.qualifier ?? ""].join(" ")).id;

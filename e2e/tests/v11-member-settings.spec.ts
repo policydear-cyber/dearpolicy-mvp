@@ -48,6 +48,13 @@ test("An invited member is told what their own empty household is, and that nobo
     const refused = await owner.evaluate(async ([url, how]) => (await fetch(url, { method: how, headers: { "content-type": "application/json" }, body: JSON.stringify({ role: "owner", name: "Renamed", confirmName: "The Rivera home", filename: "schedule.pdf", mimeType: "application/pdf", byteSize: 900 }) })).json(), [path + other, method]);
     expect(refused.reasonCode, `${method} ${path}`).toBe("ANOTHER_HOUSEHOLD_OPEN");
   }
+  // A question, and "Delete all chats": the Ask page names its household in the body.
+  const elsewhere = "00000000-0000-4000-8000-000000000001";
+  for (const [method, path, body] of [["POST", "/api/chat", { question: "What is my hospital cover?", familyMemberId: null, scope: "family", household: elsewhere }], ["DELETE", "/api/chat/history", { scope: "all", household: elsewhere }]] as const) {
+    const refused = await owner.evaluate(async ([url, how, sent]) => { const r = await fetch(url, { method: how, headers: { "content-type": "application/json" }, body: sent }); return { status: r.status, text: await r.text() }; }, [path, method, JSON.stringify(body)]);
+    expect(refused.status, `${method} ${path}: ${refused.text}`).toBe(409);
+    expect(refused.text.toLowerCase(), `${method} ${path}`).toContain("another_household_open");
+  }
   const mine = (await (await owner.request.get("/api/household")).json());
   expect(mine.activeHouseholdName).toBe("The Rivera home");
 

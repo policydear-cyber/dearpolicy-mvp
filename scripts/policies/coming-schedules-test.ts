@@ -68,6 +68,10 @@ async function main() {
     assert.deepEqual(await h.current(), [now]);
     const l = await h.lists();
     assert.deepEqual(l, { policies: [now], earlier: [], coming: [[next, day(21)]] });
+    // Ask is told of it behind the schedule in force, and of nothing behind another document or in another household.
+    const { schedulesWaitingOf } = await import("@/lib/simple-chat/coming-schedule-note");
+    assert.deepEqual(await schedulesWaitingOf(ids[i], [now]), [{ current: now, from: day(21) }]);
+    assert.deepEqual([await schedulesWaitingOf(ids[i], [next]), await schedulesWaitingOf(ids[i + 2], [now])], [[], []]);
     const d = await h.death(); assert.equal(d?.status, "covered"); assert.equal(d?.amount, 200000);
     assert.deepEqual(await bringInComing(ids[i], settleStoredSchedule), []);
     assert.deepEqual(await bringInComing(ids[i], settleStoredSchedule, day(20)), []);
