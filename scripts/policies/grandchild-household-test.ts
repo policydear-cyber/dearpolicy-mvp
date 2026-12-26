@@ -5,6 +5,8 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
+import { documentTableKinds } from "@/components/cover-kinds";
+import { termsLetterOf } from "@/lib/policies/terms-letter";
 import { paidNowOf } from "@/lib/policies/being-paid";
 import { letterAnswersAsk, letterAsksOf } from "@/lib/policies/letter-asks";
 import { dayOf } from "@/lib/policies/policy-dates";
@@ -35,6 +37,22 @@ async function main() {
   await test("and never an offer, a condition, a daily rate, a change or money that has stopped", () => {
     for (const l of [["We pay you S$900.00 a month if you cannot work."], ["We are paying you S$50.00 a day."], ["We will pay you S$900.00 a month."], ["We are paying you up to S$900.00 a month."], [PAY, "The payments stop on 9 September 2025."], [PAY, "Your payments have stopped."], [PAY, "The payments change to S$950.00 from 1 March 2027."], [PAY, "We overpaid you in May."],
       [PAY, "We are paying Lio Marsh S$950.00 a month from 1 March 2027."], [PAY, STOP, "The payments stop on 9 September 2035."], ["You are paying us S$90.00 a month."], ["We are paying more attention to 900 customers a month."]]) assert.equal(paidNowOf(page(...l), TODAY), null, l.join(" / "));
+  });
+
+  // A couple with a dog and a yearly travel plan (TE2 round 210).
+  await test("something to do by a day to keep the cover", () => {
+    for (const x of ["You need to take Biscuit for a yearly check by 28 February 2027 to keep the cover.", "To keep your cover, you must fit a new door lock by 28 February 2027.", "Please have the car inspected by 28 February 2027, or your policy may end."]) assert.deepEqual(said(x), [x], x);
+    for (const x of ["You need to take Biscuit for a yearly check to keep the cover.", "You must pay by 28 February 2027 to keep your cover.", "Please buy a rider by 28 February 2027 to keep your cover.", "You need to take Biscuit for a check by 28 February 2025 to keep the cover."]) assert.deepEqual(said(x), [], x);
+  });
+  await test("a share of each bill to pay from a day is quoted with its letter", () => {
+    const SHARE = "From 1 June 2027 you will pay 20% of every vet bill.";
+    assert.deepEqual(termsLetterOf(page("Biscuit turns 6 next year.", SHARE)), { words: ["Biscuit turns 6 next year.", SHARE], from: dayOf("2027-06-01") });
+    assert.ok(termsLetterOf(page("You will have to pay the first S$200 of each claim from 1 June 2027.")));
+    for (const x of ["From 1 June 2027 you will pay 20% of every premium.", "You pay 20% of every vet bill.", "From 1 June 2027 we will pay 20% of every vet bill.", "If you agree, from 1 June 2027 you will pay 20% of every vet bill."]) assert.equal(termsLetterOf(page(x)), null, x);
+  });
+  await test("Documents names a pet plan's cover", () => {
+    const doc = (product: string, benefit: string) => documentTableKinds([{ rows: [{ benefit, pays: "up_to", product, cover: product, source: { documentId: "d" } }], covers: [] }] as never).d;
+    assert.deepEqual(doc("Paw Care Plan", "Vet fees"), ["Pet"]); assert.deepEqual(doc("Example Tail Cover", "Vet fees"), ["Pet"]); assert.deepEqual(doc("Example Plan", "Some benefit"), ["Other"]);
   });
 
   if (process.env.DEARPOLICY_DISPOSABLE_DB === "1" && process.env.DATABASE_URL) {

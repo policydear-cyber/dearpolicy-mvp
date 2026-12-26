@@ -74,6 +74,13 @@ const OR_LOSE = new RegExp(String.raw`,?\s+(?:or(?:\s+else)?|otherwise),?\s+${LO
  * send us ... by 15/01/2027.": the same request, turned round. `ask` is what must come, with its day. */
 const NOT_SENT = String.raw`(?:if\s+(?:we\s+(?:do\s+not|don['\u2019]t|have\s+not)\s+receive[d]?|you\s+(?:do\s+not|don['\u2019]t|have\s+not)\s+(?:send|submit|provide|return|sent|submitted|provided|returned))|unless\s+(?:we\s+(?:have\s+)?receive[d]?|you\s+(?:have\s+)?(?:send|submit|provide|return|sent|submitted|provided|returned)))`;
 const LOST_IF = [new RegExp(String.raw`^${NOT_SENT}\s+(?<ask>[^,;:]{3,140}),\s+(?:then\s+)?${LOSS}[.!]?$`, "i"), new RegExp(String.raw`^${LOSS}\s+${NOT_SENT}\s+(?<ask>[^,;:]{3,140}?)[.!]?$`, "i")];
+/** Something to do by a day or the cover is lost: "You need to take Biscuit for a yearly check by 28 February 2027 to keep the
+ * cover." (TE2 round 210 #2). The sentence itself says the cover hangs on it. A premium to pay is Home's payment line. */
+const THE_COVER = String.raw`(?:your|the|this)\s+(?:[\p{L}-]+\s+){0,2}?(?:policy|plan|cover(?:age)?|insurance)`;
+const TO_KEEP_COVER = String.raw`(?:to|so\s+that\s+you|if\s+you\s+want\s+to)\s+(?:keep|continue)\s+${THE_COVER}(?:\s+(?:going|in\s+force|valid|active|running|in\s+place))?`;
+const MUST_DO = String.raw`(?:please|you\s+(?:must|need\s+to|should|(?:will\s+)?have\s+to))\s+(?!not\b)[^.;:]{3,140}?`;
+const KEEP_COVER = [String.raw`${MUST_DO}\s+${BY_DAY},?\s+${TO_KEEP_COVER}`, String.raw`${TO_KEEP_COVER},?\s+${MUST_DO}\s+${BY_DAY}`, String.raw`${MUST_DO}\s+${BY_DAY},?\s+(?:or(?:\s+else)?|otherwise),?\s+${THE_COVER}\s+(?:will|may|could)\s+(?:stop|end|cease|lapse|be\s+(?:stopped|ended|suspended|cancell?ed|terminated))`].map((s) => new RegExp(`^${s}[.!]?$`, "iu"));
+const NOT_A_DUTY = /\b(?:pay\w*|premiums?|renew\w*|giro|amount|buy|upgrade|add|offer|voucher|example|sample|specimen|riders?|survey)\b/iu;
 /** The same said in the sentence after: "If we do not receive it, Poppy Hale's cover will end on 28 February 2027." (TE2 round 209
  * #2). Quoted with the request, whole or not at all, and never a request of its own. */
 const SOMEONES = String.raw`(?:your|the|this|his|her|their|(?:[\p{L}'\u2019-]+\s+){0,3}[\p{L}-]+['\u2019]s?)`;
@@ -299,6 +306,8 @@ export function letterAsksOf(pages: { page: number; text: string }[], today: num
     if (own) { const byText = own[1] ?? own[2], day = dayOf(byText); if (day != null && day >= today) out.set(said.toLowerCase(), { sentence: said, day, byText, notice: true }); continue; }
     const tell = NOT_TOLD.test(said) || said.length > 220 ? null : TELL_US.map((re) => re.exec(said)).find(Boolean);
     if (tell) { const day = dayOf(tell[1]); if (day != null && day >= today) out.set(said.toLowerCase(), { sentence: said, day, byText: tell[1], notice: true }); continue; }
+    const duty = NOT_A_DUTY.test(said) || PAPER.test(said) || said.length > 220 ? null : KEEP_COVER.map((re) => re.exec(said)).find(Boolean);
+    if (duty) { const day = dayOf(duty[1]); if (day != null && day >= today && [...said.matchAll(BY)].length === 1) out.set(said.toLowerCase(), { sentence: said, day, byText: duty[1], notice: true }); continue; }
     const review = reviewRight(all, i);
     if (review) {
       if (review.two) quoted = i + 1;

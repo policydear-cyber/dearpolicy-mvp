@@ -21,6 +21,7 @@ const HOME_NAME = /\b(?:home|homes|house|household(?:er)?s?|contents|buildings?|
 // Motor cover names that carry no vehicle word ("Third Party, Fire and Theft", "Own Damage"): with "fire" also a home
 // word, such a policy reads as both and keeps the group's name (TE2 on PR 1027).
 const VEHICLE_NAME = /\b(?:motor|motorcycles?|motorbikes?|vehicles?|cars?|auto(?:mobile)?s?|third[\s-]+party|own\s+damage|fire\s+(?:and|&)\s+theft|windscreen|no[\s-]+claims?\s+discount|ncd)\b/i;
+const PET_NAME = /\b(?:pets?|dogs?|cats?|paws?|vet(?:erinary)?)\b/i;
 /** The label of the kind a cover takes when nothing places it. Never shown on its own as "Found Other" (Documents page). */
 export const OTHER_LABEL = COVER_KINDS[COVER_KINDS.length - 1].label;
 /** What a person's or a document's cover summary may name: never "Other", which says nothing to the reader. Only the named
@@ -181,9 +182,11 @@ export function documentTableKinds(people: { rows?: DocRow[]; covers?: DocCover[
     // "Other" says nothing to the person reading the card: beside a kind that is named it is left out, and alone the page
     // says in words that the kind of cover is not clear yet (foundSentence).
     const named = kinds.filter((k) => k !== OTHER_LABEL).map((k) => k === PROPERTY_LABEL ? propertyLabel(id) : k);
-    if (kinds.length) out[id] = named.length ? named : [OTHER_LABEL];
+    if (kinds.length) out[id] = named.length ? named : [isPet(id) ? "Pet" : OTHER_LABEL];
   }
   return out;
+  /** "Found its cover" told nobody anything of a pet plan (TE2 round 210 #5): its own name says it is one. */
+  function isPet(id: string) { return [...(covers.get(id) ?? []), ...(rows.get(id) ?? [])].some((c) => PET_NAME.test(`${c.product} ${c.cover}`)) || [...(rows.get(id) ?? [])].some((r) => /\bvet(?:erinary)?\b/i.test(r.benefit)); }
   /** A document's "Home and vehicle" names only the one its own covers and lines are ("Home" for a home contents
    * policy: TE2 round 48 #6); both, or neither, keeps the group's name. */
   function propertyLabel(id: string) {
