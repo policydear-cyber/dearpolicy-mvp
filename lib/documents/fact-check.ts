@@ -11,7 +11,7 @@
  */
 import { printedForAnother } from "@/lib/documents/whose-amount";
 import { moneyShapedFigure } from "@/lib/documents/image-currency";
-import { letteredSignCurrency } from "@/lib/format/currency";
+import { anyMoneyFigures, letteredSignCurrency } from "@/lib/format/currency";
 import { HOUSEHOLD_CURRENCY_NOTE, type HouseholdPageCurrency } from "@/lib/documents/household-currency";
 import { OWN_FIGURE_CHECKS, amountOnlyInContext, figureContextWords, namePrinted as nameWordsOnLine, personOnlyInExample, specimenHeading, specimenPage } from "@/lib/documents/own-figure";
 import type { PolicyExtraction } from "@/lib/ai/extract-policy";
@@ -1437,9 +1437,11 @@ const CHARGED_BACK = /\bcharge(?:d\s+|-|\s)?back\b/i;
 /** This payment itself was cancelled or given back: "Your payment of S$88 was cancelled", "We have refunded your premium of S$88". Never a
  * part of it ("S$88 paid, of which S$20 was refunded"), a policy or a rider that was cancelled, or money that can be given back. */
 const GIVEN = String.raw`(?:cancell?ed|refunded|voided|reversed|recalled|returned|credited\s+back)`;
-const GIVEN_BACK = new RegExp(String.raw`\b(?:payments?|premiums?|contributions?|deductions?|transactions?)\b(?:(?!\b(?:polic(?:y|ies)|plans?|cover(?:age)?|riders?|and|but|which|that|who)\b)[^.,;\n]|[.,](?=\d)){0,70}?(?:(?:\s|\()${GIVEN}\b)(?!\s+(?:polic|plan|cover|rider))|\bwe(?:\s+have|['\u2019]ve)?\s+${GIVEN}\s+(?:(?:your|the|this)\s+)?(?:[\p{L}-]+\s+){0,2}?(?:payment|premium|contribution|deduction)\b`, "iu");
-const CAN_BE = /\b(?:can|cannot|will|shall|to)\s+(?:not\s+)?be\b|\bnot\s+(?:been\s+)?(?:cancell?ed|refunded|voided|reversed|recalled|returned)\b/i;
-const givenBack = (s: string, amount: number) => { const m = GIVEN_BACK.exec(s); return !!m && moneyPrinted(m[0] + (/^we\b/i.test(m[0]) ? s.slice(m.index + m[0].length) : ""), amount) && (m[0].match(/\d[\d,]*\.\d{2}\b/g) ?? []).length < 2 && !CAN_BE.test(s); };
+const GIVEN_BACK = new RegExp(String.raw`\b(?:payments?|premiums?|contributions?|deductions?|transactions?)\b(?:(?!\b(?:polic(?:y|ies)|plans?|cover(?:age)?|riders?|arrangement|mandate|instructions?|authori[sz]ation|standing\s+order|and|but|which|that|who)\b)[^.,;\n]|[.,](?=\d)){0,70}?(?:(?:\s|\()${GIVEN}\b)(?!\s+(?:polic|plan|cover|rider))|\bwe(?:\s+(?:have|are)|['\u2019](?:ve|re))?\s+(?:${GIVEN}|refunding|returning|credited(?=(?:[^.;\n]|\.(?=\d)){0,90}\sback\b)|crediting(?=(?:[^.;\n]|\.(?=\d)){0,90}\sback\b))\s+(?:(?:your|the|this)\s+)?(?:[\p{L}-]+\s+){0,2}?(?:payment|premium|contribution|deduction)\b|^\W*(?:[\p{L}-]+\s+)?(?:premium|payment)\s+refund\b[^\p{L}\n]{0,6}(?:of\s+)?[^\d\n]{0,5}\d[\d,]*(?:\.\d+)?`, "iu");
+/** "We received your premium of S$88 and refunded it on 5 March." */
+const THEN_GIVEN = /^[^\p{L}]*(?:(?:on|by)\s+[^,;]{3,30}?)?,?\s*\b(?:and|but|then)\s+(?:(?:we|have|has|later|then|since)\s+){0,3}(?:refunded|returned|reversed|cancell?ed)\s+(?:it|this|(?:it\s+)?in\s+full)\b/iu;
+const CAN_BE = /\b(?:can|cannot|will|shall|to|may|might|could|would)\s+(?:not\s+)?be\b|\bnot\s+(?:been\s+)?(?:cancell?ed|refunded|voided|reversed|recalled|returned)\b/i;
+const givenBack = (s: string, amount: number) => { if (/\b(?:it|this|full)\b/i.test(s) && anyMoneyFigures(s).some((f) => f.value === amount && THEN_GIVEN.test(s.slice(f.index + f.length)))) return true; const m = GIVEN_BACK.exec(s); return !!m && moneyPrinted(m[0] + (/^we\b/i.test(m[0]) ? s.slice(m.index + m[0].length) : ""), amount) && (m[0].match(/\d[\d,]*\.\d{2}\b/g) ?? []).length < 2 && !CAN_BE.test(s); };
 /** The payment's own status, printed under it. A bare "Status" may be the policy's or the application's, so only a failure counts there. */
 const STATUS_NOT_PAID = /^\W*(?:(?:payment|transaction|deduction|giro|collection)\s+(?:status|result|outcome)\W*(?:failed|unsuccessful|not\s+(?:successful|paid|received|completed?)|declined|rejected|cancell?ed|pending|processing|in\s+progress|on\s+hold|unpaid|outstanding|overdue)|(?:status|result)\W*(?:failed|unsuccessful|not\s+successful)|(?:payment|transaction|deduction|collection)\s+(?:failed|unsuccessful|declined|rejected|not\s+(?:successful|received))(?=\W*$)|(?:reason\W*)?insufficient\s+funds)\b/i;
 /** Whether the paper says beside the amount that this payment failed or is still to come. A sentence that also says it was paid in the
