@@ -553,8 +553,11 @@ const MEMBER_NUMBER_PRINTED = /\b(?:membership|member)\s+(?:no\.?|number)[ \t]*[
 const NUMBER_SHORT_LABEL = /\b(?:policy|certificate|member(?:ship)?)\s*(?:#|(?:ref(?:erence)?|id)\b\.?)(?:\s+(?:no\.?|number))?[ \t]*[:#.]?[ \t]*(?!(?:19|20)\d{2}(?![\w/-]))(?!\d{1,2}[/-]\d{1,2}[/-]\d)(?=[A-Z0-9/-]*\d)[A-Z0-9][A-Z0-9/-]{3,}/i;
 /** "Policy: CM26-PC-0033", "Your policy: 8823-1190-7", "Policy schedule no. 0091-22", "Schedule number: ...", "Agreement number: ...":
  * the label and its number alone in the line or the column, at least three digits together, never a year or a date. It keeps a
- * personal kind only, like the labels above. */
-const NUMBER_ALONE = /(?:^|\n|\t|[ ]{2})[ ]?(?:(?:your|our)[ ])?(?:policy(?:\/certificate)?[ ]?[:\t]|(?:policy[ ])?(?:schedule|agreement|document)[ ](?:no\b\.?|number\b|#)[ ]?:?)[ \t]?(?!(?:19|20)\d{2}(?![\w/-]))(?!\d{1,2}[/-]\d{1,2}[/-]\d)(?=[A-Z0-9/-]*\d{3})[A-Z0-9][A-Z0-9/-]{3,}[ ]?(?=\n|\t|[ ]{2}|$)/i;
+ * personal kind only, like the labels above. Never a "Document no.": a wording and a hospital's bill print their own so. An
+ * "Agreement number" is also a loan's, a hired car's or a phone's: it counts only on a paper that speaks of insurance (AGREEMENT_OF_COVER). */
+const NUMBER_ALONE = /(?:^|\n|\t|[ ]{2})[ ]?(?:(?:your|our)[ ])?(?:policy(?:\/certificate)?[ ]?[:\t]|(?:policy[ ])?(?:schedule|agreement)[ ](?:no\b\.?|number\b|#)[ ]?:?)[ \t]?(?!(?:19|20)\d{2}(?![\w/-]))(?!\d{1,2}[/-]\d{1,2}[/-]\d)(?=[A-Z0-9/-]*\d{3})[A-Z0-9][A-Z0-9/-]{3,}[ ]?(?=\n|\t|[ ]{2}|$)/i;
+const AGREEMENT_NUMBER = /(?:^|\n|\t|[ ]{2})[ ]?(?:(?:your|our)[ ])?agreement[ ](?:no\b|number\b|#)/i, AGREEMENT_OF_COVER = /\b(?:insurance|assurance|takaful|policy)\b/i, OTHER_AGREEMENT = /\b(?:loan|tenan\w*|leas(?:e|ing)|hire|hired|rental|rent|subscription|broadband|devices?)\b/i;
+const numberedAlone = (text: string) => NUMBER_ALONE.test(text) && (!AGREEMENT_NUMBER.test(text) || (AGREEMENT_OF_COVER.test(text) && !OTHER_AGREEMENT.test(text)));
 const SCHEME_NUMBER_PRINTED = /\b(?:scheme|plan|contract|card|confirmation|cover\s+note)\s*(?:\bno\b\.?|\bnumber\b|#)[ \t]*[:#.]?[ \t]*(?=[A-Z0-9/-]*\d)[A-Z0-9]/i;
 /** The person labels of other languages' schedules and certificates, as a label: at the start of a line or a column, then a
  * colon or a capitalised name ("Titular Rafael Oliveira: R$ 500.000,00 hospital", "Segurado: Juliana Souza", "Asegurado:
@@ -897,7 +900,7 @@ export function plausibleRole(role: PolicyExtraction["documentRole"], rawText: s
   const particulars = personalWords(fullText) && numbered;
   // A group certificate may print only its scheme or plan number beside the member (TE2 round 58 #1, "Scheme no."): enough
   // to keep a personal kind, with the same particulars still needed.
-  const coverNumbered = numbered || NUMBER_SHORT_LABEL.test(fullText) || NUMBER_ALONE.test(fullText) || SCHEME_NUMBER_PRINTED.test(fullText);
+  const coverNumbered = numbered || NUMBER_SHORT_LABEL.test(fullText) || numberedAlone(fullText) || SCHEME_NUMBER_PRINTED.test(fullText);
   const coverParticulars = personalWords(fullText) && coverNumbered;
   if (PERSONAL_ROLES.has(role) && !coverParticulars && !(coverNumbered && (labelledInsured(fullText, insuredNames) || takafulNamed(fullText, insuredNames, false)))) return null;
   // Generic wording never prints one person's particulars and policy number.
