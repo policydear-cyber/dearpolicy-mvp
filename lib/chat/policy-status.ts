@@ -214,17 +214,20 @@ export function printedStatus(pages: Page[], expiryIso: string | null, today: st
   }
   return st;
 }
+// Asked of every line of every page, so built once.
+const LAPSED_ON = new RegExp("\\b(?:policy|cover|plan)?\\s*(?:has\\s+)?lapsed\\s+on\\s+" + DATE, "i");
+const LAPSED_ON_ANY = new RegExp("\\b(?:policy|cover|plan)?\\s*(?:has\\s+)?lapsed\\s+on\\s+" + ANY_DATE, "i");
 function printedStatusRaw(pages: Page[], expiryIso: string | null, today: string): PrintedStatus {
   const all = lines(pages);
   // A lapse the document states.
   for (const x of all) {
-    const m = x.l.match(new RegExp("\\b(?:policy|cover|plan)?\\s*(?:has\\s+)?lapsed\\s+on\\s+" + DATE, "i"));
+    const m = x.l.match(LAPSED_ON);
     if (m && !partLapse(all, x)) return { state: "lapsed", date: isoOf(m[1], m[2], m[3]), printed: m[1] + " " + m[2] + " " + m[3], page: x.page, line: sentenceAt(pages, x.page, /lapsed\s+on/i) ?? x.l };
   }
   // "Lapsed on 15/10/2026": the same sentence with a date printed in figures (day first).
   for (const x of all) {
     if (HYPOTHETICAL.test(x.l) || /^\s*(?:if|when|should|unless)\b/i.test(x.l)) continue;
-    const m = x.l.match(new RegExp("\\b(?:policy|cover|plan)?\\s*(?:has\\s+)?lapsed\\s+on\\s+" + ANY_DATE, "i"));
+    const m = x.l.match(LAPSED_ON_ANY);
     const iso = m ? isoOfAny(m, 1) : null;
     if (m && iso && !partLapse(all, x)) return { state: "lapsed", date: iso, printed: m[0].slice(m[0].search(new RegExp(ANY_DATE, "i"))), page: x.page, line: sentenceAt(pages, x.page, /lapsed\s+on/i) ?? x.l };
   }
