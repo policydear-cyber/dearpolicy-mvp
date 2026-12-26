@@ -14,15 +14,20 @@ import { PRINTED_DATE } from "@/lib/documents/letter-date";
 import { dayText } from "@/lib/policies/policy-dates";
 
 const DAY = PRINTED_DATE.replace(/^\(/, "(?:"), MONEY = String.raw`(?:\p{Sc}|[A-Z]{1,3}\p{Sc}|[A-Z]{3}\s?|RM\s?|Rp\.?\s?)(?<sum>\d[\d,]*(?:\.\d{1,2})?)`;
-const ON_IT = String.raw`(?:\s+(?:on|against|under|from)\s+(?:this|your|the)\s+(?:policy|plan))?`, AS_AT = String.raw`(?:,?\s+as\s+(?:at|of|on)\s+${DAY})?`;
+const ON_IT = String.raw`(?:\s+(?:on|against|under|from)\s+(?:this|your|the)\s+(?:policy|plan))?`, AS_AT = String.raw`(?:,?\s+(?:as\s+(?:at|of|on)|on)\s+${DAY})?`;
 const OWES = [
   String.raw`(?:you\s+have|there\s+is|you\s+owe)\s+(?:a|an)\s+(?:outstanding\s+)?policy\s+loan\s+(?:balance\s+)?of\s+${MONEY}(?:\s+outstanding)?${ON_IT}${AS_AT}`,
   String.raw`(?:you\s+have|there\s+is|you\s+owe)\s+a\s+loan\s+of\s+${MONEY}\s+(?:on|against|under|from)\s+(?:this|your|the)\s+(?:policy|plan)${AS_AT}`,
   String.raw`(?:your|the)\s+(?:outstanding\s+)?policy\s+loan(?:\s+(?:balance|outstanding|amount))?\s+(?:is|stands\s+at)\s+${MONEY}${AS_AT}`,
-  String.raw`(?:outstanding\s+)?policy\s+loan(?:\s+(?:balance|outstanding|owed))?(?:\s*\(?as\s+(?:at|of|on)\s+${DAY}\)?)?\s*:\s*${MONEY}${AS_AT}`,
+  String.raw`(?:outstanding\s+)?(?:policy\s+loan(?:\s+(?:balance|outstanding|owed))?|loan\s+(?:balance|outstanding|owed))(?:\s*\(?(?:as\s+(?:at|of|on)|on)\s+${DAY}\)?)?\s*:\s*${MONEY}${AS_AT}`,
+  // "You owe S$6,250.00 on your policy loan.", "The amount owed on your policy loan is S$6,250.00 as at …" (TE2 round 197).
+  String.raw`you\s+(?:now\s+|still\s+)?owe\s+${MONEY}\s+on\s+(?:this|your|the)\s+policy\s+loan${AS_AT}`,
+  String.raw`(?:the\s+)?(?:total\s+)?(?:amount|balance)\s+(?:owed|owing|outstanding|due)?\s*(?:on|of)\s+(?:this|your|the)\s+policy\s+loan\s+(?:is|was)\s+${MONEY}${AS_AT}`,
 ].map((s) => new RegExp(`^${s}[.]?$`, "iu"));
+const ON_POLICY = /\bpolicy\s+loan\b|\bloan\b.*\b(?:policy|plan)\b/iu;
+const OTHER_LOAN = /\b(?:home|mortgage|housing|hdb|property|car|vehicle|motor|study|student|education|bank|business|personal|renovation)\s+loans?\b|\bmortgage\b/iu;
 /** Paid back, wrong, or only an offer. */
-const NOT_OWED = /\b(?:(?:has|have|had)\s+(?:now\s+)?been\s+(?:fully\s+)?(?:repaid|settled|cleared|paid)|(?:fully|now)\s+(?:repaid|settled|paid)|(?:was|is|were)\s+(?:now\s+)?(?:fully\s+)?(?:repaid|closed|settled|cleared|written\s+off)|written\s+off|(?:is|are|if|once|when)\b[^.]*\bapproved|no\s+(?:policy\s+)?loan|no\s+longer|nothing\s+(?:is\s+)?ow(?:ed|ing)|in\s+error|by\s+mistake|disregard|quotation|illustrat\w*|for\s+example|not\s+(?:yet\s+)?(?:been\s+)?(?:approved|paid\s+out))\b|\b(?:may|can|could)\s+(?:borrow|take|apply)\b/iu;
+const NOT_OWED = /\b(?:now\s+(?:zero|nil)|(?:has|have|had)\s+(?:now\s+)?been\s+(?:fully\s+)?(?:repaid|settled|cleared|paid)|(?:fully|now)\s+(?:repaid|settled|paid)|(?:was|is|were)\s+(?:now\s+)?(?:fully\s+)?(?:repaid|closed|settled|cleared|written\s+off)|written\s+off|(?:is|are|if|once|when)\b[^.]*\bapproved|no\s+(?:policy\s+)?loan|no\s+longer|nothing\s+(?:is\s+)?ow(?:ed|ing)|in\s+error|by\s+mistake|disregard|quotation|illustrat\w*|for\s+example|not\s+(?:yet\s+)?(?:been\s+)?(?:approved|paid\s+out))\b|\b(?:may|can|could)\s+(?:borrow|take|apply)\b/iu;
 
 /** The letter that says what is owed, whole, or null. Two different loans say nothing. Pure. */
 export function policyLoanOf(pages: { text: string }[]): string[] | null {
@@ -30,6 +35,9 @@ export function policyLoanOf(pages: { text: string }[]): string[] | null {
   if (said.some((s) => NOT_OWED.test(s))) return null;
   const owes = said.flatMap((s) => { const sum = OWES.map((re) => re.exec(s)?.groups?.sum).find(Boolean); return sum && Number(sum.replace(/,/g, "")) > 0 ? [{ s, sum: Number(sum.replace(/,/g, "")) }] : []; });
   if (new Set(owes.map((o) => o.sum)).size !== 1) return null;
+  // "Loan balance on 1 December 2026: S$300,000.00" names no policy: read only in a letter that speaks of a loan on the policy, and
+  // never beside a home or car loan. A sentence that says "policy loan" stands by itself (Critic on #1602).
+  if (!owes.some((o) => ON_POLICY.test(o.s)) && (said.some((s) => OTHER_LOAN.test(s)) || !said.some((s) => ON_POLICY.test(s)))) return null;
   // The whole letter is quoted, so no term of the loan is dropped ("If you do not pay, your cover will end on 31/12/2026.").
   const body = letterBody(pages);
   return body?.includes(owes[0].s) ? body : null;

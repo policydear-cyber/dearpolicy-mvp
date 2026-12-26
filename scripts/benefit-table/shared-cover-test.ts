@@ -84,6 +84,10 @@ test("every row names the one person it is for: no doubt added; a row naming no 
   const both = [daniel, maya];
   assert.equal(sharedCoverText(both, daniel, daniel.covers[0], [q("Room and board", "for employee Daniel Tan"), q("Surgical", "for employee Daniel Tan")]), null);
   // A row printed for someone else under this card is the case the note exists for (Critic #955 MED 1).
+  // Its own printed line opens with this person's name (TE2 round 197).
+  const led = (excerpt: string) => ({ ...q("Room and board", null), source: { excerpt } }) as never;
+  assert.equal(sharedCoverText(both, daniel, daniel.covers[0], [led("Daniel Tan - room and board: up to S$300 a day")]), null);
+  assert.match(sharedCoverText(both, daniel, daniel.covers[0], [led("Maya Tan - room and board: up to S$300 a day")]) ?? "", /Maya Tan is also on this policy/);
   assert.match(sharedCoverText(both, daniel, daniel.covers[0], [q("Death", "for dependant child Maya Tan")]) ?? "", /Maya Tan is also on this policy/);
   assert.match(sharedCoverText(both, daniel, daniel.covers[0], [q("Room and board", "for employee Daniel Tan"), q("Room and board", "for dependant child Maya Tan")]) ?? "", /Maya Tan is also on this policy/);
   assert.equal(sharedCoverText(both, maya, maya.covers[0], [q("Room and board", "for dependant child Maya Tan")]), null);

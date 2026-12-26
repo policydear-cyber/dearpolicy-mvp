@@ -1,4 +1,5 @@
 import { headingIsLife } from "@/lib/benefit-table/life-heading";
+import { lineNames } from "@/lib/policies/line-person";
 
 /** A row's formulas that print a figure of the row's own (never worked out on each person's own sum insured). */
 const OWN_FIGURE = new Set(["fixed", "expense_cap", "daily"]);
@@ -42,7 +43,8 @@ export function printedAmounts(quote: string | null): number[] {
 
 /** Whose a Benefits row is, when its document is the own document of two or more people (a joint schedule, a shared
  * certificate): DC, 10 Nov, the rule the benefit table follows (lib/benefit-table/assemble.ts whoseRows).
- *   1. a column heading (tier) that is one of them's life: that person;
+ *   1. a column heading (tier) that is one of them's life, or the row's own printed line opening with one of their names: that
+ *      person;
  *   2. a row worked out on each person's own sum (sum_insured, limit_percentage): everyone's, unless its quote prints a figure
  *      right after "Sum Assured", "Sum Insured" or the like that is one of them's own sum ("100% of Sum Insured (S$300,000)"):
  *      that person. Any other figure it prints (a cap, a limit, an aggregate) leaves it everyone's;
@@ -60,6 +62,9 @@ export function sharedRowOwners(row: { policyId: string; tier: string | null; fo
   if (people.length < 2) return null;
   const named = people.filter(([, name]) => headingIsLife(row.tier, [name]));
   if (named.length === 1) return new Set([named[0][0]]);
+  // Two people of one name: which of them is not told.
+  const line = named.length ? null : lineNames(row.quote, people.map(([, name]) => name)), theirs = line ? people.filter(([, name]) => name.normalize("NFKC").trim() === line) : [];
+  if (theirs.length === 1) return new Set([theirs[0][0]]);
   const covers = own.flatMap((c) => c.coverages.filter((v) => v.policyId === row.policyId).map((v) => ({ ...v, ownerId: c.ownerId })));
   const currencies = new Set(covers.map((v) => v.currency).filter(Boolean));
   const ownFigure = OWN_FIGURE.has(row.formulaKind) && row.formulaValue != null;
