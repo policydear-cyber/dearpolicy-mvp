@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { LAYOUT_LIMITS, maskedLayout, maskText } from "@/lib/reading-quality/masked-layout";
-import { benefitProblems, detailProblems, failureProblems, isReadingProblem } from "@/lib/reading-quality/problems";
+import { benefitProblems, problemsOf, detailProblems, failureProblems, isReadingProblem } from "@/lib/reading-quality/problems";
 import { failedCard, readCard } from "@/lib/reading-quality/report-card";
 import { layoutSharingOffered } from "@/lib/reading-quality/sharing";
 
@@ -35,6 +35,12 @@ test("a person called by an ordinary word is hidden when the household or the do
   assert.equal(maskText("Name of insured: Ward Page, page 3"), "Name of insured: Ward Page, page 9");
   assert.equal(maskText("Name of insured: Ward Page, page 3", ["Ward Page"]), "Name of insured: Xxx Xxx, xxx 9");
   assert.equal(maskText("Name: Ward", ["Dr. Ward-Lim"]), "Name: Xxx", "each part of the name");
+});
+
+test("an illness, a test and a device that share a currency's code are hidden; the currency beside its amount stays (Critic)", () => {
+  assert.equal(maskText("Diagnosis: CAD, INR 2.5 on warfarin. AED fitted 2024. Table: AED 3"), "Xxx: XXX, XXX 9.9 xxx xxx. XXX xxx 9999. Table: XXX 9");
+  assert.equal(maskText("Limit CAD 5,000.00\tINR 1,00,000\tAED2,500\tINR 450.00"), "Limit CAD 9,999.99\tINR 9,99,999\tAED9,999\tINR 999.99");
+  assert.equal(maskText("\u24d9\u24de\u24d7\u24dd \u{1f159}"), "xxxx x", "letters drawn as symbols");
 });
 
 // The property that matters: whatever the text, no word outside the fixed list and no digit but 9 comes out.
@@ -95,4 +101,9 @@ test("sharing is offered only with the notice published and the switch on", () =
   assert.equal(layoutSharingOffered({ DEARPOLICY_LAYOUT_SHARING: "on" }, false), false);
   assert.equal(layoutSharingOffered({ DEARPOLICY_LAYOUT_SHARING: "off" }, true), false);
   assert.equal(layoutSharingOffered({ DEARPOLICY_LAYOUT_SHARING: "on" }, true), true);
+});
+
+test("a check that fails for the report card fails nothing else (Critic)", () => {
+  assert.deepEqual(problemsOf(() => { throw new Error("x"); }), []);
+  assert.deepEqual(problemsOf(() => ({ dropped: [{ why: "quote not found" }] })), ["benefit_row_not_found"]);
 });

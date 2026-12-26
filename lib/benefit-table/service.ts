@@ -28,7 +28,7 @@ import { paidPartOf, type PartLetter } from "@/lib/documents/paid-part";
 import { printedDay } from "./dates";
 import { normalizeCoverageCategory } from "@/lib/insurance";
 import { acceleratesText } from "@/lib/coverage/table-figures";
-import { benefitProblems, type ReadingProblem } from "@/lib/reading-quality/problems";
+import { problemsOf, type ReadingProblem } from "@/lib/reading-quality/problems";
 import { figureCheckMode, figureChecksOn } from "./guard-flag";
 import { IMAGE_CHECK_VERSION, awaitingImageCheck, isImageCheckRecord, runImageCheck, type ImageCheckSetup } from "./image-check";
 import { LINKING_PROMPT, LINKING_SCHEMA, READING_PROMPT, READING_SCHEMA, pageReadingNote, partReadingNote, renderDocument, renderLinkingInput, type CoverType, type SectionLink, type SectionRef } from "./reading";
@@ -598,7 +598,7 @@ export async function readDocument(db: Db, model: TableModel, accountId: string,
   await clearUnreadTableNote(db, accountId, doc.id);
   if (stored.skippedPages) await noteReadPast(db, accountId, doc.id, stored.skippedPages);
   return { read: true, pagesReread: stored.pages.length - (done.length - 1), ...(done.length > 1 ? { parts: done.length } : {}), ...(skipped.length ? { skipped } : {}),
-    problems: benefitProblems(checkStored(doc, stored).dropped.map((d) => d.why)),
+    problems: problemsOf(() => checkStored(doc, stored)),
     ...(stored.guards ? { figuresChecking: unfinishedCount(checkStored(doc, stored), stored.guards), guardsAt: stored.guards.at } : {}) };
 }
 

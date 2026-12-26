@@ -82,6 +82,11 @@ export function benefitProblems(why: readonly string[]): ReadingProblem[] {
   }));
 }
 
+/** benefitProblems() of a check that is run again only for the report card: a finished, stored reading never fails for it. */
+export function problemsOf(check: () => { dropped: readonly { why: string }[] }): ReadingProblem[] {
+  try { return benefitProblems(check().dropped.map((d) => d.why)); } catch { return []; }
+}
+
 export const unique = <T>(xs: readonly T[]): T[] => [...new Set(xs)];
 
 /** What a person can say looks wrong, in the order the form offers it. */

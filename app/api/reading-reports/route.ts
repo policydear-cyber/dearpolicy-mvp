@@ -39,11 +39,13 @@ export async function POST(request: NextRequest) {
   }
 }
 
-/** Which documents and people had a reported problem fixed lately, by id only. */
+/** Which documents and people had a reported problem fixed lately, by id only; and whether a note sent now is kept (and so
+ * deleted) as the form says, or only reaches the server log. */
 export async function GET(request: NextRequest) {
   try {
     const { householdId } = await requireHouseholdContext(request);
-    return NextResponse.json({ fixed: (await recordingStarted()) ? await fixedReports(householdId) : { documents: [], people: [] } });
+    const kept = await recordingStarted();
+    return NextResponse.json({ kept, fixed: kept ? await fixedReports(householdId) : { documents: [], people: [] } });
   } catch (error) {
     return routeErrorResponse(error);
   }

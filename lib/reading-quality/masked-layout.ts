@@ -29,6 +29,7 @@ const KEPT_WORDS = new Set((
 ).split(/\s+/).filter(Boolean));
 /** Currency codes and the signs written with letters: which currency a page prints decides how its figures are read. */
 const CURRENCY_CODES = new Set("SGD USD MYR RM GBP EUR AUD NZD HKD CAD PHP INR IDR THB JPY CNY TWD KRW VND ZAR AED".split(" "));
+const MEDICAL_CODES = new Set(["CAD", "INR", "AED"]);
 const LETTERED_DOLLAR = /^(?:S|US|A|HK|NZ|C|NT)$/;
 
 export const LAYOUT_LIMITS = { pages: 10, charsPerPage: 6_000 } as const;
@@ -43,14 +44,19 @@ const wordsOf = (text: string): string[] => text.normalize("NFC").match(/[\p{L}\
 
 export function maskText(text: string, hide: readonly string[] = []): string {
   const hidden = new Set(hide.flatMap(wordsOf).map((w) => w.toLowerCase()));
-  return text.normalize("NFC").replace(/[\p{L}\p{M}]+|\p{N}|[^\p{L}\p{M}\p{N}\p{P}\p{S}\p{Z}\t\n\r]/gu, (token, at: number, whole: string) => {
+  return text.normalize("NFC").replace(/[\p{L}\p{M}]+|\p{N}|[^\p{L}\p{M}\p{N}\p{P}\p{S}\p{Z}\t\n\r]|\p{Alphabetic}/gu, (token, at: number, whole: string) => {
     if (/^\p{N}$/u.test(token)) return "9";
+    // Letters drawn as symbols (circled, squared) still spell a name.
+    if (/^(?=\p{S})\p{Alphabetic}$/u.test(token)) return "x";
     if (!/^[\p{L}\p{M}]/u.test(token)) return " ";
     const before = whole[at - 1] ?? "", after = whole[at + token.length] ?? "";
     // A word joined to a digit is part of a code (a policy or identity number), never a label; "S$" and "SGD1,000" are money.
     const inCode = /\p{N}/u.test(before) || /\p{N}/u.test(after);
     if (after === "$" && LETTERED_DOLLAR.test(token) && !/\p{N}/u.test(before)) return token;
-    if (CURRENCY_CODES.has(token) && !/\p{N}/u.test(before) && !hidden.has(token.toLowerCase())) return token;
+    // Three of them only before an amount: "CAD", "INR" and "AED" are also an illness, a blood test
+    // and a device in a medical letter ("Diagnosis: CAD").
+    if (CURRENCY_CODES.has(token) && !/\p{N}/u.test(before) && !hidden.has(token.toLowerCase()) && (!MEDICAL_CODES.has(token)
+      || /^[ \u00a0]?\d{1,3}(?:,\d{2,3})+(?!\d)|^[ \u00a0]?\d+\.\d{2}(?!\d)/.test(whole.slice(at + token.length, at + token.length + 20)))) return token;
     const lower = token.toLowerCase();
     return !inCode && KEPT_WORDS.has(lower) && !hidden.has(lower) ? token : masked(token);
   });

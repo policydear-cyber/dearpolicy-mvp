@@ -9,6 +9,14 @@ import { KEEP_REPORTS_DAYS, REPORT_KINDS, REPORT_KIND_CODES, type ReportKind } f
 export function TellUs({ about, name, fixed = false }: { about: { personId: string } | { documentId: string }; name: string; /** A problem reported about this person was fixed (useFixedReports). */ fixed?: boolean }) {
   const [open, setOpen] = useState(false), [kind, setKind] = useState<ReportKind | "">(""), [text, setText] = useState("");
   const [state, setState] = useState<"idle" | "sending" | "sent" | "error">("idle");
+  // How long a note is kept is said only once notes are kept (recording has been started); before that it goes to a log.
+  const [kept, setKept] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    let on = true;
+    void fetch("/api/reading-reports").then((r) => (r.ok ? r.json() : null)).then((d) => { if (on) setKept(d?.kept === true); }).catch(() => undefined);
+    return () => { on = false; };
+  }, [open]);
   const id = "report-" + ("personId" in about ? about.personId : about.documentId);
   const ready = !!kind && (kind !== "something_else" || !!text.trim());
   const send = async () => {
@@ -26,7 +34,7 @@ export function TellUs({ about, name, fixed = false }: { about: { personId: stri
     </select>
     <label htmlFor={id}>What should it say?{kind === "something_else" ? "" : " (optional)"}</label>
     <textarea id={id} rows={3} maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} aria-describedby={`${id}-kept`} placeholder="For example: the sum insured for the hospital plan should be S$1,000,000" />
-    <p id={`${id}-kept`} className="muted">We keep your note for {KEEP_REPORTS_DAYS} days to fix the problem, then delete it.</p>
+    <p id={`${id}-kept`} className="muted">{kept ? <>We keep your note for {KEEP_REPORTS_DAYS} days to fix the problem, then delete it.</> : "Your note goes to the DearPolicy team."}</p>
     <div className="schedule-controls">
       <button type="submit" className="button secondary compact" disabled={!ready || state === "sending"}>{state === "sending" ? "Sending…" : "Send"}</button>
       <button type="button" className="mini-button" onClick={() => setOpen(false)}>Cancel</button>

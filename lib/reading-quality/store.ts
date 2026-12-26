@@ -26,8 +26,10 @@ const quietly = async (what: string, work: () => Promise<unknown>) => {
 };
 
 /** The document's report card, replacing the one of its reading before. `offered` is for tests. */
-export async function saveReportCard(accountId: string, policyId: string, card: ReportCard, offered = layoutSharingOffered()): Promise<void> {
+export async function saveReportCard(accountId: string, policyId: string, make: ReportCard | (() => ReportCard), offered = layoutSharingOffered()): Promise<void> {
   await quietly("a report card", async () => {
+    // Made in here, so that a mistake in making it is as harmless as one in keeping it.
+    const card = typeof make === "function" ? make() : make;
     await query(
       `INSERT INTO reading_report_cards(policy_id, account_id, outcome, file_kind, page_count, scanned_pages, problems, read_at)
        SELECT p.id, p.account_id, $3, $4, $5, $6, $7::text[], now() FROM policies p WHERE p.id=$1 AND p.account_id=$2 AND ${activePredicate("p")} FOR SHARE OF p
@@ -63,6 +65,7 @@ async function keepLayout(accountId: string, policyId: string, offered: boolean)
   // Names are masked because they are not on the kept list; these are hidden even where one is also an ordinary word.
   const { rows: names } = await query<{ name: string }>(
     `SELECT display_name AS name FROM family_members f WHERE f.account_id=$2 AND ${activePredicate("f")}
+     UNION SELECT preferred_name FROM family_members f WHERE f.account_id=$2 AND ${activePredicate("f")}
      UNION SELECT detected_name FROM policy_detected_people WHERE policy_id=$1 AND account_id=$2
      UNION SELECT name FROM accounts a WHERE a.id=$2 AND ${activePredicate("a")}`, [policyId, accountId]);
   const layout = maskedLayout(pages.map((p) => ({ pageNumber: p.page_number, text: p.text })), names.map((n) => n.name ?? ""));
@@ -123,5 +126,7 @@ export async function forgetOldReadingRecords(): Promise<void> {
   await quietly("the daily clear-out", async () => {
     await query(`DELETE FROM reading_problem_reports WHERE created_at < now() - make_interval(days => ${KEEP_REPORTS_DAYS})`);
     await query(`DELETE FROM reading_layouts WHERE created_at < now() - make_interval(days => ${KEEP_LAYOUTS_DAYS})`);
+    // Kept under a yes that no longer counts (the wording changed since): Account settings says "off", so nothing stays.
+    await query(`DELETE FROM reading_layouts l WHERE NOT EXISTS (SELECT 1 FROM household_reading_choices c WHERE c.account_id=l.account_id AND c.share_layouts AND c.wording_version=$1)`, [SHARING_WORDING_VERSION]);
   });
 }

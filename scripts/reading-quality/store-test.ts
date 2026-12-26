@@ -102,6 +102,12 @@ test("a kept layout holds no name, number or product of the document; a clean re
   assert.match(text, /insured|policy|benefit/i, "the labels stay, or it would be no use");
   await S.saveReportCard(F.ACCOUNT, docs.shield, { ...bad, problems: [] }, true);
   assert.equal((await layouts()).length, 0);
+  // A name the family goes by is hidden too, even one that is also a kept label.
+  await db.query("UPDATE family_members SET preferred_name='Policy' WHERE id=$1", [F.MEILING]);
+  await S.saveReportCard(F.ACCOUNT, docs.shield, bad, true);
+  await db.query("UPDATE family_members SET preferred_name=NULL WHERE id=$1", [F.MEILING]);
+  assert.doesNotMatch((await layouts()).map((l) => l.layout).join("\n"), /\bpolicy\b/i);
+  await S.saveReportCard(F.ACCOUNT, docs.shield, { ...bad, problems: [] }, true);
   // The benefit table is read last: a problem found then is added to the card and keeps the layout too.
   await S.addReadingProblems(F.ACCOUNT, docs.shield, ["benefit_amount", "benefit_amount"], true);
   assert.deepEqual(await rows("SELECT problems FROM reading_report_cards WHERE policy_id=$1", [docs.shield]), [{ problems: ["benefit_amount"] }]);
@@ -129,6 +135,8 @@ test("a report is kept for a document or person of the sender's own household on
     req.cookies.set(ACTIVE_HOUSEHOLD_COOKIE, F.ACCOUNT);
     return (await R.POST(req)).status;
   };
+  const get = new NextRequest("http://localhost/api/reading-reports"); get.cookies.set(ACTIVE_HOUSEHOLD_COOKIE, F.ACCOUNT);
+  assert.equal((await (await R.GET(get)).json()).kept, true, "the form may say how long a note is kept");
   noted.length = 0;
   assert.equal(await post({ documentId: docs.shield, kind: "wrong_amount", message: "Private words here" }), 200);
   assert.equal(await post({ personId: F.WEIJIE, kind: "missing_benefit" }), 200);
@@ -205,6 +213,18 @@ test("reports go after 90 days and layouts after 180; the card stays with its do
   assert.equal((await rows("SELECT 1 FROM reading_problem_reports")).length, 1);
   assert.equal((await layouts()).length, beforeCount - 1);
   assert.equal((await rows("SELECT 1 FROM reading_report_cards")).length, cards);
+});
+
+test("layouts kept under a wording the owner's yes no longer covers go with the next daily pass (Critic)", async () => {
+  await S.chooseSharing(F.OTHER_ACCOUNT, true); await S.saveReportCard(F.OTHER_ACCOUNT, docs.other, () => bad, true);
+  assert.ok((await rows("SELECT 1 FROM reading_layouts WHERE account_id=$1", [F.OTHER_ACCOUNT])).length > 0);
+  await db.query("UPDATE household_reading_choices SET wording_version='older' WHERE account_id=$1", [F.OTHER_ACCOUNT]);
+  await S.forgetOldReadingRecords();
+  assert.equal((await rows("SELECT 1 FROM reading_layouts WHERE account_id=$1", [F.OTHER_ACCOUNT])).length, 0);
+});
+
+test("making the card can't fail an upload (Critic)", async () => {
+  await S.saveReportCard(F.OTHER_ACCOUNT, docs.other, () => { throw new Error("x"); });
 });
 
 test("one household can't fill the table", async () => {
