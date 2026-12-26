@@ -84,7 +84,10 @@ const SYMBOL: Record<string, string> = { S: "SGD", SG: "SGD", US: "USD", HK: "HK
 // Also in capitals ("S$150K" was S$150, "S$1.5 Million" S$1.50: chat loop probe, 26 Dec). A letter a tab away is a column of its own.
 const MULT: Record<string, number> = { hundred: 100, k: 1e3, thousand: 1e3, "hundred thousand": 1e5, lakh: 1e5, lakhs: 1e5, m: 1e6, mil: 1e6, mln: 1e6, mio: 1e6, mn: 1e6, million: 1e6, crore: 1e7, crores: 1e7, bn: 1e9, billion: 1e9 };
 /** A line or a heading where "M" may be a man, a month or a size: "Monthly premium by sex", "Age | Male | Female", "S | M | L". */
-export const LETTER_MEANS_ELSE = /\b(?:premiums?|sex|gender|males?|females?|smokers?|sizes?|monthly)\b|\bM\s?=|\bS\s+M\s+L\b/i;
+export const LETTER_MEANS_ELSE = /\b(?:premiums?|sex|gender|males?|females?|smokers?|sizes?|monthly|rates|rate\s+table|per\s+month|(?:total|amount)\s+due|instal?ments?)\b|\bM\s?=|\bS\s+M\s+L\b/i;
+/** A row of a rate table: its age first, then a sum, whatever parts them ("Age 35 | S$85M", "35-39 S$85M"). Its "M" is a man's
+ * premium on any page of the table, also where the heading is out of sight (Test engineer, PR 1550). */
+export const AGE_ROW = /^\s*(?:(?:age[sd]?|attained\s+age|age\s+(?:last|next)\s+birthday)\s*:?\s*)?\d{1,3}(?:\s*(?:-|–|—|to)\s*\d{1,3}|\s*\+|\s+(?:and|or|&)\s+(?:over|above|below|under))?(?:\s*(?:years?(?:\s+old)?|yrs?))?[\s|:;,\-–]+(?:[A-Z]{1,3}\s?\$|\$|RM|[A-Z]{3})\s?\d/i;
 /** Whether a capital "K", "M" or "MN" after a figure says thousands or millions. "S$85M | S$90F" and "S$99.90M" are a man's or a
  * month's premium, "S$25M | S$30L" sizes, "S$50 K-Plan" a plan's name, "S$5 MN 12345" a code (Test engineer, PR 1550). */
 function letterScales(text: string, digits: string, letter: string, at: number, spaced: boolean): boolean {
@@ -97,6 +100,7 @@ function letterScales(text: string, digits: string, letter: string, at: number, 
   if (/\.\d\d$/.test(digits) && (value >= 10 || digits.endsWith("0"))) return false;
   // Beside a woman's, a smoker's or another size's sum, whatever its own size.
   if (/\d\s?[FSLA]\b(?!\$)/.test(line.replace(/\b(?:SGD|USD|MYR|HKD|AUD|EUR|GBP)\b/g, "")) || /^\s*(?:or|and|&|,|;|-)?\s*(?:F\b|female|(?:non-?\s?)?smok)/i.test(after)) return false;
+  if (AGE_ROW.test(line) && !(value < 10 && digits.includes("."))) return false;
   if (/\.\d$/.test(digits) || (value < 10 && !spaced)) return true;
   if (LETTER_MEANS_ELSE.test(line) || /^\s*(?:age[sd]?\s*)?\d{1,3}\s*\t/i.test(line) || /^\s*,?\s*(?:age[sd]?\b|\d)/i.test(after)) return false;
   return !spaced || (value <= 20 && /^\s*(?:$|[\t.,;)])/.test(after)) || (value < 10 && /^\s+(?:for|if|on|in|per|each|when)\b/.test(after));

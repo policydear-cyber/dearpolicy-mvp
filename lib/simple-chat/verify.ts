@@ -23,7 +23,7 @@
  *    anywhere else are left out. */
 import type { ChatAnswer, ChatCitation, ChatQuestion } from "@/types";
 import type { AnswerStatement, StructuredAnswer } from "@/components/answer-cards";
-import { LETTER_MEANS_ELSE, moneyFiguresIn, sentencesOf, type StatedFigure } from "@/lib/chat/answer-verification";
+import { AGE_ROW, LETTER_MEANS_ELSE, moneyFiguresIn, sentencesOf, type StatedFigure } from "@/lib/chat/answer-verification";
 import { MONEY_SIGN } from "@/lib/format/currency";
 import { GENERIC_DISCLAIMER } from "@/lib/chat/generic-disclaimer";
 import { keepsCapIn, noteMultiple, timesWords } from "@/lib/benefit-table/multiplier";
@@ -2655,8 +2655,14 @@ const notPaidAbove = (line: string) => !line.includes("\t") && PAY_NOT_WRAPS.tes
  * male)" over "35 | S$85M" (Test engineer, PR 1550). A heading prints no sum, and one that names a cover too settles nothing. */
 function withoutLetters(pageText: string, found: Found): Found {
   const LETTER = /((?:\$|RM|[A-Z]{3})\s?\d{2,3}(?:\.\d\d)?\s?)M(?![A-Za-z])/g;
+  const row = rowLine(pageText, found.offset);
+  const above = pageText.slice(0, row.start).split("\n").slice(-9, -1).filter((l) => !/\d\s?[A-Z]?\s*(?:\t|$)/.test(l) && !moneyFiguresIn(l).length);
+  // The age may stand outside the quote: "S$85M" quoted from "Age 35 | S$85M". Under "Age | Sum assured" the M is millions.
+  if (AGE_ROW.test(row.text)) {
+    const head = above.at(-1) ?? "", insured = /\bsums?\s+(?:insured|assured)\b/i.test(head) && !LETTER_MEANS_ELSE.test(head) && !/\brates?\b/i.test(head);
+    return { ...found, excerpt: found.excerpt.replace(/((?:\$|RM|[A-Z]{3})\s?(?:\d|\d{2,3}(?:\.\d{1,2})?)\s?)M(?![A-Za-z])/g, insured ? "$1 million" : "$1 ") };
+  }
   if (!LETTER.test(found.excerpt)) return found;
-  const above = pageText.slice(0, rowLine(pageText, found.offset).start).split("\n").slice(-9, -1).filter((l) => !/\d\s?[A-Z]?\s*(?:\t|$)/.test(l) && !moneyFiguresIn(l).length);
   const heads = above.slice(-3).join("\n");
   if (!LETTER_MEANS_ELSE.test(heads) || /\b(?:benefits?|limits?|cover(?:age)?|sums?\s+(?:insured|assured))\b/i.test(heads)) return found;
   return { ...found, excerpt: found.excerpt.replace(LETTER, "$1 ") };
