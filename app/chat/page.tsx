@@ -25,6 +25,7 @@ import { InsurerContacts } from "@/components/insurer-contacts";
 import { asksWhatToDo, questionWhy } from "@/lib/simple-chat/plain";
 import { GENERIC_DISCLAIMER } from "@/lib/chat/generic-disclaimer";
 import { StoppedNotice,isStopped } from "@/components/answer-stopped";
+import { waitingClock } from "@/components/waiting-clock";
 import { LearnLinks } from "@/components/learn-links";
 import { sendFailure, catchUpState, alreadySentLast } from "@/components/chat-send-failure";
 import { applyReplaced,type ReplacedAnswer } from "@/lib/chat/replaced-live";
@@ -89,6 +90,8 @@ const CHAT_LOST_MS=60_000;
 /** Sending can be slower than other buttons when the site has been idle, so it waits longer before it says so. */
 const CHAT_SEND_TIMEOUT_MS=60_000;
 const CHAT_LOST_RETRY_MS=2_000;
+// Looking again for an answer the page stopped waiting for: a little less often each time.
+const lookAgainIn=(tries:number)=>Math.min(60_000,5_000*1.5**tries);
 /** Waits, or stops at once when the person presses Stop. */
 function pause(signal:AbortSignal,ms:number){
   return new Promise<void>((resolve,reject)=>{
@@ -102,6 +105,10 @@ function pause(signal:AbortSignal,ms:number){
 const MAY_HAVE_ARRIVED="It may still arrive. Refresh this page in a minute and look in your previous chats before you ask again.";
 const OTHER_HOUSEHOLD="Another household is open now. Refresh the page to see its chats.";
 const HISTORY_FAILED="DearPolicy couldn't load your previous chats.";
+// The server refused the question and gave no words a household can use: nothing was saved.
+const NOT_TAKEN="DearPolicy couldn\u2019t take this question just now. Wait a minute, then try again.";
+// The page had stopped waiting, and the answer turned out to have failed.
+const NOT_ANSWERED="DearPolicy couldn\u2019t finish this answer, and the question wasn\u2019t saved.";
 // The question was held back because the page could not learn whose household it shows: it is not saved anywhere but in the box.
 const NOT_SENT="DearPolicy couldn't load your chats, so your question wasn't sent.";
 /** A finished answer, with the earlier answers of the chat it replaced (lib/chat/replaced-live.ts). */
@@ -225,6 +232,8 @@ function ChatContent(){
   const jobId=useRef<string|null>(null);
   const end=useRef<HTMLDivElement|null>(null);
   const latest=useRef<HTMLDivElement|null>(null);
+  /** Set when the page changes a message by itself: the person may be reading further up. */
+  const keepPlace=useRef(false);
   const composer=useRef<HTMLTextAreaElement|null>(null);
   // Text typed into the box before the page finished loading is kept: React would otherwise hold "" while the box shows
   // the text, and Send would stay greyed out (browser-e2e, 13 Nov).
@@ -293,19 +302,19 @@ function ChatContent(){
     jobId.current=id;
     // Never an endless spinner: after this long the turn is reported as not
     // finished, with the message kept, whatever the server still says.
-    const giveUpAt=Date.now()+CHAT_MAX_WAIT_MS;let lostSince:number|null=null;
+    const wait=waitingClock(Date.now(),CHAT_MAX_WAIT_MS,CHAT_LOST_MS);
     for(;;){
-      if(Date.now()>giveUpAt){jobId.current=null;throw new StoppedWaiting("This is taking much longer than it should, so DearPolicy stopped waiting. Your question is saved, and the answer may still arrive.");}
+      wait.tick(Date.now());
+      if(wait.tooLong(Date.now())){jobId.current=null;throw new StoppedWaiting("This is taking much longer than it should, so DearPolicy stopped waiting. Your question is saved, and the answer may still arrive.");}
       if(signal.aborted||version!==requestVersion.current)throw new DOMException("Cancelled","AbortError");
       const asked=Date.now(),response=await send("/api/chat/jobs/"+id,{signal,cache:"no-store",timeoutMs:CHAT_POLL_TIMEOUT_MS});
       const data=await response.json();
       // A gateway's own error page says nothing about the answer either: it is still on its way (Critic).
       if(data?.noConnection||(response.status>=500&&!data?.error)){
-        lostSince??=asked;
-        if(Date.now()-lostSince>=CHAT_LOST_MS){jobId.current=null;throw new StoppedWaiting("DearPolicy couldn't be reached while your answer was on its way. Your question is saved, and the answer may still arrive. Check your connection, then open this chat again.");}
+        if(wait.lost(asked,Date.now())){jobId.current=null;throw new StoppedWaiting("DearPolicy couldn't be reached while your answer was on its way. Your question is saved, and the answer may still arrive. Check your connection, then open this chat again.");}
         await pause(signal,CHAT_LOST_RETRY_MS);continue;
       }
-      lostSince=null;
+      wait.tick(Date.now());wait.reached();
       if(!response.ok||!data?.job)throw new Error(data?.error??"DearPolicy lost track of this answer. Please check again in a moment.");
       if(data.job.status==="complete"){jobId.current=null;return {answer:data.result.answer,replaced:Array.isArray(data.replaced)?data.replaced:[]};}
       // A job this page did not cancel ends "cancelled" only when the chat
@@ -322,7 +331,7 @@ function ChatContent(){
       await pause(signal,CHAT_POLL_MS);
     }
   }
-  async function restore(id:string){
+  async function restore(id:string,asked?:Message){
     stopLocal();const version=requestVersion.current;
     const abort=new AbortController();controller.current=abort;
     setBusy(true);setError("");setProgress("Opening saved chat…");setStageId(null);setQueued(false);setProgressDetail(null);
@@ -334,7 +343,11 @@ function ChatContent(){
       setConversationId(id);setRevision(data.conversation.revision);rememberConversation(id);
       setMemberId(data.conversation.family_member_id??"");
       setMessageCursor(data.nextCursor??null);
-      setMessages(data.messages.map((m:{id:string;role:Message["role"];content:string;answer_json?:ChatAnswer})=>({id:m.id,role:m.role,content:m.content,answer:m.answer_json??undefined})));
+      const stored:Message[]=data.messages.map((m:{id:string;role:Message["role"];content:string;answer_json?:ChatAnswer})=>({id:m.id,role:m.role,content:m.content,answer:m.answer_json??undefined}));
+      // "Check for the answer", and it had failed: the question is in no saved chat, so it stays here and goes back in the box.
+      const lost=!!asked&&!data.pendingJob&&!holds(stored,data.conversation.revision,asked),free=!boxText.current.trim();
+      if(lost&&free)setQuestion(asked.content);
+      setMessages(lost?[...stored,{...asked,error:NOT_ANSWERED,stopped:false,restored:free}]:stored);
       if(data.pendingJob){
         // A job that was still running when the tab closed (or the app
         // restarted mid-analysis) needs to be shown as answered, failed, or
@@ -346,14 +359,62 @@ function ChatContent(){
           accept(await waitForJob(data.pendingJob.id,abort.signal,version),version);
         }catch(e){
           if(version===requestVersion.current&&!(e instanceof DOMException&&e.name==="AbortError")){
-            const message=customerError(e,ANSWER_FAILED);
-            setMessages(previous=>previous.map(m=>m===pendingMessage?{...m,error:message}:m));
+            const stopped=e instanceof StoppedWaiting,message=stopped?e.message:customerError(e,ANSWER_FAILED);
+            setMessages(previous=>previous.map(m=>m===pendingMessage?{...m,error:message,stopped}:m));
           }
         }
       }
     }catch(e){if(version===requestVersion.current&&!(e instanceof DOMException&&e.name==="AbortError"))setError(customerError(e,"Could not open chat"));}
     finally{if(version===requestVersion.current){setBusy(false);controller.current=null;}}
   }
+  // The page stopped waiting, and the answer may have arrived since: it looks by itself when the connection is back or the
+  // person comes back to the page. Nobody asked for this look, so it changes nothing on the page until there is something to
+  // say: a look that fails, or finds the answer still being worked on, looks again in a while (Test engineer, PR 1616).
+  // Never while a question is on its way or something is typed.
+  const lookAgain=useRef<()=>void>(()=>undefined);
+  const looking=useRef(false),nextLook=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
+  const mayLook=useRef<()=>boolean>(()=>false);
+  /** Whether the chat on the server holds this very question with its answer. The same question asked earlier in the chat is
+   * not this one: the chat has moved on since, or holds it as often as the page does. */
+  function holds(shown:Message[],now:number,asked:Message):boolean{
+    const times=(list:Message[])=>list.filter(m=>m.role==="user"&&m.content.trim()===asked.content.trim()&&(m===asked||!m.error)).length;
+    // Another question asked since, on another device, does not make this one unsaved (Critic, PR 1616).
+    return (alreadySentLast(shown,asked.content)&&now>revision)||times(shown)>=times(messages);
+  }
+  async function lookQuietly(id:string,asked:Message,version:number,tries:number,missing:number){
+    if(looking.current)return;
+    looking.current=true;let again=false,notSaved=missing;
+    try{
+      const response=await send("/api/chat/history/"+id,{cache:"no-store"});
+      const chat=await response.json();
+      const state=response.ok&&Array.isArray(chat?.messages)?catchUpState(chat):null;
+      if(version!==requestVersion.current||!mayLook.current())return;
+      if(!state){again=!!chat?.noConnection;return;}
+      if(chat.pendingJob){again=true;notSaved=0;return;}
+      const shown:Message[]=chat.messages.map((m:{id:string;role:Message["role"];content:string;answer_json?:ChatAnswer})=>({id:m.id,role:m.role,content:m.content,answer:m.answer_json??undefined}));
+      if(holds(shown,state.revision,asked)){
+        setRevision(state.revision);setMemberId(state.memberId);setMessageCursor(state.cursor);setMessages(shown);
+        return;
+      }
+      // The answer failed on the server: neither it nor the question was kept. Asked twice, as an answer being saved this
+      // moment may be in neither list. The question stays, and goes back in the box.
+      if(++notSaved<2){again=true;return;}
+      keepPlace.current=true;
+      setQuestion(asked.content);
+      setMessages(previous=>previous.map(m=>m===asked?{...m,error:NOT_ANSWERED,stopped:false,restored:true}:m));
+    }catch{/* the notice and its button are still there */}
+    finally{looking.current=false;if(again){clearTimeout(nextLook.current);nextLook.current=setTimeout(()=>{if(mayLook.current())void lookQuietly(id,asked,version,tries+1,notSaved);},lookAgainIn(tries));}}
+  }
+  useEffect(()=>{
+    const asked=messages[messages.length-1];
+    mayLook.current=()=>!busy&&!!conversationId&&!question.trim()&&!!asked?.stopped&&document.visibilityState==="visible"&&navigator.onLine;
+    lookAgain.current=()=>{if(conversationId&&asked&&mayLook.current())void lookQuietly(conversationId,asked,requestVersion.current,0,0);};
+  });
+  useEffect(()=>{
+    const look=()=>lookAgain.current();
+    window.addEventListener("online",look);document.addEventListener("visibilitychange",look);
+    return()=>{clearTimeout(nextLook.current);window.removeEventListener("online",look);document.removeEventListener("visibilitychange",look);};
+  },[]);
   async function olderMessages(){
     if(!conversationId||!messageCursor||busy)return;
     const version=requestVersion.current;
@@ -407,7 +468,9 @@ function ChatContent(){
           question:text,conversationId,conversationRevision:conversationId?revision:undefined,asynchronous:true,
           timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone,personChoiceId,household:shownHousehold.current})});
       const data=await response.json().catch(()=>({}));
-      if(!response.ok){const said=typeof data.error==="string"?data.error:"",kind=sendFailure(response.status,said,data.code);if(kind==="no_family")throw new NoFamilyError(said);if(data.code==="question_limit"&&said)throw new PlanLimitError(said);if(kind==="conflict")throw new ConflictError();if(data.noConnection&&response.status===504&&!conversationId)throw new Error(MAY_HAVE_ARRIVED);throw new Error(data.error??"DearPolicy couldn't answer just now");}
+      if(!response.ok){const said=typeof data.error==="string"?data.error:"",kind=sendFailure(response.status,said,data.code);if(kind==="no_family")throw new NoFamilyError(said);if(data.code==="question_limit"&&said)throw new PlanLimitError(said);if(kind==="conflict")throw new ConflictError();if(data.noConnection&&response.status===504&&!conversationId)throw new Error(MAY_HAVE_ARRIVED);
+        // Refused, so nothing was saved: words that say nothing to a household ("Forbidden") never become "Your message is saved".
+        throw new Error(response.status<500?customerMessage(/^invalid request\.?$/i.test(said.trim())?"":said,NOT_TAKEN):said||"DearPolicy couldn't answer just now");}
       if(typeof data?.jobId!=="string")throw new Error("DearPolicy couldn't answer just now");
       if(version!==requestVersion.current)return;
       setConversationId(data.conversationId);setRevision(data.conversationRevision);rememberConversation(data.conversationId??null);
@@ -480,6 +543,7 @@ function ChatContent(){
   // not from its disclaimer); while a message is sending, the pending bubble
   // at the bottom stays in view.
   useEffect(()=>{
+    if(keepPlace.current){keepPlace.current=false;return;}
     const behavior:ScrollBehavior=typeof window!=="undefined"&&window.matchMedia?.("(prefers-reduced-motion: reduce)").matches?"auto":"smooth";
     if(!busy&&!messages.length)return;
     if(!busy&&messages[messages.length-1]?.role==="assistant"&&latest.current){latest.current.scrollIntoView({behavior,block:"start"});return;}
@@ -638,7 +702,7 @@ function ChatContent(){
           :message.conflict
           ?<div className="alert error message-inline-error" role="alert" data-testid="chat-conflict"><strong>Not sent.</strong><span> {message.error}</span>{conversationId?<button type="button" className="mini-button" disabled={busy} onClick={()=>void restore(conversationId)}>Reload this chat</button>:null}</div>
           :message.stopped
-          ?<div className="alert message-inline-error" role="alert" data-testid="chat-stopped-waiting"><strong>Still not answered.</strong><span> {message.error}</span>{conversationId?<button type="button" className="mini-button" disabled={busy} onClick={()=>void restore(conversationId)}>Check for the answer</button>:null}</div>
+          ?<div className="alert message-inline-error" role="alert" data-testid="chat-stopped-waiting"><strong>Still not answered.</strong><span> {message.error}</span>{conversationId?<button type="button" className="mini-button" disabled={busy} onClick={()=>void restore(conversationId,message)}>Check for the answer</button>:null}</div>
           :message.error.startsWith(MAY_HAVE_ARRIVED)
           ?<div className="alert message-inline-error" role="alert" data-testid="chat-may-have-arrived"><strong>No answer yet.</strong><span> {message.error}</span></div>
           :<div className="alert error message-inline-error" role="alert"><strong>This didn&rsquo;t go through.</strong><span> {message.error.replace(/\.?\s*$/,".")} {(message.error.startsWith(CHAT_GONE_TEXT)||message.error.startsWith(ALREADY_SENT_TEXT))?"":message.restored&&index===messages.length-1&&!busy?"Your question is back in the box below, ready to send again.":"Send it again when you’re ready."}</span></div>):null}
