@@ -1,4 +1,5 @@
 import { nameChangeNotes, type NameChangeNote } from "@/lib/family/name-change-load";
+import { NOT_INSURANCE_SQL } from "@/lib/documents/not-insurance";
 import { endedOnDocuments } from "@/lib/policies/ended-on-documents";
 import { letterDateText } from "@/lib/documents/letter-date";
 import type { EndedKind } from "@/lib/policies/ended-card-line";
@@ -125,6 +126,8 @@ export async function GET(request: NextRequest) {
          CASE WHEN p.document_role IN ('insurer_letter','claim_decision') THEN (SELECT left(pg.text,3000) FROM policy_pages pg WHERE pg.policy_id=p.id AND pg.account_id=p.account_id AND pg.page_number=1 LIMIT 1) END AS letter_page,
          -- TE2 round 91 #2: an acknowledgement of application whose cover has not started (lib/documents/application-paper.ts).
          ${APPLICATION_PAPER_SQL("p")} AS application_paper,
+         -- TE2 round 187 #4: an everyday bill is no insurance paper (lib/documents/not-insurance.ts).
+         ${NOT_INSURANCE_SQL("p")} AS not_insurance,
          -- TE2 round 156 #3: an employer's scheme is not a "Personal policy" (lib/policies/employer-plan.ts).
          ${EMPLOYER_PLAN_SQL("p")} AS employer_plan,
          -- Round 5: the people the document names and the tier each is covered

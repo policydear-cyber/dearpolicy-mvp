@@ -3,6 +3,7 @@
 import { relationshipLabel } from "@/lib/family/relationship-label";
 import { withoutLeadingHonorific } from "@/lib/family/honorific";
 import { BENEFITS_NOTE_KEY, reviewNotes } from "@/lib/documents/review-note";
+import { unsureNames } from "@/lib/policies/unsure-name";
 import { missingLaterPagesLine, partialPageLine, type MissingPages, type PartialPage } from "@/lib/documents/partial-upload";
 import { copiesKeptLine, copyOfLine } from "@/lib/documents/copy-of";
 import { endedCardLine, type EndedKind } from "@/lib/policies/ended-card-line";
@@ -64,6 +65,7 @@ type Policy = {
   document_authority: number;
   /** An application whose cover has not started (lib/documents/application-paper.ts). */
   application_paper?: boolean | null;
+  not_insurance?: boolean | null;
   /** An employer's scheme, as its page prints (lib/policies/employer-plan.ts). */
   employer_plan?: boolean | null;
   document_authority_label: string | null;
@@ -775,7 +777,7 @@ export default function PoliciesPage() {
           <div className="document-main">
           <div className="document-head">
             <div className="policy-logo" data-card={coverSheet(documentName(policy), documentName(policy)).card}>{(shownInsurer(policy.insurer) ?? documentName(policy)).slice(0, 2).toUpperCase()}</div>
-            <div className="document-title"><strong>{documentName(policy)}</strong>{(policy.processing_status === "failed" && !processing) || (processing && policy.processing_stalled) ? null : <span>{processing ? readingWaitCopy(policy.processing_stage, waitedMinutes).eta : [shownInsurer(policy.insurer) ?? "Insurer not known yet", cardKindLabel(policy.application_paper ? "Application" : readAsPolicyDocument(policy) ? "Policy document" : roleLabel(policy.document_role), authorityLabel(policy, !canManage)), readAsPolicyDocument(policy) ? null : policy.letter_date, authorityLabel(policy, !canManage), ...numbers].filter(Boolean).join(" · ")}</span>}
+            <div className="document-title"><strong>{documentName(policy)}</strong>{(policy.processing_status === "failed" && !processing) || (processing && policy.processing_stalled) ? null : <span>{processing ? readingWaitCopy(policy.processing_stage, waitedMinutes).eta : [shownInsurer(policy.insurer) ?? "Insurer not known yet", cardKindLabel(policy.application_paper ? "Application" : readAsPolicyDocument(policy) ? "Policy document" : roleLabel(policy.document_role), authorityLabel(policy, !canManage)), readAsPolicyDocument(policy) ? null : policy.letter_date, authorityLabel(policy, !canManage), ...numbers].filter(Boolean).join(" · ")}</span>}{policy.not_insurance && !processing && <span data-testid="not-insurance">{canManage ? "This doesn’t look like an insurance paper. If it isn’t one, you can delete it." : "This doesn’t look like an insurance paper."}</span>}
               {/* Its numbers sit with what it is, so the actions stand alone. */}
               {!!numbers.length && (processing || policy.processing_status === "failed") && <small className="document-numbers">{numbers.join(" · ")}</small>}</div>
               {!processing && !quarantineHeld && !scanRejected && (() => {
@@ -843,7 +845,7 @@ export default function PoliciesPage() {
               {!policy.partial_page && policy.missing_pages && policy.processing_status === "ready" && !processing && <div className="accuracy-warning compact partial" data-testid="missing-pages"><span>{missingLaterPagesLine(policy.missing_pages, canManage, policy.document_role)}</span></div>}
               {pending && <div className="accuracy-warning" data-testid="cover-reading-pending"><b>Not fully read yet</b><span>{pending.what}</span><small>{canManage ? pending.next : OWNER_NEXT}</small>{!missing && !unread && /Read again/.test(pending.next) && readAgainButton}</div>}
               {/* Worded from what was flagged (lib/documents/review-note.ts), never one fixed sentence for every reason. */}
-              {!part && !pending && !processing && policy.needs_review && !policy.processing_error && reviewNotes(policy.review_reason).filter((note) => note.key !== BENEFITS_NOTE_KEY || !benefitsNotReadShown(policy) && !benefitsBeingRead(policy)).map((note) => <div className="accuracy-warning" data-testid={`review-note-${note.key}`} key={note.key}><b>{note.title}</b><span>{[note.what, note.step ? (canManage ? note.step : "Only the household owner can read it again.") : ""].filter(Boolean).join(" ")}</span></div>)}
+              {!part && !pending && !processing && policy.needs_review && !policy.processing_error && reviewNotes(policy.review_reason).filter((note) => note.key !== BENEFITS_NOTE_KEY || !benefitsNotReadShown(policy) && !benefitsBeingRead(policy)).map((note) => <div className="accuracy-warning" data-testid={`review-note-${note.key}`} key={note.key}><b>{note.title}</b><span>{[note.what, note.step ? (canManage ? note.step : "Only the household owner can read it again.") : ""].filter(Boolean).join(" ")}</span>{note.key === "uploaded-for" && canManage && unsureNames(policy.review_reason, policy.detected_people).map((u) => { const kept = family.find((m) => m.id === u.memberId); return kept && <button type="button" className="text-link" key={u.name} data-testid="unsure-name-yes" onClick={() => void linkPerson(policy.id, u.name, kept.id)}>{`Yes, ${u.name} is ${kept.display_name}`}</button>; })}</div>)}
             </>;
           })()}
 

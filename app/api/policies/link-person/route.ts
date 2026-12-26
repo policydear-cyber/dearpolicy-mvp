@@ -11,6 +11,7 @@ import { moveDetectedName, NobodyWouldBeLeft, rebuildForAddedPeople, saveDocumen
 import { exclusionsReady } from "@/lib/policies/member-exclusions";
 import { dismissalsReady, nameKeySql, notDismissedClause, recountedReview } from "@/lib/policies/name-dismissals";
 import { ensurePolicyMemberTierSchema, loadTableTiers, normalizePlanTier, tierOptionsForDocument } from "@/lib/policies/member-tier";
+import { withoutAnsweredName } from "@/lib/policies/unsure-name";
 
 export const runtime = "nodejs";
 export const ROUTE_AUTH = "household-member" as const;
@@ -48,8 +49,9 @@ class NameNotFound extends Error {}
  * after the household's own transaction has authorised and saved the change.
  * A name the household said is not theirs is not waiting to be linked. Only the
  * unlinked-name and unverified-item parts of the reason are recounted; a reason
- * the reading wrote ("check this is the right person") is kept. */
-async function refreshReviewState(accountId: string, policyId: string, unmatchedClause: string) {
+ * the reading wrote ("check this is the right person") is kept, but for `answered`, the name the household has just said who
+ * it is: that check is done (TE2 round 187 #1). */
+async function refreshReviewState(accountId: string, policyId: string, unmatchedClause: string, answered?: string) {
   const unmatched = await query<{ count: number }>(
     `SELECT count(*)::int AS count FROM policy_detected_people pd WHERE pd.account_id=$1 AND pd.policy_id=$2 AND pd.matched_family_member_id IS NULL${unmatchedClause}`,
     [accountId, policyId],
@@ -62,7 +64,7 @@ async function refreshReviewState(accountId: string, policyId: string, unmatched
   );
   const unverified = { rows: [{ count: unverifiedPrinted(unverifiedRows.rows) }] };
   const current = await query<{ review_reason: string | null }>(`SELECT review_reason FROM policies WHERE id=$1 AND account_id=$2 AND ${activePredicate()}`, [policyId, accountId]);
-  const review = recountedReview(current.rows[0]?.review_reason ?? null, Number(unmatched.rows[0]?.count ?? 0), Number(unverified.rows[0]?.count ?? 0));
+  const review = recountedReview(answered ? withoutAnsweredName(current.rows[0]?.review_reason ?? null, answered) : current.rows[0]?.review_reason ?? null, Number(unmatched.rows[0]?.count ?? 0), Number(unverified.rows[0]?.count ?? 0));
   await query(`UPDATE policies SET needs_review=$1,review_reason=$2 WHERE id=$3 AND account_id=$4`, [review.needsReview, review.reason, policyId, accountId]);
 }
 
@@ -203,14 +205,14 @@ export async function POST(request: NextRequest) {
     if ("move" in result && result.move) {
       // One transaction: the old person off, the chosen one on (or the name remembered as not the family's).
       await moveDetectedName({ accountId: ctx.householdId, policyId: body.policyId, detectedName: body.detectedName!, to: result.move.to });
-      await refreshReviewState(ctx.householdId, body.policyId, unmatchedClause)
+      await refreshReviewState(ctx.householdId, body.policyId, unmatchedClause, body.notFamily === false ? undefined : body.detectedName)
         .catch((error) => console.warn("Refreshing the review flag failed:", error instanceof Error ? error.message : error));
       return NextResponse.json(result.move.to ? { ok: true, moved: true } : { ok: true, notFamily: true, remembered: true, moved: true });
     }
     if ("refresh" in result) {
       const { refresh: _refresh, ...shown } = result;
       // The household's change is already saved; a failed recount leaves the old flag, not a failed request.
-      await refreshReviewState(ctx.householdId, body.policyId, unmatchedClause)
+      await refreshReviewState(ctx.householdId, body.policyId, unmatchedClause, body.notFamily === false ? undefined : body.detectedName)
         .catch((error) => console.warn("Refreshing the review flag failed:", error instanceof Error ? error.message : error));
       return NextResponse.json(shown);
     }
