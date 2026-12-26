@@ -2,6 +2,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { forHousehold } from "@/components/for-household";
 import { send } from "@/components/customer-fetch";
+import { hasNoHousehold, openNoHousehold } from "@/components/no-household";
 import { customerMessage } from "@/components/customer-text";
 import { HOUSEHOLD_CURRENCIES, HOUSEHOLD_CURRENCY_LABELS, NO_HOUSEHOLD_CURRENCY } from "@/lib/documents/household-currency-options";
 
@@ -14,7 +15,7 @@ type HouseholdState = { activeHouseholdId: string | null; activeHouseholdName?: 
  * settings, so a member sees nothing. The choice only ever fills amounts a document prints without any currency; a
  * printed currency always comes first (lib/documents/household-currency.ts).
  */
-export function HouseholdCurrencyPrompt() {
+export function HouseholdCurrencyPrompt({ needsHousehold }: { /** The page shows a household's things, so someone in none is sent to start one. Learn reads the same without. */ needsHousehold: boolean }) {
   const [needed, setNeeded] = useState(false);
   const [asksFor, setAsksFor] = useState<string | null>(null);
   // The household last open here is no longer theirs, and this one opened instead.
@@ -31,6 +32,7 @@ export function HouseholdCurrencyPrompt() {
         const response = await fetch("/api/household", { cache: "no-store" });
         if (!response.ok) return;
         const data = (await response.json()) as HouseholdState;
+        if (!cancelled && needsHousehold && hasNoHousehold(data)) { openNoHousehold(); return; }
         const owner = data.memberships?.some((m) => m.householdId === data.activeHouseholdId && m.role === "owner");
         if (!cancelled && data.lastOpenGone && data.activeHouseholdId) setOpenedInstead({ id: data.activeHouseholdId, name: data.activeHouseholdName ?? "" });
         // Nobody is asked before the setting can be stored (Critic #534 M1).
@@ -38,7 +40,7 @@ export function HouseholdCurrencyPrompt() {
       } catch { /* nothing shown when it can't be read */ }
     })();
     return () => { cancelled = true; };
-  }, []);
+  }, [needsHousehold]);
 
   // Documents already uploaded were read before the choice (Test engineer #534 L1): said once, in place of the box.
   const gone = openedInstead && <LastHouseholdGone opened={openedInstead} onDone={() => setOpenedInstead(null)} />;

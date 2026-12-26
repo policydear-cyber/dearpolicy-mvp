@@ -98,6 +98,28 @@ test("through the table: the words are under the amount, once, and the amount an
   // A limit for any one item is no second plan's figure: the row was dropped whole (TE2 round 194).
   for (const own of ["S$5,000, S$1,000 any one item", "S$5,000, S$1,000 for any single article"]) { const v = row(`Valuables: ${own}`, "Valuables", 5000); assert.equal(shortFigure(v).text, "S$5,000"); assert.equal(rowDetail(v), own); }
 });
+test("how an amount is paid, falls, repeats or is shared shows beside it (wording probe, 26 Dec)", () => {
+  for (const [name, value, own] of [["Critical illness", 100000, "S$100,000 (accelerated)"], ["Critical illness", 100000, "S$100,000, shared with death benefit"], ["Critical illness", 100000, "S$100,000 included in the death benefit"], ["Mortgage cover", 300000, "S$300,000 decreasing yearly"], ["Mortgage cover", 300000, "S$300,000 reducing each year"],
+    ["Family income", 250000, "S$250,000 payable in 10 yearly instalments"], ["Family income", 250000, "S$250,000 paid over 5 years"], ["Spectacles", 300, "S$300 every other year"], ["Dental", 1200, "S$1,200 (biennial)"], ["Physiotherapy", 60, "S$60 x 10 sessions"], ["Physiotherapy", 60, "S$60 per session, 10 sessions"], ["Ambulance", 150, "S$150 per trip, 2 trips"],
+    ["Rental income", 1000, "S$1,000 a month (3 months)"], ["Bonus", 1000, "S$1,000 not guaranteed"], ["Accident benefit", 250000, "S$250,000 (public transport: double)"], ["Home contents", 50000, "S$50,000 on a first loss basis"], ["Pet surgery", 4000, "S$4,000 lifetime limit"], ["Liability", 500000, "S$500,000 per occurrence and in the aggregate"], ["Travel delay", 100, "S$100 per 6 hours"]] as const) {
+    assert.equal(rowDetail(row(`${name}: ${own}`, name, value)), own);
+  }
+  // A sentence that leads into a list it doesn't show is not shown cut (live check, 26 Dec).
+  for (const own of ["S$5,000, up to 50% of the cost, as follows:", "S$5,000, up to 50% of the cost, as follows"]) assert.equal(rowDetail(row(`Trip cancelled: ${own}`, "Trip cancelled", 5000)), "", own);
+  // Said already, or no limit: nothing is added.
+  assert.equal(rowDetail(row("Rental income: S$1,000 a month, 3 months", "Rental income", 1000, { conditions: ["3 months"] })), "3 months");
+  for (const own of ["S$5,000", "S$5,000 payable to your estate", "S$5,000 new for old", "S$5,000 for you and your spouse"]) assert.equal(rowDetail(row(`Funeral: ${own}`, "Funeral", 5000)), "", own);
+  const sum = (excerpt: string, sumInsured: number) => sumQualifier({ sumInsured, cover: "Death", source: { documentId: "d", page: 1, excerpt } }, []);
+  // A table's next cell, a policy term and another benefit are not this amount's.
+  for (const l of ["Death benefit\tS$200,000\t20 years", "Death benefit S$200,000 20 years S$1,234.00", "Death benefit S$200,000 Critical illness, 30 days"]) assert.equal(sum(l, 200000), null, l);
+  // The next benefit's row in small letters, another benefit on the line, a premium's or bonus's words (Critic on #1596).
+  for (const next of ["accelerated critical illness 50,000", "plus critical illness cover", "double cover for accidents", "decreasing term rider", "included in the premium"]) assert.equal(lineQualifier("Death: S$100,000", "Death", 100000, [], next), null, next);
+  for (const next of ["loss of deposits", "theft 50%"]) for (const end of ["as follows:", "except:"]) assert.equal(lineQualifier(`Trip cancelled: S$5,000, up to 50% of the cost, ${end}`, "Trip cancelled", 5000, [], next), null, end);
+  for (const own of ["S$100,000 critical illness accelerated", "S$100,000, critical illness accelerated", "S$100,000 and critical illness, 30 days", "S$100,000, premium payable in 12 monthly instalments", "S$100,000 (premium not guaranteed)", "S$100,000 bonus not guaranteed", "S$100,000 for Tern Plus", "S$100,000 included in the premium"]) assert.equal(lineQualifier(`Death: ${own}`, "Death", 100000, []), null, own);
+  for (const own of ["S$200,000 reduces to S$100,000 at age 70", "S$200,000 shared by the family", "S$200,000 combined limit"]) assert.equal(lineQualifier(`Outpatient: ${own}`, "Outpatient", 200000, []), own);
+  assert.equal(sum("Critical illness: S$100,000 accelerated from the death benefit", 100000), "S$100,000 accelerated from the death benefit");
+  assert.equal(sum("Death benefit: S$250,000 payable in 10 yearly instalments", 250000), "S$250,000 payable in 10 yearly instalments");
+});
 console.log(`line qualifier: ${passed} passed, ${failures.length} failed`);
 for (const f of failures) console.error(" - " + f);
 process.exit(failures.length ? 1 : 0);

@@ -51,6 +51,26 @@ export function printedPerDay(text: string | null | undefined, amount: number | 
   // Closed: the day ends the cell, or only a number of days follows. "per day surgery", "every day except weekends" are not this.
   return m && !moneyLeft(rest) && /^\s*\)?\s*(?:$|[.\n\t|](?!\d)|[,;(]?\s*(?:for\s+)?(?:up\s+to|max(?:imum)?\.?(?:\s+of)?)\s+\d{1,4}\s+days\b)/i.test(rest.slice(m[0].length)) ? m[1].replace(/\s+/g, " ").toLowerCase() : null;
 }
+/** Never read across a tab, a line break or a run of spaces: "Death benefit | S$100,000 | Monthly | S$50" prints how often the
+ * premium is paid (Critic on #1588). */
+/** How often an amount is paid, when the reading brought it back as one sum: "S$1,400 weekly", "S$3,500 p.m.", "S$600/day",
+ * "S$200 for each day in hospital" all showed as the bare amount. Only the words straight after the figure, and only where they end
+ * the cell, or a length, a comma or a bracket follows: "per year of service", "a month after the first" are something else. */
+const HOW_OFTEN: [RegExp, string][] = [
+  [/^(?:daily|\/\s*day|(?:for\s+)?(?:a|per|each|every)\s+(?:full\s+)?day)\b/i, "a day"], [/^(?:weekly|\/\s*(?:week|wk)|(?:for\s+)?(?:a|per|each|every)\s+(?:full\s+)?(?:week|wk))\b/i, "a week"],
+  [/^(?:monthly\b|p\.\s?m\.?(?![a-z])|\/\s*(?:month|mth)\b|(?:for\s+)?(?:a|per|each|every)\s+(?:full\s+)?(?:month|mth)\b)/i, "a month"],
+  [/^(?:(?:per|each|every)\s+(?:policy|calendar)\s+year)\b/i, ""], [/^(?:(?:yearly|annually|per\s+annum|\/\s*(?:year|yr)|(?:a|per|each|every)\s+(?:year|yr))\b|p\.\s?a\.?(?![a-z]))/i, "a year"],
+];
+const OFTEN_ENDS = /^\s*(?:$|[.,;)(\n\t|](?!\d)|(?:for\s+)?(?:up\s+to|max(?:imum)?\.?(?:\s+of)?)\s+\d|(?:for|till|until)\s+(?:\d|age\b)|(?:(?:you\s+are|spent)\s+)?in\s+(?:a\s+)?hospital\b\s*(?:$|[.,;)]))/i;
+export function printedHowOften(text: string | null | undefined, amount: number | null | undefined): string | null {
+  if (!text || amount == null) return null;
+  const hits = anyMoneyFigures(text).filter((f) => f.value === amount);
+  if (hits.length !== 1) return null;
+  const rest = text.slice(hits[0].index + hits[0].length).replace(/^ ?\(? ?/, "");
+  if (/[,.]\s*$/.test(text.slice(hits[0].index, hits[0].index + hits[0].length)) || moneyLeft(rest)) return null;
+  for (const [words, said] of HOW_OFTEN) { const m = words.exec(rest); if (m) return OFTEN_ENDS.test(rest.slice(m[0].length)) ? said || m[0].replace(/\s+/g, " ").toLowerCase() : null; }
+  return null;
+}
 /** The rest of the cell prints another amount ("each article, S$5,000 in all"): the unit alone would hide the total. */
 const moneyLeft = (rest: string) => anyMoneyFigures(rest.split(/[\n\t|]/)[0]).length > 0;
 export function printedPerPerson(text: string | null | undefined, amount: number | null | undefined, next?: string | null): string | null {

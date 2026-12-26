@@ -525,6 +525,9 @@ async function main() {
     assert.match(src, /<TellUs about=\{\{personId:person\.id\}\}/);
     const form = readFileSync("components/tell-us.tsx", "utf8");
     assert.deepEqual([...new Set(form.match(/\/api\/[a-z-]+(?:\/[a-z-]+)*/g))], ["/api/reading-reports"]);
+    // Opening, cancelling and sending each take away the thing that had the keyboard focus (Live checker, 26 Dec).
+    assert.match(form, /\(sent \? thanks : open \? first : link\)\.current\?\.focus\(\)/);
+    for (const at of ["thanks", "first", "link"]) assert.ok(form.includes(`ref={${at}}`), at);
   });
 
   // Prompt caching (25 Oct 2026): the reading prompt is a cached prefix, the document stays after it, and the reply carries

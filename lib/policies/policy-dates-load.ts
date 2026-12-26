@@ -21,6 +21,7 @@ import { forSchoolYear, printedLifetimeTerm, wholeLifeByPremium, printedYearlyRe
 import { printedPolicyLapse } from "@/lib/policies/printed-lapse";
 import { OF_SEP, PAGE_END, PAGE_WORD } from "@/lib/documents/page-of";
 import { partialCopy } from "@/lib/policies/premium-page-missing";
+import { documentsSaying, widened } from "@/lib/db/page-search";
 import { printedPolicyEnd, PRINTED_END_SQL } from "@/lib/policies/printed-ended";
 import { REFERENCE_ROLES } from "@/lib/documents/intelligence";
 import { referenceRoles } from "@/lib/policies/inventory";
@@ -118,12 +119,12 @@ async function readPolicyDates(accountId: string, memberId: string | null, opts:
   type EndRow = { id: string; policy_number: string | null; document_role: string | null; insurer: string | null; product_name: string | null; family: string[]; page_number: number; text: string };
   let endRows: EndRow[] = [];
   if (passed.length) {
-    const rows = endRows = (await query<EndRow>(
+    const rows = endRows = (await printedEndDocuments(accountId).then((ids) => !ids.length ? { rows: [] as EndRow[] } : query<EndRow>(
       `SELECT d.id::text AS id,d.policy_number,d.document_role,d.insurer,d.product_name,ARRAY(SELECT f.display_name::text FROM family_members f WHERE f.account_id=d.account_id AND ${activePredicate("f")}) AS family,pg.page_number,pg.text FROM policies d JOIN policy_pages pg ON pg.policy_id=d.id AND pg.account_id=d.account_id
         WHERE d.account_id=$1 AND ${activePredicate("d")} AND d.processing_status='ready' AND d.superseded_at IS NULL
           AND (d.family_member_id=$2 OR EXISTS (SELECT 1 FROM policy_members pm WHERE pm.policy_id=d.id AND pm.account_id=d.account_id AND pm.family_member_id=$2))
-          AND d.id IN (SELECT policy_id FROM policy_pages WHERE account_id=$1 AND text ~* $3)
-        ORDER BY d.id,pg.page_number`, [accountId, member.id, PRINTED_END_SQL]).catch(() => ({ rows: [] as EndRow[] }))).rows;
+          AND d.id=ANY($3::uuid[])
+        ORDER BY d.id,pg.page_number`, [accountId, member.id, ids])).catch(() => ({ rows: [] as EndRow[] }))).rows;
     for (const p of passed) {
       const own = numbersOf(contracts.find((c) => c.id === contractKeys.get(p.key)));
       const ids = [...new Set(rows.map((r) => r.id))].filter((id) => {
@@ -379,14 +380,18 @@ export async function printedEndMembers(accountId: string): Promise<Set<string>>
 }
 /** printedEndMembers, without the people who only share a document with one of them. */
 const printedEndMembersOwn = (accountId: string): Promise<Set<string>> => oncePerRequest(["printed ends", accountId], () => readPrintedEndMembersOwn(accountId));
+/** The household's documents with a page that may say a policy ended or matured: every page is searched once for the answer. */
+const printedEndDocuments = (accountId: string): Promise<string[]> => oncePerRequest(["printed end documents", accountId], async () =>
+  (await query<{ id: string }>(`SELECT x.id::text AS id FROM (${documentsSaying(2)}) x`, [accountId, widened(PRINTED_END_SQL), PRINTED_END_SQL])).rows.map((x) => x.id));
 async function readPrintedEndMembersOwn(accountId: string): Promise<Set<string>> {
+  const said = await printedEndDocuments(accountId);
   const r = await query<{ m: string }>(
     `SELECT m FROM (SELECT d.id,d.family_member_id::text AS m FROM policies d WHERE d.account_id=$1 AND d.family_member_id IS NOT NULL
          UNION SELECT pm.policy_id,pm.family_member_id::text FROM policy_members pm WHERE pm.account_id=$1) x
        JOIN policies d ON d.id=x.id AND d.account_id=$1
       WHERE ${activePredicate("d")} AND d.processing_status='ready' AND d.superseded_at IS NULL
-        AND EXISTS (SELECT 1 FROM policy_pages pg WHERE pg.policy_id=d.id AND pg.account_id=d.account_id
-              AND (pg.text ~* $2 OR (d.document_role IN ('other','insurer_letter') AND pg.page_number<=3 AND pg.text ~* $3)))`, [accountId, PRINTED_END_SQL, LAPSE_NOTICE_SQL]);
+        AND (d.id=ANY($2::uuid[]) OR (d.document_role IN ('other','insurer_letter') AND EXISTS (SELECT 1 FROM policy_pages pg
+              WHERE pg.policy_id=d.id AND pg.account_id=d.account_id AND pg.page_number<=3 AND pg.text ~* $3)))`, [accountId, said, LAPSE_NOTICE_SQL]);
   return new Set(r.rows.map((x) => x.m).filter(Boolean));
 }
 /** For SQL: a notice or letter worth reading with lapseNoticeOf (a cheap first pass; the rule decides). */
