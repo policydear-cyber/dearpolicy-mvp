@@ -338,7 +338,7 @@ export async function GET(request:NextRequest){
       // What its line prints beside the amount, as Coverage shows it: "S$200 per day, double in ICU" is not a plain S$200.
       const beside=notTaken||planColumns||term||row.reviewed_at?{words:null,youPay:false}:besideWords({documentId:row.policy_id,benefit:row.benefit_name,amount:stub.formulaValue,page:row.source_page,quote:row.quote},tableRowsAll,rowPages.get(row.policy_id+":"+row.source_page));
       // What the household pays: the document's own "you pay …", or the money alone, whatever kind of rule the row is stored as.
-      const paysItself=beside.youPay&&stub.formulaValue!=null?(/^you\s+(?:will\s+|must\s+)?pay\b/i.test(beside.words??"")?beside.words!.charAt(0).toUpperCase()+beside.words!.slice(1):saidIn?`You pay ${formatMoney(stub.formulaValue,saidIn)}`:null):null;
+      const paysItself=beside.youPay&&stub.formulaValue!=null?(/^you\s+(?:will\s+|must\s+)?pay\b/i.test(beside.words??"")?beside.words!.charAt(0).toUpperCase()+beside.words!.slice(1):`You pay ${saidIn?formatMoney(stub.formulaValue,saidIn):`${stub.formulaValue.toLocaleString("en-US")} (currency not stated in the policy wording)`}`):null;
       const ties=tiesOf(row,stub.conditions),later=waits(row,stub.conditions,stub.formulaValue),said=[paysItself&&beside.words&&paysItself.toLowerCase()===beside.words.toLowerCase()?null:beside.words,...ties].filter((x):x is string=>!!x&&!later?.includes(x));
       return {
         id:row.id,policyId:row.policy_id,
