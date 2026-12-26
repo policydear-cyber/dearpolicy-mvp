@@ -6,7 +6,9 @@ import { sharingReads } from "@/lib/db/once-per-request";
 import { requireHouseholdContext, routeErrorResponse } from "@/lib/auth/request-context";
 import { loadPolicyDates } from "@/lib/policies/policy-dates-load";
 import { withRenewalPayBy } from "@/lib/policies/renewal-pay-by";
+import { heldForOthers } from "@/lib/policies/held-for-others";
 import { withOwnDays } from "@/lib/policies/own-days";
+import { withCoverContinues } from "@/lib/policies/cover-continues";
 import { withTripsOver } from "@/lib/policies/trips-over";
 import { openingPersonId } from "@/lib/family/opening-person";
 import { lifeStages, type LifeCover, type LifeValueRow } from "@/lib/policies/life-stages";
@@ -38,6 +40,7 @@ async function stagesFor(request: NextRequest) {
     loaded.policies = await withTripsOver(ctx.householdId, loaded.policies).catch(() => loaded.policies);
     if (loaded.policies.some((p) => p.state === "no_date")) loaded.policies = await withRenewalPayBy(ctx.householdId, loaded.policies, singaporeDay(new Date())).catch(() => loaded.policies);
     if (loaded.memberId) loaded.policies = await withOwnDays(ctx.householdId, loaded.policies, { id: loaded.memberId, name: loaded.name ?? "", relationship: loaded.relationship ?? null, dateOfBirth: loaded.dateOfBirth }, singaporeDay(new Date())).catch(() => loaded.policies);
+    if (loaded.memberId) loaded.policies = await withCoverContinues(ctx.householdId, loaded.memberId, loaded.policies).catch(() => loaded.policies);
     // A renewal not started yet is placed on the schedule in force, the policy the dates list keeps (Critic, PR 1053).
     const covers: LifeCover[] = (loaded.table?.covers ?? []).map((c) => ({ documentId: loaded.inForceDoc?.get(c.source.documentId) ?? c.source.documentId, coverKey: c.coverKey, name: c.cover || c.product || "",
       premiumEndDate: c.premiumEndDate ?? null, premiumTerm: c.premiumTerm ?? null, maturityDate: c.maturityDate ?? null, page: c.source.page ?? null }));
@@ -72,9 +75,11 @@ async function stagesFor(request: NextRequest) {
     // Policies of theirs still being read: the page says so, never "No policies on file… Upload" (TE2 on #1287), and never
     // nothing at all beside the policies it does show (TE2 round 147 #4: a whole life policy missing with no word).
     const reading = loaded.reading ?? 0;
+    // A helper's policy this person holds: its end day was on no page (TE2 round 203 #3).
+    const held = loaded.memberId && !saidDied ? (await heldForOthers(ctx.householdId, today).catch(() => [])).flatMap((h) => (h.holderId === loaded.memberId && h.endsText ? [{ name: h.name, endsText: h.endsText, ended: h.ended, open: h.open }] : [])) : [];
     // A baby under one: the heading says the age in words, as Family does ("3 weeks old"), not "age 0" (TE2 round 150 #3).
     const babyAge = stages.age === 0 ? ageWords(loaded.dateOfBirth ? String(loaded.dateOfBirth).slice(0, 10) : null, new Date(today * 86_400_000).toISOString().slice(0, 10)) : null;
-    return NextResponse.json(maskShownText({ member: loaded.memberId ? { id: loaded.memberId, name: loaded.name } : null, maturing, ...(babyAge ? { babyAge } : {}), ...(saidDied ? { saidDied } : {}), ...(notRead ? { notRead } : {}), ...stages, onFile, reading }));
+    return NextResponse.json(maskShownText({ member: loaded.memberId ? { id: loaded.memberId, name: loaded.name } : null, maturing, ...(babyAge ? { babyAge } : {}), ...(saidDied ? { saidDied } : {}), ...(notRead ? { notRead } : {}), ...(held.length ? { held } : {}), ...stages, onFile, reading }));
   } catch (error) {
     const response = routeErrorResponse(error);
     if (response.status === 500) return NextResponse.json({ error: "Life stages are unavailable" }, { status: 500 });

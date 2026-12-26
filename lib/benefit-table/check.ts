@@ -11,6 +11,9 @@ import { setsDeathBenefit, wholeSumChange, type NewSum, type WholeSum } from "@/
 import { normalizePersonName } from "@/lib/insurance";
 import { DOT_MARKET, SCALE_WORD, printedNumber as scaledFigure, scaleOf } from "@/lib/format/printed-number";
 import { categoryOfBenefit } from "@/lib/coverage/table-figures";
+import { amountRange } from "./amount-range";
+import { lineAmounts } from "@/lib/policies/line-person";
+import { carriesOn, ownWords } from "./own-words";
 import { figuresDifferByPlan, planCellRun } from "@/lib/insurance/scale-limit";
 import { planTypeOfPages, type PlanType } from "@/lib/coverage/plan-type";
 import { nameOnPage, otherLife } from "./lives";
@@ -35,6 +38,7 @@ import { BASES, DOCUMENT_KINDS, PAYS, PERCENT_OF, PERIODS, type ReadBenefit, typ
 import { notInForceOnPage, notTakenOnPage, printsInForceRow } from "./row-status";
 import { lapseIsFor, lapsedStatus, printedPolicyLapse } from "@/lib/policies/printed-lapse";
 import { rowSectionCode, rowSectionNumber } from "./section-id";
+import { takenOffFor, takenOffSentences } from "./taken-off";
 
 /** A money figure with its sign; a sign is never the end of a word ("FORM 2", "ARM 2"). */
 const MONEY = String.raw`(?:(?<![A-Za-z])(?:S\$|US\$|A\$|HK\$|RM)|£|€|(?<![A-Za-z$])\$|\b(?:SGD|USD|MYR|GBP|EUR|AUD|HKD))\s?\d[\d,]*(?:\.\d+)?`;
@@ -324,9 +328,18 @@ export type CheckedBenefit = ReadBenefit & { source: Source; currency: string | 
    * perPersonRow: a row whose own line or the next prints another figure, such as an age or a child's rate, is not every
    * named insured's). Unset when the quote was not placed on its page. */
   rowText?: string; nextLine?: string; prevLine?: string;
+  /** Its line prints two amounts joined as a range (amount-range.ts): shown as printed, with no figure read. */
+  range?: string;
+  /** The line whose words may stand beside the amount, where the page prints the quote on lines that differ (own-words.ts): null when
+   * which one is this row's can't be told. Unset: rowText and nextLine. */
+  ownWords?: { line: string | null; next: string | null };
+  /** Whose this row is, where its line prints each person's own amount beside their name (lib/policies/line-person lineAmounts). */
+  lineLife?: string;
   /** Its own whole line says the figure is each insured person's, and no other line of the document may leave one of them out
    * (each-person-line.ts). */
   eachPersonOwnLine?: true;
+  /** Those of its conditions the reading did not give: sentences the document prints about it elsewhere (taken-off.ts). */
+  quoted?: string[];
   /** A child's share printed in the row's own amount cell ("100% of the Sum Insured. For an insured child under 18,
    * limited to 25% of the Sum Insured.", lib/benefit-table/child-limit.ts): the row's own share is for everyone else, and
    * this one only for a person the schedule's own line proves is that child (assemble.ts baseFigure). Set only when the
@@ -1297,7 +1310,9 @@ function percentBaseUnsettled(row: string, value: number): boolean {
       after = next;
     }
     const of = after.match(/^(?:of|on|daripada|dari)\s+/iu);
-    if (of) { if (!SUM_INSURED_WORDS.test(after.slice(of[0].length))) return true; continue; }
+    // "fifteen percent (15%) of the [line break] Sum Insured": the base's own name goes on on the next line.
+    const wrapped = of && after.length < 24 && !SUM_INSURED_WORDS.test(after) ? `${after} ${(lines[lines[0].trim() ? 1 : 2] ?? "").trim()}` : after;
+    if (of) { if (!SUM_INSURED_WORDS.test(wrapped.slice(of[0].length))) return true; continue; }
     if (!SUM_INSURED_WORDS.test(after) && !NEUTRAL_AFTER.test(after)) return true;
   }
   return false;
@@ -1888,7 +1903,11 @@ function whicheverOfMore(row: string, near: string, cap: number | null, value: n
   if (!/\bwhichever\b/i.test(`${row}\n${near}`)) return false;
   const settled = cap != null && printsNumber(row, cap) && /\bwhichever\s+is\s+(?:the\s+)?(?:lower|lesser|less|smaller)(?:\s+amount)?\s*[.;)]*\s*$/i.test(row)
     && !near.split("\n").some((l) => CONNECTIVE.test(l) || NEAR_CAP.test(l) || !NO_LIMIT_BELOW(l));
-  return [...`${row.replace(ITEM_MARKER, "")}${settled ? "" : `\n${near}`}`.matchAll(/\d[\d,]*(?:\.\d+)?/g)].some((m) => ![cap, value].includes(Number(m[0].replace(/,/g, ""))));
+  // "If you die within 90 days of a storm, we pay 15% of the Sum Insured or S$50,000, whichever is lesser.": the length of time
+  // before the share says when it is paid, and "whichever" is said of the share and the cap that end the row.
+  const cells = row.replace(ITEM_MARKER, ""), share = settled ? new RegExp(String.raw`\b${value}\s*%[^%\d]*\bor\b[^%\d]*\d[\d,]*(?:\.\d+)?\s*,?\s*whichever\b[^\n]*$`, "i").exec(cells) : null;
+  const said = share ? cells.slice(0, share.index).replace(/\b(?:within|after|for|at\s+least|more\s+than)\s+(?:the\s+first\s+)?\d{1,3}\s+(?:calendar\s+|consecutive\s+)?(?:hours?|days?|weeks?|months?)\b/gi, "") + cells.slice(share.index) : cells;
+  return [...`${said}${settled ? "" : `\n${near}`}`.matchAll(/\d[\d,]*(?:\.\d+)?/g)].some((m) => ![cap, value].includes(Number(m[0].replace(/,/g, ""))));
 }
 /** A list lead line and the marked item lines after it (gate round 25). */
 const LIST_LEAD = /^[ \t]*(?:the\s+following\s+(?:limits\s+|benefits\s+)?(?:is|are)\s+(?:not\s+)?(?:shared|pooled|joint|per\s+(?:insured\s+)?person)\b|(?:shared|pooled|joint)\s+(?:by|between|among(?:st)?|for|with)\b)[^:\n]*:[ \t]*$/im;
@@ -2012,6 +2031,10 @@ function capInRow(row: string): number | null {
   // day") is not the row's whole amount (TE pr113 A2, A11).
   if (/\b(?:excess|deductible|co-?pay\w*|co-?insurance)\b/.test(before)) return null;
   if (/^\s*(?:(?:per|a|an|each|every|for\s+(?:each|every)|\/)\s*(?:day|week|month|year|night|hour|visit|session|item|article|tooth|treatment)\b|daily\b)/.test(after)) return null;
+  // "15% of the Sum Insured or S$50,000, whichever is lesser": the row's own share, or this figure where it is less.
+  // Only the share's own base stands between them ("or your loan or S$50,000" compares a third thing), and never what the household
+  // pays ("You pay 15% of the Sum Insured or …").
+  if (/%\s*\)?\s*of\s+(?:the\s+|your\s+)?(?:basic\s+)?(?:sum\s+(?:insured|assured)|cover(?:age)?\s+amount)\s*,?\s*or\s+$/.test(before) && !/\byou(?:\s+(?:must|will|have\s+to))?\s+(?:pay|bear)\b/.test(before) && /^\s*,?\s*whichever\s+is\s+(?:the\s+)?(?:lower|lesser|less|smaller)\b/.test(after)) return [...values][0];
   return /(?:\bup\s+to|\bmax(?:imum)?(?:\s+amount)?(?:\s+of)?|\bcapped\s+at|\bnot\s+(?:to\s+)?exceed(?:ing)?|\blimited\s+to)\b[^%\d]{0,60}$/.test(before) ? [...values][0] : null;
 }
 const otherMoneyThan = (row: string, cap: number) => moneyIn(row).some((m) => m.value !== cap);
@@ -2470,6 +2493,10 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
     // A stacked premium's own line may say how often it is paid ("S$399.24 (MONTHLY)").
     if (stacked[0]?.frequency) frequencies.push(stacked[0].frequency);
     c.premiumFrequency = new Set(frequencies.map((f) => f.toLowerCase())).size === 1 ? frequencies[0] : null;
+    // Its own line may say it after the figure ("Premium: £14.20 a month"; TE2 round 204 #4), when nothing else on the page
+    // does. Its label alone ("Annual premium") still does not say how it is paid.
+    // A label naming another period ("Annual premium: £14.20 a month") leaves it unsaid.
+    if (!frequencies.length) { const after = premiumLineFrequency(at.excerpt.replace(/^\D+/, ""), premium); c.premiumFrequency = after && premiumLineFrequency(at.excerpt, premium) === after ? after : null; }
   }
   // The premium line's page also printing a first-year premium (a first-year discount): the plain premium is not what is
   // paid in the first policy year, so the row says so (release-set A6).
@@ -2519,8 +2546,33 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
   // a schedule's covers never vanish from Benefits because a reading listed them only as covers (live 13 Nov: EJ7, read
   // again, gave five covers and no rows, and Benefits showed none of them). A line whose figures the page check held back
   // ("[amount not checked]") is kept as a row with no figure, as its cover is. Read at read time: stored readings too.
+  const flatOne = (t: string) => t.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
   const fromCoverLine = new WeakSet<object>();
-  const readRows = Array.isArray(r.benefits) ? r.benefits : [];
+  // A line that gives each person their own amount is a row for each (lib/policies/line-person lineAmounts).
+  const everyone = [...out.namedPeople, ...(doc.people ?? []), ...out.covers.map((c) => c.person ?? "")], eachRow = new Set<string>(), lineLife = new WeakMap<object, string>();
+  const givenRows = Array.isArray(r.benefits) ? r.benefits : [];
+  const readRows = givenRows.flatMap((b): ReadBenefit[] => {
+    const quote = str(b?.quote), value = num(b?.value), page = int(b?.page) ?? -1;
+    if (out.kind !== "personal_proof" || !quote || value == null || str(b.column) || b.cap != null) return [b];
+    const all = pageText(page).split("\n"), lines = all.map((l, i) => ({ l: l.trim(), next: all[i + 1] })).filter((x) => flatOne(x.l).includes(flatOne(quote)));
+    // Words the line goes on with may be one person's or everyone's, and may be a limit: such a line is left as it was (Critic on people-line).
+    if (new Set(lines.map((x) => flatOne(x.l))).size !== 1 || lines.some((x) => carriesOn(x.next))) return [b];
+    const line = lines[0].l, each = lineAmounts(line, str(b.benefit) ?? "", everyone);
+    if (!each?.some((e) => Math.abs(e.value - value) < 0.005)) return [b];
+    return each.flatMap((e) => {
+      const key = `${page} ${flatOne(line)} ${e.name}`;
+      if (eachRow.has(key)) return [];
+      eachRow.add(key);
+      // Their own reading where there is one, and never what it says of another person on the line.
+      const others = each.filter((x) => x.name !== e.name).flatMap((x) => flatOne(x.name).split(" ")).filter((w) => w.length > 1 && !flatOne(e.name).split(" ").includes(w));
+      const ofOther = (c: string) => flatOne(c).split(/[^\p{L}]+/u).some((w) => others.includes(w));
+      const same = givenRows.filter((x) => int(x?.page) === page && str(x?.benefit) === str(b.benefit) && num(x?.value) === e.value && !str(x.column) && !!str(x.quote) && flatOne(line).includes(flatOne(str(x.quote)!)));
+      const from = same.find((x) => !(x.conditions ?? []).some((c) => ofOther(String(c)))) ?? same[0] ?? b;
+      const own: ReadBenefit = { ...from, value: e.value, quote: line, conditions: (from.conditions ?? []).filter((c) => !ofOther(String(c))) };
+      lineLife.set(own, e.name);
+      return [own];
+    });
+  });
   const coverLineRows: ReadBenefit[] = readRows.length || !o.coverLineRows ? [] : out.covers.filter((c) => !c.source.excerpt.includes("\n") && (c.sumInsured != null || c.source.excerpt.includes(NOT_CHECKED_MARK)))
     .map((c) => {
       const row: ReadBenefit = { section: null, column: null, benefit: c.cover, pays: c.sumInsured != null ? "amount" : "words", value: c.sumInsured ?? null, period: null, basis: null,
@@ -2594,7 +2646,12 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
     // a table whose header is on another page. The line tested is the one that prints the value, so a quote of two plan
     // lines is judged line by line. Two figures on a line are kept only when one is a rate ("RM200 per day RM8,000"); a
     // sum and its premium are already set aside by figuresDifferByPlan.
-    if (value != null && !str(b.column) && plansOnValueLine(source.excerpt, value)) {
+    // "Surgery: S$500 - S$5,000" looks like two plans' figures, and may be one amount's two ends. Which can't be told from every page, so
+    // the row keeps the printed words and no figure, where it was dropped whole (Critic on #1609). A line read with a figure is as it was.
+    const range = value != null && !str(b.column) && !lineLife.has(b) && plansOnValueLine(source.excerpt, value)
+      ? amountRange(source.excerpt, benefit, pageText(source.page), value, [...out.namedPeople, ...(doc.people ?? []), ...out.covers.map((c) => c.person ?? "")]) : null;
+    if (range) { value = null; pays = "words"; }
+    if (value != null && !str(b.column) && !lineLife.has(b) && plansOnValueLine(source.excerpt, value)) {
       out.dropped.push({ what: label, why: `figure ${value} is one of several plans' figures on its line, read with no plan column` }); continue;
     }
     // A figure equal to the sum insured its page says is not what is paid (lib/documents/notional-sum) is that notional
@@ -2857,7 +2914,7 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
       const text = pageText(source.page), from = text.lastIndexOf("\n", at.start - 1) + 1, to = lineEndAt(text, at.end);
       const prevFrom = from > 0 ? text.lastIndexOf("\n", from - 2) + 1 : -1;
       return { rowText: text.slice(from, to), nextLine: to < text.length ? text.slice(to + 1, lineEndAt(text, to + 1)) : "",
-        prevLine: prevFrom >= 0 ? text.slice(prevFrom, from - 1) : "" };
+        prevLine: prevFrom >= 0 ? text.slice(prevFrom, from - 1) : "", ...ownWords(text, source.excerpt, benefit) };
     })() : null;
     const columnMarks = str(b.column) ? headingMarks(pageText(source.page), str(b.column)!) : [];
     const kind = limitKind({ benefit, section: str(b.section), quote: source.excerpt, sentence: at ? quoteSentence(pageText(source.page), at.start, at.end) : null });
@@ -2865,7 +2922,7 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
     // table ("Lapsed (within 12 months)", "Cancelled (within 14 days)") is never a benefit's status (Critic on PR 1247).
     const rowStatus = (printsInForceRow(pageText(source.page)) ? notInForceOnPage(pageText(source.page), source.excerpt, [benefit]) : null)
       ?? (out.kind === "personal_proof" && value != null ? notTakenOnPage(pageText(source.page), source.excerpt) : null);
-    out.benefits.push({ section: str(b.section), column: str(b.column), benefit, pays, value, period, basis, ...(rowStatus ? { notInForce: rowStatus } : {}), asOf: dateOnPage(str(b.asOf), pageText(source.page)),
+    out.benefits.push({ section: str(b.section), column: str(b.column), benefit, pays, value, period, basis, ...(range ? { range: range.words } : {}), ...(rowStatus ? { notInForce: rowStatus } : {}), asOf: dateOnPage(str(b.asOf), pageText(source.page)),
       percentOf, baseAmount, baseQuote: str(b.baseQuote), cap, capQuote: cap != null ? str(b.capQuote) : null,
       fromDay, maxDays, conditions: kind === "benefit_cap" && !conditions.includes(source.excerpt) ? [...conditions, source.excerpt] : conditions,
       page: source.page, quote, source, currency, baseSource, capSource, capUnread, droppedConditions, combinedLimit: kind === "combined",
@@ -2875,6 +2932,7 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
       // Only a value row (a table of values by year) keeps its age or year: an age limit on an ordinary benefit ("Death or
       // TPD before age 70") is never a year the row is printed for (Critic MED-8).
       ...valueAt(b, source.excerpt, pageText(source.page)),
+      ...(lineLife.has(b) ? { lineLife: lineLife.get(b)! } : {}),
       ...(fromCoverLine.has(b) ? { coverLine: true } : {}) });
   }
   out.benefits = byYearOnly(out.benefits);
@@ -2882,6 +2940,10 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
   Object.assign(out, lifeNotesOf(doc.pages, { ...out, kind: o.notesKind ?? out.kind, insurer: str(d.insurer) }));
   for (const b of out.benefits) if (b.forWhom === "each_named_insured" && eachPersonLine(b.rowText ?? b.source.excerpt, b.benefit)
     && noOneLeftOut(doc.pages, b.rowText ?? b.source.excerpt, [...out.namedPeople, ...out.covers.map((c) => c.person)])) b.eachPersonOwnLine = true;
+  // "An early stage payment is taken off the major stage amount.": on both rows, so the two are not taken as one sum.
+  const names = [...new Set([...out.benefits.map((b) => b.benefit), ...out.covers.map((c) => c.cover ?? "")])].filter(Boolean);
+  const ties = takenOffSentences(doc.pages, { product: out.product, people: [...out.namedPeople, ...out.covers.map((c) => c.person ?? ""), ...(doc.people ?? [])], benefits: names });
+  if (ties.length) for (const b of out.benefits) for (const said of takenOffFor(b.benefit, names, ties, { benefits: out.benefits.map((x) => x.benefit), line: b.rowText ?? b.source.excerpt })) if (!b.conditions.some((c) => flat(c).includes(flat(said)))) { b.conditions = [...b.conditions, said]; b.quoted = [...(b.quoted ?? []), said]; }
   return out;
 }
 
