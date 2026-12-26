@@ -186,6 +186,8 @@ jobs:
         run: npm run documents:page-footer-check-test
       - name: The page check records which held lines were amount rows and which were text around the table
         run: npm run documents:held-line-kind-test
+      - name: Benefit table service and long documents (scripted model, stored result, what Coverage may send)
+        run: npm run benefit-table:service-test && npm run benefit-table:long-document-test
       - name: Household currency shown, not stored (benefit table)
         run: npm run benefit-table:household-currency-display-test
       - name: Chat shows a bare "$" row in the household's set currency exactly where Coverage does (same figure, page and person; held documents and other currencies untouched)
@@ -200,6 +202,8 @@ jobs:
         run: npm run benefit-table:policy-premium-test
       - name: Coverage shows a premium row as a premium, not a benefit
         run: npm run benefit-table:premium-row-test
+      - name: Coverage shows what a benefit's own line prints beside its amount
+        run: npm run benefit-table:line-qualifier-test
       - name: Home and Life stages open on the owner, or on the first person with a document when the owner has none
         run: npm run family:opening-person-test
       - name: Not in my family can be undone from the document card and Coverage
@@ -525,6 +529,8 @@ jobs:
         run: npm run policies:letter-asks-test
       - name: A renewal notice's pay-by day, and a policy's next premium on its own row
         run: npm run policies:renewal-pay-by-test
+      - name: The day a hospital bill asks to be paid by, never on a paid or settled one
+        run: npm run policies:bill-pay-by-test
       - name: No gaps or ages to come for someone a letter says has died
         run: npm run family:said-died-test
       - name: Premium end dates, maturity dates and illustrated values kept only where printed
@@ -756,8 +762,12 @@ jobs:
         run: npm run policies:amount-wordings-test
       - name: A benefit table printed in another market's currency is read in that currency
         run: npm run policies:more-currencies-test
+      - name: A policy may name its person as main driver, traveller or certificate holder
+        run: npm run documents:more-person-labels-test
       - name: A benefit written in a sentence beside a table that was read is kept
         run: npm run policies:beside-table-test
+      - name: A certificate with no policy number on the page says so
+        run: npm run documents:no-policy-number-test
       - name: A bill belongs to the person on its Patient line
         run: npm run documents:patient-line-test
       - name: Whole pages are read for benefits and conditions
@@ -1148,6 +1158,8 @@ jobs:
 
       - name: Two weeks ago and last Tuesday are counted by the server, with the last day to claim
         run: npm run simple:days-said-test
+      - name: An amount from the cover of a trip that is over says when it ended
+        run: npm run simple:trip-over-note-test
       - name: Ask never promises what no page prints
         run: npm run simple:unprinted-promise-test
 

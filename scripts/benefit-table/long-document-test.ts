@@ -182,7 +182,7 @@ async function main() {
   await test("L6 a short document is read in one call with the prompt as before, no part note", async () => {
     const short = booklet(4, 10), f = fakeDb(short), m = lister();
     const r = await readDocument(f.db, m.model, A, "doc");
-    assert.deepEqual(r, { read: true, pagesReread: 0 });
+    assert.deepEqual(r, { read: true, pagesReread: 0, problems: [] });
     assert.equal(m.calls.length, 1);
     assert.doesNotMatch(m.calls[0].user, /read in parts/);
     assert.equal(rowsStored(f.s).rows.length, 3 * 10);

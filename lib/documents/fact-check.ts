@@ -546,7 +546,11 @@ const MEMBER_NUMBER_PRINTED = /\b(?:membership|member)\s+(?:no\.?|number)[ \t]*[
  * certificate it may be the only number printed beside the member's name (TE2 round 58 #1). It is shared by every member,
  * and an illustration or a guide may print a plan number, so it keeps a personal kind and never takes a reference kind away. */
 // A group or HMO card numbers it as a contract or a card: "Group contract no. VHP-G-20931", "Card no. 8812-0041" (TE2 round 61 #1).
-const SCHEME_NUMBER_PRINTED = /\b(?:scheme|plan|contract|card)\s+(?:no\.?|number)[ \t]*[:#.]?[ \t]*(?=[A-Z0-9/-]*\d)[A-Z0-9]/i;
+/** "Policy #: HB-20931", "Policy Ref: ...", "Member ID: ...": the same number under a shorter label, only with it printed after
+ * the label (Test engineer: such a page lost its kind and its cover). Never a year or a date. A wording or a guide prints its own
+ * edition so ("Policy Ref: HPW/2024/01"): it keeps a personal kind and never takes a reference kind away. */
+const NUMBER_SHORT_LABEL = /\b(?:policy|certificate|member(?:ship)?)\s*(?:#|(?:ref(?:erence)?|id)\b\.?)(?:\s+(?:no\.?|number))?[ \t]*[:#.]?[ \t]*(?!(?:19|20)\d{2}(?![\w/-]))(?!\d{1,2}[/-]\d{1,2}[/-]\d)(?=[A-Z0-9/-]*\d)[A-Z0-9][A-Z0-9/-]{3,}/i;
+const SCHEME_NUMBER_PRINTED = /\b(?:scheme|plan|contract|card|confirmation|cover\s+note)\s*(?:\bno\b\.?|\bnumber\b|#)[ \t]*[:#.]?[ \t]*(?=[A-Z0-9/-]*\d)[A-Z0-9]/i;
 /** The person labels of other languages' schedules and certificates, as a label: at the start of a line or a column, then a
  * colon or a capitalised name ("Titular Rafael Oliveira: R$ 500.000,00 hospital", "Segurado: Juliana Souza", "Asegurado:
  * Ana Ruiz", "Versicherte Person: Jonas Weber", "Assuré : Marie Dubois"; TE2 round 76 #1: a Brazilian health certificate
@@ -577,6 +581,35 @@ const LABELLED_PERSON = /\b(?:employee|member|staff|dependants?|dependents?)(?:\
 // "Dependant Daniel Tan Kok Wei (Spouse) - ..." (TE2 round 83 #1: the certificate lost its role, and both people their cover).
 // With no colon the name must start with a capital, and, as with the colon, be one of the document's own insured people.
 const LABELLED_PERSON_BARE = /(?<!\p{L})(?:[Ee]mployee|EMPLOYEE|[Mm]ember|MEMBER|[Ss]taff|STAFF|[Dd]ependants?|DEPENDANTS?|[Dd]ependents?|DEPENDENTS?|[Ii]nsured|INSURED)[ \t]+(?=\p{Lu})([^\t\n]{2,80})/gu;
+/** The other words policies put before the person they are for ("Main driver", "Traveler", "Who's covered", "Policy holder",
+ * "Assured", "Certificate holder"), at the start of a line or of a column, with the name beside the label or on the next
+ * line. As above, only when the name is one of the document's own insured people. Never a beneficiary, a payer or an adviser. */
+const LABELLED_HOLDER = new RegExp(String.raw`(?:^|\t|[ ]{2,})[ \t]*(?:(?:the|your)\s+)?(?:(?:main|named|principal|permitted|additional|other|insured|authori[sz]ed)\s+drivers?|drivers?|(?:(?:lead|named|insured|main|other)\s+)?travell?ers?`
+  + String.raw`|who(?:['’]s|\s+is)\s+(?:covered|insured)|(?:persons?|people)\s+(?:covered|insured)|policy[ -]?(?:holder|owner)s?(?:['’]s)?|certificate\s+holder|card\s?holder|insured\s+part(?:y|ies)|insured\(s\)|insureds?|(?:li(?:fe|ves)\s+)?assured`
+  + String.raw`|subscriber|annuitant|insured\s+student|student|proposer|issued\s+to)(?:\s+name)?(?:\s+\d)?[ \t]*(?:[:\t][ \t]*\n?|\n|[ ])[ \t]*(?=\p{Lu})([^\t\n]{2,80})`, "gimu");
+/** "Name: Tobias Quill" alone names someone only with a colon, or as a form's own column. */
+const LABELLED_NAME = /(?:^|\t|[ ]{2,})[ \t]*(?:full[ ]+)?name[ \t]*[:\t][ \t]*(?=\p{Lu})([^\t\n]{2,80})/gimu;
+/** Whose "Name:" it is when a block's own heading says so ("Emergency contact" / "Name: Tobias Quill"): nobody the policy covers. */
+const SOMEBODY_ELSES = /\b(?:emergency|contact|nominees?|beneficiar(?:y|ies)|next\s+of\s+kin|payers?|payors?|advis[eo]rs?|agents?|brokers?|intermediar(?:y|ies)|consultants?|representatives?|trustees?|guardians?|witness(?:es)?|assignees?|employers?|doctors?|physicians?)\b/i;
+/** The heading over a "Name:" line: what stands before it on its own line, else the nearest line above with no value of its own. */
+function nameIsSomebodyElses(text: string, at: number): boolean {
+  const above = text.slice(0, at).split("\n"), own = above.pop() ?? "";
+  if (own.trim()) return SOMEBODY_ELSES.test(own);
+  for (const line of above.reverse().slice(0, 6)) {
+    if (!line.trim()) continue;
+    if (/[:\d]/.test(line) && !/:\s*$/.test(line)) continue;
+    return SOMEBODY_ELSES.test(line);
+  }
+  return false;
+}
+/** "Name", "Student", "Traveller" and "Proposer" stand on bills, bookings, claim papers and forms too, beside a policy number.
+ * These labels count only on a paper that speaks of insurance, whose heading names none of those, and that answers no claim
+ * or application. The labels above are printed by insurers alone. */
+const INSURANCE_SAID = /\b(?:insur\w+|assur(?:ance|ed)|cover(?:ed|age|s)?|polic(?:y|ies)|takaful|underwrit\w+)\b/i;
+const OTHER_PAPER = /\b(?:invoice|bill|receipt|booking|itinerary|e-?ticket|reservation|quot(?:e|es|ation)|indicative|illustration|guide|handbook|report|specimen|sample|statement(?!\s+of\s+(?:insurance|cover|benefits))|giro|nomination|enquiry|cancellation|proposal\s+(?:for|form)|application\s+(?:for|to)|(?:rental|hire|lease|loan|tenancy|service|membership)\s+(?:agreement|contract)|warranty\s+(?:certificate|card|agreement|contract|plan)|recommendations?|(?:claims?|application|enrol?ment|request|consent)\s+(?:form|settlement|advice|summary|notification|decision)|how\s+to)\b/i;
+const ANSWERS_THEM = /\b(?:approved|declined|rejected|received|assessed|settled|paid|reviewed|accept)\s+(?:your|the|this)\s+(?:claim|application|proposal)\b|\bthank\s+you\s+for\s+your\s+(?:enquiry|application|claim)\b/i;
+const anyPaperLabels = (text: string) => INSURANCE_SAID.test(text) && !ANSWERS_THEM.test(text)
+  && !text.split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 6).some((l) => l.split(/\s+/).length <= 8 && !/[:]/.test(l) && OTHER_PAPER.test(l));
 const AFTER_NAME = /\s[-–—|]\s|[,;(|\t]/;
 const TITLE_WORD = /^(?:mr|mrs|ms|miss|mx|dr|prof|master|mstr|madam|mdm|sir|dame|rev|smt|shri|sri|encik|puan|tuan|cik)$/;
 /** A benefit row that opens with the person and their relationship in brackets, then a dash or colon and the cover:
@@ -588,8 +621,10 @@ function labelledInsured(fullText: string, insuredNames: string[]): boolean {
   const untitled = (w: string[]) => { const out = [...w]; while (out.length > 2 && TITLE_WORD.test(out[0])) out.shift(); return out; };
   const names = insuredNames.map((n) => untitled(words(n))).filter((w) => w.length >= 2);
   if (!names.length) return false;
-  for (const m of [...fullText.matchAll(LABELLED_PERSON), ...fullText.matchAll(LABELLED_PERSON_BARE)]) {
-    const value = words(m[1].split(AFTER_NAME)[0]);
+  // Long runs of spaces are cut to a column gap first: the label patterns take seconds over them.
+  const even = fullText.replace(/ {3,}/g, "  "), others = anyPaperLabels(even) ? [...even.matchAll(LABELLED_HOLDER), ...[...even.matchAll(LABELLED_NAME)].filter((m) => !nameIsSomebodyElses(even, m.index ?? 0))] : [];
+  for (const m of [...fullText.matchAll(LABELLED_PERSON), ...fullText.matchAll(LABELLED_PERSON_BARE), ...others].flatMap((found) => found[1].split(/\s+(?:&|and)\s+/i))) {
+    const value = words(m.split(AFTER_NAME)[0]);
     while (value.length > 2 && TITLE_WORD.test(value[0])) value.shift();
     if (names.some((n) => n.length <= value.length && n.every((w, i) => value[i] === w) && (value.length === n.length || !/^[a-z]/.test(value[n.length]) || /^(?:nric|id|no|number|certificate|member|policy|date)$/.test(value[n.length])))) return true;
   }
@@ -641,7 +676,7 @@ const ROLE_WORDS: Partial<Record<NonNullable<PolicyExtraction["documentRole"]>, 
   // A wording titled "Policy Provisions" or, in Chinese, "保單條款" (policy terms) names itself too (TE2 round 62 #1).
   policy_wording: /\bpolicy\s+(?:wording|conditions|provisions|contract\s+terms)\b|\bterms\s+and\s+conditions\b|\bgeneral\s+(?:provisions|conditions|exclusions)\b|\bdefinitions\b|保單條款|保单条款/i,
   product_summary: /\bproduct\s+summar(?:y|ies)\b/i,
-  benefit_guide: /\bbenefits?\s+(?:guide|booklet|summary|schedule|table|highlights)\b|\b(?:summary|schedule|table)\s+of\s+benefits\b|\bhighlights\s+of\s+cover\b|\bemployee\s+benefits\b/i,
+  benefit_guide: /\bbenefits?\s+(?:guide|booklet|summary|schedule|table|highlights)\b|\b(?:summary|schedule|table)\s+of\s+benefits\b|\bhighlights\s+of\s+cover\b|(?<!\bcertificate\s+of\s+)\bemployee\s+benefits\b(?!\s+(?:insurance\s+)?certificate\b)/i,
   brochure: /\bbrochure\b|\bleaflet\b|\bwhy\s+choose\b|\bapply\s+(?:now|today)\b/i,
   policy_illustration: /\b(?:policy|benefit)\s+illustration\b|\billustration\b/i,
   claim_form: /\bclaim\s+form\b/i,
@@ -857,7 +892,7 @@ export function plausibleRole(role: PolicyExtraction["documentRole"], rawText: s
   const particulars = personalWords(fullText) && numbered;
   // A group certificate may print only its scheme or plan number beside the member (TE2 round 58 #1, "Scheme no."): enough
   // to keep a personal kind, with the same particulars still needed.
-  const coverNumbered = numbered || SCHEME_NUMBER_PRINTED.test(fullText);
+  const coverNumbered = numbered || NUMBER_SHORT_LABEL.test(fullText) || SCHEME_NUMBER_PRINTED.test(fullText);
   const coverParticulars = personalWords(fullText) && coverNumbered;
   if (PERSONAL_ROLES.has(role) && !coverParticulars && !(coverNumbered && (labelledInsured(fullText, insuredNames) || takafulNamed(fullText, insuredNames, false)))) return null;
   // Generic wording never prints one person's particulars and policy number.
@@ -935,6 +970,26 @@ export function plausibleRole(role: PolicyExtraction["documentRole"], rawText: s
   let text = fullText;
   for (const name of productNames) if (name && name.trim().length >= 4) text = text.split(new RegExp(name.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi")).join(" ");
   return words.test(text) ? role : null;
+}
+
+/** A number of the paper's own under any other label ("Policy: HB-20931", "Cert No: 88123", "Policy" over "HB-20931"): the card
+ * must not say none was found. */
+const NUMBERED_SOMEHOW = /\b(?:policy|cert(?:ificate)?|cover\s+note|member(?:ship)?|contract|plan|scheme|ref(?:erence)?)\b\.? ?(?:(?:id|no|number|ref(?:erence)?|code)\b\.? ?)?[:#]?\s?(?=[A-Z\d/-]{0,30}\d{4})[A-Z\d][A-Z\d/-]{4,40}(?![\w/])/i;
+/** Papers that give no cover yet or any more, or are no insurer's certificate, whatever the reader called them. */
+const NO_COVER_PAPER = /\b(?:offers?|estimate[ds]?|indicative|illustrat\w*|pro[- ]?forma|recommend\w*|analysis|warranty|vaccinat\w*|birth|marriage|employment|tax|bills?|welcome|conditional|declined?)\b/i;
+const NOT_LIVE = /\b(?:policy\s+)?status\s*:?\s*(?:cancell?ed|lapsed|terminated|expired|surrendered|matured|pending|proposed|not\s+(?:active|in\s+force))\b|\bfor\s+illustration\b|\brecommended\s+(?:for|to)\s+you\b|\b(?:pleased|happy)\s+to\s+offer\b|\bcover\s+(?:will\s+)?(?:starts?|begins?)\s+(?:only\s+)?(?:when|once|after)\s+(?:you|we)\b|\bwe\s+(?:decline|have\s+declined)\b/i;
+
+/** The reader took the paper for one person's schedule or certificate, and only its missing policy number kept it from being
+ * that: with a number printed, the same page would be kept. A certificate photographed with its top cut off is one, and was
+ * shown as "Ready" with no word about it (Test engineer). Never a quotation, a sample or a paper that says there is no cover. */
+export function onlyNumberMissing(role: PolicyExtraction["documentRole"], text: string, pages: Page[], insuredNames: string[]): boolean {
+  if (!role || !PERSONAL_ROLES.has(role) || role === "endorsement" || !insuredNames.length) return false;
+  const close = text.replace(/[ \t]+/g, " ").replace(/\s*\n\s*/g, "\n");
+  if (SAYS_QUOTE.test(text) || toldNoCover(text) || /\b(?:specimen|sample)\b/i.test(text) || NOT_LIVE.test(close) || NUMBERED_SOMEHOW.test(close)) return false;
+  if (titleLinesOf(pages).some((l) => NO_COVER_PAPER.test(l))) return false;
+  if (titleLinesOf(pages).some((l) => /\b(?:applications?|proposals?|requests?|enrol\w*|quot\w*|claims?|forms?|receipts?|invoices?|welcome|examples?)\b/i.test(l)) || /^\s*dear\b/im.test(text)) return false;
+  const kept = (extra: string) => (["certificate", "personal_schedule"] as const).some((r) => plausibleRole(r, text + extra, pages, [], insuredNames) === r);
+  return !kept("") && kept("\nPolicy number: A1234567");
 }
 
 // ---------------------------------------------------------------------------

@@ -17,6 +17,18 @@ import { useHouseholdRole } from "@/components/household-role";
  * It says only that no calendar date was found, which is also true of a policy printing "to age 99" or "lifetime" (Test
  * engineer #718): never that nothing is printed, that a policy has no end, is still in force, or runs for life. */
 // Only the next step: the row's own "End date not printed" already says no date was found (TE2 round 87 #5).
+const datesOf = (memberId: string) => fetch(`/api/policies/dates?member=${encodeURIComponent(memberId)}`);
+/** Asked for beside the cards when Home opens on a person, so the list need not wait for them first (live check, 26 Dec: it
+ * came seconds after them). Used once, by the list's first load, and only while it is fresh. */
+const EARLY_MS = 20_000;
+let early: { memberId: string; at: number; answer: Promise<Response | null> } | null = null;
+export function askPolicyDatesEarly(memberId: string): void { early = { memberId, at: Date.now(), answer: datesOf(memberId).catch(() => null) }; }
+/** Home has asked for its cards again: a list first shown by that answer (the first document has just been read) asks afresh. */
+export function forgetEarlyDates(): void { early = null; }
+async function takeEarly(memberId: string): Promise<Response | null> {
+  const asked = early; early = null;
+  return asked?.memberId === memberId && Date.now() - asked.at < EARLY_MS ? asked.answer : null;
+}
 const UNDATED_MEANING_ONE = "A schedule or renewal notice that prints the end date would show it here.";
 const UNDATED_MEANING_MANY = "A schedule or renewal notice that prints their end dates would show them here.";
 
@@ -28,7 +40,7 @@ export function HomePolicyDates({ memberId, onChanged }: { memberId?: string | n
   const load = useCallback(async (live: () => boolean = () => true) => {
     if (!memberId) return;
     try {
-      const r = await fetch(`/api/policies/dates?member=${encodeURIComponent(memberId)}`);
+      const r = (await takeEarly(memberId)) ?? await datesOf(memberId);
       const p = r.ok ? await r.json() : null;
       if (!live()) return;
       setList(Array.isArray(p?.policies) ? p.policies : []); setCanAnswer(p?.canAnswer === true);

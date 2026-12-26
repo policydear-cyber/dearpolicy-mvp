@@ -3,6 +3,8 @@
  * page excludes in so many words. A line with a figure in it was checked; a line without one was shown as the model wrote it (chat
  * loop probe, 26 Dec). A closed list: any other sentence is left as it is. */
 
+import { moneyFiguresIn } from "@/lib/chat/answer-verification";
+
 /** Words that make a sentence no promise: a condition, a denial, or that a document does or does not print something. */
 const HEDGED = /\b(?:if|whether|may|might|could|unless|until|only|depends?|decides?|not|never|cannot|neither|nor|doubt|check|ask|confirm|print(?:s|ed)?|state[sd]?|mention(?:s|ed)?|list(?:s|ed)?|show[ns]?|say(?:s|ing)?|said|find|found|see)\b|n['\u2019]t\b|\?/i;
 const without = (text: string, words: RegExp) => !words.test(text);
@@ -39,12 +41,14 @@ const SAYS_COVERED = /\b(?:is|are)\s+(?:both\s+|all\s+|also\s+|fully\s+)?(?:cove
 /** Covers a wider one never stands for, each with the words a document may use for it. "Surgery and maternity are covered" was shown
  * where no document says a word of maternity (chat loop probe, 26 Dec). "Cancer" or "scans" are not here: "all illnesses" and
  * "hospital treatment" may well hold them. */
-const NAMED_COVERS: [RegExp, RegExp][] = [
-  [/\b(?:maternity|pregnanc(?:y|ies)|childbirth)\b/i, /matern|pregnan|birth\s+of\s+(?:a|your|the)\b|giv(?:es?|ing)\s+birth|child-?\s?birth|deliver|caesar|cesar|newborn|obstetric|antenatal|prenatal/i],
+const NAMED_COVERS: [name: RegExp, printed: RegExp, onAPaidLine?: RegExp][] = [
+  [/\b(?:maternity|pregnanc(?:y|ies)|childbirth)\b/i, /matern|pregnan|(?<!\b(?:date|day|place|year|country|time)\s+of\s+)birth\s+of\s+(?:a|your|the)\b|giv(?:es?|ing)\s+birth|child-?\s?birth|deliver|caesar|cesar|newborn|obstetric|antenatal|prenatal/i,
+    // A closed list, and only on a line that prints an amount for it ("Normal birth | Nil" pays nothing): "birth defects", "Name / Sex / Birth" are no maternity cover.
+    /\b(?:normal|natural|premature|multiple|home|water|live)\s+births?\b(?!\s+(?:defects?|injur|condition|date|cert))|\bbirths?\s+(?:of\s+child\b|allowance|benefits?|expenses?|costs?|grant|cash)|\bc-section/i],
   [/\b(?:dental|dentist|teeth|tooth)\b/i, /dental|dentist|oral\s+surg|dentur|teeth|tooth|orthodon/i],
   [/\b(?:optical|spectacles|eyeglasses|contact\s+lens(?:es)?)\b/i, /optic|spectacle|glasses|lens|vision|eye/i],
   [/\b(?:baggage|luggage)\b/i, /baggage|luggage|\bbags?\b|suitcase|belonging|personal\s+(?:effects|property|possessions)/i],
-  [/\b(?:funeral|burial)\b/i, /funeral|burial|cremat|mortal|last\s+expense|final\s+expense/i],
+  [/\b(?:funeral|burial)\b/i, /funeral|burial|cremat|mortal|repatriation\s+of\s+(?:the\s+)?remains|last\s+expense|final\s+expense/i],
 ];
 /** Whether a sentence promises what no page of these documents prints, or a cover one of them excludes. `pages`: every page of the
  * documents the answer quotes; `rows`: every page of the household's documents, where the same thing may be a benefit. */
@@ -54,7 +58,7 @@ export function promisesUnprinted(sentence: string, pages: string[], rows: strin
   if (PROMISES.some((p) => p.said.test(sentence) && without(sentence, p.unlessSaid ?? /(?!)/) && (!p.needs || p.needs.test(text)) && (!p.printed || !p.printed.test(p.plainly ? plain : text)))) return true;
   if (!SAYS_COVERED.test(sentence)) return false;
   const all = rows.join("\n");
-  if (NAMED_COVERS.some(([name, printed]) => name.test(sentence) && !printed.test(all))) return true;
+  if (NAMED_COVERS.some(([name, printed, onAPaidLine]) => name.test(sentence) && !printed.test(all) && !(onAPaidLine && rows.some((p) => sentencesOn(p).some((l) => onAPaidLine.test(l) && !DENIED.test(l) && moneyFiguresIn(l).some((f) => f.value > 0)))))) return true;
   const said = new Set(stems(sentence));
   return excludedThings(pages).some((thing) => {
     const own = stems(thing);

@@ -12,13 +12,14 @@ import {
   finishFamilyMemberDeletion,
   requestFamilyMemberDeletion,
 } from "@/lib/lifecycle/coordinator";
+import { recorded } from "@/lib/inputs/record";
 
 export const runtime = "nodejs";
 export const ROUTE_AUTH = "household-member" as const;
 
 class SelfProfileConflict extends Error {}
 
-export async function PATCH(request: NextRequest, context: { params: Promise<{ id: string }> }) {
+export const PATCH = recorded("detail", "family", async (request: NextRequest, context: { params: Promise<{ id: string }> }) => {
   try {
     const ctx = await requireHouseholdOwnerContext(request);
     const elsewhere = anotherHouseholdIsOpen(ctx.householdId, request.nextUrl.searchParams.get("household"));
@@ -76,7 +77,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     }
     return routeErrorResponse(error);
   }
-}
+});
 
 // There is no UI or API path to undo an accidental "+ Add person" (a typo, a
 // duplicate, a one-off test profile) once it's on the household list -- this

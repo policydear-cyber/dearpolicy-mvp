@@ -19,7 +19,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "re
 import { isPolicyQuarantineHeld, isPolicyScanRejected, policyQuarantineLabel } from "@/lib/policies/quarantine/ui";
 import { customerError } from "@/components/customer-text";
 import { send } from "@/components/customer-fetch";
-import { READING_LIMIT_RESETS, attachedDocumentsAdvice, coverReadingPending, failedDocumentAdvice, longListAdvice, notReadPagesAdvice, readInPartAdvice, unreadablePagesAdvice } from "@/lib/documents/failure-advice";
+import { READING_LIMIT_RESETS, attachedDocumentsAdvice, coverReadingPending, failedDocumentAdvice, longListAdvice, noNumberAdvice, notReadPagesAdvice, readInPartAdvice, unreadablePagesAdvice } from "@/lib/documents/failure-advice";
 import { UPLOAD_ACCEPT, acceptedUpload } from "@/lib/documents/upload-accept";
 import { otherKindByName } from "@/lib/documents/other-kind";
 import { MAX_UPLOAD_BYTES, MAX_UPLOAD_LABEL, UploadError, uploadPolicyDocument } from "@/components/upload-document";
@@ -254,7 +254,8 @@ export default function PoliciesPage() {
   // A ready document is read again only after a second click: it re-runs the reading on the PDF already kept.
   const [confirmRereadId, setConfirmRereadId] = useState<string | null>(null);
   const [detailsId, setDetailsId] = useState<string | null>(null);
-  const fixedReports = useFixedReports();
+  // Asked again whenever a reading starts or ends, so the note goes with the re-read it asked for.
+  const fixedReports = useFixedReports(policies.filter(isProcessing).map((p) => p.id).join());
   /** A ready document's row shows Preview, Details and Delete; Read again, rarely needed, shows once its details are open
    * (or while it waits for its confirming press), so a row carries three actions, not four (DC 15 Dec: "UI still looks
    * very cluttered"). A document that needs reading again says so in its card, with its own Read again button. */
@@ -862,6 +863,7 @@ export default function PoliciesPage() {
             const unread = !processing && policy.processing_status === "ready" ? notReadPagesAdvice(policy.processing_message) : null;
             const attached = !processing && policy.processing_status === "ready" ? attachedDocumentsAdvice(policy.processing_message) : null;
             const longList = !processing && policy.processing_status === "ready" ? longListAdvice(policy.processing_message) : null;
+            const noNumber = !processing && policy.processing_status === "ready" ? noNumberAdvice(policy.processing_message) : null;
             // The retry path, where the card is: the same confirming Read again as the actions row below (re-reading
             // makes this document's cover unavailable for a minute, and that row says so).
             const readAgainButton = !canManage ? null : <div className="row-error-actions"><button type="button" className="mini-button" data-testid="read-again-pages" disabled={busy || !!deletingId || retryingId === policy.id} onClick={() => pressRead(policy)}>{retryingId === policy.id ? "Starting…" : confirmRereadId === policy.id ? CONFIRM_READ_AGAIN : "Read again"}</button></div>;
@@ -873,6 +875,7 @@ export default function PoliciesPage() {
                 return <div className="accuracy-warning compact" data-testid="copy-of"><span>{line.before}<a href={`#doc-${original.id}`}>{documentName(original)}</a>{line.after}</span></div>; })()}
               {attached && <div className="accuracy-warning compact partial" data-testid="attached-not-read"><span>{attached.what} {canManage ? attached.next : "The household owner can upload it."}</span></div>}
               {longList && <div className="accuracy-warning compact partial" data-testid="long-list"><span>{longList.what} {canManage ? longList.next : "The household owner can upload the missing pages on their own."}</span></div>}
+              {noNumber && <div className="accuracy-warning compact partial" data-testid="no-policy-number"><span>{noNumber.what} {canManage ? noNumber.next : "The household owner can upload the whole page."}</span></div>}
               {!!policy.copies_kept && policy.processing_status === "ready" && !processing && <p className="document-found" data-testid="copies-kept">{copiesKeptLine(policy.copies_kept)}</p>}
               {/* Its insurer's letter on file says the policy ended: said on the card, never only "Ready" (TE2 round 144 #2). */}
               {!!policy.ended && policy.processing_status === "ready" && !processing && <p className="document-found" data-testid="policy-ended">{endedCardLine(policy.ended)}</p>}
@@ -918,7 +921,7 @@ export default function PoliciesPage() {
             return null;
           })()}
           {/* A reading problem they told us about is fixed (app/api/reading-reports); gone once the document is read again. */}
-          {canManage && !processing && policy.processing_status === "ready" && fixedReports.documents.includes(policy.id) && <div className="document-found" data-testid="report-fixed"><b>A problem reported here is fixed.</b> Choose Read again to update this document.{!manageOpen(policy) && !cardAsksReread(policy) && <div className="row-error-actions"><button type="button" className="mini-button" disabled={busy || !!deletingId || retryingId === policy.id} onClick={() => pressRead(policy)}>{retryingId === policy.id ? "Starting…" : confirmRereadId === policy.id ? CONFIRM_READ_AGAIN : "Read again"}</button></div>}</div>}
+          {canManage && !processing && policy.processing_status === "ready" && fixedReports.documents.includes(policy.id) && <div className="document-found" data-testid="report-fixed"><b>A problem reported here is fixed.</b> Choose Read again to update this document.{detailsId !== policy.id && !cardAsksReread(policy) && <div className="row-error-actions"><button type="button" className="mini-button" disabled={busy || !!deletingId || retryingId === policy.id} onClick={() => pressRead(policy)}>{retryingId === policy.id ? "Starting…" : confirmRereadId === policy.id ? CONFIRM_READ_AGAIN : "Read again"}</button></div>}</div>}
           {!processing && !policy.processing_error && passwordFor === policy.id && <LockedPdf policy={policy} wrong={false} rereading onUnlock={(password) => unlock(policy, password)} />}
           {/* Why, and the one next step that can work for this kind of failure (lib/documents/failure-advice.ts). */}
           {!processing && policy.processing_error && (() => {

@@ -20,6 +20,10 @@ import { plainWords } from "@/lib/simple-chat/plain";
 export const INTERNAL_DETAIL =
   /\b(openai|anthropic|gemini|claude|gpt-?\d|o\d-mini|llama|ollama|mistral|pinecone|supabase|postgres(?:ql)?|pgvector|virustotal|vercel|quota|rate[- ]?limit|billing|insufficient_quota|api[_ ]?key|org(?:anization|anisation)?[-_ ]?id|org-[a-z0-9]{6,}|req(?:uest)?[-_ ]?id|token(?:s)? (?:in|out|used)|model[_ ]?(?:call|name|error|execution)s?|tokens?|embedding|vector|chunk|queue|job id|worker|stack|trace|undefined|null|NaN|ECONN\w*|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|socket|fetch failed|sql|relation "|syntax error|violates|constraint|timeout exceeded|internal server error|database error|status code|http \d{3}|\b[45]\d\d\b|https?:\/\/|\{|\}|\[object)/i;
 
+/** A gateway's bare status words, with nothing a household can do with them ("Forbidden", "Too Many Requests"). Only when they are
+ * the whole message: "Too many attempts. Try again later." is ours. */
+const BARE_STATUS = /^(?:bad request|unauthori[sz]ed|forbidden|not found|method not allowed|request timeout|conflict|payload too large|too many requests|bad gateway|service unavailable|gateway timeout)\.?$/i;
+
 /** Longest message shown to a household; anything longer is not a message
  * a person wrote for another person. */
 const MAX_LENGTH = 220;
@@ -42,7 +46,7 @@ export function customerMessage(message: unknown, fallback: string): string {
   if (isSignedOutAnswer(message)) return SIGNED_OUT_MESSAGE;
   const text = message.trim();
   if (/^no household\.?$/i.test(text)) return NO_HOUSEHOLD_MESSAGE;
-  if (!text || text.length > MAX_LENGTH || INTERNAL_DETAIL.test(text)) return fallback;
+  if (!text || text.length > MAX_LENGTH || INTERNAL_DETAIL.test(text) || BARE_STATUS.test(text)) return fallback;
   return text;
 }
 

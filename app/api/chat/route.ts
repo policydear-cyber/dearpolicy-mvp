@@ -14,6 +14,7 @@ import { ChatConflict } from "@/lib/chat/store";
 import { overSpendCap, SPEND_LIMIT_TEXT, SpendCheckUnavailable, SPEND_CHECK_UNAVAILABLE_TEXT } from "@/lib/ai/ledger";
 import { takeQuestion, PlanCheckUnavailable } from "@/lib/billing/household-plan";
 import { limitForCaller } from "@/lib/billing/limit-for-caller";
+import { recorded } from "@/lib/inputs/record";
 import { anotherHouseholdIsOpen } from "@/lib/household/shown-household";
 
 const ANOTHER_HOUSEHOLD_MESSAGE="Your question wasn\u2019t sent, because this page shows a household that isn\u2019t the one open now. Refresh the page, then ask again.";
@@ -36,7 +37,7 @@ const BodySchema=z.object({
   // The household whose chats the page shows. It only ever refuses a question; it never picks a household.
   household:z.string().max(100).nullable().optional(),
 });
-export async function POST(request:NextRequest){
+export const POST = recorded("question", "ask", async (request:NextRequest) => {
   try{
     const {household,...body}=BodySchema.parse(await request.json().catch(()=>({})));
     const ctx=await requireHouseholdContext(request),accountId=ctx.householdId;
@@ -78,4 +79,4 @@ export async function POST(request:NextRequest){
     if(authResponse.status===500)return NextResponse.json({error:"DearPolicy couldn't answer just now. Please try again."},{status:500});
     return authResponse;
   }
-}
+}, { savedElsewhere: true });

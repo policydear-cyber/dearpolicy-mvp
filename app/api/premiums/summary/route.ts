@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { requireHouseholdContext, routeErrorResponse } from "@/lib/auth/request-context";
 import { query } from "@/lib/db/client";
+import { sharingReads } from "@/lib/db/once-per-request";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { maskShownText } from "@/lib/chat/identity-numbers";
 import { countedPremiums, tableCoversByMember } from "@/lib/policies/counted-premiums";
@@ -28,7 +29,8 @@ let served = 0;
 /** Marks that are a count of documents, not milliseconds: written as n_<name>, where a time is t_<name>. */
 const COUNT_MARK = /^(?:checkedHere|printDiffers|keep_[a-z]+)$/;
 
-export async function GET(request: NextRequest) {
+export async function GET(request: NextRequest) { return sharingReads(() => summary(request)); }
+async function summary(request: NextRequest) {
   try {
     const started = Date.now();
     const ctx = await requireHouseholdContext(request); const accountId = ctx.householdId;
