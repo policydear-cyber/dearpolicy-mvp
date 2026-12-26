@@ -51,12 +51,20 @@ T("D8 only the dates are written out: every other line is as printed", () => {
   const t = "Policy 10-20-3000\nFracture 1/2 of S$5,000\nTel 6555-1234\n2026-02-05 to 2026-02-19\nPlan 5-19\n1 March 2026 to 28 February 2027";
   assert.equal(plainDates(t), t);
 });
-T("D9 a maturity printed month first is that day, on a notice and on a schedule, and the notice's own words are quoted", () => {
+T("D11 a maturity printed month first is that day, on a notice and on a schedule, and the notice's own words are quoted", () => {
   const notice = (line: string) => maturityNoticeOf([{ page: 1, text: `Harbour Life\nNotice date: 01/20/2027\n${line}` }]);
   assert.deepEqual([notice("Your policy will mature on 03/01/2027.")?.on, notice("Your policy will mature on 03/01/2027.")?.sentence], ["2027-03-01", "Your policy will mature on 03/01/2027."]);
   assert.equal(maturityNoticeOf([{ page: 1, text: "Your policy will mature on 03/01/2027." }])?.on, "2027-01-03");
   assert.equal(printedMaturityOn(["Issue date: 01/20/2017\nMaturity date: 03/01/2037"], "2037-03-01"), true);
   assert.equal(printedMaturityOn(["Issue date: 01/20/2017\nMaturity date: 03/01/2037"], "2037-01-03"), false);
+});
+T("D9 a stamp, a form or somebody else's date never turns a day-first paper round (Critic)", () => {
+  const own = "Date of issue: 05/01/2026\nPeriod of insurance: 05/02/2026 to 04/02/2027", S = ["2026-02-05", "2027-02-04"];
+  for (const l of ["2/19/2026, 10:22 AM", "Coverage period details 2/19/2026, 10:22 AM", "Generated on 02/19/2026", "Page 1 of 3   2/19/2026", "02/19/2026", "HX-1 10/25/2024", "Hospital: admitted 02/19/2026", "US licence issue date 02/19/2020", "https://portal.example/02/19/2026", "Effective date: 02/19/2026\nPaid 19/02/26"])
+    for (const t of [`${own}\n${l}`, `${l}\n${own}`]) { assert.equal(writesMonthFirst(t), false, l); assert.deepEqual(read(t, S[0], S[1]), S, l); }
+});
+T("D10 its own dates still show it, labelled on the line or over a row of dates", () => {
+  for (const l of ["Effective Date\tExpiration Date\n02/05/2026\t02/19/2026", "Policy period: 02/05/2026 - 02/19/2026", "Expires 02/19/2026", "Travel dates\n02/05/2026 - 02/19/2026"]) assert.equal(writesMonthFirst(l), true, l);
 });
 console.log(`plain dates: ${failed} failed`);
 if (failed) process.exit(1);

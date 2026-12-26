@@ -10,14 +10,29 @@ const NUMBER_DATE = /(?<!\d[./]|\d)(\d{1,2})( ?)([/.-])( ?)(\d{1,2})( ?)\3( ?)((
 /** An insurer's form number or print date ("Form HX-1 (Rev. 10/25/2024)") or a number written like a date says nothing of how the policy writes its dates. */
 const FORMS_OWN = /\b(?:forms?|rev(?:ised|ision)?|ed(?:ition|n)?|ver(?:sion)?|v|print(?:ed)?|updated|copyright)\b[^\n]{0,24}$|©[^\n]{0,24}$|(?:\b(?:no|numbers?|ref(?:erence)?|id|code)\b\.?|#)\s*:?\s*$/i;
 
+/** What a paper calls its own dates. Only these prove how it writes them: a browser prints "2/19/2026, 10:22 AM" over a Singapore
+ * certificate, and a hospital's or a licence's date is somebody else's (Critic). Turned round by one such stamp, "05/02/2026" was
+ * read as 2 May. */
+const OWN_DATE = /\b(?:effective|expir\w*|inception|commenc\w*|matur\w*|renewal\s+date|period|(?:trip|travel|policy|cover(?:age)?|insurance|start|end|departure|return|issue|due|notice|letter|statement)\s+dates?|dates?\s+(?:of\s+)?(?:issued?|commencement|departure|return|notice|letter|statement|travel)|valid|issued\s+on)\b/i;
+const NOT_ITS_OWN = /\b(?:birth|dob|licen[cs]e|passport|visa|generated|downloaded|exported|accessed|received|retrieved|screen|fax)\b/i;
+const CLOCK = /^[,\s]*(?:at\s+)?\d{1,2}[:.]\d{2}|^[,\s]*[ap]\.?m\b/i;
+/** Whether the date at `at` is one of the paper's own: labelled on its line, or under a heading over a row of dates alone. */
+function itsOwnDate(text: string, at: number, end: number): boolean {
+  const from = text.lastIndexOf("\n", at - 1) + 1, to = text.indexOf("\n", at), line = text.slice(from, to < 0 ? undefined : to), before = line.slice(0, at - from).slice(-80);
+  if (CLOCK.test(line.slice(end - from)) || NOT_ITS_OWN.test(before) || FORMS_OWN.test(before.slice(-40))) return false;
+  if (OWN_DATE.test(before)) return true;
+  const above = text.slice(0, Math.max(0, from - 1)).split("\n").at(-1)!;
+  return /^[\d\s/.\-|]+$/.test(line) && !/\d/.test(above) && OWN_DATE.test(above) && !NOT_ITS_OWN.test(above);
+}
+
 /** Whether the document itself shows that it writes the month first. */
 export function writesMonthFirst(text: string): boolean {
   let monthFirst = false;
   for (const m of text.matchAll(NUMBER_DATE)) {
-    if (m[8].length !== 4) continue;
-    const [a, b] = [+m[1], +m[5]];
-    if (a > 12 && b >= 1 && b <= 12) return false;
-    if (a >= 1 && a <= 12 && b > 12 && b <= 31 && !FORMS_OWN.test(text.slice(Math.max(0, (m.index ?? 0) - 40), m.index).split("\n").at(-1)!)) monthFirst = true;
+    const [a, b] = [+m[1], +m[5]], at = m.index ?? 0;
+    // Also with a short year: "19/02/26" is no month.
+    if (a > 12 && a <= 31 && b >= 1 && b <= 12) return false;
+    if (m[8].length === 4 && !monthFirst && a >= 1 && a <= 12 && b > 12 && b <= 31) monthFirst = itsOwnDate(text, at, at + m[0].length);
   }
   return monthFirst;
 }

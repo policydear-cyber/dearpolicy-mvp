@@ -1223,7 +1223,7 @@ export function factCheckExtraction(raw: PolicyExtraction, pages: Page[], opts: 
       if (!printedOn) { dropped.push("a payment that is not printed in this document"); return []; }
       sourcePage = printedOn.pageNumber;
     }
-    const date = (d: string | null) => (d && iso(d) && printedDates(dateText).includes(iso(d)!) ? d : null);
+    const date = (d: string | null) => (d && iso(d) && printedDates(dateText).includes(iso(d)!) ? iso(d) : null);
     const rec = { ...p, sourcePage, frequency: p.frequency && frequencyContradicted(fullText, p.frequency) ? null : p.frequency, paymentDate: date(p.paymentDate), periodStart: date(p.periodStart), periodEnd: date(p.periodEnd),
       insuredPersonName: p.insuredPersonName && personNamed(fullText, p.insuredPersonName) ? p.insuredPersonName : null,
       policyNumber: p.policyNumber && printedNumber(p.policyNumber) ? p.policyNumber : null,
