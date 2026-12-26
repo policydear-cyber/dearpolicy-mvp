@@ -11,6 +11,7 @@ import { setsDeathBenefit, wholeSumChange, type NewSum, type WholeSum } from "@/
 import { normalizePersonName } from "@/lib/insurance";
 import { DOT_MARKET, SCALE_WORD, printedNumber as scaledFigure, scaleOf } from "@/lib/format/printed-number";
 import { categoryOfBenefit } from "@/lib/coverage/table-figures";
+import { printedRange } from "./amount-range";
 import { figuresDifferByPlan, planCellRun } from "@/lib/insurance/scale-limit";
 import { planTypeOfPages, type PlanType } from "@/lib/coverage/plan-type";
 import { nameOnPage, otherLife } from "./lives";
@@ -2571,7 +2572,10 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
     // a table whose header is on another page. The line tested is the one that prints the value, so a quote of two plan
     // lines is judged line by line. Two figures on a line are kept only when one is a rate ("RM200 per day RM8,000"); a
     // sum and its premium are already set aside by figuresDifferByPlan.
-    if (value != null && !str(b.column) && plansOnValueLine(source.excerpt, value)) {
+    // "S$500 - S$5,000" and "between S$500 and S$5,000" are one amount's two ends, not two plans' figures: at most the higher one.
+    const range = value == null ? null : printedRange(source.excerpt, pageText(source.page), value);
+    if (range && pays === "amount") { pays = "up_to"; value = range.high; }
+    if (value != null && !str(b.column) && !range && plansOnValueLine(source.excerpt, value)) {
       out.dropped.push({ what: label, why: `figure ${value} is one of several plans' figures on its line, read with no plan column` }); continue;
     }
     // A figure equal to the sum insured its page says is not what is paid (lib/documents/notional-sum) is that notional

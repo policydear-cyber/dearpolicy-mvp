@@ -7,6 +7,7 @@
  *   Test: scripts/benefit-table/line-qualifier-test.ts
  */
 import { anyMoneyFigures } from "@/lib/format/currency";
+import { amountRange, RANGE_JOIN } from "./amount-range";
 import { printedDay, singaporeDay } from "./dates";
 
 const NUMBER = String.raw`(?:\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|twelve)`;
@@ -65,7 +66,6 @@ const SPAN = String.raw`(?:the\s+)?(?:first|last|next)?\s*(?:${NUMBER}\s+)?(?:da
 const OWN_LIMIT = new RegExp(String.raw`^\s*(?:[,(]?\s*(?:(?:for\s+)?(?:per|each|every|an?|any\s+one|any)\s+${UNIT}|(?:in\s+)?(?:total|all|aggregate)|overall|lifetime|limit|max(?:imum)?|(?:max(?:imum)?\s+(?:of\s+)?|up\s+to\s+|for\s+)?${NUMBER}\s+${UNIT}s?`
   + String.raw`|(?:only\s+)?(?:(?:if|when|once|from|for|until|after|before)\s+)?(?:you\s+are\s+|the\s+)?(?:aged?|over|under|above|below)\s+(?:age\s+)?\d{1,3}(?:\s+(?:or|and)\s+(?:over|above|older|under|below|younger))?|(?:after|in|during|for|within)\s+${SPAN}|from\s+the\s+\d{1,3}(?:st|nd|rd|th)\s+${UNIT}|from\s+(?:day|year|month)\s+\d{1,3})\s*\)?)+[.,;]?\s*$`, "iu");
 const SHARE_OR = /^\)?\s*of\s+(?:the\s+|your\s+)?(?:basic\s+)?(?:sum\s+(?:insured|assured)|cover(?:age)?\s+amount)\s*,?\s*or\s+(?:up\s+to\s+)?$/i;
-const RANGE = /^\s*to\s*$/i;
 const NOT_TIED = /\b(?:previously|formerly|was|were|plan|option|tier|class)\b/i;
 /** Whether every other figure of the statement is tied to `what` by its own words: in brackets after it, or joined to it by words
  * of the closed list ("S$5,000 total, S$500 per item"). Another person's, benefit's or plan's figure is not ("Nora Aziz
@@ -80,7 +80,7 @@ function oneStatement(own: string): boolean {
     // "15% of the Sum Insured or S$50,000, whichever is lesser": the share's own base, or the most it pays.
     if (/%\s*$/.test(own.slice(0, figures[i - 1][1])) && SHARE_OR.test(gap)) continue;
     // "From S$200 to S$3,000", "between S$1,000 and S$10,000", "S$1,000 to S$8,000 depending on the operation": one range.
-    if (RANGE.test(gap) || (/^\s*(?:and|-|\u2013)\s*$/i.test(gap) && /\b(?:between|from)\s*$/i.test(own.slice(0, figures[i - 1][0])))) continue;
+    if (RANGE_JOIN.test(gap) || (/^\s*(?:and|-|\u2013)\s*$/i.test(gap) && /\b(?:between|from)\s*$/i.test(own.slice(0, figures[i - 1][0])))) continue;
     const plain = gap.replace(/\([^()]*\)?|^[^()]*\)/g, " ");
     if (/[.:](?:\s|$)|[|\u2013\u2014]/.test(plain)) return false;
     const last = plain.split(/[,;]/).pop()!, first = wordsOf(plain)[0];
@@ -139,7 +139,7 @@ export function lineQualifier(line: string | null | undefined, benefit: string, 
   const figures = moneyIn(own), words = figures.reduceRight((t, f) => t.slice(0, f.index) + " " + t.slice(f.index + f.length), own);
   const second = what !== "as_charged" && /\p{L}{3,}/u.test(words) && figures.some((f) => !(Math.abs(f.value - amount) < 0.005) && !said.some((t) => moneyIn(t).some((x) => x.value === f.value)));
   // "S$500 to S$5,000" has no other word: the range itself is what one of its ends leaves out.
-  const range = typeof what === "number" && figures.length === 2 && RANGE.test(own.slice(figures[0].index + figures[0].length, figures[1].index));
+  const range = typeof what === "number" && amountRange(own, what) != null;
   return left.length || second || range ? own : null;
 }
 
