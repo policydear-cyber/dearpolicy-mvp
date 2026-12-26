@@ -53,7 +53,7 @@ async function main() {
       for (const r of rows) await query("INSERT INTO policy_benefits(account_id,policy_id,benefit_name,formula_kind,formula_value,currency,source_page,quote) VALUES($1,$2,$3,$6,$4,'SGD',1,$5)", [id, pid, r[0], r[1], r[2], r[3] === "percent" ? "percent" : "fixed"]);
       const data = await (await coverage(new NextRequest("http://localhost/api/benefit-table"))).json() as BenefitTableData;
       const listed = await (await schedule(new NextRequest(`http://localhost/api/benefits?familyMemberId=${member}`))).json() as { benefits: { benefitName: string; pays: string; conditions: string[] }[] };
-      const tiles = JSON.stringify(await (await home(new NextRequest("http://localhost/api/dashboard"))).json()).match(/"amount":\d+/g) ?? [];
+      const seen = await (await home(new NextRequest("http://localhost/api/dashboard"))).json(); if (process.env.SHOW) console.log("HOME", JSON.stringify(seen).slice(0, 6000)); const tiles = JSON.stringify(seen).match(/"amount":\d+/g) ?? [];
       if (process.env.SHOW) console.log(renderToStaticMarkup(createElement(BenefitTableCoverage, { data })).replace(/<[^>]+>/g, " ").replace(/\s+/g, " "), listed.benefits);
       return { shown: renderToStaticMarkup(createElement(BenefitTableCoverage, { data })).replace(/<[^>]+>/g, " ").replace(/\s+/g, " "), listed: listed.benefits, tiles };
     };

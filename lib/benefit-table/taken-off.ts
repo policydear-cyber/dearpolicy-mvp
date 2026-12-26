@@ -74,6 +74,8 @@ const POINTS = /\b(?:the\s+following|below)\b|\bonly\s*[.:]?$|(?<!\b(?:your|this
 const ALSO = /\b(?:both|each|exceptions?|reductions?|members?)\b/iu, NOT_ABOUT = /\b(?:premiums?|costs?)\b/iu;
 /** A line right above that says when it holds: "Before 2024", "Previous terms". */
 const WHEN = /^(?!.*[.!?]$)(?!.*\p{Sc}\s?\d).*(?:\b(?:before|after|until|from)\s.*\d|\b(?:only|previous|old|former)\b)/iu;
+/** A cause of death: under "Suicide" the first years' sentence is about that cause alone (Critic on #1614). */
+const CAUSE = /\b(?:suicid\w*|accident\w*|illness|disease|sickness|self[\s-]*(?:inflicted|injur\w*|harm)|injur(?:y|ies)|pre-?\s?existing|war|drugs?|alcohol)\b/iu;
 export type TakenOff = { sentence: string; from: string[]; to: string[]; /** It is the wait before income is paid. */ wait?: true };
 /** The sentences of a document's pages that say one payment comes off another amount. */
 export function takenOffSentences(pages: readonly { text: string }[], known: { product?: string | null; people?: readonly string[] } = {}): TakenOff[] {
@@ -88,7 +90,7 @@ export function takenOffSentences(pages: readonly { text: string }[], known: { p
     if (!from.length || (!to.length && !instead && !wait)) return [];
     // Under a line that says whose, which or when, it is not said of the whole paper ("Plan B only:", "This section is for the Restore rider.").
     const above = all[i - 1] ?? "";
-    if ((/:$/.test(above) && !NOTES.test(above)) || WHEN.test(above) || (!/\p{Sc}\s?\d/u.test(above) && one(above, own)) || people.has(words(above).join(" ")) || POINTS.test(without(above, own))
+    if ((/:$/.test(above) && !NOTES.test(above)) || WHEN.test(above) || (!/\p{Sc}\s?\d/u.test(above) && one(above, own)) || people.has(words(above).join(" ")) || POINTS.test(without(above, own)) || (instead && CAUSE.test(above) && !/\p{Sc}\s?\d/u.test(above))
       || (names(above) && !/^[\p{L}\s]{4,30}:/u.test(above))) return [];
     // Quoted with the sentences that change it, or not at all (Critic on #1606).
     let end = i + 1;
