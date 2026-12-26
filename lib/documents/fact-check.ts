@@ -9,6 +9,7 @@
  * figures, units, dates, people, roles and numbers are each checked against
  * the verbatim page they cite. Pure functions; no I/O.
  */
+import { printedForAnother } from "@/lib/documents/whose-amount";
 import { moneyShapedFigure } from "@/lib/documents/image-currency";
 import { letteredSignCurrency } from "@/lib/format/currency";
 import { HOUSEHOLD_CURRENCY_NOTE, type HouseholdPageCurrency } from "@/lib/documents/household-currency";
@@ -553,7 +554,7 @@ const MEMBER_NUMBER_PRINTED = /\b(?:membership|member)\s+(?:no\.?|number)[ \t]*[
 /** "Policy #: HB-20931", "Policy Ref: ...", "Member ID: ...": the same number under a shorter label, only with it printed after
  * the label (Test engineer: such a page lost its kind and its cover). Never a year or a date. A wording or a guide prints its own
  * edition so ("Policy Ref: HPW/2024/01"): it keeps a personal kind and never takes a reference kind away. */
-const NUMBER_SHORT_LABEL = /\b(?:policy|certificate|member(?:ship)?|subscriber|enrollee)\s*(?:#|(?:ref(?:erence)?|id)\b\.?)(?:\s+(?:no\.?|number))?[ \t]*[:#.]?[ \t]*(?!(?:19|20)\d{2}(?![\w/-]))(?!\d{1,2}[/-]\d{1,2}[/-]\d)(?=[A-Z0-9/-]*\d)[A-Z0-9][A-Z0-9/-]{3,}/i;
+const NUMBER_SHORT_LABEL = /\b(?:(?:pol|cert)\b\.?[ \t]*(?:no|number|nbr|num)\b\.?|(?:policy|certificate|member(?:ship)?|subscriber|enrollee)\s*(?:#|(?:ref(?:erence)?|id|nbr|num)\b\.?))(?:\s+(?:no\.?|number))?[ \t]*[:#.]?[ \t]*(?!(?:19|20)\d{2}(?![\w/-]))(?!\d{1,2}[/-]\d{1,2}[/-]\d)(?=[A-Z0-9/-]*\d)[A-Z0-9][A-Z0-9/-]{3,}/i;
 /** "Policy: CM26-PC-0033", "Your policy: 8823-1190-7", "Policy schedule no. 0091-22", "Schedule number: ...", "Agreement number: ...":
  * the label and its number alone in the line or the column, at least three digits together, never a year or a date. It keeps a
  * personal kind only, like the labels above. Never a "Document no.": a wording and a hospital's bill print their own so. An
@@ -1158,6 +1159,9 @@ export function factCheckExtraction(raw: PolicyExtraction, pages: Page[], opts: 
     const coverages = person.coverages.map((c) => checkCoverage({ ...c,
       productName: c.productName && namePrinted(fullText, c.productName) ? c.productName : null,
       policyNumber: c.policyNumber && printedNumber(c.policyNumber) ? c.policyNumber : null }, person.name, pageText, pageCurrency, opts.householdCurrency));
+    // An amount the page prints in another insured person's row, column or block is not this person's (whose-amount.ts).
+    const everyone = raw.insuredPeople.map((p) => p.name);
+    for (const c of coverages) if (c.evidenceVerified && c.amount != null && c.sourcePage != null && printedForAnother(pageText.get(c.sourcePage) ?? "", String(c.evidenceText ?? ""), Number(c.amount), person.name, everyone)) c.evidenceVerified = false;
     if (same) { same.coverages.push(...coverages); same.relationshipHint ??= hint; }
     else people.push({ ...person, relationshipHint: hint, coverages });
   }

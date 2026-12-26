@@ -61,6 +61,7 @@ never("worker injury claim",S,"Work Injury Claim Notification\nWorker: Oriel Tam
 never("app under review",S,"Your cover at a glance\nHi Oriel Tamsin\nPolicy no. MR-5520\nStatus: Cancelled\nCover starts 1 March 2026\nCover ends 28 February 2027");
 never("beneficiary alone",S,"Your cover at a glance\nBeneficiary\nOriel Tamsin\nPolicy no. MR-5520\nCover starts 1 March 2026\nCover ends 28 February 2027");
 never("temp card letter",C,"Medical Card Application\nEnrollee: Oriel Tamsin\nEnrollee ID: 88120\nPPO deductible");
+for (const label of ["Pol. No. 88120041", "Policy Nbr: 88120041", "Pol No: 88120041", "Cert. No. 88120041"]) go(label, S, `HOME INSURANCE SCHEDULE\n${label}\nInsured: Oriel Tamsin\nPeriod of insurance: 01/03/2026 to 28/02/2027`, { no: "88120041", s: N, e: E });
 T("a page with thousands of spaces is read quickly", () => { const at = Date.now(); read(C, "Health Plan\nMember ID 88120\n" + " ".repeat(20000) + "cover ".repeat(3000) + "\nCopay PPO", {}); assert.ok(Date.now() - at < 2000, String(Date.now() - at)); });
 console.log(`card kinds: ${failed} failed`);
 if (failed) process.exit(1);
