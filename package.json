@@ -409,6 +409,7 @@
     "policies:printed-ended-test": "node --import tsx scripts/policies/printed-ended-test.ts",
     "policies:bill-pay-by-test": "node --import tsx scripts/policies/bill-pay-by-test.ts",
     "policies:once-per-request-test": "node --import tsx scripts/policies/once-per-request-test.ts",
+    "policies:added-letter-test": "node --import tsx scripts/policies/added-letter-test.ts",
     "db:page-search-test": "node --import tsx scripts/lib/page-search-test.ts",
     "policies:renewal-pay-by-test": "node --import tsx scripts/policies/renewal-pay-by-test.ts",
     "policies:premium-letter-test": "node --import tsx scripts/policies/premium-letter-test.ts",

@@ -29,6 +29,19 @@ const SCOPE_VETO = /\b(?:except|unless|if|when|other|each|every|per|not|only|wai
 /** The start may not be the first, or the cover carries over from an earlier policy. "Renewal date: 30 Nov 2027",
  * "renewable yearly" and "guaranteed renewal" say what comes next, not what came before. */
 const CAME_BEFORE = /\brenewed\b|(?<!guaranteed\s)\brenewal\b(?!\s+(?:date|is\s+guaranteed))|(?<!pre-)\b(?:previous|prior|earlier|existing|original|old|current|last)\s+(?:policy|plan|cover(?:age)?|insurers?|schedule|start|commencement|inception|issue)\b|\b(?:replaces?|replacing|supersedes?)\s+(?:the|your|any|all|policy)\b|\btransferred\b|\b(?:transfer|switch(?:ed)?|upgraded?|convert(?:ed)?)\s+(?:from|to|on)\b|\bportab\w*|\bcontinu(?:ous|ously|ation|ed)\b|\breinstat(?:ed|ement)\b|\b(?:insured|member|covered|customer|joined)\s+(?:since|in)\b|\b(?:first|originally)\s+(?:issued|insured|covered|joined|commenced|started|taken)\b|\bdate\s+first\b|\bpolicy\s+year\s*(?:no\.?|number)?\s*[:.]?\s*(?:[2-9]|[1-9]\d)\b|\b(?:second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|\d{1,2}(?:nd|rd|th))\s+(?:policy\s+)?year\b/i;
+/** "This policy replaces your policy FE-3301-8 with Fern Health.": another insurer's policy, so this one's start is its first
+ * and its wait is as printed. The insurer must be printed nowhere else on the document; the same insurer's older policy may
+ * have served the wait already (TE2 round 196 #2). The sentence is taken out before CAME_BEFORE is asked. Pure. */
+const REPLACES_ANOTHERS = /^(?:this|your)\s+(?:new\s+)?(?:policy|plan)\s+replaces\s+(?:your|the)\s+(?:(?:old|previous|existing|earlier|current)\s+)?(?:policy|plan|cover)(?:\s+(?:number\s+|no\.?\s*)?[A-Z]{0,4}[-/]?\d[\w/-]*)?\s+(?:with|from)\s+([A-Z][\p{L}&'’.-]*(?:\s+[A-Z&][\p{L}&'’.-]*){0,4})\.?$/iu;
+const AN_INSURER = /\b(?:health|healthcare|life|insurance|insurers?|assurance|general|mutual|takaful|ltd|limited|pte)\.?$/i;
+export function withoutOthersPolicy(text: string): string {
+  const lines = text.replace(/\r/g, "").split("\n");
+  return lines.filter((l, i) => {
+    const name = REPLACES_ANOTHERS.exec(l.replace(/\s+/g, " ").trim())?.[1];
+    const word = name && /^\p{Lu}/u.test(name) && AN_INSURER.test(name) ? name.split(" ")[0].toLowerCase() : null;
+    return !word || lines.some((o, k) => k !== i && o.toLowerCase().split(/[^\p{L}\p{N}&'’.-]+/u).includes(word));
+  }).join("\n");
+}
 /** A rider's wait, or a part's, isn't the policy's: with a rider on the document, or the line under a heading that names one
  * benefit or one person, nothing is said (Critic on #1487). */
 const RIDER = /\briders?\b|\badd-?\s?ons?\b|\bsupplementary\b|\boptional\s+(?:benefits?|cover)\b/i;
@@ -53,6 +66,7 @@ export type NewPolicyWait = { said: string; from: number; until: number; scope: 
 
 /** The waiting period a document prints from its own start, or null. `text`: every page. `start`: its printed start. */
 export function newPolicyWait(text: string, start: number | null): NewPolicyWait | null {
+  text = withoutOthersPolicy(text);
   if (start == null || CAME_BEFORE.test(text) || RIDER.test(text)) return null;
   const lines = text.replace(/\r/g, "").split("\n").map((l) => l.replace(/\s+/g, " ").trim());
   if (startedBefore(lines, start)) return null;
@@ -116,11 +130,15 @@ const PARTICULAR = /\b(?:date|start|end|number|insured|assured|premium)\b/i;
  * card tells the whole of it (TE2 on #1552). Any other wording of an exception still says nothing. */
 const ACCIDENTS = String.raw`(?:accidents?|accidental\s+injur(?:y|ies)|injur(?:y|ies)\s+(?:caused\s+by|from|due\s+to)\s+(?:an\s+)?accidents?)`;
 const BUT_ACCIDENTS = new RegExp(String.raw`^(?:(?:(?:this|the)\s+)?(?:waiting\s+period|exclusion|limit|rule)\s+does\s+not\s+apply\s+to\s+${ACCIDENTS}|this\s+does\s+not\s+apply\s+to\s+${ACCIDENTS}|${ACCIDENTS}\s+(?:is|are)\s+covered\s+(?:immediately|from\s+(?:day\s+(?:one|1)|the\s+(?:first\s+day|start(?:\s+date)?)))|(?:there\s+is\s+)?no\s+waiting\s+period\s+(?:applies\s+)?(?:for|to)\s+${ACCIDENTS}|except\s+for\s+${ACCIDENTS})[.!]?$`, "i");
+const EXCEPT_ACCIDENTS = new RegExp(String.raw`^([ \t]*waiting[ \t]+period[^\n.]*?)(,?[ \t]+)(except(?:ing)?[ \t]+for[ \t]+${ACCIDENTS})[.!]?[ \t]*$`, "gim");
 
 /** Each whole line of the document that prints what is not paid yet, read as strictly as newPolicyWait; empty when any other
  * line about a waiting period is not understood. */
 export function printedWaits(text: string, start: number | null): PrintedWait[] {
-  const lines = text.replace(/\r/g, "").split("\n").flatMap((l) => { const [, a, b] = /^(.*?[.!])\s+([^.!]+[.!]?)$/.exec(l.trim()) ?? []; return b && BUT_ACCIDENTS.test(b.replace(/\s+/g, " ")) ? [a, b] : [l]; });
+  // "30 days from the start date, except for accidents.": the exception on the wait's own line.
+  let inline = "";
+  text = withoutOthersPolicy(text).replace(EXCEPT_ACCIDENTS, (_, a: string, gap: string, b: string) => { inline ||= gap.includes(",") ? ", " : " "; return `${a}.\n${b}.`; });
+  const lines = text.split("\n").flatMap((l) => { const [, a, b] = /^(.*?[.!])\s+([^.!]+[.!]?)$/.exec(l.trim()) ?? []; return b && BUT_ACCIDENTS.test(b.replace(/\s+/g, " ")) ? [a, b] : [l]; });
   const at = lines.flatMap((l, i) => (BUT_ACCIDENTS.test(l.replace(/\s+/g, " ").trim()) ? [i] : []));
   if (at.length !== 1) return plainWaits(text, start);
   // "Accidents are covered immediately / if you tell us within 30 days." goes on (Critic).
@@ -128,6 +146,7 @@ export function printedWaits(text: string, start: number | null): PrintedWait[] 
   // Read without the sentence: exactly one wait on the document, and it stands right before the sentence.
   const waits = plainWaits(lines.filter((_, i) => i !== at[0]).join("\n"), start), before = lines.slice(0, at[0]).map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean).pop() ?? "";
   if (waits.length !== 1 || !before.replace(/[.!]$/, "").endsWith(waits[0].said)) return [];
+  if (inline) return [{ ...waits[0], said: `${waits[0].said}${inline}${lines[at[0]].replace(/\s+/g, " ").trim().replace(/[.!]$/, "")}` }];
   return [{ ...waits[0], said: `${waits[0].said}. ${lines[at[0]].replace(/\s+/g, " ").trim().replace(/[.!]$/, "")}` }];
 }
 function plainWaits(text: string, start: number | null): PrintedWait[] {
@@ -171,6 +190,12 @@ const ILLNESS = /^(?:any |all )?(?:illness(?:es)?|sickness(?:es)?|diseases?|medi
 const ILLNESS_TILES = new Set(["Hospitalisation", "Hospital Cash", "Outpatient"]);
 /** Never a disability income benefit: its waiting period is the wait of each claim. */
 const WAITS_FOR_ILLNESS = new Set([...ILLNESS_TILES, "Critical Illness"]);
+
+/** Is this the tile for a document's wait that names no benefit? Its one kind of cover, or, for a hospital plan that also
+ * pays cash or clinic visits, the first of them: the wait is the whole plan's, and is said once (TE2 round 196 #2). Pure. */
+export function waitsOnTile(kinds: readonly string[], category: string): boolean {
+  return kinds.length === 1 ? kinds[0] === category : kinds.every((k) => ILLNESS_TILES.has(k)) && [...ILLNESS_TILES].find((k) => kinds.includes(k)) === category;
+}
 
 export type WaitDocument = { id: string; document_role: string | null; effective_date: string | null; policy_number: string | null; wait_text?: string | null };
 const numberKey = (n: string | null) => (n ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");

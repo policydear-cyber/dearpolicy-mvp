@@ -40,12 +40,13 @@ import { sharingReads } from "@/lib/db/once-per-request";
 import { billAsksFor } from "@/lib/policies/bill-pay-by";
 import { exclusionLines } from "@/lib/policies/terms-letter";
 import { babyCoverLettersFor } from "@/lib/policies/baby-cover-letter";
+import { addedLettersFor, type AddedLetter } from "@/lib/policies/added-letter";
 import { expectingLettersFor } from "@/lib/policies/expecting-letter";
 import { personSaidDied } from "@/lib/family/said-died";
 import { namedWaitingFor } from "@/lib/home/named-waiting";
 import { familyMembersForAccount } from "@/lib/policies/linking";
 import { ONLY_SQL, coveredOnlyNotes, type OnlyDocument } from "@/lib/coverage/covered-only";
-import { DATING_ROLES as WAIT_ROLES, WAIT_SQL, newPolicyWaitNote, type WaitDocument } from "@/lib/coverage/new-policy-wait";
+import { DATING_ROLES as WAIT_ROLES, WAIT_SQL, waitsOnTile, newPolicyWaitNote, type WaitDocument } from "@/lib/coverage/new-policy-wait";
 import { GAP_SENTENCE_SQL, GAP_SPLIT_SQL, REINSTATED_SQL, gapTileNote, gapDocumentsFor, waitTileNote, type GapDocument } from "@/lib/coverage/reinstatement-gap";
 import { DEATH_BENEFIT_SQL, FIRST_DEATH_SQL, OTHER_BENEFIT_SQL, SECOND_DEATH_SQL, SENTENCE_SPLIT_SQL, firstDeathDocuments, jointTileNote, type JointDocument } from "@/lib/coverage/joint-cover";
 import { PERIOD_ROLES, datedStarts, namesWithStarts, partsWithStarts, noteTileDocument, notStartedCategories, resetTileDocuments, tileDocuments, type StartDocument } from "@/lib/coverage/not-started";
@@ -368,7 +369,7 @@ async function dashboard(request:NextRequest){
   // What a reinstated policy's papers print as not covered, and a waiting period they start again.
   const gapDocs=gapDocumentsFor(siblingRows.rows,active.id);
   // The documents whose one kind of cover this is: a wait that names no benefit is then about it (TE2 round 185 #1).
-  const onlyTile=(category:string)=>new Set([...(tileDocs.docs.get(category)??[])].filter(id=>[...tileDocs.docs].filter(([,ids])=>[...ids].includes(id)).length===1));
+  const onlyTile=(category:string)=>new Set([...(tileDocs.docs.get(category)??[])].filter(id=>waitsOnTile([...tileDocs.docs].filter(([,ids])=>[...ids].includes(id)).map(([c])=>c),category)));
   // "Children studying overseas are covered only while travelling to and from home." (TE2 round 189 #2): once, on the policy's first tile.
   const onlyNotes=coveredOnlyNotes([...COVERAGE_CATEGORIES,...unlistedKinds].filter(c=>statusOf(c)==="covered"&&!tripEnded.has(c)).map(category=>({category,documents:[...(tileDocs.docs.get(category)??[])].map(id=>startRows.rows.find(r=>r.id===id)).filter((r):r is NonNullable<typeof r>=>!!r)})),active.relationship??null);
   const reinstatedNote=(category:string)=>[onlyNotes.get(category)??null,gapTileNote(tileNumbers(category),gapDocs,gapNameOf(category)),waitTileNote(category,tileNumbers(category),gapDocs,today,gapNameOf(category)),newPolicyWaitNote(category,[...(tileDocs.docs.get(category)??[])].map(id=>startRows.rows.find(r=>r.id===id)).filter((r):r is NonNullable<typeof r>=>!!r),siblingRows.rows,today,onlyTile(category))].filter(Boolean).join(". ")||null;
@@ -431,7 +432,9 @@ async function dashboard(request:NextRequest){
   // And the bill itself (TE2 round 193 #2).
   payAsks.push(...await billAsksFor(accountId,{id:active.id,name:active.display_name},today).catch(()=>[]));
   // What a letter to a parent says of "your baby", on the baby's own Home (TE2 round 169 #1).
-  const babyLetters=await babyCoverLettersFor(accountId,active.id,today).catch(()=>[]);
+  const babyLetters:(Awaited<ReturnType<typeof babyCoverLettersFor>>[number]|AddedLetter)[]=await babyCoverLettersFor(accountId,active.id,today).catch(()=>[]);
+  // And one that says this person is now covered, while no schedule or certificate of theirs is on file (TE2 round 196 #1).
+  if(!Number(active.cover_count))babyLetters.push(...(await addedLettersFor(accountId,active.id).catch(()=>[])).filter(a=>!babyLetters.some(b=>b.documentId===a.documentId)));
   // A letter on file says this person has died: Home lists no gaps for them (TE2 round 158 #4).
   const saidDied=await personSaidDied(accountId,active.id,active.display_name).catch(()=>false);
   // The whole note, with "so cover in them may be missing here" (design review 2: the short form dropped it).
