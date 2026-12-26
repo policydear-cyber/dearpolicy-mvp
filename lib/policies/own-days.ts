@@ -27,11 +27,13 @@ function birthday(born: string, age: number): number | null {
 /** Another line about children or their age that may let one stay: "Children in national service stay covered until 25.", "However, it goes
  * on if you ask us.", "The cover may be extended". Then the birthday alone settles nothing and no date is moved (Critic 2). */
 const ABOUT_CHILD = /\b(?:child(?:ren)?|dependants?|dependents?|sons?|daughters?|birthday|students?|school|university|college|national\s+service|unmarried)\b/i;
-const STAYS = /\b(?:stays?|remains?|continues?|continued|keeps?|extend\w*|extension|still|goes\s+on|does\s+not\s+apply|unless|except\w*|full[\s-]?time|(?:covered|insured|eligible)\s+(?:to|until|till|up\s+to|if|while)|up\s+to\s+(?:age\s+)?\d)\b/i;
+const STAYS = /\b(?:stays?|remains?|continues?|continued|carr(?:y|ies)\s+on|goes?\s+on|keeps?|longer|extend\w*|extension|still|does\s+not\s+apply|unless|except\w*|full[\s-]?time|(?:covered|insured|eligible)\s+(?:to|until|till|up\s+to|if|while)|up\s+to\s+(?:age\s+)?\d)\b/i;
+/** A second age for a child, however it is said: "If the child is not married, cover runs to age 23." (TE2 on PR 1611). */
+const SECOND_AGE = /\b(?:ages?|aged|to|until|till|before|under|reach(?:es)?|turns?|is|are)\s+(?:of\s+)?(?:1[5-9]|2\d|30)\b(?!\s*(?:%|days?|months?|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|[.,\/-]\d)|\b(?:1[5-9]|2\d|30)(?:st|nd|rd|th)\s+birthday\b|\b(?:1[5-9]|2\d|30)\s+years?\s+(?:old|of\s+age)\b/i;
 export function mayStayLonger(pages: readonly string[]): boolean {
   return pages.some((text) => { const all = sentencesOf(text); return all.some((s, i) => {
     if (ENDS_ON_BIRTHDAY.test(s)) return /^(?:however|but|unless|except\w*|otherwise|provided|if|this\s+(?:does|rule|limit|age))\b|\bextended\b/i.test(all[i + 1] ?? "");
-    return ABOUT_CHILD.test(s) && STAYS.test(s);
+    return ABOUT_CHILD.test(s) && (STAYS.test(s) || SECOND_AGE.test(s));
   }); });
 }
 
@@ -61,12 +63,15 @@ const NOT_THIS = /\b(?:example|e\.g\.|sample|specimen|illustrat\w*|unless|except
 /** The next sentence changes it: neither is quoted without the other. */
 const CHANGES_IT = /^(?:however|but|unless|except\w*|otherwise|provided|only\s+if|this\b|the\s+(?:option|right)\b|if\s)/i;
 
+/** Who may do it, said next: quoted with the day. */
+const WHO_MAY = /^you\s+(?:must|need\s+to|have\s+to)\b.*\b(?:this|change|convert|switch|option)\b/i;
+
 /** The sentences giving a last day, still ahead, to change the plan to another kind. Pure. */
 export function changeByLines(pages: readonly string[], today: number): string[] {
   const out = new Map<string, string>();
   for (const page of pages) { const all = sentencesOf(page); for (const [i, s] of all.entries()) {
     const day = s.length <= 220 && !NOT_THIS.test(s) && !CHANGES_IT.test(all[i + 1] ?? "") ? dayOf(CHANGE.exec(s)?.[1]) : null;
-    if (day != null && day >= today) out.set(plain(s), s);
+    if (day != null && day >= today) out.set(plain(s), WHO_MAY.test(all[i + 1] ?? "") ? `${s} ${all[i + 1]}` : s);
   } }
   return [...out.values()];
 }

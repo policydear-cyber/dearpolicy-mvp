@@ -51,9 +51,14 @@ async function main() {
   ] as const) await test(`CONTROL ${why}`, () => { const r = of(text, person, p); assert.deepEqual([r.endsOn, r.personEnd, r.pastBirthday], [p.endsOn, undefined, undefined]); });
 
   await test("a paper that may let a child stay settles no birthday, whatever its words or page (Critic 2)", () => {
-    for (const s of ["Children in national service stay covered until 25.", "An incapacitated child stays covered after that age.", "This does not apply to a child who is still in school.", "The cover may be extended to age 25 on request.", "However, it goes on if you ask us.", "Your son or daughter in full-time study remains insured up to 25."]) assert.equal(mayStayLonger([`${RULE}\n${s}`]), true, s);
+    for (const s of ["Children in national service stay covered until 25.", "An incapacitated child stays covered after that age.", "This does not apply to a child who is still in school.", "The cover may be extended to age 25 on request.", "However, it goes on if you ask us.", "If the child is not married, cover carries on to age 23.", "You may extend a child's cover to age 25 by writing to us.", "An unmarried child who is 23 or under is looked after too.", "A child who lives with you is on the plan to 25.", "Your son or daughter in full-time study remains insured up to 25."]) assert.equal(mayStayLonger([`${RULE}\n${s}`]), true, s);
     assert.equal(mayStayLonger([RULE, "Your daughter remains insured up to 25 while at university."]), true, "another page");
-    for (const s of ["Premium: S$540.00 a year", "Insured child: Leo Sorrel", "This policy renews each year on 1 May.", ""]) assert.equal(mayStayLonger([`${RULE}\n${s}`]), false, s);
+    for (const s of ["Premium: S$540.00 a year", "Child cover: S$20 a month from 15 May 2026", "Your child joined on 21 March 2026.", "Insured child: Leo Sorrel", "This policy renews each year on 1 May.", ""]) assert.equal(mayStayLonger([`${RULE}\n${s}`]), false, s);
+  });
+  await test("the paper's own heading is not a section's title (TE2 on PR 1611)", () => {
+    const sees = (text: string) => printedAgeLimits([text], "Larch Family Plan", "Larch Assurance").map((l) => !!l.onBirthday);
+    for (const t of [`Policy Schedule\nHealth\nPolicy Number: LH-33018\n${RULE}`, `Larch Assurance\nHealth insurance\nPolicy no: LH-33018\n${RULE}`]) assert.deepEqual(sees(t), [true], t);
+    for (const t of [`Policy Schedule\nDental\nPolicy Number: LH-33018\n${RULE}`, `Policy Number: LH-33018\nDental\n${RULE}`, `Policy Number: LH-33018\nOther benefits\nHealth\n${RULE}`]) assert.deepEqual(sees(t), [], t);
   });
   const CHANGE = "You can change this plan to a whole life plan without health questions until 28 February 2027.";
   await test("the last day to change a plan is quoted while it is ahead", () => {
@@ -68,6 +73,10 @@ async function main() {
   await test("a maturity letter: what will be paid, and the day to answer by", () => {
     assert.deepEqual(maturityNoticeOf(pages(LETTER))?.payout, ["We will pay you S$42,380.00."]);
     assert.deepEqual(letterAsksOf(pages(LETTER), TODAY), [{ sentence: "Please tell us which bank account to use by 15 January 2027.", byText: "15 January 2027" }]);
+  });
+  await test("what is taken off the payout, and who may change the plan, are quoted too (TE2 on PR 1611)", () => {
+    assert.deepEqual(maturityNoticeOf(pages(LETTER.replace("We will pay you S$42,380.00.", "We will pay you S$42,380.00.\nA policy loan of S$2,000.00 will be taken off this.")))?.payout, ["We will pay you S$42,380.00.", "A policy loan of S$2,000.00 will be taken off this."]);
+    assert.deepEqual(changeByLines([`${CHANGE}\nYou must be under 60 to do this.`], TODAY), [`${CHANGE} You must be under 60 to do this.`]);
   });
   await test("CONTROL a payment that is not the maturity's, or an account to take a premium from", () => {
     for (const t of ["Death benefit", "Survival benefit"]) assert.deepEqual(maturityNoticeOf(pages(`${LETTER}\n${t}\nWe will pay you S$100,000.`))?.payout, ["We will pay you S$42,380.00."], t);

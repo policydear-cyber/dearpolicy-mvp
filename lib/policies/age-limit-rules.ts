@@ -29,6 +29,10 @@ const TAIL = /^(?:\s+(?:years?(?:\s+(?:old|of\s+age))?|birthday))?(?:,?\s+(?:if|
 /** A title above the sentence says what it is about: only these are about the policy as a whole ("Dental cover for children",
  * "Personal accident" are about one benefit, and the quote would lose that). */
 export const WHOLE_TITLE = /^(?:\d+(?:\.\d+)*\.?\s*)?(?:(?:who|when|how\s+long)\b.{0,40}\b(?:cover(?:ed|age)?|insured|policy)\b.{0,20}|(?:age\s+limits?|eligib\w+|dependants?|dependents?|(?:insured\s+)?children|your\s+(?:children|dependants?)|(?:end|ending|termination|duration|term|period)\s+of\s+(?:cover(?:age)?|insurance|(?:the\s+|your\s+)?policy)|termination|general(?:\s+(?:conditions|provisions|terms))?|(?:important\s+)?notes?|important(?:\s+information)?|(?:terms(?:\s+(?:and|&)\s+conditions)?)|conditions|certificate(?:\s+of\s+insurance)?|policy\s+(?:schedule|conditions)))\s*:?$/i;
+/** The kind of insurance in a page's own heading: "Health" under "Policy Schedule" or right above "Policy number:" names the whole
+ * policy, not a section of it (TE2 on PR 1611). "Dental", "Accident" stay a section's. */
+const KIND_HEADING = /^(?:health|medical|hospital(?:\s+and\s+surgical)?|family)(?:\s+(?:insurance|plan|policy|cover))?$/i;
+const PAPER_TITLE = /^(?:your\s+)?(?:policy|insurance|cover(?:age)?)?\s*(?:schedule|certificate)(?:\s+of\s+insurance)?$/i, POLICY_NO = /^(?:policy|certificate)\s+(?:no|number)\b/i;
 /** Said of something other than cover on the whole policy, or of joining it. */
 const OTHER = /\b(?:premiums?|riders?|benefits?|waiver|sum\s+(?:assured|insured)|reduc\w*|halv\w*|entry|enrol\w*|join\w*|apply|application|except|spouse|parents?)\b/i;
 
@@ -53,7 +57,8 @@ export function printedAgeLimits(pages: readonly string[], product: string | nul
     const opening = (child ? CHILD_LIMIT : ADULT_LIMIT).exec(s)![0].length, named = [...s.matchAll(new RegExp(AGE, "gi"))];
     if (!named.length || !WHEN_WORDS.test(s.slice(opening, named[0].index)) || !TAIL.test(s.slice(named[0].index! + named[0][0].length))) continue;
     // The nearest title above, past other sentences and "Label: value" lines.
-    const title = sentencesOf(page).slice(0, at).reverse().find((t) => !/[.;]$/.test(t) && !/:\s*\S/.test(t) && !/\t/.test(t) && !own.includes(plain(t)));
+    const all = sentencesOf(page), heading = (i: number) => KIND_HEADING.test(all[i]) && (PAPER_TITLE.test(all[i - 1] ?? "") || POLICY_NO.test(all[i + 1] ?? ""));
+    const title = all.slice(0, at).filter((_, i) => !heading(i)).reverse().find((t) => !/[.;]$/.test(t) && !/:\s*\S/.test(t) && !/\t/.test(t) && !own.includes(plain(t)));
     if (title ? !WHOLE_TITLE.test(title) : !child && !WHOLE_COVER.test(s)) continue;
     if (new Set(ages).size !== 1 || (s.match(/\d+/g) ?? []).length !== ages.length) continue;
     if (child ? ages[0] < 15 || ages[0] > 30 : ages[0] < 50 || ages[0] > 120) continue;

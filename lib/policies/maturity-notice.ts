@@ -48,8 +48,10 @@ export function maturityNoticeOf(pages: { page: number; text: string }[]): Matur
   const payout = lines.filter((l, i) => (PAYOUT_LINE.test(l) || (WE_PAY.test(l) && !otherTitle(lines[i - 1]))) && MONEY.test(l) && !NOT_A_FIGURE.test(l) && l.length <= 200);
   // A line that says part of the payout is not guaranteed is kept with it, wherever it stands (a qualifier is never dropped).
   const qualifiers = lines.filter((l) => /\bnot\s+guaranteed\b|\bnon-guaranteed\b/i.test(l) && !payout.includes(l) && l.length <= 200 && !NOT_A_FIGURE.test(l.replace(/\bnot\s+guaranteed\b/gi, "")));
+  // "A policy loan of S$2,000.00 will be taken off this.", right after the payout: the sum alone is not what will be paid (TE2).
+  const less = lines.filter((l, i) => WE_PAY.test(lines[i - 1] ?? "") && payout.includes(lines[i - 1]) && l.length <= 200 && /\b(?:tak(?:e|en)\s+off|deduct\w*|less|minus|owe[ds]?|owing|loans?|subject\s+to)\b/i.test(l));
   // Every line or none: a cap that keeps some lines could cut the one that says a figure is not guaranteed (Critic on PR 1349).
-  const all = [...new Set([...payout, ...qualifiers])];
+  const all = [...new Set([...payout, ...less, ...qualifiers])];
   return { ...found[0], payout: all.length <= 8 ? all : [] };
 }
 
