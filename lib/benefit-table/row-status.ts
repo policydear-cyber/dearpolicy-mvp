@@ -123,10 +123,15 @@ export function notInForceOnPage(pageText: string | null | undefined, excerpt: s
  * included" and "not required" beside a figure usually speak of something else (another plan, GST, a referral; Critic and TE2). */
 const NOT_TAKEN = String.raw`(?:(?:cover\s+|benefit\s+|rider\s+|option\s+)?not\s+(?:taken(?:[\s-]+up)?|selected|chosen|purchased|bought|opted\s+for|elected)|(?:cover\s+)?declined|opted\s+out|unselected)(?:\s+by\s+(?:you|the\s+(?:policy\s*holder|insured|proposer)))?`;
 const FIGURE = String.raw`(?:${CURRENCY_BEFORE}\d[\d,]*(?:\.\d+)?|\d{1,3}(?:,\d{3})+(?:\.\d+)?)`;
-/** The words straight after the row's one figure and its unit, or after its name where it prints no figure. */
-const NOT_TAKEN_END = new RegExp(String.raw`^([^\d,;]{3,90}?)(?:[:\s\-\u2013\u2014]\s*(?:up\s+to\s+)?${FIGURE}(?:\s*(?:\/|(?:a|an|per|each|every)\s+)\s*(?:policy\s+)?(?:day|night|week|month|year|visit|claim|event))?)?\s*(?:[([]\s*(${NOT_TAKEN})\s*[)\]]|(?:[\t:,;]|\s[-\u2013\u2014]|\s{2})\s*(${NOT_TAKEN}))\s*[.*\u2020]?\s*$`, "i");
+const EVERY = String.raw`(?:\s*(?:\/|(?:a|an|per|each|every)\s+)\s*(?:policy\s+)?(?:day|night|week|month|year|visit|claim|event|tooth|trip|stay|admission|delivery|session|treatment|person|child|surgery|injury|illness|item))?`;
+const SHARE = String.raw`\d{1,3}(?:\.\d+)?\s?%(?:\s+of\s+(?:the\s+|your\s+|each\s+)?(?:bill|cost|costs|fees?|charges?|sum\s+insured|(?:monthly\s+)?(?:salary|income)))?`;
+/** A row's one amount, however it is printed: "S$500", "S$500 - S$5,000 per visit", "between S$50 and S$400", "80% of the bill, up to
+ * S$500 a year". A second amount only as the end of a range or a most, never another benefit's own. */
+const ROW_AMOUNT = String.raw`(?:(?:up\s+to\s+)?${FIGURE}${EVERY}(?:\s*(?:-|\u2013|\u2014|\bto\b)\s*${FIGURE}${EVERY})?|(?:from\s+${FIGURE}\s+to|between\s+${FIGURE}\s+and)\s+${FIGURE}${EVERY}|(?:up\s+to\s+)?${SHARE})(?:\s*,?\s+(?:up\s+to|max(?:imum|\.)?(?:\s+of)?)\s+${FIGURE}${EVERY})?(?:\s*,?\s+(?:up\s+to|until|to)\s+age\s+\d{2})?`;
+/** The words straight after the row's one amount, or after its name where it prints no figure. */
+const NOT_TAKEN_END = new RegExp(String.raw`^([^\d,;]{3,90}?)(?:[:\s\-\u2013\u2014]\s*${ROW_AMOUNT})?\s*(?:[([]\s*(${NOT_TAKEN})\s*[)\]]|(?:[\t:,;]|\s[-\u2013\u2014]|\s{2})\s*(${NOT_TAKEN}))\s*[.*\u2020]?\s*$`, "i");
 /** Or in a bracket after its name: "Dental (not taken up): S$500". */
-const NOT_TAKEN_NAME = new RegExp(String.raw`^([^\d,;:([]{3,90}?)\s*[([]\s*(${NOT_TAKEN})\s*[)\]]\s*[:\s]\s*(?:up\s+to\s+)?${FIGURE}\s*$`, "i");
+const NOT_TAKEN_NAME = new RegExp(String.raw`^([^\d,;:([]{3,90}?)\s*[([]\s*(${NOT_TAKEN})\s*[)\]]\s*[:\s]\s*${ROW_AMOUNT}\s*[.]?\s*$`, "i");
 const ONE_FIGURE = new RegExp(FIGURE);
 export const isNotTaken = (status: string | null | undefined) => !!status && new RegExp(`^${NOT_TAKEN}$`, "i").test(status.trim());
 /** Whether a row prints such words at all, before its page is fetched. */

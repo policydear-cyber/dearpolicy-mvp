@@ -32,6 +32,10 @@ async function main() {
     assert.equal(notTakenOnPage("Dental rider: S$500 (not taken up)\nDental rider: S$500", "Dental rider: S$500"), null);
     assert.match(notInForceNote("not taken up"), /isn\u2019t part of the policy/); assert.match(notInForceNote("Manual Lapse"), /may no longer be in force/);
   });
+  await test("the same after a range, a share or a most (Critic on #1614), never after two benefits' amounts", () => {
+    for (const row of ["Dental: S$500 - S$5,000 per visit (not selected)", "Dental: between S$50 and S$400 per visit - not selected", "Dental: 80% of the bill (not selected)", "Dental: 80% of the bill, up to S$500 a year (not selected)", "Dental: S$300 a visit, up to S$3,000 a year: not selected", "Critical illness: S$100,000 up to age 65 (not selected)", "Dental: S$300 per tooth (not selected)", "Dental (not selected): S$500 to S$5,000 per visit"]) assert.equal(notTakenOnPage(`Policy Schedule\n${row}\n${DEATH}`, row), "not selected", row);
+    for (const row of ["Surgery: S$5,000, outpatient S$500 (not selected)", "Dental: S$500, crowns up to S$900 (not selected)", "Dental: S$500 or S$1,000 (not selected)", "Surgery: S$5,000 plus S$500 a day (not selected)", "Hospital S$500 - Dental S$300 (not selected)", "Room: S$500 a day, up to 30 days (not selected)", "Dental\tS$500\tS$900\tNot selected"]) assert.equal(notTakenOnPage(`Policy Schedule\n${row}\n${DEATH}`, row), null, row);
+  });
   const url = process.env.DATABASE_URL ?? "";
   if (process.env.DEARPOLICY_DISPOSABLE_DB !== "1" || !/@(localhost|127\.0\.0\.1)[:/]|host=\//.test(url)) {
     console.log("not taken: skipped (set DEARPOLICY_DISPOSABLE_DB=1 and a local DATABASE_URL)");
@@ -89,6 +93,12 @@ async function main() {
       assert.match(listed["Critical illness rider"], /^(?:Not taken up|Declined|Not selected)$/); assert.equal(listed["Dental benefit"], listed["Critical illness rider"]); assert.equal(listed["Death benefit"], "S$200,000");
       assert.ok(!h.rows.some((r) => /S\$(?:100,000|500)$/.test(r)), h.rows.join(" | "));
     });
+    await test("a range that was not selected is no cover on Coverage or Benefits", async () => {
+      const h = await household(ids[5], [D, ["Critical illness rider", 100000, "Critical illness rider: S$100,000 up to age 65 (not selected)", "Critical Illness"], ["Dental benefit", 500, "Dental benefit: S$500 - S$5,000 per visit (not selected)"]]);
+      assert.equal(h.tile("Death").amount, 200000); assert.notEqual(h.tile("Critical Illness").status, "covered"); assert.deepEqual(h.page, []);
+      for (const n of ["Critical illness rider", "Dental benefit"]) assert.equal(h.listed.find((b) => b.benefitName === n)?.pays, "Not selected", n);
+      assert.ok(!h.rows.some((r) => /S\$(?:100,000|500)/.test(r)), h.rows.join(" | "));
+    });
     await test("under another person's column the words are not this row's: Benefits and Coverage keep the amount", async () => {
       const h = await household(ids[4], [D, ["Dental benefit", 500, "Dental benefit\tS$500\tNot selected"]], "Benefit\tYou\tSpouse\n");
       assert.equal(h.listed.find((b) => b.benefitName === "Dental benefit")?.pays, "S$500.00"); assert.ok(h.rows.includes("Dental benefit: S$500"), h.rows.join(" | "));
@@ -98,7 +108,7 @@ async function main() {
       assert.equal(h.tile("Critical Illness").amount, 100000); assert.equal(h.tile("Critical Illness").status, "covered");
     });
   } finally {
-    for (const id of ids.slice(0, 5)) await query("UPDATE accounts SET name='Test household not taken (done)' WHERE id=$1", [id]).catch(() => undefined);
+    for (const id of ids.slice(0, 6)) await query("UPDATE accounts SET name='Test household not taken (done)' WHERE id=$1", [id]).catch(() => undefined);
   }
   console.log(`not taken: ${passed} passed, ${failures.length} failed`);
   for (const f of failures) console.error(" - " + f);
