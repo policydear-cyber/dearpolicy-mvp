@@ -355,11 +355,16 @@ const plainAgeEnds = (text: string) => { const lines = text.split("\n"); return 
  * years" (TE2 round 201 #1: a 1988 policy's premiums, over since 2018, still counted S$620 a year). A whole sentence of its own,
  * one number on the document, no rider's, no condition, no renewal (a renewable term is paid again) and no premium still due.
  * Whether they are over is the caller's to tell from the policy's start. Pure. */
-const PREMIUM_YEARS = /^(?:your\s+|the\s+|all\s+)?(?:(?:regular|annual|yearly|monthly|level)\s+)?premiums?\s*(?:(?:is\s+|are\s+)?(?:only\s+)?(?:payable|to\s+be\s+paid|are\s+paid)\s+(?:only\s+)?(?:for|over)\s+(?:a\s+(?:period|term)\s+of\s+)?|(?:pay(?:ing|ment)\s+)?(?:term|period)\s*:?\s*)(?:the\s+first\s+)?(\d{1,2})\s+(?:policy\s+)?years?(?:\s+from\s+the\s+(?:policy\s+)?(?:start|commencement|inception)(?:\s+date)?)?\s*\.?$|^you\s+pay\s+(?:your\s+|the\s+)?premiums?\s+for\s+(?:the\s+first\s+)?(\d{1,2})\s+years?\s*\.?$/i;
+const PREMIUM_YEARS = /^(?:your\s+|the\s+|all\s+)?(?:(?:regular|annual|yearly|monthly|level)\s+)?premiums?\s*(?:(?:is\s+|are\s+)?(?:only\s+)?(?:payable|to\s+be\s+paid|are\s+paid)\s+(?:only\s+)?(?:for|over)\s+(?:a\s+(?:period|term)\s+of\s+)?|(?:pay(?:ing|ment)\s+)?(?:term|period)\s*:?\s*|payable\s*:\s*)(?:the\s+first\s+)?(\d{1,2})\s+(?:policy\s+)?years?(?:\s+from\s+the\s+(?:policy\s+)?(?:start|commencement|inception)(?:\s+date)?)?\s*\.?$|^you\s+pay\s+(?:your\s+|the\s+)?premiums?\s+for\s+(?:the\s+first\s+)?(\d{1,2})\s+years?\s*\.?$/i;
 const OTHER_PREMIUM_YEARS = /\bpremiums?\b[^.\n]{0,60}?\b(\d{1,2})\s+(?:policy\s+)?years?\b/gi;
+/** Another premium that goes on, for life, until a year or an age, or for a rider or an increase: which premium the total counts is
+ * then not known (TE2 on round 201). */
+const PREMIUM_GOES_ON = /\b(?:for\s+(?:life|the\s+(?:whole|rest)|as\s+long)|(?:life|whole)[\s-]?(?:time|long)|throughout|until|till|up\s+to|to\s+age|ages?\s+\d|while|as\s+long\s+as|continu\w*|still|remain\w*|increase\w*|riders?|supplementary|add-?\s?ons?|(?:in|from|since|after)\s+(?:\d{1,2}\s+\p{L}+\s+)?\d{4})\b/iu;
 export function premiumYears(pages: { page: number; text: string }[]): number | null {
   if (pages.some((p) => STILL_DUE.test(p.text) || PREMIUM_DUE.test(p.text) || /\brenew(?:able|ed|al|s)?\b/i.test(p.text))) return null;
   const years = new Set<number>(), said = new Set<number>();
+  // A sentence that wraps is read whole; the one that gives the years is not another premium.
+  if (pages.some((p) => p.text.replace(/\s*\n\s*(?=[\p{Ll}\d(])/gu, " ").split(/\n|(?<=[.!?;])\s+/).some((s) => /\bpremiums?\b/i.test(s) && !PREMIUM_YEARS.test(s.replace(/\s+/g, " ").trim()) && PREMIUM_GOES_ON.test(s)))) return null;
   for (const p of pages) {
     const lines = p.text.replace(/[^\S\n]+/g, " ").split("\n").map((l) => l.trim());
     for (const [at, line] of lines.entries()) for (const [k, sentence] of line.split(/(?<=[.!?;])\s+/).entries()) {
