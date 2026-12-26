@@ -44,7 +44,7 @@ test("N5 the page shows the no-family notice with a link to /family, ahead of th
 // ---- H: the page shows one household while another is open now (Critic 2, PR 1556)
 const OTHER = route.match(/const ANOTHER_HOUSEHOLD_MESSAGE="([^"]+)"/)?.[1].replace(/\\u2019/g, "\u2019") ?? "";
 test("H1 refused before anything is read, queued or counted", () => {
-  const post = route.slice(route.indexOf("export async function POST")), at = post.indexOf("anotherHouseholdIsOpen(accountId,household)");
+  const post = route.slice(route.indexOf("export const POST = recorded(")), at = post.indexOf("anotherHouseholdIsOpen(accountId,household)");
   assert.ok(at > 0, "the check");
   for (const later of ["scheduleRequestDrain()", "FROM family_members", "takeQuestion(", "enqueueChat("]) assert.ok(post.indexOf(later) > at, later);
 });
@@ -77,6 +77,9 @@ test("C5 other refusals are neither", () => {
   assert.equal(sendFailure(404, "Family member not found."), "other");
   assert.equal(sendFailure(null, "Please add a family member first"), "other");
 });
+
+test("a gateway's bare status words give the page's own sentence", () => { for (const raw of ["Forbidden", "Too many requests", "Too Many Requests.", "Not Found"]) assert.equal(customerMessage(raw, "fallback"), "fallback", raw); });
+test("our own sentences stay", () => { for (const own of ["Too many attempts. Try again later.", "Policy not found", "Too many invitations sent. Try again later."]) assert.equal(customerMessage(own, "fallback"), own); });
 
 console.log(`no family send: ${passed} passed, ${failures.length} failed`);
 if (failures.length) { for (const f of failures) console.error(" - " + f); process.exit(1); }

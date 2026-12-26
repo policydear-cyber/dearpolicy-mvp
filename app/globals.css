@@ -523,13 +523,14 @@ a.mini-button { display: inline-flex; align-items: center; text-decoration: none
 .evidence-health span { font-size: var(--fs-xs); color: var(--muted); padding-right: var(--sp-2); border-right: 1px solid var(--line); }
 .evidence-health span b { color: var(--ink); font-size: var(--fs-sm); margin-right: 3px; }
 .evidence-health small { font-size: var(--fs-xs); color: var(--muted); margin-left: auto; }
-.evidence-list { display: grid; gap: var(--sp-2); }
+.evidence-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); }
 .evidence-card { background: var(--surface); border: 1px solid var(--edge); border-radius: var(--r-lg); padding: var(--sp-3); display: grid; gap: var(--sp-2); }
 .evidence-card.verified { border-color: var(--good-line); }
 .evidence-card.unverified { border-color: var(--unresolved-line); border-style: dashed; }
 .evidence-card.reference { background: var(--surface-2); }
 .evidence-card-head { display: flex; justify-content: space-between; gap: var(--sp-3); align-items: flex-start; }
-.evidence-card-head > div { display: grid; gap: 2px; }
+.evidence-card-head > div { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 380px) { .evidence-card-head { flex-wrap: wrap; } } /* the pill goes under a long name */
 .evidence-card-head strong { font-size: var(--fs-md); }
 .evidence-card-head span { font-size: var(--fs-xs); color: var(--muted); }
 .evidence-badge { font-size: var(--fs-xs); font-weight: 650; border-radius: 999px; padding: var(--sp-1) var(--sp-2); white-space: nowrap; }
@@ -2898,6 +2899,36 @@ html:has(.app-shell .sidebar :focus-visible) { scroll-padding-block: 0px; }
   :root :is(input:not([type=checkbox], [type=radio], [type=range], [type=file]), select, textarea) { font-size: 16px; }
 }
 
+/* Share feedback (components/feedback.tsx): a small window over the page; on a phone it rises from the bottom. */
+.feedback-line { display: flex; justify-content: center; margin: 0; padding: 0 var(--sp-3) var(--sp-4); font-size: var(--fs-sm); }
+.feedback-top { min-width: 36px; justify-content: center; }
+/* Its word shows wherever the top bar has room for it. */
+@media (min-width: 901px) and (max-width: 1199px), (min-width: 1361px) and (max-width: 1479px) { .feedback-top span { display: none; } }
+.feedback-dialog { width: min(480px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); margin: auto; padding: 0; border: 1px solid var(--edge); border-radius: var(--r-lg); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-float); overflow: auto; }
+.feedback-dialog::backdrop { background: var(--scrim); }
+.feedback-body { padding: var(--sp-4); }
+.feedback-body form { display: grid; gap: var(--sp-3); }
+.feedback-body p { margin: 0; }
+.feedback-body form p { font-size: var(--fs-sm); }
+.feedback-body .schedule-controls { margin-top: var(--sp-4); }
+.feedback-body textarea { width: 100%; font: inherit; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); resize: vertical; }
+.feedback-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); margin-bottom: var(--sp-3); }
+.feedback-head h2 { margin: 0; }
+.feedback-kinds { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: 0; padding: 0; border: 0; }
+.feedback-kinds label { position: relative; }
+.feedback-kinds input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.feedback-kinds span { display: inline-flex; align-items: center; min-height: 44px; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line-strong); border-radius: 999px; font-size: var(--fs-sm); font-weight: 600; }
+.feedback-kinds input:checked + span { border-color: var(--brand); background: var(--brand); color: var(--on-brand); }
+.feedback-kinds input:focus-visible + span { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
+button.nav-more-link { width: 100%; border: 0; background: transparent; font-family: inherit; text-align: left; cursor: pointer; }
+.admin-words { white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  .feedback-dialog { width: 100%; max-width: 100%; margin: auto 0 0; border-radius: var(--r-lg) var(--r-lg) 0 0; }
+  .feedback-body { padding-bottom: calc(var(--sp-4) + env(safe-area-inset-bottom, 0px)); }
+  .feedback-body form .button { width: 100%; }
+}
+.admin-table-panel + .admin-table-panel { margin-top: var(--sp-4); }
+
 /* High contrast (Windows "Contrast themes"): the browser drops every shadow and background and draws all in the person's
    own few colours. The focus ring here is a shadow and "this one is chosen" is mostly a background, so both would be
    gone: focus is drawn as an outline instead, and the chosen page, person, option and the progress bars take the
@@ -2912,6 +2943,7 @@ html:has(.app-shell .sidebar :focus-visible) { scroll-padding-block: 0px; }
   :root :is([aria-current="page"], [aria-current="true"], [aria-pressed="true"], [aria-selected="true"]):focus-visible { outline-color: CanvasText !important; }
   /* Drawn inside its own highlight, the ring takes the colour the system pairs with that highlight. */
   :root .nav .nav-item[aria-current="page"]:focus-visible, :root .account-tabs a[aria-current="page"]:focus-visible { outline-color: HighlightText !important; }
+  .feedback-kinds input:checked + span { forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight; }
   .progress-track { border: 1px solid CanvasText; }
   .progress-fill { forced-color-adjust: none; background: Highlight; }
 }

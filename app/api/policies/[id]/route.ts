@@ -15,6 +15,7 @@ import {
   requestPolicyDeletion,
   requestPolicyDocumentDeletion,
 } from "@/lib/lifecycle/coordinator";
+import { recorded } from "@/lib/inputs/record";
 
 export const runtime = "nodejs";
 export const ROUTE_AUTH = "household-member" as const;
@@ -277,7 +278,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
  * to the append-style policy_corrections log with the value it replaced. */
 const CORRECTABLE_FIELDS = new Set(["insurer", "product_name", "policy_number", "policy_type"]);
 
-export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+export const PATCH = recorded("correction", "document", async (request: NextRequest, { params }: { params: Promise<{ id: string }> }) => {
   try {
     const { id } = await params;
     if (!isUuid(id)) return NextResponse.json({ error: "Document not found" }, { status: 404 });
@@ -312,4 +313,4 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   } catch (error) {
     return routeErrorResponse(error);
   }
-}
+});

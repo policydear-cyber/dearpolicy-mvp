@@ -31,6 +31,8 @@ function addsUp(lines: string[], total: number): boolean {
 const AS_AT_DAY = new RegExp(String.raw`\bas\s+(?:at|of|on)\s+(?:the\s+)?${PRINTED_DATE}`, "gi"), DATED = new RegExp(String.raw`\b(?:at|of|on)\s+(?:the\s+)?${PRINTED_DATE}`, "i");
 /** A figure that may never be paid, or one for another day ("at maturity", "at age 65"), said by the lines above it. */
 const NOT_TODAY = /\b(?:project\w*|illustrat\w*|estimat\w*|assum\w*|for\s+example|scenario|forecast|at\s+(?:maturity|age)|if|quotation|proposal|not\s+guaranteed\s+to)\b/i;
+/** A line above that gives the figure to another person ("For your spouse"), or heads a made-up one ("Example"). */
+const NOT_THEIRS = /^for\s+(?:your|the)\s+(?:spouse|wife|husband|partner|son|daughter|child(?:ren)?)\b|^(?:worked\s+)?example\s*:?$/i;
 /** What takes from the figure or makes it less than a fact, wherever the letter says it: "Less policy loan: S$20,000.00",
  * "These figures are projected …", "payable only if you keep the policy until 2040" (Critic on #1503). "Future bonuses are
  * not guaranteed" is about other bonuses. */
@@ -49,7 +51,7 @@ export function bonusLineOf(pages: { page: number; text: string }[]): BonusLine 
     const lines = p.text.split("\n").map((l) => l.replace(/ +/g, " ").trim()).filter(Boolean);
     lines.forEach((line, i) => {
       const total = TOTAL_LINE.exec(line)?.groups, g = LINE.exec(line)?.groups ?? (total && addsUp(lines, Number(total.sum.replace(/,/g, ""))) ? total : undefined), amount = Number(g?.sum?.replace(/,/g, ""));
-      if (!g || !(amount > 0) || [...lines.slice(0, 5), ...lines.slice(Math.max(0, i - 3), i)].some((l) => NOT_TODAY.test(l))) return;
+      if (!g || !(amount > 0) || [...lines.slice(0, 5), ...lines.slice(Math.max(0, i - 3), i)].some((l) => NOT_TODAY.test(l) || NOT_THEIRS.test(l))) return;
       const own = dayOf(g.date ?? g.after);
       found.set(amount, { sentence: line.replace(/\s+/g, " "), amount, day: own ?? (days.size === 1 ? [...days][0] : null) });
     });
