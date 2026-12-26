@@ -1,0 +1,75 @@
+/** Receipts, deduction advices and renewal letters headed by a sentence ("Thank you for your payment") lost their type, and a
+ * deduction advice lost its payment. Made-up papers; pure, no database or model.   npm run -s documents:said-titles-test */
+import assert from "node:assert/strict";
+import { factCheckExtraction } from "@/lib/documents/fact-check";
+import { PolicyExtractionSchema } from "@/lib/ai/extract-policy";
+
+let failed = 0;
+const T = (name: string, fn: () => void) => { try { fn(); console.log("PASS", name); } catch (e) { failed++; console.log("FAIL", name, (e as Error).message.split("\n")[0]); } };
+type Paid = { premium?: number; paid?: number; date?: string };
+const read = (role: string, text: string, o: Paid = {}) => factCheckExtraction(PolicyExtractionSchema.parse({
+  documentType: null, documentRole: role, documentNotes: [], insurer: "Merlion Reef Insurance", productName: null, productsMentioned: [], policyNumber: "MR-552010", groupPolicyNumber: null, policyType: null, policyholder: null,
+  personalCoverageConfirmed: false, startDate: null, renewalOrExpiryDate: null, insuredPeople: [], referenceCoverages: [],
+  premium: { amount: o.premium ?? null, currency: o.premium ? "SGD" : null, frequency: null },
+  paymentRecords: o.paid ? [{ insuredPersonName: null, insurer: null, notes: null, policyNumber: "MR-552010", productName: null, amount: o.paid, currency: "SGD", paymentDate: o.date ?? null, periodStart: null, periodEnd: null, frequency: null, evidenceText: text.split("\n").find((l) => l.includes("S$")) ?? "", sourcePage: 1 }] : [],
+  keyExclusions: [], waitingPeriods: [], deductiblesAndCoinsurance: [], riders: [],
+}), [{ pageNumber: 1, text }], { roleFromReader: true }).extraction;
+const R = "premium_receipt", W = "renewal_statement", D = "2026-03-01", NO = "\nPolicy number: MR-552010\n";
+
+const RECEIVED = "We have received your premium of S$420.50 on 1 March 2026.";
+for (const title of ["Thank you for your payment", "Thank you for your premium payment!", "Payment successful", "Your payment was successful", "Payment completed"])
+  T(`S1 a receipt headed "${title}"`, () => { const x = read(R, title + NO + RECEIVED, { paid: 420.5, date: D }); assert.equal(x.documentRole, R); assert.deepEqual([x.paymentRecords[0]?.amount, x.paymentRecords[0]?.paymentDate], [420.5, D]); });
+for (const [name, text] of [
+  ["a claim payment", "Payment successful" + NO + "Claim number C-9912\nWe have paid S$420.50 to your account on 1 March 2026."],
+  ["a refund", "Payment successful" + NO + "Premium refund of S$420.50 credited to your account on 1 March 2026."],
+  ["a payment that failed", "Thank you for your payment" + NO + "Your premium payment of S$420.50 was not successful."],
+  ["a payment for nothing named", "Payment successful" + NO + "S$420.50"],
+  ["a loan repayment", "Thank you for your payment" + NO + "Loan repayment received S$420.50"],
+  ["a payment without a policy", "Thank you for your payment\n" + RECEIVED],
+  ["a payment request", "Thank you for your payment request" + NO + RECEIVED.replace("have received", "will collect")],
+  ["an unpaid premium", "Payment unsuccessful" + NO + "Premium S$420.50"],
+] as const) T(`S2 ${name} is no receipt`, () => assert.equal(read(R, text).documentRole, null));
+
+for (const line of ["We have deducted S$35.04 from your account on 01/03/2026", "We've debited S$35.04 from your bank account on 01/03/2026.", "S$35.04 has been deducted from your account on 01/03/2026", "Amount deducted: S$35.04 on 01/03/2026"])
+  T(`S3 "${line}" on a deduction advice is the payment`, () => { const x = read(R, "GIRO DEDUCTION ADVICE" + NO + line, { paid: 35.04, date: D }); assert.deepEqual([x.documentRole, x.paymentRecords[0]?.amount, x.paymentRecords[0]?.paymentDate], [R, 35.04, D]); });
+for (const [name, text] of [
+  ["one still to come", "GIRO DEDUCTION ADVICE" + NO + "We will have S$35.04 deducted from your account on 01/03/2026"],
+  ["one that failed", "GIRO DEDUCTION ADVICE" + NO + "S$35.04 was deducted from your account but was unsuccessful on 01/03/2026"],
+  ["a fee", "GIRO DEDUCTION ADVICE" + NO + "We have deducted S$35.04 from your account as an administration fee on 01/03/2026"],
+  ["a loan", "GIRO DEDUCTION ADVICE" + NO + "Loan account 5512\nWe have deducted S$35.04 from your account on 01/03/2026"],
+  ["a hospital stay from MediSave", "GIRO DEDUCTION ADVICE" + NO + "We have deducted S$35.04 from your MediSave account for your hospital stay on 01/03/2026"],
+  ["a late payment charge", "GIRO DEDUCTION ADVICE" + NO + "We have deducted S$35.04 from your account for a late payment charge on 01/03/2026"],
+  ["an excess, said below", "GIRO DEDUCTION ADVICE" + NO + "We have deducted S$35.04 from your account on 01/03/2026\nPurpose: excess on your motor repair"],
+  ["one taken from a payout", "GIRO DEDUCTION ADVICE" + NO + "S$35.04 was deducted from your payout on 01/03/2026"],
+  ["the policy's own value", "GIRO DEDUCTION ADVICE" + NO + "We have deducted S$35.04 from your policy value on 01/03/2026"],
+  ["another paper", "CLAIM LETTER" + NO + "We have deducted S$35.04 from your settlement on 01/03/2026"],
+] as const) T(`S4 ${name} is no payment`, () => assert.equal(read(R, text, { paid: 35.04, date: D }).paymentRecords.length, 0));
+
+for (const title of ["Your renewal is ready", "Your car insurance is due for renewal", "Your home insurance renewal is due", "Your policy is ready to renew", "Your travel cover renews soon"])
+  T(`S5 a renewal headed "${title}"`, () => { const x = read(W, title + NO + "Your new price is S$420.50 for the year\nRenews on 1 March 2026", { premium: 420.5 }); assert.deepEqual([x.documentRole, x.premium.amount], [W, 420.5]); });
+for (const line of ["Your new price is S$420.50 a year.", "Renewal price: S$420.50 for the next year", "New price: S$420.50 per month"])
+  T(`S6 "${line}" is the premium`, () => assert.equal(read(W, "Renewal notice" + NO + line, { premium: 420.5 }).premium.amount, 420.5));
+for (const line of ["Your new price is S$420.50", "New price of your phone: S$420.50 a year", "Your new price limit is S$420.50 a year", "Last year's price S$420.50"])
+  T(`S7 "${line}" is not`, () => assert.equal(read(W, "Renewal notice" + NO + line, { premium: 420.5 }).premium.amount, null));
+for (const [name, text] of [
+  ["a renewal refused", "Your renewal is due" + NO + "We are unable to offer renewal of this policy. Premium S$420.50"],
+  ["a sample", "Your renewal is ready" + NO + "SAMPLE\nPremium S$420.50"],
+] as const) T(`S8 ${name} is no renewal`, () => assert.equal(read(W, text).documentRole, null));
+for (const more of ["A charge may apply if a deduction fails.", "This is for your Hospital Cash Plan.", "For your medical insurance, March 2026"])
+  T(`S10 "${more}" leaves a deduction advice its payment`, () => assert.equal(read(R, "GIRO DEDUCTION ADVICE" + NO + "We have deducted S$35.04 from your MediSave account on 01/03/2026\n" + more, { paid: 35.04, date: D }).paymentRecords[0]?.amount, 35.04));
+T("S11 a gym's renewal is no insurance paper", () => assert.equal(read(W, "Your membership renews soon\nMembership number: MR-552010\nRenewal price: S$420.50 a year").documentRole, null));
+const GOT = "We received your premium of S$420.50 on 1 March 2026.";
+for (const said of ["Your bank returned this payment.", "This payment was later reversed.", "The payment has been declined by your card issuer.", "Your cheque was dishonoured.", "Your bank has rejected your GIRO payment.", "This payment did not go through.", "It was later returned."])
+  for (const title of ["Premium receipt", "GIRO DEDUCTION ADVICE"]) T(`S12 "${said}" under a ${title} is no payment`, () => {
+    assert.equal(read(R, title + NO + GOT + "\n" + said, { paid: 420.5, date: D }).paymentRecords.length, 0);
+    assert.equal(read(R, title + NO + GOT + " " + said, { paid: 420.5, date: D }).paymentRecords.length, 0, "on the same line"); });
+for (const said of ["If your bank returns this payment, your cover ends.", "A fee applies when a payment is returned.", "Your previous payment was returned.", "This payment has not been refunded.", "Premium S$35.04\nThis payment was returned.", "Thank you.\nKeep this receipt.\nIt was printed by a computer.", "Any payment that is declined will be charged again."])
+  T(`S13 "${said.split("\n")[0]}" leaves the payment`, () => assert.equal(read(R, "Premium receipt" + NO + GOT + "\n" + said, { paid: 420.5, date: D }).paymentRecords[0]?.amount, 420.5));
+const receipt = (said: string) => read(R, "Premium receipt" + NO + GOT + said, { paid: 420.5, date: D }).paymentRecords.length;
+for (const said of ["Your bank returned this payment, so your cover will end on 31 March 2026.", "This payment was returned on 05.03.2026.", "Your bank returned this payment, and a fee may apply.", "Your bank returned this payment.\nTotal premium paid to date", "Your bank returned this payment. It has not been paid since.", "Your bank returned this payment.\nPlease make sure your premium is paid by 31 March 2026.", "This payment was declined on 5 March 2026. We received a notice from your bank."])
+  for (const by of ["\n", " "]) T(`S14 "${said.split("\n")[0]}" is no payment${by === " " ? ", on the same line" : ""}`, () => assert.equal(receipt(by + said), 0));
+for (const said of ["This payment was declined at first and then collected on 5 March 2026.", "Your bank returned this payment. We collected it again on 5 March 2026.", "The payment was declined on 28 February 2026 but went through on 1 March 2026.", "You asked for a travel add-on.\nIt was declined.", "The premium is refunded if you cancel within 14 days.", "This premium could be refunded.", "Premium S$35\nThis payment was returned."])
+  T(`S15 "${said.split("\n")[0]}" leaves the payment`, () => assert.equal(receipt("\n" + said), 1));
+T("S9 long runs of spaces are read quickly", () => { const at = Date.now(); for (const l of ["We have deducted " + "1 ".repeat(8000), "Thank you for your" + " ".repeat(20000) + "x", "Your " + "a ".repeat(8000) + "renewal", "Your new price" + " ".repeat(20000) + "x"]) read(R, "DEBIT ADVICE\n" + l + NO, { paid: 5 }); assert.ok(Date.now() - at < 3000, String(Date.now() - at)); });
+console.log(`said titles: ${failed} failed`);
+if (failed) process.exit(1);
