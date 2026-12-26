@@ -9,7 +9,7 @@ import { letterSentences } from "@/lib/policies/letter-body";
 
 const PAID = String.raw`(?:\s+(?:that\s+)?(?:(?:we\s+(?:have\s+)?(?:pay|paid|make|made))|(?:has\s+been\s+|is\s+)?(?:already\s+)?(?:paid|made)(?:\s+out)?))?`;
 const NAMED = String.raw`([\p{L}][\p{L}\s'\u2019/-]{2,70}?)`;
-const OFF = String.raw`(?:taken\s+off|deducted\s+from|subtracted\s+from|taken\s+(?:out\s+of|from)|paid\s+(?:out\s+of|from|as\s+part\s+of)|part\s+of|included\s+in|an\s+advance\s+(?:payment\s+)?of)`;
+const OFF = String.raw`(?:taken\s+off|deducted\s+from|subtracted\s+from|taken\s+(?:out\s+of|from)|paid\s+(?:out\s+of|as\s+part\s+of)|part\s+of|an\s+advance\s+(?:payment\s+)?of)`;
 const SHAPES = [
   // "An early stage payment is taken off the major stage amount."
   String.raw`^${NAMED}${PAID}\s+(?:is|are|will\s+be)\s+${OFF}\s+${NAMED}[.]?$`,
@@ -23,7 +23,7 @@ const SHAPES = [
 /** "The major stage amount is reduced by any early stage payment." */
 const REVERSED = new RegExp(String.raw`^${NAMED}\s+(?:is|are|will\s+be)\s+(?:reduced|lowered)\s+by\s+${NAMED}${PAID}[.]?$`, "iu");
 /** Finds the pages that may print such a sentence. */
-export const TAKEN_OFF_SQL = String.raw`\m(taken\s+(off|out|from)|deducted\s+from|subtracted\s+from|part\s+of|included\s+in|paid\s+(out\s+of|from)|advance|reduces?|reduced\s+by|lowers?|lowered\s+by|comes?\s+(off|out)|deduct|subtract|take|accelerates?)\M`;
+export const TAKEN_OFF_SQL = String.raw`\m(taken\s+(off|out|from)|deducted\s+from|subtracted\s+from|part\s+of|paid\s+out\s+of|advance|reduces?|reduced\s+by|lowers?|lowered\s+by|comes?\s+(off|out)|deduct|subtract|take|accelerates?)\M`;
 const FILLER = new Set("a an any each every all the your this that and or for of on in payment payout benefit amount claim sum insured assured cover coverage limit paid made we have pay money total full earlier previous same policy plan under by us one".split(" "));
 /** Words of a benefit's name that the sentence may leave out. */
 const SAME = new Set("critical illness disease stage basic main lump".split(" "));
@@ -32,15 +32,24 @@ const STAGE = new Set("early intermediate major advanced late".split(" "));
 const OTHER = /\b(?:not|never|no|unless|except|only|if|premiums?|excess|deductible|loans?|tax|fees?|charges?|spouse|child(?:ren)?|dependants?|instead|bonus(?:es)?)\b/iu;
 const words = (t: string) => (t.normalize("NFKC").toLowerCase().match(/\p{L}+/gu) ?? []).map((w) => (w.length > 3 && /[^s]s$/.test(w) && !/(?:is|us)$/.test(w) ? w.slice(0, -1) : w));
 
+/** A next sentence that changes this one: "This applies to Plan B only.", "However, the first claim is not taken off." */
+const GOES_ON = /^(?:(?:this|that)(?!\s+(?:plan|policy|certificate|document|schedule|letter|page|product|table|contract)\b)|these|those|it|they|however|but|except|unless|only|otherwise|provided)\b|\bnot\s+(?:be\s+)?(?:taken|deducted|subtracted|reduced|lowered|apply|applied)\b|^(?:if|where|when|for|with|under|on|before|after)\b.*\b(?:this|that)\b/iu;
+/** A line right above that says whose, which or when: "Plan B only:", "Optional Restore rider", "For your spouse". */
+const HEADS = /:$|^(?!.*[.!?]$)(?!.*\p{Sc}\s?\d).*\b(?:plans?|riders?|options?|optional|spouse|husband|wife|partner|child(?:ren)?|dependants?|before|after|until|only|if|previous|old|former)\b/iu;
 export type TakenOff = { sentence: string; from: string[]; to: string[] };
 /** The sentences of a document's pages that say one payment comes off another amount. */
 export function takenOffSentences(pages: readonly { text: string }[]): TakenOff[] {
-  return pages.flatMap((p) => letterSentences(p.text)).flatMap((sentence) => {
+  return pages.flatMap((p) => letterSentences(p.text)).flatMap((sentence, i, all) => {
     if (sentence.length > 200 || /\d/.test(sentence) || OTHER.test(sentence.replace(/^(?:if|when|once)\s+we\b/i, ""))) return [];
     const m = SHAPES.map((re) => re.exec(sentence)).find(Boolean), r = m ? null : REVERSED.exec(sentence);
     if (!m && !r) return [];
     const said = (t: string) => words(t).filter((w) => !FILLER.has(w)), from = said(m ? m[1] : r![2]), to = said(m ? m[2] : r![1]);
-    return from.length && to.length ? [{ sentence, from, to }] : [];
+    if (!from.length || !to.length || HEADS.test(all[i - 1] ?? "")) return [];
+    // Quoted with the sentences that change it, or not at all (Critic on #1606).
+    let end = i + 1;
+    while (end < all.length && GOES_ON.test(all[end])) end++;
+    const whole = all.slice(i, end).join(" ");
+    return end - i > 3 || whole.length > 400 ? [] : [{ sentence: whole, from, to }];
   });
 }
 /** The sentences that name this benefit, where the document's `names` hold both sides of each: "early stage" and "major stage".
@@ -56,3 +65,5 @@ export function takenOffFor(name: string, names: readonly string[], sentences: r
     return from.length > 0 && to.length > 0 && (from.includes(name) || to.includes(name));
   }).map((s) => s.sentence);
 }
+/** Whether a condition is such a sentence: it says what a payment does to another amount, not how much this one pays. */
+export const tiesAmounts = (condition: string) => takenOffSentences([{ text: condition }]).length > 0;

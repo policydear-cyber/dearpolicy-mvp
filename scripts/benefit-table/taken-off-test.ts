@@ -7,6 +7,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { NextRequest } from "next/server";
 import { BenefitTableCoverage, type BenefitTableData } from "@/components/benefit-table-coverage";
+import { tableDisplay } from "@/lib/coverage/table-figures";
 import { takenOffFor, takenOffSentences } from "@/lib/benefit-table/taken-off";
 
 let passed = 0; const failures: string[] = [];
@@ -31,6 +32,17 @@ async function main() {
     assert.deepEqual(on("Any critical illness payment is taken off the death benefit.", [ACC, CI]), []);
     assert.deepEqual(on("Any surgery payment is taken off the hospital limit.", ["Surgery", "Hospital cash"]), []);
     assert.deepEqual(on("Any critical illness payment is taken off the death benefit.", [DEATH, "Child critical illness", "Critical illness waiver of premium"]), []);
+  });
+  await test("quoted with the sentence that changes it, and not under a line that says whose or which (Critic on #1606)", () => {
+    const said = (text: string) => takenOffSentences([{ text }]).map((x) => x.sentence);
+    for (const next of ["This does not apply if you have the Restore rider.", "However, the first claim is not taken off.", "This applies to Plan B only.", "If you have the Restore rider, this does not apply."]) for (const gap of [" ", "\n"]) assert.deepEqual(said(`${SAID}${gap}${next}\nThis plan has no cash value.`), [`${SAID} ${next}`], next);
+    for (const above of ["Plan B only:", "Under Plan B:", "For your spouse:", "Before 2024:", "This is no longer the case:", "Optional Restore rider", "Restore Option"]) assert.deepEqual(said(`${above}\n${SAID}`), [], above);
+    for (const above of ["Major stage critical illness: S$120,000", "Notes", "Your plan pays each stage once."]) assert.deepEqual(said(`${above}\n${SAID}\nThis policy has no cash value.`), [SAID], above);
+    assert.deepEqual(said("Hospital cash is paid from the hospital stay."), []);
+  });
+  await test("Home's card keeps the amount it had", () => {
+    const row = (conditions: string[]) => ({ figure: { kind: "printed", amount: 200000, currency: "SGD", unit: "lump_sum" }, pays: "amount", benefit: DEATH, conditions } as never);
+    assert.ok(tableDisplay([row([])])); assert.equal(tableDisplay([row(["Critical illness payments are taken off the death benefit."])]), tableDisplay([row([])]));
   });
   await test("other ways insurers write it", () => {
     for (const s of ["We will deduct any early stage payment from the major stage amount.", "If we pay the early stage benefit, the major stage benefit is reduced by that amount.", "If we have paid the early stage benefit, the major stage benefit will be reduced by the same amount."]) assert.deepEqual(on(s), [EARLY, MAJOR], s);

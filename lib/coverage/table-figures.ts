@@ -1,6 +1,7 @@
 /** Which of a person's benefit-table rows (lib/benefit-table) answer one Home tile or Coverage page category, and the
  * figure to show for it. Pure, and for any household: it reads only the benefit names and figures the person's own
  * documents print, never a scheme, product or insurer named in code. A category no row names stays as before. */
+import { tiesAmounts } from "@/lib/benefit-table/taken-off";
 import { paysNothing } from "@/lib/coverage/benefit-sum-line";
 import { outpatientTreatment } from "@/lib/insurance";
 import { saysStartingSum } from "@/lib/documents/falling-sum";
@@ -630,7 +631,8 @@ function isEligibility(c: string): boolean {
   const words = c.toLowerCase().replace(/[.,;:()]/g, " ").split(/\s+/).filter(Boolean);
   return words.length > 0 && words.every((w) => STANDING_WORDS.has(w));
 }
-const isLimit = (c: string) => !isEligibility(c);
+// What a payment does to another amount is not how much this one pays: Coverage quotes it.
+const isLimit = (c: string) => !isEligibility(c) && !tiesAmounts(c);
 /** Conditions compare without case, spacing or a closing full stop ("Max 6 claims per year" and "max 6 claims per year."). */
 const plainCondition = (c: string) => c.toLowerCase().replace(/\s+/g, " ").replace(/[\s.;,]+$/, "").trim();
 const limits = (r: SummaryRow) => r.conditions.filter(isLimit).map(plainCondition).sort().join(" · ");
