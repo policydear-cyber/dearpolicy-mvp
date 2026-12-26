@@ -259,7 +259,7 @@ export async function GET(request:NextRequest){
            JOIN policies p ON p.id=pp.policy_id AND p.account_id=pp.account_id AND ${activePredicate("p")}
           WHERE pp.account_id=$1 AND pp.policy_id=ANY($2::uuid[]) AND pp.text ~* $3 ORDER BY pp.policy_id,pp.page_number`,
         [accountId,[...new Set(usableRows.map(row=>row.policy_id))],TAKEN_OFF_SQL]);
-      for(const id of new Set(pages.rows.map(pg=>pg.policy_id)))ties.set(id,{names:[...new Set(usableRows.filter(row=>row.policy_id===id).map(row=>row.benefit_name))],said:takenOffSentences(pages.rows.filter(pg=>pg.policy_id===id).map(pg=>({text:pg.text??""})),{product:usableRows.find(row=>row.policy_id===id)?.product_name,people:usableRows.flatMap(row=>row.owner_names??[])})});
+      for(const id of new Set(pages.rows.map(pg=>pg.policy_id)))ties.set(id,{names:[...new Set(usableRows.filter(row=>row.policy_id===id).map(row=>row.benefit_name))],said:takenOffSentences(pages.rows.filter(pg=>pg.policy_id===id).map(pg=>({text:pg.text??""})),{product:usableRows.find(row=>row.policy_id===id)?.product_name,people:usableRows.flatMap(row=>row.owner_names??[]),benefits:usableRows.filter(row=>row.policy_id===id).map(row=>row.benefit_name)})});
     }catch(error){console.warn("Pages unavailable for Benefits:",error instanceof Error?error.message:error);}
     const tiesOf=(row:Row,said:string[])=>{const t=ties.get(row.policy_id);return t?takenOffFor(row.benefit_name,t.names,t.said,{line:row.quote}).filter(x=>!said.some(c=>c.toLowerCase().includes(x.replace(/[.]$/,"").toLowerCase()))):[];};
     // Whether no other stored row of the same page prints the same run of plan cells (planColumnFigure), alone or beside

@@ -44,7 +44,7 @@ T("N7 a paper that gives no cover, or is no insurer's, is never told its number 
 T("N5 the document's card says what is missing and what helps", () => {
   const pages = page(REST), note = readyNote({ ...buildCodeOnlyExtraction(pages), documentRole: null }, pages, [NO_NUMBER_NOTE]);
   const advice = noNumberAdvice(`Ready. ${note}`);
-  assert.equal(advice?.what, NO_NUMBER_NOTE); assert.match(advice!.next, /whole page showing/);
+  assert.equal(advice?.what, NO_NUMBER_NOTE); assert.match(advice!.next, /whole page showing, then delete this one/);
   assert.equal(noNumberAdvice("Ready."), null); assert.equal(noNumberAdvice(null), null); assert.equal(longListAdvice(`Ready. ${note}`), null);
   assert.match(readFileSync("app/policies/page.tsx", "utf8"), /data-testid="no-policy-number"><span>\{noNumber\.what\}/);
   assert.match(readFileSync("lib/rag/ingest.ts", "utf8"), /if \(!extraction\.documentRole && !extraction\.policyNumber && !extraction\.groupPolicyNumber && !pages\.some\(\(p\) => p\.unreadable \|\| p\.unchecked\) && onlyNumberMissing\(raw\.documentRole,[\s\S]{0,200}messyNotes\.push\(NO_NUMBER_NOTE\)/);

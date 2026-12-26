@@ -11,8 +11,8 @@ import { takenOffFor, takenOffSentences } from "@/lib/benefit-table/taken-off";
 
 let passed = 0; const failures: string[] = [];
 async function test(name: string, fn: () => void | Promise<void>) { try { await fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); } }
-const NAMES = ["Normal delivery", "Caesarean delivery", "Newborn care", "Dental", "Critical illness", "Hospital cash"];
-const on = (text: string) => { const said = takenOffSentences([{ text }]); return Object.fromEntries(NAMES.flatMap((n) => { const q = takenOffFor(n, NAMES, said); return q.length ? [[n, q.join(" | ")]] : []; })); };
+const NAMES = ["Normal delivery", "Caesarean delivery", "Newborn care", "Dental", "Dental accident", "Critical illness", "Hospital cash"];
+const on = (text: string) => { const said = takenOffSentences([{ text }], { benefits: NAMES }); return Object.fromEntries(NAMES.flatMap((n) => { const q = takenOffFor(n, NAMES, said); return q.length ? [[n, q.join(" | ")]] : []; })); };
 const each = (names: string[], said: string) => Object.fromEntries(names.map((n) => [n, said]));
 const BIRTH = ["Normal delivery", "Caesarean delivery"], SAID = "Maternity benefits start after 10 months of cover.";
 
@@ -24,11 +24,16 @@ async function main() {
     assert.deepEqual(on(`${SAID}\nDental benefits start after 3 months of cover.`), { ...each(BIRTH, SAID), Dental: "Dental benefits start after 3 months of cover." });
   });
   await test("what changes it goes with it, and another benefit's line doesn't", () => {
-    for (const more of ["Time with your previous insurer counts.", "Emergency caesareans are covered from day one.", "This does not apply to complications."]) assert.deepEqual(on(`${SAID}\n${more}`), each(BIRTH, `${SAID} ${more}`), more);
-    for (const more of ["Hospital cash: 30 days a year", "Free look period: 14 days", "Thank you."]) assert.deepEqual(on(`${SAID}\n${more}`), each(BIRTH, SAID), more);
+    for (const more of ["Time with your previous insurer counts.", "Emergency caesareans are covered from day one.", "This does not apply to complications.", "Twins: 12 months", "Up to S$4,000 in the second year."]) assert.deepEqual(on(`${SAID}\n${more}`), each(BIRTH, `${SAID} ${more}`), more);
+    for (const more of ["Hospital cash: 30 days a year", "Free look period: 14 days", "Thank you.", "Claims must be sent within 30 days.", "Please keep receipts for 12 months."]) assert.deepEqual(on(`${SAID}\n${more}`), each(BIRTH, SAID), more);
   });
   await test("one plan's or one group's start, two different starts, and a sentence naming no listed benefit are left alone", () => {
     for (const s of [`Plan B only:\n${SAID}`, `Plan B\n${SAID}`, `If you joined after 2024\n${SAID}`, `${SAID}\nPlan B\nMaternity benefits start after 6 months of cover.`, "Cover starts after 30 days from the start date.", "All benefits start after 30 days of cover.", "New members' maternity benefits start after 10 months of cover.", "No maternity benefits start after 10 months of cover.", "Pre-existing conditions are not covered for the first 12 months.", "Optical benefits start after 3 months of cover."]) assert.deepEqual(on(s), {}, s);
+  });
+  await test("a line above for one group, place or cause makes it theirs; the benefit's own line, a listed one or a general heading doesn't (Critic)", () => {
+    for (const above of ["Foreign workers", "Non-residents", "Late entrants", "Employees joining later", "For employees joining later.", "Overseas treatment", "Out of network", "Accident"]) assert.deepEqual(on(`${above}\n${SAID}`), {}, above);
+    for (const above of ["Maternity", "Normal delivery", "Normal delivery: up to S$8,000", "Hospital cash", "Waiting periods", "Waiting periods:", "Policy Schedule", "Notes:", "Dental benefits start after 3 months of cover."]) for (const n of BIRTH) assert.equal(on(`${above}\n${SAID}`)[n], SAID, above);
+    assert.deepEqual(on("Dental is not covered for 6 months."), each(["Dental"], "Dental is not covered for 6 months.")); assert.deepEqual(on("Illness is not covered in the first 30 days."), {});
   });
   const url = process.env.DATABASE_URL ?? "";
   if (process.env.DEARPOLICY_DISPOSABLE_DB !== "1" || !/@(localhost|127\.0\.0\.1)[:/]|host=\//.test(url)) {

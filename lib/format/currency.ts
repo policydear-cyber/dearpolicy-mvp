@@ -94,10 +94,26 @@ export function normalizeCurrencyCode(value: string | null | undefined, fallback
   };
 
   if (aliases[compact]) return aliases[compact];
+  if (LETTERED_SIGNS[compact]) return LETTERED_SIGNS[compact];
+  // "TTD$", "USD$": the code with its own sign after it.
+  if (/^[A-Z]{3}\$$/.test(compact) && isIsoCurrency(compact.slice(0, 3))) return compact.slice(0, 3);
   // A label that is written but not recognised stays unknown (""): it is never the caller's fallback, so never SGD
   // ("TPD", "TL" or "Rs" is no currency we can name). Only an empty value takes the fallback its caller chose.
   if (/^[A-Z]{3}$/.test(compact) && isIsoCurrency(compact)) return compact;
   return "";
+}
+
+/** Signs with letters that one country only prints ("TT$750", "J$5,000", "KSh 2,000"). Left out: "B$" (Brunei, the Bahamas),
+ * "L$", "T$", "Z$" and "G$", which are printed for more than one currency or hardly at all. */
+const LETTERED_SIGNS: Record<string, string> = {
+  "TT$": "TTD", "J$": "JMD", "JA$": "JMD", "JM$": "JMD", "BDS$": "BBD", "BB$": "BBD", "BZ$": "BZD", "EC$": "XCD", "FJ$": "FJD", "GY$": "GYD", "KY$": "KYD", "N$": "NAD", "AUS$": "AUD",
+  "KSH": "KES", "KSHS": "KES", "KSH.": "KES", "KSHS.": "KES", "TSH": "TZS", "TSHS": "TZS", "USH": "UGX", "USHS": "UGX", "GH\u20b5": "GHS", "GH\u00a2": "GHS", "\u20b5": "GHS", "DHS": "AED", "DHS.": "AED",
+};
+const LETTERED = String.raw`(?:TT|JA|JM?|BDS|BB|BZ|EC|FJ|GY|KY|N|AUS)\$|(?:SGD|USD|AUD|NZD|CAD|HKD|NTD|TTD|JMD|BBD|BZD|XCD|FJD|GYD|KYD|NAD|BND)\$|[KTU][Ss][Hh][Ss]?\.?(?=\s?\d)|D[Hh][Ss]\.?(?=\s?\d)|GH[\u20b5\u00a2]`;
+/** The currency the first lettered sign of a text names, null when it prints none. */
+export function letteredSignCurrency(text: string): string | null {
+  const sign = new RegExp(String.raw`(?<![A-Za-z])(?:${LETTERED})|\u20b5`, "i").exec(text)?.[0];
+  return sign ? normalizeCurrencyCode(sign, "") || null : null;
 }
 
 /** Whether a three-letter code is a real currency: the runtime's own closed list of ISO 4217 codes ("TPD" or "MED" is
@@ -131,9 +147,12 @@ const ANY_SIGN = String.raw`(?:(?<![A-Za-z])(?:[A-Z]{1,3})?\$|\p{Sc}|(?<![A-Za-z
 // text that already prints such an R amount ("up to R100,000 or R900"); "Rider R1" and "Class R 2" are labels (Critic
 // R229, TE P145-4).
 export const ANY_MONEY_FIGURE = String.raw`${ANY_SIGN}\s?(\d[\d,]*(?:\.\d+)?)|(?<![A-Za-z])(?<![\d.,])(?!(?<=\b(?:19|20)\d\d[-./]\d{1,2}[-./])\d{1,2}(?![\d,.]))(?!(?<=\d[-./]\d{1,2}[-./])\d{4}(?![\d,.]))(?!(?:(?<=\b\d{1,2}[  ](?:[Jj]an(?:uary)?|JAN(?:UARY)?|[Ff]eb(?:ruary)?|FEB(?:RUARY)?|[Mm]ar(?:ch)?|MAR(?:CH)?|[Aa]pr(?:il)?|APR(?:IL)?|[Mm]ay|MAY|[Jj]une?|JUNE?|[Jj]uly?|JULY?|[Aa]ug(?:ust)?|AUG(?:UST)?|[Ss]ep(?:t(?:ember)?)?|SEP(?:T(?:EMBER)?)?|[Oo]ct(?:ober)?|OCT(?:OBER)?|[Nn]ov(?:ember)?|NOV(?:EMBER)?|[Dd]ec(?:ember)?|DEC(?:EMBER)?)\.?[  ]))(?:19|20)\d\d(?![\d,.]))(?!(?<=\b(?:[Aa]ged?|AGED?)[  ]?:?[  ]?)(?:1[01]\d|\d{1,2})(?![\d,.])(?=\s?(?:\p{Sc}|(?:${ISO_CODES}))[ \u00a0\t:;(\-–]*\d))(?!(?<=\b(?:ID|[Nn][Oo]\.|[Nn]umber|NRIC|I/?C)[  ]?:?[  ]?)\d+(?![\d,.])(?=\s?(?:\p{Sc}|(?:${ISO_CODES}))[ \u00a0\t:;(\-–]*\d))(?!(?<=\b(?:[Pp]lan|PLAN|[Tt]ier|TIER|[Oo]ption|OPTION|[Cc]lass|CLASS|[Ll]evel|LEVEL|[Gg]rade|GRADE|[Cc]ategory|CATEGORY|[Tt]ype|TYPE|[Pp]ackage|PACKAGE|[Bb]and|BAND|[Ss]ection|SECTION|[Ss]chedule|SCHEDULE|[Vv]ariant|VARIANT|[Ss]cheme|SCHEME|[Pp]art|PART|[Cc]lause|CLAUSE|[Tt]able|TABLE|[Cc]olumn|COLUMN)(?:s|S)?[ \u00a0\t]*[:#\-–]?[ \u00a0\t]*)\d(?![\d,.])(?=\s?(?:\p{Sc}|(?:${ISO_CODES}))[ \u00a0\t]*\d[\d,]*(?:\.\d+)?(?!\d|[.,]\d|\s?(?:\p{Sc}|(?:${ISO_CODES}))(?![A-Za-z])|\s*(?:%|per\s*cent|percent)|[ \u00a0\t]*(?:days?|nights?|visits?|claims?|times|trips?|years?|months?|weeks?|hours?|lives|life|persons?|people|child(?:ren)?|adults?|members?|sessions?|treatments?|admissions?|accidents?|polic(?:y|ies)|units?|items?)\b)))(\d[\d,]*(?:\.\d+)?)\s?(?:\p{Sc}|(?:${ISO_CODES})(?![A-Za-z]))(?!(?<=(?:^|[\t\r\n])\d{1,3}\t(?:\p{Sc}|(?:${ISO_CODES})))[  ](?:\d{1,3}(?:,\d{3})+|\d{4,})(?:\.\d+)?(?!\d|[,.]\d)[  ]*(?:$|[\r\n]|\t(?![  ]*(?:(?:\p{Sc}|(?:${ISO_CODES}))|(?:days?|nights?|visits?|claims?|times|trips?|years?|months?|weeks?|hours?|lives|life|persons?|people|child(?:ren)?|adults?|members?|per|each|x|sessions?|treatments?|admissions?|accidents?|polic(?:y|ies)|units?|items?)\b))|[,;:)](?![  ]*(?:days?|nights?|visits?|claims?|times|trips?|years?|months?|weeks?|hours?|lives|life|persons?|people|child(?:ren)?|adults?|members?|per|each|x|sessions?|treatments?|admissions?|accidents?|polic(?:y|ies)|units?|items?)\b)|\.(?!\d)))|(?<![A-Za-z])R\s?(\d{1,3}(?:[ ,]\d{3})+(?:\.\d+)?)(?![\d])|(?<=\b(?:or|and|to|max(?:imum)?)\s+)R\s?(\d[\d,]*(?:\.\d+)?)`;
+let moneyFigure: RegExp | undefined;
 /** Every money figure of a text in any currency, with where it starts and how long it is (see ANY_MONEY_FIGURE). */
 export function anyMoneyFigures(text: string): { value: number; index: number; length: number }[] {
-  const found = [...(text ?? "").matchAll(new RegExp(ANY_MONEY_FIGURE, "gu"))];
+  // Asked of every line of every page: a figure has a digit, and the pattern is built once (matchAll works on its own copy).
+  if (!/\d/.test(text ?? "")) return [];
+  const found = [...text.matchAll(moneyFigure ??= new RegExp(ANY_MONEY_FIGURE, "gu"))];
   const out = found.map((m) => ({ value: Number((m[1] ?? m[2] ?? m[3] ?? m[4]).replace(/[, ]/g, "")), index: m.index!, length: m[0].length }));
   if (found.some((m) => m[3] != null || m[4] != null))
     for (const m of (text ?? "").matchAll(/(?<![A-Za-z])R\s?(\d[\d,]*(?:\.\d+)?)/gu))
@@ -198,5 +217,5 @@ export function formatMoney(value: number | string | null | undefined, currency?
  * codes that are words or initials in a policy (ALL, TOP, TRY, MAD, PLN), "R", "Rs" and "kr", which several countries print, and
  * currencies of three decimals (KWD, BHD, OMR), where "1.500" cannot be told from fifteen hundred. A code beside four or
  * more digits with no comma or decimals ("SAR 123456") may be a reference number and is not read. */
-export const MORE_CURRENCY_CODES = String.raw`(?:AED|SAR|QAR|ILS|EGP|ZAR|KES|NGN|GHS|UGX|TZS|LKR|PKR|BDT|NPR|TWD|KRW|VND|BND|MOP|MMK|KHR|SEK|NOK|DKK|CZK|HUF|RON|BRL|MXN|TTD|JMD|BBD|FJD)(?!\s?\d{4,}(?![\d]|[.,]\d))`;
-export const MORE_CURRENCY_SIGNS = String.raw`(?<![A-Za-z])(?:NT|MX|R)\$|\u20a9|\u20ab|\u20a6|\u20ba|\u20aa`;
+export const MORE_CURRENCY_CODES = String.raw`(?:AED|SAR|QAR|ILS|EGP|ZAR|KES|NGN|GHS|UGX|TZS|LKR|PKR|BDT|NPR|TWD|KRW|VND|BND|MOP|MMK|KHR|SEK|NOK|DKK|CZK|HUF|RON|BRL|MXN|TTD|JMD|BBD|FJD|XCD|BZD|GYD|KYD|BWP|ZMW|MUR|PGK)(?!\s?\d{4,}(?![\d]|[.,]\d))`;
+export const MORE_CURRENCY_SIGNS = String.raw`(?<![A-Za-z])(?:(?:NT|MX|R)\$|${LETTERED})|\u20b5|\u20a9|\u20ab|\u20a6|\u20ba|\u20aa`;
