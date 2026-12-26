@@ -21,13 +21,13 @@ export function amountCards(statements: readonly Statement[], cards: Record<stri
 }
 
 /** The answer's points, with one note after the last amount of each trip that is over. */
-export function noteTripsOver<T extends Statement>(statements: T[], cards: readonly TripCard[], ended: ReadonlyMap<string, ReadonlyMap<string, EndedTrip>>, label: (documentId: string) => string, make: (id: string, text: string) => T): T[] {
+export function noteTripsOver<T extends Statement>(statements: T[], cards: readonly TripCard[], ended: ReadonlyMap<string, ReadonlyMap<string, EndedTrip>>, label: (card: TripCard) => string, make: (id: string, text: string) => T): T[] {
   const last = new Map<string, number>();
   statements.forEach((s, i) => {
     const own = cards.filter((c) => c.statementId === s.id), trips = own.map((c) => ended.get(c.personId)?.get(c.documentId));
     // Two trips over on different days: no one date is the amount's (Test engineer, PR 1578).
     if (!own.length || trips.some((t) => !t || t.text !== trips[0]!.text)) return;
-    last.set(`${label(own[0].documentId)} was for a trip that ended ${trips[0]!.text}. Its amounts here are only for that trip.`, i);
+    last.set(`${label(own[0])} was for a trip that ended ${trips[0]!.text}. Its amounts here are only for that trip.`, i);
   });
   if (!last.size) return statements;
   const notes = [...last];

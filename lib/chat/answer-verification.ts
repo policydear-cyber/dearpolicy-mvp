@@ -95,9 +95,12 @@ export const AGE_ROW = /^\s*(?:(?:age[sd]?|attained\s+age|age\s+(?:last|next)\s+
 const COVER_LABEL = String.raw`(?:(?:overall|maximum|total|aggregate)\s+)?(?:(?:annual|yearly|lifetime|policy|overall|aggregate)\s+(?:(?:benefit|claim|policy|coverage?)\s+)?(?:limit|maximum)|(?:basic\s+|total\s+)?sum\s+(?:insured|assured))(?:\s*\((?:per\s+(?:policy\s+)?year|per\s+(?:life|person|insured(?:\s+person)?)|S\$|SGD|US\$|USD)\))?`;
 // "S$12.50M" stays a price, whatever its label; "S$10.00M" is no price a month.
 const MILLIONS = String.raw`(?:[A-Z]{1,3}\s?\$|RM|[A-Z]{3})\s?(?:\d(?:\.\d{1,2})?|\d{2,3}(?:\.0{1,2})?)\s?M\b`;
-export const COVER_IN_MILLIONS = new RegExp(String.raw`^\s*(?:[Yy]our\s+|[Tt]he\s+)?${COVER_LABEL}\s*(?:[:|\t–—-]|\s(?:is|of|up\s+to)\s|\s)\s*(?:up\s+to\s+)?${MILLIONS}(?:\s*[|\t]\s*${MILLIONS})*\s*(?:(?:per|each|a)\s+(?:policy\s+)?(?:year|life|lifetime|person)\s*)?[.;]?\s*$`, "i");
+const ALL_COVER = new RegExp(String.raw`^\s*(?:[Yy]our\s+|[Tt]he\s+)?${COVER_LABEL}\s*(?:[:|\t–—-]|\s(?:is|of|up\s+to)\s|\s)\s*(?:up\s+to\s+)?${MILLIONS}(?:\s*[|\t]\s*${MILLIONS})*\s*(?:(?:per|each|a)\s+(?:policy\s+)?(?:year|life|lifetime|person)\s*)?[.;]?\s*$`, "i");
+/** A premium in a cell of its own after the cover: "Sum assured S$1.50M | Annual premium S$2,000". */
+const PREMIUM_AFTER = /\s*[|\t;,]\s*(?:(?:total|annual|yearly|half-?\s?yearly|quarterly|monthly|single|regular|renewal)\s+)?premium\s*[:|\t]?\s*(?:[A-Z]{1,3}\s?\$|RM|[A-Z]{3})\s?\d[\d,]*(?:\.\d\d)?(?:\s*(?:per|a|each)\s+(?:month|year|quarter)|\s+(?:monthly|yearly))?\s*[.;]?\s*$/i;
+export const coversInMillions = (line: string): boolean => ALL_COVER.test(line) || ALL_COVER.test(line.replace(PREMIUM_AFTER, ""));
 /** A line that is nothing but a premium's or a cost's name, in any case: "ANNUAL PREMIUM", "Cost of insurance on". */
-const ONLY_A_PRICE = /^\s*(?:your\s+)?(?:(?:total|annual|yearly|half-?\s?yearly|quarterly|monthly|weekly|single|regular|basic|first|renewal)\s+)*(?:premiums?|costs?(?:\s+of\s+insurance)?|charges?|insurance\s+(?:costs?|charges?))(?:\s+(?:on|for|per|of)(?:\s+(?:the|each))?)?\s*:?\s*$/i;
+export const ONLY_A_PRICE = /^\s*(?:your\s+)?(?:(?:total|annual|yearly|half-?\s?yearly|quarterly|monthly|weekly|single|regular|basic|first|renewal)\s+)*(?:premiums?|costs?(?:\s+of\s+insurance)?|charges?|insurance\s+(?:costs?|charges?))(?:\s+(?:on|for|per|of)(?:\s+(?:the|each))?)?\s*:?\s*$/i;
 /** The line above that a label runs on from ("Premium for / sum assured S$8.50M"), and the line under it that says it is paid each
  * month ("Annual limit S$1.50M / per month"): then it is a price (Test engineer, PR 1578). A row of its own under it ("Monthly
  * premium | S$8.50", "Per disability | S$5,000") says nothing of it, nor does a title over it ("Premiums and benefits" over "Annual
@@ -106,7 +109,7 @@ const RUNS_ON = (above: string, line: string) => /\b(?:per|(?:for\s+)?(?:each|ev
 const PAID_EACH = /^\s*(?:per\s(?!\s*(?:policy\s+)?(?:year|annum|life|lifetime|person|insured)\b)(?!.*(?:\t|\|))|a\s+month\b|monthly\s*(?:$|[.;,)]))/i;
 /** Whether line `at` of these lines is a sum of cover in millions, by its own words and its neighbours'. */
 export const coverInMillions = (lines: readonly string[], at: number): boolean =>
-  COVER_IN_MILLIONS.test(lines[at] ?? "") && !RUNS_ON(lines[at - 1] ?? "", lines[at] ?? "") && !PAID_EACH.test(lines[at + 1] ?? "");
+  coversInMillions(lines[at] ?? "") && !RUNS_ON(lines[at - 1] ?? "", lines[at] ?? "") && !PAID_EACH.test(lines[at + 1] ?? "");
 /** Whether a capital "K", "M" or "MN" after a figure says thousands or millions. "S$85M | S$90F" and "S$99.90M" are a man's or a
  * month's premium, "S$25M | S$30L" sizes, "S$50 K-Plan" a plan's name, "S$5 MN 12345" a code (Test engineer, PR 1550). */
 function letterScales(text: string, digits: string, letter: string, at: number, spaced: boolean): boolean {
@@ -116,7 +119,7 @@ function letterScales(text: string, digits: string, letter: string, at: number, 
   if (letter === "MN") return !/^\s?\d/.test(after);
   if (letter === "K") return !spaced || (value >= 50 && /^\s*(?:$|[\t.,;)]|(?:per|each|a|for|in)\b)/.test(after));
   // A price in cents is no number of millions: "S$99.90M", "S$12.50M". "S$1.25M" is.
-  if (COVER_IN_MILLIONS.test(line) && coverInMillions(text.split("\n"), text.slice(0, from).split("\n").length - 1)) return true;
+  if (coversInMillions(line) && coverInMillions(text.split("\n"), text.slice(0, from).split("\n").length - 1)) return true;
   if (/\.\d\d$/.test(digits) && (value >= 10 || digits.endsWith("0"))) return false;
   // Beside a woman's, a smoker's or another size's sum, whatever its own size. "Section 4A" and "Plan 1A" are no sums.
   if (/(?:[$\u20ac\u00a3]|\bRM|\b[A-Z]{3})\s?\d[\d,]*(?:\.\d+)?\s?[FSLA]\b(?!\$)/.test(line) || /\t\d[\d,]*(?:\.\d+)?\s?F\b/.test(line) || /^\s*(?:or|and|&|,|;|-)?\s*(?:F\b|female|(?:non-?\s?)?smok)/i.test(after)) return false;
