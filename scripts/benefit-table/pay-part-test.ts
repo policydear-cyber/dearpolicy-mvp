@@ -13,14 +13,14 @@ globalThis.fetch = (async () => { throw new Error("no network in this test"); })
 let passed = 0; const failures: string[] = [];
 const test = (name: string, run: () => void) => { try { run(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); } };
 const ONE = ["Ana Reyes"], TOP = ["Willow Plan", "Policy number: JP-778812", "Insured person: Ana Reyes", "Tools: up to S$8,000"];
-const read = (...lines: string[]) => payPartLines([{ text: [...TOP, ...lines].join("\n") }], ONE, 1);
+const read = (...lines: string[]) => payPartLines([{ text: [...TOP, ...lines].join("\n") }], ONE);
 
 test("everyday lines, quoted whole", () => {
-  for (const l of ["Excess on tools: S$500", "Excess: S$500 each claim", "Policy excess: £250 per claim", "Deductible: S$3,500 per policy year", "Co-payment: 10% of the bill", "Co-payment: 20%", "Excess for each and every claim: RM 400",
-    "You pay the first S$3,000 of hospital bills each year.", "Each insured person pays the first S$3,000 of hospital bills a year.", "You pay 25% of hospital bills above S$15,000.", "You must pay 10% of each bill."])
+  for (const l of ["Excess on tools: S$500", "Excess on tools: S$500 each claim", "Policy excess on water damage: £250 per claim", "Deductible for hospital stays: S$3,500 per policy year", "Co-payment for scans: 10% of the bill",
+    "You pay the first S$3,000 of hospital bills each year.", "Each insured person pays the first S$3,000 of hospital bills a year.", "You pay 25% of hospital bills above S$15,000.", "You must pay 10% of each hospital bill."])
     assert.deepEqual(read(l), [l.replace(/\.$/, "")], l);
   assert.deepEqual(read("Excess on tools: S$500", "Excess on stock: S$1,000", "Premium: S$38.00 a month"), ["Excess on tools: S$500", "Excess on stock: S$1,000"]);
-  assert.deepEqual(read("What you pay", "Excess: S$500"), ["Excess: S$500"]);
+  assert.deepEqual(read("What you pay", "Excess on tools: S$500"), ["Excess on tools: S$500"]);
 });
 test("another's share, no share, a condition, a waiver or a premium is not one (Critic on #1631)", () => {
   for (const l of ["Rental car excess: up to S$1,500", "Excess on rental cars: S$1,500", "Excess: not applicable", "Excess waiver: S$500", "Excess protection: S$500", "You pay S$85.00 a month", "You pay the first S$500 of the bill if you see a non-panel doctor.", "We pay the first S$500 of the excess.",
@@ -28,22 +28,27 @@ test("another's share, no share, a condition, a waiver or a premium is not one (
     "Excess: S$0", "Co-payment: 0%", "Coinsurance: 80%", "Coinsurance: 80% of covered costs", "Co-insurance: 10%", "You pay 5% of your salary", "You pay 20% of the cost of this plan", "You pay 50% of the monthly contribution", "You pay 1% of the surrender value", "You pay 3% of the loan balance", "You pay 8% of the amount as sales charge", "Deductible for tax relief: S$5,000", "Excess on the previous policy: S$300", "Excess for drivers under 25: S$1,000"]) assert.deepEqual(read(l), [], l);
 });
 test("silent where another line may limit it (Critic on #1631)", () => {
-  for (const l of ["for drivers aged 25 and over", "This does not apply at a public hospital.", "The deductible is waived in a public hospital ward.", "Waived at approved workshops.", "Except accidents.", "Only for private hospitals.", "From age 81: S$5,250", "*Waived while your MediShield plan is in force.", "Children: S$1,000", "Public hospital: S$1,000"]) assert.deepEqual(read("Deductible: S$3,500", l), [], l);
-  assert.deepEqual(read("The following apply only in a private hospital.", "Deductible: S$3,500"), []);
-  assert.deepEqual(read("Deductible: S$3,500", "Co-payment: 10%", "Neither applies in a public hospital."), []);
-  assert.deepEqual(read("Deductible: S$3,500", "Premium: S$38.00 a month", "The deductible does not apply at panel clinics."), []);
-  assert.deepEqual(payPartLines([{ text: [...TOP, "Excess on tools: S$500"].join("\n") }, { text: "for drivers under 25" }], ONE, 1), [], "the next page goes on");
-  assert.deepEqual(read("Excess: S$500", "Excess: S$1,000"), []);
+  for (const l of ["for drivers aged 25 and over", "This does not apply at a public hospital.", "The deductible is waived in a public hospital ward.", "Waived at approved workshops.", "Except accidents.", "Only for private hospitals.", "From age 81: S$5,250", "*Waived while your MediShield plan is in force.", "Children: S$1,000", "Public hospital: S$1,000"]) assert.deepEqual(read("Deductible for hospital stays: S$3,500", l), [], l);
+  for (const l of ["You pay nothing at a public hospital.", "We pay the whole bill at a panel hospital.", "The S$3,500 is not charged at a public hospital.", "Your share is halved at a panel hospital.", "Your part of the bill is S$5,250 from age 81."]) assert.deepEqual(read("Deductible for hospital stays: S$3,500", "Premium: S$38.00 a month", l), [], l);
+  for (const l of ["Cover: overseas treatment only", "Date: from 1 March 2028 the amount above is S$5,000"]) assert.deepEqual(read("Deductible for hospital stays: S$3,500", l), [], l);
+  assert.deepEqual(read("Deductible for hospital stays: S$3,500", "Period: 1 May 2026 to 30 April 2027").length, 1);
+  assert.deepEqual(read("The following apply only in a private hospital.", "Deductible for hospital stays: S$3,500"), []);
+  assert.deepEqual(read("Deductible for hospital stays: S$3,500", "Co-payment for scans: 10%", "Neither applies in a public hospital."), []);
+  assert.deepEqual(read("Deductible for hospital stays: S$3,500", "Premium: S$38.00 a month", "The deductible does not apply at panel clinics."), []);
+  assert.deepEqual(payPartLines([{ text: [...TOP, "Excess on tools: S$500"].join("\n") }, { text: "for drivers under 25" }], ONE), [], "the next page goes on");
+  assert.deepEqual(read("Excess on tools: S$500", "Excess on tools: S$1,000"), []);
 });
 test("silent where whose or which benefit's it is can't be told (Critic on #1631)", () => {
-  const two = [...ONE, "Chidi Okonkwo"], family = (...l: string[]) => payPartLines([{ text: l.join("\n") }], two, 1);
+  const two = [...ONE, "Chidi Okonkwo"], family = (...l: string[]) => payPartLines([{ text: l.join("\n") }], two);
   assert.deepEqual(family("Insured person: Ana Reyes", "Hospital bills: up to S$150,000", "Insured person: Chidi Okonkwo", "Hospital bills: up to S$150,000", "Deductible: S$3,500 per policy year"), []);
   assert.deepEqual(family("Insured persons: Ana Reyes, Chidi Okonkwo", "Hospital bills: up to S$150,000", "Each insured person pays the first S$3,000 of hospital bills a year."), ["Each insured person pays the first S$3,000 of hospital bills a year"]);
-  assert.deepEqual(read("Outpatient: up to S$2,000", "Co-payment: 20%"), []); assert.deepEqual(payPartLines([{ text: [...TOP, "Co-payment: 20%"].join("\n") }], ONE, 2), []);
+  for (const l of ["Excess: S$500", "Deductible: S$3,500 per policy year", "Co-payment: 20%", "You pay 10% of each bill."]) assert.deepEqual(read(l), [], `names no part: ${l}`);
+  assert.deepEqual(read("Insured: Chidi Okonkwo", "Deductible for hospital stays: S$3,500"), [], "someone the reading missed");
+  assert.deepEqual(read("Outpatient: up to S$2,000", "Co-payment: 20%"), []); assert.deepEqual(payPartLines([{ text: [...TOP, "Co-payment: 20%"].join("\n") }], ONE), []);
   assert.deepEqual(read("Outpatient care", "Limit: up to S$2,000", "Co-payment: 20%"), []);
-  for (const heading of ["Section 2 Personal liability", "Personal liability", "2. Outpatient care"]) assert.deepEqual(read(heading, "Excess: S$500"), [], heading);
-  assert.deepEqual(payPartLines([{ text: [...TOP, "Personal liability"].join("\n") }, { text: "Excess: S$500" }], ONE, 1), []);
-  for (const more of ["Plan A: S$8,000", "Optional covers", "Rider: Willow Share Plus", "Example of a claim"]) assert.deepEqual(read("Excess: S$500", "Premium: S$38.00 a month", more), [], more);
+  for (const heading of ["Section 2 Personal liability", "Personal liability", "2. Outpatient care"]) assert.deepEqual(read(heading, "Excess on tools: S$500"), [], heading);
+  assert.deepEqual(payPartLines([{ text: [...TOP, "Personal liability"].join("\n") }, { text: "Excess on tools: S$500" }], ONE), []);
+  for (const more of ["Plan A: S$8,000", "Optional covers", "Rider: Willow Share Plus", "Example of a claim"]) assert.deepEqual(read("Excess on tools: S$500", "Premium: S$38.00 a month", more), [], more);
 });
 test("nothing is said twice", () => {
   const row = (over: object = {}) => ({ benefit: "Tools", conditions: [], source: { excerpt: "Tools: up to S$8,000" }, ...over }), l = ["Excess on tools: S$500"];
@@ -67,7 +72,7 @@ test("on the card, once, with the amount unchanged", () => {
   assert.match(page, /You pay part of a claim yourself\. The document says “Excess on tools: S\$500\.”/); assert.match(page, /Up to S\$8,000/);
   assert.doesNotMatch(card(["Excess on tools: S$500"], ["Excess on tools: S$500"]), /You pay part/);
   assert.doesNotMatch(card([]), /You pay part/);
-  assert.doesNotMatch(card(["Excess: S$500"], [], ["Tools", "Personal liability"]), /You pay part/, "two covers: whose excess it is isn't told");
+  assert.doesNotMatch(card(["Excess on tools: S$500"], [], ["Tools", "Personal liability"]), /You pay part/, "two covers: whose excess it is isn't told");
 });
 if (failures.length) console.error(failures.join("\n\n"));
 console.log(`pay part: ${passed} passed, ${failures.length} failed`);

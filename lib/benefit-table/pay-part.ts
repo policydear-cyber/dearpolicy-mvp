@@ -12,8 +12,8 @@ const THING = String.raw`(?:\s+(?:on|for)\s+(?!(?:each|every|per|any|an?|the)\b)
 /** What a share is of: a bill or claim, never a salary, premium or loan. */
 const BILL = String.raw`(?:(?:each|every|any|your|the|all)\s+)?(?:(?:hospital|medical|clinic|specialist|outpatient|inpatient|dental|surgical|surgery|treatment|repair|vet|ward|eligible)\s+){0,3}(?:bills?|claims?|charges|expenses|costs?)`;
 const SHAPES = [
-  // "Excess: S$500", "Excess on tools: S$500 each claim", "Co-payment: 10% of the bill".
-  new RegExp(String.raw`^${NAME}${THING}?${EACH}?\s*:\s*(?:${MONEY}|${SHARE}(?:\s+of\s+${BILL})?)${EACH}?$`, "iu"),
+  // "Excess on tools: S$500 each claim", "Co-payment for scans: 10% of the bill".
+  new RegExp(String.raw`^${NAME}${THING}${EACH}?\s*:\s*(?:${MONEY}|${SHARE}(?:\s+of\s+${BILL})?)${EACH}?$`, "iu"),
   // "You pay the first S$3,000 of hospital bills each year", "Each insured person pays the first S$3,000 …".
   new RegExp(String.raw`^(?:you|(?:the|each|every)\s+insured(?:\s+person)?)\s+(?:(?:must|will|have\s+to)\s+)?pays?\s+(?:the\s+first\s+${MONEY}|${SHARE})\s+of\s+${BILL}(?:\s+(?:above|over|after\s+the\s+first)\s+${MONEY})?${EACH}?$`, "iu"),
 ];
@@ -25,16 +25,19 @@ const NOT_THIS = /\b(?:waiv\w*|refund\w*|reimburs\w*|rent(?:al|ed)?|hired?|we|in
 /** A document that may print another plan's, rider's or option's share. */
 const MORE_THAN_ONE = /^(?:(?:plan|option|tier|class)\s+[a-z\d]{1,3}\b|.*\b(?:riders?|optional|not\s+selected|not\s+taken|examples?|illustration)\b)/iu;
 /** Any word on what the household pays of a claim. */
-const SPEAKS = /\b(?:excess(?:es)?|deductibles?|co-?\s?pay\w*|co-?\s?insur\w*|waive\w*|(?:you|insured(?:\s+person)?|member)\s+(?:\w+\s+)?pays?\s+(?:the\s+first|\d))\b/iu;
+const SPEAKS = /\b(?:excess(?:es)?|deductibles?|co-?\s?pay\w*|co-?\s?insur\w*|waive\w*|(?:you|insured(?:\s+person)?|member)\s+(?:\w+\s+)?pays?\s+(?:the\s+first|\d)|pays?\s+nothing|(?:whole|full|entire)\s+(?:bill|claim|cost)|your\s+(?:own\s+)?(?:share|part|portion))\b/iu;
 /** A line that says which part follows is no heading for these: "What you pay", "Your share". */
 const OWN_HEADING = /^(?:what\s+you\s+pay(?:\s+(?:yourself|first))?|your\s+share|(?:excess|deductible|co-?payment)(?:es|s)?)\s*:?$/iu;
 /** Rows a share may stand between: a benefit with its limit, and the document's own particulars. */
 const LIMIT_ROW = new RegExp(String.raw`^(?!(?:limit|maximum|annual|yearly|overall|sum|from|age|for|if|in|at|public|private|panel|non|children|child|spouse)\b)\p{L}[\p{L} &/'’,()-]{2,60}\s*[:\t]\s*(?:up\s+to\s+)?${MONEY}(?:\s+\p{L}[\p{L} ,-]{0,40})?\.?$`, "iu");
-const PARTICULAR = /^(?:policy\s*(?:number|no\.?|holder|owner|period|start|end)?|period(?:\s+of\s+insurance)?|cover(?:\s+(?:starts|ends|period))?|(?:insured|life\s+(?:insured|assured))(?:\s+persons?)?|start\s+date|end\s+date|renewal\s+date|expiry\s+date|effective\s+date|premium|(?:monthly|yearly|annual)\s+premium|insurer|date)\s*[:\t]\s*\S|^premiums?\b[^:]*\d/iu;
+const DATE = String.raw`(?:from\s+)?\d{1,4}(?:[ ./-]\p{L}{3,9}[ ./-]|[./-]\d{1,2}[./-])\d{1,4}`;
+const PARTICULAR = new RegExp(String.raw`^(?:policy\s*(?:number|no\.?|holder|owner)|(?:insured|life\s+(?:insured|assured))(?:\s+persons?)?|insurer)\s*[:\t]\s*\S|^(?:policy\s+(?:period|start|end)|period(?:\s+of\s+insurance)?|cover(?:\s+(?:starts|ends|period))?|(?:start|end|renewal|expiry|effective)\s+date|date)\s*[:\t]\s*${DATE}(?:\s*(?:to|-|\u2013)\s*${DATE})?$|^(?:(?:monthly|yearly|annual)\s+)?premiums?\b[^:\t]*[:\t]?\s*${MONEY}(?:\s+(?:a|per|each)\s+\p{L}+)?\.?$`, "iu");
+/** Who the document insures, by its own line. */
+const INSURED = /^(?:names?\s+of\s+)?(?:the\s+)?(?:insured|lives\s+(?:insured|assured)|life\s+(?:insured|assured))(?:\s+(?:persons?|members?|names?))?\s*[:\t]\s*(.+)$/iu;
 
-/** The lines, whole. `benefits` is how many different benefits the reading holds: a share that names no part ("Excess: S$500") is said only
- * where the document prints one. */
-export function payPartLines(pages: readonly { text: string }[], people: readonly string[], benefits: number): string[] {
+/** Every line that prints one, whole. A share that names no part ("Excess: S$500") is never quoted: nothing on the page proves which benefit
+ * it belongs to (Critic on #1631). */
+export function payPartLines(pages: readonly { text: string }[], people: readonly string[]): string[] {
   // One run of lines over the pages: a heading at the foot of a page still heads the next one.
   const lines = pages.flatMap((p) => String(p.text ?? "").normalize("NFKC").split("\n")).map((l) => l.replace(/ +/g, " ").trim()).filter(Boolean);
   if (lines.some((l) => MORE_THAN_ONE.test(l))) return [];
@@ -43,10 +46,13 @@ export function payPartLines(pages: readonly { text: string }[], people: readonl
   const shares = lines.filter(share); if (!shares.length) return [];
   // Any other line on it may limit it ("The deductible is waived in a public hospital ward."), and it isn't known which.
   if (lines.some((l) => SPEAKS.test(l) && !share(l) && !OWN_HEADING.test(l))) return [];
-  const one = benefits <= 1 && lines.filter((l) => LIMIT_ROW.test(l) && !PARTICULAR.test(l) && !share(l)).length <= 1;
-  if (shares.some((l) => (several && !EACH_PERSON.test(l)) || (!one && !NAMES_PART.test(whole(l))) || flat(l).split(" ").some((w) => names.has(w)))) return [];
+  // The share's own figure on another line that is no limit of its own: "The S$3,500 is not charged at a public hospital."
+  const plain = (l: string | undefined) => l === undefined || share(l) || LIMIT_ROW.test(l) || PARTICULAR.test(l), sums = new Set(shares.flatMap((l) => anyMoneyFigures(l).map((f) => f.value)));
+  if (lines.some((l) => !plain(l) && anyMoneyFigures(l).some((f) => sums.has(f.value)))) return [];
+  // Someone the reading missed: the share may be theirs.
+  if (lines.some((l) => (INSURED.exec(l)?.[1].match(/\p{Lu}[\p{L}'’-]+/gu) ?? []).some((w) => !/^(?:Mrs?|Ms|Miss|Mdm|Madam|Dr|And)$/i.test(w) && flat(w).split(" ").some((x) => x.length > 1 && !names.has(x))))) return [];
+  if (shares.some((l) => (several && !EACH_PERSON.test(l)) || !NAMES_PART.test(whole(l)) || flat(l).split(" ").some((w) => names.has(w)))) return [];
   // Only between rows of closed kinds: a heading, a condition or a line that goes on says more than the share prints.
-  const plain = (l: string | undefined) => l === undefined || share(l) || LIMIT_ROW.test(l) || PARTICULAR.test(l);
   for (let i = 0; i < lines.length; i++) if (share(lines[i]) && !((plain(lines[i - 1]) || OWN_HEADING.test(lines[i - 1])) && plain(lines[i + 1]))) return [];
   const found = new Map<string, Set<string>>();
   for (const l of shares) { const label = flat(whole(l).replace(new RegExp(`${MONEY}|${SHARE}`, "giu"), " ")); found.set(label, (found.get(label) ?? new Set()).add(whole(l))); }
