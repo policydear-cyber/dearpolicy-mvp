@@ -24,9 +24,14 @@ const NOT_OWED = /\b(?:need\s+not|no\s+need\s+to|nothing\s+(?:(?:more|further|el
 const CASE_ABOVE = /^(?:if|where|when|unless|for|in\s+case|should)\b.*[^.!?]$/iu;
 const PAID = /\b(?:you|your)\b[^.]*\b(?:have\s+paid|has\s+been\s+paid|been\s+settled|have\s+settled|paid\s+in\s+full|fully\s+paid)\b/iu;
 
+/** What the insurer has paid already leaves the household's own part to pay: "We have paid S$3,180.00 to the hospital on your
+ * behalf.", "Your claim has been paid." (Critic). */
+const INSURER_PAID = /^(?:we\s+(?:have\s+|['’]ve\s+)?(?:now\s+|already\s+)?paid\b.*?\b(?:on\s+your\s+behalf|for\s+you)|your\s+claim\s+has\s+(?:now\s+|already\s+)?been\s+paid)$/iu;
+const WHOLE = /\b(?:all|whole|full|entire|rest|remaining|balance|share|your\s+part)\b/iu;
+
 /** The next such day still ahead, or null. Read from a letter short enough to be read whole. Pure. */
 export function hospitalAskOf(pages: { text: string }[], today: number): { day: number; before: boolean; payee: string } | null {
-  const body = letterBody(pages, 10);
+  const body = letterBody(pages, 10)?.filter((s) => !INSURER_PAID.test(s.replace(/[.!]$/, "")) || WHOLE.test(s));
   if (!body?.length || body.some((s) => NOT_OWED.test(s) || PAID.test(s) || DAY_MOVED.test(s) || WRONG_LETTER.test(s))) return null;
   const asks = body.flatMap((s, i) => {
     const m = ASKS.map((re) => re.exec(s)).find(Boolean);

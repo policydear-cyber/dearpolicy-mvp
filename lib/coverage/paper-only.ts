@@ -16,6 +16,10 @@ import { dayOf } from "@/lib/policies/policy-dates";
 import { PRINTED_DATE } from "@/lib/documents/letter-date";
 
 const PAPERS: Record<string, string> = { premium_receipt: "a receipt", annual_statement: "a statement", renewal_statement: "a renewal notice", welcome_letter: "a welcome letter" };
+const WELCOME = /\bwelcome\s+to\s+(?!our\s+(?:website|branch))\p{L}|\bwe\s+(?:have\s+|are\s+pleased\s+to\s+)(?:accepted|accept)\s+your\s+application\b|\byour\s+(?:cover|policy)\s+(?:has\s+)?started\s+on\b/iu;
+/** Every day the paper prints is more than a year and a month past: it says nothing of today (Critic). */
+const DAY = new RegExp(PRINTED_DATE, "giu");
+const longPast = (text: string, today: number) => { const days = [...text.matchAll(DAY)].map((m) => dayOf(m[1])).filter((d): d is number => d != null); return days.length > 0 && days.every((d) => d < today - 396); };
 /** Only a type that is nothing but the kind: "Hospital Cash" or "Travel and Personal Accident" gives none. */
 const FILLER = /\b(?:insurance|assurance|policy|plan|cover(?:age)?|benefit|protection|personal|individual|family|group|private|basic|standalone|and|&)\b|[^\p{L}\s]/giu;
 const KINDS: [RegExp, string][] = [
@@ -50,7 +54,7 @@ const listsOthers = (text: string, name: string) => {
 };
 
 export type PaperOnly = { category: string; papers: string[]; title: string };
-type Paper = { id: string; document_role: string; policy_type: string | null; product_name: string | null; insurer: string | null; policy_number: string | null; ends: string | null; others: boolean; text: string | null };
+type Paper = { id: string; document_role: string | null; policy_type: string | null; product_name: string | null; insurer: string | null; policy_number: string | null; ends: string | null; others: boolean; text: string | null };
 
 /** For each of `kinds` (nothing found for the person): the policies known only from such papers. */
 export async function paperOnlyKinds(accountId: string, person: { id: string; name: string }, kinds: readonly string[], ended: ReadonlySet<string>, today: number): Promise<PaperOnly[]> {
@@ -63,9 +67,11 @@ export async function paperOnlyKinds(accountId: string, person: { id: string; na
               AND ((length(${NUMBER("p")})>=5 AND ${NUMBER("o")}=${NUMBER("p")}) OR lower(btrim(coalesce(o.product_name,'')))=lower(btrim(p.product_name)))) AS others,
             (SELECT string_agg(g.text,E'\n' ORDER BY g.page_number) FROM policy_pages g WHERE g.policy_id=p.id AND g.account_id=p.account_id AND g.page_number<=3) AS text
        FROM policies p
-      WHERE p.account_id=$1 AND p.document_role=ANY($3::text[]) AND p.policy_type IS NOT NULL AND p.processing_status='ready' AND p.superseded_at IS NULL AND ${activePredicate("p")} AND ${trustedPolicyStatePredicate("p")}
+      WHERE p.account_id=$1 AND (p.document_role=ANY($3::text[]) OR p.document_role IS NULL) AND p.policy_type IS NOT NULL AND p.processing_status='ready' AND p.superseded_at IS NULL AND ${activePredicate("p")} AND ${trustedPolicyStatePredicate("p")}
         AND EXISTS(SELECT 1 FROM policy_members pm WHERE pm.policy_id=p.id AND pm.account_id=p.account_id AND pm.family_member_id=$2 AND pm.source<>'scheme_reference_match')
-      ORDER BY p.created_at DESC LIMIT 40`, [accountId, person.id, Object.keys(PAPERS)])).rows;
+      ORDER BY p.created_at DESC LIMIT 40`, [accountId, person.id, Object.keys(PAPERS)])).rows
+    // A welcome letter that labels its policy number and holder is kept with no kind (lib/documents/fact-check.ts): its words say it.
+    .flatMap((r) => (r.document_role ? [r] : r.text && WELCOME.test(r.text.replace(/\s+/g, " ")) ? [{ ...r, document_role: "welcome_letter" }] : []));
   const over = new Set(rows.filter((r) => ended.has(r.id) || NOT_HELD.test(r.text ?? "")).map((r) => normalizedIdentifier(r.policy_number)).filter(Boolean));
   // A letter in the household that says a policy of that number ended.
   const numbers = [...new Set(rows.map((r) => normalizedIdentifier(r.policy_number)).filter((n): n is string => !!n && n.length >= 5))];
@@ -79,12 +85,12 @@ export async function paperOnlyKinds(accountId: string, person: { id: string; na
   const out = new Map<string, PaperOnly>();
   for (const r of rows) {
     const category = plainKind(r.policy_type), number = normalizedIdentifier(r.policy_number), end = dayOf(r.ends);
-    if (!category || !kinds.includes(category) || r.others || ended.has(r.id) || (number && over.has(number)) || (end != null && end < today) || !r.text || NOT_HELD.test(r.text) || ENDED.test(r.text.replace(/\s+/g, " ")) || allPast(r.text, today) || mayHaveEnded(r)) continue;
+    if (!category || !kinds.includes(category) || r.others || ended.has(r.id) || (number && over.has(number)) || (end != null && end < today) || !r.text || NOT_HELD.test(r.text) || ENDED.test(r.text.replace(/\s+/g, " ")) || allPast(r.text, today) || longPast(r.text, today) || mayHaveEnded(r)) continue;
     if (printsAnotherInsured([{ text: r.text }], person.name) || listsOthers(r.text, person.name)) continue;
     const title = lapseWarningTitle({ product_name: r.product_name ?? "", policy_name: null }) ?? (r.insurer?.trim() ? `a policy from ${insurerShortName(r.insurer)}` : "a policy"), key = `${category}|${number || title.toLowerCase()}`;
     const same = out.get(key);
-    if (!same) out.set(key, { category, papers: [PAPERS[r.document_role]], title });
-    else if (!same.papers.includes(PAPERS[r.document_role])) same.papers.push(PAPERS[r.document_role]);
+    if (!same) out.set(key, { category, papers: [PAPERS[r.document_role!]], title });
+    else if (!same.papers.includes(PAPERS[r.document_role!])) same.papers.push(PAPERS[r.document_role!]);
   }
   return [...out.values()];
 }
