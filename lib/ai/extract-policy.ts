@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { familyPages } from "@/lib/documents/family-pages";
+import { SHORT_FAMILY_CHARS, familyPages } from "@/lib/documents/family-pages";
 import { TruncatedModelOutput, structuredCompletion } from "./llm";
 import type { PdfPage } from "@/lib/documents/pdf";
 import { UNTRUSTED_DOCUMENT_NOTICE, cachedReading, delimitDocument, readingModelIdentity } from "@/lib/documents/evidence";
@@ -377,7 +377,7 @@ export async function extractPolicyStructure(pages: PdfPage[], owner?: { account
     // time bounded.
     const smaller = smallerSample(pages, primarySample, error);
     if (smaller === null) throw error;
-    const fallbackSample = withFamilyPages(smaller, pages, familyNames, SHORT_READING_SAMPLE.perPageChars);
+    const fallbackSample = withFamilyPages(smaller, pages, familyNames, SHORT_FAMILY_CHARS);
     if (fallbackSample === primarySample) throw error;
     return cachedReading(owner, "policy_extraction_fallback", { sample: fallbackSample, prompt: POLICY_EXTRACTION_SYSTEM_PROMPT }, model, () => structuredCompletion({
       role: "reading",

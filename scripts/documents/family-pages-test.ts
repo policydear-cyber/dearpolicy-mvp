@@ -1,8 +1,8 @@
 // A long list of people: the first reading is shown the pages that name the household's own people, wherever they are printed.
 // Made-up papers; a stand-in reader, no model and no network.
 import assert from "node:assert/strict";
-import { READING_SAMPLE, compactSample, extractPolicyStructure, withFamilyPages } from "../../lib/ai/extract-policy";
-import { FAMILY_PAGES_MOST, familyPages } from "../../lib/documents/family-pages";
+import { READING_SAMPLE, SHORT_READING_SAMPLE, compactSample, extractPolicyStructure, withFamilyPages } from "../../lib/ai/extract-policy";
+import { FAMILY_PAGES_MOST, SHORT_FAMILY_CHARS, familyPages } from "../../lib/documents/family-pages";
 import { personNamed } from "../../lib/documents/fact-check";
 let pass = 0, fail = 0;
 const T = async (name: string, fn: () => void | Promise<void>) => { try { await fn(); pass++; console.log("PASS", name); } catch (e) { fail++; console.log("FAIL", name, (e as Error).message); } };
@@ -56,6 +56,25 @@ const COVER = "Certificate of Insurance\nHarbour Group Cover\nPolicy number HG-5
     const more = familyPages(sample(apart), apart, names, READING_SAMPLE.perPageChars);
     assert.ok(more.match(/--- PAGE/g)!.length <= FAMILY_PAGES_MOST);
     assert.ok(more.length <= FAMILY_PAGES_MOST * (READING_SAMPLE.perPageChars + 40));
+  });
+  await T("F9 a birth date or a member number beside the name is not their row of cover", () => {
+    for (const first of ["Nadia Rahman\t01 JAN 1990", "Nadia Rahman\tHRB 55120"]) {
+      const pages = doc(COVER + "\n" + first, ...[2, 3, 4, 5, 6].map((n) => roster(n)), roster(7, "Nadia Rahman"), roster(8), roster(9));
+      assert.ok(read(pages, "Nadia Rahman").includes("Nadia Rahman\tPlan A\tS$90,000"), first);
+    }
+  });
+  await T("F10 a second, shorter reading is given the row under its headings, not a page of other people", () => {
+    const pages = doc(COVER, ...[2, 3, 4, 5, 6].map((n) => roster(n)), roster(7, "Nadia Rahman"), roster(8), roster(9));
+    const short = compactSample(pages, SHORT_READING_SAMPLE.maxChars, SHORT_READING_SAMPLE.perPageChars);
+    const more = familyPages(short, pages, ["Nadia Rahman"], SHORT_FAMILY_CHARS);
+    assert.ok(more.includes("Name\tPlan\tHospital limit") && more.includes("Nadia Rahman\tPlan A\tS$90,000"));
+    assert.ok(more.length <= SHORT_FAMILY_CHARS + 40 && (more.match(/S\$40,000/g) ?? []).length < 25, String(more.length));
+  });
+  await T("F11 the row is whole wherever it falls on the page", () => {
+    for (const share of [SHORT_FAMILY_CHARS, READING_SAMPLE.perPageChars]) for (let before = 0; before < share + 400; before += 37) {
+      const page = "Name\tPlan\tLimit\n" + "A stranger\tB\n".repeat(Math.floor(before / 13)) + "x".repeat(before % 13) + "\nNadia Rahman\tPlan A\tS$90,000\nEnd";
+      assert.ok(familyPages("", doc(page), ["Nadia Rahman"], share).split("\n").includes("Nadia Rahman\tPlan A\tS$90,000"), `${share} ${before}`);
+    }
   });
   await T("F6 the reading call is sent the page, and never a household name the paper does not print", async () => {
     const env = { READING_MODEL_PROVIDER: "groq", GROQ_API_KEY: "test-token-NOT-REAL", GROQ_BASE_URL: "http://reader.test" };
