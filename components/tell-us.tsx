@@ -42,9 +42,10 @@ export function TellUs({ about, name, fixed = false }: { about: { personId: stri
     <label htmlFor={id}>What should it say?{kind === "something_else" ? "" : " (optional)"}</label>
     <textarea id={id} rows={3} maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} aria-describedby={`${id}-kept`} placeholder="For example: the sum insured for the hospital plan should be S$1,000,000" />
     <p id={`${id}-kept`} className="muted">{kept ? <>We keep your note for {KEEP_REPORTS_DAYS} days to fix the problem, then delete it.</> : "Your note goes to the DearPolicy team."}</p>
+    {/* Send is never disabled while sending: the browser would take the keyboard off it, and a failed send could not be sent again with Enter. */}
     <div className="schedule-controls">
-      <button type="submit" className="button secondary compact" disabled={!ready || state === "sending"}>{state === "sending" ? "Sending…" : "Send"}</button>
-      <button type="button" className="mini-button" onClick={() => setOpen(false)}>Cancel</button>
+      <button type="submit" className="button secondary compact" disabled={!ready} aria-busy={state === "sending" || undefined}>{state === "sending" ? "Sending…" : "Send"}</button>
+      <button type="button" className="mini-button" disabled={state === "sending"} onClick={() => setOpen(false)}>Cancel</button>
     </div>
     {state === "error" ? <p className="alert error" role="alert">That didn&rsquo;t send. Please try again.</p> : null}
   </form>;
