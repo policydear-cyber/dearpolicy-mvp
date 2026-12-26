@@ -40,12 +40,13 @@ import { sharingReads } from "@/lib/db/once-per-request";
 import { billAsksFor } from "@/lib/policies/bill-pay-by";
 import { exclusionLines } from "@/lib/policies/terms-letter";
 import { babyCoverLettersFor } from "@/lib/policies/baby-cover-letter";
+import { addedLettersFor, type AddedLetter } from "@/lib/policies/added-letter";
 import { expectingLettersFor } from "@/lib/policies/expecting-letter";
 import { personSaidDied } from "@/lib/family/said-died";
 import { namedWaitingFor } from "@/lib/home/named-waiting";
 import { familyMembersForAccount } from "@/lib/policies/linking";
 import { ONLY_SQL, coveredOnlyNotes, type OnlyDocument } from "@/lib/coverage/covered-only";
-import { DATING_ROLES as WAIT_ROLES, WAIT_SQL, newPolicyWaitNote, type WaitDocument } from "@/lib/coverage/new-policy-wait";
+import { DATING_ROLES as WAIT_ROLES, WAIT_SQL, waitsOnTile, newPolicyWaitNote, type WaitDocument } from "@/lib/coverage/new-policy-wait";
 import { GAP_SENTENCE_SQL, GAP_SPLIT_SQL, REINSTATED_SQL, gapTileNote, gapDocumentsFor, waitTileNote, type GapDocument } from "@/lib/coverage/reinstatement-gap";
 import { DEATH_BENEFIT_SQL, FIRST_DEATH_SQL, OTHER_BENEFIT_SQL, SECOND_DEATH_SQL, SENTENCE_SPLIT_SQL, firstDeathDocuments, jointTileNote, type JointDocument } from "@/lib/coverage/joint-cover";
 import { PERIOD_ROLES, datedStarts, namesWithStarts, partsWithStarts, noteTileDocument, notStartedCategories, resetTileDocuments, tileDocuments, type StartDocument } from "@/lib/coverage/not-started";
@@ -68,8 +69,10 @@ export const maxDuration=60;
 /** One answer, many readers of the same pages: each question is put to the database once (lib/db/once-per-request.ts). */
 export async function GET(request:NextRequest){return sharingReads(()=>dashboard(request));}
 async function dashboard(request:NextRequest){
+ // Where the time goes, for whoever measures the page: numbers only, in the Server-Timing header, as Premiums does.
+ const started=Date.now(),laps:string[]=[];let mark=started;const lap=(name:string)=>{const now=Date.now();laps.push(`${name};dur=${now-mark}`);mark=now;};
  try{
-  const ctx=await requireHouseholdContext(request); const accountId=ctx.householdId; const url=new URL(request.url);
+  const ctx=await requireHouseholdContext(request);lap("auth"); const accountId=ctx.householdId; const url=new URL(request.url);
   // The person should never have to ask DearPolicy to read a document or
   // check its own work — opening the app is enough. after() runs this once
   // the response has been sent, without holding up the dashboard, but — unlike
@@ -184,6 +187,7 @@ async function dashboard(request:NextRequest){
       ...(rows.length>1?{parts:rows.map(x=>partFrom({name:x.productName??"Policy",amount:x.amount,currency:x.currency},[x.policyId]))}:{})});
   }
 
+  lap("family");
   // The person's benefit table (the same rows the Family page and the chat use): a category its rows name shows the
   // figure the document prints for it, and a category nothing else confirms is covered by those rows. Nothing here is
   // tied to one scheme, product or insurer. Read from stored readings only: no model call.
@@ -365,7 +369,7 @@ async function dashboard(request:NextRequest){
   // What a reinstated policy's papers print as not covered, and a waiting period they start again.
   const gapDocs=gapDocumentsFor(siblingRows.rows,active.id);
   // The documents whose one kind of cover this is: a wait that names no benefit is then about it (TE2 round 185 #1).
-  const onlyTile=(category:string)=>new Set([...(tileDocs.docs.get(category)??[])].filter(id=>[...tileDocs.docs].filter(([,ids])=>[...ids].includes(id)).length===1));
+  const onlyTile=(category:string)=>new Set([...(tileDocs.docs.get(category)??[])].filter(id=>waitsOnTile([...tileDocs.docs].filter(([,ids])=>[...ids].includes(id)).map(([c])=>c),category)));
   // "Children studying overseas are covered only while travelling to and from home." (TE2 round 189 #2): once, on the policy's first tile.
   const onlyNotes=coveredOnlyNotes([...COVERAGE_CATEGORIES,...unlistedKinds].filter(c=>statusOf(c)==="covered"&&!tripEnded.has(c)).map(category=>({category,documents:[...(tileDocs.docs.get(category)??[])].map(id=>startRows.rows.find(r=>r.id===id)).filter((r):r is NonNullable<typeof r>=>!!r)})),active.relationship??null);
   const reinstatedNote=(category:string)=>[onlyNotes.get(category)??null,gapTileNote(tileNumbers(category),gapDocs,gapNameOf(category)),waitTileNote(category,tileNumbers(category),gapDocs,today,gapNameOf(category)),newPolicyWaitNote(category,[...(tileDocs.docs.get(category)??[])].map(id=>startRows.rows.find(r=>r.id===id)).filter((r):r is NonNullable<typeof r>=>!!r),siblingRows.rows,today,onlyTile(category))].filter(Boolean).join(". ")||null;
@@ -373,9 +377,10 @@ async function dashboard(request:NextRequest){
   const paperOnly=await paperOnlyKinds(accountId,{id:active.id,name:active.display_name},GAP_CATEGORIES.filter(c=>statusOf(c)==="not_covered"),notRenewed,today).catch(()=>[]);
   const categories=[...COVERAGE_CATEGORIES,...unlistedKinds.filter(c=>coverageMap.has(c))].map((category)=>{const row=coverageMap.get(category);return{category,status:statusOf(category),...(statusOf(category)==="covered"&&notStarted.has(category)?{startsText:notStarted.get(category)}:{}),...(statusOf(category)==="covered"&&tripEnded.has(category)?{endedText:tripEnded.get(category)}:{}),...(statusOf(category)==="covered"&&partOf.has(category)?{partOf:partOf.get(category)}:{}),...(paperOnly.some(x=>x.category===category)?{paperOnly:paperOnly.filter(x=>x.category===category).map(({papers,title,scheme})=>({papers,title,...(scheme?{scheme}:{})}))}:{}),reviewRequired:conflictCategories.has(category),partial:partial(category),amount:partial(category)?null:row?.total??null,displayAmount:partial(category)?null:row?.displayAmount??null,partialAmount:oneConfirmed(category,row)?row?.total??null:null,partialDisplay:oneConfirmed(category,row)?row?.displayAmount??null:null,currency:row?.currency??null,count:row?.count??0,policyNames:row?.policyNames??[],derived:row?.derived??false,fromTable:row?.fromTable??false,parts:row?.parts??null,known:row?.known??null,planNote:row?.planNote??null,...(statusOf(category)==="covered"&&category==="Death"&&jointTileNote(tileDocs.docs.get(category),jointDocs,(id)=>docNames.get(id)?.product)?{jointNote:jointTileNote(tileDocs.docs.get(category),jointDocs,(id)=>docNames.get(id)?.product)}:{}),...(statusOf(category)==="covered"&&reinstatedNote(category)?{gapNote:reinstatedNote(category)}:{}),sources:statusOf(category)==="covered"?namesWithStarts(sources.get(category),sourceDocs.get(category),starts,today,notStarted.has(category)):[],onFileDocuments:statusOf(category)==="on_file"?[...(onFileDocs.get(category)??[])].sort():[]};});
 
+  lap("covers");
   // The premiums Home counts, from the same computation Payments shows (lib/policies/counted-premiums.ts).
   const premiums=await countedPremiums(accountId,{id:active.id,display_name:active.display_name,preferred_name:active.preferred_name,relationship:active.relationship},tableCovers);
-  const premiumItems=premiums.items;
+  const premiumItems=premiums.items;lap("premiums");
 
   // A name printed on a household document that may be this person's and waits for the owner to say who it is (TE2 round
   // 68 #3): their empty page says so, never "nothing on file". Only a count and the document's id leave the server.
@@ -427,7 +432,9 @@ async function dashboard(request:NextRequest){
   // And the bill itself (TE2 round 193 #2).
   payAsks.push(...await billAsksFor(accountId,{id:active.id,name:active.display_name},today).catch(()=>[]));
   // What a letter to a parent says of "your baby", on the baby's own Home (TE2 round 169 #1).
-  const babyLetters=await babyCoverLettersFor(accountId,active.id,today).catch(()=>[]);
+  const babyLetters:(Awaited<ReturnType<typeof babyCoverLettersFor>>[number]|AddedLetter)[]=await babyCoverLettersFor(accountId,active.id,today).catch(()=>[]);
+  // And one that says this person is now covered, while no schedule or certificate of theirs is on file (TE2 round 196 #1).
+  if(!Number(active.cover_count))babyLetters.push(...(await addedLettersFor(accountId,active.id).catch(()=>[])).filter(a=>!babyLetters.some(b=>b.documentId===a.documentId)));
   // A letter on file says this person has died: Home lists no gaps for them (TE2 round 158 #4).
   const saidDied=await personSaidDied(accountId,active.id,active.display_name).catch(()=>false);
   // The whole note, with "so cover in them may be missing here" (design review 2: the short form dropped it).
@@ -464,7 +471,7 @@ async function dashboard(request:NextRequest){
   const uploadsBroken=unreadIds.length>0&&unreadIds.every((id)=>householdUnread!.brokenIds?.includes(id)===true);
 
   // ID numbers in document names and notes are masked as chat masks them; ids are left as stored.
-  return NextResponse.json(maskShownText({family:familyResult.rows,activeMember:active,coverages:categories,reading,premiums,reminders,notFullyRead:notReadNote,personNotRead:{count:notRead.count,failed:notRead.neverRead??0,locked:notRead.locked??0},uploadsNotRead,uploadsBroken,gapsPending:notRead.coverUnknown>0,lapseNotices,lapseWarnings,letterAsks:[...babyLetters,...letterAsks],...(saidDied?{saidDied}:{}),...(exclusions.length?{exclusions}:{}),...(payAsks.length?{payAsks}:{}),unclaimed:unclaimed.rows,unownedLocked,namedWaiting,empty,quality:{needsReview:Number(q.needs_review),referenceDocs:Number(q.reference_docs),personalDocs:Number(q.personal_docs)}}));
+  return NextResponse.json(maskShownText({family:familyResult.rows,activeMember:active,coverages:categories,reading,premiums,reminders,notFullyRead:notReadNote,personNotRead:{count:notRead.count,failed:notRead.neverRead??0,locked:notRead.locked??0},uploadsNotRead,uploadsBroken,gapsPending:notRead.coverUnknown>0,lapseNotices,lapseWarnings,letterAsks:[...babyLetters,...letterAsks],...(saidDied?{saidDied}:{}),...(exclusions.length?{exclusions}:{}),...(payAsks.length?{payAsks}:{}),unclaimed:unclaimed.rows,unownedLocked,namedWaiting,empty,quality:{needsReview:Number(q.needs_review),referenceDocs:Number(q.reference_docs),personalDocs:Number(q.personal_docs)}}),{headers:{"Server-Timing":`${laps.join(", ")}, letters;dur=${Date.now()-mark}, total;dur=${Date.now()-started}`}});
  }catch(error){
   const authResponse=routeErrorResponse(error);
   if(authResponse.status===500)return NextResponse.json({error:"Dashboard error"},{status:500});
