@@ -32,7 +32,7 @@ async function main() {
   });
   await test("a reminder after the first day has gone (TE2 round 197)", () => {
     for (const s of ["You can still renew if you pay S$192.00 by 31 December 2026.", "You can still renew by 31 December 2026.", "You can still renew your policy by paying S$192.00 by 31 December 2026.", "Your policy can still be renewed if we receive S$192.00 by 31 December 2026.",
-      "You have until 31 December 2026 to renew.", "You still have until 31/12/2026 to pay S$192.00 to renew your home policy.", "If you still wish to renew, please pay by 31 December 2026.", "The last day to renew is 31 December 2026.", "Last day to renew: 31/12/2026"]) {
+      "You have until 31 December 2026 to renew.", "You still have until 31/12/2026 to pay S$192.00 to renew your home policy.", "If you still wish to renew, please pay by 31 December 2026.", "The last day to renew is 31 December 2026.", "Last day to renew: 31/12/2026", "You can still renew until 31 December 2026.", "You can renew up to 31 December 2026.", "Renew by 31 December 2026 to stay covered.", "Please pay your renewal premium by 31 December 2026."]) {
       assert.equal(by(s), "31 Dec 2026", s);
       const letter = renewalAsk([{ page: 1, text: s }], true); assert.ok(letter && !letter.before, `${s} (letter)`);
     }
@@ -40,6 +40,11 @@ async function main() {
       "You can still renew if you pass a medical check by 31 December 2026.", "Your policy can still be renewed if we receive your health form by 31 December 2026.", "You have until 31 December 2026 to renew your driving licence.", "You can still renew your optional rider by 31 December 2026.",
       "You have until 31 December 2026 to send us your claim.", "You can still renew by 31 December 2026.\nThank you for your payment."]) assert.equal(by(s), null, s);
     for (const s of ["Please pay S$45.00 by 31 December 2026 to renew your policy.", "Your renewal premium is due by 31 December 2026.", "We have not received your renewal payment.\nYou can still renew by 31 December 2026.\nYour policy will not be renewed unless you pay."]) assert.ok(renewalAsk([{ page: 1, text: s }], true), `${s} (Critic)`);
+    // Another kind of policy, or another plan's name, in a paper that carries this policy's number (TE2).
+    const HOME = "Quill Home Contents", named = (s: string, own = HOME) => [false, true].map((letter) => renewalAsk([{ page: 1, text: s }], letter, own)?.day != null);
+    for (const s of ["You can still renew your motor policy by 31 December 2026.", "Your travel insurance can still be renewed by 31 December 2026.", "You have until 31 December 2026 to renew your Harbour Shield plan.", "Please renew your car insurance by 31 December 2026."]) assert.deepEqual(named(s), [false, false], s);
+    for (const s of ["You can still renew your home policy by 31 December 2026.", "You can still renew your Quill Home Contents policy by 31 December 2026.", "You can still renew your existing policy by 31 December 2026.", "You can still renew Your Insurance Policy by 31 December 2026."]) assert.deepEqual(named(s), [true, true], s);
+    assert.deepEqual(named("You can still renew your car insurance by 31 December 2026.", "Tern Motor Comprehensive"), [true, true]);
     // An insurer's letter about another payment is no renewal's day.
     for (const s of ["Please pay S$45.00 by 31 December 2026.", "Payment due date: 31/12/2026", "Please pay S$45.00 by 31 December 2026 to renew your driving licence.", "Please pay S$45.00 by 31 December 2026 for your renewed key card.", "You can still renew by 31 December 2026.\nYour policy was cancelled on 20 December 2026.", "Your policy has been renewed.\nThe last day to renew was 31 December 2026."]) assert.equal(renewalAsk([{ page: 1, text: s }], true), null, s);
   });

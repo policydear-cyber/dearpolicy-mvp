@@ -25,7 +25,7 @@ async function main() {
     for (const before of ["You asked us to add your baby.", "We refer to your request dated 14 December 2026.", "Thank you for your application.", "We have approved your request."]) assert.equal(read(`${before}\n${SAID}`), SAID, before);
   });
   await test("nor does an ordinary next sentence hide it (Critic)", () => {
-    for (const after of ["Please do not reply to this letter.", "You do not need to do anything about this."]) assert.equal(read(`${SAID}\n${after}`), SAID, after);
+    for (const after of ["Please do not reply to this letter.", "You do not need to do anything about this.", "We cannot refund this premium if you cancel.", "This does not change your excess."]) assert.equal(read(`${SAID}\n${after}`), SAID, after);
   });
   await test("never a condition, a refusal, another person, or a sentence the next one limits", () => {
     for (const s of ["Pia Lund will be covered under your policy from 12/12/2026 once we receive the premium.", "If you agree, Pia Lund is covered under your policy from 12/12/2026.", "Pia Lund is not covered under your policy from 12/12/2026.", "Pia Lund is covered only for accidents under your policy from 12/12/2026.",

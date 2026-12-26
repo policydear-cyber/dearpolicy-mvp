@@ -40,7 +40,7 @@ export function addedSentence(pages: readonly { text: string }[], names: readonl
   const found = new Set(said.flatMap((s, i) => {
     const m = s.length <= 220 && !NOT_SAID.test(s) ? SHAPES.map((re) => re.exec(s)).find(Boolean) : null;
     const next = said[i + 1] ?? "";
-    return m && theirs.has(key(m[1])) && !(LIMITS_IT.test(next) && NOT_SAID.test(next)) && !TURNED_DOWN.test(next) && !ASKED.test(said[i - 1] ?? "") ? [s] : [];
+    return m && theirs.has(key(m[1])) && !(LIMITS_IT.test(next) && NOT_SAID.test(next) && !/\b(?:does|do|will)\s+not\s+(?:change|affect)\b/i.test(next)) && !TURNED_DOWN.test(next) && !ASKED.test(said[i - 1] ?? "") ? [s] : [];
   }));
   return found.size === 1 ? [...found][0] : null;
 }
