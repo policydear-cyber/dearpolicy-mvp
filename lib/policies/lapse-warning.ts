@@ -19,26 +19,30 @@ const UNPAID = /\b(?:premium|contribution|payment)s?\b(?:[^.]|\.\d|\d\.){0,120}?
 /** The sentence that says when the policy lapses: "the policy will lapse", "your policy lapses on", "before your policy
  * lapses", "the grace period ends on". The date is taken from this sentence only. */
 const LAPSE_SENTENCE = /\b(?:policy|plan|contract|cover(?:age)?)\s+(?:will|shall|would)\s+lapse\b|\b(?:policy|plan|contract)\s+lapses\s+on\b|\bbefore\s+(?:your|the|this)\s+(?:policy|plan|contract)\s+lapses\b|\bgrace\s+period\s+(?:ends|expires|will\s+end|will\s+expire)\b|\b(?:policy|plan|contract)\s+will\s+be\s+(?:terminated|cancelled)\s+if\b/i;
+/** The month a premium is named by: "your December premium" (TE2 round 214 #1). */
+const MONTH = String.raw`(?:January|February|March|April|May|June|July|August|September|October|November|December)`, OF_MONTH = String.raw`(?:${MONTH}\s+(?:\d{4}\s+)?)?`;
 /** "We did not receive your premium of RM145.00 due on 01/12/2026." What was not received must be the premium itself, never
  * "your payment details" or "any premium for your rider" (Critic on #1510). */
-const NOT_RECEIVED = /\bwe\s+(?:did\s+not\s+receive|didn[’']t\s+receive|haven[’']t\s+(?:yet\s+)?received|are\s+(?:still|yet)\s+to\s+receive|have\s+not\s+(?:yet\s+)?received)\s+(?:your|the)\s+(?:(?:monthly|quarterly|half-yearly|yearly|annual|latest|last|renewal)\s+)?(?:premium|contribution|payment)s?(?=\s*(?:[.,;]|$)|\s+(?:of\s+(?:\p{Sc}|[A-Z]{1,3}\p{Sc}|[A-Z]{3}\s?|RM)\s?\d|due\b|that\s+was\s+due\b|by\b|on\b|for\s+(?:\d|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\b|this\s+(?:policy|month|year)\b)))/iu;
+const NOT_RECEIVED = new RegExp(String.raw`\bwe\s+(?:did\s+not\s+receive|didn[’']t\s+receive|haven[’']t\s+(?:yet\s+)?received|are\s+(?:still|yet)\s+to\s+receive|have\s+not\s+(?:yet\s+)?received)\s+(?:your|the)\s+${OF_MONTH}(?:(?:monthly|quarterly|half-yearly|yearly|annual|latest|last|renewal)\s+)?(?:premium|contribution|payment)s?(?=\s*(?:[.,;]|$)|\s+(?:of\s+(?:\p{Sc}|[A-Z]{1,3}\p{Sc}|[A-Z]{3}\s?|RM)\s?\d|due\b|that\s+was\s+due\b|by\b|on\b|for\s+(?:\d|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\b|this\s+(?:policy|month|year)\b)))`, "iu");
 // The policy ends because the premium stays unpaid, in a whole sentence of a closed shape (TE2 round 168): "If we do not
 // receive it, your policy will end on 31/12/2026.", "Please pay by 31/12/2026 or your policy will lapse." Nothing may stand
 // beside it ("for your spouse", "for critical illness only"), and paying is never the reason ("If you pay by …").
 const DAY = DATE.replace(/^\(/, "(?:"), SUM = String.raw`(?:\p{Sc}|[A-Z]{1,3}\p{Sc}|[A-Z]{3}\s?|RM\s?)\d[\d,]*(?:\.\d{1,2})?`;
 const THE_PREMIUM = String.raw`(?:it|this|(?:(?:the|your|this)\s+)?(?:(?:overdue|unpaid|outstanding|full|missed|late)\s+)?(?:premium|payment|contribution|amount|sum)s?(?:\s+due)?(?:\s+of\s+${SUM})?|${SUM})`;
 const WHEN = String.raw`(?:\s+(?:to\s+us|in\s+full))?(?:\s+(?:by|before|on|on\s+or\s+before|no\s+later\s+than)\s+${DAY})?`;
-const NOT_PAID = String.raw`(?:if\s+(?:we\s+(?:do\s+not|don[’']t|have\s+not|haven[’']t)\s+receive[d]?\s+${THE_PREMIUM}|you\s+(?:do\s+not|don[’']t|have\s+not|haven[’']t)\s+(?:pay|paid)(?:\s+${THE_PREMIUM})?|${THE_PREMIUM}\s+(?:is|has)\s+(?:still\s+)?(?:not\s+(?:been\s+)?(?:received|paid|made)|unpaid|outstanding|overdue)|${THE_PREMIUM}\s+(?:remains?|stays?)\s+unpaid)|unless\s+(?:you\s+pay(?:\s+${THE_PREMIUM})?|we\s+receive\s+${THE_PREMIUM}|${THE_PREMIUM}\s+(?:is|has\s+been)\s+(?:received|paid|made)))${WHEN}`;
-const POLICY_ENDS = String.raw`(?:your|the|this)\s+(?:policy|plan|contract|cover(?:age)?)\s+(?:will|shall)\s+(?:lapse|end|stop|cease|terminate|be\s+(?:cancelled|canceled|terminated|ended|stopped))(?:\s+(?:on|from|with\s+effect\s+from)\s+(?:(?<ends>${DAY})|that\s+(?:day|date)))?`;
+/** The insurer's next try fails too: "If that payment also fails", "If we still cannot collect it" (TE2 round 214 #1). */
+const NEXT_FAILS = String.raw`(?:(?:(?:that|this|the|our|your)\s+(?:(?:second|next|final|last|new|further)\s+)?(?:payment|premium|attempt|collection|deduction|try)|that|this|it)\s+(?:(?:also|again|still)\s+)?(?:fails|does\s+not\s+(?:go\s+through|succeed)|(?:is|cannot\s+be)\s+(?:(?:also|again|still)\s+)?(?:unsuccessful|not\s+successful|rejected|returned|collected|deducted|taken))|we\s+(?:still\s+)?(?:cannot|can[’']t|are\s+(?:still\s+)?(?:unable|not\s+able)\s+to)\s+(?:collect|deduct|take|debit)\s+${THE_PREMIUM})(?:\s+(?:again|too|as\s+well|then))?`;
+const NOT_PAID = String.raw`(?:if\s+(?:${NEXT_FAILS}|we\s+(?:do\s+not|don[’']t|have\s+not|haven[’']t)\s+receive[d]?\s+${THE_PREMIUM}|you\s+(?:do\s+not|don[’']t|have\s+not|haven[’']t)\s+(?:pay|paid)(?:\s+${THE_PREMIUM})?|${THE_PREMIUM}\s+(?:is|has)\s+(?:still\s+)?(?:not\s+(?:been\s+)?(?:received|paid|made)|unpaid|outstanding|overdue)|${THE_PREMIUM}\s+(?:remains?|stays?)\s+unpaid)|unless\s+(?:you\s+pay(?:\s+${THE_PREMIUM})?|we\s+receive\s+${THE_PREMIUM}|${THE_PREMIUM}\s+(?:is|has\s+been)\s+(?:received|paid|made)))${WHEN}`;
+const POLICY_ENDS = String.raw`(?:(?:your|the|this)\s+(?:policy|plan|contract|cover(?:age)?)\s+(?:will|shall)\s+(?:lapse|end|stop|cease|terminate|be\s+(?:cancelled|canceled|terminated|ended|stopped))|we\s+(?:will|shall)\s+(?:have\s+to\s+)?(?:cancel|end|stop|terminate)\s+(?:your|the|this)\s+(?:policy|plan|contract|cover(?:age)?))(?:\s+(?:on|from|with\s+effect\s+from)\s+(?:(?<ends>${DAY})|that\s+(?:day|date)))?`;
 const PAY_BY = String.raw`(?:please\s+|you\s+must\s+|you\s+need\s+to\s+)?(?:pay|make)(?:\s+${THE_PREMIUM})?${WHEN}`;
 const ENDS_UNPAID = [String.raw`${NOT_PAID},?\s+(?:then\s+)?${POLICY_ENDS}`, String.raw`${POLICY_ENDS},?\s+${NOT_PAID}`, String.raw`${POLICY_ENDS}\s+(?:because|as)\s+(?:the|your)\s+(?:premium|payment)\s+(?:was|is|has)\s+(?:not\s+(?:been\s+)?(?:paid|received)|unpaid|overdue)`,
   String.raw`${PAY_BY}(?:,|\.)?\s+(?:or(?:\s+else)?|otherwise),?\s+${POLICY_ENDS}`].map((s) => new RegExp(`^${s}[.!]?$`, "iu"));
 /** "Your premium of S$155.00 due on 01/12/2026 has not arrived.", the whole sentence (TE2 on #1522). */
-const NOT_ARRIVED = new RegExp(String.raw`^(?:your|the)\s+(?:(?:monthly|quarterly|half-yearly|yearly|annual|latest|last|renewal)\s+)?(?:premium|contribution|payment)(?:\s+of\s+${SUM})?(?:,?\s+(?:which\s+was\s+)?due\s+on\s+${DAY},?)?\s+(?:(?:has\s+(?:still\s+)?not|hasn[’']t)\s+(?:yet\s+|actually\s+)?(?:arrived|reached\s+us|come\s+in)|did(?:\s+not|n[’']t)\s+(?:arrive|reach\s+us|come\s+in))[.!]?$`, "iu");
+const NOT_ARRIVED = new RegExp(String.raw`^(?:your|the)\s+${OF_MONTH}(?:(?:monthly|quarterly|half-yearly|yearly|annual|latest|last|renewal)\s+)?(?:premium|contribution|payment)(?:\s+of\s+${SUM})?(?:,?\s+(?:which\s+was\s+)?due\s+on\s+${DAY},?)?\s+(?:(?:has\s+(?:still\s+)?not|hasn[’']t)\s+(?:yet\s+|actually\s+)?(?:arrived|reached\s+us|come\s+in)|did(?:\s+not|n[’']t)\s+(?:arrive|reach\s+us|come\s+in))[.!]?$`, "iu");
 /** The premium was tried for and not had, the whole sentence: "We could not collect your premium of S$52.00 on 1 December 2026.",
  * "Your bank did not pay your premium of S$52.00 due on 1 December 2026." (TE2 round 208 #1). */
-const MISSED = String.raw`(?:your|the)\s+(?:(?:monthly|quarterly|half-yearly|yearly|annual|latest|last|renewal)\s+)?(?:premium|contribution)(?:\s+(?:payment|deduction))?(?:\s+of\s+${SUM})?`;
-const MISSED_ON = String.raw`(?:,?\s+(?:(?:which\s+was\s+)?due\s+)?(?:on|for)\s+(?:${DAY}|(?:\p{L}{3,9}\s+)?\d{4}))?`, OUT_OF = String.raw`(?:\s+(?:from\s+your\s+(?:[\p{L}-]+\s+){0,2}(?:account|card)|(?:by|through|via)\s+(?:your\s+)?(?:GIRO|direct\s+debit|bank|card)))?`;
+const MISSED = String.raw`(?:your|the)\s+${OF_MONTH}(?:(?:monthly|quarterly|half-yearly|yearly|annual|latest|last|renewal)\s+)?(?:premium|contribution)(?:\s+(?:payment|deduction))?(?:\s+of\s+${SUM})?`;
+const MISSED_ON = String.raw`(?:,?\s+(?:(?:which\s+was\s+)?due\s+)?(?:on|for)\s+(?:${DAY}|(?:\p{L}{3,9}\s+)?\d{4}|${MONTH}))?`, OUT_OF = String.raw`(?:\s+(?:from\s+your\s+(?:[\p{L}-]+\s+){0,2}(?:account|card)|(?:by|through|via)\s+(?:your\s+)?(?:GIRO|direct\s+debit|bank|card)))?`;
 const TAKE = String.raw`(?:collect|deduct|take|debit|charge)`, CANNOT = String.raw`(?:could\s+not|couldn[’']t|were\s+(?:unable|not\s+able)\s+to|was\s+unable\s+to|did\s+not\s+manage\s+to)`;
 export const NOT_COLLECTED = new RegExp(String.raw`^(?:${[
   String.raw`(?:we|your\s+bank)\s+${CANNOT}\s+(?:${TAKE}|pay)\s+${MISSED}${OUT_OF}${MISSED_ON}${OUT_OF}`,
@@ -167,18 +171,22 @@ export async function noticesAbout(accountId: string, familyMemberId: string, ro
 
 /** The person's own notices (a notice or an insurer's letter, current) that warn a premium is unpaid and the policy lapses
  * on a date not yet passed. A warning whose policy has a premium paid on or after 92 days before that date (the grace
- * period it is about) is settled and left out. */
+ * period it is about) is settled and left out, and so is one a later letter says was paid. */
 export async function lapseWarningsFor(accountId: string, familyMemberId: string, today: number): Promise<LapseWarningDoc[]> {
-  const found = (await noticesAbout(accountId, familyMemberId, ["other", "insurer_letter"], "laps|grace|unpaid|overdue|outstanding|(not|n.t|yet to)[[:space:]]+([a-z]+[[:space:]]+){0,2}(receive|arrive|reach|come in)|not[[:space:]]+(been[[:space:]]+)?paid")).flatMap(({ pages, day: _day, ...doc }) => {
+  const found = (await noticesAbout(accountId, familyMemberId, ["other", "insurer_letter"], "laps|grace|unpaid|overdue|outstanding|(not|n.t|yet to)[[:space:]]+([a-z]+[[:space:]]+){0,2}(receive|arrive|reach|come in)|not[[:space:]]+(been[[:space:]]+)?paid|(not|n.t|unable[[:space:]]+to|able[[:space:]]+to)[[:space:]]+([a-z]+[[:space:]]+){0,2}(collect|deduct|take|debit|charge|pay|successful)|unsuccessful|(rejected|returned|declined|refused)[[:space:]]", 40)).flatMap(({ pages, day: written, ...doc }) => {
     const w = lapseWarningOf(pages);
     const day = w ? dayOf(w.lapsesOn) : null;
-    return w && day != null && day >= today ? [{ ...doc, ...w }] : [];
+    return w && day != null && day >= today ? [{ written, warning: { ...doc, ...w } }] : [];
   });
   if (!found.length) return [];
   const paid = await query<{ policy_number: string | null; payment_date: string }>(
     `SELECT policy_number,payment_date::text AS payment_date FROM premium_records WHERE account_id=$1 AND payment_date IS NOT NULL AND policy_number IS NOT NULL`, [accountId]);
-  return found.filter((w) => {
+  // A later letter about the same policy that says the money came ends the warning ("We collected your December premium.").
+  const came = (await noticesAbout(accountId, familyMemberId, ["other", "insurer_letter"], "received|paid|collected|taken|cleared|reached us|reinstat", 40))
+    .filter((d) => sentencesOf(d.pages).some((s) => { const said = s.replace(/\b(?:if|once|when|unless|until)\b.*$/iu, ""); return CAME_IN.test(said) || SETTLED.test(said); }));
+  return found.filter(({ warning: w, written }) => {
     const n = normalizedIdentifier(w.policy_number), day = dayOf(w.lapsesOn)!;
+    if (n && written != null && came.some((d) => d.id !== w.id && d.day != null && d.day > written && normalizedIdentifier(d.policy_number) === n && maybeSameInsurer(d.insurer, w.insurer))) return false;
     return !n || !paid.rows.some((r) => normalizedIdentifier(r.policy_number) === n && (dayOf(r.payment_date) ?? -1) >= day - 92);
-  });
+  }).map((f) => f.warning);
 }

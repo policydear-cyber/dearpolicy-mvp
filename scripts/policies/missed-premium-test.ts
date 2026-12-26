@@ -29,6 +29,17 @@ async function main() {
     assert.equal(payAskLine("Skerry Critical Cover", dayOf("2026-12-04"), ask(FAILED, AGAIN, ENOUGH)!), "The insurer’s letter of 4 Dec 2026 about Skerry Critical Cover says a premium could not be collected. It will try again on 5 Jan 2027. It asks you to keep enough money in your account.");
     assert.equal(lapseWarningOf(page(...HEAD, FAILED, "If we do not receive it by 5 January 2027, your policy will lapse."))?.lapsesOn, "5 January 2027");
   });
+  await test("a premium named by its month (TE2 round 214)", () => {
+    for (const s of ["We could not collect your December premium of S$162.00.", "We could not collect your premium for December.", "Your December premium of S$162.00 could not be collected.", "Your bank did not pay your December 2026 premium of S$162.00."]) assert.deepEqual(ask(s, AGAIN), { day: on, before: false, again: true }, s);
+    for (const s of ["We could not collect your December claim form.", "We could not collect your premium for Nina.", "We could collect your December premium of S$162.00."]) assert.equal(ask(s, AGAIN), null, s);
+    assert.equal(lapseWarningOf(page(...HEAD, "We did not receive your December premium.", "If you do not pay, your cover will stop on 31 January 2027."))?.lapsesOn, "31 January 2027");
+  });
+  await test("the day the cover stops if the next try fails too (TE2 round 214)", () => {
+    const stops = (...l: string[]) => lapseWarningOf(page(...HEAD, "We could not collect your December premium of S$162.00.", AGAIN, ...l))?.lapsesOn ?? null;
+    for (const s of ["If that payment also fails, your cover will stop on 31 January 2027.", "If this also fails, your policy will lapse on 31 January 2027.", "If the second attempt is unsuccessful, your plan will end on 31 January 2027.", "If we still cannot collect it, we will cancel your policy on 31 January 2027.", "Your cover will stop on 31 January 2027 if that payment fails too.", "If it does not go through again, your policy will be cancelled on 31 January 2027."]) assert.equal(stops(s), "31 January 2027", s);
+    for (const l of [["Your cover will stop on 31 January 2027."], ["If that payment also fails, your cover will stop."], ["If that payment also fails, your dental cover will stop on 31 January 2027."], ["If that payment also fails, your cover will stop on 31 January 2027 for your spouse."], ["If that payment goes through, your cover will stop on 31 January 2028."], ["If that payment also fails, we will write to you by 31 January 2027."], ["If that payment also fails, your cover will stop on 31 January 2027.", "We have since collected it."]]) assert.equal(stops(...l), null, l.join(" / "));
+    assert.equal(lapseWarningOf(page(...HEAD, "If that payment also fails, your cover will stop on 31 January 2027.")), null, "nothing was missed");
+  });
   await test("a GIRO payment that names no premium may be the insurer's own", () => { assert.equal(payAskOf(page("Policy Number: SK-55831", "Dear Maren Dahl,", "Your GIRO payment of S$52.00 on 1 December 2026 was not successful.", AGAIN), TODAY), null); });
   await test("a premium not yet paid is still tried for", () => { for (const s of ["Your premium has not been paid.", "Please ignore this if your premium has been paid."]) assert.ok(ask(FAILED, AGAIN, s)?.again, s); });
   await test("and not where nothing was missed, it came after all, or another thing was not collected", () => {
@@ -100,6 +111,18 @@ async function main() {
       await test("Premiums says both, and the total stays", async () => {
         const r = await premiumsOf(new NextRequest("http://localhost/api/premiums/summary")); assert.equal(r.status, 200); const all = JSON.stringify(await r.json());
         assert.ok(all.includes(missed)); assert.ok(all.includes(`says: “${PRICE}”`)); assert.ok(all.includes('"annual":312'));
+      });
+      await test("the day the cover stops is on Home and Premiums, until a later letter says the money came (TE2 round 214)", async () => {
+        const HOSPITAL: [string, string, string, string] = ["Skerry Hospital Plan", "Skerry Life", "SK-88301", "Medical"];
+        await paper("personal_schedule", HOSPITAL, "2021-03-01", "2051-02-28", ["Insured person: Maren Dahl"]);
+        await paper("insurer_letter", HOSPITAL, null, null, [`Date: ${words(-6)}`, "Dear Maren Dahl", "We could not collect your December premium of S$162.00.", `We will try again on ${words(10)}.`, `If that payment also fails, your cover will stop on ${words(36)}.`]);
+        const home = async () => await (await homeOf(new NextRequest(`http://localhost/api/dashboard?familyMemberId=${maren}`))).json() as { payAsks: string[]; lapseWarnings: { productName: string; lapsesOn: string }[] };
+        const h = await home(), again = `The insurer’s letter of ${dayText(dayOf(day(-6))!)} about Skerry Hospital Plan says a premium could not be collected. It will try again on ${dayText(dayOf(day(10))!)}.`;
+        assert.ok(h.payAsks.includes(again), JSON.stringify(h.payAsks)); assert.deepEqual(h.lapseWarnings.map((w) => [w.productName, w.lapsesOn]), [["Skerry Hospital Plan", words(36)]]);
+        const all = JSON.stringify(await (await premiumsOf(new NextRequest("http://localhost/api/premiums/summary"))).json());
+        assert.ok(all.includes(again) && all.includes(`Skerry Hospital Plan lapses on ${dayText(dayOf(day(36))!)} unless the unpaid premium is paid`), all.slice(0, 3000));
+        await paper("insurer_letter", HOSPITAL, null, null, [`Date: ${words(-1)}`, "Dear Maren Dahl", "We have now collected your December premium.", "Thank you."]);
+        const later = await home(); assert.deepEqual(later.lapseWarnings, []); assert.ok(!later.payAsks.includes(again), JSON.stringify(later.payAsks));
       });
     } finally { await query("DELETE FROM accounts WHERE id=$1", [id]); }
   }

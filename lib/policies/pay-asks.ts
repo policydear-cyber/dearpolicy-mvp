@@ -100,10 +100,11 @@ export const payAskLine = (title: string | null, letterDay: number | null, ask: 
   : `The insurer’s letter${letterDay == null ? "" : ` of ${dayText(letterDay)}`}${title ? ` about ${title}` : ""} asks for a payment ${ask.before ? "before" : "by"} ${dayText(ask.day)}.`;
 
 /** The person's letters that ask for a payment by a day still ahead: the newest for each policy, until a payment of that
- * policy or a later letter that says the money came. One that a lapse warning already says is left to it. */
+ * policy or a later letter that says the money came. One that a lapse warning already says is left
+ * to it, but for the day the insurer tries again, which that warning does not give. */
 export async function payAsksFor(accountId: string, person: { id: string; name: string }, today: number): Promise<PayAskDoc[]> {
   const letters = (await noticesAbout(accountId, person.id, ["insurer_letter", "other"], "\\m(pay|payment|premium|instal+ment|due|until|time|date|day|deadline|cancel[a-z]*|surrender[a-z]*|lapsed|ended|terminat[a-z]*|waive[a-z]*|error|mistake|disregard|ignore|longer)\\M", 40)).filter((d) => !printsAnotherInsured(d.pages, person.name));
-  const asks = letters.flatMap((d) => { const ask = lapseWarningOf(d.pages) ? null : payAskOf(d.pages, today); return ask ? [{ d, ask }] : []; });
+  const asks = letters.flatMap((d) => { const ask = payAskOf(d.pages, today); return ask && (ask.again || !lapseWarningOf(d.pages)) ? [{ d, ask }] : []; });
   if (!asks.length) return [];
   const paid = (await query<{ policy_number: string | null; payment_date: string }>(
     "SELECT policy_number,payment_date::text AS payment_date FROM premium_records WHERE account_id=$1 AND payment_date IS NOT NULL AND policy_number IS NOT NULL", [accountId])).rows;

@@ -10,12 +10,14 @@ type Holder = { id: string; display_name?: string; premiums: { items: readonly I
  * the policy's premium is counted for, else the first it reached. The same notice uploaded twice is one line. Pure. */
 export function placeLapses(people: readonly Holder[], found: readonly (readonly (LapseWarningDoc | PayAskDoc)[])[]): string[][] {
   const pays = (p: Holder, w: LapseWarningDoc | PayAskDoc) => { const n = normalizedIdentifier(w.policy_number); return !!n && n.length >= 5 && p.premiums.items.some((i) => normalizedIdentifier(i.policy_number) === n && maybeSameInsurer(i.insurer, w.insurer)); };
+  // One letter can say both: the day it tries again, and the day the policy lapses (TE2 round 214 #1).
+  const key = (w: LapseWarningDoc | PayAskDoc) => `${"line" in w ? "ask" : "lapse"}|${w.id}`;
   const out = people.map(() => new Set<string>());
-  for (const w of new Map(found.flat().map((x) => [x.id, x])).values()) {
-    const reached = people.flatMap((_, i) => (found[i].some((x) => x.id === w.id) ? [i] : []));
+  for (const w of new Map(found.flat().map((x) => [key(x), x])).values()) {
+    const reached = people.flatMap((_, i) => (found[i].some((x) => key(x) === key(w)) ? [i] : []));
     const at = reached.find((i) => pays(people[i], w)) ?? reached[0];
     // Their own copy of the warning: it carries the name their policy is on file under (Critic).
-    const own = found[at].find((x) => x.id === w.id)!;
+    const own = found[at].find((x) => key(x) === key(w))!;
     out[at].add("line" in own ? own.line : lapseWarningLine(lapseWarningTitle(own), own.lapsesOn));
   }
   return out.map((s) => [...s]);
