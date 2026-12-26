@@ -72,7 +72,7 @@ export type PayAsk = { day: number; before: boolean; /** The insurer tries for i
 /** The next day a letter asks for a payment by, still ahead, or null. Read from a letter short enough to be read whole, and
  * only where nothing in it speaks of another way it is paid, of a choice, or of the money having come. Pure. */
 export function payAskOf(pages: { page: number; text: string }[], today: number): PayAsk | null {
-  const body = letterBody(pages, 10), missed = body?.findIndex((s) => NOT_COLLECTED.test(s)) ?? -1;
+  const body = letterBody(pages, 10), missed = (pages.some((p) => /\b(?:premium|contribution)s?\b/iu.test(p.text)) ? body?.findIndex((s) => NOT_COLLECTED.test(s)) : -1) ?? -1;
   const itsOwn = (s: string) => missed >= 0 && (NOT_COLLECTED.test(s) || TRY_AGAIN.test(s) || ENOUGH.test(s));
   if (!body?.length || body.filter((s) => !itsOwn(s)).some((s) => NOT_THIS.test(besides(s)) || NOT_THEIRS.test(besides(s)) || DAY_MOVED.test(s) || WRONG_LETTER.test(s)) || moneyCame(pages)) return null;
   const theyPay = body.some((s) => THEY_PAY.test(s));

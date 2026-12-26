@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
 import { documentTableKinds } from "@/components/cover-kinds";
 import { termsLetterOf } from "@/lib/policies/terms-letter";
-import { paidNowOf } from "@/lib/policies/being-paid";
+import { paidNowOf, speaksOfMoney } from "@/lib/policies/being-paid";
 import { letterAnswersAsk, letterAsksOf } from "@/lib/policies/letter-asks";
 import { dayOf } from "@/lib/policies/policy-dates";
 
@@ -30,8 +30,8 @@ async function main() {
   });
   const PAY = "We are paying Lio Marsh S$900.00 a month after the death of his mother, Orla Marsh.", STOP = "The payments stop on 9 September 2034, when Lio Marsh turns 18.", SCHOOL = "Please send us his school letter by 28 February 2027 to keep the payments going.";
   await test("money paid month by month, and the day it stops", () => {
-    assert.deepEqual(paidNowOf(page(PAY, "We send the money to your account because you are his guardian.", STOP, SCHOOL), TODAY), { sentence: `${PAY} ${STOP}`, who: "Lio Marsh" });
-    assert.deepEqual(paidNowOf(page("We are now paying you a care benefit of S$1,200.00 every month.", SCHOOL, "If we do not receive it, your payments will stop."), TODAY), { sentence: "We are now paying you a care benefit of S$1,200.00 every month.", who: null });
+    assert.deepEqual(paidNowOf(page(PAY, "We send the money to your account because you are his guardian.", STOP, SCHOOL), TODAY), { sentence: `${PAY} ${STOP}`, until: dayOf("2034-09-09"), who: "Lio Marsh" });
+    assert.deepEqual(paidNowOf(page("We are now paying you a care benefit of S$1,200.00 every month.", SCHOOL, "If we do not receive it, your payments will stop."), TODAY), { sentence: "We are now paying you a care benefit of S$1,200.00 every month.", until: null, who: null });
     assert.equal(paidNowOf(page("We pay you US$450 a month.", "Your income will be paid until 1 March 2030."), TODAY)?.sentence, "We pay you US$450 a month. Your income will be paid until 1 March 2030.");
   });
   await test("and never an offer, a condition, a daily rate, a change or money that has stopped", () => {
@@ -53,6 +53,16 @@ async function main() {
   await test("Documents names a pet plan's cover", () => {
     const doc = (product: string, benefit: string) => documentTableKinds([{ rows: [{ benefit, pays: "up_to", product, cover: product, source: { documentId: "d" } }], covers: [] }] as never).d;
     assert.deepEqual(doc("Paw Care Plan", "Vet fees"), ["Pet"]); assert.deepEqual(doc("Example Tail Cover", "Vet fees"), ["Pet"]); assert.deepEqual(doc("Example Plan", "Some benefit"), ["Other"]);
+  });
+  await test("nor money that is over, has not begun, is only what a policy would pay, or that the letter takes back", () => {
+    const NOW = "We are paying you S$900.00 a month.";
+    assert.equal(paidNowOf(page(NOW, "The payments stop on 5 May 2034."), TODAY)?.until, dayOf("2034-05-05"));
+    assert.ok(paidNowOf(page(NOW, "Please note that we send the money on the first of the month."), TODAY)); assert.ok(paidNowOf(page("We are paying you S$900.00 a month from 1 March 2026 until 1 March 2027."), TODAY)); assert.ok(paidNowOf(page("We have approved your claim.", "We pay you S$900.00 a month."), TODAY));
+    for (const l of [["We are paying you S$900.00 a month until 1 March 2025."], ["We are paying you S$900.00 a month from 1 March 2027."], ["We are paying you S$900.00 a month for 24 months."], ["We are paying you S$900.00 a month.", "Your payments are for 24 months."], ["Your policy has started.", "We pay you S$2,000.00 a month."], ["We pay you S$2,000.00 a month in the event of disability.", "The payments stop on 1 March 2030."], ["We are paying you S$2,000.00 a month from age 65."], ["We are paying Lio Marsh S$900.00 a month, shared with his sister."],
+      ...["Please note that your payments will stop on 1 March 2027.", "We will stop paying you on 1 March 2027.", "This is your last payment.", "From 1 January 2027 you will get S$950.00 a month.", "Your new amount is S$950.00.", "We will ask you to pay it back.", "This letter was sent in error."].map((s) => [NOW, s])]) {
+      assert.equal(paidNowOf(page(...l), TODAY), null, l.join(" / "));
+    }
+    for (const s of ["We have stopped paying you.", "Your new amount is S$950.00.", "This was your last payment."]) assert.equal(speaksOfMoney(page(s)), true, s);
   });
 
   if (process.env.DEARPOLICY_DISPOSABLE_DB === "1" && process.env.DATABASE_URL) {
@@ -83,6 +93,13 @@ async function main() {
       });
       await test("Life stages says the money paid to the child, on the child's page only", async () => {
         assert.deepEqual(await stages(lio), [["Tolmie Family Income Plan", `${PAY} ${stop}`]]); assert.equal(await stages(ines), undefined);
+      });
+      await test("an old letter with no stop, or one to nobody in particular about two people, says nothing of today", async () => {
+        const YOU = "We are paying you S$300.00 a month.", OLD: [string, string, string, string] = ["Brae Income Plan", "Brae Life", "BR-10001", "Life"], NEW: [string, string, string, string] = ["Cairn Income Plan", "Cairn Life", "CN-20002", "Life"];
+        await letter([ines], OLD, -900, [YOU]); assert.equal(await stages(ines), undefined);
+        await letter([ines], NEW, -30, [YOU]); assert.deepEqual(await stages(ines), [["Cairn Income Plan", YOU]]);
+        await query("UPDATE policy_pages SET text=replace(text,'Dear Ines Tarbet,','Dear Sir or Madam,') WHERE account_id=$1 AND text LIKE '%CN-20002%'", [id]); assert.deepEqual(await stages(ines), [["Cairn Income Plan", YOU]]);
+        await query("INSERT INTO policy_members(account_id,policy_id,family_member_id,source) SELECT account_id,id,$2,'upload' FROM policies WHERE account_id=$1 AND policy_number='CN-20002'", [id, lio]); assert.equal(await stages(ines), undefined); assert.equal((await stages(lio))?.length, 1);
       });
       await test("until a later letter says it changes", async () => { await letter([lio], INCOME, -2, ["The payments change from 1 March 2027."]); assert.equal(await stages(lio), undefined); });
     } finally { await query("DELETE FROM accounts WHERE id=$1", [id]); }
