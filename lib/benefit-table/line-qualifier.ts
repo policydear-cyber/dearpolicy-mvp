@@ -7,6 +7,8 @@
  *   Test: scripts/benefit-table/line-qualifier-test.ts
  */
 import { anyMoneyFigures } from "@/lib/format/currency";
+import { dayOf } from "@/lib/policies/policy-dates";
+import { singaporeDay } from "./dates";
 
 const NUMBER = String.raw`(?:\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|twelve)`;
 /** Words that limit an amount, beside it on its own line. A closed list: "a year" or "per visit" is the figure's own unit. */
@@ -23,11 +25,14 @@ const LIMITS = new RegExp([
 const HOW_PAID = new RegExp([
   String.raw`\b(?:decreas|reduc|fall)(?:es|s|ing)\b(?=\s*(?:$|[),.;]|(?:each|every|yearly|annually|monthly|over|by|to|with|in)\b))`, String.raw`\b(?:in|over)\s+${NUMBER}\s+(?:equal\s+)?(?:(?:yearly|annual|monthly|quarterly|half-yearly)\s+)?(?:instal?lments?|payments?|payouts?|months?|years?)\b`,
   String.raw`\b(?:shared\s+(?:with|by|among)|combined\s+(?:with|limit)|included\s+in\s+(?:the\s+|your\s+)?(?:death|basic|main|life|overall|above|sum)|accelerat(?:ed|es|ing))\b`, String.raw`\b(?:every\s+(?:other|second|alternate)|once\s+every|biennial)\b`,
-  String.raw`[x\u00d7]\s*${NUMBER}\s+\p{L}+`, String.raw`[,(;]\s*${NUMBER}\s+(?:sessions?|visits?|trips?|nights?|days?|weeks?|months?|years?|times?|claims?|occasions?)\b`,
+  String.raw`(?<!\p{L})[x\u00d7]\s*${NUMBER}\s+\p{L}+`, String.raw`[,(;]\s*${NUMBER}\s+(?:sessions?|visits?|trips?|nights?|days?|weeks?|months?|years?|times?|claims?|occasions?)\b`,
+  // A cover to be chosen, a day the amount starts from, a time it is held to, a number of visits, or a share of another limit.
+  String.raw`\boptional\b`, String.raw`\b(?:(?:with\s+effect|effective)\s+)?from\s+(?:\d{1,2}(?:st|nd|rd|th)?\s+\p{L}{3,9}\s+\d{4}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4})(?!\s*(?:to|-|\u2013)\s*\d)`, String.raw`\bwithin\s+(?:the\s+)?(?:first\s+)?${NUMBER}\s+(?:hours?|days?|weeks?|months?|years?)\b`, String.raw`\b(?:in|during)\s+the\s+(?:first|last)\b`,
+  String.raw`\b${NUMBER}\s+(?:sessions?|visits?|trips?|nights?|days?|times?|claims?)\s+(?:at|of|[x\u00d7])(?=\s)`, String.raw`(?<!\p{L})[x\u00d7]\s*\p{Lu}\p{L}+`, String.raw`\bdepend(?:s|ing)\s+on\b`, String.raw`\bper\s+calendar\s+\p{L}+`, String.raw`\bper\s+(?:insured\s+)?(?:person|visit|claim|accident|illness|disability|trip|item)\s+per\s+\p{L}+`,
   String.raw`\bnot\s+guaranteed\b`, String.raw`\b(?:double|triple)d?\b`, String.raw`\bfirst[\s-]loss\b`, String.raw`\blifetime\s+(?:limit|max(?:imum)?)\b`, String.raw`\bin\s+(?:the\s+)?aggregate\b`,
   String.raw`\b(?:higher|greater|lower|lesser)\s+of\b`, String.raw`\bplus\s+(?:any|the|your|accrued|account|bonus(?:es)?)\b`, String.raw`\bper\s+(?:full\s+)?\d+\s+hours?\b`,
 ].join("|"), "giu");
-const PLAIN = new Set("payable paid per a an the and or on in is are session sessions occurrence basis each every day week month year visit trip event claim person amount sum benefit also for up to".split(" "));
+const PLAIN = new Set("payable paid daily weekly monthly yearly annually per a an the and or on in is are session sessions occurrence basis each every day week month year visit trip event claim person amount sum benefit also for up to".split(" "));
 /** Only plain words stand between the figure before and these: "S$100,000 critical illness accelerated" and "premium payable in
  * 12 monthly instalments" are about something else (Critic on #1596). In a bracket of its own, only a premium or bonus is. */
 function aboutAmount(own: string, at: number): boolean {
@@ -49,7 +54,7 @@ export type Beside = number | { percent: number } | "as_charged";
 const AS_CHARGED = /\bas\s+charged\b/i;
 const holds = (cell: string, what: Beside) => typeof what === "number" ? moneyIn(cell).some((f) => Math.abs(f.value - what) < 0.005)
   : what === "as_charged" ? AS_CHARGED.test(cell) : [...cell.matchAll(/(\d+(?:\.\d+)?)\s?%/g)].some((m) => Number(m[1]) === what.percent);
-const JOINS = ["reduces", "reducing", "falls", "falling", "decreases", "decreasing", "or", "and", "less", "minus", "plus", "with", "up", "max", "maximum", "limited", "of", "subject", "otherwise", "then"];
+const JOINS = ["reduces", "reducing", "falls", "falling", "decreases", "decreasing", "or", "and", "less", "minus", "plus", "with", "after", "up", "max", "maximum", "limited", "of", "subject", "otherwise", "then"];
 /** Words that tie a second figure to the first one. A closed list: any other word before it names somebody or something else. */
 const TIES = new Set([...JOINS, ..."a an the to per each every in all for on by at if when only once after first next from any one full your aged age over under above below item items visit visits claim claims day days week weeks month months year years annum trip trips event person life family policy lifetime total overall aggregate co payment copayment insurance coinsurance deductible excess share bill cost costs salary rest balance remaining remainder whichever is lower higher greater less same hours hour night nights tooth pregnancy".split(" ")]);
 const wordsOf = (t: string) => t.toLowerCase().match(/\p{L}+/gu) ?? [];
@@ -60,6 +65,7 @@ const SPAN = String.raw`(?:the\s+)?(?:first|last|next)?\s*(?:${NUMBER}\s+)?(?:da
  * say it is somebody's or something else's (Critic on #1585). */
 const OWN_LIMIT = new RegExp(String.raw`^\s*(?:[,(]?\s*(?:(?:for\s+)?(?:per|each|every|an?|any\s+one|any)\s+${UNIT}|(?:in\s+)?(?:total|all|aggregate)|overall|lifetime|limit|max(?:imum)?|(?:max(?:imum)?\s+(?:of\s+)?|up\s+to\s+|for\s+)?${NUMBER}\s+${UNIT}s?`
   + String.raw`|(?:only\s+)?(?:(?:if|when|once|from|for|until|after|before)\s+)?(?:you\s+are\s+|the\s+)?(?:aged?|over|under|above|below)\s+(?:age\s+)?\d{1,3}(?:\s+(?:or|and)\s+(?:over|above|older|under|below|younger))?|(?:after|in|during|for|within)\s+${SPAN}|from\s+the\s+\d{1,3}(?:st|nd|rd|th)\s+${UNIT}|from\s+(?:day|year|month)\s+\d{1,3})\s*\)?)+[.,;]?\s*$`, "iu");
+const RANGE = /^\s*to\s*$/i;
 const NOT_TIED = /\b(?:previously|formerly|was|were|plan|option|tier|class)\b/i;
 /** Whether every other figure of the statement is tied to `what` by its own words: in brackets after it, or joined to it by words
  * of the closed list ("S$5,000 total, S$500 per item"). Another person's, benefit's or plan's figure is not ("Nora Aziz
@@ -71,6 +77,8 @@ function oneStatement(own: string): boolean {
     const gap = own.slice(figures[i - 1][1], figures[i][0]), open = gap.lastIndexOf("(");
     if (NOT_TIED.test(gap)) return false;
     if (open > gap.lastIndexOf(")")) continue;
+    // "From S$200 to S$3,000", "between S$1,000 and S$10,000", "S$1,000 to S$8,000 depending on the operation": one range.
+    if (RANGE.test(gap) || (/^\s*(?:and|-|\u2013)\s*$/i.test(gap) && /\b(?:between|from)\s*$/i.test(own.slice(0, figures[i - 1][0])))) continue;
     const plain = gap.replace(/\([^()]*\)?|^[^()]*\)/g, " ");
     if (/[.:](?:\s|$)|[|\u2013\u2014]/.test(plain)) return false;
     const last = plain.split(/[,;]/).pop()!, first = wordsOf(plain)[0];
@@ -102,7 +110,7 @@ const GOES_ON = /^\s*(?:\p{Ll}|\()/u;
 export function lineQualifier(line: string | null | undefined, benefit: string, what: Beside, said: readonly string[], next?: string | null): string | null {
   const all = (line ?? "").split("\t"), at = all.findIndex((c) => holds(c, what));
   // A line that leads into a list is never shown, cut or with the list's first item alone (Critic on #1596).
-  if (/(?::|\bfollows)\s*$/i.test(all.at(-1) ?? "")) return null;
+  if (/(?::|\bfollows)\s*$/i.test(all.at(-1) ?? "") && !(at < all.length - 1 && /^\s*(?:notes?|remarks?)\s*:\s*$/i.test(all.at(-1)!))) return null;
   if (at < 0 || all.some((c, i) => i !== at && holds(c, what))) return null;
   let text = all[at].replace(/\s+/g, " ").trim();
   // The line below goes on from this one when it ends open, or when that line opens with a word that ties or limits an amount:
@@ -119,13 +127,18 @@ export function lineQualifier(line: string | null | undefined, benefit: string, 
     // "Up to S$600" straight before the row's own amount is the figure itself, and so is the row's own share.
     if (/^(?:up\s+to|max(?:imum)?(?:\s+of)?|limited\s+to)\s/i.test(m[0]) && Math.abs((moneyIn(rest)[0]?.value ?? NaN) - amount) < 0.005) return false;
     if (typeof what === "object" && /%$/.test(m[0]) && holds((own.slice(0, m.index).match(/[\d.]*$/)?.[0] ?? "") + m[0], what)) return false;
+    // A day already past is when the cover began, no limit on what it pays now.
+    const from = /\bfrom\s+(\d.*)$/i.exec(m[0])?.[1], day = from && /\d{4}$/.test(from) ? dayOf(from.replace(/(\d)(?:st|nd|rd|th)\b/i, "$1")) : null;
+    if (day != null && day <= singaporeDay(new Date())) return false;
     const near = rest.slice(0, m[0].length + 14).replace(/[\p{L}\p{N}]+$/u, (w, i: number) => (/^[\p{L}\p{N}]/u.test(rest.slice(m[0].length + 14)) && i >= m[0].length ? "" : w));
     return !says(known, flat(near).split(" ").slice(0, 4).join(" "));
   });
   // A second amount with its own words: "S$10,000 (S$5,000 for pre-existing conditions)", "S$5,000 total, S$500 per item".
   const figures = moneyIn(own), words = figures.reduceRight((t, f) => t.slice(0, f.index) + " " + t.slice(f.index + f.length), own);
   const second = what !== "as_charged" && /\p{L}{3,}/u.test(words) && figures.some((f) => !(Math.abs(f.value - amount) < 0.005) && !said.some((t) => moneyIn(t).some((x) => x.value === f.value)));
-  return left.length || second ? own : null;
+  // "S$500 to S$5,000" has no other word: the range itself is what one of its ends leaves out.
+  const range = typeof what === "number" && figures.length === 2 && RANGE.test(own.slice(figures[0].index + figures[0].length, figures[1].index));
+  return left.length || second || range ? own : null;
 }
 
 type Sum = { sumInsured: number | null; cover: string; fallingWords?: string | null; agedWords?: string | null; paidPart?: unknown; source: { documentId: string; page: number; excerpt: string } };
