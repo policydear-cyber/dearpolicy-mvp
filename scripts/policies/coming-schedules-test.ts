@@ -302,6 +302,8 @@ async function main() {
     assert.deepEqual([onePolicy(p("AB-10000-1", "AB-10000-1"), p("AB 10000 1", "AB-10000-1")), onePolicy(p("AB-1OOOO-1", "AB-1OOOO-1"), p("AB-10000-1", "AB-10000-1")), onePolicy(p(null, "Policy AB-10000-1"), p("AB-10000-1", "AB-10000-1"))], [true, true, true], "written another way, a scan's letters, one not read");
     const both = "Policy AB-10000-1 Certificate CT-200002";
     assert.deepEqual([onePolicy(p("AB-10000-1", both), p("CT-200002", both)), onePolicy(p("AB-10000-1", both), p("CT-200002", both, "Wren Health")), onePolicy(p("AB-10000-1", "AB-10000-1"), p("CT-200002", both))], [true, false, false], "a policy and a certificate number");
+    const named = (x: string, y: string) => onePolicy(p("AB-10000-1", both, x), p("CT-200002", both, y));
+    assert.deepEqual([named("Tern Yearly Term", "Tern Yearly Term Plan A"), named("Tern Yearly Term", ""), named("Tern Yearly Term", "Tern Yearly Term Rider"), named("Tern Term", "Tern Terminal Care")], [true, true, false, false]);
   });
   await test("two on file since before this rule are settled by the daily run", async () => {
     const { settleEndedEverywhere } = await import("@/lib/policies/coming-schedules");

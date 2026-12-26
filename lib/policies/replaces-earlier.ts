@@ -54,12 +54,18 @@ export function takesThePlaceOf(newer: SchedulePaper, older: SchedulePaper): boo
   return !!said && (said.all || (!!said.dated && printedDates(older.text).includes(said.dated))) && samePlan(newer, older, said.all);
 }
 
+function sameName(a: string | null, b: string | null): boolean {
+  const [short, long] = [plain(a ?? ""), plain(b ?? "")].sort((x, y) => x.length - y.length);
+  if (!short) return true;
+  return ` ${long} `.includes(` ${short} `) && !ADDED.test(` ${long} `.replace(` ${short} `, " "));
+}
 /** Whether two papers are of one policy: they print the same policy number as their own. A number that only stands on the other
  * paper is a mention: a life policy from another insurer that lists "Other policies you told us about: … FH-1101-1" set the
  * hospital plan FH-1101-1 aside (TE2 round 202). Two own numbers that differ are two policies, unless each paper prints both
- * and they are called the same (a policy and a certificate number, one read from each). */
+ * (a policy and a certificate number, one read from each) and they aren't called two different things: one name missing, or
+ * inside the other without a rider's word (Critic on #1590). */
 export function onePolicy(a: { text: string; number: string | null; product: string | null }, b: { text: string; number: string | null; product: string | null }): boolean {
   if (a.number && b.number && policyNumberKey(a.number) !== policyNumberKey(b.number))
-    return printsPolicyNumber(a.text, b.number) && printsPolicyNumber(b.text, a.number) && !!plain(a.product ?? "") && plain(a.product ?? "") === plain(b.product ?? "");
+    return printsPolicyNumber(a.text, b.number) && printsPolicyNumber(b.text, a.number) && sameName(a.product, b.product);
   return (!!a.number && printsPolicyNumber(b.text, a.number)) || (!!b.number && printsPolicyNumber(a.text, b.number));
 }
