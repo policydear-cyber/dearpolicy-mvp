@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { benefitRowsFromText } from "../../lib/documents/layout";
 import { paidMonthly } from "../../lib/policies/paid-monthly";
+import { validateCatalogFormula } from "../../lib/policies/benefit-catalog";
 import { parseBenefitValue } from "../../lib/policies/benefit-rows";
 
 let failed = 0;
@@ -32,6 +33,11 @@ T("A4 a word more, a rate under a ceiling, a choice, a multiplier or a footnote 
 T("A5 what was read before reads the same", () => {
   assert.deepEqual(read("Up to S$500 per incident"), ["expense_cap", 500, "SGD", null]); assert.deepEqual(read("S$30 per day"), ["daily", 30, "SGD", "day"]); assert.deepEqual(read("S$1,000 per claim"), ["fixed", 1000, "SGD", null]);
   assert.equal(read("$5,000 maximum")?.[2] ?? null, null, "a bare sign is no currency");
+});
+T("A6 a model's reading of a weekly or yearly sum is no one payment either", () => {
+  const of = (quote: string, value: number) => validateCatalogFormula({ kind: "fixed", value, currency: "SGD", quote, factKey: null, offsetDays: null, maximumDays: null, benefitName: "Temporary disablement" }).formulaKind;
+  for (const q of ["Temporary disablement benefit\tS$500 per week", "We will pay a benefit of S$500 a week.", "Weekly benefit S$500", "Benefit S$500 yearly", "We pay a benefit of S$500 each year."]) assert.equal(of(q, 500), "none", q);
+  for (const q of ["We will pay a benefit of S$500.", "We will pay a benefit of S$500 a month.", "We will pay S$500 once. The policy is renewed each year."]) assert.equal(of(q, 500), "fixed", q);
 });
 console.log(`amount wordings: ${failed} failed`);
 if (failed) process.exit(1);

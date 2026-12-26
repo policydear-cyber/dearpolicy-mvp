@@ -1116,6 +1116,9 @@ function besideFigure(quote:string,value:number):{own:string|null;rest:string}{
 }
 /** The currency a sign names, whatever the size of the figure beside it ("AED 50"); null when it names none or several ("Rs"). */
 const currencyOfSign=(sign:string):string|null=>explicitCurrency(`${sign.toUpperCase()}1,000`)??currencyPrinted(`${sign.toUpperCase()} 1,000`)??currencyPrinted(`${sign.toUpperCase()}1,000`);
+/** A sum paid by the week or the year: the period right after the figure, or "weekly benefit". Never "S$5,000 per policy year"
+ * (a limit's own period) or "renewed each year" further on. */
+const WEEKLY_OR_YEARLY=/\d\s*(?:sgd|usd|myr)?\s*(?:(?:per|an?|each|every|\/)\s*(?:week|wk|year|yr|annum)\b|weekly\b|yearly\b|annually\b|p\.\s?a\b)|\b(?:weekly|yearly)\s+(?:cash\s+)?(?:benefit|income|payment|payout|indemnity|allowance|sum)s?\b/;
 export function validateCatalogFormula(input:{
   kind:string;value:number|null;currency:string|null;quote:string;
   factKey:string|null;offsetDays:number|null;maximumDays:number|null;coverageCurrency?:string|null;benefitName?:string|null;
@@ -1164,6 +1167,9 @@ export function validateCatalogFormula(input:{
   if(!money||printedNumber(money[1]??money[2],null,{lakh:groupsInLakhs(quote)})!==value)return none;
   if(input.kind==="fixed"){
     if(/\bup to\b|maximum|limit|cap|per day|daily|reimburs|expense|actual cost/.test(quote))return none;
+    // "S$500 per week" is no one payment of S$500, whoever read it: the table reader keeps such a row as printed, and a model's
+    // reading of it must not put the figure back (Critic).
+    if(WEEKLY_OR_YEARLY.test(quote))return none;
     if(!/\b(?:pay|pays|payable|benefit)\b/.test(quote))return none;
     return {formulaKind:"fixed",formulaValue:value,currency,factKey:null,offsetDays:null,maximumDays:null};
   }
