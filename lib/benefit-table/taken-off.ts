@@ -48,6 +48,25 @@ const WAITS = [
 ].map((s) => new RegExp(s, "iu"));
 /** A benefit that pays income while a person can't work, never a hospital's daily cash or a lump sum for permanent disability. */
 const INCOME = /\b(?:income|salary|earnings|disability|disablement|disabled|(?:unable\s+to|off)\s+work)\b/iu, NO_INCOME = /\b(?:hospital\w*|permanent|death|critical|family|retirement|maternity|premiums?|lump)\b/iu;
+/** When one named benefit starts: "Maternity benefits start after 10 months of cover." stood on no page beside "Normal delivery: up to
+ * S$8,000" (TE2 round 204). The first group is the benefit as the sentence calls it. */
+const KIND = String.raw`((?:\p{L}[\p{L}'\u2019-]*(?:\s+|\s*[,/&]\s*)){0,5}?\p{L}[\p{L}'\u2019-]*?)(?:\s+(?:benefits?|cover(?:age)?|claims?|treatment))?`;
+const OF_COVER = String.raw`(?:\s+(?:of\s+(?:being\s+)?(?:continuous\s+)?(?:cover(?:age|ed)?|insurance|membership)|(?:from|after)\s+(?:the\s+|your\s+)?(?:policy\s+|cover\s+)?start(?:\s+date)?))`;
+const STARTS = [
+  String.raw`^${KIND}\s+(?:(?:will\s+)?(?:only\s+)?(?:starts?|begins?)|(?:is|are)\s+(?:only\s+)?(?:payable|paid|covered|available))\s+(?:only\s+)?(?:after\s+)?${SPAN}${OF_COVER}[.]?$`,
+  String.raw`^${KIND}\s+(?:is|are)\s+not\s+(?:payable|paid|covered|available)\s+(?:in|during|for|within)\s+(?:your\s+first\s+)?${SPAN}${OF_COVER}?[.]?$`,
+  String.raw`^(?:there\s+is\s+a\s+|a\s+)?waiting\s+period\s+of\s+${SPAN}\s+(?:applies\s+(?:to|for)|for)\s+(?:the\s+|your\s+|all\s+)?${KIND}[.]?$`,
+  String.raw`^(?:there\s+is\s+)?a\s+${SPAN}\s+waiting\s+period\s+(?:applies\s+(?:to|for)|for)\s+(?:the\s+|your\s+|all\s+)?${KIND}[.]?$`,
+  String.raw`^waiting\s+period\s+for\s+(?:the\s+|your\s+|all\s+)?${KIND}\s*:\s*${SPAN}${OF_COVER}?[.]?$`,
+  String.raw`^we\s+(?:only\s+)?(?:pay|cover)\s+(?:for\s+)?(?:the\s+|your\s+|any\s+)?${KIND}\s+(?:only\s+)?after\s+${SPAN}${OF_COVER}[.]?$`,
+  String.raw`^you\s+must\s+(?:be|have\s+been)\s+covered\s+for\s+(?:at\s+least\s+)?${SPAN}\s+before\s+(?:we\s+(?:pay|cover)|you\s+can\s+claim)\s+(?:for\s+)?(?:the\s+|your\s+|any\s+)?${KIND}[.]?$`,
+].map((s) => new RegExp(s, "iu"));
+/** What a schedule lists under a benefit's everyday name. */
+const LISTED: [RegExp, RegExp][] = [
+  [/^(?:maternity|pregnancy|childbirth|pregnancy\s+and\s+childbirth|maternity\s+and\s+childbirth)$/i, /\b(?:maternity|pregnancy|child\s?birth|(?:normal|natural|vaginal|ca?esare?an|multiple)\s+(?:delivery|birth|section)|(?:ante|pre|post)-?natal)\b/i],
+  [/^(?:dental|dentist)$/i, /^dental\b/i], [/^optical$/i, /^(?:optical|glasses|spectacles|(?:contact\s+)?lenses)\b/i],
+];
+const startOf = (t: string) => (t.length > 160 ? null : STARTS.map((re) => re.exec(t)?.[1]).find(Boolean) ?? null);
 /** The length a wait prints, so one wait said twice is one. */
 const lengthOf = (t: string) => /\b\d{1,3}(?:st|nd|rd|th)?[\s-]+(?:consecutive\s+|continuous\s+|calendar\s+)?(?:day|week|month)|\b(?:two|three|four|six|twelve)[\s-]+(?:day|week|month)/iu.exec(t)?.[0].toLowerCase().replace(/[\s-]+/g, " ") ?? t.toLowerCase();
 /** What may stand right above a wait for it to be the whole income benefit's: that benefit's own line, a plain field or amount, or an
@@ -57,9 +76,11 @@ const plainAbove = (t: string) => { const x = t.replace(/\b(?:critical|terminal)
 const HEADING = /^(?:(?:your\s+)?(?:policy\s+|benefits?\s+)?schedule|your\s+benefits|(?:waiting|deferred|deferment|elimination)\s+periods?|when\s+(?:we\s+pay|(?:your\s+)?(?:payments?|benefits?)\s+starts?)):?$/iu;
 const EVENT = /\b(?:pregnan\w*|mental|surgery|hospital\w*|examples?|self-?\s?employed|if|spouse)\b/iu;
 /** The line after a wait that changes it: "For accidents, 7 days.", "There is no wait for accidents.", "(illness only)". */
-const changesWait = (t: string) => !/\p{Sc}\s?\d|\b(?:free[\s-]look|cooling[\s-]off|grace|notice)\b/iu.test(t) && /[\d.!()]|:/.test(t) && (CAUSE.test(t) || EVENT.test(t) || lengthOf(t) !== t.toLowerCase() || /\bwaiv\w*|\bwaits?\b/iu.test(t) || /\bday\s+(?:one|1)\b|\bno\s+(?:wait(?:ing)?|deferred|deferment)\b/iu.test(t));
+const changesWait = (t: string) => !/\p{Sc}\s?\d|\b(?:free[\s-]look|cooling[\s-]off|grace|notice)\b/iu.test(t) && /[\d.!()]|:/.test(t) && (CAUSE.test(t) || EVENT.test(t) || lengthOf(t) !== t.toLowerCase() || /\bwaiv\w*|\bwaits?\b|\b(?:previous|prior|served|counts?)\b/iu.test(t) || /\bday\s+(?:one|1)\b|\bno\s+(?:wait(?:ing)?|deferred|deferment)\b/iu.test(t));
+/** The same after a benefit's own start; the next benefit's start, or another benefit's line, is no part of it. */
+const changesStart = (t: string) => !startOf(t) && !(/^[^:]{3,40}:\s/.test(t) && !CAUSE.test(t.split(":")[0])) && changesWait(t);
 /** Finds the pages that may print such a sentence. */
-export const TAKEN_OFF_SQL = String.raw`\m(taken\s+(off|out|from)|deducted\s+from|subtracted\s+from|part\s+of|paid\s+out\s+of|advance|reduces?|reduced\s+by|lowers?|lowered\s+by|comes?\s+(off|out)|deduct|subtract|take|accelerates?|return|refund|repay|pay\s+back|give\s+back|unable\s+to\s+work|off\s+work|disabled|to\s+work\s+for|deferred\s+period|deferment\s+period|before\s+payments?\s+start|day\s+of\s+disab\w*|elimination\s+period)\M`;
+export const TAKEN_OFF_SQL = String.raw`\m(taken\s+(off|out|from)|deducted\s+from|subtracted\s+from|part\s+of|paid\s+out\s+of|advance|reduces?|reduced\s+by|lowers?|lowered\s+by|comes?\s+(off|out)|deduct|subtract|take|accelerates?|return|refund|repay|pay\s+back|give\s+back|unable\s+to\s+work|off\s+work|disabled|to\s+work\s+for|deferred\s+period|deferment\s+period|before\s+payments?\s+start|day\s+of\s+disab\w*|elimination\s+period|waiting\s+period|of\s+(being\s+|continuous\s+)*(cover|covered|coverage|insurance|membership)|the\s+first|your\s+first|start\s+date|must\s+(be|have\s+been)\s+covered)\M`;
 const FILLER = new Set("a an any each every all the your this that and or for of on in payment payout benefit amount claim sum insured assured cover coverage limit paid made we have pay money total full earlier previous same policy plan under by us one".split(" "));
 /** Words of a benefit's name that the sentence may leave out. */
 const SAME = new Set("critical illness disease stage basic main lump total permanent".split(" "));
@@ -87,29 +108,30 @@ const ALSO = /\b(?:both|each|exceptions?|reductions?|members?)\b/iu, NOT_ABOUT =
 const WHEN = /^(?!.*[.!?]$)(?!.*\p{Sc}\s?\d).*(?:\b(?:before|after|until|from)\s.*\d|\b(?:only|previous|old|former)\b)/iu;
 /** A cause of death: under "Suicide" the first years' sentence is about that cause alone (Critic on #1614). */
 const CAUSE = /\b(?:suicid\w*|accident\w*|illness|disease|sickness|self[\s-]*(?:inflicted|injur\w*|harm)|injur(?:y|ies)|pre-?\s?existing|war|drugs?|alcohol)\b/iu;
-export type TakenOff = { sentence: string; from: string[]; to: string[]; /** It is the wait before income is paid, and the line above it. */ wait?: string; /** A wait that is only counted, never quoted: its place on the page makes it a cause's, a plan's or a person's. */ other?: boolean };
+export type TakenOff = { sentence: string; from: string[]; to: string[]; /** It is the wait before income is paid, and the line above it. */ wait?: string; /** A wait that is only counted, never quoted: its place on the page makes it a cause's, a plan's or a person's. */ other?: boolean; /** It is when this one benefit starts, named as the sentence names it. */ starts?: string };
 /** The sentences of a document's pages that say one payment comes off another amount. */
 export function takenOffSentences(pages: readonly { text: string }[], known: { product?: string | null; people?: readonly string[] } = {}): TakenOff[] {
   const own = [known.product ?? ""], people = new Set((known.people ?? []).map((n) => words(n).join(" ")).filter(Boolean));
   const names = (t: string) => [...people].some((n) => ` ${words(t).join(" ")} `.includes(` ${n} `));
   return pages.flatMap((p) => letterSentences(p.text)).flatMap((sentence, i, all) => {
-    const instead = sentence.length > 240 ? null : INSTEAD.map((re) => re.exec(sentence)).find(Boolean) ?? null, wait = sentence.length <= 160 && WAITS.some((re) => re.test(sentence));
-    if (!instead && !wait && (sentence.length > 200 || /\d/.test(sentence) || OTHER.test(sentence.replace(/^(?:if|when|once)\s+we\b/i, "")))) return [];
+    const instead = sentence.length > 240 ? null : INSTEAD.map((re) => re.exec(sentence)).find(Boolean) ?? null, wait = sentence.length <= 160 && WAITS.some((re) => re.test(sentence)), starts = wait ? null : startOf(sentence);
+    if (!instead && !wait && !starts && (sentence.length > 200 || /\d/.test(sentence) || OTHER.test(sentence.replace(/^(?:if|when|once)\s+we\b/i, "")))) return [];
     const m = SHAPES.map((re) => re.exec(sentence)).find(Boolean), r = m ? null : REVERSED.exec(sentence);
-    if (!instead && !m && !r && !wait) return [];
-    const said = (t: string) => words(t).filter((w) => !FILLER.has(w)), from = wait ? ["income"] : said(instead ? instead[1] : m ? m[1] : r![2]), to = instead || wait ? [] : said(m ? m[2] : r![1]);
-    if (!from.length || (!to.length && !instead && !wait)) return [];
+    if (!instead && !m && !r && !wait && !starts) return [];
+    const said = (t: string) => words(t).filter((w) => !FILLER.has(w)), from = wait ? ["income"] : starts ? said(starts) : said(instead ? instead[1] : m ? m[1] : r![2]), to = instead || wait || starts ? [] : said(m ? m[2] : r![1]);
+    if (!from.length || (!to.length && !instead && !wait && !starts)) return [];
     // Under a line that says whose, which or when, it is not said of the whole paper ("Plan B only:", "This section is for the Restore rider.").
-    const above = all[i - 1] ?? "", silent = wait ? [{ sentence, from, to, wait: above, other: true }] : [];
+    const above = all[i - 1] ?? "", silent = wait ? [{ sentence, from, to, wait: above, other: true }] : starts ? [{ sentence, from, to, starts, other: true }] : [];
     if ((/:$/.test(above) && !NOTES.test(above) && !(wait && HEADING.test(above))) || WHEN.test(above) || (!/\p{Sc}\s?\d/u.test(above) && one(above, own)) || people.has(words(above).join(" ")) || POINTS.test(without(above, own)) || (instead && CAUSE.test(above) && !/\p{Sc}\s?\d/u.test(above))
+      || (starts && /^(?:if|for|when|examples?)\b/iu.test(above) && !/[.!]$/.test(above))
       || (wait && !plainAbove(above) && !(known.product && words(above).join(" ") === words(known.product).join(" ")))
       || (names(above) && !/^[\p{L}\s]{4,30}:/u.test(above))) return silent;
     // Quoted with the sentences that change it, or not at all (Critic on #1606).
     let end = i + 1;
-    const changes = (t: string) => GOES_ON.test(t) || (wait && changesWait(t)) || (!!instead && /[.!]$/.test(t) && DEATHS.test(t)) || (/[.!]$/.test(t) && !NOT_ABOUT.test(t) && (one(t, own) || names(t) || ALSO.test(t) || /\bin\s+full\b|\bfull\s+(?:\p{L}+\s+){0,3}(?:amount|sum|benefit)\b/iu.test(t)));
+    const changes = (t: string) => GOES_ON.test(t) || (wait && changesWait(t)) || (!!starts && changesStart(t)) || (!!instead && /[.!]$/.test(t) && DEATHS.test(t)) || (/[.!]$/.test(t) && !NOT_ABOUT.test(t) && (one(t, own) || names(t) || ALSO.test(t) || /\bin\s+full\b|\bfull\s+(?:\p{L}+\s+){0,3}(?:amount|sum|benefit)\b/iu.test(t)));
     while (end < all.length && (changes(all[end]) || (end > i + 1 && /\bexceptions?\b/iu.test(all[end - 1])))) end++;
     const whole = all.slice(i, end).join(" ");
-    return end - i > 3 || whole.length > 400 ? silent : [{ sentence: whole, from, to, ...(wait ? { wait: above } : {}) }];
+    return end - i > 3 || whole.length > 400 ? silent : [{ sentence: whole, from, to, ...(wait ? { wait: above } : starts ? { starts } : {}) }];
   });
 }
 /** The sentences that name this benefit, where the document's `names` hold both sides of each: "early stage" and "major stage".
@@ -123,9 +145,14 @@ export function takenOffFor(name: string, names: readonly string[], sentences: r
   // Two different waits may be two plans' or two causes': neither is quoted, unless the other stands under another income benefit's own line.
   // A document with two income benefits has the wait only on the one its line above names.
   const called = (n: string) => words(n).join(" "), paysIncome = (n: string) => INCOME.test(n) && !NO_INCOME.test(n), income = [...new Set((row.benefits ?? names).filter(paysIncome).map(called))].sort((a, b) => b.length - a.length);
-  const under = (s: TakenOff) => income.find((n) => ` ${called(s.wait!)} `.includes(` ${n} `)), waiting = sentences.filter((s) => s.wait != null && [undefined, called(name)].includes(under(s)));
+  // A wait kept back under another listed benefit's own line ("Total and permanent disability") is that benefit's (Critic on #1617).
+  const listed = [...new Set((row.benefits ?? names).map(called))].sort((a, b) => b.length - a.length), on = (s: TakenOff, all: string[]) => all.find((n) => ` ${called(s.wait!)} `.includes(` ${n} `));
+  const under = (s: TakenOff) => on(s, s.other ? listed : income), waiting = sentences.filter((s) => s.wait != null && [undefined, called(name)].includes(under(s)));
   const wait = new Set(waiting.map((s) => lengthOf(s.sentence))).size === 1 ? waiting.find((s) => !s.other && (income.length < 2 || under(s))) : undefined;
+  // "Maternity" is each delivery a schedule lists; two different starts for one benefit may be two plans'.
+  const begins = sentences.filter((s) => s.starts && [s.starts, ...s.starts.split(/\s*(?:[,/&]|\band\b)\s*/iu)].some((k) => { const side = words(k).filter((w) => !FILLER.has(w)); return side.length > 0 && (calls(name, side, false) || LISTED.some(([kind, rows]) => kind.test(k.trim()) && rows.test(name))); })), start = new Set(begins.map((s) => lengthOf(s.sentence))).size === 1 ? begins.find((s) => !s.other) : undefined;
   return sentences.filter((s) => {
+    if (s.starts) return s === start;
     if (s.wait != null) return s === wait && paysIncome(name) && !/\blump\s+sum\b/iu.test(row.line ?? "");
     if (!s.to.length) return holds(name, s.from);
     const from = names.filter((n) => holds(n, s.from)), to = names.filter((n) => holds(n, s.to) && !holds(n, s.from));
@@ -133,5 +160,5 @@ export function takenOffFor(name: string, names: readonly string[], sentences: r
   }).map((s) => s.sentence);
 }
 /** Whether a condition is such a sentence: it says what a payment does to another amount, or how long a person is off work before income
- * is paid, not how much this one pays. */
-export const tiesAmounts = (condition: string) => takenOffSentences([{ text: condition }]).some((s) => s.to.length > 0 || (s.wait != null && !s.other && !/\bperiod\b/i.test(condition)));
+ * is paid, or when the benefit starts, not how much this one pays. */
+export const tiesAmounts = (condition: string) => takenOffSentences([{ text: condition }]).some((s) => s.to.length > 0 || (s.wait != null && !s.other && !/\bperiod\b/i.test(condition)) || (!!s.starts && !s.other && !/%|\b(?:half|reduced?|less|only\s+part)\b|\p{Sc}\s?\d/iu.test(condition)));
