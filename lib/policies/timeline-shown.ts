@@ -11,6 +11,14 @@ export function timelineWorthDrawing(policies: readonly Pick<LifePolicy, "endsOn
     || [p.endsOn, p.premiumsEnd?.on, p.matures?.on].some((d) => !!d && dayMs(d) - now > 2 * YEAR));
 }
 
+/** No age is said past this: "31 Jul 2099 (age 155)" is only a far-off date a paper prints (TE2 round 206 #4). */
+export const OLDEST_AGE = 110;
+/** Where the timeline's scale ends: ten years on at least, else the last printed date within a lifetime. An end at age 155 would
+ * push every nearer date into a sliver, so its bar runs to the edge and its day stays in words. */
+export function timelineEnd(dates: readonly number[], now: number, age: number | null): number {
+  return Math.max(now + 10 * YEAR, ...dates.filter((d) => age == null || age + (d - now) / YEAR <= OLDEST_AGE));
+}
+
 /** The line above the bars: the dashed bar is explained only when one is drawn, and ages only when they are shown. */
 export function timelineHow(openBarDrawn: boolean, agesShown: boolean): string {
   return [openBarDrawn ? "A dashed bar has no end printed." : "", agesShown ? "Ages along the bottom." : ""].filter(Boolean).join(" ");
@@ -21,5 +29,5 @@ export function timelineHow(openBarDrawn: boolean, agesShown: boolean): string {
  * running today (TE2 round 149 #3). */
 export function datedCoverWords(p: LifePolicy): string {
   const span = p.startsText ? `From ${p.startsText} until ${p.endsText}` : `Until ${p.endsText}`;
-  return `${span}${p.endAge ? ` (age ${p.endAge})` : ""}${p.state === "renewed" ? ", from the renewal receipt" : p.renewalOnFile ? `, renewal notice for cover to ${p.renewalOnFile.untilText}` : ""}`;
+  return `${span}${p.endAge && p.endAge <= OLDEST_AGE ? ` (age ${p.endAge})` : ""}${p.state === "renewed" ? ", from the renewal receipt" : p.renewalOnFile ? `, renewal notice for cover to ${p.renewalOnFile.untilText}` : ""}`;
 }
