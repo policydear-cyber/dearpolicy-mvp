@@ -9,7 +9,7 @@ import { NextRequest } from "next/server";
 import { BenefitTableCoverage, type BenefitTableData } from "@/components/benefit-table-coverage";
 import { bonusLineOf } from "@/lib/policies/bonus-statement";
 import { paidToOther } from "@/lib/policies/paid-to-other";
-import { limitLeftOf } from "@/lib/policies/limit-left";
+import { incomePaidLessOf, limitLeftOf } from "@/lib/policies/limit-left";
 import { exclusionLetterOf, policyLetterNotes, termsLetterOf } from "@/lib/policies/terms-letter";
 import { policyLoanOf } from "@/lib/policies/policy-loan";
 import { dayOf } from "@/lib/policies/policy-dates";
@@ -61,6 +61,18 @@ async function main() {
     await test(`the year's limit left: ${line}`, () => assert.deepEqual(leftOf(`${PAID8}\n${line}`)?.words, [PAID8, line]));
   for (const line of ["Your annual limit is S$250,000.00.", "Your remaining annual limit would be S$241,800.00.", "You have S$300.00 left to pay.", "You have S$300.00 left for your premium.", "You have 14 days left to reply.", "You have 14 days left.", "You have 10 cooling off days left.", "You have 2 reminder days left.", "You have 3 missed visits remaining.", "You have S$200.00 left for settlement.", "Your remaining credit limit is S$300.00.", "There is S$300.00 left for you.", "You have 14 working days left.", "Your remaining loan limit is S$300.00.", "You have S$3,000.00 left for cancer treatment until 01/03/2027.\nYou have S$800.00 left for dental care until 01/09/2027.", "Your remaining lifetime limit is S$241,800.00.", "Your remaining annual limit is S$241,800.00.\nThis letter was sent in error.", "Your remaining rider annual limit is S$2,000.00."])
     await test(`no limit left read: ${line}`, () => assert.equal(leftOf(`${PAID8}\n${line}`), null));
+
+  const PAY = "We will pay you S$3,200.00 a month from 01/12/2026 while you cannot work.", SHARE = "This is 80% of your monthly income benefit because you still earn part of your income.", lessOf = (text: string) => incomePaidLessOf([{ text: HEAD + text }]);
+  for (const [pay, less] of [[PAY, SHARE], ["We are paying you S$2,000 a month until 31/05/2027.", "This is less than your full monthly benefit because you work part time."], ["We are now paying you S$700 each week.", "Your weekly benefit has been reduced from S$1,000 to S$700 a week because you are back at work part time."]])
+    await test(`an income claim paid at less: ${less}`, () => assert.deepEqual(lessOf(`We have accepted your claim.\n${pay}\n${less}\nPlease send us a report by 15/01/2027, or your payments will stop.`)?.words, ["We have accepted your claim.", pay, less, "Please send us a report by 15/01/2027, or your payments will stop."]));
+  // The payments' last day, however it is said; none where the letter's end can't be dated (Critic).
+  for (const [text, last] of [[`We will pay you S$3,200 a month until 31 August 2026 or until you return to work.\n${SHARE}`, "31/08/2026"], [`${PAY}\n${SHARE}\nPayments end on 31/08/2026.`, "31/08/2026"],
+    [`We will pay you S$3,200 a month from 01/06/2026 to 31/08/2026.\n${SHARE}`, "31/08/2026"], [`We will pay you S$3,200 a month for the period 01/06/2026 to 31/08/2026.\n${SHARE}`, "31/08/2026"], [`${PAY}\n${SHARE}\nPayments run from 1 June 2026 to 31 August 2026.`, "31/08/2026"], [`${PAY}\n${SHARE}\nThe benefit period is 01/06/2026 - 31/08/2026.`, "31/08/2026"], [`${PAY}\n${SHARE}\nYour last payslip was dated 30/11/2026.`, null], [`${PAY}\n${SHARE}\nThe last payment is on 31/08/2026.`, "31/08/2026"], [`${PAY}\n${SHARE}\nWe will stop paying on 31/08/2026.`, "31/08/2026"], ["We will pay you S$3,200 a month, which is 80% of your monthly benefit.", null], [`${PAY}\n${SHARE}`, null]] as const)
+    await test(`income paid at less, last day ${last}: ${text.split("\n").at(-1)}`, () => { const x = lessOf(text); assert.ok(x); assert.equal(x.until, last ? dayOf(last) : null); });
+  for (const text of [`We will pay you S$3,200 a month for three months from 01/06/2026.\n${SHARE}`, `We will pay you S$3,200 a month until you return to work.\n${SHARE}`, `We will pay you S$3,200 a month for June, July and August 2026.\n${SHARE}`, `${PAY}\n${SHARE}\nPayments end after your next review.`, `We will pay you S$3,200 a month if you send us the form.\n${SHARE}`, `${PAY}\n${SHARE}\nPayments start once your claim is approved.`, `${PAY}\n${SHARE}\nThis is for your wife\u2019s policy.`, `${PAY}\n${SHARE}\nYours sincerely\nPS: Please disregard this letter.`])
+    await test(`income paid at less not read: ${text.replace(/\n/g, " / ")}`, () => assert.equal(lessOf(text), null));
+  for (const text of [PAY, SHARE, `${PAY}\nThis is your full monthly benefit.`, `${PAY}\n${SHARE}\nOur last letter was sent in error.`, `${PAY}\n${SHARE}\nWe have stopped your payments. They have ended.`, `We would pay you S$3,200.00 a month.\n${SHARE}`, `${PAY}\nThis is 80% of your salary.`, `${PAY}\n${SHARE}\nThis is an estimate only.`])
+    await test(`not read as paid at less: ${text.replace(/\n/g, " / ")}`, () => assert.equal(lessOf(text), null));
 
   const EXCESS = "Your excess will change from S$600 to S$900 each claim from 10/03/2027.", termsOf = (text: string) => termsLetterOf([{ text: HEAD + text }]);
   for (const line of [EXCESS, "From 10/03/2027 your deductible will be S$4,000.00 each policy year.", "Your overseas medical limit will be reduced to S$50,000 with effect from 10 March 2027.", "Your co-payment will increase from 5% to 10% from 10/03/2027.",
@@ -169,6 +181,12 @@ async function main() {
         const times = async (row: string) => (await coverage([{ text: HEAD + row + body }], undefined, "", "Omar Aziz")).split("The insurer’s ").length - 1;
         assert.equal(await times(""), 0, body); assert.equal(await times("Life assured: Noor Aziz\n"), 1, body);
       }
+    });
+    await test("an income claim paid at less is quoted on that policy's card, whose own sum stays, until a later letter or its last day", async () => {
+      const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10).split("-").reverse().join("/"), on = (n: number, body: string, number?: string) => ({ text: HEAD.replace("20/05/2026", day(n)) + body, number }), one: [string, number][] = [["Disability Income", 4000]];
+      const shown = await coverage([on(-5, `${PAY}\n${SHARE}`)], one); assert.ok(shown.includes(`says: “${PAY} ${SHARE}”`), shown);
+      for (const [why, letters] of [["a later letter", [on(-5, `${PAY}\n${SHARE}`), on(-2, "We will pay your full monthly benefit from now on.")]], ["its last day is past", [on(-40, `We are paying you S$3,200 a month until ${day(-3)}.\n${SHARE}`)]], ["another policy", [on(-5, `${PAY}\n${SHARE}`, "ZZ-10-55555")]]] as const)
+        assert.doesNotMatch(await coverage([...letters], one), /80% of your monthly/, why);
     });
     await test("what is left of the year's limit is quoted until its last day, or a later claim letter", async () => {
       const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10).split("-").reverse().join("/"), on = (n: number, body: string, number?: string) => ({ text: HEAD.replace("20/05/2026", day(n)) + body, number });

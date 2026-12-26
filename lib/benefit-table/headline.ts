@@ -155,7 +155,7 @@ const TIMES_PAY = /^(?:up\s+to\s+)?(?:\d{1,3}|one|two|three|four|five|six|ten|tw
  * its own words, since the page said "no figure printed" (TE2 round 188 #3). Only when the row's cell says nothing else, under the
  * row's own label; no amount is worked out. */
 export function printedTimesPay(r: Pick<SummaryRow, "figure" | "benefit">): string | null {
-  if (r.figure.kind !== "none" || r.figure.why !== "no figure printed") return null;
+  if (r.figure.kind !== "none" || r.figure.why !== "no figure printed" || (r as { moreBelow?: true }).moreBelow) return null;
   const line = ((r as { source?: { excerpt?: string } | null }).source?.excerpt ?? "").trim(), m = /^([^:|\t\d]{1,60}?)\s*[:|\t]\s*(.+)$/su.exec(line);
   const own = new Set(labelWords(r.benefit ?? "")), printed = m ? labelWords(m[1]) : [], cell = m?.[2].replace(/\s+/g, " ").replace(/[.\s]+$/, "") ?? "";
   return printed.length && printed.every((w) => own.has(w)) && TIMES_PAY.test(cell) ? cell[0].toUpperCase() + cell.slice(1) : null;

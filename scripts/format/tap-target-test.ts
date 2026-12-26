@@ -29,7 +29,7 @@ test("T6 the Coverage person tabs are one scrolling row at every width, so the s
   assert.match(bar, /padding: var\(--sp-2\) var\(--sp-1\); scroll-padding-inline: 4px/);
   assert.match(globals, /\n\.cov-people a \{ flex: none; white-space: nowrap; \}/);
   assert.doesNotMatch(rule(globals, ".cov-people"), /flex-wrap: wrap/);
-  assert.match(rule(globals, ".cov-person"), /scroll-margin-top: 64px/);
+  assert.match(rule(globals, ".cov-person"), /scroll-margin-top: 56px/);
 });
 test("T7 a Coverage person tab is never wider than the bar: the name is cut, the count stays", () => {
   assert.match(globals, /\n\.cov-people a \{ max-width: calc\(100% - 8px\); \}/);
@@ -38,7 +38,8 @@ test("T7 a Coverage person tab is never wider than the bar: the name is cut, the
 });
 test("T8 on a computer the Coverage person tabs stick below the sticky top bar and a person lands below both", () => {
   const wide = globals.slice(globals.indexOf("  .sidebar { position: sticky; top: 0; z-index: 40;"));
-  assert.match(wide.slice(0, 900), /\n  \.cov-people \{ top: 78px; \}\n  \.cov-person \{ scroll-margin-top: 150px; \}/);
+  assert.match(wide.slice(0, 900), /\n  \.cov-people \{ top: 78px; \}\n  \.cov-person \{ scroll-margin-top: 64px; \}/);
+  assert.match(globals, /@media \(min-width: 901px\) \{ html:has\(\.app-shell\) \{ scroll-padding-block: 86px 8px; \} \}/, "150px in all: the page keeps 86px clear");
 });
 test("T4 Learn shelf chips are 44px", () => { assert.match(rule(learn, ".learn-shelf-nav a"), /min-height: 44px/); });
 test("T4b a Learn shelf chip says what its number counts, and stays on one line in the phone's scrolling row", () => {

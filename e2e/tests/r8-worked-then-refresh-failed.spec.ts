@@ -9,13 +9,14 @@ const json = (route: Route, body: unknown, status = 200) => route.fulfill({ stat
 const OWNER = { householdId: "h1", userId: "u1", role: "owner", createdAt: "2026-12-01", email: "alex@example.test", isSelf: true };
 const MEMBER = { householdId: "h1", userId: "u2", role: "member", createdAt: "2026-12-02", email: "jo@example.test" };
 const INVITED = { id: "i1", householdId: "h1", email: "sam@example.test", role: "member", invitedBy: "u1", createdAt: "2026-12-03", expiresAt: "2027-01-03T00:00:00Z" };
-type Failure = null | "error" | "lost" | "wifi page";
+type Failure = null | "error" | "lost" | "wifi page" | "no household named";
 const READS = ["/api/household", "/api/household/members", "/api/household/invitations", "/api/policies", "/api/family"];
 
 async function mock(page: Page, state: { how: Failure; paths?: string[] }) {
   await page.route("**/api/**", async (route) => {
     const req = route.request(), p = new URL(req.url()).pathname;
     if (state.how && req.method() === "GET" && (state.paths ?? READS).includes(p)) {
+      if (state.how === "no household named") return json(route, { activeHouseholdId: null, memberships: [OWNER] }); // the server's answer when it couldn't look up the household
       if (state.how === "lost") return route.abort("connectionfailed");
       if (state.how === "wifi page") return route.fulfill({ status: 200, contentType: "text/html", body: "<html>Sign in to Guest Wi-Fi</html>" });
       return json(route, { error: "Database error" }, 500);
@@ -59,6 +60,17 @@ for (const how of ["error", "lost", "wifi page"] as const) {
   });
 }
 
+test("A new invitation's link stays when the server can't say which household is open", async ({ page }) => {
+  const state = { how: null as Failure, paths: ["/api/household"] };
+  await mock(page, state);
+  await page.goto("/family");
+  await page.locator("#hh-invite-email").fill("ben@example.test");
+  state.how = "no household named";
+  await page.getByRole("button", { name: "Create invitation link" }).click();
+  await expect(page.getByTestId("access-load-failed")).toBeVisible();
+  await expect(page.getByTestId("invite-link")).toContainText("/invite?token=tok123");
+});
+
 test("A removed member and a revoked invitation are gone even when the list can't be read again", async ({ page }) => {
   const state = { how: null as Failure };
   await mock(page, state);
@@ -100,4 +112,25 @@ test("Documents stops waiting for a server that never answers", async ({ page })
   await page.clock.fastForward(31_000);
   await expect(page.getByTestId("documents-load-failed")).toContainText("Your documents couldn\u2019t be loaded.");
   await expect(page.getByText("Loading your documents…")).toHaveCount(0);
+});
+
+test("Someone who left the household no longer sees its family or people, and is told they left", async ({ page }) => {
+  await mock(page, { how: null });
+  let left = false;
+  const me = { ...MEMBER, isSelf: true }, own = { ...me, householdId: "h2", role: "owner" };
+  await page.route("**/api/household", (route) => json(route, left ? { activeHouseholdId: "h2", memberships: [own] } : { activeHouseholdId: "h1", memberships: [me] }));
+  await page.route("**/api/household/members", (route) => json(route, { members: left ? [own] : [{ ...OWNER, isSelf: false }, me] }));
+  await page.route(/\/api\/household\/members\/u2\?household=h1$/, (route) => { left = true; return json(route, { ok: true }); });
+  await page.route("**/api/family", (route) => left ? json(route, { family: [], profile: { sexField: true } }) : route.fallback());
+  await page.goto("/family");
+  await expect(page.getByText("Alex Rivera").first()).toBeVisible();
+  await page.getByRole("button", { name: "Leave" }).click();
+  await page.getByRole("button", { name: "Confirm" }).click();
+  await expect(page.getByTestId("left-household")).toHaveText("You left the household.");
+  await expect(page.locator("#fm-new-name")).toBeVisible();
+  await expect(page.getByText("Alex Rivera")).toHaveCount(0);
+  await expect(page.getByText("alex@example.test")).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator("#fm-new-name")).toBeVisible();
+  await expect(page.getByTestId("left-household")).toHaveCount(0);
 });

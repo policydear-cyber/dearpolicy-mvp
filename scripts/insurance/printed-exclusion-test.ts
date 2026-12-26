@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { describeCondition, printedExclusion, type CoverCondition } from "@/lib/insurance/cover-conditions";
+import { deterministicConditions } from "@/lib/policies/condition-catalog";
 
 const c = (quote: string, cause: string | null = "other", carveOut: string | null = null): CoverCondition => ({
   id: "c", policyId: "p", productName: "Harbour Care Plus", kind: "exclusion", cause, appliesToEvents: [], conditionNames: [],
@@ -115,4 +116,10 @@ test("a sentence of its own, a list's opening or a clause filed as an exclusion 
   // A verb inside a "which …" or "unless …" clause is part of the thing left out.
   assert.equal(printedExclusion("Treatment which is not medically necessary"), "treatment which is not medically necessary");
   assert.equal(printedExclusion("Cosmetic surgery, unless it is needed after an accident"), "cosmetic surgery, unless it is needed after an accident");
+});
+test("an exclusions line that only says none, or where they are, is no exclusion (TE2 round 187)", () => {
+  const read = (text: string) => deterministicConditions({ page_number: 1, text }, "Harbour Care Plus").conditions.map((x) => x.quote);
+  for (const line of ["Exclusions: see page 3", "Exclusions: please refer to the policy wording", "Exclusions: none", "Exclusions: N/A", "Exclusions: as stated in your policy", "General exclusions: Section 4", "Exclusions - refer to General Conditions", "Specific exclusions: Nil", "Exclusions: see section 4 of the policy wording for details", "Exclusions: as per policy"]) assert.deepEqual(read(line), [], line);
+  assert.deepEqual(read("Exclusions: war; see page 3; self-inflicted injury"), ["war", "self-inflicted injury"]);
+  for (const what of ["pre-existing conditions", "sea sickness", "seeds", "part-time racing", "section of the bowel", "none-medical treatment", "Check-ups", "check-ups, dental, cosmetic surgery", "those in the armed forces", "See endorsement: pre-existing back pain", "Refer to policy wording for full list, which includes war and suicide"]) assert.deepEqual(read(`Exclusions: ${what}`), [what]);
 });
