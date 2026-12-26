@@ -177,7 +177,7 @@ test("A list that loads only when Upload is pressed is shown first: nothing is s
   await page.setInputFiles("#up-file", { name: "travel-schedule.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 synthetic") });
   down = false; // the server is back, and another household has been opened in another tab
   await page.getByRole("button", { name: /Upload and read/ }).click();
-  await expect(page.locator(".upload-status.error")).toContainText("Not uploaded. Your documents couldn’t be loaded before. They are shown below now");
+  await expect(page.locator(".upload-status.error")).toContainText("Not uploaded. Your documents have only just loaded.");
   await expect(page.getByTestId("documents-load-failed")).toHaveCount(0);
   await expect(page.locator("form").filter({ has: page.locator("#up-file") })).toContainText("travel-schedule.pdf");
   expect(sent).toEqual([]);

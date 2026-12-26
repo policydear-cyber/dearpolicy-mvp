@@ -67,6 +67,39 @@ for (const [name, width] of [["phone", 390], ["computer", 1280]] as const) {
       }
       expect(seen).toBeGreaterThan(12);
     });
+
+    test("the chosen filter on Documents and, on a phone, More are marked", async ({ page }) => {
+      await household(page);
+      const doc = { id: "d1", original_filename: "a.pdf", product_name: "Example Plan", insurer: "Example Insurer", document_role: "certificate", personal_coverage_confirmed: true, processing_status: "ready", processing_stage: "ready",
+        processing_progress: 100, quarantine_status: "scan_clean", created_at: "2026-10-20T00:00:00Z", linked_people: [{ id: "p1", name: "Alex Rivera", source: "upload" }], detected_people: [], tier_options: [], named_tiers: [] };
+      await page.route("**/api/policies", (route) => route.fulfill({ json: { householdId: "h1", policies: [doc] } }));
+      await page.goto("/policies");
+      const chosen = await systemColours(page);
+      const all = page.locator(".filter-pills button").first();
+      await expect(all).toHaveAttribute("aria-pressed", "true");
+      expect(await drawn(page, ".filter-pills button:first-child")).toEqual(chosen);
+      expect((await drawn(page, ".filter-pills button:nth-child(2)")).backgroundColor).not.toBe(chosen.backgroundColor);
+      if (width > 500) return;
+      expect((await drawn(page, ".nav-more-toggle")).backgroundColor).not.toBe(chosen.backgroundColor);
+      await page.goto("/family");
+      expect(await drawn(page, ".nav-more-toggle")).toEqual(chosen);
+    });
+
+    test("Life stages keeps its bars, dates and key", async ({ page }) => {
+      await household(page);
+      const at = (on: string, onText: string, age: number) => ({ on, onText, age });
+      const policy = { key: "a", name: "Example Endowment", insurer: "Example Insurer", state: "current", endsOn: "2040-01-01", endsText: "1 Jan 2040", endAge: 55, premiumsEnd: at("2032-01-01", "1 Jan 2032", 47), premiumTerm: null, matures: at("2040-01-01", "1 Jan 2040", 55), values: [] };
+      const stage = { from: at("2026-12-15", "15 Dec 2026", 42), to: null, inPlace: ["Example Endowment"], renewedNoEnd: [], endNotPrinted: [], paying: ["Example Endowment"], events: [] };
+      await page.route("**/api/policies/life-stages**", (route) => route.fulfill({ json: { member: { id: "p1", name: "Alex Rivera" }, age: 42, policies: [policy, { ...policy, key: "b", name: "Example Term" }], stages: [stage], renewalDue: [], notRenewed: [], noDates: [] } }));
+      await page.goto("/life-stages?member=p1");
+      await expect(page.locator(".life-bar.paying").first()).toBeVisible();
+      const background = async (selector: string) => page.locator(selector).first().evaluate((el) => getComputedStyle(el).backgroundColor);
+      const page_ = await background("body");
+      for (const part of [".life-bar.paying", ".life-mark", ".life-key.paying", ".life-key.mark"]) expect(await background(part), part).not.toBe(page_);
+      expect(await background(".life-bar.paying")).not.toBe(await background(".life-bar:not(.paying)"));
+      expect(await page.locator(".life-bar:not(.paying)").first().evaluate((el) => parseFloat(getComputedStyle(el).borderTopWidth))).toBeGreaterThanOrEqual(2);
+      if (process.env.SHOT) await page.locator(".life-timeline").first().screenshot({ path: `${process.env.SHOT}-${name}.png` });
+    });
   });
 }
 

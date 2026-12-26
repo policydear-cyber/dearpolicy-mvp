@@ -123,6 +123,7 @@ test("Household: an account that belongs to none is still told so", async ({ pag
     await expect(page.getByTestId("household-none")).toContainText("You’re not in a household now.");
     await expect(page.locator("main .alert.error")).toHaveCount(0);
   }
+  await expect(page).toHaveTitle("Start a household · DearPolicy");
   // Learn needs no household.
   await page.goto("/learn");
   await page.waitForLoadState("networkidle");
