@@ -123,6 +123,8 @@ export function printedWaits(text: string, start: number | null): PrintedWait[] 
   const lines = text.replace(/\r/g, "").split("\n").flatMap((l) => { const [, a, b] = /^(.*?[.!])\s+([^.!]+[.!]?)$/.exec(l.trim()) ?? []; return b && BUT_ACCIDENTS.test(b.replace(/\s+/g, " ")) ? [a, b] : [l]; });
   const at = lines.flatMap((l, i) => (BUT_ACCIDENTS.test(l.replace(/\s+/g, " ").trim()) ? [i] : []));
   if (at.length !== 1) return plainWaits(text, start);
+  // "Accidents are covered immediately / if you tell us within 30 days." goes on (Critic).
+  if (/^\s*[a-z(,;*]/.test(lines[at[0] + 1] ?? "") || /^\s*(?:if|provided|only|unless|when|however|but)\b/i.test(lines[at[0] + 1] ?? "")) return [];
   // Read without the sentence: exactly one wait on the document, and it stands right before the sentence.
   const waits = plainWaits(lines.filter((_, i) => i !== at[0]).join("\n"), start), before = lines.slice(0, at[0]).map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean).pop() ?? "";
   if (waits.length !== 1 || !before.replace(/[.!]$/, "").endsWith(waits[0].said)) return [];

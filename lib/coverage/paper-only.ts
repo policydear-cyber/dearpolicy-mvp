@@ -8,11 +8,12 @@
 import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { trustedPolicyStatePredicate } from "@/lib/policies/trusted";
-import { planTileOf } from "@/lib/insurance";
+import { normalizePersonName, planTileOf } from "@/lib/insurance";
 import { lapseWarningTitle, maybeSameInsurer } from "@/lib/policies/lapse-warning";
 import { printsAnotherInsured } from "@/lib/policies/letter-person";
 import { insurerShortName, normalizedIdentifier } from "@/lib/policies/document-name";
 import { dayOf } from "@/lib/policies/policy-dates";
+import { PRINTED_DATE } from "@/lib/documents/letter-date";
 
 const PAPERS: Record<string, string> = { premium_receipt: "a receipt", annual_statement: "a statement", renewal_statement: "a renewal notice", welcome_letter: "a welcome letter" };
 /** Only a type that is nothing but the kind: "Hospital Cash" or "Travel and Personal Accident" gives none. */
@@ -36,7 +37,17 @@ export function plainKind(type: string | null | undefined): string | null {
 /** The paper says the policy is over, money came back, or nothing is agreed yet. */
 const NOT_HELD = /\brefund\w*|\b(?:cancell?ed|lapsed|surrendered|terminated|expired)\b|\bhas\s+ended\b|\bapplication\s+(?:has\s+been\s+|was\s+)?received\b|\breceived\s+your\s+application\b|\bwe\s+(?:will|are)\s+(?:now\s+)?(?:review\w*|assess\w*|consider\w*|process\w*)\b|\bunder\s+(?:review|consideration)\b|\bdeclin\w*|\b(?:unable\s+to|cannot|can\s+not)\s+(?:offer|accept|insure|cover)\b|\bquot(?:e|ation)\b|\bproposal\b|\bonce\s+(?:we|you|your)\b|\bsubject\s+to\s+(?:our\s+)?(?:approval|acceptance|underwriting)\b/i;
 
-const ENDED = /\b(?:has|have|had|was|were|is)\s+(?:now\s+|already\s+)?(?:been\s+)?(?:cancell?ed|lapsed|surrendered|terminated|ended|expired|matured)\b|\b(?:lapsed|ended|expired|matured)\s+on\b/i;
+const ENDED = /\b(?:has|have|had|was|were|is)\s+(?:now\s+|already\s+)?(?:been\s+)?(?:cancell?ed|lapsed|surrendered|terminated|ended|expired|matured)\b|\b(?:lapsed|ended|expired|matured)\s+on\b|\b(?:no\s+longer|not)\s+in\s+force\b|\bcame\s+to\s+an\s+end\b|\bno\s+longer\s+(?:covered|insured)\b/i;
+/** "Your policy expires on 10/12/2026": over once every such day on the paper is past (Critic). */
+const EXPIRES = new RegExp(String.raw`\b(?:expir(?:es|y(?:\s+date)?)|(?:policy|cover)\s+ends?|valid\s+(?:to|till|until))\s*(?:on\s+|:\s*)?${PRINTED_DATE}`, "giu");
+const allPast = (text: string, today: number) => { const days = [...text.replace(/\s+/g, " ").matchAll(EXPIRES)].map((m) => dayOf(m.slice(1).find(Boolean) ?? null)); return days.length > 0 && days.every((d) => d != null && d < today); };
+/** "Insured persons: Omar Haddad, Lina Haddad" names its people in one line: the payer is none of them (Critic). */
+const INSURED_LINE = /^\s*(?:(?:insured|covered)\s+(?:persons?|members?|lives)|(?:lives|life|persons?|members?)\s+(?:assured|insured|covered))(?:\s*\([^)]*\))?\s*[:\t]\s*(\S.*)$/i;
+const listsOthers = (text: string, name: string) => {
+  const lists = text.split("\n").flatMap((l) => { const m = INSURED_LINE.exec(l); return m && /\p{L}{2}/u.test(m[1]) ? [normalizePersonName(m[1]).split(" ")] : []; });
+  const mine = normalizePersonName(name).split(" ").filter(Boolean);
+  return lists.length > 0 && mine.length > 0 && !lists.some((words) => mine.every((w) => words.includes(w)));
+};
 
 export type PaperOnly = { category: string; papers: string[]; title: string };
 type Paper = { id: string; document_role: string; policy_type: string | null; product_name: string | null; insurer: string | null; policy_number: string | null; ends: string | null; others: boolean; text: string | null };
@@ -58,15 +69,18 @@ export async function paperOnlyKinds(accountId: string, person: { id: string; na
   const over = new Set(rows.filter((r) => ended.has(r.id) || NOT_HELD.test(r.text ?? "")).map((r) => normalizedIdentifier(r.policy_number)).filter(Boolean));
   // A letter in the household that says a policy of that number ended.
   const numbers = [...new Set(rows.map((r) => normalizedIdentifier(r.policy_number)).filter((n): n is string => !!n && n.length >= 5))];
-  const letters = numbers.length ? (await query<{ policy_number: string | null; insurer: string | null; text: string }>(
+  const letters = rows.length ? (await query<{ policy_number: string | null; insurer: string | null; text: string }>(
     `SELECT p.policy_number,p.insurer,g.text FROM policies p JOIN policy_pages g ON g.policy_id=p.id AND g.account_id=p.account_id AND g.page_number<=3
-      WHERE p.account_id=$1 AND p.document_role IN ('insurer_letter','other') AND p.superseded_at IS NULL AND ${activePredicate("p")} AND ${NUMBER("p")}=ANY($2::text[]) AND g.text ~* '(cancel|lapsed|surrender|terminat|ended|expired|matured)'`, [accountId, numbers.map((n) => n.toLowerCase())])).rows : [];
+      WHERE p.account_id=$1 AND p.document_role IN ('insurer_letter','other') AND p.superseded_at IS NULL AND ${activePredicate("p")} AND (${NUMBER("p")}=ANY($2::text[]) OR length(${NUMBER("p")})<5) AND g.text ~* '(cancel|lapsed|surrender|terminat|ended|expired|matured|in force|to an end|no longer)'`, [accountId, numbers.map((n) => n.toLowerCase())])).rows : [];
   for (const r of rows) { const n = normalizedIdentifier(r.policy_number); if (n && letters.some((l) => normalizedIdentifier(l.policy_number) === n && maybeSameInsurer(l.insurer, r.insurer) && ENDED.test(l.text.replace(/\s+/g, " ")))) over.add(n); }
+  // A letter, or a paper, with no number: one of the same insurer that says a policy ended may be about this one (Critic).
+  const short = (n: string | null) => (normalizedIdentifier(n) ?? "").length < 5;
+  const mayHaveEnded = (r: Paper) => letters.some((l) => (short(l.policy_number) || short(r.policy_number)) && maybeSameInsurer(l.insurer, r.insurer) && ENDED.test(l.text.replace(/\s+/g, " ")));
   const out = new Map<string, PaperOnly>();
   for (const r of rows) {
     const category = plainKind(r.policy_type), number = normalizedIdentifier(r.policy_number), end = dayOf(r.ends);
-    if (!category || !kinds.includes(category) || r.others || ended.has(r.id) || (number && over.has(number)) || (end != null && end < today) || !r.text || NOT_HELD.test(r.text)) continue;
-    if (printsAnotherInsured([{ text: r.text }], person.name)) continue;
+    if (!category || !kinds.includes(category) || r.others || ended.has(r.id) || (number && over.has(number)) || (end != null && end < today) || !r.text || NOT_HELD.test(r.text) || ENDED.test(r.text.replace(/\s+/g, " ")) || allPast(r.text, today) || mayHaveEnded(r)) continue;
+    if (printsAnotherInsured([{ text: r.text }], person.name) || listsOthers(r.text, person.name)) continue;
     const title = lapseWarningTitle({ product_name: r.product_name ?? "", policy_name: null }) ?? (r.insurer?.trim() ? `a policy from ${insurerShortName(r.insurer)}` : "a policy"), key = `${category}|${number || title.toLowerCase()}`;
     const same = out.get(key);
     if (!same) out.set(key, { category, papers: [PAPERS[r.document_role]], title });

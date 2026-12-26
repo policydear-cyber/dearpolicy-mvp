@@ -26,8 +26,8 @@ async function main() {
     const g = homeGaps([{ category: "Hospitalisation", status: "not_covered", paperOnly: [{ papers: ["a receipt"], title: "Harbour Shield" }] }, { category: "Death", status: "covered", paperOnly: [{ papers: ["a receipt"], title: "Old Term" }] }]);
     assert.ok(!g.missing.includes("Hospitalisation")); assert.deepEqual(g.paperOnly, [{ category: "Hospitalisation", papers: ["a receipt"], title: "Harbour Shield" }]);
     const text = renderToStaticMarkup(createElement(HomeNotFound, { ...g, memberId: "m", name: "Nadia" })).replace(/<[^>]+>/g, "|");
-    assert.match(text, /Only a receipt is on file for Harbour Shield\. Its schedule would show what it covers:/); assert.doesNotMatch(text, /Old Term|[Cc]overed/);
-    assert.equal(paperWords({ papers: ["a receipt", "a welcome letter"], title: "X" }), "Only a receipt and a welcome letter are on file for X. Its schedule would show what it covers:");
+    assert.match(text, /A receipt is on file for Harbour Shield, but not its schedule, which would show what it covers:/); assert.doesNotMatch(text, /Old Term|[Cc]overed|[Oo]nly a/);
+    assert.equal(paperWords({ papers: ["a receipt", "a welcome letter"], title: "X" }), "A receipt and a welcome letter are on file for X, but not its schedule, which would show what it covers:");
   });
   const trip = (text: string, over: Partial<StartDocument> = {}): string | null => { const d: StartDocument = { id: "t", document_role: null, effective_date: "2027-01-05", policy_number: "HF-ST-1", period_text: text, ...over }; return datedStarts([d], [d], TODAY).get("t") ?? null; };
   const MAIL = "Thank you for buying your travel policy. You are covered for this trip.\nPeriod of cover: 05/01/2027 to 19/01/2027";
@@ -43,7 +43,7 @@ async function main() {
   await test("the day the hospital is to be paid by", () => {
     for (const s of ["You need to pay the hospital S$1,500.00 yourself.\nPlease pay the hospital by 08/01/2027.", "Please pay S$1,500.00 to the hospital by 08/01/2027.", "Your share of the bill is S$1,500.00. Please pay the hospital by 08/01/2027.", "You must pay your share of S$1,500.00 directly to the hospital by 8 January 2027.", "Please settle the balance with the hospital by 08/01/2027.", "You will need to pay the hospital the remaining balance by Friday, 8 January 2027."]) assert.equal(ask(s), "hospital by 8 Jan 2027", s);
     assert.equal(ask("Please pay the clinic S$80.00 before 08/01/2027."), "clinic before 8 Jan 2027");
-    for (const s of ["Please pay the hospital by 08/12/2026.", "We will pay the hospital by 08/01/2027.", "You do not need to pay the hospital by 08/01/2027.", "Please pay the hospital by 08/01/2027. You have paid this bill in full.", "Please pay the hospital by 08/01/2027. Your employer will pay your share.", "If you choose a private room, please pay the hospital by 08/01/2027.", "Please pay the hospital by 08/01/2027. You now have until 08/02/2027.", "Please pay the hospital by 08/01/2027. We will reimburse you.", "Your share is S$1,500.00."]) assert.equal(ask(s), null, s);
+    for (const s of ["Please pay the hospital by 08/12/2026.", "We will pay the hospital by 08/01/2027.", "You do not need to pay the hospital by 08/01/2027.", "Please pay the hospital by 08/01/2027. You have paid this bill in full.", "Please pay the hospital by 08/01/2027. Your employer will pay your share.", "If you choose a private room, please pay the hospital by 08/01/2027.", "Please pay the hospital by 08/01/2027. You now have until 08/02/2027.", "Please pay the hospital by 08/01/2027. We will reimburse you.", "Your share is S$1,500.00.", "If your claim is declined:\nPlease pay the hospital by 08/01/2027.", "For stays without a guarantee letter\nPlease pay the hospital by 08/01/2027.", "Your deductible is covered by your rider.\nPlease pay the hospital by 08/01/2027."]) assert.equal(ask(s), null, s);
   });
 
   const url = process.env.DATABASE_URL ?? "";
@@ -79,6 +79,11 @@ async function main() {
         for (const o of [{ ends: iso(-3) }, { text: "Official Receipt\nWe have refunded your premium." }, { text: "Official Receipt\nInsured person: Omar Haddad\nWe have received your premium." }, { type: "Hospital Cash" }]) { const h = await household(); await h.doc("premium_receipt", o); assert.deepEqual(await h.only(), [], JSON.stringify(o)); }
         const h = await household(); await h.doc("premium_receipt"); await h.doc("personal_schedule", { name: "Harbour Shield Schedule" }); assert.deepEqual(await h.only(), []);
         const w = await household(); await w.doc("welcome_letter", { text: "Welcome\nWe have received your application. We will review it." }); assert.deepEqual(await w.only(), []);
+      });
+      await test("stays a gap: only others are insured, or the paper or a letter says it is over (Critic)", async () => {
+        for (const text of ["Official Receipt\nInsured persons: Omar Haddad, Lina Haddad\nReceived S$742", `Renewal notice\nYour policy expires on ${day(-15)}. Pay by then to renew.`, "Your policy is no longer in force."]) { const h = await household(); await h.doc("renewal_statement", { text }); assert.deepEqual(await h.only(), [], text); }
+        for (const text of ["Official Receipt\nInsured persons: Omar Haddad, Nadia Haddad\nReceived S$742", `Renewal notice\nYour policy expires on ${day(15)}.`]) { const h = await household(); await h.doc("renewal_statement", { text }); assert.equal((await h.only()).length, 1, text); }
+        for (const number of ["", "HH-SP-77001"]) { const h = await household(); await h.doc("premium_receipt", { number }); await h.doc("insurer_letter", { number, text: number ? "Your policy is no longer in force from 01/12/2026." : "Your policy has been cancelled." }); assert.deepEqual(await h.only(), [], `letter ${number}`); }
       });
       await test("a later letter that cancelled the policy", async () => {
         const h = await household(); await h.doc("premium_receipt"); await h.doc("insurer_letter", { text: `Harbour Health\nPolicy Number: HH-SP-77001\nDate: ${day(-2)}\nDear Nadia Haddad,\nYour policy has been cancelled from ${day(-3)}.` });
