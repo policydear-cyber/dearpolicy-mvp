@@ -1,3 +1,4 @@
+import { docxParts } from "./docx-parts";
 import { PDFDocument } from "pdf-lib";
 import { ALWAYS_READ_PAGES, MAX_IMAGE_BYTES, docxToPages } from "@/lib/documents/formats";
 import type { PdfPage } from "@/lib/documents/pdf";
@@ -96,7 +97,7 @@ function headersInUse(body: string, rels: string, settings: string): string[] {
  * not be read, so the household is told of it. Null when the file has no such picture. */
 export async function docxPicturePages(bytes: Uint8Array, textPages: number, maxBytes = MAX_IMAGE_BYTES): Promise<{ pdf: Uint8Array; pages: PdfPage[]; quiet: Set<number> } | null> {
   const zip = await (await import("jszip")).default.loadAsync(Buffer.from(bytes));
-  const read = async (name: string) => (await zip.file(name)?.async("string")) ?? "";
+  const part = await docxParts(zip), read = async (name: string) => (await part(name)) ?? "";
   const body = await read("word/document.xml"), rels = await read("word/_rels/document.xml.rels");
   const shown = docxShownPictures(body, rels);
   for (const name of headersInUse(body, rels, await read("word/settings.xml"))) {
