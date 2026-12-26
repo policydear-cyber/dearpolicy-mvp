@@ -84,7 +84,7 @@ test("savings and investment plans are on file, never Covered; cover kinds stay 
   const home = readFileSync("app/page.tsx", "utf8");
   assert.ok(home.includes('planNotCover(c.category)?<strong className="coverage-status" data-testid="home-plan-on-file"><Icon name="documents"/>On file</strong>:<strong className="coverage-status"><Icon name="checkCircle"/>Covered</strong>'));
   const coverage = readFileSync("app/coverage/page.tsx", "utf8");
-  assert.ok(coverage.includes('<h2>{covered&&planNotCover(category)?"On file":covered&&summary?.starts?`Starts ${summary.starts}`:covered?"Covered":'));
+  assert.ok(coverage.includes('<h2>{covered&&planNotCover(category)?"On file":covered&&summary?.starts?`Starts ${summary.starts}`:covered&&summary?.ended?`Ended ${summary.ended}`:covered?"Covered":'));
 });
 console.log(`maturity date: ${passed} passed, ${failures.length} failed`);
 if (failures.length) { for (const f of failures) console.error(" - " + f); process.exit(1); }

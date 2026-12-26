@@ -16,7 +16,7 @@ import { NO_COVER_READING_ROLES, noCoverReadingSql } from "@/lib/documents/messy
 import type { TablePremiumCover } from "@/lib/policies/premium-summary";
 import { countedPremiums } from "@/lib/policies/counted-premiums";
 import { notDismissedClause, notDismissedCondition } from "@/lib/policies/name-dismissals";
-import { categoryRows, lineNotInForce, planTileNotInForce, sourcesWithoutLeftOut, tileWithoutLeftOut, confirmedTotalComplete, coverWords, LUMP_SUM_CATEGORIES, lumpSumParts, partName, referenceCover, REFERENCE_DOCUMENT_ROLES, personKinds, tableDisplay, tileRows, wordingDescribes, type KnownSum, type TilePart } from "@/lib/coverage/table-figures";
+import { categoryRows, lineNotInForce, planTileNotInForce, sourcesWithoutLeftOut, tileWithoutLeftOut, confirmedTotalComplete, coverWords, LUMP_SUM_CATEGORIES, lumpSumParts, partName, referenceCover, REFERENCE_DOCUMENT_ROLES, personKinds, tableDisplay, tileRows, travelName, wordingDescribes, type KnownSum, type TilePart } from "@/lib/coverage/table-figures";
 import { maskShownText } from "@/lib/chat/identity-numbers";
 import { asBenefitLine, asBenefitLines } from "@/lib/coverage/benefit-sum-line";
 import { OWNED_BY_MEMBER, householdNotFullyRead, notFullyRead, notFullyReadNote, unownedNotFullyRead } from "@/lib/policies/not-fully-read";
@@ -28,7 +28,7 @@ import { documentCardTitle, documentName, isMachineFilename, normalizedIdentifie
 import { onFileDocumentName } from "@/lib/coverage/on-file-note";
 import { lineBenefit } from "@/lib/coverage/line-benefit";
 import { homeCardShowsAmount, pickCoverByName, readablePolicyName } from "@/lib/coverage/home-card";
-import { notRenewedDocumentIds } from "@/lib/policies/policy-dates-load";
+import { loadPolicyDates, notRenewedDocumentIds } from "@/lib/policies/policy-dates-load";
 import { withoutDocuments } from "@/lib/coverage/ended-cover";
 import { unclaimedForHome } from "@/lib/home/unclaimed-here";
 import { lapseNoticesFor } from "@/lib/policies/lapse-notice";
@@ -46,6 +46,7 @@ import { DATING_ROLES as WAIT_ROLES, WAIT_SQL, newPolicyWaitNote, type WaitDocum
 import { GAP_SENTENCE_SQL, GAP_SPLIT_SQL, REINSTATED_SQL, gapTileNote, gapDocumentsFor, waitTileNote, type GapDocument } from "@/lib/coverage/reinstatement-gap";
 import { DEATH_BENEFIT_SQL, FIRST_DEATH_SQL, OTHER_BENEFIT_SQL, SECOND_DEATH_SQL, SENTENCE_SPLIT_SQL, firstDeathDocuments, jointTileNote, type JointDocument } from "@/lib/coverage/joint-cover";
 import { PERIOD_ROLES, datedStarts, namesWithStarts, partsWithStarts, noteTileDocument, notStartedCategories, resetTileDocuments, tileDocuments, type StartDocument } from "@/lib/coverage/not-started";
+import { endedCategories, endedTrips, namesInForce, partsWithEnds, travelPaper, withoutEnded, type EndedTrip } from "@/lib/coverage/trip-ended";
 import { singaporeDay } from "@/lib/benefit-table/dates";
 import { nameChangeNotes, type NameChangeNote } from "@/lib/family/name-change-load";
 import { NOT_INSURANCE_SQL } from "@/lib/documents/not-insurance";
@@ -237,14 +238,16 @@ export async function GET(request:NextRequest){
         // for every page (lib/coverage/table-figures personKinds). A held cover with no linked row still counts.
         const kind=kinds.get(category);
         if(kind&&!coverageMap.has(category)){
-          for(const label of kind.current){const c=coverDoc(label);if(c)docSource(category,c.source?.documentId,c.product,label);else noteTileDocument(tileDocs,category,null);}
+          for(const label of kind.current){const c=coverDoc(label);if(c)docSource(category,c.source?.documentId,c.product,label);
+            // Two covers of one travel policy print the same name: each one's paper stands behind the tile.
+            else{const same=category==="Travel"?(person?.covers??[]).filter(x=>!x.notInForce&&!x.riderOf&&travelName(x)):[];if(same.length)for(const x of same)noteTileDocument(tileDocs,category,x.source?.documentId);else noteTileDocument(tileDocs,category,null);}}
           coverageMap.set(category,{total:null,currency:null,count:kind.current.length,policyNames:kind.current.slice(0,2),displayAmount:rows.length?tableDisplay(rows):null,derived:false,fromTable:true,planNote:kind.note});
           continue;
         }
         if(!rows.length)continue;
         const cur=coverageMap.get(category); const display=tableDisplay(rows);
         // Every row's own cover document stands behind the tile, even where a schedule line made it first.
-        for(const r of rows)noteTileDocument(tileDocs,category,(person?.covers??[]).find(c=>!!r.coverKey&&c.coverKey===r.coverKey)?.source?.documentId);
+        for(const r of rows)noteTileDocument(tileDocs,category,(person?.covers??[]).find(c=>!!r.coverKey&&c.coverKey===r.coverKey)?.source?.documentId??(r as {source?:{documentId?:string|null}|null}).source?.documentId);
         // A confirmed total that leaves out a cover the table gives (a scheme's sum only its summary prints) is part of the
         // cover: the tile says Covered, never a part sum, and the table's own figure is not shown in its place either.
         if(cur&&cur.total!=null){if(!confirmedTotalComplete(rows,lines,held))cur.total=null;continue;}
@@ -313,7 +316,7 @@ export async function GET(request:NextRequest){
   const today=singaporeDay(new Date());
   // Same read: whether a document pays once on the first death of the people linked to it (lib/coverage/joint-cover.ts).
   // And, for a schedule that started within a year and prints a waiting period, its text (lib/coverage/new-policy-wait.ts).
-  const startRows=tileDocIds.length?await query<StartDocument&JointDocument&WaitDocument&{policy_type:string|null}>(`SELECT p.id::text,p.policy_type,p.document_role,p.effective_date::text,p.policy_number,
+  const startRows=tileDocIds.length?await query<StartDocument&JointDocument&WaitDocument&{policy_type:string|null;product_name:string|null;insurer:string|null;renewal_or_expiry_date:string|null}>(`SELECT p.id::text,p.policy_type,p.product_name,p.insurer,p.renewal_or_expiry_date::text,p.document_role,p.effective_date::text,p.policy_number,
       CASE WHEN p.document_role=ANY($8::text[]) AND p.effective_date>current_date-400 AND EXISTS(SELECT 1 FROM policy_pages w WHERE w.policy_id=p.id AND w.account_id=p.account_id AND w.text ~* $9)
         THEN (SELECT string_agg(w.text,E'\n' ORDER BY w.page_number) FROM policy_pages w WHERE w.policy_id=p.id AND w.account_id=p.account_id) END wait_text,
       CASE WHEN p.effective_date>current_date-1 AND (p.document_role IS NULL OR p.document_role=ANY($10::text[]))
@@ -321,7 +324,7 @@ export async function GET(request:NextRequest){
       EXISTS(SELECT 1 FROM policy_pages pp, regexp_split_to_table(pp.text,$7) l(s) WHERE pp.policy_id=p.id AND pp.account_id=p.account_id AND l.s ~* $3 AND l.s ~* $5 AND l.s !~* $6)
         AND NOT EXISTS(SELECT 1 FROM policy_pages pp WHERE pp.policy_id=p.id AND pp.account_id=p.account_id AND pp.text ~* $4) joint_first_death,
       (SELECT count(*) FROM (SELECT pm.family_member_id m FROM policy_members pm WHERE pm.policy_id=p.id AND pm.account_id=p.account_id UNION SELECT p.family_member_id) x WHERE x.m IS NOT NULL) people
-    FROM policies p WHERE p.account_id=$1 AND p.id=ANY($2::uuid[]) AND ${activePredicate("p")}`,[accountId,tileDocIds,FIRST_DEATH_SQL,SECOND_DEATH_SQL,DEATH_BENEFIT_SQL,OTHER_BENEFIT_SQL,SENTENCE_SPLIT_SQL,WAIT_ROLES,WAIT_SQL,PERIOD_ROLES]):{rows:[] as (StartDocument&JointDocument&WaitDocument&{policy_type:string|null})[]};
+    FROM policies p WHERE p.account_id=$1 AND p.id=ANY($2::uuid[]) AND ${activePredicate("p")}`,[accountId,tileDocIds,FIRST_DEATH_SQL,SECOND_DEATH_SQL,DEATH_BENEFIT_SQL,OTHER_BENEFIT_SQL,SENTENCE_SPLIT_SQL,WAIT_ROLES,WAIT_SQL,PERIOD_ROLES]):{rows:[] as (StartDocument&JointDocument&WaitDocument&{policy_type:string|null;product_name:string|null;insurer:string|null;renewal_or_expiry_date:string|null})[]};
   // Kinds found only as a benefit of a car, travel or home policy (lib/coverage/part-of-plan.ts, TE2 round 176 #4).
   const partOf=partOfPlans(tileDocs,new Map(startRows.rows.map(r=>[r.id,r.policy_type])));
   const jointDocs=firstDeathDocuments(startRows.rows);
@@ -339,6 +342,14 @@ export async function GET(request:NextRequest){
   const notStarted=notStartedCategories(tileDocs,starts,today);
   // Beside cover in force, a part that starts later is named with its start, and the total is what covers now.
   for(const [category,row] of coverageMap)if(row.parts&&!notStarted.has(category)){const now=partsWithStarts(row.parts,row.total,p=>partDocs.get(p),starts,today);if(now.later){row.parts=now.parts;row.total=now.total;row.known=null;}}
+  // A trip that is over has no renewal to wait for: its card says when it ended, never "Covered", from the dates Policy
+  // dates shows. Read only when a paper of travel cover stands behind a card.
+  const trips=startRows.rows.some(travelPaper)?endedTrips((await loadPolicyDates(accountId,active.id).catch(()=>null))?.policies??[],startRows.rows):new Map<string,EndedTrip>();
+  const tripEnded=endedCategories(tileDocs,trips);
+  if(trips.size)for(const [category,text] of notStartedCategories(withoutEnded(tileDocs,trips),starts,today))notStarted.set(category,text);
+  if(trips.size)for(const [category,row] of coverageMap)if(!tripEnded.has(category)){
+    const now=row.parts?partsWithEnds(row.parts,row.total,p=>partDocs.get(p),trips):null;if(now?.over){row.parts=now.parts;row.total=now.total;row.known=null;}
+    const names=sources.get(category);if(names)sources.set(category,namesInForce(names,sourceDocs.get(category),trips));}
   // What a reinstated policy's papers print as not covered, and a waiting period they start again.
   const gapDocs=gapDocumentsFor(siblingRows.rows,active.id);
   // The documents whose one kind of cover this is: a wait that names no benefit is then about it (TE2 round 185 #1).
@@ -346,7 +357,7 @@ export async function GET(request:NextRequest){
   const reinstatedNote=(category:string)=>[gapTileNote(tileNumbers(category),gapDocs,gapNameOf(category)),waitTileNote(category,tileNumbers(category),gapDocs,today,gapNameOf(category)),newPolicyWaitNote(category,[...(tileDocs.docs.get(category)??[])].map(id=>startRows.rows.find(r=>r.id===id)).filter((r):r is NonNullable<typeof r>=>!!r),siblingRows.rows,today,onlyTile(category))].filter(Boolean).join(". ")||null;
   // A main kind with nothing found, though a receipt or welcome letter of the person's own plan of it is on file: no gap (TE2 round 186 #1).
   const paperOnly=await paperOnlyKinds(accountId,{id:active.id,name:active.display_name},GAP_CATEGORIES.filter(c=>statusOf(c)==="not_covered"),notRenewed,today).catch(()=>[]);
-  const categories=[...COVERAGE_CATEGORIES,...unlistedKinds.filter(c=>coverageMap.has(c))].map((category)=>{const row=coverageMap.get(category);return{category,status:statusOf(category),...(statusOf(category)==="covered"&&notStarted.has(category)?{startsText:notStarted.get(category)}:{}),...(statusOf(category)==="covered"&&partOf.has(category)?{partOf:partOf.get(category)}:{}),...(paperOnly.some(x=>x.category===category)?{paperOnly:paperOnly.filter(x=>x.category===category).map(({papers,title})=>({papers,title}))}:{}),reviewRequired:conflictCategories.has(category),partial:partial(category),amount:partial(category)?null:row?.total??null,displayAmount:partial(category)?null:row?.displayAmount??null,partialAmount:oneConfirmed(category,row)?row?.total??null:null,partialDisplay:oneConfirmed(category,row)?row?.displayAmount??null:null,currency:row?.currency??null,count:row?.count??0,policyNames:row?.policyNames??[],derived:row?.derived??false,fromTable:row?.fromTable??false,parts:row?.parts??null,known:row?.known??null,planNote:row?.planNote??null,...(statusOf(category)==="covered"&&category==="Death"&&jointTileNote(tileDocs.docs.get(category),jointDocs,(id)=>docNames.get(id)?.product)?{jointNote:jointTileNote(tileDocs.docs.get(category),jointDocs,(id)=>docNames.get(id)?.product)}:{}),...(statusOf(category)==="covered"&&reinstatedNote(category)?{gapNote:reinstatedNote(category)}:{}),sources:statusOf(category)==="covered"?namesWithStarts(sources.get(category),sourceDocs.get(category),starts,today,notStarted.has(category)):[],onFileDocuments:statusOf(category)==="on_file"?[...(onFileDocs.get(category)??[])].sort():[]};});
+  const categories=[...COVERAGE_CATEGORIES,...unlistedKinds.filter(c=>coverageMap.has(c))].map((category)=>{const row=coverageMap.get(category);return{category,status:statusOf(category),...(statusOf(category)==="covered"&&notStarted.has(category)?{startsText:notStarted.get(category)}:{}),...(statusOf(category)==="covered"&&tripEnded.has(category)?{endedText:tripEnded.get(category)}:{}),...(statusOf(category)==="covered"&&partOf.has(category)?{partOf:partOf.get(category)}:{}),...(paperOnly.some(x=>x.category===category)?{paperOnly:paperOnly.filter(x=>x.category===category).map(({papers,title})=>({papers,title}))}:{}),reviewRequired:conflictCategories.has(category),partial:partial(category),amount:partial(category)?null:row?.total??null,displayAmount:partial(category)?null:row?.displayAmount??null,partialAmount:oneConfirmed(category,row)?row?.total??null:null,partialDisplay:oneConfirmed(category,row)?row?.displayAmount??null:null,currency:row?.currency??null,count:row?.count??0,policyNames:row?.policyNames??[],derived:row?.derived??false,fromTable:row?.fromTable??false,parts:row?.parts??null,known:row?.known??null,planNote:row?.planNote??null,...(statusOf(category)==="covered"&&category==="Death"&&jointTileNote(tileDocs.docs.get(category),jointDocs,(id)=>docNames.get(id)?.product)?{jointNote:jointTileNote(tileDocs.docs.get(category),jointDocs,(id)=>docNames.get(id)?.product)}:{}),...(statusOf(category)==="covered"&&reinstatedNote(category)?{gapNote:reinstatedNote(category)}:{}),sources:statusOf(category)==="covered"?namesWithStarts(sources.get(category),sourceDocs.get(category),starts,today,notStarted.has(category)):[],onFileDocuments:statusOf(category)==="on_file"?[...(onFileDocs.get(category)??[])].sort():[]};});
 
   // The premiums Home counts, from the same computation Payments shows (lib/policies/counted-premiums.ts).
   const premiums=await countedPremiums(accountId,{id:active.id,display_name:active.display_name,preferred_name:active.preferred_name,relationship:active.relationship},tableCovers);

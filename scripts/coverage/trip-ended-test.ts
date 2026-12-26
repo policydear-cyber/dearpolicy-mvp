@@ -1,0 +1,147 @@
+/** A trip that is over (live check, 22 to 26 Dec: Home's Travel card said "Covered" for a trip that ended on 4 October). The
+ * dates are the ones Policy dates shows; nothing is ended that may have been renewed. The rules first, then Home itself on
+ * local PostgreSQL; no model call.
+ *   DEARPOLICY_DISPOSABLE_DB=1 DATABASE_URL=postgres://... npm run coverage:trip-ended-test */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { NextRequest } from "next/server";
+import type { TableModel } from "@/lib/benefit-table/model";
+import { coverSummary } from "@/lib/coverage/cover-summary";
+import { homeCardSource } from "@/lib/coverage/home-card";
+import { noteTileDocument, tileDocuments } from "@/lib/coverage/not-started";
+import { endedCategories, endedTrips, travelPaper } from "@/lib/coverage/trip-ended";
+
+let passed = 0; const failures: string[] = [];
+async function test(name: string, fn: () => void | Promise<void>) { try { await fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); } }
+
+type Paper = Parameters<typeof endedTrips>[1][number]; type Dated = Parameters<typeof endedTrips>[0][number];
+const paper = (id: string, over: Partial<Paper> = {}): Paper => ({ id, policy_type: "Travel", product_name: "Kestrel Single Trip", policy_number: "KT-10022", document_role: "personal_schedule", insurer: "Kestrel Insurance", effective_date: "2026-09-29", renewal_or_expiry_date: "2026-10-04", ...over });
+const trip = (over: Partial<Dated> = {}): Dated => ({ state: "renewal_due", documentIds: ["s"], endsOn: "2026-10-04", endsText: "4 Oct 2026", daysLeft: -83, shortTerm: true, ...over });
+
+async function rules() {
+  await test("a trip past its last printed day has ended", () => {
+    assert.equal(endedTrips([trip()], [paper("s")]).get("s")?.text, "4 Oct 2026");
+    // Known as travel by its name alone.
+    assert.equal(endedTrips([trip()], [paper("s", { policy_type: null })]).size, 1);
+  });
+  await test("anything that may still run stays as it is", () => {
+    for (const [why, over] of Object.entries({ "still running": { state: "ends_soon", daysLeft: 3 }, "its last day, elsewhere": { daysLeft: -1 }, "a yearly plan": { shortTerm: undefined }, "a payment after it": { state: "renewed" },
+      "a renewal on file": { nextTerm: { from: "2026-10-05", fromText: "5 Oct 2026", until: "2027-10-04", untilText: "4 Oct 2027", documentId: "r" } }, "a paper of several policies": { severalPolicies: true }, "no printed end": { state: "no_date", endsOn: null, endsText: null, daysLeft: null } } as Record<string, Partial<Dated>>))
+      assert.equal(endedTrips([trip(over)], [paper("s")]).size, 0, why);
+  });
+  await test("a short plan that is no trip may be renewed", () => {
+    for (const [policy_type, product_name] of [["Motor", "Kestrel Car Cover"], ["Hospitalisation", "Visitor Medical"], ["Travel", "Staff Travel Scheme"], [null, null]] as [string | null, string | null][]) {
+      assert.equal(travelPaper({ policy_type, product_name }), false, `${policy_type} ${product_name}`);
+      assert.equal(endedTrips([trip()], [paper("s", { policy_type, product_name })]).size, 0, `${policy_type} ${product_name}`);
+    }
+  });
+  await test("its receipt and wording go with it; another trip's never do", () => {
+    const has = (p: Paper, others: Dated[] = []) => endedTrips([trip(), ...others], [paper("s"), p]).has(p.id);
+    assert.equal(has(paper("r", { document_role: "premium_receipt", effective_date: null, renewal_or_expiry_date: null })), true, "same number");
+    assert.equal(has(paper("w", { document_role: "policy_wording", policy_number: null, effective_date: null, renewal_or_expiry_date: null })), true, "its insurer's travel wording");
+    assert.equal(has(paper("r", { document_role: "premium_receipt", policy_number: "KT-20099" })), false, "another number");
+    assert.equal(has(paper("w", { document_role: "policy_wording", policy_number: null, insurer: "Heron Mutual" })), false, "another insurer");
+    assert.equal(has(paper("r", { document_role: "premium_receipt", policy_number: null, effective_date: "2026-12-20", renewal_or_expiry_date: null })), false, "a later day");
+    assert.equal(has(paper("c", { policy_number: null, effective_date: null, renewal_or_expiry_date: null })), false, "a schedule of its own");
+    assert.equal(has(paper("w", { document_role: "policy_wording", policy_number: null }), [trip({ state: "until", daysLeft: 200, documentIds: ["w"] })]), false, "a policy still running");
+  });
+  await test("a card ends only when every paper behind it has", () => {
+    const t = tileDocuments(); noteTileDocument(t, "Travel", "s"); noteTileDocument(t, "Accident", "s"); noteTileDocument(t, "Accident", "life"); noteTileDocument(t, "Medical", "s"); noteTileDocument(t, "Medical", null);
+    assert.deepEqual([...endedCategories(t, endedTrips([trip()], [paper("s")]))], [["Travel", "4 Oct 2026"]]);
+  });
+  await test("the cover's page says it ended, and its amounts stay", () => {
+    const s = coverSummary({ status: "covered", endedText: "4 Oct 2026", amount: 50000, displayAmount: null, currency: "SGD", count: 1, policyNames: ["Kestrel Single Trip"] })!;
+    assert.equal(s.ended, "4 Oct 2026"); assert.match(s.total ?? "", /50,000/); assert.deepEqual(s.lines[0].notes, ["ended 4 Oct 2026"]);
+    const two = coverSummary({ status: "covered", amount: null, displayAmount: null, currency: null, count: 2, parts: [{ name: "Heron Accident", amount: 600000, currency: "SGD" }, { name: "Kestrel Single Trip", amount: 50000, currency: "SGD", endedText: "4 Oct 2026" }] })!;
+    assert.equal(two.ended, undefined); assert.deepEqual(two.lines[1].notes, ["ended 4 Oct 2026"]); assert.deepEqual(two.lines[0].notes, []);
+    assert.equal(homeCardSource({ sources: ["Heron Accident"], count: 2, parts: [{ name: "Heron Accident" }, { name: "Kestrel Single Trip", endedText: "4 Oct 2026" }] }), "Heron Accident");
+    assert.match(readFileSync("app/page.tsx", "utf8"), /c\.endedText\?<strong className="coverage-status" data-testid="home-cover-ended"><Icon name="clock"\/>Ended \{c\.endedText\}/);
+    assert.match(readFileSync("app/coverage/page.tsx", "utf8"), /covered&&summary\?\.ended\?`Ended \$\{summary\.ended\}`:covered\?"Covered"/);
+  });
+}
+
+type Plan = { product: string; type: string; number: string | null; role?: string; from: number | null; to: number | null; lines?: [category: string, benefit: string, amount: number][]; pages?: string };
+async function home() {
+  const url = process.env.DATABASE_URL ?? "";
+  if (process.env.DEARPOLICY_DISPOSABLE_DB !== "1" || !/@(localhost|127\.0\.0\.1)[:/]|host=\//.test(url)) { console.log("trip ended, Home: skipped (set DEARPOLICY_DISPOSABLE_DB=1 and a local DATABASE_URL)"); return; }
+  for (const k of Object.keys(process.env)) if (/API_KEY|ANTHROPIC|OPENAI/i.test(k)) delete process.env[k];
+  globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
+  const read = Array.from({ length: 2 }, () => randomUUID() as string);
+  Object.assign(process.env, { DEV_AUTH_ENABLED: "1", DEARPOLICY_BENEFIT_TABLE: "1", DEARPOLICY_ALPHA_ACCOUNTS: read.join(",") });
+  const { query } = await import("@/lib/db/client");
+  const { GET: dashboard } = await import("@/app/api/dashboard/route");
+  const iso = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+  const { PROMPT_VERSION, relink } = await import("@/lib/benefit-table/service");
+  const { appDb } = await import("@/lib/benefit-table/app");
+  const { coverKeyOf, sectionKeyOf } = await import("@/lib/benefit-table/assemble");
+  // With `id`, each plan's benefit reading is on file too: its rows sit under a cover the paper calls `cover`.
+  async function household(plans: (Plan & { cover?: string })[], id = randomUUID() as string) {
+    const user = randomUUID();
+    await query("INSERT INTO accounts(id,name) VALUES($1,'Test household trip ended')", [id]);
+    await query("INSERT INTO household_members(household_id,user_id,role) VALUES($1,$2,'owner')", [id, user]);
+    const member = (await query<{ id: string }>("INSERT INTO family_members(account_id,display_name,relationship) VALUES($1,'Noor Aziz','self') RETURNING id", [id])).rows[0].id;
+    for (const p of plans) {
+      const pid = randomUUID();
+      await query(`INSERT INTO policies(id,account_id,family_member_id,product_name,insurer,policy_number,policy_type,original_filename,storage_key,processing_status,quarantine_status,personal_coverage_confirmed,document_role,document_authority,effective_date,renewal_or_expiry_date)
+        VALUES($1,$2,$3,$4,'Kestrel Insurance',$5,$6,$7,$7,'ready','scan_clean',true,$8,95,$9,$10)`, [pid, id, member, p.product, p.number, p.type, `${pid}.pdf`, p.role ?? "personal_schedule", p.from == null ? null : iso(p.from), p.to == null ? null : iso(p.to)]);
+      await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source) VALUES($1,$2,$3,'upload')", [pid, member, id]);
+      await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)", [id, pid, p.pages ?? `${p.product}\nInsured: Noor Aziz\n${(p.lines ?? []).map(([, b, a]) => `${b}: S$${a.toLocaleString("en-US")}`).join("\n")}`]);
+      for (const [category, benefit, amount] of p.lines ?? [])
+        await query(`INSERT INTO policy_coverages(account_id,policy_id,family_member_id,category,amount,currency,product_name,source_page,authority,confirmed,evidence_text,evidence_verified) VALUES($1,$2,$3,$4,$5,'SGD',$6,1,'personal_document',true,$7,true)`,
+          [id, pid, member, category, amount, benefit, `${benefit}: S$${amount.toLocaleString("en-US")}`]);
+    }
+    if (read.includes(id)) {
+      const links: { section: string; cover: string; why: string }[] = [];
+      for (const { id: pid, product_name, policy_number } of (await query<{ id: string; product_name: string; policy_number: string | null }>("SELECT id::text,product_name,policy_number FROM policies WHERE account_id=$1", [id])).rows) {
+        const p = plans.find((x) => x.number === policy_number && x.product === product_name)!; if (!p.cover) continue;
+        const quote = (l: [string, string, number]) => `${l[1]}: S$${l[2].toLocaleString("en-US")}`, from = p.from == null ? null : iso(p.from), to = p.to == null ? null : iso(p.to);
+        links.push({ section: sectionKeyOf(pid, { section: null, column: null }), cover: coverKeyOf({ product: p.product, cover: p.cover, plan: null }), why: "its own cover" });
+        const document = { document: { kind: "personal_proof", product: p.product, insurer: "Kestrel Insurance", namedPeople: ["Noor Aziz"], plan: null, periodFrom: from, periodTo: to },
+          covers: [{ person: "Noor Aziz", product: p.product, cover: p.cover, plan: null, riderOf: null, policyNumber: p.number, sumInsured: null, asOf: null, premium: null, premiumFrequency: null, startDate: from, endDate: to, page: 1, quote: quote(p.lines![0]) }],
+          benefits: p.lines!.map((l) => ({ section: null, column: null, benefit: l[1], pays: "amount", value: l[2], period: null, basis: null, percentOf: null, baseAmount: null, baseQuote: null, cap: null, capQuote: null, conditions: [], page: 1, quote: quote(l), _link: 0 })) };
+        await query("INSERT INTO benefit_readings(policy_id,account_id,reading,model,prompt_version,read_at) VALUES($1,$2,$3::jsonb,'test',$4,now())", [pid, id, JSON.stringify({ document, pages: [] }), PROMPT_VERSION]);
+      }
+      const standIn: TableModel = { choice: { provider: "anthropic", model: "test-model" }, async call() { return { json: { links }, stopReason: "end_turn", model: "test-model", input: 1, output: 1, ms: 1 }; } };
+      await relink(appDb, standIn, id);
+    }
+    process.env.DEV_ACCOUNT_ID = user;
+    const got = await (await dashboard(new NextRequest(`http://localhost/api/dashboard?familyMemberId=${member}`))).json() as { coverages: Tile[] };
+    return (category: string) => got.coverages.find((c) => c.category === category)!;
+  }
+  type Tile = { category: string; status: string; endedText?: string; startsText?: string; amount: number | null; sources?: string[]; count?: number; parts?: { name: string; amount: number | null; endedText?: string }[] | null };
+  const single: Plan = { product: "Kestrel Single Trip", type: "Travel", number: "KT-10022", from: -88, to: -83, lines: [["Travel", "Trip cancellation", 5000], ["Personal Accident", "Accidental injury", 50000]] };
+  const accident: Plan = { product: "Heron Accident Care", type: "Personal Accident", number: "HA-77310", from: -200, to: 165, lines: [["Personal Accident", "Personal accident cover", 600000]] };
+  const words = (days: number) => { const d = new Date(Date.now() + days * 86_400_000); return `${d.getUTCDate()} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getUTCMonth()]} ${d.getUTCFullYear()}`; };
+  await test("Home: the ended trip's card says when it ended; cover that goes on stays covered, without the trip", async () => {
+    const tile = await household([single, accident]);
+    if (process.env.SHOW) console.log(JSON.stringify([tile("Travel"), tile("Personal Accident")], null, 1));
+    assert.equal(tile("Travel").endedText, words(-83)); assert.equal(tile("Travel").status, "covered");
+    const pa = tile("Personal Accident");
+    assert.equal(pa.endedText, undefined); assert.equal(pa.status, "covered"); assert.deepEqual(pa.sources, ["Heron Accident Care"]);
+    assert.notEqual(pa.amount, 650000); assert.equal(homeCardSource(pa), "Heron Accident Care");
+  });
+  await test("Home, with the benefit reading on file: the same, whatever the paper calls its cover", async () => {
+    const read1 = await household([{ ...single, cover: "Travel insurance" }, { ...accident, cover: "Accident cover" }], read[0]);
+    assert.equal(read1("Travel").endedText, words(-83), JSON.stringify(read1("Travel")));
+    assert.equal(read1("Personal Accident").endedText, undefined); assert.deepEqual(read1("Personal Accident").sources, ["Heron Accident Care"]);
+    const running = await household([{ ...single, cover: "Travel insurance", from: -2, to: 3 }], read[1]);
+    assert.equal(running("Travel").status, "covered"); assert.equal(running("Travel").endedText, undefined);
+  });
+  await test("Home: a trip still running, a yearly plan past its date and a new trip are not called ended", async () => {
+    assert.equal((await household([{ ...single, from: -2, to: 3 }]))("Travel").endedText, undefined);
+    assert.equal((await household([{ ...single, from: -400, to: -36 }]))("Travel").endedText, undefined);
+    const next = (await household([single, { ...single, product: "Kestrel Winter Trip", number: "KT-30418", from: 20, to: 30 }]))("Travel");
+    assert.equal(next.endedText, undefined); assert.equal(next.startsText, words(20)); assert.deepEqual(next.sources, ["Kestrel Winter Trip"]);
+    const now = (await household([single, { ...single, product: "Kestrel Annual Travel", number: "KT-50771", from: -30, to: 334 }]))("Travel");
+    assert.equal(now.endedText, undefined); assert.equal(now.startsText, undefined); assert.deepEqual(now.sources, ["Kestrel Annual Travel"]);
+  });
+}
+
+async function main() {
+  await rules(); await home();
+  console.log(`trip ended: ${passed} passed, ${failures.length} failed`);
+  for (const f of failures) console.error(" - " + f);
+  process.exit(failures.length ? 1 : 0);
+}
+void main();
