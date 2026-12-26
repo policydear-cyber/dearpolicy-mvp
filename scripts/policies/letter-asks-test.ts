@@ -175,7 +175,7 @@ async function main() {
     for (const s of ["We have approved your eye scan. This approval is valid until 28/02/2027.", "This approval is not a guarantee of payment.", "Your annual statement is enclosed."]) assert.equal(letterChangesApproval([{ text: s }]), false, s);
     assert.equal(approvalUntilLine("Harbour Shield", "31/01/2027"), "The insurer’s approval of treatment under Harbour Shield is valid until 31 Jan 2027, as printed in its letter.");
     assert.equal(approvalUntilLine(null, "31 January 2027"), "The insurer’s approval of treatment is valid until 31 Jan 2027, as printed in its letter.");
-    assert.match(readFileSync("app/page.tsx", "utf8"), /a\.approval\?approvalUntilLine\(a\.title,a\.byText\):letterAskLine\(a\.title,a\.sentence,a\.to,a\.declined\)/);
+    assert.match(readFileSync("app/page.tsx", "utf8"), /a\.approval\?approvalUntilLine\(a\.title,a\.byText\):letterAskLine\(a\.title,a\.sentence,a\.to,a\.declined,a\.paper\)/);
   });
 
   const url = process.env.DATABASE_URL ?? "";

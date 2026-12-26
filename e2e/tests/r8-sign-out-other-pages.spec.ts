@@ -124,6 +124,7 @@ test("Starting a new household: a guest Wi-Fi page is never read as started, and
 for (const [name, url, press] of [["Join household", "/invite?token=made-up-invitation-code-000", "Join household"], ["Start a new household", "/household/deleted", "Start a new household"]] as const) {
   test(`${name}: keyboard focus comes back to the button after a press that did not go through`, async ({ page }) => {
     await page.route("**/api/**", (route) => route.abort("internetdisconnected"));
+    await page.addInitScript(() => sessionStorage.setItem("dearpolicy.householdDeleted", "1")); // they have just deleted it
     await page.goto(url);
     const button = page.getByRole("button", { name: press });
     await expect(button).toBeEnabled();
@@ -138,6 +139,7 @@ for (const [name, url, press] of [["Join household", "/invite?token=made-up-invi
 for (const [name, url, press] of [["Sign out on the household-deleted page", "/household/deleted", "Sign out"], ["Sign in with another email", "/invite?token=made-up-invitation-code-000", "Sign in with another email"]] as const) {
   test(`${name}: keyboard focus comes back to the button when the person is still signed in`, async ({ page }) => {
     await page.route("**/api/**", (route) => route.abort("internetdisconnected"));
+    await page.addInitScript(() => sessionStorage.setItem("dearpolicy.householdDeleted", "1")); // they have just deleted it
     await page.goto(url);
     await page.waitForLoadState("networkidle");
     // The way to switch account is offered once Join has not worked.
@@ -167,4 +169,24 @@ test("The household-deleted page: someone with another household goes on to it, 
   await page.goto("/household/deleted", { waitUntil: "commit" });
   // A pattern, never a function: given a function, Playwright gives up at once when a move is cut short; a pattern is asked again.
   await expect(page).toHaveURL(/^https?:\/\/[^/]+\/(?:[?#]|$)/);
+});
+
+test("The household-deleted page opened later says nothing until it knows, and never when it can't", async ({ page }) => {
+  let release!: () => void;
+  const held = new Promise<void>((r) => { release = r; });
+  let answer: { status: number; body: unknown } = { status: 200, body: { memberships: [], activeHouseholdId: null } };
+  await page.route("**/api/**", async (route) => {
+    if (new URL(route.request().url()).pathname === "/api/household") { await held; return json(route, answer.body, answer.status); }
+    return json(route, {});
+  });
+  await page.goto("/household/deleted");
+  await expect(page.getByRole("status").filter({ hasText: "Loading…" })).toBeVisible();
+  await expect(page.getByTestId("household-deleted")).toHaveCount(0);
+  release();
+  await expect(page.getByTestId("household-deleted")).toContainText("Your household has been deleted.");
+
+  answer = { status: 500, body: { error: "Database error" } };
+  await page.goto("/household/deleted");
+  await expect(page.getByTestId("household-load-failed")).toBeVisible();
+  await expect(page.getByTestId("household-deleted")).toHaveCount(0);
 });

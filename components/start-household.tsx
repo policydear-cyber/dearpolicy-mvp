@@ -59,3 +59,8 @@ export function StartHousehold({ testid, eyebrow, title, lead, footnote, other =
     </div>
   );
 }
+
+/** Instead of the page above when the read failed: it says nothing of whether they have a household. */
+export function HouseholdNotLoaded() {
+  return <div className="page" style={{ maxWidth: 560, paddingTop: 72 }}><div className="alert error" role="alert" data-testid="household-load-failed"><strong>Your household couldn&rsquo;t be loaded.</strong><span> Nothing in it has changed. Refresh the page in a moment.</span></div></div>;
+}

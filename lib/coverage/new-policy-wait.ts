@@ -11,7 +11,7 @@ import { dayOf } from "@/lib/policies/policy-dates";
  * whole one in a closed shape, name what the wait is for, and be the only thing the document says about a waiting period. */
 
 /** PostgreSQL patterns (~*) on policy_pages.text. */
-export const WAIT_SQL = String.raw`\mwaiting[[:space:]-]+period|\mwaived\M|\mfirst[[:space:]]+([0-9]{1,3}[[:space:]]+(days|months)|([0-9]|two|three)[[:space:]]+years?|year)\M|\m(not?|only)\M[^.]{0,100}\m(before|until)[[:space:]]+[0-9]|\mwithin[[:space:]]+[0-9]{1,3}[[:space:]]+(days|months)[[:space:]]+(of|from|after)|\mcover(age)?[[:space:]]+for[^.]{0,60}\m(start|begin)`;
+export const WAIT_SQL = String.raw`\mwaiting[[:space:]-]+period|\mwaived\M|\mfirst[[:space:]]+([0-9]{1,3}[[:space:]]+(days|months)|([0-9]|two|three)[[:space:]]+years?|year)\M|\m(not?|only)\M[^.]{0,100}\m(before|until)[[:space:]]+[0-9]|\mwithin[[:space:]]+[0-9]{1,3}[[:space:]]+(days|months)[[:space:]]+(of|from|after)|\mcover(age)?[[:space:]]+for[^.]{0,60}\m(start|begin)|\m(maternity|pregnancy|childbirth)\M[^.]{0,60}\mafter[[:space:]]+(the[[:space:]]+first[[:space:]]+)?[0-9]`;
 export const DATING_ROLES = ["personal_schedule", "schedule", "certificate"];
 
 const DATE = String.raw`(?:\d{1,2}(?:st|nd|rd|th)?[ /.-](?:\d{1,2}|[A-Za-z]{3,9}\.?)[ /.-]\d{4}|\d{4}-\d{2}-\d{2})`;
@@ -122,7 +122,11 @@ const SAID_AS_SENTENCE: { re: RegExp; dated: boolean; scope: number }[] = [
   { re: new RegExp(String.raw`^cover(?:age)?\s+for\s+${WHAT}\s+(starts|begins|will\s+start|will\s+begin)\s+on\s+(${DATE})$`, "i"), dated: true, scope: 1 },
   { re: new RegExp(String.raw`^we\s+(?:do|will)\s+not\s+cover\s+${WHAT}${FOUND}\s+${FIRST}$`, "i"), dated: false, scope: 1 },
   { re: new RegExp(String.raw`^${WHAT}\s+(?:is|are)\s+not\s+covered\s+${FIRST}$`, "i"), dated: false, scope: 1 },
+  // "Maternity benefits start after 10 months of cover." (TE2 round 204 #3).
+  { re: new RegExp(String.raw`^((?:maternity|pregnancy|childbirth)(?:\s+(?:and|or)\s+(?:maternity|pregnancy|childbirth|delivery))?)(?:\s+(?:benefits?|cover(?:age)?|claims?))?\s+(?:starts?|begins?|(?:is|are)\s+(?:only\s+)?(?:covered|payable|paid))\s+(?:only\s+)?after\s+(?:the\s+first\s+)?${LENGTH}(?:\s+(?:of\s+(?:continuous\s+|unbroken\s+)?(?:cover(?:age)?|insurance)|${START}))?$`, "i"), dated: false, scope: 1 },
 ];
+/** Care of a pregnancy is the hospital plan's: said on that card, and not on a child's. */
+const MATERNITY = /^(?:(?:maternity|pregnancy|childbirth)(?:\s+(?:and|or)\s+(?:maternity|pregnancy|childbirth|delivery))?)$/i;
 /** A life or funeral plan that pays back premiums instead of its benefit at first: "In the first 2 years we return the premiums you
  * paid instead of the funeral benefit.", "If you die in the first year, we only refund the premiums paid." (TE2 round 201 #3). */
 const FIRST_YEARS = String.raw`(?:in|during|within)\s+the\s+first\s+(?:(\d{1,2}|two|three)\s+(months?|years?)|(year))(?:\s+of\s+(?:the|this|your)\s+(?:policy|cover|plan))?`;
@@ -178,7 +182,7 @@ export function printedWaits(text: string, start: number | null): PrintedWait[] 
 }
 function plainWaits(text: string, start: number | null): PrintedWait[] {
   // "Not covered in the first 30 days" is no "covered in 2019".
-  if (start == null || CAME_BEFORE.test(text.replace(/\bnot\s+covered\s+in\s+the\s+first\b/gi, "not covered during the first")) || RIDER.test(text)) return [];
+  if (start == null || CAME_BEFORE.test(text.replace(/\bnot\s+covered\s+in\s+the\s+first\b/gi, "not covered during the first").replace(/\bafter\s+\d{1,3}\s+(?:days|months)\s+of\s+continuous\s+cover(?:age)?\b/gi, "after a time")) || RIDER.test(text)) return [];
   const lines = text.replace(/\r/g, "").split("\n").map((l) => l.replace(/\s+/g, " ").trim());
   if (startedBefore(lines, start) || lines.some((l) => TAKES_BACK.test(l))) return [];
   const after = (n: number, unit: string) => { if (/^d/i.test(unit)) return start + n; const d = new Date(start * 86_400_000); d.setUTCMonth(d.getUTCMonth() + n); return Math.floor(d.getTime() / 86_400_000); };
@@ -232,7 +236,7 @@ const numberKey = (n: string | null) => (n ?? "").toLowerCase().replace(/[^a-z0-
 
 /** The tile's line while the wait runs: "Waiting period printed on this policy: 30 days from the start date for any illness". Only on a tile the wait
  * is about, held up by that document alone (another policy may already pay), and with no earlier paper of the same number. */
-export function newPolicyWaitNote(category: string, tileDocs: readonly WaitDocument[], sameNumber: readonly WaitDocument[], today: number, /** The documents with no other kind of cover on Home. */ only: ReadonlySet<string> = new Set()): string | null {
+export function newPolicyWaitNote(category: string, tileDocs: readonly WaitDocument[], sameNumber: readonly WaitDocument[], today: number, /** The documents with no other kind of cover on Home. */ only: ReadonlySet<string> = new Set(), /** The person shown is a child of the household. */ child = false): string | null {
   const dated = tileDocs.filter((d) => DATING_ROLES.includes(d.document_role ?? ""));
   if (dated.length !== 1 || tileDocs.some((d) => d !== dated[0] && numberKey(d.policy_number) !== numberKey(dated[0].policy_number))) return null;
   const doc = dated[0], start = dayOf(doc.effective_date), key = numberKey(doc.policy_number);
@@ -243,7 +247,7 @@ export function newPolicyWaitNote(category: string, tileDocs: readonly WaitDocum
     // The sentence before the plain period: it says what is not paid, and until when.
     if (category === "Disability Income") return null;
     const single = only.has(doc.id) && WAITS_FOR_ILLNESS.has(category);
-    const about = doc.wait_text ? printedWaits(doc.wait_text, start).filter((w) => w.until >= today && (!w.scope ? single && (OWN_HEAD.test(w.under) || PARTICULAR.test(w.under) || !A_BENEFIT.test(w.under) || namedCover(w.under) === category) : ILLNESS.test(w.scope) ? ILLNESS_TILES.has(category) || single : (/^cancer$/i.test(w.scope) && category === "Critical Illness") || namedCover(w.scope) === category)) : [];
+    const about = doc.wait_text ? printedWaits(doc.wait_text, start).filter((w) => w.until >= today && (!w.scope ? single && (OWN_HEAD.test(w.under) || PARTICULAR.test(w.under) || !A_BENEFIT.test(w.under) || namedCover(w.under) === category) : MATERNITY.test(w.scope) ? category === "Hospitalisation" && !child : ILLNESS.test(w.scope) ? ILLNESS_TILES.has(category) || single : (/^cancer$/i.test(w.scope) && category === "Critical Illness") || namedCover(w.scope) === category)) : [];
     // Each sentence still running: "cancer, 90 days" is not said without "critical illness, 30 days". Two periods that name nothing say nothing.
     const sentences = [...new Set(about.filter((w) => w.sentence).map((w) => w.said))], periods = [...new Set(about.map((w) => w.said))];
     return sentences.length ? `Printed on this policy: ${sentences.join(". ")}` : periods.length === 1 ? `Waiting period printed on this policy: ${periods[0]}` : null;

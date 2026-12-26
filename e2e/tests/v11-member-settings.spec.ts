@@ -65,7 +65,16 @@ test("An invited member is told what their own empty household is, and that nobo
   const member = await (await browser.newContext({ viewport: { width: 320, height: 740 }, hasTouch: true, isMobile: true, extraHTTPHeaders: { "x-forwarded-for": address() } })).newPage();
   await member.goto(`/signup?next=${encodeURIComponent(`/invite?token=${token}`)}`);
   await signUp(member, memberEmail);
+  // The link says whose household it is before Join is pressed; in the owner's own account it says it isn't for them.
+  await expect(member.getByRole("heading", { level: 1 })).toHaveText("Join “The Rivera home”");
+  await owner.goto(`/invite?token=${token}`);
+  await expect(owner.getByRole("heading", { level: 1 })).toHaveText("This invitation can’t be opened here");
+  await expect(owner.getByTestId("invite-lead")).not.toContainText("Rivera");
   await member.getByRole("button", { name: /join/i }).click();
+  await member.waitForURL((u) => u.pathname === "/");
+  await member.goto(`/invite?token=${token}`);
+  await expect(member.getByRole("heading", { level: 1 })).toHaveText("You’re already in “The Rivera home”");
+  await member.getByRole("button", { name: "Open household" }).click();
   await member.waitForURL((u) => u.pathname === "/");
 
   await member.goto("/household");

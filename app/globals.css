@@ -419,6 +419,8 @@ a.mini-button { display: inline-flex; align-items: center; text-decoration: none
 .household-list li { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
 .household-list li > span:first-child { display: grid; gap: var(--sp-1); min-width: 0; }
 .household-list strong { overflow-wrap: anywhere; }
+/* The join page prints a household's own name and the signed-in address, either of them one long word. */
+.invite-title, .invite-lead { overflow-wrap: anywhere; }
 .household-list small, .household-open-now { color: var(--muted); font-size: var(--fs-sm); }
 .household-open-now { flex: none; font-weight: 600; }
 .household-list .button { flex: none; min-height: 44px; }
