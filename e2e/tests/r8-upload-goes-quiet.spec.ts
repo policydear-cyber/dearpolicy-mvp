@@ -81,6 +81,97 @@ test("Who a document covers: after a lost answer the saved people are shown befo
   expect(sent[2]).toEqual(["m2"]);
 });
 
+// Test engineer 1, PR 1610 (retest): the save worked, but the list read after it didn't, or a gateway gave up first.
+for (const how of ["the list after a save can't be read", "a gateway gives up on the save", "our own error comes after the save"] as const) {
+  test(`Who a document covers: when ${how}, the next tap never takes off the person just added`, async ({ page }) => {
+    let saved = [] as (typeof alex)[], broken = true, listFails = false;
+    const sent: string[][] = [];
+    await page.route("**/api/**", async (route) => {
+      const p = new URL(route.request().url()).pathname;
+      if (p === "/api/family") return route.fulfill({ json: { family: [alex, mei], householdId: HOUSEHOLD } });
+      if (p === "/api/policies") return listFails ? route.fulfill({ status: 500, json: { error: "x" } }) : route.fulfill({ json: { policies: [doc(saved)], householdId: HOUSEHOLD } });
+      if (p === "/api/household") return route.fulfill({ json: { activeHouseholdId: HOUSEHOLD, memberships: [{ householdId: HOUSEHOLD, role: "owner" }] } });
+      if (p === "/api/policies/link-person") {
+        const ids = (route.request().postDataJSON().assignments as { familyMemberId: string }[]).map((a) => a.familyMemberId);
+        sent.push(ids); saved = [alex, mei].filter((m) => ids.includes(m.id));
+        if (!broken) return route.fulfill({ json: { ok: true } });
+        if (how.startsWith("a gateway")) return route.fulfill({ status: 504, contentType: "text/html", body: "<h1>Gateway Timeout</h1>" });
+        if (how.startsWith("our own")) return route.fulfill({ status: 500, json: { error: "Could not save that" } });
+        listFails = true;
+        return route.fulfill({ json: { ok: true } });
+      }
+      return route.fulfill({ json: {} });
+    });
+    await page.goto("/policies");
+    const picker = page.getByTestId("covers-picker");
+    await picker.getByRole("button", { name: "Choose" }).click();
+    const chip = (name: string) => picker.getByRole("button", { name });
+    await chip("Alex Tan").click();
+    if (how.startsWith("the list")) {
+      await expect(picker.getByTestId("covers-saved-line")).toBeVisible();
+      await expect(chip("Mei Tan")).toBeEnabled();
+      listFails = false;
+      await chip("Mei Tan").click();
+      await expect(picker.getByRole("alert")).toContainText("This page was out of date, so that change wasn't sent.");
+      expect(sent).toHaveLength(1);
+    } else await expect(picker.getByRole("alert")).toContainText(how.startsWith("a gateway") ? "This page now shows what is saved." : "Could not save that");
+    await expect(chip("Alex Tan")).toHaveAttribute("aria-pressed", "true");
+    broken = false;
+    await chip("Mei Tan").click();
+    await expect.poll(() => sent.at(-1)).toEqual(["m1", "m2"]);
+    await expect(chip("Mei Tan")).toHaveAttribute("aria-pressed", "true");
+  });
+}
+
+// Test engineer 1, PR 1619: the "Saved" line came in above the list and moved the buttons under the next tap.
+test("Who a document covers: a save moves none of the people's buttons, and says what was saved under them", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  let saved = [] as (typeof alex)[];
+  await page.route("**/api/**", async (route) => {
+    const p = new URL(route.request().url()).pathname;
+    if (p === "/api/family") return route.fulfill({ json: { family: [alex, mei], householdId: HOUSEHOLD } });
+    if (p === "/api/policies") return route.fulfill({ json: { policies: [doc(saved)], householdId: HOUSEHOLD } });
+    if (p === "/api/household") return route.fulfill({ json: { activeHouseholdId: HOUSEHOLD, memberships: [{ householdId: HOUSEHOLD, role: "owner" }] } });
+    if (p === "/api/policies/link-person") { const ids = (route.request().postDataJSON().assignments as { familyMemberId: string }[]).map((a) => a.familyMemberId); saved = [alex, mei].filter((m) => ids.includes(m.id)); return route.fulfill({ json: { ok: true } }); }
+    return route.fulfill({ json: {} });
+  });
+  await page.goto("/policies");
+  const picker = page.getByTestId("covers-picker");
+  await picker.getByRole("button", { name: "Choose" }).click();
+  const chip = (name: string) => picker.getByRole("button", { name }), line = picker.getByTestId("covers-saved-line");
+  const before = (await chip("Mei Tan").boundingBox())!.y;
+  await chip("Alex Tan").click();
+  await expect(line).toHaveText("Saved — Family Shield covers Alex Tan. Its benefits will now be used in answers for that person.");
+  await expect(chip("Alex Tan")).toHaveAttribute("aria-pressed", "true");
+  expect(Math.abs((await chip("Mei Tan").boundingBox())!.y - before)).toBeLessThan(1);
+  expect((await line.boundingBox())!.y).toBeGreaterThan((await chip("Mei Tan").boundingBox())!.y);
+  await expect(page.getByTestId("library-notice")).toHaveCount(0);
+  await chip("Mei Tan").click();
+  await expect(line).toContainText("Alex Tan, Mei Tan");
+  await picker.getByRole("button", { name: "Done" }).click();
+  await expect(line).toHaveCount(0);
+});
+
+test("Who a document covers: another household opened right after a save is said as that, not as a lost connection", async ({ page }) => {
+  let open = HOUSEHOLD, sends = 0;
+  await page.route("**/api/**", async (route) => {
+    const p = new URL(route.request().url()).pathname;
+    if (p === "/api/family") return route.fulfill({ json: { family: [alex, mei], householdId: open } });
+    if (p === "/api/policies") return route.fulfill({ json: { policies: [doc([])], householdId: open } });
+    if (p === "/api/household") return route.fulfill({ json: { activeHouseholdId: HOUSEHOLD, memberships: [{ householdId: HOUSEHOLD, role: "owner" }] } });
+    if (p === "/api/policies/link-person") { sends++; open = "5b0c2222-2222-4222-8222-222222222222"; return route.fulfill({ json: { ok: true } }); }
+    return route.fulfill({ json: {} });
+  });
+  await page.goto("/policies");
+  const picker = page.getByTestId("covers-picker");
+  await picker.getByRole("button", { name: "Choose" }).click();
+  await picker.getByRole("button", { name: "Alex Tan" }).click();
+  await expect(picker.getByTestId("covers-saved-line")).toBeVisible();
+  await picker.getByRole("button", { name: "Mei Tan" }).click();
+  await expect(picker.getByRole("alert")).toContainText("this page shows a household that isn’t the one open now");
+  expect(sends).toBe(1);
+});
+
 test("Who a document covers: a check that was already on its way when the answer was lost never passes for what is saved", async ({ page }) => {
   await page.clock.install();
   const reading = { ...doc([]), id: "d2", product_name: "Other Plan", processing_status: "processing", processing_progress: 20, processing_stage: "reading" };

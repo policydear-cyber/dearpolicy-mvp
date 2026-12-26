@@ -363,6 +363,8 @@ jobs:
         run: npm run coverage:unlisted-kind-card-test
       - name: A reinstated policy's Home tile repeats the window its letter prints as not covered
         run: npm run coverage:reinstatement-gap-test
+      - name: Home keeps the words its own line prints beside an amount
+        run: npm run coverage:home-line-words-test
       - name: Home view (nothing on file, waiting documents, never not covered)
         run: npm run policies:home-view-test
       - name: Life stages
@@ -778,6 +780,8 @@ jobs:
         run: npm run documents:plain-dates-test
       - name: A raised note number is never part of an amount, and unusual PDF print keeps its lines
         run: npm run documents:raised-marks-test
+      - name: Word tables inside tables, lists in one row, line breaks and marks
+        run: npm run documents:word-layout-test
       - name: A policy may name its person as main driver, traveller or certificate holder
         run: npm run documents:more-person-labels-test
       - name: A benefit written in a sentence beside a table that was read is kept

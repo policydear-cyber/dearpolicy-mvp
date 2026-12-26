@@ -3,6 +3,7 @@
 import { relationshipLabel } from "@/lib/family/relationship-label";
 import { withoutLeadingHonorific } from "@/lib/family/honorific";
 import { BENEFITS_NOTE_KEY, reviewNotes } from "@/lib/documents/review-note";
+import { ANOTHER_HOUSEHOLD_MESSAGE } from "@/lib/household/another-household-message";
 import { stillUnsure } from "@/lib/policies/unsure-name";
 import { missingLaterPagesLine, partialPageLine, type MissingPages, type PartialPage } from "@/lib/documents/partial-upload";
 import { copiesKeptLine, copyOfLine } from "@/lib/documents/copy-of";
@@ -17,7 +18,7 @@ import { formatMoney } from "@/lib/format/currency";
 import { isoDateWords } from "@/lib/format/detail-date";
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isPolicyQuarantineHeld, isPolicyScanRejected, policyQuarantineLabel } from "@/lib/policies/quarantine/ui";
-import { customerError } from "@/components/customer-text";
+import { customerError, isAlreadyOnFile } from "@/components/customer-text";
 import { NO_CONNECTION_MESSAGE, send } from "@/components/customer-fetch";
 import { READING_LIMIT_RESETS, attachedDocumentsAdvice, coverReadingPending, failedDocumentAdvice, longListAdvice, noNumberAdvice, notReadPagesAdvice, readInPartAdvice, unreadablePagesAdvice } from "@/lib/documents/failure-advice";
 import { UPLOAD_ACCEPT, acceptedUpload } from "@/lib/documents/upload-accept";
@@ -28,7 +29,7 @@ import { UpgradeLink, UpgradePrompt, usePlanStatus } from "@/components/plan-sta
 import { POLL_LIMIT_MS, pollDelay } from "@/lib/documents/poll-schedule";
 import { leftTheFold, splitAfter } from "@/lib/policies/held-rows";
 import { canFold } from "@/lib/policies/fold-documents";
-import { CONFIRM_READ_AGAIN, LONG_WAIT_MINUTES, documentReadLabel, isReadingFinishedLine, mayHaveArrived, CHANGE_NOT_CONFIRMED, isReadingNotice, pressReadAgain, readingFinishedSummary, readingNotice, readingWaitCopy } from "@/lib/documents/upload-problems";
+import { CONFIRM_READ_AGAIN, LONG_WAIT_MINUTES, documentReadLabel, isReadingFinishedLine, mayHaveArrived, CHANGE_NOT_CONFIRMED, CHANGE_NOT_SENT, isReadingNotice, pressReadAgain, readingFinishedSummary, readingNotice, readingWaitCopy } from "@/lib/documents/upload-problems";
 import type { ReadingDocument } from "@/components/reading-status";
 import { coverSheet, documentFoundLabels, documentTableKinds, OTHER_LABEL, type KindRow } from "@/components/cover-kinds";
 import { NOT_FAMILY_KEY } from "@/components/device-memory";
@@ -279,6 +280,9 @@ export default function PoliciesPage() {
   // Confirmations of actions taken on the library itself (delete, who a
   // document covers, unlocking), shown where the person is looking.
   const [libraryNotice, setLibraryNotice] = useState("");
+  /** What was just saved about who a document covers: said on its own card, under the buttons. As a line above the list it
+   * pushed the people down 95 px, and a quick second tap landed on someone else (Test engineer 1, PR 1619). */
+  const [coverSaved, setCoverSaved] = useState<{ policyId: string; text: string } | null>(null);
   /** Names the household said are not in the family. The server remembers this answer and leaves those names out of
    * detected_people; until its table is applied it answers remembered: false, and the answer is then kept on this
    * device only, and the page says so. */
@@ -290,25 +294,39 @@ export default function PoliciesPage() {
     setNotFamily(next);
     try { localStorage.setItem(NOT_FAMILY_KEY, JSON.stringify(next)); } catch { /* storage unavailable */ }
   }
-  /** True after a change whose answer never came and whose list could not be read again either: what is on screen may be
+  /** Set after a change whose answer never came, or that was saved, and whose list could not be read again: what is on screen may be
    * older than what is saved. Holds how many times the list had been asked for by then (0: sure): only a list asked for
    * later settles it, never a check on a document being read that was already on its way. */
   const unsure = useRef(0);
+  /** The last list read was another household's, opened in another tab. */
+  const openedElsewhere = useRef(false);
   const listsAsked = useRef(0), listShown = useRef(0);
   /** Sends a change to a document. When no answer comes back it may still have been made, so the list is read again
    * before anything else can be pressed: "who it covers" is saved as a whole list, and the next tap on an old one took
    * off a person the server had just added (Test engineer 1, PR 1610). */
   async function change(url: string, init: RequestInit): Promise<{ response: Response; payload: Record<string, unknown> & { error?: string } }> {
-    if (unsure.current) await readAfterLostAnswer();
+    if (unsure.current) await readAfterLostAnswer(CHANGE_NOT_SENT);
     const response = await send(url, { ...init, timeoutMs: FINISH_LIMIT_MS });
     const payload = await response.json().catch(() => ({}));
-    if (payload.noConnection) await readAfterLostAnswer();
+    // A gateway that gave up says nothing about what the server did.
+    if (payload.noConnection || (response.status >= 500 && !payload.error)) await readAfterLostAnswer(CHANGE_NOT_CONFIRMED);
+    // An error of ours can come after part of the work is done: what it says is shown, over the list as it is now.
+    if (response.status >= 500) await refreshAfterChange(true);
     return { response, payload };
   }
-  async function readAfterLostAnswer(): Promise<never> {
+  async function readAfterLostAnswer(once: string): Promise<never> {
     unsure.current = Math.max(1, listsAsked.current);
+    openedElsewhere.current = false;
     await refresh(true);
-    throw new Error(unsure.current ? NO_CONNECTION_MESSAGE : CHANGE_NOT_CONFIRMED);
+    // Only of a change that was not sent can it be said that nothing was changed.
+    if (openedElsewhere.current && once === CHANGE_NOT_SENT) throw new Error(ANOTHER_HOUSEHOLD_MESSAGE);
+    throw new Error(unsure.current ? NO_CONNECTION_MESSAGE : once);
+  }
+  /** After a change was answered. When the list can't be read, the one on screen is from before the change, and the next
+   * tap on it would take the change back: it is read again before that tap counts (Test engineer 1, PR 1610). */
+  async function refreshAfterChange(polling = false): Promise<void> {
+    const asked = Math.max(1, listsAsked.current);
+    if (!(await refresh(polling)) && listShown.current <= asked) unsure.current = Math.max(unsure.current, asked);
   }
   async function postNotFamily(policyId: string, detectedName: string, notFamily: boolean) {
     const { response, payload } = await change("/api/policies/link-person", {
@@ -334,7 +352,7 @@ export default function PoliciesPage() {
       }
       setUndoNotFamily({ policyId, detectedName, notice });
       setLibraryNotice(notice);
-      if (result.remembered) await refresh();
+      if (result.remembered) await refreshAfterChange();
       return true;
     } catch (error) {
       setLibraryNotice(customerError(error, "Could not save that answer. Please try again in a moment."));
@@ -349,7 +367,7 @@ export default function PoliciesPage() {
       saveNotFamily(notFamily.filter((k) => k !== `${policyId}:${detectedName}`));
       if (undoNotFamily?.policyId === policyId && undoNotFamily.detectedName === detectedName) setUndoNotFamily(null);
       setLibraryNotice(`Undone: ${detectedName} is no longer marked as not in your family on this document.`);
-      await refresh();
+      await refreshAfterChange();
     } catch (error) {
       setLibraryNotice(customerError(error, "Could not undo that. Please try again in a moment."));
     }
@@ -363,7 +381,7 @@ export default function PoliciesPage() {
       saveNotFamily(notFamily.filter((k) => k !== `${policyId}:${detectedName}`));
       setUndoNotFamily(null);
       setLibraryNotice("");
-      await refresh();
+      await refreshAfterChange();
     } catch (error) {
       setLibraryNotice(customerError(error, "Could not undo that. Please try again in a moment."));
     }
@@ -419,7 +437,8 @@ export default function PoliciesPage() {
     if (!Array.isArray(p?.policies)) { if (!polling) setLoadFailed(true); return false; }
     // Another household was opened since, in another tab. This page keeps showing the one it showed: swapping the list
     // under a file already chosen would send that file to the other one (Test engineer, PR 1556).
-    if (household.current && p.householdId && p.householdId !== household.current) return false;
+    openedElsewhere.current = !!household.current && !!p.householdId && p.householdId !== household.current;
+    if (openedElsewhere.current) return false;
     // Opened between the two answers: the people belong to the other household, so neither answer is used.
     if (p.householdId && f?.householdId && f.householdId !== p.householdId) { if (!polling) setLoadFailed(true); return false; }
     setLoadFailed(false);
@@ -593,8 +612,8 @@ export default function PoliciesPage() {
     } catch (err) {
       setStatusIsError(true);
       setAtDocumentLimit(err instanceof UploadError && err.reasonCode === "PLAN_DOCUMENT_LIMIT");
-      // It may be on file after all: the list below says so without a refresh.
-      if (err instanceof UploadError && mayHaveArrived(err.message)) await refresh(true);
+      // It may be on file after all, or already was: the list below shows it without a refresh.
+      if (err instanceof UploadError && (mayHaveArrived(err.message) || isAlreadyOnFile(err.message))) await refresh(true);
       setStatus(customerError(err, "The upload did not go through. Please try again.").replace(/\s--\s/g, " — "));
       // The file itself was refused (wrong kind, empty, too large or damaged): sending it again can't
       // help, so it is let go and the box asks for another. A failed send, a safety check or the plan limit keeps it.
@@ -623,7 +642,7 @@ export default function PoliciesPage() {
       if (!response.ok) throw new Error(payload.error || "Could not start reading it again.");
       setStatus(""); setStatusIsError(false);
       setLibraryNotice(readingNotice(label, "again"));
-      await refresh();
+      await refreshAfterChange();
     } catch (err) {
       setLibraryNotice(customerError(err, "Could not start reading it again. Please try later."));
     } finally {
@@ -648,7 +667,7 @@ export default function PoliciesPage() {
     setStatus(""); setStatusIsError(false);
     setLibraryNotice(readingNotice(label, "with the password you entered"));
     setPasswordFor(null);
-    await refresh();
+    await refreshAfterChange();
   }
 
   // Who a document covers: one or several people (a group booklet names
@@ -665,8 +684,8 @@ export default function PoliciesPage() {
       const m = family.find((f) => f.id === a.familyMemberId);
       return m ? `${m.display_name}${a.planTier ? ` (${a.planTier})` : ""}` : null;
     }).filter(Boolean);
-    setLibraryNotice(coverageSavedNotice(label, names as string[], policy));
-    await refresh();
+    setCoverSaved({ policyId: policy.id, text: coverageSavedNotice(label, names as string[], policy) });
+    await refreshAfterChange();
   }
 
   async function linkPerson(policyId: string, detectedName: string, familyMemberId: string): Promise<boolean> {
@@ -679,7 +698,7 @@ export default function PoliciesPage() {
       if (!response.ok) throw new Error(payload.error || "Could not link person");
       const who = family.find((m) => m.id === familyMemberId)?.display_name;
       setLibraryNotice(who ? `Saved: ${detectedName} is ${who}. This document is now used for ${who} on every page.` : `Linked ${detectedName} to the selected family profile.`);
-      await refresh();
+      await refreshAfterChange();
       return true;
     } catch (error) {
       setLibraryNotice(customerError(error, "Could not link that person. Please try again in a moment."));
@@ -715,7 +734,7 @@ export default function PoliciesPage() {
       setEarlier((list) => list.filter((e) => e.id !== policy.id));
       setComing((list) => list.filter((e) => e.id !== policy.id));
       setLibraryNotice(done);
-      await refresh();
+      await refreshAfterChange();
       if (plan.status?.upgrade) plan.refresh();
     } catch (error) {
       setLibraryNotice(customerError(error, "Could not delete that document. Please try again in a moment."));
@@ -923,7 +942,7 @@ export default function PoliciesPage() {
               {(policy.name_changes ?? []).filter((c) => c.name === person.name).map((c) => <span key={c.memberId} data-testid="name-change" style={{ gridColumn: "1 / -1" }}><small>{c.line}</small> <button type="button" className="button secondary" onClick={() => void linkPerson(policy.id, person.name, c.memberId)}>It&rsquo;s {c.memberName}</button></span>)}
               <select id={`who-${policy.id}-${person.name}`} defaultValue="" onChange={(e) => { const select = e.target; if (select.value === "__not_family") void markNotFamily(policy.id, person.name).then((taken) => { if (!taken) select.value = ""; }); else if (select.value) void linkPerson(policy.id, person.name, select.value); }}><option value="">Choose a family member…</option>{family.map((m) => <option key={m.id} value={m.id}>{m.display_name}</option>)}<option value="__not_family">Not in my family</option></select>
             </div>)}<small className="muted">Until you choose, nothing in it is used for that person.</small></div>}
-          </> : !processing && policy.processing_status === "ready" ? <CoversPicker policy={policy} family={family} planChoice={planChoice} readOnly={!canManage} onSave={(a) => saveCoverage(policy, a)} referenceLinks={referenceLinks.map((p) => p.name)} /> : null}
+          </> : !processing && policy.processing_status === "ready" ? <CoversPicker policy={policy} family={family} planChoice={planChoice} readOnly={!canManage} onSave={(a) => saveCoverage(policy, a)} savedLine={coverSaved?.policyId === policy.id ? coverSaved.text : ""} onSavedSeen={() => setCoverSaved(null)} referenceLinks={referenceLinks.map((p) => p.name)} /> : null}
 
           {!processing && policy.processing_status === "ready" && (() => {
             // An everyday bill has no benefits to read: no "couldn’t finish reading its benefits" and no second try (TE2 on #1558).
@@ -1101,7 +1120,7 @@ function LockedPdf({ policy, wrong, rereading = false, onUnlock }: { policy: Pol
  * names are pointed out. */
 /** Documents whose Covers picker is open, so it survives the card moving between lists (TE #657). */
 const pickersOpen = new Set<string>();
-function CoversPicker({ policy, family, planChoice, onSave, referenceLinks, readOnly = false }: { policy: Policy; family: Member[]; planChoice: boolean; onSave: (assignments: { familyMemberId: string; planTier: string | null }[]) => Promise<void>; referenceLinks: string[]; readOnly?: boolean }) {
+function CoversPicker({ policy, family, planChoice, onSave, savedLine, onSavedSeen, referenceLinks, readOnly = false }: { policy: Policy; family: Member[]; planChoice: boolean; onSave: (assignments: { familyMemberId: string; planTier: string | null }[]) => Promise<void>; /** What the last save here said, kept by the page: the card can move once answered. */ savedLine: string; onSavedSeen: () => void; referenceLinks: string[]; readOnly?: boolean }) {
   const tiers = policy.tier_options ?? [];
   const named = policy.named_tiers ?? [];
   const namedFor = (m: Member) => named.find((n) => {
@@ -1111,11 +1130,11 @@ function CoversPicker({ policy, family, planChoice, onSave, referenceLinks, read
   const covered = policy.linked_people.filter((p) => p.source !== "scheme_reference_match");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [saved, setSaved] = useState(false);
+  const savedNote = savedLine ? <p className="covers-saved covers-saved-line" role="status" data-testid="covers-saved-line">{savedLine}</p> : null;
   const current = () => covered.map((p) => ({ familyMemberId: p.id, planTier: p.planTier ?? null }));
   async function save(next: { familyMemberId: string; planTier: string | null }[]) {
     setBusy(true); setError("");
-    try { await onSave(next); setSaved(true); }
+    try { await onSave(next); }
     catch (err) { setError(customerError(err, "Could not save that. Please try again in a moment.")); }
     finally { setBusy(false); }
   }
@@ -1130,8 +1149,7 @@ function CoversPicker({ policy, family, planChoice, onSave, referenceLinks, read
   }
   // Kept outside the card: answering can move the card between the fold and the open list, which remounts it, and the picker must stay open for the next tap.
   const [open, setOpenState] = useState(() => pickersOpen.has(policy.id));
-  const setOpen = (value: boolean) => { if (value) pickersOpen.add(policy.id); else pickersOpen.delete(policy.id); setOpenState(value); };
-  useEffect(() => { if (!saved) return; const t = setTimeout(() => setSaved(false), 2500); return () => clearTimeout(t); }, [saved]);
+  const setOpen = (value: boolean) => { if (value) pickersOpen.add(policy.id); else pickersOpen.delete(policy.id); onSavedSeen(); setOpenState(value); };
   const summary = covered.map((p) => p.planTier ? `${p.name} (${p.planTier})` : p.name).join(", ");
   // A household whose answers never read the plan is not asked for it (lib/policies/plan-choice.ts); stored plans stay.
   const { planMissing, tierSelect } = coversPlanPrompt({ tierOptions: tiers, covered, planChoice });
@@ -1149,24 +1167,24 @@ function CoversPicker({ policy, family, planChoice, onSave, referenceLinks, read
           // Chosen at upload but not linked (a wording or brochure is never linked by that alone): one tap applies it (TE2 round 60 #2).
           ? <span><b>Applies to</b> nobody yet<small className="covers-plan-missing"> · uploaded for {chosen.display_name}{readOnly ? "; the household owner can apply it" : ""}</small></span>
           : <span><b>Applies to</b> nobody yet<small className="covers-plan-missing"> · {readOnly ? "the household owner can choose who it applies to" : "choose who it applies to so answers can use it"}</small></span>}
-    {saved && <span className="covers-saved" role="status">Saved</span>}
     {error && <small role="alert" className="row-error">{error}</small>}
     {!readOnly && chosen && <button type="button" className="mini-button" disabled={busy} onClick={() => toggle(chosen)}>Apply to {chosen.display_name}</button>}
     {!readOnly && <button type="button" className="mini-button" onClick={() => setOpen(true)} aria-expanded={false}>{linked ? "Change" : "Choose"}</button>}
+    {savedNote}
   </div>;
   return <div className="reference-explainer covers-picker" data-testid="covers-picker"><span className="reference-icon">i</span><div>
     <strong>Who does this document cover?</strong>
     <p>Tap everyone it covers. DearPolicy then uses it when you ask about them.{named.length ? ` It names ${named.map((n) => n.name).join(", ")}.` : ""}</p>
     <div className="declare-owner covers-chips" role="group" aria-label="Family members this document covers">{family.map((m) => {
       const on = covered.some((p) => p.id === m.id);
-      return <button key={m.id} type="button" className={`chip-toggle${on ? " on" : ""}`} aria-pressed={on} disabled={busy} onClick={() => { setSaved(false); toggle(m); }}>
+      return <button key={m.id} type="button" className={`chip-toggle${on ? " on" : ""}`} aria-pressed={on} disabled={busy} onClick={() => toggle(m)}>
         <span className="chip-check" aria-hidden="true">{on ? "\u2713" : ""}</span>{m.display_name}{!on && namedFor(m) ? <small> · named in it</small> : null}
       </button>;
     })}</div>
     {tierSelect && <div className="covers-list">{covered.map((p) => (
       <div className="covers-row" key={p.id}>
         <label htmlFor={`tier-${policy.id}-${p.id}`}>{p.name}&rsquo;s cover (which plan?)</label>
-        <select id={`tier-${policy.id}-${p.id}`} value={p.planTier ?? ""} disabled={busy} onChange={(e) => { setSaved(false); setTier(p.id, e.target.value); }}>
+        <select id={`tier-${policy.id}-${p.id}`} value={p.planTier ?? ""} disabled={busy} onChange={(e) => setTier(p.id, e.target.value)}>
           <option value="">Not sure</option>
           {tiers.map((t) => <option key={t} value={t}>{t}</option>)}
         </select>
@@ -1175,7 +1193,8 @@ function CoversPicker({ policy, family, planChoice, onSave, referenceLinks, read
     <p className="covers-note">Amounts in it stay the document&rsquo;s own figures until a schedule or statement confirms yours.</p>
     {error && <small role="alert" className="row-error">{error}</small>}
     {referenceLinks.length > 0 && <small>{referenceLinkLine(policy.document_role, referenceLinks)}</small>}
-    <div className="covers-actions"><button type="button" className="mini-button" onClick={() => setOpen(false)} disabled={busy}>Done</button>{busy ? <span className="covers-saved" role="status">Saving…</span> : saved && !error ? <span className="covers-saved" role="status">Saved</span> : null}</div>
+    <div className="covers-actions"><button type="button" className="mini-button" onClick={() => setOpen(false)} disabled={busy}>Done</button>{busy ? <span className="covers-saved" role="status">Saving…</span> : null}</div>
+    {!error && savedNote}
   </div></div>;
 }
 

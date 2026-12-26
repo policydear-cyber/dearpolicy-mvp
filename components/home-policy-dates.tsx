@@ -32,7 +32,7 @@ async function takeEarly(memberId: string): Promise<Response | null> {
 const UNDATED_MEANING_ONE = "A schedule or renewal notice that prints the end date would show it here.";
 const UNDATED_MEANING_MANY = "A schedule or renewal notice that prints their end dates would show them here.";
 
-export function HomePolicyDates({ memberId, onChanged }: { memberId?: string | null; onChanged?: () => void }) {
+export function HomePolicyDates({ memberId, onChanged, saidDied = false }: { memberId?: string | null; onChanged?: () => void; /** A letter on file says they have died. */ saidDied?: boolean }) {
   const [list, setList] = useState<PolicyDate[] | null>(null);
   const [canAnswer, setCanAnswer] = useState(false);
   const role = useHouseholdRole(), canUpload = role === "owner";
@@ -90,7 +90,8 @@ export function HomePolicyDates({ memberId, onChanged }: { memberId?: string | n
         : undatedCount > 1 ? null : <li key={p.key} className="home-date no_date" data-state="no_date"><div className="home-date-head"><strong>{p.name}</strong><DateChip p={p} /></div><details className="home-date-why"><summary>Why no date?</summary><p data-testid="home-dates-undated-meaning">{UNDATED_MEANING_ONE}</p></details></li>)
       : <li key={p.key} className={`home-date ${p.state}`} data-state={p.state}>
       <div className="home-date-head"><strong>{p.name}</strong><DateChip p={p} /></div>
-      <DateLine p={p} owner={canAnswer} role={role} />
+      {/* No cover runs "until" a day for someone who has died: the date stays, as the policy prints it (TE2 round 207 #1). */}
+      {saidDied && (p.state === "until" || p.state === "ends_soon") && p.endsText ? <p data-testid="home-date-printed-end">Printed end date: <b>{p.endsText}</b>.</p> : <DateLine p={p} owner={canAnswer} role={role} />}
       {p.personEnd && <p data-testid="home-date-person-end">{personEndLine(p.personEnd, p.endsOn)}</p>}
       {p.endsWithJob && <p data-testid="home-date-job-end">Also printed: &ldquo;{p.endsWithJob}&rdquo;</p>}
       {p.pastBirthday && <p data-testid="home-date-past-birthday">{pastBirthdayLine(p.pastBirthday)}</p>}
