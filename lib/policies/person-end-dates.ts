@@ -2,7 +2,7 @@ import { ENDS_SOON_DAYS, dayOf, dayText, type PolicyDate } from "@/lib/policies/
 import type { PersonEnd } from "@/lib/policies/person-end-words";
 
 /** What the letter's reader finds for one person (lib/policies/person-cover-end.ts). */
-type Ending = { memberId: string; on: string; passed: boolean; convertBy: string | null };
+type Ending = { memberId: string; on: string; passed: boolean; convertBy: string | null; dayNotPrinted?: true };
 
 /** Puts the letter's date on this person's own list, and on no one else's. Pure; `ends` is keyed by the policy's document.
  * - A day that has passed takes the policy off their current cover (state "ended", with no page of the policy quoted, so
@@ -21,7 +21,7 @@ export function applyPersonEnds(dates: PolicyDate[], ends: ReadonlyMap<string, r
     const by = dayOf(mine[0].convertBy);
     // "ended on" a day is cover through it; "from" a day is not, and the reader says which. A day gone by has always passed.
     const passed = mine[0].passed || day < today;
-    const personEnd: PersonEnd = { name: person.name, on: mine[0].on, onText: dayText(day), passed, ...(by != null && by >= today ? { convertByText: dayText(by) } : {}) };
+    const personEnd: PersonEnd = { name: person.name, on: mine[0].on, onText: dayText(day), passed, ...(mine[0].dayNotPrinted ? { dayNotPrinted: true as const } : {}), ...(by != null && by >= today ? { convertByText: dayText(by) } : {}) };
     const { nextTerm: _next, lifeTerm: _life, renewsYearly: _yearly, lapsed: _lapsed, pagesOnFile: _pages, maturesOnEnd: _matures, ...own } = p;
     if (passed) return { ...own, state: "ended", personEnd, renewal: null, sooner: [] };
     const printed = p.state === "renewed" ? dayOf(p.renewal?.until ?? null) : p.state === "renewal_due" ? null : dayOf(p.nextTerm?.until ?? p.endsOn);

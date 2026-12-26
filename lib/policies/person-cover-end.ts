@@ -16,7 +16,9 @@ import { maturityDay, maturityDayCame } from "@/lib/policies/printed-ended";
  * ordinary sentences (harmless), another person's own end, or a sign-off. Anything else and nothing is ended.
  */
 export type PersonCoverEnd = { memberId: string; /** The printed day, ISO. */ on: string; /** That day has come: the cover is no longer current. */ passed: boolean;
-  /** The last day the letter prints for converting to a personal plan, ISO. */ convertBy: string | null; /** The insurer's own sentence. */ sentence: string; /** The letter. */ documentId: string };
+  /** The last day the letter prints for converting to a personal plan, ISO. */ convertBy: string | null; /** The insurer's own sentence. */ sentence: string; /** The letter. */ documentId: string;
+  /** Ended with this person's own cover ("your family's cover"): only on papers that name them both. */ withMember?: string;
+  /** The letter says the cover has ended and dates only the leaving, so no page may say it "ended on" that day. */ dayNotPrinted?: true };
 export type CoverEndPerson = { id: string; /** Full names. */ names: string[]; relationship: string | null; /** The letter is linked to this person and no one else. */ only?: boolean };
 
 export const DATE = String.raw`(?:\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9}\.?,?\s+\d{4}|[A-Za-z]{3,9}\.?\s+\d{1,2},?\s+\d{4}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4}|\d{4}-\d{2}-\d{2})`;
@@ -80,6 +82,66 @@ function shapes(person: CoverEndPerson, onlyChild: boolean, onlyParent = false, 
       String.raw`${who}['’]s?\s+last\s+day\s+of\s+${COVER}${UNDER}\s+(on|is|was|will\s+be)\s+(${DATE})`,
       String.raw`we\s+(?:will|shall)\s+not\s+(?:be\s+renewing|renew)\s+(?:${COVER}\s+for\s+${who}|${who}['’]s?\s+${COVER})${UNDER}${NOT_RENEWED}`, String.raw`(?:(?:(?:your|the)\s+)?${COVER}\s+(?:for|of)\s+${who}|${who}['’]s?\s+${COVER})${UNDER}\s+will\s+not\s+be\s+renewed${NOT_RENEWED}`,
       String.raw`(from|with\s+effect\s+from)\s+(${DATE}),?\s+${noLonger}`, String.raw`${noLonger}\s+(from|with\s+effect\s+from|after)\s+(${DATE})`].map(full) };
+}
+/** An insurer writing to somebody who has left a job (TE2 round 188 #1: "You left Alder Trading Pte Ltd on 31/08/2026. Your
+ * cover under your employer's plan ended on that day.", and the old plan still showed as cover). Said to "you", so it is read
+ * only on a letter linked to one person and written to them (`writtenTo`). A plain "your cover ends on" a day to come is most
+ * often a term's last day, so a coming end needs the job in its own words. */
+const MY_PLAN = String.raw`(?:\s+(?:under|on|by)\s+(?:${POLICY}|(?:your|the)\s+(?:(?:former|previous|old)\s+)?(?:employer|company)['’]s\s+(?:group\s+)?(?:(?:insurance|health|medical)\s+)?(?:plan|policy|scheme|insurance)))?`;
+const AND_FAMILY = String.raw`(?:\s+and\s+(?:your\s+family['’]s\s+cover(?:age)?|(?:that|the\s+cover(?:age)?)\s+(?:of|for)\s+your\s+family))`;
+const MY_COVER = String.raw`your\s+(?:group\s+)?(?:insurance|(?:insurance\s+)?cover(?:age)?)${AND_FAMILY}?${MY_PLAN}`;
+/** An employer's name, and nothing said after it: "You left Alder Trading and remain insured as Arjun's spouse", "... and have
+ * rejoined", "You left the dental plan", "You left hospital" are no such statement, and a line not understood ends nothing. */
+const EMPLOYER = String.raw`(?!(?:the\s+)?hospital\s+on\b)(?:(?!\b(?:if|when|before|unless|but|cover\w*|insured|plan|policy|scheme|section|riders?|dental|vision|optical|outpatient|benefits?|and\s+(?:you|then|now|later)|have|has|had|are|is|was|were|will|may|can|remain\w*|still|again|continu\w*|re-?join\w*|join\w*|return\w*|moved?|transfer\w*|became|become|start\w*)\b|\bon\s+${DATE})[^,;:]){2,80}?`;
+const LEFT = String.raw`you\s+(?:have\s+)?(?:left|resigned\s+from)\s+${EMPLOYER}`;
+const LEFT_ON = String.raw`(?:${LEFT}\s+(on)\s+(${DATE})|your\s+employment(?:\s+(?:with|at)\s+${EMPLOYER})?\s+(?:ended|ends|(?:was|has\s+been)\s+terminated)\s+(on)\s+(${DATE})|your\s+last\s+(?:working\s+day|day\s+(?:of|at)\s+(?:work|employment|service))(?:\s+(?:with|at)\s+${EMPLOYER})?\s+(was|is)\s+(${DATE}))`;
+const THAT_DAY = String.raw`(?:on\s+)?(?:that|the\s+same)\s+(?:day|date)`;
+const yours = (body: string) => new RegExp(LEAD + body + END, "i");
+const YOURS: RegExp[] = [
+  String.raw`(?:(?:as|because|since)\s+${LEFT}(?:\s+on\s+${DATE})?,\s+)?${MY_COVER}\s+${PAST}${ON}${MY_PLAN}${REASON}`,
+  String.raw`(?:as|because|since)\s+${LEFT}(?:\s+on\s+${DATE})?,\s+${MY_COVER}\s+${COMING}${ON}${MY_PLAN}`,
+  String.raw`(?:(?:as|because|since)\s+${LEFT}(?:\s+on\s+${DATE})?,\s+)?you\s+(?:are|were|will)\s+no\s+longer(?:\s+be)?\s+(?:covered|insured)${MY_PLAN}${ON}${MY_PLAN}`,
+  String.raw`${LEFT_ON}[.,;]?\s+(?:and\s+)?${MY_COVER}\s+(?:also\s+)?(?:${PAST}|${COMING})\s+${THAT_DAY}`,
+  String.raw`${LEFT_ON},?\s+and\s+so\s+(?:did|has|does)\s+${MY_COVER}`,
+  String.raw`(?:as|because|since)\s+${LEFT_ON},\s+${MY_COVER}\s+(?:has\s+(?:now\s+)?(?:ended|ceased|stopped)|has\s+(?:now\s+)?been\s+(?:cancell?ed|terminated|ended|stopped))`,
+].map(yours);
+/** An end that names one part of the cover is not the end of it all. */
+const ONE_PART = /\b(?:dental|vision|optical|outpatient|section|riders?)\b/i;
+/** Someone's cover is said to go on. */
+const SOMEONE_GOES_ON = /\b(?:continu\w*|remains?|still|stays?|unaffected|unchanged|not\s+affected)\b/i;
+/** Beside such an end: the leaving itself, and the family's own cover going with it. */
+const LEFT_ONLY = yours(String.raw`(?:${LEFT}|${LEFT_ON}|(?:we\s+(?:understand|note)\s+(?:that\s+)?)${LEFT}(?:\s+on\s+${DATE})?)`);
+const FAMILY_TOO = yours(String.raw`(?:(?:the\s+)?cover(?:age)?\s+(?:of|for)\s+your\s+(?:family|dependants|dependents)|your\s+(?:family|dependants|dependents)['’]s?\s+cover(?:age)?)${MY_PLAN}\s+(?:has\s+)?(?:also\s+)?(?:ended|ceased|stopped)(?:\s+${THAT_DAY}|\s+too|\s+as\s+well)?`);
+/** What such a letter goes on to offer (TE2, 26 Dec: "You can change your group life cover to a personal policy. Please apply by
+ * 30/09/2026. No health questions are asked." silenced the end above it). A plan still to be bought is no cover today. */
+const YOU_ALL = String.raw`you(?:\s+and\s+your\s+(?:family|spouse|children|dependants|dependents))?`;
+const OWN_PLAN = String.raw`(?:(?:a|an)\s+(?:new\s+)?(?:personal|individual)|your\s+own(?:\s+(?:personal|individual))?)\s+(?:(?:term\s+)?(?:life|health|hospital|medical|insurance)\s+)?(?:plan|policy|cover(?:age)?)`;
+const WITHIN = String.raw`within\s+(?:\d{1,3})\s+days(?:\s+(?:of|after|from)\s+(?:${THAT_DAY}|this\s+(?:letter|date)|${DATE}|leaving|your\s+last\s+day(?:\s+(?:of|at)\s+work)?))?`;
+const APPLY_WHEN = String.raw`(?:\s+(?:${WITHIN}|(?:by|before|on\s+or\s+before|no\s+later\s+than)\s+${DATE}))?`;
+const OFFER = String.raw`${YOU_ALL}\s+(?:can|may)\s+(?:(?:change|convert|switch|move)\s+(?:(?:your|the|this)\s+(?:group\s+)?(?:(?:term\s+)?(?:life|health|hospital|medical)\s+)?(?:insurance|cover(?:age)?|plan|policy)\s+)?(?:in)?to|buy|take\s+(?:up|out)|apply\s+for)\s+${OWN_PLAN}`;
+const APPLY = String.raw`(?:please\s+apply|you\s+(?:must|need\s+to|have\s+to|should|can|may)\s+apply(?:\s+for\s+(?:it|this))?|to\s+do\s+(?:so|this),\s+(?:please\s+)?apply)`;
+const STILL_CLAIM = String.raw`${YOU_ALL}\s+(?:can|may)\s+(?:still\s+)?(?:claim|make\s+(?:a\s+)?claims?|send\s+(?:us\s+)?claims?)\s+for\s+(?:any\s+)?(?:treatment|bills?|visits?)\s+(?:you\s+(?:had|received)\s+|received\s+|dated\s+)?(?:before|up\s+to|on\s+or\s+before|until)\s+(?:(?:and\s+including\s+)?${DATE}|${THAT_DAY.replace(String.raw`(?:on\s+)?`, "")}|then)`;
+const AFTER_LEAVING: RegExp[] = [OFFER + APPLY_WHEN, APPLY + APPLY_WHEN, String.raw`(?:no|we\s+(?:do|will)\s+not\s+ask\s+(?:any\s+)?)\s*(?:health|medical)\s+questions?(?:\s+(?:are|will\s+be)\s+asked)?`, String.raw`no\s+(?:health|medical)\s+(?:check|check-?up|examination|exam|test)s?\s+(?:is|are|will\s+be)\s+(?:needed|required)`,
+  STILL_CLAIM + String.raw`(?:\s+(?:by|until)\s+${DATE})?`, String.raw`we\s+wish\s+you\s+(?:well|all\s+the\s+best|every\s+success)(?:\s+in\s+your\s+(?:new\s+)?(?:job|role|career|future\s+endeavou?rs))?`].map(yours);
+const CLAIMS_BEFORE = [yours(STILL_CLAIM + String.raw`(?:\s+(?:by|until)\s+${DATE})?`), /^claims?\s+for\s+treatment\b.*\bstill\s+be\b/i];
+/** "You can still claim for treatment up to 30/09/2026" after an end on 31/08/2026: cover for treatment runs on, or that is the
+ * last day to claim. Which is not sure, so nothing is ended. */
+const TREATED_UNTIL = new RegExp(String.raw`\bclaims?\s+for\s+(?:any\s+)?(?:treatment|bills?|visits?)\s+(?:you\s+(?:had|received)\s+|received\s+|dated\s+)?(before|up\s+to|on\s+or\s+before|until)\s+(?:and\s+including\s+)?(${DATE})`, "gi");
+/** The day to apply by, on the offer's own sentence or the "Please apply by" right after it. */
+const OFFER_BY = new RegExp(String.raw`${OFFER}(?:[.;]?\s+${APPLY})?\s+(?:by|before|on\s+or\s+before|no\s+later\s+than)\s+(${DATE})`, "i");
+const FAMILY_NAMED = new RegExp(AND_FAMILY, "i");
+/** "You left X Pte. Ltd. on 31/08/2026." and "Your cover ended on that day." are one statement: they are read together. */
+function leavingJoined(lines: string[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    let l = lines[i];
+    if (/^(?:(?:as|because|since)\s+)?(?:you\s+(?:have\s+)?(?:left|resigned)|your\s+(?:employment|last\s+(?:working\s+)?day))\b/i.test(l)) {
+      while (/\b(?:pte|ltd|co|inc|corp|sdn|bhd)\.$/i.test(l) && i + 1 < lines.length && /^(?:ltd|bhd|on|is|was|ended|[a-z(])/i.test(lines[i + 1]) && !/^your\b/i.test(lines[i + 1])) l += ` ${lines[++i]}`;
+      if (i + 1 < lines.length && /[.\d]$/.test(l) && new RegExp(String.raw`^your\b.*${THAT_DAY}[.!]?$`, "i").test(lines[i + 1])) l += ` ${lines[++i]}`;
+    }
+    out.push(l);
+  }
+  return out;
 }
 /** The end was taken back, on this letter or a later one. */
 export const TAKEN_BACK = /\b(?:in\s+error|by\s+mistake|disregard|ignore\s+(?:this|our|the)|withdrawn|reinstat\w*|re-instat\w*|restor\w*|added|re-?added|put\s+back|re-?joined|continu\w*|remains?|still|renew\w*|restart\w*|resum\w*|again|(?:is|are)\s+(?:now\s+)?(?:covered|insured))\b/i;
@@ -193,7 +255,7 @@ export function printedPersonCoverEnds(pages: { page: number; text: string }[], 
   const company = (n: string | null | undefined) => (n ?? "").toLowerCase().replace(/[.,()]/g, " ").replace(/\b(?:pte|ltd|limited|inc|llc|plc|berhad|bhd)\b/g, " ").replace(/\s+/g, " ").trim();
   const heading = (pages[0]?.text ?? "").split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 3);
   if (heading.some((l) => PART_LETTER.test(l))) return [];
-  const lines = sentencesOf(pages), greeting = lines.findIndex((l) => /^dear\b/i.test(l)), monthFirst = MONTH_FIRST(pages.map((p) => p.text).join("\n"));
+  const lines = leavingJoined(sentencesOf(pages)), greeting = lines.findIndex((l) => /^dear\b/i.test(l)), monthFirst = MONTH_FIRST(pages.map((p) => p.text).join("\n"));
   const onlyChild = people.filter((p) => CHILD.test(p.relationship ?? "")).length === 1;
   const onlyParent = people.filter((p) => PARENT.test(p.relationship ?? "")).length === 1;
   const own = normalizedIdentifier(letter.number ?? null);
@@ -204,7 +266,17 @@ export function printedPersonCoverEnds(pages: { page: number; text: string }[], 
     // Another family member's own end, or cover said to go on, is no word about this person.
     const restShapes = rest.map((p) => shapes({ ...p, only: false }, false)).filter((x) => x != null);
     const fine = [...harmless(alsoFirst(person, rest, shape.subject), restShapes.map((x) => x.subject).join("|") || "(?!)", another ? keptWith(person.relationship) : undefined), ...restShapes.flatMap((x) => [...x.past, ...x.coming])];
+    // "You" is this person only on a letter linked to them alone and written to them.
+    const toThem = !!person.only && writtenTo(lines, person, rest);
+    if (toThem) fine.push(LEFT_ONLY, FAMILY_TOO, ...AFTER_LEAVING);
     const endIn = (sentence: string) => {
+      if (toThem && !ONE_PART.test(sentence)) for (const [k, re] of YOURS.entries()) {
+        const m = re.exec(sentence);
+        if (!m) continue;
+        const [on, day] = m.slice(1).filter((x) => x != null), printed = day.replace(/(\d)(?:st|nd|rd|th)\b/i, "$1");
+        const other = [...sentence.matchAll(/\b(?:policy|plan|scheme)\s+(?:number\s+|no\.?\s*)?((?=[\w/-]*\d)[\w/-]+)/gi)].some((x) => normalizedIdentifier(x[1]) !== own);
+        return { sentence, coming: false, leftJob: k === YOURS.length - 1, day: other || (monthFirst && EITHER_WAY(printed)) ? null : dayFrom(printed), printed, first: /^(?:from|with|effective|w\.?e)/i.test(on) };
+      }
       for (const [coming, list] of [[false, shape.past], [true, shape.coming]] as const) for (const re of list) {
         const m = re.exec(sentence);
         if (!m) continue;
@@ -218,7 +290,7 @@ export function printedPersonCoverEnds(pages: { page: number; text: string }[], 
       }
       return null;
     };
-    const hits: NonNullable<ReturnType<typeof endIn>>[] = [];
+    const hits: { sentence: string; coming: boolean; leftJob?: boolean; day: number | null; printed: string; first: boolean }[] = [];
     let clear = true;
     for (let i = 0; i < lines.length && clear; i++) {
       // A sentence may run over up to three lines; the longest reading that is an end or a harmless sentence is taken.
@@ -245,9 +317,15 @@ export function printedPersonCoverEnds(pages: { page: number; text: string }[], 
     if (!clear || !hits.length || new Set(hits.map((h) => h.day)).size !== 1 || hits[0].day == null) continue;
     const { day, printed, first } = hits[0];
     const passed = maturityDayCame(printed.replace(/^([A-Za-z]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4})$/, "$2 $1 $3"), first ? today : today - 1);
-    const text = lines.join(" "), within = CONVERT_WITHIN.exec(text), by = CONVERT_BY.exec(text);
+    if (toThem && [...lines.join(" ").matchAll(TREATED_UNTIL)].some((m) => { const until = dayFrom(m[2].replace(/(\d)(?:st|nd|rd|th)\b/i, "$1")); return until == null || until - (/^before$/i.test(m[1]) ? 1 : 0) > day; })) continue;
+    const text = lines.join(" "), within = CONVERT_WITHIN.exec(text), by = CONVERT_BY.exec(text) ?? (toThem ? OFFER_BY.exec(text) : null);
     const last = within ? day + Number(within[1]) : by && !(monthFirst && EITHER_WAY(by[1])) ? dayFrom(by[1]) : null;
-    out.push({ memberId: person.id, on: isoOf(day), passed, convertBy: last == null ? null : isoOf(last), sentence: hits[0].sentence, documentId: letter.documentId ?? "" });
+    const end = { on: isoOf(day), passed, convertBy: last == null ? null : isoOf(last), sentence: hits[0].sentence, documentId: letter.documentId ?? "", ...(hits.every((h) => h.leftJob) ? { dayNotPrinted: true as const } : {}) };
+    out.push({ memberId: person.id, ...end });
+    // "Your cover and your family's cover ended on 31/08/2026.": everyone covered under this policy's number with them.
+    // Not when the letter also says someone's cover goes on, and held to papers that name the one written to as well: a husband
+    // and wife at one employer each have a certificate of their own under the same number.
+    if (toThem && !lines.some((l) => SOMEONE_GOES_ON.test(l) && !CLAIMS_BEFORE.some((re) => re.test(l))) && lines.some((l) => FAMILY_TOO.test(l) || (FAMILY_NAMED.test(l) && YOURS.some((re) => re.test(l))))) for (const p of rest) if (!out.some((e) => e.memberId === p.id)) out.push({ memberId: p.id, ...end, withMember: person.id });
   }
   return out;
 }
@@ -267,7 +345,7 @@ export function saysPersonBack(pages: { text: string }[], person: CoverEndPerson
 
 const LETTER_ROLES = ["other", "insurer_letter", "endorsement"];
 /** For SQL: a page worth reading with the rule above (a cheap first pass). */
-const PERSON_END_SQL = "(cover|coverage)[^.]{0,120}(ended|ends|ceased?s?|stop|end|terminated|cancell?ed)|no[[:space:]]+longer[^.]{0,20}(covered|insured)|not[[:space:]]+be[[:space:]]+(covered|insured)|not[[:space:]]+(be[[:space:]]+)?renew|(longer|not)[[:space:]]+cover|removed|last[[:space:]]+day[[:space:]]+of";
+const PERSON_END_SQL = "(cover|coverage)[^.]{0,120}(ended|ends|ceased?s?|stop|end|terminated|cancell?ed)|no[[:space:]]+longer[^.]{0,20}(covered|insured)|not[[:space:]]+be[[:space:]]+(covered|insured)|not[[:space:]]+(be[[:space:]]+)?renew|(longer|not)[[:space:]]+cover|removed|last[[:space:]]+day[[:space:]]+of|group[[:space:]]+insurance[^.]{0,60}(ended|ceased|stopped|cancell?ed|terminated)|so[[:space:]]+(did|has|does)[[:space:]]+your";
 
 /** Each schedule or certificate whose cover a letter of the same policy ends for one person, by document id. The letter must
  * print the policy's number and not another product's name; where two products share that number, the letter's own decides.
@@ -300,7 +378,7 @@ export async function personCoverEnds(accountId: string, today: number): Promise
     const people = family.map((m) => ({ id: m.id, names: names(m), relationship: m.relationship, only: letter.people?.length === 1 && letter.people[0] === m.id }));
     for (const end of printedPersonCoverEnds(pages.filter((p) => p.id === id).map((p) => ({ page: p.page_number, text: p.text ?? "" })), people, today, { documentId: id, number: letter.policy_number, product: letter.product_name, insurer: letter.insurer })) {
       const papers = docs.filter((d) => d.id !== id && !LETTER_ROLES.includes(d.document_role ?? "") && !REFERENCE_ROLES.has(d.document_role ?? "")
-        && d.people?.includes(end.memberId) && normalizedIdentifier(d.policy_number) === number && either(d.insurer, letter.insurer));
+        && d.people?.includes(end.memberId) && (!end.withMember || d.people.includes(end.withMember)) && normalizedIdentifier(d.policy_number) === number && either(d.insurer, letter.insurer));
       const mine = papers.filter((d) => oneProduct(d.product_name, letter.product_name));
       if (new Set(mine.map((d) => (d.product_name ?? "").trim().toLowerCase())).size > 1) continue;
       const dayOf = (d: (typeof docs)[number]) => d.effective_date ? printedDay(d.effective_date.slice(0, 10)) : null;
