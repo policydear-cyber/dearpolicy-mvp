@@ -98,11 +98,7 @@ test("a dental bill is never set against the A&E limit", () => limitOnly(ask(["M
 test("a kind of care said earlier in the sentence is the bill's", () => limitOnly(ask(["I went to the dentist and paid $800."], "800")));
 test("a bill word and a premium at the same distance: not a bill", () => limitOnly(ask(["I paid $800 premium this year. What does A&E pay?"], "800")));
 test("an A&E bill is never set against the dental limit", () => limitOnly(ask(["My A&E bill was $200."], "200", "dental")));
-// ---- part of it already met: what is left is not the bill they gave
-for (const q of ["My A&E bill was $800 and insurance already paid $700.", "My A&E bill was $800. My company covered $300.", "My A&E bill was $800, Medisave paid $500.", "My A&E bill was $800. I got $700 back already.", "My A&E bill was $800 and I was reimbursed $600.",
-  "My A&E bill was $800. I have claimed $400 from my other insurer.", "My A&E bill was $800, the balance is $100.", "My A&E bill was $800, partly paid by my wife's plan."]) test(`part of the bill is already met: ${q}`, () => limitOnly(ask([q], "800")));
-test("part of it met, said in the next message", () => limitOnly(ask(["My company has paid $700 of it.", "My A&E bill was $800."], "800")));
-for (const q of ["My A&E bill was $800. How much will be reimbursed?", "My A&E bill was $800. Can it be claimed?", "I paid $800 at A&E. Is it covered by my plan?", "My A&E bill was $800. How much can I get back?", "My A&E bill was $800. What does my insurance pay?"])
+for (const q of ["My A&E bill was $800. How much would I pay after insurance?", "My A&E bill was $800. They gave me stitches.", "My A&E bill was $800. How much will be reimbursed?", "My A&E bill was $800. Can it be claimed?", "I paid $800 at A&E. Is it covered by my plan?", "My A&E bill was $800. How much can I get back?", "My A&E bill was $800. What does my insurance pay?"])
   test(`a question of what will be paid keeps the bill: ${q}`, () => billed(ask([q], "800"), "$800", "above"));
 /** Both people's cards for one row, each with a bill in the model's statement: the bill lines shown, by person. */
 function askBoth(q: string, bills: [string, string]) {

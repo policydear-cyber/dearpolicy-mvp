@@ -4252,10 +4252,6 @@ function latestBill(written: string[], rowLabel: string, person: string | null, 
   return null;
 }
 
-/** Part of the bill is already met ("insurance already paid $700", "I got $700 back", "the balance"): what is left of it is not known
- * to be the bill they gave, so nothing is set against the limit (Test engineer, PR 1634). "I paid $800 at A&E" and "How much will be
- * reimbursed?" are the bill and the question. */
-const PART_PAID = /\b(?:insurance|insurers?|company|employer|work|plan|policy|scheme|shield|medisave|medishield|cpf|medicare|government|they|husband's|wife's)\s+(?:(?:has|have|had|already|only|just|then)\s+)*(?:paid|covered|reimbursed|refunded|settled|gave)\b|\balready\s+(?:been\s+)?(?:claimed|reimbursed|refunded|covered|settled|got|received|paid\s+by)\b|\b(?:was|were|been|have|has|got|i)\s+(?:partly\s+|partially\s+)?(?:claimed|reimbursed|refunded)\b|\b(?:got|gotten|received)\s+(?:\S+\s+){0,3}back\b|\b(?:partly|partially|part)\s+(?:paid|covered|reimbursed|claimed)\b|\b(?:balance|remainder|remaining|outstanding|the\s+rest|left\s+(?:to\s+pay|over))\b|\bafter\s+(?:insurance|medisave|(?:the\s+)?(?:claim|subsidy|reimbursement))\b/i;
 /** How much of a bill the household gave a per-visit or per-claim limit could cover (the A&E bill of $800 against
  * Outpatient Medicare's S$100 limit per visit): the card shows the limit and says whether the bill is above or within it,
  * with no worked figure (what is paid or left over), and the bill as the household wrote it. Only
@@ -4276,7 +4272,6 @@ function billAgainst(st: ModelStatement, found: Found, household: Household, amo
   const row = rowLine(page, found.offset).text;
   const mention = billGiven(bill, written, row.split("\t")[0], person, household);
   if (!mention || (mention.currency !== "$" && SIGN[mention.currency] !== sign) || MANY.test(mention.q)) return null;
-  if (written.some((w) => PART_PAID.test(w))) return null;
   const raw = mention.raw.trim();
   if (/co-?\s?pay|deductible|excess|premium/i.test(row)) return null;
   // A per-day, per-week or per-year sum is not a limit on one bill (P6, P7).
