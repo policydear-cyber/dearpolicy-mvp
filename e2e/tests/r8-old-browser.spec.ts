@@ -28,4 +28,14 @@ for (const path of ["/login", "/family"]) {
     await page.waitForLoadState("networkidle");
     await expect(page.getByTestId("old-browser")).toBeHidden();
   });
+
+  test(`${path}: nor when the page's style sheet never arrives`, async ({ page }) => {
+    await page.route("**/api/**", (route) => route.fulfill({ json: {} }));
+    let lost = 0;
+    await page.route(/\.css(\?|$)/, (route) => { lost++; return route.abort(); });
+    await page.goto(path);
+    await expect(page.locator("main, form").first()).toBeVisible();
+    expect(lost).toBeGreaterThan(0);
+    await expect(page.getByTestId("old-browser")).toBeHidden();
+  });
 }
