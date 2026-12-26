@@ -2667,7 +2667,14 @@ function scaledCell(doc: Household["documents"][number], found: Found, value: nu
 /** A table row "Dental | We do not pay" is finished: it says nothing of the row under it (Test engineer, PR 1540). */
 const notPaidAbove = (line: string) => !line.includes("\t") && PAY_NOT_WRAPS.test(line);
 const inMillions = (text: string) => text.replace(/((?:\$|RM|[A-Z]{3})\s?\d{1,3}(?:\.\d{1,2})?)\s?M(?![A-Za-z])/g, "$1 million");
-const ANY_M = /((?:\$|RM|[A-Z]{3})\s?\d{1,3}(?:\.\d{1,2})?)\s?M(?![A-Za-z])/g;
+/** "Male | Sum assured | S$85M" may be a man's price or S$85 million: the sum is taken out of the quote, so neither is shown. Not
+ * where the line prints a premium of its own ("Sum assured S$20M | Annual premium S$1,200"), nor "Sex: Male | Sum assured: S$1M":
+ * nobody pays S$1, and it was shown for a cover of a million (Critic, PR 1578). */
+const EITHER_M = /(\$|RM|[A-Z]{3})\s?\d{2,3}(?:\.\d{1,2})?\s?M(?![A-Za-z])/g;
+const unsaidLetter = (cut: string, line: string) => {
+  const cents = cut.replace(CENTS_M, "$1 ");
+  return cents === cut && LETTER_MEANS_ELSE.test(line) && moneyFiguresIn(line).length < 2 ? cut.replace(EITHER_M, "$1") : cents;
+};
 const CENTS_M = /((?:\$|RM|[A-Z]{3})\s?(?:\d{1,3}\.\d0|\d{2,3}(?=\s)))\s?M(?![A-Za-z])/g;
 /** A quote whose "S$85M" stands under a heading of premiums, sexes or sizes, with the letter set aside: "Premium per month (M =
  * male)" over "35 | S$85M" (Test engineer, PR 1550). A heading prints no sum, and one that names a cover too settles nothing. */
@@ -2685,7 +2692,7 @@ function withoutLetters(pageText: string, found: Found): Found {
   // And by its whole line on the page: "Sum assured | S$8.50M" quoted from "Premium for sum assured | S$8.50M" is a price in cents,
   // as it is without a cover's label (Test engineer, PR 1578).
   const printed = pageText.split("\n"), first = pageText.slice(0, row.start).split("\n").length - 1, quoted = found.excerpt.split("\n");
-  const lines = quoted.map((l, i) => (coverInMillions(printed, first + i) ? inMillions(l) : COVER_IN_MILLIONS.test(l) ? l.replace(LETTER_MEANS_ELSE.test(printed[first + i] ?? "") ? ANY_M : CENTS_M, "$1 ") : l));
+  const lines = quoted.map((l, i) => (coverInMillions(printed, first + i) ? inMillions(l) : COVER_IN_MILLIONS.test(l) ? unsaidLetter(l, printed[first + i] ?? "") : l));
   if (lines.some((l, i) => l !== quoted[i])) return { ...found, excerpt: lines.join("\n") };
   if (!LETTER.test(found.excerpt)) return found;
   const heads = above.slice(-3).join("\n");
