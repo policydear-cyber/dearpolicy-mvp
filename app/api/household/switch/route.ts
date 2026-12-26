@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireCurrentUser, UnauthenticatedError } from "@/lib/auth/session";
 import { resolveActiveHouseholdId } from "@/lib/household/repo";
-import { ACTIVE_HOUSEHOLD_COOKIE } from "@/lib/auth/request-context";
+import { rememberOpenHousehold } from "@/lib/household/open-household-cookie";
 
 export const runtime = "nodejs";
 // "authenticated" rather than "household-member": the whole point of this
@@ -27,13 +27,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "No household" }, { status: 404 });
     }
     const response = NextResponse.json({ ok: true, activeHouseholdId: resolved });
-    response.cookies.set(ACTIVE_HOUSEHOLD_COOKIE, resolved, {
-      httpOnly: false,
-      sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
-      path: "/",
-      maxAge: 60 * 60 * 24 * 365,
-    });
+    rememberOpenHousehold(response, resolved, user.id);
     return response;
   } catch (error) {
     if (error instanceof UnauthenticatedError) {

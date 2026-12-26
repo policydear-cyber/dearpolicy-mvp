@@ -261,6 +261,7 @@ export async function GET(request: NextRequest) {
     const apart = (e: (typeof earlier)[number]) => ({ id: e.id, name: maskIdentityText(documentName(e)), from: e.effective_date, to: e.renewal_or_expiry_date,
       original_filename: maskIdentityText(e.original_filename ?? ""), canOpen: isPolicyProcessingAllowed({ quarantine_status: e.quarantine_status ?? "" }) });
     return NextResponse.json({
+      householdId: ctx.householdId,
       documentSafetyMode,
       planChoice,
       earlier: earlier.map(apart), coming: coming.map(apart),

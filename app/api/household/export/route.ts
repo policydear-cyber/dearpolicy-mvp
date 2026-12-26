@@ -29,6 +29,7 @@ import { requireHouseholdContext, requireHouseholdOwnerContext, routeErrorRespon
 import { scheduleRequestDrain } from "@/lib/jobs/request-drain";
 import { requireRecentAuthentication } from "@/lib/auth/session";
 import { requireHouseholdOwner } from "@/lib/household/repo";
+import { anotherHouseholdIsOpen } from "@/lib/household/shown-household";
 import { pool } from "@/lib/db/client";
 import {
   appendExportAudit,
@@ -61,6 +62,8 @@ function toResponse(row: HouseholdExportRow) {
 export async function POST(request: NextRequest) {
   try {
     const ctx = await requireHouseholdOwnerContext(request);
+    const elsewhere = anotherHouseholdIsOpen(ctx.householdId, request.nextUrl.searchParams.get("household"));
+    if (elsewhere) return elsewhere;
     scheduleRequestDrain(); // bounded job drain after the response (lib/jobs/request-drain.ts)
     requireRecentAuthentication(ctx.user);
     await requireHouseholdOwner(ctx.userId, ctx.householdId);
