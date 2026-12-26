@@ -12,6 +12,7 @@ import { deterministicConditions } from "@/lib/policies/condition-catalog";
 import { quotedOnlyInExamples } from "@/lib/documents/in-example";
 import { PAGE_ITEMS,pageItems,pageParts } from "@/lib/ai/whole-reading";
 import { modelRowWithoutRule } from "./model-row-shape";
+import { foundBesideTable,payoutsBesideTable } from "./beside-table";
 import { basisForRow,dailyLimitsFrom,expenseFactKey,parseBenefitValue,percentageBases,statedCurrencyCode,treatmentSubLimit } from "./benefit-rows";
 import { pageProductScopes } from "./inventory";
 import { benefitTraits,replaceBenefitCatalog,requiredTraits,validateCatalogFormula,type CatalogBenefit } from "./benefit-catalog";
@@ -361,7 +362,8 @@ export async function catalogueDocument(args:{accountId:string;policyId:string;p
     // Read once per page: which heading says what a bare percentage is of,
     // and where on the page that heading starts applying.
     const bases=percentageBases(page.text);
-    const pageRows=[...benefitRowsFromText(page.text),...costSharingRowsFromText(page.text)];
+    // A clause number beside a sentence ("3. | A compassionate allowance of RM3,000 is payable") names no benefit.
+    const pageRows=[...benefitRowsFromText(page.text),...costSharingRowsFromText(page.text)].filter(row=>/\p{L}{2}/u.test(row.label));
     // One categorising call per schedule page, for all its rows at once. It is
     // kept even when keywords place every row: it is what rules OUT a row that
     // only looks like a benefit (a worked example, a factor), and it adds the
@@ -439,8 +441,10 @@ export async function catalogueDocument(args:{accountId:string;policyId:string;p
         basisInferred:parsed.inferred===true,tier,rowKind:"benefit"});
       parsedHere++;
     }
-    // A page whose schedule was read needs no model pass at all.
-    if(parsedHere>=2)return;
+    // A page whose schedule was read needs no model pass, unless a sentence beside the table says what else is paid; then
+    // only what those sentences say is taken from the reply.
+    const beside=parsedHere>=2?payoutsBesideTable(page.text,pageRows):null;
+    if(beside&&!beside.length)return;
     // Nothing left on this page that could be a benefit rule (particulars, a
     // conditions page the plain-code reader has read, a heading): no model.
     if(!unparsedBenefitLines(page.text).length)return;
@@ -479,6 +483,7 @@ export async function catalogueDocument(args:{accountId:string;policyId:string;p
       if(looksLikeInjectedInstruction(found.quote)||!looksLikeName(found.name)||!benefitNamePrinted(page.text,found.name))continue;
       // A story's figure is not the household's ("Example: Mr Tan is paid S$50,000").
       if(quotedOnlyInExamples(page.text,found.quote))continue;
+      if(beside&&!foundBesideTable(found,beside,pageRows))continue;
       // A schedule row the table parser read belongs to that row (and its
       // column): the model only ever completes a printed-only row, with the
       // figure that row's own cell prints.
