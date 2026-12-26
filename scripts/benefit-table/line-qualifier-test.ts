@@ -84,7 +84,7 @@ function row(line: string, benefit: string, value: number, more: Record<string, 
     covers: [{ person, product, cover: "Health", plan: null, riderOf: null, policyNumber: "AB-99107", premium: null, premiumFrequency: null, asOf: null, startDate: null, endDate: null, page: 1, sumInsured: null, quote: `Insured: ${person}` }],
     benefits: [{ section: null, column: null, benefit, pays: "amount", value, period: null, basis: null, asOf: null, percentOf: null, baseAmount: null, baseQuote: null, cap: null, capQuote: null, fromDay: null, maxDays: null, conditions: [], page: 1, quote: line, ...more }] } as never);
   const t = assembleTable([reading], [{ id: "p1", display_name: person }], [{ section: sectionKeyOf(id, { section: null, column: null }), cover: coverKeyOf({ product, cover: "Health", plan: null, riderOf: null }), why: "its own" }]);
-  assert.equal(t.people[0].rows.length, 1); return t.people[0].rows[0];
+  assert.equal(t.people[0].rows.length, 1, `${line}: ${JSON.stringify(reading.dropped)}`); return t.people[0].rows[0];
 }
 test("through the table: the words are under the amount, once, and the amount and conditions stay as read", () => {
   const r = row("Monthly benefit: S$4,000 or 75% of salary, whichever is lower", "Monthly benefit", 4000);
@@ -150,6 +150,22 @@ test("a share or a printed most, whichever is lesser, keeps the condition its se
     const r = row(`${lead} ${pays}`, "Storm benefit", 15, { pays: "percent", percentOf: "sum_insured", ...cap });
     assert.equal(rowDetail(r), `${lead} ${pays}`, lead);
   }
+});
+test("what the household pays of an amount, and an amount that is halved, stand beside it (Ask thread and Critic 2, 26 Dec)", () => {
+  for (const [line, amount] of [["Outpatient: S$1,000 a year, you pay S$50 each claim", 1000], ["Outpatient: up to S$200 per visit, you pay the first S$10", 200], ["Hospital cash: S$1,000 per child or 50% of the hospital bill, whichever is lower", 1000], ["Hospital cash: S$100 per day, half in a day ward", 100],
+    ["Dental: S$500, you pay 10%", 500], ["Dental: S$5,000, you must pay the first S$100 of each claim", 5000], ["Death: S$5,000 (half for children)", 5000], ["Death: S$5,000; children half", 5000]] as const) assert.equal(beside(line, amount), line.split(": ").slice(1).join(": "), line);
+  for (const [line, amount] of [["Dental: S$500 a half-year", 500], ["Leave cash: S$50 per half day", 50], ["Death: S$100,000. Premium you pay: S$38.00 a month", 100000], ["Dental: S$500 Child S$250", 500], ["Death: Omar Aziz S$500,000, you S$300,000", 500000]] as const) assert.equal(beside(line, amount), null, line);
+  const r = row("Outpatient: S$1,000 a year, you pay S$50 each claim", "Outpatient", 1000, { pays: "per_period", period: "year" });
+  assert.equal(shortFigure(r).text, "S$1,000 a year"); assert.equal(rowDetail(r), "S$1,000 a year, you pay S$50 each claim");
+});
+test("an amount in millions keeps its condition, however the million is written (Critic on #1635)", () => {
+  for (const sum of ["S$1.5 mil", "S$1.5 million", "RM 1.5 mil", "S$1.5m", "S$1,500,000"]) for (const more of [", until age 65", " or 3 times salary, whichever is lower", " if death is by accident"]) {
+    const r = row(`Death: ${sum}${more}`, "Death", 1500000); assert.equal(rowDetail(r), `${sum}${more}`, sum + more);
+  }
+  for (const sum of ["S$1.5 mil", "S$1.5 million"]) { assert.equal(beside(`Death: ${sum}`, 1500000), null, sum); assert.equal(beside(`Death: ${sum} until age 65`, 1.5), null, "never the bare 1.5"); assert.equal(beside(`Death: ${sum}, S$500,000 if aged 70 or over`, 1500000), `${sum}, S$500,000 if aged 70 or over`); }
+  // Two plans' sums on one line, read with no plan column: "S$1.5 million S$2 million" gave the first as this person's, where "S$1,500,000 S$2,000,000" gives none.
+  for (const l of ["Death\tS$1.5 million\tS$2 million", "Death S$1.5 mil S$2 mil", "Death S$1m S$2m", "Death\tS$1,500,000\tS$2,000,000", "Death: S$500k | S$1 million"]) assert.throws(() => row(l, "Death", l.includes("1m") ? 1000000 : l.includes("500k") ? 500000 : 1500000), /several plans/, l);
+  for (const l of ["Death: S$100,000, you pay S$38.00 a month", "Death: S$100,000; you pay S$38 for this rider"]) assert.equal(beside(l, 100000), null, l);
 });
 console.log(`line qualifier: ${passed} passed, ${failures.length} failed`);
 for (const f of failures) console.error(" - " + f);

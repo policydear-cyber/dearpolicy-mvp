@@ -36,6 +36,10 @@ test("days the row already gives are not said twice", () => {
   assert.equal(home("Hospital Cash", [cash({ ...days, besideAmount: "RM 150 per day from day 4, up to 180 days, double in ICU" })]), `${plain} · double in ICU`);
   assert.match(home("Hospital Cash", [cash({ ...days, besideAmount: "RM 150 per day from day 8, up to 180 days" })]) ?? "", /from day 8/);
 });
+test("a sum in millions keeps its words, however it is written (Critic on #1635)", () => {
+  const death = (besideAmount: string) => home("Death", [income({ benefit: "Death benefit", pays: "amount", besideAmount, figure: { kind: "printed", amount: 1500000, currency: "SGD" } as Row["figure"] })]);
+  for (const sum of ["S$1,500,000", "S$1.5 mil", "S$1.5 million", "S$1.5m"]) for (const words of ["until age 65", "if death is by accident"]) assert.equal(death(`${sum}, ${words}`), `S$1,500,000 · ${words}`, sum);
+});
 test("a plain amount is as before", () => { assert.match(home("Disability Income", [income()]) ?? "", /3,000 a month$/); });
 if (failures.length) console.error(failures.join("\n"));
 console.log(`home line words: ${passed} passed, ${failures.length} failed`);

@@ -22,6 +22,8 @@ import { statedCurrencyCode } from "@/lib/policies/benefit-rows";
 import { ANY_MONEY_FIGURE, ISO_CODES, MONEY_SIGN, anyMoneyFigures, markedFigures } from "@/lib/format/currency";
 import { printedDay } from "./dates";
 import { eachPersonLine, noOneLeftOut } from "./each-person-line";
+import { oneThing, thingRow, type ThingInsured } from "./thing-insured";
+import { payPartLines } from "./pay-part";
 import { childColumn, childLimitIn, printedLife, withoutChildLimit, type ChildLimit, type PrintedLife, childLimitNotes, childShareAllowed } from "./child-limit";
 import { ageStep, mayChangeStep, takesStepBack, type AgeStep } from "@/lib/documents/age-step";
 import type { PaidPart } from "@/lib/documents/paid-part";
@@ -46,6 +48,7 @@ const MONEY = String.raw`(?:(?<![A-Za-z])(?:S\$|US\$|A\$|HK\$|RM)|£|€|(?<![A-
 const UNIT_AFTER = String.raw`(?:\s*(?:\/\s*(day|night|week|month|year|trip)s?\b|(?:per|every)\s+(?:\d+\s+)?([a-z]+)|(each(?:\s+(?:day|night|week|month|year|trip|visit))?)\b|(daily|weekly|monthly|yearly|annually)\b|a\s+(day|night|week|month|year)\b))?`;
 const MONEY_WITH_UNIT = new RegExp("(" + MONEY + ")" + UNIT_AFTER, "gi");
 const UNIT_NAME: Record<string, string> = { daily: "day", weekly: "week", monthly: "month", yearly: "year", annually: "year", annum: "year", annual: "year", each: "item", item: "item" };
+const IN_MILLIONS = new RegExp(MONEY + String.raw`\s?(?:million|mil|mn|m|billion|bn|k)(?![A-Za-z0-9])`, "gi");
 /** Whether the excerpt's line that prints this figure is a row of plan figures (Critic R364, TE pr364): the figure is
  * one of two or more different figures in one unit ("S$5,000 S$10,000", "S$100 per day | S$200 per day", "S$50/night or
  * S$80/night"), however the cells are separated. Figures in different units are a rate and its cap ("S$200 per day up
@@ -53,7 +56,9 @@ const UNIT_NAME: Record<string, string> = { daily: "day", weekly: "week", monthl
  * aside by figuresDifferByPlan. */
 function plansOnValueLine(excerpt: string, value: number): boolean {
   const lines = excerpt.split("\n").filter((l) => printsNumber(l, value));
-  return (lines.length ? lines : [excerpt]).some((line) => {
+  return (lines.length ? lines : [excerpt]).some((printed) => {
+    // "S$1.5 million S$2 million": written out, so two plans' sums are seen as two (probe, 26 Dec: the first was shown as this person's).
+    const line = printed.replace(IN_MILLIONS, (all) => { const [n, ...more] = numbersIn(all); return n == null || more.length ? all : all.replace(/\d.*$/s, String(n)); });
     const cells = [...line.matchAll(MONEY_WITH_UNIT)].map((m) => {
       // "each night" is a nightly rate; "each" alone is per item.
       const unit = (m[2] ?? m[3] ?? m[4] ?? m[5] ?? m[6] ?? "").toLowerCase().replace(/^each\s+/, "").replace(/s$/, "");
@@ -338,6 +343,8 @@ export type CheckedBenefit = ReadBenefit & { source: Source; currency: string | 
   /** Its own whole line says the figure is each insured person's, and no other line of the document may leave one of them out
    * (each-person-line.ts). */
   eachPersonOwnLine?: true;
+  /** It covers the home, vehicle or pet the people on the document share (thing-insured.ts). */
+  thing?: ThingInsured;
   /** Those of its conditions the reading did not give: sentences the document prints about it elsewhere (taken-off.ts). */
   quoted?: string[];
   /** A child's share printed in the row's own amount cell ("100% of the Sum Insured. For an insured child under 18,
@@ -385,6 +392,8 @@ export type CheckedReading = { documentId: string; document: string; pageCurrenc
    * may change any row for some of the lives (lifeNotesOf). Read by assemble.ts perPersonRows, where any
    * such note keeps every fixed-amount row of the document from being shown for each named person. */
   lifeNotes?: string[];
+  /** What the household pays of a claim itself, as lines of the document print it (pay-part.ts). */
+  payPart?: string[];
   /** The document's printed lines, off a cover's own line, that make a figure one limit shared by all the lives ("Limits are
    * per family unless stated otherwise", "Aggregate limit for all insured persons GBP 10,000"; SHARED_LIMIT): assemble.ts
    * plainTable then gives no fixed row to each named person. */
@@ -550,7 +559,7 @@ export function numbersIn(text: string): number[] {
   out.push(...dotted.figures.filter((n) => !out.includes(n)));
   return out;
 }
-const ABBREVIATIONS: Record<string, number> = { jt: 1_000_000, rb: 1_000, cr: 10_000_000, tr: 1_000_000 };
+const ABBREVIATIONS: Record<string, number> = { jt: 1_000_000, rb: 1_000, cr: 10_000_000, tr: 1_000_000, mil: 1_000_000 };
 const ABBREVIATION_AFTER = /^\s*(jt|rb|cr|tr)\.?(?![\p{L}\p{N}])/iu;
 /** Which currencies print each scale word: a closed list per word. English words go with any currency. */
 const LAKH = new Set(["INR", "PKR", "NPR", "BDT", "LKR"]), EURO = new Set(["EUR", "CHF"]), ID_MY = new Set(["IDR", "MYR"]);
@@ -559,6 +568,7 @@ const SCALE_CURRENCIES: Record<string, Set<string> | "any"> = {
   lakh: LAKH, lac: LAKH, crore: LAKH, cr: LAKH,
   juta: ID_MY, jt: ID_MY, rb: ID_MY, miliar: new Set(["IDR"]), milyar: new Set(["IDR"]),
   tr: new Set(["VND"]),
+  mil: new Set(["SGD", "MYR"]), // a million where English papers print it; a thousand in Spanish and Portuguese
   mio: EURO, tsd: EURO, mrd: EURO, md: EURO, mln: new Set(["EUR", "PLN"]), mld: new Set(["EUR", "PLN"]),
 };
 /** The currency printed directly before a figure ("S$", "Rp ", "€", "USD ") or directly after its scale word ("2 Mio. €"),
@@ -2940,6 +2950,11 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
   Object.assign(out, lifeNotesOf(doc.pages, { ...out, kind: o.notesKind ?? out.kind, insurer: str(d.insurer) }));
   for (const b of out.benefits) if (b.forWhom === "each_named_insured" && eachPersonLine(b.rowText ?? b.source.excerpt, b.benefit)
     && noOneLeftOut(doc.pages, b.rowText ?? b.source.excerpt, [...out.namedPeople, ...out.covers.map((c) => c.person)])) b.eachPersonOwnLine = true;
+  // A joint home, car or pet plan's row is the thing's own. Printed twice, whose or which it is isn't known.
+  const thing = out.kind === "personal_proof" ? oneThing(doc.pages, out.covers, out.product, out.namedPeople) : null;
+  if (thing) for (const b of out.benefits) if (b.forWhom == null && thingRow(b, thing, [...out.namedPeople, ...(doc.people ?? [])]) && out.benefits.filter((x) => flat(x.benefit) === flat(b.benefit)).length === 1) b.thing = thing;
+  const own = out.kind === "personal_proof" ? payPartLines(doc.pages, [...out.namedPeople, ...out.covers.map((c) => c.person ?? "")]) : [];
+  if (own.length) out.payPart = own;
   // "An early stage payment is taken off the major stage amount.": on both rows, so the two are not taken as one sum.
   const names = [...new Set([...out.benefits.map((b) => b.benefit), ...out.covers.map((c) => c.cover ?? "")])].filter(Boolean);
   const ties = takenOffSentences(doc.pages, { product: out.product, people: [...out.namedPeople, ...out.covers.map((c) => c.person ?? ""), ...(doc.people ?? [])], benefits: names });

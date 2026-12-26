@@ -13,6 +13,7 @@
  *   amount the person holds or will be paid.
  * Rows from different documents are never added together; each row stands alone. A cover read from an illustration
  * (a quotation) is not proof that the person holds it. */
+import type { ThingInsured } from "./thing-insured";
 import { carriesOn } from "./own-words";
 import { familyNameCandidates, findFamilyMatchWithKind } from "@/lib/policies/linking";
 import { nameKey } from "@/lib/policies/name-dismissals";
@@ -23,6 +24,7 @@ import { planTypeOf, type PlanType } from "@/lib/coverage/plan-type";
 import { shareOf as readShare } from "@/lib/format/share-of";
 import { anyMoneyFigures } from "@/lib/format/currency";
 import { alsoPrinted } from "./also-printed";
+import { payPartUnsaid, payPartWords } from "./pay-part";
 import { printedHowOften, printedPerDay, printedPerPerson, printedPerUnit } from "./per-unit";
 import { shareBeforeCap } from "./share-words";
 import { lineQualifier } from "./line-qualifier";
@@ -78,6 +80,8 @@ export { carriesOn } from "./own-words";
 export type TableRow = {
   /** Its own line gives the figure to each insured person (each-person-line.ts), or this one to this person by name (lineLife). */
   eachPerson?: true;
+  /** What it covers is a home, a vehicle or a pet that the people on the document share, never one person (thing-insured.ts). */
+  thing?: ThingInsured;
   /** Those of its conditions quoted from elsewhere in the document (CheckedBenefit.quoted). */
   quoted?: string[];
   /** The line below carries on this row or caps it ("up to S$500,000"), so the row's own words alone are not all it says. */
@@ -154,6 +158,8 @@ export type PersonCover = CheckedCover & { personId: string; coverKey: string;
   copyDocuments?: { documentId: string; kind: CheckedReading["kind"] | null }[];
   /** The benefits its document prints without saying whose they are (also-printed.ts). */
   alsoPrinted?: string;
+  /** What the household pays of a claim itself, quoted, where no row says it (pay-part.ts). */
+  payPart?: string;
   /** Earlier schedules of this very policy (same person, cover type and printed policy number, an earlier printed start):
    * named on its card, never counted as a cover, and their rows not shown under it (coversOf, round 27). */
   earlierSchedules?: { documentId: string; document: string; page: number; from: string | null; to: string | null; sumInsured?: number | null; currency?: string | null;
@@ -2372,7 +2378,9 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
     }
     // No holder fits: each was given the reason above, and the row is counted as told to no one, like whoseRows' empty set.
     if (byRole && !byRole.size) { notTold.add(sectionKeyOf(r.documentId, b)); notToldRows.push({ benefit: b.benefit, section: b.section, column: b.column, value: b.value, currency: b.currency, source: b.source }); continue; }
-    const who = l.line ? undefined : whoseRows(r.documentId, b, l.cover, covers, family, perPersonRow(r, b, l.cover), byRole ?? planColumnHolders(r, b, l.cover), r.benefits.filter((x) => norm(x.section) === norm(b.section)).map((x) => x.column));
+    // What covers a home, a car or a pet is for the thing, and so for everyone who holds the cover (thing-insured.ts).
+    const thing = b.thing ?? null;
+    const who = l.line || (thing && !byRole) ? undefined : whoseRows(r.documentId, b, l.cover, covers, family, perPersonRow(r, b, l.cover), byRole ?? planColumnHolders(r, b, l.cover), r.benefits.filter((x) => norm(x.section) === norm(b.section)).map((x) => x.column));
     if (who && !who.size) { notTold.add(sectionKeyOf(r.documentId, b)); notToldRows.push({ benefit: b.benefit, section: b.section, column: b.column, value: b.value, currency: b.currency, source: b.source, coverKey: l.cover }); continue; }
     // A row on a person's own document is only for that document's own lives (documentLives).
     const about = livesOf.get(r.documentId) ?? null;
@@ -2477,7 +2485,7 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
         baseCorrected: named ? named.cover.confirmation?.status === "corrected" : b.pays === "percent" && b.percentOf === "sum_insured" && c.confirmation?.status === "corrected", capSource: b.capSource ?? null,
         combinedLimit: (b.combinedLimit ?? false) || (!!b.limitsHeading && limitUnderHeading(figure, c)), ...(c.holding ? { holding: c.holding } : {}), coverEnded: c.ended ?? null, ...(c.notInForce || b.notInForce ? { notInForce: (c.notInForce || b.notInForce)! } : {}), ...(b.coverLine ? { coverLine: true } : {}), ...(b.quoted?.length ? { quoted: b.quoted } : {}),
         // A row that is its covers' own line (l.line) is theirs already; whether its amount is each person's is asked the same way (TE2 round 203).
-        ...((b.eachPersonOwnLine && r.documentId === c.source.documentId && (everyNamed || (l.line && !!perPersonRow(r, b, l.cover)))) || (b.lineLife && r.documentId === c.source.documentId) ? { eachPerson: true as const } : {}) });
+        ...((b.eachPersonOwnLine && r.documentId === c.source.documentId && (everyNamed || (l.line && !!perPersonRow(r, b, l.cover)))) || (b.lineLife && r.documentId === c.source.documentId) ? { eachPerson: true as const } : {}), ...(thing && r.documentId === c.source.documentId ? { thing } : {}) });
     }
   }
   // A cover's own schedule line is its row only while nothing else says what that very cover pays for the person: a wording
@@ -2498,6 +2506,12 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
     const key = `${c.source.documentId}\u0000${c.coverKey}`; if (done.has(key)) continue; done.add(key);
     const said = alsoPrinted(notToldRows, c, p.rows, covers.filter((x) => x.source.documentId === c.source.documentId).map((x) => x.person));
     if (said) c.alsoPrinted = said;
+    // What the household pays itself, where the document prints one cover, so it can be no other one's (pay-part.ts).
+    const doc = readings.find((r) => r.documentId === c.source.documentId);
+    if (doc?.payPart && !c.notInForce && new Set(doc.covers.map((x) => norm([x.product, x.cover, x.plan].join(" ")))).size === 1) {
+      const lines = payPartUnsaid(doc.payPart, p.rows.filter((r) => r.source.documentId === doc.documentId));
+      if (lines.length) c.payPart = payPartWords(lines);
+    }
   } }
   const table: BenefitTable = { people, unmatchedCovers: unmatched, ambiguousCovers: ambiguous, illustrationCovers: illustration, unlinkedSections, staleConfirmations, refusedLinks, notForPerson, notToldRows };
   // Every benefit each document's reading names, also rows no person's table shows (a family schedule's fixed amounts):

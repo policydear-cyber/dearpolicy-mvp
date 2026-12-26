@@ -30,6 +30,9 @@ for (const text of ["Santunan\tRp 1,5 juta", "Leistung\t€1,5 Mio.", "Santunan\
 t("1,5 juta is never 15 or 15 million", !has("Rp 1,5 juta", 15) && !has("Rp 1,5 juta", 15_000_000), numbersIn("Rp 1,5 juta"));
 // Reads two ways: no figure.
 t("€5 mil (a thousand or a million) prints nothing", numbersIn("Limite\t€5 mil").length === 0, numbersIn("€5 mil"));
+// In English papers "mil" beside S$ or RM is a million (Ask thread, 26 Dec: "S$1.5 mil" brought back no amount).
+for (const text of ["Death\tS$1.5 mil", "Death\tRM 1.5 mil"]) t(`${text}: a million and a half, never 1.5 or 1,500`, has(text, 1_500_000) && !has(text, 1.5) && !has(text, 1_500), numbersIn(text));
+t("US$2 mil, 2 mil prints nothing", numbersIn("Death\tUS$2 mil").length === 0 && numbersIn("Limit\t2 mil").length === 0);
 t("1.500 Mio. (1.5 or 1,500 million) prints nothing", numbersIn("Leistung\t€1.500 Mio.").length === 0, numbersIn("€1.500 Mio."));
 // Words that only start like a scale word are no scale word.
 t("milestone", has("Bonus\tS$5,000 milestone", 5_000));
