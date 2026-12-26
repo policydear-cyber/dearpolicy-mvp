@@ -165,7 +165,7 @@ async function main() {
     assert.equal(kept.length, 1); assert.equal(kept[0].conditions.length, 4); assert.equal((kept[0] as { factKey?: unknown }).factKey, null);
     assert.equal(coerceExtraction({ benefits: [{ name: "Cash benefit", formulaKind: "fixed", formulaValue: 100 }] }).benefits.length, 0, "no quote, no benefit");
   });
-  const { quotedOnlyInExamples } = await import("@/lib/documents/in-example");
+  const { quotedOnlyInExamples, printedOnlyInExamples } = await import("@/lib/documents/in-example");
   await test("P9 a payout told in an example is not a benefit", () => {
     for (const [page, quote] of [
       ["Disability Benefit\nWe will pay 50% of the sum insured.\nExample: Mr Tan is insured for S$100,000 and we will pay him S$50,000.", "we will pay him S$50,000."],
@@ -213,6 +213,21 @@ async function main() {
       [false, "a rule between", "Example: Mr Tan breaks his arm.\nWe pay S$300 a day in hospital.\nHe may also claim S$50 a day at home.", "He may also claim S$50 a day at home."],
     ];
     for (const [told, name, page, quote] of cases) assert.equal(quotedOnlyInExamples(page, quote), told, name);
+  });
+  await test("P11b a story under How it works is a story, a rule there is kept", () => {
+    for (const [told, page, quote] of [
+      [true, "How it works\nMr Tan stays in hospital for 3 days.\nHe is paid S$600.", "He is paid S$600."],
+      [true, "How your hospital cash benefit works\nMdm Lee is in hospital for 3 days and is paid RM600.", "is paid RM600"],
+      [true, "See how this plan pays:\nMrs Rao breaks her arm. We pay her US$2,000.", "We pay her US$2,000."],
+      [true, "Meet Mr Tan\nHe is 40 and buys the plan.\nHe is paid S$50,000 after a stroke.", "He is paid S$50,000 after a stroke."],
+      [false, "How it works\nWe will pay S$200 for each day in hospital.", "We will pay S$200 for each day in hospital."],
+      [false, "How the benefit is paid\nHospital cash: S$200 a day", "Hospital cash: S$200 a day"],
+      [false, "How it works\nMr Tan is paid S$600.\n\nWe will pay S$200 for each day in hospital.", "We will pay S$200 for each day in hospital."],
+      [false, "How it works\nMr Tan is paid S$600.\nHospital cash\nWe will pay S$200 for each day in hospital.", "We will pay S$200 for each day in hospital."],
+      [false, "How we pay your claim within 14 days is set out here. We will pay S$200 a day.", "We will pay S$200 a day."],
+    ] as [boolean, string, string][]) assert.equal(quotedOnlyInExamples(page, quote), told, page);
+    for (const [told, page] of [[false, "How your plan works\nMei Tan is covered for S$100,000."], [false, "How it works\nMei Tan, spouse, Plan A"], [true, "Example\nMei Tan is covered for S$100,000."]] as [boolean, string][])
+      assert.equal(printedOnlyInExamples([{ text: page }], (l) => /Mei Tan/.test(l)), told, "a person: " + page);
   });
   await test("P12 a sum or an excuse told in an example is taken off nobody's claim (Critic)", async () => {
     const { conditionsFromExtraction } = await import("@/lib/policies/condition-catalog");
