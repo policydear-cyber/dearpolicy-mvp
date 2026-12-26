@@ -23,6 +23,10 @@ const NOT_THIS_PLAN = /\b(?:if|unless|when|whenever|should|example|e\.g\.|illust
 const MONEY = /(?:S\$|SGD|US\$|USD|RM|MYR|HK\$|HKD|A\$|AUD|£|€|\$)\s?\d[\d,]*(?:\.\d{1,2})?/i;
 /** A line about the maturity payout: its total, its guaranteed part, a bonus paid with it. */
 const PAYOUT_LINE = /\bmaturity\s+(?:value|benefit|amount|payout|proceeds|sum)\b|\b(?:amount|sum|total)\s+payable\s+(?:at|on|upon)\s+maturity\b|\b(?:guaranteed|non-guaranteed|terminal|reversionary)\s+(?:maturity\s+)?(?:bonus(?:es)?|value|benefit|amount)\b/i;
+/** The payout said to the household, a whole line with nothing else in it: "We will pay you S$42,380.00." (TE2 round 199 #2). */
+const WE_PAY = new RegExp(String.raw`^we\s+(?:will|shall)\s+pay\s+you\s+(?:a\s+(?:total|sum)\s+of\s+)?${MONEY.source}(?:\s+(?:at|on|upon)\s+maturity)?\.?$`, "i");
+/** "Death benefit" right above "We will pay you S$100,000." makes it that benefit's sum, not the maturity's (Critic 2). */
+const otherTitle = (above: string | undefined) => !!above && !/[.!?,;]$/.test(above) && !/\bmatur\w*|^(?:dear|to|what|how|your\s+(?:payout|money|payment))\b/i.test(above);
 /** A payout line that is a rule or an example, not this notice's figure. */
 // A projected, estimated or rate-based value, or one as at another date, is not what the notice says will be paid: never
 // quoted under "Matures on" (Critic on PR 1349: "Projected maturity value S$80,000 at 4.75% p.a.").
@@ -41,11 +45,13 @@ export function maturityNoticeOf(pages: { page: number; text: string }[]): Matur
   }
   if (!found.length || new Set(found.map((f) => f.on)).size !== 1) return null;
   const lines = pages.flatMap((p) => p.text.split("\n")).map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean);
-  const payout = lines.filter((l) => PAYOUT_LINE.test(l) && MONEY.test(l) && !NOT_A_FIGURE.test(l) && l.length <= 200);
+  const payout = lines.filter((l, i) => (PAYOUT_LINE.test(l) || (WE_PAY.test(l) && !otherTitle(lines[i - 1]))) && MONEY.test(l) && !NOT_A_FIGURE.test(l) && l.length <= 200);
   // A line that says part of the payout is not guaranteed is kept with it, wherever it stands (a qualifier is never dropped).
   const qualifiers = lines.filter((l) => /\bnot\s+guaranteed\b|\bnon-guaranteed\b/i.test(l) && !payout.includes(l) && l.length <= 200 && !NOT_A_FIGURE.test(l.replace(/\bnot\s+guaranteed\b/gi, "")));
+  // "A policy loan of S$2,000.00 will be taken off this.", right after the payout: the sum alone is not what will be paid (TE2).
+  const less = lines.filter((l, i) => WE_PAY.test(lines[i - 1] ?? "") && payout.includes(lines[i - 1]) && l.length <= 200 && /\b(?:tak(?:e|en)\s+off|deduct\w*|less|minus|owe[ds]?|owing|loans?|subject\s+to)\b/i.test(l));
   // Every line or none: a cap that keeps some lines could cut the one that says a figure is not guaranteed (Critic on PR 1349).
-  const all = [...new Set([...payout, ...qualifiers])];
+  const all = [...new Set([...payout, ...less, ...qualifiers])];
   return { ...found[0], payout: all.length <= 8 ? all : [] };
 }
 

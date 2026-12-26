@@ -249,7 +249,8 @@ export async function analyzePolicyWindow(args:{accountId:string;contract:Policy
 }
 function numberInQuote(quote:string,value:number) {return numericTokens(quote).includes(String(value));}
 export function explicitCurrency(quote:string){
-  if(/\b(?:USD|US\$)\b|US\$/i.test(quote))return "USD";
+  // "AUS$500" is Australian, whatever its last three characters say.
+  if(/\bUSD\b|(?<!\bA)US\$/i.test(quote))return "USD";
   if(/\bSGD\b|(?:^|[^a-z])S\$/i.test(quote))return "SGD";
   if(/\bJPY\b|¥|yen\b/i.test(quote))return "JPY";
   if(/\bEUR\b|€/i.test(quote))return "EUR";

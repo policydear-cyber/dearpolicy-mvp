@@ -204,6 +204,8 @@ jobs:
         run: npm run benefit-table:premium-row-test
       - name: Coverage shows what a benefit's own line prints beside its amount
         run: npm run benefit-table:line-qualifier-test
+      - name: What the household pays is never listed as a benefit paid
+        run: npm run benefit-table:you-pay-test
       - name: Home and Life stages open on the owner, or on the first person with a document when the owner has none
         run: npm run family:opening-person-test
       - name: Not in my family can be undone from the document card and Coverage
@@ -582,6 +584,8 @@ jobs:
         run: npm run home:ask-examples-test
       - name: Premiums shows the figure printed for each payment
         run: npm run format:premium-each-payment-test
+      - name: Lettered currency signs keep their own currency
+        run: npm run format:lettered-signs-test
       - name: Home counts waiting uploads per person
         run: npm run home:waiting-for-person-test
 
