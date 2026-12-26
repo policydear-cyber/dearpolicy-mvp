@@ -98,7 +98,7 @@ export const COVER_IN_MILLIONS = new RegExp(String.raw`^\s*(?:[Yy]our\s+|[Tt]he\
 /** The line above that a label runs on from ("Premium for / sum assured S$8.50M"), and the line under it that says it is paid each
  * month ("Annual limit S$1.50M / per month"): then it is a price (Test engineer, PR 1578). A row of its own under it ("Monthly
  * premium | S$8.50", "Per disability | S$5,000") says nothing of it. */
-const RUNS_ON = (above: string) => !/\d/.test(above) && /\b(?:premiums?|costs?|charges?)\b|\b(?:for|per|of)\s*$/i.test(above);
+const RUNS_ON = (above: string) => /\b(?:per|(?:for\s+)?(?:each|every))\s+(?:[A-Z]{1,3}\s?)?\$?\s?[\d,]+\s*$/.test(above) || !/\d/.test(above) && /\b(?:premiums?|costs?|charges?)\b|\b(?:for|per|of)\s*$/i.test(above);
 const PAID_EACH = /^\s*(?:per\s(?!\s*(?:policy\s+)?(?:year|annum|life|lifetime|person|insured)\b)(?!.*(?:\t|\|))|a\s+month\b|monthly\s*(?:$|[.;,)]))/i;
 /** Whether line `at` of these lines is a sum of cover in millions, by its own words and its neighbours'. */
 export const coverInMillions = (lines: readonly string[], at: number): boolean =>
