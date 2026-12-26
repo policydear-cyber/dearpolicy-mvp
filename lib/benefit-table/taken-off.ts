@@ -1,0 +1,47 @@
+/**
+ * A sentence that ties two of a document's own amounts together: "An early stage payment is taken off the major stage amount."
+ * Coverage and Schedule listed "Early stage critical illness: S$30,000" and "Major stage critical illness: S$120,000" with nothing
+ * between them, so a household could expect S$150,000 (TE2 round 199). The sentence is quoted on both; nothing is worked out.
+ *
+ * Whole sentences of a closed shape only, and only on benefits whose own name holds every word the sentence calls them by. Pure.
+ */
+import { letterSentences } from "@/lib/policies/letter-body";
+
+const PAID = String.raw`(?:\s+(?:that\s+)?(?:(?:we\s+(?:have\s+)?(?:pay|paid|make|made))|(?:has\s+been\s+|is\s+)?(?:already\s+)?(?:paid|made)(?:\s+out)?))?`;
+const NAMED = String.raw`([\p{L}][\p{L}\s'\u2019/-]{2,70}?)`;
+const OFF = String.raw`(?:taken\s+off|deducted\s+from|subtracted\s+from|taken\s+(?:out\s+of|from)|paid\s+(?:out\s+of|from|as\s+part\s+of)|part\s+of|included\s+in|an\s+advance\s+(?:payment\s+)?of)`;
+const SHAPES = [
+  // "An early stage payment is taken off the major stage amount."
+  String.raw`^${NAMED}${PAID}\s+(?:is|are|will\s+be)\s+${OFF}\s+${NAMED}[.]?$`,
+  // "Any early stage claim reduces the major stage benefit."
+  String.raw`^${NAMED}${PAID}\s+(?:will\s+)?(?:reduces?|lowers?|comes?\s+(?:off|out\s+of))\s+${NAMED}[.]?$`,
+].map((s) => new RegExp(s, "iu"));
+/** "The major stage amount is reduced by any early stage payment." */
+const REVERSED = new RegExp(String.raw`^${NAMED}\s+(?:is|are|will\s+be)\s+(?:reduced|lowered)\s+by\s+${NAMED}${PAID}[.]?$`, "iu");
+/** Finds the pages that may print such a sentence. */
+export const TAKEN_OFF_SQL = String.raw`\m(taken\s+(off|out|from)|deducted\s+from|subtracted\s+from|part\s+of|included\s+in|paid\s+(out\s+of|from)|advance|reduces?|reduced\s+by|lowers?|lowered\s+by|comes?\s+(off|out))\M`;
+const FILLER = new Set("a an any each every all the your this that and or for of on in payment payout benefit amount claim sum insured assured cover coverage limit paid made we have pay money total full earlier previous same policy plan under by us one".split(" "));
+/** A word that says the sentence is about something other than these two amounts. */
+const OTHER = /\b(?:not|never|no|unless|except|only|if|premiums?|excess|deductible|loans?|tax|fees?|charges?|spouse|child(?:ren)?|dependants?|instead|bonus(?:es)?)\b/iu;
+const words = (t: string) => (t.normalize("NFKC").toLowerCase().match(/\p{L}+/gu) ?? []).map((w) => (w.length > 3 && /[^s]s$/.test(w) && !/(?:is|us)$/.test(w) ? w.slice(0, -1) : w));
+
+export type TakenOff = { sentence: string; from: string[]; to: string[] };
+/** The sentences of a document's pages that say one payment comes off another amount. */
+export function takenOffSentences(pages: readonly { text: string }[]): TakenOff[] {
+  return pages.flatMap((p) => letterSentences(p.text)).flatMap((sentence) => {
+    if (sentence.length > 200 || /\d/.test(sentence) || OTHER.test(sentence)) return [];
+    const m = SHAPES.map((re) => re.exec(sentence)).find(Boolean), r = m ? null : REVERSED.exec(sentence);
+    if (!m && !r) return [];
+    const said = (t: string) => words(t).filter((w) => !FILLER.has(w)), from = said(m ? m[1] : r![2]), to = said(m ? m[2] : r![1]);
+    return from.length && to.length ? [{ sentence, from, to }] : [];
+  });
+}
+/** The sentences that name this benefit, where the document's `names` hold both sides of each: "early stage" and "major stage".
+ * A side that no benefit of the document is called by leaves the sentence unquoted, since what it changes is not listed. */
+export function takenOffFor(name: string, names: readonly string[], sentences: readonly TakenOff[]): string[] {
+  const holds = (n: string, side: string[]) => { const own = new Set(words(n)); return side.every((w) => own.has(w)); };
+  return sentences.filter((s) => {
+    const from = names.filter((n) => holds(n, s.from)), to = names.filter((n) => holds(n, s.to) && !holds(n, s.from));
+    return from.length > 0 && to.length > 0 && (from.includes(name) || to.includes(name));
+  }).map((s) => s.sentence);
+}

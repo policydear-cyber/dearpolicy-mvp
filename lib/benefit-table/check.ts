@@ -35,6 +35,7 @@ import { BASES, DOCUMENT_KINDS, PAYS, PERCENT_OF, PERIODS, type ReadBenefit, typ
 import { notInForceOnPage, notTakenOnPage, printsInForceRow } from "./row-status";
 import { lapseIsFor, lapsedStatus, printedPolicyLapse } from "@/lib/policies/printed-lapse";
 import { rowSectionCode, rowSectionNumber } from "./section-id";
+import { takenOffFor, takenOffSentences } from "./taken-off";
 
 /** A money figure with its sign; a sign is never the end of a word ("FORM 2", "ARM 2"). */
 const MONEY = String.raw`(?:(?<![A-Za-z])(?:S\$|US\$|A\$|HK\$|RM)|£|€|(?<![A-Za-z$])\$|\b(?:SGD|USD|MYR|GBP|EUR|AUD|HKD))\s?\d[\d,]*(?:\.\d+)?`;
@@ -2849,6 +2850,9 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
   Object.assign(out, lifeNotesOf(doc.pages, { ...out, kind: o.notesKind ?? out.kind, insurer: str(d.insurer) }));
   for (const b of out.benefits) if (b.forWhom === "each_named_insured" && eachPersonLine(b.rowText ?? b.source.excerpt, b.benefit)
     && noOneLeftOut(doc.pages, b.rowText ?? b.source.excerpt, [...out.namedPeople, ...out.covers.map((c) => c.person)])) b.eachPersonOwnLine = true;
+  // "An early stage payment is taken off the major stage amount.": on both rows, so the two are not taken as one sum.
+  const ties = takenOffSentences(doc.pages), names = ties.length ? [...new Set([...out.benefits.map((b) => b.benefit), ...out.covers.map((c) => c.cover ?? "")])].filter(Boolean) : [];
+  if (ties.length) for (const b of out.benefits) for (const said of takenOffFor(b.benefit, names, ties)) if (!b.conditions.some((c) => flat(c).includes(flat(said)))) b.conditions = [...b.conditions, said];
   return out;
 }
 

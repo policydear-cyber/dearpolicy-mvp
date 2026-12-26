@@ -31,6 +31,7 @@ import { maskShownText,sentName } from "@/lib/chat/identity-numbers";
 import { documentKinds,type DocumentKind } from "@/lib/coverage/table-figures";
 import { PERSONAL_AUTHORITY_ROLES,REFERENCE_ROLES } from "@/lib/documents/intelligence";
 import { mayBeNotTaken,notTakenOnPage } from "@/lib/benefit-table/row-status";
+import { TAKEN_OFF_SQL,takenOffFor,takenOffSentences,type TakenOff } from "@/lib/benefit-table/taken-off";
 import { NO_COVER_READING_ROLES } from "@/lib/documents/messy";
 import { trustedPolicyStatePredicate } from "@/lib/policies/trusted";
 import { nameToCheckNotes } from "@/lib/policies/name-to-check-notes";
@@ -247,6 +248,17 @@ export async function GET(request:NextRequest){
         [accountId,[...new Set(optional.map(row=>row.policy_id))],[...new Set(optional.map(row=>row.source_page as number))]]);
       for(const pg of pages.rows)rowPages.set(pg.policy_id+":"+pg.page_number,pg.text??"");
     }catch(error){console.warn("Pages unavailable for Benefits:",error instanceof Error?error.message:error);}
+    // "An early stage payment is taken off the major stage amount.": said on both benefits (lib/benefit-table/taken-off.ts).
+    const ties=new Map<string,{names:string[];said:TakenOff[]}>();
+    if(usableRows.length)try{
+      const pages=await query<{policy_id:string;text:string|null}>(
+        `SELECT pp.policy_id,pp.text FROM policy_pages pp
+           JOIN policies p ON p.id=pp.policy_id AND p.account_id=pp.account_id AND ${activePredicate("p")}
+          WHERE pp.account_id=$1 AND pp.policy_id=ANY($2::uuid[]) AND pp.text ~* $3 ORDER BY pp.policy_id,pp.page_number`,
+        [accountId,[...new Set(usableRows.map(row=>row.policy_id))],TAKEN_OFF_SQL]);
+      for(const id of new Set(pages.rows.map(pg=>pg.policy_id)))ties.set(id,{names:[...new Set(usableRows.filter(row=>row.policy_id===id).map(row=>row.benefit_name))],said:takenOffSentences(pages.rows.filter(pg=>pg.policy_id===id).map(pg=>({text:pg.text??""})))});
+    }catch(error){console.warn("Pages unavailable for Benefits:",error instanceof Error?error.message:error);}
+    const tiesOf=(row:Row,said:string[])=>{const t=ties.get(row.policy_id);return t?takenOffFor(row.benefit_name,t.names,t.said).filter(x=>!said.some(c=>c.toLowerCase().includes(x.replace(/[.]$/,"").toLowerCase()))):[];};
     // Whether no other stored row of the same page prints the same run of plan cells (planColumnFigure), alone or beside
     // another run (Critic R389 L1). Every row of the document counts, kept or not, so a hidden neighbour still blocks.
     const runIsUnique=(row:Row)=>{
@@ -340,7 +352,7 @@ export async function GET(request:NextRequest){
         // What the page adds after a name cut at its stored length: ")" or "…" (lib/policies/cut-name).
         nameSuffix:cutNameSuffix(row.benefit_name,row.quote),
         // A plan the household's documents settle: the "which plan is yours is not shown" note no longer applies.
-        conditions:conditionsWithPlan(stub.conditions,planFigure).concat(whose&&!whose.size?[NOT_TOLD_NOTE]:[]).concat([partPaidRow(row,stub.formulaValue)].flatMap(x=>x?[paidPartWords(x.part)]:[])),paidClaim:[partPaidRow(row,stub.formulaValue)].flatMap(x=>x?[paidPartWords(x.part)]:[])[0]??null,fallsNote:fallsRow(row,stub.formulaValue),replacedNote:replacedSumWords(replaced,{policyId:row.policy_id,benefit:row.benefit_name,value:stub.formulaKind==="fixed"?stub.formulaValue:null}),startsLater:waits(row,stub.conditions,stub.formulaValue),planColumns,planFigure,
+        conditions:conditionsWithPlan(stub.conditions,planFigure).concat(whose&&!whose.size?[NOT_TOLD_NOTE]:[]).concat([partPaidRow(row,stub.formulaValue)].flatMap(x=>x?[paidPartWords(x.part)]:[])).concat(tiesOf(row,stub.conditions)),paidClaim:[partPaidRow(row,stub.formulaValue)].flatMap(x=>x?[paidPartWords(x.part)]:[])[0]??null,fallsNote:fallsRow(row,stub.formulaValue),replacedNote:replacedSumWords(replaced,{policyId:row.policy_id,benefit:row.benefit_name,value:stub.formulaKind==="fixed"?stub.formulaValue:null}),startsLater:waits(row,stub.conditions,stub.formulaValue),planColumns,planFigure,
         requirements:stub.requirements,
         needsReview:row.needs_review,reviewedAt:row.reviewed_at,
         // Read from a heading above the row rather than from the row itself, and
