@@ -1447,14 +1447,25 @@ const STATUS_NOT_PAID = /^\W*(?:(?:payment|transaction|deduction|giro|collection
 /** "S$88 received on 1 March for the cancelled February deduction", "... after a returned GIRO", "... to replace the returned cheque": what
  * was cancelled or returned is an earlier payment. The words from there on say nothing of this one. */
 const EARLIER_ONE = /\b(?:received|collected|paid|deducted|debited)\b[^;\n]{0,80}?\b(?:after|following|for|to\s+replace|replacing|instead\s+of|in\s+place\s+of)\s+(?:the|your|an?|our)\s+(?:earlier\s+|previous\s+|last\s+)?(?:cancell?ed|returned|rejected|declined|refused|reversed|refunded|failed|dishonou?red|bounced)\s+(?=[\p{L}\d])/iu;
-const paidDespite = (s: string) => { const m = EARLIER_ONE.exec(s); return !m || /\b(?:not|n['\u2019]t|unable|un\w*)\b/i.test(s.slice(0, m.index + 8)) ? s : s.slice(0, m.index + m[0].search(/\b(?:after|following|for|to\s+replace|replacing|instead\s+of|in\s+place\s+of)\s+(?:the|your|an?|our)\s/i)); };
+const EARLIER_WORDS = /\b(?:after|following|for|to\s+replace|replacing|instead\s+of|in\s+place\s+of)\s+(?:the|your|an?|our)\s+(?:earlier\s+|previous\s+|last\s+)?(?:cancell?ed|returned|rejected|declined|refused|reversed|refunded|failed|dishonou?red|bounced)\s+(?:(?!(?:and|but|then|was|were|is|has|which|that)\b)[\p{L}\d'\u2019-]+\s*){1,6}/iu;
+const paidDespite = (s: string) => {
+  const m = EARLIER_ONE.exec(s);
+  // Still to be paid, or not paid: "must be received for the cancelled February deduction".
+  if (!m || NOT_YET.test(s.slice(0, m.index + 8)) || /\bun(?:able|paid|successful)\b/i.test(s.slice(0, m.index + 8))) return s;
+  // What follows is said of this payment again: "..., and later returned by the bank", "... but it was also returned".
+  const rest = s.slice(m.index).replace(EARLIER_WORDS, " ");
+  return new RegExp(String.raw`\b(?:and|but|then|it|also|later|again)\b[^.;]*\b${UNDONE}\b`, "i").test(rest) ? s : s.slice(0, m.index) + rest;
+};
+/** Money sent to the household: "Refund of S$88 paid on 1 March", "S$88 paid to you". */
+const SENT_TO_THEM = new RegExp(String.raw`^\W*(?:your\s+|a\s+)?(?:premium\s+)?refund\s+(?:of\s+)?[A-Z]{0,3}\s?[$\u00a3\u20ac]?\s?\d[\d,.]*|[A-Z]{0,3}\s?[$\u00a3\u20ac]?\s?\d[\d,.]*\s+(?:(?:was|has\s+been)\s+)?(?:re)?paid\s+(?:back\s+)?to\s+you\b`, "i");
+const sentToThem = (s: string, amount: number) => { const m = SENT_TO_THEM.exec(s); return !!m && moneyPrinted(m[0], amount); };
 /** Whether the paper says beside the amount that this payment failed or is still to come. A sentence that also says it was paid in the
  * end ("the overdue premium of S$88 was paid on 3 March") is a payment, and a sentence with a condition is about another one. */
 function notMade(lines: string[], i: number, amount: number): boolean {
   const said = lines[i]!.split(/(?<=[a-z\d)][.!?])\s+(?=\p{Lu})/u).filter((s) => moneyPrinted(s, amount)).map(paidDespite);
   const nowPaid = (s: string) => s.split(/[,;]|\b(?:and|but|after)\b/i).some((l) => NOW_PAID.test(l) && !NOT_YET.test(l));
   const owed = (s: string) => OWED.test(s.replace(OWED_ELSE, (m) => moneyPrinted(m, amount) ? m : " ")) && !PAID_OFF.test(s);
-  if (said.length && said.every((s) => (CHARGED_BACK.test(s) || givenBack(s, amount) || ((FAILED.test(s) || owed(s)) && !nowPaid(s))) && !/\b(?:if|when|unless|should|(?<!\d[ \t]*)may(?![ \t]*\d)|might|would)\b/i.test(s))) return true;
+  if (said.length && said.every((s) => (CHARGED_BACK.test(s) || sentToThem(s, amount) || givenBack(s, amount) || ((FAILED.test(s) || owed(s)) && !nowPaid(s))) && !/\b(?:if|when|unless|should|(?<!\d[ \t]*)may(?![ \t]*\d)|might|would)\b/i.test(s))) return true;
   for (const line of lines.slice(i + 1, i + 4)) {
     if (/\d[.,]\d{2}\b|[$\u00a3\u20ac]\s?\d/.test(line.replace(/\b\d{1,4}[./-]\d{1,2}[./-]\d{2,4}\b/g, " "))) return false;
     if (STATUS_NOT_PAID.test(line)) return true;
