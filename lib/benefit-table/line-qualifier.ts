@@ -47,9 +47,9 @@ function oneStatement(own: string): boolean {
     if (NOT_TIED.test(gap)) return false;
     if (open > gap.lastIndexOf(")")) continue;
     const plain = gap.replace(/\([^()]*\)?|^[^()]*\)/g, " ");
-    if (/[.:;](?:\s|$)|[|\u2013\u2014]/.test(plain)) return false;
-    const last = plain.split(",").pop()!, first = wordsOf(plain)[0];
-    if (!plain.includes(",") && !wordsOf(plain).some((w) => JOINS.includes(w))) return false;
+    if (/[.:](?:\s|$)|[|\u2013\u2014]/.test(plain)) return false;
+    const last = plain.split(/[,;]/).pop()!, first = wordsOf(plain)[0];
+    if (!/[,;]/.test(plain) && !wordsOf(plain).some((w) => JOINS.includes(w))) return false;
     if (wordsOf(last).some((w) => !TIES.has(w)) || (first && !TIES.has(first))) return false;
   }
   // Read after the figure's own unit ("S$500 per visit Not covered").
@@ -92,7 +92,7 @@ export function lineQualifier(line: string | null | undefined, benefit: string, 
   });
   // A second amount with its own words: "S$10,000 (S$5,000 for pre-existing conditions)", "S$5,000 total, S$500 per item".
   const figures = moneyIn(own), words = figures.reduceRight((t, f) => t.slice(0, f.index) + " " + t.slice(f.index + f.length), own);
-  const second = typeof what === "number" && /\p{L}{3,}/u.test(words) && figures.some((f) => Math.abs(f.value - amount) >= 0.005 && !said.some((t) => moneyIn(t).some((x) => x.value === f.value)));
+  const second = what !== "as_charged" && /\p{L}{3,}/u.test(words) && figures.some((f) => !(Math.abs(f.value - amount) < 0.005) && !said.some((t) => moneyIn(t).some((x) => x.value === f.value)));
   return left.length || second ? own : null;
 }
 

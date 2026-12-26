@@ -15,7 +15,7 @@ test("a limit, a condition or a second amount beside the amount is given as prin
   for (const [line, amount] of [["Monthly benefit: S$4,000 or 75% of salary, whichever is lower", 4000], ["Medical expenses overseas: S$500,000 (S$150,000 if aged 70 or over)", 500000],
     ["Pregnancy complications: S$10,000 per pregnancy, once only", 10000], ["Alternative accommodation: up to S$200 per day for 90 days", 200], ["Scaling: S$80 per visit, 2 visits a year", 80],
     ["Root canal: S$400 after a co-payment of S$50", 400], ["Vet fees: £3,000 a year with 20% co-insurance", 3000], ["Death benefit: US$12,000 less any benefit paid", 12000], ["Hospital cash: S$150 a day from the 4th day", 150],
-    ["Baggage: S$3,000, S$500 per item", 3000], ["Travel delay: S$100 for each full 6 hours, up to S$1,000", 100], ["Baggage: RM 5,000 total, RM 500 per item", 5000], ["Final expenses\tS$300 if your pet is over 1 year old", 300]] as const)
+    ["Baggage: S$3,000, S$500 per item", 3000], ["Overall limit: S$90,000 per policy year; lifetime S$300,000", 90000], ["Outpatient: S$1,000 per year; S$30 per visit", 1000], ["Vet fees: £5,000, excess £100 each claim", 5000], ["Travel delay: S$100 for each full 6 hours, up to S$1,000", 100], ["Baggage: RM 5,000 total, RM 500 per item", 5000], ["Final expenses\tS$300 if your pet is over 1 year old", 300]] as const)
     assert.equal(beside(line, amount), line.split(/[:\t]\s*/).slice(1).join(": "), line);
 });
 test("a plain amount, its own unit and what the row already says add nothing", () => {
@@ -64,6 +64,7 @@ test("As charged and a share of the bill keep their words too", () => {
   assert.equal(lineQualifier("Room and board: As charged, up to 120 days", "Room and board", "as_charged", []), "As charged, up to 120 days");
   assert.equal(lineQualifier("Room and board: As charged", "Room and board", "as_charged", []), null);
   assert.equal(lineQualifier("Medicine: 80% of the bill, up to S$500 a year", "Medicine", { percent: 80 }, []), "80% of the bill, up to S$500 a year");
+  assert.equal(lineQualifier("Medicine: 80% of the bill, S$500 a year", "Medicine", { percent: 80 }, []), "80% of the bill, S$500 a year");
   assert.equal(lineQualifier("Surgery: 90% of the bill", "Surgery", { percent: 90 }, []), null);
   assert.equal(lineQualifier("Surgery: Adult 90% Child 50%", "Surgery", { percent: 90 }, []), null);
 });
