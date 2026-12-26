@@ -102,6 +102,7 @@ async function main() {
     const school = (l: string) => premiumPayer(`Quill School Accident Plan\nInsured student: Toby Penrose\nMedical costs after an accident: up to S$4,000\n${l}`);
     assert.match(school("This plan is paid for by the school.") ?? "", /school/);
     for (const l of ["This plan is paid for by the school for the first year.", "This plan is not paid for by the school.", "This plan is paid for by parents.", "This plan is paid for by the school, which bills parents.", "This plan is paid for by the school. The cost is added to your term fees.", "The premium is paid by the school.\nIt is part of your school fees."]) assert.equal(school(l), null, l);
+    for (const l of ["This plan is paid for by the school.\nIt pays within 30 days of your hospital bill.", "This plan is paid for by the school.\nHospital costs covered by the benefit include ward bills."]) assert.match(school(l) ?? "", /school/, l);
     console.log("application premium: 5 passed");
   } finally {
     for (const tbl of ["premium_records", "policy_detected_people", "policy_name_dismissals", "policy_pages", "policy_members", "policies", "family_members"]) await query(`DELETE FROM ${tbl} WHERE account_id=$1`, [acct]).catch(() => undefined);

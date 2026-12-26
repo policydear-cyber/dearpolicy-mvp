@@ -21,14 +21,16 @@ async function main() {
   });
   await test("nothing is said of a condition, another period, an earlier day, or two days", () => {
     for (const s of ["Your cover continues from 1 January 2027 to 31 December 2027 if we receive the premium.", "Your cover continues from 1 June 2027 to 31 May 2028.", "Your cover continues until 30 November 2026.", "Your cover may be renewed until 31 December 2027.",
-      `${SAID}\nThis is subject to payment of the premium.`, `${SAID}\nYour policy has been renewed until 30 June 2028.`, "Your cover does not continue from 1 January 2027 to 31 December 2027."]) assert.equal(of(s), null, s);
+      `${SAID}\nThis is subject to payment of the premium.`, `${SAID}\nYour policy has been renewed until 30 June 2028.`, "Your cover does not continue from 1 January 2027 to 31 December 2027.",
+      `Once we receive your premium, your documents follow.\n${SAID}`, `${SAID}\nPlease pay the premium of S$1,200.00 by 15 January 2027.`, `${SAID}\nThe renewal papers follow.\nTo keep this cover, you must pay your premium.`, `Renewal offer\n${SAID}`]) assert.equal(of(s), null, s);
   });
   const born = dayOf("2026-12-02")!, today = dayOf("2026-12-26")!, FREE = "A newborn is covered free for the first 30 days after birth.", ADD = "You can add your baby within 60 days of birth without health questions.";
   await test("the plan's sentences about a newborn, while their days run", () => {
     assert.deepEqual(babyLinesOf([`Notes\n${FREE}\n${ADD}`], born, today), [FREE, ADD]);
     assert.deepEqual(babyLinesOf([`Notes\n${FREE}\n${ADD}`], born, born + 45), [ADD]);
     assert.deepEqual(babyLinesOf([`Notes\n${FREE}\n${ADD}`], born, born + 61), []);
-    for (const s of ["A newborn is not covered for the first 30 days after birth.", "A newborn is covered for the first 30 days after birth if you tell us.", `${FREE} This does not include care in intensive care.`, "Children are covered for the first 30 days after birth.", "Your baby is covered for 30 days of hospital stay."]) assert.deepEqual(babyLinesOf([s], born, today), [], s);
+    assert.deepEqual(babyLinesOf([`${FREE}\nYou must add your baby within 60 days of birth.`], born, today).length, 2);
+    for (const s of ["A newborn is not covered for the first 30 days after birth.", "A newborn is covered for the first 30 days after birth if you tell us.", `${FREE} This does not include care in intensive care.`, "Children are covered for the first 30 days after birth.", "Your baby is covered for 30 days of hospital stay.", `${FREE}\nPremature babies are not covered.`, `Optional newborn rider\n${FREE}`, `${FREE}\nCongenital conditions are excluded.`]) assert.deepEqual(babyLinesOf([s], born, today), [], s);
   });
   await test("a letter names this baby, never a word or another person", () => {
     const ask = "To add Milo to your plan, please send us the birth certificate by 31 January 2027.";
@@ -36,6 +38,8 @@ async function main() {
     assert.equal(namesBaby("You may send us the form by 31 January 2027.", "May Holt", ["Anders Holt"]), false);
     assert.equal(namesBaby("Please send us the form for Mr Holt by 31 January 2027.", "Milo Holt", ["Anders Holt"]), false);
     assert.equal(namesBaby(ask, "Milo Holt", ["Milo Holt Senior"]), false);
+    for (const [s, who] of [["Please send us the form by 31 May 2027.", "May Holt"], ["Please reply before the Grace Period ends on 3 June 2027.", "Grace Holt"], ["Please send us the claim form by 2 June 2027.", "June Holt"]]) assert.equal(namesBaby(s, who, ["Anders Holt"]), false, s);
+    assert.equal(namesBaby("To add May to your plan, please send us the form by 31 May 2027.", "May Holt", ["Anders Holt"]), true);
     assert.equal(letterAskLine("Alder Care", `${FREE} ${ADD}`, null, undefined, true), `Alder Care prints: “${FREE} ${ADD}”`);
   });
 

@@ -1,5 +1,6 @@
 import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
+import { PRINTED_DATE } from "@/lib/documents/letter-date";
 import { nameWords } from "@/lib/family/name-words";
 import { sentencesOf } from "@/lib/policies/age-limit-rules";
 import { letterAsksFor } from "@/lib/policies/letter-asks";
@@ -23,6 +24,10 @@ const SHAPES = [
   new RegExp(String.raw`^you\s+(?:can|may|must|should|need\s+to)\s+(?:add|enrol|include|register)\s+${BABY}\s+[^.;:\d]{0,60}?(?:within|in|during)\s+${DAYS}(?:,?\s+(?:without|with\s+no)\s+[^.;:\d]{3,80})?[.!]?$`, "i"),
 ];
 const A_BABY = /\b(?:bab(?:y|ies)|new\s?-?born\w*)\b/i, NOT_PLAIN = /\b(?:if|unless|provided|except\w*|example|sample|specimen|not|only|optional|riders?|subject\s+to)\b/i;
+/** Or a sentence near it takes some babies or some care away: "Congenital conditions are not covered." */
+const TAKES_AWAY = /\b(?:bab(?:y|ies)|new\s?-?born\w*|birth|congenital|premature)\b[^.]*\b(?:not|excluded|excludes?|unless|only|must|except\w*)\b|\b(?:not|excluded|excludes?|only|must)\b[^.]*\b(?:bab(?:y|ies)|new\s?-?born\w*|congenital|premature)\b/i;
+/** Under one of these the sentence is another plan's, or an option this household may not have. */
+const OPTION_HEAD = /\b(?:optional|riders?|add-?ons?|examples?|sample|specimen|if\s+(?:chosen|selected|bought)|not\s+(?:selected|taken|included))\b/i;
 /** The next sentence bounds this one: neither is quoted without the other. */
 const BOUNDS_IT = /^(?:this|it|however|but|unless|except\w*|provided|only|if|cover\s+(?:is|does)|we\s+(?:do|will)\s+not)\b/i;
 
@@ -32,6 +37,8 @@ export function babyLinesOf(pages: readonly string[], born: number, today: numbe
   for (const page of pages) { const all = sentencesOf(page); for (const [i, s] of all.entries()) {
     const m = s.length <= 220 && A_BABY.test(s) && !NOT_PLAIN.test(s) ? SHAPES.map((re) => re.exec(s)).find(Boolean) : null;
     if (!m || BOUNDS_IT.test(all[i + 1] ?? "")) continue;
+    const head = all.slice(0, i).reverse().find((l) => l.split(/\s+/).length <= 8 && !/[.!?:]$/.test(l) && !/\d/.test(l)) ?? "";
+    if (OPTION_HEAD.test(head) || all.some((o) => o !== s && TAKES_AWAY.test(o) && !SHAPES.some((re) => re.test(o)))) continue;
     const n = Number(m[1]), last = /^m/i.test(m[2]) ? (() => { const d = new Date(born * 86_400_000); d.setUTCMonth(d.getUTCMonth() + n); return Math.floor(d.getTime() / 86_400_000); })() : born + n;
     if (n && today >= born && today <= last) out.set(s.toLowerCase(), s);
   } }
@@ -43,7 +50,9 @@ export function namesBaby(sentence: string, baby: string, others: readonly strin
   const first = nameWords(baby.split(/\s+/)[0] ?? "")[0];
   if (!first || first.length < 2 || others.some((o) => nameWords(o).includes(first))) return false;
   // As a name, with its capital: a child called May is not "you may".
-  return sentence.split(/[^\p{L}\p{M}'’-]+/u).some((w) => /^\p{Lu}/u.test(w) && nameWords(w.replace(/['’]s$/u, "")).includes(first));
+  // Nor a child called May the month in "by 31 May 2027", Grace the "grace period", or Will the first word of a question.
+  const words = sentence.replace(new RegExp(PRINTED_DATE, "gi"), " ").replace(/\b(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{4}\b/g, " ").replace(/\bgrace\s+period\b/gi, " ").replace(/^\s*(?:may|will|grace|mark|hope)\b/i, " ");
+  return words.split(/[^\p{L}\p{M}'’-]+/u).some((w) => /^\p{Lu}/u.test(w) && nameWords(w.replace(/['’]s$/u, "")).includes(first));
 }
 
 const PARENT = /^(?:self|spouse|husband|wife|partner)$/i, OWN_CHILD = /^(?:child|son|daughter)$/i;

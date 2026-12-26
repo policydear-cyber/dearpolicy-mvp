@@ -416,7 +416,7 @@ const PASSED_ON = /\b(?:reimburs\w*|refund\w*|recharg\w*|recover\w*|recoup\w*|du
  * of hospital fees is covered" and "Lost school fees: up to £500 a term" are benefits (Critic, TE2 #1131). */
 const PASSED_ON_FEES = /\b(?:fees?|tuition|charge[sd]?)\b/i;
 /** "The cost is added to your term fees." right after "paid for by the school" (Critic). */
-const ADDED_TO_FEES = /\b(?:costs?|it|this|premiums?|which)\b[^.;\n]{0,30}\b(?:added\s+to|part\s+of|within|covered\s+by|through)\s+[^.;\n]{0,30}\b(?:fees?|tuition|bills?|dues|invoices?)\b/i;
+const ADDED_TO_FEES = /\b(?:(?:the|its|this|their)\s+(?:cost|charge)|it|this|premiums?|which)\s+(?:(?:is|are|will\s+be|has\s+been)\s+)?(?:then\s+|already\s+)?(?:added\s+to|(?:a\s+)?part\s+of|included\s+(?:in|within)|within|covered\s+by|(?:collected|paid|billed|charged)\s+(?:through|with|in|to))\s+(?:(?:your|the|each|every|their|our|all)\s+)?(?:[\p{L}'\u2019-]+\s+){0,2}?(?:(?:school|term|tuition|course|annual|membership|club|student|programme|program)\s+(?:fees?|bills?|dues|invoices?|account)|fees|tuition|dues)\b/iu;
 const PREMIUM_WORDS = /\b(?:premiums?|contributions?)\b/i;
 /** A sentence about paying for the cover itself, not a benefit: "this cover", "this policy", "the cover's cost" ("The school
  * charges each family for this cover"). "The policy covers hospital fees" is a benefit and is not one. */

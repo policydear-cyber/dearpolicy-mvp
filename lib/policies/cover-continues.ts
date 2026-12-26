@@ -21,8 +21,14 @@ const SHAPES = [new RegExp(String.raw`^${COVER}\s+${GOES_ON}${FROM}?${TO}[.!]?$`
 /** What bounds or takes back the sentence before it. */
 const BOUNDS_IT = /^(?:this|it|that|however|but|unless|except\w*|provided|only\s+if|if|subject\s+to|as\s+long\s+as)\b/i, CONDITION = /\b(?:if|unless|subject\s+to|provided|once|until\s+(?:we|you)|only|except\w*|depends?|as\s+long\s+as|not)\b/i;
 
+/** The letter still waits for the money, or for an answer, whatever else it says: the cover goes on only once it comes. */
+const STILL_WAITS = /\b(?:please|you\s+(?:must|need\s+to|should|have\s+to)|to\s+(?:renew|keep|continue|confirm|accept))\b[^.!?]{0,80}\b(?:pay(?:ment)?|premium|remit|accept|confirm|sign|return)\b|\b(?:once|when|if|unless|until|provided|subject\s+to|after)\b[^.!?]{0,60}\b(?:pay(?:ment)?|paid|premium|receiv\w+|accept\w*|confirm\w*|approv\w*)\b|\b(?:premium|payment|amount)\s+(?:is\s+)?(?:due|payable|outstanding)\b/i;
+const NOT_MINE = /\b(?:example|sample|specimen|proposal|quotation|offer(?:ed)?)\b/i;
+
 /** The one sentence saying the cover runs on past `endsOn`, and its new last day; null when there is none, or two days. Pure. */
 export function coverContinuesOf(pages: readonly { text: string }[], endsOn: number): { sentence: string; until: number } | null {
+  const every = pages.flatMap((p) => sentencesOf(p.text));
+  if (every.some((s) => STILL_WAITS.test(s) || (s.length <= 60 && NOT_MINE.test(s)))) return null;
   const said = pages.flatMap((p) => { const all = sentencesOf(p.text); return all.flatMap((s, i) => {
     const m = s.length <= 220 ? SHAPES.map((re) => re.exec(s)).find(Boolean) : null;
     if (!m) return [];

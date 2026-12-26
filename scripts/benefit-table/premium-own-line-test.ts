@@ -16,5 +16,6 @@ eq(read("Premium: £14.20 a month"), [14.2, "monthly"], "a month");
 eq(read("Premium: £14.20 per year"), [14.2, "yearly"], "per year");
 eq(read("Annual premium: £170.40"), [170.4, null], "a label alone");
 eq(read("Premium: £14.20"), [14.2, null], "nothing said");
+eq(read("Annual premium: £14.20 a month"), [14.2, null], "the label says another period");
 eq(read("Premium: £14.20", "Your claim is paid within a month"), [14.2, null], "another line's month");
 console.log(`premium own line: ${passed} passed, 0 failed`);
