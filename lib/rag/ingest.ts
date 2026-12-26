@@ -775,21 +775,24 @@ async function settleSameSchedule(args: { accountId: string; policyId: string },
   const mine = pages.map((p) => p.text).join("\n");
   const myNative = pages.every((p) => (p.extractionMethod ?? "native") === "native");
   const { differentPeople, insuredOf, insuredPeopleSql, namedOnlyIn } = await import("@/lib/policies/insured-names");
-  const others = (await query<{ id: string; original_filename: string | null; policy_number: string | null; effective_date: string | null; renewal_or_expiry_date: string | null; native: boolean; text: string; people: unknown; document_role: string | null }>(
-    `SELECT p.id::text,p.document_role,${insuredPeopleSql("p")} AS people,p.original_filename,p.policy_number,p.effective_date::text,p.renewal_or_expiry_date::text,
+  // The benefits a schedule gives an amount for, by their printed names, and what the plan is called.
+  type Stated = { product: string | null; benefits: { name: string; value: number }[] | null };
+  const stated = `p.product_name AS product,(SELECT jsonb_agg(jsonb_build_object('name',b.benefit_name,'value',b.formula_value)) FROM policy_benefits b WHERE b.policy_id=p.id AND b.account_id=p.account_id AND b.formula_kind<>'none' AND b.formula_value IS NOT NULL) AS benefits`;
+  const others = (await query<{ id: string; original_filename: string | null; policy_number: string | null; effective_date: string | null; renewal_or_expiry_date: string | null; native: boolean; text: string; people: unknown; document_role: string | null } & Stated>(
+    `SELECT p.id::text,p.document_role,${stated},${insuredPeopleSql("p")} AS people,p.original_filename,p.policy_number,p.effective_date::text,p.renewal_or_expiry_date::text,
             bool_and(coalesce(to_jsonb(pp)->>'extraction_method','native')='native') AS native,string_agg(pp.text,E'\n' ORDER BY pp.page_number) AS text
        FROM policies p JOIN policy_pages pp ON pp.policy_id=p.id AND pp.account_id=p.account_id
       WHERE p.account_id=$1 AND p.id<>$2 AND ${activePredicate("p")} AND p.superseded_at IS NULL AND p.processing_status='ready' AND p.document_role=ANY($3::text[])
-      GROUP BY p.id,p.account_id,p.document_role,p.extracted_json,p.original_filename,p.policy_number,p.effective_date,p.renewal_or_expiry_date`, [args.accountId, args.policyId, SCHEDULE_ROLES])).rows;
-  const me = (await query<{ f: string | null; people: unknown }>(`SELECT p.original_filename f,${insuredPeopleSql("p")} AS people FROM policies p WHERE p.id=$1 AND p.account_id=$2 AND ${activePredicate("p")}`, [args.policyId, args.accountId])).rows[0];
+      GROUP BY p.id,p.account_id,p.document_role,p.product_name,p.extracted_json,p.original_filename,p.policy_number,p.effective_date,p.renewal_or_expiry_date`, [args.accountId, args.policyId, SCHEDULE_ROLES])).rows;
+  const me = (await query<{ f: string | null; people: unknown } & Stated>(`SELECT p.original_filename f,${stated},${insuredPeopleSql("p")} AS people FROM policies p WHERE p.id=$1 AND p.account_id=$2 AND ${activePredicate("p")}`, [args.policyId, args.accountId])).rows[0];
   const myFile = me?.f ?? "this upload", myPeople = insuredOf(me?.people);
   const myDates = new Set(printedDates(mine));
   // A plan changed in the middle of its year: the new schedule says that it replaces this one (lib/policies/replaces-earlier.ts).
-  const { takesThePlaceOf } = await import("@/lib/policies/replaces-earlier"), { REPLACED_FROM_KEY } = await import("@/lib/policies/earlier-schedules");
-  const myPaper = { id: args.policyId, text: mine, start: extraction.startDate ?? null, end: extraction.renewalOrExpiryDate || null, endorsement: extraction.documentRole === "endorsement", people: myPeople, number: extraction.policyNumber ?? null };
-  const papers = [myPaper, ...others.map((o) => ({ id: o.id, text: o.text, start: o.effective_date, end: o.renewal_or_expiry_date, endorsement: o.document_role === "endorsement", people: insuredOf(o.people), number: o.policy_number }))];
-  /** The one schedule that `newer` says it replaces. Two that fit (a plan's and its rider's) can't be told apart: none. */
-  const replacedBy = (newer: (typeof papers)[number]) => { const fit = papers.filter((o) => o !== newer && takesThePlaceOf(newer, o) && !differentPeople(newer.people, o.people) && !namedOnlyIn(o.people, newer.people).length
+  const { takesThePlaceOf } = await import("@/lib/policies/replaces-earlier"), { REPLACED_BY_KEY, REPLACED_FROM_KEY } = await import("@/lib/policies/earlier-schedules");
+  const myPaper = { id: args.policyId, text: mine, start: extraction.startDate ?? null, end: extraction.renewalOrExpiryDate || null, endorsement: extraction.documentRole === "endorsement", product: me?.product ?? null, benefits: me?.benefits ?? [], people: myPeople, number: extraction.policyNumber ?? null };
+  const papers = [myPaper, ...others.map((o) => ({ id: o.id, text: o.text, start: o.effective_date, end: o.renewal_or_expiry_date, endorsement: o.document_role === "endorsement", product: o.product, benefits: o.benefits ?? [], people: insuredOf(o.people), number: o.policy_number }))];
+  /** The one schedule that `newer` says it replaces. Two that fit can't be told apart: none. Both must name who they insure. */
+  const replacedBy = (newer: (typeof papers)[number]) => { const fit = papers.filter((o) => o !== newer && takesThePlaceOf(newer, o) && o.people.length && newer.people.length && !namedOnlyIn(o.people, newer.people).length
     && ((newer.number && printsPolicyNumber(o.text, newer.number)) || (o.number && printsPolicyNumber(newer.text, o.number)))); return fit.length === 1 ? fit[0].id : null; };
   for (const other of others) {
     const theirPeople = insuredOf(other.people);
@@ -848,6 +851,8 @@ async function settleSameSchedule(args: { accountId: string; policyId: string },
       if (olderEnd >= singaporeToday() && !(start && start >= olderEnd) && (older === args.policyId ? namedOnlyIn(myPeople, theirPeople) : namedOnlyIn(theirPeople, myPeople)).length) continue;
       note = `An earlier schedule of the same policy (ending ${new Date(olderEnd + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })}), replaced by the newer schedule “${newerFile}”; kept for reference.`;
     } else continue;
+    // The mark goes first: a schedule is never set aside in the middle of its period without it (bringBackReplaced).
+    if (changed) await query(`UPDATE policies SET extracted_json=coalesce(extracted_json,'{}'::jsonb)||jsonb_build_object('${REPLACED_FROM_KEY}',$3::text,'${REPLACED_BY_KEY}',$4::text) WHERE id=$1 AND account_id=$2`, [older, args.accountId, mineReplaces ? extraction.startDate : other.effective_date, newer]);
     const { supersedePolicyDocument } = await import("@/lib/policies/quarantine/store");
     await supersedePolicyDocument({ accountId: args.accountId, oldPolicyId: older, newPolicyId: newer });
     await query(`UPDATE policies SET processing_message=concat_ws(' ', nullif(processing_message,''), $3::text),
@@ -855,7 +860,6 @@ async function settleSameSchedule(args: { accountId: string; policyId: string },
       WHERE id=$1 AND account_id=$2`, [older, args.accountId, note]);
     await query(`UPDATE policies SET extracted_json=jsonb_set(coalesce(extracted_json,'{}'::jsonb),'{documentNotes}',coalesce(extracted_json->'documentNotes','[]'::jsonb)||to_jsonb($3::text)),updated_at=now()
       WHERE id=$1 AND account_id=$2 AND NOT coalesce(extracted_json->'documentNotes','[]'::jsonb) @> to_jsonb($3::text)`, [newer, args.accountId, `“${olderFile}” is ${samePeriod && !changed ? "a copy of this schedule" : "an earlier schedule of this policy"}.`]);
-    if (changed) await query(`UPDATE policies SET extracted_json=jsonb_set(coalesce(extracted_json,'{}'::jsonb),'{${REPLACED_FROM_KEY}}',to_jsonb($3::text)) WHERE id=$1 AND account_id=$2`, [older, args.accountId, mineReplaces ? extraction.startDate : other.effective_date]);
     // A copy states the same amounts: nothing conflicts, and its rows stay marked as the kept schedule's duplicates.
     if (!samePeriod || changed) await clearSetAsideConflicts(args.accountId, newer);
     if (older === args.policyId) return;

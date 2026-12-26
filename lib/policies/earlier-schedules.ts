@@ -11,6 +11,8 @@ import { activePredicate } from "@/lib/lifecycle/scopes";
 
 /** On a schedule replaced in the middle of its period: the day the new one starts (lib/policies/replaces-earlier.ts). */
 export const REPLACED_FROM_KEY = "replacedFrom";
+/** … and the new schedule's id: with that one deleted, this one is in force again (bringBackReplaced). */
+export const REPLACED_BY_KEY = "replacedBy";
 const ROLES = "('personal_schedule','certificate','endorsement')";
 const NUMBER = (a: string) => `upper(regexp_replace(${a}.policy_number,'[^A-Za-z0-9]','','g'))`;
 

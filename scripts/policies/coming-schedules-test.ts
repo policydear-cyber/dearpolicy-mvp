@@ -25,7 +25,7 @@ async function main() {
   }
   for (const k of Object.keys(process.env)) if (/API_KEY|ANTHROPIC|OPENAI/i.test(k)) delete process.env[k];
   globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
-  const ids = Array.from({ length: 27 }, () => randomUUID());
+  const ids = Array.from({ length: 40 }, () => randomUUID());
   Object.assign(process.env, { DEV_AUTH_ENABLED: "1", DEARPOLICY_BENEFIT_TABLE: "1", DEARPOLICY_ALPHA_ACCOUNTS: ids.join(",") });
   const { query } = await import("@/lib/db/client");
   const { settleStoredSchedule } = await import("@/lib/rag/ingest");
@@ -42,12 +42,14 @@ async function main() {
     await query("INSERT INTO household_members(household_id,user_id,role) VALUES($1,$2,'owner')", [id, user]);
     const member = (await query<{ id: string }>("INSERT INTO family_members(account_id,display_name,relationship) VALUES($1,'Amara Lim','self') RETURNING id", [id])).rows[0].id;
     /** A schedule read just now, settled as intake settles it. */
-    const upload = async (number: string, sum: number, from: string | null, to: string, product = "Tern Yearly Term", says = "", role = "personal_schedule") => {
-      const pid = randomUUID(), death = `Death benefit: S$${sum.toLocaleString("en-US")}`;
+    const upload = async (number: string, sum: number, from: string | null, to: string, product = "Tern Yearly Term", says = "", role = "personal_schedule", benefit = "Death benefit", named: string | null = "Amara Lim") => {
+      const pid = randomUUID(), death = `${benefit}: S$${sum.toLocaleString("en-US")}`;
       await query(`INSERT INTO policies(id,account_id,family_member_id,product_name,insurer,policy_number,policy_type,original_filename,storage_key,processing_status,quarantine_status,personal_coverage_confirmed,document_role,document_authority,effective_date,renewal_or_expiry_date,extracted_json)
         VALUES($1,$2,$3,$4,'Example Mutual',$5,'Term Life',$6,$6,'ready','scan_clean',true,$9,95,$7,$8,'{}'::jsonb)`, [pid, id, member, product, number, `${pid}.pdf`, from, to, role]);
+      if (named) await query("UPDATE policies SET extracted_json=jsonb_set(extracted_json,'{insuredPeople}',$2::jsonb) WHERE id=$1", [pid, JSON.stringify([{ name: named }])]);
       await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source) VALUES($1,$2,$3,'upload')", [pid, member, id]);
       await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)", [id, pid, `Policy Schedule\n${product}\nPolicy no. ${number}\nInsured: Amara Lim\n${from ? `Start date: ${from}\n` : ""}End date: ${to}\n${death}${says ? `\n${says}` : ""}`]);
+      await query("INSERT INTO policy_benefits(account_id,policy_id,benefit_name,formula_kind,formula_value,currency,source_page,quote) VALUES($1,$2,$3,'fixed',$4,'SGD',1,$5)", [id, pid, benefit, sum, death]);
       await query("INSERT INTO benefit_readings(policy_id,account_id,reading,model,prompt_version,read_at) VALUES($1,$2,$3::jsonb,'test',$4,now())", [pid, id, JSON.stringify({ pages: [], document: {
         document: { kind: "personal_proof", product, insurer: "Example Mutual", namedPeople: ["Amara Lim"], plan: null, periodFrom: from, periodTo: to },
         covers: [{ person: "Amara Lim", product, cover: "Death", plan: null, riderOf: null, policyNumber: number, sumInsured: sum, asOf: null, premium: null, premiumFrequency: null, startDate: from, endDate: to, page: 1, quote: death }],
@@ -234,6 +236,47 @@ async function main() {
     assert.deepEqual((await h.lists()).policies.sort(), all.sort(), "two it could mean");
     const e = await household(ids[25]), both = [await e.upload("TY-220600", 120000, FROM, END, "Tern Yearly Term", "", "endorsement"), await e.upload("TY-220600", 200000, CHANGED, END, "Tern Yearly Term", "This schedule replaces all previous schedules.")];
     assert.deepEqual((await e.lists()).policies.sort(), both.sort(), "an endorsement is not the schedule meant");
+  });
+  const ALL = "This schedule replaces all previous schedules.";
+  await test("control: a rider's or top-up's own schedule with the same words leaves the plan's schedule in force (Critic on #1590)", async () => {
+    // Its own earlier schedule isn't on file, so the plan's is the only one it could seem to mean.
+    for (const [i, [product, sum, words, benefit]] of ([["Tern Accident Rider", 50000, ALL, "Accidental death benefit"], ["Tern Top-up", 30000, ALL, "Death benefit"], ["Tern Care Rider", 50000, said(FROM), "Critical illness benefit"], ["Tern Yearly Term", 30000, ALL, "Death benefit"]] as const).entries()) {
+      const h = await household(ids[27 + i]), n = `TY-24080${i}`, plan = await h.upload(n, 120000, FROM, END), rider = await h.upload(n, sum, CHANGED, END, product, words, "personal_schedule", benefit);
+      assert.deepEqual((await h.lists()).policies.sort(), [plan, rider].sort(), `${product}: ${words}`);
+    }
+    // The plan's change first, then the rider's own schedule: it is not taken as well.
+    const h = await household(ids[31]), a = await h.upload("TY-250900", 120000, FROM, END), b = await h.upload("TY-250900", 200000, CHANGED, END, "Tern Yearly Term Plus", ALL), rider = await h.upload("TY-250900", 30000, FROM, END, "Tern Accident Rider", "", "personal_schedule", "Accidental death benefit");
+    const l = await h.lists(); assert.deepEqual([l.policies.sort(), l.earlier], [[b, rider].sort(), [a]]);
+  });
+  await test("control: whose schedule it is must be known on both", async () => {
+    for (const [i, [first, second]] of ([[null, "Omar Lim"], ["Amara Lim", null], ["Amara Lim", "Omar Lim"]] as const).entries()) {
+      const h = await household(ids[32 + i]), n = `TY-26010${i}`, a = await h.upload(n, 120000, FROM, END, "Tern Yearly Term", "", "personal_schedule", "Death benefit", first), b = await h.upload(n, 200000, CHANGED, END, "Tern Yearly Term", ALL, "personal_schedule", "Death benefit", second);
+      assert.deepEqual((await h.lists()).policies.sort(), [a, b].sort(), `${first} then ${second}`);
+    }
+  });
+  await test("the same plan: every benefit the earlier schedule gives an amount for", async () => {
+    const { takesThePlaceOf } = await import("@/lib/policies/replaces-earlier");
+    const paper = (names: string[], start: string, says = "", value = 1000) => ({ id: start, text: `Policy Schedule\nStart date: ${start}\n${says}`, start, end: "2027-01-31", endorsement: false, product: "Tern Care", benefits: names.map((name) => ({ name, value })) });
+    const names = ["Death benefit", "Critical illness benefit", "Daily hospital cash"], plan = paper(names, "2026-02-01"), one = "This schedule replaces the one dated 1 February 2026.";
+    const takes = (n: string[], says: string, value = 1000, older = plan) => takesThePlaceOf(paper(n, "2026-08-01", says, value), older);
+    assert.deepEqual([takes(names, ALL), takes([...names, "Dental benefit"], ALL), takes(names, one, 500), takes(names, ALL, 500), takes(names.slice(1), one), takes(names, one, 1000, { ...plan, benefits: [] })], [true, true, true, false, false, false]);
+  });
+  for (const [i, scope] of [[35, ""], [36, "?scope=policy"]] as const) await test(`deleting the new schedule brings the one it replaced back (${scope || "one document"})`, async () => {
+    const h = await household(ids[i]), n = `TY-27020${i}`, a = await h.upload(n, 120000, FROM, END), b = await h.upload(n, 200000, CHANGED, END, "Tern Yearly Term", ALL);
+    assert.deepEqual(await h.lists(), { policies: [b], earlier: [a], coming: [] });
+    const { DELETE } = await import("@/app/api/policies/[id]/route");
+    const res = await DELETE(new NextRequest(`http://localhost/api/policies/${b}${scope}`, { method: "DELETE" }), { params: Promise.resolve({ id: b }) });
+    assert.equal(res.status, 200, await res.clone().text());
+    assert.deepEqual(await h.lists(), { policies: [a], earlier: [], coming: [] }); assert.equal((await h.death())?.amount, 120000);
+    const left = (await query<{ m: string | null; j: string }>("SELECT processing_message m,extracted_json::text j FROM policies WHERE id=$1", [a])).rows[0];
+    assert.ok(!/replaced/i.test(`${left.m ?? ""}${left.j}`), left.j);
+  });
+  await test("changed twice: deleting the middle one changes nothing, deleting the last brings only the middle one back", async () => {
+    const { DELETE } = await import("@/app/api/policies/[id]/route");
+    const three = async (k: number) => { const h = await household(ids[k]), n = `TY-28030${k}`; return { h, all: [await h.upload(n, 120000, FROM, END), await h.upload(n, 200000, day(-60), END, "Tern Yearly Term", ALL), await h.upload(n, 250000, CHANGED, END, "Tern Yearly Term", ALL)] }; };
+    const drop = async (id: string) => assert.equal((await DELETE(new NextRequest(`http://localhost/api/policies/${id}`, { method: "DELETE" }), { params: Promise.resolve({ id }) })).status, 200);
+    const x = await three(37); await x.h.lists(); await drop(x.all[2]); assert.deepEqual((await x.h.lists()).policies, [x.all[1]]); assert.equal((await x.h.death())?.amount, 200000);
+    const y = await three(38); await y.h.lists(); await drop(y.all[1]); assert.deepEqual((await y.h.lists()).policies, [y.all[2]]); assert.equal((await y.h.death())?.amount, 250000);
   });
   await test("two on file since before this rule are settled by the daily run", async () => {
     const { settleEndedEverywhere } = await import("@/lib/policies/coming-schedules");
