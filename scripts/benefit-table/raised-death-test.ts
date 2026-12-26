@@ -75,9 +75,14 @@ async function main() {
     assert.equal(h.tile("Total Permanent Disability").status, "covered");
   });
   await test("Schedule: the old sum says what it was changed to; the new sum and the other benefits say nothing", async () => {
-    const h = await household(ids[5], [[P, N + "C", base, -900, 2000], [P, N + "C", raised("Death benefit is increased from S$100,000 to S$150,000 from 1 March 2026"), -50, 2000]]);
+    const h = await household(ids[5], [[P, N + "C", [...base, ["Additional death benefit on public transport", 100000], ["Child death benefit", 100000], ["Death benefit for spouse", 100000]], -900, 2000], [P, N + "C", raised("Death benefit is increased from S$100,000 to S$150,000 from 1 March 2026"), -50, 2000]]);
     assert.deepEqual(h.listed.filter((b) => b[2]), [["Death benefit", 100000, "This is the old sum. A later endorsement changed it to S$150,000 from 1 March 2026."]]);
-    assert.equal(h.listed.length, 4);
+    assert.equal(h.listed.length, 7);
+    // A joint schedule of which one person's sum was changed: with nobody chosen, the sum the other still has is not called old.
+    const { replacedSums } = await import("@/lib/policies/replaced-sum");
+    const cover = (sumInsured: number, documentId: string, more = {}) => ({ cover: "Death", sumInsured, currency: "SGD", source: { documentId }, ...more }), was = { earlierSchedules: [{ documentId: "old", sumInsured: 100000, amended: true }] };
+    const people = (other: number) => [{ id: "a", covers: [cover(150000, "new", was)] }, { id: "b", covers: [cover(other, "old")] }] as unknown as Parameters<typeof replacedSums>[0];
+    assert.deepEqual([replacedSums(people(100000)).length, replacedSums(people(100000), "a").length, replacedSums(people(100000), "b").length, replacedSums(people(80000)).length], [0, 1, 0, 1]);
   });
   await test("control: an endorsement that raises the accidental death benefit leaves the death cover", async () => {
     const h = await household(ids[1], [[P, N, base, -900, 2000], [P, N, raised("Accidental death benefit is increased from S$100,000 to S$150,000"), -50, 2000]]);

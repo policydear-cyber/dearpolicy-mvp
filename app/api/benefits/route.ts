@@ -253,7 +253,7 @@ export async function GET(request:NextRequest){
     const falls=(await tableOnce.catch(()=>null))?.table.people.flatMap(p=>p.covers.filter(c=>c.fallingWords&&c.notionalSum!=null).map(c=>({personId:p.id,documentId:c.source.documentId,kind:normalizeCoverageCategory(c.cover),sum:c.notionalSum!,words:c.fallingWords!})))??[];
     const fallsRow=(row:Row,value:number|null)=>{const x=saysStartingSum(row.quote)?falls.find(f=>f.documentId===row.policy_id&&value!=null&&Math.abs(f.sum-value)<0.005&&normalizeCoverageCategory(row.benefit_name)===f.kind):null;return x?fallingRowWords(x.words):null;};
     // A sum a later endorsement set anew says so, and no share is worked out against it.
-    const replaced=replacedSums((await tableOnce.catch(()=>null))?.table.people??[]);
+    const replaced=replacedSums((await tableOnce.catch(()=>null))?.table.people??[],member);
     // A benefit the document says starts later than the policy says so beside its amount (lib/policies/row-wait).
     const tableRowsAll=(await tableOnce.catch(()=>null))?.table.people.flatMap(p=>p.rows)??[];
     const waits=(row:Row,conditions:string[],value:number|null)=>startsLaterWords(startsLater([...conditions,...tableConditions({documentId:row.policy_id,benefit:row.benefit_name,amount:value,page:row.source_page,quote:row.quote},tableRowsAll)]));

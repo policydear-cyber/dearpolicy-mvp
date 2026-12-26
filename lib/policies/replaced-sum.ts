@@ -7,15 +7,25 @@ import { isoDateWords } from "@/lib/format/detail-date";
 import { formatMoney } from "@/lib/format/currency";
 import { normalizeCoverageCategory } from "@/lib/insurance";
 
-export type ReplacedSum = { personId: string; documentId: string; kind: string; sum: number; words: string };
-export function replacedSums(people: BenefitTable["people"]): ReplacedSum[] {
-  return people.flatMap((p) => p.covers.flatMap((c) => (c.earlierSchedules ?? []).flatMap((e) => {
+export type ReplacedSum = { personId: string; documentId: string; kind: string; cover: string; sum: number; words: string };
+/** `member`: the one person asked about. For the whole household, a sum the same paper still gives somebody else (a joint
+ * schedule of which one person's sum was changed) is not called old. */
+export function replacedSums(people: BenefitTable["people"], member?: string | null): ReplacedSum[] {
+  const stillPrinted = (documentId: string, kind: string, sum: number) => people.some((p) => p.covers.some((c) => c.sumInsured === sum && normalizeCoverageCategory(c.cover) === kind
+    && (c.source.documentId === documentId || (c.copyDocuments ?? []).some((d) => d.documentId === documentId))));
+  return people.filter((p) => !member || p.id === member).flatMap((p) => p.covers.flatMap((c) => (c.earlierSchedules ?? []).flatMap((e) => {
     if (!e.amended || e.sumInsured == null || c.sumInsured == null || !c.currency || e.sumInsured === c.sumInsured) return [];
+    const kind = normalizeCoverageCategory(c.cover);
+    if (!member && stillPrinted(e.documentId, kind, e.sumInsured)) return [];
     const on = c.setsDeath?.on ? isoDateWords(new Date((printedDay(c.setsDeath.on) ?? NaN) * 86_400_000).toJSON()?.slice(0, 10)) : null;
-    return [{ personId: p.id, documentId: e.documentId, kind: normalizeCoverageCategory(c.cover), sum: e.sumInsured,
+    return [{ personId: p.id, documentId: e.documentId, kind, cover: c.cover, sum: e.sumInsured,
       words: `This is the old sum. A later endorsement changed it to ${formatMoney(c.sumInsured, c.currency)}${on ? ` from ${on}` : ""}.` }];
   })));
 }
+/** The words that make a row's name the cover's own: "Death benefit", "Basic sum assured". "Child death benefit", "Death benefit
+ * for spouse" and "Additional death benefit on public transport" are other benefits, whatever they pay (Critic on #1583). */
+const plainName = (name: string) => name.toLowerCase().match(/\p{L}+/gu)?.filter((w) => !/^(?:the|your|of|basic|sum|amount|insured|assured|benefits?|cover(?:age)?|payable)$/.test(w)).join(" ") ?? "";
+const namesTheCover = (benefit: string, s: ReplacedSum) => { const name = plainName(benefit); return name === "" || name === plainName(s.cover) || (s.kind === "Death" && /^(?:death|life|on death)$/.test(name)); };
 /** What a stored row of that schedule says beside its amount, or null for any other row. */
 export const replacedSumWords = (sums: readonly ReplacedSum[], row: { policyId: string; benefit: string; value: number | null }): string | null =>
-  sums.find((s) => s.documentId === row.policyId && row.value != null && Math.abs(s.sum - row.value) < 0.005 && s.kind === normalizeCoverageCategory(row.benefit))?.words ?? null;
+  sums.find((s) => s.documentId === row.policyId && row.value != null && Math.abs(s.sum - row.value) < 0.005 && namesTheCover(row.benefit, s))?.words ?? null;
