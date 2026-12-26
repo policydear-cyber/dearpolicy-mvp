@@ -9,6 +9,8 @@ import type { ScenarioTrait } from "@/lib/chat/types";
 import { FIGURE_END, NO_SCALE_AFTER, PRINTED_FIGURE, SCALE_WORD, groupsInLakhs, printedNumber } from "@/lib/format/printed-number";
 import { CURRENCY_MARKER,benefitRowsFromText,costSharingRowsFromText } from "@/lib/documents/layout";
 import { deterministicConditions } from "@/lib/policies/condition-catalog";
+import { quotedOnlyInExamples } from "@/lib/documents/in-example";
+import { PAGE_ITEMS,pageItems,pageParts } from "@/lib/ai/whole-reading";
 import { modelRowWithoutRule } from "./model-row-shape";
 import { basisForRow,dailyLimitsFrom,expenseFactKey,parseBenefitValue,percentageBases,statedCurrencyCode,treatmentSubLimit } from "./benefit-rows";
 import { pageProductScopes } from "./inventory";
@@ -87,19 +89,21 @@ const CatalogExtractionSchema=z.object({
     factKey:z.string().max(60).nullable(),
     offsetDays:z.number().int().nonnegative().nullable(),
     maximumDays:z.number().int().positive().nullable(),
-    conditions:z.array(z.string().max(160)).max(3),
-  })).max(8),
+    conditions:z.array(z.string().max(400)).max(10),
+  })).max(PAGE_ITEMS),
 });
-function coerceExtraction(raw:unknown){
+/** Exported for tests. */
+export function coerceExtraction(raw:unknown){
   const source=(raw&&typeof raw==="object"&&!Array.isArray(raw)?raw:{}) as Record<string,unknown>;
   const list=Array.isArray(source.benefits)?source.benefits:source.benefits?[source.benefits]:[];
-  return {benefits:list.map(entry=>{
+  return {benefits:pageItems(list.map(entry=>{
     const benefit=(entry&&typeof entry==="object"?entry:{}) as Record<string,unknown>;
-    return {...benefit,
+    // A field the reply left out is one the page does not state: the benefit is kept, never dropped for it.
+    return {currency:null,factKey:null,formulaValue:null,offsetDays:null,maximumDays:null,...benefit,
       conditions:Array.isArray(benefit.conditions)?benefit.conditions.map(String)
         :typeof benefit.conditions==="string"&&benefit.conditions.trim()?[benefit.conditions]:[],
       formulaKind:typeof benefit.formulaKind==="string"?benefit.formulaKind:"none"};
-  }).filter(benefit=>CatalogExtractionSchema.shape.benefits.element.safeParse(benefit).success).slice(0,8)};
+  }).filter(benefit=>CatalogExtractionSchema.shape.benefits.element.safeParse(benefit).success))};
 }
 /** Exported for the prompt-safety regressions. */
 export const CATALOG_SYSTEM_PROMPT_FOR_TESTS=()=>SYSTEM;
@@ -440,36 +444,41 @@ export async function catalogueDocument(args:{accountId:string;policyId:string;p
     // Nothing left on this page that could be a benefit rule (particulars, a
     // conditions page the plain-code reader has read, a heading): no model.
     if(!unparsedBenefitLines(page.text).length)return;
-    let extraction;
-    const modelPayload={page:page.page_number,
-      tableRows:benefitRowsFromText(page.text).slice(0,12).map(row=>({label:row.label,amount:row.value})),
-      text:page.text.slice(0,3200)};
+    const extraction:z.infer<typeof CatalogExtractionSchema>={benefits:[]};
     modelPages++;
-    try{
-      // Cached by the exact page read: a retried job, a resumed drain or a
-      // re-upload of identical bytes never pays to read this page again.
-      // A reply cut at its output bound is read again with more room: a cut reply held only the benefits before the cut
-      // (catalog_building at 700 tokens). The cache key names the whole-reading rule, so a cut reply cached before is not reused.
-      extraction=await cachedReading({accountId:args.accountId,policyId:args.policyId},"catalog_page",{modelPayload,prompt:SYSTEM,whole:true},await readingModelIdentity(),()=>readWhole((budget)=>boundedCall((onReply)=>structuredCompletion({onReply,
-        role:"reading",
-        operation:"catalog_building",
-        householdId:args.accountId,resourceId:args.policyId,
-        schema:CatalogExtractionSchema,coerce:coerceExtraction,
-        temperature:0,maxOutputTokens:budget,timeoutMs:120_000,attempts:2,
-        system:SYSTEM,
-        user:JSON.stringify(modelPayload),
-      }),{benefits:[]} as unknown as z.infer<typeof CatalogExtractionSchema>)));
-    }catch(error){
-      // Still cut at the largest bound: the benefits it holds are used, and the page also keeps what an earlier read of it
-      // established (previouslyReadRows), as for a page that could not be read.
-      if(error instanceof CutReading){extraction=error.partial as z.infer<typeof CatalogExtractionSchema>;failedPages.add(page.page_number);}
-      else{firstFailure??=error;failedPages.add(page.page_number);return;/* A page that cannot be read is skipped, never guessed. */}
+    for(const part of pageParts(page.text)){
+      const modelPayload={page:page.page_number,
+        tableRows:benefitRowsFromText(part).slice(0,12).map(row=>({label:row.label,amount:row.value})),
+        text:part};
+      try{
+        // Cached by the exact page read: a retried job, a resumed drain or a
+        // re-upload of identical bytes never pays to read this page again.
+        // A reply cut at its output bound is read again with more room: a cut reply held only the benefits before the cut
+        // (catalog_building at 700 tokens). The cache key names the whole-reading rule, so a cut reply cached before is not reused.
+        const read=await cachedReading({accountId:args.accountId,policyId:args.policyId},"catalog_page",{modelPayload,prompt:SYSTEM,whole:true,most:PAGE_ITEMS},await readingModelIdentity(),()=>readWhole((budget)=>boundedCall((onReply)=>structuredCompletion({onReply,
+          role:"reading",
+          operation:"catalog_building",
+          householdId:args.accountId,resourceId:args.policyId,
+          schema:CatalogExtractionSchema,coerce:coerceExtraction,
+          temperature:0,maxOutputTokens:budget,timeoutMs:120_000,attempts:2,
+          system:SYSTEM,
+          user:JSON.stringify(modelPayload),
+        }),{benefits:[]} as unknown as z.infer<typeof CatalogExtractionSchema>)));
+        extraction.benefits.push(...read.benefits);
+      }catch(error){
+        // Still cut at the largest bound: the benefits it holds are used, and the page also keeps what an earlier read of it
+        // established (previouslyReadRows), as for a page that could not be read.
+        if(error instanceof CutReading){extraction.benefits.push(...(error.partial as z.infer<typeof CatalogExtractionSchema>).benefits);failedPages.add(page.page_number);}
+        else{firstFailure??=error;failedPages.add(page.page_number);/* What cannot be read is skipped, never guessed. */}
+      }
     }
     for(const found of extraction.benefits){
       // The quote must be present on this page, verbatim.
       if(!hasQuote(page.text,found.quote))continue;
       // Round 9: the name is the one the page prints, and neither is an instruction.
       if(looksLikeInjectedInstruction(found.quote)||!looksLikeName(found.name)||!benefitNamePrinted(page.text,found.name))continue;
+      // A story's figure is not the household's ("Example: Mr Tan is paid S$50,000").
+      if(quotedOnlyInExamples(page.text,found.quote))continue;
       // A schedule row the table parser read belongs to that row (and its
       // column): the model only ever completes a printed-only row, with the
       // figure that row's own cell prints.
@@ -484,7 +493,7 @@ export async function catalogueDocument(args:{accountId:string;policyId:string;p
       // model replaces it; a model reading with no rule adds nothing new.
       const printedOnly=statedOnly.get(found.name.toLowerCase().replace(/[^a-z0-9]/g,"")+"|");
       if(tableRow&&(printedOnly==null||(formula.formulaValue!=null&&!amountAppears(tableRow.value,formula.formulaValue,formula.formulaKind==="sum_insured"?"fraction":"money"))))continue;
-      const conditions=found.conditions.filter(condition=>condition.trim().length>3&&hasQuote(page.text,condition)&&!looksLikeInjectedInstruction(condition));
+      const conditions=found.conditions.filter(condition=>condition.trim().length>3&&hasQuote(page.text,condition)&&!quotedOnlyInExamples(page.text,condition)&&!looksLikeInjectedInstruction(condition));
       if(printedOnly!=null){
         if(formula.formulaKind==="none")continue;
         benefits.splice(printedOnly,1,{...benefits[printedOnly],...formula,quote:found.quote,
