@@ -44,6 +44,8 @@ export const NOT_COLLECTED = new RegExp(String.raw`^(?:${[
   String.raw`(?:we|your\s+bank)\s+${CANNOT}\s+(?:${TAKE}|pay)\s+${MISSED}${OUT_OF}${MISSED_ON}${OUT_OF}`,
   String.raw`your\s+bank\s+(?:did\s+not\s+pay|has\s+not\s+paid|didn[’']t\s+pay|rejected|returned|declined|refused)\s+${MISSED}${OUT_OF}${MISSED_ON}${OUT_OF}`,
   String.raw`${MISSED}${MISSED_ON}\s+(?:could\s+not|couldn[’']t|was\s+not|has\s+not\s+been)\s+(?:be\s+)?(?:collected|deducted|taken|debited|charged|paid\s+by\s+your\s+bank)${OUT_OF}${MISSED_ON}`,
+  // "Your premium deduction on 1 December 2026 was unsuccessful.", "Your GIRO payment of S$52.00 ... was not successful." (TE2).
+  String.raw`(?:${MISSED}|(?:your|the)\s+(?:monthly\s+)?(?:GIRO|direct\s+debit)\s+(?:premium\s+)?(?:payment|deduction)(?:\s+of\s+${SUM})?)${MISSED_ON}${OUT_OF}\s+(?:was|has\s+been)\s+(?:unsuccessful|not\s+successful|rejected\s+by\s+your\s+bank|returned\s+by\s+your\s+bank)`,
 ].join("|")})(?:,?\s+(?:because|as)\s+(?:there\s+was\s+)?(?:not\s+enough|insufficient)\s+(?:money|funds|balance)(?:\s+in\s+your\s+(?:[\p{L}-]+\s+){0,2}account)?)?[.!]?$`, "iu");
 /** The page says, as a fact, that the money came: "We received it on 05/12/2026.", "We have since taken it from your card." */
 export const CAME_IN = /\b(?:we|you)\s+(?:have\s+)?(?:now\s+|since\s+|already\s+)*(?:received|paid|taken|collected|got)\b(?!\s+(?:no|nothing)\b)|(?<!\bno\s)\b(?:premium|payment)s?\b[^.;]{0,30}?\b(?<!(?:\b(?:not|never)|n[’']t)\s+(?:yet\s+|actually\s+|even\s+)?)(?:reached\s+us|came\s+in|cleared|arrived|went\s+through)\b/iu;

@@ -80,7 +80,10 @@ const COVER_NAME_KINDS: [RegExp, string][] = [
   [/shield|hospital|medical|health|surg/i, "hospital"],
   [/\b(?:term|whole)\s+life\b|\blife\s+(?:insurance|assurance|cover|protection)\b|\bgroup\s+term\b/i, "death"],
 ];
-const coverKindOfName = (name: string) => COVER_NAME_KINDS.find(([re]) => re.test(name))?.[1] ?? null;
+/** "Journey" or "holiday" alone is as often a plan's fancy name: "Life's Journeys Protector", "Journey Critical Care", "Holiday Home
+ * Insurance" are not travel cover (TE2 on the round 208 fix). They count only where no other word says what the plan is. */
+const FANCY = /\b(?:journeys?|holidays?)\b/gi, IS_TRAVEL = /\b(?:travel\w*|trips?|overseas|abroad)\b/i, OTHER_WORD = /\b(?:life|living|critical|cancer|illness|hospital|surgical|retire\w*|savings?|saver|endowment|education|mortgage|loan|home|house|contents)\b|disab|shield/i;
+const coverKindOfName = (name: string) => { const n = !IS_TRAVEL.test(name) && OTHER_WORD.test(name) ? name.replace(FANCY, " ") : name; return COVER_NAME_KINDS.find(([re]) => re.test(n))?.[1] ?? null; };
 /** The drawn sheet a Coverage cover card takes (wallet of cover, docs/brand.md): the colour and icon of its kind, by the
  * cover's own name with the rules above, the same colours Home's sheets use. Hospital cash is its own colour, as on Home.
  * Display only: it never says the cover is held or pays, and a name that places it nowhere is the plain "other" sheet.

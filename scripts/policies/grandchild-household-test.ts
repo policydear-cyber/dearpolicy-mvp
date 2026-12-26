@@ -1,0 +1,76 @@
+/** Grandparents raising a grandchild (TE2 round 209): a school letter asked for, what happens if a paper is not sent, and money an
+ * insurer pays a child month by month until a printed day. The rules first, then Home and Life stages on local PostgreSQL; no
+ * model call.
+ *   DEARPOLICY_DISPOSABLE_DB=1 DATABASE_URL=postgres://... npm run policies:grandchild-household-test */
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { NextRequest } from "next/server";
+import { paidNowOf } from "@/lib/policies/being-paid";
+import { letterAnswersAsk, letterAsksOf } from "@/lib/policies/letter-asks";
+import { dayOf } from "@/lib/policies/policy-dates";
+
+let passed = 0; const failures: string[] = [];
+async function test(name: string, fn: () => void | Promise<void>) { try { await fn(); passed++; console.log("ok -", name); } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); } }
+const TODAY = dayOf("2026-12-26")!, page = (...l: string[]) => [{ page: 1, text: ["Dear Ines Tarbet,", ...l].join("\n") }];
+const said = (...l: string[]) => letterAsksOf(page(...l), TODAY).map((a) => a.sentence);
+
+async function main() {
+  await test("a school letter, a letter from an employer and a court order are papers", () => {
+    for (const s of ["Please send us her school letter by 28 February 2027 to keep the payments going.", "Please send us a school letter by 28 February 2027.", "Please send us a letter from his college by 28 February 2027.", "Please send us your employer's letter by 28 February 2027.", "Please send us the court order by 28 February 2027."]) assert.deepEqual(said(s), [s], s);
+    for (const s of ["Please send us your letter of thanks by 28 February 2027.", "Please send your school fees by 28 February 2027.", "Please send us her school letter.", "Please send us her school letter by 28 February 2025."]) assert.deepEqual(said(s), [], s);
+  });
+  const ASK = "Please send us a copy of the court order by 31 January 2027.";
+  await test("what happens otherwise is quoted with the request", () => {
+    for (const s of ["If we do not receive it, Lio Marsh's cover will end on 28 February 2027.", "If you do not send it by then, your payments will stop.", "Otherwise, we may stop paying you.", "If we don't receive it in time, her benefit may be suspended from 1 March 2027.", "Otherwise your claim will be closed."]) assert.deepEqual(said(ASK, s), [`${ASK} ${s}`], s);
+    assert.deepEqual(said("We need the court order.", "Please send it by 31 January 2027.", "If we do not receive it, your cover will end."), ["We need the court order. Please send it by 31 January 2027. If we do not receive it, your cover will end."]);
+    for (const s of ["If we do not receive it, we will write to you again.", "Your cover will end on 28 February 2027.", "If we do not receive your premium, your cover will end on 28 February 2027.", "If you do not need it, your cover will end on 28 February 2027."]) assert.deepEqual(said(ASK, s), [ASK], s);
+    assert.equal(letterAnswersAsk(page("We have received the documents."), `${ASK} If we do not receive it, your cover will end.`), true);
+  });
+  const PAY = "We are paying Lio Marsh S$900.00 a month after the death of his mother, Orla Marsh.", STOP = "The payments stop on 9 September 2034, when Lio Marsh turns 18.", SCHOOL = "Please send us his school letter by 28 February 2027 to keep the payments going.";
+  await test("money paid month by month, and the day it stops", () => {
+    assert.deepEqual(paidNowOf(page(PAY, "We send the money to your account because you are his guardian.", STOP, SCHOOL), TODAY), { sentence: `${PAY} ${STOP}`, who: "Lio Marsh" });
+    assert.deepEqual(paidNowOf(page("We are now paying you a care benefit of S$1,200.00 every month.", SCHOOL, "If we do not receive it, your payments will stop."), TODAY), { sentence: "We are now paying you a care benefit of S$1,200.00 every month.", who: null });
+    assert.equal(paidNowOf(page("We pay you US$450 a month.", "Your income will be paid until 1 March 2030."), TODAY)?.sentence, "We pay you US$450 a month. Your income will be paid until 1 March 2030.");
+  });
+  await test("and never an offer, a condition, a daily rate, a change or money that has stopped", () => {
+    for (const l of [["We pay you S$900.00 a month if you cannot work."], ["We are paying you S$50.00 a day."], ["We will pay you S$900.00 a month."], ["We are paying you up to S$900.00 a month."], [PAY, "The payments stop on 9 September 2025."], [PAY, "Your payments have stopped."], [PAY, "The payments change to S$950.00 from 1 March 2027."], [PAY, "We overpaid you in May."],
+      [PAY, "We are paying Lio Marsh S$950.00 a month from 1 March 2027."], [PAY, STOP, "The payments stop on 9 September 2035."], ["You are paying us S$90.00 a month."], ["We are paying more attention to 900 customers a month."]]) assert.equal(paidNowOf(page(...l), TODAY), null, l.join(" / "));
+  });
+
+  if (process.env.DEARPOLICY_DISPOSABLE_DB === "1" && process.env.DATABASE_URL) {
+    const { query } = await import("@/lib/db/client"), { GET: homeOf } = await import("@/app/api/dashboard/route"), { GET: stagesOf } = await import("@/app/api/policies/life-stages/route");
+    const id = randomUUID(), user = randomUUID();
+    Object.assign(process.env, { DEV_AUTH_ENABLED: "1", DEV_ACCOUNT_ID: user });
+    const day = (n: number) => new Date(Date.now() + 8 * 3_600_000 + n * 86_400_000).toISOString().slice(0, 10);
+    const words = (n: number) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${day(n)}T00:00:00Z`));
+    try {
+      await query("INSERT INTO accounts(id,name) VALUES($1,'Test household grandchild')", [id]); await query("INSERT INTO household_members(household_id,user_id,role) VALUES($1,$2,'owner')", [id, user]);
+      const person = async (name: string, rel: string) => (await query<{ id: string }>("INSERT INTO family_members(account_id,display_name,relationship) VALUES($1,$2,$3) RETURNING id", [id, name, rel])).rows[0].id;
+      const ines = await person("Ines Tarbet", "self"), lio = await person("Lio Marsh", "other");
+      const letter = async (who: string[], plan: [string, string, string, string], n: number, text: string[]) => {
+        const p = (await query<{ id: string }>(`INSERT INTO policies(account_id,family_member_id,product_name,insurer,policy_number,policy_type,original_filename,storage_key,processing_status,document_role,personal_coverage_confirmed,document_authority,quarantine_status)
+          VALUES($1,$2,$3,$4,$5,$6,'a.pdf',gen_random_uuid()::text,'ready','insurer_letter',true,95,'scan_clean') RETURNING id`, [id, who[0], plan[0], plan[1], plan[2], plan[3]])).rows[0].id;
+        for (const w of who) await query("INSERT INTO policy_members(account_id,policy_id,family_member_id,source) VALUES($1,$2,$3,'upload') ON CONFLICT DO NOTHING", [id, p, w]);
+        await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)", [id, p, [plan[1], plan[0], `Policy Number: ${plan[2]}`, `Date: ${words(n)}`, "Dear Ines Tarbet,", ...text].join("\n")]);
+      };
+      const INCOME: [string, string, string, string] = ["Tolmie Family Income Plan", "Tolmie Life", "TF-71504", "Life"], CARE: [string, string, string, string] = ["Alder Two Generations Plan", "Alder Health", "LT-22046", "Health"];
+      const stop = `The payments stop on ${words(2800)}, when Lio Marsh turns 18.`, school = `Please send us his school letter by ${words(60)} to keep the payments going.`;
+      await letter([lio, ines], INCOME, -20, [PAY, stop, school]);
+      const order = `Please send us a copy of the court order by ${words(30)}.`, orElse = `If we do not receive it, Lio Marsh's cover will end on ${words(60)}.`;
+      await letter([ines, lio], CARE, -12, ["We need proof that you are still the legal guardian of Lio Marsh.", order, orElse]);
+      const stages = async (m: string) => { const r = await stagesOf(new NextRequest(`http://localhost/api/policies/life-stages?member=${m}`)); assert.equal(r.status, 200); return ((await r.json()) as { paidNow?: { title: string; sentence: string }[] }).paidNow?.map((p) => [p.title, p.sentence]); };
+      await test("Home quotes both requests, one with what happens otherwise", async () => {
+        const r = await homeOf(new NextRequest(`http://localhost/api/dashboard?familyMemberId=${lio}`)); assert.equal(r.status, 200); const h = await r.json() as { letterAsks: { sentence: string }[] };
+        assert.deepEqual(h.letterAsks.map((a) => a.sentence).sort(), [`${order} ${orElse}`, school].sort());
+      });
+      await test("Life stages says the money paid to the child, on the child's page only", async () => {
+        assert.deepEqual(await stages(lio), [["Tolmie Family Income Plan", `${PAY} ${stop}`]]); assert.equal(await stages(ines), undefined);
+      });
+      await test("until a later letter says it changes", async () => { await letter([lio], INCOME, -2, ["The payments change from 1 March 2027."]); assert.equal(await stages(lio), undefined); });
+    } finally { await query("DELETE FROM accounts WHERE id=$1", [id]); }
+  }
+  console.log(`grandchild household: ${passed} passed, ${failures.length} failed`);
+  for (const f of failures) console.error(f);
+  process.exit(failures.length ? 1 : 0);
+}
+void main();
