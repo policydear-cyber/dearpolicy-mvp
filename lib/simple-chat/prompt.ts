@@ -151,6 +151,11 @@ export type ModelStatement = {
   ofBill?: { bill: string } | null;
   /** Server only: the benefit-table row's own printed conditions (never asked of the model). */
   rowConditions?: string[];
+  /** Server only: what the row's own line prints beside its amount ("or 75% of salary, whichever is lower"), as the Benefits
+   * page shows it (TableRow.besideAmount). */
+  rowBeside?: string;
+  /** Server only: the household pays the row's figure, by its own printed words (TableRow.youPay), and its label says so. */
+  rowYouPay?: true;
 };
 export type ModelAnswer = { bottomLine: string; statements: ModelStatement[]; nextSteps: string[]; question: string | null };
 
