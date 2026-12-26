@@ -9,7 +9,7 @@ import { checkReading, type SourceDoc } from "@/lib/benefit-table/check";
 import { endedTrips, type Paper } from "@/lib/coverage/trip-ended";
 import type { Household } from "@/lib/simple-chat/library";
 import { runSimpleChat } from "@/lib/simple-chat/hook";
-import { amountCards, nameShortStays, noteQuotedTripsOver, noteTripsOver, quotedCards, type TripCard } from "@/lib/simple-chat/trip-over-note";
+import { amountCards, nameShortStays, noteQuotedTripsOver, noteTripsOver, oneTripOnly, quotedCards, type TripCard } from "@/lib/simple-chat/trip-over-note";
 import { noteComingSchedules, type Waiting } from "@/lib/simple-chat/coming-schedule-note";
 import type { SimpleModel, SimpleModelCall } from "@/lib/simple-chat/model";
 import type { ChatContext } from "@/lib/chat/workflow";
@@ -90,6 +90,17 @@ async function main() {
   await test("a point that quotes the wording is the trip's too", () => {
     const point = [{ id: "a", kind: "fact", text: "x", personName: PERSON, source: { citationIds: ["c1"] } }], cites = [{ chunkId: "c1", policyId: WORDING }];
     assert.deepEqual(quotedCards(point, cites, family, [fromWording], [cover(TRIP)]).map((c) => c.documentId), [TRIP]); assert.deepEqual(quotedCards(point, cites, family).map((c) => c.documentId), [WORDING]); });
+  await test("rows of another person say nothing of whose papers a quote is", () => {
+    const point = [{ id: "a", kind: "fact", text: "x", personName: PERSON, source: { citationIds: ["c1"] } }], theirs = row({ personId: "p2", coverKey: "trip", source: { documentId: WORDING } });
+    assert.deepEqual(quotedCards(point, [{ chunkId: "c1", policyId: WORDING }], family, [theirs], [cover(TRIP, { personId: "p2" })]).map((c) => c.documentId), [WORDING]); });
+  await test("a quote is one ended trip's only when no other travel cover of theirs is on", () => {
+    const p = (policyId: string, productName: string, o: object = {}) => ({ policyId, productName, documentType: "Travel", documentRole: "personal_schedule", linkedPeople: [PERSON], ...o }), c = { statementId: "a", personId: "p1", documentId: TRIP }, own = p(TRIP, "Juniper Travel Easy"), ended = over();
+    const only = (...more: ReturnType<typeof p>[]) => oneTripOnly(c, [own, ...more], PERSON, ended);
+    assert.ok(only()); assert.ok(only(p("h", "Harbour Care", { documentType: "Health" }))); assert.ok(only(p("t2", "Juniper Travel Easy", { linkedPeople: ["Otto Castell"] }))); assert.ok(only(p("w", "Juniper Travel Wording", { documentRole: "policy_wording" })));
+    assert.ok(!only(p("t2", "Juniper Travel Easy"))); assert.ok(!only(p("t2", "Kestrel Globe", {}))); assert.ok(!only(p("t2", "Juniper Travel Easy", { linkedPeople: [], documentType: null }))); assert.ok(!oneTripOnly(c, [p(TRIP, "Juniper Travel", { documentRole: "policy_wording" })], PERSON, ended)); assert.ok(!oneTripOnly(c, [], PERSON, ended)); });
+  await test("a whole turn: the same plan on again keeps the quoted one quiet", async () => {
+    const again = { ...doc(WORDING, "Juniper Single Trip", ["Travel cash per day: S$150"]) } as unknown as Household["documents"][number], st = (h: Household) => turn(async () => over(), undefined, { words: true, house: h });
+    assert.equal((await st(house)).filter((x) => /trip that ended/.test(x.text)).length, 1); assert.equal((await st({ ...house, documents: [...house.documents, again] } as Household)).filter((x) => /trip that ended/.test(x.text)).length, 0); });
   await test("a stay too short for a daily benefit is said once, with whose it is", () => {
     const text = "Hospital cash: paid per day, from day 11. A 5-day stay ends before this daily benefit starts, so it pays nothing for that stay.", s = (id: string, personName: string | null, o: object = {}) => ({ id, kind: "fact", text, fullText: text, personName, ...o });
     const run = (list: object[], several = true) => nameShortStays(list as { id: string; kind: string; text: string }[], several).map((x) => x.text);

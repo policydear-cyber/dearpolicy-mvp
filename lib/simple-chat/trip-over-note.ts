@@ -1,7 +1,8 @@
 /** An amount shown from the cover of a trip that is over says so (live check, 26 Dec): "5 days in hospital" showed S$100 and
  * S$200 a day from a travel policy and never said its trip ended on 4 October, though Home does. The note only adds a point
  * after those amounts; which trips are over is decided by Home's own rule (lib/policies/trips-over.ts). Pure. */
-import type { EndedTrip } from "@/lib/coverage/trip-ended";
+import { REFERENCE_DOCUMENT_ROLES } from "@/lib/coverage/table-figures";
+import { travelPaper, type EndedTrip } from "@/lib/coverage/trip-ended";
 import { samePerson } from "./other-exclusions";
 
 type Statement = { id: string; kind: string; text: string; amount?: unknown; personName?: string | null; charged?: boolean };
@@ -60,6 +61,18 @@ export function quotedCards(statements: readonly Cited[], citations: readonly { 
       return !quoted ? [] : read.length ? read.flatMap((r) => coverPapers(r, covers)) : [quoted];
     }))].map((documentId) => ({ statementId: s.id, personId: who[0].id, documentId }));
   });
+}
+
+type Paper = { policyId: string; documentType: string | null; productName: string | null; documentRole: string | null; linkedPeople: readonly string[] };
+/** Whether a quoted paper can stand for one trip that is over. Not a wording, which belongs to every plan it was printed for;
+ * and not while the person holds, or may hold, travel cover that isn't over: "your Travel Easy ended" beside a second Travel
+ * Easy in force reads as if that one had (Test engineer, PR 1616). A paper linked to nobody may be theirs. */
+export function oneTripOnly(card: TripCard, papers: readonly Paper[], person: string | null, ended: ReadonlyMap<string, EndedTrip> | undefined): boolean {
+  const reference = (p: Paper) => REFERENCE_DOCUMENT_ROLES.has(p.documentRole ?? "") || /\b(?:wording|terms\s+and\s+conditions|brochure)\b/i.test(p.productName ?? "");
+  const name = (p: Paper) => (p.productName ?? "").trim().toLowerCase(), quoted = papers.find((p) => p.policyId === card.documentId);
+  const travel = (p: Paper) => travelPaper({ policy_type: p.documentType, product_name: p.productName }) || /\b(?:travel|trips?)\b/i.test(p.productName ?? "") || !!name(p) && name(p) === name(quoted!);
+  return !!quoted && !reference(quoted) && !papers.some((p) => !ended?.has(p.policyId) && !reference(p) && travel(p)
+    && (!person || !p.linkedPeople.length || p.linkedPeople.some((n) => samePerson(n, person))));
 }
 
 /** An answer that names a trip's cover and gives none of its amounts still says the trip is over (live check, 26 Dec: "you

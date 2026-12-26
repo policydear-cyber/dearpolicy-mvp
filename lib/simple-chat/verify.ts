@@ -2682,7 +2682,10 @@ const unsaidLetter = (cut: string, line: string, above: string) => {
   return cents === cut && elsewhere ? cut.replace(EITHER_M, "$1") : cents;
 };
 /** Words of a price near a figure: a cost, a fee, a sum paid each month, a woman's price beside a man's. */
-const SAYS_PRICE = /\b(?:costs?|charges?|fees?|prices?|payable\s+by\s+you|you\s+pay|contributions?|a\s+month|per\s+month|each\s+month)\b|\d\s?F\b/i;
+const SAYS_PRICE = /\b(?:costs?|charges?|fees?|prices?|payable\s+by\s+you|you\s+pay|contributions?|a\s+month|per\s+month|each\s+month|modal|payment\s+mode|deductions?\s+from\s+salary|tariffs?)\b|\d\s?[FY]\b/i;
+/** A line that is about prices and no row of its own: it prints no figure, only what a price is worked out on ("Charges per S$1,000"),
+ * or a few dollars like the ones in question ("Total monthly premium S$5.00"). "Surgeon's fees | S$5,000" is a row of its own. */
+const NOT_A_ROW = (line: string) => { const sums = moneyFiguresIn(line); return !sums.length || /^\s*(?:costs?|charges?|fees?|prices?|rates?|premiums?)\b[^\t|]*$/i.test(line) || sums.every((f) => f.value < 100 && !/\dM/.test(f.raw)); };
 /** "S$1.50M", "S$2.00M": read as cents, these are a few dollars. */
 const FEW_DOLLARS_M = /((?:\$|RM|[A-Z]{3})\s?)\d\.\d0\s?M(?![A-Za-z])/g;
 const CENTS_M = /((?:\$|RM|[A-Z]{3})\s?(?:\d{1,3}\.\d0|\d{2,3}(?=\s)))\s?M(?![A-Za-z])/g;
@@ -2707,8 +2710,10 @@ function withoutLetters(pageText: string, found: Found): Found {
   // "Death benefit | S$1.50M" with no word of a price on its line, over it or under it: S$1.50 is no cover, and S$1.5 million is only a
   // guess under a label no list holds, so no amount is read (Critic, PR 1591). Each line of a quote for itself. Another row's own fee
   // ("Surgeon's fees | S$5,000") says nothing of this one.
-  const near = (i: number) => [...printed.slice(Math.max(0, i - 8), i + 1), /^\s*(?:per|a|monthly)\b/i.test(printed[i + 1] ?? "") ? printed[i + 1] : ""];
-  const priced = (i: number) => LETTER_MEANS_ELSE.test(near(i).join("\n")) || SAYS_PRICE.test([...near(i).slice(0, -2).filter((l) => !moneyFiguresIn(l).length), ...near(i).slice(-2)].join("\n"));
+  // The heading may stand any number of rows above it, and the reason underneath ("Total monthly premium S$5.00", "(M = monthly)").
+  const ends = (i: number) => [printed[i] ?? "", /^\s*(?:per|a|monthly)\b/i.test(printed[i + 1] ?? "") ? printed[i + 1] : ""].join("\n");
+  const about = (i: number) => [...printed.slice(0, i), ...printed.slice(i + 1, i + 9)].filter(NOT_A_ROW).join("\n");
+  const priced = (i: number) => [LETTER_MEANS_ELSE, SAYS_PRICE].some((why) => why.test(ends(i)) || why.test(about(i))) || LETTER_MEANS_ELSE.test(printed.slice(Math.max(0, i - 8), i).join("\n"));
   const read = lines.map((l, i) => (l !== quoted[i] || priced(first + i) ? l : l.replace(FEW_DOLLARS_M, "")));
   if (read.some((l, i) => l !== quoted[i])) return { ...found, excerpt: read.join("\n") };
   if (!LETTER.test(found.excerpt)) return found;

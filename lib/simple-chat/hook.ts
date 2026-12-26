@@ -25,7 +25,7 @@ import { loadHousehold, renderLibrary, spouseMeant, type Household } from "./lib
 import { OTHER_EXCLUSIONS_ID, membersMentioned, otherExclusionsNote, samePerson } from "./other-exclusions";
 import { ASKS_YEARLY, TOTAL_SHOWN_LINE, YEARLY_TOTAL_ID, namesOneProduct, totalsFirst, withoutNotAdded, withoutAddUpStep, yearlyPremiumStatements } from "./premium-total";
 import { premiumAboutOnePlan } from "@/lib/chat/premium-answer";
-import { amountCards, nameShortStays, noteQuotedTripsOver, noteTripsOver, quotedCards } from "./trip-over-note";
+import { amountCards, nameShortStays, noteQuotedTripsOver, noteTripsOver, oneTripOnly, quotedCards } from "./trip-over-note";
 import { noteComingSchedules, schedulesWaitingOf } from "./coming-schedule-note";
 import { endedTripsOf } from "@/lib/policies/trips-over";
 import { askPremiums, PREMIUMS_NOT_SHOWN_ID, premiumsNotShown, premiumsNotShownNote } from "./premiums-not-shown";
@@ -691,7 +691,7 @@ export async function runSimpleChat(context: ChatContext, opts: { check?: () => 
       [id, await endedOf(request.accountId, id, [...new Set(tripPoints.filter((c) => c.personId === id).map((c) => c.documentId))]).catch(() => new Map())] as const)));
     const point = (id: string, text: string) => ({ id, kind: "uncertainty" as const, text, fullText: text, conditions: [] });
     answer.statements = noteTripsOver(answer.statements!, tripCards, ended, named, point);
-    answer.statements = noteQuotedTripsOver(answer.statements, quotedTrips, ended, [answer.bottomLine, answer.summary].filter(Boolean).join(" "), named, point);
+    answer.statements = noteQuotedTripsOver(answer.statements, quotedTrips.filter((c) => oneTripOnly(c, household.documents.filter((d) => !d.supersededAt), context.family.find((f) => f.id === c.personId)?.display_name ?? null, ended.get(c.personId))), ended, [answer.bottomLine, answer.summary].filter(Boolean).join(" "), named, point);
   }
   // A renewal uploaded before it starts waits; the answer says it used the schedule in force (PR 1570).
   if (waitingOf && tripCards.length) {
