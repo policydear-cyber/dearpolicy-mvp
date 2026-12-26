@@ -112,9 +112,23 @@ const FOR_SOME = /^(?:if|where|when|for|under|members?|persons?|people|anyone|ad
 const A_BENEFIT = /\b(?:benefits?|cover(?:age|ed)?|maternity|pregnan\w*|dental|optical|vision|conditions?|illness\w*|diseases?|cancer|hospital\w*|surg\w*|outpatient|specialists?|physio\w*|psych\w*|mental|hernia|cataracts?|joints?|treatments?|therapy|screening|accident\w*|death|disab\w*|cash|allowance)\b/i;
 const PARTICULAR = /\b(?:date|start|end|number|insured|assured|premium)\b/i;
 
+/** The commonest exception, a whole sentence about accidents and nothing else, right after the wait: quoted with it, so the
+ * card tells the whole of it (TE2 on #1552). Any other wording of an exception still says nothing. */
+const ACCIDENTS = String.raw`(?:accidents?|accidental\s+injur(?:y|ies)|injur(?:y|ies)\s+(?:caused\s+by|from|due\s+to)\s+(?:an\s+)?accidents?)`;
+const BUT_ACCIDENTS = new RegExp(String.raw`^(?:(?:(?:this|the)\s+)?(?:waiting\s+period|exclusion|limit|rule)\s+does\s+not\s+apply\s+to\s+${ACCIDENTS}|this\s+does\s+not\s+apply\s+to\s+${ACCIDENTS}|${ACCIDENTS}\s+(?:is|are)\s+covered\s+(?:immediately|from\s+(?:day\s+(?:one|1)|the\s+(?:first\s+day|start(?:\s+date)?)))|(?:there\s+is\s+)?no\s+waiting\s+period\s+(?:applies\s+)?(?:for|to)\s+${ACCIDENTS}|except\s+for\s+${ACCIDENTS})[.!]?$`, "i");
+
 /** Each whole line of the document that prints what is not paid yet, read as strictly as newPolicyWait; empty when any other
  * line about a waiting period is not understood. */
 export function printedWaits(text: string, start: number | null): PrintedWait[] {
+  const lines = text.replace(/\r/g, "").split("\n").flatMap((l) => { const [, a, b] = /^(.*?[.!])\s+([^.!]+[.!]?)$/.exec(l.trim()) ?? []; return b && BUT_ACCIDENTS.test(b.replace(/\s+/g, " ")) ? [a, b] : [l]; });
+  const at = lines.flatMap((l, i) => (BUT_ACCIDENTS.test(l.replace(/\s+/g, " ").trim()) ? [i] : []));
+  if (at.length !== 1) return plainWaits(text, start);
+  // Read without the sentence: exactly one wait on the document, and it stands right before the sentence.
+  const waits = plainWaits(lines.filter((_, i) => i !== at[0]).join("\n"), start), before = lines.slice(0, at[0]).map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean).pop() ?? "";
+  if (waits.length !== 1 || !before.replace(/[.!]$/, "").endsWith(waits[0].said)) return [];
+  return [{ ...waits[0], said: `${waits[0].said}. ${lines[at[0]].replace(/\s+/g, " ").trim().replace(/[.!]$/, "")}` }];
+}
+function plainWaits(text: string, start: number | null): PrintedWait[] {
   // "Not covered in the first 30 days" is no "covered in 2019".
   if (start == null || CAME_BEFORE.test(text.replace(/\bnot\s+covered\s+in\s+the\s+first\b/gi, "not covered during the first")) || RIDER.test(text)) return [];
   const lines = text.replace(/\r/g, "").split("\n").map((l) => l.replace(/\s+/g, " ").trim());
