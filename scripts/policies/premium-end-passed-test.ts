@@ -42,7 +42,8 @@ async function pure() {
     for (const o of [{ noneStarted: undefined }, { startsText: undefined }, { severalPolicies: true }, { documentIds: ["other"] }]) assert.equal(startsLaterFor(items, [p(o)]).size, 0, JSON.stringify(o));
     assert.equal(startsLaterFor(items, [p({}), p({ startsText: "1 Mar 2027" })]).size, 0, "two starts");
     assert.equal(startsLaterFor(items, [p({}), p({ startsText: undefined, noneStarted: undefined })]).size, 0, "part of it runs already");
-    assert.equal(startsLaterLine("1 Feb 2027"), "Cover starts on 1 Feb 2027. Already counted in the total.");
+    assert.equal(startsLaterLine("1 Feb 2027", true), "Cover starts on 1 Feb 2027. Already counted in the total.");
+    assert.equal(startsLaterLine("1 Feb 2027", false), "Cover starts on 1 Feb 2027.", "no total is shown");
   });
 }
 
