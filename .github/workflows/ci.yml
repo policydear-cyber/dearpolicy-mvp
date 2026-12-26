@@ -200,6 +200,8 @@ jobs:
         run: npm run benefit-table:policy-premium-test
       - name: Coverage shows a premium row as a premium, not a benefit
         run: npm run benefit-table:premium-row-test
+      - name: Coverage shows what a benefit's own line prints beside its amount
+        run: npm run benefit-table:line-qualifier-test
       - name: Home and Life stages open on the owner, or on the first person with a document when the owner has none
         run: npm run family:opening-person-test
       - name: Not in my family can be undone from the document card and Coverage
