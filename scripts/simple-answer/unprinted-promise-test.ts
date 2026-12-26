@@ -133,6 +133,16 @@ const NO_USA = ["Area of cover\tWorldwide excluding USA and Canada"];
 for (const said of ["You are covered worldwide, including the USA.", "Yes, surgery is covered in Canada.", "Surgery in the United States is covered.", "Your plan covers you in the US."]) { goes(said, NO_USA); goes(said, ["Worldwide (except the United States of America & Canada)"]); }
 for (const said of ["You are covered worldwide, excluding the USA.", "Surgery is covered in Japan.", "Your cover will help us plan.", "Surgery is not covered in the USA."]) stays(said, NO_USA);
 stays("Yes, surgery is covered in Canada.", ["Area of cover\tWorldwide excluding USA"]);
+// Another plan, another area or a line of its own may cover that place: a true sentence is never cut.
+stays("Your travel plan covers you in the USA.", [...NO_USA, "Harbour Travel\nArea of cover\tWorldwide including USA"]);
+stays("Your travel plan covers you in the USA.", [...NO_USA, "Harbour Travel\nArea: Worldwide"]);
+stays("You are covered in Canada.", ["Option 1\tWorldwide excluding USA and Canada\nOption 2\tWorldwide including USA and Canada"]);
+stays("Hospital stays in Singapore are covered.", ["Travel\nWorldwide excluding Singapore", "Harbour Shield\nHospital stays in Singapore"]);
+stays("Emergency treatment in the USA is covered for up to 30 days.", ["Worldwide excluding USA\nEmergency treatment in the USA\t30 days"]);
+for (const said of ["You are covered for trips from Singapore.", "The travel plan covers trips that start in Singapore."]) stays(said, ["Travel\nWorldwide excluding Singapore"]);
+for (const said of ["The plan pays in US dollars.", "The USA is left out of your cover.", "Treatment in the USA has no cover.", "Cover is worldwide without the USA."]) stays(said, NO_USA);
+stays("You are covered for treatment.", ["Worldwide excluding treatment, tests"]);
+for (const page of ["Worldwide excl. USA", "Worldwide (excl USA)", "Worldwide cover excluding the USA", "World-wide, excluding U.S.A.", "Worldwide excluding\nUSA"]) goes("You are covered in the USA.", [page]);
 
 for (const page of ["Normal birth\tS$3,000", "Birth allowance\tS$500", "Premature birth\tS$1,000", "Birth of child\tS$500", "C-section\tS$4,000", "Childbirth\tS$3,000"]) stays("Yes, maternity is covered.", [page]);
 for (const page of ["Date of birth of the life insured\t12/03/1988", "Birth date: 12 March 1988", "Birth\t12/03/1988", "Place of birth\tSingapore", "Birth certificate needed"]) goes("Yes, maternity is covered.", [page]);
