@@ -66,6 +66,21 @@ async function main() {
     const zip = new JSZip(); zip.file("notes/word/documents.xml", "x"); zip.file("word/document.xml.rels", "x");
     assert.equal(sniffFileFormat(new Uint8Array(await zip.generateAsync({ type: "nodebuffer" }))).ok, false);
   });
+  await T("P12 a picture inside a file with no prefixes has its own kind, and the file keeps its tables", async () => {
+    const A = "http://schemas.openxmlformats.org/drawingml/2006/main", PIC = "http://schemas.openxmlformats.org/drawingml/2006/picture";
+    const none = (xml: string) => xml.replace(/(<\/?)w:/g, "$1").replace(/\sw:type/g, " q:type").replace(/xmlns:w=("[^"]+")/, `xmlns=$1 xmlns:q=$1`)
+      .replace("</tbl>", `</tbl><p><r><drawing><graphic xmlns="${A}"><graphicData><pic xmlns="${PIC}"><blip xmlns="${A}" r:embed="rId9"/></pic></graphicData></graphic></drawing></r></p>`);
+    assert.equal(await text(await file({ xml: none })), WANT);
+    const plain = (xml: string) => usualPrefixes(xml).replace(/\sxmlns="[^"]*"/g, "");
+    assert.equal(plain(`<p xmlns="${W}"><graphic xmlns="${A}"><pic xmlns="${PIC}"><blip xmlns="${A}"/></pic></graphic><t>5</t></p>`), "<w:p><a:graphic><pic:pic><a:blip/></pic:pic></a:graphic><w:t>5</w:t></w:p>");
+    assert.equal(plain(`<p xmlns="${W}"><formula xmlns="urn:other"><t>5</t></formula></p>`), "<w:p><formula><t>5</t></formula></w:p>");
+  });
+  await T("P13 comments and plain characters that never close are read quickly, and nothing after them is lost", () => {
+    const at = Date.now();
+    for (const x of ["<!--".repeat(200000), "<![CDATA[".repeat(200000), "<!--x-->".repeat(100000)]) usualPrefixes(x);
+    assert.ok(Date.now() - at < 2000, String(Date.now() - at));
+    assert.equal(usualPrefixes("<w:t>a<!-- <![CDATA[ -->b</w:t><![CDATA[c <!-- d]]><!-- e"), "<w:t>ab</w:t>c &lt;!-- d<!-- e");
+  });
   await T("P11 a long file is put under its usual prefixes quickly", () => { const at = Date.now(); usualPrefixes(`<x:d xmlns:x="${W}">${"<x:p><x:r><x:t>word </x:t></x:r></x:p>".repeat(60000)}${"<".repeat(20000)}${" a".repeat(20000)}</x:d>`); assert.ok(Date.now() - at < 2000, String(Date.now() - at)); });
   console.log(`word parts: ${failed} failed`);
   if (failed) process.exit(1);

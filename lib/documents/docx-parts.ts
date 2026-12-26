@@ -28,23 +28,46 @@ function xmlText(bytes: Buffer): string {
   return bytes.toString("utf8").replace(/^\ufeff/, "");
 }
 
-/** The XML with its tags and attributes under the usual prefixes. Its words are never changed. Exported for tests. */
-export function usualPrefixes(xml: string): string {
-  if (/<!--|<!\[CDATA\[/.test(xml)) xml = xml.replace(/<!--[\s\S]*?-->|<!\[CDATA\[([\s\S]*?)\]\]>/g, (_all, words?: string) => (words ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"));
-  const renamed = new Map<string, string>();
-  for (const m of xml.matchAll(/\sxmlns(?::([\w.-]+))?\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
-    const usual = PREFIXES.find(([address]) => address.test(m[2] ?? m[3] ?? ""))?.[1];
-    if (usual !== undefined && usual !== (m[1] ?? "")) renamed.set(m[1] ?? "", usual);
+/** Comments left out, and words marked as plain characters (<![CDATA[...]]>) written as ordinary ones. In one pass: one that never
+ * closes is left as it is, with everything after it. */
+function plainCharacters(xml: string): string {
+  const out: string[] = [];
+  let at = 0;
+  for (const m of xml.matchAll(/<!--|<!\[CDATA\[/g)) {
+    if (m.index < at) continue; // inside the one before it
+    const from = m.index + m[0].length, close = m[0] === "<!--" ? "-->" : "]]>", end = xml.indexOf(close, from);
+    if (end < 0) break;
+    out.push(xml.slice(at, m.index));
+    if (close === "]]>") out.push(xml.slice(from, end).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"));
+    at = end + close.length;
   }
-  if (!renamed.size && !/<[^<>]*='/.test(xml)) return xml;
-  const named = (prefix: string | undefined, name: string, tag: boolean) => {
+  return at ? out.join("") + xml.slice(at) : xml;
+}
+
+const ADDRESS = /\sxmlns(?::([\w.-]+))?\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+
+/** The XML with its tags and attributes under the usual prefixes. Its words are never changed. A prefix means what the nearest tag
+ * around it says: a file with no prefixes gives a picture inside it another unnamed kind of its own. Exported for tests. */
+export function usualPrefixes(given: string): string {
+  const xml = plainCharacters(given), usualOf = (address: string) => PREFIXES.find(([end]) => end.test(address))?.[1];
+  let other = false;
+  for (const m of xml.matchAll(ADDRESS)) { const usual = usualOf(m[2] ?? m[3] ?? ""); if (usual !== undefined && usual !== (m[1] ?? "")) other = true; }
+  if (!other && !/<[^<>]*='/.test(xml)) return xml;
+  let kinds = new Map<string, string | undefined>();
+  const around: (typeof kinds)[] = [];
+  const named = (within: typeof kinds, prefix: string | undefined, name: string, tag: boolean) => {
     // An attribute with no prefix has no kind of its own: only a tag takes the file's unnamed kind.
-    const usual = prefix === undefined && !tag ? undefined : renamed.get(prefix ?? "");
+    const usual = prefix === undefined && !tag ? undefined : within.get(prefix ?? "");
     return usual === undefined ? (prefix === undefined ? name : `${prefix}:${name}`) : usual ? `${usual}:${name}` : name;
   };
-  return xml.replace(/<(\/?)(?:([\w.-]+):)?([\w.-]+)((?:\s+[\w.:-]+\s*=\s*(?:"[^"]*"|'[^']*'))*)(\s*\/?)>/g, (_all, slash: string, prefix: string | undefined, name: string, attrs: string, end: string) =>
-    `<${slash}${named(prefix, name, true)}${attrs.replace(/(\s+)(?:([\w.-]+):)?([\w.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g, (all: string, space: string, p: string | undefined, n: string, double?: string, single?: string) =>
-      p === "xmlns" || (!p && n === "xmlns") ? all : `${space}${named(p, n, false)}="${double ?? single!.replace(/"/g, "&quot;")}"`)}${end}>`);
+  return xml.replace(/<(\/?)(?:([\w.-]+):)?([\w.-]+)((?:\s+[\w.:-]+\s*=\s*(?:"[^"]*"|'[^']*'))*)(\s*\/?)>/g, (_all, slash: string, prefix: string | undefined, name: string, attrs: string, end: string) => {
+    if (slash) { const tag = `</${named(kinds, prefix, name, true)}${end}>`; kinds = around.pop() ?? kinds; return tag; }
+    let within = kinds;
+    if (attrs.includes("xmlns")) { within = new Map(kinds); for (const m of attrs.matchAll(ADDRESS)) within.set(m[1] ?? "", usualOf(m[2] ?? m[3] ?? "")); }
+    if (!end.includes("/")) { around.push(kinds); kinds = within; }
+    return `<${named(within, prefix, name, true)}${attrs.replace(/(\s+)(?:([\w.-]+):)?([\w.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g, (all: string, space: string, p: string | undefined, n: string, double?: string, single?: string) =>
+      p === "xmlns" || (!p && n === "xmlns") ? all : `${space}${named(within, p, n, false)}="${double ?? single!.replace(/"/g, "&quot;")}"`)}${end}>`;
+  });
 }
 
 /** Reads a Word file's parts by their usual names ("word/document.xml"); null for a part the file does not have. */
