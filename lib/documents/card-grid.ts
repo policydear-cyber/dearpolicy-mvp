@@ -63,17 +63,19 @@ function cardsFrom(lines: PageLine[], from: number, middle: boolean): { rows: Pa
   const cols: Columns = { at: places(lines[from], middle), middle };
   const amountFirst = lines[from].cells.every(value);
   const bands: { cards: Card[]; y: number; gap: number }[] = [];
-  let next = from;
+  let next = from, unclear = false;
   while (next < lines.length) {
     const read = band(lines, next, cols, amountFirst);
     if (!read) break;
     // The next row of cards is no nearer than a card's own lines are to each other: else which name an amount goes with is not shown.
-    if (bands.length && lines[next - 1].y - lines[next].y < bands[bands.length - 1].gap * 0.95) return null;
+    if (bands.length && lines[next - 1].y - lines[next].y < bands[bands.length - 1].gap * 0.95) unclear = true;
     bands.push({ cards: read.cards, y: lines[next].y, gap: read.gap });
     next = read.next;
     if (read.cards.length < cols.at.length) break;
   }
   if (!bands.length) return null;
+  // Such lines are left as they are printed, all of them: the last two alone would look like a row of cards.
+  if (unclear) return { rows: lines.slice(from, next), next };
   // Another row of figures straight under the first one: names over a table's columns.
   const under = lines[next] && (placed(lines[next], cols) ?? placed(lines[next], { at: places(lines[from], !middle), middle: !middle }));
   if (!amountFirst && under && lines[next].cells.length > 1 && lines[next].cells.some(value)) return null;
