@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import type { AnswerStatement } from "@/components/answer-cards";
 import type { CountedPremiums } from "@/lib/policies/counted-premiums";
 import type { ClaimPerson } from "@/lib/claims/person";
-import { ASKS_YEARLY, YEARLY_TOTAL_ID, namesOneProduct, withoutAddUpStep, withoutNotAdded, yearlyPremiumStatements } from "@/lib/simple-chat/premium-total";
+import { ASKS_YEARLY, YEARLY_TOTAL_ID, namesOneProduct, totalsFirst, withoutAddUpStep, withoutNotAdded, yearlyPremiumStatements } from "@/lib/simple-chat/premium-total";
 import { premiumAboutOnePlan } from "@/lib/chat/premium-answer";
 
 let passed = 0;
@@ -34,7 +34,7 @@ async function main() {
     const out = await run([card("Ben Lee", "S$376.68"), card("Ann Lee", "S$200"), card("Ben Lee", "S$73.17")], "How much do we pay in premiums each year?", { m1: counted(7190.88), m2: counted(4520.16) });
     assert.deepEqual(out.map((s) => [s.personName, s.amount?.text, s.kind, s.id]), [["Ben Lee", "S$4,520.16", "calculation", `${YEARLY_TOTAL_ID}-1`], ["Ann Lee", "S$7,190.88", "calculation", `${YEARLY_TOTAL_ID}-2`]]);
     assert.ok(out.every((s) => (s as { charged?: true }).charged), "a premium, never 'depends on your case'");
-    assert.equal(out[0].text, "Total premiums a year, as counted on the Payments page.");
+    assert.equal(out[0].text, "Total premiums a year, as counted on the Premiums page.");
     assert.doesNotMatch(out[0].text, /\d/, "the figure is on the card, not in the words");
   });
   await check("what the total leaves out is said under it, in Payments' own words; one-off premiums are named as left out", async () => {
@@ -139,6 +139,13 @@ async function main() {
     assert.equal(withoutNotAdded("They are not added into a yearly total."), "");
     // Live 15 Dec (recheck-15dec-865): the whole bottom line was this sentence; it empties, so the hook puts TOTAL_SHOWN_LINE.
     assert.equal(withoutNotAdded("I have not added anything into a yearly total, because the premiums are charged at different frequencies and some pages do not say how often."), "");
+  });
+
+  await check("the totals stand before the first premium, after anything that is no premium (live 26 Dec: they came after eleven cards)", async () => {
+    const total = { ...card("Ann Lee", "S$2,400"), id: "t" }, benefit = card("Ann Lee", "S$5,000", false), note = { ...card("Ann Lee", ""), id: "n", amount: undefined } as unknown as AnswerStatement;
+    assert.deepEqual(totalsFirst([note, benefit, card("Ann Lee", "S$200"), card("Ann Lee", "S$73")], [total]).map((s) => s.id), ["n", benefit.id, "t", "c-Ann Lee-S$200", "c-Ann Lee-S$73"]);
+    assert.deepEqual(totalsFirst([note], [total]).map((s) => s.id), ["n", "t"]);
+    assert.match(readFileSync("lib/simple-chat/hook.ts", "utf8"), /answer\.statements = totalsFirst\(answer\.statements, totals\);/);
   });
 
   console.log(`\n${passed} passed, ${failed.length} failed`);

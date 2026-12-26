@@ -4,6 +4,7 @@ import { z } from "zod";
 import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { requireHouseholdContext, requireHouseholdOwnerContext, routeErrorResponse } from "@/lib/auth/request-context";
+import { anotherHouseholdIsOpen } from "@/lib/household/shown-household";
 import { ChatConflict,deleteHistory,listConversations } from "@/lib/chat/store";
 
 export const runtime="nodejs";
@@ -15,7 +16,8 @@ export async function GET(request:NextRequest){
     const scope=url.searchParams.get("scope")??url.searchParams.get("familyMemberId")??"all";
     if(!["all","family"].includes(scope))z.string().uuid().parse(scope);
     const cursor=url.searchParams.get("cursor");if(cursor)z.string().uuid().parse(cursor);
-    return NextResponse.json(await listConversations(accountId,scope,cursor));
+    // The page keeps whose chats these are, and names that household with each question and deletion.
+    return NextResponse.json({...await listConversations(accountId,scope,cursor),householdId:accountId});
   }catch(error){
     if(error instanceof z.ZodError)return NextResponse.json({error:"History lookup failed"},{status:400});
     const authResponse=routeErrorResponse(error);
@@ -27,11 +29,13 @@ const DeleteSchema=z.object({
   conversationId:z.string().uuid().optional(),
   scope:z.enum(["member","family","all"]).optional(),
   familyMemberId:z.string().uuid().optional(),
+  household:z.string().max(100).nullable().optional(),
 }).refine(body=>!!body.conversationId||body.scope==="all"||body.scope==="family"||(body.scope==="member"&&!!body.familyMemberId));
 export async function DELETE(request:NextRequest){
   try{
     const body=DeleteSchema.parse(await request.json().catch(()=>({})));
     const ctx=await requireHouseholdOwnerContext(request),accountId=ctx.householdId;
+    const elsewhere=anotherHouseholdIsOpen(accountId,body.household);if(elsewhere)return elsewhere;
     if(body.familyMemberId){
       const member=await query(`SELECT id FROM family_members WHERE id=$1 AND account_id=$2 AND ${activePredicate()}`,[body.familyMemberId,accountId]);
       if(!member.rows.length)return NextResponse.json({error:"Family profile not found."},{status:404});
