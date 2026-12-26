@@ -118,9 +118,39 @@ test("Household: memberships with no open household is a failed read, not an acc
 test("Household: an account that belongs to none is still told so", async ({ page }) => {
   await mock(page, { paths: [], how: null });
   await page.route("**/api/household", (route) => json(route, { memberships: [], activeHouseholdId: null, activeHouseholdName: null, households: [] }));
-  await page.goto("/household");
-  await expect(page.getByText(/not part of a household yet/)).toBeVisible();
-  await expect(page.getByTestId("household-load-failed")).toHaveCount(0);
+  for (const path of ["/", "/policies", "/family", "/ledger", "/schedule", "/records", "/chat", "/household", "/usage"]) {
+    await page.goto(path);
+    await expect(page.getByTestId("household-none")).toContainText("You’re not in a household now.");
+    await expect(page.locator("main .alert.error")).toHaveCount(0);
+  }
+  await expect(page).toHaveTitle("Start a household · DearPolicy");
+  // Learn needs no household.
+  await page.goto("/learn");
+  await page.waitForLoadState("networkidle");
+  expect(new URL(page.url()).pathname).toBe("/learn");
+});
+
+test("An account removed from its only household is told that, not only that it has none", async ({ page }) => {
+  await mock(page, { paths: [], how: null });
+  await page.route("**/api/household", (route) => json(route, { memberships: [], activeHouseholdId: null, activeHouseholdName: null, households: [], lastOpenGone: true }));
+  await page.goto("/policies");
+  await expect(page.getByTestId("household-none")).toContainText("You’re no longer in the household you had open here.");
+  await expect(page.getByRole("button", { name: "Start a new household" })).toBeVisible();
+});
+
+test("A household that could not be read never sends anyone to the page for having none", async ({ page }) => {
+  await mock(page, { paths: [], how: null });
+  for (const answer of [{ status: 500, body: { error: "Database error" } }, { status: 200, body: {} }, { status: 200, body: { ...HOUSEHOLD, activeHouseholdId: null } }]) {
+    await page.route("**/api/household", (route) => json(route, answer.body, answer.status));
+    await page.goto("/policies");
+    await page.waitForLoadState("networkidle");
+    expect(new URL(page.url()).pathname).toBe("/policies");
+    // Nor does that page say it, opened from a bookmark or refreshed (Critic).
+    await page.goto("/household/none");
+    await expect(page.getByTestId("household-load-failed")).toContainText("Your household couldn’t be loaded.");
+    await expect(page.getByTestId("household-none")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Start a new household" })).toHaveCount(0);
+  }
 });
 
 test("Ask says a lost connection and a server error in plain words", async ({ page }) => {

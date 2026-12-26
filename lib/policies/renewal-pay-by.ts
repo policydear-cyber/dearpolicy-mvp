@@ -106,7 +106,9 @@ export async function withRenewalPayBy(accountId: string, policies: PolicyDate[]
     // A reminder's day still to come stands over the first notice's, now gone.
     const found = dated.some(ahead) ? dated.filter(ahead) : dated;
     // Two notices with two days: which one stands is not known.
-    if (!found.length || new Set(found.map((x) => x.day)).size > 1) return p;
+    // Its day can't be said, and the notice is on file all the same: it is not asked for again.
+    const unsaid = p.state === "renewal_due" && !p.nextTerm && dated.length ? { ...p, renewalNoticeOnFile: true as const } : p;
+    if (!found.length || new Set(found.map((x) => x.day)).size > 1) return unsaid;
     const { notice, day, before } = found[0], number = normalizedIdentifier(byId.get(notice)?.policy_number);
     // A payment of this policy made since the notice could have been sent, as lapse warnings are settled (lapse-warning.ts).
     // The notice's own record is not a payment: its date can be the day it asks for.
@@ -116,7 +118,7 @@ export async function withRenewalPayBy(accountId: string, policies: PolicyDate[]
       return !notices.some((id) => id === doc) && on != null && on <= today && on >= day - 92
         && ((r.policy_id != null && p.documentIds.includes(r.policy_id)) || (!!number && normalizedIdentifier(r.policy_number) === number));
     });
-    if (settled) return p;
+    if (settled) return unsaid;
     const by = { payByText: dayText(day), ...(before ? { payBefore: true as const } : {}), ...(!ahead({ day, before }) ? { passed: true as const } : {}) };
     return p.nextTerm ? { ...p, nextTerm: { ...p.nextTerm, ...by } } : { ...p, renewalPayBy: by };
   });

@@ -100,7 +100,7 @@ test("'Needs a look' lists the documents the fold never hides, less ones still b
   assert.match(page, /\{counts\.personal > 0 && <button className=\{view === "personal"/);
   assert.match(page, /\{counts\.reference > 0 && <button className=\{view === "reference"/);
   assert.match(page, /\{counts\.attention > 0 && <button/);
-  assert.match(page, /\{counts\.attention > 0 && <button className=\{view === "attention" \? "active" : ""\} data-testid="filter-needs-a-look" onClick=\{\(\) => setFilter\("attention"\)\}>Needs a look <b>\{counts\.attention\}<\/b><\/button>\}/);
+  assert.match(page, /\{counts\.attention > 0 && <button className=\{view === "attention" \? "active" : ""\} data-testid="filter-needs-a-look" aria-pressed=\{view === "attention"\} onClick=\{\(\) => setFilter\("attention"\)\}>Needs a look <b>\{counts\.attention\}<\/b><\/button>\}/);
   assert.doesNotMatch(page, /className=\{filter === "/);
 });
 test("the filter, the badge and Coverage say Product info, never the old jargon General wording", () => {
