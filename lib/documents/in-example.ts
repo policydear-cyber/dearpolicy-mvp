@@ -6,16 +6,21 @@
  * lines under a heading that says only "Example", and must be printed nowhere else on the page. A blank line or a heading
  * ends the example, unless the line goes on about its person ("He is paid"). "Scenario 1: if you die in an accident, we pay"
  * and "Illustration" over a list are how some policies set out their benefits, so those need a person too (Critic). */
-const WORDS = String.raw`(?:(?:for\s+)?example|for\s+instance|case\s+stud(?:y|ies)|illustration|(?:illustrative|worked)\s+examples?|(?:sample\s+)?scenario)s?`;
+/** "How it works", "How your plan pays", "See how this benefit works", "Meet Mr Tan": a heading over a story as often as over
+ * the rule itself, so it needs a person too. */
+const SHOWS_HOW = String.raw`(?:(?:see|here(?:'|\u2019)?s|this\s+is)\s+)?how\s+(?:it|this|we|(?:(?:the|your|our|this|each)\s+)?(?:[a-z]+\s+){0,3}(?:benefit|plan|policy|cover|rider|claim)s?)\s+(?:work|pay|(?:is|are)\s+paid)s?|meet\s+(?:Mr|Mrs|Ms|Mdm|Madam|Miss)\.?\s+[a-z]+`;
+const WORDS = String.raw`(?:(?:for\s+)?example|for\s+instance|case\s+stud(?:y|ies)|illustration|(?:illustrative|worked)\s+examples?|(?:sample\s+)?scenario|${SHOWS_HOW})s?`;
 const OPENS = new RegExp(String.raw`^\W*(?:\d{1,2}[.)]\s*)?${WORDS}\b\s*(?:\d{1,2}|[a-z])?\s*(?:$|[:.,\u2013\u2014-])`, "i");
 const HEADING_ONLY = new RegExp(String.raw`^\W*(?:\d{1,2}[.)]\s*)?${WORDS}\b\s*(?:\d{1,2}|[a-z])?\W*$`, "i");
+/** A person named under "How your plan works" may be the household's own, so for names only a heading that says example counts. */
+const SHOWS = new RegExp(String.raw`^\W*(?:\d{1,2}[.)]\s*)?${SHOWS_HOW}`, "i");
 /** A line that starts something new: a numbered or lettered clause, a bullet, or a table row. */
 const NEW_ITEM = /^\s*(?:\(?(?:\d{1,3}(?:\.\d{1,3})*|[a-z]|[ivx]{1,4})[.)]|\d{1,3}(?:\.\d{1,3})+\s|section\b|benefit\s+\d|[\u2022\u25aa\u25cf*-]\s)|\t/i;
 const SENTENCE_ENDS = /[.!?:]["')\u201d\u2019]?\s*$/;
-const PERHAPS_A_RULE = /^\W*(?:\d{1,2}[.)]\s*)?(?:illustration|scenario)/i;
+const PERHAPS_A_RULE = new RegExp(String.raw`^\W*(?:\d{1,2}[.)]\s*)?(?:illustration|scenario|${SHOWS_HOW})`, "i");
 /** A line about the example's person. "If the insured is hurt, we pay him" and "he or she" are a rule's own words. */
 const PERSON = /\b(?:Mr|Mrs|Ms|Mdm|Madam|Miss|Dr)\.?\s+[A-Z]|^\W*(?:he|she|his|her)\b|\b(?:him|he|she)\b/i;
-const ANYONE = /\b(?:he|him|his)\s*(?:\/|or)\s*(?:she|her)\b|\b(?:(?:the|an?|each|any|every)\s+(?:life\s+)?(?:insured|assured|policy\s?holder|policy\s?owner|member|claimant|person|child|employee|beneficiary)|life\s+assured|insured\s+person)\b/i;
+const ANYONE = /\b(?:he|him|his)\s*(?:\/|or)\s*(?:she|her)\b|\b(?:(?:the|an?|each|any|every)\s+(?:life\s+)?(?:insured|assured|policy\s?holder|policy\s?owner|member|claimant|person|child|employee|beneficiary)|life\s+assured|insured\s+person|your\s+(?:wife|husband|spouse|partner|son|daughter|child|baby|parent|mother|father|helper))\b/i;
 const STORY = { test: (text: string) => PERSON.test(text) && (/\b(?:Mr|Mrs|Ms|Mdm|Madam|Miss)\.?\s+[A-Z]/.test(text) || !ANYONE.test(text)) };
 const plain = (t: string) => t.replace(/[\s\u00a0]+/g, " ").trim().toLowerCase();
 
@@ -53,7 +58,7 @@ export function printedOnlyInExamples(pages: readonly { text: string }[], prints
   return printed;
 }
 /** Does this line itself begin an example? */
-export const opensExample = (line: string) => OPENS.test(line);
+export const opensExample = (line: string) => OPENS.test(line) && !SHOWS.test(line);
 
 /** "Hospital cash: S$200 a day", "Hospital cash S$200 a day": a row of its own, whatever the line above left unfinished. */
 const OWN_ROW = { test: (text: string) => /^\s*[A-Z][a-z]/.test(text) && /(?:\$|\u20ac|\u00a3|\b[A-Z]{2,3}\s?)\d|\d\s?%/.test(text) && !/^\s*(?:We|You|This|The|That|It|In|So)\b/.test(text) && !STORY.test(text) };
@@ -66,7 +71,7 @@ const goesOn = (above: string, line: string) => /^\s*[a-z]/.test(line) || /(?:,|
 function inExample(lines: string[], line: number, person = false): boolean {
   const story = !person && STORY.test(lines[line]);
   // "for" at the end of the line above: "for / example, crutches" goes on with the rule.
-  const opens = (n: number, told: boolean) => OPENS.test(lines[n]) && (told || (!PERHAPS_A_RULE.test(lines[n]) && !/\bfor\s*$/i.test(lines[n - 1] ?? "")));
+  const opens = (n: number, told: boolean) => OPENS.test(lines[n]) && !(person && SHOWS.test(lines[n])) && (told || (!PERHAPS_A_RULE.test(lines[n]) && !/\bfor\s*$/i.test(lines[n - 1] ?? "")));
   if (opens(line, story || person)) return true;
   let told = story || person, printed = 0;
   for (let above = line - 1; above >= 0 && printed < (story ? 8 : 3); above--) {
@@ -76,7 +81,7 @@ function inExample(lines: string[], line: number, person = false): boolean {
     if (!plain(text)) { if (!story && !HEADING_ONLY.test(lines.slice(0, above).filter((l) => plain(l)).pop() ?? "")) return false; continue; }
     printed++;
     told ||= STORY.test(text);
-    if (HEADING_ONLY.test(text)) return told || !PERHAPS_A_RULE.test(text);
+    if (HEADING_ONLY.test(text) && !(person && SHOWS.test(text))) return told || !PERHAPS_A_RULE.test(text);
     // A story that began beside the word "Example" goes on only while its lines are unfinished, or about its person.
     if (opens(above, told)) return (person ? goesOn(lines[line - 1], lines[line]) : !lines.slice(above + 1, line + 1).some((l) => OWN_ROW.test(l))) && lines.slice(above, line).filter((l) => plain(l)).every((l, i) => !SENTENCE_ENDS.test(l) || (story && (i === 0 || STORY.test(l))));
     if (isTitle(text) && /^\W*[A-Z]/.test(under)) return false;
