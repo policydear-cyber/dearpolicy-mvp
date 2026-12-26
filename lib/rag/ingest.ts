@@ -25,7 +25,7 @@ import { JobDeferral } from "@/lib/jobs/deferral";
 import { crossCheckPages, suspectPages, uncheckedPagesNote } from "@/lib/documents/layout-check";
 import { chunkPages } from "@/lib/documents/chunk";
 import { deletePolicyPassages, indexPolicyPassages, pineconeEnabled } from "@/lib/rag/pinecone";
-import { buildCodeOnlyExtraction, extractPolicyStructure, detectHighConfidenceReferenceRole, type PolicyExtraction } from "@/lib/ai/extract-policy";
+import { buildCodeOnlyExtraction, extractPolicyStructure, replyCutShort, detectHighConfidenceReferenceRole, type PolicyExtraction } from "@/lib/ai/extract-policy";
 import { REFERENCE_ROLES, deterministicDocumentRole, formNameExact, documentAuthority, looksLikeActualPersonName, printedDocumentRole, roleOnReread, sanitizePolicyExtraction } from "@/lib/documents/intelligence";
 import { factCheckExtraction, personNamed } from "@/lib/documents/fact-check";
 import { withoutExamplePeople } from "@/lib/documents/example-person";
@@ -1146,6 +1146,8 @@ export async function processPolicy(args: ProcessPolicyArgs) {
       // this same document established (and verified): that reading is used
       // again, re-checked below against these pages. Only a document never
       // read before falls back to what plain code can read.
+      // Too long even for the shorter sample: reading it again gives the same, so the card says what does help.
+      if (replyCutShort(error)) messyNotes.push(LONG_LIST_NOTE);
       const previous = await previousReading(args);
       if (previous) raw = previous;
       else { raw = buildCodeOnlyExtraction(pages); readInPart = true; }
