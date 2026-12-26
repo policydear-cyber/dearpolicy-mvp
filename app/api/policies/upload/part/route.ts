@@ -4,6 +4,7 @@ import { appendPolicyUploadPart } from "@/lib/storage";
 import { MAX_DOCUMENT_BYTES } from "../accept";
 import { UPLOAD_COPY } from "@/lib/documents/upload-problems";
 import { verifyUploadIntent } from "../intent-token";
+import { anotherHouseholdIsOpen } from "@/lib/household/shown-household";
 
 export const runtime = "nodejs";
 export const ROUTE_AUTH = "household-member" as const;
@@ -21,6 +22,8 @@ export async function PUT(request: NextRequest) {
   try {
     const ctx = await requireHouseholdOwnerContext(request);
     const intent = verifyUploadIntent(request.headers.get("x-upload-token"));
+    const elsewhere = intent?.userId === ctx.userId ? anotherHouseholdIsOpen(ctx.householdId, intent.householdId) : null;
+    if (elsewhere) return elsewhere;
     if (!intent || intent.driver !== "local" || intent.householdId !== ctx.householdId || intent.userId !== ctx.userId) {
       return NextResponse.json({ error: "This upload has expired. Choose the file again." }, { status: 403 });
     }

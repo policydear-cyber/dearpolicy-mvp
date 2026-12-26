@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireCurrentUser, UnauthenticatedError } from "@/lib/auth/session";
 import { acceptInvitation, householdAlreadyJoined, ForbiddenError, NotFoundError } from "@/lib/household/repo";
-import { ACTIVE_HOUSEHOLD_COOKIE } from "@/lib/auth/request-context";
+import { rememberOpenHousehold } from "@/lib/household/open-household-cookie";
 import { clientKey } from "@/lib/http/rate-limit";
 import { createDbRateLimiter } from "@/lib/http/db-rate-limit";
 
@@ -55,13 +55,7 @@ export async function POST(request: Request) {
       householdId = joined;
     }
     const response = NextResponse.json({ ok: true, householdId });
-    response.cookies.set(ACTIVE_HOUSEHOLD_COOKIE, householdId, {
-      httpOnly: false,
-      sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
-      path: "/",
-      maxAge: 60 * 60 * 24 * 365,
-    });
+    rememberOpenHousehold(response, householdId, user.id);
     return response;
   } catch (error) {
     if (error instanceof UnauthenticatedError) {
