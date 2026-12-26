@@ -84,6 +84,9 @@ function amendmentText(pages: { text: string }[]): string | null {
 }
 /** What has a sum of its own beside the policy's: "The sum insured for your accidental death rider", "your spouse's sum insured". */
 const OWN_SUM = /\b(rider|accident|spouse|wife|husband|child)/gi;
+/** The rest of a sentence on its line, a sentence that goes on about the change just made, and a printed day. */
+const SENTENCE = /^(?:[^.;]|[.;](?=\S))*/, ABOUT_IT = /^(?:this|these|it|the\s+(?:change|increase|reduction|new\s+sum)|effective|with\s+effect|start(?:s|ing)?)\b/i;
+const DATE_LIKE = /\d{4}-\d{2}-\d{2}|\d{1,2}(?:st|nd|rd|th)?[\s/.-]+(?:\d{1,2}|[A-Z][a-z]{2,8})[\s,/.-]+(?:\d{4}|\d{2})(?!\d)|[A-Z][a-z]{2,8}\s+\d{1,2},?\s+\d{4}/g;
 export type WholeSum = Pick<NewSum, "from" | "on"> & { of?: string[] };
 /** Whether the changed sum is this cover's: a rider's is a rider cover's, an accident's one named so, and a spouse's nobody's here. */
 export const changesSumOf = (w: WholeSum, c: { cover?: string | null; product?: string | null; riderOf?: string | null }): boolean => (w.of ?? []).every((x) => {
@@ -94,10 +97,21 @@ export const changesSumOf = (w: WholeSum, c: { cover?: string | null; product?: 
 export function wholeSumChange(pages: { text: string }[]): WholeSum | null {
   const text = amendmentText(pages);
   if (text == null) return null;
-  const plain = newSums(text, WHOLE_SUM), said = [...text.matchAll(new RegExp(SET_TO.source, "gi"))]
-    .map((m) => { const rest = /^(?:[^.\n]|\.\d)*/.exec(text.slice(m.index + m[0].length))?.[0] ?? "", on = new RegExp(DAY, "i").exec(rest)?.[0];
-      return { from: figure(new RegExp(String.raw`\bfrom\s+${MONEY}`, "i").exec(m[0])?.[1]), on: on ? startDay(on) : null,
-        of: [...new Set([...(text.slice(text.lastIndexOf("\n", m.index) + 1, m.index).split(/[.;]\s/).pop()! + m[0]).matchAll(OWN_SUM)].map((x) => x[1].toLowerCase()))] }; });
+  const plain = newSums(text, WHOLE_SUM), lines = text.split("\n").map((l) => l.trim());
+  const said = lines.flatMap((line, i) => [...line.matchAll(new RegExp(SET_TO.source, "gi"))].flatMap((m) => {
+    // The whole sentence, over a line break too, and a next one about this change: "With effect from 1 March 2099, the sum insured is …",
+    // "… to S$150,000" / "for accidental death only", "This change starts on 1 March 2099." (Critic on #1586).
+    const above = lines[i - 1] ?? "", before = `${STANDS_APART(above) ? "" : above} ${line.slice(0, m.index)}`.split(/[.;]\s/).pop()!;
+    const tail = line.slice(m.index + m[0].length), next = lines.slice(i + 1).find(Boolean) ?? "";
+    const own = SENTENCE.exec(tail)?.[0] ?? "", more = tail.slice(own.length).replace(/^[.;\s]+/, "") || next;
+    const after = own.length === tail.length && /^(?:\p{Ll}|\()/u.test(next) ? `${own} ${SENTENCE.exec(next)?.[0] ?? ""}` : own, about = ABOUT_IT.test(more) ? SENTENCE.exec(more)?.[0] ?? "" : "";
+    if (/\b(?:only|if|unless|until|provided|once|when|while)\b/i.test(`${after} ${about}`)) return [];
+    // A start day printed but not read is never taken as past, and "will be" needs one.
+    const days = [...`${before} ${after} ${about}`.matchAll(DATE_LIKE)].map((d) => startDay(d[0]));
+    if (days.some((d) => !d) || (!days.length && /\bwill\s+be\b/i.test(m[0]))) return [];
+    const last = (days as string[]).sort((a, b) => printedDay(a)! - printedDay(b)!).pop() ?? null;
+    return [{ from: figure(new RegExp(String.raw`\bfrom\s+${MONEY}`, "i").exec(m[0])?.[1]), on: last, of: [...new Set([...`${before} ${m[0]} ${after}`.matchAll(OWN_SUM)].map((x) => x[1].toLowerCase()))] }];
+  }));
   const all: WholeSum[] = [...plain, ...said], own = all.filter((x) => !x.of?.length), use = own.length ? own : all, of = use[0]?.of ?? [];
   return use.length ? { from: use.find((x) => x.from != null)?.from ?? null, on: use.find((x) => x.on)?.on ?? null, ...(of.length ? { of } : {}) } : null;
 }
