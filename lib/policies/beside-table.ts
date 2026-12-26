@@ -27,10 +27,20 @@ const REFUSED=/\bnot\s+(?:be\s+)?(?:pay|paid|payable|cover|covered|reimburse\w*)
 const NOT_COVER=/\b(?:commissions?|advis[eo]rs?|agents?|refund\w*|bonus(?:es)?|dividends?|stamp\s+duty|subscriptions?|contributions?|tax\s+relief|GIRO|charges?\s+(?:of|up\s+to)|cancellation\s+(?:charge|fee)|late\s+payment|you\s+(?:may\s+|can\s+)?pay)\b/i;
 /** A shop's thanks, an offer to buy more, an office charge, and what a policy is worth when it is given up. */
 const OFFER=/\b(?:vouchers?|gift\s+(?:cards?|vouchers?|certificates?)|free\s+gifts?|cash\s?back|rebates?|refer\s+(?:a|your)\s+friends?|upgrade\s+(?:today|now|to|your)|administration\s+(?:charge|fee)|replacement\s+(?:certificate|policy|card)|surrender\w*|cash\s+value)\b/i;
-/** "S$500,000 in all for any one event": the most paid for everything together. */
-const IN_ALL=/\bin\s+(?:all|aggregate)\s+(?:for|under|in|during|per)\b/i;
+/** The same words are part of a benefit when the insurer itself pays: "We will pay the administration fee of up to S$100 your
+ * airline charges", "S$150 for a replacement passport", "S$50,000 or the cash value, whichever is higher". Not when it is
+ * thanks for buying or renewing, or the value paid out when the policy is given up (Critic). */
+const INSURER_PAYS=/\b(?:we|insurer|company|policy|plan|rider)(?:['\u2019]ll)?\s+(?:(?:will|shall|may|also|further|additionally)\s+){0,3}(?:pays?|reimburses?|covers?|gives?)\b/i;
+const FOR_BUYING=/\b(?:renew\w*|refer|sign(?:ing)?\s+up|buy|purchase|apply)\b|\bupgrade\s+(?:today|now)\b|\b(?:pays?|gives?)\s+(?:you\s+)?(?:the|its|any|a)\s+(?:\p{L}+\s+)?(?:surrender|cash)\s+value\b/iu;
+const isOffer=(s:string)=>OFFER.test(s)&&!(INSURER_PAYS.test(s)&&!FOR_BUYING.test(s));
+/** "S$500,000 in all for any one event": the most paid for everything together. "S$1,000 in all for dental treatment" and
+ * "physiotherapy up to S$2,000 in aggregate per policy year" say what they are for, and are benefits (Critic). */
+const IN_ALL=new RegExp(String.raw`(?:^|\b(?:pays?|reimburses?|covers?|payable|paid|is|are|be)\s+(?:you\s+)?)\W*(?:up\s+to|(?:a\s+)?maximum\s+of|(?:no|not)\s+more\s+than|at\s+most)?\s*${MONEY}\s+in\s+(?:all|aggregate)\s+(?:for|under|in|during|per)\s+(?:(?:any|each|every|all|one|single|the|this|your|a)\s+){0,3}(?:policy|plan|events?|accidents?|occurrences?|years?|period|trips?|claims?|persons?|insured)\b(?:(?!\bfor\b)[\p{L}\s])*\W*$`,"iu");
 /** A sentence about a person by name is a story or a letter, not the policy's rule. */
-const NAMED_PERSON=/\b(?:Mr|Mrs|Ms|Mdm|Madam|Miss)\.?\s+[A-Z]/;
+const NAMED_PERSON=/\b(?:Mr|Mrs|Ms|Mdm|Madam|Miss)\.?\s+(\p{Lu}[\p{L}'\u2019-]*)/gu;
+/** Unless the page prints them as the person it is about: "Life assured: Mr Tan Wei Ming", "Dear Mdm Lee" (Critic). */
+const namesTheirs=(page:string,surname:string)=>new RegExp(String.raw`(?:insured(?:\s+person)?|assured|policy\s?holder|policy\s?owner|member|employee|beneficiary|nominee|name|dear)\s*(?:[:\t]|\s)\s*(?:Mr|Mrs|Ms|Mdm|Madam|Miss)\.?\s+${surname}(?!\p{L})`,"iu").test(page);
+const namedStory=(s:string,page:string)=>[...s.matchAll(NAMED_PERSON)].some(m=>!namesTheirs(page,m[1]));
 /** A sum payable on a calendar day or every month by the page's own words, with no event, is an instalment. */
 const FALLS_DUE=/\b(?:payable|paid|due)\s+(?:on|by|before|from)\s+(?:the\s+)?\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+|\p{L}{3,9}\b)/iu;
 /** A sentence about one named plan or option: its sum is not another plan's, and the catalogue has no place to say so. */
@@ -40,8 +50,8 @@ const ONE_PLAN=/\b(?:plan|option|tier|class|package)\s+(?:[A-H]|[1-9]\d?|one|two
 const PRICE=String.raw`(?:premiums?|excess|deductibles?|co-?pay\w*|co-?insurance|fees?)`;
 const PRICED=new RegExp(String.raw`(?<!\bpays?\s+(?:\p{L}+\s+){0,2})\b${PRICE}\s*(?:of|is|are|:)?\s*(?:${MONEY}|\d[\d.]*\s?%)|${MONEY}\s+(?:${PRICE})\b`,"giu");
 
-function saysWhatIsPaid(whole:string){
-  if(NOT_COVER.test(whole)||FALLS_DUE.test(whole)||ONE_PLAN.test(whole)||OFFER.test(whole)||IN_ALL.test(whole)||NAMED_PERSON.test(whole))return false;
+function saysWhatIsPaid(whole:string,page:string){
+  if(NOT_COVER.test(whole)||FALLS_DUE.test(whole)||ONE_PLAN.test(whole)||isOffer(whole)||IN_ALL.test(whole)||namedStory(whole,page))return false;
   const sentence=whole.replace(PRICED," ");
   if(!SUM.test(sentence)&&!SHARE.test(sentence))return false;
   if(REFUSED.test(sentence)||CEILING.test(sentence))return false;
@@ -66,7 +76,7 @@ export function payoutsBesideTable(pageText:string,rows:{line:string}[]):string[
     else runs.push(cells[0]);
     open=!/[.;:!?]$/.test(cells[0]);
   }
-  return runs.flatMap(run=>run.split(/(?<=[.;!?])\s+(?=[\p{Lu}(])/u)).filter(s=>s.length>=12&&saysWhatIsPaid(s)&&!quotedOnlyInExamples(pageText,s));
+  return runs.flatMap(run=>run.split(/(?<=[.;!?])\s+(?=[\p{Lu}(])/u)).filter(s=>s.length>=12&&saysWhatIsPaid(s,pageText)&&!quotedOnlyInExamples(pageText,s));
 }
 
 const words=(s:string)=>new Set((s.normalize("NFKC").toLowerCase().match(/\p{L}{3,}/gu)??[]).filter(w=>!["benefit","benefits","the","and","for","per","cover","coverage","plan"].includes(w)));

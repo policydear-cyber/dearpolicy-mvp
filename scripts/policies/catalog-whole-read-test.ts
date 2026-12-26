@@ -224,6 +224,8 @@ async function main() {
       [false, "How the benefit is paid\nHospital cash: S$200 a day", "Hospital cash: S$200 a day"],
       [false, "How it works\nMr Tan is paid S$600.\n\nWe will pay S$200 for each day in hospital.", "We will pay S$200 for each day in hospital."],
       [false, "How it works\nMr Tan is paid S$600.\nHospital cash\nWe will pay S$200 for each day in hospital.", "We will pay S$200 for each day in hospital."],
+      [false, "How this benefit works\nWe pay your spouse S$20,000 when she gives birth.", "We pay your spouse S$20,000 when she gives birth."],
+      [false, "How the plan pays\nIf your wife stays in hospital she gets S$300 a day.\nWe pay S$200 a day for you.", "We pay S$200 a day for you."],
       [false, "How we pay your claim within 14 days is set out here. We will pay S$200 a day.", "We will pay S$200 a day."],
     ] as [boolean, string, string][]) assert.equal(quotedOnlyInExamples(page, quote), told, page);
     for (const [told, page] of [[false, "How your plan works\nMei Tan is covered for S$100,000."], [false, "How it works\nMei Tan, spouse, Plan A"], [true, "Example\nMei Tan is covered for S$100,000."]] as [boolean, string][])

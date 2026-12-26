@@ -20,7 +20,7 @@ const SENTENCE_ENDS = /[.!?:]["')\u201d\u2019]?\s*$/;
 const PERHAPS_A_RULE = new RegExp(String.raw`^\W*(?:\d{1,2}[.)]\s*)?(?:illustration|scenario|${SHOWS_HOW})`, "i");
 /** A line about the example's person. "If the insured is hurt, we pay him" and "he or she" are a rule's own words. */
 const PERSON = /\b(?:Mr|Mrs|Ms|Mdm|Madam|Miss|Dr)\.?\s+[A-Z]|^\W*(?:he|she|his|her)\b|\b(?:him|he|she)\b/i;
-const ANYONE = /\b(?:he|him|his)\s*(?:\/|or)\s*(?:she|her)\b|\b(?:(?:the|an?|each|any|every)\s+(?:life\s+)?(?:insured|assured|policy\s?holder|policy\s?owner|member|claimant|person|child|employee|beneficiary)|life\s+assured|insured\s+person)\b/i;
+const ANYONE = /\b(?:he|him|his)\s*(?:\/|or)\s*(?:she|her)\b|\b(?:(?:the|an?|each|any|every)\s+(?:life\s+)?(?:insured|assured|policy\s?holder|policy\s?owner|member|claimant|person|child|employee|beneficiary)|life\s+assured|insured\s+person|your\s+(?:wife|husband|spouse|partner|son|daughter|child|baby|parent|mother|father|helper))\b/i;
 const STORY = { test: (text: string) => PERSON.test(text) && (/\b(?:Mr|Mrs|Ms|Mdm|Madam|Miss)\.?\s+[A-Z]/.test(text) || !ANYONE.test(text)) };
 const plain = (t: string) => t.replace(/[\s\u00a0]+/g, " ").trim().toLowerCase();
 

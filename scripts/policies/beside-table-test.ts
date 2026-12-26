@@ -63,6 +63,14 @@ async function main() {
       "Upgrade today and get cover of up to S$1,000,000.", "The surrender value of S$3,200 is payable if you end the policy.", "Mr Tan broke his arm; the policy pays S$500.", "The cash value of S$900 is paid on surrender.",
       "You will get a S$50 gift card if you refer a friend.", "The insured person receives a refund of S$20.", "The insured person pays S$50 for each visit.", "The policyholder must pay S$300 a month.", "Excess: maximum S$80 per visit"]) assert.deepEqual(of(TABLE + said), [], said);
   });
+  await test("B2d the same words in a benefit do not hide it (Critic)", () => {
+    for (const said of ["We will pay S$150 for a replacement card or passport lost abroad.", "We will pay the administration fee of up to S$100 your airline charges to change your ticket.", "If you die we will pay S$50,000 or the cash value, whichever is higher.",
+      "We will pay up to S$300 for unused entertainment vouchers and tickets.", "We will pay up to S$400 to upgrade your room when a ward is full.", "We will pay a hospital cashback of S$100 a day.", "We will pay S$1,000 in all for dental treatment after an accident.",
+      "We will pay up to S$2,000 in aggregate per policy year for physiotherapy.", "We will reimburse physiotherapy up to S$2,000 in aggregate per policy year.", "We will pay up to S$2,000 in all for loss of baggage."]) assert.equal(of(TABLE + said).length, 1, said);
+    for (const said of ["We will pay the surrender value of S$3,200 if you end the policy.", "We will give you a S$20 voucher when you renew online.", "We will pay S$500,000 in aggregate per policy year.", "We will pay Mr Tan S$500 for his broken arm."]) assert.deepEqual(of(TABLE + said), [], said);
+    const named = "We will pay S$10,000 to Mrs Tan Mei Ling on the death of her husband.";
+    assert.equal(of("Beneficiary: Mrs Tan Mei Ling\n" + TABLE + named).length, 1); assert.deepEqual(of("Policyholder: Mr Lim Boon\n" + TABLE + named), []);
+  });
   await test("B3 only what those sentences say is taken from the reply, never the table told again", () => {
     const said = "We will also pay a funeral benefit of S$5,000 on death.", page = TABLE + said + "\nWe pay S$100,000 for accidental death.\nDeath: S$420.00";
     const rows = benefitRowsFromText(page), payouts = of(page), take = (name: string, quote: string) => foundBesideTable({ name, quote }, payouts, rows);
