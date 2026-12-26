@@ -276,6 +276,7 @@ export function renderPageLayout(items:TextItem[],pageWidth:number):PageLayout{
   // exact-quote check keeps working against this text.
   return {text:lines.map(line=>line.text).join("\n"),lines};
 }
+import { MORE_CURRENCY_CODES, MORE_CURRENCY_SIGNS } from "@/lib/format/currency";
 import { WORDED_SHARE_CELL } from "@/lib/policies/word-fractions";
 import { SAID_APPLIES, SAID_COST_HEAD, SAID_NOT_MONEY_COLUMN, SAID_PLAN_COLUMN, saidHead, saidLabelPrices, saidMoneyHead } from "@/lib/documents/priced-label";
 import { saidCurrencyOf } from "@/lib/documents/said-currency";
@@ -283,7 +284,7 @@ import { saidCurrencyOf } from "@/lib/documents/said-currency";
  * country prefix (S$, US$, HK$, A$ …), an ISO code (SGD, USD, EUR …), RM, € or
  * £. Only "S$"-style cells used to count, so a travel schedule printing
  * "US$250,000" or "USD 500,000" lost those rows without a trace. */
-export const CURRENCY_MARKER=String.raw`(?:(?:US|S|SG|A|AU|HK|NZ|C|CA)?\$|(?<![A-Za-z])(?:SGD|USD|EUR|GBP|AUD|HKD|MYR|NZD|CAD|JPY|CNY|CHF|IDR|INR|PHP|THB|RM|(?:Rp|Rs)\.?)(?![A-Za-z])|€|£|¥|₹|₱|฿)`;
+export const CURRENCY_MARKER=String.raw`(?:(?:US|S|SG|A|AU|HK|NZ|C|CA)?\$|(?<![A-Za-z])(?:SGD|USD|EUR|GBP|AUD|HKD|MYR|NZD|CAD|JPY|CNY|CHF|IDR|INR|PHP|THB|RM|(?:Rp|Rs)\.?|${MORE_CURRENCY_CODES})(?![A-Za-z])|${MORE_CURRENCY_SIGNS}|€|£|¥|₹|₱|฿)`;
 const AMOUNT=new RegExp(String.raw`(?:${CURRENCY_MARKER}\s?[\d,]+(?:\.\d{1,2})?|\d{1,3}(?:\.\d+)?\s?%)`);
 const VALUE_START=new RegExp(String.raw`^(?:${CURRENCY_MARKER}\s?\d|\d)`);
 /** Limits are rarely bare figures. "Up to S$500 per incident" and "25% of the
