@@ -24,6 +24,7 @@ import { wholeSumAgainst } from "@/lib/policies/whole-sum";
 import { sumKindsOf } from "@/lib/policies/no-amount-pointer";
 import { normalizeCoverageCategory } from "@/lib/insurance";
 import { oncePerPerson } from "@/lib/policies/benefit-people";
+import { lineAmounts } from "@/lib/policies/line-person";
 import { NOT_TOLD_NOTE,sharedRowOwners } from "@/lib/policies/shared-row-owners";
 import { amountAlternatives } from "@/lib/policies/amount-alternatives";
 import { PLAN_COLUMNS_NOTE,conditionsWithPlan,planCellRun,planColumnFigure,type PlanColumnReading } from "@/lib/insurance/scale-limit";
@@ -189,9 +190,17 @@ export async function GET(request:NextRequest){
         needsReview:row.needs_review,basisInferred:row.basis_inferred,
         needsConfirmation:row.basis_inferred&&!row.reviewed_at,reviewedAt:row.reviewed_at,rowKind:row.row_kind??null};
     };
-    const usableRows=rows.rows.filter(row=>!looksLikeCoverageLine(row.benefit_name)&&!namesNoBenefit(row.benefit_name,row.quote)
+    const storedRows=rows.rows.filter(row=>!looksLikeCoverageLine(row.benefit_name)&&!namesNoBenefit(row.benefit_name,row.quote)
       &&!isRulelessCoverLine({benefitName:row.benefit_name,quote:row.quote,formulaKind:row.formula_kind,formulaValue:row.formula_value}));
-    const resolved=new Map(repairStoredRules(usableRows.map(asCatalog)).map(entry=>[entry.id,entry]));
+    const resolved=new Map(repairStoredRules(storedRows.map(asCatalog)).map(entry=>[entry.id,entry]));
+    // "Hospital cash: Arlo Renner S$150 a day, Mabel Renner S$100 a day" is one stored row: an amount no stored row of that line has is
+    // shown as a row of its own, for the person beside it (lib/policies/line-person lineAmounts).
+    const usableRows=storedRows.flatMap(row=>{
+      const stub=resolved.get(row.id)!,same=storedRows.filter(x=>x.policy_id===row.policy_id&&x.quote===row.quote&&x.benefit_name===row.benefit_name),has=(value:number)=>same.some(x=>resolved.get(x.id)!.formulaValue===value);
+      const each=PERSONAL_AUTHORITY_ROLES.has(row.document_role??"")&&same[0]===row?lineAmounts(row.quote,row.benefit_name,row.owner_names??[]):null;
+      if(!each?.some(x=>has(x.value)))return [row];
+      return [row,...[...new Set(each.map(x=>x.value))].filter(value=>!has(value)).map((value,i)=>{const id=`${row.id}-${i+2}`;resolved.set(id,{...stub,id,formulaValue:value});return {...row,id};})];
+    });
     // Either/or amounts: the same row worked out two ways for one person (a share of a fixed limit in one table, a share
     // of the sum insured in another). Sent as one group on every member row, never as one picked figure, and only when
     // every person the row is shown for gets the same options.
@@ -271,7 +280,7 @@ export async function GET(request:NextRequest){
     // A row of a document two or more people hold as their own (a joint schedule, a shared certificate) is shown only for
     // the person it says it is for, or whose own sum it is; otherwise for no one (DC, 10 Nov; lib/policies/shared-row-owners).
     const whoseOf=new Map(usableRows.map(row=>{const stub=resolved.get(row.id)!;
-      return [row.id,sharedRowOwners({policyId:row.policy_id,tier:row.tier,formulaKind:stub.formulaKind,formulaValue:stub.formulaValue,currency:stub.currency,quote:row.quote},contractsByDocument.get(row.policy_id)??[])] as const;}));
+      return [row.id,sharedRowOwners({policyId:row.policy_id,tier:row.tier,formulaKind:stub.formulaKind,formulaValue:stub.formulaValue,currency:stub.currency,quote:row.quote,benefitName:row.benefit_name},contractsByDocument.get(row.policy_id)??[])] as const;}));
     const ownerNames=new Map((inventory?.contracts??[]).map(c=>[c.ownerId,c.ownerName]));
     // A sum a claim has paid part of (lib/documents/paid-part): the row stands as printed, with what the insurer's letter says
     // is left beside it, and no share is worked out against it (TE2 round 162 #1). Optional: without the table, nothing is said.

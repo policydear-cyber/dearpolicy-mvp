@@ -76,7 +76,7 @@ export type Held = { what: "sum_insured" | "cap"; status: "checking" | "confirm"
 /** A line that goes on from the one above: it opens in lower case or a bracket, or with the words of a cap. */
 export const carriesOn = (line: string | undefined) => /^\s*(?:\p{Ll}|\(|(?:Up to|UP TO|Max|MAX|Subject to|SUBJECT TO|Capped|CAPPED|Limit|LIMIT|Not more|NOT MORE|Cap|CAP)\b|(?:Max|MAX)(?:imum|IMUM)\b|(?:Limit|LIMIT)(?:ed|ED)\b)/u.test(line ?? "");
 export type TableRow = {
-  /** Its own line gives the figure to each insured person (each-person-line.ts). */
+  /** Its own line gives the figure to each insured person (each-person-line.ts), or this one to this person by name (lineLife). */
   eachPerson?: true;
   /** The line below carries on this row or caps it ("up to S$500,000"), so the row's own words alone are not all it says. */
   moreBelow?: true;
@@ -1790,6 +1790,8 @@ function whoseRows(documentId: string, b: CheckedBenefit, coverKey: string, cove
   // covers or none (a benefit summary with one column per person).
   const holders = [...new Set(covers.filter((c) => c.coverKey === coverKey).map((c) => c.personId))];
   const namesOf = (id: string) => [...covers.filter((c) => c.personId === id).map((c) => c.person), family.find((m) => m.id === id)?.display_name ?? ""];
+  // "Hospital cash: Arlo Renner S$150 a day, Mabel Renner S$100 a day": the amount beside each name is that person's alone.
+  if (b.lineLife) { const named = holders.filter((id) => headingIsLife(b.lineLife!, namesOf(id))); return new Set(named.length === 1 ? named : []); }
   const headed = holders.filter((id) => [b.column, b.section].some((h) => headingIsLife(h, namesOf(id))));
   if (headed.length === 1) return new Set(headed);
   // A column headed with one named life's given name alone ("Benefit | Thanh | Olivia | Mai"; givenNameLife): only the holder
@@ -2459,7 +2461,7 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
           days: statusDays(singaporeDay(now), (named ? named.cover : c).documentPeriodFrom, (named ? named.cover : c).documentPeriodTo) } } : {}), percentOf: named ? "sum_insured" : b.pays === "percent" ? b.percentOf : null,
         base: named ? named.cover.sumInsured : b.pays !== "percent" ? null : b.percentOf === "sum_insured" ? c.sumInsured : b.percentOf === "fixed_amount" ? b.baseAmount : null,
         baseCorrected: named ? named.cover.confirmation?.status === "corrected" : b.pays === "percent" && b.percentOf === "sum_insured" && c.confirmation?.status === "corrected", capSource: b.capSource ?? null,
-        combinedLimit: (b.combinedLimit ?? false) || (!!b.limitsHeading && limitUnderHeading(figure, c)), ...(c.holding ? { holding: c.holding } : {}), coverEnded: c.ended ?? null, ...(c.notInForce || b.notInForce ? { notInForce: (c.notInForce || b.notInForce)! } : {}), ...(b.coverLine ? { coverLine: true } : {}), ...(everyNamed && b.eachPersonOwnLine ? { eachPerson: true as const } : {}) });
+        combinedLimit: (b.combinedLimit ?? false) || (!!b.limitsHeading && limitUnderHeading(figure, c)), ...(c.holding ? { holding: c.holding } : {}), coverEnded: c.ended ?? null, ...(c.notInForce || b.notInForce ? { notInForce: (c.notInForce || b.notInForce)! } : {}), ...(b.coverLine ? { coverLine: true } : {}), ...((everyNamed && b.eachPersonOwnLine) || (b.lineLife && r.documentId === c.source.documentId) ? { eachPerson: true as const } : {}) });
     }
   }
   // A cover's own schedule line is its row only while nothing else says what that very cover pays for the person: a wording

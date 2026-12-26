@@ -12,6 +12,7 @@ import { normalizePersonName } from "@/lib/insurance";
 import { DOT_MARKET, SCALE_WORD, printedNumber as scaledFigure, scaleOf } from "@/lib/format/printed-number";
 import { categoryOfBenefit } from "@/lib/coverage/table-figures";
 import { amountRange } from "./amount-range";
+import { lineAmounts } from "@/lib/policies/line-person";
 import { ownWords } from "./own-words";
 import { figuresDifferByPlan, planCellRun } from "@/lib/insurance/scale-limit";
 import { planTypeOfPages, type PlanType } from "@/lib/coverage/plan-type";
@@ -332,6 +333,8 @@ export type CheckedBenefit = ReadBenefit & { source: Source; currency: string | 
   /** The line whose words may stand beside the amount, where the page prints the quote on lines that differ (own-words.ts): null when
    * which one is this row's can't be told. Unset: rowText and nextLine. */
   ownWords?: { line: string | null; next: string | null };
+  /** Whose this row is, where its line prints each person's own amount beside their name (lib/policies/line-person lineAmounts). */
+  lineLife?: string;
   /** Its own whole line says the figure is each insured person's, and no other line of the document may leave one of them out
    * (each-person-line.ts). */
   eachPersonOwnLine?: true;
@@ -2504,8 +2507,18 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
   // a schedule's covers never vanish from Benefits because a reading listed them only as covers (live 13 Nov: EJ7, read
   // again, gave five covers and no rows, and Benefits showed none of them). A line whose figures the page check held back
   // ("[amount not checked]") is kept as a row with no figure, as its cover is. Read at read time: stored readings too.
+  const flatOne = (t: string) => t.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
   const fromCoverLine = new WeakSet<object>();
-  const readRows = Array.isArray(r.benefits) ? r.benefits : [];
+  // A line that gives each person their own amount is a row for each (lib/policies/line-person lineAmounts).
+  const everyone = [...out.namedPeople, ...(doc.people ?? []), ...out.covers.map((c) => c.person ?? "")], eachRow = new Set<string>(), lineLife = new WeakMap<object, string>();
+  const readRows = (Array.isArray(r.benefits) ? r.benefits : []).flatMap((b): ReadBenefit[] => {
+    const quote = str(b?.quote), value = num(b?.value);
+    if (out.kind !== "personal_proof" || !quote || value == null || str(b.column) || b.cap != null) return [b];
+    const lines = [...new Set(pageText(int(b.page) ?? -1).split("\n").filter((l) => flatOne(l).includes(flatOne(quote))).map((l) => l.trim()))];
+    const each = lines.length === 1 ? lineAmounts(lines[0], str(b.benefit) ?? "", everyone) : null;
+    if (!each?.some((e) => Math.abs(e.value - value) < 0.005)) return [b];
+    return each.flatMap((e) => { const key = `${int(b.page)} ${flatOne(lines[0])} ${e.name}`; if (eachRow.has(key)) return []; eachRow.add(key); const own: ReadBenefit = { ...b, value: e.value, quote: lines[0] }; lineLife.set(own, e.name); return [own]; });
+  });
   const coverLineRows: ReadBenefit[] = readRows.length || !o.coverLineRows ? [] : out.covers.filter((c) => !c.source.excerpt.includes("\n") && (c.sumInsured != null || c.source.excerpt.includes(NOT_CHECKED_MARK)))
     .map((c) => {
       const row: ReadBenefit = { section: null, column: null, benefit: c.cover, pays: c.sumInsured != null ? "amount" : "words", value: c.sumInsured ?? null, period: null, basis: null,
@@ -2581,10 +2594,10 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
     // sum and its premium are already set aside by figuresDifferByPlan.
     // "Surgery: S$500 - S$5,000" looks like two plans' figures, and may be one amount's two ends. Which can't be told from every page, so
     // the row keeps the printed words and no figure, where it was dropped whole (Critic on #1609). A line read with a figure is as it was.
-    const range = value != null && !str(b.column) && plansOnValueLine(source.excerpt, value)
+    const range = value != null && !str(b.column) && !lineLife.has(b) && plansOnValueLine(source.excerpt, value)
       ? amountRange(source.excerpt, benefit, pageText(source.page), value, [...out.namedPeople, ...(doc.people ?? []), ...out.covers.map((c) => c.person ?? "")]) : null;
     if (range) { value = null; pays = "words"; }
-    if (value != null && !str(b.column) && plansOnValueLine(source.excerpt, value)) {
+    if (value != null && !str(b.column) && !lineLife.has(b) && plansOnValueLine(source.excerpt, value)) {
       out.dropped.push({ what: label, why: `figure ${value} is one of several plans' figures on its line, read with no plan column` }); continue;
     }
     // A figure equal to the sum insured its page says is not what is paid (lib/documents/notional-sum) is that notional
@@ -2865,6 +2878,7 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
       // Only a value row (a table of values by year) keeps its age or year: an age limit on an ordinary benefit ("Death or
       // TPD before age 70") is never a year the row is printed for (Critic MED-8).
       ...valueAt(b, source.excerpt, pageText(source.page)),
+      ...(lineLife.has(b) ? { lineLife: lineLife.get(b)! } : {}),
       ...(fromCoverLine.has(b) ? { coverLine: true } : {}) });
   }
   out.benefits = byYearOnly(out.benefits);

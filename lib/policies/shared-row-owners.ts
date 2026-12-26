@@ -1,5 +1,5 @@
 import { headingIsLife } from "@/lib/benefit-table/life-heading";
-import { lineNames } from "@/lib/policies/line-person";
+import { lineAmounts, lineNames } from "@/lib/policies/line-person";
 
 /** A row's formulas that print a figure of the row's own (never worked out on each person's own sum insured). */
 const OWN_FIGURE = new Set(["fixed", "expense_cap", "daily"]);
@@ -55,13 +55,16 @@ export function printedAmounts(quote: string | null): number[] {
  * matches only on a document whose covers are all in one currency.
  * `null`: the row is everyone's it is shown for today (a document only one person holds as their own, a wording or summary
  * they all reference, a row on each person's own sum, or a row that prints no amount of its own). */
-export function sharedRowOwners(row: { policyId: string; tier: string | null; formulaKind: string; formulaValue: number | null; currency: string | null; quote?: string | null },
+export function sharedRowOwners(row: { policyId: string; tier: string | null; formulaKind: string; formulaValue: number | null; currency: string | null; quote?: string | null; benefitName?: string },
   contracts: Contract[]): Set<string> | null {
   const own = contracts.filter((c) => c.documents.some((d) => d.id === row.policyId));
   const people = [...new Map(own.map((c) => [c.ownerId, c.ownerName])).entries()];
   if (people.length < 2) return null;
   const named = people.filter(([, name]) => headingIsLife(row.tier, [name]));
   if (named.length === 1) return new Set([named[0][0]]);
+  // "Hospital cash: Arlo Renner S$150 a day, Mabel Renner S$100 a day": the amount beside each name is that person's.
+  const each = named.length || !row.benefitName || row.formulaValue == null || new Set(people.map(([, name]) => name.trim().toLowerCase())).size < people.length ? null : lineAmounts(row.quote, row.benefitName, people.map(([, name]) => name));
+  if (each) return new Set(people.filter(([, name]) => each.some((x) => x.value === row.formulaValue && x.name.toLowerCase() === name.normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase())).map(([id]) => id));
   // Two people of one name: which of them is not told.
   const line = named.length ? null : lineNames(row.quote, people.map(([, name]) => name)), theirs = line ? people.filter(([, name]) => name.normalize("NFKC").trim() === line) : [];
   if (theirs.length === 1) return new Set([theirs[0][0]]);
