@@ -75,5 +75,32 @@ check("W12 ticks and crosses from a symbol font are read, other symbols are not"
   assert.deepEqual(read(para(t("Call us"), `<w:r><w:sym w:font="Wingdings" w:char="F028"/></w:r>`)), ["Call us"]);
 });
 
+check("W13 tables side by side stay under the person or plan named over them", () => {
+  const his = table(row(cell("Accidental death"), cell("S$20,000")), row(cell("Hospital cash per day"), cell("S$30")));
+  assert.deepEqual(read(table(row(cell("Alice Tan"), cell("Bob Tan")), row(cell(BENEFITS), cell(his)))),
+    ["Alice Tan\tBob Tan", "Alice Tan", "Accidental death\tS$100,000", "Hospital cash per day\tS$150", "Bob Tan", "Accidental death\tS$20,000", "Hospital cash per day\tS$30"]);
+  assert.deepEqual(read(table(row(cell("Benefit"), cell("Plan A"), cell("Plan B")), row(cell("Personal accident"), cell(BENEFITS), cell(his)))),
+    ["Benefit\tPlan A\tPlan B", "Personal accident", "Plan A", "Accidental death\tS$100,000", "Hospital cash per day\tS$150", "Plan B", "Accidental death\tS$20,000", "Hospital cash per day\tS$30"]);
+  // The policyholder's name is not the heading of the table that happens to stand under it.
+  assert.deepEqual(read(table(row(cell("Policyholder"), cell("Alice Tan")), row(cell(BENEFITS), cell(his)))).filter((line) => line === "Alice Tan"), []);
+});
+check("W14 a name that has no value, or that only counts the first, is never given one", () => {
+  assert.deepEqual(read(table(row(cell("Basic cover", "Death", "Burns"), cell("", "S$9,000", "S$800", "S$9,800")))), ["Basic cover Death Burns\tS$9,000 S$800 S$9,800"]);
+  assert.deepEqual(read(table(row(cell("Death", "Optional covers", "Burns"), cell("S$9,000", "", "S$800", "S$9,800")))), ["Death Optional covers Burns\tS$9,000 S$800 S$9,800"]);
+  assert.deepEqual(read(table(row(cell("Overseas Medical", "Per Trip"), cell("S$500,000", "S$1,000,000")))), ["Overseas Medical Per Trip\tS$500,000 S$1,000,000"]);
+  assert.deepEqual(read(table(row(cell("Alice Tan", "Daughter"), cell("01/01/2026", "31/12/2026")))), ["Alice Tan Daughter\t01/01/2026 31/12/2026"]);
+  assert.deepEqual(read(table(row(cell("1", "2"), cell("Death", "Burns"), cell("S$100,000 or five times", "Annual salary")))), ["1 2\tDeath Burns\tS$100,000 or five times Annual salary"]);
+  // An empty line beside a name that runs over two lines, and lists that do have a value each, are still paired.
+  assert.deepEqual(read(table(row(cell("Accidental death and permanent disablement", "Burns"), cell("S$9,000", "", "S$800")))), ["Accidental death and permanent disablement\tS$9,000", "Burns\tS$800"]);
+  assert.deepEqual(read(table(row(cell("", "Death", "Burns"), cell("", "S$9,000", "S$800")))), ["Death\tS$9,000", "Burns\tS$800"]);
+  assert.deepEqual(read(table(row(cell("Per day", "Per year"), cell("S$200", "S$6,000")))), ["Per day\tS$200", "Per year\tS$6,000"]);
+});
+check("W15 a line break never parts a label from its one amount, or a refusal from what it refuses", () => {
+  assert.deepEqual(read(para(t("Sum assured"), BR, t("S$100,000"), BR, t("Death benefit"), BR, t("RM5,000"))), ["Sum assured S$100,000", "Death benefit RM5,000"]);
+  assert.deepEqual(read(para(t("Death"), BR, t("Burns"), BR, t("S$9,000"), BR, t("S$800"))), ["Death", "Burns", "S$9,000", "S$800"]);
+  assert.deepEqual(read(para(t("This policy does not cover"), BR, t("Hospital cash"))), ["This policy does not cover Hospital cash"]);
+  assert.deepEqual(read(para(t("We cover all trips except"), BR, t("Travel to war zones"))), ["We cover all trips except Travel to war zones"]);
+});
+
 console.log(`word layout: ${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

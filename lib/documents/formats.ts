@@ -561,6 +561,8 @@ type WordTable = {
   planHeadings: string[];
   /** The rows so far, for a table inside another one's cell. */
   rows: string[];
+  /** The table's latest row that heads its columns: every slot a short name, no figure. */
+  columnNames: string[];
 };
 
 /** The lines a table row prints. */
@@ -568,33 +570,59 @@ function rowLines(table: WordTable): string[] {
   const { cells, spans } = table;
   // A cell that holds a table is a frame for it: its words and its rows are lines of their own, cell after cell.
   // Run together in one cell, three benefits and their three amounts became one line.
-  if (cells.some((cell) => cell.some((piece) => piece.row))) return cells.flatMap((cell) => cell.flatMap((piece) => (piece.row ? [piece.text] : brokenLines(piece.text))));
+  // Two such tables side by side are two people's, or two plans': each is read under the name printed over its column.
+  // Without it "Accidental death S$20,000" under "Bob" followed Alice's rows as if it were hers.
+  if (cells.some((cell) => cell.some((piece) => piece.row))) {
+    const sideBySide = cells.filter((cell) => cell.some((piece) => piece.row)).length > 1;
+    return cells.flatMap((cell, at) => [...(sideBySide && cell.some((piece) => piece.row) && table.columnNames[at] ? [table.columnNames[at]] : []), ...cell.flatMap((piece) => (piece.row ? [piece.text] : brokenLines(piece.text)))]);
+  }
   // A row of one cell is a box around paragraphs, and its paragraphs are lines as they are outside a table.
   if (cells.length && new Set(spans).size === 1 && spans[0] === 0) return cells[0].flatMap((piece) => brokenLines(piece.text));
-  const lines = cells.map((cell) => cell.flatMap((piece) => piece.text.split("\n")).map((line) => line.trim()).filter(Boolean));
-  const row = lines.map((cell) => cell.join(" "));
+  const typed = cells.map((cell) => cell.flatMap((piece) => piece.text.split("\n")).map((line) => line.trim()));
+  const row = typed.map((cell) => cell.filter(Boolean).join(" "));
+  if (row.filter(Boolean).length > 1 && row.every((name) => name.length <= 60 && !/\d{3}|\p{Sc}/u.test(name))) table.columnNames = A_LABEL.test(row[0]) ? [] : row;
   if (row.slice(1).filter((name) => PLAN_COLUMN.test(name)).length >= 2) table.planHeadings = row;
   else if (row.slice(1).some((name) => FACT_COLUMN.test(name)) || /^names?$/i.test(row[0] ?? "")) table.planHeadings = [];
-  else return (listTyped(lines) ?? [row]).map((each) => printedRow(sharedByPlans(each, spans, table.planHeadings)));
+  else return (listTyped(typed) ?? [row]).map((each) => printedRow(sharedByPlans(each, spans, table.planHeadings)));
   return [printedRow(row)];
 }
+/** "Policyholder | Alice Tan" is a label and its value, not the names of two columns. */
+const A_LABEL = /:$|\b(?:insured|assured|\w*holder|owner|name|address|number|no|date|person|member|insurer|agent|adviser|occupation)\b/i;
 const printedRow = (cells: string[]) => cells.join("\t").replace(/\t+$/, "");
 
 /** A list typed inside one table row: every name in one cell, one under the other, and every amount in the next
  * one. Each name goes with the amount beside it; run together, the first benefit took all of the amounts. It is such a
  * list only when every cell that prints anything prints the same number of lines, each name starts as a name does and says what it is, and
  * either another cell prints nothing but a figure or a date on every line or each name ends in a colon. A name or a
- * value that only runs over two lines never does. */
-function listTyped(cells: string[][]): string[][] | null {
+ * value that only runs over two lines never does, nor does a list whose empty lines say that a name has no value (a
+ * heading typed among the names), or whose second line only says how the first one is counted ("Per Trip"). */
+function listTyped(typed: string[][]): string[][] | null {
+  const cells = typed.map((cell) => cell.filter(Boolean));
   const printed = cells.filter((cell) => cell.length), names = cells.find((cell) => cell.some((line) => /\p{L}/u.test(line))) ?? [];
   if (names.length < 2 || printed.length < 2 || printed.some((cell) => cell.length !== names.length)) return null;
   if (names.some((name, i) => !STARTS_AS_A_NAME.test(name) || ONLY_A_NAMES_END.test(name) || (i > 0 && RUNS_ON.test(names[i - 1])))) return null;
   if (!names.every((name) => /\p{L}.*:$/u.test(name)) && !printed.some((cell) => cell !== names && cell.every((line) => WHOLE_FIGURE.test(line)))) return null;
+  const others = cells.filter((cell) => cell !== names && cell.length), colons = names.every((name) => name.endsWith(":"));
+  if (others.some((cell) => cell.some((line) => RUNS_ON.test(line) || /\btimes$/i.test(line)))) return null;
+  if (names.some((name, i) => i > 0 && COUNTS_THE_FIRST.test(name)) && !COUNTS_THE_FIRST.test(names[0])) return null;
+  // Two dates and no amount are the start and the end of one period.
+  if (!colons && names.length === 2 && !others.some((cell) => cell.every((line) => WHOLE_FIGURE.test(line) && !A_DATE.test(line) && !/^\d{1,2}$/.test(line)))) return null;
+  // An empty line before the first value, or after a value whose name is too short to run over two lines, is the place
+  // of a name that has no value.
+  const typedNames = typed[cells.indexOf(names)];
+  if (typed.some((cell, at) => cells[at].length && cells[at] !== names && emptyBeside(typedNames, cell))) return null;
   return names.map((_, i) => cells.map((cell) => cell[i] ?? ""));
 }
+function emptyBeside(names: string[], values: string[]) {
+  const gaps = (cell: string[]) => { const at: number[] = [0]; for (const line of cell) if (line) at.push(0); else at[at.length - 1]++; return at.slice(0, -1); };
+  const words = names.filter(Boolean), beside = gaps(names);
+  return gaps(values).some((empty, i) => empty > beside[i] && (i === 0 || words[i - 1].length < 20));
+}
+const COUNTS_THE_FIRST = /^(?:per|each|every|max(?:imum)?|min(?:imum)?|up|both|including|excluding|inclusive|exclusive|subject|lump)\b/i;
+const A_DATE = /^\d{1,2}[ ./-](?:\d{1,2}|\p{L}{3,9})[ ./-]\d{2,4}$/u;
 const STARTS_AS_A_NAME = /^(?:[(\[]?(?:\d{1,2}|[a-z]|[ivx]{1,4})[.)\]]\s*)?\p{Lu}/u;
 /** A line that is not finished: the next one goes on with it. */
-const RUNS_ON = /(?:[,&/(–—-]|(?<!\p{L})(?:a|an|the|and|or|of|for|to|by|per|in|on|at|from|with|due|up|your|our|is|are|any|each|no|not))$/iu;
+const RUNS_ON = /(?:[,&/(–—-]|(?<!\p{L})(?:a|an|the|and|or|of|for|to|by|per|in|on|at|from|with|due|up|your|our|is|are|any|each|no|not|under|than|except|including|excluding|(?:not|never)\s+(?:cover|pay|include)))$/iu;
 /** "Benefit" under "Hospital cash" is the rest of that name. */
 const ONLY_A_NAMES_END = /^(?:benefits?|cover(?:age)?|insurance|plan|policy|limits?|allowance|expenses|fees|charges|amount|rider)\s*:?$/i;
 const WHOLE_FIGURE = /^(?:(?:\p{L}{1,3}\.?\s?)?\p{Sc}\s?|\p{Lu}{2,3}\.?\s?)?\d{1,3}(?:[,. ]?\d{3})*(?:\.\d{1,2})?(?:\s?%|\s?\p{Lu}{3}|\s?\p{Sc})?$|^(?:nil|n\/a|-|–|—)$|^\d{1,2}[ ./-](?:\d{1,2}|\p{L}{3,9})[ ./-]\d{2,4}$/iu;
@@ -604,15 +632,20 @@ const WHOLE_FIGURE = /^(?:(?:\p{L}{1,3}\.?\s?)?\p{Sc}\s?|\p{Lu}{2,3}\.?\s?)?\d{1
  * sentence, or between a label and its value, is only a wrapped line. */
 function brokenLines(text: string): string[] {
   const lines: string[] = [];
-  for (const part of text.split("\n")) {
+  const parts = text.split("\n");
+  for (const [i, part] of parts.entries()) {
     const last = lines[lines.length - 1];
     if (last === undefined || !last.trim()) lines.push(part);
     else if (!part.trim()) continue;
+    // "Sum assured" and the one amount typed under it are a label and its value.
+    else if (AN_AMOUNT.test(part.trim()) && !/\d/.test(last) && !AN_AMOUNT.test((parts[i + 1] ?? "").trim())) lines[lines.length - 1] = `${last} ${part}`;
     else if (STARTS_AS_A_NAME.test(part.trim()) && !/:\s*$/.test(last) && !RUNS_ON.test(last.trim())) lines.push(part);
     else lines[lines.length - 1] = `${last} ${part}`;
   }
   return lines;
 }
+
+const AN_AMOUNT = /^(?:\p{L}{0,3}\.?\s?\p{Sc}|\p{Lu}{2,3}\s?)\s?\d/u;
 
 /** A tick, cross or box that Word saves as a character of a symbol font. Any other symbol is left out, as before. */
 function symbolMark(attrs: string): string {
@@ -759,7 +792,7 @@ function docxBodyLines(xml: string, styles?: DocxStyles): DocxBody {
         break;
       case "w:tbl": {
         if (selfClosing) break;
-        if (open) { tables.push({ cells: [], spans: [], pieces: [], span: 1, planHeadings: [], rows: [] }); break; }
+        if (open) { tables.push({ cells: [], spans: [], pieces: [], span: 1, planHeadings: [], rows: [], columnNames: [] }); break; }
         const ended = tables.pop(), outer = tables[tables.length - 1];
         // A table inside a cell keeps its own rows. One of a single row, or of a single cell in each row, is only a box
         // around the words of that cell.
