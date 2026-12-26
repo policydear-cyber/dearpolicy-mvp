@@ -48,7 +48,7 @@ export function oneThing(pages: readonly { text: string }[], covers: readonly Co
   if (covers.length < 2 || new Set(covers.map((c) => [flat(c.product), flat(c.cover), flat(c.plan), flat(c.policyNumber), c.sumInsured, flat(c.source.excerpt)].join("|"))).size !== 1) return null;
   const held = new Set(covers.map((c) => flat(c.person)));
   if (named.some((n) => !held.has(flat(n)))) return null;
-  const name = flat(`${product ?? ""} ${covers[0].product ?? ""}`), kindsIn = (t: string) => (Object.keys(PLAN) as ThingInsured[]).filter((k) => PLAN[k].test(t)), own = kindsIn(name).length ? kindsIn(name) : kindsIn(flat(covers[0].cover));
+  const name = flat(`${product ?? ""} ${covers[0].product ?? ""}`), kindsIn = (t: string) => (Object.keys(PLAN) as ThingInsured[]).filter((k) => PLAN[k].test(t)), own = kindsIn(name).length ? kindsIn(name) : kindsIn(flat(covers[0].cover).replace(/\bthird[\s-]party\s+property\b/gu, " "));
   // Neither name says: the paper's own line of what kind it is, above everything else it prints.
   const kinds = own.length ? own : [...new Set(String(pages[0]?.text ?? "").split("\n").map(flat).filter(Boolean).slice(0, 8).flatMap((l) => (KIND_LINE.test(l) ? kindsIn(l) : [])))];
   if (kinds.length !== 1 || OTHER_PLAN.test(name)) return null;

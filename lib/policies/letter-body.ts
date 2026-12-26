@@ -14,6 +14,6 @@ export function letterBody(pages: { text: string }[], most = 5): string[] | null
   const said = letterSentences(pages.map((p) => p.text).join("\n\n")), from = said.findIndex((s) => /^dear\b/iu.test(s));
   if (from < 0) return null;
   const rest = said.slice(from + 1), end = rest.findIndex((s) => SIGN_OFF.test(s));
-  const body = (end < 0 ? rest : rest.slice(0, end)).filter((s) => !THANKS.test(s) && !REFERENCE.test(s) && !/^dear\s[^.!?]{2,60}[,.]*$/iu.test(s));
+  const body = (end < 0 ? rest : rest.slice(0, end)).filter((s) => !THANKS.test(s) && !REFERENCE.test(s));
   return body.length > most || body.join(" ").length > 700 ? null : body;
 }

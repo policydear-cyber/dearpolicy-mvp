@@ -41,6 +41,7 @@ async function main() {
     // Neither name says what it covers, the paper's own line does (TE2 round 221).
     const drive = (kind: string) => thing("Moss Drive Plan", `Moss Drive Plan\n${kind}\n${JOINT}`, PEOPLE.map((x) => cover(x, { product: "Moss Drive Plan", cover: "Own damage" })));
     for (const l of ["Motor", "Private Car Insurance", "Type of policy: Motor", "MOTOR INSURANCE SCHEDULE"]) assert.equal(drive(l), "vehicle", l);
+    assert.equal(thing("Moss Drive Plan", `Moss Drive Plan\nMotor\n${JOINT}`, PEOPLE.map((x) => cover(x, { product: "Moss Drive Plan", cover: "Third party property damage" }))), "vehicle");
     for (const l of ["Travel", "", "Rental car excess", "Motor accidents are not covered", "Car: S$500", "Motor\nHome"]) assert.equal(drive(l), null, l);
     assert.equal(thing("Tern Home Plan", "", undefined, [...PEOPLE, "Omar Aziz"]), null, "someone named with no cover"); assert.equal(thing("Tern Home Plan", JOINT, [cover(PEOPLE[0])], [PEOPLE[0]]), null, "one person's plan is read as before");
   });
