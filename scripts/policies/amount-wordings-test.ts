@@ -67,6 +67,10 @@ T("A12 what the papers say you bear is no payout, and what the insurer bears is 
   for (const l of ["Covers deductible", "Deductible payable by us", "Covers co-payment"]) assert.equal(rowKind(l, "S$500"), "benefit", l);
   for (const l of ["Deductible payable by you", "Deductible set by your policy", "Deductible required by the plan"]) assert.equal(rowKind(l, "S$500"), "deductible", l);
 });
+T("A13 a cover for what comes above the deductible is a benefit, not the household's share", () => {
+  for (const l of ["Hospital expenses in excess of deductible", "Bills beyond the deductible", "Charges exceeding the deductible", "Limit in excess of co-payment", "Section 2: cover in excess of the deductible"]) { assert.equal(isOwnShare(l), false, l); assert.equal(rowKind(l, "S$100,000"), "benefit", l); }
+  for (const l of ["Excess of the annual deductible payable by you", "Excess", "Annual deductible"]) assert.equal(isOwnShare(l), true, l);
+});
 T("A10 a very long label is read quickly", () => { const at = Date.now(); for (const l of ["a ".repeat(4000) + "excess", "(".repeat(3000), "no ".repeat(3000) + "deductible", " ".repeat(8000), "waiver of " + "x ".repeat(3000)]) { isOwnShare(l); rowKind(l, "S$5"); } assert.ok(Date.now() - at < 500, String(Date.now() - at)); });
 console.log(`amount wordings: ${failed} failed`);
 if (failed) process.exit(1);
