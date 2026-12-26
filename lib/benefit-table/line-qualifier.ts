@@ -7,8 +7,7 @@
  *   Test: scripts/benefit-table/line-qualifier-test.ts
  */
 import { anyMoneyFigures } from "@/lib/format/currency";
-import { dayOf } from "@/lib/policies/policy-dates";
-import { singaporeDay } from "./dates";
+import { printedDay, singaporeDay } from "./dates";
 
 const NUMBER = String.raw`(?:\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|twelve)`;
 /** Words that limit an amount, beside it on its own line. A closed list: "a year" or "per visit" is the figure's own unit. */
@@ -128,7 +127,7 @@ export function lineQualifier(line: string | null | undefined, benefit: string, 
     if (/^(?:up\s+to|max(?:imum)?(?:\s+of)?|limited\s+to)\s/i.test(m[0]) && Math.abs((moneyIn(rest)[0]?.value ?? NaN) - amount) < 0.005) return false;
     if (typeof what === "object" && /%$/.test(m[0]) && holds((own.slice(0, m.index).match(/[\d.]*$/)?.[0] ?? "") + m[0], what)) return false;
     // A day already past is when the cover began, no limit on what it pays now.
-    const from = /\bfrom\s+(\d.*)$/i.exec(m[0])?.[1], day = from && /\d{4}$/.test(from) ? dayOf(from.replace(/(\d)(?:st|nd|rd|th)\b/i, "$1")) : null;
+    const from = /\bfrom\s+(\d.*)$/i.exec(m[0])?.[1], day = from && /\d{4}$/.test(from) ? printedDay(from.replace(/(\d)(?:st|nd|rd|th)\b/i, "$1")) : null;
     if (day != null && day <= singaporeDay(new Date())) return false;
     const near = rest.slice(0, m[0].length + 14).replace(/[\p{L}\p{N}]+$/u, (w, i: number) => (/^[\p{L}\p{N}]/u.test(rest.slice(m[0].length + 14)) && i >= m[0].length ? "" : w));
     return !says(known, flat(near).split(" ").slice(0, 4).join(" "));
