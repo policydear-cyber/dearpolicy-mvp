@@ -750,6 +750,8 @@ jobs:
         run: npm run documents:worked-out-share-test
       - name: A benefit table printed in another market's currency is read in that currency
         run: npm run policies:more-currencies-test
+      - name: A policy may name its person as main driver, traveller or certificate holder
+        run: npm run documents:more-person-labels-test
       - name: A benefit written in a sentence beside a table that was read is kept
         run: npm run policies:beside-table-test
       - name: Whole pages are read for benefits and conditions
