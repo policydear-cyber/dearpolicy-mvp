@@ -71,3 +71,23 @@ test("Opening the household this page already shows says nothing", async ({ cont
   await second.evaluate((id) => localStorage.setItem("dearpolicy.householdOpened", id), RIVERA);
   await expect(first.getByTestId("opened-elsewhere")).toHaveCount(0);
 });
+
+test("A household opened while this page is still asking which one is open is said too", async ({ context }) => {
+  await serve(context);
+  const first = await context.newPage();
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => { answer = resolve; });
+  // The server answered for the household open then; the answer is slow to arrive.
+  await first.route("**/api/household", async (route) => {
+    await held;
+    await route.fulfill({ json: { activeHouseholdId: RIVERA, activeHouseholdName: "The Rivera home", activeHouseholdCurrency: "SGD", currencySettingAvailable: true, households: HOUSEHOLDS, memberships: HOUSEHOLDS.map((h) => ({ householdId: h.householdId, userId: "u1", role: h.role })) } });
+  });
+  const asking = first.waitForRequest("**/api/household");
+  await first.goto("/family");
+  await asking;
+  const second = await context.newPage();
+  await second.goto("/learn");
+  await second.evaluate((id) => localStorage.setItem("dearpolicy.householdOpened", id), TAN);
+  answer();
+  await expect(first.getByTestId("opened-elsewhere")).toContainText(said);
+});

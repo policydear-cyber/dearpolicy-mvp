@@ -3,7 +3,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { forHousehold } from "@/components/for-household";
 import { send } from "@/components/customer-fetch";
-import { rememberedInvite } from "@/components/device-memory";
+import { lastHouseholdOpened, rememberedInvite } from "@/components/device-memory";
 import { OpenedElsewhere } from "@/components/opened-elsewhere";
 import { hasNoHousehold, openNoHousehold } from "@/components/no-household";
 import { customerMessage } from "@/components/customer-text";
@@ -23,7 +23,7 @@ export function HouseholdCurrencyPrompt({ needsHousehold, asksCurrency = true }:
   const [asksFor, setAsksFor] = useState<string | null>(null);
   // The household last open here is no longer theirs, and this one opened instead.
   const [openedInstead, setOpenedInstead] = useState<{ id: string; name: string } | null>(null);
-  const [shown, setShown] = useState<{ id: string; name: string } | null>(null);
+  const [shown, setShown] = useState<{ id: string; name: string; before: string | null } | null>(null);
   const [choosePassword, setChoosePassword] = useState<"here" | "link" | null>(null);
   const [choice, setChoice] = useState("");
   const [error, setError] = useState("");
@@ -32,13 +32,15 @@ export function HouseholdCurrencyPrompt({ needsHousehold, asksCurrency = true }:
 
   useEffect(() => {
     let cancelled = false;
+    // Read before asking: another tab can open a household while the answer is on its way.
+    const before = lastHouseholdOpened();
     void (async () => {
       try {
         const response = await send("/api/household", { cache: "no-store" });
         if (!response.ok) return;
         const data = (await response.json()) as HouseholdState;
         if (!cancelled && needsHousehold && hasNoHousehold(data)) { openNoHousehold(); return; }
-        if (!cancelled && needsHousehold && data.activeHouseholdId) setShown({ id: data.activeHouseholdId, name: data.activeHouseholdName ?? "" });
+        if (!cancelled && needsHousehold && data.activeHouseholdId) setShown({ id: data.activeHouseholdId, name: data.activeHouseholdName ?? "", before });
         if (!cancelled && data.choosePassword) setChoosePassword(data.choosePassword);
         // The page where they choose the password asks the currency too.
         if (!asksCurrency || data.choosePassword === "here") return;
@@ -52,7 +54,7 @@ export function HouseholdCurrencyPrompt({ needsHousehold, asksCurrency = true }:
   }, [needsHousehold, asksCurrency]);
 
   // Documents already uploaded were read before the choice (Test engineer #534 L1): said once, in place of the box.
-  const gone = <>{shown && <OpenedElsewhere shown={shown} />}{choosePassword && <NoPasswordYet how={choosePassword} />}{openedInstead && <LastHouseholdGone opened={openedInstead} onDone={() => setOpenedInstead(null)} />}</>;
+  const gone = <>{shown && <OpenedElsewhere shown={shown} before={shown.before} />}{choosePassword && <NoPasswordYet how={choosePassword} />}{openedInstead && <LastHouseholdGone opened={openedInstead} onDone={() => setOpenedInstead(null)} />}</>;
   if (saved) return <>{gone}<p className="alert currency-prompt saved" role="status" data-testid="household-currency-saved">Saved. For documents you uploaded before, choose Read again on each one to use this currency.</p></>;
   if (!needed) return gone;
 
