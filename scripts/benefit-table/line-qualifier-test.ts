@@ -132,7 +132,7 @@ test("daily and up-to amounts keep their words too, and a range, a start day, a 
   assert.equal(rowDetail(row("Room and board: S$350 per day (max 120 days)", "Room and board", 350, { pays: "per_day", maxDays: 120 })), "up to 120 days");
   assert.equal(rowDetail(row("Hospital cash: S$200 per day from the 3rd day", "Hospital cash", 200, { pays: "per_day", fromDay: 3 })), "from day 3");
   // The period of cover, another benefit on the line, a premium's term, a plain amount.
-  for (const [own, more] of [["S$20,000 from 01/01/2026 to 31/12/2026", {}], ["S$20,000 from 1 June 2021", {}], ["S$20,000 premium payable for life", {}], ["S$20,000 Optional benefits below", {}], ["S$20,000 per day optional rider S$20", { pays: "per_day" }], ["up to S$20,000", { pays: "up_to" }], ["S$20,000 to your estate", {}]] as const)
+  for (const [own, more] of [["S$20,000 from 01/01/2026 to 31/12/2026", {}], ["S$20,000 from 1 June 2021", {}], ["S$20,000 premium payable for life", {}], ["S$20,000 Optional benefits below", {}], ["S$20,000 per day optional maternity rider", { pays: "per_day" }], ["S$20,000, optional dental", {}], ["S$20,000 (optional maternity cover available)", {}], ["S$20,000 (claim within 30 days)", {}], ["S$20,000 (pay within 30 days)", {}], ["S$20,000 per day optional rider S$20", { pays: "per_day" }], ["up to S$20,000", { pays: "up_to" }], ["S$20,000 to your estate", {}]] as const)
     assert.equal(rowDetail(row(`Medical: ${own}`, "Medical", 20000, more)), "", own);
 });
 console.log(`line qualifier: ${passed} passed, ${failures.length} failed`);

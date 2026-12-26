@@ -27,7 +27,7 @@ const HOW_PAID = new RegExp([
   String.raw`\b(?:shared\s+(?:with|by|among)|combined\s+(?:with|limit)|included\s+in\s+(?:the\s+|your\s+)?(?:death|basic|main|life|overall|above|sum)|accelerat(?:ed|es|ing))\b`, String.raw`\b(?:every\s+(?:other|second|alternate)|once\s+every|biennial)\b`,
   String.raw`(?<!\p{L})[x\u00d7]\s*${NUMBER}\s+\p{L}+`, String.raw`[,(;]\s*${NUMBER}\s+(?:sessions?|visits?|trips?|nights?|days?|weeks?|months?|years?|times?|claims?|occasions?)\b`,
   // A cover to be chosen, a day the amount starts from, a time it is held to, a number of visits, or a share of another limit.
-  String.raw`\boptional\b`, String.raw`\b(?:(?:with\s+effect|effective)\s+)?from\s+(?:\d{1,2}(?:st|nd|rd|th)?\s+\p{L}{3,9}\s+\d{4}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4})(?!\s*(?:to|-|\u2013)\s*\d)`, String.raw`\bwithin\s+(?:the\s+)?(?:first\s+)?${NUMBER}\s+(?:hours?|days?|weeks?|months?|years?)\b`, String.raw`\b(?:in|during)\s+the\s+(?:first|last)\b`,
+  String.raw`\boptional\b(?=\s*(?:(?:cover|benefit|rider|extra)\b)?\s*(?:$|[).,;:\u2013\u2014-]))`, String.raw`\b(?:(?:with\s+effect|effective)\s+)?from\s+(?:\d{1,2}(?:st|nd|rd|th)?\s+\p{L}{3,9}\s+\d{4}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4})(?!\s*(?:to|-|\u2013)\s*\d)`, String.raw`\bwithin\s+(?:the\s+)?(?:first\s+)?${NUMBER}\s+(?:hours?|days?|weeks?|months?|years?)\b`, String.raw`\b(?:in|during)\s+the\s+(?:first|last)\b`,
   String.raw`\b${NUMBER}\s+(?:sessions?|visits?|trips?|nights?|days?|times?|claims?)\s+(?:at|of|[x\u00d7])(?=\s)`, String.raw`(?<!\p{L})[x\u00d7]\s*\p{Lu}\p{L}+`, String.raw`\bdepend(?:s|ing)\s+on\b`, String.raw`\bper\s+calendar\s+\p{L}+`, String.raw`\bper\s+(?:insured\s+)?(?:person|visit|claim|accident|illness|disability|trip|item)\s+per\s+\p{L}+`,
   String.raw`\bnot\s+guaranteed\b`, String.raw`\b(?:double|triple)d?\b`, String.raw`\bfirst[\s-]loss\b`, String.raw`\blifetime\s+(?:limit|max(?:imum)?)\b`, String.raw`\bin\s+(?:the\s+)?aggregate\b`,
   String.raw`\b(?:higher|greater|lower|lesser)\s+of\b`, String.raw`\bplus\s+(?:any|the|your|accrued|account|bonus(?:es)?)\b`, String.raw`\bper\s+(?:full\s+)?\d+\s+hours?\b`,
@@ -38,7 +38,7 @@ const PLAIN = new Set("payable paid daily weekly monthly yearly annually per a a
 function aboutAmount(own: string, at: number): boolean {
   const before = own.slice(0, at), from = Math.max(0, ...moneyIn(before).map((f) => f.index + f.length), (/^.*\bas\s+charged\b/i.exec(before)?.[0].length ?? 0), (/^.*\d\s?%/.exec(before)?.[0].length ?? 0)), gap = before.slice(from), open = gap.lastIndexOf("(");
   const inside = open > gap.lastIndexOf(")") ? gap.slice(open + 1) : "";
-  return (gap.slice(0, inside || open > gap.lastIndexOf(")") ? open : undefined).toLowerCase().match(/\p{L}+/gu) ?? []).every((w) => PLAIN.has(w)) && !/\b(?:premiums?|bonus(?:es)?|dividends?|fees?)\b/i.test(inside);
+  return (gap.slice(0, inside || open > gap.lastIndexOf(")") ? open : undefined).toLowerCase().match(/\p{L}+/gu) ?? []).every((w) => PLAIN.has(w)) && !/\b(?:premiums?|bonus(?:es)?|dividends?|fees?|pay|claim(?!s?\b\s*(?:a|per)\b)|send|submit|tell)\b/i.test(inside);
 }
 
 const flat = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}%.]+/gu, " ").replace(/\.(?!\d)/g, " ").replace(/\s+/g, " ").trim();
