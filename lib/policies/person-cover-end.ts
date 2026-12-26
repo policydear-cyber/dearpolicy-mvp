@@ -79,9 +79,18 @@ function shapes(person: CoverEndPerson, onlyChild: boolean, onlyParent = false, 
   // Only the day after the last one is sure here: "not renewed on" a day could be either.
   const NOT_RENEWED = String.raw`\s+(after|from|with\s+effect\s+from)\s+(${DATE})`;
   const full = (body: string) => new RegExp(LEAD + body + REASON + END, "i");
+  // A birthday that ends a child's cover (TE2 round 212 #1): "Theo Farrow turns 25 on 20 January 2027 and will no longer be covered
+  // from that day.", "... ends on 20 January 2027, when Theo turns 25.", "When Theo turns 25 on 20 January 2027, their cover will end."
+  const AGED = String.raw`(?:turns?|will\s+turn|reach(?:es)?|will\s+reach)\s+(?:the\s+)?(?:age\s+(?:of\s+)?)?\d{1,3}`;
+  const WHEN_AGED = String.raw`,?\s+(?:when|as|the\s+(?:day|date))\s+(?:${who}|he|she|they)\s+${AGED}`, FROM_THAT = String.raw`\b(on|from|after)\s+(?:that|the\s+same)\s+(?:day|date)\s*[.!]?\s*$`;
+  const NOT_COVERED = String.raw`(?:no\s+longer(?:\s+be)?|not\s+be)\s+(?:covered|insured)`;
   return { subject: who,
     past: [...both(PAST), ...both(PAST + String.raw`\s+when\s+(?:he|she|they)\s+(?:died|passed\s+away)`), ...leaving(PAST), String.raw`${who}\s+(?:was|has\s+been)\s+removed\s+from\s+${POLICY}${ON}`, String.raw`we\s+(?:have\s+)?removed\s+${who}\s+from\s+${POLICY}${ON}`].map(full),
-    coming: [...both(COMING), ...leaving(COMING), String.raw`${who}\s+(?:is|was|will)\s+(?:no\s+longer(?:\s+be)?|not\s+be)\s+(?:covered|insured)${UNDER}${ON}${UNDER}`, String.raw`${who}\s+(?:will|is\s+to)\s+be\s+removed\s+from\s+${POLICY}${ON}`,
+    coming: [...both(COMING), ...both(COMING).map((b) => b + WHEN_AGED), ...leaving(COMING), String.raw`(?=.*${FROM_THAT})${who}\s+${AGED}\s+on\s+(${DATE}),?\s+and\s+(?:(?:he|she|they)\s+)?(?:will|is|are)\s+${NOT_COVERED}${UNDER}\s+(?:on|from|after)\s+(?:that|the\s+same)\s+(?:day|date)`,
+      String.raw`(?=.*${FROM_THAT})${who}\s+${AGED}\s+on\s+(${DATE}),?\s+and\s+(?:his|her|their)\s+${COVER}${UNDER}\s+${COMING}\s+(?:on|from|after)\s+(?:that|the\s+same)\s+(?:day|date)`,
+      String.raw`(?:when|as)\s+${who}\s+${AGED}\s+(on)\s+(${DATE}),\s+(?:his|her|their|${who}['’]s?)\s+${COVER}${UNDER}\s+${COMING}`,
+      String.raw`(from|with\s+effect\s+from|after)\s+(${DATE}),?\s+${who}\s+(?:is|will)\s+${NOT_COVERED}${UNDER}`, String.raw`we\s+(?:will|shall)\s+(?:stop\s+covering|no\s+longer\s+cover)\s+${who}${UNDER}${ON}${UNDER}`,
+      String.raw`${who}\s+will\s+be\s+too\s+old\s+for\s+${POLICY}${ON}`, String.raw`${who}\s+(?:is|was|will)\s+(?:no\s+longer(?:\s+be)?|not\s+be)\s+(?:covered|insured)${UNDER}${ON}${UNDER}`, String.raw`${who}\s+(?:will|is\s+to)\s+be\s+removed\s+from\s+${POLICY}${ON}`,
       String.raw`${who}['’]s?\s+last\s+day\s+of\s+${COVER}${UNDER}\s+(on|is|was|will\s+be)\s+(${DATE})`,
       String.raw`we\s+(?:will|shall)\s+not\s+(?:be\s+renewing|renew)\s+(?:${COVER}\s+for\s+${who}|${who}['’]s?\s+${COVER})${UNDER}${NOT_RENEWED}`, String.raw`(?:(?:(?:your|the)\s+)?${COVER}\s+(?:for|of)\s+${who}|${who}['’]s?\s+${COVER})${UNDER}\s+will\s+not\s+be\s+renewed${NOT_RENEWED}`,
       String.raw`(from|with\s+effect\s+from)\s+(${DATE}),?\s+${noLonger}`, String.raw`${noLonger}\s+(from|with\s+effect\s+from|after)\s+(${DATE})`].map(full) };
@@ -184,7 +193,9 @@ const CONVERT_WHEN = String.raw`(?:\s+(?:within\s+\d{1,3}\s+days\s+(?:of|after|f
 const THEIR_DAY = String.raw`(?:within\s+\d{1,3}\s+days(?:\s+(?:of|after|from)\s+(?:that|this)\s+(?:date|day))?|(?:by|before|on\s+or\s+before|no\s+later\s+than)\s+${DATE})`;
 const OWN_ONE = String.raw`(?:can|may)\s+(?:take(?:\s+(?:up|out))?|buy|apply\s+for|have|get|move\s+to|change\s+to|switch\s+to)\s+(?:(?:a|an)\s+(?:new\s+)?(?:\w+\s+)?(?:plan|policy)\s+(?:of|in)\s+(?:his|her|their)\s+own(?:\s+name)?|(?:his|her|their)\s+own\s+(?:\w+\s+)?(?:plan|policy)|${PERSONAL_PLAN})(?:\s+(?:without|with\s+no)\s+(?:any\s+|new\s+|further\s+)?(?:health|medical)\s+(?:questions?|checks?|check-?ups?|examinations?|exams?|tests?))?`;
 const TAKE_OWN_PLAN = String.raw`${OWN_ONE}(?:,?\s+(?:if\s+(?:he|she|they|you)\s+(?:applies|apply)\s+)?${THEIR_DAY})?`;
-const THEIR_PLAN_BY = new RegExp(String.raw`(?:${OWN_ONE},?\s+(?:if\s+(?:he|she|they|you)\s+(?:applies|apply)\s+)?|if\s+[^.,;]{2,60}?\s(?:applies|apply)\s+)(?:by|before|on\s+or\s+before|no\s+later\s+than)\s+(${DATE})`, "i");
+/** "Please apply by 31 January 2027." in a sentence of its own, after the offer. */
+const THEN_APPLY = String.raw`(?:please\s+apply|(?:you|he|she|they)\s+(?:must|need(?:s)?\s+to|ha(?:ve|s)\s+to|should)\s+apply)`;
+const THEIR_PLAN_BY = new RegExp(String.raw`(?:${OWN_ONE}[.;]\s+${THEN_APPLY}\s+|${OWN_ONE},?\s+(?:if\s+(?:he|she|they|you)\s+(?:applies|apply)\s+)?|if\s+[^.,;]{2,60}?\s(?:applies|apply)\s+)(?:by|before|on\s+or\s+before|no\s+later\s+than)\s+(${DATE})`, "i");
 /** Words of coming back that put this person back on nothing: a denial, a chance to ask, another person's own return. */
 const notBack = (who: string, family: string): string[] => [
   String.raw`(?:${COVER}\s+for\s+${who}|${who}['’]s?\s+${COVER}|(?:his|her|this|the)\s+${COVER})${UNDER}\s+(?:has\s+not\s+been|was\s+not|will\s+not\s+be|cannot\s+be)\s+(?:reinstated|restored|renewed)`,
@@ -208,7 +219,7 @@ function calledIn(text: string, person: CoverEndPerson, rest: readonly CoverEndP
     if (first.length < 3 || rest.some((p) => p.names.some((n) => n.toLowerCase().split(/\s+/).includes(first.toLowerCase())))) return false;
     const mine = new Set(full.flat().map((w) => w.toLowerCase()));
     // The same line only: the next line's first word is no surname.
-    return ![...text.matchAll(new RegExp(`(?<![\\p{L}])${escaped(first)}[ \\t]+(\\p{Lu}[\\p{L}'’-]+)`, "gu"))].some((m) => !mine.has(m[1].toLowerCase()));
+    return ![...text.matchAll(new RegExp(`(?<![\\p{L}])${escaped(first)}[ \\t]+(\\p{Lu}[\\p{L}'’-]+)`, "gu"))].some((m) => !mine.has(m[1].toLowerCase()) && !mine.has(m[1].toLowerCase().replace(/['’]s?$/, "")));
   });
 }
 const harmless = (who: string, family: string, /** "you and your children", never this person's own kind of relative. */ kept = "(?!)"): RegExp[] => [
@@ -240,7 +251,7 @@ const harmless = (who: string, family: string, /** "you and your children", neve
   String.raw`a\s+refund\s+of\s+[\p{L}$£€]{0,4}\s?\d[\d,.]*\s+(?:will\s+be|has\s+been)\s+(?:paid|credited|made)(?:\s+to\s+(?:you|your\s+(?:bank\s+)?account))?`,
   String.raw`(?:${who}|he|she|you)\s+(?:may|can)\s+apply\s+for\s+${PERSONAL_PLAN}${CONVERT_WHEN}`, String.raw`(?:${who}|he|she|you)\s+(?:may|can)\s+apply\s+for\s+${PERSONAL_PLAN}\s+within\s+\d{1,3}\s+days`,
   // "Nico can take a plan of his own without health questions if he applies by 30 April 2027." (TE2 round 205 #1).
-  String.raw`(?:${who}|he|she)\s+${TAKE_OWN_PLAN}`, String.raw`if\s+(?:${who}|he|she|they|you)\s+(?:applies|apply)\s+${THEIR_DAY},\s+(?:${who}|he|she|they)\s+${TAKE_OWN_PLAN}`,
+  String.raw`(?:${who}|he|she|they)\s+${TAKE_OWN_PLAN}`, String.raw`${THEN_APPLY}\s+${THEIR_DAY}`, String.raw`if\s+(?:${who}|he|she|they|you)\s+(?:applies|apply)\s+${THEIR_DAY},\s+(?:${who}|he|she|they)\s+${TAKE_OWN_PLAN}`,
   String.raw`this\s+is\s+because\s+(?:${who}|he|she)\s+(?:has\s+)?(?:reached|turned|passed)\s+(?:the\s+)?(?:(?:maximum\s+)?age(?:\s+limit)?(?:\s+of)?\s+)?\d{1,3}(?:\s+on\s+${DATE})?`,
   String.raw`claims?\s+for\s+treatment\s+(?:received\s+)?(?:before|up\s+to)\s+(?:that|this)\s+date\s+(?:can|may|will)\s+still\s+be\s+(?:made|paid|submitted|claimed)(?:\s+(?:by|until)\s+${DATE}|\s+within\s+\d{1,3}\s+days)?`,
   // Not back, only able to ask, or someone else back.
@@ -403,7 +414,7 @@ export function saysPersonBack(pages: { text: string }[], person: CoverEndPerson
 
 const LETTER_ROLES = ["other", "insurer_letter", "endorsement"];
 /** For SQL: a page worth reading with the rule above (a cheap first pass). */
-const PERSON_END_SQL = "(cover|coverage)[^.]{0,120}(ended|ends|ceased?s?|stop|end|terminated|cancell?ed)|no[[:space:]]+longer[^.]{0,20}(covered|insured)|not[[:space:]]+be[[:space:]]+(covered|insured)|not[[:space:]]+(be[[:space:]]+)?renew|(longer|not)[[:space:]]+cover|removed|last[[:space:]]+day[[:space:]]+of|group[[:space:]]+insurance[^.]{0,60}(ended|ceased|stopped|cancell?ed|terminated)|so[[:space:]]+(did|has|does)[[:space:]]+your";
+const PERSON_END_SQL = "(cover|coverage)[^.]{0,120}(ended|ends|ceased?s?|stop|end|terminated|cancell?ed)|no[[:space:]]+longer[^.]{0,20}(covered|insured)|not[[:space:]]+be[[:space:]]+(covered|insured)|not[[:space:]]+(be[[:space:]]+)?renew|(longer|not)[[:space:]]+cover|stop[[:space:]]+cover|too[[:space:]]+old|removed|last[[:space:]]+day[[:space:]]+of|group[[:space:]]+insurance[^.]{0,60}(ended|ceased|stopped|cancell?ed|terminated)|so[[:space:]]+(did|has|does)[[:space:]]+your";
 
 /** Each schedule or certificate whose cover a letter of the same policy ends for one person, by document id. The letter must
  * print the policy's number and not another product's name; where two products share that number, the letter's own decides.
