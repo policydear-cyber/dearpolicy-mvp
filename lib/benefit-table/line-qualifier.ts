@@ -35,6 +35,9 @@ const JOINS = ["or", "and", "less", "minus", "plus", "with", "up", "max", "maxim
 /** Words that tie a second figure to the first one. A closed list: any other word before it names somebody or something else. */
 const TIES = new Set([...JOINS, ..."a an the to per each every in all for on by at if when only once after first next from any one full your aged age over under above below item items visit visits claim claims day days week weeks month months year years annum trip trips event person life family policy lifetime total overall aggregate co payment copayment insurance coinsurance deductible excess share bill cost costs salary rest balance remaining remainder whichever is lower higher greater less same hours hour night nights tooth pregnancy".split(" ")]);
 const wordsOf = (t: string) => t.toLowerCase().match(/\p{L}+/gu) ?? [];
+/** What may follow a second figure: its unit, that it is a total or a cap, or when it is paid. A name, another benefit or "for
+ * Omar" says it is somebody else's (Critic on #1576's follow-up). */
+const AFTER_SECOND = /^\s*(?:$|[,;.)(]|(?:per|each|every|an?|any|up|in|if|on|at|from|when|while|after|until|unless|only|once|twice|whichever|limited|subject|provided|maximum|max|share|co-?(?:insurance|payment))\b|(?:for\s+(?:each|every|any|all|an?|the\s+first|\d+)|(?:total|overall|aggregate|lifetime|excess|deductible)(?=\s*(?:$|[,;.)(]|(?:in|per|each|if|limit|for\s+all)\b)))\b)/iu;
 const NOT_TIED = /\b(?:previously|formerly|was|were|plan|option|tier|class)\b/i;
 /** Whether every other figure of the statement is tied to `what` by its own words: in brackets after it, or joined to it by words
  * of the closed list ("S$5,000 total, S$500 per item"). Another person's, benefit's or plan's figure is not ("Nora Aziz
@@ -54,6 +57,7 @@ function oneStatement(own: string): boolean {
   }
   // Read after the figure's own unit ("S$500 per visit Not covered").
   const tail = own.slice(figures.at(-1)?.[1] ?? asCharged).replace(/^\s*(?:(?:per|each|every|an?)\s+(?:insured\s+)?\p{Ll}+|\/\s*\p{Ll}+|(?:dai|week|month|year)ly)(?=[^\p{L}]|$)/u, "");
+  if (figures.length > 1 && !AFTER_SECOND.test(tail) && !(/%$/.test(own.slice(0, figures.at(-1)![1])) && /^\s*of\b/.test(tail))) return false;
   // "S$500 Not covered" is two plans' answers run together, never a condition of the first (Critic on #1576).
   if (/^[^\p{L}]*not\s+(?:payable|covered|applicable|available)[^\p{L}\p{N}]*$/iu.test(tail)) return false;
   // What follows the last figure goes on from it: "S$100,000 Critical illness after 90 days" starts another benefit.

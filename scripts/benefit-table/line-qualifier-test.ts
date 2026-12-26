@@ -32,7 +32,7 @@ test("another column's words are another plan's: only the cell that prints the a
 
 test("another person's, benefit's or plan's figure on the line is never shown under this one", () => {
   for (const [line, amount] of [["Death: Nora Aziz S$500,000, Omar Aziz S$300,000", 500000], ["Death: S$100,000. Critical illness S$50,000 after 90 days.", 100000], ["Death: S$100,000 Annual premium S$900 if paid yearly", 100000],
-    ["Death: Adult S$500,000 Child S$250,000", 500000], ["Death: Plan A S$500,000; Plan B S$1,000,000", 500000], ["Dental: S$500 S$800 (max 2 visits a year)", 500], ["Dental: S$500 (Plan B: S$800)", 500], ["Death: S$100,000 (previously S$80,000)", 100000],
+    ["Death: Adult S$500,000 Child S$250,000", 500000], ["Death: Plan A S$500,000; Plan B S$1,000,000", 500000], ["Dental: S$500 S$800 (max 2 visits a year)", 500], ["Dental: S$500 (Plan B: S$800)", 500], ["Death: S$100,000 (previously S$80,000)", 100000], ["Death: S$500,000; S$300,000 for Omar", 500000], ["Death: S$500,000, S$300,000 omar aziz", 500000], ["Death: S$500,000; S$300,000 total permanent disability", 500000], ["Death: S$500,000, S$300,000 life cover", 500000],
     ["Death: S$100,000 Critical illness after 90 days", 100000], ["Death: S$100,000 - Critical illness after 90 days", 100000], ["Death: S$100,000 / Accident only if at work", 100000], ["Death: S$200,000 until age 65 S$1,234.00", 200000], ["Death: S$100,000. See section 4 if you need help", 100000]] as const) assert.equal(beside(line, amount), null, line);
   assert.equal(beside("Dental: S$500 (panel), S$300 (non-panel)", 500), "S$500 (panel), S$300 (non-panel)");
   assert.equal(beside("Hospital cash: S$500 per day. Not payable for maternity", 500), "S$500 per day. Not payable for maternity");

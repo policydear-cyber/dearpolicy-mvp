@@ -39,7 +39,7 @@ import { rowSectionCode, rowSectionNumber } from "./section-id";
 /** A money figure with its sign; a sign is never the end of a word ("FORM 2", "ARM 2"). */
 const MONEY = String.raw`(?:(?<![A-Za-z])(?:S\$|US\$|A\$|HK\$|RM)|£|€|(?<![A-Za-z$])\$|\b(?:SGD|USD|MYR|GBP|EUR|AUD|HKD))\s?\d[\d,]*(?:\.\d+)?`;
 /** A money cell and the unit printed right after it ("S$200 per day", "S$50/night", "S$100 each", "daily"). */
-const UNIT_AFTER = String.raw`(?:\s*(?:\/\s*(day|night|week|month|year|trip)s?\b|(?:per|every|(?:for\s+)?any\s+(?:one|single))\s+(?:\d+\s+)?([a-z]+)|(each(?:\s+(?:day|night|week|month|year|trip|visit))?)\b|(daily|weekly|monthly|yearly|annually)\b|a\s+(day|night|week|month|year)\b))?`;
+const UNIT_AFTER = String.raw`(?:\s*(?:\/\s*(day|night|week|month|year|trip)s?\b|(?:per|every)\s+(?:\d+\s+)?([a-z]+)|(each(?:\s+(?:day|night|week|month|year|trip|visit))?)\b|(daily|weekly|monthly|yearly|annually)\b|a\s+(day|night|week|month|year)\b))?`;
 const MONEY_WITH_UNIT = new RegExp("(" + MONEY + ")" + UNIT_AFTER, "gi");
 const UNIT_NAME: Record<string, string> = { daily: "day", weekly: "week", monthly: "month", yearly: "year", annually: "year", annum: "year", annual: "year", each: "item", item: "item" };
 /** Whether the excerpt's line that prints this figure is a row of plan figures (Critic R364, TE pr364): the figure is
@@ -57,6 +57,9 @@ function plansOnValueLine(excerpt: string, value: number): boolean {
       const cap = /\b(?:up to|maximum(?: of)?|max\.?|capped at|limit of)\s*$/i.test(line.slice(0, m.index));
       return { text: m[1], start: m.index!, end: m.index! + m[0].length, amount: Number(m[1].replace(/^[^\d]*/, "").replace(/,/g, "")), unit: cap ? "cap" : UNIT_NAME[unit] ?? unit };
     });
+    // "S$5,000, S$1,000 any one item": a smaller figure after a comma, for one item, is a limit within the sum. With only a
+    // space, "|" or "or" before it, or for a trip or an accident, it is another plan's (Critic, L15).
+    cells.forEach((c, i) => { if (i && !c.unit && c.amount < cells[i - 1].amount && /\d\s*[,;(]\s*$/.test(line.slice(cells[i - 1].start, c.start)) && /^\s*(?:for\s+)?any\s+(?:one|single)\s+(?:item|article|piece)\b/i.test(line.slice(c.end))) c.unit = "item"; });
     const at = cells.findIndex((c) => Math.abs(c.amount - value) < 0.005);
     if (at < 0) return false;
     // The run of cells side by side with this one: only separators between them (spaces, tabs, "|", "/", ";", ",", a dash,
