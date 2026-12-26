@@ -22,7 +22,7 @@ import { planTypeOf, type PlanType } from "@/lib/coverage/plan-type";
 import { shareOf as readShare } from "@/lib/format/share-of";
 import { anyMoneyFigures } from "@/lib/format/currency";
 import { alsoPrinted } from "./also-printed";
-import { printedPerDay, printedPerPerson, printedPerUnit } from "./per-unit";
+import { printedHowOften, printedPerDay, printedPerPerson, printedPerUnit } from "./per-unit";
 import { shareBeforeCap } from "./share-words";
 import { limitPeriodPrinted } from "./check";
 import { WORDS_SHARE_WHY, ownShareName } from "./headline";
@@ -1147,11 +1147,13 @@ const PAYMENT_LABEL = /\b(?:price|fees?|premiums?|due|payable|total|quotes?|quot
 /** { perUnit } for a printed lump sum or "up to" figure whose own line prints its unit after it, unless a condition says it. */
 /** A deductible, co-payment or excess (an own-share row, ownShareName) the reader stored as a plain amount keeps the period printed
  * for that very figure ("Deductible: HK$2,000 per policy year" shows "a year"): per year and per claim change what the person
- * pays (TE2 round 42 #2). Only the figure's own period (limitPeriodPrinted), never a payout's. */
+ * pays (TE2 round 42 #2). A payout read as one sum keeps only the period printed straight after it (printedHowOften): "S$1,400 weekly"
+ * is no S$1,400. */
 export function perUnitOf(text: string | null | undefined, figure: Figure, conditions: string[], benefit = "", next?: string): { perUnit?: string } {
   if (figure.kind !== "printed" || (figure.unit !== "lump_sum" && figure.unit !== "up_to")) return {};
   const unit = printedPerUnit(text, figure.amount, next) ?? printedPerPerson(text, figure.amount, next) ?? (figure.period ? null : printedPerDay(text, figure.amount))
-    ?? (!figure.period && ownShareName(benefit) ? ((p) => p ? periodWords(p) : null)(OWN_SHARE_PERIODS.find((p) => limitPeriodPrinted(p, text, figure.amount))) : null);
+    ?? (!figure.period && ownShareName(benefit) ? ((p) => p ? periodWords(p) : null)(OWN_SHARE_PERIODS.find((p) => limitPeriodPrinted(p, text, figure.amount))) : null)
+    ?? (figure.period || figure.unit !== "lump_sum" || ownShareName(benefit) ? null : printedHowOften(text, figure.amount));
   return unit && !conditions.some((c) => c.toLowerCase().includes(unit.toLowerCase())) ? { perUnit: unit } : {};
 }
 /** The shapes a plain row's cell and conditions may print besides its money figures. */
