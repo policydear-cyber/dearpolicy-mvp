@@ -44,8 +44,8 @@ async function main() {
   await test("a bill paid in part still asks, whatever it calls the rest", () => {
     const TOP = "Fern Road Hospital\nTax Invoice\nInvoice No. FR/26/00812\nPatient Name: Ivo Lindgren\nTotal Amount: S$900.00\n", DUE = "\nDue date: 09/01/2027";
     for (const s of ["Paid by insurer: S$600.00\nYou pay: S$300.00", "MediSave: S$600.00\nPatient share: S$300.00", "Less paid: S$600.00\nNett payable: S$300.00", "Payment received: S$600.00\nBalance to be paid: S$300.00", "Paid by insurer: S$600.00\nPlease pay S$300.00 by 9 January 2027.",
-      "Paid by insurer: S$450.00\nTotal paid: S$450.00\nYou pay: S$450.00", "Payment: 14 days from the invoice date", "Payments made by cheque should quote bill 00812"]) assert.equal(of(TOP + s + DUE), "by 9 Jan 2027", s);
-    for (const s of ["Paid by card: S$500.00\nPaid by cash: S$400.00", "Settled by insurer: S$600.00\nMediSave: S$300.00"]) assert.equal(of(TOP + s + DUE), null, s);
+      "Paid by insurer: S$450.00\nTotal paid: S$450.00\nYou pay: S$450.00", "Payment: 14 days from the invoice date", "Deposit paid: S$300.00", "Instalment 1 paid S$450.00", "Payments made by cheque should quote bill 00812"]) assert.equal(of(TOP + s + DUE), "by 9 Jan 2027", s);
+    for (const s of ["Paid by card: S$500.00\nPaid by cash: S$400.00", "Deposit paid S$300.00\nPaid by insurer S$600.00", "Instalment 1 paid S$450.00\nInstalment 2 paid S$450.00", "Settled by insurer: S$600.00\nMediSave: S$300.00"]) assert.equal(of(TOP + s + DUE), null, s);
   });
   await test("more ways a bill asks", () => {
     for (const s of ["Payment terms: please pay by 9 January 2027.", "Due by 9 January 2027", "Please pay your share of S$300.00 by 9 January 2027.", "Pay online by 9 January 2027.", "We would be grateful if you could pay by 9 January 2027.", "Payment should reach us by 9 January 2027.",

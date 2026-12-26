@@ -43,7 +43,7 @@ const CONDITION = /\b(?:if|once|when|unless|until|should\s+you)\b/iu;
 const CASE_ABOVE = /^(?:if|where|when|unless|for|in\s+case|should)\b.*[^.!?]$/iu;
 /** The row that says what is left, and its figure; not one of an earlier bill. */
 const LEFT = /^(?:(?:the|your|total|net|final|patient)\s+)*(?:(?:remaining|outstanding|unpaid)\s+)?(?:balance|amount|total|outstanding|payable|to\s+pay)(?:\s+(?:due|payable|outstanding|owing|(?:left\s+)?to\s+pay))?(?:\s+(?:by|from)\s+(?:you|patient|the\s+patient))?\s*(?:\(\s*[^()\d]{1,12}\))?\s*[:.]?\s*(?<sum>[-(]?\s*(?:\p{Sc}|[A-Z]{1,3}\p{Sc}|[A-Z]{3}\s?|RM\s?)?\s?-?\d[\d,]*(?:\.\d{1,2})?|nil|none|-)/iu;
-const PAID_ROW = /^(?:(?:less|total|amount|your)\s*:?\s+)*(?:paid\b|payments?\s+(?:received|made)\b|payment\s*:).*\d/iu;
+const PAID_ROW = /^(?:(?:less|total|amount|your|deposit|(?:(?:first|second|third|1st|2nd|3rd)\s+)?(?:instal?ment|part)(?:\s+(?:no\.?\s*)?\d{1,2})?)\s*:?\s+)*(?:paid\b|payments?\s+(?:received|made)\b|payment\s*:).*\d/iu;
 /** The money a row prints, never a day or a reference: 1 when it prints none that can be told. */
 const figure = (s: string) => Number((/\p{Sc}\s?(\d[\d,]*(?:\.\d{1,2})?)/u.exec(s)?.[1] ?? /\b(\d[\d,]*\.\d{2})\b(?!\.\d)/u.exec(s)?.[1] ?? "1").replace(/,/g, ""));
 const isOwed = (sum: string) => !/^[-(]/.test(sum) && Number(sum.replace(/[^\d.]/g, "")) > 0;
