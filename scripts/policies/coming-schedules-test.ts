@@ -60,7 +60,7 @@ async function main() {
     const current = async () => (await query<{ id: string }>("SELECT id::text FROM policies WHERE account_id=$1 AND lifecycle_state='active' AND superseded_at IS NULL ORDER BY created_at", [id])).rows.map((r) => r.id);
     const lists = async () => { process.env.DEV_ACCOUNT_ID = user; const j = await (await library(new NextRequest("http://localhost/api/policies"))).json() as Record<"policies" | "earlier" | "coming", { id: string; from?: string; processing_message?: string | null }[]>; return { policies: j.policies.map((p) => p.id), earlier: j.earlier.map((p) => p.id), coming: j.coming.map((p) => [p.id, p.from]) }; };
     const death = async () => { process.env.DEV_ACCOUNT_ID = user; const j = await (await dashboard(new NextRequest(`http://localhost/api/dashboard?familyMemberId=${member}`))).json() as { coverages: { category: string; status?: string; amount?: number | null }[] }; return j.coverages.find((c) => c.category === "Death"); };
-    return { upload, current, lists, death };
+    return { upload, current, lists, death, member };
   }
 
   for (const [i, order] of [[0, "this year's first"], [1, "next year's first"]] as const) await test(`next year's schedule waits, whichever is uploaded first (${order})`, async () => {
@@ -71,6 +71,17 @@ async function main() {
     assert.deepEqual(await h.current(), [now]);
     const l = await h.lists();
     assert.deepEqual(l, { policies: [now], earlier: [], coming: [[next, day(21)]] });
+    // Ask is told of it behind the schedule in force, and of nothing behind another document or in another household.
+    const { schedulesWaitingOf } = await import("@/lib/simple-chat/coming-schedule-note");
+    assert.deepEqual(await schedulesWaitingOf(ids[i], [now]), [{ current: now, from: day(21), people: [h.member] }]);
+    // Moved to somebody else, or linked by a scheme's number alone, it is no longer Amara's next schedule.
+    const bruno = (await query<{ id: string }>("INSERT INTO family_members(account_id,display_name,relationship) VALUES($1,'Bruno Lim','spouse') RETURNING id", [ids[i]])).rows[0].id;
+    await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source) VALUES($1,$2,$3,'user_declared')", [next, bruno, ids[i]]);
+    await query("UPDATE policy_members SET source='scheme_reference_match' WHERE policy_id=$1 AND family_member_id=$2", [next, h.member]);
+    assert.deepEqual((await schedulesWaitingOf(ids[i], [now]))[0].people, [bruno]);
+    await query("DELETE FROM policy_members WHERE policy_id=$1 AND family_member_id=$2", [next, bruno]);
+    await query("UPDATE policy_members SET source='upload' WHERE policy_id=$1 AND family_member_id=$2", [next, h.member]);
+    assert.deepEqual([await schedulesWaitingOf(ids[i], [next]), await schedulesWaitingOf(ids[i + 2], [now])], [[], []]);
     const d = await h.death(); assert.equal(d?.status, "covered"); assert.equal(d?.amount, 200000);
     assert.deepEqual(await bringInComing(ids[i], settleStoredSchedule), []);
     assert.deepEqual(await bringInComing(ids[i], settleStoredSchedule, day(20)), []);

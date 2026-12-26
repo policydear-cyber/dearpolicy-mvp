@@ -94,10 +94,26 @@ export function normalizeCurrencyCode(value: string | null | undefined, fallback
   };
 
   if (aliases[compact]) return aliases[compact];
+  if (LETTERED_SIGNS[compact]) return LETTERED_SIGNS[compact];
+  // "TTD$", "USD$": the code with its own sign after it.
+  if (/^[A-Z]{3}\$$/.test(compact) && isIsoCurrency(compact.slice(0, 3))) return compact.slice(0, 3);
   // A label that is written but not recognised stays unknown (""): it is never the caller's fallback, so never SGD
   // ("TPD", "TL" or "Rs" is no currency we can name). Only an empty value takes the fallback its caller chose.
   if (/^[A-Z]{3}$/.test(compact) && isIsoCurrency(compact)) return compact;
   return "";
+}
+
+/** Signs with letters that one country only prints ("TT$750", "J$5,000", "KSh 2,000"). Left out: "B$" (Brunei, the Bahamas),
+ * "L$", "T$", "Z$" and "G$", which are printed for more than one currency or hardly at all. */
+const LETTERED_SIGNS: Record<string, string> = {
+  "TT$": "TTD", "J$": "JMD", "JA$": "JMD", "JM$": "JMD", "BDS$": "BBD", "BB$": "BBD", "BZ$": "BZD", "EC$": "XCD", "FJ$": "FJD", "GY$": "GYD", "KY$": "KYD", "N$": "NAD", "AUS$": "AUD",
+  "KSH": "KES", "KSHS": "KES", "KSH.": "KES", "KSHS.": "KES", "TSH": "TZS", "TSHS": "TZS", "USH": "UGX", "USHS": "UGX", "GH\u20b5": "GHS", "GH\u00a2": "GHS", "\u20b5": "GHS", "DHS": "AED", "DHS.": "AED",
+};
+const LETTERED = String.raw`(?:TT|JA|JM?|BDS|BB|BZ|EC|FJ|GY|KY|N|AUS)\$|(?:SGD|USD|AUD|NZD|CAD|HKD|NTD|TTD|JMD|BBD|BZD|XCD|FJD|GYD|KYD|NAD|BND)\$|[KTU][Ss][Hh][Ss]?\.?(?=\s?\d)|D[Hh][Ss]\.?(?=\s?\d)|GH[\u20b5\u00a2]`;
+/** The currency the first lettered sign of a text names, null when it prints none. */
+export function letteredSignCurrency(text: string): string | null {
+  const sign = new RegExp(String.raw`(?<![A-Za-z])(?:${LETTERED})|\u20b5`, "i").exec(text)?.[0];
+  return sign ? normalizeCurrencyCode(sign, "") || null : null;
 }
 
 /** Whether a three-letter code is a real currency: the runtime's own closed list of ISO 4217 codes ("TPD" or "MED" is
@@ -201,5 +217,5 @@ export function formatMoney(value: number | string | null | undefined, currency?
  * codes that are words or initials in a policy (ALL, TOP, TRY, MAD, PLN), "R", "Rs" and "kr", which several countries print, and
  * currencies of three decimals (KWD, BHD, OMR), where "1.500" cannot be told from fifteen hundred. A code beside four or
  * more digits with no comma or decimals ("SAR 123456") may be a reference number and is not read. */
-export const MORE_CURRENCY_CODES = String.raw`(?:AED|SAR|QAR|ILS|EGP|ZAR|KES|NGN|GHS|UGX|TZS|LKR|PKR|BDT|NPR|TWD|KRW|VND|BND|MOP|MMK|KHR|SEK|NOK|DKK|CZK|HUF|RON|BRL|MXN|TTD|JMD|BBD|FJD)(?!\s?\d{4,}(?![\d]|[.,]\d))`;
-export const MORE_CURRENCY_SIGNS = String.raw`(?<![A-Za-z])(?:NT|MX|R)\$|\u20a9|\u20ab|\u20a6|\u20ba|\u20aa`;
+export const MORE_CURRENCY_CODES = String.raw`(?:AED|SAR|QAR|ILS|EGP|ZAR|KES|NGN|GHS|UGX|TZS|LKR|PKR|BDT|NPR|TWD|KRW|VND|BND|MOP|MMK|KHR|SEK|NOK|DKK|CZK|HUF|RON|BRL|MXN|TTD|JMD|BBD|FJD|XCD|BZD|GYD|KYD|BWP|ZMW|MUR|PGK)(?!\s?\d{4,}(?![\d]|[.,]\d))`;
+export const MORE_CURRENCY_SIGNS = String.raw`(?<![A-Za-z])(?:(?:NT|MX|R)\$|${LETTERED})|\u20b5|\u20a9|\u20ab|\u20a6|\u20ba|\u20aa`;
