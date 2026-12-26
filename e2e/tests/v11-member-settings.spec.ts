@@ -194,7 +194,7 @@ test("Someone the owner removed is told so once, and the next person on that bro
   await context.close();
 });
 
-// The file was on its way when another household was opened: it was refused as "expired", and stayed in storage.
+// The file was on its way when another household was opened: it was refused as "expired".
 test("A document sent to one household is filed in neither when another is opened before it arrives", async ({ page: owner, browser }) => {
   test.setTimeout(120_000);
   const run = Date.now(), nextEmail = `next-owner-${run}@example.test`;
@@ -227,9 +227,10 @@ test("A document sent to one household is filed in neither when another is opene
   expect(refused.text, JSON.stringify(refused)).toContain("ANOTHER_HOUSEHOLD_OPEN");
   const onFile = async () => ((await (await next.request.get("/api/policies")).json()).policies as unknown[]).length;
   expect(await onFile()).toBe(0);
-  // Back in the first household: nothing was filed, and the file itself is gone.
+  // Back in the first household nothing was filed either, and the file is still whole: that household can finish it.
   expect((await post(next, "/api/household/switch", { householdId: shown })).ok).toBe(true);
   expect(await onFile()).toBe(0);
-  expect((await post(next, "/api/policies/upload/finalize", { token: start.token })).text).toContain("UPLOAD_INCOMPLETE");
+  expect((await post(next, "/api/policies/upload/finalize", { token: start.token })).text).toContain('"status":"queued"');
+  expect(await onFile()).toBe(1);
   await next.context().close();
 });
