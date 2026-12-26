@@ -112,7 +112,7 @@ const LETTERED_SIGNS: Record<string, string> = {
 const LETTERED = String.raw`(?:TT|JA|JM?|BDS|BB|BZ|EC|FJ|GY|KY|N|AUS)\$|(?:SGD|USD|AUD|NZD|CAD|HKD|NTD|TTD|JMD|BBD|BZD|XCD|FJD|GYD|KYD|NAD|BND)\$|[KTU][Ss][Hh][Ss]?\.?(?=\s?\d)|D[Hh][Ss]\.?(?=\s?\d)|GH[\u20b5\u00a2]`;
 /** The currency the first lettered sign of a text names, null when it prints none. */
 export function letteredSignCurrency(text: string): string | null {
-  const sign = new RegExp(String.raw`(?<![A-Za-z])(?:${LETTERED})|\u20b5`).exec(text)?.[0];
+  const sign = new RegExp(String.raw`(?<![A-Za-z])(?:${LETTERED})|\u20b5`, "i").exec(text)?.[0];
   return sign ? normalizeCurrencyCode(sign, "") || null : null;
 }
 

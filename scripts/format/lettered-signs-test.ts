@@ -56,5 +56,12 @@ T("L8 a code that is also medical shorthand is money only beside a money-shaped 
   for (const [line, value] of [["Sum insured: TTD 500,000", 500000], ["Limit DHS 5,000.00", 5000], ["Limit KSh 500", 500]] as const) assert.equal(moneyPrinted(line, value), true, line);
 });
 T("L5 it is shown with its currency", () => { for (const [sign, code] of [["TT$", "TTD"], ["KSh", "KES"], ["EC$", "XCD|EC\\$"]]) assert.match(formatMoney(5000, sign), new RegExp(code), sign); });
+T("L9 a sign in small letters names its currency or gives no amount, never an amount with no currency (Test engineer 2)", () => {
+  for (const [cell, code] of [["ksh 100,000", "KES"], ["dhs 750", "AED"], ["ec$5,000", "XCD"], ["tt$750", "TTD"], ["xcd 5,000", "XCD"], ["j$5,000", "JMD"], ["aus$500", "AUD"], ["ksh 5,000 per day", "KES"]]) {
+    const p = parseBenefitValue(cell); assert.ok(p === null || p.currency === code, `${cell}: ${JSON.stringify(p)}`);
+    for (const r of benefitRowsFromText(`Schedule of Benefits\nBenefit\tLimit\nAccidental death\tS$100,000\nDental\t${cell}\nHospital cash\tS$100 per day`).filter((x) => x.label === "Dental")) { const q = parseBenefitValue(r.value); assert.ok(q === null || q.currency === code, cell); }
+  }
+  assert.equal(parseBenefitValue("ksh 100,000")?.currency, "KES");
+});
 console.log(`lettered signs: ${failed} failed`);
 if (failed) process.exit(1);

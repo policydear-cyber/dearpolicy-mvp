@@ -71,7 +71,7 @@ function printedMarker(text:string):string|null{
   // "EC$", "TT$", "KSh" first: "EC$900" was taken for Canadian dollars by its last letter.
   const lettered=letteredSignCurrency(text);
   if(lettered)return lettered;
-  if(/(?:^|[^A-Za-z])XCD\s?\d/.test(text))return "XCD";
+  if(/(?:^|[^A-Za-z])XCD\s?\d/i.test(text))return "XCD";
   if(/(?:^|[^A-Za-z])RM\s?\d/.test(text))return "MYR";
   // Signs of one currency only (TE #145 India parity). "Rs" is left out: rupees of several countries print it.
   if(/₹\s?\d/.test(text))return "INR";
