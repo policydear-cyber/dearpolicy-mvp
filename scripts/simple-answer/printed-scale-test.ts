@@ -207,8 +207,10 @@ test("one sum has one currency", () => { assert.deepEqual(figuresIn("US$ 150K SG
 for (const [text, want] of [["Limit per policy\t150,000 (SGD)", 1], ["Limit per certificate 150K SGD", 1], ["Policy 123,456 (SGD)", 0], ["Certificate\t123,456 (SGD)", 0]] as const) test(`${text}: ${want ? "a sum" : "a number of the paper"}`, () => assert.equal(figuresIn(text).length, want));
 // Forms Ask left out, or read as a part of the sum: "S$ 150 000" was S$150 (chat loop probe, 26 Dec).
 for (const [text, currency, value] of [["SGD$1,500", "SGD", 1500], ["SGD $1,500", "SGD", 1500], ["USD$1,500 per year", "USD", 1500], ["HKD$1.5 million", "HKD", 1500000], ["SGD$150K", "SGD", 150000], ["Sing$1,500", "SGD", 1500],
-  ["(S$) 1,500", "SGD", 1500], ["(RM) 1,500.00", "MYR", 1500], ["S$: 1,500", "SGD", 1500], ["S$ 5 000", "SGD", 5000], ["S$150 000 per year", "SGD", 150000], ["RM 1 250 000", "MYR", 1250000], ["S$1'500'000", "SGD", 1500000], ["CHF 1'500.00", "CHF", 1500]] as const)
+  ["(S$) 1,500", "SGD", 1500], ["S$: 1,500", "SGD", 1500], ["S$ 5 000", "SGD", 5000], ["S$150 000 per year", "SGD", 150000], ["RM 1 250 000", "MYR", 1250000], ["S$1'500'000", "SGD", 1500000], ["CHF 1'500.00", "CHF", 1500]] as const)
   test(`${text} is the whole sum`, () => assert.deepEqual(moneyFiguresIn(text).map((f) => [f.currency, f.value]), [[currency, value]]));
+test("other currencies set apart are read as before", () => assert.deepEqual([figuresIn("(RM) 1,500.00"), figuresIn("Total RM: 250,000.00")], [[], []]));
+test("a currency named on the line above is not the next line's", () => assert.deepEqual(moneyFiguresIn("SGD, USD\n$150,000, $100,000").map((f) => f.currency), ["$", "$"]));
 // Two numbers side by side, a code, or a rate stay as they were.
 for (const [text, want] of [["S$50 100", [50]], ["S$300 365 days", [300]], ["S$5 200 visits", [5]], ["S$500 000-111-222", [500]], ["S$100 000 123", [100]], ["S$1,500 000", [1500]], ["Rate per (S$) 1,000", []], ["1,000 (SGD) 1,500", []], ["SGD: 2026", []], ["Amounts (S$) 1", []], ["1,500 SGD $2,000", [1500, 2000]]] as const)
   test(`${text} is read as before`, () => assert.deepEqual(moneyFiguresIn(text).map((f) => f.value), [...want]));

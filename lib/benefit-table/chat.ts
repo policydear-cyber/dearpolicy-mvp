@@ -5,6 +5,7 @@
  * the simple chat's own checks (lib/simple-chat/verify.ts, unchanged) re-check it against the stored pages. An amount
  * statement without a row, with a row that does not exist, or with another person's row is dropped. So every amount the
  * household sees in the chat is an amount on their Coverage page, checked twice. */
+import { billFits, plainBill } from "./plain-bill";
 import { youPayThis } from "./you-pay";
 import { notInForceNote } from "./row-status";
 import type { BenefitTable, Figure, PersonCover, TableRow } from "./assemble";
@@ -1057,6 +1058,7 @@ export function amountsFromRows(json: unknown, rows: ChatRow[], household: House
   if (!json || typeof json !== "object" || !Array.isArray((json as { statements?: unknown }).statements)) return { json, report };
   const byId = new Map(rows.map((r) => [r.id, r]));
   const labels = coverLabels(rows), names = benefitNames(rows);
+  const billGiven = plainBill(question, earlier, household.members.map((m) => baseName(m.name)));
   const statements: unknown[] = [];
   const charges = new Set<string>(), benefits = new Set<string>();
   const given = new Set<string>();
@@ -1334,6 +1336,8 @@ export function amountsFromRows(json: unknown, rows: ChatRow[], household: House
       if (st) st.rowConditions = r.conditions;
       // What its line prints beside the amount goes with it, and a figure the household pays is never worked out as a payout.
       if (st && r.besideAmount) st.rowBeside = r.besideAmount;
+      // Set against a bill only where the question and the row are both plain (plain-bill.ts).
+      if (st && st.ofBill && !billFits(r, rows, billGiven, household.currency)) st.ofBill = null;
       if (st && r.youPay) Object.assign(st, { rowYouPay: true, perDay: null, ofBill: null, alternativeGroup: null });
       // A row condition paying a multiple of the amount in one case ("a compound fracture is paid at double the Section 3
       // amount"), named by the model in "multiplierNote": the card keeps the row's single amount, and the chat's checks add
