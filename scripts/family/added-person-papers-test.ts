@@ -83,6 +83,12 @@ async function main() {
       assert.equal((await h.who(pid))["Tobi Nwosu"], null); await h.renamed(tobi, "Tobi Nwosu");
       assert.equal((await h.who(pid))["Tobi Nwosu"], tobi); assert.equal((await h.who(off))["Tobi Nwosu"], null);
     });
+    await test("a rename never puts two people's cover on one person", async () => {
+      const h = await household(), john = await h.added("John Tan"), pid = await h.paper("Jane Tan", "John Tan");
+      await h.answer({ policyId: pid, detectedName: "John Tan", familyMemberId: john }); assert.deepEqual(await h.sums(pid, john), [300000]);
+      await h.renamed(john, "Jane Tan");
+      assert.equal((await h.who(pid))["Jane Tan"], null, "still asked"); assert.deepEqual(await h.sums(pid, john), [300000], "Jane's sum is not added to John's");
+    });
     await test("another household's paper with the same name is not touched", async () => {
       const other = await household(), pid = await other.paper("Tobi Nwosu"), h = await household(); await h.added("Tobi Nwosu");
       assert.equal((await other.who(pid))["Tobi Nwosu"], null);

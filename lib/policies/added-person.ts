@@ -34,6 +34,10 @@ export async function linkPapersNaming(accountId: string, memberId: string): Pro
       if (!paper?.extracted_json) return false;
       // The sync writes this person's rows for the paper afresh, so names already theirs there are rebuilt with these.
       const already = (await client.query<{ detected_name: string }>(`SELECT detected_name FROM policy_detected_people WHERE account_id=$1 AND policy_id=$2 AND matched_family_member_id=$3`, [accountId, policyId, memberId])).rows.map((r) => r.detected_name);
+      // A name on this paper that is theirs from before a rename and is not their name now may be somebody else's ("John
+      // Tan" put right to "Jane Tan", on a paper naming both): linking this one too would show both people's cover as
+      // theirs. The household is asked instead, as before.
+      if (already.some((name) => findFamilyMatchWithKind(name, family)?.member.id !== memberId)) return false;
       await syncInsuredPersonToMember({ accountId, sourcePolicyId: policyId, familyMemberId: memberId, detectedName: printed[0], alsoNames: [...printed.slice(1), ...already],
         // Papers they were taken off are already left out above, so no second look outside this transaction.
         extraction: paper.extracted_json, db: client, householdChoice: true, link: { source: "ai_name_match", confidence: 0.95 } });
