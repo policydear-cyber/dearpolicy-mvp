@@ -8,6 +8,7 @@ import { StuckDocuments,canRetryNow,stuckDocuments,stuckTitle,type ReadingDocume
 import { coveragePersonKinds,isToConfirm,kindOfName,listOf,type ScheduleLine } from "@/components/cover-kinds";
 import { AlternativeAmountsBlock,hasAlternatives,type AlternativeAmounts } from "@/components/alternative-amounts";
 import { BenefitTableCoverage,type BenefitTableData } from "@/components/benefit-table-coverage";
+import { send } from "@/components/customer-fetch";
 import { shownInsurer } from "@/lib/policies/insurer-name";
 import { UnreadUploadsLine, useUnreadUploads } from "@/components/unread-uploads";
 
@@ -74,19 +75,27 @@ function NothingYet({isOwner,isMember}:{isOwner:boolean;isMember:boolean}){
   return <>Nothing here yet.</>;
 }
 
+/** A request that is never answered left "Loading your coverage…" up for good. */
+const LOAD_LIMIT_MS=60_000;
+const NotLoaded=()=><div className="alert error" role="alert"><strong>Your coverage could not be loaded.</strong><span> Please refresh the page in a moment.</span></div>;
+
 export default function CoveragePage(){
   // undefined while loading; null (switched off, or the server could not answer) shows the ledger view. That view cannot
   // start a second paid read: with the switch on, the ledger's reads stop on the server (lib/ledger/extract.ts).
-  const [table,setTable]=useState<BenefitTableData|null|undefined>(undefined);
+  // "lost": nothing answered at all, so which view this household has isn't known, and neither is shown.
+  const [table,setTable]=useState<BenefitTableData|null|undefined|"lost">(undefined);
   const loadTable=async()=>{
     try{
-      const res=await fetch("/api/benefit-table",{cache:"no-store"});
+      const res=await send("/api/benefit-table",{cache:"no-store",timeoutMs:LOAD_LIMIT_MS});
       const data=await res.json().catch(()=>({}));
+      // A later check that gets no answer keeps the table on screen.
+      if(data.noConnection){setTable(now=>now&&now!=="lost"?now:"lost");return;}
       setTable(res.ok&&data.enabled?data as BenefitTableData:null);
     }catch{setTable(null);}
   };
   useEffect(()=>{void loadTable();},[]);
   if(table===undefined)return <div className="page"><p className="muted" role="status">Loading your coverage…</p></div>;
+  if(table==="lost")return <div className="page"><header className="page-header compact"><div><h1><span className="title-icon"><Icon name="ledger"/></span>Who is covered for what</h1></div></header><NotLoaded/></div>;
   return table?<BenefitTableCoverage data={table} reload={loadTable}/>:<LedgerCoveragePage/>;
 }
 
@@ -117,7 +126,7 @@ function LedgerCoveragePage(){
 
   const load=async(who=member):Promise<Reading|null>=>{
     try{
-      const res=await fetch("/api/ledger"+(who?"?familyMemberId="+encodeURIComponent(who):""),{cache:"no-store"});
+      const res=await send("/api/ledger"+(who?"?familyMemberId="+encodeURIComponent(who):""),{cache:"no-store",timeoutMs:LOAD_LIMIT_MS});
       const data=await res.json().catch(()=>({}));
       if(!res.ok)throw new Error("load");
       const next:Reading=data.reading??{pending:0,inProgress:false};
@@ -177,7 +186,7 @@ function LedgerCoveragePage(){
       <h1><span className="title-icon"><Icon name="ledger"/></span>Who is covered for what</h1>
       <p className="lead">What each person&rsquo;s plans pay, as printed in your documents. Your insurer decides any claim. <Link className="text-link" href="/schedule">See by policy →</Link></p>
     </div></header>
-    {error?<div className="alert error" role="alert"><strong>Your coverage could not be loaded.</strong><span> Please refresh the page in a moment.</span></div>:null}
+    {error?<NotLoaded/>:null}
     {/* The server names each document whose read failed, why, and when it is tried again; without that, the plain stalled banner. */}
     {stuck.length&&!retrying?<div className="unread-documents stalled" role="status"><div><strong>{stuckTitle(stuck,"this page")}</strong><StuckDocuments stuck={stuck}/><span>Cover from {stuck.length===1?"it":"them"} is missing below. You can still ask about {stuck.length===1?"it":"them"} in Ask DearPolicy.</span></div>{canRetryNow(stuck)?<button type="button" className="button secondary compact" onClick={()=>void retry()}>Try again</button>:null}</div>
       :readStalled&&!retrying?<div className="unread-documents stalled" role="status"><div><strong>{reading.pending===1?"One document":"Some documents"} couldn&rsquo;t be read for this page yet.</strong><span>Cover from {reading.pending===1?"it":"them"} is missing below. You can still ask about {reading.pending===1?"it":"them"} in Ask DearPolicy.</span></div><button type="button" className="button secondary compact" onClick={()=>void retry()}>Try again</button></div>

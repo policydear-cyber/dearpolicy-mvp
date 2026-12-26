@@ -73,3 +73,21 @@ test("Prepare my download: a lost connection is said, and a check that fails hal
   await expect(panel.getByTestId("household-export-download")).toBeVisible();
   expect(checks).toBe(2);
 });
+
+for (const [path, api, loading, failed] of [
+  ["/ledger", "/api/benefit-table", "Loading your coverage…", "Your coverage could not be loaded."],
+  ["/life-stages", "/api/policies/life-stages", "Loading life stages…", "couldn’t load this page just now"],
+] as const) test(`${path}: a load that is never answered ends with what to do`, async ({ page }) => {
+  await page.clock.install();
+  // The browser's own timer for a request does not follow the test's clock.
+  await page.addInitScript(() => { AbortSignal.timeout = (ms: number) => { const c = new AbortController(); setTimeout(() => c.abort(new DOMException("late", "TimeoutError")), ms); return c.signal; }; });
+  const asked = await mock(page, (_, p) => (p === api ? "quiet" : null));
+  await page.goto(path);
+  await expect(page.getByText(loading)).toBeVisible();
+  await expect.poll(() => asked.filter((a) => a.endsWith(api)).length).toBeGreaterThan(0);
+  await page.clock.runFor(40_000);
+  await expect(page.getByText(loading)).toBeVisible();
+  await page.clock.runFor(25_000);
+  await expect(page.getByText(failed)).toBeVisible();
+  await expect(page.getByText(loading)).toHaveCount(0);
+});
