@@ -38,10 +38,12 @@ export function sharedWithLine(names: string[]): string | null {
 /** Under a total that counts the premium of a policy somebody outside the family holds, such as a child's plan held by the other
  * parent: it may not be this household's to pay (TE2 round 205 #2). */
 export function heldOutsideLine(items: readonly { product_name?: string | null; heldOutside?: string }[]): string | null {
-  const held = items.filter((i) => i.heldOutside), names = [...new Set(held.map((i) => i.heldOutside!))];
+  const held = items.filter((i) => i.heldOutside);
   if (!held.length) return null;
-  const plans = [...new Set(held.map((i) => i.product_name?.trim() || "a policy"))];
-  return `Includes ${andList(plans)}, held by ${andList(names)}, who ${names.length === 1 ? "isn’t" : "aren’t"} in your family.`;
+  // Each with its own holder: two plans of two people are never said to be both of both's.
+  const by = new Map<string, string[]>();
+  for (const i of held) { const plans = by.get(i.heldOutside!) ?? [], plan = i.product_name?.trim() || "a policy"; if (!plans.includes(plan)) by.set(i.heldOutside!, [...plans, plan]); }
+  return `Includes ${[...by].map(([who, plans]) => `${andList(plans)}, ${who}, who isn’t in your family`).join("; and ")}.`;
 }
 
 type OwnerLike = { id: string; display_name: string; premiums: { items: { product_name?: string | null; paidBy?: string | null }[]; oneOff: { product_name?: string | null; paidBy?: string | null }[] } };

@@ -57,7 +57,7 @@ export type PremiumRecordRow = { id: string; policy_id: string | null; family_me
   /** Another family member the document prints as its policy owner (premium-owner.ts): "Paid by X" under the row. */
   /** Under the row: "Policy owner: X", or "Paid by X" where the document labels X the payer (lib/policies/premium-owner.ts). */
   paidBy?: string | null;
-  /** That owner or payer is nobody in the family: the total says so too (TE2 round 205 #2). */
+  /** That owner or payer is nobody in the family: "held by X" or "paid by X", the total says so too (TE2 round 205 #2). */
   heldOutside?: string;
   /** Under the row: "Deducted from salary. The employer pays the rest.", as the premium's own document prints it
    * (lib/policies/premium-salary-share.ts). */
@@ -940,12 +940,15 @@ export type PremiumSummaryMemo = { /** The Premiums page alone: a premium left o
   /** Each person's ended documents (endedFor), read once per person for the household. */
   endedBy?: Map<string, Promise<EndedDocuments>> };
 type EndedDocuments = { ids: Set<string>; cancelled: Set<string>; surrendered?: Set<string>; lapsed?: Set<string>; matured?: Set<string>; ended?: Set<string> };
+/** "Premium paid: S$210.00 per month", or a page that says how often it is paid, is a monthly or yearly premium after all. */
+const PAID_BY_PERIOD = /\b(?:month|year|annu|quarter|week|half-?year|instal)\w*\b/i;
+const PERIOD_SAID = /\b(?:frequency|mode|payment\s+(?:method|plan|term)|premiums?|paid|payable|billed)\b[^\n.]{0,40}\b(?:monthly|yearly|annual(?:ly)?|quarterly|half-?yearly|(?:per|a|each|every)\s+(?:month|year|quarter|annum))\b/i;
 /** "Total premium paid: S$680.00" on a schedule or certificate, its only premium (TE2 round 205 #3), by document. */
 async function paidLines(accountId: string, documentIds: readonly string[]): Promise<Map<string, string>> {
   const { printedPremiumLine } = await import("@/lib/policies/held-for-others");
   const pages = (await query<{ id: string; text: string }>(`SELECT pg.policy_id::text AS id,pg.text FROM policy_pages pg JOIN policies d ON d.id=pg.policy_id AND d.account_id=pg.account_id
     WHERE pg.account_id=$1 AND pg.policy_id=ANY($2::uuid[]) AND ${activePredicate("d")} AND d.document_role IN ('personal_schedule','schedule','certificate') AND pg.text ~* 'premium' ORDER BY pg.policy_id,pg.page_number`, [accountId, [...documentIds]])).rows;
-  return new Map([...new Set(pages.map((p) => p.id))].flatMap((id) => { const line = printedPremiumLine(pages.filter((p) => p.id === id).map((p) => p.text)); return line && /^(?:total\s+)?premium\s+paid\b/i.test(line) ? [[id, line] as const] : []; }));
+  return new Map([...new Set(pages.map((p) => p.id))].flatMap((id) => { const line = printedPremiumLine(pages.filter((p) => p.id === id).map((p) => p.text)); return line && /^(?:total\s+)?premium\s+paid\b/i.test(line) && !PAID_BY_PERIOD.test(line) && !pages.some((p) => p.id === id && PERIOD_SAID.test(p.text)) ? [[id, line] as const] : []; }));
 }
 /** The pages of the household's documents that point to a page for the premium ("Premium …: see page 3"; TE2 round 73 #2),
  * every page of each, by document: one query for the household. */

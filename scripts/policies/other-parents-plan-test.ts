@@ -17,6 +17,7 @@ const BODY = ["Mats Bakke turns 21 on 20 February 2027.", "Mats's cover under th
 const read = (body: string[], people = FAMILY) => printedPersonCoverEnds([{ page: 1, text: ["Alder Health", "Policy Number: AF-55713", "Date: 15/12/2026", "Dear Henrik Bakke", ...body].join("\n") }], people, printedDay("26/12/2026")!, { number: "AF-55713", insurer: "Alder Health" }).map((e) => [e.memberId, e.on, e.passed, e.convertBy]);
 
 async function main() {
+  const ENDS_ON = [["boy", "2027-02-28", false, "2027-04-30"]];
   const ENDS = [["boy", "2027-02-28", false, "2027-04-30"]];
   await test("a letter that names him in full, then by his first name", () => {
     assert.deepEqual(read(BODY), ENDS);
@@ -27,6 +28,8 @@ async function main() {
   });
   await test("nothing is ended when the first name may be someone else's, or the letter says more", () => {
     assert.deepEqual(read(BODY.slice(1)), [], "never named in full");
+    for (const other of ["Member: Mats Bakke Jr", "Member: Mats Bakke, Junior", "Member: Mats Bakke Lunde"]) assert.deepEqual(read([other, ...BODY.slice(1)]), [], other);
+    assert.deepEqual(read(["Member: Mats Bakke", ...BODY.slice(1)]), ENDS_ON);
     assert.deepEqual(read([...BODY, "Mats Lunde will call you."]), []);
     assert.deepEqual(read(BODY, [...FAMILY, { id: "gran", names: ["Mats Solberg"], relationship: "parent" }]), []);
     for (const more of ["Mats can stay on this plan if he is still studying.", "Mats's cover continues while he studies.", "Mats can take a plan of his own unless he moves abroad."]) assert.deepEqual(read([BODY[0], BODY[1], more]), [], more);
@@ -38,7 +41,8 @@ async function main() {
     for (const l of ["The club pays the premium for its members aged 18 and over.", "The club pays the premium for its members and adds it to their fees.", "The club pays the premium for its coaches.", "The school pays the premium for all pupils. Parents are billed each term.", "Your employer pays the premium for you."]) assert.equal(of(l), null, l);
   });
   await test("the line under the total", () => {
-    assert.equal(heldOutsideLine([{ product_name: "Alder Family Plan", heldOutside: "Henrik Bakke" }, { product_name: "Fern Plan" }]), "Includes Alder Family Plan, held by Henrik Bakke, who isn’t in your family.");
+    assert.equal(heldOutsideLine([{ product_name: "A Plan", heldOutside: "held by Henrik Bakke" }, { product_name: "B Plan", heldOutside: "paid by Signe Lunde" }]), "Includes A Plan, held by Henrik Bakke, who isn’t in your family; and B Plan, paid by Signe Lunde, who isn’t in your family.");
+    assert.equal(heldOutsideLine([{ product_name: "Alder Family Plan", heldOutside: "held by Henrik Bakke" }, { product_name: "Fern Plan" }]), "Includes Alder Family Plan, held by Henrik Bakke, who isn’t in your family.");
     assert.equal(heldOutsideLine([{ product_name: "Fern Plan" }]), null);
   });
 
@@ -63,12 +67,15 @@ async function main() {
       const plan = await paper([mats, lina], "personal_schedule", "Alder Family Plan", "AF-55713", day(-300), day(64), ["Policyholder: Henrik Bakke", "Insured person: Mats Bakke", "Insured person: Lina Bakke", "Premium: S$210.00 a month"]);
       await query("INSERT INTO premium_records(account_id,family_member_id,policy_id,source_document_id,insurer,product_name,policy_number,amount,currency,frequency) VALUES($1,$2,$3,$3,'Alder Health','Alder Family Plan','AF-55713',210,'SGD','monthly')", [id, mats, plan]);
       await paper([mats], "personal_schedule", "Alder Study Abroad Plan", "AS-90044", day(-100), day(200), ["Insured person: Mats Bakke", "Total premium paid: S$680.00"]);
+      await paper([mats], "personal_schedule", "Alder Bike Plan", "AB-1204", day(-100), day(200), ["Insured person: Mats Bakke", "Premium paid: S$12.00 per month"]);
+      await paper([mats], "personal_schedule", "Alder Ski Plan", "AK-7719", day(-100), day(200), ["Insured person: Mats Bakke", "Payment frequency: Annual", "Total premium paid: S$96.00"]);
       await paper([mats, lina], "insurer_letter", "Alder Family Plan", "AF-55713", null, null, [`Date: ${words(day(-11))}`, "Dear Henrik Bakke", `Mats Bakke turns 21 on ${words(day(56))}.`, `Mats's cover under this plan will end on ${words(day(64))}.`, `Mats can take a plan of his own without health questions if he applies by ${words(day(125))}.`, "Lina's cover is not affected."]);
       await test("Premiums: whose policy the total counts, and what the course's plan was paid", async () => {
         const r = await GET(new NextRequest("http://localhost/api/premiums/summary")); assert.equal(r.status, 200);
         const p = ((await r.json()).people as { id: string; premiums: { items: { product_name: string; heldOutside?: string }[]; note: string | null } }[]).find((x) => x.id === mats)!.premiums;
-        assert.deepEqual(p.items.map((i) => [i.product_name, i.heldOutside]), [["Alder Family Plan", "Henrik Bakke"]]);
-        assert.equal(p.note, "The total leaves out Alder Study Abroad Plan: its document prints “Total premium paid: S$680.00”, which is not a monthly or yearly premium.");
+        assert.deepEqual(p.items.map((i) => [i.product_name, i.heldOutside]), [["Alder Family Plan", "held by Henrik Bakke"]]);
+        // The two left out read alike whichever comes first.
+        assert.equal(p.note?.replace("Alder Bike Plan and Alder Ski Plan", "Alder Ski Plan and Alder Bike Plan"), "The total leaves out Alder Ski Plan and Alder Bike Plan: no premium could be confirmed from the documents on file for them. It also leaves out Alder Study Abroad Plan: its document prints “Total premium paid: S$680.00”, which is not a monthly or yearly premium.");
       });
       await test("Home: his cover ends then, hers does not", async () => {
         const of = async (who: string) => ((await (await dates(new NextRequest(`http://localhost/api/policies/dates?member=${who}`))).json()).policies as { name: string; personEnd?: { on: string; convertByText?: string } }[]).find((p) => p.name === "Alder Family Plan")!.personEnd;

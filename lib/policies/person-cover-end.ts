@@ -201,6 +201,8 @@ const alsoFirst = (person: CoverEndPerson, rest: readonly CoverEndPerson[], subj
  * has that word, and it stands before no other surname on the letter ("Nico Tan"). Pure. */
 function calledIn(text: string, person: CoverEndPerson, rest: readonly CoverEndPerson[], /** Enough where the sentence only says their cover goes on ("Tessa's cover is not affected."). */ firstAlone = false): string[] {
   const full = person.names.map((n) => n.trim().split(/\s+/)).filter((w) => w.length > 1), flat = text.replace(/\s+/g, " ");
+  // "Mats Bakke Jr" and "Mei Tan Xiu Ling" are other people than Mats Bakke and Mei Tan: their letter is not about these.
+  if (full.some((w) => [...text.matchAll(new RegExp(`(?<![\\p{L}])${escaped(w.join(" "))},?[ ](?:(?:[Jj](?:n?r|unior|UNIOR|N?R)|[Ss](?:n?r|enior|ENIOR|N?R)|I{2,3}|IV)(?![\\p{L}])|\\p{Lu}\\p{L}+)`, "gu"))].some((m) => !full.some((o) => m[0].replace(",", "").toLowerCase() === o.join(" ").toLowerCase())))) return [];
   return [...new Set(full.filter((w) => firstAlone || new RegExp(`(?<![\\p{L}])${escaped(w.join(" "))}(?![\\p{L}])`, "iu").test(flat)).map((w) => w[0]))].filter((first) => {
     if (first.length < 3 || rest.some((p) => p.names.some((n) => n.toLowerCase().split(/\s+/).includes(first.toLowerCase())))) return false;
     const mine = new Set(full.flat().map((w) => w.toLowerCase()));

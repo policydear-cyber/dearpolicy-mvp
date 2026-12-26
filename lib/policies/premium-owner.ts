@@ -116,7 +116,7 @@ export function printedOutsideOwner(pages: readonly string[], family: readonly {
 
 /** "Paid by X" or "Policy owner: X" for each of `documentIds` whose pages print an owner or payer who is another family member: one query for the
  * pages that print an owner label, one for the household's people. */
-export async function premiumPaidBy(accountId: string, documentIds: readonly string[], memberId: string, /** Filled with the owner or payer who is nobody in the family, by document. */ outsiders?: Map<string, string>): Promise<Map<string, string>> {
+export async function premiumPaidBy(accountId: string, documentIds: readonly string[], memberId: string, /** Filled with the owner or payer who is nobody in the family, by document: "held by X", or "paid by X" where the label says payer. */ outsiders?: Map<string, string>): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   if (!documentIds.length) return out;
   const pages = (await query<{ policy_id: string; text: string; insurer: string | null }>(
@@ -131,7 +131,7 @@ export async function premiumPaidBy(accountId: string, documentIds: readonly str
     const name = paidByName(printed?.name ?? null, family, memberId);
     if (name) out.set(id, ownerLine(name, printed!.payer));
     else if (company) out.set(id, ownerLine(company.name, company.payer));
-    else { const outside = printedOutsideOwner(own, family); if (outside) { out.set(id, ownerLine(outside.name, outside.payer)); outsiders?.set(id, outside.name); } }
+    else { const outside = printedOutsideOwner(own, family); if (outside) { out.set(id, ownerLine(outside.name, outside.payer)); outsiders?.set(id, `${outside.payer ? "paid" : "held"} by ${outside.name}`); } }
   }
   return out;
 }
