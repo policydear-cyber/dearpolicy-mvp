@@ -23,7 +23,7 @@ import { simpleChatModel } from "./flag";
 import { appHelp } from "./app-help";
 import { loadHousehold, renderLibrary, spouseMeant, type Household } from "./library";
 import { OTHER_EXCLUSIONS_ID, membersMentioned, otherExclusionsNote, samePerson } from "./other-exclusions";
-import { ASKS_YEARLY, TOTAL_SHOWN_LINE, YEARLY_TOTAL_ID, namesOneProduct, withoutNotAdded, withoutAddUpStep, yearlyPremiumStatements } from "./premium-total";
+import { ASKS_YEARLY, TOTAL_SHOWN_LINE, YEARLY_TOTAL_ID, namesOneProduct, totalsFirst, withoutNotAdded, withoutAddUpStep, yearlyPremiumStatements } from "./premium-total";
 import { premiumAboutOnePlan } from "@/lib/chat/premium-answer";
 import { askPremiums, PREMIUMS_NOT_SHOWN_ID, premiumsNotShown, premiumsNotShownNote } from "./premiums-not-shown";
 import { countedPremiums, tableCoversByMember } from "@/lib/policies/counted-premiums";
@@ -648,7 +648,7 @@ export async function runSimpleChat(context: ChatContext, opts: { check?: () => 
       (m) => countedPremiums(request.accountId, { id: m.id, display_name: m.display_name, preferred_name: m.preferred_name, relationship: m.relationship }, covers ? covers.get(m.id) ?? [] : null, memo),
       premiumAboutOnePlan(message) || namesOneProduct(message, household));
     if (totals.length) {
-      answer.statements = [...answer.statements, ...totals];
+      answer.statements = totalsFirst(answer.statements, totals);
       // The model's "not added into a yearly total" no longer holds once the total is shown (TE #865 G1).
       const bottom = answer.bottomLine ?? answer.summary ?? "";
       const kept = withoutNotAdded(bottom);

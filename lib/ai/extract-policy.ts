@@ -326,11 +326,14 @@ function isTransientModelError(error: unknown) {
   return /fetch failed|connection error|timed out|temporarily unavailable|ECONNRESET|socket|aborted/i.test(message);
 }
 
+/** The reply was longer than one reading can hold. */
+export const replyCutShort = (error: unknown) => error instanceof TruncatedModelOutput && error.truncated;
+
 /** What is read once more after a failed first reading: the earlier, shorter sample when the reply was cut short, a minimal
  * one after a dropped connection, and nothing (the failure stands) for any other failure or when the shorter sample is the
  * one that was cut short. */
 export function smallerSample(pages: PdfPage[], read: string, error: unknown): string | null {
-  if (error instanceof TruncatedModelOutput && error.truncated) {
+  if (replyCutShort(error)) {
     const shorter = compactSample(pages, SHORT_READING_SAMPLE.maxChars, SHORT_READING_SAMPLE.perPageChars);
     return shorter === read ? null : shorter;
   }
@@ -393,7 +396,7 @@ export async function extractPolicyStructure(pages: PdfPage[], owner?: { account
       timeoutMs: 180_000,
       attempts: 1,
       }));
-    if (error instanceof TruncatedModelOutput && error.truncated) onShortened?.();
+    if (replyCutShort(error)) onShortened?.();
     return shorter;
   }
 }

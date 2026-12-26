@@ -4,6 +4,7 @@ import { isUuid } from "@/lib/db/client";
 import { requireHouseholdContext, routeErrorResponse } from "@/lib/auth/request-context";
 import { requireHouseholdOwner, NotHouseholdOwnerError } from "@/lib/household/repo";
 import { loadPolicyDates } from "@/lib/policies/policy-dates-load";
+import { withTripsOver } from "@/lib/policies/trips-over";
 import { withRenewalPayBy } from "@/lib/policies/renewal-pay-by";
 import { singaporeDay } from "@/lib/benefit-table/dates";
 import { maskShownText } from "@/lib/chat/identity-numbers";
@@ -21,8 +22,10 @@ export async function GET(request: NextRequest) {
     const requested = new URL(request.url).searchParams.get("member") ?? "";
     const loaded = await loadPolicyDates(ctx.householdId, isUuid(requested) ? requested : null);
     const owner = await requireHouseholdOwner(ctx.userId, ctx.householdId).then(() => true, (e) => { if (e instanceof NotHouseholdOwnerError) return false; throw e; });
+    // A trip that is over is asked nothing, as its card on Home says it ended.
+    const dated = await withTripsOver(ctx.householdId, loaded.policies).catch(() => loaded.policies);
     // The day a renewal notice asks to be paid by (TE2 round 159 #1). The list still loads if this cannot be read.
-    const policies = await withRenewalPayBy(ctx.householdId, loaded.policies, singaporeDay(new Date())).catch(() => loaded.policies);
+    const policies = await withRenewalPayBy(ctx.householdId, dated, singaporeDay(new Date())).catch(() => dated);
     return NextResponse.json(maskShownText({ memberId: loaded.memberId, policies, canAnswer: owner && loaded.answersReady }));
   } catch (error) {
     const response = routeErrorResponse(error);

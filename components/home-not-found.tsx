@@ -6,10 +6,10 @@ import { planWords } from "@/lib/coverage/part-of-plan";
 import { GAP_CATEGORIES } from "@/lib/coverage/gap-categories";
 
 export { GAP_CATEGORIES };
-export type PaperSaid = { papers: string[]; title: string };
+export type PaperSaid = { papers: string[]; title: string; scheme?: true };
 /** "A receipt is on file for Harbour Shield, but not its schedule, which would show what it covers:". Never "only a receipt": a
  * claim letter of the policy may be on file too (Critic). */
-export const paperWords = ({ papers, title }: PaperSaid) => { const said = papers.length === 1 ? `${papers[0]} is` : `${papers.slice(0, -1).join(", ")} and ${papers.at(-1)} are`; return `${said[0].toUpperCase()}${said.slice(1)} on file for ${title}, but not its schedule, which would show what it covers:`; };
+export const paperWords = ({ papers, title, scheme }: PaperSaid) => { const said = papers.length === 1 ? `${papers[0]} is` : `${papers.slice(0, -1).join(", ")} and ${papers.at(-1)} are`; return `${said[0].toUpperCase()}${said.slice(1)} on file for ${title}, but ${scheme ? `${papers.length === 1 ? "it doesn\u2019t" : "they don\u2019t"} show what it covers:` : "not its schedule, which would show what it covers:"}`; };
 
 /** A relationship that names a child or other dependant (Family's free-text label), who earns no income to protect. */
 const DEPENDANT = /\b(?:(?:step|grand|god)?(?:son|daughter|child)|kid|baby|infant|dependant|dependent)\b(?!-in-law)/i;
@@ -30,7 +30,7 @@ export function homeGaps(coverages: { category: string; status: string; partOf?:
   // policy pays only for what it is about (TE2 round 176 #4).
   const partOf = kinds.flatMap((c) => { const x = coverages.find((y) => y.category === c && y.status === "covered"); return x?.partOf?.length && !notForThem(c) ? [{ category: c, kinds: x.partOf }] : []; });
   // Known only from a receipt, statement or welcome letter of their own plan (lib/coverage/paper-only.ts): no gap, said by name.
-  const paperOnly = open.flatMap((c) => (status.get(c) === "on_file" ? [] : coverages.find((y) => y.category === c)?.paperOnly ?? []).map((x) => ({ category: c, papers: x.papers, title: x.title })));
+  const paperOnly = open.flatMap((c) => (status.get(c) === "on_file" ? [] : coverages.find((y) => y.category === c)?.paperOnly ?? []).map((x) => ({ category: c, papers: x.papers, title: x.title, ...(x.scheme ? { scheme: x.scheme } : {}) })));
   const named = new Set(paperOnly.map((x) => x.category));
   return { missing: open.filter((c) => status.get(c) !== "on_file" && !notForThem(c) && !named.has(c)), onFile: open.filter((c) => status.get(c) === "on_file"), ...(partOf.length ? { partOf } : {}), ...(paperOnly.length ? { paperOnly } : {}) };
 }

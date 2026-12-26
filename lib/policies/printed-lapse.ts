@@ -204,9 +204,10 @@ const PAID_UP_FORMS: { re: RegExp; policySubject?: boolean; noAmount?: boolean }
   { re: /\bno\s+(?:further\s+)?premiums?\s+(?:is|are)\s+(?:now\s+)?(?:due|payable|required)\b/i },
   { re: /\bpremiums?\s*:\s*nil\b/i },
   { re: /\bpremium[- ](?:paying\s+)?(?:term|period)\s+(?:has\s+)?ended\b/i },
-  // A whole line or sentence, of all its premiums: "Premiums: fully paid", "All premiums are fully paid." (TE2 round 165 #5).
+  // A whole line or sentence, of all its premiums: "Premiums: fully paid", "All premiums are fully paid." (TE2 round 165 #5),
+  // "Premiums: fully paid since 1 June 2009" (round 191 #3).
   // It may be only this year's that is paid (maybeOnePeriodPaid): then the premium stays counted.
-  { re: /^\s*(?:all\s+)?(?:(?:the|your)\s+)?premiums\s*(?::|are|have\s+(?:now\s+)?(?:all\s+)?been|were)?\s*(?:now\s+|all\s+)?(?:fully\s+paid(?:[- ]up)?|paid\s+in\s+full)\s*\.?\s*$/i, noAmount: true },
+  { re: /^\s*(?:all\s+)?(?:(?:the|your)\s+)?premiums\s*(?::|are|have\s+(?:now\s+)?(?:all\s+)?been|were)?\s*(?:now\s+|all\s+)?(?:fully\s+paid(?:[- ]up)?|paid\s+in\s+full)(?:\s+since\s+(?:(?:\d{1,2}(?:st|nd|rd|th)?[ /.-]+)?(?:\d{1,2}|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]{0,6}\.?)[ ,/.-]+(?:\d{1,2},?\s+)?)?(?<since>(?:19|20)\d{2}))?\s*\.?\s*$/i, noAmount: true },
   { re: /\bpremium(?:s|\s+payments)\s+(?:were\s+|have\s+)?(?:ceased|ended|stopped)\b/i },
 ];
 const PAYING = /\b(?:premiums?|contributions?|instal(?:l)?ments?|payments?|(?:amount|total)\s+(?:paid|due|payable|received))\b/i;
@@ -271,6 +272,8 @@ export function printedPaidUp(pages: { page: number; text: string }[], today: nu
         return { date: null, printed: null, page: p.page, pageText: p.text };
       for (const form of PAID_UP_FORMS) {
         const m = form.re.exec(sentence);
+        // Since this year or last: it may be only the latest yearly premium that is paid, so it stays counted (Critic).
+        if (m?.groups?.since && Number(m.groups.since) >= new Date().getFullYear() - 1) continue;
         if (!m || (form.noAmount && maybeOnePeriodPaid(pages, form.re))) continue;
         const before = sentence.slice(0, m.index), near = before.trim().split(/\s+/).slice(-4).join(" ");
         if (NOT_A_FACT.test(words) || PART_OF_POLICY.test(before) || PART_AFTER.test(sentence.slice(m.index + m[0].length))) continue;

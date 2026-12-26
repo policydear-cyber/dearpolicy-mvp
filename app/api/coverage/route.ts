@@ -22,6 +22,7 @@ import { paidPartNote } from "@/lib/documents/paid-part";
 import { FALLING_SUM_NOTE, saysStartingSum } from "@/lib/documents/falling-sum";
 import { withoutDocuments } from "@/lib/coverage/ended-cover";
 import { notRenewedDocumentIds } from "@/lib/policies/policy-dates-load";
+import { endedTripsOf } from "@/lib/policies/trips-over";
 
 export const runtime="nodejs";
 export const ROUTE_AUTH = "household-member" as const;
@@ -109,8 +110,11 @@ export async function GET(request:NextRequest){
   const proven=(payload.confirmed as {confirmed?:boolean|null;evidence_verified?:boolean|null}[]).filter(provenLine).length;
   const verdict=coverVerdict({proven:proven+payload.derived.length+payload.table.length+(seen.kind?.current?.length?1:0),
     unmatchedLines:payload.confirmed.length-proven,referenceOnly:payload.derived.length?0:payload.reference.length,held:payload.held});
-  const shownRows=confirmedShown.map(r=>provenLine(r as {confirmed?:boolean|null;evidence_verified?:boolean|null})?r:{...r,amount:null,period:null}).map(r=>toCheck?.has(r.policy_id)?{...r,nameToCheck:toCheck.get(r.policy_id)}:r);
-  const tableShown=payload.table.map(({documentId,...r})=>toCheck?.has(documentId)?{...r,nameToCheck:toCheck.get(documentId)}:r);
+  // A figure of a trip that is over says so on its own card, by the rule Home's card goes by. Optional.
+  const trips=await endedTripsOf(accountId,member,[...confirmedShown.map(r=>r.policy_id),...payload.table.map(r=>r.documentId)]).catch(()=>new Map<string,{text:string}>());
+  const over=(id:string)=>trips.has(id)?{endedText:trips.get(id)!.text}:{};
+  const shownRows=confirmedShown.map(r=>({...r,...over(r.policy_id)})).map(r=>provenLine(r as {confirmed?:boolean|null;evidence_verified?:boolean|null})?r:{...r,amount:null,period:null}).map(r=>toCheck?.has(r.policy_id)?{...r,nameToCheck:toCheck.get(r.policy_id)}:r);
+  const tableShown=payload.table.map(({documentId,...r})=>({...r,...over(documentId),...(toCheck?.has(documentId)?{nameToCheck:toCheck.get(documentId)}:{})}));
   const {held:_held,...shown}=payload;void _held;
   return NextResponse.json(maskShownText({...shown,confirmed:shownRows,table:tableShown,verdict,kind:seen.kind??null,notFullyRead:notRead}));
  }catch(error){return routeErrorResponse(error);}

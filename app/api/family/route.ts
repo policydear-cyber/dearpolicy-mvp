@@ -44,7 +44,7 @@ export async function GET(request: NextRequest) {
     );
     const documentsOf = (id: string) => [...new Map(linked.filter((d) => d.member === id).map((d) => [d.id, { id: d.id, name: documentName(d), only: d.people <= 1 }])).values()];
     // sexField: whether a sex can be saved yet, so the Family page asks for it only then.
-    return NextResponse.json({ family: result.rows.map((m) => ({ ...m, documents: documentsOf(m.id) })), profile: { sexField } });
+    return NextResponse.json({ family: result.rows.map((m) => ({ ...m, documents: documentsOf(m.id) })), profile: { sexField }, householdId: ctx.householdId });
   } catch (error) {
     return routeErrorResponse(error);
   }

@@ -11,8 +11,8 @@ type Counted = { id: string; policy_id?: string | null; record_doc_id?: string |
 
 /** Each counted premium's printed end as Home prints it, by the premium's id. Only what Home asks "Renewed?" about: never a
  * trip or a matured plan, nor a document that prints several policies, whose dates are not told apart. Pure. */
-export function endPassedFor(items: readonly Counted[], policies: readonly Pick<PolicyDate, "state" | "documentIds" | "endsText" | "shortTerm" | "maturesOnEnd" | "severalPolicies">[]): Map<string, string> {
-  const asked = policies.filter((p) => p.state === "renewal_due" && !!p.endsText && !p.shortTerm && !p.maturesOnEnd && !p.severalPolicies);
+export function endPassedFor(items: readonly Counted[], policies: readonly Pick<PolicyDate, "state" | "documentIds" | "endsText" | "shortTerm" | "schoolYear" | "maturesOnEnd" | "severalPolicies">[]): Map<string, string> {
+  const asked = policies.filter((p) => p.state === "renewal_due" && !!p.endsText && (!p.shortTerm || !!p.schoolYear) && !p.maturesOnEnd && !p.severalPolicies);
   const out = new Map<string, string>();
   for (const item of items) {
     // The document the premium was read from decides; the policy it is filed under only when that is not known.

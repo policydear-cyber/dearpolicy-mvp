@@ -79,7 +79,7 @@ async function rules() {
     assert.equal(two.ended, undefined); assert.deepEqual(two.lines[1].notes, ["ended 4 Oct 2026"]); assert.deepEqual(two.lines[0].notes, []);
     assert.equal(homeCardSource({ sources: ["Heron Accident"], count: 2, parts: [{ name: "Heron Accident" }, { name: "Kestrel Single Trip", endedText: "4 Oct 2026" }] }), "Heron Accident");
     assert.match(readFileSync("app/page.tsx", "utf8"), /c\.endedText\?<strong className="coverage-status" data-testid="home-cover-ended"><Icon name="clock"\/>Ended \{c\.endedText\}/);
-    assert.match(readFileSync("app/coverage/page.tsx", "utf8"), /covered&&summary\?\.ended\?`Ended \$\{summary\.ended\}`:covered\?"Covered"/);
+    assert.match(readFileSync("app/coverage/page.tsx", "utf8"), /covered&&summary\?\.ended\?`Ended \$\{summary\.ended\}`:covered&&dates==="waiting"\?"Checking its dates…":covered&&dates==="failed"\?"On file":covered\?"Covered"/);
   });
 }
 
@@ -89,7 +89,7 @@ async function home() {
   if (process.env.DEARPOLICY_DISPOSABLE_DB !== "1" || !/@(localhost|127\.0\.0\.1)[:/]|host=\//.test(url)) { console.log("trip ended, Home: skipped (set DEARPOLICY_DISPOSABLE_DB=1 and a local DATABASE_URL)"); return; }
   for (const k of Object.keys(process.env)) if (/API_KEY|ANTHROPIC|OPENAI/i.test(k)) delete process.env[k];
   globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
-  const read = Array.from({ length: 2 }, () => randomUUID() as string);
+  const read = Array.from({ length: 4 }, () => randomUUID() as string);
   Object.assign(process.env, { DEV_AUTH_ENABLED: "1", DEARPOLICY_BENEFIT_TABLE: "1", DEARPOLICY_ALPHA_ACCOUNTS: read.join(",") });
   const { query } = await import("@/lib/db/client");
   const { GET: dashboard } = await import("@/app/api/dashboard/route");
@@ -129,7 +129,7 @@ async function home() {
     }
     process.env.DEV_ACCOUNT_ID = user;
     const got = await (await dashboard(new NextRequest(`http://localhost/api/dashboard?familyMemberId=${member}`))).json() as { coverages: Tile[] };
-    return (category: string) => got.coverages.find((c) => c.category === category)!;
+    return Object.assign((category: string) => got.coverages.find((c) => c.category === category)!, { member });
   }
   type Tile = { category: string; status: string; endedText?: string; startsText?: string; amount: number | null; sources?: string[]; count?: number; parts?: { name: string; amount: number | null; endedText?: string }[] | null };
   const single: Plan = { product: "Kestrel Single Trip", type: "Travel", number: "KT-10022", from: -88, to: -83, lines: [["Travel", "Trip cancellation", 5000], ["Personal Accident", "Accidental injury", 50000]] };
@@ -154,6 +154,62 @@ async function home() {
     assert.equal((await household([{ ...single, product: "Kestrel Travel", from: -370, to: -190 }, { ...single, product: "Kestrel Travel", from: -189, to: -7 }]))("Travel").endedText, undefined);
     assert.equal((await household([{ ...single, product: "Kestrel Multi-Trip", from: -189, to: -7 }]))("Travel").endedText, undefined);
     assert.equal((await household([single, { ...single, number: null, role: "endorsement", from: -83, to: 10, lines: [] }]))("Travel").endedText, undefined);
+  });
+  await test("the cover's own page: each figure of the trip that is over says so, and no other (live check, 26 Dec)", async () => {
+    const { GET: cover } = await import("@/app/api/coverage/route");
+    type Shown = { verdict: string; confirmed: { coverage_product_name: string | null; endedText?: string; policy_id: string }[]; table: { product: string; endedText?: string; documentId?: string }[] };
+    const page = async (member: string, category: string) => await (await cover(new NextRequest(`http://localhost/api/coverage?familyMemberId=${member}&category=${encodeURIComponent(category)}`))).json() as Shown;
+    const { member } = await household([single, accident]), pa = await page(member, "Personal Accident");
+    assert.equal(pa.verdict, "covered"); assert.equal(pa.confirmed.length, 2);
+    assert.deepEqual(pa.confirmed.map((x) => x.endedText ?? null).sort(), [words(-83), null].sort());
+    const now = await page((await household([{ ...single, from: -2, to: 3 }])).member, "Travel");
+    assert.ok(now.confirmed.length); assert.ok(now.confirmed.every((x) => !x.endedText));
+    const read3 = (await household([{ ...single, cover: "Travel insurance" }, { ...accident, cover: "Accident cover" }], read[2])).member, travel = await page(read3, "Travel"), own = await page(read3, "Personal Accident");
+    assert.ok(travel.table.length && own.table.length);
+    for (const x of travel.table) { assert.equal(x.endedText, words(-83)); assert.equal(x.documentId, undefined); }
+    for (const x of own.table) assert.equal(x.endedText, /Single Trip/.test(x.product) ? words(-83) : undefined, x.product);
+  });
+  await test("Coverage: the ended trip's card gives its last day, and no other card does (live check, 26 Dec)", async () => {
+    const { GET: table } = await import("@/app/api/benefit-table/route");
+    const covers = async (plans: (Plan & { cover?: string })[]) => { await household(plans, read[3]); const j = await (await table(new NextRequest("http://localhost/api/benefit-table"))).json() as { people: { covers: { product: string; tripEnded?: string }[] }[] }; return j.people.flatMap((p) => p.covers); };
+    const list = await covers([{ ...single, cover: "Travel insurance" }, { ...accident, cover: "Accident cover" }, { ...single, cover: "Travel insurance", product: "Kestrel Winter Trip", number: "KT-30418", from: 20, to: 30 }]);
+    assert.equal(list.length, 3);
+    for (const c of list) assert.equal(c.tripEnded, /Single Trip/.test(c.product) ? iso(-83) : undefined, c.product);
+    assert.match(readFileSync("components/benefit-table-coverage.tsx", "utf8"), /This trip ended on \{day\(cover\.tripEnded\)\}\./);
+  });
+  await test("Policy dates and Life stages say of a trip what its card says: nothing is asked once it is over", async () => {
+    const { GET: dates } = await import("@/app/api/policies/dates/route");
+    const { GET: stages } = await import("@/app/api/policies/life-stages/route");
+    type Row = { name: string; state: string; shortTerm?: true; startedText?: string; lifeTerm?: string; tripOver?: true };
+    type Stages = { renewalDue: string[]; oneOff: string[]; tripsOver?: { name: string; endsText: string }[] };
+    const listed = async (plans: Plan[]) => {
+      const { member } = await household(plans);
+      return { rows: ((await (await dates(new NextRequest(`http://localhost/api/policies/dates?member=${member}`))).json()) as { policies: Row[] }).policies,
+        life: await (await stages(new NextRequest(`http://localhost/api/policies/life-stages?member=${member}`))).json() as Stages };
+    };
+    const over = await listed([single, accident]);
+    assert.equal(over.rows.find((r) => r.name.includes("Single Trip"))!.tripOver, true);
+    assert.equal(over.rows.find((r) => r.name.includes("Accident"))!.tripOver, undefined);
+    assert.deepEqual(over.life.renewalDue, []); assert.deepEqual(over.life.oneOff, []);
+    assert.equal(over.life.tripsOver!.length, 1); assert.equal(over.life.tripsOver![0].endsText, words(-83));
+    // A half-yearly plan for many trips is asked "Renewed?", never "Ended?".
+    const multi = await listed([{ ...single, product: "Kestrel Multi-Trip", from: -189, to: -7 }]);
+    assert.equal(multi.rows[0].state, "renewal_due"); assert.equal(multi.rows[0].tripOver, undefined); assert.equal(multi.rows[0].shortTerm, undefined);
+    assert.equal(multi.life.renewalDue.length, 1); assert.deepEqual(multi.life.oneOff, []); assert.equal(multi.life.tripsOver, undefined);
+    // A short cover that is no trip is asked about as before.
+    const motor = await listed([{ ...accident, product: "Heron Event Accident", from: -20, to: -10 }]);
+    assert.equal(motor.rows[0].shortTerm, true); assert.equal(motor.rows[0].tripOver, undefined); assert.deepEqual(motor.life.oneOff, motor.life.renewalDue);
+    // A school's certificate for the school year is asked "Ended?", never for proof that the family renewed it (TE2 round 191).
+    const school = { ...accident, product: "Finch Student Accident", from: -340, to: -18, pages: "Finch Student Accident\nInsured student: Noor Aziz\nPersonal accident cover: S$600,000\nCover is for the school year.\nPremium: paid by the school" };
+    const year = await listed([school]);
+    assert.equal(year.rows[0].state, "renewal_due"); assert.equal(year.rows[0].shortTerm, true); assert.equal(year.rows[0].startedText, words(-340)); assert.equal(year.rows[0].tripOver, undefined);
+    assert.equal((await listed([{ ...school, pages: school.pages.replace("Cover is for the school year.", "Cover is renewed each year.") }])).rows[0].shortTerm, undefined);
+    // A scheme that prints "covers you for life" has no end date to look for.
+    const life = await listed([{ product: "Harbour Life", type: "Health Insurance", number: "MS-77120", role: "renewal_statement", from: null, to: null, pages: "Harbour Life\nYour Harbour Life cover is renewed from 1 December 2026.\nHarbour Life covers you for life." }]);
+    assert.equal(life.rows[0].state, "no_date"); assert.equal(life.rows[0].lifeTerm, "Whole life");
+    const list = readFileSync("components/home-policy-dates.tsx", "utf8");
+    assert.match(list, /p\.state === "renewal_due" && !p\.tripOver && \(canUpload/); assert.match(list, /if \(p\.tripOver\) return <span className="home-date-chip info" data-testid="home-date-trip-over">Ended<\/span>;/);
+    assert.match(readFileSync("app/life-stages/page.tsx", "utf8"), /Not shown: \{t\.name\}, which ended on \{t\.endsText\}\./);
   });
   await test("Home: a trip still running, a yearly plan past its date and a new trip are not called ended", async () => {
     assert.equal((await household([{ ...single, from: -2, to: 3 }]))("Travel").endedText, undefined);

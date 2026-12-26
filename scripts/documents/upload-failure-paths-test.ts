@@ -517,7 +517,7 @@ test("every Read again and Try reading it again button asks first: the first pre
   // reasons, and the actions row) goes through pressRead; nothing else starts a re-read of a read document.
   const page = readFileSync("app/policies/page.tsx", "utf8");
   assert.match(page, /function pressRead\(policy: Policy\) \{\n\s*pressReadAgain\(confirmRereadId, policy\.id, \{ arm: setConfirmRereadId, send: \(\) => void retryReading\(policy\) \}\);/);
-  assert.equal(page.match(/onClick=\{\(\) => pressRead\(policy\)\}/g)?.length, 3, "the page-note, failed-card and actions-row buttons");
+  assert.equal(page.match(/onClick=\{\(\) => pressRead\(policy\)\}/g)?.length, 4, "the page-note, failed-card, reported-problem-fixed and actions-row buttons");
   assert.match(page, /data-testid="read-again-pages"[^>]*onClick=\{\(\) => pressRead\(policy\)\}/);
   assert.match(page, /data-testid="read-again-failed"[^>]*onClick=\{\(\) => pressRead\(policy\)\}>\{retryingId === policy\.id \? "Starting…" : confirmRereadId === policy\.id \? CONFIRM_READ_AGAIN : advice\.action\}/);
   // retryReading is called in two places only: the confirmed press, and a stalled document's "Try again" (its first

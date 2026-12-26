@@ -7,6 +7,7 @@ import { Icon } from "@/components/icons";
 import Link from "next/link";
 import { useState } from "react";
 import { useCanManageHousehold } from "@/components/household-role";
+import { TellUs, useFixedReports } from "@/components/tell-us";
 import { useLockedUploads } from "@/components/unread-uploads";
 import { firstYearNote, plainFigure, premiumFigure } from "@/lib/benefit-table/first-year-note";
 import { isChargeRow, isPremiumRow, premiumLineFigure, premiumOnCard } from "@/lib/benefit-table/premium-row";
@@ -44,6 +45,8 @@ type Cover={personId:string;coverKey:string;notInForce?:string|null;product:stri
   alsoPrinted?:string;
   /** What the insurer's bonus statement says this pays on death, quoted (lib/policies/bonus-statement.ts). */
   bonusStatement?:string;
+  /** The printed last day of a trip that is over (ISO). Absent for any other cover. */
+  tripEnded?:string;
   /** Who outside the family it pays, in the document's words (lib/policies/paid-to-other.ts). */
   paidTo?:string;
   /** A loan against this policy, in the insurer's words (lib/policies/policy-loan.ts). */
@@ -185,6 +188,7 @@ function CoverCard({cover,rows:allRows,reading,listedWith,shared,sameAs,person,p
     {sumIf&&(sumIf.line||sumIf.long.length)?<div className="cov-reading" data-testid="table-sum-conditions">{sumIf.line?<p>{sumIf.line}</p>:null}{sumIf.long.length?<details className="cov-long" data-testid="table-long-conditions"><summary>{plural(sumIf.long.length,"longer condition")}</summary>{sumIf.long.map((c,i)=><p key={i}>{c}</p>)}</details>:null}</div>:null}
     {charged.map((r,i)=>{const d=splitRowDetail(r),f=shortFigure(r);return <div className="muted cov-reading" data-testid="table-premium-row" key={"pr"+i}><p>{r.benefit}: {premiumLineFigure(r,f.text)} <PageLink source={r.source}/></p>{[d.line,f.note].filter(Boolean).length?<small>{[d.line,f.note].filter(Boolean).join(" · ")}</small>:null}{d.long.length?<details className="cov-long" data-testid="table-long-conditions"><summary>{plural(d.long.length,"longer condition")}</summary>{d.long.map((c,j)=><p key={j}>{c}</p>)}</details>:null}</div>;})}
     {!restated&&sumQualifier(cover,rows)?<p className="cov-reading" data-testid="table-sum-beside">{sumQualifier(cover,rows)}</p>:null}
+    {cover.tripEnded?<p className="cov-reading" data-testid="table-trip-ended">This trip ended on {day(cover.tripEnded)}.</p>:null}
     {cover.nameToCheck?<p className="cov-reading" data-testid="table-name-to-check">{cover.nameToCheck}</p>:null}
     {fees.length?<details className="cov-all" data-testid="table-charges"><summary>What this policy charges ({fees.length})</summary>
       <table className="cov-table"><tbody>{fees.map((r,i)=>{const b=benefitParts(r,x=>x.benefit);return <tr key={i}><td className="b">{b.name}</td><td className="v">{b.pays}</td><td className="p"><PageLink source={r.source}/></td></tr>;})}</tbody></table></details>:null}
@@ -209,27 +213,6 @@ function CoverCard({cover,rows:allRows,reading,listedWith,shared,sameAs,person,p
       {sameAs&&!restated?<details className="cov-repeat" data-testid="table-repeat"><summary>Same {plural(rows.length,"benefit")} as in {sameAs}&rsquo;s card above. Open to see {rows.length===1?"it":"them"} here.</summary>{list}</details>:list}
     </>}
   </article>;
-}
-
-/** The one control besides the page links: tell DearPolicy something looks wrong. It changes no amount. */
-function TellUs({person}:{person:Person}){
-  const [open,setOpen]=useState(false),[text,setText]=useState(""),[state,setState]=useState<"idle"|"sending"|"sent"|"error">("idle");
-  const send=async()=>{
-    setState("sending");
-    const r=await fetch("/api/benefit-table/report",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({personId:person.id,message:text})}).catch(()=>null);
-    setState(r?.ok?"sent":"error");
-  };
-  if(state==="sent")return <p className="cov-wrong muted" role="status">Thanks. We&rsquo;ll look into it.</p>;
-  if(!open)return <p className="cov-wrong"><button type="button" className="link-button" onClick={()=>setOpen(true)}>Something wrong<span className="sr-only"> for {person.name}</span>? Tell us</button></p>;
-  return <form className="cov-report" onSubmit={e=>{e.preventDefault();if(text.trim())void send();}}>
-    <label htmlFor={`report-${person.id}`}>What looks wrong for {person.name}?</label>
-    <textarea id={`report-${person.id}`} rows={3} maxLength={1000} value={text} onChange={e=>setText(e.target.value)} placeholder="For example: the sum insured for the hospital plan should be S$1,000,000"/>
-    <div className="schedule-controls">
-      <button type="submit" className="button secondary compact" disabled={!text.trim()||state==="sending"}>Send</button>
-      <button type="button" className="mini-button" onClick={()=>setOpen(false)}>Cancel</button>
-    </div>
-    {state==="error"?<p className="alert error" role="alert">That didn&rsquo;t send. Please try again.</p>:null}
-  </form>;
 }
 
 const FIELD_NAME:Record<string,string>={value:"Amount",cap:"Most it pays",sum_insured:"Sum insured",premium:"Premium"};
@@ -293,7 +276,7 @@ function EndedLines({person}:{person:Person}){
 }
 const anyEnded=(p:Person)=>!!(p.endedNames?.length||p.endedForThemNames?.length);
 
-function NoCoverShown({person,pending}:{person:Person;pending:boolean}){
+function NoCoverShown({person,pending,fixed}:{person:Person;pending:boolean;fixed:boolean}){
   const askUpload=!pending&&!person.scheduleLines?.length;
   // Uploading is the household owner's (components/household-role): a confirmed member is told who can, never to do it.
   const canManage=useCanManageHousehold();
@@ -307,13 +290,13 @@ function NoCoverShown({person,pending}:{person:Person;pending:boolean}){
   if(anyEnded(person))return <section className="cov-person" id={`person-${person.id}`} data-testid="table-person">
     <div className="cov-person-head"><h2>{person.name}</h2></div>
     <EndedLines person={person}/>
-    <TellUs person={person}/>
+    <TellUs about={{personId:person.id}} name={person.name} fixed={fixed}/>
   </section>;
   return <section className="cov-person" id={`person-${person.id}`} data-testid="table-person">
     <div className="cov-person-head"><h2>{person.name}</h2></div>
     <p className="muted cov-reading" data-testid="table-person-none">No cover found for {person.name} yet.{askUpload?canManage?<> Upload {person.name}’s schedule or certificate on <Link className="text-link" href="/policies">Documents</Link>.</>:<span data-testid="table-person-none-member"> The household owner can upload {person.name}’s schedule or certificate.</span>:null}</p>
     {/* Nothing uploaded that could be wrong yet: the step is to upload, not to report (TE2 round 30 #7). */}
-    {!askUpload&&<TellUs person={person}/>}
+    {!askUpload&&<TellUs about={{personId:person.id}} name={person.name} fixed={fixed}/>}
   </section>;
 }
 
@@ -377,6 +360,7 @@ export function BenefitTableCoverage({data:sent,reload}:{data:BenefitTableData;r
   // Policies no longer in force leave the page here, once, so nothing below counts or names them as cover.
   const data={...sent,people:sent.people.map(inForceOnly)};
   const canUpload=useCanManageHousehold();
+  const fixedReports=useFixedReports(),fixedPeople=canUpload?fixedReports.people:[];
   // "waiting" is only a document DearPolicy is reading now; it needs nothing from the household. A document the table
   // never reads, or whose table reading was not stored, is "no_table": said not to be shown here, which claims nothing
   // about what it holds (it may well have benefits), never as unread or sent to Read again. The chat reads every ready
@@ -451,13 +435,13 @@ export function BenefitTableCoverage({data:sent,reload}:{data:BenefitTableData;r
     {/* A long page has no search of its own: the Benefits page finds a benefit by name (Live tester 12 Dec: 577 benefits, nothing to find one with). */}
     {listed.reduce((n,p)=>n+p.rows.length,0)>=FIND_LINK_FROM?<p className="muted" data-testid="table-find-benefit">Looking for one benefit? <Link className="text-link" href="/schedule">The Benefits page can search by name</Link>.</p>:null}
     {listed.length>1?<nav className="cov-people" aria-label="People">{listed.map(p=><a key={p.id} href={`#person-${p.id}`} onFocus={e=>e.currentTarget.scrollIntoView({inline:"nearest",block:"nearest"})}><span className="cov-people-name">{p.name}</span> <span>{p.covers.length?plural(p.covers.length,"cover"):"No cover"}</span></a>)}</nav>:null}
-    {(()=>{const repeats=repeatedCards(listed,(p,c)=>rowsForCover(c as Cover,(listed.find(x=>x.id===p.id) as Person).covers,(listed.find(x=>x.id===p.id) as Person).rows).rows);return listed.map(person=>!person.covers.length?<NoCoverShown key={person.id} person={person} pending={data.documents.some(d=>["waiting","stalled","held","table_unread"].includes(d.state))}/>:<section className="cov-person" id={`person-${person.id}`} key={person.id} data-testid="table-person">
+    {(()=>{const repeats=repeatedCards(listed,(p,c)=>rowsForCover(c as Cover,(listed.find(x=>x.id===p.id) as Person).covers,(listed.find(x=>x.id===p.id) as Person).rows).rows);return listed.map(person=>!person.covers.length?<NoCoverShown key={person.id} person={person} pending={data.documents.some(d=>["waiting","stalled","held","table_unread"].includes(d.state))} fixed={fixedPeople.includes(person.id)}/>:<section className="cov-person" id={`person-${person.id}`} key={person.id} data-testid="table-person">
       <div className="cov-person-head"><h2>{person.name}</h2><span>{plural(person.covers.length,"cover")} · {plural(person.rows.filter(r=>!isPremiumRow(r)&&!isChargeRow(r)).length,"benefit")}</span></div>
       {person.covers.some(c=>c.fromSettings||rowsForCover(c,person.covers,person.rows).rows.some(r=>r.fromSettings))?<p className="muted cov-reading" data-testid="table-currency-note">{CURRENCY_NOTE_ONCE}</p>:null}
       {(()=>{const policyPremiums=sharedPolicyPremiums(person.covers);const card=(ci:number)=>{const c=person.covers[ci];const shown=rowsForCover(c,person.covers,person.rows);return <CoverCard key={c.coverKey+c.source.documentId+c.source.page} cover={c} rows={shown.rows} listedWith={shown.listedWith} reading={waiting.length>0} shared={sharedCoverText(data.people,person,c,shown.rows)} sameAs={repeats.get(`${person.id}:${ci}`)} policyPremium={policyPremiums.get(ci)} person={person.name}/>;};
         return groupRiders(person.covers,c=>{if(!c.riderOf||c.notInForce)return false;const shown=rowsForCover(c,person.covers,person.rows);return askless(shown.rows,shown.listedWith,!!waitingNote(c,shown.rows)||(c.sumInsured==null&&noSumText(c).includes("not checked")));}).map(seg=>seg.riders?<details className="cov-riders" data-testid="table-riders" key={"riders"+seg.indexes[0]}><summary>{ridersLabel(seg.indexes.map(i=>riderName(person.covers[i])),seg.indexes.length)}</summary>{seg.indexes.map(card)}</details>:card(seg.indexes[0]));})()}
       <EndedLines person={person}/>
-      <TellUs person={person}/>
+      <TellUs about={{personId:person.id}} name={person.name} fixed={fixedPeople.includes(person.id)}/>
     </section>);})()}
     {data.unmatchedCovers.length||data.illustrationCovers.length||unlinked.length||data.ambiguousCovers?.length?<section className="cov-person" data-testid="table-also-found">
       <div className="cov-person-head"><h2>Also in your documents</h2></div>

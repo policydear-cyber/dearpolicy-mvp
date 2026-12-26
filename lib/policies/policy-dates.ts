@@ -103,7 +103,8 @@ export type PolicyDate = {
    * "Cover until 28 Feb 2027" while the renewal printing 1 Mar 2027 to 29 Feb 2028 was on file). */
   nextTerm?: { from: string; fromText: string; until: string; untilText: string; documentId: string;
     /** The day that notice asks to be paid by, on Home only (renewal-pay-by.ts). */ payByText?: string; /** It asks for payment before that day. */ payBefore?: true };
-  /** The day a renewal notice that prints no next period asks to be paid by, on Home only (renewal-pay-by.ts). */
+  /** The day a renewal notice that prints no next period asks to be paid by, on Home; on a policy printing no end date, on Home and
+   * Life stages (renewal-pay-by.ts). */
   renewalPayBy?: { payByText: string; payBefore?: true };
   /** Set when one of its documents prints more than one of the person's policies: "I didn't renew it" is not offered. */
   severalPolicies?: boolean;
@@ -111,6 +112,10 @@ export type PolicyDate = {
    * passed, Home asks whether it ended, never whether it was renewed (TE2 round 53 #2). Its status is unchanged: every
    * policy stays in force until the household says otherwise (DC, 31 Oct). `startedText` is its first printed start. */
   shortTerm?: true; startedText?: string | null;
+  /** With shortTerm: cover for a school year. Its premium may be a yearly one, so Premiums still says its end has passed. */
+  schoolYear?: true;
+  /** A trip that is over, as its card on Home says ("Ended 4 Oct 2026"): nothing is asked (lib/policies/trips-over.ts). */
+  tripOver?: true;
   /** Set when the start of what runs to the last end is printed and is after today: the cover has yet to start (TE2 round 67 #2). */
   startsText?: string;
   /** With startsText: every cover and paper of the policy starts after today, so none of it is in force yet. Without it,

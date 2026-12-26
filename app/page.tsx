@@ -25,7 +25,7 @@ import { waitingForPerson } from "@/lib/home/waiting-for-person";
 import { unreadUploadsWords, useLockedUploads } from "@/components/unread-uploads";
 
 type Member={id:string;display_name:string;preferred_name?:string|null;relationship:string;under_18?:boolean;over_70?:boolean;policy_count:number;cover_count?:number;application_count?:number};
-type Coverage={category:string;status:"covered"|"on_file"|"not_covered";startsText?:string;endedText?:string;partOf?:string[];paperOnly?:{papers:string[];title:string}[];reviewRequired:boolean;amount:number|null;displayAmount:string|null;currency:string|null;count:number;policyNames:string[];sources?:string[];derived:boolean;parts?:TilePart[]|null;known?:KnownSum|null;planNote?:string|null;jointNote?:string|null;gapNote?:string|null;onFileDocuments?:string[]};
+type Coverage={category:string;status:"covered"|"on_file"|"not_covered";startsText?:string;endedText?:string;partOf?:string[];paperOnly?:{papers:string[];title:string;scheme?:true}[];reviewRequired:boolean;amount:number|null;displayAmount:string|null;currency:string|null;count:number;policyNames:string[];sources?:string[];derived:boolean;parts?:TilePart[]|null;known?:KnownSum|null;planNote?:string|null;jointNote?:string|null;gapNote?:string|null;onFileDocuments?:string[]};
 type TilePart={name:string;amount:number|null;currency:string|null;accelerates?:boolean;conditional?:boolean;period?:string|null;noFigure?:boolean};
 type KnownSum={amount:number;currency:string;without:string[];otherTile?:string[]};
 type PremiumItem={id:string;insurer:string|null;product_name:string|null;amount:number;currency:string;currencyStated?:boolean;frequency:string|null;annual:number;monthly:number;shared:boolean;fromTable?:boolean;detail?:string|null;source?:string|null};
@@ -156,6 +156,8 @@ export default function DashboardPage(){
     {/* Gaps (DC 17 Nov): the main kinds of cover with no card, once the person has a card and nothing is still being read,
         so a gap is never shown for a document DearPolicy has not finished. Never "not covered". */}
     {!loading&&!personEmpty&&covered.length>0&&!data?.reading&&<HomeNotFound {...homeGaps(data?.coverages??[],active?.relationship,active?.under_18===true,active?.over_70===true)} memberId={active?.id??""} name={name} note={data?.notFullyRead} pending={data?.gapsPending===true} saidDied={data?.saidDied===true}/>}
+    {/* With no card at all, only the paper that names a cover is said, never a list of gaps (TE2 round 192 #2). */}
+    {!loading&&!personEmpty&&!covered.length&&!data?.reading&&<HomeNotFound missing={[]} paperOnly={homeGaps(data?.coverages??[]).paperOnly} memberId={active?.id??""} name={name} pending={data?.gapsPending===true} saidDied={data?.saidDied===true}/>}
     {/* When each policy ends, as printed; a passed date asks for proof of renewal (DC 19 Nov). */}
     {!loading&&!personEmpty&&returning&&<HomePolicyDates memberId={active?.id} onChanged={()=>void load(want.current,true)}/>}
    </section>
