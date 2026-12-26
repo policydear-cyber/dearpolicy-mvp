@@ -230,8 +230,8 @@ export function datesSaidNote(message: string, now: Date, windows: number[] = []
     addDay(m[0], today - ago);
   }
   // "Two weeks ago" and "last Tuesday" were left to the model's own counting (chat loop, 25 Dec). A number of weeks is said
-  // as "about"; a weekday with "last" may be this week's or the one before, so both are said.
-  for (const m of message.matchAll(new RegExp(String.raw`${WHOLE_NUMBER}\b(\d{1,2}|a|one|two|three|four|five|six|seven|ten)\s+weeks?\s+ago\b`, "gi"))) {
+  // as "about", and "more than 4 weeks ago" is no day at all (Test engineer); a weekday with "last" may be this week's or the one before, so both are said.
+  for (const m of message.matchAll(new RegExp(String.raw`(?<!\b(?:(?:more|less|fewer|longer)\s+than|over|under|nearly|almost|at\s+(?:least|most))\s+)${WHOLE_NUMBER}\b(\d{1,2}|a|one|two|three|four|five|six|seven|ten)\s+weeks?\s+ago\b`, "gi"))) {
     const weeks = /^\d+$/.test(m[1]) ? Number(m[1]) : NUMBER_DAYS[m[1].toLowerCase()], day = today - weeks * 7;
     if (weeks < 1 || weeks > 26 || seen.has(day) || seen.size >= 3) continue;
     seen.add(day);

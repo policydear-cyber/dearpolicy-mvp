@@ -79,32 +79,59 @@ export const CLAIM_LEFT_OUT_NOTE = "I’ve left out a statement your documents d
  * - a plan's own number before a code and its figure ("Plan 3 SGD 100,000", "Ward class B1 SGD 300") is a label: an allow-list of
  *   plan words, refused only when the figure after the code carries no code of its own ("class 80 SGD 150 SGD" is two amounts).
  * Otherwise main's reading stands, including its known limits ("Plan 3 SGD: 100,000" reads SGD 3). */
-const FIGURE = /(?:\b(SGD|USD|MYR|HKD|AUD|EUR|GBP|JPY|PHP|CNY|IDR|THB|INR|KRW|NZD|CHF)\s?|\b(S|SG|US|HK|A|AU|NZ)\$\s?|(?<![A-Za-z])(RM)\s?|([€£¥₱₹฿₩])\s?)(\d[\d,]*(?:\.\d+)?)(?:(?:\s?|-(?=[A-Za-z]{3}))(hundred thousand|Hundred thousand|Hundred Thousand|HUNDRED THOUSAND|million|Million|MILLION|thousand|Thousand|THOUSAND|billion|Billion|BILLION|hundred|Hundred|HUNDRED|lakhs|Lakhs|LAKHS|lakh|Lakh|LAKH|crores|Crores|CRORES|crore|Crore|CRORE|mil|Mil|MIL|mln|Mln|MLN|mio|Mio|MIO|mn|Mn|MN|bn|Bn|BN|k|m|K(?<=\d ?K)|M(?<=\dM|\d\.\d M)(?!\/F\b)|M(?<=(?<![\d.,])\d{1,2} M)(?!\s?[/&\d]| \())\b)?|(?<![A-Za-z])(?<!\d|\d[,.])(?!(?<=\b(?:19|20)\d\d[-./]\d{1,2}[-./])\d{1,2}(?![\d,.]))(?!(?<=\d[-./]\d{1,2}[-./])\d{4}(?![\d,.]))(?!(?:(?<=\b\d{1,2}[  ](?:[Jj]an(?:uary)?|JAN(?:UARY)?|[Ff]eb(?:ruary)?|FEB(?:RUARY)?|[Mm]ar(?:ch)?|MAR(?:CH)?|[Aa]pr(?:il)?|APR(?:IL)?|[Mm]ay|MAY|[Jj]une?|JUNE?|[Jj]uly?|JULY?|[Aa]ug(?:ust)?|AUG(?:UST)?|[Ss]ep(?:t(?:ember)?)?|SEP(?:T(?:EMBER)?)?|[Oo]ct(?:ober)?|OCT(?:OBER)?|[Nn]ov(?:ember)?|NOV(?:EMBER)?|[Dd]ec(?:ember)?|DEC(?:EMBER)?)\.?[  ]))(?:19|20)\d\d(?![\d,.]))(?!(?<=\b(?:[Aa]ged?|AGED?)[  ]?:?[  ]?)(?:1[01]\d|\d{1,2})(?![\d,.])(?=\s?(?:SGD|USD|MYR|HKD|AUD|EUR|GBP|JPY|PHP|CNY|IDR|THB|INR|KRW|NZD|CHF)[ \u00a0\t:;(\-–]*\d))(?!(?<=\b(?:ID|[Nn][Oo]\.|[Nn]umber|NRIC|I\/?C)[  ]?:?[  ]?)\d+(?![\d,.])(?=\s?(?:SGD|USD|MYR|HKD|AUD|EUR|GBP|JPY|PHP|CNY|IDR|THB|INR|KRW|NZD|CHF)[ \u00a0\t:;(\-–]*\d))(?!(?<=\b(?:[Pp]lan|PLAN|[Tt]ier|TIER|[Oo]ption|OPTION|[Cc]lass|CLASS|[Ll]evel|LEVEL|[Gg]rade|GRADE|[Cc]ategory|CATEGORY|[Tt]ype|TYPE|[Pp]ackage|PACKAGE|[Bb]and|BAND|[Ss]ection|SECTION|[Ss]chedule|SCHEDULE|[Vv]ariant|VARIANT|[Ss]cheme|SCHEME|[Pp]art|PART|[Cc]lause|CLAUSE|[Tt]able|TABLE|[Cc]olumn|COLUMN)(?:s|S)?[ \u00a0\t]*[:#\-–]?[ \u00a0\t]*)\d(?![\d,.])(?=\s?(?:SGD|USD|MYR|HKD|AUD|EUR|GBP|JPY|PHP|CNY|IDR|THB|INR|KRW|NZD|CHF)[ \u00a0\t]*\d[\d,]*(?:\.\d+)?(?!\d|[.,]\d|\s?(?:SGD|USD|MYR|HKD|AUD|EUR|GBP|JPY|PHP|CNY|IDR|THB|INR|KRW|NZD|CHF)\b|\s*(?:%|per\s*cent|percent)|[ \u00a0\t]*(?:days?|nights?|visits?|claims?|times|trips?|years?|months?|weeks?|hours?|lives|life|persons?|people|child(?:ren)?|adults?|members?|sessions?|treatments?|admissions?|accidents?|polic(?:y|ies)|units?|items?)\b)))(\d[\d,]*(?:\.\d+)?)\s?(SGD|USD|MYR|HKD|AUD|EUR|GBP|(?:JPY|PHP|CNY|IDR|THB|INR|KRW|NZD|CHF)\b(?![\s:;(\-–]*\d[\d,]*(?:\.\d+)?(?!\d|[,.]\d|\s?(?:SGD|USD|MYR|HKD|AUD|EUR|GBP|JPY|PHP|CNY|IDR|THB|INR|KRW|NZD|CHF)\b)))\b(?!(?<=(?:^|[\t\r\n])\d{1,3}\t(?:SGD|USD|MYR|HKD|AUD|EUR|GBP|JPY|PHP|CNY|IDR|THB|INR|KRW|NZD|CHF))[  ](?:\d{1,3}(?:,\d{3})+|\d{4,})(?:\.\d+)?(?!\d|[,.]\d)[  ]*(?:$|[\r\n]|\t(?![  ]*(?:(?:SGD|USD|MYR|HKD|AUD|EUR|GBP|JPY|PHP|CNY|IDR|THB|INR|KRW|NZD|CHF)|(?:days?|nights?|visits?|claims?|times|trips?|years?|months?|weeks?|hours?|lives|life|persons?|people|child(?:ren)?|adults?|members?|per|each|x|sessions?|treatments?|admissions?|accidents?|polic(?:y|ies)|units?|items?)\b))|[,;:)](?![  ]*(?:days?|nights?|visits?|claims?|times|trips?|years?|months?|weeks?|hours?|lives|life|persons?|people|child(?:ren)?|adults?|members?|per|each|x|sessions?|treatments?|admissions?|accidents?|polic(?:y|ies)|units?|items?)\b)|\.(?!\d)))/g;
+const FIGURE = /(?:\b(SGD|USD|MYR|HKD|AUD|EUR|GBP|JPY|PHP|CNY|IDR|THB|INR|KRW|NZD|CHF)\s?|\b(S|SG|US|HK|A|AU|NZ)\$\s?|(?<![A-Za-z])(RM)\s?|([€£¥₱₹฿₩])\s?)(\d[\d,]*(?:\.\d+)?)(?:(?:\s?|-(?=[A-Za-z]{3}))(hundred thousand|Hundred thousand|Hundred Thousand|HUNDRED THOUSAND|million|Million|MILLION|thousand|Thousand|THOUSAND|billion|Billion|BILLION|hundred|Hundred|HUNDRED|lakhs|Lakhs|LAKHS|lakh|Lakh|LAKH|crores|Crores|CRORES|crore|Crore|CRORE|mil|Mil|MIL|mln|Mln|MLN|mio|Mio|MIO|mn|Mn|MN|bn|Bn|BN|k|m|K(?<=\d ?K)|M(?<=\d ?M))\b)?|(?<![A-Za-z])(?<!\d|\d[,.])(?!(?<=\b(?:19|20)\d\d[-./]\d{1,2}[-./])\d{1,2}(?![\d,.]))(?!(?<=\d[-./]\d{1,2}[-./])\d{4}(?![\d,.]))(?!(?:(?<=\b\d{1,2}[  ](?:[Jj]an(?:uary)?|JAN(?:UARY)?|[Ff]eb(?:ruary)?|FEB(?:RUARY)?|[Mm]ar(?:ch)?|MAR(?:CH)?|[Aa]pr(?:il)?|APR(?:IL)?|[Mm]ay|MAY|[Jj]une?|JUNE?|[Jj]uly?|JULY?|[Aa]ug(?:ust)?|AUG(?:UST)?|[Ss]ep(?:t(?:ember)?)?|SEP(?:T(?:EMBER)?)?|[Oo]ct(?:ober)?|OCT(?:OBER)?|[Nn]ov(?:ember)?|NOV(?:EMBER)?|[Dd]ec(?:ember)?|DEC(?:EMBER)?)\.?[  ]))(?:19|20)\d\d(?![\d,.]))(?!(?<=\b(?:[Aa]ged?|AGED?)[  ]?:?[  ]?)(?:1[01]\d|\d{1,2})(?![\d,.])(?=\s?(?:SGD|USD|MYR|HKD|AUD|EUR|GBP|JPY|PHP|CNY|IDR|THB|INR|KRW|NZD|CHF)[ \u00a0\t:;(\-–]*\d))(?!(?<=\b(?:ID|[Nn][Oo]\.|[Nn]umber|NRIC|I\/?C)[  ]?:?[  ]?)\d+(?![\d,.])(?=\s?(?:SGD|USD|MYR|HKD|AUD|EUR|GBP|JPY|PHP|CNY|IDR|THB|INR|KRW|NZD|CHF)[ \u00a0\t:;(\-–]*\d))(?!(?<=\b(?:[Pp]lan|PLAN|[Tt]ier|TIER|[Oo]ption|OPTION|[Cc]lass|CLASS|[Ll]evel|LEVEL|[Gg]rade|GRADE|[Cc]ategory|CATEGORY|[Tt]ype|TYPE|[Pp]ackage|PACKAGE|[Bb]and|BAND|[Ss]ection|SECTION|[Ss]chedule|SCHEDULE|[Vv]ariant|VARIANT|[Ss]cheme|SCHEME|[Pp]art|PART|[Cc]lause|CLAUSE|[Tt]able|TABLE|[Cc]olumn|COLUMN)(?:s|S)?[ \u00a0\t]*[:#\-–]?[ \u00a0\t]*)\d(?![\d,.])(?=\s?(?:SGD|USD|MYR|HKD|AUD|EUR|GBP|JPY|PHP|CNY|IDR|THB|INR|KRW|NZD|CHF)[ \u00a0\t]*\d[\d,]*(?:\.\d+)?(?!\d|[.,]\d|\s?(?:SGD|USD|MYR|HKD|AUD|EUR|GBP|JPY|PHP|CNY|IDR|THB|INR|KRW|NZD|CHF)\b|\s*(?:%|per\s*cent|percent)|[ \u00a0\t]*(?:days?|nights?|visits?|claims?|times|trips?|years?|months?|weeks?|hours?|lives|life|persons?|people|child(?:ren)?|adults?|members?|sessions?|treatments?|admissions?|accidents?|polic(?:y|ies)|units?|items?)\b)))(\d[\d,]*(?:\.\d+)?)\s?(SGD|USD|MYR|HKD|AUD|EUR|GBP|(?:JPY|PHP|CNY|IDR|THB|INR|KRW|NZD|CHF)\b(?![\s:;(\-–]*\d[\d,]*(?:\.\d+)?(?!\d|[,.]\d|\s?(?:SGD|USD|MYR|HKD|AUD|EUR|GBP|JPY|PHP|CNY|IDR|THB|INR|KRW|NZD|CHF)\b)))\b(?!(?<=(?:^|[\t\r\n])\d{1,3}\t(?:SGD|USD|MYR|HKD|AUD|EUR|GBP|JPY|PHP|CNY|IDR|THB|INR|KRW|NZD|CHF))[  ](?:\d{1,3}(?:,\d{3})+|\d{4,})(?:\.\d+)?(?!\d|[,.]\d)[  ]*(?:$|[\r\n]|\t(?![  ]*(?:(?:SGD|USD|MYR|HKD|AUD|EUR|GBP|JPY|PHP|CNY|IDR|THB|INR|KRW|NZD|CHF)|(?:days?|nights?|visits?|claims?|times|trips?|years?|months?|weeks?|hours?|lives|life|persons?|people|child(?:ren)?|adults?|members?|per|each|x|sessions?|treatments?|admissions?|accidents?|polic(?:y|ies)|units?|items?)\b))|[,;:)](?![  ]*(?:days?|nights?|visits?|claims?|times|trips?|years?|months?|weeks?|hours?|lives|life|persons?|people|child(?:ren)?|adults?|members?|per|each|x|sessions?|treatments?|admissions?|accidents?|polic(?:y|ies)|units?|items?)\b)|\.(?!\d)))/g;
 const SYMBOL: Record<string, string> = { S: "SGD", SG: "SGD", US: "USD", HK: "HKD", A: "AUD", AU: "AUD", NZ: "NZD", RM: "MYR", "€": "EUR", "£": "GBP", "¥": "JPY", "₱": "PHP", "₹": "INR", "฿": "THB", "₩": "KRW" };
-// Also in capitals ("S$150K" was S$150, "S$1.5 Million" S$1.50: chat loop probe, 26 Dec). "K" and "M" a tab away are a column of
-// their own ("S$150,000	M" for a man), and so may "M" after a space be, unless the figure can only be millions ("S$1.5 M", "S$2 M").
+// Also in capitals ("S$150K" was S$150, "S$1.5 Million" S$1.50: chat loop probe, 26 Dec). A letter a tab away is a column of its own.
 const MULT: Record<string, number> = { hundred: 100, k: 1e3, thousand: 1e3, "hundred thousand": 1e5, lakh: 1e5, lakhs: 1e5, m: 1e6, mil: 1e6, mln: 1e6, mio: 1e6, mn: 1e6, million: 1e6, crore: 1e7, crores: 1e7, bn: 1e9, billion: 1e9 };
+/** A line or a heading where "M" may be a man, a month or a size: "Monthly premium by sex", "Age | Male | Female", "S | M | L". */
+export const LETTER_MEANS_ELSE = /\b(?:premiums?|sex|gender|males?|females?|smokers?|sizes?|monthly)\b|\bM\s?=|\bS\s+M\s+L\b/i;
+/** Whether a capital "K", "M" or "MN" after a figure says thousands or millions. "S$85M | S$90F" and "S$99.90M" are a man's or a
+ * month's premium, "S$25M | S$30L" sizes, "S$50 K-Plan" a plan's name, "S$5 MN 12345" a code (Test engineer, PR 1550). */
+function letterScales(text: string, digits: string, letter: string, at: number, spaced: boolean): boolean {
+  const value = Number(digits.replace(/,/g, "")), from = text.lastIndexOf("\n", at - 1) + 1, to = text.indexOf("\n", at);
+  const line = text.slice(from, to < 0 ? undefined : to), after = text.slice(at, to < 0 ? undefined : to);
+  if (value >= (letter === "K" ? 10_000 : 1000) || /^(?:-(?!(?:[A-Z]{1,3}\s?\$|RM|[A-Z]{3})\s?\d)[A-Za-z]|\s+[Pp]lan\b|\s?\/\s?[FL]\b)/.test(after)) return false;
+  if (letter === "MN") return !/^\s?\d/.test(after);
+  if (letter === "K") return !spaced || (value >= 50 && /^\s*(?:$|[\t.,;)]|(?:per|each|a|for|in)\b)/.test(after));
+  // A price in cents is no number of millions: "S$99.90M", "S$12.50M". "S$1.25M" is.
+  if (/\.\d\d$/.test(digits) && (value >= 10 || digits.endsWith("0"))) return false;
+  // Beside a woman's, a smoker's or another size's sum, whatever its own size.
+  if (/\d\s?[FSLA]\b(?!\$)/.test(line.replace(/\b(?:SGD|USD|MYR|HKD|AUD|EUR|GBP)\b/g, "")) || /^\s*(?:or|and|&|,|;|-)?\s*(?:F\b|female|(?:non-?\s?)?smok)/i.test(after)) return false;
+  if (/\.\d$/.test(digits) || (value < 10 && !spaced)) return true;
+  if (LETTER_MEANS_ELSE.test(line) || /^\s*(?:age[sd]?\s*)?\d{1,3}\s*\t/i.test(line) || /^\s*,?\s*(?:age[sd]?\b|\d)/i.test(after)) return false;
+  return !spaced || (value <= 20 && /^\s*(?:$|[\t.,;)])/.test(after)) || (value < 10 && /^\s+(?:for|if|on|in|per|each|when)\b/.test(after));
+}
+/** What the word or letter after a figure multiplies it by, and the figure as it is read. */
+function scaleOf(text: string, m: RegExpMatchArray, digits: string, word: string | undefined): { mult: number; raw: string } {
+  if (!word) return { mult: 1, raw: m[0] };
+  const at = m.index! + m[0].length, lead = m[0].slice(0, m[0].length - word.length);
+  const name = /^Hundred$/.test(word) && /^[ -][A-Za-z]/.test(text.slice(at)) && !/^ and\b/i.test(text.slice(at));
+  if (name || (/^(?:K|M|MN)$/.test(word) && !letterScales(text, digits, word, at, /\s$/.test(lead)))) return { mult: 1, raw: lead.trimEnd() };
+  return { mult: MULT[word.toLowerCase().replace(/\s+/g, " ")] ?? 1, raw: m[0] };
+}
 export type StatedFigure = { raw: string; value: number; currency: string };
 /** Every money figure a text states, with its currency. */
 export function figuresIn(text: string): StatedFigure[] {
   const out: StatedFigure[] = [];
   // Full-width digits and signs ("S$１,０００") are read as the figures they are (Critic R92-1).
-  for (const m of (text ?? "").normalize("NFKC").matchAll(FIGURE)) {
+  const plain = (text ?? "").normalize("NFKC");
+  for (const m of plain.matchAll(FIGURE)) {
     const currency = m[1] ?? (m[2] ? SYMBOL[m[2]] : m[3] ? SYMBOL[m[3]] : m[4] ? SYMBOL[m[4]] : m[8]);
     const digits = (m[5] ?? m[7] ?? "").replace(/,/g, "");
-    const value = Number(digits) * (m[6] ? MULT[m[6].toLowerCase()] ?? 1 : 1);
-    if (currency && Number.isFinite(value)) out.push({ raw: m[0], value, currency: currency.toUpperCase() });
+    const { mult, raw } = scaleOf(plain, m, digits, m[6]), value = Number(digits) * mult;
+    if (currency && Number.isFinite(value)) out.push({ raw, value, currency: currency.toUpperCase() });
   }
   return out;
 }
 /** A bare "$" figure names no currency ("$5,000"): its currency is "$" (never SGD). */
-const BARE_DOLLAR = /(?<![A-Za-z$])\$\s?(\d[\d,]*(?:\.\d+)?)(?:(?:\s?|-(?=[A-Za-z]{3}))(hundred thousand|Hundred thousand|Hundred Thousand|HUNDRED THOUSAND|million|Million|MILLION|thousand|Thousand|THOUSAND|billion|Billion|BILLION|hundred|Hundred|HUNDRED|lakhs|Lakhs|LAKHS|lakh|Lakh|LAKH|crores|Crores|CRORES|crore|Crore|CRORE|mil|Mil|MIL|mln|Mln|MLN|mio|Mio|MIO|mn|Mn|MN|bn|Bn|BN|k|m|K(?<=\d ?K)|M(?<=\dM|\d\.\d M)(?!\/F\b)|M(?<=(?<![\d.,])\d{1,2} M)(?!\s?[/&\d]| \())\b)?/g;
+const BARE_DOLLAR = /(?<![A-Za-z$])\$\s?(\d[\d,]*(?:\.\d+)?)(?:(?:\s?|-(?=[A-Za-z]{3}))(hundred thousand|Hundred thousand|Hundred Thousand|HUNDRED THOUSAND|million|Million|MILLION|thousand|Thousand|THOUSAND|billion|Billion|BILLION|hundred|Hundred|HUNDRED|lakhs|Lakhs|LAKHS|lakh|Lakh|LAKH|crores|Crores|CRORES|crore|Crore|CRORE|mil|Mil|MIL|mln|Mln|MLN|mio|Mio|MIO|mn|Mn|MN|bn|Bn|BN|k|m|K(?<=\d ?K)|M(?<=\d ?M))\b)?/g;
 /** Every money figure of `text`, including bare "$" figures (currency "$"). */
 export function moneyFiguresIn(text: string): StatedFigure[] {
   const out = figuresIn(text);
-  for (const m of (text ?? "").normalize("NFKC").matchAll(BARE_DOLLAR)) {
-    const value = Number(m[1].replace(/,/g, "")) * (m[2] ? MULT[m[2].toLowerCase()] ?? 1 : 1);
-    if (Number.isFinite(value)) out.push({ raw: m[0], value, currency: "$" });
+  const plain = (text ?? "").normalize("NFKC");
+  for (const m of plain.matchAll(BARE_DOLLAR)) {
+    const { mult, raw } = scaleOf(plain, m, m[1], m[2]), value = Number(m[1].replace(/,/g, "")) * mult;
+    if (Number.isFinite(value)) out.push({ raw, value, currency: "$" });
   }
   return out;
 }

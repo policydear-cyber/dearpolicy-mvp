@@ -23,7 +23,7 @@
  *    anywhere else are left out. */
 import type { ChatAnswer, ChatCitation, ChatQuestion } from "@/types";
 import type { AnswerStatement, StructuredAnswer } from "@/components/answer-cards";
-import { moneyFiguresIn, sentencesOf, type StatedFigure } from "@/lib/chat/answer-verification";
+import { LETTER_MEANS_ELSE, moneyFiguresIn, sentencesOf, type StatedFigure } from "@/lib/chat/answer-verification";
 import { MONEY_SIGN } from "@/lib/format/currency";
 import { GENERIC_DISCLAIMER } from "@/lib/chat/generic-disclaimer";
 import { keepsCapIn, noteMultiple, timesWords } from "@/lib/benefit-table/multiplier";
@@ -2651,10 +2651,22 @@ const NOT_PAID_BEFORE = /(?:\bnot|\bnever|n['\u2019]t)\s+(?:be\s+)?(?:pay|paid|c
 const PAY_NOT_WRAPS = /(?:^|[.;!?]\s+)(?!(?:[^.;!?]*\s)?(?:if|when|where|while|unless|once|after|before|what|which|that)\b)[^.;!?]*\bwe\s+(?:(?:do|will|shall|can)\s?not|(?:do|wo|sha|ca)n['\u2019]t|(?:will\s+)?never)\s+(?:pay|cover|reimburse)(?:\s+(?:you|for|the|a|sum|of|benefit))*\s*$/i;
 /** A table row "Dental | We do not pay" is finished: it says nothing of the row under it (Test engineer, PR 1540). */
 const notPaidAbove = (line: string) => !line.includes("\t") && PAY_NOT_WRAPS.test(line);
-function plainAmount(st: ModelStatement, found: Found, household: Household): AmountCheck {
-  const doc = household.documents[found.docIndex];
+/** A quote whose "S$85M" stands under a heading of premiums, sexes or sizes, with the letter set aside: "Premium per month (M =
+ * male)" over "35 | S$85M" (Test engineer, PR 1550). A heading prints no sum, and one that names a cover too settles nothing. */
+function withoutLetters(pageText: string, found: Found): Found {
+  const LETTER = /((?:\$|RM|[A-Z]{3})\s?\d{2,3}(?:\.\d\d)?\s?)M(?![A-Za-z])/g;
+  if (!LETTER.test(found.excerpt)) return found;
+  const above = pageText.slice(0, rowLine(pageText, found.offset).start).split("\n").slice(-9, -1).filter((l) => !/\d\s?[A-Z]?\s*(?:\t|$)/.test(l) && !moneyFiguresIn(l).length);
+  const heads = above.slice(-3).join("\n");
+  if (!LETTER_MEANS_ELSE.test(heads) || /\b(?:benefits?|limits?|cover(?:age)?|sums?\s+(?:insured|assured))\b/i.test(heads)) return found;
+  return { ...found, excerpt: found.excerpt.replace(LETTER, "$1 ") };
+}
+function plainAmount(st: ModelStatement, quoted: Found, household: Household): AmountCheck {
+  const doc = household.documents[quoted.docIndex], found = withoutLetters(doc.pages.find((p) => p.page === quoted.page)?.text ?? "", quoted);
   const raw = (st.amount ?? "").trim();
-  const figures = moneyFiguresIn(raw);
+  // "S$85M" given for the page's "S$85M | S$90F" is the sum the page prints.
+  const same = /\d\s?[KM]$/.test(raw) && quoted.excerpt.includes(raw) ? moneyFiguresIn(found.excerpt).filter((f) => raw.startsWith(f.raw)) : [];
+  const figures = same.length ? same.slice(0, 1) : moneyFiguresIn(raw);
   const plain = numbersIn(raw);
   // One figure per amount: "S$1,250 to S$2,000" is a range, never an amount.
   if (figures.length > 1 || plain.length > 1) return { ok: false, why: "an amount must be one figure" };

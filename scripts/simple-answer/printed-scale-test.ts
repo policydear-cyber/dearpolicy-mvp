@@ -128,6 +128,20 @@ test("S$1 Hundred Thousand", () => assert.deepEqual(amounts([["Surgery\tS$1 Hund
 // "M" for a man, or a word that starts with the letter, is no scale.
 for (const row of ["Surgery\tS$5,000\tM", "Surgery\tS$5,000 M", "Surgery\tS$5,000 Maximum", "Surgery\tS$5,000 Minor claims"]) test(row, () => assert.deepEqual(amounts([[row]], row, "S$5,000", null), ["S$5,000"]));
 
+// A letter that is a man, a month, a size, a plan's name or a code multiplies nothing (Test engineer, PR 1550).
+for (const [lines, amount, never] of [
+  [["Monthly premium by age and sex", "Age\tMale\tFemale", "35\tS$85M\tS$90F"], "S$85", "S$85,000,000"], [["Age 35\tS$120M/S$130F"], "S$120", "S$120,000,000"], [["Age 35\tS$50M or F"], "S$50", "S$50,000,000"], [["Rate\tS$85M non-smoker"], "S$85", "S$85,000,000"],
+  [["Monthly premium", "Basic plan\tS$99.90M"], "S$99.90", "S$99,900,000"], [["Premium per month (M = male, F = female)", "35\tS$85M"], "S$85", "S$85,000,000"], [["Age\tSex\tPremium", "35\tMale\tS$85M"], "S$85", "S$85,000,000"], [["Shirt\tS$20S\tS$25M\tS$30L"], "S$25", "S$25,000,000"],
+  [["Daily cash\tS$50 K-Plan"], "S$50", "S$50,000"], [["Fee\tS$20 K"], "S$20", "S$20,000"], [["Fee\tS$5 MN 12345"], "S$5", "S$5,000,000"], [["Surgery\tS$150,000 K"], "S$150,000", "S$150,000,000"], [["Surgery\tS$150,000K"], "S$150,000", "S$150,000,000"], [["Clinic\tS$5 Hundred Road branch"], "S$5", "S$500"],
+] as [string[], string, string][]) {
+  const row = lines.at(-1)!;
+  test(`${lines.join(" / ")} is ${amount}`, () => assert.deepEqual(amounts([lines], row, amount, null), [amount]));
+  test(`${lines.join(" / ")} is never ${never}`, () => assert.deepEqual(amounts([lines], row, never, null), []));
+}
+// The cover's own millions stay, beside a premium row too.
+for (const [lines, amount] of [[["Public liability\tS$50M"], "S$50,000,000"], [["Benefit\tLimit", "Annual premium\tS$850", "Public liability\tS$50M"], "S$50,000,000"], [["Premiums and benefits", "Public liability\tS$50M"], "S$50,000,000"], [["Death (age 18 to 70)\tS$10M"], "S$10,000,000"], [["Single premium\tS$1.5M"], "S$1,500,000"], [["Death\tS$2M/S$3M"], "S$2,000,000"], [["Death\tS$150K-S$200K"], "S$150,000"], [["Death\tS$2 M for an accident"], "S$2,000,000"], [["Death\tS$1,500K"], "S$1,500,000"]] as [string[], string][])
+  test(`${lines.join(" / ")} is ${amount}`, () => assert.deepEqual(amounts([lines], lines.at(-1)!, amount, null), [amount]));
+
 for (const f of failures) console.error("FAIL", f);
 console.log(`printed scale: ${passed} checks passed${failures.length ? `, ${failures.length} failed` : ""}`);
 if (failures.length) process.exit(1);
