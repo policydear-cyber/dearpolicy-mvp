@@ -151,3 +151,16 @@ test("Changing a password: one step without the menu, in the middle on a compute
     expect(Math.abs(card.left - card.right), `${width} px`).toBeLessThan(2);
   }
 });
+
+test("Share feedback opened from More on a phone: closing it puts the keyboard back on More", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 760 });
+  await household(page);
+  await page.route("**/api/feedback", (route) => route.fulfill({ json: { open: true } }));
+  await page.goto("/family");
+  await page.locator(".nav-more-toggle").click();
+  await page.getByRole("menuitem", { name: "Share feedback" }).click();
+  await expect(page.locator("#feedback-text")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("feedback-dialog")).toBeHidden();
+  await expect(page.locator(".nav-more-toggle")).toBeFocused();
+});

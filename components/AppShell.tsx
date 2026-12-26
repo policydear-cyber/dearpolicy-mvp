@@ -174,6 +174,8 @@ export default function AppShell({ children, signedIn = true }: { children: Reac
   const householdPage = !publicView && !authFrame && !noNav && !reviewerArea && !operatorArea && !adminArea;
   const feedbackOffered = useFeedbackOffered(householdPage);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  // Closing the feedback box puts the keyboard back where it was: on More, because the menu it was opened from has gone.
+  const moreToggle = useRef<HTMLButtonElement>(null);
   // Sign out was pressed and the server could not be reached: the person is told they are still signed in.
   const [stillSignedIn, setStillSignedIn] = useState("");
   // It is about the press just made: it does not follow the person to another page.
@@ -220,7 +222,7 @@ export default function AppShell({ children, signedIn = true }: { children: Reac
               </Link>
             );
           })}
-          {tabbed && <button type="button" className={`nav-item nav-more-toggle${moreActive ? " active" : ""}`} aria-current={moreActive ? "true" : undefined} aria-expanded={moreOpen} aria-controls="nav-more-sheet" onClick={() => setMoreOpen((open) => !open)}>
+          {tabbed && <button ref={moreToggle} type="button" className={`nav-item nav-more-toggle${moreActive ? " active" : ""}`} aria-current={moreActive ? "true" : undefined} aria-expanded={moreOpen} aria-controls="nav-more-sheet" onClick={() => setMoreOpen((open) => !open)}>
             <span className="nav-icon"><NavIcon name="more" /></span><span className="nav-label">More</span>
           </button>}
         </nav>
@@ -235,7 +237,7 @@ export default function AppShell({ children, signedIn = true }: { children: Reac
                 </Link>
               );
             })}
-            {feedbackOffered && <button type="button" role="menuitem" className="nav-more-link" onClick={() => { setMoreOpen(false); setFeedbackOpen(true); }}>
+            {feedbackOffered && <button type="button" role="menuitem" className="nav-more-link" onClick={() => { moreToggle.current?.focus(); setMoreOpen(false); setFeedbackOpen(true); }}>
               <span className="nav-icon"><NavIcon name="feedback" /></span>Share feedback
             </button>}
           </div>
