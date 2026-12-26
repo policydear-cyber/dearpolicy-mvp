@@ -39,6 +39,10 @@ export function isSignedOutAnswer(message: unknown): boolean {
 /** The household went while a page of it was open: the server's answer is only "No household". */
 export const NO_HOUSEHOLD_MESSAGE = "You\u2019re not in this household now. Refresh the page to go on.";
 
+/** The start of the answer to a file uploaded twice (app/api/policies/upload/accept.ts); the document's name may follow. */
+const ALREADY_ON_FILE = "This exact document is already in DearPolicy";
+export const isAlreadyOnFile = (message: string) => message.startsWith(ALREADY_ON_FILE);
+
 /** A server-provided message, if it is fit for a household; otherwise the
  * caller's plain fallback. */
 export function customerMessage(message: unknown, fallback: string): string {
@@ -46,6 +50,8 @@ export function customerMessage(message: unknown, fallback: string): string {
   if (isSignedOutAnswer(message)) return SIGNED_OUT_MESSAGE;
   const text = message.trim();
   if (/^no household\.?$/i.test(text)) return NO_HOUSEHOLD_MESSAGE;
+  // "… as Family Shield 500": a document's own name can look like an error code. The answer still counts, without the name.
+  if (isAlreadyOnFile(text) && (text.length > MAX_LENGTH || INTERNAL_DETAIL.test(text))) return `${ALREADY_ON_FILE}.`;
   if (!text || text.length > MAX_LENGTH || INTERNAL_DETAIL.test(text) || BARE_STATUS.test(text)) return fallback;
   return text;
 }

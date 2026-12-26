@@ -1,6 +1,7 @@
 "use client";
 import { heldEndLine, type HeldEnd } from "@/lib/policies/held-for-others-line";
 import { rememberedPerson } from "@/components/device-memory";
+import { askTwice } from "@/lib/format/ask-twice";
 import Link from "next/link";
 import { headingAge } from "@/lib/family/age-words";
 import { Suspense, useEffect, useState } from "react";
@@ -37,8 +38,8 @@ function LifeStagesContent() {
     // With no person asked for, the person last chosen on Home on this device (TE2 round 97 #1); one that is no longer in
     // the household finds nobody, so the household's opening person is asked for instead.
     const last = asked ? "" : rememberedPerson() ?? "";
-    const get = (member: string) => fetch(`/api/policies/life-stages${member ? `?member=${encodeURIComponent(member)}` : ""}`)
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status))))) as Promise<Payload>;
+    const get = (member: string) => askTwice(`/api/policies/life-stages${member ? `?member=${encodeURIComponent(member)}` : ""}`)
+      .then((r) => r.json()) as Promise<Payload>;
     get(asked || last).then((p) => (last && !p.member ? get("") : p))
       .then((p: Payload) => { if (live) setData(p); })
       .catch(() => { if (live) setFailed(true); });
