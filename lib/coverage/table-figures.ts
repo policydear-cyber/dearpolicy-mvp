@@ -2,6 +2,7 @@
  * figure to show for it. Pure, and for any household: it reads only the benefit names and figures the person's own
  * documents print, never a scheme, product or insurer named in code. A category no row names stays as before. */
 import { paysNothing } from "@/lib/coverage/benefit-sum-line";
+import { outpatientTreatment } from "@/lib/insurance";
 import { saysStartingSum } from "@/lib/documents/falling-sum";
 import { rowDetail, shortFigure, type SummaryRow } from "@/lib/benefit-table/headline";
 import { MONEY_SIGN, normalizeCurrencyCode } from "@/lib/format/currency";
@@ -281,7 +282,9 @@ function namesOnlyAnIllness(benefit: string): boolean {
 const EARLY_STAGE = /\b(?:early|intermediate|minor|mild|moderate)[\s-]+(?:stage|severity)\b|\b(?:carcinoma\s+in\s+situ|in[\s-]situ)\b|\bperingkat\s+awal\b|早期/iu;
 const OTHER_PAYMENT = /\b(?:waiv\w*|premiums?|refund\w*|return\s+of|surrender\w*|cash\s+values?|fund\s+values?|bonus\w*|dividends?|maturity|loyalty|no[\s-]claims?|terminal(?:ly)?\s+ill\w*|death|funeral|compassionate|disab\w*|tpd|accident\w*|injur\w*|fractur\w*|hospital\w*|ward|out-?\s?patient|in-?\s?patient|medical\s+expenses?|reimburse\w*|ambulance|income|allowance|daily|period)\b/i;
 export function categoryOfRow(r: { benefit: string; section?: string | null } & CoverNames, who?: string | null): string | null {
-  const own = categoryOfBenefit(r.benefit, r.section, who);
+  const named = categoryOfBenefit(r.benefit, r.section, who);
+  // "Outpatient kidney dialysis" is no GP or clinic cover: it has a kind of its own (lib/insurance.ts).
+  const own = named === "Outpatient" ? outpatientTreatment(r.benefit) ?? named : named;
   if (own || !namesOnlyAnIllness(r.benefit) || OTHER_PAYMENT.test(r.benefit) || isLiability(r.benefit)
     || (r.section && (isLiability(r.section) || LIABILITY_SECTION.test(r.section.trim())))) return own;
   // The row's own section and its own cover's name (Critic R on #252 H1a). The product names the whole policy, base plan and
