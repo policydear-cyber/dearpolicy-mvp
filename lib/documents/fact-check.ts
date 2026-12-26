@@ -1397,13 +1397,27 @@ const DEDUCTION_NOT_DONE = /\b(?:will|shall|would|if|when|unless|may|could|not|u
  * condition, an earlier payment, or one that gives another amount. */
 const PAID_THING = String.raw`(?:this|the|your|that)\s+(?:(?:premium|giro|card|bank|monthly|annual|cheque|direct\s+debit)\s+)?(?:payment|premium|deduction|debit|cheque|check|transaction|contribution)`;
 const UNDONE = String.raw`(?:returned|reversed|rejected|declined|refused|dishonou?red|bounced|cancell?ed|recalled|unsuccessful|refunded|fail(?:ed)?|not\s+(?:successful|honou?red|go(?:ne)?\s+through|clear(?:ed)?|complete[d]?|accepted))`;
-const TAKEN_BACK = new RegExp(String.raw`\b${PAID_THING}\s+(?:(?:was|were|is|has|has\s+been|did|could|later|then|subsequently)\s+){0,3}(?:be\s+)?${UNDONE}\b|\b(?:bank|card\s+(?:issuer|company))\s+(?:(?:has|have|later|then|subsequently)\s+){0,2}(?:returned|reversed|rejected|declined|refused|dishonou?red|recalled|not\s+honou?red)\s+${PAID_THING}\b|^\W*(?:it|this)\s+(?:was|has\s+been)\s+(?:later\s+|then\s+|subsequently\s+)?${UNDONE}\b`, "i");
+const TAKEN_BACK = new RegExp(String.raw`\b${PAID_THING}\s+(?:(?:was|were|is|has|has\s+been|did|could|later|then|subsequently)\s+){0,3}(?:be\s+)?${UNDONE}\b|\b(?:bank|card\s+(?:issuer|company))\s+(?:(?:has|have|later|then|subsequently)\s+){0,2}(?:returned|reversed|rejected|declined|refused|dishonou?red|recalled|not\s+honou?red)\s+${PAID_THING}\b`, "i");
+/** "It was later returned.", only straight after the payment: later on "it" may be anything ("You asked for an add-on. It was declined."). */
+const IT_TAKEN_BACK = new RegExp(String.raw`^\W*(?:it|this)\s+(?:was|has\s+been)\s+(?:later\s+|then\s+|subsequently\s+)?${UNDONE}\b`, "i");
+/** Tried again and paid after all, in the rest of the sentence or in a sentence of its own ("We collected it again on 5 March"), never
+ * a label ("Total premium paid"). */
+const SAID_PAID_AFTER = /\bwe(?:\s+have)?(?:\s+(?:then|later|now|since|successfully))*\s+(?:collected|received\s+(?:it|(?:the|your|this)\s+(?:premium|payment)))\b|\b(?:it|payment|premium)\s+(?:(?:has|have|was|then|later|now|since|been|successfully)\s+)+(?:collected|paid|received|successful|cleared)\b|\b(?:it|payment)\s+(?:then\s+|later\s+|now\s+)?went\s+through\b/i;
+const PAID_AFTER_ALL = /\b(?:collected|paid|went\s+through|succeeded|cleared|(?:was|is|now)\s+successful|received\s+(?:it|(?:the|your|this)\s+(?:premium|payment)))\b/i;
+const NOT_PAID_YET = /\b(?:not|n['\u2019]t|never|please|must|should|need\w*|will|if|when|unless|until|be\s+paid|unpaid|make\s+sure|to\s+be|before|by)\b/i;
 const takenBack = (lines: readonly string[], i: number, amount: number) => {
   const under = lines.slice(i, i + 5);
   // The next payment in a list ends what is said about this one.
-  const next = under.findIndex((l, n) => n > 0 && /\d[.,]\d{2}\b/.test(l) && !moneyPrinted(l, amount));
-  return (next < 0 ? under : under.slice(0, next)).join("\n").replace(/[ \t]*\n(?=[ \t]*[a-z])/g, " ").split(/(?<=[.!?])\s+|\n/)
-    .some((said) => TAKEN_BACK.test(said) && !/\b(?:if|when|whenever|unless|until|should|may|might|will|would|any|previous|earlier|last|not\s+been\s+(?:returned|reversed|refunded|cancell?ed))\b/i.test(said));
+  const next = under.findIndex((l, n) => n > 0 && /\d[.,]\d{2}\b|[$\u00a3\u20ac]\s?\d/.test(l.replace(/\b\d{1,4}[./-]\d{1,2}[./-]\d{2,4}\b/g, " ")) && !moneyPrinted(l, amount));
+  const said = (next < 0 ? under : under.slice(0, next)).join("\n").replace(/[ \t]*\n(?=[ \t]*[a-z])/g, " ").split(/(?<=[.!?])\s+|\n/);
+  return said.some((s, n) => {
+    const m = TAKEN_BACK.exec(s) ?? (n > 0 && moneyPrinted(said[n - 1]!, amount) ? IT_TAKEN_BACK.exec(s) : null);
+    if (!m) return false;
+    // A condition counts before the words or straight after them; "..., so your cover will end" is what follows from it.
+    const rest = s.slice(m.index + m[0].length);
+    if (/\b(?:if|when|whenever|unless|until|should|may|might|will|would|any|previous|earlier|last)\b/i.test(s.slice(0, m.index + m[0].length)) || /\bcould\s+be\b/i.test(m[0]) || /^[^,;.]*\b(?:if|when|whenever|unless|until)\b/i.test(rest)) return false;
+    return !rest.split(/[,;]|\b(?:and|but)\b/i).some((l) => PAID_AFTER_ALL.test(l) && !NOT_PAID_YET.test(l)) && !said.slice(n + 1).some((l) => SAID_PAID_AFTER.test(l) && !NOT_PAID_YET.test(l));
+  });
 };
 const NOT_PAID = /\b(?:unpaid|not\s+(?:been\s+)?paid|returned|dishono(?:u)?red|bounced|reversed|rejected|declined)\b/i;
 // "payment"/"paid" as words: "repayment" (a policy loan repaid) and "unpaid" never make a line about paying a premium.
