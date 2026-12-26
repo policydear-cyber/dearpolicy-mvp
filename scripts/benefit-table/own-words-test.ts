@@ -33,13 +33,19 @@ test("a short quote that two different lines hold gets neither line's words, and
   assert.deepEqual(shown("Hospital cash", 200, "per_day", [["Nora Aziz", ICU, "Hospital cash: S$200"], ["Omar Aziz", PLAIN, "Hospital cash: S$200"]]), [[null, false], [null, false]]);
   assert.deepEqual(shown("GP visit", 10, "amount", [["Omar Aziz", "GP visit: S$10 co-pay per visit", "GP visit: S$10"], ["Nora Aziz", "GP visit: S$10 per visit", "GP visit: S$10"]]).map((r) => r?.[1]), [false, false]);
 });
+test("a quote of the figure alone takes the words of the line that names the benefit, not the first line with that figure", () => {
+  for (const [other, quote] of [["Medical: S$200 a visit, 5 visits only", "S$200"], ["ICU cash: S$200 per day, 10 days only", "S$200 per day"], ["Medical: S$200 co-pay per visit", "S$200"]]) {
+    assert.deepEqual(shown("Hospital cash", 200, "per_day", [["Nora Aziz", `${other}\n${PLAIN}`, quote]]), [[null, false]], other);
+    assert.deepEqual(shown("Hospital cash", 200, "per_day", [["Nora Aziz", `${other}\n${ICU}`, quote]]), [["S$200 per day, double in ICU", false]], other);
+  }
+});
 test("the line below joins only where every such line goes on the same way", () => {
   assert.deepEqual(ownWords(`${PLAIN}\n(double in ICU)\n${PLAIN}\nDental: S$300`, PLAIN, "Hospital cash"), { ownWords: { line: PLAIN, next: null } });
   assert.deepEqual(ownWords(`${PLAIN}\n(double in ICU)\n${PLAIN}\n(double in ICU)`, PLAIN, "Hospital cash"), {});
 });
 test("control: one line, or lines that print the same, stand as they were", () => {
   assert.deepEqual(ownWords(`${ICU}\nSurgery: S$200 per day`, "Hospital cash: S$200 per day", "Hospital cash"), {});
-  assert.deepEqual(ownWords(`${ICU}\nWard: S$200 per day`, "S$200 per day", "Hospital cash"), {}, "another benefit's line is no other line of this one");
+  assert.deepEqual(ownWords(`${ICU}\nWard: S$200 per day`, "S$200 per day", "Hospital cash"), { ownWords: { line: ICU, next: "Ward: S$200 per day" } }, "another benefit's line is no other line of this one");
   assert.deepEqual(shown("Hospital cash", 200, "per_day", [["Nora Aziz", ICU, PLAIN], ["Omar Aziz", ICU, PLAIN]]), [["S$200 per day, double in ICU", false], ["S$200 per day, double in ICU", false]]);
 });
 console.log(`own words: ${passed} passed, ${failures.length} failed`);
