@@ -31,6 +31,7 @@ import { documentKinds,type DocumentKind } from "@/lib/coverage/table-figures";
 import { REFERENCE_ROLES } from "@/lib/documents/intelligence";
 import { NO_COVER_READING_ROLES } from "@/lib/documents/messy";
 import { trustedPolicyStatePredicate } from "@/lib/policies/trusted";
+import { nameToCheckNotes } from "@/lib/policies/name-to-check-notes";
 import { notListedDocuments } from "@/lib/policies/benefits-not-listed";
 
 export const runtime="nodejs";
@@ -340,6 +341,9 @@ export async function GET(request:NextRequest){
     });
     // A policy document with cover on file that gives no row here is named, so a whole policy is never left out of
     // this page without a word (lib/policies/benefits-not-listed.ts). Its own person's view only, as the rows are.
+    // A policy in the name of somebody not in Family says so under its heading, for whoever it counts for (TE2 round 187). Optional.
+    const toCheck=await nameToCheckNotes(accountId).catch(()=>new Map<string,Map<string,string>>());
+    const namesToCheck=Object.fromEntries([...toCheck].filter(([id])=>!member||id===member).flatMap(([,notes])=>[...notes]));
     let notListed:{id:string;name:string}[]=[];
     try{
       const candidates=await query<{id:string;product_name:string|null;original_filename:string;insurer:string|null;document_role:string|null;policy_number:string|null}>(
@@ -392,7 +396,7 @@ export async function GET(request:NextRequest){
     timings.push(`total;dur=${(performance.now()-started).toFixed(0)}`);
     return NextResponse.json(maskShownText({
       benefits,
-      notListed,
+      notListed,namesToCheck,
       conditions,
       documentKinds:documentKindsById,
       summary:{
