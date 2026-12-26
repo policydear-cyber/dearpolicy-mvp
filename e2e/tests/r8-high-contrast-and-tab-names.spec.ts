@@ -72,17 +72,33 @@ for (const [name, width] of [["phone", 390], ["computer", 1280]] as const) {
       await household(page);
       const doc = { id: "d1", original_filename: "a.pdf", product_name: "Example Plan", insurer: "Example Insurer", document_role: "certificate", personal_coverage_confirmed: true, processing_status: "ready", processing_stage: "ready",
         processing_progress: 100, quarantine_status: "scan_clean", created_at: "2026-10-20T00:00:00Z", linked_people: [{ id: "p1", name: "Alex Rivera", source: "upload" }], detected_people: [], tier_options: [], named_tiers: [] };
-      await page.route("**/api/policies", (route) => route.fulfill({ json: { householdId: "h1", policies: [doc] } }));
+      const booklet = { ...doc, id: "d2", product_name: "Example Booklet", document_role: "brochure", personal_coverage_confirmed: false, linked_people: [] };
+      const stopped = { ...doc, id: "d3", product_name: "Example Stopped", processing_status: "failed", processing_stage: "failed" };
+      await page.route("**/api/policies", (route) => route.fulfill({ json: { householdId: "h1", policies: [doc, booklet, stopped] } }));
       await page.goto("/policies");
       const chosen = await systemColours(page);
       const all = page.locator(".filter-pills button").first();
       await expect(all).toHaveAttribute("aria-pressed", "true");
       expect(await drawn(page, ".filter-pills button:first-child")).toEqual(chosen);
-      expect((await drawn(page, ".filter-pills button:nth-child(2)")).backgroundColor).not.toBe(chosen.backgroundColor);
+      // Each one in turn: marked when chosen, and only then.
+      const pills = page.locator(".filter-pills button");
+      await expect(pills).toHaveCount(4);
+      for (let i = 0; i < 4; i += 1) {
+        await pills.nth(i).click();
+        for (let j = 0; j < 4; j += 1) {
+          await expect(pills.nth(j)).toHaveAttribute("aria-pressed", String(i === j));
+          // Polled: the colour fades in.
+          await expect.poll(async () => (await drawn(page, `.filter-pills button:nth-child(${j + 1})`)).backgroundColor === chosen.backgroundColor, `pill ${j + 1} with ${i + 1} chosen`).toBe(i === j);
+        }
+      }
       if (width > 500) return;
       expect((await drawn(page, ".nav-more-toggle")).backgroundColor).not.toBe(chosen.backgroundColor);
       await page.goto("/family");
       expect(await drawn(page, ".nav-more-toggle")).toEqual(chosen);
+      // Its ring lies inside that highlight, so it takes the colour that stands out from it (Test engineer, PR 1589).
+      await page.keyboard.press("Tab");
+      await page.locator(".nav-more-toggle").focus();
+      expect(await page.locator(".nav-more-toggle").evaluate((node) => getComputedStyle(node).outlineColor)).toBe(chosen.color);
     });
 
     test("Life stages keeps its bars, dates and key", async ({ page }) => {
@@ -90,7 +106,7 @@ for (const [name, width] of [["phone", 390], ["computer", 1280]] as const) {
       const at = (on: string, onText: string, age: number) => ({ on, onText, age });
       const policy = { key: "a", name: "Example Endowment", insurer: "Example Insurer", state: "current", endsOn: "2040-01-01", endsText: "1 Jan 2040", endAge: 55, premiumsEnd: at("2032-01-01", "1 Jan 2032", 47), premiumTerm: null, matures: at("2040-01-01", "1 Jan 2040", 55), values: [] };
       const stage = { from: at("2026-12-15", "15 Dec 2026", 42), to: null, inPlace: ["Example Endowment"], renewedNoEnd: [], endNotPrinted: [], paying: ["Example Endowment"], events: [] };
-      await page.route("**/api/policies/life-stages**", (route) => route.fulfill({ json: { member: { id: "p1", name: "Alex Rivera" }, age: 42, policies: [policy, { ...policy, key: "b", name: "Example Term" }], stages: [stage], renewalDue: [], notRenewed: [], noDates: [] } }));
+      await page.route("**/api/policies/life-stages**", (route) => route.fulfill({ json: { member: { id: "p1", name: "Alex Rivera" }, age: 42, policies: [policy, { ...policy, key: "b", name: "Example Term" }, { ...policy, key: "c", name: "Example Open", endsOn: null, endsText: null, endAge: null, premiumsEnd: null, matures: null }], stages: [stage], renewalDue: [], notRenewed: [], noDates: [] } }));
       await page.goto("/life-stages?member=p1");
       await expect(page.locator(".life-bar.paying").first()).toBeVisible();
       const background = async (selector: string) => page.locator(selector).first().evaluate((el) => getComputedStyle(el).backgroundColor);
@@ -98,6 +114,16 @@ for (const [name, width] of [["phone", 390], ["computer", 1280]] as const) {
       for (const part of [".life-bar.paying", ".life-mark", ".life-key.paying", ".life-key.mark"]) expect(await background(part), part).not.toBe(page_);
       expect(await background(".life-bar.paying")).not.toBe(await background(".life-bar:not(.paying)"));
       expect(await page.locator(".life-bar:not(.paying)").first().evaluate((el) => parseFloat(getComputedStyle(el).borderTopWidth))).toBeGreaterThanOrEqual(2);
+      // Every line, dot and key is in the person's own colours, and the key shows each kind as the bars do.
+      const look = (selector: string) => page.locator(selector).first().evaluate((el) => { const s = getComputedStyle(el); return { fill: s.backgroundColor, line: `${s.borderTopStyle} ${s.borderTopWidth}`, colour: parseFloat(s.borderTopWidth) ? s.borderTopColor : "" }; });
+      const [ink, paper, highlight] = await page.evaluate(() => ["CanvasText", "Canvas", "Highlight"].map((name) => { const probe = document.createElement("i"); probe.style.cssText = `forced-color-adjust: none; background: ${name}`; document.body.append(probe); const c = getComputedStyle(probe).backgroundColor; probe.remove(); return c; }));
+      for (const [bar, key, expected] of [
+        [".life-bar.paying", ".life-key.paying", { fill: ink, line: "solid 2px", colour: ink }],
+        [".life-bar:not(.paying, .open)", ".life-key:not(.paying, .open, .mark)", { fill: paper, line: "solid 2px", colour: ink }],
+        [".life-bar.open", ".life-key.open", { fill: "rgba(0, 0, 0, 0)", line: "dashed 2px", colour: ink }],
+        [".life-mark", ".life-key.mark", { fill: highlight, line: "none 0px", colour: "" }],
+      ] as const) { expect(await look(bar), bar).toEqual(expected); expect(await look(key), key).toEqual(expected); }
+      expect((await look(".life-bar-track")).line).toBe("solid 1px");
       if (process.env.SHOT) await page.locator(".life-timeline").first().screenshot({ path: `${process.env.SHOT}-${name}.png` });
     });
   });
