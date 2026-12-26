@@ -51,7 +51,7 @@ T("P8 a name under somebody else's heading, an application and a rental agreemen
   for (const h of ["Emergency contact\nName: Tobias Quill", "Nominee\nRelationship: Brother\nName: Tobias Quill", "Beneficiary details:\nFull name: Tobias Quill", "Your adviser\nName: Tobias Quill", "Nominee   Name: Tobias Quill"]) assert.equal(kind(paper(h)), null, h);
   assert.equal(kind(paper("Insured person\nName: Tobias Quill\nEmergency contact\nName: Oriel Quill")), "personal_schedule");
   assert.equal(kind(paper("Emergency contact\nName: Oriel Quill\nPerson insured\nName: Tobias Quill")), "personal_schedule");
-  for (const t of ["Application for Insurance", "Vehicle Rental Agreement"]) assert.equal(kind(`${t}\nContract no. AB-20931\nDriver: Tobias Quill\nName: Tobias Quill\nCollision cover: S$2,000`), null, t);
+  for (const t of ["Application for Insurance", "Vehicle Rental Agreement", "Extended Warranty Certificate", "Insurance Recommendation", "Membership Agreement"]) assert.equal(kind(`${t}\nContract no. AB-20931\nDriver: Tobias Quill\nName: Tobias Quill\nCollision cover: S$2,000`), null, t);
 });
 console.log(`more person labels: ${failed} failed`);
 if (failed) process.exit(1);
