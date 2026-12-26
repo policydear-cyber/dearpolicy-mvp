@@ -37,6 +37,11 @@ for (const [name, text] of [
   ["one that failed", "GIRO DEDUCTION ADVICE" + NO + "S$35.04 was deducted from your account but was unsuccessful on 01/03/2026"],
   ["a fee", "GIRO DEDUCTION ADVICE" + NO + "We have deducted S$35.04 from your account as an administration fee on 01/03/2026"],
   ["a loan", "GIRO DEDUCTION ADVICE" + NO + "Loan account 5512\nWe have deducted S$35.04 from your account on 01/03/2026"],
+  ["a hospital stay from MediSave", "GIRO DEDUCTION ADVICE" + NO + "We have deducted S$35.04 from your MediSave account for your hospital stay on 01/03/2026"],
+  ["a late payment charge", "GIRO DEDUCTION ADVICE" + NO + "We have deducted S$35.04 from your account for a late payment charge on 01/03/2026"],
+  ["an excess, said below", "GIRO DEDUCTION ADVICE" + NO + "We have deducted S$35.04 from your account on 01/03/2026\nPurpose: excess on your motor repair"],
+  ["one taken from a payout", "GIRO DEDUCTION ADVICE" + NO + "S$35.04 was deducted from your payout on 01/03/2026"],
+  ["the policy's own value", "GIRO DEDUCTION ADVICE" + NO + "We have deducted S$35.04 from your policy value on 01/03/2026"],
   ["another paper", "CLAIM LETTER" + NO + "We have deducted S$35.04 from your settlement on 01/03/2026"],
 ] as const) T(`S4 ${name} is no payment`, () => assert.equal(read(R, text, { paid: 35.04, date: D }).paymentRecords.length, 0));
 
@@ -50,6 +55,9 @@ for (const [name, text] of [
   ["a renewal refused", "Your renewal is due" + NO + "We are unable to offer renewal of this policy. Premium S$420.50"],
   ["a sample", "Your renewal is ready" + NO + "SAMPLE\nPremium S$420.50"],
 ] as const) T(`S8 ${name} is no renewal`, () => assert.equal(read(W, text).documentRole, null));
+for (const more of ["A charge may apply if a deduction fails.", "This is for your Hospital Cash Plan.", "For your medical insurance, March 2026"])
+  T(`S10 "${more}" leaves a deduction advice its payment`, () => assert.equal(read(R, "GIRO DEDUCTION ADVICE" + NO + "We have deducted S$35.04 from your MediSave account on 01/03/2026\n" + more, { paid: 35.04, date: D }).paymentRecords[0]?.amount, 35.04));
+T("S11 a gym's renewal is no insurance paper", () => assert.equal(read(W, "Your membership renews soon\nMembership number: MR-552010\nRenewal price: S$420.50 a year").documentRole, null));
 T("S9 long runs of spaces are read quickly", () => { const at = Date.now(); for (const l of ["We have deducted " + "1 ".repeat(8000), "Thank you for your" + " ".repeat(20000) + "x", "Your " + "a ".repeat(8000) + "renewal", "Your new price" + " ".repeat(20000) + "x"]) read(R, "DEBIT ADVICE\n" + l + NO, { paid: 5 }); assert.ok(Date.now() - at < 3000, String(Date.now() - at)); });
 console.log(`said titles: ${failed} failed`);
 if (failed) process.exit(1);

@@ -61,6 +61,8 @@ export function printedForAnother(page: string, evidence: string, amount: number
     const over = headings.filter((h) => h < i).pop();
     if (over == null || named(over)[0] === me) return false;
     if (lines.slice(over + 1, i + 1).some((l, n, part) => (EVERYONES.test(l) && (!figuresOf(l).length || n === part.length - 1)) || (named(over + 1 + n).length > 1 && !figuresOf(l).length))) return false;
+    // This person is named in between, on a line this can't read as a heading ("Corvin Tamsin - top-up"): it may be their block.
+    if (lines.slice(over + 1, i).some((l, n) => named(over + 1 + n).includes(me) && !figuresOf(l).length && !NOT_THE_INSURED.test(l))) return false;
     // Names listed together, with no figure between them, head what follows for all of them ("Lives insured", both names, one table).
     for (let n = headings.indexOf(over); n > 0 && !lines.slice(headings[n - 1]!, headings[n]!).some((l) => figuresOf(l).length); n--) if (named(headings[n - 1]!)[0] === me) return false;
     const label = labelOf(lines[i]!);

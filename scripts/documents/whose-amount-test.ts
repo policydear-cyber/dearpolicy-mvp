@@ -75,6 +75,11 @@ T("W11 a beneficiary, a signature or a heading for both opens no one's block", (
   for (const heading of ["Both insured persons", `${O} and ${K}`, "Cover for all insured persons"]) own(`${O}\nDeath S$100,000\n${K}\nDeath S$80,000\n${heading}\nDeath S$500,000`, 500000, "Death S$500,000");
   for (const by of ["Signed by", "Witnessed by:", "Verified by", "Loan taken with"]) own(`${O}\nDeath S$100,000\n${by} ${K}\nBenefits from 1 May 2027\nDeath S$250,000`, 250000, "Death S$250,000");
 });
+T("W13 a second block of the person's own, under a heading in other words, stays theirs", () => {
+  const page = `${K}\nDeath S$20,000\n${O}\nDeath S$100,000\n${K} - enhanced option\nDeath S$50,000`;
+  assert.equal(printedForAnother(page, "Death S$50,000", 50000, K, [O, K]), false);
+  assert.equal(printedForAnother(page, "Death S$100,000", 100000, K, [O, K]), true);
+});
 T("W12 names over the columns with no first cell", () => {
   const page = `${O}\t${K}\nDeath\tS$100,000\tS$50,000`, row = "Death\tS$100,000\tS$50,000";
   assert.equal(printedForAnother(page, row, 50000, O, [O, K]), true); assert.equal(printedForAnother(page, row, 100000, O, [O, K]), false);
