@@ -250,7 +250,7 @@ export async function loadPolicyDates(accountId: string, memberId: string | null
       [accountId, undatedIds]).catch(() => ({ rows: [] as { policy_id: string; page_number: number; text: string }[] }))).rows;
     for (const p of policies) {
       if (p.state !== "no_date") continue;
-      const term = printedLifetimeTerm(pages.filter((r) => p.documentIds.includes(r.policy_id)).map((r) => r.text));
+      const term = printedLifetimeTerm(pages.filter((r) => p.documentIds.includes(r.policy_id)).map((r) => r.text), p.severalPolicies ? null : p.name);
       if (term) p.lifeTerm = term;
       if (term === "Whole life" && !p.severalPolicies && pages.some((r) => p.documentIds.includes(r.policy_id) && wholeLifeByPremium(r.text))) p.premiumsForLife = true;
       // Or a yearly renewal day with no year ("renews yearly on 1 August"; TE2 round 84 #2), said as printed.
@@ -304,7 +304,7 @@ export async function loadPolicyDates(accountId: string, memberId: string | null
     const pages = (await query<{ policy_id: string; text: string }>(
       "SELECT policy_id::text AS policy_id,text FROM policy_pages WHERE account_id=$1 AND policy_id = ANY($2::uuid[]) AND text ~* '(school|academic)[[:space:]]+(year|term)'",
       [accountId, yearIds]).catch(() => ({ rows: [] as { policy_id: string; text: string }[] }))).rows;
-    for (const p of policies) if (schoolYear(p) && pages.some((r) => p.documentIds.includes(r.policy_id) && forSchoolYear(r.text))) { p.shortTerm = true; p.startedText = dayText(dayOf(p.startedOn)!); }
+    for (const p of policies) if (schoolYear(p) && pages.some((r) => p.documentIds.includes(r.policy_id) && forSchoolYear(r.text))) { p.shortTerm = true; p.schoolYear = true; p.startedText = dayText(dayOf(p.startedOn)!); }
   }
   // Or a cover of the policy has its checked maturity date on that last day: Life stages says it matures then, so Home does.
   const maturing = (table?.covers ?? []).map((c) => ({ documentId: c.source.documentId, maturityDate: c.maturityDate ?? null }));

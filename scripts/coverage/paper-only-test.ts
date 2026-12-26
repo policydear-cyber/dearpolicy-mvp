@@ -104,6 +104,7 @@ async function main() {
         for (const type of ["MediShield Life", "Health Insurance"]) { const h = await household(); await h.doc("renewal_statement", { type, name: "MediShield Life", number: "MS-77120", text }); await h.doc("claim_decision", { type, name: "MediShield Life", number: "MS-77120", text: "We have paid your hospital bill." }); assert.deepEqual(await h.only(), ["Hospitalisation/not_covered: a renewal notice MediShield Life"], type); assert.deepEqual(await h.only(h.omar), []); }
         const c = await household(); await c.doc("claim_decision", { type: "MediShield Life", name: "MediShield Life", text: "We have paid your hospital bill." }); assert.deepEqual(await c.only(), []);
         const i = await household(); await i.doc("renewal_statement", { type: "Health Insurance", name: "Harbour Shield with MediShield Life", text: "Renewal notice" }); assert.deepEqual(await i.only(), []);
+        const s = await household(); await s.doc("renewal_statement", { type: "MediShield Life", name: "Harbour Shield Premier", text: "Renewal notice" }); assert.deepEqual(await s.only(), []);
       });
       await test("a later letter that cancelled the policy", async () => {
         const h = await household(); await h.doc("premium_receipt"); await h.doc("insurer_letter", { text: `Harbour Health\nPolicy Number: HH-SP-77001\nDate: ${day(-2)}\nDear Nadia Haddad,\nYour policy has been cancelled from ${day(-3)}.` });

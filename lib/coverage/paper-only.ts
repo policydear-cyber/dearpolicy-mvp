@@ -90,7 +90,8 @@ export async function paperOnlyKinds(accountId: string, person: { id: string; na
   const mayHaveEnded = (r: Paper) => letters.some((l) => (short(l.policy_number) || short(r.policy_number)) && maybeSameInsurer(l.insurer, r.insurer) && ENDED.test(l.text.replace(/\s+/g, " ")));
   const out = new Map<string, PaperOnly>();
   for (const r of rows) {
-    const scheme = SCHEME.test(r.product_name ?? "") || SCHEME.test(r.policy_type ?? "");
+    // Its own name decides: an Integrated Shield Plan read with the type "MediShield Life" has a schedule (Critic).
+    const scheme = SCHEME.test(r.product_name?.trim() || r.policy_type || "");
     const category = scheme ? "Hospitalisation" : plainKind(r.policy_type), number = normalizedIdentifier(r.policy_number), end = dayOf(r.ends);
     if (!category || !kinds.includes(category) || r.others || ended.has(r.id) || (number && over.has(number)) || (end != null && end < today) || !r.text || NOT_HELD.test(r.text) || ENDED.test(r.text.replace(/\s+/g, " ")) || allPast(r.text, today) || longPast(r.text, today) || mayHaveEnded(r)) continue;
     if (printsAnotherInsured([{ text: r.text }], person.name) || listsOthers(r.text, person.name)) continue;
