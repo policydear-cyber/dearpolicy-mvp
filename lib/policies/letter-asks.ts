@@ -127,6 +127,8 @@ const NOT_A_MOVE = /\b(?:example|sample|specimen|riders?|higher|upgrade|add|offe
  * if you apply by 28 February 2027." (TE2 round 207 #4). Where the letter ends "your cover", its end already says the day. */
 const NO_HEALTH = String.raw`(?:without|with\s+no)\s+(?:any\s+|new\s+|further\s+|answering\s+(?:any\s+)?)?(?:health|medical)\s+(?:questions?|checks?|check-?ups?|examinations?|exams?|tests?|underwriting)`;
 const OWN_PLAN_BY = new RegExp(String.raw`^you\s+(?:can|may)\s+(?:buy|get|take\s+(?:up|out)|take|apply\s+for|(?:move|change|switch|convert)\s+(?:(?:your|the|this)\s+(?:[\p{L}-]+\s+){1,3})?(?:in)?to)\s+(?:your\s+own|an?\s+(?:new\s+)?(?:personal|individual)|a\s+new)\s+(?:[\p{L}-]+\s+){0,3}?(?:plan|policy|cover(?:age)?)(?:\s+of\s+your\s+own)?,?\s+(?:${NO_HEALTH},?\s+(?:if\s+you\s+apply\s+)?(?:by|before|on\s+or\s+before|(?:no|not)\s+later\s+than)\s+(?:the\s+)?${PRINTED_DATE}|(?:if\s+you\s+apply\s+)?(?:by|before|on\s+or\s+before|(?:no|not)\s+later\s+than)\s+(?:the\s+)?${PRINTED_DATE},?\s+${NO_HEALTH})\.?$`, "iu");
+/** Why a letter would say so: someone died or left, or a cover ends or runs only until a day. An advertisement says none of it. */
+const COVER_CHANGED = /\b(?:died|passed\s+away|death|divorced?|resign\w*|retire[ds]?|retirement)\b|\b(?:left|leaving)\s+(?:your|the)\s+(?:job|company|employer)\b|\blast\s+day\s+(?:of|at)\s+(?:work|employment|service|cover)\b|\b(?:covered|insured)\b[^.]*\buntil\b|\bno\s+longer\s+(?:be\s+)?(?:covered|insured|eligible)\b|\b(?:cover(?:age)?|insurance|policy|plan|scheme)\b[^.]{0,60}\b(?:ends?|ended|ending|stops?|stopped|ceases?|ceased|terminated|cancell?ed|not\s+be\s+renewed)\b/iu;
 const MY_COVER_ENDS = /\byour\s+(?:[\p{L}-]+\s+){0,3}?cover(?:age)?\b[^.]{0,80}\b(?:ends?|ended|stops?|stopped|ceases?|ceased|terminated|cancell?ed)\b|\byou\s+(?:are|were|will)\s+(?:no\s+longer|not)\s+(?:be\s+)?(?:covered|insured)\b/iu;
 
 /** What the insurer must be told by a day, when it is so: "Please tell us by 5 January 2027 if you have had an accident since 15
@@ -275,7 +277,7 @@ export function letterAsksOf(pages: { page: number; text: string }[], today: num
     }
     const move = NOT_A_MOVE.test(said) || said.length > 220 ? null : MOVE_BY.exec(said);
     if (move) { const day = dayOf(move[1]); if (day != null && day >= today) out.set(said.toLowerCase(), { sentence: said, day, byText: move[1], notice: true }); continue; }
-    const own = NOT_A_MOVE.test(said) || said.length > 220 || all.some((s) => MY_COVER_ENDS.test(s)) ? null : OWN_PLAN_BY.exec(said);
+    const own = NOT_A_MOVE.test(said) || said.length > 220 || all.some((s) => MY_COVER_ENDS.test(s)) || !all.some((s) => s !== said && COVER_CHANGED.test(s)) ? null : OWN_PLAN_BY.exec(said);
     if (own) { const byText = own[1] ?? own[2], day = dayOf(byText); if (day != null && day >= today) out.set(said.toLowerCase(), { sentence: said, day, byText, notice: true }); continue; }
     const tell = NOT_TOLD.test(said) || said.length > 220 ? null : TELL_US.map((re) => re.exec(said)).find(Boolean);
     if (tell) { const day = dayOf(tell[1]); if (day != null && day >= today) out.set(said.toLowerCase(), { sentence: said, day, byText: tell[1], notice: true }); continue; }

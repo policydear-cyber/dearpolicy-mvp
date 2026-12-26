@@ -26,7 +26,8 @@ async function main() {
   });
   await test("and nothing less does", () => {
     for (const lines of [[TO_HER, OVER], [SORRY, APPROVED, TO_HER], [APPROVED, "We paid S$2,500.00 to Greta Lund for the hospital stay on 20 November 2026.", OVER], [APPROVED, "We paid S$2,500.00 to Greta Lund as part payment on 20 November 2026.", OVER], [APPROVED, "We paid S$250,000.00 to Greta Lund still covered on 20 November 2026.", OVER],
-      [APPROVED, TO_HER, OVER, "Cover for Nils Lund is not affected."], ["We have approved the death claim under this policy only.", TO_HER, OVER], ["We have approved the death claim under your other policy.", TO_HER, OVER], ["We are sorry for the loss of your husband, Petter Lund, who is still insured.", PAID, OVER]])
+      [APPROVED, TO_HER, OVER, "Cover for Nils Lund is not affected."], ["We have approved the death claim under this policy only.", TO_HER, OVER], ["We have approved the death claim under your other policy.", TO_HER, OVER], ["We are sorry for the loss of your husband, Petter Lund, who is still insured.", PAID, OVER],
+      ["We are sorry to hear that one of the two insured persons has died.", PAID, OVER], ["We are sorry to hear that this policy stays in force and Petter Lund has died.", PAID, OVER]])
       assert.equal(early(...lines), null, lines.join(" / "));
   });
 
@@ -55,6 +56,8 @@ async function main() {
     const asks = (...s: string[]) => letterAsksOf([{ page: 1, text: ["Dear Greta Lund", ...s].join("\n") }], today).map((a) => [a.sentence, a.byText]);
     for (const s of [OWN, "You may take out a personal plan with no medical checks by 28 February 2027.", "You can apply for your own hospital plan by 28 February 2027 without any health questions."]) assert.deepEqual(asks(WIFE, s), [[s, "28 February 2027"]], s);
     for (const s of ["You can buy your own plan if you apply by 28 February 2027.", "You can buy your own plan without health questions if you apply by 1 December 2026.", "You can add a rider without health questions if you apply by 28 February 2027.", "You can buy your own travel plan by 28 February 2027 and get a voucher without health questions."]) assert.deepEqual(asks(s), [], s);
+    for (const l of ["Nils Lund's cover ends on 31 January 2027.", "We were sorry to learn that Petter Lund has died."]) assert.deepEqual(asks(l, OWN), [[OWN, "28 February 2027"]], l);
+    for (const l of ["Save 10% this month.", "Thank you for being our customer."]) for (const s of [OWN, "You can buy a new personal accident plan without health questions by 28 February 2027.", "You can get your own pet plan with no health checks by 28 February 2027."]) assert.deepEqual(asks(l, s), [], `an advertisement: ${s}`);
     assert.deepEqual(asks("Your cover under this plan ended on 30 November 2026.", OWN), [], "its end already says the day");
   });
   await test("Home calls nothing of theirs Covered, and prints no date as cover to come", () => {
