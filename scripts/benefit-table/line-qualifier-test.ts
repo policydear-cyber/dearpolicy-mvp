@@ -5,11 +5,11 @@ import assert from "node:assert/strict";
 import { assembleTable, coverKeyOf, sectionKeyOf } from "@/lib/benefit-table/assemble";
 import { checkReading, type SourceDoc } from "@/lib/benefit-table/check";
 import { rowDetail, shortFigure, splitRowDetail } from "@/lib/benefit-table/headline";
-import { lineQualifier } from "@/lib/benefit-table/line-qualifier";
+import { lineQualifier, sumQualifier } from "@/lib/benefit-table/line-qualifier";
 
 let passed = 0; const failures: string[] = [];
 function test(name: string, fn: () => void) { try { fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); } }
-const beside = (line: string, amount: number, said: string[] = []) => lineQualifier(line, line.split(/[:\t]/)[0], amount, said);
+const beside = (line: string, amount: number, said: string[] = [], next?: string) => lineQualifier(line, line.split(/[:\t]/)[0], amount, said, next);
 
 test("a limit, a condition or a second amount beside the amount is given as printed", () => {
   for (const [line, amount] of [["Monthly benefit: S$4,000 or 75% of salary, whichever is lower", 4000], ["Medical expenses overseas: S$500,000 (S$150,000 if aged 70 or over)", 500000],
@@ -28,6 +28,46 @@ test("another column's words are another plan's: only the cell that prints the a
   assert.equal(beside("Dental\tS$500\tS$800 if referred", 500), null);
   assert.equal(beside("Dental\tS$500\tS$800 if referred", 800), "S$800 if referred");
   assert.equal(beside("Dental\tS$500 if referred\tS$500", 500), null, "two plans pay the same: whose words they are can't be told");
+});
+
+test("another person's, benefit's or plan's figure on the line is never shown under this one", () => {
+  for (const [line, amount] of [["Death: Nora Aziz S$500,000, Omar Aziz S$300,000", 500000], ["Death: S$100,000. Critical illness S$50,000 after 90 days.", 100000], ["Death: S$100,000 Annual premium S$900 if paid yearly", 100000],
+    ["Death: Adult S$500,000 Child S$250,000", 500000], ["Death: Plan A S$500,000; Plan B S$1,000,000", 500000], ["Dental: S$500 S$800 (max 2 visits a year)", 500], ["Dental: S$500 (Plan B: S$800)", 500], ["Death: S$100,000 (previously S$80,000)", 100000],
+    ["Death: S$100,000 Critical illness after 90 days", 100000], ["Death: S$200,000 until age 65 S$1,234.00", 200000], ["Death: S$100,000. See section 4 if you need help", 100000]] as const) assert.equal(beside(line, amount), null, line);
+  assert.equal(beside("Dental: S$500 (panel), S$300 (non-panel)", 500), "S$500 (panel), S$300 (non-panel)");
+  assert.equal(beside("Hospital cash: S$500 per day. Not payable for maternity", 500), "S$500 per day. Not payable for maternity");
+});
+test("a line that wraps is given whole or not at all", () => {
+  const cut = "Monthly benefit: S$4,000 or 75% of salary,";
+  assert.equal(beside(cut, 4000, [], "whichever is lower"), "S$4,000 or 75% of salary, whichever is lower");
+  assert.equal(beside(cut, 4000), null); assert.equal(beside(cut, 4000, [], "Death benefit: S$50,000"), null); assert.equal(beside(cut, 4000, [], "whichever is"), null);
+  assert.equal(beside("Trip delay: S$100 (max", 100, [], "S$1,000)"), null);
+  assert.equal(beside("Root canal: S$400 after 6 months", 400, [], "if referred by your dentist"), "S$400 after 6 months if referred by your dentist");
+  assert.equal(beside("Root canal: S$400 after 6 months", 400, [], "Crowns: S$300"), "S$400 after 6 months");
+});
+test("a limit is already said only as whole words", () => {
+  assert.equal(beside("Clinic: S$500 a year, 5% co-insurance", 500, ["25% co-insurance applies"]), "S$500 a year, 5% co-insurance");
+  assert.equal(beside("Clinic: S$500, 2 visits a year", 500, ["12 visits a year for acupuncture"]), "S$500, 2 visits a year");
+  assert.equal(beside("Clinic: S$500 a year, 5% co-insurance", 500, ["5% co-insurance."]), null);
+});
+test("a conditions column beside the row's only figure is the row's", () => {
+  assert.equal(beside("Dental\tS$500\tMaximum 2 visits a year", 500), "S$500, Maximum 2 visits a year");
+  assert.equal(beside("Dental\tS$500\tIf referred by a GP", 500), "S$500, If referred by a GP");
+  assert.equal(beside("Dental\tS$500\t20%", 500), null); assert.equal(beside("Dental\tS$500\tIncluded", 500), null);
+});
+test("As charged and a share of the bill keep their words too", () => {
+  assert.equal(lineQualifier("Room and board: As charged, up to 120 days", "Room and board", "as_charged", []), "As charged, up to 120 days");
+  assert.equal(lineQualifier("Room and board: As charged", "Room and board", "as_charged", []), null);
+  assert.equal(lineQualifier("Medicine: 80% of the bill, up to S$500 a year", "Medicine", { percent: 80 }, []), "80% of the bill, up to S$500 a year");
+  assert.equal(lineQualifier("Surgery: 90% of the bill", "Surgery", { percent: 90 }, []), null);
+  assert.equal(lineQualifier("Surgery: Adult 90% Child 50%", "Surgery", { percent: 90 }, []), null);
+});
+test("a cover's own sum: words that carry on from it, never the next column, and not twice", () => {
+  const source = (excerpt: string) => ({ documentId: "d", page: 1, excerpt });
+  const sum = (excerpt: string, sumInsured: number, rows: string[] = []) => sumQualifier({ sumInsured, cover: "Death", source: source(excerpt) }, rows.map((x) => ({ source: source(x) })));
+  const line = "Death benefit: S$200,000 (S$100,000 in the first year)";
+  assert.equal(sum(line, 200000), "S$200,000 (S$100,000 in the first year)"); assert.equal(sum(line, 200000, [line]), null);
+  for (const l of ["Death Benefit S$200,000 Age 65 S$1,234.00", "Death Benefit S$200,000 until age 65 S$1,234.00", "Death benefit: S$200,000", "Death benefit: S$200,000 from 1 January 2026 to 31 December 2050"]) assert.equal(sum(l, 200000), null, l);
 });
 
 function row(line: string, benefit: string, value: number, more: Record<string, unknown> = {}) {
