@@ -157,6 +157,7 @@ test("Share feedback opened from More on a phone: closing it puts the keyboard b
   await household(page);
   await page.route("**/api/feedback", (route) => route.fulfill({ json: { open: true } }));
   await page.goto("/family");
+  await page.waitForLoadState("networkidle"); // More opens nothing until the page listens
   await page.locator(".nav-more-toggle").click();
   await page.getByRole("menuitem", { name: "Share feedback" }).click();
   await expect(page.locator("#feedback-text")).toBeFocused();

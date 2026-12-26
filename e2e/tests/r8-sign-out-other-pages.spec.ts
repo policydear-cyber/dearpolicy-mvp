@@ -163,6 +163,7 @@ test("The household-deleted page: someone with another household goes on to it, 
   await expect(told.getByRole("button", { name: "Start a new household" })).toHaveCount(0);
   await told.getByRole("link", { name: "Open “The Rivera home”" }).click();
   await page.waitForURL((u) => u.pathname === "/");
-  await page.goto("/household/deleted");
-  await page.waitForURL((u) => u.pathname === "/");
+  // The dev server runs the page's effect twice, so the first of two moves Home can be cut short by the second.
+  await page.goto("/household/deleted", { waitUntil: "commit" });
+  await expect(page).toHaveURL((u) => u.pathname === "/");
 });
