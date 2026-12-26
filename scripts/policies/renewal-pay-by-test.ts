@@ -59,6 +59,7 @@ async function main() {
     assert.match(line({ ...p, state: "renewal_due", daysLeft: -30, renewalPayBy: { payByText: "12 Jan 2027", passed: true } }), /as printed\. The renewal notice asked for payment by 12 Jan 2027\. If you renewed it, upload the receipt or new schedule\.$/, "never the notice again (TE2 round 195)");
     assert.match(line({ ...p, state: "renewal_due", daysLeft: -30, renewalPayBy: undefined }), /upload the receipt, renewal notice or new schedule\.$/, "none on file");
     assert.equal(line({ ...p, state: "renewal_due", daysLeft: -30, renewalPayBy: undefined, renewalNoticeOnFile: true }), "Cover was until 14 Jan 2027, as printed. If you renewed it, upload the receipt or new schedule.", "two notices, two days");
+    assert.equal(line({ ...p, state: "renewal_due", daysLeft: -30, renewalPayBy: undefined, renewalNoticeOnFile: true, renewalPaymentOnFile: true }), "Cover was until 14 Jan 2027, as printed. If you renewed it, upload the new schedule.", "its receipt is on file");
   });
   await test("before a day is not by it (TE2 on #1464)", () => {
     const before = (text: string) => renewalAsk([{ page: 1, text }])?.before;
@@ -166,10 +167,15 @@ async function main() {
         // Both days gone: neither is said, and the notice is not asked for again. While cover still runs, nothing is set.
         const both = async (p: PolicyDate, on: string) => (await withRenewalPayBy(account, [p], dayOf(on)!))[0];
         const gone = await both({ ...runs, documentIds: [reminded], state: "renewal_due" }, "2027-02-20");
-        assert.equal(gone.renewalPayBy, undefined); assert.equal(gone.renewalNoticeOnFile, true);
+        assert.equal(gone.renewalPayBy, undefined); assert.equal(gone.renewalNoticeOnFile, true); assert.equal(gone.renewalPaymentOnFile, undefined);
         assert.equal((await both({ ...runs, documentIds: [reminded] }, "2027-01-02")).renewalNoticeOnFile, undefined);
         await query("INSERT INTO premium_records(account_id,policy_id,source_document_id,amount,currency,frequency,policy_number,payment_date) VALUES($1,$2,$2,348,'SGD','Annual','TM-770011','2026-12-20')", [account, paidOne]);
         assert.equal(await got({ ...runs, documentIds: [paidOne] }), undefined, "paid since");
+        // A payment since then: the receipt is on file, and only the new schedule is asked for.
+        const since = await add("TM-660022", "other", "Receipt");
+        await query("INSERT INTO premium_records(account_id,policy_id,source_document_id,amount,currency,frequency,policy_number,payment_date) VALUES($1,$2,$2,348,'SGD','Annual','TM-660022','2027-01-25')", [account, since]);
+        const paidSince = await both({ ...runs, documentIds: [reminded], state: "renewal_due" }, "2027-02-20");
+        assert.deepEqual([paidSince.renewalPayBy, paidSince.renewalNoticeOnFile, paidSince.renewalPaymentOnFile], [undefined, true, true]);
       });
     } finally { await query("DELETE FROM accounts WHERE id=$1", [account]); }
   }

@@ -21,10 +21,14 @@ async function main() {
     for (const s of ["Pia Lund has been added to your policy with effect from 12/12/2026.", "We have added Pia Lund to your policy from 12 December 2026.", "We are pleased to confirm that Pia Lund is covered under your Harbour Family policy from 12 Dec 2026.",
       "Pia is now insured on your plan from 12/12/2026.", "Your baby Pia Lund is covered from 12 December 2026.", "We have added your new baby Pia Lund to your policy from 12/12/2026.", "Pia Lund is now covered under policy".replace("under policy", "under your policy HF-330018 from 12/12/2026."), "Pia Lund is now covered\nunder your policy from 12 December 2026."]) assert.equal(read(s), s.replace("\n", " "), s);
   });
+  await test("a letter answering their request still says it", () => {
+    for (const before of ["You asked us to add your baby.", "We refer to your request dated 14 December 2026.", "Thank you for your application.", "We have approved your request."]) assert.equal(read(`${before}\n${SAID}`), SAID, before);
+  });
   await test("never a condition, a refusal, another person, or a sentence the next one limits", () => {
     for (const s of ["Pia Lund will be covered under your policy from 12/12/2026 once we receive the premium.", "If you agree, Pia Lund is covered under your policy from 12/12/2026.", "Pia Lund is not covered under your policy from 12/12/2026.", "Pia Lund is covered only for accidents under your policy from 12/12/2026.",
       "Tor Lund is now covered under your policy from 12 December 2026.", "Your baby is now covered under your policy from 12 December 2026.", "Your baby Tor Lund is covered from 12 December 2026.", "Your daughter Pia Lund has been enrolled from 12 January 2027.", "Pia Lund has been added from 12 January 2027.", "Pia Lund is now covered under your policy.", `${SAID}\nThis is subject to a medical check.`, `${SAID} However, the cover does not apply unless you return the form.`,
-      `${SAID}\nPia Lund is now covered under your policy from 1 January 2027.`]) assert.equal(read(s), null, s);
+      `${SAID}\nPia Lund is now covered under your policy from 1 January 2027.`,
+      `You asked us to confirm:\n${SAID}`, `You asked whether the cover has started.\n${SAID}`, `${SAID}\nWe cannot agree to this.`, `${SAID}\nWe are unable to accept your request.`]) assert.equal(read(s), null, s);
   });
   await test("never when the same letter ends it (Critic)", () => {
     for (const s of ["Pia Lund was covered under your policy from 12/12/2020.", `${SAID}\nHer cover ended on 20 December 2026.`, `${SAID}\nWe cancelled this policy on 20/12/2026.`, `${SAID}\nYour policy HF-330018 has lapsed.`, `${SAID}\nCover for Pia Lund ended on 20 December 2026.`]) assert.equal(read(s), null, s);

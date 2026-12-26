@@ -23,6 +23,10 @@ const SHAPES = [
   new RegExp(String.raw`^we\s+have\s+(?:now\s+)?(?:added|included|enrolled)\s+${WHO}\s+${ON}${FROM}\.?$`, "iu"),
 ];
 const NOT_SAID = /\b(?:if|unless|once|provided|not|only|except|example|subject\s+to)\b/i;
+/** A sentence just before or after that makes this one a question, a request, or something turned down: "You asked us to confirm:",
+ * "We cannot agree to this." */
+const ASKED = /\b(?:asked|requested|enquired|inquired|wrote|told\s+us|said|request|question|query|enquiry)\b.*(?::$|\bwhether\b)/i;
+const TURNED_DOWN = /\b(?:cannot|can't|unable|not|declin\w*|reject\w*|refus\w*)\b.*\b(?:this|it|that|request|application|agree|accept)\b/i;
 /** The next sentence limits this one ("This is subject to a medical check."): never quoted without it. */
 const LIMITS_IT = /^(?:this|it|that|such|the|their|his|her|cover|however|but)\b/i;
 const lines = (pages: readonly { text: string }[]) => pages.flatMap((p) => p.text.replace(/\n(?=[ \t]*[a-z(])/g, " ").split(/\n|(?<=[.!?])\s+/)).map((s) => s.replace(/\s+/g, " ").trim());
@@ -36,7 +40,7 @@ export function addedSentence(pages: readonly { text: string }[], names: readonl
   const found = new Set(said.flatMap((s, i) => {
     const m = s.length <= 220 && !NOT_SAID.test(s) ? SHAPES.map((re) => re.exec(s)).find(Boolean) : null;
     const next = said[i + 1] ?? "";
-    return m && theirs.has(key(m[1])) && !(LIMITS_IT.test(next) && NOT_SAID.test(next)) ? [s] : [];
+    return m && theirs.has(key(m[1])) && !(LIMITS_IT.test(next) && NOT_SAID.test(next)) && !TURNED_DOWN.test(next) && !ASKED.test(said[i - 1] ?? "") ? [s] : [];
   }));
   return found.size === 1 ? [...found][0] : null;
 }
