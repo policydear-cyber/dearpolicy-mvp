@@ -80,7 +80,8 @@ function Body({ data }: { data: Payload }) {
   // not asked to upload as if nothing was (new-household score round 3, 15 Dec).
   const maturing = data.maturing ?? [];
   // Which of those have pages missing: the date may be on one of them (TE2 round 154 #3).
-  const missingPages = (data.noDatesPart ?? []).map((x) => ` ${onlyPagesOnFile(x, noDates.length > 1 ? x.name : undefined).replace(/^o/, "O")}.`).join("");
+  const missingPages = (data.noDatesPart ?? []).map((x) => ` ${onlyPagesOnFile(x, noDates.length > 1 ? x.name : undefined).replace(/^o/, "O")}.`).join("")
+    + (data.noDatesPay ?? []).map((x) => ` The renewal notice for ${x.name} asks for payment ${x.payBefore ? "before" : "by"} ${x.payByText}.`).join("");
   const nothingOnFile = !policies.length && !noDates.length && !renewalDue.length && !notRenewed.length && !(data.ended ?? []).length && !(data.tripsOver ?? []).length && !maturing.length;
   const role = useHouseholdRole();
   // A document of this person's is on file and could not be read: said as Home says it, never "No policies on file" (TE2 round 172 #2).
