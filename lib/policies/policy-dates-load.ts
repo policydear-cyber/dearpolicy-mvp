@@ -167,7 +167,7 @@ async function readPolicyDates(accountId: string, memberId: string | null, opts:
       if (!end || end.day < started || !maturityDayCame(end.on, today)) continue;
       // A letter that names one insured person of several may end that person's part only (Critic on #1599).
       if (end.insured && !namesEveryone(end.insured, (await query<{ name: string }>(
-        `SELECT DISTINCT f.display_name::text AS name FROM policy_members pm JOIN family_members f ON f.id=pm.family_member_id AND f.account_id=pm.account_id
+        `SELECT DISTINCT f.display_name::text AS name FROM policy_members pm JOIN family_members f ON f.id=pm.family_member_id AND f.account_id=pm.account_id AND ${activePredicate("f")}
           WHERE pm.account_id=$1 AND pm.policy_id::text=ANY($2::text[]) AND pm.policy_id::text<>$3`, [accountId, p.documentIds, id])).rows.map((x) => x.name))) continue;
       const after = (iso: string | null | undefined) => { const d = iso ? printedDay(iso.slice(0, 10)) : null; return d != null && d > end.day; };
       const same = (n: string | null | undefined) => normalizedIdentifier(n ?? null) === number;
