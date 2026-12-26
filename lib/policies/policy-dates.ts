@@ -104,6 +104,7 @@ export type PolicyDate = {
   nextTerm?: { from: string; fromText: string; until: string; untilText: string; documentId: string;
     /** The day that notice asks to be paid by, on Home only (renewal-pay-by.ts). */ payByText?: string; /** It asks for payment before that day. */ payBefore?: true };
   /** The day a renewal notice that prints no next period asks to be paid by, on Home only (renewal-pay-by.ts). */
+  /** Also set on a policy printing no end date. */
   renewalPayBy?: { payByText: string; payBefore?: true };
   /** Set when one of its documents prints more than one of the person's policies: "I didn't renew it" is not offered. */
   severalPolicies?: boolean;
