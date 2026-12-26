@@ -340,7 +340,8 @@ function personPrintedAs(fullText: string, name: string) {
 /** Does the document name this person: personPrinted, or a surname field over a given name field. For who a paper is about,
  * never for proving a figure. */
 export const personNamed = (fullText: string, name: string) => personPrinted(fullText, name) || (!looksLikeInjectedInstruction(name) && stackedNamePrinted(fullText, name));
-const GROUP_LABEL = /group\s+(?:policy|scheme|contract|master)\s*(?:no\.?|number|#)?\s*[:#-]?\s*$/i;
+/** A master policy is the employer's or association's ("The master policy GHS-1 prevails", "Master Policy No. GHS-1"). */
+const GROUP_LABEL = /(?:group\s+(?:policy|scheme|contract|master(?:\s+(?:policy|contract))?)|\bmaster\s+(?:group\s+)?(?:policy|contract))\s*(?:no\.?|number|#)?\s*[:#-]?\s*$/i;
 /** Is this number only ever printed as a GROUP policy number? */
 export function onlyPrintedAsGroupNumber(pages: Page[], number: string) {
   const wanted = number.toUpperCase().replace(/[^A-Z0-9]/g, "");

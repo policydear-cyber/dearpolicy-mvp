@@ -471,6 +471,8 @@ jobs:
         run: npm run documents:docx-table-cells-test
       - name: Word pictures suite (a scanned page pasted into a Word file is read)
         run: npm run documents:docx-pictures-test
+      - name: The first reading is shown whole pages, not only their top half
+        run: npm run documents:first-reading-size-test
       - name: A premium or a name printed another common way is kept
         run: npm run documents:premium-printed-ways-test
       - name: Word files leave out deleted, moved-away, hidden and struck-through words (a cancelled amount is never read)
@@ -744,6 +746,10 @@ jobs:
         run: npm run coverage:benefit-sum-line-test
       - name: An amount worked out from a printed share is not reported to the household as an amount that could not be checked
         run: npm run documents:worked-out-share-test
+      - name: A benefit written in a sentence beside a table that was read is kept
+        run: npm run policies:beside-table-test
+      - name: Whole pages are read for benefits and conditions
+        run: npm run policies:catalog-whole-read-test
       - name: Coverage page notice for parts not in the summary (says what may be missing from answers and what to do, for one part and many)
         run: npm run benefit-table:unplaced-note-test
       - name: Coverage lists every person and tells a member who can upload
@@ -1127,6 +1133,9 @@ jobs:
 
       - name: Ask shows a sum under 1,000, or with no comma, where the page gives its currency once
         run: npm run simple:printed-small-sums-test
+
+      - name: Two weeks ago and last Tuesday are counted by the server, with the last day to claim
+        run: npm run simple:days-said-test
 
       - name: Only a stay in hospital, and the card's own person's, is worked out on a daily hospital benefit
         run: npm run simple:stay-is-hospital-test

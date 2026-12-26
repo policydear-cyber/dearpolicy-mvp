@@ -5,7 +5,7 @@
  * elsewhere. Returns the printed words ("per disability"), or null. Pure; any insurer. */
 import { anyMoneyFigures } from "@/lib/format/currency";
 
-const UNIT = String.raw`(?:per|each|any\s+one|for\s+each)\s+(?:disability|accident|injury|illness|sickness|disease|claim|event|occurrence|incident|admission|hospitali[sz]ation|confinement|visit|consultation|trip|journey|fracture|surgery|operation|lifetime|condition)s?\b`;
+const UNIT = String.raw`(?:(?:per|each|any\s+one|for\s+each)\s+(?:disability|accident|injury|illness|sickness|disease|claim|event|occurrence|incident|admission|hospitali[sz]ation|confinement|visit|consultation|trip|journey|fracture|surgery|operation|lifetime|condition)s?\b|an?\s+(?:visit|consultation|session|admission|trip|claim|event|accident|stay)\b(?=\s*(?:$|[\n\t|.,;()]))|(?:per|each)\s+stay\b)`;
 // Not when the unit runs on ("per event of terrorism", "per accident or illness"): the words after it are part of it.
 const AFTER = new RegExp(String.raw`^\s*(?:\(\s*)?(${UNIT})(?!\s+(?:of|or|and)\b)`, "i");
 
@@ -39,6 +39,17 @@ export function printedPerUnit(text: string | null | undefined, amount: number |
   if (m) return /^\s*[\t|]/.test(rest) && moneyLeft(rest.replace(/^\s*[\t|]\s*/, "")) ? null : m[1].replace(/\s+/g, " ");
   const p = SET.exec(rest) ?? PHRASE.exec(rest);
   return p && !moneyLeft(rest) && unitEnds(rest.slice(p[0].length), next) && (SET.test(rest) || !NOT_A_UNIT.test(p[1].replace(/^for\s+/i, ""))) ? p[1].replace(/\s+/g, " ") : null;
+}
+/** A limit for one day ("up to S$900 a day"): the reader keeps no such period on a limit, and without it the figure
+ * reads as the most in all (TE2 round 187). Never a rate that changes ("for the first 10 days", "then S$50"), nor a day that is part of
+ * something else ("per day of delay", "per day surgery"); a number of days after it is a limit of its own, kept with the row. */
+export function printedPerDay(text: string | null | undefined, amount: number | null | undefined): string | null {
+  if (!text || amount == null) return null;
+  const hits = anyMoneyFigures(text).filter((f) => f.value === amount);
+  if (hits.length !== 1) return null;
+  const rest = text.slice(hits[0].index + hits[0].length), m = /^\s*(?:\(\s*)?((?:a|per|each|every|for\s+each)\s+day)\b/i.exec(rest);
+  // Closed: the day ends the cell, or only a number of days follows. "per day surgery", "every day except weekends" are not this.
+  return m && !moneyLeft(rest) && /^\s*\)?\s*(?:$|[.\n\t|](?!\d)|[,;(]?\s*(?:for\s+)?(?:up\s+to|max(?:imum)?\.?(?:\s+of)?)\s+\d{1,4}\s+days\b)/i.test(rest.slice(m[0].length)) ? m[1].replace(/\s+/g, " ").toLowerCase() : null;
 }
 /** The rest of the cell prints another amount ("each article, S$5,000 in all"): the unit alone would hide the total. */
 const moneyLeft = (rest: string) => anyMoneyFigures(rest.split(/[\n\t|]/)[0]).length > 0;

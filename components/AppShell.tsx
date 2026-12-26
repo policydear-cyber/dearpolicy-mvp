@@ -176,8 +176,9 @@ export default function AppShell({ children, signedIn = true }: { children: Reac
     ?? (pathname === "/" && items.length ? items[0] : null);
   // Pages reached through another menu item still name themselves in the browser tab.
   const ownTitles: Record<string, string> = { "/login": "Sign in", "/signup": "Create your account", "/reset-password": "Reset password", "/privacy": "Privacy", "/terms": "Terms of use", "/confirm": "Confirm",
+    "/invite": "Join a household", "/update-password": "Set a new password", "/household/deleted": "Household deleted", "/life-stages": "Life stages",
     "/ledger": "Coverage", "/schedule": "Benefits", "/coverage": "Coverage", "/family": "People", "/usage": "Plan usage", "/claims": "Past events" };
-  const pageName = ownTitles[pathname] ?? titled?.label;
+  const pageName = ownTitles[pathname] ?? (pathname.startsWith("/claims/") ? ownTitles["/claims"] : titled?.short ?? titled?.label);
   const pageTitle = pageName ? `${pageName} · DearPolicy` : "DearPolicy";
   useEffect(() => { setMoreOpen(false); }, [pathname]);
   useEffect(() => {
