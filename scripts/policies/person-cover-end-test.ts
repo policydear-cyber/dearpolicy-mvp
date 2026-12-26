@@ -146,6 +146,27 @@ async function main() {
     // The last day of work is the last day with cover, not the first without.
     assert.deepEqual(of("Your last day of work is 25/12/2026. Your cover ends on that day."), [["self", "2026-12-25", false]]);
     for (const body of ["Your cover and your family's cover ended on 31/08/2026.", "Your cover ended on 31/08/2026.\nYour family's cover ended on the same day.", "Your cover ended on 31/08/2026. Cover for your family also ended."]) assert.deepEqual(of(body), [...END, ["spouse", "2026-08-31", true]], body);
+    // One relative goes with them; one the family does not have, or could be either of two, ends nothing for anyone else (TE2 round 198).
+    for (const body of ["Your cover and your husband's cover under this plan ended on 31/08/2026.", "Your cover and your spouse’s cover ended on 31/08/2026.", "Your cover and Arjun Raman's cover ended on 31/08/2026.", "Cover for you and your husband ended on 31/08/2026.", "Your cover and that of your husband, Arjun Raman ended on 31/08/2026.",
+      "You left Alder Trading Pte Ltd on 31/08/2026.\nYour cover and your husband's cover ended on that day."]) assert.deepEqual(of(body), [...END, ["spouse", "2026-08-31", true]], body);
+    for (const body of ["Your cover and your son's cover ended on 31/08/2026.", "Your cover and your children's cover ended on 31/08/2026."]) assert.deepEqual(of(body), END, body);
+    for (const body of ["Your husband's cover ended on 31/08/2026.", "Your husband's dental cover ended on 31/08/2026.", "Your cover and your husband's dental cover ended on 31/08/2026.", "Your cover and Tove Lund's cover ended on 31/08/2026.", "Your cover and your ex-husband's cover ended on 31/08/2026.", "Your cover and your husband's cover did not end on 31/08/2026."]) assert.deepEqual(of(body), [], body);
+    assert.deepEqual(of("Your cover and your husband's cover ended on 31/08/2026.\nYour husband's cover continues."), []);
+    const kids = (body: string, who: CoverEndPerson[]) => printedPersonCoverEnds([{ page: 1, text: `Policy Number: EH-88011\nDear Priya Raman,\n${body}` }], [me, spouse, ...who], TODAY, { number: "EH-88011" }).map((e) => e.memberId);
+    const son = { id: "son", names: ["Dev Raman"], relationship: "son" }, girl = { id: "girl", names: ["Ila Raman"], relationship: "daughter" };
+    assert.deepEqual(kids("Your cover and your children's cover ended on 31/08/2026.", [son, girl]), ["self", "son", "girl"]);
+    assert.deepEqual(kids("Your cover and your son's cover ended on 31/08/2026.", [son, girl]), ["self", "son"]);
+    assert.deepEqual(kids("Your cover and your child's cover ended on 31/08/2026.", [son, girl]), ["self"]);
+    // "Ann Mary Lee" is not "Mary Lee" (Critic).
+    const mary = { id: "mary", names: ["Mary Lee"], relationship: "mother" }, ann = { id: "ann", names: ["Ann Mary Lee"], relationship: "daughter" };
+    for (const who of ["Ann Mary Lee", "Miss Ann Mary Lee", "your daughter, Ann Mary Lee"]) assert.deepEqual(kids(`Your cover and ${who}'s cover ended on 31/08/2026.`, [mary, ann]), ["self", "ann"], who);
+    // A letter to the husband: "your wife" is the person whose household it is; to a grown child a relation says nothing sure.
+    const toOther = (who: CoverEndPerson, body: string) => printedPersonCoverEnds([{ page: 1, text: `Policy Number: EH-88011\nDear ${who.names[0]},\n${body}` }], [{ ...me, only: false }, spouse, son].map((p) => (p.id === who.id ? { ...p, only: true } : p)), TODAY, { number: "EH-88011" }).map((e) => e.memberId).sort();
+    assert.deepEqual(toOther(spouse, "Your cover and your wife's cover ended on 31/08/2026."), ["self", "spouse"]);
+    assert.deepEqual(toOther(son, "Your cover and your wife's cover ended on 31/08/2026."), ["son"]);
+    // The offer and its last day in one sentence.
+    for (const offer of ["You can change to a personal plan without health questions if you apply by 30/01/2027.", "If you apply by 30/01/2027, you can change to a personal plan without any health checks."])
+      assert.deepEqual(printedPersonCoverEnds([{ page: 1, text: `Policy Number: EH-88011\nDear Priya Raman,\nYour cover ended on 31/08/2026.\n${offer}` }], [me, spouse], TODAY, { number: "EH-88011" }).map((e) => [e.memberId, e.convertBy]), [["self", "2027-01-30"]], offer);
     for (const body of ["You left Alder Trading Pte Ltd on 31/08/2026.", "You left Alder Trading Pte Ltd on 31/08/2026.\nYour cover will continue until 31/12/2026.", "If you leave your job, your cover ends on that day.", "Your colleague left on 31/08/2026. Their cover ended on that day.",
       "You left Alder Trading Pte Ltd on 31/08/2026.\nYour dental cover ended on that day.", "Your cover ends on 31/12/2026.", "Your cover will end on 31/12/2026.", "Your cover ended on 31/08/2026.\nYour new cover started on 01/09/2026.", "Your cover under policy ZZ-10001 ended on 31/08/2026.",
       "Your cover ended on 31/08/2026 unless you have transferred.", "You left Alder Trading Pte Ltd on 31/08/2026. Your claim was paid on that day.", "Your cover ended on 08/31/2026.\nYour cover ended on 07/08/2026.", "Your family's cover ended on the same day.",
@@ -223,7 +244,7 @@ async function main() {
           assert.deepEqual([...h.ends].map(([id, e]) => [id, e.map((x) => [x.memberId, x.passed])]), [[h.certificate, [[h.ids[1], true]]]]);
         });
         for (const [mine, status] of [[`You left Alder Trading Pte Ltd on ${printed(-20)}.\nYour cover under your employer's plan ended on that day.`, ["not_covered", "covered", "covered"]], [`Your employment ended on ${printed(-20)} and so did your cover.`, ["not_covered", "covered", "covered"]],
-          [`As you left your job on ${printed(-20)}, your group insurance has ended.`, ["not_covered", "covered", "covered"]], [`Your cover and your family's cover ended on ${printed(-20)}.`, ["not_covered", "not_covered", "not_covered"]]] as const)
+          [`As you left your job on ${printed(-20)}, your group insurance has ended.`, ["not_covered", "covered", "covered"]], [`Your cover and your family's cover ended on ${printed(-20)}.`, ["not_covered", "not_covered", "not_covered"]], [`Your cover and Imran Aziz's cover ended on ${printed(-20)}.`, ["not_covered", "not_covered", "covered"]]] as const)
           await test(`${which}: left the job: ${mine}`, async () => { const h = await household(next(), { mine }); assert.deepEqual(h.status, status); assert.deepEqual(h.listed.map((x) => x > 0), status.map((x) => x === "covered")); });
         await test(`${which}: another employee's own certificate under the same number is not ended by "your family's cover"`, async () => {
           const h = await household(next(), { hers: true, mine: `Your cover and your family's cover ended on ${printed(-20)}.` });
