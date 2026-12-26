@@ -129,7 +129,7 @@ test("With neither the documents nor the people loaded, the page does not know i
   await page.goto("/policies");
   await page.setInputFiles("#up-file", { name: "travel-schedule.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 synthetic") });
   await page.getByRole("button", { name: /Upload and read/ }).click();
-  await expect(page.locator(".upload-status.error")).toContainText("Your documents couldn’t be loaded, so nothing was uploaded.");
+  await expect(page.locator(".upload-status.error")).toContainText("Not uploaded. Your documents couldn’t be loaded. Refresh the page and try again.");
   expect(sent).toEqual([]);
 });
 
@@ -164,4 +164,24 @@ test("Documents never offers one household's people beside another's documents",
   await page.goto("/policies");
   await expect(page.getByTestId("documents-load-failed")).toBeVisible();
   await expect(page.getByText("Robin Example")).toHaveCount(0);
+});
+
+test("A list that loads only when Upload is pressed is shown first: nothing is sent, and the file stays chosen", async ({ page }) => {
+  const sent = await mock(page);
+  let down = true;
+  for (const path of ["family", "policies"]) await page.route(new RegExp(`/api/${path}(\\?.*)?$`), (route) => down
+    ? route.fulfill({ status: 500, contentType: "application/json", body: "{}" })
+    : route.fulfill({ json: path === "family" ? { householdId: "h2", family: [{ id: "p9", display_name: "Robin Example", relationship: "self", policy_count: 0 }] } : { householdId: "h2", documentSafetyMode: "malware_scan", policies: [] } }));
+  await page.goto("/policies");
+  await expect(page.getByTestId("documents-load-failed")).toBeVisible();
+  await page.setInputFiles("#up-file", { name: "travel-schedule.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 synthetic") });
+  down = false; // the server is back, and another household has been opened in another tab
+  await page.getByRole("button", { name: /Upload and read/ }).click();
+  await expect(page.locator(".upload-status.error")).toContainText("Not uploaded. Your documents couldn’t be loaded before. They are shown below now");
+  await expect(page.getByTestId("documents-load-failed")).toHaveCount(0);
+  await expect(page.locator("form").filter({ has: page.locator("#up-file") })).toContainText("travel-schedule.pdf");
+  expect(sent).toEqual([]);
+  // Pressed again, it goes to the household they have now seen.
+  await page.getByRole("button", { name: /Upload and read/ }).click();
+  await expect.poll(() => sent).toEqual(["POST /api/policies/upload/start?household=h2"]);
 });

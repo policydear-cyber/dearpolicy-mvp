@@ -528,8 +528,13 @@ export default function PoliciesPage() {
     setAtDocumentLimit(false);
     setStatus("Uploading document…");
     try {
-      // Nothing is sent from a page that does not know which household it shows.
-      if (!household.current && !(await refresh())) throw new UploadError("Your documents couldn\u2019t be loaded, so nothing was uploaded. Refresh the page and try again.");
+      // Nothing is sent from a page that has not shown which household it is for. If the list loads only now, it may be
+      // another household's than the person has in mind, so they see it first and press again (Test engineer, PR 1556).
+      if (!household.current) {
+        throw new UploadError(await refresh()
+          ? "Your documents couldn\u2019t be loaded before. They are shown below now: check them, then press Upload and read again."
+          : "Your documents couldn\u2019t be loaded. Refresh the page and try again.");
+      }
       // Straight to secure storage (components/upload-document.ts): large
       // scanned booklets never pass through a size-limited server request.
       await uploadPolicyDocument(file, {

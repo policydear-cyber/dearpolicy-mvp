@@ -75,13 +75,6 @@ export function uploadErrorResponse(error: unknown, request: NextRequest): NextR
   return null;
 }
 
-/** A refused direct upload's object is removed -- unless a policy row already owns that key (a repeated finalize of an
- * accepted upload must never delete the accepted document's file). */
-export async function discardUnownedUpload(storedKey: string): Promise<void> {
-  const owned = await pool.query(`SELECT 1 FROM policies WHERE storage_key=$1 AND ${activePredicate()} LIMIT 1`, [storedKey]).catch(() => ({ rows: [1] as unknown[] }));
-  if (!owned.rows.length) await deletePolicyFile(storedKey).catch(() => undefined);
-}
-
 /** Validates and records one uploaded document. When `storedKey` is given
  * the bytes are already in storage (a direct upload) and are removed again
  * if they are refused; otherwise they are saved here. */
@@ -99,7 +92,14 @@ export async function acceptPolicyUpload(args: {
   storedKey?: string;
 }): Promise<NextResponse> {
   const { ctx, policyId, bytes } = args;
-  const discardStored = async () => { if (args.storedKey) await discardUnownedUpload(args.storedKey); };
+  // A refused direct upload's object is removed -- unless a policy row
+  // already owns that key (a repeated finalize of an accepted upload must
+  // never delete the accepted document's file).
+  const discardStored = async () => {
+    if (!args.storedKey) return;
+    const owned = await pool.query(`SELECT 1 FROM policies WHERE storage_key=$1 AND ${activePredicate()} LIMIT 1`, [args.storedKey]).catch(() => ({ rows: [1] as unknown[] }));
+    if (!owned.rows.length) await deletePolicyFile(args.storedKey).catch(() => undefined);
+  };
 
   const validation = validateDocumentUpload({ filename: args.filename, mimeType: args.mimeType, byteSize: bytes.length, bytes, maxBytes: MAX_DOCUMENT_BYTES });
   if (!validation.valid) {
