@@ -1,5 +1,6 @@
 "use client";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
+import { rememberedInvite } from "@/components/device-memory";
 import Link from "next/link";
 import { useTypedEarly } from "@/components/use-typed-early";
 import { useSearchParams } from "next/navigation";
@@ -34,6 +35,9 @@ function ResetPasswordForm() {
   const [email, setEmail] = useState("");
   useTypedEarly({ "rp-email": setEmail });
   const [sent, setSent] = useState(false);
+  // Came from an invitation: the way back is the sign-in page that goes on to it.
+  const [backTo, setBackTo] = useState("/login");
+  useEffect(() => { const invited = rememberedInvite(); if (invited) setBackTo(`/login?next=${encodeURIComponent(invited)}`); }, []);
   const [busy, setBusy] = useState(false);
   const holdFocus = useFocusBack(busy);
   const [problem, setProblem] = useState<string | null>(null);
@@ -96,7 +100,7 @@ function ResetPasswordForm() {
         </>
       )}
       <p className="auth-links" style={{ marginTop: 16 }}>
-        <Link href="/login">Back to sign in</Link>
+        <Link href={backTo}>Back to sign in</Link>
       </p>
     </div>
   );

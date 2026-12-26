@@ -78,6 +78,8 @@ export const carriesOn = (line: string | undefined) => /^\s*(?:\p{Ll}|\(|(?:Up t
 export type TableRow = {
   /** Its own line gives the figure to each insured person (each-person-line.ts). */
   eachPerson?: true;
+  /** Those of its conditions quoted from elsewhere in the document (CheckedBenefit.quoted). */
+  quoted?: string[];
   /** The line below carries on this row or caps it ("up to S$500,000"), so the row's own words alone are not all it says. */
   moreBelow?: true;
   personId: string; person: string; coverKey: string; product: string; cover: string; plan: string | null;
@@ -2469,7 +2471,7 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
           days: statusDays(singaporeDay(now), (named ? named.cover : c).documentPeriodFrom, (named ? named.cover : c).documentPeriodTo) } } : {}), percentOf: named ? "sum_insured" : b.pays === "percent" ? b.percentOf : null,
         base: named ? named.cover.sumInsured : b.pays !== "percent" ? null : b.percentOf === "sum_insured" ? c.sumInsured : b.percentOf === "fixed_amount" ? b.baseAmount : null,
         baseCorrected: named ? named.cover.confirmation?.status === "corrected" : b.pays === "percent" && b.percentOf === "sum_insured" && c.confirmation?.status === "corrected", capSource: b.capSource ?? null,
-        combinedLimit: (b.combinedLimit ?? false) || (!!b.limitsHeading && limitUnderHeading(figure, c)), ...(c.holding ? { holding: c.holding } : {}), coverEnded: c.ended ?? null, ...(c.notInForce || b.notInForce ? { notInForce: (c.notInForce || b.notInForce)! } : {}), ...(b.coverLine ? { coverLine: true } : {}), ...(everyNamed && b.eachPersonOwnLine ? { eachPerson: true as const } : {}) });
+        combinedLimit: (b.combinedLimit ?? false) || (!!b.limitsHeading && limitUnderHeading(figure, c)), ...(c.holding ? { holding: c.holding } : {}), coverEnded: c.ended ?? null, ...(c.notInForce || b.notInForce ? { notInForce: (c.notInForce || b.notInForce)! } : {}), ...(b.coverLine ? { coverLine: true } : {}), ...(b.quoted?.length ? { quoted: b.quoted } : {}), ...(everyNamed && b.eachPersonOwnLine ? { eachPerson: true as const } : {}) });
     }
   }
   // A cover's own schedule line is its row only while nothing else says what that very cover pays for the person: a wording

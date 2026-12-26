@@ -13,7 +13,7 @@ import { quotedOnlyInExamples } from "@/lib/documents/in-example";
 import { PAGE_ITEMS,pageItems,pageParts } from "@/lib/ai/whole-reading";
 import { modelRowWithoutRule } from "./model-row-shape";
 import { foundBesideTable,payoutsBesideTable } from "./beside-table";
-import { basisForRow,dailyLimitsFrom,expenseFactKey,isOwnShare,parseBenefitValue,percentageBases,statedCurrencyCode,treatmentSubLimit } from "./benefit-rows";
+import { basisForRow,dailyLimitsFrom,expenseFactKey,isOwnShare,parseBenefitValue,percentageBases,shareNamed,statedCurrencyCode,treatmentSubLimit } from "./benefit-rows";
 import { pageProductScopes } from "./inventory";
 import { benefitTraits,replaceBenefitCatalog,requiredTraits,validateCatalogFormula,type CatalogBenefit } from "./benefit-catalog";
 import { UNTRUSTED_DOCUMENT_NOTICE,cachedReading,ensureEvidenceSchema,methodFor,readingModelIdentity,type ExtractionMethod } from "@/lib/documents/evidence";
@@ -221,11 +221,13 @@ export function formTier(tier:string|null):string|null{
 export function rowKind(label:string,value:string,tier:string|null=null):TableRowKind{
   const l=label.toLowerCase(),v=value.trim().toLowerCase();
   if(/^not\s+covered\b/.test(v))return "not_covered";
-  if(/\bdeductible\b/.test(l))return "deductible";
+  // "Deductible waiver" and "Medical expenses after deductible" are covers: their amount was shown as what "you pay first".
+  const share=shareNamed(label).toLowerCase();
+  if(/\bdeductible\b/.test(share))return "deductible";
   if(/co-?pay(?:ment)?\s+cap|stop[-\s]?loss/.test(l))return "co_payment_cap";
-  if(/co-?insurance/.test(l))return "co_insurance";
+  if(/co-?insurance/.test(share))return "co_insurance";
   if(/pro-?ration/.test(l))return "pro_ration";
-  if(/^co-?payment\b/.test(v)||/\bco-?payment\b/.test(l))return "co_payment";
+  if(/^co-?payment\b/.test(v)||/\bco-?pay(?:ment)?\b/.test(share))return "co_payment";
   if(/(?:policy[-\s]year|annual|overall(?:\s+annual)?|lifetime|yearly)\s+(?:limit|maximum)|\bfamily\s+maximum\b/.test(l))return "policy_year_limit";
   if(tier&&/\bfamily\s+max|\boverall\s+max|\bmaximum\b/i.test(tier))return "family_limit";
   // One cell that says the benefit does not apply ("N/A", ": Nil", "Not applicable") is a benefit not covered, never an

@@ -93,7 +93,7 @@ async function dashboard(request:NextRequest){
       await seedLedger(accountId);
     }catch(error){console.warn("Background coverage-ledger read failed:",error instanceof Error?error.message:error);}
   });
-  const familyResult=await query<{id:string;display_name:string;preferred_name:string|null;relationship:string;under_18?:boolean;over_70?:boolean;policy_count:number;cover_count:number;application_count:number}>(FAMILY_WITH_COUNTS_SQL(),[accountId]);
+  const familyResult=await query<{id:string;display_name:string;preferred_name:string|null;relationship:string;under_18?:boolean;over_70?:boolean;policy_count:number;cover_count:number;application_count:number}>(FAMILY_WITH_COUNTS_SQL(),[accountId]);lap("family");
   const requested=url.searchParams.get("familyMemberId");
   // With no person asked for, Home opens on the owner, unless the owner has no document on file and someone else does:
   // then on the first person with one, so a household whose papers cover only a spouse or parent does not open on
@@ -113,7 +113,9 @@ async function dashboard(request:NextRequest){
   // premium or a value keeps its tile with no figure (lib/coverage/benefit-sum-line.ts).
   // A policy the household said it did not renew after its printed end date (Home's Policy dates, DC 19 Nov) is not current
   // cover: its documents give no card here until a renewal receipt or newer schedule is on file, or the household undoes it.
+  lap("lines");
   const notRenewed=await notRenewedDocumentIds(accountId,active.id).catch(()=>new Set<string>());
+  lap("dates");
   coverageRows.rows=asBenefitLines(coverageRows.rows.filter(row=>!notRenewed.has(row.policy_id)),row=>row.evidence_text).map(row=>({...row,category:shownCategory(row.category,row.evidence_text)}));
   for(const row of coverageRows.rows){
     const category=lineCoverageCategory(row.category,row.evidence_text);
@@ -188,7 +190,6 @@ async function dashboard(request:NextRequest){
       ...(rows.length>1?{parts:rows.map(x=>partFrom({name:x.productName??"Policy",amount:x.amount,currency:x.currency},[x.policyId]))}:{})});
   }
 
-  lap("family");
   // The person's benefit table (the same rows the Family page and the chat use): a category its rows name shows the
   // figure the document prints for it, and a category nothing else confirms is covered by those rows. Nothing here is
   // tied to one scheme, product or insurer. Read from stored readings only: no model call.
@@ -199,7 +200,7 @@ async function dashboard(request:NextRequest){
     const { benefitTableLive,appDb }=await import("@/lib/benefit-table/app");
     if(await benefitTableLive(accountId)){
       const { tableFor }=await import("@/lib/benefit-table/service");
-      const loaded=await tableFor(appDb,accountId);tableDocuments=loaded.documents;
+      const loaded=await tableFor(appDb,accountId);tableDocuments=loaded.documents;lap("table");
       for(const d of loaded.documents)if(!docNames.has(d.id))docNames.set(d.id,{product:d.file?.product_name??null,insurer:d.file?.insurer??null,key:d.file?.policy_number??d.id});
       // A table cover's own document, for naming what pays.
       // One cover only: where two fit equally, none is named (lib/coverage/home-card.ts pickCoverByName).

@@ -8,8 +8,9 @@
  */
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { isProduction } from "@/lib/launch/guards";
+import { PASSWORD_UNSET } from "@/lib/auth/signup-gate";
 
-export type SessionUser = { id: string; email: string | null; emailConfirmedAt: string | null; lastSignInAt: string | null };
+export type SessionUser = { id: string; email: string | null; emailConfirmedAt: string | null; lastSignInAt: string | null; /** Their password was replaced and they have not chosen one yet (lib/auth/signup-gate.ts). A reminder only. */ passwordUnset?: boolean };
 
 /** Development-only identity fallback, mirroring lib/db/client.ts's
  * devAccountId() guard exactly: gated behind DEV_AUTH_ENABLED, and
@@ -56,6 +57,7 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
     // genuine sign-in. requireRecentAuthentication() below is what
     // actually gates sensitive actions on it; this is just where it's read.
     lastSignInAt: user.last_sign_in_at ?? null,
+    passwordUnset: user.user_metadata?.[PASSWORD_UNSET] === true,
   };
 }
 

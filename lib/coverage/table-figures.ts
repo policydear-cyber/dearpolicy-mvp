@@ -1,7 +1,6 @@
 /** Which of a person's benefit-table rows (lib/benefit-table) answer one Home tile or Coverage page category, and the
  * figure to show for it. Pure, and for any household: it reads only the benefit names and figures the person's own
  * documents print, never a scheme, product or insurer named in code. A category no row names stays as before. */
-import { tiesAmounts } from "@/lib/benefit-table/taken-off";
 import { paysNothing } from "@/lib/coverage/benefit-sum-line";
 import { outpatientTreatment } from "@/lib/insurance";
 import { saysStartingSum } from "@/lib/documents/falling-sum";
@@ -631,11 +630,13 @@ function isEligibility(c: string): boolean {
   const words = c.toLowerCase().replace(/[.,;:()]/g, " ").split(/\s+/).filter(Boolean);
   return words.length > 0 && words.every((w) => STANDING_WORDS.has(w));
 }
-// What a payment does to another amount is not how much this one pays: Coverage quotes it.
-const isLimit = (c: string) => !isEligibility(c) && !tiesAmounts(c);
+const isLimit = (c: string) => !isEligibility(c);
+/** The conditions the reading gave this row. A sentence quoted from elsewhere in the document stands on Coverage beside the amount and
+ * changes nothing on a tile; one the reading gave counts whole, whatever else it says (Critic on #1614). */
+const ownConditions = (r: SummaryRow) => (r.quoted?.length ? r.conditions.filter((c) => !r.quoted!.includes(c)) : r.conditions);
 /** Conditions compare without case, spacing or a closing full stop ("Max 6 claims per year" and "max 6 claims per year."). */
 const plainCondition = (c: string) => c.toLowerCase().replace(/\s+/g, " ").replace(/[\s.;,]+$/, "").trim();
-const limits = (r: SummaryRow) => r.conditions.filter(isLimit).map(plainCondition).sort().join(" · ");
+const limits = (r: SummaryRow) => ownConditions(r).filter(isLimit).map(plainCondition).sort().join(" · ");
 
 type Money = { amount: number; currency: string | null; unit?: string; period?: unknown };
 const moneyOf = (r: SummaryRow): Money | null => "amount" in r.figure ? r.figure as Money : null;
@@ -676,7 +677,7 @@ export function tableDisplay(all: (SummaryRow & { coverKey?: string })[]): strin
   // Only the limits go on the card, every row printing them alike (Critic R239); wording that limits no amount (an
   // exclusion, who may claim) is left to the Coverage page. A limit longer than a short phrase is a clause, not a card
   // line: the card then gives no amount rather than a sentence (live 4a263298).
-  const shown = rows[0].conditions.filter(isLimit);
+  const shown = ownConditions(rows[0]).filter(isLimit);
   if (shown.some((c) => !shortLimit(c))) return null;
   return [[...texts][0], ...shown].filter(Boolean).join(" · ");
 }
@@ -880,7 +881,7 @@ export function lumpSumParts(rows: TileRow[], lines: (ConfirmedLine & { name: st
     // paid", "a return of premiums before 65") is marked wherever its amount shows, through its own rows or through the
     // schedule line matched to it: the sum insured, with conditions. Survival and waiting periods are timing, and the event
     // the benefit is paid on is its trigger; neither marks it (R249, R250).
-    const conditional = list.some((r) => r.conditions.some((c) => isLimit(c) && !timingOnly(c) && !triggerOnly(c)));
+    const conditional = list.some((r) => ownConditions(r).some((c) => isLimit(c) && !timingOnly(c) && !triggerOnly(c)));
     const one = sums.size === 1 ? [...sums.values()][0]
       : asInsured ? { amount: asInsured.m!.amount, currency: normalizeCurrencyCode(asInsured.m!.currency!, "") }
       : list.every((r) => !moneyOf(r)) && ofSumInsured && insured.size === 1 && heldCurrency.size === 1 && [...heldCurrency][0] ? { amount: [...insured][0], currency: [...heldCurrency][0] } : null;

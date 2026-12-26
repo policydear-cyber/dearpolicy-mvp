@@ -36,12 +36,16 @@ export function isSignedOutAnswer(message: unknown): boolean {
   return typeof message === "string" && /^not authenticated\.?$/i.test(message.trim());
 }
 
+/** The household went while a page of it was open: the server's answer is only "No household". */
+export const NO_HOUSEHOLD_MESSAGE = "You\u2019re not in this household now. Refresh the page to go on.";
+
 /** A server-provided message, if it is fit for a household; otherwise the
  * caller's plain fallback. */
 export function customerMessage(message: unknown, fallback: string): string {
   if (typeof message !== "string") return fallback;
   if (isSignedOutAnswer(message)) return SIGNED_OUT_MESSAGE;
   const text = message.trim();
+  if (/^no household\.?$/i.test(text)) return NO_HOUSEHOLD_MESSAGE;
   if (!text || text.length > MAX_LENGTH || INTERNAL_DETAIL.test(text) || BARE_STATUS.test(text)) return fallback;
   return text;
 }

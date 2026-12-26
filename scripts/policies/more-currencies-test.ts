@@ -54,7 +54,7 @@ T("C6b a sentence that prints two currencies keeps each figure's own (Test engin
     for (const said of [null, code]) { const f = validateCatalogFormula({ kind: "fixed", value, currency: said, quote, factKey: null, offsetDays: null, maximumDays: null, benefitName: "Burns benefit" }); assert.ok(f.formulaKind === "none" ? value === 370 : f.currency === code && f.formulaValue === value, quote + JSON.stringify(f)); }
 });
 T("C6c a figure with a sign of its own is never in the currency the passage states (Critic)", () => {
-  for (const [sum, value, kind, code] of [["AED 50", 50, "fixed", "AED"], ["TT$750", 750, "fixed", null], ["J$5,000", 5000, "fixed", null], ["NZ $750", 750, "fixed", "NZD"], ["Rs 5,000", 5000, "none", null], ["PKR 50", 50, "fixed", "PKR"], ["$750", 750, "fixed", "SGD"]] as const) {
+  for (const [sum, value, kind, code] of [["AED 50", 50, "fixed", "AED"], ["TT$750", 750, "fixed", "TTD"], ["J$5,000", 5000, "fixed", "JMD"], ["B$750", 750, "fixed", null], ["Z$5,000", 5000, "fixed", null], ["NZ $750", 750, "fixed", "NZD"], ["Rs 5,000", 5000, "none", null], ["PKR 50", 50, "fixed", "PKR"], ["$750", 750, "fixed", "SGD"]] as const) {
     const f = validateCatalogFormula({ kind: "fixed", value, currency: null, quote: `We will pay ${sum} for burns. Claims are paid in S$.`, factKey: null, offsetDays: null, maximumDays: null, benefitName: "Burns benefit" });
     assert.deepEqual([f.formulaKind, f.currency], [kind, code], sum);
   }

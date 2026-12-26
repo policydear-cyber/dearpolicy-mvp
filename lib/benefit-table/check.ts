@@ -335,6 +335,8 @@ export type CheckedBenefit = ReadBenefit & { source: Source; currency: string | 
   /** Its own whole line says the figure is each insured person's, and no other line of the document may leave one of them out
    * (each-person-line.ts). */
   eachPersonOwnLine?: true;
+  /** Those of its conditions the reading did not give: sentences the document prints about it elsewhere (taken-off.ts). */
+  quoted?: string[];
   /** A child's share printed in the row's own amount cell ("100% of the Sum Insured. For an insured child under 18,
    * limited to 25% of the Sum Insured.", lib/benefit-table/child-limit.ts): the row's own share is for everyone else, and
    * this one only for a person the schedule's own line proves is that child (assemble.ts baseFigure). Set only when the
@@ -1587,12 +1589,33 @@ const ADMIN_SCOPE = /\b(?:amounts?|limits?|most|maximum|max|each|every|everyone|
 /** Words an insured persons line prints beside a name: a relationship or role, a date of birth, a sum (TE gate round 2). */
 const PERSON_LINE_WORDS = new Set(("policyholder policy holder spouse partner husband wife child son daughter insured person persons main joint life assured " +
   "relationship dependant dependent principal member mr mrs ms miss dr and date of birth dob sum name").split(" "));
+/** Each printed line's money figures and its flat text, kept with the document's own pages: a long document is checked once for every part it
+ * was read in, over the same pages (service.ts checkStored). Forgotten with the pages. */
+const lineFigures = new WeakMap<object, Map<string, number[]>>(), lineFlat = new WeakMap<object, Map<string, string>>();
+const plainFlat = (s: string) => flat(s);
+/** The document's printed lapse, worked out once for the same page texts (see lineFigures). */
+const lapseSeen = new WeakMap<object, { texts: string[]; lapse: ReturnType<typeof printedPolicyLapse> }>();
+function lapseOf(pages: { page: number; text: string }[]): ReturnType<typeof printedPolicyLapse> {
+  const seen = lapseSeen.get(pages);
+  if (seen && seen.texts.length === pages.length && pages.every((p, i) => p.text === seen.texts[i])) return seen.lapse && { ...seen.lapse };
+  const lapse = printedPolicyLapse(pages.map((p) => ({ page: p.page, text: p.text ?? "" })));
+  lapseSeen.set(pages, { texts: pages.map((p) => p.text), lapse });
+  return lapse && { ...lapse };
+}
 /** See CheckedReading.lifeNotes, sharedNotes, footnotes, plainBlockers and premiumFigures. */
 export function lifeNotesOf(pages: { text: string }[], reading: Pick<CheckedReading, "covers" | "benefits" | "namedPeople"> & { kind?: CheckedReading["kind"]; product?: string | null; insurer?: string | null }): DocumentNotes {
   // Only a person's own schedule or certificate gives a row to each named insured person (assemble.ts perPersonRows needs
   // its own proof, plainTable a personal_proof): any other document's notes are never read, so its pages are not walked
   // (benefit-table:speed-test: a 360-page household of wordings went from about 0.5 s to 4.8 s when every line was).
   if (reading.kind != null && reading.kind !== "personal_proof") return { tieLines: [], capNotes: [], tiedNotes: [], lifeNotes: [], sharedNotes: [], footnotes: [], plainBlockers: [], premiumFigures: [], tableHeads: [], adminProse: [] };
+  const asked = pages;
+  const flats = lineFlat.get(asked) ?? new Map<string, string>();
+  lineFlat.set(asked, flats);
+  const flat = (s: string): string => {
+    let is = flats.get(s);
+    if (is === undefined) flats.set(s, is = plainFlat(s));
+    return is;
+  };
   // Invisible characters inside a word ("sha\u00ADred") are no character of it (gate round 23).
   pages = pages.map((p) => /[\u200B-\u200D\u2060\uFEFF\u00AD]/.test(p.text) ? { ...p, text: p.text.replace(INVISIBLE, "") } : p);
   // List items printed on their own lines under "The following (limits) are (not) shared [by <group>]:", each starting with
@@ -1643,7 +1666,13 @@ export function lifeNotesOf(pages: { text: string }[], reading: Pick<CheckedRead
   const noteText = (lines: string[], i: number) => /^\s*[a-z]/.test(lines[i + 1] ?? "") ? `${lines[i].trim()} ${lines[i + 1].trim()}` : lines[i].trim();
   const out: DocumentNotes = { tieLines: [], capNotes: [], tiedNotes: [], lifeNotes: [], sharedNotes: [], footnotes: [], plainBlockers: [], premiumFigures: [], tableHeads: [], adminProse: [] };
   const add = (list: string[], line: string) => { if (!list.includes(line.trim()) && list.length < 20) list.push(line.trim()); };
-  const money = (line: string) => anyMoneyFigures(line).map((f) => f.value);
+  const seen = lineFigures.get(asked) ?? new Map<string, number[]>();
+  lineFigures.set(asked, seen);
+  const money = (line: string): readonly number[] => {
+    let figures = seen.get(line);
+    if (!figures) seen.set(line, figures = anyMoneyFigures(line).map((f) => f.value));
+    return figures;
+  };
   const peopleWords = people.map((n) => ` ${n.replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ")} `);
   const named = (l: string) => { if (!people.length) return []; const t = ` ${l.replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ")} `; return people.filter((_, i) => t.includes(peopleWords[i])); };
   const words = (t: string) => flat(t).replace(/[^a-z0-9 ]+/g, " ").split(" ").filter(Boolean);
@@ -2143,7 +2172,7 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
   const steps = doc.pages.map((p) => ({ page: p.page, step: ageStep(p.text) })).filter((x) => x.step && !doc.pages.some((o) => o.page !== x.page && takesStepBack(o.text)));
   const oneProduct = new Set(((raw as { covers?: { product?: unknown }[] } | null)?.covers ?? []).map((c) => squashed(str(c?.product) ?? ""))).size === 1;
   const stepFor = (n: number): AgeStep | null => steps.find((x) => x.page === n)?.step ?? (steps.length === 1 && oneProduct && !mayChangeStep(pageText(n)) ? steps[0].step : null);
-  const documentLapse = printedPolicyLapse(doc.pages.map((p) => ({ page: p.page, text: p.text ?? "" })));
+  const documentLapse = lapseOf(doc.pages);
   const takaful = doc.pages.some((p) => TAKAFUL_CUE.test(p.text));
   // Where on its page each located quote is printed, for reading the row around it.
   const placed = new Map<Source, { start: number; end: number }>();
@@ -2874,7 +2903,7 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
     && noOneLeftOut(doc.pages, b.rowText ?? b.source.excerpt, [...out.namedPeople, ...out.covers.map((c) => c.person)])) b.eachPersonOwnLine = true;
   // "An early stage payment is taken off the major stage amount.": on both rows, so the two are not taken as one sum.
   const ties = takenOffSentences(doc.pages, { product: out.product, people: [...out.namedPeople, ...out.covers.map((c) => c.person ?? ""), ...(doc.people ?? [])] }), names = ties.length ? [...new Set([...out.benefits.map((b) => b.benefit), ...out.covers.map((c) => c.cover ?? "")])].filter(Boolean) : [];
-  if (ties.length) for (const b of out.benefits) for (const said of takenOffFor(b.benefit, names, ties, { benefits: out.benefits.map((x) => x.benefit), line: b.rowText ?? b.source.excerpt })) if (!b.conditions.some((c) => flat(c).includes(flat(said)))) b.conditions = [...b.conditions, said];
+  if (ties.length) for (const b of out.benefits) for (const said of takenOffFor(b.benefit, names, ties, { benefits: out.benefits.map((x) => x.benefit), line: b.rowText ?? b.source.excerpt })) if (!b.conditions.some((c) => flat(c).includes(flat(said)))) { b.conditions = [...b.conditions, said]; b.quoted = [...(b.quoted ?? []), said]; }
   return out;
 }
 
