@@ -3,7 +3,10 @@
  *   DEARPOLICY_DISPOSABLE_DB=1 DATABASE_URL=postgres://... npm run coverage:starts-later-test */
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { NextRequest } from "next/server";
+import { BenefitTableCoverage, type BenefitTableData } from "@/components/benefit-table-coverage";
 import type { TableModel } from "@/lib/benefit-table/model";
 
 let passed = 0; const failures: string[] = [];
@@ -25,7 +28,7 @@ async function main() {
   }
   for (const k of Object.keys(process.env)) if (/API_KEY|ANTHROPIC|OPENAI/i.test(k)) delete process.env[k];
   globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
-  const ids = Array.from({ length: 13 }, () => randomUUID());
+  const ids = Array.from({ length: 16 }, () => randomUUID());
   Object.assign(process.env, { DEV_AUTH_ENABLED: "1", DEARPOLICY_BENEFIT_TABLE: "1", DEARPOLICY_ALPHA_ACCOUNTS: ids.join(",") });
   const { query } = await import("@/lib/db/client");
   const { GET: dashboard } = await import("@/app/api/dashboard/route");
@@ -79,11 +82,14 @@ async function main() {
   });
   // The plan has started; the certificate's own words start this person's cover later (TE2 round 198 #2).
   const said = (d: number) => new Date(Date.now() + d * 86_400_000).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+  const { GET: coverageOf } = await import("@/app/api/benefit-table/route");
+  const coverage = async () => renderToStaticMarkup(createElement(BenefitTableCoverage, { data: await (await coverageOf(new NextRequest("http://localhost/api/benefit-table"))).json() as BenefitTableData })).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
   const { GET: datesOf } = await import("@/app/api/policies/dates/route");
   const HOSPITAL: Row[] = [["Hospital bills", 100000]];
   await test("a certificate that says \"Your cover starts after 3 months of work, on ...\": it starts then, on Home and in Policy dates", async () => {
     const t = (await household(ids[9], [["Cobalt Team Cover", "CM-88152", HOSPITAL, -25, 340, `Your cover starts after 3 months of work, on ${said(65)}.`]], "Health"))("Hospitalisation") as Tile;
     assert.ok(t.startsText, JSON.stringify(t));
+    const shown = await coverage(); assert.ok(shown.includes(`This cover starts on ${t.startsText}.`), shown); assert.match(shown, /S\$100,000/);
     await query("UPDATE policies SET renewal_or_expiry_date=$2 WHERE account_id=$1", [ids[9], iso(340)]);
     const dates = await (await datesOf(new NextRequest("http://localhost/api/policies/dates"))).json() as { policies: { startsText?: string; noneStarted?: boolean }[] };
     assert.equal(dates.policies[0]?.startsText, t.startsText, JSON.stringify(dates)); assert.equal(dates.policies[0].noneStarted, undefined);
@@ -91,7 +97,29 @@ async function main() {
   await test("controls: that day has come, or only a part starts then: Covered", async () => {
     for (const [k, extra] of [`Your cover starts after 3 months of work, on ${said(-3)}.`, `Your dental cover starts after 3 months of work, on ${said(65)}.`].entries()) {
       const t = (await household(ids[10 + k], [["Cobalt Team Cover", "CM-88152", HOSPITAL, -90, 270, extra]], "Health"))("Hospitalisation") as Tile;
-      assert.deepEqual([t.status, t.startsText], ["covered", undefined], extra);
+      assert.deepEqual([t.status, t.startsText], ["covered", undefined], extra); assert.doesNotMatch(await coverage(), /This cover starts on/, extra);
+    }
+  });
+  await test("an earlier certificate of the same policy has started: Coverage and Home say nothing of a later start", async () => {
+    const t = (await household(ids[12], [["Cobalt Team Cover", "CM-88152", HOSPITAL, -300, 340], ["Cobalt Team Cover", "CM-88152", HOSPITAL, -25, 340, `Your cover starts after 3 months of work, on ${said(65)}.`]], "Health"))("Hospitalisation") as Tile;
+    assert.equal(t.startsText, undefined); assert.doesNotMatch(await coverage(), /This cover starts on/);
+  });
+  await test("a file with two people's certificates, or two policies': one starts later, and Coverage says it of neither (Critic)", async () => {
+    for (const [k, second] of [{ person: "Omar Aziz", number: "CM-88153" }, { person: "Omar Aziz", number: "CM-88152" }, { person: "Noor Aziz", number: "CM-99001" }].entries()) {
+      const id = ids[13 + k], product = "Cobalt Team Cover", other = second.person === "Noor Aziz" ? "Cobalt Dental Cover" : product, quote = line(HOSPITAL[0]), from = iso(-25), to = iso(340);
+      await household(id, [[product, "CM-88152", HOSPITAL, -25, 340, `Your cover starts after 3 months of work, on ${said(65)}.`]], "Health");
+      assert.match(await coverage(), /This cover starts on/);
+      const pid = (await query<{ id: string }>("SELECT p.id FROM policies p WHERE p.account_id=$1", [id])).rows[0].id;
+      if (second.person === "Omar Aziz") {
+        const omar = (await query<{ id: string }>("INSERT INTO family_members(account_id,display_name,relationship) VALUES($1,'Omar Aziz','spouse') RETURNING id", [id])).rows[0].id;
+        await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source) VALUES($1,$2,$3,'upload')", [pid, omar, id]);
+      }
+      await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,2,$3)", [id, pid, `Certificate of Insurance\n${other}\nPolicy no. ${second.number}\nInsured: ${second.person}\nPeriod of cover: ${said(-25)} to ${said(340)}\n${quote}`]);
+      const r = reading(product, "CM-88152", HOSPITAL, from, to);
+      r.document.namedPeople = [...new Set(["Noor Aziz", second.person])];
+      r.covers.push({ ...r.covers[0], person: second.person, product: other, cover: other, policyNumber: second.number, page: 2 }); r.benefits.push({ ...r.benefits[0], page: 2, _link: 1 });
+      await query("UPDATE benefit_readings SET reading=$2::jsonb, read_at=now() WHERE policy_id=$1", [pid, JSON.stringify({ document: r, pages: [] })]);
+      const shown = await coverage(); assert.ok(shown.includes(second.person === "Omar Aziz" ? "Omar Aziz" : "Cobalt Dental Cover"), shown); assert.doesNotMatch(shown, /This cover starts on/, JSON.stringify(second));
     }
   });
   const { coverStartsLater } = await import("@/lib/coverage/cover-starts-later");
