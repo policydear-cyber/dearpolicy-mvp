@@ -31,9 +31,12 @@ const DEATH_SUM = [
 ].map((s) => new RegExp(s, "gi"));
 /** A line that stands apart from the one under it: it ends in a stop, prints "Label: value", or is a heading of two or more
  * capitalised words. Any other line ("Accidental", "The following", "For your spouse the") may run on into the next. */
-const STANDS_APART = (line: string) => !line || /[.;:!?]$/.test(line) || /^[^:\t]{2,60}[:\t]\s*\S/.test(line) || (/^\p{Lu}[\p{L}\d'&.-]*(?:\s+(?:\p{Lu}[\p{L}\d'&.-]*|\d+|of|and|the|&))+$/u.test(line) && !/\b(?:accident\w*|spouse\S*|wife\S*|husband\S*|child\S*|children\S*|partner\S*|dependants?\S*|your|the|of|for)$/i.test(line));
+const STANDS_APART = (line: string) => !line || /^(?:change|alteration|amendment|increase)s?\s+(?:of|to|in)\s+(?:your\s+)?(?:policy\s+)?(?:benefits?|cover(?:age)?|sum\s+(?:insured|assured)|policy)$/i.test(line) || /[.;:!?]$/.test(line) || /^[^:\t]{2,60}[:\t]\s*\S/.test(line) || (/^\p{Lu}[\p{L}\d'&.-]*(?:\s+(?:\p{Lu}[\p{L}\d'&.-]*|\d+|of|and|the|&))+$/u.test(line) && !/\b(?:accident\w*|spouse\S*|wife\S*|husband\S*|child\S*|children\S*|partner\S*|dependants?\S*|your|the|of|for)$/i.test(line));
 /** Words that go on from a sentence: a condition, another person or a time, on the same line or the next. */
 const GOES_ON = /^\s*(?:\p{Ll}|\(|(?:This|These|It|If|For|Until|Only|Provided|Subject|But|Except|Where|When|Unless|The\s+(?:increase|change|new))\b)/u;
+/** A new premium stated on its own. What comes after it can still be a condition ("This change applies only once it is
+ * paid."), so it is stepped over, never the end of the check (Critic on #1571). */
+const NEW_PREMIUM = /^\s*The\s+new\s+(?:(?:annual|yearly|monthly|total)\s+)?premium\s+(?:is|will\s+be)\s+(?:[A-Z]{0,3}\p{Sc}|[A-Z]{2,3}\s?)\s?\d(?:[\d,]|\.\d)*(?:\s+(?:a|per)\s+(?:year|month))?\s*(?:\.(?!\d)|$)\s*/u;
 export type NewSum = { to: number; from: number | null; on: string | null };
 const figure = (n: string | undefined) => (n == null ? null : Number(n.replace(/,/g, "")));
 const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
@@ -53,7 +56,8 @@ function startDay(on: string): string | null {
 function newSums(text: string, shapes: RegExp[]): NewSum[] {
   const lines = text.split("\n").map((l) => l.trim());
   return lines.flatMap((line, i) => shapes.flatMap((shape) => [...line.matchAll(shape)].flatMap((m) => {
-    const start = m[0].search(/[^.;\s]/), rest = line.slice(m.index + m[0].length).trim(), next = lines.slice(i + 1).find(Boolean) ?? "";
+    const start = m[0].search(/[^.;\s]/), rest = line.slice(m.index + m[0].length).trim().replace(NEW_PREMIUM, "");
+    const next = lines.slice(i + 1).map((l) => l.replace(NEW_PREMIUM, "")).find(Boolean) ?? "";
     if (m.index + start === 0 && !STANDS_APART(lines[i - 1] ?? "")) return [];
     if (GOES_ON.test(rest) || (!rest && GOES_ON.test(next))) return [];
     const on = new RegExp(DAY, "i").exec(m[0])?.[0] ?? null;
