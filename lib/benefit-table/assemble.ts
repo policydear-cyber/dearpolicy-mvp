@@ -24,6 +24,7 @@ import { anyMoneyFigures } from "@/lib/format/currency";
 import { alsoPrinted } from "./also-printed";
 import { printedPerDay, printedPerPerson, printedPerUnit } from "./per-unit";
 import { shareBeforeCap } from "./share-words";
+import { lineQualifier } from "./line-qualifier";
 import { limitPeriodPrinted } from "./check";
 import { WORDS_SHARE_WHY, ownShareName } from "./headline";
 const OWN_SHARE_PERIODS = ["year", "half_year", "quarter", "month", "week"];
@@ -87,6 +88,8 @@ export type TableRow = {
   /** The unit printed straight after the row's own figure ("per disability", "per accident"): what the limit is for
    * (per-unit.ts). Shown beside the figure on Coverage; chat cards already quote the row's own words. Left out when none. */
   perUnit?: string;
+  /** What the row's own line prints beside its amount, as printed, when no condition says it (line-qualifier.ts). Shown with the conditions. */
+  besideAmount?: string;
   /** Where the cover this row was placed under was read: a person can hold two covers of one cover type (two policies of
    * one product, a renewal), so a card shows only the rows placed under its very cover (lib/benefit-table/cover-rows.ts;
    * new-household score round 27: an RM 30,000 policy's card listed the RM 80,000 policy's rows). */
@@ -2413,9 +2416,12 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
         : c.paidPart && dated.kind === "printed" && r.documentId === c.source.documentId && Math.abs(dated.amount - (c.notionalSum ?? NaN)) < 0.005
           ? { kind: "none", why: `${money(dated.amount, dated.currency)} printed, but ${c.paidPart.other ? "part of it has been paid on a claim" : `${money(c.paidPart.remaining, c.paidPart.currency)} is left after a paid claim`}, as the insurer's letter of ${c.paidPart.on} says` } : dated;
       const shareWords = figure.kind === "printed" && (figure.unit === "up_to" || figure.unit === "lump_sum") && !PREMIUM.test(b.benefit) ? shareBeforeCap(b.rowText ?? b.source.excerpt, figure.amount, [b.benefit, ...b.conditions], b.nextLine) : null;
+      // What the line itself prints beside the amount, where the reading left it out ("... or 75% of salary, whichever is lower").
+      const beside = !shareWords && figure.kind === "printed" && b.pays === "amount" && !PREMIUM.test(b.benefit)
+        ? lineQualifier(b.rowText ?? b.source.excerpt, b.benefit, figure.amount, [b.benefit, b.section ?? "", b.column ?? "", ...b.conditions, ...capNotes, ...(says ? [says.words] : []), ...(b.fromDay ? [`from day ${b.fromDay} from the ${b.fromDay}`] : []), ...(b.maxDays ? [`up to ${b.maxDays} days for ${b.maxDays} days maximum ${b.maxDays} days`] : [])]) : null;
       p.rows.push({ ...(Object.keys(at).length ? { valueAt: at } : {}), personId: p.id, person: p.name, coverKey: c.coverKey, coverSource: c.source, product: c.product, cover: c.cover, plan: c.plan, benefit: b.benefit,
         section: b.section, column: b.column, pays: b.pays, figure, fromDay: b.fromDay, maxDays: b.maxDays,
-        conditions: [...(kindColumn(b.column) && !b.conditions.some((x) => norm(x).includes(norm(b.column))) ? [b.column!.trim()] : []), ...(b.limitsHeading && belowSumInsured(figure, c) && !b.conditions.includes(b.source.excerpt) ? [...b.conditions, b.source.excerpt] : b.conditions), ...capNotes, ...(says && !b.conditions.some((x) => norm(x) === norm(says.words)) ? [says.words] : []), ...(shareWords ? [shareWords] : [])], source: b.source, baseSource: named ? named.cover.source : b.percentOf === "sum_insured" ? c.source : b.baseSource, linkWhy: l.why, qualifier: qualifierOf(b.column), ...(b.fromSettings ? { fromSettings: true as const } : {}),
+        conditions: [...(kindColumn(b.column) && !b.conditions.some((x) => norm(x).includes(norm(b.column))) ? [b.column!.trim()] : []), ...(b.limitsHeading && belowSumInsured(figure, c) && !b.conditions.includes(b.source.excerpt) ? [...b.conditions, b.source.excerpt] : b.conditions), ...capNotes, ...(says && !b.conditions.some((x) => norm(x) === norm(says.words)) ? [says.words] : []), ...(shareWords ? [shareWords] : [])], ...(beside ? { besideAmount: beside } : {}), source: b.source, baseSource: named ? named.cover.source : b.percentOf === "sum_insured" ? c.source : b.baseSource, linkWhy: l.why, qualifier: qualifierOf(b.column), ...(b.fromSettings ? { fromSettings: true as const } : {}),
         ...(figure.kind === "none" && carriesOn(b.nextLine) ? { moreBelow: true as const } : {}),
         ...perUnitOf(b.rowText ?? b.source.excerpt, figure, b.conditions, b.benefit, b.nextLine),
         percent: b.pays !== "percent" ? null : b.childLimit && figure.kind === "worked_out" && childStatusOf(b, named ? named.cover : c, singaporeDay(now)) === "child" ? b.childLimit.percent : b.value,
