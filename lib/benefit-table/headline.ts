@@ -150,6 +150,16 @@ export function printedShare(r: Pick<SummaryRow, "figure" | "benefit">): string 
   if (unstated && Number(figures[0]) !== Number(unstated[1])) return null;
   return cell[0].toUpperCase() + cell.slice(1);
 }
+const TIMES_PAY = /^(?:up\s+to\s+)?(?:\d{1,3}|one|two|three|four|five|six|ten|twelve|twenty[\s-]four|thirty[\s-]six)\s*(?:times|x|\u00d7)\s+(?:(?:your|the|of|insured|member|employee|person)(?:['\u2019]s)?\s+){0,3}(?:(?:basic|gross|last|drawn|current|fixed|monthly|annual|yearly)\s+){0,4}(?:salary|pay|wages|earnings)$/iu;
+/** A cover that pays a number of times the person's pay, with no amount printed ("Group life cover: 24 times your monthly salary"):
+ * its own words, since the page said "no figure printed" (TE2 round 188 #3). Only when the row's cell says nothing else, under the
+ * row's own label; no amount is worked out. */
+export function printedTimesPay(r: Pick<SummaryRow, "figure" | "benefit">): string | null {
+  if (r.figure.kind !== "none" || r.figure.why !== "no figure printed") return null;
+  const line = ((r as { source?: { excerpt?: string } | null }).source?.excerpt ?? "").trim(), m = /^([^:|\t\d]{1,60}?)\s*[:|\t]\s*(.+)$/su.exec(line);
+  const own = new Set(labelWords(r.benefit ?? "")), printed = m ? labelWords(m[1]) : [], cell = m?.[2].replace(/\s+/g, " ").replace(/[.\s]+$/, "") ?? "";
+  return printed.length && printed.every((w) => own.has(w)) && TIMES_PAY.test(cell) ? cell[0].toUpperCase() + cell.slice(1) : null;
+}
 /** Words that add nothing to a basis line ("Own damage: paid on the market value basis"). */
 const BASIS_FILLER = new Set(["the", "a", "an", "as", "at", "of", "on", "basis", "pays", "paid", "payable", "is", "will", "be", "benefit", "cover", "section", "part", "item"]);
 /** "pays the market value at the time of loss, as printed"; "pays on a new for old basis, as printed". */
@@ -227,8 +237,8 @@ export function shortFigure(r: SummaryRow): { text: string; note: string | null 
     const length = printedLength(r);
     // A share printed in the row's words is said as printed, not explained (TE2 round 48 #3).
     const share = printedShare(r);
-    const trip = printedTripLength(r);
-    return { text: "See the page", note: length ? `${length}, as printed` : trip ? `${trip}, as printed` : share ? `${share}, as printed` : basis ? basisNote(basis) : f.why };
+    const trip = printedTripLength(r), pay = printedTimesPay(r);
+    return { text: "See the page", note: length ? `${length}, as printed` : trip ? `${trip}, as printed` : pay ? `${pay}, as printed` : share ? `${share}, as printed` : basis ? basisNote(basis) : f.why };
   }
   if (f.kind === "value") return { text: `${m(f)} value`, note: f.asOf ? `as of ${f.asOf}` : "date not stated" };
   if (f.kind === "projected") return { text: `${m(f)} projected`, note: `${f.basis === "non_guaranteed" ? "not guaranteed" : "an illustration"}: not an amount held or payable` };

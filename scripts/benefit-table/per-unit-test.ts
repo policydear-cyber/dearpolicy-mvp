@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { printedPerUnit } from "../../lib/benefit-table/per-unit";
 import { checkReading, limitPeriodPrinted } from "../../lib/benefit-table/check";
-import { shortFigure } from "../../lib/benefit-table/headline";
+import { printedTimesPay, shortFigure } from "../../lib/benefit-table/headline";
 import { perUnitOf } from "../../lib/benefit-table/assemble";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -100,6 +100,13 @@ eq(limitPeriodPrinted("year", "Annual limit SGD 20,000", 20000), true, "code apa
 eq(limitPeriodPrinted("year", "ANNUAL LIMIT OF NON S$20,000", 20000), false, "three capitals that are no currency code (Critic LOW on #996)");
 // TE2 round 42 #2: a deductible or excess stored as a plain amount keeps the period printed for that figure.
 const amt = (amount: number, unit: "lump_sum" | "up_to" = "lump_sum", period: string | null = null) => ({ kind: "printed", amount, currency: "HKD", unit, period }) as never;
+// "a visit" is the unit as "per visit" is, and a multiple of pay is said in its own words (TE2 round 188).
+for (const [line, unit] of [["Outpatient GP visits: up to S$45 a visit", "a visit"], ["Hospital: up to S$900 a stay", "a stay"], ["Dental: up to S$200 a claim form", undefined], ["Dental: up to S$200 a visitor", undefined], ["Dental: up to S$200 a visit or consultation", undefined]] as const)
+  eq(perUnitOf(line, { kind: "printed", amount: Number(/S\$(\d+)/.exec(line)![1]), currency: "SGD", unit: "up_to" }, []).perUnit, unit, line);
+const words = (benefit: string, excerpt: string) => printedTimesPay({ benefit, figure: { kind: "none", why: "no figure printed" }, source: { excerpt } } as never);
+eq(words("Group life cover", "Group life cover: 24 times your monthly salary"), "24 times your monthly salary", "times salary");
+eq(words("Group life cover", "Group life cover\tup to 36x last drawn basic monthly salary."), "Up to 36x last drawn basic monthly salary", "up to, x, a tab");
+for (const line of ["Group life cover: 24 times your monthly salary, up to S$500,000", "Group life cover: 24 times your monthly salary if you are under 60", "Critical illness: 24 times your monthly salary", "Group life cover: 24 times"]) eq(words("Group life cover", line), null, line);
 eq(perUnitOf("Deductible: HK$2,000 per policy year", amt(2000), [], "Deductible").perUnit, "a year", "deductible per policy year");
 eq(perUnitOf("Annual deductible HK$2,000", amt(2000), [], "Annual deductible").perUnit, "a year", "annual deductible label");
 eq(perUnitOf("Excess: S$500 per claim", amt(500), [], "Excess").perUnit, "per claim", "excess per claim keeps its unit");
