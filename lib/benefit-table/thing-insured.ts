@@ -34,7 +34,7 @@ export function oneThing(pages: readonly { text: string }[], covers: readonly Co
   if (kinds.length !== 1 || OTHER_PLAN.test(name)) return null;
   const opened = new Map<string, Set<string>>();
   for (const line of pages.flatMap((p) => String(p.text ?? "").normalize("NFKC").split("\n")).map((l) => l.trim())) if (THING_ROW.test(line)) {
-    const label = flat(line.split(/[:\t]/)[0]).replace(/\s+\d{1,2}$/, "");
+    const label = flat(line.split(/[:\t]/)[0]).split(" ").filter((w) => !/\d/.test(w)).join(" ");
     opened.set(label, (opened.get(label) ?? new Set()).add(flat(line)));
   }
   return [...opened.values()].some((x) => x.size > 1) ? null : kinds[0];
