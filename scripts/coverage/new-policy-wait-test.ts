@@ -51,6 +51,11 @@ async function pure() {
   // TE2 round 185 #1: a critical illness plan 16 days old, and what it prints as not paid yet.
   const ci = (line: string, o: Record<string, unknown> = {}) => d({ wait_text: page(line), ...o }), CI = "Critical Illness", H = "Hospitalisation", one = new Set(["a"]), at = START + 16;
   const say = (c: string, line: string, only = one, today = at, o = {}) => newPolicyWaitNote(c, [ci(line, o)], [], today, only);
+  // TE2 round 204 #3: the hospital card of a plan whose maternity benefits have not started yet; not a child's.
+  for (const line of ["Maternity benefits start after 10 months of cover", "Maternity cover begins after 10 months from the start date", "Pregnancy and childbirth are covered only after 300 days of continuous cover"]) await test(`maternity: ${line}`, () => {
+    assert.equal(say(H, `${line}.`), `Printed on this policy: ${line}`); assert.equal(say(H, `${line}.`, one, START + 320), null); assert.equal(say(CI, `${line}.`), null);
+    assert.equal(newPolicyWaitNote(H, [ci(`${line}.`)], [], at, one, true), null); });
+  for (const line of ["Maternity benefits start after 10 months of cover if both parents are insured.", "Maternity benefits start after birth.", "Maternity benefits start after 10 months of cover.\nThis does not apply to a transfer."]) await test(`CONTROL maternity: ${line.replace(/\n/g, " / ")}`, () => assert.equal(say(H, line), null));
   for (const line of ["No benefit is paid for an illness found before 10/03/2027", "We do not pay for any illness found in the first 90 days", "Illness is not covered in the first 30 days", "Any illness is not covered during the first 30 days of the policy", "You are not covered for illness until 10/03/2027", "We will not pay for any illness that starts within the first 30 days from the start date"]) {
     await test(`a sentence: ${line}`, () => { assert.equal(say(H, `${line}.`, new Set()), `Printed on this policy: ${line}`); assert.equal(say(CI, `${line}.`), `Printed on this policy: ${line}`); assert.equal(say(CI, `${line}.`, new Set()), null, "another kind of cover on the document: whose illness is not sure"); assert.equal(say("Death", `${line}.`), null); });
   }

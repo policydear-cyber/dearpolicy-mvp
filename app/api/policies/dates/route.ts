@@ -8,6 +8,7 @@ import { loadPolicyDates } from "@/lib/policies/policy-dates-load";
 import { withTripsOver } from "@/lib/policies/trips-over";
 import { withRenewalPayBy } from "@/lib/policies/renewal-pay-by";
 import { withOwnDays } from "@/lib/policies/own-days";
+import { withCoverContinues } from "@/lib/policies/cover-continues";
 import { singaporeDay } from "@/lib/benefit-table/dates";
 import { maskShownText } from "@/lib/chat/identity-numbers";
 
@@ -30,7 +31,9 @@ async function dates(request: NextRequest) {
     // The day a renewal notice asks to be paid by (TE2 round 159 #1). The list still loads if this cannot be read.
     const paid = await withRenewalPayBy(ctx.householdId, dated, singaporeDay(new Date())).catch(() => dated);
     // The birthday a child's cover ends on, and the last day to change a plan, as its paper prints them (TE2 round 199).
-    const policies = !loaded.memberId ? paid : await withOwnDays(ctx.householdId, paid, { id: loaded.memberId, name: loaded.name ?? "", relationship: loaded.relationship ?? null, dateOfBirth: loaded.dateOfBirth }, singaporeDay(new Date())).catch(() => paid);
+    const dayed = !loaded.memberId ? paid : await withOwnDays(ctx.householdId, paid, { id: loaded.memberId, name: loaded.name ?? "", relationship: loaded.relationship ?? null, dateOfBirth: loaded.dateOfBirth }, singaporeDay(new Date())).catch(() => paid);
+    // An insurer's letter that says the cover goes on past its printed end (TE2 round 204).
+    const policies = !loaded.memberId ? dayed : await withCoverContinues(ctx.householdId, loaded.memberId, dayed).catch(() => dayed);
     return NextResponse.json(maskShownText({ memberId: loaded.memberId, policies, canAnswer: owner && loaded.answersReady }));
   } catch (error) {
     const response = routeErrorResponse(error);

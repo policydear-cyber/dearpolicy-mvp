@@ -1,4 +1,5 @@
 "use client";
+import { heldEndLine, type HeldEnd } from "@/lib/policies/held-for-others-line";
 import { rememberedPerson } from "@/components/device-memory";
 import Link from "next/link";
 import { headingAge } from "@/lib/family/age-words";
@@ -23,7 +24,7 @@ import { datedCoverWords, timelineHow, timelineWorthDrawing } from "@/lib/polici
  * one. Nothing is added up or worked out. Members may view it. */
 /** A coming maturity printed only on the insurer's notice (lib/policies/maturity-notice.ts): its date and its own payout lines. */
 type Maturing = { name: string | null; insurer: string | null; on: string; onText: string; payout: string[] };
-type Payload = LifeStages & { member: { id: string; name: string | null } | null; maturing?: Maturing[]; babyAge?: string; onFile?: number; notRead?: { count: number; failed: number; locked: number }; reading?: number; saidDied?: boolean; error?: string };
+type Payload = LifeStages & { member: { id: string; name: string | null } | null; maturing?: Maturing[]; babyAge?: string; onFile?: number; notRead?: { count: number; failed: number; locked: number }; held?: HeldEnd[]; reading?: number; saidDied?: boolean; error?: string };
 
 const DAY = 86_400_000;
 const dayMs = (iso: string) => Date.parse(`${iso}T00:00:00Z`);
@@ -145,6 +146,7 @@ function Body({ data }: { data: Payload }) {
         <ul className="life-policies">{policies.map((p) => <PolicyCard key={p.key} p={p} />)}</ul>
       </section>
     </>}
+    {data.held?.map((h) => <p className="note" data-testid="life-held" key={h.name}>{heldEndLine(h, data.member!.name ?? "This person")}</p>)}
   </>;
 }
 
@@ -208,6 +210,7 @@ function PolicyCard({ p }: { p: LifePolicy }) {
     {p.ageLimit && <p data-testid="life-age-limit">Also printed: &ldquo;{p.ageLimit}&rdquo;</p>}
     {p.endsWithJob && <p data-testid="life-job-end">Also printed: &ldquo;{p.endsWithJob}&rdquo;</p>}
     {p.pastBirthday && <p data-testid="life-past-birthday">{pastBirthdayLine(p.pastBirthday)}</p>}
+    {p.continues && <p data-testid="life-continues">The insurer&rsquo;s letter says: &ldquo;{p.continues}&rdquo;</p>}
     {p.changeBy && <p data-testid="life-change-by">Also printed: &ldquo;{p.changeBy}&rdquo;</p>}
     {/* Cash printed as paid before maturity (TE2 round 169 #2): the schedule's own lines. */}
     {p.payouts?.length === 1 && <p data-testid="life-payouts">Also printed: &ldquo;{p.payouts[0]}&rdquo;</p>}
