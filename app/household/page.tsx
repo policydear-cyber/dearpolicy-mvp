@@ -238,7 +238,7 @@ export default function HouseholdPage() {
             {currencyStatus && <div className={`upload-status${currencyBad ? " error" : ""}`} role={currencyBad ? "alert" : "status"} data-testid="currency-status">{currencyStatus}</div>}
           </section>
 
-          {isOwner && <HouseholdExportPanel />}
+          {isOwner && <HouseholdExportPanel household={activeId} />}
 
           {isOwner && (
             <section className="section danger-zone">

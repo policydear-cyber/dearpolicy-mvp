@@ -43,8 +43,8 @@ test("An invited member is told what their own empty household is, and that nobo
   // Nothing the owner presses on a page showing another household is done to this one.
   const other = "?household=00000000-0000-4000-8000-000000000001", someone = "/api/household/members/00000000-0000-4000-8000-000000000002";
   expect((await post(owner, `/api/household/invitations${other}`, { email: `no-one-${run}@example.test` })).text).toContain("ANOTHER_HOUSEHOLD_OPEN");
-  const person = "/api/family/00000000-0000-4000-8000-000000000004";
-  for (const [method, path] of [["PATCH", someone], ["DELETE", someone], ["PATCH", "/api/household"], ["DELETE", "/api/household"], ["POST", "/api/family"], ["PATCH", person], ["DELETE", person], ["POST", "/api/policies/upload/start"]]) {
+  const person = "/api/family/00000000-0000-4000-8000-000000000004", folder = "/api/policies/folders/00000000-0000-4000-8000-000000000005";
+  for (const [method, path] of [["PATCH", someone], ["DELETE", someone], ["PATCH", "/api/household"], ["DELETE", "/api/household"], ["POST", "/api/family"], ["PATCH", person], ["DELETE", person], ["POST", "/api/policies/upload/start"], ["POST", "/api/policies/folders"], ["PATCH", folder], ["DELETE", folder], ["POST", "/api/household/export"]]) {
     const refused = await owner.evaluate(async ([url, how]) => (await fetch(url, { method: how, headers: { "content-type": "application/json" }, body: JSON.stringify({ role: "owner", name: "Renamed", confirmName: "The Rivera home", filename: "schedule.pdf", mimeType: "application/pdf", byteSize: 900 }) })).json(), [path + other, method]);
     expect(refused.reasonCode, `${method} ${path}`).toBe("ANOTHER_HOUSEHOLD_OPEN");
   }
@@ -192,4 +192,44 @@ test("Someone the owner removed is told so once, and the next person on that bro
   await expect(member.getByTestId("household-currency-prompt")).toBeVisible();
   await expect(told).toHaveCount(0);
   await context.close();
+});
+
+// The file was on its way when another household was opened: it was refused as "expired", and stayed in storage.
+test("A document sent to one household is filed in neither when another is opened before it arrives", async ({ page: owner, browser }) => {
+  test.setTimeout(120_000);
+  const run = Date.now(), nextEmail = `next-owner-${run}@example.test`;
+  await owner.goto("/signup");
+  await owner.locator("#su-household").fill("The Rivera home");
+  await owner.locator("#su-currency").selectOption("SGD");
+  await signUp(owner, `first-owner-${run}@example.test`);
+  await owner.waitForURL((u) => u.pathname === "/");
+  const added = await post(owner, "/api/family", { displayName: "Alex Rivera", relationship: "self", dateOfBirth: "1984-06-01", preferredName: "Alex", sex: "unspecified" });
+  expect(added.ok, added.text).toBe(true);
+  const token = /"token":"([\w-]{43})"|token=([\w-]{43})/.exec((await post(owner, "/api/household/invitations", { email: nextEmail })).text)!.slice(1).find(Boolean);
+  const next = await (await browser.newContext({ extraHTTPHeaders: { "x-forwarded-for": `198.51.100.${randomInt(1, 250)}` } })).newPage();
+  await next.goto(`/signup?next=${encodeURIComponent(`/invite?token=${token}`)}`);
+  await signUp(next, nextEmail);
+  await next.getByRole("button", { name: /join/i }).click();
+  await next.waitForURL((u) => u.pathname === "/");
+  // They take over the household they joined, and still own the empty one their account came with.
+  const members = (await (await owner.request.get("/api/household/members")).json()).members as { userId: string; isSelf: boolean }[];
+  const handed = await owner.evaluate(async (id) => (await fetch(`/api/household/members/${id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ role: "owner" }) })).status, members.find((m) => !m.isSelf)!.userId);
+  expect(handed).toBe(200);
+  const homes = (await (await next.request.get("/api/household")).json());
+  const shown = homes.activeHouseholdId as string, other = (homes.households as { householdId: string }[]).map((h) => h.householdId).find((id) => id !== shown)!;
+
+  const bytes = "%PDF-1.4 synthetic";
+  const start = JSON.parse((await post(next, `/api/policies/upload/start?household=${shown}`, { filename: "schedule.pdf", mimeType: "application/pdf", byteSize: bytes.length })).text);
+  const sent = await next.evaluate(async ([url, key, body]) => (await fetch(`${url}?offset=0`, { method: "PUT", headers: { "x-upload-token": key }, body })).status, [start.partUrl, start.token, bytes]);
+  expect(sent).toBe(200);
+  expect((await post(next, "/api/household/switch", { householdId: other })).ok).toBe(true);
+  const refused = await post(next, "/api/policies/upload/finalize", { token: start.token });
+  expect(refused.text, JSON.stringify(refused)).toContain("ANOTHER_HOUSEHOLD_OPEN");
+  const onFile = async () => ((await (await next.request.get("/api/policies")).json()).policies as unknown[]).length;
+  expect(await onFile()).toBe(0);
+  // Back in the first household: nothing was filed, and the file itself is gone.
+  expect((await post(next, "/api/household/switch", { householdId: shown })).ok).toBe(true);
+  expect(await onFile()).toBe(0);
+  expect((await post(next, "/api/policies/upload/finalize", { token: start.token })).text).toContain("UPLOAD_INCOMPLETE");
+  await next.context().close();
 });

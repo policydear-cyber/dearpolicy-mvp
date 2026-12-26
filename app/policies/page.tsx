@@ -388,6 +388,9 @@ export default function PoliciesPage() {
     ]);
     // What is on screen stays: an answer that is not the list says nothing about what is on file.
     if (!Array.isArray(p?.policies)) { if (!polling) setLoadFailed(true); return false; }
+    // Another household was opened since, in another tab. This page keeps showing the one it showed: swapping the list
+    // under a file already chosen would send that file to the other one (Test engineer, PR 1556).
+    if (household.current && p.householdId && p.householdId !== household.current) return false;
     setLoadFailed(false);
     // What each document was found to pay for. A household on the benefit table: from its table rows (documentTableKinds),
     // never from its Coverage rows, which stopped updating; the table not loaded (an error, offline): no Found line.
@@ -407,8 +410,9 @@ export default function PoliciesPage() {
     }).catch(() => undefined);
     // The same for the people: one failed check must not empty the "Who is this for?" list.
     if (Array.isArray(f?.family)) { setFamily(f.family); setFamilyKnown(true); }
-    if (f?.householdId) household.current = f.householdId;
     setPolicies(p.policies);
+    // From the documents' own answer: the list of people can fail to load while the documents are shown (Test engineer, PR 1556).
+    household.current = p.householdId ?? f?.householdId ?? household.current;
     setEarlier(Array.isArray(p.earlier) ? p.earlier : []);
     setPlanChoice(p.planChoice !== false);
     setLoaded(true);
@@ -522,6 +526,8 @@ export default function PoliciesPage() {
     setAtDocumentLimit(false);
     setStatus("Uploading document…");
     try {
+      // Nothing is sent from a page that does not know which household it shows.
+      if (!household.current && !(await refresh())) throw new UploadError("Your documents couldn\u2019t be loaded, so nothing was uploaded. Refresh the page and try again.");
       // Straight to secure storage (components/upload-document.ts): large
       // scanned booklets never pass through a size-limited server request.
       await uploadPolicyDocument(file, {

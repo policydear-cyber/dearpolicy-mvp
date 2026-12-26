@@ -254,6 +254,7 @@ export async function GET(request: NextRequest) {
     const nameChanges = await nameChangeNotes(ctx.householdId, policies.filter((p) => p.processing_status === "ready").map((p) => ({ id: p.id, policy_number: p.policy_number, insurer: p.insurer,
       names: p.detected_people.filter((n) => !n.matchedFamilyMemberId).map((n) => n.name) }))).catch(() => new Map<string, NameChangeNote[]>());
     return NextResponse.json({
+      householdId: ctx.householdId,
       documentSafetyMode,
       planChoice,
       earlier: earlier.map((e) => ({ id: e.id, name: maskIdentityText(documentName(e)), from: e.effective_date, to: e.renewal_or_expiry_date,

@@ -21,7 +21,7 @@ async function mock(page: Page): Promise<string[]> {
       "/api/household": { activeHouseholdId: "h1", activeHouseholdName: "The Rivera home", activeHouseholdCurrency: "SGD", currencySettingAvailable: true, households: [], memberships: [OWNER] },
       "/api/household/members": { members: [OWNER] },
       "/api/household/invitations": { invitations: [] },
-      "/api/policies": { documentSafetyMode: "malware_scan", policies: [] },
+      "/api/policies": { householdId: "h1", documentSafetyMode: "malware_scan", policies: [] },
       "/api/family": { family: [ALEX], profile: { sexField: true }, householdId: "h1" },
     };
     return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(answers[url.pathname] ?? {}) });
@@ -93,3 +93,67 @@ for (const changed of [false, true]) {
     await expect(page.locator("#fm-new-name")).toHaveValue(changed ? "Sam A Rivera" : "Sam Rivera");
   });
 }
+
+test("A document is uploaded to the household shown when the list of people failed to load", async ({ page }) => {
+  const sent = await mock(page);
+  await page.route(/\/api\/family(\?.*)?$/, (route) => route.fulfill({ status: 500, contentType: "application/json", body: "{}" }));
+  await page.goto("/policies");
+  await page.setInputFiles("#up-file", { name: "travel-schedule.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 synthetic") });
+  await page.getByRole("button", { name: /Upload and read/ }).click();
+  await expect(page.locator(".upload-status.error")).toContainText(REFUSED);
+  expect(sent).toEqual(["POST /api/policies/upload/start?household=h1"]);
+});
+
+test("A policy with a file is not made when another household is open, and what was chosen stays", async ({ page }) => {
+  const sent = await mock(page);
+  await page.route("**/api/policies/folders", (route) => route.request().method() === "GET"
+    ? route.fulfill({ json: { ready: true, canManage: true, auto: false, handled: [], folders: [{ id: "f1", name: null, complete: true, people: [{ id: "p1", name: "Alex Rivera" }], documents: [] }] } })
+    : route.fallback());
+  await page.goto("/policies");
+  const pdf = { name: "schedule.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 synthetic") };
+  await page.getByTestId("create-policy").click();
+  const form = page.getByTestId("create-policy-form");
+  await form.getByLabel("Alex Rivera").check();
+  await form.locator("input[type=file]").first().setInputFiles(pdf);
+  await page.getByTestId("create-yes").click();
+  await expect(page.getByTestId("folder-problem")).toHaveText(REFUSED);
+  await expect(form.getByLabel("Alex Rivera")).toBeChecked();
+  await expect(form).toContainText("schedule.pdf");
+  // Nothing after the refused file is tried: no folder is made for a document that is not on file.
+  expect(sent).toEqual(["POST /api/policies/upload/start?household=h1"]);
+});
+
+test("With neither the documents nor the people loaded, the page does not know its household and sends no file", async ({ page }) => {
+  const sent = await mock(page);
+  for (const path of ["family", "policies"]) await page.route(new RegExp(`/api/${path}(\\?.*)?$`), (route) => route.fulfill({ status: 500, contentType: "application/json", body: "{}" }));
+  await page.goto("/policies");
+  await page.setInputFiles("#up-file", { name: "travel-schedule.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 synthetic") });
+  await page.getByRole("button", { name: /Upload and read/ }).click();
+  await expect(page.locator(".upload-status.error")).toContainText("Your documents couldn’t be loaded, so nothing was uploaded.");
+  expect(sent).toEqual([]);
+});
+
+test("Documents checking on its own never swaps to another household under a file already chosen", async ({ page }) => {
+  const sent = await mock(page);
+  let opened = false, checks = 0;
+  const reading = {
+    id: "d1", family_member_id: "p1", family_member_name: "Alex Rivera", linked_people: [{ id: "p1", name: "Alex Rivera", source: "upload" }], detected_people: [], tier_options: [], named_tiers: [],
+    original_filename: "alex.pdf", product_name: "Alex Example Plan", insurer: "Example Insurer", document_type: "policy_document", document_type_label: "Policy document",
+    document_authority: null, document_authority_label: null, needs_review: false, review_reason: null, quarantine_status: "scan_clean",
+    processing_status: "extracting", processing_stage: "extracting", processing_progress: 40, created_at: "2026-12-01T00:00:00Z",
+  };
+  await page.route(/\/api\/policies(\?.*)?$/, (route) => {
+    if (opened) checks += 1;
+    return route.fulfill({ json: opened ? { householdId: "h2", documentSafetyMode: "malware_scan", policies: [{ ...reading, id: "d2", product_name: "Other Home Plan" }] } : { householdId: "h1", documentSafetyMode: "malware_scan", policies: [reading] } });
+  });
+  await page.goto("/policies");
+  await expect(page.getByText("Alex Example Plan").first()).toBeVisible();
+  await page.setInputFiles("#up-file", { name: "travel-schedule.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 synthetic") });
+  opened = true;
+  await expect.poll(() => checks, { timeout: 20_000 }).toBeGreaterThan(0);
+  await expect(page.getByText("Alex Example Plan").first()).toBeVisible();
+  await expect(page.getByText("Other Home Plan")).toHaveCount(0);
+  await page.getByRole("button", { name: /Upload and read/ }).click();
+  await expect(page.locator(".upload-status.error")).toContainText(REFUSED);
+  expect(sent).toEqual(["POST /api/policies/upload/start?household=h1"]);
+});
