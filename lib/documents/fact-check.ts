@@ -22,6 +22,7 @@ import { NOT_CHECKED } from "@/lib/documents/layout-check";
 import { thousandsStyle } from "@/lib/documents/currency-misread";
 import { PESO_P } from "@/lib/documents/peso-mark";
 import { headingLines, withoutSchedulePointers } from "@/lib/documents/wording-heading";
+import { withPlainDates, writesMonthFirst } from "@/lib/documents/plain-dates";
 import { amountAppears, documentDateFrom, locatePassage, looksLikeInjectedInstruction, nameAppears, parsePrintedDate, printedDateMatches, printedDates } from "@/lib/documents/evidence";
 
 type Page = { pageNumber: number; text: string; imageCurrency?: string; imageCurrencies?: string[] };
@@ -1059,11 +1060,13 @@ export function factCheckExtraction(raw: PolicyExtraction, pages: Page[], opts: 
   if (policyNumber && groupPolicyNumber && nameKey(policyNumber) === nameKey(groupPolicyNumber) && onlyPrintedAsGroupNumber(pages, policyNumber)) policyNumber = null;
 
   // Dates: printed in a line that reads like that role, and in order.
+  // Checked on the pages with their dates written out (month first where the paper prints them so; lib/documents/plain-dates).
+  const datePages = withPlainDates(pages), dateText = datePages.map((p) => p.text).join("\n"), monthFirst = writesMonthFirst(fullText);
   let startDate = raw.startDate, renewalOrExpiryDate = raw.renewalOrExpiryDate;
-  const iso = (d: string | null) => (d ? parsePrintedDate(d) ?? (/^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null) : null);
+  const iso = (d: string | null) => (d ? parsePrintedDate(monthFirst ? d.trim().replace(/^(\d{1,2})([/.-])(\d{1,2})(?=\2\d{2,4}$)/, "$3$2$1") : d) ?? (/^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null) : null);
   let startDropped = false, endDropped = false;
-  if (startDate && iso(startDate) && printedDates(fullText).includes(iso(startDate)!) && !dateFitsRole(pages, iso(startDate)!, "start")) { startDate = drop("a start date this document prints for something else"); startDropped = true; }
-  if (renewalOrExpiryDate && iso(renewalOrExpiryDate) && printedDates(fullText).includes(iso(renewalOrExpiryDate)!) && !dateFitsRole(pages, iso(renewalOrExpiryDate)!, "end")) { renewalOrExpiryDate = drop("an expiry date this document prints for something else"); endDropped = true; }
+  if (startDate && iso(startDate) && printedDates(dateText).includes(iso(startDate)!) && !dateFitsRole(datePages, iso(startDate)!, "start")) { startDate = drop("a start date this document prints for something else"); startDropped = true; }
+  if (renewalOrExpiryDate && iso(renewalOrExpiryDate) && printedDates(dateText).includes(iso(renewalOrExpiryDate)!) && !dateFitsRole(datePages, iso(renewalOrExpiryDate)!, "end")) { renewalOrExpiryDate = drop("an expiry date this document prints for something else"); endDropped = true; }
   if (startDate && renewalOrExpiryDate && iso(startDate) && iso(renewalOrExpiryDate) && iso(startDate)! > iso(renewalOrExpiryDate)!) {
     dropped.push("a start date later than the expiry date (the two were not used)");
     startDate = null; renewalOrExpiryDate = null; startDropped = endDropped = true;
@@ -1071,8 +1074,8 @@ export function factCheckExtraction(raw: PolicyExtraction, pages: Page[], opts: 
   // Round 13: a date the reader got wrong is replaced only by the one date this document prints
   // under that very label ("Commencement date", "Maturity date", the two ends of its printed period)
   // -- never guessed, and never when it prints more than one.
-  if (startDropped && !startDate) startDate = labelledDate(pages, "start");
-  if (endDropped && !renewalOrExpiryDate) renewalOrExpiryDate = labelledDate(pages, "end");
+  if (startDropped && !startDate) startDate = labelledDate(datePages, "start");
+  if (endDropped && !renewalOrExpiryDate) renewalOrExpiryDate = labelledDate(datePages, "end");
   if (startDate && renewalOrExpiryDate && iso(startDate)! > iso(renewalOrExpiryDate)!) { startDate = null; renewalOrExpiryDate = null; }
   // A date is kept in its common-era form: a reading that copied a Buddhist-era year ("2570-03-31") is stored as 2027-03-31,
   // never shown as 2570 (TE2 round 70 #2; lib/documents/evidence commonEraYear).
@@ -1080,7 +1083,7 @@ export function factCheckExtraction(raw: PolicyExtraction, pages: Page[], opts: 
   if (renewalOrExpiryDate && iso(renewalOrExpiryDate)) renewalOrExpiryDate = iso(renewalOrExpiryDate);
   // Round 13: sanity bounds. Cover does not start more than a year after the document itself was
   // written (a renewal notice or a schedule is issued shortly before its period, never years ahead).
-  const written = documentDateFrom(pages);
+  const written = documentDateFrom(datePages);
   if (startDate && iso(startDate) && written && isoMs(iso(startDate)!) - isoMs(written) > 400 * DAY_MS) startDate = drop("a start date implausibly far after the date of this document");
   // An endowment's or ILP's maturity is its term after its start: a date that is not is some other date.
   const term = printedTermYears(fullText);
@@ -1197,7 +1200,7 @@ export function factCheckExtraction(raw: PolicyExtraction, pages: Page[], opts: 
       if (!printedOn) { dropped.push("a payment that is not printed in this document"); return []; }
       sourcePage = printedOn.pageNumber;
     }
-    const date = (d: string | null) => (d && iso(d) && printedDates(fullText).includes(iso(d)!) ? d : null);
+    const date = (d: string | null) => (d && iso(d) && printedDates(dateText).includes(iso(d)!) ? d : null);
     const rec = { ...p, sourcePage, frequency: p.frequency && frequencyContradicted(fullText, p.frequency) ? null : p.frequency, paymentDate: date(p.paymentDate), periodStart: date(p.periodStart), periodEnd: date(p.periodEnd),
       insuredPersonName: p.insuredPersonName && personNamed(fullText, p.insuredPersonName) ? p.insuredPersonName : null,
       policyNumber: p.policyNumber && printedNumber(p.policyNumber) ? p.policyNumber : null,

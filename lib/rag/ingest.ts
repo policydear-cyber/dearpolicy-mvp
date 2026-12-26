@@ -6,6 +6,7 @@ import { HOLDS_COVER_KEY, NON_COVER_ROLES, PAYMENT_ROLES, ROLE_WORDS, statementH
 import { attachedDocuments, attachedNote, pdfShellProblem } from "@/lib/documents/pdf-shell";
 import { DOCUMENT_READ_IN_PART_MESSAGE, DOCUMENT_READ_IN_PART_FINAL_MESSAGE, DOCUMENT_READING_FAILED_MESSAGE, INCOMPLETE_PDF_MESSAGE, UNREADABLE_PHOTO_MESSAGE, DOCUMENT_READING_RETRY_MESSAGE, DOCUMENT_READING_SERVICE_MESSAGE, TemporaryProcessingError, isQuotaOrSpendStop, noPagesProblem, quotaStopReason, UNOPENABLE_DOCUMENT_MESSAGE, UNREADABLE_DOCUMENT_MESSAGE, USER_ACTIONABLE_PROCESSING_ERRORS, UserActionableProcessingError, unreadablePagesNote, notReadPagesNote, withPageNotes } from "@/lib/documents/processing-errors";
 import { LONG_LIST_NOTE, NO_NUMBER_NOTE } from "@/lib/documents/failure-advice";
+import { plainDates, withPlainDates } from "@/lib/documents/plain-dates";
 import { documentDateFrom, ensureEvidenceSchema, evidenceColumnsReady, policyNumberAppears, printedDateAppears, printedDateMatches, printedDates } from "@/lib/documents/evidence";
 import { annotateCoverageEvidence, annotateLedgerEvidence, isCopyOf, markConflicts } from "@/lib/documents/evidence-store";
 import { classifyPipelineError } from "@/lib/jobs/pipeline-worker";
@@ -510,7 +511,7 @@ const FIRST_START_AFTER = /^\s*\(?\s*(?:policy\s+start|commenc|inception|origina
  * gives null, and the premium is not recorded. ISO date. */
 export function renewalPremiumStart(text: string, amount: number | null, currency: string | null): string | null {
   if (amount == null) return null;
-  const lines = String(text ?? "").split("\n");
+  const lines = plainDates(String(text ?? "")).split("\n");
   const startsOn = (line: string) => [...new Set(printedDateMatches(line).filter((d) => {
     const before = line.slice(Math.max(0, d.index - 40), d.index), word = NEW_PREMIUM_STARTS.exec(before);
     if (!word) return false;
@@ -604,11 +605,11 @@ export async function settleRiderPremiums(accountId: string, policyNumber: strin
   }
 }
 export function crossCheckPrintedFacts<T extends { policyNumber: string | null; startDate: string | null; renewalOrExpiryDate: string | null; documentNotes: string[] }>(extraction: T, pages: { text: string }[]): T {
-  const notes = [...extraction.documentNotes];
+  const notes = [...extraction.documentNotes], datePages = withPlainDates(pages);
   let { policyNumber, startDate, renewalOrExpiryDate } = extraction;
   if (policyNumber && !policyNumberAppears(pages, policyNumber)) { notes.push("A policy number was reported that is not printed in this document; it was not kept."); policyNumber = null; }
-  if (startDate && !printedDateAppears(pages, startDate)) { notes.push("A start date was reported that is not printed in this document; it was not kept."); startDate = null; }
-  if (renewalOrExpiryDate && !printedDateAppears(pages, renewalOrExpiryDate)) { notes.push("An expiry date was reported that is not printed in this document; it was not kept."); renewalOrExpiryDate = null; }
+  if (startDate && !printedDateAppears(datePages, startDate)) { notes.push("A start date was reported that is not printed in this document; it was not kept."); startDate = null; }
+  if (renewalOrExpiryDate && !printedDateAppears(datePages, renewalOrExpiryDate)) { notes.push("An expiry date was reported that is not printed in this document; it was not kept."); renewalOrExpiryDate = null; }
   return { ...extraction, policyNumber, startDate, renewalOrExpiryDate, documentNotes: notes };
 }
 
@@ -774,12 +775,12 @@ async function settleSameSchedule(args: ProcessPolicyArgs, extraction: PolicyExt
       WHERE p.account_id=$1 AND p.id<>$2 AND ${activePredicate("p")} AND p.superseded_at IS NULL AND p.processing_status='ready' AND p.document_role=ANY($3::text[])
       GROUP BY p.id,p.original_filename,p.policy_number,p.effective_date,p.renewal_or_expiry_date`, [args.accountId, args.policyId, SCHEDULE_ROLES])).rows;
   const myFile = (await query<{ f: string | null }>(`SELECT original_filename f FROM policies WHERE id=$1 AND account_id=$2 AND ${activePredicate()}`, [args.policyId, args.accountId])).rows[0]?.f ?? "this upload";
-  const myDates = new Set(printedDates(mine));
+  const myDates = new Set(printedDates(plainDates(mine)));
   for (const other of others) {
     const same = (extraction.policyNumber && printsPolicyNumber(other.text, extraction.policyNumber)) || (other.policy_number && printsPolicyNumber(mine, other.policy_number));
     if (!same) continue;
     const myEnd = extraction.renewalOrExpiryDate || null, theirEnd = other.renewal_or_expiry_date;
-    const shared = printedDates(other.text).filter((d) => myDates.has(d)).length;
+    const shared = printedDates(plainDates(other.text)).filter((d) => myDates.has(d)).length;
     const samePeriod = myEnd && theirEnd ? myEnd === theirEnd : shared >= 2;
     let older: string, newer: string, olderFile: string, newerFile: string, note: string;
     if (samePeriod) {
@@ -1224,7 +1225,7 @@ export async function processPolicy(args: ProcessPolicyArgs) {
       const printed = family.filter((m) => personNamed(fullText, m.display_name));
       if (printed.length === 1) { extraction.insuredPeople = [{ name: printed[0].display_name, relationshipHint: null, coverages: [] }]; linkedByPrintedName = true; }
     }
-    const documentDate = documentDateFrom(pages, [extraction.startDate]);
+    const documentDate = documentDateFrom(withPlainDates(pages), [extraction.startDate]);
     const authority = documentAuthority(extraction.documentRole, extraction.personalCoverageConfirmed);
     // An annual statement printing one person's own cover with its amount holds that cover: read for it like a schedule,
     // and its payments kept as payments (TE2 round 59 #2, insurance held in super). Stored on the reading for the pages
