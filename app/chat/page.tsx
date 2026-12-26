@@ -99,7 +99,7 @@ function pause(signal:AbortSignal,ms:number){
 }
 /** A first question whose answer never came back may have started its own chat, which nothing on this page knows of: sent
  * again it would be asked twice, and counted twice. In a chat already open the server sees the repeat itself (Critic). */
-const MAY_HAVE_ARRIVED="DearPolicy didn't hear back, so your question may have arrived. Refresh this page in a minute and look in your previous chats before you send it again.";
+const MAY_HAVE_ARRIVED="It may still arrive. Refresh this page in a minute and look in your previous chats before you ask again.";
 const HISTORY_FAILED="DearPolicy couldn't load your previous chats.";
 /** A finished answer, with the earlier answers of the chat it replaced (lib/chat/replaced-live.ts). */
 type Finished={answer:ChatAnswer;replaced:ReplacedAnswer[]};
@@ -624,6 +624,8 @@ function ChatContent(){
           ?<div className="alert error message-inline-error" role="alert" data-testid="chat-conflict"><strong>Not sent.</strong><span> {message.error}</span>{conversationId?<button type="button" className="mini-button" disabled={busy} onClick={()=>void restore(conversationId)}>Reload this chat</button>:null}</div>
           :message.stopped
           ?<div className="alert message-inline-error" role="alert" data-testid="chat-stopped-waiting"><strong>Still not answered.</strong><span> {message.error}</span>{conversationId?<button type="button" className="mini-button" disabled={busy} onClick={()=>void restore(conversationId)}>Check for the answer</button>:null}</div>
+          :message.error.startsWith(MAY_HAVE_ARRIVED)
+          ?<div className="alert message-inline-error" role="alert" data-testid="chat-may-have-arrived"><strong>No answer yet.</strong><span> {message.error}</span></div>
           :<div className="alert error message-inline-error" role="alert"><strong>This didn&rsquo;t go through.</strong><span> {message.error.replace(/\.?\s*$/,".")} {(message.error.startsWith(CHAT_GONE_TEXT)||message.error.startsWith(ALREADY_SENT_TEXT))?"":message.restored&&index===messages.length-1&&!busy?"Your question is back in the box below, ready to send again.":"Send it again when you’re ready."}</span></div>):null}
       </div>)}
       {busy?<div className="message assistant"><div className="message-label">DearPolicy</div>

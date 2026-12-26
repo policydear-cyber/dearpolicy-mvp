@@ -66,7 +66,10 @@ test("A question that is never answered says so and goes back in the box", async
   await ask(page);
   await expect(page.locator(".message.user")).toHaveCount(1);
   await page.clock.fastForward(61_000);
-  await expect(page.locator(".chat-window")).toContainText("your question may have arrived. Refresh this page in a minute and look in your previous chats before you send it again.");
+  await expect(page.getByTestId("chat-may-have-arrived")).toHaveText("No answer yet. It may still arrive. Refresh this page in a minute and look in your previous chats before you ask again.");
+  // One message, not two that say opposite things (Test engineer, PR 1550).
+  await expect(page.locator(".chat-window")).not.toContainText("go through");
+  await expect(page.locator(".chat-window")).not.toContainText("ready to send again");
   await expect(page.locator("form textarea").first()).toHaveValue("Is dental covered?");
 });
 
