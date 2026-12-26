@@ -1,6 +1,6 @@
 import { FIGURE_END, NO_SCALE_AFTER, PRINTED_FIGURE, groupsInLakhs, printedNumber } from "@/lib/format/printed-number";
 import { explicitCurrency } from "@/lib/chat/policy-analysis";
-import { isIsoCurrency, normalizeCurrencyCode } from "@/lib/format/currency";
+import { MORE_CURRENCY_CODES, MORE_CURRENCY_SIGNS, isIsoCurrency, normalizeCurrencyCode } from "@/lib/format/currency";
 import { linesFromStoredText } from "@/lib/documents/layout";
 import type { CatalogFormulaKind } from "./benefit-catalog";
 import { wordedShare } from "./word-fractions";
@@ -40,7 +40,7 @@ const NUMBER=String.raw`\d[\d,]*(?:\.\d{1,2})?`;
 // figure at all -- never "S$5" or "S$2" (see lib/documents/messy.ts).
 // The figure is captured whole, separators and all, and read by printedNumber: "€50.000" is fifty thousand, never
 // fifty, and a figure grouped in no known way ("12,50") is no amount at all.
-const MONEY=String.raw`(?:(?:US|S|SG|A|AU|HK|NZ|C|CA)?\$|(?<![A-Za-z])(?:SGD|USD|EUR|GBP|AUD|HKD|MYR|NZD|CAD|JPY|CNY|CHF|IDR|INR|PHP|THB|RM|Rp\.?)(?![A-Za-z])|€|£|¥|₹|₱|฿)\s?(${PRINTED_FIGURE})${FIGURE_END}${NO_SCALE_AFTER}(?![,.]?[OoIl|])`;
+const MONEY=String.raw`(?:(?:US|S|SG|A|AU|HK|NZ|C|CA)?\$|(?<![A-Za-z])(?:SGD|USD|EUR|GBP|AUD|HKD|MYR|NZD|CAD|JPY|CNY|CHF|IDR|INR|PHP|THB|RM|Rp\.?|${MORE_CURRENCY_CODES})(?![A-Za-z])|${MORE_CURRENCY_SIGNS}|€|£|¥|₹|₱|฿)\s?(${PRINTED_FIGURE})${FIGURE_END}${NO_SCALE_AFTER}(?![,.]?[OoIl|])`;
 function amount(raw:string|undefined,text?:string){return printedNumber(raw,null,{lakh:groupsInLakhs(text)});}
 /** A schedule of bare percentages states its basis once, in a heading:
  * "Schedule of Indemnities (% of Sum Insured)", "Compensation (% of S$5,000)".
@@ -66,7 +66,7 @@ function statedCode(text:string):string|null{
 /** A figure that reads as money, not a count: thousands groups ("2.000", "1,500,000", "3 000"), three or more digits,
  * or two decimals. "3" or "10" beside a code-like word is a count. */
 // Never a rate, a multiple or a count: "IRR 4.25%", "IRR 1,250 bps", "SAR 1.5x", "TRY 3 times" (Critic #269 M1).
-const MONEY_SHAPED=String.raw`(?:\d{1,3}(?:[.,' \u00a0]\d{3})+(?:[.,]\d{1,2})?|\d{3,}(?:[.,]\d{1,2})?|\d+[.,]\d{2})(?![\d.,])(?!\s?(?:%|x\b|×|times\b|per\s?cent|percent|bps\b|basis\s+points?))`;
+const MONEY_SHAPED=String.raw`(?:\d{1,3}(?:[.,' \u00a0]\d{3})+(?:[.,]\d{1,2})?|\d{3,}(?:[.,]\d{1,2})?|\d+[.,]\d{2})(?!\d|[.,]\d)(?!\s?(?:%|x\b|×|times\b|per\s?cent|percent|bps\b|basis\s+points?))`;
 function printedMarker(text:string):string|null{
   if(/(?:^|[^A-Za-z])RM\s?\d/.test(text))return "MYR";
   // Signs of one currency only (TE #145 India parity). "Rs" is left out: rupees of several countries print it.
@@ -200,7 +200,10 @@ function capTrailerKnown(rest:string){
 export function parseBenefitValue(cell:string,options?:{percentageBasis?:PercentageBasis|null}):ParsedBenefitValue|null{
   const text=(cell??"").replace(/\s+/g," ").trim();
   if(!text||text.length>80)return null;
-  const currency=statedCode(text);
+  // A code and one lone digit is a count or a label, never an amount: "NOK 1" (next of kin), "MOP 2" (Critic).
+  if(new RegExp(String.raw`^${MORE_CURRENCY_CODES}\s?\d$`).test(text))return null;
+  // "AED 50 per day": the grammar below takes only a whole amount cell, so the code beside a small figure is its currency too.
+  const currency=statedCode(text)??text.match(new RegExp(String.raw`(?<![A-Za-z])(${MORE_CURRENCY_CODES})\s?\d`))?.[1]??null;
   const lower=text.toLowerCase();
   // Never treat a deduction or a range as a payout rule.
   if(/\b(?:less|minus|after deducting|co-?insurance|deductible|excess of|to\s+\$)\b/.test(lower))return null;

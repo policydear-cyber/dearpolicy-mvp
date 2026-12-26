@@ -748,6 +748,8 @@ jobs:
         run: npm run coverage:benefit-sum-line-test
       - name: An amount worked out from a printed share is not reported to the household as an amount that could not be checked
         run: npm run documents:worked-out-share-test
+      - name: A benefit table printed in another market's currency is read in that currency
+        run: npm run policies:more-currencies-test
       - name: A benefit written in a sentence beside a table that was read is kept
         run: npm run policies:beside-table-test
       - name: A certificate with no policy number on the page says so
