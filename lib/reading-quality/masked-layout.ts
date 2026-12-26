@@ -32,11 +32,11 @@ const KEPT_WORDS = new Set((
 ).split(/\s+/).filter(Boolean));
 /** Listed words that are also a surname or a first name. With a capital they are kept only inside one of the phrases below, so
  * "Daisy Ward", "Spouse: Page Day" and "Sum Cash" leave nothing whatever label is beside them, or none. */
-const ALSO_A_NAME = new Set("page day ward holder child home cash sum fee rider board room fire rate per age bonus".split(" "));
+const ALSO_A_NAME = new Set("page day ward holder child home cash sum fee rider board room fire rate per age bonus or the by is week weeks".split(" "));
 const PHRASES = new RegExp("(?<![\\p{L}\\p{M}])(?:"
   + "page (?=\\p{N})|policy holder|sum (?:insured|assured|payable)|life (?:insured|assured|cover)|(?:insured|assured|per) person|person (?:insured|covered)|"
   + "(?:hospital|daily) cash|cash (?:value|surrender value|benefit)|room (?:and|&) board|day surgery|per (?:day|week|month|year|policy|person)|"
-  + "basic (?:plan|policy|rider|premium|benefit|sum (?:insured|assured))|(?:optional|basic) rider|rider (?:premium|benefit)|(?:policy|annual) fee|home cover|age (?:limit|(?=\\p{N}))"
+  + "basic (?:plan|policy|rider|premium|benefit|sum (?:insured|assured))|(?:optional|basic) rider|rider (?:premium|benefit)|(?:policy|annual) fee|home cover|age (?:limit|(?=\\p{N}))|(?<=\\p{N} )weeks?"
   + ")(?![\\p{L}\\p{M}])", "giu");
 /** Currency codes and the signs written with letters: which currency a page prints decides how its figures are read. */
 const CURRENCY_CODES = new Set("SGD USD MYR RM GBP EUR AUD NZD HKD CAD PHP INR IDR THB JPY CNY TWD KRW VND ZAR AED".split(" "));

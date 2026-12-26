@@ -68,6 +68,8 @@ test("a listed word that is also a name is kept only in a phrase of insurance, w
       assert.doesNotMatch(maskText(`${label}${by}${name}`).slice(label.length), /page|day|ward|cash|holder|home|sum|per/i, `${label}${by}${name}`);
   const kept = "Policy Holder\tSum Insured\tLife Assured\nPage 9\tCash Value\tHospital Cash\nRoom and Board\tDay Surgery\tPer Day\tBASIC PLAN\tInsured Person";
   assert.equal(maskText(kept), kept);
+  assert.equal(maskText("Or Mei Ling, The Siauw Giap, Tom Weeks, Is By"), "Xxx Xxx Xxx, Xxx Xxx Xxx, Xxx Xxx, Xxx Xxx");
+  assert.equal(maskText("52 WEEKS\t4 weeks or the limit"), "99 WEEKS\t9 weeks or the limit");
   assert.equal(maskText("limit per day, on page 3"), "limit per day, xx page 9".replace("xx", "xxx"));
 });
 
