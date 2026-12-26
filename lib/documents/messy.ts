@@ -140,7 +140,7 @@ export function patientsNamed(pages: Pick<PdfPage, "text">[], known: string[] = 
       if (read) { found.set(read.toLowerCase(), read); return; }
       const after = AFTER_PATIENT.exec(value);
       // Under an empty label the next line may be the bill's own items ("Blood Panel   S$80.00"): a price beside it is no person.
-      if (!beside.trim() && /\d[.,]\d{2}(?!\d)|\p{Sc}\s?\d/u.test(value)) return;
+      if (!beside.trim() && /\d[.,]\d{2}(?!\d|[.]\d)|\p{Sc}\s?\d/u.test(value)) return;
       // Another label runs on after the name ("Oriel Tamsin Next Kin: ..."): where the name ends is not printed.
       if (after && /^\s*[:：]/.test(after[0])) return;
       const name = (after ? value.slice(0, after.index) : value).replace(/[\s,.;-]+$/, "");

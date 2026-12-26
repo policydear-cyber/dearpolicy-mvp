@@ -47,6 +47,14 @@ T("L6 a cover is confirmed in the sign its line prints, never in another currenc
   for (const [sum, code] of [["TT$500,000", "TTD"], ["KSh 500,000", "KES"], ["GH₵500,000", "GHS"], ["S$500,000", "SGD"], ["AUS$500,000", "AUD"], ["NZ$500,000", "NZD"]]) assert.deepEqual(cover(sum, code), [500000, code], sum);
   for (const [sum, wrong] of [["TT$500,000", "SGD"], ["KSh 500,000", "SGD"], ["KSh 500,000", "USD"], ["NZ$500,000", "SGD"], ["AUS$500,000", "USD"]]) assert.equal(cover(sum, wrong), null, sum + wrong);
 });
+T("L7 the figure's own sign decides: a glued column title or a conversion beside it never hides a printed cover (Critic 2)", () => {
+  for (const [sum, code] of [["TPD$500,000", "SGD"], ["CI$500,000", "SGD"], ["$500,000 (KSh 49,000,000)", "SGD"], ["₹500,000 (KSh 780,000)", "INR"], ["฿500,000 (Dhs 50,000)", "THB"], ["NT$500,000 (AUS$25,000)", "TWD"], ["500,000 S$ (TT$2,500,000)", "SGD"]]) assert.deepEqual(cover(sum, code), [500000, code], sum);
+  for (const [sum, wrong] of [["TT$500,000 (US$73,000)", "USD"], ["KSh 500,000 ($5,000)", "SGD"], ["C$500,000", "SGD"]]) assert.equal(cover(sum, wrong), null, sum + wrong);
+});
+T("L8 a code that is also medical shorthand is money only beside a money-shaped figure (Critic 2)", () => {
+  for (const [line, value] of [["TTD 104 weeks", 104], ["TTD benefit: TTD 500 per week", 500], ["TSH 500", 500], ["Reviewed, NAD 120 days", 120], ["USH 200", 200], ["DHS 123456", 123456]] as const) assert.equal(moneyPrinted(line, value), false, line);
+  for (const [line, value] of [["Sum insured: TTD 500,000", 500000], ["Limit DHS 5,000.00", 5000], ["Limit KSh 500", 500]] as const) assert.equal(moneyPrinted(line, value), true, line);
+});
 T("L5 it is shown with its currency", () => { for (const [sign, code] of [["TT$", "TTD"], ["KSh", "KES"], ["EC$", "XCD|EC\\$"]]) assert.match(formatMoney(5000, sign), new RegExp(code), sign); });
 console.log(`lettered signs: ${failed} failed`);
 if (failed) process.exit(1);
