@@ -15,8 +15,9 @@ const DAY = PRINTED_DATE.replace(/^\(/, "(?<date>");
 const PAYS = String.raw`(?:(?:total|current)\s+)?(?:death\s+(?:benefit|cover|claim\s+value)|(?:amount|sum|benefit)\s+payable\s+on\s+death|(?:basic\s+)?sum\s+(?:assured|insured))`;
 const BONUSES = String.raw`(?:including|inclusive\s+of|with|plus|and)\s+(?:(?:all|your|the|any|attaching|accumulated|accrued|declared|vested|reversionary|guaranteed)\s+)*bonus(?:es)?(?:\s+(?:to\s+date|added|declared))*`;
 const AS_AT = String.raw`\s*[,(]?\s*(?:as\s+)?(?:at|of|on)\s+(?:the\s+)?`;
+const IS_NOW = String.raw`,?\s*\b(?:(?:is|now\s+stands\s+at|stands\s+at)(?:\s+now)?|(?:has\s+)?(?:now\s+)?(?:gone\s+up|increased|risen)\s+to)`;
 /** The whole line: what is paid on death with the bonuses, and one figure. "Projected", a rate or a condition leaves it out. */
-const LINE = new RegExp(String.raw`^${PAYS}\s*[,(]?\s*${BONUSES}\)?(?:${AS_AT}${DAY}\)?)?\s*(?::|\s-|\bis|\t|\|)?\s*${MONEY}(?:${AS_AT}${DAY.replace("<date>", "<after>")}\)?)?\.?$`, "iu");
+const LINE = new RegExp(String.raw`^(?:(?:your|the)\s+)?${PAYS}\s*[,(]?\s*${BONUSES}\)?(?:${AS_AT}${DAY}\)?)?\s*(?::|\s-|\t|\||${IS_NOW})?\s*${MONEY}(?:${AS_AT}${DAY.replace("<date>", "<after>")}\)?)?\.?$`, "iu");
 /** The whole of what is paid on death, with no word of bonuses on its own line ("Total payable on death at 31/10/2026:
  * S$48,420"; TE2 round 191 #7): said only when the statement's own lines add up to it, the sum assured plus the bonuses. */
 const TOTAL_LINE = new RegExp(String.raw`^(?:total\s+(?:(?:amount|sum|benefit)\s+)?payable\s+(?:on|upon)\s+death|total\s+death\s+benefit)(?:${AS_AT}${DAY}\)?)?\s*(?::|\s-|\bis|\t|\|)?\s*${MONEY}(?:${AS_AT}${DAY.replace("<date>", "<after>")}\)?)?\.?$`, "iu");

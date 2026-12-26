@@ -34,6 +34,11 @@ test("where a benefit must be used, and what it must come with", () => {
   for (const [l, n] of [["Medical expenses overseas: S$500,000", 500000], ["Death: S$90,000 in Singapore dollars", 90000], ["Physio at panel clinics: S$90", 90], ["Physio: S$90 premium payable with approval", 90], ["Specialist: S$100 Physio with referral", 100]] as const) assert.equal(beside(l, n), null, l);
   assert.equal(beside("Physio: S$90 with GP referral", 90, ["with GP referral"]), null);
 });
+test("how often, from when, how many, and two kinds of one benefit (wording probe, second round)", () => {
+  for (const [l, n] of [["Glasses: S$300 every two years", 300], ["Glasses: S$300 per 24 months", 300], ["Income: S$3,000 a month, deferred 90 days", 3000], ["Income: S$3,000 per month, deferment period: 60 days", 3000], ["Checkup: S$200 per year from year 2", 200], ["Checkup: S$200 from the second policy year", 200], ["Physio: S$80 x 10", 80], ["Physio: S$80 (10 max)", 80], ["Travel delay: S$100 / 6 hrs", 100], ["Rehab: S$5,000 as an inpatient", 5000], ["Rehab: S$5,000 for day surgery", 5000], ["Home nurse: S$90 a day following hospital stay", 90], ["Crowns: S$600 per tooth, one per year", 600],
+    ["Death: S$80,000 before age 70, S$40,000 from age 70", 80000], ["Maternity: S$3,000 normal delivery, S$6,000 caesarean", 3000], ["Maternity: Normal delivery S$3,000; Caesarean S$6,000", 6000], ["Surgery: Inpatient S$9,000 / Outpatient S$2,000", 2000]] as const) assert.equal(beside(l, n), l.slice(l.indexOf(": ") + 2), l);
+  for (const [l, n] of [["Rental income: S$1,000 a month", 1000], ["Death: S$80,000 before tax S$90.00", 80000], ["Cover from year 2: S$200", 200], ["Death: S$80,000 Hospital cash S$100 following surgery", 80000], ["Physio: S$80 x 10,000", 80]] as const) assert.equal(beside(l, n), null, l);
+});
 test("another column's words are another plan's: only the cell that prints the amount is read", () => {
   assert.equal(beside("Dental\tS$500\tS$800 if referred", 500), null);
   assert.equal(beside("Dental\tS$500\tS$800 if referred", 800), "S$800 if referred");

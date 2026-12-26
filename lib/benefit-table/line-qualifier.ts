@@ -43,10 +43,14 @@ const WHERE_OR_WITH = new RegExp([
   String.raw`\b(?:outside|within)\s+(?:of\s+)?(?:Singapore|Malaysia|(?:the|your)\s+(?:panel|network|country|home\s+country))\b`, String.raw`\bin\s+(?:Singapore|Malaysia)\b(?!\s+dollars?\b)`, String.raw`(?<=\s)overseas\b`,
   String.raw`\b(?:with(?:out)?|on|upon|by)\s+(?:(?:an?|our|the|your|prior|written)\s+){0,2}(?:(?:GP|doctor|specialist|panel)(?:['\u2019]s)?\s+)?(?:referral|pre-?\s?approval|approval|pre-?\s?authori[sz]ation|prescription|referral\s+letter)\b`, String.raw`\breferred\s+by\b`,
   String.raw`\b(?:referral|referral\s+letter|letter|pre-?\s?approval|approval|pre-?\s?authori[sz]ation|prescription)\s+(?:is\s+)?(?:needed|required)\b`,
+  // How often, from when, how many and at what value (wording probe, second round).
+  String.raw`\b(?:every|per)\s+(?:${NUMBER}|\d{2,3})\s+(?:months?|years?)\b`, String.raw`(?<=\s)/\s*\d{1,3}\s*(?:hrs?|hours?|days?|months?)\b`, String.raw`\bdefer(?:red|ment|ral)\b(?:\s+period)?(?:\s+(?:of|for|by))?\s*:?\s*\d{1,3}\s+(?:days?|weeks?|months?)\b`,
+  String.raw`\bfrom\s+(?:(?:the\s+)?(?:second|third|fourth|fifth|\d(?:nd|rd|th))\s+(?:policy\s+)?year|(?:policy\s+)?year\s+\d{1,2})\b`, String.raw`(?<!\p{L})[x\u00d7]\s*\d{1,3}\b(?!\s*(?:\p{L}|[,.]?\d))`, String.raw`\(\s*\d{1,3}\s+max(?:imum)?\s*\)`, String.raw`(?:,\s|[(;]\s*)\s*${NUMBER}\s+(?:per|a|each|every)\s+(?:policy\s+)?(?:year|month|visit|trip|claim|event)\b`,
+  String.raw`\bfollowing\s+(?:an?\s+|the\s+|your\s+)?(?:hospital|surgery|accident|discharge|operation|admission)\b`, String.raw`\bas\s+an?\s+(?:in|out|day)-?patient\b`, String.raw`\bfor\s+(?:day\s+surgery|(?:in|out)patients?|sports?|emergenc(?:y|ies))\b`, String.raw`\b(?:depreciat(?:ed|ion)|wear\s+and\s+tear)\b`,
 ].join("|"), "giu");
-/** Two figures of one benefit, each with whom it is for: "S$5,000 (adult) / S$2,000 (child)". Shown alone, an adult could take the
+/** Two figures of one benefit, each with whom or what it is for: "S$5,000 (adult) / S$2,000 (child)". Shown alone, an adult could take the
  * child's as theirs. The whole statement must be this shape, and the two must be different people. */
-const WHOM = String.raw`(?:adults?|child(?:ren)?|self|main\s+insured|insured|member|employee|spouse|husband|wife|parents?|dependants?|dependents?|seniors?|policyholder)`;
+const WHOM = String.raw`(?:adults?|child(?:ren)?|self|main\s+insured|insured|member|employee|spouse|husband|wife|parents?|dependants?|dependents?|seniors?|policyholder|normal(?:\s+delivery)?|c(?:a?e)?sarean(?:\s+(?:section|delivery))?|c-section|in-?patient|out-?patient|(?:non-?)?panel|first\s+child|twins?)`;
 const SUM = String.raw`(?:(?:up\s+to|max(?:imum)?(?:\s+of)?)\s+)?(?:\p{Sc}|[A-Z]{1,3}\p{Sc}|[A-Z]{3})\s?\d[\d,]*(?:\.\d+)?(?:\s?(?:million|mil|k|m)\b)?(?:\s+(?:a|per|each|every)\s+(?:day|visit|trip|year|month|claim|week|night))?`;
 const WHOM_AFTER = String.raw`\s*(?:\(\s*(?:(?:per|for|each)\s+(?:an?\s+|each\s+|the\s+|your\s+)?)?(?<w>${WHOM})\s*\)|(?:(?:per|for|each)\s+(?:an?\s+|each\s+|the\s+|your\s+)?)?(?<v>${WHOM}))`;
 const WHOM_BEFORE = String.raw`(?<w>${WHOM})\s*[:\u2013-]?\s*`;
@@ -62,7 +66,7 @@ export function byWhom(own: string): boolean {
   const one = (g.w1 ?? g.v1).toLowerCase(), two = (g.w2 ?? g.v2).toLowerCase(), figures = moneyIn(own);
   return one !== two && figures.length === 2 && figures[0].value !== figures[1].value;
 }
-const PLAIN = new Set("payable paid daily weekly monthly yearly annually per a an the and or on in is are session sessions occurrence basis each every day week month year visit trip event claim person amount sum benefit also for up to".split(" "));
+const PLAIN = new Set("payable paid daily weekly monthly yearly annually per a an the and or on in is are session sessions occurrence basis each every day week month year visit trip event claim person tooth amount sum benefit also for up to".split(" "));
 /** Only plain words stand between the figure before and these: "S$100,000 critical illness accelerated" and "premium payable in
  * 12 monthly instalments" are about something else (Critic on #1596). In a bracket of its own, only a premium or bonus is. */
 function aboutAmount(own: string, at: number): boolean {
@@ -91,14 +95,14 @@ const holds = (cell: string, what: Beside) => typeof what === "number" ? moneyIn
   : what === "as_charged" ? AS_CHARGED.test(cell) : [...cell.matchAll(/(\d+(?:\.\d+)?)\s?%/g)].some((m) => Number(m[1]) === what.percent);
 const JOINS = ["reduces", "reducing", "falls", "falling", "decreases", "decreasing", "or", "and", "less", "minus", "plus", "with", "after", "up", "max", "maximum", "limited", "of", "subject", "otherwise", "then"];
 /** Words that tie a second figure to the first one. A closed list: any other word before it names somebody or something else. */
-const TIES = new Set([...JOINS, ..."a an the to per each every in all for on by at if when only once after first next from any one full your aged age over under above below item items visit visits claim claims day days week weeks month months year years annum trip trips event person life family policy lifetime total overall aggregate co payment copayment insurance coinsurance deductible excess share bill cost costs salary rest balance remaining remainder whichever is lower higher greater less same hours hour night nights tooth pregnancy child children".split(" ")]);
+const TIES = new Set([...JOINS, ..."a an the before to per each every in all for on by at if when only once after first next from any one full your aged age over under above below item items visit visits claim claims day days week weeks month months year years annum trip trips event person life family policy lifetime total overall aggregate co payment copayment insurance coinsurance deductible excess share bill cost costs salary rest balance remaining remainder whichever is lower higher greater less same hours hour night nights tooth pregnancy child children".split(" ")]);
 const wordsOf = (t: string) => t.toLowerCase().match(/\p{L}+/gu) ?? [];
 const UNIT = String.raw`(?:insured\s+|single\s+|policy\s+|calendar\s+)?(?:person|item|article|piece|visit|claim|day|night|week|month|year|annum|trip|event|accident|illness|disability|tooth|pregnancy|lifetime)`;
 const SPAN = String.raw`(?:the\s+)?(?:first|last|next)?\s*(?:${NUMBER}\s+)?(?:days?|weeks?|months?|years?)`;
 /** What may follow a second figure that only a comma or semicolon joins to a bare first one ("S$5,000, S$1,000 any one item"): its
  * unit, that it is a total, how often, or an age or time, and nothing else. "S$300,000 for Omar", "on critical illness" and "(Omar)"
  * say it is somebody's or something else's (Critic on #1585). */
-const OWN_LIMIT = new RegExp(String.raw`^\s*(?:[,(]?\s*(?:(?:for\s+)?(?:per|each|every|an?|any\s+one|any)\s+${UNIT}|of\s+(?:each|every|any|the|your)\s+(?:hospital\s+|medical\s+)?(?:claims?|bills?|visits?|costs?|loss|charges|expenses)|(?:in\s+)?(?:total|all|aggregate)|overall|lifetime|limit|max(?:imum)?|(?:max(?:imum)?\s+(?:of\s+)?|up\s+to\s+|for\s+)?${NUMBER}\s+${UNIT}s?`
+const OWN_LIMIT = new RegExp(String.raw`^\s*(?:[,(]?\s*(?:(?:for\s+)?(?:per|each|every|an?|any\s+one|any)\s+${UNIT}|of\s+(?:each|every|any|the|your)\s+(?:hospital\s+|medical\s+)?(?:claims?|bills?|visits?|costs?|loss|charges|expenses)|(?:in\s+)?(?:total|all|aggregate)|overall|lifetime|limit|max(?:imum)?|(?:max(?:imum)?\s+(?:of\s+)?|up\s+to\s+|for\s+)?${NUMBER}\s+${UNIT}s?|(?:there)?after(?:wards)?|from\s+then\s+on`
   + String.raw`|(?:only\s+)?(?:(?:if|when|once|from|for|until|after|before)\s+)?(?:you\s+are\s+|the\s+)?(?:aged?|over|under|above|below)\s+(?:age\s+)?\d{1,3}(?:\s+(?:or|and)\s+(?:over|above|older|under|below|younger))?|(?:after|in|during|for|within)\s+${SPAN}|from\s+the\s+\d{1,3}(?:st|nd|rd|th)\s+${UNIT}|from\s+(?:day|year|month)\s+\d{1,3})\s*\)?)+[.,;]?\s*$`, "iu");
 const SHARE_OR = /^\)?\s*of\s+(?:the\s+|your\s+)?(?:basic\s+)?(?:sum\s+(?:insured|assured)|cover(?:age)?\s+amount)\s*,?\s*or\s+(?:up\s+to\s+)?$/i;
 const RANGE = /^\s*to\s*$/i;
