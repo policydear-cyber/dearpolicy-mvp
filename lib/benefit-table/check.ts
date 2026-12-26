@@ -11,6 +11,7 @@ import { setsDeathBenefit, wholeSumChange, type NewSum, type WholeSum } from "@/
 import { normalizePersonName } from "@/lib/insurance";
 import { DOT_MARKET, SCALE_WORD, printedNumber as scaledFigure, scaleOf } from "@/lib/format/printed-number";
 import { categoryOfBenefit } from "@/lib/coverage/table-figures";
+import { ownWords } from "./own-words";
 import { figuresDifferByPlan, planCellRun } from "@/lib/insurance/scale-limit";
 import { planTypeOfPages, type PlanType } from "@/lib/coverage/plan-type";
 import { nameOnPage, otherLife } from "./lives";
@@ -324,6 +325,9 @@ export type CheckedBenefit = ReadBenefit & { source: Source; currency: string | 
    * perPersonRow: a row whose own line or the next prints another figure, such as an age or a child's rate, is not every
    * named insured's). Unset when the quote was not placed on its page. */
   rowText?: string; nextLine?: string; prevLine?: string;
+  /** The line whose words may stand beside the amount, where the page prints the quote on lines that differ (own-words.ts): null when
+   * which one is this row's can't be told. Unset: rowText and nextLine. */
+  ownWords?: { line: string | null; next: string | null };
   /** Its own whole line says the figure is each insured person's, and no other line of the document may leave one of them out
    * (each-person-line.ts). */
   eachPersonOwnLine?: true;
@@ -2834,7 +2838,7 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
       const text = pageText(source.page), from = text.lastIndexOf("\n", at.start - 1) + 1, to = lineEndAt(text, at.end);
       const prevFrom = from > 0 ? text.lastIndexOf("\n", from - 2) + 1 : -1;
       return { rowText: text.slice(from, to), nextLine: to < text.length ? text.slice(to + 1, lineEndAt(text, to + 1)) : "",
-        prevLine: prevFrom >= 0 ? text.slice(prevFrom, from - 1) : "" };
+        prevLine: prevFrom >= 0 ? text.slice(prevFrom, from - 1) : "", ...ownWords(text, source.excerpt, benefit) };
     })() : null;
     const columnMarks = str(b.column) ? headingMarks(pageText(source.page), str(b.column)!) : [];
     const kind = limitKind({ benefit, section: str(b.section), quote: source.excerpt, sentence: at ? quoteSentence(pageText(source.page), at.start, at.end) : null });

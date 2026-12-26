@@ -204,6 +204,8 @@ jobs:
         run: npm run benefit-table:premium-row-test
       - name: Coverage shows what a benefit's own line prints beside its amount
         run: npm run benefit-table:line-qualifier-test
+      - name: Words beside an amount are its own line's
+        run: npm run benefit-table:own-words-test
       - name: What the household pays is never listed as a benefit paid
         run: npm run benefit-table:you-pay-test
       - name: Home and Life stages open on the owner, or on the first person with a document when the owner has none
