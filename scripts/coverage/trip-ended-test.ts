@@ -89,7 +89,7 @@ async function home() {
   if (process.env.DEARPOLICY_DISPOSABLE_DB !== "1" || !/@(localhost|127\.0\.0\.1)[:/]|host=\//.test(url)) { console.log("trip ended, Home: skipped (set DEARPOLICY_DISPOSABLE_DB=1 and a local DATABASE_URL)"); return; }
   for (const k of Object.keys(process.env)) if (/API_KEY|ANTHROPIC|OPENAI/i.test(k)) delete process.env[k];
   globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
-  const read = Array.from({ length: 4 }, () => randomUUID() as string);
+  const read = Array.from({ length: 6 }, () => randomUUID() as string);
   Object.assign(process.env, { DEV_AUTH_ENABLED: "1", DEARPOLICY_BENEFIT_TABLE: "1", DEARPOLICY_ALPHA_ACCOUNTS: read.join(",") });
   const { query } = await import("@/lib/db/client");
   const { GET: dashboard } = await import("@/app/api/dashboard/route");
@@ -174,13 +174,24 @@ async function home() {
     // The wording's own name says annual trips too, so on its own it is held to no trip; its benefits are the certificate's.
     const wording = { product: "Kestrel Travel, single and annual trips", type: "Travel", number: null, role: "policy_wording", from: null, to: null, cover: "Travel insurance", of: single.product, lines: [["Travel", "Baggage delay", 700], ["Personal Accident", "Accidental injury on a trip", 40000]] as Plan["lines"], pages: "Kestrel Travel\nBaggage delay: S$700\nAccidental injury on a trip: S$40,000" };
     const { member } = await household([{ ...single, cover: "Travel insurance" }, wording, { ...accident, cover: "Accident cover" }], read[3]);
-    const rows = async (category: string) => (await (await cover(new NextRequest(`http://localhost/api/coverage?familyMemberId=${member}&category=${encodeURIComponent(category)}`))).json() as { table: { benefit: string; endedText?: string; coverDocumentId?: string }[] }).table;
+    const rows = async (category: string) => (await (await cover(new NextRequest(`http://localhost/api/coverage?familyMemberId=${member}&category=${encodeURIComponent(category)}`))).json() as { table: { benefit: string; endedText?: string; coverDocumentIds?: string[] }[] }).table;
     const travel = await rows("Travel"), pa = await rows("Personal Accident");
     if (process.env.SHOW) console.log(JSON.stringify([travel, pa], null, 1));
     assert.equal(travel.find((x) => x.benefit === "Baggage delay")?.endedText, words(-83), JSON.stringify(travel));
     assert.ok(pa.some((x) => /Personal accident cover/.test(x.benefit)));
     for (const x of pa) assert.equal(x.endedText, /Personal accident cover/.test(x.benefit) ? undefined : words(-83), x.benefit);
-    assert.ok([...travel, ...pa].every((x) => x.coverDocumentId === undefined));
+    assert.ok([...travel, ...pa].every((x) => x.coverDocumentIds === undefined));
+  });
+  await test("two trips under one plan's name: the one still to come never says it ended", async () => {
+    const { GET: cover } = await import("@/app/api/coverage/route");
+    const next = { ...single, number: "KT-30555", from: 20, to: 30, cover: "Travel insurance", lines: [["Travel", "Trip cancellation", 9000]] as Plan["lines"], pages: single.pages?.replace(single.number!, "KT-30555") };
+    for (const [i, plans] of [[{ ...single, cover: "Travel insurance" }, next], [next, { ...single, cover: "Travel insurance" }]].entries()) {
+      const { member } = await household(plans, read[4 + i]);
+      const table = (await (await cover(new NextRequest(`http://localhost/api/coverage?familyMemberId=${member}&category=Travel`))).json() as { table: { benefit: string; figure: string; endedText?: string }[] }).table;
+      if (process.env.SHOW) console.log(JSON.stringify(table.map((x) => [x.benefit, x.figure, x.endedText])));
+      const live = table.filter((x) => /9,000/.test(x.figure)); assert.ok(live.length, JSON.stringify(table));
+      for (const x of live) assert.equal(x.endedText, undefined, `order ${i}`);
+    }
   });
   await test("Policy dates and Life stages say of a trip what its card says: nothing is asked once it is over", async () => {
     const { GET: dates } = await import("@/app/api/policies/dates/route");

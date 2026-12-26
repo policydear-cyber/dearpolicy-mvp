@@ -56,10 +56,13 @@ async function tableRows(accountId:string,member:string,category:string,gone:Rea
     // and a rider on one certificate give no one "own sum" (Critic M1).
     const ownSum=(documentId:string)=>{const sums=new Set((person?.covers??[]).filter(x=>x.source?.documentId===documentId).map(x=>{const sum=x.confirmation?.status==="corrected"?x.confirmation.sumInsured:x.sumInsured;return sum!=null?formatMoney(sum,x.currency):null;}).filter((x):x is string=>!!x));
       return sums.size===1?[...sums][0]:null;};
+    // The documents of the cover the row belongs to: a benefit is often read from the plan's wording. Read from a paper of that cover,
+    // the row is that paper's own: two trips under one plan's name share a key, and only one of them may be over.
+    const coverDocumentsOf=(r:{coverKey?:string|null;source:{documentId:string}})=>{const of=(person?.covers??[]).filter(c=>!!r.coverKey&&c.coverKey===r.coverKey).flatMap(c=>[c.source,...(c.copyDocuments??[])].flatMap(x=>x?.documentId?[x.documentId]:[]));
+      return !of.length||of.includes(r.source.documentId)?[r.source.documentId]:[...new Set(of)];};
     return categoryRows(category,person?.rows??[],person?.name,hospitalPlanDocuments(documents)).map(r=>{const f=shortFigure(r);const others=holders(r.source.documentId).filter(p=>p.id!==member).map(p=>person&&sameName(p.name,person.name)?`another household member named ${p.name}`:p.name);
       return{benefit:r.benefit,product:r.product,cover:r.cover,plan:r.plan,figure:f.text,note:f.note,detail:rowDetail(r)||null,document:name(r.source.documentId,r.source.document),page:r.source.page,excerpt:r.source.excerpt,documentId:r.source.documentId,
-        // The document of the cover the row belongs to, as Home's card takes it: a benefit is often read from the plan's wording.
-        coverDocumentId:(person?.covers??[]).find(c=>!!r.coverKey&&c.coverKey===r.coverKey)?.source?.documentId??r.source.documentId,
+        coverDocumentIds:coverDocumentsOf(r),
         shared:others.length?{others,ownSum:ownSum(r.source.documentId)}:null};});
   }catch(error){console.warn("Benefit table unavailable for Coverage:",error instanceof Error?error.message:error);return [];}
 }
@@ -115,10 +118,10 @@ async function coverage(request: NextRequest) {
   const verdict=coverVerdict({proven:proven+payload.derived.length+payload.table.length+(seen.kind?.current?.length?1:0),
     unmatchedLines:payload.confirmed.length-proven,referenceOnly:payload.derived.length?0:payload.reference.length,held:payload.held});
   // A figure of a trip that is over says so on its own card, by the rule Home's card goes by. Optional.
-  const trips=await endedTripsOf(accountId,member,[...confirmedShown.map(r=>r.policy_id),...payload.table.flatMap(r=>[r.documentId,r.coverDocumentId])]).catch(()=>new Map<string,{text:string}>());
+  const trips=await endedTripsOf(accountId,member,[...confirmedShown.map(r=>r.policy_id),...payload.table.flatMap(r=>[r.documentId,...r.coverDocumentIds])]).catch(()=>new Map<string,{text:string}>());
   const over=(id:string)=>trips.has(id)?{endedText:trips.get(id)!.text}:{};
   const shownRows=confirmedShown.map(r=>({...r,...over(r.policy_id)})).map(r=>provenLine(r as {confirmed?:boolean|null;evidence_verified?:boolean|null})?r:{...r,amount:null,period:null}).map(r=>toCheck?.has(r.policy_id)?{...r,nameToCheck:toCheck.get(r.policy_id)}:r);
-  const tableShown=payload.table.map(({documentId,coverDocumentId,...r})=>({...r,...over(coverDocumentId),...(toCheck?.has(documentId)?{nameToCheck:toCheck.get(documentId)}:{})}));
+  const tableShown=payload.table.map(({documentId,coverDocumentIds,...r})=>({...r,...(coverDocumentIds.every(id=>trips.has(id))?over(coverDocumentIds[0]):{}),...(toCheck?.has(documentId)?{nameToCheck:toCheck.get(documentId)}:{})}));
   const {held:_held,...shown}=payload;void _held;
   return NextResponse.json(maskShownText({...shown,confirmed:shownRows,table:tableShown,verdict,kind:seen.kind??null,notFullyRead:notRead}));
  }catch(error){return routeErrorResponse(error);}
