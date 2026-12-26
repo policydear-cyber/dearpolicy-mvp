@@ -51,9 +51,12 @@ test("LT2d never for life beside an end, a yearly period, another plan or a ride
 });
 test("LT2e the plan's own name in place of 'this policy', though it is renewed each year (TE2 round 191 #4)", () => {
   const notice = "Harbour Life Notice\nHarbour Life\nYour Harbour Life cover is renewed from 1 December 2026.\nPremium for the year: S$1,020.00\n";
-  assert.equal(printedLifetimeTerm([notice + "Harbour Life covers you for life."]), "Whole life");
+  assert.equal(printedLifetimeTerm([notice + "Harbour Life covers you for life."], "Harbour Life"), "Whole life");
+  assert.equal(printedLifetimeTerm([notice + "Harbour Life covers you for life."]), null);
+  // A benefit's own heading is no name of the policy.
+  assert.equal(printedLifetimeTerm(["Harbour Family Plan\nCritical Care\nCritical Care covers you for life.\nDeath benefit for 20 years"], "Harbour Family Plan"), null);
   for (const t of [notice + "Harbour Life covers you for life.\nCover ends on 30 November 2027.", notice + "Harbour Plus covers you for life.", notice + "Rider:\nHarbour Life covers you for life.", "Tern Term Plan\nTern Term Plan covers you for life.",
-    notice.replace("from 1 December 2026", "for the period to 30 November 2027") + "Harbour Life covers you for life.", notice + "Harbour Life covers you for life insurance claims."]) assert.equal(printedLifetimeTerm([t]), null, t);
+    notice.replace("from 1 December 2026", "for the period to 30 November 2027") + "Harbour Life covers you for life.", notice + "Harbour Life covers you for life insurance claims."]) assert.equal(printedLifetimeTerm([t], t.startsWith("Tern") ? "Tern Term Plan" : "Harbour Life"), null, t);
 });
 test("LT7 cover for one school year, as a whole sentence (TE2 round 191 #5)", () => {
   for (const t of ["Cover is for the school year.", "Policy no. 1\nYour cover is for the 2026 school year only.", "This plan lasts for one academic year"]) assert.equal(forSchoolYear(t), true, t);
