@@ -121,7 +121,9 @@ const AFTER_PATIENT = /\s*(?:[\t(\d:：|]|\s{2,}|\b(?:nric|fin|dob|d\.o\.b|mrn|h
 const NOT_A_PATIENT = /\b(?:patients?|private|subsidi[sz]ed|resident|citizen|foreign(?:er)?|paying|pays?|paid|share|portion|responsibility|surgery|walk-?in|walk|new|existing|returning|cash|outpatient|inpatient|copy|details|information|particulars|account|total|charges?|clinic|hospital|polyclinic|medical|department|dept|emergency|centre|center|services?|laboratory|pharmacy|physician|doctor|referring|corporate|client|customer|records?|day\s+case|adult|male|female|thank|payer|guarantor)\b/i;
 /** A bill's own item under an empty label ("Patient Name" / "Consultation Fee"): every word is one of these. One alone may be
  * a name ("Tan Fee Ling"). */
-const BILL_ITEM = /^(?:fees?|charges?|costs?|consultations?|medicines?|medications?|drugs?|treatments?|procedures?|prescriptions?|injections?|vaccinations?|vaccines?|tablets?|capsules?|supplies|consumables|physiotherapy|dental|screening|x-?rays?|ultrasound|scans?|tests?|blood|panel|chest|wound|laboratory|diagnos\w*|therapy|dressings?|description|quantity|qty|unit|price|subtotal|sub-total|total|amounts?|gst|vat|discounts?|deposit|balance|items?|review|follow-?up|gp|specialist|doctor(?:'s)?|of|and|for|the|&)$/i;
+const BILL_ITEM = /^(?:fees?|charges?|costs?|consultations?|medicines?|medications?|drugs?|treatments?|procedures?|prescriptions?|injections?|vaccinations?|vaccines?|tablets?|capsules?|supplies|consumables|physiotherapy|dental|screening|x-?rays?|ultrasound|scans?|tests?|blood|panel|chest|wound|laboratory|diagnos\w*|therapy|dressings?|description|quantity|qty|unit|price|subtotal|sub-total|total|amounts?|gst|vat|discounts?|deposit|balance|items?|review|follow-?up|gp|specialist|doctor(?:'s)?|professional|admin(?:istration)?|registration|surcharges?|sessions?|physio|mri|ct|ecg|urine|stool|cough|antibiotics?|eye|ear|nasal|skin|pain|of|and|for|the|&)$/i;
+/** A last word that no surname is: "Paracetamol Tablets", "Amoxicillin Syrup", "Lumbar X-Ray". "Fee", "Price" and "Test" may end a name. */
+const ENDS_AS_ITEM = /\s(?:tablets?|capsules?|syrup|ointment|lotion|cream|inhaler|injections?|x-?rays?|ultrasound|scans?|sessions?|consultations?|medications?|medicines?|vaccin(?:es?|ations?)|dressings?|physiotherapy|surcharges?|charges)$/i;
 /** A vet's bill: its patient is an animal, often printed with its owner's family name ("Patient: Biscuit Tamsin"). */
 const VET = /\b(?:veterinar(?:y|ian)|vet(?:s|\s+(?:clinic|hospital|practice|surgery|centre|center))|animal\s+(?:clinic|hospital|medical)|species|breed|microchip)\b/i;
 const PATIENT_TITLE = /^(?:mr|mrs|ms|miss|mdm|madam|master|mstr|dr)\.?\s+/i;
@@ -147,7 +149,7 @@ export function patientsNamed(pages: Pick<PdfPage, "text">[], known: string[] = 
       const name = (after ? value.slice(0, after.index) : value).replace(/[\s,.;-]+$/, "");
       if ((name.match(/,/g) ?? []).length > 1) return;
       const words = name.replace(/,/g, " ").split(/\s+/).filter(Boolean);
-      if (words.length < 2 || words.length > 7 || NOT_A_NAME.test(name) || NOT_A_PATIENT.test(name) || words.every((w) => BILL_ITEM.test(w))) return;
+      if (words.length < 2 || words.length > 7 || NOT_A_NAME.test(name) || NOT_A_PATIENT.test(name) || words.every((w) => BILL_ITEM.test(w)) || ENDS_AS_ITEM.test(name)) return;
       if (!words.every((w) => /^\p{Lu}[\p{L}\p{M}.'’-]*$/u.test(w) || NAME_PARTICLE.test(w)) || !words.some((w) => /\p{L}[\p{L}\p{M}]/u.test(w))) return;
       found.set(words.join(" ").toLowerCase(), words.join(" ") === name ? name : name.replace(/\s+/g, " "));
     });
