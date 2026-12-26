@@ -47,6 +47,8 @@ test("Join pressed before the page is ready: the invitation is still there, and 
     sent = route.request().postDataJSON();
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) });
   });
+  // The made-up invitation is one sent to this person (the page asks before anything is pressed).
+  await page.route("**/api/household/invitations/look", (route) => route.fulfill({ json: { forYou: true, household: "The Lim family", joined: false } }));
   await page.goto(`/invite?token=${token}`, { waitUntil: "commit" });
   const join = page.getByRole("button", { name: "Join household" });
   await expect(join).toBeVisible();

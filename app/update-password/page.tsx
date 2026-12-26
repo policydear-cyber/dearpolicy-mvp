@@ -38,14 +38,15 @@ export default function UpdatePasswordPage({ searchParams }: { searchParams: Pro
       const response = await send("/api/household", { cache: "no-store" });
       const data = response.ok ? await response.json().catch(() => null) : null;
       const mine = data?.memberships?.some((m: { householdId: string; role: string }) => m.householdId === data.activeHouseholdId && m.role === "owner");
+      // Left before choosing a password, and finished later from the reminder: still on their way to that household. Not
+      // once they have one: reached with Back after joining, the used invitation was kept again (Test engineer 1, PR 1608).
+      const joining = safeInviteNext(typeof params.next === "string" ? params.next : null);
+      if (!gone && joining && (!data || data.choosePassword)) rememberInvite(joining);
       if (!gone && data?.activeHouseholdId && (!mine || data.activeHouseholdCurrency)) setSetUp(true);
     })();
     return () => { gone = true; };
-  }, [params.first]);
+  }, [params.first, params.next]);
   const askHousehold = first && !safeInviteNext(typeof params.next === "string" ? params.next : null);
-  // Left before choosing a password, and finished later from the reminder: still on their way to that household.
-  const joining = first ? safeInviteNext(typeof params.next === "string" ? params.next : null) : null;
-  useEffect(() => { if (joining) rememberInvite(joining); }, [joining]);
   // Saved by an earlier press whose other half failed: the next press sends only the rest.
   const [passwordSaved, setPasswordSaved] = useState(false);
   // The household kept other details than the ones on the page: said before going on, never passed over.

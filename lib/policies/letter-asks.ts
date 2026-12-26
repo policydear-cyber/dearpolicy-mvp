@@ -104,7 +104,20 @@ function receivedAll(received: string, ask: string): boolean {
 /** The same later letter says something is still to come. */
 const STILL_NEEDED = /\b(?:still|also)\s+(?:need|require|waiting|awaiting|outstanding|missing|to\s+receive)\b|\b(?:remains?|are|is)\s+(?:still\s+)?outstanding\b|\bhave\s+not\s+(?:yet\s+)?received\b/i;
 
+/** A choice the household loses once the day passes: "You can move to a plan with a lower premium if you write to us by 20 January
+ * 2027." (TE2 round 201 #2). To another plan, or a lower premium or cover, by telling the insurer; never a sale of more. */
+const MOVE_BY = new RegExp(String.raw`^you\s+(?:can|may)\s+(?:move|change|switch|transfer|downgrade)\s+(?:your\s+(?:plan|policy|cover)\s+)?to\s+(?:an?|another|any|the)\s+[^.;:\d]{3,90}?,?\s+(?:if\s+you\s+(?:write\s+to|tell|contact|call|let)\s+us(?:\s+know)?|by\s+(?:writing\s+to|telling|contacting|calling)\s+us)\s+(?:by|before|on\s+or\s+before|(?:no|not)\s+later\s+than)\s+(?:the\s+)?${PRINTED_DATE}\.?$`, "i");
+const NOT_A_MOVE = /\b(?:example|sample|specimen|riders?|higher|upgrade|add|offer|promotion\w*|voucher|gift|unless|except|cannot|not\s+(?:be\s+)?(?:able|allowed))\b/i;
+
+/** What the insurer must be told by a day, when it is so: "Please tell us by 5 January 2027 if you have had an accident since 15
+ * January 2026.", "Please let us know if anyone else drives the car by ..." (TE2 round 202 #2). Never a survey or an offer. */
+const TELL_US = [new RegExp(String.raw`^(?:please|you\s+(?:must|need\s+to|should))\s+(?:tell|inform|notify|let)\s+us(?:\s+know)?\s+(?:by|before|on\s+or\s+before|(?:no|not)\s+later\s+than)\s+(?:the\s+)?${PRINTED_DATE},?\s+if\s+(?:you|your|any|anyone|there|the)\b[^.;?]{5,140}\.?$`, "i"),
+  new RegExp(String.raw`^(?:please|you\s+(?:must|need\s+to|should))\s+(?:tell|inform|notify|let)\s+us(?:\s+know)?\s+if\s+(?:you|your|any|anyone|there|the)\b[^.;?\d]{5,140}\s(?:by|before|on\s+or\s+before|(?:no|not)\s+later\s+than)\s+(?:the\s+)?${PRINTED_DATE}\.?$`, "i")];
+TELL_US.push(new RegExp(String.raw`^if\s+(?:you|your|any|anyone|there|the)\b[^.;?]{5,140},\s*(?:please|you\s+(?:must|need\s+to|should))\s+(?:tell|inform|notify|let)\s+us(?:\s+know)?\s+(?:by|before|on\s+or\s+before|(?:no|not)\s+later\s+than)\s+(?:the\s+)?${PRINTED_DATE}\.?$`, "i"));
+const NOT_TOLD = /\b(?:interested|like\s+(?:to|a|us)|survey|feedback|appointment|newsletter|brochure|offers?|voucher|gift|quot\w*|questions?|help|example|sample|specimen|premiums?\s+(?:is|was|has)|paid|already)\b/i;
+
 export type LetterAsk = { /** As printed. */ byText: string; sentence: string; /** The right to have a decision reviewed, not papers to send. */ review?: true;
+  /** To be said whatever kind of notice prints it: a choice or a fact with its last day (MOVE_BY, TELL_US). */ notice?: true;
   /** It says "if you disagree" without saying with what: the letter turned a claim down. */ declined?: true };
 
 /** "If you disagree, please write to us by 31/01/2027." in a letter that turns a claim down: the same right in other words
@@ -240,6 +253,10 @@ export function letterAsksOf(pages: { page: number; text: string }[], today: num
       if (day != null && day >= today && [...said.matchAll(BY)].length === 1) out.set(said.toLowerCase(), { sentence: said, day, byText: disagree[1], review: true, declined: true });
       continue;
     }
+    const move = NOT_A_MOVE.test(said) || said.length > 220 ? null : MOVE_BY.exec(said);
+    if (move) { const day = dayOf(move[1]); if (day != null && day >= today) out.set(said.toLowerCase(), { sentence: said, day, byText: move[1], notice: true }); continue; }
+    const tell = NOT_TOLD.test(said) || said.length > 220 ? null : TELL_US.map((re) => re.exec(said)).find(Boolean);
+    if (tell) { const day = dayOf(tell[1]); if (day != null && day >= today) out.set(said.toLowerCase(), { sentence: said, day, byText: tell[1], notice: true }); continue; }
     const review = reviewRight(all, i);
     if (review) {
       if (review.two) quoted = i + 1;
@@ -293,12 +310,14 @@ export function letterGreets(pages: { text: string }[], familyMemberId: string, 
 /** The person's own letters (linked to them, or carrying the number of a policy of theirs) that ask for papers by a date
  * still ahead. One that another current letter of the same policy, printed on a later day, answers is left out. */
 export async function letterAsksFor(accountId: string, familyMemberId: string, today: number): Promise<LetterAskDoc[]> {
-  const letters = await noticesAbout(accountId, familyMemberId, ["insurer_letter", "claim_decision"], null);
+  const own = await noticesAbout(accountId, familyMemberId, ["insurer_letter", "claim_decision"], null),
+    // A renewal notice's own days are Policy dates'; only what must be told, or may be chosen, by a day is read here.
+    renewals = await noticesAbout(accountId, familyMemberId, ["renewal_statement"], "(tell|inform|notify|let)[[:space:]]+us|write[[:space:]]+to[[:space:]]+us|(writing|calling)"), letters = [...own, ...renewals];
   const family = letters.length ? (await query<{ id: string; display_name: string }>(`SELECT f.id::text AS id,f.display_name FROM family_members f WHERE f.account_id=$1 AND ${activePredicate("f")}`, [accountId])).rows : [];
   const seen = new Set<string>();
   return letters.flatMap((d) => {
-    const found = letterAsksOf(d.pages, today);
-    const approved = approvalUntil(d.pages, today);
+    const renewal = renewals.includes(d), found = letterAsksOf(d.pages, today).filter((a) => !renewal || a.notice);
+    const approved = renewal ? null : approvalUntil(d.pages, today);
     if (!found.length && !approved) return [];
     const number = normalizedIdentifier(d.policy_number);
     const later = number && d.day != null ? letters.filter((o) => o.id !== d.id && normalizedIdentifier(o.policy_number) === number && maybeSameInsurer(o.insurer, d.insurer) && o.day != null && o.day > d.day!) : [];
@@ -310,6 +329,6 @@ export async function letterAsksFor(accountId: string, familyMemberId: string, t
       ? [{ documentId: d.id, title, sentence: "", byText: approved, approval: true }] : [];
     if (until.length) seen.add(`${number}|approval|${approved}`);
     // The same letter uploaded twice asks once.
-    return [...until, ...asks.filter((a) => { const k = `${number}|${a.sentence.toLowerCase()}`; return !seen.has(k) && !!seen.add(k); }).map(({ review: _review, ...a }) => ({ documentId: d.id, title, ...a, ...(to ? { to } : {}) }))];
+    return [...until, ...asks.filter((a) => { const k = `${number}|${a.sentence.toLowerCase()}`; return !seen.has(k) && !!seen.add(k); }).map(({ review: _review, notice: _notice, ...a }) => ({ documentId: d.id, title, ...a, ...(to ? { to } : {}) }))];
   });
 }

@@ -467,6 +467,54 @@ async function main() {
     await db.query("DELETE FROM household_invitations WHERE token_hash = ANY($1)", [[live, expired, used, revoked].map(hash)]);
   });
 
+  scenario("12b. the join page names the household only to the person the live invitation was sent to", async () => {
+    const { acceptInvitation } = await import("@/lib/household/repo");
+    const { invitedHousehold } = await import("@/lib/auth/signup-invited");
+    const { POST: look } = await import("@/app/api/household/invitations/look/route");
+    const { createHash } = await import("node:crypto");
+    const hash = (t: string) => createHash("sha256").update(t).digest("hex");
+    const live = "look-live-" + "f".repeat(33), expired = "look-old-" + "g".repeat(33), revoked = "look-off-" + "h".repeat(33);
+    const name = (await db.query<{ name: string }>("SELECT name FROM accounts WHERE id=$1", [accountA])).rows[0].name;
+    for (const [token, rest] of [[live, "now()+interval '7 days', null"], [expired, "now()-interval '1 minute', null"], [revoked, "now()+interval '7 days', now()"]]) {
+      await db.query(`INSERT INTO household_invitations(household_id,email,role,token_hash,invited_by,expires_at,revoked_at) VALUES($1,$2,'member',$3,$4,${rest})`, [accountA, `${token.slice(0, 8)}@example.com`, hash(token), ownerA]);
+    }
+    const to = (token: string) => `${token.slice(0, 8)}@example.com`;
+    try {
+      assert.deepEqual(await invitedHousehold(live, ownerB, ` ${to(live).toUpperCase()} `), { household: name, joined: false });
+      assert.equal(await invitedHousehold(live, ownerB, "someone-else@example.com"), null, "another address");
+      assert.equal(await invitedHousehold(live, ownerB, ""), null);
+      assert.equal(await invitedHousehold(hash(live), ownerB, to(live)), null, "the stored hash is not the token");
+      assert.equal(await invitedHousehold(expired, ownerB, to(expired)), null);
+      assert.equal(await invitedHousehold(revoked, ownerB, to(revoked)), null);
+      await db.query("UPDATE accounts SET lifecycle_state='soft_deleted' WHERE id=$1", [accountA]);
+      try { assert.equal(await invitedHousehold(live, ownerB, to(live)), null, "a deleted household is not named"); }
+      finally { await db.query("UPDATE accounts SET lifecycle_state='active' WHERE id=$1", [accountA]); }
+      await assert.rejects(() => invitedHousehold(live, ownerB, to(live), { connect: async () => { throw new Error("down"); } } as never), "no answer is not an answer of no");
+
+      // The route: a real link held by the wrong account and a made-up one get the same words, and never the name.
+      asUser(ownerB);
+      const ask = async (token: string) => {
+        const response = await look(new Request("http://localhost/api/household/invitations/look", { method: "POST", headers: { "content-type": "application/json", origin: "http://localhost" }, body: JSON.stringify({ token }) }));
+        return { status: response.status, body: await response.text() };
+      };
+      const wrong = await ask(live), madeUp = await ask("nobody-issued-" + "z".repeat(30));
+      assert.equal(wrong.status, 200);
+      assert.deepEqual(wrong, madeUp);
+      assert.equal(JSON.parse(wrong.body).forYou, false);
+      assert.ok(!wrong.body.includes(name));
+
+      // Nothing was used up by looking, and once joined the same person (and nobody else) is told they are in.
+      assert.equal(await acceptInvitation(live, ownerB, to(live)), accountA);
+      assert.deepEqual(await invitedHousehold(live, ownerB, to(live)), { household: name, joined: true });
+      assert.equal(await invitedHousehold(live, ownerA, to(live)), null);
+      await db.query("DELETE FROM household_members WHERE household_id=$1 AND user_id=$2", [accountA, ownerB]);
+      assert.equal(await invitedHousehold(live, ownerB, to(live)), null, "removed since: the used link names nothing");
+    } finally {
+      await db.query("DELETE FROM household_members WHERE household_id=$1 AND user_id=$2", [accountA, ownerB]);
+      await db.query("DELETE FROM household_invitations WHERE token_hash = ANY($1)", [[live, expired, revoked].map(hash)]);
+    }
+  });
+
   scenario("13. pressing Join again after joining lands that same account in the household, and tells nobody else anything", async () => {
     const { acceptInvitation, householdAlreadyJoined, ForbiddenError: Forbidden } = await import("@/lib/household/repo");
     const { createHash } = await import("node:crypto");

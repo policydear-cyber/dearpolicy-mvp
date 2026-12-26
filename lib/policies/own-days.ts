@@ -33,7 +33,7 @@ const SECOND_AGE = /\b(?:ages?|aged|to|until|till|before|under|reach(?:es)?|turn
 export function mayStayLonger(pages: readonly string[]): boolean {
   return pages.some((text) => { const all = sentencesOf(text); return all.some((s, i) => {
     if (ENDS_ON_BIRTHDAY.test(s)) return /^(?:however|but|unless|except\w*|otherwise|provided|if|this\s+(?:does|rule|limit|age))\b|\bextended\b/i.test(all[i + 1] ?? "");
-    return ABOUT_CHILD.test(s) && (STAYS.test(s) || SECOND_AGE.test(s));
+    return ABOUT_CHILD.test(s) ? STAYS.test(s) || SECOND_AGE.test(s) : /\b(?:stays?|cover(?:ed|age)?|insured|plan|policy)\b/i.test(s) && SECOND_AGE.test(s);
   }); });
 }
 
