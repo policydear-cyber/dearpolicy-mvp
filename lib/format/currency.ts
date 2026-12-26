@@ -216,3 +216,19 @@ export function formatMoney(value: number | string | null | undefined, currency?
  * more digits with no comma or decimals ("SAR 123456") may be a reference number and is not read. */
 export const MORE_CURRENCY_CODES = String.raw`(?:AED|SAR|QAR|ILS|EGP|ZAR|KES|NGN|GHS|UGX|TZS|LKR|PKR|BDT|NPR|TWD|KRW|VND|BND|MOP|MMK|KHR|SEK|NOK|DKK|CZK|HUF|RON|BRL|MXN|TTD|JMD|BBD|FJD|XCD|BZD|GYD|KYD|BWP|ZMW|MUR|PGK)(?!\s?\d{4,}(?![\d]|[.,]\d))`;
 export const MORE_CURRENCY_SIGNS = String.raw`(?<![A-Za-z])(?:(?:NT|MX|R)\$|${LETTERED})|\u20b5|\u20a9|\u20ab|\u20a6|\u20ba|\u20aa`;
+
+/** A code or sign outside ANY_SIGN right against a figure, before or after it ("KSh 20,000", "TTD 1,500.00", "50,000 GHS").
+ * A code that is also medical or cover shorthand ("TTD 500", "BWP 80") counts only beside a figure printed as money (a
+ * thousands group or cents), a shilling or dirham sign only beside three digits or more ("TSH 4.5" is a thyroid test). */
+const MARKED_FIGURE = (() => {
+  const shaped = String.raw`(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+\.\d{2})(?![\d,.]*\d)`, shilling = String.raw`(?:[KTUktu][Ss][Hh][Ss]?|[Dd][Hh][Ss])`;
+  const code = String.raw`(?:${MORE_CURRENCY_CODES}|(?:RMB|PLN)(?=[ \u00a0]?\d))`, sign = String.raw`(?!${shilling}\.?\s?\d{1,2}(?![\d,]))(?:${MORE_CURRENCY_SIGNS}|(?<![A-Za-z])MOP\$|(?<![A-Za-z])${shilling}\.?(?=[ \u00a0]?\d))`;
+  return String.raw`(?:(${sign})[ \u00a0]?|(?<![A-Za-z(])(${code})[ \u00a0]?(?=${shaped}))(\d[\d,]*(?:\.\d+)?)|(?<![\d.,A-Za-z])(${shaped})[ \u00a0]?((?:${shilling}|${MORE_CURRENCY_CODES}|RMB|PLN)(?![A-Za-z]))`;
+})();
+/** Every figure of a text with such a mark, and the currency the mark names. */
+export function markedFigures(text: string): { value: number; currency: string }[] {
+  return [...String(text ?? "").matchAll(new RegExp(MARKED_FIGURE, "g"))].flatMap((m) => {
+    const currency = normalizeCurrencyCode(m[1] ?? m[2] ?? m[5], ""), value = Number((m[3] ?? m[4]).replace(/,/g, ""));
+    return currency && Number.isFinite(value) ? [{ value, currency }] : [];
+  });
+}

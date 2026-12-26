@@ -16,7 +16,7 @@ import { planTypeOfPages, type PlanType } from "@/lib/coverage/plan-type";
 import { nameOnPage, otherLife } from "./lives";
 import { OWN_FIGURE_CHECKS, amountOnlyInContext, figureContextWords, personOnlyInExample, specimenHeading, specimenPage } from "@/lib/documents/own-figure";
 import { statedCurrencyCode } from "@/lib/policies/benefit-rows";
-import { ANY_MONEY_FIGURE, ISO_CODES, MONEY_SIGN, anyMoneyFigures } from "@/lib/format/currency";
+import { ANY_MONEY_FIGURE, ISO_CODES, MONEY_SIGN, anyMoneyFigures, markedFigures } from "@/lib/format/currency";
 import { printedDay } from "./dates";
 import { eachPersonLine, noOneLeftOut } from "./each-person-line";
 import { childColumn, childLimitIn, printedLife, withoutChildLimit, type ChildLimit, type PrintedLife, childLimitNotes, childShareAllowed } from "./child-limit";
@@ -939,7 +939,10 @@ function figureCurrency(excerpt: string, value: number, bare: string | null): st
   const codes = new Set([...anyMoneyFigures(text).filter((f) => Math.abs(f.value - value) < 0.005).map((f) => statedCurrencyCode(text.slice(f.index, f.index + f.length))),
     ...scaledMoney(text).filter((f) => Math.abs(f.value - value) < 0.005).map((f) => f.currency)]);
   if (codes.size > 1) return null;
-  return [...codes][0] ?? bare;
+  if ([...codes][0]) return [...codes][0];
+  // "KSh 20,000", "TTD 1,500.00": a mark anyMoneyFigures does not read as part of the figure still names its currency.
+  const marked = new Set(markedFigures(text).filter((f) => Math.abs(f.value - value) < 0.005).map((f) => f.currency));
+  return marked.size > 1 ? null : [...marked][0] ?? bare;
 }
 /** Currencies a page names: signs and codes (a dollar sign counts with or without a figure after it: "bills in US$") ("S$", "US$", "RM", "£", "USD") and currency names ("Singapore dollars"). */
 const NAMED_SIGN = /(?<![A-Za-z])(SG?\$|US\$|HK\$|AU?\$|NZ\$|RM(?=[ \u00a0]?\d|[ \u00a0]*\)))|(?<![A-Za-z])(SGD|USD|MYR|HKD|AUD|NZD|GBP|EUR|IDR|THB|PHP|CNY|JPY|INR)(?![A-Za-z])|([£€])/g;
