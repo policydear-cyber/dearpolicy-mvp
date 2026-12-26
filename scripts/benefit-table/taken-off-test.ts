@@ -51,6 +51,13 @@ async function main() {
     assert.deepEqual(on("The critical illness benefit accelerates the death benefit.", [DEATH, "Critical illness benefit"]), [DEATH, "Critical illness benefit"]);
     for (const s of ["We will not deduct any early stage payment from the major stage amount.", "We will deduct any early stage premium from the major stage amount.", "If we pay the early stage benefit, the major stage benefit is not reduced by that amount.", "If you pay the early stage premium, the major stage benefit is reduced by that amount."]) assert.deepEqual(on(s), [], s);
   });
+  await test("what is paid instead in the first years stands with the benefit it names (TE2 round 201)", () => {
+    const names = ["Funeral benefit", DEATH, "Accidental death benefit", "Terminal illness"];
+    for (const [s, name] of [["In the first 2 years we return the premiums you paid instead of the funeral benefit.", names[0]], ["During the first two policy years, we will refund the premiums paid, not the death benefit.", DEATH], ["If you die in the first 2 years, we return the premiums you paid.", DEATH],
+      ["We will return the premiums you paid instead of the funeral benefit in the first 2 years.", names[0]], ["If you die in the first year, we refund your premiums plus 10% interest, unless you die in an accident.", DEATH]]) assert.deepEqual(on(s, names), [name], s);
+    for (const s of ["In the first 2 years we return the premiums you paid.", "If you cancel in the first 14 days, we return the premiums you paid.", "In the first 2 years we do not return the premiums you paid instead of the funeral benefit.", "We return the premiums you paid instead of the funeral benefit."]) assert.deepEqual(on(s, names), [], s);
+    assert.deepEqual(takenOffSentences([{ text: "Plan B only:\nIf you die in the first 2 years, we return the premiums you paid." }]), []);
+  });
   const url = process.env.DATABASE_URL ?? "";
   if (process.env.DEARPOLICY_DISPOSABLE_DB !== "1" || !/@(localhost|127\.0\.0\.1)[:/]|host=\//.test(url)) {
     console.log("taken off: route part skipped (set DEARPOLICY_DISPOSABLE_DB=1 and a local DATABASE_URL)");
@@ -59,8 +66,8 @@ async function main() {
     globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
     const { query } = await import("@/lib/db/client"), { PROMPT_VERSION } = await import("@/lib/benefit-table/service");
     const { GET: coverage } = await import("@/app/api/benefit-table/route"), { GET: schedule } = await import("@/app/api/benefits/route");
-    const pages = async (more: string) => {
-      const id = randomUUID(), user = randomUUID(), pid = randomUUID(), product = "Tern Critical Care", person = "Noor Aziz", number = "TC-4418-2", rows: [string, number, string][] = [[EARLY, 30000, `${EARLY}: S$30,000`], [MAJOR, 120000, `${MAJOR}: S$120,000`]];
+    const pages = async (more: string, listedRows?: [string, number, string][]) => {
+      const id = randomUUID(), user = randomUUID(), pid = randomUUID(), product = "Tern Critical Care", person = "Noor Aziz", number = "TC-4418-2", rows: [string, number, string][] = listedRows ?? [[EARLY, 30000, `${EARLY}: S$30,000`], [MAJOR, 120000, `${MAJOR}: S$120,000`]];
       Object.assign(process.env, { DEV_AUTH_ENABLED: "1", DEARPOLICY_BENEFIT_TABLE: "1", DEARPOLICY_ALPHA_ACCOUNTS: id, DEV_ACCOUNT_ID: user });
       await query("INSERT INTO accounts(id,name) VALUES($1,'Test household taken off')", [id]);
       await query("INSERT INTO household_members(household_id,user_id,role) VALUES($1,$2,'owner')", [id, user]);
@@ -83,6 +90,11 @@ async function main() {
       const { shown, listed } = await pages(SAID);
       assert.equal(shown.split(SAID).length, 3, shown); assert.match(shown, /S\$30,000/); assert.match(shown, /S\$120,000/);
       assert.deepEqual(listed.map((b) => [b.benefitName, b.conditions]), [[EARLY, [SAID]], [MAJOR, [SAID]]]);
+    });
+    await test("a new funeral plan: the first years' sentence on both pages", async () => {
+      const said = "In the first 2 years we return the premiums you paid instead of the funeral benefit.";
+      const { shown, listed } = await pages(said, [["Funeral benefit", 10000, "Funeral benefit: S$10,000"]]);
+      assert.ok(shown.includes(said), shown); assert.match(shown, /S\$10,000/); assert.deepEqual(listed.map((b) => b.conditions), [[said]]);
     });
     await test("control: a schedule without that sentence says nothing", async () => {
       const { shown, listed } = await pages("Early stage critical illness is part of this plan.");

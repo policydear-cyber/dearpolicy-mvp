@@ -22,8 +22,20 @@ const SHAPES = [
 ].map((s) => new RegExp(s, "iu"));
 /** "The major stage amount is reduced by any early stage payment." */
 const REVERSED = new RegExp(String.raw`^${NAMED}\s+(?:is|are|will\s+be)\s+(?:reduced|lowered)\s+by\s+${NAMED}${PAID}[.]?$`, "iu");
+/** What is paid instead for a time: "In the first 2 years we return the premiums you paid instead of the funeral benefit." on a plan a
+ * few months old, where Coverage said S$10,000 alone (TE2 round 201). Quoted on the benefit it names, or on the death benefit where it
+ * says "if you die". Whether the time has passed is not worked out. */
+const TIME = String.raw`(?:(?:in|during|within|for)\s+(?:the|your)\s+first\s+(?:(?:\d{1,2}|one|two|three|four|five|twelve|eighteen|twenty-four)\s+(?:policy\s+)?(?:years?|months?)|(?:policy\s+)?year)(?:\s+(?:of|after|from)\s+(?:the\s+|your\s+)?(?:policy|plan|cover|start(?:\s+date)?)(?:\s+start(?:s|\s+date)?)?)?)`;
+const RETURN = String.raw`(?:only\s+)?(?:return|refund|repay|pay\s+back|give\s+back)\s+(?:only\s+)?(?:all\s+)?(?:the\s+|your\s+|any\s+)?premiums?(?:\s+(?:(?:that\s+)?you\s+(?:have\s+)?paid|(?:already\s+)?paid(?:\s+(?:so\s+far|to\s+date))?))?(?:,?\s+(?:with(?:out)?\s+interest|plus\s+\d{1,3}%(?:\s+interest)?))?`;
+const DEATH = String.raw`if\s+(?:you|the\s+(?:life\s+(?:assured|insured)|insured(?:\s+person)?))\s+dies?`;
+const UNLESS = String.raw`(?:,?\s+(?:unless|except|other\s+than)\b[^.;\d]{3,80})?`;
+const INSTEAD = [
+  String.raw`^${TIME},?\s+we\s+(?:will\s+)?${RETURN},?\s+(?:instead\s+of|(?:and\s+)?not|in\s+place\s+of)\s+(?:paying\s+)?${NAMED}${UNLESS}[.]?$`,
+  String.raw`^we\s+(?:will\s+)?${RETURN},?\s+(?:instead\s+of|(?:and\s+)?not|in\s+place\s+of)\s+(?:paying\s+)?${NAMED}\s+${TIME}${UNLESS}[.]?$`,
+  String.raw`^${DEATH}(?:\s+from\s+(?:an\s+)?illness)?\s+${TIME},?\s+we\s+(?:will\s+)?${RETURN}(?:,?\s+(?:instead\s+of|(?:and\s+)?not|in\s+place\s+of)\s+(?:paying\s+)?${NAMED})?${UNLESS}[.]?$`,
+].map((s) => new RegExp(s, "iu"));
 /** Finds the pages that may print such a sentence. */
-export const TAKEN_OFF_SQL = String.raw`\m(taken\s+(off|out|from)|deducted\s+from|subtracted\s+from|part\s+of|paid\s+out\s+of|advance|reduces?|reduced\s+by|lowers?|lowered\s+by|comes?\s+(off|out)|deduct|subtract|take|accelerates?)\M`;
+export const TAKEN_OFF_SQL = String.raw`\m(taken\s+(off|out|from)|deducted\s+from|subtracted\s+from|part\s+of|paid\s+out\s+of|advance|reduces?|reduced\s+by|lowers?|lowered\s+by|comes?\s+(off|out)|deduct|subtract|take|accelerates?|return|refund|repay|pay\s+back|give\s+back)\M`;
 const FILLER = new Set("a an any each every all the your this that and or for of on in payment payout benefit amount claim sum insured assured cover coverage limit paid made we have pay money total full earlier previous same policy plan under by us one".split(" "));
 /** Words of a benefit's name that the sentence may leave out. */
 const SAME = new Set("critical illness disease stage basic main lump total permanent".split(" "));
@@ -53,11 +65,12 @@ export function takenOffSentences(pages: readonly { text: string }[], known: { p
   const own = [known.product ?? ""], people = new Set((known.people ?? []).map((n) => words(n).join(" ")).filter(Boolean));
   const names = (t: string) => [...people].some((n) => ` ${words(t).join(" ")} `.includes(` ${n} `));
   return pages.flatMap((p) => letterSentences(p.text)).flatMap((sentence, i, all) => {
-    if (sentence.length > 200 || /\d/.test(sentence) || OTHER.test(sentence.replace(/^(?:if|when|once)\s+we\b/i, ""))) return [];
+    const instead = sentence.length > 240 ? null : INSTEAD.map((re) => re.exec(sentence)).find(Boolean) ?? null;
+    if (!instead && (sentence.length > 200 || /\d/.test(sentence) || OTHER.test(sentence.replace(/^(?:if|when|once)\s+we\b/i, "")))) return [];
     const m = SHAPES.map((re) => re.exec(sentence)).find(Boolean), r = m ? null : REVERSED.exec(sentence);
-    if (!m && !r) return [];
-    const said = (t: string) => words(t).filter((w) => !FILLER.has(w)), from = said(m ? m[1] : r![2]), to = said(m ? m[2] : r![1]);
-    if (!from.length || !to.length ) return [];
+    if (!instead && !m && !r) return [];
+    const said = (t: string) => words(t).filter((w) => !FILLER.has(w)), from = instead ? (instead[1] ? said(instead[1]) : ["death"]) : said(m ? m[1] : r![2]), to = instead ? [] : said(m ? m[2] : r![1]);
+    if (!from.length || (!to.length && !instead)) return [];
     // Under a line that says whose, which or when, it is not said of the whole paper ("Plan B only:", "This section is for the Restore rider.").
     const above = all[i - 1] ?? "";
     if ((/:$/.test(above) && !NOTES.test(above)) || WHEN.test(above) || (!/\p{Sc}\s?\d/u.test(above) && one(above, own)) || people.has(words(above).join(" ")) || POINTS.test(without(above, own))
@@ -79,9 +92,10 @@ export function takenOffFor(name: string, names: readonly string[], sentences: r
   const calls = (n: string, side: string[], stages: boolean) => { const own = words(n); return side.every((w) => own.includes(w)) && own.every((w) => side.includes(w) || FILLER.has(w) || SAME.has(w) || (stages && STAGE.has(w))); };
   const holds = (n: string, side: string[]) => calls(n, side, !names.some((x) => calls(x, side, false)));
   return sentences.filter((s) => {
+    if (!s.to.length) return holds(name, s.from);
     const from = names.filter((n) => holds(n, s.from)), to = names.filter((n) => holds(n, s.to) && !holds(n, s.from));
     return from.length > 0 && to.length > 0 && (from.includes(name) || to.includes(name));
   }).map((s) => s.sentence);
 }
 /** Whether a condition is such a sentence: it says what a payment does to another amount, not how much this one pays. */
-export const tiesAmounts = (condition: string) => takenOffSentences([{ text: condition }]).length > 0;
+export const tiesAmounts = (condition: string) => takenOffSentences([{ text: condition }]).some((s) => s.to.length > 0);
