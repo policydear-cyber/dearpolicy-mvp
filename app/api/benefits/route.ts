@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { paidPartWords } from "@/lib/documents/paid-part";
 import { replacedSums,replacedSumWords } from "@/lib/policies/replaced-sum";
-import { besideWords, startsLater, startsLaterWords, tableConditions } from "@/lib/policies/row-wait";
+import { besideWords, startsLater, startsLaterWords, tableConditions,eachPersons,personsAmounts } from "@/lib/policies/row-wait";
 import { fallingRowWords, saysStartingSum } from "@/lib/documents/falling-sum";
 import type { NextRequest } from "next/server";
 import { z } from "zod";
@@ -239,6 +239,14 @@ export async function GET(request:NextRequest){
       }catch(error){console.warn("Benefit table unavailable for Benefits:",error instanceof Error?error.message:error);}
     }
     const tableRowsAll=(await tableOnce.catch(()=>null))?.table.people.flatMap(p=>p.rows)??[];
+    // "Hospital cash: Arlo Renner S$150 a day, Mabel Renner S$100 a day" is one stored row: an amount Coverage gives a person from that line
+    // and no stored row has is shown as a row of its own.
+    for(const row of [...usableRows]){
+      const stub=resolved.get(row.id)!;
+      if(stub.formulaValue==null)continue;
+      const at={documentId:row.policy_id,benefit:row.benefit_name,amount:null,page:row.source_page,quote:row.quote},held=()=>usableRows.filter(x=>x.policy_id===row.policy_id&&x.benefit_name===row.benefit_name&&x.quote===row.quote).map(x=>resolved.get(x.id)!.formulaValue);
+      for(const value of personsAmounts(at,tableRowsAll))if(!held().includes(value)){const id=`${row.id}-${held().length+1}`;resolved.set(id,{...stub,id,formulaValue:value});usableRows.push({...row,id});}
+    }
     // The documents and pages whose lines print words beside an amount: read to tell which line is a row's own (lib/policies/row-wait.ts).
     const worded=new Set(tableRowsAll.filter(r=>r.besideAmount).map(r=>r.source.documentId+":"+r.source.page));
     // The pages of a schedule's rows that may end in "(not taken up)": the heading above and the line below decide (row-status.ts).
@@ -271,6 +279,9 @@ export async function GET(request:NextRequest){
     // A row of a document two or more people hold as their own (a joint schedule, a shared certificate) is shown only for
     // the person it says it is for, or whose own sum it is; otherwise for no one (DC, 10 Nov; lib/policies/shared-row-owners).
     const whoseOf=new Map(usableRows.map(row=>{const stub=resolved.get(row.id)!;
+      // "up to S$150,000 a year for each insured person", or an amount beside each name: Coverage has checked the whole document says so (each-person-line.ts).
+      const each=eachPersons({documentId:row.policy_id,benefit:row.benefit_name,amount:stub.formulaValue,page:row.source_page,quote:row.quote},tableRowsAll);
+      if(each.size)return [row.id,each] as const;
       return [row.id,sharedRowOwners({policyId:row.policy_id,tier:row.tier,formulaKind:stub.formulaKind,formulaValue:stub.formulaValue,currency:stub.currency,quote:row.quote},contractsByDocument.get(row.policy_id)??[])] as const;}));
     const ownerNames=new Map((inventory?.contracts??[]).map(c=>[c.ownerId,c.ownerName]));
     // A sum a claim has paid part of (lib/documents/paid-part): the row stands as printed, with what the insurer's letter says
