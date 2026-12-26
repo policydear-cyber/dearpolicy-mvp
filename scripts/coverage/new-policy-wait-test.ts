@@ -48,6 +48,42 @@ async function pure() {
   await test("only tiles the wait is about", () => { assert.equal(newPolicyWaitNote("Hospitalisation", [d()], [d()], START + 20), NOTE); for (const c of ["Personal Accident", "Death", "Travel"]) assert.equal(newPolicyWaitNote(c, [d()], [d()], START + 20), null); });
   for (const [scope, on] of [["critical illness", true], ["any critical illness", true], ["non critical illness", false], ["your spouse critical illness", false], ["pre-existing critical illness", false]] as const) await test(`the cover it names: ${scope}`, () => assert.equal(!!newPolicyWaitNote("Critical Illness", [d({ wait_text: page(`Waiting period: 90 days from the start date for ${scope}`) })], [], START + 20), on));
   await test("only while it runs", () => { assert.equal(newPolicyWaitNote("Hospitalisation", [d()], [], START + 31), null); assert.equal(newPolicyWaitNote("Hospitalisation", [d()], [], START - 1), null); });
+  // TE2 round 185 #1: a critical illness plan 16 days old, and what it prints as not paid yet.
+  const ci = (line: string, o: Record<string, unknown> = {}) => d({ wait_text: page(line), ...o }), CI = "Critical Illness", H = "Hospitalisation", one = new Set(["a"]), at = START + 16;
+  const say = (c: string, line: string, only = one, today = at, o = {}) => newPolicyWaitNote(c, [ci(line, o)], [], today, only);
+  for (const line of ["No benefit is paid for an illness found before 10/03/2027", "We do not pay for any illness found in the first 90 days", "Illness is not covered in the first 30 days", "Any illness is not covered during the first 30 days of the policy", "You are not covered for illness until 10/03/2027", "We will not pay for any illness that starts within the first 30 days from the start date"]) {
+    await test(`a sentence: ${line}`, () => { assert.equal(say(H, `${line}.`, new Set()), `Printed on this policy: ${line}`); assert.equal(say(CI, `${line}.`), `Printed on this policy: ${line}`); assert.equal(say(CI, `${line}.`, new Set()), null, "another kind of cover on the document: whose illness is not sure"); assert.equal(say("Death", `${line}.`), null); });
+  }
+  await test("a sentence that names its cover", () => { for (const line of ["You are not covered for cancer until 10/03/2027", "We will not pay a claim for cancer diagnosed within 90 days of the start date", "Cover for cancer begins on 10/03/2027", "No benefit is payable for critical illness diagnosed in the first 90 days"]) { assert.equal(say(CI, line, new Set()), `Printed on this policy: ${line}`); assert.equal(say(H, line), null); } });
+  await test("a period that names no benefit is said on a plan with one kind of cover, never on income cover", () => {
+    const L2 = "Waiting period: 90 days from the start date", N2 = "Waiting period printed on this policy: 90 days from the start date";
+    assert.equal(say(CI, L2), N2); assert.equal(say(CI, L2, new Set()), null); assert.equal(say("Disability Income", L2), null); assert.equal(say("Personal Accident", L2), null);
+    assert.equal(say(CI, `${L2}\nNo benefit is paid for an illness found before 10/03/2027.`), "Printed on this policy: No benefit is paid for an illness found before 10/03/2027");
+    assert.equal(say(CI, `Waiting periods\n${L2}`), N2);
+  });
+  await test("only while the sentence is true", () => {
+    const B = "No benefit is paid for an illness found before 10/03/2027.", D10 = Math.floor(Date.UTC(2027, 2, 10) / 86_400_000);
+    assert.ok(say(CI, B, one, D10 - 1)); assert.equal(say(CI, B, one, D10), null); assert.equal(say(CI, "We do not pay for any illness found in the first 30 days.", one, START + 31), null); assert.equal(say(CI, B, one, START - 1), null);
+  });
+  for (const line of ["We do not pay for any illness in the first 3 days.", "We do not pay for any illness found in the first 90 days of each stay.", "We do not pay for any illness found in the first 90 days, unless caused by an accident.", "We do not pay for any illness found in the first 90 days\nThis does not apply to accidents or to cancer.", "Dental benefits\nWe do not pay for any illness found in the first 90 days.", "Omar Aziz: Plan B\nIllness is not covered in the first 30 days.",
+    "We do not pay for any illness found in the first 90 days.\nWaiting periods are waived for the insured person.", "We do not pay for any illness found in the first 90 days.\nFirst issued 1 Dec 2019", "We do not pay for any illness found in the first 90 days.\nCovered in 2019", "We do not pay for any illness found in the first 90 days.\nRenewal schedule", "We do not pay for illness if found in the first 90 days.", "Waiting period: 90 days", "Waiting period: 90 days from the start date except accidents", "Waiting period: 90 days from the start date of each claim",
+    "Claims are not covered before 10/03/2027.", "We will not pay a claim for illness within 90 days of the claim date.", "Cover for illness begins on 01/12/2026.", "You are covered for illness until 10/03/2027.", "Cancer Plus Rider: we do not pay for any illness found in the first 90 days."])
+    await test(`CONTROL no sentence: ${line.replace(/\n/g, " / ")}`, () => { for (const c of [CI, H]) assert.equal(say(c, line), null); });
+  const S90 = "We do not pay for any illness found in the first 90 days.", P90 = "Waiting period: 90 days from the start date";
+  for (const line of [`${S90}\nThe 90 days do not apply to heart attack.`, `${S90}\nHeart attack and stroke are covered from day one.`, `If you are over 50:\n${S90}`, `Members aged 60 and over\n${S90}`, `${P90}\n\nNot applicable to accidents`, `${P90}\nWaiting period: 30 days from the start date`])
+    await test(`CONTROL bounded elsewhere (Critic): ${line.replace(/\n/g, " / ")}`, () => { for (const c of [CI, H]) assert.equal(say(c, line), null); });
+  await test("an exception for accidents alone is quoted with the wait (TE2 on #1552)", () => {
+    assert.equal(say(CI, `${P90}\nThis waiting period does not apply to accidents.`), "Waiting period printed on this policy: 90 days from the start date. This waiting period does not apply to accidents");
+    for (const x of ["Accidents are covered from day one.", "This does not apply to accidental injury.", "Except for accidents.", "No waiting period applies to accidents."]) for (const gap of ["\n", "\n\n", " "]) assert.equal(say(H, `${S90}${gap}${x}`), `Printed on this policy: ${S90} ${x.slice(0, -1)}`, x);
+    for (const t of [`${S90}\nAccidents are covered from day one, except sports injuries.`, `${S90}\nWe pay for a room.\nAccidents are covered from day one.`, `${S90}\nAccidents are covered from day one.\nHeart attack is covered from day one.`, `${S90}\nAccidents and heart attacks are covered from day one.`, `${S90}\nAccidents are covered immediately\nif you tell us within 30 days.`, `${S90}\nAccidents are covered immediately.\nOnly if you tell us within 30 days.`, "Accidents are covered from day one."]) assert.equal(say(H, t), null, t);
+  });
+  await test("a period that names nothing, under a row for another benefit (Critic)", () => {
+    for (const above of ["Maternity benefit: S$5,000", "Maternity benefit S$5,000", "Dental: S$500 a year", "Pre-existing conditions: not covered"]) assert.equal(say(H, `${above}\n${P90}`), null, above);
+    for (const above of ["Critical illness benefit: S$100,000", "Cover start date: 01/12/2026"]) assert.ok(say(CI, `${above}\n${P90}`), above);
+  });
+  await test("never on income cover, whichever way it is said (Critic)", () => assert.equal(say("Disability Income", "No benefit is paid for disability income in the first 90 days."), null));
+  await test("two sentences are both said (Critic)", () => assert.equal(say(CI, "No benefit is paid for cancer found in the first 90 days.\nNo benefit is paid for critical illness found in the first 30 days."), "Printed on this policy: No benefit is paid for cancer found in the first 90 days. No benefit is paid for critical illness found in the first 30 days"));
+  await test("CONTROL an earlier paper of the same policy", () => assert.equal(newPolicyWaitNote(CI, [ci("Illness is not covered in the first 30 days.")], [d({ id: "b", effective_date: "2025-12-01" })], at, one), null));
   await test("a wording never says it", () => assert.equal(newPolicyWaitNote("Hospitalisation", [d({ document_role: "policy_wording" })], [], START + 20), null));
 }
 
@@ -102,6 +138,9 @@ async function db() {
     await dated({ product: "CI Secure", member: bo, number: "CI-22318843", role: "personal_schedule", start: day(20), text: sched("CI-22318843", day(20)) });
     await dated({ product: "Old CI", member: bo, number: "OC-7710", role: "personal_schedule", start: day(900), text: sched("OC-7710", day(900), "Premium S$20 a month") });
     await test("D4 another policy also stands behind the tile: nothing", async () => assert.equal((await ciTile(bo)).gapNote ?? null, null));
+    const eli = await person("Eli Koh"), until = day(-60).split("-").reverse().join("/"), SENT = `No benefit is paid for an illness found before ${until}.`;
+    await dated({ product: "CI Secure", member: eli, number: "CI-22318844", role: "personal_schedule", start: day(16), text: sched("CI-22318844", day(16), SENT) });
+    await test("D5 a plan with one kind of cover: the printed sentence beside Covered (TE2 round 185)", async () => { const t = await ciTile(eli); assert.equal(t.status, "covered"); assert.equal(t.gapNote, `Printed on this policy: ${SENT.slice(0, -1)}`); });
   } finally {
     for (const t of ["policy_coverages", "policy_members", "policy_pages", "policies", "family_members"]) await query(`DELETE FROM ${t} WHERE account_id=$1`, [ACCOUNT]);
     await query("DELETE FROM household_members WHERE household_id=$1", [ACCOUNT]);
