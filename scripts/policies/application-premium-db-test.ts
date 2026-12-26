@@ -61,7 +61,36 @@ async function main() {
     }
     assert.equal(unlinkedPremiumLine(["A Plan"]), "The premium for A Plan is not counted here, because the policy is not linked to anyone in the family yet.");
     assert.match(unlinkedPremiumLine(["A", "B", "C", "D", "E"]), /^The premium for A, B, C, D and 1 more is not counted here, because the policies are /);
-    console.log("application premium: 3 passed");
+    // A helper's policy a family member holds: its own premium line and end day (TE2 round 203 #3).
+    const { heldForOthers, printedHolder, printedPremiumLine } = await import("@/lib/policies/held-for-others");
+    const { heldPremiumLine, heldEndLine } = await import("@/lib/policies/held-for-others-line");
+    const LINE = "Premium: S$480.00 for 26 months", page = `Pell General\nPolicy schedule\nPell Helper Cover\nPolicy Number: PH-2208-5\nInsured person: Lita Ramos\nEmployer: Ines Penrose\n${LINE}\nYou pay 25% of hospital bills above S$15,000.`;
+    for (const l of [LINE, "Annual premium: S$236.00", "Total premium payable: S$1,020.50 a year", "Premium (incl. GST): SGD 236.00"]) assert.equal(printedPremiumLine([l]), l, l);
+    for (const l of ["Premium: 480.00", "Premium: see your invoice", `${LINE}\nPremium: S$20.00 a month`, `${LINE}\nRider premium: S$20.00`, "Premium due date: 10/01/2027", "Premium waiver: S$500"]) assert.equal(printedPremiumLine([l]), null, l);
+    assert.deepEqual([printedHolder([page]), printedHolder(["Policyholder: Ines Penrose\nEmployer: Reed Bakery"]), printedHolder(["Employer: A Reed\nEmployer: B Reed"]), printedHolder(["Name: Ines Penrose"])], ["ines penrose", "ines penrose", null, null]);
+    const today = Math.floor(Date.parse("2026-12-26") / 86_400_000), held = () => heldForOthers(acct, today);
+    const ines = (await query<{ id: string }>("INSERT INTO family_members(account_id,display_name,relationship) VALUES($1,'Ines Penrose','spouse') RETURNING id", [acct])).rows[0].id;
+    const cover = await loose("Pell Helper Cover", "Lita Ramos", null);
+    await query("UPDATE policies SET policy_number='PH-2208-5',document_authority=95,effective_date='2026-02-01',renewal_or_expiry_date='2028-03-31' WHERE id=$1", [cover]);
+    await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)", [acct, cover, page]);
+    const want = { name: "Pell Helper Cover", holderId: ines, holder: "Ines Penrose", premium: LINE, endsText: "31 Mar 2028", ended: false, open: true };
+    assert.deepEqual(await held(), [want]);
+    if (await dismissalsReady()) {
+      await query("INSERT INTO policy_name_dismissals(account_id,policy_id,name_key,detected_name) VALUES($1,$2,'lita ramos','Lita Ramos')", [acct, cover]);
+      assert.deepEqual(await held(), [{ ...want, open: false }], "still said after Not in my family");
+    }
+    assert.equal(heldPremiumLine({ ...want, premium: LINE }), `The premium for Pell Helper Cover is not counted here, because the policy is not linked to anyone in the family. It names Ines Penrose as the one who holds it, and prints “${LINE}”.`);
+    assert.equal(heldEndLine({ ...want, endsText: "31 Mar 2028" }, "Ines"), "Ines also holds Pell Helper Cover, for someone who is not linked to the family. It ends on 31 Mar 2028.");
+    await query("UPDATE policy_pages SET text=replace(text,'Ines Penrose','Reed Bakery') WHERE policy_id=$1", [cover]);
+    assert.deepEqual(await held(), [], "held by nobody in the family");
+    await query("UPDATE policy_pages SET text=$2 WHERE policy_id=$1", [cover, page]);
+    await query("INSERT INTO policy_members(account_id,policy_id,family_member_id) VALUES($1,$2,$3)", [acct, cover, sister]);
+    assert.deepEqual(await held(), [], "linked to someone: said under them");
+    const { premiumPayer } = await import("@/lib/policies/premium-summary");
+    const school = (l: string) => premiumPayer(`Quill School Accident Plan\nInsured student: Toby Penrose\nMedical costs after an accident: up to S$4,000\n${l}`);
+    assert.match(school("This plan is paid for by the school.") ?? "", /school/);
+    for (const l of ["This plan is paid for by the school for the first year.", "This plan is not paid for by the school.", "This plan is paid for by parents.", "This plan is paid for by the school, which bills parents."]) assert.equal(school(l), null, l);
+    console.log("application premium: 5 passed");
   } finally {
     for (const tbl of ["premium_records", "policy_detected_people", "policy_name_dismissals", "policy_pages", "policy_members", "policies", "family_members"]) await query(`DELETE FROM ${tbl} WHERE account_id=$1`, [acct]).catch(() => undefined);
     await query("DELETE FROM accounts WHERE id=$1", [acct]).catch(() => undefined);

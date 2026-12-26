@@ -1,0 +1,62 @@
+import { query } from "@/lib/db/client";
+import { activePredicate } from "@/lib/lifecycle/scopes";
+import { documentName } from "@/lib/policies/document-name";
+import { notDismissedCondition } from "@/lib/policies/name-dismissals";
+import { dayOf, dayText } from "@/lib/policies/policy-dates";
+import { printedPolicyOwner } from "@/lib/policies/premium-owner";
+import { trustedPolicyStatePredicate } from "@/lib/policies/trusted";
+
+/** A policy one of the family holds and pays for that covers somebody who is not in it, such as a live-in helper's: once its
+ * insured was answered "Not in my family", its premium and end day were on no page (TE2 round 203 #3). Its cover is still
+ * nobody's here, and its premium joins no total: the document's own premium line is quoted, and its end day said. */
+export type HeldForOther = { name: string; /** The family member its papers print as holder or employer. */ holderId: string; holder: string;
+  /** Its premium line, as printed; null when none, or two, are printed. */ premium: string | null; endsText: string | null; ended: boolean;
+  /** Nobody has yet said that its insured is not in the family. */ open: boolean };
+
+const key = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase();
+const EMPLOYER = /^[ \t]*(?:name[ \t]+of[ \t]+)?employer(?:['’]s[ \t]+name)?[ \t]*[:：][ \t]*([^\n]+)$/gim;
+/** The one name the papers print as policyholder, else as employer. Pure. */
+export function printedHolder(pages: readonly string[]): string | null {
+  const owner = printedPolicyOwner(pages);
+  if (owner) return owner;
+  const names = new Set(pages.flatMap((t) => [...t.matchAll(EMPLOYER)].map((m) => key(m[1].split(/\s{2,}|\t|[|(,;]/)[0]))));
+  return names.size === 1 ? [...names][0] : null;
+}
+
+const MONEY = String.raw`(?:[A-Z]{1,3}\s?)?(?:\p{Sc}|\b[A-Z]{2,3}\b)?\s?\d[\d,]*(?:\.\d{1,2})?`;
+const PREMIUM = new RegExp(String.raw`^(?:(?:total|annual|yearly|monthly|gross)\s+){0,2}premium(?:\s+(?:payable|paid|due|amount))?(?:\s*\([^)\d]{2,30}\))?\s*:\s*(?=[^\d]{0,5}\d)(?=.*(?:\p{Sc}|\b[A-Z]{3}\s?\d|\bRM))${MONEY}(?:\s+(?:for|per|a|an|every|each|in|including|inclusive|yearly|monthly|annually|\()[^:]{0,60})?$`, "iu");
+/** "Premium: S$480.00 for 26 months", when it is the only premium line printed. Pure. */
+export function printedPremiumLine(pages: readonly string[]): string | null {
+  const lines = pages.flatMap((t) => t.split("\n")).map((l) => l.replace(/\s+/g, " ").trim().replace(/\.$/, "")).filter((l) => /^(?:\w+\s+){0,3}premium\b[^:]{0,40}:\s*\D{0,5}\d/i.test(l));
+  const said = [...new Set(lines)];
+  return said.length === 1 && PREMIUM.test(said[0]) ? said[0] : null;
+}
+
+const NUMBER = (alias: string) => `regexp_replace(lower(coalesce(${alias}.policy_number,'')),'[^a-z0-9]','','g')`;
+export async function heldForOthers(accountId: string, today: number): Promise<HeldForOther[]> {
+  const kept = await notDismissedCondition("pd");
+  const rows = (await query<{ id: string; product_name: string | null; original_filename: string; insurer: string | null; document_role: string | null; policy_number: string | null; ends: string | null; start: string | null; open: boolean; pages: string[] }>(
+    `SELECT p.id::text AS id,p.product_name,p.original_filename,p.insurer,p.document_role,p.policy_number,p.renewal_or_expiry_date::text AS ends,p.effective_date::text AS start,
+        ${kept ? `EXISTS(SELECT 1 FROM policy_detected_people pd WHERE pd.policy_id=p.id AND pd.account_id=p.account_id AND ${kept})` : "true"} AS open,
+        ARRAY(SELECT coalesce(w.text,'') FROM policy_pages w WHERE w.policy_id=p.id AND w.account_id=p.account_id ORDER BY w.page_number LIMIT 6) AS pages
+      FROM policies p WHERE p.account_id=$1 AND ${activePredicate("p")} AND ${trustedPolicyStatePredicate("p")} AND p.superseded_at IS NULL AND p.processing_status='ready'
+        AND p.document_role IN ('personal_schedule','schedule','certificate')
+        AND EXISTS(SELECT 1 FROM policy_detected_people pd WHERE pd.policy_id=p.id AND pd.account_id=p.account_id)
+        AND NOT EXISTS(SELECT 1 FROM policy_members pm WHERE pm.policy_id=p.id AND pm.account_id=p.account_id)
+        AND NOT EXISTS(SELECT 1 FROM policies o JOIN policy_members om ON om.policy_id=o.id AND om.account_id=o.account_id
+          WHERE o.account_id=p.account_id AND o.id<>p.id AND ${activePredicate("o")} AND o.document_role IN ('personal_schedule','schedule','certificate') AND length(${NUMBER("p")})>=4 AND ${NUMBER("o")}=${NUMBER("p")})
+      ORDER BY p.effective_date DESC NULLS LAST,p.created_at DESC,p.id LIMIT 20`, [accountId])).rows;
+  if (!rows.length) return [];
+  const family = (await query<{ id: string; display_name: string }>(`SELECT id::text AS id,display_name FROM family_members WHERE account_id=$1 AND ${activePredicate()}`, [accountId])).rows;
+  const seen = new Set<string>();
+  return rows.flatMap((d) => {
+    const holder = printedHolder(d.pages), who = holder ? family.filter((f) => key(f.display_name) === holder) : [];
+    if (who.length !== 1) return [];
+    // The latest paper of a number speaks for it.
+    const number = (d.policy_number ?? "").toLowerCase().replace(/[^a-z0-9]/g, "") || d.id;
+    if (seen.has(number)) return [];
+    seen.add(number);
+    const end = dayOf(d.ends);
+    return [{ name: documentName(d), holderId: who[0].id, holder: who[0].display_name, premium: printedPremiumLine(d.pages), endsText: end == null ? null : dayText(end), ended: end != null && end < today, open: d.open }];
+  });
+}

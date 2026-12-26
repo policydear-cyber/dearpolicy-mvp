@@ -18,6 +18,7 @@ import { allFromMedisave, blockMoney, medisaveLine, personMedisaveLine, recordAm
 import { recordWhen, recordsNeedingStart, singaporeToday } from "@/lib/policies/record-when";
 import { shownInsurer } from "@/lib/policies/insurer-name";
 import { endPassedLine, startsLaterLine } from "@/lib/policies/premium-end-words";
+import { heldPremiumLine, type HeldPremium } from "@/lib/policies/held-for-others-line";
 import { unlinkedPremiumLine } from "@/lib/policies/unlinked-premium-line";
 import { nextOnRows } from "@/lib/policies/next-premium-line";
 import { noteParts, partsWithoutTotal } from "@/lib/format/premium-note";
@@ -139,7 +140,7 @@ export default function RecordsPage() {
   const [records,setRecords] = useState<RecordRow[]|null>(null); const [failed,setFailed] = useState(false);
   // Several records of one policy (its yearly schedules) say their start, so last year's never reads as current (TE2 round 113 #1).
   const datedRecords = recordsNeedingStart(records ?? []);
-  const [people,setPeople] = useState<Person[]|null>(null); const [unownedLocked,setUnownedLocked] = useState(0); const [unlinked,setUnlinked] = useState<string[]>([]); const [peopleFailed,setPeopleFailed] = useState(false);
+  const [people,setPeople] = useState<Person[]|null>(null); const [unownedLocked,setUnownedLocked] = useState(0); const [unlinked,setUnlinked] = useState<string[]>([]); const [held,setHeld] = useState<HeldPremium[]>([]); const [peopleFailed,setPeopleFailed] = useState(false);
   // Only the household owner can add a document, so only a confirmed owner is told to upload one: a confirmed member is
   // told the owner can, and until the role is known the page says neither.
   const role = useHouseholdRole(), isOwner = role === "owner";
@@ -171,7 +172,7 @@ export default function RecordsPage() {
 
   // Nothing is said about payments until they have loaded: "No payments found yet" before the list arrives is wrong.
   useEffect(()=>{
-    void askTwice("/api/premiums/summary").then((x)=>x.json()).then((r)=>{setPeople(r.people ?? []);setUnownedLocked(Number(r.unownedLocked)||0);setUnlinked(r.unlinked ?? []);}).catch(()=>setPeopleFailed(true));
+    void askTwice("/api/premiums/summary").then((x)=>x.json()).then((r)=>{setPeople(r.people ?? []);setUnownedLocked(Number(r.unownedLocked)||0);setUnlinked(r.unlinked ?? []);setHeld(r.held ?? []);}).catch(()=>setPeopleFailed(true));
     void fetch("/api/premiums").then((x)=>{ if(!x.ok) throw new Error(); return x.json(); }).then((r)=>setRecords(r.records ?? [])).catch(()=>setFailed(true));
   },[]);
 
@@ -197,6 +198,8 @@ export default function RecordsPage() {
       {!allEmpty&&!!people?.length&&!!unread&&<p className="note" data-testid="premiums-unread-note">{unread===1?`One of ${isOwner?"your":"the household’s"} uploads`:`${unread} of ${isOwner?"your":"the household’s"} uploads`} {notReadWords(unread,counts?.locked??unread)}, so a premium in {unread===1?"it":"them"} isn’t counted here. {isOwner?<>Documents shows what to do for {unread===1?"it":"each one"}. <Link href="/policies" className="text-link">Open Documents</Link></>:<>The household owner can see what to do on Documents.</>}</p>}
       {/* A policy linked to no one has its premium in no person's total: named here, with where to say whose it is (TE2 round 176 #5). */}
       {!!unlinked.length&&<p className="note" data-testid="premiums-unlinked">{unlinkedPremiumLine(unlinked)} {isOwner?<>Say whose {unlinked.length===1?"it is":"they are"} on <Link href="/policies" className="text-link">Documents</Link>.</>:<>The household owner can say whose {unlinked.length===1?"it is":"they are"}.</>}</p>}
+      {/* A policy one of the family holds for someone outside it, such as a helper's (TE2 round 203 #3). */}
+      {held.map((h)=><p className="note" data-testid="premiums-held" key={h.name}>{heldPremiumLine(h)}{h.open&&(isOwner?<> Say whose it is on <Link href="/policies" className="text-link">Documents</Link>.</>:<> The household owner can say whose it is.</>)}</p>)}
       {/* Not when every premium an upload can get counted already has its own "Upload a policy schedule…" row under its person:
           the same advice three times on one page (TE2 round 51 #3). */}
       {isOwner&&!allEmpty&&people?.some((person)=>person.premiums?.uploadCanHelp===true&&!asksToUpload(person.premiums))&&<p className="note" data-testid="left-out-next-step">To have a premium that is left out counted, upload a document that prints its amount and how often it is paid, such as the latest renewal notice or receipt, on <Link href="/policies" className="text-link">Documents</Link>.</p>}

@@ -15,6 +15,7 @@ import { premiumDays } from "@/lib/policies/premium-end-passed";
 import { withPremiumLapses } from "@/lib/policies/premium-lapse";
 import { withPremiumLetters } from "@/lib/policies/premium-letter";
 import { singaporeDay } from "@/lib/benefit-table/dates";
+import { heldForOthers } from "@/lib/policies/held-for-others";
 import { unlinkedPremiums } from "@/lib/policies/unlinked-premiums";
 import { homeCurrencyFirst } from "@/lib/policies/home-currency-first";
 export const runtime = "nodejs";
@@ -78,13 +79,16 @@ async function summary(request: NextRequest) {
     const shown = home ? people.map((x) => ({ ...x, premiums: { ...x.premiums, totals: homeCurrencyFirst(x.premiums.totals, home) } })) : people;
     const unownedLocked = people.some((x) => mayBeLockedUnowned(x)) ? await unownedNotFullyRead(accountId).then((r) => r.locked ?? 0).catch(() => 0) : 0;
     // Policies linked to no one whose premium was read: in no person's total, so the page names them (TE2 round 176 #5).
-    const unlinked = await unlinkedPremiums(accountId).catch(() => [] as string[]);
+    const [loose, holds] = await Promise.all([unlinkedPremiums(accountId).catch(() => [] as string[]), heldForOthers(accountId, singaporeDay(new Date())).catch(() => [])]);
+    // One that a family member holds for someone else, a helper's, is quoted with its own premium line (TE2 round 203 #3).
+    const held = holds.flatMap((h) => (h.premium && !h.ended ? [{ name: h.name, holder: h.holder, premium: h.premium, open: h.open }] : []));
+    const unlinked = loose.filter((name) => !held.some((h) => h.name === name));
     const done = Date.now();
     // Where the time goes, for whoever measures the page (read from the response's Server-Timing header). Numbers only:
     // no name, figure or household id is written here.
     const timing = `auth;dur=${afterAuth - started}, family;dur=${afterFamily - afterAuth}, table;dur=${afterTable - afterFamily}, people;dur=${done - afterTable}, total;dur=${done - started}, ${first ? "cold" : "warm"};dur=0${Object.entries(marks).map(([step, ms]) => `, ${COUNT_MARK.test(step) ? "n" : "t"}_${step};dur=${Number(ms) || 0}`).join("")}`;
     console.info(`premiums/summary ${timing} people=${people.length}`);
-    return NextResponse.json(maskShownText({ people: shown, unownedLocked, ...(unlinked.length ? { unlinked } : {}) }), { headers: { "Server-Timing": timing } });
+    return NextResponse.json(maskShownText({ people: shown, unownedLocked, ...(unlinked.length ? { unlinked } : {}), ...(held.length ? { held } : {}) }), { headers: { "Server-Timing": timing } });
   } catch (error) {
     return routeErrorResponse(error);
   }

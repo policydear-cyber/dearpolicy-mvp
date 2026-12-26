@@ -463,7 +463,11 @@ export function employerPaysPremium(text: string): boolean {
  * premium for the first year", "pays half the premium" and "Your employer pays the premium and deducts it" stay as printed. */
 const PAYS_IT = new RegExp(String.raw`(?<=^|(?<!,)\n|[.;])([ \t]*)(${PAYER_NAME})[ \t]+(?:pays|(?:has|have)[ \t]+paid|is[ \t]+paying)[ \t]+(?:for[ \t]+)?(?:all[ \t]+(?:of[ \t]+)?|the[ \t]+(?:full|whole|entire)[ \t]+)?(?:the[ \t]+|your[ \t]+|this[ \t]+)?(?:policy[ \t]+)?premiums?(?:[ \t]+in[ \t]+full)?[ \t]*(?=[.;\n]|$)`, "gi");
 /** A line that runs on in lower case is not the whole sentence ("The school pays the premium / for the first year"). */
-const paidByForm = (text: string) => text.replace(PAYS_IT, (whole: string, before: string, payer: string, _name: string, at: number) => (/^\n[ \t]*\p{Ll}/u.test(text.slice(at + whole.length)) ? whole : `${before}The premium is paid by ${payer.toLowerCase()}`));
+/** "This plan is paid for by the school.", also a whole sentence (TE2 round 203 #4). */
+const PLAN_PAID = new RegExp(String.raw`(?<=^|(?<!,)\n|[.;])([ \t]*)(?:this|the|your)[ \t]+(?:(?:group|school|student|insurance|accident)[ \t]+){0,2}(?:plan|policy|cover(?:age)?|insurance|scheme)[ \t]+(?:is|has[ \t]+been)[ \t]+(?:(?:fully|entirely|wholly)[ \t]+)?paid[ \t]+for[ \t]+(?:in[ \t]+full[ \t]+)?by[ \t]+(${PAYER_NAME})[ \t]*(?=[.;\n]|$)`, "gi");
+/** A line that runs on in lower case is not the whole sentence. */
+const wholeSaid = (text: string, sentence: RegExp) => text.replace(sentence, (whole: string, before: string, payer: string, _name: string, at: number) => (/^\n[ \t]*\p{Ll}/u.test(text.slice(at + whole.length)) ? whole : `${before}The premium is paid by ${payer.toLowerCase()}`));
+const paidByForm = (text: string) => wholeSaid(wholeSaid(text, PLAN_PAID), PAYS_IT);
 /** Who the document says pays the premium ("employer", "school", "scheme sponsor"), by the rules above; null when it does
  * not say so plainly, or names two different payers. */
 export function premiumPayer(printed: string): string | null {

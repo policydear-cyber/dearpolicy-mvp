@@ -38,7 +38,7 @@ async function pure() {
   await test("NC3 pages: Home asks about the document once, with every answer; Documents offers the person, never links", () => {
     const home = readFileSync("app/page.tsx", "utf8"), attention = readFileSync("components/home-attention.tsx", "utf8"), docs = readFileSync("app/policies/page.tsx", "utf8");
     assert.match(home, /askedAbove=\{data&&role!=="member"\?unclaimedHere\.filter\(d=>d\.names\?\.length===1\)/);
-    assert.match(home, /href=\{`\/policies#doc-\$\{doc\.id\}`\}>Someone else<\/Link>/);
+    assert.match(home, /href=\{`\/policies#doc-\$\{doc\.id\}`\}>Not in my family<\/Link>/);
     assert.match(attention, /\.filter\(\(p\) => !askedAbove\.includes\(p\.id\) && /);
     assert.match(docs, /onClick=\{\(\) => void linkPerson\(policy\.id, person\.name, c\.memberId\)\}/);
   });
