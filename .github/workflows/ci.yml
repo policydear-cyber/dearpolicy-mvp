@@ -776,6 +776,8 @@ jobs:
         run: npm run documents:plain-dates-test
       - name: A raised note number is never part of an amount, and unusual PDF print keeps its lines
         run: npm run documents:raised-marks-test
+      - name: Word tables inside tables, lists in one row, line breaks and marks
+        run: npm run documents:word-layout-test
       - name: A policy may name its person as main driver, traveller or certificate holder
         run: npm run documents:more-person-labels-test
       - name: A benefit written in a sentence beside a table that was read is kept
