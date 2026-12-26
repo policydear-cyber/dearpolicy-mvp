@@ -131,6 +131,13 @@ const OWN_PLAN_BY = new RegExp(String.raw`^you\s+(?:can|may)\s+(?:buy|get|take\s
 const COVER_CHANGED = /\b(?:died|passed\s+away|death|divorced?|resign\w*|retire[ds]?|retirement)\b|\b(?:left|leaving)\s+(?:your|the)\s+(?:job|company|employer)\b|\blast\s+day\s+(?:of|at)\s+(?:work|employment|service|cover)\b|\b(?:covered|insured)\b[^.]*\buntil\b|\bno\s+longer\s+(?:be\s+)?(?:covered|insured|eligible)\b|\b(?:cover(?:age)?|insurance|policy|plan|scheme)\b[^.]{0,60}\b(?:ends?|ended|ending|stops?|stopped|ceases?|ceased|terminated|cancell?ed|not\s+be\s+renewed)\b/iu;
 const MY_COVER_ENDS = /\byour\s+(?:[\p{L}-]+\s+){0,3}?cover(?:age)?\b[^.]{0,80}\b(?:ends?|ended|stops?|stopped|ceases?|ceased|terminated|cancell?ed)\b|\byou\s+(?:are|were|will)\s+(?:no\s+longer|not)\s+(?:be\s+)?(?:covered|insured)\b/iu;
 
+/** A plan that renews unless the household says no by a day: "It will renew by itself unless you tell us by 10 January 2027." (TE2
+ * round 208 #2). The last day to stop it was on no page. */
+const TELL = String.raw`(?:tell|inform|notify|contact|write\s+to|call|let)\s+us(?:\s+know)?(?:\s+(?:otherwise|not\s+to(?:\s+renew(?:\s+it)?)?|that\s+you\s+(?:do\s+not|don['\u2019]t)\s+(?:want|wish)(?:\s+(?:it|to\s+renew(?:\s+it)?))?|(?:if|that)\s+you\s+(?:want|wish)\s+to\s+(?:cancel|stop)(?:\s+it)?))?`;
+const TOLD_BY = String.raw`(?:by|before|on\s+or\s+before|(?:no|not)\s+later\s+than)\s+(?:the\s+)?${PRINTED_DATE}`;
+const RENEWS_ITSELF = [String.raw`(?:it|(?:your|the|this)\s+(?:[\p{L}-]+\s+){0,3}?(?:policy|plan|cover(?:age)?|insurance))\s+(?:will\s+(?:(?:automatically\s+)?(?:renew|be\s+renewed)|continue)|(?:automatically\s+)?renews|is\s+renewed)(?:\s+(?:by\s+itself|automatically|on\s+its\s+own|for\s+(?:another|one\s+more)\s+year))*(?:\s+on\s+(?:\d{1,2}\s+\p{L}{3,9}\s+\d{4}|\d{1,2}/\d{1,2}/\d{4}))?,?\s+unless\s+you\s+${TELL}\s+${TOLD_BY}`,
+  String.raw`if\s+you\s+(?:do\s+not|don['\u2019]t)\s+(?:want|wish)\s+(?:to\s+renew(?:\s+(?:it|(?:your|the|this)\s+(?:[\p{L}-]+\s+){0,3}?(?:policy|plan|cover(?:age)?|insurance)))?|(?:it|(?:your|the|this)\s+(?:policy|plan))\s+to\s+renew),?\s+(?:please\s+|you\s+(?:must|need\s+to|should)\s+)?(?:tell|inform|notify|contact|write\s+to|call|let)\s+us(?:\s+know)?\s+${TOLD_BY}`].map((s) => new RegExp(`^${s}\\.?$`, "iu"));
+
 /** What the insurer must be told by a day, when it is so: "Please tell us by 5 January 2027 if you have had an accident since 15
  * January 2026.", "Please let us know if anyone else drives the car by ..." (TE2 round 202 #2). Never a survey or an offer. */
 const TELL_US = [new RegExp(String.raw`^(?:please|you\s+(?:must|need\s+to|should))\s+(?:tell|inform|notify|let)\s+us(?:\s+know)?\s+(?:by|before|on\s+or\s+before|(?:no|not)\s+later\s+than)\s+(?:the\s+)?${PRINTED_DATE},?\s+if\s+(?:you|your|any|anyone|there|the)\b[^.;?]{5,140}\.?$`, "i"),
@@ -277,6 +284,8 @@ export function letterAsksOf(pages: { page: number; text: string }[], today: num
     }
     const move = NOT_A_MOVE.test(said) || said.length > 220 ? null : MOVE_BY.exec(said);
     if (move) { const day = dayOf(move[1]); if (day != null && day >= today) out.set(said.toLowerCase(), { sentence: said, day, byText: move[1], notice: true }); continue; }
+    const renews = NOT_A_MOVE.test(said.replace(/\bunless\b/i, "")) || said.length > 220 ? null : RENEWS_ITSELF.map((re) => re.exec(said)).find(Boolean);
+    if (renews) { const day = dayOf(renews[1]); if (day != null && day >= today) out.set(said.toLowerCase(), { sentence: said, day, byText: renews[1], notice: true }); continue; }
     const own = NOT_A_MOVE.test(said) || said.length > 220 || all.some((s) => MY_COVER_ENDS.test(s)) || !all.some((s) => s !== said && COVER_CHANGED.test(s)) ? null : OWN_PLAN_BY.exec(said);
     if (own) { const byText = own[1] ?? own[2], day = dayOf(byText); if (day != null && day >= today) out.set(said.toLowerCase(), { sentence: said, day, byText, notice: true }); continue; }
     const tell = NOT_TOLD.test(said) || said.length > 220 ? null : TELL_US.map((re) => re.exec(said)).find(Boolean);

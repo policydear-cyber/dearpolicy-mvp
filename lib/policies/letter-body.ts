@@ -11,8 +11,10 @@ export const letterSentences = (text: string) => text.replace(/(?<!\n)\n(?=[ \t]
 
 /** Every sentence of the letter itself, or null where it has no greeting to start from, or more than `most` sentences. */
 export function letterBody(pages: { text: string }[], most = 5): string[] | null {
-  const said = letterSentences(pages.map((p) => p.text).join("\n\n")), from = said.findIndex((s) => /^dear\b/iu.test(s));
-  if (from < 0) return null;
+  const said = letterSentences(pages.map((p) => p.text).join("\n\n")), first = said.findIndex((s) => /^dear\b/iu.test(s));
+  if (first < 0) return null;
+  // Two greetings, one under the other ("Dear Rowan Tarrant,", "Dear Rowan Tarrant"): the second is no part of what is said.
+  const from = /^dear\b[^.!?:]{2,60}$/iu.test(said[first + 1] ?? "") ? first + 1 : first;
   const rest = said.slice(from + 1), end = rest.findIndex((s) => SIGN_OFF.test(s));
   const body = (end < 0 ? rest : rest.slice(0, end)).filter((s) => !THANKS.test(s) && !REFERENCE.test(s));
   return body.length > most || body.join(" ").length > 700 ? null : body;

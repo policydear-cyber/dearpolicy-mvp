@@ -66,6 +66,10 @@ const NOT_THE_PRICE = /\b(?:miss(?:ed|ing)|overdue|arrears|outstanding|unpaid|ow
 const IGNORE_IF_PAID = /(?:\bplease\s+)?\b(?:ignore|disregard)\s+this\s+(?:notice|letter|reminder)\s+if\s+(?:you\s+have\s+(?:already\s+)?(?:paid|made\s+(?:the\s+|your\s+)?payment)|payment\s+has\s+(?:already\s+)?been\s+made)\s*[.!]|\bif\s+you\s+have\s+already\s+(?:paid|made\s+(?:the\s+|your\s+)?payment),?\s+(?:please\s+)?(?:ignore|disregard)\s+this\s+(?:notice|letter|reminder)\s*[.!]/gi;
 /** The price in one sentence and the day in another: "The renewal premium is S$1,520.00. Please pay by 10 January 2027." */
 const RENEWAL_IS = new RegExp(String.raw`^(?:your|the)\s+(?:(?:new|annual|yearly|total)\s+)*renewal\s+premium\s+(?:is|will\s+be)\s+${MONEY}${EVERY}${TAIL}[.!]?$`, "iu");
+/** The price in one sentence and the day the plan ends in another: "Your home plan ends on 17 January 2027. The premium for the next
+ * year is S$348.00." (TE2 round 208 #2). */
+const NEXT_YEAR_IS = new RegExp(String.raw`^(?:your|the)\s+(?:(?:new|annual|yearly|total)\s+)*premium\s+for\s+(?:the|your)\s+(?:next|coming|new)\s+(?:policy\s+|insurance\s+)?(?:year|period|12\s+months)\s+(?:is|will\s+be)\s+${MONEY}${EVERY}${TAIL}[.!]?$`, "iu");
+const PLAN_ENDS = new RegExp(String.raw`^your\s+(?<what>(?:[\p{L}-]+\s+){0,3}?)(?:policy|plan|cover(?:age)?|insurance)\s+(?:(?<renews>renews|is\s+due\s+for\s+renewal)|ends|expires|(?:will|is\s+due\s+to)\s+(?:end|expire))\s+on\s+(?:the\s+)?${DATE}[.!]?$`, "iu");
 /** "To renew your windscreen cover" is a part's price unless the notice's own title says so. */
 const WHOLE = /^(?:annual|yearly|current|existing|own|insurance|motor|car|vehicle|van|home|health|life)$/i;
 const ofAPart = (what: string | undefined, title: string) => (what ?? "").trim().split(/\s+/).filter(Boolean).some((w) => !WHOLE.test(w) && !title.includes(w.toLowerCase()));
@@ -103,6 +107,8 @@ export function premiumLetterOf(pages: { page: number; text: string }[]): Premiu
   }
   const price = found.size || !asks.length ? [] : said.filter((s) => RENEWAL_IS.test(s)), by = price.length === 1 ? renewalAsk(pages)?.day : null;
   if (by != null && priceStandsAlone(price[0], said, text, title)) return { sentence: price[0], from: by, amount: Number(RENEWAL_IS.exec(price[0])!.groups!.sum.replace(/,/g, "")), renewal: true };
+  const next = found.size || !asks.length ? [] : said.filter((s) => NEXT_YEAR_IS.test(s)), ends = said.flatMap((s) => { const g = PLAN_ENDS.exec(s)?.groups, day = dayOf(g?.date); return g && day != null && !ofAPart(g.what, title) ? [g.renews ? day : day + 1] : []; });
+  if (next.length === 1 && ends.length === 1 && priceStandsAlone(next[0], said, text, title)) return { sentence: next[0], from: ends[0], amount: Number(NEXT_YEAR_IS.exec(next[0])!.groups!.sum.replace(/,/g, "")), renewal: true };
   return found.size === 1 ? [...found.values()][0] : null;
 }
 
