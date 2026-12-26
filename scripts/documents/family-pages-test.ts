@@ -7,6 +7,8 @@ import { readyNote } from "../../lib/rag/ingest";
 import { READING_SAMPLE, SHORT_READING_SAMPLE, buildCodeOnlyExtraction, compactSample, extractPolicyStructure, withFamilyPages } from "../../lib/ai/extract-policy";
 import { FAMILY_PAGES_MOST, SHORT_FAMILY_CHARS, familyPages } from "../../lib/documents/family-pages";
 import { personNamed } from "../../lib/documents/fact-check";
+// The stand-in reader answers in one provider's shape, so no model setting of the machine (CI presets one) may choose another.
+for (const k of Object.keys(process.env)) if (/API_KEY|ANTHROPIC|OPENAI|GROQ|GEMINI|MODEL/i.test(k)) delete process.env[k];
 let pass = 0, fail = 0;
 const T = async (name: string, fn: () => void | Promise<void>) => { try { await fn(); pass++; console.log("PASS", name); } catch (e) { fail++; console.log("FAIL", name, (e as Error).message); } };
 const doc = (...texts: string[]) => texts.map((text, i) => ({ pageNumber: i + 1, text })) as never as Parameters<typeof compactSample>[0];
@@ -95,7 +97,7 @@ const COVER = "Certificate of Insurance\nHarbour Group Cover\nPolicy number HG-5
     assert.ok(sent.length >= 1 && sent[0].includes("Nadia Rahman"), `${sent.length} calls`);
     assert.ok(!sent.some((s) => s.includes("Zebedee")));
   });
-  await T("F9 a reply too long to finish is read again on less, and the document's card says so", async () => {
+  await T("F12 a reply too long to finish is read again on less, and the document's card says so", async () => {
     const env = { READING_MODEL_PROVIDER: "groq", GROQ_API_KEY: "test-token-NOT-REAL", GROQ_BASE_URL: "http://reader.test" };
     const before = Object.fromEntries(Object.keys(env).map((k) => [k, process.env[k]])), realFetch = globalThis.fetch;
     const whole = JSON.stringify(buildCodeOnlyExtraction(doc(COVER)));
