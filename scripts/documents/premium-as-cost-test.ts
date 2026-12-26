@@ -15,11 +15,11 @@ const premium = (line: string, frequency: string | null = null, currency = "SGD"
 
 T("C1 a cost or a price that names the insurance or says how often", () => {
   for (const l of ["Plan cost: S$143.00", "Policy price: S$143.00", "Insurance cost\tS$143.00", "Cover cost (incl. GST): S$143.00", "Annual cost: S$143.00", "Total annual cost S$143.00", "Monthly cost  S$143.00", "Your price for the year: S$143.00", "Cost of this policy: S$143.00", "Price for your cover: S$143.00 including tax",
-    "Price: S$143.00 a month", "Cost: S$143.00 per month", "Rate: S$143.00 monthly", "Direct Debit: S$143.00 a month", "Your cover costs S$143.00 a month.", "Policy cost (incl. GST)\nS$143.00", "Plan cost: 143.00 SGD"]) assert.equal(premium(l).amount, 143, l);
+    "Price: S$143.00 a month", "Cost: S$143.00 per month", "Direct Debit: S$143.00 a month", "Your cover costs S$143.00 a month.", "Policy cost (incl. GST)\nS$143.00", "Plan cost: 143.00 SGD"]) assert.equal(premium(l).amount, 143, l);
   assert.deepEqual([premium("Plan cost: US$143.00", null, "USD").amount, premium("Plan cost: US$143.00", null, "USD").currency], [143, "USD"]);
 });
 T("C2 another cost, price or share is not the premium", () => {
-  for (const l of ["Price: S$143.00", "Cost: S$143.00", "Cost of insurance: S$143.00 a year", "Room price: S$143.00", "Repair cost up to S$143.00", "Cost of treatment: S$143.00", "Medical cost cover: S$143.00", "Funeral costs S$143.00", "Replacement cost: S$143.00", "Purchase price: S$143.00", "Price of your vehicle: S$143.00",
+  for (const l of ["Rate: S$143.00 per week", "Weekly benefit\nRate: S$143.00 per week", "Price: S$143.00", "Cost: S$143.00", "Cost of insurance: S$143.00 a year", "Room price: S$143.00", "Repair cost up to S$143.00", "Cost of treatment: S$143.00", "Medical cost cover: S$143.00", "Funeral costs S$143.00", "Replacement cost: S$143.00", "Purchase price: S$143.00", "Price of your vehicle: S$143.00",
     "Plan cost is not covered up to S$143.00", "Cost of living benefit S$143.00", "Your plan costs are capped at S$143.00 a year", "Your cover pays S$143.00 a month", "Policy price list S$143.00", "We pay the cost of your cover: S$143.00", "Annual cost of nursing care S$143.00", "Plan cost\nMedical: S$143.00"]) assert.equal(premium(l).amount, null, l);
 });
 T("C3 how often it is paid is checked on that line", () => {
