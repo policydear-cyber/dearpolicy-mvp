@@ -85,7 +85,9 @@ function amendmentText(pages: { text: string }[]): string | null {
 /** What has a sum of its own beside the policy's: "The sum insured for your accidental death rider", "your spouse's sum insured". */
 const OWN_SUM = /\b(rider|accident|spouse|wife|husband|child)/gi;
 /** The rest of a sentence on its line, a sentence that goes on about the change just made, and a printed day. */
-const SENTENCE = /^(?:[^.;]|[.;](?=\S))*/, ABOUT_IT = /^(?:this|these|it|the\s+(?:change|increase|reduction|new\s+sum)|effective|with\s+effect|start(?:s|ing)?)\b/i;
+const SENTENCE = /^(?:[^.;]|[.;](?=\S))*/, ABOUT_IT = /^(?:(?:this|the)\s+(?:change|increase|reduction|alteration|amendment|new\s+sum)|(?:this|it)\s+(?:only\s+)?(?:takes?\s+effect|appl(?:y|ies)|starts|begins|is\s+effective|will\s+(?:take\s+effect|apply|start|begin))|effective|with\s+effect|start(?:s|ing)?)\b/i;
+/** What stands before a day that is an end, never the start of the change: "from 1 March 2026 to 28 February 2099". */
+const BEFORE_END = /\b(?:to|until|till|through|by|before|end(?:s|ing)?(?:\s+on)?|expir(?:es|ing|y)(?:\s+(?:on|date))?)\s*:?\s*(?:the\s+)?$/i;
 const DATE_LIKE = /\d{4}-\d{2}-\d{2}|\d{1,2}(?:st|nd|rd|th)?[\s/.-]+(?:\d{1,2}|[A-Z][a-z]{2,8})[\s,/.-]+(?:\d{4}|\d{2})(?!\d)|[A-Z][a-z]{2,8}\s+\d{1,2},?\s+\d{4}/g;
 export type WholeSum = Pick<NewSum, "from" | "on"> & { of?: string[] };
 /** Whether the changed sum is this cover's: a rider's is a rider cover's, an accident's one named so, and a spouse's nobody's here. */
@@ -107,7 +109,7 @@ export function wholeSumChange(pages: { text: string }[]): WholeSum | null {
     const after = own.length === tail.length && /^(?:\p{Ll}|\()/u.test(next) ? `${own} ${SENTENCE.exec(next)?.[0] ?? ""}` : own, about = ABOUT_IT.test(more) ? SENTENCE.exec(more)?.[0] ?? "" : "";
     if (/\b(?:only|if|unless|until|provided|once|when|while)\b/i.test(`${after} ${about}`)) return [];
     // A start day printed but not read is never taken as past, and "will be" needs one.
-    const days = [...`${before} ${after} ${about}`.matchAll(DATE_LIKE)].map((d) => startDay(d[0]));
+    const words = `${before} ${after} ${about}`, days = [...words.matchAll(DATE_LIKE)].filter((d) => !BEFORE_END.test(words.slice(0, d.index))).map((d) => startDay(d[0]));
     if (days.some((d) => !d) || (!days.length && /\bwill\s+be\b/i.test(m[0]))) return [];
     const last = (days as string[]).sort((a, b) => printedDay(a)! - printedDay(b)!).pop() ?? null;
     return [{ from: figure(new RegExp(String.raw`\bfrom\s+${MONEY}`, "i").exec(m[0])?.[1]), on: last, of: [...new Set([...`${before} ${m[0]} ${after}`.matchAll(OWN_SUM)].map((x) => x[1].toLowerCase()))] }];

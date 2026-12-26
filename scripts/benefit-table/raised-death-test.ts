@@ -29,7 +29,7 @@ async function main() {
   }
   for (const k of Object.keys(process.env)) if (/API_KEY|ANTHROPIC|OPENAI/i.test(k)) delete process.env[k];
   globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
-  const ids = Array.from({ length: 23 }, () => randomUUID());
+  const ids = Array.from({ length: 26 }, () => randomUUID());
   Object.assign(process.env, { DEV_AUTH_ENABLED: "1", DEARPOLICY_BENEFIT_TABLE: "1", DEARPOLICY_ALPHA_ACCOUNTS: ids.join(",") });
   const { query } = await import("@/lib/db/client");
   const { GET: dashboard } = await import("@/app/api/dashboard/route");
@@ -88,6 +88,13 @@ async function main() {
     // Every one of these stays beside the first change (Critic on #1586).
     for (const [i, w] of ["The sum insured is increased from S$150,000 to S$200,000 from 1 March 2099", "The sum insured is increased from S$80,000 to S$200,000", "With effect from 1 March 2099, the sum insured is increased from S$150,000 to S$200,000", "The sum insured is increased from S$150,000 to S$200,000 from 31 February 2099", "The sum insured is increased from S$150,000 to S$200,000.\nThis change starts on 1 March 2099.", "The sum insured will be increased from S$150,000 to S$200,000", "The sum insured is increased from S$150,000 to S$200,000 for accidental death only", "The sum insured for your accidental death rider is increased to S$200,000", "The sum insured is increased to S$200,000"].entries()) {
       const x = await run(1 + i, says(200000, w)); assert.ok(x.covers.includes(150000), w); assert.notEqual(x.tile("Death").amount, 200000, w);
+    }
+    // Lines about something else leave the change in force (Critic on #1586).
+    for (const [i, more] of [".\nThis endorsement is valid only if signed by us.", " to 28 February 2099.", ".\nThis policy ends on 31 December 2060."].entries()) {
+      const x = await household(ids[23 + i], [[P, N + "K", base, -900, 2000], [P, N + "K", says(150000, `The sum insured is increased from S$100,000 to S$150,000 from 1 March 2026${more}`), -50, 2000]]);
+      assert.deepEqual(x.covers, [150000], more);
+      // With the policy's end printed below, Home gives no figure on main either.
+      if (i < 2) assert.equal(x.tile("Death").amount, 150000, more);
     }
     // The whole sum was raised first: the first schedule's other sums stay withheld after a death-only change.
     const mixed = await run(10, says(200000, "Death benefit is increased from S$150,000 to S$200,000"));
