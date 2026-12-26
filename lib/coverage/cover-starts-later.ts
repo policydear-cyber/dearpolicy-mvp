@@ -7,15 +7,17 @@
 import { PRINTED_DATE } from "@/lib/documents/letter-date";
 import { dayOf } from "@/lib/policies/policy-dates";
 
-export const COVER_START_SQL = String.raw`\m(your|the)[[:space:]]+(insurance[[:space:]]+)?cover(age)?[^.]*\m(starts?|begins?|commences?|takes[[:space:]]+effect|effective)\M|\mcovered[[:space:]]+(from|after)\M`;
+export const COVER_START_SQL = String.raw`\m(your|the)[[:space:]]+(insurance[[:space:]]+)?cover(age)?[^.]*\m(starts?|begins?|commences?|takes[[:space:]]+effect|effective)\M|\mcovered[[:space:]]+(from|after)\M|\mstart[[:space:]]+date[[:space:]]+(for|of)\M|\myour[[:space:]]+cover(age)?[[:space:]]+start`;
 const PLAN = String.raw`(?:\s+(?:under|on)\s+(?:this|the|your)\s+(?:group\s+)?(?:plan|policy|scheme|certificate))?`;
-const SERVED = String.raw`(?:\s*,?\s+(?:after|once\s+you\s+have\s+completed|when\s+you\s+(?:have\s+)?complete)\s+(?:your\s+|a\s+)?(?:(?:\d{1,3}|one|two|three|six|twelve)[\s-]+(?:days?|weeks?|months?)(?:['’]s?)?\s+)?(?:of\s+)?(?:continuous\s+)?(?:work|service|employment|probation|probation\s+period)\s*,?)`;
+const SERVED = String.raw`(?:\s*,?\s+(?:after|once\s+you\s+have\s+completed|when\s+you\s+(?:have\s+)?complete)\s+(?:your\s+|a\s+)?(?:(?:\d{1,3}|one|two|three|six|twelve)[\s-]+(?:days?|weeks?|months?)(?:['’]s?)?\s+)?(?:of\s+)?(?:continuous\s+)?(?:work|service|employment|probation|probation\s+period)\s*,?|\s*,?\s+(?:when|once|after)\s+(?:your|the)\s+probation(?:\s+period)?\s+(?:ends|is\s+over|has\s+ended)\s*,?)`;
 const ON = String.raw`\s+(?:on|from|with\s+effect\s+from)\s+(?:the\s+)?${PRINTED_DATE}`;
 const STARTS = String.raw`(?:starts?|begins?|commences?|takes\s+effect|will\s+(?:start|begin|commence|take\s+effect)|is\s+effective)`;
 const SAID = [
   String.raw`(?:your|the)\s+(?:insurance\s+)?cover(?:age)?${PLAN}\s+${STARTS}(?<served>${SERVED})?${ON}`,
   String.raw`(?:your|the)\s+(?:insurance\s+)?cover(?:age)?${PLAN}\s+${STARTS}${ON}(?<served>${SERVED})`,
   String.raw`you\s+(?:are|will\s+be)\s+covered${PLAN}(?<served>${SERVED})?${ON}`,
+  // A row of its own, for the one person: "Cover start date for this employee: 1 March 2027".
+  String.raw`(?:your\s+cover(?:age)?\s+start\s+date|(?:your\s+)?(?:cover(?:age)?\s+)?start\s+date\s+(?:for\s+(?:this|the)\s+(?:employee|member)|of\s+your\s+cover(?:age)?))\s*:\s*${PRINTED_DATE}`,
 ].map((s) => new RegExp(`^${s}\\s*[.!]?$`, "iu"));
 const NOT_FIRST = /\brenew\w*|\bprevious\w*|\bcontinu\w*|\bexisting\b|\bextend\w*|\bextension\b|\balready\b|\bsince\b|\breinstat\w*/i;
 
