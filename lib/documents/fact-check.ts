@@ -940,12 +940,21 @@ export function plausibleRole(role: PolicyExtraction["documentRole"], rawText: s
   return words.test(text) ? role : null;
 }
 
+/** A number of the paper's own under any other label ("Policy: HB-20931", "Cert No: 88123", "Policy" over "HB-20931"): the card
+ * must not say none was found. */
+const NUMBERED_SOMEHOW = /\b(?:policy|cert(?:ificate)?|cover\s+note|member(?:ship)?|contract|plan|scheme|ref(?:erence)?)\b\.? ?(?:(?:id|no|number|ref(?:erence)?|code)\b\.? ?)?[:#]?\s?(?=[A-Z\d/-]{0,30}\d{4})[A-Z\d][A-Z\d/-]{4,40}(?![\w/])/i;
+/** Papers that give no cover yet or any more, or are no insurer's certificate, whatever the reader called them. */
+const NO_COVER_PAPER = /\b(?:offers?|estimate[ds]?|indicative|illustrat\w*|pro[- ]?forma|recommend\w*|analysis|warranty|vaccinat\w*|birth|marriage|employment|tax|bills?|welcome|conditional|declined?)\b/i;
+const NOT_LIVE = /\b(?:policy\s+)?status\s*:?\s*(?:cancell?ed|lapsed|terminated|expired|surrendered|matured|pending|proposed|not\s+(?:active|in\s+force))\b|\bfor\s+illustration\b|\brecommended\s+(?:for|to)\s+you\b|\b(?:pleased|happy)\s+to\s+offer\b|\bcover\s+(?:will\s+)?(?:starts?|begins?)\s+(?:only\s+)?(?:when|once|after)\s+(?:you|we)\b|\bwe\s+(?:decline|have\s+declined)\b/i;
+
 /** The reader took the paper for one person's schedule or certificate, and only its missing policy number kept it from being
  * that: with a number printed, the same page would be kept. A certificate photographed with its top cut off is one, and was
  * shown as "Ready" with no word about it (Test engineer). Never a quotation, a sample or a paper that says there is no cover. */
 export function onlyNumberMissing(role: PolicyExtraction["documentRole"], text: string, pages: Page[], insuredNames: string[]): boolean {
   if (!role || !PERSONAL_ROLES.has(role) || role === "endorsement" || !insuredNames.length) return false;
-  if (SAYS_QUOTE.test(text) || toldNoCover(text) || /\b(?:specimen|sample)\b/i.test(text)) return false;
+  const close = text.replace(/[ \t]+/g, " ").replace(/\s*\n\s*/g, "\n");
+  if (SAYS_QUOTE.test(text) || toldNoCover(text) || /\b(?:specimen|sample)\b/i.test(text) || NOT_LIVE.test(close) || NUMBERED_SOMEHOW.test(close)) return false;
+  if (titleLinesOf(pages).some((l) => NO_COVER_PAPER.test(l))) return false;
   if (titleLinesOf(pages).some((l) => /\b(?:applications?|proposals?|requests?|enrol\w*|quot\w*|claims?|forms?|receipts?|invoices?|welcome|examples?)\b/i.test(l)) || /^\s*dear\b/im.test(text)) return false;
   const kept = (extra: string) => (["certificate", "personal_schedule"] as const).some((r) => plausibleRole(r, text + extra, pages, [], insuredNames) === r);
   return !kept("") && kept("\nPolicy number: A1234567");

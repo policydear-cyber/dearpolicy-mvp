@@ -33,21 +33,29 @@ T("N4 a quotation, a sample, a paper that gives no cover, a guide or a receipt i
   for (const role of ["premium_receipt", "policy_wording", "medical_bill", "other", null] as const) assert.equal(missing(`cate of Insurance\n${REST}`, role), false, String(role));
   assert.equal(missing(`cate of Insurance\n${REST}`, "certificate", []), false, "nobody named");
 });
+T("N6 a paper whose number is printed under any other label is never told that none was found", () => {
+  for (const top of ["Policy: HB-20931", "Policy\nHB-20931", "Cert No: 88123", "Policy Ref: HB20931", "Reference: HB20931", "Member ID: 5512093", "Cover note number CN88231"]) assert.equal(missing(`Certificate of Insurance\n${top}\n${REST}`), false, top);
+  for (const top of ["Policy period: 01/07/2026 to 30/06/2027", "Policy number: to be advised", "Plan: Harbour Care 2026", "Policy date 1 July 2026"]) assert.equal(missing(`Certificate of Insurance\n${top}\n${REST}`), true, top);
+});
+T("N7 a paper that gives no cover, or is no insurer's, is never told its number is missing", () => {
+  for (const top of ["Letter of Offer\nCover starts when you accept", "Your estimate", "Your indicative premium", "We are pleased to offer you cover on these terms", "Plan recommended for you", "Financial Needs Analysis", "Certificate of Insurance\nStatus: Cancelled", "Certificate of Insurance\nFor illustration only", "Certificate of Insurance\nPro forma", "Conditional acceptance", "Warranty Certificate", "Certificate of Vaccination", "Birth Certificate", "Hospital bill"])
+    for (const role of ["certificate", "personal_schedule"] as const) assert.equal(missing(`${top}\n${REST}`, role), false, top);
+});
 T("N5 the document's card says what is missing and what helps", () => {
   const pages = page(REST), note = readyNote({ ...buildCodeOnlyExtraction(pages), documentRole: null }, pages, [NO_NUMBER_NOTE]);
   const advice = noNumberAdvice(`Ready. ${note}`);
   assert.equal(advice?.what, NO_NUMBER_NOTE); assert.match(advice!.next, /whole page showing/);
   assert.equal(noNumberAdvice("Ready."), null); assert.equal(noNumberAdvice(null), null); assert.equal(longListAdvice(`Ready. ${note}`), null);
   assert.match(readFileSync("app/policies/page.tsx", "utf8"), /data-testid="no-policy-number"><span>\{noNumber\.what\}/);
-  assert.match(readFileSync("lib/rag/ingest.ts", "utf8"), /if \(!extraction\.documentRole && !extraction\.policyNumber && !extraction\.groupPolicyNumber && onlyNumberMissing\(raw\.documentRole,[\s\S]{0,200}messyNotes\.push\(NO_NUMBER_NOTE\)/);
+  assert.match(readFileSync("lib/rag/ingest.ts", "utf8"), /if \(!extraction\.documentRole && !extraction\.policyNumber && !extraction\.groupPolicyNumber && !pages\.some\(\(p\) => p\.unreadable \|\| p\.unchecked\) && onlyNumberMissing\(raw\.documentRole,[\s\S]{0,200}messyNotes\.push\(NO_NUMBER_NOTE\)/);
 });
 const kind = (text: string, role: PolicyExtraction["documentRole"], names = ["Oriel Tamsin"]) => plausibleRole(role, text, page(text), [], names);
-T("N6 a number under a shorter label keeps the kind; a label with no number does not", () => {
+T("N10 a number under a shorter label keeps the kind; a label with no number does not", () => {
   for (const n of ["Policy #: HB-20931", "Policy Ref: HB-20931", "Member ID: HB-20931"]) { assert.equal(kind(`Personal Accident Plan\n${n}\n${REST}`, "personal_schedule"), "personal_schedule", n); assert.equal(kind(`Certificate of Insurance\n${n}\n${REST}`, "certificate"), "certificate", n); }
   for (const n of ["Quote your policy ref when you call", "Policy ID", "Member ID: ______", "Policy # to follow"]) assert.equal(kind(`Certificate of Insurance\n${n}\n${REST}`, "certificate"), null, n);
 });
 const STAFF = "\nGrebe Group\nPolicy Number: GG-BS-3302\nEmployee: Oriel Tamsin\nInsured spouse: Corvin Tamsin\nPeriod of cover: 01/01/2026 to 31/12/2026\nDeath benefit: S$80,000";
-T("N7 an employee benefits certificate is a certificate; an employee benefits guide is still not one", () => {
+T("N11 an employee benefits certificate is a certificate; an employee benefits guide is still not one", () => {
   for (const t of ["Employee Benefits Certificate", "Certificate of Employee Benefits", "Employee Benefits Insurance Certificate"]) assert.equal(kind(t + STAFF, "certificate"), "certificate", t);
   for (const t of ["Employee Benefits Guide", "Employee Benefits Booklet", "Employee Benefits", "Employee Benefits Summary Guide"]) assert.equal(kind(t + STAFF, "certificate"), null, t);
 });
