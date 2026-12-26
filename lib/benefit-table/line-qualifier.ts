@@ -35,9 +35,13 @@ const JOINS = ["or", "and", "less", "minus", "plus", "with", "up", "max", "maxim
 /** Words that tie a second figure to the first one. A closed list: any other word before it names somebody or something else. */
 const TIES = new Set([...JOINS, ..."a an the to per each every in all for on by at if when only once after first next from any one full your aged age over under above below item items visit visits claim claims day days week weeks month months year years annum trip trips event person life family policy lifetime total overall aggregate co payment copayment insurance coinsurance deductible excess share bill cost costs salary rest balance remaining remainder whichever is lower higher greater less same hours hour night nights tooth pregnancy".split(" ")]);
 const wordsOf = (t: string) => t.toLowerCase().match(/\p{L}+/gu) ?? [];
-/** What may follow a second figure: its unit, that it is a total or a cap, or when it is paid. A name, another benefit or "for
- * Omar" says it is somebody else's (Critic on #1576's follow-up). */
-const AFTER_SECOND = /^\s*(?:$|[,;.)(]|(?:per|each|every|an?|any|up|in|if|on|at|from|when|while|after|until|unless|only|once|twice|whichever|limited|subject|provided|maximum|max|share|co-?(?:insurance|payment))\b|(?:for\s+(?:each|every|any|all|an?|the\s+first|\d+)|(?:total|overall|aggregate|lifetime|excess|deductible)(?=\s*(?:$|[,;.)(]|(?:in|per|each|if|limit|for\s+all)\b)))\b)/iu;
+const UNIT = String.raw`(?:insured\s+|single\s+|policy\s+|calendar\s+)?(?:person|item|article|piece|visit|claim|day|night|week|month|year|annum|trip|event|accident|illness|disability|tooth|pregnancy|lifetime)`;
+const SPAN = String.raw`(?:the\s+)?(?:first|last|next)?\s*(?:${NUMBER}\s+)?(?:days?|weeks?|months?|years?)`;
+/** What may follow a second figure that only a comma or semicolon joins to a bare first one ("S$5,000, S$1,000 any one item"): its
+ * unit, that it is a total, how often, or an age or time, and nothing else. "S$300,000 for Omar", "on critical illness" and "(Omar)"
+ * say it is somebody's or something else's (Critic on #1585). */
+const OWN_LIMIT = new RegExp(String.raw`^\s*(?:[,(]?\s*(?:(?:for\s+)?(?:per|each|every|an?|any\s+one|any)\s+${UNIT}|(?:in\s+)?(?:total|all|aggregate)|overall|lifetime|limit|max(?:imum)?|(?:max(?:imum)?\s+(?:of\s+)?|up\s+to\s+|for\s+)?${NUMBER}\s+${UNIT}s?`
+  + String.raw`|(?:only\s+)?(?:(?:if|when|once|from|for|until|after|before)\s+)?(?:you\s+are\s+|the\s+)?(?:aged?|over|under|above|below)\s+(?:age\s+)?\d{1,3}(?:\s+(?:or|and)\s+(?:over|above|older|under|below|younger))?|(?:after|in|during|for|within)\s+${SPAN}|from\s+the\s+\d{1,3}(?:st|nd|rd|th)\s+${UNIT}|from\s+(?:day|year|month)\s+\d{1,3})\s*\)?)+[.,;]?\s*$`, "iu");
 const NOT_TIED = /\b(?:previously|formerly|was|were|plan|option|tier|class)\b/i;
 /** Whether every other figure of the statement is tied to `what` by its own words: in brackets after it, or joined to it by words
  * of the closed list ("S$5,000 total, S$500 per item"). Another person's, benefit's or plan's figure is not ("Nora Aziz
@@ -54,10 +58,14 @@ function oneStatement(own: string): boolean {
     const last = plain.split(/[,;]/).pop()!, first = wordsOf(plain)[0];
     if (!/[,;]/.test(plain) && !wordsOf(plain).some((w) => JOINS.includes(w))) return false;
     if (wordsOf(last).some((w) => !TIES.has(w)) || (first && !TIES.has(first))) return false;
+    // Joined by nothing but the comma or semicolon: read only with a limit's own words after it, or before it ("; lifetime S$300,000").
+    if (plain.includes(";") || (/^[,;]/.test(gap) && !wordsOf(plain).some((w) => JOINS.includes(w)))) {
+      const after = own.slice(figures[i][1], figures[i + 1]?.[0]);
+      if (!OWN_LIMIT.test(after) && !(/^\s*[.,;]?\s*$/.test(after) && wordsOf(last).length)) return false;
+    }
   }
   // Read after the figure's own unit ("S$500 per visit Not covered").
   const tail = own.slice(figures.at(-1)?.[1] ?? asCharged).replace(/^\s*(?:(?:per|each|every|an?)\s+(?:insured\s+)?\p{Ll}+|\/\s*\p{Ll}+|(?:dai|week|month|year)ly)(?=[^\p{L}]|$)/u, "");
-  if (figures.length > 1 && !AFTER_SECOND.test(tail) && !(/%$/.test(own.slice(0, figures.at(-1)![1])) && /^\s*of\b/.test(tail))) return false;
   // "S$500 Not covered" is two plans' answers run together, never a condition of the first (Critic on #1576).
   if (/^[^\p{L}]*not\s+(?:payable|covered|applicable|available)[^\p{L}\p{N}]*$/iu.test(tail)) return false;
   // What follows the last figure goes on from it: "S$100,000 Critical illness after 90 days" starts another benefit.
