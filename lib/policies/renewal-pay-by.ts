@@ -5,7 +5,7 @@
  */
 import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
-import { PRINTED_DATE } from "@/lib/documents/letter-date";
+import { PRINTED_DATE, letterDay } from "@/lib/documents/letter-date";
 import { normalizedIdentifier } from "@/lib/policies/document-name";
 import { maybeSameInsurer } from "@/lib/policies/lapse-warning";
 import { dayOf, dayText, type PolicyDate } from "@/lib/policies/policy-dates";
@@ -42,6 +42,13 @@ const STILL = [
   new RegExp(String.raw`^${OPENING}you\s+(?:still\s+)?have\s+until\s+(?:the\s+)?${PRINTED_DATE}\s+to\s+(?:renew(?:\s+(?:it|${POLICY}))?|pay(?:\s+${MONEY})?${TO_RENEW})[.!]?$`, "iu"),
   new RegExp(String.raw`^(?:the\s+)?(?:last|final)\s+(?:day|date)\s+to\s+renew(?:\s+(?:it|${POLICY}))?\s*(?::|is|will\s+be)?\s*${PRINTED_DATE}[.!]?$`, "iu"),
 ];
+/** In a letter, what follows the day is the policy's renewal or nothing: "... to renew your driving licence" is not. */
+const LETTER_END = new RegExp(String.raw`^${TO_RENEW}(?:\s+online)?[.!]?$`, "iu");
+/** Said as a fact in a letter: the policy was renewed, or it was cancelled or will not be renewed. No reminder stands after either. */
+const COVER = String.raw`(?:policy|plan|cover(?:age)?|insurance)(?:\s+(?:number\s+|no\.?\s*)?[A-Z]{0,4}[-/]?\d[\w/-]*)?`;
+const RENEWED = new RegExp(String.raw`\b(?:${COVER}\s+(?:has\s+(?:now\s+)?been|was|is)\s+(?:now\s+)?renewed|we\s+(?:have\s+|['’]ve\s+)?(?:now\s+)?renewed\s+(?:your|the|this)|thank\s+you\s+for\s+(?:renewing|your\s+renewal))\b`, "i");
+const NOT_RENEWING = new RegExp(String.raw`\b(?:${COVER}\s+(?:has\s+(?:now\s+)?been|was|is)\s+(?:now\s+)?(?:cancell?ed|terminated)|we\s+(?:have\s+)?(?:cancell?ed|terminated)\s+(?:your|the|this)\s+(?:[\p{L}-]+\s+){0,3}?${COVER}|(?:decided|chosen)\s+not\s+to\s+renew|(?:cannot|unable\s+to|will\s+not(?:\s+be)?)\s+(?:offer\s+(?:you\s+)?(?:a\s+)?)?renew(?:ed|al|ing)?)\b`, "iu");
+const asFact = (pages: { text: string }[], re: RegExp) => pages.flatMap((p) => p.text.replace(/\s+/g, " ").split(/(?<=[.!?])\s+(?=[A-Z])/)).some((x) => re.test(x) && !/\b(?:if|once|when|unless|until|otherwise|should)\b/i.test(x));
 /** "Due date: ..." alone may be the policy's renewal day: it is the day to pay by only beside an amount said to be due. */
 const DUE_DATE = new RegExp(String.raw`^due\s+date\s*:?\s*${PRINTED_DATE}\.?$`, "i"), AMOUNT_DUE = /^(?:total\s+)?(?:amount|premium)\s+(?:due|payable)\b/i;
 /** The ask is about paying, whatever the first shape's verb was. */
@@ -61,6 +68,7 @@ export const renewalPayBy = (pages: { page: number; text: string }[]): number | 
 /** The same with `before`: "Pay before 14/01/2027" is not payment by that day, but before it (TE2 on #1464). Pure. */
 export function renewalAsk(pages: { page: number; text: string }[], /** An insurer's letter, not a renewal notice: only a sentence about renewing counts. */ letter = false): { day: number; before: boolean } | null {
   if (settled(pages.map((p) => p.text.replace(/\s+/g, " ")).join(" "))) return null;
+  if (letter && (asFact(pages, RENEWED) || asFact(pages, NOT_RENEWING))) return null;
   const said = pages.flatMap((p) => p.text.replace(MONTH_FIRST, "$2 $1 $3").replace(/(?<!\n)\n(?=[ \t]*[a-z\d])/g, " ").split(/\n|(?<=[.!?])\s+(?=[A-Z])/)).map((x) => x.replace(/\s+/g, " ").trim());
   const amountDue = said.some((x) => AMOUNT_DUE.test(x));
   const days = new Set<number>();
@@ -72,6 +80,7 @@ export function renewalAsk(pages: { page: number; text: string }[], /** An insur
     // "If you pay S$192.00 by ..." is how it is renewed, no condition.
     if ((!still && !PAY.test(s)) || NOT_THIS.test(still ? s.replace(/\bif\s+(?=(?:you\s+pay|we\s+receive)\b)/i, "") : s)) continue;
     const m = still ?? [...ASKS, ...(amountDue ? [DUE_DATE] : [])].map((re) => re.exec(s)).find(Boolean);
+    if (m && letter && !still && !LETTER_END.test(s.slice(m[0].length))) continue;
     const day = m ? dayOf(m[1].replace(/(\d)(?:st|nd|rd|th)\b/i, "$1").replace(",", "")) : null;
     if (m && day != null) { days.add(day); before ||= /(?<!\bon\s+or\s+)\bbefore\s+(?:the\s+)?(?:\w+day,?\s+)?$/i.test(m[0].slice(0, m[0].lastIndexOf(m[1]))); }
   }
@@ -134,6 +143,14 @@ export async function withRenewalPayBy(accountId: string, policies: PolicyDate[]
       return !notices.some((id) => id === doc && (byId.get(id)?.document_role !== "insurer_letter" || all.some((x) => x.notice === id))) && on != null && on <= today && on >= day - 92
         && ((r.policy_id != null && p.documentIds.includes(r.policy_id)) || (!!number && normalizedIdentifier(r.policy_number) === number));
     });
+    // A letter since then that says it was renewed, or that it was cancelled or will not be: no day to pay by stands.
+    const since = (re: RegExp) => notices.some((id) => {
+      if (byId.get(id)?.document_role !== "insurer_letter") return false;
+      const own = pages.rows.filter((x) => x.policy_id === id).map((x) => ({ page: x.page_number, text: x.text ?? "" })), on = letterDay(own.find((x) => x.page === 1)?.text);
+      return on != null && on <= today && on >= day - 92 && asFact(own, re);
+    });
+    if (since(NOT_RENEWING)) return p;
+    if (since(RENEWED)) return unsaid === p ? p : { ...unsaid, renewalPaymentOnFile: true as const };
     // Its receipt is on file too: only the new schedule is left to ask for.
     if (settled) return unsaid === p ? p : { ...unsaid, renewalPaymentOnFile: true as const };
     if (new Set(found.map((x) => x.day)).size > 1) return unsaid;

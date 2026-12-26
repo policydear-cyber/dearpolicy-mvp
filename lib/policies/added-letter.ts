@@ -26,7 +26,7 @@ const NOT_SAID = /\b(?:if|unless|once|provided|not|only|except|example|subject\s
 /** A sentence just before or after that makes this one a question, a request, or something turned down: "You asked us to confirm:",
  * "We cannot agree to this." */
 const ASKED = /\b(?:asked|requested|enquired|inquired|wrote|told\s+us|said|request|question|query|enquiry)\b.*(?::$|\bwhether\b)/i;
-const TURNED_DOWN = /\b(?:cannot|can't|unable|not|declin\w*|reject\w*|refus\w*)\b.*\b(?:this|it|that|request|application|agree|accept)\b/i;
+const TURNED_DOWN = /\b(?:(?:cannot|can't|unable\s+to|(?:do|did|have|has|will)\s+not(?:\s+been)?|not)\s+(?:agree|accept|approved?|accepted|agreed|do\s+(?:this|so))|(?:declin|reject|refus)\w*)\b/i;
 /** The next sentence limits this one ("This is subject to a medical check."): never quoted without it. */
 const LIMITS_IT = /^(?:this|it|that|such|the|their|his|her|cover|however|but)\b/i;
 const lines = (pages: readonly { text: string }[]) => pages.flatMap((p) => p.text.replace(/\n(?=[ \t]*[a-z(])/g, " ").split(/\n|(?<=[.!?])\s+/)).map((s) => s.replace(/\s+/g, " ").trim());

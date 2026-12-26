@@ -39,8 +39,9 @@ async function main() {
     for (const s of ["You can no longer renew after 31 December 2026.", "You can still renew at a 5% discount if you pay by 31 December 2026.", "You can still renew by 31 December 2026 and save S$20.", "You have until 31 December 2026 to renew at the early price.", "The last day to renew with 5% off is 31 December 2026.",
       "You can still renew if you pass a medical check by 31 December 2026.", "Your policy can still be renewed if we receive your health form by 31 December 2026.", "You have until 31 December 2026 to renew your driving licence.", "You can still renew your optional rider by 31 December 2026.",
       "You have until 31 December 2026 to send us your claim.", "You can still renew by 31 December 2026.\nThank you for your payment."]) assert.equal(by(s), null, s);
+    for (const s of ["Please pay S$45.00 by 31 December 2026 to renew your policy.", "Your renewal premium is due by 31 December 2026.", "We have not received your renewal payment.\nYou can still renew by 31 December 2026.\nYour policy will not be renewed unless you pay."]) assert.ok(renewalAsk([{ page: 1, text: s }], true), `${s} (Critic)`);
     // An insurer's letter about another payment is no renewal's day.
-    for (const s of ["Please pay S$45.00 by 31 December 2026.", "Payment due date: 31/12/2026"]) assert.equal(renewalAsk([{ page: 1, text: s }], true), null, s);
+    for (const s of ["Please pay S$45.00 by 31 December 2026.", "Payment due date: 31/12/2026", "Please pay S$45.00 by 31 December 2026 to renew your driving licence.", "Please pay S$45.00 by 31 December 2026 for your renewed key card.", "You can still renew by 31 December 2026.\nYour policy was cancelled on 20 December 2026.", "Your policy has been renewed.\nThe last day to renew was 31 December 2026."]) assert.equal(renewalAsk([{ page: 1, text: s }], true), null, s);
   });
   await test("no day for one that is not a day this household must pay by", () => {
     for (const s of ["Your policy is due for renewal on 15/01/2027.", "Pay by 14/01/2027 and enjoy a 5% discount.", "Please pay by 14/01/2027 to enjoy early renewal savings and gifts.", "Your premium will be deducted by GIRO on 14/01/2027.",
@@ -191,6 +192,15 @@ async function main() {
         assert.deepEqual((await both(ended, "2027-01-26")).renewalPayBy, { payByText: "14 Feb 2027" });
         await query("INSERT INTO premium_records(account_id,policy_id,source_document_id,amount,currency,frequency,policy_number,payment_date) VALUES($1,$2,$2,192,'SGD','Annual','TM-990033','2027-01-24')", [account, await add("TM-990033", "insurer_letter", "We received S$192.00 on 24 January 2027 to renew your policy.")]);
         assert.equal((await both(ended, "2027-01-26")).renewalPayBy, undefined, "paid after the reminder");
+        // A later letter that says it was renewed, or cancelled, ends the reminder; last year's, or one with a condition, does not (Critic).
+        const after = async (number: string, text: string) => {
+          const doc = await add(number, "personal_schedule", "Policy Schedule");
+          await add(number, "insurer_letter", "Date: 16/01/2027\nYou can still renew if you pay S$192.00 by 14 February 2027."); await add(number, "insurer_letter", text);
+          return both({ ...runs, documentIds: [doc], state: "renewal_due" }, "2027-01-26");
+        };
+        const renewed = await after("TM-990041", "Date: 24/01/2027\nYour policy has been renewed."), ends = await after("TM-990042", "Date: 24/01/2027\nWe have cancelled your policy.");
+        assert.deepEqual([renewed.renewalPayBy, renewed.renewalPaymentOnFile], [undefined, true]); assert.equal(ends.renewalPayBy, undefined);
+        for (const [n, t] of [["TM-990043", "Date: 24/01/2026\nYour policy has been renewed."], ["TM-990044", "Date: 24/01/2027\nOnce your policy has been renewed we will send a schedule."]]) assert.deepEqual((await after(n, t)).renewalPayBy, { payByText: "14 Feb 2027" }, t);
         // A payment since then: the receipt is on file, and only the new schedule is asked for.
         const since = await add("TM-660022", "other", "Receipt");
         await query("INSERT INTO premium_records(account_id,policy_id,source_document_id,amount,currency,frequency,policy_number,payment_date) VALUES($1,$2,$2,348,'SGD','Annual','TM-660022','2027-01-25')", [account, since]);
