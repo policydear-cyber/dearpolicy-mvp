@@ -87,16 +87,40 @@ export async function bringInComing(accountId: string, settle: (accountId: strin
   return broughtIn;
 }
 
+const REPLACED_NOTE_SQL = "An earlier schedule of the same policy, replaced from .{1,40} by the schedule “.*”, which says so; kept for reference[.]";
+/** A schedule replaced in the middle of its period (lib/policies/replaces-earlier.ts) is in force again once the one that
+ * replaced it is deleted. Then it is settled like a new upload (`settle`), so another one that says it replaces it, or next
+ * year's schedule, still does; a rider's or another person's paper doesn't. Returns the documents brought back. */
+export async function bringBackReplaced(accountId: string, settle: (accountId: string, policyId: string) => Promise<void>): Promise<string[]> {
+  const { REPLACED_BY_KEY, REPLACED_FROM_KEY } = await import("@/lib/policies/earlier-schedules");
+  const back: string[] = [];
+  for (let i = 0; i < 20; i++) {
+    // The latest first: with it in force, the ones it replaced give way to it again.
+    const id = (await query<{ id: string }>(`UPDATE policies SET superseded_at=NULL,updated_at=now(),processing_message=nullif(btrim(regexp_replace(coalesce(processing_message,''),$2,'','g')),''),
+        extracted_json=jsonb_set(extracted_json-'${REPLACED_FROM_KEY}'-'${REPLACED_BY_KEY}','{documentNotes}',coalesce((SELECT jsonb_agg(n) FROM jsonb_array_elements(coalesce(extracted_json->'documentNotes','[]'::jsonb)) n WHERE n #>> '{}' !~ $2),'[]'::jsonb))
+      WHERE account_id=$1 AND ${activePredicate()} AND superseded_at IS NOT NULL AND id=(SELECT p.id FROM policies p WHERE p.account_id=$1 AND ${activePredicate("p")} AND p.superseded_at IS NOT NULL AND p.extracted_json ? '${REPLACED_BY_KEY}'
+          AND NOT EXISTS (SELECT 1 FROM policies n WHERE n.account_id=p.account_id AND n.id::text=p.extracted_json->>'${REPLACED_BY_KEY}' AND ${activePredicate("n")})
+        ORDER BY p.effective_date DESC,p.id LIMIT 1) RETURNING id::text`, [accountId, REPLACED_NOTE_SQL])).rows[0]?.id;
+    if (!id) break;
+    back.push(id);
+    await settle(accountId, id);
+  }
+  return back;
+}
+
 /** How long after its end an earlier schedule still beside a newer one is looked at again. */
 const ENDED_DAYS = 60;
 /** A schedule kept beside a newer one of its policy, for somebody the newer one doesn't name, gives way once it has ended:
- * the newer one is settled again (`settle`, which leaves two people's own papers alone). Never throws. */
+ * the newer one is settled again (`settle`, which leaves two people's own papers alone). So does one that a schedule on file
+ * before this rule says it replaces, with the same end (lib/policies/replaces-earlier.ts). Never throws. */
 export async function settleEndedEverywhere(settle: (accountId: string, policyId: string) => Promise<void>, today: string = singaporeToday()): Promise<void> {
   try {
     const pairs = (await query<{ id: string; account: string }>(`SELECT DISTINCT p.id::text AS id,p.account_id::text AS account FROM policies p
         JOIN policies c ON c.account_id=p.account_id AND c.id<>p.id AND ${activePredicate("c")} AND c.superseded_at IS NULL AND c.processing_status='ready' AND c.document_role IN ${ROLES} AND ${NUMBER("c")}=${NUMBER("p")}
       WHERE ${activePredicate("p")} AND p.superseded_at IS NULL AND p.processing_status='ready' AND p.document_role IN ${ROLES} AND length(${NUMBER("p")})>=5
-        AND c.renewal_or_expiry_date<$1::date AND c.renewal_or_expiry_date>=$1::date-${ENDED_DAYS} AND p.renewal_or_expiry_date>c.renewal_or_expiry_date
+        AND ((c.renewal_or_expiry_date<$1::date AND c.renewal_or_expiry_date>=$1::date-${ENDED_DAYS} AND p.renewal_or_expiry_date>c.renewal_or_expiry_date)
+          OR (p.renewal_or_expiry_date=c.renewal_or_expiry_date AND p.effective_date>c.effective_date
+            AND EXISTS (SELECT 1 FROM policy_pages pp WHERE pp.policy_id=p.id AND pp.account_id=p.account_id AND pp.text ~* 'this[^.]{0,60}(replaces|supersedes)')))
       ORDER BY 1 LIMIT ${SCAN_MAX}`, [today])).rows;
     for (const p of pairs) await settle(p.account, p.id).catch((error) => console.warn(`ended schedules: a policy was skipped (${error instanceof Error ? error.name : "unknown"})`));
   } catch (error) { console.warn(`ended schedules: pass failed (${error instanceof Error ? error.name : "unknown"})`); }
