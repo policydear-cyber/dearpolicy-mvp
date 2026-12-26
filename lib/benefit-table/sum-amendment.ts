@@ -15,18 +15,39 @@ const SET_TO = new RegExp(String.raw`\bsum\s+(?:insured|assured)\b${WORD}{0,60}?
 const MONEY = String.raw`(?:(?:[A-Z]{1,3}\$|\$|£|€|₹|RM|[A-Z]{3})\s?)?(\d[\d,]*(?:\.\d{1,2})?)(?![\d,%]|\.\d)`;
 const DAY = String.raw`(?:(?:with\s+)?effect(?:ive)?(?:\s+(?:from|on|date))?|from|on|as\s+(?:from|of)|starting(?:\s+(?:from|on))?)\s*:?\s*(?:the\s+)?(?:\d{1,2}(?:st|nd|rd|th)?[\s/.-]+(?:\d{1,2}|[A-Z][a-z]{2,8})[\s,/.-]+\d{2,4}|\d{4}-\d{2}-\d{2}|[A-Z][a-z]{2,8}\s+\d{1,2},?\s+\d{4})`;
 const END = String.raw`(?:\s*,?\s*(?:${DAY}))?\s*(?:\.(?!\d)|;|$)`;
-const FROM = String.raw`(?:\s+from\s+${MONEY.replace("(\\d", "(?:\\d")})?`;
+const FROM = String.raw`(?:\s+from\s+${MONEY.replace("(\\d", "(?<from>\\d")})?`;
+const TO = MONEY.replace("(\\d", "(?<to>\\d");
 /** The whole cover's sum in the other words an endorsement prints as a line or sentence of its own. */
 const WHOLE_SUM = [
-  String.raw`^\s*(?:the\s+|your\s+)?(?:cover(?:age)?\s+amount|amount\s+of\s+cover(?:age)?)\s+(?:(?:is|are|was|has\s+been|will\s+be)\s+)?(?:now\s+)?${CHANGED}${FROM}\s+to\s+${MONEY}${END}`,
-  String.raw`^\s*(?:new|revised)\s+(?:basic\s+)?sum\s+(?:insured|assured)\s*[:\t]\s*${MONEY}${END}`,
-  String.raw`^\s*(?:basic\s+)?sum\s+(?:insured|assured)\s*[:\t]\s*${MONEY}\s*\((?:previously|formerly|was|changed\s+from|increased\s+from|reduced\s+from)\s*:?\s*${MONEY.replace("(\\d", "(?:\\d")}\)\s*\.?\s*$`,
-].map((s) => new RegExp(s, "im"));
+  String.raw`^\s*(?:the\s+|your\s+)?(?:cover(?:age)?\s+amount|amount\s+of\s+cover(?:age)?)\s+(?:(?:is|are|was|has\s+been|will\s+be)\s+)?(?:now\s+)?${CHANGED}${FROM}\s+to\s+${TO}${END}`,
+  String.raw`^\s*(?:new|revised)\s+(?:basic\s+)?sum\s+(?:insured|assured)\s*[:\t]\s*${TO}${END}`,
+  String.raw`^\s*(?:basic\s+)?sum\s+(?:insured|assured)\s*[:\t]\s*${TO}\s*\((?:previously|formerly|was|changed\s+from|increased\s+from|reduced\s+from)\s*:?\s*${MONEY.replace("(\\d", "(?:\\d")}\)\s*\.?\s*$`,
+].map((s) => new RegExp(s, "gi"));
 /** The death benefit alone, in a sentence of its own. An accidental death benefit, or another person's, opens otherwise. */
 const DEATH_SUM = [
-  String.raw`(?:^|[.;]\s+)(?:the\s+|your\s+)?(?:basic\s+)?(?:death\s+(?:benefit|cover(?:age)?)|(?:amount\s+of\s+)?life\s+cover(?:age)?)\s+(?:(?:is|was|has\s+been|will\s+be)\s+)?(?:now\s+)?${CHANGED}${FROM}\s+to\s+${MONEY}${END}`,
-  String.raw`(?:^|[.;]\s+)we\s+have\s+${CHANGED}\s+(?:the|your)\s+(?:death\s+(?:benefit|cover(?:age)?)|life\s+cover(?:age)?)${FROM}\s+to\s+${MONEY}${END}`,
-].map((s) => new RegExp(s, "gim"));
+  String.raw`(?:^|[.;]\s+)(?:the\s+|your\s+)?(?:basic\s+)?(?:death\s+(?:benefit|cover(?:age)?)|(?:amount\s+of\s+)?life\s+cover(?:age)?)\s+(?:(?:is|was|has\s+been|will\s+be)\s+)?(?:now\s+)?${CHANGED}${FROM}\s+to\s+${TO}${END}`,
+  String.raw`(?:^|[.;]\s+)we\s+have\s+${CHANGED}\s+(?:the|your)\s+(?:death\s+(?:benefit|cover(?:age)?)|life\s+cover(?:age)?)${FROM}\s+to\s+${TO}${END}`,
+].map((s) => new RegExp(s, "gi"));
+/** A line that stands apart from the one under it: it ends in a stop, prints "Label: value", or is a heading of two or more
+ * capitalised words. Any other line ("Accidental", "The following", "For your spouse the") may run on into the next. */
+const STANDS_APART = (line: string) => !line || /[.;:!?]$/.test(line) || /^[^:\t]{2,60}[:\t]\s*\S/.test(line) || (/^\p{Lu}[\p{L}\d'&.-]*(?:\s+(?:\p{Lu}[\p{L}\d'&.-]*|\d+|of|and|the|&))+$/u.test(line) && !/\b(?:accident\w*|spouse\S*|wife\S*|husband\S*|child\S*|children\S*|partner\S*|dependants?\S*|your|the|of|for)$/i.test(line));
+/** Words that go on from a sentence: a condition, another person or a time, on the same line or the next. */
+const GOES_ON = /^\s*(?:\p{Ll}|\(|(?:This|These|It|If|For|Until|Only|Provided|Subject|But|Except|Where|When|Unless|The\s+(?:increase|change|new))\b)/u;
+export type NewSum = { to: number; from: number | null; on: string | null };
+const figure = (n: string | undefined) => (n == null ? null : Number(n.replace(/,/g, "")));
+/** The new sums a text states in one of these shapes, each read with the lines around it: a line break never hides whose
+ * benefit it is or what it depends on (Critic on #1560). A sum that "will be" changed needs the day it starts. */
+function newSums(text: string, shapes: RegExp[]): NewSum[] {
+  const lines = text.split("\n").map((l) => l.trim());
+  return lines.flatMap((line, i) => shapes.flatMap((shape) => [...line.matchAll(shape)].flatMap((m) => {
+    const start = m[0].search(/[^.;\s]/), rest = line.slice(m.index + m[0].length).trim(), next = lines.slice(i + 1).find(Boolean) ?? "";
+    if (m.index + start === 0 && !STANDS_APART(lines[i - 1] ?? "")) return [];
+    if (GOES_ON.test(rest) || (!rest && GOES_ON.test(next))) return [];
+    const on = new RegExp(DAY, "i").exec(m[0])?.[0] ?? null;
+    if (/\bwill\s+be\b/i.test(m[0]) && !on) return [];
+    return [{ to: figure(m.groups!.to)!, from: figure(m.groups!.from), on: on ? /(?:\d.*|[A-Z][a-z]{2,8}\s+\d.*)$/s.exec(on)?.[0] ?? null : null }];
+  })));
+}
 // Words adding to the cover anywhere (additional, extra, top-up, supplementary, in addition to): never a replacement, unless
 // the word is followed straight by a charge ("an additional premium of S$300 is payable" goes with a raised sum; TE2 #1000).
 // Fails closed: any other use keeps both covers (Critic #1000).
@@ -43,15 +64,14 @@ function amendmentText(pages: { text: string }[]): string | null {
 }
 export function setsSumInsured(pages: { text: string }[]): boolean {
   const text = amendmentText(pages);
-  return text != null && (SET_TO.test(text) || WHOLE_SUM.some((r) => r.test(text)));
+  return text != null && (SET_TO.test(text) || newSums(text, WHOLE_SUM).length > 0);
 }
 
 /** The new death benefit an amendment sets ("Death benefit is increased from S$100,000 to S$150,000"; TE2 round 189 #1: both
  * sums showed as two covers of one policy), or null. Only the death benefit changes: the policy's other benefits stay as
  * their schedule prints them. Two different sums say nothing of whose each is. */
-export function setsDeathBenefit(pages: { text: string }[]): number | null {
+export function setsDeathBenefit(pages: { text: string }[]): NewSum | null {
   const text = amendmentText(pages);
-  if (text == null) return null;
-  const sums = new Set(DEATH_SUM.flatMap((r) => [...text.matchAll(r)].map((m) => Number(m[1].replace(/,/g, "")))));
-  return sums.size === 1 ? [...sums][0] : null;
+  const sums = text == null ? [] : newSums(text, DEATH_SUM);
+  return new Set(sums.map((x) => x.to)).size === 1 ? { ...sums[0], from: sums.find((x) => x.from != null)?.from ?? null, on: sums.find((x) => x.on)?.on ?? null } : null;
 }

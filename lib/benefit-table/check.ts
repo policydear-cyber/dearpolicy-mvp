@@ -7,7 +7,7 @@
  * bare "$" stays unresolved. A condition is kept only when its words are printed in this document. Everything dropped
  * is listed with the reason, so a reading can be audited. */
 import { inThousands } from "@/lib/benefit-table/in-thousands";
-import { setsDeathBenefit, setsSumInsured } from "@/lib/benefit-table/sum-amendment";
+import { setsDeathBenefit, setsSumInsured, type NewSum } from "@/lib/benefit-table/sum-amendment";
 import { normalizePersonName } from "@/lib/insurance";
 import { DOT_MARKET, SCALE_WORD, printedNumber as scaledFigure, scaleOf } from "@/lib/format/printed-number";
 import { categoryOfBenefit } from "@/lib/coverage/table-figures";
@@ -355,7 +355,7 @@ export type CheckedReading = { documentId: string; document: string; pageCurrenc
   /** The document is an amendment that sets the policy's sum insured to a new figure (lib/benefit-table/sum-amendment.ts). */
   setsSum?: boolean;
   /** The document is an amendment that sets only the death benefit to this figure. */
-  setsDeath?: number;
+  setsDeath?: NewSum;
   /** The document's own field lines that say what kind of plan or insured it is ("Coverage type: Family", "Plan: Elite
    * (Family plan)", "Insured: Child"): a field label, then a value naming a family, child, individual or age group. Read by
    * assemble.ts tierProblem; never a benefit row's label. */

@@ -27,7 +27,7 @@ async function main() {
   }
   for (const k of Object.keys(process.env)) if (/API_KEY|ANTHROPIC|OPENAI/i.test(k)) delete process.env[k];
   globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
-  const ids = [randomUUID(), randomUUID()];
+  const ids = Array.from({ length: 4 }, () => randomUUID());
   Object.assign(process.env, { DEV_AUTH_ENABLED: "1", DEARPOLICY_BENEFIT_TABLE: "1", DEARPOLICY_ALPHA_ACCOUNTS: ids.join(",") });
   const { query } = await import("@/lib/db/client");
   const { GET: dashboard } = await import("@/app/api/dashboard/route");
@@ -71,6 +71,13 @@ async function main() {
   await test("control: an endorsement that raises the accidental death benefit leaves the death cover", async () => {
     const h = await household(ids[1], [[P, N, base, -900, 2000], [P, N, raised("Accidental death benefit is increased from S$100,000 to S$150,000"), -50, 2000]]);
     assert.ok(h.covers.includes(100000)); assert.ok(h.rows.some((r) => r[0] === "Death benefit" && r[1] === 100000));
+  });
+  await test("a raise that starts later, or from another sum, leaves today's sum", async () => {
+    for (const [i, words, from] of [[2, "Death benefit is increased from S$100,000 to S$150,000", 20], [3, "Death benefit is increased from S$80,000 to S$150,000", -50]] as const) {
+      const h = await household(ids[i], [[P, N, base, -900, 2000], [P, N, raised(words), from, 2000]]);
+      assert.deepEqual([...h.covers].sort(), [100000, 150000], words); assert.ok(h.rows.some((r) => r[0] === "Death benefit" && r[1] === 100000), words);
+      assert.notEqual(h.tile("Death").amount, 150000, words);
+    }
   });
   console.log(`raised death: ${passed} passed, ${failures.length} failed`);
   for (const f of failures) console.error(" - " + f);

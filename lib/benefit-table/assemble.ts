@@ -16,6 +16,7 @@
 import { familyNameCandidates, findFamilyMatchWithKind } from "@/lib/policies/linking";
 import { nameKey } from "@/lib/policies/name-dismissals";
 import { printedDay, singaporeDay } from "./dates";
+import type { NewSum } from "./sum-amendment";
 import { categoryOfBenefit, PREMIUM, SCHEME_NAME, travelName } from "@/lib/coverage/table-figures";
 import { planTypeOf, type PlanType } from "@/lib/coverage/plan-type";
 import { shareOf as readShare } from "@/lib/format/share-of";
@@ -157,7 +158,7 @@ export type PersonCover = CheckedCover & { personId: string; coverKey: string;
   /** Its document is an amendment setting the policy's sum insured to a new figure (CheckedReading.setsSum). */
   setsSum?: boolean;
   /** Its document is an amendment that sets only this death cover's sum (CheckedReading.setsDeath). */
-  setsDeath?: boolean;
+  setsDeath?: NewSum;
   /** Savings or investment, when the cover's name or its document's own words say so (lib/coverage/plan-type.ts). */
   planType?: PlanType | null };
 export type BenefitTable = {
@@ -337,7 +338,7 @@ export function coversOf(readings: CheckedReading[], family: FamilyMember[], tod
     const parentHere = match.member.relationship?.trim().toLowerCase() === "self" && r.covers.some((o) => o !== c
       && /^(?:parent|mother|father)$/i.test(((m) => m && m !== "nobody" ? m.member.relationship?.trim() ?? "" : "")(householdRecord(o.person, r.documentId, family) ?? findFamilyMatchWithKind(o.person, family))));
     const aged = c.ageStep && c.sumInsured != null && (ageOn(match.member.date_of_birth, today) ?? 0) >= c.ageStep.age ? { sumInsured: null, notionalSum: c.sumInsured, agedWords: c.ageStep.words } : {};
-    found.push({ ...c, ...aged, ...householdLife(c.life, parentHere ? { relationship: null } : match.member), personId: match.member.id, coverKey: coverKeyOf(c), confirmation: null, ended: coverEnded(c, r, today), documentPeriodFrom: r.periodFrom ?? null, documentPeriodTo: r.periodTo ?? null, documentKind: r.kind, ...(r.setsSum ? { setsSum: true } : r.setsDeath != null && c.sumInsured === r.setsDeath && categoryOfBenefit(c.cover || c.product || "") === "Death" ? { setsDeath: true } : {}), planType: planTypeOf(c, r.planType ?? null, { product: r.product, baseCovers: r.covers.filter((x) => !x.riderOf).length }) });
+    found.push({ ...c, ...aged, ...householdLife(c.life, parentHere ? { relationship: null } : match.member), personId: match.member.id, coverKey: coverKeyOf(c), confirmation: null, ended: coverEnded(c, r, today), documentPeriodFrom: r.periodFrom ?? null, documentPeriodTo: r.periodTo ?? null, documentKind: r.kind, ...(r.setsSum ? { setsSum: true } : r.setsDeath && c.sumInsured === r.setsDeath.to && categoryOfBenefit(c.cover || c.product || "") === "Death" ? { setsDeath: r.setsDeath } : {}), planType: planTypeOf(c, r.planType ?? null, { product: r.product, baseCovers: r.covers.filter((x) => !x.riderOf).length }) });
   }
   // One person's printed policy numbers for one cover type, grouped where they may be one policy's number written two ways
   // ("MT-104455", "MT104455", "00104455", "104455-01"; TE P152 F1).
@@ -433,7 +434,10 @@ export function coversOf(readings: CheckedReading[], family: FamilyMember[], tod
     if (!c.policyNumber || s == null || c.documentKind !== "personal_proof" || c.setsSum || c.setsDeath) continue;
     const by = covers.filter((x) => x !== c && (x.setsSum || x.setsDeath) && x.personId === c.personId && sameAmendedCover(renewalKey(x), renewalKey(c)) && !!x.policyNumber
       && samePolicyNumber(x.policyNumber, c.policyNumber!) && x.source.documentId !== c.source.documentId && x.documentKind === "personal_proof"
-      && startField(x) === startField(c) && (startOf(x) ?? -Infinity) > s && x.sumInsured != null);
+      && startField(x) === startField(c) && (startOf(x) ?? -Infinity) > s && x.sumInsured != null
+      // A change that starts after today leaves today's sum in force, so both stay, each with its own start (Critic on #1560);
+      // and one "from" another sum than this schedule's is of another cover.
+      && startOf(x)! <= today && (printedDay(x.setsDeath?.on ?? null) ?? -Infinity) <= today && (x.setsDeath?.from == null || x.setsDeath.from === c.sumInsured));
     if (!by.length) continue;
     const kept = by.reduce((a, b) => (startOf(b)! > startOf(a)! ? b : a));
     kept.earlierSchedules = [...(kept.earlierSchedules ?? []), { documentId: c.source.documentId, document: c.source.document, page: c.source.page, from: c.startDate ?? c.documentPeriodFrom ?? null, to: c.endDate ?? c.documentPeriodTo ?? null, sumInsured: c.sumInsured ?? null, currency: c.currency ?? null, amended: true },
