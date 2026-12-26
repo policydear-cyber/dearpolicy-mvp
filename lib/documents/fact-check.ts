@@ -590,11 +590,24 @@ const LABELLED_HOLDER = new RegExp(String.raw`(?:^|\t|[ ]{2,})[ \t]*(?:(?:the|yo
   + String.raw`|subscriber|annuitant|insured\s+student|student|proposer|issued\s+to)(?:\s+name)?(?:\s+\d)?[ \t]*(?:[:\t][ \t]*\n?|\n|[ ])[ \t]*(?=\p{Lu})([^\t\n]{2,80})`, "gimu");
 /** "Name: Tobias Quill" alone names someone only with a colon, or as a form's own column. */
 const LABELLED_NAME = /(?:^|\t|[ ]{2,})[ \t]*(?:full[ ]+)?name[ \t]*[:\t][ \t]*(?=\p{Lu})([^\t\n]{2,80})/gimu;
+/** Whose "Name:" it is when a block's own heading says so ("Emergency contact" / "Name: Tobias Quill"): nobody the policy covers. */
+const SOMEBODY_ELSES = /\b(?:emergency|contact|nominees?|beneficiar(?:y|ies)|next\s+of\s+kin|payers?|payors?|advis[eo]rs?|agents?|brokers?|intermediar(?:y|ies)|consultants?|representatives?|trustees?|guardians?|witness(?:es)?|assignees?|employers?|doctors?|physicians?)\b/i;
+/** The heading over a "Name:" line: what stands before it on its own line, else the nearest line above with no value of its own. */
+function nameIsSomebodyElses(text: string, at: number): boolean {
+  const above = text.slice(0, at).split("\n"), own = above.pop() ?? "";
+  if (own.trim()) return SOMEBODY_ELSES.test(own);
+  for (const line of above.reverse().slice(0, 6)) {
+    if (!line.trim()) continue;
+    if (/[:\d]/.test(line) && !/:\s*$/.test(line)) continue;
+    return SOMEBODY_ELSES.test(line);
+  }
+  return false;
+}
 /** "Name", "Student", "Traveller" and "Proposer" stand on bills, bookings, claim papers and forms too, beside a policy number.
  * These labels count only on a paper that speaks of insurance, whose heading names none of those, and that answers no claim
  * or application. The labels above are printed by insurers alone. */
 const INSURANCE_SAID = /\b(?:insur\w+|assur(?:ance|ed)|cover(?:ed|age|s)?|polic(?:y|ies)|takaful|underwrit\w+)\b/i;
-const OTHER_PAPER = /\b(?:invoice|bill|receipt|booking|itinerary|e-?ticket|reservation|quot(?:e|es|ation)|indicative|illustration|guide|handbook|report|specimen|sample|statement(?!\s+of\s+(?:insurance|cover|benefits))|giro|nomination|enquiry|cancellation|proposal\s+(?:for|form)|(?:claims?|application|enrol?ment|request|consent)\s+(?:form|settlement|advice|summary|notification|decision)|how\s+to)\b/i;
+const OTHER_PAPER = /\b(?:invoice|bill|receipt|booking|itinerary|e-?ticket|reservation|quot(?:e|es|ation)|indicative|illustration|guide|handbook|report|specimen|sample|statement(?!\s+of\s+(?:insurance|cover|benefits))|giro|nomination|enquiry|cancellation|proposal\s+(?:for|form)|application\s+(?:for|to)|(?:rental|hire|lease|loan|tenancy|service)\s+agreement|(?:claims?|application|enrol?ment|request|consent)\s+(?:form|settlement|advice|summary|notification|decision)|how\s+to)\b/i;
 const ANSWERS_THEM = /\b(?:approved|declined|rejected|received|assessed|settled|paid|reviewed|accept)\s+(?:your|the|this)\s+(?:claim|application|proposal)\b|\bthank\s+you\s+for\s+your\s+(?:enquiry|application|claim)\b/i;
 const anyPaperLabels = (text: string) => INSURANCE_SAID.test(text) && !ANSWERS_THEM.test(text)
   && !text.split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 6).some((l) => l.split(/\s+/).length <= 8 && !/[:]/.test(l) && OTHER_PAPER.test(l));
@@ -610,7 +623,7 @@ function labelledInsured(fullText: string, insuredNames: string[]): boolean {
   const names = insuredNames.map((n) => untitled(words(n))).filter((w) => w.length >= 2);
   if (!names.length) return false;
   // Long runs of spaces are cut to a column gap first: the label patterns take seconds over them.
-  const even = fullText.replace(/ {3,}/g, "  "), others = anyPaperLabels(even) ? [...even.matchAll(LABELLED_HOLDER), ...even.matchAll(LABELLED_NAME)] : [];
+  const even = fullText.replace(/ {3,}/g, "  "), others = anyPaperLabels(even) ? [...even.matchAll(LABELLED_HOLDER), ...[...even.matchAll(LABELLED_NAME)].filter((m) => !nameIsSomebodyElses(even, m.index ?? 0))] : [];
   for (const m of [...fullText.matchAll(LABELLED_PERSON), ...fullText.matchAll(LABELLED_PERSON_BARE), ...others].flatMap((found) => found[1].split(/\s+(?:&|and)\s+/i))) {
     const value = words(m.split(AFTER_NAME)[0]);
     while (value.length > 2 && TITLE_WORD.test(value[0])) value.shift();

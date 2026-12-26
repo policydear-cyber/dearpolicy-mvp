@@ -47,5 +47,11 @@ T("P6 a bill, booking, claim paper, form or report beside a policy number is not
 T("P7 a page with long runs of spaces is read at once", () => {
   const t = Date.now(); kind(`Harbour Mutual\nPolicy number: AB-20931\nDriver${" ".repeat(20000)}x`); assert.ok(Date.now() - t < 1500, `${Date.now() - t} ms`);
 });
+T("P8 a name under somebody else's heading, an application and a rental agreement are not the person's cover", () => {
+  for (const h of ["Emergency contact\nName: Tobias Quill", "Nominee\nRelationship: Brother\nName: Tobias Quill", "Beneficiary details:\nFull name: Tobias Quill", "Your adviser\nName: Tobias Quill", "Nominee   Name: Tobias Quill"]) assert.equal(kind(paper(h)), null, h);
+  assert.equal(kind(paper("Insured person\nName: Tobias Quill\nEmergency contact\nName: Oriel Quill")), "personal_schedule");
+  assert.equal(kind(paper("Emergency contact\nName: Oriel Quill\nPerson insured\nName: Tobias Quill")), "personal_schedule");
+  for (const t of ["Application for Insurance", "Vehicle Rental Agreement"]) assert.equal(kind(`${t}\nContract no. AB-20931\nDriver: Tobias Quill\nName: Tobias Quill\nCollision cover: S$2,000`), null, t);
+});
 console.log(`more person labels: ${failed} failed`);
 if (failed) process.exit(1);
