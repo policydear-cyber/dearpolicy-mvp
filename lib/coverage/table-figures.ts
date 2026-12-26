@@ -5,7 +5,7 @@ import { paysNothing } from "@/lib/coverage/benefit-sum-line";
 import { outpatientTreatment } from "@/lib/insurance";
 import { saysStartingSum } from "@/lib/documents/falling-sum";
 import { rowDetail, shortFigure, type SummaryRow } from "@/lib/benefit-table/headline";
-import { MONEY_SIGN, normalizeCurrencyCode } from "@/lib/format/currency";
+import { anyMoneyFigures, MONEY_SIGN, normalizeCurrencyCode } from "@/lib/format/currency";
 import { canonicalInsurer } from "@/lib/policies/insurer-name";
 import type { PlanType } from "@/lib/coverage/plan-type";
 import { printedDay } from "@/lib/benefit-table/dates";
@@ -655,6 +655,24 @@ function restatedWithCurrency(r: SummaryRow & { coverKey?: string }, rows: (Summ
   });
 }
 
+/** What the row's line prints after its amount ("only for accidents" of "S$3,000 a month, only for accidents"), without the unit and days the
+ * row's figure already gives, or a condition it already has. Null when that is all, or the line doesn't open with the amount. */
+const besideFigure = (r: SummaryRow): string | null => {
+  const words = r.besideAmount?.trim(), amount = moneyOf(r)?.amount, bare = /^\d[\d,]*(?:\.\d+)?/.exec(words ?? "")?.[0],
+    first = !words ? undefined : bare ? { index: 0, length: bare.length, value: Number(bare.replace(/,/g, "")) } : anyMoneyFigures(words)[0];
+  if (!words || amount == null || !first || Math.abs(first.value - amount) >= 0.005 || !/^(?:(?:up\s+to|max(?:imum)?(?:\s+of)?)\s+)?$/i.test(words.slice(0, first.index).replace(/[^\s\p{L}]/gu, "").replace(/\b[A-Z]{1,3}$/, ""))) return null;
+  const shown = shortFigure(r).text.toLowerCase(), unit = /^[\s.]*(?:(?:per|a|an|each|every|\/)\s*(day|week|month|year)|(dai|week|month|year)ly|p\.?(m|a)\.?(?![\p{L}]))/iu;
+  let rest = words.slice(first.index + first.length);
+  const said = unit.exec(rest), named = (said?.[1] ?? { dai: "day", week: "week", month: "month", year: "year", m: "month", a: "year" }[(said?.[2] ?? said?.[3] ?? "").toLowerCase()] ?? "").toLowerCase();
+  if (said && shown.includes(named)) rest = rest.slice(said[0].length);
+  if (r.fromDay != null) rest = rest.replace(/\bfrom\s+(?:the\s+)?(?:day\s+(\d+)|(\d+)(?:st|nd|rd|th)\s+day)(?:\s+onwards?)?\b/gi, (w, a, b) => (Number(a ?? b) === r.fromDay ? "" : w));
+  if (r.maxDays != null) rest = rest.replace(/\b(?:(?:for\s+)?(?:up\s+to|a\s+maximum\s+of|max(?:imum)?(?:\s+of)?)|for)\s+(\d+)\s+days\b(?!\s+(?:a|per|each|every|in)\b)/gi, (w, d) => (Number(d) === r.maxDays ? "" : w));
+  rest = rest.replace(/^[\s,;:.\u2013\u2014-]+|[\s,;:.]+$/g, "").replace(/\s*,(?:\s*,)+/g, ",").trim();
+  return /[\p{L}\d]/u.test(rest) && !r.conditions.some((c) => plainCondition(c).includes(plainCondition(rest))) ? rest : null;
+};
+/** Words that say only how or when a sum is paid: no "conditions apply" beside it. */
+const PAID_HOW = /^\(?(?:(?:paid|payable)\s+)?(?:(?:in|as)\s+(?:one|a)\s+(?:payment|(?:single|lump)\s+(?:payment|sum))|in\s+addition\s+to\b.*|on\s+top\s+of\b.*|after\s+\d+\s+(?:days?|months?))\)?$/i;
+
 /** The text for a tile: the row's short figure and its days ("MYR 80 a day · from day 4 · up to 60 days"), with its
  * conditions when every row prints the same ones. Rows agree on the figure, who it is for and its days; the conditions
  * are not compared, because two documents of one scheme word them differently (live 31357e4), except the ones that limit
@@ -679,7 +697,11 @@ export function tableDisplay(all: (SummaryRow & { coverKey?: string })[]): strin
   // line: the card then gives no amount rather than a sentence (live 4a263298).
   const shown = ownConditions(rows[0]).filter(isLimit);
   if (shown.some((c) => !shortLimit(c))) return null;
-  return [[...texts][0], ...shown].filter(Boolean).join(" · ");
+  // What the line itself prints with the amount ("S$3,000 a month, only for accidents") stands beside the figure. Where two rows' words
+  // differ, or are too long for a card, the card gives no amount (Critic on #1625 and #1626).
+  const beside = new Map(rows.map(besideFigure).filter((w): w is string => !!w).map((w) => [plainCondition(w), w]));
+  if (beside.size > 1 || [...beside.values()].some((w) => /[.;]\s/.test(w) || w.split(/\s+/).length > 14)) return null;
+  return [[...texts][0], ...beside.values(), ...shown].filter(Boolean).join(" · ");
 }
 
 /** A limit short enough for a card line: one phrase of at most eight words, with no sentence break inside it ("Max 6 claims
@@ -881,7 +903,7 @@ export function lumpSumParts(rows: TileRow[], lines: (ConfirmedLine & { name: st
     // paid", "a return of premiums before 65") is marked wherever its amount shows, through its own rows or through the
     // schedule line matched to it: the sum insured, with conditions. Survival and waiting periods are timing, and the event
     // the benefit is paid on is its trigger; neither marks it (R249, R250).
-    const conditional = list.some((r) => ownConditions(r).some((c) => isLimit(c) && !timingOnly(c) && !triggerOnly(c)));
+    const conditional = list.some((r) => !PAID_HOW.test(besideFigure(r) ?? "in one payment") || ownConditions(r).some((c) => isLimit(c) && !timingOnly(c) && !triggerOnly(c)));
     const one = sums.size === 1 ? [...sums.values()][0]
       : asInsured ? { amount: asInsured.m!.amount, currency: normalizeCurrencyCode(asInsured.m!.currency!, "") }
       : list.every((r) => !moneyOf(r)) && ofSumInsured && insured.size === 1 && heldCurrency.size === 1 && [...heldCurrency][0] ? { amount: [...insured][0], currency: [...heldCurrency][0] } : null;

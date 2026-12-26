@@ -56,6 +56,14 @@ async function pure() {
     assert.equal(say(H, `${line}.`), `Printed on this policy: ${line}`); assert.equal(say(H, `${line}.`, one, START + 320), null); assert.equal(say(CI, `${line}.`), null);
     assert.equal(newPolicyWaitNote(H, [ci(`${line}.`)], [], at, one, true), null); });
   for (const line of ["Maternity benefits start after 10 months of cover if both parents are insured.", "Maternity benefits start after birth.", "Maternity benefits start after 10 months of cover.\nThis does not apply to a transfer."]) await test(`CONTROL maternity: ${line.replace(/\n/g, " / ")}`, () => assert.equal(say(H, line), null));
+  await test("under the paper's list of everyone it covers, it is the whole policy's (TE2 rounds 204 and 205)", () => {
+    const M = "Maternity benefits start after 10 months of cover", A = "Insured person: Selby Corrin", B = "Insured person: Tove Corrin", C = "Insured person: Ana Corrin";
+    for (const t of [`${A}\n${B}`, `${A}\n\n${B}\n${C}`]) assert.equal(say(H, `${t}\n${M}.`), `Printed on this policy: ${M}`, t);
+    const BORN = "A newborn is covered free for the first 30 days after birth.\nYou can add your baby within 60 days of birth without health questions.";
+    for (const t of [`${A}\n${B}\n${M}.\nWe cover your new baby from birth.`, `${A}\n${B}\n${M}.\n${BORN}`, `${A}\n${M}.\n${BORN}`]) assert.equal(say(H, t), `Printed on this policy: ${M}`, t);
+    assert.equal(say(H, `${A}\n${B}\n${M}.\nA newborn is covered if your spouse is insured.`), null);
+    for (const t of [`${A}\nPlan A\n${B}\n${M}.`, `${A}\n${B}\n${M}.\n${C}`, `${A}\n${M}.\n${B}`, `Spouse Tove Corrin\n${A}\n${C}\n${M}.`, `Insured person: Selby Corrin and Tove Corrin\n${C}\n${M}.`, `Member: Selby Corrin\n${B}\n${M}.`, `${A}\n${B}\n${M}.\nDependants are covered from birth.`]) assert.equal(say(H, t), null, t);
+  });
   for (const line of ["No benefit is paid for an illness found before 10/03/2027", "We do not pay for any illness found in the first 90 days", "Illness is not covered in the first 30 days", "Any illness is not covered during the first 30 days of the policy", "You are not covered for illness until 10/03/2027", "We will not pay for any illness that starts within the first 30 days from the start date"]) {
     await test(`a sentence: ${line}`, () => { assert.equal(say(H, `${line}.`, new Set()), `Printed on this policy: ${line}`); assert.equal(say(CI, `${line}.`), `Printed on this policy: ${line}`); assert.equal(say(CI, `${line}.`, new Set()), null, "another kind of cover on the document: whose illness is not sure"); assert.equal(say("Death", `${line}.`), null); });
   }

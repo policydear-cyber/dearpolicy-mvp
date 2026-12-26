@@ -53,7 +53,7 @@ type Benefit={
   printedBeside?:string|null;
   /** The amount prints no currency and is said in the household's own (Account settings). */
   currencyFromSettings?:true;
-  needsConfirmation:boolean;attention:"confirm"|"unreadable"|null;
+  needsConfirmation:boolean;attention:"confirm"|"unreadable"|null;tableFigure?:string;
   /** A row of a table that prints one figure per plan, with the household's plan not known: no figure is used. */
   planColumns?:boolean;
   /** For such a row, the household's own plan column, when its documents settle the plan: that column's printed figure. */
@@ -77,6 +77,8 @@ function paysLine(b:Benefit):{text:string;established:boolean}{
   if(b.planColumns&&b.planFigure)return {text:`For your ${b.planFigure.plan} plan: ${b.planFigure.figureText}. The document prints a different amount for each plan.`,established:true};
   if(b.planColumns)return {text:"The document prints a different amount for each plan. Your documents don't show which plan is yours, so no amount is used.",established:false};
   if(b.attention==="unreadable"&&b.wholeSum?.length)return {text:"Pays the whole sum insured, as each person's own policy document gives it:",established:true};
+  // The stored row holds no amount, but Coverage shows one for this very line.
+  if(b.tableFigure)return {text:b.tableFigure,established:true};
   const printed=b.attention==="unreadable"&&b.formulaKind==="none"?printedAmountLine(b.sourcePage,b.quote,b.benefitName,[...b.owners,...(b.documentOwners??[])]):null;
   if(printed)return {text:printed,established:true};
   if(b.attention==="unreadable")return {text:unreadAmountLine(b.sourcePage,b.quote,b.benefitName),established:false};

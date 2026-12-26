@@ -37,7 +37,7 @@ async function main() {
   });
   await test("the pages: no gaps, no ages or stages, and only questions a family still asks", () => {
     const home = readFileSync("app/page.tsx", "utf8"), life = readFileSync("app/life-stages/page.tsx", "utf8"), route = readFileSync("app/api/policies/life-stages/route.ts", "utf8");
-    assert.equal((home.match(/saidDied=\{data\?\.saidDied===true\}/g) ?? []).length, 3, "the gaps, the paper named with no card, and the ask box");
+    assert.equal((home.match(/saidDied=\{data\?\.saidDied===true\}/g) ?? []).length, 4, "the gaps, the paper named with no card, the policy dates, and the ask box");
     assert.match(readFileSync("components/home-not-found.tsx", "utf8"), /if\(saidDied\|\|/);
     assert.match(route, /dateOfBirth: saidDied \? null : loaded\.dateOfBirth/);
     assert.match(life, /\{data\.saidDied \? null : <>/);
