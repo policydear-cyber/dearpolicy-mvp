@@ -61,13 +61,14 @@ export function endedTrips(policies: readonly Dated[], papers: readonly Paper[])
   const numbers = (list: readonly Dated[]) => new Set(list.flatMap((p) => p.documentIds).map((id) => numberKey(byId.get(id)?.policy_number ?? null)).filter(Boolean));
   // A wording filed as a policy of its own, with no date on it, is held back by nothing: it still goes with its trip below
   // (the live check of 26 Dec: an insurer's wording had its own "no date" row in Policy dates).
-  const kept = new Set(others.filter((p) => !(p.state === "no_date" && p.documentIds.length === 1 && ACCOMPANYING.has(byId.get(p.documentIds[0])?.document_role ?? ""))).flatMap((p) => p.documentIds)), keptNumbers = numbers(others);
+  // Not a receipt on its own: it may be for the next trip, its day unread.
+  const kept = new Set(others.filter((p) => !(p.state === "no_date" && p.documentIds.length === 1 && ACCOMPANYING.has(byId.get(p.documentIds[0])?.document_role ?? "") && byId.get(p.documentIds[0])?.document_role !== "premium_receipt")).flatMap((p) => p.documentIds)), keptNumbers = numbers(others);
   for (const trip of trips) {
     const own = numbers([trip]), insurers = trip.documentIds.map((id) => byId.get(id)?.insurer);
     for (const paper of papers) {
       const key = numberKey(paper.policy_number);
       const later = [paper.effective_date, paper.renewal_or_expiry_date].some((d) => d && (dayOf(d) ?? Infinity) > dayOf(trip.endsOn)!);
-      const loose = !key && ACCOMPANYING.has(paper.document_role ?? "") && travelPaper(paper) && !later && insurers.some((n) => oneInsurer(n, paper.insurer));
+      const loose = !key && ACCOMPANYING.has(paper.document_role ?? "") && travelPaper(paper) && !MAY_RENEW.test(`${paper.policy_type ?? ""} \u00b7 ${paper.product_name ?? ""}`) && !later && insurers.some((n) => oneInsurer(n, paper.insurer));
       if (kept.has(paper.id) || (!trip.documentIds.includes(paper.id) && !(key.length >= 5 && own.has(key) && !keptNumbers.has(key)) && !loose)) continue;
       const before = out.get(paper.id);
       if (!before || before.day < trip.endsOn!) out.set(paper.id, { text: trip.endsText!, day: trip.endsOn! });

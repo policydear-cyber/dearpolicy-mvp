@@ -48,6 +48,8 @@ async function rules() {
     assert.equal(wording(), true); assert.equal(wording({ insurer: "Kestrel" }), true, "its short name");
     assert.equal(wording({ insurer: "Kestrel Life" }), false, "a sister company");
     assert.equal(wording({ insurer: "Heron Mutual" }), false); assert.equal(wording({ document_role: "personal_schedule" }), false); assert.equal(wording({ renewal_or_expiry_date: "2099-01-01" }), false); assert.equal(wording({ policy_number: "ZZ-99999" }), false);
+    assert.equal(wording({ product_name: "Kestrel Travel Annual Multi-Trip" }), false, "an annual plan's wording (Critic)");
+    assert.equal(wording({ document_role: "premium_receipt" }), false, "a receipt on its own may be the next trip's (Critic)");
   });
   await test("a trip extended on a paper of its own is not over at its first date (Critic)", () => {
     const more = trip({ insurer: "Kestrel Insurance", state: "ends_soon", documentIds: ["x"], startedOn: "2026-10-05", startedText: "5 Oct 2026", endsOn: "2027-01-05", endsText: "5 Jan 2027", daysLeft: 10 }), first = trip({ insurer: "Kestrel Insurance", startedOn: "2026-09-29", startedText: "29 Sep 2026" });
