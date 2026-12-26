@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-for (const k of Object.keys(process.env)) if (/API_KEY|ANTHROPIC|OPENAI/i.test(k)) delete process.env[k];
+for (const k of Object.keys(process.env)) if (/API_KEY|ANTHROPIC|OPENAI|GROQ|GEMINI|_MODEL|MODEL_/i.test(k)) delete process.env[k];
 globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
 
 let passed = 0; const failures: string[] = [];
@@ -174,6 +174,11 @@ async function main() {
       ["Worked example:\nWe will pay S$900.", "We will pay S$900."],
     ]) assert.equal(quotedOnlyInExamples(page, quote), true, page);
   });
+  await test("P9b a row of its own under an example with no full stop is kept (Test engineer), the example's own line is not", () => {
+    for (const row of ["Hospital cash: S$200 a day", "Hospital cash S$200 a day", "Dental care up to USD 900 a year"])
+      assert.equal(quotedOnlyInExamples("Example: Mr Tan stays 3 days and is paid S$600\n" + row, row), false, row);
+    assert.equal(quotedOnlyInExamples("Example: Mr Tan is insured for S$100,000 and\nis paid S$50,000 after an accident.", "is paid S$50,000 after an accident."), true);
+  });
   await test("P10 a benefit beside, after or also outside an example is kept", () => {
     const rule = "We will pay S$5,000 for a broken bone.";
     for (const page of [
@@ -181,6 +186,38 @@ async function main() {
       "Example\nMr Tan breaks his arm.\nHe is in hospital.\nHe goes home.\n" + rule, rule + "\nExample: " + rule, "We cover accidents, for example a fall.\n" + rule,
     ]) assert.equal(quotedOnlyInExamples(page, rule), false, page);
     assert.match(src, /if\(quotedOnlyInExamples\(page\.text,found\.quote\)\)continue;/);
+  });
+  await test("P11 a heading or a gap ends the example, its person carries it on (Critic)", () => {
+    const cases: [boolean, string, string, string][] = [
+      [false, "short story then heading", "Example\nMr Tan is paid S$50,000.\nDeath benefit\nWe pay S$100,000 on death.", "We pay S$100,000 on death."],
+      [false, "blank line ends it", "Example\nMr Tan is paid S$50,000.\n\nWe pay S$100,000 on death.", "We pay S$100,000 on death."],
+      [false, "next sentence, same paragraph line", "Example: Mr Tan is paid S$50,000.\nWe pay S$100,000 on death.", "We pay S$100,000 on death."],
+      [false, "heading then rule", "Example\nTotal and permanent disability\nWe pay S$100,000 if you are disabled.", "We pay S$100,000 if you are disabled."],
+      [false, "illustration of benefits", "Illustration\nDeath benefit: S$100,000\nTerminal illness: S$100,000", "Terminal illness: S$100,000"],
+      [false, "scenario rule", "Scenario 1: If you die in an accident, we pay S$200,000.", "If you die in an accident, we pay S$200,000."],
+      [false, "scenario rows", "Scenario\nAccidental death pays S$200,000", "Accidental death pays S$200,000"],
+      [false, "example of treatments", "Therapy, for\nexample: acupuncture up to S$500 a year.", "acupuncture up to S$500 a year"],
+      [false, "for example mid line", "We pay S$300 a day, for example S$900 for three days.", "We pay S$300 a day"],
+      [false, "wrapped 'example,'", "We pay up to S$500 for aids, for\nexample, crutches and walking frames, once a year.", "crutches and walking frames, once a year"],
+      [true, "story", "Example: Mr Tan is insured for S$100,000 and is paid S$50,000.", "is paid S$50,000"],
+      [true, "story next sentence", "Example: Mr Tan is insured for S$100,000.\nHe is paid S$50,000 for the loss of one eye.", "He is paid S$50,000 for the loss of one eye."],
+      [true, "story 2 para", "Example 2\nMr Tan is insured for S$100,000.\nHe loses one eye in an accident.\nHe is paid S$50,000 for the loss of one eye.", "He is paid S$50,000 for the loss of one eye."],
+      [true, "story wife", "Example\nMr Tan is insured for S$100,000.\nMr Tan's wife receives S$100,000 on death.", "Mr Tan's wife receives S$100,000 on death."],
+      [true, "story long", "Example\nMr Tan is insured.\nHe is 40.\nHe falls.\nHe breaks a leg.\nHe is paid S$2,000 for the fracture.", "He is paid S$2,000 for the fracture."],
+      [true, "we pay him", "Example\nMr Tan is insured for S$100,000.\nHe loses one eye. We pay him S$50,000.", "We pay him S$50,000."],
+      [true, "we pay Mr", "Example\nMr Tan loses one eye.\nWe pay Mr Tan S$50,000.", "We pay Mr Tan S$50,000."],
+      [true, "excess", "Example: Mdm Lim's bill is S$10,000. The most we pay is S$3,500.", "The most we pay is S$3,500."],
+      [false, "a rule with he or she", "Example: Mr Tan breaks his arm.\nIf he or she is disabled, we pay S$5,000.", "If he or she is disabled, we pay S$5,000."],
+      [false, "a rule with the insured", "Example: Mr Tan breaks his arm.\nWhen the insured is hurt we pay him S$5,000.", "When the insured is hurt we pay him S$5,000."],
+      [false, "a rule between", "Example: Mr Tan breaks his arm.\nWe pay S$300 a day in hospital.\nHe may also claim S$50 a day at home.", "He may also claim S$50 a day at home."],
+    ];
+    for (const [told, name, page, quote] of cases) assert.equal(quotedOnlyInExamples(page, quote), told, name);
+  });
+  await test("P12 a sum or an excuse told in an example is taken off nobody's claim (Critic)", async () => {
+    const { conditionsFromExtraction } = await import("@/lib/policies/condition-catalog");
+    const read = (text: string, quote: string) => conditionsFromExtraction({ page: { page_number: 1, text }, productName: null, raw: { conditions: [{ kind: "sub_limit", quote, amount: 3500, appliesToEvents: ["any"] }] } }).length;
+    assert.equal(read("Example: Mdm Lim's bill is S$10,000. The most we pay is S$3,500.", "The most we pay is S$3,500."), 0);
+    assert.equal(read("The most we pay is S$3,500.\nExample: Mdm Lim's bill is S$10,000. The most we pay is S$3,500.", "The most we pay is S$3,500."), 1);
   });
   await test("P6 the benefit reading is given every part of the page, and no page reading keeps a cut of its own", () => {
     assert.match(src, /for\(const part of pageParts\(page\.text\)\)\{/); assert.match(src, /\btext:part\}/);

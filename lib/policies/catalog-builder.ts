@@ -493,7 +493,7 @@ export async function catalogueDocument(args:{accountId:string;policyId:string;p
       // model replaces it; a model reading with no rule adds nothing new.
       const printedOnly=statedOnly.get(found.name.toLowerCase().replace(/[^a-z0-9]/g,"")+"|");
       if(tableRow&&(printedOnly==null||(formula.formulaValue!=null&&!amountAppears(tableRow.value,formula.formulaValue,formula.formulaKind==="sum_insured"?"fraction":"money"))))continue;
-      const conditions=found.conditions.filter(condition=>condition.trim().length>3&&hasQuote(page.text,condition)&&!looksLikeInjectedInstruction(condition));
+      const conditions=found.conditions.filter(condition=>condition.trim().length>3&&hasQuote(page.text,condition)&&!quotedOnlyInExamples(page.text,condition)&&!looksLikeInjectedInstruction(condition));
       if(printedOnly!=null){
         if(formula.formulaKind==="none")continue;
         benefits.splice(printedOnly,1,{...benefits[printedOnly],...formula,quote:found.quote,

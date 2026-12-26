@@ -2,6 +2,7 @@ import { z } from "zod";
 import { CutReading,PAGE_ITEMS,boundedCall,pageItems,pageParts,readWhole } from "@/lib/ai/whole-reading";
 import { looksLikeInjectedInstruction } from "@/lib/documents/evidence";
 import { namePrinted } from "@/lib/documents/fact-check";
+import { quotedOnlyInExamples } from "@/lib/documents/in-example";
 import { readFile } from "node:fs/promises";
 import { additiveSchemaInPlace } from "@/lib/db/additive-schema";
 import path from "node:path";
@@ -190,10 +191,12 @@ export async function readPageConditions(page:{page_number:number;text:string},p
   if(!unreadConditionLines(page.text,direct.consumed,tableLines).length)return direct.conditions;
   const out=[...direct.conditions];
   // A page too long for one reading is read in parts; a clause both parts print (they overlap) is kept once.
-  const seen=new Set<string>();
-  for(const part of pageParts(page.text))for(const found of await readPageConditionsWithModel(page,part,productName,owner)){
-    const key=JSON.stringify(found);
-    if(!seen.has(key)){seen.add(key);out.push(found);}
+  // The two readings may word the rest of it differently, so it is known by its kind, cause and quote (Critic).
+  const earlier=new Set<string>(),key=(c:Omit<CoverCondition,"id"|"policyId">)=>`${c.kind}|${c.cause}|${c.quote.replace(/\s+/g," ").trim().toLowerCase()}`;
+  for(const part of pageParts(page.text)){
+    const read=(await readPageConditionsWithModel(page,part,productName,owner)).filter(found=>!earlier.has(key(found)));
+    for(const found of read)earlier.add(key(found));
+    out.push(...read);
   }
   return out;
 }
@@ -239,6 +242,8 @@ export function conditionsFromExtraction(args:{page:{page_number:number;text:str
     // The quote must be present on this page, verbatim. Same rule as the
     // benefit pass, and for a stronger reason: this one can take money away.
     if(!hasQuote(args.page.text,found.quote))continue;
+    // "Example: the most we pay Mdm Lim is S$3,500" would cap this household's claim at S$3,500 (Critic).
+    if(quotedOnlyInExamples(args.page.text,found.quote))continue;
     // Round 9: a condition is never an instruction, governs only a cover the
     // page names, and carves out only in the page's own words.
     if(looksLikeInjectedInstruction(found.quote))continue;
