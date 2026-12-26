@@ -433,19 +433,27 @@ export function coversOf(readings: CheckedReading[], family: FamilyMember[], tod
   // schedule's other rows stay listed under the kept cover (an endorsement changes the sum, not the benefits it lists): a
   // percentage of the sum is worked out on the new sum, and an amount, which may be a share of the old sum, shows none.
   // A row printing the old sum or the old premium is withheld, with the reason. Without every one of these, or where the endorsement adds to the sum (sum-amendment.ts), both stay as read.
-  for (const c of [...covers]) {
+  // A sum changed twice: the first endorsement's sum is itself replaced, by a later one that sets the whole sum as it did or
+  // that prints this very sum as the one it changes. Oldest first, so each schedule is taken in before its own replacement goes.
+  for (const c of [...covers].sort((a, b) => (startOf(a) ?? Infinity) - (startOf(b) ?? Infinity))) {
     const s = startOf(c);
-    if (!c.policyNumber || s == null || c.documentKind !== "personal_proof" || c.setsSum || c.setsDeath) continue;
+    if (!c.policyNumber || s == null || c.documentKind !== "personal_proof") continue;
     const by = covers.filter((x) => x !== c && (x.setsSum || x.setsDeath) && x.personId === c.personId && sameAmendedCover(renewalKey(x), renewalKey(c)) && !!x.policyNumber
       && samePolicyNumber(x.policyNumber, c.policyNumber!) && x.source.documentId !== c.source.documentId && x.documentKind === "personal_proof"
       && startField(x) === startField(c) && (startOf(x) ?? -Infinity) > s && x.sumInsured != null
       // A change that starts after today leaves today's sum in force, so both stay, each with its own start (Critic on #1560);
       // and one "from" another sum than this schedule's is of another cover.
-      && startOf(x)! <= today && (printedDay(x.setsDeath?.on ?? null) ?? -Infinity) <= today && (x.setsDeath?.from == null || x.setsDeath.from === c.sumInsured));
+      && startOf(x)! <= today && (printedDay(x.setsDeath?.on ?? null) ?? -Infinity) <= today && (x.setsDeath?.from == null || x.setsDeath.from === c.sumInsured)
+      && (!(c.setsSum || c.setsDeath) || (c.setsSum && x.setsSum) || (x.setsDeath?.from != null && x.setsDeath.from === c.sumInsured)));
     if (!by.length) continue;
     const kept = by.reduce((a, b) => (startOf(b)! > startOf(a)! ? b : a));
     kept.earlierSchedules = [...(kept.earlierSchedules ?? []), { documentId: c.source.documentId, document: c.source.document, page: c.source.page, from: c.startDate ?? c.documentPeriodFrom ?? null, to: c.endDate ?? c.documentPeriodTo ?? null, sumInsured: c.sumInsured ?? null, currency: c.currency ?? null, amended: true },
       ...(c.earlierSchedules ?? [])];
+    // What this one had replaced now stands under the kept cover too.
+    for (const old of c.earlierSchedules ?? []) if (old.amended) for (const [k, v] of [...amended]) if (v.into === c.coverKey && k.split("\u0001")[0] === c.personId && k.split("\u0001")[2] === old.documentId) {
+      const moved = { ...v, into: kept.coverKey, ...(kept.setsDeath ? { deathOnly: true } : {}) };
+      amended.set(k, moved); amended.set(earlierKey(c.personId, kept.coverKey, old.documentId), moved);
+    }
     for (const d of [c.source.documentId, ...(c.copyDocuments ?? []).map((x) => x.documentId)]) for (const k of new Set([c.coverKey, kept.coverKey])) amended.set(earlierKey(c.personId, k, d), { sum: c.sumInsured ?? null, premium: c.premium ?? null, into: kept.coverKey, ...(kept.setsDeath ? { deathOnly: true } : {}) });
     covers.splice(covers.indexOf(c), 1);
   }

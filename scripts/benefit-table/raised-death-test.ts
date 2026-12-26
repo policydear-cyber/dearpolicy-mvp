@@ -29,7 +29,7 @@ async function main() {
   }
   for (const k of Object.keys(process.env)) if (/API_KEY|ANTHROPIC|OPENAI/i.test(k)) delete process.env[k];
   globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
-  const ids = Array.from({ length: 5 }, () => randomUUID());
+  const ids = Array.from({ length: 9 }, () => randomUUID());
   Object.assign(process.env, { DEV_AUTH_ENABLED: "1", DEARPOLICY_BENEFIT_TABLE: "1", DEARPOLICY_ALPHA_ACCOUNTS: ids.join(",") });
   const { query } = await import("@/lib/db/client");
   const { GET: dashboard } = await import("@/app/api/dashboard/route");
@@ -69,6 +69,21 @@ async function main() {
     assert.deepEqual(h.rows.filter((r) => /^Death/.test(r[0])).map((r) => r[1]), [150000]);
     assert.deepEqual(h.rows.filter((r) => !/^Death/.test(r[0])).map((r) => r[1]), [100000, 100000]);
     assert.equal(h.tile("Total Permanent Disability").status, "covered");
+  });
+  await test("a sum changed twice leaves one cover, with the last sum, in whatever order the papers are read", async () => {
+    const twice: Row[] = [["Death benefit", 200000, "Death benefit is increased from S$150,000 to S$200,000"]], once = raised("Death benefit is increased from S$100,000 to S$150,000");
+    const papers = [[P, N + "E", base, -900, 2000], [P, N + "E", once, -400, 2000], [P, N + "E", twice, -50, 2000]] as [string, string, Row[], number, number][];
+    for (const [i, order] of [[0, 1, 2], [2, 1, 0]].entries()) {
+      const h = await household(ids[6 + i], order.map((k) => papers[k]));
+      assert.deepEqual(h.covers, [200000]); assert.equal(h.tile("Death").amount, 200000); assert.equal(h.tile("Death").count, 1);
+      assert.deepEqual(h.rows.filter((r) => /^Death/.test(r[0])).map((r) => r[1]), [200000]);
+      assert.deepEqual(h.rows.filter((r) => !/^Death/.test(r[0])).map((r) => r[1]), [100000, 100000]);
+    }
+  });
+  await test("control: a second change that starts from another sum is not a change to the first", async () => {
+    const other: Row[] = [["Death benefit", 200000, "Death benefit is increased from S$120,000 to S$200,000"]];
+    const h = await household(ids[8], [[P, N + "F", base, -900, 2000], [P, N + "F", raised("Death benefit is increased from S$100,000 to S$150,000"), -400, 2000], [P, N + "F", other, -50, 2000]]);
+    assert.deepEqual([...h.covers].sort(), [150000, 200000]); assert.notEqual(h.tile("Death").amount, 200000);
   });
   await test("control: an endorsement that raises the accidental death benefit leaves the death cover", async () => {
     const h = await household(ids[1], [[P, N, base, -900, 2000], [P, N, raised("Accidental death benefit is increased from S$100,000 to S$150,000"), -50, 2000]]);
