@@ -6,12 +6,13 @@
 import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { isoDateWords } from "@/lib/format/detail-date";
+import { appendPolicyDocumentAudit } from "@/lib/policies/quarantine/audit";
 import { singaporeToday } from "@/lib/policies/record-when";
 
 export const COMING_KEY = "startsLater";
 const NUMBER = (a: string) => `upper(regexp_replace(coalesce(${a}.policy_number,''),'[^A-Za-z0-9]','','g'))`;
 const ROLES = "('personal_schedule','certificate','endorsement')";
-/** How many households one daily run looks at. */
+/** How many households one daily run brings schedules in for. */
 const SCAN_MAX = 500;
 
 /** SQL true for a row of `policies` (by alias, or the table name) that waits for its own start. */
@@ -19,9 +20,11 @@ export function comingScheduleSql(a: string): string {
   return `(${a}.superseded_at IS NOT NULL AND ${activePredicate(a)} AND ${a}.processing_status='ready' AND coalesce(${a}.extracted_json ? '${COMING_KEY}',false))`;
 }
 
-/** A schedule's printed start is after today, so the schedule it would replace is still the one in force. */
-export function startsAfter(start: string | null | undefined, today: string): boolean {
-  return /^\d{4}-\d{2}-\d{2}$/.test(start ?? "") && start! > today;
+/** Whether the newer schedule waits: its printed start is after today, and the schedule it would replace runs on, or ended
+ * within a month before that start. One that ended long ago is not the cover in force (Critic on #1570). */
+export function waitsForStart(start: string | null | undefined, earlierEnd: string, today: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(start ?? "") || start! <= today) return false;
+  return earlierEnd >= today || Date.parse(start!) - Date.parse(earlierEnd) <= 31 * 86_400_000;
 }
 
 export const comingNote = (start: string): string =>
@@ -29,34 +32,43 @@ export const comingNote = (start: string): string =>
 
 const COMING_NOTE_SQL = "This schedule starts on [^.]*[.] Until then, DearPolicy uses the schedule in force now[.]";
 
-/** Marks a schedule just set aside as waiting for `start`; `current` is the schedule in force. */
-export async function markComing(accountId: string, policyId: string, start: string, current: string): Promise<void> {
-  await query(`UPDATE policies SET processing_message=concat_ws(' ', nullif(processing_message,''), $3::text),
+/** Sets a schedule aside until `start`; `current` is the schedule in force. One write, so it is never set aside without the
+ * key that brings it back (Critic on #1570). */
+export async function setAsideUntilStart(accountId: string, policyId: string, start: string, current: string): Promise<void> {
+  await query(`UPDATE policies SET superseded_at=now(),processing_message=concat_ws(' ', nullif(processing_message,''), $3::text),
       extracted_json=jsonb_set(jsonb_set(coalesce(extracted_json,'{}'::jsonb),'{documentNotes}',coalesce(extracted_json->'documentNotes','[]'::jsonb)||to_jsonb($3::text)),'{${COMING_KEY}}',$4::jsonb),updated_at=now()
-    WHERE id=$1 AND account_id=$2`, [policyId, accountId, comingNote(start), JSON.stringify({ from: start, current })]);
+    WHERE id=$1 AND account_id=$2 AND superseded_at IS NULL`, [policyId, accountId, comingNote(start), JSON.stringify({ from: start, current })]);
+  await appendPolicyDocumentAudit(accountId, { actor: "system", action: "superseded", policyId, newValue: { startsLater: start, current } })
+    .catch((error) => console.warn(`coming schedule: not in the audit log (${error instanceof Error ? error.name : "unknown"})`));
 }
 
-/** Brings in every waiting schedule whose day has come, or whose policy has no schedule in force on file any more, and lets
- * it replace the earlier one (`settle`, lib/rag/ingest.ts settleSameSchedule). Returns the documents brought in. */
+/** SQL true for a schedule to bring in: its day has come ($1 is today), its policy has no other schedule in force on file, or
+ * an earlier run brought it in and stopped before the schedule it replaces gave way (the key is still there). */
+const DUE = `(${activePredicate("p")} AND coalesce(p.extracted_json ? '${COMING_KEY}',false) AND (p.superseded_at IS NULL OR (${comingScheduleSql("p")}
+  AND (coalesce(p.extracted_json->'${COMING_KEY}'->>'from','')<=$1
+    OR NOT EXISTS (SELECT 1 FROM policies c WHERE c.account_id=p.account_id AND c.id<>p.id AND ${activePredicate("c")} AND c.superseded_at IS NULL AND c.document_role IN ${ROLES}
+         AND (c.id::text=p.extracted_json->'${COMING_KEY}'->>'current' OR (length(${NUMBER("p")})>=5 AND ${NUMBER("c")}=${NUMBER("p")})))))))`;
+
+/** Brings in every schedule that is due (DUE), and lets it replace the earlier one (`settle`, lib/rag/ingest.ts
+ * settleSameSchedule). The key goes last: until the earlier one has given way, the next run does it again. Returns the
+ * documents brought in. */
 export async function bringInComing(accountId: string, settle: (accountId: string, policyId: string) => Promise<void>, today: string = singaporeToday()): Promise<string[]> {
   const broughtIn: string[] = [];
   // One at a time, the earliest start first: once it is in force, a still later one goes on waiting.
   for (let i = 0; i < 20; i++) {
-    const due = (await query<{ id: string; start: string }>(
-      `SELECT p.id::text AS id, coalesce(p.extracted_json->'${COMING_KEY}'->>'from','') AS start FROM policies p
-        WHERE p.account_id=$1 AND ${activePredicate("p")} AND ${comingScheduleSql("p")}
-          AND (coalesce(p.extracted_json->'${COMING_KEY}'->>'from','')<=$2
-            OR NOT EXISTS (SELECT 1 FROM policies c WHERE c.account_id=p.account_id AND c.id<>p.id AND ${activePredicate("c")} AND c.superseded_at IS NULL AND c.document_role IN ${ROLES}
-                 AND (c.id::text=p.extracted_json->'${COMING_KEY}'->>'current' OR (length(${NUMBER("p")})>=5 AND ${NUMBER("c")}=${NUMBER("p")}))))
-        ORDER BY 2, p.created_at, p.id LIMIT 1`, [accountId, today])).rows[0];
+    const due = (await query<{ id: string }>(`SELECT p.id::text AS id FROM policies p WHERE ${activePredicate("p")} AND ${DUE} AND p.account_id=$2
+      ORDER BY p.superseded_at IS NULL DESC, p.extracted_json->'${COMING_KEY}'->>'from', p.created_at, p.id LIMIT 1`, [today, accountId])).rows[0];
     if (!due) break;
-    // Only a row still waiting: two runs at once bring it in once.
-    const back = await query(`UPDATE policies SET superseded_at=NULL,processing_message=nullif(btrim(regexp_replace(coalesce(processing_message,''),$3,'','g')),''),
-        extracted_json=jsonb_set(extracted_json-'${COMING_KEY}','{documentNotes}',coalesce((SELECT jsonb_agg(n) FROM jsonb_array_elements(coalesce(extracted_json->'documentNotes','[]'::jsonb)) n WHERE n #>> '{}' !~ $3),'[]'::jsonb)),updated_at=now()
-      WHERE id=$1 AND account_id=$2 AND ${comingScheduleSql("policies")} RETURNING id`, [due.id, accountId, COMING_NOTE_SQL]);
-    if (!back.rows.length) continue;
-    broughtIn.push(due.id);
+    await query(`UPDATE policies SET superseded_at=NULL,updated_at=now() WHERE id=$1 AND account_id=$2 AND ${activePredicate()} AND superseded_at IS NOT NULL AND extracted_json ? '${COMING_KEY}'`, [due.id, accountId]);
     await settle(accountId, due.id);
+    // Two runs at once: the one that takes the key off counts it. Set aside again to wait (this year's was just uploaded
+    // again), it keeps its key; set aside for good by a later one that has started, it doesn't.
+    const done = await query<{ inForce: boolean }>(`UPDATE policies SET processing_message=nullif(btrim(regexp_replace(coalesce(processing_message,''),$3,'','g')),''),
+        extracted_json=jsonb_set(extracted_json-'${COMING_KEY}','{documentNotes}',coalesce((SELECT jsonb_agg(n) FROM jsonb_array_elements(coalesce(extracted_json->'documentNotes','[]'::jsonb)) n WHERE n #>> '{}' !~ $3),'[]'::jsonb)),updated_at=now()
+      WHERE id=$1 AND account_id=$2 AND ${activePredicate()} AND extracted_json ? '${COMING_KEY}'
+        AND (superseded_at IS NULL OR coalesce(extracted_json->'${COMING_KEY}'->>'from','')<=$4) RETURNING superseded_at IS NULL AS "inForce"`, [due.id, accountId, COMING_NOTE_SQL, today]);
+    if (!done.rows[0]?.inForce) continue;
+    broughtIn.push(due.id);
     // Read while it waited, its sections have no cover to link to yet: a link run is queued for it.
     const { queueLinksIfMissing } = await import("@/lib/benefit-table/app");
     await queueLinksIfMissing(accountId, due.id).catch((error) => console.warn(`coming schedule: links not queued (${error instanceof Error ? error.name : "unknown"})`));
@@ -64,11 +76,11 @@ export async function bringInComing(accountId: string, settle: (accountId: strin
   return broughtIn;
 }
 
-/** The daily run's pass over every household with a waiting schedule. Never throws. */
+/** The daily run's pass over every household with a schedule due. Never throws. */
 export async function bringInComingEverywhere(settle: (accountId: string, policyId: string) => Promise<void>, today: string = singaporeToday()): Promise<number> {
   let n = 0;
   try {
-    const accounts = (await query<{ id: string }>(`SELECT DISTINCT p.account_id::text AS id FROM policies p WHERE ${activePredicate("p")} AND ${comingScheduleSql("p")} ORDER BY 1 LIMIT ${SCAN_MAX}`)).rows;
+    const accounts = (await query<{ id: string }>(`SELECT DISTINCT p.account_id::text AS id FROM policies p WHERE ${activePredicate("p")} AND ${DUE} ORDER BY 1 LIMIT ${SCAN_MAX}`, [today])).rows;
     for (const a of accounts) {
       try { n += (await bringInComing(a.id, settle, today)).length; }
       catch (error) { console.warn(`coming schedules: a household was skipped (${error instanceof Error ? error.name : "unknown"})`); }

@@ -762,7 +762,7 @@ const SCHEDULE_ROLES = ["personal_schedule", "certificate", "endorsement"];
  * gives way) and is kept as a marked copy. For an earlier period, the earlier
  * schedule gives way to the newer one, or, when the newer one has not started yet, the newer one waits for its start
  * (lib/policies/coming-schedules.ts). Never across households. */
-async function settleSameSchedule(args: { accountId: string; policyId: string }, extraction: Pick<PolicyExtraction, "documentRole" | "policyNumber" | "renewalOrExpiryDate"> & { effectiveDate?: string | null }, pages: Pick<PdfPage, "text" | "extractionMethod">[]) {
+async function settleSameSchedule(args: { accountId: string; policyId: string }, extraction: Pick<PolicyExtraction, "documentRole" | "policyNumber" | "renewalOrExpiryDate" | "startDate">, pages: Pick<PdfPage, "text" | "extractionMethod">[]) {
   if (!SCHEDULE_ROLES.includes(extraction.documentRole ?? "")) return;
   const mine = pages.map((p) => p.text).join("\n");
   const myNative = pages.every((p) => (p.extractionMethod ?? "native") === "native");
@@ -804,13 +804,12 @@ async function settleSameSchedule(args: { accountId: string; policyId: string },
     } else if (myEnd && theirEnd) {
       const mineNewer = myEnd > theirEnd;
       [older, newer, olderFile, newerFile] = mineNewer ? [other.id, args.policyId, other.original_filename ?? "an earlier upload", myFile] : [args.policyId, other.id, myFile, other.original_filename ?? "an earlier upload"];
-      const olderEnd = mineNewer ? theirEnd : myEnd, start = (mineNewer ? extraction.effectiveDate : other.effective_date) ?? null;
+      const olderEnd = mineNewer ? theirEnd : myEnd, start = (mineNewer ? extraction.startDate : other.effective_date) ?? null;
       // Next year's schedule on file before it starts: this year's is still the one in force (TE2 round 190 #1).
-      const { markComing, startsAfter } = await import("@/lib/policies/coming-schedules");
-      if (startsAfter(start, singaporeToday())) {
-        const { supersedePolicyDocument } = await import("@/lib/policies/quarantine/store");
-        await supersedePolicyDocument({ accountId: args.accountId, oldPolicyId: newer, newPolicyId: older });
-        await markComing(args.accountId, newer, start!, older);
+      const { setAsideUntilStart, waitsForStart } = await import("@/lib/policies/coming-schedules");
+      if (waitsForStart(start, olderEnd, singaporeToday())) {
+        await setAsideUntilStart(args.accountId, newer, start!, older);
+        await clearSetAsideConflicts(args.accountId, older);
         if (newer === args.policyId) return;
         continue;
       }
@@ -822,9 +821,16 @@ async function settleSameSchedule(args: { accountId: string; policyId: string },
         extracted_json=jsonb_set(coalesce(extracted_json,'{}'::jsonb),'{documentNotes}',coalesce(extracted_json->'documentNotes','[]'::jsonb)||to_jsonb($3::text)),updated_at=now()
       WHERE id=$1 AND account_id=$2`, [older, args.accountId, note]);
     await query(`UPDATE policies SET extracted_json=jsonb_set(coalesce(extracted_json,'{}'::jsonb),'{documentNotes}',coalesce(extracted_json->'documentNotes','[]'::jsonb)||to_jsonb($3::text)),updated_at=now()
-      WHERE id=$1 AND account_id=$2`, [newer, args.accountId, `“${olderFile}” is ${samePeriod ? "a copy of this schedule" : "an earlier schedule of this policy"}.`]);
+      WHERE id=$1 AND account_id=$2 AND NOT coalesce(extracted_json->'documentNotes','[]'::jsonb) @> to_jsonb($3::text)`, [newer, args.accountId, `“${olderFile}” is ${samePeriod ? "a copy of this schedule" : "an earlier schedule of this policy"}.`]);
+    await clearSetAsideConflicts(args.accountId, newer);
     if (older === args.policyId) return;
   }
+}
+
+/** Notes that two schedules of one policy state different amounts are written while both are on file as current: once one
+ * is set aside, the kept one no longer contradicts it (Critic on #1570). */
+async function clearSetAsideConflicts(accountId: string, keptId: string): Promise<void> {
+  await markConflicts(accountId, keptId).catch((error) => console.warn(`conflict notes not refreshed (${error instanceof Error ? error.name : "unknown"})`));
 }
 
 /** settleSameSchedule for a schedule read earlier, from what is stored of it. */
@@ -833,7 +839,7 @@ export async function settleStoredSchedule(accountId: string, policyId: string):
     `SELECT document_role,policy_number,effective_date::text AS start,renewal_or_expiry_date::text AS ends FROM policies WHERE id=$1 AND account_id=$2 AND ${activePredicate()} AND superseded_at IS NULL`, [policyId, accountId])).rows[0];
   if (!row) return;
   const pages = (await query<{ text: string | null; method: string | null }>("SELECT text,to_jsonb(pp)->>'extraction_method' AS method FROM policy_pages pp WHERE policy_id=$1 AND account_id=$2 ORDER BY page_number", [policyId, accountId])).rows;
-  await settleSameSchedule({ accountId, policyId }, { documentRole: row.document_role as PolicyExtraction["documentRole"], policyNumber: row.policy_number, renewalOrExpiryDate: row.ends, effectiveDate: row.start },
+  await settleSameSchedule({ accountId, policyId }, { documentRole: row.document_role as PolicyExtraction["documentRole"], policyNumber: row.policy_number, renewalOrExpiryDate: row.ends, startDate: row.start },
     pages.map((p) => ({ text: p.text ?? "", extractionMethod: (p.method ?? undefined) as PdfPage["extractionMethod"] })));
 }
 
@@ -1245,7 +1251,8 @@ export async function processPolicy(args: ProcessPolicyArgs) {
       `UPDATE policies SET insurer=$1,product_name=$2,policy_number=$3,group_policy_number=$4,policy_type=$5,document_role=$6,
        personal_coverage_confirmed=$7,document_authority=$8,document_authority_label=$9,effective_date=$10,renewal_or_expiry_date=$11,
        page_count=$12,extracted_json=$13::jsonb || CASE WHEN extracted_json ? 'benefitTableReadingStarted' THEN jsonb_build_object('benefitTableReadingStarted', extracted_json->'benefitTableReadingStarted') ELSE '{}'::jsonb END
-         || CASE WHEN extracted_json ? 'benefitTableProgress' THEN jsonb_build_object('benefitTableProgress', extracted_json->'benefitTableProgress') ELSE '{}'::jsonb END,processing_status='indexing',processing_stage='organising',processing_progress=61,
+         || CASE WHEN extracted_json ? 'benefitTableProgress' THEN jsonb_build_object('benefitTableProgress', extracted_json->'benefitTableProgress') ELSE '{}'::jsonb END
+         || CASE WHEN extracted_json ? 'startsLater' THEN jsonb_build_object('startsLater', extracted_json->'startsLater') ELSE '{}'::jsonb END,processing_status='indexing',processing_stage='organising',processing_progress=61,
        processing_message='Organising people, coverage and payment evidence…',updated_at=now()
        WHERE id=$14 AND account_id=$15`,
       [

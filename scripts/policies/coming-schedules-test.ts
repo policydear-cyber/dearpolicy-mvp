@@ -3,6 +3,9 @@
  *   DEARPOLICY_DISPOSABLE_DB=1 DATABASE_URL=postgres://... npm run -s policies:coming-schedules-test */
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { NextRequest } from "next/server";
 import { readingFinishedSummary } from "@/lib/documents/upload-problems";
 
@@ -21,7 +24,7 @@ async function main() {
   }
   for (const k of Object.keys(process.env)) if (/API_KEY|ANTHROPIC|OPENAI/i.test(k)) delete process.env[k];
   globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
-  const ids = Array.from({ length: 9 }, () => randomUUID());
+  const ids = Array.from({ length: 16 }, () => randomUUID());
   Object.assign(process.env, { DEV_AUTH_ENABLED: "1", DEARPOLICY_BENEFIT_TABLE: "1", DEARPOLICY_ALPHA_ACCOUNTS: ids.join(",") });
   const { query } = await import("@/lib/db/client");
   const { settleStoredSchedule } = await import("@/lib/rag/ingest");
@@ -107,9 +110,96 @@ async function main() {
   await test("a schedule read while it waited gets its sections linked once it comes in", async () => {
     const h = await household(ids[7]);
     await h.upload("TY-990700", 200000, day(-340), day(20)); const next = await h.upload("TY-990700", 250000, day(21), day(386));
-    await bringInComing(ids[7], settleStoredSchedule, day(21));
+    await query("UPDATE policies SET effective_date=$2::date,extracted_json=jsonb_set(extracted_json,'{startsLater,from}',to_jsonb($3::text)) WHERE id=$1", [next, today, today]);
+    assert.deepEqual(await bringInComing(ids[7], settleStoredSchedule), [next]);
     const jobs = (await query<{ n: number }>("SELECT count(*)::int AS n FROM background_jobs WHERE account_id=$1 AND idempotency_key LIKE $2", [ids[7], `${next}:table-reading:%:link-1`])).rows[0].n;
     assert.equal(jobs, 1);
+  });
+  await test("a swap that stops halfway is finished by the next daily run", async () => {
+    const h = await household(ids[8]);
+    const now = await h.upload("TY-110800", 200000, day(-340), day(20)), next = await h.upload("TY-110800", 250000, day(21), day(386));
+    await query("UPDATE policies SET effective_date=$2::date,extracted_json=jsonb_set(extracted_json,'{startsLater,from}',to_jsonb($3::text)) WHERE id=$1", [next, today, today]);
+    let calls = 0;
+    const failsOnce = async (a: string, p: string) => { if (calls++ === 0) throw new Error("database gone"); await settleStoredSchedule(a, p); };
+    await assert.rejects(() => bringInComing(ids[8], failsOnce), /database gone/);
+    assert.deepEqual(await bringInComing(ids[8], failsOnce), [next]);
+    assert.deepEqual(await h.current(), [next]);
+    assert.deepEqual(await h.lists(), { policies: [next], earlier: [now], coming: [] });
+    assert.deepEqual(await bringInComing(ids[8], failsOnce), []);
+  });
+  await test("a write that fails while a schedule is set aside never loses it: both stay on file, and the next settle sets it aside", async () => {
+    const h = await household(ids[9]);
+    const now = await h.upload("TY-120900", 200000, day(-340), day(20));
+    // The key can't be written: the whole write fails, so the schedule isn't set aside either.
+    await query(`CREATE OR REPLACE FUNCTION coming_test_refuse() RETURNS trigger AS $f$ BEGIN IF NEW.account_id='${ids[9]}' AND NEW.extracted_json ? 'startsLater' THEN RAISE EXCEPTION 'refused'; END IF; RETURN NEW; END $f$ LANGUAGE plpgsql`);
+    await query("CREATE OR REPLACE TRIGGER coming_test_refuse BEFORE UPDATE ON policies FOR EACH ROW EXECUTE FUNCTION coming_test_refuse()");
+    try { await h.upload("TY-120900", 250000, day(21), day(386)).catch(() => undefined); }
+    finally { await query("DROP TRIGGER coming_test_refuse ON policies"); await query("DROP FUNCTION coming_test_refuse()"); }
+    const both = await h.current(); assert.equal(both.length, 2);
+    const next = both.find((x) => x !== now)!;
+    await settleStoredSchedule(ids[9], next);
+    assert.deepEqual(await h.current(), [now]);
+    assert.deepEqual((await h.lists()).coming, [[next, day(21)]]);
+  });
+  await test("a schedule that ended two years ago is not the one in force: the coming one replaces it", async () => {
+    const h = await household(ids[10]);
+    const old = await h.upload("TY-131000", 200000, day(-1100), day(-735)), next = await h.upload("TY-131000", 250000, day(21), day(386));
+    assert.deepEqual(await h.lists(), { policies: [next], earlier: [old], coming: [] });
+  });
+  await test("the kept schedule carries no note that the waiting one contradicts it", async () => {
+    const h = await household(ids[11]);
+    const row = (pid: string, sum: number) => query("INSERT INTO policy_benefits(account_id,policy_id,benefit_name,formula_kind,formula_value,currency,source_page,quote) VALUES($1,$2,'Death benefit','fixed',$3,'SGD',1,'Death benefit')", [ids[11], pid, sum]);
+    const now = await h.upload("TY-141100", 200000, day(-340), day(20)); await row(now, 200000);
+    // Read with both on file as current, as intake does: the notes are written before the later one is set aside.
+    const next = await h.upload("TY-141101", 250000, day(21), day(386)); await row(next, 250000);
+    await query("UPDATE policies SET policy_number='TY-141100' WHERE id=$1", [next]);
+    const { markConflicts } = await import("@/lib/documents/evidence-store");
+    await markConflicts(ids[11], next);
+    const note = async () => (await query<{ c: string | null }>("SELECT conflict_note AS c FROM policy_benefits WHERE policy_id=$1", [now])).rows[0].c;
+    assert.match(String(await note()), /Conflicting statements/);
+    await settleStoredSchedule(ids[11], next);
+    assert.deepEqual(await h.current(), [now]);
+    assert.equal(await note(), null);
+  });
+  await test("through the real upload reading (scripted model stand-in): next year's read second waits; read again, it still waits", async () => {
+    Object.assign(process.env, { STORAGE_DRIVER: "local", LOCAL_STORAGE_DIR: mkdtempSync(join(tmpdir(), "coming-")), DEARPOLICY_DETERMINISTIC_MODEL: "synthetic-e2e", E2E_RUN_ID: "coming" });
+    const { processPolicy } = await import("@/lib/rag/ingest"), { savePolicyFile } = await import("@/lib/storage");
+    const { PDFDocument, StandardFonts } = await import("pdf-lib");
+    const h = await household(ids[12]);
+    const member = (await query<{ id: string }>("SELECT id FROM family_members WHERE account_id=$1", [ids[12]])).rows[0].id;
+    const read = async (sum: number, from: string, to: string) => {
+      const extraction = { documentType: "Policy schedule", documentRole: "personal_schedule", documentNotes: [], insurer: "Example Mutual", productName: "Tern Yearly Term", productsMentioned: [], policyNumber: "TY-151200", groupPolicyNumber: null, policyType: "Term Life",
+        policyholder: "Amara Lim", personalCoverageConfirmed: true, startDate: from, renewalOrExpiryDate: to, insuredPeople: [{ name: "Amara Lim", relationshipHint: null, coverages: [] }], referenceCoverages: [], premium: { amount: null, currency: null, frequency: null },
+        paymentRecords: [], keyExclusions: [], waitingPeriods: [], deductiblesAndCoinsurance: [], riders: [] };
+      const pdf = await PDFDocument.create(), font = await pdf.embedFont(StandardFonts.Helvetica), page = pdf.addPage([595, 842]);
+      const lines = ["Policy Schedule", "Example Mutual", "Tern Yearly Term", "Policy No: TY-151200", "Life insured: Amara Lim", `Policy start date: ${from}`, `Policy end date: ${to}`, `Death benefit: S$${sum.toLocaleString("en-US")}`,
+        "This schedule sets out the cover we provide to the life insured named above for the period shown."];
+      lines.forEach((l, i) => page.drawText(l, { x: 40, y: 800 - i * 18, size: 11, font }));
+      const marker = `DPTEST-EXTRACTION:${Buffer.from(JSON.stringify(extraction)).toString("base64")}:DPTEST-END`;
+      (marker.match(/.{1,120}/g) ?? []).forEach((l, i) => page.drawText(l, { x: 40, y: 600 - i * 8, size: 6, font }));
+      const bytes = await pdf.save(), policyId = randomUUID();
+      const storageKey = await savePolicyFile({ accountId: ids[12], familyMemberId: member, policyId, filename: "schedule.pdf", bytes });
+      await query(`INSERT INTO policies(id,account_id,family_member_id,original_filename,storage_key,processing_status,quarantine_status) VALUES($1,$2,$3,'schedule.pdf',$4,'queued','scan_clean')`, [policyId, ids[12], member, storageKey]);
+      const run = () => processPolicy({ accountId: ids[12], familyMemberId: member, policyId, storageKey, linkUploadMember: true });
+      await run();
+      return { policyId, run };
+    };
+    const now = await read(80000, day(-340), day(20)), next = await read(85000, day(21), day(386));
+    const stored = (await query<{ s: string; n: string }>("SELECT effective_date::text AS s,policy_number AS n FROM policies WHERE id=$1", [next.policyId])).rows[0];
+    assert.deepEqual([stored.s, stored.n], [day(21), "TY-151200"], "the stand-in's reading was kept");
+    assert.deepEqual(await h.current(), [now.policyId]);
+    assert.deepEqual(await h.lists(), { policies: [now.policyId], earlier: [], coming: [[next.policyId, day(21)]] });
+    await next.run();
+    assert.deepEqual(await h.lists(), { policies: [now.policyId], earlier: [], coming: [[next.policyId, day(21)]] });
+  });
+  for (const [i, scope] of [[13, ""], [14, "?scope=policy"]] as const) await test(`deleting this year's schedule brings the waiting one in (${scope || "one document, as the Documents page does"})`, async () => {
+    const h = await household(ids[i]);
+    const now = await h.upload(`TY-16130${i}`, 200000, day(-340), day(20)), next = await h.upload(`TY-16130${i}`, 250000, day(21), day(386));
+    assert.deepEqual((await h.lists()).coming, [[next, day(21)]]);
+    const { DELETE } = await import("@/app/api/policies/[id]/route");
+    const res = await DELETE(new NextRequest(`http://localhost/api/policies/${now}${scope}`, { method: "DELETE" }), { params: Promise.resolve({ id: now }) });
+    assert.equal(res.status, 200, await res.clone().text());
+    assert.deepEqual(await h.lists(), { policies: [next], earlier: [], coming: [] });
   });
   console.log(`coming schedules: ${passed} passed, ${failures.length} failed`);
   for (const f of failures) console.error(" - " + f);
