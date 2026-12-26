@@ -17,7 +17,9 @@ const OPENING = String.raw`(?:we\s+(?:are\s+(?:pleased|happy)\s+to|can|write\s+t
 /** "Your baby Nils Corrin is covered from ...": the letter need not name the policy. */
 const WHO = String.raw`(?:your\s+(?:new\s+)?(?:baby|newborn|child|son|daughter|husband|wife|spouse|partner),?\s+)?${NAME}`;
 const SHAPES = [
-  new RegExp(String.raw`^${OPENING}${WHO}\s+(?:(?:is|has\s+(?:now\s+)?been|will\s+be)\s+(?:(?:now|also)\s+)*(?:covered|insured|added|included|enrolled)|was\s+(?:(?:now|also)\s+)*(?:added|included|enrolled))(?:\s+${ON})?${FROM}\.?$`, "iu"),
+  new RegExp(String.raw`^${OPENING}${WHO}\s+(?:(?:is|has\s+(?:now\s+)?been|will\s+be)\s+(?:(?:now|also)\s+)*(?:covered|insured|added|included|enrolled)|was\s+(?:(?:now|also)\s+)*(?:added|included|enrolled))\s+${ON}${FROM}\.?$`, "iu"),
+  // "Added" or "enrolled" with no policy named may be a school's letter.
+  new RegExp(String.raw`^${OPENING}${WHO}\s+(?:is|will\s+be)\s+(?:(?:now|also)\s+)*(?:covered|insured)${FROM}\.?$`, "iu"),
   new RegExp(String.raw`^we\s+have\s+(?:now\s+)?(?:added|included|enrolled)\s+${WHO}\s+${ON}${FROM}\.?$`, "iu"),
 ];
 const NOT_SAID = /\b(?:if|unless|once|provided|not|only|except|example|subject\s+to)\b/i;

@@ -58,7 +58,7 @@ const isHeading = (l: string) => !!l && l.length <= 70 && !/\d/.test(l) && !/[.;
 const ONE_PERSON = /^(?:(?:insured|covered)(?:\s+(?:persons?|members?|adult|child))?|(?:life|lives)\s+(?:assured|insured)|members?|dependants?|spouse|child|name)(?:\s+(?:\d{1,2}|name))?\s*[:\-–]|^[A-Z][\p{L}'’-]+(?:\s+[A-Z][\p{L}'’-]+){1,4}\s*[:\-–]\s*(?:plan|class|option|tier)\b/iu;
 /** "Insured person: Selby Corrin" right above, on a paper that names nobody else as covered: the policy's own particulars, so the
  * wait is everybody's (TE2 on #1600). */
-const THE_INSURED = /^(?:(?:insured|covered)(?:\s+(?:person|member))?|life\s+(?:assured|insured)|(?:member|name)(?:\s+name)?)\s*:\s*(\p{L}[\p{L}\s'’.-]*)$/iu, FAMILY_TOO = /\b(?:spouse|partner|dependants?|dependents?|child(?:ren)?|family|(?:insured|covered)\s+persons|members|lives)\b/i;
+const THE_INSURED = /^(?:(?:insured|covered)(?:\s+(?:person|member))?|life\s+(?:assured|insured)|(?:member|name)(?:\s+name)?)\s*:\s*(\p{L}[\p{L}\s'’.-]*)$/iu, FAMILY_TOO = /\b(?:spouse|partner|husband|wife|sons?|daughters?|bab(?:y|ies)|newborn|dependants?|dependents?|child(?:ren)?|family|(?:insured|covered)\s+persons|members|lives|(?:main|primary|principal|first|second|third|joint|additional|other|another|also|each)\s+(?:insured|covered|life|person|member))\b/i;
 function forOnePerson(lines: readonly string[], above: string): boolean {
   if (!ONE_PERSON.test(above)) return false;
   const name = THE_INSURED.exec(above)?.[1].toLowerCase();
