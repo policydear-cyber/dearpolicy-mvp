@@ -27,6 +27,7 @@
  *     accepting them would promise a format production cannot parse;
  *   - GIF and everything unrecognised.
  */
+import { withRaised } from "@/lib/documents/raised-marks";
 import { OTHER_KIND_MESSAGES } from "@/lib/documents/other-kind";
 import { PDFDocument } from "pdf-lib";
 import type { PdfPage } from "./pdf";
@@ -548,6 +549,114 @@ export function docxUnstatedStyles(xml: string): DocxStyles {
   return { byId, defaultParagraph };
 }
 
+/** Something printed in a table cell: a paragraph (its typed line breaks kept as "\n"), or a row of a table inside the
+ * cell. */
+type CellPiece = { text: string; row: boolean };
+type WordTable = {
+  /** The row being read: each slot's cell, and for each slot the slot where its cell starts. */
+  cells: CellPiece[][]; spans: number[];
+  /** The cell being read, and how many columns it covers. */
+  pieces: CellPiece[]; span: number;
+  /** The table's latest row that names two plans or more. */
+  planHeadings: string[];
+  /** The rows so far, for a table inside another one's cell. */
+  rows: string[];
+  /** The table's latest row that heads its columns: every slot a short name, no figure. */
+  columnNames: string[];
+};
+
+/** The lines a table row prints. */
+function rowLines(table: WordTable): string[] {
+  const { cells, spans } = table;
+  // A cell that holds a table is a frame for it: its words and its rows are lines of their own, cell after cell.
+  // Run together in one cell, three benefits and their three amounts became one line.
+  // Two such tables side by side are two people's, or two plans': each is read under the name printed over its column.
+  // Without it "Accidental death S$20,000" under "Bob" followed Alice's rows as if it were hers.
+  if (cells.some((cell) => cell.some((piece) => piece.row))) {
+    const sideBySide = cells.filter((cell) => cell.some((piece) => piece.row)).length > 1;
+    return cells.flatMap((cell, at) => [...(sideBySide && cell.some((piece) => piece.row) && table.columnNames[at] ? [table.columnNames[at]] : []), ...cell.flatMap((piece) => (piece.row ? [piece.text] : brokenLines(piece.text)))]);
+  }
+  // A row of one cell is a box around paragraphs, and its paragraphs are lines as they are outside a table.
+  if (cells.length && new Set(spans).size === 1 && spans[0] === 0) return cells[0].flatMap((piece) => brokenLines(piece.text));
+  const typed = cells.map((cell) => cell.flatMap((piece) => piece.text.split("\n")).map((line) => line.trim()));
+  const row = typed.map((cell) => cell.filter(Boolean).join(" "));
+  if (row.filter(Boolean).length > 1 && row.every((name) => name.length <= 60 && !/\d{3}|\p{Sc}/u.test(name))) table.columnNames = A_LABEL.test(row[0]) ? [] : row;
+  if (row.slice(1).filter((name) => PLAN_COLUMN.test(name)).length >= 2) table.planHeadings = row;
+  else if (row.slice(1).some((name) => FACT_COLUMN.test(name)) || /^names?$/i.test(row[0] ?? "")) table.planHeadings = [];
+  else return (listTyped(typed) ?? [row]).map((each) => printedRow(sharedByPlans(each, spans, table.planHeadings)));
+  return [printedRow(row)];
+}
+/** "Policyholder | Alice Tan" is a label and its value, not the names of two columns. */
+const A_LABEL = /:$|\b(?:insured|assured|\w*holder|owner|name|address|number|no|date|person|member|insurer|agent|adviser|occupation)\b/i;
+const printedRow = (cells: string[]) => cells.join("\t").replace(/\t+$/, "");
+
+/** A list typed inside one table row: every name in one cell, one under the other, and every amount in the next
+ * one. Each name goes with the amount beside it; run together, the first benefit took all of the amounts. It is such a
+ * list only when every cell that prints anything prints the same number of lines, each name starts as a name does and says what it is, and
+ * either another cell prints nothing but a figure or a date on every line or each name ends in a colon. A name or a
+ * value that only runs over two lines never does, nor does a list whose empty lines say that a name has no value (a
+ * heading typed among the names), or whose second line only says how the first one is counted ("Per Trip"). */
+function listTyped(typed: string[][]): string[][] | null {
+  const cells = typed.map((cell) => cell.filter(Boolean));
+  const printed = cells.filter((cell) => cell.length), names = cells.find((cell) => cell.some((line) => /\p{L}/u.test(line))) ?? [];
+  if (names.length < 2 || printed.length < 2 || printed.some((cell) => cell.length !== names.length)) return null;
+  if (names.some((name, i) => !STARTS_AS_A_NAME.test(name) || ONLY_A_NAMES_END.test(name) || (i > 0 && RUNS_ON.test(names[i - 1])))) return null;
+  if (!names.every((name) => /\p{L}.*:$/u.test(name)) && !printed.some((cell) => cell !== names && cell.every((line) => WHOLE_FIGURE.test(line)))) return null;
+  const others = cells.filter((cell) => cell !== names && cell.length), colons = names.every((name) => name.endsWith(":"));
+  if (others.some((cell) => cell.some((line) => RUNS_ON.test(line) || /\btimes$/i.test(line)))) return null;
+  if (names.some((name, i) => i > 0 && COUNTS_THE_FIRST.test(name)) && !COUNTS_THE_FIRST.test(names[0])) return null;
+  // Two dates and no amount are the start and the end of one period.
+  if (!colons && names.length === 2 && !others.some((cell) => cell.every((line) => WHOLE_FIGURE.test(line) && !A_DATE.test(line) && !/^\d{1,2}$/.test(line)))) return null;
+  // An empty line before the first value, or after a value whose name is too short to run over two lines, is the place
+  // of a name that has no value.
+  const typedNames = typed[cells.indexOf(names)];
+  if (typed.some((cell, at) => cells[at].length && cells[at] !== names && emptyBeside(typedNames, cell))) return null;
+  return names.map((_, i) => cells.map((cell) => cell[i] ?? ""));
+}
+function emptyBeside(names: string[], values: string[]) {
+  const gaps = (cell: string[]) => { const at: number[] = [0]; for (const line of cell) if (line) at.push(0); else at[at.length - 1]++; return at.slice(0, -1); };
+  const words = names.filter(Boolean), beside = gaps(names);
+  return gaps(values).some((empty, i) => empty > beside[i] && (i === 0 || words[i - 1].length < 20));
+}
+const COUNTS_THE_FIRST = /^(?:per|each|every|max(?:imum)?|min(?:imum)?|up|both|including|excluding|inclusive|exclusive|subject|lump)\b/i;
+const A_DATE = /^\d{1,2}[ ./-](?:\d{1,2}|\p{L}{3,9})[ ./-]\d{2,4}$/u;
+const STARTS_AS_A_NAME = /^(?:[(\[]?(?:\d{1,2}|[a-z]|[ivx]{1,4})[.)\]]\s*)?\p{Lu}/u;
+/** A line that is not finished: the next one goes on with it. */
+const RUNS_ON = /(?:[,&/(–—-]|(?<!\p{L})(?:a|an|the|and|or|of|for|to|by|per|in|on|at|from|with|due|up|your|our|is|are|any|each|no|not|under|than|except|including|excluding|(?:not|never)\s+(?:cover|pay|include)))$/iu;
+/** "Benefit" under "Hospital cash" is the rest of that name. */
+const ONLY_A_NAMES_END = /^(?:benefits?|cover(?:age)?|insurance|plan|policy|limits?|allowance|expenses|fees|charges|amount|rider)\s*:?$/i;
+const WHOLE_FIGURE = /^(?:(?:\p{L}{1,3}\.?\s?)?\p{Sc}\s?|\p{Lu}{2,3}\.?\s?)?\d{1,3}(?:[,. ]?\d{3})*(?:\.\d{1,2})?(?:\s?%|\s?\p{Lu}{3}|\s?\p{Sc})?$|^(?:nil|n\/a|-|–|—)$|^\d{1,2}[ ./-](?:\d{1,2}|\p{L}{3,9})[ ./-]\d{2,4}$/iu;
+
+/** The lines of a paragraph with typed line breaks. A break before a new name, title or numbered item starts a line, as
+ * it is printed: joined, "Accidental death: S$100,000" and the benefit under it were one line. A break inside a
+ * sentence, or between a label and its value, is only a wrapped line. */
+function brokenLines(text: string): string[] {
+  const lines: string[] = [];
+  const parts = text.split("\n");
+  for (const [i, part] of parts.entries()) {
+    const last = lines[lines.length - 1];
+    if (last === undefined || !last.trim()) lines.push(part);
+    else if (!part.trim()) continue;
+    // "Sum assured" and the one amount typed under it are a label and its value.
+    else if (AN_AMOUNT.test(part.trim()) && !/\d/.test(last) && !AN_AMOUNT.test((parts[i + 1] ?? "").trim())) lines[lines.length - 1] = `${last} ${part}`;
+    else if (STARTS_AS_A_NAME.test(part.trim()) && !/:\s*$/.test(last) && !RUNS_ON.test(last.trim())) lines.push(part);
+    else lines[lines.length - 1] = `${last} ${part}`;
+  }
+  return lines;
+}
+
+const AN_AMOUNT = /^(?:\p{L}{0,3}\.?\s?\p{Sc}|\p{Lu}{2,3}\s?)\s?\d/u;
+
+/** A tick, cross or box that Word saves as a character of a symbol font. Any other symbol is left out, as before. */
+function symbolMark(attrs: string): string {
+  const font = (/w:font="([^"]+)"/.exec(attrs)?.[1] ?? "").toLowerCase(), code = (parseInt(/w:char="([0-9a-f]+)"/i.exec(attrs)?.[1] ?? "0", 16) & 0xff).toString(16);
+  return SYMBOL_MARKS[font]?.[code] ?? "";
+}
+const SYMBOL_MARKS: Record<string, Record<string, string>> = {
+  wingdings: { fc: "✓", fb: "✗", fe: "☑", fd: "☒", a8: "☐", "6f": "☐" },
+  "wingdings 2": { "50": "✓", "4f": "✗", "52": "☑", "51": "☒", a3: "☐" },
+};
+
 /** The pages of lines, and where each section of the document ends (with that section's own settings). */
 function docxBodyLines(xml: string, styles?: DocxStyles): DocxBody {
   const bodyStart = xml.indexOf("<w:body");
@@ -559,24 +668,19 @@ function docxBodyLines(xml: string, styles?: DocxStyles): DocxBody {
   let breakPending = false;
   // A paragraph's own line starts at its first word: a tab or space typed before it is an indent, not an empty table
   // cell (only a table row keeps a leading empty slot; TE on #1360: a tab-indented row lost its plan columns).
-  const emitParagraph = (line: string) => emit(line.replace(/^\s+/, ""));
+  const emitParagraph = (text: string) => { for (const line of brokenLines(text)) emit(line.replace(/^\s+/, "")); };
   const emit = (line: string) => {
     if (!line.trim()) return;
     if (breakPending && pages[pages.length - 1].length) pages.push([]);
     breakPending = false;
     pages[pages.length - 1].push(line);
   };
-  let tableDepth = 0;
+  // The tables being read, the innermost last: a table can stand inside another one's cell (a Word template often puts
+  // the whole page in one outer table).
+  const tables: WordTable[] = [];
   let paragraph = "";
-  let cell = "";
-  let cells: string[] = [];
-  // For each slot of the row, the slot where its cell starts; and the table's latest row that names two plans or more.
-  let spans: number[] = [];
-  let planHeadings: string[] = [];
   let inText = false;
-  // How many columns the cell being read covers (a cell merged across columns), and how many shapes' fallback copies
-  // the reader is inside.
-  let span = 1;
+  // How many shapes' fallback copies the reader is inside.
   let fallbackDepth = 0;
   // Words the page does not state: text moved away from here by a tracked change (its new place is read), text set as
   // hidden, and text struck through. Read as printed, "Sum assured: S$50,000 S$80,000" gave a cancelled amount beside
@@ -591,7 +695,7 @@ function docxBodyLines(xml: string, styles?: DocxStyles): DocxBody {
   // on #1407: a struck paragraph inside a box hid the words printed after the box). A paragraph's own settings block
   // (<w:pPr>) holds the paragraph mark's run settings, which are never a run's.
   let movedAway = 0, formerSettings = 0, paragraphSettings = 0;
-  const runs: { says: Unstated; style: string | null }[] = [], paragraphStyles: (string | null)[] = [];
+  const runs: { says: Unstated; style: string | null; raised?: boolean }[] = [], paragraphStyles: (string | null)[] = [];
   const unstated = () => UNSTATED_SETTINGS.some((name) => {
     const run = runs[runs.length - 1];
     if (run?.says[name] !== undefined) return run.says[name];
@@ -601,16 +705,19 @@ function docxBodyLines(xml: string, styles?: DocxStyles): DocxBody {
     return fromParagraph !== fromRun;
   });
   let runUnstated = false;
-  const token = /<(\/?)(w:tbl|w:tr|w:tc|w:p|w:r|w:t|w:tab|w:br|w:cr|w:lastRenderedPageBreak|w:gridSpan|w:gridBefore|w:txbxContent|w:sectPr|mc:Fallback|w:moveFrom|w:rPrChange|w:pPrChange|w:pPr|w:pStyle|w:rStyle|w:vanish|w:strike|w:dstrike)(?=[\s/>])([^>]*?)(\/?)>|<[^>]*>|([^<]+)/g;
+  /** Marks saved beside a run's text, not inside it: read only where the run's own words would be. */
+  const runUnstatedNow = () => movedAway > 0 || !runs.length || unstated();
+  const token = /<(\/?)(w:tbl|w:tr|w:tc|w:p|w:r|w:t|w:tab|w:br|w:cr|w:lastRenderedPageBreak|w:noBreakHyphen|w:sym|w:gridSpan|w:gridBefore|w:txbxContent|w:sectPr|mc:Fallback|w:moveFrom|w:rPrChange|w:pPrChange|w:pPr|w:pStyle|w:rStyle|w:vanish|w:strike|w:dstrike|w:vertAlign)(?=[\s/>])([^>]*?)(\/?)>|<[^>]*>|([^<]+)/g;
   for (let m = token.exec(body); m; m = token.exec(body)) {
     const [, closing, tag, attrs, selfClosing, text] = m;
-    if (text !== undefined) { if (inText && !fallbackDepth && !runUnstated && !movedAway) paragraph += decodeXmlText(text); continue; }
+    if (text !== undefined) { if (inText && !fallbackDepth && !runUnstated && !movedAway) paragraph = runs[runs.length - 1]?.raised ? withRaised(paragraph, decodeXmlText(text)) : paragraph + decodeXmlText(text); continue; }
     if (!tag) continue;
     const open = !closing;
     // A text box is saved twice, once for newer and once for older versions of Word (the "fallback"): the same words,
     // so only the first copy is read.
     if (tag === "mc:Fallback") { if (!selfClosing) fallbackDepth = Math.max(0, fallbackDepth + (open ? 1 : -1)); continue; }
     if (fallbackDepth) continue;
+    const table = tables[tables.length - 1];
     switch (tag) {
       // The end of a section: its settings sit in the section's last paragraph (or, for the last section, after the
       // last paragraph), so the section ends once that paragraph's line is out.
@@ -621,29 +728,35 @@ function docxBodyLines(xml: string, styles?: DocxStyles): DocxBody {
       // kept (it was wiped when the box's first paragraph began), then the box's lines follow.
       case "w:txbxContent":
         if (open && !selfClosing && paragraph.trim()) {
-          if (tableDepth) cell += (cell ? " " : "") + paragraph.trim();
+          if (table) table.pieces.push({ text: paragraph, row: false });
           else emitParagraph(paragraph);
           paragraph = "";
         }
         break;
-      case "w:gridSpan": { const n = /w:val="(\d+)"/.exec(attrs); if (open && tableDepth === 1 && n) span = Math.min(Math.max(Number(n[1]), 1), 60); break; }
+      case "w:gridSpan": { const n = /w:val="(\d+)"/.exec(attrs); if (open && table && n) table.span = Math.min(Math.max(Number(n[1]), 1), 60); break; }
       case "w:r": if (!selfClosing) { if (open) runs.push({ says: {}, style: null }); else runs.pop(); runUnstated = false; } break;
       case "w:pPr": if (!selfClosing) paragraphSettings = Math.max(0, paragraphSettings + (open ? 1 : -1)); break;
       case "w:moveFrom": if (!selfClosing) movedAway = Math.max(0, movedAway + (open ? 1 : -1)); break;
       case "w:rPrChange": case "w:pPrChange": if (!selfClosing) formerSettings = Math.max(0, formerSettings + (open ? 1 : -1)); break;
       case "w:vanish": case "w:strike": case "w:dstrike": if (open && runs.length && !paragraphSettings && !formerSettings) runs[runs.length - 1].says[tag.slice(2) as keyof Unstated] = settingOn(attrs); break;
+      // A raised note number is written apart from the amount it stands beside (raised-marks.ts).
+      case "w:vertAlign": if (open && runs.length && !paragraphSettings && !formerSettings) runs[runs.length - 1].raised = /w:val="superscript"/.test(attrs); break;
       case "w:rStyle": { const id = /w:val="([^"]+)"/.exec(attrs)?.[1]; if (open && runs.length && !paragraphSettings && !formerSettings && id) runs[runs.length - 1].style = id; break; }
       case "w:pStyle": { const id = /w:val="([^"]+)"/.exec(attrs)?.[1]; if (open && paragraphStyles.length && !formerSettings && id) paragraphStyles[paragraphStyles.length - 1] = id; break; }
       case "w:t": inText = open && !selfClosing; if (inText) runUnstated = unstated(); break;
       // A run's <w:tab/> is a printed tab; a <w:tab w:val=… w:pos=…/> inside
       // paragraph properties is only a tab-stop definition.
-      case "w:tab": if (open && !/w:val=/.test(attrs)) paragraph += tableDepth ? " " : "\t"; break;
+      case "w:tab": if (open && !/w:val=/.test(attrs)) paragraph += table ? " " : "\t"; break;
+      // A hyphen that Word keeps on one line is saved as a mark of its own: dropped, "14-30 days" read as "1430 days"
+      // and a policy number lost its hyphen.
+      case "w:noBreakHyphen": if (open && !runUnstatedNow()) paragraph += "-"; break;
+      case "w:sym": if (open && !runUnstatedNow()) paragraph += symbolMark(attrs); break;
       case "w:cr": if (open) paragraph += " "; break;
       case "w:br":
       case "w:lastRenderedPageBreak": {
         const isPage = tag === "w:lastRenderedPageBreak" || /w:type="page"/.test(attrs);
-        if (!isPage) { if (open) paragraph += " "; break; }
-        if (!tableDepth) { emitParagraph(paragraph); paragraph = ""; }
+        if (!isPage) { if (open) paragraph += "\n"; break; }
+        if (!table) { emitParagraph(paragraph); paragraph = ""; }
         breakPending = true;
         break;
       }
@@ -651,32 +764,41 @@ function docxBodyLines(xml: string, styles?: DocxStyles): DocxBody {
         if (open && !selfClosing) { paragraph = ""; paragraphStyles.push(null); }
         else if (!open) {
           paragraphStyles.pop();
-          if (tableDepth) cell += (cell && paragraph.trim() ? " " : "") + paragraph.trim();
+          if (table) table.pieces.push({ text: paragraph, row: false });
           else { emitParagraph(paragraph); endSection(); }
           paragraph = "";
         }
         break;
-      // Only the outermost table's rows and cells are structure; a table
-      // nested inside a cell flows into that cell's text.
       // A cell printed empty keeps its place as an empty slot, as the PDF reader stores it (lib/documents/layout.ts):
       // dropped, every value after it moved one column left, under another plan's or another person's heading. A cell
       // merged across columns takes as many slots as it covers; one merged down from the row above is an empty slot.
       case "w:tc":
-        if (tableDepth !== 1) break;
-        if (open) { cell = ""; span = 1; }
-        else if (!selfClosing) { const from = cells.length; for (let i = 0; i < span; i++) { cells.push(i ? "" : cell.trim()); spans.push(from); } }
+        if (!table) break;
+        if (open) { table.pieces = []; table.span = 1; }
+        else if (!selfClosing) {
+          const from = table.cells.length;
+          for (let i = 0; i < table.span; i++) { table.cells.push(i ? [] : table.pieces); table.spans.push(from); }
+          table.pieces = [];
+        }
         break;
       // Columns a row leaves out at its start, so its first cell stands under a later heading.
-      case "w:gridBefore": { const n = /w:val="(\d+)"/.exec(attrs); if (open && tableDepth === 1 && n && !cells.length) for (let i = 0; i < Math.min(Number(n[1]), 60); i++) { cells.push(""); spans.push(i); } break; }
+      case "w:gridBefore": { const n = /w:val="(\d+)"/.exec(attrs); if (open && table && n && !table.cells.length) for (let i = 0; i < Math.min(Number(n[1]), 60); i++) { table.cells.push([]); table.spans.push(i); } break; }
       case "w:tr":
-        if (tableDepth !== 1) break;
-        if (open) { cells = []; spans = []; break; }
-        if (cells.slice(1).filter((name) => PLAN_COLUMN.test(name)).length >= 2) planHeadings = cells;
-        else if (cells.slice(1).some((name) => FACT_COLUMN.test(name)) || /^names?$/i.test(cells[0] ?? "")) planHeadings = [];
-        else cells = sharedByPlans(cells, spans, planHeadings);
-        emit(cells.join("\t").replace(/\t+$/, ""));
+        if (!table) break;
+        if (open) { table.cells = []; table.spans = []; break; }
+        // The outermost table's rows are put out as they end, so a page break between two rows falls between them.
+        if (tables.length === 1) for (const line of rowLines(table)) emit(line);
+        else table.rows.push(...rowLines(table));
         break;
-      case "w:tbl": tableDepth += open ? 1 : -1; if (tableDepth < 0) tableDepth = 0; if (open && tableDepth === 1) planHeadings = []; break;
+      case "w:tbl": {
+        if (selfClosing) break;
+        if (open) { tables.push({ cells: [], spans: [], pieces: [], span: 1, planHeadings: [], rows: [], columnNames: [] }); break; }
+        const ended = tables.pop(), outer = tables[tables.length - 1];
+        // A table inside a cell keeps its own rows. One of a single row, or of a single cell in each row, is only a box
+        // around the words of that cell.
+        if (ended && outer) { const real = ended.rows.filter((row) => row.trim().includes("\t")).length > 1; outer.pieces.push(...ended.rows.map((text) => ({ text: real ? text : text.replace(/\t+/g, " "), row: real }))); }
+        break;
+      }
     }
   }
   endSection();

@@ -206,6 +206,8 @@ jobs:
         run: npm run benefit-table:premium-row-test
       - name: Coverage shows what a benefit's own line prints beside its amount
         run: npm run benefit-table:line-qualifier-test
+      - name: Words beside an amount are its own line's
+        run: npm run benefit-table:own-words-test
       - name: What the household pays is never listed as a benefit paid
         run: npm run benefit-table:you-pay-test
       - name: Home and Life stages open on the owner, or on the first person with a document when the owner has none
@@ -363,6 +365,8 @@ jobs:
         run: npm run coverage:unlisted-kind-card-test
       - name: A reinstated policy's Home tile repeats the window its letter prints as not covered
         run: npm run coverage:reinstatement-gap-test
+      - name: Home keeps the words its own line prints beside an amount
+        run: npm run coverage:home-line-words-test
       - name: Home view (nothing on file, waiting documents, never not covered)
         run: npm run policies:home-view-test
       - name: Life stages
@@ -776,6 +780,10 @@ jobs:
         run: npm run documents:premium-as-cost-test
       - name: American dates and two dates sharing one year are read as the paper prints them
         run: npm run documents:plain-dates-test
+      - name: A raised note number is never part of an amount, and unusual PDF print keeps its lines
+        run: npm run documents:raised-marks-test
+      - name: Word tables inside tables, lists in one row, line breaks and marks
+        run: npm run documents:word-layout-test
       - name: A policy may name its person as main driver, traveller or certificate holder
         run: npm run documents:more-person-labels-test
       - name: A benefit written in a sentence beside a table that was read is kept
@@ -784,6 +792,12 @@ jobs:
         run: npm run documents:no-policy-number-test
       - name: A bill belongs to the person on its Patient line
         run: npm run documents:patient-line-test
+      - name: Member cards, app summaries and helper policies keep their kind
+        run: npm run documents:card-kinds-test
+      - name: Receipts, deduction advices and renewal letters headed by a sentence
+        run: npm run documents:said-titles-test
+      - name: One person's amount is never confirmed for another
+        run: npm run documents:whose-amount-test
       - name: Whole pages are read for benefits and conditions
         run: npm run policies:catalog-whole-read-test
       - name: Coverage page notice for parts not in the summary (says what may be missing from answers and what to do, for one part and many)

@@ -106,6 +106,7 @@ async function main() {
     const run = (list: object[], several = true) => nameShortStays(list as { id: string; kind: string; text: string }[], several).map((x) => x.text);
     assert.deepEqual(run([s("a", PERSON), s("b", "Otto Castell")]), [`For ${PERSON} and Otto Castell: ${text}`]); assert.deepEqual(run([s("a", PERSON)]), [`For ${PERSON}: ${text}`]);
     assert.deepEqual(run([s("a", PERSON)], false), [text]); assert.deepEqual(run([s("a", null), s("b", PERSON, { text: "Hospital cash." })]), [text, "Hospital cash."]);
+    assert.deepEqual(run([s("a", PERSON, { conditions: ["Ward B1"] }), s("b", "Otto Castell")]), [`For ${PERSON}: ${text}`, `For Otto Castell: ${text}`], "own conditions keep them apart");
     assert.deepEqual(run([s("a", PERSON), s("b", "Otto Castell", { text: text.replace("day 11", "day 8") })]).length, 2); });
   await test("a row printed twice for the trip that is over keeps its note", () => assert.deepEqual(say(amountCards(st, cardsOf, [row({ alsoPrintedIn: [{ documentId: TRIP }] })]), ["a"]), ["a", "trip-over-1"]));
   await test("two trips over on different days get no note, on the same day one", () => {
@@ -127,6 +128,13 @@ async function main() {
   const fact = (id: string, text: string, cite: string[], personName: string | null = PERSON) => ({ id, kind: "fact", text, personName, source: { citationIds: cite } });
   const cites = [{ chunkId: "c1", policyId: TRIP }, { chunkId: "c2", policyId: HOSPITAL }], two = [...family, { id: "p2", display_name: "Otto Castell" }];
   const quoted = (st: ReturnType<typeof fact>[], people = two, said = "") => noteQuotedTripsOver(st as never[], quotedCards(st, cites, people), new Map([["p1", over()]]), said, () => "Trip plan", (id, text) => ({ id, kind: "uncertainty", text }) as never).map((s: { id: string }) => s.id);
+  await test("two trips that ended on the same day each get their note", () => {
+    const both = new Map([["p1", new Map([[TRIP, over().get(TRIP)!], [HOSPITAL, over().get(TRIP)!]])]]), st = [{ id: "a", kind: "fact", text: "One trip.", personName: PERSON }, { id: "b", kind: "fact", text: "Another trip.", personName: PERSON }];
+    const cards = [{ statementId: "a", personId: "p1", documentId: TRIP }, { statementId: "b", personId: "p1", documentId: HOSPITAL }], label = (c: TripCard) => (c.documentId === TRIP ? "Trip plan" : "Other plan"), make = (id: string, text: string) => ({ id, kind: "uncertainty", text, personName: PERSON });
+    assert.deepEqual(noteQuotedTripsOver(st, cards, both, "", label, make).map((s) => s.id), ["a", "trip-over-quoted-1", "b", "trip-over-quoted-2"]);
+    const amount = make("trip-over-1", `Trip plan ${NOTE}`);
+    assert.deepEqual(noteQuotedTripsOver([st[0], amount, st[1]], cards, both, "", label, make).map((s) => s.id), ["a", "trip-over-1", "b", "trip-over-quoted-1"], "an amount's note speaks for its own trip only");
+  });
   await test("a point that also quotes a cover in force, another person's, or nobody's says nothing", () => {
     assert.deepEqual(quoted([fact("a", "x", ["c1", "c2"])]), ["a"]); assert.deepEqual(quoted([fact("a", "x", ["c1"], "Otto Castell")]), ["a"]); assert.deepEqual(quoted([fact("a", "x", ["c1"], null)]), ["a"]);
     assert.deepEqual(quoted([fact("a", "x", ["c1"], null)], family), ["a", "trip-over-quoted-1"]); });

@@ -8,7 +8,9 @@
  * PDF.js already gives every item an x/y position. Keeping it costs nothing and
  * turns the same page into lines and cells, which is what a benefit schedule
  * actually is. Nothing here uses a model: it is geometry. */
-export type TextItem = { text:string; x:number; y:number; w:number };
+export type TextItem = { text:string; x:number; y:number; w:number;
+  /** The height of its letters, where the file gives it. */
+  h?:number };
 export type PageLine = { cells:string[]; text:string; y:number;
   /** Where each cell starts and ends on the page (geometry-built lines only). */
   xs?:number[]; xe?:number[];
@@ -190,7 +192,8 @@ function mergeTableBands(bands:{left:number;right:number}[],items:TextItem[]){
   // taking in anything between them.
   for(let i=1;i<out.length;){
     const right=baselines(out[i]);
-    const rightLines=[...right.entries()].map(([y,row])=>({y,text:lineFrom(row).cells.join(" ")}));
+    // A note number beside a figure ("150 (1)") leaves it a figure (raised-marks.ts).
+    const rightLines=[...right.entries()].map(([y,row])=>({y,text:withoutNote(lineFrom(row).cells.join(" "))}));
     const valueLines=rightLines.filter(line=>isValueCell(line.text));
     // A short table ("Death benefit  US$350,000" / "Terminal illness benefit
     // Advance of the death benefit") has too few amounts to go by: it is
@@ -248,7 +251,7 @@ function mergeTableBands(bands:{left:number;right:number}[],items:TextItem[]){
   return out;
 }
 export function renderPageLayout(items:TextItem[],pageWidth:number):PageLayout{
-  const usable=items.filter(item=>item.text.trim().length>0);
+  const usable=withoutRaisedMarks(withoutSpacedLetters(items.filter(item=>item.text.trim().length>0)));
   if(!usable.length)return {text:"",lines:[]};
   const lines:PageLine[]=[];
   // Read each column top to bottom before moving right, the way a person does.
@@ -265,7 +268,7 @@ export function renderPageLayout(items:TextItem[],pageWidth:number):PageLayout{
       byBaseline.get(key)!.push(item);
     }
     const bandLines:PageLine[]=[];
-    for(const [,row] of [...byBaseline.entries()].sort((a,b)=>b[0]-a[0])){
+    for(const row of levelRows([...byBaseline.entries()].sort((a,b)=>b[0]-a[0]).map(([,row])=>row))){
       const line=lineFrom(row);
       if(line.cells.length)bandLines.push(line);
     }
@@ -280,6 +283,7 @@ import { MORE_CURRENCY_CODES, MORE_CURRENCY_SIGNS } from "@/lib/format/currency"
 import { WORDED_SHARE_CELL } from "@/lib/policies/word-fractions";
 import { SAID_APPLIES, SAID_COST_HEAD, SAID_NOT_MONEY_COLUMN, SAID_PLAN_COLUMN, saidHead, saidLabelPrices, saidMoneyHead } from "@/lib/documents/priced-label";
 import { saidCurrencyOf } from "@/lib/documents/said-currency";
+import { levelRows, withoutNote, withoutRaisedMarks, withoutSpacedLetters } from "@/lib/documents/raised-marks";
 /** A printed currency marker in front of an amount: a dollar sign with its
  * country prefix (S$, US$, HK$, A$ …), an ISO code (SGD, USD, EUR …), RM, € or
  * £. Only "S$"-style cells used to count, so a travel schedule printing
@@ -1116,7 +1120,7 @@ function withColumnCurrency(printed:PageLine[]):PageLine[]{
     const unheaded=unheadedAmount(lines,i,said(i));
     if(unheaded){out[i]=unheaded;continue;}
     const cost=(cell:string)=>PREMIUM_COLUMN.test(cell);
-    let marks=head.map((cell,col)=>col&&!cost(cell)?headingCurrency(clean(cell)):null);
+    let marks=head.map((cell,col)=>col&&!cost(cell)?headingCurrency(withoutNote(clean(cell))):null);
     // The signs on a line of their own under the headings ("Benefit | Classic | Deluxe" / " | S$ | S$"): the two lines are
     // one heading, so it is moved down over them.
     const under=lines[i+1]?.rawCells??lines[i+1]?.cells??[];
@@ -1140,7 +1144,8 @@ function withColumnCurrency(printed:PageLine[]):PageLine[]{
       const values=cells.slice(1).map(clean);
       if(!values.some(cell=>/\d/.test(cell))&&!values.some(cell=>WORDED_VALUE.test(cell)))break;
       if(scaled)continue;
-      const bare=cells.filter((cell,col)=>marks[col]&&BARE_FIGURE.test(cell.trim()));
+      // A note number beside a heading, a name or a figure ("150 (1)") changes nothing here; it stays in what is read.
+      const bare=cells.map(cell=>withoutNote(cell).trim()).filter((cell,col)=>marks[col]&&BARE_FIGURE.test(cell));
       // The label rule as the chat applies it under plan columns (a column that prints its currency is as plain as a
       // plan), and a figure under 100 only beside a label headed by a cost's own name ("Daily cash | 80"): a small bare
       // figure is as often a count or a scale ("Children benefit | 2").
@@ -1149,11 +1154,11 @@ function withColumnCurrency(printed:PageLine[]):PageLine[]{
       // A figure that repeats the condition's number is the condition, not an amount ("Daily cash up to 90 days | 90").
       const conditions=clean(cells[0]).match(COVER_CONDITION)?.flatMap(said=>said.match(/\d+/g)??[]).map(Number)??[];
       if(bare.some(cell=>conditions.includes(Number(cell.replace(/,/g,"")))))continue;
-      const label=clean(cells[0]).replace(COVER_CONDITION," ").replace(/\s+/g," ").trim();
+      const label=withoutNote(clean(cells[0])).replace(COVER_CONDITION," ").replace(/\s+/g," ").trim();
       if(!bare.length||!/\p{L}{2}/u.test(label)||(CONTACT_LABEL.test(label)&&bare.some(cell=>/^\s*\d{7,}\s*$/.test(cell)))||!saidLabelPrices(label,bare,Math.max(plans,2)))continue;
       const least=Math.min(...bare.map(cell=>Number(cell.replace(/,/g,""))));
       if(least<100&&!SAID_COST_HEAD.test(saidHead(label))&&!(least>=10&&PAID_EACH.test(label)&&!COUNTED_EACH.test(label)&&!COPAY_LABEL.test(label)))continue;
-      const read=cells.map((cell,col)=>marks[col]&&BARE_FIGURE.test(cell.trim())?marks[col]+cell.trim():cell);
+      const read=cells.map((cell,col)=>marks[col]&&BARE_FIGURE.test(withoutNote(cell).trim())?marks[col]+cell.trim():cell);
       out[j]={...lines[j],cells:read.filter(cell=>cell.trim()),rawCells:read};
     }
     i=j-1;

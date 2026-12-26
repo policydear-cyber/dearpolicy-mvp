@@ -19,3 +19,20 @@ export function lineNames(line: string | null | undefined, names: readonly strin
   const said = new Set(rest.toLowerCase().split(/[^\p{L}]+/u));
   return all.some((n) => n !== own && n.toLowerCase().split(/\s+/).some((w) => w.length > 1 && !mine.has(w) && said.has(w))) ? null : own;
 }
+/** Each person's own amount where one line prints them side by side: "Hospital cash: Arlo Renner S$150 a day, Mabel Renner S$100 a day".
+ * Coverage left the benefit off and Schedule said the line "does not say whose" (TE2 round 201). The whole line is the benefit's name,
+ * then for each person their full name and one amount, and nothing else: every name is one of `names`, each once, all in one currency
+ * and with one unit. Anything more on the line (a condition, a role, a third unnamed amount) and nothing is read. Pure. */
+const EACH = /^(.+?)\s*[:\u2013\u2014-]?\s*((?:[A-Z]{1,3})?\p{Sc}|[A-Z]{3})\s?(\d{1,3}(?:,\d{3})+|\d+)(\.\d{1,2})?(?:\s+((?:a|per|each|every)\s+(?:day|night|week|month|year|visit)|daily|weekly|monthly))?$/u;
+export function lineAmounts(line: string | null | undefined, benefit: string, names: readonly string[]): { name: string; value: number; words: string }[] | null {
+  const close = (t: string) => t.normalize("NFKC").replace(/\s+/g, " ").trim(), text = close(line ?? "").replace(/[.;]$/, ""), head = close(benefit);
+  // A premium or an excess is what each of them pays, not a benefit.
+  if ((line ?? "").trim().includes("\n") || !head || /\b(?:premiums?|excess|deductibles?|co-?\s?pay\w*|fees?|loans?)\b/iu.test(head) || text.slice(0, head.length).toLowerCase() !== head.toLowerCase()) return null;
+  const rest = /^\s*[:\u2013\u2014-]\s+(.+)$/u.exec(text.slice(head.length))?.[1];
+  const parts = rest?.split(/\s*(?:[,;]\s+(?:and\s+)?|\s+and\s+)/iu) ?? [];
+  if (parts.length < 2) return null;
+  const known = [...new Map(names.map(close).filter((n) => /\p{L}\s+\p{L}/u.test(n)).map((n) => [n.toLowerCase(), n])).values()];
+  const each = parts.map((p) => { const m = EACH.exec(p), name = m ? known.find((n) => n.toLowerCase() === m[1].toLowerCase()) : null; return m && name ? { name, value: Number(m[3].replace(/,/g, "") + (m[4] ?? "")), words: p, sign: m[2], unit: (m[5] ?? "").toLowerCase() } : null; });
+  if (each.some((e) => !e) || new Set(each.map((e) => e!.name)).size !== each.length || new Set(each.map((e) => `${e!.sign} ${e!.unit}`)).size !== 1) return null;
+  return each.map((e) => ({ name: e!.name, value: e!.value, words: e!.words }));
+}
