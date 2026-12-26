@@ -5,8 +5,8 @@
  *
  * The line must be about that person alone: no word for a relative, a group or a role ("Arlo Renner's spouse", "- each insured
  * person", "- beneficiary"), no other person's name or first name, and one amount only (Critic and TE2 on #1602). Pure. */
-const NOT_ONLY_THEM = /\b(?:spouses?|wife|wives|husbands?|partners?|child(?:ren)?|kids?|sons?|daughters?|parents?|mother|father|siblings?|brothers?|sisters?|dependa?nts?|famil(?:y|ies)|members?|household|couples?|each|every|all|both|everyone|per\s+(?:insured|person|life)|persons?|people|shared?|jointly|joint|combined|beneficiar(?:y|ies)|nominees?|trustees?|payees?|policy\s*(?:holder|owner)s?|owners?|proposers?|payors?|payers?|employe[er]s?|life|lives|helpers?|domestic|driver|agent|adviser|advisor|others?)\b/iu;
-const AMOUNTS = /(?:\p{Sc}|\b(?:[A-Z]{3}|RM|Rp\.?)\s?)\s?\d[\d,]*(?:\.\d+)?|\b\d{1,3}(?:,\d{3})+(?:\.\d+)?|\b\d{4,}(?:\.\d+)?/gu;
+const NOT_ONLY_THEM = /\b(?:spouses?|wife|wives|husbands?|partners?|(?:grand|step)?child(?:ren)?|newborns?|bab(?:y|ies)|infants?|in-laws?|fianc[eé]e?s?|next\s+of\s+kin|kin|estates?|executors?|heirs?|grand(?:parents?|sons?|daughters?|mothers?|fathers?)|niece|nephew|uncle|aunt|cousins?|relatives?|kids?|sons?|daughters?|parents?|mother|father|siblings?|brothers?|sisters?|dependa?nts?|famil(?:y|ies)|members?|household|couples?|each|every|all|both|everyone|per\s+(?:insured|person|life)|persons?|people|shared?|jointly|joint|combined|beneficiar(?:y|ies)|nominees?|trustees?|payees?|policy\s*(?:holder|owner)s?|owners?|proposers?|payors?|payers?|employe[er]s?|life(?!\s+(?:insurance|cover|assurance|benefit|plan))|lives|helpers?|domestic|driver|agent|adviser|advisor|others?)\b/iu;
+const AMOUNTS = /(?:\p{Sc}|\b(?:[A-Z]{3}|RM|Rp\.?)\s?)\s?\d[\d,]*(?:\.\d+)?|\b\d{1,3}(?:,\d{3})+(?:\.\d+)?|\b(?!(?:19|20)\d{2}\b)\d{4,}(?:\.\d+)?/gu;
 export function lineNames(line: string | null | undefined, names: readonly string[]): string | null {
   const text = (line ?? "").normalize("NFKC").trim();
   if (text.includes("\n")) return null;

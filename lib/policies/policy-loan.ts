@@ -24,6 +24,7 @@ const OWES = [
   String.raw`you\s+(?:now\s+|still\s+)?owe\s+${MONEY}\s+on\s+(?:this|your|the)\s+policy\s+loan${AS_AT}`,
   String.raw`(?:the\s+)?(?:total\s+)?(?:amount|balance)\s+(?:owed|owing|outstanding|due)?\s*(?:on|of)\s+(?:this|your|the)\s+policy\s+loan\s+(?:is|was)\s+${MONEY}${AS_AT}`,
 ].map((s) => new RegExp(`^${s}[.]?$`, "iu"));
+const ON_POLICY = /\bpolicy\s+loan\b|\bloan\b.*\b(?:policy|plan)\b/iu;
 const OTHER_LOAN = /\b(?:home|mortgage|housing|hdb|property|car|vehicle|motor|study|student|education|bank|business|personal|renovation)\s+loans?\b|\bmortgage\b/iu;
 /** Paid back, wrong, or only an offer. */
 const NOT_OWED = /\b(?:now\s+(?:zero|nil)|(?:has|have|had)\s+(?:now\s+)?been\s+(?:fully\s+)?(?:repaid|settled|cleared|paid)|(?:fully|now)\s+(?:repaid|settled|paid)|(?:was|is|were)\s+(?:now\s+)?(?:fully\s+)?(?:repaid|closed|settled|cleared|written\s+off)|written\s+off|(?:is|are|if|once|when)\b[^.]*\bapproved|no\s+(?:policy\s+)?loan|no\s+longer|nothing\s+(?:is\s+)?ow(?:ed|ing)|in\s+error|by\s+mistake|disregard|quotation|illustrat\w*|for\s+example|not\s+(?:yet\s+)?(?:been\s+)?(?:approved|paid\s+out))\b|\b(?:may|can|could)\s+(?:borrow|take|apply)\b/iu;
@@ -32,10 +33,11 @@ const NOT_OWED = /\b(?:now\s+(?:zero|nil)|(?:has|have|had)\s+(?:now\s+)?been\s+(
 export function policyLoanOf(pages: { text: string }[]): string[] | null {
   const said = pages.flatMap((p) => letterSentences(p.text));
   if (said.some((s) => NOT_OWED.test(s))) return null;
-  // "Loan balance on 1 December 2026: S$300,000.00" in a letter about a home loan is not a loan taken on the policy (Critic).
-  if (said.some((s) => OTHER_LOAN.test(s))) return null;
   const owes = said.flatMap((s) => { const sum = OWES.map((re) => re.exec(s)?.groups?.sum).find(Boolean); return sum && Number(sum.replace(/,/g, "")) > 0 ? [{ s, sum: Number(sum.replace(/,/g, "")) }] : []; });
-  if (new Set(owes.map((o) => o.sum)).size !== 1 || !said.some((s) => /\bpolicy\s+loan\b|\bloan\b.*\b(?:policy|plan)\b/iu.test(s))) return null;
+  if (new Set(owes.map((o) => o.sum)).size !== 1) return null;
+  // "Loan balance on 1 December 2026: S$300,000.00" names no policy: read only in a letter that speaks of a loan on the policy, and
+  // never beside a home or car loan. A sentence that says "policy loan" stands by itself (Critic on #1602).
+  if (!owes.some((o) => ON_POLICY.test(o.s)) && (said.some((s) => OTHER_LOAN.test(s)) || !said.some((s) => ON_POLICY.test(s)))) return null;
   // The whole letter is quoted, so no term of the loan is dropped ("If you do not pay, your cover will end on 31/12/2026.").
   const body = letterBody(pages);
   return body?.includes(owes[0].s) ? body : null;
