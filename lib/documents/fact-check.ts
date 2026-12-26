@@ -1399,7 +1399,7 @@ const PAID_THING = String.raw`(?:this|the|your|that)\s+(?:(?:premium|giro|card|b
 const UNDONE = String.raw`(?:returned|reversed|rejected|declined|refused|dishonou?red|bounced|cancell?ed|recalled|unsuccessful|refunded|fail(?:ed)?|not\s+(?:successful|honou?red|go(?:ne)?\s+through|clear(?:ed)?|complete[d]?|accepted))`;
 /** The insurer or the bank tried and failed: "we could not collect", "we were unable to deduct". */
 const COLLECT = String.raw`(?:collect|deduct|debit|charge|process|take|receive|complete|clear)`;
-const COULD_NOT = String.raw`\b(?:(?:could|did|can)(?:\s+not|n['\u2019]t)|cannot|(?:was|were|are|been)\s+(?:unable|not\s+able)\s+to)\s+${COLLECT}`;
+const COULD_NOT = String.raw`\b(?:(?:could|did|can)(?:\s+not|n['\u2019]t)|cannot|(?:(?:was|were|are|been)\s+(?:unable|not\s+able)|(?:was|were|are)n['\u2019]t\s+able)\s+to)\s+${COLLECT}`;
 const TAKEN_BACK = new RegExp(String.raw`${COULD_NOT}\s+${PAID_THING}\b|\b${PAID_THING}\s+(?:(?:was|were|is|has|has\s+been|did|could|later|then|subsequently)\s+){0,3}(?:be\s+)?${UNDONE}\b|\b(?:bank|card\s+(?:issuer|company))\s+(?:(?:has|have|later|then|subsequently)\s+){0,2}(?:returned|reversed|rejected|declined|refused|dishonou?red|recalled|not\s+honou?red)\s+${PAID_THING}\b`, "i");
 /** "It was later returned.", only straight after the payment: later on "it" may be anything ("You asked for an add-on. It was declined."). */
 const IT_TAKEN_BACK = new RegExp(String.raw`^\W*(?:it|this)\s+(?:was|has\s+been)\s+(?:later\s+|then\s+|subsequently\s+)?${UNDONE}\b`, "i");
@@ -1423,15 +1423,26 @@ const takenBack = (lines: readonly string[], i: number, amount: number) => {
   });
 };
 /** Said of the payment in its own sentence: it failed, or it is not made yet. */
-const FAILED = new RegExp(String.raw`${COULD_NOT}\b|\b(?:have|has|had|was|were|is)(?:\s+not|n['\u2019]t)\s+(?:yet\s+)?(?:been\s+)?(?:received|collected|deducted|debited|charged|processed|cleared|completed|successful|gone\s+through)\b|\bdid(?:\s+not|n['\u2019]t)\s+go\s+through\b|\b(?:tried|attempted|trying|attempting)\s+to\s+${COLLECT}\b|\b(?:failed|unsuccessful|insufficient\s+funds|on\s+hold|being\s+processed)\b|(?<!\b(?:fees?|charges?|penalty|interest)\s+(?:(?:is|was|were|has\s+been)\s+)?)\b(?:waived|written\s+off)\b|(?<!\b(?:no|nothing|none|not|nil|without)\b[^.;]{0,30})\b(?:pending|outstanding|overdue)\b`, "i");
+const COLLECTED = String.raw`(?:received|collected|deducted|debited|charged|processed|taken|cleared|completed)`;
+const FAILED = new RegExp(String.raw`${COULD_NOT}\b|\b(?:could|can)(?:\s+not|n['\u2019]t)\s+be\s+${COLLECTED}\b|\b(?:have|has|had|was|were|is)(?:\s+not|n['\u2019]t)\s+(?:yet\s+)?(?:been\s+)?(?:${COLLECTED}|successful|gone\s+through)\b|\bdid(?:\s+not|n['\u2019]t)\s+go\s+through\b|\b(?:tried|attempted|trying|attempting)\s+to\s+${COLLECT}\b|\b(?:failed|unsuccessful|insufficient\s+funds|on\s+hold|being\s+processed|awaiting\s+clearance|scheduled\s+(?:for|on))\b|(?:\b(?:will|shall)|['\u2019]ll)\s+(?:be\s+)?(?:collect|deduct|debit|charge|take)(?:ed|d|n)?\b`, "i");
+/** Still owed, or let off: never of a fee or a rider beside it, nor "nothing is outstanding", "outstanding balance: nil" or another sum owed. */
+const OWED = /(?<!\b(?:fees?|charges?|penalty|interest|riders?(?:\s+premiums?)?|gst|tax)\s+(?:(?:is|was|were|has\s+been)\s+)?)\b(?:waived|written\s+off)\b|(?<!\b(?:no|nothing|none|not|nil|without)\b[^.;]{0,30})\b(?:pending|outstanding|overdue)\b/i;
+const OWED_ELSE = /\b(?:pending|outstanding|overdue)\b(?:\s+(?:balance|premiums?|amount|sum|payments?))?\W{0,3}(?:nil|none|zero|(?:[A-Z]{0,3}[$\u00a3\u20ac]\s?|[A-Z]{3}\s)?\d[\d,]*(?:\.\d{2})?)(?![\d.,]*\d)/gi;
+/** Paid all the same: "the overdue premium of S$88 was debited on 3 March". */
+const NOW_PAID = /\b(?:paid|received|collected|cleared|deducted|debited|charged\s+to|success(?:ful(?:ly)?)?|succeeded|went\s+through|settled)\b/i;
+const NOT_YET = /\b(?:not|unable|tried|attempted|to\s+be|be\s+(?:paid|deducted|debited|charged|collected)|will|shall|until|please|must)\b|n['\u2019]t\b/i;
+/** Money sent for what was owed: "Thank you for your payment of S$88 for your overdue premium", "Payment of overdue premium S$88 by card". */
+const PAID_OFF = /\bthank\s+you\s+for\s+(?:paying|(?:your|the)\s+(?:[\p{L}-]+\s+){0,2}?payment)\b|^\W*(?:[\p{L}-]+\s+){0,1}?payment\s+(?:of|for)\s+(?:(?:your|the)\s+)?(?:outstanding|overdue)\s+(?:premium|contribution)s?\b(?!.*\b(?:due|required|needed|requested|pending)\b)/iu;
 const CHARGED_BACK = /\bcharge(?:d\s+|-|\s)?back\b/i;
 /** The payment's own status, printed under it. A bare "Status" may be the policy's or the application's, so only a failure counts there. */
-const STATUS_NOT_PAID = /^\W*(?:(?:payment|transaction|deduction|giro|collection)\s+(?:status|result|outcome)\W*(?:failed|unsuccessful|not\s+(?:successful|paid|received|completed?)|declined|rejected|cancell?ed|pending|processing|in\s+progress|on\s+hold|unpaid|outstanding|overdue)|(?:status|result)\W*(?:failed|unsuccessful|not\s+successful))\b/i;
+const STATUS_NOT_PAID = /^\W*(?:(?:payment|transaction|deduction|giro|collection)\s+(?:status|result|outcome)\W*(?:failed|unsuccessful|not\s+(?:successful|paid|received|completed?)|declined|rejected|cancell?ed|pending|processing|in\s+progress|on\s+hold|unpaid|outstanding|overdue)|(?:status|result)\W*(?:failed|unsuccessful|not\s+successful)|(?:payment|transaction|deduction|collection)\s+(?:failed|unsuccessful|declined|rejected|not\s+(?:successful|received))(?=\W*$)|(?:reason\W*)?insufficient\s+funds)\b/i;
 /** Whether the paper says beside the amount that this payment failed or is still to come. A sentence that also says it was paid in the
  * end ("the overdue premium of S$88 was paid on 3 March") is a payment, and a sentence with a condition is about another one. */
 function notMade(lines: string[], i: number, amount: number): boolean {
   const said = lines[i]!.split(/(?<=[a-z\d)][.!?])\s+(?=\p{Lu})/u).filter((s) => moneyPrinted(s, amount));
-  if (said.length && said.every((s) => (CHARGED_BACK.test(s) || (FAILED.test(s) && !s.split(/[,;]|\b(?:and|but|after)\b/i).some((l) => /\b(?:paid|received|collected|cleared|successful(?:ly)?|went\s+through|settled)\b/i.test(l) && !/\b(?:not|n['\u2019]t|unable|tried|attempted|to\s+be|be\s+paid|until|please|must)\b/i.test(l)))) && !/\b(?:if|when|unless|should|may|might|would)\b/i.test(s))) return true;
+  const nowPaid = (s: string) => s.split(/[,;]|\b(?:and|but|after)\b/i).some((l) => NOW_PAID.test(l) && !NOT_YET.test(l));
+  const owed = (s: string) => OWED.test(s.replace(OWED_ELSE, (m) => moneyPrinted(m, amount) ? m : " ")) && !PAID_OFF.test(s);
+  if (said.length && said.every((s) => (CHARGED_BACK.test(s) || ((FAILED.test(s) || owed(s)) && !nowPaid(s))) && !/\b(?:if|when|unless|should|(?<!\d[ \t]*)may(?![ \t]*\d)|might|would)\b/i.test(s))) return true;
   for (const line of lines.slice(i + 1, i + 4)) {
     if (/\d[.,]\d{2}\b|[$\u00a3\u20ac]\s?\d/.test(line.replace(/\b\d{1,4}[./-]\d{1,2}[./-]\d{2,4}\b/g, " "))) return false;
     if (STATUS_NOT_PAID.test(line)) return true;

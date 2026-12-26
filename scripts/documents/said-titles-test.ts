@@ -117,6 +117,15 @@ for (const said of ["Your overdue premium of S$420.50 was paid on 1 March 2026."
   "Premium S$420.50 collected on 1 March 2026 after our first attempt could not go through.",
   "Premium S$420.50 was processed on 1 March 2026."])
   T(`S17 "${said.replace("\n", " / ")}" is a payment`, () => assert.equal(read(R, "Premium receipt" + NO + said, { paid: 420.5, date: D }).paymentRecords.length, 1));
+// Real payments of money that was late or tried before, and more ways to say one was not made (Critic on PR 1632).
+for (const said of ["Overdue premium S$420.50 debited from your account on 3 March 2026", "Overdue premium of S$420.50 charged to your Visa card on 3 March 2026",
+  "Payment of overdue premium S$420.50 by PayNow on 3 March 2026", "Thank you for your payment of S$420.50 for your overdue premium.", "Thank you for paying the outstanding premium of S$420.50.",
+  "Your premium of S$420.50 was deducted on 3 March 2026 after our first attempt failed.", "After a failed deduction on 1 March, we deducted your premium of S$420.50 on 3 March 2026.",
+  "We tried to collect your premium of S$420.50 on 1 March and succeeded on 3 March 2026.", "Premium payment S$420.50 Outstanding balance S$0.00", "Premium S$420.50 debited, outstanding premium nil", "Premium payment S$420.50 (rider premium waived)"])
+  T(`S18 "${said}" is a payment`, () => assert.equal(read(R, "Premium receipt" + NO + said, { paid: 420.5, date: D }).paymentRecords.length, 1));
+for (const said of ["Your premium of S$420.50 was not collected on 5 May 2026.", "Your premium of S$420.50 hasn't been received.", "We weren't able to collect your premium of S$420.50.", "Your premium payment of S$420.50 could not be processed.",
+  "We will collect your premium payment of S$420.50 on 1 April 2026.", "Premium payment S$420.50 scheduled for 1 April 2026", "Premium payment S$420.50\nPayment declined", "Premium payment S$420.50\nReason: insufficient funds", "Outstanding premium S$420.50", "Your payment for the overdue premium of S$420.50 is required."])
+  T(`S19 "${said.replace("\n", " / ")}" is no payment`, () => assert.equal(read(R, "Premium receipt" + NO + said, { paid: 420.5, date: D }).paymentRecords.length, 0));
 
 console.log(`said titles: ${failed} failed`);
 if (failed) process.exit(1);
