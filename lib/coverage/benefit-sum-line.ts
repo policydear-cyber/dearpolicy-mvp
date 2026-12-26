@@ -289,15 +289,19 @@ export function notABenefitSum(line: { evidenceText?: string | null; amount?: nu
   return benefitSumKind(line) === "not_a_sum";
 }
 
-/** Words that make a zero what the person pays, which is good for them ("GP visits: you pay S$0", "Co-payment: S$0"). */
-const PAID_BY_YOU = /\b(?:you|pays?|co-?pay\w*|co-?insurance|excess|deductibles?|shares?|charges?|fees?|costs?|cash\s+(?:to\s+pay|payable|outlay)|bills?|premiums?|balance|used|claimed|paid)\b/iu;
-const ZERO_SUM = /^(?<label>[^\d%\n]*?)[\s:\t–—-]+(?:up\s+to\s+)?(?:\p{Sc}|[A-Z]{1,3}\p{Sc}|[A-Z]{3}|RM)\s?0(?:\.0{1,2})?(?:\s+(?:a|an|per|each|every)\s+[\p{L} ]{3,24})?\s*[.]?$/u;
-/** A line that prints a zero as the whole of what a benefit pays ("Outpatient GP visits: S$0"): it is not shown as cover held
- * (TE2 round 186). Only a line that says nothing else: a word for the person's own share keeps the cover. `heading`: what the
- * row stands under, where known. Pure. */
+/** What a zero may mean instead of "pays nothing": the person's share, the price of an extra, what has been used, a debt. */
+const OTHER_ZERO = /\b(?:you|your|pays?|paid|payable|member|patient|co-?pay\w*|co-?insurance|contributions?|responsib\w*|gap|excess|deductibles?|shares?|charges?|fees?|costs?|bills?|prices?|premiums?|cashless|panel|optional|add-?ons?|included|extra|used|utili[sz]ed|claim(?:s|ed)|to\s+date|accumulated|balance|remaining|left|loans?|outstanding|waiv\w*)\b/iu;
+/** The figure is said to be the most, or the sum, the plan pays. */
+const IS_THE_LIMIT = /\b(?:limits?|sum\s+(?:insured|assured)|maximum(?:\s+benefit)?|benefit\s+amount|we\s+pay|plan\s+pays|insurer\s+pays)\b/iu;
+const ZERO_SUM = /^(?<label>[^\d%\n]*?)[\s:\t–—-]+(?<upTo>up\s+to\s+)?(?:\p{Sc}|[A-Z]{1,3}\p{Sc}|[A-Z]{3}|RM)\s?0(?:\.0{1,2})?(?:\s+(?:a|an|per|each|every)\s+[\p{L} ]{3,24})?\s*[.]?$/iu;
+/** A line that prints a zero as the most a benefit pays ("Dialysis limit: S$0", "Maternity: up to S$0"): it is not shown as cover held
+ * (TE2 round 186). A bare "Specialist visit: $0" is as often what the person pays, so only words that make the figure the
+ * plan's own limit, in the line or in the row's `heading`, count; otherwise the cover stays (Critic on #1553). Pure. */
 export function paysNothing(evidenceText: string | null | undefined, amount: number | null | undefined, heading?: string | null): boolean {
-  const label = amount === 0 ? ZERO_SUM.exec((evidenceText ?? "").normalize("NFKC").trim())?.groups?.label : undefined;
-  return label != null && /\p{L}{3}/u.test(label) && !PAID_BY_YOU.test(label) && !PAID_BY_YOU.test(heading ?? "");
+  const m = amount === 0 ? ZERO_SUM.exec((evidenceText ?? "").normalize("NFKC").trim())?.groups : undefined, above = heading ?? "";
+  if (!m || !/\p{L}{3}/u.test(m.label)) return false;
+  if (IS_THE_LIMIT.test(above)) return !OTHER_ZERO.test(m.label);
+  return (!!m.upTo || IS_THE_LIMIT.test(m.label)) && !OTHER_ZERO.test(m.label.replace(/\b(?:we|plan|insurer)\s+pays?\b/giu, " ")) && !OTHER_ZERO.test(above);
 }
 
 /**

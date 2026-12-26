@@ -124,6 +124,9 @@ function sentenceWith(line:string,pattern:RegExp){
   const sentences=line.split(/(?<=[.;])\s+/);
   return (sentences.find(sentence=>pattern.test(sentence))??line).trim().slice(0,260);
 }
+/** An exclusions line that names nothing left out: it says there are none, or where they are ("see page 3"; TE2 round 187: "does
+ * not pay for see page 3"). */
+const POINTS_ELSEWHERE=/^(?:none|nil|n\/?a|not\s+applicable|no\s+exclusions?(?:\s+apply)?|(?:please\s+)?(?:see|refer(?:\s+to)?|read|check)\b.*|(?:as|those)\s+(?:stated|listed|shown|set\s+out|described|specified|printed|per|in)\b.*|(?:section|clause|page|appendix|annex|part|schedule)\s+(?:\d+[\w.]*|[A-Z]))$/i;
 /** The conditions a page states in the few shapes that need no model:
  * a waiting period in days, an "Exclusions:" list, an alternative-benefits
  * rule, a notice period and a survival period. Every row quotes the page
@@ -144,7 +147,7 @@ export function deterministicConditions(page:{page_number:number;text:string},pr
     }
     const list=line.match(/^(?:general\s+|specific\s+|major\s+)?exclusions?\s*[:\-]\s*(.+)$/i);
     if(list){
-      for(const item of list[1].split(/\s*[;\u2022]\s*/).map(part=>part.replace(/\.$/,"").trim()).filter(part=>part.length>=3)){
+      for(const item of list[1].split(/\s*[;\u2022]\s*/).map(part=>part.replace(/\.$/,"").trim()).filter(part=>part.length>=3&&!POINTS_ELSEWHERE.test(part))){
         const carve=item.match(/\b(?:unless|except)\b.*$/i)?.[0]??null;
         conditions.push({...base,kind:"exclusion",cause:causeOf(item),carveOut:carve,conditionNames:[item.replace(/\s*\b(?:unless|except)\b.*$/i,"").slice(0,60)],quote:item.slice(0,260)});
       }

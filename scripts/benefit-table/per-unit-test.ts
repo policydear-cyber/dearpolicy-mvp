@@ -100,6 +100,11 @@ eq(limitPeriodPrinted("year", "Annual limit SGD 20,000", 20000), true, "code apa
 eq(limitPeriodPrinted("year", "ANNUAL LIMIT OF NON S$20,000", 20000), false, "three capitals that are no currency code (Critic LOW on #996)");
 // TE2 round 42 #2: a deductible or excess stored as a plain amount keeps the period printed for that figure.
 const amt = (amount: number, unit: "lump_sum" | "up_to" = "lump_sum", period: string | null = null) => ({ kind: "printed", amount, currency: "HKD", unit, period }) as never;
+// A limit for one day keeps the day (TE2 round 187).
+for (const [line, unit] of [["Private ward: up to S$900 a day", "a day"], ["Room and board: up to S$450 per day, up to 60 days", "per day"], ["Ward: up to S$900 (per day)", "per day"], ["Ward: up to S$900 a day for the first 10 days", undefined], ["Ward: up to S$900 a day, then S$450 a day", undefined], ["Delay: up to S$900 per day of delay", undefined], ["Ward: up to S$900", undefined]] as const)
+  eq(perUnitOf(line, { kind: "printed", amount: Number(/S\$(\d+)/.exec(line)![1]), currency: "SGD", unit: "up_to" }, []).perUnit, unit, line);
+eq(perUnitOf("Ward: up to S$900 a day", { kind: "printed", amount: 900, currency: "SGD", unit: "up_to", period: "year" }, []).perUnit, undefined, "a period already said");
+eq(perUnitOf("Hospital cash: S$100 a day", { kind: "printed", amount: 100, currency: "SGD", unit: "per_day" }, []).perUnit, undefined, "a daily amount says it itself");
 eq(perUnitOf("Deductible: HK$2,000 per policy year", amt(2000), [], "Deductible").perUnit, "a year", "deductible per policy year");
 eq(perUnitOf("Annual deductible HK$2,000", amt(2000), [], "Annual deductible").perUnit, "a year", "annual deductible label");
 eq(perUnitOf("Excess: S$500 per claim", amt(500), [], "Excess").perUnit, "per claim", "excess per claim keeps its unit");

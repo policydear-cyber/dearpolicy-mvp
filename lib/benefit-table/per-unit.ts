@@ -40,6 +40,16 @@ export function printedPerUnit(text: string | null | undefined, amount: number |
   const p = SET.exec(rest) ?? PHRASE.exec(rest);
   return p && !moneyLeft(rest) && unitEnds(rest.slice(p[0].length), next) && (SET.test(rest) || !NOT_A_UNIT.test(p[1].replace(/^for\s+/i, ""))) ? p[1].replace(/\s+/g, " ") : null;
 }
+/** A limit for one day ("up to S$900 a day"): the reader keeps no such period on a limit, and without it the figure
+ * reads as the most in all (TE2 round 187). Never a rate that changes ("for the first 10 days", "then S$50"), nor a day that is part of
+ * something else ("per day of delay", "a day or"); a number of days after it is a limit of its own, kept with the row. */
+export function printedPerDay(text: string | null | undefined, amount: number | null | undefined): string | null {
+  if (!text || amount == null) return null;
+  const hits = anyMoneyFigures(text).filter((f) => f.value === amount);
+  if (hits.length !== 1) return null;
+  const rest = text.slice(hits[0].index + hits[0].length), m = /^\s*(?:\(\s*)?((?:a|per|each|every|for\s+each)\s+day)\b/i.exec(rest);
+  return m && !moneyLeft(rest) && !/^\s*(?:of|or|and|after|before|then|from|over|above|when|if|for\s+(?:the\s+)?(?:first|next))\b/i.test(rest.slice(m[0].length)) ? m[1].replace(/\s+/g, " ").toLowerCase() : null;
+}
 /** The rest of the cell prints another amount ("each article, S$5,000 in all"): the unit alone would hide the total. */
 const moneyLeft = (rest: string) => anyMoneyFigures(rest.split(/[\n\t|]/)[0]).length > 0;
 export function printedPerPerson(text: string | null | undefined, amount: number | null | undefined, next?: string | null): string | null {
