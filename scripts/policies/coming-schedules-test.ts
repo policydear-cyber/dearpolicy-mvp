@@ -161,7 +161,7 @@ async function main() {
     assert.deepEqual(await h.current(), [now]);
     assert.equal(await note(), null);
   });
-  await test("through the real upload reading (scripted model stand-in): next year's read second waits; read again, it still waits", async () => {
+  await test("through the real upload reading (scripted model stand-in): next year's read second waits; asked to read it again, intake leaves a schedule set aside alone", async () => {
     Object.assign(process.env, { STORAGE_DRIVER: "local", LOCAL_STORAGE_DIR: mkdtempSync(join(tmpdir(), "coming-")), DEARPOLICY_DETERMINISTIC_MODEL: "synthetic-e2e", E2E_RUN_ID: "coming" });
     const { processPolicy } = await import("@/lib/rag/ingest"), { savePolicyFile } = await import("@/lib/storage");
     const { PDFDocument, StandardFonts } = await import("pdf-lib");

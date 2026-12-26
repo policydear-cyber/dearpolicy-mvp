@@ -635,6 +635,7 @@
     "documents:docx-table-cells-test": "node --import tsx scripts/documents/docx-table-cells-test.ts",
     "documents:docx-pictures-test": "node --import tsx scripts/documents/docx-pictures-test.ts",
     "documents:first-reading-size-test": "node --import tsx scripts/documents/first-reading-size-test.ts",
+    "documents:family-pages-test": "node --import tsx scripts/documents/family-pages-test.ts",
     "documents:premium-printed-ways-test": "node --import tsx scripts/documents/premium-printed-ways-test.ts",
     "documents:docx-tracked-changes-test": "node --import tsx scripts/documents/docx-tracked-changes-test.ts",
     "documents:payment-tables-test": "node --import tsx scripts/documents/payment-tables-test.ts",
