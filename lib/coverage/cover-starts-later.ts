@@ -24,6 +24,9 @@ const NOT_FIRST = /\brenew\w*|\bprevious\w*|\bcontinu\w*|\bexisting\b|\bextend\w
 /** Some cover has begun, or begins sooner: "You are covered for accidents from 1 December 2026.", "Accident cover starts at once."
  * The paper's own particulars ("Period of cover: 1 December 2026 to ...") are the plan's days, not this. */
 const SPEAKS_OF_COVER = /\b(?:cover\w*|insured|protected)\b/i, AT_ONCE = /\b(?:immediately|at\s+once|straight\s*away|right\s+away|(?:from|on)\s+(?:day\s+(?:one|1)|(?:the|your)\s+first\s+day))\b/i;
+/** The start printed for somebody or something else, in a row beside this one: "Start date for spouse: 1 December 2026", "Dental start
+ * date: 1 December 2026". That cover has begun. The plan's own start and the first day of the job say nothing of it. */
+const ANOTHER_START = /^(?:(?:cover(?:age)?\s+)?start\s+date\s+(?:for|of)\s+(?!(?:(?:this|the|your)\s+)?(?:employee|member|cover|policy|plan|certificate|group|scheme|employment|job|work|service)\b)|(?!(?:start|original|first|policy|plan|group|scheme|certificate|contract|insurance|cover|coverage|employment|employee|job|work|service|your|the|this)\b)[\p{L}'\u2019-]+\s+(?:[\p{L}'\u2019-]+\s+){0,3}?start\s+date\b)/iu;
 const PARTICULARS = /^(?:period|cover(?:age)?\s+(?:period|dates?)|policy|plan|certificate|group|scheme|effective|commencement|start|date|insurance)\b[^.:]{0,40}:/i;
 /** A heading right above ("Dental benefits", "Your spouse", "Example") makes the sentence about that alone. */
 const OWN_HEADING = /^(?:(?:about\s+)?(?:your|the)\s+(?:insurance\s+)?cover(?:age)?|cover(?:age)?|when\s+(?:your|the)?\s*cover(?:age)?\s+(?:starts|begins)|start\s+(?:of\s+(?:your\s+)?cover(?:age)?|date)|eligibility|(?:important\s+)?(?:notes?|information)|general(?:\s+\w+)?|(?:(?:group|employee|insurance|benefits?|policy|membership)\s+)*(?:certificate|schedule)(?:\s+of\s+(?:insurance|cover(?:age)?|benefits?))?)\s*:?$/i;
@@ -40,6 +43,7 @@ export function coverStartsLater(text: string | null | undefined, from: string |
     if (!m) {
       const soonest = [...l.matchAll(new RegExp(PRINTED_DATE, "g"))].map((d) => dayOf(d[1].replace(/(\d)(?:st|nd|rd|th)\b/i, "$1")));
       part ||= SPEAKS_OF_COVER.test(l) && !PARTICULARS.test(l) && (AT_ONCE.test(l) || soonest.some((d) => d != null && d <= start));
+      part ||= ANOTHER_START.test(l) && soonest.some((d) => d != null && d <= start);
       return [];
     }
     const above = lines[i - 1];
