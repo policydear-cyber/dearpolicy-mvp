@@ -157,6 +157,11 @@ async function main() {
         assert.equal(await got(), undefined, "two notices, two days");
         const paidOne = await add("TM-770011", "personal_schedule", "Policy Schedule"); await add("TM-770011", "renewal_statement", said);
         assert.ok(await got({ ...runs, documentIds: [paidOne] }));
+        // A reminder with a later day, uploaded after the first notice's day went: its day still shows, and the first notice's own record is no payment.
+        const reminded = await add("TM-660022", "personal_schedule", "Policy Schedule"), first = await add("TM-660022", "renewal_statement", said);
+        await add("TM-660022", "renewal_statement", said.replace("12/01/2027", "28/01/2027"));
+        await query("INSERT INTO premium_records(account_id,policy_id,source_document_id,amount,currency,frequency,policy_number,payment_date) VALUES($1,$2,$2,348,'SGD','Annual','TM-660022','2027-01-12')", [account, first]);
+        assert.deepEqual(await later({ ...runs, documentIds: [reminded], state: "renewal_due" }, "2027-01-20"), { payByText: "28 Jan 2027" });
         await query("INSERT INTO premium_records(account_id,policy_id,source_document_id,amount,currency,frequency,policy_number,payment_date) VALUES($1,$2,$2,348,'SGD','Annual','TM-770011','2026-12-20')", [account, paidOne]);
         assert.equal(await got({ ...runs, documentIds: [paidOne] }), undefined, "paid since");
       });
