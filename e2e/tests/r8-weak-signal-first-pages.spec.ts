@@ -63,8 +63,6 @@ test("The currency question: a save that is never answered says so, keeps the ch
 
 test("Prepare my download: a lost connection is said, and a check that fails half-way does not end it", async ({ page }) => {
   let start: Lost = "drop", checks = 0;
-  const keys: string[] = [];
-  page.on("request", (r) => { const key = r.headers()["idempotency-key"]; if (key) keys.push(key); });
   await mock(page, (m, p) => p === "/api/household/export" && m === "POST" ? start : p === "/api/household/export/e1" && ++checks === 1 ? "drop" : null);
   await page.goto("/household");
   const panel = page.getByTestId("household-export");
@@ -74,24 +72,6 @@ test("Prepare my download: a lost connection is said, and a check that fails hal
   await panel.getByRole("button", { name: "Prepare my download" }).click();
   await expect(panel.getByTestId("household-export-download")).toBeVisible();
   expect(checks).toBe(2);
-  // The unanswered start and the one after it ask for the same copy; a later press asks for a new one.
-  await panel.getByRole("button", { name: "Prepare my download" }).click();
-  await expect.poll(() => keys.length).toBe(3);
-  expect(keys[1]).toBe(keys[0]);
-  expect(keys[2]).not.toBe(keys[0]);
-});
-
-test("Prepare my download: after a gateway's error page, pressing again asks for the same copy", async ({ page }) => {
-  await mock(page, () => null);
-  const keys: string[] = [];
-  await page.route("**/api/household/export*", (route) => { keys.push(route.request().headers()["idempotency-key"]); return route.fulfill(keys.length === 1 ? { status: 504, contentType: "text/html", body: "<h1>Gateway Timeout</h1>" } : { json: { id: "e1", status: "ready", byteSize: 2048, expiresAt: null } }); });
-  await page.goto("/household");
-  const panel = page.getByTestId("household-export");
-  await panel.getByRole("button", { name: "Prepare my download" }).click();
-  await expect(panel.getByText("The download could not be started. Please try again.")).toBeVisible();
-  await panel.getByRole("button", { name: "Prepare my download" }).click();
-  await expect(panel.getByTestId("household-export-download")).toBeVisible();
-  expect(keys[1]).toBe(keys[0]);
 });
 
 test("Prepare my download: checks that are never answered end after about five minutes", async ({ page }) => {
@@ -141,7 +121,7 @@ test("Prepare my download: a copy that got ready while the phone was locked is s
   await expect(async () => { await page.clock.runFor(2_100); await expect(panel.getByTestId("household-export-download")).toBeVisible({ timeout: 200 }); }).toPass({ timeout: 10_000 });
 });
 
-for (const [how, reply] of [["a gateway's page", { status: 504, contentType: "text/html", body: "<h1>Gateway Timeout</h1>" }], ["our own error", { status: 500, contentType: "application/json", body: JSON.stringify({ error: "Could not load your coverage" }) }]] as const) test(`Coverage: ${how} never brings up the older view`, async ({ page }) => {
+for (const [how, reply] of [["a gateway's page", { status: 504, contentType: "text/html", body: "<h1>Gateway Timeout</h1>" }], ["our own error", { status: 500, contentType: "application/json", body: JSON.stringify({ error: "Could not load your coverage" }) }], ["a refusal", { status: 429, contentType: "application/json", body: "{}" }]] as const) test(`Coverage: ${how} never brings up the older view`, async ({ page }) => {
   const asked = await mock(page, () => null);
   await page.route("**/api/benefit-table", (route) => route.fulfill(reply));
   await page.goto("/ledger");

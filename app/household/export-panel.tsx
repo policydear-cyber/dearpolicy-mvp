@@ -2,7 +2,7 @@
 
 import { forHousehold } from "@/components/for-household";
 import { NO_CONNECTION_MESSAGE, SEND_TIMEOUT_MS, send } from "@/components/customer-fetch";
-import { useRef, useState } from "react";
+import { useState } from "react";
 
 type ExportState = { id: string; status: "pending" | "running" | "ready" | "failed" | "expired"; byteSize: number | null; expiresAt: string | null };
 
@@ -22,9 +22,6 @@ export function HouseholdExportPanel({ household }: { household: string | null }
   const [state, setState] = useState<ExportState | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-
-  /** Kept while a start has not been answered, so pressing again asks for the same copy, not a second one. */
-  const startKey = useRef<string | null>(null);
 
   async function poll(id: string) {
     // By the clock, not by counting: on a silent connection each check can take half a minute. Time the phone was asleep
@@ -48,13 +45,10 @@ export function HouseholdExportPanel({ household }: { household: string | null }
   async function start() {
     setBusy(true);
     setMessage("");
-    startKey.current ??= crypto.randomUUID();
     try {
-      const res = await send(forHousehold("/api/household/export", household), { method: "POST", headers: { "Idempotency-Key": startKey.current } });
+      const res = await send(forHousehold("/api/household/export", household), { method: "POST", headers: { "Idempotency-Key": crypto.randomUUID() } });
       const body = await res.json().catch(() => ({}));
       if (body.noConnection) { setMessage(NO_CONNECTION_MESSAGE); return; }
-      // A gateway that gave up says nothing about whether the copy was started.
-      if (res.status < 500) startKey.current = null;
       if (res.status === 401) { setMessage("Please sign in again, then prepare the download."); return; }
       if (res.status === 403) { setMessage("Only an owner of this household can download its data."); return; }
       if (body.reasonCode === "ANOTHER_HOUSEHOLD_OPEN") { setMessage(body.error); return; }

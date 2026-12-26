@@ -91,8 +91,8 @@ export default function CoveragePage(){
       const res=await send("/api/benefit-table",{cache:"no-store",timeoutMs:LOAD_LIMIT_MS});
       const data=await res.json().catch(()=>({}));
       // A later check that fails keeps the view on screen.
-      if(res.status>=500){setTable(now=>now===undefined?"lost":now);return;}
-      setTable(res.ok&&data.enabled?data as BenefitTableData:null);
+      if(!res.ok){setTable(now=>now===undefined?"lost":now);return;}
+      setTable(data.enabled?data as BenefitTableData:null);
     }catch{setTable(null);}
   };
   useEffect(()=>{void loadTable();},[]);
