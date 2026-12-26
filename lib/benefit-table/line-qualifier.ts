@@ -16,6 +16,7 @@ const LIMITS = new RegExp([
   String.raw`\b${NUMBER}\s+(?:visits?|times?|claims?|items?|days?)\s+(?:a|per|each|every)\b`, String.raw`\b(?:from|after)\s+the\s+\d{1,3}(?:st|nd|rd|th)\b`, String.raw`\bfrom\s+(?:day|age)\s+\d`,
   String.raw`\b(?:aged?|below|above|under|over)\s+\d{1,3}\b`, String.raw`\b\d+(?:\.\d+)?\s?%`, String.raw`\b(?:co-?insurance|co-?payment|deductible|excess)\b`, String.raw`\bfor\s+(?:each|every)\s+(?:full\s+)?\d`,
   String.raw`\bnot\s+(?:payable|covered|applicable|available)\b`, String.raw`\bwaiting\s+period\b`,
+  String.raw`\b(?:twice|while)\b`, String.raw`\bevery\s+\d+\s+(?:months?|years?)\b`, String.raw`\bat\s+(?:replacement|market)\s+(?:cost|value)\b`,
 ].join("|"), "giu");
 const flat = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}%.]+/gu, " ").replace(/\.(?!\d)/g, " ").replace(/\s+/g, " ").trim();
 /** `phrase` in `text` as whole words: "5% co-insurance" is not said by "25% co-insurance". */
@@ -37,6 +38,7 @@ const NOT_TIED = /\b(?:previously|formerly|was|were|plan|option|tier|class)\b/i;
  * S$500,000, Omar Aziz S$300,000", "S$100,000 Annual premium S$900"; Critic on #1576). */
 function oneStatement(own: string): boolean {
   const figures = [...anyMoneyFigures(own).map((f) => [f.index, f.index + f.length]), ...[...own.matchAll(/\d+(?:\.\d+)?\s?%/g)].map((m) => [m.index, m.index + m[0].length])].sort((x, y) => x[0] - y[0]);
+  const asCharged = /^.*?\bas\s+charged\b/i.exec(own)?.[0].length ?? 0;
   for (let i = 1; i < figures.length; i++) {
     const gap = own.slice(figures[i - 1][1], figures[i][0]), open = gap.lastIndexOf("(");
     if (NOT_TIED.test(gap)) return false;
@@ -47,8 +49,10 @@ function oneStatement(own: string): boolean {
     if (!plain.includes(",") && !wordsOf(plain).some((w) => JOINS.includes(w))) return false;
     if (wordsOf(last).some((w) => !TIES.has(w)) || (first && !TIES.has(first))) return false;
   }
+  // "S$500 Not covered" is two plans' answers run together, never a condition of the first (Critic on #1576).
+  if (/^[^\p{L}]*not\s+(?:payable|covered|applicable|available)[^\p{L}\p{N}]*$/iu.test(own.slice(figures.at(-1)?.[1] ?? asCharged))) return false;
   // What follows the last figure goes on from it: "S$100,000 Critical illness after 90 days" starts another benefit.
-  const tail = own.slice(figures.at(-1)?.[1] ?? (/^.*?\bas\s+charged\b/i.exec(own)?.[0].length ?? 0)), next = /^\s*(\p{Lu}\p{L}*)/u.exec(tail)?.[1], sentence = /[.;]\s+(\p{L}+)/u.exec(tail)?.[1];
+  const tail = own.slice(figures.at(-1)?.[1] ?? asCharged), next = /^\s*[-\u2013\u2014/]?\s*(\p{Lu}\p{L}*)/u.exec(tail)?.[1], sentence = /[.;]\s+(\p{L}+)/u.exec(tail)?.[1];
   return !(next && !TIES.has(next.toLowerCase()) && !/^(?:Not|Payable|Waiting|Unless|Except|Excluding|Provided)$/i.test(next))
     && !(sentence && !TIES.has(sentence.toLowerCase()) && !/^(?:not|no|payable|waiting|unless|except|excluding|provided|this|it|you|we)$/i.test(sentence));
 }
@@ -64,14 +68,11 @@ export function lineQualifier(line: string | null | undefined, benefit: string, 
   const all = (line ?? "").split("\t"), at = all.findIndex((c) => holds(c, what));
   if (at < 0 || all.some((c, i) => i !== at && holds(c, what))) return null;
   let text = all[at].replace(/\s+/g, " ").trim();
-  // A column of conditions beside the only figure of the row is the row's own: "Dental | S$500 | Maximum 2 visits a year".
-  const others = all.filter((c, i) => i > at && c.trim());
-  if (others.length === 1 && !/\d\s?%/.test(others[0]) && !all.some((c, i) => i !== at && anyMoneyFigures(c).length) && others[0].trim().search(LIMITS) === 0) text += `, ${others[0].replace(/\s+/g, " ").trim()}`;
-  if (unfinished(text) || (GOES_ON.test(next ?? "") && (all.length === 1 || others.length))) {
-    if (!GOES_ON.test(next ?? "") || next!.includes("\t") || (all.length > 1 && !others.length && at !== all.length - 1)) { if (unfinished(text)) return null; }
-    else text += ` ${next!.replace(/\s+/g, " ").trim()}`;
-    if (unfinished(text)) return null;
-  }
+  // The line below goes on from this one when it ends open, or when that line opens with a word that ties or limits an amount:
+  // "crowns not covered" is the next row.
+  const below = (next ?? "").replace(/ +/g, " ").trim(), goesOn = GOES_ON.test(below) && !below.includes("\t") && at === all.length - 1;
+  if (goesOn && (unfinished(text) || (all.length === 1 && (below.startsWith("(") || TIES.has(wordsOf(below)[0] ?? "") || below.search(LIMITS) === 0)))) text += ` ${below}`;
+  if (unfinished(text)) return null;
   const cell = text, name = benefit.replace(/\s+/g, " ").trim();
   const own = name && cell.toLowerCase().startsWith(name.toLowerCase()) ? cell.slice(name.length).replace(/^\s*[:\-\u2013\u2014|]\s*/, "").trim() : cell;
   if (!own || own.length > LONGEST || !oneStatement(own)) return null;

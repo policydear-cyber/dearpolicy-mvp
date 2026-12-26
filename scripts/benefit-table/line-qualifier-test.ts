@@ -33,7 +33,7 @@ test("another column's words are another plan's: only the cell that prints the a
 test("another person's, benefit's or plan's figure on the line is never shown under this one", () => {
   for (const [line, amount] of [["Death: Nora Aziz S$500,000, Omar Aziz S$300,000", 500000], ["Death: S$100,000. Critical illness S$50,000 after 90 days.", 100000], ["Death: S$100,000 Annual premium S$900 if paid yearly", 100000],
     ["Death: Adult S$500,000 Child S$250,000", 500000], ["Death: Plan A S$500,000; Plan B S$1,000,000", 500000], ["Dental: S$500 S$800 (max 2 visits a year)", 500], ["Dental: S$500 (Plan B: S$800)", 500], ["Death: S$100,000 (previously S$80,000)", 100000],
-    ["Death: S$100,000 Critical illness after 90 days", 100000], ["Death: S$200,000 until age 65 S$1,234.00", 200000], ["Death: S$100,000. See section 4 if you need help", 100000]] as const) assert.equal(beside(line, amount), null, line);
+    ["Death: S$100,000 Critical illness after 90 days", 100000], ["Death: S$100,000 - Critical illness after 90 days", 100000], ["Death: S$100,000 / Accident only if at work", 100000], ["Death: S$200,000 until age 65 S$1,234.00", 200000], ["Death: S$100,000. See section 4 if you need help", 100000]] as const) assert.equal(beside(line, amount), null, line);
   assert.equal(beside("Dental: S$500 (panel), S$300 (non-panel)", 500), "S$500 (panel), S$300 (non-panel)");
   assert.equal(beside("Hospital cash: S$500 per day. Not payable for maternity", 500), "S$500 per day. Not payable for maternity");
 });
@@ -50,10 +50,15 @@ test("a limit is already said only as whole words", () => {
   assert.equal(beside("Clinic: S$500, 2 visits a year", 500, ["12 visits a year for acupuncture"]), "S$500, 2 visits a year");
   assert.equal(beside("Clinic: S$500 a year, 5% co-insurance", 500, ["5% co-insurance."]), null);
 });
-test("a conditions column beside the row's only figure is the row's", () => {
-  assert.equal(beside("Dental\tS$500\tMaximum 2 visits a year", 500), "S$500, Maximum 2 visits a year");
-  assert.equal(beside("Dental\tS$500\tIf referred by a GP", 500), "S$500, If referred by a GP");
-  assert.equal(beside("Dental\tS$500\t20%", 500), null); assert.equal(beside("Dental\tS$500\tIncluded", 500), null);
+test("the next cell of a row is another plan's answer, never this amount's condition", () => {
+  for (const l of ["Dental\tS$500\tNot covered", "Dental\tS$500\tUp to 10 visits", "Dental\tS$500\t20%", "Dental: S$500 Not covered", "Dental: S$500 - Not applicable"]) assert.equal(beside(l, 500), null, l);
+  assert.equal(lineQualifier("Physio\tAs charged\tNot covered", "Physio", "as_charged", []), null);
+  assert.equal(lineQualifier("Physio: As charged Not covered", "Physio", "as_charged", []), null);
+  assert.equal(beside("Dental: S$500, not covered until 1 Jan 2027", 500), "S$500, not covered until 1 Jan 2027");
+  assert.equal(beside("Dental: S$500 after 6 months", 500, [], "crowns not covered"), "S$500 after 6 months");
+});
+test("how often, while and at what cost are limits too", () => {
+  for (const [l, n] of [["Scaling: S$120, twice a year", 120], ["Dentures: S$900 every 3 years", 900], ["Wages: S$30 a day while in hospital", 30], ["Building: S$400,000 at replacement cost", 400000]] as const) assert.equal(beside(l, n), l.split(": ")[1], l);
 });
 test("As charged and a share of the bill keep their words too", () => {
   assert.equal(lineQualifier("Room and board: As charged, up to 120 days", "Room and board", "as_charged", []), "As charged, up to 120 days");
