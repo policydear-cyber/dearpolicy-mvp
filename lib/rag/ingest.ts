@@ -2,6 +2,8 @@ import { unverifiedPrinted as unverifiedPrintedOf } from "@/lib/documents/worked
 import { referenceRoles } from "@/lib/policies/inventory";
 import { indexUnitOf, indexUnitSentence } from "@/lib/documents/index-unit";
 import { POLICY_PROCESSING_FAILED_MESSAGE, recordProcessingFailure } from "@/lib/diagnostics/processing-failures";
+import { failedCard, readCard } from "@/lib/reading-quality/report-card";
+import { addReadingProblems, saveReportCard } from "@/lib/reading-quality/store";
 import { HOLDS_COVER_KEY, NON_COVER_ROLES, PAYMENT_ROLES, ROLE_WORDS, statementHoldsCover, bundleSegments, mendOcrRows, printedOrder, printsPolicyNumber, settleOcrFigures, type BundleSegment } from "@/lib/documents/messy";
 import { attachedDocuments, attachedNote, pdfShellProblem } from "@/lib/documents/pdf-shell";
 import { DOCUMENT_READ_IN_PART_MESSAGE, DOCUMENT_READ_IN_PART_FINAL_MESSAGE, DOCUMENT_READING_FAILED_MESSAGE, INCOMPLETE_PDF_MESSAGE, UNREADABLE_PHOTO_MESSAGE, DOCUMENT_READING_RETRY_MESSAGE, DOCUMENT_READING_SERVICE_MESSAGE, TemporaryProcessingError, isQuotaOrSpendStop, noPagesProblem, quotaStopReason, UNOPENABLE_DOCUMENT_MESSAGE, UNREADABLE_DOCUMENT_MESSAGE, USER_ACTIONABLE_PROCESSING_ERRORS, UserActionableProcessingError, unreadablePagesNote, notReadPagesNote, withPageNotes } from "@/lib/documents/processing-errors";
@@ -17,7 +19,7 @@ import { RIDER_OWN_PREMIUM_NOTE, sameRiderName } from "@/lib/policies/rider-prem
 export { RIDER_OWN_PREMIUM_NOTE } from "@/lib/policies/rider-premium";
 import { readPolicyFile, savePolicyFile } from "@/lib/storage";
 import { extractPdfPages, pdfDocumentTitle, type PdfPage } from "@/lib/documents/pdf";
-import { ACCEPTED_FORMATS_MESSAGE, imageToPdf, sniffFileFormat } from "@/lib/documents/formats";
+import { ACCEPTED_FORMATS_MESSAGE, imageToPdf, sniffFileFormat, type SupportedUploadFormat } from "@/lib/documents/formats";
 import { readDocx } from "@/lib/documents/docx-pictures";
 import { completePdfPagesWithOcr, pagesNeedingOcr } from "@/lib/documents/ocr";
 import { aiPageReaderOn, crossCheckKeepingUnread } from "@/lib/documents/ai-reader-switch";
@@ -26,7 +28,7 @@ import { JobDeferral } from "@/lib/jobs/deferral";
 import { crossCheckPages, suspectPages, uncheckedPagesNote } from "@/lib/documents/layout-check";
 import { chunkPages } from "@/lib/documents/chunk";
 import { deletePolicyPassages, indexPolicyPassages, pineconeEnabled } from "@/lib/rag/pinecone";
-import { buildCodeOnlyExtraction, extractPolicyStructure, detectHighConfidenceReferenceRole, type PolicyExtraction } from "@/lib/ai/extract-policy";
+import { buildCodeOnlyExtraction, extractPolicyStructure, replyCutShort, detectHighConfidenceReferenceRole, type PolicyExtraction } from "@/lib/ai/extract-policy";
 import { REFERENCE_ROLES, deterministicDocumentRole, formNameExact, documentAuthority, looksLikeActualPersonName, printedDocumentRole, roleOnReread, sanitizePolicyExtraction } from "@/lib/documents/intelligence";
 import { factCheckExtraction, personNamed } from "@/lib/documents/fact-check";
 import { withoutExamplePeople } from "@/lib/documents/example-person";
@@ -684,15 +686,17 @@ const policyNumbersOf = (e: PolicyExtraction) => [e.policyNumber, ...e.insuredPe
 /** Round 9: a reading as it may be stored -- roles by the document's own
  * wording, people and cover re-found on their pages, and every name, figure,
  * unit, date, number and role checked against the printed text. */
-export function verifiedExtraction(raw: PolicyExtraction, pages: { pageNumber: number; text: string; imageCurrency?: string; imageCurrencies?: string[] }[], opts: { documentTitle?: string | null; allPages?: { pageNumber: number; text: string; imageCurrency?: string; imageCurrencies?: string[]; unreadable?: boolean; notRead?: boolean }[]; householdCurrency?: string | null; relatedTexts?: string[] } = {}): PolicyExtraction {
+export const verifiedExtraction = (...args: Parameters<typeof verifiedReading>): PolicyExtraction => verifiedReading(...args).extraction;
+/** verifiedExtraction() with what the fact check threw out, for the document's report card (lib/reading-quality). */
+function verifiedReading(raw: PolicyExtraction, pages: { pageNumber: number; text: string; imageCurrency?: string; imageCurrencies?: string[] }[], opts: { documentTitle?: string | null; allPages?: { pageNumber: number; text: string; imageCurrency?: string; imageCurrencies?: string[]; unreadable?: boolean; notRead?: boolean }[]; householdCurrency?: string | null; relatedTexts?: string[] } = {}): { extraction: PolicyExtraction; dropped: string[] } {
   // A page left out because it could not be checked gives no fact, but it is still part of the document: the kind of
   // document is decided on every page, as it is when every page could be checked.
   const rolePages = opts.allPages ?? pages;
   const roleFromReader = deterministicDocumentRole(rolePages, null) == null;
   // The household's own currency is decided on every page of the document, a page left out included (DC 17 Nov).
   const householdCurrency = householdCurrencyPages(rolePages, opts.householdCurrency, opts.relatedTexts);
-  const checked = factCheckExtraction(verifyExtractionEvidence(withoutExamplePeople(sanitizePolicyExtraction(raw, pages, rolePages), rolePages), pages), pages, { roleFromReader, documentTitle: opts.documentTitle, householdCurrency }).extraction;
-  return crossCheckPrintedFacts(checked, pages);
+  const checked = factCheckExtraction(verifyExtractionEvidence(withoutExamplePeople(sanitizePolicyExtraction(raw, pages, rolePages), rolePages), pages), pages, { roleFromReader, documentTitle: opts.documentTitle, householdCurrency });
+  return { extraction: crossCheckPrintedFacts(checked.extraction, pages), dropped: checked.dropped };
 }
 
 /** Round 10: what the household should know about how this upload was read, in a sentence or two. */
@@ -895,6 +899,8 @@ export async function processPolicy(args: ProcessPolicyArgs) {
   // Round 5: a reading service failed on the last attempt, but the text
   // layer was readable: the document is completed from what code can read.
   let readInPart = false;
+  // What kind of file it is, for the report card of a reading that fails (lib/reading-quality).
+  let format: SupportedUploadFormat | null = null;
   // Quarantine gate (checkpoint 3, claude/v1-launch-hardening): this is the
   // SINGLE entry point for OCR, parsing, structured extraction, embeddings
   // and indexing on a policy document (see lib/rag/processing-queue.ts --
@@ -934,6 +940,7 @@ export async function processPolicy(args: ProcessPolicyArgs) {
       console.warn(`Stored file is not in a supported format for policy ${args.policyId}. ${ACCEPTED_FORMATS_MESSAGE}`);
       throw new UserActionableProcessingError(UNOPENABLE_DOCUMENT_MESSAGE);
     }
+    format = sniffed.format;
     let pages: PdfPage[];
     // The bytes the OCR step reads pages from: the original PDF, the PDF
     // built from the uploaded image, the pictures pasted into a .docx, or null
@@ -1183,6 +1190,8 @@ export async function processPolicy(args: ProcessPolicyArgs) {
       // this same document established (and verified): that reading is used
       // again, re-checked below against these pages. Only a document never
       // read before falls back to what plain code can read.
+      // Too long even for the shorter sample: reading it again gives the same, so the card says what does help.
+      if (replyCutShort(error)) messyNotes.push(LONG_LIST_NOTE);
       const previous = await previousReading(args);
       if (previous) raw = previous;
       else { raw = buildCodeOnlyExtraction(pages); readInPart = true; }
@@ -1192,7 +1201,7 @@ export async function processPolicy(args: ProcessPolicyArgs) {
     // reading reports is re-found in the document's own pages (fact-check.ts);
     // what is not printed is not kept.
     // A page that could not be checked confirms nothing: its figures, names and dates are not re-found on it.
-    let extraction = verifiedExtraction(raw, pages.filter((p) => !p.unchecked), { documentTitle, allPages: pages });
+    let { extraction, dropped } = verifiedReading(raw, pages.filter((p) => !p.unchecked), { documentTitle, allPages: pages });
     // A page whose cover amounts the fact check could not re-find, with no visible sign of a scrambled table (a label
     // beside the next row's figure), is read again from its image too, once; a page the readings do not agree on is
     // left out and the reading checked again (Critic R175-2).
@@ -1204,7 +1213,7 @@ export async function processPolicy(args: ProcessPolicyArgs) {
         const now = pages.filter((p) => (p.unchecked || p.partChecked) && failed.includes(p.pageNumber)).map((p) => p.pageNumber);
         // A page the image confirmed whose currency only the image prints is checked again in that currency (DC 11 Nov, b).
         if (now.length || pages.some((p) => failed.includes(p.pageNumber) && !p.unchecked && p.imageCurrency))
-          extraction = verifiedExtraction(raw, pages.filter((p) => !p.unchecked), { documentTitle, allPages: pages });
+          ({ extraction, dropped } = verifiedReading(raw, pages.filter((p) => !p.unchecked), { documentTitle, allPages: pages }));
         if (now.length) {
           // What the catalogue and the evidence notes read is rebuilt too, so the newly unchecked pages give them no amount (Critic R176-1).
           evidencePages = pages.map((p) => ({ page_number: p.pageNumber, text: p.text, extraction_method: p.extractionMethod ?? "native" }));
@@ -1222,7 +1231,7 @@ export async function processPolicy(args: ProcessPolicyArgs) {
       // The household's other documents of the same policy decide too: a schedule that says US Dollar holds its bare
       // endorsement (Test engineer #526 F2).
       const relatedTexts = householdCurrency ? await relatedPolicyTexts(args.accountId, args.policyId, policyNumbersOf(extraction)).catch(() => null) : [];
-      if (householdCurrency && relatedTexts) extraction = verifiedExtraction(raw, pages.filter((p) => !p.unchecked), { documentTitle, allPages: pages, householdCurrency, relatedTexts });
+      if (householdCurrency && relatedTexts) ({ extraction, dropped } = verifiedReading(raw, pages.filter((p) => !p.unchecked), { documentTitle, allPages: pages, householdCurrency, relatedTexts }));
     }
     // ... and the other way round: this document prints a currency, so another document of the same policy whose amounts
     // took the household's (another) currency gives them back until it is read again.
@@ -1565,6 +1574,7 @@ export async function processPolicy(args: ProcessPolicyArgs) {
     // The benefit summary the finished document shows ("Ready. 4 benefit rules
     // read…"). Kept here because later progress messages overwrite the column.
     let benefitSummary: string | null = null;
+    let benefitRulesFailed = false;
     // A renewal notice, premium receipt or annual statement states what is
     // PAID ("Less: MediSave deduction", "Total cash payable"), not what the
     // plan pays: its lines are premium records (above), never benefits.
@@ -1618,6 +1628,7 @@ export async function processPolicy(args: ProcessPolicyArgs) {
          WHERE id=$1 AND account_id=$2`,
         [args.policyId, args.accountId],
       ).catch(() => { /* Never let the note itself fail the upload. */ });
+      benefitRulesFailed = true;
       const { BENEFIT_READ_FAILURE_KEY, noteReadFailure } = await import("@/lib/policies/read-failures");
       await noteReadFailure(args.accountId, args.policyId, BENEFIT_READ_FAILURE_KEY, error);
       console.warn("Benefit cataloguing failed for policy " + args.policyId + ":", error instanceof Error ? error.message : error);
@@ -1663,6 +1674,10 @@ export async function processPolicy(args: ProcessPolicyArgs) {
           : "DearPolicy could not finish reading who this document covers and its cover amounts; use Read again to try once more"],
       ).catch(() => undefined);
     }
+    // Which kinds of problem this reading had, as codes and never what the document says (lib/reading-quality; never throws).
+    await saveReportCard(args.accountId, args.policyId, () => readCard({ format: sniffed.format, pages, dropped, documentRole: extraction.documentRole, readInPart,
+      amountsNotConfirmed: extraction.personalCoverageConfirmed ? unverifiedPrinted : 0, peopleNotMatched: extraction.personalCoverageConfirmed ? unmatched : 0, namedNobodyPrinted }));
+    if (benefitRulesFailed) await addReadingProblems(args.accountId, args.policyId, ["benefits_not_read"]);
     // The Coverage Ledger gains this document's rows the moment it is ready,
     // so the next payout question is a lookup rather than a read.
     try {
@@ -1781,6 +1796,7 @@ export async function processPolicy(args: ProcessPolicyArgs) {
        processing_completed_at=now(),updated_at=now() WHERE id=$2 AND account_id=$3`,
       [userReason ?? POLICY_PROCESSING_FAILED_MESSAGE, args.policyId, args.accountId],
     ).catch(() => undefined);
+    await saveReportCard(args.accountId, args.policyId, () => failedCard(format, userReason ?? POLICY_PROCESSING_FAILED_MESSAGE));
     void recordErrorEvent({
       name: "rag.policy_ingest.failed",
       correlationId: resolveCorrelationId(undefined),

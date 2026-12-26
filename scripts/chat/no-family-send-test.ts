@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { sendFailure } from "@/components/chat-send-failure";
 import { customerMessage } from "@/components/customer-text";
+import { anotherHouseholdIsOpen } from "@/lib/household/shown-household";
 
 let passed = 0;
 const failures: string[] = [];
@@ -38,6 +39,31 @@ test("N5 the page shows the no-family notice with a link to /family, ahead of th
   assert.ok(at > 0 && conflictAt > at, "notice before the conflict branch");
   assert.match(page.slice(at, at + 300), /href="\/family"/);
   assert.doesNotMatch(page, /status===409\|\|/, "no bare 409 test left");
+});
+
+// ---- H: the page shows one household while another is open now (Critic 2, PR 1556)
+const OTHER = route.match(/const ANOTHER_HOUSEHOLD_MESSAGE="([^"]+)"/)?.[1].replace(/\\u2019/g, "\u2019") ?? "";
+test("H1 refused before anything is read, queued or counted", () => {
+  const post = route.slice(route.indexOf("export async function POST")), at = post.indexOf("anotherHouseholdIsOpen(accountId,household)");
+  assert.ok(at > 0, "the check");
+  for (const later of ["scheduleRequestDrain()", "FROM family_members", "takeQuestion(", "enqueueChat("]) assert.ok(post.indexOf(later) > at, later);
+});
+test("H2 is not the stale-chat conflict, and its words are shown as they are", () => {
+  assert.equal(sendFailure(409, OTHER, "another_household_open"), "other");
+  assert.equal(customerMessage(OTHER, "fallback"), OTHER);
+});
+test("H3 a different household is refused; the same one, or none named, is not", () => {
+  assert.equal(anotherHouseholdIsOpen("h2", "h1")?.status, 409);
+  for (const shown of ["h2", null, undefined, ""]) assert.equal(anotherHouseholdIsOpen("h2", shown), null);
+});
+test("H4 the page names its household with each question and each deletion", () => assert.equal(page.match(/household:shownHousehold\.current/g)?.length, 3));
+
+test("H5 deleting one chat or all of them is refused before anything is deleted", () => {
+  const file = readFileSync("app/api/chat/history/route.ts", "utf8"), body = file.slice(file.indexOf("export async function DELETE"));
+  const at = body.search(/const elsewhere=anotherHouseholdIsOpen\(accountId,body\.household\);if\(elsewhere\)return elsewhere;/);
+  assert.ok(at > 0 && body.indexOf("deleteHistory(") > at && body.indexOf("query(") > at);
+  const list = file.slice(file.indexOf("export async function GET"), file.indexOf("export async function DELETE"));
+  assert.match(list, /householdId/, "the page learns whose chats it shows");
 });
 
 // ---- C: controls

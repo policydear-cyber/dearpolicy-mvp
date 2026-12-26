@@ -82,7 +82,7 @@ export function HomePolicyDates({ memberId, onChanged }: { memberId?: string | n
       {p.personEnd && <p data-testid="home-date-person-end">{personEndLine(p.personEnd, p.endsOn)}</p>}
       {p.endsWithJob && <p data-testid="home-date-job-end">Also printed: &ldquo;{p.endsWithJob}&rdquo;</p>}
       {!!p.sooner.length && p.state !== "renewal_due" && p.state !== "not_renewed" && p.state !== "ended" && <small>{p.sooner.length === 1 ? "One cover ends sooner" : "Some covers end sooner"}: {p.sooner.map((s) => `${s.name} ${s.ended ? "was until" : "until"} ${s.endsText}${s.ended ? ", as printed" : ""}`).join("; ")}.</small>}
-      {p.state === "renewal_due" && (canUpload || (canAnswer && !p.severalPolicies)) && <div className="home-date-actions">
+      {p.state === "renewal_due" && !p.tripOver && (canUpload || (canAnswer && !p.severalPolicies)) && <div className="home-date-actions">
         {canUpload && !p.maturesOnEnd && <Link href="/policies" className="button secondary compact" data-testid="home-dates-upload">{p.shortTerm ? "Upload the new certificate" : "Upload proof of renewal"}</Link>}
         {canAnswer && !p.severalPolicies && <button type="button" className="home-date-link" disabled={busy === p.key} onClick={() => void answer(p, true)}>{p.maturesOnEnd ? <>It has matured</> : p.shortTerm ? <>It has ended</> : <>I didn&rsquo;t renew it</>}</button>}
       </div>}
@@ -98,6 +98,7 @@ export function pagesOnFileChip(part: { have: number[]; total: number }): string
 }
 
 function DateChip({ p }: { p: PolicyDate }) {
+  if (p.tripOver) return <span className="home-date-chip info" data-testid="home-date-trip-over">Ended</span>;
   if (p.state === "renewal_due") return <span className="home-date-chip warn">{p.maturesOnEnd ? "Matured?" : p.shortTerm ? "Ended?" : "Renewed?"}</span>;
   if (p.state === "renewed") return <span className="home-date-chip good">Renewed</span>;
   if (p.state === "no_date" && p.lapsed) return <span className="home-date-chip warn" data-testid="home-date-lapsed">{p.lapsed}, as printed</span>;

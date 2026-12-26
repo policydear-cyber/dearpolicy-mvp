@@ -14,7 +14,9 @@ import { ChatConflict } from "@/lib/chat/store";
 import { overSpendCap, SPEND_LIMIT_TEXT, SpendCheckUnavailable, SPEND_CHECK_UNAVAILABLE_TEXT } from "@/lib/ai/ledger";
 import { takeQuestion, PlanCheckUnavailable } from "@/lib/billing/household-plan";
 import { limitForCaller } from "@/lib/billing/limit-for-caller";
+import { anotherHouseholdIsOpen } from "@/lib/household/shown-household";
 
+const ANOTHER_HOUSEHOLD_MESSAGE="Your question wasn\u2019t sent, because this page shows a household that isn\u2019t the one open now. Refresh the page, then ask again.";
 const NO_FAMILY_MESSAGE="Add a family member first. Under Account settings > People, add yourself (and anyone else your policies cover), then ask again.";
 export const runtime="nodejs";
 export const ROUTE_AUTH = "household-member" as const;
@@ -31,11 +33,16 @@ const BodySchema=z.object({
   personContextMessage:z.string().trim().min(1).max(2000).optional(),
   personContextRecordedAt:z.string().datetime().optional(),
   personChoiceId:z.string().uuid().optional(),
+  // The household whose chats the page shows. It only ever refuses a question; it never picks a household.
+  household:z.string().max(100).nullable().optional(),
 });
 export async function POST(request:NextRequest){
   try{
-    const body=BodySchema.parse(await request.json().catch(()=>({})));
+    const {household,...body}=BodySchema.parse(await request.json().catch(()=>({})));
     const ctx=await requireHouseholdContext(request),accountId=ctx.householdId;
+    // Left open on one household while another was opened in another tab: the question would be answered from, and saved to,
+    // the other one (Critic 2, PR 1556). Refused before anything is read, queued or counted.
+    if(anotherHouseholdIsOpen(accountId,household))return NextResponse.json({error:ANOTHER_HOUSEHOLD_MESSAGE,code:"another_household_open"},{status:409});
     scheduleRequestDrain(); // bounded job drain after the response (lib/jobs/request-drain.ts)
     scheduleChatDrain(); // Round 10: and the chat lane, so an answer never waits behind a document job
     // A household with nobody in it has no policies to read and nobody to ask

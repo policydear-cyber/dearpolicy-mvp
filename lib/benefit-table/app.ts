@@ -18,6 +18,8 @@ import { figureCheckMode, guardCapUsd, guardRoster, imageCheckModels, supportsEf
 import { IMAGE_CHECK_VERSION } from "./image-check";
 import { comingScheduleSql } from "@/lib/policies/coming-schedules";
 import { truthy } from "@/lib/launch/guards";
+import type { ReadingProblem } from "@/lib/reading-quality/problems";
+import { addReadingProblems } from "@/lib/reading-quality/store";
 import { nativePagesOf, pageSourceFor, realPageFileTools } from "./page-source";
 
 export const appDb: Db = async (sql, params) => (await query(sql, params)).rows;
@@ -108,6 +110,8 @@ async function markTableReading(db: Db, accountId: string, policyId: string, sta
     ? `UPDATE policies SET extracted_json=jsonb_set(coalesce(extracted_json,'{}'::jsonb),'{${TABLE_READING_MARK}}',to_jsonb(now()::text)) WHERE id=$1 AND account_id=$2`
     : `UPDATE policies SET extracted_json=extracted_json - '${TABLE_READING_MARK}' WHERE id=$1 AND account_id=$2 AND extracted_json ? '${TABLE_READING_MARK}'`, [policyId, accountId]);
 }
+/** Whether the document has a stored table reading; true when that can't be read, so nothing wrong is recorded. */
+const tableStored = (accountId: string, policyId: string) => appDb("SELECT 1 FROM benefit_readings WHERE policy_id=$1 AND account_id=$2", [policyId, accountId]).then((r) => r.length > 0, () => true);
 /** On upload and on Read again: reads the document into the table, then re-links the household's sections to covers.
  * - `deadline`: when the run that reads must have saved (a serverless function's time limit). The reading stops in time
  *   to save its "could not be read" note (readDocument), and the sections are not re-linked when too little time is left.
@@ -138,6 +142,9 @@ export async function readIntoBenefitTable(accountId: string, policyId: string, 
     ...(mode ? { guards: figureCheckSetup(mode, accountId, model, onUsage) } : {}) }, onUsage);
   // A figure check the time limit cut off is finished by a background job (figure-check-job.ts).
   if (guarded && result.figuresChecking && result.guardsAt) await enqueueFigureCheck(pool, accountId, policyId, result.guardsAt, 1);
+  // The document's report card learns which kinds of benefit row were thrown out, or that its table is unread (never throws).
+  await addReadingProblems(accountId, policyId, result.read ? result.problems ?? []
+    : result.carried || await tableStored(accountId, policyId) ? [] : ["benefits_not_read"]);
   if (calls) console.info(`benefit table reading for policy ${policyId}: this run made ${calls} call(s), about US$${spent.toFixed(2)}${result.carried ? " (goes on next run)" : ""}`);
   return result;
 }
@@ -396,7 +403,7 @@ export function tableReadingRetry(args: { attempt?: { number: number } | null; d
 }
 /** What a run of readIntoTable did. `relinked`: the household's sections were re-linked after this document's reading. */
 export type TableReadResult = { read: boolean; why?: string; pagesReread: number; linked: number; relinked?: boolean; carried?: boolean; skipped?: number[];
-  parts?: number; figuresChecking?: number; guardsAt?: string };
+  parts?: number; figuresChecking?: number; guardsAt?: string; problems?: ReadingProblem[] };
 /** readIntoBenefitTable with its database and model passed in (tests pass fakes).
  * - `continuation`: this run is continuation `run` of the carried reading `id` (table-reading-job.ts). It goes on with
  *   that reading only; with that reading gone or replaced (a fresh reading started since) it does nothing and pays nothing.
