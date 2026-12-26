@@ -102,6 +102,10 @@ async function main() {
     for (const s of ["Your dental cover starts on 1 March 2027.", "If you join late, your cover starts on 1 March 2027.", "Your cover starts on 1 March 2027 for illness.", "Your cover starts on 1 March 2027.\nYour cover starts on 1 April 2027.", "Your cover starts on 1 November 2026.", "Your cover starts on 1 March 2027.\nThis renewal follows your existing policy.",
       "Your son's cover starts on 1 March 2027.", "Your cover starts after 3 months of work.", "Your cover does not start on 1 March 2027."]) assert.equal(at(s), null, s);
     assert.equal(coverStartsLater("Your cover starts on 1 March 2027.", null), null);
+    // Some cover has begun already, or the line above says which part or person it is for (Critic).
+    const LATER = "Your cover starts after 3 months of work, on 1 March 2027.";
+    for (const t of ["You are covered for accidents from 1 December 2026.\nYour cover starts on 1 March 2027.", `Accident cover starts at once.\n${LATER}`, ...["Dental", "Overseas treatment", "Your spouse", "Rider: Critical Illness"].map((h) => `${h}\n${LATER}`)]) assert.equal(at(t), null, t);
+    for (const t of [`Period of cover: 1 December 2026 to 30 November 2027\n${LATER}`, `Plan start date: 1 December 2026\n${LATER}`, `Employee: Imogen Dacre\n${LATER}`]) assert.equal(at(t), MARCH, t);
   });
   console.log(`starts later: ${passed} passed, ${failures.length} failed`);
   for (const f of failures) console.error(" - " + f);

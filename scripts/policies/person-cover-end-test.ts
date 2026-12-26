@@ -150,13 +150,17 @@ async function main() {
     for (const body of ["Your cover and your husband's cover under this plan ended on 31/08/2026.", "Your cover and your spouse’s cover ended on 31/08/2026.", "Your cover and Arjun Raman's cover ended on 31/08/2026.", "Cover for you and your husband ended on 31/08/2026.", "Your cover and that of your husband, Arjun Raman ended on 31/08/2026.",
       "You left Alder Trading Pte Ltd on 31/08/2026.\nYour cover and your husband's cover ended on that day."]) assert.deepEqual(of(body), [...END, ["spouse", "2026-08-31", true]], body);
     for (const body of ["Your cover and your son's cover ended on 31/08/2026.", "Your cover and your children's cover ended on 31/08/2026."]) assert.deepEqual(of(body), END, body);
-    for (const body of ["Your husband's cover ended on 31/08/2026.", "Your husband's dental cover ended on 31/08/2026.", "Your cover and your husband's dental cover ended on 31/08/2026.", "Your cover and Tove Lund's cover ended on 31/08/2026.", "Your cover and your husband's cover did not end on 31/08/2026."]) assert.deepEqual(of(body), [], body);
+    for (const body of ["Your husband's cover ended on 31/08/2026.", "Your husband's dental cover ended on 31/08/2026.", "Your cover and your husband's dental cover ended on 31/08/2026.", "Your cover and Tove Lund's cover ended on 31/08/2026.", "Your cover and your ex-husband's cover ended on 31/08/2026.", "Your cover and your husband's cover did not end on 31/08/2026."]) assert.deepEqual(of(body), [], body);
     assert.deepEqual(of("Your cover and your husband's cover ended on 31/08/2026.\nYour husband's cover continues."), []);
     const kids = (body: string, who: CoverEndPerson[]) => printedPersonCoverEnds([{ page: 1, text: `Policy Number: EH-88011\nDear Priya Raman,\n${body}` }], [me, spouse, ...who], TODAY, { number: "EH-88011" }).map((e) => e.memberId);
     const son = { id: "son", names: ["Dev Raman"], relationship: "son" }, girl = { id: "girl", names: ["Ila Raman"], relationship: "daughter" };
     assert.deepEqual(kids("Your cover and your children's cover ended on 31/08/2026.", [son, girl]), ["self", "son", "girl"]);
     assert.deepEqual(kids("Your cover and your son's cover ended on 31/08/2026.", [son, girl]), ["self", "son"]);
     assert.deepEqual(kids("Your cover and your child's cover ended on 31/08/2026.", [son, girl]), ["self"]);
+    // A letter to the husband: "your wife" is the person whose household it is; to a grown child a relation says nothing sure.
+    const toOther = (who: CoverEndPerson, body: string) => printedPersonCoverEnds([{ page: 1, text: `Policy Number: EH-88011\nDear ${who.names[0]},\n${body}` }], [{ ...me, only: false }, spouse, son].map((p) => (p.id === who.id ? { ...p, only: true } : p)), TODAY, { number: "EH-88011" }).map((e) => e.memberId).sort();
+    assert.deepEqual(toOther(spouse, "Your cover and your wife's cover ended on 31/08/2026."), ["self", "spouse"]);
+    assert.deepEqual(toOther(son, "Your cover and your wife's cover ended on 31/08/2026."), ["son"]);
     // The offer and its last day in one sentence.
     for (const offer of ["You can change to a personal plan without health questions if you apply by 30/01/2027.", "If you apply by 30/01/2027, you can change to a personal plan without any health checks."])
       assert.deepEqual(printedPersonCoverEnds([{ page: 1, text: `Policy Number: EH-88011\nDear Priya Raman,\nYour cover ended on 31/08/2026.\n${offer}` }], [me, spouse], TODAY, { number: "EH-88011" }).map((e) => [e.memberId, e.convertBy]), [["self", "2027-01-30"]], offer);

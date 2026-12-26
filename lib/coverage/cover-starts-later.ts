@@ -19,14 +19,32 @@ const SAID = [
 ].map((s) => new RegExp(`^${s}\\s*[.!]?$`, "iu"));
 const NOT_FIRST = /\brenew\w*|\bprevious\w*|\bcontinu\w*|\bexisting\b|\bextend\w*|\bextension\b|\balready\b|\bsince\b|\breinstat\w*/i;
 
+/** Some cover has begun, or begins sooner: "You are covered for accidents from 1 December 2026.", "Accident cover starts at once."
+ * The paper's own particulars ("Period of cover: 1 December 2026 to ...") are the plan's days, not this. */
+const SPEAKS_OF_COVER = /\b(?:cover\w*|insured|protected)\b/i, AT_ONCE = /\b(?:immediately|at\s+once|straight\s*away|right\s+away|(?:from|on)\s+(?:day\s+(?:one|1)|(?:the|your)\s+first\s+day))\b/i;
+const PARTICULARS = /^(?:period|cover(?:age)?\s+(?:period|dates?)|policy|plan|certificate|group|scheme|effective|commencement|start|date|insurance)\b[^.:]{0,40}:/i;
+/** A heading right above ("Dental benefits", "Your spouse", "Example") makes the sentence about that alone. */
+const OWN_HEADING = /^(?:(?:about\s+)?(?:your|the)\s+(?:insurance\s+)?cover(?:age)?|cover(?:age)?|when\s+(?:your|the)?\s*cover(?:age)?\s+(?:starts|begins)|start\s+(?:of\s+(?:your\s+)?cover(?:age)?|date)|eligibility|(?:important\s+)?(?:notes?|information)|general(?:\s+\w+)?|(?:(?:group|employee|insurance|benefits?|policy|membership)\s+)*(?:certificate|schedule)(?:\s+of\s+(?:insurance|cover(?:age)?|benefits?))?)\s*:?$/i;
+const isHeading = (l: string) => l.length <= 70 && !/\d/.test(l) && !/[.;,!?]$/.test(l) && !/:\s*\S/.test(l);
+
 /** The day count the document says the cover starts, when it is later than `from`; else null. */
 export function coverStartsLater(text: string | null | undefined, from: string | null): number | null {
   const start = dayOf(from);
   if (!text || start == null) return null;
-  const hits = text.replace(/(?<!\n)\n(?=[ \t]*[a-z\d])/g, " ").split(/\n|(?<=[.!?])\s+(?=[A-Z])/).flatMap((l) => {
-    const m = SAID.map((re) => re.exec(l.replace(/\s+/g, " ").trim())).find(Boolean);
-    return m ? [{ day: dayOf(m.slice(1).find((x) => x && /\d{4}|\d-\d/.test(x) && x !== m.groups?.served)?.replace(/(\d)(?:st|nd|rd|th)\b/i, "$1") ?? null), served: !!m.groups?.served }] : [];
+  const lines = text.replace(/(?<!\n)\n(?=[ \t]*[a-z\d])/g, " ").split(/\n|(?<=[.!?])\s+(?=[A-Z])/).map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean);
+  let part = false;
+  const hits = lines.flatMap((l, i) => {
+    const m = SAID.map((re) => re.exec(l)).find(Boolean);
+    if (!m) {
+      const soonest = [...l.matchAll(new RegExp(PRINTED_DATE, "g"))].map((d) => dayOf(d[1].replace(/(\d)(?:st|nd|rd|th)\b/i, "$1")));
+      part ||= SPEAKS_OF_COVER.test(l) && !PARTICULARS.test(l) && (AT_ONCE.test(l) || soonest.some((d) => d != null && d <= start));
+      return [];
+    }
+    const above = lines[i - 1];
+    part ||= !!above && ((isHeading(above) && !OWN_HEADING.test(above)) || /^(?:riders?|benefits?|section|part|spouse|child|dependants?|dependents?)\b[^:]*:/i.test(above));
+    return [{ day: dayOf(m.slice(1).find((x) => x && /\d{4}|\d-\d/.test(x) && x !== m.groups?.served)?.replace(/(\d)(?:st|nd|rd|th)\b/i, "$1") ?? null), served: !!m.groups?.served }];
   });
+  if (part) return null;
   const days = new Set(hits.map((h) => h.day));
   if (days.size !== 1 || hits[0].day == null || hits[0].day <= start) return null;
   return hits.some((h) => h.served) || !NOT_FIRST.test(text) ? hits[0].day : null;
