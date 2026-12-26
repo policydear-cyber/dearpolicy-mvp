@@ -58,14 +58,21 @@ const ADDS = [
   String.raw`we\s+(?:have\s+)?accepted\s+your\s+(?:application|proposal)\s+with\s+${EXCLUSION}`,
   String.raw`(?:${POLICY}|we)\s+(?:will\s+)?no\s+longer\s+(?:covers?|pays?\s+for)\s+(?!${NO_COVER})`,
 ].map((x) => new RegExp(String.raw`^(?:${FROM_DAY},?\s+)?${x}`, "iu"));
+/** "We have accepted your application with a change.": the letter then says in its own words what is left out ("Claims for asthma are not
+ * covered."), which alone could be a refused claim (TE2 round 212: said on no page beside the full sum). */
+const CHANGED = String.raw`(?:with|on|subject\s+to|but\s+with)\s+(?:(?:an?|one|two|three|some|the|this|these|following)\s+){0,2}(?:(?:special|changed|revised|modified|different|new|amended|non-standard|additional|further)\s+)?(?:changes?|terms|conditions?|restrictions?|limitations?)`;
+const ACCEPTED = new RegExp(String.raw`^(?:we\s+(?:have\s+|can\s+(?:only\s+)?|are\s+(?:pleased|able|happy)\s+to\s+)?accept(?:ed)?\s+your\s+(?:application|proposal|request)(?:\s+for\s+[^.]{2,60}?)?|your\s+(?:application|proposal)(?:\s+for\s+[^.]{2,60}?)?\s+(?:has\s+been|is|was)\s+accepted),?\s+${CHANGED}\b`, "iu");
+const LEAVES_OUT = /^(?!(?:please|if|you\s+(?:can|may)|nothing)\b)(?:[^.]{2,120}?\s(?:is|are|will)\s+(?:not|no\s+longer)\s+(?:be\s+)?(?:covered|payable|paid)\b|[^.]{2,120}?\s(?:is|are|will\s+be)\s+excluded\b|(?:we|(?:your|the|this)\s+(?:[\p{L}-]+\s+){0,4}(?:policy|plan|cover|rider))\s+(?:will\s+not|does\s+not|do\s+not|no\s+longer|won[’']t|doesn[’']t)\s+(?:covers?|pays?)\s)/iu;
+/** The exclusion waits on an answer, so Home doesn't say that it is added. */
+const WAITS = /\b(?:sign|return\s+(?:this|the)|offer|if\s+you\s+(?:accept|agree)|let\s+us\s+know|by\s+replying)\b/iu;
 /** A later letter that may take an exclusion off, or an earlier letter back: it is quoted too, never read as an answer. */
-const SPEAKS_OF_EXCLUSION = /\bexclu(?:sions?|ded?|des)\b|\b(?:covered?|cover\s+you)\b[^.]{0,80}\bagain\b|\bnow\s+(?:covered?|covers|pay)\s+(?:for|you)\b|\b(?:in\s+error|by\s+mistake|disregard|ignore)\b/iu;
+const SPEAKS_OF_EXCLUSION = /\bexclu(?:sions?|ded?|des)\b|\b(?:covered?|cover\s+you)\b[^.]{0,80}\bagain\b|\bnow\s+(?:covered\b|covers?\b|pays?\s+for\b)|\b(?:in\s+error|by\s+mistake|disregard|ignore)\b/iu;
 
 /** What a letter says where it adds an exclusion: the whole letter, or no words where it is too long to quote, since what is
  * left out may be that it is an offer or was sent in error. Null for a paper that greets no one: a wording lists exclusions
  * too. Pure. */
 export function exclusionLetterOf(pages: { text: string }[]): { words: string[] | null } | null {
-  const all = letterSentences(pages.map((p) => p.text).join("\n\n")), adds = all.find((s) => ADDS.some((re) => re.test(s)));
+  const all = letterSentences(pages.map((p) => p.text).join("\n\n")), adds = all.find((s) => ADDS.some((re) => re.test(s))) ?? (all.some((s) => ACCEPTED.test(s)) ? all.find((s) => LEAVES_OUT.test(s) && !new RegExp(String.raw`^${NO_COVER}`, "iu").test(s)) : undefined);
   if (!adds || !all.some((s) => /^dear\b/iu.test(s))) return null;
   const body = letterBody(pages, 8);
   return { words: body?.includes(adds) ? body : null };
@@ -102,7 +109,8 @@ export function exclusionAdded(letters: readonly Letter[]): { day: number | null
   const at = letters.findIndex((d) => exclusionLetterOf(d.pages));
   if (at < 0) return null;
   const later = letters.slice(0, at).some((d) => letterSentences(d.pages.map((p) => p.text).join("\n\n")).some((s) => SPEAKS_OF_EXCLUSION.test(s)));
-  return { day: letters[at].day, adds: !later && !!exclusionLetterOf(letters[at].pages)!.words };
+  const words = exclusionLetterOf(letters[at].pages)!.words;
+  return { day: letters[at].day, adds: !later && !!words && !words.some((s) => WAITS.test(s)) };
 }
 /** Home's line for it: which policy, and that Coverage has the letter's words (DC 16 Dec: nothing more). Pure. */
 export const exclusionLine = (title: string | null, x: { day: number | null; adds: boolean }) =>

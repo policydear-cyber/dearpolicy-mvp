@@ -10,7 +10,7 @@ import { BenefitTableCoverage, type BenefitTableData } from "@/components/benefi
 import { bonusLineOf } from "@/lib/policies/bonus-statement";
 import { paidToOther } from "@/lib/policies/paid-to-other";
 import { incomePaidLessOf, limitLeftOf } from "@/lib/policies/limit-left";
-import { exclusionLetterOf, policyLetterNotes, termsLetterOf } from "@/lib/policies/terms-letter";
+import { exclusionAdded, exclusionLetterOf, policyLetterNotes, termsLetterOf } from "@/lib/policies/terms-letter";
 import { policyLoanOf } from "@/lib/policies/policy-loan";
 import { dayOf } from "@/lib/policies/policy-dates";
 
@@ -104,6 +104,20 @@ async function main() {
   await test("a long letter is not quoted in part", () => assert.deepEqual(exclusionOf([ADDED, ...Array.from({ length: 9 }, (_, i) => `This is note ${i + 1} about how the policy works.`), "This is an offer. It starts only if you sign and return this letter."].join("\n")), { words: null }));
   for (const line of ["Your policy now has an exclusion for scuba diving.", "An exclusion now applies to your policy.", "We have excluded scuba diving from your policy.", "From 01/12/2026 your policy will not cover death caused by scuba diving.", "We have attached an exclusion to your policy.", "We added an exclusion to your policy on 01/12/2026.", "Your policy has been amended to add an exclusion for scuba diving.", "Your policy no longer covers scuba diving.", "Your policy will not cover back injuries from 01/12/2026.", "We will not pay for claims caused by asthma from 01/12/2026.", "Your policy now excludes any claim caused by scuba diving.", "Back conditions are now excluded from your cover.", "Your cover is subject to a new exclusion for asthma.", "We have accepted your application with this exclusion: any back condition."])
     await test(`an exclusion added: ${line}`, () => assert.deepEqual(exclusionOf(line), { words: [line] }));
+  // An application accepted with a change, and what it leaves out in the letter's own words (TE2 round 212).
+  const ACCEPTED = "We have accepted your application with a change.", SIGN = "Please sign and return this letter by 5 January 2027 to keep your cover.";
+  for (const line of ["Claims for asthma are not covered.", "We will not pay any claim for asthma.", "We will not cover asthma.", "Asthma is excluded.", "Asthma is not covered.", "Your plan does not cover asthma.", "Any illness of the lungs will not be covered."]) {
+    await test(`left out on acceptance: ${line}`, () => assert.deepEqual(exclusionOf(`${ACCEPTED}\n${line}\n${SIGN}`), { words: [ACCEPTED, line, SIGN] }));
+    await test(`alone it may be a refused claim: ${line}`, () => assert.equal(exclusionOf(`Thank you for your claim.\n${line}`), null));
+  }
+  for (const line of ["Your application has been accepted on special terms.", "We can only accept your application with one change.", "We are pleased to accept your application for critical illness cover, subject to the following conditions:", "We accepted your proposal with a restriction."]) await test(`accepted with a change: ${line}`, () => assert.ok(exclusionOf(`${line}\nAsthma is not covered.`)));
+  for (const text of [`${ACCEPTED}\nYour premium is S$75.00 a month.`, "We have accepted your application.\nAsthma is not covered.", "Your claim for asthma is not covered.", `${ACCEPTED}\nPaper statements are not covered.`, `${ACCEPTED}\nNothing is excluded.`]) await test(`leaves nothing out: ${text}`, () => assert.equal(exclusionOf(text), null));
+  await test("Home says it is added only when it waits on no answer", () => {
+    const letter = (text: string, day = 1) => ({ id: String(day), day, pages: [{ text: HEAD + text }] });
+    assert.deepEqual(exclusionAdded([letter(`${ACCEPTED}\nAsthma is not covered.`)]), { day: 1, adds: true });
+    assert.deepEqual(exclusionAdded([letter(`${ACCEPTED}\nAsthma is not covered.\n${SIGN}`)]), { day: 1, adds: false });
+    assert.deepEqual(exclusionAdded([letter("Asthma is now covered.", 2), letter(`${ACCEPTED}\nAsthma is not covered.`)]), { day: 1, adds: false });
+  });
   for (const line of ["You can cancel your policy within 14 days if you do not want this exclusion.", "This exclusion will not be removed.", "We may remove this exclusion after two years.", "The exclusion ends on 01/12/2028.", "You now pay S$75.00 a month.", "Please tell us if you do not agree.", "This followed your application to increase your cover.", "Your policy still offers cover for all other causes."])
     await test(`an ordinary sentence keeps the exclusion: ${line}`, () => assert.deepEqual(exclusionOf(`${ADDED}\n${WHAT}\n${line}`), { words: [ADDED, WHAT, line] }));
   for (const line of ["Please read the exclusions in your policy.", "Your policy has no exclusions.", "We may add an exclusion to your policy.", "We will not cover you if you do not pay."]) await test(`no exclusion added: ${line}`, () => assert.equal(exclusionOf(line), null));
