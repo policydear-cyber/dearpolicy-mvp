@@ -223,6 +223,15 @@ export function attachedDocumentsAdvice(message: string | null | undefined): { w
   return found ? { what: found[1], next: found[2] } : null;
 }
 
+/** A document whose list of people or cover was too long to read in one go, so it was read on a shorter part of it
+ * (lib/ai/extract-policy.ts smallerSample). Nobody was told that people after that part were left out (Test engineer). */
+export const LONG_LIST_NOTE = "This document lists more than DearPolicy could read in one go, so some of the people or cover in it may be missing.";
+/** Found by its exact words wherever it sits. The next step is one that works: fewer pages are read whole. */
+export function longListAdvice(message: string | null | undefined): { what: string; next: string } | null {
+  return (message ?? "").includes(LONG_LIST_NOTE)
+    ? { what: LONG_LIST_NOTE, next: "If something is missing, save the pages that show it as a separate PDF and upload that." } : null;
+}
+
 /** Scanned pages of a ready document that no reader looked at (lib/documents/processing-errors.ts notReadPagesNote).
  * Found by its own exact shape wherever it sits, like the note above. Nothing is known to be wrong with those pages, so
  * the next step never asks for a clearer copy. Allow-list: any other wording gives null. */
