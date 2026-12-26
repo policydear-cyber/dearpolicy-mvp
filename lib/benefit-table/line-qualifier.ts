@@ -17,6 +17,12 @@ const LIMITS = new RegExp([
   String.raw`\b(?:aged?|below|above|under|over)\s+\d{1,3}\b`, String.raw`\b\d+(?:\.\d+)?\s?%`, String.raw`\b(?:co-?insurance|co-?payment|deductible|excess)\b`, String.raw`\bfor\s+(?:each|every)\s+(?:full\s+)?\d`,
   String.raw`\bnot\s+(?:payable|covered|applicable|available)\b`, String.raw`\bwaiting\s+period\b`,
   String.raw`\b(?:twice|while)\b`, String.raw`\bevery\s+\d+\s+(?:months?|years?)\b`, String.raw`\bat\s+(?:replacement|market)\s+(?:cost|value)\b`,
+  // How it is paid out, falls, repeats or is shared with another benefit (wording probe, 26 Dec).
+  String.raw`\b(?:decreas|reduc|fall)(?:es|s|ing)\b`, String.raw`\b(?:in|over)\s+${NUMBER}\s+(?:equal\s+)?(?:(?:yearly|annual|monthly|quarterly|half-yearly)\s+)?(?:instal?lments?|payments?|payouts?|months?|years?)\b`,
+  String.raw`\b(?:shared\s+with|included\s+in|accelerat(?:ed|es|ing))\b`, String.raw`\b(?:every\s+(?:other|second|alternate)|once\s+every|biennial)\b`,
+  String.raw`[x\u00d7]\s*${NUMBER}\s+\p{L}+`, String.raw`[,(;]\s*${NUMBER}\s+(?:sessions?|visits?|trips?|nights?|days?|weeks?|months?|years?|times?|claims?|occasions?)\b`,
+  String.raw`\bnot\s+guaranteed\b`, String.raw`\b(?:double|triple)d?\b`, String.raw`\bfirst[\s-]loss\b`, String.raw`\blifetime\s+(?:limit|max(?:imum)?)\b`, String.raw`\bin\s+(?:the\s+)?aggregate\b`,
+  String.raw`\b(?:higher|greater|lower|lesser)\s+of\b`, String.raw`\bplus\b`, String.raw`\bper\s+(?:full\s+)?\d+\s+hours?\b`,
 ].join("|"), "giu");
 const flat = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}%.]+/gu, " ").replace(/\.(?!\d)/g, " ").replace(/\s+/g, " ").trim();
 /** `phrase` in `text` as whole words: "5% co-insurance" is not said by "25% co-insurance". */
@@ -117,6 +123,6 @@ export function sumQualifier(cover: Sum, rows: readonly { source: { documentId: 
   if (sum == null || !line || cover.fallingWords || cover.agedWords || cover.paidPart) return null;
   if (rows.some((r) => r.source.documentId === cover.source.documentId && r.source.page === cover.source.page && flat(r.source.excerpt) === flat(line))) return null;
   const cell = line.split("\t").find((c) => holds(c, sum)) ?? "", at = moneyIn(cell).find((f) => Math.abs(f.value - sum) < 0.005);
-  if (!at || !/^\s*(?:[(,;]\s*\S|(?:less|or|if|until|after|only|subject|unless|provided|per|for|reducing|falling|with|on|when|except|excluding|in|and)\b)/.test(cell.slice(at.index + at.length))) return null;
+  if (!at || !/^\s*(?:[(,;]\s*\S|(?:less|or|if|until|after|only|subject|unless|provided|per|for|reducing|falling|with|on|when|except|excluding|in|and|payable|paid|shared|included|accelerated|decreasing|not\s+guaranteed|plus)\b)/.test(cell.slice(at.index + at.length))) return null;
   return lineQualifier(line, /^([^:\d]{2,60}):/.exec(cell.trim())?.[1] ?? "", sum, [cover.cover]);
 }
