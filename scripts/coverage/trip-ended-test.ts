@@ -79,7 +79,7 @@ async function rules() {
     assert.equal(two.ended, undefined); assert.deepEqual(two.lines[1].notes, ["ended 4 Oct 2026"]); assert.deepEqual(two.lines[0].notes, []);
     assert.equal(homeCardSource({ sources: ["Heron Accident"], count: 2, parts: [{ name: "Heron Accident" }, { name: "Kestrel Single Trip", endedText: "4 Oct 2026" }] }), "Heron Accident");
     assert.match(readFileSync("app/page.tsx", "utf8"), /c\.endedText\?<strong className="coverage-status" data-testid="home-cover-ended"><Icon name="clock"\/>Ended \{c\.endedText\}/);
-    assert.match(readFileSync("app/coverage/page.tsx", "utf8"), /covered&&summary\?\.ended\?`Ended \$\{summary\.ended\}`:covered\?"Covered"/);
+    assert.match(readFileSync("app/coverage/page.tsx", "utf8"), /covered&&summary\?\.ended\?`Ended \$\{summary\.ended\}`:covered&&dates==="waiting"\?"Checking its dates…":covered&&dates==="failed"\?"On file":covered\?"Covered"/);
   });
 }
 
@@ -89,7 +89,7 @@ async function home() {
   if (process.env.DEARPOLICY_DISPOSABLE_DB !== "1" || !/@(localhost|127\.0\.0\.1)[:/]|host=\//.test(url)) { console.log("trip ended, Home: skipped (set DEARPOLICY_DISPOSABLE_DB=1 and a local DATABASE_URL)"); return; }
   for (const k of Object.keys(process.env)) if (/API_KEY|ANTHROPIC|OPENAI/i.test(k)) delete process.env[k];
   globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
-  const read = Array.from({ length: 2 }, () => randomUUID() as string);
+  const read = Array.from({ length: 3 }, () => randomUUID() as string);
   Object.assign(process.env, { DEV_AUTH_ENABLED: "1", DEARPOLICY_BENEFIT_TABLE: "1", DEARPOLICY_ALPHA_ACCOUNTS: read.join(",") });
   const { query } = await import("@/lib/db/client");
   const { GET: dashboard } = await import("@/app/api/dashboard/route");
@@ -154,6 +154,20 @@ async function home() {
     assert.equal((await household([{ ...single, product: "Kestrel Travel", from: -370, to: -190 }, { ...single, product: "Kestrel Travel", from: -189, to: -7 }]))("Travel").endedText, undefined);
     assert.equal((await household([{ ...single, product: "Kestrel Multi-Trip", from: -189, to: -7 }]))("Travel").endedText, undefined);
     assert.equal((await household([single, { ...single, number: null, role: "endorsement", from: -83, to: 10, lines: [] }]))("Travel").endedText, undefined);
+  });
+  await test("the cover's own page: each figure of the trip that is over says so, and no other (live check, 26 Dec)", async () => {
+    const { GET: cover } = await import("@/app/api/coverage/route");
+    type Shown = { verdict: string; confirmed: { coverage_product_name: string | null; endedText?: string; policy_id: string }[]; table: { product: string; endedText?: string; documentId?: string }[] };
+    const page = async (member: string, category: string) => await (await cover(new NextRequest(`http://localhost/api/coverage?familyMemberId=${member}&category=${encodeURIComponent(category)}`))).json() as Shown;
+    const { member } = await household([single, accident]), pa = await page(member, "Personal Accident");
+    assert.equal(pa.verdict, "covered"); assert.equal(pa.confirmed.length, 2);
+    assert.deepEqual(pa.confirmed.map((x) => x.endedText ?? null).sort(), [words(-83), null].sort());
+    const now = await page((await household([{ ...single, from: -2, to: 3 }])).member, "Travel");
+    assert.ok(now.confirmed.length); assert.ok(now.confirmed.every((x) => !x.endedText));
+    const read3 = (await household([{ ...single, cover: "Travel insurance" }, { ...accident, cover: "Accident cover" }], read[2])).member, travel = await page(read3, "Travel"), own = await page(read3, "Personal Accident");
+    assert.ok(travel.table.length && own.table.length);
+    for (const x of travel.table) { assert.equal(x.endedText, words(-83)); assert.equal(x.documentId, undefined); }
+    for (const x of own.table) assert.equal(x.endedText, /Single Trip/.test(x.product) ? words(-83) : undefined, x.product);
   });
   await test("Policy dates and Life stages say of a trip what its card says: nothing is asked once it is over", async () => {
     const { GET: dates } = await import("@/app/api/policies/dates/route");
