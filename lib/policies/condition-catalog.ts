@@ -47,8 +47,8 @@ const EVENTS=["death","terminal_illness","critical_illness","total_permanent_dis
 
 /** Read once per page, alongside the benefit pass and independent of it.
  *
- * The benefit pass gives up on a page as soon as its table has been parsed --
- * `parsedHere>=2` and it never sees the prose at all -- and on the pages that
+ * The benefit pass looks past a parsed table only for sentences that say what
+ * else is paid (beside-table.ts), and on the pages that
  * are only prose it correctly returns nothing, because exclusions are not
  * benefits. Either way the conditions were being read and thrown away. This
  * asks the other question about the same page.
