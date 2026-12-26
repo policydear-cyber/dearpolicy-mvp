@@ -1,0 +1,47 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { KEEP_REPORTS_DAYS, REPORT_KINDS, REPORT_KIND_CODES, type ReportKind } from "@/lib/reading-quality/problems";
+
+/** The one way to say something was read wrongly, about one person's cover (Coverage) or one document (Documents). It
+ * changes no amount: the note goes to DearPolicy (app/api/reading-reports). */
+export function TellUs({ about, name, fixed = false }: { about: { personId: string } | { documentId: string }; name: string; /** A problem reported about this person was fixed (useFixedReports). */ fixed?: boolean }) {
+  const [open, setOpen] = useState(false), [kind, setKind] = useState<ReportKind | "">(""), [text, setText] = useState("");
+  const [state, setState] = useState<"idle" | "sending" | "sent" | "error">("idle");
+  const id = "report-" + ("personId" in about ? about.personId : about.documentId);
+  const ready = !!kind && (kind !== "something_else" || !!text.trim());
+  const send = async () => {
+    setState("sending");
+    const r = await fetch("/api/reading-reports", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...about, kind, message: text }) }).catch(() => null);
+    setState(r?.ok ? "sent" : "error");
+  };
+  if (state === "sent") return <p className="cov-wrong muted" role="status">Thanks. We&rsquo;ll look into it.</p>;
+  if (!open) return <>{fixed ? <p className="cov-wrong muted" data-testid="report-fixed">A problem reported here is fixed. Choose Read again on <Link className="text-link" href="/policies">Documents</Link> to update it.</p> : null}<p className="cov-wrong"><button type="button" className="link-button" onClick={() => setOpen(true)}>Something wrong<span className="sr-only"> {"documentId" in about ? "in" : "for"} {name}</span>? Tell us</button></p></>;
+  return <form className="cov-report" data-testid="tell-us" onSubmit={(e) => { e.preventDefault(); if (ready && state !== "sending") void send(); }}>
+    <label htmlFor={`${id}-kind`}>What looks wrong {"documentId" in about ? "in" : "for"} {name}?</label>
+    <select id={`${id}-kind`} value={kind} onChange={(e) => setKind(e.target.value as ReportKind)}>
+      <option value="" disabled>Choose one…</option>
+      {REPORT_KIND_CODES.map((k) => <option key={k} value={k}>{REPORT_KINDS[k]}</option>)}
+    </select>
+    <label htmlFor={id}>What should it say?{kind === "something_else" ? "" : " (optional)"}</label>
+    <textarea id={id} rows={3} maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} aria-describedby={`${id}-kept`} placeholder="For example: the sum insured for the hospital plan should be S$1,000,000" />
+    <p id={`${id}-kept`} className="muted">We keep your note for {KEEP_REPORTS_DAYS} days to fix the problem, then delete it.</p>
+    <div className="schedule-controls">
+      <button type="submit" className="button secondary compact" disabled={!ready || state === "sending"}>{state === "sending" ? "Sending…" : "Send"}</button>
+      <button type="button" className="mini-button" onClick={() => setOpen(false)}>Cancel</button>
+    </div>
+    {state === "error" ? <p className="alert error" role="alert">That didn&rsquo;t send. Please try again.</p> : null}
+  </form>;
+}
+
+/** Ids of the documents and people whose reported problem was fixed lately. Nothing while it loads or when it can't. */
+export function useFixedReports(): { documents: string[]; people: string[] } {
+  const [fixed, setFixed] = useState<{ documents: string[]; people: string[] }>({ documents: [], people: [] });
+  useEffect(() => {
+    let on = true;
+    void fetch("/api/reading-reports").then((r) => (r.ok ? r.json() : null)).then((d) => { if (on && d?.fixed) setFixed(d.fixed); }).catch(() => undefined);
+    return () => { on = false; };
+  }, []);
+  return fixed;
+}

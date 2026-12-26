@@ -10,6 +10,7 @@ import { endedCardLine, type EndedKind } from "@/lib/policies/ended-card-line";
 import { isMatchedWording, matchedKind, referenceLinkLine } from "@/lib/policies/reference-link-note";
 import { asksReread } from "@/lib/documents/asks-reread";
 import { Icon } from "@/components/icons";
+import { TellUs, useFixedReports } from "@/components/tell-us";
 import Link from "next/link";
 import { lineFigure, linePeriodWords } from "@/lib/coverage/line-period";
 import { formatMoney } from "@/lib/format/currency";
@@ -247,6 +248,7 @@ export default function PoliciesPage() {
   // A ready document is read again only after a second click: it re-runs the reading on the PDF already kept.
   const [confirmRereadId, setConfirmRereadId] = useState<string | null>(null);
   const [detailsId, setDetailsId] = useState<string | null>(null);
+  const fixedReports = useFixedReports();
   /** A ready document's row shows Preview, Details and Delete; Read again, rarely needed, shows once its details are open
    * (or while it waits for its confirming press), so a row carries three actions, not four (DC 15 Dec: "UI still looks
    * very cluttered"). A document that needs reading again says so in its card, with its own Read again button. */
@@ -880,6 +882,8 @@ export default function PoliciesPage() {
             if (labels.length) return <p className="document-found" data-testid="document-found"><b>Found</b> {foundLine(labels)}. <Link className="text-link" href="/ledger">See in Coverage →</Link></p>;
             return null;
           })()}
+          {/* A reading problem they told us about is fixed (app/api/reading-reports); gone once the document is read again. */}
+          {canManage && !processing && policy.processing_status === "ready" && fixedReports.documents.includes(policy.id) && <div className="document-found" data-testid="report-fixed"><b>A problem reported here is fixed.</b> Choose Read again to update this document.{!manageOpen(policy) && !cardAsksReread(policy) && <div className="row-error-actions"><button type="button" className="mini-button" disabled={busy || !!deletingId || retryingId === policy.id} onClick={() => pressRead(policy)}>{retryingId === policy.id ? "Starting…" : confirmRereadId === policy.id ? CONFIRM_READ_AGAIN : "Read again"}</button></div>}</div>}
           {!processing && !policy.processing_error && passwordFor === policy.id && <LockedPdf policy={policy} wrong={false} rereading onUnlock={(password) => unlock(policy, password)} />}
           {/* Why, and the one next step that can work for this kind of failure (lib/documents/failure-advice.ts). */}
           {!processing && policy.processing_error && (() => {
@@ -903,6 +907,7 @@ export default function PoliciesPage() {
           <div className="document-meta">{(policy.quarantine_status === "scan_clean" || policy.quarantine_status === "not_scanned_prototype") && <PreviewLink policy={policy} />}{!processing && policy.processing_status === "ready" && <button className="mini-button" onClick={() => setDetailsId(detailsId === policy.id ? null : policy.id)}><Icon name="list"/>{detailsId === policy.id ? "Hide details" : "Details"}</button>}{canManage && !processing && policy.processing_status === "ready" && (manageOpen(policy) || cardAsksReread(policy)) && <button type="button" className="mini-button" data-testid="read-again-row" title="Read this document again from the file DearPolicy kept. People you chose for it stay chosen." disabled={busy || !!deletingId || retryingId === policy.id} onClick={() => pressRead(policy)}><Icon name="refresh"/>{retryingId === policy.id ? "Starting…" : confirmRereadId === policy.id ? CONFIRM_READ_AGAIN : "Read again"}</button>}{confirmRereadId === policy.id && <><button type="button" className="mini-button" onClick={() => setConfirmRereadId(null)}>Cancel</button><small className="reread-note" data-testid="reread-note">{policy.processing_status === "ready" ? <>Coverage for this document is unavailable for a minute while it&rsquo;s read again.</> : "This reads the whole document again."}</small></>}{canManage && <button className={`mini-button danger${confirmDeleteId === policy.id ? " armed" : ""}`} disabled={(processing && !policy.processing_stalled) || busy || !!deletingId} onClick={() => deleteDocument(policy)}><Icon name="trash"/>{deletingId === policy.id ? "Deleting…" : confirmDeleteId === policy.id ? "Confirm delete" : "Delete"}</button>}{confirmDeleteId === policy.id && <button className="mini-button" onClick={() => setConfirmDeleteId(null)}>Cancel</button>}</div>
 
           {detailsId === policy.id && <PolicyDetailsPanel policyId={policy.id} />}
+          {detailsId === policy.id && !processing && policy.processing_status === "ready" && <TellUs about={{ documentId: policy.id }} name={documentName(policy)} />}
         </div>;
       };
       // A long library shows its first documents and the rest behind one tap; a document that needs the household's attention is never behind it.

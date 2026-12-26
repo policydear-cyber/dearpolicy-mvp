@@ -45,14 +45,24 @@ export default function PrivacyPage() {
           <li><strong>Your documents:</strong> the policy schedules, certificates, wordings and letters you upload, and what we read from them, such as insurers, policy numbers, covers, amounts, premiums and dates. Insurance documents can contain identity numbers and health information. We show identity numbers masked in answers (for example S****567D).</li>
           <li><strong>Your claims and questions:</strong> claims you start, the evidence you add to them, and your questions and DearPolicy&rsquo;s answers.</li>
           <li><strong>Records that keep the service working:</strong> sign-in attempts (to stop password guessing), error logs, and a record of how much reading and answering each household uses.</li>
+          <li><strong>What went wrong when we read a document:</strong> the kind of file, its number of pages and which kinds of mistake were found, such as &ldquo;end date not used&rdquo;. This record never holds names, amounts, policy numbers or wording from the document.</li>
+          <li><strong>What you tell us is wrong:</strong> the note you send from &ldquo;Something wrong? Tell us&rdquo;.</li>
         </ul>
       </section>
 
       <section className="section">
         <h2>How we use it</h2>
         <p>
-          Only to run DearPolicy for your household: to show what your policies cover, to answer your questions, to help you prepare a claim, and to keep the service secure and working.
+          To run DearPolicy for your household: to show what your policies cover, to answer your questions, to help you prepare a claim, and to keep the service secure and working.
           We do not sell your information, and we do not use it for advertising.
+        </p>
+        <p>
+          <strong>To read documents better for everyone.</strong> We compare the records of what went wrong across all households to find what to fix first, and we read the notes you send us.
+          We do not use your documents to train AI models.
+        </p>
+        <p>
+          <strong>Page layouts, only if you say yes.</strong> The household owner can choose to let us keep the layout of pages that were read wrongly, to fix the problem for everyone. Names, amounts and other details are hidden before anything is kept: words become xxx and digits become 9. Only common insurance words and currency signs stay.
+          This is off unless the owner turns it on under Account settings. DearPolicy works the same either way, and turning it off deletes every layout we kept.
         </p>
       </section>
 
@@ -60,6 +70,7 @@ export default function PrivacyPage() {
         <h2>Who helps us run the service</h2>
         <ul>
           <li><strong>Anthropic</strong> reads your documents and writes the answers to your questions, using its Claude models. The pages and questions it needs are sent to it for that purpose only. Under Anthropic&rsquo;s commercial terms, information sent through its API is not used to train its models, and Anthropic deletes what it is sent and what it writes back within 30 days (longer only if a request is flagged for misuse or the law requires it). Questions are answered through Anthropic&rsquo;s standard API. Reading documents in the background may use Anthropic&rsquo;s batch service instead, which is the same company and the same handling of your information. DearPolicy does not use Anthropic&rsquo;s file storage.</li>
+          <li><strong>Baidu</strong>, in China, reads pages that are scanned or photographed, and pages whose tables we check against their picture, using its PaddleOCR service. Each page is sent to it as it is, so it receives whatever is printed on it. <ToConfirm>how long Baidu keeps a page it is sent, and what else it may do with it.</ToConfirm></li>
           <li><strong>Supabase</strong> stores your records and files and handles signing in.</li>
           <li><strong>Vercel</strong> hosts the website.</li>
           <li><strong>Sentry</strong> receives a report when something goes wrong on our servers. A report holds the kind of error, where in our code it happened and which page it was on. It never holds your documents, your questions, names, email addresses or amounts.</li>
@@ -67,7 +78,7 @@ export default function PrivacyPage() {
           <li><strong>Pinecone</strong> keeps passages of your documents, as search entries, so the right page can be found when you ask a question. This is used only when that search is switched on, and a document&rsquo;s passages are removed from it when you delete the document.</li>
           <li><strong>Checking uploads for malware:</strong> when this is switched on, only a fingerprint of each file (a code worked out from the file, from which the file cannot be rebuilt) is checked with VirusTotal. The file itself is not sent. A file VirusTotal flags is refused; a file it has no record of is marked &ldquo;not malware-scanned&rdquo;. Malware checking is off for the beta today, so every file is shown as &ldquo;not malware-scanned&rdquo;. We will update this notice before switching it on.</li>
         </ul>
-        <p>Your records and files are kept in Singapore (Supabase&rsquo;s Southeast Asia region), and the website&rsquo;s server runs in Singapore (Vercel; its pages and images are delivered from Vercel&rsquo;s worldwide network). Anthropic and Pinecone are outside Singapore: <ToConfirm>where Anthropic processes what it is sent (mainly the United States), and whether document search (Pinecone, United States by default) is switched on for the beta.</ToConfirm></p>
+        <p>Your records and files are kept in Singapore (Supabase&rsquo;s Southeast Asia region), and the website&rsquo;s server runs in Singapore (Vercel; its pages and images are delivered from Vercel&rsquo;s worldwide network). Anthropic, Baidu and Pinecone are outside Singapore: <ToConfirm>where Anthropic processes what it is sent (mainly the United States), and whether document search (Pinecone, United States by default) is switched on for the beta.</ToConfirm></p>
       </section>
 
       <section className="section">
@@ -83,6 +94,7 @@ export default function PrivacyPage() {
         <h2>Removing your information</h2>
         <ul>
           <li><strong>A document:</strong> delete it from Documents. Its file is removed from storage, and everything read from it is deleted: its page text, the passages used to search it (in our database and in Pinecone), and the covers, amounts, names and policy numbers taken from it. We keep only a record that a document was deleted and when, with none of its content. If a step cannot finish straight away, it is retried automatically until it does. Answers DearPolicy already gave you that quoted it, or drew on it, are replaced by a note that the document was deleted (the questions you typed stay), claim calculations that used it keep only that a calculation was made, coverage summaries are worked out again without it, and the links between its sections and your covers are removed.</li>
+          <li><strong>What we keep to read documents better:</strong> the record of what went wrong, your notes about a document and its page layouts are deleted with the document. Your notes are deleted after 90 days in any case, and page layouts after 180 days.</li>
           <li><strong>Your whole household:</strong> the owner can choose &ldquo;Permanently delete household&rdquo;. Its family profiles, documents, claims and chats are removed, and their files are deleted from storage straight after.</li>
           <li><strong>A copy first:</strong> the owner can download an export of the household before deleting it.</li>
           <li><strong>Your sign-in:</strong> to close the account itself, contact us at the address above.</li>
