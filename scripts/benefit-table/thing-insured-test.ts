@@ -47,7 +47,7 @@ async function main() {
     globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
     const { query } = await import("@/lib/db/client"), { PROMPT_VERSION } = await import("@/lib/benefit-table/service");
     const { GET: coverage } = await import("@/app/api/benefit-table/route"), { GET: schedule } = await import("@/app/api/benefits/route");
-    const plan = async (product: string, kind: string, rows: [string, number, string][], more = "") => {
+    const plan = async (product: string, kind: string, rows: [string, number, string][], more = "", stored: "fixed" | "none" = "fixed") => {
       const id = randomUUID(), user = randomUUID(), pid = randomUUID(), number = "TH-4418-2", cover = rows[0][0], sum = rows[0][1];
       Object.assign(process.env, { DEV_AUTH_ENABLED: "1", DEARPOLICY_BENEFIT_TABLE: "1", DEARPOLICY_ALPHA_ACCOUNTS: id, DEV_ACCOUNT_ID: user });
       await query("INSERT INTO accounts(id,name) VALUES($1,'Test household things insured')", [id]);
@@ -65,16 +65,18 @@ async function main() {
         covers: PEOPLE.map((person) => ({ person, product, cover, plan: null, riderOf: null, policyNumber: number, sumInsured: sum, asOf: null, premium: null, premiumFrequency: null, startDate: null, endDate: null, page: 1, quote: rows[0][2] })),
         benefits: rows.map((r, i) => ({ section: null, column: null, benefit: r[0], pays: "up_to", value: r[1], period: null, basis: null, percentOf: null, baseAmount: null, baseQuote: null, cap: null, capQuote: null, conditions: [], page: 1, quote: r[2], _link: i })) };
       await query("INSERT INTO benefit_readings(policy_id,account_id,reading,model,prompt_version,read_at) VALUES($1,$2,$3::jsonb,'test',$4,now())", [pid, id, JSON.stringify({ document, pages: [] }), PROMPT_VERSION]);
-      for (const r of rows) await query("INSERT INTO policy_benefits(account_id,policy_id,benefit_name,formula_kind,formula_value,currency,source_page,quote) VALUES($1,$2,$3,'fixed',$4,'SGD',1,$5)", [id, pid, r[0], r[1], r[2]]);
+      for (const r of rows) await query("INSERT INTO policy_benefits(account_id,policy_id,benefit_name,formula_kind,formula_value,currency,source_page,quote) VALUES($1,$2,$3,$6,$4,'SGD',1,$5)", [id, pid, r[0], stored === "none" ? null : r[1], r[2], stored]);
       await query("INSERT INTO benefit_links(account_id,section_key,cover_key,why,chosen_by) VALUES($1,$2,$3,'test','model')", [id, sectionKeyOf(pid, { section: null, column: null }), coverKeyOf({ product, cover, plan: null, riderOf: null })]);
       const data = await (await coverage(new NextRequest("http://localhost/api/benefit-table"))).json() as BenefitTableData;
       const listed = await Promise.all(members.map(async (m) => ((await (await schedule(new NextRequest(`http://localhost/api/benefits?familyMemberId=${m}`))).json()) as { benefits: { benefitName: string }[] }).benefits.map((b) => b.benefitName).sort()));
       return { shown: PEOPLE.map((name) => data.people.find((p) => p.name === name)?.rows.map((x) => x.benefit).sort() ?? []), listed, page: renderToStaticMarkup(createElement(BenefitTableCoverage, { data })).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ") };
     };
     await test("a joint home plan: building and contents stand for both owners, with no doubt whose they are", async () => {
-      const { shown, listed, page } = await plan("Tern Home Plan", "Home", [["Damage to the building", 400000, "Damage to the building: up to S$400,000"], ["Contents", 60000, "Contents: up to S$60,000"]]);
+      for (const stored of ["fixed", "none"] as const) {
+      const { shown, listed, page } = await plan("Tern Home Plan", "Home", [["Damage to the building", 400000, "Damage to the building: up to S$400,000"], ["Contents", 60000, "Contents: up to S$60,000"]], "", stored);
       assert.deepEqual(shown, Array(2).fill(["Contents", "Damage to the building"])); assert.deepEqual(listed, shown);
       assert.doesNotMatch(page, /may be for|couldn’t tell/); assert.match(page, /Shared with Hana Aziz\. These amounts are for the home, not for each person\./);
+      }
     });
     await test("control: two cars in one file, and a limit for each person below the line, are as before (Critic on #1630)", async () => {
       const cars = await plan("Tern Motor", "Motor", [["Third party liability", 500000, "Third party liability: up to S$500,000"], ["Own damage", 80000, "Own damage: up to S$80,000"]], "\nVehicle: SGA1234B\nVehicle: SGB5678C");
