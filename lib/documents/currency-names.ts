@@ -36,8 +36,8 @@ export function currenciesNamed(text: string): string[] {
   // A letter that is the benefit's own label, not a currency: after a word ("Plan A $100", "Class C - $50"), in list markers
   // ("(A) $100", "A) $100"), after a digit ("Option 1A $100"). Glued to the sign ("A$", "C$") it is a currency.
   // The letter may end a list of plans, classes, wards or tables ("Table 2 A/B/C $760", "Class B2/C $2,000", "Plans A-C $500"):
-  // live, 26 Dec, one such row left a whole booklet's amounts with no currency. After a number the list needs its separator: "Plan 1 C $500" may be Canadian (Critic on #1565).
-  const LABEL_LIST = /(?<![A-Za-z])(?:plans?|class(?:es)?|wards?|tables?|options?|types?|tiers?|levels?|categor(?:y|ies)|groups?)\s+(?:(?:\d{1,2}\s+)?(?:(?:[A-Z]\d?|\d{1,2}[A-Z]?)\+?\s*(?:[\/,&\u2013-]|\band\b|\bor\b)\s*){1,8})?$/i;
+  // live, 26 Dec, one such row left a whole booklet's amounts with no currency. After a number the list needs its separator: "Plan 1 C $500" and "Plan 1, C $500" may be Canadian (Critic on #1565).
+  const LABEL_LIST = /(?<![A-Za-z])(?:plans?|class(?:es)?|wards?|tables?|options?|types?|tiers?|levels?|categor(?:y|ies)|groups?)\s+(?:(?:\d{1,2}\s+)?(?:(?:[A-Z]\d?|\d{1,2}[A-Z]?)\+?\s*(?:[\/,&\u2013-]|\band\b|\bor\b)\s*){2,8}|(?:\d{1,2}\s+)?(?:[A-Z]\d?|\d{1,2}[A-Z])\+?\s*(?:[\/,&\u2013-]|\band\b|\bor\b)\s*|\d{1,2}\s*(?:[\/&]|\band\b|\bor\b)\s*)?$/i;
   const endsLabelList = (text: string, off: number) => LABEL_LIST.test(text.slice(Math.max(0, off - 60), off));
   const labelBefore = (text: string, off: number, open: string, close: string, n: string, gap: string) =>
     (n === "A" || n === "C" || n === "M" || n === "R") && gap !== "" && (open !== "" || close !== "" || endsLabelList(text, off) || /[A-Za-z]{2,} *[\[({]?$/.test(text.slice(Math.max(0, off - 14), off)) || /\d$/.test(text.slice(Math.max(0, off - 1), off)));

@@ -92,7 +92,8 @@ async function main() {
   await test("a new premium after the sentence, or a plain title above it, leaves the raise; a condition still does not", () => {
     const of = (body: string) => setsDeathBenefit([{ text: `Policy Endorsement\n${body}` }])?.to ?? null, raise = "Death benefit is increased from S$100,000 to S$150,000.";
     for (const body of [`${raise}\nThe new annual premium is S$900.`, `${raise} The new premium will be S$75.00 per month.`, `Change of benefit\n${raise}`]) assert.equal(of(body), 150000, body);
-    for (const body of [`${raise}\nThe new annual premium is S$900 and must be paid before the increase starts.`, `${raise}\nThe new sum applies only to accidents.`, `${raise}\nThe new premium is payable first.`, `Change of accidental benefit\n${raise}`]) assert.equal(of(body), null, body);
+    for (const body of [`${raise}\nThe new annual premium is S$900 and must be paid before the increase starts.`, `${raise}\nThe new sum applies only to accidents.`, `${raise}\nThe new premium is payable first.`, `Change of accidental benefit\n${raise}`,
+      `${raise}\nThe new annual premium is S$900.\nThis change applies only once it is paid.`, `${raise}\nThe new annual premium is S$900. This applies only once it is paid.`, `${raise} The new premium will be S$75.00 per month.\nIf it is not paid, the old sum stays.`]) assert.equal(of(body), null, body);
   });
   console.log(`raised death: ${passed} passed, ${failures.length} failed`);
   for (const f of failures) console.error(" - " + f);
