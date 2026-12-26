@@ -6,6 +6,7 @@
  *
  * Every amount still passes lib/claims/monetary-gate.ts: it must map to the person's verified cover, cite the page and
  * carry the currency the page prints. */
+import { isNotTaken } from "@/lib/benefit-table/row-status";
 import type { PersonCover, TableRow } from "@/lib/benefit-table/assemble";
 import { benefitName, rowDetail, shortFigure } from "@/lib/benefit-table/headline";
 import { categoryOfBenefit } from "@/lib/coverage/table-figures";
@@ -38,7 +39,7 @@ const otherSide = (part: string, benefit: string) => part.toLowerCase().split(/[
 function purposeOf(row: TableRow, facts: ClaimFacts): Purpose | null {
   const name = `${row.benefit} ${row.section ?? ""}`;
   // A limit on what several benefits pay together is never what a claim pays (lib/benefit-table/check.ts combinedLimit).
-  if (row.figure.kind === "projected" || row.pays === "not_covered" || row.notInForce || row.combinedLimit) return null;
+  if (row.figure.kind === "projected" || row.pays === "not_covered" || isNotTaken(row.notInForce) || row.combinedLimit) return null;
   if (facts.eventType === "accident" && facts.fractureBodyPart && /fractur/i.test(name)) {
     const words = partWords(facts.fractureBodyPart);
     if (words.length && words.every((w) => new RegExp(`\\b${w}s?\\b`, "i").test(row.benefit)) && !otherSide(facts.fractureBodyPart, row.benefit)) return "fracture";
