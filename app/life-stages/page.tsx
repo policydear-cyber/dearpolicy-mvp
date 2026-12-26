@@ -94,7 +94,7 @@ function Body({ data }: { data: Payload }) {
     {!!notRenewedNames.length && <p className="muted">Not shown: {listOfNames(notRenewedNames)}, which the household said wasn&rsquo;t renewed.</p>}
     {/* The insurer's own page says it ended or matured (TE2 round 107 #2). */}
     {(data.ended ?? []).map((e) => <p key={e.name} className="muted" data-testid="life-ended">{e.personEnd ? personEndNotShown(e.name, e.personEnd) : <>Not shown: {e.name}, which the insurer&rsquo;s letter says {endedWords(e.kind ?? (e.matured ? "matured" : "ended"))}.</>}</p>)}
-    {(data.tripsOver ?? []).map((t) => <p key={t.name} className="muted" data-testid="life-trip-over">Not shown: {t.name}, which ended on {t.endsText}.</p>)}
+    {(data.tripsOver ?? []).map((t) => <p key={`${t.name}|${t.endsText}`} className="muted" data-testid="life-trip-over">Not shown: {t.name}, which ended on {t.endsText}.</p>)}
     {!!endedNames.length && <p className="muted">Not shown: {listOfNames(endedNames)}, which the household said {endedNames.length === 1 ? "has" : "have"} ended.</p>}
     {data.saidDied && !!policies.length && <p className="muted" data-testid="life-said-died">A letter on file says {data.member!.name ?? "this person"} has died, so no ages or timeline are shown.</p>}
     {data.age == null && !data.saidDied && !!policies.length && <p className="muted">Add {data.member!.name ? `${data.member!.name}’s` : "a"} date of birth in <Link href="/family">Family</Link> to see ages here.</p>}
