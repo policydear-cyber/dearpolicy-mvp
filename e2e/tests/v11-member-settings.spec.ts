@@ -48,7 +48,7 @@ test("An invited member is told what their own empty household is, and that nobo
   const other = "?household=00000000-0000-4000-8000-000000000001", someone = "/api/household/members/00000000-0000-4000-8000-000000000002";
   expect((await post(owner, `/api/household/invitations${other}`, { email: `no-one-${run}@example.test` })).text).toContain("ANOTHER_HOUSEHOLD_OPEN");
   const person = "/api/family/00000000-0000-4000-8000-000000000004", folder = "/api/policies/folders/00000000-0000-4000-8000-000000000005";
-  for (const [method, path] of [["PATCH", someone], ["DELETE", someone], ["PATCH", "/api/household"], ["DELETE", "/api/household"], ["POST", "/api/family"], ["PATCH", person], ["DELETE", person], ["POST", "/api/policies/upload/start"], ["POST", "/api/policies/folders"], ["PATCH", folder], ["DELETE", folder], ["POST", "/api/household/export"]]) {
+  for (const [method, path] of [["PATCH", someone], ["DELETE", someone], ["PATCH", "/api/household"], ["DELETE", "/api/household"], ["POST", "/api/family"], ["PATCH", person], ["DELETE", person], ["POST", "/api/policies/upload/start"], ["POST", "/api/policies/folders"], ["PATCH", folder], ["DELETE", folder], ["POST", "/api/household/export"], ["PUT", "/api/household/reading-choice"]]) {
     const refused = await owner.evaluate(async ([url, how]) => (await fetch(url, { method: how, headers: { "content-type": "application/json" }, body: JSON.stringify({ role: "owner", name: "Renamed", confirmName: "The Rivera home", filename: "schedule.pdf", mimeType: "application/pdf", byteSize: 900 }) })).json(), [path + other, method]);
     expect(refused.reasonCode, `${method} ${path}`).toBe("ANOTHER_HOUSEHOLD_OPEN");
   }

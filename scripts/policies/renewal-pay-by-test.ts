@@ -138,6 +138,12 @@ async function main() {
         assert.equal(await got(), undefined, "another insurer's, another number's");
         await add("TM-880042", "renewal_statement", said);
         assert.deepEqual(await got(), { payByText: "12 Jan 2027" });
+        // Known only from its notice, printing no end (TE2 round 192 #1): the day still shows, never on a lapsed policy or one long ahead.
+        const alone = { ...runs, state: "no_date", endsOn: null, endsText: null, startedOn: null } as PolicyDate;
+        assert.deepEqual(await got(alone), { payByText: "12 Jan 2027" });
+        for (const p of [{ ...alone, lapsed: "Lapsed on 3 Sep 2026" }, { ...alone, severalPolicies: true }] as PolicyDate[]) assert.equal(await got(p), undefined);
+        assert.equal((await withRenewalPayBy(account, [alone], TODAY - 100))[0].renewalPayBy, undefined);
+        assert.match(line({ ...alone, renewalPayBy: { payByText: "12 Jan 2027" } }), /^The renewal notice asks for payment by 12 Jan 2027\.$/);
         for (const p of [{ ...runs, shortTerm: true }, { ...runs, maturesOnEnd: true }, { ...runs, state: "not_renewed" }] as PolicyDate[]) assert.equal(await got(p), undefined, "nothing to renew");
         assert.equal(await got(runs, randomUUID()), undefined);
         await add("TM-880042", "renewal_statement", said.replace("12/01/2027", "10/01/2027"));

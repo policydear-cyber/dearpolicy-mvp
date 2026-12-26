@@ -1566,6 +1566,8 @@ div.answer-point { display: grid; gap: var(--sp-1); }
 .cov-wrong { margin: var(--sp-1) 0 0; }
 .cov-wrong .link-button { color: var(--muted); font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
 .cov-report { display: grid; gap: var(--sp-2); max-width: 560px; margin-top: var(--sp-2); font-size: var(--fs-sm); }
+.cov-report select { width: 100%; font: inherit; min-height: 44px; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); }
+.cov-report .muted { margin: 0; }
 .cov-report textarea { width: 100%; font: inherit; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--surface); }
 .cov-also { list-style: none; margin: 0; padding: 0; }
 .cov-also li { display: flex; justify-content: space-between; gap: var(--sp-3); align-items: baseline; padding: var(--sp-2) 0; border-bottom: 1px solid var(--line); font-size: var(--fs-sm); }

@@ -7,6 +7,7 @@ import { AccountTabs } from "@/components/account-tabs";
 import { Icon } from "@/components/icons";
 import { customerMessage } from "@/components/customer-text";
 import { clearHouseholdDeviceMemory } from "@/components/device-memory";
+import { ReadingChoice } from "./reading-choice";
 import { HOUSEHOLD_CURRENCIES, HOUSEHOLD_CURRENCY_LABELS, NO_HOUSEHOLD_CURRENCY } from "@/lib/documents/household-currency-options";
 import { hasNoHousehold, openNoHousehold } from "@/components/no-household";
 import { forHousehold } from "@/components/for-household";
@@ -238,6 +239,8 @@ export default function HouseholdPage() {
             {!isOwner && <p className="lead" style={{ marginTop: 8 }}>Only the household owner can change its currency.</p>}
             {currencyStatus && <div className={`upload-status${currencyBad ? " error" : ""}`} role={currencyBad ? "alert" : "status"} data-testid="currency-status">{currencyStatus}</div>}
           </section>
+
+          {isOwner && <ReadingChoice household={activeId} />}
 
           {isOwner && <HouseholdExportPanel household={activeId} />}
 

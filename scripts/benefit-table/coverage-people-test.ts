@@ -67,7 +67,7 @@ test("uploading is the owner's: a confirmed member is told who can upload, never
   // Per person: the upload sentence and its link sit behind canManage; the member sentence carries no link and no "upload it".
   assert.match(src, /askUpload\?canManage\?<> Upload \{person\.name\}’s schedule or certificate on <Link[^>]*href="\/policies">Documents<\/Link>\.<\/>:<span data-testid="table-person-none-member"> The household owner can upload \{person\.name\}’s schedule or certificate\.<\/span>:null/);
   // Nothing on its way that could be wrong: the step is to upload, so no "Tell us" on that card (TE2 round 30 #7).
-  assert.match(src, /\{!askUpload&&<TellUs person=\{person\}\/>\}/);
+  assert.match(src, /\{!askUpload&&<TellUs about=\{\{personId:person\.id\}\} name=\{person\.name\} /);
   // Whole page empty: the same split.
   assert.match(src, /canUpload\?<>No covers yet\. Upload a policy schedule or certificate on the <Link[^>]*href="\/policies">Documents page<\/Link>\.<\/>:<span data-testid="table-empty-member">No covers yet\. The household owner can upload a policy schedule or certificate\.<\/span>/);
   assert.match(src, /const canUpload=useCanManageHousehold\(\);/);

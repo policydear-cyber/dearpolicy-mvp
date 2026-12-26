@@ -71,7 +71,7 @@ function Body({ data }: { data: Payload }) {
   const renewDue = renewalDue.filter((n) => !oneOff.has(n)), endedDue = renewalDue.filter((n) => oneOff.has(n));
   const notRenewedNames = notRenewed.filter((n) => !oneOff.has(n)), endedNames = notRenewed.filter((n) => oneOff.has(n));
   // Already named above as "Not shown": the card below never says nothing was found (TE2 on #1464).
-  const namedAbove = renewalDue.length + notRenewed.length + (data.ended ?? []).length > 0;
+  const namedAbove = renewalDue.length + notRenewed.length + (data.ended ?? []).length + (data.tripsOver ?? []).length > 0;
   const home = `/?familyMemberId=${encodeURIComponent(data.member!.id)}`;
   // Whole life, as printed, is a printed term: drawn to the edge, never "None of these policies prints an end" (TE2 on #1198).
   const anyDate = policies.some((p) => p.endsOn || p.premiumsEnd || p.matures || p.lifeTerm);
@@ -80,8 +80,9 @@ function Body({ data }: { data: Payload }) {
   // not asked to upload as if nothing was (new-household score round 3, 15 Dec).
   const maturing = data.maturing ?? [];
   // Which of those have pages missing: the date may be on one of them (TE2 round 154 #3).
-  const missingPages = (data.noDatesPart ?? []).map((x) => ` ${onlyPagesOnFile(x, noDates.length > 1 ? x.name : undefined).replace(/^o/, "O")}.`).join("");
-  const nothingOnFile = !policies.length && !noDates.length && !renewalDue.length && !notRenewed.length && !(data.ended ?? []).length && !maturing.length;
+  const missingPages = (data.noDatesPart ?? []).map((x) => ` ${onlyPagesOnFile(x, noDates.length > 1 ? x.name : undefined).replace(/^o/, "O")}.`).join("")
+    + (data.noDatesPay ?? []).map((x) => ` The renewal notice for ${x.name} asks for payment ${x.payBefore ? "before" : "by"} ${x.payByText}.`).join("");
+  const nothingOnFile = !policies.length && !noDates.length && !renewalDue.length && !notRenewed.length && !(data.ended ?? []).length && !(data.tripsOver ?? []).length && !maturing.length;
   const role = useHouseholdRole();
   // A document of this person's is on file and could not be read: said as Home says it, never "No policies on file" (TE2 round 172 #2).
   const notRead = data.notRead ? personNotRead(data.member?.name ?? "This person", data.notRead.count, data.notRead.failed, data.notRead.locked, role !== "member", true) : null;
@@ -94,6 +95,7 @@ function Body({ data }: { data: Payload }) {
     {!!notRenewedNames.length && <p className="muted">Not shown: {listOfNames(notRenewedNames)}, which the household said wasn&rsquo;t renewed.</p>}
     {/* The insurer's own page says it ended or matured (TE2 round 107 #2). */}
     {(data.ended ?? []).map((e) => <p key={e.name} className="muted" data-testid="life-ended">{e.personEnd ? personEndNotShown(e.name, e.personEnd) : <>Not shown: {e.name}, which the insurer&rsquo;s letter says {endedWords(e.kind ?? (e.matured ? "matured" : "ended"))}.</>}</p>)}
+    {(data.tripsOver ?? []).map((t) => <p key={`${t.name}|${t.endsText}`} className="muted" data-testid="life-trip-over">Not shown: {t.name}, which ended on {t.endsText}.</p>)}
     {!!endedNames.length && <p className="muted">Not shown: {listOfNames(endedNames)}, which the household said {endedNames.length === 1 ? "has" : "have"} ended.</p>}
     {data.saidDied && !!policies.length && <p className="muted" data-testid="life-said-died">A letter on file says {data.member!.name ?? "this person"} has died, so no ages or timeline are shown.</p>}
     {data.age == null && !data.saidDied && !!policies.length && <p className="muted">Add {data.member!.name ? `${data.member!.name}’s` : "a"} date of birth in <Link href="/family">Family</Link> to see ages here.</p>}
