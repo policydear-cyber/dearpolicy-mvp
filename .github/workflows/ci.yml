@@ -521,6 +521,8 @@ jobs:
         run: npm run policies:letter-asks-test
       - name: A renewal notice's pay-by day, and a policy's next premium on its own row
         run: npm run policies:renewal-pay-by-test
+      - name: The day a hospital bill asks to be paid by, never on a paid or settled one
+        run: npm run policies:bill-pay-by-test
       - name: No gaps or ages to come for someone a letter says has died
         run: npm run family:said-died-test
       - name: Premium end dates, maturity dates and illustrated values kept only where printed

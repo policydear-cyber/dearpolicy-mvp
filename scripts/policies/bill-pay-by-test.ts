@@ -27,6 +27,14 @@ async function main() {
     for (const s of ["PAID", "Status: Paid", "Paid in full.", "Paid on 20/12/2026", "Payment received with thanks.", "This bill has been paid.", "No payment is needed.", "No further payment is due.", "You do not need to pay.", "This is not a bill.", "This is an estimate.", "The balance will be deducted from your MediSave.", "Thank you for your payment."]) assert.equal(of(`${BILL}Please pay by 9 January 2027.\n${s}`), null, s);
     assert.equal(of(`${HEAD}Please pay by 9 January 2027.`), null, "part is paid and no balance is printed");
   });
+  await test("the insurer has paid it or has it, and the person's own part is nothing", () => {
+    const WHOLE = "Marsh Lane Hospital\nHospital bill 88120\nPatient: Ivo Lindgren\nTotal bill: S$14,640.00\n", PAY = "\nPlease pay by 9 January 2027.";
+    for (const s of ["Patient payable: S$0.00", "Payable by patient\tS$0.00", "Amount payable by patient\tNIL", "You pay: S$0.00", "Your share: S$0.00", "Balance due (SGD): 0.00", "Covered by your insurer in full.", "Your insurer has paid this bill.", "Kestrel Health has settled this bill directly with us.",
+      "This bill has been sent to Kestrel Health.", "We have billed your insurer directly.", "Bill to: Kestrel Health", "Kestrel Health will pay the full amount.", "Cashless claim approved: S$14,640.00", "Settled by insurer: S$14,640.00", "Less: insurance S$14,640.00", "MediSave: S$14,640.00", "Received by card: S$14,640.00",
+      "*** PAID ***", "Date paid: 20/12/2026", "Official receipt", "Refund due to you: S$50.00", "Your GIRO account will be debited on 9 January 2027.", "Zero balance", "Amount payable\nNil", "This bill has been replaced by bill 88121."]) assert.equal(of(WHOLE + s + PAY), null, s);
+    for (const s of ["Settled by insurer: S$10,026.00\nBalance due from patient: S$4,614.00", "MediSave: S$0.00\nBalance due: S$4,614.00", "Amount due from insurer: S$0.00\nBalance due from patient: S$4,614.00", "Bill to: Ivo Lindgren", "You can pay by GIRO or card.", "If your insurer has paid this bill, please ignore it.", "Your previous balance: S$0.00\nBalance due: S$4,614.00", "Payable by patient: S$4,614.00\nMediSave: S$10,026.00"])
+      assert.equal(of(WHOLE + s + PAY), "by 9 Jan 2027", s);
+  });
   await test("a day gone, two days, a case, a changed day, or a day of something else", () => {
     for (const s of ["Please pay by 20 December 2026.", "Please pay before 26 December 2026.", "Please pay by 9 January 2027.\nPayment due date: 20/01/2027", "If you are not claiming, please pay by 9 January 2027.", "If your claim is declined:\nPlease pay by 9 January 2027.", "Please pay by 9 January 2027.\nYour payment date has been extended.",
       "Next review: 9 January 2027", "Please send your claim by 9 January 2027.", "Please pay within 14 days.", "Kestrel Health will pay by 9 January 2027.", "Antenatal visit\nDue date: 9 January 2027"]) assert.equal(of(BILL + s), null, s);
@@ -62,6 +70,10 @@ async function main() {
       await test("a receipt for that bill ends it; one for another bill does not", async () => {
         await doc("other", "Marsh Lane Hospital\nReceipt\nBill 77001\nPaid in full", ivo); assert.deepEqual(await home(ivo, "Ivo Lindgren"), [LINE]);
         await doc("claim_receipt", "Marsh Lane Hospital\nReceipt\nBill 88120\nPaid in full", ivo); assert.deepEqual(await home(ivo, "Ivo Lindgren"), []);
+      });
+      await test("the insurer's letter saying it paid that bill ends it too", async () => {
+        await doc("medical_bill", (BILL + PAY).replace("88120", "90417"), ivo); assert.deepEqual(await home(ivo, "Ivo Lindgren"), [LINE.replace("88120", "90417")]);
+        await doc("claim_decision", "Kestrel Health\nBill 90417\nWe have now paid the whole hospital bill.", ivo); assert.deepEqual(await home(ivo, "Ivo Lindgren"), []);
       });
     } finally { await query("DELETE FROM accounts WHERE id=$1", [id]); }
   } else console.log("database part skipped (set DEARPOLICY_DISPOSABLE_DB=1 and a local DATABASE_URL to run)");
