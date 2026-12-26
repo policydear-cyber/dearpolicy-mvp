@@ -26,7 +26,8 @@ T("C3 a currency of several countries, or of three decimals, is still not guesse
 });
 T("C4 a code beside a reference number, a rate or a count is no amount", () => {
   assert.deepEqual(benefitRowsFromText("Policy number\tSAR 123456\nReference\tPLN 2024"), []);
-  for (const v of ["SAR 1.5x", "SAR 123456", "PLN 100", "ALL 3 plans", "TRY 3 times"]) assert.equal(parseBenefitValue(v), null, v);
+  for (const v of ["SAR 1.5x", "SAR 123456", "PLN 100", "ALL 3 plans", "TRY 3 times", "NOK 1", "MOP 2", "SAR 3"]) assert.equal(parseBenefitValue(v), null, v);
+  assert.equal(parseBenefitValue("SAR 5 per day")?.value, 5); assert.equal(parseBenefitValue("AED 50")?.value, 50);
 });
 T("C5 a premium in these currencies is refused as one in S$ is", () => {
   for (const c of ["S$", "AED ", "NT$"]) { assert.deepEqual(benefitRowsFromText(`Benefit\tAnnual premium\nDeath\t${c}420.00\nHospital cash\t${c}36.00`), [], c); assert.equal(statesAPrice(`Annual premium ${c}420`), true, c); }

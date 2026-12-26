@@ -200,6 +200,8 @@ function capTrailerKnown(rest:string){
 export function parseBenefitValue(cell:string,options?:{percentageBasis?:PercentageBasis|null}):ParsedBenefitValue|null{
   const text=(cell??"").replace(/\s+/g," ").trim();
   if(!text||text.length>80)return null;
+  // A code and one lone digit is a count or a label, never an amount: "NOK 1" (next of kin), "MOP 2" (Critic).
+  if(new RegExp(String.raw`^${MORE_CURRENCY_CODES}\s?\d$`).test(text))return null;
   // "AED 50 per day": the grammar below takes only a whole amount cell, so the code beside a small figure is its currency too.
   const currency=statedCode(text)??text.match(new RegExp(String.raw`(?<![A-Za-z])(${MORE_CURRENCY_CODES})\s?\d`))?.[1]??null;
   const lower=text.toLowerCase();
