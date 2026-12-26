@@ -35,6 +35,7 @@ export function startsLater(conditions: readonly (string | null | undefined)[]):
 }
 
 type TableRow = { benefit: string; column?: string | null; fromSettings?: true; conditions: string[]; besideAmount?: string; youPay?: true; eachPerson?: true; personId?: string; figure: { kind: string; amount?: number }; source: { documentId: string; page: number; excerpt: string } };
+type TableRow = { benefit: string; column?: string | null; fromSettings?: true; conditions: string[]; besideAmount?: string; youPay?: true; eachPerson?: true; thing?: string; personId?: string; figure: { kind: string; amount?: number }; source: { documentId: string; page: number; excerpt: string } };
 type StoredRow = { documentId: string; benefit: string; amount: number | null; page: number | null; quote: string | null };
 const nameOf = (x: string) => x.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 /** The checked benefit table's rows of this very row: the same document, page, name and, where both have one, amount, read from the
@@ -53,7 +54,7 @@ export function tableConditions(row: StoredRow, rows: readonly TableRow[]): stri
   return new Set(same.map((r) => JSON.stringify(startsLater(r.conditions).sort()))).size === 1 ? same[0].conditions : [];
 }
 /** The people the benefit table gives this very row's amount to by the line's own words: "up to S$150,000 a year for each insured person". */
-export const eachPersons = (row: StoredRow, rows: readonly TableRow[]): Set<string> => new Set(row.amount == null ? [] : sameRows(row, rows).flatMap((r) => (r.eachPerson && r.personId && r.figure.amount != null ? [r.personId] : [])));
+export const eachPersons = (row: StoredRow, rows: readonly TableRow[]): Set<string> => new Set(row.amount == null ? [] : sameRows(row, rows).flatMap((r) => ((r.eachPerson || r.thing) && r.personId && r.figure.amount != null ? [r.personId] : [])));
 /** The amounts it gives people from this row's own line, where the line prints each person's. */
 export const personsAmounts = (row: StoredRow, rows: readonly TableRow[]): number[] => [...new Set(sameRows({ ...row, amount: null }, rows).flatMap((r) => (r.eachPerson && r.personId && r.figure.amount != null ? [r.figure.amount] : [])))];
 /** What Coverage shows for a stored row that holds no amount ("The amount on page 1 could not be read" beside a printed "S$150 a day"). */
@@ -72,6 +73,8 @@ export function tableFigures(row: Omit<StoredRow, "amount">, rows: readonly (Tab
     const key = JSON.stringify([text, beside]), held = out.get(key);
     if (held) { if (r.eachPerson && r.personId) held.people?.add(r.personId); else held.people = null; }
     else out.set(key, { text, amount, currency: f.currency, fromSettings: !!r.fromSettings, beside, people: r.eachPerson && r.personId ? new Set([r.personId]) : null });
+    if (held) { if ((r.eachPerson || r.thing) && r.personId) held.people?.add(r.personId); else held.people = null; }
+    else out.set(key, { text, amount, currency: f.currency, fromSettings: !!r.fromSettings, beside, people: (r.eachPerson || r.thing) && r.personId ? new Set([r.personId]) : null });
   }
   return out.size === 1 || [...out.values()].every((x) => x.people) ? [...out.values()] : [];
 }
