@@ -61,7 +61,7 @@ test("An invited member is told what their own empty household is, and that nobo
   // The link says whose household it is before Join is pressed; in the owner's own account it says it isn't for them.
   await expect(member.getByRole("heading", { level: 1 })).toHaveText("Join “The Rivera home”");
   await owner.goto(`/invite?token=${token}`);
-  await expect(owner.getByRole("heading", { level: 1 })).toHaveText("This invitation doesn’t work for this account");
+  await expect(owner.getByRole("heading", { level: 1 })).toHaveText("This invitation can’t be opened here");
   await expect(owner.getByTestId("invite-lead")).not.toContainText("Rivera");
   await member.getByRole("button", { name: /join/i }).click();
   await member.waitForURL((u) => u.pathname === "/");
