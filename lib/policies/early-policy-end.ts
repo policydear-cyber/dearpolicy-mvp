@@ -45,7 +45,7 @@ const CANCELS = [
 /** "Your home plan ends on 15 January 2027." (TE2 round 211 #1: a house sold, and both pages said "Cover until 31 Mar 2027".) A
  * renewal notice says the same of a term's ordinary end, so it counts only where the letter also says why: they told the
  * insurer they sold it or moved, they asked for it to be cancelled, or money is refunded. */
-const ENDS_ON = new RegExp(String.raw`^(?<lead>(?:(?:so|therefore),?\s+)?${CANCEL_LEAD})(?:this|the|your)\s+${POLICY}(?<num>${NUMBER})\s+(?:will\s+(?:(?:now|therefore)\s+)?(?:end|stop|cease|terminate|come\s+to\s+an\s+end|be\s+(?:cancell?ed|terminated|ended))|(?:therefore\s+|now\s+)?(?:ends|stops|ceases|terminates|comes\s+to\s+an\s+end))(?:\s+at\s+midnight)?\s+(?:on|from|with\s+effect\s+from)\s+(?<a>${DATE})(?:\s+at\s+midnight)?(?:,\s+the\s+(?:day|date)\s+(?:of\s+(?:the|your)\s+(?:sale|move)|you\s+move(?:\s+out)?|the\s+sale\s+completes))?\s*[.!]?$`, "iu");
+const ENDS_ON = new RegExp(String.raw`^(?<lead>(?:(?:so|therefore),?\s+)?${CANCEL_LEAD})(?:this|the|your)\s+${POLICY}(?<num>${NUMBER})\s+(?:will\s+(?:(?:now|therefore)\s+)?(?:end|stop|cease|terminate|come\s+to\s+an\s+end|be\s+(?:cancell?ed|terminated|ended))|is\s+(?:now\s+)?(?:ending|coming\s+to\s+an\s+end)|(?:therefore\s+|now\s+)?(?:ends|stops|ceases|terminates|comes\s+to\s+an\s+end))(?:\s+at\s+midnight)?\s+(?:on|from|with\s+effect\s+from)\s+(?<a>${DATE})(?:\s+at\s+midnight)?(?:,\s+the\s+(?:day|date)\s+(?:of\s+(?:the|your)\s+(?:sale|move)|you\s+move(?:\s+out)?|the\s+sale\s+completes))?\s*[.!]?$`, "iu");
 const TOLD_US = new RegExp(String.raw`^(?![^\n]*\b(?:still|cover\w*|insured|until|till|remains?|stays?|not|but|and|another|continu\w*|in\s+force|keep\w*|kept|polic(?:y|ies)|plans?|part|if|may|might)\b)(?:as\s+)?you\s+(?:have\s+|had\s+)?(?:recently\s+)?(?:told|informed|notified)\s+us(?:\s+on\s+${DATE})?(?:\s+that)?\s+you\s+(?:(?:have\s+|had\s+|have\s+now\s+)?(?:sold|moved(?:\s+out)?(?:\s+(?:of|from|to))?)|(?:are|were)\s+(?:selling|moving(?:\s+out)?(?:\s+(?:of|from|to))?)|no\s+longer\s+(?:own|rent|live\s+(?:at|in)))\s+[^.;:]{2,80}[.!]?$`, "iu");
 const ASKED_US = new RegExp(String.raw`^(?:on\s+${DATE},?\s+)?you\s+(?:have\s+)?(?:asked\s+us(?:\s+on\s+${DATE})?\s+to|told\s+us(?:\s+that)?\s+you\s+(?:want(?:ed)?|would\s+like|wish(?:ed)?)\s+to)\s+(?:cancel|terminate|end|stop)\s+(?:this|the|your)\s+${POLICY}(?<num>${NUMBER})${FROM_DAY("a")}\s*[.!]?$`, "iu");
 const REFUNDED = new RegExp(String.raw`^(?:we\s+(?:will\s+refund|have\s+refunded)|(?:a|the|your)\s+refund\s+of)\b.*${MONEY}`, "iu");
@@ -78,6 +78,13 @@ const AFTER_CANCEL = [
   // The title "Your policy is cancelled" (TE2 round 209): with no day it dates nothing, and alone it ends nothing.
   String.raw`(?:(?:re|subject)\s*:\s*)?(?:your|this)\s+${POLICY}\s+is\s+(?:now\s+)?(?:cancell?ed|terminated)`,
 ].map((b) => new RegExp(`^(?:${b})\\s*[.!]?$`, "iu"));
+/** What such a letter is headed: "Your home plan is ending" (TE2 round 211). It gives no day and no reason, so alone it ends nothing. */
+const TITLES = [
+  String.raw`(?:your|this)\s+${POLICY}\s+(?:is\s+(?:now\s+)?(?:ending|coming\s+to\s+an\s+end|being\s+cancell?ed)|will\s+(?:end|be\s+cancell?ed)|ends)(?:\s+(?:early|soon))?`,
+  String.raw`(?:(?:an?\s+)?(?:important\s+)?(?:notice|news|update|letter|information|message)|(?:a\s+)?changes?)\s+(?:about|to|on|for)\s+your\s+(?:${POLICY}|cover(?:age)?)`,
+  String.raw`(?:early\s+)?(?:end|ending|cancellation|termination)\s+of\s+(?:your|the|this)\s+(?:${POLICY}|cover(?:age)?)`, String.raw`your\s+cover(?:age)?\s+is\s+(?:now\s+)?(?:ending|coming\s+to\s+an\s+end)`,
+  String.raw`thank\s+you\s+for\s+(?:letting\s+us\s+know|telling\s+us)`,
+].map((b) => new RegExp(`^(?:(?:re|subject)\\s*:\\s*)?(?:${b})\\s*[.!]?$`, "iu"));
 const TITLE = String.raw`(?:(?:mr|mrs|ms|miss|mdm|madam|master|dr)\.?\s+)?`;
 const FOR_WHOM = String.raw`(?:\s+(?:for|on|following)\s+the\s+(?:sad\s+)?death\s+of\s+[\p{L}][\p{L}.'’ -]{1,60}?)?(?:\s+on\s+${DATE})?`;
 /** Whom it was paid to, by name alone: "to Marian Ashdown", never "to Marian Ashdown for the hospital stay" (TE2 round 207 #2). */
@@ -146,6 +153,8 @@ const plainly = (s: string, products: readonly string[], insurer: string) => [..
   // "Your travel policy" is this one only when its own name says travel and nothing else.
   .replace(KIND_OF_POLICY, (all, the: string, kind?: string) => !kind || (products.length > 0 && products.every((p) => kindNamed(p, insurer) === kindOf(kind.toLowerCase()))) ? `${the} policy` : all).replace(BARE_POLICY, "$1your ")
   .replace(/\b(?:mon|tues|wednes|thurs|fri|satur|sun)day,?\s+(?=\d)/giu, "");
+/** "You told us that you sold your car." on a home plan's letter is no reason for the home plan's end (TE2 round 211). */
+const ofAnotherKind = (s: string, products: readonly string[], insurer: string) => { const said = [...wordsOf(s)].map(kindOf).filter((k) => k >= 0), own = products.map((p) => kindNamed(p, insurer)); return said.length > 0 && own.length > 0 && own.every((k) => k >= 0 && !said.includes(k)); };
 /** Who the letter says is insured. */
 const INSURED_ROW = /^(?:(?:life|person)\s+(?:assured|insured)|insured(?:\s+(?:person|member|name))?)\s*:\s*(\p{L}[\p{L}.'’ -]{1,60})$/iu;
 /** "Insured persons: Omar Aziz, Nora Aziz" (TE2 round 209): each one a person the household knows, or the line isn't understood. */
@@ -187,8 +196,8 @@ export function printedEarlyEnd(pages: { text: string }[], letter: EndLetter): E
         else { asked = true; if (want?.groups?.a) dated.push(want.groups.a); }
         used = k;
       }
-      else if (TOLD_US.test(s)) { why = true; used = k; }
-      else if (FINE.some((re) => re.test(s)) || AFTER_CANCEL.some((re) => re.test(s))) used = k;
+      else if (TOLD_US.test(s) && !ofAnotherKind(s, products, insurer)) { why = true; used = k; }
+      else if ([...FINE, ...AFTER_CANCEL, ...TITLES].some((re) => re.test(s) || re.test(p))) used = k;
       if (used) { why ||= REFUNDED.test(s); claim ||= ENDING_CLAIM.test(s); break; }
       if (/[.!?]$/.test(lines[i + k - 1])) break;
     }
