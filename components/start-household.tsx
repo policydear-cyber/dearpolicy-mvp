@@ -9,7 +9,7 @@ const FALLBACK = "A new household could not be started just now. Please try agai
 
 /** The two real next steps for someone signed in with no household: start one, or sign out. Every household page would
  * fail for them. Used where "Permanently delete household" lands and by /household/none. */
-export function StartHousehold({ testid, eyebrow, title, lead, footnote }: { testid: string; eyebrow: string; title: string; lead: string; footnote: string }) {
+export function StartHousehold({ testid, eyebrow, title, lead, footnote, other = null, onLeave }: { testid: string; eyebrow: string; title: string; lead: string; footnote: string; /** The name of the household they still belong to; null when there is none. */ other?: string | null; /** They have gone on from this page. */ onLeave?: () => void }) {
   const [busy, setBusy] = useState<"" | "start" | "signout">("");
   const holdFocus = useFocusBack(!!busy);
   const [error, setError] = useState("");
@@ -28,6 +28,7 @@ export function StartHousehold({ testid, eyebrow, title, lead, footnote }: { tes
         setBusy("");
         return;
       }
+      onLeave?.();
       window.location.assign("/family");
     } catch {
       setError(FALLBACK);
@@ -38,6 +39,7 @@ export function StartHousehold({ testid, eyebrow, title, lead, footnote }: { tes
     holdFocus(); setBusy("signout"); setError(""); setNotice("");
     const problem = await signOutHere();
     if (problem) { setError(`You\u2019re still signed in. ${problem}`); setBusy(""); return; }
+    onLeave?.();
     window.location.assign("/login");
   }
   return (
@@ -46,12 +48,14 @@ export function StartHousehold({ testid, eyebrow, title, lead, footnote }: { tes
       <h1>{title}</h1>
       <p className="lead">{lead}</p>
       <div className="hero-actions" style={{ marginTop: 20 }}>
-        <button type="button" className="button primary" disabled={!!busy} onClick={() => void startNew()}>{busy === "start" ? "Starting…" : "Start a new household"}</button>
+        {other === null
+          ? <button type="button" className="button primary" disabled={!!busy} onClick={() => void startNew()}>{busy === "start" ? "Starting…" : "Start a new household"}</button>
+          : <a className="button primary" href="/" onClick={onLeave}>{other ? <>Open &ldquo;{other}&rdquo;</> : "Open your other household"}</a>}
         <button type="button" className="button secondary" disabled={!!busy} onClick={() => void signOut()}>{busy === "signout" ? "Signing out…" : "Sign out"}</button>
       </div>
       {notice && <div className="alert" role="status" style={{ marginTop: 16 }}>{notice}</div>}
       {error && <div className="alert error" role="alert" style={{ marginTop: 16 }}>{error}</div>}
-      <p className="muted" style={{ marginTop: 16 }}>{footnote}</p>
+      {footnote && <p className="muted" style={{ marginTop: 16 }}>{footnote}</p>}
     </div>
   );
 }

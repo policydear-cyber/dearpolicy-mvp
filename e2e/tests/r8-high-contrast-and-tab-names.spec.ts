@@ -105,6 +105,8 @@ for (const [name, width] of [["phone", 390], ["computer", 1280]] as const) {
 
 test("every page names itself in the browser tab", async ({ page }) => {
   await household(page);
+  // The page shown after deleting a household is for someone who has none; anyone else is sent Home from it.
+  await page.route("**/api/household", (route) => new URL(page.url()).pathname === "/household/deleted" ? route.fulfill({ json: { memberships: [], activeHouseholdId: null } }) : route.fallback());
   for (const [path, title] of [["/life-stages", "Life stages"], ["/chat", "Ask"], ["/update-password", "Your password"], ["/household/deleted", "Household deleted"], ["/family", "People"], ["/policies", "Documents"]]) {
     await page.goto(path);
     await expect(page, path).toHaveTitle(`${title} · DearPolicy`);

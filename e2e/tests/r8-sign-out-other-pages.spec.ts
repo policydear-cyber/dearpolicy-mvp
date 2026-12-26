@@ -24,6 +24,8 @@ async function mock(page: Page, how: { signOut?: How; accept?: How; start?: How 
     if (p === "/api/auth/signout") return answer(route, how.signOut ?? "ok");
     if (p === "/api/household/invitations/accept") return how.accept === undefined ? json(route, { error: "This invitation was sent to a different email address." }, 400) : answer(route, how.accept);
     if (p === "/api/household/start") return answer(route, how.start ?? "ok");
+    // Whoever has just deleted theirs is in none; someone who has one goes on to it instead.
+    if (p === "/api/household" && new URL(page.url()).pathname === "/household/deleted") return json(route, { activeHouseholdId: null, memberships: [] });
     if (p === "/api/household") return json(route, { activeHouseholdId: "h1", memberships: [{ householdId: "h1", role: "owner" }] });
     return json(route, {});
   });
@@ -148,3 +150,19 @@ for (const [name, url, press] of [["Sign out on the household-deleted page", "/h
     await expect(button).toBeFocused({ timeout: 5_000 });
   });
 }
+
+// Test engineer 1, PR 1589: opened again later, it told someone with a household that theirs had been deleted.
+test("The household-deleted page: someone with another household goes on to it, and reopened later it goes Home", async ({ page }) => {
+  const mine = { memberships: [{ householdId: "h2", role: "member" }], activeHouseholdId: "h2", activeHouseholdName: "The Rivera home" };
+  await page.route("**/api/**", (route) => json(route, new URL(route.request().url()).pathname === "/api/household" ? mine : {}));
+  await page.goto("/login");
+  await page.evaluate(() => sessionStorage.setItem("dearpolicy.householdDeleted", "1"));
+  await page.goto("/household/deleted");
+  const told = page.getByTestId("household-deleted");
+  await expect(told).toContainText("Your household has been deleted.");
+  await expect(told.getByRole("button", { name: "Start a new household" })).toHaveCount(0);
+  await told.getByRole("link", { name: "Open “The Rivera home”" }).click();
+  await page.waitForURL((u) => u.pathname === "/");
+  await page.goto("/household/deleted");
+  await page.waitForURL((u) => u.pathname === "/");
+});

@@ -28,3 +28,16 @@ export function clearHouseholdDeviceMemory() {
   try { localStorage.removeItem(NOT_FAMILY_KEY); localStorage.removeItem(LAST_PERSON_KEY); localStorage.removeItem(HOME_SEEN_KEY); } catch { /* storage unavailable */ }
   try { document.documentElement.removeAttribute(HOME_SEEN_ATTRIBUTE); } catch { /* no document */ }
 }
+
+/** Set as a household is deleted, for the page that says so (app/household/deleted): opened later from the history or a
+ * bookmark, it told someone with a household that theirs had been deleted. Kept for this tab only. */
+const JUST_DELETED_KEY = "dearpolicy.householdDeleted";
+export function rememberJustDeleted() {
+  try { sessionStorage.setItem(JUST_DELETED_KEY, "1"); } catch { /* storage unavailable */ }
+}
+export function wasJustDeleted(): boolean {
+  try { return sessionStorage.getItem(JUST_DELETED_KEY) === "1"; } catch { return false; }
+}
+export function forgetJustDeleted() {
+  try { sessionStorage.removeItem(JUST_DELETED_KEY); } catch { /* storage unavailable */ }
+}
