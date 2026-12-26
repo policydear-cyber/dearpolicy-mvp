@@ -4,6 +4,8 @@
 import assert from "node:assert/strict";
 import { buildCodeOnlyExtraction } from "@/lib/ai/extract-policy";
 import { plainDates, writesMonthFirst } from "@/lib/documents/plain-dates";
+import { printedMaturityOn } from "@/lib/policies/maturity-date";
+import { maturityNoticeOf } from "@/lib/policies/maturity-notice";
 import { renewalPremiumStart, verifiedExtraction } from "@/lib/rag/ingest";
 
 let failed = 0;
@@ -48,6 +50,13 @@ T("D7 a renewal notice's new premium starts on the day it prints, month first", 
 T("D8 only the dates are written out: every other line is as printed", () => {
   const t = "Policy 10-20-3000\nFracture 1/2 of S$5,000\nTel 6555-1234\n2026-02-05 to 2026-02-19\nPlan 5-19\n1 March 2026 to 28 February 2027";
   assert.equal(plainDates(t), t);
+});
+T("D9 a maturity printed month first is that day, on a notice and on a schedule, and the notice's own words are quoted", () => {
+  const notice = (line: string) => maturityNoticeOf([{ page: 1, text: `Harbour Life\nNotice date: 01/20/2027\n${line}` }]);
+  assert.deepEqual([notice("Your policy will mature on 03/01/2027.")?.on, notice("Your policy will mature on 03/01/2027.")?.sentence], ["2027-03-01", "Your policy will mature on 03/01/2027."]);
+  assert.equal(maturityNoticeOf([{ page: 1, text: "Your policy will mature on 03/01/2027." }])?.on, "2027-01-03");
+  assert.equal(printedMaturityOn(["Issue date: 01/20/2017\nMaturity date: 03/01/2037"], "2037-03-01"), true);
+  assert.equal(printedMaturityOn(["Issue date: 01/20/2017\nMaturity date: 03/01/2037"], "2037-01-03"), false);
 });
 console.log(`plain dates: ${failed} failed`);
 if (failed) process.exit(1);

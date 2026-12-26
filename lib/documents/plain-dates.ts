@@ -42,12 +42,15 @@ const writtenOut = (line: string) => line
     !m2 && parseInt(d1, 10) >= parseInt(d2, 10) ? all : `${m1} ${d1}, ${firstYear(m1, m2 ?? m1, year)}${join}${m2 ?? m1} ${d2}, ${year}`)
   .replace(SHORT_PAIR, (_all, a: string, _s, b: string, y: string, join: string, c: string, d: string, z: string) => `${a}/${b}/20${y}${join}${c}/${d}/20${z}`);
 
+/** A month-first paper's number dates turned day first. Nothing else moves: every other character keeps its place. */
+export const turnedRound = (text: string) => text.replace(NUMBER_DATE, (all, a: string, s1: string, sep: string, s2: string, b: string, s3: string, s4: string, year: string) =>
+  (+a <= 12 && +b >= 1 && +b <= 31 ? `${b}${s1}${sep}${s2}${a}${s3}${sep}${s4}${year}` : all));
+
 /** The pages with their dates written out, for a check that a date is printed and what it is for. */
 export function withPlainDates<T extends { text: string }>(pages: T[]): T[] {
   const written = pages.map((p) => ({ ...p, text: String(p.text ?? "").split("\n").map(writtenOut).join("\n") }));
   if (!writesMonthFirst(written.map((p) => p.text).join("\n"))) return written;
-  return written.map((p) => ({ ...p, text: p.text.replace(NUMBER_DATE, (all, a: string, s1: string, sep: string, s2: string, b: string, s3: string, s4: string, year: string) =>
-    (+a <= 12 && +b >= 1 && +b <= 31 ? `${b}${s1}${sep}${s2}${a}${s3}${sep}${s4}${year}` : all)) }));
+  return written.map((p) => ({ ...p, text: turnedRound(p.text) }));
 }
 /** The same for a whole document's text. */
 export const plainDates = (text: string) => withPlainDates([{ text }])[0].text;
