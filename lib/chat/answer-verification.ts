@@ -95,11 +95,13 @@ const COVER_LABEL = String.raw`(?:(?:overall|maximum|total|aggregate)\s+)?(?:(?:
 // "S$12.50M" stays a price, whatever its label; "S$10.00M" is no price a month.
 const MILLIONS = String.raw`(?:[A-Z]{1,3}\s?\$|RM|[A-Z]{3})\s?(?:\d(?:\.\d{1,2})?|\d{2,3}(?:\.0{1,2})?)\s?M\b`;
 export const COVER_IN_MILLIONS = new RegExp(String.raw`^\s*(?:[Yy]our\s+|[Tt]he\s+)?${COVER_LABEL}\s*(?:[:|\t–—-]|\s(?:is|of|up\s+to)\s|\s)\s*(?:up\s+to\s+)?${MILLIONS}(?:\s*[|\t]\s*${MILLIONS})*\s*(?:(?:per|each|a)\s+(?:policy\s+)?(?:year|life|lifetime|person)\s*)?[.;]?\s*$`, "i");
+/** A line that is nothing but a premium's or a cost's name, in any case: "ANNUAL PREMIUM", "Cost of insurance on". */
+const ONLY_A_PRICE = /^\s*(?:your\s+)?(?:(?:total|annual|yearly|half-?\s?yearly|quarterly|monthly|weekly|single|regular|basic|first|renewal)\s+)*(?:premiums?|costs?(?:\s+of\s+insurance)?|charges?|insurance\s+(?:costs?|charges?))(?:\s+(?:on|for|per|of)(?:\s+(?:the|each))?)?\s*:?\s*$/i;
 /** The line above that a label runs on from ("Premium for / sum assured S$8.50M"), and the line under it that says it is paid each
  * month ("Annual limit S$1.50M / per month"): then it is a price (Test engineer, PR 1578). A row of its own under it ("Monthly
  * premium | S$8.50", "Per disability | S$5,000") says nothing of it, nor does a title over it ("Premiums and benefits" over "Annual
  * limit | S$1.50M", Critic). */
-const RUNS_ON = (above: string, line: string) => /\b(?:per|(?:for\s+)?(?:each|every))\s+(?:[A-Z]{1,3}\s?)?\$?\s?[\d,]+\s*$/.test(above) || !/\d/.test(above) && (/\b(?:for|per|of)\s*$/i.test(above) || /^\s*[a-z]/.test(line) && /\b(?:premiums?|costs?|charges?)\b/i.test(above));
+const RUNS_ON = (above: string, line: string) => /\b(?:per|(?:for\s+)?(?:each|every))\s+(?:[A-Z]{1,3}\s?)?\$?\s?[\d,]+(?:\s+of(?:\s+the)?)?\s*$/i.test(above) || ONLY_A_PRICE.test(above) || !/\d/.test(above) && (/\b(?:for|per|of)\s*$/i.test(above) || /^\s*[a-z]/.test(line) && /\b(?:premiums?|costs?|charges?)\b/i.test(above));
 const PAID_EACH = /^\s*(?:per\s(?!\s*(?:policy\s+)?(?:year|annum|life|lifetime|person|insured)\b)(?!.*(?:\t|\|))|a\s+month\b|monthly\s*(?:$|[.;,)]))/i;
 /** Whether line `at` of these lines is a sum of cover in millions, by its own words and its neighbours'. */
 export const coverInMillions = (lines: readonly string[], at: number): boolean =>
