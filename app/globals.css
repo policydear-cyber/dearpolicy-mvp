@@ -2958,3 +2958,7 @@ button.nav-more-link { width: 100%; border: 0; background: transparent; font-fam
   .life-bar.open, .life-key.open { border: 2px dashed CanvasText; }
   .life-mark, .life-key.mark { forced-color-adjust: none; background: Highlight; border: 0; }
 }
+
+/* Shown only where app/layout.tsx finds a browser that can't run the pages. */
+.old-browser { display: none; margin: var(--sp-3); }
+[data-old-browser] .old-browser { display: grid; }
