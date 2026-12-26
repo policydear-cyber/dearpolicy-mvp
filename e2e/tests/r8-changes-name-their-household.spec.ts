@@ -172,16 +172,29 @@ test("A list that loads only when Upload is pressed is shown first: nothing is s
   for (const path of ["family", "policies"]) await page.route(new RegExp(`/api/${path}(\\?.*)?$`), (route) => down
     ? route.fulfill({ status: 500, contentType: "application/json", body: "{}" })
     : route.fulfill({ json: path === "family" ? { householdId: "h2", family: [{ id: "p9", display_name: "Robin Example", relationship: "self", policy_count: 0 }] } : { householdId: "h2", documentSafetyMode: "malware_scan", policies: [] } }));
+  await page.route("**/api/household", (route) => route.fulfill({ json: { activeHouseholdId: "h2", activeHouseholdName: "The Example home", activeHouseholdCurrency: "SGD", households: [], memberships: [OWNER, { ...OWNER, householdId: "h2" }] } }));
   await page.goto("/policies");
   await expect(page.getByTestId("documents-load-failed")).toBeVisible();
   await page.setInputFiles("#up-file", { name: "travel-schedule.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 synthetic") });
   down = false; // the server is back, and another household has been opened in another tab
   await page.getByRole("button", { name: /Upload and read/ }).click();
-  await expect(page.locator(".upload-status.error")).toContainText("Not uploaded. Your documents have only just loaded.");
+  await expect(page.locator(".upload-status.error")).toContainText("Not uploaded. You have “The Example home” open. If this document belongs there, press Upload and read again.");
   await expect(page.getByTestId("documents-load-failed")).toHaveCount(0);
   await expect(page.locator("form").filter({ has: page.locator("#up-file") })).toContainText("travel-schedule.pdf");
   expect(sent).toEqual([]);
   // Pressed again, it goes to the household they have now seen.
   await page.getByRole("button", { name: /Upload and read/ }).click();
   await expect.poll(() => sent).toEqual(["POST /api/policies/upload/start?household=h2"]);
+});
+
+test("Someone with one household is not stopped when the list loads only as Upload is pressed", async ({ page }) => {
+  const sent = await mock(page);
+  let down = true;
+  for (const path of ["family", "policies"]) await page.route(new RegExp(`/api/${path}(\\?.*)?$`), (route) => down ? route.fulfill({ status: 500, contentType: "application/json", body: "{}" }) : route.fallback());
+  await page.goto("/policies");
+  await expect(page.getByTestId("documents-load-failed")).toBeVisible();
+  await page.setInputFiles("#up-file", { name: "travel-schedule.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 synthetic") });
+  down = false;
+  await page.getByRole("button", { name: /Upload and read/ }).click();
+  await expect.poll(() => sent).toEqual(["POST /api/policies/upload/start?household=h1"]);
 });

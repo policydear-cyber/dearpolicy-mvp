@@ -245,6 +245,10 @@ test("A document sent to one household is filed in neither when another is opene
   const sent = await next.evaluate(async ([url, key, body]) => (await fetch(`${url}?offset=0`, { method: "PUT", headers: { "x-upload-token": key }, body })).status, [start.partUrl, start.token, bytes]);
   expect(sent).toBe(200);
   expect((await post(next, "/api/household/switch", { householdId: other })).ok).toBe(true);
+  const late = await next.evaluate(async ([url, key, body]) => (await fetch(`${url}?offset=0`, { method: "PUT", headers: { "x-upload-token": key }, body })).text(), [start.partUrl, start.token, bytes]);
+  expect(late, "a piece of the file sent after the switch").toContain("ANOTHER_HOUSEHOLD_OPEN");
+  const notTheirs = await post(owner, "/api/policies/upload/finalize", { token: start.token });
+  expect(notTheirs.ok || notTheirs.text.includes("ANOTHER_HOUSEHOLD_OPEN"), "another person's upload is refused, and says nothing about households").toBe(false);
   const refused = await post(next, "/api/policies/upload/finalize", { token: start.token });
   expect(refused.text, JSON.stringify(refused)).toContain("ANOTHER_HOUSEHOLD_OPEN");
   const onFile = async () => ((await (await next.request.get("/api/policies")).json()).policies as unknown[]).length;
