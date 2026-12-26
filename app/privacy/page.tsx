@@ -58,7 +58,7 @@ export default function PrivacyPage() {
         </p>
         <p>
           <strong>To read documents better for everyone.</strong> We compare the records of what went wrong across all households to find what to fix first, and we read the notes you send us.
-          We do not use your documents to train AI models.
+          We do not use your documents, notes or page layouts to train AI models.
         </p>
         <p>
           <strong>Page layouts, only if you say yes.</strong> The household owner can choose to let us keep the layout of pages that were read wrongly, to fix the problem for everyone. Names, amounts and other details are hidden before anything is kept: words become xxx and digits become 9. Only common insurance words and currency signs stay.

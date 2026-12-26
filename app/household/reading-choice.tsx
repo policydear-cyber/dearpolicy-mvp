@@ -34,7 +34,7 @@ export function ReadingChoice() {
   return (
     <section className="section" data-testid="reading-choice">
       <div className="section-heading"><div><h2>Help improve reading</h2></div></div>
-      <p className="lead">When DearPolicy misreads one of your documents, we can keep the layout of its pages to fix the problem for everyone. Names, amounts and other details are hidden first: words become xxx and digits become 9. Only common insurance words, such as “Sum assured”, and currency signs stay.</p>
+      <p className="lead">When DearPolicy misreads one of your documents, we can keep the layout of its pages to fix the problem for everyone. Names, amounts and other details are hidden first: words become xxx and digits become 9. Only common insurance words, such as “Sum assured”, and currency signs stay. Layouts are never used to train AI models.</p>
       <p className="lead">It&rsquo;s your choice, and DearPolicy works the same either way. Each layout is deleted after {KEEP_LAYOUTS_DAYS} days, or sooner if you delete the document or turn this off.</p>
       <p><strong>{choice.share ? "This is on." : "This is off."}</strong></p>
       <button type="button" className={`button ${choice.share ? "secondary" : "primary"}`} aria-busy={saving || undefined} disabled={saving} onClick={() => void choose(!choice.share)}>
