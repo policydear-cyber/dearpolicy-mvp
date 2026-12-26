@@ -86,20 +86,26 @@ async function main() {
   // A renewal uploaded before it starts waits on file: the amounts are the schedule in force's, and the answer says so.
   const NEXT = "The next schedule for Juniper Hospital Care starts on 1 February 2027. Its amounts here are from the schedule before that one.";
   await test("the hospital plan's next schedule is named after its amount", async () => {
-    const st = await turn(async () => new Map(), async () => [{ current: HOSPITAL, from: "2027-02-01" }]), at = st.findIndex((s) => s.text === NEXT);
+    const st = await turn(async () => new Map(), async () => [{ current: HOSPITAL, from: "2027-02-01", people: ["p1"] }]), at = st.findIndex((s) => s.text === NEXT);
     assert.equal(st.filter((s) => /next schedule/.test(s.text)).length, 1, JSON.stringify(st.map((s) => s.text))); assert.equal(st[at - 1].amount?.text, "S$80"); });
-  for (const [name, w] of [["a start that has come", [{ current: HOSPITAL, from: "2026-12-26" }]], ["a start that can't be read", [{ current: HOSPITAL, from: "soon" }]], ["a day that does not exist", [{ current: HOSPITAL, from: "2027-02-30" }]], ["another document's", [{ current: "x", from: "2027-02-01" }]]] as const)
+  for (const [name, w] of [["a start that has come", [{ current: HOSPITAL, from: "2026-12-26", people: ["p1"] }]], ["a start that can't be read", [{ current: HOSPITAL, from: "soon", people: ["p1"] }]], ["a day that does not exist", [{ current: HOSPITAL, from: "2027-02-30", people: ["p1"] }]], ["another document's", [{ current: "x", from: "2027-02-01", people: ["p1"] }]]] as const)
     await test(`${name} says nothing`, async () => { const st = await turn(async () => new Map(), async () => [...w]); assert.equal(st.filter((s) => s.amount).length, 2); assert.ok(!st.some((s) => /next schedule/.test(s.text))); });
   // The day is Singapore's: 00:30 there on 1 February is still 31 January in UTC.
   for (const [now, n] of [["2027-01-31T15:30:00Z", 1], ["2027-01-31T16:30:00Z", 0]] as const) await test(`at ${now} the schedule of 1 February is ${n ? "to come" : "in force"}`, async () => {
-    const st = await turn(async () => new Map(), async () => [{ current: HOSPITAL, from: "2027-02-01" }], { now }); assert.equal(st.filter((s) => /next schedule/.test(s.text)).length, n); });
+    const st = await turn(async () => new Map(), async () => [{ current: HOSPITAL, from: "2027-02-01", people: ["p1"] }], { now }); assert.equal(st.filter((s) => /next schedule/.test(s.text)).length, n); });
   await test("in a household of two both notes say whose plan it is", async () => {
-    const st = await turn(async () => over(), async () => [{ current: HOSPITAL, from: "2027-02-01" }], { house: { ...house, members: [...house.members, { name: "Otto Castell", relationship: "spouse" }] } as Household, people: ["Otto Castell", PERSON] });
+    const st = await turn(async () => over(), async () => [{ current: HOSPITAL, from: "2027-02-01", people: ["p1"] }], { house: { ...house, members: [...house.members, { name: "Otto Castell", relationship: "spouse" }] } as Household, people: ["Otto Castell", PERSON] });
     assert.ok(st.some((s) => s.text === `${PERSON}\u2019s Juniper Single Trip ${NOTE}`), JSON.stringify(st.map((s) => s.text)));
     assert.ok(st.some((s) => s.text.startsWith(`The next schedule for ${PERSON}\u2019s Juniper Hospital Care starts on 1 February 2027.`))); });
   await test("schedules that can't be read never fail the answer", async () => { const st = await turn(async () => over(), async () => { throw new Error("down"); }); assert.equal(st.filter((s) => s.amount).length, 2); assert.ok(st.some((s) => s.text.includes(NOTE))); });
+  await test("next year's schedule names only the people it covers, each from their own", () => {
+    const of = (statementId: string, personId: string): TripCard => ({ statementId, personId, documentId: HOSPITAL }), cards = [of("a", "p1"), of("b", "p2")], st = ["a", "b"].map((id) => ({ id, text: id }));
+    const said = (waiting: Waiting[]) => noteComingSchedules(st, cards, waiting, "2026-12-26", (c) => c.personId, (id, text) => ({ id, text })).filter((s) => /next schedule/.test(s.text)).map((s) => s.text.replace(/\. Its.*/, ""));
+    const w = (from: string, ...people: string[]): Waiting => ({ current: HOSPITAL, from, people });
+    assert.deepEqual(said([w("2027-02-01", "p1")]), ["The next schedule for p1 starts on 1 February 2027"]); assert.deepEqual(said([w("2027-02-01", "p2")]), ["The next schedule for p2 starts on 1 February 2027"]);
+    assert.deepEqual(said([w("2027-02-01")]), []); assert.deepEqual(said([w("2027-02-01", "p1"), w("2027-06-01", "p2")]), ["The next schedule for p1 starts on 1 February 2027", "The next schedule for p2 starts on 1 June 2027"]); });
   await test("two that wait: the earliest start, once, after the last amount", () => {
-    const out = noteComingSchedules(["a", "b", "c"].map((id) => ({ id, text: id })), [card("a", HOSPITAL), card("b", HOSPITAL), card("c", TRIP)], [{ current: HOSPITAL, from: "2028-02-01" }, { current: HOSPITAL, from: "2027-02-01" }], "2026-12-26", () => "Juniper Hospital Care", (id, text) => ({ id, text }));
+    const out = noteComingSchedules(["a", "b", "c"].map((id) => ({ id, text: id })), [card("a", HOSPITAL), card("b", HOSPITAL), card("c", TRIP)], [{ current: HOSPITAL, from: "2028-02-01", people: ["p1"] }, { current: HOSPITAL, from: "2027-02-01", people: ["p1"] }], "2026-12-26", () => "Juniper Hospital Care", (id, text) => ({ id, text }));
     assert.deepEqual(out.map((s) => s.text), ["a", "b", NEXT, "c"]); });
 
   for (const f of failures) console.error("FAIL " + f);
