@@ -192,6 +192,15 @@ async function main() {
     await next.run();
     assert.deepEqual(await h.lists(), { policies: [now.policyId], earlier: [], coming: [[next.policyId, day(21)]] });
   });
+  await test("asked to read a waiting schedule again, the server refuses and it goes on waiting (Critic)", async () => {
+    const h = await household(ids[15]);
+    const now = await h.upload("TY-171500", 200000, day(-340), day(20)), next = await h.upload("TY-171500", 250000, day(21), day(386));
+    await h.lists();
+    const { POST } = await import("@/app/api/policies/reprocess/route");
+    const res = await POST(new NextRequest("http://localhost/api/policies/reprocess", { method: "POST", body: JSON.stringify({ policyId: next }) }));
+    assert.equal(res.status, 409, await res.clone().text());
+    assert.deepEqual(await h.lists(), { policies: [now], earlier: [], coming: [[next, day(21)]] });
+  });
   for (const [i, scope] of [[13, ""], [14, "?scope=policy"]] as const) await test(`deleting this year's schedule brings the waiting one in (${scope || "one document, as the Documents page does"})`, async () => {
     const h = await household(ids[i]);
     const now = await h.upload(`TY-16130${i}`, 200000, day(-340), day(20)), next = await h.upload(`TY-16130${i}`, 250000, day(21), day(386));
