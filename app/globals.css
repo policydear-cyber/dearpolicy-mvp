@@ -2942,8 +2942,14 @@ button.nav-more-link { width: 100%; border: 0; background: transparent; font-fam
   :root :is([aria-current="page"], [aria-current="true"], [aria-pressed="true"], [aria-selected="true"]) * { background: none; color: inherit; border-color: currentColor; }
   :root :is([aria-current="page"], [aria-current="true"], [aria-pressed="true"], [aria-selected="true"]):focus-visible { outline-color: CanvasText !important; }
   /* Drawn inside its own highlight, the ring takes the colour the system pairs with that highlight. */
-  :root .nav .nav-item[aria-current="page"]:focus-visible, :root .account-tabs a[aria-current="page"]:focus-visible { outline-color: HighlightText !important; }
+  :root .nav .nav-item[aria-current]:focus-visible, :root .account-tabs a[aria-current="page"]:focus-visible { outline-color: HighlightText !important; }
   .feedback-kinds input:checked + span { forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight; }
   .progress-track { border: 1px solid CanvasText; }
   .progress-fill { forced-color-adjust: none; background: Highlight; }
+  /* Life stages: cover is an outline, a stretch still being paid for is filled, a printed date is the highlight colour. */
+  .life-bar-track { border: 1px solid GrayText; }
+  .life-bar, .life-key { forced-color-adjust: none; background: Canvas; border: 2px solid CanvasText; }
+  .life-bar.paying, .life-key.paying { background: CanvasText; }
+  .life-bar.open, .life-key.open { border: 2px dashed CanvasText; }
+  .life-mark, .life-key.mark { forced-color-adjust: none; background: Highlight; border: 0; }
 }
