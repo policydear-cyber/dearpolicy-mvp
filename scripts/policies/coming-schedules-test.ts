@@ -25,7 +25,7 @@ async function main() {
   }
   for (const k of Object.keys(process.env)) if (/API_KEY|ANTHROPIC|OPENAI/i.test(k)) delete process.env[k];
   globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
-  const ids = Array.from({ length: 40 }, () => randomUUID());
+  const ids = Array.from({ length: 44 }, () => randomUUID());
   Object.assign(process.env, { DEV_AUTH_ENABLED: "1", DEARPOLICY_BENEFIT_TABLE: "1", DEARPOLICY_ALPHA_ACCOUNTS: ids.join(",") });
   const { query } = await import("@/lib/db/client");
   const { settleStoredSchedule } = await import("@/lib/rag/ingest");
@@ -277,6 +277,23 @@ async function main() {
     const drop = async (id: string) => assert.equal((await DELETE(new NextRequest(`http://localhost/api/policies/${id}`, { method: "DELETE" }), { params: Promise.resolve({ id }) })).status, 200);
     const x = await three(37); await x.h.lists(); await drop(x.all[2]); assert.deepEqual((await x.h.lists()).policies, [x.all[1]]); assert.equal((await x.h.death())?.amount, 200000);
     const y = await three(38); await y.h.lists(); await drop(y.all[1]); assert.deepEqual((await y.h.lists()).policies, [y.all[2]]); assert.equal((await y.h.death())?.amount, 250000);
+    // … and with the last one deleted as well, the first is all that is left.
+    await drop(y.all[2]); assert.deepEqual(await y.h.lists(), { policies: [y.all[0]], earlier: [], coming: [] });
+    // A rider that started after the plan, and another person's paper under the number, don't keep the plan set aside.
+    const h = await household(ids[39]), n = "TY-290400", a = await h.upload(n, 120000, FROM, END), b = await h.upload(n, 200000, CHANGED, END, "Tern Yearly Term", ALL);
+    const rider = await h.upload(n, 30000, day(-10), END, "Tern Accident Rider", "", "personal_schedule", "Accidental death benefit"), omar = await h.upload(n, 90000, day(-10), END, "Tern Yearly Term", "", "personal_schedule", "Death benefit", "Omar Lim");
+    await h.lists(); await drop(b); assert.deepEqual((await h.lists()).policies.sort(), [a, rider, omar].sort());
+  });
+  await test("another policy's number on a paper is a mention, not the same policy (TE2 round 202)", async () => {
+    const { onePolicy } = await import("@/lib/policies/replaces-earlier");
+    for (const [i, [end, words]] of ([[day(390), "Other policies you told us about: Fennel Health TY-300500"], [END, "Other policies you told us about: Fennel Health TY-300500. This schedule replaces all previous schedules."], [day(390), "Previous insurer: Fennel Health, policy TY-300500"]] as const).entries()) {
+      const h = await household(ids[40 + i]), a = await h.upload("TY-300500", 120000, FROM, END, "Fennel Care"), b = await h.upload("WB-9034-6", 300000, CHANGED, end, "Wren Life", words);
+      assert.deepEqual((await h.lists()).policies.sort(), [a, b].sort(), words);
+    }
+    const p = (number: string | null, text: string, product = "Wren Life") => ({ number, text, product });
+    assert.deepEqual([onePolicy(p("AB-10000-1", "AB-10000-1"), p("AB 10000 1", "AB-10000-1")), onePolicy(p("AB-1OOOO-1", "AB-1OOOO-1"), p("AB-10000-1", "AB-10000-1")), onePolicy(p(null, "Policy AB-10000-1"), p("AB-10000-1", "AB-10000-1"))], [true, true, true], "written another way, a scan's letters, one not read");
+    const both = "Policy AB-10000-1 Certificate CT-200002";
+    assert.deepEqual([onePolicy(p("AB-10000-1", both), p("CT-200002", both)), onePolicy(p("AB-10000-1", both), p("CT-200002", both, "Wren Health")), onePolicy(p("AB-10000-1", "AB-10000-1"), p("CT-200002", both))], [true, false, false], "a policy and a certificate number");
   });
   await test("two on file since before this rule are settled by the daily run", async () => {
     const { settleEndedEverywhere } = await import("@/lib/policies/coming-schedules");
@@ -287,9 +304,9 @@ async function main() {
     assert.deepEqual(await h.lists(), { policies: [b], earlier: [a], coming: [] });
   });
   await test("the words: whole sentences only", () => {
-    for (const t of ["This Schedule replaces the one dated 1 February 2026.", "Change of plan.\nThis schedule replaces\nthe schedule dated 01/02/2026", "This certificate supersedes the certificate issued on 1 Feb 2026."]) assert.deepEqual(saysItReplaces(t), { dated: "2026-02-01", all: false }, t);
-    for (const t of ["This policy schedule cancels and replaces all previous schedules.", "This schedule supersedes any earlier schedule issued to you under this policy."]) assert.deepEqual(saysItReplaces(t), { dated: null, all: true }, t);
-    for (const t of ["This schedule replaces lost luggage.", "This rider replaces the one dated 1 February 2026.", "Your card replaces the one dated 1 February 2026.", "This schedule replaces the one dated 1 February 2026 if you pay by 1 March.", "Until this schedule replaces the one dated 1 February 2026.", "This schedule does not replace the one dated 1 February 2026."]) assert.equal(saysItReplaces(t), null, t);
+    for (const t of ["This Schedule replaces the one dated 1 February 2026.", "Change of plan.\nThis schedule replaces\nthe schedule dated 01/02/2026", "This certificate supersedes the certificate issued on 1 Feb 2026.", "Please note that this schedule replaces the one dated 1 February 2026.", "This document replaces the schedule dated 1 February 2026.", "It replaces your schedule dated 1 February 2026.", "The schedule dated 1 February 2026 is replaced by this one.", "This certificate cancels and replaces certificate dated 01/02/2026."]) assert.deepEqual(saysItReplaces(t), { dated: "2026-02-01", all: false }, t);
+    for (const t of ["This policy schedule cancels and replaces all previous schedules.", "This schedule supersedes any earlier schedule issued to you under this policy.", "This schedule replaces the previous one with effect from 1 July 2026."]) assert.deepEqual(saysItReplaces(t), { dated: null, all: true }, t);
+    for (const t of ["This schedule replaces lost luggage.", "It replaces the previous one.", "This document replaces all previous brochures.", "This certificate replaces certificate.", "The schedule dated 1 February 2026 is replaced by this one for the dental benefit.", "The schedule dated 1 February 2026 will be replaced by this one.", "This rider replaces the one dated 1 February 2026.", "Your card replaces the one dated 1 February 2026.", "This schedule replaces the one dated 1 February 2026 if you pay by 1 March.", "Until this schedule replaces the one dated 1 February 2026.", "This schedule does not replace the one dated 1 February 2026."]) assert.equal(saysItReplaces(t), null, t);
   });
   console.log(`coming schedules: ${passed} passed, ${failures.length} failed`);
   for (const f of failures) console.error(" - " + f);

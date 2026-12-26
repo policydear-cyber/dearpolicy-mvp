@@ -4,7 +4,7 @@ import { indexUnitOf, indexUnitSentence } from "@/lib/documents/index-unit";
 import { POLICY_PROCESSING_FAILED_MESSAGE, recordProcessingFailure } from "@/lib/diagnostics/processing-failures";
 import { failedCard, readCard } from "@/lib/reading-quality/report-card";
 import { addReadingProblems, saveReportCard } from "@/lib/reading-quality/store";
-import { HOLDS_COVER_KEY, NON_COVER_ROLES, PAYMENT_ROLES, ROLE_WORDS, statementHoldsCover, bundleSegments, mendOcrRows, printedOrder, printsPolicyNumber, settleOcrFigures, type BundleSegment } from "@/lib/documents/messy";
+import { HOLDS_COVER_KEY, NON_COVER_ROLES, PAYMENT_ROLES, ROLE_WORDS, statementHoldsCover, bundleSegments, mendOcrRows, printedOrder, settleOcrFigures, type BundleSegment } from "@/lib/documents/messy";
 import { attachedDocuments, attachedNote, pdfShellProblem } from "@/lib/documents/pdf-shell";
 import { DOCUMENT_READ_IN_PART_MESSAGE, DOCUMENT_READ_IN_PART_FINAL_MESSAGE, DOCUMENT_READING_FAILED_MESSAGE, INCOMPLETE_PDF_MESSAGE, UNREADABLE_PHOTO_MESSAGE, DOCUMENT_READING_RETRY_MESSAGE, DOCUMENT_READING_SERVICE_MESSAGE, TemporaryProcessingError, isQuotaOrSpendStop, noPagesProblem, quotaStopReason, UNOPENABLE_DOCUMENT_MESSAGE, UNREADABLE_DOCUMENT_MESSAGE, USER_ACTIONABLE_PROCESSING_ERRORS, UserActionableProcessingError, unreadablePagesNote, notReadPagesNote, withPageNotes } from "@/lib/documents/processing-errors";
 import { singaporeToday } from "@/lib/policies/record-when";
@@ -789,17 +789,15 @@ async function settleSameSchedule(args: { accountId: string; policyId: string },
   const myFile = me?.f ?? "this upload", myPeople = insuredOf(me?.people);
   const myDates = new Set(printedDates(mine));
   // A plan changed in the middle of its year: the new schedule says that it replaces this one (lib/policies/replaces-earlier.ts).
-  const { takesThePlaceOf } = await import("@/lib/policies/replaces-earlier"), { REPLACED_BY_KEY, REPLACED_FROM_KEY } = await import("@/lib/policies/earlier-schedules");
+  const { onePolicy, takesThePlaceOf } = await import("@/lib/policies/replaces-earlier"), { REPLACED_BY_KEY, REPLACED_FROM_KEY } = await import("@/lib/policies/earlier-schedules");
   const myPaper = { id: args.policyId, text: mine, start: extraction.startDate ?? null, end: extraction.renewalOrExpiryDate || null, endorsement: extraction.documentRole === "endorsement", product: me?.product ?? null, benefits: me?.benefits ?? [], people: myPeople, number: extraction.policyNumber ?? null };
   const papers = [myPaper, ...others.map((o) => ({ id: o.id, text: o.text, start: o.effective_date, end: o.renewal_or_expiry_date, endorsement: o.document_role === "endorsement", product: o.product, benefits: o.benefits ?? [], people: insuredOf(o.people), number: o.policy_number }))];
   /** The one schedule that `newer` says it replaces. Two that fit can't be told apart: none. Both must name who they insure. */
-  const replacedBy = (newer: (typeof papers)[number]) => { const fit = papers.filter((o) => o !== newer && takesThePlaceOf(newer, o) && o.people.length && newer.people.length && !namedOnlyIn(o.people, newer.people).length
-    && ((newer.number && printsPolicyNumber(o.text, newer.number)) || (o.number && printsPolicyNumber(newer.text, o.number)))); return fit.length === 1 ? fit[0].id : null; };
+  const replacedBy = (newer: (typeof papers)[number]) => { const fit = papers.filter((o) => o !== newer && takesThePlaceOf(newer, o) && o.people.length && newer.people.length && !namedOnlyIn(o.people, newer.people).length && onePolicy(newer, o)); return fit.length === 1 ? fit[0].id : null; };
   for (const other of others) {
     const theirPeople = insuredOf(other.people);
     if (differentPeople(myPeople, theirPeople)) continue;
-    const same = (extraction.policyNumber && printsPolicyNumber(other.text, extraction.policyNumber)) || (other.policy_number && printsPolicyNumber(mine, other.policy_number));
-    if (!same) continue;
+    if (!onePolicy(myPaper, { text: other.text, number: other.policy_number, product: other.product })) continue;
     const myEnd = extraction.renewalOrExpiryDate || null, theirEnd = other.renewal_or_expiry_date;
     const shared = printedDates(other.text).filter((d) => myDates.has(d)).length;
     const samePeriod = myEnd && theirEnd ? myEnd === theirEnd : shared >= 2;
@@ -854,6 +852,8 @@ async function settleSameSchedule(args: { accountId: string; policyId: string },
     } else continue;
     // The mark goes first: a schedule is never set aside in the middle of its period without it (bringBackReplaced).
     if (changed) await query(`UPDATE policies SET extracted_json=coalesce(extracted_json,'{}'::jsonb)||jsonb_build_object('${REPLACED_FROM_KEY}',$3::text,'${REPLACED_BY_KEY}',$4::text) WHERE id=$1 AND account_id=$2`, [older, args.accountId, mineReplaces ? extraction.startDate : other.effective_date, newer]);
+    // What the older one had replaced itself now waits on the new one: with the middle one deleted, nothing comes back.
+    if (changed) await query(`UPDATE policies SET extracted_json=jsonb_set(extracted_json,'{${REPLACED_BY_KEY}}',to_jsonb($3::text)) WHERE account_id=$1 AND ${activePredicate()} AND superseded_at IS NOT NULL AND extracted_json->>'${REPLACED_BY_KEY}'=$2`, [args.accountId, older, newer]);
     const { supersedePolicyDocument } = await import("@/lib/policies/quarantine/store");
     await supersedePolicyDocument({ accountId: args.accountId, oldPolicyId: older, newPolicyId: newer });
     await query(`UPDATE policies SET processing_message=concat_ws(' ', nullif(processing_message,''), $3::text),
@@ -1297,12 +1297,16 @@ export async function processPolicy(args: ProcessPolicyArgs) {
     // and its payments kept as payments (TE2 round 59 #2, insurance held in super). Stored on the reading for the pages
     // that list what intake reads (lib/documents/messy.ts noCoverReadingSql).
     const holdsCover = statementHoldsCover(extraction);
+    // A schedule set aside keeps what lists it and brings it back when it is read again.
+    const { COMING_KEY } = await import("@/lib/policies/coming-schedules"), { REPLACED_BY_KEY, REPLACED_FROM_KEY } = await import("@/lib/policies/earlier-schedules");
+    const SET_ASIDE_KEYS = [COMING_KEY, REPLACED_BY_KEY, REPLACED_FROM_KEY].map((k) => `'${k}'`).join(",");
 
     await query(
       `UPDATE policies SET insurer=$1,product_name=$2,policy_number=$3,group_policy_number=$4,policy_type=$5,document_role=$6,
        personal_coverage_confirmed=$7,document_authority=$8,document_authority_label=$9,effective_date=$10,renewal_or_expiry_date=$11,
        page_count=$12,extracted_json=$13::jsonb || CASE WHEN extracted_json ? 'benefitTableReadingStarted' THEN jsonb_build_object('benefitTableReadingStarted', extracted_json->'benefitTableReadingStarted') ELSE '{}'::jsonb END
-         || CASE WHEN extracted_json ? 'benefitTableProgress' THEN jsonb_build_object('benefitTableProgress', extracted_json->'benefitTableProgress') ELSE '{}'::jsonb END,processing_status='indexing',processing_stage='organising',processing_progress=61,
+         || CASE WHEN extracted_json ? 'benefitTableProgress' THEN jsonb_build_object('benefitTableProgress', extracted_json->'benefitTableProgress') ELSE '{}'::jsonb END
+         || coalesce((SELECT jsonb_object_agg(k.key,k.value) FROM jsonb_each(CASE WHEN superseded_at IS NOT NULL AND jsonb_typeof(extracted_json)='object' THEN extracted_json ELSE '{}'::jsonb END) k WHERE k.key IN (${SET_ASIDE_KEYS})),'{}'::jsonb),processing_status='indexing',processing_stage='organising',processing_progress=61,
        processing_message='Organising people, coverage and payment evidence…',updated_at=now()
        WHERE id=$14 AND account_id=$15`,
       [

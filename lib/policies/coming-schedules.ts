@@ -89,17 +89,17 @@ export async function bringInComing(accountId: string, settle: (accountId: strin
 
 const REPLACED_NOTE_SQL = "An earlier schedule of the same policy, replaced from .{1,40} by the schedule “.*”, which says so; kept for reference[.]";
 /** A schedule replaced in the middle of its period (lib/policies/replaces-earlier.ts) is in force again once the one that
- * replaced it is deleted, unless a still later one of the policy is in force. Returns the documents brought back. */
+ * replaced it is deleted. Then it is settled like a new upload (`settle`), so another one that says it replaces it, or next
+ * year's schedule, still does; a rider's or another person's paper doesn't. Returns the documents brought back. */
 export async function bringBackReplaced(accountId: string, settle: (accountId: string, policyId: string) => Promise<void>): Promise<string[]> {
   const { REPLACED_BY_KEY, REPLACED_FROM_KEY } = await import("@/lib/policies/earlier-schedules");
   const back: string[] = [];
   for (let i = 0; i < 20; i++) {
-    // The latest first: with it in force, the ones before it stay set aside.
+    // The latest first: with it in force, the ones it replaced give way to it again.
     const id = (await query<{ id: string }>(`UPDATE policies SET superseded_at=NULL,updated_at=now(),processing_message=nullif(btrim(regexp_replace(coalesce(processing_message,''),$2,'','g')),''),
         extracted_json=jsonb_set(extracted_json-'${REPLACED_FROM_KEY}'-'${REPLACED_BY_KEY}','{documentNotes}',coalesce((SELECT jsonb_agg(n) FROM jsonb_array_elements(coalesce(extracted_json->'documentNotes','[]'::jsonb)) n WHERE n #>> '{}' !~ $2),'[]'::jsonb))
       WHERE account_id=$1 AND ${activePredicate()} AND superseded_at IS NOT NULL AND id=(SELECT p.id FROM policies p WHERE p.account_id=$1 AND ${activePredicate("p")} AND p.superseded_at IS NOT NULL AND p.extracted_json ? '${REPLACED_BY_KEY}'
           AND NOT EXISTS (SELECT 1 FROM policies n WHERE n.account_id=p.account_id AND n.id::text=p.extracted_json->>'${REPLACED_BY_KEY}' AND ${activePredicate("n")})
-          AND NOT EXISTS (SELECT 1 ${OTHERS} AND ${NUMBER("c")}=${NUMBER("p")} AND c.renewal_or_expiry_date>=p.renewal_or_expiry_date AND c.effective_date>p.effective_date)
         ORDER BY p.effective_date DESC,p.id LIMIT 1) RETURNING id::text`, [accountId, REPLACED_NOTE_SQL])).rows[0]?.id;
     if (!id) break;
     back.push(id);
