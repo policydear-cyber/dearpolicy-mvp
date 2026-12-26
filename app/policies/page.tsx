@@ -211,6 +211,8 @@ export default function PoliciesPage() {
   const [policies, setPolicies] = useState<Policy[]>([]);
   /** Last year's schedules of renewed policies (lib/policies/earlier-schedules.ts). */
   const [earlier, setEarlier] = useState<EarlierSchedule[]>([]);
+  /** Schedules uploaded before they start (lib/policies/coming-schedules.ts). */
+  const [coming, setComing] = useState<EarlierSchedule[]>([]);
   // "malware_scan" (default) or "not_scanned_prototype" -- reported by the
   // policies API so held documents never show malware-scan language when
   // scanning is intentionally disabled in this prototype build.
@@ -409,6 +411,7 @@ export default function PoliciesPage() {
     if (Array.isArray(f?.family)) { setFamily(f.family); setFamilyKnown(true); }
     setPolicies(p.policies);
     setEarlier(Array.isArray(p.earlier) ? p.earlier : []);
+    setComing(Array.isArray(p.coming) ? p.coming : []);
     setPlanChoice(p.planChoice !== false);
     setLoaded(true);
     if (p.documentSafetyMode === "not_scanned_prototype" || p.documentSafetyMode === "malware_scan") setDocumentSafetyMode(p.documentSafetyMode);
@@ -459,8 +462,9 @@ export default function PoliciesPage() {
     if (previousActiveCount.current > 0 && activeCount === 0) {
       const finished = policies.filter((p) => wasActive.current.has(p.id));
       // One being read that is no longer listed was set aside once read: the same policy as one already on file.
-      const setAside = policies.length ? [...wasActive.current].filter((id) => !policies.some((p) => p.id === id)).length : 0;
-      const summary = readingFinishedSummary(finished.length ? finished : policies, documentName, setAside);
+      const waiting = coming.filter((c) => wasActive.current.has(c.id));
+      const setAside = policies.length ? [...wasActive.current].filter((id) => !policies.some((p) => p.id === id) && !waiting.some((c) => c.id === id)).length : 0;
+      const summary = readingFinishedSummary(finished.length ? finished : policies, documentName, setAside, waiting);
       setStatusIsError(summary.problem);
       setAtDocumentLimit(false);
       setStatus(summary.text);
@@ -660,6 +664,7 @@ export default function PoliciesPage() {
       // Taken off the list here too, so it is gone even if the list can't be read again just now.
       setPolicies((list) => list.filter((p) => p.id !== policy.id));
       setEarlier((list) => list.filter((e) => e.id !== policy.id));
+      setComing((list) => list.filter((e) => e.id !== policy.id));
       setLibraryNotice(done);
       await refresh();
       if (plan.status?.upgrade) plan.refresh();
@@ -912,6 +917,7 @@ export default function PoliciesPage() {
       for (const id of leftTheFold(first, (p) => p.id, (id) => cardPlace.current.get(id))) { cardPlace.current.set(id, "first"); movedCard.current = id; }
       return <>{first.map(card)}{rest.length > 0 && <details className="documents-more" data-testid="documents-more"><summary>{rest.length === 1 ? "1 more document" : `${rest.length} more documents`}</summary><div className="document-list rows">{rest.map(card)}</div></details>}</>; })()}{loadFailed && <div className="alert error" role="alert" data-testid="documents-load-failed"><strong>{loaded ? "This list may be out of date." : "Your documents couldn\u2019t be loaded."}</strong><span> {loaded ? "DearPolicy couldn\u2019t check it just now." : "They are safe."} Refresh the page in a moment.</span></div>}{/* A list that could not be read is never called empty: after a first upload that worked, "No documents yet. Upload…" asked for it again. */}
       {!shown.length && !(loadFailed && !policies.length) && <div className="empty-card">{!loaded ? "Loading your documents…" : policies.length ? "No documents in this view." : !canManage || (familyKnown && !family.length) ? "No documents yet." : "No documents yet. Upload a policy schedule, certificate, renewal notice or benefits booklet above, and DearPolicy reads it for you."}</div>}</div>
+      {loaded && coming.length > 0 && <EarlierSchedules coming items={coming} remove={canManage ? { confirmId: confirmDeleteId, deletingId, ask: setConfirmDeleteId, go: deleteConfirmed } : null}/>}
       {loaded && earlier.length > 0 && <EarlierSchedules items={earlier} remove={canManage ? { confirmId: confirmDeleteId, deletingId, ask: setConfirmDeleteId, go: deleteConfirmed } : null}/>}
       {/* After the list: the folders load a few seconds after the page and grow, so above the list they pushed the pills and every row down (Live tester, 26 Nov: layout shift 0.89 on Documents). */}
       {loaded && familyKnown && family.length > 0 && <PolicyFolders documents={policies} family={family} name={documentName} onLibraryChanged={async () => { await refresh(); }} onFolders={onFolders}/>}
@@ -923,13 +929,14 @@ type EarlierSchedule = { id: string; name: string; from: string | null; to: stri
 
 /** Last year's schedules after a renewal: the newer schedule replaced each one for answers and totals, but a claim for
  * something that happened then needs the terms that applied then (TE2 round 103 #3). Open it, or the
- * owner deletes one uploaded by mistake (TE2 round 182); nothing else. `remove` is null for a member. */
-function EarlierSchedules({ items, remove }: { items: EarlierSchedule[]; remove: { confirmId: string | null; deletingId: string | null; ask: (id: string | null) => void; go: (e: { id: string }, done: string) => Promise<void> } | null }) {
-  const period = (e: EarlierSchedule) => { const from = isoDateWords(e.from), to = isoDateWords(e.to); return from && to ? `${from} to ${to}` : to ? `Ended ${to}` : ""; };
+ * owner deletes one uploaded by mistake (TE2 round 182); nothing else. `remove` is null for a member. `coming`: schedules
+ * uploaded before they start, open on arrival so the one just uploaded is seen (TE2 round 190 #1). */
+function EarlierSchedules({ items, remove, coming = false }: { coming?: boolean; items: EarlierSchedule[]; remove: { confirmId: string | null; deletingId: string | null; ask: (id: string | null) => void; go: (e: { id: string }, done: string) => Promise<void> } | null }) {
+  const period = (e: EarlierSchedule) => { const from = isoDateWords(e.from), to = isoDateWords(e.to); return coming && from ? `Starts ${from}` : from && to ? `${from} to ${to}` : to ? `Ended ${to}` : ""; };
   const named = (e: EarlierSchedule) => period(e) ? `${e.name} (${period(e)})` : e.name;
-  return <details className="documents-more" data-testid="documents-earlier">
-    <summary>{items.length === 1 ? "1 earlier schedule" : `${items.length} earlier schedules`}</summary>
-    <p className="field-note">Earlier schedules of these policies, kept so you can check what applied then.</p>
+  return <details className="documents-more" data-testid={coming ? "documents-coming" : "documents-earlier"} open={coming || undefined}>
+    <summary>{coming ? (items.length === 1 ? "1 schedule that starts later" : `${items.length} schedules that start later`) : items.length === 1 ? "1 earlier schedule" : `${items.length} earlier schedules`}</summary>
+    <p className="field-note">{coming ? "DearPolicy uses the schedule in force now, and changes to the new one on the day it starts." : "Earlier schedules of these policies, kept so you can check what applied then."}</p>
     <div className="document-list rows">{items.map((e) => <article className="document-card" key={e.id} data-testid="earlier-schedule">
       <div className="document-main"><b>{e.name}</b>{period(e) && <small className="document-for">{period(e)}</small>}</div>
       <div className="document-meta">{e.canOpen && <PreviewLink policy={{ id: e.id, original_filename: e.original_filename, product_name: e.name, insurer: null, document_role: null, policy_number: null }}/>}

@@ -7,6 +7,7 @@
  * the file's, and that is said by the checks that know it (lib/documents/formats.ts, processing-errors.ts).
  *
  * Pure and dependency-free apart from the fixed advice readers, so the client page and offline tests import it. */
+import { isoDateWords } from "@/lib/format/detail-date";
 import { coverReadingPending, notReadPagesAdvice, readInPartAdvice, unreadablePagesAdvice } from "@/lib/documents/failure-advice";
 import { DOCUMENT_READING_SERVICE_MESSAGE, PDF_PASSWORD_INCORRECT_MESSAGE, PDF_PASSWORD_REQUIRED_MESSAGE, READING_LIMIT_REACHED_MESSAGE } from "@/lib/documents/processing-errors";
 
@@ -93,7 +94,7 @@ export function documentReadLabel(doc: { processing_status: string; processing_m
  * unread pages (or says how many documents when there are several), so "ready" is never said of a document with a page
  * missing. `name` gives a document's household name. A problem is said straight away: an opening "Finished." read as
  * success (Test engineer walk-through, 14 Dec). */
-export function readingFinishedSummary<T extends { processing_status: string; processing_message: string | null; processing_error?: string | null }>(docs: T[], name: (doc: T) => string, setAside = 0): { text: string; problem: boolean } {
+export function readingFinishedSummary<T extends { processing_status: string; processing_message: string | null; processing_error?: string | null }>(docs: T[], name: (doc: T) => string, setAside = 0, coming: readonly { name: string; from: string | null }[] = []): { text: string; problem: boolean } {
   const locked = docs.filter(waitsForPassword).length;
   const failed = docs.filter((d) => d.processing_status === "failed").length - locked;
   const partly = docs.filter((d) => d.processing_status === "ready" && !documentReadLabel(d).fullyRead);
@@ -110,6 +111,9 @@ export function readingFinishedSummary<T extends { processing_status: string; pr
   // An upload set aside once read (the same policy as a document already on file: lib/rag/ingest.ts) is said, so the
   // household knows it worked and doesn't upload it again (TE2 round 93 #2).
   const aside = setAside > 0 ? `${setAside === 1 ? "One upload matched a document" : `${setAside} uploads matched documents`} already on file for the same policy, so answers use ${setAside === 1 ? "that one" : "those"}.` : "";
+  // One set aside until its own start (lib/policies/coming-schedules.ts) is no copy: the day it takes over is said.
+  const later = coming.map((c) => `${c.name} starts on ${isoDateWords(c.from) ?? "a later date"}. Until then, DearPolicy uses the schedule in force now.`).join(" ");
+  if (later) { const rest = parts.length || aside ? readingFinishedSummary(docs, name, setAside) : null; return rest ? { ...rest, text: `${later} ${rest.text}` } : { text: later, problem: false }; }
   if (!parts.length) return { text: aside ? `${aside} Home has been updated.` : "Your documents are ready. Home has been updated.", problem: false };
   return { text: `${aside ? `${aside} ` : ""}${parts.join(" ")}${READING_FINISHED_TAIL}`, problem: true };
 }

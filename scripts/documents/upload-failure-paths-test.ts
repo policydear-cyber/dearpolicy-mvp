@@ -576,7 +576,7 @@ test("an upload set aside as the same policy as one on file is said once reading
   assert.equal(failed.problem, true);
   assert.match(failed.text, /^One upload matched a document already on file for the same policy, so answers use that one\. One document could not be read\./);
   const page = readFileSync("app/policies/page.tsx", "utf8");
-  assert.match(page, /const setAside = policies\.length \? \[\.\.\.wasActive\.current\]\.filter\(\(id\) => !policies\.some\(\(p\) => p\.id === id\)\)\.length : 0;/);
+  assert.match(page, /const setAside = policies\.length \? \[\.\.\.wasActive\.current\]\.filter\(\(id\) => !policies\.some\(\(p\) => p\.id === id\) && !waiting\.some\(\(c\) => c\.id === id\)\)\.length : 0;/);
   assert.match(page, /readingFinishedSummary\(finished\.length \? finished : policies, documentName, setAside\)/);
   // Only uploads that weren't deleted: a document deleted while being read leaves wasActive (Critic, PR 1233).
   assert.match(page, /if \(!response\.ok\) throw new Error\(payload\.error \|\| "Could not delete document"\);\n(?:\s*\/\/[^\n]*\n)*\s*wasActive\.current\.delete\(policy\.id\);/);

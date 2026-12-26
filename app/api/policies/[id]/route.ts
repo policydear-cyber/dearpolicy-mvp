@@ -85,6 +85,9 @@ export async function DELETE(
         deletionRequestId: outcome.deletionRequestId,
       });
       storageWarning = finished.storageWarning;
+      // The schedule in force was deleted: one waiting for its start is all that is left of the policy, and comes in.
+      const [{ bringInComing }, { settleStoredSchedule }] = await Promise.all([import("@/lib/policies/coming-schedules"), import("@/lib/rag/ingest")]);
+      await bringInComing(householdId, settleStoredSchedule).catch((error) => console.warn(`coming schedules not checked (${error instanceof Error ? error.name : "unknown"})`));
     }
 
     return NextResponse.json({

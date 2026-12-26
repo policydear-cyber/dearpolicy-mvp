@@ -538,6 +538,7 @@
     "policies:paid-up-premium-test": "node --import tsx scripts/policies/paid-up-premium-test.ts",
     "policies:lapsed-record-premium-test": "node --import tsx scripts/policies/lapsed-record-premium-test.ts",
     "policies:upcoming-premium-test": "node --import tsx scripts/policies/upcoming-premium-test.ts",
+    "policies:coming-schedules-test": "node --import tsx scripts/policies/coming-schedules-test.ts",
     "policies:earlier-schedules-test": "node --import tsx scripts/policies/earlier-schedules-test.ts",
     "policies:folder-offer-test": "node --import tsx scripts/policies/folder-offer-test.ts",
     "policies:one-off-period-test": "node --import tsx scripts/policies/one-off-period-test.ts",

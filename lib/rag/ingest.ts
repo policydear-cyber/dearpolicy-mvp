@@ -5,6 +5,7 @@ import { POLICY_PROCESSING_FAILED_MESSAGE, recordProcessingFailure } from "@/lib
 import { HOLDS_COVER_KEY, NON_COVER_ROLES, PAYMENT_ROLES, ROLE_WORDS, statementHoldsCover, bundleSegments, mendOcrRows, printedOrder, printsPolicyNumber, settleOcrFigures, type BundleSegment } from "@/lib/documents/messy";
 import { attachedDocuments, attachedNote, pdfShellProblem } from "@/lib/documents/pdf-shell";
 import { DOCUMENT_READ_IN_PART_MESSAGE, DOCUMENT_READ_IN_PART_FINAL_MESSAGE, DOCUMENT_READING_FAILED_MESSAGE, INCOMPLETE_PDF_MESSAGE, UNREADABLE_PHOTO_MESSAGE, DOCUMENT_READING_RETRY_MESSAGE, DOCUMENT_READING_SERVICE_MESSAGE, TemporaryProcessingError, isQuotaOrSpendStop, noPagesProblem, quotaStopReason, UNOPENABLE_DOCUMENT_MESSAGE, UNREADABLE_DOCUMENT_MESSAGE, USER_ACTIONABLE_PROCESSING_ERRORS, UserActionableProcessingError, unreadablePagesNote, notReadPagesNote, withPageNotes } from "@/lib/documents/processing-errors";
+import { singaporeToday } from "@/lib/policies/record-when";
 import { documentDateFrom, ensureEvidenceSchema, evidenceColumnsReady, policyNumberAppears, printedDateAppears, printedDateMatches, printedDates } from "@/lib/documents/evidence";
 import { annotateCoverageEvidence, annotateLedgerEvidence, isCopyOf, markConflicts } from "@/lib/documents/evidence-store";
 import { classifyPipelineError } from "@/lib/jobs/pipeline-worker";
@@ -759,8 +760,9 @@ const SCHEDULE_ROLES = ["personal_schedule", "certificate", "endorsement"];
  * the same period, it is the same schedule uploaded twice: the copy read from a
  * photo or scan gives way to the one with a text layer (else the later upload
  * gives way) and is kept as a marked copy. For an earlier period, the earlier
- * schedule gives way to the newer one. Never across households. */
-async function settleSameSchedule(args: ProcessPolicyArgs, extraction: PolicyExtraction, pages: PdfPage[]) {
+ * schedule gives way to the newer one, or, when the newer one has not started yet, the newer one waits for its start
+ * (lib/policies/coming-schedules.ts). Never across households. */
+async function settleSameSchedule(args: { accountId: string; policyId: string }, extraction: Pick<PolicyExtraction, "documentRole" | "policyNumber" | "renewalOrExpiryDate"> & { effectiveDate?: string | null }, pages: Pick<PdfPage, "text" | "extractionMethod">[]) {
   if (!SCHEDULE_ROLES.includes(extraction.documentRole ?? "")) return;
   const mine = pages.map((p) => p.text).join("\n");
   const myNative = pages.every((p) => (p.extractionMethod ?? "native") === "native");
@@ -802,7 +804,16 @@ async function settleSameSchedule(args: ProcessPolicyArgs, extraction: PolicyExt
     } else if (myEnd && theirEnd) {
       const mineNewer = myEnd > theirEnd;
       [older, newer, olderFile, newerFile] = mineNewer ? [other.id, args.policyId, other.original_filename ?? "an earlier upload", myFile] : [args.policyId, other.id, myFile, other.original_filename ?? "an earlier upload"];
-      const olderEnd = mineNewer ? theirEnd : myEnd;
+      const olderEnd = mineNewer ? theirEnd : myEnd, start = (mineNewer ? extraction.effectiveDate : other.effective_date) ?? null;
+      // Next year's schedule on file before it starts: this year's is still the one in force (TE2 round 190 #1).
+      const { markComing, startsAfter } = await import("@/lib/policies/coming-schedules");
+      if (startsAfter(start, singaporeToday())) {
+        const { supersedePolicyDocument } = await import("@/lib/policies/quarantine/store");
+        await supersedePolicyDocument({ accountId: args.accountId, oldPolicyId: newer, newPolicyId: older });
+        await markComing(args.accountId, newer, start!, older);
+        if (newer === args.policyId) return;
+        continue;
+      }
       note = `An earlier schedule of the same policy (ending ${new Date(olderEnd + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })}), replaced by the newer schedule “${newerFile}”; kept for reference.`;
     } else continue;
     const { supersedePolicyDocument } = await import("@/lib/policies/quarantine/store");
@@ -814,6 +825,16 @@ async function settleSameSchedule(args: ProcessPolicyArgs, extraction: PolicyExt
       WHERE id=$1 AND account_id=$2`, [newer, args.accountId, `“${olderFile}” is ${samePeriod ? "a copy of this schedule" : "an earlier schedule of this policy"}.`]);
     if (older === args.policyId) return;
   }
+}
+
+/** settleSameSchedule for a schedule read earlier, from what is stored of it. */
+export async function settleStoredSchedule(accountId: string, policyId: string): Promise<void> {
+  const row = (await query<{ document_role: string | null; policy_number: string | null; start: string | null; ends: string | null }>(
+    `SELECT document_role,policy_number,effective_date::text AS start,renewal_or_expiry_date::text AS ends FROM policies WHERE id=$1 AND account_id=$2 AND ${activePredicate()} AND superseded_at IS NULL`, [policyId, accountId])).rows[0];
+  if (!row) return;
+  const pages = (await query<{ text: string | null; method: string | null }>("SELECT text,to_jsonb(pp)->>'extraction_method' AS method FROM policy_pages pp WHERE policy_id=$1 AND account_id=$2 ORDER BY page_number", [policyId, accountId])).rows;
+  await settleSameSchedule({ accountId, policyId }, { documentRole: row.document_role as PolicyExtraction["documentRole"], policyNumber: row.policy_number, renewalOrExpiryDate: row.ends, effectiveDate: row.start },
+    pages.map((p) => ({ text: p.text ?? "", extractionMethod: (p.method ?? undefined) as PdfPage["extractionMethod"] })));
 }
 
 /** Thrown at a reading's next step once the person has deleted the document: the reading stops there, writes nothing
@@ -1666,6 +1687,10 @@ export async function processPolicy(args: ProcessPolicyArgs) {
     // year's schedule of the same policy, is not a second policy.
     await settleSameSchedule(args, extraction, pages).catch((error) => {
       console.warn("Duplicate check failed for policy " + args.policyId + ":", error instanceof Error ? error.message : error);
+    });
+    const { bringInComing } = await import("@/lib/policies/coming-schedules");
+    await bringInComing(args.accountId, settleStoredSchedule).catch((error) => {
+      console.warn("Coming schedules not checked for policy " + args.policyId + ":", error instanceof Error ? error.message : error);
     });
     // Checkpoint 14i: "Policy ingest/extraction" was named as a required
     // telemetry call site (scripts/launch-check.ts's privacy_safe_
