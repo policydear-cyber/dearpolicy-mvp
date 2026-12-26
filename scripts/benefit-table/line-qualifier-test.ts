@@ -94,6 +94,9 @@ test("through the table: the words are under the amount, once, and the amount an
   assert.equal(rowDetail(days), "up to 30 days");
   const said = row("Vet fees: S$3,000 a year with 20% co-insurance", "Vet fees", 3000, { conditions: ["with 20% co-insurance"] });
   assert.equal(rowDetail(said), "with 20% co-insurance");
+  // A monthly or weekly amount keeps its words too (TE2 round 206), and its own unit adds none.
+  for (const [own, period] of [["S$3,500 a month after 90 days off work", "month"], ["S$3,500 per month until age 65", "month"], ["S$3,500 a week, up to 52 weeks", "week"]]) { const v = row(`Disability income: ${own}`, "Disability income", 3500, { pays: "per_period", period }); assert.match(shortFigure(v).text, /^S\$3,500/); assert.equal(rowDetail(v), own); }
+  for (const own of ["S$3,500 a month", "S$3,500 monthly", "S$3,500 per month"]) assert.equal(rowDetail(row(`Disability income: ${own}`, "Disability income", 3500, { pays: "per_period", period: "month" })), "", own);
   assert.equal(rowDetail(row("Renovation: S$80,000", "Renovation", 80000)), "");
   // A limit for any one item is no second plan's figure: the row was dropped whole (TE2 round 194).
   for (const own of ["S$5,000, S$1,000 any one item", "S$5,000, S$1,000 for any single article"]) { const v = row(`Valuables: ${own}`, "Valuables", 5000); assert.equal(shortFigure(v).text, "S$5,000"); assert.equal(rowDetail(v), own); }
@@ -136,7 +139,7 @@ test("daily and up-to amounts keep their words too, and a range, a start day, a 
     assert.equal(rowDetail(row(`Medical: ${own}`, "Medical", 20000, more)), "", own);
 });
 test("an amount paid in place of another benefit, out of it or on top of it says so (TE2 round 205)", () => {
-  for (const own of ["S$400,000, paid instead of the death benefit", "S$400,000 (instead of the death benefit)", "S$400,000 paid in advance of the death benefit", "S$400,000, part of the critical illness benefit", "S$400,000 paid out of the death benefit", "S$400,000 in addition to the death benefit", "S$400,000 on top of the death benefit", "S$400,000, taken from the major stage amount", "S$400,000 as an advance of the death benefit"]) {
+  for (const own of ["S$400,000, paid instead of the death benefit", "S$400,000 (instead of the death benefit)", "S$400,000 paid in advance of the death benefit", "S$400,000, part of the critical illness benefit", "S$400,000 paid out of the death benefit", "S$400,000 in addition to the death benefit", "S$400,000 on top of the death benefit", "S$400,000, taken from the major stage amount", "S$400,000 as an advance of the death benefit", "S$400,000 not in addition to the death benefit", "S$400,000 Paid instead of the death benefit", "S$400,000. Paid instead of the death benefit."]) {
     assert.equal(beside(`Terminal illness: ${own}`, 400000), own); assert.equal(beside(`Terminal illness\t${own}`, 400000), own);
   }
   for (const own of ["S$400,000", "S$400,000 critical illness paid instead of it", "S$400,000, premium paid out of your salary amount", "S$400,000 out of your own pocket"]) assert.equal(beside(`Terminal illness: ${own}`, 400000), null, own);

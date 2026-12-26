@@ -25,7 +25,7 @@ const HOW_PAID = new RegExp([
   String.raw`\b(?:decreas|reduc|fall)(?:es|s|ing)\b(?=\s*(?:$|[),.;]|(?:each|every|yearly|annually|monthly|over|by|to|with|in)\b))`, String.raw`\b(?:in|over)\s+${NUMBER}\s+(?:equal\s+)?(?:(?:yearly|annual|monthly|quarterly|half-yearly)\s+)?(?:instal?lments?|payments?|payouts?|months?|years?)\b`,
   String.raw`\b(?:shared\s+(?:with|by|among)|combined\s+(?:with|limit)|included\s+in\s+(?:the\s+|your\s+)?(?:death|basic|main|life|overall|above|sum)|accelerat(?:ed|es|ing))\b`, String.raw`\b(?:every\s+(?:other|second|alternate)|once\s+every|biennial)\b`,
   // Paid in place of another benefit, out of it, or on top of it: two amounts of one sum read as two (TE2 round 205).
-  String.raw`\b(?:instead\s+of|in\s+(?:place|lieu|advance)\s+of|in\s+addition\s+to|on\s+top\s+of|as\s+(?:an?\s+)?(?:advance|early|part)(?:\s+payment)?\s+(?:of|on)|(?:taken|deducted)\s+(?:from|off)|(?:out|part)\s+of\s+(?:\p{L}+\s+){0,4}(?:benefit|amount|sum|limit|cover))\b`,
+  String.raw`\b(?:not\s+)?(?:instead\s+of|in\s+(?:place|lieu|advance)\s+of|in\s+addition\s+to|on\s+top\s+of|as\s+(?:an?\s+)?(?:advance|early|part)(?:\s+payment)?\s+(?:of|on)|(?:taken|deducted)\s+(?:from|off)|(?:out|part)\s+of\s+(?:\p{L}+\s+){0,4}(?:benefit|amount|sum|limit|cover))\b`,
   String.raw`(?<!\p{L})[x\u00d7]\s*${NUMBER}\s+\p{L}+`, String.raw`[,(;]\s*${NUMBER}\s+(?:sessions?|visits?|trips?|nights?|days?|weeks?|months?|years?|times?|claims?|occasions?)\b`,
   // A cover to be chosen, a day the amount starts from, a time it is held to, a number of visits, or a share of another limit.
   String.raw`\boptional\b(?=\s*(?:(?:cover|benefit|rider|extra)\b)?\s*(?:$|[).,;:\u2013\u2014-]))`, String.raw`\b(?:(?:with\s+effect|effective)\s+)?from\s+(?:\d{1,2}(?:st|nd|rd|th)?\s+\p{L}{3,9}\s+\d{4}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4})(?!\s*(?:to|-|\u2013)\s*\d)`, String.raw`\bwithin\s+(?:the\s+)?(?:first\s+)?${NUMBER}\s+(?:hours?|days?|weeks?|months?|years?)\b`, String.raw`\b(?:in|during|for)\s+the\s+(?:first|last)\b`,
@@ -100,8 +100,8 @@ function oneStatement(own: string): boolean {
   if (/^[^\p{L}]*not\s+(?:payable|covered|applicable|available)[^\p{L}\p{N}]*$/iu.test(tail)) return false;
   // What follows the last figure goes on from it: "S$100,000 Critical illness after 90 days" starts another benefit.
   const next = /^\s*[-\u2013\u2014/]?\s*(\p{Lu}\p{L}*)/u.exec(tail)?.[1], sentence = /[.;]\s+(\p{L}+)/u.exec(tail)?.[1];
-  return !(next && !TIES.has(next.toLowerCase()) && !/^(?:Not|Payable|Waiting|Unless|Except|Excluding|Provided)$/i.test(next))
-    && !(sentence && !TIES.has(sentence.toLowerCase()) && !/^(?:not|no|payable|waiting|unless|except|excluding|provided|this|it|you|we)$/i.test(sentence));
+  return !(next && !TIES.has(next.toLowerCase()) && !/^(?:Not|Payable|Paid|Instead|Waiting|Unless|Except|Excluding|Provided)$/i.test(next))
+    && !(sentence && !TIES.has(sentence.toLowerCase()) && !/^(?:not|no|payable|paid|instead|waiting|unless|except|excluding|provided|this|it|you|we)$/i.test(sentence));
 }
 /** A line cut before its end: "S$4,000 or 75% of salary,". */
 const unfinished = (t: string) => /(?:[,(\u2013\u2014-]|\b(?:or|and|of|if|to|the|a|an|per|for|with|after|less|by|in|on|from|until|unless|is|whichever))\s*$/i.test(t) || t.split("(").length > t.split(")").length;

@@ -96,11 +96,17 @@ const EVENT = /\b(?:pregnan\w*|mental|surgery|hospital\w*|examples?|self-?\s?emp
 const changesWait = (t: string) => !/\p{Sc}\s?\d|\b(?:free[\s-]look|cooling[\s-]off|grace|notice)\b/iu.test(t) && /[\d.!()]|:/.test(t) && (CAUSE.test(t) || EVENT.test(t) || lengthOf(t) !== t.toLowerCase() || /\bwaiv\w*|\bwaits?\b|\b(?:previous|prior|served|counts?)\b/iu.test(t) || /\bday\s+(?:one|1)\b|\bno\s+(?:wait(?:ing)?|deferred|deferment)\b/iu.test(t));
 /** The same after a benefit's own start: "Twins: 12 months", "Up to S$4,000 in the second year.". The next benefit's start, or another listed
  * benefit's line, is no part of it, and neither is a claim's paperwork. */
-const changesStart = (t: string, listed: ReadonlySet<string>) => !startOf(t) && !/\b(?:newborns?|bab(?:y|ies))\b/iu.test(t) && !listed.has(words(t.split(":")[0]).join(" ")) && !/\b(?:receipts?|claims?\s+must|must\s+be\s+(?:sent|submitted|made)|premiums?)\b/iu.test(t)
+/** The newborn's own cover, no part of a delivery's start; "If you are having more than one baby, the wait is 12 months." is (Critic). */
+const NEWBORN = /^(?:(?:an?|your|the|every|each)\s+)?(?:newborns?|bab(?:y|ies))\s+(?:care\b|(?:is|are)\s+(?:covered|insured))|^you\s+(?:can|may|must|should)\s+add\b/iu;
+const changesStart = (t: string, listed: ReadonlySet<string>) => !startOf(t) && !(NEWBORN.test(t) && !/\b(?:not|only|no)\b/iu.test(t)) && !listed.has(words(t.split(":")[0]).join(" ")) && !/\b(?:receipts?|claims?\s+must|must\s+be\s+(?:sent|submitted|made)|premiums?)\b/iu.test(t)
   && (changesWait(t) || /\b(?:first|second|third|1st|2nd|3rd)\s+(?:policy\s+)?(?:year|month)\b/iu.test(t));
 /** A sentence or a field above that says whose what follows is: "This section is for foreign workers.", "Class: foreign workers",
- * "Plan B: S$500 a day" (Critic). */
-const FOR_SOME = /\b(?:is|are)\s+(?:only\s+)?for\b|\bappl(?:y|ies)\s+(?:only\s+)?to\b|^(?:class|category|group|plan)\b[^:]{0,12}:/iu;
+ * "Plan B: S$500 a day" (Critic). The household's own particulars are not that: "Plan: Gold", "Group policy no: 123", "These benefits apply to
+ * all insured persons.", "for up to 24 months". */
+const EVERYONE = String.raw`(?!(?:all|each|every|any|both|you|your|this|(?:the\s+)?(?:whole|insured|policy\w*|member|person)|up\s+to|at\s+least|a\s+(?:maximum|period)|\d+)\b)`;
+const GROUP = String.raw`(?:workers?|employees?|staff|members?|residents?|foreigners?|entrants?|joiners?|dependants?|dependents?|spouses?|children|visitors?|students?)`;
+const FOR_SOME = new RegExp([String.raw`\b(?:is|are)\s+(?:only\s+)?for\s+${EVERYONE}\p{L}`, String.raw`\bappl(?:y|ies)\s+(?:only\s+)?to\s*:?\s*${EVERYONE}\p{L}`,
+  String.raw`^(?:class|category|group)\s*:\s*(?!all\b)[^\d]*\b${GROUP}\b`, String.raw`^plan\s+\S{1,12}\s*:.*\p{Sc}\s?\d`].join("|"), "iu");
 /** What may stand right above it: nothing, a heading over the schedule, a field, an amount, a sentence, another start, or a line naming the
  * benefit itself or one the document lists. "Foreign workers", "Out of network" make it theirs alone (Critic). */
 const plainOverStart = (t: string, starts: string, listed: ReadonlySet<string>) => !t || HEADING.test(t) || NOTES.test(t.replace(/:?$/, ":")) || /\p{Sc}\s?\d/u.test(t) || /^[\p{L}\s]{3,40}:\s*\S/u.test(t) || (/[.!]$/.test(t) && !/^(?:if|for|when)\b/iu.test(t)) || !!startOf(t)

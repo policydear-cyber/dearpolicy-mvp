@@ -24,7 +24,7 @@ async function main() {
     assert.deepEqual(on(`${SAID}\nDental benefits start after 3 months of cover.`), { ...each(BIRTH, SAID), Dental: "Dental benefits start after 3 months of cover." });
   });
   await test("what changes it goes with it, and another benefit's line doesn't", () => {
-    for (const more of ["Time with your previous insurer counts.", "Emergency caesareans are covered from day one.", "This does not apply to complications.", "Twins: 12 months", "Up to S$4,000 in the second year."]) assert.deepEqual(on(`${SAID}\n${more}`), each(BIRTH, `${SAID} ${more}`), more);
+    for (const more of ["Time with your previous insurer counts.", "Emergency caesareans are covered from day one.", "This does not apply to complications.", "Twins: 12 months", "Up to S$4,000 in the second year.", "Twin babies: 12 months", "If you are having more than one baby, the wait is 12 months.", "We pay half if your baby is born in the first 12 months.", "The baby must be born at least 12 months after the start date.", "There is no cover if the baby was conceived before the start date."]) assert.deepEqual(on(`${SAID}\n${more}`), each(BIRTH, `${SAID} ${more}`), more);
     for (const more of ["Hospital cash: 30 days a year", "Free look period: 14 days", "Thank you.", "Claims must be sent within 30 days.", "Please keep receipts for 12 months.", "A newborn is covered free for the first 30 days.", "You can add your baby within 60 days."]) assert.deepEqual(on(`${SAID}\n${more}`), each(BIRTH, SAID), more);
   });
   await test("one plan's or one group's start, two different starts, and a sentence naming no listed benefit are left alone", () => {
@@ -33,7 +33,7 @@ async function main() {
   });
   await test("a line above for one group, place or cause makes it theirs; the benefit's own line, a listed one or a general heading doesn't (Critic)", () => {
     for (const above of ["Foreign workers", "Non-residents", "Late entrants", "Employees joining later", "For employees joining later.", "Overseas treatment", "Out of network", "Accident", "This section is for foreign workers.", "Applies to: foreign workers", "Class: foreign workers", "Plan B: S$500 a day"]) assert.deepEqual(on(`${above}\n${SAID}`), {}, above);
-    for (const above of ["Maternity", "Normal delivery", "Normal delivery: up to S$8,000", "Hospital cash", "Waiting periods", "Waiting periods:", "Policy Schedule", "Notes:", "Dental benefits start after 3 months of cover."]) for (const n of BIRTH) assert.equal(on(`${above}\n${SAID}`)[n], SAID, above);
+    for (const above of ["Maternity", "Normal delivery", "Normal delivery: up to S$8,000", "Hospital cash", "Waiting periods", "Waiting periods:", "Policy Schedule", "Notes:", "Plan: Tern Family Care", "Plan: Gold", "Group policy no: 123", "Class: 2", "These benefits apply to all insured persons.", "This plan is for you and your family.", "Dental benefits start after 3 months of cover."]) for (const n of BIRTH) assert.equal(on(`${above}\n${SAID}`)[n], SAID, above);
     assert.deepEqual(on("Dental is not covered for 6 months."), each(["Dental"], "Dental is not covered for 6 months.")); assert.deepEqual(on("Illness is not covered in the first 30 days."), {});
   });
   const url = process.env.DATABASE_URL ?? "";
