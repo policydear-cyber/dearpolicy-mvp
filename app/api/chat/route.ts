@@ -52,8 +52,8 @@ export const POST = recorded("question", "ask", async (request:NextRequest) => {
     if(!anyone.rows.length)return NextResponse.json({error:NO_FAMILY_MESSAGE,code:"no_family_members"},{status:409});
     if(body.familyMemberId){
       const member=await query<{id:string}>(`SELECT id FROM family_members WHERE id=$1 AND account_id=$2 AND ${activePredicate()}`,[body.familyMemberId,accountId]);
-      if(!member.rows.length)return NextResponse.json({error:"Family member not found."},{status:404});
-    }else if(body.scope!=="family")return NextResponse.json({error:"Tell DearPolicy who this concerns, or start in automatic family context."},{status:400});
+      if(!member.rows.length)return NextResponse.json({error:"The person this chat is about is no longer in your family list. Start a new chat, then ask again."},{status:404});
+    }else if(body.scope!=="family")return NextResponse.json({error:"Choose who your question is about, or the whole family, then ask again."},{status:400});
     // Past the household's monthly hard stop every answer would fail in the background: say so now, in words a household
     // can act on (live run 23 Oct: "Something went wrong").
     // This month's use that cannot be read is never taken as none: nothing is sent, and the household is told to try again.

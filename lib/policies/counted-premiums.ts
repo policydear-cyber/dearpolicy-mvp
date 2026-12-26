@@ -81,12 +81,13 @@ export async function countedPremiums(accountId: string, member: ClaimPerson, ta
   // The employee's share of a group plan, paid from salary, as its own document prints it (TE2 round 144 #3).
   const shareOf = new Map<string, number>();
   for (const i of summary.items) { const d = docOf(i); if (d && /^[0-9a-f-]{36}$/i.test(d) && !shareOf.has(d)) shareOf.set(d, i.amount); }
-  const [paidBy, shares] = await Promise.all([premiumPaidBy(accountId, ownerDocs, member.id).catch(() => new Map<string, string>()),
+  const outsiders = new Map<string, string>();
+  const [paidBy, shares] = await Promise.all([premiumPaidBy(accountId, ownerDocs, member.id, outsiders).catch(() => new Map<string, string>()),
     premiumSalaryShares(accountId, shareOf).catch(() => new Map<string, string>())]);
   // "Paid by X", and the employee's salary share where the premium's own page prints it (only for that same figure).
   const withPayer = <T extends { record_doc_id?: string | null; policy_id: string | null; amount: number }>(i: T) => {
     const d = docOf(i); const p = d ? paidBy.get(d) : undefined; const s = d && shareOf.get(d) === i.amount ? shares.get(d) : undefined;
-    return { ...i, ...(p ? { paidBy: p } : {}), ...(s ? { salaryShare: s } : {}) };
+    return { ...i, ...(p ? { paidBy: p } : {}), ...(d && outsiders.has(d) ? { heldOutside: outsiders.get(d) } : {}), ...(s ? { salaryShare: s } : {}) };
   };
   const items = summary.items.map((i) => ({ ...withPayer(i), source: premiumSourceKind(i) }));
   const totals = new Map<string, { currency: string; monthly: number; annual: number }>(), unstated: string[] = [];

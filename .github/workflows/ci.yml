@@ -204,6 +204,8 @@ jobs:
         run: npm run benefit-table:premium-row-test
       - name: Coverage shows what a benefit's own line prints beside its amount
         run: npm run benefit-table:line-qualifier-test
+      - name: Words beside an amount are its own line's
+        run: npm run benefit-table:own-words-test
       - name: What the household pays is never listed as a benefit paid
         run: npm run benefit-table:you-pay-test
       - name: Home and Life stages open on the owner, or on the first person with a document when the owner has none
@@ -774,6 +776,8 @@ jobs:
         run: npm run documents:premium-as-cost-test
       - name: American dates and two dates sharing one year are read as the paper prints them
         run: npm run documents:plain-dates-test
+      - name: A raised note number is never part of an amount, and unusual PDF print keeps its lines
+        run: npm run documents:raised-marks-test
       - name: A policy may name its person as main driver, traveller or certificate holder
         run: npm run documents:more-person-labels-test
       - name: A benefit written in a sentence beside a table that was read is kept

@@ -96,8 +96,9 @@ const COVER_LABEL = String.raw`(?:(?:overall|maximum|total|aggregate)\s+)?(?:(?:
 // "S$12.50M" stays a price, whatever its label; "S$10.00M" is no price a month.
 const MILLIONS = String.raw`(?:[A-Z]{1,3}\s?\$|RM|[A-Z]{3})\s?(?:\d(?:\.\d{1,2})?|\d{2,3}(?:\.0{1,2})?)\s?M\b`;
 const ALL_COVER = new RegExp(String.raw`^\s*(?:[Yy]our\s+|[Tt]he\s+)?${COVER_LABEL}\s*(?:[:|\t–—-]|\s(?:is|of|up\s+to)\s|\s)\s*(?:up\s+to\s+)?${MILLIONS}(?:\s*[|\t]\s*${MILLIONS})*\s*(?:(?:per|each|a)\s+(?:policy\s+)?(?:year|life|lifetime|person)\s*)?[.;]?\s*$`, "i");
-/** A premium in a cell of its own after the cover: "Sum assured S$1.50M | Annual premium S$2,000". */
-const PREMIUM_AFTER = /\s*[|\t;,]\s*(?:(?:total|annual|yearly|half-?\s?yearly|quarterly|monthly|single|regular|renewal)\s+)?premium\s*[:|\t]?\s*(?:[A-Z]{1,3}\s?\$|RM|[A-Z]{3})\s?\d[\d,]*(?:\.\d\d)?(?:\s*(?:per|a|each)\s+(?:month|year|quarter)|\s+(?:monthly|yearly))?\s*[.;]?\s*$/i;
+/** A premium in a cell of its own after the cover, or how long it is paid: "Sum assured S$1.50M | Annual premium S$2,000",
+ * "Sum assured S$1.50M | Premium term 20 years", "Annual limit S$1.50M | Premium waived". */
+const PREMIUM_AFTER = /\s*[|\t;,]\s*(?:(?:(?:total|annual|yearly|half-?\s?yearly|quarterly|monthly|single|regular|renewal)\s+)?premium\s*[:|\t]?\s*(?:[A-Z]{1,3}\s?\$|RM|[A-Z]{3})\s?\d[\d,]*(?:\.\d\d)?(?:\s*(?:per|a|each)\s+(?:month|year|quarter)|\s+(?:monthly|yearly))?|premium\s+(?:payment\s+|paying\s+)?(?:term|period)\s*[:|\t]?\s*(?:\d{1,2}\s*(?:years?|yrs?)|to\s+age\s+\d{2,3}|whole\s+life)|premiums?\s+(?:is\s+|are\s+)?waived)\s*[.;]?\s*$/i;
 export const coversInMillions = (line: string): boolean => ALL_COVER.test(line) || ALL_COVER.test(line.replace(PREMIUM_AFTER, ""));
 /** A line that is nothing but a premium's or a cost's name, in any case: "ANNUAL PREMIUM", "Cost of insurance on". */
 export const ONLY_A_PRICE = /^\s*(?:your\s+)?(?:(?:total|annual|yearly|half-?\s?yearly|quarterly|monthly|weekly|single|regular|basic|first|renewal)\s+)*(?:premiums?|costs?(?:\s+of\s+insurance)?|charges?|insurance\s+(?:costs?|charges?))(?:\s+(?:on|for|per|of)(?:\s+(?:the|each))?)?\s*:?\s*$/i;

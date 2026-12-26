@@ -13,6 +13,7 @@
  *   amount the person holds or will be paid.
  * Rows from different documents are never added together; each row stands alone. A cover read from an illustration
  * (a quotation) is not proof that the person holds it. */
+import { carriesOn } from "./own-words";
 import { familyNameCandidates, findFamilyMatchWithKind } from "@/lib/policies/linking";
 import { nameKey } from "@/lib/policies/name-dismissals";
 import { printedDay, singaporeDay } from "./dates";
@@ -73,11 +74,12 @@ export type Figure =
    * confirmed it yet ("checking") or could not ("confirm"). */
   | { kind: "none"; why: string; share?: { percent: number; of: string; capWords: string | null; capPage: number | null; capMissing: boolean; held?: Held } };
 export type Held = { what: "sum_insured" | "cap"; status: "checking" | "confirm" };
-/** A line that goes on from the one above: it opens in lower case or a bracket, or with the words of a cap. */
-export const carriesOn = (line: string | undefined) => /^\s*(?:\p{Ll}|\(|(?:Up to|UP TO|Max|MAX|Subject to|SUBJECT TO|Capped|CAPPED|Limit|LIMIT|Not more|NOT MORE|Cap|CAP)\b|(?:Max|MAX)(?:imum|IMUM)\b|(?:Limit|LIMIT)(?:ed|ED)\b)/u.test(line ?? "");
+export { carriesOn } from "./own-words";
 export type TableRow = {
-  /** Its own line gives the figure to each insured person (each-person-line.ts). */
+  /** Its own line gives the figure to each insured person (each-person-line.ts), or this one to this person by name (lineLife). */
   eachPerson?: true;
+  /** Those of its conditions quoted from elsewhere in the document (CheckedBenefit.quoted). */
+  quoted?: string[];
   /** The line below carries on this row or caps it ("up to S$500,000"), so the row's own words alone are not all it says. */
   moreBelow?: true;
   personId: string; person: string; coverKey: string; product: string; cover: string; plan: string | null;
@@ -566,6 +568,15 @@ export function printedAsMost(line: string | null | undefined, amount: number): 
   const at = [...(line ?? "").matchAll(/\d[\d,]*(?:\.\d+)?/g)].filter((m) => Number(m[0].replace(/,/g, "")) === amount);
   return at.length > 0 && at.every((m) => MOST.test(line!.slice(0, m.index)));
 }
+/** The maximum a share's own line prints right after it, "75% of your average monthly income, up to S$6,000 a month", where the reading
+ * left it out. Coverage said "a maximum applies, but it was not captured" beside those very words (TE2 round 202). Only words, and only
+ * where the line prints one amount and one share. */
+export function printedMost(line: string | null | undefined, percent: number): string | null {
+  const t = (line ?? "").replace(/\s+/g, " ").trim(), shares = [...t.matchAll(/(\d+(?:\.\d+)?)\s*%/g)];
+  if (shares.length !== 1 || Number(shares[0][1]) !== percent || (t.match(/\p{Sc}\s?\d/gu) ?? []).length !== 1) return null;
+  const m = /%\s+of\s+([\p{L}\s'\u2019-]+?)(?:\s*[,(]\s*|\s+)((?:up\s+to|(?:to\s+)?(?:a\s+)?maximum\s+of|not\s+(?:exceeding|more\s+than)|limited\s+to|capped\s+at)\s+(?:(?:a\s+)?maximum\s+of\s+)?(?:[A-Z]{1,3})?\p{Sc}\s?\d[\d,]*(?:\.\d{1,2})?(?:\s+(?:a|per|each|every)\s+(?:day|week|month|year|visit|claim|trip|policy\s+year))?)\)?[.]?$/iu.exec(t);
+  return m && !/\b(?:plus|not|no|pays?|spouse|child(?:ren)?|and|or|less|minus)\b/iu.test(m[1]) ? m[2] : null;
+}
 function baseFigure(b: CheckedBenefit, cover: PersonCover, today: number): Figure {
   if (b.pays === "amount" || b.pays === "up_to" || b.pays === "per_day" || b.pays === "per_period")
     return { kind: "printed", amount: b.value!, currency: b.currency, unit: b.pays === "amount" ? "lump_sum" : b.pays, period: b.period, ...((b.pays === "per_day" || b.pays === "per_period") && printedAsMost(b.source.excerpt, b.value!) ? { most: true as const } : {}) };
@@ -579,6 +590,7 @@ function baseFigure(b: CheckedBenefit, cover: PersonCover, today: number): Figur
   if (withheld) return { kind: "none", why: heldWords(withheld) };
   if (b.pays !== "percent") return { kind: "none", why: b.pays === "not_covered" ? "printed as not covered" : b.pays === "as_charged" ? "paid as charged, no limit printed on this row"
     : b.pays === "words" && b.paymentSchedule ? "payment schedule, not a cover amount"
+    : b.pays === "words" && b.range ? "printed as a range"
     : b.pays === "words" && b.inThousands ? "printed in thousands or millions"
     : b.pays === "words" && b.startingSum ? "the starting sum, not today's amount"
     : b.pays === "words" && /\d\s*%/.test(b.source.excerpt) ? WORDS_SHARE_WHY : "no figure printed" };
@@ -1650,6 +1662,8 @@ function plainHeads(r: CheckedReading, b: CheckedBenefit, householdNames: string
   };
   return r.tableHeads.every(plain) && (!(b.column ?? "").trim() || plain(b.column!));
 }
+/** When a child's cover ends, which says nothing of what a child is paid: "A child is covered until age 21." */
+const CHILD_UNTIL = /^(?:a|each|every|any)\s+(?:insured\s+)?child\s+is\s+(?:covered|insured)\s+(?:until|up\s+to)\s+(?:the\s+)?(?:age\s+(?:of\s+)?)?\d{1,2}(?:\s+years?(?:\s+old)?)?\.?$/i;
 function perPersonRows(readings: CheckedReading[], columnsOn: Map<string, Set<string>>, ownProof: (documentId: string, coverKey: string) => boolean, householdNames: string[] = []) {
   const figure = (x: CheckedBenefit) => `${x.pays}|${x.value}|${x.currency ?? ""}|${x.period ?? ""}`;
   const firstLine = (t: string) => norm(t.split("\n")[0]);
@@ -1688,7 +1702,7 @@ function perPersonRows(readings: CheckedReading[], columnsOn: Map<string, Set<st
     // same benefit printed again.
     if (marked && !(b.column ?? "").trim() && b.eachPersonOwnLine && (b.pays === "amount" || b.pays === "up_to" || b.pays === "per_day"))
       return ownProof(r.documentId, coverKey) && !(r.lifeNotes ?? []).length && !contrastsTiers(r.benefits)
-        && !KIND_OF_LIFE.test([b.benefit, b.section ?? "", b.rowText ?? b.source.excerpt, b.nextLine ?? "", ...b.conditions].join(" "))
+        && !KIND_OF_LIFE.test([b.benefit, b.section ?? "", b.rowText ?? b.source.excerpt, CHILD_UNTIL.test((b.nextLine ?? "").trim()) ? "" : b.nextLine ?? "", ...b.conditions].join(" "))
         && !r.benefits.some((x) => x !== b && (norm(x.benefit) === norm(b.benefit) || (x.value != null && figure(x) !== figure(b) && sameBenefitPerLife(x.benefit, b.benefit))))
         && perPersonColumnRow(r, b, "") ? "line" : false;
     // A column that says "per (insured) person", or a family schedule's one plain table (plainTable).
@@ -1789,6 +1803,8 @@ function whoseRows(documentId: string, b: CheckedBenefit, coverKey: string, cove
   // covers or none (a benefit summary with one column per person).
   const holders = [...new Set(covers.filter((c) => c.coverKey === coverKey).map((c) => c.personId))];
   const namesOf = (id: string) => [...covers.filter((c) => c.personId === id).map((c) => c.person), family.find((m) => m.id === id)?.display_name ?? ""];
+  // "Hospital cash: Arlo Renner S$150 a day, Mabel Renner S$100 a day": the amount beside each name is that person's alone.
+  if (b.lineLife) { const named = holders.filter((id) => headingIsLife(b.lineLife!, namesOf(id))); return new Set(named.length === 1 ? named : []); }
   const headed = holders.filter((id) => [b.column, b.section].some((h) => headingIsLife(h, namesOf(id))));
   if (headed.length === 1) return new Set(headed);
   // A column headed with one named life's given name alone ("Benefit | Thanh | Olivia | Mai"; givenNameLife): only the holder
@@ -2432,16 +2448,19 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
       // With no date of birth on file the amount stands, with the document's sentence beside it.
       const stepped = b.ageStep && !PREMIUM.test(b.benefit) && (dated.kind === "printed" || dated.kind === "worked_out") ? b.ageStep : null, age = stepped ? ageOn(family.find((m) => m.id === p.id)?.date_of_birth, singaporeDay(now)) : null;
       const step = stepped && (age ?? 0) >= stepped.age ? stepped : null, says = step ?? (age == null ? stepped : null);
-      const figure: Figure = step ? { kind: "none", why: `${dated.kind === "printed" ? `${money(dated.amount, dated.currency)} printed, but it` : "its printed amount"} pays ${step.percent}% from age ${step.age}` }
+      // The words of this row's own line, never of another person's that begins the same (own-words.ts).
+      const ownLine = b.ownWords ? b.ownWords.line : b.rowText ?? b.source.excerpt, ownNext = b.ownWords ? b.ownWords.next : b.nextLine;
+      const most = dated.kind === "none" && dated.share?.capMissing && !dated.share.held ? printedMost(ownLine, dated.share.percent) : null;
+      const figure: Figure = most && dated.kind === "none" ? { ...dated, why: `${dated.share!.percent}% of ${dated.share!.of}, ${most}`, share: { ...dated.share!, capWords: most, capPage: b.source.page, capMissing: false } } : step ? { kind: "none", why: `${dated.kind === "printed" ? `${money(dated.amount, dated.currency)} printed, but it` : "its printed amount"} pays ${step.percent}% from age ${step.age}` }
         // The schedule's whole sum, of which a claim has already paid part (lib/documents/paid-part).
         : c.paidPart && dated.kind === "printed" && r.documentId === c.source.documentId && Math.abs(dated.amount - (c.notionalSum ?? NaN)) < 0.005
           ? { kind: "none", why: `${money(dated.amount, dated.currency)} printed, but ${c.paidPart.other ? "part of it has been paid on a claim" : `${money(c.paidPart.remaining, c.paidPart.currency)} is left after a paid claim`}, as the insurer's letter of ${c.paidPart.on} says` } : dated;
-      const shareWords = figure.kind === "printed" && (figure.unit === "up_to" || figure.unit === "lump_sum") && !PREMIUM.test(b.benefit) ? shareBeforeCap(b.rowText ?? b.source.excerpt, figure.amount, [b.benefit, ...b.conditions], b.nextLine) : null;
+      const shareWords = figure.kind === "printed" && (figure.unit === "up_to" || figure.unit === "lump_sum") && !PREMIUM.test(b.benefit) ? shareBeforeCap(ownLine, figure.amount, [b.benefit, ...b.conditions], ownNext) : null;
       // What the line itself prints beside the amount, where the reading left it out ("... or 75% of salary, whichever is lower").
-      const besideWhat = b.pays === "as_charged" ? "as_charged" as const : b.pays === "percent" && b.value != null ? { percent: b.value } : figure.kind === "printed" && b.pays === "amount" ? figure.amount : null;
-      const beside = !shareWords && besideWhat != null && !PREMIUM.test(b.benefit)
-        ? lineQualifier(b.rowText ?? b.source.excerpt, b.benefit, besideWhat, [...(figure.kind === "none" && figure.share?.capWords ? [figure.share.capWords] : []), b.benefit, b.section ?? "", b.column ?? "", ...b.conditions, ...capNotes, ...(says ? [says.words] : []), ...(b.fromDay ? [`from day ${b.fromDay} from the ${b.fromDay}`] : []), ...(b.maxDays ? [`up to ${b.maxDays} days for ${b.maxDays} days maximum ${b.maxDays} days`] : [])], b.nextLine) : null;
-      const youPay = figure.kind !== "printed" || PREMIUM.test(b.benefit) || ownShareName(b.benefit) ? null : youPayThis(b.rowText ?? b.source.excerpt, b.benefit, figure.amount);
+      const besideWhat = b.pays === "as_charged" ? "as_charged" as const : b.pays === "percent" && b.value != null ? { percent: b.value } : figure.kind === "printed" && (b.pays === "amount" || b.pays === "per_day" || b.pays === "per_period" || b.pays === "up_to") ? figure.amount : null;
+      const beside = b.range && figure.kind === "none" ? b.range : !shareWords && besideWhat != null && !PREMIUM.test(b.benefit)
+        ? lineQualifier(ownLine, b.benefit, besideWhat, [...(figure.kind === "none" && figure.share?.capWords ? [figure.share.capWords] : []), b.benefit, b.section ?? "", b.column ?? "", ...b.conditions, ...capNotes, ...(says ? [says.words] : []), ...(b.fromDay ? [`from day ${b.fromDay} from the ${b.fromDay}`, `from the ${b.fromDay}${/1[1-3]$/.test(String(b.fromDay)) ? "th" : ["th", "st", "nd", "rd"][b.fromDay % 10] ?? "th"} day`] : []), ...(b.maxDays ? [`up to ${b.maxDays} days for ${b.maxDays} days maximum ${b.maxDays} days max ${b.maxDays} days maximum of ${b.maxDays} days max of ${b.maxDays} days limited to ${b.maxDays} days`] : [])], ownNext) : null;
+      const youPay = figure.kind !== "printed" || PREMIUM.test(b.benefit) || ownShareName(b.benefit) ? null : youPayThis(ownLine ?? "", b.benefit, figure.amount);
       p.rows.push({ ...(Object.keys(at).length ? { valueAt: at } : {}), ...(youPay ? { youPay: true as const } : {}), personId: p.id, person: p.name, coverKey: c.coverKey, coverSource: c.source, product: c.product, cover: c.cover, plan: c.plan, benefit: b.benefit,
         section: b.section, column: b.column, pays: b.pays, figure, fromDay: b.fromDay, maxDays: b.maxDays,
         conditions: [...(kindColumn(b.column) && !b.conditions.some((x) => norm(x).includes(norm(b.column))) ? [b.column!.trim()] : []), ...(b.limitsHeading && belowSumInsured(figure, c) && !b.conditions.includes(b.source.excerpt) ? [...b.conditions, b.source.excerpt] : b.conditions), ...capNotes, ...(says && !b.conditions.some((x) => norm(x) === norm(says.words)) ? [says.words] : []), ...(shareWords ? [shareWords] : [])], ...(beside ? { besideAmount: beside } : youPay && !b.conditions.some((x) => norm(x).includes(norm(youPay))) ? { besideAmount: youPay } : {}), source: b.source, baseSource: named ? named.cover.source : b.percentOf === "sum_insured" ? c.source : b.baseSource, linkWhy: l.why, qualifier: qualifierOf(b.column), ...(b.fromSettings ? { fromSettings: true as const } : {}),
@@ -2456,7 +2475,9 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
           days: statusDays(singaporeDay(now), (named ? named.cover : c).documentPeriodFrom, (named ? named.cover : c).documentPeriodTo) } } : {}), percentOf: named ? "sum_insured" : b.pays === "percent" ? b.percentOf : null,
         base: named ? named.cover.sumInsured : b.pays !== "percent" ? null : b.percentOf === "sum_insured" ? c.sumInsured : b.percentOf === "fixed_amount" ? b.baseAmount : null,
         baseCorrected: named ? named.cover.confirmation?.status === "corrected" : b.pays === "percent" && b.percentOf === "sum_insured" && c.confirmation?.status === "corrected", capSource: b.capSource ?? null,
-        combinedLimit: (b.combinedLimit ?? false) || (!!b.limitsHeading && limitUnderHeading(figure, c)), ...(c.holding ? { holding: c.holding } : {}), coverEnded: c.ended ?? null, ...(c.notInForce || b.notInForce ? { notInForce: (c.notInForce || b.notInForce)! } : {}), ...(b.coverLine ? { coverLine: true } : {}), ...(everyNamed && b.eachPersonOwnLine ? { eachPerson: true as const } : {}) });
+        combinedLimit: (b.combinedLimit ?? false) || (!!b.limitsHeading && limitUnderHeading(figure, c)), ...(c.holding ? { holding: c.holding } : {}), coverEnded: c.ended ?? null, ...(c.notInForce || b.notInForce ? { notInForce: (c.notInForce || b.notInForce)! } : {}), ...(b.coverLine ? { coverLine: true } : {}), ...(b.quoted?.length ? { quoted: b.quoted } : {}),
+        // A row that is its covers' own line (l.line) is theirs already; whether its amount is each person's is asked the same way (TE2 round 203).
+        ...((b.eachPersonOwnLine && r.documentId === c.source.documentId && (everyNamed || (l.line && !!perPersonRow(r, b, l.cover)))) || (b.lineLife && r.documentId === c.source.documentId) ? { eachPerson: true as const } : {}) });
     }
   }
   // A cover's own schedule line is its row only while nothing else says what that very cover pays for the person: a wording

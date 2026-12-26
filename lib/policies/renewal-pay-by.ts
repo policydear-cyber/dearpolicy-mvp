@@ -42,7 +42,7 @@ const NAMED = /(?:your|the|this)\s+((?:[\p{L}-]+\s+){1,3}?)(?:policy|plan|cover(
 type Own = { /** The names of its plan. */ plan: string; insurer: string };
 /** A name printed before "policy" that this policy's own does not have, or a kind when its own name says another kind: "your motor
  * policy" may well be "Kestrel Gold". */
-const namesAnother = (s: string, own: Own) => [...s.matchAll(NAMED)].some((m) => m[1].trim().split(/\s+/).some((w) => {
+export const namesAnother = (s: string, own: Own) => [...s.matchAll(NAMED)].some((m) => m[1].trim().split(/\s+/).some((w) => {
   const kind = KINDS.find(([said]) => said.test(w));
   return kind ? !kind[1].test(own.plan) && KINDS.some(([, other]) => other.test(own.plan)) : /^\p{Lu}/u.test(w) && !/^(?:insurance|policy|plan|annual|yearly|renewal|renewed|current|existing|expired|own|group|family|personal)$/i.test(w) && !`${own.plan} ${own.insurer}`.toLowerCase().includes(w.toLowerCase());
 }));
@@ -62,6 +62,8 @@ const COVER = String.raw`(?:policy|plan|cover(?:age)?|insurance)(?:\s+(?:number\
 const RENEWED = new RegExp(String.raw`\b(?:${COVER}\s+(?:has\s+(?:now\s+)?been|was|is)\s+(?:now\s+)?renewed|we\s+(?:have\s+|['’]ve\s+)?(?:now\s+)?renewed\s+(?:your|the|this)|thank\s+you\s+for\s+(?:renewing|your\s+renewal))\b`, "i");
 const NOT_RENEWING = new RegExp(String.raw`\b(?:${COVER}\s+(?:has\s+(?:now\s+)?been|was|is)\s+(?:now\s+)?(?:cancell?ed|terminated)|we\s+(?:have\s+)?(?:cancell?ed|terminated)\s+(?:your|the|this)\s+(?:[\p{L}-]+\s+){0,3}?${COVER}|(?:decided|chosen)\s+not\s+to\s+renew|(?:cannot|unable\s+to|will\s+not(?:\s+be)?)\s+(?:offer\s+(?:you\s+)?(?:a\s+)?)?renew(?:ed|al|ing)?)\b`, "iu");
 const asFact = (pages: { text: string }[], re: RegExp, own?: Own) => pages.flatMap((p) => p.text.replace(/\s+/g, " ").split(/(?<=[.!?])\s+(?=[A-Z])/)).some((x) => re.test(x) && !(own && namesAnother(x, own)) && !/\b(?:if|once|when|unless|until|otherwise|should)\b/i.test(x));
+/** A letter that says, as a fact, that this policy was cancelled or will not be renewed. Pure. */
+export const saysNotRenewing = (pages: { text: string }[], own?: Own) => asFact(pages, NOT_RENEWING, own);
 /** "Due date: ..." alone may be the policy's renewal day: it is the day to pay by only beside an amount said to be due. */
 const DUE_DATE = new RegExp(String.raw`^due\s+date\s*:?\s*${PRINTED_DATE}\.?$`, "i"), AMOUNT_DUE = /^(?:total\s+)?(?:amount|premium)\s+(?:due|payable)\b/i;
 /** The ask is about paying, whatever the first shape's verb was. */

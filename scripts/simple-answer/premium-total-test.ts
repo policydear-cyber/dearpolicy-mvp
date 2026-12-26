@@ -146,8 +146,11 @@ async function main() {
   });
 
   await check("the totals stand before the first premium, after anything that is no premium (live 26 Dec: they came after eleven cards)", async () => {
-    const total = { ...card("Ann Lee", "S$2,400"), id: "t" }, benefit = card("Ann Lee", "S$5,000", false), note = { ...card("Ann Lee", ""), id: "n", amount: undefined } as unknown as AnswerStatement;
+    const total = { ...card("Ann Lee", "S$2,400"), id: "t" }, benefit = { ...card("Ann Lee", "S$5,000", false), text: "Hospital cash limit" }, note = { ...card("Ann Lee", ""), id: "n", amount: undefined } as unknown as AnswerStatement;
     assert.deepEqual(totalsFirst([note, benefit, card("Ann Lee", "S$200"), card("Ann Lee", "S$73")], [total]).map((s) => s.id), ["n", benefit.id, "t", "c-Ann Lee-S$200", "c-Ann Lee-S$73"]);
+    // Two premiums no row was tied to stood above the totals (live 26 Dec); a benefit about premiums stays where it is.
+    const loose = { ...card("Ann Lee", "S$269.05"), id: "loose", text: "Monthly premium", charged: undefined }, waiver = { ...loose, id: "waiver", text: "Waiver of premium benefit" };
+    assert.deepEqual(totalsFirst([waiver, loose, card("Ann Lee", "S$73")] as never, [total]).map((s) => (s as { id: string }).id), ["waiver", "t", "loose", "c-Ann Lee-S$73"]);
     assert.deepEqual(totalsFirst([note], [total]).map((s) => s.id), ["n", "t"]);
     assert.match(readFileSync("lib/simple-chat/hook.ts", "utf8"), /answer\.statements = totalsFirst\(answer\.statements, totals\);/);
   });

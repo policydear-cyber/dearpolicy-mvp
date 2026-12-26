@@ -18,7 +18,7 @@ export function periodWords(period: string | null | undefined): string {
   return /\s/.test(p) ? `for every ${p}` : `a ${p.replace("_", " ")}`;
 }
 
-export type SummaryRow = Pick<TableRow, "benefit" | "section" | "pays" | "figure" | "qualifier" | "fromDay" | "maxDays" | "conditions"> & Partial<Pick<TableRow, "valueAt" | "perUnit" | "besideAmount" | "youPay">> &
+export type SummaryRow = Pick<TableRow, "benefit" | "section" | "pays" | "figure" | "qualifier" | "fromDay" | "maxDays" | "conditions"> & Partial<Pick<TableRow, "valueAt" | "perUnit" | "besideAmount" | "youPay" | "quoted">> &
   Partial<Pick<TableRow, "eachPerson" | "percent" | "base" | "combinedLimit" | "coverEnded" | "notInForce">>;
 
 /** How a row with no amount pays, in the document's own words: "market value at the time of loss", "reinstatement cost". */
