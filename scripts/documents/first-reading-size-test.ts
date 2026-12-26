@@ -72,6 +72,8 @@ T("R11 real people printed after an example, in a list, a row or beside a label,
   keep(["Mei Tan", "Jon Tan"], "Example: we pay S$200 for one night.\n\u2022 Jon Tan, Plan A");
   keep(["Mei Tan", "Jon Tan"], "Example: we pay S$200 for one night.\n1. Jon Tan, Plan A");
   keep(["Mei Tan", "Jon Tan"], "Example: Jon Tan breaks an arm.\nInsured person: Jon Tan");
+  for (const row of ["Jon Tan", "Jon Tan, spouse, Plan A", "Insured Jon Tan"]) keep(["Mei Tan", "Jon Tan"], "Example: a child over 25 is not covered\n" + row);
+  for (const story of ["Example: the life assured,\nJon Tan, aged 40", "Example: a life assured aged 40\nJon Tan dies in year 3"]) assert.deepEqual(left("personal_schedule", ["Mei Tan", "Jon Tan"], top + story), ["Mei Tan"], story);
   assert.deepEqual(left("personal_schedule", ["Mei Tan", "Tan Ah Kow"], top + "Example: the life assured, Tan Ah Kow: S$250,000"), ["Mei Tan"]);
 });
 console.log(`first reading size: ${pass} passed, ${fail} failed`);
