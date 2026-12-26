@@ -38,8 +38,8 @@ const otherSide = (part: string, benefit: string) => part.toLowerCase().split(/[
 /** Which purpose a row serves for this event, or null. */
 function purposeOf(row: TableRow, facts: ClaimFacts): Purpose | null {
   const name = `${row.benefit} ${row.section ?? ""}`;
-  // A limit on what several benefits pay together is never what a claim pays (lib/benefit-table/check.ts combinedLimit).
-  if (row.figure.kind === "projected" || row.pays === "not_covered" || isNotTaken(row.notInForce) || row.combinedLimit) return null;
+  // So is what the household pays itself ("Ambulance: S$50 co-payment"). A limit on what several benefits pay together is never what a claim pays (lib/benefit-table/check.ts combinedLimit).
+  if (row.figure.kind === "projected" || row.pays === "not_covered" || isNotTaken(row.notInForce) || row.combinedLimit || row.youPay) return null;
   if (facts.eventType === "accident" && facts.fractureBodyPart && /fractur/i.test(name)) {
     const words = partWords(facts.fractureBodyPart);
     if (words.length && words.every((w) => new RegExp(`\\b${w}s?\\b`, "i").test(row.benefit)) && !otherSide(facts.fractureBodyPart, row.benefit)) return "fracture";

@@ -665,6 +665,8 @@ export function tableDisplay(all: (SummaryRow & { coverKey?: string })[]): strin
   // card amount, whatever the rows agree on; the card says Covered and the Coverage page shows the row as printed (DC
   // 16 Nov, live 4a263298).
   if (rows.some((r) => { const m = moneyOf(r); return !!m && !m.currency; })) return null;
+  // Nor is what the household pays itself ("GP visit: S$10 co-pay"; lib/benefit-table/you-pay.ts).
+  if (rows.some((r) => r.youPay)) return null;
   const figure = (r: SummaryRow) => r.figure.kind === "none" && r.pays !== "as_charged" ? null
     : [shortFigure(r).text, rowDetail({ ...r, conditions: [], besideAmount: undefined })].filter(Boolean).join(" · ");
   const texts = new Set(rows.map(figure));
