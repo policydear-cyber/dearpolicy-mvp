@@ -32,3 +32,22 @@ test("the dates are asked for before the cards answer, once, and follow the pers
   await expect(list).toContainText("Bea Home Plan");
   await expect(list).not.toContainText("Alex Trip Plan");
 });
+
+test("dates asked for while the first document was still being read are not shown once its cover is there", async ({ page }) => {
+  let ready = false;
+  const alex = { ...family[0], policy_count: 0 };
+  await page.addInitScript((id) => { localStorage.setItem("dearpolicy.lastPerson", id); localStorage.setItem("dearpolicy.homeSeen", "1"); }, ALEX);
+  await page.route("**/api/**", async (route) => {
+    const u = new URL(route.request().url());
+    if (u.pathname === "/api/household") return json(route, { activeHouseholdId: "h1", memberships: [{ householdId: "h1", role: "owner" }] });
+    if (u.pathname === "/api/dashboard") {
+      if (u.searchParams.get("poll")) ready = true;
+      const who = ready ? family[0] : alex;
+      return json(route, { family: [who, family[1]], activeMember: who, reading: ready ? 0 : 1, coverages: [], premiums: { monthly: null, annual: null, items: [] }, reminders: [], unclaimed: [], quality: { needsReview: 0, referenceDocs: 0, personalDocs: ready ? 1 : 0 } });
+    }
+    if (u.pathname === "/api/policies/dates") return json(route, ready ? dates(ALEX) : { memberId: ALEX, canAnswer: true, policies: [] });
+    return json(route, {});
+  });
+  await page.goto("/");
+  await expect(page.getByTestId("home-policy-dates")).toContainText("Alex Trip Plan", { timeout: 15_000 });
+});

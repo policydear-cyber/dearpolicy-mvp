@@ -23,6 +23,8 @@ const datesOf = (memberId: string) => fetch(`/api/policies/dates?member=${encode
 const EARLY_MS = 20_000;
 let early: { memberId: string; at: number; answer: Promise<Response | null> } | null = null;
 export function askPolicyDatesEarly(memberId: string): void { early = { memberId, at: Date.now(), answer: datesOf(memberId).catch(() => null) }; }
+/** Home has asked for its cards again: a list first shown by that answer (the first document has just been read) asks afresh. */
+export function forgetEarlyDates(): void { early = null; }
 async function takeEarly(memberId: string): Promise<Response | null> {
   const asked = early; early = null;
   return asked?.memberId === memberId && Date.now() - asked.at < EARLY_MS ? asked.answer : null;

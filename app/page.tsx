@@ -10,7 +10,7 @@ import { useCanManageHousehold, useHouseholdRole, useIsHouseholdOwner } from "@/
 import { documentCardTitle } from "@/lib/policies/document-name";
 import { HomeAsk, HomeAttention } from "@/components/home-attention";
 import { HomeNotFound, homeGaps } from "@/components/home-not-found";
-import { HomePolicyDates, askPolicyDatesEarly } from "@/components/home-policy-dates";
+import { HomePolicyDates, askPolicyDatesEarly, forgetEarlyDates } from "@/components/home-policy-dates";
 import { homeView, lockedUnownedLine, personNotRead } from "@/lib/format/home-view";
 import { Icon, coverCard, coverIcon, type IconName } from "@/components/icons";
 import { PolicySheet } from "@/components/policy-sheet";
@@ -43,7 +43,7 @@ export default function DashboardPage(){
  const seq=useRef(0),want=useRef<string|undefined>(undefined);
  // Whether Home's ask box is on screen, so the phone's floating Ask button can step aside instead of covering it.
  const [askInView,setAskInView]=useState(false);
- async function load(memberId?:string,quiet=false){const n=++seq.current;if(!quiet){setLoading(true);if(memberId)askPolicyDatesEarly(memberId);}const params=new URLSearchParams();if(memberId)params.set("familyMemberId",memberId);if(quiet)params.set("poll","1");
+ async function load(memberId?:string,quiet=false){const n=++seq.current;if(!quiet){setLoading(true);if(memberId)askPolicyDatesEarly(memberId);}else forgetEarlyDates();const params=new URLSearchParams();if(memberId)params.set("familyMemberId",memberId);if(quiet)params.set("poll","1");
   const q=params.toString()?`?${params}`:"";let payload:Dashboard;
   try{
    const response=await fetch(`/api/dashboard${q}`);
