@@ -25,7 +25,6 @@ import { loadHousehold, renderLibrary, spouseMeant, type Household } from "./lib
 import { OTHER_EXCLUSIONS_ID, membersMentioned, otherExclusionsNote, samePerson } from "./other-exclusions";
 import { ASKS_YEARLY, TOTAL_SHOWN_LINE, YEARLY_TOTAL_ID, namesOneProduct, totalsFirst, withoutNotAdded, withoutAddUpStep, yearlyPremiumStatements } from "./premium-total";
 import { premiumAboutOnePlan } from "@/lib/chat/premium-answer";
-import { askedFor, coversNotSaid, saidAccident, sayMedicalCovers, whoIsMeant, withUnsaid } from "./covers-not-said";
 import { askPremiums, PREMIUMS_NOT_SHOWN_ID, premiumsNotShown, premiumsNotShownNote } from "./premiums-not-shown";
 import { countedPremiums, tableCoversByMember } from "@/lib/policies/counted-premiums";
 import { addNextPremiumRows, rowsWithLaterPaper, useStartedPremium } from "@/lib/simple-chat/current-premium";
@@ -535,13 +534,6 @@ export async function runSimpleChat(context: ChatContext, opts: { check?: () => 
       answer.statements = noteBareSums(answer.statements, fromRows.report, (id, text) => ({ id, kind: "uncertainty", text, fullText: text, conditions: [] }));
       // A cover left out because the event falls inside its dated waiting period is named with the period.
       answer.statements = noteWaitingHidden(answer.statements, fromRows.report, (id, text) => ({ id, kind: "uncertainty", text, fullText: text, conditions: [] }), message);
-      // Covers held for the very thing asked, whatever their names say, are named too (live 26 Dec: a life plan left out of
-      // "my death cover"; "no cover pays this A&E bill" beside a medical reimbursement cover).
-      const unsaid = namesOneProduct(message, household) ? [] : coversNotSaid(message, rows!, Object.entries(fromRows.report.cards ?? {}).filter(([, c]) => answer.statements!.some((st) => st.amount && st.text === c.text && (!c.person || !st.personName || samePerson(st.personName, c.person)))).map(([id]) => id), answer.statements, answer.bottomLine ?? answer.summary ?? "",
-        // Whom the message names first: "Otto's A&E bill" is not Mira's cover's to pay (Test engineer, PR 1566).
-        subjects.people ?? whoIsMeant(message, history.filter((t) => t.role === "user").map((t) => t.text), (x) => membersMentioned(household, x)) ?? (context.conversation.family_member_id ? context.family.filter((f) => f.id === context.conversation.family_member_id).map((f) => f.display_name) : household.members.map((m) => m.name)), household.members.map((m) => m.name), history.filter((t) => t.role === "user").map((t) => t.text));
-      if (askedFor(message) === "medical_bill") sayMedicalCovers(answer, unsaid, (id, text) => ({ id, kind: "uncertainty" as const, text, fullText: text, conditions: [] }), household.members.map((m) => m.name), saidAccident([message, ...history.filter((t) => t.role === "user").map((t) => t.text)]));
-      else if (unsaid.length) fromRows.report.alsoIn = withUnsaid(fromRows.report.alsoIn, unsaid);
       // Covers of the same kind the answer never mentions are named, so a documented benefit is never silently left out.
       answer.statements = noteAlsoInDocuments(answer.statements, fromRows.report, (id, text) => ({ id, kind: "uncertainty", text, fullText: text, conditions: [] }));
       answer.statements = noteLapsedOfKind(answer.statements, fromRows.report, (id, text) => ({ id, kind: "uncertainty", text, fullText: text, conditions: [] }));
