@@ -4,7 +4,7 @@
  *
  * An allow-list, not a search for names: every word is masked unless it is in KEPT_WORDS, a fixed list of ordinary
  * insurance words. A name, address, illness, insurer or product nobody thought of is masked because it is not on the list.
- * - a masked word is "xxx" (its capitals kept as Xxx or XXX), whatever its length, so a name's length is not kept either;
+ * - a masked word is "xxx" (its capitals kept as Xxx or XXXX; three capitals would read as a to-do marker), whatever its length, so a name's length is not kept either;
  *   one letter is "x";
  * - every digit, in any script, is 9;
  * - spaces, tabs, line breaks and punctuation stay: they are the layout;
@@ -36,7 +36,7 @@ export const LAYOUT_LIMITS = { pages: 10, charsPerPage: 6_000 } as const;
 
 const masked = (word: string): string => {
   if ([...word].length === 1) return "x";
-  if (word === word.toUpperCase() && word !== word.toLowerCase()) return "XXX";
+  if (word === word.toUpperCase() && word !== word.toLowerCase()) return "XXXX";
   const first = [...word][0];
   return first === first.toUpperCase() && first !== first.toLowerCase() ? "Xxx" : "xxx";
 };

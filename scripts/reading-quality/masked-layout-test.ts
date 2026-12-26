@@ -27,7 +27,7 @@ test("a name's length, accents and script are not kept", () => {
 });
 
 test("a policy or identity number leaves nothing but its shape, even when it holds a listed word", () => {
-  assert.equal(maskText("LIFE-0098-PLAN7 AGE45 SGD12X"), "LIFE-9999-XXX9 XXX99 SGD99x");
+  assert.equal(maskText("LIFE-0098-PLAN7 AGE45 SGD12X"), "LIFE-9999-XXXX9 XXXX99 SGD99x");
   assert.equal(maskText("mei.ling@example.com +65 9123 4567"), "xxx.xxx@xxx.xxx +99 9999 9999");
 });
 
@@ -38,7 +38,7 @@ test("a person called by an ordinary word is hidden when the household or the do
 });
 
 test("an illness, a test and a device that share a currency's code are hidden; the currency beside its amount stays (Critic)", () => {
-  assert.equal(maskText("Diagnosis: CAD, INR 2.5 on warfarin. AED fitted 2024. Table: AED 3"), "Xxx: XXX, XXX 9.9 xxx xxx. XXX xxx 9999. Table: XXX 9");
+  assert.equal(maskText("Diagnosis: CAD, INR 2.5 on warfarin. AED fitted 2024. Table: AED 3"), "Xxx: XXXX, XXXX 9.9 xxx xxx. XXXX xxx 9999. Table: XXXX 9");
   assert.equal(maskText("Limit CAD 5,000.00\tINR 1,00,000\tAED2,500\tINR 450.00"), "Limit CAD 9,999.99\tINR 9,99,999\tAED9,999\tINR 999.99");
   assert.equal(maskText("\u24d9\u24de\u24d7\u24dd \u{1f159}"), "xxxx x", "letters drawn as symbols");
 });
@@ -50,7 +50,7 @@ test("nothing outside the fixed list survives, on every readable document in the
   assert.ok(list.length > 100);
   const common = ["may", "june", "grace", "will", "bill", "hope", "joy", "to", "an", "no", "in", "on", "mark", "rose", "dawn", "cancer", "diabetes", "singapore"];
   for (const w of common) assert.ok(!list.includes(w), `${w} is a name, a place or an illness and must not be on the list`);
-  const allowed = new Set([...list, "xxx", "x", "s", "us", "a", "hk", "nz", "c", "nt", ..."sgd usd myr rm gbp eur aud nzd hkd cad php inr idr thb jpy cny twd krw vnd zar aed".split(" ")]);
+  const allowed = new Set([...list, "xxx", "xxxx", "x", "s", "us", "a", "hk", "nz", "c", "nt", ..."sgd usd myr rm gbp eur aud nzd hkd cad php inr idr thb jpy cny twd krw vnd zar aed".split(" ")]);
   const texts = [readFileSync("docs/copy.md", "utf8"), readFileSync("docs/migration-runbook.md", "utf8"), src, "Ms Grace May d/o Mr Bill No, 7 June 1988, breast cancer (stage II), Orchid Assurance"];
   for (const text of texts) {
     const out = maskText(text);
