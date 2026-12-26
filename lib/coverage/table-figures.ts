@@ -666,7 +666,7 @@ export function tableDisplay(all: (SummaryRow & { coverKey?: string })[]): strin
   // 16 Nov, live 4a263298).
   if (rows.some((r) => { const m = moneyOf(r); return !!m && !m.currency; })) return null;
   const figure = (r: SummaryRow) => r.figure.kind === "none" && r.pays !== "as_charged" ? null
-    : [shortFigure(r).text, rowDetail({ ...r, conditions: [] })].filter(Boolean).join(" · ");
+    : [shortFigure(r).text, rowDetail({ ...r, conditions: [], besideAmount: undefined })].filter(Boolean).join(" · ");
   const texts = new Set(rows.map(figure));
   if (texts.size !== 1 || [...texts][0] == null || new Set(rows.map(limits)).size > 1) return null;
   // Only the limits go on the card, every row printing them alike (Critic R239); wording that limits no amount (an

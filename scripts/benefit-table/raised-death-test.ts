@@ -29,7 +29,7 @@ async function main() {
   }
   for (const k of Object.keys(process.env)) if (/API_KEY|ANTHROPIC|OPENAI/i.test(k)) delete process.env[k];
   globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
-  const ids = Array.from({ length: 26 }, () => randomUUID());
+  const ids = Array.from({ length: 32 }, () => randomUUID());
   Object.assign(process.env, { DEV_AUTH_ENABLED: "1", DEARPOLICY_BENEFIT_TABLE: "1", DEARPOLICY_ALPHA_ACCOUNTS: ids.join(",") });
   const { query } = await import("@/lib/db/client");
   const { GET: dashboard } = await import("@/app/api/dashboard/route");
@@ -43,6 +43,7 @@ async function main() {
     await query("INSERT INTO household_members(household_id,user_id,role) VALUES($1,$2,'owner')", [id, user]);
     const member = (await query<{ id: string }>("INSERT INTO family_members(account_id,display_name,relationship) VALUES($1,'Noor Aziz','self') RETURNING id", [id])).rows[0].id;
     const links: Link[] = [];
+    const { GET: schedule } = await import("@/app/api/benefits/route");
     for (const [product, number, rows, from, to] of plans) {
       const pid = randomUUID();
       links.push({ section: sectionKeyOf(pid, { section: null, column: null }), cover: coverKeyOf({ product, cover: "Death", plan: null }), why: "the certificate's own cover" });
@@ -51,12 +52,15 @@ async function main() {
       await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source) VALUES($1,$2,$3,'upload')", [pid, member, id]);
       await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)", [id, pid, `${/increased|to S/.test(rows[0][2] ?? "") ? "Policy Endorsement" : "Certificate of Insurance"}\n${product}\nPolicy no. ${number}\nInsured: Noor Aziz\nStart date: ${iso(from)}\n${rows.map(line).join("\n")}`]);
       await query("INSERT INTO benefit_readings(policy_id,account_id,reading,model,prompt_version,read_at) VALUES($1,$2,$3::jsonb,'test',$4,now())", [pid, id, JSON.stringify({ document: reading(product, number, rows, iso(from), iso(to)), pages: [] }), PROMPT_VERSION]);
+      for (const r of rows) await query("INSERT INTO policy_benefits(account_id,policy_id,benefit_name,formula_kind,formula_value,currency,source_page,quote) VALUES($1,$2,$3,'fixed',$4,'SGD',1,$5)", [id, pid, r[0], r[1], line(r)]);
     }
     await relink(appDb, standIn(links), id);
     process.env.DEV_ACCOUNT_ID = user;
     const home = await (await dashboard(new NextRequest(`http://localhost/api/dashboard?familyMemberId=${member}`))).json() as { coverages: Record<string, unknown>[] };
+    const listed = await (await schedule(new NextRequest(`http://localhost/api/benefits?familyMemberId=${member}`))).json() as { benefits: { benefitName: string; formulaValue: number; replacedNote?: string | null }[] };
     const t = await tableFor(appDb, id), me = t.table.people.find((p) => p.id === member)!;
     return { tile: (category: string) => (home.coverages.find((c) => c.category === category) ?? {}) as Tile, covers: me.covers.map((c) => c.sumInsured),
+      listed: listed.benefits.map((b) => [b.benefitName, b.formulaValue, b.replacedNote ?? null] as const),
       rows: me.rows.map((r) => [r.benefit, "amount" in r.figure ? r.figure.amount : null] as [string, number | null]) };
   }
   const TPD = "Total and permanent disability benefit", P = "Heron Term Secure", N = "HL-TS-8901";
@@ -76,6 +80,8 @@ async function main() {
     for (const [i, order] of [[0, 1, 2], [2, 1, 0]].entries()) {
       const h = await household(ids[6 + i], order.map((k) => papers[k]));
       assert.deepEqual(h.covers, [200000]); assert.equal(h.tile("Death").amount, 200000); assert.equal(h.tile("Death").count, 1);
+      // Schedule calls both earlier sums old, and names the sum that counts now.
+      assert.deepEqual(h.listed.filter((b) => b[2]).map((b) => [b[1], /changed it to S\$200,000/.test(String(b[2]))]).sort((x, y) => Number(x[0]) - Number(y[0])), [[100000, true], [150000, true]]);
       assert.deepEqual(h.rows.filter((r) => /^Death/.test(r[0])).map((r) => r[1]), [200000]);
       assert.deepEqual(h.rows.filter((r) => !/^Death/.test(r[0])).map((r) => r[1]), [100000, 100000]);
     }
@@ -104,6 +110,7 @@ async function main() {
     for (const [i, words] of [["Death benefit is increased from", "Death benefit is reduced from"], ["The sum insured is increased from", "The sum insured is reduced from"]].entries()) {
       const h = await household(ids[20 + i], [[P, N + "H", base, -900, 2000], [P, N + "H", [["Death benefit", 150000, `${words[0]} S$100,000 to S$150,000`]], -400, 2000], [P, N + "H", [["Death benefit", 100000, `${words[1]} S$150,000 to S$100,000`]], -50, 2000]]);
       assert.deepEqual(h.covers, [100000]); assert.equal(h.tile("Death").amount, 100000);
+      assert.deepEqual(h.listed.filter((b) => b[2]).map((b) => [b[1], /changed it to S\$100,000/.test(String(b[2]))]), [[150000, true]]);
       assert.deepEqual(h.rows.filter((r) => /^Death/.test(r[0])).map((r) => r[1]), [100000]);
     }
     // The schedule printed again with the new sum, beside the endorsement: still one cover.
@@ -115,6 +122,19 @@ async function main() {
     const h = await household(ids[8], [[P, N + "F", base, -900, 2000], [P, N + "F", raised("Death benefit is increased from S$100,000 to S$150,000"), -400, 2000], [P, N + "F", other, -50, 2000]]);
     assert.deepEqual([...h.covers].sort(), [150000, 200000]); assert.notEqual(h.tile("Death").amount, 200000);
   });
+  await test("Schedule: the old sum says what it was changed to; the new sum and the other benefits say nothing", async () => {
+    const h = await household(ids[26], [[P, N + "C", [...base, ["Additional death benefit on public transport", 100000], ["Child death benefit", 100000], ["Death benefit for spouse", 100000]], -900, 2000], [P, N + "C", raised("Death benefit is increased from S$100,000 to S$150,000 from 1 March 2026"), -50, 2000]]);
+    assert.deepEqual(h.listed.filter((b) => b[2]), [["Death benefit", 100000, "This is the old sum. A later endorsement changed it to S$150,000 from 1 March 2026."]]);
+    assert.equal(h.listed.length, 7);
+    // A joint schedule of which one person's sum was changed: with nobody chosen, the sum the other still has is not called old.
+    const { replacedSums, replacedSumWords } = await import("@/lib/policies/replaced-sum");
+    const cover = (sumInsured: number, documentId: string, more = {}) => ({ cover: "Death", sumInsured, currency: "SGD", source: { documentId }, ...more }), was = { earlierSchedules: [{ documentId: "old", sumInsured: 100000, amended: true }] };
+    const people = (other: number) => [{ id: "a", covers: [cover(150000, "new", was)] }, { id: "b", covers: [cover(other, "old")] }] as unknown as Parameters<typeof replacedSums>[0];
+    const noted = (other: number, member?: string) => !!replacedSumWords(replacedSums(people(other), member), { policyId: "old", benefit: "Death benefit", value: 100000 });
+    assert.deepEqual([noted(100000), noted(100000, "a"), noted(100000, "b"), noted(80000)], [false, true, false, true]);
+    // It is still not the sum a share of that person's is worked out on, whoever is chosen (Critic on #1583).
+    assert.deepEqual([replacedSums(people(100000)), replacedSums(people(100000), "a"), replacedSums(people(100000), "b")].map((x) => x.map((s) => [s.personId, s.sum])), [[["a", 100000]], [["a", 100000]], []]);
+  });
   await test("control: an endorsement that raises the accidental death benefit leaves the death cover", async () => {
     const h = await household(ids[1], [[P, N, base, -900, 2000], [P, N, raised("Accidental death benefit is increased from S$100,000 to S$150,000"), -50, 2000]]);
     assert.ok(h.covers.includes(100000)); assert.ok(h.rows.some((r) => r[0] === "Death benefit" && r[1] === 100000));
@@ -122,7 +142,7 @@ async function main() {
   await test("a raise that starts later, or from another sum, leaves today's sum", async () => {
     for (const [i, words, from] of [[2, "Death benefit is increased from S$100,000 to S$150,000", 20], [3, "Death benefit is increased from S$80,000 to S$150,000", -50]] as const) {
       const h = await household(ids[i], [[P, N, base, -900, 2000], [P, N, raised(words), from, 2000]]);
-      assert.deepEqual([...h.covers].sort(), [100000, 150000], words); assert.ok(h.rows.some((r) => r[0] === "Death benefit" && r[1] === 100000), words);
+      assert.deepEqual([...h.covers].sort(), [100000, 150000], words); assert.ok(h.listed.every((b) => !b[2]), words); assert.ok(h.rows.some((r) => r[0] === "Death benefit" && r[1] === 100000), words);
       assert.notEqual(h.tile("Death").amount, 150000, words);
     }
   });
@@ -139,6 +159,17 @@ async function main() {
     for (const body of [`${raise}\nThe new annual premium is S$900.`, `${raise} The new premium will be S$75.00 per month.`, `Change of benefit\n${raise}`]) assert.equal(of(body), 150000, body);
     for (const body of [`${raise}\nThe new annual premium is S$900 and must be paid before the increase starts.`, `${raise}\nThe new sum applies only to accidents.`, `${raise}\nThe new premium is payable first.`, `Change of accidental benefit\n${raise}`,
       `${raise}\nThe new annual premium is S$900.\nThis change applies only once it is paid.`, `${raise}\nThe new annual premium is S$900. This applies only once it is paid.`, `${raise} The new premium will be S$75.00 per month.\nIf it is not paid, the old sum stays.`]) assert.equal(of(body), null, body);
+  });
+  await test("a greeting above, or the day in front, still reads as a raise (TE2 on #1571); a page number hides no condition", () => {
+    const read = (body: string) => setsDeathBenefit([{ text: `Policy Endorsement\n${body}` }]);
+    assert.equal(read("Dear Ms Aziz,\nYour death benefit is increased from S$100,000 to S$150,000.")?.to, 150000);
+    const dated = read("With effect from 1 December 2026, the death benefit is increased from S$100,000 to S$150,000.");
+    assert.equal(dated?.to, 150000); assert.match(String(dated?.on), /1 December 2026/);
+    for (const body of ["With effect from 1 December 2026, the accidental death benefit is increased from S$100,000 to S$150,000.",
+      "With effect from the day you pay, the death benefit is increased from S$100,000 to S$150,000.",
+      "Death benefit is increased from S$100,000 to S$150,000.\nThe new annual premium is S$900.\nPage 1 of 2\nThis change applies only once it is paid.",
+      "Death benefit is increased from S$100,000 to S$150,000.\nNo increase applies until the premium is received."]) assert.equal(read(body), null, body);
+    assert.equal(read("Death benefit is increased from S$100,000 to S$150,000.\nThank you.")?.to, 150000);
   });
   console.log(`raised death: ${passed} passed, ${failures.length} failed`);
   for (const f of failures) console.error(" - " + f);
