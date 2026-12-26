@@ -23,7 +23,8 @@
  *    anywhere else are left out. */
 import type { ChatAnswer, ChatCitation, ChatQuestion } from "@/types";
 import type { AnswerStatement, StructuredAnswer } from "@/components/answer-cards";
-import { AGE_ROW, LETTER_MEANS_ELSE, moneyFiguresIn, sentencesOf, type StatedFigure } from "@/lib/chat/answer-verification";
+import { promisesUnprinted } from "@/lib/simple-chat/unprinted-promise";
+import { AGE_ROW, COVER_SUM, LETTER_MEANS_ELSE, moneyFiguresIn, sentencesOf, type StatedFigure } from "@/lib/chat/answer-verification";
 import { MONEY_SIGN } from "@/lib/format/currency";
 import { GENERIC_DISCLAIMER } from "@/lib/chat/generic-disclaimer";
 import { keepsCapIn, noteMultiple, timesWords } from "@/lib/benefit-table/multiplier";
@@ -2608,8 +2609,8 @@ function unsaidTerms(pageText: string, found: Found, value: number, said: string
     const several = cells.some((_, i) => i !== own && isSum(i));
     for (const [i, cell] of cells.entries()) {
       if (i === own) { terms.push(CHANGED_BEFORE.test(cell.slice(0, at - starts[i])) || /^\s*(?:to|-|\u2013|\u2014)\s*(?:[A-Z]{0,3}\$|RM|[A-Z]{3})\s?\d/.test(cell.slice(end - starts[i])) ? tidy(cell) : cell.slice(end - starts[i]).replace(/^\s*\/\s?(?=[a-z])/i, "per ").replace(/^[\s,;:.\u2013\u2014-]+|[\s,;:\u2013\u2014-]+$/g, "").replace(/^\((.*)\)$/, "$1").replace(/^([^(]*)\)$/, "$1").replace(/\s+/g, " ").trim()); continue; }
-      // "Dental rider (declined)", "Surgery (per year)": what its own label puts in brackets.
-      if (i === 0) terms.push(...[...cell.matchAll(/\(([^()]*)\)/g)].map((m) => tidy(m[1])));
+      // "Dental rider (declined)", "Surgery (per year)": what its own label puts in brackets. One that holds a sum of its own is given with its label.
+      if (i === 0) terms.push(...[...cell.matchAll(/\(([^()]*)\)/g)].map((m) => tidy(moneyFiguresIn(m[1]).length ? cell : m[1])));
       const head = heads[i] ?? "", termColumn = TERM_COLUMN.test(head);
       if (i === 0 || isSum(i) || SAID_PLAN_COLUMN.test(head) || (head && !termColumn && !ROW_WORDS_COLUMN.test(head))) continue;
       // Beside several sums, words under a heading of their own hold for the row ("Plan A | Plan B | Waiting period"); under a
@@ -2649,6 +2650,20 @@ const NOT_PAID_BEFORE = /(?:\bnot|\bnever|n['\u2019]t)\s+(?:be\s+)?(?:pay|paid|c
 /** "We do not pay" at the end of a line wants the sum on the next; "is not covered", or "if you were drunk we will not pay", is
  * finished, and says nothing of the line under it (Critic). */
 const PAY_NOT_WRAPS = /(?:^|[.;!?]\s+)(?!(?:[^.;!?]*\s)?(?:if|when|where|while|unless|once|after|before|what|which|that)\b)[^.;!?]*\bwe\s+(?:(?:do|will|shall|can)\s?not|(?:do|wo|sha|ca)n['\u2019]t|(?:will\s+)?never)\s+(?:pay|cover|reimburse)(?:\s+(?:you|for|the|a|sum|of|benefit))*\s*$/i;
+/** The currency of a sum printed "1.5 million" or "150K" alone in the one value cell of a row that names a sum, where the page or
+ * the column gives its currency once ("Currency: SGD", "Limit (S$)"). Such a sum was left out (chat loop probe, 26 Dec). */
+function scaledCell(doc: Household["documents"][number], found: Found, value: number): string | null {
+  const pageText = doc.pages.find((p) => p.page === found.page)?.text ?? "", { start } = rowLine(pageText, found.offset), row = pageText.slice(start).split("\n")[0];
+  const cells = row.split("\t").map((c) => c.trim()), m = /^(\d[\d,]*(?:\.\d+)?)\s?(?:million|mil|mio|mn|m|thousand|k)$/i.exec(cells[1] ?? "");
+  // "85M" on a page of premiums by sex or size is no sum in millions.
+  if (/\d\s?M$/.test(cells[1] ?? "") && LETTER_MEANS_ELSE.test(pageText.split("\n").filter((l) => l !== row).join("\n"))) return null;
+  if (!m || cells.length !== 2 || found.excerpt.includes("\n") || !found.excerpt.includes(cells[1])) return null;
+  const printed = Number(m[1].replace(/,/g, "")), full = `${cells[0]}\t${value.toLocaleString("en")}`;
+  const code = headedColumnCurrency(pageText.slice(0, start) + full + pageText.slice(start + row.length), start, full, value) ?? pageCurrency(pageText);
+  if (!code || code === "$" || !sameValue(moneyFiguresIn(`${cells[0]} ${code} ${cells[1]}`).at(-1)?.value ?? 0, value) || PEOPLE.test(cells[0]) || !labelsSum(cells[0], value.toLocaleString("en"), value)) return null;
+  if (inScale(doc, pageText, start, row, printed) || rowNamesOtherCurrency(row, code) || tableNamesOtherCurrency(pageText, start, row, printed, code, true) || doc.pages.some((p) => FIGURES_NOTE.test(p.text))) return null;
+  return code;
+}
 /** A table row "Dental | We do not pay" is finished: it says nothing of the row under it (Test engineer, PR 1540). */
 const notPaidAbove = (line: string) => !line.includes("\t") && PAY_NOT_WRAPS.test(line);
 /** A quote whose "S$85M" stands under a heading of premiums, sexes or sizes, with the letter set aside: "Premium per month (M =
@@ -2662,9 +2677,12 @@ function withoutLetters(pageText: string, found: Found): Found {
     const head = above.at(-1) ?? "", insured = /\bsums?\s+(?:insured|assured)\b/i.test(head) && !LETTER_MEANS_ELSE.test(head) && !/\brates?\b/i.test(head);
     return { ...found, excerpt: found.excerpt.replace(/((?:\$|RM|[A-Z]{3})\s?(?:\d|\d{2,3}(?:\.\d{1,2})?)\s?)M(?![A-Za-z])/g, insured ? "$1 million" : "$1 ") };
   }
-  if (!LETTER.test(found.excerpt)) return found;
+  // A row that names a cover ("Public liability\tS$50M" under "Premium payable: yearly") is that cover's own sum.
+  if (!LETTER.test(found.excerpt) || COVER_SUM.test(row.text)) return found;
+  // Else its heading says what the column holds: "Item | Limit" makes "Marine cargo | S$50M" millions. With no such heading in
+  // reach the sum is as printed.
   const heads = above.slice(-3).join("\n");
-  if (!LETTER_MEANS_ELSE.test(heads) || /\b(?:benefits?|limits?|cover(?:age)?|sums?\s+(?:insured|assured))\b/i.test(heads)) return found;
+  if (/\b(?:benefits?|limits?|cover(?:age)?|sums?\s+(?:insured|assured))\b/i.test(heads)) return { ...found, excerpt: found.excerpt.replace(/((?:\$|RM|[A-Z]{3})\s?\d{2,3}(?:\.\d)?)M(?![A-Za-z])/g, "$1 million") };
   return { ...found, excerpt: found.excerpt.replace(LETTER, "$1 ") };
 }
 function plainAmount(st: ModelStatement, quoted: Found, household: Household): AmountCheck {
@@ -2701,6 +2719,8 @@ function plainAmount(st: ModelStatement, quoted: Found, household: Household): A
     const wraps = !!place && /^\W*(?:[A-Z]{0,3}\$|RM|[A-Z]{3})?\s*$/i.test(place.line.slice(0, place.at)) && notPaidAbove(pageText.slice(0, place.start).replace(/\n$/, "").split("\n").at(-1)!);
     if (place && (wraps || NOT_PAID_BEFORE.test(place.line.slice(0, place.at).split("\t").at(-1)!.replace(/\s+/g, " "))) && !/^[^.;]{0,200}\b(?:unless|until|except|more\s+than\s+once)\b/i.test(pageText.slice(place.start + place.end))) return { ok: false, why: "the page says the figure is not paid" };
   }
+  const scaled = figures[0] ? scaledCell(doc, found, value) : null;
+  if (scaled && scaled === figures[0].currency) return { ok: true, amount: { value, text: formatMoney(SIGN[scaled] ?? scaled + " ", value), currencyResolved: true, illustration: false } };
   // Only a figure printed with its currency sign counts: a percentage, a count, a plan number or a code never does. A page
   // that declares one currency for all its figures (a policy schedule) gives that currency to a figure written as an amount.
   if (!moneyFiguresIn(found.excerpt).some((f) => sameValue(f.value, value))) {
@@ -5567,7 +5587,7 @@ export function verifyAnswer(household: Household, model: ModelAnswer, written: 
     // What the quoted words contradict is left out, and the card says what they print instead.
     const quotes = c.found ? [c.found.excerpt, c.s.quote ?? "", c.base?.found.excerpt ?? "", c.whole ?? "", ...c.s.conditions.map((x) => x.quote ?? "")].join("\n") : "";
     let anothers = false;
-    if (c.found && !serverWords.has(c.s.text) && !fromRecord.has(c.s.text)) text = withoutOrphans(sentences(text), (x) => contradictsQuote(x, quotes, written.join(" ")) || deniesCover(x, quotes, aboveQuote(c.found!)) || statesUnprintedPeriod(x, printed, given) || namesAnotherPlan(household, x, doc!) || speaksOfAll(household, x, doc!, quotes) || (speaksOfAnother(household, x, doc!, quotes) && !!(anothers = true)), report.sentencesLeftOut);
+    if (c.found && !serverWords.has(c.s.text) && !fromRecord.has(c.s.text)) text = withoutOrphans(sentences(text), (x) => promisesUnprinted(x, doc!.pages.map((p) => p.text), household.documents.flatMap((d) => d.pages.map((p) => p.text))) || contradictsQuote(x, quotes, written.join(" ")) || deniesCover(x, quotes, aboveQuote(c.found!)) || statesUnprintedPeriod(x, printed, given) || namesAnotherPlan(household, x, doc!) || speaksOfAll(household, x, doc!, quotes) || (speaksOfAnother(household, x, doc!, quotes) && !!(anothers = true)), report.sentencesLeftOut);
     // Words of one member on another's document are cut, and the card is then the document's own person's.
     if (anothers && c.person && onlyAnothers(doc!, c.person)) c.person = doc!.linkedPeople.length === 1 ? baseName(doc!.linkedPeople[0]) : null;
     // A caution with no page behind it never states a length no page prints; what is said not to be shown may name one.
@@ -5706,7 +5726,9 @@ export function verifyAnswer(household: Household, model: ModelAnswer, written: 
   // Nor a member's cover where no card is theirs and every card's document is only another's.
   const sources = checked.filter((c) => c.found).map((c) => ({ person: c.person, doc: household.documents[c.found!.docIndex], quote: c.found!.excerpt }));
   const leadOfNoCard = (x: string) => sources.length > 0 && !aboutLibrary(written[0] ?? "") && sources.every((c) => namesAnotherPlan(household, x, c.doc) || speaksOfAnother(household, x, c.doc, c.quote) || (speaksOfAll(household, x, c.doc, c.quote) && sources.every((o) => o.doc.linkedPeople.length === 1 && o.doc.linkedPeople[0] === c.doc.linkedPeople[0]))) && !statements.some((st) => st.personName && membersSpokenOf(household, x).includes(st.personName));
-  const lineFrom = (text: string) => withoutOrphans(sentences(plainLine(text)), (x) => leadOfNoCard(x) || statesUnprintedPeriod(x, printed, given) || contradictsQuote(x, allQuoted, written.join(" ")) || checked.some((c) => c.found && deniesCover(x, c.found.excerpt, aboveQuote(c.found))), report.sentencesLeftOut);
+  // Nor a promise no page of the documents it quotes prints ("Your claim will be approved").
+  const pagesQuoted = [...new Set(sources.map((c) => c.doc))].flatMap((d) => d.pages.map((p) => p.text)), pagesAll = household.documents.flatMap((d) => d.pages.map((p) => p.text));
+  const lineFrom = (text: string) => withoutOrphans(sentences(plainLine(text)), (x) => leadOfNoCard(x) || promisesUnprinted(x, pagesQuoted, pagesAll) || statesUnprintedPeriod(x, printed, given) || contradictsQuote(x, allQuoted, written.join(" ")) || checked.some((c) => c.found && deniesCover(x, c.found.excerpt, aboveQuote(c.found))), report.sentencesLeftOut);
   let bottomLine = lineFrom(talkless);
   // When the rest of the line goes too (an unbacked figure, a question), the model's own words stay rather than a generic
   // line that can name the wrong people (TE2 #948 HIGH 2): the talk is only cut when something of the line is left.

@@ -100,6 +100,7 @@ function pause(signal:AbortSignal,ms:number){
 /** A first question whose answer never came back may have started its own chat, which nothing on this page knows of: sent
  * again it would be asked twice, and counted twice. In a chat already open the server sees the repeat itself (Critic). */
 const MAY_HAVE_ARRIVED="It may still arrive. Refresh this page in a minute and look in your previous chats before you ask again.";
+const OTHER_HOUSEHOLD="Another household is open now. Refresh the page to see its chats.";
 const HISTORY_FAILED="DearPolicy couldn't load your previous chats.";
 /** A finished answer, with the earlier answers of the chat it replaced (lib/chat/replaced-live.ts). */
 type Finished={answer:ChatAnswer;replaced:ReplacedAnswer[]};
@@ -253,10 +254,19 @@ function ChatContent(){
     const timer=setInterval(()=>setElapsed(Math.round((Date.now()-started)/1000)),1000);
     return ()=>clearInterval(timer);
   },[busy]);
+  /** The household whose chats this page shows, from the first list it loaded. */
+  const shownHousehold=useRef<string|null>(null);
+  /** Another household may have been opened in another tab: its chats never join this page's. */
+  function sameHousehold(data:{householdId?:unknown}){
+    if(typeof data.householdId!=="string")return;
+    if(shownHousehold.current&&shownHousehold.current!==data.householdId)throw new Error(OTHER_HOUSEHOLD);
+    shownHousehold.current=data.householdId;
+  }
   async function refreshHistory(cursor?:string|null){
     const response=await send("/api/chat/history?scope=all"+(cursor?"&cursor="+cursor:""),{cache:"no-store"});
     const data=await response.json();
     if(!response.ok||!Array.isArray(data?.conversations))throw new Error(data?.error??HISTORY_FAILED);
+    sameHousehold(data);
     setHistory(previous=>cursor?[...previous,...data.conversations]:data.conversations);
     setHistoryCursor(data.nextCursor??null);setHistoryError("");
   }
@@ -390,7 +400,7 @@ function ChatContent(){
       const response=await send("/api/chat",{method:"POST",headers:{"content-type":"application/json"},signal:abort.signal,timeoutMs:CHAT_SEND_TIMEOUT_MS,
         body:JSON.stringify({familyMemberId:memberId||null,scope:memberId?"member":"family",
           question:text,conversationId,conversationRevision:conversationId?revision:undefined,asynchronous:true,
-          timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone,personChoiceId})});
+          timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone,personChoiceId,household:shownHousehold.current})});
       const data=await response.json().catch(()=>({}));
       if(!response.ok){const said=typeof data.error==="string"?data.error:"",kind=sendFailure(response.status,said,data.code);if(kind==="no_family")throw new NoFamilyError(said);if(data.code==="question_limit"&&said)throw new PlanLimitError(said);if(kind==="conflict")throw new ConflictError();if(data.noConnection&&response.status===504&&!conversationId)throw new Error(MAY_HAVE_ARRIVED);throw new Error(data.error??"DearPolicy couldn't answer just now");}
       if(typeof data?.jobId!=="string")throw new Error("DearPolicy couldn't answer just now");
@@ -428,7 +438,7 @@ function ChatContent(){
     setConfirmDeleteChatId(null);
     if(id===conversationId)reset();
     try{
-      const response=await fetch("/api/chat/history",{method:"DELETE",headers:{"content-type":"application/json"},body:JSON.stringify({conversationId:id})});
+      const response=await fetch("/api/chat/history",{method:"DELETE",headers:{"content-type":"application/json"},body:JSON.stringify({conversationId:id,household:shownHousehold.current})});
       const data=await response.json();if(!response.ok)throw new Error(data.error??"Could not delete chat");
       await refreshHistory();
     }catch(e){setHistoryError(customerError(e,"Could not delete chat"));}
@@ -439,7 +449,7 @@ function ChatContent(){
     reset();setHistoryError("");
     try{
       const response=await fetch("/api/chat/history",{method:"DELETE",headers:{"content-type":"application/json"},
-        body:JSON.stringify({scope:"all"})});
+        body:JSON.stringify({scope:"all",household:shownHousehold.current})});
       const data=await response.json();if(!response.ok)throw new Error(data.error??"Could not clear history");
       await refreshHistory();
     }catch(e){setHistoryError(customerError(e,"Could not clear history"));}
@@ -457,7 +467,7 @@ function ChatContent(){
     const abort=new AbortController();
     send("/api/chat/history?scope=all",{signal:abort.signal,cache:"no-store"}).then(async response=>{
       const data=await response.json();if(!response.ok||!Array.isArray(data?.conversations))throw new Error(data?.error??HISTORY_FAILED);
-      if(!abort.signal.aborted){setHistory(data.conversations);setHistoryCursor(data.nextCursor??null);setHistoryError("");}
+      if(!abort.signal.aborted){sameHousehold(data);setHistory(data.conversations);setHistoryCursor(data.nextCursor??null);setHistoryError("");}
     }).catch((e)=>{if(!abort.signal.aborted)setHistoryError(customerError(e,HISTORY_FAILED));});
     return()=>abort.abort();
   },[]);
