@@ -6,7 +6,7 @@ import { HouseholdExportPanel } from "./export-panel";
 import { AccountTabs } from "@/components/account-tabs";
 import { Icon } from "@/components/icons";
 import { customerMessage } from "@/components/customer-text";
-import { clearHouseholdDeviceMemory } from "@/components/device-memory";
+import { clearHouseholdDeviceMemory, rememberJustDeleted } from "@/components/device-memory";
 import { ReadingChoice } from "./reading-choice";
 import { HOUSEHOLD_CURRENCIES, HOUSEHOLD_CURRENCY_LABELS, NO_HOUSEHOLD_CURRENCY } from "@/lib/documents/household-currency-options";
 import { hasNoHousehold, openNoHousehold } from "@/components/no-household";
@@ -175,6 +175,7 @@ export default function HouseholdPage() {
       // Everything this household owned -- including this page's own data
       // -- is gone the instant this succeeds. Every household page would
       // now fail, so land on a confirmation with the real next steps.
+      rememberJustDeleted();
       window.location.href = "/household/deleted";
     } finally {
       setDeleting(false);

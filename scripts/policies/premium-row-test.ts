@@ -98,7 +98,7 @@ test("the part paid from MediSave is said under the row, only when the document'
 });
 test("the table's premiums carry their document's role", () => {
   const src = readFileSync("lib/policies/premium-summary.ts", "utf8");
-  assert.equal(src.match(/fromTable: true, source_role: doc\?\.role \?\? null/g)?.length, 2);
+  assert.equal(src.match(/fromTable: true, source_role: doc\?\.role \?\? null/g)?.length, 3);
   assert.match(src, /policyNumber: d\.policy_number, role: d\.document_role,/);
 });
 

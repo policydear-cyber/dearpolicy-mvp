@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { customerMessage } from "@/components/customer-text";
 import { send } from "@/components/customer-fetch";
 import { signOutHere } from "@/components/sign-out";
+import { forgetInvite } from "@/components/device-memory";
 import { useFocusBack } from "@/components/use-focus-back";
 import { useTypedEarly } from "@/components/use-typed-early";
 import { inviteReturnPath } from "@/lib/auth/invite-return";
@@ -28,7 +29,7 @@ function InviteForm() {
   // Off until the page can act on a press. Before that, on a slow phone, the browser sent the bare form itself: the
   // page came back without the invitation, asking for a code (member walk, 25 Dec).
   const [ready, setReady] = useState(false);
-  useEffect(() => setReady(true), []);
+  useEffect(() => { setReady(true); if (fromLink) forgetInvite(); }, [fromLink]);
   useTypedEarly({ "invite-code": setToken });
 
   // The invitation only works for the address it was sent to: let them switch account and come back to this link.

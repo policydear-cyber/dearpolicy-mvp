@@ -29,3 +29,6 @@ export function oncePerRequest<T>(key: readonly (string | number | boolean | nul
   asked.catch(() => reads.seen.delete(k));
   return asked;
 }
+
+/** Whether reads are being shared now, so an answer a caller may change must be copied first. */
+export const sharingNow = (): boolean => { const reads = scope.getStore(); return !!reads && !reads.over; };

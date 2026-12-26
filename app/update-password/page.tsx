@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { customerMessage } from "@/components/customer-text";
 import { safeInviteNext } from "@/lib/auth/invite-return";
 import { NO_CONNECTION_MESSAGE, send } from "@/components/customer-fetch";
+import { rememberInvite, rememberedInvite } from "@/components/device-memory";
 import { useFocusBack } from "@/components/use-focus-back";
 import { HOUSEHOLD_CURRENCIES, HOUSEHOLD_CURRENCY_LABELS, NO_HOUSEHOLD_CURRENCY } from "@/lib/documents/household-currency-options";
 
@@ -42,6 +43,9 @@ export default function UpdatePasswordPage({ searchParams }: { searchParams: Pro
     return () => { gone = true; };
   }, [params.first]);
   const askHousehold = first && !safeInviteNext(typeof params.next === "string" ? params.next : null);
+  // Left before choosing a password, and finished later from the reminder: still on their way to that household.
+  const joining = first ? safeInviteNext(typeof params.next === "string" ? params.next : null) : null;
+  useEffect(() => { if (joining) rememberInvite(joining); }, [joining]);
   // Saved by an earlier press whose other half failed: the next press sends only the rest.
   const [passwordSaved, setPasswordSaved] = useState(false);
   // The household kept other details than the ones on the page: said before going on, never passed over.
@@ -152,6 +156,8 @@ export default function UpdatePasswordPage({ searchParams }: { searchParams: Pro
     // An invited person setting their first password goes on to join (lib/auth/invite-return.ts); anyone else, home.
     let next: string | null = null;
     try { next = safeInviteNext(new URLSearchParams(window.location.search).get("next")); } catch { /* home */ }
+    // The reset link says nothing of the invitation they were joining when they found they had forgotten their password.
+    if (!fromSettings) next ??= rememberedInvite();
     if (!next && fromSettings) {
       // Read once by Account settings to say the password changed (a flag in the address could be opened by anyone).
       try { window.sessionStorage.setItem("dearpolicy.passwordChanged", "1"); } catch { /* no banner */ }
