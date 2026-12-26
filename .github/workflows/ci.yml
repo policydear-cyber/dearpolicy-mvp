@@ -758,8 +758,14 @@ jobs:
         run: npm run policies:more-currencies-test
       - name: A premium called a plan's cost or price is read, another cost never is
         run: npm run documents:premium-as-cost-test
+      - name: American dates and two dates sharing one year are read as the paper prints them
+        run: npm run documents:plain-dates-test
+      - name: A policy may name its person as main driver, traveller or certificate holder
+        run: npm run documents:more-person-labels-test
       - name: A benefit written in a sentence beside a table that was read is kept
         run: npm run policies:beside-table-test
+      - name: A certificate with no policy number on the page says so
+        run: npm run documents:no-policy-number-test
       - name: A bill belongs to the person on its Patient line
         run: npm run documents:patient-line-test
       - name: Whole pages are read for benefits and conditions

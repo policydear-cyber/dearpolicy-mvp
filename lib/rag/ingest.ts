@@ -8,7 +8,8 @@ import { HOLDS_COVER_KEY, NON_COVER_ROLES, PAYMENT_ROLES, ROLE_WORDS, statementH
 import { attachedDocuments, attachedNote, pdfShellProblem } from "@/lib/documents/pdf-shell";
 import { DOCUMENT_READ_IN_PART_MESSAGE, DOCUMENT_READ_IN_PART_FINAL_MESSAGE, DOCUMENT_READING_FAILED_MESSAGE, INCOMPLETE_PDF_MESSAGE, UNREADABLE_PHOTO_MESSAGE, DOCUMENT_READING_RETRY_MESSAGE, DOCUMENT_READING_SERVICE_MESSAGE, TemporaryProcessingError, isQuotaOrSpendStop, noPagesProblem, quotaStopReason, UNOPENABLE_DOCUMENT_MESSAGE, UNREADABLE_DOCUMENT_MESSAGE, USER_ACTIONABLE_PROCESSING_ERRORS, UserActionableProcessingError, unreadablePagesNote, notReadPagesNote, withPageNotes } from "@/lib/documents/processing-errors";
 import { singaporeToday } from "@/lib/policies/record-when";
-import { LONG_LIST_NOTE } from "@/lib/documents/failure-advice";
+import { LONG_LIST_NOTE, NO_NUMBER_NOTE } from "@/lib/documents/failure-advice";
+import { plainDates, withPlainDates } from "@/lib/documents/plain-dates";
 import { documentDateFrom, ensureEvidenceSchema, evidenceColumnsReady, policyNumberAppears, printedDateAppears, printedDateMatches, printedDates } from "@/lib/documents/evidence";
 import { annotateCoverageEvidence, annotateLedgerEvidence, isCopyOf, markConflicts } from "@/lib/documents/evidence-store";
 import { classifyPipelineError } from "@/lib/jobs/pipeline-worker";
@@ -30,7 +31,7 @@ import { chunkPages } from "@/lib/documents/chunk";
 import { deletePolicyPassages, indexPolicyPassages, pineconeEnabled } from "@/lib/rag/pinecone";
 import { buildCodeOnlyExtraction, extractPolicyStructure, replyCutShort, detectHighConfidenceReferenceRole, type PolicyExtraction } from "@/lib/ai/extract-policy";
 import { REFERENCE_ROLES, deterministicDocumentRole, formNameExact, documentAuthority, looksLikeActualPersonName, printedDocumentRole, roleOnReread, sanitizePolicyExtraction } from "@/lib/documents/intelligence";
-import { factCheckExtraction, personNamed } from "@/lib/documents/fact-check";
+import { factCheckExtraction, onlyNumberMissing, personNamed } from "@/lib/documents/fact-check";
 import { withoutExamplePeople } from "@/lib/documents/example-person";
 import { nonPersonInsured } from "@/lib/documents/non-person-insured";
 import { PolicyExtractionSchema } from "@/lib/ai/extract-policy";
@@ -513,7 +514,7 @@ const FIRST_START_AFTER = /^\s*\(?\s*(?:policy\s+start|commenc|inception|origina
  * gives null, and the premium is not recorded. ISO date. */
 export function renewalPremiumStart(text: string, amount: number | null, currency: string | null): string | null {
   if (amount == null) return null;
-  const lines = String(text ?? "").split("\n");
+  const lines = plainDates(String(text ?? "")).split("\n");
   const startsOn = (line: string) => [...new Set(printedDateMatches(line).filter((d) => {
     const before = line.slice(Math.max(0, d.index - 40), d.index), word = NEW_PREMIUM_STARTS.exec(before);
     if (!word) return false;
@@ -607,11 +608,11 @@ export async function settleRiderPremiums(accountId: string, policyNumber: strin
   }
 }
 export function crossCheckPrintedFacts<T extends { policyNumber: string | null; startDate: string | null; renewalOrExpiryDate: string | null; documentNotes: string[] }>(extraction: T, pages: { text: string }[]): T {
-  const notes = [...extraction.documentNotes];
+  const notes = [...extraction.documentNotes], datePages = withPlainDates(pages);
   let { policyNumber, startDate, renewalOrExpiryDate } = extraction;
   if (policyNumber && !policyNumberAppears(pages, policyNumber)) { notes.push("A policy number was reported that is not printed in this document; it was not kept."); policyNumber = null; }
-  if (startDate && !printedDateAppears(pages, startDate)) { notes.push("A start date was reported that is not printed in this document; it was not kept."); startDate = null; }
-  if (renewalOrExpiryDate && !printedDateAppears(pages, renewalOrExpiryDate)) { notes.push("An expiry date was reported that is not printed in this document; it was not kept."); renewalOrExpiryDate = null; }
+  if (startDate && !printedDateAppears(datePages, startDate)) { notes.push("A start date was reported that is not printed in this document; it was not kept."); startDate = null; }
+  if (renewalOrExpiryDate && !printedDateAppears(datePages, renewalOrExpiryDate)) { notes.push("An expiry date was reported that is not printed in this document; it was not kept."); renewalOrExpiryDate = null; }
   return { ...extraction, policyNumber, startDate, renewalOrExpiryDate, documentNotes: notes };
 }
 
@@ -711,6 +712,7 @@ export function readyNote(extraction: PolicyExtraction, pages: PdfPage[], notes:
   const holds = notes.find((n) => /^This PDF has /.test(n));
   if (holds) out.push(holds);
   if (notes.includes(LONG_LIST_NOTE)) out.push(LONG_LIST_NOTE);
+  if (notes.includes(NO_NUMBER_NOTE)) out.push(NO_NUMBER_NOTE);
   const turned = pages.filter((p) => p.turnedBy);
   if (turned.length) out.push((turned.length === 1 ? "Page " + turned[0].pageNumber + " was" : "Pages " + turned.map((p) => p.pageNumber).join(", ") + " were") + " sideways or upside down; DearPolicy turned " + (turned.length === 1 ? "it" : "them") + " upright to read " + (turned.length === 1 ? "it" : "them") + ".");
   if (notes.some((n) => n.startsWith("The pages of this file are out of order"))) out.push("The pages are out of order in the file; DearPolicy read them in their printed order.");
@@ -783,14 +785,14 @@ async function settleSameSchedule(args: { accountId: string; policyId: string },
       GROUP BY p.id,p.account_id,p.extracted_json,p.original_filename,p.policy_number,p.effective_date,p.renewal_or_expiry_date`, [args.accountId, args.policyId, SCHEDULE_ROLES])).rows;
   const me = (await query<{ f: string | null; people: unknown }>(`SELECT p.original_filename f,${insuredPeopleSql("p")} AS people FROM policies p WHERE p.id=$1 AND p.account_id=$2 AND ${activePredicate("p")}`, [args.policyId, args.accountId])).rows[0];
   const myFile = me?.f ?? "this upload", myPeople = insuredOf(me?.people);
-  const myDates = new Set(printedDates(mine));
+  const myDates = new Set(printedDates(plainDates(mine)));
   for (const other of others) {
     const theirPeople = insuredOf(other.people);
     if (differentPeople(myPeople, theirPeople)) continue;
     const same = (extraction.policyNumber && printsPolicyNumber(other.text, extraction.policyNumber)) || (other.policy_number && printsPolicyNumber(mine, other.policy_number));
     if (!same) continue;
     const myEnd = extraction.renewalOrExpiryDate || null, theirEnd = other.renewal_or_expiry_date;
-    const shared = printedDates(other.text).filter((d) => myDates.has(d)).length;
+    const shared = printedDates(plainDates(other.text)).filter((d) => myDates.has(d)).length;
     const samePeriod = myEnd && theirEnd ? myEnd === theirEnd : shared >= 2;
     let older: string, newer: string, olderFile: string, newerFile: string, note: string;
     if (samePeriod) {
@@ -1243,6 +1245,10 @@ export async function processPolicy(args: ProcessPolicyArgs) {
     if (messyNotes.length) extraction.documentNotes = [...new Set([...extraction.documentNotes, ...messyNotes])];
     // Read again, a document keeps its earlier type unless this reading is personal proof of cover (DC 5 Nov).
     extraction.documentRole = await documentRoleOnReread(args, extraction, pages);
+    // The number may be on a page that could not be read: that page has its own note.
+    if (!extraction.documentRole && !extraction.policyNumber && !extraction.groupPolicyNumber && !pages.some((p) => p.unreadable || p.unchecked) && onlyNumberMissing(raw.documentRole, pages.map((p) => p.text).join("\n"), pages, extraction.insuredPeople.map((p) => p.name))) {
+      messyNotes.push(NO_NUMBER_NOTE); extraction.documentNotes = [...new Set([...extraction.documentNotes, NO_NUMBER_NOTE])];
+    }
     const noCover = NON_COVER_ROLES.has(extraction.documentRole ?? "");
     // The reading named people, and none of them is printed in the document:
     // nobody is linked by name. Like a reading that could not finish, the
@@ -1263,7 +1269,7 @@ export async function processPolicy(args: ProcessPolicyArgs) {
       const printed = family.filter((m) => personNamed(fullText, m.display_name));
       if (printed.length === 1) { extraction.insuredPeople = [{ name: printed[0].display_name, relationshipHint: null, coverages: [] }]; linkedByPrintedName = true; }
     }
-    const documentDate = documentDateFrom(pages, [extraction.startDate]);
+    const documentDate = documentDateFrom(withPlainDates(pages), [extraction.startDate]);
     const authority = documentAuthority(extraction.documentRole, extraction.personalCoverageConfirmed);
     // An annual statement printing one person's own cover with its amount holds that cover: read for it like a schedule,
     // and its payments kept as payments (TE2 round 59 #2, insurance held in super). Stored on the reading for the pages

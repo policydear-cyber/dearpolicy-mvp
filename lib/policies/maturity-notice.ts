@@ -8,6 +8,7 @@
 import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { printedDateMatches } from "@/lib/documents/evidence";
+import { turnedRound, writesMonthFirst } from "@/lib/documents/plain-dates";
 import { normalizedIdentifier } from "@/lib/policies/document-name";
 import { maybeSameInsurer, noticesAbout } from "@/lib/policies/lapse-warning";
 
@@ -32,11 +33,11 @@ const NOT_A_FIGURE = /\b(?:if|unless|example|e\.g\.|illustrat\w*|sample|hypothet
 export function maturityNoticeOf(pages: { page: number; text: string }[]): MaturityNotice | null {
   const sentences = pages.flatMap((p) => p.text.replace(/\n(?=[ \t]*[a-z])/g, " ").split(/\n|(?<=[.!?])\s+(?=[A-Z])/))
     .map((x) => x.replace(/\s+/g, " ").trim()).filter(Boolean);
-  const found: { on: string; sentence: string }[] = [];
+  const found: { on: string; sentence: string }[] = [], monthFirst = writesMonthFirst(pages.map((p) => p.text).join("\n"));
   for (const sentence of sentences) {
     // "Policy no." is a label, never a "no maturity".
     if (sentence.length > 260 || NOT_THIS_PLAN.test(sentence.replace(/\b(?:policy|certificate|contract|plan)\s+no\.?/gi, " "))) continue;
-    for (const d of printedDateMatches(sentence)) if (MATURES_ON.test(sentence.slice(0, d.index))) found.push({ on: d.iso, sentence });
+    for (const d of printedDateMatches(monthFirst ? turnedRound(sentence) : sentence)) if (MATURES_ON.test(sentence.slice(0, d.index))) found.push({ on: d.iso, sentence });
   }
   if (!found.length || new Set(found.map((f) => f.on)).size !== 1) return null;
   const lines = pages.flatMap((p) => p.text.split("\n")).map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean);
