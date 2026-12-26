@@ -18,7 +18,7 @@ import { formatMoney } from "@/lib/format/currency";
 import { isoDateWords } from "@/lib/format/detail-date";
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isPolicyQuarantineHeld, isPolicyScanRejected, policyQuarantineLabel } from "@/lib/policies/quarantine/ui";
-import { customerError } from "@/components/customer-text";
+import { customerError, isAlreadyOnFile } from "@/components/customer-text";
 import { NO_CONNECTION_MESSAGE, send } from "@/components/customer-fetch";
 import { READING_LIMIT_RESETS, attachedDocumentsAdvice, coverReadingPending, failedDocumentAdvice, longListAdvice, noNumberAdvice, notReadPagesAdvice, readInPartAdvice, unreadablePagesAdvice } from "@/lib/documents/failure-advice";
 import { UPLOAD_ACCEPT, acceptedUpload } from "@/lib/documents/upload-accept";
@@ -609,8 +609,8 @@ export default function PoliciesPage() {
     } catch (err) {
       setStatusIsError(true);
       setAtDocumentLimit(err instanceof UploadError && err.reasonCode === "PLAN_DOCUMENT_LIMIT");
-      // It may be on file after all: the list below says so without a refresh.
-      if (err instanceof UploadError && mayHaveArrived(err.message)) await refresh(true);
+      // It may be on file after all, or already was: the list below shows it without a refresh.
+      if (err instanceof UploadError && (mayHaveArrived(err.message) || isAlreadyOnFile(err.message))) await refresh(true);
       setStatus(customerError(err, "The upload did not go through. Please try again.").replace(/\s--\s/g, " — "));
       // The file itself was refused (wrong kind, empty, too large or damaged): sending it again can't
       // help, so it is let go and the box asks for another. A failed send, a safety check or the plan limit keeps it.

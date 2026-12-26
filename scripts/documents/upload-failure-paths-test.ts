@@ -657,3 +657,10 @@ test("an upload set aside as the same policy as one on file is said once reading
   // Only uploads that weren't deleted: a document deleted while being read leaves wasActive (Critic, PR 1233).
   assert.match(page, /if \(!response\.ok\) throw new Error\(payload\.error \|\| "Could not delete document"\);\n(?:\s*\/\/[^\n]*\n)*\s*wasActive\.current\.delete\(policy\.id\);/);
 });
+
+test("a file already on file is said so, whatever its name: \"Shield 500\" is not an error code (Test engineer 1, PR 1610)", () => {
+  assert.match(readFileSync("app/api/policies/upload/accept.ts", "utf8"), /`This exact document is already in DearPolicy as \$\{/);
+  shown("This exact document is already in DearPolicy as Family Shield.");
+  for (const name of ["Family Shield 500", "Term Plan 404", "Worker Injury Cover", "A".repeat(300)]) assert.equal(customerMessage(`This exact document is already in DearPolicy as ${name}.`, "FALLBACK"), "This exact document is already in DearPolicy.", name);
+  assert.equal(customerMessage("Upstream said 500", "FALLBACK"), "FALLBACK", "a real status code stays hidden");
+});
