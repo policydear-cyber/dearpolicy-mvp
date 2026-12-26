@@ -1,0 +1,103 @@
+/** What a benefit's own line prints beside its amount is shown when the reading left it out ("S$4,000 or 75% of salary,
+ * whichever is lower" showed as "S$4,000"). Made-up lines; no model, database or network.
+ *   npm run -s benefit-table:line-qualifier-test */
+import assert from "node:assert/strict";
+import { assembleTable, coverKeyOf, sectionKeyOf } from "@/lib/benefit-table/assemble";
+import { checkReading, type SourceDoc } from "@/lib/benefit-table/check";
+import { rowDetail, shortFigure, splitRowDetail } from "@/lib/benefit-table/headline";
+import { lineQualifier, sumQualifier } from "@/lib/benefit-table/line-qualifier";
+
+let passed = 0; const failures: string[] = [];
+function test(name: string, fn: () => void) { try { fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); } }
+const beside = (line: string, amount: number, said: string[] = [], next?: string) => lineQualifier(line, line.split(/[:\t]/)[0], amount, said, next);
+
+test("a limit, a condition or a second amount beside the amount is given as printed", () => {
+  for (const [line, amount] of [["Monthly benefit: S$4,000 or 75% of salary, whichever is lower", 4000], ["Medical expenses overseas: S$500,000 (S$150,000 if aged 70 or over)", 500000],
+    ["Pregnancy complications: S$10,000 per pregnancy, once only", 10000], ["Alternative accommodation: up to S$200 per day for 90 days", 200], ["Scaling: S$80 per visit, 2 visits a year", 80],
+    ["Root canal: S$400 after a co-payment of S$50", 400], ["Vet fees: £3,000 a year with 20% co-insurance", 3000], ["Death benefit: US$12,000 less any benefit paid", 12000], ["Hospital cash: S$150 a day from the 4th day", 150],
+    ["Baggage: S$3,000, S$500 per item", 3000], ["Medical: S$100,000 in Asia, S$200,000 elsewhere", 100000], ["Baggage: RM 5,000 total, RM 500 per item, RM 1,000 for laptops", 5000], ["Clinic: S$100,000 per year, S$500 for physiotherapy", 100000], ["Medical: S$100,000 (S$5,000 for dental)", 100000], ["Valuables: S$5,000, S$1,000 any one item", 5000], ["Medical: S$500,000, S$150,000 if aged 70 or over", 500000], ["Clinic: S$1,000; S$500 in the first year", 1000], ["Hospital cash: S$9,000; S$150 per day, max 60 days", 9000], ["Overall limit: S$90,000 per policy year; lifetime S$300,000", 90000], ["Outpatient: S$1,000 per year; S$30 per visit", 1000], ["Vet fees: £5,000, excess £100 each claim", 5000], ["Travel delay: S$100 for each full 6 hours, up to S$1,000", 100], ["Baggage: RM 5,000 total, RM 500 per item", 5000], ["Final expenses\tS$300 if your pet is over 1 year old", 300]] as const)
+    assert.equal(beside(line, amount), line.split(/[:\t]\s*/).slice(1).join(": "), line);
+});
+test("a plain amount, its own unit and what the row already says add nothing", () => {
+  for (const [line, amount] of [["Renovation: S$80,000", 80000], ["Fillings: S$50 per tooth", 50], ["Annual limit: S$1,500", 1500], ["Room and board: up to S$500 per day", 500], ["Surgery: Up to S$25,000", 25000], ["Maximum benefit: maximum of S$9,000 a year", 9000],
+    ["Accidental death after retirement\tS$20,000", 20000], ["Death S$50,000 S$100,000 S$200,000", 100000]] as const) assert.equal(beside(line, amount), null, line);
+  assert.equal(beside("Phototherapy: S$100 per day, maximum 10 days", 100, ["maximum 10 days"]), null);
+  assert.equal(beside("Trip cancellation: S$10,000 (S$5,000 for pre-existing conditions)", 10000, ["S$5,000 for pre-existing conditions"]), null);
+});
+test("another column's words are another plan's: only the cell that prints the amount is read", () => {
+  assert.equal(beside("Dental\tS$500\tS$800 if referred", 500), null);
+  assert.equal(beside("Dental\tS$500\tS$800 if referred", 800), "S$800 if referred");
+  assert.equal(beside("Dental\tS$500 if referred\tS$500", 500), null, "two plans pay the same: whose words they are can't be told");
+});
+
+test("another person's, benefit's or plan's figure on the line is never shown under this one", () => {
+  for (const [line, amount] of [["Death: Nora Aziz S$500,000, Omar Aziz S$300,000", 500000], ["Death: S$100,000. Critical illness S$50,000 after 90 days.", 100000], ["Death: S$100,000 Annual premium S$900 if paid yearly", 100000],
+    ["Death: Adult S$500,000 Child S$250,000", 500000], ["Death: Plan A S$500,000; Plan B S$1,000,000", 500000], ["Dental: S$500 S$800 (max 2 visits a year)", 500], ["Dental: S$500 (Plan B: S$800)", 500], ["Death: S$100,000 (previously S$80,000)", 100000], ["Death: S$500,000; S$300,000 for Omar", 500000], ["Death: S$500,000, S$300,000 omar aziz", 500000], ["Death: S$500,000; S$300,000 total permanent disability", 500000], ["Death: S$500,000, S$300,000 life cover", 500000],
+    ...["on Omar's life", "on the life of Omar", "on death of spouse", "in respect of Omar", "(Omar)", ", Omar Aziz", "in Plan B", "on critical illness", "a year for Omar", "per person (Omar)", ""].flatMap((w) => [[`Death: S$500,000; S$300,000 ${w}`, 500000], [`Death: S$500,000, S$300,000 ${w}`, 500000]] as const),
+    ["Death: S$100,000 Critical illness after 90 days", 100000], ["Death: S$100,000 - Critical illness after 90 days", 100000], ["Death: S$100,000 / Accident only if at work", 100000], ["Death: S$200,000 until age 65 S$1,234.00", 200000], ["Death: S$100,000. See section 4 if you need help", 100000]] as const) assert.equal(beside(line, amount), null, line);
+  assert.equal(beside("Dental: S$500 (panel), S$300 (non-panel)", 500), "S$500 (panel), S$300 (non-panel)");
+  assert.equal(beside("Hospital cash: S$500 per day. Not payable for maternity", 500), "S$500 per day. Not payable for maternity");
+});
+test("a line that wraps is given whole or not at all", () => {
+  const cut = "Monthly benefit: S$4,000 or 75% of salary,";
+  assert.equal(beside(cut, 4000, [], "whichever is lower"), "S$4,000 or 75% of salary, whichever is lower");
+  assert.equal(beside(cut, 4000), null); assert.equal(beside(cut, 4000, [], "Death benefit: S$50,000"), null); assert.equal(beside(cut, 4000, [], "whichever is"), null);
+  assert.equal(beside("Trip delay: S$100 (max", 100, [], "S$1,000)"), null);
+  assert.equal(beside("Root canal: S$400 after 6 months", 400, [], "if referred by your dentist"), "S$400 after 6 months if referred by your dentist");
+  assert.equal(beside("Root canal: S$400 after 6 months", 400, [], "Crowns: S$300"), "S$400 after 6 months");
+});
+test("a limit is already said only as whole words", () => {
+  assert.equal(beside("Clinic: S$500 a year, 5% co-insurance", 500, ["25% co-insurance applies"]), "S$500 a year, 5% co-insurance");
+  assert.equal(beside("Clinic: S$500, 2 visits a year", 500, ["12 visits a year for acupuncture"]), "S$500, 2 visits a year");
+  assert.equal(beside("Clinic: S$500 a year, 5% co-insurance", 500, ["5% co-insurance."]), null);
+});
+test("the next cell of a row is another plan's answer, never this amount's condition", () => {
+  for (const l of ["Dental\tS$500\tNot covered", "Dental\tS$500\tUp to 10 visits", "Dental\tS$500\t20%", "Dental: S$500 Not covered", "Dental: S$500 - Not applicable", "Dental: S$500 per visit Not covered", "Dental: S$500 per person Critical illness after 90 days"]) assert.equal(beside(l, 500), null, l);
+  assert.equal(lineQualifier("Physio\tAs charged\tNot covered", "Physio", "as_charged", []), null);
+  assert.equal(lineQualifier("Physio: As charged Not covered", "Physio", "as_charged", []), null);
+  assert.equal(beside("Dental: S$500, not covered until 1 Jan 2027", 500), "S$500, not covered until 1 Jan 2027");
+  assert.equal(beside("Dental: S$500 after 6 months", 500, [], "crowns not covered"), "S$500 after 6 months");
+});
+test("how often, while and at what cost are limits too", () => {
+  for (const [l, n] of [["Scaling: S$120, twice a year", 120], ["Dentures: S$900 every 3 years", 900], ["Wages: S$30 a day while in hospital", 30], ["Building: S$400,000 at replacement cost", 400000]] as const) assert.equal(beside(l, n), l.split(": ")[1], l);
+});
+test("As charged and a share of the bill keep their words too", () => {
+  assert.equal(lineQualifier("Room and board: As charged, up to 120 days", "Room and board", "as_charged", []), "As charged, up to 120 days");
+  assert.equal(lineQualifier("Room and board: As charged", "Room and board", "as_charged", []), null);
+  assert.equal(lineQualifier("Medicine: 80% of the bill, up to S$500 a year", "Medicine", { percent: 80 }, []), "80% of the bill, up to S$500 a year");
+  assert.equal(lineQualifier("Medicine: 80% of the bill, S$500 a year", "Medicine", { percent: 80 }, []), "80% of the bill, S$500 a year");
+  assert.equal(lineQualifier("Surgery: 90% of the bill", "Surgery", { percent: 90 }, []), null);
+  assert.equal(lineQualifier("Surgery: Adult 90% Child 50%", "Surgery", { percent: 90 }, []), null);
+});
+test("a cover's own sum: words that carry on from it, never the next column, and not twice", () => {
+  const source = (excerpt: string) => ({ documentId: "d", page: 1, excerpt });
+  const sum = (excerpt: string, sumInsured: number, rows: string[] = []) => sumQualifier({ sumInsured, cover: "Death", source: source(excerpt) }, rows.map((x) => ({ source: source(x) })));
+  const line = "Death benefit: S$200,000 (S$100,000 in the first year)";
+  assert.equal(sum(line, 200000), "S$200,000 (S$100,000 in the first year)"); assert.equal(sum(line, 200000, [line]), null);
+  for (const l of ["Death Benefit S$200,000 Age 65 S$1,234.00", "Death Benefit S$200,000 until age 65 S$1,234.00", "Death benefit: S$200,000", "Death benefit: S$200,000 from 1 January 2026 to 31 December 2050"]) assert.equal(sum(l, 200000), null, l);
+});
+
+function row(line: string, benefit: string, value: number, more: Record<string, unknown> = {}) {
+  const id = "dddddddd-0000-4000-8000-000000000071", product = "Merlin Care", person = "Nora Aziz";
+  const doc: SourceDoc = { id, name: "c.pdf", readable: true, pages: [{ page: 1, text: `${product}\nPolicy Schedule\nPolicy number: AB-99107\nInsured: ${person}\n${line}` }] };
+  const reading = checkReading(doc, { document: { kind: "personal_proof", product, insurer: null, namedPeople: [person], plan: null, periodFrom: null, periodTo: null },
+    covers: [{ person, product, cover: "Health", plan: null, riderOf: null, policyNumber: "AB-99107", premium: null, premiumFrequency: null, asOf: null, startDate: null, endDate: null, page: 1, sumInsured: null, quote: `Insured: ${person}` }],
+    benefits: [{ section: null, column: null, benefit, pays: "amount", value, period: null, basis: null, asOf: null, percentOf: null, baseAmount: null, baseQuote: null, cap: null, capQuote: null, fromDay: null, maxDays: null, conditions: [], page: 1, quote: line, ...more }] } as never);
+  const t = assembleTable([reading], [{ id: "p1", display_name: person }], [{ section: sectionKeyOf(id, { section: null, column: null }), cover: coverKeyOf({ product, cover: "Health", plan: null, riderOf: null }), why: "its own" }]);
+  assert.equal(t.people[0].rows.length, 1); return t.people[0].rows[0];
+}
+test("through the table: the words are under the amount, once, and the amount and conditions stay as read", () => {
+  const r = row("Monthly benefit: S$4,000 or 75% of salary, whichever is lower", "Monthly benefit", 4000);
+  assert.match(shortFigure(r).text, /^S\$4,000/); assert.deepEqual(r.conditions, []);
+  assert.equal(rowDetail(r), "S$4,000 or 75% of salary, whichever is lower"); assert.equal(splitRowDetail(r).line, rowDetail(r));
+  const days = row("Hospital cash: S$150 a day, up to 30 days", "Hospital cash", 150, { period: "day", maxDays: 30 });
+  assert.equal(rowDetail(days), "up to 30 days");
+  const said = row("Vet fees: S$3,000 a year with 20% co-insurance", "Vet fees", 3000, { conditions: ["with 20% co-insurance"] });
+  assert.equal(rowDetail(said), "with 20% co-insurance");
+  assert.equal(rowDetail(row("Renovation: S$80,000", "Renovation", 80000)), "");
+  // A limit for any one item is no second plan's figure: the row was dropped whole (TE2 round 194).
+  for (const own of ["S$5,000, S$1,000 any one item", "S$5,000, S$1,000 for any single article"]) { const v = row(`Valuables: ${own}`, "Valuables", 5000); assert.equal(shortFigure(v).text, "S$5,000"); assert.equal(rowDetail(v), own); }
+});
+console.log(`line qualifier: ${passed} passed, ${failures.length} failed`);
+for (const f of failures) console.error(" - " + f);
+process.exit(failures.length ? 1 : 0);

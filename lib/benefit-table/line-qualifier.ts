@@ -1,0 +1,122 @@
+/**
+ * What a benefit's own printed line says beside its amount, when the reading brought back the amount without it. "Monthly
+ * benefit: S$4,000 or 75% of salary, whichever is lower" showed as "S$4,000", and "Medical expenses overseas: S$500,000
+ * (S$150,000 if aged 70 or over)" as "S$500,000". The reading is asked for a row's conditions, but nothing noticed when it
+ * left one out. The words are shown under the amount as printed; no amount is changed or worked out, and Ask and the claim figures
+ * go on reading the line themselves. Pure.
+ *   Test: scripts/benefit-table/line-qualifier-test.ts
+ */
+import { anyMoneyFigures } from "@/lib/format/currency";
+
+const NUMBER = String.raw`(?:\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|twelve)`;
+/** Words that limit an amount, beside it on its own line. A closed list: "a year" or "per visit" is the figure's own unit. */
+const LIMITS = new RegExp([
+  String.raw`\bwhichever\b`, String.raw`\b(?:only\s+)?if\b(?!\s+you\s+(?:need|have|wish|want|would)\b)`, String.raw`\b(?:unless|until|provided|except|excluding|subject\s+to|less|minus|after|when|only|once)\b`,
+  String.raw`\b(?:for|up\s+to|max(?:imum)?(?:\s+of)?|limited\s+to)\s+${NUMBER}\s+\p{L}+`, String.raw`\b(?:limited\s+to|max(?:imum)?(?:\s+of)?|up\s+to)\s+(?:\p{Sc}|[A-Z]{1,3}\p{Sc})`,
+  String.raw`\b${NUMBER}\s+(?:visits?|times?|claims?|items?|days?)\s+(?:a|per|each|every)\b`, String.raw`\b(?:from|after)\s+the\s+\d{1,3}(?:st|nd|rd|th)\b`, String.raw`\bfrom\s+(?:day|age)\s+\d`,
+  String.raw`\b(?:aged?|below|above|under|over)\s+\d{1,3}\b`, String.raw`\b\d+(?:\.\d+)?\s?%`, String.raw`\b(?:co-?insurance|co-?payment|deductible|excess)\b`, String.raw`\bfor\s+(?:each|every)\s+(?:full\s+)?\d`,
+  String.raw`\bnot\s+(?:payable|covered|applicable|available)\b`, String.raw`\bwaiting\s+period\b`,
+  String.raw`\b(?:twice|while)\b`, String.raw`\bevery\s+\d+\s+(?:months?|years?)\b`, String.raw`\bat\s+(?:replacement|market)\s+(?:cost|value)\b`,
+].join("|"), "giu");
+const flat = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}%.]+/gu, " ").replace(/\.(?!\d)/g, " ").replace(/\s+/g, " ").trim();
+/** `phrase` in `text` as whole words: "5% co-insurance" is not said by "25% co-insurance". */
+const says = (text: string, phrase: string) => ` ${text} `.includes(` ${phrase} `);
+const LONGEST = 240;
+/** The money figures of a text, each without the comma or stop after it: "S$5,000, S$1,000 any one item" is two figures joined
+ * by a comma, not two columns. */
+const moneyIn = (t: string) => anyMoneyFigures(t).map((f) => ({ ...f, length: t.slice(f.index, f.index + f.length).replace(/[,.\s]+$/, "").length }));
+
+/** What the words stand beside: an amount, the share a row pays ("80%"), or "As charged". */
+export type Beside = number | { percent: number } | "as_charged";
+const AS_CHARGED = /\bas\s+charged\b/i;
+const holds = (cell: string, what: Beside) => typeof what === "number" ? moneyIn(cell).some((f) => Math.abs(f.value - what) < 0.005)
+  : what === "as_charged" ? AS_CHARGED.test(cell) : [...cell.matchAll(/(\d+(?:\.\d+)?)\s?%/g)].some((m) => Number(m[1]) === what.percent);
+const JOINS = ["or", "and", "less", "minus", "plus", "with", "up", "max", "maximum", "limited", "of", "subject", "otherwise", "then"];
+/** Words that tie a second figure to the first one. A closed list: any other word before it names somebody or something else. */
+const TIES = new Set([...JOINS, ..."a an the to per each every in all for on by at if when only once after first next from any one full your aged age over under above below item items visit visits claim claims day days week weeks month months year years annum trip trips event person life family policy lifetime total overall aggregate co payment copayment insurance coinsurance deductible excess share bill cost costs salary rest balance remaining remainder whichever is lower higher greater less same hours hour night nights tooth pregnancy".split(" ")]);
+const wordsOf = (t: string) => t.toLowerCase().match(/\p{L}+/gu) ?? [];
+const UNIT = String.raw`(?:insured\s+|single\s+|policy\s+|calendar\s+)?(?:person|item|article|piece|visit|claim|day|night|week|month|year|annum|trip|event|accident|illness|disability|tooth|pregnancy|lifetime)`;
+const SPAN = String.raw`(?:the\s+)?(?:first|last|next)?\s*(?:${NUMBER}\s+)?(?:days?|weeks?|months?|years?)`;
+/** What may follow a second figure that only a comma or semicolon joins to a bare first one ("S$5,000, S$1,000 any one item"): its
+ * unit, that it is a total, how often, or an age or time, and nothing else. "S$300,000 for Omar", "on critical illness" and "(Omar)"
+ * say it is somebody's or something else's (Critic on #1585). */
+const OWN_LIMIT = new RegExp(String.raw`^\s*(?:[,(]?\s*(?:(?:for\s+)?(?:per|each|every|an?|any\s+one|any)\s+${UNIT}|(?:in\s+)?(?:total|all|aggregate)|overall|lifetime|limit|max(?:imum)?|(?:max(?:imum)?\s+(?:of\s+)?|up\s+to\s+|for\s+)?${NUMBER}\s+${UNIT}s?`
+  + String.raw`|(?:only\s+)?(?:(?:if|when|once|from|for|until|after|before)\s+)?(?:you\s+are\s+|the\s+)?(?:aged?|over|under|above|below)\s+(?:age\s+)?\d{1,3}(?:\s+(?:or|and)\s+(?:over|above|older|under|below|younger))?|(?:after|in|during|for|within)\s+${SPAN}|from\s+the\s+\d{1,3}(?:st|nd|rd|th)\s+${UNIT}|from\s+(?:day|year|month)\s+\d{1,3})\s*\)?)+[.,;]?\s*$`, "iu");
+const NOT_TIED = /\b(?:previously|formerly|was|were|plan|option|tier|class)\b/i;
+/** Whether every other figure of the statement is tied to `what` by its own words: in brackets after it, or joined to it by words
+ * of the closed list ("S$5,000 total, S$500 per item"). Another person's, benefit's or plan's figure is not ("Nora Aziz
+ * S$500,000, Omar Aziz S$300,000", "S$100,000 Annual premium S$900"; Critic on #1576). */
+function oneStatement(own: string): boolean {
+  const figures = [...moneyIn(own).map((f) => [f.index, f.index + f.length]), ...[...own.matchAll(/\d+(?:\.\d+)?\s?%/g)].map((m) => [m.index, m.index + m[0].length])].sort((x, y) => x[0] - y[0]);
+  const asCharged = /^.*?\bas\s+charged\b/i.exec(own)?.[0].length ?? 0;
+  for (let i = 1; i < figures.length; i++) {
+    const gap = own.slice(figures[i - 1][1], figures[i][0]), open = gap.lastIndexOf("(");
+    if (NOT_TIED.test(gap)) return false;
+    if (open > gap.lastIndexOf(")")) continue;
+    const plain = gap.replace(/\([^()]*\)?|^[^()]*\)/g, " ");
+    if (/[.:](?:\s|$)|[|\u2013\u2014]/.test(plain)) return false;
+    const last = plain.split(/[,;]/).pop()!, first = wordsOf(plain)[0];
+    if (!/[,;]/.test(plain) && !wordsOf(plain).some((w) => JOINS.includes(w))) return false;
+    if (wordsOf(last).some((w) => !TIES.has(w)) || (first && !TIES.has(first))) return false;
+    // Joined by nothing but the comma or semicolon: read only with a limit's own words after it, or before it ("; lifetime S$300,000").
+    if (plain.includes(";") || (/^[,;]/.test(gap) && !wordsOf(plain).some((w) => JOINS.includes(w)))) {
+      const after = own.slice(figures[i][1], figures[i + 1]?.[0]);
+      if (!OWN_LIMIT.test(after) && !(/^\s*[.,;]?\s*$/.test(after) && wordsOf(last).length)) return false;
+    }
+  }
+  // Read after the figure's own unit ("S$500 per visit Not covered").
+  const tail = own.slice(figures.at(-1)?.[1] ?? asCharged).replace(/^\s*(?:(?:per|each|every|an?)\s+(?:insured\s+)?\p{Ll}+|\/\s*\p{Ll}+|(?:dai|week|month|year)ly)(?=[^\p{L}]|$)/u, "");
+  // "S$500 Not covered" is two plans' answers run together, never a condition of the first (Critic on #1576).
+  if (/^[^\p{L}]*not\s+(?:payable|covered|applicable|available)[^\p{L}\p{N}]*$/iu.test(tail)) return false;
+  // What follows the last figure goes on from it: "S$100,000 Critical illness after 90 days" starts another benefit.
+  const next = /^\s*[-\u2013\u2014/]?\s*(\p{Lu}\p{L}*)/u.exec(tail)?.[1], sentence = /[.;]\s+(\p{L}+)/u.exec(tail)?.[1];
+  return !(next && !TIES.has(next.toLowerCase()) && !/^(?:Not|Payable|Waiting|Unless|Except|Excluding|Provided)$/i.test(next))
+    && !(sentence && !TIES.has(sentence.toLowerCase()) && !/^(?:not|no|payable|waiting|unless|except|excluding|provided|this|it|you|we)$/i.test(sentence));
+}
+/** A line cut before its end: "S$4,000 or 75% of salary,". */
+const unfinished = (t: string) => /(?:[,(\u2013\u2014-]|\b(?:or|and|of|if|to|the|a|an|per|for|with|after|less|by|in|on|from|until|unless|is|whichever))\s*$/i.test(t) || t.split("(").length > t.split(")").length;
+const GOES_ON = /^\s*(?:\p{Ll}|\()/u;
+
+/** The line's words beside `what`, or null when it prints no limit or the row already says each one. `said`: the row's
+ * name, conditions and what its figure already shows. A table line is read by the one cell that prints it: another
+ * column's figure is another plan's. `next`: the line below, joined when it carries this one on; a statement whose end can't be
+ * found is not shown cut. */
+export function lineQualifier(line: string | null | undefined, benefit: string, what: Beside, said: readonly string[], next?: string | null): string | null {
+  const all = (line ?? "").split("\t"), at = all.findIndex((c) => holds(c, what));
+  if (at < 0 || all.some((c, i) => i !== at && holds(c, what))) return null;
+  let text = all[at].replace(/\s+/g, " ").trim();
+  // The line below goes on from this one when it ends open, or when that line opens with a word that ties or limits an amount:
+  // "crowns not covered" is the next row.
+  const below = (next ?? "").replace(/ +/g, " ").trim(), goesOn = GOES_ON.test(below) && !below.includes("\t") && at === all.length - 1;
+  if (goesOn && (unfinished(text) || (all.length === 1 && (below.startsWith("(") || TIES.has(wordsOf(below)[0] ?? "") || below.search(LIMITS) === 0)))) text += ` ${below}`;
+  if (unfinished(text)) return null;
+  const cell = text, name = benefit.replace(/\s+/g, " ").trim();
+  const own = name && cell.toLowerCase().startsWith(name.toLowerCase()) ? cell.slice(name.length).replace(/^\s*[:\-\u2013\u2014|]\s*/, "").trim() : cell;
+  if (!own || own.length > LONGEST || !oneStatement(own)) return null;
+  const known = said.map(flat).join(" | "), amount = typeof what === "number" ? what : NaN;
+  const left = [...own.matchAll(LIMITS)].filter((m) => {
+    const rest = own.slice(m.index);
+    // "Up to S$600" straight before the row's own amount is the figure itself, and so is the row's own share.
+    if (/^(?:up\s+to|max(?:imum)?(?:\s+of)?|limited\s+to)\s/i.test(m[0]) && Math.abs((moneyIn(rest)[0]?.value ?? NaN) - amount) < 0.005) return false;
+    if (typeof what === "object" && /%$/.test(m[0]) && holds((own.slice(0, m.index).match(/[\d.]*$/)?.[0] ?? "") + m[0], what)) return false;
+    const near = rest.slice(0, m[0].length + 14).replace(/[\p{L}\p{N}]+$/u, (w, i: number) => (/^[\p{L}\p{N}]/u.test(rest.slice(m[0].length + 14)) && i >= m[0].length ? "" : w));
+    return !says(known, flat(near).split(" ").slice(0, 4).join(" "));
+  });
+  // A second amount with its own words: "S$10,000 (S$5,000 for pre-existing conditions)", "S$5,000 total, S$500 per item".
+  const figures = moneyIn(own), words = figures.reduceRight((t, f) => t.slice(0, f.index) + " " + t.slice(f.index + f.length), own);
+  const second = what !== "as_charged" && /\p{L}{3,}/u.test(words) && figures.some((f) => !(Math.abs(f.value - amount) < 0.005) && !said.some((t) => moneyIn(t).some((x) => x.value === f.value)));
+  return left.length || second ? own : null;
+}
+
+type Sum = { sumInsured: number | null; cover: string; fallingWords?: string | null; agedWords?: string | null; paidPart?: unknown; source: { documentId: string; page: number; excerpt: string } };
+/** The same for a cover's own sum: "Death benefit: S$200,000 (S$100,000 in the first year)" showed as "S$200,000". Only words
+ * that carry straight on from the sum in small letters, a comma or a bracket: a schedule's next column ("S$200,000 Age 65
+ * S$1,234.00") is its term or premium. Null where a row under the card prints that line, or the card says it already. */
+export function sumQualifier(cover: Sum, rows: readonly { source: { documentId: string; page: number; excerpt: string } }[]): string | null {
+  const line = cover.source.excerpt, sum = cover.sumInsured;
+  if (sum == null || !line || cover.fallingWords || cover.agedWords || cover.paidPart) return null;
+  if (rows.some((r) => r.source.documentId === cover.source.documentId && r.source.page === cover.source.page && flat(r.source.excerpt) === flat(line))) return null;
+  const cell = line.split("\t").find((c) => holds(c, sum)) ?? "", at = moneyIn(cell).find((f) => Math.abs(f.value - sum) < 0.005);
+  if (!at || !/^\s*(?:[(,;]\s*\S|(?:less|or|if|until|after|only|subject|unless|provided|per|for|reducing|falling|with|on|when|except|excluding|in|and)\b)/.test(cell.slice(at.index + at.length))) return null;
+  return lineQualifier(line, /^([^:\d]{2,60}):/.exec(cell.trim())?.[1] ?? "", sum, [cover.cover]);
+}

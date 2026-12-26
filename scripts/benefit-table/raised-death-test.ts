@@ -95,6 +95,17 @@ async function main() {
     for (const body of [`${raise}\nThe new annual premium is S$900 and must be paid before the increase starts.`, `${raise}\nThe new sum applies only to accidents.`, `${raise}\nThe new premium is payable first.`, `Change of accidental benefit\n${raise}`,
       `${raise}\nThe new annual premium is S$900.\nThis change applies only once it is paid.`, `${raise}\nThe new annual premium is S$900. This applies only once it is paid.`, `${raise} The new premium will be S$75.00 per month.\nIf it is not paid, the old sum stays.`]) assert.equal(of(body), null, body);
   });
+  await test("a greeting above, or the day in front, still reads as a raise (TE2 on #1571); a page number hides no condition", () => {
+    const read = (body: string) => setsDeathBenefit([{ text: `Policy Endorsement\n${body}` }]);
+    assert.equal(read("Dear Ms Aziz,\nYour death benefit is increased from S$100,000 to S$150,000.")?.to, 150000);
+    const dated = read("With effect from 1 December 2026, the death benefit is increased from S$100,000 to S$150,000.");
+    assert.equal(dated?.to, 150000); assert.match(String(dated?.on), /1 December 2026/);
+    for (const body of ["With effect from 1 December 2026, the accidental death benefit is increased from S$100,000 to S$150,000.",
+      "With effect from the day you pay, the death benefit is increased from S$100,000 to S$150,000.",
+      "Death benefit is increased from S$100,000 to S$150,000.\nThe new annual premium is S$900.\nPage 1 of 2\nThis change applies only once it is paid.",
+      "Death benefit is increased from S$100,000 to S$150,000.\nNo increase applies until the premium is received."]) assert.equal(read(body), null, body);
+    assert.equal(read("Death benefit is increased from S$100,000 to S$150,000.\nThank you.")?.to, 150000);
+  });
   console.log(`raised death: ${passed} passed, ${failures.length} failed`);
   for (const f of failures) console.error(" - " + f);
   process.exit(failures.length ? 1 : 0);

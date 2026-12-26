@@ -17,7 +17,7 @@ export function periodWords(period: string | null | undefined): string {
   return /\s/.test(p) ? `for every ${p}` : `a ${p.replace("_", " ")}`;
 }
 
-export type SummaryRow = Pick<TableRow, "benefit" | "section" | "pays" | "figure" | "qualifier" | "fromDay" | "maxDays" | "conditions"> & Partial<Pick<TableRow, "valueAt" | "perUnit">> &
+export type SummaryRow = Pick<TableRow, "benefit" | "section" | "pays" | "figure" | "qualifier" | "fromDay" | "maxDays" | "conditions"> & Partial<Pick<TableRow, "valueAt" | "perUnit" | "besideAmount">> &
   Partial<Pick<TableRow, "eachPerson" | "percent" | "base" | "combinedLimit" | "coverEnded" | "notInForce">>;
 
 /** How a row with no amount pays, in the document's own words: "market value at the time of loss", "reinstatement cost". */
@@ -260,7 +260,7 @@ export function shortFigure(r: SummaryRow): { text: string; note: string | null 
 /** The small line under a benefit: who the figure is for, its days, and every condition ("Only 1 claim", "max 6 claims"),
  * on key rows and in the full list alike (Critic R116-1, TE #99). */
 export function rowDetail(r: SummaryRow): string {
-  return [qualifierText(r.qualifier), r.fromDay != null ? `from day ${r.fromDay}` : null, r.maxDays != null ? `up to ${r.maxDays} days` : null, ...r.conditions]
+  return [qualifierText(r.qualifier), r.fromDay != null ? `from day ${r.fromDay}` : null, r.maxDays != null ? `up to ${r.maxDays} days` : null, ...r.conditions, r.besideAmount]
     .filter(Boolean).join(" · ");
 }
 
@@ -269,9 +269,9 @@ export function rowDetail(r: SummaryRow): string {
  * ones stay in the line; each long one is returned whole, never cut or dropped, for the page to show behind a control. */
 export const LONG_CONDITION = 100;
 export function splitRowDetail(r: SummaryRow): { line: string; long: string[] } {
-  const all = (r.conditions as unknown[]).filter((c): c is string => typeof c === "string").map((c) => c.trim()).filter(Boolean);
+  const all = ([...r.conditions, r.besideAmount] as unknown[]).filter((c): c is string => typeof c === "string").map((c) => c.trim()).filter(Boolean);
   const isLong = (c: string) => [...c].length > LONG_CONDITION;
-  return { line: rowDetail({ ...r, conditions: all.filter((c) => !isLong(c)) }), long: all.filter(isLong) };
+  return { line: rowDetail({ ...r, besideAmount: undefined, conditions: all.filter((c) => !isLong(c)) }), long: all.filter(isLong) };
 }
 
 /** A benefit's name without the row letter or number its table prints before it ("J, ", "D. ", "(a) "): that is the
