@@ -29,7 +29,7 @@ async function main() {
   }
   for (const k of Object.keys(process.env)) if (/API_KEY|ANTHROPIC|OPENAI/i.test(k)) delete process.env[k];
   globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
-  const ids = Array.from({ length: 6 }, () => randomUUID());
+  const ids = Array.from({ length: 32 }, () => randomUUID());
   Object.assign(process.env, { DEV_AUTH_ENABLED: "1", DEARPOLICY_BENEFIT_TABLE: "1", DEARPOLICY_ALPHA_ACCOUNTS: ids.join(",") });
   const { query } = await import("@/lib/db/client");
   const { GET: dashboard } = await import("@/app/api/dashboard/route");
@@ -74,8 +74,56 @@ async function main() {
     assert.deepEqual(h.rows.filter((r) => !/^Death/.test(r[0])).map((r) => r[1]), [100000, 100000]);
     assert.equal(h.tile("Total Permanent Disability").status, "covered");
   });
+  await test("a sum changed twice leaves one cover, with the last sum, in whatever order the papers are read", async () => {
+    const twice: Row[] = [["Death benefit", 200000, "Death benefit is increased from S$150,000 to S$200,000"]], once = raised("Death benefit is increased from S$100,000 to S$150,000");
+    const papers = [[P, N + "E", base, -900, 2000], [P, N + "E", once, -400, 2000], [P, N + "E", twice, -50, 2000]] as [string, string, Row[], number, number][];
+    for (const [i, order] of [[0, 1, 2], [2, 1, 0]].entries()) {
+      const h = await household(ids[6 + i], order.map((k) => papers[k]));
+      assert.deepEqual(h.covers, [200000]); assert.equal(h.tile("Death").amount, 200000); assert.equal(h.tile("Death").count, 1);
+      // Schedule calls both earlier sums old, and names the sum that counts now.
+      assert.deepEqual(h.listed.filter((b) => b[2]).map((b) => [b[1], /changed it to S\$200,000/.test(String(b[2]))]).sort((x, y) => Number(x[0]) - Number(y[0])), [[100000, true], [150000, true]]);
+      assert.deepEqual(h.rows.filter((r) => /^Death/.test(r[0])).map((r) => r[1]), [200000]);
+      assert.deepEqual(h.rows.filter((r) => !/^Death/.test(r[0])).map((r) => r[1]), [100000, 100000]);
+    }
+  });
+  await test("whole-sum changes: the latest sum stands only when it starts from the one before it and its day has come", async () => {
+    const says = (n: number, words: string): Row[] => [["Death benefit", n, words]], first = says(150000, "The sum insured is increased from S$100,000 to S$150,000");
+    const run = (i: number, second: Row[], more: Row[] = base) => household(ids[9 + i], [[P, N + "G", more, -900, 2000], [P, N + "G", first, -400, 2000], [P, N + "G", second, -50, 2000]]);
+    const h = await run(0, says(200000, "The sum insured is increased from S$150,000 to S$200,000"));
+    assert.deepEqual(h.covers, [200000]); assert.equal(h.tile("Death").amount, 200000);
+    // Every one of these stays beside the first change (Critic on #1586).
+    for (const [i, w] of ["The sum insured is increased from S$150,000 to S$200,000 from 1 March 2099", "The sum insured is increased from S$80,000 to S$200,000", "With effect from 1 March 2099, the sum insured is increased from S$150,000 to S$200,000", "The sum insured is increased from S$150,000 to S$200,000 from 31 February 2099", "The sum insured is increased from S$150,000 to S$200,000.\nThis change starts on 1 March 2099.", "The sum insured will be increased from S$150,000 to S$200,000", "The sum insured is increased from S$150,000 to S$200,000 for accidental death only", "The sum insured for your accidental death rider is increased to S$200,000", "The sum insured is increased to S$200,000"].entries()) {
+      const x = await run(1 + i, says(200000, w)); assert.ok(x.covers.includes(150000), w); assert.notEqual(x.tile("Death").amount, 200000, w);
+    }
+    // Lines about something else leave the change in force (Critic on #1586).
+    for (const [i, more] of [".\nThis endorsement is valid only if signed by us.", " to 28 February 2099.", ".\nThis policy ends on 31 December 2060."].entries()) {
+      const x = await household(ids[23 + i], [[P, N + "K", base, -900, 2000], [P, N + "K", says(150000, `The sum insured is increased from S$100,000 to S$150,000 from 1 March 2026${more}`), -50, 2000]]);
+      assert.deepEqual(x.covers, [150000], more);
+      // With the policy's end printed below, Home gives no figure on main either.
+      if (i < 2) assert.equal(x.tile("Death").amount, 150000, more);
+    }
+    // The whole sum was raised first: the first schedule's other sums stay withheld after a death-only change.
+    const mixed = await run(10, says(200000, "Death benefit is increased from S$150,000 to S$200,000"));
+    assert.deepEqual(mixed.covers, [200000]); assert.deepEqual(mixed.rows.filter((r) => r[1] === 100000), []);
+  });
+  await test("a sum raised and then put back is the sum it was put back to", async () => {
+    for (const [i, words] of [["Death benefit is increased from", "Death benefit is reduced from"], ["The sum insured is increased from", "The sum insured is reduced from"]].entries()) {
+      const h = await household(ids[20 + i], [[P, N + "H", base, -900, 2000], [P, N + "H", [["Death benefit", 150000, `${words[0]} S$100,000 to S$150,000`]], -400, 2000], [P, N + "H", [["Death benefit", 100000, `${words[1]} S$150,000 to S$100,000`]], -50, 2000]]);
+      assert.deepEqual(h.covers, [100000]); assert.equal(h.tile("Death").amount, 100000);
+      assert.deepEqual(h.listed.filter((b) => b[2]).map((b) => [b[1], /changed it to S\$100,000/.test(String(b[2]))]), [[150000, true]]);
+      assert.deepEqual(h.rows.filter((r) => /^Death/.test(r[0])).map((r) => r[1]), [100000]);
+    }
+    // The schedule printed again with the new sum, beside the endorsement: still one cover.
+    const again = await household(ids[22], [[P, N + "J", base, -900, 2000], [P, N + "J", [["Death benefit", 150000]], -60, 2000], [P, N + "J", raised("Death benefit is increased from S$100,000 to S$150,000"), -50, 2000]]);
+    assert.deepEqual(again.covers, [150000]);
+  });
+  await test("control: a second change that starts from another sum is not a change to the first", async () => {
+    const other: Row[] = [["Death benefit", 200000, "Death benefit is increased from S$120,000 to S$200,000"]];
+    const h = await household(ids[8], [[P, N + "F", base, -900, 2000], [P, N + "F", raised("Death benefit is increased from S$100,000 to S$150,000"), -400, 2000], [P, N + "F", other, -50, 2000]]);
+    assert.deepEqual([...h.covers].sort(), [150000, 200000]); assert.notEqual(h.tile("Death").amount, 200000);
+  });
   await test("Schedule: the old sum says what it was changed to; the new sum and the other benefits say nothing", async () => {
-    const h = await household(ids[5], [[P, N + "C", [...base, ["Additional death benefit on public transport", 100000], ["Child death benefit", 100000], ["Death benefit for spouse", 100000]], -900, 2000], [P, N + "C", raised("Death benefit is increased from S$100,000 to S$150,000 from 1 March 2026"), -50, 2000]]);
+    const h = await household(ids[26], [[P, N + "C", [...base, ["Additional death benefit on public transport", 100000], ["Child death benefit", 100000], ["Death benefit for spouse", 100000]], -900, 2000], [P, N + "C", raised("Death benefit is increased from S$100,000 to S$150,000 from 1 March 2026"), -50, 2000]]);
     assert.deepEqual(h.listed.filter((b) => b[2]), [["Death benefit", 100000, "This is the old sum. A later endorsement changed it to S$150,000 from 1 March 2026."]]);
     assert.equal(h.listed.length, 7);
     // A joint schedule of which one person's sum was changed: with nobody chosen, the sum the other still has is not called old.

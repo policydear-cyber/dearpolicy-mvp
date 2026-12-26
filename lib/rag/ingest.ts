@@ -10,6 +10,7 @@ import { attachedDocuments, attachedNote, pdfShellProblem } from "@/lib/document
 import { DOCUMENT_READ_IN_PART_MESSAGE, DOCUMENT_READ_IN_PART_FINAL_MESSAGE, DOCUMENT_READING_FAILED_MESSAGE, INCOMPLETE_PDF_MESSAGE, UNREADABLE_PHOTO_MESSAGE, DOCUMENT_READING_RETRY_MESSAGE, DOCUMENT_READING_SERVICE_MESSAGE, TemporaryProcessingError, isQuotaOrSpendStop, noPagesProblem, quotaStopReason, UNOPENABLE_DOCUMENT_MESSAGE, UNREADABLE_DOCUMENT_MESSAGE, USER_ACTIONABLE_PROCESSING_ERRORS, UserActionableProcessingError, unreadablePagesNote, notReadPagesNote, withPageNotes } from "@/lib/documents/processing-errors";
 import { singaporeToday } from "@/lib/policies/record-when";
 import { LONG_LIST_NOTE, NO_NUMBER_NOTE } from "@/lib/documents/failure-advice";
+import { plainDates, withPlainDates } from "@/lib/documents/plain-dates";
 import { documentDateFrom, ensureEvidenceSchema, evidenceColumnsReady, policyNumberAppears, printedDateAppears, printedDateMatches, printedDates } from "@/lib/documents/evidence";
 import { annotateCoverageEvidence, annotateLedgerEvidence, isCopyOf, markConflicts } from "@/lib/documents/evidence-store";
 import { classifyPipelineError } from "@/lib/jobs/pipeline-worker";
@@ -37,7 +38,7 @@ import { nonPersonInsured } from "@/lib/documents/non-person-insured";
 import { PolicyExtractionSchema } from "@/lib/ai/extract-policy";
 import { normalizeCoverageCategory } from "@/lib/insurance";
 import { insuredIsAnother } from "@/lib/policies/insured-is-another";
-import { allNameOthers, familyMembersForAccount, findFamilyMatchWithKind, householdNameMatches, namedOnlyThrough, onlyTheirWords, linkRelatedReferenceDocuments, preferHouseholdMatch, printedCurrencyCode, syncInsuredPersonToMember } from "@/lib/policies/linking";
+import { allNameOthers, familyMembersForAccount, findFamilyMatchWithKind, householdNameMatches, namedOnlyThrough, onlyTheirWords, linkLoosePages, linkRelatedReferenceDocuments, preferHouseholdMatch, printedCurrencyCode, syncInsuredPersonToMember } from "@/lib/policies/linking";
 import { runPolicyQuarantineGate } from "@/lib/policies/quarantine/store";
 import { recordErrorEvent, recordEvent } from "@/lib/telemetry";
 import { resolveCorrelationId } from "@/lib/telemetry/correlation";
@@ -514,7 +515,7 @@ const FIRST_START_AFTER = /^\s*\(?\s*(?:policy\s+start|commenc|inception|origina
  * gives null, and the premium is not recorded. ISO date. */
 export function renewalPremiumStart(text: string, amount: number | null, currency: string | null): string | null {
   if (amount == null) return null;
-  const lines = String(text ?? "").split("\n");
+  const lines = plainDates(String(text ?? "")).split("\n");
   const startsOn = (line: string) => [...new Set(printedDateMatches(line).filter((d) => {
     const before = line.slice(Math.max(0, d.index - 40), d.index), word = NEW_PREMIUM_STARTS.exec(before);
     if (!word) return false;
@@ -608,11 +609,11 @@ export async function settleRiderPremiums(accountId: string, policyNumber: strin
   }
 }
 export function crossCheckPrintedFacts<T extends { policyNumber: string | null; startDate: string | null; renewalOrExpiryDate: string | null; documentNotes: string[] }>(extraction: T, pages: { text: string }[]): T {
-  const notes = [...extraction.documentNotes];
+  const notes = [...extraction.documentNotes], datePages = withPlainDates(pages);
   let { policyNumber, startDate, renewalOrExpiryDate } = extraction;
   if (policyNumber && !policyNumberAppears(pages, policyNumber)) { notes.push("A policy number was reported that is not printed in this document; it was not kept."); policyNumber = null; }
-  if (startDate && !printedDateAppears(pages, startDate)) { notes.push("A start date was reported that is not printed in this document; it was not kept."); startDate = null; }
-  if (renewalOrExpiryDate && !printedDateAppears(pages, renewalOrExpiryDate)) { notes.push("An expiry date was reported that is not printed in this document; it was not kept."); renewalOrExpiryDate = null; }
+  if (startDate && !printedDateAppears(datePages, startDate)) { notes.push("A start date was reported that is not printed in this document; it was not kept."); startDate = null; }
+  if (renewalOrExpiryDate && !printedDateAppears(datePages, renewalOrExpiryDate)) { notes.push("An expiry date was reported that is not printed in this document; it was not kept."); renewalOrExpiryDate = null; }
   return { ...extraction, policyNumber, startDate, renewalOrExpiryDate, documentNotes: notes };
 }
 
@@ -788,7 +789,7 @@ async function settleSameSchedule(args: { accountId: string; policyId: string },
       GROUP BY p.id,p.account_id,p.document_role,p.product_name,p.extracted_json,p.original_filename,p.policy_number,p.effective_date,p.renewal_or_expiry_date`, [args.accountId, args.policyId, SCHEDULE_ROLES])).rows;
   const me = (await query<{ f: string | null; people: unknown } & Stated>(`SELECT p.original_filename f,${stated},${insuredPeopleSql("p")} AS people FROM policies p WHERE p.id=$1 AND p.account_id=$2 AND ${activePredicate("p")}`, [args.policyId, args.accountId])).rows[0];
   const myFile = me?.f ?? "this upload", myPeople = insuredOf(me?.people);
-  const myDates = new Set(printedDates(mine));
+  const myDates = new Set(printedDates(plainDates(mine)));
   // A plan changed in the middle of its year: the new schedule says that it replaces this one (lib/policies/replaces-earlier.ts).
   const { onePolicy, statedAmounts, takesThePlaceOf } = await import("@/lib/policies/replaces-earlier"), { REPLACED_BY_KEY, REPLACED_FROM_KEY } = await import("@/lib/policies/earlier-schedules");
   const myPaper = { id: args.policyId, text: mine, start: extraction.startDate ?? null, end: extraction.renewalOrExpiryDate || null, endorsement: extraction.documentRole === "endorsement", product: me?.product ?? null, benefits: statedAmounts(me?.benefits), people: myPeople, number: extraction.policyNumber ?? null };
@@ -800,7 +801,7 @@ async function settleSameSchedule(args: { accountId: string; policyId: string },
     if (differentPeople(myPeople, theirPeople)) continue;
     if (!onePolicy(myPaper, { text: other.text, number: other.policy_number, product: other.product })) continue;
     const myEnd = extraction.renewalOrExpiryDate || null, theirEnd = other.renewal_or_expiry_date;
-    const shared = printedDates(other.text).filter((d) => myDates.has(d)).length;
+    const shared = printedDates(plainDates(other.text)).filter((d) => myDates.has(d)).length;
     const samePeriod = myEnd && theirEnd ? myEnd === theirEnd : shared >= 2;
     let older: string, newer: string, olderFile: string, newerFile: string, note: string;
     const mineReplaces = replacedBy(myPaper) === other.id, changed = mineReplaces || replacedBy(papers.find((p) => p.id === other.id)!) === args.policyId;
@@ -1292,7 +1293,7 @@ export async function processPolicy(args: ProcessPolicyArgs) {
       const printed = family.filter((m) => personNamed(fullText, m.display_name));
       if (printed.length === 1) { extraction.insuredPeople = [{ name: printed[0].display_name, relationshipHint: null, coverages: [] }]; linkedByPrintedName = true; }
     }
-    const documentDate = documentDateFrom(pages, [extraction.startDate]);
+    const documentDate = documentDateFrom(withPlainDates(pages), [extraction.startDate]);
     const authority = documentAuthority(extraction.documentRole, extraction.personalCoverageConfirmed);
     // An annual statement printing one person's own cover with its amount holds that cover: read for it like a schedule,
     // and its payments kept as payments (TE2 round 59 #2, insurance held in super). Stored on the reading for the pages
@@ -1518,6 +1519,7 @@ export async function processPolicy(args: ProcessPolicyArgs) {
     }
     if (extraction.policyNumber) await settleRiderPremiums(args.accountId, extraction.policyNumber);
     await linkRelatedReferenceDocuments(args.accountId, args.policyId, extraction.groupPolicyNumber);
+    await linkLoosePages(args.accountId, args.policyId).catch((error) => console.warn("Loose pages could not be matched:", error instanceof Error ? error.message : error));
 
     // An amount worked out from a printed share is not one that "could not be checked word for word", and is no reason to
     // flag the document "Some details not used yet" (lib/documents/worked-out-share.ts): the message, the review flag and

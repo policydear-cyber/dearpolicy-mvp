@@ -58,7 +58,7 @@ test("two policies: the stage table stays", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Each policy" })).toBeVisible();
   // No stage prints a premium end: no Premiums column repeating "None" (TE2 round 48 #7).
   await expect(page.getByRole("columnheader", { name: "Premiums" })).toHaveCount(0);
-  await expect(page.locator("main")).not.toContainText("None with a printed end date");
+  await expect(page.locator("main")).not.toContainText("None still being paid, by the end dates printed");
 });
 
 test("the timeline legend names only what is drawn: a lone cover bar gets only its own key", async ({ page }) => {
