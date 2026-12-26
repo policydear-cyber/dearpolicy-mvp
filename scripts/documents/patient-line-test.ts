@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { patientsNamed } from "@/lib/documents/messy";
 import { sanitizePolicyExtraction } from "@/lib/documents/intelligence";
 import { buildCodeOnlyExtraction } from "@/lib/ai/extract-policy";
+import { allNameOthers } from "@/lib/policies/linking";
 import { verifiedExtraction } from "@/lib/rag/ingest";
 import type { PdfPage } from "@/lib/documents/pdf";
 
@@ -63,6 +64,33 @@ test("P9 the name goes through the document check and is kept", () => {
   const pages = page(BILL("Patient: Oriel Tamsin"));
   const x = verifiedExtraction({ ...buildCodeOnlyExtraction(pages), documentRole: "medical_bill" }, pages);
   assert.deepEqual(x.insuredPeople.map((p) => p.name), ["Oriel Tamsin"]);
+});
+test("P10 a label, a place or a department beside the word never replaces the person the reader found", () => {
+  for (const line of ["Patient Name\tAttending Physician\nOriel Tamsin\tLim Wei", "Patient Name\nAttending Physician\nOriel Tamsin", "Patient Name\tReferring Clinic\nOriel Tamsin\tNorth", "Patient: Emergency Department\nOriel Tamsin", "Patient: Harbour Lane Clinic\nOriel Tamsin", "Patient: Day Case\nOriel Tamsin", "Patient Name\nMedical Record\nOriel Tamsin", "Patient: Corporate Client\nOriel Tamsin"]) {
+    assert.deepEqual(names(BILL(line)), [], line);
+    assert.deepEqual(read(BILL(line), ["Oriel Tamsin"]).insuredPeople.map((p) => p.name), ["Oriel Tamsin"], line);
+  }
+});
+test("P11 another label running on after the name is no part of it", () => {
+  assert.deepEqual(names(BILL("Patient: Oriel Tamsin Payer: Corvin Tamsin")), ["Oriel Tamsin"]);
+  const odd = "Patient: Oriel Tamsin Next Kin: Corvin Tamsin";
+  assert.deepEqual(names(BILL(odd)), []);
+  assert.deepEqual(read(BILL(odd), ["Corvin Tamsin", "Oriel Tamsin"]).insuredPeople.map((p) => p.name), ["Oriel Tamsin"]);
+  assert.deepEqual(read(BILL("Patient: Oriel Tamsin-Reyes"), ["Oriel Tamsin"]).insuredPeople.map((p) => p.name), ["Oriel Tamsin-Reyes"]);
+});
+test("P12 a vet's bill stays with its owner: the patient is an animal", () => {
+  const x = read(BILL("Harbour Veterinary Clinic\nOwner: Oriel Tamsin\nPatient: Biscuit Tamsin"), ["Oriel Tamsin"]);
+  assert.deepEqual(x.insuredPeople.map((p) => p.name), ["Oriel Tamsin"]);
+});
+test("P13 the bill leaves the person it was uploaded for only when every patient is exactly someone else in the family", () => {
+  const who = (id: string, display_name: string) => ({ id, display_name, preferred_name: null, relationship: null, date_of_birth: null }) as never;
+  const family = [who("c", "Corvin Tamsin"), who("o", "Oriel Tamsin")];
+  assert.equal(allNameOthers(["ORIEL TAMSIN"], family, "c"), true);
+  assert.equal(allNameOthers(["Corvin Tamsin"], family, "c"), false);
+  assert.equal(allNameOthers(["Oriel Tamsin", "Corvin Tamsin"], family, "c"), false);
+  assert.equal(allNameOthers(["Oriel Mei Tamsin"], family, "c"), false, "part of a name");
+  assert.equal(allNameOthers(["Oriel Tamsin"], [...family, who("o2", "Oriel Tamsin")], "c"), false, "namesakes");
+  assert.equal(allNameOthers(["Baby Boy Tamsin"], family, "c"), false); assert.equal(allNameOthers([], family, "c"), false);
 });
 console.log(`patient line: ${failed} failed`);
 if (failed) process.exit(1);

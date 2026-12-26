@@ -32,7 +32,7 @@ import { nonPersonInsured } from "@/lib/documents/non-person-insured";
 import { PolicyExtractionSchema } from "@/lib/ai/extract-policy";
 import { normalizeCoverageCategory } from "@/lib/insurance";
 import { insuredIsAnother } from "@/lib/policies/insured-is-another";
-import { familyMembersForAccount, findFamilyMatchWithKind, householdNameMatches, namedOnlyThrough, onlyTheirWords, linkRelatedReferenceDocuments, preferHouseholdMatch, printedCurrencyCode, syncInsuredPersonToMember } from "@/lib/policies/linking";
+import { allNameOthers, familyMembersForAccount, findFamilyMatchWithKind, householdNameMatches, namedOnlyThrough, onlyTheirWords, linkRelatedReferenceDocuments, preferHouseholdMatch, printedCurrencyCode, syncInsuredPersonToMember } from "@/lib/policies/linking";
 import { runPolicyQuarantineGate } from "@/lib/policies/quarantine/store";
 import { recordErrorEvent, recordEvent } from "@/lib/telemetry";
 import { resolveCorrelationId } from "@/lib/telemetry/correlation";
@@ -1252,8 +1252,7 @@ export async function processPolicy(args: ProcessPolicyArgs) {
     // brochure, illustration, claim form or welcome letter is no terms paper and is not kept with the person this way (Critic LOW).
     const termsNamingNobody = referenceRoles.has(extraction.documentRole ?? "") && extraction.insuredPeople.length === 0;
     // A bill that prints its patient, who is another member of the family, is that person's and not the one's it was uploaded for.
-    const patients = extraction.documentRole === "medical_bill" ? extraction.insuredPeople.map((p) => findFamilyMatchWithKind(p.name, family)) : [];
-    const patientIsAnother = patients.length > 0 && patients.every((m) => m?.kind === "exact" && m.member.id !== args.familyMemberId);
+    const patientIsAnother = extraction.documentRole === "medical_bill" && allNameOthers(extraction.insuredPeople.map((p) => p.name), family, args.familyMemberId);
     if (args.linkUploadMember && !patientIsAnother && (isPaymentDocument || noCover || readInPart || termsNamingNobody || petOnly || (namedNobodyPrinted && !linkedByPrintedName)) && !extraction.personalCoverageConfirmed) {
       const { notExcludedClause } = await import("@/lib/policies/member-exclusions");
       await query(
