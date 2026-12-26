@@ -70,6 +70,10 @@ async function main() {
       "The documents print premiums for several policies, mostly monthly rather than yearly, so the figures below are as printed.");
     assert.equal(withoutNotAdded("Here are your premiums. They are not added up. Ask about any one."), "Here are your premiums. Ask about any one.");
     assert.equal(withoutNotAdded("There is no yearly total here."), "");
+    // Said right above two yearly totals (live 26 Dec).
+    assert.equal(withoutNotAdded("Here are the premiums each of you pays, shown as each document prints them and not as one yearly total."), "Here are the premiums each of you pays.");
+    assert.equal(withoutNotAdded("Your documents print these premiums, not as a single yearly total, and two don't say how often they are paid."), "Your documents print these premiums, and two don't say how often they are paid.");
+    for (const kept of ["The plan pays as one lump sum, not as a yearly amount.", "Premiums are paid monthly rather than yearly.", "It is paid monthly instead of as a yearly total of S$600."]) assert.equal(withoutNotAdded(kept), kept);
     assert.equal(withoutNotAdded("Here are your premiums, paid monthly."), "Here are your premiums, paid monthly.");
     // Live 16 Dec (PR 965 recheck): the opening said there was no yearly total above the yearly-total cards.
     assert.equal(withoutNotAdded("The documents print premiums for Desmond's critical illness plan and trip, and for Charmaine's four plans, but not a yearly total. Most are monthly, so a yearly figure would have to be worked out from them. Charmaine's Prudential PruLink premium has no frequency printed."),

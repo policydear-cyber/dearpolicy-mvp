@@ -102,6 +102,8 @@ function pause(signal:AbortSignal,ms:number){
 const MAY_HAVE_ARRIVED="It may still arrive. Refresh this page in a minute and look in your previous chats before you ask again.";
 const OTHER_HOUSEHOLD="Another household is open now. Refresh the page to see its chats.";
 const HISTORY_FAILED="DearPolicy couldn't load your previous chats.";
+// The question was held back because the page could not learn whose household it shows: it is not saved anywhere but in the box.
+const NOT_SENT="DearPolicy couldn't load your chats, so your question wasn't sent.";
 /** A finished answer, with the earlier answers of the chat it replaced (lib/chat/replaced-live.ts). */
 type Finished={answer:ChatAnswer;replaced:ReplacedAnswer[]};
 type Message={id?:string;role:"user"|"assistant";content:string;answer?:ChatAnswer;error?:string;conflict?:boolean;noFamily?:boolean;planLimit?:boolean;stopped?:boolean;restored?:boolean};
@@ -397,6 +399,9 @@ function ChatContent(){
     const userMessage:Message={role:"user",content:text};
     setMessages(previous=>[...previous,userMessage]);setQuestion("");setBusy(true);setError("");setProgress("");setStageId(null);setQueued(false);setProgressDetail(null);
     try{
+      // Neither list has said whose page this is yet: ask first, so a question never goes to a household the page doesn't know (Test engineer, PR 1566).
+      if(!shownHousehold.current)await refreshHistory().catch(e=>{throw customerError(e,NOT_SENT)===NO_CONNECTION_MESSAGE?e:new Error(NOT_SENT);});
+      if(version!==requestVersion.current)return;
       const response=await send("/api/chat",{method:"POST",headers:{"content-type":"application/json"},signal:abort.signal,timeoutMs:CHAT_SEND_TIMEOUT_MS,
         body:JSON.stringify({familyMemberId:memberId||null,scope:memberId?"member":"family",
           question:text,conversationId,conversationRevision:conversationId?revision:undefined,asynchronous:true,
