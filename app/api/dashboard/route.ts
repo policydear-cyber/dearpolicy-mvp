@@ -68,8 +68,10 @@ export const maxDuration=60;
 /** One answer, many readers of the same pages: each question is put to the database once (lib/db/once-per-request.ts). */
 export async function GET(request:NextRequest){return sharingReads(()=>dashboard(request));}
 async function dashboard(request:NextRequest){
+ // Where the time goes, for whoever measures the page: numbers only, in the Server-Timing header, as Premiums does.
+ const started=Date.now(),laps:string[]=[];let mark=started;const lap=(name:string)=>{const now=Date.now();laps.push(`${name};dur=${now-mark}`);mark=now;};
  try{
-  const ctx=await requireHouseholdContext(request); const accountId=ctx.householdId; const url=new URL(request.url);
+  const ctx=await requireHouseholdContext(request);lap("auth"); const accountId=ctx.householdId; const url=new URL(request.url);
   // The person should never have to ask DearPolicy to read a document or
   // check its own work — opening the app is enough. after() runs this once
   // the response has been sent, without holding up the dashboard, but — unlike
@@ -184,6 +186,7 @@ async function dashboard(request:NextRequest){
       ...(rows.length>1?{parts:rows.map(x=>partFrom({name:x.productName??"Policy",amount:x.amount,currency:x.currency},[x.policyId]))}:{})});
   }
 
+  lap("family");
   // The person's benefit table (the same rows the Family page and the chat use): a category its rows name shows the
   // figure the document prints for it, and a category nothing else confirms is covered by those rows. Nothing here is
   // tied to one scheme, product or insurer. Read from stored readings only: no model call.
@@ -373,9 +376,10 @@ async function dashboard(request:NextRequest){
   const paperOnly=await paperOnlyKinds(accountId,{id:active.id,name:active.display_name},GAP_CATEGORIES.filter(c=>statusOf(c)==="not_covered"),notRenewed,today).catch(()=>[]);
   const categories=[...COVERAGE_CATEGORIES,...unlistedKinds.filter(c=>coverageMap.has(c))].map((category)=>{const row=coverageMap.get(category);return{category,status:statusOf(category),...(statusOf(category)==="covered"&&notStarted.has(category)?{startsText:notStarted.get(category)}:{}),...(statusOf(category)==="covered"&&tripEnded.has(category)?{endedText:tripEnded.get(category)}:{}),...(statusOf(category)==="covered"&&partOf.has(category)?{partOf:partOf.get(category)}:{}),...(paperOnly.some(x=>x.category===category)?{paperOnly:paperOnly.filter(x=>x.category===category).map(({papers,title,scheme})=>({papers,title,...(scheme?{scheme}:{})}))}:{}),reviewRequired:conflictCategories.has(category),partial:partial(category),amount:partial(category)?null:row?.total??null,displayAmount:partial(category)?null:row?.displayAmount??null,partialAmount:oneConfirmed(category,row)?row?.total??null:null,partialDisplay:oneConfirmed(category,row)?row?.displayAmount??null:null,currency:row?.currency??null,count:row?.count??0,policyNames:row?.policyNames??[],derived:row?.derived??false,fromTable:row?.fromTable??false,parts:row?.parts??null,known:row?.known??null,planNote:row?.planNote??null,...(statusOf(category)==="covered"&&category==="Death"&&jointTileNote(tileDocs.docs.get(category),jointDocs,(id)=>docNames.get(id)?.product)?{jointNote:jointTileNote(tileDocs.docs.get(category),jointDocs,(id)=>docNames.get(id)?.product)}:{}),...(statusOf(category)==="covered"&&reinstatedNote(category)?{gapNote:reinstatedNote(category)}:{}),sources:statusOf(category)==="covered"?namesWithStarts(sources.get(category),sourceDocs.get(category),starts,today,notStarted.has(category)):[],onFileDocuments:statusOf(category)==="on_file"?[...(onFileDocs.get(category)??[])].sort():[]};});
 
+  lap("covers");
   // The premiums Home counts, from the same computation Payments shows (lib/policies/counted-premiums.ts).
   const premiums=await countedPremiums(accountId,{id:active.id,display_name:active.display_name,preferred_name:active.preferred_name,relationship:active.relationship},tableCovers);
-  const premiumItems=premiums.items;
+  const premiumItems=premiums.items;lap("premiums");
 
   // A name printed on a household document that may be this person's and waits for the owner to say who it is (TE2 round
   // 68 #3): their empty page says so, never "nothing on file". Only a count and the document's id leave the server.
@@ -464,7 +468,7 @@ async function dashboard(request:NextRequest){
   const uploadsBroken=unreadIds.length>0&&unreadIds.every((id)=>householdUnread!.brokenIds?.includes(id)===true);
 
   // ID numbers in document names and notes are masked as chat masks them; ids are left as stored.
-  return NextResponse.json(maskShownText({family:familyResult.rows,activeMember:active,coverages:categories,reading,premiums,reminders,notFullyRead:notReadNote,personNotRead:{count:notRead.count,failed:notRead.neverRead??0,locked:notRead.locked??0},uploadsNotRead,uploadsBroken,gapsPending:notRead.coverUnknown>0,lapseNotices,lapseWarnings,letterAsks:[...babyLetters,...letterAsks],...(saidDied?{saidDied}:{}),...(exclusions.length?{exclusions}:{}),...(payAsks.length?{payAsks}:{}),unclaimed:unclaimed.rows,unownedLocked,namedWaiting,empty,quality:{needsReview:Number(q.needs_review),referenceDocs:Number(q.reference_docs),personalDocs:Number(q.personal_docs)}}));
+  return NextResponse.json(maskShownText({family:familyResult.rows,activeMember:active,coverages:categories,reading,premiums,reminders,notFullyRead:notReadNote,personNotRead:{count:notRead.count,failed:notRead.neverRead??0,locked:notRead.locked??0},uploadsNotRead,uploadsBroken,gapsPending:notRead.coverUnknown>0,lapseNotices,lapseWarnings,letterAsks:[...babyLetters,...letterAsks],...(saidDied?{saidDied}:{}),...(exclusions.length?{exclusions}:{}),...(payAsks.length?{payAsks}:{}),unclaimed:unclaimed.rows,unownedLocked,namedWaiting,empty,quality:{needsReview:Number(q.needs_review),referenceDocs:Number(q.reference_docs),personalDocs:Number(q.personal_docs)}}),{headers:{"Server-Timing":`${laps.join(", ")}, letters;dur=${Date.now()-mark}, total;dur=${Date.now()-started}`}});
  }catch(error){
   const authResponse=routeErrorResponse(error);
   if(authResponse.status===500)return NextResponse.json({error:"Dashboard error"},{status:500});
