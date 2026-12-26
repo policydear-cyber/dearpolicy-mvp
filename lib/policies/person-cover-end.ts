@@ -1,4 +1,5 @@
 import { activePredicate } from "@/lib/lifecycle/scopes";
+import { searchFor, widened } from "@/lib/db/page-search";
 import { query } from "@/lib/db/client";
 import { oncePerRequest } from "@/lib/db/once-per-request";
 import { printedDay } from "@/lib/benefit-table/dates";
@@ -360,8 +361,8 @@ async function readPersonCoverEnds(accountId: string, today: number): Promise<Ma
   const pages = (await query<{ id: string; page_number: number; text: string }>(
     `SELECT pg.policy_id::text AS id,pg.page_number,pg.text FROM policy_pages pg WHERE pg.account_id=$1 AND pg.policy_id IN (
        SELECT d.id FROM policies d JOIN policy_pages x ON x.policy_id=d.id AND x.account_id=d.account_id
-        WHERE d.account_id=$1 AND ${activePredicate("d")} AND d.processing_status='ready' AND d.superseded_at IS NULL AND d.document_role=ANY($2::text[]) AND d.policy_number IS NOT NULL AND x.text ~* $3)
-      ORDER BY pg.policy_id,pg.page_number`, [accountId, LETTER_ROLES, PERSON_END_SQL])).rows;
+        WHERE d.account_id=$1 AND ${activePredicate("d")} AND d.processing_status='ready' AND d.superseded_at IS NULL AND d.document_role=ANY($2::text[]) AND d.policy_number IS NOT NULL AND ${searchFor("x.text", 3)})
+      ORDER BY pg.policy_id,pg.page_number`, [accountId, LETTER_ROLES, widened(PERSON_END_SQL), PERSON_END_SQL])).rows;
   if (!pages.length) return out;
   const docs = (await query<{ id: string; policy_number: string | null; insurer: string | null; product_name: string | null; document_role: string | null; effective_date: string | null; people: string[] | null }>(
     `SELECT d.id::text AS id,d.policy_number,d.insurer,d.product_name,d.document_role,d.effective_date::text AS effective_date,
