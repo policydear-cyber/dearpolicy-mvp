@@ -23,9 +23,11 @@ async function main() {
       "Dental\tS$500\tNot covered", "Hospital: S$100,000 (not required)", "Surgery: S$5,000, pre-existing conditions: declined", "Surgery: S$5,000; outpatient: not taken up", "Baggage: S$3,000, cash, declined", "Room and board: S$500\tMeals\tNot selected", "Claim for dental: S$500 - declined"])
       assert.equal(notTakenOnPage(`Policy Schedule\n${row}\n${DEATH}`, row), null, row);
     const row = "Dental\tS$500\tNot selected";
-    for (const head of ["Benefit\tPlan A\tPlan B", "Plan A\tPlan B", "Benefit\tEmployee\tSpouse", "Benefit\tYou\tYour child", "Benefit\tLimit\tReferral letter", "Benefit\tPlan 1\tPlan 2\nHospital\tS$300\tS$400\nOptional covers"]) assert.equal(notTakenOnPage(`${head}\n${row}`, row), null, head);
-    for (const head of ["Benefit\tSum insured\tStatus", "Benefit\tLimit\tSelected", "Benefit\tSum insured\tTaken up?", "Optional covers", "Benefit\tLimit\tStatus\nPhysiotherapy\tS$300\tDeclined"]) assert.equal(notTakenOnPage(`${head}\n${row}`, row), "Not selected", head);
+    for (const head of ["Benefit\tPlan A\tPlan B", "Plan A\tPlan B", "Benefit\tEmployee\tSpouse", "Benefit\tYou\tYour child", "Benefit\tLimit\tReferral letter", "Benefit\tYou (S$90 a month)\tSpouse (S$80 a month)", "Benefit\tPlan A S$50,000\tPlan B S$100,000", "Benefit You Spouse", "Benefit\nPlan A\nPlan B", "Benefit\tLimit\tSpouse's choice", "Benefit\tPlan A\tPlan B selected", "Benefit\tPlan 1\tPlan 2\nHospital\tS$300\tS$400\nOptional covers"]) assert.equal(notTakenOnPage(`${head}\n${row}`, row), null, head);
+    for (const head of ["Benefit\tSum insured\tStatus", "Benefit\tLimit\tSelected", "Benefit\tSum insured\tTaken up?", "Optional covers", "Benefits", "Benefit\tLimit\tSelected (Yes/No)", "Benefit\tLimit\tStatus\nPhysiotherapy\tS$300\tDeclined"]) assert.equal(notTakenOnPage(`${head}\n${row}`, row), "Not selected", head);
     assert.equal(notTakenOnPage("Maternity: S$3,000 - not taken\nin the first 10 months", "Maternity: S$3,000 - not taken"), null);
+    for (const next of ["(for crowns)", "- crowns only", "For pre-existing conditions"]) assert.equal(notTakenOnPage(`Dental: S$500 - declined\n${next}`, "Dental: S$500 - declined"), null, next);
+    assert.equal(notTakenOnPage("- Dental: S$500 - declined\n- Optical: S$200", "- Dental: S$500 - declined"), "declined");
     // The same row printed twice, once taken: which one is this cover's is not known.
     assert.equal(notTakenOnPage("Dental rider: S$500 (not taken up)\nDental rider: S$500", "Dental rider: S$500"), null);
     assert.match(notInForceNote("not taken up"), /isn\u2019t part of the policy/); assert.match(notInForceNote("Manual Lapse"), /may no longer be in force/);
@@ -45,7 +47,7 @@ async function main() {
   const { appDb } = await import("@/lib/benefit-table/app");
   const { coverKeyOf, sectionKeyOf } = await import("@/lib/benefit-table/assemble");
   const iso = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
-  async function household(id: string, rows: [benefit: string, value: number, line: string, cover?: string][]) {
+  async function household(id: string, rows: [benefit: string, value: number, line: string, cover?: string][], heading = "") {
     const user = randomUUID(), pid = randomUUID(), number = "HL-TS-8901", links: Link[] = [];
     await query("INSERT INTO accounts(id,name) VALUES($1,'Test household not taken')", [id]);
     await query("INSERT INTO household_members(household_id,user_id,role) VALUES($1,$2,'owner')", [id, user]);
@@ -54,7 +56,7 @@ async function main() {
     await query(`INSERT INTO policies(id,account_id,family_member_id,product_name,insurer,policy_number,policy_type,original_filename,storage_key,processing_status,quarantine_status,personal_coverage_confirmed,document_role,document_authority,effective_date)
       VALUES($1,$2,$3,$4,'Example Health',$5,'Term Life',$6,$6,'ready','scan_clean',true,'certificate',95,$7)`, [pid, id, member, PRODUCT, number, `${pid}.pdf`, iso(-200)]);
     await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source) VALUES($1,$2,$3,'upload')", [pid, member, id]);
-    await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)", [id, pid, `Policy Schedule\n${PRODUCT}\nPolicy no. ${number}\nInsured: ${PERSON}\n${rows.map((r) => r[2]).join("\n")}`]);
+    await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)", [id, pid, `Policy Schedule\n${PRODUCT}\nPolicy no. ${number}\nInsured: ${PERSON}\n${heading}${rows.map((r) => r[2]).join("\n")}`]);
     const covers = rows.filter((r) => r[3]);
     const document = { document: { kind: "personal_proof", product: PRODUCT, insurer: "Example Health", namedPeople: [PERSON], plan: null, periodFrom: iso(-200), periodTo: iso(4000) },
       covers: covers.map((r, i) => ({ person: PERSON, product: i ? r[0] : PRODUCT, cover: r[3], plan: null, riderOf: i ? PRODUCT : null, policyNumber: number, sumInsured: r[1], asOf: null, premium: null, premiumFrequency: null, startDate: iso(-200), endDate: iso(4000), page: 1, quote: r[2] })),
@@ -87,12 +89,16 @@ async function main() {
       assert.match(listed["Critical illness rider"], /^(?:Not taken up|Declined|Not selected)$/); assert.equal(listed["Dental benefit"], listed["Critical illness rider"]); assert.equal(listed["Death benefit"], "S$200,000");
       assert.ok(!h.rows.some((r) => /S\$(?:100,000|500)$/.test(r)), h.rows.join(" | "));
     });
+    await test("under another person's column the words are not this row's: Benefits and Coverage keep the amount", async () => {
+      const h = await household(ids[4], [D, ["Dental benefit", 500, "Dental benefit\tS$500\tNot selected"]], "Benefit\tYou\tSpouse\n");
+      assert.equal(h.listed.find((b) => b.benefitName === "Dental benefit")?.pays, "S$500.00"); assert.ok(h.rows.includes("Dental benefit: S$500"), h.rows.join(" | "));
+    });
     await test("control: a rider that is taken counts", async () => {
       const h = await household(ids[3], [D, CI("")]);
       assert.equal(h.tile("Critical Illness").amount, 100000); assert.equal(h.tile("Critical Illness").status, "covered");
     });
   } finally {
-    for (const id of ids.slice(0, 4)) await query("UPDATE accounts SET name='Test household not taken (done)' WHERE id=$1", [id]).catch(() => undefined);
+    for (const id of ids.slice(0, 5)) await query("UPDATE accounts SET name='Test household not taken (done)' WHERE id=$1", [id]).catch(() => undefined);
   }
   console.log(`not taken: ${passed} passed, ${failures.length} failed`);
   for (const f of failures) console.error(" - " + f);

@@ -129,15 +129,23 @@ const NOT_TAKEN_END = new RegExp(String.raw`^([^\d,;]{3,90}?)(?:[:\s\-\u2013\u20
 const NOT_TAKEN_NAME = new RegExp(String.raw`^([^\d,;:([]{3,90}?)\s*[([]\s*(${NOT_TAKEN})\s*[)\]]\s*[:\s]\s*(?:up\s+to\s+)?${FIGURE}\s*$`, "i");
 const ONE_FIGURE = new RegExp(FIGURE);
 export const isNotTaken = (status: string | null | undefined) => !!status && new RegExp(`^${NOT_TAKEN}$`, "i").test(status.trim());
+/** Whether a row prints such words at all, before its page is fetched. */
+export const mayBeNotTaken = (quote: string | null | undefined) => new RegExp(NOT_TAKEN, "i").test(quote ?? "");
+/** A heading's cell that says whether a cover was chosen, whole: never "Spouse's choice" or "Plan B selected". */
+const CHOICE_HEADING = /^(?:(?:cover|benefit|your)\s+)?(?:status|select(?:ed|ion)|taken(?:\s+up)?|chosen|choice|opted(?:\s+for)?|elected|purchased)\s*\??(?:\s*\((?:yes|y)\s*\/\s*(?:no|n)\))?$/i;
 /** Whether the last cell of row `at` can be the row's own status: no heading stands above it, or that heading is about a choice.
- * Under "Plan A | Plan B" or "You | Your spouse" it is another column's answer. */
+ * Under "Plan A | Plan B" or "You | Your spouse" it is another column's answer, also where the heading prints figures or came
+ * out as text one space apart or one heading to a line ("Benefit You Spouse"), where its columns are not known. */
 function ownStatusCell(lines: string[], at: number): boolean {
   if (cellsOf(lines[at]).length < 2) return true;
   for (let i = at - 1, joined = true; i >= 0; i--) {
-    const cells = cellsOf(lines[i]);
-    if (cells.length < 2) { joined = false; continue; }
-    if (ONE_FIGURE.test(lines[i]) || isNotTaken(cells.at(-1)) || (cells.length === 2 && !joined)) continue;
-    return /\b(?:status|select(?:ed|ion)|taken|taken\s+up|chosen|choice|opted|elected|purchased)\b/i.test(cells.at(-1)!);
+    const cells = cellsOf(lines[i]), head = /^(?:benefits?|cover(?:age)?s?|items?|descriptions?|types?\s+of\s+(?:cover|benefit))\b(?!\s*:)/i.test(cells[0] ?? "");
+    if (cells.length < 2) {
+      if (head && (/\s/.test(cells[0]) ? cells[0].split(/\s+/).length <= 7 : /[a-z]*[^s]$/i.test(cells[0]))) return false;
+      joined = false; continue;
+    }
+    if (isNotTaken(cells.at(-1)) || (!(head && cells.length > 2) && (ONE_FIGURE.test(lines[i]) || (cells.length === 2 && !joined)))) continue;
+    return CHOICE_HEADING.test(cells.at(-1)!);
   }
   return true;
 }
@@ -151,7 +159,7 @@ export function notTakenOnPage(pageText: string | null | undefined, excerpt: str
   const found = rows.map((i) => {
     const line = lines[i].trim(), end = NOT_TAKEN_END.exec(line), name = end ? null : NOT_TAKEN_NAME.exec(line), said = end ? end[2] ?? end[3] : name?.[2];
     if (!said || /\b(?:claims?|applications?|requests?|leave|refunds?|proposals?|offers?|appeals?|loans?)\b/i.test((end ?? name)![1])) return null;
-    if (/^\s*\p{Ll}/u.test(lines[i + 1] ?? "") || (end && !ownStatusCell(lines, i))) return null;
+    if (/^\s*(?:\p{Ll}|[([]|[Ff]or\b)/u.test(lines[i + 1] ?? "") || (/^\s*[-\u2013\u2014]/.test(lines[i + 1] ?? "") && !/^[-\u2013\u2014]/.test(line)) || (end && !ownStatusCell(lines, i))) return null;
     return said.replace(/\s+/g, " ");
   });
   return found.length && found.every((f) => f != null && f.toLowerCase() === found[0]!.toLowerCase()) ? found[0] : null;
