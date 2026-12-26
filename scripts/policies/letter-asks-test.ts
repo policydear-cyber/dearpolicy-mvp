@@ -75,6 +75,19 @@ async function main() {
     for (const s of ["You may ask us to review this decision by 24/12/2026.", "You may ask us to review this decision within 60 days.", "We will review our decision by 28/02/2027.", "You may ask for a free policy review by 28/02/2027.", "You may not appeal this decision after review by 28/02/2027.",
       "You can ask us to review your cover by 28/02/2027.", "You may ask us to review your premium by 28/02/2027.", "You may appeal by 28/02/2027 or by 31/03/2027.", "You may ask us to review this decision. We are open by 28/02/2027.", "Please support our charity appeal by 28/02/2027."]) assert.deepEqual(asks(s), [], s);
   });
+  await test("what happens if it is not sent takes nothing from the request (TE2 round 184 #1)", () => {
+    const D = "15/01/2027";
+    for (const t of [`Please send us a new medical report by ${D}, or your payments will stop.`, `Please send us a new medical report by ${D} or your monthly benefit may be suspended.`, `You must send us your completed claim form by ${D}, otherwise we will close your claim.`, `Please send us the medical report by ${D}, or we may have to stop paying you.`,
+      `We need your latest medical report by ${D}, or we cannot continue your payments.`, `Please return the signed form by ${D}, or your cover will end.`,
+      `If we do not receive your medical report by ${D}, your payments will stop.`, `If you do not send us a new medical report by ${D}, we will stop your payments.`, `Unless we receive your completed claim form by ${D}, your claim will be closed.`, `Your payments will stop unless you send us a new medical report by ${D}.`, `We will close your claim if we do not receive your hospital bill by ${D}.`,
+      `Please send your latest tax statement by ${D}.`, `Please send us a copy of your latest tax return by ${D}.`, `We need your notice of assessment by ${D}.`, `You must submit your tax records to us by ${D}.`, `If you do not send your tax statement by ${D}, your payments will stop.`]) assert.deepEqual(asks(t), [t], t);
+    const two = `We need your medical report. Please send it by ${D}, or your payments will stop.`;
+    assert.deepEqual(asks(two), [two]);
+    for (const t of [`Please send us your payment by ${D}, or your cover will end.`, `Please send us the premium receipt and payment by ${D}, or your payments will stop.`, `If we do not receive your premium by ${D}, your policy will lapse.`, `If we receive your medical report by ${D}, your payments will continue.`, `If your doctor does not send the report by ${D}, your payments will stop.`,
+      `Your payments will stop on ${D}.`, `Please send us a medical report, or your payments will stop by ${D}.`, `Please send us a new medical report by ${D}, or your payments will stop on 31/01/2027.`, `Please send us a medical report by 15/01/2025, or your payments will stop.`, `If we do not receive it by ${D}, your payments will stop.`,
+      `Please submit your tax documents by ${D}.`, `You must submit your tax documents by ${D}.`, `Please submit this tax certificate by ${D}.`, `Please send this tax certificate by ${D}.`, `Please complete your tax assessment by ${D}.`, `Please submit your notice of assessment by ${D}.`,
+      `Please submit your tax return by ${D}.`, `Please send your tax statement to your accountant by ${D}.`, `Please send this tax statement with your tax return by ${D}.`]) assert.deepEqual(asks(t), [], t);
+  });
   await test("a review right is the household's own, by its own day (Critic, #1497)", () => {
     const D = "28/02/2027";
     for (const s of [`Appeals must be lodged by ${D}.`, `The deadline to appeal is ${D}.`, `Appeals should be received on or before ${D}.`, `If you wish to appeal, we must receive your letter by ${D}.`, `You may appeal against this decision. To do so, write to us by ${D}.`,
