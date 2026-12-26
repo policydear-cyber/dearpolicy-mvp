@@ -597,6 +597,20 @@ for (const [layout, sep] of [["tab", "\t"], ["space", " "]] as const) {
 }
 // Live check, 26 Dec: "Page 12 of 36" below the row counted as a second limit, so the printed S$50,000 was left out and
 // Coverage showed 15% with no maximum.
+// Live check, 26 Dec: a booklet's sentence that prints its cap still said the maximum "was not captured".
+test("caps: a sentence with a length of time before its share keeps its cap, and 'or S$50,000, whichever is lesser' is one", () => {
+  const read2 = (row: string, capQuote: string | null) => {
+    const probe: SourceDoc = { id: "probe-time", name: "Probe.pdf", readable: true, pages: [{ page: 1, text: `GROUP PERSONAL ACCIDENT (S$)\nN. Storm\n${row}\nO. Flood` }] };
+    const b = checkReading(probe, doc("product_summary", [], [benefit({ section: "N. Storm", pays: "percent", percentOf: "sum_insured", benefit: "Storm additional benefit", value: 15, page: 1, quote: row, cap: capQuote ? 50000 : null, capQuote })])).benefits[0];
+    return [b?.cap ?? null, b?.percentOf ?? null];
+  };
+  const tail = "we will pay an additional fifteen percent (15%) of the Sum Insured or S$50,000, whichever is lesser.", words = "S$50,000, whichever is lesser";
+  for (const row of [tail, `If you die within 90 days of a storm, ${tail}`, `If you are in hospital for at least 3 consecutive days after a storm, ${tail}`, tail.replace("of the Sum", "of the\nSum")]) for (const q of [words, null]) assert.deepEqual(read2(row, q), [50000, "sum_insured"], row);
+  // An age, a count, a second money limit or a daily figure is still another limit.
+  for (const row of [`Over age 70, ${tail}`, `After 3 claims, ${tail}`, `S$500 per day and ${tail}`, `For a child, 5% and ${tail}`]) assert.equal(read2(row, words)[0], null, row);
+  // A base that goes on on the next line is read there: another base is still no sum insured.
+  assert.equal(read2("We pay 15% of the\nannual premium", null)[1], null); assert.equal(read2("We pay 15% of the\nSum Insured", null)[1], "sum_insured");
+});
 test("caps: numbers in the lines below a row that ends with its own 'whichever is lesser' are no second limit; a limit there still is", () => {
   const read2 = (row: string, below: string, capQuote: string | null, quote = row) => {
     const probe: SourceDoc = { id: "probe-below", name: "Probe.pdf", readable: true, pages: [{ page: 1, text: `GROUP PERSONAL ACCIDENT (S$)\n${row}${below}` }] };

@@ -1291,7 +1291,9 @@ function percentBaseUnsettled(row: string, value: number): boolean {
       after = next;
     }
     const of = after.match(/^(?:of|on|daripada|dari)\s+/iu);
-    if (of) { if (!SUM_INSURED_WORDS.test(after.slice(of[0].length))) return true; continue; }
+    // "fifteen percent (15%) of the [line break] Sum Insured": the base's own name goes on on the next line.
+    const wrapped = of && after.length < 24 && !SUM_INSURED_WORDS.test(after) ? `${after} ${(lines[lines[0].trim() ? 1 : 2] ?? "").trim()}` : after;
+    if (of) { if (!SUM_INSURED_WORDS.test(wrapped.slice(of[0].length))) return true; continue; }
     if (!SUM_INSURED_WORDS.test(after) && !NEUTRAL_AFTER.test(after)) return true;
   }
   return false;
@@ -1855,7 +1857,11 @@ function whicheverOfMore(row: string, near: string, cap: number | null, value: n
   if (!/\bwhichever\b/i.test(`${row}\n${near}`)) return false;
   const settled = cap != null && printsNumber(row, cap) && /\bwhichever\s+is\s+(?:the\s+)?(?:lower|lesser|less|smaller)(?:\s+amount)?\s*[.;)]*\s*$/i.test(row)
     && !near.split("\n").some((l) => CONNECTIVE.test(l) || NEAR_CAP.test(l) || !NO_LIMIT_BELOW(l));
-  return [...`${row.replace(ITEM_MARKER, "")}${settled ? "" : `\n${near}`}`.matchAll(/\d[\d,]*(?:\.\d+)?/g)].some((m) => ![cap, value].includes(Number(m[0].replace(/,/g, ""))));
+  // "If you die within 90 days of a storm, we pay 15% of the Sum Insured or S$50,000, whichever is lesser.": the length of time
+  // before the share says when it is paid, and "whichever" is said of the share and the cap that end the row.
+  const cells = row.replace(ITEM_MARKER, ""), share = settled ? new RegExp(String.raw`\b${value}\s*%[^%\d]*\bor\b[^%\d]*\d[\d,]*(?:\.\d+)?\s*,?\s*whichever\b[^\n]*$`, "i").exec(cells) : null;
+  const said = share ? cells.slice(0, share.index).replace(/\b(?:within|after|for|at\s+least|more\s+than)\s+(?:the\s+first\s+)?\d{1,3}\s+(?:calendar\s+|consecutive\s+)?(?:hours?|days?|weeks?|months?)\b/gi, "") + cells.slice(share.index) : cells;
+  return [...`${said}${settled ? "" : `\n${near}`}`.matchAll(/\d[\d,]*(?:\.\d+)?/g)].some((m) => ![cap, value].includes(Number(m[0].replace(/,/g, ""))));
 }
 /** A list lead line and the marked item lines after it (gate round 25). */
 const LIST_LEAD = /^[ \t]*(?:the\s+following\s+(?:limits\s+|benefits\s+)?(?:is|are)\s+(?:not\s+)?(?:shared|pooled|joint|per\s+(?:insured\s+)?person)\b|(?:shared|pooled|joint)\s+(?:by|between|among(?:st)?|for|with)\b)[^:\n]*:[ \t]*$/im;
@@ -1979,6 +1985,8 @@ function capInRow(row: string): number | null {
   // day") is not the row's whole amount (TE pr113 A2, A11).
   if (/\b(?:excess|deductible|co-?pay\w*|co-?insurance)\b/.test(before)) return null;
   if (/^\s*(?:(?:per|a|an|each|every|for\s+(?:each|every)|\/)\s*(?:day|week|month|year|night|hour|visit|session|item|article|tooth|treatment)\b|daily\b)/.test(after)) return null;
+  // "15% of the Sum Insured or S$50,000, whichever is lesser": the row's own share, or this figure where it is less.
+  if (/%[^%\d]{0,60}\bor\s+$/.test(before) && /^\s*,?\s*whichever\s+is\s+(?:the\s+)?(?:lower|lesser|less|smaller)\b/.test(after)) return [...values][0];
   return /(?:\bup\s+to|\bmax(?:imum)?(?:\s+amount)?(?:\s+of)?|\bcapped\s+at|\bnot\s+(?:to\s+)?exceed(?:ing)?|\blimited\s+to)\b[^%\d]{0,60}$/.test(before) ? [...values][0] : null;
 }
 const otherMoneyThan = (row: string, cap: number) => moneyIn(row).some((m) => m.value !== cap);
