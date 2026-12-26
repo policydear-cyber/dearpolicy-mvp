@@ -7,7 +7,7 @@ import { PRIVACY_NOTICE_FINAL } from "@/lib/privacy/published";
 export default function robots(): MetadataRoute.Robots {
   const base = siteUrl();
   return {
-    rules: [{ userAgent: "*", allow: ["/$", "/learn", ...(PRIVACY_NOTICE_FINAL ? ["/privacy", "/terms"] : []), "/_next/static/", "/dearpolicy-logo.png", "/icon.png", "/opengraph-image.png", "/twitter-image.png"], disallow: ["/"] }],
+    rules: [{ userAgent: "*", allow: ["/$", "/learn", ...(PRIVACY_NOTICE_FINAL ? ["/privacy", "/terms"] : []), "/_next/static/", "/dearpolicy-logo.png", "/dearpolicy-logo.webp", "/icon.png", "/opengraph-image.png", "/twitter-image.png"], disallow: ["/"] }],
     sitemap: `${base}/sitemap.xml`,
   };
 }

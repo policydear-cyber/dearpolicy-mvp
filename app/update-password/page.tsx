@@ -116,7 +116,7 @@ export default function UpdatePasswordPage({ searchParams }: { searchParams: Pro
     if (retried && !first && data.reasonCode === "CURRENT_PASSWORD_REQUIRED") {
       const proof = await attempt({ password, currentPassword: password });
       // Anything else leaves the first answer standing: this person is asked for the current password they haven't been asked for yet.
-      if (proof.data.reasonCode === "SAME_PASSWORD") ({ response, data } = proof);
+      if (proof.response.ok || proof.data.reasonCode === "SAME_PASSWORD") ({ response, data } = proof);
     }
     // Whatever is typed now, the password that may have been saved is the one from the unanswered press (Critic, PR 1515).
     if (asked && unanswered.current) ({ response, data } = await attempt({ password, currentPassword: unanswered.current }));
