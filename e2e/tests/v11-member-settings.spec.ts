@@ -247,7 +247,14 @@ test("A document sent to one household is filed in neither when another is opene
   expect((await post(next, "/api/household/switch", { householdId: other })).ok).toBe(true);
   const late = await next.evaluate(async ([url, key, body]) => (await fetch(`${url}?offset=0`, { method: "PUT", headers: { "x-upload-token": key }, body })).text(), [start.partUrl, start.token, bytes]);
   expect(late, "a piece of the file sent after the switch").toContain("ANOTHER_HOUSEHOLD_OPEN");
-  const notTheirs = await post(owner, "/api/policies/upload/finalize", { token: start.token });
+  const stranger = await (await browser.newContext({ extraHTTPHeaders: { "x-forwarded-for": address() } })).newPage();
+  await stranger.goto("/signup");
+  await stranger.locator("#su-household").fill("The Example home");
+  await stranger.locator("#su-currency").selectOption("SGD");
+  await signUp(stranger, `stranger-${run}@example.test`);
+  await stranger.waitForURL((u) => u.pathname === "/");
+  const notTheirs = await post(stranger, "/api/policies/upload/finalize", { token: start.token });
+  await stranger.context().close();
   expect(notTheirs.ok || notTheirs.text.includes("ANOTHER_HOUSEHOLD_OPEN"), "another person's upload is refused, and says nothing about households").toBe(false);
   const refused = await post(next, "/api/policies/upload/finalize", { token: start.token });
   expect(refused.text, JSON.stringify(refused)).toContain("ANOTHER_HOUSEHOLD_OPEN");

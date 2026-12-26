@@ -182,7 +182,11 @@ test("A list that loads only when Upload is pressed is shown first: nothing is s
   await expect(page.getByTestId("documents-load-failed")).toHaveCount(0);
   await expect(page.locator("form").filter({ has: page.locator("#up-file") })).toContainText("travel-schedule.pdf");
   expect(sent).toEqual([]);
-  // Pressed again, it goes to the household they have now seen.
+  // A second press already on its way is not an answer to the message.
+  await page.getByRole("button", { name: /Upload and read/ }).click();
+  await page.waitForTimeout(1100);
+  expect(sent).toEqual([]);
+  // Pressed again once it can have been read, it goes to the household they have now seen.
   await page.getByRole("button", { name: /Upload and read/ }).click();
   await expect.poll(() => sent).toEqual(["POST /api/policies/upload/start?household=h2"]);
 });

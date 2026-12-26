@@ -211,6 +211,8 @@ export default function PoliciesPage() {
   const [familyKnown, setFamilyKnown] = useState(false);
   /** The household whose people and documents are shown, so an upload never lands in another one opened since. */
   const household = useRef<string | null>(null);
+  /** Presses before this time are ignored: the message naming the household has only just appeared. */
+  const readFirst = useRef(0);
   const [policies, setPolicies] = useState<Policy[]>([]);
   /** Last year's schedules of renewed policies (lib/policies/earlier-schedules.ts). */
   const [earlier, setEarlier] = useState<EarlierSchedule[]>([]);
@@ -526,7 +528,7 @@ export default function PoliciesPage() {
 
   async function upload(e: FormEvent) {
     e.preventDefault();
-    if (!file) return;
+    if (!file || Date.now() < readFirst.current) return;
     setBusy(true);
     setStatusIsError(false);
     setAtDocumentLimit(false);
@@ -540,6 +542,7 @@ export default function PoliciesPage() {
         const mine = await send("/api/household", { cache: "no-store" }).then(async (r) => r.ok ? r.json() : null).catch(() => null) as { memberships?: { householdId: string }[]; activeHouseholdId?: string | null; activeHouseholdName?: string | null; lastOpenGone?: boolean } | null;
         const same = !!mine && mine.activeHouseholdId === household.current;
         if (!(same && mine.memberships?.length === 1 && !mine.lastOpenGone)) {
+          readFirst.current = Date.now() + 1000; // a second press already on its way is not an answer to this message
           throw new UploadError(same && mine.activeHouseholdName
             ? `You have \u201c${mine.activeHouseholdName}\u201d open. If this document belongs there, press Upload and read again.`
             : "Your documents have only just loaded. Check them below, then press Upload and read again.");
