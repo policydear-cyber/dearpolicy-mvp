@@ -83,8 +83,10 @@ export function noteQuotedTripsOver<T extends Statement>(statements: T[], quoted
   statements.forEach((s, i) => {
     const own = quoted.filter((c) => c.statementId === s.id), trips = own.map((c) => ended.get(c.personId)?.get(c.documentId));
     if (!own.length || trips.some((t) => !t || t.text !== trips[0]!.text)) return;
-    if ([said, ...statements.map((o) => o.text)].some((t) => t.includes(trips[0]!.text))) return;
-    last.set(`${label(own[0])} was for a trip that ended ${trips[0]!.text}.`, i);
+    const note = `${label(own[0])} was for a trip that ended ${trips[0]!.text}.`;
+    // Another trip's own note giving the same day says nothing of this one (Critic, PR 1616).
+    if ([said, ...statements.filter((o) => !o.id.startsWith("trip-over-") || o.text.startsWith(note)).map((o) => o.text)].some((t) => t.includes(trips[0]!.text))) return;
+    last.set(note, i);
   });
   const notes = [...last];
   return !notes.length ? statements : statements.flatMap((s, i) => [s, ...notes.flatMap(([text, at], n) => (at === i ? [make(`trip-over-quoted-${n + 1}`, text)] : []))]);
@@ -96,14 +98,16 @@ const PAYS_NOTHING = /-day stay ends before this daily benefit starts, so it pay
 export function nameShortStays<T extends Statement & { fullText?: string }>(statements: T[], severalPeople: boolean): T[] {
   if (!severalPeople) return statements;
   const about = (s: T) => !s.amount && !!s.personName && PAYS_NOTHING.test(s.text) && !s.text.includes(s.personName);
+  // Points whose own conditions differ stay apart, each with its name: one of them would be lost (Critic, PR 1616).
+  const same = (s: T) => JSON.stringify([s.text, (s as { conditions?: unknown }).conditions ?? []]);
   const names = new Map<string, string[]>();
-  for (const s of statements) if (about(s) && !names.get(s.text)?.includes(s.personName!)) names.set(s.text, [...(names.get(s.text) ?? []), s.personName!]);
+  for (const s of statements) if (about(s) && !names.get(same(s))?.includes(s.personName!)) names.set(same(s), [...(names.get(same(s)) ?? []), s.personName!]);
   const done = new Set<string>();
   return statements.flatMap((s) => {
     if (!about(s)) return [s];
-    if (done.has(s.text)) return [];
-    done.add(s.text);
-    const who = names.get(s.text)!, text = `For ${who.length > 1 ? `${who.slice(0, -1).join(", ")} and ${who[who.length - 1]}` : who[0]}: ${s.text}`;
+    if (done.has(same(s))) return [];
+    done.add(same(s));
+    const who = names.get(same(s))!, text = `For ${who.length > 1 ? `${who.slice(0, -1).join(", ")} and ${who[who.length - 1]}` : who[0]}: ${s.text}`;
     return [{ ...s, text, fullText: text, personName: who.length > 1 ? null : s.personName }];
   });
 }

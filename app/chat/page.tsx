@@ -90,7 +90,8 @@ const CHAT_LOST_MS=60_000;
 /** Sending can be slower than other buttons when the site has been idle, so it waits longer before it says so. */
 const CHAT_SEND_TIMEOUT_MS=60_000;
 const CHAT_LOST_RETRY_MS=2_000;
-// Looking again for an answer the page stopped waiting for: a little less often each time.
+// Looking again for an answer the page stopped waiting for: a little less often each time, for about a quarter of an hour.
+const MOST_LOOKS=20;
 const lookAgainIn=(tries:number)=>Math.min(60_000,5_000*1.5**tries);
 /** Waits, or stops at once when the person presses Stop. */
 function pause(signal:AbortSignal,ms:number){
@@ -382,7 +383,7 @@ function ChatContent(){
     return (alreadySentLast(shown,asked.content)&&now>revision)||times(shown)>=times(messages);
   }
   async function lookQuietly(id:string,asked:Message,version:number,tries:number,missing:number){
-    if(looking.current)return;
+    if(looking.current||tries>MOST_LOOKS)return;
     looking.current=true;let again=false,notSaved=missing;
     try{
       const response=await send("/api/chat/history/"+id,{cache:"no-store"});

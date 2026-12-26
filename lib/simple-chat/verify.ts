@@ -2685,14 +2685,22 @@ const unsaidLetter = (cut: string, line: string, above: string) => {
 const SAYS_PRICE = /\b(?:costs?|charges?|fees?|prices?|payable\s+by\s+you|you\s+pay|contributions?|a\s+month|per\s+month|each\s+month|modal|payment\s+mode|deductions?\s+from\s+salary|tariffs?)\b|\d\s?[FY]\b/i;
 /** A line that is about prices and no row of its own: it prints no figure, only what a price is worked out on ("Charges per S$1,000"),
  * or a few dollars like the ones in question ("Total monthly premium S$5.00"). "Surgeon's fees | S$5,000" is a row of its own. */
-const NOT_A_ROW = (line: string) => { const sums = moneyFiguresIn(line); return !sums.length || /^\s*(?:costs?|charges?|fees?|prices?|rates?|premiums?)\b[^\t|]*$/i.test(line) || sums.every((f) => f.value < 100 && !/\dM/.test(f.raw)); };
+const NOT_A_ROW = (line: string) => { const sums = moneyFiguresIn(line); return !sums.length || /^\s*(?:costs?|charges?|fees?|prices?|rates?)\b[^\t|]*$/i.test(line) || sums.every((f) => f.value <= 30 && !/\dM/.test(f.raw)); };
+/** A particular of the policy or the person, not a heading of a table of prices: "Sex: M", "Premium payment mode: Monthly", "Premium
+ * term 20 years". A closed list of labels, each with its value (Test engineer, PR 1616). "Payment mode: M" says what the M is. */
+const PARTICULAR = /^(?!.*\bM\s*=)\W*(?:(?:life\s+(?:insured|assured)(?:['\u2019]s)?\s+)?(?:sex|gender|(?:non-?\s?)?smok(?:er|ing)(?:\s+status)?)|(?:mode|frequency|method)\s+of\s+(?:premium\s+)?payment|(?:premium\s+)?(?:payment|billing)\s+(?:mode|frequency|method|term|period)|premiums?\s+(?:paying\s+|payment\s+)?(?:term|period|mode|frequency|due\s+dates?|status|expiry(?:\s+date)?|payer|waiver|holiday))\s*(?:[:|\t]|\s)\s*(?!M\s*$|M\s*=|(?:male|m)\s*[|\t\/]\s*(?:female|f)\b)\S[^\t|]*$/i;
+/** What a bill is paid by, in a hospital plan: "Room charges | As charged", "Reasonable and customary charges apply". No price here. */
+const AS_BILLED = /\bas\s+(?:charged|billed)\b|\breasonable\s+and\s+customary\b|\bless\s+any\s+(?:fees?|charges?)\b|\bincludes?\s+GST\b/i;
+const SEX_M = /^\W*(?:life\s+(?:insured|assured)(?:['\u2019]s)?\s+)?(?:sex|gender)\s*(?:[:|\t]\s*M\s*$|\/\s*age\s*[:|\t]\s*[MF]\s*\/\s*\d)/i;
 /** A title of what is paid out ("Schedule of benefits", "Your cover at a glance"): a price said above it is not about the rows under it. */
 const BENEFITS_TITLE = /^\W*(?:(?:your|the|summary|schedule|table|list|key|main|policy|plan|of|insurance)\s+)*(?:benefits?|cover(?:age)?)(?:\s+(?:at\s+a\s+glance|summary|schedule|table|details|provided|payable))?\W*$/i;
 /** A sentence of the paper ("We pay hospital charges in full.", "Fees and charges: see page 4") is no heading of a table of prices.
  * "Death benefit | S$1.50M" under it was shown as S$1.50 (Critic, PR 1616). */
-const IS_PROSE = (line: string) => !/\bM\s*(?:=|:|is|means)/.test(line) && (/[a-z)]\.\s*$/.test(line) || /\b(?:see|refer|we|our|there\s+is)\b/i.test(line));
-/** "S$1.50M", "S$2.00M": read as cents, these are a few dollars. */
-const FEW_DOLLARS_M = /((?:\$|RM|[A-Z]{3})\s?)\d\.\d0\s?M(?![A-Za-z])/g;
+/** "Our monthly premium rates" is a heading for all its "our"; "We waive your premium" and "See the table of rates" are not (Critic, PR 1629). */
+const OUR_PRICES = /^\W*our\s+(?:(?:current|new|standard|monthly|annual|yearly|quarterly|insurance)\s+){0,3}(?:premiums?|rates?|costs?|prices?|charges?|fees?)(?:\s+(?:rates?|table|per\s+month|each\s+month))?\s*:?\s*$/i;
+const IS_PROSE = (line: string) => !/\bM\s*(?:=|:|is|means)/.test(line) && !OUR_PRICES.test(line) && (/[a-z)]\.\s*$/.test(line) || /\b(?:see|refer|we|our|there\s+is)\b/i.test(line));
+/** "S$1.50M", "S$2.00M", "S$10.00M": read as cents, these are a few dollars. "S$12.50M" stays a price, whatever its label. */
+const FEW_DOLLARS_M = /((?:\$|RM|[A-Z]{3})\s?)(?:\d\.\d0|\d\d\.00)\s?M(?![A-Za-z])/g;
 const CENTS_M = /((?:\$|RM|[A-Z]{3})\s?(?:\d{1,3}\.\d0|\d{2,3}(?=\s)))\s?M(?![A-Za-z])/g;
 /** A quote whose "S$85M" stands under a heading of premiums, sexes or sizes, with the letter set aside: "Premium per month (M =
  * male)" over "35 | S$85M" (Test engineer, PR 1550). A heading prints no sum, and one that names a cover too settles nothing. */
@@ -2720,9 +2728,8 @@ function withoutLetters(pageText: string, found: Found): Found {
   // Only from the last title of benefits down, and never a sentence. A row of its own with a small fee ("Claim fee S$50.00") is no
   // price of this one; a small premium is.
   const from = (i: number) => { for (let k = i - 1; k >= 0; k--) if (BENEFITS_TITLE.test(printed[k]!)) return k; return 0; };
-  const about = (i: number) => [...printed.slice(from(i), i), ...printed.slice(i + 1, i + 9)].filter((l) => NOT_A_ROW(l) && !IS_PROSE(l));
-  const priced = (i: number) => [LETTER_MEANS_ELSE, SAYS_PRICE].some((why) => why.test(ends(i)) || about(i).some((l) => why.test(l) && (why === LETTER_MEANS_ELSE || !moneyFiguresIn(l).length || /^\s*(?:charges?|costs?|prices?|rates?)\b/i.test(l))))
-    || LETTER_MEANS_ELSE.test(printed.slice(Math.max(from(i), i - 8), i).filter((l) => !IS_PROSE(l)).join("\n"));
+  const about = (i: number) => [...printed.slice(from(i), i), ...printed.slice(i + 1, i + 9)].filter((l) => NOT_A_ROW(l) && !IS_PROSE(l) && !PARTICULAR.test(l) && !SEX_M.test(l) && !AS_BILLED.test(l));
+  const priced = (i: number) => [LETTER_MEANS_ELSE, SAYS_PRICE].some((why) => why.test(ends(i)) || about(i).some((l) => why.test(l) && (why === LETTER_MEANS_ELSE || !moneyFiguresIn(l).length || /^\s*(?:charges?|costs?|prices?|rates?)\b/i.test(l))));
   const read = lines.map((l, i) => (l !== quoted[i] || priced(first + i) ? l : l.replace(FEW_DOLLARS_M, "")));
   if (read.some((l, i) => l !== quoted[i])) return { ...found, excerpt: read.join("\n") };
   if (!LETTER.test(found.excerpt)) return found;
