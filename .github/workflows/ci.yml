@@ -748,6 +748,8 @@ jobs:
         run: npm run documents:worked-out-share-test
       - name: A benefit table printed in another market's currency is read in that currency
         run: npm run policies:more-currencies-test
+      - name: A benefit written in a sentence beside a table that was read is kept
+        run: npm run policies:beside-table-test
       - name: Whole pages are read for benefits and conditions
         run: npm run policies:catalog-whole-read-test
       - name: Coverage page notice for parts not in the summary (says what may be missing from answers and what to do, for one part and many)
