@@ -369,7 +369,9 @@ export function printedPersonCoverEnds(pages: { page: number; text: string }[], 
     const passed = maturityDayCame(printed.replace(/^([A-Za-z]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4})$/, "$2 $1 $3"), first ? today : today - 1);
     if (toThem && [...lines.join(" ").matchAll(TREATED_UNTIL)].some((m) => { const until = dayFrom(m[2].replace(/(\d)(?:st|nd|rd|th)\b/i, "$1")); return until == null || until - (/^before$/i.test(m[1]) ? 1 : 0) > day; })) continue;
     const text = lines.join(" "), within = CONVERT_WITHIN.exec(text) ?? OWN_PLAN_WITHIN.exec(text), by = CONVERT_BY.exec(text) ?? (toThem ? OFFER_BY.exec(text) : null) ?? THEIR_PLAN_BY.exec(text);
-    const last = within ? day + Number(within[1]) : by && !(monthFirst && EITHER_WAY(by[1])) ? dayFrom(by[1]) : null;
+    // "That date" is the last one printed before it: after "Mats turns 21 on 20 February 2027." it is not the day the cover ends.
+    const thatDay = within ? dayFrom(([...text.slice(0, within.index).matchAll(new RegExp(DATE, "g"))].at(-1)?.[0] ?? "").replace(/(\d)(?:st|nd|rd|th)\b/i, "$1")) : null;
+    const last = within ? (thatDay === day ? day + Number(within[1]) : null) : by && !(monthFirst && EITHER_WAY(by[1])) ? dayFrom(by[1]) : null;
     const end = { on: isoOf(day), passed, convertBy: last == null ? null : isoOf(last), sentence: hits[0].sentence, documentId: letter.documentId ?? "", ...(hits.every((h) => h.leftJob) ? { dayNotPrinted: true as const } : {}) };
     out.push({ memberId: person.id, ...end });
     // "Your cover and your family's cover ended on 31/08/2026.": everyone covered under this policy's number with them.
