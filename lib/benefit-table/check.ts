@@ -13,7 +13,7 @@ import { DOT_MARKET, SCALE_WORD, printedNumber as scaledFigure, scaleOf } from "
 import { categoryOfBenefit } from "@/lib/coverage/table-figures";
 import { amountRange } from "./amount-range";
 import { lineAmounts } from "@/lib/policies/line-person";
-import { ownWords } from "./own-words";
+import { carriesOn, ownWords } from "./own-words";
 import { figuresDifferByPlan, planCellRun } from "@/lib/insurance/scale-limit";
 import { planTypeOfPages, type PlanType } from "@/lib/coverage/plan-type";
 import { nameOnPage, otherLife } from "./lives";
@@ -2511,13 +2511,28 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
   const fromCoverLine = new WeakSet<object>();
   // A line that gives each person their own amount is a row for each (lib/policies/line-person lineAmounts).
   const everyone = [...out.namedPeople, ...(doc.people ?? []), ...out.covers.map((c) => c.person ?? "")], eachRow = new Set<string>(), lineLife = new WeakMap<object, string>();
-  const readRows = (Array.isArray(r.benefits) ? r.benefits : []).flatMap((b): ReadBenefit[] => {
-    const quote = str(b?.quote), value = num(b?.value);
+  const givenRows = Array.isArray(r.benefits) ? r.benefits : [];
+  const readRows = givenRows.flatMap((b): ReadBenefit[] => {
+    const quote = str(b?.quote), value = num(b?.value), page = int(b?.page) ?? -1;
     if (out.kind !== "personal_proof" || !quote || value == null || str(b.column) || b.cap != null) return [b];
-    const lines = [...new Set(pageText(int(b.page) ?? -1).split("\n").filter((l) => flatOne(l).includes(flatOne(quote))).map((l) => l.trim()))];
-    const each = lines.length === 1 ? lineAmounts(lines[0], str(b.benefit) ?? "", everyone) : null;
+    const all = pageText(page).split("\n"), lines = all.map((l, i) => ({ l: l.trim(), next: all[i + 1] })).filter((x) => flatOne(x.l).includes(flatOne(quote)));
+    // Words the line goes on with may be one person's or everyone's, and may be a limit: such a line is left as it was (Critic on people-line).
+    if (new Set(lines.map((x) => flatOne(x.l))).size !== 1 || lines.some((x) => carriesOn(x.next))) return [b];
+    const line = lines[0].l, each = lineAmounts(line, str(b.benefit) ?? "", everyone);
     if (!each?.some((e) => Math.abs(e.value - value) < 0.005)) return [b];
-    return each.flatMap((e) => { const key = `${int(b.page)} ${flatOne(lines[0])} ${e.name}`; if (eachRow.has(key)) return []; eachRow.add(key); const own: ReadBenefit = { ...b, value: e.value, quote: lines[0] }; lineLife.set(own, e.name); return [own]; });
+    return each.flatMap((e) => {
+      const key = `${page} ${flatOne(line)} ${e.name}`;
+      if (eachRow.has(key)) return [];
+      eachRow.add(key);
+      // Their own reading where there is one, and never what it says of another person on the line.
+      const others = each.filter((x) => x.name !== e.name).flatMap((x) => flatOne(x.name).split(" ")).filter((w) => w.length > 1 && !flatOne(e.name).split(" ").includes(w));
+      const ofOther = (c: string) => flatOne(c).split(/[^\p{L}]+/u).some((w) => others.includes(w));
+      const same = givenRows.filter((x) => int(x?.page) === page && str(x?.benefit) === str(b.benefit) && num(x?.value) === e.value && !str(x.column) && !!str(x.quote) && flatOne(line).includes(flatOne(str(x.quote)!)));
+      const from = same.find((x) => !(x.conditions ?? []).some((c) => ofOther(String(c)))) ?? same[0] ?? b;
+      const own: ReadBenefit = { ...from, value: e.value, quote: line, conditions: (from.conditions ?? []).filter((c) => !ofOther(String(c))) };
+      lineLife.set(own, e.name);
+      return [own];
+    });
   });
   const coverLineRows: ReadBenefit[] = readRows.length || !o.coverLineRows ? [] : out.covers.filter((c) => !c.source.excerpt.includes("\n") && (c.sumInsured != null || c.source.excerpt.includes(NOT_CHECKED_MARK)))
     .map((c) => {

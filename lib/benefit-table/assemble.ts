@@ -13,6 +13,7 @@
  *   amount the person holds or will be paid.
  * Rows from different documents are never added together; each row stands alone. A cover read from an illustration
  * (a quotation) is not proof that the person holds it. */
+import { carriesOn } from "./own-words";
 import { familyNameCandidates, findFamilyMatchWithKind } from "@/lib/policies/linking";
 import { nameKey } from "@/lib/policies/name-dismissals";
 import { printedDay, singaporeDay } from "./dates";
@@ -73,8 +74,7 @@ export type Figure =
    * confirmed it yet ("checking") or could not ("confirm"). */
   | { kind: "none"; why: string; share?: { percent: number; of: string; capWords: string | null; capPage: number | null; capMissing: boolean; held?: Held } };
 export type Held = { what: "sum_insured" | "cap"; status: "checking" | "confirm" };
-/** A line that goes on from the one above: it opens in lower case or a bracket, or with the words of a cap. */
-export const carriesOn = (line: string | undefined) => /^\s*(?:\p{Ll}|\(|(?:Up to|UP TO|Max|MAX|Subject to|SUBJECT TO|Capped|CAPPED|Limit|LIMIT|Not more|NOT MORE|Cap|CAP)\b|(?:Max|MAX)(?:imum|IMUM)\b|(?:Limit|LIMIT)(?:ed|ED)\b)/u.test(line ?? "");
+export { carriesOn } from "./own-words";
 export type TableRow = {
   /** Its own line gives the figure to each insured person (each-person-line.ts), or this one to this person by name (lineLife). */
   eachPerson?: true;
@@ -1651,6 +1651,8 @@ function plainHeads(r: CheckedReading, b: CheckedBenefit, householdNames: string
   };
   return r.tableHeads.every(plain) && (!(b.column ?? "").trim() || plain(b.column!));
 }
+/** When a child's cover ends, which says nothing of what a child is paid: "A child is covered until age 21." */
+const CHILD_UNTIL = /^(?:a|each|every|any)\s+(?:insured\s+)?child\s+is\s+(?:covered|insured)\s+(?:until|up\s+to)\s+(?:the\s+)?(?:age\s+(?:of\s+)?)?\d{1,2}(?:\s+years?(?:\s+old)?)?\.?$/i;
 function perPersonRows(readings: CheckedReading[], columnsOn: Map<string, Set<string>>, ownProof: (documentId: string, coverKey: string) => boolean, householdNames: string[] = []) {
   const figure = (x: CheckedBenefit) => `${x.pays}|${x.value}|${x.currency ?? ""}|${x.period ?? ""}`;
   const firstLine = (t: string) => norm(t.split("\n")[0]);
@@ -1689,7 +1691,7 @@ function perPersonRows(readings: CheckedReading[], columnsOn: Map<string, Set<st
     // same benefit printed again.
     if (marked && !(b.column ?? "").trim() && b.eachPersonOwnLine && (b.pays === "amount" || b.pays === "up_to" || b.pays === "per_day"))
       return ownProof(r.documentId, coverKey) && !(r.lifeNotes ?? []).length && !contrastsTiers(r.benefits)
-        && !KIND_OF_LIFE.test([b.benefit, b.section ?? "", b.rowText ?? b.source.excerpt, b.nextLine ?? "", ...b.conditions].join(" "))
+        && !KIND_OF_LIFE.test([b.benefit, b.section ?? "", b.rowText ?? b.source.excerpt, CHILD_UNTIL.test((b.nextLine ?? "").trim()) ? "" : b.nextLine ?? "", ...b.conditions].join(" "))
         && !r.benefits.some((x) => x !== b && (norm(x.benefit) === norm(b.benefit) || (x.value != null && figure(x) !== figure(b) && sameBenefitPerLife(x.benefit, b.benefit))))
         && perPersonColumnRow(r, b, "") ? "line" : false;
     // A column that says "per (insured) person", or a family schedule's one plain table (plainTable).
@@ -2461,7 +2463,8 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
           days: statusDays(singaporeDay(now), (named ? named.cover : c).documentPeriodFrom, (named ? named.cover : c).documentPeriodTo) } } : {}), percentOf: named ? "sum_insured" : b.pays === "percent" ? b.percentOf : null,
         base: named ? named.cover.sumInsured : b.pays !== "percent" ? null : b.percentOf === "sum_insured" ? c.sumInsured : b.percentOf === "fixed_amount" ? b.baseAmount : null,
         baseCorrected: named ? named.cover.confirmation?.status === "corrected" : b.pays === "percent" && b.percentOf === "sum_insured" && c.confirmation?.status === "corrected", capSource: b.capSource ?? null,
-        combinedLimit: (b.combinedLimit ?? false) || (!!b.limitsHeading && limitUnderHeading(figure, c)), ...(c.holding ? { holding: c.holding } : {}), coverEnded: c.ended ?? null, ...(c.notInForce || b.notInForce ? { notInForce: (c.notInForce || b.notInForce)! } : {}), ...(b.coverLine ? { coverLine: true } : {}), ...((everyNamed && b.eachPersonOwnLine) || (b.lineLife && r.documentId === c.source.documentId) ? { eachPerson: true as const } : {}) });
+        combinedLimit: (b.combinedLimit ?? false) || (!!b.limitsHeading && limitUnderHeading(figure, c)), ...(c.holding ? { holding: c.holding } : {}), coverEnded: c.ended ?? null, ...(c.notInForce || b.notInForce ? { notInForce: (c.notInForce || b.notInForce)! } : {}), ...(b.coverLine ? { coverLine: true } : {}), // A row that is its covers' own line (l.line) is theirs already; whether its amount is each person's is asked the same way (TE2 round 203).
+        ...((b.eachPersonOwnLine && r.documentId === c.source.documentId && (everyNamed || (l.line && !!perPersonRow(r, b, l.cover)))) || (b.lineLife && r.documentId === c.source.documentId) ? { eachPerson: true as const } : {}) });
     }
   }
   // A cover's own schedule line is its row only while nothing else says what that very cover pays for the person: a wording

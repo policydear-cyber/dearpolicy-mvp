@@ -23,3 +23,5 @@ export function ownWords(page: string, quote: string, benefit: string): { ownWor
   if (new Set(held.map((l) => l.words)).size === 1) return others || next == null ? { ownWords: { line: own[0].line, next } } : {};
   return { ownWords: { line: exact.length ? exact[0].line : null, next: exact.length ? next : null } };
 }
+/** A line that goes on from the one above: it opens in lower case or a bracket, or with the words of a cap. */
+export const carriesOn = (line: string | undefined) => /^\s*(?:\p{Ll}|\(|(?:Up to|UP TO|Max|MAX|Subject to|SUBJECT TO|Capped|CAPPED|Limit|LIMIT|Not more|NOT MORE|Cap|CAP)\b|(?:Max|MAX)(?:imum|IMUM)\b|(?:Limit|LIMIT)(?:ed|ED)\b)/u.test(line ?? "");

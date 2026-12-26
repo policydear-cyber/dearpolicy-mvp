@@ -26,7 +26,8 @@ export function lineNames(line: string | null | undefined, names: readonly strin
 const EACH = /^(.+?)\s*[:\u2013\u2014-]?\s*((?:[A-Z]{1,3})?\p{Sc}|[A-Z]{3})\s?(\d{1,3}(?:,\d{3})+|\d+)(\.\d{1,2})?(?:\s+((?:a|per|each|every)\s+(?:day|night|week|month|year|visit)|daily|weekly|monthly))?$/u;
 export function lineAmounts(line: string | null | undefined, benefit: string, names: readonly string[]): { name: string; value: number; words: string }[] | null {
   const close = (t: string) => t.normalize("NFKC").replace(/\s+/g, " ").trim(), text = close(line ?? "").replace(/[.;]$/, ""), head = close(benefit);
-  if ((line ?? "").trim().includes("\n") || !head || text.slice(0, head.length).toLowerCase() !== head.toLowerCase()) return null;
+  // A premium or an excess is what each of them pays, not a benefit.
+  if ((line ?? "").trim().includes("\n") || !head || /\b(?:premiums?|excess|deductibles?|co-?\s?pay\w*|fees?|loans?)\b/iu.test(head) || text.slice(0, head.length).toLowerCase() !== head.toLowerCase()) return null;
   const rest = /^\s*[:\u2013\u2014-]\s+(.+)$/u.exec(text.slice(head.length))?.[1];
   const parts = rest?.split(/\s*(?:[,;]\s+(?:and\s+)?|\s+and\s+)/iu) ?? [];
   if (parts.length < 2) return null;
