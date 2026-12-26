@@ -1,5 +1,5 @@
 "use client";
-import { FormEvent, Fragment, useEffect, useState } from "react";
+import { FormEvent, Fragment, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { customerMessage } from "@/components/customer-text";
 import { sgDate } from "@/components/format-date";
@@ -16,6 +16,9 @@ type Invitation = { id: string; householdId: string; email: string; role: "owner
 function breakableEmail(email: string) {
   return email.split(/(?=@)|(?<=\.)/).map((part, index) => <Fragment key={index}>{index > 0 && <wbr />}{part}</Fragment>);
 }
+
+/** Read once by the Family page, to say it after the page has been loaded afresh. */
+export const LEFT_HOUSEHOLD = "dearpolicy.leftHousehold";
 
 export function HouseholdAccess() {
   const [callerUserId, setCallerUserId] = useState<string | null>(null);
@@ -41,11 +44,18 @@ export function HouseholdAccess() {
   // vanish with it when the read after "Create invitation link" failed (Test engineer, PR 1512).
   const [readFailed, setReadFailed] = useState(false);
 
+  // The household this page shows: sent with every change, so none is made to another one opened since.
+  const shown = useRef<string | null>(null);
+  const forShown = (path: string) => shown.current ? `${path}?household=${shown.current}` : path;
+
   async function refresh() {
     const read = async (path: string) => { const r = await send(path); return r.ok ? r.json() : null; };
     const householdRes = await read("/api/household");
     if (!householdRes) return setReadFailed(true);
     const activeId: string | null = householdRes.activeHouseholdId ?? null;
+    // Another household has been opened since: its people are not mixed into this page.
+    if (shown.current && activeId && activeId !== shown.current) return setReadFailed(true);
+    shown.current ??= activeId;
     // Every entry in `memberships` belongs to the caller, so the entry for the active household names the
     // caller's own user id -- no separate "who am I" endpoint needed just to know which member row is "you".
     const mine = (householdRes.memberships ?? []).find((m: Member) => m.householdId === activeId);
@@ -56,6 +66,9 @@ export function HouseholdAccess() {
       if (invitationsRes) setInvitations(invitationsRes.invitations ?? []);
       // Only the owner is shown invitations, so only the owner is told theirs could not be read.
       setReadFailed(!invitationsRes && mine?.role === "owner");
+    } else if (loaded && (householdRes.memberships ?? []).length) {
+      // Still in a household, and the server couldn't say which one just now (it answers 200 with none): not "nobody" (Critic).
+      return setReadFailed(true);
     } else {
       setMembers([]);
       setInvitations([]);
@@ -73,16 +86,21 @@ export function HouseholdAccess() {
     if (confirmMemberId !== member.userId) { setConfirmMemberId(member.userId); return; }
     setConfirmMemberId(null);
     setStatus("");
-    const response = await send(`/api/household/members/${member.userId}`, { method: "DELETE" });
+    const response = await send(forShown(`/api/household/members/${member.userId}`), { method: "DELETE" });
     const payload = await response.json().catch(() => ({}));
-    const isSelf = member.userId === callerUserId;
+    // Everything on screen is the household just left, its family included, so the page is loaded afresh and says so.
+    if (response.ok && member.userId === callerUserId) {
+      try { window.sessionStorage.setItem(LEFT_HOUSEHOLD, "1"); } catch { /* no message */ }
+      window.location.reload();
+      return;
+    }
     setStatusBad(!response.ok);
     setStatus(response.ok
-      ? (isSelf ? "You left the household." : "Member removed.")
+      ? "Member removed."
       : (customerMessage(payload.error, "Could not complete this action. Please try again in a moment.")));
     if (response.ok) {
       // Taken off the list here too, so they are gone even if the list can't be read again just now.
-      if (!isSelf) setMembers((list) => list.filter((m) => m.userId !== member.userId));
+      setMembers((list) => list.filter((m) => m.userId !== member.userId));
       await refresh();
     }
   }
@@ -94,7 +112,7 @@ export function HouseholdAccess() {
     setConfirmTransferId(null);
     setStatus("");
     setTransferError(null);
-    const response = await send(`/api/household/members/${member.userId}`, {
+    const response = await send(forShown(`/api/household/members/${member.userId}`), {
       method: "PATCH",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ role: "owner" }),
@@ -118,7 +136,7 @@ export function HouseholdAccess() {
   async function createInvitationOnce() {
     setInviteError("");
     setInviteLink(null); setInviteFor(null); setCopied("");
-    const response = await send("/api/household/invitations", {
+    const response = await send(forShown("/api/household/invitations"), {
       method: "POST",
       headers: { "content-type": "application/json" },
       // A household has one owner: an invitation always adds a member. Ownership moves with "Make owner".
