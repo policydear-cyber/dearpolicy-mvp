@@ -31,9 +31,9 @@ const DEATH_SUM = [
 ].map((s) => new RegExp(s, "gi"));
 /** A line that stands apart from the one under it: it ends in a stop, prints "Label: value", or is a heading of two or more
  * capitalised words. Any other line ("Accidental", "The following", "For your spouse the") may run on into the next. */
-const STANDS_APART = (line: string) => !line || /[.;:!?]$/.test(line) || /^[^:\t]{2,60}[:\t]\s*\S/.test(line) || (/^\p{Lu}[\p{L}\d'&.-]*(?:\s+(?:\p{Lu}[\p{L}\d'&.-]*|\d+|of|and|the|&))+$/u.test(line) && !/\b(?:accident\w*|spouse\S*|wife\S*|husband\S*|child\S*|children\S*|partner\S*|dependants?\S*|your|the|of|for)$/i.test(line));
+const STANDS_APART = (line: string) => !line || /^(?:change|alteration|amendment|increase)s?\s+(?:of|to|in)\s+(?:your\s+)?(?:policy\s+)?(?:benefits?|cover(?:age)?|sum\s+(?:insured|assured)|policy)$/i.test(line) || /[.;:!?]$/.test(line) || /^[^:\t]{2,60}[:\t]\s*\S/.test(line) || (/^\p{Lu}[\p{L}\d'&.-]*(?:\s+(?:\p{Lu}[\p{L}\d'&.-]*|\d+|of|and|the|&))+$/u.test(line) && !/\b(?:accident\w*|spouse\S*|wife\S*|husband\S*|child\S*|children\S*|partner\S*|dependants?\S*|your|the|of|for)$/i.test(line));
 /** Words that go on from a sentence: a condition, another person or a time, on the same line or the next. */
-const GOES_ON = /^\s*(?:\p{Ll}|\(|(?:This|These|It|If|For|Until|Only|Provided|Subject|But|Except|Where|When|Unless|The\s+(?:increase|change|new))\b)/u;
+const GOES_ON = /^\s*(?:\p{Ll}|\(|(?:This|These|It|If|For|Until|Only|Provided|Subject|But|Except|Where|When|Unless|The\s+(?:increase|change|new(?!\s+(?:(?:annual|yearly|monthly|total)\s+)?premium\s+(?:is|will\s+be)\s+(?:[A-Z]{0,3}\p{Sc}|[A-Z]{2,3}\s?)\s?\d[\d,.]*(?:\s+(?:a|per)\s+(?:year|month))?\.?\s*$)))\b)/u;
 export type NewSum = { to: number; from: number | null; on: string | null };
 const figure = (n: string | undefined) => (n == null ? null : Number(n.replace(/,/g, "")));
 const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];

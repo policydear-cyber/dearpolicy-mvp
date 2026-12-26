@@ -89,6 +89,11 @@ async function main() {
     const h = await household(ids[4], [[P, N + "B", base, -900, 2000], [P, N + "B", raised("Death benefit is increased from S$100,000 to S$150,000 with effect from January 15, 2099"), -50, 2000]]);
     assert.ok(h.rows.some((r) => r[0] === "Death benefit" && r[1] === 100000)); assert.notEqual(h.tile("Death").amount, 150000);
   });
+  await test("a new premium after the sentence, or a plain title above it, leaves the raise; a condition still does not", () => {
+    const of = (body: string) => setsDeathBenefit([{ text: `Policy Endorsement\n${body}` }])?.to ?? null, raise = "Death benefit is increased from S$100,000 to S$150,000.";
+    for (const body of [`${raise}\nThe new annual premium is S$900.`, `${raise} The new premium will be S$75.00 per month.`, `Change of benefit\n${raise}`]) assert.equal(of(body), 150000, body);
+    for (const body of [`${raise}\nThe new annual premium is S$900 and must be paid before the increase starts.`, `${raise}\nThe new sum applies only to accidents.`, `${raise}\nThe new premium is payable first.`, `Change of accidental benefit\n${raise}`]) assert.equal(of(body), null, body);
+  });
   console.log(`raised death: ${passed} passed, ${failures.length} failed`);
   for (const f of failures) console.error(" - " + f);
   process.exit(failures.length ? 1 : 0);
