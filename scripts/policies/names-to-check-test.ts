@@ -34,6 +34,8 @@ async function main() {
   await test("Home says it under the cards, and Documents takes a yes", () => {
     const home = readFileSync("components/home-attention.tsx", "utf8"), page = readFileSync("app/policies/page.tsx", "utf8");
     assert.match(home, /filter\(\(u\) => here \|\| u\.memberId === memberId\)/); assert.match(home, /Nobody in your family has that name\. "\}It counts as \$\{u\.kept\}’s because it was uploaded for \$\{u\.kept\}\./);
+    // An everyday bill has no benefits to read (TE2 on #1558).
+    assert.match(page, /return !p\.not_insurance && documentReadLabel\(p\)/); assert.match(page, /if \(policy\.not_insurance\) return null;\s*const state = benefitReading\[policy\.id\];/);
     assert.match(page, /note\.key === "uploaded-for" && canManage && stillUnsure\(policy, family\)/); assert.match(page, /`Yes, \$\{u\.name\} is \$\{u\.kept\}`/);
   });
 
@@ -63,7 +65,7 @@ async function main() {
       });
       await test("an electricity bill is said not to look like insurance; a paper with any word of it is not", async () => {
         const bill = "Brightwater Energy\nElectricity bill\nAccount number: 55120\nAmount due: S$84.20\nPlease pay by 12/01/2027";
-        const plain = await doc({ text: bill }), silent = [await doc({ text: `${bill}\nYour home insurance add-on: S$3.00` }), await doc({ text: "Dear customer,\nThank you for your payment." }), await doc({ text: bill, insurer: "Tern General" }), await doc({ text: bill, number: "TG-22" }), await doc({ text: "Seguro de vida\nCapital asegurado: 50.000 €" })];
+        const plain = await doc({ text: bill }), silent = [await doc({ text: `${bill}\nYour home insurance add-on: S$3.00` }), await doc({ text: "Dear customer,\nThank you for your payment." }), await doc({ text: bill, insurer: "Tern General" }), await doc({ text: bill, number: "TG-22" }), await doc({ text: "Mobile phone protection\nMobile account 9123\nScreen repair: S$200 each year" }), await doc({ text: "Your water supply was cut after the burst pipe. We will pay S$500." }), await doc({ text: "Seguro de vida\nCapital asegurado: 50.000 €" })];
         const onDocuments = (await (await list(new NextRequest("http://localhost/api/policies"))).json() as { policies: { id: string; not_insurance: boolean }[] }).policies.filter((p) => p.not_insurance).map((p) => p.id);
         const onHome = (await (await dashboard(new NextRequest(`http://localhost/api/dashboard?familyMemberId=${ivo}`))).json() as { unclaimed: { id: string; notInsurance?: boolean; not_insurance?: boolean }[] }).unclaimed;
         assert.deepEqual(onDocuments, [plain]); assert.deepEqual(onHome.filter((d) => d.notInsurance).map((d) => d.id), [plain]); assert.ok(silent.every((s) => onHome.some((d) => d.id === s))); assert.ok(onHome.every((d) => !("not_insurance" in d)));

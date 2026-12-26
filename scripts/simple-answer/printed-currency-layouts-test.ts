@@ -82,10 +82,10 @@ table("a \"$\" column on a page in ringgit", ["All amounts are in RM.", "Benefit
 for (const h of ["Days ($)", "Limit ($'000)", "Units ($)", "Limit (NZ$)", "Limit C$"]) table(`under "${h}"`, [`Benefit\t${h}`, "Hospital cash\t90"], [], "$90");
 
 // A currency's code inside a word is no currency: "fraudulent" and "audit" hold "AUD", "Europe" and "neurology" hold "EUR".
-for (const words of ["A fraudulent claim ends this policy.", "We may audit any claim.", "Audiology is covered.", "Travel in Europe is covered.", "Neurology clinics", "Amateur sports are covered."]) {
+for (const words of ["A fraudulent claim ends this policy.", "We may audit any claim.", "Audiology is covered.", "Travel in Europe is covered.", "Neurology clinics", "Amateur sports are covered.", "TRAVEL IN EUROPE", "INSURED: AUDREY TAN", "ANNUAL AUDITS", "MYRTLE COURT"]) {
   expect(`beside "${words}"`, ["Currency: SGD", "Benefit\tLimit", "Funeral\t5,000", words], "Funeral\t5,000", "S$5,000", ["S$5,000"]);
 }
-for (const words of ["Overseas limits are in AUD.", "Premiums are paid in EUR", "The rider pays in euros.", "Rider sum insured EUR500", "5,000 ringgits", "Limits in USDs", "Figures in EURm", "TEUR 5", "Rate USDSGD", "LimitUSD", "USDollars", "The eurozone"]) {
+for (const words of ["Overseas limits are in AUD.", "Premiums are paid in EUR", "The rider pays in euros.", "Rider sum insured EUR500", "5,000 ringgits", "Limits in USDs", "Figures in EURm", "TEUR 5", "Rate USDSGD", "EURSGD", "EUROPE LIMITS IN EUR", "EUROPE: AUDUSD", "LimitUSD", "USDollars", "The eurozone"]) {
   expect(`never beside "${words}"`, ["Currency: SGD", "Benefit\tLimit", "Funeral\t5,000", words], "Funeral\t5,000", "S$5,000", []);
 }
 
