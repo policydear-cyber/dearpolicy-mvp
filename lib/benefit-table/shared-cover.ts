@@ -7,6 +7,7 @@
  * come from the household's own table. Pure: safe for client components.
  */
 import { money, shortFigure, type SummaryRow } from "@/lib/benefit-table/headline";
+import { lineNames } from "@/lib/policies/line-person";
 import { namesList, sameName, sharedPolicyNote, sharedPolicyText } from "@/lib/policies/shared-policy";
 
 /** A name as a run of plain words, for "names this person" checks: case, punctuation and spacing aside. */
@@ -24,7 +25,7 @@ type PersonLike = { id: string; name: string; covers: CoverLike[] };
  * the spouse's under different names (Critic L2, TE #354). An own sum with no currency on its page is said as the
  * table says it, never with a bare "$" (Critic R374 L1). A namesake is named as another household member, so the
  * sentence never seems to name the person themself. */
-export function sharedCoverText(people: PersonLike[], person: { id: string; name: string }, cover: CoverLike, rows: SummaryRow[]): string | null {
+export function sharedCoverText(people: PersonLike[], person: { id: string; name: string }, cover: CoverLike, rows: (SummaryRow & { source?: { excerpt?: string | null } | null })[]): string | null {
   if (!rows.length) return null;
   const others = people.filter((p) => p.id !== person.id && p.covers.some((c) => c.source.documentId === cover.source.documentId))
     .map((p) => sameName(p.name, person.name) ? `another household member named ${p.name}` : p.name);
@@ -42,7 +43,7 @@ export function sharedCoverText(people: PersonLike[], person: { id: string; name
   // sentence: a figure printed for someone else under this card is the case it exists for (Critic #955 MED 1).
   const own = nameKey(person.name), otherNames = people.filter((p) => p.id !== person.id).map((p) => nameKey(p.name)).filter(Boolean);
   // A row whose own line gives its figure to each insured person is this person's too (TE2 on #1481).
-  const ownRow = (r: SummaryRow) => { if (r.eachPerson) return true; const q = ` ${nameKey(`${r.benefit} ${r.qualifier ?? ""}`)} `; return !!own && q.includes(` ${own} `) && !otherNames.some((n) => n !== own && q.includes(` ${n} `)); };
+  const ownRow = (r: (typeof rows)[number]) => { if (r.eachPerson || (lineNames(r.source?.excerpt, people.map((p) => p.name)) === person.name.normalize("NFKC").trim() && !people.some((p) => p.id !== person.id && sameName(p.name, person.name)))) return true; const q = ` ${nameKey(`${r.benefit} ${r.qualifier ?? ""}`)} `; return !!own && q.includes(` ${own} `) && !otherNames.some((n) => n !== own && q.includes(` ${n} `)); };
   // A row that shows only "See the page" (no amount, no share, no "As charged" or "Not covered" verdict) cannot be read
   // as someone else's figure, so it does not decide (TE2 round 38 #5: a family plan's "Annual premium for all insured
   // persons, no figure printed" kept the doubt beside a limit printed "for Wei Lim"). An "As charged" or "Not covered" row

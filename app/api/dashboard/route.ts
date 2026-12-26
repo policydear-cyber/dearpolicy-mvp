@@ -49,6 +49,7 @@ import { ONLY_SQL, coveredOnlyNotes, type OnlyDocument } from "@/lib/coverage/co
 import { DATING_ROLES as WAIT_ROLES, WAIT_SQL, waitsOnTile, newPolicyWaitNote, type WaitDocument } from "@/lib/coverage/new-policy-wait";
 import { GAP_SENTENCE_SQL, GAP_SPLIT_SQL, REINSTATED_SQL, gapTileNote, gapDocumentsFor, waitTileNote, type GapDocument } from "@/lib/coverage/reinstatement-gap";
 import { DEATH_BENEFIT_SQL, FIRST_DEATH_SQL, OTHER_BENEFIT_SQL, SECOND_DEATH_SQL, SENTENCE_SPLIT_SQL, firstDeathDocuments, jointTileNote, type JointDocument } from "@/lib/coverage/joint-cover";
+import { COVER_START_SQL } from "@/lib/coverage/cover-starts-later";
 import { PERIOD_ROLES, datedStarts, namesWithStarts, partsWithStarts, noteTileDocument, notStartedCategories, resetTileDocuments, tileDocuments, type StartDocument } from "@/lib/coverage/not-started";
 import { endedCategories, endedTrips, namesInForce, partsWithEnds, travelPaper, withoutEnded, type EndedTrip } from "@/lib/coverage/trip-ended";
 import { singaporeDay } from "@/lib/benefit-table/dates";
@@ -337,10 +338,11 @@ async function dashboard(request:NextRequest){
       CASE WHEN p.effective_date>current_date-1 AND (p.document_role IS NULL OR p.document_role=ANY($10::text[]))
         THEN (SELECT string_agg(w.text,E'\n' ORDER BY w.page_number) FROM policy_pages w WHERE w.policy_id=p.id AND w.account_id=p.account_id) END period_text,
       CASE WHEN p.document_role=ANY($8::text[]) THEN (SELECT string_agg(w.text,E'\n' ORDER BY w.page_number) FROM policy_pages w WHERE w.policy_id=p.id AND w.account_id=p.account_id AND w.text ~* $11) END only_text,
+      CASE WHEN p.document_role=ANY($8::text[]) THEN (SELECT string_agg(w.text,E'\n' ORDER BY w.page_number) FROM policy_pages w WHERE w.policy_id=p.id AND w.account_id=p.account_id AND w.text ~* $12) END start_text,
       EXISTS(SELECT 1 FROM policy_pages pp, regexp_split_to_table(pp.text,$7) l(s) WHERE pp.policy_id=p.id AND pp.account_id=p.account_id AND l.s ~* $3 AND l.s ~* $5 AND l.s !~* $6)
         AND NOT EXISTS(SELECT 1 FROM policy_pages pp WHERE pp.policy_id=p.id AND pp.account_id=p.account_id AND pp.text ~* $4) joint_first_death,
       (SELECT count(*) FROM (SELECT pm.family_member_id m FROM policy_members pm WHERE pm.policy_id=p.id AND pm.account_id=p.account_id UNION SELECT p.family_member_id) x WHERE x.m IS NOT NULL) people
-    FROM policies p WHERE p.account_id=$1 AND p.id=ANY($2::uuid[]) AND ${activePredicate("p")}`,[accountId,tileDocIds,FIRST_DEATH_SQL,SECOND_DEATH_SQL,DEATH_BENEFIT_SQL,OTHER_BENEFIT_SQL,SENTENCE_SPLIT_SQL,WAIT_ROLES,WAIT_SQL,PERIOD_ROLES,ONLY_SQL]):{rows:[] as (StartDocument&JointDocument&WaitDocument&OnlyDocument&{policy_type:string|null;product_name:string|null;insurer:string|null;renewal_or_expiry_date:string|null})[]};
+    FROM policies p WHERE p.account_id=$1 AND p.id=ANY($2::uuid[]) AND ${activePredicate("p")}`,[accountId,tileDocIds,FIRST_DEATH_SQL,SECOND_DEATH_SQL,DEATH_BENEFIT_SQL,OTHER_BENEFIT_SQL,SENTENCE_SPLIT_SQL,WAIT_ROLES,WAIT_SQL,PERIOD_ROLES,ONLY_SQL,COVER_START_SQL]):{rows:[] as (StartDocument&JointDocument&WaitDocument&OnlyDocument&{policy_type:string|null;product_name:string|null;insurer:string|null;renewal_or_expiry_date:string|null})[]};
   // Kinds found only as a benefit of a car, travel or home policy (lib/coverage/part-of-plan.ts, TE2 round 176 #4).
   const partOf=partOfPlans(tileDocs,new Map(startRows.rows.map(r=>[r.id,r.policy_type])));
   const jointDocs=firstDeathDocuments(startRows.rows);
@@ -350,8 +352,9 @@ async function dashboard(request:NextRequest){
   const siblingRows=numberKeys.length?await query<StartDocument&GapDocument>(`SELECT p.id::text,p.document_role,p.effective_date::text,p.policy_number,
       CASE WHEN coalesce(p.document_role,'') NOT IN ('policy_wording','product_summary','benefit_guide','brochure','policy_illustration','claim_form') AND EXISTS(SELECT 1 FROM policy_pages q WHERE q.policy_id=p.id AND q.account_id=p.account_id AND q.text ~* $3)
         THEN (SELECT array_agg(l.s) FROM policy_pages pp, regexp_split_to_table(pp.text,$5) l(s) WHERE pp.policy_id=p.id AND pp.account_id=p.account_id AND l.s ~* $4) END gap_sentences,
-      ARRAY(SELECT pm.family_member_id::text FROM policy_members pm WHERE pm.policy_id=p.id AND pm.account_id=p.account_id AND pm.source<>'scheme_reference_match' UNION SELECT p.family_member_id::text WHERE p.family_member_id IS NOT NULL) linked
-    FROM policies p WHERE p.account_id=$1 AND ${activePredicate("p")} AND regexp_replace(lower(coalesce(p.policy_number,'')),'[^a-z0-9]','','g')=ANY($2::text[])`,[accountId,numberKeys,REINSTATED_SQL,GAP_SENTENCE_SQL,GAP_SPLIT_SQL]):{rows:[] as (StartDocument&GapDocument)[]};
+      ARRAY(SELECT pm.family_member_id::text FROM policy_members pm WHERE pm.policy_id=p.id AND pm.account_id=p.account_id AND pm.source<>'scheme_reference_match' UNION SELECT p.family_member_id::text WHERE p.family_member_id IS NOT NULL) linked,
+      CASE WHEN p.document_role=ANY($6::text[]) THEN (SELECT string_agg(w.text,E'\n' ORDER BY w.page_number) FROM policy_pages w WHERE w.policy_id=p.id AND w.account_id=p.account_id AND w.text ~* $7) END start_text
+    FROM policies p WHERE p.account_id=$1 AND ${activePredicate("p")} AND regexp_replace(lower(coalesce(p.policy_number,'')),'[^a-z0-9]','','g')=ANY($2::text[])`,[accountId,numberKeys,REINSTATED_SQL,GAP_SENTENCE_SQL,GAP_SPLIT_SQL,WAIT_ROLES,COVER_START_SQL]):{rows:[] as (StartDocument&GapDocument)[]};
   const tileNumbers=(category:string)=>[...(tileDocs.docs.get(category)??[])].map(id=>startRows.rows.find(r=>r.id===id)?.policy_number??null);
   const gapNameOf=(category:string)=>(key:string)=>{const ids=[...(tileDocs.docs.get(category)??[])].filter(id=>(startRows.rows.find(r=>r.id===id)?.policy_number??"").toLowerCase().replace(/[^a-z0-9]/g,"")===key);const names=[...new Set(ids.map(id=>docNames.get(id)?.product?.trim()).filter((n):n is string=>!!n))];return names.length===1?names[0]:null;};
   const starts=datedStarts(startRows.rows,siblingRows.rows,today);
