@@ -92,6 +92,8 @@ export type PolicyDate = {
   personEnd?: import("@/lib/policies/person-end-words").PersonEnd;
   /** Its own paper prints that cover stops with the job: that sentence, as printed (ends-with-job.ts, TE2 round 172 #3). */
   endsWithJob?: string;
+  /** Home and Life stages only (own-days.ts, TE2 round 199): a child's birthday its paper names, already past; and its printed last day to change the plan. */
+  pastBirthday?: import("@/lib/policies/person-end-words").PastBirthday; changeBy?: string;
   /** Days from today to endsOn (negative once it has passed). */
   daysLeft: number | null;
   startedOn: string | null;

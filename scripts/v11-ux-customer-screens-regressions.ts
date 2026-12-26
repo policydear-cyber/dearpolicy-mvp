@@ -342,6 +342,7 @@ test("sign-in: form values read at submit, button disabled only while busy, one 
 
 test("customerMessage: the server's signed-out answer is said in plain words, and nothing else is caught by it", async () => {
   const { SIGNED_OUT_MESSAGE, isSignedOutAnswer } = await import("../components/customer-text");
+  for (const raw of ["No household", "No household."]) assert.equal(customerMessage(raw, "fallback"), "You\u2019re not in this household now. Refresh the page to go on.");
   assert.equal(SIGNED_OUT_MESSAGE, "You\u2019ve been signed out. Sign in again to carry on.");
   for (const raw of ["Not authenticated", "Not authenticated.", " not authenticated "]) {
     assert.equal(customerMessage(raw, "fallback"), SIGNED_OUT_MESSAGE);
@@ -666,7 +667,7 @@ test("Documents: a slogan or sentence stored as the insurer is never shown as th
   assert.ok(!/matters most/.test(documentName({ ...base, insurer: "Protecting what matters most to you!" })), "a slogan never names the document");
   assert.match(documentName({ ...base, insurer: "Singlife" }), /^Singlife /);
   const page = read("app/policies/page.tsx");
-  assert.match(page, /\[shownInsurer\(policy\.insurer\) \?\? "Insurer not known yet",/);
+  assert.match(page, /\[shownInsurer\(policy\.insurer\) \?\? \(policy\.document_role === "medical_bill" \? null : "Insurer not known yet"\),/);
   assert.match(page, /\(shownInsurer\(policy\.insurer\) \?\? documentName\(policy\)\)/);
   assert.match(page, /showValue\(shownInsurer\(d\.insurer\)\)/);
   assert.match(page, /cardKindLabel\(policy\.application_paper \? "Application" : readAsPolicyDocument\(policy\) \? "Policy document" : roleLabel\(policy\.document_role\), authorityLabel\(policy, !canManage\)\)[^\n]*\.filter\(Boolean\)\.join\(" · "\)/, "a card never says 'Policy wording · General wording'");

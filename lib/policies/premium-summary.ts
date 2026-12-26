@@ -21,6 +21,7 @@ import { OF_SEP, PAGE_END, PAGE_WORD } from "@/lib/documents/page-of";
 import { missingPageParts, partialCopy, partialCopyParts, premiumOnMissingPage } from "@/lib/policies/premium-page-missing";
 import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
+import { oneTrip } from "@/lib/coverage/trip-ended";
 import { SHORT_TERM_DAYS, samePolicyNumber, type PersonCover } from "@/lib/benefit-table/assemble";
 import { isRiderOwnPremium, sameRiderName } from "@/lib/policies/rider-premium";
 import { printedDay, singaporeDay } from "@/lib/benefit-table/dates";
@@ -260,6 +261,12 @@ export function isUnclearFrequency(row: Pick<PremiumRecordRow, "frequency">) {
  * to six (a helper's policy for 26 months, home fire cover for 5 years): that figure is most often paid once for the whole
  * period, and counting it every year overstated the total. A longer term (a 25-year life policy) stays yearly, as before. */
 const OVER_A_YEAR_DAYS = 400, SIX_YEARS_DAYS = 6 * 366;
+/** No frequency is printed because there is nothing to repeat: one trip's cover ("Premium paid: S$46.00" on a 12-day trip). The
+ * page asked for a renewal notice that will never exist (TE2 round 200 #1). */
+function isTripPremium(row: Pick<PremiumRecordRow, "frequency" | "product_name" | "period_start" | "period_end" | "document_start" | "document_end">): boolean {
+  const [start, end] = coverPeriod(row);
+  return !row.frequency?.trim() && oneTrip(row.product_name, printedDay(start), printedDay(end));
+}
 export function isShortPeriodPremium(row: Pick<PremiumRecordRow, "frequency" | "period_start" | "period_end" | "document_start" | "document_end">) {
   if (isOneOffPremium(row) || isUnclearFrequency(row) || RECURRING.test(row.frequency ?? "")) return false;
   const [start, end] = coverPeriod(row);
@@ -350,7 +357,7 @@ export function summariseRecords(rows: PremiumRecordRow[]): PremiumItem[] {
     const perYear = paymentsPerYear(row.frequency) ?? 1;
     const annual = split.total * perYear;
     return { ...row, amount, currency: normalizeCurrencyCode(row.currency, "SGD"), currencyStated: !!statedCurrencyCode(row.currency), shared: row.family_member_id == null, cash: split.cash, medisave: split.medisave, total: split.total,
-      oneOff: isOneOffPremium(row), shortPeriod: isShortPeriodPremium(row), unclearFrequency: isUnclearFrequency(row), annual, monthly: annual / 12, cashAnnual: split.cash == null ? null : split.cash * perYear, medisaveAnnual: split.medisave == null ? null : split.medisave * perYear };
+      oneOff: isOneOffPremium(row) || isTripPremium(row), shortPeriod: isShortPeriodPremium(row) && !isTripPremium(row), unclearFrequency: isUnclearFrequency(row), annual, monthly: annual / 12, cashAnnual: split.cash == null ? null : split.cash * perYear, medisaveAnnual: split.medisave == null ? null : split.medisave * perYear };
   });
 }
 /** The parts of a benefit-table cover its printed premium needs (lib/benefit-table/check.ts). */
@@ -702,6 +709,15 @@ export function tablePremiumItems(covers: TablePremiumCover[], records: RecordKe
     // No frequency printed at all, with the currency known: "does not say how often". A frequency that is printed and
     // counted, with no currency: "does not say in what currency". Anything else (a printed frequency that names no
     // period, or both missing) keeps the wider wording.
+    // One trip's premium is paid once: listed with its dates, never in a total (TE2 round 200 #1).
+    const [from, to] = c.startDate && c.endDate ? [c.startDate, c.endDate] : [c.documentPeriodFrom, c.documentPeriodTo], tripFrom = printedDay(from ?? null), tripTo = printedDay(to ?? null);
+    if (currency && !c.premiumFrequency?.trim() && c.documentKind === "personal_proof" && !doc?.lapsedOrEnded && !doc?.paidUp && c.firstYearPremium == null && oneTrip(c.product, tripFrom, tripTo)) {
+      found.push({ cover: c, name, item: { id: "table:" + documentId + ":" + productKey(c.product), policy_id: documentId, family_member_id: member.id, insurer: doc?.insurer ?? null, product_name: c.product,
+        policy_number: c.policyNumber ?? null, frequency: null, payment_date: null, period_start: isoOfDay(tripFrom!), period_end: isoOfDay(tripTo!), created_at: "", notes: null,
+        amount: c.premium, currency, currencyStated: true, shared: false, cash: null, medisave: null, total: c.premium, annual: c.premium, monthly: c.premium / 12, cashAnnual: null, medisaveAnnual: null,
+        oneOff: true, shortPeriod: false, fromTable: true, source_role: doc?.role ?? null, detail: null } });
+      continue;
+    }
     if (!currency || !perYear || !c.premiumFrequency) { unclear(name, currency && !c.premiumFrequency?.trim() ? "frequency" : !currency && perYear && c.premiumFrequency ? "currency" : null); continue; }
     // A printed period that has ended, or an old start, never drops a premium: every policy on file is in force (DC, 31 Oct).
     // Only a personal schedule or certificate shows what is paid now: never a letter, a wording or a bill (Critic R293 H1).

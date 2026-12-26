@@ -48,6 +48,9 @@ const THE_REQUEST = /^(?:to\s+do\s+so,?\s+)?(?:(?:your|the|this|any|such)\s+(?:(
 /** A later letter about the review itself: it was asked for, or decided. */
 const REVIEWED = /\b(?:received|considered|completed|concluded|finished|following|further\s+to|regarding|about|thank\s+you\s+for|outcome\s+of|result\s+of)\b(?!.*\bif\b)[^.]{0,30}\b(?:appeal|reconsideration|reassessment|request\s+(?:for\s+(?:an?\s+)?review|(?:that\s+we|(?:for\s+)?(?:us\s+)?to)\s+(?:review|reconsider|reassess))|review\s+of\s+(?:our|the|this|your)\s+(?:claim\s+)?decision)\b|\b(?:reviewed|reconsidered|reassessed)\s+(?:our|the|this)\s+(?:\w+\s+){0,2}decision\b|\breconsidered\s+your\s+claim\b|\b(?:you\s+)?asked\s+(?:us\s+)?(?:for|to)\s+(?:an?\s+)?(?:review|reconsider)\b|\b(?:your|the)\s+appeal\s+(?:has\s+(?:now\s+)?been|was|is)\s+(?:\w+\s+)?(?:received|successful|unsuccessful|accepted|allowed|upheld|dismissed|declined|rejected|closed|withdrawn)\b/i;
 
+/** "Please tell us which bank account to use by 15 January 2027." (TE2 round 199 #2): a payout waits for it. A closed shape, so
+ * an account to take a premium from is not this. */
+const WHICH_ACCOUNT = new RegExp(String.raw`^(?:please|kindly)\s+(?:tell\s+us|let\s+us\s+know|confirm)\s+(?:which|what|the|your)\s+bank\s+account(?:\s+(?:to\s+(?:use|pay(?:\s+(?:it\s+|this\s+)?in(?:to)?)?)|we\s+should\s+(?:use|pay(?:\s+(?:it\s+|this\s+)?in(?:to)?)?)|you\s+(?:want|would\s+like)(?:\s+us)?\s+to\s+use|details|for\s+(?:this|the|your)\s+(?:payout|money)))*\s+(?:by|before|(?:no|not)\s+later\s+than)\s+(?:the\s+)?${PRINTED_DATE}[.!]?$`, "i");
 /** What happens otherwise: "..., or your payments will stop." (TE2 round 184 #1: missing that day stops the household's income,
  * and the word "payments" silenced the request). Only a whole consequence at the end of the sentence, never a day in it. */
 const THEIR_MONEY = String.raw`(?:your|the|these|this)\s+(?:(?:monthly|weekly|regular|income|benefit|claim|disability|cover)\s+){0,2}(?:payments?|payouts?|benefits?|claims?)`;
@@ -253,6 +256,8 @@ export function letterAsksOf(pages: { page: number; text: string }[], today: num
     }
     // What rules a request out is looked for in the request, not in the papers listed ("Premium receipts").
     const sentence = said.replace(LISTED, ""), lost = said.includes(LISTED) ? null : lostIf(said), request = requestOf(lost ?? said.split(LISTED)[0], lost ? true : undefined);
+    const account = WHICH_ACCOUNT.exec(sentence);
+    if (account) { const day = dayOf(account[1]); if (day != null && day >= today && !all.some((s) => /\b(?:premiums?|giro|debit)\b/i.test(s))) out.set(sentence.toLowerCase(), { sentence, day, byText: account[1] }); continue; }
     const first = UNTIL.exec(sentence) ?? DEADLINE.exec(sentence), allPapers = ALL_PAPERS.test(sentence);
     if (sentence.length > 220 || !(first || allPapers || lost || ASK.test(sentence)) || !PAPER.test(lost ? request : taxPaperAsPaper(sentence)) || NOT_THIS.test(allPapers ? request.replace(/^all\s+(?:your\s+)?claim\s/i, "") : request) || DAY_OF_CARE.test(request)) continue;
     const dates = (first ? [first] : [...request.matchAll(BY)]).flatMap((m) => { const day = dayOf(m[1]); return day == null ? [] : [{ day, byText: m[1] }]; });

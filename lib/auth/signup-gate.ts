@@ -46,9 +46,16 @@ export const CONFIRM_EMAIL_MESSAGE = "Check your email. We sent you a link to co
 
 /** The auth calls secureFirstProof needs, on the session the emailed link just opened. */
 export type ProofAuth = {
-  updateUser(attributes: { password: string }): Promise<{ error: unknown }>;
+  updateUser(attributes: { password: string; data?: Record<string, unknown> }): Promise<{ error: unknown }>;
   signOut(options: { scope: "others" }): Promise<{ error: unknown }>;
 };
+
+/**
+ * Kept on the account from the moment its password is replaced until its owner chooses one (app/api/auth/update-password).
+ * It only decides whether the app reminds them (app/api/household passwordUnset); the person can edit it, so nothing may
+ * be allowed or refused by it.
+ */
+export const PASSWORD_UNSET = "password_unset";
 
 /**
  * Run when an address is first proven by its emailed link, before its household is made (see the module note):
@@ -56,7 +63,7 @@ export type ProofAuth = {
  * Throws when either fails, so no household is made (fails closed). The owner then sets their own password.
  */
 export async function secureFirstProof(auth: ProofAuth, randomPassword: () => string = defaultRandomPassword): Promise<void> {
-  const rotated = await auth.updateUser({ password: randomPassword() }).catch((error: unknown) => ({ error }));
+  const rotated = await auth.updateUser({ password: randomPassword(), data: { [PASSWORD_UNSET]: true } }).catch((error: unknown) => ({ error }));
   if (rotated.error) throw new Error("Could not replace the password set before the address was proven.");
   const others = await auth.signOut({ scope: "others" }).catch((error: unknown) => ({ error }));
   if (others.error) throw new Error("Could not sign out the other sessions of this account.");

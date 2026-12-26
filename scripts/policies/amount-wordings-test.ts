@@ -6,6 +6,7 @@ import { benefitRowsFromText } from "../../lib/documents/layout";
 import { paidMonthly } from "../../lib/policies/paid-monthly";
 import { validateCatalogFormula } from "../../lib/policies/benefit-catalog";
 import { isOwnShare, parseBenefitValue } from "../../lib/policies/benefit-rows";
+import { rowKind } from "../../lib/policies/catalog-builder";
 
 let failed = 0;
 const T = (name: string, fn: () => void) => { try { fn(); console.log("PASS", name); } catch (e) { failed++; console.log("FAIL", name, e instanceof Error ? e.message : e); } };
@@ -46,5 +47,20 @@ T("A7 what the household pays itself is no payout, however worded; a cover that 
   }
   for (const l of ["Rental car excess", "Rental vehicle excess", "Excess (rental car)", "Excess per claim (hire car)", "Policy excess (reimbursed)", "Excess cover", "Waiver of claim excess", "Excess protection", "Car hire excess per claim", "Excess baggage", "Excess baggage per trip", "Excess of loss", "Share accident benefit", "Your hospital benefit", "Medical expenses", "Total and permanent disability"]) assert.equal(isOwnShare(l), false, l);
 });
+T("A8 an excess, a deductible or a co-payment said with the part it is for is no payout either", () => {
+  for (const l of ["Excess on dental", "Excess: windscreen", "Excess - windscreen claims", "Excess for outpatient treatment", "Dental excess", "Medical expenses excess", "Excess applicable to each claim", "Excess under section 1", "Home contents excess", "Water damage excess", "Excess for drivers under 25", "Excess applies to dental",
+    "Annual deductible", "Deductible per policy year", "Deductible (ward class A)", "In-patient deductible", "Deductible, private hospital", "Co-payment per visit", "Copay per GP visit", "Co-insurance", "You must pay first", "First amount of each claim you pay", "Amount deducted from each claim", "Member pays", "Insured person pays", "Cost sharing", "Out-of-pocket maximum"]) assert.equal(isOwnShare(l), true, l);
+  for (const l of ["Baggage", "Excess luggage charges", "Excess: baggage", "Excess for hired car", "Excess on rental vehicle", "Deductible waiver", "Hospital deductible benefit", "Co-payment support", "Reimbursement of deductible", "Cover for policy excess", "Deductible assistance", "Motor vehicle excess cover", "Excess liability", "Collision damage excess (hire car)", "Medical expenses after deductible", "Surgery (no co-payment)", "Outpatient care (deductible S$100)", "Hospital cash without deductible", "Out-of-pocket expenses", "Rider pays your co-payment", "We pay your excess", "Medical expenses in excess of basic plan"]) assert.equal(isOwnShare(l), false, l);
+});
+T("A9 a cover that pays the deductible, or a benefit paid after it, is never shown as what the household pays first", () => {
+  for (const [l, v] of [["Deductible waiver", "S$3,500"], ["Hospital deductible benefit", "S$3,000"], ["Reimbursement of co-payment", "S$500"], ["Reimbursement of deductible and co-insurance", "S$6,000"], ["Medical expenses after deductible", "S$100,000"], ["Surgery (no co-payment)", "S$20,000"], ["Outpatient care (deductible S$100)", "S$5,000"], ["Hospital care, subject to co-insurance", "S$50,000"]]) assert.equal(rowKind(l, v), "benefit", l);
+  for (const [l, v, k] of [["Deductible", "S$3,500", "deductible"], ["Annual deductible (ward B1)", "S$2,500", "deductible"], ["Deductible (waived for accidents)", "S$2,500", "deductible"], ["Deductible per benefit year", "S$500", "deductible"], ["Deductible for basic cover", "S$500", "deductible"], ["Deductible (no co-payment)", "S$500", "deductible"], ["Co-insurance after deductible", "10%", "co_insurance"], ["Co-insurance", "10%", "co_insurance"], ["Co-payment per visit", "S$10", "co_payment"], ["Copay per GP visit", "S$10", "co_payment"], ["Co-payment cap", "S$3,000", "co_payment_cap"]]) assert.equal(rowKind(l, v), k, l);
+});
+T("A11 a benefit year, a cover letter or what you pay after the deductible is no payout (Critic 2)", () => {
+  for (const l of ["Deductible benefit year", "Deductible per benefit period", "Deductible coverage A", "Payment of deductible", "Deductible"]) assert.equal(rowKind(l, "S$500"), "deductible", l);
+  for (const l of ["You pay after deductible", "What you pay after the deductible", "Your cost after deductible", "Your share (after deductible)", "You will pay after deductible"]) assert.equal(isOwnShare(l), true, l);
+  for (const l of ["Plan pays after deductible", "We pay after deductible", "Hospital deductible benefit", "Deductible cover"]) { assert.equal(isOwnShare(l), false, l); assert.equal(rowKind(l, "S$500"), "benefit", l); }
+});
+T("A10 a very long label is read quickly", () => { const at = Date.now(); for (const l of ["a ".repeat(4000) + "excess", "(".repeat(3000), "no ".repeat(3000) + "deductible", " ".repeat(8000), "waiver of " + "x ".repeat(3000)]) { isOwnShare(l); rowKind(l, "S$5"); } assert.ok(Date.now() - at < 500, String(Date.now() - at)); });
 console.log(`amount wordings: ${failed} failed`);
 if (failed) process.exit(1);

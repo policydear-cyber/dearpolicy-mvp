@@ -3,6 +3,7 @@ import { requireHouseholdContext, requireHouseholdOwnerContext, routeErrorRespon
 import { requireCurrentUser, UnauthenticatedError, requireRecentAuthentication } from "@/lib/auth/session";
 import { householdsWithContent, listMemberships, renameHousehold } from "@/lib/household/repo";
 import { forgetOpenHousehold, lastOpenHouseholdIsGone } from "@/lib/household/open-household-cookie";
+import { SET_PASSWORD_PASS_COOKIE, setPasswordPassIsFor } from "@/lib/auth/set-password-pass";
 import { anotherHouseholdIsOpen } from "@/lib/household/shown-household";
 import { createUserSupabaseClient } from "@/lib/db/authz-client";
 import { requestHouseholdDeletion } from "@/lib/lifecycle/coordinator";
@@ -68,7 +69,9 @@ export async function GET(request: NextRequest) {
         // The page still works without the list.
       }
     }
-    return NextResponse.json({ memberships, activeHouseholdId, activeHouseholdName, activeHouseholdCurrency, currencySettingAvailable, households, lastOpenGone: lastOpenHouseholdIsGone(request.cookies, user.id, memberships) });
+    return NextResponse.json({ memberships, activeHouseholdId, activeHouseholdName, activeHouseholdCurrency, currencySettingAvailable, households, lastOpenGone: lastOpenHouseholdIsGone(request.cookies, user.id, memberships),
+      // Left "Finish setting up" before choosing a password: "here" while this browser may still choose one there, else "link".
+      ...(user.passwordUnset ? { choosePassword: setPasswordPassIsFor(request.cookies.get(SET_PASSWORD_PASS_COOKIE)?.value, user.id) ? "here" : "link" } : {}) });
   } catch (error) {
     if (error instanceof UnauthenticatedError) return routeErrorResponse(error);
     return NextResponse.json({ error: "Database error" }, { status: 500 });
