@@ -4,8 +4,9 @@ import { folderOfferLine } from "@/lib/policies/folder-offer";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Icon } from "@/components/icons";
 import { coverSheet } from "@/components/cover-kinds";
+import { send as sendWithin } from "@/components/customer-fetch";
 import { customerError } from "@/components/customer-text";
-import { UploadError, uploadPolicyDocument } from "@/components/upload-document";
+import { FINISH_LIMIT_MS, UploadError, uploadPolicyDocument } from "@/components/upload-document";
 import { forHousehold } from "@/components/for-household";
 import { documentReadLabel } from "@/lib/documents/upload-problems";
 import { folderShown, folderSuggestions, folderTitle, folderTitles, policyStarters, sameNumberSchedules, slotForRole, SLOT_HINTS, SLOT_LABELS, type FolderDoc, type FolderSuggestion, type FolderView } from "@/lib/policies/folder-view";
@@ -52,7 +53,7 @@ function kindLabel(slot: FolderSlot | null, doc: FolderPageDoc | undefined) {
 const ACCEPT = "application/pdf,.pdf,image/jpeg,.jpg,.jpeg,image/png,.png,image/webp,.webp,image/tiff,.tif,.tiff,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.docx";
 
 async function send(url: string, method: string, body?: unknown) {
-  const response = await fetch(url, { method, headers: { "content-type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) });
+  const response = await sendWithin(url, { method, headers: { "content-type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}), timeoutMs: FINISH_LIMIT_MS });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(payload.error || "That didn't save.");
   return payload;
@@ -289,7 +290,7 @@ function CreatePolicy({ family, household, documents, name, folders, title, init
     try {
       await send(forHousehold("/api/policies/folders", household()), "POST", { people, complete: complete && !failed.length,
         documents: [...choice.existing.map((policyId) => ({ policyId })), ...made] });
-      const lost = failed.length ? ` ${failed.join(", ")} didn't upload. Use Add a document to try again.` : "";
+      const lost = failed.length ? ` ${failed.join(", ")} didn't finish uploading. Use Add a document to try again.` : "";
       await onDone(`Saved the policy.${made.length ? " DearPolicy is reading its new documents now." : ""}${lost}`, failed.length > 0);
     } catch (e) {
       setProgress("");
@@ -336,7 +337,7 @@ function AddDocuments({ folder, folders, title, documents, family, household, na
     try {
       if (made.length || choice.existing.length) await send(forHousehold(`/api/policies/folders/${folder.id}`, household()), "PATCH", { add: [...choice.existing.map((policyId) => ({ policyId })), ...made] });
       const added = made.length || choice.existing.length;
-      await onDone(`${added ? "Added." : ""}${made.length ? " DearPolicy is reading it now." : ""}${failed.length ? ` ${failed.join(", ")} didn't upload. Please try again.` : ""}`.trim(), failed.length > 0);
+      await onDone(`${added ? "Added." : ""}${made.length ? " DearPolicy is reading it now." : ""}${failed.length ? ` ${failed.join(", ")} didn't finish uploading. Please try again.` : ""}`.trim(), failed.length > 0);
     } catch (e) {
       setProgress("");
       if (!made.length) { setError(customerError(e, "That didn't save. Please try again.")); return; }

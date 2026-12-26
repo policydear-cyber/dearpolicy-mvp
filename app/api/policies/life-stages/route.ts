@@ -11,7 +11,7 @@ import { withTripsOver } from "@/lib/policies/trips-over";
 import { openingPersonId } from "@/lib/family/opening-person";
 import { lifeStages, type LifeCover, type LifeValueRow } from "@/lib/policies/life-stages";
 import { loadAgeLimits } from "@/lib/policies/age-limit";
-import { paidUpDocumentIds } from "@/lib/policies/premium-summary";
+import { endedPremiumsOf } from "@/lib/policies/premium-summary";
 import { loadPrintedPayouts } from "@/lib/policies/printed-payouts";
 import { loadPaidOnce } from "@/lib/policies/paid-once";
 import { singaporeDay } from "@/lib/benefit-table/dates";
@@ -48,10 +48,10 @@ async function stagesFor(request: NextRequest) {
     const paidOnce = await loadPaidOnce(ctx.householdId, loaded.policies.flatMap((p) => p.documentIds), (loaded.table?.covers ?? []).map((c) => ({
       documentId: loaded.inForceDoc?.get(c.source.documentId) ?? c.source.documentId, premium: c.premium, frequency: c.premiumFrequency }))).catch(() => undefined);
     // A policy its document prints as paid up, as Premiums reads it (TE2 round 163 #3: "No end, premium or maturity date was found").
-    const paidUp = await paidUpDocumentIds(ctx.householdId, loaded.policies.flatMap((p) => p.documentIds)).catch(() => undefined);
+    const premiumsOver = await endedPremiumsOf(ctx.householdId, loaded.policies.flatMap((p) => p.documentIds)).catch(() => undefined);
     // A letter on file says this person has died: no ages, timeline or stages to come (TE2 round 158 #4).
     const saidDied = !!loaded.memberId && await personSaidDied(ctx.householdId, loaded.memberId, loaded.displayName).catch(() => false);
-    const stages = lifeStages({ dates: loaded.policies, covers, values, dateOfBirth: saidDied ? null : loaded.dateOfBirth, today, paidOnce, paidUp,
+    const stages = lifeStages({ dates: loaded.policies, covers, values, dateOfBirth: saidDied ? null : loaded.dateOfBirth, today, paidOnce, paidUp: premiumsOver?.paidUp, premiumYearsOver: premiumsOver?.yearsOver,
       ageLimits: await loadAgeLimits(ctx.householdId, loaded.policies.flatMap((p) => p.documentIds)).catch(() => undefined), relationship: loaded.relationship,
       // Cash the schedule prints as paid on a day to come (TE2 round 169 #2); none for someone a letter says has died.
       payouts: saidDied ? undefined : await loadPrintedPayouts(ctx.householdId, loaded.policies.flatMap((p) => p.documentIds), today).catch(() => undefined) });

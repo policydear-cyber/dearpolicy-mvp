@@ -1,5 +1,6 @@
 "use client";
 
+import { send as sendWithin } from "@/components/customer-fetch";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { KEEP_REPORTS_DAYS, REPORT_KINDS, REPORT_KIND_CODES, type ReportKind } from "@/lib/reading-quality/problems";
@@ -28,8 +29,8 @@ export function TellUs({ about, name, fixed = false }: { about: { personId: stri
   const ready = !!kind && (kind !== "something_else" || !!text.trim());
   const send = async () => {
     setState("sending");
-    const r = await fetch("/api/reading-reports", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...about, kind, message: text }) }).catch(() => null);
-    setState(r?.ok ? "sent" : "error");
+    const r = await sendWithin("/api/reading-reports", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...about, kind, message: text }) });
+    setState(r.ok ? "sent" : "error");
   };
   if (sent) return <p ref={thanks} tabIndex={-1} className="cov-wrong muted" role="status">Thanks. We&rsquo;ll look into it.</p>;
   if (!open) return <>{fixed ? <p className="cov-wrong muted" data-testid="report-fixed">A problem reported here is fixed. Choose Read again on <Link className="text-link" href="/policies">Documents</Link> to update it.</p> : null}<p className="cov-wrong"><button ref={link} type="button" className="link-button" onClick={() => setOpen(true)}>Something wrong<span className="sr-only"> {"documentId" in about ? "in" : "for"} {name}</span>? Tell us</button></p></>;

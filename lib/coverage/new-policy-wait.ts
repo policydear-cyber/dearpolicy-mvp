@@ -11,7 +11,7 @@ import { dayOf } from "@/lib/policies/policy-dates";
  * whole one in a closed shape, name what the wait is for, and be the only thing the document says about a waiting period. */
 
 /** PostgreSQL patterns (~*) on policy_pages.text. */
-export const WAIT_SQL = String.raw`\mwaiting[[:space:]-]+period|\mwaived\M|\mfirst[[:space:]]+[0-9]{1,3}[[:space:]]+(days|months)\M|\m(not?|only)\M[^.]{0,100}\m(before|until)[[:space:]]+[0-9]|\mwithin[[:space:]]+[0-9]{1,3}[[:space:]]+(days|months)[[:space:]]+(of|from|after)|\mcover(age)?[[:space:]]+for[^.]{0,60}\m(start|begin)`;
+export const WAIT_SQL = String.raw`\mwaiting[[:space:]-]+period|\mwaived\M|\mfirst[[:space:]]+([0-9]{1,3}[[:space:]]+(days|months)|([0-9]|two|three)[[:space:]]+years?|year)\M|\m(not?|only)\M[^.]{0,100}\m(before|until)[[:space:]]+[0-9]|\mwithin[[:space:]]+[0-9]{1,3}[[:space:]]+(days|months)[[:space:]]+(of|from|after)|\mcover(age)?[[:space:]]+for[^.]{0,60}\m(start|begin)`;
 export const DATING_ROLES = ["personal_schedule", "schedule", "certificate"];
 
 const DATE = String.raw`(?:\d{1,2}(?:st|nd|rd|th)?[ /.-](?:\d{1,2}|[A-Za-z]{3,9}\.?)[ /.-]\d{4}|\d{4}-\d{2}-\d{2})`;
@@ -123,6 +123,20 @@ const SAID_AS_SENTENCE: { re: RegExp; dated: boolean; scope: number }[] = [
   { re: new RegExp(String.raw`^we\s+(?:do|will)\s+not\s+cover\s+${WHAT}${FOUND}\s+${FIRST}$`, "i"), dated: false, scope: 1 },
   { re: new RegExp(String.raw`^${WHAT}\s+(?:is|are)\s+not\s+covered\s+${FIRST}$`, "i"), dated: false, scope: 1 },
 ];
+/** A life or funeral plan that pays back premiums instead of its benefit at first: "In the first 2 years we return the premiums you
+ * paid instead of the funeral benefit.", "If you die in the first year, we only refund the premiums paid." (TE2 round 201 #3). */
+const FIRST_YEARS = String.raw`(?:in|during|within)\s+the\s+first\s+(?:(\d{1,2}|two|three)\s+(months?|years?)|(year))(?:\s+of\s+(?:the|this|your)\s+(?:policy|cover|plan))?`;
+const PAY_BACK = String.raw`we\s+(?:will\s+)?(?:only\s+)?(?:return|refund|pay\s+back|give\s+back)\s+(?:only\s+)?(?:all\s+)?(?:the\s+|your\s+)?premiums?(?:\s+(?:that\s+)?(?:you\s+)?(?:have\s+)?(?:been\s+)?paid)?`;
+const INSTEAD = String.raw`(?:\s*,?\s+(?:instead\s+of|and\s+not|rather\s+than)\s+(?:the|any|your)\s+(?:(?:funeral|death|full|life|main|burial)\s+)*(?:benefits?|cover|sum\s+(?:assured|insured)|payment))`;
+const PREMIUMS_BACK = [new RegExp(`^${FIRST_YEARS},?\\s+${PAY_BACK}${INSTEAD}$`, "i"),
+  new RegExp(String.raw`^(?:if|for)\s+(?:death|you\s+die|the\s+(?:insured|life\s+assured|life\s+insured)(?:\s+person)?\s+dies)(?:\s+(?:happens|occurs))?(?:\s+(?:from|of|by)\s+(?:an\s+illness|illness|natural\s+causes|any\s+cause\s+other\s+than\s+an\s+accident))?\s+${FIRST_YEARS},?\s+${PAY_BACK}${INSTEAD}?$`, "i")];
+function premiumsBack(flat: string): number | null {
+  const m = PREMIUMS_BACK.map((re) => re.exec(flat)).find(Boolean);
+  if (!m) return null;
+  const n = m[3] ? 1 : /^two$/i.test(m[1]) ? 2 : /^three$/i.test(m[1]) ? 3 : Number(m[1]);
+  const months = m[3] || /^y/i.test(m[2]) ? n * 12 : n;
+  return months >= 1 && months <= 60 ? months : null;
+}
 /** "Waiting period: no payment for cancer found in the first 90 days." (TE2 round 199 #3): the label, then the sentence. */
 const WAIT_LABEL = /^waiting\s+period\s*[:\-–]\s*(?=\p{L})/iu;
 /** "Waiting period: 90 days from the start date", naming no benefit: only for a document with one kind of cover. */
@@ -182,6 +196,9 @@ function plainWaits(text: string, start: number | null): PrintedWait[] {
       else if (Number(m[2]) >= (/^d/i.test(m[3]) ? 14 : 1)) found = { said: flat, until: after(Number(m[2]), m[3]), scope, sentence: true, under: "" };
       break;
     }
+    const back = found ? null : premiumsBack(flat);
+    // What is paid after an accident, said next, is quoted with it.
+    if (back) found = { said: /\baccident/i.test(next) && /[.!]$/.test(line) && /[.!]$/.test(next) && next.length <= 160 ? `${flat}. ${next.replace(/[.!]$/, "")}` : flat, until: after(back, "months"), scope: "death", sentence: true, under: "" };
     const unnamed = found ? null : UNNAMED.exec(flat);
     if (unnamed && Number(unnamed[1])) found = { said: flat.replace(/^waiting\s+period\s*[:\-–]?\s*(?:of\s+)?/i, ""), until: after(Number(unnamed[1]), unnamed[2]), scope: "", sentence: false, under: (lines.slice(0, i).filter(Boolean).pop() ?? "").replace(/^.*[.!]$/, "").split(/[:\t]|\s(?=[A-Z]{0,3}\$|\d)/)[0] };
     if (!found) {
@@ -192,7 +209,7 @@ function plainWaits(text: string, start: number | null): PrintedWait[] {
     const above = lines.slice(0, i), head = above.map((l, k) => [bareHeading(l), k] as const).filter(([l, k]) => isHeading(l) && !SAID_AS_SENTENCE.some((s) => s.re.test(above[k].replace(/[.!]$/, "")))).pop();
     if (head && head[1] > 2 && head[1] > particulars && !OWN_HEAD.test(head[0])) return [];
     const right = above.filter(Boolean).pop() ?? "";
-    if (forOnePerson(lines, right) || FOR_SOME.test(right) || BOUNDS_IT.test(next)) return [];
+    if (forOnePerson(lines, right) || FOR_SOME.test(right) || (BOUNDS_IT.test(next) && !(back && found.said !== flat))) return [];
     if (!/[.!]$/.test(line) && /^(?:[a-z(,;&*]|except|unless|provided|if|and|or)\b|^[(,;&*]/i.test(next) && !/^[A-Z][\w /-]{1,30}:/.test(next) && !/^[A-Z]/.test(next)) return [];
     out.push(found);
   }

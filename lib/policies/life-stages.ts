@@ -54,6 +54,7 @@ export type LifePolicy = {
   /** When premiums stop, as printed (the latest of its covers), and the premium term in its own words when no date is. */
   premiumsEnd: { on: string; onText: string; age: number | null } | null; premiumTerm: string | null;
   /** Its own premium is printed as payable for life. */ premiumsForLife?: true;
+  /** "Premiums are payable for 30 years." and they are over (TE2 round 201 #1). */ premiumYearsOver?: number;
   /** Its document prints it paid up, with no premium end date read (premium-summary.ts paidUpDocumentIds). */ paidUp?: true;
   /** Every premium its documents print is paid once (paid-once.ts), and no end or term of premiums is printed. */ paidOnce?: true;
   matures: { on: string; onText: string; age: number | null } | null;
@@ -116,7 +117,7 @@ function latest(texts: (string | null | undefined)[]): number | null {
 /** The person's policies and their life stages. `dates`: the person's policy dates (keys already as the page shows them);
  * `coverKeyDocs`: each table cover's own document, so a value row printed on an illustration is placed on the policy whose
  * schedule holds that cover. */
-export function lifeStages(input: { dates: PolicyDate[]; covers: LifeCover[]; values: LifeValueRow[]; dateOfBirth: string | null; today: number; /** By document id (age-limit.ts loadAgeLimits), and who the person is to the household. */ ageLimits?: ReadonlyMap<string, readonly AgeLimit[]>; relationship?: string | null; paidOnce?: ReadonlyMap<string, boolean>; /** Document ids (paidUpDocumentIds). */ paidUp?: ReadonlySet<string>; /** By document id (loadPrintedPayouts). */ payouts?: ReadonlyMap<string, readonly string[]> }): LifeStages {
+export function lifeStages(input: { dates: PolicyDate[]; covers: LifeCover[]; values: LifeValueRow[]; dateOfBirth: string | null; today: number; /** By document id (age-limit.ts loadAgeLimits), and who the person is to the household. */ ageLimits?: ReadonlyMap<string, readonly AgeLimit[]>; relationship?: string | null; paidOnce?: ReadonlyMap<string, boolean>; /** Document ids (paidUpDocumentIds). */ paidUp?: ReadonlySet<string>; /** By document id: the printed years of premiums, now over (endedPremiumsOf). */ premiumYearsOver?: ReadonlyMap<string, number>; /** By document id (loadPrintedPayouts). */ payouts?: ReadonlyMap<string, readonly string[]> }): LifeStages {
   const born = dayOf(input.dateOfBirth);
   const at = (day: number) => ({ on: isoOf(day), onText: dayText(day), age: ageOn(born, day) });
   const docOfCover = new Map(input.covers.map((c) => [c.coverKey, c.documentId]));
@@ -148,6 +149,7 @@ export function lifeStages(input: { dates: PolicyDate[]; covers: LifeCover[]; va
     const onFile = p.state === "until" || p.state === "ends_soon" ? p.nextTerm ?? null : null;
     const end = p.state === "renewed" ? dayOf(p.renewal?.until ?? null) : dayOf(p.endsOn);
     const premiumDay = latest(covers.map((c) => c.premiumEndDate));
+    const yearsOver = premiumDay == null && !p.severalPolicies ? p.documentIds.map((id) => input.premiumYearsOver?.get(id)).find((n) => !!n) : undefined;
     const terms = [...new Set(covers.map((c) => c.premiumTerm?.trim()).filter((t): t is string => !!t))];
     const maturityDay = latest(covers.map((c) => c.maturityDate));
     const values = input.values.filter((v) => docs.has(docOfCover.get(v.coverKey) ?? "") && (v.age != null || v.policyYear != null))
@@ -160,7 +162,7 @@ export function lifeStages(input: { dates: PolicyDate[]; covers: LifeCover[]; va
       ...(p.personEnd ? { personEnd: p.personEnd } : {}),
       ...(limitOf(p, end) ? { ageLimit: limitOf(p, end)! } : {}),
       ...(p.endsWithJob ? { endsWithJob: p.endsWithJob } : {}), ...(p.pastBirthday ? { pastBirthday: p.pastBirthday } : {}), ...(p.changeBy ? { changeBy: p.changeBy } : {}),
-      premiumsEnd: premiumDay != null ? at(premiumDay) : null, premiumTerm: premiumDay == null && terms.length === 1 ? terms[0] : null, ...(premiumDay == null && !terms.length && !p.severalPolicies && once(p.documentIds) ? { paidOnce: true as const } : {}),
+      premiumsEnd: premiumDay != null ? at(premiumDay) : null, premiumTerm: premiumDay == null && terms.length === 1 ? terms[0] : yearsOver ? `${yearsOver} years` : null, ...(yearsOver ? { premiumYearsOver: yearsOver } : {}), ...(premiumDay == null && !terms.length && !p.severalPolicies && once(p.documentIds) ? { paidOnce: true as const } : {}),
       ...(premiumDay == null && !p.severalPolicies && p.documentIds.some((id) => input.paidUp?.has(id)) ? { paidUp: true as const } : p.premiumsForLife && premiumDay == null && !terms.length ? { premiumsForLife: true as const } : {}),
       // Else its last printed date, when the page prints it as the maturity date (TE2 round 98 #2: no "Matures" row).
       matures: maturityDay != null ? at(maturityDay) : p.maturesOnEnd && end != null && p.state !== "renewed" ? at(end) : null, values, ...(payoutsOf(p).length ? { payouts: payoutsOf(p) } : {}) };
