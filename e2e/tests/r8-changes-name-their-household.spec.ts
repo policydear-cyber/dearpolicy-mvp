@@ -21,6 +21,7 @@ async function mock(page: Page): Promise<string[]> {
       "/api/household": { activeHouseholdId: "h1", activeHouseholdName: "The Rivera home", activeHouseholdCurrency: "SGD", currencySettingAvailable: true, households: [], memberships: [OWNER] },
       "/api/household/members": { members: [OWNER] },
       "/api/household/invitations": { invitations: [] },
+      "/api/policies": { documentSafetyMode: "malware_scan", policies: [] },
       "/api/family": { family: [ALEX], profile: { sexField: true }, householdId: "h1" },
     };
     return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(answers[url.pathname] ?? {}) });
@@ -49,4 +50,14 @@ test("The household's name and currency are saved to the household shown", async
   await page.locator("form", { has: page.locator("#hh-currency") }).getByRole("button").click();
   await expect(page.getByText(REFUSED)).toHaveCount(2);
   expect(sent).toEqual(["PATCH /api/household?household=h1", "PATCH /api/household?household=h1"]);
+});
+
+test("A document is uploaded to the household shown, and one refused is never sent and stays chosen", async ({ page }) => {
+  const sent = await mock(page);
+  await page.goto("/policies");
+  await page.setInputFiles("#up-file", { name: "travel-schedule.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 synthetic") });
+  await page.getByRole("button", { name: /Upload and read/ }).click();
+  await expect(page.locator(".upload-status.error")).toContainText(REFUSED);
+  expect(sent).toEqual(["POST /api/policies/upload/start?household=h1"]);
+  await expect(page.getByTestId("upload-drop")).toContainText("travel-schedule.pdf");
 });

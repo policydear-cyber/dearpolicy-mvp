@@ -206,6 +206,8 @@ export default function PoliciesPage() {
   // Whether the family list was read: a failed /api/family (an error or offline) is not an empty family, so the page then
   // keeps the file picker, as before, and the upload route still refuses a household with no people.
   const [familyKnown, setFamilyKnown] = useState(false);
+  /** The household whose people and documents are shown, so an upload never lands in another one opened since. */
+  const household = useRef<string | null>(null);
   const [policies, setPolicies] = useState<Policy[]>([]);
   /** Last year's schedules of renewed policies (lib/policies/earlier-schedules.ts). */
   const [earlier, setEarlier] = useState<EarlierSchedule[]>([]);
@@ -381,7 +383,7 @@ export default function PoliciesPage() {
     const [f, p] = await Promise.all([
       // `send` gives up after 30 seconds: a server that never answered left "Loading your documents…" up for good, and
       // stopped the checks on a document being read.
-      send("/api/family", { cache: "no-store" }).then(async (r) => r.ok ? r.json() : null) as Promise<{ family?: Member[] } | null>,
+      send("/api/family", { cache: "no-store" }).then(async (r) => r.ok ? r.json() : null) as Promise<{ family?: Member[]; householdId?: string } | null>,
       send("/api/policies", { cache: "no-store" }).then(async (r) => r.ok ? r.json() : null),
     ]);
     // What is on screen stays: an answer that is not the list says nothing about what is on file.
@@ -404,7 +406,7 @@ export default function PoliciesPage() {
       if (t && l) setFound(documentFoundLabels(l.rows ?? []));
     }).catch(() => undefined);
     // The same for the people: one failed check must not empty the "Who is this for?" list.
-    if (Array.isArray(f?.family)) { setFamily(f.family); setFamilyKnown(true); }
+    if (Array.isArray(f?.family)) { setFamily(f.family); setFamilyKnown(true); household.current = f.householdId ?? null; }
     setPolicies(p.policies);
     setEarlier(Array.isArray(p.earlier) ? p.earlier : []);
     setPlanChoice(p.planChoice !== false);
@@ -523,6 +525,7 @@ export default function PoliciesPage() {
       // scanned booklets never pass through a size-limited server request.
       await uploadPolicyDocument(file, {
         familyMemberId: memberId || null,
+        household: household.current,
         pdfPassword,
         onProgress: (fraction) => setStatus(`Uploading document… ${Math.round(fraction * 100)}%`),
       });
@@ -912,7 +915,7 @@ export default function PoliciesPage() {
       {!shown.length && !(loadFailed && !policies.length) && <div className="empty-card">{!loaded ? "Loading your documents…" : policies.length ? "No documents in this view." : !canManage || (familyKnown && !family.length) ? "No documents yet." : "No documents yet. Upload a policy schedule, certificate, renewal notice or benefits booklet above, and DearPolicy reads it for you."}</div>}</div>
       {loaded && earlier.length > 0 && <EarlierSchedules items={earlier} remove={canManage ? { confirmId: confirmDeleteId, deletingId, ask: setConfirmDeleteId, go: deleteConfirmed } : null}/>}
       {/* After the list: the folders load a few seconds after the page and grow, so above the list they pushed the pills and every row down (Live tester, 26 Nov: layout shift 0.89 on Documents). */}
-      {loaded && familyKnown && family.length > 0 && <PolicyFolders documents={policies} family={family} name={documentName} onLibraryChanged={async () => { await refresh(); }} onFolders={onFolders}/>}
+      {loaded && familyKnown && family.length > 0 && <PolicyFolders documents={policies} family={family} household={() => household.current} name={documentName} onLibraryChanged={async () => { await refresh(); }} onFolders={onFolders}/>}
     </section>
   </div>;
 }

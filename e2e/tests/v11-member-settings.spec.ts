@@ -44,11 +44,12 @@ test("An invited member is told what their own empty household is, and that nobo
   const other = "?household=00000000-0000-4000-8000-000000000001", someone = "/api/household/members/00000000-0000-4000-8000-000000000002";
   expect((await post(owner, `/api/household/invitations${other}`, { email: `no-one-${run}@example.test` })).text).toContain("ANOTHER_HOUSEHOLD_OPEN");
   const person = "/api/family/00000000-0000-4000-8000-000000000004";
-  for (const [method, path] of [["PATCH", someone], ["DELETE", someone], ["PATCH", "/api/household"], ["DELETE", "/api/household"], ["POST", "/api/family"], ["PATCH", person], ["DELETE", person]]) {
-    const refused = await owner.evaluate(async ([url, how]) => (await fetch(url, { method: how, headers: { "content-type": "application/json" }, body: JSON.stringify({ role: "owner", name: "Renamed", confirmName: "The Rivera home" }) })).json(), [path + other, method]);
+  for (const [method, path] of [["PATCH", someone], ["DELETE", someone], ["PATCH", "/api/household"], ["DELETE", "/api/household"], ["POST", "/api/family"], ["PATCH", person], ["DELETE", person], ["POST", "/api/policies/upload/start"]]) {
+    const refused = await owner.evaluate(async ([url, how]) => (await fetch(url, { method: how, headers: { "content-type": "application/json" }, body: JSON.stringify({ role: "owner", name: "Renamed", confirmName: "The Rivera home", filename: "schedule.pdf", mimeType: "application/pdf", byteSize: 900 }) })).json(), [path + other, method]);
     expect(refused.reasonCode, `${method} ${path}`).toBe("ANOTHER_HOUSEHOLD_OPEN");
   }
-  expect((await (await owner.request.get("/api/household")).json()).activeHouseholdName).toBe("The Rivera home");
+  const mine = (await (await owner.request.get("/api/household")).json());
+  expect(mine.activeHouseholdName).toBe("The Rivera home");
 
   const member = await (await browser.newContext({ viewport: { width: 320, height: 740 }, hasTouch: true, isMobile: true, extraHTTPHeaders: { "x-forwarded-for": `198.51.100.${randomInt(1, 250)}` } })).newPage();
   await member.goto(`/signup?next=${encodeURIComponent(`/invite?token=${token}`)}`);
@@ -77,6 +78,9 @@ test("An invited member is told what their own empty household is, and that nobo
   const alex = { displayName: "Alex Rivera", relationship: "self", dateOfBirth: "1984-06-01", preferredName: "Alex", sex: "unspecified" };
   const added = await post(owner, "/api/family", alex);
   expect(added.ok, added.text).toBe(true);
+  // The same upload, from a page showing the household that is open, is taken.
+  const taken = await post(owner, `/api/policies/upload/start?household=${mine.activeHouseholdId}`, { filename: "schedule.pdf", mimeType: "application/pdf", byteSize: 900 });
+  expect(taken.ok, taken.text).toBe(true);
   await member.reload();
   await expect(member.getByTestId("profile-card")).toContainText("Alex Rivera");
   await expect(member.getByTestId("family-none-yet")).toHaveCount(0);
