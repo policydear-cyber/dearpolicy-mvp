@@ -7,7 +7,7 @@
  * bare "$" stays unresolved. A condition is kept only when its words are printed in this document. Everything dropped
  * is listed with the reason, so a reading can be audited. */
 import { inThousands } from "@/lib/benefit-table/in-thousands";
-import { setsDeathBenefit, setsSumInsured, type NewSum } from "@/lib/benefit-table/sum-amendment";
+import { setsDeathBenefit, wholeSumChange, type NewSum, type WholeSum } from "@/lib/benefit-table/sum-amendment";
 import { normalizePersonName } from "@/lib/insurance";
 import { DOT_MARKET, SCALE_WORD, printedNumber as scaledFigure, scaleOf } from "@/lib/format/printed-number";
 import { categoryOfBenefit } from "@/lib/coverage/table-figures";
@@ -356,7 +356,7 @@ export type CheckedReading = { documentId: string; document: string; pageCurrenc
   /** What the document's own pages say the plan is, when they say savings or investment (lib/coverage/plan-type.ts). */
   planType?: PlanType | null;
   /** The document is an amendment that sets the policy's sum insured to a new figure (lib/benefit-table/sum-amendment.ts). */
-  setsSum?: boolean;
+  setsSum?: WholeSum;
   /** The document is an amendment that sets only the death benefit to this figure. */
   setsDeath?: NewSum;
   /** The document's own field lines that say what kind of plan or insured it is ("Coverage type: Family", "Plan: Elite
@@ -922,12 +922,22 @@ export function limitKind(b: { benefit: string; section?: string | null; quote?:
   return COMPENSATION_LIMIT.test(head) || !categoryOfBenefit(head) ? "combined" : "benefit_cap";
 }
 
+/** The figures a text prints with a scale word ("US$2 million", "RM 1.5m", "2 million USD"), as numbersIn reads them, each with
+ * the currency beside it: "US$2 million" is no money figure of 2,000,000 to anyMoneyFigures, so the row's currency was lost. */
+function scaledMoney(text: string): { value: number; currency: string | null }[] {
+  return [...text.matchAll(new RegExp(String.raw`(?<![\d.,])\d[\d,]*(?:\.\d+)?\s*(?:${SCALE_WORD}|jt|rb|cr|tr)\.?(?![\p{L}\p{N}])`, "giu"))].flatMap((m) => {
+    const before = text.slice(Math.max(0, m.index - 8), m.index), after = text.slice(m.index + m[0].length), values = numbersIn(before.replace(/\d/g, " ") + m[0] + after.slice(0, 5).replace(/\d/g, " "));
+    const named = new RegExp(String.raw`^\s*${NAMED_WORD.source}`, "i").exec(after)?.[1];
+    return values.length === 1 ? [{ value: values[0], currency: currencyBeside(before, after) ?? (named ? WORD_CODE(named) : null) }] : [];
+  });
+}
 /** The currency of the row's own figure ("Up to S$8,000, capped at US$200 per day": S$ for 8,000), never another figure's on
  * the line (TE pr157 F1, F3). A figure printed without one (a bare "$") or not found takes the page's declared currency; a figure
  * printed in more than one way ("S$8,000 (US$8,000 if overseas)", or "$8,000" beside "S$8,000") has none. */
 function figureCurrency(excerpt: string, value: number, bare: string | null): string | null {
   const text = plainText(excerpt);
-  const codes = new Set(anyMoneyFigures(text).filter((f) => Math.abs(f.value - value) < 0.005).map((f) => statedCurrencyCode(text.slice(f.index, f.index + f.length))));
+  const codes = new Set([...anyMoneyFigures(text).filter((f) => Math.abs(f.value - value) < 0.005).map((f) => statedCurrencyCode(text.slice(f.index, f.index + f.length))),
+    ...scaledMoney(text).filter((f) => Math.abs(f.value - value) < 0.005).map((f) => f.currency)]);
   if (codes.size > 1) return null;
   return [...codes][0] ?? bare;
 }
@@ -1832,6 +1842,21 @@ function noteSentences(text: string): string[] {
 }
 /** Words that say a figure is capped: a percentage row with them pays at most a printed limit. */
 export const CAP_WORDS = /\bup\s+to\b|\bmax(?:imum)?\b|\bwhichever\s+is\s+(?:the\s+)?(?:lower|lesser|less|smaller)\b|\bnot\s+(?:to\s+)?exceed|\blimited\s+to\b|\bcapped\b|\bsubject\s+to\s+(?:a\s+)?(?:maximum|limit)\b/i;
+/** A line whose numbers are plainly no limit of the row above it: a page number, or a length of time ("fewer than 10 days between
+ * each one", "Waiting period 90 days"). A closed list: "Child: 25,000", "500 per day", "10 times monthly salary" and "over 70
+ * years: half" below a row are lower limits of it (Critic on #1593). */
+const NO_LIMIT_BELOW = (l: string) => !/\d/.test(l) || /^\s*(?:page\s*:?\s*)?\d{1,4}(?:\s*(?:of|\/)\s*\d{1,4})?\s*$/i.test(l)
+  || (!/\d/.test(l.replace(/(?<![\d.,])\d{1,3}\s+(?:calendar\s+|consecutive\s+|working\s+)?(?:hours?|days?|weeks?|months?|years?)\b(?!['\u2019])/gi, ""))
+    && !/^[\s.,;(]|\b(?:per|salar(?:y|ies)|wages?|earnings|income|pay|aged?|over|above|below|under|child(?:ren)?|half|double)\b/i.test(l));
+/** "Whichever is lower" beside a number that is neither the row's share nor its cap: a second limit. A row that ends with
+ * its own "15% of Sum Insured or up to S$50,000, whichever is lesser" has named both, so a page number or a length of time
+ * in the lines below is no limit of it (live check, 26 Dec: "Page 12 of 36" left the printed S$50,000 out of a 15% share). */
+function whicheverOfMore(row: string, near: string, cap: number | null, value: number | null): boolean {
+  if (!/\bwhichever\b/i.test(`${row}\n${near}`)) return false;
+  const settled = cap != null && printsNumber(row, cap) && /\bwhichever\s+is\s+(?:the\s+)?(?:lower|lesser|less|smaller)(?:\s+amount)?\s*[.;)]*\s*$/i.test(row)
+    && !near.split("\n").some((l) => CONNECTIVE.test(l) || NEAR_CAP.test(l) || !NO_LIMIT_BELOW(l));
+  return [...`${row.replace(ITEM_MARKER, "")}${settled ? "" : `\n${near}`}`.matchAll(/\d[\d,]*(?:\.\d+)?/g)].some((m) => ![cap, value].includes(Number(m[0].replace(/,/g, ""))));
+}
 /** A list lead line and the marked item lines after it (gate round 25). */
 const LIST_LEAD = /^[ \t]*(?:the\s+following\s+(?:limits\s+|benefits\s+)?(?:is|are)\s+(?:not\s+)?(?:shared|pooled|joint|per\s+(?:insured\s+)?person)\b|(?:shared|pooled|joint)\s+(?:by|between|among(?:st)?|for|with)\b)[^:\n]*:[ \t]*$/im;
 const LIST_ITEM = /^[ \t]*(?:\(\s*(?:[a-z]|i{1,3}|iv|vi{0,3}|ix|x|\d{1,2})\s*\)|(?:[a-z]|i{1,3}|iv|vi{0,3}|ix|x|\d{1,2})[).]|[\u2022\-\u2013])\s+\S/i;
@@ -2090,7 +2115,8 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
   out.planType = planTypeOfPages(doc.pages);
   // An endorsement that sets the sum insured to a new figure (lib/benefit-table/sum-amendment.ts): its cover replaces the
   // same policy's earlier schedule on Coverage (assemble.ts coversOf; round 43 #1).
-  if (setsSumInsured(doc.pages)) out.setsSum = true;
+  const whole = wholeSumChange(doc.pages);
+  if (whole) out.setsSum = whole;
   else { const death = setsDeathBenefit(doc.pages); if (death != null) out.setsDeath = death; }
   out.tierLines = tierLinesOf(doc.pages);
   const household = asHousehold(doc);
@@ -2503,7 +2529,8 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
     // A figure printed with no currency of its own, on a page that declares one currency and names another, is in neither
     // for sure: the row stays with no figure (cross-row gate round 2, R2-H3). A figure printed with its currency keeps it.
     if (value != null && pays !== "percent" && curOf(source.page).mixed
-      && !anyMoneyFigures(plainText(ownRow.text ?? source.excerpt)).some((f) => Math.abs(f.value - value!) < 0.005 && !!statedCurrencyCode(plainText(ownRow.text ?? source.excerpt).slice(f.index, f.index + f.length)))) {
+      && !anyMoneyFigures(plainText(ownRow.text ?? source.excerpt)).some((f) => Math.abs(f.value - value!) < 0.005 && !!statedCurrencyCode(plainText(ownRow.text ?? source.excerpt).slice(f.index, f.index + f.length)))
+      && !scaledMoney(plainText(ownRow.text ?? source.excerpt)).some((f) => Math.abs(f.value - value!) < 0.005 && !!f.currency)) {
       out.dropped.push({ what: label, why: `figure ${value} is printed with no currency on a page that names more than one; kept the row without it` }); pays = "words"; value = null;
     }
     // A number printed only before a count noun ("up to a maximum of 2 procedures", "10 sessions") is a count, never an
@@ -2728,8 +2755,7 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
       const otherMoney = moneyIn(row).some((m) => m.value !== claimed);
       // "Whichever" with any other number near the row ("or 500 per day, whichever is lower") is a second limit (Critic R103-1).
       // A leading item number ("1. Hip 75%") is the row's own.
-      const otherWhichever = /\bwhichever\b/i.test(`${row}\n${near}`)
-        && [...`${row.replace(ITEM_MARKER, "")}\n${near}`.matchAll(/\d[\d,]*(?:\.\d+)?/g)].some((m) => ![claimed, value].includes(Number(m[0].replace(/,/g, ""))));
+      const otherWhichever = whicheverOfMore(row, near, claimed, value);
       if (tied && (otherPercent || otherMoney || otherWhichever)) {
         out.dropped.push({ what: label, why: `cap ${claimed} printed with another limit; no amount is worked out for it` });
         capUnread = true;
@@ -2737,7 +2763,7 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
         cap = claimed; capSource = s;
       } else if (claimed == null && capInRow(row) != null && !otherPercent && !otherMoneyThan(row, capInRow(row)!) && !NEAR_CAP.test(near)
         && moneyCapPrinted(withWordsAfter(source, plainText(row)), capInRow(row)!, curOf(source.page).declared, curOf(source.page).mixed) && printedOnOwnRow(ownRow, capInRow(row)!)
-        && !(/\bwhichever\b/i.test(`${row}\n${near}`) && [...`${row.replace(ITEM_MARKER, "")}\n${near}`.matchAll(/\d[\d,]*(?:\.\d+)?/g)].some((m) => ![capInRow(row), value].includes(Number(m[0].replace(/,/g, "")))))) {
+        && !whicheverOfMore(row, near, capInRow(row), value)) {
         // No cap read, but the row's own words print exactly one money figure right after a cap word ("100% Sum Insured (up
         // to S$400,000)", "subject to a maximum amount of S$25,000"): that is its cap (overnight run 23 Oct, N016, N083).
         cap = capInRow(row); capSource = source;

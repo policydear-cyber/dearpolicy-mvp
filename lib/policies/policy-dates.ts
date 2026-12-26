@@ -105,7 +105,9 @@ export type PolicyDate = {
     /** The day that notice asks to be paid by, on Home only (renewal-pay-by.ts). */ payByText?: string; /** It asks for payment before that day. */ payBefore?: true };
   /** The day a renewal notice that prints no next period asks to be paid by, on Home; on a policy printing no end date, on Home and
    * Life stages (renewal-pay-by.ts). */
-  renewalPayBy?: { payByText: string; payBefore?: true };
+  renewalPayBy?: { payByText: string; payBefore?: true; /** That day has gone, and so has the cover it was for: said as past, with only a receipt or schedule asked for. */ passed?: true };
+  /** The cover has run out and this renewal's notice is on file, without one day to name: Home does not ask for the notice again. */
+  renewalNoticeOnFile?: true;
   /** Set when one of its documents prints more than one of the person's policies: "I didn't renew it" is not offered. */
   severalPolicies?: boolean;
   /** Set when the policy's printed term, from its first start to its last end, is a short one (a single trip): once it has

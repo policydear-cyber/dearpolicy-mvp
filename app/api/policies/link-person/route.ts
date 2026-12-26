@@ -3,7 +3,7 @@ import { z } from "zod";
 import { requireHouseholdOwnerContext, routeErrorResponse } from "@/lib/auth/request-context";
 import { createUserSupabaseClient } from "@/lib/db/authz-client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
-import { syncInsuredPersonToMember } from "@/lib/policies/linking";
+import { dropLoosePageMatches, syncInsuredPersonToMember } from "@/lib/policies/linking";
 import type { PolicyExtraction } from "@/lib/ai/extract-policy";
 import { moveDetectedName, NobodyWouldBeLeft, rebuildForAddedPeople, saveDocumentCoverage } from "@/lib/policies/coverage-assignments";
 import { exclusionsReady } from "@/lib/policies/member-exclusions";
@@ -175,6 +175,10 @@ export const POST = recorded("correction", "person", async (request: NextRequest
       return { ok: true, refresh: true };
     });
 
+    // Said to be theirs ("Whose document is this?" on Home): the match of a single page to somebody else goes. The choice is
+    // already saved, so a failure here leaves only that match.
+    if ("declared" in result) await dropLoosePageMatches(ctx.householdId, body.policyId, [body.familyMemberId!])
+      .catch((error) => console.warn("Dropping an automatic match failed:", error instanceof Error ? error.message : error));
     if ("notFoundExtraction" in result) return NextResponse.json({ error: "Policy extraction not found" }, { status: 404 });
     if ("move" in result && result.move) {
       // One transaction: the old person off, the chosen one on (or the name remembered as not the family's).

@@ -121,8 +121,8 @@ eq(perUnitOf("Excess: S$500 per claim", amt(500), [], "Excess").perUnit, "per cl
 eq(perUnitOf("Co-payment cap S$3,000 per policy year", amt(3000), [], "Co-payment cap").perUnit, "a year", "co-pay cap");
 eq(perUnitOf("Deductible: HK$2,000", amt(2000), [], "Deductible").perUnit, undefined, "no period printed: nothing");
 eq(perUnitOf("Deductible HK$2,000; premium payable yearly", amt(2000), [], "Deductible").perUnit, undefined, "the premium's period");
-eq(perUnitOf("Death benefit S$20,000 a year", amt(20000), [], "Death benefit").perUnit, undefined, "a payout never gets a period this way");
-eq(perUnitOf("Rental vehicle excess S$500 per year", amt(500), [], "Rental vehicle excess").perUnit, undefined, "an excess the insurer pays is not own share");
+eq(perUnitOf("Death benefit S$20,000 a year", amt(20000), [], "Death benefit").perUnit, "a year", "a payout read as one sum keeps the period printed after it");
+eq(perUnitOf("Rental vehicle excess S$500 per year", amt(500), [], "Rental vehicle excess").perUnit, "a year", "an excess the insurer pays, as printed");
 eq(perUnitOf("Deductible: HK$2,000 per policy year", amt(2000, "lump_sum", "year"), [], "Deductible").perUnit, undefined, "a stored period is shown by shortFigure");
 const ded = (period: string | null, perUnit?: string) => ({ benefit: "Deductible", section: null, pays: "amount", figure: amt(2000, "lump_sum", period), qualifier: null, fromDay: null, maxDays: null, conditions: [], ...(perUnit ? { perUnit } : {}) }) as never;
 eq(shortFigure(ded(null, "a year")).text, "HK$2,000 a year", "deductible shows a year");

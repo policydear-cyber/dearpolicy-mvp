@@ -15,12 +15,13 @@ export function applicationLine(name: string, count: number, viewerIsPerson: boo
 
 // Home's line for a person whose only papers are not policies (a claim letter, a receipt, a renewal notice): says so once,
 // and only the owner is asked to upload (members cannot; TE2 PR 1082).
-export function notAPolicyLine(name: string, count: number, viewerIsPerson: boolean, canUpload: boolean): { text: string; upload: string | null } {
+export function notAPolicyLine(name: string, count: number, viewerIsPerson: boolean, canUpload: boolean, /** The insurer's letter above says they are covered, and a schedule follows. */ added = false): { text: string; upload: string | null } {
+  if (added) return { text: `${viewerIsPerson ? "Your" : name + "\u2019s"} schedule or certificate is not on file yet. `, upload: canUpload ? `Upload it when it comes to see what covers ${viewerIsPerson ? "you" : name}.` : null };
   const owner = viewerIsPerson ? "your" : name + "\u2019s";
   const first = count === 1
     ? (viewerIsPerson ? "Your" : name + "\u2019s") + " only document is not a policy schedule or certificate."
     : "None of " + owner + " " + count + " documents is a policy schedule or certificate.";
   return canUpload
-    ? { text: first + " ", upload: "Upload one to see what covers " + (viewerIsPerson ? "you" : "them") + "." }
+    ? { text: first + " ", upload: "Upload one to see what covers " + (viewerIsPerson ? "you" : name) + "." }
     : { text: first + " The household owner can upload a policy schedule or certificate.", upload: null };
 }
