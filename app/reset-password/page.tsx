@@ -40,7 +40,7 @@ function ResetPasswordForm() {
   const [sent, setSent] = useState(false);
   // Came from an invitation: the way back is the sign-in page that goes on to it.
   const [backTo, setBackTo] = useState("/login");
-  useEffect(() => { if (inviteNext) rememberInvite(inviteNext); const invited = rememberedInvite(); if (invited) setBackTo(`/login?next=${encodeURIComponent(invited)}`); }, [inviteNext]);
+  useEffect(() => { const invited = inviteNext ?? rememberedInvite(); if (invited) setBackTo(`/login?next=${encodeURIComponent(invited)}`); }, [inviteNext]);
   const [busy, setBusy] = useState(false);
   const holdFocus = useFocusBack(busy);
   const [problem, setProblem] = useState<string | null>(null);
@@ -50,6 +50,8 @@ function ResetPasswordForm() {
     holdFocus();
     setBusy(true);
     setProblem(null);
+    // Kept when a link is asked for, not on opening the page: Back to it after joining kept a used invitation again.
+    if (inviteNext) rememberInvite(inviteNext);
     try {
       const res = await send("/api/auth/reset-password", {
         method: "POST",

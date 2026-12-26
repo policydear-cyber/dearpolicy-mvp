@@ -48,7 +48,8 @@ export function HouseholdExportPanel({ household }: { household: string | null }
       const res = await send(forHousehold("/api/household/export", household), { method: "POST", headers: { "Idempotency-Key": startKey.current } });
       const body = await res.json().catch(() => ({}));
       if (body.noConnection) { setMessage(NO_CONNECTION_MESSAGE); return; }
-      startKey.current = null;
+      // A gateway that gave up says nothing about whether the copy was started.
+      if (res.status < 500) startKey.current = null;
       if (res.status === 401) { setMessage("Please sign in again, then prepare the download."); return; }
       if (res.status === 403) { setMessage("Only an owner of this household can download its data."); return; }
       if (body.reasonCode === "ANOTHER_HOUSEHOLD_OPEN") { setMessage(body.error); return; }

@@ -81,6 +81,19 @@ test("Prepare my download: a lost connection is said, and a check that fails hal
   expect(keys[2]).not.toBe(keys[0]);
 });
 
+test("Prepare my download: after a gateway's error page, pressing again asks for the same copy", async ({ page }) => {
+  await mock(page, () => null);
+  const keys: string[] = [];
+  await page.route("**/api/household/export*", (route) => { keys.push(route.request().headers()["idempotency-key"]); return route.fulfill(keys.length === 1 ? { status: 504, contentType: "text/html", body: "<h1>Gateway Timeout</h1>" } : { json: { id: "e1", status: "ready", byteSize: 2048, expiresAt: null } }); });
+  await page.goto("/household");
+  const panel = page.getByTestId("household-export");
+  await panel.getByRole("button", { name: "Prepare my download" }).click();
+  await expect(panel.getByText("The download could not be started. Please try again.")).toBeVisible();
+  await panel.getByRole("button", { name: "Prepare my download" }).click();
+  await expect(panel.getByTestId("household-export-download")).toBeVisible();
+  expect(keys[1]).toBe(keys[0]);
+});
+
 test("Prepare my download: checks that are never answered end after about five minutes", async ({ page }) => {
   await page.clock.install();
   await mock(page, (_, p) => (p === "/api/household/export/e1" ? "quiet" : null));
