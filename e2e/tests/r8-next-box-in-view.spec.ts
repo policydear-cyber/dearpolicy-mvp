@@ -31,9 +31,11 @@ for (const [how, viewport, phone] of [
     const context = await browser.newContext({ viewport, isMobile: phone, hasTouch: phone });
     const page = await context.newPage();
     await mock(page);
-    for (const [path, ready] of [["/family", "#fm-new-name"], ["/household", "#hh-name"]] as const) {
+    for (const [path, ready, listed] of [["/family", "#fm-new-name", "Sam Rivera"], ["/household", "#hh-name", "Household"]] as const) {
       await page.goto(path);
       await expect(page.locator(ready)).toBeVisible();
+      // The page has finished loading: people arriving above the form part-way through move the box just reached.
+      await expect(page.locator("main").getByText(listed).filter({ visible: true }).first()).toBeVisible();
       for (const key of ["Tab", "Shift+Tab"] as const) {
         const way = await coveredOnTheWay(page, key, 32);
         expect(way.reached, `${path} ${key}`).toBeGreaterThan(12);

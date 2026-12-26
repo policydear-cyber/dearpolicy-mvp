@@ -28,7 +28,7 @@ async function mock(page: Page, state: { how: Failure; paths?: string[] }) {
     if (p === "/api/household/members") return json(route, { members: [OWNER, MEMBER] });
     if (p === "/api/household/invitations") return req.method() === "POST" ? json(route, { token: "tok123", expiresAt: "2027-01-05T08:00:00Z" }, 201) : json(route, { invitations: [INVITED] });
     if (p === "/api/family") return json(route, { family: [{ id: "p1", display_name: "Alex Rivera", relationship: "self", date_of_birth: "1984-06-01", preferred_name: "Alex", sex: "unspecified", policy_count: 0 }], profile: { sexField: true } });
-    if (p === "/api/policies") return json(route, { policies: [] });
+    if (p === "/api/policies") return json(route, { householdId: "h1", policies: [] });
     return json(route, {});
   });
 }

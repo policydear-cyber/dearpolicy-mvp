@@ -197,8 +197,30 @@ function capTrailerKnown(rest:string){
   if(opened&&!clause)return true;
   return /^(?:for|in|under|on|during|within|subject|including|inclusive|excluding|overall|total|of|while|when|if|after|before|from|towards?|incurred|payable|paid|reimbursed|as|across|combined|aggregate|limit|maximum|max|see|refer|unless|except|provided|where|less)\b/i.test(clause);
 }
+/** Other ways a schedule prints the same amount, each rewritten to the words the grammar below reads: "S$200 daily" is "S$200
+ * per day", "Max. S$5,000", "S$5,000 maximum" and "Not more than S$5,000" are "up to S$5,000". Closed list, and the figure
+ * and its phrase must be the whole cell: any word more ("S$5,000 maximum for children", "S$1,000 monthly for 12 months")
+ * leaves the cell as printed. A footnote mark is left too, since the note may change the amount. */
+const WHOLE_MONEY="("+MONEY+")";
+const CEILING_PERIOD=String.raw`((?:,?\s*(?:per|each|every)\s+(?:policy\s+|calendar\s+)?(?:year|claim|accident|event|trip|disability|illness|injury|person|insured\s+person))?)`;
+const SAME_AMOUNT:[RegExp,string][]=[
+  [new RegExp(String.raw`^(?:lump[\s-]+sum(?:\s+of)?|one[\s-]+time(?:\s+payment\s+of)?)\s*:?\s*${WHOLE_MONEY}$`,"i"),"$1"],
+  [new RegExp(String.raw`^${WHOLE_MONEY}\s*(?:\(?\s*(?:lump[\s-]+sum|one[\s-]+time(?:\s+payment)?|only)\s*\)?|/-)$`,"i"),"$1"],
+  [new RegExp(String.raw`^${WHOLE_MONEY}\s*daily$`,"i"),"$1 per day"],
+  [new RegExp(String.raw`^${WHOLE_MONEY}\s*(?:monthly|/\s*(?:mth|mo)|per\s+mth)$`,"i"),"$1 per month"],
+  [new RegExp(String.raw`^(?:up\s+to|max(?:imum)?\.?(?:\s+of)?|limit(?:ed)?(?:\s*:|\s+(?:of|to))|not\s+more\s+than|not\s+exceeding)\s*${WHOLE_MONEY}\s*(?:p\.?\s?a\.?|per\s+annum|yearly|annually)$`,"i"),"up to $1 per year"],
+  [new RegExp(String.raw`^(?:max\.|limit(?:\s*:|\s+of)|not\s+more\s+than|(?:reimbursements?|actual\s+(?:costs?|expenses?)|as\s+charged,?)\s+up\s+to)\s*${WHOLE_MONEY}${CEILING_PERIOD}$`,"i"),"up to $1$3"],
+  [new RegExp(String.raw`^${WHOLE_MONEY}\s*\(?\s*(?:max(?:imum)?\.?|limit)\s*\)?${CEILING_PERIOD}$`,"i"),"up to $1$3"],
+];
+/** A row whose whole label is what the household pays itself ("Policy excess", "Excess per claim", "Your share"): its amount is
+ * never a payout, however it is worded. A cover that pays an excess ("Rental car excess", "Waiver of claim excess") is not one. */
+const OWN_SHARE=/^(?:(?:the|your|a|policy|claims?|standard|basic|compulsory|voluntary|additional|extra|total|own[- ]damage|theft|fire|motor|third[- ]party|windscreen|section|unnamed|named|young|inexperienced|and|or|driver'?s?|applicable)\s+)*excess(?:\s+(?:amount|payable|applicable|you\s+pay))?(?:\s+(?:per|for|on|each|every|any|one|and|an|a|claims?|accident|event|incident|loss|section|visit|trip|vehicle|person|insured|your|all|other))*$|^(?:your|insured'?s|member'?s|patient'?s)\s+(?:own\s+)?(?:share|contribution|portion)(?:\s+(?:of|per|for|each|every|the|a|claims?|bills?|costs?|visit))*$|^(?:amount\s+|what\s+)?you\s+pay(?:\s+(?:first|yourself|per|each|for|every|a|claims?|visit))*$|^self[- ]insured\s+retention$/i;
+/** What a bracket or a word beside it says is covered: "Excess (rental car)" is the cover that pays a hire car's excess. */
+const EXCESS_COVER=/\b(?:rental|rented|hire[ds]?|waiver|waived|cover(?:age|ed)?|protect(?:ion|or)?|reimburs\w*|refund\w*|buy[- ]?(?:back|down))\b/i;
+export const isOwnShare=(label:string)=>!EXCESS_COVER.test(label)&&OWN_SHARE.test(label.replace(/\([^()]*\)/g," ").replace(/\s*,\s*|\s+[-–]\s+/g," ").replace(/[\s:*.\-–]+$/u,"").replace(/^[\s\d.)•*\-–]+/u,"").replace(/\s+/g," "));
+function sameAmount(text:string){for(const [shape,words] of SAME_AMOUNT)if(shape.test(text))return text.replace(shape,words);return text;}
 export function parseBenefitValue(cell:string,options?:{percentageBasis?:PercentageBasis|null}):ParsedBenefitValue|null{
-  const text=(cell??"").replace(/\s+/g," ").trim();
+  const text=sameAmount((cell??"").replace(/\s+/g," ").trim());
   if(!text||text.length>80)return null;
   // A code and one lone digit is a count or a label, never an amount: "NOK 1" (next of kin), "MOP 2" (Critic).
   if(new RegExp(String.raw`^${MORE_CURRENCY_CODES}\s?\d$`).test(text))return null;

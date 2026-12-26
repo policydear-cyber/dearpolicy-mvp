@@ -342,7 +342,9 @@ a.mini-button { display: inline-flex; align-items: center; text-decoration: none
 .evidence-dot.needs_review { background: var(--unresolved); }
 .premium-breakdown-panel, .dashboard-panel { border-radius: var(--r-lg); }
 .premium-breakdown-list, .payment-list { display: grid; gap: var(--sp-2); }
-.premium-breakdown-row, .payment-row { background: var(--surface); border: 1px solid var(--edge); border-radius: var(--r-md); padding: var(--sp-3) var(--sp-3); display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: var(--sp-3); align-items: center; }
+/* The amount never takes more than half the row, its small line wraps instead: "paid once, for 29 September 2026 to
+   4 October 2026" took it all, squeezed the policy's name to a word a line and was printed over it (live check, 26 Dec). */
+.premium-breakdown-row, .payment-row { background: var(--surface); border: 1px solid var(--edge); border-radius: var(--r-md); padding: var(--sp-3) var(--sp-3); display: grid; grid-template-columns: 36px minmax(0, 1fr) fit-content(50%); gap: var(--sp-3); align-items: center; }
 .premium-breakdown-row > div:nth-child(2), .payment-main { display: grid; gap: 2px; }
 .premium-breakdown-row span, .payment-main span, .payment-amount span, .premium-breakdown-value span { color: var(--muted); font-size: var(--fs-xs); }
 .premium-breakdown-row strong, .payment-main strong { font-size: var(--fs-sm); }
@@ -906,7 +908,7 @@ a.mini-button { display: inline-flex; align-items: center; text-decoration: none
   .coverage-card { min-height: 168px; padding: var(--sp-3); }
   .coverage-name { font-size: var(--fs-sm); }
   .coverage-status { font-size: var(--fs-md); }
-  .premium-breakdown-row, .payment-row { grid-template-columns: 34px 1fr; }
+  .premium-breakdown-row, .payment-row { grid-template-columns: 34px minmax(0, 1fr); }
   .premium-breakdown-value, .payment-amount { grid-column: 2; text-align: left; }
   .document-head { grid-template-columns: 36px 1fr; }
   .document-authority { grid-column: 2; justify-self: start; }
@@ -1597,8 +1599,10 @@ div.answer-point { display: grid; gap: var(--sp-1); }
 .cov-unplaced small { color: var(--muted); font-size: var(--fs-xs); margin-left: var(--sp-2); }
 
 /* Account settings: Household, People and Plan usage as tabs under one title. */
-.account-tabs { display: flex; gap: var(--sp-1); margin: 0 0 var(--sp-4); border-bottom: 1px solid var(--line); overflow-x: auto; }
-.account-tabs a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--sp-3); margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--muted); font-weight: 600; text-decoration: none; white-space: nowrap; }
+/* The line under the tabs is drawn inside: as a border the tabs overlapped by a pixel, and a computer showed a stray
+   up-and-down scrollbar beside them (live check, 26 Dec). */
+.account-tabs { display: flex; gap: var(--sp-1); margin: 0 0 var(--sp-4); box-shadow: inset 0 -1px 0 var(--line); overflow-x: auto; }
+.account-tabs a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--sp-3); border-bottom: 2px solid transparent; color: var(--muted); font-weight: 600; text-decoration: none; white-space: nowrap; }
 .account-tabs a:hover { color: var(--ink); }
 .account-tabs a.active { color: var(--ink); border-bottom-color: var(--accent); }
 .section-links { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); justify-content: flex-end; }

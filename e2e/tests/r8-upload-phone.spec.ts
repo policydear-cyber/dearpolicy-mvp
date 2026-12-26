@@ -22,7 +22,7 @@ async function mock(page: Page, plan: Plan, library: () => unknown[]) {
   await page.route("**/api/**", async (route) => {
     const p = new URL(route.request().url()).pathname;
     if (p === "/api/family") return json(route, { family });
-    if (p === "/api/policies") return json(route, { documentSafetyMode: "malware_scan", policies: library() });
+    if (p === "/api/policies") return json(route, { householdId: "h1", documentSafetyMode: "malware_scan", policies: library() });
     if (p === "/api/policies/upload/start") return plan.start ? json(route, plan.start.body, plan.start.status) : json(route, { mode: "signed-url", uploadUrl: "/api/test-put", token: "t1" });
     if (p === "/api/test-put") { await plan.holdPut; return route.fulfill({ status: 200, body: "" }); }
     if (p === "/api/policies/upload/finalize") return json(route, { policyId: "d1" });

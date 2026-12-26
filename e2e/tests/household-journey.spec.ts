@@ -191,7 +191,11 @@ test.describe.serial("synthetic household journey", () => {
     const exportId = ((await link.getAttribute("href")) ?? "").match(/export\/([0-9a-f-]{36})\/download/)?.[1];
     expect(exportId).toBeTruthy();
     const download = await page.evaluate(async (id) => {
-      const res = await fetch(`/api/household/export/${id}/download`, { cache: "no-store" });
+      const ask = () => fetch(`/api/household/export/${id}/download`, { cache: "no-store" });
+      let res = await ask();
+      // The test server (next dev) answers with its own "page not found" page while it is compiling the status route again
+      // (#673, #1542). The app's own refusal is JSON and is never asked twice.
+      if (res.status === 404 && (res.headers.get("content-type") ?? "").includes("text/html")) { await new Promise((r) => setTimeout(r, 2000)); res = await ask(); }
       const buf = new Uint8Array(await res.arrayBuffer());
       let text = ""; for (const b of buf) text += String.fromCharCode(b);
       return { status: res.status, type: res.headers.get("content-type"), text };

@@ -3,6 +3,7 @@ import { requireHouseholdContext, requireHouseholdOwnerContext } from "@/lib/aut
 import { requireHouseholdOwner, NotHouseholdOwnerError } from "@/lib/household/repo";
 import { autoFoldersReady, createFolder, foldersReady, handledDocuments, listFolders } from "@/lib/policies/folders";
 import { CreateFolder, folderError } from "./http";
+import { anotherHouseholdIsOpen } from "@/lib/household/shown-household";
 
 export const runtime = "nodejs";
 // Every member reads the household's policy folders; only the owner creates one (POST uses requireHouseholdOwnerContext).
@@ -27,6 +28,8 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const ctx = await requireHouseholdOwnerContext(request);
+    const elsewhere = anotherHouseholdIsOpen(ctx.householdId, request.nextUrl.searchParams.get("household"));
+    if (elsewhere) return elsewhere;
     const body = CreateFolder.parse(await request.json().catch(() => ({})));
     const id = await createFolder(ctx.householdId, body);
     return NextResponse.json({ ok: true, id });
