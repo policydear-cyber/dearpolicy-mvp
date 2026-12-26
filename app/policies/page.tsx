@@ -675,7 +675,7 @@ export default function PoliciesPage() {
   // fold, less a document still being read (it needs nothing from them and settles on its own).
   // The card's status reads "Benefits not read yet" (its pages read, its benefits not): the review note for benefit
   // rules not read is then left out, as the status already says it.
-  const benefitsNotReadShown = (p: Policy) => { const b = benefitReading[p.id]; return documentReadLabel(p).tone === "ready" && !!b && (b.state === "failed" || b.state === "backed_off"); };
+  const benefitsNotReadShown = (p: Policy) => { const b = benefitReading[p.id]; return !p.not_insurance && documentReadLabel(p).tone === "ready" && !!b && (b.state === "failed" || b.state === "backed_off"); };
   // While its benefits are being read again the card says "Reading its benefits for Coverage…": an earlier "couldn't
   // finish" note would say the opposite on the same card, so it waits for this reading to end (new-household score round 11).
   const benefitsBeingRead = (p: Policy) => { const b = benefitReading[p.id]; return !!b && b.state !== "failed" && b.state !== "backed_off"; };
@@ -868,6 +868,8 @@ export default function PoliciesPage() {
           </> : !processing && policy.processing_status === "ready" ? <CoversPicker policy={policy} family={family} planChoice={planChoice} readOnly={!canManage} onSave={(a) => saveCoverage(policy, a)} referenceLinks={referenceLinks.map((p) => p.name)} /> : null}
 
           {!processing && policy.processing_status === "ready" && (() => {
+            // An everyday bill has no benefits to read: no "couldn’t finish reading its benefits" and no second try (TE2 on #1558).
+            if (policy.not_insurance) return null;
             const state = benefitReading[policy.id];
             const labels = found[policy.id] ?? [];
             // Said once, in plain words: what the household can do, never which internal service failed. Only a reason the

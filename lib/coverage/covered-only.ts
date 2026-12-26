@@ -12,7 +12,7 @@ const EVERYONE = String.raw`you|(?:the\s+|all\s+|each\s+)?insured\s+(?:persons?|
 /** "studying overseas", "aged under 18", "who live abroad": which of them, as printed. */
 const WHICH = String.raw`(?:\s+(?:studying|living|working|aged|under|over|who|on)\b[^.;:]{2,60}?)?`;
 /** One plain condition. A second clause may take it back or add another. */
-const TAIL = String.raw`(?:(?!\b(?:but|unless|except|however|provided|benefits?|riders?|section|S?\$)\b)[^.;:]){4,110}`;
+const TAIL = String.raw`(?:(?!\b(?:but|unless|except|however|provided|benefits?|riders?|section|S?\$|(?:tell|told|notify|notified|inform|informed|let|report|reported)\s+(?:us|it|to\s+us))\b)[^.;:]){4,110}`;
 const ONLY = String.raw`(?:(?:are|is|will\s+be)\s+(?:only\s+covered|covered\s+only)|(?:are|is|will\s+be)\s+covered\s+under\s+this\s+(?:policy|plan)\s+only)\s+(?:while|when|during|if)\s+${TAIL}`;
 const WHOLE = [String.raw`(?:${EVERYONE})\s+${ONLY}`, String.raw`(?:(?:the|this|your)\s+)?(?:cover(?:age)?|policy|plan)\s+(?:applies\s+only|only\s+applies|is\s+(?:valid|in\s+force)\s+only)\s+(?:while|when|during|if)\s+${TAIL}`,
   // Something of the person's own ends it. Not the ordinary end of any policy, nor what they did.
