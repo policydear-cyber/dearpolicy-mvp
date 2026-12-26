@@ -2689,8 +2689,9 @@ const NOT_A_ROW = (line: string) => { const sums = moneyFiguresIn(line); return 
 /** A particular of the policy or the person, not a heading of a table of prices: "Sex: M", "Premium payment mode: Monthly", "Premium
  * term 20 years". A closed list of labels, each with its value (Test engineer, PR 1616). "Payment mode: M" says what the M is. */
 const PARTICULAR = /^(?!.*\bM\s*=)\W*(?:(?:life\s+(?:insured|assured)(?:['\u2019]s)?\s+)?(?:sex|gender|(?:non-?\s?)?smok(?:er|ing)(?:\s+status)?)|(?:mode|frequency|method)\s+of\s+(?:premium\s+)?payment|(?:premium\s+)?(?:payment|billing)\s+(?:mode|frequency|method|term|period)|premiums?\s+(?:paying\s+|payment\s+)?(?:term|period|mode|frequency|due\s+dates?|status|expiry(?:\s+date)?|payer|waiver|holiday))\s*(?:[:|\t]|\s)\s*(?!M\s*$|M\s*=|(?:male|m)\s*[|\t\/]\s*(?:female|f)\b)\S[^\t|]*$/i;
-/** What a bill is paid by, in a hospital plan: "Room charges | As charged", "Reasonable and customary charges apply". No price here. */
-const AS_BILLED = /\bas\s+(?:charged|billed)\b|\breasonable\s+and\s+customary\b|\bless\s+any\s+(?:fees?|charges?)\b|\bincludes?\s+GST\b/i;
+/** What a bill is paid by, in a hospital plan: "Room charges | As charged", "Reasonable and customary charges apply". No price here.
+ * "Premium rates (includes GST)" is the heading of a table of prices (Test engineer, PR 1629). */
+const AS_BILLED = /\bas\s+(?:charged|billed)\b|\breasonable\s+and\s+customary\b|\bless\s+any\s+(?:fees?|charges?)\b|^(?!\W*(?:(?:our|the|current|standard|monthly|annual|yearly|quarterly)\s+){0,3}premium\s+(?:rates?|table)\s*[(,]?\s*includes?\s+GST\W*$).*\bincludes?\s+GST\b/i;
 const SEX_M = /^\W*(?:life\s+(?:insured|assured)(?:['\u2019]s)?\s+)?(?:sex|gender)\s*(?:[:|\t]\s*M\s*$|\/\s*age\s*[:|\t]\s*[MF]\s*\/\s*\d)/i;
 /** A title of what is paid out ("Schedule of benefits", "Your cover at a glance"): a price said above it is not about the rows under it. */
 const BENEFITS_TITLE = /^\W*(?:(?:your|the|summary|schedule|table|list|key|main|policy|plan|of|insurance)\s+)*(?:benefits?|cover(?:age)?)(?:\s+(?:at\s+a\s+glance|summary|schedule|table|details|provided|payable))?\W*$/i;
@@ -4818,6 +4819,7 @@ export function readModelAnswer(json: unknown): ModelAnswer | null {
     // The benefit table row's own printed conditions, set by the row step (lib/benefit-table/chat.ts): only ever used to
     // refuse more.
     ...(Array.isArray(s.rowConditions) ? { rowConditions: asStrings(s.rowConditions) } : {}),
+    ...(typeof s.rowBeside === "string" ? { rowBeside: s.rowBeside } : {}), ...(s.rowYouPay === true ? { rowYouPay: true as const } : {}),
   }));
   return { bottomLine: o.bottomLine, statements, nextSteps: asStrings(o.nextSteps).slice(0, 3), question: typeof o.question === "string" && o.question.trim() ? o.question.trim() : null };
 }
@@ -5465,7 +5467,7 @@ export function verifyAnswer(household: Household, model: ModelAnswer, written: 
       const nights = nightsGiven && stayPays({ ...st, perDay: { stayDays: nightsGiven } }, at, household, r.amount, [nightsAsDays(written[0]), ...written.slice(1)]) ? nightsGiven : null;
       const weeksGiven = !stay && !nights && !r.amount.illustration ? stayWeeksSaid(written) : null;
       const weeks = weeksGiven && stayPays({ ...st, perDay: { stayDays: weeksGiven } }, at, household, r.amount, [weeksAsDays(written[0]), ...written.slice(1)]) ? weeksGiven : null;
-      checked.push({ s: st, found: at, amount: r.amount, person, note: null, base: r.base ?? null, whole, stay, nights, weeks, count: st.perDay || st.ofBill ? null : countPays(at, household, r.amount, written, st.conditions, st.rowConditions), bill: st.ofBill && !r.amount.illustration ? billAgainst(st, at, household, r.amount, written, person) : null });
+      checked.push({ s: st, found: at, amount: r.amount, person, note: null, base: r.base ?? null, whole, stay, nights, weeks, count: st.perDay || st.ofBill || st.rowYouPay ? null : countPays(at, household, r.amount, written, st.conditions, st.rowConditions), bill: st.ofBill && !r.amount.illustration ? billAgainst(st, at, household, r.amount, written, person) : null });
     } else if (st.kind === "fact") {
       // A point that also says something about cover, pay, claims or terms ("… under the Shield policy, with a 30-day
       // waiting period") keeps its own words (Critic #936 LOW): a condition is never folded into a list.
@@ -5659,14 +5661,19 @@ export function verifyAnswer(household: Household, model: ModelAnswer, written: 
       if (place && !/^Up to /.test(c.amount.text) && CAP_BEFORE.test(pageText.slice(place.start, place.start + place.at).replace(/(?:[A-Z]{1,3}\$|RM|[A-Z]{3}|\$)\s*$/, ""))) c.amount = { ...c.amount, text: "Up to " + c.amount.text };
       conditions.push(...unsaidTerms(pageText, c.found, c.amount.value, [text, c.amount.text, ...conditions, c.whole ?? ""].join(" ")));
     }
+    // The table row's own line can print more beside its amount than the model was given or said: it goes with the amount, as
+    // on the Benefits page ("S$500" was shown without "or 75% of salary, whichever is lower"; chat loop probe, 26 Dec).
+    if (c.amount && c.s.rowBeside && !saysTerm([text, c.amount.text, ...conditions].join(" "), c.s.rowBeside)) conditions.push(c.s.rowBeside);
     // A figure on a row that is the household's own share of a bill (a deductible, excess, co-payment or out-of-pocket
     // maximum, lib/coverage/benefit-sum-line.ts, the rule Coverage uses) is what they pay, never what the plan pays: it
     // gets no "Up to", and words that do not say it is their share give way to the row's own label (TE2 round 63 #2).
-    const share = c.amount && !c.amount.illustration && doc && c.found ? shareRowLabel(doc, c.found, c.amount.value) : null;
+    const share = c.amount && !c.amount.illustration && doc && c.found ? c.s.rowYouPay ? "" : shareRowLabel(doc, c.found, c.amount.value) : null;
     if (share != null && c.amount) {
       shareCards.add(`s${i + 1}`);
-      c.amount = { ...c.amount, text: c.amount.text.replace(/^Up to /, "") };
-      if (!SAYS_SHARE.test(text) || SAYS_PLAN_PAYS.test(text)) text = share ? `${share}: your own share of the bill, not what the plan pays.` : "Your own share of the bill, not what the plan pays.";
+      // "You pay up to S$50": the most they pay, as their row prints it (Test engineer, round 55).
+      if (!c.s.rowYouPay) c.amount = { ...c.amount, text: c.amount.text.replace(/^Up to /, "") };
+      // The table row's own label already says it is the part they pay, and only that label keeps its amount.
+      if (!c.s.rowYouPay && (!SAYS_SHARE.test(text) || SAYS_PLAN_PAYS.test(text))) text = share ? `${share}: your own share of the bill, not what the plan pays.` : "Your own share of the bill, not what the plan pays.";
     }
     let source: AnswerStatement["source"] = null;
     if (c.found && doc) {

@@ -1,7 +1,7 @@
 /** Ask never shows a figure printed in thousands or millions as the plain sum: "5,000" under "Figures in S$'000" was shown as
  * S$5,000 on a page that declares its currency (chat loop probe, 25 Dec). The figure is left out. Scripted: made-up documents
  * and a fixed model statement, no real model. */
-import { figuresIn } from "@/lib/chat/answer-verification";
+import { figuresIn, moneyFiguresIn } from "@/lib/chat/answer-verification";
 import assert from "node:assert/strict";
 import type { Household } from "@/lib/simple-chat/library";
 import { readModelAnswer, verifyAnswer } from "@/lib/simple-chat/verify";
@@ -204,6 +204,14 @@ test("a whole sum beside its currency's name, or before its code, is read", () =
 });
 for (const text of ["Benefits in Singapore Dollars 2026", "All amounts in Singapore Dollars 1", "Singapore Dollars 2026", "Singapore Dollars 1.5 million", "Singapore Dollars 90 days", "Singapore Dollars 50%", "Rate per 1,000 (SGD)", "Units of 1,000 (SGD)", "Plan 150K SGD", "Plan 150,000 (SGD)", "Currency: Singapore Dollars 1. Hospital benefits", "Singapore Dollars 2) Surgery", "Currency Singapore Dollars 3 - Maternity", "Rate / 1,000 (SGD)", "Rate for 1,000 (SGD) sum assured", "Limit x 1,000 (SGD)", "Multiples of 1,000 (SGD)", "Policy 123,456 (SGD)", "a 401K USD plan", "Non-US Dollars 300", "150,000 (SGD) thousand"]) test(`${text} prints no sum`, () => assert.deepEqual(figuresIn(text), []));
 test("one sum has one currency", () => { assert.deepEqual(figuresIn("US$ 150K SGD").map((f) => f.currency), ["USD"]); assert.deepEqual(figuresIn("Singapore Dollars 150,000. This is paid once.").map((f) => f.value), [150000]); assert.deepEqual(figuresIn("Singapore Dollars 50").map((f) => f.value), [50]); });
+for (const [text, want] of [["Limit per policy\t150,000 (SGD)", 1], ["Limit per certificate 150K SGD", 1], ["Policy 123,456 (SGD)", 0], ["Certificate\t123,456 (SGD)", 0]] as const) test(`${text}: ${want ? "a sum" : "a number of the paper"}`, () => assert.equal(figuresIn(text).length, want));
+// Forms Ask left out, or read as a part of the sum: "S$ 150 000" was S$150 (chat loop probe, 26 Dec).
+for (const [text, currency, value] of [["SGD$1,500", "SGD", 1500], ["SGD $1,500", "SGD", 1500], ["USD$1,500 per year", "USD", 1500], ["HKD$1.5 million", "HKD", 1500000], ["SGD$150K", "SGD", 150000], ["Sing$1,500", "SGD", 1500],
+  ["(S$) 1,500", "SGD", 1500], ["(RM) 1,500.00", "MYR", 1500], ["S$: 1,500", "SGD", 1500], ["S$ 5 000", "SGD", 5000], ["S$150 000 per year", "SGD", 150000], ["RM 1 250 000", "MYR", 1250000], ["S$1'500'000", "SGD", 1500000], ["CHF 1'500.00", "CHF", 1500]] as const)
+  test(`${text} is the whole sum`, () => assert.deepEqual(moneyFiguresIn(text).map((f) => [f.currency, f.value]), [[currency, value]]));
+// Two numbers side by side, a code, or a rate stay as they were.
+for (const [text, want] of [["S$50 100", [50]], ["S$300 365 days", [300]], ["S$5 200 visits", [5]], ["S$500 000-111-222", [500]], ["S$100 000 123", [100]], ["S$1,500 000", [1500]], ["Rate per (S$) 1,000", []], ["1,000 (SGD) 1,500", []], ["SGD: 2026", []], ["Amounts (S$) 1", []], ["1,500 SGD $2,000", [1500, 2000]]] as const)
+  test(`${text} is read as before`, () => assert.deepEqual(moneyFiguresIn(text).map((f) => f.value), [...want]));
 for (const text of ["SGD 150,000 (SGD)", "S$ 150K SGD", "Singapore Dollars 150,000 SGD", "Singapore Dollars 150,000.00 (S$)"]) test(`${text} is one sum`, () => assert.deepEqual(figuresIn(text).map((f) => [f.currency, f.value]), [["SGD", 150000]]));
 test("a death benefit of millions is never a few dollars because the paper speaks of costs somewhere", () => {
   const row = "Death benefit\tS$1.50M";
@@ -226,6 +234,9 @@ test("the particulars of a policy make no price of a cover", () => {
   for (const line of ["We waive your premium", "There is a grace period for premiums", "See the table of rates", "You can stop paying premiums at any time and we waive the cost", "How we set our prices"]) assert.deepEqual(amounts([[line, row]], row, "S$1.50", null), [], line);
   const rider = "Fracture rider\tS$1.50M";
   for (const line of ["Payment mode: M", "Rider\tMonthly premium", "Rider\tMale\tFemale", "Sex\tMale\tFemale", "Premium term (M = monthly)", "Our monthly premium rates", "Monthly premium", "Monthly premium\tPlan A"]) assert.deepEqual(amounts([[line, rider]], rider, "S$1.50", null), ["S$1.50"], line);
+  for (const line of ["Premium rates (includes GST)", "Monthly premium rates, includes GST"]) assert.deepEqual(amounts([[line, rider]], rider, "S$1.50", null), ["S$1.50"], line);
+  // A note about tax is no heading of a table of prices.
+  for (const line of ["Premium includes GST", "The premium rates include tax and the premium includes GST"]) assert.deepEqual(amounts([[line, "Death benefit\tS$1.50M"]], "Death benefit\tS$1.50M", "S$1.50", null), [], line);
 });
 test("another row's own fee makes no price of a cover", () => {
   for (const above of ["Surgeon's fees\tS$5,000", "Hospital charges\tS$500"]) assert.deepEqual(amounts([[above, "Death benefit\tS$1.50M"]], "Death benefit\tS$1.50M", "S$1.50", null), [], above);
