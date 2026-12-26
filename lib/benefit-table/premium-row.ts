@@ -51,10 +51,10 @@ const CHARGE_SECTION = /^(?:policy\s+|plan\s+)?(?:fees?\s*(?:and|&|\/)\s*charges
 const BEFORE = String.raw`^(?:(?:the|total|monthly|annual|yearly|initial|full|partial|first\s+policy\s+year\s+reduction\s+of(?:\s+the)?)\s+)*`;
 const AFTER = String.raw`(?:\s+(?:to[\s-]date|rate|factors?|reduction|for\s+(?:this|the|your)\s+(?:plan|policy)))?(?:,\s*policy\s+years?\s+[\d\s\u2013\u2014-]+)?$`;
 /** Charges only an insurance policy takes, by their whole name. */
-const POLICY_CHARGE = new RegExp(String.raw`${BEFORE}(?:(?:policy\s+fees?|(?:premium\s+holiday|(?:early\s+)?surrender|benefit|fund\s+management|mortality)\s+(?:fees?|charges?))|costs?\s+of\s+insurance|distribution\s+costs?)${AFTER}`, "i");
+const POLICY_CHARGE = new RegExp(String.raw`${BEFORE}(?:(?:policy\s+fees?|(?:premium\s+holiday|(?:early\s+)?surrender|benefit|fund\s+management|mortality)\s+(?:fees?|charges?))|costs?\s+of\s+insurance|bid[\s-]+offer\s+spread|(?:premium\s+)?allocation\s+charges?|distribution\s+costs?)${AFTER}`, "i");
 /** Charges an airline, a bank or a landlord takes too: the policy's own only under its fees heading, or when the quote ties
  * them to the policy. */
-const ANY_CHARGE = new RegExp(String.raw`${BEFORE}(?:plan|account|administration|admin|maintenance|management|(?:fund\s+)?switching|premium|(?:partial\s+)?withdrawal|insurance)\s+(?:fees?|charges?)${AFTER}`, "i");
+const ANY_CHARGE = new RegExp(String.raw`${BEFORE}(?:(?:plan|(?:account\s+)?maintenance|account|administration|admin|management|(?:fund\s+)?switching|premium|(?:partial\s+)?withdrawal|insurance|(?:policy\s+)?reinstatement)\s+(?:fees?|charges?)|early\s+withdrawal\s+(?:fees?|charges?|penalty)|stamp\s+dut(?:y|ies))${AFTER}`, "i");
 const TIED = /\b(?:charged|deducted|levied|imposed|payable|taken)\s+(?:\w+\s+){0,2}?(?:to|from|on|against|out\s+of|under|by\s+cancelling)\s+(?:your|the|this|each)\s+(?:policy|plan|policy\s+account|units?|fund|premiums?|policy\s+value|account\s+value)\b|\bdeducted\s+(?:each\s+month|every\s+month|monthly)\b/i;
 /** The policy pays it, gives it back or limits it, or somebody else takes it: a benefit, or not ours to say. */
 const NOT_OURS = /\b(?:reimburs\w*|refund\w*|we\s+(?:will\s+|shall\s+)?(?:pay|cover)|waiv\w*|covers?|covered|insured\s+for|up\s+to|as\s+charged|maximum|limit\w*|charged\s+by|(?:payable|paid)\s+(?:to|by\s+us)|(?:levied|imposed)\s+by)\b/i;
