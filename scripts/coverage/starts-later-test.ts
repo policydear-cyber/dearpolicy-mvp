@@ -25,7 +25,7 @@ async function main() {
   }
   for (const k of Object.keys(process.env)) if (/API_KEY|ANTHROPIC|OPENAI/i.test(k)) delete process.env[k];
   globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
-  const ids = [randomUUID(), randomUUID()];
+  const ids = Array.from({ length: 7 }, () => randomUUID());
   Object.assign(process.env, { DEV_AUTH_ENABLED: "1", DEARPOLICY_BENEFIT_TABLE: "1", DEARPOLICY_ALPHA_ACCOUNTS: ids.join(",") });
   const { query } = await import("@/lib/db/client");
   const { GET: dashboard } = await import("@/app/api/dashboard/route");
@@ -66,6 +66,13 @@ async function main() {
     const t = tile("Death") as Tile;
     assert.equal(t.amount, 216000, JSON.stringify(t)); assert.ok(!(t.parts ?? []).some((p) => p.startsText));
     assert.equal(tile("Hospitalisation").status, "covered");
+  });
+  await test("what the person pays, a pet's or a daily benefit in a bracket is no hospital cover", async () => {
+    let n = 2;
+    for (const b of ["Hospital bills (deductible)", "Hospital bills (your share)", "Hospital treatment (pets)", "Hospitalisation (daily)", "Hospital expenses (excess)"]) {
+      const t = (await household(ids[n++], [["Finch Care", "FC-10021", [[b, 2000]], -50, 300]]))("Hospitalisation") as Tile & { displayAmount?: string | null };
+      assert.deepEqual([t.status, t.amount ?? null, t.displayAmount ?? null], ["not_covered", null, null], b);
+    }
   });
   console.log(`starts later: ${passed} passed, ${failures.length} failed`);
   for (const f of failures) console.error(" - " + f);

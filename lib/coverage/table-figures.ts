@@ -31,7 +31,12 @@ const NAMES: [string, RegExp][] = [
  * treatment" or "Hospital deductible" stay where their own names put them. */
 const HOSPITAL_BILL_NAME = /^(?:(?:private|public|government)\s+)?(?:(?:medical\s*(?:,|and|&|\/)\s*)?hospital(?:i[sz]ation)?(?:\s*(?:,|and|&|\/)\s*(?:surgery|surgical|medical))?\s+(?:bills?|expenses?|charges?|costs?|fees?|treatment)|hospital(?:i[sz]ation)?\s*(?:and|&)\s*(?:surgical|surgery)(?:\s+(?:benefits?|cover|insurance))?)$/i;
 const HOSPITALISATION_NAME = /^hospitali[sz]ation(?:\s+(?:benefits?|cover))?$/i;
-const wholeName = (benefit: string) => benefit.replace(/\s*\([^()\d]*\)\s*$/, "").trim();
+/** The brackets that leave a hospital bill's name as it is. Any other ("(deductible)", "(your share)", "(not covered)",
+ * "(daily)", "(pets)") may say it is what the person pays, no cover, or another kind, so the name is not read. */
+const PLAIN_BRACKET = /\s*\((?:as\s+charged|in-?patient(?:\s+and\s+day\s+surgery)?|(?:and|incl(?:uding|\.)?)\s+(?:day\s+)?surgery|(?:per|each|a|every)\s+(?:policy\s+)?year|yearly|annual(?:\s+limit)?|in\s+total)\)$/i;
+const wholeName = (benefit: string) => benefit.trim().replace(PLAIN_BRACKET, "");
+/** A bracket that says the row's figure is the person's own share, or that nothing is covered. */
+const PERSON_PAYS_BRACKET = /\([^()]*\b(?:deductibles?|excess|co-?\s?(?:pay(?:ment)?s?|insurance)|(?:your|own)\s+share|you\s+pay|not\s+(?:covered|included|payable)|excluded|exclusions?)\b[^()]*\)/i;
 /** "Hospitalisation" alone may name a daily cash benefit: with a figure paid by the
  * day or another period it says neither which, so the row has no kind. */
 const byPeriod = (r: object) => { const f = (r as { figure?: { kind?: string; unit?: string } | null }).figure; return f?.unit === "per_day" || f?.unit === "per_period"; };
@@ -221,6 +226,7 @@ export function categoryOfBenefit(benefit: string, section?: string | null, who?
   // to other people") pays a third party, never the person's own death, injury or hospital bill.
   if (isLiability(benefit) || (section && (isLiability(section) || LIABILITY_SECTION.test(section.trim())))) return null;
   const category = NAMES.find(([name, re]) => re.test(benefit) && !(name === "Personal Accident" && causeOf(benefit) !== "accident"))?.[0] ?? (isLifeCoverName(benefit, who) ? "Death" : HOSPITAL_BILL_NAME.test(wholeName(benefit)) || HOSPITALISATION_NAME.test(wholeName(benefit)) ? "Hospitalisation" : null);
+  if (category === "Hospitalisation" && PERSON_PAYS_BRACKET.test(benefit)) return null;
   // A row naming the person themselves as the dependant is theirs: its relationship word is no veto (asOwnRow).
   const vetoed = asOwnRow(benefit, who).replace(PAID_TO, "");
   if ((category === "Death" || category === "Personal Accident" || category === "Total Permanent Disability")

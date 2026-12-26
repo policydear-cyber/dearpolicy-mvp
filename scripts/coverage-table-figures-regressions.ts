@@ -781,6 +781,9 @@ test("a row whose whole name is the hospital bill is hospital cover; any other w
   for (const b of ["Hospital bills", "Hospital and surgical bills", "Hospital & Surgical", "Hospitalisation", "Hospitalization benefit", "Hospital costs (as charged)", "Private hospital treatment", "Medical and hospital expenses"]) assert.equal(categoryOfBenefit(b), "Hospitalisation", b);
   for (const b of ["Hospital bills overseas", "Pre-hospital treatment", "Post-hospitalisation treatment", "Hospital deductible", "Hospital bills you pay first", "Animal hospital bills", "Emergency overseas hospitalisation", "Hospitalisation waiting period", "Hospital list"]) assert.equal(categoryOfBenefit(b), null, b);
   assert.equal(categoryOfBenefit("Hospitalisation cash"), "Hospital Cash");
+  for (const b of ["deductible", "excess", "co-payment", "your share", "not covered", "pets", "daily", "waiting period"]) for (const n of ["Hospital bills", "Hospitalisation"]) assert.equal(categoryOfBenefit(`${n} (${b})`), null, `${n} (${b})`);
+  for (const b of ["Hospital expenses (deductible)", "Hospital charges (your share)", "Inpatient treatment (not covered)"]) assert.equal(categoryOfBenefit(b), null, b);
+  for (const b of ["Hospital bills (per policy year)", "Hospitalisation (inpatient)", "Hospital expenses (restructured hospital)"]) assert.equal(categoryOfBenefit(b), "Hospitalisation", b);
   const kinds = (benefit: string, unit: "lump_sum" | "up_to" | "per_day") => categoryRows("Hospitalisation", [row(benefit, { figure: { kind: "printed", amount: 200, currency: "SGD", unit } })]).length;
   assert.deepEqual([kinds("Hospitalisation", "up_to"), kinds("Hospitalisation", "per_day")], [1, 0]);
 });
