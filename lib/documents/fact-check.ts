@@ -1277,7 +1277,7 @@ export function factCheckExtraction(raw: PolicyExtraction, pages: Page[], opts: 
   const receiptLine = (line: string) => ((receiptDoc && RECEIPT_PAYING.test(line)) || (deductionDoc && DEDUCTED.test(line) && !DEDUCTION_NOT_DONE.test(line))) && !NOT_A_PREMIUM_RECEIPT.test(line);
   // A payment is never vouched by a line saying it was not paid: a cheque returned, dishonoured or bounced, a payment
   // reversed, a premium unpaid (TE2 on #1272: "Received S$468.00 cheque returned unpaid" would be stored as paid).
-  const premiumLine = (text: string, amount: number, payment = false) => { const lines = text.split("\n"); return lines.some((line, i) => moneyPrinted(line, amount) && !(totalPrinted && EXCL_TAX.test(line)) && !(payment && (NOT_PAID.test(line) || takenBack(lines, i, amount))) && (PAYING_LINE.test(line) || receiptLine(line) || feePremiumLine(line, amount) || YOU_PAY.test(line) || premiumAsCost(lines, i) || underPremiumHeading(lines, i)) || (!(payment && (NOT_PAID.test(line) || takenBack(lines, i, amount))) && underPremiumColumn(lines, i, amount, payment))); };
+  const premiumLine = (text: string, amount: number, payment = false) => { const lines = text.split("\n"); return lines.some((line, i) => moneyPrinted(line, amount) && !(totalPrinted && EXCL_TAX.test(line)) && !(payment && (NOT_PAID.test(line) || notMade(lines, i, amount) || takenBack(lines, i, amount))) && (PAYING_LINE.test(line) || receiptLine(line) || feePremiumLine(line, amount) || YOU_PAY.test(line) || premiumAsCost(lines, i) || underPremiumHeading(lines, i)) || (!(payment && (NOT_PAID.test(line) || notMade(lines, i, amount) || takenBack(lines, i, amount))) && underPremiumColumn(lines, i, amount, payment))); };
   let premium = raw.premium;
   if (premium.amount != null && !pages.some((p) => premiumLine(p.text, premium.amount!))) { premium = { amount: null, currency: null, frequency: null }; dropped.push("a premium that is not printed in this document"); }
   if (premium.frequency && frequencyContradicted(fullText, premium.frequency)) premium = { ...premium, frequency: null };
@@ -1397,7 +1397,10 @@ const DEDUCTION_NOT_DONE = /\b(?:will|shall|would|if|when|unless|may|could|not|u
  * condition, an earlier payment, or one that gives another amount. */
 const PAID_THING = String.raw`(?:this|the|your|that)\s+(?:(?:premium|giro|card|bank|monthly|annual|cheque|direct\s+debit)\s+)?(?:payment|premium|deduction|debit|cheque|check|transaction|contribution)`;
 const UNDONE = String.raw`(?:returned|reversed|rejected|declined|refused|dishonou?red|bounced|cancell?ed|recalled|unsuccessful|refunded|fail(?:ed)?|not\s+(?:successful|honou?red|go(?:ne)?\s+through|clear(?:ed)?|complete[d]?|accepted))`;
-const TAKEN_BACK = new RegExp(String.raw`\b${PAID_THING}\s+(?:(?:was|were|is|has|has\s+been|did|could|later|then|subsequently)\s+){0,3}(?:be\s+)?${UNDONE}\b|\b(?:bank|card\s+(?:issuer|company))\s+(?:(?:has|have|later|then|subsequently)\s+){0,2}(?:returned|reversed|rejected|declined|refused|dishonou?red|recalled|not\s+honou?red)\s+${PAID_THING}\b`, "i");
+/** The insurer or the bank tried and failed: "we could not collect", "we were unable to deduct". */
+const COLLECT = String.raw`(?:collect|deduct|debit|charge|process|take|receive|complete|clear)`;
+const COULD_NOT = String.raw`\b(?:(?:could|did|can)(?:\s+not|n['\u2019]t)|cannot|(?:was|were|are|been)\s+(?:unable|not\s+able)\s+to)\s+${COLLECT}`;
+const TAKEN_BACK = new RegExp(String.raw`${COULD_NOT}\s+${PAID_THING}\b|\b${PAID_THING}\s+(?:(?:was|were|is|has|has\s+been|did|could|later|then|subsequently)\s+){0,3}(?:be\s+)?${UNDONE}\b|\b(?:bank|card\s+(?:issuer|company))\s+(?:(?:has|have|later|then|subsequently)\s+){0,2}(?:returned|reversed|rejected|declined|refused|dishonou?red|recalled|not\s+honou?red)\s+${PAID_THING}\b`, "i");
 /** "It was later returned.", only straight after the payment: later on "it" may be anything ("You asked for an add-on. It was declined."). */
 const IT_TAKEN_BACK = new RegExp(String.raw`^\W*(?:it|this)\s+(?:was|has\s+been)\s+(?:later\s+|then\s+|subsequently\s+)?${UNDONE}\b`, "i");
 /** Tried again and paid after all, in the rest of the sentence or in a sentence of its own ("We collected it again on 5 March"), never
@@ -1419,6 +1422,22 @@ const takenBack = (lines: readonly string[], i: number, amount: number) => {
     return !rest.split(/[,;]|\b(?:and|but)\b/i).some((l) => PAID_AFTER_ALL.test(l) && !NOT_PAID_YET.test(l)) && !said.slice(n + 1).some((l) => SAID_PAID_AFTER.test(l) && !NOT_PAID_YET.test(l));
   });
 };
+/** Said of the payment in its own sentence: it failed, or it is not made yet. */
+const FAILED = new RegExp(String.raw`${COULD_NOT}\b|\b(?:have|has|had|was|were|is)(?:\s+not|n['\u2019]t)\s+(?:yet\s+)?(?:been\s+)?(?:received|collected|deducted|debited|charged|processed|cleared|completed|successful|gone\s+through)\b|\bdid(?:\s+not|n['\u2019]t)\s+go\s+through\b|\b(?:tried|attempted|trying|attempting)\s+to\s+${COLLECT}\b|\b(?:failed|unsuccessful|insufficient\s+funds|on\s+hold|being\s+processed)\b|(?<!\b(?:fees?|charges?|penalty|interest)\s+(?:(?:is|was|were|has\s+been)\s+)?)\b(?:waived|written\s+off)\b|(?<!\b(?:no|nothing|none|not|nil|without)\b[^.;]{0,30})\b(?:pending|outstanding|overdue)\b`, "i");
+const CHARGED_BACK = /\bcharge(?:d\s+|-|\s)?back\b/i;
+/** The payment's own status, printed under it. A bare "Status" may be the policy's or the application's, so only a failure counts there. */
+const STATUS_NOT_PAID = /^\W*(?:(?:payment|transaction|deduction|giro|collection)\s+(?:status|result|outcome)\W*(?:failed|unsuccessful|not\s+(?:successful|paid|received|completed?)|declined|rejected|cancell?ed|pending|processing|in\s+progress|on\s+hold|unpaid|outstanding|overdue)|(?:status|result)\W*(?:failed|unsuccessful|not\s+successful))\b/i;
+/** Whether the paper says beside the amount that this payment failed or is still to come. A sentence that also says it was paid in the
+ * end ("the overdue premium of S$88 was paid on 3 March") is a payment, and a sentence with a condition is about another one. */
+function notMade(lines: string[], i: number, amount: number): boolean {
+  const said = lines[i]!.split(/(?<=[a-z\d)][.!?])\s+(?=\p{Lu})/u).filter((s) => moneyPrinted(s, amount));
+  if (said.length && said.every((s) => (CHARGED_BACK.test(s) || (FAILED.test(s) && !s.split(/[,;]|\b(?:and|but|after)\b/i).some((l) => /\b(?:paid|received|collected|cleared|successful(?:ly)?|went\s+through|settled)\b/i.test(l) && !/\b(?:not|n['\u2019]t|unable|tried|attempted|to\s+be|be\s+paid|until|please|must)\b/i.test(l)))) && !/\b(?:if|when|unless|should|may|might|would)\b/i.test(s))) return true;
+  for (const line of lines.slice(i + 1, i + 4)) {
+    if (/\d[.,]\d{2}\b|[$\u00a3\u20ac]\s?\d/.test(line.replace(/\b\d{1,4}[./-]\d{1,2}[./-]\d{2,4}\b/g, " "))) return false;
+    if (STATUS_NOT_PAID.test(line)) return true;
+  }
+  return false;
+}
 const NOT_PAID = /\b(?:unpaid|not\s+(?:been\s+)?paid|returned|dishono(?:u)?red|bounced|reversed|rejected|declined)\b/i;
 // "payment"/"paid" as words: "repayment" (a policy loan repaid) and "unpaid" never make a line about paying a premium.
 const PAYING_LINE = /premium|contribution|payable|(?<![a-z])(?<!\blate\s)payments?|(?<![a-z])(?:pre)?paid(?![a-z])|total|amount\s+due|giro|instal|deducted\s+from\s+(?:your\s+|the\s+employee'?s?\s+)?(?:salary|pay(?!out)|payroll|wages)|(?:salary|payroll|wage)\s+deductions?|보험료|납입|保険料|保费|保費|pr[êé]mio(?!\s+(?:por|de)\s+sobreviv)|premio(?!\s+(?:por|de)\s+sobreviv)|\bprimas?(?:\s+(?:mensual|anual|neta|total|semestral|trimestral|[úu]nica|a\s+pagar)\b|\s*:)|mensalidade|cotisation|(?:y[ıi]ll[ıi]k|ayl[ıi]k|toplam|net|br[üu]t|[öo]denecek|pe[şs]in|taksit)\s+prim(?:i|ler[ıi]?)?\b(?!\s+(?:iade|muafiyet|indirim))|\bprim(?:i|ler[ıi]?)?\s*(?::|tutar[ıi]|bedel[ıi])|sk[łl]adk|ph[íi]\s+b[ảa]o\s+hi[ểe]m|t[ổo]ng\s+ph[íi]|ph[íi]\s+thanh\s+to[áa]n|s[ốo]\s+ti[ềe]n\s+thanh\s+to[áa]n|ασφ[άα]λιστρ|страхов(?:ая|ой|ую)\s+преми|страховой\s+взнос|(?<!leistungs)pr[äa]mie(?!n?(?:befreiung|r[üu]ckerstattung|frei))|(?<!eigen)beitrag(?!s?befreiung|s?r[üu]ckerstattung|sfrei)/i;
