@@ -4,6 +4,7 @@ import { requireCurrentUser, UnauthenticatedError, type SessionUser } from "@/li
 import { cookies } from "next/headers";
 import { currentPasswordIsRight, CURRENT_PASSWORD_REQUIRED_MESSAGE, CURRENT_PASSWORD_WRONG_MESSAGE } from "@/lib/auth/current-password";
 import { SET_PASSWORD_PASS_COOKIE, setPasswordPassIsFor, withoutSetPasswordPass } from "@/lib/auth/set-password-pass";
+import { PASSWORD_UNSET } from "@/lib/auth/signup-gate";
 import { createDbRateLimiter } from "@/lib/http/db-rate-limit";
 
 export const runtime = "nodejs";
@@ -58,7 +59,7 @@ export async function POST(request: Request) {
   }
 
   const supabase = await createSupabaseServerClient();
-  const { error } = await supabase.auth.updateUser({ password });
+  const { error } = await supabase.auth.updateUser({ password, data: { [PASSWORD_UNSET]: null } });
   if (error) {
     const same = error.code === "same_password";
     const refused = NextResponse.json({ error: error.message, ...(same ? { reasonCode: "SAME_PASSWORD" } : {}) }, { status: 400 });

@@ -342,6 +342,7 @@ test("sign-in: form values read at submit, button disabled only while busy, one 
 
 test("customerMessage: the server's signed-out answer is said in plain words, and nothing else is caught by it", async () => {
   const { SIGNED_OUT_MESSAGE, isSignedOutAnswer } = await import("../components/customer-text");
+  for (const raw of ["No household", "No household."]) assert.equal(customerMessage(raw, "fallback"), "You\u2019re not in this household now. Refresh the page to go on.");
   assert.equal(SIGNED_OUT_MESSAGE, "You\u2019ve been signed out. Sign in again to carry on.");
   for (const raw of ["Not authenticated", "Not authenticated.", " not authenticated "]) {
     assert.equal(customerMessage(raw, "fallback"), SIGNED_OUT_MESSAGE);
