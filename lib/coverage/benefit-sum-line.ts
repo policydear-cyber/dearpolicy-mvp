@@ -289,13 +289,24 @@ export function notABenefitSum(line: { evidenceText?: string | null; amount?: nu
   return benefitSumKind(line) === "not_a_sum";
 }
 
+/** Words that make a zero what the person pays, which is good for them ("GP visits: you pay S$0", "Co-payment: S$0"). */
+const PAID_BY_YOU = /\b(?:you|pays?|co-?pay\w*|co-?insurance|excess|deductibles?|shares?|charges?|fees?|costs?|cash\s+(?:to\s+pay|payable|outlay)|bills?|premiums?|balance|used|claimed|paid)\b/iu;
+const ZERO_SUM = /^(?<label>[^\d%\n]*?)[\s:\t–—-]+(?:up\s+to\s+)?(?:\p{Sc}|[A-Z]{1,3}\p{Sc}|[A-Z]{3}|RM)\s?0(?:\.0{1,2})?(?:\s+(?:a|an|per|each|every)\s+[\p{L} ]{3,24})?\s*[.]?$/u;
+/** A line that prints a zero as the whole of what a benefit pays ("Outpatient GP visits: S$0"): it is not shown as cover held
+ * (TE2 round 186). Only a line that says nothing else: a word for the person's own share keeps the cover. `heading`: what the
+ * row stands under, where known. Pure. */
+export function paysNothing(evidenceText: string | null | undefined, amount: number | null | undefined, heading?: string | null): boolean {
+  const label = amount === 0 ? ZERO_SUM.exec((evidenceText ?? "").normalize("NFKC").trim())?.groups?.label : undefined;
+  return label != null && /\p{L}{3}/u.test(label) && !PAID_BY_YOU.test(label) && !PAID_BY_YOU.test(heading ?? "");
+}
+
 /**
  * For a reader of stored lines: null when the line is no cover (leave it out), else the line with its amount withheld
  * when the figure may not be the cover's sum. The amount keeps the reader's own type (text from SQL, or a number).
  */
 export function asBenefitLine<T extends { amount: string | number | null }>(row: T, evidenceText: string | null | undefined): T | null {
   const kind = benefitSumKind({ evidenceText, amount: row.amount == null ? null : Number(row.amount) });
-  if (kind === "not_a_sum") return null;
+  if (kind === "not_a_sum" || paysNothing(evidenceText, row.amount == null || row.amount === "" ? null : Number(row.amount))) return null;
   return kind === "withhold" ? { ...row, amount: null } : row;
 }
 
