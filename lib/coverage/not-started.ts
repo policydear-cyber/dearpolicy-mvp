@@ -80,9 +80,11 @@ const AMENDING_ROLES: ReadonlySet<string> = new Set(["endorsement", "rider"]);
 /** An insurer's letter saying the cover has yet to start ("Your cover has not started yet.", TE2 round 211 #2) is no sign that the
  * policy is in force. Any other letter of the policy still is: a letter about this year's cover may be all there is of it beside
  * next year's schedule. */
-const NOT_BEGUN = /\b(?:cover(?:age)?|policy|plan|insurance)\s+(?:(?:has|have)\s+not\s+(?:yet\s+)?(?:started|begun)|(?:is|are)\s+not\s+(?:yet\s+in\s+force|in\s+force\s+yet)|(?:does|will)\s+not\s+(?:start|begin)\s+(?:until|before)|(?:will\s+(?:not\s+)?)?(?:starts?|begins?)\s+on)\b/i;
+const NOT_BEGUN = /(?:^|[.!?:]\s+|,\s+)(?:(?:please\s+note|we\s+confirm)\s+(?:that\s+)?)?(?:your|this|the)\s+(?:new\s+)?(?:cover(?:age)?|(?:(?!rider\b)[a-z-]+\s+){0,3}(?:policy|plan|insurance))\s+(?:(?:has|have)\s+not\s+(?:yet\s+)?(?:started|begun)|(?:is|are)\s+not\s+(?:yet\s+in\s+force|in\s+force\s+yet)|(?:does|will)\s+not\s+(?:start|begin)\s+(?:until|before)|(?:will\s+(?:not\s+)?)?(?:starts?|begins?)\s+on)\b/i;
 export const NOT_BEGUN_SQL = "(has|have|is|are|does|will)[[:space:]]+not[[:space:]]|(start|begin)s?[[:space:]]+on";
-const saysNotBegun = (d: StartDocument, today: number) => { const t = (d.letter_text ?? "").replace(/\s+/g, " "); if (!NOT_BEGUN.test(t) || NOT_FIRST.test(t)) return false;
+/** The letter also speaks of cover there is now, or of an added part. */
+const HAS_COVER = /\bin\s+force\b(?!\s+yet)|\b(?:riders?|current(?:ly)?|until\s+then|in\s+the\s+meantime|this\s+year)\b|\bcover(?:age)?\s+started\b/i;
+const saysNotBegun = (d: StartDocument, today: number) => { const t = (d.letter_text ?? "").replace(/\s+/g, " "); if (!NOT_BEGUN.test(t) || NOT_FIRST.test(t) || HAS_COVER.test(t.replace(/\bnot\s+(?:yet\s+)?in\s+force\b/gi, " "))) return false;
   // "Your cover starts on 1 June 2025." of a policy begun long ago: every start it prints must be to come.
   return [...t.matchAll(new RegExp(String.raw`\b(?:start|begin)s?\s+on\s+(${PRINTED_DATE})`, "giu"))].every((m) => (dayOf(m[1]) ?? -Infinity) > today); };
 export type StartDocument = { id: string; document_role: string | null; effective_date: string | null; policy_number: string | null; /** The pages of a paper that is no schedule but may print the cover's own period. */ period_text?: string | null; /** Its pages that may print a later start of the cover itself (cover-starts-later.ts). */ start_text?: string | null; /** An insurer's letter that may say the cover has yet to start. */ letter_text?: string | null };

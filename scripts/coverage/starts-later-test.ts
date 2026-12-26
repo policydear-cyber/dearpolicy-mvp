@@ -28,7 +28,7 @@ async function main() {
   }
   for (const k of Object.keys(process.env)) if (/API_KEY|ANTHROPIC|OPENAI/i.test(k)) delete process.env[k];
   globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
-  const ids = Array.from({ length: 21 }, () => randomUUID());
+  const ids = Array.from({ length: 25 }, () => randomUUID());
   Object.assign(process.env, { DEV_AUTH_ENABLED: "1", DEARPOLICY_BENEFIT_TABLE: "1", DEARPOLICY_ALPHA_ACCOUNTS: ids.join(",") });
   const { query } = await import("@/lib/db/client");
   const { GET: dashboard } = await import("@/app/api/dashboard/route");
@@ -94,6 +94,13 @@ async function main() {
     const dates = await (await datesOf(new NextRequest("http://localhost/api/policies/dates"))).json() as { policies: { startsText?: string; noneStarted?: boolean }[] };
     assert.equal(dates.policies[0]?.startsText, t.startsText, JSON.stringify(dates)); assert.equal(dates.policies[0].noneStarted, undefined);
   });
+  await test("a letter that says the cover has not started: Coverage says when it starts, as Home does (Critic)", async () => {
+    const t = (await household(ids[21], [["Cobalt Team Cover", "CM-88152", HOSPITAL, -25, 340, `Your cover starts after 3 months of work, on ${said(65)}.`]], "Health"))("Hospitalisation") as Tile;
+    const letter = (await query<{ id: string }>(`INSERT INTO policies(account_id,family_member_id,product_name,insurer,policy_number,policy_type,original_filename,storage_key,processing_status,quarantine_status,personal_coverage_confirmed,document_role,document_authority)
+      SELECT account_id,family_member_id,product_name,insurer,policy_number,policy_type,'l.pdf','l.pdf','ready','scan_clean',true,'insurer_letter',95 FROM policies WHERE account_id=$1 RETURNING id`, [ids[21]])).rows[0].id;
+    await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,'Dear Noor Aziz, Your cover has not started yet.')", [ids[21], letter]);
+    const shown = await coverage(); assert.ok(shown.includes(`This cover starts on ${t.startsText}.`), shown);
+  });
   await test("controls: that day has come, or only a part starts then: Covered", async () => {
     for (const [k, extra] of [`Your cover starts after 3 months of work, on ${said(-3)}.`, `Your dental cover starts after 3 months of work, on ${said(65)}.`].entries()) {
       const t = (await household(ids[10 + k], [["Cobalt Team Cover", "CM-88152", HOSPITAL, -90, 270, extra]], "Health"))("Hospitalisation") as Tile;
@@ -144,6 +151,9 @@ async function main() {
   };
   for (const [k, falls, letter] of [[16, false, false], [17, true, false], [18, false, true], [19, true, true]] as const) await test(`a loan plan from next month starts then (falls ${falls}, letter ${letter})`, async () => {
     const t = await loan(ids[k], falls, letter); assert.equal(t.status, "covered"); assert.ok(t.startsText, JSON.stringify(t));
+  });
+  await test("control: a part of the cover, or one person's, has not started: the policy may be in force (Critic)", async () => {
+    for (const [k, words] of ["Your dental cover has not started yet.", "Leo's cover has not started yet.", "Your plan is in force. Your new rider plan has not started yet."].entries()) assert.equal((await loan(ids[22 + k], true, true, words)).startsText, undefined, words);
   });
   await test("control: any other letter of the policy may be about cover in force", async () => { assert.equal((await loan(ids[20], true, true, "We have changed your address as you asked.")).startsText, undefined); });
   const { coverStartsLater } = await import("@/lib/coverage/cover-starts-later");

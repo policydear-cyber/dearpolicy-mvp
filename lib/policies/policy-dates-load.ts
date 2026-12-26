@@ -178,7 +178,8 @@ async function readPolicyDates(accountId: string, memberId: string | null, opts:
       // sent after this letter is what may take it back, so the letter's own date is what other papers are held to.
       const ahead = end.day > today;
       if (ahead ? !["until", "ends_soon", "no_date"].includes(p.state) || end.day >= (dayOf(p.endsOn) ?? Infinity) : !maturityDayCame(end.on, today)) continue;
-      const since = ahead ? letterDay(mine.map((r) => ({ text: r.text ?? "" }))) ?? -Infinity : end.day;
+      // The same once that day has come: a letter or schedule sent in between took it back then and still does.
+      const since = Math.min(letterDay(mine.map((r) => ({ text: r.text ?? "" }))) ?? (ahead || end.ahead ? -Infinity : end.day), end.day);
       // A letter that names one insured person of several may end that person's part only (Critic on #1599).
       if (end.insured && !namesEveryone(end.insured, (await query<{ name: string }>(
         `SELECT DISTINCT f.display_name::text AS name FROM policy_members pm JOIN family_members f ON f.id=pm.family_member_id AND f.account_id=pm.account_id AND ${activePredicate("f")}
@@ -193,7 +194,7 @@ async function readPolicyDates(accountId: string, memberId: string | null, opts:
       if ([...new Set(others.map((d) => d.id))].some((other) => {
         const pages = others.filter((d) => d.id === other), text = pages.map((d) => ({ text: d.text ?? "" }));
         const from = printedDay((pages[0].effective_date ?? "").slice(0, 10));
-        if (after(pages[0].effective_date) || (ahead && from != null && from > Math.max(since, started))) return true;
+        if (after(pages[0].effective_date) || (from != null && from > Math.max(since, started))) return true;
         if (![...EARLY_END_ROLES, "endorsement"].includes(pages[0].document_role ?? "")) return false;
         const sent = letterDay(text);
         if (sent != null && sent < since) return false;

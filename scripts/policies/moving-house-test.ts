@@ -17,7 +17,7 @@ async function main() {
   const E = "Your home plan ends on 15 January 2027.", SOLD = "You told us that you sold 12 Sample Road.", REFUND = "We will refund S$58.00 to your bank account.";
   await test("an end on a day to come, where the letter says why", () => {
     for (const l of [[SOLD, E, REFUND], [SOLD, E], [E, REFUND], ["You told us you have moved out of 12 Sample Road.", "Your policy will end on 15 January 2027."], ["You told us that you no longer live at 12 Sample Road.", "So your home insurance will stop on 15 January 2027."], ["You told us you are selling your car.", "Your plan will be cancelled from 15 January 2027."],
-      ["As you asked, your policy ends on 15 January 2027."], ["You asked us to cancel your home plan.", E], ["You asked us to cancel your home plan from 15 January 2027.", E], ["You asked us to cancel your home plan.", "Your cover ends on 15 January 2027.", REFUND], ["Your home plan is cancelled from 15 January 2027."]]) assert.equal(end(...l)?.on, "15 January 2027", l.join(" / "));
+      ["As you asked, your policy ends on 15 January 2027."], ["As you asked, we have cancelled your home plan.", "Your cover ends on 15 January 2027."], ["We have cancelled your home plan at your request.", "Your cover will end on 15 January 2027."], ["You asked us to cancel your home plan.", E], ["You asked us to cancel your home plan from 15 January 2027.", E], ["You asked us to cancel your home plan.", "Your cover ends on 15 January 2027.", REFUND], ["Your home plan is cancelled from 15 January 2027."]]) assert.equal(end(...l)?.on, "15 January 2027", l.join(" / "));
   });
   await test("and never a term's ordinary end, another policy's, a part's, or a letter that disagrees with itself", () => {
     for (const l of [[E], ["Your policy ends on 15 January 2027.", "To renew it, please pay S$220.00 by 15 January 2027."], [SOLD, REFUND], [SOLD, E, "Your cover for 4 Elm Road goes on."], ["You told us that you sold 12 Sample Road but still live there.", E], ["You told us that you sold 12 Sample Road and bought another home.", E], [SOLD, "Your travel plan ends on 15 January 2027."], [SOLD, "Your contents cover ends on 15 January 2027."],
@@ -65,6 +65,13 @@ async function main() {
         assert.equal((await household([["insurer_letter", null, [`Date: ${words(-60)}`, "Dear Mira Falk,", "We have changed your address."]]])).hers.endsOn, day(20));
         for (const later of [["insurer_letter", null, [`Date: ${words(-3)}`, "Dear Mira Falk,", "Your home plan stays as it was."]], ["insurer_letter", null, ["Dear Mira Falk,", "Your home plan stays as it was."]], ["personal_schedule", day(-2), ["Insured person: Mira Falk"]]] as [string, string | null, string[]][]) {
           const h = await household([later]); assert.equal(h.hers.endsOn, day(95), JSON.stringify(later)); assert.equal(h.hers.endsEarly, undefined);
+        }
+      });
+      await test("once the day has come the plan has ended, unless a letter or a schedule sent in between took it back", async () => {
+        const PAST = [SOLD, `Your home plan ends on ${words(-2)}.`, REFUND];
+        assert.equal((await household([], PAST)).hers.state, "ended");
+        for (const later of [["insurer_letter", null, [`Date: ${words(-6)}`, "Dear Mira Falk,", "Your home plan stays as it was."]], ["personal_schedule", day(-6), ["Insured person: Mira Falk"]]] as [string, string | null, string[]][]) {
+          const h = await household([later], PAST); assert.deepEqual([h.hers.state === "ended", h.hers.endsOn], [false, day(95)], JSON.stringify(later));
         }
       });
       await test("a letter that only names the term's end, or a later day, changes nothing", async () => {

@@ -14,7 +14,7 @@ import { maturityDay } from "@/lib/policies/printed-ended";
  * other line of the letter must be understood: a letterhead row, the claim, one of a few ordinary sentences, or a sign-off.
  * Anything else ("This applies to the hospital part only.", "Premium holiday", "Draft") and nothing is ended.
  */
-export type EarlyPolicyEnd = { /** The insurer's own sentence. */ sentence: string; /** The letter's own line for the day ("Date of cancellation: 30/11/2026"), when the sentence doesn't print it. */ dayLine?: string; /** The day, as printed. */ on: string; /** That day (a day count). */ day: number; /** The letter says it was cancelled, not that it ran out or paid. */ cancelled?: true; /** Whom the "Insured person" rows of a cancellation name (never of a paid claim, which names who died). */ insured?: string[] };
+export type EarlyPolicyEnd = { /** The insurer's own sentence. */ sentence: string; /** The letter's own line for the day ("Date of cancellation: 30/11/2026"), when the sentence doesn't print it. */ dayLine?: string; /** The day, as printed. */ on: string; /** That day (a day count). */ day: number; /** The letter says it was cancelled, not that it ran out or paid. */ cancelled?: true; /** It was said of a day still to come when the letter was written ("ends on"). */ ahead?: true; /** Whom the "Insured person" rows of a cancellation name (never of a paid claim, which names who died). */ insured?: string[] };
 /** What the letter is on file as: its policy number, and names that may stand alone on a line. */
 export type EndLetter = { number: string | null; insurer?: string | null; /** The policy's own names, never the letter's: a rider's letter carries its base policy's number. */ products?: readonly string[]; people?: readonly string[] };
 
@@ -178,7 +178,7 @@ export function printedEarlyEnd(pages: { text: string }[], letter: EndLetter): E
     // A sentence may run over up to three lines.
     for (let k = 1; k <= 3 && i + k <= lines.length; k++) {
       const s = lines.slice(i, i + k).join(" "), p = plainly(s, products, insurer), gone = CANCELS.map((re) => re.exec(p)).find(Boolean) ?? null, end = gone ?? END.exec(p), pay = end ? null : PAID.exec(s);
-      if (end) { const num = gone ? gone.groups?.num ?? "" : end[1] ?? ""; if (/\d/.test(num) && normalizedIdentifier(num.replace(/^,?\s*(?:number|no\.?)?\s*|,$/giu, "")) !== own) return null; ends.push(s); for (const d of gone ? [gone.groups?.a, gone.groups?.b] : [end[2], end.groups?.tail]) if (d) dated.push(d); cancelled ||= !!gone; used = k; }
+      if (end) { const num = gone ? gone.groups?.num ?? "" : end[1] ?? ""; if (/\d/.test(num) && normalizedIdentifier(num.replace(/^,?\s*(?:number|no\.?)?\s*|,$/giu, "")) !== own) return null; ends.push(s); for (const d of gone ? [gone.groups?.a, gone.groups?.b] : [end[2], end.groups?.tail]) if (d) dated.push(d); cancelled ||= !!gone; if (gone && ASKED_BY_THEM.test(p)) asked = true; used = k; }
       else if (pay) { paid.push(pay[1]); used = k; }
       else if (ENDS_ON.test(p) || ASKED_US.test(p)) {
         const said = ENDS_ON.exec(p), want = said ?? ASKED_US.exec(p), num = want?.groups?.num ?? "";
@@ -230,7 +230,7 @@ export function printedEarlyEnd(pages: { text: string }[], letter: EndLetter): E
   const on = dated.length ? dated : claim ? paid : [], days = new Set(on.map(day));
   if (!ends.length || days.size !== 1 || day(on[0]) == null) return null;
   const said = ends.find((s) => s.includes(on[0]));
-  return { sentence: said ?? ends[0], ...(!said && rowLines.length ? { dayLine: rowLines.find((l) => l.includes(on[0])) ?? rowLines[0] } : {}), on: on[0], day: day(on[0])!, ...(cancelled ? { cancelled: true as const } : {}), ...(cancelled && insuredNames.length ? { insured: insuredNames } : {}) };
+  return { sentence: said ?? ends[0], ...(!said && rowLines.length ? { dayLine: rowLines.find((l) => l.includes(on[0])) ?? rowLines[0] } : {}), on: on[0], day: day(on[0])!, ...(cancelled ? { cancelled: true as const } : {}), ...(later.length || ahead ? { ahead: true as const } : {}), ...(cancelled && insuredNames.length ? { insured: insuredNames } : {}) };
 }
 
 /** The letter's own printed date (a "Date:" row, or a date alone on a line near its top), as a day count, or null. */
