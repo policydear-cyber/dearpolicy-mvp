@@ -270,6 +270,8 @@ jobs:
         run: npm run documents:buddhist-era-dates-test
       - name: A scale word after a figure (trillion, tn, mill., Mio., Mrd., mln) makes the bare figure never the amount
         run: npm run documents:scale-words-test
+      - name: An amount keeps its printed currency and period
+        run: npm run benefit-table:amount-as-printed-test
       - name: A currency, a figure and a scale word (S$1 million, S$5m, S$50 thousand) confirm the full value, never the bare figure
         run: npm run documents:scaled-full-value-test
       - name: Japanese and Minguo era dates are read as their common-era dates
