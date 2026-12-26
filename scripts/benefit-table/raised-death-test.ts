@@ -5,6 +5,8 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
+import { printedDay } from "@/lib/benefit-table/dates";
+import { setsDeathBenefit } from "@/lib/benefit-table/sum-amendment";
 import type { TableModel } from "@/lib/benefit-table/model";
 
 let passed = 0; const failures: string[] = [];
@@ -27,7 +29,7 @@ async function main() {
   }
   for (const k of Object.keys(process.env)) if (/API_KEY|ANTHROPIC|OPENAI/i.test(k)) delete process.env[k];
   globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
-  const ids = Array.from({ length: 4 }, () => randomUUID());
+  const ids = Array.from({ length: 5 }, () => randomUUID());
   Object.assign(process.env, { DEV_AUTH_ENABLED: "1", DEARPOLICY_BENEFIT_TABLE: "1", DEARPOLICY_ALPHA_ACCOUNTS: ids.join(",") });
   const { query } = await import("@/lib/db/client");
   const { GET: dashboard } = await import("@/app/api/dashboard/route");
@@ -78,6 +80,14 @@ async function main() {
       assert.deepEqual([...h.covers].sort(), [100000, 150000], words); assert.ok(h.rows.some((r) => r[0] === "Death benefit" && r[1] === 100000), words);
       assert.notEqual(h.tile("Death").amount, 150000, words);
     }
+  });
+  await test("the start day is read however it is printed, and an unread one leaves both sums", async () => {
+    const on = (day: string) => setsDeathBenefit([{ text: `Policy Endorsement\nDeath benefit is increased from S$100,000 to S$150,000 with effect from ${day}.` }]);
+    for (const day of ["15 January 2027", "January 15, 2027", "15-Jan-2027", "15 January 27", "the 15th January 2027", "15/01/2027", "15.01.2027", "2027-01-15", "15-01-27"]) assert.equal(printedDay(on(day)?.on), Date.UTC(2027, 0, 15) / 86_400_000, day);
+    for (const day of ["31 February 2027", "15 Foo 2027"]) assert.equal(on(day)?.on ?? null, null, day);
+    assert.equal(on("31 February 2027"), null);
+    const h = await household(ids[4], [[P, N + "B", base, -900, 2000], [P, N + "B", raised("Death benefit is increased from S$100,000 to S$150,000 with effect from January 15, 2099"), -50, 2000]]);
+    assert.ok(h.rows.some((r) => r[0] === "Death benefit" && r[1] === 100000)); assert.notEqual(h.tile("Death").amount, 150000);
   });
   console.log(`raised death: ${passed} passed, ${failures.length} failed`);
   for (const f of failures) console.error(" - " + f);

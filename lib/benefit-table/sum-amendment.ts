@@ -1,3 +1,4 @@
+import { printedDay } from "./dates";
 /** Whether a document is an amendment that sets a policy's sum insured to a new figure ("the sum insured is increased to
  * S$200,000 with effect from 1 January 2026"), so the figure it prints replaces the one on the policy's earlier schedule
  * (new-household score round 43 #1: an endorsement's cover and the schedule's old cover showed as two covers). Pure.
@@ -35,6 +36,18 @@ const STANDS_APART = (line: string) => !line || /[.;:!?]$/.test(line) || /^[^:\t
 const GOES_ON = /^\s*(?:\p{Ll}|\(|(?:This|These|It|If|For|Until|Only|Provided|Subject|But|Except|Where|When|Unless|The\s+(?:increase|change|new))\b)/u;
 export type NewSum = { to: number; from: number | null; on: string | null };
 const figure = (n: string | undefined) => (n == null ? null : Number(n.replace(/,/g, "")));
+const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+/** The day at the end of "with effect from January 15, 2027", "15-Jan-2027" or "15 January 27", as printed when
+ * printedDay reads it, else as 2027-01-15; null when it is no day. */
+function startDay(on: string): string | null {
+  const printed = /(?:\d.*|[A-Z][a-z]{2,8}\s+\d.*)$/s.exec(on)?.[0] ?? "";
+  if (printedDay(printed) != null) return printed;
+  const word = /(\d{1,2})(?:st|nd|rd|th)?[\s/.-]+([A-Za-z]{3,9})[\s,/.-]+(\d{4}|\d{2})$/.exec(on), first = /([A-Za-z]{3,9})\s+(\d{1,2}),?\s+(\d{4})$/.exec(on), plain = /(\d{1,2})[\s/.-]+(\d{1,2})[\s/.-]+(\d{4}|\d{2})$/.exec(on);
+  const month = (w: string) => { const l = w.toLowerCase(); return MONTHS.findIndex((x) => x === l || x.slice(0, 3) === l || (l === "sept" && x === "september")) + 1; };
+  const [d, m, y] = first ? [first[2], month(first[1]), first[3]] : word ? [word[1], month(word[2]), word[3]] : plain ? [plain[1], Number(plain[2]), plain[3]] : [null, 0, ""];
+  const text = d && m ? `${y.length === 2 ? "20" + y : y}-${String(m).padStart(2, "0")}-${d.padStart(2, "0")}` : "";
+  return printedDay(text) == null ? null : text;
+}
 /** The new sums a text states in one of these shapes, each read with the lines around it: a line break never hides whose
  * benefit it is or what it depends on (Critic on #1560). A sum that "will be" changed needs the day it starts. */
 function newSums(text: string, shapes: RegExp[]): NewSum[] {
@@ -45,7 +58,10 @@ function newSums(text: string, shapes: RegExp[]): NewSum[] {
     if (GOES_ON.test(rest) || (!rest && GOES_ON.test(next))) return [];
     const on = new RegExp(DAY, "i").exec(m[0])?.[0] ?? null;
     if (/\bwill\s+be\b/i.test(m[0]) && !on) return [];
-    return [{ to: figure(m.groups!.to)!, from: figure(m.groups!.from), on: on ? /(?:\d.*|[A-Z][a-z]{2,8}\s+\d.*)$/s.exec(on)?.[0] ?? null : null }];
+    // A start day printed but not read is never taken as past: the change is left alone and both sums stay (Critic on #1560).
+    const day = on ? startDay(on) : null;
+    if (on && !day) return [];
+    return [{ to: figure(m.groups!.to)!, from: figure(m.groups!.from), on: day }];
   })));
 }
 // Words adding to the cover anywhere (additional, extra, top-up, supplementary, in addition to): never a replacement, unless
