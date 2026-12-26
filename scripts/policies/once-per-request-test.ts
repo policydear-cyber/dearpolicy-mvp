@@ -45,7 +45,7 @@ async function main() {
     const id = randomUUID(), user = randomUUID();
     const real = pool.query; let asked: string[] = [];
     try {
-      Object.assign(process.env, { DEV_AUTH_ENABLED: "1", DEV_ACCOUNT_ID: user });
+      Object.assign(process.env, { DEV_AUTH_ENABLED: "1", DEV_ACCOUNT_ID: user, DEARPOLICY_BENEFIT_TABLE: "1", DEARPOLICY_ALPHA_ACCOUNTS: id });
       await query("INSERT INTO accounts(id,name) VALUES($1,'Test household one read')", [id]); await query("INSERT INTO household_members(household_id,user_id,role) VALUES($1,$2,'owner')", [id, user]);
       const person = async (name: string, rel: string) => (await query<{ id: string }>("INSERT INTO family_members(account_id,display_name,relationship) VALUES($1,$2,$3) RETURNING id", [id, name, rel])).rows[0].id;
       const noor = await person("Noor Aziz", "self"), omar = await person("Omar Aziz", "spouse");
@@ -66,7 +66,13 @@ async function main() {
         await test(`${name} looks through the pages for an ended policy or person once`, async () => {
           asked = []; const r = await call(); assert.equal(r.status, 200, await r.text());
           assert.equal(times(ENDS), 1); assert.equal(times(LETTERS), 1);
+          assert.equal(asked.filter((q) => /SELECT policy_id, reading FROM benefit_readings WHERE account_id=\$1/.test(q)).length, 1, "the benefit table is built once");
         });
+      await test("each caller gets a benefit table of its own", async () => {
+        const { tableFor } = await import("@/lib/benefit-table/service"), { appDb } = await import("@/lib/benefit-table/app");
+        await sharingReads(async () => { const a = await tableFor(appDb, id), people = a.table.people.length; assert.ok(people); a.table.people = []; a.documents.length = 0;
+          const b = await tableFor(appDb, id); assert.equal(b.table.people.length, people); assert.ok(b.documents.length); });
+      });
       await test("without a request each call reads again, and one caller's change does not reach another", async () => {
         asked = []; await loadPolicyDates(id, noor); await loadPolicyDates(id, noor); assert.equal(times(LETTERS), 2);
         await sharingReads(async () => { const a = await loadPolicyDates(id, noor); a.policies = []; assert.ok((await loadPolicyDates(id, noor)).policies.length); });
