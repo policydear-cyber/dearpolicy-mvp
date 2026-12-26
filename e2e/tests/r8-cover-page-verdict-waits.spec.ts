@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 /** A cover's own page says "Covered" only once it knows whether the cover has ended or is yet to start: a trip that was over
  * read "Covered" for its first seconds (live check, 26 Dec). Every answer is made up here; no server data. */
 const MEMBER = "11111111-1111-4111-8111-111111111111";
-const line = { id: "c1", amount: "5000", currency: "SGD", coverage_product_name: "Trip cancellation", notes: null, source_page: 1, evidence_text: "Trip cancellation: S$5,000", evidence_verified: true, policy_id: "p1",
+const line = { id: "c1", amount: "5000", currency: "SGD", coverage_product_name: "Cancellation before the trip begins", notes: null, source_page: 1, evidence_text: "Trip cancellation: S$5,000", evidence_verified: true, policy_id: "p1",
   insurer: "Kestrel Insurance", product_name: "Kestrel Single Trip", policy_number: "KT-10022", document_role: "personal_schedule", document_authority_label: null, effective_date: null, original_filename: "a.pdf", endedText: "4 Oct 2026" };
 const tile = { category: "Travel", status: "covered", reviewRequired: false, partial: false, amount: null, displayAmount: null, partialAmount: null, partialDisplay: null, currency: null, count: 1, policyNames: ["Kestrel Single Trip"], derived: false, fromTable: false, parts: null, known: null, sources: ["Kestrel Single Trip"] };
 
@@ -56,4 +56,12 @@ test("a server that never answers stops saying it is checking after 30 seconds, 
 test("control: cover in force says Covered once its dates are in", async ({ page }) => {
   await open(page, async () => ({ json: { activeMember: { id: MEMBER }, coverages: [tile] } }));
   await expect(covered(page)).toBeVisible();
+});
+
+test("nothing is wider than a 320 pixel screen", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await open(page, async () => ({ json: { activeMember: { id: MEMBER }, coverages: [tile] } }));
+  const right = await page.locator(".evidence-card, .evidence-card *").evaluateAll((all) => Math.max(...all.map((x) => x.getBoundingClientRect().right)));
+  expect(right).toBeLessThanOrEqual(320);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
