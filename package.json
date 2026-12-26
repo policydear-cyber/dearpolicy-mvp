@@ -242,6 +242,8 @@
     "benefits:premium-own-line-test": "node --import tsx scripts/benefit-table/premium-own-line-test.ts",
     "policies:cover-continues-test": "node --import tsx scripts/policies/cover-continues-test.ts",
     "policies:other-parents-plan-test": "node --import tsx scripts/policies/other-parents-plan-test.ts",
+    "policies:older-parent-test": "node --import tsx scripts/policies/older-parent-test.ts",
+    "policies:widow-household-test": "node --import tsx scripts/policies/widow-household-test.ts",
     "policies:age-limit-test": "node --import tsx scripts/policies/age-limit-test.ts",
     "policies:paid-once-test": "node --import tsx scripts/policies/paid-once-test.ts",
     "policies:ended-on-documents-test": "node --import tsx scripts/policies/ended-on-documents-test.ts",
