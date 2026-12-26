@@ -132,7 +132,7 @@ function Body({ data }: { data: Payload }) {
           <tbody>{stages.map((s, i) => <tr key={s.from.on}>
             <th scope="row">{stageLabel(s, i)}</th>
             <td data-label="Printed to end later">{s.inPlace.length ? s.inPlace.join(", ") : "None"}{s.renewedNoEnd.length ? <small>Renewed; new end date not printed: {s.renewedNoEnd.join(", ")}</small> : null}</td>
-            {anyPaying && <td data-label="Premiums">{s.paying.length ? `Still being paid, by the end dates printed: ${s.paying.join(", ")}` : "None with a printed end date"}</td>}
+            {anyPaying && <td data-label="Premiums">{s.paying.length ? `Still being paid, by the end dates printed: ${s.paying.join(", ")}` : "None still being paid, by the end dates printed"}</td>}
             <td data-label="What changes">{s.events.length ? <ul>{s.events.map((e, j) => <li key={j}>{e.policy}: {e.kind === "premiums_end" ? "premiums stop" : e.kind === "matures" ? "matures" : "cover ends, as printed"}</li>)}</ul> : "No change printed"}</td>
           </tr>)}</tbody>
         </table></div>

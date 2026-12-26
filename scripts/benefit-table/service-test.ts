@@ -140,7 +140,7 @@ async function main() {
   await test("a whole-document read is stored with its model and prompt version, and its usage is reported", async () => {
     const f = household(), m = scriptedModel([certAnswer]), used: string[] = [];
     const r = await readDocument(f.db, m.model, A, "cert", (what) => { used.push(what); });
-    assert.deepEqual(r, { read: true, pagesReread: 0 });
+    assert.deepEqual(r, { read: true, pagesReread: 0, problems: [] });
     assert.deepEqual(used, ["reading"]);
     const stored = f.s.readings.get("cert")!;
     assert.equal(stored.account_id, A);
@@ -521,7 +521,13 @@ async function main() {
     assert.doesNotMatch(src, /\/api\/benefit-table\/(?:confirm|link)\b/);
     assert.doesNotMatch(src, />\s*(?:Confirm|Correct|Undo)\s*</);
     assert.doesNotMatch(src, /Belongs to/);
-    assert.match(src, /\/api\/benefit-table\/report/);
+    // The one thing it sends is a note that something looks wrong (components/tell-us.tsx).
+    assert.match(src, /<TellUs about=\{\{personId:person\.id\}\}/);
+    const form = readFileSync("components/tell-us.tsx", "utf8");
+    assert.deepEqual([...new Set(form.match(/\/api\/[a-z-]+(?:\/[a-z-]+)*/g))], ["/api/reading-reports"]);
+    // Opening, cancelling and sending each take away the thing that had the keyboard focus (Live checker, 26 Dec).
+    assert.match(form, /\(sent \? thanks : open \? first : link\)\.current\?\.focus\(\)/);
+    for (const at of ["thanks", "first", "link"]) assert.ok(form.includes(`ref={${at}}`), at);
   });
 
   // Prompt caching (25 Oct 2026): the reading prompt is a cached prefix, the document stays after it, and the reply carries

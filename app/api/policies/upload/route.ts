@@ -8,6 +8,7 @@ import { resolveCorrelationId } from "@/lib/telemetry/correlation";
 import { UPLOAD_COPY } from "@/lib/documents/upload-problems";
 import { acceptPolicyUpload, MULTIPART_MAX_BYTES, resolveUploadFamilyMember, uploadErrorResponse } from "./accept";
 import { callerIp, TURNSTILE_FAILED_MESSAGE, turnstilePasses } from "@/lib/security/turnstile";
+import { recorded } from "@/lib/inputs/record";
 
 export const runtime = "nodejs";
 export const ROUTE_AUTH = "household-member" as const;
@@ -24,7 +25,7 @@ export const maxDuration = 300;
  * file to storage -> finalize/route.ts. Both paths share every check in
  * ./accept.ts.
  */
-export async function POST(request: NextRequest) {
+export const POST = recorded("document", "upload", async (request: NextRequest) => {
   try {
     const ctx = await requireHouseholdOwnerContext(request);
     scheduleRequestDrain(); // bounded job drain after the response (lib/jobs/request-drain.ts)
@@ -57,4 +58,4 @@ export async function POST(request: NextRequest) {
     if (authResponse.status === 500) return NextResponse.json({ error: UPLOAD_COPY.finishFailed }, { status: 500 });
     return authResponse;
   }
-}
+}, { savedElsewhere: true });

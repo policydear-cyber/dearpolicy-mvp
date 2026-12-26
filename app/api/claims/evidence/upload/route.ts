@@ -13,12 +13,13 @@ import { createEvidenceDocument, getScopedEvidenceDocument, supersedeEvidenceDoc
 import { appendClaimEvidenceAudit } from "@/lib/claims/evidence/audit";
 import { enqueueClaimEvidenceProcessing } from "@/lib/claims/evidence/queue";
 import type { ClaimEvidenceDocumentType } from "@/lib/claims/evidence/types";
+import { recorded } from "@/lib/inputs/record";
 
 export const runtime = "nodejs";
 export const ROUTE_AUTH = "household-member" as const;
 export const maxDuration = 300;
 
-export async function POST(request: NextRequest) {
+export const POST = recorded("claim_paper", "evidence", async (request: NextRequest) => {
   try {
     const ctx = await requireHouseholdOwnerContext(request);
     scheduleRequestDrain(); // bounded job drain after the response (lib/jobs/request-drain.ts)
@@ -136,4 +137,4 @@ export async function POST(request: NextRequest) {
     if (authResponse.status === 500) return NextResponse.json({ error: "Upload failed" }, { status: 500 });
     return authResponse;
   }
-}
+});

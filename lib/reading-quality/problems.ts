@@ -11,6 +11,7 @@ export const READING_PROBLEMS = {
   password: "Needs its password",
   service_down: "The reading service didn’t answer",
   read_in_part: "Only read in part",
+  list_shortened: "A long list was only read in part",
   pages_not_checked: "Pages the image check couldn’t confirm",
   type_unknown: "Kind of document not recognised",
   type_not_supported: "Kind of document thrown out",
@@ -104,3 +105,5 @@ export const REPORT_KIND_CODES = Object.keys(REPORT_KINDS) as [ReportKind, ...Re
 export const KEEP_REPORTS_DAYS = 90;
 /** How long a masked layout is kept (the choice on Account settings says so). */
 export const KEEP_LAYOUTS_DAYS = 180;
+/** Report cards, which hold codes only. */
+export const KEEP_CARDS_DAYS = 180;

@@ -4,6 +4,7 @@ import { z, ZodError } from "zod";
 import { requireHouseholdOwnerContext, routeErrorResponse } from "@/lib/auth/request-context";
 import { loadPolicyDates } from "@/lib/policies/policy-dates-load";
 import { NotRenewedUnavailable, setNotRenewed } from "@/lib/policies/not-renewed";
+import { recorded } from "@/lib/inputs/record";
 
 /** "I didn't renew it" and its Undo, from Home's "Policy dates" (DC 19 Nov 2026). The household's owner only. Accepted only
  * for one of the person's own policies whose printed end date has passed with no renewal evidence after it, and only for
@@ -13,7 +14,7 @@ export const ROUTE_AUTH = "household-owner" as const;
 
 const Body = z.object({ member: z.string().uuid(), key: z.string().min(1).max(400), endsOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), notRenewed: z.boolean() });
 
-export async function POST(request: NextRequest) {
+export const POST = recorded("detail", "renewal", async (request: NextRequest) => {
   try {
     const ctx = await requireHouseholdOwnerContext(request);
     const body = Body.parse(await request.json().catch(() => ({})));
@@ -29,4 +30,4 @@ export async function POST(request: NextRequest) {
     if (error instanceof NotRenewedUnavailable) return NextResponse.json({ error: "This is not switched on yet." }, { status: 409 });
     return routeErrorResponse(error, { request });
   }
-}
+});

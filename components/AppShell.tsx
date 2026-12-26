@@ -6,6 +6,7 @@ import { useFocusBack } from "@/components/use-focus-back";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { FeedbackDialog, useFeedbackOffered } from "@/components/feedback";
 import { HouseholdCurrencyPrompt } from "@/components/household-currency-prompt";
 import { Icon, type IconName } from "@/components/icons";
 import PublicShell from "@/components/public/PublicShell";
@@ -166,6 +167,11 @@ export default function AppShell({ children, signedIn = true }: { children: Reac
   const moreItems = tabbed ? items.filter((item) => !item.tab) : [];
   const moreActive = moreItems.some((item) => isActive(item.href));
   const [moreOpen, setMoreOpen] = useState(false);
+  // Household pages carry the household's plan beside the light/dark switch (components/plan-status.tsx) and "Share
+  // feedback", which opens only when pressed.
+  const householdPage = !publicView && !authFrame && !noNav && !reviewerArea && !operatorArea && !adminArea;
+  const feedbackOffered = useFeedbackOffered(householdPage);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
   // Sign out was pressed and the server could not be reached: the person is told they are still signed in.
   const [stillSignedIn, setStillSignedIn] = useState("");
   // It is about the press just made: it does not follow the person to another page.
@@ -192,8 +198,6 @@ export default function AppShell({ children, signedIn = true }: { children: Reac
   const publicThemeToggle = <ThemeToggle theme={theme} onToggle={toggleTheme} />;
   if (publicView) return <PublicShell onLearn={pathname.startsWith("/learn")} themeToggle={publicThemeToggle}>{children}</PublicShell>;
   if (authFrame) return <PublicShell onLearn={false} authPage themeToggle={publicThemeToggle}><title>{pageTitle}</title><div className="auth-frame">{children}</div></PublicShell>;
-  // The household's plan beside the light/dark switch (components/plan-status.tsx): household pages only.
-  const householdPage = !noNav && !reviewerArea && !operatorArea && !adminArea;
   return (
     <PlanProvider enabled={householdPage}>
     <div className={`app-shell${noNav || adminArea ? " no-nav" : ""}${adminArea ? " admin-shell" : ""}`}>
@@ -229,10 +233,13 @@ export default function AppShell({ children, signedIn = true }: { children: Reac
                 </Link>
               );
             })}
+            {feedbackOffered && <button type="button" role="menuitem" className="nav-more-link" onClick={() => { setMoreOpen(false); setFeedbackOpen(true); }}>
+              <span className="nav-icon"><NavIcon name="feedback" /></span>Share feedback
+            </button>}
           </div>
         </>}
         <div className="sidebar-footer">
-          <div className="sidebar-controls">{householdPage && <PlanBadge />}<ThemeToggle theme={theme} onToggle={toggleTheme} />
+          <div className="sidebar-controls">{feedbackOffered && <button type="button" className="theme-toggle feedback-top" aria-label="Share feedback" onClick={() => setFeedbackOpen(true)}><Icon name="feedback" /><span>Feedback</span></button>}{householdPage && <PlanBadge />}<ThemeToggle theme={theme} onToggle={toggleTheme} />
           {!signedOutPage && <SignOutButton onResult={setStillSignedIn} />}</div>
           {unreachable && (
             <div className="service-fix" role="status">
@@ -264,7 +271,9 @@ export default function AppShell({ children, signedIn = true }: { children: Reac
         )}
         {children}
         {!noNav && !adminArea && <p className="trust-line mobile-privacy" data-testid="mobile-privacy"><Icon name="lock" />{hosted ? "Private to your household." : "Stays on this computer."}</p>}
+        {feedbackOffered && <p className="feedback-line"><button type="button" className="link-button" onClick={() => setFeedbackOpen(true)}>Share feedback</button></p>}
       </main>
+      {feedbackOffered && <FeedbackDialog open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />}
     </div>
     </PlanProvider>
   );

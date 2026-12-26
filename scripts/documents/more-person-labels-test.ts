@@ -53,5 +53,14 @@ T("P8 a name under somebody else's heading, an application and a rental agreemen
   assert.equal(kind(paper("Emergency contact\nName: Oriel Quill\nPerson insured\nName: Tobias Quill")), "personal_schedule");
   for (const t of ["Application for Insurance", "Vehicle Rental Agreement", "Extended Warranty Certificate", "Insurance Recommendation", "Membership Agreement"]) assert.equal(kind(`${t}\nContract no. AB-20931\nDriver: Tobias Quill\nName: Tobias Quill\nCollision cover: S$2,000`), null, t);
 });
+T("P9 a policy numbered by the word alone, and a life covered or an insured student", () => {
+  for (const n of ["Policy: CM26-PC-0033", "Your policy: 8823-1190-7", "Policy\tCM26-PC-0033", "Policy schedule no. 0091-22334", "Schedule number: HX-88120", "Agreement number: 5512099"]) assert.equal(kind(paper("Insured: Tobias Quill", n)), "personal_schedule", n);
+  for (const n of ["Policy: Gold 2026", "Policy: 2026", "Policy: 01/02/2026", "Policy: S$50,000", "Our policy 2024/2025 applies", "Policy: Plan-A", "Your policy: 12", "Reference: CM26-0033", "Account number 5512099", "Policy: see page 1234"]) assert.equal(kind(paper("Insured: Tobias Quill", n)), null, n);
+  // A wording's or a bill's own document number, and another kind of agreement's, are no policy's.
+  for (const t of ["Harbour Mutual\nTerms\nDocument no. 0045512\nThe Life Assured. Sum Assured. Policyholder. Date of birth.", "Harbour Mutual\nHospital Plan\nDocument number: HPW-2024118\nInsured person: Tobias Quill", "Fern Road Hospital\nDocument no. 10023344\nInsured: Tobias Quill\nTotal amount due S$900.00",
+    "Harbour Bank\nLoan Agreement\nAgreement number: 5512099\nInsured: Tobias Quill\nLoan S$50,000", "Swift Cars\nAgreement no. 5512099\nDriver: Tobias Quill\nCollision damage cover, excess S$2,000", "Wave Mobile\nAgreement number: 5512099\nInsured: Tobias Quill\nDevice insurance S$1,200"]) assert.equal(kind(t), null, t);
+  for (const l of ["Life covered: Tobias Quill", "Lives covered\nTobias Quill", "Insured student: Tobias Quill"]) assert.equal(kind(paper(l)), "personal_schedule", l);
+  for (const t of ["Policy Wording", "General Conditions"]) assert.equal(kind(`${t}\nPolicy: HPW-2024-001\nLife covered: the person named`, "policy_wording"), "policy_wording", t);
+});
 console.log(`more person labels: ${failed} failed`);
 if (failed) process.exit(1);

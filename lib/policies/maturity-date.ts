@@ -3,6 +3,7 @@
  * savings plan then matures on that day, which Home and Life stages say, never only "Cover until" (TE2 round 98 #2). A
  * maturity label that is conditional, past-tense of another plan, or names a different date is not taken. Pure. */
 import { printedDateMatches } from "@/lib/documents/evidence";
+import { plainDates } from "@/lib/documents/plain-dates";
 
 /** The label right before the date: "Maturity Date:", "Date of maturity", "matures on", or a maturity benefit's figure then
  * "on" ("Maturity Benefit: S$60,000 on"). Nothing else may stand between the label and the date (Critic on PR 1243: "No
@@ -14,7 +15,7 @@ const NOT_THIS_PLAN = /\b(?:if|when|unless|before|early|surrender|example|illust
 export function printedMaturityOn(texts: string[], iso: string | null | undefined): boolean {
   if (!iso) return false;
   for (const text of texts) {
-    const lines = String(text ?? "").split("\n");
+    const lines = plainDates(String(text ?? "")).split("\n");
     for (const [i, line] of lines.entries()) {
       for (const d of printedDateMatches(line)) {
         if (d.iso !== iso) continue;
