@@ -5,6 +5,7 @@ import { anotherHouseholdIsOpen } from "@/lib/household/shown-household";
 import { createUserSupabaseClient } from "@/lib/db/authz-client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { hasSexColumn, parseSex } from "@/lib/household/member-profile";
+import { linkPapersNaming } from "@/lib/policies/added-person";
 import {
   DeletionValidationError,
   HasLinkedActivityError,
@@ -63,6 +64,8 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
       return row;
     });
     if (!member) return NextResponse.json({ error: "Family member not found" }, { status: 404 });
+    // A name put right may be the one their papers print. The change is saved whatever happens here.
+    await linkPapersNaming(ctx.householdId, id).catch((error) => console.warn("Linking papers to a renamed person failed:", error instanceof Error ? error.message : error));
     return NextResponse.json({ member });
   } catch (error) {
     if (error instanceof SelfProfileConflict) {

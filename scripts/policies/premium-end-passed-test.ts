@@ -5,8 +5,8 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
-import { endPassedFor } from "@/lib/policies/premium-end-passed";
-import { endPassedLine } from "@/lib/policies/premium-end-words";
+import { endPassedFor, startsLaterFor } from "@/lib/policies/premium-end-passed";
+import { endPassedLine, startsLaterLine } from "@/lib/policies/premium-end-words";
 
 let passed = 0; const failures: string[] = [];
 async function test(name: string, fn: () => void | Promise<void>) {
@@ -35,6 +35,15 @@ async function pure() {
   await test("P6 the line names the date and says the premium is counted, never that the policy has ended", () => {
     const line = endPassedLine("19 Nov 2026");
     assert.match(line, /19 Nov 2026/); assert.match(line, /Still counted/); assert.doesNotMatch(line, /policy (?:has )?ended|not covered/i);
+  });
+  await test("a premium whose cover has not started", () => {
+    const p = (o: object) => ({ documentIds: ["acc"], startsText: "1 Feb 2027", noneStarted: true, ...o }) as Parameters<typeof startsLaterFor>[1][number], items = [{ id: "a", record_doc_id: "acc" }];
+    assert.equal(startsLaterFor(items, [p({})]).get("a"), "1 Feb 2027");
+    for (const o of [{ noneStarted: undefined }, { startsText: undefined }, { severalPolicies: true }, { documentIds: ["other"] }]) assert.equal(startsLaterFor(items, [p(o)]).size, 0, JSON.stringify(o));
+    assert.equal(startsLaterFor(items, [p({}), p({ startsText: "1 Mar 2027" })]).size, 0, "two starts");
+    assert.equal(startsLaterFor(items, [p({}), p({ startsText: undefined, noneStarted: undefined })]).size, 0, "part of it runs already");
+    assert.equal(startsLaterLine("1 Feb 2027", true), "Cover starts on 1 Feb 2027. Already counted in the total.");
+    assert.equal(startsLaterLine("1 Feb 2027", false), "Cover starts on 1 Feb 2027.", "no total is shown");
   });
 }
 
@@ -67,7 +76,7 @@ async function db() {
   const old = iso(-36), next = iso(300);
   await policy("Harbour Car", "MC-44120", 1340, iso(-400), old);
   await policy("Harbour Home Contents", "HC-90211", 260, iso(-100), iso(264));
-  type Item = { product_name: string; endPassed?: string };
+  type Item = { product_name: string; endPassed?: string; startsLater?: string };
   const read = async () => (await (await GET(new NextRequest("http://localhost/api/premiums/summary"))).json() as { people: { premiums: { annual: number; items: Item[] } }[] }).people[0].premiums;
   await test("D1 the car's row carries its printed end, the running policy's does not, and the total still counts both", async () => {
     const p = await read();
@@ -80,6 +89,13 @@ async function db() {
     await query("UPDATE policy_pages SET text=replace(text,$2,$3) WHERE account_id=$1", [ACCOUNT, printed(old), printed(next)]);
     const p = await read();
     assert.equal(p.items.some((i) => i.endPassed), false, JSON.stringify(p.items)); assert.equal(p.annual, 1600);
+    assert.equal(p.items.some((i) => i.startsLater), false);
+  });
+  await test("D3 a plan whose cover starts later says so on its row, and only there; it stays counted", async () => {
+    await policy("Harbour Accident", "PA-31877", 240, iso(37), iso(401));
+    const p = await read();
+    assert.equal(p.items.find((i) => i.product_name === "Harbour Accident")?.startsLater, printed(iso(37)), JSON.stringify(p.items));
+    assert.equal(p.items.filter((i) => i.startsLater).length, 1); assert.equal(p.annual, 1840);
   });
 }
 
