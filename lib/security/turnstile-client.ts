@@ -24,7 +24,9 @@ function load(): Promise<Api> {
 export async function getTurnstileToken(timeoutMs = 60_000): Promise<string | null> {
   const siteKey = turnstileSiteKey();
   if (!siteKey) return null;
-  const api = await load();
+  // The script itself can also hang on a weak connection, before the widget's own limit below starts.
+  let waiting: ReturnType<typeof setTimeout> | undefined;
+  const api = await Promise.race([load(), new Promise<never>((_, reject) => { waiting = setTimeout(() => { loading = null; reject(new Error("turnstile script timeout")); }, timeoutMs); })]).finally(() => clearTimeout(waiting));
   const box = document.createElement("div");
   box.style.cssText = "position:fixed;right:16px;bottom:16px;z-index:2147483000";
   document.body.appendChild(box);

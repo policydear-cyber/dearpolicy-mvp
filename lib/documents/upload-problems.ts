@@ -118,6 +118,13 @@ export function readingFinishedSummary<T extends { processing_status: string; pr
   return { text: `${aside ? `${aside} ` : ""}${parts.join(" ")}${READING_FINISHED_TAIL}`, problem: true };
 }
 const READING_FINISHED_TAIL = " See below for what to do.";
+/** The messages for an upload whose last step was not confirmed: it may be on file, so "Not uploaded." never goes in
+ * front of them, nor "didn't upload" after them. */
+export function mayHaveArrived(text: string): boolean {
+  return text.startsWith(UPLOAD_COPY.connectionLostAtFinish) || text.startsWith(UPLOAD_COPY.finishFailed);
+}
+/** After a change on Documents whose answer never came, once the list has been read again. */
+export const CHANGE_NOT_CONFIRMED = "We lost the connection before that was confirmed. This page now shows what is saved. If your change isn't there, try again.";
 /** Whether an upload-box line is that end-of-reading summary, not a refused upload: it never gets "Not uploaded." */
 export function isReadingFinishedLine(text: string): boolean {
   return text.endsWith(READING_FINISHED_TAIL);

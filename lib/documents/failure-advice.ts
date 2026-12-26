@@ -238,7 +238,7 @@ export const NO_NUMBER_NOTE = "No policy number was found on this document, so t
 /** Found by its exact words wherever it sits. */
 export function noNumberAdvice(message: string | null | undefined): { what: string; next: string } | null {
   return (message ?? "").includes(NO_NUMBER_NOTE)
-    ? { what: NO_NUMBER_NOTE, next: "If part of the page is cut off, upload it again with the whole page showing. If not, upload the policy schedule, which prints the number." } : null;
+    ? { what: NO_NUMBER_NOTE, next: "If part of the page is cut off, upload it again with the whole page showing, then delete this one. If not, upload the policy schedule, which prints the number." } : null;
 }
 
 /** Scanned pages of a ready document that no reader looked at (lib/documents/processing-errors.ts notReadPagesNote).
