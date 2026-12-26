@@ -38,6 +38,7 @@ test("the period printed straight after an amount stays with it", () => {
 test("control: words that only look like a period, or belong to another figure, add none", () => {
   for (const [own, value] of [["S$1,000 per year of service", 1000], ["S$600 per day surgery", 600], ["S$1,000 a month after the first", 1000], ["S$800 monthly premium waived", 800], ["S$5,000", 5000], ["S$5,000 a year, S$500 per visit", 5000], ["S$700 daily living aids", 700]] as const)
     assert.equal(shown(`Income: ${own}`, value), `S$${value.toLocaleString("en-US")}`, own);
+  for (const own of ["S$100,000\tMonthly", "S$100,000\tMonthly\tS$50", "S$100,000\nMonthly", "S$100,000   Yearly", "S$100,000 | Monthly"]) assert.equal(shown(`Death benefit: ${own}`, 100000), "S$100,000", own);
   assert.equal(shown("Monthly income plan: S$50,000", 50000), "S$50,000");
 });
 console.log(`amount as printed: ${passed} passed, ${failures.length} failed`);
