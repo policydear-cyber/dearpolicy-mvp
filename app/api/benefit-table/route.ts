@@ -24,6 +24,7 @@ import { numbersOnOtherPapers } from "@/lib/policies/letter-person";
 import { termsLetters } from "@/lib/policies/terms-letter";
 import { policyLoanNotes } from "@/lib/policies/policy-loan";
 import { bonusStatements } from "@/lib/policies/bonus-statement";
+import { endedTripsOf } from "@/lib/policies/trips-over";
 import { notRenewedByPerson } from "@/lib/policies/policy-dates-load";
 import { readingCacheReady } from "@/lib/policies/read-failures";
 /** Roles of documents that set out terms and never name whose cover it is (Coverage empty state, round 28). */
@@ -96,6 +97,8 @@ export async function GET(request:NextRequest){
     const terms=new Map(await Promise.all(table.people.map(async p=>[p.id,await termsLetters(accountId,p,insurerOf,sharedFor(p.id)).catch(()=>new Map<string,string>())] as const)));
     // A policy in the name of somebody not in Family says so beside its amount, as Home and Documents do (TE2 round 187). Optional.
     const toCheck=await nameToCheckNotes(accountId).catch(()=>new Map<string,Map<string,string>>());
+    // A trip that is over says when it ended, as its card on Home does (live check, 26 Dec). Optional.
+    const trips=new Map(await Promise.all(table.people.map(async p=>[p.id,await endedTripsOf(accountId,p.id,[...new Set(p.covers.map(c=>c.source.documentId))]).catch(()=>new Map<string,{day:string}>())] as const)));
     // Pages of a read document that could not be read: Home and Documents say so, and what they print is not here either
     // (TE2 round 173). Optional.
     const unreadNotes=await unreadPagesByDocument(accountId).catch(()=>new Map<string,number[]>());
@@ -112,7 +115,7 @@ export async function GET(request:NextRequest){
       hold:d.state==="held"?holdReason(d.file,malwareScanningIntentionallyDisabled()):null,
       // Read with pages it could not read: those pages, which the page names (Critic and TE #404).
       ...(unreadOf(d).length?{unreadPages:unreadOf(d)}:{})})),
-      people:table.people.map(p=>({...p,covers:p.covers.map(c=>({...c,...(endedPremium.has(c.source.documentId)?{premiumsEnded:true as const}:{}),...(partial.get(p.id)?.has(c.coverKey)?{pagesOnFile:partial.get(p.id)!.get(c.coverKey)}:{}),...(bonuses.get(p.id)?.has(c.coverKey)?{bonusStatement:bonuses.get(p.id)!.get(c.coverKey)}:{}),...(paidTo.get(p.id)?.has(c.coverKey)?{paidTo:paidTo.get(p.id)!.get(c.coverKey)}:{}),...(loans.get(p.id)?.has(c.coverKey)?{policyLoan:loans.get(p.id)!.get(c.coverKey)}:{}),...(limits.get(p.id)?.has(c.coverKey)?{limitLeft:limits.get(p.id)!.get(c.coverKey)}:{}),...(terms.get(p.id)?.has(c.coverKey)?{termsLetter:terms.get(p.id)!.get(c.coverKey)}:{}),...(toCheck.get(p.id)?.has(c.source.documentId)?{nameToCheck:toCheck.get(p.id)!.get(c.source.documentId)}:{})})),rows:p.rows.map(r=>({...r,figureText:figureText(r.figure)})),scheduleLines:lines.filter(l=>l.familyMemberId===p.id).map(l=>({policyId:l.policyId,category:l.category})),
+      people:table.people.map(p=>({...p,covers:p.covers.map(c=>({...c,...(endedPremium.has(c.source.documentId)?{premiumsEnded:true as const}:{}),...(trips.get(p.id)?.has(c.source.documentId)?{tripEnded:trips.get(p.id)!.get(c.source.documentId)!.day}:{}),...(partial.get(p.id)?.has(c.coverKey)?{pagesOnFile:partial.get(p.id)!.get(c.coverKey)}:{}),...(bonuses.get(p.id)?.has(c.coverKey)?{bonusStatement:bonuses.get(p.id)!.get(c.coverKey)}:{}),...(paidTo.get(p.id)?.has(c.coverKey)?{paidTo:paidTo.get(p.id)!.get(c.coverKey)}:{}),...(loans.get(p.id)?.has(c.coverKey)?{policyLoan:loans.get(p.id)!.get(c.coverKey)}:{}),...(limits.get(p.id)?.has(c.coverKey)?{limitLeft:limits.get(p.id)!.get(c.coverKey)}:{}),...(terms.get(p.id)?.has(c.coverKey)?{termsLetter:terms.get(p.id)!.get(c.coverKey)}:{}),...(toCheck.get(p.id)?.has(c.source.documentId)?{nameToCheck:toCheck.get(p.id)!.get(c.source.documentId)}:{})})),rows:p.rows.map(r=>({...r,figureText:figureText(r.figure)})),scheduleLines:lines.filter(l=>l.familyMemberId===p.id).map(l=>({policyId:l.policyId,category:l.category})),
         ...(ended.get(p.id)?.policy.size?{ended:[...ended.get(p.id)!.policy]}:{}),...(ended.get(p.id)?.own.size?{endedForThem:[...ended.get(p.id)!.own]}:{}),
         reading:readingFor(p.id,documents.map(d=>({id:d.id,name:nameOf(d),state:d.state})),readingLinks)})),
       covers:[...new Map(table.people.flatMap(p=>p.covers).map(c=>[c.coverKey,{key:c.coverKey,product:c.product,cover:c.cover,plan:c.plan,riderOf:c.riderOf??null}])).values()],
