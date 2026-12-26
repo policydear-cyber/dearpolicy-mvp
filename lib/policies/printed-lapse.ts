@@ -204,9 +204,10 @@ const PAID_UP_FORMS: { re: RegExp; policySubject?: boolean; noAmount?: boolean }
   { re: /\bno\s+(?:further\s+)?premiums?\s+(?:is|are)\s+(?:now\s+)?(?:due|payable|required)\b/i },
   { re: /\bpremiums?\s*:\s*nil\b/i },
   { re: /\bpremium[- ](?:paying\s+)?(?:term|period)\s+(?:has\s+)?ended\b/i },
-  // A whole line or sentence, of all its premiums: "Premiums: fully paid", "All premiums are fully paid." (TE2 round 165 #5).
+  // A whole line or sentence, of all its premiums: "Premiums: fully paid", "All premiums are fully paid." (TE2 round 165 #5),
+  // "Premiums: fully paid since 1 June 2009" (round 191 #3).
   // It may be only this year's that is paid (maybeOnePeriodPaid): then the premium stays counted.
-  { re: /^\s*(?:all\s+)?(?:(?:the|your)\s+)?premiums\s*(?::|are|have\s+(?:now\s+)?(?:all\s+)?been|were)?\s*(?:now\s+|all\s+)?(?:fully\s+paid(?:[- ]up)?|paid\s+in\s+full)\s*\.?\s*$/i, noAmount: true },
+  { re: /^\s*(?:all\s+)?(?:(?:the|your)\s+)?premiums\s*(?::|are|have\s+(?:now\s+)?(?:all\s+)?been|were)?\s*(?:now\s+|all\s+)?(?:fully\s+paid(?:[- ]up)?|paid\s+in\s+full)(?:\s+since\s+(?:[\w ,/.-]{0,18}[ ,/.-])?(?:19|20)\d{2})?\s*\.?\s*$/i, noAmount: true },
   { re: /\bpremium(?:s|\s+payments)\s+(?:were\s+|have\s+)?(?:ceased|ended|stopped)\b/i },
 ];
 const PAYING = /\b(?:premiums?|contributions?|instal(?:l)?ments?|payments?|(?:amount|total)\s+(?:paid|due|payable|received))\b/i;

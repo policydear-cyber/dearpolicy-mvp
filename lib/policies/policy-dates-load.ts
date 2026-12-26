@@ -16,7 +16,7 @@ import { personCoverEnds, personEndedDocumentIds, type PersonCoverEnd } from "@/
 import { lapseNoticesFor } from "@/lib/policies/lapse-notice";
 import { namesToldApart } from "@/lib/policies/same-name";
 import type { PersonCover, TableRow } from "@/lib/benefit-table/assemble";
-import { printedLifetimeTerm, wholeLifeByPremium, printedYearlyRenewal } from "@/lib/policies/lifetime-term";
+import { forSchoolYear, printedLifetimeTerm, wholeLifeByPremium, printedYearlyRenewal } from "@/lib/policies/lifetime-term";
 import { printedPolicyLapse } from "@/lib/policies/printed-lapse";
 import { OF_SEP, PAGE_END, PAGE_WORD } from "@/lib/documents/page-of";
 import { partialCopy } from "@/lib/policies/premium-page-missing";
@@ -295,6 +295,16 @@ export async function loadPolicyDates(accountId: string, memberId: string | null
       if (!maturable(p)) continue;
       if (printedMaturityOn(pages.filter((r) => p.documentIds.includes(r.policy_id)).map((r) => r.text), p.endsOn)) p.maturesOnEnd = true;
     }
+  }
+  // Cover bought for one school year ("Cover is for the school year"): the school buys the next one, so the household is asked
+  // whether it ended, never for proof that they renewed it (TE2 round 191 #5).
+  const schoolYear = (p: PolicyDate) => !!p.periodTerm && !p.shortTerm && !p.maturesOnEnd && !!p.startedOn && (p.state === "renewal_due" || p.state === "not_renewed");
+  const yearIds = [...new Set(policies.filter(schoolYear).flatMap((p) => p.documentIds))];
+  if (yearIds.length) {
+    const pages = (await query<{ policy_id: string; text: string }>(
+      "SELECT policy_id::text AS policy_id,text FROM policy_pages WHERE account_id=$1 AND policy_id = ANY($2::uuid[]) AND text ~* '(school|academic)[[:space:]]+(year|term)'",
+      [accountId, yearIds]).catch(() => ({ rows: [] as { policy_id: string; text: string }[] }))).rows;
+    for (const p of policies) if (schoolYear(p) && pages.some((r) => p.documentIds.includes(r.policy_id) && forSchoolYear(r.text))) { p.shortTerm = true; p.startedText = dayText(dayOf(p.startedOn)!); }
   }
   // Or a cover of the policy has its checked maturity date on that last day: Life stages says it matures then, so Home does.
   const maturing = (table?.covers ?? []).map((c) => ({ documentId: c.source.documentId, maturityDate: c.maturityDate ?? null }));
