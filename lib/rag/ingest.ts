@@ -37,7 +37,7 @@ import { nonPersonInsured } from "@/lib/documents/non-person-insured";
 import { PolicyExtractionSchema } from "@/lib/ai/extract-policy";
 import { normalizeCoverageCategory } from "@/lib/insurance";
 import { insuredIsAnother } from "@/lib/policies/insured-is-another";
-import { allNameOthers, familyMembersForAccount, findFamilyMatchWithKind, householdNameMatches, namedOnlyThrough, onlyTheirWords, linkRelatedReferenceDocuments, preferHouseholdMatch, printedCurrencyCode, syncInsuredPersonToMember } from "@/lib/policies/linking";
+import { allNameOthers, familyMembersForAccount, findFamilyMatchWithKind, householdNameMatches, namedOnlyThrough, onlyTheirWords, linkLoosePages, linkRelatedReferenceDocuments, preferHouseholdMatch, printedCurrencyCode, syncInsuredPersonToMember } from "@/lib/policies/linking";
 import { runPolicyQuarantineGate } from "@/lib/policies/quarantine/store";
 import { recordErrorEvent, recordEvent } from "@/lib/telemetry";
 import { resolveCorrelationId } from "@/lib/telemetry/correlation";
@@ -1491,6 +1491,7 @@ export async function processPolicy(args: ProcessPolicyArgs) {
     }
     if (extraction.policyNumber) await settleRiderPremiums(args.accountId, extraction.policyNumber);
     await linkRelatedReferenceDocuments(args.accountId, args.policyId, extraction.groupPolicyNumber);
+    await linkLoosePages(args.accountId, args.policyId).catch((error) => console.warn("Loose pages could not be matched:", error instanceof Error ? error.message : error));
 
     // An amount worked out from a printed share is not one that "could not be checked word for word", and is no reason to
     // flag the document "Some details not used yet" (lib/documents/worked-out-share.ts): the message, the review flag and
