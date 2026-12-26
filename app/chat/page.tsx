@@ -397,6 +397,9 @@ function ChatContent(){
     const userMessage:Message={role:"user",content:text};
     setMessages(previous=>[...previous,userMessage]);setQuestion("");setBusy(true);setError("");setProgress("");setStageId(null);setQueued(false);setProgressDetail(null);
     try{
+      // Neither list has said whose page this is yet: ask first, so a question never goes to a household the page doesn't know (Test engineer, PR 1566).
+      if(!shownHousehold.current)await refreshHistory();
+      if(version!==requestVersion.current)return;
       const response=await send("/api/chat",{method:"POST",headers:{"content-type":"application/json"},signal:abort.signal,timeoutMs:CHAT_SEND_TIMEOUT_MS,
         body:JSON.stringify({familyMemberId:memberId||null,scope:memberId?"member":"family",
           question:text,conversationId,conversationRevision:conversationId?revision:undefined,asynchronous:true,

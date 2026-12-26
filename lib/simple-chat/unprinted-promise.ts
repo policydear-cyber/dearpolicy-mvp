@@ -40,18 +40,28 @@ const SAYS_COVERED = /\b(?:is|are)\s+(?:both\s+|all\s+|also\s+|fully\s+)?(?:cove
  * where no document says a word of maternity (chat loop probe, 26 Dec). "Cancer" or "scans" are not here: "all illnesses" and
  * "hospital treatment" may well hold them. */
 const NAMED_COVERS: [RegExp, RegExp][] = [
-  [/\b(?:maternity|pregnanc(?:y|ies)|childbirth)\b/i, /matern|pregnan|birth\s+of\s+(?:a|your|the)\b|giv(?:es?|ing)\s+birth|child-?\s?birth|deliver|caesar|cesar|newborn|obstetric|antenatal|prenatal/i],
+  [/\b(?:maternity|pregnanc(?:y|ies)|childbirth)\b/i, /matern|pregnan|(?<!\b(?:date|day|place|year|country|time)\s+of\s+)\b(?:child-?)?births?\b(?!\s*(?:date|day|year|cert|place|country|no\b|:|\t\s*\d{1,2}[\/.\s-]))|c-section|deliver|caesar|cesar|newborn|obstetric|antenatal|prenatal/i],
   [/\b(?:dental|dentist|teeth|tooth)\b/i, /dental|dentist|oral\s+surg|dentur|teeth|tooth|orthodon/i],
   [/\b(?:optical|spectacles|eyeglasses|contact\s+lens(?:es)?)\b/i, /optic|spectacle|glasses|lens|vision|eye/i],
   [/\b(?:baggage|luggage)\b/i, /baggage|luggage|\bbags?\b|suitcase|belonging|personal\s+(?:effects|property|possessions)/i],
-  [/\b(?:funeral|burial)\b/i, /funeral|burial|cremat|mortal|last\s+expense|final\s+expense/i],
+  [/\b(?:funeral|burial)\b/i, /funeral|burial|cremat|mortal|repatriation\s+of\s+(?:the\s+)?remains|last\s+expense|final\s+expense/i],
 ];
+/** The places a cover "worldwide excluding ..." leaves out, each in its own words ("USA", "Canada"). */
+const LEFT_OUT = /\bworld\w*[\s,(:-]{1,3}(?:but\s+)?(?:excluding|except(?:\s+for)?|not\s+including)\s+([^\t\n.;)]{2,80})/gi;
+const placeKey = (t: string) => /\b(?:u\.?\s?s\.?(?:\s?a\.?)?|united\s+states(?:\s+of\s+america)?|america)(?![a-z])/i.test(t) ? "usa" : t.toLowerCase().replace(/^\s*(?:the|in|to)\s+/, "").trim();
+/** "You are covered worldwide, including the USA" where the page prints "Worldwide excluding USA" (Critic, PR 1566). */
+function coversPlaceLeftOut(sentence: string, text: string): boolean {
+  if (!/\bcover(?:ed|s)?\b|\bpays?\b|\binsured\b/i.test(sentence) || /\b(?:excluding|excludes?|excluded|except|outside|but|apart|other\s+than)\b/i.test(sentence)) return false;
+  const places = [...text.matchAll(LEFT_OUT)].flatMap((m) => m[1].split(/,|\band\b|&|\//).map(placeKey)).filter((p) => p.length > 2 && !/\b(?:emergenc|home|country)/.test(p));
+  return places.some((p) => p === "usa" ? /\b(?:USA|U\.S\.(?:A\.)?|US(?!\s?\$|\w)|United\s+States|America)(?![a-z])/.test(sentence) : new RegExp(`\\b${p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(sentence));
+}
 /** Whether a sentence promises what no page of these documents prints, or a cover one of them excludes. `pages`: every page of the
  * documents the answer quotes; `rows`: every page of the household's documents, where the same thing may be a benefit. */
 export function promisesUnprinted(sentence: string, pages: string[], rows: string[] = pages): boolean {
-  if (!pages.length || HEDGED.test(sentence)) return false;
+  if (!pages.length || HEDGED.test(sentence.replace(/\bUnited\s+States\b/gi, ""))) return false;
   const text = pages.join("\n"), plain = pages.flatMap(sentencesOn).filter((s) => !DENIED.test(s.replace(BUT_FOR, ""))).join("\n");
   if (PROMISES.some((p) => p.said.test(sentence) && without(sentence, p.unlessSaid ?? /(?!)/) && (!p.needs || p.needs.test(text)) && (!p.printed || !p.printed.test(p.plainly ? plain : text)))) return true;
+  if (coversPlaceLeftOut(sentence, text)) return true;
   if (!SAYS_COVERED.test(sentence)) return false;
   const all = rows.join("\n");
   if (NAMED_COVERS.some(([name, printed]) => name.test(sentence) && !printed.test(all))) return true;

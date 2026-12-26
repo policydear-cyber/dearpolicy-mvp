@@ -1140,6 +1140,8 @@ jobs:
 
       - name: Two weeks ago and last Tuesday are counted by the server, with the last day to claim
         run: npm run simple:days-said-test
+      - name: Covers held for the thing asked are named when an answer leaves them out
+        run: npm run simple:covers-not-said-test
       - name: Ask never promises what no page prints
         run: npm run simple:unprinted-promise-test
 

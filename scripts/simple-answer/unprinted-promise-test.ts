@@ -93,6 +93,10 @@ stays("Dental treatment is covered.", ["Accidental damage to teeth\tS$500"]);
 stays("Dental treatment is covered.", [], ["Dental\tS$800"]);
 stays("This plan covers lost baggage.", ["Personal belongings\tS$2,000"]);
 stays("Maternity is not covered.");
+stays("Childbirth is covered.", ["Birth of a child\tS$300"]);
+stays("Lost luggage is covered.", ["Loss of bags\tS$500"]);
+stays("Burial costs are covered.", ["Repatriation of remains\tS$5,000"]);
+goes("Childbirth is covered.", ["Date of birth: 01/02/1990"]);
 stays("Cancer treatment is covered.", ["All illnesses are covered."]);
 stays("I couldn't find that maternity is covered.");
 
@@ -123,6 +127,15 @@ goes("The plan pays the whole bill.", ["We pay all necessary medical expenses up
 stays("The plan pays the whole bill.", ["We pay all eligible hospital charges."]);
 goes("Your claim will be paid out to you.");
 goes("Surgery has no waiting period.", ["Benefit\tWaiting period\tCo-payment", "Surgery\t30 days\t-"]);
+
+// A place the page leaves out (Critic, PR 1566).
+const NO_USA = ["Area of cover\tWorldwide excluding USA and Canada"];
+for (const said of ["You are covered worldwide, including the USA.", "Yes, surgery is covered in Canada.", "Surgery in the United States is covered.", "Your plan covers you in the US."]) { goes(said, NO_USA); goes(said, ["Worldwide (except the United States of America & Canada)"]); }
+for (const said of ["You are covered worldwide, excluding the USA.", "Surgery is covered in Japan.", "Your cover will help us plan.", "Surgery is not covered in the USA."]) stays(said, NO_USA);
+stays("Yes, surgery is covered in Canada.", ["Area of cover\tWorldwide excluding USA"]);
+
+for (const page of ["Normal birth\tS$3,000", "Birth allowance\tS$500", "Premature birth\tS$1,000", "Birth of child\tS$500", "C-section\tS$4,000", "Childbirth\tS$3,000"]) stays("Yes, maternity is covered.", [page]);
+for (const page of ["Date of birth of the life insured\t12/03/1988", "Birth date: 12 March 1988", "Birth\t12/03/1988", "Place of birth\tSingapore", "Birth certificate needed"]) goes("Yes, maternity is covered.", [page]);
 
 for (const f of failures) console.error("FAIL", f);
 console.log(`unprinted promise: ${passed} checks passed${failures.length ? `, ${failures.length} failed` : ""}`);

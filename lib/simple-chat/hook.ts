@@ -25,6 +25,7 @@ import { loadHousehold, renderLibrary, spouseMeant, type Household } from "./lib
 import { OTHER_EXCLUSIONS_ID, membersMentioned, otherExclusionsNote, samePerson } from "./other-exclusions";
 import { ASKS_YEARLY, TOTAL_SHOWN_LINE, YEARLY_TOTAL_ID, namesOneProduct, totalsFirst, withoutNotAdded, withoutAddUpStep, yearlyPremiumStatements } from "./premium-total";
 import { premiumAboutOnePlan } from "@/lib/chat/premium-answer";
+import { coversNotSaid, withUnsaid } from "./covers-not-said";
 import { askPremiums, PREMIUMS_NOT_SHOWN_ID, premiumsNotShown, premiumsNotShownNote } from "./premiums-not-shown";
 import { countedPremiums, tableCoversByMember } from "@/lib/policies/counted-premiums";
 import { addNextPremiumRows, rowsWithLaterPaper, useStartedPremium } from "@/lib/simple-chat/current-premium";
@@ -534,6 +535,11 @@ export async function runSimpleChat(context: ChatContext, opts: { check?: () => 
       answer.statements = noteBareSums(answer.statements, fromRows.report, (id, text) => ({ id, kind: "uncertainty", text, fullText: text, conditions: [] }));
       // A cover left out because the event falls inside its dated waiting period is named with the period.
       answer.statements = noteWaitingHidden(answer.statements, fromRows.report, (id, text) => ({ id, kind: "uncertainty", text, fullText: text, conditions: [] }), message);
+      // Covers held for the very thing asked, whatever their names say, join that note too (live 26 Dec: a life plan left out of
+      // "my death cover"; an accident plan with medical reimbursement left out of an A&E bill).
+      const unsaid = namesOneProduct(message, household) ? [] : coversNotSaid([message, ...history.filter((t) => t.role === "user").map((t) => t.text).reverse()], rows!, Object.entries(fromRows.report.cards ?? {}).filter(([, c]) => answer.statements!.some((st) => st.amount && st.text === c.text && (!c.person || !st.personName || samePerson(st.personName, c.person)))).map(([id]) => id), answer.statements, answer.bottomLine ?? answer.summary ?? "",
+        context.conversation.family_member_id ? context.family.filter((f) => f.id === context.conversation.family_member_id).map((f) => f.display_name) : household.members.map((m) => m.name), household.members.map((m) => m.name));
+      if (unsaid.length) fromRows.report.alsoIn = withUnsaid(fromRows.report.alsoIn, unsaid);
       // Covers of the same kind the answer never mentions are named, so a documented benefit is never silently left out.
       answer.statements = noteAlsoInDocuments(answer.statements, fromRows.report, (id, text) => ({ id, kind: "uncertainty", text, fullText: text, conditions: [] }));
       answer.statements = noteLapsedOfKind(answer.statements, fromRows.report, (id, text) => ({ id, kind: "uncertainty", text, fullText: text, conditions: [] }));
