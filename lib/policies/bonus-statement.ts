@@ -8,6 +8,7 @@ import { normalizeCoverageCategory } from "@/lib/insurance";
 import { normalizedIdentifier } from "@/lib/policies/document-name";
 import { maybeSameInsurer, noticesAbout } from "@/lib/policies/lapse-warning";
 import { letterIsFor } from "@/lib/policies/letter-person";
+import { singaporeDay } from "@/lib/benefit-table/dates";
 import { dayOf, dayText } from "@/lib/policies/policy-dates";
 
 const MONEY = String.raw`(?:\p{Sc}|[A-Z]{1,3}\p{Sc}|[A-Z]{3}\s?|RM\s?)\s?(?<sum>\d[\d,]*(?:\.\d{1,2})?)`;
@@ -41,11 +42,16 @@ const TAKES_FROM_IT = /\b(?:less|loans?|deduct\w*|reduc\w*|minus|owed|only\s+(?:
 /** "No policy loan is outstanding.", "Policy loan: Nil": nothing is taken off. */
 const NO_LOAN = /^(?:(?:there\s+is|you\s+have)\s+)?no\s+(?:outstanding\s+)?(?:policy\s+)?loans?(?:\s+(?:is|are)?\s*(?:outstanding|owed|on\s+(?:this|your)\s+policy))?[.]?$|^(?:outstanding\s+)?(?:policy\s+)?loans?(?:\s+(?:balance|outstanding))?\s*:\s*(?:nil|none|(?:\p{Sc}|[A-Z]{1,3}\p{Sc}|[A-Z]{3}\s?)?0(?:\.0+)?)$/iu;
 
+/** The line just above or below puts the figure in another year: "By 2040, on current rates:", "Last year's figures", "This is what you
+ * would get in 2040." (Critic on the sentence form). */
+const LATER_YEAR = /\b(?:by|in|at|anniversary(?:\s+in)?)\s+(?:(?:the\s+)?(?:end\s+of\s+)?(?:\p{L}{3,9}\s+)?)?(20\d{2}|2[1-9]\d{2})\b/giu, OTHER_TIME = /\b(?:(?:on|at)\s+(?:our\s+|the\s+)?current\s+(?:bonus\s+)?rates?|last\s+year['\u2019]?s?|would\s+(?:get|be|receive|pay))\b/iu;
+const anotherTime = (l: string | undefined, year: number) => !!l && (OTHER_TIME.test(l) || [...l.matchAll(LATER_YEAR)].some((m) => Number(m[1]) > year));
+
 export type BonusLine = { sentence: string; amount: number; /** The day the figure is as at, when one is printed. */ day: number | null };
 
 /** The one death benefit with bonuses a statement prints, or null: two different ones, or a projection, say nothing. Pure. */
-export function bonusLineOf(pages: { page: number; text: string }[]): BonusLine | null {
-  const found = new Map<number, BonusLine>();
+export function bonusLineOf(pages: { page: number; text: string }[], today = singaporeDay(new Date())): BonusLine | null {
+  const found = new Map<number, BonusLine>(), year = new Date(today * 86_400_000).getUTCFullYear();
   if (pages.some((p) => p.text.split(/\n/).some((l) => TAKES_FROM_IT.test(l) && !NO_LOAN.test(l) && !LINE.test(l.trim()) && !TOTAL_LINE.test(l.trim())))) return null;
   const days = new Set(pages.flatMap((p) => [...p.text.replace(/\s+/g, " ").matchAll(AS_AT_DAY)].flatMap((m) => dayOf(m[1]) ?? [])));
   for (const p of pages) {
@@ -54,6 +60,7 @@ export function bonusLineOf(pages: { page: number; text: string }[]): BonusLine 
       const total = TOTAL_LINE.exec(line)?.groups, g = LINE.exec(line)?.groups ?? (total && addsUp(lines, Number(total.sum.replace(/,/g, ""))) ? total : undefined), amount = Number(g?.sum?.replace(/,/g, ""));
       if (!g || !(amount > 0) || [...lines.slice(0, 5), ...lines.slice(Math.max(0, i - 3), i)].some((l) => NOT_TODAY.test(l) || NOT_THEIRS.test(l))) return;
       const own = dayOf(g.date ?? g.after);
+      if ((own ?? 0) > today || anotherTime(lines[i - 1], year) || anotherTime(lines[i + 1], year)) return;
       found.set(amount, { sentence: line.replace(/\s+/g, " "), amount, day: own ?? (days.size === 1 ? [...days][0] : null) });
     });
   }
