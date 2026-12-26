@@ -17,6 +17,8 @@ import { PRINTED_DATE } from "@/lib/documents/letter-date";
 
 const PAPERS: Record<string, string> = { premium_receipt: "a receipt", annual_statement: "a statement", renewal_statement: "a renewal notice", welcome_letter: "a welcome letter" };
 const WELCOME = /\bwelcome\s+to\s+(?!our\s+(?:website|branch))\p{L}|\bwe\s+(?:have\s+|are\s+pleased\s+to\s+)(?:accepted|accept)\s+your\s+application\b|\byour\s+(?:cover|policy)\s+(?:has\s+)?started\s+on\b/iu;
+/** A schedule or certificate whose kind was not read, "Welcome to" on its cover page: never "but not its schedule" (Critic). */
+const ITS_SCHEDULE = /^\s*(?:(?:policy|benefit)\s+schedule|schedule(?:\s+of\s+(?:benefits?|cover(?:age)?|insurance))?|(?:policy\s+)?certificate(?:\s+of\s+(?:insurance|cover))?|benefits?\s+table)\s*:?\s*$/im;
 /** Every day the paper prints is more than a year and a month past: it says nothing of today (Critic). */
 const DAY = new RegExp(PRINTED_DATE, "giu");
 const longPast = (text: string, today: number) => { const days = [...text.matchAll(DAY)].map((m) => dayOf(m[1])).filter((d): d is number => d != null); return days.length > 0 && days.every((d) => d < today - 396); };
@@ -71,7 +73,7 @@ export async function paperOnlyKinds(accountId: string, person: { id: string; na
         AND EXISTS(SELECT 1 FROM policy_members pm WHERE pm.policy_id=p.id AND pm.account_id=p.account_id AND pm.family_member_id=$2 AND pm.source<>'scheme_reference_match')
       ORDER BY p.created_at DESC LIMIT 40`, [accountId, person.id, Object.keys(PAPERS)])).rows
     // A welcome letter that labels its policy number and holder is kept with no kind (lib/documents/fact-check.ts): its words say it.
-    .flatMap((r) => (r.document_role ? [r] : r.text && WELCOME.test(r.text.replace(/\s+/g, " ")) ? [{ ...r, document_role: "welcome_letter" }] : []));
+    .flatMap((r) => (r.document_role ? [r] : r.text && !ITS_SCHEDULE.test(r.text) && WELCOME.test(r.text.replace(/\s+/g, " ")) ? [{ ...r, document_role: "welcome_letter" }] : []));
   const over = new Set(rows.filter((r) => ended.has(r.id) || NOT_HELD.test(r.text ?? "")).map((r) => normalizedIdentifier(r.policy_number)).filter(Boolean));
   // A letter in the household that says a policy of that number ended.
   const numbers = [...new Set(rows.map((r) => normalizedIdentifier(r.policy_number)).filter((n): n is string => !!n && n.length >= 5))];

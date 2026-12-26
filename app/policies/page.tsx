@@ -3,7 +3,7 @@
 import { relationshipLabel } from "@/lib/family/relationship-label";
 import { withoutLeadingHonorific } from "@/lib/family/honorific";
 import { BENEFITS_NOTE_KEY, reviewNotes } from "@/lib/documents/review-note";
-import { unsureNames } from "@/lib/policies/unsure-name";
+import { stillUnsure } from "@/lib/policies/unsure-name";
 import { missingLaterPagesLine, partialPageLine, type MissingPages, type PartialPage } from "@/lib/documents/partial-upload";
 import { copiesKeptLine, copyOfLine } from "@/lib/documents/copy-of";
 import { endedCardLine, type EndedKind } from "@/lib/policies/ended-card-line";
@@ -845,7 +845,7 @@ export default function PoliciesPage() {
               {!policy.partial_page && policy.missing_pages && policy.processing_status === "ready" && !processing && <div className="accuracy-warning compact partial" data-testid="missing-pages"><span>{missingLaterPagesLine(policy.missing_pages, canManage, policy.document_role)}</span></div>}
               {pending && <div className="accuracy-warning" data-testid="cover-reading-pending"><b>Not fully read yet</b><span>{pending.what}</span><small>{canManage ? pending.next : OWNER_NEXT}</small>{!missing && !unread && /Read again/.test(pending.next) && readAgainButton}</div>}
               {/* Worded from what was flagged (lib/documents/review-note.ts), never one fixed sentence for every reason. */}
-              {!part && !pending && !processing && policy.needs_review && !policy.processing_error && reviewNotes(policy.review_reason).filter((note) => note.key !== BENEFITS_NOTE_KEY || !benefitsNotReadShown(policy) && !benefitsBeingRead(policy)).map((note) => <div className="accuracy-warning" data-testid={`review-note-${note.key}`} key={note.key}><b>{note.title}</b><span>{[note.what, note.step ? (canManage ? note.step : "Only the household owner can read it again.") : ""].filter(Boolean).join(" ")}</span>{note.key === "uploaded-for" && canManage && unsureNames(policy.review_reason, policy.detected_people).map((u) => { const kept = family.find((m) => m.id === u.memberId); return kept && <button type="button" className="button secondary small" key={u.name} data-testid="unsure-name-yes" onClick={() => void linkPerson(policy.id, u.name, kept.id)}>{`Yes, ${u.name} is ${kept.display_name}`}</button>; })}</div>)}
+              {!part && !pending && !processing && policy.needs_review && !policy.processing_error && reviewNotes(policy.review_reason).filter((note) => note.key !== BENEFITS_NOTE_KEY || !benefitsNotReadShown(policy) && !benefitsBeingRead(policy)).map((note) => <div className="accuracy-warning" data-testid={`review-note-${note.key}`} key={note.key}><b>{note.title}</b><span>{[note.what, note.step ? (canManage ? note.step : "Only the household owner can read it again.") : ""].filter(Boolean).join(" ")}</span>{note.key === "uploaded-for" && canManage && stillUnsure(policy, family).map((u) => { return <button type="button" className="button secondary small" key={u.name} data-testid="unsure-name-yes" onClick={() => void linkPerson(policy.id, u.name, u.memberId)}>{`Yes, ${u.name} is ${u.kept}`}</button>; })}</div>)}
             </>;
           })()}
 

@@ -90,7 +90,7 @@ async function main() {
       await test("a welcome letter kept with no kind is read by its words; a receipt from years ago is not today's (TE2, Critic)", async () => {
         const ci = { type: "Critical Illness", name: "Tern Critical Care", number: "TL-CC-88002" };
         for (const text of ["Welcome to Tern Life\nPolicy Number: TL-CC-88002\nYour cover started on 15/12/2026.", "Good news: we have accepted your application."]) { const h = await household(); await h.doc(null, { ...ci, text }); assert.deepEqual(await h.only(), ["Critical Illness/not_covered: a welcome letter Tern Critical Care"], text); }
-        for (const text of ["Thank you for your enquiry.", "We have received your application. Welcome to our website."]) { const h = await household(); await h.doc(null, { ...ci, text }); assert.deepEqual(await h.only(), [], text); }
+        for (const text of ["Welcome to Tern Life\nPolicy Schedule\nPolicy Number: TL-CC-88002", "Thank you for your enquiry.", "We have received your application. Welcome to our website."]) { const h = await household(); await h.doc(null, { ...ci, text }); assert.deepEqual(await h.only(), [], text); }
         const h = await household(); await h.doc("premium_receipt", { text: "Official Receipt\nDate: 03/05/2019\nWe have received your premium." }); assert.deepEqual(await h.only(), []);
       });
       await test("a later letter that cancelled the policy", async () => {

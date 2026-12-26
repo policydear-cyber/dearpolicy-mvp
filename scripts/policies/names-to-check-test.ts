@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { NextRequest } from "next/server";
-import { unsureNames, withoutAnsweredName } from "@/lib/policies/unsure-name";
+import { stillUnsure, unsureNames, withoutAnsweredName } from "@/lib/policies/unsure-name";
 
 let passed = 0; const failures: string[] = [];
 async function test(name: string, fn: () => void | Promise<void>) { try { await fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); } }
@@ -24,10 +24,17 @@ async function main() {
     assert.equal(withoutAnsweredName(`2 coverage items could not be source-verified; ${reason("Dara Quill")}; Page 3 could not be checked against the page image`, "Dara Quill"), "2 coverage items could not be source-verified; Page 3 could not be checked against the page image");
     assert.equal(withoutAnsweredName(reason("Dara Quill", "Mei Tan"), "Dara Quill"), reason("Mei Tan")); assert.equal(withoutAnsweredName(reason("Dara Quill"), "Ivo Lang"), reason("Dara Quill")); assert.equal(withoutAnsweredName(null, "x"), null);
   });
+  await test("only while it is still open, and true (Critic)", () => {
+    const ivo = { id: "ivo", display_name: "Ivo Lang" }, dara = { id: "dara", display_name: "Dara Quill" }, noa = { id: "noa", display_name: "Noa Lang" };
+    const p = (matched: string | null, linked: string[]) => ({ review_reason: reason("Dara Quill"), detected_people: [{ name: "Dara Quill", matchedFamilyMemberId: matched }], linked_people: linked.map((id) => ({ id })) });
+    assert.deepEqual(stillUnsure(p("ivo", ["ivo"]), [ivo, noa]), [{ name: "Dara Quill", memberId: "ivo", kept: "Ivo Lang", inFamily: false }]);
+    assert.equal(stillUnsure(p("ivo", ["ivo"]), [ivo, dara])[0].inFamily, true, "added to Family since");
+    assert.deepEqual(stillUnsure(p("dara", ["dara"]), [ivo, dara]), [], "matched to that very person"); assert.deepEqual(stillUnsure(p("ivo", ["noa"]), [ivo, noa]), [], "taken off that person"); assert.deepEqual(stillUnsure(p(null, []), [ivo]), []);
+  });
   await test("Home says it under the cards, and Documents takes a yes", () => {
     const home = readFileSync("components/home-attention.tsx", "utf8"), page = readFileSync("app/policies/page.tsx", "utf8");
-    assert.match(home, /Nobody in your family has that name\. It counts as \$\{u\.kept\}’s because it was uploaded for \$\{u\.kept\}\./);
-    assert.match(page, /note\.key === "uploaded-for" && canManage && unsureNames\(policy\.review_reason, policy\.detected_people\)/); assert.match(page, /`Yes, \$\{u\.name\} is \$\{kept\.display_name\}`/);
+    assert.match(home, /filter\(\(u\) => here \|\| u\.memberId === memberId\)/); assert.match(home, /Nobody in your family has that name\. "\}It counts as \$\{u\.kept\}’s because it was uploaded for \$\{u\.kept\}\./);
+    assert.match(page, /note\.key === "uploaded-for" && canManage && stillUnsure\(policy, family\)/); assert.match(page, /`Yes, \$\{u\.name\} is \$\{u\.kept\}`/);
   });
 
   const url = process.env.DATABASE_URL ?? "";

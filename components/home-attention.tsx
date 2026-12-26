@@ -1,5 +1,5 @@
 "use client";
-import { unsureNames } from "@/lib/policies/unsure-name";
+import { stillUnsure } from "@/lib/policies/unsure-name";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
@@ -117,10 +117,12 @@ export function HomeAttention({ memberId, family = [], askedAbove = [] }: { memb
   // A policy that prints somebody not in Family, kept with the person it was uploaded for: its cover and premium count as
   // theirs until someone says who it is (TE2 round 187 #1, a friend's policy "Covered" with no doubt said).
   const unsure = all.filter((p) => p.personal_coverage_confirmed && p.processing_status === "ready" && p.needs_review)
-    .flatMap((p) => unsureNames(p.review_reason, p.detected_people).flatMap((u) => { const kept = family.find((m) => m.id === u.memberId)?.display_name; return kept ? [{ policy: p, name: u.name, kept }] : []; }));
+    .flatMap((p) => stillUnsure(p, family).map((u) => ({ policy: p, ...u })))
+    // On that person's Home and the opening one, not on everybody's.
+    .filter((u) => here || u.memberId === memberId);
   for (const u of unsure) items.push({ key: `unsure-${u.policy.id}-${u.name}`, tone: "warn", href: canManage ? `/policies#doc-${u.policy.id}` : null, action: "Check",
     title: `“${docName(u.policy)}” is in the name of ${u.name}`,
-    detail: `Nobody in your family has that name. It counts as ${u.kept}’s because it was uploaded for ${u.kept}. ${canManage ? "Check who it is for." : "The household owner can say who it is for."}` });
+    detail: `${u.inFamily ? "" : "Nobody in your family has that name. "}It counts as ${u.kept}’s because it was uploaded for ${u.kept}. ${canManage ? "Check who it is for." : "The household owner can say who it is for."}` });
   for (const c of claims ?? []) {
     if (!here && c.family_member_id !== memberId) continue;
     const tone = c.display?.tone;
