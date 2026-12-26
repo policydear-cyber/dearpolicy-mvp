@@ -24,7 +24,7 @@
 import type { ChatAnswer, ChatCitation, ChatQuestion } from "@/types";
 import type { AnswerStatement, StructuredAnswer } from "@/components/answer-cards";
 import { promisesUnprinted } from "@/lib/simple-chat/unprinted-promise";
-import { AGE_ROW, LETTER_MEANS_ELSE, moneyFiguresIn, sentencesOf, type StatedFigure } from "@/lib/chat/answer-verification";
+import { AGE_ROW, COVER_IN_MILLIONS, LETTER_MEANS_ELSE, moneyFiguresIn, sentencesOf, type StatedFigure } from "@/lib/chat/answer-verification";
 import { MONEY_SIGN } from "@/lib/format/currency";
 import { GENERIC_DISCLAIMER } from "@/lib/chat/generic-disclaimer";
 import { keepsCapIn, noteMultiple, timesWords } from "@/lib/benefit-table/multiplier";
@@ -2666,6 +2666,7 @@ function scaledCell(doc: Household["documents"][number], found: Found, value: nu
 }
 /** A table row "Dental | We do not pay" is finished: it says nothing of the row under it (Test engineer, PR 1540). */
 const notPaidAbove = (line: string) => !line.includes("\t") && PAY_NOT_WRAPS.test(line);
+const inMillions = (text: string) => text.replace(/((?:\$|RM|[A-Z]{3})\s?\d{1,3}(?:\.\d{1,2})?)\s?M(?![A-Za-z])/g, "$1 million");
 /** A quote whose "S$85M" stands under a heading of premiums, sexes or sizes, with the letter set aside: "Premium per month (M =
  * male)" over "35 | S$85M" (Test engineer, PR 1550). A heading prints no sum, and one that names a cover too settles nothing. */
 function withoutLetters(pageText: string, found: Found): Found {
@@ -2677,6 +2678,8 @@ function withoutLetters(pageText: string, found: Found): Found {
     const head = above.at(-1) ?? "", insured = /\bsums?\s+(?:insured|assured)\b/i.test(head) && !LETTER_MEANS_ELSE.test(head) && !/\brates?\b/i.test(head);
     return { ...found, excerpt: found.excerpt.replace(/((?:\$|RM|[A-Z]{3})\s?(?:\d|\d{2,3}(?:\.\d{1,2})?)\s?)M(?![A-Za-z])/g, insured ? "$1 million" : "$1 ") };
   }
+  // The label may stand outside the quote: "S$1.50M" quoted from "Annual limit | S$1.50M".
+  if (COVER_IN_MILLIONS.test(row.text)) return { ...found, excerpt: inMillions(found.excerpt) };
   if (!LETTER.test(found.excerpt)) return found;
   const heads = above.slice(-3).join("\n");
   if (!LETTER_MEANS_ELSE.test(heads) || /\b(?:benefits?|limits?|cover(?:age)?|sums?\s+(?:insured|assured))\b/i.test(heads)) return found;
@@ -2684,7 +2687,7 @@ function withoutLetters(pageText: string, found: Found): Found {
 }
 function plainAmount(st: ModelStatement, quoted: Found, household: Household): AmountCheck {
   const doc = household.documents[quoted.docIndex], found = withoutLetters(doc.pages.find((p) => p.page === quoted.page)?.text ?? "", quoted);
-  const raw = (st.amount ?? "").trim();
+  const given = (st.amount ?? "").trim(), raw = quoted.excerpt.includes(given) && found.excerpt.includes(inMillions(given)) ? inMillions(given) : given;
   // "S$85M" given for the page's "S$85M | S$90F" is the sum the page prints.
   const same = /\d\s?[KM]$/.test(raw) && quoted.excerpt.includes(raw) ? moneyFiguresIn(found.excerpt).filter((f) => raw.startsWith(f.raw)) : [];
   const figures = same.length ? same.slice(0, 1) : moneyFiguresIn(raw);

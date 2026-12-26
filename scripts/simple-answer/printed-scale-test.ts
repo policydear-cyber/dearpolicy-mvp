@@ -150,6 +150,12 @@ for (const [lines, amount, never] of [
 for (const [lines, amount] of [[["Public liability\tS$50M"], "S$50,000,000"], [["Benefit\tLimit", "Annual premium\tS$850", "Public liability\tS$50M"], "S$50,000,000"], [["Premiums and benefits", "Public liability\tS$50M"], "S$50,000,000"], [["Death (age 18 to 70)\tS$10M"], "S$10,000,000"], [["Section 4A Public liability\tS$50M"], "S$50,000,000"], [["Plan 1A\tS$2M"], "S$2,000,000"], [["12\tPublic liability\tS$50M"], "S$50,000,000"], [["Single premium\tS$1.5M"], "S$1,500,000"], [["Death\tS$2M/S$3M"], "S$2,000,000"], [["Death\tS$150K-S$200K"], "S$150,000"], [["Death\tS$2 M for an accident"], "S$2,000,000"], [["Death\tS$1,500K"], "S$1,500,000"]] as [string[], string][])
   test(`${lines.join(" / ")} is ${amount}`, () => assert.deepEqual(amounts([lines], lines.at(-1)!, amount, null), [amount]));
 
+// "Annual limit | S$1.50M" was S$1.50: the line names a sum of cover, so its M is millions (chat loop probe, 26 Dec).
+for (const row of ["Annual limit\tS$1.50M", "Overall annual limit (per policy year): S$1.50M", "Sum assured: S$1.50M per life", "Your annual limit is S$1.50M.", "Lifetime limit\tS$1.50M\tS$2.00M"]) for (const quote of [row, "S$1.50M"]) {
+  for (const given of ["S$1.50M", "S$1,500,000", "S$1.5 million"]) test(`${row}, quoted ${quote}, given ${given}`, () => assert.deepEqual(amounts([["Benefit\tLimit", row]], quote, given, null), ["S$1,500,000"]));
+  test(`${row}, quoted ${quote}, is never S$1.50`, () => assert.deepEqual(amounts([["Benefit\tLimit", row]], quote, "S$1.50", null), []));
+}
+for (const row of ["Annual limit premium\tS$1.50M", "Premium for sum assured\tS$1.50M", "Annual limit\tS$1.50M\tS$1.60F", "Annual limit\tS$12.50M", "Annual premium\tS$1.50M", "35\tS$1.50M"]) test(`${row} is not read as millions`, () => assert.deepEqual(amounts([[row]], row, `S$${row.includes("12.50") ? "12,500,000" : "1,500,000"}`, null), []));
 test("a premium under Male is no million", () => assert.deepEqual(amounts([["Currency: SGD", "Benefit\tMale", "Premium\t85M"]], "Premium\t85M", "S$85M", null), []));
 // A rate table's row far from its heading, or on its second page, with any space between its cells (Test engineer, PR 1550).
 for (const row of ["Age 35\tS$85M", "Age 35 S$85M", "Age 35 | S$85M", "35\tS$85M", "35 S$85M", "35-39 | S$85M", "35 to 39\tS$85M", "Aged 65 and over\tS$85M", "35\tS$85 M"]) {

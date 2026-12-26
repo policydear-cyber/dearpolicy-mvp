@@ -88,6 +88,13 @@ export const LETTER_MEANS_ELSE = /\b(?:premiums?|sex|gender|males?|females?|smok
 /** A row of a rate table: its age first, then a sum, whatever parts them ("Age 35 | S$85M", "35-39 S$85M"). Its "M" is a man's
  * premium on any page of the table, also where the heading is out of sight (Test engineer, PR 1550). */
 export const AGE_ROW = /^\s*(?:(?:age[sd]?|attained\s+age|age\s+(?:last|next)\s+birthday)\s*:?\s*)?\d{1,3}(?:\s*(?:-|–|—|to)\s*\d{1,3}|\s*\+|\s+(?:and|or|&)\s+(?:over|above|below|under))?(?:\s*(?:years?(?:\s+old)?|yrs?))?[\s|:;,\-–]+(?:(?:male|female|[MF]|(?:non[-\s]?)?(?:smoker|tobacco)|standard|preferred|class\s+\w{1,2})[\s|:;,]+){0,2}(?:[A-Z]{1,3}\s?\$|\$|RM|[A-Z]{3})\s?\d/i;
+/** A whole line that names a sum of cover and prints it in millions, once or under each plan: "Annual limit | S$1.50M | S$2.00M",
+ * "Sum assured: S$1.50M per life". Read as a price in cents, an annual limit of S$1.50M was S$1.50 (chat loop probe, 26 Dec). A
+ * closed list of labels: anything else on the line and the letter is not read this way. */
+const COVER_LABEL = String.raw`(?:(?:overall|maximum|total|aggregate)\s+)?(?:(?:annual|yearly|lifetime|policy|overall|aggregate)\s+(?:(?:benefit|claim|policy|coverage?)\s+)?(?:limit|maximum)|(?:basic\s+|total\s+)?sum\s+(?:insured|assured))(?:\s*\((?:per\s+(?:policy\s+)?year|per\s+(?:life|person|insured(?:\s+person)?)|S\$|SGD|US\$|USD)\))?`;
+// "S$12.50M" stays a price, whatever its label; "S$10.00M" is no price a month.
+const MILLIONS = String.raw`(?:[A-Z]{1,3}\s?\$|RM|[A-Z]{3})\s?(?:\d(?:\.\d{1,2})?|\d{2,3}(?:\.0{1,2})?)\s?M\b`;
+export const COVER_IN_MILLIONS = new RegExp(String.raw`^\s*(?:[Yy]our\s+|[Tt]he\s+)?${COVER_LABEL}\s*(?:[:|\t–—-]|\s(?:is|of|up\s+to)\s|\s)\s*(?:up\s+to\s+)?${MILLIONS}(?:\s*[|\t]\s*${MILLIONS})*\s*(?:(?:per|each|a)\s+(?:policy\s+)?(?:year|life|lifetime|person)\s*)?[.;]?\s*$`, "i");
 /** Whether a capital "K", "M" or "MN" after a figure says thousands or millions. "S$85M | S$90F" and "S$99.90M" are a man's or a
  * month's premium, "S$25M | S$30L" sizes, "S$50 K-Plan" a plan's name, "S$5 MN 12345" a code (Test engineer, PR 1550). */
 function letterScales(text: string, digits: string, letter: string, at: number, spaced: boolean): boolean {
@@ -97,6 +104,7 @@ function letterScales(text: string, digits: string, letter: string, at: number, 
   if (letter === "MN") return !/^\s?\d/.test(after);
   if (letter === "K") return !spaced || (value >= 50 && /^\s*(?:$|[\t.,;)]|(?:per|each|a|for|in)\b)/.test(after));
   // A price in cents is no number of millions: "S$99.90M", "S$12.50M". "S$1.25M" is.
+  if (COVER_IN_MILLIONS.test(line)) return true;
   if (/\.\d\d$/.test(digits) && (value >= 10 || digits.endsWith("0"))) return false;
   // Beside a woman's, a smoker's or another size's sum, whatever its own size. "Section 4A" and "Plan 1A" are no sums.
   if (/(?:[$\u20ac\u00a3]|\bRM|\b[A-Z]{3})\s?\d[\d,]*(?:\.\d+)?\s?[FSLA]\b(?!\$)/.test(line) || /\t\d[\d,]*(?:\.\d+)?\s?F\b/.test(line) || /^\s*(?:or|and|&|,|;|-)?\s*(?:F\b|female|(?:non-?\s?)?smok)/i.test(after)) return false;
