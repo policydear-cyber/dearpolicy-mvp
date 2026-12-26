@@ -229,6 +229,8 @@ async function main() {
     assert.equal(paysNothing("Outpatient GP visits: S$50", 50), false); assert.equal(paysNothing("Outpatient GP visits: S$0", null), false);
     assert.equal(paysNothing("Outpatient GP visits: S$0", 0, "Benefit limit"), true, "its column says it is the limit"); assert.equal(paysNothing("Outpatient GP visits: up to S$0", 0, "You pay"), false, "its column says it is the person's share");
     assert.equal(categoryRows("Outpatient", [{ ...row("Outpatient GP visits: up to S$0"), column: "You pay" }]).length, 1);
+    for (const column of ["Out-of-pocket maximum", "Maximum you pay", "Your maximum cost", "In-network limits and copays", "Benefits and limits"]) assert.equal(categoryRows("Outpatient", [{ ...row("Outpatient specialist visit: S$0"), column }]).length, 1, column);
+    assert.equal(categoryRows("Outpatient", [{ ...row("Outpatient specialist visit: S$0"), column: "Benefit limit (S$)" }]).length, 0);
     assert.equal(categoryRows("Outpatient", [row("Outpatient GP visits: S$50", 50)]).length, 1);
   });
   console.log(`\nbenefit sum line: ${passed} passed, ${failed.length} failed`);

@@ -429,7 +429,7 @@ function categoryRowsPrinted<T extends SummaryRow & CoverNames>(category: string
   // A row under a heading that holds only what the person pays is a premium, whatever its own name says (TE R276 F1).
   rows = rows.filter((r) => !isPremiumSection(r.section));
   // A row that prints a zero as what it pays is no cover held; Schedule still lists it.
-  rows = rows.filter((r) => !(r.figure.kind === "printed" && paysNothing((r as { source?: { excerpt?: string } | null }).source?.excerpt, r.figure.amount, [r.section, (r as { column?: string | null }).column].filter(Boolean).join(" "))));
+  rows = rows.filter((r) => !(r.figure.kind === "printed" && paysNothing((r as { source?: { excerpt?: string } | null }).source?.excerpt, r.figure.amount, (r as { column?: string | null }).column || r.section)));
   return rows.filter((r) => r.figure.kind !== "projected" && r.figure.kind !== "value" && r.pays !== "value" && r.pays !== "not_covered"
     && !r.combinedLimit && !r.coverEnded && !PREMIUM.test(r.benefit) && (category === "Travel" ? travelName(r) : categoryOfRow(r, who) === category));
 }

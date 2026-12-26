@@ -126,7 +126,8 @@ function sentenceWith(line:string,pattern:RegExp){
 }
 /** An exclusions line that names nothing left out: it says there are none, or where they are ("see page 3"; TE2 round 187: "does
  * not pay for see page 3"). */
-const POINTS_ELSEWHERE=/^(?:none|nil|n\/?a|not\s+applicable|no\s+exclusions?(?:\s+apply)?|(?:please\s+)?(?:see|refer(?:\s+to)?|read|check)\b.*|(?:as|those)\s+(?:stated|listed|shown|set\s+out|described|specified|printed|per|in)\b.*|(?:section|clause|page|appendix|annex|part|schedule)\s+(?:\d+[\w.]*|[A-Z]))$/i;
+const DOC_PLACE=String.raw`(?:(?:the|your|our|this|attached|general|full|policy|plan|cover|benefit|terms|and)\s+)*(?:pages?|sections?|clauses?|appendix|annex|part|schedules?|endorsements?|wordings?|polic(?:y|ies)|plan|contract|conditions|provisions|booklet|document|certificate|overleaf|below|website)(?:\s+(?:\d+[\w.]*|[A-Z]))?`;
+const POINTS_ELSEWHERE=new RegExp(String.raw`^(?:none|nil|n\/?a|not\s+applicable|no\s+exclusions?(?:\s+apply)?|(?:please\s+)?(?:see|refer\s+to|read|check|as\s+(?:stated|listed|shown|set\s+out|described|specified|printed)(?:\s+(?:in|on|under))?|as\s+per|per)\s+${DOC_PLACE}(?:\s+(?:of|in|on)\s+${DOC_PLACE})?(?:\s+for\s+(?:more\s+|full\s+|the\s+)?(?:details?|full\s+list|list))?|(?:section|clause|page|appendix|annex|part|schedule)\s+(?:\d+[\w.]*|[A-Z]))$`,"i");
 /** The conditions a page states in the few shapes that need no model:
  * a waiting period in days, an "Exclusions:" list, an alternative-benefits
  * rule, a notice period and a survival period. Every row quotes the page
