@@ -46,29 +46,41 @@ function charged(name: string): boolean {
   return PREMIUM.test(name) && CHARGED.test(name) && !TIER.test(name) && !PAYS_BACK.test(name);
 }
 
-/** A section that holds only what the policy charges: "Fees and Charges Provisions: Policy Fee", "Schedule of charges",
- * "Double Critical Cover: Benefit Charge". The whole heading, or its last part after a colon or dash. */
-const CHARGE_SECTION = /^(?:(?:schedule|table|summary|list)\s+of\s+)?(?:policy\s+|plan\s+)?(?:fees?\s*(?:and|&|\/)\s*charges?|charges?\s*(?:and|&|\/)\s*fees?|charges)(?:\s+(?:provisions?|section|table))?(?:\s*[:\u2013\u2014-]\s*.+)?$|[:\u2013\u2014]\s*(?:benefit|insurance|premium|surrender|administration|policy|fund\s+management)\s+(?:charges?|fees?)$/i;
-/** A charge an investment or savings plan takes, by its whole name. */
-const CHARGE_NAME = /^(?:(?:total|monthly|annual|yearly|initial|full|partial)\s+)*(?:(?:policy|plan|account|administration|admin|maintenance|management|fund\s+management|fund\s+switching|switching|premium|premium\s+holiday|surrender|early\s+surrender|partial\s+withdrawal|withdrawal|insurance|benefit|mortality)\s+(?:fees?|charges?)|distribution\s+costs?)(?:\s+(?:to[\s-]date|for\s+(?:this|the|your)\s+(?:plan|policy)|rate|factor))?$/i;
-const TAKEN = /\b(?:charged?|deduct\w*|levied|imposed|payable|shown|makes?\s+up)\b/i;
-/** The policy pays the fee, or gives the charge back ("We will reimburse the surrender charge"): that is a benefit. */
-const PAID_FOR_YOU = /\b(?:reimburs\w*|refund\w*|we\s+(?:will\s+|shall\s+)?(?:pay|cover)|waiv\w*|covers?|covered|insured\s+for)\b/i;
-/** The part of the premium that pays for one cover, named as such: "Waiver of Premium on TPD Benefit included in monthly
- * premium", from "The monthly premiums payable include the premiums payable for ... of $3.99." */
-const IN_PREMIUM = /\bincluded\s+in\s+(?:the\s+|your\s+)?(?:total\s+)?(?:(?:monthly|annual|yearly|quarterly|basic|regular)\s+)?premiums?$/i;
-const PREMIUM_FOR = /\bpremiums?\s+(?:payable\s+)?(?:for|of)\b/i;
+/** A section that holds the policy's own fees: "Fees and Charges Provisions: Policy Fee". */
+const CHARGE_SECTION = /^(?:policy\s+|plan\s+)?(?:fees?\s*(?:and|&|\/)\s*charges?|charges?\s*(?:and|&|\/)\s*fees?)(?:\s+(?:provisions?|section|table))?(?:\s*[:\u2013\u2014-]\s*.+)?$/i;
+const BEFORE = String.raw`^(?:(?:the|total|monthly|annual|yearly|initial|full|partial|first\s+policy\s+year\s+reduction\s+of(?:\s+the)?)\s+)*`;
+const AFTER = String.raw`(?:\s+(?:to[\s-]date|rate|factors?|reduction|for\s+(?:this|the|your)\s+(?:plan|policy)))?(?:,\s*policy\s+years?\s+[\d\s\u2013\u2014-]+)?$`;
+/** Charges only an insurance policy takes, by their whole name. */
+const POLICY_CHARGE = new RegExp(String.raw`${BEFORE}(?:(?:policy\s+fees?|(?:premium\s+holiday|(?:early\s+)?surrender|benefit|fund\s+management|mortality)\s+(?:fees?|charges?))|costs?\s+of\s+insurance|distribution\s+costs?)${AFTER}`, "i");
+/** Charges an airline, a bank or a landlord takes too: the policy's own only under its fees heading, or when the quote ties
+ * them to the policy. */
+const ANY_CHARGE = new RegExp(String.raw`${BEFORE}(?:plan|account|administration|admin|maintenance|management|(?:fund\s+)?switching|premium|(?:partial\s+)?withdrawal|insurance)\s+(?:fees?|charges?)${AFTER}`, "i");
+const TIED = /\b(?:charged|deducted|levied|imposed|payable|taken)\s+(?:\w+\s+){0,2}?(?:to|from|on|against|out\s+of|under|by\s+cancelling)\s+(?:your|the|this|each)\s+(?:policy|plan|policy\s+account|units?|fund|premiums?|policy\s+value|account\s+value)\b|\bdeducted\s+(?:each\s+month|every\s+month|monthly)\b/i;
+/** The policy pays it, gives it back or limits it, or somebody else takes it: a benefit, or not ours to say. */
+const NOT_OURS = /\b(?:reimburs\w*|refund\w*|we\s+(?:will\s+|shall\s+)?(?:pay|cover)|waiv\w*|covers?|covered|insured\s+for|up\s+to|as\s+charged|maximum|limit\w*|charged\s+by|(?:payable|paid)\s+(?:to|by\s+us)|(?:levied|imposed)\s+by)\b/i;
+/** The part of the premium that pays for one cover: "Waiver of Premium on TPD Benefit included in monthly premium", from
+ * "... the premiums payable for Waiver of Premium on TPD Benefit of $3.99." The quote must price that same cover. */
+const IN_PREMIUM = /^(.+?)\s+included\s+in\s+(?:the\s+|your\s+)?(?:total\s+)?(?:(?:monthly|annual|yearly|quarterly|basic|regular)\s+)?premiums?$/i;
+const flat = (t: string) => t.toLowerCase().replace(/\s+/g, " ").trim();
+function pricesPart(cover: string, quote: string): boolean {
+  const q = flat(quote), c = flat(cover);
+  return ["for ", "for the ", "of ", "of the "].some((w) => ["premium ", "premiums ", "premium payable ", "premiums payable "].some((p) => {
+    const at = q.indexOf(p + w + c);
+    return at >= 0 && /^\s*(?:of|is|:|=)\s*(?:[a-z]{0,3}\$|[a-z]{2,3}|[£€])?\s*\d/.test(q.slice(at + (p + w + c).length));
+  }));
+}
 
 /** Whether a row is a fee, a charge or a part of the premium that the person pays, not something the policy pays them
  * (live check, 26 Dec: "Policy Fee S$5 a month", "Premium Holiday Charge S$50 a month" and "Waiver of Premium ... included
- * in monthly premium S$3.99" stood among a cover's benefits). A fee the policy pays for the person stays a benefit. */
+ * in monthly premium S$3.99" stood among a cover's benefits). In doubt it stays a benefit: a fee listed there is untidy, a
+ * benefit listed as a charge misleads (Critic on #1563). */
 export function isChargeRow(r: Pick<SummaryRow, "benefit" | "pays"> & { section?: string | null; source?: { excerpt?: string | null } | null }): boolean {
   const name = r.benefit.trim(), quote = r.source?.excerpt ?? "";
   if (r.pays === "not_covered") return false;
-  if (IN_PREMIUM.test(name)) return PREMIUM_FOR.test(quote);
-  if (PAID_FOR_YOU.test(quote) || PAID_FOR_YOU.test(name)) return false;
-  if (CHARGE_SECTION.test((r.section ?? "").trim())) return /\b(?:fees?|charges?|costs?)\b/i.test(name);
-  return CHARGE_NAME.test(name) && TAKEN.test(quote);
+  const part = IN_PREMIUM.exec(name);
+  if (part) return pricesPart(part[1], quote);
+  if (NOT_OURS.test(quote) || NOT_OURS.test(name)) return false;
+  return POLICY_CHARGE.test(name) || (ANY_CHARGE.test(name) && (CHARGE_SECTION.test((r.section ?? "").trim()) || TIED.test(quote)));
 }
 
 /** The card already says this premium: same amount, currency and page as its own premium line. */
