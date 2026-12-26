@@ -44,8 +44,6 @@ const CASE_ABOVE = /^(?:if|where|when|unless|for|in\s+case|should)\b.*[^.!?]$/iu
 /** The row that says what is left, and its figure; not one of an earlier bill. */
 const LEFT = /^(?:(?:the|your|total|net|final|patient)\s+)*(?:(?:remaining|outstanding|unpaid)\s+)?(?:balance|amount|total|outstanding|payable|to\s+pay)(?:\s+(?:due|payable|outstanding|owing|(?:left\s+)?to\s+pay))?(?:\s+(?:by|from)\s+(?:you|patient|the\s+patient))?\s*(?:\(\s*[^()\d]{1,12}\))?\s*[:.]?\s*(?<sum>[-(]?\s*(?:\p{Sc}|[A-Z]{1,3}\p{Sc}|[A-Z]{3}\s?|RM\s?)?\s?-?\d[\d,]*(?:\.\d{1,2})?|nil|none|-)/iu;
 const PAID_ROW = /^(?:(?:less|total|amount|your)\s*:?\s+)*(?:paid\b|payments?\s+(?:received|made)\b|payment\s*:).*\d/iu;
-/** A row that names what is left, not the bill's whole sum: "Total Amount: S$900.00" says nothing of what was paid. */
-const SAYS_LEFT = /^[^\d]*?\b(?:balance|due|payable|outstanding|owing|to\s+pay|remaining|unpaid)\b/iu;
 /** The money a row prints, never a day or a reference: 1 when it prints none that can be told. */
 const figure = (s: string) => Number((/\p{Sc}\s?(\d[\d,]*(?:\.\d{1,2})?)/u.exec(s)?.[1] ?? /\b(\d[\d,]*\.\d{2})\b(?!\.\d)/u.exec(s)?.[1] ?? "1").replace(/,/g, ""));
 const isOwed = (sum: string) => !/^[-(]/.test(sum) && Number(sum.replace(/[^\d.]/g, "")) > 0;
@@ -55,12 +53,15 @@ const lines = (pages: { text: string }[]) => letterSentences(pages.map((p) => p.
 export function billSettled(pages: { text: string }[]): boolean {
   const said = lines(pages);
   if (said.some((s) => PAID_STAMP.test(s) || OWN_ZERO.test(s) || ((STOP.test(s) || WITH_INSURER.test(s)) && !CONDITION.test(s)))) return true;
-  // The money rows in their order: a whole sum with a payment under it ("Total Amount: S$900.00", "Total paid: S$900.00") is not
-  // what is left, and neither is a sum due that the row under it says was paid.
+  // The money rows in their order: a sum that the rows under it say was paid, by one of them or by all together, is not left to
+  // pay. One paid in part still is, whatever the bill calls the rest ("You pay: S$300.00").
   const paid = said.map((s) => (PAID_ROW.test(s) || FROM_OTHERS.test(s)) && !ASKS.some((re) => re.test(s)) ? figure(s) : 0);
-  const left = said.flatMap((s, i) => { const sum = LEFT.exec(s)?.groups?.sum; return sum ? [{ sum, i, says: SAYS_LEFT.test(s) }] : []; });
+  const left = said.flatMap((s, i) => { const sum = LEFT.exec(s)?.groups?.sum; return sum ? [{ sum, i }] : []; });
   if (left.some((x) => !isOwed(x.sum))) return true;
-  const stands = left.filter((x) => !paid.some((p, j) => j > x.i && p > 0 && (!x.says || p === Number(x.sum.replace(/[^\d.]/g, "")))));
+  const stands = left.filter((x) => {
+    const owed = Number(x.sum.replace(/[^\d.]/g, "")), under = paid.flatMap((p, j) => (j > x.i && p > 0 ? [{ p, whole: /^\W*total\b/i.test(said[j]) }] : []));
+    return !under.some((u) => u.p === owed) && Math.round(under.reduce((t, u) => t + (u.whole ? 0 : u.p * 100), 0)) !== Math.round(owed * 100);
+  });
   return paid.some((p) => p > 0) && !stands.length;
 }
 

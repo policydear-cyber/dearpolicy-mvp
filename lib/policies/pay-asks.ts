@@ -31,7 +31,7 @@ const ASKS = [
   String.raw`(?:${KEEP},?\s+)?(?:please|kindly|you\s+(?:must|need\s+to|should))\s+(?<bare>pay|make\s+(?:the\s+)?payment)(?:\s+(?:to\s+us|in\s+full))?\s+(?<before>${BY})${PRINTED_DATE}(?:,?\s+${KEEP})?${ELSE}?`,
 ].map((s) => new RegExp(`^${s}[.!]?$`, "iu"));
 const TO_KEEP = new RegExp(String.raw`\b${KEEP}|${ELSE}[.!]?$`, "iu");
-const NOT_IN_YET = /\bpremium\b/iu, NOT_PAID = /\b(?:not\s+(?:yet\s+)?(?:been\s+)?(?:received|paid|arrived)|unpaid|overdue|outstanding)\b/iu;
+const NOT_IN_YET = /\bpremium\b/iu, NOT_PAID = /\b(?:not\s+(?:yet\s+)?(?:been\s+)?(?:received|paid|arrived)|(?<!\b(?:not|no\s+longer|nothing(?:\s+is)?)\s)(?:unpaid|overdue|outstanding))\b/iu;
 /** What happens if they do not pay: "If you do not pay, we will cancel your policy.", "You cannot make a claim until we receive
  * it." Its "cancel" and "claim" are no other subject: that letter has the most at stake (TE2). */
 const OR_ELSE = /^(?:(?:if|unless)\s+(?:you\s+(?:do\s+not\s+|don['\u2019]t\s+)?pay|we\s+(?:do\s+not\s+|don['\u2019]t\s+)?receive)\b|otherwise\b|you\s+(?:cannot|can['\u2019]t|will\s+not\s+be\s+able\s+to)\s+(?:make\s+a\s+)?claim\s+(?:until|unless)\s+(?:we\s+receive|you\s+pay)\b)/iu;

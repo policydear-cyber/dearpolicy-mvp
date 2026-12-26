@@ -41,6 +41,12 @@ async function main() {
     for (const s of ["Total Amount: S$900.00", "Total Amount: S$900.00\nTotal paid: S$600.00\nBalance due: S$300.00", "Subtotal: S$900.00\nLess insurance: S$600.00\nTotal: S$300.00", "Total Amount: S$900.00\nMediSave: S$0.00", "Total Amount: S$900.00\nPayment of S$900.00 must be received by 9 January 2027.",
       "Total Amount: S$900.00\nPayments are not cancelled.", "Total Amount: S$900.00\nFor example, pay at any AXS machine.", "Total Amount: S$900.00\nThis bill must be settled by 9 January 2027."]) assert.equal(of(WHOLE + s + DUE), "by 9 Jan 2027", s);
   });
+  await test("a bill paid in part still asks, whatever it calls the rest", () => {
+    const TOP = "Fern Road Hospital\nTax Invoice\nInvoice No. FR/26/00812\nPatient Name: Ivo Lindgren\nTotal Amount: S$900.00\n", DUE = "\nDue date: 09/01/2027";
+    for (const s of ["Paid by insurer: S$600.00\nYou pay: S$300.00", "MediSave: S$600.00\nPatient share: S$300.00", "Less paid: S$600.00\nNett payable: S$300.00", "Payment received: S$600.00\nBalance to be paid: S$300.00", "Paid by insurer: S$600.00\nPlease pay S$300.00 by 9 January 2027.",
+      "Paid by insurer: S$450.00\nTotal paid: S$450.00\nYou pay: S$450.00", "Payment: 14 days from the invoice date", "Payments made by cheque should quote bill 00812"]) assert.equal(of(TOP + s + DUE), "by 9 Jan 2027", s);
+    for (const s of ["Paid by card: S$500.00\nPaid by cash: S$400.00", "Settled by insurer: S$600.00\nMediSave: S$300.00"]) assert.equal(of(TOP + s + DUE), null, s);
+  });
   await test("more ways a bill asks", () => {
     for (const s of ["Payment terms: please pay by 9 January 2027.", "Due by 9 January 2027", "Please pay your share of S$300.00 by 9 January 2027.", "Pay online by 9 January 2027.", "We would be grateful if you could pay by 9 January 2027.", "Payment should reach us by 9 January 2027.",
       "Please settle the outstanding amount of S$300.00 by 9 January 2027 to avoid a late fee.", "Please pay S$300.00 by 9 January 2027 at any AXS machine."]) assert.equal(of(BILL + s), "by 9 Jan 2027", s);
