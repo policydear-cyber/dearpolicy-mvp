@@ -14,10 +14,21 @@ const MONEY = String.raw`(?:\p{Sc}|[A-Z]{1,3}\p{Sc}|[A-Z]{3}\s?|RM\s?)\s?(?<sum>
 const DAY = PRINTED_DATE.replace(/^\(/, "(?<date>");
 const PAYS = String.raw`(?:(?:total|current)\s+)?(?:death\s+(?:benefit|cover|claim\s+value)|(?:amount|sum|benefit)\s+payable\s+on\s+death|(?:basic\s+)?sum\s+(?:assured|insured))`;
 const BONUSES = String.raw`(?:including|inclusive\s+of|with|plus|and)\s+(?:(?:all|your|the|any|attaching|accumulated|accrued|declared|vested|reversionary|guaranteed)\s+)*bonus(?:es)?(?:\s+(?:to\s+date|added|declared))*`;
-const AS_AT = String.raw`\s*[,(]?\s*as\s+(?:at|of|on)\s+(?:the\s+)?`;
+const AS_AT = String.raw`\s*[,(]?\s*(?:as\s+)?(?:at|of|on)\s+(?:the\s+)?`;
 /** The whole line: what is paid on death with the bonuses, and one figure. "Projected", a rate or a condition leaves it out. */
 const LINE = new RegExp(String.raw`^${PAYS}\s*[,(]?\s*${BONUSES}\)?(?:${AS_AT}${DAY}\)?)?\s*(?::|\s-|\bis|\t|\|)?\s*${MONEY}(?:${AS_AT}${DAY.replace("<date>", "<after>")}\)?)?\.?$`, "iu");
-const AS_AT_DAY = new RegExp(String.raw`\bas\s+(?:at|of|on)\s+(?:the\s+)?${PRINTED_DATE}`, "gi");
+/** The whole of what is paid on death, with no word of bonuses on its own line ("Total payable on death at 31/10/2026:
+ * S$48,420"; TE2 round 191 #7): said only when the statement's own lines add up to it, the sum assured plus the bonuses. */
+const TOTAL_LINE = new RegExp(String.raw`^(?:total\s+(?:(?:amount|sum|benefit)\s+)?payable\s+(?:on|upon)\s+death|total\s+death\s+benefit)(?:${AS_AT}${DAY}\)?)?\s*(?::|\s-|\bis|\t|\|)?\s*${MONEY}(?:${AS_AT}${DAY.replace("<date>", "<after>")}\)?)?\.?$`, "iu");
+const SUM_LINE = new RegExp(String.raw`^(?:basic\s+|your\s+)?sum\s+(?:assured|insured)(?:\s+on\s+death)?\s*(?::|\s-|\bis|\t|\|)?\s*${MONEY}\.?$`, "iu");
+const BONUS_LINE = new RegExp(String.raw`^(?:(?:total|your|the|all|accumulated|accrued|attaching|declared|vested|reversionary|special|guaranteed)\s+)*bonus(?:es)?(?:\s+(?:added|declared|to\s+date|so\s+far|accumulated|attaching))*(?:${AS_AT}${DAY}\)?)?\s*(?::|\s-|\bis|\bare|\t|\|)?\s*${MONEY}\.?$`, "iu");
+const figureOf = (line: string, shape: RegExp) => { const n = Number(shape.exec(line)?.groups?.sum?.replace(/,/g, "")); return n > 0 ? n : null; };
+/** The sum assured and every bonus the page prints add up to `total`. */
+function addsUp(lines: string[], total: number): boolean {
+  const sums = new Set(lines.flatMap((l) => figureOf(l, SUM_LINE) ?? [])), bonuses = lines.flatMap((l) => figureOf(l, BONUS_LINE) ?? []);
+  return sums.size === 1 && bonuses.length > 0 && Math.abs([...sums][0] + bonuses.reduce((a, b) => a + b, 0) - total) < 0.005;
+}
+const AS_AT_DAY = new RegExp(String.raw`\bas\s+(?:at|of|on)\s+(?:the\s+)?${PRINTED_DATE}`, "gi"), DATED = new RegExp(String.raw`\b(?:at|of|on)\s+(?:the\s+)?${PRINTED_DATE}`, "i");
 /** A figure that may never be paid, or one for another day ("at maturity", "at age 65"), said by the lines above it. */
 const NOT_TODAY = /\b(?:project\w*|illustrat\w*|estimat\w*|assum\w*|for\s+example|scenario|forecast|at\s+(?:maturity|age)|if|quotation|proposal|not\s+guaranteed\s+to)\b/i;
 /** What takes from the figure or makes it less than a fact, wherever the letter says it: "Less policy loan: S$20,000.00",
@@ -32,12 +43,12 @@ export type BonusLine = { sentence: string; amount: number; /** The day the figu
 /** The one death benefit with bonuses a statement prints, or null: two different ones, or a projection, say nothing. Pure. */
 export function bonusLineOf(pages: { page: number; text: string }[]): BonusLine | null {
   const found = new Map<number, BonusLine>();
-  if (pages.some((p) => p.text.split(/\n/).some((l) => TAKES_FROM_IT.test(l) && !NO_LOAN.test(l) && !LINE.test(l.trim())))) return null;
+  if (pages.some((p) => p.text.split(/\n/).some((l) => TAKES_FROM_IT.test(l) && !NO_LOAN.test(l) && !LINE.test(l.trim()) && !TOTAL_LINE.test(l.trim())))) return null;
   const days = new Set(pages.flatMap((p) => [...p.text.replace(/\s+/g, " ").matchAll(AS_AT_DAY)].flatMap((m) => dayOf(m[1]) ?? [])));
   for (const p of pages) {
     const lines = p.text.split("\n").map((l) => l.replace(/ +/g, " ").trim()).filter(Boolean);
     lines.forEach((line, i) => {
-      const g = LINE.exec(line)?.groups, amount = Number(g?.sum?.replace(/,/g, ""));
+      const total = TOTAL_LINE.exec(line)?.groups, g = LINE.exec(line)?.groups ?? (total && addsUp(lines, Number(total.sum.replace(/,/g, ""))) ? total : undefined), amount = Number(g?.sum?.replace(/,/g, ""));
       if (!g || !(amount > 0) || [...lines.slice(0, 5), ...lines.slice(Math.max(0, i - 3), i)].some((l) => NOT_TODAY.test(l))) return;
       const own = dayOf(g.date ?? g.after);
       found.set(amount, { sentence: line.replace(/\s+/g, " "), amount, day: own ?? (days.size === 1 ? [...days][0] : null) });
@@ -64,7 +75,7 @@ export async function bonusStatements(accountId: string, person: { id: string; n
     const day = said.day ?? d.day ?? -1;
     if (own.length !== 1 || own[0].source.documentId === d.id || said.amount <= own[0].sumInsured! || day < (latest.get(own[0].coverKey) ?? -1)) continue;
     latest.set(own[0].coverKey, day);
-    const words = /\bas\s+(?:at|of|on)\b/i.test(said.sentence) || said.day == null ? "" : `, as at ${dayText(said.day)}`;
+    const words = DATED.test(said.sentence) || said.day == null ? "" : `, as at ${dayText(said.day)}`;
     out.set(own[0].coverKey, `The insurer’s statement${d.day == null ? "" : ` of ${dayText(d.day)}`} says: “${said.sentence}”${words}.`);
   }
   return out;
