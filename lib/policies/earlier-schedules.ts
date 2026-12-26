@@ -4,11 +4,13 @@
  * terms that applied then, so Documents lists these earlier schedules apart, read-only, with the period each was for, and
  * each can be opened. Nothing else reads them: they are never counted, linked, foldered or used in an answer.
  *
- * Only a schedule that a later-ending schedule of the same policy number replaced: never a copy set aside for the same
+ * Only a schedule that a later-ending schedule of the same policy number replaced, or one that says it does: never a copy set aside for the same
  * period, a corrected re-upload, a deleted document, one not read or one waiting for its own start (coming-schedules.ts). */
 import { COMING_KEY } from "@/lib/policies/coming-schedules";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 
+/** On a schedule replaced in the middle of its period: the day the new one starts (lib/policies/replaces-earlier.ts). */
+export const REPLACED_FROM_KEY = "replacedFrom";
 const ROLES = "('personal_schedule','certificate','endorsement')";
 const NUMBER = (a: string) => `upper(regexp_replace(${a}.policy_number,'[^A-Za-z0-9]','','g'))`;
 
@@ -16,8 +18,8 @@ const NUMBER = (a: string) => `upper(regexp_replace(${a}.policy_number,'[^A-Za-z
 export function earlierScheduleSql(a: string): string {
   return `(${a}.superseded_at IS NOT NULL AND ${activePredicate(a)} AND NOT coalesce(${a}.extracted_json ? '${COMING_KEY}',false) AND ${a}.processing_status='ready' AND ${a}.document_role IN ${ROLES}
     AND ${a}.renewal_or_expiry_date IS NOT NULL AND length(${NUMBER(a)})>=5
-    AND EXISTS (SELECT 1 FROM policies later WHERE later.account_id=${a}.account_id AND later.id<>${a}.id AND ${activePredicate("later")}
-      AND later.document_role IN ${ROLES} AND later.renewal_or_expiry_date>${a}.renewal_or_expiry_date AND ${NUMBER("later")}=${NUMBER(a)}))`;
+    AND (coalesce(${a}.extracted_json ? '${REPLACED_FROM_KEY}',false) OR EXISTS (SELECT 1 FROM policies later WHERE later.account_id=${a}.account_id AND later.id<>${a}.id AND ${activePredicate("later")}
+      AND later.document_role IN ${ROLES} AND later.renewal_or_expiry_date>${a}.renewal_or_expiry_date AND ${NUMBER("later")}=${NUMBER(a)})))`;
 }
 
 export type EarlierScheduleRow = { id: string; policy_number: string | null; effective_date: string | null; renewal_or_expiry_date: string | null };

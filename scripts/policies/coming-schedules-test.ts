@@ -7,6 +7,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NextRequest } from "next/server";
+import { saysItReplaces } from "@/lib/policies/replaces-earlier";
 import { readingFinishedSummary } from "@/lib/documents/upload-problems";
 
 let passed = 0; const failures: string[] = [];
@@ -24,7 +25,7 @@ async function main() {
   }
   for (const k of Object.keys(process.env)) if (/API_KEY|ANTHROPIC|OPENAI/i.test(k)) delete process.env[k];
   globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
-  const ids = Array.from({ length: 16 }, () => randomUUID());
+  const ids = Array.from({ length: 27 }, () => randomUUID());
   Object.assign(process.env, { DEV_AUTH_ENABLED: "1", DEARPOLICY_BENEFIT_TABLE: "1", DEARPOLICY_ALPHA_ACCOUNTS: ids.join(",") });
   const { query } = await import("@/lib/db/client");
   const { settleStoredSchedule } = await import("@/lib/rag/ingest");
@@ -41,12 +42,12 @@ async function main() {
     await query("INSERT INTO household_members(household_id,user_id,role) VALUES($1,$2,'owner')", [id, user]);
     const member = (await query<{ id: string }>("INSERT INTO family_members(account_id,display_name,relationship) VALUES($1,'Amara Lim','self') RETURNING id", [id])).rows[0].id;
     /** A schedule read just now, settled as intake settles it. */
-    const upload = async (number: string, sum: number, from: string | null, to: string, product = "Tern Yearly Term") => {
+    const upload = async (number: string, sum: number, from: string | null, to: string, product = "Tern Yearly Term", says = "", role = "personal_schedule") => {
       const pid = randomUUID(), death = `Death benefit: S$${sum.toLocaleString("en-US")}`;
       await query(`INSERT INTO policies(id,account_id,family_member_id,product_name,insurer,policy_number,policy_type,original_filename,storage_key,processing_status,quarantine_status,personal_coverage_confirmed,document_role,document_authority,effective_date,renewal_or_expiry_date,extracted_json)
-        VALUES($1,$2,$3,$4,'Example Mutual',$5,'Term Life',$6,$6,'ready','scan_clean',true,'personal_schedule',95,$7,$8,'{}'::jsonb)`, [pid, id, member, product, number, `${pid}.pdf`, from, to]);
+        VALUES($1,$2,$3,$4,'Example Mutual',$5,'Term Life',$6,$6,'ready','scan_clean',true,$9,95,$7,$8,'{}'::jsonb)`, [pid, id, member, product, number, `${pid}.pdf`, from, to, role]);
       await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source) VALUES($1,$2,$3,'upload')", [pid, member, id]);
-      await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)", [id, pid, `Policy Schedule\n${product}\nPolicy no. ${number}\nInsured: Amara Lim\n${from ? `Start date: ${from}\n` : ""}End date: ${to}\n${death}`]);
+      await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)", [id, pid, `Policy Schedule\n${product}\nPolicy no. ${number}\nInsured: Amara Lim\n${from ? `Start date: ${from}\n` : ""}End date: ${to}\n${death}${says ? `\n${says}` : ""}`]);
       await query("INSERT INTO benefit_readings(policy_id,account_id,reading,model,prompt_version,read_at) VALUES($1,$2,$3::jsonb,'test',$4,now())", [pid, id, JSON.stringify({ pages: [], document: {
         document: { kind: "personal_proof", product, insurer: "Example Mutual", namedPeople: ["Amara Lim"], plan: null, periodFrom: from, periodTo: to },
         covers: [{ person: "Amara Lim", product, cover: "Death", plan: null, riderOf: null, policyNumber: number, sumInsured: sum, asOf: null, premium: null, premiumFrequency: null, startDate: from, endDate: to, page: 1, quote: death }],
@@ -209,6 +210,43 @@ async function main() {
     const res = await DELETE(new NextRequest(`http://localhost/api/policies/${now}${scope}`, { method: "DELETE" }), { params: Promise.resolve({ id: now }) });
     assert.equal(res.status, 200, await res.clone().text());
     assert.deepEqual(await h.lists(), { policies: [next], earlier: [], coming: [] });
+  });
+  const said = (d: string) => `This schedule replaces the one dated ${new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })}.`;
+  const FROM = day(-150), END = day(210), CHANGED = day(-20);
+  for (const [i, order] of [[16, "old first"], [17, "new first"]] as const) await test(`a plan changed mid-year is one cover, the new one (${order}; TE2 round 195)`, async () => {
+    const h = await household(ids[i]), n = `TY-18020${i}`;
+    const older = () => h.upload(n, 120000, FROM, END), newer = () => h.upload(n, 200000, CHANGED, END, "Tern Yearly Term Plus", said(FROM));
+    let a: string, b: string; if (i === 16) { a = await older(); b = await newer(); } else { b = await newer(); a = await older(); }
+    assert.deepEqual(await h.lists(), { policies: [b], earlier: [a], coming: [] }); assert.equal((await h.death())?.amount, 200000);
+  });
+  await test("a mid-year change that has not started waits for its day", async () => {
+    const h = await household(ids[18]), a = await h.upload("TY-190300", 120000, FROM, END), b = await h.upload("TY-190300", 200000, day(15), END, "Tern Yearly Term", said(FROM));
+    assert.deepEqual(await h.lists(), { policies: [a], earlier: [], coming: [[b, day(15)]] }); assert.equal((await h.death())?.amount, 120000);
+    await bringInComing(ids[18], settleStoredSchedule, day(15));
+    // The day itself is not today for the settling rule here, so only today's answer is checked above.
+  });
+  await test("control: without those words, naming another day, a part only, or two schedules it could mean, nothing is set aside", async () => {
+    for (const [i, words] of ["", said(day(-90)), `${said(FROM).slice(0, -1)} for the dental benefit only.`, "If you accept, this schedule replaces the one before.", "This endorsement is added to your schedule."].entries()) {
+      const h = await household(ids[19 + i]), n = `TY-20040${i}`, a = await h.upload(n, 120000, FROM, END), b = await h.upload(n, 200000, CHANGED, END, "Tern Yearly Term", words);
+      assert.deepEqual((await h.lists()).policies.sort(), [a, b].sort(), words);
+    }
+    const h = await household(ids[24]), n = "TY-210500", all = [await h.upload(n, 120000, FROM, END), await h.upload(n, 30000, FROM, END, "Tern Rider"), await h.upload(n, 200000, CHANGED, END, "Tern Yearly Term", said(FROM))];
+    assert.deepEqual((await h.lists()).policies.sort(), all.sort(), "two it could mean");
+    const e = await household(ids[25]), both = [await e.upload("TY-220600", 120000, FROM, END, "Tern Yearly Term", "", "endorsement"), await e.upload("TY-220600", 200000, CHANGED, END, "Tern Yearly Term", "This schedule replaces all previous schedules.")];
+    assert.deepEqual((await e.lists()).policies.sort(), both.sort(), "an endorsement is not the schedule meant");
+  });
+  await test("two on file since before this rule are settled by the daily run", async () => {
+    const { settleEndedEverywhere } = await import("@/lib/policies/coming-schedules");
+    const h = await household(ids[26]), a = await h.upload("TY-230700", 120000, FROM, END), b = await h.upload("TY-230700", 200000, CHANGED, END);
+    assert.equal((await h.lists()).policies.length, 2);
+    await query("UPDATE policy_pages SET text=text||$2 WHERE policy_id=$1", [b, "\nThis schedule replaces all previous schedules."]);
+    await settleEndedEverywhere(settleStoredSchedule);
+    assert.deepEqual(await h.lists(), { policies: [b], earlier: [a], coming: [] });
+  });
+  await test("the words: whole sentences only", () => {
+    for (const t of ["This Schedule replaces the one dated 1 February 2026.", "Change of plan.\nThis schedule replaces\nthe schedule dated 01/02/2026", "This certificate supersedes the certificate issued on 1 Feb 2026."]) assert.deepEqual(saysItReplaces(t), { dated: "2026-02-01", all: false }, t);
+    for (const t of ["This policy schedule cancels and replaces all previous schedules.", "This schedule supersedes any earlier schedule issued to you under this policy."]) assert.deepEqual(saysItReplaces(t), { dated: null, all: true }, t);
+    for (const t of ["This schedule replaces lost luggage.", "This rider replaces the one dated 1 February 2026.", "Your card replaces the one dated 1 February 2026.", "This schedule replaces the one dated 1 February 2026 if you pay by 1 March.", "Until this schedule replaces the one dated 1 February 2026.", "This schedule does not replace the one dated 1 February 2026."]) assert.equal(saysItReplaces(t), null, t);
   });
   console.log(`coming schedules: ${passed} passed, ${failures.length} failed`);
   for (const f of failures) console.error(" - " + f);

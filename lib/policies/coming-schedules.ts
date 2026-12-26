@@ -90,13 +90,16 @@ export async function bringInComing(accountId: string, settle: (accountId: strin
 /** How long after its end an earlier schedule still beside a newer one is looked at again. */
 const ENDED_DAYS = 60;
 /** A schedule kept beside a newer one of its policy, for somebody the newer one doesn't name, gives way once it has ended:
- * the newer one is settled again (`settle`, which leaves two people's own papers alone). Never throws. */
+ * the newer one is settled again (`settle`, which leaves two people's own papers alone). So does one that a schedule on file
+ * before this rule says it replaces, with the same end (lib/policies/replaces-earlier.ts). Never throws. */
 export async function settleEndedEverywhere(settle: (accountId: string, policyId: string) => Promise<void>, today: string = singaporeToday()): Promise<void> {
   try {
     const pairs = (await query<{ id: string; account: string }>(`SELECT DISTINCT p.id::text AS id,p.account_id::text AS account FROM policies p
         JOIN policies c ON c.account_id=p.account_id AND c.id<>p.id AND ${activePredicate("c")} AND c.superseded_at IS NULL AND c.processing_status='ready' AND c.document_role IN ${ROLES} AND ${NUMBER("c")}=${NUMBER("p")}
       WHERE ${activePredicate("p")} AND p.superseded_at IS NULL AND p.processing_status='ready' AND p.document_role IN ${ROLES} AND length(${NUMBER("p")})>=5
-        AND c.renewal_or_expiry_date<$1::date AND c.renewal_or_expiry_date>=$1::date-${ENDED_DAYS} AND p.renewal_or_expiry_date>c.renewal_or_expiry_date
+        AND ((c.renewal_or_expiry_date<$1::date AND c.renewal_or_expiry_date>=$1::date-${ENDED_DAYS} AND p.renewal_or_expiry_date>c.renewal_or_expiry_date)
+          OR (p.renewal_or_expiry_date=c.renewal_or_expiry_date AND p.effective_date>c.effective_date
+            AND EXISTS (SELECT 1 FROM policy_pages pp WHERE pp.policy_id=p.id AND pp.account_id=p.account_id AND pp.text ~* 'this[^.]{0,60}(replaces|supersedes)')))
       ORDER BY 1 LIMIT ${SCAN_MAX}`, [today])).rows;
     for (const p of pairs) await settle(p.account, p.id).catch((error) => console.warn(`ended schedules: a policy was skipped (${error instanceof Error ? error.name : "unknown"})`));
   } catch (error) { console.warn(`ended schedules: pass failed (${error instanceof Error ? error.name : "unknown"})`); }
