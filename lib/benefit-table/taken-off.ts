@@ -52,7 +52,14 @@ const INCOME = /\b(?:income|salary|earnings|disability|disablement|disabled|(?:u
  * S$8,000" (TE2 round 204). The first group is the benefit as the sentence calls it. */
 const KIND = String.raw`((?:\p{L}[\p{L}'\u2019-]*(?:\s+|\s*[,/&]\s*)){0,5}?\p{L}[\p{L}'\u2019-]*?)(?:\s+(?:benefits?|cover(?:age)?|claims?|treatment))?`;
 const OF_COVER = String.raw`(?:\s+(?:of\s+(?:being\s+)?(?:continuous\s+)?(?:cover(?:age|ed)?|insurance|membership)|(?:from|after)\s+(?:the\s+|your\s+)?(?:policy\s+|cover\s+)?start(?:\s+date)?))`;
+const MONTHS = String.raw`(?:\d{1,3}|two|three|four|six|twelve)[\s-]+(?:calendar\s+)?months?`;
 const STARTS = [
+  // Without "of cover", only in months: "Hospital cash is payable after 3 days" is a stay's own count.
+  String.raw`^${KIND}\s+(?:(?:will\s+)?(?:only\s+)?(?:starts?|begins?)|(?:is|are)\s+(?:only\s+)?covered)\s+(?:only\s+)?after\s+(?:the\s+first\s+)?${MONTHS}[.]?$`,
+  String.raw`^${KIND}\s*:\s*(?:a\s+)?${SPAN}\s+waiting\s+period[.]?$`,
+  String.raw`^${KIND}\s+waiting\s+period\s*:\s*${SPAN}${OF_COVER}?[.]?$`,
+  String.raw`^no\s+${KIND}\s+(?:is|are)\s+(?:payable|paid|covered|available)\s+(?:in|during|for|within)\s+(?:your\s+first\s+)?${SPAN}${OF_COVER}?[.]?$`,
+  String.raw`^you\s+can\s+(?:only\s+)?claim\s+(?:for\s+)?(?:the\s+|your\s+)?${KIND}\s+(?:only\s+)?after\s+${SPAN}${OF_COVER}[.]?$`,
   String.raw`^${KIND}\s+(?:(?:will\s+)?(?:only\s+)?(?:starts?|begins?)|(?:is|are)\s+(?:only\s+)?(?:payable|paid|covered|available))\s+(?:only\s+)?(?:after\s+)?${SPAN}${OF_COVER}[.]?$`,
   String.raw`^${KIND}\s+(?:is|are)\s+not\s+(?:payable|paid|covered|available)\s+(?:in|during|for|within)\s+(?:your\s+first\s+)?${SPAN}${OF_COVER}?[.]?$`,
   String.raw`^(?:there\s+is\s+a\s+|a\s+)?waiting\s+period\s+of\s+${SPAN}\s+(?:applies\s+(?:to|for)|for)\s+(?:the\s+|your\s+|all\s+)?${KIND}[.]?$`,
@@ -74,7 +81,9 @@ const namesKind = (name: string, kind: string) => {
   const own = words(name), side = words(kind).filter((w) => !FILLER.has(w));
   return side.length > 0 && ((side.every((w) => own.includes(w)) && own.every((w) => side.includes(w) || FILLER.has(w) || /^(?:basic|main|lump)$/.test(w))) || LISTED.some(([k, rows]) => k.test(kind.trim()) && rows.test(name)));
 };
-const startOf = (t: string) => (t.length > 160 ? null : STARTS.map((re) => re.exec(t)?.[1]).find(Boolean) ?? null);
+/** What makes the named benefit one person's, one group's or a condition's: "For Anya Vance, maternity", "If you upgrade, maternity" (TE2). */
+const NOT_KIND = /^(?:for|if|when|where|while|once|under|on|in|with|without|after|before|unless|until|only|new|no|not|any|some)\b/iu;
+const startOf = (t: string) => (t.length > 160 ? null : STARTS.map((re) => re.exec(t)?.[1]).find((k) => k && !NOT_KIND.test(k)) ?? null);
 /** The length a wait prints, so one wait said twice is one. */
 const lengthOf = (t: string) => /\b\d{1,3}(?:st|nd|rd|th)?[\s-]+(?:consecutive\s+|continuous\s+|calendar\s+)?(?:day|week|month)|\b(?:two|three|four|six|twelve)[\s-]+(?:day|week|month)/iu.exec(t)?.[0].toLowerCase().replace(/[\s-]+/g, " ") ?? t.toLowerCase();
 /** What may stand right above a wait for it to be the whole income benefit's: that benefit's own line, a plain field or amount, or an
@@ -87,8 +96,11 @@ const EVENT = /\b(?:pregnan\w*|mental|surgery|hospital\w*|examples?|self-?\s?emp
 const changesWait = (t: string) => !/\p{Sc}\s?\d|\b(?:free[\s-]look|cooling[\s-]off|grace|notice)\b/iu.test(t) && /[\d.!()]|:/.test(t) && (CAUSE.test(t) || EVENT.test(t) || lengthOf(t) !== t.toLowerCase() || /\bwaiv\w*|\bwaits?\b|\b(?:previous|prior|served|counts?)\b/iu.test(t) || /\bday\s+(?:one|1)\b|\bno\s+(?:wait(?:ing)?|deferred|deferment)\b/iu.test(t));
 /** The same after a benefit's own start: "Twins: 12 months", "Up to S$4,000 in the second year.". The next benefit's start, or another listed
  * benefit's line, is no part of it, and neither is a claim's paperwork. */
-const changesStart = (t: string, listed: ReadonlySet<string>) => !startOf(t) && !listed.has(words(t.split(":")[0]).join(" ")) && !/\b(?:receipts?|claims?\s+must|must\s+be\s+(?:sent|submitted|made)|premiums?)\b/iu.test(t)
+const changesStart = (t: string, listed: ReadonlySet<string>) => !startOf(t) && !/\b(?:newborns?|bab(?:y|ies))\b/iu.test(t) && !listed.has(words(t.split(":")[0]).join(" ")) && !/\b(?:receipts?|claims?\s+must|must\s+be\s+(?:sent|submitted|made)|premiums?)\b/iu.test(t)
   && (changesWait(t) || /\b(?:first|second|third|1st|2nd|3rd)\s+(?:policy\s+)?(?:year|month)\b/iu.test(t));
+/** A sentence or a field above that says whose what follows is: "This section is for foreign workers.", "Class: foreign workers",
+ * "Plan B: S$500 a day" (Critic). */
+const FOR_SOME = /\b(?:is|are)\s+(?:only\s+)?for\b|\bappl(?:y|ies)\s+(?:only\s+)?to\b|^(?:class|category|group|plan)\b[^:]{0,12}:/iu;
 /** What may stand right above it: nothing, a heading over the schedule, a field, an amount, a sentence, another start, or a line naming the
  * benefit itself or one the document lists. "Foreign workers", "Out of network" make it theirs alone (Critic). */
 const plainOverStart = (t: string, starts: string, listed: ReadonlySet<string>) => !t || HEADING.test(t) || NOTES.test(t.replace(/:?$/, ":")) || /\p{Sc}\s?\d/u.test(t) || /^[\p{L}\s]{3,40}:\s*\S/u.test(t) || (/[.!]$/.test(t) && !/^(?:if|for|when)\b/iu.test(t)) || !!startOf(t)
@@ -137,10 +149,11 @@ export function takenOffSentences(pages: readonly { text: string }[], known: { p
     if (!from.length || (!to.length && !instead && !wait && !starts)) return [];
     // Under a line that says whose, which or when, it is not said of the whole paper ("Plan B only:", "This section is for the Restore rider.").
     const above = all[i - 1] ?? "", silent = wait ? [{ sentence, from, to, wait: above, other: true }] : starts ? [{ sentence, from, to, starts, other: true }] : [];
+    if (FOR_SOME.test(above) && (wait || starts)) return silent;
     if ((/:$/.test(above) && !NOTES.test(above) && !((wait || starts) && HEADING.test(above)) && !(starts && plainOverStart(above, starts, listed))) || WHEN.test(above) || (!/\p{Sc}\s?\d/u.test(above) && one(above, own)) || people.has(words(above).join(" ")) || POINTS.test(without(above, own)) || (instead && CAUSE.test(above) && !/\p{Sc}\s?\d/u.test(above))
       || (starts && !plainOverStart(above, starts, listed) && !(known.product && words(above).join(" ") === words(known.product).join(" ")))
       || (wait && !plainAbove(above) && !(known.product && words(above).join(" ") === words(known.product).join(" ")))
-      || (names(above) && !/^[\p{L}\s]{4,30}:/u.test(above))) return silent;
+      || (names(above) && !/^[\p{L}\s]{4,30}:/u.test(above)) || (starts && (names(starts) || one(starts, own)))) return silent;
     // Quoted with the sentences that change it, or not at all (Critic on #1606).
     let end = i + 1;
     const changes = (t: string) => GOES_ON.test(t) || (wait && changesWait(t)) || (!!starts && changesStart(t, listed)) || (!!instead && /[.!]$/.test(t) && DEATHS.test(t)) || (/[.!]$/.test(t) && !NOT_ABOUT.test(t) && (one(t, own) || names(t) || ALSO.test(t) || /\bin\s+full\b|\bfull\s+(?:\p{L}+\s+){0,3}(?:amount|sum|benefit)\b/iu.test(t)));
