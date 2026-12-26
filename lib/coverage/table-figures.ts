@@ -36,8 +36,9 @@ const HOSPITALISATION_NAME = /^hospitali[sz]ation(?:\s+(?:benefits?|cover))?$/i;
  * "(daily)", "(pets)") may say it is what the person pays, no cover, or another kind, so the name is not read. */
 const PLAIN_BRACKET = /\s*\((?:as\s+charged|in-?patient(?:\s+and\s+day\s+surgery)?|(?:and|incl(?:uding|\.)?)\s+(?:day\s+)?surgery|(?:per|each|a|every)\s+(?:policy\s+)?year|yearly|annual(?:\s+limit)?|in\s+total)\)$/i;
 const wholeName = (benefit: string) => benefit.trim().replace(PLAIN_BRACKET, "");
-/** A bracket that says the row's figure is the person's own share, or that nothing is covered. */
-const PERSON_PAYS_BRACKET = /\([^()]*\b(?:deductibles?|excess|co-?\s?(?:pay(?:ment)?s?|insurance)|(?:your|own)\s+share|you\s+pay|not\s+(?:covered|included|payable)|excluded|exclusions?)\b[^()]*\)/i;
+/** A bracket that is, whole, the person's own share or a refusal: the row's figure is what they pay, or nothing is covered.
+ * One that only says a share applies ("(after deductible)", "(excess applies)", "(no co-payment)") leaves the cover. */
+const PERSON_PAYS_BRACKET = /\(\s*(?:(?:annual|yearly|your|the|minus|less)\s+)*(?:deductibles?|excess|co-?\s?(?:pay(?:ment)?s?|insurance)|share|own\s+share|you\s+pay|not\s+(?:covered|included|payable)|excluded|exclusions?)\s*\)/i;
 /** "Hospitalisation" alone may name a daily cash benefit: with a figure paid by the
  * day or another period it says neither which, so the row has no kind. */
 const byPeriod = (r: object) => { const f = (r as { figure?: { kind?: string; unit?: string } | null }).figure; return f?.unit === "per_day" || f?.unit === "per_period"; };
@@ -226,7 +227,7 @@ export function categoryOfBenefit(benefit: string, section?: string | null, who?
   // Cover for what the person owes others ("Personal Liability", "If you are liable for accidental death, injury or damage
   // to other people") pays a third party, never the person's own death, injury or hospital bill.
   if (isLiability(benefit) || (section && (isLiability(section) || LIABILITY_SECTION.test(section.trim())))) return null;
-  const category = NAMES.find(([name, re]) => re.test(benefit) && !(name === "Personal Accident" && causeOf(benefit) !== "accident"))?.[0] ?? (isLifeCoverName(benefit, who) ? "Death" : HOSPITAL_BILL_NAME.test(wholeName(benefit)) || HOSPITALISATION_NAME.test(wholeName(benefit)) ? "Hospitalisation" : null);
+  const category = NAMES.find(([name, re]) => re.test(benefit) && !(name === "Personal Accident" && causeOf(benefit) !== "accident"))?.[0] ?? (isLifeCoverName(benefit, who) ? "Death" : null);
   if (category === "Hospitalisation" && PERSON_PAYS_BRACKET.test(benefit)) return null;
   // A row naming the person themselves as the dependant is theirs: its relationship word is no veto (asOwnRow).
   const vetoed = asOwnRow(benefit, who).replace(PAID_TO, "");
@@ -299,7 +300,7 @@ function namesOnlyAnIllness(benefit: string): boolean {
 const EARLY_STAGE = /\b(?:early|intermediate|minor|mild|moderate)[\s-]+(?:stage|severity)\b|\b(?:carcinoma\s+in\s+situ|in[\s-]situ)\b|\bperingkat\s+awal\b|早期/iu;
 const OTHER_PAYMENT = /\b(?:waiv\w*|premiums?|refund\w*|return\s+of|surrender\w*|cash\s+values?|fund\s+values?|bonus\w*|dividends?|maturity|loyalty|no[\s-]claims?|terminal(?:ly)?\s+ill\w*|death|funeral|compassionate|disab\w*|tpd|accident\w*|injur\w*|fractur\w*|hospital\w*|ward|out-?\s?patient|in-?\s?patient|medical\s+expenses?|reimburse\w*|ambulance|income|allowance|daily|period)\b/i;
 export function categoryOfRow(r: { benefit: string; section?: string | null } & CoverNames, who?: string | null): string | null {
-  const named = HOSPITALISATION_NAME.test(wholeName(r.benefit)) && byPeriod(r) ? null : categoryOfBenefit(r.benefit, r.section, who);
+  const named = categoryOfBenefit(r.benefit, r.section, who);
   // "Outpatient kidney dialysis" is no GP or clinic cover: it has a kind of its own (lib/insurance.ts), also as "Kidney
   // dialysis" under an "Outpatient benefits" heading (Critic on #1545).
   const own = named === "Outpatient" || (!named && /\bout-?\s?patient\b/i.test(r.section ?? "")) ? outpatientTreatment(r.benefit) ?? named : named;
@@ -438,22 +439,36 @@ export function isPremiumSection(section: string | null | undefined): boolean {
   return rest.length === 0;
 }
 
+const HOSPITAL_PLAN_TYPE = /\b(?:hospital(?:i[sz]ation)?|health|medical|shield|group|employees?|life|critical\s+illness)\b/i;
+const OTHER_PLAN = /\b(?:pets?|animals?|dogs?|cats?|vet(?:erinary)?|travel\w*|trips?|journeys?|motor\w*|cars?|vehicles?|home|household|accident\w*)\b/i;
+/** A pet's hospital bill is no cover for the person who holds the plan, whatever its row is called. */
+const PET_PLAN = /\b(?:pets?|animals?|dogs?|cats?|vet(?:erinary)?)\b/i;
+/** The documents whose own type can hold a person's hospital cover. A pet, travel, car, home or accident plan prints
+ * "Hospital bills" too, and so may a document of no known type: those rows are not read as hospital cover (TE2 on #1557). */
+export const hospitalPlanDocuments = (documents: readonly { id: string; file?: { policy_type?: string | null } | null }[]): ReadonlySet<string> =>
+  new Set(documents.filter((d) => HOSPITAL_PLAN_TYPE.test(d.file?.policy_type ?? "") && !OTHER_PLAN.test(d.file?.policy_type ?? "")).map((d) => d.id));
+/** A row whose whole name is the hospital bill, of a cover whose own document is such a plan and whose names say no other. */
+function isHospitalBillRow(r: SummaryRow & CoverNames, plans: ReadonlySet<string> | undefined): boolean {
+  const own = (r as { coverSource?: { documentId?: string } | null }).coverSource?.documentId, name = wholeName(r.benefit);
+  if (!own || !plans?.has(own) || OTHER_PLAN.test([r.product, r.cover, r.section].filter(Boolean).join(" ")) || isLiability(r.section ?? "")) return false;
+  return HOSPITAL_BILL_NAME.test(name) || (HOSPITALISATION_NAME.test(name) && !byPeriod(r));
+}
 /** The person's rows for the category: rows that pay something the person holds, never a projection, a fund or
  * surrender value ("Death benefit fund value"), a premium, or a row the document marks not covered (Critic R225). Nor a
  * limit on what several benefits pay together, which is no cover of its own, or a row of a short-term cover whose term
  * has ended (a single trip that is over), or of a cover whose own schedule row prints a status that says it is not in force
  * ("Manual Lapse"): all are marked when the table is put together (lib/benefit-table/assemble.ts). */
-function categoryRowsPrinted<T extends SummaryRow & CoverNames>(category: string, rows: T[], who?: string | null): T[] {
+function categoryRowsPrinted<T extends SummaryRow & CoverNames>(category: string, rows: T[], who?: string | null, hospitalPlans?: ReadonlySet<string>): T[] {
   // A row under a heading that holds only what the person pays is a premium, whatever its own name says (TE R276 F1).
   rows = rows.filter((r) => !isPremiumSection(r.section));
   // A row that prints a zero as what it pays is no cover held; Schedule still lists it.
   rows = rows.filter((r) => !(r.figure.kind === "printed" && paysNothing((r as { source?: { excerpt?: string } | null }).source?.excerpt, r.figure.amount, (r as { column?: string | null }).column || r.section)));
   return rows.filter((r) => r.figure.kind !== "projected" && r.figure.kind !== "value" && r.pays !== "value" && r.pays !== "not_covered"
-    && !r.combinedLimit && !r.coverEnded && !PREMIUM.test(r.benefit) && (category === "Travel" ? travelName(r) : categoryOfRow(r, who) === category));
+    && !r.combinedLimit && !r.coverEnded && !PREMIUM.test(r.benefit) && (category === "Travel" ? travelName(r) : (categoryOfRow(r, who) === category && !(category === "Hospitalisation" && PET_PLAN.test(`${r.product ?? ""} ${r.cover ?? ""}`))) || (category === "Hospitalisation" && isHospitalBillRow(r, hospitalPlans))));
 }
-/** `who`: the name of the person the rows are for, so a row naming them in its bracket counts as theirs (isLifeCoverName). */
-export function categoryRows<T extends SummaryRow & CoverNames>(category: string, rows: T[], who?: string | null): T[] {
-  return categoryRowsPrinted(category, rows, who).filter((r) => !r.notInForce);
+/** `hospitalPlans`: hospitalPlanDocuments of the household. `who`: the name of the person the rows are for, so a row naming them in its bracket counts as theirs (isLifeCoverName). */
+export function categoryRows<T extends SummaryRow & CoverNames>(category: string, rows: T[], who?: string | null, hospitalPlans?: ReadonlySet<string>): T[] {
+  return categoryRowsPrinted(category, rows, who, hospitalPlans).filter((r) => !r.notInForce);
 }
 /** A tile's named parts once some of its schedule lines were left out as not in force: a part named only by a line that was
  * left out is no longer listed among what pays; a name a kept line also carries stays (TE pr725 LOW2). Pure. */

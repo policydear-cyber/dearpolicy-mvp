@@ -16,7 +16,7 @@ import { NO_COVER_READING_ROLES, noCoverReadingSql } from "@/lib/documents/messy
 import type { TablePremiumCover } from "@/lib/policies/premium-summary";
 import { countedPremiums } from "@/lib/policies/counted-premiums";
 import { notDismissedClause, notDismissedCondition } from "@/lib/policies/name-dismissals";
-import { categoryRows, lineNotInForce, planTileNotInForce, sourcesWithoutLeftOut, tileWithoutLeftOut, confirmedTotalComplete, coverWords, LUMP_SUM_CATEGORIES, lumpSumParts, partName, referenceCover, REFERENCE_DOCUMENT_ROLES, personKinds, tableDisplay, tileRows, wordingDescribes, type KnownSum, type TilePart } from "@/lib/coverage/table-figures";
+import { categoryRows, hospitalPlanDocuments, lineNotInForce, planTileNotInForce, sourcesWithoutLeftOut, tileWithoutLeftOut, confirmedTotalComplete, coverWords, LUMP_SUM_CATEGORIES, lumpSumParts, partName, referenceCover, REFERENCE_DOCUMENT_ROLES, personKinds, tableDisplay, tileRows, wordingDescribes, type KnownSum, type TilePart } from "@/lib/coverage/table-figures";
 import { maskShownText } from "@/lib/chat/identity-numbers";
 import { asBenefitLine, asBenefitLines } from "@/lib/coverage/benefit-sum-line";
 import { OWNED_BY_MEMBER, householdNotFullyRead, notFullyRead, notFullyReadNote, unownedNotFullyRead } from "@/lib/policies/not-fully-read";
@@ -206,8 +206,9 @@ export async function GET(request:NextRequest){
       const paidPart=new Set((person?.covers??[]).filter(c=>c.paidPart).map(c=>c.coverKey));
       const heldFor=(category:string)=>paidPart.size?held.map(h=>paidPart.has(h.coverKey)&&normalizeCoverageCategory(h.name)!==category?{...h,notionalSum:null}:h):held;
       const kinds=personKinds(person?.covers??[],person?.rows??[]);
+      const hospitalPlans=hospitalPlanDocuments(loaded.documents);
       for(const category of [...COVERAGE_CATEGORIES,...unlistedKinds]){
-        const rows=tileRows(categoryRows(category,person?.rows??[],person?.name));
+        const rows=tileRows(categoryRows(category,person?.rows??[],person?.name,hospitalPlans));
         const printedLines=selected.filter(x=>x.category===category&&!benefitOnly.has(x)).map(x=>({name:x.productName??"Policy",benefit:x.benefit,amount:x.amount,currency:x.currency,evidence:x.evidence??null,wholePlan:planTiles.has(x),documentIds:coverageRows.rows.filter(r=>r.policy_key===x.policyKey&&(planTiles.has(x)||normalizeCoverageCategory(r.category)===category)).map(r=>r.policy_id)}));
         const lines=printedLines.filter(l=>l.wholePlan?!planTileNotInForce(l.documentIds,person?.rows??[]):!lineNotInForce(category,l.documentIds,person?.rows??[],person?.name,l.amount,l.currency,l.evidence));
         // Every schedule line of this kind is for cover the schedule marks not in force, and no row in force is of this kind:
