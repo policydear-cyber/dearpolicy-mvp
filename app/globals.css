@@ -521,13 +521,14 @@ a.mini-button { display: inline-flex; align-items: center; text-decoration: none
 .evidence-health span { font-size: var(--fs-xs); color: var(--muted); padding-right: var(--sp-2); border-right: 1px solid var(--line); }
 .evidence-health span b { color: var(--ink); font-size: var(--fs-sm); margin-right: 3px; }
 .evidence-health small { font-size: var(--fs-xs); color: var(--muted); margin-left: auto; }
-.evidence-list { display: grid; gap: var(--sp-2); }
+.evidence-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); }
 .evidence-card { background: var(--surface); border: 1px solid var(--edge); border-radius: var(--r-lg); padding: var(--sp-3); display: grid; gap: var(--sp-2); }
 .evidence-card.verified { border-color: var(--good-line); }
 .evidence-card.unverified { border-color: var(--unresolved-line); border-style: dashed; }
 .evidence-card.reference { background: var(--surface-2); }
 .evidence-card-head { display: flex; justify-content: space-between; gap: var(--sp-3); align-items: flex-start; }
-.evidence-card-head > div { display: grid; gap: 2px; }
+.evidence-card-head > div { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 380px) { .evidence-card-head { flex-wrap: wrap; } } /* the pill goes under a long name */
 .evidence-card-head strong { font-size: var(--fs-md); }
 .evidence-card-head span { font-size: var(--fs-xs); color: var(--muted); }
 .evidence-badge { font-size: var(--fs-xs); font-weight: 650; border-radius: 999px; padding: var(--sp-1) var(--sp-2); white-space: nowrap; }
