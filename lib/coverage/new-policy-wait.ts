@@ -59,10 +59,23 @@ const ONE_PERSON = /^(?:(?:insured|covered)(?:\s+(?:persons?|members?|adult|chil
 /** "Insured person: Selby Corrin" right above, on a paper that names nobody else as covered: the policy's own particulars, so the
  * wait is everybody's (TE2 on #1600). */
 const THE_INSURED = /^(?:(?:insured|covered)(?:\s+(?:person|member))?|life\s+(?:assured|insured)|(?:member|name)(?:\s+name)?)\s*:\s*(\p{L}[\p{L}\s'’.-]*)$/iu, FAMILY_TOO = /\b(?:spouse|partner|husband|wife|sons?|daughters?|bab(?:y|ies)|newborn|dependants?|dependents?|child(?:ren)?|family|(?:insured|covered)\s+persons|members|lives|(?:main|primary|principal|first|second|third|joint|additional|other|another|also|each)\s+(?:insured|covered|life|person|member))\b/i;
+/** "A newborn is covered free for the first 30 days after birth.", "You can add your baby within 60 days of birth.": what a plan
+ * with maternity cover says of a child to come, who is nobody it covers now (TE2 on #1623). */
+const A_CHILD_TO_COME = /^(?:(?:an?|your|the|any|each|every)\s+)?(?:new[\s-]?born(?:\s+(?:child(?:ren)?|bab(?:y|ies)))?|bab(?:y|ies))\s+(?:is|are|will\s+be|can\s+be|may\s+be)\b|^you\s+(?:can|may)\s+add\s+(?:your|an?|the)\s+(?:new[\s-]?born|new\s+baby|baby)\b|^we\s+(?:will\s+)?cover\s+(?:your|an?|the|any)\s+(?:new[\s-]?born|new\s+baby|baby)\b/i;
+const namesFamily = (l: string) => FAMILY_TOO.test(l) && !(A_CHILD_TO_COME.test(l) && !FAMILY_TOO.test(l.replace(/\b(?:new[\s-]?born\s+child(?:ren)?|bab(?:y|ies)|new[\s-]?borns?)\b/gi, " ")));
+/** "Insured person: Theo Vance" and "Insured person: Anya Vance", one under the other and nobody named anywhere else: the paper's own
+ * list of everyone it covers, so what stands under it is the whole policy's (TE2 rounds 204 and 205). */
+function allInOneList(lines: readonly string[], above: string): boolean {
+  const full = lines.filter(Boolean), first = full.findIndex((l) => ONE_PERSON.test(l)), last = full.length - 1 - [...full].reverse().findIndex((l) => ONE_PERSON.test(l));
+  const list = full.slice(first, last + 1), names = list.map((l) => THE_INSURED.exec(l)?.[1].toLowerCase());
+  return list.length > 1 && full[last] === above && names.every((n) => n && !/\band\b/.test(n)) && new Set(names).size === names.length && new Set(list.map((l) => l.split(":")[0].toLowerCase().trim())).size === 1
+    && !full.some((l, i) => (i < first || i > last) && namesFamily(l));
+}
 function forOnePerson(lines: readonly string[], above: string): boolean {
   if (!ONE_PERSON.test(above)) return false;
+  if (allInOneList(lines, above)) return false;
   const name = THE_INSURED.exec(above)?.[1].toLowerCase();
-  return !name || /\band\b/.test(name) || lines.some((l) => FAMILY_TOO.test(l) || (ONE_PERSON.test(l) && THE_INSURED.exec(l)?.[1].toLowerCase() !== name));
+  return !name || /\band\b/.test(name) || lines.some((l) => namesFamily(l) || (ONE_PERSON.test(l) && THE_INSURED.exec(l)?.[1].toLowerCase() !== name));
 }
 /** The policy's own particulars: headings printed above the first of these are its title, however many lines it takes. */
 const PARTICULARS = /^(?:policy|certificate|contract|membership)\s*(?:no\.?|number|holder|owner)\b|^(?:policy\s?holder|insured|life\s+(?:assured|insured)|proposer)\b[^:]{0,20}:/i;

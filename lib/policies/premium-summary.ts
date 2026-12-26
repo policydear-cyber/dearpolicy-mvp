@@ -467,6 +467,9 @@ export function employerPaysPremium(text: string): boolean {
  * premium for the first year", "pays half the premium" and "Your employer pays the premium and deducts it" stay as printed. */
 const PAYS_IT = new RegExp(String.raw`(?<=^|(?<!,)\n|[.;])([ \t]*)(${PAYER_NAME})[ \t]+(?:pays|(?:has|have)[ \t]+paid|is[ \t]+paying)[ \t]+(?:for[ \t]+)?(?:all[ \t]+(?:of[ \t]+)?|the[ \t]+(?:full|whole|entire)[ \t]+)?(?:the[ \t]+|your[ \t]+|this[ \t]+)?(?:policy[ \t]+)?premiums?(?:[ \t]+in[ \t]+full)?(?:[ \t]+for[ \t]+(?:(?:all|each|every)[ \t]+)?(?:(?:of[ \t]+)?(?:its|the|our|their)[ \t]+)?(?:members?|pupils?|students?|players?))?[ \t]*(?=[.;\n]|$)`, "gi");
 /** A line that runs on in lower case is not the whole sentence ("The school pays the premium / for the first year"). */
+/** "Members repay it in their dues.", "Parents reimburse the school." (Critic on #1623): the household pays after all. Never a
+ * claim paid by mistake ("You must repay any claim paid in error"), nor "Members contribute nothing". */
+const PAID_BACK = /\b(?:you|members?|parents?|guardians?|pupils?|students?|players?|families|employees|staff)\s+(?:(?:must|will|should|then|each|have\s+to|need\s+to|are\s+(?:asked|required)\s+to)\s+){0,2}(?:repay|reimburse|refund|pay\s+(?:(?:it|this|the\s+\p{L}+)\s+)?back|contribute)\b(?![^.;\n]{0,80}\b(?:claims?|claimed|benefits?|overpa\w+|error|mistake|fraud\w*|expenses|treatment|nothing|no|not)\b)/iu;
 /** "This plan is paid for by the school.", also a whole sentence (TE2 round 203 #4). */
 const PLAN_PAID = new RegExp(String.raw`(?<=^|(?<!,)\n|[.;])([ \t]*)(?:this|the|your)[ \t]+(?:(?:group|school|student|insurance|accident)[ \t]+){0,2}(?:plan|policy|cover(?:age)?|insurance|scheme)[ \t]+(?:is|has[ \t]+been)[ \t]+(?:(?:fully|entirely|wholly)[ \t]+)?paid[ \t]+for[ \t]+(?:in[ \t]+full[ \t]+)?by[ \t]+(${PAYER_NAME})[ \t]*(?=[.;\n]|$)`, "gi");
 /** A line that runs on in lower case is not the whole sentence. */
@@ -493,7 +496,7 @@ export function premiumPayer(printed: string): string | null {
   // The premium passed back to the household, in a sentence about the premium or its cost, or one naming a payer.
   const payerWords = new Set(lines.map((s) => EMPLOYER_PAYS.exec(s)?.[1]?.toLowerCase().split(/\s+/).pop()).filter((x): x is string => !!x));
   const namesPayer = (s: string) => [...payerWords].some((w) => new RegExp(`\\b${w}\\b`, "i").test(s));
-  const passedOn = (s: string) => ADDED_TO_FEES.test(s) || ((PREMIUM_OR_COST.test(s) || namesPayer(s)) && PASSED_ON.test(s)) || (PREMIUM_WORDS.test(s) && PASSED_ON_FEES.test(s))
+  const passedOn = (s: string) => ADDED_TO_FEES.test(s) || PAID_BACK.test(s) || ((PREMIUM_OR_COST.test(s) || namesPayer(s)) && PASSED_ON.test(s)) || (PREMIUM_WORDS.test(s) && PASSED_ON_FEES.test(s))
     || (THIS_COVER.test(s) && (PASSED_ON.test(s) || PASSED_ON_FEES.test(s.replace(BENEFIT_FEES, ""))));
   if (lines.some(passedOn)) return null;
   // Every line that names a payer names the same one: two payers on one document is not said plainly.
@@ -1433,6 +1436,10 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
   const missingPart = new Map<string, { have: number[]; total: number }>();
   /** What its own document prints as paid, for a policy with no premium by the month or year. */
   const missingPaid = new Map<string, string>();
+  /** The insurer's letter says no premium is asked while the claim is paid (premium-waived.ts), by policy name. */
+  const waivedNow = memo?.quotePaid ? await import("@/lib/policies/premium-waived").then((m) => m.waivedPremiumsFor(accountId, member.id, Math.floor((Date.now() + 8 * 3_600_000) / 86_400_000))).catch(() => []) : [];
+  const waivedBy = (d: { policy_number?: string | null; insurer?: string | null }) => waivedNow.find((w) => w.number === normalizedIdentifier(d.policy_number ?? null) && !!insurerKey(d.insurer ?? null) && insurerKey(w.insurer) === insurerKey(d.insurer ?? null))?.sentence;
+  const missingWaived = new Map<string, string>();
   try {
     const inventory = await loadPolicyInventory(accountId, [member]);
     inventoryDocumentIds = new Set(inventory.contracts.flatMap((c) => [...c.documents, ...c.references].map((d) => d.id)));
@@ -1520,6 +1527,8 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
     // The paper may be filed under the payer only (a family plan's receipt is linked to who paid it): the same plan's paper
     // anywhere in the household counts, by its number (5 or more characters) and insurer, as for a premium filed elsewhere.
     // A paper whose pages are not all on file ("Page 1 of 2") does not: the rest of it may print the premium (TE2 on #1153).
+    if (waivedNow.length) for (const c of unpaid) { const said = paidElsewhere.has(c) ? null : c.documents.map(waivedBy).find(Boolean); if (said && unpaid.filter((o) => o.name === c.name).length === 1) { missingWaived.set(c.name, said); paidElsewhere.add(c); } }
+    missing = missing.filter((name) => !missingWaived.has(name));
     const left = unpaid.filter((c) => !paidElsewhere.has(c));
     if (left.length) {
       const papers = await (memo ? (memo.premiumPapers ??= premiumPapers(accountId)) : premiumPapers(accountId));
@@ -1609,7 +1618,8 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
     unconfirmed.length ? "The total leaves out " + firstFourAndMore(unconfirmed) + ": no premium could be confirmed from the documents on file for " + (unconfirmed.length === 1 ? "it" : "them") + "." : null,
     ...[...missingPageParts(missing.filter((name) => missingPage.has(name)).map((name) => ({ name, page: missingPage.get(name)! }))),
       ...partialCopyParts(missing.filter((name) => !missingPage.has(name) && missingPart.has(name)).map((name) => ({ name, ...missingPart.get(name)! }))),
-      ...missing.filter((name) => !missingPage.has(name) && missingPaid.has(name)).map((name) => name + ": its document prints “" + missingPaid.get(name)! + "”, which is not a monthly or yearly premium")]
+      ...missing.filter((name) => !missingPage.has(name) && missingPaid.has(name)).map((name) => name + ": its document prints “" + missingPaid.get(name)! + "”, which is not a monthly or yearly premium"),
+      ...[...missingWaived].map(([name, said]) => name + ": the insurer’s letter says “" + said + "”")]
       .map((part, i) => (i === 0 && !unconfirmed.length ? "The total leaves out " : "It also leaves out ") + part + "."),
   ].filter(Boolean).join(" ") || null;
   // Every figure the note prints shares the money style of the rows above it (TE2 round 152 #2).
@@ -1646,9 +1656,12 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
     replacing.length ? firstFourAndMore(replacing.map((i) => { const w = upcomingWords(i); return w.name + " at " + w.at; })) + ": " + (replacing.length === 1 ? "it replaces the current premium from then" : "they replace the current premiums from then") + "." : null,
     starting.length ? firstFourAndMore(starting.map((i) => { const w = upcomingWords(i); return w.name + " at " + w.at; })) + ": " + (starting.length === 1 ? "that premium starts" : "those premiums start") + " after today." : null,
   ].filter(Boolean).map((part, i) => (i === 0 ? "The total " + (missingNote || shortNote || unclearNote || tableNote ? "also " : "") + "leaves out " : "It also leaves out ") + part);
+  // Counted all the same, and told: whether a payment is still owed is the insurer's to say.
+  const waivedNote = items.flatMap((i) => { const said = waivedBy(i); return said ? ["The total includes " + (i.product_name ?? i.insurer ?? "a policy") + ". The insurer’s letter says “" + said + "”."] : []; }).filter((x, i, all) => all.indexOf(x) === i).join(" ") || null;
   const upcomingNote = [...leftOutUpcoming,
     ...forOthers.map(({ item, owner }) => { const w = upcomingWords(item); return "The premium for " + w.name + " is " + w.at + ": it replaces the one counted in " + owner + "\u2019s total."; }),
-  ].join(" ") || null;
+    waivedNote,
+  ].filter(Boolean).join(" ") || null;
   // Beside a counted premium, a policy still being read is named, so "Total so far" says why (Critic on #1288). With nothing
   // counted, the page's own "still being read" row says it instead.
   const readingList = [...new Set(readingNames)];
