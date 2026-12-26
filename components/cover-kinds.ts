@@ -68,8 +68,9 @@ export type TableKindCover = { product: string; cover: string; plan?: string | n
  * insurance. A life plan is death cover only when it says so, or is a mortgage plan: "CPF LIFE" is an annuity (Critic R199). */
 const COVER_NAME_KINDS: [RegExp, string][] = [
   [/\b(?:travel\w*|trip|holiday|journey)\b/i, "travel"],
-  // A mortgage plan ("HomeProtect", "Mortgage Reducing Term") is death cover on the borrower, not home insurance (Critic R201-1).
-  [/\bmortgage\b|\breducing\s+term\b|\bhome\s?protect\b|\bhome\s+protection\s+scheme\b|\bHPS\b/i, "death"],
+  // A mortgage plan ("HomeProtect", "Mortgage Reducing Term") is death cover on the borrower, not home insurance (Critic R201-1),
+  // and so is "Joint Home Loan Life" (TE2 round 207 #5: "Found Death and Home"); fire cover for a home loan is the home's.
+  [/(?<!\bfire\b.*)\b(?:home|housing)\s+loans?\b(?!.*\bfire\b)|\bmortgage\b|\breducing\s+term\b|\bhome\s?protect\b|\bhome\s+protection\s+scheme\b|\bHPS\b/i, "death"],
   // Before motor and home: a "Public Vehicle Accident Plan" is accident cover (TE F12).
   [/accident|\bpa\b/i, "accident"],
   [/\bmotor\b|\bcar\b|\bvehicle\b|\bhome(?:shield|guard)?\b(?!\s*(?:care|nursing|health))|\bhousehold\b|\bfire\b/i, "property"],
