@@ -2704,12 +2704,13 @@ function withoutLetters(pageText: string, found: Found): Found {
   // each person insured"), no amount is read at all: a limit of S$1.50 is worse than none (Critic, PR 1578).
   const printed = pageText.split("\n"), first = pageText.slice(0, row.start).split("\n").length - 1, quoted = found.excerpt.split("\n");
   const lines = quoted.map((l, i) => (coverInMillions(printed, first + i) ? inMillions(l) : coversInMillions(l) ? unsaidLetter(l, printed[first + i] ?? "", printed[first + i - 1] ?? "") : l));
-  if (lines.some((l, i) => l !== quoted[i])) return { ...found, excerpt: lines.join("\n") };
   // "Death benefit | S$1.50M" with no word of a price on its line, over it or under it: S$1.50 is no cover, and S$1.5 million is only a
-  // guess under a label no list holds, so no amount is read (Critic, PR 1591).
-  const near = (i: number) => [...printed.slice(Math.max(0, i - 8), i + 1), /^\s*(?:per|a|monthly)\b/i.test(printed[i + 1] ?? "") ? printed[i + 1] : ""].join("\n");
-  const unread = quoted.map((l, i) => (LETTER_MEANS_ELSE.test(near(first + i)) || SAYS_PRICE.test(near(first + i)) ? l : l.replace(FEW_DOLLARS_M, "")));
-  if (unread.some((l, i) => l !== quoted[i])) return { ...found, excerpt: unread.join("\n") };
+  // guess under a label no list holds, so no amount is read (Critic, PR 1591). Each line of a quote for itself. Another row's own fee
+  // ("Surgeon's fees | S$5,000") says nothing of this one.
+  const near = (i: number) => [...printed.slice(Math.max(0, i - 8), i + 1), /^\s*(?:per|a|monthly)\b/i.test(printed[i + 1] ?? "") ? printed[i + 1] : ""];
+  const priced = (i: number) => LETTER_MEANS_ELSE.test(near(i).join("\n")) || SAYS_PRICE.test([...near(i).slice(0, -2).filter((l) => !moneyFiguresIn(l).length), ...near(i).slice(-2)].join("\n"));
+  const read = lines.map((l, i) => (l !== quoted[i] || priced(first + i) ? l : l.replace(FEW_DOLLARS_M, "")));
+  if (read.some((l, i) => l !== quoted[i])) return { ...found, excerpt: read.join("\n") };
   if (!LETTER.test(found.excerpt)) return found;
   const heads = above.slice(-3).join("\n");
   if (!LETTER_MEANS_ELSE.test(heads) || /\b(?:benefits?|limits?|cover(?:age)?|sums?\s+(?:insured|assured))\b/i.test(heads)) return found;

@@ -423,7 +423,7 @@ function ChatContent(){
       const data=await response.json().catch(()=>({}));
       if(!response.ok){const said=typeof data.error==="string"?data.error:"",kind=sendFailure(response.status,said,data.code);if(kind==="no_family")throw new NoFamilyError(said);if(data.code==="question_limit"&&said)throw new PlanLimitError(said);if(kind==="conflict")throw new ConflictError();if(data.noConnection&&response.status===504&&!conversationId)throw new Error(MAY_HAVE_ARRIVED);
         // Refused, so nothing was saved: words that say nothing to a household ("Forbidden") never become "Your message is saved".
-        throw new Error(response.status<500?customerMessage(/^invalid request\.?$/i.test(said.trim())?"":said,NOT_TAKEN):data.error??"DearPolicy couldn't answer just now");}
+        throw new Error(response.status<500?customerMessage(/^invalid request\.?$/i.test(said.trim())?"":said,NOT_TAKEN):said||"DearPolicy couldn't answer just now");}
       if(typeof data?.jobId!=="string")throw new Error("DearPolicy couldn't answer just now");
       if(version!==requestVersion.current)return;
       setConversationId(data.conversationId);setRevision(data.conversationRevision);rememberConversation(data.conversationId??null);
