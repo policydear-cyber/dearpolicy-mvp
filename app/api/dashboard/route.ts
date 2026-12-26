@@ -42,6 +42,8 @@ import { sharingReads } from "@/lib/db/once-per-request";
 import { billAsksFor } from "@/lib/policies/bill-pay-by";
 import { exclusionLines } from "@/lib/policies/terms-letter";
 import { babyCoverLettersFor } from "@/lib/policies/baby-cover-letter";
+import { babyPlanLinesFor, type BabyPlanLine } from "@/lib/policies/baby-plan-lines";
+import { CHILD_RELATION } from "@/lib/policies/age-limit-rules";
 import { addedLettersFor, type AddedLetter } from "@/lib/policies/added-letter";
 import { expectingLettersFor } from "@/lib/policies/expecting-letter";
 import { personSaidDied } from "@/lib/family/said-died";
@@ -389,7 +391,7 @@ async function dashboard(request:NextRequest){
   const onlyTile=(category:string)=>new Set([...(tileDocs.docs.get(category)??[])].filter(id=>waitsOnTile([...tileDocs.docs].filter(([,ids])=>[...ids].includes(id)).map(([c])=>c),category)));
   // "Children studying overseas are covered only while travelling to and from home." (TE2 round 189 #2): once, on the policy's first tile.
   const onlyNotes=coveredOnlyNotes([...COVERAGE_CATEGORIES,...unlistedKinds].filter(c=>statusOf(c)==="covered"&&!tripEnded.has(c)).map(category=>({category,documents:[...(tileDocs.docs.get(category)??[])].map(id=>startRows.rows.find(r=>r.id===id)).filter((r):r is NonNullable<typeof r>=>!!r)})),active.relationship??null);
-  const reinstatedNote=(category:string)=>[onlyNotes.get(category)??null,gapTileNote(tileNumbers(category),gapDocs,gapNameOf(category)),waitTileNote(category,tileNumbers(category),gapDocs,today,gapNameOf(category)),newPolicyWaitNote(category,[...(tileDocs.docs.get(category)??[])].map(id=>startRows.rows.find(r=>r.id===id)).filter((r):r is NonNullable<typeof r>=>!!r),siblingRows.rows,today,onlyTile(category)),incomeStartsNote(category,[...(tileDocs.docs.get(category)??[])].flatMap(id=>startRows.rows.find(r=>r.id===id)??[]),onlyTile(category))].filter(Boolean).join(". ")||null;
+  const reinstatedNote=(category:string)=>[onlyNotes.get(category)??null,gapTileNote(tileNumbers(category),gapDocs,gapNameOf(category)),waitTileNote(category,tileNumbers(category),gapDocs,today,gapNameOf(category)),newPolicyWaitNote(category,[...(tileDocs.docs.get(category)??[])].map(id=>startRows.rows.find(r=>r.id===id)).filter((r):r is NonNullable<typeof r>=>!!r),siblingRows.rows,today,onlyTile(category),CHILD_RELATION.test(active.relationship??"")),incomeStartsNote(category,[...(tileDocs.docs.get(category)??[])].flatMap(id=>startRows.rows.find(r=>r.id===id)??[]),onlyTile(category))].filter(Boolean).join(". ")||null;
   // A main kind with nothing found, though a receipt or welcome letter of the person's own plan of it is on file: no gap (TE2 round 186 #1).
   const paperOnly=await paperOnlyKinds(accountId,{id:active.id,name:active.display_name},GAP_CATEGORIES.filter(c=>statusOf(c)==="not_covered"),notRenewed,today).catch(()=>[]);
   const categories=[...COVERAGE_CATEGORIES,...unlistedKinds.filter(c=>coverageMap.has(c))].map((category)=>{const row=coverageMap.get(category);return{category,status:statusOf(category),...(statusOf(category)==="covered"&&notStarted.has(category)?{startsText:notStarted.get(category)}:{}),...(statusOf(category)==="covered"&&tripEnded.has(category)?{endedText:tripEnded.get(category)}:{}),...(statusOf(category)==="covered"&&partOf.has(category)?{partOf:partOf.get(category)}:{}),...(paperOnly.some(x=>x.category===category)?{paperOnly:paperOnly.filter(x=>x.category===category).map(({papers,title,scheme})=>({papers,title,...(scheme?{scheme}:{})}))}:{}),reviewRequired:conflictCategories.has(category),partial:partial(category),amount:partial(category)?null:row?.total??null,displayAmount:partial(category)?null:row?.displayAmount??null,partialAmount:oneConfirmed(category,row)?row?.total??null:null,partialDisplay:oneConfirmed(category,row)?row?.displayAmount??null:null,currency:row?.currency??null,count:row?.count??0,policyNames:row?.policyNames??[],derived:row?.derived??false,fromTable:row?.fromTable??false,parts:row?.parts??null,known:row?.known??null,planNote:row?.planNote??null,...(statusOf(category)==="covered"&&category==="Death"&&jointTileNote(tileDocs.docs.get(category),jointDocs,(id)=>docNames.get(id)?.product)?{jointNote:jointTileNote(tileDocs.docs.get(category),jointDocs,(id)=>docNames.get(id)?.product)}:{}),...(statusOf(category)==="covered"&&reinstatedNote(category)?{gapNote:reinstatedNote(category)}:{}),sources:statusOf(category)==="covered"?namesWithStarts(sources.get(category),sourceDocs.get(category),starts,today,notStarted.has(category)):[],onFileDocuments:statusOf(category)==="on_file"?[...(onFileDocs.get(category)??[])].sort():[]};});
@@ -443,14 +445,16 @@ async function dashboard(request:NextRequest){
   // An insurer's letter asking for papers by a printed date still ahead, in its own words (TE2 round 158 #1).
   // And what a letter tells a household expecting a baby: when to add the baby, and maternity not started by then (TE2 round 185 #2).
   // Asked together: each reads its own letters.
-  const [expecting,asked,toPay,hospital,bills,babies]=await Promise.all([expectingLettersFor(accountId,active.id,today).catch(()=>[]),letterAsksFor(accountId,active.id,today).catch(()=>[]),
+  const [expecting,asked,toPay,hospital,bills,babies,babyPlans]=await Promise.all([expectingLettersFor(accountId,active.id,today).catch(()=>[]),letterAsksFor(accountId,active.id,today).catch(()=>[]),
     payAsksFor(accountId,{id:active.id,name:active.display_name},today).catch(()=>[]),hospitalAsksFor(accountId,{id:active.id,name:active.display_name},today).catch(()=>[]),
-    billAsksFor(accountId,{id:active.id,name:active.display_name},today).catch(()=>[]),babyCoverLettersFor(accountId,active.id,today).catch(()=>[])]);
+    billAsksFor(accountId,{id:active.id,name:active.display_name},today).catch(()=>[]),babyCoverLettersFor(accountId,active.id,today).catch(()=>[]),babyPlanLinesFor(accountId,active.id,today).catch(()=>[])]);
   const letterAsks=[...expecting,...asked];
   // A payment or an instalment a letter asks for by a day still ahead (TE2 round 180 #1), and the bill itself (TE2 round 193 #2).
   const payAsks=[...toPay.map(a=>a.line),...hospital,...bills];
   // What a letter to a parent says of "your baby", on the baby's own Home (TE2 round 169 #1).
-  const babyLetters:(Awaited<ReturnType<typeof babyCoverLettersFor>>[number]|AddedLetter)[]=babies;
+  const babyLetters:(Awaited<ReturnType<typeof babyCoverLettersFor>>[number]|AddedLetter|BabyPlanLine)[]=babies;
+  // What the parents' plan prints of a newborn, and a letter to a parent that asks for something for this baby by name (TE2 round 204 #2).
+  babyLetters.push(...babyPlans.filter(a=>!babyLetters.some(b=>b.documentId===a.documentId&&b.sentence===a.sentence)));
   // And one that says this person is now covered, while no schedule or certificate of theirs is on file (TE2 round 196 #1).
   if(!Number(active.cover_count))babyLetters.push(...(await addedLettersFor(accountId,active.id).catch(()=>[])).filter(a=>!babyLetters.some(b=>b.documentId===a.documentId)));
   // A letter on file says this person has died: Home lists no gaps for them (TE2 round 158 #4).

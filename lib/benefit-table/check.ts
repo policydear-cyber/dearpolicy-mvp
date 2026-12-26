@@ -2464,6 +2464,9 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
     // A stacked premium's own line may say how often it is paid ("S$399.24 (MONTHLY)").
     if (stacked[0]?.frequency) frequencies.push(stacked[0].frequency);
     c.premiumFrequency = new Set(frequencies.map((f) => f.toLowerCase())).size === 1 ? frequencies[0] : null;
+    // Its own line may say it after the figure ("Premium: £14.20 a month"; TE2 round 204 #4), when nothing else on the page
+    // does. Its label alone ("Annual premium") still does not say how it is paid.
+    if (!frequencies.length) c.premiumFrequency = premiumLineFrequency(at.excerpt.replace(/^\D+/, ""), premium);
   }
   // The premium line's page also printing a first-year premium (a first-year discount): the plain premium is not what is
   // paid in the first policy year, so the row says so (release-set A6).
