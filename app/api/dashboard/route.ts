@@ -45,10 +45,13 @@ import { familyMembersForAccount } from "@/lib/policies/linking";
 import { DATING_ROLES as WAIT_ROLES, WAIT_SQL, newPolicyWaitNote, type WaitDocument } from "@/lib/coverage/new-policy-wait";
 import { GAP_SENTENCE_SQL, GAP_SPLIT_SQL, REINSTATED_SQL, gapTileNote, gapDocumentsFor, waitTileNote, type GapDocument } from "@/lib/coverage/reinstatement-gap";
 import { DEATH_BENEFIT_SQL, FIRST_DEATH_SQL, OTHER_BENEFIT_SQL, SECOND_DEATH_SQL, SENTENCE_SPLIT_SQL, firstDeathDocuments, jointTileNote, type JointDocument } from "@/lib/coverage/joint-cover";
-import { datedStarts, namesWithStarts, noteTileDocument, notStartedCategories, resetTileDocuments, tileDocuments, type StartDocument } from "@/lib/coverage/not-started";
+import { PERIOD_ROLES, datedStarts, namesWithStarts, noteTileDocument, notStartedCategories, resetTileDocuments, tileDocuments, type StartDocument } from "@/lib/coverage/not-started";
 import { singaporeDay } from "@/lib/benefit-table/dates";
 import { nameChangeNotes, type NameChangeNote } from "@/lib/family/name-change-load";
 import { partOfPlans } from "@/lib/coverage/part-of-plan";
+import { GAP_CATEGORIES } from "@/lib/coverage/gap-categories";
+import { paperOnlyKinds } from "@/lib/coverage/paper-only";
+import { hospitalAsksFor } from "@/lib/policies/hospital-pay";
 /** The document's own naming fields, read beside an on-file line or wording (documentName). */
 type OnFileDoc={doc_product:string|null;original_filename:string;doc_insurer:string|null;document_role:string|null;policy_number:string|null;doc_type:string|null};
 const ON_FILE_DOC_COLUMNS="p.product_name AS doc_product,p.original_filename,p.insurer AS doc_insurer,p.document_role,p.policy_number,p.policy_type AS doc_type";
@@ -307,10 +310,12 @@ export async function GET(request:NextRequest){
   const startRows=tileDocIds.length?await query<StartDocument&JointDocument&WaitDocument&{policy_type:string|null}>(`SELECT p.id::text,p.policy_type,p.document_role,p.effective_date::text,p.policy_number,
       CASE WHEN p.document_role=ANY($8::text[]) AND p.effective_date>current_date-400 AND EXISTS(SELECT 1 FROM policy_pages w WHERE w.policy_id=p.id AND w.account_id=p.account_id AND w.text ~* $9)
         THEN (SELECT string_agg(w.text,E'\n' ORDER BY w.page_number) FROM policy_pages w WHERE w.policy_id=p.id AND w.account_id=p.account_id) END wait_text,
+      CASE WHEN p.effective_date>current_date-1 AND (p.document_role IS NULL OR p.document_role=ANY($10::text[]))
+        THEN (SELECT string_agg(w.text,E'\n' ORDER BY w.page_number) FROM policy_pages w WHERE w.policy_id=p.id AND w.account_id=p.account_id) END period_text,
       EXISTS(SELECT 1 FROM policy_pages pp, regexp_split_to_table(pp.text,$7) l(s) WHERE pp.policy_id=p.id AND pp.account_id=p.account_id AND l.s ~* $3 AND l.s ~* $5 AND l.s !~* $6)
         AND NOT EXISTS(SELECT 1 FROM policy_pages pp WHERE pp.policy_id=p.id AND pp.account_id=p.account_id AND pp.text ~* $4) joint_first_death,
       (SELECT count(*) FROM (SELECT pm.family_member_id m FROM policy_members pm WHERE pm.policy_id=p.id AND pm.account_id=p.account_id UNION SELECT p.family_member_id) x WHERE x.m IS NOT NULL) people
-    FROM policies p WHERE p.account_id=$1 AND p.id=ANY($2::uuid[]) AND ${activePredicate("p")}`,[accountId,tileDocIds,FIRST_DEATH_SQL,SECOND_DEATH_SQL,DEATH_BENEFIT_SQL,OTHER_BENEFIT_SQL,SENTENCE_SPLIT_SQL,WAIT_ROLES,WAIT_SQL]):{rows:[] as (StartDocument&JointDocument&WaitDocument&{policy_type:string|null})[]};
+    FROM policies p WHERE p.account_id=$1 AND p.id=ANY($2::uuid[]) AND ${activePredicate("p")}`,[accountId,tileDocIds,FIRST_DEATH_SQL,SECOND_DEATH_SQL,DEATH_BENEFIT_SQL,OTHER_BENEFIT_SQL,SENTENCE_SPLIT_SQL,WAIT_ROLES,WAIT_SQL,PERIOD_ROLES]):{rows:[] as (StartDocument&JointDocument&WaitDocument&{policy_type:string|null})[]};
   // Kinds found only as a benefit of a car, travel or home policy (lib/coverage/part-of-plan.ts, TE2 round 176 #4).
   const partOf=partOfPlans(tileDocs,new Map(startRows.rows.map(r=>[r.id,r.policy_type])));
   const jointDocs=firstDeathDocuments(startRows.rows);
@@ -331,7 +336,9 @@ export async function GET(request:NextRequest){
   // The documents whose one kind of cover this is: a wait that names no benefit is then about it (TE2 round 185 #1).
   const onlyTile=(category:string)=>new Set([...(tileDocs.docs.get(category)??[])].filter(id=>[...tileDocs.docs].filter(([,ids])=>[...ids].includes(id)).length===1));
   const reinstatedNote=(category:string)=>[gapTileNote(tileNumbers(category),gapDocs,gapNameOf(category)),waitTileNote(category,tileNumbers(category),gapDocs,today,gapNameOf(category)),newPolicyWaitNote(category,[...(tileDocs.docs.get(category)??[])].map(id=>startRows.rows.find(r=>r.id===id)).filter((r):r is NonNullable<typeof r>=>!!r),siblingRows.rows,today,onlyTile(category))].filter(Boolean).join(". ")||null;
-  const categories=[...COVERAGE_CATEGORIES,...unlistedKinds.filter(c=>coverageMap.has(c))].map((category)=>{const row=coverageMap.get(category);return{category,status:statusOf(category),...(statusOf(category)==="covered"&&notStarted.has(category)?{startsText:notStarted.get(category)}:{}),...(statusOf(category)==="covered"&&partOf.has(category)?{partOf:partOf.get(category)}:{}),reviewRequired:conflictCategories.has(category),partial:partial(category),amount:partial(category)?null:row?.total??null,displayAmount:partial(category)?null:row?.displayAmount??null,partialAmount:oneConfirmed(category,row)?row?.total??null:null,partialDisplay:oneConfirmed(category,row)?row?.displayAmount??null:null,currency:row?.currency??null,count:row?.count??0,policyNames:row?.policyNames??[],derived:row?.derived??false,fromTable:row?.fromTable??false,parts:row?.parts??null,known:row?.known??null,planNote:row?.planNote??null,...(statusOf(category)==="covered"&&category==="Death"&&jointTileNote(tileDocs.docs.get(category),jointDocs,(id)=>docNames.get(id)?.product)?{jointNote:jointTileNote(tileDocs.docs.get(category),jointDocs,(id)=>docNames.get(id)?.product)}:{}),...(statusOf(category)==="covered"&&reinstatedNote(category)?{gapNote:reinstatedNote(category)}:{}),sources:statusOf(category)==="covered"?namesWithStarts(sources.get(category),sourceDocs.get(category),starts,today,notStarted.has(category)):[],onFileDocuments:statusOf(category)==="on_file"?[...(onFileDocs.get(category)??[])].sort():[]};});
+  // A main kind with nothing found, though a receipt or welcome letter of the person's own plan of it is on file: no gap (TE2 round 186 #1).
+  const paperOnly=await paperOnlyKinds(accountId,{id:active.id,name:active.display_name},GAP_CATEGORIES.filter(c=>statusOf(c)==="not_covered"),notRenewed,today).catch(()=>[]);
+  const categories=[...COVERAGE_CATEGORIES,...unlistedKinds.filter(c=>coverageMap.has(c))].map((category)=>{const row=coverageMap.get(category);return{category,status:statusOf(category),...(statusOf(category)==="covered"&&notStarted.has(category)?{startsText:notStarted.get(category)}:{}),...(statusOf(category)==="covered"&&partOf.has(category)?{partOf:partOf.get(category)}:{}),...(paperOnly.some(x=>x.category===category)?{paperOnly:paperOnly.filter(x=>x.category===category).map(({papers,title})=>({papers,title}))}:{}),reviewRequired:conflictCategories.has(category),partial:partial(category),amount:partial(category)?null:row?.total??null,displayAmount:partial(category)?null:row?.displayAmount??null,partialAmount:oneConfirmed(category,row)?row?.total??null:null,partialDisplay:oneConfirmed(category,row)?row?.displayAmount??null:null,currency:row?.currency??null,count:row?.count??0,policyNames:row?.policyNames??[],derived:row?.derived??false,fromTable:row?.fromTable??false,parts:row?.parts??null,known:row?.known??null,planNote:row?.planNote??null,...(statusOf(category)==="covered"&&category==="Death"&&jointTileNote(tileDocs.docs.get(category),jointDocs,(id)=>docNames.get(id)?.product)?{jointNote:jointTileNote(tileDocs.docs.get(category),jointDocs,(id)=>docNames.get(id)?.product)}:{}),...(statusOf(category)==="covered"&&reinstatedNote(category)?{gapNote:reinstatedNote(category)}:{}),sources:statusOf(category)==="covered"?namesWithStarts(sources.get(category),sourceDocs.get(category),starts,today,notStarted.has(category)):[],onFileDocuments:statusOf(category)==="on_file"?[...(onFileDocs.get(category)??[])].sort():[]};});
 
   // The premiums Home counts, from the same computation Payments shows (lib/policies/counted-premiums.ts).
   const premiums=await countedPremiums(accountId,{id:active.id,display_name:active.display_name,preferred_name:active.preferred_name,relationship:active.relationship},tableCovers);
@@ -382,6 +389,7 @@ export async function GET(request:NextRequest){
   const letterAsks=[...await expectingLettersFor(accountId,active.id,today).catch(()=>[]),...await letterAsksFor(accountId,active.id,today).catch(()=>[])];
   // A payment or an instalment a letter asks for by a day still ahead (TE2 round 180 #1).
   const payAsks=(await payAsksFor(accountId,{id:active.id,name:active.display_name},today).catch(()=>[])).map(a=>a.line);
+  payAsks.push(...await hospitalAsksFor(accountId,{id:active.id,name:active.display_name},today).catch(()=>[]));
   // What a letter to a parent says of "your baby", on the baby's own Home (TE2 round 169 #1).
   const babyLetters=await babyCoverLettersFor(accountId,active.id,today).catch(()=>[]);
   // A letter on file says this person has died: Home lists no gaps for them (TE2 round 158 #4).
