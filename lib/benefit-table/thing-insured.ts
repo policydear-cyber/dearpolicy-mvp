@@ -59,7 +59,8 @@ export function oneThing(pages: readonly { text: string }[], covers: readonly Co
     if (!who[i].length) continue;
     if (who[i].length === people.length) { together = true; continue; }
     let end = i; const seen = new Set<number>();
-    while (end < lines.length && who[end].length === 1 && bare(end) && !seen.has(who[end][0])) seen.add(who[end++][0]);
+    // "Policyholder: Marcus Holloway", then both as insured, one below the other: one block, though it names one of them twice (TE2 round 211).
+    while (end < lines.length && who[end].length === 1 && bare(end)) seen.add(who[end++][0]);
     if (seen.size === people.length) { together = true; i = end - 1; } else if (!NAMES_ONE.test(lines[i])) return null;
   }
   if (!together || lines.some((l) => TWO_THINGS.test(l) || (BY_PERSON.test(flat(l)) && !ownRow(l) && !OWNING.test(flat(l))))) return null;

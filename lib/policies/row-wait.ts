@@ -34,7 +34,6 @@ export function startsLater(conditions: readonly (string | null | undefined)[]):
   return [...new Set(said)];
 }
 
-type TableRow = { benefit: string; column?: string | null; fromSettings?: true; conditions: string[]; besideAmount?: string; youPay?: true; eachPerson?: true; personId?: string; figure: { kind: string; amount?: number }; source: { documentId: string; page: number; excerpt: string } };
 type TableRow = { benefit: string; column?: string | null; fromSettings?: true; conditions: string[]; besideAmount?: string; youPay?: true; eachPerson?: true; thing?: string; personId?: string; figure: { kind: string; amount?: number }; source: { documentId: string; page: number; excerpt: string } };
 type StoredRow = { documentId: string; benefit: string; amount: number | null; page: number | null; quote: string | null };
 const nameOf = (x: string) => x.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
@@ -71,8 +70,6 @@ export function tableFigures(row: Omit<StoredRow, "amount">, rows: readonly (Tab
     if (!printed.some((x) => Math.abs(x.value - amount) < 0.005)) return [];
     const text = [shortFigure(r).text, rowDetail({ ...r, conditions: [], besideAmount: undefined })].filter(Boolean).join(" · "), beside = [...r.conditions, r.besideAmount ?? ""].filter(Boolean);
     const key = JSON.stringify([text, beside]), held = out.get(key);
-    if (held) { if (r.eachPerson && r.personId) held.people?.add(r.personId); else held.people = null; }
-    else out.set(key, { text, amount, currency: f.currency, fromSettings: !!r.fromSettings, beside, people: r.eachPerson && r.personId ? new Set([r.personId]) : null });
     if (held) { if ((r.eachPerson || r.thing) && r.personId) held.people?.add(r.personId); else held.people = null; }
     else out.set(key, { text, amount, currency: f.currency, fromSettings: !!r.fromSettings, beside, people: (r.eachPerson || r.thing) && r.personId ? new Set([r.personId]) : null });
   }
