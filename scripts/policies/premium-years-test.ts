@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
+import { incomeStarts, incomeStartsNote } from "@/lib/coverage/income-starts";
 import { newPolicyWaitNote } from "@/lib/coverage/new-policy-wait";
 import { letterAsksOf } from "@/lib/policies/letter-asks";
 import { dayOf } from "@/lib/policies/policy-dates";
@@ -37,6 +38,13 @@ async function main() {
     for (const s of [MOVE, "You may switch your plan to a plan with a lower premium by writing to us before 20/01/2027."]) assert.equal(letterAsksOf(pages(LETTER(RISE, s)), TODAY)[0]?.sentence, s);
     for (const s of [MOVE.replace("2027", "2026"), "You can upgrade to a higher plan if you write to us by 20 January 2027.", "You can move to a plan with a lower premium.", "You cannot move to another plan if you write to us by 20 January 2027.", "You can add a rider if you tell us by 20 January 2027."]) assert.deepEqual(letterAsksOf(pages(LETTER(s)), TODAY), [], s);
   });
+  const NOTICE = "To renew, please pay S$1,520.00 by 10 January 2027.", TELL = "Please tell us by 5 January 2027 if you have had an accident since 15 January 2026.";
+  await test("a renewal's price printed only with its day, and what the insurer must be told (TE2 round 202)", () => {
+    for (const s of [NOTICE, "Please pay S$1,520.00 by 10 January 2027 to renew your van policy.", "To keep your cover, you must pay your renewal premium of S$1,520.00 before 10/01/2027."]) assert.deepEqual([premiumLetterOf(pages(LETTER(s, TELL)))?.sentence, premiumLetterOf(pages(LETTER(s)))?.renewal], [s, true], s);
+    for (const s of ["Please pay S$1,520.00 by 10 January 2027.", "To renew your driving licence, please pay S$50.00 by 10 January 2027.", "To renew, please pay by 10 January 2027.", `${NOTICE}\nIf you choose the basic plan, please pay S$900.00 by 10 January 2027.`, `${NOTICE}\nTo renew, please pay S$1,620.00 by 10 January 2027.`]) assert.equal(premiumLetterOf(pages(LETTER(s))), null, s);
+    for (const s of [TELL, "Please let us know if anyone else drives the van by 5 January 2027.", "Please tell us before 05/01/2027 if you do not want to renew."]) assert.equal(letterAsksOf(pages(LETTER(s)), TODAY)[0]?.sentence, s);
+    for (const s of ["Please tell us by 5 January 2027 if you would like to hear about our offers.", "Please tell us by 5 January 2026 if you have had an accident.", "Please tell us if you have had an accident since 15 January 2026.", "Please tell us if you have any questions by 5 January 2027."]) assert.deepEqual(letterAsksOf(pages(LETTER(s)), TODAY), [], s);
+  });
   const doc = (line: string, start = "2025-09-01") => ({ id: "a", document_role: "personal_schedule", effective_date: start, policy_number: "AF-9053-6", wait_text: `Policy Schedule\nAlder Funeral Plan\nPolicy Number: AF-9053-6\nPeriod of insurance: 1 September 2025 to 31 August 2051\nFuneral benefit: S$10,000\n${line}` }) as Parameters<typeof newPolicyWaitNote>[1][number];
   const note = (line: string, c = "Death", start?: string) => newPolicyWaitNote(c, [doc(line, start)], [], TODAY, new Set(["a"]));
   await test("a funeral plan that pays back premiums at first says so beside Covered", () => {
@@ -46,6 +54,18 @@ async function main() {
     for (const s of ["In the first 2 years we return the premiums you paid if you cancel.", "We return the premiums you paid if you cancel in the first 14 days.", "In the first year we charge no premiums."]) assert.equal(note(s), null, s);
     assert.equal(note(BACK, "Death", "2024-09-01"), null, "the two years are over");
     assert.equal(newPolicyWaitNote("Death", [doc(BACK)], [], dayOf("02/09/2027")!, new Set(["a"])), null, "over");
+  });
+
+  const STARTS = "Payments start after you have been unable to work for 60 days.", plan = (l: string) => `Policy Schedule\nTern Income Protector\nIncome benefit: 75% of your average monthly income\n${l}`;
+  await test("income cover says when its payments start (TE2 round 202 #3)", () => {
+    for (const s of [STARTS, "We pay the monthly benefit once you have been off work for 13 weeks.", "The income benefit is payable after the life assured has been disabled for 6 months in a row.", "Payments start on the 61st day you cannot work.", "Deferred period: 13 weeks", "Elimination period: 90 days"]) assert.equal(incomeStarts(plan(s), true), s.replace(/\.$/, ""), s);
+    assert.equal(incomeStarts(plan(`${STARTS}\nIf you are in hospital, payments start after 7 days.`), true), `${STARTS} If you are in hospital, payments start after 7 days`);
+    for (const s of ["Income benefit: S$6,000 a month", `${STARTS}\nDeferred period: 13 weeks`, `${STARTS}\nDeferred period for accidents is 14 days`, "Payments stop after you have been back at work for 60 days.", "Tell us after you have been unable to work for 60 days.", "Premiums start after you have worked for 60 days.", `${STARTS}\nHowever,`]) assert.equal(incomeStarts(plan(s), true), null, s);
+    // In a plan with other kinds of cover, words that name no kind may be about another of them.
+    assert.deepEqual([incomeStarts(plan("Deferred period: 13 weeks"), false), incomeStarts(plan("The benefit is paid after you have been disabled for 6 months."), false), incomeStarts(plan(STARTS), false)], [null, null, STARTS.slice(0, -1)]);
+    const d = (id: string, number: string | null, l: string) => ({ id, policy_number: number, income_text: plan(l) }), only = new Set(["a", "b"]), n = (c: string, ...docs: ReturnType<typeof d>[]) => incomeStartsNote(c, docs, only);
+    assert.deepEqual([n("Disability Income", d("a", "TP-1", STARTS)), n("Disability Income", d("a", "TP-1", STARTS), d("b", "tp 1", STARTS)), n("Disability Income", d("a", "TP-1", STARTS), d("b", "TP-2", "")), n("Death", d("a", "TP-1", STARTS))],
+      [`Printed on this policy: ${STARTS.slice(0, -1)}`, `Printed on this policy: ${STARTS.slice(0, -1)}`, null, null]);
   });
 
   const url = process.env.DATABASE_URL ?? "";
@@ -86,6 +106,25 @@ async function main() {
       await test("Home: Covered, with what is paid in the first two years", async () => {
         const { coverages } = await get<{ coverages: { category: string; status: string; gapNote?: string | null }[] }>(home, `dashboard?poll=1&familyMemberId=${edith}`), t = coverages.find((c) => c.category === "Death" || /life/i.test(c.category))!;
         assert.deepEqual([t.status, t.gapNote], ["covered", `Printed on this policy: ${BACK.slice(0, -1)}`]);
+      });
+      const rhea = (await query<{ id: string }>("INSERT INTO family_members(account_id,display_name,relationship) VALUES($1,'Rhea Calloway','child') RETURNING id", [id])).rows[0].id;
+      await paper("Tern Income Protector", "TP-3046-9", ago(1700), plan(STARTS).replace("Protector", "Protector\nPolicy Number: TP-3046-9"), null);
+      const day = (n: number) => new Date(Date.now() + n * 86_400_000).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+      const pay = `To renew, please pay S$1,520.00 by ${day(15)}.`, tell = `Please tell us by ${day(10)} if you have had an accident since ${day(-340)}.`;
+      const van = "Kestrel General\nPolicy Schedule\nKestrel Commercial Van\nPolicy Number: KV-8814-6\nPremium: S$1,460.00 a year";
+      await paper("Kestrel Commercial Van", "KV-8814-6", ago(345), van, 1460);
+      await paper("Kestrel Commercial Van", "KV-8814-6", ago(16), `Kestrel General\nRenewal notice\nKestrel Commercial Van\nPolicy Number: KV-8814-6\nDate: ${day(-16)}\nDear Rhea Calloway\nYour policy ends on ${day(19)}.\n${pay}\n${tell}`, null);
+      await query("DELETE FROM policy_coverages WHERE account_id=$1 AND product_name='Kestrel Commercial Van'", [id]);
+      await query("UPDATE policies SET document_role='renewal_statement',effective_date=NULL WHERE account_id=$1 AND policy_number='KV-8814-6' AND effective_date=$2", [id, ago(16)]);
+      for (const t of ["policies", "policy_members", "policy_coverages", "premium_records"]) await query(`UPDATE ${t} x SET family_member_id=$2 WHERE x.account_id=$1 AND ${t === "policies" ? "x.id" : "x.policy_id"} IN (SELECT p.id FROM policies p WHERE p.account_id=$1 AND p.policy_number IN ('TP-3046-9','KV-8814-6'))`, [id, rhea]);
+      await query("UPDATE policy_coverages SET category='Disability Income' WHERE account_id=$1 AND family_member_id=$2", [id, rhea]);
+      await test("Home: income cover says when payments start, and the notice's duty to tell", async () => {
+        const d = await get<{ coverages: { category: string; status: string; gapNote?: string | null }[]; letterAsks?: { sentence: string }[] }>(home, `dashboard?poll=1&familyMemberId=${rhea}`), t = d.coverages.find((c) => c.category === "Disability Income")!;
+        assert.deepEqual([t.status, t.gapNote, d.letterAsks?.map((a) => a.sentence)], ["covered", `Printed on this policy: ${STARTS.slice(0, -1)}`, [tell]]);
+      });
+      await test("Premiums quotes the renewal's price beside the policy, whose total stays", async () => {
+        const { people } = await get<{ people: { id: string; premiums: { annual: number; items: { premiumLetter?: string }[] } }[] }>(premiums, "premiums/summary"), p = people.find((x) => x.id === rhea)!.premiums;
+        assert.equal(p.annual, 1460); assert.ok(p.items[0].premiumLetter?.includes(`“${pay}”`), p.items[0].premiumLetter);
       });
     } finally {
       for (const t of ["premium_records", "policy_coverages", "policy_members", "policy_pages", "policies", "family_members"]) await query(`DELETE FROM ${t} WHERE account_id=$1`, [id]).catch(() => undefined);

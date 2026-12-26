@@ -54,19 +54,27 @@ const A_CHOICE = /\b(?:subject\s+to|acceptance|to\s+accept|(?:until|when|once|af
 /** Another part's or person's premium, named in the letter's heading. */
 const PART_HEADING = /\b(?:riders?|supplementary|add-?ons?|quotation|proposal|illustration)\b/iu;
 
-export type PremiumLetter = { sentence: string; /** The day the new premium starts. */ from: number; amount: number };
+/** The renewal's price, printed only with its day: "To renew, please pay S$1,520.00 by 10 January 2027." (TE2 round 202 #1). About
+ * renewing or keeping the policy, before or after the sum; a bill for anything else is not a new premium. */
+const KEEPS = String.raw`to\s+(?:renew|keep|continue)(?:\s+(?:it|(?:your|the|this)\s+(?:[\p{L}-]+\s+){0,3}?(?:policy|plan|cover(?:age)?|insurance)))?`;
+const TO_PAY = String.raw`(?:please\s+|you\s+(?:must|need\s+to|should)\s+)?pay\s+(?:us\s+)?(?:(?:your|the|a)\s+(?:renewal\s+)?premium\s+of\s+)?${MONEY}${EVERY}${TAIL}\s+(?:by|before|on\s+or\s+before|(?:no|not)\s+later\s+than)\s+(?:the\s+)?${DATE}`;
+const RENEW_ASKS = [`${KEEPS},?\\s+${TO_PAY}`, `${TO_PAY},?\\s+${KEEPS}`].map((s) => new RegExp(`^${s}[.!]?$`, "iu"));
+/** So long after its day, the price asked for is no news. */
+const ASK_STANDS = 60;
+
+export type PremiumLetter = { sentence: string; /** The price a renewal asks for, by that day. */ renewal?: true; /** The day the new premium starts. */ from: number; amount: number };
 
 const sentencesOf = (text: string) => text.replace(/(?<!\n)\n(?=[ \t]*(?:[a-z]|\p{Sc}|[A-Z]{1,3}\p{Sc}\d|\d))/gu, " ").split(/\n|(?<=[.!?])\s+(?=\p{Lu})/u).map((x) => x.replace(/\s+/g, " ").trim()).filter(Boolean);
 
 /** The one new premium a letter states with its day, or null: two different ones, a choice or a change taken back say nothing. Pure. */
 export function premiumLetterOf(pages: { page: number; text: string }[]): PremiumLetter | null {
   const text = pages.map((p) => p.text).join("\n\n");
-  if (!/\bpremium/i.test(text) || NOT_CHANGING.test(text.replace(/\s+/g, " ")) || (pages[0]?.text ?? "").split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 5).some((l) => PART_HEADING.test(l))) return null;
+  if (!/\bpremium|\b(?:renew|keep|continue)\b/i.test(text) || NOT_CHANGING.test(text.replace(/\s+/g, " ")) || (pages[0]?.text ?? "").split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 5).some((l) => PART_HEADING.test(l))) return null;
   const said = sentencesOf(text).filter((s) => !isCourtesy(s)), found = new Map<string, PremiumLetter>();
   if (said.some((s) => A_CHOICE.test(s) || LIMITS_IT.test(s))) return null;
-  for (const sentence of said) for (const re of SHAPES) {
+  for (const sentence of said) for (const re of [...SHAPES, ...RENEW_ASKS]) {
     const g = re.exec(sentence)?.groups, from = dayOf(g?.date?.replace(/(\d)(?:st|nd|rd|th)\b/i, "$1").replace(",", "")), amount = Number(g?.sum?.replace(/,/g, ""));
-    if (g && from != null && amount > 0) found.set(`${from}|${amount}`, { sentence, from, amount });
+    if (g && from != null && amount > 0) found.set(`${from}|${amount}`, { sentence, from, amount, ...(RENEW_ASKS.includes(re) ? { renewal: true as const } : {}) });
   }
   return found.size === 1 ? [...found.values()][0] : null;
 }
@@ -141,7 +149,7 @@ export async function withPremiumLetters<P extends Holder>(accountId: string, pe
     const items = person.premiums.items, said = new Map<string, { line: string; pause: string }>();
     // A renewal notice speaks here only where it states a new premium that can be read: "Your renewal premium is S$348.00 per
     // year from 10/01/2027." was on no page when nothing was stored from the notice (TE2 round 178 #1).
-    const renewals = (await noticesAbout(accountId, person.id, ["renewal_statement"], "premium")).filter((d) => premiumLetterOf(d.pages)), isRenewal = new Set(renewals.map((d) => d.id));
+    const renewals = (await noticesAbout(accountId, person.id, ["renewal_statement"], "premium|pay")).filter((d) => premiumLetterOf(d.pages)), isRenewal = new Set(renewals.map((d) => d.id));
     const letters = [...await noticesAbout(accountId, person.id, ["insurer_letter", "other"], "premium|holiday|pay|paid|collect|deduct|claim|cover|paus|waive|increase|cancel|terminat|surrender|laps|matur|withdraw"), ...renewals]
       .filter((d) => !printsAnotherInsured(d.pages, person.display_name)).map((d) => ({ d, change: premiumLetterOf(d.pages), pause: premiumPauseOf(d.pages) ?? premiumWaiverOf(d.pages) })).map((x) => ({ ...x, doubts: doubtsEarlier(x.d.pages) })).filter((x) => x.change || x.pause || x.doubts || mayEndIt(x.d.pages));
     // Oldest first, so the latest one's words are left. One with no day counts as the oldest where it gives a new premium,
@@ -155,7 +163,7 @@ export async function withPremiumLetters<P extends Holder>(accountId: string, pe
       if (own.length !== 1 || people.some((o) => o.id !== person.id && o.premiums.items.some((i) => holds(i, d, o.premiums.items)))) continue;
       const item = own[0], before = said.get(item.id);
       const start = Math.max(...[item.document_start, item.period_start].map((x) => dayOf(x?.slice(0, 10)) ?? -1));
-      const known = !change || start >= change.from || Math.abs(item.total - change.amount) < 0.005 || person.premiums.upcoming?.some((u) => replacesCounted({ ...u, currency: item.currency }, [item]) && Math.abs(u.total - change.amount) < 0.005);
+      const known = !change || start >= change.from || (change.renewal && change.from + ASK_STANDS < today) || Math.abs(item.total - change.amount) < 0.005 || person.premiums.upcoming?.some((u) => replacesCounted({ ...u, currency: item.currency }, [item]) && Math.abs(u.total - change.amount) < 0.005);
       const says = (sentence: string) => `The insurer’s ${isRenewal.has(d.id) ? "renewal notice" : "letter"}${d.day == null ? "" : ` of ${dayText(d.day)}`} says: “${sentence}”`;
       // A pause that has ended is over; a pause and a new premium each leave the other's words standing.
       const line = change ? (known ? "" : says(change.sentence)) : pause || !doubts ? before?.line ?? "" : "", paused = pause ? (pause.until < today ? "" : says(pause.sentence)) : change ? before?.pause ?? "" : "";
