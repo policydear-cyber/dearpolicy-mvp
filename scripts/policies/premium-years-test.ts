@@ -68,6 +68,8 @@ async function main() {
     assert.deepEqual([premiumLetterOf(pages(LETTER(mine)))?.sentence, premiumLetterOf(pages(LETTER(`${is} ${by}`)))?.sentence, premiumLetterOf(pages(LETTER("To renew your Alder Health plan, please pay S$1,520.00 by 10 January 2027.")))?.amount], [mine, is, 1520]);
     for (const s of ["To renew your windscreen cover, please pay S$90.00 by 10 January 2027.", `${NOTICE} You have already paid this.`, `${is} ${by} You have already paid this.`, is, `${NOTICE}\nThank you for your payment.`, "Please pay your premium of S$90.00 by 10 January 2027."]) assert.equal(premiumLetterOf(pages(LETTER(s))), null, s);
     assert.equal(premiumLetterOf(pages(LETTER(`${NOTICE}\nPlease ignore this notice if you have already paid.`)))?.sentence, NOTICE);
+    for (const s of [`${is}\nWith the loyalty discount you pay S$1,400.00.\n${by}`, `${is}\nGST of S$136.80 will be added.\n${by}`, `${is}\nPlease pay S$700.00 by 10 January 2027.`, `Breakdown cover\nThe renewal premium is S$90.00.\n${by}`, `Optional legal cover\nThe renewal premium is S$90.00.\n${by}`, `${is} ${by}\nWe have collected this premium.`]) assert.equal(premiumLetterOf(pages(LETTER(s))), null, s);
+    assert.equal(premiumLetterOf(pages(LETTER(`Motor cover\n${is}\nYour excess is S$500.00.\n${by}`)))?.sentence, is);
     const told = "If you have had an accident since 15 January 2026, please tell us by 5 January 2027."; assert.equal(letterAsksOf(pages(LETTER(told)), TODAY)[0]?.byText, "5 January 2027");
     for (const s of ["Waiting period before payments start: 60 days", "We do not pay for the first 60 days you are off work."]) assert.equal(incomeStarts(`Policy Schedule\nTern Income Protector\n${s}`, true), s.replace(/\.$/, ""), s);
   });

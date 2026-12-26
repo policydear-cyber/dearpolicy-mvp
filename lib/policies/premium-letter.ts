@@ -70,6 +70,17 @@ const RENEWAL_IS = new RegExp(String.raw`^(?:your|the)\s+(?:(?:new|annual|yearly
 const WHOLE = /^(?:annual|yearly|current|existing|own|insurance|motor|car|vehicle|van|home|health|life)$/i;
 const ofAPart = (what: string | undefined, title: string) => (what ?? "").trim().split(/\s+/).filter(Boolean).some((w) => !WHOLE.test(w) && !title.includes(w.toLowerCase()));
 const PAID_ALREADY = /\balready\s+(?:been\s+)?(?:paid|renewed)\b|\bhave\s+paid\b|\bno\s+(?:further\s+)?payment\b/i;
+/** The price in one sentence and the day in another are one ask only while no other sum is asked for or changes it ("With the
+ * discount you pay S$1,400.00", "GST of S$136.80 will be added"), and the price stands under no part's own heading. */
+const ANOTHER_PRICE = /\b(?:pay(?:able|ment)?|premiums?|price|cost|charged?|discount|rebate|gst|vat|tax(?:es)?|levy|fees?|total|added|collected|deducted)\b/i;
+function priceStandsAlone(price: string, said: string[], text: string, title: string): boolean {
+  const sums = (s: string) => [...s.matchAll(new RegExp(MONEY.replace("?<sum>", ""), "gu"))].map((m) => Number(m[1].replace(/,/g, "")));
+  const own = sums(price)[0];
+  if (said.some((s) => s !== price && ((ANOTHER_PRICE.test(s) && sums(s).some((n) => n !== own)) || /\b(?:collected|deducted|debited)\b/i.test(s)))) return false;
+  const lines = text.split("\n").map((l) => l.trim()).filter(Boolean), at = lines.findIndex((l) => l.includes(price.slice(0, 30))), above = lines[at - 1] ?? "";
+  const part = /^([^.:\d]{2,50}?)\s+(?:cover(?:age)?|benefits?|section|option|rider|add-?on|extension)$/i.exec(above);
+  return !(part && ofAPart(part[1], title.replace(above.toLowerCase(), " ")));
+}
 /** So long after its day, the price asked for is no news. */
 const ASK_STANDS = 60;
 
@@ -91,7 +102,7 @@ export function premiumLetterOf(pages: { page: number; text: string }[]): Premiu
     if (g && from != null && amount > 0) found.set(`${from}|${amount}`, { sentence, from, amount, ...(RENEW_ASKS.includes(re) ? { renewal: true as const } : {}) });
   }
   const price = found.size || !asks.length ? [] : said.filter((s) => RENEWAL_IS.test(s)), by = price.length === 1 ? renewalAsk(pages)?.day : null;
-  if (by != null) return { sentence: price[0], from: by, amount: Number(RENEWAL_IS.exec(price[0])!.groups!.sum.replace(/,/g, "")), renewal: true };
+  if (by != null && priceStandsAlone(price[0], said, text, title)) return { sentence: price[0], from: by, amount: Number(RENEWAL_IS.exec(price[0])!.groups!.sum.replace(/,/g, "")), renewal: true };
   return found.size === 1 ? [...found.values()][0] : null;
 }
 
