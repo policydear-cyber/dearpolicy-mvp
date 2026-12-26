@@ -66,6 +66,10 @@ const NOT_THE_PRICE = /\b(?:miss(?:ed|ing)|overdue|arrears|outstanding|unpaid|ow
 const IGNORE_IF_PAID = /(?:\bplease\s+)?\b(?:ignore|disregard)\s+this\s+(?:notice|letter|reminder)\s+if\s+(?:you\s+have\s+(?:already\s+)?(?:paid|made\s+(?:the\s+|your\s+)?payment)|payment\s+has\s+(?:already\s+)?been\s+made)\s*[.!]|\bif\s+you\s+have\s+already\s+(?:paid|made\s+(?:the\s+|your\s+)?payment),?\s+(?:please\s+)?(?:ignore|disregard)\s+this\s+(?:notice|letter|reminder)\s*[.!]/gi;
 /** The price in one sentence and the day in another: "The renewal premium is S$1,520.00. Please pay by 10 January 2027." */
 const RENEWAL_IS = new RegExp(String.raw`^(?:your|the)\s+(?:(?:new|annual|yearly|total)\s+)*renewal\s+premium\s+(?:is|will\s+be)\s+${MONEY}${EVERY}${TAIL}[.!]?$`, "iu");
+/** The price in one sentence and the day the plan ends in another: "Your home plan ends on 17 January 2027. The premium for the next
+ * year is S$348.00." (TE2 round 208 #2). */
+const NEXT_YEAR_IS = new RegExp(String.raw`^(?:your|the)\s+(?:(?:new|annual|yearly|total)\s+)*premium\s+for\s+(?:the|your)\s+(?:next|coming|new)\s+(?:policy\s+|insurance\s+)?(?:year|period|12\s+months)\s+(?:is|will\s+be)\s+${MONEY}${EVERY}${TAIL}[.!]?$`, "iu");
+const PLAN_ENDS = new RegExp(String.raw`^your\s+(?<what>(?:[\p{L}-]+\s+){0,3}?)(?:policy|plan|cover(?:age)?|insurance)\s+(?:(?<renews>renews|is\s+due\s+for\s+renewal)|ends|expires|(?:will|is\s+due\s+to)\s+(?:end|expire))\s+on\s+(?:the\s+)?${DATE}[.!]?$`, "iu");
 /** "To renew your windscreen cover" is a part's price unless the notice's own title says so. */
 const WHOLE = /^(?:annual|yearly|current|existing|own|insurance|motor|car|vehicle|van|home|health|life)$/i;
 const ofAPart = (what: string | undefined, title: string) => (what ?? "").trim().split(/\s+/).filter(Boolean).some((w) => !WHOLE.test(w) && !title.includes(w.toLowerCase()));
@@ -73,10 +77,14 @@ const PAID_ALREADY = /\balready\s+(?:been\s+)?(?:paid|renewed)\b|\bhave\s+paid\b
 /** The price in one sentence and the day in another are one ask only while no other sum is asked for or changes it ("With the
  * discount you pay S$1,400.00", "GST of S$136.80 will be added"), and the price stands under no part's own heading. */
 const ANOTHER_PRICE = /\b(?:pay(?:able|ment)?|premiums?|price|cost|charged?|discount|rebate|gst|vat|tax(?:es)?|levy|fees?|total|added|collected|deducted)\b/i;
+/** A line of its own that limits the price or says there will be no renewal: the price quoted alone would drop it ("GST is not
+ * included.", "This price is an estimate.", "This is for the buildings part only.", "We will not renew your plan."). */
+const LIMITS_THE_PRICE = /\b(?:gst|vat|tax(?:es)?|levy|fees?)\b[^.]*\b(?:not\s+included|excluded|extra)\b|\b(?:does\s+not|doesn['\u2019]t|not)\s+includ\w*\b[^.]*\b(?:gst|vat|tax(?:es)?|levy|fees?)\b|\b(?:before|excluding|plus)\s+(?:gst|vat|tax)\b|\b(?:price|premium|this|it)\b[^.]*\b(?:an?\s+estimate|may\s+(?:still\s+)?change)\b|\b(?:this|it|price|premium)\b[^.]*\b(?:part|section)\s+only\b|\bwe\s+(?:will\s+not|cannot|can['\u2019]t|are\s+(?:not\s+able|unable)\s+to)\s+(?:renew|offer)\b(?![^.]*\b(?:unless|until|if)\b)|\bmoved\s+you\s+to\b/iu;
 function priceStandsAlone(price: string, said: string[], text: string, title: string): boolean {
   const sums = (s: string) => [...s.matchAll(new RegExp(MONEY.replace("?<sum>", ""), "gu"))].map((m) => Number(m[1].replace(/,/g, "")));
   const own = sums(price)[0];
   if (said.some((s) => s !== price && ((ANOTHER_PRICE.test(s) && sums(s).some((n) => n !== own)) || /\b(?:collected|deducted|debited)\b/i.test(s)))) return false;
+  if (said.some((s) => LIMITS_THE_PRICE.test(s))) return false;
   const lines = text.split("\n").map((l) => l.trim()).filter(Boolean), at = lines.findIndex((l) => l.includes(price.slice(0, 30))), above = lines[at - 1] ?? "";
   const part = /^([^.:\d]{2,50}?)\s+(?:cover(?:age)?|benefits?|section|option|rider|add-?on|extension)$/i.exec(above);
   return !(part && ofAPart(part[1], title.replace(above.toLowerCase(), " ")));
@@ -103,6 +111,8 @@ export function premiumLetterOf(pages: { page: number; text: string }[]): Premiu
   }
   const price = found.size || !asks.length ? [] : said.filter((s) => RENEWAL_IS.test(s)), by = price.length === 1 ? renewalAsk(pages)?.day : null;
   if (by != null && priceStandsAlone(price[0], said, text, title)) return { sentence: price[0], from: by, amount: Number(RENEWAL_IS.exec(price[0])!.groups!.sum.replace(/,/g, "")), renewal: true };
+  const next = found.size || !asks.length ? [] : said.filter((s) => NEXT_YEAR_IS.test(s)), ends = said.flatMap((s) => { const g = PLAN_ENDS.exec(s)?.groups, day = dayOf(g?.date); return g && day != null && !ofAPart(g.what, title) ? [g.renews ? day : day + 1] : []; });
+  if (next.length === 1 && ends.length === 1 && priceStandsAlone(next[0], said, text, title)) return { sentence: next[0], from: ends[0], amount: Number(NEXT_YEAR_IS.exec(next[0])!.groups!.sum.replace(/,/g, "")), renewal: true };
   return found.size === 1 ? [...found.values()][0] : null;
 }
 

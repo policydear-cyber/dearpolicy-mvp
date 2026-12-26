@@ -1,5 +1,6 @@
 "use client";
 import { heldEndLine, type HeldEnd } from "@/lib/policies/held-for-others-line";
+import { letterAskLine } from "@/lib/policies/lapse-notice-line";
 import { rememberedPerson } from "@/components/device-memory";
 import { askTwice } from "@/lib/format/ask-twice";
 import Link from "next/link";
@@ -25,7 +26,7 @@ import { OLDEST_AGE, timelineEnd, datedCoverWords, timelineHow, timelineWorthDra
  * one. Nothing is added up or worked out. Members may view it. */
 /** A coming maturity printed only on the insurer's notice (lib/policies/maturity-notice.ts): its date and its own payout lines. */
 type Maturing = { name: string | null; insurer: string | null; on: string; onText: string; payout: string[] };
-type Payload = LifeStages & { member: { id: string; name: string | null } | null; maturing?: Maturing[]; babyAge?: string; onFile?: number; notRead?: { count: number; failed: number; locked: number }; held?: HeldEnd[]; reading?: number; saidDied?: boolean; error?: string };
+type Payload = LifeStages & { member: { id: string; name: string | null } | null; maturing?: Maturing[]; babyAge?: string; onFile?: number; notRead?: { count: number; failed: number; locked: number }; held?: HeldEnd[]; paidNow?: { documentId: string; title: string | null; sentence: string }[]; reading?: number; saidDied?: boolean; error?: string };
 
 const DAY = 86_400_000;
 const dayMs = (iso: string) => Date.parse(`${iso}T00:00:00Z`);
@@ -107,6 +108,11 @@ function Body({ data }: { data: Payload }) {
     {!!policies.length && noDates.length > 1 && <details className="life-nodates" data-testid="life-nodates"><summary>{noDates.length} policies aren’t shown below</summary><p className="muted">No end, premium or maturity date was found in {listOfNames(noDates)}, so they aren’t shown below.{missingPages}</p></details>}
     {/* Beside the policies shown or named, others are still being read: said once, so the page is not read as complete (TE2 round 147 #4). */}
     {!!data.reading && (!!policies.length || !!noDates.length || !!maturing.length) && <p className="muted" data-testid="life-more-reading">{moreBeingReadLine(data.member!.name ?? "this person", data.reading)}</p>}
+    {/* Money an insurer pays month by month, and the day it stops, as its letter says it (TE2 round 209 #3). */}
+    {!!data.paidNow?.length && <section className="section life-section" aria-labelledby="life-paid-title" data-testid="life-paid-now">
+      <h2 id="life-paid-title">Money being paid</h2>
+      <ul className="life-policies">{data.paidNow.map((m) => <li key={m.documentId} className="life-policy"><p>{letterAskLine(m.title, m.sentence)}</p></li>)}</ul>
+    </section>}
     {/* A maturity the insurer's notice prints, with no schedule on file that dates it (TE2 round 143 #1): as printed. */}
     {!!maturing.length && <section className="section life-section" aria-labelledby="life-maturing-title" data-testid="life-maturing">
       <h2 id="life-maturing-title">{maturing.length === 1 ? "Maturity notice" : "Maturity notices"}</h2>

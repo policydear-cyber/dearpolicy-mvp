@@ -6,6 +6,7 @@ import { sharingReads } from "@/lib/db/once-per-request";
 import { requireHouseholdContext, routeErrorResponse } from "@/lib/auth/request-context";
 import { loadPolicyDates } from "@/lib/policies/policy-dates-load";
 import { withRenewalPayBy } from "@/lib/policies/renewal-pay-by";
+import { paidNowFor } from "@/lib/policies/being-paid";
 import { heldForOthers } from "@/lib/policies/held-for-others";
 import { withOwnDays } from "@/lib/policies/own-days";
 import { withCoverContinues } from "@/lib/policies/cover-continues";
@@ -77,9 +78,11 @@ async function stagesFor(request: NextRequest) {
     const reading = loaded.reading ?? 0;
     // A helper's policy this person holds: its end day was on no page (TE2 round 203 #3).
     const held = loaded.memberId && !saidDied ? (await heldForOthers(ctx.householdId, today).catch(() => [])).flatMap((h) => (h.holderId === loaded.memberId && h.endsText ? [{ name: h.name, endsText: h.endsText, ended: h.ended, open: h.open }] : [])) : [];
+    // Money an insurer pays this person month by month, and when it stops, in its letter's own words (TE2 round 209 #3).
+    const paidNow = loaded.memberId && !saidDied ? await paidNowFor(ctx.householdId, { id: loaded.memberId, name: loaded.displayName ?? "" }, today).catch(() => []) : [];
     // A baby under one: the heading says the age in words, as Family does ("3 weeks old"), not "age 0" (TE2 round 150 #3).
     const babyAge = stages.age === 0 ? ageWords(loaded.dateOfBirth ? String(loaded.dateOfBirth).slice(0, 10) : null, new Date(today * 86_400_000).toISOString().slice(0, 10)) : null;
-    return NextResponse.json(maskShownText({ member: loaded.memberId ? { id: loaded.memberId, name: loaded.name } : null, maturing, ...(babyAge ? { babyAge } : {}), ...(saidDied ? { saidDied } : {}), ...(notRead ? { notRead } : {}), ...(held.length ? { held } : {}), ...stages, onFile, reading }));
+    return NextResponse.json(maskShownText({ member: loaded.memberId ? { id: loaded.memberId, name: loaded.name } : null, maturing, ...(babyAge ? { babyAge } : {}), ...(saidDied ? { saidDied } : {}), ...(notRead ? { notRead } : {}), ...(held.length ? { held } : {}), ...(paidNow.length ? { paidNow } : {}), ...stages, onFile, reading }));
   } catch (error) {
     const response = routeErrorResponse(error);
     if (response.status === 500) return NextResponse.json({ error: "Life stages are unavailable" }, { status: 500 });
