@@ -174,7 +174,7 @@ test.describe("round 5: the exploratory findings, fixed", () => {
         await openPicker();
         const select = picker.getByLabel(`${name}’s cover`);
         await select.selectOption(tier, { timeout: 30_000 });
-        await expect(page.getByTestId("library-notice")).toContainText(`${name} (${tier})`, { timeout: 30_000 });
+        await expect(page.getByTestId("covers-saved-line")).toContainText(`${name} (${tier})`, { timeout: 30_000 });
       }
       await shot(page, "04-group-booklet-three-people");
       const linked = (await policies(page)).find((p) => p.original_filename === booklet.name)!;

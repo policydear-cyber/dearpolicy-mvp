@@ -60,7 +60,7 @@ async function setCovered(page: Page, who: string, on: boolean) {
   const c = await chip(page, who);
   if ((await c.getAttribute("aria-pressed")) !== String(on)) await c.click();
   await expect(c).toHaveAttribute("aria-pressed", String(on), { timeout: 30_000 });
-  await expect(page.getByTestId("library-notice")).toContainText("Saved", { timeout: 30_000 });
+  await expect(page.getByTestId("covers-saved-line")).toContainText("Saved", { timeout: 30_000 });
 }
 
 test.describe.serial("reopened answers that no longer stand", () => {

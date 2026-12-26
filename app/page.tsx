@@ -6,6 +6,7 @@ import { unclaimedOnHome } from "@/lib/home/unclaimed-here";
 import Link from "next/link";
 import { useEffect,useMemo,useRef,useState } from "react";
 import { customerError } from "@/components/customer-text";
+import { send } from "@/components/customer-fetch";
 import { useCanManageHousehold, useHouseholdRole, useIsHouseholdOwner } from "@/components/household-role";
 import { documentCardTitle } from "@/lib/policies/document-name";
 import { HomeAsk, HomeAttention } from "@/components/home-attention";
@@ -50,7 +51,7 @@ export default function DashboardPage(){
  async function load(memberId?:string,quiet=false){const n=++seq.current;if(!quiet){setLoading(true);if(memberId)askPolicyDatesEarly(memberId);}else forgetEarlyDates();const params=new URLSearchParams();if(memberId)params.set("familyMemberId",memberId);if(quiet)params.set("poll","1");
   const q=params.toString()?`?${params}`:"";let payload:Dashboard;
   try{
-   const response=await fetch(`/api/dashboard${q}`);
+   const response=await send(`/api/dashboard${q}`,{timeoutMs:120_000/* twice the server's own limit, so a slow answer is never cut off */});
    payload=await response.json().catch(()=>({error:"The dashboard service returned an unreadable response ("+response.status+")."}) as Dashboard);
    if(!response.ok&&!payload.error)payload={...payload,error:"The dashboard could not be loaded ("+response.status+")."};
   }catch{payload={error:"unavailable"} as Dashboard;}
@@ -84,7 +85,7 @@ export default function DashboardPage(){
  async function claim(policyId:string,familyMemberId:string){
   setClaiming(policyId);setClaimError("");
   try{
-   const response=await fetch("/api/policies/link-person",{method:"POST",headers:{"content-type":"application/json"},
+   const response=await send("/api/policies/link-person",{method:"POST",headers:{"content-type":"application/json"},
      body:JSON.stringify({policyId,familyMemberId,declared:true})});
    const payload=await response.json().catch(()=>({}));
    if(!response.ok)throw new Error(payload.error||"Could not link that document.");
