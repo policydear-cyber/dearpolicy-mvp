@@ -16,6 +16,30 @@ function loginBackTo(token: string): string {
   return back ? `/login?next=${encodeURIComponent(back)}` : "/login";
 }
 
+/** What the server says about the link for the signed-in account (app/api/household/invitations/look). */
+type Found = { forYou: true; household: string; joined: boolean } | { forYou: false; email: string };
+
+async function lookUp(token: string): Promise<Found | null> {
+  try {
+    const response = await send("/api/household/invitations/look", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ token }),
+    });
+    const said = await response.json();
+    if (!response.ok) return null;
+    if (said.forYou === true && typeof said.household === "string") return { forYou: true, household: said.household, joined: said.joined === true };
+    if (said.forYou === false && typeof said.email === "string") return { forYou: false, email: said.email };
+  } catch { /* no answer: the page says nothing more than it did */ }
+  return null;
+}
+
+/** The name an owner gave their household; the one every household starts with says nothing about whose it is. */
+function givenName(found: Found | null): string {
+  const name = found?.forYou ? found.household.trim() : "";
+  return name === "My household" ? "" : name;
+}
+
 function InviteForm() {
   const router = useRouter();
   const params = useSearchParams();
@@ -31,6 +55,19 @@ function InviteForm() {
   const [ready, setReady] = useState(false);
   useEffect(() => { setReady(true); if (fromLink) forgetInvite(); }, [fromLink]);
   useTypedEarly({ "invite-code": setToken });
+  // Which household the link opens, or that it doesn't open for this account, said before anything is pressed. Without
+  // an answer (offline, a server fault) the page stays as it is and Join still says what is wrong.
+  const [found, setFound] = useState<Found | null>(null);
+  const linkToken = fromLink ? params.get("token") : null;
+  useEffect(() => {
+    if (!linkToken) return;
+    let gone = false;
+    void (async () => {
+      const answer = await lookUp(linkToken);
+      if (!gone) setFound(answer);
+    })();
+    return () => { gone = true; };
+  }, [linkToken]);
 
   // The invitation only works for the address it was sent to: let them switch account and come back to this link.
   async function signInAsSomeoneElse() {
@@ -73,24 +110,35 @@ function InviteForm() {
     }
   }
 
+  const name = givenName(found);
+  const joined = !!found?.forYou && found.joined;
+  const notForYou = found && !found.forYou ? found.email : "";
+  const lead = !fromLink
+    ? "Open the invitation link you were sent. If you only have the code, paste it below."
+    : notForYou
+      ? `You\u2019re signed in as ${notForYou}. The invitation may have been sent to another email address, or it has expired or been used. Sign in with the address it was sent to, or ask the person who invited you for a new link.`
+      : joined
+        ? "You can see its insurance policies and ask about them. The household owner adds and changes the documents."
+        : `You\u2019ve been invited to see ${name ? "this" : "a"} household\u2019s insurance policies and ask about them. The household owner adds and changes the documents.`;
+
   return (
     <div className="page">
       <header className="page-header compact">
         <div>
           <div className="eyebrow">Invitation</div>
-          <h1>Join the household</h1>
-          <p className="lead" data-testid="invite-lead">{fromLink
-            ? "You\u2019ve been invited to see a household\u2019s insurance policies and ask about them. The household owner adds and changes the documents."
-            : "Open the invitation link you were sent. If you only have the code, paste it below."}</p>
+          <h1 className="invite-title">{notForYou ? "This invitation doesn\u2019t work for this account" : joined ? `You\u2019re already in ${name ? `\u201c${name}\u201d` : "this household"}` : name ? `Join \u201c${name}\u201d` : "Join the household"}</h1>
+          <p className="lead invite-lead" data-testid="invite-lead">{lead}</p>
         </div>
       </header>
       <section className="section">
         <form onSubmit={submit} className="profile-add-grid">
           {!fromLink && <div className="field"><label htmlFor="invite-code">Invitation code</label><input id="invite-code" value={token} onChange={(e) => setToken(e.target.value)} placeholder="Paste the code from your invitation link" required /></div>}
-          <button className="button primary" type="submit" disabled={!ready || !token.trim() || busy}>{busy ? "Joining…" : "Join household"}</button>
+          {notForYou
+            ? <button type="button" className="button primary" onClick={() => void signInAsSomeoneElse()} disabled={busy}>Sign in with another email</button>
+            : <button className="button primary" type="submit" disabled={!ready || !token.trim() || busy}>{joined ? (busy ? "Opening…" : "Open household") : busy ? "Joining…" : "Join household"}</button>}
         </form>
         {error && <div className="alert error" role="alert" style={{ marginTop: 12 }}>{error}</div>}
-        {error && <p style={{ marginTop: 12 }}><button type="button" className="button secondary" onClick={() => void signInAsSomeoneElse()} disabled={busy}>Sign in with another email</button></p>}
+        {error && !notForYou && <p style={{ marginTop: 12 }}><button type="button" className="button secondary" onClick={() => void signInAsSomeoneElse()} disabled={busy}>Sign in with another email</button></p>}
       </section>
     </div>
   );
