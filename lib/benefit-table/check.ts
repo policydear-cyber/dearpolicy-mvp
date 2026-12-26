@@ -22,6 +22,7 @@ import { statedCurrencyCode } from "@/lib/policies/benefit-rows";
 import { ANY_MONEY_FIGURE, ISO_CODES, MONEY_SIGN, anyMoneyFigures, markedFigures } from "@/lib/format/currency";
 import { printedDay } from "./dates";
 import { eachPersonLine, noOneLeftOut } from "./each-person-line";
+import { payPartLines } from "./pay-part";
 import { childColumn, childLimitIn, printedLife, withoutChildLimit, type ChildLimit, type PrintedLife, childLimitNotes, childShareAllowed } from "./child-limit";
 import { ageStep, mayChangeStep, takesStepBack, type AgeStep } from "@/lib/documents/age-step";
 import type { PaidPart } from "@/lib/documents/paid-part";
@@ -385,6 +386,8 @@ export type CheckedReading = { documentId: string; document: string; pageCurrenc
    * may change any row for some of the lives (lifeNotesOf). Read by assemble.ts perPersonRows, where any
    * such note keeps every fixed-amount row of the document from being shown for each named person. */
   lifeNotes?: string[];
+  /** What the household pays of a claim itself, as lines of the document print it (pay-part.ts). */
+  payPart?: string[];
   /** The document's printed lines, off a cover's own line, that make a figure one limit shared by all the lives ("Limits are
    * per family unless stated otherwise", "Aggregate limit for all insured persons GBP 10,000"; SHARED_LIMIT): assemble.ts
    * plainTable then gives no fixed row to each named person. */
@@ -2940,6 +2943,8 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
   Object.assign(out, lifeNotesOf(doc.pages, { ...out, kind: o.notesKind ?? out.kind, insurer: str(d.insurer) }));
   for (const b of out.benefits) if (b.forWhom === "each_named_insured" && eachPersonLine(b.rowText ?? b.source.excerpt, b.benefit)
     && noOneLeftOut(doc.pages, b.rowText ?? b.source.excerpt, [...out.namedPeople, ...out.covers.map((c) => c.person)])) b.eachPersonOwnLine = true;
+  const own = out.kind === "personal_proof" ? payPartLines(doc.pages, [...out.namedPeople, ...out.covers.map((c) => c.person ?? "")]) : [];
+  if (own.length) out.payPart = own;
   // "An early stage payment is taken off the major stage amount.": on both rows, so the two are not taken as one sum.
   const names = [...new Set([...out.benefits.map((b) => b.benefit), ...out.covers.map((c) => c.cover ?? "")])].filter(Boolean);
   const ties = takenOffSentences(doc.pages, { product: out.product, people: [...out.namedPeople, ...out.covers.map((c) => c.person ?? ""), ...(doc.people ?? [])], benefits: names });

@@ -750,6 +750,8 @@ jobs:
         run: npm run benefit-table:plan-column-holders-test
       - name: A joint schedule's benefits that say no one's name are named on each card, with the page and no amount
         run: npm run benefit-table:also-printed-test
+      - name: What the household pays of a claim itself is quoted on the cover's card
+        run: npm run benefit-table:pay-part-test
       - name: A row only for adults is not shown as a child's amount (by date of birth)
         run: npm run benefit-table:adult-row-child-test
       - name: Room, ward and network columns are kinds of stay under one plan, never other plans

@@ -23,6 +23,7 @@ import { planTypeOf, type PlanType } from "@/lib/coverage/plan-type";
 import { shareOf as readShare } from "@/lib/format/share-of";
 import { anyMoneyFigures } from "@/lib/format/currency";
 import { alsoPrinted } from "./also-printed";
+import { payPartUnsaid, payPartWords } from "./pay-part";
 import { printedHowOften, printedPerDay, printedPerPerson, printedPerUnit } from "./per-unit";
 import { shareBeforeCap } from "./share-words";
 import { lineQualifier } from "./line-qualifier";
@@ -154,6 +155,8 @@ export type PersonCover = CheckedCover & { personId: string; coverKey: string;
   copyDocuments?: { documentId: string; kind: CheckedReading["kind"] | null }[];
   /** The benefits its document prints without saying whose they are (also-printed.ts). */
   alsoPrinted?: string;
+  /** What the household pays of a claim itself, quoted, where no row says it (pay-part.ts). */
+  payPart?: string;
   /** Earlier schedules of this very policy (same person, cover type and printed policy number, an earlier printed start):
    * named on its card, never counted as a cover, and their rows not shown under it (coversOf, round 27). */
   earlierSchedules?: { documentId: string; document: string; page: number; from: string | null; to: string | null; sumInsured?: number | null; currency?: string | null;
@@ -2498,6 +2501,12 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
     const key = `${c.source.documentId}\u0000${c.coverKey}`; if (done.has(key)) continue; done.add(key);
     const said = alsoPrinted(notToldRows, c, p.rows, covers.filter((x) => x.source.documentId === c.source.documentId).map((x) => x.person));
     if (said) c.alsoPrinted = said;
+    // What the household pays itself, where the document prints one cover, so it can be no other one's (pay-part.ts).
+    const doc = readings.find((r) => r.documentId === c.source.documentId);
+    if (doc?.payPart && !c.notInForce && new Set(doc.covers.map((x) => norm([x.product, x.cover, x.plan].join(" ")))).size === 1) {
+      const lines = payPartUnsaid(doc.payPart, p.rows.filter((r) => r.source.documentId === doc.documentId));
+      if (lines.length) c.payPart = payPartWords(lines);
+    }
   } }
   const table: BenefitTable = { people, unmatchedCovers: unmatched, ambiguousCovers: ambiguous, illustrationCovers: illustration, unlinkedSections, staleConfirmations, refusedLinks, notForPerson, notToldRows };
   // Every benefit each document's reading names, also rows no person's table shows (a family schedule's fixed amounts):
