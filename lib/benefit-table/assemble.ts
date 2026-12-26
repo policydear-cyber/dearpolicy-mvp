@@ -566,6 +566,14 @@ export function printedAsMost(line: string | null | undefined, amount: number): 
   const at = [...(line ?? "").matchAll(/\d[\d,]*(?:\.\d+)?/g)].filter((m) => Number(m[0].replace(/,/g, "")) === amount);
   return at.length > 0 && at.every((m) => MOST.test(line!.slice(0, m.index)));
 }
+/** The maximum a share's own line prints right after it, "75% of your average monthly income, up to S$6,000 a month", where the reading
+ * left it out. Coverage said "a maximum applies, but it was not captured" beside those very words (TE2 round 202). Only words, and only
+ * where the line prints one amount and one share. */
+export function printedMost(line: string | null | undefined, percent: number): string | null {
+  const t = (line ?? "").replace(/\s+/g, " ").trim(), shares = [...t.matchAll(/(\d+(?:\.\d+)?)\s*%/g)];
+  if (shares.length !== 1 || Number(shares[0][1]) !== percent || (t.match(/\p{Sc}\s?\d/gu) ?? []).length !== 1) return null;
+  return /%[^%;.]*?[\s,(]((?:up\s+to|(?:to\s+)?(?:a\s+)?maximum\s+of|not\s+(?:exceeding|more\s+than)|limited\s+to|capped\s+at)\s+(?:(?:a\s+)?maximum\s+of\s+)?(?:[A-Z]{1,3})?\p{Sc}\s?\d[\d,]*(?:\.\d{1,2})?(?:\s+(?:a|per|each|every)\s+(?:day|week|month|year|visit|claim|trip|policy\s+year))?)\)?[.]?$/iu.exec(t)?.[1] ?? null;
+}
 function baseFigure(b: CheckedBenefit, cover: PersonCover, today: number): Figure {
   if (b.pays === "amount" || b.pays === "up_to" || b.pays === "per_day" || b.pays === "per_period")
     return { kind: "printed", amount: b.value!, currency: b.currency, unit: b.pays === "amount" ? "lump_sum" : b.pays, period: b.period, ...((b.pays === "per_day" || b.pays === "per_period") && printedAsMost(b.source.excerpt, b.value!) ? { most: true as const } : {}) };
@@ -2433,12 +2441,13 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
       // With no date of birth on file the amount stands, with the document's sentence beside it.
       const stepped = b.ageStep && !PREMIUM.test(b.benefit) && (dated.kind === "printed" || dated.kind === "worked_out") ? b.ageStep : null, age = stepped ? ageOn(family.find((m) => m.id === p.id)?.date_of_birth, singaporeDay(now)) : null;
       const step = stepped && (age ?? 0) >= stepped.age ? stepped : null, says = step ?? (age == null ? stepped : null);
-      const figure: Figure = step ? { kind: "none", why: `${dated.kind === "printed" ? `${money(dated.amount, dated.currency)} printed, but it` : "its printed amount"} pays ${step.percent}% from age ${step.age}` }
+      // The words of this row's own line, never of another person's that begins the same (own-words.ts).
+      const ownLine = b.ownWords ? b.ownWords.line : b.rowText ?? b.source.excerpt, ownNext = b.ownWords ? b.ownWords.next : b.nextLine;
+      const most = dated.kind === "none" && dated.share?.capMissing && !dated.share.held ? printedMost(ownLine, dated.share.percent) : null;
+      const figure: Figure = most && dated.kind === "none" ? { ...dated, why: `${dated.share!.percent}% of ${dated.share!.of}, ${most}`, share: { ...dated.share!, capWords: most, capPage: b.source.page, capMissing: false } } : step ? { kind: "none", why: `${dated.kind === "printed" ? `${money(dated.amount, dated.currency)} printed, but it` : "its printed amount"} pays ${step.percent}% from age ${step.age}` }
         // The schedule's whole sum, of which a claim has already paid part (lib/documents/paid-part).
         : c.paidPart && dated.kind === "printed" && r.documentId === c.source.documentId && Math.abs(dated.amount - (c.notionalSum ?? NaN)) < 0.005
           ? { kind: "none", why: `${money(dated.amount, dated.currency)} printed, but ${c.paidPart.other ? "part of it has been paid on a claim" : `${money(c.paidPart.remaining, c.paidPart.currency)} is left after a paid claim`}, as the insurer's letter of ${c.paidPart.on} says` } : dated;
-      // The words of this row's own line, never of another person's that begins the same (own-words.ts).
-      const ownLine = b.ownWords ? b.ownWords.line : b.rowText ?? b.source.excerpt, ownNext = b.ownWords ? b.ownWords.next : b.nextLine;
       const shareWords = figure.kind === "printed" && (figure.unit === "up_to" || figure.unit === "lump_sum") && !PREMIUM.test(b.benefit) ? shareBeforeCap(ownLine, figure.amount, [b.benefit, ...b.conditions], ownNext) : null;
       // What the line itself prints beside the amount, where the reading left it out ("... or 75% of salary, whichever is lower").
       const besideWhat = b.pays === "as_charged" ? "as_charged" as const : b.pays === "percent" && b.value != null ? { percent: b.value } : figure.kind === "printed" && (b.pays === "amount" || b.pays === "per_day" || b.pays === "up_to") ? figure.amount : null;
