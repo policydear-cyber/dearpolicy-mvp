@@ -55,7 +55,9 @@ async function main() {
   await test("Home names the day of a notice that prints no next period (TE2 round 178 #1)", () => {
     const p = { ...policy, nextTerm: undefined, renewalPayBy: { payByText: "12 Jan 2027" } };
     assert.equal(line(p), "Cover until 14 Jan 2027 \u00b7 in 20 days. The renewal notice asks for payment by 12 Jan 2027.");
-    assert.match(line({ ...p, state: "renewal_due", daysLeft: -3, renewalPayBy: { payByText: "31 Jan 2027", payBefore: true } }), /as printed\. The renewal notice asks for payment before 31 Jan 2027\. If you renewed it, upload the receipt/);
+    assert.match(line({ ...p, state: "renewal_due", daysLeft: -3, renewalPayBy: { payByText: "31 Jan 2027", payBefore: true } }), /as printed\. The renewal notice asks for payment before 31 Jan 2027\. If you renewed it, upload the receipt or new schedule\.$/);
+    assert.match(line({ ...p, state: "renewal_due", daysLeft: -30, renewalPayBy: { payByText: "12 Jan 2027", passed: true } }), /as printed\. The renewal notice asked for payment by 12 Jan 2027\. If you renewed it, upload the receipt or new schedule\.$/, "never the notice again (TE2 round 195)");
+    assert.match(line({ ...p, state: "renewal_due", daysLeft: -30, renewalPayBy: undefined }), /upload the receipt, renewal notice or new schedule\.$/, "none on file");
   });
   await test("before a day is not by it (TE2 on #1464)", () => {
     const before = (text: string) => renewalAsk([{ page: 1, text }])?.before;
@@ -138,6 +140,11 @@ async function main() {
         assert.equal(await got(), undefined, "another insurer's, another number's");
         await add("TM-880042", "renewal_statement", said);
         assert.deepEqual(await got(), { payByText: "12 Jan 2027" });
+        // Once the cover has run out and the day has gone, the notice is still on file (TE2 round 195); while it runs, nothing is said.
+        const later = async (p: PolicyDate, on: string) => (await withRenewalPayBy(account, [p], dayOf(on)!))[0].renewalPayBy;
+        assert.deepEqual(await later({ ...runs, state: "renewal_due" }, "2027-02-20"), { payByText: "12 Jan 2027", passed: true });
+        assert.equal(await later(runs, "2027-01-13"), undefined);
+        assert.equal(await later({ ...runs, state: "renewal_due", endsOn: "2028-01-14" }, "2028-02-20"), undefined, "last year's notice");
         // Known only from its notice, printing no end (TE2 round 192 #1): the day still shows, never on a lapsed policy or one long ahead.
         const alone = { ...runs, state: "no_date", endsOn: null, endsText: null, startedOn: null } as PolicyDate;
         assert.deepEqual(await got(alone), { payByText: "12 Jan 2027" });
