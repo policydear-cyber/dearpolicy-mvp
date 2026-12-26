@@ -154,6 +154,15 @@ test("a policy that prints no date, term or value is named once and not drawn", 
   assert.deepEqual(r.policies.map((p) => p.name), ["Term Protector"]);
   assert.ok(r.stages.every((s) => !s.endNotPrinted.includes("Policy wording")));
 });
+test("a policy known only from its renewal notice carries the day it asks to be paid by (TE2 round 192 #1)", () => {
+  const of = (extra: Partial<PolicyDate>) => lifeStages({ dates: [date("a", "Harbour Shield", ["a1"], { state: "no_date", ...extra }), date("b", "Policy wording", ["b1"], { state: "no_date" })], covers: [], values: [], dateOfBirth: null, today: TODAY });
+  const r = of({ renewalPayBy: { payByText: "31 Dec 2026" } });
+  assert.deepEqual(r.noDates, ["Harbour Shield", "Policy wording"]);
+  assert.deepEqual(r.noDatesPay, [{ name: "Harbour Shield", payByText: "31 Dec 2026" }]);
+  assert.equal(of({}).noDatesPay, undefined);
+  assert.match(readFileSync("app/api/policies/life-stages/route.ts", "utf8"), /loaded\.policies = await withRenewalPayBy\(ctx\.householdId, loaded\.policies, /);
+  assert.match(readFileSync("app/life-stages/page.tsx", "utf8"), /The renewal notice for \$\{x\.name\} asks for payment \$\{x\.payBefore \? "before" : "by"\} \$\{x\.payByText\}\./);
+});
 test("control: a renewed policy with no new end, and one with a premium term, are still shown", () => {
   const r = lifeStages({ dates: [date("r", "Renewed one", ["r1"], { state: "renewed" }), date("t", "Termed", ["t1"], { state: "no_date" })], covers: [cover("t1", "t", { premiumTerm: "72" })], values: [], dateOfBirth: null, today: TODAY });
   assert.deepEqual(r.policies.map((p) => p.name).sort(), ["Renewed one", "Termed"]);
