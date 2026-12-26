@@ -19,6 +19,9 @@ async function main() {
   const UP = "Your premium goes up by S$48.00 for the rest of the year.";
   await test("an extra premium asked for by a day", () => {
     for (const s of ["Please pay the extra S$48.00 by 4 January 2027.", "Please pay the extra premium of S$48.00 by 4 January 2027.", "Please pay an additional S$48.00 by 4 January 2027.", "An additional premium of S$48.00 is due by 4 January 2027.", "The extra premium must be paid by 4 January 2027."]) assert.equal(payAskOf(page(UP, s), today)?.day, dayOf("2027-01-04"), s);
+    // The sentence that says what changed stands before it (TE2 on this fix).
+    for (const s of ["As you asked, we have added Priya Aker as a named rider from 5 January 2027.", "We have added Priya Aker as a named driver from 5 January 2027.", "At your request, we have added the dental rider to your plan from 5 January 2027."]) assert.equal(payAskOf(page(s, "Your premium goes up by S$48.00 for the rest of the year.", "Please pay the extra S$48.00 by 4 January 2027."), today)?.day, dayOf("2027-01-04"), s);
+    for (const s of ["We have added an optional rider for you to consider.", "We have added a rider that you can choose if you want it."]) assert.equal(payAskOf(page(s, "Please pay the extra S$48.00 by 4 January 2027."), today), null, s);
     for (const l of [["You can add a rider.", "Please pay the extra S$48.00 by 4 January 2027."], [UP, "We will deduct the extra S$48.00 by 4 January 2027."], [UP, "Please pay the extra S$48.00 by 4 January 2027 if you want this cover."], [UP, "We will pay you the extra S$48.00 by 4 January 2027."], ["Please pay the extra room charge by 4 January 2027."], [UP, "Please pay the extra S$48.00 by 4 December 2026."]]) assert.equal(payAskOf(page(...l), today), null, l.join(" / "));
   });
   const DUE = "Your plan is due for renewal on 10 February 2027.", NEXT = "The premium for the next year is S$338.00.", PAY = "Please pay by 9 February 2027.", own = { plan: FLAT[0], insurer: FLAT[1] };
@@ -53,7 +56,7 @@ async function main() {
       await paper("insurer_letter", FLAT, null, null, [`Date: ${words(-5)}`, "Your renewal", "Dear Nils Aker,", `Your plan is due for renewal on ${words(46)}.`, NEXT, `Please pay by ${words(45)}.`]);
       await paper("insurer_letter", FLAT, null, null, [`Date: ${words(-4)}`, "Dear Nils Aker,", YES, `We will pay you S$2,400.00 a month from ${words(6)} until ${words(95)}.`]);
       await paper("personal_schedule", BIKE, day(-100), day(265), ["Insured person: Nils Aker"]);
-      await paper("insurer_letter", BIKE, null, null, [`Date: ${words(-7)}`, "Dear Nils Aker,", UP, `Please pay the extra S$48.00 by ${words(9)}.`]);
+      await paper("insurer_letter", BIKE, null, null, [`Date: ${words(-7)}`, "Dear Nils Aker,", `As you asked, we have added Priya Aker as a named rider from ${words(10)}.`, UP, `Please pay the extra S$48.00 by ${words(9)}.`]);
       const read = async <T,>(get: (r: NextRequest) => Promise<Response>, path: string) => { const r = await get(new NextRequest(`http://localhost/api/${path}=${nils}`)); assert.equal(r.status, 200); return await r.json() as T; };
       await test("Policy dates give the renewal's day to pay", async () => {
         const flat = (await read<{ policies: { name: string; renewalPayBy?: { payByText: string } }[] }>(datesOf, "policies/dates?member")).policies.find((p) => p.name === FLAT[0]);
