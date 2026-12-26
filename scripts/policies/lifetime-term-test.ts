@@ -4,7 +4,7 @@
  *   npm run -s policies:lifetime-term-test */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { printedLifetimeTerm, printedYearlyRenewal } from "@/lib/policies/lifetime-term";
+import { forSchoolYear, printedLifetimeTerm, printedYearlyRenewal } from "@/lib/policies/lifetime-term";
 import { lifeStages } from "@/lib/policies/life-stages";
 import type { PolicyDate } from "@/lib/policies/policy-dates";
 
@@ -48,6 +48,19 @@ test("LT2d never for life beside an end, a yearly period, another plan or a ride
   }
   assert.equal(printedLifetimeTerm(["Critical Illness Rider\nCover is for life."]), null);
   for (const t of ["Premiums are payable until age 65.", "Premiums end on 1 May 2030.", "S$600 a month"]) assert.equal(printedLifetimeTerm(["Your cover is for life.\n" + t]), "Whole life", t);
+});
+test("LT2e the plan's own name in place of 'this policy', though it is renewed each year (TE2 round 191 #4)", () => {
+  const notice = "Harbour Life Notice\nHarbour Life\nYour Harbour Life cover is renewed from 1 December 2026.\nPremium for the year: S$1,020.00\n";
+  assert.equal(printedLifetimeTerm([notice + "Harbour Life covers you for life."], "Harbour Life"), "Whole life");
+  assert.equal(printedLifetimeTerm([notice + "Harbour Life covers you for life."]), null);
+  // A benefit's own heading is no name of the policy.
+  assert.equal(printedLifetimeTerm(["Harbour Family Plan\nCritical Care\nCritical Care covers you for life.\nDeath benefit for 20 years"], "Harbour Family Plan"), null);
+  for (const t of [notice + "Harbour Life covers you for life.\nCover ends on 30 November 2027.", notice + "Harbour Plus covers you for life.", notice + "Rider:\nHarbour Life covers you for life.", "Tern Term Plan\nTern Term Plan covers you for life.",
+    notice.replace("from 1 December 2026", "for the period to 30 November 2027") + "Harbour Life covers you for life.", notice + "Harbour Life covers you for life insurance claims."]) assert.equal(printedLifetimeTerm([t], t.startsWith("Tern") ? "Tern Term Plan" : "Harbour Life"), null, t);
+});
+test("LT7 cover for one school year, as a whole sentence (TE2 round 191 #5)", () => {
+  for (const t of ["Cover is for the school year.", "Policy no. 1\nYour cover is for the 2026 school year only.", "This plan lasts for one academic year"]) assert.equal(forSchoolYear(t), true, t);
+  for (const t of ["Cover is for the school year or until age 18.", "Fees are for the school year.", "Cover is for life.", "Cover for school years 1 to 6"]) assert.equal(forSchoolYear(t), false, t);
 });
 test("LT6 a benefit printed as paid for life is said as printed, never as a date (TE2 rounds 90 #3 and 95)", () => {
   for (const t of ["Benefit payable for life while the disability lasts.", "LifeIncome Plus pays you a guaranteed monthly income for life.", "Monthly Annuity Payout: S$720, payable for life from 1 May 2024",

@@ -15,7 +15,7 @@ import { canonicalInsurer } from "@/lib/policies/insurer-name";
 import { dayOf, type PolicyDate } from "@/lib/policies/policy-dates";
 
 export type EndedTrip = { text: string; day: string };
-type Paper = { id: string; policy_type: string | null; product_name: string | null; policy_number: string | null; document_role: string | null; insurer: string | null; effective_date: string | null; renewal_or_expiry_date: string | null };
+export type Paper = { id: string; policy_type: string | null; product_name: string | null; policy_number: string | null; document_role: string | null; insurer: string | null; effective_date: string | null; renewal_or_expiry_date: string | null };
 type Dated = Pick<PolicyDate, "state" | "documentIds" | "endsOn" | "endsText" | "daysLeft" | "shortTerm" | "severalPolicies" | "nextTerm" | "maturesOnEnd" | "personEnd"> & Partial<Pick<PolicyDate, "name" | "insurer" | "startedOn" | "startedText" | "openEnded">>;
 const numberKey = (n: string | null) => (n ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
 
@@ -30,6 +30,9 @@ const MAY_RENEW = /\b(?:annual|yearly|year[\s-]?round|multi(?:ple)?[\s-]?trips?|
  * weeks before a trip is no earlier term. */
 const EARLIER_TERM_DAYS = 80;
 const renewedBefore = (p: Dated) => { const first = dayOf(p.startedOn), last = dayOf(p.startedText); return first != null && last != null && last - first >= EARLIER_TERM_DAYS; };
+/** Travel cover that may go on after its printed end, by its papers' names or an earlier term on file. */
+export const mayRenewTravel = (p: Dated, own: readonly Pick<Paper, "policy_type" | "product_name">[]): boolean =>
+  renewedBefore(p) || MAY_RENEW.test([p.name, ...own.flatMap((d) => [d.policy_type, d.product_name])].filter(Boolean).join(" \u00b7 "));
 /** One insurer, printed short on one paper and in full on another: "FWD" on a wording, "FWD Singapore Pte Ltd" on the
  * certificate. The shorter name is the whole start of the longer one, so "Kestrel Life" is not "Kestrel General". */
 const insurerWords = (n: string) => n.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w && !/^(?:the|pte|ltd|limited|private|co|company|inc|plc|sdn|bhd|berhad|llc)$/.test(w));
@@ -53,8 +56,7 @@ export function endedTrips(policies: readonly Dated[], papers: readonly Paper[])
   const out = new Map<string, EndedTrip>();
   const byId = new Map(papers.map((p) => [p.id, p]));
   // The day after the last one is still that last day somewhere: nothing is said until it has passed everywhere.
-  const over = (p: Dated) => p.state === "renewal_due" && !!p.shortTerm && !p.severalPolicies && !p.nextTerm && !p.maturesOnEnd && !p.personEnd && !!p.endsOn && !!p.endsText && (p.daysLeft ?? 0) < -1 && !p.openEnded && !renewedBefore(p)
-    && !MAY_RENEW.test([p.name, ...p.documentIds.flatMap((id) => [byId.get(id)?.policy_type, byId.get(id)?.product_name])].filter(Boolean).join(" \u00b7 "))
+  const over = (p: Dated) => p.state === "renewal_due" && !!p.shortTerm && !p.severalPolicies && !p.nextTerm && !p.maturesOnEnd && !p.personEnd && !!p.endsOn && !!p.endsText && (p.daysLeft ?? 0) < -1 && !p.openEnded && !mayRenewTravel(p, p.documentIds.flatMap((id) => byId.get(id) ?? []))
     && !extended(p, policies, (o) => !o.documentIds.some((id) => numberKey(byId.get(id)?.policy_number ?? null)));
   const trips = policies.filter((p) => over(p) && p.documentIds.some((id) => { const d = byId.get(id); return !!d && travelPaper(d); }));
   const others = policies.filter((p) => !trips.includes(p));

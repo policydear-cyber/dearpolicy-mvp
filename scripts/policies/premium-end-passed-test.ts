@@ -25,6 +25,7 @@ async function pure() {
   });
   await test("P3 a trip (\"Ended?\"), a matured plan (\"Matured?\") and a document printing several policies say nothing", () => {
     for (const over of [{ shortTerm: true }, { maturesOnEnd: true }, { severalPolicies: true }] as Partial<P>[]) assert.equal(endPassedFor([{ id: "a", record_doc_id: "car" }], [due(over)]).size, 0, JSON.stringify(over));
+    assert.equal(endPassedFor([{ id: "a", record_doc_id: "car" }], [due({ shortTerm: true, schoolYear: true })]).size, 1, "a school year's cover keeps its note");
   });
   await test("P4 the document the premium was read from decides, not the policy it is filed under", () => {
     assert.equal(endPassedFor([{ id: "a", record_doc_id: "renewal", policy_id: "car" }], [due()]).size, 0);

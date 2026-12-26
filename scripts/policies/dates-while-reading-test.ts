@@ -32,7 +32,7 @@ assert.equal(moreBeingReadLine("Ramesh", 3), "3 more of Ramesh’s policies are 
 // policy named above it is "another policy".
 assert.ok(page.includes(': data.reading ? <span data-testid="life-still-reading">{namedAbove ? moreBeingReadLine(data.member!.name ?? "this person", data.reading) : readingDatesLine(data.member!.name ?? "This person", data.reading)}</span> : namedAbove ? <>No other policies to show for'));
 // An ended policy named above ("Not shown: …") counts as named: never "no end date could be confirmed" beside its own end (TE2 on #1464).
-assert.ok(page.includes("const namedAbove = renewalDue.length + notRenewed.length + (data.ended ?? []).length > 0;"));
+assert.ok(page.includes("const namedAbove = renewalDue.length + notRenewed.length + (data.ended ?? []).length + (data.tripsOver ?? []).length > 0;"));
 assert.ok(page.indexOf(": namedAbove ? <>No other policies to show for") > 0 && page.indexOf(": namedAbove ? <>No other policies to show for") < page.indexOf('data-testid="life-read-no-dates"'));
 assert.ok(page.indexOf('data-testid="life-still-reading"') < page.indexOf("No other policies to show for"));
 // Beside policies that are shown or named, the rest still being read is said once.

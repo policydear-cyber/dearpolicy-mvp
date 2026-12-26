@@ -189,7 +189,10 @@ test("the list: proof of renewal first, then the soonest end, then no date", () 
 test("Home shows the list and never the words 'Ended' or 'expired' for a passed date", () => {
   const ui = readFileSync("components/home-policy-dates.tsx", "utf8");
   assert.match(ui, /Upload proof of renewal/);
-  assert.doesNotMatch(ui, />\s*Ended\s*</); assert.doesNotMatch(ui, /expired/i);
+  // One exception, on a line of its own: a trip that is over, which is never renewed (lib/coverage/trip-ended.ts).
+  const trip = '  if (p.tripOver) return <span className="home-date-chip info" data-testid="home-date-trip-over">Ended</span>;';
+  assert.equal(ui.split(trip).length - 1, 1);
+  assert.doesNotMatch(ui.replace(trip, ""), />\s*Ended\s*</); assert.doesNotMatch(ui, /expired/i);
   assert.match(readFileSync("app/page.tsx", "utf8"), /<HomePolicyDates memberId=/);
 });
 
@@ -204,7 +207,7 @@ test("only the household owner is offered the upload: a member is told the owner
   // "I didn't renew it" is offered only where the server says this person may answer.
   assert.ok(ui.includes('{canAnswer && !p.severalPolicies && <button type="button" className="home-date-link"'));
   // No empty action row for a member: the row shows only when it holds the upload or the owner's answer.
-  assert.ok(ui.includes('{p.state === "renewal_due" && (canUpload || (canAnswer && !p.severalPolicies)) && <div className="home-date-actions">'));
+  assert.ok(ui.includes('{p.state === "renewal_due" && !p.tripOver && (canUpload || (canAnswer && !p.severalPolicies)) && <div className="home-date-actions">'));
 });
 
 test("policies printing no end date fold into one line on Home: each name once, a shared name counted", () => {

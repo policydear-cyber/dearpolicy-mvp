@@ -550,7 +550,7 @@ const MEMBER_NUMBER_PRINTED = /\b(?:membership|member)\s+(?:no\.?|number)[ \t]*[
  * the label (Test engineer: such a page lost its kind and its cover). Never a year or a date. A wording or a guide prints its own
  * edition so ("Policy Ref: HPW/2024/01"): it keeps a personal kind and never takes a reference kind away. */
 const NUMBER_SHORT_LABEL = /\b(?:policy|certificate|member(?:ship)?)\s*(?:#|(?:ref(?:erence)?|id)\b\.?)(?:\s+(?:no\.?|number))?[ \t]*[:#.]?[ \t]*(?!(?:19|20)\d{2}(?![\w/-]))(?!\d{1,2}[/-]\d{1,2}[/-]\d)(?=[A-Z0-9/-]*\d)[A-Z0-9][A-Z0-9/-]{3,}/i;
-const SCHEME_NUMBER_PRINTED = /\b(?:scheme|plan|contract|card)\s+(?:no\.?|number)[ \t]*[:#.]?[ \t]*(?=[A-Z0-9/-]*\d)[A-Z0-9]/i;
+const SCHEME_NUMBER_PRINTED = /\b(?:scheme|plan|contract|card|confirmation|cover\s+note)\s*(?:\bno\b\.?|\bnumber\b|#)[ \t]*[:#.]?[ \t]*(?=[A-Z0-9/-]*\d)[A-Z0-9]/i;
 /** The person labels of other languages' schedules and certificates, as a label: at the start of a line or a column, then a
  * colon or a capitalised name ("Titular Rafael Oliveira: R$ 500.000,00 hospital", "Segurado: Juliana Souza", "Asegurado:
  * Ana Ruiz", "Versicherte Person: Jonas Weber", "Assuré : Marie Dubois"; TE2 round 76 #1: a Brazilian health certificate
@@ -581,6 +581,14 @@ const LABELLED_PERSON = /\b(?:employee|member|staff|dependants?|dependents?)(?:\
 // "Dependant Daniel Tan Kok Wei (Spouse) - ..." (TE2 round 83 #1: the certificate lost its role, and both people their cover).
 // With no colon the name must start with a capital, and, as with the colon, be one of the document's own insured people.
 const LABELLED_PERSON_BARE = /(?<!\p{L})(?:[Ee]mployee|EMPLOYEE|[Mm]ember|MEMBER|[Ss]taff|STAFF|[Dd]ependants?|DEPENDANTS?|[Dd]ependents?|DEPENDENTS?|[Ii]nsured|INSURED)[ \t]+(?=\p{Lu})([^\t\n]{2,80})/gu;
+/** The other words policies put before the person they are for ("Main driver", "Traveler", "Who's covered", "Policy holder",
+ * "Assured", "Certificate holder"), at the start of a line or of a column, with the name beside the label or on the next
+ * line. As above, only when the name is one of the document's own insured people. Never a beneficiary, a payer or an adviser. */
+const LABELLED_HOLDER = new RegExp(String.raw`(?:^|\t|[ ]{2,})[ \t]*(?:(?:the|your)\s+)?(?:(?:main|named|principal|permitted|additional|other|insured|authori[sz]ed)\s+drivers?|drivers?|(?:(?:lead|named|insured|main|other)\s+)?travell?ers?`
+  + String.raw`|who(?:['’]s|\s+is)\s+(?:covered|insured)|(?:persons?|people)\s+(?:covered|insured)|policy[ -]?(?:holder|owner)s?(?:['’]s)?|certificate\s+holder|card\s?holder|insured\s+part(?:y|ies)|insured\(s\)|insureds?|(?:li(?:fe|ves)\s+)?assured`
+  + String.raw`|subscriber|annuitant|insured\s+student|student|proposer|issued\s+to)(?:\s+name)?(?:\s+\d)?[ \t]*(?:[:\t][ \t]*\n?|\n|[ ])[ \t]*(?=\p{Lu})([^\t\n]{2,80})`, "gimu");
+/** "Name: Tobias Quill" alone names someone only with a colon, or as a form's own column. */
+const LABELLED_NAME = /(?:^|\t|[ ]{2,})[ \t]*(?:full[ ]+)?name[ \t]*[:\t][ \t]*(?=\p{Lu})([^\t\n]{2,80})/gimu;
 const AFTER_NAME = /\s[-–—|]\s|[,;(|\t]/;
 const TITLE_WORD = /^(?:mr|mrs|ms|miss|mx|dr|prof|master|mstr|madam|mdm|sir|dame|rev|smt|shri|sri|encik|puan|tuan|cik)$/;
 /** A benefit row that opens with the person and their relationship in brackets, then a dash or colon and the cover:
@@ -592,8 +600,8 @@ function labelledInsured(fullText: string, insuredNames: string[]): boolean {
   const untitled = (w: string[]) => { const out = [...w]; while (out.length > 2 && TITLE_WORD.test(out[0])) out.shift(); return out; };
   const names = insuredNames.map((n) => untitled(words(n))).filter((w) => w.length >= 2);
   if (!names.length) return false;
-  for (const m of [...fullText.matchAll(LABELLED_PERSON), ...fullText.matchAll(LABELLED_PERSON_BARE)]) {
-    const value = words(m[1].split(AFTER_NAME)[0]);
+  for (const m of [...fullText.matchAll(LABELLED_PERSON), ...fullText.matchAll(LABELLED_PERSON_BARE), ...fullText.matchAll(LABELLED_HOLDER), ...fullText.matchAll(LABELLED_NAME)].flatMap((found) => found[1].split(/\s+(?:&|and)\s+/i))) {
+    const value = words(m.split(AFTER_NAME)[0]);
     while (value.length > 2 && TITLE_WORD.test(value[0])) value.shift();
     if (names.some((n) => n.length <= value.length && n.every((w, i) => value[i] === w) && (value.length === n.length || !/^[a-z]/.test(value[n.length]) || /^(?:nric|id|no|number|certificate|member|policy|date)$/.test(value[n.length])))) return true;
   }

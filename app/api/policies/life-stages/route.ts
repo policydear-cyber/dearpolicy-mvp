@@ -4,6 +4,7 @@ import type { NextRequest } from "next/server";
 import { isUuid } from "@/lib/db/client";
 import { requireHouseholdContext, routeErrorResponse } from "@/lib/auth/request-context";
 import { loadPolicyDates } from "@/lib/policies/policy-dates-load";
+import { withTripsOver } from "@/lib/policies/trips-over";
 import { openingPersonId } from "@/lib/family/opening-person";
 import { lifeStages, type LifeCover, type LifeValueRow } from "@/lib/policies/life-stages";
 import { loadAgeLimits } from "@/lib/policies/age-limit";
@@ -30,6 +31,7 @@ export async function GET(request: NextRequest) {
     const requested = new URL(request.url).searchParams.get("member") ?? "";
     // With no person asked for, open where Home opens: the owner, or the first person with a document when the owner has none.
     const loaded = await loadPolicyDates(ctx.householdId, isUuid(requested) ? requested : await openingPersonId(ctx.householdId));
+    loaded.policies = await withTripsOver(ctx.householdId, loaded.policies).catch(() => loaded.policies);
     // A renewal not started yet is placed on the schedule in force, the policy the dates list keeps (Critic, PR 1053).
     const covers: LifeCover[] = (loaded.table?.covers ?? []).map((c) => ({ documentId: loaded.inForceDoc?.get(c.source.documentId) ?? c.source.documentId, coverKey: c.coverKey, name: c.cover || c.product || "",
       premiumEndDate: c.premiumEndDate ?? null, premiumTerm: c.premiumTerm ?? null, maturityDate: c.maturityDate ?? null, page: c.source.page ?? null }));
