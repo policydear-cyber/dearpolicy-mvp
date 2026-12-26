@@ -81,6 +81,35 @@ test("Who a document covers: after a lost answer the saved people are shown befo
   expect(sent[2]).toEqual(["m2"]);
 });
 
+test("Who a document covers: a check that was already on its way when the answer was lost never passes for what is saved", async ({ page }) => {
+  await page.clock.install();
+  const reading = { ...doc([]), id: "d2", product_name: "Other Plan", processing_status: "processing", processing_progress: 20, processing_stage: "reading" };
+  const waiting: ((how: "old" | "lost") => Promise<void>)[] = [];
+  let lists = 0;
+  await page.route("**/api/**", async (route) => {
+    const p = new URL(route.request().url()).pathname;
+    if (p === "/api/family") return route.fulfill({ json: { family: [alex, mei], householdId: HOUSEHOLD } });
+    if (p === "/api/policies") {
+      const old = { json: { policies: [doc([]), reading], householdId: HOUSEHOLD } };
+      if (++lists <= 1) return route.fulfill(old);
+      return new Promise<void>((done) => { waiting.push(async (how) => { await (how === "old" ? route.fulfill(old) : route.abort("internetdisconnected")); done(); }); });
+    }
+    if (p === "/api/household") return route.fulfill({ json: { activeHouseholdId: HOUSEHOLD, memberships: [{ householdId: HOUSEHOLD, role: "owner" }] } });
+    if (p === "/api/policies/link-person") return route.abort("connectionreset"); // saved, and the answer lost
+    return route.fulfill({ json: {} });
+  });
+  await page.goto("/policies");
+  const picker = page.getByTestId("covers-picker").first();
+  await picker.getByRole("button", { name: "Choose" }).click();
+  await expect(async () => { await page.clock.runFor(2_000); expect(waiting.length).toBe(1); }).toPass(); // the check on Other Plan
+  await picker.getByRole("button", { name: "Alex Tan" }).click();
+  await expect.poll(() => waiting.length).toBe(2);
+  await waiting[0]("old");
+  await page.waitForTimeout(300);
+  await waiting[1]("lost");
+  await expect(picker.getByRole("alert")).toContainText("couldn’t be reached");
+});
+
 test("Delete: after a lost answer the list shows whether the document is still there", async ({ page }) => {
   let gone = false;
   await page.route("**/api/**", async (route) => {

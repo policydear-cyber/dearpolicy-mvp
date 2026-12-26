@@ -291,8 +291,10 @@ export default function PoliciesPage() {
     try { localStorage.setItem(NOT_FAMILY_KEY, JSON.stringify(next)); } catch { /* storage unavailable */ }
   }
   /** True after a change whose answer never came and whose list could not be read again either: what is on screen may be
-   * older than what is saved. */
-  const unsure = useRef(false);
+   * older than what is saved. Holds how many times the list had been asked for by then (0: sure): only a list asked for
+   * later settles it, never a check on a document being read that was already on its way. */
+  const unsure = useRef(0);
+  const listsAsked = useRef(0), listShown = useRef(0);
   /** Sends a change to a document. When no answer comes back it may still have been made, so the list is read again
    * before anything else can be pressed: "who it covers" is saved as a whole list, and the next tap on an old one took
    * off a person the server had just added (Test engineer 1, PR 1610). */
@@ -304,7 +306,7 @@ export default function PoliciesPage() {
     return { response, payload };
   }
   async function readAfterLostAnswer(): Promise<never> {
-    unsure.current = true;
+    unsure.current = Math.max(1, listsAsked.current);
     await refresh(true);
     throw new Error(unsure.current ? NO_CONNECTION_MESSAGE : CHANGE_NOT_CONFIRMED);
   }
@@ -406,6 +408,7 @@ export default function PoliciesPage() {
   /** `polling`: a background check that gets no list back (an error, offline) keeps what is shown, so a hiccup in a long
    * reading never empties the library or ends the polling as if every document had finished. Returns whether it got one. */
   async function refresh(polling = false): Promise<boolean> {
+    const turn = ++listsAsked.current;
     const [f, p] = await Promise.all([
       // `send` gives up after 30 seconds: a server that never answered left "Loading your documents…" up for good, and
       // stopped the checks on a document being read.
@@ -420,7 +423,9 @@ export default function PoliciesPage() {
     // Opened between the two answers: the people belong to the other household, so neither answer is used.
     if (p.householdId && f?.householdId && f.householdId !== p.householdId) { if (!polling) setLoadFailed(true); return false; }
     setLoadFailed(false);
-    unsure.current = false;
+    // An older list than the one shown, or one asked for before a change whose answer was lost, never replaces it.
+    if (turn < listShown.current || turn <= unsure.current) return true;
+    listShown.current = turn; unsure.current = 0;
     // What each document was found to pay for. A household on the benefit table: from its table rows (documentTableKinds),
     // never from its Coverage rows, which stopped updating; the table not loaded (an error, offline): no Found line.
     // Otherwise from the Coverage rows; what only a plan type suggests is never shown as cover.
