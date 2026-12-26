@@ -157,6 +157,9 @@ async function main() {
     assert.deepEqual(kids("Your cover and your children's cover ended on 31/08/2026.", [son, girl]), ["self", "son", "girl"]);
     assert.deepEqual(kids("Your cover and your son's cover ended on 31/08/2026.", [son, girl]), ["self", "son"]);
     assert.deepEqual(kids("Your cover and your child's cover ended on 31/08/2026.", [son, girl]), ["self"]);
+    // "Ann Mary Lee" is not "Mary Lee" (Critic).
+    const mary = { id: "mary", names: ["Mary Lee"], relationship: "mother" }, ann = { id: "ann", names: ["Ann Mary Lee"], relationship: "daughter" };
+    for (const who of ["Ann Mary Lee", "Miss Ann Mary Lee", "your daughter, Ann Mary Lee"]) assert.deepEqual(kids(`Your cover and ${who}'s cover ended on 31/08/2026.`, [mary, ann]), ["self", "ann"], who);
     // A letter to the husband: "your wife" is the person whose household it is; to a grown child a relation says nothing sure.
     const toOther = (who: CoverEndPerson, body: string) => printedPersonCoverEnds([{ page: 1, text: `Policy Number: EH-88011\nDear ${who.names[0]},\n${body}` }], [{ ...me, only: false }, spouse, son].map((p) => (p.id === who.id ? { ...p, only: true } : p)), TODAY, { number: "EH-88011" }).map((e) => e.memberId).sort();
     assert.deepEqual(toOther(spouse, "Your cover and your wife's cover ended on 31/08/2026."), ["self", "spouse"]);

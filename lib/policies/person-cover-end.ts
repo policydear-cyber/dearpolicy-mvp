@@ -145,7 +145,7 @@ function withRelative(sentence: string, person: CoverEndPerson, rest: readonly C
     String.raw`your\s+(?:own\s+)?and\s+(?<who>${whom})${of}\s+${COVER}`, String.raw`(?:the\s+)?${COVER}\s+for\s+you\s+and\s+(?<who>${whom})`].map((b) => new RegExp(`(?<![\\p{L}])${b}(?=\\s)`, "iu").exec(sentence)).find(Boolean);
   if (!m) return { said: sentence, also: [] };
   const who = m.groups!.who, is = (re: RegExp) => (p: CoverEndPerson) => re.test(p.relationship ?? ""), self = is(/^self$/i)(person), partner = is(SPOUSE)(person);
-  const byName = rest.filter((p) => p.names.some((n) => n.trim().split(/\s+/).length > 1 && new RegExp(`${escaped(n)}$`, "iu").test(who)));
+  const byName = rest.filter((p) => p.names.some((n) => n.trim().split(/\s+/).length > 1 && new RegExp(String.raw`^(?:your\s+(?:${word}),?\s+)?${TITLE}${escaped(n)}$`, "iu").test(who)));
   const said = new RegExp(String.raw`^your\s+(${word})\b`, "i").exec(who)?.[1].toLowerCase();
   // "Your son" and "your husband" are said to the household's own two adults; to anyone else only a name is sure.
   const byWord = !said || !(self || partner) ? [] : said === "children" ? rest.filter(is(CHILD)) : partner && /^(?:spouse|husband|wife|partner)$/.test(said) ? rest.filter(is(/^self$/i))
