@@ -111,6 +111,8 @@ export type PolicyDate = {
    * passed, Home asks whether it ended, never whether it was renewed (TE2 round 53 #2). Its status is unchanged: every
    * policy stays in force until the household says otherwise (DC, 31 Oct). `startedText` is its first printed start. */
   shortTerm?: true; startedText?: string | null;
+  /** A trip that is over, as its card on Home says ("Ended 4 Oct 2026"): nothing is asked (lib/policies/trips-over.ts). */
+  tripOver?: true;
   /** Set when the start of what runs to the last end is printed and is after today: the cover has yet to start (TE2 round 67 #2). */
   startsText?: string;
   /** With startsText: every cover and paper of the policy starts after today, so none of it is in force yet. Without it,
