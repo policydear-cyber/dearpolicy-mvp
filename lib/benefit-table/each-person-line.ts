@@ -41,11 +41,13 @@ export function noOneLeftOut(pages: readonly { text: string }[], line: string, p
   // One benefit, one person, one figure: "Accidental death, Asha Rao: S$100,000", "Asha Rao: S$100,000".
   const own = whole ? new RegExp(String.raw`^(?:[\p{L}][\p{L} &/'’-]{2,70}?(?:,|\s[-–]|\s*:|\s+for)?\s+)?\(?${whole}\)?\s*[:\t–-]\s*${LIMIT}${OFTEN}\s*\.?$`, "iu") : null;
   const dear = whole ? new RegExp(String.raw`^dear\s+(?:(?:mr|mrs|ms|miss|mdm|madam|dr)\.?\s+)?(?:${whole}|[\p{L}'’-]+)\s*,?$`, "iu") : null;
+  // Who someone is, and nothing else: "Poppy Hale is covered as a grandchild under legal guardianship." (TE2 round 220).
+  const kin = whole ? new RegExp(String.raw`^${whole}\s+is\s+(?:covered|insured|included)\s+as\s+(?:an?|the|your)\s+(?:(?:legal(?:ly)?|adopted|foster|step|depend[ae]nt)[\s-]*)*(?:spouse|partner|husband|wife|child|son|daughter|parent|mother|father|grand(?:child|son|daughter|parent|mother|father)|sibling|brother|sister|ward|depend[ae]nt)(?:\s+under\s+(?:a\s+)?legal\s+guardianship)?\.?$`, "iu") : null;
   const mine = flat(line);
   // A line wraps when the next one starts in lower case.
   const lines = pages.flatMap((p) => String(p.text ?? "").normalize("NFKC").replace(/\n(?=[ \t]*\p{Ll})/gu, " ").split(/\n|(?<=[.;])\s+/u)).map((l) => l.trim()).filter(Boolean);
   return lines.every((l) => {
-    if (flat(l) === mine || PEOPLE_ROW.test(l) || FINE.some((re) => re.test(l)) || dear?.test(l)) return true;
+    if (flat(l) === mine || PEOPLE_ROW.test(l) || FINE.some((re) => re.test(l)) || dear?.test(l) || kin?.test(l)) return true;
     if (LIMITS.test(l) || PLAN_HEAD.test(l)) return false;
     return own?.test(l) || !flat(l).split(" ").some((w) => words.has(w));
   });

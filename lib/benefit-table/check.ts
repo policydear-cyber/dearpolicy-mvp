@@ -550,7 +550,7 @@ export function numbersIn(text: string): number[] {
   out.push(...dotted.figures.filter((n) => !out.includes(n)));
   return out;
 }
-const ABBREVIATIONS: Record<string, number> = { jt: 1_000_000, rb: 1_000, cr: 10_000_000, tr: 1_000_000 };
+const ABBREVIATIONS: Record<string, number> = { jt: 1_000_000, rb: 1_000, cr: 10_000_000, tr: 1_000_000, mil: 1_000_000 };
 const ABBREVIATION_AFTER = /^\s*(jt|rb|cr|tr)\.?(?![\p{L}\p{N}])/iu;
 /** Which currencies print each scale word: a closed list per word. English words go with any currency. */
 const LAKH = new Set(["INR", "PKR", "NPR", "BDT", "LKR"]), EURO = new Set(["EUR", "CHF"]), ID_MY = new Set(["IDR", "MYR"]);
@@ -559,6 +559,7 @@ const SCALE_CURRENCIES: Record<string, Set<string> | "any"> = {
   lakh: LAKH, lac: LAKH, crore: LAKH, cr: LAKH,
   juta: ID_MY, jt: ID_MY, rb: ID_MY, miliar: new Set(["IDR"]), milyar: new Set(["IDR"]),
   tr: new Set(["VND"]),
+  mil: new Set(["SGD", "MYR"]), // a million where English papers print it; a thousand in Spanish and Portuguese
   mio: EURO, tsd: EURO, mrd: EURO, md: EURO, mln: new Set(["EUR", "PLN"]), mld: new Set(["EUR", "PLN"]),
 };
 /** The currency printed directly before a figure ("S$", "Rp ", "€", "USD ") or directly after its scale word ("2 Mio. €"),

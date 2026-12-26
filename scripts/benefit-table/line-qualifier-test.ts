@@ -151,6 +151,13 @@ test("a share or a printed most, whichever is lesser, keeps the condition its se
     assert.equal(rowDetail(r), `${lead} ${pays}`, lead);
   }
 });
+test("what the household pays of an amount, and an amount that is halved, stand beside it (Ask thread and Critic 2, 26 Dec)", () => {
+  for (const [line, amount] of [["Outpatient: S$1,000 a year, you pay S$50 each claim", 1000], ["Outpatient: up to S$200 per visit, you pay the first S$10", 200], ["Hospital cash: S$1,000 per child or 50% of the hospital bill, whichever is lower", 1000], ["Hospital cash: S$100 per day, half in a day ward", 100],
+    ["Dental: S$500, you pay 10%", 500], ["Dental: S$5,000, you must pay the first S$100 of each claim", 5000], ["Death: S$5,000 (half for children)", 5000], ["Death: S$5,000; children half", 5000]] as const) assert.equal(beside(line, amount), line.split(": ").slice(1).join(": "), line);
+  for (const [line, amount] of [["Dental: S$500 a half-year", 500], ["Leave cash: S$50 per half day", 50], ["Death: S$100,000. Premium you pay: S$38.00 a month", 100000], ["Dental: S$500 Child S$250", 500], ["Death: Omar Aziz S$500,000, you S$300,000", 500000]] as const) assert.equal(beside(line, amount), null, line);
+  const r = row("Outpatient: S$1,000 a year, you pay S$50 each claim", "Outpatient", 1000, { pays: "per_period", period: "year" });
+  assert.equal(shortFigure(r).text, "S$1,000 a year"); assert.equal(rowDetail(r), "S$1,000 a year, you pay S$50 each claim");
+});
 console.log(`line qualifier: ${passed} passed, ${failures.length} failed`);
 for (const f of failures) console.error(" - " + f);
 process.exit(failures.length ? 1 : 0);
