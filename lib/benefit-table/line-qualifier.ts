@@ -17,13 +17,25 @@ const LIMITS = new RegExp([
   String.raw`\b(?:aged?|below|above|under|over)\s+\d{1,3}\b`, String.raw`\b\d+(?:\.\d+)?\s?%`, String.raw`\b(?:co-?insurance|co-?payment|deductible|excess)\b`, String.raw`\bfor\s+(?:each|every)\s+(?:full\s+)?\d`,
   String.raw`\bnot\s+(?:payable|covered|applicable|available)\b`, String.raw`\bwaiting\s+period\b`,
   String.raw`\b(?:twice|while)\b`, String.raw`\bevery\s+\d+\s+(?:months?|years?)\b`, String.raw`\bat\s+(?:replacement|market)\s+(?:cost|value)\b`,
-  // How it is paid out, falls, repeats or is shared with another benefit (wording probe, 26 Dec).
-  String.raw`\b(?:decreas|reduc|fall)(?:es|s|ing)\b`, String.raw`\b(?:in|over)\s+${NUMBER}\s+(?:equal\s+)?(?:(?:yearly|annual|monthly|quarterly|half-yearly)\s+)?(?:instal?lments?|payments?|payouts?|months?|years?)\b`,
-  String.raw`\b(?:shared\s+with|included\s+in|accelerat(?:ed|es|ing))\b`, String.raw`\b(?:every\s+(?:other|second|alternate)|once\s+every|biennial)\b`,
+].join("|"), "giu");
+/** How the amount is paid out, falls, repeats or is shared with another benefit (wording probe, 26 Dec). Read only where the
+ * words are about the amount itself (aboutAmount), and never to join the line below. */
+const HOW_PAID = new RegExp([
+  String.raw`\b(?:decreas|reduc|fall)(?:es|s|ing)\b(?=\s*(?:$|[),.;]|(?:each|every|yearly|annually|monthly|over|by|to|with|in)\b))`, String.raw`\b(?:in|over)\s+${NUMBER}\s+(?:equal\s+)?(?:(?:yearly|annual|monthly|quarterly|half-yearly)\s+)?(?:instal?lments?|payments?|payouts?|months?|years?)\b`,
+  String.raw`\b(?:shared\s+(?:with|by|among)|combined\s+(?:with|limit)|included\s+in\s+(?:the\s+|your\s+)?(?:death|basic|main|life|overall|above|sum)|accelerat(?:ed|es|ing))\b`, String.raw`\b(?:every\s+(?:other|second|alternate)|once\s+every|biennial)\b`,
   String.raw`[x\u00d7]\s*${NUMBER}\s+\p{L}+`, String.raw`[,(;]\s*${NUMBER}\s+(?:sessions?|visits?|trips?|nights?|days?|weeks?|months?|years?|times?|claims?|occasions?)\b`,
   String.raw`\bnot\s+guaranteed\b`, String.raw`\b(?:double|triple)d?\b`, String.raw`\bfirst[\s-]loss\b`, String.raw`\blifetime\s+(?:limit|max(?:imum)?)\b`, String.raw`\bin\s+(?:the\s+)?aggregate\b`,
-  String.raw`\b(?:higher|greater|lower|lesser)\s+of\b`, String.raw`\bplus\b`, String.raw`\bper\s+(?:full\s+)?\d+\s+hours?\b`,
+  String.raw`\b(?:higher|greater|lower|lesser)\s+of\b`, String.raw`\bplus\s+(?:any|the|your|accrued|account|bonus(?:es)?)\b`, String.raw`\bper\s+(?:full\s+)?\d+\s+hours?\b`,
 ].join("|"), "giu");
+const PLAIN = new Set("payable paid per a an the and or on in is are session sessions occurrence basis each every day week month year visit trip event claim person amount sum benefit also for up to".split(" "));
+/** Only plain words stand between the figure before and these: "S$100,000 critical illness accelerated" and "premium payable in
+ * 12 monthly instalments" are about something else (Critic on #1596). In a bracket of its own, only a premium or bonus is. */
+function aboutAmount(own: string, at: number): boolean {
+  const before = own.slice(0, at), from = Math.max(0, ...moneyIn(before).map((f) => f.index + f.length), (/^.*\bas\s+charged\b/i.exec(before)?.[0].length ?? 0), (/^.*\d\s?%/.exec(before)?.[0].length ?? 0)), gap = before.slice(from), open = gap.lastIndexOf("(");
+  const inside = open > gap.lastIndexOf(")") ? gap.slice(open + 1) : "";
+  return (gap.slice(0, inside || open > gap.lastIndexOf(")") ? open : undefined).toLowerCase().match(/\p{L}+/gu) ?? []).every((w) => PLAIN.has(w)) && !/\b(?:premiums?|bonus(?:es)?|dividends?|fees?)\b/i.test(inside);
+}
+
 const flat = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}%.]+/gu, " ").replace(/\.(?!\d)/g, " ").replace(/\s+/g, " ").trim();
 /** `phrase` in `text` as whole words: "5% co-insurance" is not said by "25% co-insurance". */
 const says = (text: string, phrase: string) => ` ${text} `.includes(` ${phrase} `);
@@ -37,7 +49,7 @@ export type Beside = number | { percent: number } | "as_charged";
 const AS_CHARGED = /\bas\s+charged\b/i;
 const holds = (cell: string, what: Beside) => typeof what === "number" ? moneyIn(cell).some((f) => Math.abs(f.value - what) < 0.005)
   : what === "as_charged" ? AS_CHARGED.test(cell) : [...cell.matchAll(/(\d+(?:\.\d+)?)\s?%/g)].some((m) => Number(m[1]) === what.percent);
-const JOINS = ["or", "and", "less", "minus", "plus", "with", "up", "max", "maximum", "limited", "of", "subject", "otherwise", "then"];
+const JOINS = ["reduces", "reducing", "falls", "falling", "decreases", "decreasing", "or", "and", "less", "minus", "plus", "with", "up", "max", "maximum", "limited", "of", "subject", "otherwise", "then"];
 /** Words that tie a second figure to the first one. A closed list: any other word before it names somebody or something else. */
 const TIES = new Set([...JOINS, ..."a an the to per each every in all for on by at if when only once after first next from any one full your aged age over under above below item items visit visits claim claims day days week weeks month months year years annum trip trips event person life family policy lifetime total overall aggregate co payment copayment insurance coinsurance deductible excess share bill cost costs salary rest balance remaining remainder whichever is lower higher greater less same hours hour night nights tooth pregnancy".split(" ")]);
 const wordsOf = (t: string) => t.toLowerCase().match(/\p{L}+/gu) ?? [];
@@ -79,8 +91,8 @@ function oneStatement(own: string): boolean {
   return !(next && !TIES.has(next.toLowerCase()) && !/^(?:Not|Payable|Waiting|Unless|Except|Excluding|Provided)$/i.test(next))
     && !(sentence && !TIES.has(sentence.toLowerCase()) && !/^(?:not|no|payable|waiting|unless|except|excluding|provided|this|it|you|we)$/i.test(sentence));
 }
-/** A line cut before its end: "S$4,000 or 75% of salary,", "up to 50% of the cost, as follows:". */
-const unfinished = (t: string) => /(?:[,:(\u2013\u2014-]|\b(?:follows|or|and|of|if|to|the|a|an|per|for|with|after|less|by|in|on|from|until|unless|is|whichever))\s*$/i.test(t) || t.split("(").length > t.split(")").length;
+/** A line cut before its end: "S$4,000 or 75% of salary,". */
+const unfinished = (t: string) => /(?:[,(\u2013\u2014-]|\b(?:or|and|of|if|to|the|a|an|per|for|with|after|less|by|in|on|from|until|unless|is|whichever))\s*$/i.test(t) || t.split("(").length > t.split(")").length;
 const GOES_ON = /^\s*(?:\p{Ll}|\()/u;
 
 /** The line's words beside `what`, or null when it prints no limit or the row already says each one. `said`: the row's
@@ -89,6 +101,8 @@ const GOES_ON = /^\s*(?:\p{Ll}|\()/u;
  * found is not shown cut. */
 export function lineQualifier(line: string | null | undefined, benefit: string, what: Beside, said: readonly string[], next?: string | null): string | null {
   const all = (line ?? "").split("\t"), at = all.findIndex((c) => holds(c, what));
+  // A line that leads into a list is never shown, cut or with the list's first item alone (Critic on #1596).
+  if (/(?::|\bfollows)\s*$/i.test(all.at(-1) ?? "")) return null;
   if (at < 0 || all.some((c, i) => i !== at && holds(c, what))) return null;
   let text = all[at].replace(/\s+/g, " ").trim();
   // The line below goes on from this one when it ends open, or when that line opens with a word that ties or limits an amount:
@@ -100,7 +114,7 @@ export function lineQualifier(line: string | null | undefined, benefit: string, 
   const own = name && cell.toLowerCase().startsWith(name.toLowerCase()) ? cell.slice(name.length).replace(/^\s*[:\-\u2013\u2014|]\s*/, "").trim() : cell;
   if (!own || own.length > LONGEST || !oneStatement(own)) return null;
   const known = said.map(flat).join(" | "), amount = typeof what === "number" ? what : NaN;
-  const left = [...own.matchAll(LIMITS)].filter((m) => {
+  const left = [...own.matchAll(LIMITS), ...[...own.matchAll(HOW_PAID)].filter((m) => aboutAmount(own, m.index))].filter((m) => {
     const rest = own.slice(m.index);
     // "Up to S$600" straight before the row's own amount is the figure itself, and so is the row's own share.
     if (/^(?:up\s+to|max(?:imum)?(?:\s+of)?|limited\s+to)\s/i.test(m[0]) && Math.abs((moneyIn(rest)[0]?.value ?? NaN) - amount) < 0.005) return false;

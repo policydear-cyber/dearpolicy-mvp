@@ -112,6 +112,11 @@ test("how an amount is paid, falls, repeats or is shared shows beside it (wordin
   const sum = (excerpt: string, sumInsured: number) => sumQualifier({ sumInsured, cover: "Death", source: { documentId: "d", page: 1, excerpt } }, []);
   // A table's next cell, a policy term and another benefit are not this amount's.
   for (const l of ["Death benefit\tS$200,000\t20 years", "Death benefit S$200,000 20 years S$1,234.00", "Death benefit S$200,000 Critical illness, 30 days"]) assert.equal(sum(l, 200000), null, l);
+  // The next benefit's row in small letters, another benefit on the line, a premium's or bonus's words (Critic on #1596).
+  for (const next of ["accelerated critical illness 50,000", "plus critical illness cover", "double cover for accidents", "decreasing term rider", "included in the premium"]) assert.equal(lineQualifier("Death: S$100,000", "Death", 100000, [], next), null, next);
+  for (const next of ["loss of deposits", "theft 50%"]) for (const end of ["as follows:", "except:"]) assert.equal(lineQualifier(`Trip cancelled: S$5,000, up to 50% of the cost, ${end}`, "Trip cancelled", 5000, [], next), null, end);
+  for (const own of ["S$100,000 critical illness accelerated", "S$100,000, critical illness accelerated", "S$100,000 and critical illness, 30 days", "S$100,000, premium payable in 12 monthly instalments", "S$100,000 (premium not guaranteed)", "S$100,000 bonus not guaranteed", "S$100,000 for Tern Plus", "S$100,000 included in the premium"]) assert.equal(lineQualifier(`Death: ${own}`, "Death", 100000, []), null, own);
+  for (const own of ["S$200,000 reduces to S$100,000 at age 70", "S$200,000 shared by the family", "S$200,000 combined limit"]) assert.equal(lineQualifier(`Outpatient: ${own}`, "Outpatient", 200000, []), own);
   assert.equal(sum("Critical illness: S$100,000 accelerated from the death benefit", 100000), "S$100,000 accelerated from the death benefit");
   assert.equal(sum("Death benefit: S$250,000 payable in 10 yearly instalments", 250000), "S$250,000 payable in 10 yearly instalments");
 });
