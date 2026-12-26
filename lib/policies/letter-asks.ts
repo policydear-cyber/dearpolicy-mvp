@@ -137,6 +137,10 @@ const TELL = String.raw`(?:tell|inform|notify|contact|write\s+to|call|let)\s+us(
 const TOLD_BY = String.raw`(?:by|before|on\s+or\s+before|(?:no|not)\s+later\s+than)\s+(?:the\s+)?${PRINTED_DATE}`;
 const RENEWS_ITSELF = [String.raw`(?:it|(?:your|the|this)\s+(?:[\p{L}-]+\s+){0,3}?(?:policy|plan|cover(?:age)?|insurance))\s+(?:will\s+(?:(?:automatically\s+)?(?:renew|be\s+renewed)|continue)|(?:automatically\s+)?renews|is\s+renewed)(?:\s+(?:by\s+itself|automatically|on\s+its\s+own|for\s+(?:another|one\s+more)\s+year))*(?:\s+on\s+(?:\d{1,2}\s+\p{L}{3,9}\s+\d{4}|\d{1,2}/\d{1,2}/\d{4}))?,?\s+unless\s+you\s+${TELL}\s+${TOLD_BY}`,
   String.raw`if\s+you\s+(?:do\s+not|don['\u2019]t)\s+(?:want|wish)\s+(?:to\s+renew(?:\s+(?:it|(?:your|the|this)\s+(?:[\p{L}-]+\s+){0,3}?(?:policy|plan|cover(?:age)?|insurance)))?|(?:it|(?:your|the|this)\s+(?:policy|plan))\s+to\s+renew),?\s+(?:please\s+|you\s+(?:must|need\s+to|should)\s+)?(?:tell|inform|notify|contact|write\s+to|call|let)\s+us(?:\s+know)?\s+${TOLD_BY}`].map((s) => new RegExp(`^${s}\\.?$`, "iu"));
+/** The letter says the plan is over, or that the household has already said no: there is nothing left to stop. */
+const NOTHING_TO_STOP = /\byou\s+(?:have\s+)?(?:told|asked|informed|notified)\s+us\b[^.]*\b(?:cancel\w*|stop|end|not\s+(?:want\s+)?(?:to\s+)?(?:renew|continue))\b|\b(?:policy|plan|cover(?:age)?|insurance)\s+(?:(?:has|was)\s+(?:now\s+|already\s+)?(?:been\s+)?(?:cancell?ed|ended|lapsed|terminated)|(?:ended|lapsed)\b)|\bwe\s+(?:will\s+not|cannot|can['\u2019]t|are\s+(?:not\s+able|unable)\s+to)\s+(?:renew|offer)\b/iu;
+/** "It" is the plan only where a line just above speaks of one: a magazine or a trial renews by itself too. */
+const itIsThePlan = (said: string, above: string[]) => !/^it\b/i.test(said) || above.some((s) => /\b(?:policy|plan|cover(?:age)?|insurance|premiums?)\b/i.test(s));
 
 /** What the insurer must be told by a day, when it is so: "Please tell us by 5 January 2027 if you have had an accident since 15
  * January 2026.", "Please let us know if anyone else drives the car by ..." (TE2 round 202 #2). Never a survey or an offer. */
@@ -284,7 +288,7 @@ export function letterAsksOf(pages: { page: number; text: string }[], today: num
     }
     const move = NOT_A_MOVE.test(said) || said.length > 220 ? null : MOVE_BY.exec(said);
     if (move) { const day = dayOf(move[1]); if (day != null && day >= today) out.set(said.toLowerCase(), { sentence: said, day, byText: move[1], notice: true }); continue; }
-    const renews = NOT_A_MOVE.test(said.replace(/\bunless\b/i, "")) || said.length > 220 ? null : RENEWS_ITSELF.map((re) => re.exec(said)).find(Boolean);
+    const renews = NOT_A_MOVE.test(said.replace(/\bunless\b/i, "")) || said.length > 220 || !itIsThePlan(said, all.slice(Math.max(0, i - 3), i)) || all.some((s) => NOTHING_TO_STOP.test(s)) ? null : RENEWS_ITSELF.map((re) => re.exec(said)).find(Boolean);
     if (renews) { const day = dayOf(renews[1]); if (day != null && day >= today) out.set(said.toLowerCase(), { sentence: said, day, byText: renews[1], notice: true }); continue; }
     const own = NOT_A_MOVE.test(said) || said.length > 220 || all.some((s) => MY_COVER_ENDS.test(s)) || !all.some((s) => s !== said && COVER_CHANGED.test(s)) ? null : OWN_PLAN_BY.exec(said);
     if (own) { const byText = own[1] ?? own[2], day = dayOf(byText); if (day != null && day >= today) out.set(said.toLowerCase(), { sentence: said, day, byText, notice: true }); continue; }

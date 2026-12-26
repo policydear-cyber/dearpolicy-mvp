@@ -8,6 +8,7 @@ import { NextRequest } from "next/server";
 import { kindsOfTable } from "@/components/cover-kinds";
 import { NOT_COLLECTED, lapseWarningOf } from "@/lib/policies/lapse-warning";
 import { letterAsksOf } from "@/lib/policies/letter-asks";
+import { letterBody } from "@/lib/policies/letter-body";
 import { payAskLine, payAskOf } from "@/lib/policies/pay-asks";
 import { dayOf, dayText } from "@/lib/policies/policy-dates";
 import { premiumLetterOf, premiumPauseOf } from "@/lib/policies/premium-letter";
@@ -29,7 +30,7 @@ async function main() {
     assert.equal(lapseWarningOf(page(...HEAD, FAILED, "If we do not receive it by 5 January 2027, your policy will lapse."))?.lapsesOn, "5 January 2027");
   });
   await test("and not where nothing was missed, it came after all, or another thing was not collected", () => {
-    for (const l of [[AGAIN, ENOUGH], [FAILED], [FAILED, "We will try again on 5 December 2026."], [FAILED, AGAIN, "We have since collected it."], [FAILED, AGAIN, "This letter was sent in error."], [FAILED, AGAIN, "You asked us to cancel your policy."], [FAILED, AGAIN, "You now have until 5 February 2027."],
+    for (const l of [[AGAIN, ENOUGH], [FAILED], [FAILED, "We will try again on 5 December 2026."], [FAILED, AGAIN, "We have since collected it."], [FAILED, AGAIN, "This letter was sent in error."], [FAILED, "This has now been sorted out.", AGAIN], [FAILED, AGAIN, "Your plan has already ended."], [FAILED, AGAIN, "You asked us to cancel your policy."], [FAILED, AGAIN, "You now have until 5 February 2027."],
       ["We could not collect your rider premium of S$5.00 on 1 December 2026.", AGAIN], ["If we could not collect your premium, we will write.", AGAIN], ["We could not collect your loan payment on 1 December 2026.", AGAIN], ["We could collect your premium on 1 December 2026.", AGAIN]]) assert.equal(ask(...l), null, l.join(" / "));
     for (const s of ["We could not collect your new card.", "We did not collect any premium.", "Your bank did not pay your claim."]) assert.equal(NOT_COLLECTED.test(s), false, s);
   });
@@ -38,18 +39,27 @@ async function main() {
   await test("the next year's price, from the day after the plan ends", () => {
     assert.deepEqual(price(ENDS, PRICE, STOP, LIMIT), { sentence: PRICE, from: dayOf("2027-01-18"), amount: 348, renewal: true });
     assert.equal(price("Your plan renews on 18 January 2027.", "Your premium for the coming year will be S$348.00.")?.from, dayOf("2027-01-18"));
+    for (const s of ["GST is not included.", "The price does not include tax.", "This price is an estimate.", "This is for the buildings part only.", "We will not renew your plan.", "We are not able to offer a renewal.", "We have moved you to a new plan."]) assert.equal(price(ENDS, PRICE, s), null, s);
+    assert.ok(price(ENDS, PRICE, "GST is included.")); assert.ok(price(ENDS, PRICE, "We cannot renew your plan until you pay."));
     for (const l of [[PRICE], [ENDS, "The premium for the last year was S$312.00."], [ENDS, PRICE, "With your discount you pay S$330.00."], [ENDS, PRICE, "Your home plan ends on 17 February 2027."], [ENDS, PRICE, "Thank you, you have already paid."], ["Your windscreen cover ends on 17 January 2027.", PRICE], [ENDS, "The premium for the next year is S$348.00 if you add contents cover."]]) assert.equal(price(...l), null, l.join(" / "));
   });
   await test("the last day to stop a renewal", () => {
     const asks = (...l: string[]) => letterAsksOf(page("Dear Maren Dahl and Signe Dahl", ...l), TODAY).map((a) => [a.sentence, a.byText, a.notice]);
     for (const s of [STOP, "Your plan will renew automatically unless you tell us not to renew by 10 January 2027.", "Your policy will be renewed on 18 January 2027 unless you write to us by 10 January 2027.", "If you do not want to renew, please tell us by 10 January 2027.", "If you don't want to renew your home plan, please let us know by 10 January 2027."]) assert.deepEqual(asks(ENDS, s), [[s, "10 January 2027", true]], s);
+    for (const s of ["You told us you do not want to renew.", "Your plan has been cancelled.", "Your car plan ended in May 2026.", "Our partner offers a music streaming trial."]) assert.deepEqual(asks(s, STOP), [], s);
+    assert.deepEqual(asks(ENDS, PRICE, STOP), [[STOP, "10 January 2027", true]]);
     for (const s of ["It will renew by itself.", "It will renew by itself unless you tell us by 10 December 2026.", "Your subscription to our magazine will renew unless you tell us by 10 January 2027.", "Your rider will renew unless you tell us by 10 January 2027."]) assert.deepEqual(asks(s), [], s);
   });
   await test("a premium holiday is quoted without the greeting printed twice", () => {
     const said = ["You asked for a break from paying premiums.", "Your premium holiday runs from 1 November 2026 to 30 April 2027.", "No premiums are due in this time and your cover continues.", "Premiums start again on 1 May 2027."];
     assert.equal(premiumPauseOf(page("Dear Maren Dahl,", "Dear Maren Dahl", ...said))?.sentence, said.join(" ")); assert.equal(premiumPauseOf(page("Dear Maren Dahl", ...said))?.sentence, said.join(" "));
   });
+  await test("a line that only starts like a greeting is still said", () => {
+    assert.deepEqual(letterBody(page("Dear Maren Dahl,", "Dear customer your premium holiday has ended", "Please pay.")), ["Dear customer your premium holiday has ended", "Please pay."]);
+    assert.deepEqual(letterBody(page("Dear Maren Dahl,", "DEAR MAREN DAHL", "Please pay.")), ["Please pay."]);
+  });
   await test("a yearly travel plan is travel cover alone", () => {
+    for (const p of ["Slips, Trips and Falls Cover", "Premium Holidays Rider"]) assert.ok(!kindsOfTable([], [{ product: p, cover: "Basic" }]).includes("Travel"), p);
     const row = (benefit: string, product = "Fern Yearly Trips") => ({ benefit, pays: "up_to", product, cover: product });
     assert.deepEqual(kindsOfTable([row("Medical costs overseas"), row("Trip cancellation")]), ["Travel"]);
     assert.ok(!kindsOfTable([row("Hospital bills", "Tripoli Hospital Plan")]).includes("Travel"));

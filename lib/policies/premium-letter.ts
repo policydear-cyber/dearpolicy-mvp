@@ -77,10 +77,14 @@ const PAID_ALREADY = /\balready\s+(?:been\s+)?(?:paid|renewed)\b|\bhave\s+paid\b
 /** The price in one sentence and the day in another are one ask only while no other sum is asked for or changes it ("With the
  * discount you pay S$1,400.00", "GST of S$136.80 will be added"), and the price stands under no part's own heading. */
 const ANOTHER_PRICE = /\b(?:pay(?:able|ment)?|premiums?|price|cost|charged?|discount|rebate|gst|vat|tax(?:es)?|levy|fees?|total|added|collected|deducted)\b/i;
+/** A line of its own that limits the price or says there will be no renewal: the price quoted alone would drop it ("GST is not
+ * included.", "This price is an estimate.", "This is for the buildings part only.", "We will not renew your plan."). */
+const LIMITS_THE_PRICE = /\b(?:gst|vat|tax(?:es)?|levy|fees?)\b[^.]*\b(?:not\s+included|excluded|extra)\b|\b(?:does\s+not|doesn['\u2019]t|not)\s+includ\w*\b[^.]*\b(?:gst|vat|tax(?:es)?|levy|fees?)\b|\b(?:before|excluding|plus)\s+(?:gst|vat|tax)\b|\b(?:price|premium|this|it)\b[^.]*\b(?:an?\s+estimate|may\s+(?:still\s+)?change)\b|\b(?:this|it|price|premium)\b[^.]*\b(?:part|section)\s+only\b|\bwe\s+(?:will\s+not|cannot|can['\u2019]t|are\s+(?:not\s+able|unable)\s+to)\s+(?:renew|offer)\b(?![^.]*\b(?:unless|until|if)\b)|\bmoved\s+you\s+to\b/iu;
 function priceStandsAlone(price: string, said: string[], text: string, title: string): boolean {
   const sums = (s: string) => [...s.matchAll(new RegExp(MONEY.replace("?<sum>", ""), "gu"))].map((m) => Number(m[1].replace(/,/g, "")));
   const own = sums(price)[0];
   if (said.some((s) => s !== price && ((ANOTHER_PRICE.test(s) && sums(s).some((n) => n !== own)) || /\b(?:collected|deducted|debited)\b/i.test(s)))) return false;
+  if (said.some((s) => LIMITS_THE_PRICE.test(s))) return false;
   const lines = text.split("\n").map((l) => l.trim()).filter(Boolean), at = lines.findIndex((l) => l.includes(price.slice(0, 30))), above = lines[at - 1] ?? "";
   const part = /^([^.:\d]{2,50}?)\s+(?:cover(?:age)?|benefits?|section|option|rider|add-?on|extension)$/i.exec(above);
   return !(part && ofAPart(part[1], title.replace(above.toLowerCase(), " ")));

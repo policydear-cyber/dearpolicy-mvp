@@ -67,7 +67,8 @@ export type TableKindCover = { product: string; cover: string; plan?: string | n
  * ("Rental Vehicle Excess" is not motor insurance); "Home and vehicle" only for a cover that is itself motor or home
  * insurance. A life plan is death cover only when it says so, or is a mortgage plan: "CPF LIFE" is an annuity (Critic R199). */
 const COVER_NAME_KINDS: [RegExp, string][] = [
-  [/\b(?:travel\w*|trips?|holidays?|journeys?)\b/i, "travel"],
+  // "Slips, Trips and Falls" is an accident, and a premium holiday is a break from paying.
+  [/\b(?:travel\w*|trips?(?!\s*(?:,|and|&|or)\s*falls?\b)|(?<!\b(?:premium|payment)\s+)holidays?|journeys?)\b/i, "travel"],
   // A mortgage plan ("HomeProtect", "Mortgage Reducing Term") is death cover on the borrower, not home insurance (Critic R201-1),
   // and so is "Joint Home Loan Life" (TE2 round 207 #5: "Found Death and Home"); fire, building or contents cover for a home loan is the home's, and accident cover is accident cover.
   [/^(?!.*(?:\b(?:fire|buildings?|contents)\b|accident)).*\b(?:home|housing)\s+loans?\b|\bmortgage\b|\breducing\s+term\b|\bhome\s?protect\b|\bhome\s+protection\s+scheme\b|\bHPS\b/i, "death"],

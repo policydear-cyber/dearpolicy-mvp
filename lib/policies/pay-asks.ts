@@ -65,6 +65,8 @@ const DUE_ONLY = /\b(?:part|payment)\b[^.]*\b(?:due|payable)\b/iu, THEY_PAY = /\
 /** The insurer will try for the missed premium again: "We will try again on 5 January 2027." (TE2 round 208 #1). */
 const TRY_AGAIN = new RegExp(String.raw`^we\s+(?:will|shall)\s+(?:(?:try|attempt)\s+(?:to\s+(?:collect|deduct|take|debit)\s+(?:it|this|the\s+(?:premium|payment|amount|sum)|your\s+premium)\s+)?again|(?:collect|deduct|take|debit)\s+(?:it|(?:the|your|this)\s+premium)\s+again)(?:\s+from\s+your\s+(?:[\p{L}-]+\s+){0,2}(?:account|card))?\s+on\s+(?:the\s+)?${PRINTED_DATE}[.!]?$`, "iu");
 const ENOUGH = /^please\s+(?:keep|have|make\s+sure\s+(?:that\s+)?(?:there\s+is|you\s+have)|ensure\s+(?:that\s+)?(?:there\s+is|you\s+have))\s+(?:enough|sufficient)\s+(?:money|funds|balance)(?:\s+in\s+your\s+(?:[\p{L}-]+\s+){0,2}account)?(?:\s+(?:by|on|before)\s+(?:then|that\s+(?:day|date)))?[.!]?$/iu;
+/** Nothing is left to try for. */
+const SETTLED = /\b(?:sorted\s+out|put\s+right|resolved|settled)\b|\b(?:policy|plan|cover(?:age)?)\s+(?:(?:has|was)\s+(?:now\s+|already\s+)?)?(?:ended|lapsed)\b/iu;
 export type PayAsk = { day: number; before: boolean; /** The insurer tries for it again on that day. */ again?: true; /** It asks for enough money in the account. */ enough?: true };
 
 /** The next day a letter asks for a payment by, still ahead, or null. Read from a letter short enough to be read whole, and
@@ -76,7 +78,7 @@ export function payAskOf(pages: { page: number; text: string }[], today: number)
   const theyPay = body.some((s) => THEY_PAY.test(s));
   const days = body.flatMap((s, i): PayAsk[] => {
     const again = missed >= 0 && missed < i ? dayOf(TRY_AGAIN.exec(s)?.[1]) : null;
-    if (again != null) return again >= today ? [{ day: again, before: false, again: true, ...(body.some((x) => ENOUGH.test(x)) ? { enough: true as const } : {}) }] : [];
+    if (again != null) return again >= today && !body.some((x) => SETTLED.test(x)) ? [{ day: again, before: false, again: true, ...(body.some((x) => ENOUGH.test(x)) ? { enough: true as const } : {}) }] : [];
     if (DUE_ONLY.test(s) && !theyPay) return [];
     const m = ASKS.map((re) => re.exec(s)).find(Boolean), day = m ? dayOf(m.slice(1).find((x) => x && x !== m.groups?.before && x !== m.groups?.bare)) : null, before = !!m && /^before\b/i.test(m.groups?.before ?? "");
     if (m?.groups?.bare && !TO_KEEP.test(s) && !(missed >= 0 && missed < i) && !body.slice(0, i).some((x) => NOT_IN_YET.test(x) && NOT_PAID.test(x) && !/\b(?:if|unless|when|once)\b/iu.test(x))) return [];
