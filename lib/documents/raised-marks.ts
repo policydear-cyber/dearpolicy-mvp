@@ -10,12 +10,19 @@ import type { TextItem } from "./layout";
  */
 const NOTE = /^\(?(\d{1,2}(?:\s?[,&\u2013-]\s?\d{1,2})*|[a-h])\)?$/;
 
+/** A note mark written by withRaised at the end of a cell's words or figure. */
+export const withoutNote = (cell: string) => cell.replace(/ \((?:\d{1,2}(?:\s?[,&\u2013-]\s?\d{1,2})*|[a-h])\)(?=\s|$)/g, "");
+
+const MONEY_BEFORE = "(?:[$\u00a3\u20ac]|\\b(?:SGD|USD|EUR|GBP|AUD|HKD|MYR|NZD|CAD|RM))";
 /** `mark`, printed raised or small right after `host`, as text. */
 export function withRaised(host: string, mark: string): string {
   const m = mark.trim(), before = host.replace(/\s+$/, "");
   if (!m || !before) return host + mark;
   // "S$150" with raised "00" is its cents, also where the column's heading gives the currency: no note is numbered 00.
   if (m === "00" && /(?<![\d.])\d[\d,]*$/.test(before)) return `${before}.00`;
+  // Other raised cents ("S$149" and "95"): two digits after a whole amount of money that begin with 0 or are 30 and over, which
+  // note numbers seldom reach. As a note, 95 cents would be missing from the amount.
+  if (/^(?:0\d|[3-9]\d)$/.test(m) && new RegExp(`${MONEY_BEFORE}\\s?\\d[\\d,]*$`).test(before)) return `${before}.${m}`;
   // An area or a volume ("100 m" and a raised 2).
   if (/^[23]$/.test(m) && /(?:^|[\d\s])(?:[ckm]?m|ft|in)$/.test(before)) return before + m;
   const note = NOTE.exec(m);
@@ -24,8 +31,9 @@ export function withRaised(host: string, mark: string): string {
 
 /** Superscript characters after a figure ("S$150\u00b9"): the same mark, written so that it stays apart from the amount. */
 const SUPERS = "\u2070\u00b9\u00b2\u00b3\u2074\u2075\u2076\u2077\u2078\u2079";
-export const apartFromFigures = (text: string) => text.replace(new RegExp(`(\\d)([${SUPERS}]{1,2})(?![${SUPERS}])`, "g"), (_all, digit: string, marks: string) =>
-  `${digit} (${[...marks].map((c) => SUPERS.indexOf(c)).join("")})`);
+export const apartFromFigures = (text: string) => text.replace(new RegExp(`(\\d)([${SUPERS}]{1,2})(?![${SUPERS}])`, "g"), (_all, digit: string, marks: string, at: number, whole: string) =>
+  { const number = [...marks].map((c) => SUPERS.indexOf(c)).join(""), money = /(?:[$\u00a3\u20ac]|\b[A-Z]{2,3})\s?[\d,]*$/.test(whole.slice(0, at)) ? "$" : "";
+    return withRaised(money + digit, number).slice(money.length); });
 
 /** Page items with each raised or small mark joined to what it stands beside. */
 export function withoutRaisedMarks(items: TextItem[]): TextItem[] {
@@ -35,14 +43,22 @@ export function withoutRaisedMarks(items: TextItem[]): TextItem[] {
   for (const mark of [...small].sort((a, b) => a.x - b.x)) {
     let host: TextItem | null = null, nearest = Infinity;
     for (const i of items) {
-      if (i === mark || gone.has(i) || !i.h || !i.text.trim() || mark.h! > i.h * 0.8) continue;
+      if (i === mark || gone.has(i) || !i.h || !i.text.trim() || mark.h! > i.h * 0.8 || /[$\u00a3\u20ac]\s*$/.test(i.text)) continue;
       const now = grown.get(i) ?? i, gap = mark.x - (now.x + now.w), rise = mark.y - i.y;
       if (gap < -0.3 * i.h || gap > 0.3 * i.h || rise < -0.1 * i.h || rise > 0.9 * i.h) continue;
       // Level with the line, it is a mark only where it would otherwise lengthen a number.
       if (rise < 0.1 * i.h && !(/\d$/.test(now.text) && /^\d/.test(mark.text.trim()))) continue;
       if (Math.abs(gap) < nearest) { nearest = Math.abs(gap); host = i; }
     }
-    if (!host) continue;
+    if (!host) {
+      // Printed before the words it marks ("\u00b9 90 days from the start date", or a note before a figure): never their first digit.
+      if (!/^\(?\d/.test(mark.text.trim())) continue;
+      const next = items.find((i) => i !== mark && !gone.has(i) && i.h && i.text.trim() && mark.h! <= i.h * 0.8 && mark.y - i.y >= 0.1 * i.h && mark.y - i.y <= 0.9 * i.h
+        && i.x - (mark.x + mark.w) >= -0.3 * i.h && i.x - (mark.x + mark.w) <= 0.3 * i.h);
+      const words = next && (grown.get(next) ?? next), note = NOTE.exec(mark.text.trim());
+      if (words && note) { gone.add(mark); grown.set(next, { ...words, text: `(${note[1]}) ${words.text}`, x: mark.x, w: words.x + words.w - mark.x }); }
+      continue;
+    }
     const now = grown.get(host) ?? host;
     gone.add(mark); grown.set(host, { ...now, text: withRaised(now.text, mark.text), w: Math.max(now.w, mark.x + mark.w - now.x) });
   }

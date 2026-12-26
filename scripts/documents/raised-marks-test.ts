@@ -85,6 +85,20 @@ async function main() {
     const items = Array.from({ length: 3000 }, (_, i): TextItem => ({ text: i % 2 ? "1" : "S$150", x: 60 + (i % 2) * 30 + (i % 6) * 80, y: 800 - Math.floor(i / 6) * 1.6 + (i % 2) * 3, w: i % 2 ? 3 : 30, h: i % 2 ? 6 : 11 })), at = Date.now();
     renderPageLayout(items, W); assert.ok(Date.now() - at < 3000, String(Date.now() - at));
   });
+  const at = (text: string, x: number, y: number, h = 10): TextItem => ({ text, x, y, w: text.length * h * 0.5, h });
+  await T("R13 raised cents that are not 00 stay in the amount; a note number does not", () => {
+    for (const [host, mark, read] of [["S$149", "95", "S$149.95"], ["S$1,249", "50", "S$1,249.50"], ["US$12", "05", "US$12.05"], ["S$150", "12", "S$150 (12)"], ["Room and board", "45", "Room and board (45)"]]) assert.equal(withRaised(host!, mark!), read);
+    assert.equal(apartFromFigures("S$149\u2079\u2075 and S$150\u2070\u2070, 90 days\u00b9, S$500\u00b9"), "S$149.95 and S$150.00, 90 days\u00b9, S$500 (1)");
+  });
+  for (const rise of [1, 2, 3, 4]) await T(`R14 a mark raised by ${rise} before a figure is not its first digit`, () => {
+    const text = renderPageLayout([at("Waiting periods are set out here", 60, 700), at("1", 60, 680 + rise, 6), at("90 days from the start date", 63.2, 680), at("S$", 60, 660), at("1", 70, 660 + rise, 6), at("150", 73.2, 660)], W).text;
+    assert.ok(text.includes("(1) 90 days from the start date"), text); assert.ok(!/1150|190/.test(text), text);
+  });
+  for (const rise of [1, 4]) await T(`R15 note numbers raised by ${rise} on a heading, a name or bare figures lose no row`, () => {
+    const mark = (t: string, x: number, y: number) => at("1", x + t.length * 5, y + rise, 6);
+    const text = renderPageLayout([at("Benefit", 50, 700), at("Limit (S$)", 250, 700), mark("Limit (S$)", 250, 700), at("Daily cash", 50, 682), mark("Daily cash", 50, 682), at("150", 250, 682), mark("150", 250, 682), at("Surgery", 50, 664), at("5,000", 250, 664)], W).text;
+    assert.deepEqual(benefitRowsFromText(text).map((r) => [r.label, r.value]), [["Daily cash (1)", "S$150 (1)"], ["Surgery", "S$5,000"]], text);
+  });
   console.log(`raised marks: ${failed} failed`);
   if (failed) process.exit(1);
 }
