@@ -183,6 +183,7 @@ jobs:
         run: |
           pkill -f "next dev -p 3100" || true
           for i in $(seq 1 30); do curl -s -o /dev/null http://localhost:3100/api/health || break; sleep 1; done
+          ! curl -s -o /dev/null http://localhost:3100/api/health || { echo "the old app is still running, so its memory was not freed"; exit 1; }
           nohup npx next dev -p 3100 > logs/app-2.log 2>&1 &
           for i in $(seq 1 120); do curl -sf -o /dev/null http://localhost:3100/api/health && break; sleep 2; done
           curl -sf -o /dev/null http://localhost:3100/api/health || { echo "the app did not come back"; tail -n 50 logs/app-2.log; exit 1; }

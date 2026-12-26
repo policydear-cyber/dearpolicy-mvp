@@ -11,6 +11,7 @@
  * and MediSave split shown; and a policy with no premium evidence is named
  * as missing rather than silently counted as zero.
  */
+import { documentsSaying, widened } from "@/lib/db/page-search";
 import { upcomingKinds } from "@/lib/policies/upcoming-replaces";
 import { employerPlanIds } from "./employer-plan-load";
 import { uploadCanHelp } from "./left-out-upload";
@@ -927,11 +928,14 @@ async function printedPageCounts(accountId: string): Promise<Map<string, { page_
   for (const p of pages.rows) byDoc.set(p.policy_id, [...(byDoc.get(p.policy_id) ?? []), { page_number: p.page_number, text: p.text }]);
   return byDoc;
 }
+const PREMIUM_POINTER = String.raw`premium[^\n]{0,60}(see\s+page|on\s+page|\(\s*page)`;
+const PAYER_WORD = String.raw`\m(employers?|schools?|colleges?|universit(y|ies)|sponsors?|unions?|associations?|clubs?|points|credits)\M`;
+const ROLE_PREMIUM = "(employee|member|staff)('s)?[[:space:]]+(own[[:space:]]+)?premium";
 async function premiumPointerPages(accountId: string): Promise<Map<string, { page_number: number; text: string }[]>> {
   const pages = await query<{ policy_id: string; page_number: number; text: string }>(
     `SELECT policy_id::text AS policy_id,page_number,text FROM policy_pages
-      WHERE account_id=$1 AND policy_id IN (SELECT DISTINCT policy_id FROM policy_pages WHERE account_id=$1 AND text ~* 'premium[^\\n]{0,60}(see\\s+page|on\\s+page|\\(\\s*page)')
-      ORDER BY policy_id,page_number`, [accountId]);
+      WHERE account_id=$1 AND policy_id IN (${documentsSaying(2)})
+      ORDER BY policy_id,page_number`, [accountId, widened(PREMIUM_POINTER), PREMIUM_POINTER]);
   const byDoc = new Map<string, { page_number: number; text: string }[]>();
   for (const p of pages.rows) byDoc.set(p.policy_id, [...(byDoc.get(p.policy_id) ?? []), { page_number: p.page_number, text: p.text }]);
   return byDoc;
@@ -941,8 +945,8 @@ async function premiumPointerPages(accountId: string): Promise<Map<string, { pag
 async function employerPaidDocuments(accountId: string): Promise<Map<string, string>> {
   const pages = await query<{ policy_id: string; text: string }>(
     `SELECT policy_id::text AS policy_id,text FROM policy_pages
-      WHERE account_id=$1 AND policy_id IN (SELECT DISTINCT policy_id FROM policy_pages WHERE account_id=$1 AND text ~* '\\m(employers?|schools?|colleges?|universit(y|ies)|sponsors?|unions?|associations?|clubs?|points|credits)\\M')
-      ORDER BY policy_id,page_number`, [accountId]);
+      WHERE account_id=$1 AND policy_id IN (${documentsSaying(2)})
+      ORDER BY policy_id,page_number`, [accountId, PAYER_WORD, PAYER_WORD]);
   const byDoc = new Map<string, string[]>();
   for (const p of pages.rows) byDoc.set(p.policy_id, [...(byDoc.get(p.policy_id) ?? []), p.text]);
   return new Map([...byDoc].map(([id, texts]) => [id, premiumPayer(texts.join("\n"))] as const).filter((x): x is [string, string] => !!x[1]));
@@ -952,8 +956,8 @@ async function employerPaidDocuments(accountId: string): Promise<Map<string, str
 async function rolePricedDocuments(accountId: string): Promise<Map<string, string>> {
   const pages = await query<{ policy_id: string; text: string }>(
     `SELECT policy_id::text AS policy_id,text FROM policy_pages
-      WHERE account_id=$1 AND policy_id IN (SELECT DISTINCT policy_id FROM policy_pages WHERE account_id=$1 AND text ~* '(employee|member|staff)(''s)?[[:space:]]+(own[[:space:]]+)?premium')
-      ORDER BY policy_id,page_number`, [accountId]);
+      WHERE account_id=$1 AND policy_id IN (${documentsSaying(2)})
+      ORDER BY policy_id,page_number`, [accountId, ROLE_PREMIUM, ROLE_PREMIUM]);
   const byDoc = new Map<string, string[]>();
   for (const p of pages.rows) byDoc.set(p.policy_id, [...(byDoc.get(p.policy_id) ?? []), p.text]);
   return new Map([...byDoc].map(([id, texts]) => [id, texts.join("\n")] as const));
@@ -1080,7 +1084,7 @@ export async function premiumsEndedDocuments(accountId: string): Promise<Set<str
   return new Set((await paidUpDocuments(accountId, null)).keys());
 }
 async function paidUpDocuments(accountId: string, ids: string[] | null): Promise<Map<string, DocumentLapse>> {
-  const pages = await query<{ policy_id: string; page_number: number; text: string }>(`SELECT policy_id::text AS policy_id,page_number,text FROM policy_pages WHERE account_id=$1 AND policy_id IN (SELECT DISTINCT policy_id FROM policy_pages WHERE account_id=$1 AND ($2::text[] IS NULL OR policy_id::text=ANY($2::text[])) AND text ~* $3) ORDER BY policy_id,page_number`, [accountId, ids, PAID_UP_PAGE]).catch(() => ({ rows: [] as { policy_id: string; page_number: number; text: string }[] }));
+  const pages = await query<{ policy_id: string; page_number: number; text: string }>(`SELECT policy_id::text AS policy_id,page_number,text FROM policy_pages WHERE account_id=$1 AND policy_id IN (${documentsSaying(3)} AND ($2::text[] IS NULL OR said_in.id::text=ANY($2::text[]))) ORDER BY policy_id,page_number`, [accountId, ids, widened(PAID_UP_PAGE), PAID_UP_PAGE]).catch(() => ({ rows: [] as { policy_id: string; page_number: number; text: string }[] }));
   const found = new Map<string, PrintedLapse>();
   const byAge = new Map<string, { age: number; page: { page: number; text: string } }>();
   for (const id of new Set(pages.rows.map((p) => p.policy_id))) {
