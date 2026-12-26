@@ -124,6 +124,9 @@ const STILL_CLAIM = String.raw`${YOU_ALL}\s+(?:can|may)\s+(?:still\s+)?(?:claim|
 const AFTER_LEAVING: RegExp[] = [OFFER + APPLY_WHEN, APPLY + APPLY_WHEN, String.raw`(?:no|we\s+(?:do|will)\s+not\s+ask\s+(?:any\s+)?)\s*(?:health|medical)\s+questions?(?:\s+(?:are|will\s+be)\s+asked)?`, String.raw`no\s+(?:health|medical)\s+(?:check|check-?up|examination|exam|test)s?\s+(?:is|are|will\s+be)\s+(?:needed|required)`,
   STILL_CLAIM + String.raw`(?:\s+(?:by|until)\s+${DATE})?`, String.raw`we\s+wish\s+you\s+(?:well|all\s+the\s+best|every\s+success)(?:\s+in\s+your\s+(?:new\s+)?(?:job|role|career|future\s+endeavou?rs))?`].map(yours);
 const CLAIMS_BEFORE = [yours(STILL_CLAIM + String.raw`(?:\s+(?:by|until)\s+${DATE})?`), /^claims?\s+for\s+treatment\b.*\bstill\s+be\b/i];
+/** "You can still claim for treatment up to 30/09/2026" after an end on 31/08/2026: cover for treatment runs on, or that is the
+ * last day to claim. Which is not sure, so nothing is ended. */
+const TREATED_UNTIL = new RegExp(String.raw`\bclaims?\s+for\s+(?:any\s+)?(?:treatment|bills?|visits?)\s+(?:you\s+(?:had|received)\s+|received\s+|dated\s+)?(before|up\s+to|on\s+or\s+before|until)\s+(?:and\s+including\s+)?(${DATE})`, "gi");
 /** The day to apply by, on the offer's own sentence or the "Please apply by" right after it. */
 const OFFER_BY = new RegExp(String.raw`${OFFER}(?:[.;]?\s+${APPLY})?\s+(?:by|before|on\s+or\s+before|no\s+later\s+than)\s+(${DATE})`, "i");
 const FAMILY_NAMED = new RegExp(AND_FAMILY, "i");
@@ -314,6 +317,7 @@ export function printedPersonCoverEnds(pages: { page: number; text: string }[], 
     if (!clear || !hits.length || new Set(hits.map((h) => h.day)).size !== 1 || hits[0].day == null) continue;
     const { day, printed, first } = hits[0];
     const passed = maturityDayCame(printed.replace(/^([A-Za-z]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4})$/, "$2 $1 $3"), first ? today : today - 1);
+    if (toThem && [...lines.join(" ").matchAll(TREATED_UNTIL)].some((m) => { const until = dayFrom(m[2].replace(/(\d)(?:st|nd|rd|th)\b/i, "$1")); return until == null || until - (/^before$/i.test(m[1]) ? 1 : 0) > day; })) continue;
     const text = lines.join(" "), within = CONVERT_WITHIN.exec(text), by = CONVERT_BY.exec(text) ?? (toThem ? OFFER_BY.exec(text) : null);
     const last = within ? day + Number(within[1]) : by && !(monthFirst && EITHER_WAY(by[1])) ? dayFrom(by[1]) : null;
     const end = { on: isoOf(day), passed, convertBy: last == null ? null : isoOf(last), sentence: hits[0].sentence, documentId: letter.documentId ?? "", ...(hits.every((h) => h.leftJob) ? { dayNotPrinted: true as const } : {}) };
