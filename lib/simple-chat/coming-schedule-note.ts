@@ -3,6 +3,7 @@
  * year's amounts with no word of the new one. The note only adds a point; it gives no amount of either schedule. */
 import { query } from "@/lib/db/client";
 import { isoDateWords } from "@/lib/format/detail-date";
+import { activePredicate } from "@/lib/lifecycle/scopes";
 import { COMING_KEY, comingScheduleSql } from "@/lib/policies/coming-schedules";
 import { NOT_SHOWN_AS_COVERED } from "@/lib/policies/coverage-assignments";
 import type { TripCard } from "./trip-over-note";
@@ -16,7 +17,7 @@ export async function schedulesWaitingOf(accountId: string, documentIds: readonl
   if (!documentIds.length) return [];
   return (await query<Waiting>(`SELECT p.extracted_json->'${COMING_KEY}'->>'current' AS current,p.extracted_json->'${COMING_KEY}'->>'from' AS "from",
       ARRAY(SELECT m.family_member_id::text FROM policy_members m WHERE m.policy_id=p.id AND m.account_id=p.account_id AND NOT (m.source=ANY($3::text[]))) AS people
-    FROM policies p WHERE p.account_id=$1 AND ${comingScheduleSql("p")} AND p.extracted_json->'${COMING_KEY}'->>'current'=ANY($2::text[])`, [accountId, [...documentIds], NOT_SHOWN_AS_COVERED])).rows;
+    FROM policies p WHERE p.account_id=$1 AND ${activePredicate("p")} AND ${comingScheduleSql("p")} AND p.extracted_json->'${COMING_KEY}'->>'current'=ANY($2::text[])`, [accountId, [...documentIds], NOT_SHOWN_AS_COVERED])).rows;
 }
 
 /** "2027-02-30" is no day. */
