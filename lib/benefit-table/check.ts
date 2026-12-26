@@ -934,15 +934,18 @@ function scaledMoney(text: string): { value: number; currency: string | null }[]
 /** The currency of the row's own figure ("Up to S$8,000, capped at US$200 per day": S$ for 8,000), never another figure's on
  * the line (TE pr157 F1, F3). A figure printed without one (a bare "$") or not found takes the page's declared currency; a figure
  * printed in more than one way ("S$8,000 (US$8,000 if overseas)", or "$8,000" beside "S$8,000") has none. */
-function figureCurrency(excerpt: string, value: number, bare: string | null): string | null {
-  const text = plainText(excerpt);
-  const codes = new Set([...anyMoneyFigures(text).filter((f) => Math.abs(f.value - value) < 0.005).map((f) => statedCurrencyCode(text.slice(f.index, f.index + f.length))),
+function figureCurrency(excerpt: string, value: number, bare: string | null, page: string = excerpt): string | null {
+  const text = plainText(excerpt), figures = anyMoneyFigures(text).filter((f) => Math.abs(f.value - value) < 0.005);
+  const codes = new Set([...figures.map((f) => statedCurrencyCode(text.slice(f.index, f.index + f.length))),
     ...scaledMoney(text).filter((f) => Math.abs(f.value - value) < 0.005).map((f) => f.currency)]);
   if (codes.size > 1) return null;
   if ([...codes][0]) return [...codes][0];
   // "KSh 20,000", "TTD 1,500.00": a mark anyMoneyFigures does not read as part of the figure still names its currency.
-  const marked = new Set(markedFigures(text).filter((f) => Math.abs(f.value - value) < 0.005).map((f) => f.currency));
-  return marked.size > 1 ? null : [...marked][0] ?? bare;
+  const marks = markedFigures(text, page).filter((f) => Math.abs(f.value - value) < 0.005), marked = new Set(marks.map((f) => f.currency));
+  if (!marked.size) return bare;
+  // "KSh 20,000 abroad, $20,000 at home": which of the two the row means is not known.
+  const unmarked = figures.some((f) => !marks.some((m) => m.index < f.index + f.length && f.index < m.index + m.length));
+  return marked.size > 1 || unmarked ? null : [...marked][0]!;
 }
 /** Currencies a page names: signs and codes (a dollar sign counts with or without a figure after it: "bills in US$") ("S$", "US$", "RM", "£", "USD") and currency names ("Singapore dollars"). */
 const NAMED_SIGN = /(?<![A-Za-z])(SG?\$|US\$|HK\$|AU?\$|NZ\$|RM(?=[ \u00a0]?\d|[ \u00a0]*\)))|(?<![A-Za-z])(SGD|USD|MYR|HKD|AUD|NZD|GBP|EUR|IDR|THB|PHP|CNY|JPY|INR)(?![A-Za-z])|([£€])/g;
@@ -2663,7 +2666,7 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
     }
     const currency = pays === "percent"
       ? (baseSource ? statedCurrencyCode(baseSource.excerpt) ?? declaredCurrency(pageText(source.page)) : null)
-      : value == null ? null : figureCurrency(source.excerpt, value, bareOf(source.page));
+      : value == null ? null : figureCurrency(source.excerpt, value, bareOf(source.page), pageText(source.page));
     const conditions: string[] = [], droppedConditions: string[] = [];
     for (const cond of Array.isArray(b.conditions) ? b.conditions : []) {
       const words = str(cond);
