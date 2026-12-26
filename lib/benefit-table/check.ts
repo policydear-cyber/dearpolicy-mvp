@@ -2943,7 +2943,7 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
   Object.assign(out, lifeNotesOf(doc.pages, { ...out, kind: o.notesKind ?? out.kind, insurer: str(d.insurer) }));
   for (const b of out.benefits) if (b.forWhom === "each_named_insured" && eachPersonLine(b.rowText ?? b.source.excerpt, b.benefit)
     && noOneLeftOut(doc.pages, b.rowText ?? b.source.excerpt, [...out.namedPeople, ...out.covers.map((c) => c.person)])) b.eachPersonOwnLine = true;
-  const own = out.kind === "personal_proof" ? payPartLines(doc.pages, [...out.namedPeople, ...out.covers.map((c) => c.person ?? "")]) : [];
+  const own = out.kind === "personal_proof" ? payPartLines(doc.pages, [...out.namedPeople, ...out.covers.map((c) => c.person ?? "")], new Set(out.benefits.map((b) => b.benefit.toLowerCase().trim())).size) : [];
   if (own.length) out.payPart = own;
   // "An early stage payment is taken off the major stage amount.": on both rows, so the two are not taken as one sum.
   const names = [...new Set([...out.benefits.map((b) => b.benefit), ...out.covers.map((c) => c.cover ?? "")])].filter(Boolean);
