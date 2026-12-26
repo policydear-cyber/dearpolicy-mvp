@@ -16,7 +16,7 @@ const HEADS_A_COLUMN = /^(?:(?:plan|option|tier|class|level|package|type|person|
 const SAYS_WHAT_AN_AMOUNT_IS = /\b(?:premiums?|sums?\s+(?:insured|assured)|excess|deductibles?|co-?(?:pay\w*|insurance)|limits?|amounts?|total|sub-?total|gst|tax|fees?|charges?|discount|balance|due|paid|payable|benefits?|cover(?:age)?|value)\b$/i;
 
 /** What goes with the benefit on the same line, and is no benefit of its own: "Hospital bills | S$100,000 | Deductible | S$1,500". */
-const OF_THE_ONE_BEFORE = /\b(?:excess|deductibles?|co-?(?:pay\w*|insurance)|you\s+pay|your\s+share|limits?|sub-?limits?|max(?:imum)?|min(?:imum)?|cap(?:ped)?|premiums?|waiting|survival|per|each|every|up\s+to|used|left|remaining|balance|claimed|paid|of\s+which|then|after|additional|extra|bonus|child(?:ren)?|spouse|overseas|abroad)\b/i;
+const OF_THE_ONE_BEFORE = /\b(?:excess|deductibles?|co-?(?:pay\w*|insurance)|you\s+pay|your\s+share|limits?|sub-?limits?|premiums?|waiting|survival|remaining|balance|claimed|paid)\b|^(?:max(?:imum)?|min(?:imum)?|cap(?:ped)?|per|each|every|up\s+to|used|left|of\s+which|then|after|additional|extra|bonus|child(?:ren)?|spouse|overseas|abroad)\b/i;
 
 type Card = { name: string[]; value: string[] };
 const row = (label: string, amount: string, y: number): PageLine => ({ cells: [label, amount], text: `${label}\t${amount}`, y });
@@ -40,6 +40,7 @@ function band(lines: PageLine[], from: number, cols: Columns, amountFirst: boole
   // A row of cards fills its columns from the left; only the last one may be short.
   if (!first || first.some((col, i) => col !== i) || !lines[from].cells.every(amountFirst ? value : name)) return null;
   const cards: Card[] = lines[from].cells.map((cell) => (amountFirst ? { name: [], value: [cell] } : { name: [cell], value: [] }));
+  const nameAt = cards.map(() => lines[from].y);
   let next = from + 1, gap = 0;
   const done = () => cards.every((card) => card.name.length && card.value.length);
   for (; next < lines.length; next++) {
@@ -50,11 +51,12 @@ function band(lines: PageLine[], from: number, cols: Columns, amountFirst: boole
     const fits = at.every((col, i) => {
       const card = cards[col], cell = line.cells[i];
       if (amountFirst) return name(cell) && (!card.name.length || !done() || step <= gap * 1.15);
-      if (!card.value.length) return value(cell) || name(cell);
+      // A name goes on straight under its own last line; one further down is the next card's, and this card has no amount.
+      if (!card.value.length) return value(cell) || (name(cell) && nameAt[col] - line.y <= (gap || step) * 1.6);
       return /^[\p{Ll}(\/]/u.test(cell) && !value(cell); // "per day" under "S$150"
     });
     if (!fits) break;
-    at.forEach((col, i) => { const card = cards[col], cell = line.cells[i]; (amountFirst || (!card.value.length && !value(cell)) ? card.name : card.value).push(cell); });
+    at.forEach((col, i) => { const card = cards[col], cell = line.cells[i]; (amountFirst || (!card.value.length && !value(cell)) ? card.name : card.value).push(cell); if (card.name.at(-1) === cell) nameAt[col] = line.y; });
     gap = Math.max(gap, step);
   }
   return done() ? { cards, next, gap } : null;
@@ -82,8 +84,20 @@ function cardsFrom(lines: PageLine[], from: number, middle: boolean): { rows: Pa
   // Another row of figures straight under the first one: names over a table's columns.
   const under = lines[next] && (placed(lines[next], cols) ?? placed(lines[next], { at: places(lines[from], !middle), middle: !middle }));
   if (!amountFirst && under && lines[next].cells.length > 1 && lines[next].cells.some(value)) return null;
-  // Amounts first, with a row of names over them: a table's headings.
-  if (amountFirst && from > 0 && lines[from - 1].cells.length > 1 && !lines[from - 1].cells.some(value)) return null;
+  // The same with each row's own name set lower than its figures.
+  for (let i = next, gap = bands[bands.length - 1].gap; !amountFirst && i > 0 && i < lines.length && lines[i - 1].y - lines[i].y <= gap * 1.6; i++) {
+    if (lines[i].cells.length < 2) continue;
+    if (lines[i].cells.every(value)) return null;
+    break; // names again: the next cards, under a title of their own
+  }
+  const above = lines[from - 1];
+  // Amounts first, with a row of names or of more amounts over them: a table's.
+  if (amountFirst && above && above.cells.length > 1) return null;
+  // Names with an amount over them that is no further away than the one under them: which one is theirs is not shown.
+  if (!amountFirst && above?.cells.some(value)) {
+    const under = lines.slice(from + 1, next).find((l) => l.cells.some(value));
+    if (under && above.y - lines[from].y <= (lines[from].y - under.y) * 1.05) return null;
+  }
   for (const { cards } of bands) {
     const names = cards.map((card) => joined(card.name).toLowerCase());
     if (new Set(names).size < names.length || names.some((n) => HEADS_A_COLUMN.test(n.replace(/:$/, "")))) return null;
@@ -104,8 +118,11 @@ function pairedColumns(lines: PageLine[], from: number): { rows: PageLine[]; nex
   while (fits(lines[next])) { next++; if (lines[next - 1].cells.length < pairs * 2) break; }
   const read = lines.slice(from, next);
   if (read.length < 2 || !read.some((line) => /\d/.test(line.text))) return null;
+  // Under headings of their own ("Benefit | Limit | Where | Co-pay") the later cells are more about the same row.
+  const heads = lines[from - 1]?.cells.map((c) => c.trim()) ?? [];
+  if (heads.length > 2 && !heads.some(value) && heads.some((h, i) => i > 1 && h.toLowerCase() !== heads[i - 2].toLowerCase())) return null;
   const names = read.flatMap((line) => line.cells.filter((_c, i) => i % 2 === 0).map((c) => c.toLowerCase()));
-  if (read.some((line) => line.cells.some((cell, i) => i > 0 && i % 2 === 0 && OF_THE_ONE_BEFORE.test(cell)))) return null;
+  if (read.some((line) => line.cells.some((cell, i) => i > 0 && i % 2 === 0 && OF_THE_ONE_BEFORE.test(cell.trim())))) return { rows: read, next }; // all of them as printed: the lines under it alone would look like two lists
   // The same names on both sides are two people's, or two plans', lists.
   if (new Set(names).size < names.length) return null;
   const rows: PageLine[] = [];

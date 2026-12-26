@@ -54,9 +54,29 @@ same("G12 a name without an amount pairs nothing", [[700, [A, "Accidental death"
 same("G13 the same names on both sides are two people's lists", [[700, [A, "Death"], [150, "S$500"], [300, "Death"], [430, "S$200"]], [684, [A, "Burns"], [150, "S$90"], [300, "Burns"], [430, "S$60"]]], "Death\tS$500\tDeath\tS$200\nBurns\tS$90\tBurns\tS$60");
 same("G14 names no nearer to the amounts under them than to the ones above pair nothing", [[700, [A, "Hospital cash"], [B, "Surgery"]], [680, [A, "S$150"], [B, "S$9,000"]], [668, [A, "Dental"], [B, "Optical"]], [648, [A, "S$90"], [B, "S$70"]]], "Hospital cash\tSurgery\nS$150\tS$9,000\nDental\tOptical\nS$90\tS$70");
 
-T("G15 an excess, a share or a limit beside a benefit stays on that benefit's line (Test engineer)", () => {
+T("G17 an excess, a share or a limit beside a benefit stays on that benefit's line (Test engineer)", () => {
   for (const [a, b] of [["Deductible", "Co-payment"], ["Excess", "You pay"], ["Limit each year", "Limit each trip"], ["Maximum payout", "Waiting period cash"], ["Annual premium", "Monthly premium"]])
     assert.equal(page([[700, [A, "Hospital bills"], [150, "S$90,000"], [300, a], [430, "S$1,500"]], [684, [A, "Dental"], [150, "S$500"], [300, b], [430, "S$20"]]]), `Hospital bills\tS$90,000\t${a}\tS$1,500\nDental\tS$500\t${b}\tS$20`);
+});
+T("G15 amounts that are not known to be a name's are never moved to it", () => {
+  // Two rows of figures, then cards: the second row is not the cards'.
+  assert.equal(page([[700, [A, "Hospital cash"], [B, "Surgery"]], [684, [A, "S$150"], [B, "S$9,000"]], [668, [A, "S$300"], [B, "S$18,000"]], [640, [A, "Dental"], [B, "Optical"]], [624, [A, "S$90"], [B, "S$70"]]]), "Hospital cash\tSurgery\nS$150\tS$9,000\nS$300\tS$18,000\nDental\tS$90\nOptical\tS$70");
+  // Amounts over names, where the first row isn't all amounts, or is short: the next row's amounts are not theirs.
+  for (const first of [[[A, "As agreed"], [B, "US$150"]], [[A, "US$150"]]] as [number, string][][]) assert.doesNotMatch(page([[700, ...first], [684, [A, "Accidental death"], [B, "Hospital cash"]], [650, [A, "US$1,200"], [B, "US$400"]], [634, [A, "Lost baggage"], [B, "Travel delay"]]]), /(?:death|cash)\tUS\$/);
+  // Row names set lower than their figures.
+  assert.doesNotMatch(page([[720, [B, "Accident"], [C, "Illness"]], [700, [B, "S$5,000"], [C, "S$9,000"]], [692, [A, "Death"]], [684, [B, "S$50"], [C, "S$90"]], [676, [A, "Burns"]]]), /Accident\tS/);
+  // A card with no amount never takes the card under it, name and amount.
+  assert.doesNotMatch(page([[700, [A, "Accidental death"], [B, "Hospital cash"]], [684, [A, "S$100,000"]], [660, [B, "Dental"]], [644, [B, "S$90"]]]), /Hospital cash Dental/);
+});
+T("G16 four columns under headings of their own are one row each", () => {
+  const four = (heads: string[]) => page([[720, [A, heads[0]], [150, heads[1]], [300, heads[2]], [430, heads[3]]], [700, [A, "Dental"], [150, "S$500"], [300, "Any clinic"], [430, "S$20"]], [684, [A, "Optical"], [150, "S$200"], [300, "Any shop"], [430, "S$10"]]]);
+  assert.match(four(["Benefit", "Limit", "Where", "Co-pay"]), /Dental\tS\$500\tAny clinic\tS\$20/);
+  assert.match(four(["Benefit", "Limit", "Benefit", "Limit"]), /\nDental\tS\$500\n/);
+});
+T("G18 a benefit paid per day or per visit is a benefit of its own, and one line of details leaves its whole list as printed", () => {
+  const list = (first: string) => page([[700, [A, "Accidental death"], [150, "S$90,000"], [300, first], [430, "S$150"]], [684, [A, "Medical expenses"], [150, "S$5,000"], [300, "Trip cancellation"], [430, "S$3,000"]], [668, [A, "Lost baggage"], [150, "S$1,200"], [300, "Travel delay"], [430, "S$400"]]]);
+  for (const own of ["Hospital cash per day", "Dental care each visit", "Accident overseas"]) assert.match(list(own), new RegExp(`\\n${own}\\tS\\$150\\nTrip cancellation\\tS\\$3,000\\nTravel delay\\tS\\$400$`));
+  assert.match(list("Per day"), /\tPer day\tS\$150\nMedical expenses\tS\$5,000\tTrip cancellation\tS\$3,000\n/);
 });
 
 console.log(`card grid: ${failed} failed`);
