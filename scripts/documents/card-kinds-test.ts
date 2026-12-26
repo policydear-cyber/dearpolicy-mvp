@@ -50,6 +50,8 @@ go("4pm",S,"POLICY SCHEDULE\nPolicy Number\nH-44120\nThe Insured\nOriel Tamsin\n
 go("UK home, start and end dates",S,"Home Insurance Schedule\nPolicy number: UKH/88120\nYour details: Oriel Tamsin, 12 Coral Way\nStart date: 1 March 2026\nEnd date: 28 February 2027",{no:"UKH/88120",s:N,e:E});
 go("maid policy under the insurer's address",S,"Merlion Reef\n12 Coral Way\nPage 1 of 2\nMaid Insurance Policy\nPolicy No: FDW-88120\nWorker: Oriel Tamsin\nPeriod 1 Mar 2026 to 28 Feb 2028",{no:"FDW-88120"});
 go("app summary with a next payment and a condition",S,"Your cover at a glance\nHi Oriel Tamsin\nPolicy: MR-552010\nCover starts 1 March 2026\nCover ends 28 February 2027\nNext payment due 1 April\nWe will not pay if the policy is not in force.",{no:"MR-552010"});
+for (const l of ["This card is not valid without photo ID.", "Return the card once your policy is terminated.", "Call us if your card has expired."]) go("medical card that prints: " + l, C, "Larch Reef Health\nMedical card\nOriel Tamsin\nMember ID: 88120\nPanel clinics: any\nCo-payment S$10\n" + l, {});
+never("medical card no longer valid", C, "Larch Reef Health\nMedical card\nOriel Tamsin\nMember ID: 88120\nPanel clinics: any\nCo-payment S$10\nThis card is no longer valid.");
 go("medical card with panel clinics",C,"Larch Reef Health\nMedical card\nOriel Tamsin\nMember no. LH-20815\nPlan: Silver 100\nPanel clinics: call 6000 0000\nCo-payment S$10",{});
 never("gym with a health plan row",C,"FitLab Gym\nMember card\nOriel Tamsin\nMembership no. 2201 8890\nHealth plan: Gold\nValid from 01 Mar 2026 to 28 Feb 2027");
 never("pharmacy card with plan offers",C,"Harbour Pharmacy\nRewards member card\nOriel Tamsin\nMember ID: 2201889\nHealth plan offers for members\nValid until 31 Dec 2027");

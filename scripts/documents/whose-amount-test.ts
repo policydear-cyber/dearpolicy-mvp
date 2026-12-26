@@ -48,6 +48,38 @@ T("W6 names that hold one another, a column with no figure and a figure on no li
   assert.equal(printedForAnother("Insured\tOriel Tamsin\tCorvin Tamsin\nDeath\tas spouse\tS$50,000", "Death\tas spouse\tS$50,000", 50000, O, [O, K]), false);
   assert.equal(printedForAnother(BLOCKS, "Accidental death", 70000, O, [O, K]), false);
 });
+T("W8 a true or shared amount is not taken from the person", () => {
+  const his = (page: string, amount: number, evidence: string, everyone = [O, K]) => printedForAnother(page, evidence, amount, O, everyone);
+  const blocks = `${O}\nDeath S$100,000\n${K}\nDeath S$50,000`, D = (n: string) => `Death S$${n}`;
+  assert.equal(his(`${blocks}\nFamily total\n${D("150,000")}`, 150000, D("150,000")), false, "family total");
+  assert.equal(his(`${blocks}\nAll insured persons\n${D("300,000")}`, 300000, D("300,000")), false, "everyone's limit");
+  assert.equal(his(`Lives insured\n${O}\n${K}\n${D("500,000")}\nRider for ${O}\n${D("50,000")}`, 500000, D("500,000")), false, "joint life and an own rider");
+  assert.equal(his(`${K}\n12 Coral Way\nPolicy schedule\n${D("100,000")}\nOptional\n${O}\n${D("20,000")}`, 100000, D("100,000")), false, "the address above the schedule");
+  for (const by of ["Signed: ", "Prepared for ", "Spouse's name: "]) assert.equal(his(`${O}\n${D("20,000")}\n${by}${K}\n${D("100,000")}`, 100000, D("100,000")), false, by);
+  assert.equal(his(`Name\tRelation\tPremium\n${O}\tSelf\tS$20.00\nBeneficiary\tShare\tSum\n${K}\tSpouse\tS$50,000`, 50000, `${K}\tSpouse\tS$50,000`), false, "another table");
+  assert.equal(his(`Benefit\t${O}\t${K}\nDeath\tS$100,000\tS$50,000\nBenefit\tPlan A\tPlan B\nHospital\tS$200.00\tS$300.00`, 300, "Hospital\tS$200.00\tS$300.00"), false, "a plan table under the people's");
+  assert.equal(his(`TAMSIN ORIEL\tSelf\tS$100,000\n${O}\tOption\tS$5,000\n${K}\tSpouse\tS$50,000`, 100000, "TAMSIN ORIEL\tSelf\tS$100,000", [O, "Tamsin Oriel", K]), false, "the family name first");
+});
+T("W9 another's amount under Dependants, Spouse or a plan row is still theirs", () => {
+  assert.equal(printedForAnother(`Name\tRelation\tSum\n${O}\tSelf\tS$100,000\nDependants\n${K}\tSpouse\tS$50,000`, `${K}\tSpouse\tS$50,000`, 50000, O, [O, K]), true);
+  assert.equal(printedForAnother(`Main insured: ${O}\nDate of birth: 04/05/1984\nDeath S$100,000\nSpouse: ${K}\nDate of birth: 09/10/1986\nDeath S$50,000`, "Death S$50,000", 50000, O, [O, K]), true);
+  assert.equal(printedForAnother(`Benefit\t${O}\t${K}\nPlan\tGold\tSilver\nDeath\tS$100,000\tS$50,000`, "Death\tS$100,000\tS$50,000", 50000, O, [O, K]), true);
+});
+T("W10 a swapped total and permanent disability sum is still seen", () => assert.equal(printedForAnother(`${O}\nTotal and permanent disability S$100,000\n${K}\nTotal premium S$20.00\nTotal and permanent disability S$50,000`, "Total and permanent disability S$50,000", 50000, O, [O, K]), true));
+T("W11 a beneficiary, a signature or a heading for both opens no one's block", () => {
+  const d = (n: string, to: string) => `Death benefit: S$${n}, beneficiary ${to}`, to = (n: string, w: string) => `Death S$${n} to ${w}`;
+  const own = (page: string, amount: number, evidence: string, who = O) => assert.equal(printedForAnother(page, evidence, amount, who, [O, K]), false, evidence);
+  const couple = `Insured person: ${O}\n${d("100,000", K)}\nInsured person: ${K}\n${d("80,000", O)}`;
+  own(couple, 100000, d("100,000", K)); own(couple, 80000, d("80,000", O), K);
+  own(`${O}\n${to("100,000", K)}\n${K}\n${to("80,000", O)}`, 100000, to("100,000", K));
+  for (const heading of ["Both insured persons", `${O} and ${K}`, "Cover for all insured persons"]) own(`${O}\nDeath S$100,000\n${K}\nDeath S$80,000\n${heading}\nDeath S$500,000`, 500000, "Death S$500,000");
+  for (const by of ["Signed by", "Witnessed by:", "Verified by", "Loan taken with"]) own(`${O}\nDeath S$100,000\n${by} ${K}\nBenefits from 1 May 2027\nDeath S$250,000`, 250000, "Death S$250,000");
+});
+T("W12 names over the columns with no first cell", () => {
+  const page = `${O}\t${K}\nDeath\tS$100,000\tS$50,000`, row = "Death\tS$100,000\tS$50,000";
+  assert.equal(printedForAnother(page, row, 50000, O, [O, K]), true); assert.equal(printedForAnother(page, row, 100000, O, [O, K]), false);
+  assert.equal(printedForAnother(page, row, 100000, K, [O, K]), true);
+});
 T("W7 a long page is read quickly", () => { const at = Date.now(); printedForAnother((BLOCKS + "\n" + " ".repeat(500) + "\n").repeat(300), "Accidental death S$50,000", 50000, O, [O, K]); assert.ok(Date.now() - at < 1500, String(Date.now() - at)); });
 console.log(`whose amount: ${failed} failed`);
 if (failed) process.exit(1);
