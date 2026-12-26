@@ -1,4 +1,5 @@
 "use client";
+import { stillUnsure } from "@/lib/policies/unsure-name";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
@@ -17,7 +18,7 @@ import { uploadedForName } from "@/lib/policies/uploaded-for";
 type Policy = {
   id: string; product_name: string | null; original_filename: string | null; insurer?: string | null; document_role?: string | null; policy_number?: string | null; processing_status: string; processing_error?: string | null; created_at?: string | null;
   personal_coverage_confirmed: boolean; detected_people: { name: string; matchedFamilyMemberId: string | null }[];
-  upload_choice?: string | null; linked_people?: { id: string }[]; page_count?: number | null;
+  upload_choice?: string | null; linked_people?: { id: string }[]; page_count?: number | null; needs_review?: boolean; review_reason?: string | null;
 };
 type Claim = { id: string; family_member_id: string; conversation_id?: string | null; event_summary: string | null; updated_at: string;
   display?: { label: string; tone: "info" | "waiting" | "ready"; requestedDocuments: string[] } | null };
@@ -113,6 +114,15 @@ export function HomeAttention({ memberId, family = [], askedAbove = [] }: { memb
   if (names.length && canManage) items.push({ key: "names", tone: "info", href: `/policies#doc-${names[0].policy.id}`, action: "Confirm",
     title: names.length === 1 ? `Who is “${names[0].name}”?` : `${names.length} names to confirm`,
     detail: names.length === 1 ? `Named in ${docName(names[0].policy)}. DearPolicy won’t use this document for that person until you say who they are.` : "Named in your documents. DearPolicy won’t use those documents for these people until you say who they are." });
+  // A policy that prints somebody not in Family, kept with the person it was uploaded for: its cover and premium count as
+  // theirs until someone says who it is (TE2 round 187 #1, a friend's policy "Covered" with no doubt said).
+  const unsure = all.filter((p) => p.personal_coverage_confirmed && p.processing_status === "ready" && p.needs_review)
+    .flatMap((p) => stillUnsure(p, family).map((u) => ({ policy: p, ...u })))
+    // On that person's Home and the opening one, not on everybody's.
+    .filter((u) => here || u.memberId === memberId);
+  for (const u of unsure) items.push({ key: `unsure-${u.policy.id}-${u.name}`, tone: "warn", href: canManage ? `/policies#doc-${u.policy.id}` : null, action: "Check",
+    title: `“${docName(u.policy)}” is in the name of ${u.name}`,
+    detail: `${u.inFamily ? "" : "Nobody in your family has that name. "}It counts as ${u.kept}’s because it was uploaded for ${u.kept}. ${canManage ? "Check who it is for." : "The household owner can say who it is for."}` });
   for (const c of claims ?? []) {
     if (!here && c.family_member_id !== memberId) continue;
     const tone = c.display?.tone;
