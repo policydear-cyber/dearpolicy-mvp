@@ -165,5 +165,6 @@ test("The household-deleted page: someone with another household goes on to it, 
   await page.waitForURL((u) => u.pathname === "/");
   // The dev server runs the page's effect twice, so the first of two moves Home can be cut short by the second.
   await page.goto("/household/deleted", { waitUntil: "commit" });
-  await expect(page).toHaveURL((u) => u.pathname === "/");
+  // A pattern, never a function: given a function, Playwright gives up at once when a move is cut short; a pattern is asked again.
+  await expect(page).toHaveURL(/^https?:\/\/[^/]+\/(?:[?#]|$)/);
 });
