@@ -15,7 +15,7 @@ test("a limit, a condition or a second amount beside the amount is given as prin
   for (const [line, amount] of [["Monthly benefit: S$4,000 or 75% of salary, whichever is lower", 4000], ["Medical expenses overseas: S$500,000 (S$150,000 if aged 70 or over)", 500000],
     ["Pregnancy complications: S$10,000 per pregnancy, once only", 10000], ["Alternative accommodation: up to S$200 per day for 90 days", 200], ["Scaling: S$80 per visit, 2 visits a year", 80],
     ["Root canal: S$400 after a co-payment of S$50", 400], ["Vet fees: £3,000 a year with 20% co-insurance", 3000], ["Death benefit: US$12,000 less any benefit paid", 12000], ["Hospital cash: S$150 a day from the 4th day", 150],
-    ["Travel delay: S$100 for each full 6 hours, up to S$1,000", 100], ["Baggage: RM 5,000 total, RM 500 per item", 5000], ["Final expenses\tS$300 if your pet is over 1 year old", 300]] as const)
+    ["Baggage: S$3,000, S$500 per item", 3000], ["Travel delay: S$100 for each full 6 hours, up to S$1,000", 100], ["Baggage: RM 5,000 total, RM 500 per item", 5000], ["Final expenses\tS$300 if your pet is over 1 year old", 300]] as const)
     assert.equal(beside(line, amount), line.split(/[:\t]\s*/).slice(1).join(": "), line);
 });
 test("a plain amount, its own unit and what the row already says add nothing", () => {
@@ -93,6 +93,8 @@ test("through the table: the words are under the amount, once, and the amount an
   const said = row("Vet fees: S$3,000 a year with 20% co-insurance", "Vet fees", 3000, { conditions: ["with 20% co-insurance"] });
   assert.equal(rowDetail(said), "with 20% co-insurance");
   assert.equal(rowDetail(row("Renovation: S$80,000", "Renovation", 80000)), "");
+  // A limit for any one item is no second plan's figure: the row was dropped whole (TE2 round 194).
+  for (const own of ["S$5,000, S$1,000 any one item", "S$5,000, S$1,000 for any single article"]) { const v = row(`Valuables: ${own}`, "Valuables", 5000); assert.equal(shortFigure(v).text, "S$5,000"); assert.equal(rowDetail(v), own); }
 });
 console.log(`line qualifier: ${passed} passed, ${failures.length} failed`);
 for (const f of failures) console.error(" - " + f);

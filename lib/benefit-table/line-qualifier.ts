@@ -22,11 +22,14 @@ const flat = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}%.]+/gu, " ").r
 /** `phrase` in `text` as whole words: "5% co-insurance" is not said by "25% co-insurance". */
 const says = (text: string, phrase: string) => ` ${text} `.includes(` ${phrase} `);
 const LONGEST = 240;
+/** The money figures of a text, each without the comma or stop after it: "S$5,000, S$1,000 any one item" is two figures joined
+ * by a comma, not two columns. */
+const moneyIn = (t: string) => anyMoneyFigures(t).map((f) => ({ ...f, length: t.slice(f.index, f.index + f.length).replace(/[,.\s]+$/, "").length }));
 
 /** What the words stand beside: an amount, the share a row pays ("80%"), or "As charged". */
 export type Beside = number | { percent: number } | "as_charged";
 const AS_CHARGED = /\bas\s+charged\b/i;
-const holds = (cell: string, what: Beside) => typeof what === "number" ? anyMoneyFigures(cell).some((f) => Math.abs(f.value - what) < 0.005)
+const holds = (cell: string, what: Beside) => typeof what === "number" ? moneyIn(cell).some((f) => Math.abs(f.value - what) < 0.005)
   : what === "as_charged" ? AS_CHARGED.test(cell) : [...cell.matchAll(/(\d+(?:\.\d+)?)\s?%/g)].some((m) => Number(m[1]) === what.percent);
 const JOINS = ["or", "and", "less", "minus", "plus", "with", "up", "max", "maximum", "limited", "of", "subject", "otherwise", "then"];
 /** Words that tie a second figure to the first one. A closed list: any other word before it names somebody or something else. */
@@ -37,7 +40,7 @@ const NOT_TIED = /\b(?:previously|formerly|was|were|plan|option|tier|class)\b/i;
  * of the closed list ("S$5,000 total, S$500 per item"). Another person's, benefit's or plan's figure is not ("Nora Aziz
  * S$500,000, Omar Aziz S$300,000", "S$100,000 Annual premium S$900"; Critic on #1576). */
 function oneStatement(own: string): boolean {
-  const figures = [...anyMoneyFigures(own).map((f) => [f.index, f.index + f.length]), ...[...own.matchAll(/\d+(?:\.\d+)?\s?%/g)].map((m) => [m.index, m.index + m[0].length])].sort((x, y) => x[0] - y[0]);
+  const figures = [...moneyIn(own).map((f) => [f.index, f.index + f.length]), ...[...own.matchAll(/\d+(?:\.\d+)?\s?%/g)].map((m) => [m.index, m.index + m[0].length])].sort((x, y) => x[0] - y[0]);
   const asCharged = /^.*?\bas\s+charged\b/i.exec(own)?.[0].length ?? 0;
   for (let i = 1; i < figures.length; i++) {
     const gap = own.slice(figures[i - 1][1], figures[i][0]), open = gap.lastIndexOf("(");
@@ -80,14 +83,14 @@ export function lineQualifier(line: string | null | undefined, benefit: string, 
   const left = [...own.matchAll(LIMITS)].filter((m) => {
     const rest = own.slice(m.index);
     // "Up to S$600" straight before the row's own amount is the figure itself, and so is the row's own share.
-    if (/^(?:up\s+to|max(?:imum)?(?:\s+of)?|limited\s+to)\s/i.test(m[0]) && Math.abs((anyMoneyFigures(rest)[0]?.value ?? NaN) - amount) < 0.005) return false;
+    if (/^(?:up\s+to|max(?:imum)?(?:\s+of)?|limited\s+to)\s/i.test(m[0]) && Math.abs((moneyIn(rest)[0]?.value ?? NaN) - amount) < 0.005) return false;
     if (typeof what === "object" && /%$/.test(m[0]) && holds((own.slice(0, m.index).match(/[\d.]*$/)?.[0] ?? "") + m[0], what)) return false;
     const near = rest.slice(0, m[0].length + 14).replace(/[\p{L}\p{N}]+$/u, (w, i: number) => (/^[\p{L}\p{N}]/u.test(rest.slice(m[0].length + 14)) && i >= m[0].length ? "" : w));
     return !says(known, flat(near).split(" ").slice(0, 4).join(" "));
   });
   // A second amount with its own words: "S$10,000 (S$5,000 for pre-existing conditions)", "S$5,000 total, S$500 per item".
-  const figures = anyMoneyFigures(own), words = figures.reduceRight((t, f) => t.slice(0, f.index) + " " + t.slice(f.index + f.length), own);
-  const second = typeof what === "number" && /\p{L}{3,}/u.test(words) && figures.some((f) => Math.abs(f.value - amount) >= 0.005 && !said.some((t) => anyMoneyFigures(t).some((x) => x.value === f.value)));
+  const figures = moneyIn(own), words = figures.reduceRight((t, f) => t.slice(0, f.index) + " " + t.slice(f.index + f.length), own);
+  const second = typeof what === "number" && /\p{L}{3,}/u.test(words) && figures.some((f) => Math.abs(f.value - amount) >= 0.005 && !said.some((t) => moneyIn(t).some((x) => x.value === f.value)));
   return left.length || second ? own : null;
 }
 
@@ -99,7 +102,7 @@ export function sumQualifier(cover: Sum, rows: readonly { source: { documentId: 
   const line = cover.source.excerpt, sum = cover.sumInsured;
   if (sum == null || !line || cover.fallingWords || cover.agedWords || cover.paidPart) return null;
   if (rows.some((r) => r.source.documentId === cover.source.documentId && r.source.page === cover.source.page && flat(r.source.excerpt) === flat(line))) return null;
-  const cell = line.split("\t").find((c) => holds(c, sum)) ?? "", at = anyMoneyFigures(cell).find((f) => Math.abs(f.value - sum) < 0.005);
+  const cell = line.split("\t").find((c) => holds(c, sum)) ?? "", at = moneyIn(cell).find((f) => Math.abs(f.value - sum) < 0.005);
   if (!at || !/^\s*(?:[(,;]\s*\S|(?:less|or|if|until|after|only|subject|unless|provided|per|for|reducing|falling|with|on|when|except|excluding|in|and)\b)/.test(cell.slice(at.index + at.length))) return null;
   return lineQualifier(line, /^([^:\d]{2,60}):/.exec(cell.trim())?.[1] ?? "", sum, [cover.cover]);
 }
