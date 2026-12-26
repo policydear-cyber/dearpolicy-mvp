@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { paidPartWords } from "@/lib/documents/paid-part";
 import { replacedSums,replacedSumWords } from "@/lib/policies/replaced-sum";
-import { startsLater, startsLaterWords, tableConditions } from "@/lib/policies/row-wait";
+import { besideWords, startsLater, startsLaterWords, tableConditions } from "@/lib/policies/row-wait";
 import { fallingRowWords, saysStartingSum } from "@/lib/documents/falling-sum";
 import type { NextRequest } from "next/server";
 import { z } from "zod";
@@ -333,6 +333,9 @@ export async function GET(request:NextRequest){
       })():false;
       // An optional cover this person's own schedule prints as not taken: its words, never its amount.
       const notTaken=PERSONAL_AUTHORITY_ROLES.has(row.document_role??"")?notTakenOnPage(rowPages.get(row.policy_id+":"+row.source_page),row.quote):null;
+      // What its line prints beside the amount, as Coverage shows it: "S$200 per day, double in ICU" is not a plain S$200.
+      const beside=notTaken||planColumns||term||row.reviewed_at?{words:null,youPay:false}:besideWords({documentId:row.policy_id,benefit:row.benefit_name,amount:stub.formulaValue,page:row.source_page,quote:row.quote},tableRowsAll);
+      const ties=tiesOf(row,stub.conditions),later=waits(row,stub.conditions,stub.formulaValue),said=[beside.words,...ties].filter((x):x is string=>!!x&&!later?.includes(x));
       return {
         id:row.id,policyId:row.policy_id,
         productName:row.product_name??row.document_product,
@@ -344,7 +347,8 @@ export async function GET(request:NextRequest){
         traits:Array.isArray(row.traits)?row.traits:[],
         ...formula,
         // The whole point of the screen: the rule as a sentence, not a schema.
-        pays:notTaken?notTaken.charAt(0).toUpperCase()+notTaken.slice(1):term?describeScheduleTerm(row.row_kind!,stub.formulaValue,saidIn,`${row.benefit_name} ${row.quote??""}`):describeBenefitFormula({...formula,currency:saidIn,quote:stub.quote,benefitName:stub.benefitName,reviewedAt:stub.reviewedAt}),
+        pays:notTaken?notTaken.charAt(0).toUpperCase()+notTaken.slice(1):term?describeScheduleTerm(row.row_kind!,stub.formulaValue,saidIn,`${row.benefit_name} ${row.quote??""}`):(beside.youPay?"You pay ":"")+describeBenefitFormula({...formula,currency:saidIn,quote:stub.quote,benefitName:stub.benefitName,reviewedAt:stub.reviewedAt}),
+        printedBeside:startsLaterWords(said),
         ...(fromSettings&&!fromSettings.stated?{currencyFromSettings:true as const}:{}),
         // The column of a multi-column table: the plan tier or person class.
         tier:row.tier,rowKind:row.row_kind??"benefit",
@@ -352,7 +356,7 @@ export async function GET(request:NextRequest){
         // What the page adds after a name cut at its stored length: ")" or "…" (lib/policies/cut-name).
         nameSuffix:cutNameSuffix(row.benefit_name,row.quote),
         // A plan the household's documents settle: the "which plan is yours is not shown" note no longer applies.
-        conditions:conditionsWithPlan(stub.conditions,planFigure).concat(whose&&!whose.size?[NOT_TOLD_NOTE]:[]).concat([partPaidRow(row,stub.formulaValue)].flatMap(x=>x?[paidPartWords(x.part)]:[])).concat(tiesOf(row,stub.conditions)),paidClaim:[partPaidRow(row,stub.formulaValue)].flatMap(x=>x?[paidPartWords(x.part)]:[])[0]??null,fallsNote:fallsRow(row,stub.formulaValue),replacedNote:replacedSumWords(replaced,{policyId:row.policy_id,benefit:row.benefit_name,value:stub.formulaKind==="fixed"?stub.formulaValue:null}),startsLater:waits(row,stub.conditions,stub.formulaValue),planColumns,planFigure,
+        conditions:conditionsWithPlan(stub.conditions,planFigure).concat(whose&&!whose.size?[NOT_TOLD_NOTE]:[]).concat([partPaidRow(row,stub.formulaValue)].flatMap(x=>x?[paidPartWords(x.part)]:[])).concat(ties),paidClaim:[partPaidRow(row,stub.formulaValue)].flatMap(x=>x?[paidPartWords(x.part)]:[])[0]??null,fallsNote:fallsRow(row,stub.formulaValue),replacedNote:replacedSumWords(replaced,{policyId:row.policy_id,benefit:row.benefit_name,value:stub.formulaKind==="fixed"?stub.formulaValue:null}),startsLater:later,planColumns,planFigure,
         requirements:stub.requirements,
         needsReview:row.needs_review,reviewedAt:row.reviewed_at,
         // Read from a heading above the row rather than from the row itself, and

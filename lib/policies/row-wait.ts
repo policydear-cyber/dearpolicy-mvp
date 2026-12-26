@@ -31,18 +31,30 @@ export function startsLater(conditions: readonly (string | null | undefined)[]):
   return [...new Set(said)];
 }
 
-type TableRow = { benefit: string; conditions: string[]; figure: { kind: string; amount?: number }; source: { documentId: string; page: number; excerpt: string } };
+type TableRow = { benefit: string; conditions: string[]; besideAmount?: string; youPay?: true; figure: { kind: string; amount?: number }; source: { documentId: string; page: number; excerpt: string } };
+type StoredRow = { documentId: string; benefit: string; amount: number | null; page: number | null; quote: string | null };
 const nameOf = (x: string) => x.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-/** What the checked benefit table keeps beside this very row: the same document, page, name and, where both have one, amount,
- * read from the same printed line. One schedule can print a benefit once for each person, so where the lines that match don't
- * all say the same wait, whose it is isn't known and nothing is said. */
-export function tableConditions(row: { documentId: string; benefit: string; amount: number | null; page: number | null; quote: string | null }, rows: readonly TableRow[]): string[] {
+/** The checked benefit table's rows of this very row: the same document, page, name and, where both have one, amount, read from the
+ * same printed line. */
+function sameRows(row: StoredRow, rows: readonly TableRow[]): TableRow[] {
   const own = nameOf(row.quote ?? "");
   if (!own) return [];
-  const same = rows.filter((r) => r.source.documentId === row.documentId && (row.page == null || r.source.page === row.page) && nameOf(r.benefit) === nameOf(row.benefit)
+  return rows.filter((r) => r.source.documentId === row.documentId && (row.page == null || r.source.page === row.page) && nameOf(r.benefit) === nameOf(row.benefit)
     && (row.amount == null || r.figure.amount == null || Math.abs(r.figure.amount - row.amount) < 0.005)
     && [nameOf(r.source.excerpt)].some((line) => !!line && (` ${line} `.includes(` ${own} `) || ` ${own} `.includes(` ${line} `))));
+}
+/** What it keeps beside the row. One schedule can print a benefit once for each person, so where the lines that match don't
+ * all say the same wait, whose it is isn't known and nothing is said. */
+export function tableConditions(row: StoredRow, rows: readonly TableRow[]): string[] {
+  const same = sameRows(row, rows);
   return new Set(same.map((r) => JSON.stringify(startsLater(r.conditions).sort()))).size === 1 ? same[0].conditions : [];
+}
+/** The words its line prints beside the amount, as Coverage shows them ("S$200 per day, double in ICU", "up to S$2,000 a year with
+ * 20% co-insurance"), and whether the household pays the amount itself. Benefits gave the amount alone (TE2 round 209). Only a row
+ * with an amount, and only where every matching line says the same. */
+export function besideWords(row: StoredRow, rows: readonly TableRow[]): { words: string | null; youPay: boolean } {
+  const same = row.amount == null ? [] : sameRows(row, rows).filter((r) => r.figure.amount != null), one = <T,>(of: (r: TableRow) => T) => new Set(same.map(of)).size === 1;
+  return { words: one((r) => r.besideAmount ?? null) ? same[0].besideAmount ?? null : null, youPay: one((r) => !!r.youPay) && !!same[0].youPay };
 }
 /** Beside the amount on Benefits, in the document's words. */
 export const startsLaterWords = (said: string[]) => (said.length ? `The document says ${said.map((s) => `“${s}”`).join(" ")}` : null);
