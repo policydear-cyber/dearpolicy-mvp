@@ -53,10 +53,13 @@ async function main() {
   });
   await test("what is paid instead in the first years stands with the benefit it names (TE2 round 201)", () => {
     const names = ["Funeral benefit", DEATH, "Accidental death benefit", "Terminal illness"];
-    for (const [s, name] of [["In the first 2 years we return the premiums you paid instead of the funeral benefit.", names[0]], ["During the first two policy years, we will refund the premiums paid, not the death benefit.", DEATH], ["If you die in the first 2 years, we return the premiums you paid.", DEATH],
-      ["We will return the premiums you paid instead of the funeral benefit in the first 2 years.", names[0]], ["If you die in the first year, we refund your premiums plus 10% interest, unless you die in an accident.", DEATH]]) assert.deepEqual(on(s, names), [name], s);
-    for (const s of ["In the first 2 years we return the premiums you paid.", "If you cancel in the first 14 days, we return the premiums you paid.", "In the first 2 years we do not return the premiums you paid instead of the funeral benefit.", "We return the premiums you paid instead of the funeral benefit."]) assert.deepEqual(on(s, names), [], s);
-    assert.deepEqual(takenOffSentences([{ text: "Plan B only:\nIf you die in the first 2 years, we return the premiums you paid." }]), []);
+    for (const [s, name] of [["In the first 2 years we return the premiums you paid instead of the funeral benefit.", names[0]], ["During the first two policy years, we will refund the premiums paid, not the death benefit.", DEATH], ["If you die in the first 2 years, we return the premiums you paid instead of the death benefit.", DEATH],
+      ["We will return the premiums you paid instead of the funeral benefit in the first 2 years.", names[0]], ["If you die in the first year, we refund your premiums plus 10% interest, not the death benefit, unless you die in an accident.", DEATH]]) assert.deepEqual(on(s, names), [name], s);
+    for (const s of ["In the first 2 years we return the premiums you paid.", "If you die in the first 2 years, we return the premiums you paid.", "If you cancel in the first 14 days, we return the premiums you paid.", "In the first 2 years we do not return the premiums you paid instead of the funeral benefit.", "We return the premiums you paid instead of the funeral benefit."]) assert.deepEqual(on(s, names), [], s);
+    const first = "In the first 2 years we return the premiums you paid instead of the death benefit.";
+    assert.deepEqual(takenOffSentences([{ text: `Plan B only:\n${first}` }]), []);
+    for (const more of ["If you die in an accident, we pay the death benefit.", "Death by accident is paid from day one.", "Accidental deaths are covered from the start.", "Policies that replaced an older one are not affected."]) assert.deepEqual(takenOffFor(DEATH, names, takenOffSentences([{ text: `${first}\n${more}` }])), [`${first} ${more}`]);
+    assert.deepEqual(takenOffFor(DEATH, names, takenOffSentences([{ text: `${first}\nAccidental death benefit: S$50,000` }])), [first]);
   });
   const url = process.env.DATABASE_URL ?? "";
   if (process.env.DEARPOLICY_DISPOSABLE_DB !== "1" || !/@(localhost|127\.0\.0\.1)[:/]|host=\//.test(url)) {

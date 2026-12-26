@@ -23,8 +23,8 @@ const SHAPES = [
 /** "The major stage amount is reduced by any early stage payment." */
 const REVERSED = new RegExp(String.raw`^${NAMED}\s+(?:is|are|will\s+be)\s+(?:reduced|lowered)\s+by\s+${NAMED}${PAID}[.]?$`, "iu");
 /** What is paid instead for a time: "In the first 2 years we return the premiums you paid instead of the funeral benefit." on a plan a
- * few months old, where Coverage said S$10,000 alone (TE2 round 201). Quoted on the benefit it names, or on the death benefit where it
- * says "if you die". Whether the time has passed is not worked out. */
+ * few months old, where Coverage said S$10,000 alone (TE2 round 201). Quoted on the benefit it names; a sentence that
+ * names none may be about one cause of death, so it is left alone (Critic on #1614). Whether the time has passed is not worked out. */
 const TIME = String.raw`(?:(?:in|during|within|for)\s+(?:the|your)\s+first\s+(?:(?:\d{1,2}|one|two|three|four|five|twelve|eighteen|twenty-four)\s+(?:policy\s+)?(?:years?|months?)|(?:policy\s+)?year)(?:\s+(?:of|after|from)\s+(?:the\s+|your\s+)?(?:policy|plan|cover|start(?:\s+date)?)(?:\s+start(?:s|\s+date)?)?)?)`;
 const RETURN = String.raw`(?:only\s+)?(?:return|refund|repay|pay\s+back|give\s+back)\s+(?:only\s+)?(?:all\s+)?(?:the\s+|your\s+|any\s+)?premiums?(?:\s+(?:(?:that\s+)?you\s+(?:have\s+)?paid|(?:already\s+)?paid(?:\s+(?:so\s+far|to\s+date))?))?(?:,?\s+(?:with(?:out)?\s+interest|plus\s+\d{1,3}%(?:\s+interest)?))?`;
 const DEATH = String.raw`if\s+(?:you|the\s+(?:life\s+(?:assured|insured)|insured(?:\s+person)?))\s+dies?`;
@@ -32,7 +32,7 @@ const UNLESS = String.raw`(?:,?\s+(?:unless|except|other\s+than)\b[^.;\d]{3,80})
 const INSTEAD = [
   String.raw`^${TIME},?\s+we\s+(?:will\s+)?${RETURN},?\s+(?:instead\s+of|(?:and\s+)?not|in\s+place\s+of)\s+(?:paying\s+)?${NAMED}${UNLESS}[.]?$`,
   String.raw`^we\s+(?:will\s+)?${RETURN},?\s+(?:instead\s+of|(?:and\s+)?not|in\s+place\s+of)\s+(?:paying\s+)?${NAMED}\s+${TIME}${UNLESS}[.]?$`,
-  String.raw`^${DEATH}(?:\s+from\s+(?:an\s+)?illness)?\s+${TIME},?\s+we\s+(?:will\s+)?${RETURN}(?:,?\s+(?:instead\s+of|(?:and\s+)?not|in\s+place\s+of)\s+(?:paying\s+)?${NAMED})?${UNLESS}[.]?$`,
+  String.raw`^${DEATH}(?:\s+from\s+(?:an\s+)?illness)?\s+${TIME},?\s+we\s+(?:will\s+)?${RETURN},?\s+(?:instead\s+of|(?:and\s+)?not|in\s+place\s+of)\s+(?:paying\s+)?${NAMED}${UNLESS}[.]?$`,
 ].map((s) => new RegExp(s, "iu"));
 /** Finds the pages that may print such a sentence. */
 export const TAKEN_OFF_SQL = String.raw`\m(taken\s+(off|out|from)|deducted\s+from|subtracted\s+from|part\s+of|paid\s+out\s+of|advance|reduces?|reduced\s+by|lowers?|lowered\s+by|comes?\s+(off|out)|deduct|subtract|take|accelerates?|return|refund|repay|pay\s+back|give\s+back)\M`;
@@ -44,6 +44,8 @@ const STAGE = new Set("early intermediate major advanced late".split(" "));
 const OTHER = /\b(?:not|never|no|unless|except|only|if|premiums?|excess|deductible|loans?|tax|fees?|charges?|spouse|child(?:ren)?|dependants?|instead|bonus(?:es)?)\b/iu;
 const words = (t: string) => (t.normalize("NFKC").toLowerCase().match(/\p{L}+/gu) ?? []).map((w) => (w.length > 3 && /[^s]s$/.test(w) && !/(?:is|us)$/.test(w) ? w.slice(0, -1) : w));
 
+/** What a sentence about the first years may go on with: "Death by accident is paid from day one." */
+const DEATHS = /\b(?:deaths?|died?|dies|dying|accident(?:s|al(?:ly)?)?|suicide)\b|\bnot\s+affected\b|\bfrom\s+(?:the\s+(?:start|first\s+day)|day\s+(?:one|1))\b/iu;
 /** A next sentence that changes this one: "This applies to Plan B only.", "However, the first claim is not taken off." */
 const GOES_ON = /^(?:(?:this|that)(?!\s+(?:plan|policy|certificate|document|schedule|letter|page|product|table|contract)\b)|these|those|it|they|however|but|except|unless|only|otherwise|provided)\b|\bnot\s+(?:be\s+)?(?:taken|deducted|subtracted|reduced|lowered|apply|applied)\b|^(?:if|where|when|for|with|under|on|before|after)\b.*\b(?:this|that)\b/iu;
 /** One plan, rider, option or person among several: "Plan B", "the Restore rider", "your spouse". "This policy" and "your plan" are the whole paper. */
@@ -69,7 +71,7 @@ export function takenOffSentences(pages: readonly { text: string }[], known: { p
     if (!instead && (sentence.length > 200 || /\d/.test(sentence) || OTHER.test(sentence.replace(/^(?:if|when|once)\s+we\b/i, "")))) return [];
     const m = SHAPES.map((re) => re.exec(sentence)).find(Boolean), r = m ? null : REVERSED.exec(sentence);
     if (!instead && !m && !r) return [];
-    const said = (t: string) => words(t).filter((w) => !FILLER.has(w)), from = instead ? (instead[1] ? said(instead[1]) : ["death"]) : said(m ? m[1] : r![2]), to = instead ? [] : said(m ? m[2] : r![1]);
+    const said = (t: string) => words(t).filter((w) => !FILLER.has(w)), from = said(instead ? instead[1] : m ? m[1] : r![2]), to = instead ? [] : said(m ? m[2] : r![1]);
     if (!from.length || (!to.length && !instead)) return [];
     // Under a line that says whose, which or when, it is not said of the whole paper ("Plan B only:", "This section is for the Restore rider.").
     const above = all[i - 1] ?? "";
@@ -77,7 +79,7 @@ export function takenOffSentences(pages: readonly { text: string }[], known: { p
       || (names(above) && !/^[\p{L}\s]{4,30}:/u.test(above))) return [];
     // Quoted with the sentences that change it, or not at all (Critic on #1606).
     let end = i + 1;
-    const changes = (t: string) => GOES_ON.test(t) || (/[.!]$/.test(t) && !NOT_ABOUT.test(t) && (one(t, own) || names(t) || ALSO.test(t) || /\bin\s+full\b|\bfull\s+(?:\p{L}+\s+){0,3}(?:amount|sum|benefit)\b/iu.test(t)));
+    const changes = (t: string) => GOES_ON.test(t) || (!!instead && /[.!]$/.test(t) && DEATHS.test(t)) || (/[.!]$/.test(t) && !NOT_ABOUT.test(t) && (one(t, own) || names(t) || ALSO.test(t) || /\bin\s+full\b|\bfull\s+(?:\p{L}+\s+){0,3}(?:amount|sum|benefit)\b/iu.test(t)));
     while (end < all.length && (changes(all[end]) || (end > i + 1 && /\bexceptions?\b/iu.test(all[end - 1])))) end++;
     const whole = all.slice(i, end).join(" ");
     return end - i > 3 || whole.length > 400 ? [] : [{ sentence: whole, from, to }];
