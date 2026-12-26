@@ -314,8 +314,9 @@ export async function linkRelatedReferenceDocuments(accountId: string, policyId:
 }
 
 const PAID_ROLES = ["premium_receipt", "renewal_statement", "annual_statement", "claim_receipt"];
-/** Marks a match made by this rule, so it alone is looked at again (a plan match has 0.95 or 0.82). */
-const LOOSE_PAGE_CONFIDENCE = 0.9;
+/** Marks a match made by this rule, so it alone is looked at again: a figure no other match has or had (a plan match has 0.95 or
+ * 0.82). */
+const LOOSE_PAGE_CONFIDENCE = 0.87;
 /** The household has said whose this page is: a match this rule made to anyone else goes. Matches to a plan's wording stay.
  * `run` is the caller's own transaction, when it has one. */
 export async function dropLoosePageMatches(accountId: string, policyId: string, keep: string[], run: (sql: string, params: unknown[]) => Promise<unknown> = query): Promise<void> {

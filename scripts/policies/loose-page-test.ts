@@ -83,8 +83,9 @@ async function main() {
         await doc({ ...schedule("HL-LT-6601", "Oriel Tamsin"), member: oriel });
         const plan = await doc(page("HL-LT-6601")), own = await doc(page("HL-LT-6601"));
         await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source,confidence) VALUES($1,$2,$3,'scheme_reference_match',0.82),($4,$2,$3,'user_declared',1)", [plan, corvin, account, own]);
+        const older = await doc(page("HL-LT-6601")); await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source,confidence) VALUES($1,$2,$3,'scheme_reference_match',0.9)", [older, corvin, account]);
         const other = await doc({ ...schedule("HL-LT-6601", "Corvin Tamsin"), member: corvin }); await linkLoosePages(account, other);
-        assert.deepEqual(await links(plan), ["corvin:scheme_reference_match"]); assert.deepEqual(await links(own), ["corvin:user_declared"]);
+        assert.deepEqual(await links(plan), ["corvin:scheme_reference_match"]); assert.deepEqual(await links(older), ["corvin:scheme_reference_match"]); assert.deepEqual(await links(own), ["corvin:user_declared"]);
       });
       await T("D5 the household says whose page it is: the match to anyone else goes and stays away, a plan's wording match stays", async () => {
         await doc({ ...schedule("HL-LT-8801", "Oriel Tamsin"), member: oriel });
