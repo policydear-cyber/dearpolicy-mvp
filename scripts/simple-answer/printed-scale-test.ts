@@ -167,6 +167,11 @@ for (const [line, quote, sum] of [["Sum assured S$2M | Annual premium S$1,200", 
 for (const above of ["Premium", "Premiums", "Charges"]) for (const given of ["S$1.50M", "S$1.50", "S$1,500,000"]) test(`a limit under the bare title ${above}, given ${given}, shows no sum`, () => assert.deepEqual(amounts([[above, "Annual limit | S$1.50M"]], "Annual limit | S$1.50M", given, null), []));
 for (const line of ["Cost of sum assured S$8.50M", "Yearly charge on sum assured S$8.50M"]) test(`${line}, cut to its cover, is a price`, () => assert.deepEqual(amounts([[line]], "sum assured S$8.50M", "S$8.50M", null), ["S$8.50"]));
 test("a sum cut before its month is a price", () => assert.deepEqual(amounts([["Annual limit | S$1.50M a month"]], "Annual limit | S$1.50M", "S$1.50M", null), ["S$1.50"]));
+// A cover no list holds, with no word of a price near it: no sum rather than a few dollars (Critic, PR 1591).
+for (const [line, small] of [["Death benefit S$1.50M", "S$1.50"], ["Accidental death | S$2.00M", "S$2"], ["Personal liability\tRM1.20M", "RM1.20"]]) for (const quote of [line, line.replace(/^.*?(S\$|RM)/, "$1")]) for (const given of [quote.replace(/^.*?(S\$|RM)/, "$1"), small])
+  test(`${line}, quoted ${quote}, given ${given}, shows no few dollars`, () => assert.deepEqual(amounts([["Benefits", line]], quote, given, null), []));
+for (const lines of [["Monthly premium", "Critical illness rider\tS$8.50M"], ["Rider\tMale\tFemale", "Critical illness\tS$8.50M"], ["Cost of cover", "Death\tS$8.50M"], ["Death S$8.50M a month"], ["Death S$8.50M", "per month"], ["Your fee S$8.50M"]]) test(`${lines.join(" / ")} is the price it prints`, () => assert.deepEqual(amounts([lines], lines.find((l) => l.includes("8.50"))!, "S$8.50M", null), ["S$8.50"]));
+for (const after of ["Premium term 20 years", "Premium payment period: 25 yrs", "Premium waived", "Premium term to age 65"]) test(`Sum assured S$1.50M | ${after}`, () => assert.deepEqual(amounts([[`Sum assured S$1.50M | ${after}`]], `Sum assured S$1.50M | ${after}`, "S$1.50M", null), ["S$1,500,000"]));
 // The premium in its own cell after the cover.
 for (const [line, given, sum] of [["Sum assured S$1.50M | Annual premium S$2,000", "S$1.50M", "S$1,500,000"], ["Sum assured\tS$10M\tAnnual premium\tS$12,000", "S$10M", "S$10,000,000"], ["Sum insured: S$2.00M, monthly premium S$85.50", "S$2.00M", "S$2,000,000"], ["Annual limit | S$1.50M | Premium | S$2,000 per year", "S$1.50M", "S$1,500,000"]]) for (const quote of [line, line.slice(0, line.indexOf("M") + 1), given]) {
   for (const say of [given, sum]) test(`${line}, quoted ${quote}, given ${say}`, () => assert.deepEqual(amounts([[line]], quote, say, null), [sum]));
@@ -183,6 +188,27 @@ test("a limit between a title and another row is still millions", () => assert.d
 for (const [row, quote, small] of [["The annual limit is S$1.50M for each person insured.", "The annual limit is S$1.50M", "S$1.50"], ["Annual limit | RM1.20M for each life", "Annual limit | RM1.20M", "RM1.20"], ["Aggregate limit | S$100 M for all insured persons", "Aggregate limit | S$100 M", "S$100"]])
   for (const given of [quote.replace(/^.*?(S\$|RM)/, "$1"), small]) test(`${quote} cut from ${row}, given ${given}, shows no small sum`, () => assert.deepEqual(amounts([[row]], quote, given, null), []));
 for (const [row, quote] of [["Premium for sum assured\tS$8.50M", "sum assured\tS$8.50M"], ["Sum assured\tS$8.50M\tS$9.60F", "Sum assured\tS$8.50M"], ["Annual limit | S$8.50M per month", "Annual limit | S$8.50M"]]) test(`${quote} cut from ${row} is the price it prints`, () => assert.deepEqual(amounts([[row]], quote, "S$8.50M", null), ["S$8.50"]));
+test("a cover of a few dollars is not read in a quote of two lines, whatever the other line says", () => {
+  for (const other of ["Annual limit\tS$1.50M", "Annual limit\tS$2.50M"]) for (const rows of [[other, "Death benefit\tS$1.50M"], ["Death benefit\tS$1.50M", other]]) assert.deepEqual(amounts([rows], rows.join("\n"), "S$1.50", null), [], rows.join(" / "));
+});
+test("a death benefit of millions is never a few dollars because the paper speaks of costs somewhere", () => {
+  const row = "Death benefit\tS$1.50M";
+  for (const page of [["This plan helps with the costs of a serious accident.", "Benefits", row], ["We pay hospital charges and fees in full.", row], ["There is no fee for this certificate.", ...Array.from({ length: 12 }, (_, i) => `Clause ${i + 1} applies`), row],
+    ["Contributions are made by your employer.", row], [row, "Medical costs are paid as charged."], [row, "Clinic visit co-pay fee S$10.00"], ["Claim fee S$50.00", row], ["Fees and charges: see page 4", row], ["Premium: S$45.00 a month", "Schedule of benefits", row], ["Sex: M", "Your cover at a glance", row]])
+    assert.deepEqual(amounts([page], row, "S$1.50", null), [], page.join(" / "));
+  for (const page of [["Benefits and premiums", "Cost per month", row], ["Monthly premium", row]]) assert.deepEqual(amounts([page], row, "S$1.50", null), ["S$1.50"], page.join(" / "));
+});
+test("a few dollars stay a price where the table says it is one, however far up or underneath", () => {
+  const rows = (n: number) => Array.from({ length: n }, (_, i) => `Rider ${String.fromCharCode(65 + i)}\tS$2.00M`), row = "Fracture rider\tS$1.50M";
+  for (const page of [["Monthly premium", ...rows(12), row], ["Cost per month", ...rows(12), row], ["Charges per S$1,000", row], ["Charges from S$1.20 each month", row], ["Payment mode: M", row], [row, "Hospital rider\tS$3.00M", "Total monthly premium S$5.00"], [row, "(M = monthly)"]])
+    assert.deepEqual(amounts([page], row, "S$1.50", null), ["S$1.50"], page.join(" / "));
+  assert.deepEqual(amounts([["Deductible\tS$2.00M\tS$24.00Y"]], "Deductible\tS$2.00M\tS$24.00Y", "S$2.00", null), ["S$2"]);
+  for (const page of [["Annual premium\tS$2,000", ...Array.from({ length: 9 }, (_, i) => `Clause ${i + 1} applies`), row], [row, "Annual premium\tS$2,000"]]) assert.deepEqual(amounts([page], row, "S$1.50", null), [], `${page[0]}: a premium of its own says nothing of it`);
+});
+test("another row's own fee makes no price of a cover", () => {
+  for (const above of ["Surgeon's fees\tS$5,000", "Hospital charges\tS$500"]) assert.deepEqual(amounts([[above, "Death benefit\tS$1.50M"]], "Death benefit\tS$1.50M", "S$1.50", null), [], above);
+  assert.deepEqual(amounts([["Death benefit\tS$1.50M", "Hospital cash\tS$200"]], "Death benefit\tS$1.50M\nHospital cash\tS$200", "S$200", null), ["S$200"]);
+});
 test("a second line cut short is read by its own whole line", () => assert.ok(!amounts([["Annual limit\tS$1.50M", "Annual limit\tS$8.50M per month"]], "Annual limit\tS$1.50M\nAnnual limit\tS$8.50M", "S$8,500,000", null).length));
 for (const [under, given, not] of [["Premium\tS$85.50M", "S$85.50M", "S$85,500,000"], ["Male, 35\tS$85M", "S$85M", "S$85,000,000"]]) for (const say of [given, not]) test(`${under} quoted with the limit above it, given ${say}, is no sum in millions`, () => { const got = amounts([[`Annual limit\tS$1.50M`, under]], `Annual limit\tS$1.50M\n${under}`, say, null); assert.ok(!got.includes(not), got.join()); });
 for (const row of ["Annual limit premium\tS$1.50M", "Premium for sum assured\tS$1.50M", "Annual limit\tS$1.50M\tS$1.60F", "Annual limit\tS$12.50M", "Annual premium\tS$1.50M", "35\tS$1.50M"]) test(`${row} is not read as millions`, () => assert.deepEqual(amounts([[row]], row, `S$${row.includes("12.50") ? "12,500,000" : "1,500,000"}`, null), []));

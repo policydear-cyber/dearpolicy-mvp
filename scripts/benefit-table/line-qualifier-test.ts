@@ -94,6 +94,9 @@ test("through the table: the words are under the amount, once, and the amount an
   assert.equal(rowDetail(days), "up to 30 days");
   const said = row("Vet fees: S$3,000 a year with 20% co-insurance", "Vet fees", 3000, { conditions: ["with 20% co-insurance"] });
   assert.equal(rowDetail(said), "with 20% co-insurance");
+  // A monthly or weekly amount keeps its words too (TE2 round 206), and its own unit adds none.
+  for (const [own, period] of [["S$3,500 a month after 90 days off work", "month"], ["S$3,500 per month until age 65", "month"], ["S$3,500 a week, up to 52 weeks", "week"]]) { const v = row(`Disability income: ${own}`, "Disability income", 3500, { pays: "per_period", period }); assert.match(shortFigure(v).text, /^S\$3,500/); assert.equal(rowDetail(v), own); }
+  for (const own of ["S$3,500 a month", "S$3,500 monthly", "S$3,500 per month"]) assert.equal(rowDetail(row(`Disability income: ${own}`, "Disability income", 3500, { pays: "per_period", period: "month" })), "", own);
   assert.equal(rowDetail(row("Renovation: S$80,000", "Renovation", 80000)), "");
   // A limit for any one item is no second plan's figure: the row was dropped whole (TE2 round 194).
   for (const own of ["S$5,000, S$1,000 any one item", "S$5,000, S$1,000 for any single article"]) { const v = row(`Valuables: ${own}`, "Valuables", 5000); assert.equal(shortFigure(v).text, "S$5,000"); assert.equal(rowDetail(v), own); }
@@ -119,6 +122,34 @@ test("how an amount is paid, falls, repeats or is shared shows beside it (wordin
   for (const own of ["S$200,000 reduces to S$100,000 at age 70", "S$200,000 shared by the family", "S$200,000 combined limit"]) assert.equal(lineQualifier(`Outpatient: ${own}`, "Outpatient", 200000, []), own);
   assert.equal(sum("Critical illness: S$100,000 accelerated from the death benefit", 100000), "S$100,000 accelerated from the death benefit");
   assert.equal(sum("Death benefit: S$250,000 payable in 10 yearly instalments", 250000), "S$250,000 payable in 10 yearly instalments");
+});
+test("daily and up-to amounts keep their words too, and a range, a start day, a choice and a count of visits are said (wording probe, 26 Dec)", () => {
+  const NEXT = new Date().getFullYear() + 2;
+  for (const [name, value, own, more] of [["Hospital cash", 200, "S$200 per day, double in ICU", { pays: "per_day" }], ["Hospital cash", 100, "S$100 per day (S$200 per day in ICU)", { pays: "per_day" }], ["Specialist", 150, "up to S$150 per visit, 10 visits a year", { pays: "up_to" }],
+    ["Baggage", 5000, "up to S$5,000, S$500 any one item", { pays: "up_to" }], ["Hospital", 100000, "up to S$100,000 after a S$3,500 deductible", { pays: "up_to" }], ["Dental", 500, "up to S$500 per person per year", { pays: "up_to" }], ["Surgery", 8000, "S$1,000 to S$8,000 depending on the operation", { pays: "up_to" }],
+    ["Fractures", 5000, "S$500 to S$5,000", {}], ["Fractures", 3000, "from S$200 to S$3,000", {}], ["Dental", 500, "Optional - S$500", {}], ["Dental", 500, "S$500 (optional)", {}], ["Medical", 20000, `S$20,000 from 1 January ${NEXT}`, {}], ["Medical", 20000, `S$20,000 with effect from 01/01/${NEXT}`, {}],
+    ["Accident", 2000, "S$2,000 within 90 days of the accident", {}], ["Death", 50000, "S$50,000 in the first year", {}], ["Dental", 80, "2 visits x S$80", {}], ["Dental", 80, "up to 2 visits at S$80 each", {}], ["Shield", 3000, "S$3,000 x MediShield Life limit", {}]] as const)
+    assert.equal(rowDetail(row(`${name}: ${own}`, name, value, more)), own);
+  assert.equal(rowDetail(row("Death: S$100,000 at age 70\tNote:", "Death", 100000)), "S$100,000 at age 70");
+  // What the row says already is not said twice.
+  assert.equal(rowDetail(row("Room and board: S$350 per day (max 120 days)", "Room and board", 350, { pays: "per_day", maxDays: 120 })), "up to 120 days");
+  assert.equal(rowDetail(row("Hospital cash: S$200 per day from the 3rd day", "Hospital cash", 200, { pays: "per_day", fromDay: 3 })), "from day 3");
+  // The period of cover, another benefit on the line, a premium's term, a plain amount.
+  for (const [own, more] of [["S$20,000 from 01/01/2026 to 31/12/2026", {}], ["S$20,000 from 1 June 2021", {}], ["S$20,000 premium payable for life", {}], ["S$20,000 Optional benefits below", {}], ["S$20,000 per day optional maternity rider", { pays: "per_day" }], ["S$20,000, optional dental", {}], ["S$20,000 (optional maternity cover available)", {}], ["S$20,000 (claim within 30 days)", {}], ["S$20,000 (pay within 30 days)", {}], ["S$20,000 per day optional rider S$20", { pays: "per_day" }], ["up to S$20,000", { pays: "up_to" }], ["S$20,000 to your estate", {}]] as const)
+    assert.equal(rowDetail(row(`Medical: ${own}`, "Medical", 20000, more)), "", own);
+});
+test("an amount paid in place of another benefit, out of it or on top of it says so (TE2 round 205)", () => {
+  for (const own of ["S$400,000, paid instead of the death benefit", "S$400,000 (instead of the death benefit)", "S$400,000 paid in advance of the death benefit", "S$400,000, part of the critical illness benefit", "S$400,000 paid out of the death benefit", "S$400,000 in addition to the death benefit", "S$400,000 on top of the death benefit", "S$400,000, taken from the major stage amount", "S$400,000 as an advance of the death benefit", "S$400,000 not in addition to the death benefit", "S$400,000 Paid instead of the death benefit", "S$400,000. Paid instead of the death benefit."]) {
+    assert.equal(beside(`Terminal illness: ${own}`, 400000), own); assert.equal(beside(`Terminal illness\t${own}`, 400000), own);
+  }
+  for (const own of ["S$400,000", "S$400,000 critical illness paid instead of it", "S$400,000, premium paid out of your salary amount", "S$400,000 out of your own pocket"]) assert.equal(beside(`Terminal illness: ${own}`, 400000), null, own);
+});
+test("a share or a printed most, whichever is lesser, keeps the condition its sentence opens with (Critic on #1604)", () => {
+  const pays = "we pay 15% of the Sum Insured or S$50,000, whichever is lesser.";
+  for (const lead of ["If you die within 90 days of a storm,", "If you die in a storm,", "For the first 90 days,", "Within 12 months of the start of cover,", "After 30 days in hospital,"]) for (const cap of [{ cap: 50000, capQuote: "S$50,000, whichever is lesser" }, {}]) {
+    const r = row(`${lead} ${pays}`, "Storm benefit", 15, { pays: "percent", percentOf: "sum_insured", ...cap });
+    assert.equal(rowDetail(r), `${lead} ${pays}`, lead);
+  }
 });
 console.log(`line qualifier: ${passed} passed, ${failures.length} failed`);
 for (const f of failures) console.error(" - " + f);

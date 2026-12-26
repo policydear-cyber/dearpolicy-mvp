@@ -93,10 +93,10 @@ test("P13 the bill leaves the person it was uploaded for only when every patient
   assert.equal(allNameOthers(["Baby Boy Tamsin"], family, "c"), false); assert.equal(allNameOthers([], family, "c"), false);
 });
 test("P14 an item of the bill printed under an empty patient label is no person", () => {
-  for (const below of ["Consultation Fee\tS$38.00", "Consultation Fee", "Medicine Charges\t22.50", "Blood Panel\tS$80.00", "Blood Panel   80.00", "Description Qty Amount", "Dental Screening", "Wound Dressing\t€15", "Chest X-Ray\t45.00", "Prescription Items"]) {
+  for (const below of ["Consultation Fee\tS$38.00", "Consultation Fee", "Medicine Charges\t22.50", "Blood Panel\tS$80.00", "Blood Panel   80.00", "Description Qty Amount", "Dental Screening", "Wound Dressing\t€15", "Chest X-Ray\t45.00", "Prescription Items", "Paracetamol Tablets\tS$5.00", "Professional Fee\tS$50.00", "MRI Scan", "Urine Test", "Cough Syrup", "Antibiotic Cream", "Physio Session\t45.00", "Lumbar X-Ray", "Weekend Surcharge"]) {
     for (const label of ["Patient Name", "Patient:"]) assert.deepEqual(names(BILL(`${label}\n${below}`)), [], below);
   }
-  for (const line of ["Patient Name\nOriel Tamsin\t3 May 2026", "Patient Name\nOriel Tamsin\tS1234567A", "Patient Name\nOriel Tamsin\t03.05.2026", "Patient: Oriel Tamsin\tS$60.50", "Patient Name\nOriel Tamsin\tS$38.00", "Patient: Tan Fee Ling", "Patient Name: Lim Mei Fee", "Patient Name\nTan Fee Ling", "Patient Name\nMay Price", "Patient\nGrant Amon"]) assert.equal(names(BILL(line)).length, 1, line);
+  for (const line of ["Patient Name\nOriel Tamsin\t3 May 2026", "Patient Name\nOriel Tamsin\tS1234567A", "Patient Name\nOriel Tamsin\t03.05.2026", "Patient: Oriel Tamsin\tS$60.50", "Patient Name\nOriel Tamsin\tS$38.00", "Patient: Tan Fee Ling", "Patient Name: Lim Mei Fee", "Patient Name\nTan Fee Ling", "Patient Name\nMay Price", "Patient\nGrant Amon", "Patient Name\nMary Test", "Patient Name\nLim Mei Fee\tS$38.00", "Patient: Eunice Cough", "Patient: Skin Hui Min"]) assert.equal(names(BILL(line)).length, 1, line);
 });
 console.log(`patient line: ${failed} failed`);
 if (failed) process.exit(1);

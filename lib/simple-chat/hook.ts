@@ -25,7 +25,7 @@ import { loadHousehold, renderLibrary, spouseMeant, type Household } from "./lib
 import { OTHER_EXCLUSIONS_ID, membersMentioned, otherExclusionsNote, samePerson } from "./other-exclusions";
 import { ASKS_YEARLY, TOTAL_SHOWN_LINE, YEARLY_TOTAL_ID, namesOneProduct, totalsFirst, withoutNotAdded, withoutAddUpStep, yearlyPremiumStatements } from "./premium-total";
 import { premiumAboutOnePlan } from "@/lib/chat/premium-answer";
-import { amountCards, noteTripsOver } from "./trip-over-note";
+import { amountCards, nameShortStays, noteQuotedTripsOver, noteTripsOver, oneTripOnly, quotedCards } from "./trip-over-note";
 import { noteComingSchedules, schedulesWaitingOf } from "./coming-schedule-note";
 import { endedTripsOf } from "@/lib/policies/trips-over";
 import { askPremiums, PREMIUMS_NOT_SHOWN_ID, premiumsNotShown, premiumsNotShownNote } from "./premiums-not-shown";
@@ -610,6 +610,9 @@ export async function runSimpleChat(context: ChatContext, opts: { check?: () => 
   lapAt = Date.now();
   // The answer, not the checks behind it: notes that only narrate a check are taken out (the checks still ran, and what
   // they left out stays in the turn's report).
+  // Which document each amount is from, taken while every amount still reads as its row's own label: tidying may shorten it.
+  const covers = (table?.people ?? []).flatMap((p) => p.covers);
+  const shownCards = rows && answer.statements ? amountCards(answer.statements, fromRows.report?.cards ?? {}, rows, covers) : [];
   // Rows of a printed figures table are shown as a table, not as quoted strings.
   if (answer.statements) answer.statements = tablesFromPrintedRows(answer.statements, household, (d) => docLabel(household, d));
   const fragments = dropQuoteFragments(answer);
@@ -680,17 +683,22 @@ export async function runSimpleChat(context: ChatContext, opts: { check?: () => 
     return who ? `${who}\u2019s ${plan}` : d ? plan : "This cover";
   };
   const waitingOf = deps.schedulesWaiting ?? (deps.model ? null : schedulesWaitingOf);
-  const tripCards = (endedOf || waitingOf) && rows && answer.statements ? amountCards(answer.statements, fromRows.report?.cards ?? {}, rows) : [];
-  if (endedOf && tripCards.length) {
-    const ended = new Map(await Promise.all([...new Set(tripCards.map((c) => c.personId))].map(async (id) =>
-      [id, await endedOf(request.accountId, id, [...new Set(tripCards.filter((c) => c.personId === id).map((c) => c.documentId))]).catch(() => new Map())] as const)));
-    answer.statements = noteTripsOver(answer.statements!, tripCards, ended, named, (id, text) => ({ id, kind: "uncertainty", text, fullText: text, conditions: [] }));
+  const tripCards = endedOf || waitingOf ? shownCards : [];
+  const quotedTrips = endedOf && reply.model !== "no-documents" && reply.model !== "unknown-person" ? quotedCards(answer.statements ?? [], answer.citations ?? [], context.family, rows ?? [], covers) : [];
+  const tripPoints = [...tripCards, ...quotedTrips];
+  if (endedOf && tripPoints.length) {
+    const ended = new Map(await Promise.all([...new Set(tripPoints.map((c) => c.personId))].map(async (id) =>
+      [id, await endedOf(request.accountId, id, [...new Set(tripPoints.filter((c) => c.personId === id).map((c) => c.documentId))]).catch(() => new Map())] as const)));
+    const point = (id: string, text: string) => ({ id, kind: "uncertainty" as const, text, fullText: text, conditions: [] });
+    answer.statements = noteTripsOver(answer.statements!, tripCards, ended, named, point);
+    answer.statements = noteQuotedTripsOver(answer.statements, quotedTrips.filter((c) => oneTripOnly(c, household.documents.filter((d) => !d.supersededAt), context.family.find((f) => f.id === c.personId)?.display_name ?? null, ended.get(c.personId))), ended, [answer.bottomLine, answer.summary].filter(Boolean).join(" "), named, point);
   }
   // A renewal uploaded before it starts waits; the answer says it used the schedule in force (PR 1570).
   if (waitingOf && tripCards.length) {
     const waiting = await waitingOf(request.accountId, [...new Set(tripCards.map((c) => c.documentId))]).catch(() => []);
     answer.statements = noteComingSchedules(answer.statements!, tripCards, waiting, new Date(singaporeDay(now) * 86_400_000).toISOString().slice(0, 10), named, (id, text) => ({ id, kind: "uncertainty", text, fullText: text, conditions: [] }));
   }
+  if (answer.statements) answer.statements = nameShortStays(answer.statements, household.members.length > 1);
   mark("trips_over");
   answer.conversationId = conversation.id;
   answer.conversationRevision = conversation.revision + 1;

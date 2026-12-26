@@ -37,7 +37,7 @@ async function main() {
     for (const s of ["Your baby has been added to your policy.", "We have now added your baby to the policy.", "Your newborn is now covered."]) assert.equal(saysBabyAdded([{ text: s }]), true, s);
     for (const s of ["Your baby has not been added.", "Once your baby has been added, we will write again.", MAY]) assert.equal(saysBabyAdded([{ text: s }]), false, s);
   });
-  await test("Home puts it with the letter's other requests", () => assert.match(readFileSync("app/api/dashboard/route.ts", "utf8"), /const letterAsks=\[\.\.\.await expectingLettersFor\(accountId,active\.id,today\)/));
+  await test("Home puts it with the letter's other requests", () => assert.match(readFileSync("app/api/dashboard/route.ts", "utf8"), /const \[expecting,asked,[^\]]*\]=await Promise\.all\(\[expectingLettersFor\(accountId,active\.id,today\)[\s\S]{0,1200}const letterAsks=\[\.\.\.expecting,\.\.\.asked\]/));
 
   const url = process.env.DATABASE_URL ?? "", db = process.env.DEARPOLICY_DISPOSABLE_DB === "1" && /@(localhost|127\.0\.0\.1)[:/]|host=\//.test(url);
   if (db) {
