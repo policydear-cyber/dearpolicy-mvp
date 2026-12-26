@@ -6,7 +6,7 @@ import { HouseholdExportPanel } from "./export-panel";
 import { AccountTabs } from "@/components/account-tabs";
 import { Icon } from "@/components/icons";
 import { customerMessage } from "@/components/customer-text";
-import { clearHouseholdDeviceMemory, rememberJustDeleted } from "@/components/device-memory";
+import { clearHouseholdDeviceMemory, rememberHouseholdOpened, rememberJustDeleted } from "@/components/device-memory";
 import { ReadingChoice } from "./reading-choice";
 import { HOUSEHOLD_CURRENCIES, HOUSEHOLD_CURRENCY_LABELS, NO_HOUSEHOLD_CURRENCY } from "@/lib/documents/household-currency-options";
 import { hasNoHousehold, openNoHousehold } from "@/components/no-household";
@@ -104,6 +104,7 @@ export default function HouseholdPage() {
       if (!response.ok || payload.activeHouseholdId !== householdId) throw new Error("not opened");
       // What this browser remembered belongs to the household just left.
       clearHouseholdDeviceMemory();
+      rememberHouseholdOpened(householdId);
       // One full page load, so every page starts from the household just opened.
       window.location.assign("/");
     } catch {

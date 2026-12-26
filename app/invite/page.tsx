@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { customerMessage } from "@/components/customer-text";
 import { send } from "@/components/customer-fetch";
 import { signOutHere } from "@/components/sign-out";
-import { forgetInvite } from "@/components/device-memory";
+import { forgetInvite, rememberHouseholdOpened } from "@/components/device-memory";
 import { useFocusBack } from "@/components/use-focus-back";
 import { useTypedEarly } from "@/components/use-typed-early";
 import { inviteReturnPath } from "@/lib/auth/invite-return";
@@ -108,6 +108,7 @@ function InviteForm() {
       // Used now, however they came to it (a typed code, Back to the sign-in page): kept, it sent this browser's next
       // password reset to a join page that no longer works (Test engineer 1, PR 1607).
       forgetInvite();
+      rememberHouseholdOpened(payload.householdId);
       // A member lands on Home, their view of the household's cover, not the owner's settings.
       router.push("/");
       router.refresh();
