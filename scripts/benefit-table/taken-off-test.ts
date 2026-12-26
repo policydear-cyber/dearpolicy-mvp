@@ -13,7 +13,7 @@ let passed = 0; const failures: string[] = [];
 async function test(name: string, fn: () => void | Promise<void>) { try { await fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); } }
 const EARLY = "Early stage critical illness", MAJOR = "Major stage critical illness", DEATH = "Death benefit", NAMES = [EARLY, MAJOR, DEATH, "Terminal illness"];
 const SAID = "An early stage payment is taken off the major stage amount.";
-const on = (sentence: string) => NAMES.filter((n) => takenOffFor(n, NAMES, takenOffSentences([{ text: `Policy Schedule\n${sentence}` }])).length);
+const on = (sentence: string, names = NAMES) => names.filter((n) => takenOffFor(n, names, takenOffSentences([{ text: `Policy Schedule\n${sentence}` }])).length);
 
 async function main() {
   await test("both benefits the sentence names, and no other", () => {
@@ -24,6 +24,18 @@ async function main() {
   await test("nothing where a side is not listed, or it says something else", () => {
     for (const s of ["An early stage payment is not taken off the major stage amount.", "An early stage payment is taken off the hospital amount.", "The premium is taken off the death benefit.", "Any loan is deducted from the death benefit.", "An early stage payment is taken off the major stage amount if you are over 65.", "Any claim reduces the sum insured.",
       "Early stage critical illness is included in this plan.", "Your spouse's early stage payment is taken off the major stage amount.", "An early stage payment of S$30,000 is taken off the major stage amount."]) assert.deepEqual(on(s), [], s);
+  });
+  await test("a benefit whose name says more than the sentence is another benefit (TE2 on #1606)", () => {
+    const CI = "Critical illness benefit", ACC = "Accidental death benefit";
+    assert.deepEqual(on("Any critical illness payment is taken off the death benefit.", [DEATH, ACC, CI, "Early critical illness benefit"]), [DEATH, CI]);
+    assert.deepEqual(on("Any critical illness payment is taken off the death benefit.", [ACC, CI]), []);
+    assert.deepEqual(on("Any surgery payment is taken off the hospital limit.", ["Surgery", "Hospital cash"]), []);
+    assert.deepEqual(on("Any critical illness payment is taken off the death benefit.", [DEATH, "Child critical illness", "Critical illness waiver of premium"]), []);
+  });
+  await test("other ways insurers write it", () => {
+    for (const s of ["We will deduct any early stage payment from the major stage amount.", "If we pay the early stage benefit, the major stage benefit is reduced by that amount.", "If we have paid the early stage benefit, the major stage benefit will be reduced by the same amount."]) assert.deepEqual(on(s), [EARLY, MAJOR], s);
+    assert.deepEqual(on("The critical illness benefit accelerates the death benefit.", [DEATH, "Critical illness benefit"]), [DEATH, "Critical illness benefit"]);
+    for (const s of ["We will not deduct any early stage payment from the major stage amount.", "We will deduct any early stage premium from the major stage amount.", "If we pay the early stage benefit, the major stage benefit is not reduced by that amount.", "If you pay the early stage premium, the major stage benefit is reduced by that amount."]) assert.deepEqual(on(s), [], s);
   });
   const url = process.env.DATABASE_URL ?? "";
   if (process.env.DEARPOLICY_DISPOSABLE_DB !== "1" || !/@(localhost|127\.0\.0\.1)[:/]|host=\//.test(url)) {

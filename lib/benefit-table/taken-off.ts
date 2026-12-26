@@ -14,13 +14,20 @@ const SHAPES = [
   // "An early stage payment is taken off the major stage amount."
   String.raw`^${NAMED}${PAID}\s+(?:is|are|will\s+be)\s+${OFF}\s+${NAMED}[.]?$`,
   // "Any early stage claim reduces the major stage benefit."
-  String.raw`^${NAMED}${PAID}\s+(?:will\s+)?(?:reduces?|lowers?|comes?\s+(?:off|out\s+of))\s+${NAMED}[.]?$`,
+  String.raw`^${NAMED}${PAID}\s+(?:will\s+)?(?:reduces?|lowers?|accelerates?|comes?\s+(?:off|out\s+of))\s+${NAMED}[.]?$`,
+  // "We will deduct any early stage payment from the major stage amount."
+  String.raw`^we\s+(?:will\s+|shall\s+)?(?:deduct|subtract|take)\s+${NAMED}${PAID}\s+(?:from|off)\s+${NAMED}[.]?$`,
+  // "If we pay the early stage benefit, the major stage benefit is reduced by that amount."
+  String.raw`^(?:if|when|once)\s+we\s+(?:have\s+)?(?:pay|paid)\s+${NAMED},\s+${NAMED}\s+(?:is|will\s+be)\s+(?:reduced|lowered)\s+by\s+(?:that|the\s+same)\s+amount[.]?$`,
 ].map((s) => new RegExp(s, "iu"));
 /** "The major stage amount is reduced by any early stage payment." */
 const REVERSED = new RegExp(String.raw`^${NAMED}\s+(?:is|are|will\s+be)\s+(?:reduced|lowered)\s+by\s+${NAMED}${PAID}[.]?$`, "iu");
 /** Finds the pages that may print such a sentence. */
-export const TAKEN_OFF_SQL = String.raw`\m(taken\s+(off|out|from)|deducted\s+from|subtracted\s+from|part\s+of|included\s+in|paid\s+(out\s+of|from)|advance|reduces?|reduced\s+by|lowers?|lowered\s+by|comes?\s+(off|out))\M`;
+export const TAKEN_OFF_SQL = String.raw`\m(taken\s+(off|out|from)|deducted\s+from|subtracted\s+from|part\s+of|included\s+in|paid\s+(out\s+of|from)|advance|reduces?|reduced\s+by|lowers?|lowered\s+by|comes?\s+(off|out)|deduct|subtract|take|accelerates?)\M`;
 const FILLER = new Set("a an any each every all the your this that and or for of on in payment payout benefit amount claim sum insured assured cover coverage limit paid made we have pay money total full earlier previous same policy plan under by us one".split(" "));
+/** Words of a benefit's name that the sentence may leave out. */
+const SAME = new Set("critical illness disease stage basic main lump".split(" "));
+const STAGE = new Set("early intermediate major advanced late".split(" "));
 /** A word that says the sentence is about something other than these two amounts. */
 const OTHER = /\b(?:not|never|no|unless|except|only|if|premiums?|excess|deductible|loans?|tax|fees?|charges?|spouse|child(?:ren)?|dependants?|instead|bonus(?:es)?)\b/iu;
 const words = (t: string) => (t.normalize("NFKC").toLowerCase().match(/\p{L}+/gu) ?? []).map((w) => (w.length > 3 && /[^s]s$/.test(w) && !/(?:is|us)$/.test(w) ? w.slice(0, -1) : w));
@@ -29,7 +36,7 @@ export type TakenOff = { sentence: string; from: string[]; to: string[] };
 /** The sentences of a document's pages that say one payment comes off another amount. */
 export function takenOffSentences(pages: readonly { text: string }[]): TakenOff[] {
   return pages.flatMap((p) => letterSentences(p.text)).flatMap((sentence) => {
-    if (sentence.length > 200 || /\d/.test(sentence) || OTHER.test(sentence)) return [];
+    if (sentence.length > 200 || /\d/.test(sentence) || OTHER.test(sentence.replace(/^(?:if|when|once)\s+we\b/i, ""))) return [];
     const m = SHAPES.map((re) => re.exec(sentence)).find(Boolean), r = m ? null : REVERSED.exec(sentence);
     if (!m && !r) return [];
     const said = (t: string) => words(t).filter((w) => !FILLER.has(w)), from = said(m ? m[1] : r![2]), to = said(m ? m[2] : r![1]);
@@ -39,7 +46,11 @@ export function takenOffSentences(pages: readonly { text: string }[]): TakenOff[
 /** The sentences that name this benefit, where the document's `names` hold both sides of each: "early stage" and "major stage".
  * A side that no benefit of the document is called by leaves the sentence unquoted, since what it changes is not listed. */
 export function takenOffFor(name: string, names: readonly string[], sentences: readonly TakenOff[]): string[] {
-  const holds = (n: string, side: string[]) => { const own = new Set(words(n)); return side.every((w) => own.has(w)); };
+  // The name's other words may only say what kind of illness or sum it is: "Accidental death benefit" is not "the death benefit",
+  // "Early critical illness" not "critical illness", "Hospital cash" not "the hospital limit" (TE2 on #1606).
+  // Where the document lists the benefit only by stage, "critical illness" is each of its stages.
+  const calls = (n: string, side: string[], stages: boolean) => { const own = words(n); return side.every((w) => own.includes(w)) && own.every((w) => side.includes(w) || FILLER.has(w) || SAME.has(w) || (stages && STAGE.has(w))); };
+  const holds = (n: string, side: string[]) => calls(n, side, !names.some((x) => calls(x, side, false)));
   return sentences.filter((s) => {
     const from = names.filter((n) => holds(n, s.from)), to = names.filter((n) => holds(n, s.to) && !holds(n, s.from));
     return from.length > 0 && to.length > 0 && (from.includes(name) || to.includes(name));
