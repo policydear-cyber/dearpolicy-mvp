@@ -1,4 +1,5 @@
-/** The currencies a text names, read widely, for the household currency (lib/documents/household-currency). No imports. */
+/** The currencies a text names, read widely, for the household currency (lib/documents/household-currency). */
+import { markedFigures } from "@/lib/format/currency";
 
 /** Every currency a text names, read WIDELY for the household currency only: a currency prefix beside "$" ("US $",
  * "U.S.$", "HK $", "NT$"), codes in any case ("Usd", "Currency: Myr"), a standalone "RM", "Rp", "Rs", "Malaysian", and many
@@ -168,6 +169,10 @@ export function currenciesNamed(text: string): string[] {
   // More marks beside a figure: "Rm"/"R.M." are ringgit; the others are another currency ("P100,000" peso, "R100,000" rand, "Stg", "Fr.", "SFr", "Dhs", "CNH", "円", "元").
   if (/(?<![A-Za-z])R\.M\.(?![A-Za-z])/i.test(t) || /(?<![A-Za-z])Rm(?![A-Za-z])/i.test(t)) out.push("MYR");
   if (/(?<![A-Za-z])(?:stg|fr|sfr|dhs|dh|sr|cnh|rs|rp|aed|fjd)\.?\s?\d/i.test(t) || /(?<![A-Za-z])Re\.?\s?\d/.test(t) || /(?<![A-Za-z])[BEW]\s?\d{1,3}[,.]\d{3}/.test(t) || /(?<![A-Za-z])[PR]\s?\d{1,3}[,.]\d{3}/.test(t) || /[円元đ]/.test(t)) out.push("?");
+  // Marks the lists above miss, right against a figure: "KSh 20,000", "TTD 1,500.00", "50,000 GHS", "kr 50,000", "50 000 kr",
+  // "20,000/=" (East African shillings). Unread, they were filled with the household's currency and shown as S$50,000.
+  for (const f of markedFigures(t)) out.push(["SGD", "USD", "HKD", "AUD"].includes(f.currency) ? f.currency : "?");
+  if (/(?<![A-Za-z])kr\.?[ \u00a0]?(?:\d{3}|\d{1,2}[ \u00a0.,]\d{3})|\d{2}[ \u00a0]?kr(?![A-Za-z])|\d{3}[ \u00a0]?\/=/i.test(t)) out.push("?");
   return [...new Set(out)];
 }
 

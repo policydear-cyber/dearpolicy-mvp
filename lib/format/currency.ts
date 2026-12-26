@@ -219,3 +219,33 @@ export function formatMoney(value: number | string | null | undefined, currency?
  * more digits with no comma or decimals ("SAR 123456") may be a reference number and is not read. */
 export const MORE_CURRENCY_CODES = String.raw`(?:AED|SAR|QAR|ILS|EGP|ZAR|KES|NGN|GHS|UGX|TZS|LKR|PKR|BDT|NPR|TWD|KRW|VND|BND|MOP|MMK|KHR|SEK|NOK|DKK|CZK|HUF|RON|BRL|MXN|TTD|JMD|BBD|FJD|XCD|BZD|GYD|KYD|BWP|ZMW|MUR|PGK)(?!\s?\d{4,}(?![\d]|[.,]\d))`;
 export const MORE_CURRENCY_SIGNS = String.raw`(?<![A-Za-z])(?:(?:NT|MX|R)\$|${LETTERED})|\u20b5|\u20a9|\u20ab|\u20a6|\u20ba|\u20aa`;
+
+/** A code or sign outside ANY_SIGN right against a figure, before or after it ("KSh 20,000", "TTD 1,500.00", "50,000 GHS").
+ * A code that is also medical or cover shorthand ("TTD 500", "BWP 80") counts only beside a figure printed as money (a
+ * thousands group or cents), a shilling or dirham sign only beside three digits or more ("TSH 4.5" is a thyroid test). */
+const MARKED_FIGURE = (() => {
+  const shaped = String.raw`(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+\.\d{2})(?![\d,.]*\d)`, shilling = String.raw`(?:[KTUktu][Ss][Hh][Ss]?|[Dd][Hh][Ss])`;
+  const code = String.raw`(?:${MORE_CURRENCY_CODES}|(?:RMB|PLN)(?=[ \u00a0]?\d))`, sign = String.raw`(?!${shilling}\.?\s?\d{1,2}(?![\d,]))(?:${MORE_CURRENCY_SIGNS}|(?<![A-Za-z])MOP\$|(?<![A-Za-z])${shilling}\.?(?=[ \u00a0]?\d))`;
+  return String.raw`(?:(${sign})[ \u00a0]?|(?<![A-Za-z(])(${code})[ \u00a0]?(?=${shaped}))(\d[\d,]*(?:\.\d+)?)|(?<![\d.,A-Za-z])(${shaped})[ \u00a0]?((?:${shilling}|${MORE_CURRENCY_CODES}|RMB|PLN)(?![A-Za-z]))`;
+})();
+/** Codes that are also the names of covers ("GHS" is Group Hospital & Surgical, "TTD" Temporary Total Disability). They name
+ * no currency on a page that spells the cover out beside the letters, on a line that prices other covers by their letters
+ * ("GHS 245.00  GTL 120.00"), or after a figure that prints its own sign ("$150,000 GHS"). */
+const COVER_LETTERS: Record<string, { spelled: RegExp; beside: RegExp }> = {
+  GHS: { spelled: /\bhospital[^\n]{0,30}surg[a-z]*[ \t]*[(\-\u2013:][ \t]*GHS\b|\bGHS\b[ \t)]*[(\-\u2013:=\t][ \t]*(?:group[ \t]+)?hospital/i, beside: /(?<![A-Za-z])(?:GTL|GPA|GMM|GCI|GDD|GOC|GPO|GDI|EB)[ \t:]*\$?\d/ },
+  TTD: { spelled: /\btemporary[^\n]{0,20}\btotal[^\n]{0,30}[(\-\u2013:][ \t]*TTD\b|\bTTD\b[ \t)]*[(\-\u2013:=\t][ \t]*temporary/i, beside: /(?<![A-Za-z])(?:TPD|PTD|PPD|TPPD|TPTD)[ \t:]*\$?\d/ },
+};
+/** Every figure of a text with such a mark, where it starts, and the currency the mark names. `page` is the page the text
+ * is from, when the text is only a line of it. */
+export function markedFigures(text: string, page: string = text): { value: number; currency: string; index: number; length: number }[] {
+  const t = String(text ?? "");
+  return [...t.matchAll(new RegExp(MARKED_FIGURE, "g"))].flatMap((m) => {
+    const letters = COVER_LETTERS[m[2] ?? m[5] ?? ""];
+    if (letters) {
+      const from = t.lastIndexOf("\n", m.index) + 1, to = t.indexOf("\n", m.index);
+      if ((m[5] && /[$\p{Sc}][ \u00a0]?$/u.test(t.slice(0, m.index))) || letters.spelled.test(page) || letters.beside.test(t.slice(from, to < 0 ? t.length : to))) return [];
+    }
+    const currency = normalizeCurrencyCode(m[1] ?? m[2] ?? m[5], ""), value = Number((m[3] ?? m[4]).replace(/,/g, ""));
+    return currency && Number.isFinite(value) ? [{ value, currency, index: m.index, length: m[0].length }] : [];
+  });
+}
