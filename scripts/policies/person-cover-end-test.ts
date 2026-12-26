@@ -125,6 +125,24 @@ async function main() {
     assert.deepEqual(of(SAID, home(), "Example Mutual"), []); assert.deepEqual(of(SAID, home(), null), []);
     assert.deepEqual(of(SAID, home(), "Example Employee Benefits", "Example Employee Benefits\nDental benefits"), []);
   });
+  await test("a letter to somebody who has left the job (TE2 round 188 #1)", () => {
+    const me: CoverEndPerson = { id: "self", names: ["Priya Raman"], relationship: "self", only: true }, spouse: CoverEndPerson = { id: "spouse", names: ["Arjun Raman"], relationship: "spouse" };
+    const of = (body: string, o: { to?: string; only?: boolean } = {}) => printedPersonCoverEnds([{ page: 1, text: `Example Health\nExample Staff Care\nPolicy Number: EH-88011\nDate: 03/09/2026\nPolicyholder: Alder Trading Pte Ltd\nDear ${o.to ?? "Priya Raman"},\n${body}` }], [{ ...me, only: o.only ?? true }, spouse], TODAY, { number: "EH-88011", product: "Example Staff Care" }).map((e) => [e.memberId, e.on, e.passed]);
+    const END = [["self", "2026-08-31", true]];
+    for (const body of ["Your cover ended on 31/08/2026.", "Your cover under this policy ended on 31/08/2026.", "Your cover under your employer's plan ended on 31/08/2026.", "Your cover under your former employer’s group plan was terminated on 31 August 2026.",
+      "You left Alder Trading Pte Ltd on 31/08/2026. Your cover under your employer's plan ended on that day.", "You left Alder Trading Pte. Ltd. on 31/08/2026.\nYour cover under your employer's plan\nended on that day.",
+      "Your last day of work was 31/08/2026. Your cover ended on the same day.", "Your last working day was 31/08/2026.\nYour cover ended on 31/08/2026.", "Because you have left the company, your cover stopped on 31/08/2026.", "Your employment ended on 31/08/2026 and so did your cover.",
+      "As you left your job on 31/08/2026, your group insurance has ended.", "We understand that you have left Alder Trading.\nYour cover ended on 31/08/2026.\nPlease return your medical card to your HR department.\nYours sincerely,\nExample Health"]) assert.deepEqual(of(body), END, body);
+    assert.deepEqual(of("You are no longer covered under the group policy from 01/09/2026."), [["self", "2026-09-01", true]]);
+    assert.deepEqual(of("As you have left Alder Trading, your cover will end on 31/12/2026."), [["self", "2026-12-31", false]]);
+    // The last day of work is the last day with cover, not the first without.
+    assert.deepEqual(of("Your last day of work is 25/12/2026. Your cover ends on that day."), [["self", "2026-12-25", false]]);
+    for (const body of ["Your cover and your family's cover ended on 31/08/2026.", "Your cover ended on 31/08/2026.\nYour family's cover ended on the same day.", "Your cover ended on 31/08/2026. Cover for your family also ended."]) assert.deepEqual(of(body), [...END, ["spouse", "2026-08-31", true]], body);
+    for (const body of ["You left Alder Trading Pte Ltd on 31/08/2026.", "You left Alder Trading Pte Ltd on 31/08/2026.\nYour cover will continue until 31/12/2026.", "If you leave your job, your cover ends on that day.", "Your colleague left on 31/08/2026. Their cover ended on that day.",
+      "You left Alder Trading Pte Ltd on 31/08/2026.\nYour dental cover ended on that day.", "Your cover ends on 31/12/2026.", "Your cover will end on 31/12/2026.", "Your cover ended on 31/08/2026.\nYour new cover started on 01/09/2026.", "Your cover under policy ZZ-10001 ended on 31/08/2026.",
+      "Your cover ended on 31/08/2026 unless you have transferred.", "You left Alder Trading Pte Ltd on 31/08/2026. Your claim was paid on that day.", "Your cover ended on 08/31/2026.\nYour cover ended on 07/08/2026.", "Your family's cover ended on the same day."]) assert.deepEqual(of(body), [], body);
+    for (const o of [{ to: "Arjun Raman" }, { to: "Daniel Koh" }, { to: "Sir/Madam" }, { only: false }]) assert.deepEqual(of("Your cover ended on 31/08/2026.", o), [], JSON.stringify(o));
+  });
   await test("a letter titled for a rider ends nobody's cover", () => assert.deepEqual(printedPersonCoverEnds([{ page: 1, text: "Dental Rider notice\nCover for Imran Aziz ended on 30/11/2026." }], FAMILY, TODAY), []));
 
   const url = process.env.DATABASE_URL ?? "";
@@ -133,14 +151,14 @@ async function main() {
   } else {
     for (const k of Object.keys(process.env)) if (/API_KEY|ANTHROPIC|OPENAI/i.test(k)) delete process.env[k];
     globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
-    const accounts: string[] = [], tabled = Array.from({ length: 8 }, () => randomUUID());
+    const accounts: string[] = [], tabled = Array.from({ length: 12 }, () => randomUUID());
     Object.assign(process.env, { DEV_AUTH_ENABLED: "1", DEARPOLICY_BENEFIT_TABLE: "1", DEARPOLICY_ALPHA_ACCOUNTS: tabled.join(",") });
     const { query } = await import("@/lib/db/client");
     const { GET: dashboard } = await import("@/app/api/dashboard/route");
     const { GET: coverage } = await import("@/app/api/coverage/route");
     const { GET: table } = await import("@/app/api/benefit-table/route");
     const DAY = 86_400_000, printed = (days: number) => new Date(Date.now() + 8 * 3_600_000 + days * DAY).toISOString().slice(0, 10).split("-").reverse().join("/"), iso = (days: number) => new Date(Date.now() + days * DAY).toISOString().slice(0, 10);
-    async function household(id: string, o: { letter?: string; number?: string; later?: boolean; second?: string; product?: string; back?: string }) {
+    async function household(id: string, o: { letter?: string; number?: string; later?: boolean; second?: string; product?: string; back?: string; mine?: string }) {
       accounts.push(id);
       const user = randomUUID();
       await query("INSERT INTO accounts(id,name) VALUES($1,'Test household person cover end')", [id]);
@@ -162,6 +180,7 @@ async function main() {
       if (o.later) await add("certificate", "Example Group Hospital Plan", "GH-70881", ids, page, iso(-5));
       if (o.second) await add("certificate", o.second, "GH-70881", ids, page, iso(-250));
       if (o.letter) await add("insurer_letter", o.product ?? "Group Hospital Plan", o.number ?? "GH-70881", [ids[1]], `Example Mutual\nInsured dependant: Imran Aziz\nDear Noor Aziz,\n${o.letter}\nCover for your other dependants continues.`, null);
+      if (o.mine) await add("insurer_letter", "Group Hospital Plan", "GH-70881", [ids[0]], `Example Mutual\nPolicyholder: Alder Trading Pte Ltd\nDear Noor Aziz,\n${o.mine}`, null);
       if (o.back) await add("insurer_letter", "Group Hospital Plan", "GH-70881", [ids[1]], `Example Mutual\nDear Noor Aziz,\n${o.back}`, null);
       process.env.DEV_ACCOUNT_ID = user;
       const status: string[] = [], listed: number[] = [];
@@ -187,6 +206,9 @@ async function main() {
           if (table) assert.deepEqual(h.ids.map((m) => { const p = h.list.people!.find((x) => x.id === m)!; return [p.ended ?? [], p.endedForThem ?? []]; }), [[[], []], [[], [h.certificate]], [[], []]]);
           assert.deepEqual([...h.ends].map(([id, e]) => [id, e.map((x) => [x.memberId, x.passed])]), [[h.certificate, [[h.ids[1], true]]]]);
         });
+        for (const [mine, status] of [[`You left Alder Trading Pte Ltd on ${printed(-20)}.\nYour cover under your employer's plan ended on that day.`, ["not_covered", "covered", "covered"]], [`Your employment ended on ${printed(-20)} and so did your cover.`, ["not_covered", "covered", "covered"]],
+          [`As you left your job on ${printed(-20)}, your group insurance has ended.`, ["not_covered", "covered", "covered"]], [`Your cover and your family's cover ended on ${printed(-20)}.`, ["not_covered", "not_covered", "not_covered"]]] as const)
+          await test(`${which}: left the job: ${mine}`, async () => { const h = await household(next(), { mine }); assert.deepEqual(h.status, status); assert.deepEqual(h.listed.map((x) => x > 0), status.map((x) => x === "covered")); });
         for (const [what, o, ends] of [["the day is still to come", { letter: `Cover for Imran Aziz under this policy ends on ${printed(60)}.` }, 1], ["the letter prints another policy's number", { letter: `Cover for Imran Aziz ended on ${printed(-20)}.`, number: "GH-99999" }, 0],
           ["a newer certificate names him again", { letter: `Cover for Imran Aziz ended on ${printed(-20)}.`, later: true }, 0], ["two products fit the letter's name", { letter: `Cover for Imran Aziz ended on ${printed(-20)}.`, second: "Example Group Hospital Plan Extra", product: "Hospital Plan" }, 0],
           ["the letter names another product", { letter: `Cover for Imran Aziz ended on ${printed(-20)}.`, product: "Example Group Dental Plan" }, 0],

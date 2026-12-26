@@ -225,7 +225,12 @@ export async function GET(request:NextRequest){
           entry.policyNames=[...new Set(parts.map(p=>p.name))]; coverageMap.set(category,entry);
           // The card names the policies of these parts only (a policy not listed among them is not named either).
           sources.delete(category);resetTileDocuments(tileDocs,category);
-          for(const p of parts){const same=lines.filter(l=>l.name===p.name);if(same.length){if(same.length===1)for(const id of same[0].documentIds)docSource(category,id,p.name);else for(const l of same)for(const id of l.documentIds)noteTileDocument(tileDocs,category,id);continue;}const c=coverDoc(p.name);if(c)docSource(category,c.source?.documentId,c.product,p.name);else noteTileDocument(tileDocs,category,null);}
+          for(const p of parts){const same=lines.filter(l=>l.name===p.name);if(same.length){if(same.length===1)for(const id of same[0].documentIds)docSource(category,id,p.name);else for(const l of same)for(const id of l.documentIds)noteTileDocument(tileDocs,category,id);continue;}
+            // The part's own cover, by the rows of this kind: two plans that both call a part "Hospitalisation" or "Death Benefit"
+            // are told apart by it, where the label alone found neither (TE2 round 188 #2: cover starting in January "Covered" today).
+            const own=(person?.covers??[]).filter(c=>!c.notInForce&&c.source?.documentId&&rows.some(r=>!!r.coverKey&&r.coverKey===c.coverKey)&&partName(c.cover||c.product||"")===p.name);
+            if(own.length){for(const c of own)docSource(category,c.source?.documentId,c.product,p.name);continue;}
+            const c=coverDoc(p.name);if(c)docSource(category,c.source?.documentId,c.product,p.name);else noteTileDocument(tileDocs,category,null);}
           continue;
         }
         // A whole-policy kind (travel, savings, investment) is decided by the cover, not by a benefit's name: the same rule
