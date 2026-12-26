@@ -8,7 +8,9 @@ import { test, expect, type Page } from "@playwright/test";
 
 const AUTH = process.env.SUPABASE_URL ?? "http://127.0.0.1:4020";
 const PASSWORD = "Harbour-Lane-2041";
-test.use({ viewport: { width: 320, height: 740 }, hasTouch: true, isMobile: true, extraHTTPHeaders: { "x-forwarded-for": `198.51.100.${randomInt(1, 250)}` } });
+/** Sign-up allows 10 tries from one address in 15 minutes, counted across every spec in the run: a wide range keeps two from sharing one. */
+const address = () => `203.0.${randomInt(0, 250)}.${randomInt(1, 250)}`;
+test.use({ viewport: { width: 320, height: 740 }, hasTouch: true, isMobile: true, extraHTTPHeaders: { "x-forwarded-for": address() } });
 
 const emailedLink = async (email: string): Promise<string> =>
   (await (await fetch(`${AUTH}/__test/outbox?email=${encodeURIComponent(email)}`)).json()).latest.link;
@@ -17,7 +19,9 @@ async function signUp(page: Page, email: string) {
   await page.locator("#su-email").fill(email);
   await page.locator("#su-password").fill(PASSWORD);
   await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page.locator("form .alert[role=status]")).toContainText("Check your email");
+  // Any answer, so that a refusal is named when this fails.
+  await expect(page.locator("form .alert").first()).toContainText("Check your email");
+  await expect(page.locator("form .alert[role=status]")).toBeVisible();
   await page.goto(await emailedLink(email));
 }
 
@@ -51,7 +55,7 @@ test("An invited member is told what their own empty household is, and that nobo
   const mine = (await (await owner.request.get("/api/household")).json());
   expect(mine.activeHouseholdName).toBe("The Rivera home");
 
-  const member = await (await browser.newContext({ viewport: { width: 320, height: 740 }, hasTouch: true, isMobile: true, extraHTTPHeaders: { "x-forwarded-for": `198.51.100.${randomInt(1, 250)}` } })).newPage();
+  const member = await (await browser.newContext({ viewport: { width: 320, height: 740 }, hasTouch: true, isMobile: true, extraHTTPHeaders: { "x-forwarded-for": address() } })).newPage();
   await member.goto(`/signup?next=${encodeURIComponent(`/invite?token=${token}`)}`);
   await signUp(member, memberEmail);
   await member.getByRole("button", { name: /join/i }).click();
@@ -112,7 +116,7 @@ test("An invited member is told what their own empty household is, and that nobo
 test("Leave, on a page left open while another household was joined, never leaves that other household", async ({ browser }) => {
   test.setTimeout(120_000);
   const run = Date.now(), memberEmail = `two-homes-${run}@example.test`;
-  const phone = async () => (await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, extraHTTPHeaders: { "x-forwarded-for": `198.51.100.${randomInt(1, 250)}` } })).newPage();
+  const phone = async () => (await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, extraHTTPHeaders: { "x-forwarded-for": address() } })).newPage();
   const invitationFrom = async (name: string, n: number) => {
     const owner = await phone();
     await owner.goto("/signup");
@@ -156,7 +160,7 @@ test("Someone the owner removed is told so once, and the next person on that bro
   await owner.waitForURL((u) => u.pathname === "/");
   const invited = await post(owner, "/api/household/invitations", { email });
   const token = /"token":"([\w-]{43})"|token=([\w-]{43})/.exec(invited.text)!.slice(1).find(Boolean);
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, extraHTTPHeaders: { "x-forwarded-for": `198.51.100.${randomInt(1, 250)}` } });
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, extraHTTPHeaders: { "x-forwarded-for": address() } });
   const member = await context.newPage();
   await member.goto(`/signup?next=${encodeURIComponent(`/invite?token=${token}`)}`);
   await signUp(member, email);
@@ -191,6 +195,24 @@ test("Someone the owner removed is told so once, and the next person on that bro
   await member.reload();
   await expect(member.getByTestId("household-currency-prompt")).toBeVisible();
   await expect(told).toHaveCount(0);
+
+  // They delete the empty household of their own too, and come back later still signed in: one page says so and starts
+  // a new one. Every page used to say its list couldn't be loaded, for good.
+  const own = await (await member.request.get("/api/household")).json();
+  const deleted = await member.evaluate(async (name) => (await fetch("/api/household", { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ confirmName: name }) })).status, own.activeHouseholdName);
+  expect(deleted).toBe(200);
+  for (const path of ["/", "/policies", "/household"]) {
+    await member.goto(path);
+    await expect(member.getByRole("heading", { level: 1 })).toHaveText("You’re not in a household now.");
+    expect(new URL(member.url()).pathname).toBe("/household/none");
+  }
+  await member.getByRole("button", { name: "Start a new household" }).click();
+  await member.waitForURL((u) => u.pathname === "/family");
+  await expect(member.getByTestId("household-currency-prompt")).toBeVisible();
+  await expect(member.locator("main .alert.error")).toHaveCount(0);
+  // With a household again, that page has nothing to say.
+  await member.goto("/household/none");
+  await member.waitForURL((u) => u.pathname === "/");
   await context.close();
 });
 
@@ -206,7 +228,7 @@ test("A document sent to one household is filed in neither when another is opene
   const added = await post(owner, "/api/family", { displayName: "Alex Rivera", relationship: "self", dateOfBirth: "1984-06-01", preferredName: "Alex", sex: "unspecified" });
   expect(added.ok, added.text).toBe(true);
   const token = /"token":"([\w-]{43})"|token=([\w-]{43})/.exec((await post(owner, "/api/household/invitations", { email: nextEmail })).text)!.slice(1).find(Boolean);
-  const next = await (await browser.newContext({ extraHTTPHeaders: { "x-forwarded-for": `198.51.100.${randomInt(1, 250)}` } })).newPage();
+  const next = await (await browser.newContext({ extraHTTPHeaders: { "x-forwarded-for": address() } })).newPage();
   await next.goto(`/signup?next=${encodeURIComponent(`/invite?token=${token}`)}`);
   await signUp(next, nextEmail);
   await next.getByRole("button", { name: /join/i }).click();
@@ -225,7 +247,14 @@ test("A document sent to one household is filed in neither when another is opene
   expect((await post(next, "/api/household/switch", { householdId: other })).ok).toBe(true);
   const late = await next.evaluate(async ([url, key, body]) => (await fetch(`${url}?offset=0`, { method: "PUT", headers: { "x-upload-token": key }, body })).text(), [start.partUrl, start.token, bytes]);
   expect(late, "a piece of the file sent after the switch").toContain("ANOTHER_HOUSEHOLD_OPEN");
-  const notTheirs = await post(owner, "/api/policies/upload/finalize", { token: start.token });
+  const stranger = await (await browser.newContext({ extraHTTPHeaders: { "x-forwarded-for": address() } })).newPage();
+  await stranger.goto("/signup");
+  await stranger.locator("#su-household").fill("The Example home");
+  await stranger.locator("#su-currency").selectOption("SGD");
+  await signUp(stranger, `stranger-${run}@example.test`);
+  await stranger.waitForURL((u) => u.pathname === "/");
+  const notTheirs = await post(stranger, "/api/policies/upload/finalize", { token: start.token });
+  await stranger.context().close();
   expect(notTheirs.ok || notTheirs.text.includes("ANOTHER_HOUSEHOLD_OPEN"), "another person's upload is refused, and says nothing about households").toBe(false);
   const refused = await post(next, "/api/policies/upload/finalize", { token: start.token });
   expect(refused.text, JSON.stringify(refused)).toContain("ANOTHER_HOUSEHOLD_OPEN");

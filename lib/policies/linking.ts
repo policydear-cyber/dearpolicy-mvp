@@ -9,6 +9,8 @@ import { isExcluded, notExcludedClause } from "@/lib/policies/member-exclusions"
 import { nameKey } from "@/lib/policies/name-dismissals";
 import { nameOnPage } from "@/lib/benefit-table/lives";
 import { PERSONAL_AUTHORITY_ROLES } from "@/lib/documents/intelligence";
+import { loosePageOwner, policyNumberKey, type FiledPaper } from "@/lib/documents/loose-page";
+import { NON_COVER_ROLES } from "@/lib/documents/messy";
 
 /** The ISO code of a currency the document printed, or null. Unlike
  * normalizeCurrencyCode() on its own, a bare "$" or an unrecognised marker is
@@ -309,6 +311,43 @@ export async function linkRelatedReferenceDocuments(accountId: string, policyId:
               AND rp.account_id=policy_members.account_id AND rp.document_role = ANY($5::text[]) AND ${activePredicate("rp")}))`,
     [accountId, keep.map((k) => k.policy_id), keep.map((k) => k.family_member_id), keep.map((k) => Number(k.confidence)), [...PLAN_MATCH_ROLES]],
   );
+}
+
+const PAID_ROLES = ["premium_receipt", "renewal_statement", "annual_statement", "claim_receipt"];
+/** Marks a match made by this rule, so it alone is looked at again: a figure no other match has or had (a plan match has 0.95 or
+ * 0.82). */
+const LOOSE_PAGE_CONFIDENCE = 0.87;
+/** The household has said whose this page is: a match this rule made to anyone else goes. Matches to a plan's wording stay.
+ * `run` is the caller's own transaction, when it has one. */
+export async function dropLoosePageMatches(accountId: string, policyId: string, keep: string[], run: (sql: string, params: unknown[]) => Promise<unknown> = query): Promise<void> {
+  await run(`DELETE FROM policy_members WHERE policy_id=$1 AND account_id=$2 AND source='scheme_reference_match' AND confidence=${LOOSE_PAGE_CONFIDENCE} AND NOT (family_member_id=ANY($3::uuid[]))`, [policyId, accountId, keep]);
+}
+/** A page uploaded on its own is filed with the person whose schedule it completes (lib/documents/loose-page.ts), whichever of
+ * the two was read first. A plan match only: what it prints is their plan's wording, never cover of its own. A page that
+ * anyone is already linked to, or that names someone, is left as it is. A match this rule made is taken back once another
+ * member's schedule of that number is read: the page could then be either's. */
+export async function linkLoosePages(accountId: string, policyId: string): Promise<number> {
+  const rows = (await query<{ id: string; policy_number: string | null; product_name: string | null; insurer: string | null; document_role: string | null; confirmed: boolean; members: string[]; named: boolean }>(
+    `SELECT p.id::text,p.policy_number,p.product_name,p.insurer,p.document_role,p.personal_coverage_confirmed AS confirmed,
+            ARRAY(SELECT pm.family_member_id::text FROM policy_members pm WHERE pm.policy_id=p.id AND pm.account_id=p.account_id AND pm.source<>'scheme_reference_match') AS members,
+            EXISTS(SELECT 1 FROM policy_detected_people pd WHERE pd.policy_id=p.id AND pd.account_id=p.account_id)
+              OR EXISTS(SELECT 1 FROM policy_members pm WHERE pm.policy_id=p.id AND pm.account_id=p.account_id AND NOT (pm.source='scheme_reference_match' AND pm.confidence=${LOOSE_PAGE_CONFIDENCE})) AS named
+       FROM policies p WHERE p.account_id=$1 AND ${activePredicate("p")} AND p.policy_number IS NOT NULL`, [accountId])).rows;
+  const number = policyNumberKey(rows.find((r) => r.id === policyId)?.policy_number ?? null);
+  const same = number ? rows.filter((r) => policyNumberKey(r.policy_number) === number) : [];
+  const loose = same.filter((r) => !r.confirmed && !r.named && !PAID_ROLES.includes(r.document_role ?? "") && !NON_COVER_ROLES.has(r.document_role ?? "") && (r.id === policyId || same.some((s) => s.id === policyId && s.confirmed)));
+  if (!loose.length || !same.some((r) => r.confirmed)) return 0;
+  const pages = (await query<{ policy_id: string; text: string }>(`SELECT policy_id::text,text FROM policy_pages WHERE account_id=$1 AND policy_id=ANY($2::uuid[]) ORDER BY policy_id,page_number`, [accountId, same.map((r) => r.id)])).rows;
+  const paper = (r: (typeof rows)[number]): FiledPaper => ({ id: r.id, policyNumber: r.policy_number, productName: r.product_name, insurer: r.insurer, memberIds: r.members, pages: pages.filter((p) => p.policy_id === r.id).map((p) => String(p.text ?? "")) });
+  let linked = 0;
+  for (const r of loose) {
+    const owner = loosePageOwner(paper(r), same.filter((s) => s.confirmed).map(paper));
+    await query(`DELETE FROM policy_members WHERE policy_id=$1 AND account_id=$2 AND source='scheme_reference_match' AND confidence=${LOOSE_PAGE_CONFIDENCE} AND family_member_id::text IS DISTINCT FROM $3::text`, [r.id, accountId, owner]);
+    if (!owner || await isExcluded(accountId, r.id, owner) || !(await schemeLinksForTheirOwnDocuments(accountId, [{ policy_id: r.id, family_member_id: owner, confidence: LOOSE_PAGE_CONFIDENCE }])).length) continue;
+    await query(`INSERT INTO policy_members(policy_id,family_member_id,account_id,source,confidence) VALUES($1,$2,$3,'scheme_reference_match',${LOOSE_PAGE_CONFIDENCE}) ON CONFLICT(policy_id,family_member_id) DO NOTHING`, [r.id, owner, accountId]);
+    linked++;
+  }
+  return linked;
 }
 
 /** Reference material: matched to a person by plan, it is the wording for their plan, whatever link it had before. */
