@@ -26,10 +26,12 @@ const WE_CHANGE = String.raw`we\s+(?:(?:are|will\s+be)\s+(?:changing|increasing|
 const FROM = String.raw`(?:from|with\s+effect\s+from|starting(?:\s+(?:from|on))?|as\s+from|on)\s+(?:the\s+)?${DATE}`;
 /** "As you asked, the death benefit is reduced from S$120,000 to S$100,000 from 1 December 2026." (TE2 round 194). */
 const ASKED = String.raw`(?:(?:as\s+(?:you\s+(?:have\s+)?|per\s+your\s+)?(?:asked|requested|request|instructed|instructions?)|(?:at|following|further\s+to|in\s+line\s+with|based\s+on)\s+your\s+(?:recent\s+)?(?:request|instructions?))(?:\s+(?:of|dated|on)\s+(?:the\s+)?${PRINTED_DATE})?,?\s+)?`;
-const SHAPES = [String.raw`${SUBJECT}\s+(?:${CHANGES})\s+${FROM}`, String.raw`${FROM},?\s+${SUBJECT}\s+(?:${CHANGES})`, String.raw`${WE_CHANGE}\s+${FROM}`, String.raw`${FROM},?\s+${WE_CHANGE}`].map((s) => new RegExp(`^${ASKED}${s}[.!]?$`, "iu"));
+/** "From 1 June 2027 you will pay 20% of every vet bill." (TE2 round 210 #4): a share the household did not pay before. */
+const SHARE = String.raw`(?![^.]*\b(?:premium|instalment|loan|contribution|subscription|salary|wages|pay\s+packet|price|(?:monthly|yearly|annual)\s+cost|cost\s+of\s+(?:your|the|this)\s+(?:[\p{L}-]+\s+){0,2}?(?:cover|policy|plan|insurance)|admin\w*|on\s+the\s+(?:[\p{L}-]+\s+){1,3}plan)\b)(?![^.]*\b(?:premium|instalment|loan|contribution|subscription)s\b)you\s+(?:(?:will|must|shall)\s+(?:have\s+to\s+)?|have\s+to\s+|need\s+to\s+)?pay\s+(?:the\s+first\s+)?${AMOUNT}\s+(?:of|towards)\s+(?:every|each|all|any|the|your)\s+[^.;\d]{3,80}?`;
+const SHAPES = [String.raw`${FROM},?\s+${SHARE}`, String.raw`${SHARE}\s+${FROM}`, String.raw`${SUBJECT}\s+(?:${CHANGES})\s+${FROM}`, String.raw`${FROM},?\s+${SUBJECT}\s+(?:${CHANGES})`, String.raw`${WE_CHANGE}\s+${FROM}`, String.raw`${FROM},?\s+${WE_CHANGE}`].map((s) => new RegExp(`^${ASKED}${s}[.!]?$`, "iu"));
 /** A choice, a condition or a letter taken back is no plain change. */
 const NOT_PLAIN = /\b(?:if|unless|once|provided|subject\s+to|accept\w*|agree\w*|choose|option\w*|propos\w*|quotation|quote|estimat\w*|illustrat\w*|for\s+example|may|would|could|in\s+error|by\s+mistake|disregard|ignore|withdrawn|draft|will\s+not|riders?)\b/iu;
-const ABOUT = new RegExp(String.raw`\b(?:${TERM}s?|terms|cancel\w*|terminat\w*|surrender\w*|laps\w*|ended|decided\s+not|in\s+error|by\s+mistake|disregard|ignore)\b`, "iu");
+const ABOUT = new RegExp(String.raw`\b(?:${TERM}s?|terms|cancel\w*|terminat\w*|surrender\w*|laps\w*|ended|decided\s+not|in\s+error|by\s+mistake|disregard|ignore)\b|${SHARE}`, "iu");
 /** "New excess from 10/03/2027: S$1,200": a later figure for a term, though on a labelled row. */
 const TERM_LABEL = new RegExp(String.raw`^(?:(?:your|the|new|revised|annual|yearly|overall)\s+){0,3}(?:excess|deductible|co-?payment|co-?insurance|limit)\b[^:]{0,40}:`, "iu");
 
