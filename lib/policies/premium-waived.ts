@@ -27,8 +27,9 @@ const BOUNDS_IT = /^(?:this|it|that|however|but|unless|except\w*|provided|only\s
 /** A later letter that may take it back: premiums asked for again, or the claim over. */
 const TAKES_BACK = /\b(?:continue|keep|carry\s+on)\b[^.]{0,30}\bpay\w*\b[^.]{0,30}\bpremiums?\b|\b(?:stopped|ended|suspended)\b[^.]{0,30}\b(?:claim|benefit|payments?|income)\b|\bpremiums?\b[^.]{0,80}\b(?:again|resum\w*|restart\w*|start|due|payable|overdue|outstanding|arrears)\b|\b(?:resum\w*|restart\w*)\b[^.]{0,60}\bpremiums?\b|\b(?:claim|benefit|payments?)\b[^.]{0,60}\b(?:ended|ends?|stopped|stops?|closed|declined|cease[sd]?|suspended)\b/i;
 /** What happens if a paper isn't sent, not a change: "Please send us a doctor's review form by 31 March 2027, or payments will stop."
- * (TE2 on #1628). A request about premiums is never set aside. */
-const OR_ELSE = /^(?:please|kindly|you\s+(?:must|need\s+to|should|have\s+to))\s+(?:send|return|give|provide|submit|complete|sign|tell|let|upload|post)\b(?![^.]*\bpremiums?\b)[^.;]*?,?\s+(?:or(?:\s+else)?|otherwise),?\s+[^.;]*\bwill\b[^.;]*[.!]?$/i;
+ * (TE2 on #1628). A request about premiums, or one that itself says something ended ("Please return the money paid since your claim
+ * ended, or we will ask for it back."), is never set aside. */
+const OR_ELSE = /^(?:please|kindly|you\s+(?:must|need\s+to|should|have\s+to))\s+(?:send|return|give|provide|submit|complete|sign|tell|let|upload|post)\b(?![^.]*\bpremiums?\b)(?![^.]*\b(?:ended|stopped|closed|declined|ceased|suspended|overpaid)\b)[^.;]*?,?\s+(?:or(?:\s+else)?|otherwise),?\s+[^.;]*\bwill\b[^.;]*[.!]?$/i;
 const takesBack = (s: string) => TAKES_BACK.test(s) && !OR_ELSE.test(s) && !SHAPES.some((re) => re.test(s));
 
 /** The one sentence of a letter, once its day has come; null when it has none, or two. Pure. */
