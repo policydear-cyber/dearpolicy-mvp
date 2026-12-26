@@ -937,6 +937,17 @@ export function plausibleRole(role: PolicyExtraction["documentRole"], rawText: s
   return words.test(text) ? role : null;
 }
 
+/** The reader took the paper for one person's schedule or certificate, and only its missing policy number kept it from being
+ * that: with a number printed, the same page would be kept. A certificate photographed with its top cut off is one, and was
+ * shown as "Ready" with no word about it (Test engineer). Never a quotation, a sample or a paper that says there is no cover. */
+export function onlyNumberMissing(role: PolicyExtraction["documentRole"], text: string, pages: Page[], insuredNames: string[]): boolean {
+  if (!role || !PERSONAL_ROLES.has(role) || role === "endorsement" || !insuredNames.length) return false;
+  if (SAYS_QUOTE.test(text) || toldNoCover(text) || /\b(?:specimen|sample)\b/i.test(text)) return false;
+  if (titleLinesOf(pages).some((l) => /\b(?:applications?|proposals?|requests?|enrol\w*|quot\w*|claims?|forms?|receipts?|invoices?)\b/i.test(l))) return false;
+  const kept = (extra: string) => (["certificate", "personal_schedule"] as const).some((r) => plausibleRole(r, text + extra, pages, [], insuredNames) === r);
+  return !kept("") && kept("\nPolicy number: A1234567");
+}
+
 // ---------------------------------------------------------------------------
 // The extraction as a whole
 // ---------------------------------------------------------------------------
