@@ -1986,7 +1986,9 @@ function capInRow(row: string): number | null {
   if (/\b(?:excess|deductible|co-?pay\w*|co-?insurance)\b/.test(before)) return null;
   if (/^\s*(?:(?:per|a|an|each|every|for\s+(?:each|every)|\/)\s*(?:day|week|month|year|night|hour|visit|session|item|article|tooth|treatment)\b|daily\b)/.test(after)) return null;
   // "15% of the Sum Insured or S$50,000, whichever is lesser": the row's own share, or this figure where it is less.
-  if (/%[^%\d]{0,60}\bor\s+$/.test(before) && /^\s*,?\s*whichever\s+is\s+(?:the\s+)?(?:lower|lesser|less|smaller)\b/.test(after)) return [...values][0];
+  // Only the share's own base stands between them ("or your loan or S$50,000" compares a third thing), and never what the household
+  // pays ("You pay 15% of the Sum Insured or …").
+  if (/%\s*\)?\s*of\s+(?:the\s+|your\s+)?(?:basic\s+)?(?:sum\s+(?:insured|assured)|cover(?:age)?\s+amount)\s*,?\s*or\s+$/.test(before) && !/\byou(?:\s+(?:must|will|have\s+to))?\s+(?:pay|bear)\b/.test(before) && /^\s*,?\s*whichever\s+is\s+(?:the\s+)?(?:lower|lesser|less|smaller)\b/.test(after)) return [...values][0];
   return /(?:\bup\s+to|\bmax(?:imum)?(?:\s+amount)?(?:\s+of)?|\bcapped\s+at|\bnot\s+(?:to\s+)?exceed(?:ing)?|\blimited\s+to)\b[^%\d]{0,60}$/.test(before) ? [...values][0] : null;
 }
 const otherMoneyThan = (row: string, cap: number) => moneyIn(row).some((m) => m.value !== cap);

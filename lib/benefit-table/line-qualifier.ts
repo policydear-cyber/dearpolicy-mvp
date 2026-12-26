@@ -26,7 +26,7 @@ const HOW_PAID = new RegExp([
   String.raw`\b(?:shared\s+(?:with|by|among)|combined\s+(?:with|limit)|included\s+in\s+(?:the\s+|your\s+)?(?:death|basic|main|life|overall|above|sum)|accelerat(?:ed|es|ing))\b`, String.raw`\b(?:every\s+(?:other|second|alternate)|once\s+every|biennial)\b`,
   String.raw`(?<!\p{L})[x\u00d7]\s*${NUMBER}\s+\p{L}+`, String.raw`[,(;]\s*${NUMBER}\s+(?:sessions?|visits?|trips?|nights?|days?|weeks?|months?|years?|times?|claims?|occasions?)\b`,
   // A cover to be chosen, a day the amount starts from, a time it is held to, a number of visits, or a share of another limit.
-  String.raw`\boptional\b(?=\s*(?:(?:cover|benefit|rider|extra)\b)?\s*(?:$|[).,;:\u2013\u2014-]))`, String.raw`\b(?:(?:with\s+effect|effective)\s+)?from\s+(?:\d{1,2}(?:st|nd|rd|th)?\s+\p{L}{3,9}\s+\d{4}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4})(?!\s*(?:to|-|\u2013)\s*\d)`, String.raw`\bwithin\s+(?:the\s+)?(?:first\s+)?${NUMBER}\s+(?:hours?|days?|weeks?|months?|years?)\b`, String.raw`\b(?:in|during)\s+the\s+(?:first|last)\b`,
+  String.raw`\boptional\b(?=\s*(?:(?:cover|benefit|rider|extra)\b)?\s*(?:$|[).,;:\u2013\u2014-]))`, String.raw`\b(?:(?:with\s+effect|effective)\s+)?from\s+(?:\d{1,2}(?:st|nd|rd|th)?\s+\p{L}{3,9}\s+\d{4}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4})(?!\s*(?:to|-|\u2013)\s*\d)`, String.raw`\bwithin\s+(?:the\s+)?(?:first\s+)?${NUMBER}\s+(?:hours?|days?|weeks?|months?|years?)\b`, String.raw`\b(?:in|during|for)\s+the\s+(?:first|last)\b`,
   String.raw`\b${NUMBER}\s+(?:sessions?|visits?|trips?|nights?|days?|times?|claims?)\s+(?:at|of|[x\u00d7])(?=\s)`, String.raw`(?<!\p{L})[x\u00d7]\s*\p{Lu}\p{L}+`, String.raw`\bdepend(?:s|ing)\s+on\b`, String.raw`\bper\s+calendar\s+\p{L}+`, String.raw`\bper\s+(?:insured\s+)?(?:person|visit|claim|accident|illness|disability|trip|item)\s+per\s+\p{L}+`,
   String.raw`\bnot\s+guaranteed\b`, String.raw`\b(?:double|triple)d?\b`, String.raw`\bfirst[\s-]loss\b`, String.raw`\blifetime\s+(?:limit|max(?:imum)?)\b`, String.raw`\bin\s+(?:the\s+)?aggregate\b`,
   String.raw`\b(?:higher|greater|lower|lesser)\s+of\b`, String.raw`\bplus\s+(?:any|the|your|accrued|account|bonus(?:es)?)\b`, String.raw`\bper\s+(?:full\s+)?\d+\s+hours?\b`,
@@ -64,6 +64,7 @@ const SPAN = String.raw`(?:the\s+)?(?:first|last|next)?\s*(?:${NUMBER}\s+)?(?:da
  * say it is somebody's or something else's (Critic on #1585). */
 const OWN_LIMIT = new RegExp(String.raw`^\s*(?:[,(]?\s*(?:(?:for\s+)?(?:per|each|every|an?|any\s+one|any)\s+${UNIT}|(?:in\s+)?(?:total|all|aggregate)|overall|lifetime|limit|max(?:imum)?|(?:max(?:imum)?\s+(?:of\s+)?|up\s+to\s+|for\s+)?${NUMBER}\s+${UNIT}s?`
   + String.raw`|(?:only\s+)?(?:(?:if|when|once|from|for|until|after|before)\s+)?(?:you\s+are\s+|the\s+)?(?:aged?|over|under|above|below)\s+(?:age\s+)?\d{1,3}(?:\s+(?:or|and)\s+(?:over|above|older|under|below|younger))?|(?:after|in|during|for|within)\s+${SPAN}|from\s+the\s+\d{1,3}(?:st|nd|rd|th)\s+${UNIT}|from\s+(?:day|year|month)\s+\d{1,3})\s*\)?)+[.,;]?\s*$`, "iu");
+const SHARE_OR = /^\)?\s*of\s+(?:the\s+|your\s+)?(?:basic\s+)?(?:sum\s+(?:insured|assured)|cover(?:age)?\s+amount)\s*,?\s*or\s+(?:up\s+to\s+)?$/i;
 const RANGE = /^\s*to\s*$/i;
 const NOT_TIED = /\b(?:previously|formerly|was|were|plan|option|tier|class)\b/i;
 /** Whether every other figure of the statement is tied to `what` by its own words: in brackets after it, or joined to it by words
@@ -76,6 +77,8 @@ function oneStatement(own: string): boolean {
     const gap = own.slice(figures[i - 1][1], figures[i][0]), open = gap.lastIndexOf("(");
     if (NOT_TIED.test(gap)) return false;
     if (open > gap.lastIndexOf(")")) continue;
+    // "15% of the Sum Insured or S$50,000, whichever is lesser": the share's own base, or the most it pays.
+    if (/%\s*$/.test(own.slice(0, figures[i - 1][1])) && SHARE_OR.test(gap)) continue;
     // "From S$200 to S$3,000", "between S$1,000 and S$10,000", "S$1,000 to S$8,000 depending on the operation": one range.
     if (RANGE.test(gap) || (/^\s*(?:and|-|\u2013)\s*$/i.test(gap) && /\b(?:between|from)\s*$/i.test(own.slice(0, figures[i - 1][0])))) continue;
     const plain = gap.replace(/\([^()]*\)?|^[^()]*\)/g, " ");

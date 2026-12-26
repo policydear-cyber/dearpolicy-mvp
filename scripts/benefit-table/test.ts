@@ -608,6 +608,7 @@ test("caps: a sentence with a length of time before its share keeps its cap, and
   for (const row of [tail, `If you die within 90 days of a storm, ${tail}`, `If you are in hospital for at least 3 consecutive days after a storm, ${tail}`, tail.replace("of the Sum", "of the\nSum")]) for (const q of [words, null]) assert.deepEqual(read2(row, q), [50000, "sum_insured"], row);
   // An age, a count, a second money limit or a daily figure is still another limit.
   for (const row of [`Over age 70, ${tail}`, `After 3 claims, ${tail}`, `S$500 per day and ${tail}`, `For a child, 5% and ${tail}`]) assert.equal(read2(row, words)[0], null, row);
+  for (const row of ["We pay 15% of the Sum Insured or your loan or S$50,000, whichever is lesser", "You pay 15% of the Sum Insured or S$50,000, whichever is lesser"]) assert.equal(read2(row, null)[0], null, row);
   // A base that goes on on the next line is read there: another base is still no sum insured.
   assert.equal(read2("We pay 15% of the\nannual premium", null)[1], null); assert.equal(read2("We pay 15% of the\nSum Insured", null)[1], "sum_insured");
 });
