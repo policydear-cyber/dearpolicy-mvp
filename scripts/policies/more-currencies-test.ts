@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { benefitRowsFromText } from "../../lib/documents/layout";
 import { parseBenefitValue } from "../../lib/policies/benefit-rows";
 import { validateCatalogFormula } from "../../lib/policies/benefit-catalog";
+import { paidMonthly } from "../../lib/policies/paid-monthly";
 import { statesAPrice } from "../../lib/policies/model-row-shape";
 
 let failed = 0;
@@ -43,6 +44,8 @@ T("C6 a sentence's amount is read with the currency it prints", () => {
   assert.deepEqual(of("We will pay a funeral benefit of $5,000.", null, 5000), ["fixed", 5000, null], "a bare sign is still no currency");
   assert.equal(of("We will pay a funeral benefit under form SAR 123456.", "SAR", 123456)[0], "none");
   assert.equal(of("We will pay a funeral benefit of Rs 5,000.", "INR", 5000)[0], "none", "rupees of several countries");
+T("C7 a monthly sum is said to be a month's in these currencies too, never one lump sum", () => {
+  for (const c of ["S$", "AED ", "ZAR ", "NT$", "\u20a9"]) { assert.equal(paidMonthly("Income benefit", `Income benefit ${c}2,000 per month`), true, c); assert.equal(paidMonthly("Income benefit", `Income benefit ${c}2,000 per month, up to ${c}48,000`), false, "two figures: " + c); }
 });
 console.log(`more currencies: ${failed} failed`);
 if (failed) process.exit(1);
