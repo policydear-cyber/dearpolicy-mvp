@@ -5,6 +5,7 @@ import { createUserSupabaseClient } from "@/lib/db/authz-client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { hasSexColumn, parseSex } from "@/lib/household/member-profile";
 import { documentName } from "@/lib/policies/document-name";
+import { linkPapersNaming } from "@/lib/policies/added-person";
 
 export const runtime = "nodejs";
 export const ROUTE_AUTH = "household-member" as const;
@@ -96,6 +97,8 @@ export async function POST(request: NextRequest) {
       }
       return row;
     });
+    // Papers read before they were added may name them. The person is saved whatever happens here.
+    await linkPapersNaming(ctx.householdId, String(member.id)).catch((error) => console.warn("Linking papers to an added person failed:", error instanceof Error ? error.message : error));
     return NextResponse.json({ member }, { status: 201 });
   } catch (error) {
     if (error instanceof SelfProfileConflict) {

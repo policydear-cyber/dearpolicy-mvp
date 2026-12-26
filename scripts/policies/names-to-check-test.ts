@@ -34,6 +34,8 @@ async function main() {
   await test("Home says it under the cards, and Documents takes a yes", () => {
     const home = readFileSync("components/home-attention.tsx", "utf8"), page = readFileSync("app/policies/page.tsx", "utf8");
     assert.match(home, /filter\(\(u\) => here \|\| u\.memberId === memberId\)/); assert.match(home, /Nobody in your family has that name\. "\}It counts as \$\{u\.kept\}’s because it was uploaded for \$\{u\.kept\}\./);
+    // An everyday bill has no benefits to read (TE2 on #1558).
+    assert.match(page, /return !p\.not_insurance && documentReadLabel\(p\)/); assert.match(page, /if \(policy\.not_insurance\) return null;\s*const state = benefitReading\[policy\.id\];/);
     assert.match(page, /note\.key === "uploaded-for" && canManage && stillUnsure\(policy, family\)/); assert.match(page, /`Yes, \$\{u\.name\} is \$\{u\.kept\}`/);
   });
 
