@@ -188,6 +188,16 @@ for (const label of ["Under 20", "Below 20", "Up to 20", "Age band 35-39", "ANB 
 for (const lines of [["Item\tLimit", "Marine cargo\tS$50M"], ["Section\tSum insured", "Marine cargo\tS$50M"], ["Marine cargo cover\tS$50M"], ["Third party indemnity\tS$50M"], ["Medical evacuation\tS$50M"]])
   test(`${lines.join(" / ")} is fifty million`, () => assert.deepEqual(amounts([lines], lines.at(-1)!, "S$50,000,000", null), ["S$50,000,000"]));
 
+// What is insured on a business, a home or somebody else, and a sum the insurer says it pays (Critic).
+for (const row of ["Third party injury\tS$50M", "Professional negligence\tS$50M", "Fire\tS$50M", "Legal defence costs\tS$50M", "Cancer treatment\tS$50M", "We will pay S$50M if you injure somebody.", "Bodily injury to others: S$50M", "Marine cargo\tS$50M"]) {
+  test(`${row} is fifty million`, () => assert.deepEqual(amounts([[row]], row, "S$50,000,000", null), ["S$50,000,000"]));
+  test(`${row} is not S$50`, () => assert.deepEqual(amounts([[row]], row, "S$50", null), []));
+}
+for (const head of [["Monthly premium by sex"], ["Premium by sex (M/F)"], ["Premium per month"], ["Plan\tMale\tFemale"], ["M = monthly, Y = yearly"]]) for (const plan of ["Hospital plan", "Term life", "Critical illness rider"]) {
+  const row = `${plan}\tS$85M`;
+  test(`${head[0]} / ${plan} is never millions`, () => assert.deepEqual(amounts([[...head, row]], row, "S$85,000,000", null), []));
+}
+
 for (const f of failures) console.error("FAIL", f);
 console.log(`printed scale: ${passed} checks passed${failures.length ? `, ${failures.length} failed` : ""}`);
 if (failures.length) process.exit(1);

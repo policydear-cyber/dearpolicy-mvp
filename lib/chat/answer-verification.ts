@@ -90,8 +90,9 @@ export const LETTER_MEANS_ELSE = /\b(?:premiums?|sex|gender|males?|females?|smok
 export const AGE_ROW = /^\s*(?:(?:age[sd]?|attained\s+age|age\s+(?:last|next)\s+birthday)\s*:?\s*)?\d{1,3}(?:\s*(?:-|–|—|to)\s*\d{1,3}|\s*\+|\s+(?:and|or|&)\s+(?:over|above|below|under))?(?:\s*(?:years?(?:\s+old)?|yrs?))?[\s|:;,\-–]+(?:(?:male|female|[MF]|(?:non[-\s]?)?(?:smoker|tobacco)|standard|preferred|class\s+\w{1,2})[\s|:;,]+){0,2}(?:[A-Z]{1,3}\s?\$|\$|RM|[A-Z]{3})\s?\d/i;
 /** Words that name what is insured, or its sum: on the figure's own row or its heading they make "S$50M" fifty million. Without
  * one, ten or more with a lone "M" is as printed: "Under 20 | S$85M", "M 35 | S$85M" and "Basic plan | S$85M" are a man's premium,
- * and a list of such labels never ends (Test engineer, PR 1550). */
-export const COVER_SUM = /\b(?:liabilit\w*|death|life|disab\w*|tpd|illness\w*|accident\w*|benefits?|limits?|cover\w*|insured|assured|sums?|aggregate|maximum|medical|hospital\w*|surg\w*|evacuation|repatriation|expenses?|loss|damage|property|contents|building\w*|indemnity|payouts?|compensation)\b/i;
+ * and a list of such labels never ends (Test engineer, PR 1550).
+ * What is insured on a business, a home or a third party counts as much as a life: "Third party injury | S$50M" was left out (Critic). */
+export const COVER_SUM = /\b(?:liabilit\w*|death|life|disab\w*|tpd|illness\w*|accident\w*|benefits?|limits?|cover\w*|insured|assured|sums?|aggregate|maximum|medical|hospital\w*|surg\w*|evacuation|repatriation|expenses?|loss|damage|property|contents|building\w*|indemnity|payouts?|compensation|injur\w*|dismemberment|treatment|cancer|critical|negligence|fire|theft|burglary|fraud|cyber|legal|defen[cs]e|third[\s-]part(?:y|ies)|officers|errors|omissions|cargo|goods|equipment|machinery|interruption|protect\w*|we\s+(?:will\s+|shall\s+)?pay|per\s+(?:event|claim|occurrence|person)|up\s+to(?=\s+(?:[A-Z]{1,3}\s?\$|\$|RM|[A-Z]{3})\s?\d))\b/i;
 /** Whether a capital "K", "M" or "MN" after a figure says thousands or millions. "S$85M | S$90F" and "S$99.90M" are a man's or a
  * month's premium, "S$25M | S$30L" sizes, "S$50 K-Plan" a plan's name, "S$5 MN 12345" a code (Test engineer, PR 1550). */
 function letterScales(text: string, digits: string, letter: string, at: number, spaced: boolean): boolean {
