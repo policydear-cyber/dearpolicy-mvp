@@ -223,7 +223,7 @@ const SHARE=String.raw`(?:excess(?!\s+of\b)|deductibles?|co-?pay(?:ment)?s?|co-?
  * care (deductible S$100)". The row's amount is that benefit's. */
 const SHARE_MENTIONED=new RegExp(String.raw`\((?=[^()]*\b${SHARE}\b)(?=[^()]*(?:\d|\b(?:no|nil|without|after|less|net|subject|applies|apply|waived)\b))[^()]*\)|\b(?:after|less|net\s+of|subject\s+to|without|no|nil|zero|above|over)\s+(?:(?:the|any|your|an?|annual|policy)\s+){0,2}${SHARE}(?:\s*(?:,|and|or|&|\/)\s*${SHARE})?\b`,"gi");
 /** A cover that pays the share: "Waiver of deductible", "Reimbursement of co-payment", "Hospital deductible benefit". */
-const SHARE_PAID=new RegExp(String.raw`\b(?:waivers?|reimbursements?|refunds?|payment|cover(?:age)?|relief)\s+(?:of|for)\s+(?:[\p{L}'-]+\s+){0,4}${SHARE}\b|\b${SHARE}\s+(?:waivers?|benefits?|cover(?:age)?|cash|reimbursements?|refunds?|allowance|assist(?:ance)?|support|protect(?:ion|or)?|relief|buy[- ]?(?:back|down)|reduction)\b`,"iu");
+const SHARE_PAID=new RegExp(String.raw`\b(?:waivers?|reimbursements?|refunds?|cover(?:age)?|relief)\s+(?:of|for)\s+(?:[\p{L}'-]+\s+){0,4}${SHARE}\b|\b${SHARE}\s+(?:waivers?|(?:benefits?|cover(?:age)?)(?!\s+(?:years?|periods?|limits?|[a-f1-9])\b)|cash|reimbursements?|refunds?|allowance|assist(?:ance)?|support|protect(?:ion|or)?|relief|buy[- ]?(?:back|down)|reduction)\b`,"iu");
 /** The label as far as it names a share the household bears: without a share that is only mentioned, and empty when the cover pays it. */
 export const shareNamed=(label:string)=>SHARE_PAID.test(label)?"":label.replace(SHARE_MENTIONED," ");
 /** "Dental excess", "Home contents excess", "Annual deductible": the share is what the label is about. */
@@ -235,6 +235,8 @@ export function isOwnShare(label:string):boolean{
   if(label.length>200||EXCESS_COVER.test(label))return false;
   const plain=(t:string)=>t.replace(/\([^()]*\)/g," ").replace(/\s*,\s*|\s+[-–]\s+/g," ").replace(/[\s:*.\-–]+$/u,"").replace(/^[\s\d.)•*\-–]+/u,"").replace(/\s+/g," ");
   if(OWN_SHARE.test(plain(label)))return true;
+  // "You pay after deductible", "Your cost after deductible": what is left to the household once the mention is gone.
+  if(/^(?:what\s)?you(?:r\s(?:own\s)?(?:share|costs?|portion|contribution)|\s(?:will\s|must\s)?pay)$/i.test(plain(shareNamed(label))))return true;
   // "Excess - windscreen claims" is told apart from "Excess luggage charges" by its dash.
   const named=plain(shareNamed(label).replace(/\s+[-–—]\s+|,\s+/g," : "));
   if(/\b(?:we|pays?|paid|loss\s+of)\b/i.test(named)&&!BORNE.test(named))return false;

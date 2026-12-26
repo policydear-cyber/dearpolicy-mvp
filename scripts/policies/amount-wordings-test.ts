@@ -56,6 +56,11 @@ T("A9 a cover that pays the deductible, or a benefit paid after it, is never sho
   for (const [l, v] of [["Deductible waiver", "S$3,500"], ["Hospital deductible benefit", "S$3,000"], ["Reimbursement of co-payment", "S$500"], ["Reimbursement of deductible and co-insurance", "S$6,000"], ["Medical expenses after deductible", "S$100,000"], ["Surgery (no co-payment)", "S$20,000"], ["Outpatient care (deductible S$100)", "S$5,000"], ["Hospital care, subject to co-insurance", "S$50,000"]]) assert.equal(rowKind(l, v), "benefit", l);
   for (const [l, v, k] of [["Deductible", "S$3,500", "deductible"], ["Annual deductible (ward B1)", "S$2,500", "deductible"], ["Deductible (waived for accidents)", "S$2,500", "deductible"], ["Deductible per benefit year", "S$500", "deductible"], ["Deductible for basic cover", "S$500", "deductible"], ["Deductible (no co-payment)", "S$500", "deductible"], ["Co-insurance after deductible", "10%", "co_insurance"], ["Co-insurance", "10%", "co_insurance"], ["Co-payment per visit", "S$10", "co_payment"], ["Copay per GP visit", "S$10", "co_payment"], ["Co-payment cap", "S$3,000", "co_payment_cap"]]) assert.equal(rowKind(l, v), k, l);
 });
+T("A11 a benefit year, a cover letter or what you pay after the deductible is no payout (Critic 2)", () => {
+  for (const l of ["Deductible benefit year", "Deductible per benefit period", "Deductible coverage A", "Payment of deductible", "Deductible"]) assert.equal(rowKind(l, "S$500"), "deductible", l);
+  for (const l of ["You pay after deductible", "What you pay after the deductible", "Your cost after deductible", "Your share (after deductible)", "You will pay after deductible"]) assert.equal(isOwnShare(l), true, l);
+  for (const l of ["Plan pays after deductible", "We pay after deductible", "Hospital deductible benefit", "Deductible cover"]) { assert.equal(isOwnShare(l), false, l); assert.equal(rowKind(l, "S$500"), "benefit", l); }
+});
 T("A10 a very long label is read quickly", () => { const at = Date.now(); for (const l of ["a ".repeat(4000) + "excess", "(".repeat(3000), "no ".repeat(3000) + "deductible", " ".repeat(8000), "waiver of " + "x ".repeat(3000)]) { isOwnShare(l); rowKind(l, "S$5"); } assert.ok(Date.now() - at < 500, String(Date.now() - at)); });
 console.log(`amount wordings: ${failed} failed`);
 if (failed) process.exit(1);
