@@ -1194,7 +1194,7 @@ function CoversPicker({ policy, family, planChoice, onSave, savedLine, onSavedSe
     {error && <small role="alert" className="row-error">{error}</small>}
     {referenceLinks.length > 0 && <small>{referenceLinkLine(policy.document_role, referenceLinks)}</small>}
     <div className="covers-actions"><button type="button" className="mini-button" onClick={() => setOpen(false)} disabled={busy}>Done</button>{busy ? <span className="covers-saved" role="status">Saving…</span> : null}</div>
-    {!error && savedNote}
+    {!error && !busy && savedNote}
   </div></div>;
 }
 

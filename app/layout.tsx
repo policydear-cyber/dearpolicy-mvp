@@ -35,9 +35,13 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   return (
     <html lang="en" data-theme="light" style={{ "--font-face": face.style.fontFamily } as React.CSSProperties} suppressHydrationWarning>
       <head>
+        {/* A pattern iPhones could not read before iOS 16.4 (March 2023), nor other browsers years older. Most pages' code
+            uses it, so there it stops at the first line and the page looks fine but nothing on it works. */}
+        <script dangerouslySetInnerHTML={{ __html: `try{new RegExp("(?<=a)b")}catch(e){document.documentElement.setAttribute("data-old-browser","1")}` }} />
         <script dangerouslySetInnerHTML={{ __html: `try{var t=localStorage.getItem("dearpolicy-theme");if(t==="dark")document.documentElement.setAttribute("data-theme","dark");if(localStorage.getItem("dearpolicy.homeSeen")==="1")document.documentElement.setAttribute("data-home-seen","1")}catch(e){}` }} />
       </head>
       <body>
+        <p className="alert old-browser" role="alert" data-testid="old-browser"><strong>This browser is too old for DearPolicy</strong><span>Some pages may not open, and some buttons may do nothing. Update your phone or computer, or open DearPolicy on a newer one.</span></p>
         <AppShell signedIn={signedIn}>{children}</AppShell>
       </body>
     </html>
