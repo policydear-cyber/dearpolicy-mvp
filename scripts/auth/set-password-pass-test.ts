@@ -61,7 +61,7 @@ test("the route decides: no pass means the current password is required and chec
   assert.match(route, /const hasPass = setPasswordPassIsFor\(cookieStore\.get\(SET_PASSWORD_PASS_COOKIE\)\?\.value, user\.id\);/);
   assert.match(route, /if \(!hasPass\) \{\s*const current = typeof body\.currentPassword === "string" \? body\.currentPassword : "";\s*if \(!current\) \{\s*return NextResponse\.json\(\{ error: CURRENT_PASSWORD_REQUIRED_MESSAGE, reasonCode: "CURRENT_PASSWORD_REQUIRED" \}, \{ status: 400 \}\);/);
   assert.doesNotMatch(route, /body\.currentPassword !== undefined/, "never decided by whether the page sent the field");
-  const order = ["setPasswordPassIsFor(", "currentPasswordAttempts.attempt(user.id)", "currentPasswordIsRight(user.email, current)", "supabase.auth.updateUser({ password })", "response.cookies.delete(SET_PASSWORD_PASS_COOKIE)"].map((x) => route.indexOf(x, route.indexOf("export async function POST")));
+  const order = ["setPasswordPassIsFor(", "currentPasswordAttempts.attempt(user.id)", "currentPasswordIsRight(user.email, current)", "supabase.auth.updateUser({ password, ", "response.cookies.delete(SET_PASSWORD_PASS_COOKIE)"].map((x) => route.indexOf(x, route.indexOf("export async function POST")));
   assert.ok(order.every((n) => n > 0) && order.every((n, i) => i === 0 || n > order[i - 1]), order.join(","));
 });
 

@@ -269,3 +269,38 @@ test("Sign-up opened to anyone while the invite-only form is on screen: the curr
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page.locator("form .alert[role=status]")).toContainText("Check your email.");
 });
+
+// The password typed at sign-up is replaced when the link is opened. Someone who left the next step without choosing one
+// was signed in, and later refused with the password they remembered, with no word of why.
+for (const linkRanOut of [false, true]) test(`Left before choosing a password${linkRanOut ? ", and the link's time ran out" : ""}: every page says so until one is chosen`, async ({ page }) => {
+  await openTheLink(page);
+  await expect(page.locator("nav.nav a, .nav-more-toggle")).toHaveCount(0); // a step to finish, not a page to browse from
+  if (linkRanOut) await page.context().clearCookies({ name: "dp_set_password" });
+  const said = page.getByTestId("no-password-yet");
+  for (const path of ["/", "/household", "/learn"]) {
+    await page.goto(path);
+    await expect(said, path).toContainText("The password you typed when you signed up no longer works.");
+  }
+  await page.goto("/");
+  await expect(said).toBeVisible();
+  // The step it opens asks the currency too, so that is not asked twice on one page.
+  await expect(page.getByTestId("household-currency-prompt")).toHaveCount(linkRanOut ? 1 : 0);
+  if (linkRanOut) {
+    await said.getByRole("link", { name: "Get a link" }).click();
+    await page.waitForURL((u) => u.pathname === "/reset-password");
+    const before = await outboxLink(email);
+    await page.locator("#rp-email").fill(email);
+    await page.locator("form button[type=submit]").click();
+    let link = before;
+    await expect.poll(async () => (link = await outboxLink(email))).not.toBe(before);
+    await page.goto(link);
+  } else await said.getByRole("link", { name: "Choose a password" }).click();
+  await page.waitForURL((u) => u.pathname === "/update-password");
+  await page.locator("#up-password").fill("Orchard-Gate-7731");
+  if (!linkRanOut) await page.locator("#up-currency").selectOption("SGD");
+  await page.locator("form button[type=submit]").click();
+  await page.waitForURL((u) => u.pathname === "/");
+  await expect.poll(async () => (await household(page)).activeHouseholdId).toBeTruthy();
+  expect((await household(page)).choosePassword).toBeUndefined();
+  await expect(said).toHaveCount(0);
+});

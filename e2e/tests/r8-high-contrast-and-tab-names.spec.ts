@@ -105,8 +105,21 @@ for (const [name, width] of [["phone", 390], ["computer", 1280]] as const) {
 
 test("every page names itself in the browser tab", async ({ page }) => {
   await household(page);
-  for (const [path, title] of [["/life-stages", "Life stages"], ["/chat", "Ask"], ["/update-password", "Set a new password"], ["/household/deleted", "Household deleted"], ["/family", "People"], ["/policies", "Documents"]]) {
+  for (const [path, title] of [["/life-stages", "Life stages"], ["/chat", "Ask"], ["/update-password", "Your password"], ["/household/deleted", "Household deleted"], ["/family", "People"], ["/policies", "Documents"]]) {
     await page.goto(path);
     await expect(page, path).toHaveTitle(`${title} · DearPolicy`);
+  }
+});
+
+test("Changing a password: one step without the menu, in the middle on a computer and with gutters on a phone", async ({ page }) => {
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/update-password?from=settings");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Change your password");
+    await expect(page.locator("nav.nav a, .nav-more-toggle")).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Back to Account settings" })).toBeVisible();
+    const card = await page.locator(".page:has(> .folder-face)").evaluate((el) => { const b = el.getBoundingClientRect(); return { left: b.left, right: document.documentElement.clientWidth - b.right }; });
+    expect(card.left, `${width} px`).toBeGreaterThan(8);
+    expect(Math.abs(card.left - card.right), `${width} px`).toBeLessThan(2);
   }
 });

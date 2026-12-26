@@ -1,12 +1,13 @@
 "use client";
 import { useEffect, useState, type FormEvent } from "react";
+import Link from "next/link";
 import { forHousehold } from "@/components/for-household";
 import { send } from "@/components/customer-fetch";
 import { hasNoHousehold, openNoHousehold } from "@/components/no-household";
 import { customerMessage } from "@/components/customer-text";
 import { HOUSEHOLD_CURRENCIES, HOUSEHOLD_CURRENCY_LABELS, NO_HOUSEHOLD_CURRENCY } from "@/lib/documents/household-currency-options";
 
-type HouseholdState = { activeHouseholdId: string | null; activeHouseholdName?: string | null; activeHouseholdCurrency: string | null; lastOpenGone?: boolean; currencySettingAvailable?: boolean; memberships?: Array<{ householdId: string; role: string }> };
+type HouseholdState = { activeHouseholdId: string | null; activeHouseholdName?: string | null; activeHouseholdCurrency: string | null; lastOpenGone?: boolean; currencySettingAvailable?: boolean; memberships?: Array<{ householdId: string; role: string }>; choosePassword?: "here" | "link" };
 
 /**
  * The policy currency is compulsory (DC 18 Nov 2026). New households choose it at sign-up (app/signup/SignupForm.tsx).
@@ -15,11 +16,12 @@ type HouseholdState = { activeHouseholdId: string | null; activeHouseholdName?: 
  * settings, so a member sees nothing. The choice only ever fills amounts a document prints without any currency; a
  * printed currency always comes first (lib/documents/household-currency.ts).
  */
-export function HouseholdCurrencyPrompt({ needsHousehold }: { /** The page shows a household's things, so someone in none is sent to start one. Learn reads the same without. */ needsHousehold: boolean }) {
+export function HouseholdCurrencyPrompt({ needsHousehold, asksCurrency = true }: { /** The page shows a household's things, so someone in none is sent to start one. Learn reads the same without. */ needsHousehold: boolean; /** Account settings has its own currency section. */ asksCurrency?: boolean }) {
   const [needed, setNeeded] = useState(false);
   const [asksFor, setAsksFor] = useState<string | null>(null);
   // The household last open here is no longer theirs, and this one opened instead.
   const [openedInstead, setOpenedInstead] = useState<{ id: string; name: string } | null>(null);
+  const [choosePassword, setChoosePassword] = useState<"here" | "link" | null>(null);
   const [choice, setChoice] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -33,6 +35,9 @@ export function HouseholdCurrencyPrompt({ needsHousehold }: { /** The page shows
         if (!response.ok) return;
         const data = (await response.json()) as HouseholdState;
         if (!cancelled && needsHousehold && hasNoHousehold(data)) { openNoHousehold(); return; }
+        if (!cancelled && data.choosePassword) setChoosePassword(data.choosePassword);
+        // The page where they choose the password asks the currency too.
+        if (!asksCurrency || data.choosePassword === "here") return;
         const owner = data.memberships?.some((m) => m.householdId === data.activeHouseholdId && m.role === "owner");
         if (!cancelled && data.lastOpenGone && data.activeHouseholdId) setOpenedInstead({ id: data.activeHouseholdId, name: data.activeHouseholdName ?? "" });
         // Nobody is asked before the setting can be stored (Critic #534 M1).
@@ -40,10 +45,10 @@ export function HouseholdCurrencyPrompt({ needsHousehold }: { /** The page shows
       } catch { /* nothing shown when it can't be read */ }
     })();
     return () => { cancelled = true; };
-  }, [needsHousehold]);
+  }, [needsHousehold, asksCurrency]);
 
   // Documents already uploaded were read before the choice (Test engineer #534 L1): said once, in place of the box.
-  const gone = openedInstead && <LastHouseholdGone opened={openedInstead} onDone={() => setOpenedInstead(null)} />;
+  const gone = <>{choosePassword && <NoPasswordYet how={choosePassword} />}{openedInstead && <LastHouseholdGone opened={openedInstead} onDone={() => setOpenedInstead(null)} />}</>;
   if (saved) return <>{gone}<p className="alert currency-prompt saved" role="status" data-testid="household-currency-saved">Saved. For documents you uploaded before, choose Read again on each one to use this currency.</p></>;
   if (!needed) return gone;
 
@@ -101,6 +106,20 @@ function LastHouseholdGone({ opened, onDone }: { opened: { id: string; name: str
         <p>Its family and documents can&rsquo;t be shown to you now. If you should still be in it, ask its owner to invite you again.{opened.name ? <> The household open now is &ldquo;{opened.name}&rdquo;.</> : null}</p>
       </div>
       <button type="button" className="button secondary" onClick={close}>OK</button>
+    </div>
+  );
+}
+
+/** Invite-only sign-up replaces the password typed before the emailed link was opened. Someone who left "Finish setting
+ * up" there was signed in, but the password they remembered no longer worked and nothing said so. */
+function NoPasswordYet({ how }: { how: "here" | "link" }) {
+  return (
+    <div className="alert currency-prompt" role="status" data-testid="no-password-yet">
+      <div className="currency-prompt-text">
+        <p><strong>Choose your password</strong></p>
+        <p>You need one to sign in next time. The password you typed when you signed up no longer works.{how === "link" ? " We\u2019ll email you a link to choose a new one." : ""}</p>
+      </div>
+      <Link className="button primary" href={how === "here" ? "/update-password?first=1" : "/reset-password"}>{how === "here" ? "Choose a password" : "Get a link"}</Link>
     </div>
   );
 }

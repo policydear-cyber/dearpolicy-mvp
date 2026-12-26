@@ -52,7 +52,9 @@ const operatorNav: NavItem[] = [
 // /confirm is where an emailed link lands, before this browser is signed in (lib/auth/email-link.ts).
 const SIGNED_OUT_PATHS = new Set(["/login", "/signup", "/reset-password", "/privacy", "/terms", "/confirm"]);
 /** Signed in, but with no household to navigate. */
-const NO_NAV_PATHS = new Set(["/household/deleted", "/household/none", "/privacy", "/terms"]);
+const NO_NAV_PATHS = new Set(["/household/deleted", "/household/none", "/privacy", "/terms",
+  // One step to finish, not a page to browse from: someone setting up who tapped away had no password they knew.
+  "/update-password"]);
 
 /** Ends the Supabase session on the server (which clears the session cookie), then leaves for the sign-in page.
  *
@@ -176,7 +178,7 @@ export default function AppShell({ children, signedIn = true }: { children: Reac
     ?? (pathname === "/" && items.length ? items[0] : null);
   // Pages reached through another menu item still name themselves in the browser tab.
   const ownTitles: Record<string, string> = { "/login": "Sign in", "/signup": "Create your account", "/reset-password": "Reset password", "/privacy": "Privacy", "/terms": "Terms of use", "/confirm": "Confirm",
-    "/invite": "Join a household", "/update-password": "Set a new password", "/household/deleted": "Household deleted", "/household/none": "Start a household", "/life-stages": "Life stages",
+    "/invite": "Join a household", "/update-password": "Your password", "/household/deleted": "Household deleted", "/household/none": "Start a household", "/life-stages": "Life stages",
     "/ledger": "Coverage", "/schedule": "Benefits", "/coverage": "Coverage", "/family": "People", "/usage": "Plan usage", "/claims": "Past events" };
   const pageName = ownTitles[pathname] ?? (pathname.startsWith("/claims/") ? ownTitles["/claims"] : titled?.short ?? titled?.label);
   const pageTitle = pageName ? `${pageName} · DearPolicy` : "DearPolicy";
@@ -255,7 +257,7 @@ export default function AppShell({ children, signedIn = true }: { children: Reac
         </div>
         {/* Household pages only; Account settings has its own currency section. */}
         {/* Not on the join page: an invited person is about to join a household whose owner chose its currency. */}
-        {householdPage && pathname !== "/household" && pathname !== "/invite" && pathname !== "/update-password" && <HouseholdCurrencyPrompt key={pathname} needsHousehold={!pathname.startsWith("/learn")} />}
+        {householdPage && pathname !== "/invite" && <HouseholdCurrencyPrompt key={pathname} asksCurrency={pathname !== "/household"} needsHousehold={!pathname.startsWith("/learn")} />}
         {!signedOutPage && <SignedOutNotice path={pathname} />}
         {!signedOutPage && stillSignedIn && (
           <div className="alert error signed-out-notice" role="alert" data-testid="still-signed-in-notice">
