@@ -9,6 +9,7 @@ import { letterBody } from "@/lib/policies/letter-body";
 import { maybeSameInsurer, noticesAbout } from "@/lib/policies/lapse-warning";
 import { printsAnotherInsured } from "@/lib/policies/letter-person";
 import { dayOf, dayText } from "@/lib/policies/policy-dates";
+import { renewalAsk, settled } from "@/lib/policies/renewal-pay-by";
 import { replacesCounted } from "@/lib/policies/upcoming-replaces";
 
 const DATE = PRINTED_DATE.replace(/^\(/, "(?<date>"), MONEY = String.raw`(?:\p{Sc}|[A-Z]{1,3}\p{Sc}|[A-Z]{3}\s?|RM\s?|Rp\.?\s?)(?<sum>\d[\d,]*(?:\.\d{1,2})?)`, OLD = MONEY.replace("?<sum>", "?:");
@@ -56,11 +57,19 @@ const PART_HEADING = /\b(?:riders?|supplementary|add-?ons?|quotation|proposal|il
 
 /** The renewal's price, printed only with its day: "To renew, please pay S$1,520.00 by 10 January 2027." (TE2 round 202 #1). About
  * renewing or keeping the policy, before or after the sum; a bill for anything else is not a new premium. */
-const KEEPS = String.raw`to\s+(?:renew|keep|continue)(?:\s+(?:it|(?:your|the|this)\s+(?:[\p{L}-]+\s+){0,3}?(?:policy|plan|cover(?:age)?|insurance)))?`;
+const KEEPS = String.raw`to\s+(?:renew|keep|continue)(?:\s+(?:it|(?:your|the|this)\s+(?<what>(?:[\p{L}-]+\s+){0,3}?)(?:policy|plan|cover(?:age)?|insurance)))?`;
 const TO_PAY = String.raw`(?:please\s+|you\s+(?:must|need\s+to|should)\s+)?pay\s+(?:us\s+)?(?:(?:your|the|a)\s+(?:renewal\s+)?premium\s+of\s+)?${MONEY}${EVERY}${TAIL}\s+(?:by|before|on\s+or\s+before|(?:no|not)\s+later\s+than)\s+(?:the\s+)?${DATE}`;
-const RENEW_ASKS = [`${KEEPS},?\\s+${TO_PAY}`, `${TO_PAY},?\\s+${KEEPS}`].map((s) => new RegExp(`^${s}[.!]?$`, "iu"));
+const RENEW_ASKS = [`${KEEPS},?\\s+${TO_PAY}`, `${TO_PAY},?\\s+${KEEPS}`, TO_PAY.replace(String.raw`)?${MONEY}`, String.raw`)${MONEY}`).replace(String.raw`(?:renewal\s+)?premium`, String.raw`renewal\s+premium`)].map((s) => new RegExp(`^${s}[.!]?$`, "iu"));
 /** The sum asked for is not the renewal's whole price: missed premiums, an instalment of it, or more to add. */
 const NOT_THE_PRICE = /\b(?:miss(?:ed|ing)|overdue|arrears|outstanding|unpaid|owe[ds]?|owing|deposit|part[\s-]payments?|instal(?:l)?ments?|first\s+of\s+\w+\s+payments?|(?:last|previous|earlier)\s+(?:bill|premium|year)|the\s+rest|balance|remind(?:er|ing))\b|\b(?:add|plus)\s+(?:another\s+)?(?:[A-Z]{0,3}\p{Sc}|RM)\s?\d/iu;
+/** Printed at the foot of most notices, and takes nothing back: "Please ignore this notice if you have already paid." */
+const IGNORE_IF_PAID = /(?:\bplease\s+)?\b(?:ignore|disregard)\s+this\s+(?:notice|letter|reminder)\s+if\s+(?:you\s+have\s+(?:already\s+)?(?:paid|made\s+(?:the\s+|your\s+)?payment)|payment\s+has\s+(?:already\s+)?been\s+made)\s*[.!]|\bif\s+you\s+have\s+already\s+(?:paid|made\s+(?:the\s+|your\s+)?payment),?\s+(?:please\s+)?(?:ignore|disregard)\s+this\s+(?:notice|letter|reminder)\s*[.!]/gi;
+/** The price in one sentence and the day in another: "The renewal premium is S$1,520.00. Please pay by 10 January 2027." */
+const RENEWAL_IS = new RegExp(String.raw`^(?:your|the)\s+(?:(?:new|annual|yearly|total)\s+)*renewal\s+premium\s+(?:is|will\s+be)\s+${MONEY}${EVERY}${TAIL}[.!]?$`, "iu");
+/** "To renew your windscreen cover" is a part's price unless the notice's own title says so. */
+const WHOLE = /^(?:annual|yearly|current|existing|own|insurance|motor|car|vehicle|van|home|health|life)$/i;
+const ofAPart = (what: string | undefined, title: string) => (what ?? "").trim().split(/\s+/).filter(Boolean).some((w) => !WHOLE.test(w) && !title.includes(w.toLowerCase()));
+const PAID_ALREADY = /\balready\s+(?:been\s+)?(?:paid|renewed)\b|\bhave\s+paid\b|\bno\s+(?:further\s+)?payment\b/i;
 /** So long after its day, the price asked for is no news. */
 const ASK_STANDS = 60;
 
@@ -70,15 +79,19 @@ const sentencesOf = (text: string) => text.replace(/(?<!\n)\n(?=[ \t]*(?:[a-z]|\
 
 /** The one new premium a letter states with its day, or null: two different ones, a choice or a change taken back say nothing. Pure. */
 export function premiumLetterOf(pages: { page: number; text: string }[]): PremiumLetter | null {
-  const text = pages.map((p) => p.text).join("\n\n");
+  const text = pages.map((p) => p.text).join("\n\n").replace(IGNORE_IF_PAID, " ");
   if (!/\bpremium|\b(?:renew|keep|continue)\b/i.test(text) || NOT_CHANGING.test(text.replace(/\s+/g, " ")) || (pages[0]?.text ?? "").split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 5).some((l) => PART_HEADING.test(l))) return null;
   const said = sentencesOf(text).filter((s) => !isCourtesy(s)), found = new Map<string, PremiumLetter>();
   if (said.some((s) => A_CHOICE.test(s) || LIMITS_IT.test(s))) return null;
-  const asks = NOT_THE_PRICE.test(text) ? [] : RENEW_ASKS;
+  const flat = text.replace(/\s+/g, " "), asks = NOT_THE_PRICE.test(text) || settled(flat) || said.some((s) => PAID_ALREADY.test(s) && !/^(?:please\s+ignore|if|should)\b/i.test(s)) ? [] : RENEW_ASKS;
+  const title = (pages[0]?.text ?? "").split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 5).join(" ").toLowerCase();
   for (const sentence of said) for (const re of [...SHAPES, ...asks]) {
     const g = re.exec(sentence)?.groups, from = dayOf(g?.date?.replace(/(\d)(?:st|nd|rd|th)\b/i, "$1").replace(",", "")), amount = Number(g?.sum?.replace(/,/g, ""));
+    if (g && ofAPart(g.what, title)) return null;
     if (g && from != null && amount > 0) found.set(`${from}|${amount}`, { sentence, from, amount, ...(RENEW_ASKS.includes(re) ? { renewal: true as const } : {}) });
   }
+  const price = found.size || !asks.length ? [] : said.filter((s) => RENEWAL_IS.test(s)), by = price.length === 1 ? renewalAsk(pages)?.day : null;
+  if (by != null) return { sentence: price[0], from: by, amount: Number(RENEWAL_IS.exec(price[0])!.groups!.sum.replace(/,/g, "")), renewal: true };
   return found.size === 1 ? [...found.values()][0] : null;
 }
 

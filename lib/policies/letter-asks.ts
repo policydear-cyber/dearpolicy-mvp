@@ -113,6 +113,7 @@ const NOT_A_MOVE = /\b(?:example|sample|specimen|riders?|higher|upgrade|add|offe
  * January 2026.", "Please let us know if anyone else drives the car by ..." (TE2 round 202 #2). Never a survey or an offer. */
 const TELL_US = [new RegExp(String.raw`^(?:please|you\s+(?:must|need\s+to|should))\s+(?:tell|inform|notify|let)\s+us(?:\s+know)?\s+(?:by|before|on\s+or\s+before|(?:no|not)\s+later\s+than)\s+(?:the\s+)?${PRINTED_DATE},?\s+if\s+(?:you|your|any|anyone|there|the)\b[^.;?]{5,140}\.?$`, "i"),
   new RegExp(String.raw`^(?:please|you\s+(?:must|need\s+to|should))\s+(?:tell|inform|notify|let)\s+us(?:\s+know)?\s+if\s+(?:you|your|any|anyone|there|the)\b[^.;?\d]{5,140}\s(?:by|before|on\s+or\s+before|(?:no|not)\s+later\s+than)\s+(?:the\s+)?${PRINTED_DATE}\.?$`, "i")];
+TELL_US.push(new RegExp(String.raw`^if\s+(?:you|your|any|anyone|there|the)\b[^.;?]{5,140},\s*(?:please|you\s+(?:must|need\s+to|should))\s+(?:tell|inform|notify|let)\s+us(?:\s+know)?\s+(?:by|before|on\s+or\s+before|(?:no|not)\s+later\s+than)\s+(?:the\s+)?${PRINTED_DATE}\.?$`, "i"));
 const NOT_TOLD = /\b(?:interested|like\s+(?:to|a|us)|survey|feedback|appointment|newsletter|brochure|offers?|voucher|gift|quot\w*|questions?|help|example|sample|specimen|premiums?\s+(?:is|was|has)|paid|already)\b/i;
 
 export type LetterAsk = { /** As printed. */ byText: string; sentence: string; /** The right to have a decision reviewed, not papers to send. */ review?: true;

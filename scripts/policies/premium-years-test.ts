@@ -63,6 +63,14 @@ async function main() {
     assert.equal(newPolicyWaitNote("Death", [doc(BACK)], [], dayOf("02/09/2027")!, new Set(["a"])), null, "over");
   });
 
+  await test("more ways to say the price, the duty to tell and the wait; a part's price or one already paid is not quoted (TE2)", () => {
+    const by = "Please pay by 10 January 2027.", is = "The renewal premium is S$1,520.00.", mine = "Please pay your renewal premium of S$1,520.00 by 10 January 2027.";
+    assert.deepEqual([premiumLetterOf(pages(LETTER(mine)))?.sentence, premiumLetterOf(pages(LETTER(`${is} ${by}`)))?.sentence, premiumLetterOf(pages(LETTER("To renew your Alder Health plan, please pay S$1,520.00 by 10 January 2027.")))?.amount], [mine, is, 1520]);
+    for (const s of ["To renew your windscreen cover, please pay S$90.00 by 10 January 2027.", `${NOTICE} You have already paid this.`, `${is} ${by} You have already paid this.`, is, `${NOTICE}\nThank you for your payment.`, "Please pay your premium of S$90.00 by 10 January 2027."]) assert.equal(premiumLetterOf(pages(LETTER(s))), null, s);
+    assert.equal(premiumLetterOf(pages(LETTER(`${NOTICE}\nPlease ignore this notice if you have already paid.`)))?.sentence, NOTICE);
+    const told = "If you have had an accident since 15 January 2026, please tell us by 5 January 2027."; assert.equal(letterAsksOf(pages(LETTER(told)), TODAY)[0]?.byText, "5 January 2027");
+    for (const s of ["Waiting period before payments start: 60 days", "We do not pay for the first 60 days you are off work."]) assert.equal(incomeStarts(`Policy Schedule\nTern Income Protector\n${s}`, true), s.replace(/\.$/, ""), s);
+  });
   const STARTS = "Payments start after you have been unable to work for 60 days.", plan = (l: string) => `Policy Schedule\nTern Income Protector\nIncome benefit: 75% of your average monthly income\n${l}`;
   await test("CONTROL a wait under another benefit's, person's or example's heading, or beside a second one, is not quoted", () => {
     for (const h of ["Waiver of premium", "Hospital cash", "Mortgage cover", "Applies to your spouse only", "Example", "Total and permanent disability", "Optional rider", "Plan B"]) assert.equal(incomeStarts(plan(`${h}\n${STARTS}`), true), null, h);
