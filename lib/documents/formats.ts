@@ -27,6 +27,7 @@
  *     accepting them would promise a format production cannot parse;
  *   - GIF and everything unrecognised.
  */
+import { withRaised } from "@/lib/documents/raised-marks";
 import { OTHER_KIND_MESSAGES } from "@/lib/documents/other-kind";
 import { PDFDocument } from "pdf-lib";
 import type { PdfPage } from "./pdf";
@@ -591,7 +592,7 @@ function docxBodyLines(xml: string, styles?: DocxStyles): DocxBody {
   // on #1407: a struck paragraph inside a box hid the words printed after the box). A paragraph's own settings block
   // (<w:pPr>) holds the paragraph mark's run settings, which are never a run's.
   let movedAway = 0, formerSettings = 0, paragraphSettings = 0;
-  const runs: { says: Unstated; style: string | null }[] = [], paragraphStyles: (string | null)[] = [];
+  const runs: { says: Unstated; style: string | null; raised?: boolean }[] = [], paragraphStyles: (string | null)[] = [];
   const unstated = () => UNSTATED_SETTINGS.some((name) => {
     const run = runs[runs.length - 1];
     if (run?.says[name] !== undefined) return run.says[name];
@@ -601,10 +602,10 @@ function docxBodyLines(xml: string, styles?: DocxStyles): DocxBody {
     return fromParagraph !== fromRun;
   });
   let runUnstated = false;
-  const token = /<(\/?)(w:tbl|w:tr|w:tc|w:p|w:r|w:t|w:tab|w:br|w:cr|w:lastRenderedPageBreak|w:gridSpan|w:gridBefore|w:txbxContent|w:sectPr|mc:Fallback|w:moveFrom|w:rPrChange|w:pPrChange|w:pPr|w:pStyle|w:rStyle|w:vanish|w:strike|w:dstrike)(?=[\s/>])([^>]*?)(\/?)>|<[^>]*>|([^<]+)/g;
+  const token = /<(\/?)(w:tbl|w:tr|w:tc|w:p|w:r|w:t|w:tab|w:br|w:cr|w:lastRenderedPageBreak|w:gridSpan|w:gridBefore|w:txbxContent|w:sectPr|mc:Fallback|w:moveFrom|w:rPrChange|w:pPrChange|w:pPr|w:pStyle|w:rStyle|w:vanish|w:strike|w:dstrike|w:vertAlign)(?=[\s/>])([^>]*?)(\/?)>|<[^>]*>|([^<]+)/g;
   for (let m = token.exec(body); m; m = token.exec(body)) {
     const [, closing, tag, attrs, selfClosing, text] = m;
-    if (text !== undefined) { if (inText && !fallbackDepth && !runUnstated && !movedAway) paragraph += decodeXmlText(text); continue; }
+    if (text !== undefined) { if (inText && !fallbackDepth && !runUnstated && !movedAway) paragraph = runs[runs.length - 1]?.raised ? withRaised(paragraph, decodeXmlText(text)) : paragraph + decodeXmlText(text); continue; }
     if (!tag) continue;
     const open = !closing;
     // A text box is saved twice, once for newer and once for older versions of Word (the "fallback"): the same words,
@@ -632,6 +633,8 @@ function docxBodyLines(xml: string, styles?: DocxStyles): DocxBody {
       case "w:moveFrom": if (!selfClosing) movedAway = Math.max(0, movedAway + (open ? 1 : -1)); break;
       case "w:rPrChange": case "w:pPrChange": if (!selfClosing) formerSettings = Math.max(0, formerSettings + (open ? 1 : -1)); break;
       case "w:vanish": case "w:strike": case "w:dstrike": if (open && runs.length && !paragraphSettings && !formerSettings) runs[runs.length - 1].says[tag.slice(2) as keyof Unstated] = settingOn(attrs); break;
+      // A raised note number is written apart from the amount it stands beside (raised-marks.ts).
+      case "w:vertAlign": if (open && runs.length && !paragraphSettings && !formerSettings) runs[runs.length - 1].raised = /w:val="superscript"/.test(attrs); break;
       case "w:rStyle": { const id = /w:val="([^"]+)"/.exec(attrs)?.[1]; if (open && runs.length && !paragraphSettings && !formerSettings && id) runs[runs.length - 1].style = id; break; }
       case "w:pStyle": { const id = /w:val="([^"]+)"/.exec(attrs)?.[1]; if (open && paragraphStyles.length && !formerSettings && id) paragraphStyles[paragraphStyles.length - 1] = id; break; }
       case "w:t": inText = open && !selfClosing; if (inText) runUnstated = unstated(); break;
