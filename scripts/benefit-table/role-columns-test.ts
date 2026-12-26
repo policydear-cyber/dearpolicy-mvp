@@ -321,9 +321,9 @@ test("life cover names are Death; a name with any other word is left where it wa
     assert.notEqual(categoryOfBenefit(name, null, who), "Death", `${name} for ${who}`);
   // Home and the cover page pass the person's name with their rows.
   const fs = { readFileSync };
-  assert.match(fs.readFileSync("app/api/dashboard/route.ts", "utf8"), /categoryRows\(category,person\?\.rows\?\?\[\],person\?\.name\)/);
+  assert.match(fs.readFileSync("app/api/dashboard/route.ts", "utf8"), /categoryRows\(category,person\?\.rows\?\?\[\],person\?\.name,hospitalPlans\)/);
   assert.match(fs.readFileSync("app/api/dashboard/route.ts", "utf8"), /lineNotInForce\(category,l\.documentIds,person\?\.rows\?\?\[\],person\?\.name,l\.amount,l\.currency,l\.evidence\)/);
-  assert.match(fs.readFileSync("app/api/coverage/route.ts", "utf8"), /categoryRows\(category,person\?\.rows\?\?\[\],person\?\.name\)/);
+  assert.match(fs.readFileSync("app/api/coverage/route.ts", "utf8"), /categoryRows\(category,person\?\.rows\?\?\[\],person\?\.name,hospitalPlanDocuments\(documents\)\)/);
 });
 
 // ---- The member-tier label on the older pages -------------------------------------------------------------------------

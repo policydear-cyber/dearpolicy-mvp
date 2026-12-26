@@ -350,6 +350,12 @@ async function main() {
     await test(`C590b '${t.slice(0, 30)}' names no other currency`, () => assert.ok(!HC.currenciesNamed(t).includes("?"), JSON.stringify(HC.currenciesNamed(t))));
   for (const t of ["Sum insured $100,000 Hong Kong", "Sum insured $100,000\nUS", "Amounts in $\nTaiwan", "Benefit ($)\nThailand", "$\nChina", "Amounts in $ (Taiwan)", "Premium S$100 th", "$100 Chinese"])
     await test(`C590b '${t.replace(/\n/g, " / ")}' still names a currency`, () => assert.ok(HC.currenciesNamed(t).some((c) => c !== "$" && c !== "SGD") || /Premium S\$100 th/.test(t), JSON.stringify(HC.currenciesNamed(t))));
+  // Live 26 Dec: "Table 2 A/B/C $760" (a letter that ends a list of tables, classes or plans) named "C$" and left a whole
+  // booklet's amounts with "currency not stated".
+  for (const t of ["- Table 2 A/B/C\t$760\t$1,120", "- Table 2 A/B/C $760", "Class B2/C $2,000", "Ward A & C $500", "Plans A-C $500", "Plan A1/A2/C $500", "Class A, B or C $500", "Plan A ($)\tPlan C ($)", "Plan 1/A $400", "Plans 1, 2 and A $400"])
+    await test(`L26 '${t}' names no currency and fills`, () => assert.ok(HC.currenciesNamed(t).every((c) => c === "$"), JSON.stringify(HC.currenciesNamed(t))));
+  for (const t of ["Plan 1 C $500", "Plan 1, C $500", "Plan 2 - C $500", "Table 2 A $500", "C $500", "A/C $500", "C$500", "Plan A$500", "A/B/C$500", "Class US/C $500", "Sum Assured A ($)", "Plan A (US$) 500", "Plan US$500", "Class HK $500", "S$/A$ 500"])
+    await test(`L26 '${t}' still names a currency`, () => assert.ok(HC.currenciesNamed(t).some((c) => c !== "$"), JSON.stringify(HC.currenciesNamed(t))));
   console.log(`household-currency-test: ${passed} passed, ${failures.length} failed`);
   if (failures.length) { for (const f of failures) console.error("  FAIL " + f); process.exit(1); }
 }
