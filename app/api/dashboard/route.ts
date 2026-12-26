@@ -45,11 +45,7 @@ import { familyMembersForAccount } from "@/lib/policies/linking";
 import { DATING_ROLES as WAIT_ROLES, WAIT_SQL, newPolicyWaitNote, type WaitDocument } from "@/lib/coverage/new-policy-wait";
 import { GAP_SENTENCE_SQL, GAP_SPLIT_SQL, REINSTATED_SQL, gapTileNote, gapDocumentsFor, waitTileNote, type GapDocument } from "@/lib/coverage/reinstatement-gap";
 import { DEATH_BENEFIT_SQL, FIRST_DEATH_SQL, OTHER_BENEFIT_SQL, SECOND_DEATH_SQL, SENTENCE_SPLIT_SQL, firstDeathDocuments, jointTileNote, type JointDocument } from "@/lib/coverage/joint-cover";
-<<<<<<< HEAD
-import { datedStarts, namesWithStarts, partsWithStarts, noteTileDocument, notStartedCategories, resetTileDocuments, tileDocuments, type StartDocument } from "@/lib/coverage/not-started";
-=======
-import { PERIOD_ROLES, datedStarts, namesWithStarts, noteTileDocument, notStartedCategories, resetTileDocuments, tileDocuments, type StartDocument } from "@/lib/coverage/not-started";
->>>>>>> origin/main
+import { PERIOD_ROLES, datedStarts, namesWithStarts, partsWithStarts, noteTileDocument, notStartedCategories, resetTileDocuments, tileDocuments, type StartDocument } from "@/lib/coverage/not-started";
 import { singaporeDay } from "@/lib/benefit-table/dates";
 import { nameChangeNotes, type NameChangeNote } from "@/lib/family/name-change-load";
 import { NOT_INSURANCE_SQL } from "@/lib/documents/not-insurance";
