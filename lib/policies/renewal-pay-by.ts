@@ -32,6 +32,16 @@ const ASKS = [
   new RegExp(String.raw`^(?:total\s+)?(?:premium|amount|payment)(?:\s+(?:due|payable))?\s*:?\s*(?:${SUM}\s+)?by\s+${PRINTED_DATE}(?:\s*:?\s*${SUM})?\.?$`, "i"),
   new RegExp(String.raw`^total\s+payable\s*:?\s*${SUM}\s+by\s+${PRINTED_DATE}\.?$`, "i"),
 ];
+/** A reminder's words, once the first day has gone: "You can still renew if you pay S$192.00 by ...", "You have until ... to renew.",
+ * "The last day to renew is ..." (TE2 round 197). The whole sentence, so nothing after the day changes it. */
+const POLICY = String.raw`(?:your|the|this)\s+(?:[\p{L}-]+\s+){0,3}?(?:policy|plan|cover(?:age)?|insurance)`, SO = String.raw`(?:\s+(?:by\s+paying|if\s+you\s+pay|if\s+we\s+receive)\s+${MONEY})?`;
+const TO_RENEW = String.raw`(?:\s+to\s+(?:renew|keep|continue)(?:\s+(?:it|${POLICY}))?)?`;
+const STILL = [
+  new RegExp(String.raw`^${OPENING}you\s+(?:can|may)\s+still\s+renew(?:\s+(?:it|${POLICY}))?${SO}\s+${BY}${PRINTED_DATE}[.!]?$`, "iu"),
+  new RegExp(String.raw`^${OPENING}${POLICY}\s+(?:can|may)\s+still\s+be\s+renewed${SO}\s+${BY}${PRINTED_DATE}[.!]?$`, "iu"),
+  new RegExp(String.raw`^${OPENING}you\s+(?:still\s+)?have\s+until\s+(?:the\s+)?${PRINTED_DATE}\s+to\s+(?:renew(?:\s+(?:it|${POLICY}))?|pay(?:\s+${MONEY})?${TO_RENEW})[.!]?$`, "iu"),
+  new RegExp(String.raw`^(?:the\s+)?(?:last|final)\s+(?:day|date)\s+to\s+renew(?:\s+(?:it|${POLICY}))?\s*(?::|is|will\s+be)?\s*${PRINTED_DATE}[.!]?$`, "iu"),
+];
 /** "Due date: ..." alone may be the policy's renewal day: it is the day to pay by only beside an amount said to be due. */
 const DUE_DATE = new RegExp(String.raw`^due\s+date\s*:?\s*${PRINTED_DATE}\.?$`, "i"), AMOUNT_DUE = /^(?:total\s+)?(?:amount|premium)\s+(?:due|payable)\b/i;
 /** The ask is about paying, whatever the first shape's verb was. */
@@ -39,7 +49,7 @@ const PAY = /\b(?:pay(?:able|ment)?|premium|renew|remit|settle|amount|due)\b/i;
 /** Paid for them, already paid, a part of it, or an offer: not a day this household must pay by. */
 const NOT_THIS = /\b(?:giro|deduct\w*|debit\w*|auto[\s-]?(?:pay|renew\w*)|automatic\w*|charged?\s+to|discounts?|rebates?|save|early|bonus|gifts?|vouchers?|instal?lments?|riders?|add-?ons?|supplementary|optional|top[\s-]?up|loan|example|e\.g\.|sample|specimen|illustrat\w*|if|unless|should\s+you|were|was|has\s+been|have\s+been|already|do\s+not|not\s+need|no\s+payment|to\s+you|medisave|cpf|paid\s+from)\b/i;
 /** "Please pay by ... if you wish to renew": the renewal is their choice, and this is still the day the notice asks for. */
-const IF_RENEWING = /,?\s*\b(?:if\s+you\s+(?:wish|want|would\s+like|choose|decide)\s+to|should\s+you\s+wish\s+to)\s+(?:renew|continue|keep)\b[^.,]*,?\s*/gi;
+const IF_RENEWING = /,?\s*\b(?:if\s+you\s+(?:still\s+)?(?:wish|want|would\s+like|choose|decide)\s+to|should\s+you\s+(?:still\s+)?wish\s+to)\s+(?:renew|continue|keep)\b[^.,]*,?\s*/gi;
 /** The notice says the premium came, or is taken without them: no day to pay by. GIRO in a list of ways to pay is neither. */
 const SETTLED = /\b(?:thank\s+you\s+for\s+(?:your|the)\s+(?:payment|premium|renewal)|(?:premium|payment)\s+(?:has\s+been|was)\s+received|(?:has|have)\s+been\s+(?:renewed|paid)|will\s+be\s+(?:(?:automatically|auto)\s+)?(?:deducted|debited|charged|collected|paid\s+(?:from|by|through|via))|no\s+(?:payment|action)\s+is\s+(?:needed|required)|(?:mode|method)\s+of\s+payment\s*:?\s*(?:inter-?bank\s+)?(?:giro|(?:recurring\s+)?credit\s+card|auto|medisave|cpf)|payment\s+(?:mode|method)\s*:?\s*(?:inter-?bank\s+)?(?:giro|(?:recurring\s+)?credit\s+card|auto|medisave|cpf)|(?:paid|pay(?:ing)?\s+(?:your\s+premiums?\s+)?|deducted|collected)\s+(?:by|through|via)\s+GIRO(?!\s*(?:,|or\b|\/)))\b/gi;
 /** Said as a fact: "If payment has been received, thank you for your payment" is not. */
@@ -49,7 +59,7 @@ const MONTH_FIRST = /\b(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun
 /** The one day the notice asks to be paid by (a day count), or null when it prints none, or two. Pure. */
 export const renewalPayBy = (pages: { page: number; text: string }[]): number | null => renewalAsk(pages)?.day ?? null;
 /** The same with `before`: "Pay before 14/01/2027" is not payment by that day, but before it (TE2 on #1464). Pure. */
-export function renewalAsk(pages: { page: number; text: string }[]): { day: number; before: boolean } | null {
+export function renewalAsk(pages: { page: number; text: string }[], /** An insurer's letter, not a renewal notice: only a sentence about renewing counts. */ letter = false): { day: number; before: boolean } | null {
   if (settled(pages.map((p) => p.text.replace(/\s+/g, " ")).join(" "))) return null;
   const said = pages.flatMap((p) => p.text.replace(MONTH_FIRST, "$2 $1 $3").replace(/(?<!\n)\n(?=[ \t]*[a-z\d])/g, " ").split(/\n|(?<=[.!?])\s+(?=[A-Z])/)).map((x) => x.replace(/\s+/g, " ").trim());
   const amountDue = said.some((x) => AMOUNT_DUE.test(x));
@@ -57,8 +67,11 @@ export function renewalAsk(pages: { page: number; text: string }[]): { day: numb
   let before = false;
   for (const raw of said) {
     const s = raw.replace(IF_RENEWING, " ").trim();
-    if (!s || s.length > 220 || !PAY.test(s) || NOT_THIS.test(s)) continue;
-    const m = [...ASKS, ...(amountDue ? [DUE_DATE] : [])].map((re) => re.exec(s)).find(Boolean);
+    if (!s || s.length > 220 || (letter && !/\brenew/i.test(raw))) continue;
+    const still = STILL.map((re) => re.exec(s)).find(Boolean);
+    // "If you pay S$192.00 by ..." is how it is renewed, no condition.
+    if ((!still && !PAY.test(s)) || NOT_THIS.test(still ? s.replace(/\bif\s+(?=(?:you\s+pay|we\s+receive)\b)/i, "") : s)) continue;
+    const m = still ?? [...ASKS, ...(amountDue ? [DUE_DATE] : [])].map((re) => re.exec(s)).find(Boolean);
     const day = m ? dayOf(m[1].replace(/(\d)(?:st|nd|rd|th)\b/i, "$1").replace(",", "")) : null;
     if (m && day != null) { days.add(day); before ||= /(?<!\bon\s+or\s+)\bbefore\s+(?:the\s+)?(?:\w+day,?\s+)?$/i.test(m[0].slice(0, m[0].lastIndexOf(m[1]))); }
   }
@@ -77,14 +90,14 @@ export async function withRenewalPayBy(accountId: string, policies: PolicyDate[]
   if (!asked.length) return policies;
   const own = [...new Set(asked.flatMap((p) => [...p.documentIds, ...(p.nextTerm ? [p.nextTerm.documentId] : [])]))];
   const papers = (await query<Papers>(`SELECT p.id::text AS id,p.policy_number,p.insurer,p.document_role FROM policies p WHERE p.account_id=$1 AND ${activePredicate("p")}
-      AND (p.id::text=ANY($2::text[]) OR (p.document_role='renewal_statement' AND p.superseded_at IS NULL AND p.processing_status='ready'))`, [accountId, own])).rows;
+      AND (p.id::text=ANY($2::text[]) OR (p.document_role IN ('renewal_statement','insurer_letter') AND p.superseded_at IS NULL AND p.processing_status='ready'))`, [accountId, own])).rows;
   const byId = new Map(papers.map((x) => [x.id, x]));
   // The notices of a policy that prints no next period: its own, or one carrying its number from the same insurer.
   const noticesOf = (p: PolicyDate): string[] => {
-    if (p.nextTerm) return [p.nextTerm.documentId];
     const mine = p.documentIds.flatMap((id) => byId.get(id) ?? []);
-    return papers.filter((n) => n.document_role === "renewal_statement" && (p.documentIds.includes(n.id)
+    const matched = papers.filter((n) => (n.document_role === "renewal_statement" || n.document_role === "insurer_letter") && (p.documentIds.includes(n.id)
       || mine.some((m) => normalizedIdentifier(m.policy_number).length >= 5 && normalizedIdentifier(m.policy_number) === normalizedIdentifier(n.policy_number) && maybeSameInsurer(m.insurer, n.insurer)))).map((n) => n.id);
+    return p.nextTerm ? [...new Set([p.nextTerm.documentId, ...matched])] : matched;
   };
   const ids = [...new Set(asked.flatMap(noticesOf))];
   if (!ids.length) return policies;
@@ -98,11 +111,13 @@ export async function withRenewalPayBy(accountId: string, policies: PolicyDate[]
     // A day long before the new period, or long after it starts, is not this renewal's.
     const from = dayOf(p.nextTerm?.from ?? p.endsOn) ?? today;
     const notices = noticesOf(p), ahead = (x: { day: number; before: boolean }) => x.day >= today + (x.before ? 1 : 0);
-    const dated = notices.flatMap((notice) => {
-      const ask = renewalAsk(pages.rows.filter((x) => x.policy_id === notice).map((x) => ({ page: x.page_number, text: x.text ?? "" })));
+    const all = notices.flatMap((notice) => {
+      const ask = renewalAsk(pages.rows.filter((x) => x.policy_id === notice).map((x) => ({ page: x.page_number, text: x.text ?? "" })), byId.get(notice)?.document_role === "insurer_letter");
       // Once the cover has run out, the notice is on file whatever its day: Home asked for "the renewal notice" again (TE2 round 195).
       return ask && (ahead(ask) || (p.state === "renewal_due" && !p.nextTerm)) && Math.abs(ask.day - from) <= 92 ? [{ notice, ...ask }] : [];
     });
+    // The notice of the next period speaks for it while its own day is still to come; a reminder only after that.
+    const own = p.nextTerm ? all.filter((x) => x.notice === p.nextTerm!.documentId) : [], dated = own.length ? own : all;
     // A reminder's day still to come stands over the first notice's, now gone.
     const found = dated.some(ahead) ? dated.filter(ahead) : dated;
     // Two notices with two days: which one stands is not known.
@@ -112,11 +127,11 @@ export async function withRenewalPayBy(accountId: string, policies: PolicyDate[]
     // The latest day stands for all of them when a payment is looked for.
     const { notice, day, before } = found.reduce((a, b) => (b.day > a.day ? b : a)), number = normalizedIdentifier(byId.get(notice)?.policy_number);
     // A payment of this policy made since the notice could have been sent, as lapse warnings are settled (lapse-warning.ts).
-    // The notice's own record is not a payment: its date can be the day it asks for.
+    // The notice's own record is not a payment: its date can be the day it asks for. A letter that asks for none may be the receipt.
     const settled = paid.rows.some((r) => {
       const on = dayOf(r.payment_date);
       const doc = r.source_document_id ?? r.policy_id;
-      return !notices.some((id) => id === doc) && on != null && on <= today && on >= day - 92
+      return !notices.some((id) => id === doc && (byId.get(id)?.document_role !== "insurer_letter" || all.some((x) => x.notice === id))) && on != null && on <= today && on >= day - 92
         && ((r.policy_id != null && p.documentIds.includes(r.policy_id)) || (!!number && normalizedIdentifier(r.policy_number) === number));
     });
     // Its receipt is on file too: only the new schedule is left to ask for.
