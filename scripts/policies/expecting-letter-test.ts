@@ -17,11 +17,16 @@ async function main() {
   await test("the deadline after the birth, in the letter's own words", () => {
     assert.equal(of(MAY, TELL).add?.sentence, `${MAY} ${TELL}`); assert.equal(of(MAY, TELL).add?.days, 30);
     for (const s of ["To add your baby, please tell us within 30 days of the birth.", "If you wish to add your baby to your policy, please contact us within 60 days of your baby's birth.", "You must add your newborn within 30 days after the date of birth.", "Please notify us within 4 weeks of the birth to add your baby to this policy.", "You can apply to add your baby within 3 months of birth.".replace("of birth", "of the birth"), "Please tell us about your baby within 30 days of the birth.",
-      "To add your newborn to the policy, please contact us within 30 days of birth.", "Your baby must be added within 30 days of birth.", "Newborns can be added within 30 days of birth.", "To cover your baby, send us the birth certificate within 30 days of the birth."]) assert.equal(of(s).add?.sentence, s, s);
+      "To add your newborn to the policy, please contact us within 30 days of birth.", "Your baby must be added within 30 days of birth.", "To cover your baby, send us the birth certificate within 30 days of the birth."]) assert.equal(of(s).add?.sentence, s, s);
   });
   await test("nothing for a rule about something else, or a sentence that is bounded", () => {
     for (const l of [[TELL], ["Please submit your maternity claim within 30 days of the birth."], ["Your baby is covered within 30 days of the birth."], [MAY], ["You need not tell us about your baby within 30 days of the birth."], ["If you have not told us, please tell us about your baby within 30 days of the birth."], [MAY, "Our office is closed.", TELL],
       [MAY, TELL, "This applies only if your policy has been in force for 10 months."], ["Please add your baby within 30 days of the birth.", "You must add your baby within 60 days of the birth."], ["Please tell us within 30 days of the birth of any change."], ["Your baby must be added within 30 days of birth unless you have family cover."], ["Newborns are covered within 30 days of birth."], ["Please send us the birth certificate within 30 days of birth."], ["To claim, send us the birth certificate within 30 days of birth."], ["You can no longer add your baby to this policy.", TELL]]) assert.equal(of(...l).add, null, l.join(" / "));
+  });
+  await test("a rule for any newborn is said only in a letter to one expecting a baby (Critic)", () => {
+    const N = "Newborns can be added within 30 days of birth.";
+    for (const l of ["Thank you for renewing your policy.", "Your premium is due on 20/02/2027."]) assert.equal(of(l, N).add, null, l);
+    for (const l of ["Your baby is due on 20/02/2027.", "Congratulations on your pregnancy."]) assert.equal(of(l, N).add?.sentence, N, l);
   });
   await test("a maternity benefit that will not have started by the due day", () => {
     assert.deepEqual(of(DUE).notStarted, { sentence: DUE, byText: "20/02/2027", day: dayOf("2027-02-20") });
@@ -86,6 +91,7 @@ async function main() {
       });
       await test("the newest days and the newest due day (Critic)", async () => {
         assert.deepEqual(await after(old(T30), ["15/12/2026", T60]), [T60]); assert.deepEqual(await after(old(DUE), ["15/12/2026", "Your baby is due on 01/03/2027."]), []);
+        const S = (day: string) => `Your maternity benefits start on ${day}, after your baby is due.`; assert.deepEqual(await after(old(S("01/06/2027")), ["15/12/2026", S("01/09/2027")]), [S("01/09/2027")]);
       });
       await test("a letter written after the birth: its days run from then, not for a pregnancy's length (Critic)", async () => {
         for (const s of ["Congratulations on the birth of your baby.", "Your baby was born on 01/10/2026."]) { assert.deepEqual(await after(old(`${s}\n${T30}`, "15/10/2026")), [], s); assert.deepEqual(await after(old(`${s}\n${T30}`, "10/12/2026")), [T30], s); }

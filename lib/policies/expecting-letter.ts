@@ -32,6 +32,10 @@ const STARTS_AFTER = new RegExp(String.raw`^your\s+(?:maternity|pregnancy|delive
 /** The next sentence takes it back or bounds it: never quoted without it. */
 const BOUNDS_IT = /^(?:this|it|that|such|however|but|unless|except|otherwise)\b(?=.*\b(?:not|only|unless|except|if)\b)/i;
 
+/** "Newborns can be added within 30 days of birth." stands in letters to every household: it is said only where the letter is
+ * to one expecting a baby (Critic). */
+const ANY_NEWBORN = /^(?:newborns?|new-?born\s+(?:babies|children)|(?:new\s+)?babies)\b/i, EXPECTING = /\byour\s+(?:new\s+)?(?:baby|newborn|pregnancy)\b|\byour\s+baby\s+is\s+due\b|\b(?:you\s+are|you['’]re)\s+(?:pregnant|expecting)\b/i;
+
 export type ExpectingLetter = { add: { sentence: string; byText: string; days: number } | null; notStarted: { sentence: string; byText: string; day: number } | null; due: number | null };
 
 /** Pure. */
@@ -39,7 +43,7 @@ export function expectingLetterOf(pages: readonly { text: string }[]): Expecting
   const said = pages.flatMap((p) => p.text.replace(/\n(?=[ \t]*[a-z(])/g, " ").split(/\n|(?<=[.!?])\s+/)).map((s) => s.replace(/\s+/g, " ").trim()).filter(Boolean);
   const adds = said.flatMap((s, i) => {
     const m = BY_BIRTH.exec(s) ?? ADDED_BY.exec(s) ?? SEND_CERTIFICATE.exec(s);
-    if (!m || BOUNDS_IT.test(said[i + 1] ?? "")) return [];
+    if (!m || BOUNDS_IT.test(said[i + 1] ?? "") || (ANY_NEWBORN.test(s) && !said.some((o) => EXPECTING.test(o)))) return [];
     const before = BABY.test(s) ? "" : MAY_ADD.test(said[i - 1] ?? "") && BABY.test(said[i - 1]) ? `${said[i - 1]} ` : null;
     const sentence = before == null ? "" : before + s, n = Number(m[1]);
     return sentence && sentence.length <= 260 && n > 0 ? [{ sentence, byText: `${m[1]} ${m[2]}`, days: n * (/^w/i.test(m[2]) ? 7 : /^m/i.test(m[2]) ? 30 : 1) }] : [];
@@ -94,7 +98,7 @@ export async function expectingLettersFor(accountId: string, familyMemberId: str
       const last = babies.length ? Math.max(...babies.map((b) => isoDay(b.dob)!)) + said.add.days : BORN.test(textOf(d.pages)) ? from + said.add.days : said.due != null ? said.due + 30 + said.add.days : from + 280 + said.add.days;
       if (today <= last) put(said.add);
     }
-    if (said.notStarted && said.notStarted.day >= today && !babies.length && !newer.some((n) => n.due != null) && !later.some((o) => saysBabyAdded(o.pages)) && !later.some((o) => o.pages.some((p) => /\bmaternity\b/i.test(p.text)))) put(said.notStarted);
+    if (said.notStarted && said.notStarted.day >= today && !babies.length && !newer.some((n) => n.due != null || n.notStarted) && !later.some((o) => saysBabyAdded(o.pages)) && !later.some((o) => o.pages.some((p) => /\bmaternity\b/i.test(p.text)))) put(said.notStarted);
   }
   return [...out.values()];
 }
