@@ -127,5 +127,34 @@ for (const said of ["Your premium of S$420.50 was not collected on 5 May 2026.",
   "We will collect your premium payment of S$420.50 on 1 April 2026.", "Premium payment S$420.50 scheduled for 1 April 2026", "Premium payment S$420.50\nPayment declined", "Premium payment S$420.50\nReason: insufficient funds", "Outstanding premium S$420.50", "Your payment for the overdue premium of S$420.50 is required."])
   T(`S19 "${said.replace("\n", " / ")}" is no payment`, () => assert.equal(read(R, "Premium receipt" + NO + said, { paid: 420.5, date: D }).paymentRecords.length, 0));
 
+// A payment that was cancelled or given back was stored as paid too.
+for (const said of ["Your premium payment of S$420.50 was cancelled.",
+  "Payment of S$420.50 on 1 March 2026 was cancelled.",
+  "Your premium payment of S$420.50 has been refunded to your card.",
+  "Premium S$420.50 refunded on 5 March 2026.",
+  "The payment of S$420.50 was voided.",
+  "Your premium of S$420.50 has been credited back to your account.",
+  "Premium payment S$420.50 (refunded)",
+  "Premium payment S$420.50 (cancelled)",
+  "We have cancelled your premium payment of S$420.50.",
+  "We have refunded your premium of S$420.50.",
+  "Premium payment S$420.50\nThis payment has been refunded.",
+  "We have collected S$420.50 from your bank account as a repayment of your policy loan.",
+  "We have collected S$420.50 from your bank account for your hospital bill.",
+  "We will collect S$420.50 from your bank account on 1 March 2026."])
+  T(`S20 "${said.replace("\n", " / ")}" is no payment`, () => assert.equal(read(R, "Premium receipt" + NO + said, { paid: 420.5, date: D }).paymentRecords.length, 0));
+for (const said of ["Premium S$420.50 paid, of which S$20.00 was refunded.",
+  "Premium paid S$420.50. Your old rider was cancelled.",
+  "Premium paid S$420.50 for the policy that was cancelled and reinstated.",
+  "Premium payment S$420.50 received. It can be refunded within 14 days.",
+  "Premium S$420.50 paid (non-refundable)",
+  "Your premium of S$420.50 can be refunded within the free-look period.",
+  "We have collected S$420.50 from your bank account on 1 March 2026.",
+  "We have charged S$420.50 to your card ending 4412 on 1 March 2026.",
+  "S$420.50 was collected from your account on 1 March 2026.",
+  "If your policy is cancelled, your premium of S$420.50 is refunded in part.\nPremium received S$420.50",
+  "1 Feb 2026 S$420.50 Paid\n1 Mar 2026 S$420.50 Paid"])
+  T(`S21 "${said.replace("\n", " / ")}" is a payment`, () => assert.equal(read(R, "Premium receipt" + NO + said, { paid: 420.5, date: D }).paymentRecords.length, 1));
+
 console.log(`said titles: ${failed} failed`);
 if (failed) process.exit(1);
