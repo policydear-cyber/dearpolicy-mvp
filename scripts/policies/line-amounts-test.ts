@@ -37,7 +37,7 @@ async function main() {
     globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
     const { query } = await import("@/lib/db/client"), { PROMPT_VERSION } = await import("@/lib/benefit-table/service");
     const { GET: coverage } = await import("@/app/api/benefit-table/route"), { GET: schedule } = await import("@/app/api/benefits/route");
-    const pages = async (rows: [string, number, string, string[]?][], more = "", each: { forWhom: string; pays: string; period: string } | null = null) => {
+    const pages = async (rows: [string, number, string, string[]?][], more = "", each: { forWhom: string; pays: string; period: string } | null = null, stored: "fixed" | "none" = "fixed") => {
       const id = randomUUID(), user = randomUUID(), pid = randomUUID(), product = "Tern Family Care", people = ["Noor Aziz", "Hana Aziz"], number = "TC-4418-2";
       Object.assign(process.env, { DEV_AUTH_ENABLED: "1", DEARPOLICY_BENEFIT_TABLE: "1", DEARPOLICY_ALPHA_ACCOUNTS: id, DEV_ACCOUNT_ID: user });
       await query("INSERT INTO accounts(id,name) VALUES($1,'Test household people line')", [id]);
@@ -52,10 +52,10 @@ async function main() {
         covers: people.map((person) => ({ person, product, cover: "Hospital cash", plan: null, riderOf: null, policyNumber: number, sumInsured: null, asOf: null, premium: null, premiumFrequency: null, startDate: null, endDate: null, page: 1, quote: each ? rows[0][2] : `Insured: ${people.join(" and ")}` })),
         benefits: rows.map((r, i) => ({ section: null, column: null, benefit: r[0], pays: "per_day", value: r[1], period: null, basis: null, percentOf: null, baseAmount: null, baseQuote: null, cap: null, capQuote: null, conditions: r[3] ?? [], page: 1, quote: r[2], _link: i, ...(each ?? {}) })) };
       await query("INSERT INTO benefit_readings(policy_id,account_id,reading,model,prompt_version,read_at) VALUES($1,$2,$3::jsonb,'test',$4,now())", [pid, id, JSON.stringify({ document, pages: [] }), PROMPT_VERSION]);
-      for (const r of rows) await query("INSERT INTO policy_benefits(account_id,policy_id,benefit_name,formula_kind,formula_value,currency,source_page,quote) VALUES($1,$2,$3,$6,$4,'SGD',1,$5)", [id, pid, r[0], r[1], r[2], "fixed"]);
+      for (const r of rows) await query("INSERT INTO policy_benefits(account_id,policy_id,benefit_name,formula_kind,formula_value,currency,source_page,quote) VALUES($1,$2,$3,$6,$4,'SGD',1,$5)", [id, pid, r[0], stored === "none" ? null : r[1], r[2], stored]);
       await query("INSERT INTO benefit_links(account_id,section_key,cover_key,why,chosen_by) VALUES($1,$2,$3,'test','model')", [id, sectionKeyOf(pid, { section: null, column: null }), coverKeyOf({ product, cover: "Hospital cash", plan: null, riderOf: null })]);
       const data = await (await coverage(new NextRequest("http://localhost/api/benefit-table"))).json() as BenefitTableData;
-      const listed = await Promise.all([...members, null].map(async (m) => ((await (await schedule(new NextRequest(`http://localhost/api/benefits${m ? `?familyMemberId=${m}` : ""}`))).json()) as { benefits: { benefitName: string; pays: string; owners: string[]; printedBeside: string | null }[] }).benefits.map((b) => [b.benefitName, b.pays, b.owners.join(" and "), b.printedBeside])));
+      const listed = await Promise.all([...members, null].map(async (m) => ((await (await schedule(new NextRequest(`http://localhost/api/benefits${m ? `?familyMemberId=${m}` : ""}`))).json()) as { benefits: { benefitName: string; pays: string; owners: string[]; printedBeside: string | null; tableFigure?: string }[] }).benefits.map((b) => [b.benefitName, b.tableFigure ?? b.pays, b.owners.join(" and "), b.printedBeside])));
       const shown = people.map((name) => data.people.find((p) => p.name === name)?.rows.map((x) => [x.benefit, shortFigure(x).text, ...x.conditions]) ?? []);
       if (process.env.SHOW) console.log(renderToStaticMarkup(createElement(BenefitTableCoverage, { data })).replace(/<[^>]+>/g, " ").replace(/\s+/g, " "), JSON.stringify(shown), JSON.stringify(listed));
       return { shown, listed, page: renderToStaticMarkup(createElement(BenefitTableCoverage, { data })).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ") };
@@ -84,6 +84,21 @@ async function main() {
       const { shown, listed, page } = await pages([["Hospital bills", 150000, EACH]], more, up);
       assert.deepEqual(shown, [[["Hospital bills", "Up to S$150,000 a year"]], [["Hospital bills", "Up to S$150,000 a year"]]]);
       assert.doesNotMatch(page, /may be for/); assert.deepEqual(listed.map((l) => l.map((b) => b[2])), [["Hana Aziz and Noor Aziz"], ["Hana Aziz and Noor Aziz"], ["Hana Aziz and Noor Aziz"]]);
+    });
+    await test("a stored row with no amount shows each person the one Coverage has for that line", async () => {
+      for (const rows of [[150], [100], [150, 100]]) {
+        const { listed } = await pages(rows.map((v) => ["Hospital cash", v, LINE]), "", null, "none");
+        for (const [i, want] of [["S$150 a day", "Noor Aziz"], ["S$100 a day", "Hana Aziz"]].entries()) assert.deepEqual([...new Set(listed[i].map((b) => b.slice(1, 3).join(" for ")))], [want.join(" for ")], `${rows}`);
+      }
+      const { listed } = await pages([["Hospital bills", 150000, EACH]], "", up, "none");
+      assert.deepEqual(listed.map((l) => l.map((b) => b.slice(1, 3))), Array(3).fill([["Up to S$150,000 a year", "Hana Aziz and Noor Aziz"]]));
+    });
+    await test("control: a stored row whose amount Coverage doubts gets none", async () => {
+      const doubt = await pages([["Hospital bills", 150000, EACH]], "\nThe limit for a child is S$50,000.", up, "none");
+      const noOne = await pages([["Hospital cash", 150, "Hospital cash: S$150 a day, S$100 a day"]], "", null, "none");
+      const stored = await pages([["Hospital bills", 150000, EACH]], "\nThe limit for a child is S$50,000.", up);
+      assert.deepEqual(doubt.listed.map((l) => l.map((b) => b[2])), stored.listed.map((l) => l.map((b) => b[2]))); assert.deepEqual(doubt.listed.slice(0, 2), [[], []]);
+      for (const l of noOne.listed.flat()) assert.doesNotMatch(String(l), /S\$1[05]0/);
     });
     await test("control: a child's own limit on the page keeps the doubt", async () => {
       const { page, listed } = await pages([["Hospital bills", 150000, EACH]], "\nThe limit for a child is S$50,000.", up);

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { paidPartWords } from "@/lib/documents/paid-part";
 import { replacedSums,replacedSumWords } from "@/lib/policies/replaced-sum";
-import { besideWords, startsLater, startsLaterWords, tableConditions,eachPersons,personsAmounts } from "@/lib/policies/row-wait";
+import { besideWords, startsLater, startsLaterWords, tableConditions,eachPersons,personsAmounts,tableFigures } from "@/lib/policies/row-wait";
 import { fallingRowWords, saysStartingSum } from "@/lib/documents/falling-sum";
 import type { NextRequest } from "next/server";
 import { z } from "zod";
@@ -241,9 +241,19 @@ export async function GET(request:NextRequest){
     const tableRowsAll=(await tableOnce.catch(()=>null))?.table.people.flatMap(p=>p.rows)??[];
     // "Hospital cash: Arlo Renner S$150 a day, Mabel Renner S$100 a day" is one stored row: an amount Coverage gives a person from that line
     // and no stored row has is shown as a row of its own.
+    // A stored row with no amount shows the one Coverage has for that very printed row.
+    const fromTable=new Map<string,ReturnType<typeof tableFigures>[number]>();
     for(const row of [...usableRows]){
       const stub=resolved.get(row.id)!;
-      if(stub.formulaValue==null)continue;
+      if(stub.formulaValue==null){
+        if(stub.formulaKind!=="none"||row.reviewed_at||isScheduleTerm(row.row_kind))continue;
+        for(const [i,figure] of tableFigures({documentId:row.policy_id,benefit:row.benefit_name,page:row.source_page,quote:row.quote},tableRowsAll).entries()){
+          const id=i?`${row.id}-${i+1}`:row.id;
+          fromTable.set(id,figure);
+          if(i){resolved.set(id,{...stub,id});usableRows.push({...row,id});}
+        }
+        continue;
+      }
       const at={documentId:row.policy_id,benefit:row.benefit_name,amount:null,page:row.source_page,quote:row.quote},held=()=>usableRows.filter(x=>x.policy_id===row.policy_id&&x.benefit_name===row.benefit_name&&x.quote===row.quote).map(x=>resolved.get(x.id)!.formulaValue);
       for(const value of personsAmounts(at,tableRowsAll))if(!held().includes(value)){const id=`${row.id}-${held().length+1}`;resolved.set(id,{...stub,id,formulaValue:value});usableRows.push({...row,id});}
     }
@@ -280,9 +290,11 @@ export async function GET(request:NextRequest){
     // the person it says it is for, or whose own sum it is; otherwise for no one (DC, 10 Nov; lib/policies/shared-row-owners).
     const whoseOf=new Map(usableRows.map(row=>{const stub=resolved.get(row.id)!;
       // "up to S$150,000 a year for each insured person", or an amount beside each name: Coverage has checked the whole document says so (each-person-line.ts).
-      const each=eachPersons({documentId:row.policy_id,benefit:row.benefit_name,amount:stub.formulaValue,page:row.source_page,quote:row.quote},tableRowsAll);
+      const each=fromTable.get(row.id)?.people??eachPersons({documentId:row.policy_id,benefit:row.benefit_name,amount:stub.formulaValue,page:row.source_page,quote:row.quote},tableRowsAll);
       if(each.size)return [row.id,each] as const;
-      return [row.id,sharedRowOwners({policyId:row.policy_id,tier:row.tier,formulaKind:stub.formulaKind,formulaValue:stub.formulaValue,currency:stub.currency,quote:row.quote},contractsByDocument.get(row.policy_id)??[])] as const;}));
+      // An amount taken from Coverage is held to the same rule as a stored one.
+      const given=fromTable.get(row.id);
+      return [row.id,sharedRowOwners({policyId:row.policy_id,tier:row.tier,formulaKind:given?"fixed":stub.formulaKind,formulaValue:given?.amount??stub.formulaValue,currency:given?.currency??stub.currency,quote:row.quote},contractsByDocument.get(row.policy_id)??[])] as const;}));
     const ownerNames=new Map((inventory?.contracts??[]).map(c=>[c.ownerId,c.ownerName]));
     // A sum a claim has paid part of (lib/documents/paid-part): the row stands as printed, with what the insurer's letter says
     // is left beside it, and no share is worked out against it (TE2 round 162 #1). Optional: without the table, nothing is said.
@@ -347,7 +359,7 @@ export async function GET(request:NextRequest){
       // An optional cover this person's own schedule prints as not taken: its words, never its amount.
       const notTaken=PERSONAL_AUTHORITY_ROLES.has(row.document_role??"")&&mayBeNotTaken(row.quote)?notTakenOnPage(rowPages.get(row.policy_id+":"+row.source_page),row.quote):null;
       // What its line prints beside the amount, as Coverage shows it: "S$200 per day, double in ICU" is not a plain S$200.
-      const beside=notTaken||planColumns||term||row.reviewed_at?{words:null,youPay:false}:besideWords({documentId:row.policy_id,benefit:row.benefit_name,amount:stub.formulaValue,page:row.source_page,quote:row.quote},tableRowsAll,rowPages.get(row.policy_id+":"+row.source_page));
+      const beside=notTaken||planColumns||term||row.reviewed_at?{words:null,youPay:false}:besideWords({documentId:row.policy_id,benefit:row.benefit_name,amount:stub.formulaValue??fromTable.get(row.id)?.amount??null,page:row.source_page,quote:row.quote},tableRowsAll,rowPages.get(row.policy_id+":"+row.source_page));
       // What the household pays: the document's own "you pay …", or the money alone, whatever kind of rule the row is stored as.
       const paysItself=beside.youPay&&stub.formulaValue!=null?(/^you\s+(?:will\s+|must\s+)?pay\b/i.test(beside.words??"")?beside.words!.charAt(0).toUpperCase()+beside.words!.slice(1):`You pay ${saidIn?formatMoney(stub.formulaValue,saidIn):`${stub.formulaValue.toLocaleString("en-US")} (currency not stated in the policy wording)`}`):null;
       const ties=tiesOf(row,stub.conditions),later=waits(row,stub.conditions,stub.formulaValue),said=[paysItself&&beside.words&&paysItself.toLowerCase()===beside.words.toLowerCase()?null:beside.words,...ties].filter((x):x is string=>!!x&&!later?.includes(x));
@@ -363,6 +375,7 @@ export async function GET(request:NextRequest){
         ...formula,
         // The whole point of the screen: the rule as a sentence, not a schema.
         pays:notTaken?notTaken.charAt(0).toUpperCase()+notTaken.slice(1):term?describeScheduleTerm(row.row_kind!,stub.formulaValue,saidIn,`${row.benefit_name} ${row.quote??""}`):paysItself??describeBenefitFormula({...formula,currency:saidIn,quote:stub.quote,benefitName:stub.benefitName,reviewedAt:stub.reviewedAt}),
+        ...(attention==="unreadable"&&!notTaken&&fromTable.has(row.id)?{tableFigure:fromTable.get(row.id)!.text,...(fromTable.get(row.id)!.fromSettings?{currencyFromSettings:true as const}:{})}:{}),
         printedBeside:startsLaterWords(said),
         ...(fromSettings&&!fromSettings.stated?{currencyFromSettings:true as const}:{}),
         // The column of a multi-column table: the plan tier or person class.

@@ -4,6 +4,7 @@
  * part, so "Normal delivery: up to S$8,000" read as payable now (TE2 round 185). Only the document's own words, each sentence
  * whole; no end day is worked out and nothing is said about whether it has passed. Pure.
  */
+import { shortFigure, type SummaryRow } from "@/lib/benefit-table/headline";
 import { ownWords } from "@/lib/benefit-table/own-words";
 import { PRINTED_DATE } from "@/lib/documents/letter-date";
 
@@ -32,7 +33,7 @@ export function startsLater(conditions: readonly (string | null | undefined)[]):
   return [...new Set(said)];
 }
 
-type TableRow = { benefit: string; conditions: string[]; besideAmount?: string; youPay?: true; eachPerson?: true; personId?: string; figure: { kind: string; amount?: number }; source: { documentId: string; page: number; excerpt: string } };
+type TableRow = { benefit: string; column?: string | null; fromSettings?: true; conditions: string[]; besideAmount?: string; youPay?: true; eachPerson?: true; personId?: string; figure: { kind: string; amount?: number }; source: { documentId: string; page: number; excerpt: string } };
 type StoredRow = { documentId: string; benefit: string; amount: number | null; page: number | null; quote: string | null };
 const nameOf = (x: string) => x.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 /** The checked benefit table's rows of this very row: the same document, page, name and, where both have one, amount, read from the
@@ -54,6 +55,20 @@ export function tableConditions(row: StoredRow, rows: readonly TableRow[]): stri
 export const eachPersons = (row: StoredRow, rows: readonly TableRow[]): Set<string> => new Set(row.amount == null ? [] : sameRows(row, rows).flatMap((r) => (r.eachPerson && r.personId && r.figure.amount != null ? [r.personId] : [])));
 /** The amounts it gives people from this row's own line, where the line prints each person's. */
 export const personsAmounts = (row: StoredRow, rows: readonly TableRow[]): number[] => [...new Set(sameRows({ ...row, amount: null }, rows).flatMap((r) => (r.eachPerson && r.personId && r.figure.amount != null ? [r.figure.amount] : [])))];
+/** What Coverage shows for a stored row that holds no amount ("The amount on page 1 could not be read" beside a printed "S$150 a day"): the
+ * figure of that very printed row, in Coverage's words, once for all its people, or once for each where the line gives them their own.
+ * Nothing where any of its rows is a column's, has no currency, is what the household pays or is out of force, or people differ unsaid. */
+export function tableFigures(row: Omit<StoredRow, "amount">, rows: readonly (TableRow & SummaryRow)[]): { text: string; amount: number; currency: string; fromSettings: boolean; people: Set<string> | null }[] {
+  const same = sameRows({ ...row, amount: null }, rows) as (TableRow & SummaryRow)[], out = new Map<string, { text: string; amount: number; currency: string; fromSettings: boolean; people: Set<string> | null }>();
+  for (const r of same) {
+    const f = r.figure as { kind: string; amount?: number; currency?: string | null };
+    if (f.kind !== "printed" || f.amount == null || !f.currency || r.youPay || r.column || r.qualifier || r.valueAt || r.notInForce || r.coverEnded) return [];
+    const text = shortFigure(r).text, held = out.get(text);
+    if (held) { if (r.eachPerson && r.personId) held.people?.add(r.personId); else held.people = null; }
+    else out.set(text, { text, amount: f.amount, currency: f.currency, fromSettings: !!r.fromSettings, people: r.eachPerson && r.personId ? new Set([r.personId]) : null });
+  }
+  return out.size === 1 || [...out.values()].every((x) => x.people) ? [...out.values()] : [];
+}
 /** The words this row's own line prints beside its amount, as Coverage shows them ("S$200 per day, double in ICU", "up to S$2,000 a year
  * with 20% co-insurance"), and whether the household pays the amount. Benefits gave the amount alone (TE2 round 209). `page` is the
  * row's page: two people's lines can begin the same, so the words must be printed on the one line that is this row's (own-words.ts;
