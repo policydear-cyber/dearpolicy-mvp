@@ -40,6 +40,10 @@ export function plainKind(type: string | null | undefined): string | null {
   return KINDS.find(([re]) => re.test(left))?.[1] ?? null;
 }
 
+/** Singapore's basic hospital scheme by its own name, whatever type was read: it has no schedule to upload, so none is asked
+ * for (TE2 round 191 #2). The whole name: an Integrated Shield Plan that includes it is a policy of its own. */
+const SCHEME = /^\s*medishield(?:\s+life)?(?:\s+(?:scheme|insurance|cover(?:age)?))?\s*$/i;
+
 /** The paper says the policy is over, money came back, or nothing is agreed yet. */
 const NOT_HELD = /\brefund\w*|\b(?:cancell?ed|lapsed|surrendered|terminated|expired)\b|\bhas\s+ended\b|\bapplication\s+(?:has\s+been\s+|was\s+)?received\b|\breceived\s+your\s+application\b|\bwe\s+(?:will|are)\s+(?:now\s+)?(?:review\w*|assess\w*|consider\w*|process\w*)\b|\bunder\s+(?:review|consideration)\b|\bdeclin\w*|\b(?:unable\s+to|cannot|can\s+not)\s+(?:offer|accept|insure|cover)\b|\bquot(?:e|ation)\b|\bproposal\b|\bonce\s+(?:we|you|your)\b|\bsubject\s+to\s+(?:our\s+)?(?:approval|acceptance|underwriting)\b/i;
 
@@ -55,7 +59,7 @@ const listsOthers = (text: string, name: string) => {
   return lists.length > 0 && mine.length > 0 && !lists.some((words) => mine.every((w) => words.includes(w)));
 };
 
-export type PaperOnly = { category: string; papers: string[]; title: string };
+export type PaperOnly = { category: string; papers: string[]; title: string; /** A national scheme: there is no schedule to ask for. */ scheme?: true };
 type Paper = { id: string; document_role: string | null; policy_type: string | null; product_name: string | null; insurer: string | null; policy_number: string | null; ends: string | null; others: boolean; text: string | null };
 
 /** For each of `kinds` (nothing found for the person): the policies known only from such papers. */
@@ -86,12 +90,13 @@ export async function paperOnlyKinds(accountId: string, person: { id: string; na
   const mayHaveEnded = (r: Paper) => letters.some((l) => (short(l.policy_number) || short(r.policy_number)) && maybeSameInsurer(l.insurer, r.insurer) && ENDED.test(l.text.replace(/\s+/g, " ")));
   const out = new Map<string, PaperOnly>();
   for (const r of rows) {
-    const category = plainKind(r.policy_type), number = normalizedIdentifier(r.policy_number), end = dayOf(r.ends);
+    const scheme = SCHEME.test(r.product_name ?? "") || SCHEME.test(r.policy_type ?? "");
+    const category = scheme ? "Hospitalisation" : plainKind(r.policy_type), number = normalizedIdentifier(r.policy_number), end = dayOf(r.ends);
     if (!category || !kinds.includes(category) || r.others || ended.has(r.id) || (number && over.has(number)) || (end != null && end < today) || !r.text || NOT_HELD.test(r.text) || ENDED.test(r.text.replace(/\s+/g, " ")) || allPast(r.text, today) || longPast(r.text, today) || mayHaveEnded(r)) continue;
     if (printsAnotherInsured([{ text: r.text }], person.name) || listsOthers(r.text, person.name)) continue;
     const title = lapseWarningTitle({ product_name: r.product_name ?? "", policy_name: null }) ?? (r.insurer?.trim() ? `a policy from ${insurerShortName(r.insurer)}` : "a policy"), key = `${category}|${number || title.toLowerCase()}`;
     const same = out.get(key);
-    if (!same) out.set(key, { category, papers: [PAPERS[r.document_role!]], title });
+    if (!same) out.set(key, { category, papers: [PAPERS[r.document_role!]], title, ...(scheme ? { scheme: true as const } : {}) });
     else if (!same.papers.includes(PAPERS[r.document_role!])) same.papers.push(PAPERS[r.document_role!]);
   }
   return [...out.values()];

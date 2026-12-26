@@ -158,7 +158,7 @@ async function home() {
   await test("Policy dates and Life stages say of a trip what its card says: nothing is asked once it is over", async () => {
     const { GET: dates } = await import("@/app/api/policies/dates/route");
     const { GET: stages } = await import("@/app/api/policies/life-stages/route");
-    type Row = { name: string; state: string; shortTerm?: true; tripOver?: true };
+    type Row = { name: string; state: string; shortTerm?: true; startedText?: string; lifeTerm?: string; tripOver?: true };
     type Stages = { renewalDue: string[]; oneOff: string[]; tripsOver?: { name: string; endsText: string }[] };
     const listed = async (plans: Plan[]) => {
       const { member } = await household(plans);
@@ -177,6 +177,14 @@ async function home() {
     // A short cover that is no trip is asked about as before.
     const motor = await listed([{ ...accident, product: "Heron Event Accident", from: -20, to: -10 }]);
     assert.equal(motor.rows[0].shortTerm, true); assert.equal(motor.rows[0].tripOver, undefined); assert.deepEqual(motor.life.oneOff, motor.life.renewalDue);
+    // A school's certificate for the school year is asked "Ended?", never for proof that the family renewed it (TE2 round 191).
+    const school = { ...accident, product: "Finch Student Accident", from: -340, to: -18, pages: "Finch Student Accident\nInsured student: Noor Aziz\nPersonal accident cover: S$600,000\nCover is for the school year.\nPremium: paid by the school" };
+    const year = await listed([school]);
+    assert.equal(year.rows[0].state, "renewal_due"); assert.equal(year.rows[0].shortTerm, true); assert.equal(year.rows[0].startedText, words(-340)); assert.equal(year.rows[0].tripOver, undefined);
+    assert.equal((await listed([{ ...school, pages: school.pages.replace("Cover is for the school year.", "Cover is renewed each year.") }])).rows[0].shortTerm, undefined);
+    // A scheme that prints "covers you for life" has no end date to look for.
+    const life = await listed([{ product: "Harbour Life", type: "Health Insurance", number: "MS-77120", role: "renewal_statement", from: null, to: null, pages: "Harbour Life\nYour Harbour Life cover is renewed from 1 December 2026.\nHarbour Life covers you for life." }]);
+    assert.equal(life.rows[0].state, "no_date"); assert.equal(life.rows[0].lifeTerm, "Whole life");
     const list = readFileSync("components/home-policy-dates.tsx", "utf8");
     assert.match(list, /p\.state === "renewal_due" && !p\.tripOver && \(canUpload/); assert.match(list, /if \(p\.tripOver\) return <span className="home-date-chip info" data-testid="home-date-trip-over">Ended<\/span>;/);
     assert.match(readFileSync("app/life-stages/page.tsx", "utf8"), /Not shown: \{t\.name\}, which ended on \{t\.endsText\}\./);
