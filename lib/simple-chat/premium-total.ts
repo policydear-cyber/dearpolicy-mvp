@@ -64,7 +64,7 @@ export function withoutNotAdded(text: string): string {
 export const YEARLY_TOTAL_ID = "premium-yearly-total";
 
 /** The bottom line when the model's only line said the figures are not added up: the total is shown now. */
-export const TOTAL_SHOWN_LINE = "Each person's yearly total, as the Payments page counts it, is shown below their premiums.";
+export const TOTAL_SHOWN_LINE = "Each person's yearly total, as the Premiums page counts it, is shown before their premiums.";
 
 /** The yearly-total cards for the people whose premium cards the answer shows, in the order they first appear. `count`
  * gives a person's premiums as Payments counts them (null when it cannot be read: then no card for that person). A total
@@ -88,7 +88,7 @@ export async function yearlyPremiumStatements(statements: readonly AnswerStateme
     const shown = new Set(charged.filter((s) => s.personName === name).map((s) => s.source?.policyName ?? s.text));
     const policies = new Set(counted.items.map((i) => i.policy_id ?? i.policy_number ?? i.product_name ?? i.insurer ?? ""));
     if (shown.size < policies.size) continue;
-    const text = "Total premiums a year, as counted on the Payments page.";
+    const text = "Total premiums a year, as counted on the Premiums page.";
     const notes = [counted.note, counted.oneOff.length ? `One-off premiums (${[...new Set(counted.oneOff.map((i) => i.product_name ?? i.insurer ?? "one policy"))].join(", ")}) are not in it.` : null].filter((x): x is string => !!x);
     out.push({
       id: `${YEARLY_TOTAL_ID}-${out.length + 1}`, kind: "calculation", text, fullText: text, personName: name,
@@ -97,6 +97,13 @@ export async function yearlyPremiumStatements(statements: readonly AnswerStateme
     } as AnswerStatement);
   }
   return out;
+}
+
+/** The totals stand before the first premium card: they are what was asked, and the premiums they add up follow (live 26 Dec:
+ * "What do I pay a year?" showed eleven premium cards before the two totals). */
+export function totalsFirst<T extends { amount?: unknown }>(statements: readonly T[], totals: readonly T[]): T[] {
+  const at = statements.findIndex((s) => s.amount && (s as { charged?: true }).charged);
+  return at < 0 ? [...statements, ...totals] : [...statements.slice(0, at), ...totals, ...statements.slice(at)];
 }
 
 /** The question names a policy of the household's by its product name ("PruLink Enhanced Protector premium a year"): then

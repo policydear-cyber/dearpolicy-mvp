@@ -1,5 +1,7 @@
 import { FIGURE_END, NO_SCALE_AFTER, PRINTED_FIGURE, groupsInLakhs, printedNumber } from "@/lib/format/printed-number";
 import { WORD_FRACTIONS } from "./word-fractions";
+import { statedCurrencyCode as currencyPrinted } from "./benefit-rows";
+import { CURRENCY_MARKER } from "@/lib/documents/layout";
 import { replacedFigures } from "./amendments";
 import { pointsElsewhere, printsAmount } from "./model-row-shape";
 import { paidMonthly } from "./paid-monthly";
@@ -1095,6 +1097,25 @@ export function repairStoredRules(benefits:CatalogBenefit[]):CatalogBenefit[]{
         ?{...out,conditions:[...new Set([...out.conditions,PREVAILING_NOTE])]}:out;
     });
 }
+/** The passage with every other printed sum taken out, so a currency read from it is the one this figure is printed in, or
+ * one stated for the whole passage: "HK$5,000 (S$850)" is five thousand in HKD, never in SGD, and "$5,000 (AED 18,000)"
+ * states no currency for the five thousand (Critic). The sign beside the figure
+ * comes before one stated for the passage: "NZ$750 for burns. Claims are paid in S$" is NZD (Test engineer). */
+function besideFigure(quote:string,value:number):{own:string|null;rest:string}{
+  const figure=String.raw`(${PRINTED_FIGURE})${FIGURE_END}`;
+  const sums=new RegExp(String.raw`(${CURRENCY_MARKER})\s?${figure}|(?<![\d.,])${figure}\s?((?!\$)${CURRENCY_MARKER})(?!\s?\d)`,"giu");
+  let own:string|null=null;
+  const rest=quote.replace(sums,(sum:string,...found:(string|number|undefined)[])=>{
+    const [before,after,first,behind]=found as (string|undefined)[],at=found[4] as number;
+    if(own!==null||printedNumber(after??first,null,{lakh:groupsInLakhs(quote)})!==value)return " ";
+    // "TT$750", "NZ $750": the letters before the "$" are part of the sign, though the marker does not know them.
+    const letters=before==="$"?/(?<![A-Za-z])(?:[A-Z]{1,3}|(?:US|NZ|HK|SG|AU|CA|A|S) )$/.exec(quote.slice(0,at))?.[0].trim()??"":"";
+    own=letters+(before??behind);return sum;
+  });
+  return {own,rest:own!==null?rest:quote};
+}
+/** The currency a sign names, whatever the size of the figure beside it ("AED 50"); null when it names none or several ("Rs"). */
+const currencyOfSign=(sign:string):string|null=>explicitCurrency(`${sign.toUpperCase()}1,000`)??currencyPrinted(`${sign.toUpperCase()} 1,000`)??currencyPrinted(`${sign.toUpperCase()}1,000`);
 export function validateCatalogFormula(input:{
   kind:string;value:number|null;currency:string|null;quote:string;
   factKey:string|null;offsetDays:number|null;maximumDays:number|null;coverageCurrency?:string|null;benefitName?:string|null;
@@ -1110,7 +1131,10 @@ export function validateCatalogFormula(input:{
   // quotes none -- it is paid in the cover's own currency, which is verified
   // against the personal schedule when used. Nothing is defaulted to SGD, and
   // a currency supplied by the reader but absent from the quote is not proof.
-  const quoted=explicitCurrency(input.quote);
+  // "A$400", "HK$5,000", "AED 2,000": a sign or code explicitCurrency does not know is still what the clause writes.
+  const {own,rest}=input.kind==="sum_insured"?{own:null,rest:input.quote}:besideFigure(input.quote,value);
+  // A figure with a sign of its own is never in the passage's currency, also where that sign is not known ("TT$750", "Rs 5,000").
+  const quoted=own&&own!=="$"?currencyOfSign(own):explicitCurrency(rest)??currencyPrinted(rest);
   const declared=input.currency?statedCurrency(input.currency):null;
   if(quoted&&declared&&quoted!==declared)return none;
   const currency:string|null=quoted??(input.kind==="sum_insured"&&input.coverageCurrency?statedCurrency(input.coverageCurrency):null);
@@ -1135,7 +1159,8 @@ export function validateCatalogFormula(input:{
   }
   if(!numericTokens(quote).includes(String(value)))return none;
   // The printed figure is read whole and in its own grouping, so "€50.000" proves fifty thousand and never fifty.
-  const money=quote.match(new RegExp(String.raw`\b(?:sgd|usd|myr|php|eur|gbp)\s*(${PRINTED_FIGURE})${FIGURE_END}${NO_SCALE_AFTER}|(?:s\$|us\$|\$|€|£)\s*(${PRINTED_FIGURE})${FIGURE_END}${NO_SCALE_AFTER}`,"iu"));
+  const money=quote.match(new RegExp(String.raw`\b(?:sgd|usd|myr|php|eur|gbp)\s*(${PRINTED_FIGURE})${FIGURE_END}${NO_SCALE_AFTER}|(?:s\$|us\$|\$|€|£)\s*(${PRINTED_FIGURE})${FIGURE_END}${NO_SCALE_AFTER}`,"iu"))
+    ??(quoted?input.quote.match(new RegExp(String.raw`${CURRENCY_MARKER}\s?(${PRINTED_FIGURE})${FIGURE_END}${NO_SCALE_AFTER}`,"u")):null);
   if(!money||printedNumber(money[1]??money[2],null,{lakh:groupsInLakhs(quote)})!==value)return none;
   if(input.kind==="fixed"){
     if(/\bup to\b|maximum|limit|cap|per day|daily|reimburs|expense|actual cost/.test(quote))return none;

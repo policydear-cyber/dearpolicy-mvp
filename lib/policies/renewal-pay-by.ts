@@ -71,7 +71,9 @@ type Papers = { id: string; policy_number: string | null; insurer: string | null
  * renew." prints none, and the day was on no page: TE2 round 178 #1). Everything else about the policy stays as it is. */
 export async function withRenewalPayBy(accountId: string, policies: PolicyDate[], today: number): Promise<PolicyDate[]> {
   const runs = policies.filter((p) => p.endsOn && (p.state === "until" || p.state === "ends_soon" || p.state === "renewal_due") && !p.maturesOnEnd && !p.shortTerm && !p.startsText);
-  const asked = [...new Set([...policies.filter((p) => p.nextTerm && (p.state === "until" || p.state === "ends_soon" || p.state === "renewal_due")), ...runs.filter((p) => !p.nextTerm)])];
+  // A policy known only from its notice, or whose papers print no end: the notice's day was on no page (TE2 round 192 #1).
+  const alone = policies.filter((p) => p.state === "no_date" && !p.nextTerm && !p.severalPolicies && !p.lapsed && !p.maturesOnEnd);
+  const asked = [...new Set([...alone, ...policies.filter((p) => p.nextTerm && (p.state === "until" || p.state === "ends_soon" || p.state === "renewal_due")), ...runs.filter((p) => !p.nextTerm)])];
   if (!asked.length) return policies;
   const own = [...new Set(asked.flatMap((p) => [...p.documentIds, ...(p.nextTerm ? [p.nextTerm.documentId] : [])]))];
   const papers = (await query<Papers>(`SELECT p.id::text AS id,p.policy_number,p.insurer,p.document_role FROM policies p WHERE p.account_id=$1 AND ${activePredicate("p")}
@@ -94,7 +96,7 @@ export async function withRenewalPayBy(accountId: string, policies: PolicyDate[]
   return policies.map((p) => {
     if (!asked.includes(p)) return p;
     // A day long before the new period, or long after it starts, is not this renewal's.
-    const from = dayOf(p.nextTerm?.from ?? p.endsOn)!;
+    const from = dayOf(p.nextTerm?.from ?? p.endsOn) ?? today;
     const found = noticesOf(p).flatMap((notice) => {
       const ask = renewalAsk(pages.rows.filter((x) => x.policy_id === notice).map((x) => ({ page: x.page_number, text: x.text ?? "" })));
       return ask && ask.day >= today + (ask.before ? 1 : 0) && Math.abs(ask.day - from) <= 92 ? [{ notice, ...ask }] : [];

@@ -27,7 +27,7 @@ async function main() {
   const intelligence = await import("@/lib/documents/intelligence");
   const { deterministicDocumentRole, sanitizePolicyExtraction } = intelligence;
   const { correspondenceRole, schedulePage } = await import("@/lib/documents/messy");
-  const { detectHighConfidenceReferenceRole, buildCodeOnlyExtraction, compactSample } = await import("@/lib/ai/extract-policy");
+  const { detectHighConfidenceReferenceRole, buildCodeOnlyExtraction, compactSample, READING_SAMPLE } = await import("@/lib/ai/extract-policy");
   const doc = (...texts: string[]): PdfPage[] => texts.map((text, i) => ({ pageNumber: i + 1, text } as PdfPage));
 
   // 1. Part 2 of a group certificate on its own
@@ -250,7 +250,7 @@ async function main() {
     assert.equal(deterministicDocumentRole(unsigned, "endorsement"), "personal_schedule", "without a sign-off the endorsement clauses decided it before");
   });
   await t("5: the reading is shown the schedule page of a long pack, not only the letter and the wording", () => {
-    const sample = compactSample(pack, 7_500, 2_200);
+    const sample = compactSample(pack, READING_SAMPLE.maxChars, READING_SAMPLE.perPageChars);
     assert.match(sample, /--- PAGE 3 ---\nPage 1 of 2\nSCHEDULE PAGE/);
   });
   await t("5 controls: wording that cites the schedule page, a specimen, a group schedule and a plain letter keep their roles", () => {
@@ -326,7 +326,7 @@ async function main() {
   await t("6: the schedule page is in the reading's sample even when every wording page outscores it on words", () => {
     const rich = (n: number) => "Example Life\nClause " + n + "\nThe life insured, sum insured and premium (S$) are shown in the schedule page. Any endorsement forms part of this policy. Policy number means the number on the schedule page.";
     const p = doc("Example Life\nYour Policy", packLetter, "SCHEDULE PAGE\nPOLICY NUMBER\t70098765\nOWNER\tLIM WEI JIE\nLIFE INSURED\tLIM WEI JIE", ...Array.from({ length: 54 }, (_, i) => rich(i + 1)));
-    assert.match(compactSample(p, 7_500, 2_200), /--- PAGE 3 ---\nSCHEDULE PAGE/);
+    assert.match(compactSample(p, READING_SAMPLE.maxChars, READING_SAMPLE.perPageChars), /--- PAGE 3 ---\nSCHEDULE PAGE/);
   });
 
   if (failed.length) { console.error(`document role regressions FAILED: ${failed.length} of ${cases + failed.length}`); process.exit(1); }

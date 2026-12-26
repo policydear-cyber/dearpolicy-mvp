@@ -12,6 +12,7 @@ import { POLICY_STATED_LIMIT_LABEL,POLICY_STATED_LIMIT_NOTICE,PRELIMINARY_ASSESS
 import { formatMoney } from "@/lib/format/currency";
 import { documentCardTitle } from "@/lib/policies/document-name";
 import { documentReadLabel, waitsForPassword } from "@/lib/documents/upload-problems";
+import { NO_CONNECTION_MESSAGE,send } from "@/components/customer-fetch";
 import { customerAnswerText,customerError,customerMessage } from "@/components/customer-text";
 import { answerText,codeWords } from "@/components/answer-text";
 import { uniqueSteps } from "@/components/next-steps";
@@ -81,6 +82,26 @@ const CHAT_MAX_WAIT_MS=6*60_000;
 // 0.1 s, so a 1 s gap was the largest wait after the model). Each check is one small read; the drains it starts keep their
 // own per-instance limits (lib/jobs/request-drain.ts).
 const CHAT_POLL_MS=500;
+/** A check on the answer that gets no reply is given up after this long, and asked again. */
+const CHAT_POLL_TIMEOUT_MS=20_000;
+/** A phone loses signal for a moment all the time: the page keeps checking for the answer this long before it says so. */
+const CHAT_LOST_MS=60_000;
+/** Sending can be slower than other buttons when the site has been idle, so it waits longer before it says so. */
+const CHAT_SEND_TIMEOUT_MS=60_000;
+const CHAT_LOST_RETRY_MS=2_000;
+/** Waits, or stops at once when the person presses Stop. */
+function pause(signal:AbortSignal,ms:number){
+  return new Promise<void>((resolve,reject)=>{
+    const onAbort=()=>{clearTimeout(timer);signal.removeEventListener("abort",onAbort);reject(new DOMException("Cancelled","AbortError"));};
+    const timer=setTimeout(()=>{signal.removeEventListener("abort",onAbort);resolve();},ms);
+    signal.addEventListener("abort",onAbort,{once:true});
+  });
+}
+/** A first question whose answer never came back may have started its own chat, which nothing on this page knows of: sent
+ * again it would be asked twice, and counted twice. In a chat already open the server sees the repeat itself (Critic). */
+const MAY_HAVE_ARRIVED="It may still arrive. Refresh this page in a minute and look in your previous chats before you ask again.";
+const OTHER_HOUSEHOLD="Another household is open now. Refresh the page to see its chats.";
+const HISTORY_FAILED="DearPolicy couldn't load your previous chats.";
 /** A finished answer, with the earlier answers of the chat it replaced (lib/chat/replaced-live.ts). */
 type Finished={answer:ChatAnswer;replaced:ReplacedAnswer[]};
 type Message={id?:string;role:"user"|"assistant";content:string;answer?:ChatAnswer;error?:string;conflict?:boolean;noFamily?:boolean;planLimit?:boolean;stopped?:boolean;restored?:boolean};
@@ -233,12 +254,21 @@ function ChatContent(){
     const timer=setInterval(()=>setElapsed(Math.round((Date.now()-started)/1000)),1000);
     return ()=>clearInterval(timer);
   },[busy]);
+  /** The household whose chats this page shows, from the first list it loaded, its chats or its family. */
+  const shownHousehold=useRef<string|null>(null);
+  /** Another household may have been opened in another tab: its chats never join this page's. */
+  function sameHousehold(data:{householdId?:unknown}){
+    if(typeof data.householdId!=="string")return;
+    if(shownHousehold.current&&shownHousehold.current!==data.householdId)throw new Error(OTHER_HOUSEHOLD);
+    shownHousehold.current=data.householdId;
+  }
   async function refreshHistory(cursor?:string|null){
-    const response=await fetch("/api/chat/history?scope=all"+(cursor?"&cursor="+cursor:""));
+    const response=await send("/api/chat/history?scope=all"+(cursor?"&cursor="+cursor:""),{cache:"no-store"});
     const data=await response.json();
-    if(!response.ok)throw new Error(data.error??"DearPolicy couldn't load this chat. Please try again.");
+    if(!response.ok||!Array.isArray(data?.conversations))throw new Error(data?.error??HISTORY_FAILED);
+    sameHousehold(data);
     setHistory(previous=>cursor?[...previous,...data.conversations]:data.conversations);
-    setHistoryCursor(data.nextCursor??null);
+    setHistoryCursor(data.nextCursor??null);setHistoryError("");
   }
   function stopLocal(){
     requestVersion.current++;controller.current?.abort();controller.current=null;
@@ -261,13 +291,20 @@ function ChatContent(){
     jobId.current=id;
     // Never an endless spinner: after this long the turn is reported as not
     // finished, with the message kept, whatever the server still says.
-    const giveUpAt=Date.now()+CHAT_MAX_WAIT_MS;
+    const giveUpAt=Date.now()+CHAT_MAX_WAIT_MS;let lostSince:number|null=null;
     for(;;){
       if(Date.now()>giveUpAt){jobId.current=null;throw new StoppedWaiting("This is taking much longer than it should, so DearPolicy stopped waiting. Your question is saved, and the answer may still arrive.");}
       if(signal.aborted||version!==requestVersion.current)throw new DOMException("Cancelled","AbortError");
-      const response=await fetch("/api/chat/jobs/"+id,{signal,cache:"no-store"});
+      const asked=Date.now(),response=await send("/api/chat/jobs/"+id,{signal,cache:"no-store",timeoutMs:CHAT_POLL_TIMEOUT_MS});
       const data=await response.json();
-      if(!response.ok)throw new Error(data.error??"DearPolicy lost track of this answer. Please check again in a moment.");
+      // A gateway's own error page says nothing about the answer either: it is still on its way (Critic).
+      if(data?.noConnection||(response.status>=500&&!data?.error)){
+        lostSince??=asked;
+        if(Date.now()-lostSince>=CHAT_LOST_MS){jobId.current=null;throw new StoppedWaiting("DearPolicy couldn't be reached while your answer was on its way. Your question is saved, and the answer may still arrive. Check your connection, then open this chat again.");}
+        await pause(signal,CHAT_LOST_RETRY_MS);continue;
+      }
+      lostSince=null;
+      if(!response.ok||!data?.job)throw new Error(data?.error??"DearPolicy lost track of this answer. Please check again in a moment.");
       if(data.job.status==="complete"){jobId.current=null;return {answer:data.result.answer,replaced:Array.isArray(data.replaced)?data.replaced:[]};}
       // A job this page did not cancel ends "cancelled" only when the chat
       // changed under it (lib/chat/jobs.ts: ChatConflict -> cancelled).
@@ -280,11 +317,7 @@ function ChatContent(){
         setProgress(p?.stage?customerMessage(p?.stage,""):"");
         setProgressDetail(p?.total?{completed:p.completed,total:p.total}:null);
       }
-      await new Promise<void>((resolve,reject)=>{
-        const onAbort=()=>{clearTimeout(timer);signal.removeEventListener("abort",onAbort);reject(new DOMException("Cancelled","AbortError"));};
-        const timer=setTimeout(()=>{signal.removeEventListener("abort",onAbort);resolve();},CHAT_POLL_MS);
-        signal.addEventListener("abort",onAbort,{once:true});
-      });
+      await pause(signal,CHAT_POLL_MS);
     }
   }
   async function restore(id:string){
@@ -292,7 +325,7 @@ function ChatContent(){
     const abort=new AbortController();controller.current=abort;
     setBusy(true);setError("");setProgress("Opening saved chat…");setStageId(null);setQueued(false);setProgressDetail(null);
     try{
-      const response=await fetch("/api/chat/history/"+id,{signal:abort.signal,cache:"no-store"});
+      const response=await send("/api/chat/history/"+id,{signal:abort.signal,cache:"no-store"});
       const data=await response.json();
       if(!response.ok)throw new Error(data.error??"Could not open saved chat");
       if(version!==requestVersion.current)return;
@@ -364,17 +397,18 @@ function ChatContent(){
     const userMessage:Message={role:"user",content:text};
     setMessages(previous=>[...previous,userMessage]);setQuestion("");setBusy(true);setError("");setProgress("");setStageId(null);setQueued(false);setProgressDetail(null);
     try{
-      const response=await fetch("/api/chat",{method:"POST",headers:{"content-type":"application/json"},signal:abort.signal,
+      const response=await send("/api/chat",{method:"POST",headers:{"content-type":"application/json"},signal:abort.signal,timeoutMs:CHAT_SEND_TIMEOUT_MS,
         body:JSON.stringify({familyMemberId:memberId||null,scope:memberId?"member":"family",
           question:text,conversationId,conversationRevision:conversationId?revision:undefined,asynchronous:true,
-          timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone,personChoiceId})});
+          timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone,personChoiceId,household:shownHousehold.current})});
       const data=await response.json().catch(()=>({}));
-      if(!response.ok){const said=typeof data.error==="string"?data.error:"",kind=sendFailure(response.status,said,data.code);if(kind==="no_family")throw new NoFamilyError(said);if(data.code==="question_limit"&&said)throw new PlanLimitError(said);if(kind==="conflict")throw new ConflictError();throw new Error(data.error??"DearPolicy couldn't answer just now");}
+      if(!response.ok){const said=typeof data.error==="string"?data.error:"",kind=sendFailure(response.status,said,data.code);if(kind==="no_family")throw new NoFamilyError(said);if(data.code==="question_limit"&&said)throw new PlanLimitError(said);if(kind==="conflict")throw new ConflictError();if(data.noConnection&&response.status===504&&!conversationId)throw new Error(MAY_HAVE_ARRIVED);throw new Error(data.error??"DearPolicy couldn't answer just now");}
+      if(typeof data?.jobId!=="string")throw new Error("DearPolicy couldn't answer just now");
       if(version!==requestVersion.current)return;
       setConversationId(data.conversationId);setRevision(data.conversationRevision);rememberConversation(data.conversationId??null);
       const resolved=data.familyMemberId??"";setMemberId(resolved);
       const finished=await waitForJob(data.jobId,abort.signal,version);accept(finished,version);
-      if(version===requestVersion.current)await refreshHistory();
+      if(version===requestVersion.current)await refreshHistory().catch(()=>undefined);
     }catch(e){
       // Marking the message itself -- instead of only a page-level banner --
       // is what stops a failed send from looking like a message that simply
@@ -404,7 +438,7 @@ function ChatContent(){
     setConfirmDeleteChatId(null);
     if(id===conversationId)reset();
     try{
-      const response=await fetch("/api/chat/history",{method:"DELETE",headers:{"content-type":"application/json"},body:JSON.stringify({conversationId:id})});
+      const response=await fetch("/api/chat/history",{method:"DELETE",headers:{"content-type":"application/json"},body:JSON.stringify({conversationId:id,household:shownHousehold.current})});
       const data=await response.json();if(!response.ok)throw new Error(data.error??"Could not delete chat");
       await refreshHistory();
     }catch(e){setHistoryError(customerError(e,"Could not delete chat"));}
@@ -415,7 +449,7 @@ function ChatContent(){
     reset();setHistoryError("");
     try{
       const response=await fetch("/api/chat/history",{method:"DELETE",headers:{"content-type":"application/json"},
-        body:JSON.stringify({scope:"all"})});
+        body:JSON.stringify({scope:"all",household:shownHousehold.current})});
       const data=await response.json();if(!response.ok)throw new Error(data.error??"Could not clear history");
       await refreshHistory();
     }catch(e){setHistoryError(customerError(e,"Could not clear history"));}
@@ -423,7 +457,7 @@ function ChatContent(){
   useEffect(()=>{
     let live=true;
     fetch("/api/family").then(async r=>{const data=await r.json().catch(()=>null);if(!r.ok||!Array.isArray(data?.family))throw new Error("DearPolicy couldn't load your family members. Please refresh the page.");return data;}).then(data=>{
-      if(!live)return;const members=data.family;setFamily(members);
+      if(!live)return;sameHousehold(data);const members=data.family;setFamily(members);
     }).catch(e=>{if(live)setError(customerError(e,"DearPolicy couldn't load your family members. Please refresh the page."));}).finally(()=>{
       const saved=params.get("conversation")??params.get("claim");if(live&&saved)void restore(saved);
     });
@@ -431,10 +465,10 @@ function ChatContent(){
   },[]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(()=>{
     const abort=new AbortController();
-    fetch("/api/chat/history?scope=all",{signal:abort.signal,cache:"no-store"}).then(async response=>{
-      const data=await response.json();if(!response.ok)throw new Error(data.error??"Could not load history");
-      if(!abort.signal.aborted){setHistory(data.conversations);setHistoryCursor(data.nextCursor??null);setHistoryError("");}
-    }).catch((e)=>{if(!abort.signal.aborted)setHistoryError(customerError(e,"DearPolicy couldn't load your past chats. Please refresh the page."));});
+    send("/api/chat/history?scope=all",{signal:abort.signal,cache:"no-store"}).then(async response=>{
+      const data=await response.json();if(!response.ok||!Array.isArray(data?.conversations))throw new Error(data?.error??HISTORY_FAILED);
+      if(!abort.signal.aborted){sameHousehold(data);setHistory(data.conversations);setHistoryCursor(data.nextCursor??null);setHistoryError("");}
+    }).catch((e)=>{if(!abort.signal.aborted)setHistoryError(customerError(e,HISTORY_FAILED));});
     return()=>abort.abort();
   },[]);
   // A new answer scrolls to its FIRST line (a long answer read from the top,
@@ -491,7 +525,7 @@ function ChatContent(){
       {historyError?<p role="alert">{historyError}</p>:null}
       {/* Deleting every chat sits after the list, away from the heading, and not while a find narrows the list. */}
       {canManage?(findWords.length?null:<div className="history-actions"><button className={`mini-button${confirmClearHistory?" danger armed":""}`} disabled={!history.length} onClick={clearHistory}>{confirmClearHistory?"Confirm delete all":"Delete all chats"}</button>{confirmClearHistory&&<button className="mini-button" onClick={()=>setConfirmClearHistory(false)}>Cancel</button>}</div>):<p className="muted owner-only-note" data-testid="owner-only-note">Only the household owner can delete saved chats.</p>}
-    </details>:null}
+    </details>:historyError?<div className="alert" role="alert" data-testid="history-failed"><span>{historyError===NO_CONNECTION_MESSAGE?HISTORY_FAILED+" Check your connection and try again.":historyError} </span><button className="mini-button" type="button" onClick={()=>void refreshHistory().catch(e=>setHistoryError(customerError(e,HISTORY_FAILED)))}>Try again</button></div>:null}
     <div className="chat-window" aria-live="polite">
       {!messages.length&&!busy?<ChatWelcome library={library}/>:null}
       {messageCursor?<button className="mini-button" disabled={busy} onClick={()=>void olderMessages()}>Load older messages</button>:null}
@@ -600,6 +634,8 @@ function ChatContent(){
           ?<div className="alert error message-inline-error" role="alert" data-testid="chat-conflict"><strong>Not sent.</strong><span> {message.error}</span>{conversationId?<button type="button" className="mini-button" disabled={busy} onClick={()=>void restore(conversationId)}>Reload this chat</button>:null}</div>
           :message.stopped
           ?<div className="alert message-inline-error" role="alert" data-testid="chat-stopped-waiting"><strong>Still not answered.</strong><span> {message.error}</span>{conversationId?<button type="button" className="mini-button" disabled={busy} onClick={()=>void restore(conversationId)}>Check for the answer</button>:null}</div>
+          :message.error.startsWith(MAY_HAVE_ARRIVED)
+          ?<div className="alert message-inline-error" role="alert" data-testid="chat-may-have-arrived"><strong>No answer yet.</strong><span> {message.error}</span></div>
           :<div className="alert error message-inline-error" role="alert"><strong>This didn&rsquo;t go through.</strong><span> {message.error.replace(/\.?\s*$/,".")} {(message.error.startsWith(CHAT_GONE_TEXT)||message.error.startsWith(ALREADY_SENT_TEXT))?"":message.restored&&index===messages.length-1&&!busy?"Your question is back in the box below, ready to send again.":"Send it again when you’re ready."}</span></div>):null}
       </div>)}
       {busy?<div className="message assistant"><div className="message-label">DearPolicy</div>

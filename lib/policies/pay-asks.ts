@@ -50,7 +50,7 @@ const NOT_THEIRS = new RegExp([
   String.raw`\bco-?pay\w*|\bco-?insurance\b|\bdeductible\b|\bclinic\b|\binvoice\b|\btoo\s+much\b|\boverpa\w*|\b(?:raise|increase|upgrade|extend|reinstate|top\s+up)\s+(?:your|the|this)\s+(?:policy|plan|cover\w*|sum|limit)\b|\bcan\s+be\s+reinstated\b`,
 ].join("|"), "iu");
 /** The day itself was moved, in this letter or a later one: which day stands is not worked out here. */
-const DAY_MOVED = /\b(?:have|has|had)\s+until\b|\bmore\s+time\b|\b(?:new|revised|later)\s+(?:due\s+|payment\s+)?(?:date|day)\b|\b(?:extend\w*|postpon\w*|moved?|chang\w*|defer\w*)\s+(?:[\p{L}-]+\s+){0,4}(?:date|day|deadline|time)\b|\b(?:date|day|deadline)\s+(?:[\p{L}-]+\s+){0,3}(?:extended|postponed|moved|changed|deferred)\b/iu;
+export const DAY_MOVED = /\b(?:have|has|had)\s+until\b|\bmore\s+time\b|\b(?:new|revised|later)\s+(?:due\s+|payment\s+)?(?:date|day)\b|\b(?:extend\w*|postpon\w*|moved?|chang\w*|defer\w*)\s+(?:[\p{L}-]+\s+){0,4}(?:date|day|deadline|time)\b|\b(?:date|day|deadline)\s+(?:[\p{L}-]+\s+){0,3}(?:extended|postponed|moved|changed|deferred)\b/iu;
 /** What a later letter about the policy may say that ends the ask, though no payment is spoken of. */
 const ENDS_IT = /\b(?:cancel\w*|surrender\w*|lapsed|ended|terminat\w*|waive\w*|in\s+error|by\s+mistake|disregard|ignore|no\s+longer)\b/iu;
 

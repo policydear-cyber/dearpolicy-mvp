@@ -28,6 +28,7 @@ import { paidPartOf, type PartLetter } from "@/lib/documents/paid-part";
 import { printedDay } from "./dates";
 import { normalizeCoverageCategory } from "@/lib/insurance";
 import { acceleratesText } from "@/lib/coverage/table-figures";
+import { problemsOf, type ReadingProblem } from "@/lib/reading-quality/problems";
 import { figureCheckMode, figureChecksOn } from "./guard-flag";
 import { IMAGE_CHECK_VERSION, awaitingImageCheck, isImageCheckRecord, runImageCheck, type ImageCheckSetup } from "./image-check";
 import { LINKING_PROMPT, LINKING_SCHEMA, READING_PROMPT, READING_SCHEMA, pageReadingNote, partReadingNote, renderDocument, renderLinkingInput, type CoverType, type SectionLink, type SectionRef } from "./reading";
@@ -221,6 +222,8 @@ async function withDocumentLinks(db: Db, accountId: string, people: FamilyMember
  * and for telling whether the table will ever read it. */
 export type DocumentFile = { original_filename: string; product_name: string | null; insurer: string | null; document_role: string | null;
   policy_number: string | null; quarantine: string | null; scan_detail?: string | null;
+  /** The kind of policy it was read as ("Hospital Insurance", "Pet", "Travel"). */
+  policy_type?: string | null;
   /** An annual statement whose reading holds one person's own cover (lib/documents/messy.ts HOLDS_COVER_KEY): read like a schedule. */
   holds_cover?: true };
 /** `live`: a live intake job is reading the document now (lib/rag/live-job.ts, the Documents page's own rule).
@@ -234,7 +237,7 @@ type HouseholdDoc = SourceDoc & { status: string; live: boolean; scanLive: boole
 
 /** The household's current documents (not deleted, not superseded) with their stored pages. */
 async function documents(db: Db, accountId: string, policyId?: string, pick?: (docs: HouseholdDoc[]) => Promise<HouseholdDoc[]>): Promise<HouseholdDoc[]> {
-  const docs = await db(`SELECT id, original_filename, processing_status, product_name, insurer, document_role, policy_number, quarantine_status, scan_result_detail,
+  const docs = await db(`SELECT id, original_filename, processing_status, product_name, insurer, document_role, policy_number, policy_type, quarantine_status, scan_result_detail,
       (${policyJobLive("policies")} OR ${tableReadingJobLive("policies")}) AS reading_live, ${scanJobLive("policies")} AS scan_live,
       COALESCE(extracted_json->'benefitTableProgress'->>'linkOnly','')='true' AS link_only, COALESCE(extracted_json ? 'benefitTableProgress', false) AS carried, COALESCE(extracted_json->>'${HOLDS_COVER_KEY}','')='true' AS holds_cover FROM policies
     WHERE account_id=$1 AND lifecycle_state='active' AND superseded_at IS NULL${policyId ? " AND id=$2" : ""} ORDER BY created_at`, policyId ? [accountId, policyId] : [accountId]);
@@ -244,7 +247,7 @@ async function documents(db: Db, accountId: string, policyId?: string, pick?: (d
     id: String(d.id), name: String(d.original_filename), status: String(d.processing_status ?? ""), readable: d.processing_status === "ready", live: d.reading_live === true || d.link_only === true, scanLive: d.scan_live === true, linking: d.link_only === true, carried: d.carried === true,
     pages: [] as { page: number; text: string }[], people,
     file: { original_filename: String(d.original_filename), product_name: text(d.product_name), insurer: text(d.insurer), document_role: text(d.document_role),
-      policy_number: text(d.policy_number), quarantine: text(d.quarantine_status), scan_detail: text(d.scan_result_detail), ...(d.holds_cover === true ? { holds_cover: true as const } : {}) },
+      policy_number: text(d.policy_number), policy_type: text(d.policy_type), quarantine: text(d.quarantine_status), scan_detail: text(d.scan_result_detail), ...(d.holds_cover === true ? { holds_cover: true as const } : {}) },
   }));
   // Without a choice, every document's pages; otherwise only the ones it asks for (load(): pages already checked are not
   // fetched again).
@@ -431,7 +434,8 @@ export function checkedOnce(doc: SourceDoc, stored: StoredReading): CheckedReadi
  * The earlier reading is replaced only when every part was read: a reading with pages missing would drop their rows.
  * A failed reading is never silent: the earlier one is kept and the document says so (noteUnreadTable), and a later
  * reading that finishes takes that note away. A document the app could not read is not sent. */
-export async function readDocument(db: Db, model: TableModel, accountId: string, policyId: string, onUsage?: OnUsage, time: ReadTime = {}, guards?: GuardSetup): Promise<{ read: boolean; why?: string; pagesReread: number; parts?: number; figuresChecking?: number; guardsAt?: string; carried?: boolean; stalls?: number; skipped?: number[] }> {
+export async function readDocument(db: Db, model: TableModel, accountId: string, policyId: string, onUsage?: OnUsage, time: ReadTime = {}, guards?: GuardSetup): Promise<{ read: boolean; why?: string; pagesReread: number; parts?: number; figuresChecking?: number; guardsAt?: string; carried?: boolean; stalls?: number; skipped?: number[];
+  /** The kinds of problem the finished reading had, codes only (lib/reading-quality). */ problems?: ReadingProblem[] }> {
   const now = time.now ?? Date.now;
   // How long the next call may run: until SAVE_MARGIN_MS before the deadline. null: no time limit; 0: no time for a call.
   const callTime = () => time.deadline == null ? null : Math.max(0, time.deadline - SAVE_MARGIN_MS - now());
@@ -596,6 +600,7 @@ export async function readDocument(db: Db, model: TableModel, accountId: string,
   await clearUnreadTableNote(db, accountId, doc.id);
   if (stored.skippedPages) await noteReadPast(db, accountId, doc.id, stored.skippedPages);
   return { read: true, pagesReread: stored.pages.length - (done.length - 1), ...(done.length > 1 ? { parts: done.length } : {}), ...(skipped.length ? { skipped } : {}),
+    problems: problemsOf(() => checkStored(doc, stored)),
     ...(stored.guards ? { figuresChecking: unfinishedCount(checkStored(doc, stored), stored.guards), guardsAt: stored.guards.at } : {}) };
 }
 

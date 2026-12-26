@@ -18,7 +18,9 @@ const failed: string[] = [];
 const t = (name: string, fn: () => void) => { try { fn(); passed++; console.log("  ok  " + name); } catch (e) { failed.push(name); console.error("  FAIL " + name + ": " + (e instanceof Error ? e.message.split("\n")[0] : String(e))); } };
 
 async function main() {
-  const { notABenefitSum, lineLabel, benefitSumKind, asBenefitLine, asBenefitLines, perUnitLimitLine } = await import("@/lib/coverage/benefit-sum-line");
+  const { notABenefitSum, lineLabel, benefitSumKind, asBenefitLine, asBenefitLines, perUnitLimitLine, paysNothing } = await import("@/lib/coverage/benefit-sum-line");
+  const { categoryOfRow, categoryRows } = await import("@/lib/coverage/table-figures");
+  const row = (excerpt: string, amount = 0) => ({ benefit: excerpt.split(/[:\t]| - /)[0], section: null, column: null as string | null, pays: "amount" as const, figure: { kind: "printed" as const, amount, currency: "SGD" }, qualifier: null, fromDay: null, maxDays: null, conditions: [], source: { excerpt } }) as never as Parameters<typeof categoryRows>[1][number] & { column: string | null };
   const { coverageForBenefit } = await import("@/lib/policies/benefit-catalog");
   const kind = (evidenceText: string, amount: number) => benefitSumKind({ evidenceText, amount });
   const held = (evidenceText: string, amount: number) => assert.equal(kind(evidenceText, amount), "withhold", `«${evidenceText}» ${amount}: the cover stays, its figure is withheld`);
@@ -216,6 +218,20 @@ async function main() {
     // A premium, waiver or value line still names no cover.
     for (const evidence_text of ["Term Life Premium S$1,204.50 yearly", "TPD Premium Waiver S$3,000", "Fund Value RM45,000"])
       assert.deepEqual(asBenefitLines([{ policy_id: "x", category: "Death", amount: String(Number(evidence_text.replace(/[^\d.]/g, "").replace(/^\./, ""))), evidence_text }], (r) => r.evidence_text), [], evidence_text);
+  });
+  t("a line that prints zero as what it pays is no cover held; a zero the person pays keeps the cover (TE2 round 186)", () => {
+    for (const line of ["Outpatient GP visits limit: S$0", "Maternity sum insured\tS$0.00", "Outpatient kidney dialysis: up to SGD 0 per policy year", "Maternity limit - RM0"]) {
+      assert.equal(paysNothing(line, 0), true, line);
+      assert.deepEqual(asBenefitLines([{ policy_id: "x", category: "Outpatient", amount: "0", evidence_text: line }], (r) => r.evidence_text), [], line);
+      assert.deepEqual(categoryRows(categoryOfRow({ benefit: line.split(/[:\t]| - /)[0] })!, [row(line)]), [], "table: " + line);
+    }
+    for (const line of ["Outpatient GP visits: you pay S$0", "Outpatient GP visits: S$0 co-payment", "GP visits, your share: S$0", "Hospitalisation: S$0 deductible, limit S$50,000", "Maternity: S$0 in the first year", "Outpatient: 0", "Specialist visit\t$0", "Preventive care: $0 per visit", "Outpatient GP visits: S$0", "Generic drugs: US$0 per prescription", "Optional personal accident cover: S$0.00", "Personal accident add-on limit: S$0.00", "Member responsibility for hospital stay: US$0", "Hospital gap: A$0", "Outpatient limit utilised: S$0", "Accumulated outpatient claims: S$0", "GP visits at panel clinics (cashless): S$0"]) assert.equal(paysNothing(line, 0), false, line);
+    assert.equal(paysNothing("Outpatient GP visits: S$50", 50), false); assert.equal(paysNothing("Outpatient GP visits: S$0", null), false);
+    assert.equal(paysNothing("Outpatient GP visits: S$0", 0, "Benefit limit"), true, "its column says it is the limit"); assert.equal(paysNothing("Outpatient GP visits: up to S$0", 0, "You pay"), false, "its column says it is the person's share");
+    assert.equal(categoryRows("Outpatient", [{ ...row("Outpatient GP visits: up to S$0"), column: "You pay" }]).length, 1);
+    for (const column of ["Out-of-pocket maximum", "Maximum you pay", "Your maximum cost", "In-network limits and copays", "Benefits and limits"]) assert.equal(categoryRows("Outpatient", [{ ...row("Outpatient specialist visit: S$0"), column }]).length, 1, column);
+    assert.equal(categoryRows("Outpatient", [{ ...row("Outpatient specialist visit: S$0"), column: "Benefit limit (S$)" }]).length, 0);
+    assert.equal(categoryRows("Outpatient", [row("Outpatient GP visits: S$50", 50)]).length, 1);
   });
   console.log(`\nbenefit sum line: ${passed} passed, ${failed.length} failed`);
   if (failed.length) process.exit(1);

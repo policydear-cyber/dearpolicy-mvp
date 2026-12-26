@@ -33,7 +33,7 @@ async function main() {
   const { pool } = await import("@/lib/db/client");
   const db = new PGlite({ extensions: { vector, pgcrypto } });
   await db.waitReady;
-  for (const f of ["schema", "claim-evidence", "critical-illness", "disability", "coverage-ledger", "lifecycle", "chat-upgrade", "background-jobs", "storage-purge", "cover-conditions", "processing-failure-diagnostics"]) {
+  for (const f of ["schema", "claim-evidence", "critical-illness", "disability", "coverage-ledger", "lifecycle", "chat-upgrade", "background-jobs", "storage-purge", "cover-conditions", "processing-failure-diagnostics", "reading-quality"]) {
     await db.exec(await readFile(path.resolve("sql/" + f + ".sql"), "utf8")).catch((e) => { throw new Error("sql/" + f + ".sql: " + (e as Error).message); });
   }
   // One connection, every query in order; a "client" from pool.connect() shares it (transactions run alone here).
@@ -214,6 +214,20 @@ async function main() {
     await finishPolicyDocumentDeletion({ accountId, actorUserId: randomUUID(), policyId: doc.id, deletionRequestId: req.deletionRequestId });
     const left = (await q<{ resource_id: string }>(`SELECT resource_id::text AS resource_id FROM processing_failure_diagnostics WHERE account_id=$1`, [accountId])).rows.map((r) => r.resource_id);
     assert.deepEqual(left, [home.id]);
+  });
+
+  await t("what was kept to learn from its reading goes too, with reports about a person that may quote it; other documents' stay", async () => {
+    const doc = await upload(haziq, { filename: "Travel-Haziq.pdf", insurer: "Awan Travel (fictitious)", product: "Awan Trip", policyNo: "AT-55", hash: "h-travel", pages: ["Haziq Rahman RM 50,000"], amount: 50000, currency: "MYR" });
+    for (const id of [doc.id, home.id]) {
+      await q(`INSERT INTO reading_report_cards(policy_id,account_id,outcome,file_kind,problems) VALUES ($1,$2,'read','pdf','{premium}')`, [id, accountId]);
+      await q(`INSERT INTO reading_problem_reports(account_id,policy_id,kind,message) VALUES ($2,$1,'wrong_amount','words about it')`, [id, accountId]);
+      await q(`INSERT INTO reading_layouts(policy_id,account_id,page_number,layout) VALUES ($1,$2,1,'Xxx RM 99,999')`, [id, accountId]);
+    }
+    await q(`INSERT INTO reading_problem_reports(account_id,family_member_id,kind,message) VALUES ($1,$2,'wrong_amount','my trip cover should be RM 50,000')`, [accountId, haziq]);
+    const req = await requestPolicyDocumentDeletion({ client: scoped, accountId, actorUserId: randomUUID(), policyId: doc.id, reasonCategory: "user_requested", idempotencyKey: "reading-quality" });
+    await finishPolicyDocumentDeletion({ accountId, actorUserId: randomUUID(), policyId: doc.id, deletionRequestId: req.deletionRequestId });
+    for (const table of ["reading_report_cards", "reading_problem_reports", "reading_layouts"])
+      assert.deepEqual((await q<{ id: string | null }>(`SELECT policy_id::text AS id FROM ${table}`)).rows, [{ id: home.id }], table);
   });
 
   await t("deleting a document strips the PDF password and file key from BOTH its reading job and its scheduled re-read, and stops both", async () => {

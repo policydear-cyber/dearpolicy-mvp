@@ -8,13 +8,13 @@
 import { CURRENCY_NOT_STATED, formatMoney, statedCurrencyCode } from "@/lib/format/currency";
 import { homeCardShowsAmount, homePolicyName } from "@/lib/coverage/home-card";
 
-export type SummaryPart = { name: string; amount: number | null; currency: string | null; accelerates?: boolean; conditional?: boolean; period?: string | null; noFigure?: boolean; otherTile?: boolean };
-export type SummaryCover = { status: string; amount: number | null; displayAmount: string | null; currency: string | null; count?: number | null; policyNames?: string[] | null;
+export type SummaryPart = { name: string; amount: number | null; currency: string | null; accelerates?: boolean; conditional?: boolean; period?: string | null; noFigure?: boolean; otherTile?: boolean; startsText?: string; endedText?: string };
+export type SummaryCover = { status: string; /** The whole cover starts after today, on this day. */ startsText?: string; /** The whole cover was for a trip that ended on this day. */ endedText?: string; amount: number | null; displayAmount: string | null; currency: string | null; count?: number | null; policyNames?: string[] | null;
   sources?: string[] | null; parts?: SummaryPart[] | null; reviewRequired?: boolean | null; partial?: boolean | null;
   /** A partly confirmed cover's one confirmed line, sent only when one policy is the whole cover (route.ts oneConfirmed): kept off `amount`; this page shows it as that line's amount, never as a total (DC 18 Nov). */
   partialAmount?: number | null; partialDisplay?: string | null };
 export type SummaryLine = { name: string; amount: string | null; notes: string[] };
-export type CoverSummary = { lines: SummaryLine[]; total: string | null; why: string | null };
+export type CoverSummary = { lines: SummaryLine[]; total: string | null; why: string | null; /** The day the whole cover starts, when that is after today: the page says so, never "Covered". */ starts?: string; /** The day the trip it covered ended: said in the same way. */ ended?: string };
 
 const clean = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").trim();
 /** A cover's name without a policy number printed into it ("GROUP TERM LIFE(POLICY NO.123)"). */
@@ -22,11 +22,19 @@ const partLabel = (n: string) => homePolicyName(clean(n).replace(/\s*\((?:group\
 const withPeriod = (text: string, period: string | null | undefined) => (period ? `${text} a ${period}` : text);
 /** A figure is shown only with the currency its line states: a bare or missing one never becomes S$ (Home rule, 16 Nov). */
 const priced = (amount: number | null | undefined, currency: string | null | undefined) => amount != null && Number.isFinite(amount) && statedCurrencyCode(currency) ? formatMoney(amount, currency) : null;
-const partNotes = (p: SummaryPart) => [p.conditional && "conditions apply", p.accelerates && "paid instead of the death benefit, not on top of it",
+/** Cover that starts after today pays nothing yet: its amount is never read as cover held now. */
+const startNote = (starts: string | undefined) => starts && `starts ${starts}`;
+/** Nor is cover for a trip that is over, though what happened on it may still be claimed. */
+const endNote = (ended: string | undefined) => ended && `ended ${ended}`;
+const partNotes = (p: SummaryPart) => [startNote(p.startsText), endNote(p.endedText), p.conditional && "conditions apply", p.accelerates && "paid instead of the death benefit, not on top of it",
   p.otherTile && "pays only on what another cover type covers"].filter((n): n is string => !!n);
 const NO_CURRENCY = "the line prints no currency, so no amount is shown";
 
 export function coverSummary(c: SummaryCover): CoverSummary | null {
+  const summary = summaryOf(c);
+  return summary && c.startsText ? { ...summary, starts: c.startsText } : summary && c.endedText ? { ...summary, ended: c.endedText } : summary;
+}
+function summaryOf(c: SummaryCover): CoverSummary | null {
   if (c.status !== "covered") return null;
   const parts = (c.parts ?? []).filter((p) => clean(p.name));
   const why: string[] = [];
@@ -43,9 +51,10 @@ export function coverSummary(c: SummaryCover): CoverSummary | null {
     const figure = amountIn != null ? priced(amountIn, c.currency) : (clean(displayIn).includes(CURRENCY_NOT_STATED) ? null : clean(displayIn) || null);
     const amount = figure && amountIn != null ? withPeriod(figure, parts[0]?.period) : figure;
     const label = name ? partLabel(name) : "Your policy";
-    if (!amount) return { lines: [{ name: label, amount: null, notes: [NO_CURRENCY] }], total: null, why: why.join(" ") || null };
+    const when = startNote(c.startsText) || endNote(c.endedText), whole = when && !parts[0]?.startsText && !parts[0]?.endedText ? [when] : [];
+    if (!amount) return { lines: [{ name: label, amount: null, notes: [...whole, NO_CURRENCY] }], total: null, why: why.join(" ") || null };
     // A single part keeps what qualifies it ("paid instead of the death benefit"), as the list does (TE PR 535 F2).
-    const notes = parts.length === 1 ? partNotes(parts[0]) : [];
+    const notes = [...whole, ...(parts.length === 1 ? partNotes(parts[0]) : [])];
     if (c.partial) return { lines: [{ name: label, amount, notes: [...notes, "confirmed in your document"] }], total: null, why: why.join(" ") };
     return { lines: [{ name: label, amount, notes }], total: amount, why: null };
   }
@@ -68,5 +77,5 @@ export function coverSummary(c: SummaryCover): CoverSummary | null {
   // wording): the documents below say what it pays.
   const names = [...new Set((c.sources?.length ? c.sources : c.policyNames ?? []).map(clean).filter(Boolean))];
   if ((c.count ?? 0) > 1 || names.length > 1) why.push("No total is shown: this cover comes from more than one policy or benefit, and each is listed with its page below.");
-  return { lines: names.map((n) => ({ name: partLabel(n), amount: null, notes: ["its amounts are in the documents below"] })), total: null, why: why.join(" ") || null };
+  return { lines: names.map((n) => ({ name: partLabel(n), amount: null, notes: [...[startNote(c.startsText) || endNote(c.endedText)].filter((n): n is string => !!n), "its amounts are in the documents below"] })), total: null, why: why.join(" ") || null };
 }

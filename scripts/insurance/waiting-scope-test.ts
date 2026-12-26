@@ -35,6 +35,15 @@ test("another number of days stored than printed: the sentence", () => assert.eq
 test("illnesses the reader named are said as before", () => assert.equal(say("Waiting period: 30 days for any illness", { conditionNames: ["Cataract"] }), `${FIRST}, for Cataract`));
 test("no sentence stored: as before", () => assert.deepEqual(waitingScope(null), { all: true }));
 test("a passage that is no waiting-period sentence: as before", () => assert.deepEqual(waitingScope("Hospital and surgical"), { all: true }));
+// A condition for paying is said in the document's own words, never "nothing else has been paid" (TE2 round 186).
+const pre = (quote: string, more = {}) => describeCondition({ kind: "payment_precondition", productName: "Sable Shield Gold", conditionNames: [], days: null, quote, carveOut: null, sourcePage: 4, ...more } as unknown as CoverCondition);
+for (const line of ["Death benefit: S$200,000 or the fund value, whichever is higher", "Excess: S$500 or 10% of the claim, whichever is higher", "The Insured Person must be confined to a Hospital for this Benefit to be payable", "Only one (1) claim is allowed under this benefit", "This benefit is paid only if no other benefit has been paid."])
+  test(`a condition for paying, as printed: ${line}`, () => assert.equal(pre(line), `Sable Shield Gold: the document says \u201c${line}\u201d`));
+test("a condition for paying: a long quote is marked as cut, none says where to look, an exception stays", () => {
+  assert.ok(pre("We will pay this benefit after all of our requirements have been met ".repeat(4).slice(0, 255)).endsWith("\u2026\u201d"));
+  assert.equal(pre(""), "Sable Shield Gold: the document sets a condition for paying this; see page 4");
+  assert.equal(pre("Only one claim is allowed", { carveOut: "for children" }), "Sable Shield Gold: the document says \u201cOnly one claim is allowed\u201d \u2014 except: for children");
+});
 console.log(`waiting scope: ${passed} passed, ${failures.length} failed`);
 for (const f of failures) console.error(" - " + f);
 process.exit(failures.length ? 1 : 0);

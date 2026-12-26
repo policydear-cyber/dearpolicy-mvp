@@ -10,7 +10,7 @@ import { asksToUpload, mayBeLockedUnowned } from "@/lib/policies/left-out-upload
 import { personApplications, personDocumentsRead } from "@/lib/policies/person-documents-read";
 import { NO_PREMIUM_ROLES } from "@/lib/documents/paper-kinds";
 import { householdCurrencyOf } from "@/lib/household/currency";
-import { premiumEndsPassed } from "@/lib/policies/premium-end-passed";
+import { premiumDays } from "@/lib/policies/premium-end-passed";
 import { withPremiumLapses } from "@/lib/policies/premium-lapse";
 import { withPremiumLetters } from "@/lib/policies/premium-letter";
 import { singaporeDay } from "@/lib/benefit-table/dates";
@@ -60,9 +60,9 @@ export async function GET(request: NextRequest) {
       const read = asksToUpload(premiums) ? await personDocumentsRead(accountId, m.id, NO_PREMIUM_ROLES).catch(() => 0) : 0;
       // Their applications whose cover has not started: the page says there is no premium yet, never asks for an upload (TE2 round 121 #3).
       const applications = asksToUpload(premiums) ? await personApplications(accountId, m.id, NO_PREMIUM_ROLES).catch(() => 0) : 0;
-      // A counted premium whose policy's printed end has passed says so on its row (TE2 round 151 #2). The figures are unchanged.
-      const passed = premiums.items.length ? await premiumEndsPassed(accountId, m.id, premiums.items, covers ? covers.get(m.id) ?? [] : null).catch(() => new Map<string, string>()) : new Map<string, string>();
-      const withEnds = passed.size ? { ...premiums, items: premiums.items.map((i) => passed.has(i.id) ? { ...i, endPassed: passed.get(i.id) } : i) } : premiums;
+      // A counted premium whose policy's printed end has passed says so on its row (TE2 round 151 #2), and one whose cover has not started (round 190 #3). The figures are unchanged.
+      const days = premiums.items.length ? await premiumDays(accountId, m.id, premiums.items, covers ? covers.get(m.id) ?? [] : null).catch(() => null) : null;
+      const withEnds = days && (days.passed.size || days.starts.size) ? { ...premiums, items: premiums.items.map((i) => ({ ...i, ...(days.passed.has(i.id) ? { endPassed: days.passed.get(i.id) } : {}), ...(days.starts.has(i.id) ? { startsLater: days.starts.get(i.id) } : {}) })) } : premiums;
       return { id: m.id, display_name: m.display_name, relationship: m.relationship, premiums: withEnds, notRead, read, ...(applications ? { applications } : {}) };
     }));
     // A letter giving a policy's new premium from a printed day, quoted on that policy's row (TE2 round 164 #1).

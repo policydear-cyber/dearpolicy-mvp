@@ -1,0 +1,240 @@
+/**
+ * What is kept to learn from reading mistakes (lib/reading-quality/store.ts, sql/reading-quality.sql), on a made-up
+ * household whose documents go through the real reading pipeline with its offline stand-in. PGlite, no network, no keys.
+ *   npm run reading:store-test
+ */
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import { readFileSync } from "node:fs";
+import type { PGlite } from "@electric-sql/pglite";
+import { NextRequest } from "next/server";
+
+process.env.DEV_AUTH_ENABLED = "1";
+for (const k of Object.keys(process.env)) if (/ANTHROPIC|OPENAI|GEMINI|_API_KEY|STRIPE/i.test(k)) delete process.env[k];
+type Fixture = typeof import("../r6/fixture");
+let F: Fixture, db: PGlite, docs: Record<string, string>, T: typeof import("@/lib/reading-quality/tables"), S: typeof import("@/lib/reading-quality/store");
+const rows = async <R = Record<string, unknown>>(sql: string, params: unknown[] = []) => (await db.query<R>(sql, params)).rows;
+const readAgain = async (key: string, member: string, account = F.ACCOUNT) => {
+  const { processPolicy } = await import("@/lib/rag/ingest");
+  const [d] = await rows<{ storage_key: string }>("SELECT storage_key FROM policies WHERE id=$1", [docs[key]]);
+  await processPolicy({ accountId: account, familyMemberId: member, policyId: docs[key], storageKey: d.storage_key, linkUploadMember: true });
+};
+const noted: string[] = [];
+const { warn } = console;
+
+before(async () => {
+  console.warn = (...a: unknown[]) => { noted.push(a.map(String).join(" ")); };
+  F = await import("../r6/fixture");
+  ({ db, docs } = await F.buildHousehold());
+  T = await import("@/lib/reading-quality/tables"); S = await import("@/lib/reading-quality/store");
+});
+after(() => { console.warn = warn; });
+
+test("before recording is started every document is read as before, nothing is kept and nothing fails", async () => {
+  assert.equal(await T.recordingStarted(), false);
+  assert.deepEqual((await rows("SELECT DISTINCT processing_status FROM policies WHERE id=ANY($1::uuid[])", [[docs.shield, docs.term, docs.travel]])), [{ processing_status: "ready" }]);
+  await S.saveReportCard(F.ACCOUNT, docs.shield, { outcome: "read", fileKind: "pdf", pageCount: 1, scannedPages: 0, problems: [] });
+  await S.forgetOldReadingRecords();
+  assert.equal(noted.some((l) => /reading quality/.test(l)), false, "a missing table is not an error");
+});
+
+test("starting makes the tables of the migration file, closed to browsers; starting twice is harmless", async () => {
+  const strip = (s: string) => s.replace(/--.*$/gm, "").replace(/\s+/g, " ").trim();
+  assert.equal(strip(T.READING_QUALITY_DDL), strip(readFileSync("sql/reading-quality.sql", "utf8")));
+  await T.startRecording(); await T.startRecording();
+  assert.equal(await T.recordingStarted(), true);
+  for (const t of ["reading_report_cards", "reading_problem_reports", "household_reading_choices", "reading_layouts"]) {
+    assert.deepEqual(await rows("SELECT relrowsecurity AS rls, has_table_privilege('authenticated', oid, 'SELECT') AS seen FROM pg_class WHERE oid=$1::regclass", [t]), [{ rls: true, seen: false }], t);
+  }
+});
+
+test("a document read for real leaves one card, in codes only, replaced when it is read again", async () => {
+  await readAgain("shield", F.MEILING);
+  await readAgain("shield", F.MEILING);
+  const cards = await rows<Record<string, unknown>>("SELECT * FROM reading_report_cards");
+  assert.equal(cards.length, 1);
+  const [c] = cards;
+  assert.equal(c.policy_id, docs.shield); assert.equal(c.file_kind, "pdf"); assert.ok(Number(c.page_count) > 0);
+  const { isReadingProblem } = await import("@/lib/reading-quality/problems");
+  assert.ok((c.problems as string[]).every(isReadingProblem));
+  assert.deepEqual(Object.keys(c).sort(), ["account_id", "file_kind", "outcome", "page_count", "policy_id", "problems", "read_at", "scanned_pages"], "no column for a name, a figure or wording");
+});
+
+test("a document that can't be opened leaves a card saying so", async () => {
+  const { savePolicyFile } = await import("@/lib/storage");
+  const { processPolicy } = await import("@/lib/rag/ingest");
+  const id = F.uuid(900); docs.broken = id;
+  const storageKey = await savePolicyFile({ accountId: F.ACCOUNT, familyMemberId: F.MEILING, policyId: id, filename: "broken.pdf", bytes: new TextEncoder().encode("%PDF-1.7\nnot really a pdf") });
+  await db.query("INSERT INTO policies(id,account_id,family_member_id,original_filename,storage_key,file_hash,processing_status,quarantine_status) VALUES($1,$2,$3,'broken.pdf',$4,'sha256:broken','queued','scan_clean')", [id, F.ACCOUNT, F.MEILING, storageKey]);
+  await assert.rejects(processPolicy({ accountId: F.ACCOUNT, familyMemberId: F.MEILING, policyId: id, storageKey, linkUploadMember: true }));
+  assert.deepEqual(await rows("SELECT outcome, file_kind, problems FROM reading_report_cards WHERE policy_id=$1", [id]), [{ outcome: "not_read", file_kind: "pdf", problems: ["not_read"] }]);
+});
+
+const bad = { outcome: "read" as const, fileKind: "pdf" as const, pageCount: 2, scannedPages: 0, problems: ["insurer" as const] };
+const layouts = () => rows<{ policy_id: string; layout: string }>("SELECT policy_id::text, layout FROM reading_layouts ORDER BY policy_id, page_number");
+
+test("no layout is kept unless it is offered AND the owner said yes to this wording AND the reading had a problem", async () => {
+  await S.saveReportCard(F.ACCOUNT, docs.shield, bad, true);
+  assert.equal((await layouts()).length, 0, "nobody said yes");
+  await S.chooseSharing(F.ACCOUNT, true);
+  await S.saveReportCard(F.ACCOUNT, docs.shield, bad, false);
+  assert.equal((await layouts()).length, 0, "not offered");
+  await S.saveReportCard(F.ACCOUNT, docs.shield, bad);
+  assert.equal((await layouts()).length, 0, "not offered by the deployment's own settings today");
+  await S.saveReportCard(F.ACCOUNT, docs.shield, { ...bad, problems: [] }, true);
+  assert.equal((await layouts()).length, 0, "read with no problem");
+  await db.query("UPDATE household_reading_choices SET wording_version='older'");
+  await S.saveReportCard(F.ACCOUNT, docs.shield, bad, true);
+  assert.equal((await layouts()).length, 0, "a yes to older wording doesn't count");
+  await S.chooseSharing(F.ACCOUNT, true);
+  await S.saveReportCard(F.OTHER_ACCOUNT, docs.other, bad, true);
+  assert.equal((await layouts()).length, 0, "another household's yes doesn't count");
+});
+
+test("a kept layout holds no name, number or product of the document; a clean re-read removes it", async () => {
+  await S.saveReportCard(F.ACCOUNT, docs.shield, bad, true);
+  const kept = await layouts();
+  assert.ok(kept.length > 0 && kept.every((l) => l.policy_id === docs.shield));
+  const text = kept.map((l) => l.layout).join("\n");
+  const printed = (await rows<{ text: string }>("SELECT text FROM policy_pages WHERE policy_id=$1", [docs.shield])).map((p) => p.text).join("\n");
+  assert.match(printed, /Tan Mei Ling|TAN MEI LING/); assert.match(printed, /ShieldCare/i);
+  assert.doesNotMatch(text, /mei|ling|\btan\b|shieldcare|[0-8]/i);
+  assert.match(text, /insured|policy|benefit/i, "the labels stay, or it would be no use");
+  await S.saveReportCard(F.ACCOUNT, docs.shield, { ...bad, problems: [] }, true);
+  assert.equal((await layouts()).length, 0);
+  // A name the family goes by is hidden too, even one that is also a kept label.
+  await db.query("UPDATE family_members SET preferred_name='Policy' WHERE id=$1", [F.MEILING]);
+  await S.saveReportCard(F.ACCOUNT, docs.shield, bad, true);
+  await db.query("UPDATE family_members SET preferred_name=NULL WHERE id=$1", [F.MEILING]);
+  assert.doesNotMatch((await layouts()).map((l) => l.layout).join("\n"), /\bpolicy\b/i);
+  await S.saveReportCard(F.ACCOUNT, docs.shield, { ...bad, problems: [] }, true);
+  // The benefit table is read last: a problem found then is added to the card and keeps the layout too.
+  await S.addReadingProblems(F.ACCOUNT, docs.shield, ["benefit_amount", "benefit_amount"], true);
+  assert.deepEqual(await rows("SELECT problems FROM reading_report_cards WHERE policy_id=$1", [docs.shield]), [{ problems: ["benefit_amount"] }]);
+  assert.ok((await layouts()).length > 0);
+});
+
+test("turning it off deletes every layout of that household at once, and none is kept after", async () => {
+  await S.chooseSharing(F.OTHER_ACCOUNT, true);
+  await S.saveReportCard(F.OTHER_ACCOUNT, docs.other, bad, true);
+  await S.chooseSharing(F.ACCOUNT, false);
+  const left = await layouts();
+  assert.ok(left.length > 0 && left.every((l) => l.policy_id === docs.other), "the other household's stay");
+  await S.saveReportCard(F.ACCOUNT, docs.shield, bad, true);
+  assert.ok((await layouts()).every((l) => l.policy_id === docs.other));
+});
+
+test("a report is kept for a document or person of the sender's own household only, and its words are never logged", async () => {
+  const R = await import("@/app/api/reading-reports/route");
+  const { requireCurrentUser } = await import("@/lib/auth/session");
+  const user = await requireCurrentUser();
+  await db.query("INSERT INTO household_members(household_id,user_id,role) VALUES($1,$2,'member') ON CONFLICT DO NOTHING", [F.ACCOUNT, user.id]);
+  const { ACTIVE_HOUSEHOLD_COOKIE } = await import("@/lib/auth/request-context");
+  const post = async (body: unknown) => {
+    const req = new NextRequest("http://localhost/api/reading-reports", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    req.cookies.set(ACTIVE_HOUSEHOLD_COOKIE, F.ACCOUNT);
+    return (await R.POST(req)).status;
+  };
+  const get = new NextRequest("http://localhost/api/reading-reports"); get.cookies.set(ACTIVE_HOUSEHOLD_COOKIE, F.ACCOUNT);
+  assert.equal((await (await R.GET(get)).json()).kept, true, "the form may say how long a note is kept");
+  noted.length = 0;
+  assert.equal(await post({ documentId: docs.shield, kind: "wrong_amount", message: "Private words here" }), 200);
+  assert.equal(await post({ personId: F.WEIJIE, kind: "missing_benefit" }), 200);
+  assert.equal(await post({ documentId: docs.other, kind: "wrong_amount" }), 404, "another household's document");
+  assert.equal(await post({ personId: F.OTHER_PERSON, kind: "wrong_amount" }), 404, "another household's person");
+  for (const b of [{}, { documentId: docs.shield }, { documentId: docs.shield, personId: F.WEIJIE, kind: "wrong_date" }, { documentId: docs.shield, kind: "something_else", message: " " }, { documentId: docs.shield, kind: "wrong_date", message: "x".repeat(1001) }, { documentId: "nope", kind: "wrong_date" }])
+    assert.equal(await post(b), 400, JSON.stringify(b).slice(0, 60));
+  assert.equal(noted.some((l) => l.includes("Private words")), false);
+  assert.deepEqual(await rows("SELECT account_id::text, kind, message, status FROM reading_problem_reports ORDER BY created_at"), [
+    { account_id: F.ACCOUNT, kind: "wrong_amount", message: "Private words here", status: "open" }, { account_id: F.ACCOUNT, kind: "missing_benefit", message: "", status: "open" }]);
+});
+
+test("the admin list ranks by households, and Fixed tells that household until the document is read again", async () => {
+  const A = await import("@/lib/admin/reading-problems");
+  const admin = { id: "71000000-0000-4000-8000-0000000000aa", email: "owner@example.com" };
+  await S.saveReportCard(F.ACCOUNT, docs.shield, { ...bad, problems: ["insurer", "premium"] });
+  await S.saveReportCard(F.ACCOUNT, docs.term, { ...bad, fileKind: "scan", problems: ["premium"] });
+  await S.saveReportCard(F.ACCOUNT, docs.broken, { ...bad, problems: ["premium"] });
+  await S.saveReportCard(F.OTHER_ACCOUNT, docs.other, { ...bad, problems: ["insurer"] });
+  const v = await A.readReadingProblems(); assert.ok(v.started);
+  assert.deepEqual(v.problems.map((p) => [p.code, p.households, p.documents]), [["insurer", 2, 2], ["premium", 1, 3]]);
+  assert.deepEqual(v.problems[1].fileKinds, [{ kind: "pdf", documents: 2 }, { kind: "scan", documents: 1 }]);
+  assert.equal(v.documents, 4); assert.equal(v.clean, 0); assert.equal(v.openReports, 2);
+  const report = v.reports.find((r) => r.documentId === docs.shield)!;
+  assert.deepEqual(await S.fixedReports(F.ACCOUNT), { documents: [], people: [] });
+  assert.equal((await A.settleReport(report.id, "fixed", admin)).ok, true);
+  assert.equal((await A.settleReport(report.id, "deleted", admin)).ok, false);
+  assert.equal((await A.settleReport(F.uuid(1), "fixed", admin)).ok, false, "no such report");
+  assert.deepEqual(await S.fixedReports(F.ACCOUNT), { documents: [docs.shield], people: [] });
+  assert.deepEqual(await S.fixedReports(F.OTHER_ACCOUNT), { documents: [], people: [] });
+  const aboutWeiJie = v.reports.find((r) => r.documentId === null)!;
+  assert.equal((await A.settleReport(aboutWeiJie.id, "fixed", admin)).ok, true);
+  await readAgain("shield", F.MEILING);
+  assert.deepEqual(await S.fixedReports(F.ACCOUNT), { documents: [], people: [F.WEIJIE] }, "read again: nothing more to say about it");
+  await readAgain("term", F.WEIJIE);
+  assert.deepEqual(await S.fixedReports(F.ACCOUNT), { documents: [], people: [] }, "one of that person's documents was read again");
+  await S.saveReportCard(F.OTHER_ACCOUNT, docs.other, { ...bad, problems: ["insurer"] });
+});
+
+test("the sharing choice: a member can't change it, and nobody can say yes while it isn't offered", async () => {
+  const C = await import("@/app/api/household/reading-choice/route");
+  const { ACTIVE_HOUSEHOLD_COOKIE } = await import("@/lib/auth/request-context");
+  const put = async (share: unknown) => {
+    const req = new NextRequest("http://localhost/api/household/reading-choice", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ share }) });
+    req.cookies.set(ACTIVE_HOUSEHOLD_COOKIE, F.ACCOUNT);
+    return (await C.PUT(req)).status;
+  };
+  const get = async () => { const req = new NextRequest("http://localhost/api/household/reading-choice"); req.cookies.set(ACTIVE_HOUSEHOLD_COOKIE, F.ACCOUNT); return (await C.GET(req)).json(); };
+  assert.equal(await put(true), 403, "a member");
+  const role = (r: string) => db.query("UPDATE household_members SET role=$2 WHERE household_id=$1 AND user_id<>$1", [F.ACCOUNT, r]);
+  await db.query("UPDATE household_members SET role='member' WHERE household_id=$1", [F.ACCOUNT]); await role("owner");
+  assert.deepEqual(await get(), { offered: false, share: false });
+  assert.equal(await put("yes"), 400); assert.equal(await put(true), 503, "the notice isn't published");
+  await S.chooseSharing(F.ACCOUNT, true);
+  assert.deepEqual(await get(), { offered: true, share: true }, "a yes can always be taken back");
+  assert.equal(await put(false), 200);
+  assert.deepEqual(await get(), { offered: false, share: false });
+});
+
+test("a deleted document is no longer counted and keeps nothing new", async () => {
+  await db.query("UPDATE policies SET lifecycle_state='soft_deleted' WHERE id=$1", [docs.term]);
+  await db.query("DELETE FROM reading_report_cards WHERE policy_id=$1", [docs.term]);
+  await S.saveReportCard(F.ACCOUNT, docs.term, bad, true);
+  assert.equal((await rows("SELECT 1 FROM reading_report_cards WHERE policy_id=$1", [docs.term])).length, 0);
+  assert.equal(await S.saveProblemReport(F.ACCOUNT, { documentId: docs.term }, "wrong_date", ""), "not_found");
+});
+
+test("reports go after 90 days and layouts after 180; the card stays with its document", async () => {
+  await db.query("UPDATE reading_problem_reports SET created_at=now()-interval '91 days' WHERE policy_id IS NOT NULL");
+  await S.chooseSharing(F.OTHER_ACCOUNT, true); await S.saveReportCard(F.OTHER_ACCOUNT, docs.other, bad, true);
+  await db.query("UPDATE reading_layouts SET created_at=now()-interval '181 days' WHERE page_number=1");
+  const beforeCount = (await layouts()).length, cards = (await rows("SELECT 1 FROM reading_report_cards")).length;
+  await S.forgetOldReadingRecords();
+  assert.equal((await rows("SELECT 1 FROM reading_problem_reports")).length, 1);
+  assert.equal((await layouts()).length, beforeCount - 1);
+  assert.equal((await rows("SELECT 1 FROM reading_report_cards")).length, cards);
+});
+
+test("layouts kept under a wording the owner's yes no longer covers go with the next daily pass (Critic)", async () => {
+  await S.chooseSharing(F.OTHER_ACCOUNT, true); await S.saveReportCard(F.OTHER_ACCOUNT, docs.other, () => bad, true);
+  assert.ok((await rows("SELECT 1 FROM reading_layouts WHERE account_id=$1", [F.OTHER_ACCOUNT])).length > 0);
+  await db.query("UPDATE household_reading_choices SET wording_version='older' WHERE account_id=$1", [F.OTHER_ACCOUNT]);
+  await S.forgetOldReadingRecords();
+  assert.equal((await rows("SELECT 1 FROM reading_layouts WHERE account_id=$1", [F.OTHER_ACCOUNT])).length, 0);
+});
+
+test("making the card can't fail an upload (Critic)", async () => {
+  await S.saveReportCard(F.OTHER_ACCOUNT, docs.other, () => { throw new Error("x"); });
+});
+
+test("one household can't fill the table", async () => {
+  for (let i = 0; i < S.MAX_REPORTS_PER_DAY; i++) await S.saveProblemReport(F.ACCOUNT, { personId: F.MEILING }, "wrong_date", "");
+  assert.equal(await S.saveProblemReport(F.ACCOUNT, { personId: F.MEILING }, "wrong_date", ""), "too_many");
+  assert.equal(await S.saveProblemReport(F.OTHER_ACCOUNT, { personId: F.OTHER_PERSON }, "wrong_date", ""), "saved", "another household can still report");
+});
+
+test("deleting the household leaves nothing of it", async () => {
+  await db.query("DELETE FROM accounts WHERE id=$1", [F.OTHER_ACCOUNT]);
+  for (const t of ["reading_report_cards", "reading_problem_reports", "household_reading_choices", "reading_layouts"])
+    assert.equal((await rows(`SELECT 1 FROM ${t} WHERE account_id=$1`, [F.OTHER_ACCOUNT])).length, 0, t);
+});

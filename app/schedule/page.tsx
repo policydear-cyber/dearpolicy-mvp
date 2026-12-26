@@ -46,6 +46,7 @@ type Benefit={
   /** What the insurer's letter says is left of this sum after a paid claim, in its own words: said beside the amount. */
   paidClaim?:string|null;
   fallsNote?:string|null;
+  startsLater?:string|null;
   /** The amount prints no currency and is said in the household's own (Account settings). */
   currencyFromSettings?:true;
   needsConfirmation:boolean;attention:"confirm"|"unreadable"|null;
@@ -99,6 +100,7 @@ export default function BenefitsPage(){
   /** How many read documents the household has: an empty page with documents on file never asks for an upload. */
   const [readyDocs,setReadyDocs]=useState(0);
   /** Policy documents with cover on file that give no row on this page: named, so no policy is left out silently. */
+  const [namesToCheck,setNamesToCheck]=useState<Record<string,string>>({});
   const [notListed,setNotListed]=useState<{id:string;name:string}[]>([]);
   // Uploads that finished without being read, for the owner's empty page (components/unread-uploads.tsx).
   const unreadUploads=useUnreadUploads((isOwner||!canManageList)&&!loading&&!benefits.length&&!stillReading&&readyDocs===0);
@@ -123,7 +125,7 @@ export default function BenefitsPage(){
       const response=await fetch(`/api/benefits${query}`,{cache:"no-store"});
       const payload=await response.json().catch(()=>({}));
       if(!response.ok||payload.error)throw new Error("load");
-      setBenefits(payload.benefits??[]);setNotListed(Array.isArray(payload.notListed)?payload.notListed:[]);setConditions(payload.conditions??[]);setDocKinds(payload.documentKinds??{});setError(false);
+      setBenefits(payload.benefits??[]);setNotListed(Array.isArray(payload.notListed)?payload.notListed:[]);setNamesToCheck(payload.namesToCheck??{});setConditions(payload.conditions??[]);setDocKinds(payload.documentKinds??{});setError(false);
     }catch{setError(true);}
     finally{setLoading(false);}
   }
@@ -249,6 +251,7 @@ export default function BenefitsPage(){
         <section className="section schedule-group" key={product} id={scheduleGroupId(groupIndex)}>
           <div className="section-heading"><div><div className="eyebrow">{shownInsurer(rows[0].insurer)??"POLICY"}</div><h2>{groupHeading(groups,product)}</h2></div>
             <small>{shared(rows)?`${selectedPerson!.name} · shared policy`:(rows[0].documentOwners??rows[0].owners).length?(rows[0].documentOwners??rows[0].owners).join(" · "):canManageList?<Link className="text-link" href="/">Whose policy is this? →</Link>:"Not linked to anyone yet"}</small></div>
+          {[...new Set(rows.map(r=>namesToCheck[r.policyId]).filter(Boolean))].map(note=><p key={note} data-testid="schedule-name-to-check">{note}</p>)}
           {(()=>{const note=shared(rows);return note?<p className="muted" data-testid="shared-policy">{sharedPolicyText(note,selectedPerson!.name)}</p>:null;})()}
           {(()=>{const note=groupTermNote(rows.map(r=>r.policyId),memberId?[dates[memberId]??[]]:family.map(m=>dates[m.id]??[]));return note?<p className="muted" data-testid="group-term">{note}</p>:null;})()}
           {(()=>{const k=[...new Set(rows.map(r=>r.policyId))].map(id=>docKinds[id]).filter(Boolean);
@@ -270,6 +273,7 @@ export default function BenefitsPage(){
                 <p className={line.established?"pays-cell":"muted-cell"}>{line.text}</p>
                 {benefit.paidClaim&&<small className="pays-basis" data-testid="schedule-paid-claim">{benefit.paidClaim}</small>}
                 {benefit.fallsNote&&<small className="pays-basis" data-testid="schedule-falls">{benefit.fallsNote}</small>}
+                {benefit.startsLater&&<small className="pays-basis" data-testid="schedule-starts-later">{benefit.startsLater}</small>}
                 {pointsToScheduleSum(benefit,line.text)&&<small className="pays-basis" data-testid="schedule-sum-pointer">{SCHEDULE_SUM_POINTER} <Link className="text-link" href="/ledger">See Coverage →</Link></small>}
                 {!basis&&!plans&&basisOf(benefit).map((c,i)=><small key={i} className="pays-basis">{c.owner}: {c.amount}{c.plan?` (${c.plan})`:""}</small>)}
                 {plans&&planOf(basisOf(benefit))&&<small className="pays-basis" data-testid="schedule-row-plan">Sum insured used: {planOf(basisOf(benefit))}</small>}

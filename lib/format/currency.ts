@@ -193,3 +193,10 @@ export function formatMoney(value: number | string | null | undefined, currency?
     return `${code} ${plainNumber(amount)}`;
   }
 }
+
+/** Codes and signs of more markets, for the places that look for "a currency, then a figure". Each names one currency only. Left out:
+ * codes that are words or initials in a policy (ALL, TOP, TRY, MAD, PLN), "R", "Rs" and "kr", which several countries print, and
+ * currencies of three decimals (KWD, BHD, OMR), where "1.500" cannot be told from fifteen hundred. A code beside four or
+ * more digits with no comma or decimals ("SAR 123456") may be a reference number and is not read. */
+export const MORE_CURRENCY_CODES = String.raw`(?:AED|SAR|QAR|ILS|EGP|ZAR|KES|NGN|GHS|UGX|TZS|LKR|PKR|BDT|NPR|TWD|KRW|VND|BND|MOP|MMK|KHR|SEK|NOK|DKK|CZK|HUF|RON|BRL|MXN|TTD|JMD|BBD|FJD)(?!\s?\d{4,}(?![\d]|[.,]\d))`;
+export const MORE_CURRENCY_SIGNS = String.raw`(?<![A-Za-z])(?:NT|MX|R)\$|\u20a9|\u20ab|\u20a6|\u20ba|\u20aa`;

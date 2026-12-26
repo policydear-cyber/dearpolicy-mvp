@@ -23,7 +23,7 @@ import { simpleChatModel } from "./flag";
 import { appHelp } from "./app-help";
 import { loadHousehold, renderLibrary, spouseMeant, type Household } from "./library";
 import { OTHER_EXCLUSIONS_ID, membersMentioned, otherExclusionsNote, samePerson } from "./other-exclusions";
-import { ASKS_YEARLY, TOTAL_SHOWN_LINE, YEARLY_TOTAL_ID, namesOneProduct, withoutNotAdded, withoutAddUpStep, yearlyPremiumStatements } from "./premium-total";
+import { ASKS_YEARLY, TOTAL_SHOWN_LINE, YEARLY_TOTAL_ID, namesOneProduct, totalsFirst, withoutNotAdded, withoutAddUpStep, yearlyPremiumStatements } from "./premium-total";
 import { premiumAboutOnePlan } from "@/lib/chat/premium-answer";
 import { askPremiums, PREMIUMS_NOT_SHOWN_ID, premiumsNotShown, premiumsNotShownNote } from "./premiums-not-shown";
 import { countedPremiums, tableCoversByMember } from "@/lib/policies/counted-premiums";
@@ -198,6 +198,9 @@ export function claimWindows(household: Household): number[] {
   return [...found].sort((a, b) => a - b).slice(0, 4);
 }
 const NUMBER_DAYS: Record<string, number> = { a: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, ten: 10 };
+/** Not the end of another number or of a range: "1.5 weeks ago", "twenty-two weeks ago" and "two or three weeks ago" are not
+ * "5", "two" and "three" (Critic). */
+const WHOLE_NUMBER = String.raw`(?<![\d.,/])(?<!\b(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|\d{1,3}|a|one|two|three|four|five|six|seven|eight|nine|ten)(?:\s*[-\u2013\u2014]\s*|\s+(?:(?:and|or|to)\s+)?))`;
 export function datesSaidNote(message: string, now: Date, windows: number[] = []): string {
   const today = Math.floor((now.getTime() + 8 * 3_600_000) / 86_400_000);
   const year = new Date(today * 86_400_000).getUTCFullYear();
@@ -222,9 +225,26 @@ export function datesSaidNote(message: string, now: Date, windows: number[] = []
     said.push(`"${words}" is ${pad(d)}/${pad(mo)}/${y ?? year}, ${away(day)}${windowsFrom(day)}${last != null ? `, or ${pad(d)}/${pad(mo)}/${year - 1}, ${away(last)}${windowsFrom(last)}, if last year's` : ""}`);
   };
   // Days said by how long ago they were: "yesterday", "the day before yesterday", "3 days ago", "last night".
-  for (const m of message.matchAll(/\b(?:the\s+)?day\s+before\s+yesterday\b|\byesterday\b|\blast\s+night\b|\b(\d{1,2}|a|one|two|three|four|five|six|seven|ten)\s+days?\s+ago\b/gi)) {
+  for (const m of message.matchAll(new RegExp(String.raw`\b(?:the\s+)?day\s+before\s+yesterday\b|\byesterday\b|\blast\s+night\b|${WHOLE_NUMBER}\b(\d{1,2}|a|one|two|three|four|five|six|seven|ten)\s+days?\s+ago\b`, "gi"))) {
     const ago = /before\s+yesterday/i.test(m[0]) ? 2 : /yesterday|last\s+night/i.test(m[0]) ? 1 : /^\d+$/.test(m[1]) ? Number(m[1]) : NUMBER_DAYS[m[1].toLowerCase()];
     addDay(m[0], today - ago);
+  }
+  // "Two weeks ago" and "last Tuesday" were left to the model's own counting (chat loop, 25 Dec). A number of weeks is said
+  // as "about", and "more than 4 weeks ago" is no day at all (Test engineer); a weekday with "last" may be this week's or the one before, so both are said.
+  for (const m of message.matchAll(new RegExp(String.raw`(?<!\b(?:(?:more|less|fewer|longer)\s+than|over|under|nearly|almost|at\s+(?:least|most))\s+)${WHOLE_NUMBER}\b(\d{1,2}|a|one|two|three|four|five|six|seven|ten)\s+weeks?\s+ago\b`, "gi"))) {
+    const weeks = /^\d+$/.test(m[1]) ? Number(m[1]) : NUMBER_DAYS[m[1].toLowerCase()], day = today - weeks * 7;
+    if (weeks < 1 || weeks > 26 || seen.has(day) || seen.size >= 3) continue;
+    seen.add(day);
+    said.push(`"${m[0]}" is about ${dated(day)}, ${away(day)}${windowsFrom(day)}, and the day itself may be a few days either side`);
+  }
+  for (const m of message.matchAll(/\b(last|this\s+past)\s+(mon|tues|wednes|thurs|fri|satur|sun)day\b(?!\s+(?:of|before|week)\b|\s+in\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|,?\s+(?:\(\s*)?(?:on\s+)?(?:the\s+)?\d{1,2}(?!\d|\s*(?::|\.\d|[ap]\.?m\b))|,?\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d)/gi)) {
+    // "The last Sunday of November" and "last Tuesday, 15 December" say their own day (Critic). 1 January 1970 was a Thursday.
+    const wanted = ["sun", "mon", "tues", "wednes", "thurs", "fri", "satur"].indexOf(m[2].toLowerCase()), now0 = (today + 4) % 7;
+    const day = today - ((now0 - wanted + 7) % 7 || 7);
+    if (seen.has(day) || seen.size >= 3) continue;
+    seen.add(day);
+    const before = day - 7;
+    said.push(`"${m[0]}" is ${dated(day)}, ${away(day)}${windowsFrom(day)}${/^last/i.test(m[1]) ? `, or ${dated(before)}, ${away(before)}${windowsFrom(before)}, if they meant the week before` : ""}`);
   }
   const of = (word: string) => MONTHS.indexOf(word.slice(0, 3).toLowerCase()) + 1;
   for (const m of message.matchAll(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH}(?:\\s+(\\d{4}))?(?![a-z])`, "gi")))
@@ -628,7 +648,7 @@ export async function runSimpleChat(context: ChatContext, opts: { check?: () => 
       (m) => countedPremiums(request.accountId, { id: m.id, display_name: m.display_name, preferred_name: m.preferred_name, relationship: m.relationship }, covers ? covers.get(m.id) ?? [] : null, memo),
       premiumAboutOnePlan(message) || namesOneProduct(message, household));
     if (totals.length) {
-      answer.statements = [...answer.statements, ...totals];
+      answer.statements = totalsFirst(answer.statements, totals);
       // The model's "not added into a yearly total" no longer holds once the total is shown (TE #865 G1).
       const bottom = answer.bottomLine ?? answer.summary ?? "";
       const kept = withoutNotAdded(bottom);
