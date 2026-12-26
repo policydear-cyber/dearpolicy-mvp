@@ -10,7 +10,7 @@ const NAME = String.raw`(?:(?:policy|annual|yearly|basic|standard|compulsory|you
 const EACH = String.raw`(?:,?\s+(?:(?:for|on|of)\s+)?(?:a|an|each|every|per|any\s+one)\s+(?:and\s+every\s+)?(?:claim|accident|event|loss|visit|stay|policy\s+year|year|illness|admission|incident))`;
 const THING = String.raw`(?:\s+(?:on|for)\s+(?!(?:each|every|per|any|an?|the)\b)\p{L}[\p{L} '’-]{2,40}?)`;
 /** What a share is of: a bill or claim, never a salary, premium or loan. */
-const BILL = String.raw`(?:(?:each|every|any|your|the|all)\s+)?(?:(?:hospital|medical|clinic|specialist|outpatient|inpatient|dental|surgical|surgery|treatment|repair|vet|ward|eligible)\s+){0,3}(?:bills?|claims?|charges|expenses|costs?)`;
+const BILL = String.raw`(?:(?:each|every|any|your|the|all)\s+)?(?:(?:hospital|medical|clinic|specialist|outpatient|inpatient|dental|surgical|surgery|treatment|repair|vet|ward|eligible)\s+){0,3}(?:bills?|claims?|charges|expenses|costs?|stays?)`;
 const SHAPES = [
   // "Excess on tools: S$500 each claim", "Co-payment for scans: 10% of the bill".
   new RegExp(String.raw`^${NAME}${THING}${EACH}?\s*:\s*(?:${MONEY}|${SHARE}(?:\s+of\s+${BILL})?)${EACH}?$`, "iu"),
@@ -29,9 +29,12 @@ const SPEAKS = /\b(?:excess(?:es)?|deductibles?|co-?\s?pay\w*|co-?\s?insur\w*|wa
 /** A line that says which part follows is no heading for these: "What you pay", "Your share". */
 const OWN_HEADING = /^(?:what\s+you\s+pay(?:\s+(?:yourself|first))?|your\s+share|(?:excess|deductible|co-?payment)(?:es|s)?)\s*:?$/iu;
 /** Rows a share may stand between: a benefit with its limit, and the document's own particulars. */
-const LIMIT_ROW = new RegExp(String.raw`^(?!(?:limit|maximum|annual|yearly|overall|sum|from|age|for|if|in|at|public|private|panel|non|children|child|spouse)\b)\p{L}[\p{L} &/'’,()-]{2,60}\s*[:\t]\s*(?:up\s+to\s+)?${MONEY}(?:\s+\p{L}[\p{L} ,-]{0,40})?\.?$`, "iu");
+const LIMIT_ROW = new RegExp(String.raw`^(?!(?:limit|maximum|annual|yearly|overall|sum|from|age|for|if|in|at|(?:public|private|panel|non)[\s-]\p{L}*\s?(?:hospitals?|wards?|clinics?|doctors?|panel)|children|child|spouse)\b)\p{L}[\p{L} &/'’,()-]{2,60}\s*[:\t]\s*(?:up\s+to\s+)?${MONEY}(?:\s+\p{L}[\p{L} ,-]{0,40})?\.?$`, "iu");
 const DATE = String.raw`(?:from\s+)?\d{1,4}(?:[ ./-]\p{L}{3,9}[ ./-]|[./-]\d{1,2}[./-])\d{1,4}`;
-const PARTICULAR = new RegExp(String.raw`^(?:policy\s*(?:number|no\.?|holder|owner)|(?:insured|life\s+(?:insured|assured))(?:\s+persons?)?|insurer)\s*[:\t]\s*\S|^(?:policy\s+(?:period|start|end)|period(?:\s+of\s+insurance)?|cover(?:\s+(?:starts|ends|period))?|(?:start|end|renewal|expiry|effective)\s+date|date)\s*[:\t]\s*${DATE}(?:\s*(?:to|-|\u2013)\s*${DATE})?$|^(?:(?:monthly|yearly|annual)\s+)?premiums?\b[^:\t]*[:\t]?\s*${MONEY}(?:\s+(?:a|per|each)\s+\p{L}+)?\.?$`, "iu");
+const PARTICULAR = new RegExp(String.raw`^(?:policy\s*(?:number|no\.?|holder|owner)|(?:insured|life\s+(?:insured|assured))(?:\s+persons?)?|insurer)\s*[:\t]\s*\S|^(?:policy\s+(?:period|start|end)|period(?:\s+of\s+(?:insurance|cover))?|cover(?:\s+(?:starts|ends|period))?|(?:start|end|renewal|expiry|effective)\s+date|date)\s*[:\t]\s*${DATE}(?:\s*(?:to|-|\u2013)\s*${DATE})?$|^(?:(?:monthly|yearly|annual)\s+)?premiums?\b[^:\t]*[:\t]?\s*${MONEY}(?:\s+(?:a|per|each)\s+\p{L}+)?\.?$`, "iu");
+/** A whole sentence about who or what is covered and for how long, which can't change a share beside it: "This plan is guaranteed renewable for
+ * life.", "A child is covered until age 21.", "Work done outside Singapore is not covered." Never one that points back ("This does not apply …"). */
+const ABOUT_COVER = /^(?!(?:It|They|These|Those|Neither|Both|Not|Only|Except|This\s+(?!plan|policy|cover\b)|The\s+(?:above|following|excess|deductible))\b)\p{Lu}[\p{L}\d ,'’-]{3,80}?\s(?:(?:is|are)\s+(?:not\s+)?covered(?:\s+(?:until|up\s+to|from)\s+age\s+\d{1,3})?|is\s+guaranteed\s+renewable(?:\s+for\s+life)?)\.$/u;
 /** Who the document insures, by its own line. */
 const INSURED = /^(?:names?\s+of\s+)?(?:the\s+)?(?:insured|lives\s+(?:insured|assured)|life\s+(?:insured|assured))(?:\s+(?:persons?|members?|names?))?\s*[:\t]\s*(.+)$/iu;
 
@@ -47,7 +50,7 @@ export function payPartLines(pages: readonly { text: string }[], people: readonl
   // Any other line on it may limit it ("The deductible is waived in a public hospital ward."), and it isn't known which.
   if (lines.some((l) => SPEAKS.test(l) && !share(l) && !OWN_HEADING.test(l))) return [];
   // The share's own figure on another line that is no limit of its own: "The S$3,500 is not charged at a public hospital."
-  const plain = (l: string | undefined) => l === undefined || share(l) || LIMIT_ROW.test(l) || PARTICULAR.test(l), sums = new Set(shares.flatMap((l) => anyMoneyFigures(l).map((f) => f.value)));
+  const plain = (l: string | undefined) => l === undefined || share(l) || LIMIT_ROW.test(l) || PARTICULAR.test(l) || ABOUT_COVER.test(l), sums = new Set(shares.flatMap((l) => anyMoneyFigures(l).map((f) => f.value)));
   if (lines.some((l) => !plain(l) && anyMoneyFigures(l).some((f) => sums.has(f.value)))) return [];
   // Someone the reading missed: the share may be theirs.
   if (lines.some((l) => (INSURED.exec(l)?.[1].match(/\p{Lu}[\p{L}'’-]+/gu) ?? []).some((w) => !/^(?:Mrs?|Ms|Miss|Mdm|Madam|Dr|And)$/i.test(w) && flat(w).split(" ").some((x) => x.length > 1 && !names.has(x))))) return [];
