@@ -73,8 +73,10 @@ const LEAVES_OUT = [
   String.raw`there\s+is\s+no\s+cover\s+for\s`, String.raw`not\s+covered\s*:`,
 ].map((x) => new RegExp(`^${x}`, "iu"));
 /** What a policy costs or how it is run, and nothing left out at all, is no exclusion (Critic on #1638). */
-const NOT_LEFT_OUT = /\b(?:premiums?|payments?|interest|fees?|charges?|tax(?:es)?|gst|loans?|commissions?|bonus(?:es)?|refunds?|(?:medical|health)\s+(?:checks?|reports?|examinations?)|nothing)\b|\bno\s+(?:\p{L}+\s+){1,3}(?:is|are)\s+excluded\b|^(?:please|if|you\s+(?:can|may))\b|\b(?:claim|request)\s+(?:of|dated|number|no\.?)\b/iu;
-const leavesOut = (s: string) => LEAVES_OUT.some((re) => re.test(s)) && !NOT_LEFT_OUT.test(s) && !new RegExp(String.raw`^${NO_COVER}`, "iu").test(s);
+const NOT_LEFT_OUT = /\b(?:premiums?|payments?|interest|fees?|charges?|tax(?:es)?|gst|loans?|commissions?|bonus(?:es)?|refunds?|gifts?|vouchers?|address|(?:in|by|from)\s+this\s+(?:letter|offer|notice)|(?:medical|health)\s+(?:checks?|reports?|examinations?)|nothing)\b|\bno\s+(?:\p{L}+\s+){1,3}(?:is|are)\s+excluded\b|^(?:please|if|you\s+(?:can|may))\b|\b(?:claim|request)\s+(?:of|dated|number|no\.?)\b/iu;
+/** What the exclusion goes on to say is no part of it: "Asthma is not covered unless you pay an extra premium." */
+const itself = (s: string) => { const head = s.split(/,?\s+(?:unless|until|even)\b|,\s+(?:and|but|while|so)\b/iu)[0]; return LEAVES_OUT.some((re) => re.test(head)) ? head : s; };
+const leavesOut = (s: string) => LEAVES_OUT.some((re) => re.test(s)) && !NOT_LEFT_OUT.test(itself(s)) && !new RegExp(String.raw`^${NO_COVER}`, "iu").test(s);
 /** A later letter that may take an exclusion off, or an earlier letter back: it is quoted too, never read as an answer. */
 const SPEAKS_OF_EXCLUSION = /\bexclu(?:sions?|ded?|des)\b|\b(?:covered?|cover\s+you)\b[^.]{0,80}\bagain\b|\bnow\s+(?:covered\b|covers?\b|pays?\s+for\b)|\b(?:in\s+error|by\s+mistake|disregard|ignore)\b/iu;
 

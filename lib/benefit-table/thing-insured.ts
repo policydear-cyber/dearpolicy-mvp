@@ -9,9 +9,9 @@ const BUILDING = String.raw`(?:buildings?|house|home|flat|apartment|property|str
 const INSIDE = String.raw`(?:(?:household|home)\s+)?contents|renovations?|fixtures(?:\s+and\s+fittings)?|furniture(?:\s+and\s+fittings)?|household\s+goods`;
 const CAR = String.raw`(?:car|vehicle|motor\s?car|motorcycle|motorbike|van)`;
 const LABELS: [ThingInsured, RegExp][] = [
-  ["home", new RegExp(String.raw`^(?:(?:loss\s+of\s+or\s+)?damage\s+to\s+(?:the\s+|your\s+)?(?:${BUILDING}|${INSIDE})|${BUILDING}\s+(?:cover|structure|damage|reinstatement)|buildings?|${INSIDE})(?:\s+and\s+(?:${BUILDING}|${INSIDE}))*(?:\s+(?:cover|limit|sum\s+insured))?$|^(?:removal\s+of\s+debris|debris\s+removal|loss\s+of\s+rent|(?:alternative|temporary)\s+accommodation)$`, "u")],
+  ["home", new RegExp(String.raw`^(?:(?:loss\s+of\s+or\s+)?damage\s+to\s+(?:the\s+|your\s+)?(?:${BUILDING}|${INSIDE})|${BUILDING}\s+(?:cover|structure|damage|reinstatement)|buildings?|${INSIDE})(?:\s+and\s+(?:${BUILDING}|${INSIDE}))*(?:\s+(?:cover|limit|sum\s+insured))?$|^(?:removal\s+of\s+debris|debris\s+removal|(?:loss\s+of|lost)\s+(?:rent|rental\s+income)|(?:alternative|temporary)\s+(?:accommodation|housing|lodging|stay)(?:\s+(?:elsewhere|costs?|expenses))?|injury\s+to\s+(?:a\s+|the\s+|your\s+)?(?:tenants?|visitors?|guests?))$`, "u")],
   ["vehicle", new RegExp(String.raw`^(?:(?:loss\s+of\s+or\s+)?damage\s+to\s+(?:the\s+|your\s+)?${CAR}|own\s+damage|windscreen(?:\s+(?:cover|damage|repair|replacement))?|(?:theft|loss)\s+of\s+(?:the\s+|your\s+)?${CAR}|towing(?:\s+(?:costs?|fees?))?)$`, "u")],
-  ["pet", /^(?:vet(?:erinary)?\s+(?:fees?|bills?|costs?|treatment))$/u],
+  ["pet", /^(?:vet(?:erinary)?\s+(?:fees?|bills?|costs?|treatment)|damage\s+(?:caused\s+by\s+your\s+(?:pet|dog|cat)|your\s+(?:pet|dog|cat)\s+causes))$/u],
 ];
 const PERSON = /\b(?:persons?|people|insureds?|members?|travell?ers?|owners?|tenants?|spouses?|wife|husband|partner|child(?:ren)?|son|daughter|parents?|employees?|drivers?|helper|applicant|individuals?|shares?|shared|both|half|respectively|joint(?:ly)?)\b/u;
 /** The plan is one for a home, a vehicle or a pet by its own name or its cover's: a travel or family plan prints the same labels per person. */
@@ -37,7 +37,7 @@ const OWNING = /^(?:you|both|the\s+(?:insured|owners?))\b[\p{L} ]{0,30}\bown\s+(
 const PARTICULARS = /(?:\s+(?:born|date\s+of\s+birth|dob|aged?|nric|fin|passport|id)(?:\s+(?:on|no|number))*(?:\s+(?:\p{L}*\d[\p{L}\d]*|jan\p{L}*|feb\p{L}*|mar\p{L}*|apr\p{L}*|may|june?|july?|aug\p{L}*|sep\p{L}*|oct\p{L}*|nov\p{L}*|dec\p{L}*))+)+$/u;
 /** A line that may name one of the two without giving that person a thing of their own. */
 const NAMES_ONE = /^(?:dear\b|signed\s+(?:for\s+)?by\b|(?:policy\s*(?:holder|owner)|proposer|(?:premium\s+)?payer|(?:(?:giro|bank)\s+)?account\s+(?:holder|name)|premium\s+paid\s+by|correspondence|postal|mailing)\b)/iu;
-const LIMIT = String.raw`(?:up\s+to\s+)?(?:[A-Z]{2,3}\s?|[A-Z]{0,3}\p{Sc}\s?)\d[\d,]*(?:\.\d{1,2})?(?:\s+(?:a|an|per|each|every)\s+(?:policy\s+)?year)?`;
+const LIMIT = String.raw`(?:up\s+to\s+)?(?:[A-Z]{2,3}\s?|[A-Z]{0,3}\p{Sc}\s?)\d[\d,]*(?:\.\d{1,2})?(?:\s+(?:a|an|per|each|every)\s+(?:(?:policy\s+)?year|month|week|day))?(?:,?\s+(?:for\s+)?up\s+to\s+\d{1,3}\s+(?:days|weeks|months))?`;
 
 type Row = { benefit: string; section: string | null; column: string | null; conditions: string[]; rowText?: string; prevLine?: string; nextLine?: string; source: { excerpt: string } };
 type Cover = { person: string | null; product: string | null; cover: string | null; plan: string | null; policyNumber: string | null; sumInsured: number | null; source: { excerpt: string } };
