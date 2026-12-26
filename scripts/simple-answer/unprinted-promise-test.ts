@@ -144,6 +144,14 @@ for (const said of ["The plan pays in US dollars.", "The USA is left out of your
 stays("You are covered for treatment.", ["Worldwide excluding treatment, tests"]);
 for (const page of ["Worldwide excl. USA", "Worldwide (excl USA)", "Worldwide cover excluding the USA", "World-wide, excluding U.S.A.", "Worldwide excluding\nUSA"]) goes("You are covered in the USA.", [page]);
 
+// The excluded place itself must be said to be covered (Test engineer, PR 1578).
+const NO_US = ["Area of cover\tWorldwide excluding USA"];
+for (const said of ["You are covered in South America.", "You are covered in Latin America.", "You are covered everywhere, with the exception of the USA.", "You are covered everywhere besides the USA.", "To be covered in the USA you need the add-on.", "Your flight to the USA is covered for delay."]) stays(said, NO_US);
+for (const [said, row] of [["Travel delay is covered in the USA.", "Travel delay\tany country"], ["Accidents in the USA are covered.", "Accidents\tanywhere in the world"], ["You are covered in the USA.", "Harbour Travel\tGlobal"], ["You are covered in the USA.", "Countries: Canada, USA, Japan"]]) stays(said, [`${NO_US[0]}\n${row}`]);
+stays("Accidents in the USA are covered.", ["Worldwide excluding USA other than for accidents"]);
+stays("Your cover is with Cedar (Singapore).", ["Worldwide excluding Singapore"]);
+goes("You are covered in the USA.", [`${NO_US[0]}\nTreatment in the USA is not covered.`]);
+goes("You are covered in the USA.", [`${NO_US[0]}\nOffice: New York, USA`]);
 for (const page of ["Normal birth\tS$3,000", "Birth allowance\tS$500", "Premature birth\tS$1,000", "Birth of child\tS$500", "C-section\tS$4,000", "Childbirth\tS$3,000"]) stays("Yes, maternity is covered.", [page]);
 for (const page of ["Date of birth of the life insured\t12/03/1988", "Birth date: 12 March 1988", "Birth\t12/03/1988", "Place of birth\tSingapore", "Birth certificate needed"]) goes("Yes, maternity is covered.", [page]);
 

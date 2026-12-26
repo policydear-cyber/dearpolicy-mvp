@@ -36,7 +36,8 @@ function coverAsked(message: string, members: string[]): Asked | null {
   if (OWN_POLICY.test(message)) return null;
   const names = [...new Set(members.flatMap((m) => [baseName(m), ...baseName(m).split(/\s+/)]))].filter((n) => n.length > 1).sort((a, b) => b.length - a.length).map(escape).join("|") || "(?!)";
   const found: Asked[] = [];
-  const add = (pattern: string, kind: Kind) => { for (const m of message.matchAll(new RegExp(pattern, "giu"))) found.push({ kind, whose: /^(?:my|our|i|we)$/i.test(m[1]) ? null : membersCalled(m[1], members) }); };
+  // "Otto and Leo's death cover" asks of two people, and one name alone would pass for both.
+  const add = (pattern: string, kind: Kind) => { for (const m of message.matchAll(new RegExp(pattern, "giu"))) found.push({ kind, whose: /(?:\band|\bor|&|,)\s+$/i.test(message.slice(0, m.index)) && !/^(?:if|when|should|do|does)\b/i.test(m[0]) ? [] : /^(?:my|our|i|we)$/i.test(m[1]) ? null : membersCalled(m[1], members) }); };
   for (const [name, kind] of KIND_NAMED) {
     add(`\\b(my|our)\\s+(?:own\\s+|total\\s+)?${name}\\s+${COVER}\\b`, kind);
     add(`(?<!\\p{L})(${names})['\\u2019]s\\s+(?:own\\s+|total\\s+)?${name}\\s+${COVER}\\b`, kind);
@@ -54,7 +55,7 @@ const BILL_WORDS = new Set(("a an the my our your his her their this that it its
   + "e ae emergency room clinic clinics doctor doctors gp gps hospital hospitals medical specialist specialists treatment visit visited go went seen saw bill bills billed charge charged charges receipt receipts invoice invoices cost costs paid pay pays spent fee fees came got get gets gave amount sgd usd rm "
   + "claim claims claimed claiming cover covers covered coverage insurance insurer policy policies plan plans reimburse reimburses reimbursed back money return repay repaid use anything something help know tell show documents document "
   + "accident accidents accidental accidentally injury injuries injured hurt fall fell fallen falling after slipped tripped broke broken fracture fractured sprain sprained cut burn burnt burned knocked hit arm leg wrist ankle foot hand finger knee shoulder elbow").split(" "));
-const HURT = "(?:fell|slipped|tripped|broke|fractured|sprained|cut|burn(?:t|ed)|hurt|injured|was\\s+(?:hurt|injured)|had\\s+(?:a\\s+(?:bad\\s+)?fall|an\\s+accident))";
+const HURT = "(?:fell|slipped|tripped|broke|fractured|sprained|cut|burn(?:t|ed)|hurt|injured|was\\s+(?:hurt|injured)|had\\s+(?:a\\s+(?:bad\\s+)?fall|an\\s+accident))(?!\\s+(?:my|the|our)\\s+(?:\\w+\\s+){0,2}bills?\\b)";
 const MEDICAL_BILL = /\b(?:A\s*&\s*E|emergency|clinic|doctor['\u2019]?s?|GP|hospital|medical|specialist|treatment)\b[^.!?]*\b(?:bills?|billed|charged|receipts?|invoices?)\b|\b(?:bills?|receipts?|invoices?)\b[^.!?]*\b(?:A\s*&\s*E|emergency|clinic|doctor|GP|hospital|medical|specialist)\b/i;
 /** A medical bill after an accident the household told of in plain words, and whose. Every message of the chat must be made of
  * nothing but the words above, none may deny, doubt or ask whether it was an accident, and all must be of the one person. */
@@ -76,6 +77,25 @@ export const askedFor = (messages: string[], members: string[]): Asked | null =>
 /** Care a medical expense cover does not answer for at home. */
 const OTHER_CARE = /\b(?:dental|dentist|physio\w*|optical|spectacles|vet|pets?|car|motor|overseas|abroad|travel\w*|trips?|holiday|flight|outside)\b/i;
 const REPAYS_BILLS = /\bmedical\s+(?:expenses?|reimbursements?|bills?|costs?)\b/i;
+/** Cover for something or someone else than the insured person's own life and body, by its plan or its own words: a maid plan's
+ * "Death of helper", a pet's, a passenger's (Test engineer, PR 1578). */
+const NOT_THE_PERSON = /\b(?:maids?|helpers?|domestic|workers?|employers?|pets?|dogs?|cats?|animals?|motor\w*|cars?|vehicles?|passengers?|drivers?|home\w*|house\w*|fire|property|contents|golf\w*|liability|legal|cyber|gadgets?|mobile|phones?|bicycles?|wedding|event|travel\w*|trips?|holiday|flight|third|parents?|spouse|child(?:ren)?|juvenile|junior|funeral)\b/i;
+/** The words a benefit for the insured person's own death may be called by. A row called by any other word may be limited to
+ * another person, thing or cause, and is not named. */
+const DEATH_WORDS = new Set("death accidental accident natural any all cause causes life lives lifetime term cover coverage benefit benefits insurance assurance insured assured person sum basic amount payable payment lump on of the by due to from and or in per group rider personal total permanent disability disablement tpd terminal illness ti dismemberment main additional capital plan policy up".split(" "));
+/** The words a medical expense benefit that answers any accident may be called by. */
+const BILL_BENEFIT_WORDS = new Set("medical expense expenses reimbursement reimbursements bill bills cost costs accidental accident accidents injury injuries bodily benefit benefits cover coverage outpatient emergency treatment due to following after arising from by the an a of for and or per each insured person limit up personal".split(" "));
+const madeOf = (name: string, words: Set<string>) => (name.toLowerCase().match(/\p{L}+/gu) ?? []).every((w) => words.has(w));
+/** Each illness a cover may be limited to. One asked about by its name ("if I have a heart attack") is not answered by a plan for
+ * another, or for one sex's or a child's. */
+const ILLNESSES = [/\bcancers?\b/i, /\bheart\b|\bcardiac\b/i, /\bstrokes?\b/i];
+const ONE_ILLNESS = /\b(?:cancers?|tumou?rs?|heart|cardiac|strokes?|kidney|renal|diabet\w*|dengue|maternity|pregnan\w*|dementia|alzheimer\w*|parkinson\w*|female|women\w*|male|lady|ladies|infectious)\b/i;
+const forAnotherIllness = (plan: string, asked: string) => {
+  const said = ILLNESSES.filter((x) => x.test(asked)), left = said.reduce((t, x) => t.replace(new RegExp(x.source, "gi"), " "), plan);
+  return said.length > 0 && ONE_ILLNESS.test(left);
+};
+/** A row that prints no sum for it: "Death | S$0", "Death | No | S$5,000". */
+const NO_CELL = /(?:^|\t|\|)\s*(?:no|nil|none|n|x|-|\u2013|\u2014)\s*(?:$|\t|\||\n)/i;
 /** A row whose page says the household does not have it: "Medical reimbursement (not taken)", "Rider | Declined | S$2,000". */
 const NOT_HELD = /\b(?:not\s+(?:taken|selected|purchased|bought|chosen|included|covered|applicable|insured|elected|opted|available|in\s+force)|declined|rejected|optional|excluded|opted\s+out|waived|removed|deleted|cancelled|terminated|n\/a)\b/i;
 /** A plan known only by its sum insured is named for a death only where its own name is a life plan's. */
@@ -92,6 +112,8 @@ const saysNoMore = (text: string, members: string[]) => { const own = new Set(me
 export function coversNotSaid(messages: string[], rows: ChatRow[], cards: string[], statements: Said[], bottomLine: string, chatFor: string[], members: string[] = chatFor): Unsaid[] {
   const ask = askedFor(messages, members);
   if (!ask) return [];
+  // "No accident cover pays this bill" speaks of the very cover.
+  if (ask.kind === "accident_bill" && [bottomLine, ...statements.map((s) => s.text)].some((t) => /\baccident\s+(?:cover\w*|insurance|polic\w*|plans?|benefits?)\b/i.test(t))) return [];
   if (ask.kind === "accident_bill" && ![bottomLine, ...statements.map((s) => s.text)].every((t) => saysNoMore(t, members))) return [];
   const about = new Set((ask.whose ?? chatFor).map(baseName)), key = (r: ChatRow) => `${baseName(r.person)}|${r.coverKey}`;
   const shown = new Set(rows.filter((r) => cards.includes(r.id) && !r.premium).map(key));
@@ -104,8 +126,11 @@ export function coversNotSaid(messages: string[], rows: ChatRow[], cards: string
     const names = `${r.cover ?? ""} ${r.benefit}`, plan = `${names} ${r.product ?? ""}`;
     // A waiver pays the premiums, never the household.
     if (/\bwaiv/i.test(names) || NOT_HELD.test(`${plan} ${r.qualifier ?? ""} ${r.source?.excerpt ?? ""}`)) continue;
-    if (ask.kind === "accident_bill") { if (!REPAYS_BILLS.test(names) || OTHER_CARE.test(`${plan} ${r.section ?? ""}`)) continue; }
+    if (r.figure.amount === 0 || NO_CELL.test(r.source?.excerpt ?? "") || NOT_THE_PERSON.test(`${plan} ${r.section ?? ""}`)) continue;
+    if (ask.kind === "accident_bill") { if (!REPAYS_BILLS.test(names) || !madeOf(r.benefit, BILL_BENEFIT_WORDS) || ONE_ILLNESS.test(plan) || OTHER_CARE.test(`${plan} ${r.section ?? ""}`)) continue; }
     else {
+      if (ask.kind === "ci" && forAnotherIllness(plan, messages[0])) continue;
+      if (ask.kind === "death" && !bareSum(r) && !madeOf(r.benefit, DEATH_WORDS)) continue;
       if (ACCIDENT.test(plan) && CAUSE.test(messages[0]) && !ACCIDENT.test(messages[0])) continue;
       if (rowKind(r) !== ask.kind && !(ask.kind === "death" && bareSum(r) && LIFE_NAME.test(plan) && !THING_NAME.test(plan))) continue;
     }
@@ -121,13 +146,15 @@ export function coversNotSaid(messages: string[], rows: ChatRow[], cards: string
   return [...out.entries()].map(([cover, who]) => ({ cover, people: who }));
 }
 
-/** The covers to be named, those held for the very thing asked first (a long list is cut short at its end), each once. */
+/** How many covers the note names before it counts the rest (alsoInNote). */
+const NAMED_AT_MOST = 5;
+/** The covers the note already names, then these while there is room: a name never gives way to another (Test engineer, PR 1578). */
 export function withUnsaid(named: Unsaid[] | undefined, more: Unsaid[]): Unsaid[] {
-  const out = more.map((x) => ({ ...x, people: [...x.people] }));
-  for (const m of named ?? []) {
+  const out = (named ?? []).map((x) => ({ ...x, people: [...x.people] }));
+  for (const m of more) {
     const had = out.find((x) => x.cover.toLowerCase() === m.cover.toLowerCase());
-    if (!had) out.push(m);
-    else had.people.push(...m.people.filter((p) => !had.people.includes(p)));
+    if (had) had.people.push(...m.people.filter((p) => !had.people.includes(p)));
+    else if (out.length < NAMED_AT_MOST) out.push({ ...m, people: [...m.people] });
   }
   return out;
 }
