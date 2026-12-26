@@ -1,3 +1,5 @@
+import { safeInviteNext } from "@/lib/auth/invite-return";
+
 /** Household answers this browser keeps when the server cannot remember them yet. They belong to the signed-in
  * household, so signing out clears them (another household may sign in on the same device). */
 export const NOT_FAMILY_KEY = "dearpolicy.notFamily";
@@ -25,7 +27,7 @@ export function rememberHomeSeen() {
 }
 
 export function clearHouseholdDeviceMemory() {
-  try { localStorage.removeItem(NOT_FAMILY_KEY); localStorage.removeItem(LAST_PERSON_KEY); localStorage.removeItem(HOME_SEEN_KEY); } catch { /* storage unavailable */ }
+  try { localStorage.removeItem(NOT_FAMILY_KEY); localStorage.removeItem(LAST_PERSON_KEY); localStorage.removeItem(HOME_SEEN_KEY); localStorage.removeItem(INVITE_KEY); } catch { /* storage unavailable */ }
   try { document.documentElement.removeAttribute(HOME_SEEN_ATTRIBUTE); } catch { /* no document */ }
 }
 
@@ -40,4 +42,23 @@ export function wasJustDeleted(): boolean {
 }
 export function forgetJustDeleted() {
   try { sessionStorage.removeItem(JUST_DELETED_KEY); } catch { /* storage unavailable */ }
+}
+
+/** The invitation someone was on their way to joining when they had to choose a password first: the reset email does not
+ * carry it, so they landed in an empty household of their own. Kept a day on this browser, until the join page opens.
+ * It opens that page and nothing more: only the address the invitation was sent to can join with it. */
+const INVITE_KEY = "dearpolicy.invite";
+const INVITE_KEPT_MS = 24 * 60 * 60 * 1000;
+export function rememberInvite(path: string) {
+  try { localStorage.setItem(INVITE_KEY, JSON.stringify({ path, at: Date.now() })); } catch { /* storage unavailable */ }
+}
+export function rememberedInvite(): string | null {
+  try {
+    const kept = JSON.parse(localStorage.getItem(INVITE_KEY) ?? "null") as { path?: unknown; at?: unknown } | null;
+    const age = Date.now() - Number(kept?.at);
+    return age >= 0 && age < INVITE_KEPT_MS ? safeInviteNext(kept?.path) : null;
+  } catch { return null; }
+}
+export function forgetInvite() {
+  try { localStorage.removeItem(INVITE_KEY); } catch { /* storage unavailable */ }
 }

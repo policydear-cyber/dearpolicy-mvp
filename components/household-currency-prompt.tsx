@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { forHousehold } from "@/components/for-household";
 import { send } from "@/components/customer-fetch";
+import { rememberedInvite } from "@/components/device-memory";
 import { hasNoHousehold, openNoHousehold } from "@/components/no-household";
 import { customerMessage } from "@/components/customer-text";
 import { HOUSEHOLD_CURRENCIES, HOUSEHOLD_CURRENCY_LABELS, NO_HOUSEHOLD_CURRENCY } from "@/lib/documents/household-currency-options";
@@ -113,13 +114,14 @@ function LastHouseholdGone({ opened, onDone }: { opened: { id: string; name: str
 /** Invite-only sign-up replaces the password typed before the emailed link was opened. Someone who left "Finish setting
  * up" there was signed in, but the password they remembered no longer worked and nothing said so. */
 function NoPasswordYet({ how }: { how: "here" | "link" }) {
+  const invited = rememberedInvite();
   return (
     <div className="alert currency-prompt" role="status" data-testid="no-password-yet">
       <div className="currency-prompt-text">
         <p><strong>Choose your password</strong></p>
         <p>You need one to sign in next time. The password you typed when you signed up no longer works.{how === "link" ? " We\u2019ll email you a link to choose a new one." : ""}</p>
       </div>
-      <Link className="button primary" href={how === "here" ? "/update-password?first=1" : "/reset-password"}>{how === "here" ? "Choose a password" : "Get a link"}</Link>
+      <Link className="button primary" href={how === "here" ? `/update-password?first=1${invited ? `&next=${encodeURIComponent(invited)}` : ""}` : "/reset-password"}>{how === "here" ? "Choose a password" : "Get a link"}</Link>
     </div>
   );
 }

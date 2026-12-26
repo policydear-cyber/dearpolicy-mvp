@@ -3,6 +3,7 @@
  * opened, so the name and currency typed at sign-up used to be lost, the currency was asked again beside a second
  * password, and nothing said why. Runs with the V1.1 specs: real sign-up, link and password routes, the Auth stand-in.
  */
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { test, expect, type Page } from "@playwright/test";
 import { Pool } from "pg";
 import { outboxLink } from "../support/journey";
@@ -303,4 +304,66 @@ for (const linkRanOut of [false, true]) test(`Left before choosing a password${l
   await expect.poll(async () => (await household(page)).activeHouseholdId).toBeTruthy();
   expect((await household(page)).choosePassword).toBeUndefined();
   await expect(said).toHaveCount(0);
+});
+
+/** An invitation from a household of its own, made straight in the database: only its link's token matters here. */
+async function invitation(to: string) {
+  const owner = randomUUID(), token = randomBytes(32).toString("base64url");
+  const { rows } = await db.query("insert into accounts (id, name) values (gen_random_uuid(), 'The Example home') returning id");
+  await db.query("insert into household_members (household_id, user_id, role) values ($1, $2, 'owner')", [rows[0].id, owner]);
+  await db.query("insert into household_invitations (household_id, email, role, token_hash, invited_by, expires_at) values ($1, $2, 'member', $3, $4, now() + interval '7 days')", [rows[0].id, to, createHash("sha256").update(token).digest("hex"), owner]);
+  return `/invite?token=${token}`;
+}
+
+// The reset email says nothing of the invitation, so the person ended in an empty household of their own.
+test("Invited, but the password is forgotten: after a new one they go on to join", async ({ page }) => {
+  await openTheLink(page);
+  await page.locator("#up-password").fill("Orchard-Gate-7731");
+  await page.locator("#up-currency").selectOption("SGD");
+  await page.getByRole("button", { name: "Save and continue" }).click();
+  await page.waitForURL((u) => u.pathname === "/");
+  await page.context().clearCookies();
+
+  const invite = await invitation(email);
+  await page.goto(invite);
+  await page.waitForURL((u) => u.pathname === "/login");
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("link", { name: "Forgot your password?" }).click();
+  await page.waitForURL((u) => u.pathname === "/reset-password");
+  await expect(page.getByRole("link", { name: "Back to sign in" })).toHaveAttribute("href", `/login?next=${encodeURIComponent(invite)}`);
+  const before = await outboxLink(email);
+  await page.locator("#rp-email").fill(email);
+  await page.locator("form button[type=submit]").click();
+  let link = before;
+  await expect.poll(async () => (link = await outboxLink(email))).not.toBe(before);
+  await page.goto(link);
+  await page.waitForURL((u) => u.pathname === "/update-password");
+  await page.locator("#up-password").fill("Meadow-Bridge-5520");
+  await page.locator("form button[type=submit]").click();
+  await page.waitForURL((u) => u.pathname + u.search === invite);
+  await page.getByRole("button", { name: "Join household" }).click();
+  await page.waitForURL((u) => u.pathname === "/");
+  await expect.poll(async () => (await household(page)).activeHouseholdName).toBe("The Example home");
+  // Once: a later change of password goes Home.
+  expect(await page.evaluate(() => localStorage.getItem("dearpolicy.invite"))).toBeNull();
+});
+
+test("Invited, and left before choosing a password: finishing from the reminder still goes on to join", async ({ page }) => {
+  const invite = await invitation(email);
+  await page.goto(`/signup?next=${encodeURIComponent(invite)}`);
+  await page.waitForLoadState("networkidle");
+  await page.locator("#su-email").fill(email);
+  await page.locator("#su-password").fill("Harbour-Lane-2041");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page.locator("form .alert[role=status]")).toContainText("Check your email.");
+  await page.goto(await outboxLink(email));
+  await page.waitForURL((u) => u.pathname === "/update-password");
+  await page.waitForLoadState("networkidle");
+  await page.goto("/");
+  await page.getByTestId("no-password-yet").getByRole("link").click();
+  await page.waitForURL((u) => u.pathname === "/update-password");
+  await expect(page.locator("#up-household, #up-currency")).toHaveCount(0);
+  await page.locator("#up-password").fill("Orchard-Gate-7731");
+  await page.getByRole("button", { name: "Save and continue" }).click();
+  await page.waitForURL((u) => u.pathname + u.search === invite);
 });
