@@ -54,6 +54,23 @@ export function namesWithStarts(names: ReadonlyMap<string, string> | undefined, 
   return [...out.filter((n) => !/ \(starts [^()]+\)$/.test(n)), ...out.filter((n) => / \(starts [^()]+\)$/.test(n))];
 }
 
+/** A tile's parts, each with its start where every document behind it prints a start after today, and the tile's total
+ * without them: a plan that starts next month pays nothing today, so its sum is no part of what the person is covered for
+ * now (layman loop, 26 Dec: the total was the sum of a plan in force and one from January). `docsOf`: the documents behind a
+ * part, or nothing where they are not known, which leaves the part as it is. A total that is not the plain sum of the
+ * parts can't have one taken out of it, so none is given. */
+export function partsWithStarts<P extends { amount: number | null }>(parts: P[], total: number | null, docsOf: (part: P) => readonly (string | null | undefined)[] | undefined,
+  starts: ReadonlyMap<string, string | null>, today: number): { parts: (P & { startsText?: string })[]; total: number | null; later: boolean } {
+  const out = parts.map((p): P & { startsText?: string } => {
+    const days = (docsOf(p) ?? []).map((id) => (id ? dayOf(starts.get(id) ?? null) : null));
+    return days.length && days.every((d) => d != null && d > today) ? { ...p, startsText: dayText(Math.min(...(days as number[]))) } : p;
+  });
+  const now = out.filter((p) => !p.startsText);
+  if (now.length === out.length) return { parts, total, later: false };
+  const sum = (list: { amount: number | null }[]) => list.reduce((t, p) => t + (p.amount ?? 0), 0);
+  return { parts: out, total: total != null && now.length && Math.abs(sum(out) - total) < 0.005 && now.every((p) => p.amount != null) ? sum(now) : null, later: true };
+}
+
 /** The roles whose printed start dates the cover itself: a schedule or certificate. A wording, summary, notice or receipt
  * prints dates of its own (Critic on PR 1136, LOW), so it never makes a cover not yet started. */
 const DATING_ROLES: ReadonlySet<string> = new Set(["personal_schedule", "schedule", "certificate"]);
