@@ -237,6 +237,7 @@
     "coverage:tile-document-test": "tsx scripts/coverage/tile-document-test.ts",
     "policies:payouts-and-baby-letter-test": "node --import tsx scripts/policies/payouts-and-baby-letter-test.ts",
     "policies:work-cover-test": "node --import tsx scripts/policies/work-cover-test.ts",
+    "policies:premium-years-test": "node --import tsx scripts/policies/premium-years-test.ts",
     "policies:own-days-test": "node --import tsx scripts/policies/own-days-test.ts",
     "policies:age-limit-test": "node --import tsx scripts/policies/age-limit-test.ts",
     "policies:paid-once-test": "node --import tsx scripts/policies/paid-once-test.ts",

@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { send } from "@/components/customer-fetch";
-import { StartHousehold } from "@/components/start-household";
+import { HouseholdNotLoaded, StartHousehold } from "@/components/start-household";
 import { hasNoHousehold } from "@/components/no-household";
 
 /** Where every household page sends someone who is signed in but in no household (components/no-household.ts): they
@@ -20,7 +20,7 @@ export default function NoHouseholdPage() {
     })();
   }, []);
   if (state === "checking") return <div className="page" style={{ maxWidth: 560, paddingTop: 72 }}><p className="muted" role="status">Loading…</p></div>;
-  if (state === "failed") return <div className="page" style={{ maxWidth: 560, paddingTop: 72 }}><div className="alert error" role="alert" data-testid="household-load-failed"><strong>Your household couldn&rsquo;t be loaded.</strong><span> Nothing in it has changed. Refresh the page in a moment.</span></div></div>;
+  if (state === "failed") return <HouseholdNotLoaded />;
   return <StartHousehold testid="household-none" eyebrow="Your household"
     title={state === "removed" ? "You\u2019re no longer in the household you had open here." : "You\u2019re not in a household now."}
     lead="Start one of your own to add your family and upload documents. To join someone else’s, open the invitation link they sent you."
