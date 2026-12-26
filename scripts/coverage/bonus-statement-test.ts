@@ -34,6 +34,11 @@ async function main() {
 
   const TOTAL = "Your bonus statement for 2026\nSum assured: S$30,000\nBonuses added so far: S$18,420\nTotal payable on death at 31/10/2026: S$48,420\nCash value at 31/10/2026: S$39,100";
   await test("a total with no word of bonuses is said when the statement's own lines add up to it", () => assert.deepEqual(of(TOTAL), { sentence: "Total payable on death at 31/10/2026: S$48,420", amount: 48420, day: dayOf("31/10/2026") }));
+  await test("a total for another person, or under the heading Example, is not theirs; an insurer called Example is no example", () => {
+    assert.equal(of(TOTAL.replace("Total payable", "For your spouse\nTotal payable")), null);
+    assert.equal(of(TOTAL.replace("Your bonus statement for 2026", "Example")), null);
+    assert.equal(of(TOTAL.replace("Your bonus statement for 2026", "Example Mutual\nYour bonus statement for 2026"))?.amount, 48420);
+  });
   await test("two kinds of bonus add up", () => assert.equal(of("Sum assured: S$30,000\nReversionary bonuses: S$10,000\nSpecial bonus: S$8,420\nTotal death benefit as at 31 October 2026: S$48,420.00")?.amount, 48420));
   for (const [a, b] of [["S$48,420", "S$58,420"], ["Bonuses added so far: S$18,420\n", ""], ["Sum assured: S$30,000\n", ""], ["Total payable on death at 31/10/2026", "Total payable on death at age 99"], ["Cash value at", "Less policy loan: S$2,000\nCash value at"], ["Your bonus statement for 2026", "Projected values for 2026"]])
     await test(`the total says nothing: ${a} -> ${b}`, () => assert.equal(of(TOTAL.replace(a, b)), null));
