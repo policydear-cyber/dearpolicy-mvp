@@ -7,21 +7,27 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { NextRequest } from "next/server";
 import { BenefitTableCoverage, type BenefitTableData } from "@/components/benefit-table-coverage";
-import { amountRange, printedRange } from "@/lib/benefit-table/amount-range";
+import { amountRange } from "@/lib/benefit-table/amount-range";
 
 let passed = 0; const failures: string[] = [];
 async function test(name: string, fn: () => void | Promise<void>) { try { await fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); } }
-const ENDS = { low: 500, high: 5000 };
+const range = (line: string, value = 5000, above = "Schedule of benefits", people: string[] = ["Nora Aziz", "Omar Aziz"], benefit = "Surgery") => {
+  const r = amountRange(line.replace(/\s+/g, " "), benefit, `${above}\n${line}\nDental: S$300`, value, people);
+  return r && [r.low, r.high];
+};
 
 async function main() {
-  await test("a dash, \"to\" or \"between\" makes one range, whichever end was read", () => {
-    for (const l of ["Surgery: S$500 - S$5,000", "Surgery: S$500 \u2013 S$5,000", "Surgery: S$500-S$5,000", "Surgery: between S$500 and S$5,000", "Surgery: from US$500 to US$5,000", "Surgery S$500 to S$5,000 per procedure", "We pay S$500 - S$5,000 depending on the operation"]) for (const v of [500, 5000]) assert.deepEqual(amountRange(l, v), ENDS, l);
+  await test("one benefit's range, whichever end was read", () => {
+    for (const l of ["Surgery: S$500 - S$5,000", "Surgery: S$500 \u2013 S$5,000", "Surgery: S$500-S$5,000", "Surgery: between S$500 and S$5,000", "Surgery: from US$500 to US$5,000", "Surgery S$500 to S$5,000 per procedure", "Surgery: We pay S$500 - S$5,000 depending on the operation", "Surgery S$500 - S$5,000 depending on the level of surgery", "2. Surgery: S$500 - S$5,000 per year."]) for (const v of [500, 5000]) assert.deepEqual(range(l, v), [500, 5000], l);
   });
-  await test("two plans', people's or times' amounts, a change, or another currency is no range", () => {
-    for (const l of ["Surgery S$500 S$5,000", "Surgery: S$500 | S$5,000", "Surgery: S$500 and S$5,000", "Surgery (Plan A - Plan B): S$500 - S$5,000", "Surgery: S$500 - S$5,000 (Basic - Premier)", "Surgery: increased from S$500 to S$5,000", "Surgery: S$5,000 - S$500", "Surgery: S$500 - US$5,000", "Surgery: S$500 - S$5,000 S$10,000", "Child - adult: S$500 - S$5,000", "Deductible: S$500 - S$5,000"]) assert.equal(amountRange(l, 5000), null, l);
-    assert.equal(printedRange("Surgery S$500 - S$5,000", "Benefit   Basic   Extra   Top\nSurgery   S$500   -   S$5,000", 5000), null, "an empty column between two");
-    assert.equal(printedRange("Surgery S$500 - S$5,000", "Surgery\tS$500\t-\tS$5,000", 5000), null, "an empty cell between two");
-    assert.deepEqual(printedRange("Surgery S$500 - S$5,000", "Surgery\tS$500 - S$5,000", 5000), ENDS);
+  await test("two plans' or people's amounts on the line, a change, another currency or what the household pays is no range", () => {
+    for (const l of ["Surgery S$500 S$5,000", "Surgery S$500 - S$5,000", "Surgery: S$500 | S$5,000", "Surgery: S$500 and S$5,000", "Surgery\tS$500\t-\tS$5,000", "Surgery:   S$500   -   S$5,000", "Surgery (Plan A - Plan B): S$500 - S$5,000", "Surgery: S$500 - S$5,000 (Basic - Premier)", "Surgery: S$500 - S$5,000 depending on your plan", "Surgery: Omar - Nora: S$500 - S$5,000", "Surgery: Omar Aziz S$500 - S$5,000",
+      "Surgery: increased from S$500 to S$5,000", "Surgery: S$500 to S$5,000 from 1 January 2029", "Surgery: S$5,000 - S$500", "Surgery: S$500 - US$5,000", "Surgery: S$500 - S$5,000 S$10,000", "Surgery: you pay S$500 - S$5,000", "Surgery co-payment: S$500 - S$5,000", "Surgery: S$500 - S$5,000 co-payment", "Surgery: S$500 - S$5,000 not covered", "Surgery: not covered between S$500 and S$5,000", "Surgery: costs between S$500 and S$5,000 are paid in full", "Surgery: choose from S$500 - S$5,000"]) assert.equal(range(l), null, l);
+    assert.equal(range("Surgery co-payment: S$500 - S$5,000", 5000, undefined, [], "Surgery co-payment"), null);
+  });
+  await test("under a heading that names plans, people, ages or years, or on a page of amounts by plan, it is not read", () => {
+    for (const above of ["Benefit Basic Extra Top", "Benefits Plan A Plan B Plan C", "Benefits Plan A - Plan B", "Benefit\tBronze\tSilver\tGold", "Benefit Adult Child", "Benefit Year 1 Year 2 Year 3", "Benefit Nora Aziz Omar Aziz", "Benefit Omar Aziz - Nora Aziz", "Your plan: S$500", "The amount depends on the plan you chose."]) for (const l of ["Surgery: S$500 - S$5,000", "Surgery S$500 - S$5,000 per year"]) assert.equal(range(l, 5000, above), null, `${above} / ${l}`);
+    for (const above of ["Insured: Nora Aziz", "Plan: Gold", "Child cover is not included."]) assert.deepEqual(range("Surgery: S$500 - S$5,000", 5000, above), [500, 5000], above);
   });
   const url = process.env.DATABASE_URL ?? "";
   if (process.env.DEARPOLICY_DISPOSABLE_DB !== "1" || !/@(localhost|127\.0\.0\.1)[:/]|host=\//.test(url)) {

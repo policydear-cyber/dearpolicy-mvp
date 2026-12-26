@@ -1,4 +1,3 @@
-import { amountRange } from "@/lib/benefit-table/amount-range";
 import { NextResponse } from "next/server";
 import { paidPartWords } from "@/lib/documents/paid-part";
 import { replacedSums,replacedSumWords } from "@/lib/policies/replaced-sum";
@@ -258,9 +257,11 @@ export async function GET(request:NextRequest){
     const replaced=replacedSums((await tableOnce.catch(()=>null))?.table.people??[],member);
     // A benefit the document says starts later than the policy says so beside its amount (lib/policies/row-wait).
     const tableRowsAll=(await tableOnce.catch(()=>null))?.table.people.flatMap(p=>p.rows)??[];
-    // "S$500 - S$5,000" gives both ends, never one of them alone (lib/benefit-table/amount-range.ts).
+    // "S$500 - S$5,000" gives both ends, never one of them alone: as the Coverage row of the same line reads it.
+    const name=(t:string)=>t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim();
     const inWords=(row:Row,say:(value?:number)=>string)=>{
-      const range=row.formula_kind==="fixed"&&!row.reviewed_at&&row.formula_value!=null?(row.quote??"").split("\n").map(l=>amountRange(l,Number(row.formula_value))).find(Boolean):null;
+      const value=Number(row.formula_value),range=row.formula_kind==="fixed"&&!row.tier&&!row.reviewed_at&&row.formula_value!=null
+        ?tableRowsAll.find(r=>r.range&&r.source.documentId===row.policy_id&&(row.source_page==null||r.source.page===row.source_page)&&name(r.benefit)===name(row.benefit_name)&&(r.range.low===value||r.range.high===value))?.range:null;
       return range?`${say(range.low)} to ${say(range.high)}`.replace(/\.00(?!\d)/g,""):say();
     };
     const waits=(row:Row,conditions:string[],value:number|null)=>startsLaterWords(startsLater([...conditions,...tableConditions({documentId:row.policy_id,benefit:row.benefit_name,amount:value,page:row.source_page,quote:row.quote},tableRowsAll)]));
