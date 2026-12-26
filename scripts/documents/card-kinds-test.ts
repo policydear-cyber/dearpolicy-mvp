@@ -50,6 +50,11 @@ go("4pm",S,"POLICY SCHEDULE\nPolicy Number\nH-44120\nThe Insured\nOriel Tamsin\n
 go("UK home, start and end dates",S,"Home Insurance Schedule\nPolicy number: UKH/88120\nYour details: Oriel Tamsin, 12 Coral Way\nStart date: 1 March 2026\nEnd date: 28 February 2027",{no:"UKH/88120",s:N,e:E});
 go("maid policy under the insurer's address",S,"Merlion Reef\n12 Coral Way\nPage 1 of 2\nMaid Insurance Policy\nPolicy No: FDW-88120\nWorker: Oriel Tamsin\nPeriod 1 Mar 2026 to 28 Feb 2028",{no:"FDW-88120"});
 go("app summary with a next payment and a condition",S,"Your cover at a glance\nHi Oriel Tamsin\nPolicy: MR-552010\nCover starts 1 March 2026\nCover ends 28 February 2027\nNext payment due 1 April\nWe will not pay if the policy is not in force.",{no:"MR-552010"});
+go("medical card with panel clinics",C,"Larch Reef Health\nMedical card\nOriel Tamsin\nMember no. LH-20815\nPlan: Silver 100\nPanel clinics: call 6000 0000\nCo-payment S$10",{});
+never("gym with a health plan row",C,"FitLab Gym\nMember card\nOriel Tamsin\nMembership no. 2201 8890\nHealth plan: Gold\nValid from 01 Mar 2026 to 28 Feb 2027");
+never("pharmacy card with plan offers",C,"Harbour Pharmacy\nRewards member card\nOriel Tamsin\nMember ID: 2201889\nHealth plan offers for members\nValid until 31 Dec 2027");
+never("medical card no longer valid",C,"Larch Reef Health\nMedical card\nOriel Tamsin\nMember no. LH-20815\nThis card is no longer valid. Cancelled on 1 May 2026.\nPanel clinics\nCo-payment S$10");
+never("ID card, coverage terminated",C,"Merlion Reef Health Plan\nSubscriber: Oriel Tamsin\nMember ID XGH884120\nCoverage terminated 1 May 2026\nCopays: PCP $20\nDeductible $1,500");
 never("gym",C,"FitLab Gym\nMembership card\nOriel Tamsin\nMembership no. 2201 8890\nValid from 01 Mar 2026 to 28 Feb 2027");
 never("golf",C,"Coral Golf Club\nMember Name: Oriel Tamsin\nMember ID: 220188\nPlan: Gold\nGroup No: 12\nCover charge S$10");
 never("hospital appt card",C,"Harbour Hospital\nAppointment card\nOriel Tamsin\nMember No. 2201\nCopay $20 insurance");

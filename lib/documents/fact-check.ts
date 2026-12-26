@@ -621,17 +621,18 @@ function nameIsSomebodyElses(text: string, at: number): boolean {
  * These labels count only on a paper that speaks of insurance, whose heading names none of those, and that answers no claim
  * or application. The labels above are printed by insurers alone. */
 const INSURANCE_SAID = /\b(?:insur\w+|assur(?:ance|ed)|cover(?:ed|age|s)?|polic(?:y|ies)|takaful|underwrit\w+)\b/i;
-/** A health plan's card may never say insurance: "Dental Plan Identification Card". */
+/** A health plan's card may never say insurance: "Dental Plan Identification Card". Only the issuer's or the title's line: a gym
+ * prints "Health plan: Gold", a pharmacy "Health plan offers for members". */
 const HEALTH_PLAN = /\b(?:health|medical|dental|vision)\s+(?:plan|scheme|fund|aid)\b/i;
 const OTHER_PAPER = /\b(?:invoice|bill|receipt|booking|itinerary|e-?ticket|reservation|quot(?:e|es|ation)|indicative|illustration|guide|handbook|report|specimen|sample|statement(?!\s+of\s+(?:insurance|cover|benefits))|giro|nomination|enquiry|cancellation|proposal\s+(?:for|form)|application\s+(?:for|to)|(?:rental|hire|lease|loan|tenancy|service|membership)\s+(?:agreement|contract)|warranty\s+(?:certificate|card|agreement|contract|plan)|recommendations?|(?:claims?|application|enrol?ment|request|consent)\s+(?:form|settlement|advice|summary|notification|decision)|how\s+to)\b/i;
 const ANSWERS_THEM = /\b(?:approved|declined|rejected|received|assessed|settled|paid|reviewed|accept)\s+(?:your|the|this)\s+(?:claim|application|proposal)\b|\bthank\s+you\s+for\s+your\s+(?:enquiry|application|claim)\b/i;
-const anyPaperLabels = (text: string) => (INSURANCE_SAID.test(text) || HEALTH_PLAN.test(text) || healthCard(text)) && !ANSWERS_THEM.test(text)
+const anyPaperLabels = (text: string) => (INSURANCE_SAID.test(text) || headLines(text).slice(0, 3).some((l) => HEALTH_PLAN.test(l) && !/:|\boffers?\b/i.test(l)) || healthCard(text)) && !ANSWERS_THEM.test(text)
   && !text.split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 6).some((l) => l.split(/\s+/).length <= 8 && !/[:]/.test(l) && OTHER_PAPER.test(l));
 const headLines = (text: string) => text.split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 6);
 /** The insurer's own word in the heading: a gym, a motor club, a union and a library print "cover" and "insurance" further down. */
 const INSURER_HEADING = /\b(?:insur(?:ance|er|ers)|assurance|takaful|health\s*care|(?:health|medical|dental|vision)\s+(?:plan|scheme|fund|aid|cover|insurance))\b/i;
 /** A paper that asks for the money or offers the cover: its person is not covered by it yet. */
-const NOT_YET_SAID = /\b(?:renewal\s+(?:invitation|offer|quote|notice)|renewal\s+is\s+(?:ready|due)|(?:special|your)\s+offer|offer\s+for\s+you|pay(?:ment)?\b[^.\n]{0,40}\bto\s+(?:stay|be|start|keep|renew|activate)|payment\s+(?:is\s+)?(?:pending|outstanding|overdue)|(?:policy|cover)\s+(?:is\s+not\s+(?:yet\s+)?(?:active|in\s+force)|has\s+(?:expired|lapsed|ended))|until\s+you\s+pay|once\s+you\s+pay)\b/i;
+const NOT_YET_SAID = /\b(?:renewal\s+(?:invitation|offer|quote|notice)|renewal\s+is\s+(?:ready|due)|(?:special|your)\s+offer|offer\s+for\s+you|pay(?:ment)?\b[^.\n]{0,40}\bto\s+(?:stay|be|start|keep|renew|activate)|payment\s+(?:is\s+)?(?:pending|outstanding|overdue)|(?:policy|cover(?:age)?|card|membership)\s+(?:is\s+(?:not\s+(?:yet\s+)?(?:active|in\s+force|valid)|no\s+longer\s+(?:active|in\s+force|valid)|cancelled|terminated)|(?:has\s+(?:been\s+)?)?(?:expired|lapsed|ended|cancelled|terminated))|until\s+you\s+pay|once\s+you\s+pay)\b/i;
 /** "We will not pay if the policy is not in force" is a condition, not this person's state. */
 const notYet = (text: string) => text.split(/(?<=[.!?])\s+|\n/).some((l) => NOT_YET_SAID.test(l) && !/\b(?:if|when|where|unless|should)\b/i.test(l));
 const DATE = String.raw`(?:\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4}-\d{2}-\d{2}|\d{1,2}(?:st|nd|rd|th)?\s+\p{L}{3,9},?\s+\d{4}|\p{L}{3,9}\s+\d{1,2},?\s+\d{4})`;
@@ -646,7 +647,7 @@ const JOB = /\b(?:manager|director|officer|executive|head\s+of|president|chief|s
 const COVER_DATES = /\b(?:cover(?:age)?|policy|insurance|valid(?:ity)?|effective)\b[^\n]{0,40}\b(?:starts?|from|begins?|period)\b[^\n]{0,40}\d{2}/i, COVER_DATES_END = /\b(?:cover(?:age)?|policy|insurance)\b[^\n]{0,40}\b(?:ends?|until|expires?|expiry)\b[^\n]{0,40}\d{2}|\b(?:from|valid|period)\b[^\n]{0,50}\d{2}[ \t]*(?:to|until|till|through|[-\u2013])[ \t]*[^\n]{0,20}\d{2}/i;
 function namedAlone(fullText: string, insuredNames: string[], pages: Page[]): boolean {
   if (!anyPaperLabels(fullText) || /^\s*dear\b/im.test(fullText) || SAYS_QUOTE.test(fullText) || NOT_LIVE.test(fullText) || notYet(fullText)) return false;
-  const card = linesWithoutContents(pages).slice(0, 6).some((l) => COVER_CARD_TITLE.test(l.trim()) || MEMBER_CARD_TITLE.test(l.trim())) && headLines(fullText).slice(0, 3).some((l) => INSURER_HEADING.test(l));
+  const card = linesWithoutContents(pages).slice(0, 6).some((l) => COVER_CARD_TITLE.test(l.trim()) || MEMBER_CARD_TITLE.test(l.trim())) && (healthCard(fullText) || headLines(fullText).slice(0, 3).some((l) => INSURER_HEADING.test(l) && !l.includes(":")));
   if (!card && !(COVER_DATES.test(fullText) && COVER_DATES_END.test(fullText))) return false;
   const plain = (t: string) => t.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}'\u2019]+/gu, " ").trim();
   const names = new Set(insuredNames.map(plain).filter((n) => n.includes(" ")));
@@ -997,7 +998,7 @@ export function plausibleRole(role: PolicyExtraction["documentRole"], rawText: s
     // is the card's name, never a sentence about a card ("Your medical card is enclosed"), and only to keep a certificate
     // reading: a schedule never loses its kind to it (Critic, PR 1294).
     if (!otherKind && heading.split("\n").some((l) => COVER_CARD_TITLE.test(l.trim()) || MEMBER_CARD_TITLE.test(l.trim()))) return role;
-    if (!titled.size && healthCard(fullText) && !SAYS_QUOTE.test(fullText) && !toldNoCover(fullText) && !/\b(?:specimen|sample)\b/i.test(fullText) && !heading.split("\n").some((l) => OTHER_PAPER.test(l) || SWAP_NEVER.test(l))) return role;
+    if (!titled.size && healthCard(fullText) && !notYet(fullText) && !SAYS_QUOTE.test(fullText) && !toldNoCover(fullText) && !/\b(?:specimen|sample)\b/i.test(fullText) && !heading.split("\n").some((l) => OTHER_PAPER.test(l) || SWAP_NEVER.test(l))) return role;
   }
   const words = ROLE_WORDS[role];
   if (!words) return role;
