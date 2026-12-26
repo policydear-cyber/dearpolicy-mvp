@@ -10,6 +10,7 @@
  * the verbatim page they cite. Pure functions; no I/O.
  */
 import { moneyShapedFigure } from "@/lib/documents/image-currency";
+import { letteredSignCurrency } from "@/lib/format/currency";
 import { HOUSEHOLD_CURRENCY_NOTE, type HouseholdPageCurrency } from "@/lib/documents/household-currency";
 import { OWN_FIGURE_CHECKS, amountOnlyInContext, figureContextWords, namePrinted as nameWordsOnLine, personOnlyInExample, specimenHeading, specimenPage } from "@/lib/documents/own-figure";
 import type { PolicyExtraction } from "@/lib/ai/extract-policy";
@@ -22,7 +23,7 @@ import { NOT_CHECKED } from "@/lib/documents/layout-check";
 import { thousandsStyle } from "@/lib/documents/currency-misread";
 import { PESO_P } from "@/lib/documents/peso-mark";
 import { headingLines, withoutSchedulePointers } from "@/lib/documents/wording-heading";
-import { amountAppears, documentDateFrom, locatePassage, looksLikeInjectedInstruction, nameAppears, parsePrintedDate, printedDateMatches, printedDates } from "@/lib/documents/evidence";
+import { amountAppears, currenciesIn, documentDateFrom, locatePassage, looksLikeInjectedInstruction, nameAppears, parsePrintedDate, printedDateMatches, printedDates } from "@/lib/documents/evidence";
 
 type Page = { pageNumber: number; text: string; imageCurrency?: string; imageCurrencies?: string[] };
 const norm = (value: string) => String(value ?? "").normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase();
@@ -40,7 +41,7 @@ const plainName = (value: string) => String(value ?? "").normalize("NFD").replac
  * the word Thai policies print after the figure ("62,400.00 Baht"; TE2 round 70 #1), and "円" the sign Japanese policies print
  * ("3280円"; TE2 round 74 #1). The word "yen" and the Korean sign 원 have their own rules below (yenWordPrinted,
  * wonPrinted). */
-const MORE_CODES = "CAD|NZD|CHF|ZAR|JPY|CNY|RMB|INR|IDR|THB|VND|KRW|TWD|SEK|NOK|DKK|AED|SAR|QAR|BND|MXN|BRL|TRY|PLN|RUB|TL|₺|₽|zł|руб|VNĐ|Baht|BAHT|baht|円";
+const MORE_CODES = "CAD|NZD|CHF|ZAR|JPY|CNY|RMB|INR|IDR|THB|VND|KRW|TWD|SEK|NOK|DKK|AED|SAR|QAR|BND|MXN|BRL|KES|NGN|GHS|UGX|TZS|TTD|JMD|BBD|FJD|XCD|BZD|GYD|KYD|NAD|BWP|ZMW|MUR|PGK|[KTU][Ss][Hh][Ss]?\\.?|D[Hh][Ss]\\.?|GH[₵¢]|₵|₦|TRY|PLN|RUB|TL|₺|₽|zł|руб|VNĐ|Baht|BAHT|baht|円";
 /** Codes that are also medical or legal acronyms: they vouch only for a money-shaped figure (grouped thousands or two
  * decimals), never one in brackets. */
 // "TL" (the Turkish lira as Turkish policies print it: "18.450,00 TL") is also an abbreviation ("TL 5" a team or a level);
@@ -1636,8 +1637,11 @@ function closestLines(lines: string[], evidence: string): { lines: string[]; all
 }
 function currencyOk(line: string, currency: string) {
   const code = currency.toUpperCase();
+  // "TT$100,000" and "KSh 500,000" name their own currency: a reading in any other is not what the line prints.
+  const lettered = letteredSignCurrency(line);
+  if (lettered && lettered !== code && !new RegExp(String.raw`(?<![A-Za-z])${code}(?![A-Za-z])`).test(line) && !currenciesIn(line).has(code)) return false;
   if (code === "SGD") return /S\$|(?<![A-Za-z])SGD(?![A-Za-z])|SG\$/i.test(line) || new RegExp(GLUED_CODE("SGD")).test(line)
-    || !(/US\$|(?<![A-Za-z])(?:USD|RM|MYR)(?![A-Za-z])|€|£|HK\$/i.test(line) || new RegExp(GLUED_CODE("USD|RM|MYR")).test(line));
+    || !(/US\$|(?<![A-Za-z])(?:USD|RM|MYR)(?![A-Za-z])|€|£|(?<![A-Za-z])[A-Z]{1,3}\$/i.test(line) || new RegExp(GLUED_CODE("USD|RM|MYR")).test(line));
   if (code === "USD") return /US\$|(?<![A-Za-z])USD(?![A-Za-z])/i.test(line) || new RegExp(GLUED_CODE("USD")).test(line);
   return true;
 }
