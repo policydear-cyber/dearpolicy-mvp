@@ -92,5 +92,11 @@ test("P13 the bill leaves the person it was uploaded for only when every patient
   assert.equal(allNameOthers(["Oriel Tamsin"], [...family, who("o2", "Oriel Tamsin")], "c"), false, "namesakes");
   assert.equal(allNameOthers(["Baby Boy Tamsin"], family, "c"), false); assert.equal(allNameOthers([], family, "c"), false);
 });
+test("P14 an item of the bill printed under an empty patient label is no person", () => {
+  for (const below of ["Consultation Fee\tS$38.00", "Consultation Fee", "Medicine Charges\t22.50", "Blood Panel\tS$80.00", "Blood Panel   80.00", "Description Qty Amount", "Dental Screening", "Wound Dressing\t€15", "Chest X-Ray\t45.00", "Prescription Items"]) {
+    for (const label of ["Patient Name", "Patient:"]) assert.deepEqual(names(BILL(`${label}\n${below}`)), [], below);
+  }
+  for (const line of ["Patient Name\nOriel Tamsin\t3 May 2026", "Patient Name\nOriel Tamsin\tS1234567A", "Patient: Oriel Tamsin\tS$60.50", "Patient Name\nMay Price", "Patient\nGrant Amon"]) assert.equal(names(BILL(line)).length, 1, line);
+});
 console.log(`patient line: ${failed} failed`);
 if (failed) process.exit(1);
