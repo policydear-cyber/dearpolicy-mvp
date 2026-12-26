@@ -26,6 +26,10 @@ async function main() {
       "Tor Lund is now covered under your policy from 12 December 2026.", "Your baby is now covered under your policy from 12 December 2026.", "Pia Lund is now covered under your policy.", `${SAID}\nThis is subject to a medical check.`, `${SAID} However, the cover does not apply unless you return the form.`,
       `${SAID}\nPia Lund is now covered under your policy from 1 January 2027.`]) assert.equal(read(s), null, s);
   });
+  await test("never when the same letter ends it (Critic)", () => {
+    for (const s of ["Pia Lund was covered under your policy from 12/12/2020.", `${SAID}\nHer cover ended on 20 December 2026.`, `${SAID}\nWe cancelled this policy on 20/12/2026.`, `${SAID}\nYour policy HF-330018 has lapsed.`, `${SAID}\nCover for Pia Lund ended on 20 December 2026.`]) assert.equal(read(s), null, s);
+    for (const s of [`${SAID}\nYour policy renews on 1 January 2028.`, `${SAID}\nA pre-existing condition is not covered.`, "Pia Lund was added to your policy from 12/12/2026."]) assert.ok(read(s), s);
+  });
   await test("what takes it back", () => {
     const back = (s: string) => addedTakenBack([{ text: s }], ["Pia Lund", "Pia"]);
     for (const s of ["We are unable to add Pia Lund to your policy.", "Cover for Pia Lund ended on 20/12/2026.", "Pia Lund has been removed from your policy."]) assert.equal(back(s), true, s);

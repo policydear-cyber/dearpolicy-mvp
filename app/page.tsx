@@ -114,7 +114,7 @@ export default function DashboardPage(){
  // keeps the heading, people and Upload in place (no jump when the page wakes up: Test engineer, PR 1375); any other
  // sees only the loading card, so a new household never gets the returning page for a moment.
  const pending=loading&&!data;
- const personEmpty=returning&&view.personEmpty;
+ const personEmpty=returning&&!switching&&view.personEmpty;
  // Asked once, on the Home of the person it was uploaded for, or else the Home the household opens on, and on an empty
  // person's Home, where it may be theirs (TE2 round 70 #5).
  const unclaimedHere=unclaimedOnHome(data?.unclaimed??[],data?.family??[],active?.id,personEmpty);

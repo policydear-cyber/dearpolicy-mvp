@@ -15,7 +15,7 @@ const ON = String.raw`(?:under|on|in|to|by)\s+(?:your|this|the)\s+(?:[\p{L}-]+\s
 const FROM = String.raw`(?:,?\s+(?:with\s+effect\s+from|as\s+from|starting(?:\s+(?:from|on))?|effective(?:\s+from)?|from|since)\s+(?:the\s+)?${PRINTED_DATE})`;
 const OPENING = String.raw`(?:we\s+(?:are\s+(?:pleased|happy)\s+to|can|write\s+to)\s+(?:confirm|tell\s+you|let\s+you\s+know|inform\s+you)\s+(?:that\s+)?)?`;
 const SHAPES = [
-  new RegExp(String.raw`^${OPENING}${NAME}\s+(?:is|was|has\s+(?:now\s+)?been|will\s+be)\s+(?:(?:now|also)\s+)*(?:covered|insured|added|included|enrolled)\s+${ON}${FROM}\.?$`, "iu"),
+  new RegExp(String.raw`^${OPENING}${NAME}\s+(?:(?:is|has\s+(?:now\s+)?been|will\s+be)\s+(?:(?:now|also)\s+)*(?:covered|insured|added|included|enrolled)|was\s+(?:(?:now|also)\s+)*(?:added|included|enrolled))\s+${ON}${FROM}\.?$`, "iu"),
   new RegExp(String.raw`^we\s+have\s+(?:now\s+)?(?:added|included|enrolled)\s+${NAME}\s+${ON}${FROM}\.?$`, "iu"),
 ];
 const NOT_SAID = /\b(?:if|unless|once|provided|not|only|except|example|subject\s+to)\b/i;
@@ -27,6 +27,8 @@ const key = (n: string) => nameWords(n).sort().join(" ");
 /** `names`: how the family writes this person's name. The one sentence, or null when there is none, or two that differ. Pure. */
 export function addedSentence(pages: readonly { text: string }[], names: readonly string[]): string | null {
   const theirs = new Set(names.map(key).filter(Boolean)), said = lines(pages);
+  // The same letter goes on to end it, or turn it down.
+  if (addedTakenBack(pages, names)) return null;
   const found = new Set(said.flatMap((s, i) => {
     const m = s.length <= 220 && !NOT_SAID.test(s) ? SHAPES.map((re) => re.exec(s)).find(Boolean) : null;
     const next = said[i + 1] ?? "";
@@ -34,10 +36,12 @@ export function addedSentence(pages: readonly { text: string }[], names: readonl
   }));
   return found.size === 1 ? [...found][0] : null;
 }
-/** Another letter of the policy that turns this person's cover down, or ends it. Pure. */
+/** The cover or the policy itself has ended, with no name beside it: "Her cover ended on ...", "We cancelled this policy on ...". */
+const COVER_OVER = /^(?:(?:his|her|their)\s+cover\s+(?:(?:has|have|was|will|is)\s+)?(?:be(?:en)?\s+)?(?:end(?:s|ed)?|stop(?:s|ped)?|ceased?|lapsed?|cancel\w*|terminated|withdrawn)|(?:the\s+|this\s+|your\s+)?(?:policy|plan|cover)(?:\s+(?:number\s+|no\.?\s*)?[A-Z]{0,4}[-/]?\d[\w/-]*)?\s+(?:(?:has|was)\s+)?(?:(?:now|been)\s+)*(?:ended|stopped|ceased|lapsed|cancell?ed|terminated|withdrawn)|we\s+(?:have\s+)?(?:cancell?ed|ended|terminated|withdrawn)\s+(?:the|this|your|his|her|their)\s+(?:policy|plan|cover))\b/i;
+/** A letter of the policy that turns this person's cover down, or ends it. Pure. */
 export function addedTakenBack(pages: readonly { text: string }[], names: readonly string[]): boolean {
   const theirs = names.map((n) => nameWords(n)).filter((w) => w.length);
-  return lines(pages).some((s) => /\b(?:not|never|cannot|unable|no\s+longer|declin\w*|reject\w*|refus\w*|ended|ends|ceased|cancel\w*|withdrawn|removed|stopped|stops|excluded)\b/i.test(s)
+  return lines(pages).some((s) => COVER_OVER.test(s) || /\b(?:not|never|cannot|unable|no\s+longer|declin\w*|reject\w*|refus\w*|ended|ends|ceased|cancel\w*|withdrawn|removed|stopped|stops|excluded)\b/i.test(s)
     && /\b(?:cover\w*|insur\w*|polic(?:y|ies)|plan|add(?:ed|ing)?|includ\w*|enrol\w*)\b/i.test(s) && theirs.some((w) => { const x = new Set(nameWords(s)); return w.every((p) => x.has(p)); }));
 }
 

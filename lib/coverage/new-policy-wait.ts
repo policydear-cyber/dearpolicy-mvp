@@ -34,7 +34,10 @@ const CAME_BEFORE = /\brenewed\b|(?<!guaranteed\s)\brenewal\b(?!\s+(?:date|is\s+
  * have served the wait already (TE2 round 196 #2). The sentence is taken out before CAME_BEFORE is asked. Pure. */
 const REPLACES_ANOTHERS = /^(?:this|your)\s+(?:new\s+)?(?:policy|plan)\s+replaces\s+(?:your|the)\s+(?:(?:old|previous|existing|earlier|current)\s+)?(?:policy|plan|cover)(?:\s+(?:number\s+|no\.?\s*)?[A-Z]{0,4}[-/]?\d[\w/-]*)?\s+(?:with|from)\s+([A-Z][\p{L}&'’.-]*(?:\s+[A-Z&][\p{L}&'’.-]*){0,4})\.?$/iu;
 const AN_INSURER = /\b(?:health|healthcare|life|insurance|insurers?|assurance|general|mutual|takaful|ltd|limited|pte)\.?$/i;
+/** Time served with the other insurer may count ("Waits already served are honoured."): the sentence then stays. */
+const TIME_COUNTS = /\b(?:served|honou?r(?:s|ed)?|credit(?:s|ed)?\s+(?:for\s+)?(?:the|your|any)|recogni[sz]\w*|carr(?:y|ies|ied)\s+(?:over|forward)|(?:no|without(?:\s+(?:a|any))?)\s+(?:break|gap|interruption)|uninterrupted|moratorium|switch\w*|transfer\w*|taken\s+into\s+account)\b/i;
 export function withoutOthersPolicy(text: string): string {
+  if (TIME_COUNTS.test(text)) return text;
   const lines = text.replace(/\r/g, "").split("\n");
   return lines.filter((l, i) => {
     const name = REPLACES_ANOTHERS.exec(l.replace(/\s+/g, " ").trim())?.[1];
