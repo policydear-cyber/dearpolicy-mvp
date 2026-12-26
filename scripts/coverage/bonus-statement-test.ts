@@ -32,6 +32,12 @@ async function main() {
     "Death benefit including bonuses: S$83,250.00\nDeath benefit including bonuses: S$91,000.00", "If you keep the policy until 2040:\nDeath benefit including bonuses: S$183,250.00", "Cash value including bonuses: S$61,480.00"])
     await test("says nothing: " + line, () => assert.equal(of(line), null));
 
+  const TOTAL = "Your bonus statement for 2026\nSum assured: S$30,000\nBonuses added so far: S$18,420\nTotal payable on death at 31/10/2026: S$48,420\nCash value at 31/10/2026: S$39,100";
+  await test("a total with no word of bonuses is said when the statement's own lines add up to it", () => assert.deepEqual(of(TOTAL), { sentence: "Total payable on death at 31/10/2026: S$48,420", amount: 48420, day: dayOf("31/10/2026") }));
+  await test("two kinds of bonus add up", () => assert.equal(of("Sum assured: S$30,000\nReversionary bonuses: S$10,000\nSpecial bonus: S$8,420\nTotal death benefit as at 31 October 2026: S$48,420.00")?.amount, 48420));
+  for (const [a, b] of [["S$48,420", "S$58,420"], ["Bonuses added so far: S$18,420\n", ""], ["Sum assured: S$30,000\n", ""], ["Total payable on death at 31/10/2026", "Total payable on death at age 99"], ["Cash value at", "Less policy loan: S$2,000\nCash value at"], ["Your bonus statement for 2026", "Projected values for 2026"]])
+    await test(`the total says nothing: ${a} -> ${b}`, () => assert.equal(of(TOTAL.replace(a, b)), null));
+
   for (const more of ["These figures are projected at 4.25% a year and are not guaranteed.", "This is an illustration only.", "This amount is payable only if you keep the policy until 2040.", "Less policy loan: S$20,000.00", "A policy loan of S$20,000.00 will be taken from this."])
     await test("a line after it that limits it: " + more, () => assert.equal(of(`${BODY}\n${more}`), null));
   for (const more of ["No policy loan is outstanding.", "Policy loan: Nil"]) await test("no loan leaves it: " + more, () => assert.equal(of(`${BODY}\n${more}`)?.amount, 83250));
@@ -225,6 +231,10 @@ async function main() {
       home = null;
       assert.ok((await coverage([added, ...Array.from({ length: 14 }, (_, i) => later(`We will send your statement ${i + 1}.`))], two)).includes(WHAT), "not crowded out");
       assert.doesNotMatch(await coverage([{ ...added, number: "ZZ-10-55555" }], two), /scuba/);
+    });
+    await test("a total the statement's lines add up to is quoted on the cover, whose own sum stays", async () => {
+      const shown = await coverage([{ text: HEAD + "Sum assured: S$50,000\nBonuses added so far: S$18,420\nTotal payable on death at 12/05/2026: S$68,420" }]);
+      assert.ok(shown.includes("says: \u201cTotal payable on death at 12/05/2026: S$68,420\u201d."), shown); assert.match(shown, /S\$50,000/);
     });
     await test("only on the death cover", async () => { const shown = await coverage([{ text: HEAD + BODY }], [["Death benefit", 50000], ["Critical illness benefit", 50000]]); assert.equal(shown.split(SAID).length, 2, shown); });
     await test("a statement that prints another insured says nothing; a name with an ID after it is the same person", async () => {
