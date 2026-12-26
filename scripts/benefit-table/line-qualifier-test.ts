@@ -24,6 +24,16 @@ test("a plain amount, its own unit and what the row already says add nothing", (
   assert.equal(beside("Phototherapy: S$100 per day, maximum 10 days", 100, ["maximum 10 days"]), null);
   assert.equal(beside("Trip cancellation: S$10,000 (S$5,000 for pre-existing conditions)", 10000, ["S$5,000 for pre-existing conditions"]), null);
 });
+test("two people's figures on one line say whose each is", () => {
+  for (const [l, n] of [["Trip cancellation\tS$5,000 (adult) / S$2,000 (child)", 2000], ["Trip cancellation\tS$5,000 (adult) / S$2,000 (child)", 5000], ["Trip cancellation: S$5,000 adult / S$2,000 child", 5000], ["Death: S$5,000 self / S$2,500 spouse", 2500], ["Baggage: US$800 per adult and US$300 per child", 300], ["Hospital cash: Employee: S$200 a day; Spouse: S$100 a day", 100]] as const) assert.equal(beside(l, n), l.split(/:\s|\t/).slice(1).join(": "), l);
+  for (const l of ["Death: S$5,000 self / S$2,500 self", "Death: S$5,000 (adult) / S$5,000 (child)", "Death: Adult S$5,000 Child S$2,000", "Death: S$5,000 (adult) / S$2,000 (child) S$38.00", "Death: S$5,000 (Omar) / S$2,000 (Nora)", "Death: S$5,000 adult / S$2,000 child Plan B"]) assert.equal(beside(l, 5000), null, l);
+  assert.equal(beside("Trip cancellation: S$5,000 (adult) / S$2,000 (child)", 5000, ["S$5,000 (adult) / S$2,000 (child)"]), null);
+});
+test("where a benefit must be used, and what it must come with", () => {
+  for (const [l, n] of [["GP visit\tAs charged at panel clinics; S$40 per visit elsewhere", 40], ["Specialist: S$100 per visit with GP referral", 100], ["Specialist: S$100 per visit at panel clinics", 100], ["Physio: S$90 per visit, referral needed", 90], ["Physio: S$90 with pre-approval", 90], ["Physio: S$90 outside Singapore", 90], ["Ward: S$100 a day in a private room", 100]] as const) assert.equal(beside(l, n), l.split(/:\s|\t/)[1], l);
+  for (const [l, n] of [["Medical expenses overseas: S$500,000", 500000], ["Death: S$90,000 in Singapore dollars", 90000], ["Physio at panel clinics: S$90", 90], ["Physio: S$90 premium payable with approval", 90], ["Specialist: S$100 Physio with referral", 100]] as const) assert.equal(beside(l, n), null, l);
+  assert.equal(beside("Physio: S$90 with GP referral", 90, ["with GP referral"]), null);
+});
 test("another column's words are another plan's: only the cell that prints the amount is read", () => {
   assert.equal(beside("Dental\tS$500\tS$800 if referred", 500), null);
   assert.equal(beside("Dental\tS$500\tS$800 if referred", 800), "S$800 if referred");

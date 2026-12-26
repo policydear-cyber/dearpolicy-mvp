@@ -36,6 +36,32 @@ const HOW_PAID = new RegExp([
   String.raw`\bnot\s+guaranteed\b`, String.raw`\b(?:double|triple)d?\b`, String.raw`\bfirst[\s-]loss\b`, String.raw`\blifetime\s+(?:limit|max(?:imum)?)\b`, String.raw`\bin\s+(?:the\s+)?aggregate\b`,
   String.raw`\b(?:higher|greater|lower|lesser)\s+of\b`, String.raw`\bplus\s+(?:any|the|your|accrued|account|bonus(?:es)?)\b`, String.raw`\bper\s+(?:full\s+)?\d+\s+hours?\b`,
 ].join("|"), "giu");
+/** Where it must be used, or what it must come with: "S$40 per visit elsewhere", "S$100 per visit at panel clinics", "with GP
+ * referral" (Ask thread's probe, 26 Dec). Read where HOW_PAID is, and only about the amount. */
+const WHERE_OR_WITH = new RegExp([
+  String.raw`\belsewhere\b`, String.raw`\b(?:at|in|with|from|by)\s+(?:(?:an?|any|our|the|your)\s+)?(?:non-?\s?)?(?:panel|network|government|restructured|public|private|community|appointed|approved|participating)\s+(?!company|assets?|transport)\p{L}+`,
+  String.raw`\b(?:outside|within)\s+(?:of\s+)?(?:Singapore|Malaysia|(?:the|your)\s+(?:panel|network|country|home\s+country))\b`, String.raw`\bin\s+(?:Singapore|Malaysia)\b(?!\s+dollars?\b)`, String.raw`(?<=\s)overseas\b`,
+  String.raw`\b(?:with(?:out)?|on|upon|by)\s+(?:(?:an?|our|the|your|prior|written)\s+){0,2}(?:(?:GP|doctor|specialist|panel)(?:['\u2019]s)?\s+)?(?:referral|pre-?\s?approval|approval|pre-?\s?authori[sz]ation|prescription|referral\s+letter)\b`, String.raw`\breferred\s+by\b`,
+  String.raw`\b(?:referral|referral\s+letter|letter|pre-?\s?approval|approval|pre-?\s?authori[sz]ation|prescription)\s+(?:is\s+)?(?:needed|required)\b`,
+].join("|"), "giu");
+/** Two figures of one benefit, each with whom it is for: "S$5,000 (adult) / S$2,000 (child)". Shown alone, an adult could take the
+ * child's as theirs. The whole statement must be this shape, and the two must be different people. */
+const WHOM = String.raw`(?:adults?|child(?:ren)?|self|main\s+insured|insured|member|employee|spouse|husband|wife|parents?|dependants?|dependents?|seniors?|policyholder)`;
+const SUM = String.raw`(?:(?:up\s+to|max(?:imum)?(?:\s+of)?)\s+)?(?:\p{Sc}|[A-Z]{1,3}\p{Sc}|[A-Z]{3})\s?\d[\d,]*(?:\.\d+)?(?:\s?(?:million|mil|k|m)\b)?(?:\s+(?:a|per|each|every)\s+(?:day|visit|trip|year|month|claim|week|night))?`;
+const WHOM_AFTER = String.raw`\s*(?:\(\s*(?:(?:per|for|each)\s+(?:an?\s+|each\s+|the\s+|your\s+)?)?(?<w>${WHOM})\s*\)|(?:(?:per|for|each)\s+(?:an?\s+|each\s+|the\s+|your\s+)?)?(?<v>${WHOM}))`;
+const WHOM_BEFORE = String.raw`(?<w>${WHOM})\s*[:\u2013-]?\s*`;
+const part = (s: string, n: number) => s.replace("<w>", `<w${n}>`).replace("<v>", `<v${n}>`);
+const SPLIT = String.raw`\s*(?:[/,;|&+]|and|[,;]\s*and)\s*`;
+const BY_WHOM = [
+  new RegExp(String.raw`^${SUM}${part(WHOM_AFTER, 1)}${SPLIT}${SUM}${part(WHOM_AFTER, 2)}\s*\.?$`, "iu"),
+  new RegExp(String.raw`^${part(WHOM_BEFORE, 1)}${SUM}${SPLIT}${part(WHOM_BEFORE, 2)}${SUM}\s*\.?$`, "iu"),
+];
+export function byWhom(own: string): boolean {
+  const g = BY_WHOM.map((re) => re.exec(own.trim())?.groups).find(Boolean);
+  if (!g) return false;
+  const one = (g.w1 ?? g.v1).toLowerCase(), two = (g.w2 ?? g.v2).toLowerCase(), figures = moneyIn(own);
+  return one !== two && figures.length === 2 && figures[0].value !== figures[1].value;
+}
 const PLAIN = new Set("payable paid daily weekly monthly yearly annually per a an the and or on in is are session sessions occurrence basis each every day week month year visit trip event claim person amount sum benefit also for up to".split(" "));
 /** Only plain words stand between the figure before and these: "S$100,000 critical illness accelerated" and "premium payable in
  * 12 monthly instalments" are about something else (Critic on #1596). In a bracket of its own, only a premium or bonus is. */
@@ -138,9 +164,10 @@ export function lineQualifier(line: string | null | undefined, benefit: string, 
   if (unfinished(text)) return null;
   const cell = text, name = benefit.replace(/\s+/g, " ").trim();
   const own = name && cell.toLowerCase().startsWith(name.toLowerCase()) ? cell.slice(name.length).replace(/^\s*[:\-\u2013\u2014|]\s*/, "").trim() : cell;
+  if (typeof what === "number" && own.length <= LONGEST && byWhom(own) && !said.some((t) => says(flat(t), flat(own)))) return own;
   if (!own || own.length > LONGEST || !oneStatement(own)) return null;
   const known = said.map(flat).join(" | "), amount = typeof what === "number" ? what : NaN;
-  const left = [...own.matchAll(LIMITS), ...[...own.matchAll(HOW_PAID)].filter((m) => aboutAmount(own, m.index))].filter((m) => {
+  const left = [...own.matchAll(LIMITS), ...[...own.matchAll(HOW_PAID), ...own.matchAll(WHERE_OR_WITH)].filter((m) => aboutAmount(own, m.index))].filter((m) => {
     const rest = own.slice(m.index);
     // "Up to S$600" straight before the row's own amount is the figure itself, and so is the row's own share.
     if (/^(?:up\s+to|max(?:imum)?(?:\s+of)?|limited\s+to)\s/i.test(m[0]) && Math.abs((moneyIn(rest)[0]?.value ?? NaN) - amount) < 0.005) return false;
