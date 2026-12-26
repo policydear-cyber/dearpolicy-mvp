@@ -45,8 +45,29 @@ function failure(step: UploadStep, status: number, body: Record<string, unknown>
 }
 /** Every wait ends. On weak phone signal a request can go unanswered without ever failing, and "Uploading… 40%" then
  * stayed for good with the button off. A file still moving, however slowly, is never cut off: only silence is. The
- * last step checks the stored file, so it may take as long as the server allows it (maxDuration 300 s). */
+ * last step checks the stored file, so it may take as long as the server allows it (maxDuration 300 s in
+ * app/api/policies/upload/finalize; a test holds the two together). */
 export const START_LIMIT_MS = 60_000, SILENCE_LIMIT_MS = 120_000, FINISH_LIMIT_MS = 310_000;
+
+/** How long to wait once the whole file has been handed over. The browser counts bytes as sent when it passes them to the
+ * device's own buffer, which can hold the last few MB, and then says nothing more while they go out and storage takes
+ * them in. So: three minutes, plus the time those bytes need at 10 KB a second (Test engineer 1, PR 1610: 3.5 MB at
+ * 20 KB a second finished at 180 s, and was being stopped at 120). */
+export const answerLimitMs = (bytes: number): number => 180_000 + Math.min(bytes, 8 * 1024 * 1024) / 10;
+
+/** Counts silence only while the device is awake: after a gap far longer than the tick, the phone slept or the page was
+ * in the background, and the wait starts again so the connection can pick up. Returns how to say "heard" and "stop". */
+const TICK_MS = 5_000;
+function silenceWatch(onSilent: () => void) {
+  let silent = 0, limit = SILENCE_LIMIT_MS, last = Date.now();
+  const timer = setInterval(() => {
+    const gap = Date.now() - last;
+    last = Date.now();
+    silent = gap > 4 * TICK_MS ? 0 : silent + gap;
+    if (silent >= limit) { clearInterval(timer); onSilent(); }
+  }, TICK_MS);
+  return { heard: (nextLimit: number) => { silent = 0; last = Date.now(); limit = nextLimit; }, stop: () => clearInterval(timer) };
+}
 
 /** The request, with a dropped connection (the browser's own "Failed to fetch", "Load failed", "NetworkError…") or no
  * answer within the limit said plainly. */
@@ -61,16 +82,17 @@ async function send(step: "start" | "finalize", url: string, init: RequestInit, 
 function putWithProgress(url: string, body: Blob, headers: Record<string, string>, onProgress?: (sent: number) => void): Promise<{ status: number; text: string }> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    let silence: ReturnType<typeof setTimeout>;
-    const heard = () => { clearTimeout(silence); silence = setTimeout(() => { giveUp(); xhr.abort(); }, SILENCE_LIMIT_MS); };
     const giveUp = () => reject(new UploadError(uploadFailureMessage("send", { status: 0, timedOut: true })));
+    const watch = silenceWatch(() => { giveUp(); xhr.abort(); });
     xhr.open("PUT", url);
     for (const [k, v] of Object.entries(headers)) xhr.setRequestHeader(k, v);
-    xhr.upload.onprogress = (e) => { heard(); if (e.lengthComputable) onProgress?.(e.loaded); };
-    xhr.onload = () => { clearTimeout(silence); resolve({ status: xhr.status, text: xhr.responseText }); };
-    xhr.onerror = () => { clearTimeout(silence); reject(failure("send", 0)); };
-    xhr.ontimeout = () => { clearTimeout(silence); giveUp(); };
-    heard();
+    xhr.upload.onprogress = (e) => {
+      watch.heard(e.loaded >= body.size ? answerLimitMs(body.size) : SILENCE_LIMIT_MS);
+      if (e.lengthComputable) onProgress?.(e.loaded);
+    };
+    xhr.onload = () => { watch.stop(); resolve({ status: xhr.status, text: xhr.responseText }); };
+    xhr.onerror = () => { watch.stop(); reject(failure("send", 0)); };
+    xhr.ontimeout = () => { watch.stop(); giveUp(); };
     xhr.send(body);
   });
 }

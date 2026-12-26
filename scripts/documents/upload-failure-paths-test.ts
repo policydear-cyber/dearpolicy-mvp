@@ -19,9 +19,9 @@ import * as errors from "@/lib/documents/processing-errors";
 import { ACCEPTED_FORMATS_MESSAGE, DAMAGED_DOCX_MESSAGE, DAMAGED_PDF_MESSAGE, NOT_A_REAL_PDF_MESSAGE, validateDocumentUpload } from "@/lib/documents/formats";
 import { failedDocumentAdvice, unreadablePagesAdvice, notReadPagesAdvice } from "@/lib/documents/failure-advice";
 import { POLL_LIMIT_MS, pollDelay } from "@/lib/documents/poll-schedule";
-import { LONG_WAIT_MINUTES, UPLOAD_COPY, documentReadLabel, isReadingFinishedLine, isReadingNotice, pageList, readingNotice, readingFinishedSummary, readingWaitCopy, unreadPageNumbers, uploadFailureMessage } from "@/lib/documents/upload-problems";
+import { LONG_WAIT_MINUTES, CHANGE_NOT_CONFIRMED, UPLOAD_COPY, documentReadLabel, isReadingFinishedLine, isReadingNotice, mayHaveArrived, pageList, readingNotice, readingFinishedSummary, readingWaitCopy, unreadPageNumbers, uploadFailureMessage } from "@/lib/documents/upload-problems";
 import { customerError, customerMessage } from "@/components/customer-text";
-import { FINISH_LIMIT_MS, SILENCE_LIMIT_MS, START_LIMIT_MS, UploadError, uploadPolicyDocument } from "@/components/upload-document";
+import { FINISH_LIMIT_MS, SILENCE_LIMIT_MS, answerLimitMs, START_LIMIT_MS, UploadError, uploadPolicyDocument } from "@/components/upload-document";
 
 void realFetch;
 /** One made-up database for the whole file (the spend check before any reading, and the Home count). */
@@ -105,40 +105,75 @@ test("network error during upload: never the browser's raw 'Failed to fetch', an
 });
 
 test("no answer at all: every step of an upload ends by itself, and a slow file that keeps moving is never cut off", async (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"] });
   const settle = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); await new Promise((r) => setImmediate(r)); };
+  /** Awake time passes in small steps; a phone asleep jumps. */
+  const awake = async (ms: number) => { for (let left = ms; left > 0; left -= 1000) t.mock.timers.tick(Math.min(1000, left)); await settle(); };
+  const asleep = async (ms: number) => { t.mock.timers.setTime(Date.now() + ms); await settle(); };
   const silentFetch = (answers: Record<string, unknown>) => { globalThis.fetch = (async (url: string | URL, init?: RequestInit) => {
     if (answers[String(url)]) return new Response(JSON.stringify(answers[String(url)]), { status: 200 });
     return new Promise((_, reject) => init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError"))));
   }) as typeof fetch; };
   const message = (state: { error?: UploadError }) => state.error?.message;
-  const run = () => { const state: { error?: UploadError; done?: boolean } = {}; void uploadPolicyDocument(pdfFile()).then(() => { state.done = true; }, (e) => { state.error = e; }); return state; };
+  const run = async (size = 1_000_000) => { const state: { error?: UploadError; done?: boolean } = {}; void uploadPolicyDocument(pdfFile(size)).then(() => { state.done = true; }, (e) => { state.error = e; }); await settle(); return state; };
 
   silentFetch({});
-  const start = run(); await settle();
-  t.mock.timers.tick(START_LIMIT_MS - 1); await settle();
+  const start = await run();
+  await awake(59_000);
   assert.equal(start.error, undefined);
-  t.mock.timers.tick(1); await settle();
+  await awake(1_000);
   assert.equal(message(start), UPLOAD_COPY.connectionLost);
 
-  // The file: 40% sent, then silence. Before this, the page said "Uploading… 40%" for good.
   let xhr!: { upload: { onprogress?: (e: { lengthComputable: boolean; loaded: number }) => void }; onload?: () => void; status: number; aborted: boolean };
   (globalThis as { XMLHttpRequest?: unknown }).XMLHttpRequest = class { status = 0; responseText = ""; upload = {}; aborted = false; constructor() { xhr = this; } open() {} setRequestHeader() {} send() {} abort() { this.aborted = true; } };
+  const moved = (loaded: number) => xhr.upload.onprogress?.({ lengthComputable: true, loaded });
   silentFetch({ "/api/policies/upload/start": signed.body });
-  const sending = run(); await settle();
-  for (let i = 1; i <= 10; i++) { t.mock.timers.tick(SILENCE_LIMIT_MS - 1); xhr.upload.onprogress?.({ lengthComputable: true, loaded: i * 80 }); }
-  await settle();
+
+  // Never a byte out: the wait counts from the send itself.
+  const nothing = await run();
+  await awake(115_000); assert.equal(nothing.error, undefined);
+  await awake(10_000); assert.equal(message(nothing), UPLOAD_COPY.timedOut);
+
+  // The file: slow for twenty minutes, then silence part-way. Before this, the page said "Uploading… 80%" for good.
+  const sending = await run();
+  for (let i = 1; i <= 11; i++) { await awake(110_000); moved(i * 80_000); }
   assert.equal(sending.error, undefined, "twenty minutes of slow progress goes on");
-  t.mock.timers.tick(SILENCE_LIMIT_MS); await settle();
+  await awake(125_000);
   assert.equal(message(sending), UPLOAD_COPY.timedOut);
   assert.equal(xhr.aborted, true, "nothing goes on being sent after the page said it stopped");
 
-  // Sent, and no word on whether it was taken in: it may have arrived.
-  const finishing = run(); await settle();
+  // Every byte handed over is not every byte gone: the last few MB wait in the device's own buffer, and storage takes its
+  // time. These three finished on main and were stopped at two minutes (Test engineer 1, PR 1610).
+  const buffered = await run(3_500_000);
+  moved(3_500_000); await awake(400_000);
+  assert.equal(buffered.error, undefined, "3.5 MB at 20 KB a second has nearly three minutes of silence, and more to spare");
   xhr.status = 200; xhr.onload?.(); await settle();
-  t.mock.timers.tick(FINISH_LIMIT_MS - 1); await settle();
+  await awake(FINISH_LIMIT_MS);
+  assert.equal(message(buffered), UPLOAD_COPY.connectionLostAtFinish, "it went on to the last step");
+  const slowStorage = await run(400_000);
+  moved(400_000); await awake(150_000);
+  assert.equal(slowStorage.error, undefined);
+  await awake(answerLimitMs(400_000) - 150_000 + 5_000);
+  assert.equal(message(slowStorage), UPLOAD_COPY.timedOut, "and this wait ends too");
+  assert.ok(answerLimitMs(50 * MB) <= 20 * 60_000, "even for the largest file");
+
+  // A phone that slept: the wait starts again on waking, as often as it sleeps.
+  const slept = await run();
+  moved(400_000);
+  for (let i = 0; i < 3; i++) { await awake(100_000); await asleep(135_000); }
+  await awake(100_000);
+  assert.equal(slept.error, undefined);
+  await awake(30_000);
+  assert.equal(message(slept), UPLOAD_COPY.timedOut);
+
+  // Sent, and no word on whether it was taken in: it may have arrived. The page waits longer than the server may take.
+  const allowed = Number(/maxDuration = (\d+)/.exec(readFileSync("app/api/policies/upload/finalize/route.ts", "utf8"))![1]) * 1000;
+  const reread = Number(/maxDuration = (\d+)/.exec(readFileSync("app/api/policies/reprocess/route.ts", "utf8"))![1]) * 1000;
+  const finishing = await run();
+  xhr.status = 200; xhr.onload?.(); await settle();
+  await awake(Math.max(allowed, reread) + 5_000);
   assert.equal(finishing.error, undefined);
-  t.mock.timers.tick(1); await settle();
+  await awake(30_000);
   assert.equal(message(finishing), UPLOAD_COPY.connectionLostAtFinish);
 });
 
@@ -448,7 +483,10 @@ test("OCR timeout or retries exhausted: our side, nothing wrong with the file, a
   assert.ok(isReadingFinishedLine(failed.text));
   for (const refused of Object.values(UPLOAD_COPY)) if (typeof refused === "string") assert.ok(!isReadingFinishedLine(refused), refused);
   const page = readFileSync("app/policies/page.tsx", "utf8");
-  assert.match(page, /\{statusIsError && !isReadingFinishedLine\(status\) && <strong>Not uploaded\. <\/strong>\}/);
+  assert.match(page, /\{statusIsError && !isReadingFinishedLine\(status\) && !mayHaveArrived\(status\) && <strong>Not uploaded\. <\/strong>\}/);
+  // An upload that may be on file is not called "Not uploaded." either (Test engineer 1, PR 1610).
+  for (const [key, text] of Object.entries(UPLOAD_COPY)) assert.equal(mayHaveArrived(text), key === "connectionLostAtFinish" || key === "finishFailed", key);
+  shown(CHANGE_NOT_CONFIRMED);
   assert.ok(!/\^Finished/.test(page), "no test for the dropped opening");
 });
 
