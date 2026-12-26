@@ -1097,6 +1097,20 @@ export function repairStoredRules(benefits:CatalogBenefit[]):CatalogBenefit[]{
         ?{...out,conditions:[...new Set([...out.conditions,PREVAILING_NOTE])]}:out;
     });
 }
+/** The passage with every other printed sum taken out, so a currency read from it is the one this figure is printed in, or
+ * one stated for the whole passage: "HK$5,000 (S$850)" is five thousand in HKD, never in SGD, and "$5,000 (AED 18,000)"
+ * states no currency for the five thousand (Critic). The sign beside the figure
+ * comes before one stated for the passage: "NZ$750 for burns. Claims are paid in S$" is NZD (Test engineer). */
+function besideFigure(quote:string,value:number):{own:string;rest:string}{
+  const figure=String.raw`(${PRINTED_FIGURE})${FIGURE_END}`;
+  const sums=new RegExp(String.raw`${CURRENCY_MARKER}\s?${figure}|(?<![\d.,])${figure}\s?(?!\$)${CURRENCY_MARKER}(?!\s?\d)`,"giu");
+  let own="";
+  const rest=quote.replace(sums,(sum:string,after:string|undefined,before:string|undefined)=>{
+    if(own||printedNumber(after??before,null,{lakh:groupsInLakhs(quote)})!==value)return " ";
+    own=sum;return sum;
+  });
+  return {own,rest:own?rest:quote};
+}
 export function validateCatalogFormula(input:{
   kind:string;value:number|null;currency:string|null;quote:string;
   factKey:string|null;offsetDays:number|null;maximumDays:number|null;coverageCurrency?:string|null;benefitName?:string|null;
@@ -1113,7 +1127,8 @@ export function validateCatalogFormula(input:{
   // against the personal schedule when used. Nothing is defaulted to SGD, and
   // a currency supplied by the reader but absent from the quote is not proof.
   // "A$400", "HK$5,000", "AED 2,000": a sign or code explicitCurrency does not know is still what the clause writes.
-  const quoted=explicitCurrency(input.quote)??currencyPrinted(input.quote);
+  const {own,rest}=input.kind==="sum_insured"?{own:"",rest:input.quote}:besideFigure(input.quote,value);
+  const quoted=explicitCurrency(own)??currencyPrinted(own)??explicitCurrency(rest)??currencyPrinted(rest);
   const declared=input.currency?statedCurrency(input.currency):null;
   if(quoted&&declared&&quoted!==declared)return none;
   const currency:string|null=quoted??(input.kind==="sum_insured"&&input.coverageCurrency?statedCurrency(input.coverageCurrency):null);
