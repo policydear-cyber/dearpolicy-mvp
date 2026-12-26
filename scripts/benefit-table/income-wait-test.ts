@@ -44,6 +44,15 @@ async function main() {
     for (const more of ["We waive this for cancer.", "A longer wait applies to stress."]) assert.deepEqual(got(`Notes:\n${SAID}\n${more}`), [[`${SAID} ${more}`]], more);
     for (const more of ["Free look period: 14 days", "Grace period: 30 days"]) assert.deepEqual(got(`Notes:\n${SAID}\n${more}`), [[SAID]], more);
   });
+  await test("another listed benefit's own wait leaves the income benefit's alone (Critic on #1617)", () => {
+    const others = ["Total and permanent disability", "Waiver of premium", "Hospital income"];
+    for (const other of others) {
+      const said = takenOffSentences([{ text: `Income protection\nDeferred period: 90 days\n${other}\nDeferred period: 14 days` }]);
+      assert.deepEqual(takenOffFor("Income protection", ["Income protection", other], said), ["Deferred period: 90 days"], other);
+      assert.deepEqual(takenOffFor("Income protection", ["Income protection"], said), [], `${other}, not listed`);
+      assert.deepEqual(takenOffFor(other, ["Income protection", other], said), [], other);
+    }
+  });
   await test("of two income benefits only the one named above has it, and never a lump sum", () => {
     const two = ["Income protection", "Accident weekly income"], said = takenOffSentences([{ text: "Income protection\nDeferred period: 90 days\nAccident weekly income" }]);
     assert.deepEqual(two.map((n) => takenOffFor(n, two, said)), [["Deferred period: 90 days"], []]);
