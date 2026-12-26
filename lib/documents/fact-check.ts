@@ -872,7 +872,7 @@ const UNDOES: Partial<Record<NonNullable<PolicyExtraction["documentRole"]>, RegE
   renewal_statement: /\b(?:unable|cannot|can\s?not|can['\u2019]t|will\s+not|won['\u2019]t|not\s+able|decided\s+not)\b[^.]*\brenew(?:ed|al)?\b/i,
   endorsement: /\bour\s+(?:[\p{L}-]+\s+){0,3}(?:address|office|telephone|phone|hotline|website|privacy|bank|name|opening\s+hours)\b|\b(?:could\s+not|cannot|can\s?not|unable\s+to|did\s+not|have\s+not|has\s+not|not\s+able\s+to)\s+(?:yet\s+)?(?:been\s+)?(?:ma[dk]e|appl(?:y|ied)|process(?:ed)?|change[d]?|accept(?:ed)?|agree[d]?|update[d]?)\b|\b(?:request|change|alteration)\s+is\s+(?:being\s+processed|under\s+review|pending)\b/iu,
 };
-const undoneByText = (role: NonNullable<PolicyExtraction["documentRole"]>, text: string) => text.replace(/[ \t]*\n(?=[ \t]*[a-z])/g, " ").split(/(?<=[.!?])\s+|\n/)
+const undoneByText = (role: NonNullable<PolicyExtraction["documentRole"]>, text: string) => text.replace(/(?<![ \t])[ \t]*\n(?=[ \t]*[a-z])/g, " ").split(/(?<=[.!?])\s+|\n/)
   .some((line) => UNDOES[role]?.test(line) && !/\b(?:if|when|whenever|where|unless|until|once|should|before|after|any|please|call)\b/i.test(line) && !(role === "premium_receipt" && /\b(?:not|no)\s+(?:be\s+)?refund/i.test(line)));
 /** A receipt prints the premium itself: a row with its figure ("Premium: S$210.00", "Premium paid    S$210.00") or a sentence
  * saying it was paid or received. Never one still to come, asked for again or left out (Test engineer: "Your premium of
@@ -880,7 +880,7 @@ const undoneByText = (role: NonNullable<PolicyExtraction["documentRole"]>, text:
 const PREMIUM_WORD = String.raw`(?:premiums?|contributions?|subscriptions?)`;
 const PREMIUM_ROW = new RegExp(String.raw`^\W*(?:[\p{L}-]+\s+){0,3}?${PREMIUM_WORD}\b[^.\d]{0,40}\d`, "iu");
 const PREMIUM_PAID = new RegExp(String.raw`\b${PREMIUM_WORD}\b.*\b(?:paid|received|deducted|debited|charged|collected)\b|\b(?:paid|received|receipt\s+of|deducted|debited|charged|collected|thank\s+you\s+for)\b.*\b${PREMIUM_WORD}\b`, "iu");
-const saysPremiumPaid = (text: string) => text.replace(/[ \t]*\n(?=[ \t]*[a-z])/g, " ").split(/(?<=[.!?])\s+|\n/)
+const saysPremiumPaid = (text: string) => text.replace(/(?<![ \t])[ \t]*\n(?=[ \t]*[a-z])/g, " ").split(/(?<=[.!?])\s+|\n/)
   .some((line) => /\d/.test(line) && (PREMIUM_ROW.test(line) || PREMIUM_PAID.test(line)) && !/\b(?:will|due|overdue|outstanding|unpaid|please|not|no|next|new|if|when|refund\w*|return\w*)\b/i.test(line));
 const TITLE_KEEPS = new Set(["premium_receipt", "renewal_statement", "annual_statement", "endorsement"]);
 /** A title that says the cover has ended, was refused or is only listed or enclosed: on any title line with no figure. */
@@ -905,7 +905,7 @@ const TOLD_NO_COVER = [
 /** Waiting for the household's money or the insurer's yes: never for a trip ("when you leave Singapore") or a waiting period. */
 const WAITS_FOR = /(?:\byour\s+|^\W*)(?:[\p{L}-]+\s+){0,2}?(?:cover(?:age)?|policy|insurance)\s+will\s+(?:only\s+)?(?:start|begin|commence)\s+(?:only\s+)?(?:once|when|after|on\s+receipt|upon)\b[^.]*\b(?:premiums?|pay(?:ment|s)?|paid|receiv\w*|receipt|approv\w*|accept\w*|underwrit\w*|sign(?:ed)?|application|proposal)\b/iu;
 const CONDITIONAL = /\b(?:if|when|whenever|where|unless|until|once|should|(?<!\d[ \t]*)may(?![ \t]*\d)|might|would|will|shall|can\s+be|before|after|any|claims?)\b/i;
-const toldNoCover = (text: string) => text.replace(/[ \t]*\n(?=[ \t]*[a-z])/g, " ").split(/(?<=[.!?])\s+|\n/)
+const toldNoCover = (text: string) => text.replace(/(?<![ \t])[ \t]*\n(?=[ \t]*[a-z])/g, " ").split(/(?<=[.!?])\s+|\n/)
   .some((line) => WAITS_FOR.test(line) || (!CONDITIONAL.test(line) && TOLD_NO_COVER.some((said) => said.test(line))));
 /** The title line itself is about something beside the cover ("Proof of Insurance Required", "Statement of Insurance Premiums"). */
 const ABOUT_COVER = /\b(?:required|proposed|pending|offers?|options?|exclusions?|premiums?|account|needs?|previous|former|conditional|reminder)\b/i;
@@ -1412,7 +1412,7 @@ const takenBack = (lines: readonly string[], i: number, amount: number) => {
   const under = lines.slice(i, i + 5);
   // The next payment in a list ends what is said about this one.
   const next = under.findIndex((l, n) => n > 0 && /\d[.,]\d{2}\b|[$\u00a3\u20ac]\s?\d/.test(l.replace(/\b\d{1,4}[./-]\d{1,2}[./-]\d{2,4}\b/g, " ")) && !moneyPrinted(l, amount));
-  const said = (next < 0 ? under : under.slice(0, next)).join("\n").replace(/[ \t]*\n(?=[ \t]*[a-z])/g, " ").split(/(?<=[.!?])\s+|\n/);
+  const said = (next < 0 ? under : under.slice(0, next)).join("\n").replace(/(?<![ \t])[ \t]*\n(?=[ \t]*[a-z])/g, " ").split(/(?<=[.!?])\s+|\n/);
   return said.some((s, n) => {
     const m = TAKEN_BACK.exec(s) ?? (n > 0 && moneyPrinted(said[n - 1]!, amount) ? IT_TAKEN_BACK.exec(s) : null);
     if (!m) return false;
