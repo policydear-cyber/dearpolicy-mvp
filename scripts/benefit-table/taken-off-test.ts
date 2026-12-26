@@ -58,6 +58,8 @@ async function main() {
     for (const s of ["In the first 2 years we return the premiums you paid.", "If you die in the first 2 years, we return the premiums you paid.", "If you cancel in the first 14 days, we return the premiums you paid.", "In the first 2 years we do not return the premiums you paid instead of the funeral benefit.", "We return the premiums you paid instead of the funeral benefit."]) assert.deepEqual(on(s, names), [], s);
     const first = "In the first 2 years we return the premiums you paid instead of the death benefit.";
     assert.deepEqual(takenOffSentences([{ text: `Plan B only:\n${first}` }]), []);
+    for (const above of ["Suicide", "This is about suicide.", "Death by accident", "Pre-existing illness"]) assert.deepEqual(takenOffSentences([{ text: `${above}\n${first}` }]), [], above);
+    assert.equal(takenOffSentences([{ text: `Accidental death benefit: S$50,000\n${first}` }]).length, 1);
     for (const more of ["If you die in an accident, we pay the death benefit.", "Death by accident is paid from day one.", "Accidental deaths are covered from the start.", "Policies that replaced an older one are not affected."]) assert.deepEqual(takenOffFor(DEATH, names, takenOffSentences([{ text: `${first}\n${more}` }])), [`${first} ${more}`]);
     assert.deepEqual(takenOffFor(DEATH, names, takenOffSentences([{ text: `${first}\nAccidental death benefit: S$50,000` }])), [first]);
   });
