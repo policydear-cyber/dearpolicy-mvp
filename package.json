@@ -397,6 +397,7 @@
     "policies:schedule-jump-test": "node --import tsx scripts/policies/schedule-jump-test.ts",
     "policies:dates-test": "node --import tsx scripts/policies/policy-dates-test.ts",
     "policies:lifetime-term-test": "node --import tsx scripts/policies/lifetime-term-test.ts",
+    "benefit-table:line-qualifier-test": "node --import tsx scripts/benefit-table/line-qualifier-test.ts",
     "benefit-table:raised-death-test": "node --import tsx scripts/benefit-table/raised-death-test.ts",
     "coverage:not-started-test": "node --import tsx scripts/coverage/not-started-test.ts",
     "coverage:starts-later-test": "node --import tsx scripts/coverage/starts-later-test.ts",
