@@ -337,6 +337,10 @@ const server = http.createServer((req, res) => {
         if (passwordMatches(r.user, body.password)) return authError(res, 422, "same_password", "New password should be different from the old password.");
         r.user.password_hash = createHash("sha256").update(`${r.user.email}\0${body.password}`).digest("hex");
       }
+      // As GoTrue: `data` is merged into the user's metadata, and a null removes that key.
+      if (body.data && typeof body.data === "object") {
+        r.user.user_metadata = Object.fromEntries(Object.entries({ ...r.user.user_metadata, ...body.data }).filter(([, v]) => v !== null));
+      }
       return send(res, 200, publicUser(r.user));
     }
 

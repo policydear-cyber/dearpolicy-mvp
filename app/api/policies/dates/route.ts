@@ -7,6 +7,7 @@ import { requireHouseholdOwner, NotHouseholdOwnerError } from "@/lib/household/r
 import { loadPolicyDates } from "@/lib/policies/policy-dates-load";
 import { withTripsOver } from "@/lib/policies/trips-over";
 import { withRenewalPayBy } from "@/lib/policies/renewal-pay-by";
+import { withOwnDays } from "@/lib/policies/own-days";
 import { singaporeDay } from "@/lib/benefit-table/dates";
 import { maskShownText } from "@/lib/chat/identity-numbers";
 
@@ -27,7 +28,9 @@ async function dates(request: NextRequest) {
     // A trip that is over is asked nothing, as its card on Home says it ended.
     const dated = await withTripsOver(ctx.householdId, loaded.policies).catch(() => loaded.policies);
     // The day a renewal notice asks to be paid by (TE2 round 159 #1). The list still loads if this cannot be read.
-    const policies = await withRenewalPayBy(ctx.householdId, dated, singaporeDay(new Date())).catch(() => dated);
+    const paid = await withRenewalPayBy(ctx.householdId, dated, singaporeDay(new Date())).catch(() => dated);
+    // The birthday a child's cover ends on, and the last day to change a plan, as its paper prints them (TE2 round 199).
+    const policies = !loaded.memberId ? paid : await withOwnDays(ctx.householdId, paid, { id: loaded.memberId, name: loaded.name ?? "", relationship: loaded.relationship ?? null, dateOfBirth: loaded.dateOfBirth }, singaporeDay(new Date())).catch(() => paid);
     return NextResponse.json(maskShownText({ memberId: loaded.memberId, policies, canAnswer: owner && loaded.answersReady }));
   } catch (error) {
     const response = routeErrorResponse(error);

@@ -37,6 +37,8 @@ export function documentFilter(p: Parameters<typeof isOwnDocument>[0] & { proces
   if (p.processing_status === "failed") return null;
   // An application whose cover has not started is nobody's policy yet: counted only under All (TE2 round 91 #2).
   if (p.application_paper) return null;
+  // A clinic's or hospital's bill is nobody's policy either: "Policies 3" counted one (TE2 round 200 #2).
+  if (p.document_role === "medical_bill") return null;
   return isOwnDocument(p) ? "personal" : "reference";
 }
 

@@ -15,7 +15,7 @@
 
 import { endedKindOf, type EndedKind } from "@/lib/policies/ended-card-line";
 import { dayOf, dayText, type PolicyDate } from "@/lib/policies/policy-dates";
-import type { PersonEnd } from "@/lib/policies/person-end-words";
+import type { PastBirthday, PersonEnd } from "@/lib/policies/person-end-words";
 import { ageLimitFor, type AgeLimit } from "@/lib/policies/age-limit-rules";
 import { statedCurrencyCode } from "@/lib/format/currency";
 
@@ -48,6 +48,7 @@ export type LifePolicy = {
   /** The age its own document says this person's cover stops at, the sentence as printed (age-limit.ts; TE2 round 156 #5). */
   ageLimit?: string;
   /** Its paper prints that cover stops with the job, as printed (ends-with-job.ts). */ endsWithJob?: string;
+  /** PolicyDate.pastBirthday and changeBy (own-days.ts). */ pastBirthday?: PastBirthday; changeBy?: string;
   /** With no end printed: "Lapsed on 3 Sep 2026", as its document prints (PolicyDate.lapsed). */
   lapsed?: string;
   /** When premiums stop, as printed (the latest of its covers), and the premium term in its own words when no date is. */
@@ -124,7 +125,7 @@ export function lifeStages(input: { dates: PolicyDate[]; covers: LifeCover[]; va
   // A printed age limit still ahead: not on a trip, nor when the policy's own printed end already falls after it.
   const limitOf = (p: PolicyDate, end: number | null): string | null => {
     // A letter giving this person's own last day says more than the age rule.
-    if (p.shortTerm || p.severalPolicies || p.personEnd || !input.ageLimits) return null;
+    if (p.shortTerm || p.severalPolicies || p.personEnd || p.pastBirthday || !input.ageLimits) return null;
     const seen = new Map(p.documentIds.flatMap((id) => input.ageLimits!.get(id) ?? []).map((l) => [l.sentence.toLowerCase(), l]));
     const limit = ageLimitFor([...seen.values()], { relationship: input.relationship ?? null, age: ageOn(born, input.today) });
     return limit && (end == null || (ageOn(born, end) ?? 0) <= limit.age) ? limit.sentence : null;
@@ -158,7 +159,7 @@ export function lifeStages(input: { dates: PolicyDate[]; covers: LifeCover[]; va
       endAge: end != null && !p.periodTerm ? ageOn(born, end) : null, ...(p.startsText && end != null && p.state !== "renewed" ? { startsText: p.startsText } : {}), ...(onFile && end != null && dayOf(onFile.until) != null && dayOf(onFile.until)! > end ? { renewalOnFile: { untilText: onFile.untilText } } : {}), ...(end == null && p.lifeTerm ? { lifeTerm: p.lifeTerm } : {}), ...(end == null && !p.lifeTerm && p.renewsYearly ? { renewsYearly: p.renewsYearly } : {}), ...(end == null && p.lapsed ? { lapsed: p.lapsed } : {}),
       ...(p.personEnd ? { personEnd: p.personEnd } : {}),
       ...(limitOf(p, end) ? { ageLimit: limitOf(p, end)! } : {}),
-      ...(p.endsWithJob ? { endsWithJob: p.endsWithJob } : {}),
+      ...(p.endsWithJob ? { endsWithJob: p.endsWithJob } : {}), ...(p.pastBirthday ? { pastBirthday: p.pastBirthday } : {}), ...(p.changeBy ? { changeBy: p.changeBy } : {}),
       premiumsEnd: premiumDay != null ? at(premiumDay) : null, premiumTerm: premiumDay == null && terms.length === 1 ? terms[0] : null, ...(premiumDay == null && !terms.length && !p.severalPolicies && once(p.documentIds) ? { paidOnce: true as const } : {}),
       ...(premiumDay == null && !p.severalPolicies && p.documentIds.some((id) => input.paidUp?.has(id)) ? { paidUp: true as const } : p.premiumsForLife && premiumDay == null && !terms.length ? { premiumsForLife: true as const } : {}),
       // Else its last printed date, when the page prints it as the maturity date (TE2 round 98 #2: no "Matures" row).

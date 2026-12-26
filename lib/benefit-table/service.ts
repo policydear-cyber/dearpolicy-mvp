@@ -7,6 +7,7 @@
  * checks, a re-read, a removed document or a removed person shows at once, and no stored row can go stale. */
 import { assembleTable, coverKeyOf, coversOf, sectionsOf, type BenefitTable, type Confirmation, type FamilyMember } from "./assemble";
 import { createHash } from "node:crypto";
+import { oncePerRequest, sharingNow } from "@/lib/db/once-per-request";
 import { buildId, readChecked, storeAvailable, writeChecked, storableKind } from "./checked-store";
 import { runAfterResponse } from "@/lib/http/background";
 import { checkReading, foldChildColumns, type CheckedReading, type PageCurrencies, type SourceDoc } from "./check";
@@ -859,8 +860,14 @@ async function withPaidParts(db: Db, accountId: string, readings: CheckedReading
   });
 }
 
-/** Each person's table, with the documents still waiting to be read. */
-export async function tableFor(db: Db, accountId: string, marks?: LoadMarks): Promise<{ table: BenefitTable; documents: Loaded["documents"]; links: Loaded["links"]; figureChecks?: FigureCheck[] }> {
+type BuiltTable = { table: BenefitTable; documents: Loaded["documents"]; links: Loaded["links"]; figureChecks?: FigureCheck[] };
+/** Each person's table, with the documents still waiting to be read. One page asks for it up to three times (its dates, its
+ * covers, its premiums), so within one request it is built once; each caller gets a copy of its own and may change it. */
+export async function tableFor(db: Db, accountId: string, marks?: LoadMarks): Promise<BuiltTable> {
+  const built = await oncePerRequest(["benefit table", accountId], () => buildTable(db, accountId, marks));
+  return sharingNow() ? structuredClone(built) : built;
+}
+async function buildTable(db: Db, accountId: string, marks?: LoadMarks): Promise<BuiltTable> {
   const l = await load(db, accountId, marks);
   const loadedAt = Date.now();
   // No confirmations: people never confirm or correct amounts (DC, 22 Oct 2026), so the table always uses the printed

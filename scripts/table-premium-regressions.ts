@@ -47,6 +47,15 @@ test("only an exact frequency is multiplied; any other wording leaves the premiu
   }
 });
 
+test("one trip's premium with no frequency printed is paid once, with the trip's dates (TE2 round 200 #1)", () => {
+  const trip = (o: Partial<TablePremiumCover> = {}) => run([cover({ product: "Quill Single Trip", cover: "Medical expenses overseas", premium: 46, premiumFrequency: null, documentPeriodFrom: "08/01/2027", documentPeriodTo: "19/01/2027", ...o })]);
+  const { items, leftOut } = trip();
+  assert.deepEqual([items.map((i) => [i.oneOff, i.amount, i.currency, i.period_start, i.period_end]), leftOut], [[[true, 46, "SGD", "2027-01-08", "2027-01-19"]], []]);
+  // Not one trip, or not known to be: still left out and named, never taken as paid once.
+  for (const o of [{ product: "Quill Travel" }, { product: "Quill Annual Multi-Trip" }, { product: "Quill Nomad Monthly Travel" }, { product: "Quill Home Contents" }, { product: "Quill Single Trip", documentPeriodTo: "07/01/2028" },
+    { currency: null, premiumCurrency: null }, { premiumFrequency: "As agreed" }, { documentPeriodTo: null }] as Partial<TablePremiumCover>[]) { const r = trip(o); assert.deepEqual([r.items.filter((i) => i.oneOff).length, r.leftOut.length], [0, 1], JSON.stringify(o)); }
+});
+
 test("a page that prints a first-year premium: that figure in the first policy year, the other from the anniversary", () => {
   const c = cover({ premium: 470.85, firstYearPremium: 376.68, premiumNote: "the page prints a different premium for the first policy year", firstYearFrom: "19/10/2026", documentPeriodFrom: "19/10/2026" });
   const [first] = run([c]).items;
