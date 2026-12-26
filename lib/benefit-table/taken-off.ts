@@ -26,7 +26,7 @@ const REVERSED = new RegExp(String.raw`^${NAMED}\s+(?:is|are|will\s+be)\s+(?:red
 export const TAKEN_OFF_SQL = String.raw`\m(taken\s+(off|out|from)|deducted\s+from|subtracted\s+from|part\s+of|paid\s+out\s+of|advance|reduces?|reduced\s+by|lowers?|lowered\s+by|comes?\s+(off|out)|deduct|subtract|take|accelerates?)\M`;
 const FILLER = new Set("a an any each every all the your this that and or for of on in payment payout benefit amount claim sum insured assured cover coverage limit paid made we have pay money total full earlier previous same policy plan under by us one".split(" "));
 /** Words of a benefit's name that the sentence may leave out. */
-const SAME = new Set("critical illness disease stage basic main lump".split(" "));
+const SAME = new Set("critical illness disease stage basic main lump total permanent".split(" "));
 const STAGE = new Set("early intermediate major advanced late".split(" "));
 /** A word that says the sentence is about something other than these two amounts. */
 const OTHER = /\b(?:not|never|no|unless|except|only|if|premiums?|excess|deductible|loans?|tax|fees?|charges?|spouse|child(?:ren)?|dependants?|instead|bonus(?:es)?)\b/iu;
@@ -34,20 +34,29 @@ const words = (t: string) => (t.normalize("NFKC").toLowerCase().match(/\p{L}+/gu
 
 /** A next sentence that changes this one: "This applies to Plan B only.", "However, the first claim is not taken off." */
 const GOES_ON = /^(?:(?:this|that)(?!\s+(?:plan|policy|certificate|document|schedule|letter|page|product|table|contract)\b)|these|those|it|they|however|but|except|unless|only|otherwise|provided)\b|\bnot\s+(?:be\s+)?(?:taken|deducted|subtracted|reduced|lowered|apply|applied)\b|^(?:if|where|when|for|with|under|on|before|after)\b.*\b(?:this|that)\b/iu;
-/** A line right above that says whose, which or when: "Plan B only:", "Optional Restore rider", "For your spouse". */
-const HEADS = /:$|^(?!.*[.!?]$)(?!.*\p{Sc}\s?\d).*\b(?:plans?|riders?|options?|optional|spouse|husband|wife|partner|child(?:ren)?|dependants?|before|after|until|only|if|previous|old|former)\b/iu;
+/** One plan, rider, option or person among several: "Plan B", "the Restore rider", "your spouse". "This policy" and "your plan" are the whole paper. */
+const ONE_PLAN = /\b[Pp]lans?\s+(?:\p{Lu}|\d)/u, ONE_OF = /\b(?:riders?|options?|optional|spouse|husband|wife|partner|son|daughter|child(?:ren)?|dependants?)\b/iu;
+const one = (t: string, own: readonly string[]) => { const rest = own.reduce((x, o) => (o.trim() ? x.split(o.trim()).join(" ") : x), t); return ONE_PLAN.test(rest) || ONE_OF.test(rest); };
+/** A heading over ordinary notes: "Notes:", "Important notes:", "How your benefits work together:". */
+const NOTES = /^(?:(?:important|general|other|additional)\s+)?(?:notes?|remarks?|information|terms|conditions|benefits?)\b[^:]{0,40}:$|^how\b[^:]*:$/iu;
+/** A line right above that says when it holds: "Before 2024", "Previous terms". */
+const WHEN = /^(?!.*[.!?]$)(?!.*\p{Sc}\s?\d).*(?:\b(?:before|after|until|from)\s.*\d|\b(?:only|previous|old|former)\b)/iu;
 export type TakenOff = { sentence: string; from: string[]; to: string[] };
 /** The sentences of a document's pages that say one payment comes off another amount. */
-export function takenOffSentences(pages: readonly { text: string }[]): TakenOff[] {
+export function takenOffSentences(pages: readonly { text: string }[], known: { product?: string | null; people?: readonly string[] } = {}): TakenOff[] {
+  const own = [known.product ?? ""], people = new Set((known.people ?? []).map((n) => words(n).join(" ")).filter(Boolean));
   return pages.flatMap((p) => letterSentences(p.text)).flatMap((sentence, i, all) => {
     if (sentence.length > 200 || /\d/.test(sentence) || OTHER.test(sentence.replace(/^(?:if|when|once)\s+we\b/i, ""))) return [];
     const m = SHAPES.map((re) => re.exec(sentence)).find(Boolean), r = m ? null : REVERSED.exec(sentence);
     if (!m && !r) return [];
     const said = (t: string) => words(t).filter((w) => !FILLER.has(w)), from = said(m ? m[1] : r![2]), to = said(m ? m[2] : r![1]);
-    if (!from.length || !to.length || HEADS.test(all[i - 1] ?? "")) return [];
+    if (!from.length || !to.length ) return [];
+    // Under a line that says whose, which or when, it is not said of the whole paper ("Plan B only:", "This section is for the Restore rider.").
+    const above = all[i - 1] ?? "";
+    if ((/:$/.test(above) && !NOTES.test(above)) || WHEN.test(above) || (!/\p{Sc}\s?\d/u.test(above) && one(above, own)) || people.has(words(above).join(" "))) return [];
     // Quoted with the sentences that change it, or not at all (Critic on #1606).
     let end = i + 1;
-    while (end < all.length && GOES_ON.test(all[end])) end++;
+    while (end < all.length && (GOES_ON.test(all[end]) || (/[.!]$/.test(all[end]) && (one(all[end], own) || /\bin\s+full\b|\bfull\s+(?:\p{L}+\s+){0,3}(?:amount|sum|benefit)\b/iu.test(all[end]))))) end++;
     const whole = all.slice(i, end).join(" ");
     return end - i > 3 || whole.length > 400 ? [] : [{ sentence: whole, from, to }];
   });

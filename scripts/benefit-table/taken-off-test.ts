@@ -34,10 +34,10 @@ async function main() {
     assert.deepEqual(on("Any critical illness payment is taken off the death benefit.", [DEATH, "Child critical illness", "Critical illness waiver of premium"]), []);
   });
   await test("quoted with the sentence that changes it, and not under a line that says whose or which (Critic on #1606)", () => {
-    const said = (text: string) => takenOffSentences([{ text }]).map((x) => x.sentence);
-    for (const next of ["This does not apply if you have the Restore rider.", "However, the first claim is not taken off.", "This applies to Plan B only.", "If you have the Restore rider, this does not apply."]) for (const gap of [" ", "\n"]) assert.deepEqual(said(`${SAID}${gap}${next}\nThis plan has no cash value.`), [`${SAID} ${next}`], next);
-    for (const above of ["Plan B only:", "Under Plan B:", "For your spouse:", "Before 2024:", "This is no longer the case:", "Optional Restore rider", "Restore Option"]) assert.deepEqual(said(`${above}\n${SAID}`), [], above);
-    for (const above of ["Major stage critical illness: S$120,000", "Notes", "Your plan pays each stage once."]) assert.deepEqual(said(`${above}\n${SAID}\nThis policy has no cash value.`), [SAID], above);
+    const said = (text: string) => takenOffSentences([{ text }], { product: "Tern Rider Care", people: ["Omar Aziz"] }).map((x) => x.sentence);
+    for (const next of ["This does not apply if you have the Restore rider.", "However, the first claim is not taken off.", "This applies to Plan B only.", "If you have the Restore rider, this does not apply.", "The Restore rider removes this reduction.", "Plan B pays each stage in full.", "In Plan A both are paid in full.", "Customers with the Restore rider keep the full amount.", "You keep the full major stage amount if you have the Restore rider."]) for (const gap of [" ", "\n"]) assert.deepEqual(said(`${SAID}${gap}${next}\nThis plan has no cash value.`), [`${SAID} ${next}`], next);
+    for (const above of ["Plan B only:", "Under Plan B:", "For your spouse:", "Before 2024:", "This is no longer the case:", "Optional Restore rider", "Restore Option", "The following applies only to Plan B.", "For Plan B only.", "This section is for the Restore rider.", "Omar Aziz"]) assert.deepEqual(said(`${above}\n${SAID}`), [], above);
+    for (const above of ["Major stage critical illness: S$120,000", "Notes", "Notes:", "Important notes:", "How your benefits work together:", "Your plan", "Before you claim", "Tern Critical Care Plan", "Tern Rider Care", "Your plan pays each stage once."]) assert.deepEqual(said(`${above}\n${SAID}\nThis policy has no cash value.`), [SAID], above);
     assert.deepEqual(said("Hospital cash is paid from the hospital stay."), []);
   });
   await test("Home's card keeps the amount it had", () => {
