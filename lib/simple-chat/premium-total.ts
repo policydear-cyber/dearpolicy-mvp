@@ -24,8 +24,9 @@ const TOTAL_WORD = String.raw`(?:yearly|annual|overall|combined|grand)\s+(?:tota
 const WORKED_TOTAL = String.raw`(?:yearly|annual|overall|combined|grand)\s+(?:(?:premium\s+)?(?:total|figure)|premiums?(?:\s+(?:amount|cost|sum))?)`;
 /** A negation of a yearly total or figure, directly or through a verb that gives, shows or adds one: "they don't give a
  * yearly total", "without a yearly figure" (live 16 Dec, PR 972 recheck). Never through "pay" or "cover" ("The plan does
- * not pay a yearly figure for hospital bills" is a benefit: Critic #976), and never "the annual amount" of a benefit. */
-const NEG_TOTAL = String.raw`(?:\b(?:no|not|never|without)\b|n['’]t\b)\s+(?:(?:give|gives|show|shows|state|states|print|prints|list|lists|include|includes|add|provide|provides|have|has|come\s+with|comes\s+with)\s+)?(?:(?:a|an|any|one|the)\s+)?(?:yearly|annual|overall|combined|grand)\s+(?:premium\s+)?(?:total|figure)\b`;
+ * not pay a yearly figure for hospital bills" is a benefit: Critic #976), and never "the annual amount" of a benefit.
+ * "Shown as printed, not as one yearly total" stood right above two yearly totals (live 26 Dec, PR 1566 recheck). */
+const NEG_TOTAL = String.raw`(?:\b(?:no|not|never|without|rather\s+than|instead\s+of)\b|n['’]t\b)\s+(?:(?:as|give|gives|show|shows|state|states|print|prints|list|lists|include|includes|add|provide|provides|have|has|come\s+with|comes\s+with)\s+)?(?:(?:a|an|any|one|the)\s+)?(?:single\s+)?(?:yearly|annual|overall|combined|grand)\s+(?:premium\s+)?(?:total|figure)\b`;
 const NOT_ADDED = new RegExp(String.raw`${NEG_TOTAL}|\b(?:not|never)\s+(?:been\s+)?(?:added|totall?ed|summed|combined)\b(?!\s+(?:to|into)\s+(?:your|the)\s+(?:account|policy|claim))`
   + String.raw`|\b(?:no|not\s+(?:a|any|one)|isn['’]t\s+(?:a|any))\s+${TOTAL_WORD}\b|\bno\s+total\b(?!\s+(?:cap|limit|loss|amount|payout|benefit|sum|claim|deductible|excess))`
   // "a single yearly total for the household is not shown" (live 17 Dec, PR 995 recheck): said above the totals the cards give.

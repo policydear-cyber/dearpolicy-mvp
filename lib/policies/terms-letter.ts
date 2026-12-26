@@ -24,7 +24,9 @@ const CHANGES = String.raw`will\s+(?:be\s+(?:changed|increased|raised|reduced|lo
 /** The same said of the insurer: "We are raising your excess from S$500 to S$1,000 from 01/02/2027." (TE2 round 178). */
 const WE_CHANGE = String.raw`we\s+(?:(?:are|will\s+be)\s+(?:changing|increasing|raising|reducing|lowering|decreasing|revising)|will\s+(?:change|increase|raise|reduce|lower|decrease|revise)|have\s+(?:changed|increased|raised|reduced|lowered|decreased|revised))\s+${SUBJECT}(?:\s+from\s+${AMOUNT}${EACH})?\s+to\s+${AMOUNT}${EACH}`;
 const FROM = String.raw`(?:from|with\s+effect\s+from|starting(?:\s+(?:from|on))?|as\s+from|on)\s+(?:the\s+)?${DATE}`;
-const SHAPES = [String.raw`${SUBJECT}\s+(?:${CHANGES})\s+${FROM}`, String.raw`${FROM},?\s+${SUBJECT}\s+(?:${CHANGES})`, String.raw`${WE_CHANGE}\s+${FROM}`, String.raw`${FROM},?\s+${WE_CHANGE}`].map((s) => new RegExp(`^${s}[.!]?$`, "iu"));
+/** "As you asked, the death benefit is reduced from S$120,000 to S$100,000 from 1 December 2026." (TE2 round 194). */
+const ASKED = String.raw`(?:(?:as\s+(?:you\s+(?:have\s+)?|per\s+your\s+)?(?:asked|requested|request|instructed|instructions?)|(?:at|following|further\s+to|in\s+line\s+with|based\s+on)\s+your\s+(?:recent\s+)?(?:request|instructions?))(?:\s+(?:of|dated|on)\s+(?:the\s+)?${PRINTED_DATE})?,?\s+)?`;
+const SHAPES = [String.raw`${SUBJECT}\s+(?:${CHANGES})\s+${FROM}`, String.raw`${FROM},?\s+${SUBJECT}\s+(?:${CHANGES})`, String.raw`${WE_CHANGE}\s+${FROM}`, String.raw`${FROM},?\s+${WE_CHANGE}`].map((s) => new RegExp(`^${ASKED}${s}[.!]?$`, "iu"));
 /** A choice, a condition or a letter taken back is no plain change. */
 const NOT_PLAIN = /\b(?:if|unless|once|provided|subject\s+to|accept\w*|agree\w*|choose|option\w*|propos\w*|quotation|quote|estimat\w*|illustrat\w*|for\s+example|may|would|could|in\s+error|by\s+mistake|disregard|ignore|withdrawn|draft|will\s+not|riders?)\b/iu;
 const ABOUT = new RegExp(String.raw`\b(?:${TERM}s?|terms|cancel\w*|terminat\w*|surrender\w*|laps\w*|ended|decided\s+not|in\s+error|by\s+mistake|disregard|ignore)\b`, "iu");

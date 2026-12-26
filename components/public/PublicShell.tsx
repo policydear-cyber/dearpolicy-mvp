@@ -21,7 +21,7 @@ export default function PublicShell({ children, onLearn, authPage = false, theme
       <a className="public-skip" href="#public-main">Skip to content</a>
       <header className="public-header">
         <Link className="public-brand" href="/" aria-label="DearPolicy home">
-          <img className="brand-logo" src="/dearpolicy-logo.png" alt="DearPolicy" width={827} height={161} />
+          <img className="brand-logo" src="/dearpolicy-logo.webp" alt="DearPolicy" width={827} height={161} />
         </Link>
         <nav className="public-nav" aria-label="Main">
           <Link className={`public-nav-link${onLearn ? " active" : ""}`} href="/learn" aria-current={onLearn ? "page" : undefined}>Learn</Link>

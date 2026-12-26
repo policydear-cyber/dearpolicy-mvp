@@ -232,6 +232,15 @@ export function longListAdvice(message: string | null | undefined): { what: stri
     ? { what: LONG_LIST_NOTE, next: "If something is missing, save the pages that show it as a separate PDF and upload that." } : null;
 }
 
+/** One person's schedule or certificate with no policy number on it (lib/documents/fact-check.ts onlyNumberMissing), most often
+ * a photo with part of the page cut off: its cover is not counted, and the card says why and what helps. */
+export const NO_NUMBER_NOTE = "No policy number was found on this document, so the cover in it isn't counted yet.";
+/** Found by its exact words wherever it sits. */
+export function noNumberAdvice(message: string | null | undefined): { what: string; next: string } | null {
+  return (message ?? "").includes(NO_NUMBER_NOTE)
+    ? { what: NO_NUMBER_NOTE, next: "If part of the page is cut off, upload it again with the whole page showing. If not, upload the policy schedule, which prints the number." } : null;
+}
+
 /** Scanned pages of a ready document that no reader looked at (lib/documents/processing-errors.ts notReadPagesNote).
  * Found by its own exact shape wherever it sits, like the note above. Nothing is known to be wrong with those pages, so
  * the next step never asks for a clearer copy. Allow-list: any other wording gives null. */

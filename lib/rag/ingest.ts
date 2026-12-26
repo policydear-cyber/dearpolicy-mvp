@@ -7,7 +7,8 @@ import { addReadingProblems, saveReportCard } from "@/lib/reading-quality/store"
 import { HOLDS_COVER_KEY, NON_COVER_ROLES, PAYMENT_ROLES, ROLE_WORDS, statementHoldsCover, bundleSegments, mendOcrRows, printedOrder, printsPolicyNumber, settleOcrFigures, type BundleSegment } from "@/lib/documents/messy";
 import { attachedDocuments, attachedNote, pdfShellProblem } from "@/lib/documents/pdf-shell";
 import { DOCUMENT_READ_IN_PART_MESSAGE, DOCUMENT_READ_IN_PART_FINAL_MESSAGE, DOCUMENT_READING_FAILED_MESSAGE, INCOMPLETE_PDF_MESSAGE, UNREADABLE_PHOTO_MESSAGE, DOCUMENT_READING_RETRY_MESSAGE, DOCUMENT_READING_SERVICE_MESSAGE, TemporaryProcessingError, isQuotaOrSpendStop, noPagesProblem, quotaStopReason, UNOPENABLE_DOCUMENT_MESSAGE, UNREADABLE_DOCUMENT_MESSAGE, USER_ACTIONABLE_PROCESSING_ERRORS, UserActionableProcessingError, unreadablePagesNote, notReadPagesNote, withPageNotes } from "@/lib/documents/processing-errors";
-import { LONG_LIST_NOTE } from "@/lib/documents/failure-advice";
+import { singaporeToday } from "@/lib/policies/record-when";
+import { LONG_LIST_NOTE, NO_NUMBER_NOTE } from "@/lib/documents/failure-advice";
 import { documentDateFrom, ensureEvidenceSchema, evidenceColumnsReady, policyNumberAppears, printedDateAppears, printedDateMatches, printedDates } from "@/lib/documents/evidence";
 import { annotateCoverageEvidence, annotateLedgerEvidence, isCopyOf, markConflicts } from "@/lib/documents/evidence-store";
 import { classifyPipelineError } from "@/lib/jobs/pipeline-worker";
@@ -29,7 +30,7 @@ import { chunkPages } from "@/lib/documents/chunk";
 import { deletePolicyPassages, indexPolicyPassages, pineconeEnabled } from "@/lib/rag/pinecone";
 import { buildCodeOnlyExtraction, extractPolicyStructure, replyCutShort, detectHighConfidenceReferenceRole, type PolicyExtraction } from "@/lib/ai/extract-policy";
 import { REFERENCE_ROLES, deterministicDocumentRole, formNameExact, documentAuthority, looksLikeActualPersonName, printedDocumentRole, roleOnReread, sanitizePolicyExtraction } from "@/lib/documents/intelligence";
-import { factCheckExtraction, personNamed } from "@/lib/documents/fact-check";
+import { factCheckExtraction, onlyNumberMissing, personNamed } from "@/lib/documents/fact-check";
 import { withoutExamplePeople } from "@/lib/documents/example-person";
 import { nonPersonInsured } from "@/lib/documents/non-person-insured";
 import { PolicyExtractionSchema } from "@/lib/ai/extract-policy";
@@ -710,6 +711,7 @@ export function readyNote(extraction: PolicyExtraction, pages: PdfPage[], notes:
   const holds = notes.find((n) => /^This PDF has /.test(n));
   if (holds) out.push(holds);
   if (notes.includes(LONG_LIST_NOTE)) out.push(LONG_LIST_NOTE);
+  if (notes.includes(NO_NUMBER_NOTE)) out.push(NO_NUMBER_NOTE);
   const turned = pages.filter((p) => p.turnedBy);
   if (turned.length) out.push((turned.length === 1 ? "Page " + turned[0].pageNumber + " was" : "Pages " + turned.map((p) => p.pageNumber).join(", ") + " were") + " sideways or upside down; DearPolicy turned " + (turned.length === 1 ? "it" : "them") + " upright to read " + (turned.length === 1 ? "it" : "them") + ".");
   if (notes.some((n) => n.startsWith("The pages of this file are out of order"))) out.push("The pages are out of order in the file; DearPolicy read them in their printed order.");
@@ -765,20 +767,27 @@ const SCHEDULE_ROLES = ["personal_schedule", "certificate", "endorsement"];
  * the same period, it is the same schedule uploaded twice: the copy read from a
  * photo or scan gives way to the one with a text layer (else the later upload
  * gives way) and is kept as a marked copy. For an earlier period, the earlier
- * schedule gives way to the newer one. Never across households. */
-async function settleSameSchedule(args: ProcessPolicyArgs, extraction: PolicyExtraction, pages: PdfPage[]) {
+ * schedule gives way to the newer one, or, when the newer one has not started yet, the newer one waits for its start
+ * (lib/policies/coming-schedules.ts). Never across households, and never across people: one number is printed on two
+ * people's own papers too, and a paper gives way only to one that names everybody it names (lib/policies/insured-names.ts;
+ * TE2 round 194: the certificate that ended first left every page). */
+async function settleSameSchedule(args: { accountId: string; policyId: string }, extraction: Pick<PolicyExtraction, "documentRole" | "policyNumber" | "renewalOrExpiryDate" | "startDate">, pages: Pick<PdfPage, "text" | "extractionMethod">[]) {
   if (!SCHEDULE_ROLES.includes(extraction.documentRole ?? "")) return;
   const mine = pages.map((p) => p.text).join("\n");
   const myNative = pages.every((p) => (p.extractionMethod ?? "native") === "native");
-  const others = (await query<{ id: string; original_filename: string | null; policy_number: string | null; effective_date: string | null; renewal_or_expiry_date: string | null; native: boolean; text: string }>(
-    `SELECT p.id::text,p.original_filename,p.policy_number,p.effective_date::text,p.renewal_or_expiry_date::text,
+  const { differentPeople, insuredOf, insuredPeopleSql, namedOnlyIn } = await import("@/lib/policies/insured-names");
+  const others = (await query<{ id: string; original_filename: string | null; policy_number: string | null; effective_date: string | null; renewal_or_expiry_date: string | null; native: boolean; text: string; people: unknown }>(
+    `SELECT p.id::text,${insuredPeopleSql("p")} AS people,p.original_filename,p.policy_number,p.effective_date::text,p.renewal_or_expiry_date::text,
             bool_and(coalesce(to_jsonb(pp)->>'extraction_method','native')='native') AS native,string_agg(pp.text,E'\n' ORDER BY pp.page_number) AS text
        FROM policies p JOIN policy_pages pp ON pp.policy_id=p.id AND pp.account_id=p.account_id
       WHERE p.account_id=$1 AND p.id<>$2 AND ${activePredicate("p")} AND p.superseded_at IS NULL AND p.processing_status='ready' AND p.document_role=ANY($3::text[])
-      GROUP BY p.id,p.original_filename,p.policy_number,p.effective_date,p.renewal_or_expiry_date`, [args.accountId, args.policyId, SCHEDULE_ROLES])).rows;
-  const myFile = (await query<{ f: string | null }>(`SELECT original_filename f FROM policies WHERE id=$1 AND account_id=$2 AND ${activePredicate()}`, [args.policyId, args.accountId])).rows[0]?.f ?? "this upload";
+      GROUP BY p.id,p.account_id,p.extracted_json,p.original_filename,p.policy_number,p.effective_date,p.renewal_or_expiry_date`, [args.accountId, args.policyId, SCHEDULE_ROLES])).rows;
+  const me = (await query<{ f: string | null; people: unknown }>(`SELECT p.original_filename f,${insuredPeopleSql("p")} AS people FROM policies p WHERE p.id=$1 AND p.account_id=$2 AND ${activePredicate("p")}`, [args.policyId, args.accountId])).rows[0];
+  const myFile = me?.f ?? "this upload", myPeople = insuredOf(me?.people);
   const myDates = new Set(printedDates(mine));
   for (const other of others) {
+    const theirPeople = insuredOf(other.people);
+    if (differentPeople(myPeople, theirPeople)) continue;
     const same = (extraction.policyNumber && printsPolicyNumber(other.text, extraction.policyNumber)) || (other.policy_number && printsPolicyNumber(mine, other.policy_number));
     if (!same) continue;
     const myEnd = extraction.renewalOrExpiryDate || null, theirEnd = other.renewal_or_expiry_date;
@@ -808,7 +817,18 @@ async function settleSameSchedule(args: ProcessPolicyArgs, extraction: PolicyExt
     } else if (myEnd && theirEnd) {
       const mineNewer = myEnd > theirEnd;
       [older, newer, olderFile, newerFile] = mineNewer ? [other.id, args.policyId, other.original_filename ?? "an earlier upload", myFile] : [args.policyId, other.id, myFile, other.original_filename ?? "an earlier upload"];
-      const olderEnd = mineNewer ? theirEnd : myEnd;
+      const olderEnd = mineNewer ? theirEnd : myEnd, start = (mineNewer ? extraction.startDate : other.effective_date) ?? null;
+      // Next year's schedule on file before it starts: this year's is still the one in force (TE2 round 190 #1).
+      const { setAsideUntilStart, waitsForStart } = await import("@/lib/policies/coming-schedules");
+      if (waitsForStart(start, olderEnd, singaporeToday())) {
+        await setAsideUntilStart(args.accountId, newer, start!, older);
+        await clearSetAsideConflicts(args.accountId, older);
+        if (newer === args.policyId) return;
+        continue;
+      }
+      // Still running beside a newer one that doesn't name somebody it insures: both stay, until the older one has ended
+      // (settleEndedEverywhere). A renewal that starts as it ends replaces it at once.
+      if (olderEnd >= singaporeToday() && !(start && start >= olderEnd) && (older === args.policyId ? namedOnlyIn(myPeople, theirPeople) : namedOnlyIn(theirPeople, myPeople)).length) continue;
       note = `An earlier schedule of the same policy (ending ${new Date(olderEnd + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })}), replaced by the newer schedule “${newerFile}”; kept for reference.`;
     } else continue;
     const { supersedePolicyDocument } = await import("@/lib/policies/quarantine/store");
@@ -817,9 +837,27 @@ async function settleSameSchedule(args: ProcessPolicyArgs, extraction: PolicyExt
         extracted_json=jsonb_set(coalesce(extracted_json,'{}'::jsonb),'{documentNotes}',coalesce(extracted_json->'documentNotes','[]'::jsonb)||to_jsonb($3::text)),updated_at=now()
       WHERE id=$1 AND account_id=$2`, [older, args.accountId, note]);
     await query(`UPDATE policies SET extracted_json=jsonb_set(coalesce(extracted_json,'{}'::jsonb),'{documentNotes}',coalesce(extracted_json->'documentNotes','[]'::jsonb)||to_jsonb($3::text)),updated_at=now()
-      WHERE id=$1 AND account_id=$2`, [newer, args.accountId, `“${olderFile}” is ${samePeriod ? "a copy of this schedule" : "an earlier schedule of this policy"}.`]);
+      WHERE id=$1 AND account_id=$2 AND NOT coalesce(extracted_json->'documentNotes','[]'::jsonb) @> to_jsonb($3::text)`, [newer, args.accountId, `“${olderFile}” is ${samePeriod ? "a copy of this schedule" : "an earlier schedule of this policy"}.`]);
+    // A copy states the same amounts: nothing conflicts, and its rows stay marked as the kept schedule's duplicates.
+    if (!samePeriod) await clearSetAsideConflicts(args.accountId, newer);
     if (older === args.policyId) return;
   }
+}
+
+/** Notes that two schedules of one policy state different amounts are written while both are on file as current: once one
+ * is set aside, the kept one no longer contradicts it (Critic on #1570). */
+async function clearSetAsideConflicts(accountId: string, keptId: string): Promise<void> {
+  await markConflicts(accountId, keptId).catch((error) => console.warn(`conflict notes not refreshed (${error instanceof Error ? error.name : "unknown"})`));
+}
+
+/** settleSameSchedule for a schedule read earlier, from what is stored of it. */
+export async function settleStoredSchedule(accountId: string, policyId: string): Promise<void> {
+  const row = (await query<{ document_role: string | null; policy_number: string | null; start: string | null; ends: string | null }>(
+    `SELECT document_role,policy_number,effective_date::text AS start,renewal_or_expiry_date::text AS ends FROM policies WHERE id=$1 AND account_id=$2 AND ${activePredicate()} AND superseded_at IS NULL`, [policyId, accountId])).rows[0];
+  if (!row) return;
+  const pages = (await query<{ text: string | null; method: string | null }>("SELECT text,to_jsonb(pp)->>'extraction_method' AS method FROM policy_pages pp WHERE policy_id=$1 AND account_id=$2 ORDER BY page_number", [policyId, accountId])).rows;
+  await settleSameSchedule({ accountId, policyId }, { documentRole: row.document_role as PolicyExtraction["documentRole"], policyNumber: row.policy_number, renewalOrExpiryDate: row.ends, startDate: row.start },
+    pages.map((p) => ({ text: p.text ?? "", extractionMethod: (p.method ?? undefined) as PdfPage["extractionMethod"] })));
 }
 
 /** Thrown at a reading's next step once the person has deleted the document: the reading stops there, writes nothing
@@ -1206,6 +1244,10 @@ export async function processPolicy(args: ProcessPolicyArgs) {
     if (messyNotes.length) extraction.documentNotes = [...new Set([...extraction.documentNotes, ...messyNotes])];
     // Read again, a document keeps its earlier type unless this reading is personal proof of cover (DC 5 Nov).
     extraction.documentRole = await documentRoleOnReread(args, extraction, pages);
+    // The number may be on a page that could not be read: that page has its own note.
+    if (!extraction.documentRole && !extraction.policyNumber && !extraction.groupPolicyNumber && !pages.some((p) => p.unreadable || p.unchecked) && onlyNumberMissing(raw.documentRole, pages.map((p) => p.text).join("\n"), pages, extraction.insuredPeople.map((p) => p.name))) {
+      messyNotes.push(NO_NUMBER_NOTE); extraction.documentNotes = [...new Set([...extraction.documentNotes, NO_NUMBER_NOTE])];
+    }
     const noCover = NON_COVER_ROLES.has(extraction.documentRole ?? "");
     // The reading named people, and none of them is printed in the document:
     // nobody is linked by name. Like a reading that could not finish, the
@@ -1687,6 +1729,10 @@ export async function processPolicy(args: ProcessPolicyArgs) {
     // year's schedule of the same policy, is not a second policy.
     await settleSameSchedule(args, extraction, pages).catch((error) => {
       console.warn("Duplicate check failed for policy " + args.policyId + ":", error instanceof Error ? error.message : error);
+    });
+    const { bringInComing } = await import("@/lib/policies/coming-schedules");
+    await bringInComing(args.accountId, settleStoredSchedule).catch((error) => {
+      console.warn("Coming schedules not checked for policy " + args.policyId + ":", error instanceof Error ? error.message : error);
     });
     // Checkpoint 14i: "Policy ingest/extraction" was named as a required
     // telemetry call site (scripts/launch-check.ts's privacy_safe_

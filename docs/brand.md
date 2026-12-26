@@ -138,7 +138,8 @@ Figures are tabular wherever amounts line up.
 ## Logo
 
 - The wordmark is `public/dearpolicy-logo.png`: "DEAR" in brand brown,
-  "POLICY" in accent orange. Use it as supplied: never recolour, stretch,
+  "POLICY" in accent orange. Pages load `public/dearpolicy-logo.webp`, the same
+  picture in a file a fifth of the size. Use it as supplied: never recolour, stretch,
   outline or set it on a photo.
 - It sits on the white page. In dark mode it keeps a cream
   plate (`--logo-plate`) rather than being inverted.

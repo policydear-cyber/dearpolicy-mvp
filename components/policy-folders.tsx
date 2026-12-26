@@ -5,7 +5,8 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { Icon } from "@/components/icons";
 import { coverSheet } from "@/components/cover-kinds";
 import { customerError } from "@/components/customer-text";
-import { uploadPolicyDocument } from "@/components/upload-document";
+import { UploadError, uploadPolicyDocument } from "@/components/upload-document";
+import { forHousehold } from "@/components/for-household";
 import { documentReadLabel } from "@/lib/documents/upload-problems";
 import { folderShown, folderSuggestions, folderTitle, folderTitles, policyStarters, sameNumberSchedules, slotForRole, SLOT_HINTS, SLOT_LABELS, type FolderDoc, type FolderSuggestion, type FolderView } from "@/lib/policies/folder-view";
 import type { FolderSlot } from "@/lib/policies/folders";
@@ -31,6 +32,8 @@ type Member = { id: string; display_name: string; relationship: string };
 type Props = {
   documents: FolderPageDoc[];
   family: Member[];
+  /** The household the page shows, so an upload never lands in another one opened since. */
+  household: () => string | null;
   name: (doc: FolderPageDoc) => string;
   /** Called after anything changes the library (an upload), so the page reloads its documents. */
   onLibraryChanged: () => Promise<void> | void;
@@ -55,23 +58,26 @@ async function send(url: string, method: string, body?: unknown) {
   return payload;
 }
 
-/** Uploads files one at a time; returns the documents made and the names of any that did not upload. */
-async function uploadAll(files: { file: File; slot: FolderSlot }[], memberId: string | null, progress: (text: string) => void) {
+/** Uploads files one at a time; returns the documents made and the names of any that did not upload. `elsewhere`: another
+ * household is open now, so the rest were not tried and nothing more is to be saved from this form. */
+async function uploadAll(files: { file: File; slot: FolderSlot }[], memberId: string | null, household: string | null, progress: (text: string) => void) {
   const made: { policyId: string; slot: FolderSlot }[] = [];
   const failed: string[] = [];
+  let elsewhere = "";
   for (const [i, { file, slot }] of files.entries()) {
     progress(files.length === 1 ? "Uploading…" : `Uploading ${i + 1} of ${files.length}…`);
     try {
-      const { policyId } = await uploadPolicyDocument(file, { familyMemberId: memberId });
+      const { policyId } = await uploadPolicyDocument(file, { familyMemberId: memberId, household });
       made.push({ policyId, slot });
     } catch (error) {
+      if (error instanceof UploadError && error.reasonCode === "ANOTHER_HOUSEHOLD_OPEN") { elsewhere = error.message; break; }
       failed.push(`${file.name} (${customerError(error, "the upload did not go through").replace(/\.$/, "")})`);
     }
   }
-  return { made, failed };
+  return { made, failed, elsewhere };
 }
 
-export function PolicyFolders({ documents, family, name, onLibraryChanged, onFolders }: Props) {
+export function PolicyFolders({ documents, family, household, name, onLibraryChanged, onFolders }: Props) {
   const [ready, setReady] = useState(false);
   const [canManage, setCanManage] = useState(false);
   const [folders, setFolders] = useState<FolderView[]>([]);
@@ -130,7 +136,7 @@ export function PolicyFolders({ documents, family, name, onLibraryChanged, onFol
     {!canManage && <p className="muted" data-testid="owner-only-note">Only the household owner can change policies.</p>}
     {notice && <div className={`upload-status${notice.error ? " error" : ""}`} role={notice.error ? "alert" : "status"} data-testid="folder-notice">{notice.text}<button type="button" className="mini-button" onClick={() => setNotice(null)} aria-label="Dismiss">✕</button></div>}
 
-    {creating && <CreatePolicy family={family} documents={documents} name={name} folders={folders} title={title} initial={creating}
+    {creating && <CreatePolicy family={family} household={household} documents={documents} name={name} folders={folders} title={title} initial={creating}
       onCancel={() => setCreating(null)}
       onDone={async (text, error) => { setCreating(null); await onLibraryChanged(); await changed(text, error); }} />}
 
@@ -143,7 +149,7 @@ export function PolicyFolders({ documents, family, name, onLibraryChanged, onFol
 
     {/* "Are these all the documents for this policy?" is asked of one folder at a time, the first unfinished one: four
         single-document policies asked it four times over (TE2 round 51 #2, DC 16 Dec: only lines of high value). */}
-    <div className="folder-list">{folders.map((f) => <Folder key={f.id} folder={f} asks={f.id === askingId} title={title(f)} allFolders={folders} handled={auto.handled} titleOf={title} docs={docs} documents={documents} family={family} name={name}
+    <div className="folder-list">{folders.map((f) => <Folder key={f.id} folder={f} asks={f.id === askingId} title={title(f)} allFolders={folders} handled={auto.handled} titleOf={title} docs={docs} documents={documents} family={family} household={household} name={name}
       canManage={canManage} onChanged={changed} onLibraryChanged={onLibraryChanged} />)}</div>
   </section>;
 }
@@ -156,8 +162,8 @@ function DocLine({ doc, name }: { doc: FolderPageDoc | undefined; name: (d: Fold
     {read.tone === "ready" && doc.replaced_by_later && <small className="folder-doc-state" data-testid="folder-doc-replaced"><span className="folder-doc-sep" aria-hidden="true"> · </span>Replaced by a later schedule</small>}</>;
 }
 
-function Folder({ folder, asks, title, allFolders, handled, titleOf, docs, documents, family, name, canManage, onChanged, onLibraryChanged }: {
-  folder: FolderView; asks: boolean; title: string; allFolders: FolderView[]; handled: ReadonlySet<string>; titleOf: (f: FolderView) => string; docs: Map<string, FolderPageDoc>; documents: FolderPageDoc[]; family: Member[]; name: (d: FolderPageDoc) => string;
+function Folder({ folder, asks, title, allFolders, handled, titleOf, docs, documents, family, household, name, canManage, onChanged, onLibraryChanged }: {
+  folder: FolderView; asks: boolean; title: string; allFolders: FolderView[]; handled: ReadonlySet<string>; titleOf: (f: FolderView) => string; docs: Map<string, FolderPageDoc>; documents: FolderPageDoc[]; family: Member[]; household: () => string | null; name: (d: FolderPageDoc) => string;
   canManage: boolean; onChanged: (text: string, error?: boolean) => Promise<void>; onLibraryChanged: () => Promise<void> | void;
 }) {
   const [adding, setAdding] = useState(false);
@@ -165,13 +171,13 @@ function Folder({ folder, asks, title, allFolders, handled, titleOf, docs, docum
   const [busy, setBusy] = useState(false);
   const patch = async (body: unknown, done: string) => {
     setBusy(true);
-    try { await send(`/api/policies/folders/${folder.id}`, "PATCH", body); await onChanged(done); }
+    try { await send(forHousehold(`/api/policies/folders/${folder.id}`, household()), "PATCH", body); await onChanged(done); }
     catch (e) { await onChanged(customerError(e, "That didn't save. Please try again."), true); }
     finally { setBusy(false); setArmed(null); }
   };
   const remove = async () => {
     setBusy(true);
-    try { await send(`/api/policies/folders/${folder.id}`, "DELETE"); await onChanged(`Deleted the folder for ${title}. Its documents are still on file.`); }
+    try { await send(forHousehold(`/api/policies/folders/${folder.id}`, household()), "DELETE"); await onChanged(`Deleted the folder for ${title}. Its documents are still on file.`); }
     catch (e) { await onChanged(customerError(e, "That didn't delete. Please try again."), true); }
     finally { setBusy(false); setArmed(null); }
   };
@@ -208,7 +214,7 @@ function Folder({ folder, asks, title, allFolders, handled, titleOf, docs, docum
       <button type="button" className="mini-button" disabled={busy} onClick={() => setAdding(true)}>No, add more</button>
     </div>}
 
-    {canManage && adding && <AddDocuments folder={folder} folders={allFolders} title={titleOf} documents={documents} family={family} name={name} onCancel={() => setAdding(false)}
+    {canManage && adding && <AddDocuments folder={folder} folders={allFolders} title={titleOf} documents={documents} family={family} household={household} name={name} onCancel={() => setAdding(false)}
       onDone={async (text, error) => { setAdding(false); await onLibraryChanged(); await onChanged(text, error); }} />}
 
     {canManage && !adding && <div className="folder-actions">
@@ -261,30 +267,34 @@ function OnFile({ documents, skip, chosen, onChange, name, folders, title }: { d
   </fieldset>;
 }
 
-function CreatePolicy({ family, documents, name, folders, title, initial, onCancel, onDone }: {
-  family: Member[]; documents: FolderPageDoc[]; name: (d: FolderPageDoc) => string; folders: FolderView[]; title: (f: FolderView) => string;
+function CreatePolicy({ family, household, documents, name, folders, title, initial, onCancel, onDone }: {
+  family: Member[]; household: () => string | null; documents: FolderPageDoc[]; name: (d: FolderPageDoc) => string; folders: FolderView[]; title: (f: FolderView) => string;
   initial: { people: string[]; existing: string[] }; onCancel: () => void; onDone: (text: string, error?: boolean) => Promise<void>;
 }) {
   const [people, setPeople] = useState<string[]>(initial.people);
   const choice = useChoice(initial.existing);
   const [errors, setErrors] = useState<{ people?: string; documents?: string }>({});
+  const [problem, setProblem] = useState("");
   const [progress, setProgress] = useState("");
   const busy = !!progress;
 
   async function save(complete: boolean) {
     const next = { people: people.length ? undefined : "Required", documents: complete && !choice.count ? "Add at least one document" : undefined };
-    setErrors(next);
+    setErrors(next); setProblem("");
     if (next.people || next.documents) return;
-    const { made, failed } = await uploadAll(choice.chosen, people.length === 1 ? people[0] : null, setProgress);
+    const { made, failed, elsewhere } = await uploadAll(choice.chosen, people.length === 1 ? people[0] : null, household(), setProgress);
+    // What was chosen stays while nothing was uploaded: the form used to close and take it away (Test engineer, PR 1556).
+    if (elsewhere) { setProgress(""); setProblem(made.length ? `${elsewhere} The documents that uploaded are on file.` : elsewhere); return; }
     setProgress("Saving…");
     try {
-      await send("/api/policies/folders", "POST", { people, complete: complete && !failed.length,
+      await send(forHousehold("/api/policies/folders", household()), "POST", { people, complete: complete && !failed.length,
         documents: [...choice.existing.map((policyId) => ({ policyId })), ...made] });
       const lost = failed.length ? ` ${failed.join(", ")} didn't upload. Use Add a document to try again.` : "";
       await onDone(`Saved the policy.${made.length ? " DearPolicy is reading its new documents now." : ""}${lost}`, failed.length > 0);
     } catch (e) {
       setProgress("");
-      await onDone(customerError(e, "The policy didn't save. Your documents are on file. Please try again.") + (made.length ? " The documents that uploaded are on file." : ""), true);
+      if (!made.length) { setProblem(customerError(e, "The policy didn't save. Please try again.")); return; }
+      await onDone(customerError(e, "The policy didn't save. Please try again.") + " The documents that uploaded are on file.", true);
     }
   }
 
@@ -304,12 +314,13 @@ function CreatePolicy({ family, documents, name, folders, title, initial, onCanc
       <button type="button" className="button" disabled={busy} onClick={() => void save(false)} data-testid="create-not-yet">Not yet, save for now</button>
       <button type="button" className="mini-button" disabled={busy} onClick={onCancel}>Cancel</button>
     </div>
+    {problem && <div className="upload-status error" role="alert" data-testid="folder-problem">{problem}</div>}
     {progress && <div className="upload-status" role="status">{progress}</div>}
   </div>;
 }
 
-function AddDocuments({ folder, folders, title, documents, family, name, onCancel, onDone }: {
-  folder: FolderView; folders: FolderView[]; title: (f: FolderView) => string; documents: FolderPageDoc[]; family: Member[]; name: (d: FolderPageDoc) => string; onCancel: () => void; onDone: (text: string, error?: boolean) => Promise<void>;
+function AddDocuments({ folder, folders, title, documents, family, household, name, onCancel, onDone }: {
+  folder: FolderView; folders: FolderView[]; title: (f: FolderView) => string; documents: FolderPageDoc[]; family: Member[]; household: () => string | null; name: (d: FolderPageDoc) => string; onCancel: () => void; onDone: (text: string, error?: boolean) => Promise<void>;
 }) {
   const [slot, setSlot] = useState<FolderSlot>("other");
   const choice = useChoice();
@@ -319,13 +330,16 @@ function AddDocuments({ folder, folders, title, documents, family, name, onCance
   async function add() {
     if (!choice.count) { setError("Choose a document"); return; }
     setError("");
-    const { made, failed } = await uploadAll(choice.chosen, people.length === 1 ? people[0] : null, setProgress);
+    const { made, failed, elsewhere } = await uploadAll(choice.chosen, people.length === 1 ? people[0] : null, household(), setProgress);
+    if (elsewhere) { setProgress(""); setError(made.length ? `${elsewhere} The documents that uploaded are on file.` : elsewhere); return; }
     setProgress("Saving…");
     try {
-      if (made.length || choice.existing.length) await send(`/api/policies/folders/${folder.id}`, "PATCH", { add: [...choice.existing.map((policyId) => ({ policyId })), ...made] });
-      await onDone(`Added.${made.length ? " DearPolicy is reading it now." : ""}${failed.length ? ` ${failed.join(", ")} didn't upload. Please try again.` : ""}`, failed.length > 0);
+      if (made.length || choice.existing.length) await send(forHousehold(`/api/policies/folders/${folder.id}`, household()), "PATCH", { add: [...choice.existing.map((policyId) => ({ policyId })), ...made] });
+      const added = made.length || choice.existing.length;
+      await onDone(`${added ? "Added." : ""}${made.length ? " DearPolicy is reading it now." : ""}${failed.length ? ` ${failed.join(", ")} didn't upload. Please try again.` : ""}`.trim(), failed.length > 0);
     } catch (e) {
       setProgress("");
+      if (!made.length) { setError(customerError(e, "That didn't save. Please try again.")); return; }
       await onDone(customerError(e, "That didn't save. Please try again."), true);
     }
   }
