@@ -28,7 +28,7 @@ async function main() {
   }
   for (const k of Object.keys(process.env)) if (/API_KEY|ANTHROPIC|OPENAI/i.test(k)) delete process.env[k];
   globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
-  const ids = Array.from({ length: 16 }, () => randomUUID());
+  const ids = Array.from({ length: 21 }, () => randomUUID());
   Object.assign(process.env, { DEV_AUTH_ENABLED: "1", DEARPOLICY_BENEFIT_TABLE: "1", DEARPOLICY_ALPHA_ACCOUNTS: ids.join(",") });
   const { query } = await import("@/lib/db/client");
   const { GET: dashboard } = await import("@/app/api/dashboard/route");
@@ -122,6 +122,30 @@ async function main() {
       const shown = await coverage(); assert.ok(shown.includes(second.person === "Omar Aziz" ? "Omar Aziz" : "Cobalt Dental Cover"), shown); assert.doesNotMatch(shown, /This cover starts on/, JSON.stringify(second));
     }
   });
+  // A home-loan plan from January, whose schedule line and falling sum are read, and a letter that says it has not started (TE2 round 211 #2).
+  const loan = async (id: string, falls: boolean, letter: boolean, words = "Your cover has not started yet.") => {
+    const user = randomUUID(), pid = randomUUID(), P = "Harrow Home Loan Protector", N = "HL-5528-3", quote = `Death benefit: S$480,000${falls ? ", falling each year as the loan is repaid" : ""}`;
+    await query("INSERT INTO accounts(id,name) VALUES($1,'Test household loan plan')", [id]); await query("INSERT INTO household_members(household_id,user_id,role) VALUES($1,$2,'owner')", [id, user]);
+    const member = (await query<{ id: string }>("INSERT INTO family_members(account_id,display_name,relationship) VALUES($1,'Noor Aziz','self') RETURNING id", [id])).rows[0].id;
+    const add = async (doc: string, role: string, from: string | null, text: string) => {
+      await query(`INSERT INTO policies(id,account_id,family_member_id,product_name,insurer,policy_number,policy_type,original_filename,storage_key,processing_status,quarantine_status,personal_coverage_confirmed,document_role,document_authority,effective_date)
+        VALUES($1,$2,$3,$4,'Harrow Mutual',$5,'Life',$6,$6,'ready','scan_clean',true,$7,95,$8)`, [doc, id, member, P, N, `${doc}.pdf`, role, from]);
+      await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source) VALUES($1,$2,$3,'upload')", [doc, member, id]); await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)", [id, doc, text]);
+    };
+    await add(pid, "personal_schedule", iso(20), `Policy Schedule\nHarrow Mutual\n${P}\nPolicy no. ${N}\nInsured person: Noor Aziz\n${quote}`);
+    await query("INSERT INTO policy_coverages(account_id,policy_id,family_member_id,category,amount,currency,product_name,source_page,evidence_text,evidence_verified,confirmed) VALUES($1,$2,$3,'Death',480000,'SGD',$4,1,$5,true,true)", [id, pid, member, P, quote]);
+    const doc = reading(P, N, [["Death benefit", 480000]], iso(20), iso(8000));
+    Object.assign(doc.covers[0], { cover: "Death benefit", quote, sumInsured: { amount: 480000, currency: "SGD" } }); Object.assign(doc.benefits[0], { quote });
+    await query("INSERT INTO benefit_readings(policy_id,account_id,reading,model,prompt_version,read_at) VALUES($1,$2,$3::jsonb,'test',$4,now())", [pid, id, JSON.stringify({ document: doc, pages: [] }), PROMPT_VERSION]);
+    if (letter) await add(randomUUID(), "insurer_letter", null, `Harrow Mutual\nPolicy Number: ${N}\nDate: 17/12/2026\nDear Noor Aziz,\n${words}`);
+    await relink(appDb, standIn([{ section: sectionKeyOf(pid, { section: null, column: null }), cover: coverKeyOf({ product: P, cover: "Death benefit", plan: null }), why: "own" }]), id);
+    process.env.DEV_ACCOUNT_ID = user;
+    return ((await (await dashboard(new NextRequest(`http://localhost/api/dashboard?familyMemberId=${member}`))).json()) as { coverages: (Tile & { category: string })[] }).coverages.find((c) => c.category === "Death")!;
+  };
+  for (const [k, falls, letter] of [[16, false, false], [17, true, false], [18, false, true], [19, true, true]] as const) await test(`a loan plan from next month starts then (falls ${falls}, letter ${letter})`, async () => {
+    const t = await loan(ids[k], falls, letter); assert.equal(t.status, "covered"); assert.ok(t.startsText, JSON.stringify(t));
+  });
+  await test("control: any other letter of the policy may be about cover in force", async () => { assert.equal((await loan(ids[20], true, true, "We have changed your address as you asked.")).startsText, undefined); });
   const { coverStartsLater } = await import("@/lib/coverage/cover-starts-later");
   await test("the sentence: whole, about all the cover, one day", () => {
     const at = (s: string) => coverStartsLater(s, "2026-12-01"), MARCH = Date.UTC(2027, 2, 1) / 86_400_000;

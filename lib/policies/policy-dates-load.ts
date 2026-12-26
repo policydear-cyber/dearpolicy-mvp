@@ -9,7 +9,7 @@ import { oncePerRequest } from "@/lib/db/once-per-request";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { loadPolicyInventory } from "@/lib/policies/inventory";
 import { singaporeDay } from "@/lib/benefit-table/dates";
-import { inDateOrder, dayOf, dayText, householdPolicyDates, printedProductName, renewalPapersOf, sharingDocuments, type DatedCover, type PaymentRecord, type PolicyDate } from "@/lib/policies/policy-dates";
+import { ENDS_SOON_DAYS, inDateOrder, dayOf, dayText, householdPolicyDates, printedProductName, renewalPapersOf, sharingDocuments, type DatedCover, type PaymentRecord, type PolicyDate } from "@/lib/policies/policy-dates";
 import { documentName, normalizedIdentifier } from "@/lib/policies/document-name";
 import { applyPersonEnds } from "@/lib/policies/person-end-dates";
 import { letterDay, namesEveryone, printedEarlyEnd } from "@/lib/policies/early-policy-end";
@@ -31,6 +31,13 @@ import { inForceDocumentIds, inForceForDates, withoutEarlierSchedules } from "@/
 
 /** What an insurer's letter is filed as. */
 const EARLY_END_ROLES = ["other", "insurer_letter"];
+const isoDay = (day: number) => new Date(day * 86_400_000).toISOString().slice(0, 10);
+/** The policy runs until the sooner day the insurer's letter gives. */
+function endsEarlier(p: PolicyDate, to: { on: string; sentence: string; source: PolicyDate["source"] }, today: number): void {
+  const day = dayOf(to.on)!, daysLeft = day - today;
+  Object.assign(p, { state: daysLeft <= ENDS_SOON_DAYS ? "ends_soon" : "until", endsOn: to.on, endsText: dayText(day), daysLeft, source: to.source, endsEarly: to.sentence, sooner: p.sooner.filter((s) => (dayOf(s.endsOn) ?? day) < day) });
+  delete p.nextTerm;
+}
 
 /** One person's policy dates from stored documents, readings, premium records and the household's "I didn't renew it"
  * answers (lib/policies/policy-dates.ts). No model call. `member` null: the household's first person. */
@@ -166,7 +173,12 @@ async function readPolicyDates(accountId: string, memberId: string | null, opts:
       const mine = endRows.filter((r) => r.id === id), number = normalizedIdentifier(mine[0].policy_number);
       if (!EARLY_END_ROLES.includes(mine[0].document_role ?? "") || !number || number.length < 5 || !own.has(number) || allNumbers.filter((set) => set.has(number)).length !== 1) continue;
       const end = printedEarlyEnd(mine.map((r) => ({ text: r.text ?? "" })), { number: mine[0].policy_number, insurer: mine[0].insurer, products, people: mine[0].family });
-      if (!end || end.day < started || !maturityDayCame(end.on, today)) continue;
+      if (!end || end.day < started) continue;
+      // A day still to come: the policy runs until then, not until the later day its schedule prints (TE2 round 211 #1). What was
+      // sent after this letter is what may take it back, so the letter's own date is what other papers are held to.
+      const ahead = end.day > today;
+      if (ahead ? !["until", "ends_soon", "no_date"].includes(p.state) || end.day >= (dayOf(p.endsOn) ?? Infinity) : !maturityDayCame(end.on, today)) continue;
+      const since = ahead ? letterDay(mine.map((r) => ({ text: r.text ?? "" }))) ?? -Infinity : end.day;
       // A letter that names one insured person of several may end that person's part only (Critic on #1599).
       if (end.insured && !namesEveryone(end.insured, (await query<{ name: string }>(
         `SELECT DISTINCT f.display_name::text AS name FROM policy_members pm JOIN family_members f ON f.id=pm.family_member_id AND f.account_id=pm.account_id AND ${activePredicate("f")}
@@ -180,14 +192,16 @@ async function readPolicyDates(accountId: string, memberId: string | null, opts:
         .filter((d) => same(d.policy_number) || p.documentIds.includes(d.id));
       if ([...new Set(others.map((d) => d.id))].some((other) => {
         const pages = others.filter((d) => d.id === other), text = pages.map((d) => ({ text: d.text ?? "" }));
-        if (after(pages[0].effective_date)) return true;
+        const from = printedDay((pages[0].effective_date ?? "").slice(0, 10));
+        if (after(pages[0].effective_date) || (ahead && from != null && from > Math.max(since, started))) return true;
         if (![...EARLY_END_ROLES, "endorsement"].includes(pages[0].document_role ?? "")) return false;
         const sent = letterDay(text);
-        if (sent != null && sent < end.day) return false;
+        if (sent != null && sent < since) return false;
         // Any other letter of this policy, unless it is older or says the same, keeps it on: it may say the end was wrong
         // in words no list holds ("Your policy has not ended.", "That letter was wrong."; Critic on #1474).
         return !printedEarlyEnd(text, { number: pages[0].policy_number, insurer: mine[0].insurer, products, people: mine[0].family });
       })) continue;
+      if (ahead) { endsEarlier(p, { on: isoDay(end.day), sentence: [end.sentence, ...(end.dayLine ? [end.dayLine] : [])].join(" "), source: { documentId: id, page: mine.find((r) => (r.text ?? "").includes(end.on))?.page_number ?? 1 } }, today); break; }
       p.state = "ended"; p.endedPrinted = { sentences: [end.sentence, ...(end.dayLine ? [end.dayLine] : [])], matured: false, early: true, ...(end.cancelled ? { cancelled: true } : {}), documentId: id };
       break;
     }
@@ -241,6 +255,13 @@ async function readPolicyDates(accountId: string, memberId: string | null, opts:
         const hit = carryTo.filter((p) => p.state !== "ended" && p.documentIds.some((id) => through.has(id)));
         if (hit.length !== 1) continue;
         hit[0].state = "ended"; hit[0].endedPrinted = q.endedPrinted;
+      }
+      // The same of a policy the letter ends on a day still to come.
+      for (const q of theirs.filter((x) => x.endsEarly && x.endsOn && !x.severalPolicies)) {
+        const through = new Set(shared.filter((x) => x.other === other && q.documentIds.includes(x.id)).map((x) => x.id));
+        const hit = carryTo.filter((p) => p.state !== "ended" && p.documentIds.some((id) => through.has(id)));
+        if (hit.length !== 1 || hit[0].endsEarly || !["until", "ends_soon", "no_date"].includes(hit[0].state) || dayOf(q.endsOn)! >= (dayOf(hit[0].endsOn) ?? Infinity)) continue;
+        endsEarlier(hit[0], { on: q.endsOn!, sentence: q.endsEarly!, source: q.source }, today);
       }
     }
   }

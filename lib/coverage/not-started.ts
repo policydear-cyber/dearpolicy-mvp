@@ -77,7 +77,15 @@ export function partsWithStarts<P extends { amount: number | null }>(parts: P[],
 const DATING_ROLES: ReadonlySet<string> = new Set(["personal_schedule", "schedule", "certificate"]);
 /** The roles that add to a policy from their own date: an endorsement, or a rider issued as its own paper. */
 const AMENDING_ROLES: ReadonlySet<string> = new Set(["endorsement", "rider"]);
-export type StartDocument = { id: string; document_role: string | null; effective_date: string | null; policy_number: string | null; /** The pages of a paper that is no schedule but may print the cover's own period. */ period_text?: string | null; /** Its pages that may print a later start of the cover itself (cover-starts-later.ts). */ start_text?: string | null };
+/** An insurer's letter saying the cover has yet to start ("Your cover has not started yet.", TE2 round 211 #2) is no sign that the
+ * policy is in force. Any other letter of the policy still is: a letter about this year's cover may be all there is of it beside
+ * next year's schedule. */
+const NOT_BEGUN = /\b(?:cover(?:age)?|policy|plan|insurance)\s+(?:(?:has|have)\s+not\s+(?:yet\s+)?(?:started|begun)|(?:is|are)\s+not\s+(?:yet\s+in\s+force|in\s+force\s+yet)|(?:does|will)\s+not\s+(?:start|begin)\s+(?:until|before)|(?:will\s+(?:not\s+)?)?(?:starts?|begins?)\s+on)\b/i;
+export const NOT_BEGUN_SQL = "(has|have|is|are|does|will)[[:space:]]+not[[:space:]]|(start|begin)s?[[:space:]]+on";
+const saysNotBegun = (d: StartDocument, today: number) => { const t = (d.letter_text ?? "").replace(/\s+/g, " "); if (!NOT_BEGUN.test(t) || NOT_FIRST.test(t)) return false;
+  // "Your cover starts on 1 June 2025." of a policy begun long ago: every start it prints must be to come.
+  return [...t.matchAll(new RegExp(String.raw`\b(?:start|begin)s?\s+on\s+(${PRINTED_DATE})`, "giu"))].every((m) => (dayOf(m[1]) ?? -Infinity) > today); };
+export type StartDocument = { id: string; document_role: string | null; effective_date: string | null; policy_number: string | null; /** The pages of a paper that is no schedule but may print the cover's own period. */ period_text?: string | null; /** Its pages that may print a later start of the cover itself (cover-starts-later.ts). */ start_text?: string | null; /** An insurer's letter that may say the cover has yet to start. */ letter_text?: string | null };
 const numberKey = (n: string | null) => (n ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
 
 /** A confirmation e-mail or welcome letter often is the only paper of a trip: "You are covered for this trip. Period of cover:
@@ -105,7 +113,7 @@ export function datedStarts(tileDocs: StartDocument[], siblings: StartDocument[]
   const out = new Map<string, string | null>();
   for (const d of docs) {
     const key = numberKey(d.policy_number);
-    const startedSibling = !!key && others.some((o) => o.id !== d.id && numberKey(o.policy_number) === key && ((dayOf(o.effective_date) ?? -Infinity) <= today));
+    const startedSibling = !!key && others.some((o) => o.id !== d.id && numberKey(o.policy_number) === key && ((dayOf(o.effective_date) ?? -Infinity) <= today) && !saysNotBegun(o, today));
     // An endorsement dated after today, beside the started schedule or certificate of the same policy: a cover found only
     // on the endorsement is what it adds from that date ("adds a Critical Illness Rider with effect from 01/01/2027":
     // TE2 round 148 saw it "Covered" a week early). The policy's own covers stay tied to the started schedule too, so

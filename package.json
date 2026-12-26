@@ -247,6 +247,7 @@
     "policies:widow-household-test": "node --import tsx scripts/policies/widow-household-test.ts",
     "policies:missed-premium-test": "node --import tsx scripts/policies/missed-premium-test.ts",
     "policies:grandchild-household-test": "node --import tsx scripts/policies/grandchild-household-test.ts",
+    "policies:moving-house-test": "node --import tsx scripts/policies/moving-house-test.ts",
     "policies:age-limit-test": "node --import tsx scripts/policies/age-limit-test.ts",
     "policies:paid-once-test": "node --import tsx scripts/policies/paid-once-test.ts",
     "policies:ended-on-documents-test": "node --import tsx scripts/policies/ended-on-documents-test.ts",

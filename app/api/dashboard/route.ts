@@ -55,7 +55,7 @@ import { DATING_ROLES as WAIT_ROLES, WAIT_SQL, waitsOnTile, newPolicyWaitNote, t
 import { GAP_SENTENCE_SQL, GAP_SPLIT_SQL, REINSTATED_SQL, gapTileNote, gapDocumentsFor, waitTileNote, type GapDocument } from "@/lib/coverage/reinstatement-gap";
 import { DEATH_BENEFIT_SQL, FIRST_DEATH_SQL, OTHER_BENEFIT_SQL, SECOND_DEATH_SQL, SENTENCE_SPLIT_SQL, firstDeathDocuments, jointTileNote, type JointDocument } from "@/lib/coverage/joint-cover";
 import { COVER_START_SQL } from "@/lib/coverage/cover-starts-later";
-import { PERIOD_ROLES, datedStarts, namesWithStarts, partsWithStarts, noteTileDocument, notStartedCategories, resetTileDocuments, tileDocuments, type StartDocument } from "@/lib/coverage/not-started";
+import { NOT_BEGUN_SQL, PERIOD_ROLES, datedStarts, namesWithStarts, partsWithStarts, noteTileDocument, notStartedCategories, resetTileDocuments, tileDocuments, type StartDocument } from "@/lib/coverage/not-started";
 import { endedCategories, endedTrips, namesInForce, partsWithEnds, travelPaper, withoutEnded, type EndedTrip } from "@/lib/coverage/trip-ended";
 import { singaporeDay } from "@/lib/benefit-table/dates";
 import { nameChangeNotes, type NameChangeNote } from "@/lib/family/name-change-load";
@@ -369,8 +369,9 @@ async function dashboard(request:NextRequest){
       CASE WHEN coalesce(p.document_role,'') NOT IN ('policy_wording','product_summary','benefit_guide','brochure','policy_illustration','claim_form') AND EXISTS(SELECT 1 FROM policy_pages q WHERE q.policy_id=p.id AND q.account_id=p.account_id AND q.text ~* $3)
         THEN (SELECT array_agg(l.s) FROM policy_pages pp, regexp_split_to_table(pp.text,$5) l(s) WHERE pp.policy_id=p.id AND pp.account_id=p.account_id AND l.s ~* $4) END gap_sentences,
       ARRAY(SELECT pm.family_member_id::text FROM policy_members pm WHERE pm.policy_id=p.id AND pm.account_id=p.account_id AND pm.source<>'scheme_reference_match' UNION SELECT p.family_member_id::text WHERE p.family_member_id IS NOT NULL) linked,
-      CASE WHEN p.document_role=ANY($6::text[]) THEN (SELECT string_agg(w.text,E'\n' ORDER BY w.page_number) FROM policy_pages w WHERE w.policy_id=p.id AND w.account_id=p.account_id AND w.text ~* $7) END start_text
-    FROM policies p WHERE p.account_id=$1 AND ${activePredicate("p")} AND regexp_replace(lower(coalesce(p.policy_number,'')),'[^a-z0-9]','','g')=ANY($2::text[])`,[accountId,numberKeys,REINSTATED_SQL,GAP_SENTENCE_SQL,GAP_SPLIT_SQL,WAIT_ROLES,COVER_START_SQL]):{rows:[] as (StartDocument&GapDocument)[]};
+      CASE WHEN p.document_role=ANY($6::text[]) THEN (SELECT string_agg(w.text,E'\n' ORDER BY w.page_number) FROM policy_pages w WHERE w.policy_id=p.id AND w.account_id=p.account_id AND w.text ~* $7) END start_text,
+      CASE WHEN p.document_role='insurer_letter' THEN (SELECT string_agg(w.text,E'\n' ORDER BY w.page_number) FROM policy_pages w WHERE w.policy_id=p.id AND w.account_id=p.account_id AND EXISTS(SELECT 1 FROM policy_pages x WHERE x.policy_id=p.id AND x.account_id=p.account_id AND x.text ~* $8)) END letter_text
+    FROM policies p WHERE p.account_id=$1 AND ${activePredicate("p")} AND regexp_replace(lower(coalesce(p.policy_number,'')),'[^a-z0-9]','','g')=ANY($2::text[])`,[accountId,numberKeys,REINSTATED_SQL,GAP_SENTENCE_SQL,GAP_SPLIT_SQL,WAIT_ROLES,COVER_START_SQL,NOT_BEGUN_SQL]):{rows:[] as (StartDocument&GapDocument)[]};
   const tileNumbers=(category:string)=>[...(tileDocs.docs.get(category)??[])].map(id=>startRows.rows.find(r=>r.id===id)?.policy_number??null);
   const gapNameOf=(category:string)=>(key:string)=>{const ids=[...(tileDocs.docs.get(category)??[])].filter(id=>(startRows.rows.find(r=>r.id===id)?.policy_number??"").toLowerCase().replace(/[^a-z0-9]/g,"")===key);const names=[...new Set(ids.map(id=>docNames.get(id)?.product?.trim()).filter((n):n is string=>!!n))];return names.length===1?names[0]:null;};
   const starts=datedStarts(startRows.rows,siblingRows.rows,today);

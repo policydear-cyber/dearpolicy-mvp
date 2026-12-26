@@ -48,7 +48,7 @@ export type LifePolicy = {
   /** The age its own document says this person's cover stops at, the sentence as printed (age-limit.ts; TE2 round 156 #5). */
   ageLimit?: string;
   /** Its paper prints that cover stops with the job, as printed (ends-with-job.ts). */ endsWithJob?: string;
-  /** PolicyDate.pastBirthday and changeBy (own-days.ts). */ pastBirthday?: PastBirthday; changeBy?: string; /** PolicyDate.continues. */ continues?: string;
+  /** PolicyDate.pastBirthday and changeBy (own-days.ts). */ pastBirthday?: PastBirthday; changeBy?: string; /** PolicyDate.continues and endsEarly. */ continues?: string; endsEarly?: string;
   /** With no end printed: "Lapsed on 3 Sep 2026", as its document prints (PolicyDate.lapsed). */
   lapsed?: string;
   /** When premiums stop, as printed (the latest of its covers), and the premium term in its own words when no date is. */
@@ -161,7 +161,7 @@ export function lifeStages(input: { dates: PolicyDate[]; covers: LifeCover[]; va
       endAge: end != null && !p.periodTerm ? ageOn(born, end) : null, ...(p.startsText && end != null && p.state !== "renewed" ? { startsText: p.startsText } : {}), ...(onFile && end != null && dayOf(onFile.until) != null && dayOf(onFile.until)! > end ? { renewalOnFile: { untilText: onFile.untilText } } : {}), ...(end == null && p.lifeTerm ? { lifeTerm: p.lifeTerm } : {}), ...(end == null && !p.lifeTerm && p.renewsYearly ? { renewsYearly: p.renewsYearly } : {}), ...(end == null && p.lapsed ? { lapsed: p.lapsed } : {}),
       ...(p.personEnd ? { personEnd: p.personEnd } : {}),
       ...(limitOf(p, end) ? { ageLimit: limitOf(p, end)! } : {}),
-      ...(p.endsWithJob ? { endsWithJob: p.endsWithJob } : {}), ...(p.pastBirthday ? { pastBirthday: p.pastBirthday } : {}), ...(p.changeBy ? { changeBy: p.changeBy } : {}), ...(p.continues ? { continues: p.continues } : {}),
+      ...(p.endsWithJob ? { endsWithJob: p.endsWithJob } : {}), ...(p.pastBirthday ? { pastBirthday: p.pastBirthday } : {}), ...(p.changeBy ? { changeBy: p.changeBy } : {}), ...(p.continues ? { continues: p.continues } : {}), ...(p.endsEarly ? { endsEarly: p.endsEarly } : {}),
       premiumsEnd: premiumDay != null ? at(premiumDay) : null, premiumTerm: premiumDay == null && terms.length === 1 ? terms[0] : yearsOver ? `${yearsOver} years` : null, ...(yearsOver ? { premiumYearsOver: yearsOver } : {}), ...(premiumDay == null && !terms.length && !p.severalPolicies && once(p.documentIds) ? { paidOnce: true as const } : {}),
       ...(premiumDay == null && !p.severalPolicies && p.documentIds.some((id) => input.paidUp?.has(id)) ? { paidUp: true as const } : p.premiumsForLife && premiumDay == null && !terms.length ? { premiumsForLife: true as const } : {}),
       // Else its last printed date, when the page prints it as the maturity date (TE2 round 98 #2: no "Matures" row).

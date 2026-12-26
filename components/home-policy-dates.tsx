@@ -95,6 +95,7 @@ export function HomePolicyDates({ memberId, onChanged, saidDied = false }: { mem
       {p.personEnd && <p data-testid="home-date-person-end">{personEndLine(p.personEnd, p.endsOn)}</p>}
       {p.endsWithJob && <p data-testid="home-date-job-end">Also printed: &ldquo;{p.endsWithJob}&rdquo;</p>}
       {p.pastBirthday && <p data-testid="home-date-past-birthday">{pastBirthdayLine(p.pastBirthday)}</p>}
+      {p.endsEarly && <p data-testid="home-date-ends-early">The insurer&rsquo;s letter says: &ldquo;{p.endsEarly}&rdquo;</p>}
       {p.continues && <p data-testid="home-date-continues">The insurer&rsquo;s letter says: &ldquo;{p.continues}&rdquo;</p>}
       {p.changeBy && <p data-testid="home-date-change-by">Also printed: &ldquo;{p.changeBy}&rdquo;</p>}
       {!!p.sooner.length && p.state !== "renewal_due" && p.state !== "not_renewed" && p.state !== "ended" && <small>{p.sooner.length === 1 ? "One cover ends sooner" : "Some covers end sooner"}: {p.sooner.map((s) => `${s.name} ${s.ended ? "was until" : "until"} ${s.endsText}${s.ended ? ", as printed" : ""}`).join("; ")}.</small>}
