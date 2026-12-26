@@ -59,8 +59,17 @@ const ONE_PERSON = /^(?:(?:insured|covered)(?:\s+(?:persons?|members?|adult|chil
 /** "Insured person: Selby Corrin" right above, on a paper that names nobody else as covered: the policy's own particulars, so the
  * wait is everybody's (TE2 on #1600). */
 const THE_INSURED = /^(?:(?:insured|covered)(?:\s+(?:person|member))?|life\s+(?:assured|insured)|(?:member|name)(?:\s+name)?)\s*:\s*(\p{L}[\p{L}\s'’.-]*)$/iu, FAMILY_TOO = /\b(?:spouse|partner|husband|wife|sons?|daughters?|bab(?:y|ies)|newborn|dependants?|dependents?|child(?:ren)?|family|(?:insured|covered)\s+persons|members|lives|(?:main|primary|principal|first|second|third|joint|additional|other|another|also|each)\s+(?:insured|covered|life|person|member))\b/i;
+/** "Insured person: Theo Vance" and "Insured person: Anya Vance", one under the other and nobody named anywhere else: the paper's own
+ * list of everyone it covers, so what stands under it is the whole policy's (TE2 rounds 204 and 205). */
+function allInOneList(lines: readonly string[], above: string): boolean {
+  const full = lines.filter(Boolean), first = full.findIndex((l) => ONE_PERSON.test(l)), last = full.length - 1 - [...full].reverse().findIndex((l) => ONE_PERSON.test(l));
+  const list = full.slice(first, last + 1), names = list.map((l) => THE_INSURED.exec(l)?.[1].toLowerCase());
+  return list.length > 1 && full[last] === above && names.every((n) => n && !/\band\b/.test(n)) && new Set(names).size === names.length && new Set(list.map((l) => l.split(":")[0].toLowerCase().trim())).size === 1
+    && !full.some((l, i) => (i < first || i > last) && FAMILY_TOO.test(l));
+}
 function forOnePerson(lines: readonly string[], above: string): boolean {
   if (!ONE_PERSON.test(above)) return false;
+  if (allInOneList(lines, above)) return false;
   const name = THE_INSURED.exec(above)?.[1].toLowerCase();
   return !name || /\band\b/.test(name) || lines.some((l) => FAMILY_TOO.test(l) || (ONE_PERSON.test(l) && THE_INSURED.exec(l)?.[1].toLowerCase() !== name));
 }

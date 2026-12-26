@@ -467,6 +467,8 @@ export function employerPaysPremium(text: string): boolean {
  * premium for the first year", "pays half the premium" and "Your employer pays the premium and deducts it" stay as printed. */
 const PAYS_IT = new RegExp(String.raw`(?<=^|(?<!,)\n|[.;])([ \t]*)(${PAYER_NAME})[ \t]+(?:pays|(?:has|have)[ \t]+paid|is[ \t]+paying)[ \t]+(?:for[ \t]+)?(?:all[ \t]+(?:of[ \t]+)?|the[ \t]+(?:full|whole|entire)[ \t]+)?(?:the[ \t]+|your[ \t]+|this[ \t]+)?(?:policy[ \t]+)?premiums?(?:[ \t]+in[ \t]+full)?(?:[ \t]+for[ \t]+(?:(?:all|each|every)[ \t]+)?(?:(?:of[ \t]+)?(?:its|the|our|their)[ \t]+)?(?:members?|pupils?|students?|players?))?[ \t]*(?=[.;\n]|$)`, "gi");
 /** A line that runs on in lower case is not the whole sentence ("The school pays the premium / for the first year"). */
+/** "Members repay it in their dues.", "Parents reimburse the school." (Critic on #1623): the household pays after all. */
+const PAID_BACK = /\b(?:you|members?|parents?|guardians?|pupils?|students?|players?|families|employees|staff)\s+(?:(?:must|will|should|then|each|have\s+to|need\s+to|are\s+(?:asked|required)\s+to)\s+){0,2}(?:repay|reimburse|refund|pay\s+(?:(?:it|this|the\s+\p{L}+)\s+)?back|contribute)\b/iu;
 /** "This plan is paid for by the school.", also a whole sentence (TE2 round 203 #4). */
 const PLAN_PAID = new RegExp(String.raw`(?<=^|(?<!,)\n|[.;])([ \t]*)(?:this|the|your)[ \t]+(?:(?:group|school|student|insurance|accident)[ \t]+){0,2}(?:plan|policy|cover(?:age)?|insurance|scheme)[ \t]+(?:is|has[ \t]+been)[ \t]+(?:(?:fully|entirely|wholly)[ \t]+)?paid[ \t]+for[ \t]+(?:in[ \t]+full[ \t]+)?by[ \t]+(${PAYER_NAME})[ \t]*(?=[.;\n]|$)`, "gi");
 /** A line that runs on in lower case is not the whole sentence. */
@@ -493,7 +495,7 @@ export function premiumPayer(printed: string): string | null {
   // The premium passed back to the household, in a sentence about the premium or its cost, or one naming a payer.
   const payerWords = new Set(lines.map((s) => EMPLOYER_PAYS.exec(s)?.[1]?.toLowerCase().split(/\s+/).pop()).filter((x): x is string => !!x));
   const namesPayer = (s: string) => [...payerWords].some((w) => new RegExp(`\\b${w}\\b`, "i").test(s));
-  const passedOn = (s: string) => ADDED_TO_FEES.test(s) || ((PREMIUM_OR_COST.test(s) || namesPayer(s)) && PASSED_ON.test(s)) || (PREMIUM_WORDS.test(s) && PASSED_ON_FEES.test(s))
+  const passedOn = (s: string) => ADDED_TO_FEES.test(s) || PAID_BACK.test(s) || ((PREMIUM_OR_COST.test(s) || namesPayer(s)) && PASSED_ON.test(s)) || (PREMIUM_WORDS.test(s) && PASSED_ON_FEES.test(s))
     || (THIS_COVER.test(s) && (PASSED_ON.test(s) || PASSED_ON_FEES.test(s.replace(BENEFIT_FEES, ""))));
   if (lines.some(passedOn)) return null;
   // Every line that names a payer names the same one: two payers on one document is not said plainly.

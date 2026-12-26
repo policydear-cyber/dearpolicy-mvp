@@ -246,6 +246,7 @@ const harmless = (who: string, family: string, /** "you and your children", neve
 ].map((b) => new RegExp(`^(?:${b})\\s*[.!]?$`, "iu"));
 const CONVERT_WITHIN = /\bconvert\b[^.;]{0,80}?\bwithin\s+(\d{1,3})\s+days\s+(?:of|after|from)\s+(?:that|this)\s+date\b/i;
 const CONVERT_BY = new RegExp(String.raw`\bconvert\b[^.;]{0,80}?\b(?:by|before|no\s+later\s+than)\s+(${DATE})`, "i");
+const OWN_PLAN_WITHIN = new RegExp(String.raw`${OWN_ONE},?\s+(?:if\s+(?:he|she|they|you)\s+(?:applies|apply)\s+)?within\s+(\d{1,3})\s+days\s+(?:of|after|from)\s+(?:that|this)\s+(?:date|day)\b`, "i");
 const isoOf = (day: number) => new Date(day * 86_400_000).toISOString().slice(0, 10);
 const dayFrom = (printed: string) => maturityDay(printed.replace(/^([A-Za-z]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4})$/, "$2 $1 $3"));
 
@@ -367,7 +368,7 @@ export function printedPersonCoverEnds(pages: { page: number; text: string }[], 
     const { day, printed, first } = hits[0];
     const passed = maturityDayCame(printed.replace(/^([A-Za-z]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4})$/, "$2 $1 $3"), first ? today : today - 1);
     if (toThem && [...lines.join(" ").matchAll(TREATED_UNTIL)].some((m) => { const until = dayFrom(m[2].replace(/(\d)(?:st|nd|rd|th)\b/i, "$1")); return until == null || until - (/^before$/i.test(m[1]) ? 1 : 0) > day; })) continue;
-    const text = lines.join(" "), within = CONVERT_WITHIN.exec(text), by = CONVERT_BY.exec(text) ?? (toThem ? OFFER_BY.exec(text) : null) ?? THEIR_PLAN_BY.exec(text);
+    const text = lines.join(" "), within = CONVERT_WITHIN.exec(text) ?? OWN_PLAN_WITHIN.exec(text), by = CONVERT_BY.exec(text) ?? (toThem ? OFFER_BY.exec(text) : null) ?? THEIR_PLAN_BY.exec(text);
     const last = within ? day + Number(within[1]) : by && !(monthFirst && EITHER_WAY(by[1])) ? dayFrom(by[1]) : null;
     const end = { on: isoOf(day), passed, convertBy: last == null ? null : isoOf(last), sentence: hits[0].sentence, documentId: letter.documentId ?? "", ...(hits.every((h) => h.leftJob) ? { dayNotPrinted: true as const } : {}) };
     out.push({ memberId: person.id, ...end });
