@@ -1,6 +1,7 @@
 "use client";
 
 import { forHousehold } from "@/components/for-household";
+import { NO_CONNECTION_MESSAGE, send } from "@/components/customer-fetch";
 import { useState } from "react";
 
 type ExportState = { id: string; status: "pending" | "running" | "ready" | "failed" | "expired"; byteSize: number | null; expiresAt: string | null };
@@ -24,7 +25,7 @@ export function HouseholdExportPanel({ household }: { household: string | null }
 
   async function poll(id: string) {
     for (let i = 0; i < 150; i++) {
-      const res = await fetch(`/api/household/export/${id}`, { cache: "no-store" });
+      const res = await send(`/api/household/export/${id}`, { cache: "no-store" });
       if (res.ok) {
         const row = (await res.json()) as ExportState;
         setState(row);
@@ -39,8 +40,9 @@ export function HouseholdExportPanel({ household }: { household: string | null }
     setBusy(true);
     setMessage("");
     try {
-      const res = await fetch(forHousehold("/api/household/export", household), { method: "POST", headers: { "Idempotency-Key": crypto.randomUUID() } });
+      const res = await send(forHousehold("/api/household/export", household), { method: "POST", headers: { "Idempotency-Key": crypto.randomUUID() } });
       const body = await res.json().catch(() => ({}));
+      if (body.noConnection) { setMessage(NO_CONNECTION_MESSAGE); return; }
       if (res.status === 401) { setMessage("Please sign in again, then prepare the download."); return; }
       if (res.status === 403) { setMessage("Only an owner of this household can download its data."); return; }
       if (body.reasonCode === "ANOTHER_HOUSEHOLD_OPEN") { setMessage(body.error); return; }

@@ -29,7 +29,7 @@ export function HouseholdCurrencyPrompt({ needsHousehold }: { /** The page shows
     let cancelled = false;
     void (async () => {
       try {
-        const response = await fetch("/api/household", { cache: "no-store" });
+        const response = await send("/api/household", { cache: "no-store" });
         if (!response.ok) return;
         const data = (await response.json()) as HouseholdState;
         if (!cancelled && needsHousehold && hasNoHousehold(data)) { openNoHousehold(); return; }
@@ -53,7 +53,7 @@ export function HouseholdCurrencyPrompt({ needsHousehold }: { /** The page shows
     setBusy(true);
     setError("");
     try {
-      const response = await fetch(forHousehold("/api/household", asksFor), { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ currency: choice }) });
+      const response = await send(forHousehold("/api/household", asksFor), { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ currency: choice }) });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) { setError(customerMessage(payload.error, "Could not save the currency. Please try again in a moment.")); return; }
       // Nothing on the page changes: the choice is used when a document is read (lib/rag/ingest.ts), and a household with
