@@ -238,8 +238,11 @@ export async function GET(request:NextRequest){
         }
       }catch(error){console.warn("Benefit table unavailable for Benefits:",error instanceof Error?error.message:error);}
     }
+    const tableRowsAll=(await tableOnce.catch(()=>null))?.table.people.flatMap(p=>p.rows)??[];
+    // The documents and pages whose lines print words beside an amount: read to tell which line is a row's own (lib/policies/row-wait.ts).
+    const worded=new Set(tableRowsAll.filter(r=>r.besideAmount).map(r=>r.source.documentId+":"+r.source.page));
     // The pages of a schedule's rows that may end in "(not taken up)": the heading above and the line below decide (row-status.ts).
-    const optional=usableRows.filter(row=>row.source_page!=null&&PERSONAL_AUTHORITY_ROLES.has(row.document_role??"")&&mayBeNotTaken(row.quote));
+    const optional=usableRows.filter(row=>row.source_page!=null&&(worded.has(row.policy_id+":"+row.source_page)||PERSONAL_AUTHORITY_ROLES.has(row.document_role??"")&&mayBeNotTaken(row.quote)));
     if(optional.length)try{
       const pages=await query<{policy_id:string;page_number:number;text:string|null}>(
         `SELECT pp.policy_id,pp.page_number,pp.text FROM policy_pages pp
@@ -279,7 +282,6 @@ export async function GET(request:NextRequest){
     // A sum a later endorsement set anew says so, and no share is worked out against it.
     const replaced=replacedSums((await tableOnce.catch(()=>null))?.table.people??[],member);
     // A benefit the document says starts later than the policy says so beside its amount (lib/policies/row-wait).
-    const tableRowsAll=(await tableOnce.catch(()=>null))?.table.people.flatMap(p=>p.rows)??[];
     const waits=(row:Row,conditions:string[],value:number|null)=>startsLaterWords(startsLater([...conditions,...tableConditions({documentId:row.policy_id,benefit:row.benefit_name,amount:value,page:row.source_page,quote:row.quote},tableRowsAll)]));
     const partPaidRow=(row:Row,value:number|null)=>partPaid.find(x=>x.documentId===row.policy_id&&value!=null&&Math.abs(x.sum-value)<0.005&&normalizeCoverageCategory(row.benefit_name)===x.kind)??null;
     // An amount printed with no currency, said in the household's own as Coverage and Premiums say it. Shown only: the
@@ -332,10 +334,12 @@ export async function GET(request:NextRequest){
           kinds.has(normalizeCoverageCategory(cover.category))&&cover.amount!=null&&cover.amount>0&&!!cover.currency)));
       })():false;
       // An optional cover this person's own schedule prints as not taken: its words, never its amount.
-      const notTaken=PERSONAL_AUTHORITY_ROLES.has(row.document_role??"")?notTakenOnPage(rowPages.get(row.policy_id+":"+row.source_page),row.quote):null;
+      const notTaken=PERSONAL_AUTHORITY_ROLES.has(row.document_role??"")&&mayBeNotTaken(row.quote)?notTakenOnPage(rowPages.get(row.policy_id+":"+row.source_page),row.quote):null;
       // What its line prints beside the amount, as Coverage shows it: "S$200 per day, double in ICU" is not a plain S$200.
-      const beside=notTaken||planColumns||term||row.reviewed_at?{words:null,youPay:false}:besideWords({documentId:row.policy_id,benefit:row.benefit_name,amount:stub.formulaValue,page:row.source_page,quote:row.quote},tableRowsAll);
-      const ties=tiesOf(row,stub.conditions),later=waits(row,stub.conditions,stub.formulaValue),said=[beside.words,...ties].filter((x):x is string=>!!x&&!later?.includes(x));
+      const beside=notTaken||planColumns||term||row.reviewed_at?{words:null,youPay:false}:besideWords({documentId:row.policy_id,benefit:row.benefit_name,amount:stub.formulaValue,page:row.source_page,quote:row.quote},tableRowsAll,rowPages.get(row.policy_id+":"+row.source_page));
+      // What the household pays: the document's own "you pay …", or the money alone, whatever kind of rule the row is stored as.
+      const paysItself=beside.youPay&&stub.formulaValue!=null?(/^you\s+(?:will\s+|must\s+)?pay\b/i.test(beside.words??"")?beside.words!.charAt(0).toUpperCase()+beside.words!.slice(1):saidIn?`You pay ${formatMoney(stub.formulaValue,saidIn)}`:null):null;
+      const ties=tiesOf(row,stub.conditions),later=waits(row,stub.conditions,stub.formulaValue),said=[paysItself&&beside.words&&paysItself.toLowerCase()===beside.words.toLowerCase()?null:beside.words,...ties].filter((x):x is string=>!!x&&!later?.includes(x));
       return {
         id:row.id,policyId:row.policy_id,
         productName:row.product_name??row.document_product,
@@ -347,7 +351,7 @@ export async function GET(request:NextRequest){
         traits:Array.isArray(row.traits)?row.traits:[],
         ...formula,
         // The whole point of the screen: the rule as a sentence, not a schema.
-        pays:notTaken?notTaken.charAt(0).toUpperCase()+notTaken.slice(1):term?describeScheduleTerm(row.row_kind!,stub.formulaValue,saidIn,`${row.benefit_name} ${row.quote??""}`):(beside.youPay?"You pay ":"")+describeBenefitFormula({...formula,currency:saidIn,quote:stub.quote,benefitName:stub.benefitName,reviewedAt:stub.reviewedAt}),
+        pays:notTaken?notTaken.charAt(0).toUpperCase()+notTaken.slice(1):term?describeScheduleTerm(row.row_kind!,stub.formulaValue,saidIn,`${row.benefit_name} ${row.quote??""}`):paysItself??describeBenefitFormula({...formula,currency:saidIn,quote:stub.quote,benefitName:stub.benefitName,reviewedAt:stub.reviewedAt}),
         printedBeside:startsLaterWords(said),
         ...(fromSettings&&!fromSettings.stated?{currencyFromSettings:true as const}:{}),
         // The column of a multi-column table: the plan tier or person class.

@@ -4,6 +4,7 @@
  * part, so "Normal delivery: up to S$8,000" read as payable now (TE2 round 185). Only the document's own words, each sentence
  * whole; no end day is worked out and nothing is said about whether it has passed. Pure.
  */
+import { ownWords } from "@/lib/benefit-table/own-words";
 import { PRINTED_DATE } from "@/lib/documents/letter-date";
 
 const N = String.raw`(?:\d{1,3}|one|two|three|six|nine|ten|twelve)[\s-]*(?:consecutive\s+|calendar\s+)?(?:days?|weeks?|months?|years?)`;
@@ -49,12 +50,18 @@ export function tableConditions(row: StoredRow, rows: readonly TableRow[]): stri
   const same = sameRows(row, rows);
   return new Set(same.map((r) => JSON.stringify(startsLater(r.conditions).sort()))).size === 1 ? same[0].conditions : [];
 }
-/** The words its line prints beside the amount, as Coverage shows them ("S$200 per day, double in ICU", "up to S$2,000 a year with
- * 20% co-insurance"), and whether the household pays the amount itself. Benefits gave the amount alone (TE2 round 209). Only a row
- * with an amount, and only where every matching line says the same. */
-export function besideWords(row: StoredRow, rows: readonly TableRow[]): { words: string | null; youPay: boolean } {
-  const same = row.amount == null ? [] : sameRows(row, rows).filter((r) => r.figure.amount != null), one = <T,>(of: (r: TableRow) => T) => new Set(same.map(of)).size === 1;
-  return { words: one((r) => r.besideAmount ?? null) ? same[0].besideAmount ?? null : null, youPay: one((r) => !!r.youPay) && !!same[0].youPay };
+/** The words this row's own line prints beside its amount, as Coverage shows them ("S$200 per day, double in ICU", "up to S$2,000 a year
+ * with 20% co-insurance"), and whether the household pays the amount. Benefits gave the amount alone (TE2 round 209). `page` is the
+ * row's page: two people's lines can begin the same, so the words must be printed on the one line that is this row's (own-words.ts;
+ * Critic on #1612). The benefit's name, and a person's before it, are on the row already. */
+export function besideWords(row: StoredRow, rows: readonly TableRow[], page: string | null | undefined): { words: string | null; youPay: boolean } {
+  const none = { words: null, youPay: false }, quote = nameOf(row.quote ?? "");
+  if (row.amount == null || !page || !quote) return none;
+  const own = ownWords(page, row.quote!, row.benefit).ownWords, held = page.split("\n").filter((l) => ` ${nameOf(l)} `.includes(` ${quote} `));
+  const line = own ? own.line : held[0] ?? row.quote, same = sameRows(row, rows).filter((r) => r.figure.amount != null && !!line && !!r.besideAmount && ` ${nameOf(line)} `.includes(` ${nameOf(r.besideAmount)} `));
+  if (!same.length || new Set(same.map((r) => `${r.besideAmount} ${!!r.youPay}`)).size > 1) return none;
+  const words = same[0].besideAmount!, at = words.toLowerCase().indexOf(row.benefit.toLowerCase().trim());
+  return { words: at < 0 ? words : words.slice(at + row.benefit.trim().length).replace(/^\s*[:\u2013\u2014-]?\s*/, "") || null, youPay: !!same[0].youPay };
 }
 /** Beside the amount on Benefits, in the document's words. */
 export const startsLaterWords = (said: string[]) => (said.length ? `The document says ${said.map((s) => `“${s}”`).join(" ")}` : null);
