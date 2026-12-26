@@ -20,9 +20,11 @@ import { recorded } from "@/lib/inputs/record";
 export const runtime = "nodejs";
 export const ROUTE_AUTH = "household-member" as const;
 
-/** The schedule in force was deleted: one waiting for its start is all that is left of the policy, and comes in. */
+/** The schedule in force was deleted: the one it replaced in the middle of its period is in force again, or one waiting for
+ * its start is all that is left of the policy, and comes in. */
 async function bringInWaiting(householdId: string): Promise<void> {
-  const [{ bringInComing }, { settleStoredSchedule }] = await Promise.all([import("@/lib/policies/coming-schedules"), import("@/lib/rag/ingest")]);
+  const [{ bringBackReplaced, bringInComing }, { settleStoredSchedule }] = await Promise.all([import("@/lib/policies/coming-schedules"), import("@/lib/rag/ingest")]);
+  await bringBackReplaced(householdId, settleStoredSchedule).catch((error) => console.warn(`replaced schedules not checked (${error instanceof Error ? error.name : "unknown"})`));
   await bringInComing(householdId, settleStoredSchedule).catch((error) => console.warn(`coming schedules not checked (${error instanceof Error ? error.name : "unknown"})`));
 }
 

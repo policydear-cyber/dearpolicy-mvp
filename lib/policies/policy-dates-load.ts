@@ -1,3 +1,4 @@
+import { COVER_START_SQL, coverStartsLater } from "@/lib/coverage/cover-starts-later";
 import { printedDay } from "@/lib/benefit-table/dates";
 import { maturityDay, maturityDayCame } from "@/lib/policies/printed-ended";
 import { coverMaturesOn, printedMaturityOn } from "@/lib/policies/maturity-date";
@@ -21,6 +22,7 @@ import { forSchoolYear, printedLifetimeTerm, wholeLifeByPremium, printedYearlyRe
 import { printedPolicyLapse } from "@/lib/policies/printed-lapse";
 import { OF_SEP, PAGE_END, PAGE_WORD } from "@/lib/documents/page-of";
 import { partialCopy } from "@/lib/policies/premium-page-missing";
+import { documentsSaying, widened } from "@/lib/db/page-search";
 import { printedPolicyEnd, PRINTED_END_SQL } from "@/lib/policies/printed-ended";
 import { REFERENCE_ROLES } from "@/lib/documents/intelligence";
 import { referenceRoles } from "@/lib/policies/inventory";
@@ -118,12 +120,12 @@ async function readPolicyDates(accountId: string, memberId: string | null, opts:
   type EndRow = { id: string; policy_number: string | null; document_role: string | null; insurer: string | null; product_name: string | null; family: string[]; page_number: number; text: string };
   let endRows: EndRow[] = [];
   if (passed.length) {
-    const rows = endRows = (await query<EndRow>(
+    const rows = endRows = (await printedEndDocuments(accountId).then((ids) => !ids.length ? { rows: [] as EndRow[] } : query<EndRow>(
       `SELECT d.id::text AS id,d.policy_number,d.document_role,d.insurer,d.product_name,ARRAY(SELECT f.display_name::text FROM family_members f WHERE f.account_id=d.account_id) AS family,pg.page_number,pg.text FROM policies d JOIN policy_pages pg ON pg.policy_id=d.id AND pg.account_id=d.account_id
         WHERE d.account_id=$1 AND ${activePredicate("d")} AND d.processing_status='ready' AND d.superseded_at IS NULL
           AND (d.family_member_id=$2 OR EXISTS (SELECT 1 FROM policy_members pm WHERE pm.policy_id=d.id AND pm.account_id=d.account_id AND pm.family_member_id=$2))
-          AND d.id IN (SELECT policy_id FROM policy_pages WHERE account_id=$1 AND text ~* $3)
-        ORDER BY d.id,pg.page_number`, [accountId, member.id, PRINTED_END_SQL]).catch(() => ({ rows: [] as EndRow[] }))).rows;
+          AND d.id=ANY($3::uuid[])
+        ORDER BY d.id,pg.page_number`, [accountId, member.id, ids])).catch(() => ({ rows: [] as EndRow[] }))).rows;
     for (const p of passed) {
       const own = numbersOf(contracts.find((c) => c.id === contractKeys.get(p.key)));
       const ids = [...new Set(rows.map((r) => r.id))].filter((id) => {
@@ -317,6 +319,20 @@ async function readPolicyDates(accountId: string, memberId: string | null, opts:
     if (p.maturesOnEnd || !maturable(p)) continue;
     if (coverMaturesOn(maturing, p.documentIds, p.endsOn, dayOf)) p.maturesOnEnd = true;
   }
+  // A certificate of a plan that has started may start this person's cover later (TE2 round 198 #2): "Cover from ... until".
+  const running = (p: PolicyDate) => !!p.endsOn && !p.startsText && !p.severalPolicies && (p.state === "until" || p.state === "ends_soon");
+  const runningIds = [...new Set(policies.filter(running).flatMap((p) => p.documentIds))];
+  if (runningIds.length) {
+    const pages = (await query<{ policy_id: string; effective_date: string | null; dates: boolean; text: string | null }>(
+      `SELECT p.id::text AS policy_id,p.effective_date::text AS effective_date,p.document_role IN ('personal_schedule','schedule','certificate') AS dates,
+              (SELECT string_agg(w.text,E'\\n' ORDER BY w.page_number) FROM policy_pages w WHERE w.policy_id=p.id AND w.account_id=p.account_id AND w.text ~* $3) AS text
+         FROM policies p WHERE p.account_id=$1 AND p.id = ANY($2::uuid[]) AND ${activePredicate("p")}`, [accountId, runningIds, COVER_START_SQL]).catch(() => ({ rows: [] as { policy_id: string; effective_date: string | null; dates: boolean; text: string | null }[] }))).rows;
+    for (const p of policies) if (running(p)) {
+      const days = pages.filter((r) => r.dates && p.documentIds.includes(r.policy_id)).map((r) => coverStartsLater(r.text, r.effective_date));
+      const day = days.length && days.every((d) => d != null) ? Math.min(...(days as number[])) : null;
+      if (day != null && day > today && day < dayOf(p.endsOn)!) p.startsText = dayText(day);
+    }
+  }
   // Last, once the policy's own dates are settled: a letter that ends only this person's cover, while the policy goes on for
   // the others (TE2 round 156 #1, #2). Never while reading another person's list for the carry above.
   const name = member.preferred_name?.trim() || member.display_name;
@@ -375,14 +391,18 @@ export async function printedEndMembers(accountId: string): Promise<Set<string>>
 }
 /** printedEndMembers, without the people who only share a document with one of them. */
 const printedEndMembersOwn = (accountId: string): Promise<Set<string>> => oncePerRequest(["printed ends", accountId], () => readPrintedEndMembersOwn(accountId));
+/** The household's documents with a page that may say a policy ended or matured: every page is searched once for the answer. */
+const printedEndDocuments = (accountId: string): Promise<string[]> => oncePerRequest(["printed end documents", accountId], async () =>
+  (await query<{ id: string }>(`SELECT x.id::text AS id FROM (${documentsSaying(2)}) x`, [accountId, widened(PRINTED_END_SQL), PRINTED_END_SQL])).rows.map((x) => x.id));
 async function readPrintedEndMembersOwn(accountId: string): Promise<Set<string>> {
+  const said = await printedEndDocuments(accountId);
   const r = await query<{ m: string }>(
     `SELECT m FROM (SELECT d.id,d.family_member_id::text AS m FROM policies d WHERE d.account_id=$1 AND d.family_member_id IS NOT NULL
          UNION SELECT pm.policy_id,pm.family_member_id::text FROM policy_members pm WHERE pm.account_id=$1) x
        JOIN policies d ON d.id=x.id AND d.account_id=$1
       WHERE ${activePredicate("d")} AND d.processing_status='ready' AND d.superseded_at IS NULL
-        AND EXISTS (SELECT 1 FROM policy_pages pg WHERE pg.policy_id=d.id AND pg.account_id=d.account_id
-              AND (pg.text ~* $2 OR (d.document_role IN ('other','insurer_letter') AND pg.page_number<=3 AND pg.text ~* $3)))`, [accountId, PRINTED_END_SQL, LAPSE_NOTICE_SQL]);
+        AND (d.id=ANY($2::uuid[]) OR (d.document_role IN ('other','insurer_letter') AND EXISTS (SELECT 1 FROM policy_pages pg
+              WHERE pg.policy_id=d.id AND pg.account_id=d.account_id AND pg.page_number<=3 AND pg.text ~* $3)))`, [accountId, said, LAPSE_NOTICE_SQL]);
   return new Set(r.rows.map((x) => x.m).filter(Boolean));
 }
 /** For SQL: a notice or letter worth reading with lapseNoticeOf (a cheap first pass; the rule decides). */

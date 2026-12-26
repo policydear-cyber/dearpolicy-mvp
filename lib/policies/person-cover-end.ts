@@ -1,4 +1,5 @@
 import { activePredicate } from "@/lib/lifecycle/scopes";
+import { searchFor, widened } from "@/lib/db/page-search";
 import { query } from "@/lib/db/client";
 import { oncePerRequest } from "@/lib/db/once-per-request";
 import { printedDay } from "@/lib/benefit-table/dates";
@@ -118,19 +119,40 @@ const FAMILY_TOO = yours(String.raw`(?:(?:the\s+)?cover(?:age)?\s+(?:of|for)\s+y
 const YOU_ALL = String.raw`you(?:\s+and\s+your\s+(?:family|spouse|children|dependants|dependents))?`;
 const OWN_PLAN = String.raw`(?:(?:a|an)\s+(?:new\s+)?(?:personal|individual)|your\s+own(?:\s+(?:personal|individual))?)\s+(?:(?:term\s+)?(?:life|health|hospital|medical|insurance)\s+)?(?:plan|policy|cover(?:age)?)`;
 const WITHIN = String.raw`within\s+(?:\d{1,3})\s+days(?:\s+(?:of|after|from)\s+(?:${THAT_DAY}|this\s+(?:letter|date)|${DATE}|leaving|your\s+last\s+day(?:\s+(?:of|at)\s+work)?))?`;
-const APPLY_WHEN = String.raw`(?:\s+(?:${WITHIN}|(?:by|before|on\s+or\s+before|no\s+later\s+than)\s+${DATE}))?`;
+const APPLY_WHEN = String.raw`(?:(?:\s+if\s+you\s+apply)?\s+(?:${WITHIN}|(?:by|before|on\s+or\s+before|no\s+later\s+than)\s+${DATE}))?`;
 const OFFER = String.raw`${YOU_ALL}\s+(?:can|may)\s+(?:(?:change|convert|switch|move)\s+(?:(?:your|the|this)\s+(?:group\s+)?(?:(?:term\s+)?(?:life|health|hospital|medical)\s+)?(?:insurance|cover(?:age)?|plan|policy)\s+)?(?:in)?to|buy|take\s+(?:up|out)|apply\s+for)\s+${OWN_PLAN}`;
+/** "... without health questions if you apply by 15 January 2027": the offer and its last day in one sentence (TE2 round 198). */
+const NO_HEALTH = String.raw`(?:\s+(?:without|with\s+no)\s+(?:any\s+|new\s+|further\s+|answering\s+(?:any\s+)?)?(?:health|medical)\s+(?:questions?|checks?|check-?ups?|examinations?|exams?|tests?|underwriting))?`;
+const IF_APPLY = String.raw`if\s+you\s+apply\s+(?:${WITHIN}|(?:by|before|on\s+or\s+before|no\s+later\s+than)\s+${DATE}),\s+${OFFER}${NO_HEALTH}`;
 const APPLY = String.raw`(?:please\s+apply|you\s+(?:must|need\s+to|have\s+to|should|can|may)\s+apply(?:\s+for\s+(?:it|this))?|to\s+do\s+(?:so|this),\s+(?:please\s+)?apply)`;
 const STILL_CLAIM = String.raw`${YOU_ALL}\s+(?:can|may)\s+(?:still\s+)?(?:claim|make\s+(?:a\s+)?claims?|send\s+(?:us\s+)?claims?)\s+for\s+(?:any\s+)?(?:treatment|bills?|visits?)\s+(?:you\s+(?:had|received)\s+|received\s+|dated\s+)?(?:before|up\s+to|on\s+or\s+before|until)\s+(?:(?:and\s+including\s+)?${DATE}|${THAT_DAY.replace(String.raw`(?:on\s+)?`, "")}|then)`;
-const AFTER_LEAVING: RegExp[] = [OFFER + APPLY_WHEN, APPLY + APPLY_WHEN, String.raw`(?:no|we\s+(?:do|will)\s+not\s+ask\s+(?:any\s+)?)\s*(?:health|medical)\s+questions?(?:\s+(?:are|will\s+be)\s+asked)?`, String.raw`no\s+(?:health|medical)\s+(?:check|check-?up|examination|exam|test)s?\s+(?:is|are|will\s+be)\s+(?:needed|required)`,
+const AFTER_LEAVING: RegExp[] = [OFFER + NO_HEALTH + APPLY_WHEN, IF_APPLY, APPLY + APPLY_WHEN, String.raw`(?:no|we\s+(?:do|will)\s+not\s+ask\s+(?:any\s+)?)\s*(?:health|medical)\s+questions?(?:\s+(?:are|will\s+be)\s+asked)?`, String.raw`no\s+(?:health|medical)\s+(?:check|check-?up|examination|exam|test)s?\s+(?:is|are|will\s+be)\s+(?:needed|required)`,
   STILL_CLAIM + String.raw`(?:\s+(?:by|until)\s+${DATE})?`, String.raw`we\s+wish\s+you\s+(?:well|all\s+the\s+best|every\s+success)(?:\s+in\s+your\s+(?:new\s+)?(?:job|role|career|future\s+endeavou?rs))?`].map(yours);
 const CLAIMS_BEFORE = [yours(STILL_CLAIM + String.raw`(?:\s+(?:by|until)\s+${DATE})?`), /^claims?\s+for\s+treatment\b.*\bstill\s+be\b/i];
 /** "You can still claim for treatment up to 30/09/2026" after an end on 31/08/2026: cover for treatment runs on, or that is the
  * last day to claim. Which is not sure, so nothing is ended. */
 const TREATED_UNTIL = new RegExp(String.raw`\bclaims?\s+for\s+(?:any\s+)?(?:treatment|bills?|visits?)\s+(?:you\s+(?:had|received)\s+|received\s+|dated\s+)?(before|up\s+to|on\s+or\s+before|until)\s+(?:and\s+including\s+)?(${DATE})`, "gi");
 /** The day to apply by, on the offer's own sentence or the "Please apply by" right after it. */
-const OFFER_BY = new RegExp(String.raw`${OFFER}(?:[.;]?\s+${APPLY})?\s+(?:by|before|on\s+or\s+before|no\s+later\s+than)\s+(${DATE})`, "i");
+const OFFER_BY = new RegExp(String.raw`(?:${OFFER}${NO_HEALTH}(?:[.;]?\s+(?:${APPLY}|if\s+you\s+apply))?|if\s+you\s+apply(?=[^.]{0,60},\s+${OFFER}))\s+(?:by|before|on\s+or\s+before|no\s+later\s+than)\s+(${DATE})`, "i");
 const FAMILY_NAMED = new RegExp(AND_FAMILY, "i");
+/** One relative whose cover ends with theirs: "Your cover and your husband's cover ended on ...", "Cover for you and Callum Dacre
+ * ended on ..." (TE2 round 198 #1). Read as "Your cover ended on ...", and the relative goes with them. A relation is the one
+ * person of the family it can only be; one the family does not have ends nothing for anyone else. A name must be the family's. */
+function withRelative(sentence: string, person: CoverEndPerson, rest: readonly CoverEndPerson[], onlyChild: boolean): { said: string; also: string[] } {
+  const names = rest.flatMap((p) => p.names.map((n) => n.trim()).filter((n) => n.split(/\s+/).length > 1)).map((n) => TITLE + escaped(n)).join("|") || "(?!)";
+  const word = "spouse|husband|wife|partner|child|son|daughter|children", whom = String.raw`(?:your\s+(?:${word})(?:,?\s+(?:${names}))?|${names})`, of = String.raw`(?:['’]s?)`;
+  const m = [String.raw`your\s+${COVER}\s+and\s+(?<who>${whom})${of}\s+${COVER}`, String.raw`your\s+${COVER}\s+and\s+(?:that|the\s+${COVER})\s+(?:of|for)\s+(?<who>${whom})`,
+    String.raw`your\s+(?:own\s+)?and\s+(?<who>${whom})${of}\s+${COVER}`, String.raw`(?:the\s+)?${COVER}\s+for\s+you\s+and\s+(?<who>${whom})`].map((b) => new RegExp(`(?<![\\p{L}])${b}(?=\\s)`, "iu").exec(sentence)).find(Boolean);
+  if (!m) return { said: sentence, also: [] };
+  const who = m.groups!.who, is = (re: RegExp) => (p: CoverEndPerson) => re.test(p.relationship ?? ""), self = is(/^self$/i)(person), partner = is(SPOUSE)(person);
+  const byName = rest.filter((p) => p.names.some((n) => n.trim().split(/\s+/).length > 1 && new RegExp(String.raw`^(?:your\s+(?:${word}),?\s+)?${TITLE}${escaped(n)}$`, "iu").test(who)));
+  const said = new RegExp(String.raw`^your\s+(${word})\b`, "i").exec(who)?.[1].toLowerCase();
+  // "Your son" and "your husband" are said to the household's own two adults; to anyone else only a name is sure.
+  const byWord = !said || !(self || partner) ? [] : said === "children" ? rest.filter(is(CHILD)) : partner && /^(?:spouse|husband|wife|partner)$/.test(said) ? rest.filter(is(/^self$/i))
+    : rest.filter((p) => !PARENT.test(p.relationship ?? "") && (relationWords(p.relationship, onlyChild, false)?.split("|").includes(said) ?? false));
+  const also = byName.length ? byName : said === "children" || byWord.length === 1 ? byWord : [];
+  return { said: `${sentence.slice(0, m.index)}${m.index ? "your" : "Your"} cover${sentence.slice(m.index + m[0].length)}`, also: also.map((p) => p.id) };
+}
 /** "You left X Pte. Ltd. on 31/08/2026." and "Your cover ended on that day." are one statement: they are read together. */
 function leavingJoined(lines: string[]): string[] {
   const out: string[] = [];
@@ -270,10 +292,13 @@ export function printedPersonCoverEnds(pages: { page: number; text: string }[], 
     // "You" is this person only on a letter linked to them alone and written to them.
     const toThem = !!person.only && writtenTo(lines, person, rest);
     if (toThem) fine.push(LEFT_ONLY, FAMILY_TOO, ...AFTER_LEAVING);
+    const alongside = new Set<string>();
     const endIn = (sentence: string) => {
+      const { said, also } = toThem ? withRelative(sentence, person, rest, onlyChild) : { said: sentence, also: [] };
       if (toThem && !ONE_PART.test(sentence)) for (const [k, re] of YOURS.entries()) {
-        const m = re.exec(sentence);
+        const m = re.exec(said);
         if (!m) continue;
+        for (const id of also) alongside.add(id);
         const [on, day] = m.slice(1).filter((x) => x != null), printed = day.replace(/(\d)(?:st|nd|rd|th)\b/i, "$1");
         const other = [...sentence.matchAll(/\b(?:policy|plan|scheme)\s+(?:number\s+|no\.?\s*)?((?=[\w/-]*\d)[\w/-]+)/gi)].some((x) => normalizedIdentifier(x[1]) !== own);
         return { sentence, coming: false, leftJob: k === YOURS.length - 1, day: other || (monthFirst && EITHER_WAY(printed)) ? null : dayFrom(printed), printed, first: /^(?:from|with|effective|w\.?e)/i.test(on) };
@@ -326,7 +351,8 @@ export function printedPersonCoverEnds(pages: { page: number; text: string }[], 
     // "Your cover and your family's cover ended on 31/08/2026.": everyone covered under this policy's number with them.
     // Not when the letter also says someone's cover goes on, and held to papers that name the one written to as well: a husband
     // and wife at one employer each have a certificate of their own under the same number.
-    if (toThem && !lines.some((l) => SOMEONE_GOES_ON.test(l) && !CLAIMS_BEFORE.some((re) => re.test(l))) && lines.some((l) => FAMILY_TOO.test(l) || (FAMILY_NAMED.test(l) && YOURS.some((re) => re.test(l))))) for (const p of rest) if (!out.some((e) => e.memberId === p.id)) out.push({ memberId: p.id, ...end, withMember: person.id });
+    const everyone = lines.some((l) => FAMILY_TOO.test(l) || (FAMILY_NAMED.test(l) && YOURS.some((re) => re.test(l))));
+    if (toThem && !lines.some((l) => SOMEONE_GOES_ON.test(l) && !CLAIMS_BEFORE.some((re) => re.test(l)))) for (const p of rest) if ((everyone || alongside.has(p.id)) && !out.some((e) => e.memberId === p.id)) out.push({ memberId: p.id, ...end, withMember: person.id });
   }
   return out;
 }
@@ -360,8 +386,8 @@ async function readPersonCoverEnds(accountId: string, today: number): Promise<Ma
   const pages = (await query<{ id: string; page_number: number; text: string }>(
     `SELECT pg.policy_id::text AS id,pg.page_number,pg.text FROM policy_pages pg WHERE pg.account_id=$1 AND pg.policy_id IN (
        SELECT d.id FROM policies d JOIN policy_pages x ON x.policy_id=d.id AND x.account_id=d.account_id
-        WHERE d.account_id=$1 AND ${activePredicate("d")} AND d.processing_status='ready' AND d.superseded_at IS NULL AND d.document_role=ANY($2::text[]) AND d.policy_number IS NOT NULL AND x.text ~* $3)
-      ORDER BY pg.policy_id,pg.page_number`, [accountId, LETTER_ROLES, PERSON_END_SQL])).rows;
+        WHERE d.account_id=$1 AND ${activePredicate("d")} AND d.processing_status='ready' AND d.superseded_at IS NULL AND d.document_role=ANY($2::text[]) AND d.policy_number IS NOT NULL AND ${searchFor("x.text", 3)})
+      ORDER BY pg.policy_id,pg.page_number`, [accountId, LETTER_ROLES, widened(PERSON_END_SQL), PERSON_END_SQL])).rows;
   if (!pages.length) return out;
   const docs = (await query<{ id: string; policy_number: string | null; insurer: string | null; product_name: string | null; document_role: string | null; effective_date: string | null; people: string[] | null }>(
     `SELECT d.id::text AS id,d.policy_number,d.insurer,d.product_name,d.document_role,d.effective_date::text AS effective_date,

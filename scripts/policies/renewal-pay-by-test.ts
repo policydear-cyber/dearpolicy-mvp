@@ -30,6 +30,26 @@ async function main() {
     for (const s of ["Please pay your premium of S$1,236.00 by 14 January 2027.", "Payment due date: 14/01/2027", "Premium due by 14 Jan 2027", "Your renewal premium is due on 14/01/2027.", "Your premium of S$236.00 is payable by 14 January 2027.",
       "Payment must reach us by 14/01/2027.", "Please make payment on or before January 14, 2027.", "If you wish to renew, please pay by 14/01/2027.", "Please pay by 14/01/2027 if you wish to renew.", "To renew your policy, please pay S$236.00 by 14/01/2027."]) assert.equal(by(s), "14 Jan 2027", s);
   });
+  await test("a reminder after the first day has gone (TE2 round 197)", () => {
+    for (const s of ["You can still renew if you pay S$192.00 by 31 December 2026.", "You can still renew by 31 December 2026.", "You can still renew your policy by paying S$192.00 by 31 December 2026.", "Your policy can still be renewed if we receive S$192.00 by 31 December 2026.",
+      "You have until 31 December 2026 to renew.", "You still have until 31/12/2026 to pay S$192.00 to renew your home policy.", "If you still wish to renew, please pay by 31 December 2026.", "The last day to renew is 31 December 2026.", "Last day to renew: 31/12/2026", "You can still renew until 31 December 2026.", "You can renew up to 31 December 2026.", "Renew by 31 December 2026 to stay covered.", "Please pay your renewal premium by 31 December 2026."]) {
+      assert.equal(by(s), "31 Dec 2026", s);
+      const letter = renewalAsk([{ page: 1, text: s }], true); assert.ok(letter && !letter.before, `${s} (letter)`);
+    }
+    for (const s of ["You can no longer renew after 31 December 2026.", "You can still renew at a 5% discount if you pay by 31 December 2026.", "You can still renew by 31 December 2026 and save S$20.", "You have until 31 December 2026 to renew at the early price.", "The last day to renew with 5% off is 31 December 2026.",
+      "You can still renew if you pass a medical check by 31 December 2026.", "Your policy can still be renewed if we receive your health form by 31 December 2026.", "You have until 31 December 2026 to renew your driving licence.", "You can still renew your optional rider by 31 December 2026.",
+      "You have until 31 December 2026 to send us your claim.", "You can still renew by 31 December 2026.\nThank you for your payment."]) assert.equal(by(s), null, s);
+    for (const s of ["Please pay S$45.00 by 31 December 2026 to renew your policy.", "Your renewal premium is due by 31 December 2026.", "We have not received your renewal payment.\nYou can still renew by 31 December 2026.\nYour policy will not be renewed unless you pay."]) assert.ok(renewalAsk([{ page: 1, text: s }], true), `${s} (Critic)`);
+    // Another kind of policy, or another plan's name, in a paper that carries this policy's number (TE2).
+    const HOME = "Quill Home Contents", named = (s: string, own = HOME) => [false, true].map((letter) => renewalAsk([{ page: 1, text: s }], letter, { plan: own, insurer: "Quill Mutual" })?.day != null);
+    for (const s of ["You can still renew your motor policy by 31 December 2026.", "Your travel insurance can still be renewed by 31 December 2026.", "You have until 31 December 2026 to renew your Harbour Shield plan.", "Please renew your car insurance by 31 December 2026."]) assert.deepEqual(named(s), [false, false], s);
+    for (const s of ["You can still renew your home policy by 31 December 2026.", "You can still renew your Quill Home Contents policy by 31 December 2026.", "You can still renew your existing policy by 31 December 2026.", "You can still renew Your Insurance Policy by 31 December 2026."]) assert.deepEqual(named(s), [true, true], s);
+    assert.deepEqual(named("You can still renew your car insurance by 31 December 2026.", "Tern Motor Comprehensive"), [true, true]);
+    // A plan whose name says no kind may be of any kind; what another policy's sentence says ends nothing here (Critic).
+    for (const [s, own] of [["Please renew your motor policy by 31 December 2026.", "Kestrel Gold"], ["Please renew your car insurance by 31 December 2026.", "Kestrel AutoSafe"], ["You can still renew your health insurance by 31 December 2026.", "Supreme Plus"], ["You can still renew by 31 December 2026.\nWe have cancelled your motor policy.", HOME]]) assert.equal(named(s, own)[1], true, s);
+    // An insurer's letter about another payment is no renewal's day.
+    for (const s of ["Please pay S$45.00 by 31 December 2026.", "Payment due date: 31/12/2026", "Please pay S$45.00 by 31 December 2026 to renew your driving licence.", "Please pay S$45.00 by 31 December 2026 for your renewed key card.", "You can still renew by 31 December 2026.\nYour policy was cancelled on 20 December 2026.", "Your policy has been renewed.\nThe last day to renew was 31 December 2026."]) assert.equal(renewalAsk([{ page: 1, text: s }], true), null, s);
+  });
   await test("no day for one that is not a day this household must pay by", () => {
     for (const s of ["Your policy is due for renewal on 15/01/2027.", "Pay by 14/01/2027 and enjoy a 5% discount.", "Please pay by 14/01/2027 to enjoy early renewal savings and gifts.", "Your premium will be deducted by GIRO on 14/01/2027.",
       "Please ensure your account has enough money by 14/01/2027. The premium will be deducted by GIRO.", "If you pay by 14/01/2027 your cover continues.", "Please pay the optional rider premium by 14/01/2027.", "Please pay by 14/01/2027.\nPremium due date: 20/01/2027",
@@ -58,6 +78,8 @@ async function main() {
     assert.match(line({ ...p, state: "renewal_due", daysLeft: -3, renewalPayBy: { payByText: "31 Jan 2027", payBefore: true } }), /as printed\. The renewal notice asks for payment before 31 Jan 2027\. If you renewed it, upload the receipt or new schedule\.$/);
     assert.match(line({ ...p, state: "renewal_due", daysLeft: -30, renewalPayBy: { payByText: "12 Jan 2027", passed: true } }), /as printed\. The renewal notice asked for payment by 12 Jan 2027\. If you renewed it, upload the receipt or new schedule\.$/, "never the notice again (TE2 round 195)");
     assert.match(line({ ...p, state: "renewal_due", daysLeft: -30, renewalPayBy: undefined }), /upload the receipt, renewal notice or new schedule\.$/, "none on file");
+    assert.equal(line({ ...p, state: "renewal_due", daysLeft: -30, renewalPayBy: undefined, renewalNoticeOnFile: true }), "Cover was until 14 Jan 2027, as printed. If you renewed it, upload the receipt or new schedule.", "two notices, two days");
+    assert.equal(line({ ...p, state: "renewal_due", daysLeft: -30, renewalPayBy: undefined, renewalNoticeOnFile: true, renewalPaymentOnFile: true }), "Cover was until 14 Jan 2027, as printed. If you renewed it, upload the new schedule.", "its receipt is on file");
   });
   await test("before a day is not by it (TE2 on #1464)", () => {
     const before = (text: string) => renewalAsk([{ page: 1, text }])?.before;
@@ -162,8 +184,35 @@ async function main() {
         await add("TM-660022", "renewal_statement", said.replace("12/01/2027", "28/01/2027"));
         await query("INSERT INTO premium_records(account_id,policy_id,source_document_id,amount,currency,frequency,policy_number,payment_date) VALUES($1,$2,$2,348,'SGD','Annual','TM-660022','2027-01-12')", [account, first]);
         assert.deepEqual(await later({ ...runs, documentIds: [reminded], state: "renewal_due" }, "2027-01-20"), { payByText: "28 Jan 2027" });
+        // Both days gone: neither is said, and the notice is not asked for again. While cover still runs, nothing is set.
+        const both = async (p: PolicyDate, on: string) => (await withRenewalPayBy(account, [p], dayOf(on)!))[0];
+        const gone = await both({ ...runs, documentIds: [reminded], state: "renewal_due" }, "2027-02-20");
+        assert.equal(gone.renewalPayBy, undefined); assert.equal(gone.renewalNoticeOnFile, true); assert.equal(gone.renewalPaymentOnFile, undefined);
+        assert.equal((await both({ ...runs, documentIds: [reminded] }, "2027-01-02")).renewalNoticeOnFile, undefined);
         await query("INSERT INTO premium_records(account_id,policy_id,source_document_id,amount,currency,frequency,policy_number,payment_date) VALUES($1,$2,$2,348,'SGD','Annual','TM-770011','2026-12-20')", [account, paidOne]);
         assert.equal(await got({ ...runs, documentIds: [paidOne] }), undefined, "paid since");
+        // A reminder stored as an insurer's letter gives its day; a letter that says it was paid settles it.
+        const home = await add("TM-990033", "personal_schedule", "Policy Schedule"); await add("TM-990033", "renewal_statement", "To renew, please pay S$192.00 by 14 January 2027.");
+        const ended = { ...runs, documentIds: [home], state: "renewal_due" as const };
+        assert.equal((await both(ended, "2027-01-26")).renewalPayBy?.passed, true);
+        await add("TM-990033", "insurer_letter", "We have not received your renewal payment.\nYou can still renew if you pay S$192.00 by 14 February 2027.");
+        assert.deepEqual((await both(ended, "2027-01-26")).renewalPayBy, { payByText: "14 Feb 2027" });
+        await query("INSERT INTO premium_records(account_id,policy_id,source_document_id,amount,currency,frequency,policy_number,payment_date) VALUES($1,$2,$2,192,'SGD','Annual','TM-990033','2027-01-24')", [account, await add("TM-990033", "insurer_letter", "We received S$192.00 on 24 January 2027 to renew your policy.")]);
+        assert.equal((await both(ended, "2027-01-26")).renewalPayBy, undefined, "paid after the reminder");
+        // A later letter that says it was renewed, or cancelled, ends the reminder; last year's, or one with a condition, does not (Critic).
+        const after = async (number: string, text: string) => {
+          const doc = await add(number, "personal_schedule", "Policy Schedule");
+          await add(number, "insurer_letter", "Date: 16/01/2027\nYou can still renew if you pay S$192.00 by 14 February 2027."); await add(number, "insurer_letter", text);
+          return both({ ...runs, documentIds: [doc], state: "renewal_due" }, "2027-01-26");
+        };
+        const renewed = await after("TM-990041", "Date: 24/01/2027\nYour policy has been renewed."), ends = await after("TM-990042", "Date: 24/01/2027\nWe have cancelled your policy.");
+        assert.deepEqual([renewed.renewalPayBy, renewed.renewalPaymentOnFile], [undefined, true]); assert.equal(ends.renewalPayBy, undefined);
+        for (const [n, t] of [["TM-990043", "Date: 24/01/2026\nYour policy has been renewed."], ["TM-990044", "Date: 24/01/2027\nOnce your policy has been renewed we will send a schedule."]]) assert.deepEqual((await after(n, t)).renewalPayBy, { payByText: "14 Feb 2027" }, t);
+        // A payment since then: the receipt is on file, and only the new schedule is asked for.
+        const since = await add("TM-660022", "other", "Receipt");
+        await query("INSERT INTO premium_records(account_id,policy_id,source_document_id,amount,currency,frequency,policy_number,payment_date) VALUES($1,$2,$2,348,'SGD','Annual','TM-660022','2027-01-25')", [account, since]);
+        const paidSince = await both({ ...runs, documentIds: [reminded], state: "renewal_due" }, "2027-02-20");
+        assert.deepEqual([paidSince.renewalPayBy, paidSince.renewalNoticeOnFile, paidSince.renewalPaymentOnFile], [undefined, true, true]);
       });
     } finally { await query("DELETE FROM accounts WHERE id=$1", [account]); }
   }

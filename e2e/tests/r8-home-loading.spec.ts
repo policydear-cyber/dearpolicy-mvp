@@ -146,3 +146,33 @@ test("Once this browser has shown the household's cover, a later load keeps the 
   await expect(page.getByTestId("empty-portfolio")).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem("dearpolicy.homeSeen"))).toBeNull();
 });
+
+test("Tapping another person shows their name and that their cover is loading, never the last person's cards", async ({ page }) => {
+  let release!: () => void;
+  const ready = new Promise<void>((r) => { release = r; });
+  const family = [["m1", "Ada Vale", "self"], ["m2", "Bram Vale", "spouse"]].map(([id, display_name, relationship]) => ({ id, display_name, relationship, policy_count: 1, cover_count: 1 }));
+  const card = (category: string) => ({ category, status: "covered", reviewRequired: false, amount: null, displayAmount: null, currency: null, count: 1, policyNames: ["Wren Plan"], derived: false });
+  await page.route("**/api/**", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname === "/api/household") return json(route, { activeHouseholdId: "h1", memberships: [{ householdId: "h1", role: "owner" }] });
+    if (url.pathname === "/api/dashboard") {
+      const second = url.searchParams.get("familyMemberId") === "m2";
+      if (second) await ready;
+      return json(route, { family, activeMember: family[second ? 1 : 0], coverages: [card(second ? "Dental" : "Travel")], premiums: { monthly: null, annual: null, items: [] }, reminders: [], unclaimed: [], quality: { needsReview: 0, referenceDocs: 0, personalDocs: 1 } });
+    }
+    return json(route, {});
+  });
+  await page.goto("/");
+  const cards = page.getByTestId("home-cards"), loading = page.getByTestId("home-loading"), pill = (name: string) => page.locator(".member-pill", { hasText: name });
+  await expect(cards).toContainText("Travel");
+  await pill("Bram Vale").click();
+  await expect(page.locator("#home-cards-title")).toHaveText("Bram Vale\u2019s protection");
+  await expect(pill("Bram Vale")).toHaveAttribute("aria-pressed", "true");
+  await expect(pill("Ada Vale")).toHaveAttribute("aria-pressed", "false");
+  await expect(loading).toHaveText("Loading Bram Vale\u2019s cover\u2026");
+  await expect(cards).toHaveCount(0);
+  release();
+  await expect(cards).toContainText("Dental");
+  await expect(loading).toHaveCount(0);
+  await expect(cards).not.toContainText("Travel");
+});
