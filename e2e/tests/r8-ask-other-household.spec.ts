@@ -80,6 +80,9 @@ test("With both lists failed, nothing is sent and the words are kept", async ({ 
   await page.locator("form textarea").first().fill("Is dental covered?");
   await page.getByRole("button", { name: "Send" }).click();
   await expect(page.locator(".chat-window")).toContainText("Is dental covered?");
+  // It says so, never "Your message is saved": nothing was sent (Test engineer, PR 1578).
+  await expect(page.locator(".chat-window")).toContainText("your question wasn't sent");
+  await expect(page.locator(".chat-window")).not.toContainText("is saved");
   await expect(page.locator("form textarea").first()).toHaveValue("Is dental covered?");
   expect(asked).toBe(0);
 });
