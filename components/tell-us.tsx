@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { KEEP_REPORTS_DAYS, REPORT_KINDS, REPORT_KIND_CODES, type ReportKind } from "@/lib/reading-quality/problems";
 
 /** The one way to say something was read wrongly, about one person's cover (Coverage) or one document (Documents). It
@@ -17,6 +17,13 @@ export function TellUs({ about, name, fixed = false }: { about: { personId: stri
     void fetch("/api/reading-reports").then((r) => (r.ok ? r.json() : null)).then((d) => { if (on) setKept(d?.kept === true); }).catch(() => undefined);
     return () => { on = false; };
   }, [open]);
+  // Opening moves the keyboard to the first question; Cancel puts it back on the link, and Send on the thank-you.
+  const first = useRef<HTMLSelectElement>(null), link = useRef<HTMLButtonElement>(null), thanks = useRef<HTMLParagraphElement>(null), used = useRef(false);
+  const sent = state === "sent";
+  useEffect(() => {
+    if (open) used.current = true;
+    if (used.current) (sent ? thanks : open ? first : link).current?.focus();
+  }, [open, sent]);
   const id = "report-" + ("personId" in about ? about.personId : about.documentId);
   const ready = !!kind && (kind !== "something_else" || !!text.trim());
   const send = async () => {
@@ -24,11 +31,11 @@ export function TellUs({ about, name, fixed = false }: { about: { personId: stri
     const r = await fetch("/api/reading-reports", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...about, kind, message: text }) }).catch(() => null);
     setState(r?.ok ? "sent" : "error");
   };
-  if (state === "sent") return <p className="cov-wrong muted" role="status">Thanks. We&rsquo;ll look into it.</p>;
-  if (!open) return <>{fixed ? <p className="cov-wrong muted" data-testid="report-fixed">A problem reported here is fixed. Choose Read again on <Link className="text-link" href="/policies">Documents</Link> to update it.</p> : null}<p className="cov-wrong"><button type="button" className="link-button" onClick={() => setOpen(true)}>Something wrong<span className="sr-only"> {"documentId" in about ? "in" : "for"} {name}</span>? Tell us</button></p></>;
+  if (sent) return <p ref={thanks} tabIndex={-1} className="cov-wrong muted" role="status">Thanks. We&rsquo;ll look into it.</p>;
+  if (!open) return <>{fixed ? <p className="cov-wrong muted" data-testid="report-fixed">A problem reported here is fixed. Choose Read again on <Link className="text-link" href="/policies">Documents</Link> to update it.</p> : null}<p className="cov-wrong"><button ref={link} type="button" className="link-button" onClick={() => setOpen(true)}>Something wrong<span className="sr-only"> {"documentId" in about ? "in" : "for"} {name}</span>? Tell us</button></p></>;
   return <form className="cov-report" data-testid="tell-us" onSubmit={(e) => { e.preventDefault(); if (ready && state !== "sending") void send(); }}>
     <label htmlFor={`${id}-kind`}>What looks wrong {"documentId" in about ? "in" : "for"} {name}?</label>
-    <select id={`${id}-kind`} value={kind} onChange={(e) => setKind(e.target.value as ReportKind)}>
+    <select ref={first} id={`${id}-kind`} value={kind} onChange={(e) => setKind(e.target.value as ReportKind)}>
       <option value="" disabled>Choose one…</option>
       {REPORT_KIND_CODES.map((k) => <option key={k} value={k}>{REPORT_KINDS[k]}</option>)}
     </select>
