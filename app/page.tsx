@@ -51,7 +51,7 @@ export default function DashboardPage(){
  async function load(memberId?:string,quiet=false){const n=++seq.current;if(!quiet){setLoading(true);if(memberId)askPolicyDatesEarly(memberId);}else forgetEarlyDates();const params=new URLSearchParams();if(memberId)params.set("familyMemberId",memberId);if(quiet)params.set("poll","1");
   const q=params.toString()?`?${params}`:"";let payload:Dashboard;
   try{
-   const response=await send(`/api/dashboard${q}`,{timeoutMs:60_000});
+   const response=await send(`/api/dashboard${q}`,{timeoutMs:120_000/* twice the server's own limit, so a slow answer is never cut off */});
    payload=await response.json().catch(()=>({error:"The dashboard service returned an unreadable response ("+response.status+")."}) as Dashboard);
    if(!response.ok&&!payload.error)payload={...payload,error:"The dashboard could not be loaded ("+response.status+")."};
   }catch{payload={error:"unavailable"} as Dashboard;}

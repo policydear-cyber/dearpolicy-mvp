@@ -75,21 +75,23 @@ function NothingYet({isOwner,isMember}:{isOwner:boolean;isMember:boolean}){
   return <>Nothing here yet.</>;
 }
 
-/** A request that is never answered left "Loading your coverage…" up for good. */
-const LOAD_LIMIT_MS=60_000;
+/** A request that is never answered left "Loading your coverage…" up for good. Longer than the server itself takes: a slow
+ * answer that is on its way is waited for (Test engineer 1, PR 1619). */
+const LOAD_LIMIT_MS=120_000;
 const NotLoaded=()=><div className="alert error" role="alert"><strong>Your coverage could not be loaded.</strong><span> Please refresh the page in a moment.</span></div>;
 
 export default function CoveragePage(){
-  // undefined while loading; null (switched off, or the server could not answer) shows the ledger view. That view cannot
+  // undefined while loading; null (switched off, which the server says) shows the ledger view. That view cannot
   // start a second paid read: with the switch on, the ledger's reads stop on the server (lib/ledger/extract.ts).
-  // "lost": nothing answered at all, so which view this household has isn't known, and neither is shown.
+  // "lost": no answer, or an error, so which view this household has isn't known, and neither is shown: the ledger's rows
+  // may be older than the table's.
   const [table,setTable]=useState<BenefitTableData|null|undefined|"lost">(undefined);
   const loadTable=async()=>{
     try{
       const res=await send("/api/benefit-table",{cache:"no-store",timeoutMs:LOAD_LIMIT_MS});
       const data=await res.json().catch(()=>({}));
-      // A later check that gets no answer keeps the table on screen.
-      if(data.noConnection){setTable(now=>now&&now!=="lost"?now:"lost");return;}
+      // A later check that fails keeps the view on screen.
+      if(res.status>=500){setTable(now=>now===undefined?"lost":now);return;}
       setTable(res.ok&&data.enabled?data as BenefitTableData:null);
     }catch{setTable(null);}
   };

@@ -1,7 +1,7 @@
 "use client";
 
 import { forHousehold } from "@/components/for-household";
-import { NO_CONNECTION_MESSAGE, send } from "@/components/customer-fetch";
+import { NO_CONNECTION_MESSAGE, SEND_TIMEOUT_MS, send } from "@/components/customer-fetch";
 import { useRef, useState } from "react";
 
 type ExportState = { id: string; status: "pending" | "running" | "ready" | "failed" | "expired"; byteSize: number | null; expiresAt: string | null };
@@ -27,15 +27,20 @@ export function HouseholdExportPanel({ household }: { household: string | null }
   const startKey = useRef<string | null>(null);
 
   async function poll(id: string) {
-    // By the clock, not by counting: on a silent connection each check can take half a minute.
-    for (const until = Date.now() + 5 * 60_000; Date.now() < until;) {
+    // By the clock, not by counting: on a silent connection each check can take half a minute. Time the phone was asleep
+    // isn't counted, and a check always comes last, so a copy that got ready meanwhile is shown (Test engineer 1, PR 1619).
+    let awake = 0;
+    for (;;) {
+      const from = Date.now();
       const res = await send(`/api/household/export/${id}`, { cache: "no-store" });
       if (res.ok) {
         const row = (await res.json()) as ExportState;
         setState(row);
         if (row.status === "ready" || row.status === "failed" || row.status === "expired") return;
       }
+      if (awake >= 5 * 60_000) break;
       await new Promise((resolve) => setTimeout(resolve, 2000));
+      awake += Math.min(Date.now() - from, SEND_TIMEOUT_MS + 5_000);
     }
     setMessage("Still preparing. Check back in a few minutes.");
   }

@@ -35,7 +35,7 @@ test("Home: a first load that is never answered ends with Try again, and that wo
   await page.goto("/");
   await expect.poll(() => asked.filter((a) => a.endsWith("/api/dashboard")).length).toBeGreaterThan(0);
   const failed = page.getByText("couldn’t load your family’s cover just now");
-  await page.clock.runFor(40_000);
+  await page.clock.runFor(100_000);
   await expect(failed).toHaveCount(0); // a slow answer is still waited for
   await page.clock.runFor(25_000);
   await expect(failed).toBeVisible();
@@ -105,9 +105,9 @@ test("Prepare my download: checks that are never answered end after about five m
   expect(await page.evaluate(() => performance.now())).toBeLessThan(9 * 60_000);
 });
 
-for (const [path, api, loading, failed] of [
-  ["/ledger", "/api/benefit-table", "Loading your coverage…", "Your coverage could not be loaded."],
-  ["/life-stages", "/api/policies/life-stages", "Loading life stages…", "couldn’t load this page just now"],
+for (const [path, api, waits, loading, failed] of [
+  ["/ledger", "/api/benefit-table", 100_000, "Loading your coverage…", "Your coverage could not be loaded."],
+  ["/life-stages", "/api/policies/life-stages", 40_000, "Loading life stages…", "couldn’t load this page just now"],
 ] as const) test(`${path}: a load that is never answered ends with what to do`, async ({ page }) => {
   await page.clock.install();
   // The browser's own timer for a request does not follow the test's clock.
@@ -116,9 +116,35 @@ for (const [path, api, loading, failed] of [
   await page.goto(path);
   await expect(page.getByText(loading)).toBeVisible();
   await expect.poll(() => asked.filter((a) => a.endsWith(api)).length).toBeGreaterThan(0);
-  await page.clock.runFor(40_000);
+  await page.clock.runFor(waits);
   await expect(page.getByText(loading)).toBeVisible();
   await page.clock.runFor(25_000);
   await expect(page.getByText(failed)).toBeVisible();
   await expect(page.getByText(loading)).toHaveCount(0);
+});
+
+test("Prepare my download: a copy that got ready while the phone was locked is shown on waking", async ({ page }) => {
+  await page.clock.install();
+  let ready = false;
+  await mock(page, () => null);
+  await page.route("**/api/household/export/e1", (route) => route.fulfill({ json: { id: "e1", status: ready ? "ready" : "running", byteSize: 2048, expiresAt: null } }));
+  await page.goto("/household");
+  const panel = page.getByTestId("household-export");
+  await panel.getByRole("button", { name: "Prepare my download" }).click();
+  await expect(panel.getByText("Preparing your download…")).toBeVisible();
+  await page.clock.runFor(4_000);
+  // Asleep for ten minutes, then one timer fires; not ready on the first look, only on the next.
+  await page.clock.fastForward(600_000);
+  await page.clock.runFor(4_000);
+  await expect(panel.getByRole("button", { name: "Preparing…" })).toBeVisible();
+  ready = true;
+  await expect(async () => { await page.clock.runFor(2_100); await expect(panel.getByTestId("household-export-download")).toBeVisible({ timeout: 200 }); }).toPass({ timeout: 10_000 });
+});
+
+for (const [how, reply] of [["a gateway's page", { status: 504, contentType: "text/html", body: "<h1>Gateway Timeout</h1>" }], ["our own error", { status: 500, contentType: "application/json", body: JSON.stringify({ error: "Could not load your coverage" }) }]] as const) test(`Coverage: ${how} never brings up the older view`, async ({ page }) => {
+  const asked = await mock(page, () => null);
+  await page.route("**/api/benefit-table", (route) => route.fulfill(reply));
+  await page.goto("/ledger");
+  await expect(page.getByText("Your coverage could not be loaded.")).toBeVisible();
+  expect(asked.filter((a) => a.endsWith("/api/ledger"))).toEqual([]);
 });
