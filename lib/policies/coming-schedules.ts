@@ -7,7 +7,7 @@ import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { isoDateWords } from "@/lib/format/detail-date";
 import { appendPolicyDocumentAudit } from "@/lib/policies/quarantine/audit";
-import { differentPeople, insuredNames } from "@/lib/policies/insured-names";
+import { differentPeople, insuredOf, insuredPeopleSql } from "@/lib/policies/insured-names";
 import { singaporeToday } from "@/lib/policies/record-when";
 
 export const COMING_KEY = "startsLater";
@@ -55,7 +55,7 @@ const DUE = `(${activePredicate("p")} AND coalesce(p.extracted_json ? '${COMING_
 type Waiting = { id: string; now: boolean; people: unknown; others: unknown[] | null };
 /** With its day still to come, a schedule goes on waiting while another one in force under its number may insure the same
  * people. Another person's paper under that number is not the cover in force for this one (lib/policies/insured-names.ts). */
-const isDue = (w: Waiting) => w.now || (w.others ?? []).every((o) => differentPeople(insuredNames(w.people), insuredNames(o)));
+const isDue = (w: Waiting) => w.now || (w.others ?? []).every((o) => differentPeople(insuredOf(w.people), insuredOf(o)));
 
 /** Brings in every schedule that is due (DUE), and lets it replace the earlier one (`settle`, lib/rag/ingest.ts
  * settleSameSchedule). The key goes last: until the earlier one has given way, the next run does it again. Returns the
@@ -65,8 +65,8 @@ export async function bringInComing(accountId: string, settle: (accountId: strin
   // One at a time, the earliest start first: once it is in force, a still later one goes on waiting.
   for (let i = 0; i < 20; i++) {
     const due = (await query<Waiting>(`SELECT p.id::text AS id,(p.superseded_at IS NULL OR coalesce(p.extracted_json->'${COMING_KEY}'->>'from','')<=$1) AS now,
-        p.extracted_json->'insuredPeople' AS people,
-        (SELECT jsonb_agg(c.extracted_json->'insuredPeople') ${OTHERS} AND length(${NUMBER("p")})>=5 AND ${NUMBER("c")}=${NUMBER("p")}) AS others
+        ${insuredPeopleSql("p")} AS people,
+        (SELECT jsonb_agg(${insuredPeopleSql("c")}) ${OTHERS} AND length(${NUMBER("p")})>=5 AND ${NUMBER("c")}=${NUMBER("p")}) AS others
       FROM policies p WHERE ${activePredicate("p")} AND ${DUE} AND p.account_id=$2
       ORDER BY p.superseded_at IS NULL DESC, p.extracted_json->'${COMING_KEY}'->>'from', p.created_at, p.id`, [today, accountId])).rows.find(isDue);
     if (!due) break;
@@ -85,6 +85,21 @@ export async function bringInComing(accountId: string, settle: (accountId: strin
     await queueLinksIfMissing(accountId, due.id).catch((error) => console.warn(`coming schedule: links not queued (${error instanceof Error ? error.name : "unknown"})`));
   }
   return broughtIn;
+}
+
+/** How long after its end an earlier schedule still beside a newer one is looked at again. */
+const ENDED_DAYS = 60;
+/** A schedule kept beside a newer one of its policy, for somebody the newer one doesn't name, gives way once it has ended:
+ * the newer one is settled again (`settle`, which leaves two people's own papers alone). Never throws. */
+export async function settleEndedEverywhere(settle: (accountId: string, policyId: string) => Promise<void>, today: string = singaporeToday()): Promise<void> {
+  try {
+    const pairs = (await query<{ id: string; account: string }>(`SELECT DISTINCT p.id::text AS id,p.account_id::text AS account FROM policies p
+        JOIN policies c ON c.account_id=p.account_id AND c.id<>p.id AND ${activePredicate("c")} AND c.superseded_at IS NULL AND c.processing_status='ready' AND c.document_role IN ${ROLES} AND ${NUMBER("c")}=${NUMBER("p")}
+      WHERE ${activePredicate("p")} AND p.superseded_at IS NULL AND p.processing_status='ready' AND p.document_role IN ${ROLES} AND length(${NUMBER("p")})>=5
+        AND c.renewal_or_expiry_date<$1::date AND c.renewal_or_expiry_date>=$1::date-${ENDED_DAYS} AND p.renewal_or_expiry_date>c.renewal_or_expiry_date
+      ORDER BY 1 LIMIT ${SCAN_MAX}`, [today])).rows;
+    for (const p of pairs) await settle(p.account, p.id).catch((error) => console.warn(`ended schedules: a policy was skipped (${error instanceof Error ? error.name : "unknown"})`));
+  } catch (error) { console.warn(`ended schedules: pass failed (${error instanceof Error ? error.name : "unknown"})`); }
 }
 
 /** The daily run's pass over every household with a schedule due. Never throws. */

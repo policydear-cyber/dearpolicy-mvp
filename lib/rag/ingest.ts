@@ -766,22 +766,22 @@ const SCHEDULE_ROLES = ["personal_schedule", "certificate", "endorsement"];
  * (lib/policies/coming-schedules.ts). Never across households, and never across people: one number is printed on two
  * people's own papers too, and a paper gives way only to one that names everybody it names (lib/policies/insured-names.ts;
  * TE2 round 194: the certificate that ended first left every page). */
-async function settleSameSchedule(args: { accountId: string; policyId: string }, extraction: Pick<PolicyExtraction, "documentRole" | "policyNumber" | "renewalOrExpiryDate" | "startDate"> & { insuredPeople: { name: string }[] }, pages: Pick<PdfPage, "text" | "extractionMethod">[]) {
+async function settleSameSchedule(args: { accountId: string; policyId: string }, extraction: Pick<PolicyExtraction, "documentRole" | "policyNumber" | "renewalOrExpiryDate" | "startDate">, pages: Pick<PdfPage, "text" | "extractionMethod">[]) {
   if (!SCHEDULE_ROLES.includes(extraction.documentRole ?? "")) return;
   const mine = pages.map((p) => p.text).join("\n");
   const myNative = pages.every((p) => (p.extractionMethod ?? "native") === "native");
+  const { differentPeople, insuredOf, insuredPeopleSql, namedOnlyIn } = await import("@/lib/policies/insured-names");
   const others = (await query<{ id: string; original_filename: string | null; policy_number: string | null; effective_date: string | null; renewal_or_expiry_date: string | null; native: boolean; text: string; people: unknown }>(
-    `SELECT p.id::text,p.extracted_json->'insuredPeople' AS people,p.original_filename,p.policy_number,p.effective_date::text,p.renewal_or_expiry_date::text,
+    `SELECT p.id::text,${insuredPeopleSql("p")} AS people,p.original_filename,p.policy_number,p.effective_date::text,p.renewal_or_expiry_date::text,
             bool_and(coalesce(to_jsonb(pp)->>'extraction_method','native')='native') AS native,string_agg(pp.text,E'\n' ORDER BY pp.page_number) AS text
        FROM policies p JOIN policy_pages pp ON pp.policy_id=p.id AND pp.account_id=p.account_id
       WHERE p.account_id=$1 AND p.id<>$2 AND ${activePredicate("p")} AND p.superseded_at IS NULL AND p.processing_status='ready' AND p.document_role=ANY($3::text[])
-      GROUP BY p.id,p.extracted_json,p.original_filename,p.policy_number,p.effective_date,p.renewal_or_expiry_date`, [args.accountId, args.policyId, SCHEDULE_ROLES])).rows;
-  const myFile = (await query<{ f: string | null }>(`SELECT original_filename f FROM policies WHERE id=$1 AND account_id=$2 AND ${activePredicate()}`, [args.policyId, args.accountId])).rows[0]?.f ?? "this upload";
+      GROUP BY p.id,p.account_id,p.extracted_json,p.original_filename,p.policy_number,p.effective_date,p.renewal_or_expiry_date`, [args.accountId, args.policyId, SCHEDULE_ROLES])).rows;
+  const me = (await query<{ f: string | null; people: unknown }>(`SELECT p.original_filename f,${insuredPeopleSql("p")} AS people FROM policies p WHERE p.id=$1 AND p.account_id=$2 AND ${activePredicate("p")}`, [args.policyId, args.accountId])).rows[0];
+  const myFile = me?.f ?? "this upload", myPeople = insuredOf(me?.people);
   const myDates = new Set(printedDates(mine));
-  const { differentPeople, insuredNames, namedOnlyIn } = await import("@/lib/policies/insured-names");
-  const myPeople = insuredNames(extraction.insuredPeople);
   for (const other of others) {
-    const theirPeople = insuredNames(other.people);
+    const theirPeople = insuredOf(other.people);
     if (differentPeople(myPeople, theirPeople)) continue;
     const same = (extraction.policyNumber && printsPolicyNumber(other.text, extraction.policyNumber)) || (other.policy_number && printsPolicyNumber(mine, other.policy_number));
     if (!same) continue;
@@ -821,8 +821,9 @@ async function settleSameSchedule(args: { accountId: string; policyId: string },
         if (newer === args.policyId) return;
         continue;
       }
-      // Still running, it insures somebody the newer one doesn't name: both stay. Once it has ended, the renewal replaces it.
-      if (olderEnd >= singaporeToday() && (older === args.policyId ? namedOnlyIn(myPeople, theirPeople) : namedOnlyIn(theirPeople, myPeople)).length) continue;
+      // Still running beside a newer one that doesn't name somebody it insures: both stay, until the older one has ended
+      // (settleEndedEverywhere). A renewal that starts as it ends replaces it at once.
+      if (olderEnd >= singaporeToday() && !(start && start >= olderEnd) && (older === args.policyId ? namedOnlyIn(myPeople, theirPeople) : namedOnlyIn(theirPeople, myPeople)).length) continue;
       note = `An earlier schedule of the same policy (ending ${new Date(olderEnd + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })}), replaced by the newer schedule “${newerFile}”; kept for reference.`;
     } else continue;
     const { supersedePolicyDocument } = await import("@/lib/policies/quarantine/store");
@@ -846,11 +847,11 @@ async function clearSetAsideConflicts(accountId: string, keptId: string): Promis
 
 /** settleSameSchedule for a schedule read earlier, from what is stored of it. */
 export async function settleStoredSchedule(accountId: string, policyId: string): Promise<void> {
-  const row = (await query<{ document_role: string | null; policy_number: string | null; start: string | null; ends: string | null; people: unknown }>(
-    `SELECT document_role,extracted_json->'insuredPeople' AS people,policy_number,effective_date::text AS start,renewal_or_expiry_date::text AS ends FROM policies WHERE id=$1 AND account_id=$2 AND ${activePredicate()} AND superseded_at IS NULL`, [policyId, accountId])).rows[0];
+  const row = (await query<{ document_role: string | null; policy_number: string | null; start: string | null; ends: string | null }>(
+    `SELECT document_role,policy_number,effective_date::text AS start,renewal_or_expiry_date::text AS ends FROM policies WHERE id=$1 AND account_id=$2 AND ${activePredicate()} AND superseded_at IS NULL`, [policyId, accountId])).rows[0];
   if (!row) return;
   const pages = (await query<{ text: string | null; method: string | null }>("SELECT text,to_jsonb(pp)->>'extraction_method' AS method FROM policy_pages pp WHERE policy_id=$1 AND account_id=$2 ORDER BY page_number", [policyId, accountId])).rows;
-  await settleSameSchedule({ accountId, policyId }, { documentRole: row.document_role as PolicyExtraction["documentRole"], policyNumber: row.policy_number, renewalOrExpiryDate: row.ends, startDate: row.start, insuredPeople: (Array.isArray(row.people) ? row.people : []) as { name: string }[] },
+  await settleSameSchedule({ accountId, policyId }, { documentRole: row.document_role as PolicyExtraction["documentRole"], policyNumber: row.policy_number, renewalOrExpiryDate: row.ends, startDate: row.start },
     pages.map((p) => ({ text: p.text ?? "", extractionMethod: (p.method ?? undefined) as PdfPage["extractionMethod"] })));
 }
 

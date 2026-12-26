@@ -2,41 +2,57 @@
  * Whether two papers printed with one policy number insure the same people. A number is not a person: an employer's plan,
  * or a policy issued to two people, prints one number on each person's own certificate. Told apart by the number alone,
  * the certificate that ended first was filed as "an earlier schedule of the same policy" and that person's cover left
- * every page (TE2 round 194). Names are compared as printed: word order, titles, accents left off, initials and a scan's
- * one wrong letter in a long word set aside. A paper that names nobody can't be told apart, and is treated as before. Pure.
+ * every page (TE2 round 194). Two names linked to family members are the same person exactly when the member is the same:
+ * "Theodore Santos" and "Theo Santos" may be one, "Daniel Santos" and "Daniela Santos" two (Critic on #1570). Where a name has
+ * no link, the names are compared as printed: word order, titles, accents left off, initials, "bin" and "bte", split words
+ * and a letter a scan misreads are set aside, never an added or missing letter. A paper that names nobody can't be told
+ * apart, and is treated as before. Pure but for the SQL text.
  */
-import { nameAccentsConflict, normalizePersonName } from "@/lib/insurance";
+import { nameAccentsConflict } from "@/lib/insurance";
+
+export type Insured = { name: string; member: string | null };
+/** SQL for the people a policy row (by alias) names as insured, each with the family member that name is linked to. The choice
+ * made at upload is no link: two people's papers are often uploaded to one profile. */
+export const insuredPeopleSql = (a: string): string => `(SELECT jsonb_agg(jsonb_build_object('name',x->>'name','member',(SELECT pd.matched_family_member_id FROM policy_detected_people pd
+    WHERE pd.policy_id=${a}.id AND pd.account_id=${a}.account_id AND pd.detected_name=x->>'name'
+    AND NOT EXISTS (SELECT 1 FROM policy_members pm WHERE pm.policy_id=pd.policy_id AND pm.family_member_id=pd.matched_family_member_id AND pm.source='upload_hint') LIMIT 1)))
+  FROM jsonb_array_elements(CASE WHEN jsonb_typeof(${a}.extracted_json->'insuredPeople')='array' THEN ${a}.extracted_json->'insuredPeople' ELSE '[]'::jsonb END) x)`;
+/** What insuredPeopleSql gave, blank names left out. */
+export const insuredOf = (people: unknown): Insured[] =>
+  (Array.isArray(people) ? people : []).flatMap((p: { name?: unknown; member?: unknown } | null) => (typeof p?.name === "string" && p.name.trim() ? [{ name: p.name.trim(), member: typeof p.member === "string" ? p.member : null }] : []));
 
 const TITLES = new Set(["mr", "mrs", "ms", "mdm", "madam", "miss", "mister", "dr", "prof", "master", "sir"]);
-const wordsOf = (name: string) => normalizePersonName(name).split(" ").filter((w) => w && !TITLES.has(w));
-/** One wrong, missing or added letter in a word of six letters or more ("Santcs" for "Santos"): "Ling" and "Lin" are two names. */
-function nearly(a: string, b: string): boolean {
-  if (Math.min(a.length, b.length) < 6 || Math.abs(a.length - b.length) > 1) return false;
-  let i = 0, j = 0, wrong = 0;
-  while (i < a.length && j < b.length) {
-    if (a[i] === b[j]) { i++; j++; continue; }
-    if (++wrong > 1) return false;
-    if (a.length >= b.length) i++;
-    if (b.length >= a.length) j++;
-  }
-  return wrong + (a.length - i) + (b.length - j) <= 1;
+const JOINERS = new Set(["bin", "binte", "binti", "bte", "bt", "so", "do"]);
+const MOHAMED = /^(?:mohd|muhd|moh[ao]m+[ae]d|muham+[ae]d)$/;
+function wordsOf(name: string): string[] {
+  const plain = name.normalize("NFKD").replace(/([\p{Script=Latin}])\p{M}+/gu, "$1").toLowerCase().replace(/\b([sd])\/o\b/g, " $1o ").replace(/['’]/g, "");
+  const words = plain.split(/[^\p{L}\p{M}\p{N}]+/u).filter((w) => w && !TITLES.has(w));
+  return words.filter((w, i) => !(i > 0 && i < words.length - 1 && (JOINERS.has(w) || w === "b"))).map((w) => (MOHAMED.test(w) ? "mohamed" : w));
 }
+/** Letters a scan takes for each other. */
+const MISREAD = ["oce0", "ilj1t", "uvnh", "s5", "b8", "gq9"];
+/** One misread letter in a word of six letters or more ("Santcs" for "Santos"). */
+function misread(a: string, b: string): boolean {
+  if (a.length !== b.length || a.length < 6) return false;
+  const wrong = [...a].flatMap((c, i) => (c === b[i] ? [] : [[c, b[i]]]));
+  return wrong.length === 1 && MISREAD.some((set) => wrong[0].every((c) => set.includes(c)));
+}
+/** `a` with two neighbouring words joined where `b` prints them as one ("Anne Marie", "Annemarie"). */
+const joinedAs = (a: string[], b: string[]): string[] => a.reduce<string[]>((out, w) => (out.length && b.includes(out.at(-1)! + w) ? [...out.slice(0, -1), out.at(-1)! + w] : [...out, w]), []);
 /** Two printed names that may be one person's: every word of the shorter one is in the longer one. */
 export function mayBeOnePerson(a: string, b: string): boolean {
   if (nameAccentsConflict(a, b)) return false;
-  const [short, long] = [wordsOf(a), wordsOf(b)].sort((x, y) => x.length - y.length);
+  const wa = wordsOf(a), wb = wordsOf(b);
+  const [short, long] = [joinedAs(wa, wb), joinedAs(wb, wa)].sort((x, y) => x.length - y.length);
   if (!short.length) return true;
   const left = [...long];
   // Whole words first, so an initial never takes the word another one needs.
-  for (const same of [(x: string, y: string) => x === y, (x: string, y: string) => nearly(x, y), (x: string, y: string) => (x.length === 1 || y.length === 1) && x[0] === y[0]])
+  for (const same of [(x: string, y: string) => x === y, misread, (x: string, y: string) => (x.length === 1 || y.length === 1) && x[0] === y[0]])
     for (let i = short.length - 1; i >= 0; i--) { const at = left.findIndex((w) => same(short[i], w)); if (at >= 0) { left.splice(at, 1); short.splice(i, 1); } }
   return !short.length;
 }
+const samePerson = (a: Insured, b: Insured) => (a.member && b.member ? a.member === b.member : mayBeOnePerson(a.name, b.name));
 /** The people `a` names that `b` doesn't. Empty when either names nobody: nothing can be told. */
-export const namedOnlyIn = (a: readonly string[], b: readonly string[]): string[] => (b.length ? a.filter((x) => !b.some((y) => mayBeOnePerson(x, y))) : []);
+export const namedOnlyIn = (a: readonly Insured[], b: readonly Insured[]): Insured[] => (b.length ? a.filter((x) => !b.some((y) => samePerson(x, y))) : []);
 /** Both papers name people, and nobody is on both. */
-export const differentPeople = (a: readonly string[], b: readonly string[]): boolean => a.length > 0 && b.length > 0 && namedOnlyIn(a, b).length === a.length;
-
-/** The people a stored reading names as insured (extracted_json.insuredPeople). */
-export const insuredNames = (people: unknown): string[] =>
-  (Array.isArray(people) ? people : []).flatMap((p) => { const n = (p as { name?: unknown } | null)?.name; return typeof n === "string" && n.trim() ? [n.trim()] : []; });
+export const differentPeople = (a: readonly Insured[], b: readonly Insured[]): boolean => a.length > 0 && b.length > 0 && namedOnlyIn(a, b).length === a.length;

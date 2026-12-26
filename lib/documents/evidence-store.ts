@@ -6,7 +6,7 @@
  * document; each recomputes from scratch, so running it again (a retried or
  * resumed job) gives the same result and never duplicates anything.
  */
-import { differentPeople, insuredNames, namedOnlyIn } from "@/lib/policies/insured-names";
+import { differentPeople, insuredOf, insuredPeopleSql, namedOnlyIn } from "@/lib/policies/insured-names";
 import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { normalizeCoverageCategory } from "@/lib/insurance";
@@ -121,7 +121,7 @@ async function planGroup(accountId: string, policyId: string): Promise<GroupPoli
     `WITH me AS (SELECT id,policy_number,lower(insurer) AS ins,lower(product_name) AS prod FROM policies WHERE id=$2 AND account_id=$1 AND ${activePredicate()})
      SELECT p.id,p.original_filename,(p.lifecycle_state='active' AND p.superseded_at IS NULL) AS current,
             coalesce(to_jsonb(p)->>'document_date',p.effective_date::text) AS doc_date,p.document_role AS role,
-            p.policy_number,(to_jsonb(p)->>'document_authority')::int AS authority,p.created_at::text AS created,p.extracted_json->'insuredPeople' AS people,
+            p.policy_number,(to_jsonb(p)->>'document_authority')::int AS authority,p.created_at::text AS created,${insuredPeopleSql("p")} AS people,
             (p.document_role='endorsement' OR EXISTS(SELECT 1 FROM policy_pages pg WHERE pg.account_id=p.account_id AND pg.policy_id=p.id
                AND pg.text ~* '(\\m(is|are|hereby|be)\\s+amended\\M|\\mamended\\s+(to|as\\s+follows)\\M|\\mreplaced\\s+(by|with)\\M|\\mendorsement\\s+no)')) AS amends
        FROM policies p,me
@@ -188,18 +188,17 @@ function where(policy: GroupPolicy | undefined, page: number | null, sameDocumen
 }
 
 /** Which papers of a plan are compared with each other: those naming a person in common, however many papers join them. A
- * paper naming nobody goes with the others when they are one set, and stands alone when they are not. */
-function peopleSets(group: GroupPolicy[]): Map<string, number> {
-  const set = new Map<string, number>(), named = group.filter((g) => insuredNames(g.people).length);
+ * paper naming nobody may be anybody's, and is compared with every set. */
+function peopleSets(group: GroupPolicy[]): Map<string, number[]> {
+  const set = new Map<string, number>(), named = group.filter((g) => insuredOf(g.people).length);
   named.forEach((g, i) => {
     set.set(g.id, i);
-    for (const other of named.slice(0, i)) if (!differentPeople(insuredNames(g.people), insuredNames(other.people))) {
+    for (const other of named.slice(0, i)) if (!differentPeople(insuredOf(g.people), insuredOf(other.people))) {
       const from = set.get(other.id)!; for (const [id, n] of set) if (n === from) set.set(id, i);
     }
   });
   const all = [...new Set(set.values())];
-  group.filter((g) => !set.has(g.id)).forEach((g) => set.set(g.id, all.length > 1 ? -1 : all[0] ?? 0));
-  return set;
+  return new Map(group.map((g) => [g.id, set.has(g.id) ? [set.get(g.id)!] : all.length ? all : [0]]));
 }
 
 /** The same policy uploaded as two different files (a re-download, a copy
@@ -231,7 +230,7 @@ async function markDuplicates(accountId: string, group: GroupPolicy[]) {
     for (const doc of same) {
       for (const row of rows.filter((r) => r.policy_id === doc.id)) {
         // Two people's papers under one number each keep their rows (lib/policies/insured-names.ts; TE2 round 194).
-        const keepers = kept.get(sig(row)) ?? [], keeper = keepers.find((k) => !namedOnlyIn(insuredNames(doc.people), insuredNames(k.people)).length)?.id;
+        const keepers = kept.get(sig(row)) ?? [], keeper = keepers.find((k) => !namedOnlyIn(insuredOf(doc.people), insuredOf(k.people)).length)?.id;
         if (keeper && keeper !== doc.id && !row.reviewed) {
           await query(`UPDATE policy_benefits SET duplicate_of_policy_id=$3 WHERE account_id=$1 AND id=$2`, [accountId, row.id, keeper]);
           marked++;
@@ -283,8 +282,8 @@ export async function provesSameAmounts(accountId: string, policyId: string, oth
  * number are also two people's own certificates (TE2 round 194). */
 export async function isCopyOf(accountId: string, setAsideId: string, keptId: string): Promise<boolean> {
   const people = new Map((await query<{ id: string; people: unknown }>(
-    `SELECT id::text AS id,extracted_json->'insuredPeople' AS people FROM policies WHERE account_id=$1 AND id=ANY($2::uuid[]) AND ${activePredicate()}`,
-    [accountId, [setAsideId, keptId]])).rows.map((r) => [r.id, insuredNames(r.people)]));
+    `SELECT p.id::text AS id,${insuredPeopleSql("p")} AS people FROM policies p WHERE p.account_id=$1 AND p.id=ANY($2::uuid[]) AND ${activePredicate("p")}`,
+    [accountId, [setAsideId, keptId]])).rows.map((r) => [r.id, insuredOf(r.people)]));
   if (namedOnlyIn(people.get(setAsideId) ?? [], people.get(keptId) ?? []).length) return false;
   if (!(await provesSameAmounts(accountId, setAsideId, keptId))) return false;
   const extra = await query<{ extra: boolean }>(
@@ -349,9 +348,9 @@ export async function markConflicts(accountId: string, policyId: string) {
       }
     }
   }
-  const grouped = <T>(items: T[], key: (item: T) => string, statement: (item: T) => Statement) => {
+  const grouped = <T>(items: T[], key: (item: T) => string | string[], statement: (item: T) => Statement) => {
     const map = new Map<string, Statement[]>();
-    for (const item of items) map.set(key(item), [...(map.get(key(item)) ?? []), statement(item)]);
+    for (const item of items) for (const k of [key(item)].flat()) map.set(k, [...(map.get(k) ?? []), statement(item)]);
     return map.values();
   };
 
@@ -365,7 +364,7 @@ export async function markConflicts(accountId: string, policyId: string) {
       WHERE account_id=$1 AND policy_id=ANY($2::uuid[]) AND (formula_kind<>'none' OR (formula_value IS NOT NULL AND coalesce(row_kind,'benefit')<>'benefit'))`, [accountId, current])).rows;
   const benefitSignature = (b: (typeof benefits)[number]) => [b.row_kind && b.row_kind !== "benefit" ? b.row_kind : b.formula_kind, b.formula_value == null ? "" : Number(b.formula_value), b.currency ?? ""].join("|");
   const benefitKey = (b: { benefit_name: string; tier: string | null }) => b.benefit_name.toLowerCase().replace(/[^a-z0-9]/g, "") + "|" + (b.tier ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
-  await resolve("policy_benefits", grouped(benefits, (b) => benefitKey(b) + "|" + sets.get(b.policy_id), (b) => {
+  await resolve("policy_benefits", grouped(benefits, (b) => (sets.get(b.policy_id) ?? [0]).map((set) => benefitKey(b) + "|" + set), (b) => {
     const value = b.formula_value == null ? null : Number(b.formula_value);
     const kind = b.row_kind === "co_insurance" || b.row_kind === "pro_ration" ? "sum_insured" : b.formula_kind === "none" ? "fixed" : b.formula_kind;
     const label = (b.row_kind === "co_insurance" || b.row_kind === "pro_ration") && value != null ? Math.round(value * 10000) / 100 + "%" : describe(kind, value, b.currency);

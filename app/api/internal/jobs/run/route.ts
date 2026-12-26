@@ -2,7 +2,7 @@ import { after, NextResponse, type NextRequest } from "next/server";
 import { authorizeJobRunner, runJobBatch } from "@/lib/jobs/cron-runner";
 import { PRODUCTION_JOB_TYPES } from "@/lib/jobs/processors";
 import { scrubDeletedDocuments } from "@/lib/lifecycle/content-scrub";
-import { bringInComingEverywhere } from "@/lib/policies/coming-schedules";
+import { bringInComingEverywhere, settleEndedEverywhere } from "@/lib/policies/coming-schedules";
 import { settleStoredSchedule } from "@/lib/rag/ingest";
 import { purgeSoon } from "@/lib/storage/purge";
 import { queueStoredImageChecksEverywhere, requeueStuckTableWorkEverywhere } from "@/lib/benefit-table/app";
@@ -36,6 +36,8 @@ export async function GET(request: NextRequest) {
   await purgeSoon();
   // A renewed schedule uploaded before it started takes over on its day (lib/policies/coming-schedules.ts; never throws).
   await bringInComingEverywhere(settleStoredSchedule);
+  // One kept beside its renewal for somebody the renewal leaves out gives way once it has ended.
+  await settleEndedEverywhere(settleStoredSchedule);
   // A long policy's table reading (or its link run) whose run died is queued again before the batch runs, so the daily run
   // goes on with it when the app is idle (lib/benefit-table/app.ts; bounded, never throws).
   await requeueStuckTableWorkEverywhere();
