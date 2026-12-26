@@ -3,6 +3,7 @@
  * top-up), so neither was set aside, and the household's cover and premium were counted twice. Only the paper's own words
  * settle it: "This schedule replaces the one dated 1 February 2026." Pure. */
 import { printedDates } from "@/lib/documents/evidence";
+import { anyMoneyFigures } from "@/lib/format/currency";
 import { policyNumberKey, printsPolicyNumber } from "@/lib/documents/messy";
 
 const PAPER = String.raw`(?:policy\s+|benefits?\s+|insurance\s+|cover(?:age)?\s+)?(?:schedule|certificate)(?:\s+of\s+(?:insurance|benefits|cover))?`;
@@ -26,6 +27,14 @@ export function saysItReplaces(text: string): { dated: string | null; all: boole
 }
 
 export type SchedulePaper = { id: string; text: string; start: string | null; end: string | null; endorsement: boolean; product: string | null; benefits: { name: string; value: number }[] };
+/** A stored benefit row: its printed name, its figure when one was worked out, and its printed line. */
+export type StatedRow = { name: string; value: number | string | null; line: string | null };
+/** The benefits a schedule gives an amount for. Many rows keep no figure of their own ("Hospital cash: S$200 a day" has no start
+ * day): theirs is the first one their line prints (TE2 round 202). */
+export const statedAmounts = (rows: readonly StatedRow[] | null | undefined): SchedulePaper["benefits"] => (rows ?? []).flatMap((r) => {
+  const value = r.value != null ? Number(r.value) : anyMoneyFigures(r.line ?? "")[0]?.value;
+  return value != null && Number.isFinite(value) ? [{ name: r.name, value }] : [];
+});
 const plain = (s: string) => s.toLowerCase().match(/[\p{L}\p{N}]+/gu)?.join(" ") ?? "";
 const ADDED = /\b(?:riders?|top ?ups?|supplement(?:ary|al)?|add ?ons?|additional|booster|optional)\b/;
 /** A rider's or top-up's own schedule carries the same words about its own earlier one, which may not be on file. So the new

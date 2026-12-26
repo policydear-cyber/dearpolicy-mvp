@@ -261,6 +261,14 @@ async function main() {
     const takes = (n: string[], says: string, value = 1000, older = plan) => takesThePlaceOf(paper(n, "2026-08-01", says, value), older);
     assert.deepEqual([takes(names, ALL), takes([...names, "Dental benefit"], ALL), takes(names, one, 500), takes(names, ALL, 500), takes(names.slice(1), one), takes(names, one, 1000, { ...plan, benefits: [] })], [true, true, true, false, false, false]);
   });
+  await test("a benefit kept without a figure of its own is known by the amount its line prints (TE2 round 202)", async () => {
+    const h = await household(ids[43]), n = "TY-310600", a = await h.upload(n, 200, FROM, END, "Tern Hospital Plan", "", "personal_schedule", "Hospital cash");
+    await query("UPDATE policy_benefits SET formula_kind='none',formula_value=NULL,quote='Hospital cash: S$200 a day' WHERE policy_id=$1", [a]);
+    const b = await h.upload(n, 300, CHANGED, END, "Tern Hospital Plan", ALL, "personal_schedule", "Hospital cash");
+    assert.deepEqual(await h.lists(), { policies: [b], earlier: [a], coming: [] });
+    const { statedAmounts } = await import("@/lib/policies/replaces-earlier");
+    assert.deepEqual(statedAmounts([{ name: "Hospital bills", value: null, line: "Hospital bills: up to S$120,000 a year" }, { name: "Ward", value: null, line: "Ward: private" }, { name: "Death", value: "50000.00", line: null }]), [{ name: "Hospital bills", value: 120000 }, { name: "Death", value: 50000 }]);
+  });
   for (const [i, scope] of [[35, ""], [36, "?scope=policy"]] as const) await test(`deleting the new schedule brings the one it replaced back (${scope || "one document"})`, async () => {
     const h = await household(ids[i]), n = `TY-27020${i}`, a = await h.upload(n, 120000, FROM, END), b = await h.upload(n, 200000, CHANGED, END, "Tern Yearly Term", ALL);
     assert.deepEqual(await h.lists(), { policies: [b], earlier: [a], coming: [] });

@@ -4,6 +4,7 @@ import { indexUnitOf, indexUnitSentence } from "@/lib/documents/index-unit";
 import { POLICY_PROCESSING_FAILED_MESSAGE, recordProcessingFailure } from "@/lib/diagnostics/processing-failures";
 import { failedCard, readCard } from "@/lib/reading-quality/report-card";
 import { addReadingProblems, saveReportCard } from "@/lib/reading-quality/store";
+import type { StatedRow } from "@/lib/policies/replaces-earlier";
 import { HOLDS_COVER_KEY, NON_COVER_ROLES, PAYMENT_ROLES, ROLE_WORDS, statementHoldsCover, bundleSegments, mendOcrRows, printedOrder, settleOcrFigures, type BundleSegment } from "@/lib/documents/messy";
 import { attachedDocuments, attachedNote, pdfShellProblem } from "@/lib/documents/pdf-shell";
 import { DOCUMENT_READ_IN_PART_MESSAGE, DOCUMENT_READ_IN_PART_FINAL_MESSAGE, DOCUMENT_READING_FAILED_MESSAGE, INCOMPLETE_PDF_MESSAGE, UNREADABLE_PHOTO_MESSAGE, DOCUMENT_READING_RETRY_MESSAGE, DOCUMENT_READING_SERVICE_MESSAGE, TemporaryProcessingError, isQuotaOrSpendStop, noPagesProblem, quotaStopReason, UNOPENABLE_DOCUMENT_MESSAGE, UNREADABLE_DOCUMENT_MESSAGE, USER_ACTIONABLE_PROCESSING_ERRORS, UserActionableProcessingError, unreadablePagesNote, notReadPagesNote, withPageNotes } from "@/lib/documents/processing-errors";
@@ -777,8 +778,8 @@ async function settleSameSchedule(args: { accountId: string; policyId: string },
   const myNative = pages.every((p) => (p.extractionMethod ?? "native") === "native");
   const { differentPeople, insuredOf, insuredPeopleSql, namedOnlyIn } = await import("@/lib/policies/insured-names");
   // The benefits a schedule gives an amount for, by their printed names, and what the plan is called.
-  type Stated = { product: string | null; benefits: { name: string; value: number }[] | null };
-  const stated = `p.product_name AS product,(SELECT jsonb_agg(jsonb_build_object('name',b.benefit_name,'value',b.formula_value)) FROM policy_benefits b WHERE b.policy_id=p.id AND b.account_id=p.account_id AND b.formula_kind<>'none' AND b.formula_value IS NOT NULL) AS benefits`;
+  type Stated = { product: string | null; benefits: StatedRow[] | null };
+  const stated = `p.product_name AS product,(SELECT jsonb_agg(jsonb_build_object('name',b.benefit_name,'value',b.formula_value,'line',b.quote)) FROM policy_benefits b WHERE b.policy_id=p.id AND b.account_id=p.account_id) AS benefits`;
   const others = (await query<{ id: string; original_filename: string | null; policy_number: string | null; effective_date: string | null; renewal_or_expiry_date: string | null; native: boolean; text: string; people: unknown; document_role: string | null } & Stated>(
     `SELECT p.id::text,p.document_role,${stated},${insuredPeopleSql("p")} AS people,p.original_filename,p.policy_number,p.effective_date::text,p.renewal_or_expiry_date::text,
             bool_and(coalesce(to_jsonb(pp)->>'extraction_method','native')='native') AS native,string_agg(pp.text,E'\n' ORDER BY pp.page_number) AS text
@@ -789,9 +790,9 @@ async function settleSameSchedule(args: { accountId: string; policyId: string },
   const myFile = me?.f ?? "this upload", myPeople = insuredOf(me?.people);
   const myDates = new Set(printedDates(mine));
   // A plan changed in the middle of its year: the new schedule says that it replaces this one (lib/policies/replaces-earlier.ts).
-  const { onePolicy, takesThePlaceOf } = await import("@/lib/policies/replaces-earlier"), { REPLACED_BY_KEY, REPLACED_FROM_KEY } = await import("@/lib/policies/earlier-schedules");
-  const myPaper = { id: args.policyId, text: mine, start: extraction.startDate ?? null, end: extraction.renewalOrExpiryDate || null, endorsement: extraction.documentRole === "endorsement", product: me?.product ?? null, benefits: me?.benefits ?? [], people: myPeople, number: extraction.policyNumber ?? null };
-  const papers = [myPaper, ...others.map((o) => ({ id: o.id, text: o.text, start: o.effective_date, end: o.renewal_or_expiry_date, endorsement: o.document_role === "endorsement", product: o.product, benefits: o.benefits ?? [], people: insuredOf(o.people), number: o.policy_number }))];
+  const { onePolicy, statedAmounts, takesThePlaceOf } = await import("@/lib/policies/replaces-earlier"), { REPLACED_BY_KEY, REPLACED_FROM_KEY } = await import("@/lib/policies/earlier-schedules");
+  const myPaper = { id: args.policyId, text: mine, start: extraction.startDate ?? null, end: extraction.renewalOrExpiryDate || null, endorsement: extraction.documentRole === "endorsement", product: me?.product ?? null, benefits: statedAmounts(me?.benefits), people: myPeople, number: extraction.policyNumber ?? null };
+  const papers = [myPaper, ...others.map((o) => ({ id: o.id, text: o.text, start: o.effective_date, end: o.renewal_or_expiry_date, endorsement: o.document_role === "endorsement", product: o.product, benefits: statedAmounts(o.benefits), people: insuredOf(o.people), number: o.policy_number }))];
   /** The one schedule that `newer` says it replaces. Two that fit can't be told apart: none. Both must name who they insure. */
   const replacedBy = (newer: (typeof papers)[number]) => { const fit = papers.filter((o) => o !== newer && takesThePlaceOf(newer, o) && o.people.length && newer.people.length && !namedOnlyIn(o.people, newer.people).length && onePolicy(newer, o)); return fit.length === 1 ? fit[0].id : null; };
   for (const other of others) {
