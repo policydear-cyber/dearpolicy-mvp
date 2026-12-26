@@ -272,7 +272,7 @@ export function renderPageLayout(items:TextItem[],pageWidth:number):PageLayout{
       const line=lineFrom(row);
       if(line.cells.length)bandLines.push(line);
     }
-    lines.push(...assembleTables(bandLines));
+    lines.push(...assembleTables(cardsAsRows(bandLines)));
   }
   // Tabs and newlines survive into storage, so table rows can be recovered
   // later by splitting. Quote matching normalises whitespace, so every existing
@@ -282,6 +282,7 @@ export function renderPageLayout(items:TextItem[],pageWidth:number):PageLayout{
 import { MORE_CURRENCY_CODES, MORE_CURRENCY_SIGNS } from "@/lib/format/currency";
 import { WORDED_SHARE_CELL } from "@/lib/policies/word-fractions";
 import { SAID_APPLIES, SAID_COST_HEAD, SAID_NOT_MONEY_COLUMN, SAID_PLAN_COLUMN, saidHead, saidLabelPrices, saidMoneyHead } from "@/lib/documents/priced-label";
+import { cardsAsRows } from "@/lib/documents/card-grid";
 import { saidCurrencyOf } from "@/lib/documents/said-currency";
 import { levelRows, withoutNote, withoutRaisedMarks, withoutSpacedLetters } from "@/lib/documents/raised-marks";
 /** A printed currency marker in front of an amount: a dollar sign with its
@@ -296,7 +297,7 @@ const VALUE_START=new RegExp(String.raw`^(?:${CURRENCY_MARKER}\s?\d|\d)`);
  * dollar figure is not. Length is what separates a cell from prose. */
 /** "150 per day": a rate whose currency the document does not print. */
 const BARE_RATE=/^\d[\d,]*(?:\.\d{1,2})?\s*(?:per|\/|a)\s*(?:day|night|week|month|year)\b/i;
-function isValueCell(cell:string){
+export function isValueCell(cell:string){
   if(cell.length<=80&&BARE_RATE.test(cell))return true;
   // "One twelfth of Sum Insured": a share printed in words is the row's amount, on a closed list of fractions.
   if(WORDED_SHARE_CELL.test(cell.replace(/\s+/g," ").trim()))return true;
@@ -494,7 +495,7 @@ const ROW_NUMBER_HEADING=/^(?:section|item|no\.?|s\/?n|#|clause|ref\.?)$/i;
 /** A column of footnote references, never a value. */
 const NOTES_HEADING=/^(?:notes?|remarks?|footnotes?)$/i;
 /** Cells a benefit table prints instead of an amount. */
-const WORDED_VALUE=/^(?:as\s+charged|not\s+covered|not\s+applicable|unlimited|covered\s+in\s+full|no\s+cap|nil|n\/?a|included|extended)(?![\p{L}\p{N}])/iu;
+export const WORDED_VALUE=/^(?:as\s+charged|not\s+covered|not\s+applicable|unlimited|covered\s+in\s+full|no\s+cap|nil|n\/?a|included|extended)(?![\p{L}\p{N}])/iu;
 function valueLike(cell:string){return isValueCell(cell)||WORDED_VALUE.test(cell.trim())||/^(?:up to|you pay|co-?payment|reimbursed|per scale)\b/i.test(cell.trim())||AMOUNT.test(cell);}
 /** Payments the household makes, printed in schedules and notices. Never a
  * benefit, in a table or out of one. */

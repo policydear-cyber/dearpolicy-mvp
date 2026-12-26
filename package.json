@@ -661,6 +661,7 @@
     "documents:premium-as-cost-test": "node --import tsx scripts/documents/premium-as-cost-test.ts",
     "documents:raised-marks-test": "node --import tsx scripts/documents/raised-marks-test.ts",
     "documents:word-layout-test": "node --import tsx scripts/documents/word-layout-test.ts",
+    "documents:card-grid-test": "node --import tsx scripts/documents/card-grid-test.ts",
     "documents:plain-dates-test": "node --import tsx scripts/documents/plain-dates-test.ts",
     "documents:more-person-labels-test": "node --import tsx scripts/documents/more-person-labels-test.ts",
     "documents:first-reading-size-test": "node --import tsx scripts/documents/first-reading-size-test.ts",

@@ -780,6 +780,8 @@ jobs:
         run: npm run documents:raised-marks-test
       - name: Word tables inside tables, lists in one row, line breaks and marks
         run: npm run documents:word-layout-test
+      - name: Benefits printed as cards or in two columns keep their own amounts
+        run: npm run documents:card-grid-test
       - name: A policy may name its person as main driver, traveller or certificate holder
         run: npm run documents:more-person-labels-test
       - name: A benefit written in a sentence beside a table that was read is kept
