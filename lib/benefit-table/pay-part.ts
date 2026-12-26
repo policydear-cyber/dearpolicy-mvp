@@ -34,7 +34,7 @@ const DATE = String.raw`(?:from\s+)?\d{1,4}(?:[ ./-]\p{L}{3,9}[ ./-]|[./-]\d{1,2
 const PARTICULAR = new RegExp(String.raw`^(?:policy\s*(?:number|no\.?|holder|owner)|(?:insured|life\s+(?:insured|assured))(?:\s+persons?)?|insurer)\s*[:\t]\s*\S|^(?:policy\s+(?:period|start|end)|period(?:\s+of\s+(?:insurance|cover))?|cover(?:\s+(?:starts|ends|period))?|(?:start|end|renewal|expiry|effective)\s+date|date)\s*[:\t]\s*${DATE}(?:\s*(?:to|-|\u2013)\s*${DATE})?$|^(?:(?:monthly|yearly|annual)\s+)?premiums?\b[^:\t]*[:\t]?\s*${MONEY}(?:\s+(?:a|per|each)\s+\p{L}+)?\.?$`, "iu");
 /** A whole sentence about who or what is covered and for how long, which can't change a share beside it: "This plan is guaranteed renewable for
  * life.", "A child is covered until age 21.", "Work done outside Singapore is not covered." Never one that points back ("This does not apply …"). */
-const ABOUT_COVER = /^(?!(?:It|They|These|Those|Neither|Both|Not|Only|Except|This\s+(?!plan|policy|cover\b)|The\s+(?:above|following|excess|deductible))\b)\p{Lu}[\p{L}\d ,'’-]{3,80}?\s(?:(?:is|are)\s+(?:not\s+)?covered(?:\s+(?:until|up\s+to|from)\s+age\s+\d{1,3})?|is\s+guaranteed\s+renewable(?:\s+for\s+life)?)\.$/u;
+const ABOUT_COVER = /^(?!(?:It|They|These|Those|Neither|Both|Not|Only|Except|This\s+(?!plan|policy|cover\b)|The\s+(?:above|following|excess|deductible))\b)\p{Lu}[\p{L}\d ,'’-]{3,80}?\s(?:(?:is|are)\s+(?:not\s+covered|covered\s+(?:until|up\s+to)\s+age\s+\d{1,3})|is\s+guaranteed\s+renewable(?:\s+for\s+life)?)\.$/u;
 /** Who the document insures, by its own line. */
 const INSURED = /^(?:names?\s+of\s+)?(?:the\s+)?(?:insured|lives\s+(?:insured|assured)|life\s+(?:insured|assured))(?:\s+(?:persons?|members?|names?))?\s*[:\t]\s*(.+)$/iu;
 
