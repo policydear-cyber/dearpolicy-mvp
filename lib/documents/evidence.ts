@@ -120,8 +120,8 @@ export function currenciesIn(text: string): Set<string> {
   const found = new Set<string>();
   const t = String(text ?? "");
   const rules: [RegExp, string][] = [
-    [/US\$|\bUSD\b/i, "USD"], [/(?:^|[^A-Za-z])S\$|\bSG\$|\bSGD\b/i, "SGD"], [/\bHK\$|\bHKD\b/i, "HKD"],
-    [/\bAU?\$|\bAUD\b/, "AUD"], [/\bNZ\$|\bNZD\b/i, "NZD"], [/\bCA?\$|\bCAD\b/, "CAD"], [/(?:^|[^A-Za-z])RM\s?\d|\bMYR\b/, "MYR"],
+    [/(?<!\bA)US\$|\bUSD\b/i, "USD"], [/(?:^|[^A-Za-z])S\$|\bSG\$|\bSGD\b/i, "SGD"], [/\bHK\$|\bHKD\b/i, "HKD"],
+    [/\bA(?:US?)?\$|\bAUD\b/, "AUD"], [/\bNZ\$|\bNZD\b/i, "NZD"], [/\bCA?\$|\bCAD\b/, "CAD"], [/(?:^|[^A-Za-z])RM\s?\d|\bMYR\b/, "MYR"],
     [/€|\bEUR\b/i, "EUR"], [/£|\bGBP\b/i, "GBP"], [/¥|\bJPY\b/i, "JPY"], [/\bCNY\b|\bRMB\b/i, "CNY"], [/\bPHP\b|₱/i, "PHP"],
   ];
   for (const [pattern, code] of rules) if (pattern.test(t)) found.add(code);

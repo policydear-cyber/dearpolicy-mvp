@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import type { PolicyDate } from "@/lib/policies/policy-dates";
-import { personEndLine } from "@/lib/policies/person-end-words";
+import { pastBirthdayLine, personEndLine } from "@/lib/policies/person-end-words";
 import { undatedNames } from "@/lib/policies/undated-names";
 import { useHouseholdRole } from "@/components/household-role";
 
@@ -93,6 +93,8 @@ export function HomePolicyDates({ memberId, onChanged }: { memberId?: string | n
       <DateLine p={p} owner={canAnswer} role={role} />
       {p.personEnd && <p data-testid="home-date-person-end">{personEndLine(p.personEnd, p.endsOn)}</p>}
       {p.endsWithJob && <p data-testid="home-date-job-end">Also printed: &ldquo;{p.endsWithJob}&rdquo;</p>}
+      {p.pastBirthday && <p data-testid="home-date-past-birthday">{pastBirthdayLine(p.pastBirthday)}</p>}
+      {p.changeBy && <p data-testid="home-date-change-by">Also printed: &ldquo;{p.changeBy}&rdquo;</p>}
       {!!p.sooner.length && p.state !== "renewal_due" && p.state !== "not_renewed" && p.state !== "ended" && <small>{p.sooner.length === 1 ? "One cover ends sooner" : "Some covers end sooner"}: {p.sooner.map((s) => `${s.name} ${s.ended ? "was until" : "until"} ${s.endsText}${s.ended ? ", as printed" : ""}`).join("; ")}.</small>}
       {p.state === "renewal_due" && !p.tripOver && (canUpload || (canAnswer && !p.severalPolicies)) && <div className="home-date-actions">
         {canUpload && !p.maturesOnEnd && <Link href="/policies" className="button secondary compact" data-testid="home-dates-upload">{p.shortTerm ? "Upload the new certificate" : "Upload proof of renewal"}</Link>}
@@ -140,6 +142,7 @@ export function DateLine({ p, owner, role }: { p: PolicyDate; owner: boolean; ro
   if (p.state === "renewal_due" && p.nextTerm) return <p>Cover was until <b>{p.endsText}</b>, as printed. A renewal for <b>{p.nextTerm.fromText}</b> to <b>{p.nextTerm.untilText}</b> is on file.{p.nextTerm.payByText ? <> It asks for payment {p.nextTerm.payBefore ? "before" : "by"} <b>{p.nextTerm.payByText}</b>.</> : null}{role === "owner" ? " If you renewed it, upload the receipt." : role === "member" ? " If it was renewed, the household owner can upload the receipt." : null}</p>;
   // Its renewal notice is on file: never asked for again (TE2 round 195).
   if (p.state === "renewal_due" && p.renewalPayBy) return <p>Cover was until <b>{p.endsText}</b>, as printed. The renewal notice {p.renewalPayBy.passed ? "asked" : "asks"} for payment {p.renewalPayBy.payBefore ? "before" : "by"} <b>{p.renewalPayBy.payByText}</b>.{role === "owner" ? " If you renewed it, upload the receipt or new schedule." : role === "member" ? " If it was renewed, the household owner can upload the receipt or new schedule." : null}</p>;
+  if (p.state === "renewal_due" && p.renewalPaymentOnFile) return <p>Cover was until <b>{p.endsText}</b>, as printed.{role === "owner" ? " If you renewed it, upload the new schedule." : role === "member" ? " If it was renewed, the household owner can upload the new schedule." : null}</p>;
   if (p.state === "renewal_due" && p.renewalNoticeOnFile) return <p>Cover was until <b>{p.endsText}</b>, as printed.{role === "owner" ? " If you renewed it, upload the receipt or new schedule." : role === "member" ? " If it was renewed, the household owner can upload the receipt or new schedule." : null}</p>;
   if (p.state === "renewal_due") return <p>Cover was until <b>{p.endsText}</b>, as printed.{role === "owner" ? " If you renewed it, upload the receipt, renewal notice or new schedule." : role === "member" ? " If it was renewed, the household owner can upload the receipt, renewal notice or new schedule." : null}</p>;
   // The insurer's own page says it ended or matured: quoted as printed, never the household's word (TE2 round 107 #2).

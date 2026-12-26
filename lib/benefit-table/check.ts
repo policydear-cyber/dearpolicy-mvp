@@ -32,7 +32,7 @@ import { CAPPED, ORDINAL_DAY, locateQuote, pageCurrency, scheduleFigure, type Fo
 import type { Household, HouseholdDocument } from "@/lib/simple-chat/library";
 import { moneyCapPrinted, ownRowText, printedOnlyAsCount } from "./own-row";
 import { BASES, DOCUMENT_KINDS, PAYS, PERCENT_OF, PERIODS, type ReadBenefit, type ReadCover, type Reading } from "./reading";
-import { notInForceOnPage, printsInForceRow } from "./row-status";
+import { notInForceOnPage, notTakenOnPage, printsInForceRow } from "./row-status";
 import { lapseIsFor, lapsedStatus, printedPolicyLapse } from "@/lib/policies/printed-lapse";
 import { rowSectionCode, rowSectionNumber } from "./section-id";
 
@@ -1577,12 +1577,33 @@ const ADMIN_SCOPE = /\b(?:amounts?|limits?|most|maximum|max|each|every|everyone|
 /** Words an insured persons line prints beside a name: a relationship or role, a date of birth, a sum (TE gate round 2). */
 const PERSON_LINE_WORDS = new Set(("policyholder policy holder spouse partner husband wife child son daughter insured person persons main joint life assured " +
   "relationship dependant dependent principal member mr mrs ms miss dr and date of birth dob sum name").split(" "));
+/** Each printed line's money figures and its flat text, kept with the document's own pages: a long document is checked once for every part it
+ * was read in, over the same pages (service.ts checkStored). Forgotten with the pages. */
+const lineFigures = new WeakMap<object, Map<string, number[]>>(), lineFlat = new WeakMap<object, Map<string, string>>();
+const plainFlat = (s: string) => flat(s);
+/** The document's printed lapse, worked out once for the same page texts (see lineFigures). */
+const lapseSeen = new WeakMap<object, { texts: string[]; lapse: ReturnType<typeof printedPolicyLapse> }>();
+function lapseOf(pages: { page: number; text: string }[]): ReturnType<typeof printedPolicyLapse> {
+  const seen = lapseSeen.get(pages);
+  if (seen && seen.texts.length === pages.length && pages.every((p, i) => p.text === seen.texts[i])) return seen.lapse && { ...seen.lapse };
+  const lapse = printedPolicyLapse(pages.map((p) => ({ page: p.page, text: p.text ?? "" })));
+  lapseSeen.set(pages, { texts: pages.map((p) => p.text), lapse });
+  return lapse && { ...lapse };
+}
 /** See CheckedReading.lifeNotes, sharedNotes, footnotes, plainBlockers and premiumFigures. */
 export function lifeNotesOf(pages: { text: string }[], reading: Pick<CheckedReading, "covers" | "benefits" | "namedPeople"> & { kind?: CheckedReading["kind"]; product?: string | null; insurer?: string | null }): DocumentNotes {
   // Only a person's own schedule or certificate gives a row to each named insured person (assemble.ts perPersonRows needs
   // its own proof, plainTable a personal_proof): any other document's notes are never read, so its pages are not walked
   // (benefit-table:speed-test: a 360-page household of wordings went from about 0.5 s to 4.8 s when every line was).
   if (reading.kind != null && reading.kind !== "personal_proof") return { tieLines: [], capNotes: [], tiedNotes: [], lifeNotes: [], sharedNotes: [], footnotes: [], plainBlockers: [], premiumFigures: [], tableHeads: [], adminProse: [] };
+  const asked = pages;
+  const flats = lineFlat.get(asked) ?? new Map<string, string>();
+  lineFlat.set(asked, flats);
+  const flat = (s: string): string => {
+    let is = flats.get(s);
+    if (is === undefined) flats.set(s, is = plainFlat(s));
+    return is;
+  };
   // Invisible characters inside a word ("sha\u00ADred") are no character of it (gate round 23).
   pages = pages.map((p) => /[\u200B-\u200D\u2060\uFEFF\u00AD]/.test(p.text) ? { ...p, text: p.text.replace(INVISIBLE, "") } : p);
   // List items printed on their own lines under "The following (limits) are (not) shared [by <group>]:", each starting with
@@ -1633,7 +1654,13 @@ export function lifeNotesOf(pages: { text: string }[], reading: Pick<CheckedRead
   const noteText = (lines: string[], i: number) => /^\s*[a-z]/.test(lines[i + 1] ?? "") ? `${lines[i].trim()} ${lines[i + 1].trim()}` : lines[i].trim();
   const out: DocumentNotes = { tieLines: [], capNotes: [], tiedNotes: [], lifeNotes: [], sharedNotes: [], footnotes: [], plainBlockers: [], premiumFigures: [], tableHeads: [], adminProse: [] };
   const add = (list: string[], line: string) => { if (!list.includes(line.trim()) && list.length < 20) list.push(line.trim()); };
-  const money = (line: string) => anyMoneyFigures(line).map((f) => f.value);
+  const seen = lineFigures.get(asked) ?? new Map<string, number[]>();
+  lineFigures.set(asked, seen);
+  const money = (line: string): readonly number[] => {
+    let figures = seen.get(line);
+    if (!figures) seen.set(line, figures = anyMoneyFigures(line).map((f) => f.value));
+    return figures;
+  };
   const peopleWords = people.map((n) => ` ${n.replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ")} `);
   const named = (l: string) => { if (!people.length) return []; const t = ` ${l.replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ")} `; return people.filter((_, i) => t.includes(peopleWords[i])); };
   const words = (t: string) => flat(t).replace(/[^a-z0-9 ]+/g, " ").split(" ").filter(Boolean);
@@ -2125,7 +2152,7 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
   const steps = doc.pages.map((p) => ({ page: p.page, step: ageStep(p.text) })).filter((x) => x.step && !doc.pages.some((o) => o.page !== x.page && takesStepBack(o.text)));
   const oneProduct = new Set(((raw as { covers?: { product?: unknown }[] } | null)?.covers ?? []).map((c) => squashed(str(c?.product) ?? ""))).size === 1;
   const stepFor = (n: number): AgeStep | null => steps.find((x) => x.page === n)?.step ?? (steps.length === 1 && oneProduct && !mayChangeStep(pageText(n)) ? steps[0].step : null);
-  const documentLapse = printedPolicyLapse(doc.pages.map((p) => ({ page: p.page, text: p.text ?? "" })));
+  const documentLapse = lapseOf(doc.pages);
   const takaful = doc.pages.some((p) => TAKAFUL_CUE.test(p.text));
   // Where on its page each located quote is printed, for reading the row around it.
   const placed = new Map<Source, { start: number; end: number }>();
@@ -2401,7 +2428,7 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
       // A status the page prints on this cover's own row ("Manual Lapse"): read from the page's words, never the model's.
       // A document that prints the policy itself lapsed ("This policy lapsed on 1 March 2026 due to non-payment"): every
       // cover in it says so on its card, the same rule Premiums uses to leave its premium out (TE2 round 37 #3).
-      notInForce: notInForceOnPage(page, source.excerpt, [cover, str(c.plan), product]) ?? (documentLapse && lapseIsFor(documentLapse, { number: policyNumber ?? str(c.policyNumber), page: source.page, product }, readCovers.filter((o) => o !== c).map((o) => ({ number: str(o.policyNumber), page: num(o.page), product: str(o.product) }))) ? lapsedStatus(documentLapse) : null),
+      notInForce: notInForceOnPage(page, source.excerpt, [cover, str(c.plan), product]) ?? (kind === "personal_proof" ? notTakenOnPage(page, source.excerpt) : null) ?? (documentLapse && lapseIsFor(documentLapse, { number: policyNumber ?? str(c.policyNumber), page: source.page, product }, readCovers.filter((o) => o !== c).map((o) => ({ number: str(o.policyNumber), page: num(o.page), product: str(o.product) }))) ? lapsedStatus(documentLapse) : null),
       // Premium end and maturity dates count only in the cover's own line (a table row prints its dates side by side), or on
       // a page line that names a premium or maturity and prints the date; a premium term only in those words on the page.
       ...termDates(c, source.excerpt, page) });
@@ -2830,7 +2857,8 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
     const kind = limitKind({ benefit, section: str(b.section), quote: source.excerpt, sentence: at ? quoteSentence(pageText(source.page), at.start, at.end) : null });
     // Only on a page whose rows print their own status, as another row's "In Force" shows: a condition cell of a wording's
     // table ("Lapsed (within 12 months)", "Cancelled (within 14 days)") is never a benefit's status (Critic on PR 1247).
-    const rowStatus = printsInForceRow(pageText(source.page)) ? notInForceOnPage(pageText(source.page), source.excerpt, [benefit]) : null;
+    const rowStatus = (printsInForceRow(pageText(source.page)) ? notInForceOnPage(pageText(source.page), source.excerpt, [benefit]) : null)
+      ?? (out.kind === "personal_proof" && value != null ? notTakenOnPage(pageText(source.page), source.excerpt) : null);
     out.benefits.push({ section: str(b.section), column: str(b.column), benefit, pays, value, period, basis, ...(rowStatus ? { notInForce: rowStatus } : {}), asOf: dateOnPage(str(b.asOf), pageText(source.page)),
       percentOf, baseAmount, baseQuote: str(b.baseQuote), cap, capQuote: cap != null ? str(b.capQuote) : null,
       fromDay, maxDays, conditions: kind === "benefit_cap" && !conditions.includes(source.excerpt) ? [...conditions, source.excerpt] : conditions,

@@ -29,7 +29,8 @@ import { amountAlternatives } from "@/lib/policies/amount-alternatives";
 import { PLAN_COLUMNS_NOTE,conditionsWithPlan,planCellRun,planColumnFigure,type PlanColumnReading } from "@/lib/insurance/scale-limit";
 import { maskShownText,sentName } from "@/lib/chat/identity-numbers";
 import { documentKinds,type DocumentKind } from "@/lib/coverage/table-figures";
-import { REFERENCE_ROLES } from "@/lib/documents/intelligence";
+import { PERSONAL_AUTHORITY_ROLES,REFERENCE_ROLES } from "@/lib/documents/intelligence";
+import { mayBeNotTaken,notTakenOnPage } from "@/lib/benefit-table/row-status";
 import { NO_COVER_READING_ROLES } from "@/lib/documents/messy";
 import { trustedPolicyStatePredicate } from "@/lib/policies/trusted";
 import { nameToCheckNotes } from "@/lib/policies/name-to-check-notes";
@@ -211,7 +212,7 @@ export async function GET(request:NextRequest){
     // its document (or the one person asked about) has the same plan column for it (Critic R370 M1).
     const planReadings=new Map<string,PlanColumnReading[]>();
     const holders=new Map<string,string[]>();
-    const pageTexts=new Map<string,string>();
+    const pageTexts=new Map<string,string>(),rowPages=new Map<string,string>();
     if(usableRows.some(row=>resolved.get(row.id)?.conditions.includes(PLAN_COLUMNS_NOTE))){
       try{
         const built=await tableOnce;
@@ -236,6 +237,16 @@ export async function GET(request:NextRequest){
         }
       }catch(error){console.warn("Benefit table unavailable for Benefits:",error instanceof Error?error.message:error);}
     }
+    // The pages of a schedule's rows that may end in "(not taken up)": the heading above and the line below decide (row-status.ts).
+    const optional=usableRows.filter(row=>row.source_page!=null&&PERSONAL_AUTHORITY_ROLES.has(row.document_role??"")&&mayBeNotTaken(row.quote));
+    if(optional.length)try{
+      const pages=await query<{policy_id:string;page_number:number;text:string|null}>(
+        `SELECT pp.policy_id,pp.page_number,pp.text FROM policy_pages pp
+           JOIN policies p ON p.id=pp.policy_id AND p.account_id=pp.account_id AND ${activePredicate("p")}
+          WHERE pp.account_id=$1 AND pp.policy_id=ANY($2::uuid[]) AND pp.page_number=ANY($3::int[])`,
+        [accountId,[...new Set(optional.map(row=>row.policy_id))],[...new Set(optional.map(row=>row.source_page as number))]]);
+      for(const pg of pages.rows)rowPages.set(pg.policy_id+":"+pg.page_number,pg.text??"");
+    }catch(error){console.warn("Pages unavailable for Benefits:",error instanceof Error?error.message:error);}
     // Whether no other stored row of the same page prints the same run of plan cells (planColumnFigure), alone or beside
     // another run (Critic R389 L1). Every row of the document counts, kept or not, so a hidden neighbour still blocks.
     const runIsUnique=(row:Row)=>{
@@ -308,18 +319,20 @@ export async function GET(request:NextRequest){
         return kinds.size>0&&people.length>0&&people.every(id=>shown.filter(c=>c.ownerId===id).some(c=>c.coverages.some(cover=>
           kinds.has(normalizeCoverageCategory(cover.category))&&cover.amount!=null&&cover.amount>0&&!!cover.currency)));
       })():false;
+      // An optional cover this person's own schedule prints as not taken: its words, never its amount.
+      const notTaken=PERSONAL_AUTHORITY_ROLES.has(row.document_role??"")?notTakenOnPage(rowPages.get(row.policy_id+":"+row.source_page),row.quote):null;
       return {
         id:row.id,policyId:row.policy_id,
         productName:row.product_name??row.document_product,
         wholeSum,foundSum,
         // For a "% of Sum Insured" rule: whose sum insured, from which plan.
-        calculatedAgainst,
+        calculatedAgainst:notTaken?[]:calculatedAgainst,
         // Without a plan cell run into the name only beside this household's own plan figure (Critic R394 M2).
         benefitName:nameWithoutPlanCell(row.benefit_name,row.quote,{householdFigure:planFigure!=null}),
         traits:Array.isArray(row.traits)?row.traits:[],
         ...formula,
         // The whole point of the screen: the rule as a sentence, not a schema.
-        pays:term?describeScheduleTerm(row.row_kind!,stub.formulaValue,saidIn,`${row.benefit_name} ${row.quote??""}`):describeBenefitFormula({...formula,currency:saidIn,quote:stub.quote,benefitName:stub.benefitName,reviewedAt:stub.reviewedAt}),
+        pays:notTaken?notTaken.charAt(0).toUpperCase()+notTaken.slice(1):term?describeScheduleTerm(row.row_kind!,stub.formulaValue,saidIn,`${row.benefit_name} ${row.quote??""}`):describeBenefitFormula({...formula,currency:saidIn,quote:stub.quote,benefitName:stub.benefitName,reviewedAt:stub.reviewedAt}),
         ...(fromSettings&&!fromSettings.stated?{currencyFromSettings:true as const}:{}),
         // The column of a multi-column table: the plan tier or person class.
         tier:row.tier,rowKind:row.row_kind??"benefit",

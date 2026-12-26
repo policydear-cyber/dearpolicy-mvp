@@ -25,7 +25,7 @@ async function main() {
   }
   for (const k of Object.keys(process.env)) if (/API_KEY|ANTHROPIC|OPENAI/i.test(k)) delete process.env[k];
   globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
-  const ids = Array.from({ length: 9 }, () => randomUUID());
+  const ids = Array.from({ length: 13 }, () => randomUUID());
   Object.assign(process.env, { DEV_AUTH_ENABLED: "1", DEARPOLICY_BENEFIT_TABLE: "1", DEARPOLICY_ALPHA_ACCOUNTS: ids.join(",") });
   const { query } = await import("@/lib/db/client");
   const { GET: dashboard } = await import("@/app/api/dashboard/route");
@@ -33,19 +33,19 @@ async function main() {
   const { appDb } = await import("@/lib/benefit-table/app");
   const { coverKeyOf, sectionKeyOf } = await import("@/lib/benefit-table/assemble");
   const iso = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
-  async function household(id: string, plans: [product: string, number: string, rows: Row[], from: number, to: number][], type = "Life") {
+  async function household(id: string, plans: [product: string, number: string, rows: Row[], from: number, to: number, extra?: string][], type = "Life") {
     const user = randomUUID();
     await query("INSERT INTO accounts(id,name) VALUES($1,'Test household starts later')", [id]);
     await query("INSERT INTO household_members(household_id,user_id,role) VALUES($1,$2,'owner')", [id, user]);
     const member = (await query<{ id: string }>("INSERT INTO family_members(account_id,display_name,relationship) VALUES($1,'Noor Aziz','self') RETURNING id", [id])).rows[0].id;
     const links: Link[] = [];
-    for (const [product, number, rows, from, to] of plans) {
+    for (const [product, number, rows, from, to, extra] of plans) {
       const pid = randomUUID();
       links.push({ section: sectionKeyOf(pid, { section: null, column: null }), cover: coverKeyOf({ product, cover: product, plan: null }), why: "the certificate's own cover" });
       await query(`INSERT INTO policies(id,account_id,family_member_id,product_name,insurer,policy_number,policy_type,original_filename,storage_key,processing_status,quarantine_status,personal_coverage_confirmed,document_role,document_authority,effective_date)
         VALUES($1,$2,$3,$4,'Example Health',$5,$8,$6,$6,'ready','scan_clean',true,'certificate',95,$7)`, [pid, id, member, product, number, `${pid}.pdf`, iso(from), type]);
       await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source) VALUES($1,$2,$3,'upload')", [pid, member, id]);
-      await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)", [id, pid, `Certificate of Insurance\n${product}\nPolicy no. ${number}\nInsured: Noor Aziz\n${rows.map(line).join("\n")}`]);
+      await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)", [id, pid, `Certificate of Insurance\n${product}\nPolicy no. ${number}\nInsured: Noor Aziz\n${rows.map(line).join("\n")}${extra ? `\n${extra}` : ""}`]);
       await query("INSERT INTO benefit_readings(policy_id,account_id,reading,model,prompt_version,read_at) VALUES($1,$2,$3::jsonb,'test',$4,now())", [pid, id, JSON.stringify({ document: reading(product, number, rows, iso(from), iso(to)), pages: [] }), PROMPT_VERSION]);
     }
     await relink(appDb, standIn(links), id);
@@ -76,6 +76,40 @@ async function main() {
   });
   await test("a pet plan's or a travel plan's hospital bill is not the person's hospital cover", async () => {
     for (const type of ["Pet", "Travel"]) assert.equal((await household(ids[n++], [["Merle Care", "MC-10021", [["Hospital bills", 5000]], -50, 300]], type))("Hospitalisation").status, "not_covered", type);
+  });
+  // The plan has started; the certificate's own words start this person's cover later (TE2 round 198 #2).
+  const said = (d: number) => new Date(Date.now() + d * 86_400_000).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+  const { GET: datesOf } = await import("@/app/api/policies/dates/route");
+  const HOSPITAL: Row[] = [["Hospital bills", 100000]];
+  await test("a certificate that says \"Your cover starts after 3 months of work, on ...\": it starts then, on Home and in Policy dates", async () => {
+    const t = (await household(ids[9], [["Cobalt Team Cover", "CM-88152", HOSPITAL, -25, 340, `Your cover starts after 3 months of work, on ${said(65)}.`]], "Health"))("Hospitalisation") as Tile;
+    assert.ok(t.startsText, JSON.stringify(t));
+    await query("UPDATE policies SET renewal_or_expiry_date=$2 WHERE account_id=$1", [ids[9], iso(340)]);
+    const dates = await (await datesOf(new NextRequest("http://localhost/api/policies/dates"))).json() as { policies: { startsText?: string; noneStarted?: boolean }[] };
+    assert.equal(dates.policies[0]?.startsText, t.startsText, JSON.stringify(dates)); assert.equal(dates.policies[0].noneStarted, undefined);
+  });
+  await test("controls: that day has come, or only a part starts then: Covered", async () => {
+    for (const [k, extra] of [`Your cover starts after 3 months of work, on ${said(-3)}.`, `Your dental cover starts after 3 months of work, on ${said(65)}.`].entries()) {
+      const t = (await household(ids[10 + k], [["Cobalt Team Cover", "CM-88152", HOSPITAL, -90, 270, extra]], "Health"))("Hospitalisation") as Tile;
+      assert.deepEqual([t.status, t.startsText], ["covered", undefined], extra);
+    }
+  });
+  const { coverStartsLater } = await import("@/lib/coverage/cover-starts-later");
+  await test("the sentence: whole, about all the cover, one day", () => {
+    const at = (s: string) => coverStartsLater(s, "2026-12-01"), MARCH = Date.UTC(2027, 2, 1) / 86_400_000;
+    for (const s of ["Your cover starts after 3 months of work, on 1 March 2027.", "Your cover under this plan will start on 01/03/2027.", "Your cover starts on 1st March 2027 after 3 months of service.", "You will be covered from 1 March 2027.", "Your cover starts on 1 March 2027, when your probation ends.", "Your cover starts when your probation ends, on 1 March 2027.", "Cover start date for this employee: 1 March 2027", "Your cover start date: 01/03/2027", "Your cover begins after your probation on 1 March 2027.\nThis plan renews each year.",
+      "Your cover starts after 3 months\nof work, on 1 March 2027."]) assert.equal(at(s), MARCH, s);
+    for (const s of ["Your dental cover starts on 1 March 2027.", "If you join late, your cover starts on 1 March 2027.", "Your cover starts on 1 March 2027 for illness.", "Your cover starts on 1 March 2027.\nYour cover starts on 1 April 2027.", "Your cover starts on 1 November 2026.", "Your cover starts on 1 March 2027.\nThis renewal follows your existing policy.",
+      "Your son's cover starts on 1 March 2027.", "Your cover starts after 3 months of work.", "Your cover does not start on 1 March 2027.", "Start date for the rider: 1 March 2027", "Claim start date: 1 March 2027", "Cover start date for your spouse: 1 March 2027"]) assert.equal(at(s), null, s);
+    assert.equal(coverStartsLater("Your cover starts on 1 March 2027.", null), null);
+    // A row beside it dates someone's or something's cover that has begun: nothing is moved. The plan's start and the job's are not that (Critic 2).
+    const ROW = "Cover start date for this employee: 1 March 2027";
+    for (const x of ["Start date for spouse: 1 December 2026", "Spouse start date: 1 December 2026", "Dental start date: 1 December 2026", "Dental plan start date: 1 December 2026", "Start date for dependants: 1 December 2026"]) for (const t of [`${ROW}\n${x}`, `${x}\n${ROW}`]) assert.equal(at(t), null, t);
+    for (const x of ["Policy start date: 1 December 2026", "Start date: 1 December 2026", "Start date of the policy: 1 December 2026", "Employment start date: 1 December 2026"]) assert.equal(at(`${x}\n${ROW}`), MARCH, x);
+    // Some cover has begun, or the line right above names a part or a person: nothing is moved (Critic).
+    const W = "Your cover starts after 3 months of work, on 1 March 2027.";
+    for (const t of [`You are covered for accidents from 1 December 2026.\n${W}`, `Accident cover starts at once.\n${W}`, `${W}\nYour cover for accidents starts on 1 December 2026.`, `Dental\n${W}`, `Overseas treatment\n${W}`, `Your spouse\n${W}`, `Rider: Critical Illness\n${W}`, `Example\n${W}`]) assert.equal(at(t), null, t);
+    for (const t of [`Group Certificate of Insurance\nPeriod of cover: 1 December 2026 to 30 November 2027\nEmployee: Noor Aziz\n${W}\nHospital stay S$500 a day`, `When your cover starts\n${W}`, `Plan start date: 1 December 2026\n${W}`]) assert.equal(at(t), MARCH, t);
   });
   console.log(`starts later: ${passed} passed, ${failures.length} failed`);
   for (const f of failures) console.error(" - " + f);

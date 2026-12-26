@@ -7,7 +7,7 @@ import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { formatMoney } from "@/lib/format/currency";
 import type { LifeStages, LifePolicy, LifeStage, LifeValue } from "@/lib/policies/life-stages";
-import { personEndLine, personEndNotShown } from "@/lib/policies/person-end-words";
+import { pastBirthdayLine, personEndLine, personEndNotShown } from "@/lib/policies/person-end-words";
 import { endedWords } from "@/lib/policies/ended-card-line";
 import { onlyPagesOnFile } from "@/lib/policies/premium-page-missing";
 import { shownInsurer } from "@/lib/policies/insurer-name";
@@ -208,6 +208,8 @@ function PolicyCard({ p }: { p: LifePolicy }) {
     {/* Where this person's cover stops by age, in the document's own words (TE2 round 156 #5). */}
     {p.ageLimit && <p data-testid="life-age-limit">Also printed: &ldquo;{p.ageLimit}&rdquo;</p>}
     {p.endsWithJob && <p data-testid="life-job-end">Also printed: &ldquo;{p.endsWithJob}&rdquo;</p>}
+    {p.pastBirthday && <p data-testid="life-past-birthday">{pastBirthdayLine(p.pastBirthday)}</p>}
+    {p.changeBy && <p data-testid="life-change-by">Also printed: &ldquo;{p.changeBy}&rdquo;</p>}
     {/* Cash printed as paid before maturity (TE2 round 169 #2): the schedule's own lines. */}
     {p.payouts?.length === 1 && <p data-testid="life-payouts">Also printed: &ldquo;{p.payouts[0]}&rdquo;</p>}
     {(p.payouts?.length ?? 0) > 1 && <div data-testid="life-payouts"><p>Also printed:</p><ul className="muted">{p.payouts!.map((line) => <li key={line}>&ldquo;{line}&rdquo;</li>)}</ul></div>}

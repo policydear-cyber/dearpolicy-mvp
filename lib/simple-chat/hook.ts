@@ -26,6 +26,7 @@ import { OTHER_EXCLUSIONS_ID, membersMentioned, otherExclusionsNote, samePerson 
 import { ASKS_YEARLY, TOTAL_SHOWN_LINE, YEARLY_TOTAL_ID, namesOneProduct, totalsFirst, withoutNotAdded, withoutAddUpStep, yearlyPremiumStatements } from "./premium-total";
 import { premiumAboutOnePlan } from "@/lib/chat/premium-answer";
 import { amountCards, noteTripsOver } from "./trip-over-note";
+import { noteComingSchedules, schedulesWaitingOf } from "./coming-schedule-note";
 import { endedTripsOf } from "@/lib/policies/trips-over";
 import { askPremiums, PREMIUMS_NOT_SHOWN_ID, premiumsNotShown, premiumsNotShownNote } from "./premiums-not-shown";
 import { countedPremiums, tableCoversByMember } from "@/lib/policies/counted-premiums";
@@ -63,7 +64,7 @@ export type SimpleDeps = { model?: SimpleModel; household?: (accountId: string) 
    * later started premium (current-premium.ts). */
   countedPremiums?: typeof countedPremiums;
   /** One person's documents of a trip that is over, by Home's rule. Read from the database only on a real turn. */
-  endedTrips?: typeof endedTripsOf };
+  endedTrips?: typeof endedTripsOf; schedulesWaiting?: typeof schedulesWaitingOf };
 
 /** The signed-in household's benefit table when DEARPOLICY_BENEFIT_TABLE is live, otherwise null. */
 async function liveTable(accountId: string): Promise<{ table: BenefitTable; states: ReadonlyMap<string, string> } | null> {
@@ -671,12 +672,24 @@ export async function runSimpleChat(context: ChatContext, opts: { check?: () => 
   mark("premium_total");
   // Amounts from the cover of a trip that is over say when it ended, as Home does (live check, 26 Dec).
   const endedOf = deps.endedTrips ?? (deps.model ? null : endedTripsOf);
-  const tripCards = endedOf && rows && answer.statements ? amountCards(answer.statements, fromRows.report?.cards ?? {}, rows) : [];
+  // Its product and, in a household of two or more, whose it is: two people hold plans of one name (Test engineer, PR 1591).
+  // Never "(file 1 of 2)": that tells nobody which trip, the day it ended does (Critic, PR 1578).
+  const named = (c: { documentId: string; personId: string }) => {
+    const d = household.documents.find((o) => o.policyId === c.documentId), who = household.members.length > 1 ? context.family.find((f) => f.id === c.personId)?.display_name : null;
+    const plan = d ? d.productName?.trim() || docLabel(household, d) : "cover";
+    return who ? `${who}\u2019s ${plan}` : d ? plan : "This cover";
+  };
+  const waitingOf = deps.schedulesWaiting ?? (deps.model ? null : schedulesWaitingOf);
+  const tripCards = (endedOf || waitingOf) && rows && answer.statements ? amountCards(answer.statements, fromRows.report?.cards ?? {}, rows) : [];
   if (endedOf && tripCards.length) {
     const ended = new Map(await Promise.all([...new Set(tripCards.map((c) => c.personId))].map(async (id) =>
       [id, await endedOf(request.accountId, id, [...new Set(tripCards.filter((c) => c.personId === id).map((c) => c.documentId))]).catch(() => new Map())] as const)));
-    const named = (id: string) => { const d = household.documents.find((o) => o.policyId === id); return d ? docLabel(household, d) : "This cover"; };
     answer.statements = noteTripsOver(answer.statements!, tripCards, ended, named, (id, text) => ({ id, kind: "uncertainty", text, fullText: text, conditions: [] }));
+  }
+  // A renewal uploaded before it starts waits; the answer says it used the schedule in force (PR 1570).
+  if (waitingOf && tripCards.length) {
+    const waiting = await waitingOf(request.accountId, [...new Set(tripCards.map((c) => c.documentId))]).catch(() => []);
+    answer.statements = noteComingSchedules(answer.statements!, tripCards, waiting, new Date(singaporeDay(now) * 86_400_000).toISOString().slice(0, 10), named, (id, text) => ({ id, kind: "uncertainty", text, fullText: text, conditions: [] }));
   }
   mark("trips_over");
   answer.conversationId = conversation.id;

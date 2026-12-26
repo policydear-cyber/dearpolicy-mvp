@@ -9,11 +9,17 @@ export type PersonEnd = {
   dayNotPrinted?: true;
   /** The last day to take up a personal plan instead, as the letter gives it; only while that day has not passed. */
   convertByText?: string;
+  /** The policy's own paper ends it on a birthday, not a letter (own-days.ts, TE2 round 199 #1). */
+  byAge?: { sentence: string; age: number };
 };
+/** A birthday the paper names that has already passed. */
+export type PastBirthday = { sentence: string; age: number; name: string; onText: string };
+export const pastBirthdayLine = (b: PastBirthday): string => `Also printed: “${b.sentence}” ${b.name} turned ${b.age} on ${b.onText}.`;
 
 const ended = (e: PersonEnd) => (e.dayNotPrinted ? "has ended" : `ended on ${e.onText}`);
 /** Under the policy on Home and Life stages. "ends then" when the line above already gives that date. */
 export function personEndLine(e: PersonEnd, endsOn: string | null): string {
+  if (e.byAge) return `Also printed: “${e.byAge.sentence}” ${e.name} turns ${e.byAge.age} ${endsOn === e.on ? "then" : `on ${e.onText}`}.`;
   const plan = e.convertByText ? ` The last day to change to a personal plan is ${e.convertByText}.` : "";
   if (e.passed) return `The insurer’s letter says ${e.name}’s cover on this policy ${ended(e)}, so it isn’t shown as current cover.${plan}`;
   return `The insurer’s letter says ${e.name}’s cover on this policy ends ${endsOn === e.on ? "then" : `on ${e.onText}`}.${plan}`;

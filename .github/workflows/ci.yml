@@ -584,6 +584,8 @@ jobs:
         run: npm run home:ask-examples-test
       - name: Premiums shows the figure printed for each payment
         run: npm run format:premium-each-payment-test
+      - name: Lettered currency signs keep their own currency
+        run: npm run format:lettered-signs-test
       - name: Home counts waiting uploads per person
         run: npm run home:waiting-for-person-test
 
