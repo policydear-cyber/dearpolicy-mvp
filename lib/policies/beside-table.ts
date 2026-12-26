@@ -11,10 +11,12 @@ const MONEY=String.raw`${CURRENCY_MARKER}\s?\d[\d,.]*`;
 const SUM=new RegExp(MONEY);
 const SHARE=/\d\s?%/;
 /** The insurer says that it pays. */
-const WE_PAY=/\b(?:we|insurer|company|policy|plan|rider|benefit)\s+(?:(?:will|shall|may|also|further|additionally)\s+){0,3}(?:pays?|reimburses?|covers?)\b|\b(?:will|shall)\s+(?:also\s+)?be\s+(?:paid|reimbursed)\b|\byou\s+(?:(?:will|shall|can|may|also)\s+){0,2}(?:receive|get|claim)\b/i;
-const IS_PAID=/\b(?:is|are)\s+(?:also\s+)?(?:payable|paid|reimbursed|covered)\b/i;
+const WE_PAY=/\b(?:we|insurer|company|policy|plan|rider|benefit)(?:['\u2019]ll)?\s+(?:(?:will|shall|may|also|further|additionally)\s+){0,3}(?:pays?|reimburses?|covers?|gives?|doubles?)\b|\bwe(?:['\u2019]ll|\s+will)\b[^.;,]{0,60}\band\s+(?:also\s+)?pay\b|\b(?:insured|insured\s+person|life\s+(?:insured|assured)|member|employee|spouse|child|family|estate|beneficiar(?:y|ies)|nominees?|you)\s+(?:(?:will|shall|also)\s+){0,2}(?:receives?|gets?|(?:is|are|be)\s+entitled\s+to)\b|\b(?:will|shall)\s+(?:also\s+)?be\s+(?:paid|reimbursed)\b|\byou\s+(?:(?:will|shall|can|may|also)\s+){0,2}(?:receive|get|claim)\b/i;
+const IS_PAID=/\b(?:is|are)\s+(?:also\s+)?(?:payable|paid|given|reimbursed|covered)\b/i;
+/** "Get-well benefit of S$300 after a stay of 5 days." */
+const BENEFIT_OF=new RegExp(String.raw`\b(?:benefit|allowance|grant|payout|lump\s+sum)\s+of\s+(?:up\s+to\s+)?${MONEY}`,"iu");
 /** "Emergency dental treatment: up to S$500": a limit is never the price of a cover. */
-const UP_TO=new RegExp(String.raw`\p{L}{3}[^.;]*\b(?:up\s+to|maximum\s+of|not\s+exceeding)\s+${MONEY}`,"iu");
+const UP_TO=new RegExp(String.raw`\p{L}{3}[^.;]*\b(?:up\s+to|maximum(?:\s+of)?|limit\s+of|not\s+exceeding)\s+${MONEY}`,"iu");
 /** What the household pays or bears, and the ceiling over the whole table. */
 const CHARGED=/\b(?:premiums?|instal?ments?|GST|tax|levy|fees?\s+(?:is|are|of)|excess|deductible|co-?pay\w*|co-?insurance|discount|surcharge|loan|interest|you\s+(?:must|will|shall|have\s+to|need\s+to)\s+(?:pay|bear))\b/i;
 const CEILING=/^\W*(?:the\s+)?(?:total(?!\s+(?:(?:and|&)\s+)?(?:permanent|disab))|aggregate|overall|combined|(?:policy[-\s]year|annual|yearly|lifetime)\s+(?:limit|maximum))\b|\b(?:all|total|aggregate|combined)\s+(?:the\s+)?(?:benefits|claims|amounts?)\b|\b(?:overall|aggregate|total|annual|yearly|lifetime)\s+(?:limit|maximum|cap)\b|\bthe\s+most\s+(?:that\s+)?(?:we|the\s+(?:policy|plan|insurer|company))\b[^.;]*\b(?:under|in\s+any|for\s+all)\b|\bin\s+total\s+(?:for|under|in|over|during)\b[^.;]*\b(?:policy|year|plan)\b/i;
@@ -23,6 +25,12 @@ const REFUSED=/\bnot\s+(?:be\s+)?(?:pay|paid|payable|cover|covered|reimburse\w*)
 /** Money that goes the other way, or to someone else, though the sentence says "pay" or "receive": a price, a refund, a bonus, an
  * adviser's commission, tax relief, a MediSave contribution. */
 const NOT_COVER=/\b(?:commissions?|advis[eo]rs?|agents?|refund\w*|bonus(?:es)?|dividends?|stamp\s+duty|subscriptions?|contributions?|tax\s+relief|GIRO|charges?\s+(?:of|up\s+to)|cancellation\s+(?:charge|fee)|late\s+payment|you\s+(?:may\s+|can\s+)?pay)\b/i;
+/** A shop's thanks, an offer to buy more, an office charge, and what a policy is worth when it is given up. */
+const OFFER=/\b(?:vouchers?|gift\s+(?:cards?|vouchers?|certificates?)|free\s+gifts?|cash\s?back|rebates?|refer\s+(?:a|your)\s+friends?|upgrade\s+(?:today|now|to|your)|administration\s+(?:charge|fee)|replacement\s+(?:certificate|policy|card)|surrender\w*|cash\s+value)\b/i;
+/** "S$500,000 in all for any one event": the most paid for everything together. */
+const IN_ALL=/\bin\s+(?:all|aggregate)\s+(?:for|under|in|during|per)\b/i;
+/** A sentence about a person by name is a story or a letter, not the policy's rule. */
+const NAMED_PERSON=/\b(?:Mr|Mrs|Ms|Mdm|Madam|Miss)\.?\s+[A-Z]/;
 /** A sum payable on a calendar day or every month by the page's own words, with no event, is an instalment. */
 const FALLS_DUE=/\b(?:payable|paid|due)\s+(?:on|by|before|from)\s+(?:the\s+)?\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+|\p{L}{3,9}\b)/iu;
 /** A sentence about one named plan or option: its sum is not another plan's, and the catalogue has no place to say so. */
@@ -33,13 +41,13 @@ const PRICE=String.raw`(?:premiums?|excess|deductibles?|co-?pay\w*|co-?insurance
 const PRICED=new RegExp(String.raw`(?<!\bpays?\s+(?:\p{L}+\s+){0,2})\b${PRICE}\s*(?:of|is|are|:)?\s*(?:${MONEY}|\d[\d.]*\s?%)|${MONEY}\s+(?:${PRICE})\b`,"giu");
 
 function saysWhatIsPaid(whole:string){
-  if(NOT_COVER.test(whole)||FALLS_DUE.test(whole)||ONE_PLAN.test(whole))return false;
+  if(NOT_COVER.test(whole)||FALLS_DUE.test(whole)||ONE_PLAN.test(whole)||OFFER.test(whole)||IN_ALL.test(whole)||NAMED_PERSON.test(whole))return false;
   const sentence=whole.replace(PRICED," ");
   if(!SUM.test(sentence)&&!SHARE.test(sentence))return false;
   if(REFUSED.test(sentence)||CEILING.test(sentence))return false;
   if(WE_PAY.test(sentence))return true;
   if(CHARGED.test(sentence))return false;
-  return SUM.test(sentence)&&(IS_PAID.test(sentence)||UP_TO.test(sentence));
+  return SUM.test(sentence)&&(IS_PAID.test(sentence)||UP_TO.test(sentence)||BENEFIT_OF.test(sentence));
 }
 
 /** The sentences of the page, outside its read table rows, that say what is paid. A sentence may run over lines; a line of

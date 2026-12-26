@@ -52,6 +52,17 @@ async function main() {
       "Death\tS$420.00\nHospital cash\tS$36.00", "Annual premium\nDeath: S$420.00\nHospital cash: S$36.00", "An instalment of S$35.00 is payable on the first of each month.", "We will pay you as the table shows."])
       assert.deepEqual(of(TABLE + under), [], under);
   });
+  await test("B2b short forms and other ways to say what is paid are found (Test engineer)", () => {
+    for (const said of ["We'll pay A$400 towards glasses.", "We\u2019ll also reimburse S$90 for crutches.", "The insured person receives S$50 for each day of quarantine.", "Your family will get S$10,000 if you die while travelling.",
+      "We double the accidental death benefit, to S$200,000, on public transport.", "Get-well benefit of S$300 after a stay of 5 days.", "A child education grant of S$2,500 per child is given if a parent dies.",
+      "Physiotherapy: maximum S$80 per visit", "Emergency evacuation to a limit of US$50,000", "We will waive your premiums and pay S$1,000 a month.", "The member is entitled to S$300 a month while disabled.",
+      "This plan gives you RM1,000 when a child is born.", "We will pay up to S$900 to buy a wheelchair.", "We will pay up to S$700 for any one event of food poisoning.", "The beneficiary will receive \u00a35,000 on accidental death abroad."]) assert.equal(of(TABLE + said).length, 1, said);
+  });
+  await test("B2c an office charge, a shop's offer, a sum for everything together, a surrender value and a named person's story are not benefits (Test engineer)", () => {
+    for (const said of ["An administration charge of S$25 is payable for a replacement certificate.", "You will receive a S$20 voucher when you renew online.", "The company will pay up to S$500,000 in all for any one event.",
+      "Upgrade today and get cover of up to S$1,000,000.", "The surrender value of S$3,200 is payable if you end the policy.", "Mr Tan broke his arm; the policy pays S$500.", "The cash value of S$900 is paid on surrender.",
+      "You will get a S$50 gift card if you refer a friend.", "The insured person receives a refund of S$20.", "The insured person pays S$50 for each visit.", "The policyholder must pay S$300 a month.", "Excess: maximum S$80 per visit"]) assert.deepEqual(of(TABLE + said), [], said);
+  });
   await test("B3 only what those sentences say is taken from the reply, never the table told again", () => {
     const said = "We will also pay a funeral benefit of S$5,000 on death.", page = TABLE + said + "\nWe pay S$100,000 for accidental death.\nDeath: S$420.00";
     const rows = benefitRowsFromText(page), payouts = of(page), take = (name: string, quote: string) => foundBesideTable({ name, quote }, payouts, rows);
