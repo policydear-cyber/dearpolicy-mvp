@@ -26,7 +26,7 @@ import { SHORT_TERM_DAYS, samePolicyNumber, type PersonCover } from "@/lib/benef
 import { isRiderOwnPremium, sameRiderName } from "@/lib/policies/rider-premium";
 import { printedDay, singaporeDay } from "@/lib/benefit-table/dates";
 import { longDate, printedStatus } from "@/lib/chat/policy-status";
-import { lapseIsFor, premiumAgeEnd, printedPaidUp, printedPolicyLapse, type PrintedLapse } from "@/lib/policies/printed-lapse";
+import { lapseIsFor, premiumAgeEnd, premiumYears, premiumYearsOver, printedPaidUp, printedPolicyLapse, type PrintedLapse } from "@/lib/policies/printed-lapse";
 import { ageOn } from "@/lib/policies/life-stages";
 import { dayOf } from "@/lib/policies/policy-dates";
 import { canonicalDeathInsurer } from "@/lib/claims/death-evidence";
@@ -378,6 +378,8 @@ export type TablePremiumDocument = { insurer: string | null; policyNumber?: stri
   payer?: string;
   /** Its pages print that the policy is paid up now, with no further premiums due (printedPaidUp). */
   paidUp?: boolean;
+  /** Paid up only because the printed years of premiums are over (printed-lapse.ts premiumYears). */
+  premiumYears?: boolean;
   /** Paid up because its printed premium age has passed for everyone it covers (premiumAgePassed). */
   premiumAge?: boolean;
   /** Pages that say the policy ended (ENDED_WORDS): a premium printed on one is not a current cost. */
@@ -577,7 +579,7 @@ function samePolicy(a: PolicyHint, b: PolicyHint): "same" | "maybe" | "different
  * premium is already counted, two documents give it a premium, or how often or in what currency it is paid is not plain. */
 /** What a left-out premium's document does not say, when it is exactly one thing. */
 export type Unsaid = "frequency" | "currency";
-export type TableLeftOut = { name: string; why: "not_current" | "maybe_counted" | "two_documents" | "unclear" | "unread" | "unread_old" | "employer_paid" | "lapsed" | "paid_up" | "premium_age" | "cancelled" | "surrendered" | "lapse_notice" | "matured" | "ended";
+export type TableLeftOut = { name: string; why: "not_current" | "maybe_counted" | "two_documents" | "unclear" | "unread" | "unread_old" | "employer_paid" | "lapsed" | "paid_up" | "premium_age" | "premium_years" | "cancelled" | "surrendered" | "lapse_notice" | "matured" | "ended";
   /** With employer_paid: who the document prints pays ("school"); "employer" when not given. */
   payer?: string };
 
@@ -591,7 +593,7 @@ export const firstFourAndMore = (parts: string[]) => parts.length > 4
 /** A cover left out of a total that still leaves it whole: a lapsed policy is no longer paid, and one the employer pays is
  * never paid by the household, so neither makes the total "so far" (TE2 #984 LOW). */
 export function leftOutKeepsTotal(why: TableLeftOut["why"]): boolean {
-  return why === "lapsed" || why === "employer_paid" || why === "paid_up" || why === "premium_age" || why === "cancelled" || why === "surrendered" || why === "lapse_notice" || why === "matured" || why === "ended";
+  return why === "lapsed" || why === "employer_paid" || why === "paid_up" || why === "premium_age" || why === "premium_years" || why === "cancelled" || why === "surrendered" || why === "lapse_notice" || why === "matured" || why === "ended";
 }
 
 /** "The employer pays the premium for <name>, as its document prints.": a person whose only premiums are paid by an
@@ -621,6 +623,7 @@ export function tableLeftOutNote(tableLeftOut: TableLeftOut[], unsaid: Map<strin
     paid_up: ["its document prints that it is paid up, with no further premiums due", "their documents print that they are paid up, with no further premiums due"],
     // TE2 on PR 1300: "PREMIUMS PAYABLE TO AGE 65" is not "paid up" in the page's words.
     premium_age: ["its premiums stopped at the age its document prints", "their premiums stopped at the ages their documents print"],
+    premium_years: ["the years its document says premiums are paid for are over", "the years their documents say premiums are paid for are over"],
     cancelled: ["the insurer's letter says it was cancelled", "the insurer's letters say they were cancelled"],
     surrendered: ["the insurer's letter says it was surrendered", "the insurer's letters say they were surrendered"],
     lapse_notice: ["the insurer's notice says it lapsed", "the insurer's notices say they lapsed"],
@@ -723,7 +726,7 @@ export function tablePremiumItems(covers: TablePremiumCover[], records: RecordKe
     // Only a personal schedule or certificate shows what is paid now: never a letter, a wording or a bill (Critic R293 H1).
     const page = (c.premiumSource ?? c.source).page;
     // A policy its document prints as paid up has no premium now (TE2 round 89 #1): left out and said to be.
-    if (doc?.paidUp && c.documentKind === "personal_proof") { leftOut.push({ name, why: doc.premiumAge ? "premium_age" : "paid_up" }); continue; }
+    if (doc?.paidUp && c.documentKind === "personal_proof") { leftOut.push({ name, why: doc.premiumAge ? "premium_age" : doc.premiumYears ? "premium_years" : "paid_up" }); continue; }
     if (doc?.lapsedOrEnded || doc?.endedPages?.includes(page) || c.documentKind !== "personal_proof") { leftOut.push({ name, why: "not_current" }); continue; }
     let amount = c.premium, detail: string | null = null;
     if (c.premiumNote || c.firstYearPremium != null) {
@@ -1075,12 +1078,15 @@ async function paidUpRecordDocuments(accountId: string, rows: PremiumRecordRow[]
 }
 // Every page printedPaidUp can take: its paid-up forms and its dated premium ends (TE2 on PR 1230: "Premiums payable until
 // the policy anniversary on 1 May 2025" alone was never read).
-const PAID_UP_PAGE = "paid[- ]up|premiums[^\n]{0,20}(fully[[:space:]]+paid|paid[[:space:]]+in[[:space:]]+full)|no[[:space:]]+further[[:space:]]+premium|premium[- ](paying[[:space:]]+)?(term|period)|payable[[:space:]]+(until|till|up[[:space:]]+to)|premiums?([[:space:]]+payments?)?[[:space:]]+(end|ends|ended|stop|stops|stopped|cease|ceases|ceased)|premium[[:space:]]+(end|cessation|expiry)[[:space:]]+date|premium[^\n]{0,50}[[:space:]]age[[:space:]]+[0-9]{2}";
+const PAID_UP_PAGE = "paid[- ]up|premiums[^\n]{0,20}(fully[[:space:]]+paid|paid[[:space:]]+in[[:space:]]+full)|no[[:space:]]+further[[:space:]]+premium|premium[- ](paying[[:space:]]+)?(term|period)|payable[[:space:]]+(until|till|up[[:space:]]+to)|premiums?([[:space:]]+payments?)?[[:space:]]+(end|ends|ended|stop|stops|stopped|cease|ceases|ceased)|premium[[:space:]]+(end|cessation|expiry)[[:space:]]+date|premium[^\n]{0,50}[[:space:]]age[[:space:]]+[0-9]{2}|premiums?[^\n]{0,50}[[:space:]][0-9]{1,2}[[:space:]]+(policy[[:space:]]+)?years?";
 /** "Premiums payable to age 65" (TE2 round 120 #2): of these documents (id -> printed premium age), the ones whose premiums
  * have stopped: every person the document is linked to has a date of birth on record and is past that age. Anyone linked
  * with no date of birth, or not yet past it, keeps it counted. One query, only when a document prints such an age. */
 /** PrintedLapse.printed of a document left out because its printed premium age has passed (reason "premium_age"). */
 const PREMIUM_AGE_PASSED = "premium_age";
+/** The same where the printed years of premiums are over (reason "premium_years"). */
+const PREMIUM_YEARS_PASSED = "premium_years";
+const endedWhy = (printed: string | null | undefined): "premium_age" | "premium_years" | "paid_up" => printed === PREMIUM_AGE_PASSED ? "premium_age" : printed === PREMIUM_YEARS_PASSED ? "premium_years" : "paid_up";
 async function premiumAgePassed(accountId: string, ages: Map<string, number>): Promise<Set<string>> {
   const out = new Set<string>();
   if (!ages.size) return out;
@@ -1102,23 +1108,34 @@ export async function premiumsEndedDocuments(accountId: string): Promise<Set<str
 async function paidUpDocuments(accountId: string, ids: string[] | null): Promise<Map<string, DocumentLapse>> {
   const pages = await query<{ policy_id: string; page_number: number; text: string }>(`SELECT policy_id::text AS policy_id,page_number,text FROM policy_pages WHERE account_id=$1 AND policy_id IN (${documentsSaying(3)} AND ($2::text[] IS NULL OR said_in.id::text=ANY($2::text[]))) ORDER BY policy_id,page_number`, [accountId, ids, widened(PAID_UP_PAGE), PAID_UP_PAGE]).catch(() => ({ rows: [] as { policy_id: string; page_number: number; text: string }[] }));
   const found = new Map<string, PrintedLapse>();
+  const byYears = new Map<string, { years: number; page: { page: number; text: string } }>();
   const byAge = new Map<string, { age: number; page: { page: number; text: string } }>();
   for (const id of new Set(pages.rows.map((p) => p.policy_id))) {
     const own = pages.rows.filter((p) => p.policy_id === id).map((p) => ({ page: p.page_number, text: p.text }));
     const paid = printedPaidUp(own);
     if (paid) { found.set(id, paid); continue; }
     const age = premiumAgeEnd(own);
+    const years = premiumYears(own);
+    if (years != null) byYears.set(id, { years, page: own.find((p) => /\bpremium/i.test(p.text)) ?? own[0]! });
     if (age != null) byAge.set(id, { age, page: own.find((p) => /\bage\s+\d/i.test(p.text)) ?? own[0]! });
   }
   const past = await premiumAgePassed(accountId, new Map([...byAge].map(([id, v]) => [id, v.age])));
   for (const [id, { page }] of byAge) if (past.has(id)) found.set(id, { date: null, printed: PREMIUM_AGE_PASSED, page: page.page, pageText: page.text });
+  if (byYears.size) {
+    // The policy's printed start; a paper dated from a later term counts from there, which only keeps the premium counted.
+    const starts = await query<{ id: string; start: string | null }>(`SELECT p.id::text AS id,p.effective_date::text AS start FROM policies p WHERE p.account_id=$1 AND p.id::text=ANY($2::text[]) AND ${activePredicate("p")}`, [accountId, [...byYears.keys()]]).catch(() => ({ rows: [] as { id: string; start: string | null }[] }));
+    const today = Math.floor(Date.now() / 86_400_000);
+    for (const r of starts.rows) { const y = byYears.get(r.id)!; if (!found.has(r.id) && premiumYearsOver(y.years, r.start, today)) found.set(r.id, { date: null, printed: PREMIUM_YEARS_PASSED, page: y.page.page, pageText: y.page.text }); }
+  }
   return withRecords(accountId, found);
 }
 /** Of these documents, the ones that print their policy paid up, or its premiums' printed end date passed (printedPaidUp), for
  * Life stages: the words Premiums leaves the premium out by, so the two pages agree (TE2 round 163 #3). */
-export async function paidUpDocumentIds(accountId: string, ids: readonly string[]): Promise<Set<string>> {
-  if (!ids.length) return new Set();
-  return new Set([...await paidUpDocuments(accountId, [...new Set(ids)])].filter(([, v]) => v.lapse.printed !== PREMIUM_AGE_PASSED).map(([id]) => id));
+export async function paidUpDocumentIds(accountId: string, ids: readonly string[]): Promise<Set<string>> { return (await endedPremiumsOf(accountId, ids)).paidUp; }
+export async function endedPremiumsOf(accountId: string, ids: readonly string[]): Promise<{ paidUp: Set<string>; /** The years of premiums each prints, now over. */ yearsOver: Map<string, number> }> {
+  const ended = ids.length ? [...await paidUpDocuments(accountId, [...new Set(ids)])] : [], why = (v: DocumentLapse) => endedWhy(v.lapse.printed);
+  return { paidUp: new Set(ended.filter(([, v]) => why(v) === "paid_up").map(([id]) => id)),
+    yearsOver: new Map(ended.flatMap(([id, v]) => { const n = why(v) === "premium_years" ? premiumYears([{ page: v.lapse.page ?? 1, text: v.lapse.pageText }]) : null; return n ? [[id, n] as const] : []; })) };
 }
 /** Every premium record of the account read from a lapsed document, whoever it is filed under. One query, and only when
  * a document prints a lapse. */
@@ -1296,16 +1313,18 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
   if (table?.covers.length) {
     const ids = [...new Set(table.covers.map((c) => c.source.documentId))];
     // Only current documents: a premium from a deleted or superseded one is never counted (no row, so it is left out below).
-    const docs = await query<{ id: string; insurer: string | null; policy_number: string | null; expiry: string | null; document_role: string | null }>(`SELECT p.id::text AS id,p.insurer,p.policy_number,p.renewal_or_expiry_date::text AS expiry,p.document_role FROM policies p WHERE p.account_id=$1 AND p.id::text=ANY($2::text[]) AND ${activePredicate("p")} AND p.superseded_at IS NULL`, [accountId, ids]);
+    const docs = await query<{ id: string; insurer: string | null; policy_number: string | null; expiry: string | null; document_role: string | null; start: string | null }>(`SELECT p.id::text AS id,p.insurer,p.policy_number,p.renewal_or_expiry_date::text AS expiry,p.document_role,p.effective_date::text AS start FROM policies p WHERE p.account_id=$1 AND p.id::text=ANY($2::text[]) AND ${activePredicate("p")} AND p.superseded_at IS NULL`, [accountId, ids]);
     const pages = await query<{ policy_id: string; page_number: number; text: string }>(`SELECT policy_id::text AS policy_id,page_number,text FROM policy_pages WHERE account_id=$1 AND policy_id::text=ANY($2::text[]) ORDER BY page_number`, [accountId, ids]);
     // A policy printing the age its premiums stop at, once every linked person is past it, is paid up here too (Critic on PR 1300).
     const tableAges = new Map(docs.rows.map((d) => [d.id, premiumAgeEnd(pages.rows.filter((p) => p.policy_id === d.id).map((p) => ({ page: p.page_number, text: p.text })))] as const).filter((x): x is readonly [string, number] => x[1] != null));
     const agePast = await premiumAgePassed(accountId, new Map(tableAges));
+    const yearsOver = new Set(docs.rows.filter((d) => { const own = pages.rows.filter((p) => p.policy_id === d.id).map((p) => ({ page: p.page_number, text: p.text })); return premiumYearsOver(premiumYears(own), d.start, Math.floor(Date.now() / 86_400_000)) && !printedPaidUp(own); }).map((d) => d.id));
     documents = new Map(docs.rows.map((d) => [d.id, { insurer: d.insurer, policyNumber: d.policy_number, role: d.document_role,
       ...payerOf(payerFor(pages.rows.filter((p) => p.policy_id === d.id).map((p) => p.text).join("\n"))),
       endedPages: pages.rows.filter((p) => p.policy_id === d.id && ENDED_WORDS.test(p.text)).map((p) => p.page_number),
       ...(agePast.has(d.id) ? { premiumAge: true } : {}),
       ...(agePast.has(d.id) || printedPaidUp(pages.rows.filter((p) => p.policy_id === d.id).map((p) => ({ page: p.page_number, text: p.text }))) ? { paidUp: true } : {}),
+      ...(!agePast.has(d.id) && yearsOver.has(d.id) ? { paidUp: true, premiumYears: true } : {}),
       lapsedOrEnded: ["lapsed"].includes(printedStatus(pages.rows.filter((p) => p.policy_id === d.id).map((p) => ({ page: p.page_number, text: p.text })), d.expiry, todayIso).state) }]));
     ({ items: fromTable, leftOut: tableLeftOut, unsaid, upcoming: tableUpcoming } = tablePremiumItems(table.covers.filter((c) => documents.has(c.source.documentId)), r.rows, member, table.today, documents));
   }
@@ -1337,8 +1356,8 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
     const doc = id ? paidUpDocs.get(id) : undefined;
     return !!doc && lapseIsFor(doc.lapse, item(row), doc.records.filter((o) => o.id !== String(row.id)));
   }));
-  const ageRow = (row: PremiumRecordRow) => [row.record_doc_id, row.policy_id].some((id) => !!id && paidUpDocs.get(id)?.lapse.printed === PREMIUM_AGE_PASSED);
-  for (const row of paidUpRows) { const name = row.product_name?.trim() || (row.insurer ? row.insurer + " policy" : "one policy"); if (!tableLeftOut.some((x) => x.name === name)) tableLeftOut.push({ name, why: ageRow(row) ? "premium_age" : "paid_up" }); }
+  const rowWhy = (row: PremiumRecordRow) => endedWhy([row.record_doc_id, row.policy_id].map((id) => id ? paidUpDocs.get(id)?.lapse.printed : null).find((x) => !!x));
+  for (const row of paidUpRows) { const name = row.product_name?.trim() || (row.insurer ? row.insurer + " policy" : "one policy"); if (!tableLeftOut.some((x) => x.name === name)) tableLeftOut.push({ name, why: rowWhy(row) }); }
   const inForce = r.rows.filter((row) => !lapsedRows.includes(row) && !paidUpRows.includes(row));
   // A receipt or statement for a premium the policy's schedule already prints is that premium paid, counted once under the
   // schedule's person, whoever the receipt is filed under (TE2 round 38 #1: S$2,140 counted from schedule and receipt).
@@ -1419,7 +1438,7 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
       // A policy the household said it didn't renew has no premium to find now (round 107 #1).
       if (c.documents.some((d) => endedIds.has(d.id))) return false;
       if (c.documents.length && c.documents.some((d) => paidUpOwn.has(d.id) && new Set(paidUpOwn.get(d.id)!.records.map((x) => normalizedIdentifier(x.number)).filter(Boolean)).size <= 1) && new Set(c.documents.map((d) => normalizedIdentifier(d.policy_number)).filter(Boolean)).size <= 1) {
-        if (!tableLeftOut.some((x) => x.name === c.name)) tableLeftOut.push({ name: c.name, why: c.documents.some((d) => paidUpOwn.get(d.id)?.lapse.printed === PREMIUM_AGE_PASSED) ? "premium_age" : "paid_up" });
+        if (!tableLeftOut.some((x) => x.name === c.name)) tableLeftOut.push({ name: c.name, why: endedWhy(c.documents.map((d) => paidUpOwn.get(d.id)?.lapse.printed).find((x) => !!x)) });
         return false;
       }
       if ([...ids].some((id) => premiumRead.has(id))) return false;

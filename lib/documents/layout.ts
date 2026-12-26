@@ -8,7 +8,9 @@
  * PDF.js already gives every item an x/y position. Keeping it costs nothing and
  * turns the same page into lines and cells, which is what a benefit schedule
  * actually is. Nothing here uses a model: it is geometry. */
-export type TextItem = { text:string; x:number; y:number; w:number };
+export type TextItem = { text:string; x:number; y:number; w:number;
+  /** The height of its letters, where the file gives it. */
+  h?:number };
 export type PageLine = { cells:string[]; text:string; y:number;
   /** Where each cell starts and ends on the page (geometry-built lines only). */
   xs?:number[]; xe?:number[];
@@ -248,7 +250,7 @@ function mergeTableBands(bands:{left:number;right:number}[],items:TextItem[]){
   return out;
 }
 export function renderPageLayout(items:TextItem[],pageWidth:number):PageLayout{
-  const usable=items.filter(item=>item.text.trim().length>0);
+  const usable=withoutRaisedMarks(withoutSpacedLetters(items.filter(item=>item.text.trim().length>0)));
   if(!usable.length)return {text:"",lines:[]};
   const lines:PageLine[]=[];
   // Read each column top to bottom before moving right, the way a person does.
@@ -265,7 +267,7 @@ export function renderPageLayout(items:TextItem[],pageWidth:number):PageLayout{
       byBaseline.get(key)!.push(item);
     }
     const bandLines:PageLine[]=[];
-    for(const [,row] of [...byBaseline.entries()].sort((a,b)=>b[0]-a[0])){
+    for(const row of levelRows([...byBaseline.entries()].sort((a,b)=>b[0]-a[0]).map(([,row])=>row))){
       const line=lineFrom(row);
       if(line.cells.length)bandLines.push(line);
     }
@@ -280,6 +282,7 @@ import { MORE_CURRENCY_CODES, MORE_CURRENCY_SIGNS } from "@/lib/format/currency"
 import { WORDED_SHARE_CELL } from "@/lib/policies/word-fractions";
 import { SAID_APPLIES, SAID_COST_HEAD, SAID_NOT_MONEY_COLUMN, SAID_PLAN_COLUMN, saidHead, saidLabelPrices, saidMoneyHead } from "@/lib/documents/priced-label";
 import { saidCurrencyOf } from "@/lib/documents/said-currency";
+import { levelRows, withoutRaisedMarks, withoutSpacedLetters } from "@/lib/documents/raised-marks";
 /** A printed currency marker in front of an amount: a dollar sign with its
  * country prefix (S$, US$, HK$, A$ …), an ISO code (SGD, USD, EUR …), RM, € or
  * £. Only "S$"-style cells used to count, so a travel schedule printing
