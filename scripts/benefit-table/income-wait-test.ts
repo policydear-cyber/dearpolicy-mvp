@@ -32,6 +32,18 @@ async function main() {
     for (const more of ["Payments are made monthly.", "Payments stop at age 65."]) assert.deepEqual(got(`Notes:\n${SAID}\n${more}`), [SAID], more);
     assert.deepEqual(got("Notes:\nDeferred period: 90 days\nPayments are made monthly.\nPayments start after you have been unable to work for 90 days."), ["Deferred period: 90 days"]);
   });
+  await test("a wait kept back by its heading still counts as a second wait (Critic on #1617)", () => {
+    const got = (text: string, names = ["Income protection"]) => names.map((n) => takenOffFor(n, names, takenOffSentences([{ text }])));
+    for (const above of ["Accident", "Plan B", "If you are self-employed", "Mental illness:", "Accident weekly income"]) {
+      assert.deepEqual(got(`Notes:\nDeferred period: 90 days\n${above}\nDeferred period: 14 days`), [[]], above);
+      assert.deepEqual(got(`${above}\nDeferred period: 14 days\nIncome protection\nDeferred period: 90 days`), [[]], above);
+    }
+    assert.deepEqual(got("Income protection\nDeferred period: 90 days\nAccident weekly income\nDeferred period: 14 days", ["Income protection", "Accident weekly income"]), [["Deferred period: 90 days"], []]);
+    assert.deepEqual(got("Income protection\nDeferred period: 90 days\nIncome protection\nDeferred period: 14 days", ["Income protection", "Accident weekly income"]), [[], []]);
+    for (const above of ["Waiting period", "When we pay", "Policy Schedule", "Your benefits", "Waiting period:"]) assert.deepEqual(got(`${above}\n${SAID}`), [[SAID]], above);
+    for (const more of ["We waive this for cancer.", "A longer wait applies to stress."]) assert.deepEqual(got(`Notes:\n${SAID}\n${more}`), [[`${SAID} ${more}`]], more);
+    for (const more of ["Free look period: 14 days", "Grace period: 30 days"]) assert.deepEqual(got(`Notes:\n${SAID}\n${more}`), [[SAID]], more);
+  });
   await test("of two income benefits only the one named above has it, and never a lump sum", () => {
     const two = ["Income protection", "Accident weekly income"], said = takenOffSentences([{ text: "Income protection\nDeferred period: 90 days\nAccident weekly income" }]);
     assert.deepEqual(two.map((n) => takenOffFor(n, two, said)), [["Deferred period: 90 days"], []]);
