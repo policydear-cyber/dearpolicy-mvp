@@ -36,6 +36,19 @@ async function rules() {
       assert.equal(endedTrips([trip()], [paper("s", { policy_type, product_name })]).size, 0, `${policy_type} ${product_name}`);
     }
   });
+  await test("travel cover that may be renewed, or was before, is asked about, not ended (Critic)", () => {
+    for (const product_name of ["Kestrel Multi-Trip Travel", "Travel Care Annual", "Kestrel Travel, monthly plan", "Student Travel Abroad", "Travel Half-Yearly"]) assert.equal(endedTrips([trip()], [paper("s", { product_name })]).size, 0, product_name);
+    assert.equal(endedTrips([trip({ startedOn: "2026-04-01", startedText: "29 Sep 2026" })], [paper("s")]).size, 0, "an earlier term on file");
+    assert.equal(endedTrips([trip({ startedOn: "2026-08-20", startedText: "29 Sep 2026" })], [paper("s")]).size, 1, "its receipt from the month before");
+    assert.equal(endedTrips([trip({ openEnded: true })], [paper("s")]).size, 0, "a cover with no end");
+  });
+  await test("a trip extended on a paper of its own is not over at its first date (Critic)", () => {
+    const more = trip({ insurer: "Kestrel Insurance", state: "ends_soon", documentIds: ["x"], startedOn: "2026-10-05", startedText: "5 Oct 2026", endsOn: "2027-01-05", endsText: "5 Jan 2027", daysLeft: 10 }), first = trip({ insurer: "Kestrel Insurance", startedOn: "2026-09-29", startedText: "29 Sep 2026" });
+    assert.equal(endedTrips([first, more], [paper("s")]).size, 0);
+    assert.equal(endedTrips([first, { ...more, startedOn: "2026-12-20" }], [paper("s")]).size, 1, "a later trip");
+    assert.equal(endedTrips([first, { ...more, insurer: "Heron Mutual" }], [paper("s")]).size, 1, "another insurer");
+    assert.equal(endedTrips([first, more], [paper("s"), paper("x", { policy_number: "KT-30418" })]).size, 1, "another policy's number");
+  });
   await test("its receipt and wording go with it; another trip's never do", () => {
     const has = (p: Paper, others: Dated[] = []) => endedTrips([trip(), ...others], [paper("s"), p]).has(p.id);
     assert.equal(has(paper("r", { document_role: "premium_receipt", effective_date: null, renewal_or_expiry_date: null })), true, "same number");
@@ -127,6 +140,11 @@ async function home() {
     assert.equal(read1("Personal Accident").endedText, undefined); assert.deepEqual(read1("Personal Accident").sources, ["Heron Accident Care"]);
     const running = await household([{ ...single, cover: "Travel insurance", from: -2, to: 3 }], read[1]);
     assert.equal(running("Travel").status, "covered"); assert.equal(running("Travel").endedText, undefined);
+  });
+  await test("Home: a half-yearly plan past its date and a trip extended without a number are not called ended (Critic)", async () => {
+    assert.equal((await household([{ ...single, product: "Kestrel Travel", from: -370, to: -190 }, { ...single, product: "Kestrel Travel", from: -189, to: -7 }]))("Travel").endedText, undefined);
+    assert.equal((await household([{ ...single, product: "Kestrel Multi-Trip", from: -189, to: -7 }]))("Travel").endedText, undefined);
+    assert.equal((await household([single, { ...single, number: null, role: "endorsement", from: -83, to: 10, lines: [] }]))("Travel").endedText, undefined);
   });
   await test("Home: a trip still running, a yearly plan past its date and a new trip are not called ended", async () => {
     assert.equal((await household([{ ...single, from: -2, to: 3 }]))("Travel").endedText, undefined);

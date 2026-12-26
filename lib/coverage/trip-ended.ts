@@ -16,12 +16,24 @@ import { dayOf, type PolicyDate } from "@/lib/policies/policy-dates";
 
 export type EndedTrip = { text: string; day: string };
 type Paper = { id: string; policy_type: string | null; product_name: string | null; policy_number: string | null; document_role: string | null; insurer: string | null; effective_date: string | null; renewal_or_expiry_date: string | null };
-type Dated = Pick<PolicyDate, "state" | "documentIds" | "endsOn" | "endsText" | "daysLeft" | "shortTerm" | "severalPolicies" | "nextTerm" | "maturesOnEnd" | "personEnd">;
+type Dated = Pick<PolicyDate, "state" | "documentIds" | "endsOn" | "endsText" | "daysLeft" | "shortTerm" | "severalPolicies" | "nextTerm" | "maturesOnEnd" | "personEnd"> & Partial<Pick<PolicyDate, "name" | "insurer" | "startedOn" | "startedText" | "openEnded">>;
 const numberKey = (n: string | null) => (n ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
 
 /** A paper of travel cover, by its stored type or its product's name; never a scheme's, whose cover goes on. */
 export const travelPaper = (p: Pick<Paper, "policy_type" | "product_name">): boolean =>
   !SCHEME_NAME.test(`${p.policy_type ?? ""} ${p.product_name ?? ""}`) && (planTileOf(p.policy_type) === "Travel" || travelName({ product: p.product_name }));
+
+/** Travel cover that is no one trip and may be renewed, by its name: a half-yearly multi-trip plan, a monthly plan for
+ * someone living abroad, a student's (Critic). */
+const MAY_RENEW = /\b(?:annual|yearly|year[\s-]?round|multi(?:ple)?[\s-]?trips?|half[\s-]?year\w*|(?:six|6|three|3)[\s-]?months?|monthly|quarterly|subscription|renew\w*|frequent|expat\w*|nomads?|long[\s-]?stay|stud(?:y|ents?))\b/i;
+/** A policy whose papers start a term or more before its last one did was renewed once: it may be again. A receipt from the
+ * weeks before a trip is no earlier term. */
+const EARLIER_TERM_DAYS = 80;
+const renewedBefore = (p: Dated) => { const first = dayOf(p.startedOn), last = dayOf(p.startedText); return first != null && last != null && last - first >= EARLIER_TERM_DAYS; };
+/** Another travel policy of the same insurer on file that runs past the trip's end and started before it was over, printing
+ * no number that Home knows of: an extension the insurer sent on a page of its own. */
+const extended = (p: Dated, all: readonly Dated[], number: (p: Dated) => boolean) => all.some((o) => o !== p && !!o.insurer && !!p.insurer && canonicalInsurer(o.insurer) === canonicalInsurer(p.insurer) && !!o.endsOn
+  && dayOf(o.endsOn)! > dayOf(p.endsOn)! && (dayOf(o.startedOn) ?? -Infinity) <= dayOf(p.endsOn)! + 1 && (dayOf(o.startedOn) ?? Infinity) > (dayOf(p.startedText) ?? -Infinity) && number(o));
 
 /** Papers that go with a policy and prove no cover of their own: a trip's wording or its purchase receipt. */
 const ACCOMPANYING: ReadonlySet<string> = new Set([...REFERENCE_DOCUMENT_ROLES, "benefit_guide", "premium_receipt"]);
@@ -32,7 +44,9 @@ export function endedTrips(policies: readonly Dated[], papers: readonly Paper[])
   const out = new Map<string, EndedTrip>();
   const byId = new Map(papers.map((p) => [p.id, p]));
   // The day after the last one is still that last day somewhere: nothing is said until it has passed everywhere.
-  const over = (p: Dated) => p.state === "renewal_due" && !!p.shortTerm && !p.severalPolicies && !p.nextTerm && !p.maturesOnEnd && !p.personEnd && !!p.endsOn && !!p.endsText && (p.daysLeft ?? 0) < -1;
+  const over = (p: Dated) => p.state === "renewal_due" && !!p.shortTerm && !p.severalPolicies && !p.nextTerm && !p.maturesOnEnd && !p.personEnd && !!p.endsOn && !!p.endsText && (p.daysLeft ?? 0) < -1 && !p.openEnded && !renewedBefore(p)
+    && !MAY_RENEW.test([p.name, ...p.documentIds.flatMap((id) => [byId.get(id)?.policy_type, byId.get(id)?.product_name])].filter(Boolean).join(" \u00b7 "))
+    && !extended(p, policies, (o) => !o.documentIds.some((id) => numberKey(byId.get(id)?.policy_number ?? null)));
   const trips = policies.filter((p) => over(p) && p.documentIds.some((id) => { const d = byId.get(id); return !!d && travelPaper(d); }));
   const others = policies.filter((p) => !trips.includes(p));
   const numbers = (list: readonly Dated[]) => new Set(list.flatMap((p) => p.documentIds).map((id) => numberKey(byId.get(id)?.policy_number ?? null)).filter(Boolean));
