@@ -60,7 +60,7 @@ const ASKING = String.raw`(?:(?:please|kindly)|you\s+(?:must|need\s+to|should))`
 const NEW_ADDRESS = new RegExp(String.raw`^${ASKING}\s+(?:(?:tell|give|send)\s+us|let\s+us\s+(?:know|have)|confirm|update|check|provide)\s+${MY_ADDRESS}(?:\s+(?:with|to)\s+us)?\s+${BY_DAY}[.!]?$`, "i");
 const CALL_US = new RegExp(String.raw`^${ASKING}\s+(?:call|contact|phone|ring|write\s+to|get\s+in\s+touch\s+with)\s+us(?:\s+(?:on|at)\s+[\d\s+()-]{6,20})?\s+${BY_DAY}[.!]?$`, "i");
 /** A bare "call us" is worth a day only where the letter says the insurer could not reach them. */
-const NOT_REACHED = /\b(?:(?:could\s+not|cannot|can['\u2019]?t|were\s+(?:not\s+able|unable)\s+to|are\s+(?:not\s+able|unable)\s+to|have\s+(?:not\s+been\s+able|been\s+unable)\s+to|unable\s+to)\s+(?:deliver|reach|contact|get\s+in\s+touch\s+with)|(?:letters?|mail|post)\b[^.]{0,40}\b(?:was|were|has\s+been|have\s+been|came)\s+(?:returned|sent\s+back|back|undelivered))\b/i;
+const NOT_REACHED = /^(?!.*\b(?:if|when|unless|offer|new\s+(?:plan|product|savings))\b).*\b(?:(?:could\s+not|cannot|can['\u2019]?t|were\s+(?:not\s+able|unable)\s+to|are\s+(?:not\s+able|unable)\s+to|have\s+(?:not\s+been\s+able|been\s+unable)\s+to|unable\s+to)\s+(?:deliver|reach|contact|get\s+in\s+touch\s+with)|(?:letters?|mail|post)\b[^.]{0,40}\b(?:was|were|has\s+been|have\s+been|came)\s+(?:returned|sent\s+back|back|undelivered))\b/i;
 /** What happens otherwise: "..., or your payments will stop." (TE2 round 184 #1: missing that day stops the household's income,
  * and the word "payments" silenced the request). Only a whole consequence at the end of the sentence, never a day in it. */
 const THEIR_MONEY = String.raw`(?:your|the|these|this)\s+(?:(?:monthly|weekly|regular|income|benefit|claim|disability|cover)\s+){0,2}(?:payments?|payouts?|benefits?|claims?)`;
@@ -114,7 +114,7 @@ function receivedAll(received: string, ask: string): boolean {
   return asked.length > 0 && asked.every((a) => came.some((c) => c.noun === a.noun && (!a.kind || !c.kind || a.kind === c.kind)));
 }
 /** "We have updated your address." */
-const ADDRESS_CHANGED = /\bwe\s+(?:have\s+)?(?:now\s+)?(?:updated|changed|received|recorded)\s+your\s+(?:new\s+)?(?:\w+\s+)?(?:address|(?:contact\s+)?details|number)\b|\byour\s+(?:new\s+)?(?:\w+\s+)?(?:address|contact\s+details)\s+(?:has|have)\s+(?:now\s+)?been\s+(?:updated|changed|recorded)\b/i;
+const ADDRESS_CHANGED = /\bwe\s+(?:have\s+)?(?:now\s+)?(?:updated|changed|received|recorded)\s+your\s+(?:new\s+)?(?:(?!e-?mail)\w+\s+)?(?:address|(?:contact|(?:tele)?phone|mobile)\s+(?:details|numbers?))\b|\byour\s+(?:new\s+)?(?:(?!e-?mail)\w+\s+)?(?:address|contact\s+details)\s+(?:has|have)\s+(?:now\s+)?been\s+(?:updated|changed|recorded)\b/i;
 /** The same later letter says something is still to come. */
 const STILL_NEEDED = /\b(?:still|also)\s+(?:need|require|waiting|awaiting|outstanding|missing|to\s+receive)\b|\b(?:remains?|are|is)\s+(?:still\s+)?outstanding\b|\bhave\s+not\s+(?:yet\s+)?received\b/i;
 
