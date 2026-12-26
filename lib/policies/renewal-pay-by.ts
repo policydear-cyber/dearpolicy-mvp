@@ -36,7 +36,7 @@ const ASKS = [
  * "The last day to renew is ..." (TE2 round 197). The whole sentence, so nothing after the day changes it. */
 const POLICY = String.raw`(?:your|the|this)\s+(?:[\p{L}-]+\s+){0,3}?(?:policy|plan|cover(?:age)?|insurance)`, SO = String.raw`(?:\s+(?:by\s+paying|if\s+you\s+pay|if\s+we\s+receive)\s+${MONEY})?`;
 /** "Your motor policy" in a paper that carries the home policy's number is another policy (TE2). Kinds, by the words a plan's own name uses. */
-const KINDS: [RegExp, RegExp][] = [[/^(?:car|motor|vehicle|motorcycle|bike)$/i, /motor|auto|\bcar|vehicle|driv|bike|cycle/i], [/^(?:home|house|contents|household|fire)$/i, /home|house|contents|fire|property/i], [/^(?:health|medical|hospital|hospitalisation|shield)$/i, /health|medi|hospital|shield|care/i],
+const KINDS: [RegExp, RegExp][] = [[/^(?:car|motor|vehicle|motorcycle|bike)$/i, /motor|auto|\bcar|vehicle|driv|bike|cycle/i], [/^(?:home|house|contents|household|fire|landlord|flat|building)$/i, /home|house|contents|fire|property|landlord|building/i], [/^(?:health|medical|hospital|hospitalisation|shield)$/i, /health|medi|hospital|shield|care/i],
   [/^(?:travel|trip|holiday)$/i, /travel|trip|holiday|journey/i], [/^(?:accident|injury)$/i, /accident|injury|\bpa\b/i], [/^(?:life|term|endowment|savings)$/i, /life|term|endow|saving/i], [/^(?:pet|dog|cat)$/i, /pet|dog|cat\b|paw/i], [/^(?:helper|maid|worker)$/i, /helper|maid|worker/i], [/^(?:dental)$/i, /dental/i], [/^(?:critical|illness|cancer)$/i, /critical|illness|cancer|\bci\b/i]];
 const NAMED = /(?:your|the|this)\s+((?:[\p{L}-]+\s+){1,3}?)(?:policy|plan|cover(?:age)?|insurance)\b/giu;
 type Own = { /** The names of its plan. */ plan: string; insurer: string };
@@ -57,6 +57,11 @@ const STILL = [
 ];
 /** In a letter, what follows the day is the policy's renewal or nothing: "... to renew your driving licence" is not. */
 const LETTER_END = new RegExp(String.raw`^${TO_RENEW}(?:\s+online)?[.!]?$`, "iu");
+/** A letter that says in one sentence that the plan is up for renewal and in a later one "Please pay by 9 February 2027." (TE2 round
+ * 213 #2: Home had no day to pay by). The bare ask is the renewal's only when nothing else to pay is spoken of, and it is not taken for them. */
+const UP_FOR_RENEWAL = new RegExp(String.raw`^${POLICY}\s+(?:is\s+(?:now\s+)?(?:due|up)\s+for\s+renewal|(?:will\s+)?(?:renews?|be\s+renewed)|comes\s+up\s+for\s+renewal)(?:\s+(?:on|from)\s+(?:the\s+)?${PRINTED_DATE})?[.!]?$`, "iu");
+const BARE_ASK = new RegExp(String.raw`^(?:please|kindly|you\s+(?:must|need\s+to|should))\s+(?:pay(?:\s+${MONEY}|\s+it)?|make\s+(?:the\s+|your\s+)?payment)${HOW}\s+${BY}${PRINTED_DATE}[.!]?$`, "iu");
+const OTHER_MONEY = /\b(?:excess|(?<!\bno[\s-])claims?|loan|riders?|repairs?|bills?|fees?|fine|penalt\w*|tax|arrears|overdue|unpaid|missed|not\s+(?:yet\s+)?received|giro|deduct\w*|debit\w*|automatic\w*|charge\w*|optional|extra|additional)\b/i;
 /** Said as a fact in a letter: the policy was renewed, or it was cancelled or will not be renewed. No reminder stands after either. */
 const COVER = String.raw`(?:policy|plan|cover(?:age)?|insurance)(?:\s+(?:number\s+|no\.?\s*)?[A-Z]{0,4}[-/]?\d[\w/-]*)?`;
 const RENEWED = new RegExp(String.raw`\b(?:${COVER}\s+(?:has\s+(?:now\s+)?been|was|is)\s+(?:now\s+)?renewed|we\s+(?:have\s+|['’]ve\s+)?(?:now\s+)?renewed\s+(?:your|the|this)|thank\s+you\s+for\s+(?:renewing|your\s+renewal))\b`, "i");
@@ -86,11 +91,11 @@ export function renewalAsk(pages: { page: number; text: string }[], /** An insur
   if (letter && (asFact(pages, RENEWED, own) || asFact(pages, NOT_RENEWING, own))) return null;
   const said = pages.flatMap((p) => p.text.replace(MONTH_FIRST, "$2 $1 $3").replace(/(?<!\n)\n(?=[ \t]*[a-z\d])/g, " ").split(/\n|(?<=[.!?])\s+(?=[A-Z])/)).map((x) => x.replace(/\s+/g, " ").trim());
   const amountDue = said.some((x) => AMOUNT_DUE.test(x));
-  const days = new Set<number>();
+  const days = new Set<number>(), upAt = letter ? said.findIndex((x) => UP_FOR_RENEWAL.test(x) && !(own && namesAnother(x, own))) : -1, renewalOnly = upAt >= 0 && !said.some((x) => OTHER_MONEY.test(x));
   let before = false;
-  for (const raw of said) {
+  for (const [i, raw] of said.entries()) {
     const s = raw.replace(IF_RENEWING, " ").trim();
-    if (!s || s.length > 220 || (letter && !/\brenew/i.test(raw))) continue;
+    if (!s || s.length > 220 || (letter && !/\brenew/i.test(raw) && !(renewalOnly && i > upAt && BARE_ASK.test(raw)))) continue;
     if (own && namesAnother(s, own)) continue;
     const still = STILL.map((re) => re.exec(s)).find(Boolean);
     // "If you pay S$192.00 by ..." is how it is renewed, no condition.

@@ -249,6 +249,7 @@
     "policies:grandchild-household-test": "node --import tsx scripts/policies/grandchild-household-test.ts",
     "policies:moving-house-test": "node --import tsx scripts/policies/moving-house-test.ts",
     "policies:first-job-test": "node --import tsx scripts/policies/first-job-test.ts",
+    "policies:landlord-household-test": "node --import tsx scripts/policies/landlord-household-test.ts",
     "policies:age-limit-test": "node --import tsx scripts/policies/age-limit-test.ts",
     "policies:paid-once-test": "node --import tsx scripts/policies/paid-once-test.ts",
     "policies:ended-on-documents-test": "node --import tsx scripts/policies/ended-on-documents-test.ts",

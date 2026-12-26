@@ -17,15 +17,17 @@ const SUM = String.raw`(?:(?:\p{Sc}|[A-Z]{1,3}\p{Sc}|[A-Z]{3}\s?|RM\s?)\d[\d,]*(
 const ORDER = String.raw`(?:first|second|third|fourth|fifth|sixth|next|final|last|1st|2nd|3rd|4th)`, PART = String.raw`(?:part|instal?ment|payment)`;
 /** A part of an agreed sum, or the premium; no other thing: not "the excess", "the loan" or "the rider premium". */
 const A_PART = String.raw`(?:(?:your|the)\s+${ORDER}\s+(?:monthly\s+)?${PART}(?:\s+of\s+${SUM})?)`;
-const PAYABLE = String.raw`(?:${A_PART}|${SUM}|(?:your|the)\s+(?:(?:overdue|unpaid|outstanding|missed|late|full|monthly|annual|yearly|quarterly)\s+)*(?:premium|payment|instal?ment)(?:\s+of\s+${SUM})?|(?:your|the)\s+(?:outstanding|overdue|unpaid)\s+(?:amount|balance|sum)(?:\s+of\s+${SUM})?)`;
+/** What a change to the policy adds: "the extra S$48.00", "an additional premium of S$48.00" (TE2 round 213 #1). */
+const EXTRA = String.raw`(?:(?:the|your|this|an)\s+(?:extra|additional)\s+(?:${SUM}|(?:premium|amount|sum|payment)(?:\s+of\s+${SUM})?))`;
+const PAYABLE = String.raw`(?:${A_PART}|${EXTRA}|${SUM}|(?:your|the)\s+(?:(?:overdue|unpaid|outstanding|missed|late|full|monthly|annual|yearly|quarterly)\s+)*(?:premium|payment|instal?ment)(?:\s+of\s+${SUM})?|(?:your|the)\s+(?:outstanding|overdue|unpaid)\s+(?:amount|balance|sum)(?:\s+of\s+${SUM})?)`;
 const BY = String.raw`(?:by|before|on\s+or\s+before|no\s+later\s+than)\s+(?:the\s+)?(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day,?\s+)?`;
 const KEEP = String.raw`to\s+(?:keep|continue|maintain)\s+(?:your|the|this)\s+(?:policy|plan|cover(?:age)?)(?:\s+(?:in\s+force|going|active))?`;
 /** "... or your policy will be cancelled." */
 const ELSE = String.raw`(?:,?\s+(?:or(?:\s+else)?|otherwise),?\s+(?:(?:your|the|this)\s+(?:policy|plan|cover(?:age)?)\s+(?:will|may)\s+(?:be\s+(?:cancelled|canceled|terminated|ended|stopped)|end|stop|lapse)|we\s+(?:will|may)\s+(?:cancel|end)\s+(?:your|the|this)\s+(?:policy|plan|cover(?:age)?)))`;
 const ASKS = [
   String.raw`(?:${KEEP},?\s+)?(?:please|kindly|you\s+(?:must|need\s+to|should))\s+(?:pay|make)\s+${PAYABLE}(?:\s+(?:to\s+us|in\s+full))?\s+(?<before>${BY})${PRINTED_DATE}(?:,?\s+${KEEP})?${ELSE}?`,
-  String.raw`${A_PART}\s+(?:is|will\s+be|falls)\s+(?:due|payable)\s+(?<before>on\s+(?:the\s+)?|${BY})${PRINTED_DATE}`,
-  String.raw`${A_PART}\s+(?:must|should|needs?\s+to)\s+(?:be\s+(?:paid|made|received)|reach\s+us)\s+(?<before>${BY})${PRINTED_DATE}`,
+  String.raw`(?:${A_PART}|${EXTRA})\s+(?:is|will\s+be|falls)\s+(?:due|payable)\s+(?<before>on\s+(?:the\s+)?|${BY})${PRINTED_DATE}`,
+  String.raw`(?:${A_PART}|${EXTRA})\s+(?:must|should|needs?\s+to)\s+(?:be\s+(?:paid|made|received)|reach\s+us)\s+(?<before>${BY})${PRINTED_DATE}`,
   String.raw`(?:we\s+(?:must|need\s+to)\s+receive|we\s+need)\s+(?:your|the)\s+(?:(?:overdue|unpaid|outstanding|full)\s+)*(?:premium|payment)(?:\s+of\s+${SUM})?\s+(?<before>${BY})${PRINTED_DATE}(?:,?\s+${KEEP})?${ELSE}?`,
   // The premium is named by the sentence, or by an earlier one: "We have not received your premium of S$45.00. Please pay by ..." (TE2 round 194).
   String.raw`(?:${KEEP},?\s+)?(?:please|kindly|you\s+(?:must|need\s+to|should))\s+(?<bare>pay|make\s+(?:the\s+)?payment)(?:\s+(?:to\s+us|in\s+full))?\s+(?<before>${BY})${PRINTED_DATE}(?:,?\s+${KEEP})?${ELSE}?`,

@@ -109,7 +109,7 @@ function Body({ data }: { data: Payload }) {
     {!!data.reading && (!!policies.length || !!noDates.length || !!maturing.length) && <p className="muted" data-testid="life-more-reading">{moreBeingReadLine(data.member!.name ?? "this person", data.reading)}</p>}
     {/* Money an insurer pays month by month, and the day it stops, as its letter says it (TE2 round 209 #3). */}
     {!!data.paidNow?.length && <section className="section life-section" aria-labelledby="life-paid-title" data-testid="life-paid-now">
-      <h2 id="life-paid-title">Money being paid</h2>
+      <h2 id="life-paid-title">Money from an insurer</h2>
       <ul className="life-policies">{data.paidNow.map((m) => <li key={m.documentId} className="life-policy"><p>{letterAskLine(m.title, m.sentence)}</p></li>)}</ul>
     </section>}
     {/* A maturity the insurer's notice prints, with no schedule on file that dates it (TE2 round 143 #1): as printed. */}
