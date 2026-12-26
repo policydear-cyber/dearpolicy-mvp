@@ -29,24 +29,6 @@ const PROMISES: Promised[] = [
 const sentencesOn = (page: string) => page.replace(/([^\t\n]*[^\s.;:!?])[ ]*\n(?=[ ]*[a-z][^\t\n)]*(?:\n|$))(?![ ]*[a-z\d]{1,2}[.)]\s)/g, "$1 ").split("\n").flatMap((l) => (l.includes("\t") ? [l] : l.split(/(?<=[.;])\s+/)));
 /** What a page excludes in so many words, with nothing after it: "Cosmetic surgery is not covered." */
 const excluded = (s: string): string | undefined => (s.includes("\t") ? null : /^\W*(?:[a-z\d]{1,2}[.)]\s*)?([A-Za-z][A-Za-z' -]{2,50}?)\s+(?:is|are)\s+(?:not\s+(?:covered|payable|insured)|excluded)(?:\s+(?:under|by)\s+(?:this|the|your)\s+(?:policy|plan))?\s*[.;]?\s*$/i.exec(s) ?? /^\W*(?:[a-z\d]{1,2}[.)]\s*)?we\s+(?:do\s+not|don['\u2019]t|will\s+not|won['\u2019]t|never)\s+(?:cover|pay\s+for)\s+([A-Za-z][A-Za-z' -]{2,50}?)\s*[.;]?\s*$/i.exec(s))?.[1];
-/** "Pregnancy is excluded.", or a row whose every cell after its label says so: "Maternity | Not covered". */
-const NOT_COVERED_CELL = /^(?:not\s+(?:covered|payable|insured|included)|excluded|no\s+cover)\.?$/i;
-/** What may stand beside the cover's own word: "Maternity and childbirth expenses". Any other word ("elective", "unless it
- * follows an accident", "first 10 months") may leave part of it covered. */
-const BESIDE = /^(?:and|or|any|all|the|of|for|to|your|related|routine|costs?|expenses?|charges?|fees?|bills?|benefits?|cover(?:age)?|claims?|treatments?|care|services?)$/i;
-const ruledOut = (line: string, own: RegExp): boolean => {
-  const [label, ...cells] = line.split("\t").map((c) => c.trim()).filter(Boolean), thing = cells.length ? (cells.every((c) => NOT_COVERED_CELL.test(c)) ? label : undefined) : excluded(line);
-  return !!thing && thing.split(/[\s,/&]+/).filter(Boolean).every((w) => own.test(w) || BESIDE.test(w));
-};
-/** Whether the line under one that rules a cover out leaves it so: none, another whole exclusion, or a row of its own. Prose ("It is
- * covered from the second year.", "However we pay for complications") or a row of terms ("Waiting period | 10 months") may take the
- * exclusion back, so the sentence stays (Test engineer, PR 1591). */
-const TERMS = /\b(?:wait\w*|period|months?|years?|days?|exceptions?|except|unless|however|but|only|if|after|rider|optional|add-?\s?on|complications?)\b/i;
-const leavesItOut = (under: string | undefined): boolean => !under?.trim() || !!excluded(under) || (/\t|^[^.:]{2,40}:/.test(under) && !TERMS.test(under));
-/** A birth paid for in words of its own ("Confinement | S$2,000"): beside an exclusion of pregnancy, maternity may still be covered. */
-const BIRTH_ELSEWHERE = /\bconfinement|\bmiscarriage|\bectopic|\b(?:mum|mom|mother)\s*(?:and|&)\s*(?:baby|child)\b|\bhaving\s+a\s+baby\b|\bbab(?:y|ies)\b|\bbirths?\b|\bstork\b/i;
-/** A sentence about one part of a cover ("Teeth broken in an accident are covered"): an exclusion of the whole may leave it covered. */
-const ONE_PART = /\baccident|\binjur|\bemergenc|\bcomplication|\bdelay|\brider/i;
 const excludedThings = (pages: string[]): string[] => pages.flatMap(sentencesOn).flatMap((s) => excluded(s) ?? []);
 /** A line that pays for something or prints its sum. */
 const PAYS = /\d|\b(?:is|are)\s+(?:also\s+)?(?:covered|included|payable|insured)\b|\b(?:pay|pays|cover|covers|include|includes|reimburse|reimburses)\b/i;
@@ -76,15 +58,7 @@ export function promisesUnprinted(sentence: string, pages: string[], rows: strin
   if (PROMISES.some((p) => p.said.test(sentence) && without(sentence, p.unlessSaid ?? /(?!)/) && (!p.needs || p.needs.test(text)) && (!p.printed || !p.printed.test(p.plainly ? plain : text)))) return true;
   if (!SAYS_COVERED.test(sentence)) return false;
   const all = rows.join("\n");
-  // Every line that speaks of it rules it out: "Pregnancy is excluded." beside "maternity is covered" (Test engineer, PR 1578).
-  // An amount printed for it in other words ("Normal birth | S$2,000") keeps the sentence.
-  const paidLine = (own?: RegExp) => !!own && rows.some((p) => sentencesOn(p).some((l) => own.test(l) && !DENIED.test(l) && moneyFiguresIn(l).some((f) => f.value > 0)));
-  if (!ONE_PART.test(sentence) && NAMED_COVERS.some(([name, printed, onAPaidLine]) => {
-    if (!name.test(sentence) || paidLine(onAPaidLine) || (onAPaidLine && paidLine(BIRTH_ELSEWHERE))) return false;
-    const lines = rows.flatMap((page) => { const all = sentencesOn(page); return all.flatMap((l, i) => (printed.test(l) ? [{ l, under: all[i + 1] }] : [])); });
-    return lines.length > 0 && lines.every(({ l, under }) => ruledOut(l, printed) && leavesItOut(under));
-  })) return true;
-  if (NAMED_COVERS.some(([name, printed, onAPaidLine]) => name.test(sentence) && !printed.test(all) && !paidLine(onAPaidLine))) return true;
+  if (NAMED_COVERS.some(([name, printed, onAPaidLine]) => name.test(sentence) && !printed.test(all) && !(onAPaidLine && rows.some((p) => sentencesOn(p).some((l) => onAPaidLine.test(l) && !DENIED.test(l) && moneyFiguresIn(l).some((f) => f.value > 0)))))) return true;
   const said = new Set(stems(sentence));
   return excludedThings(pages).some((thing) => {
     const own = stems(thing);
