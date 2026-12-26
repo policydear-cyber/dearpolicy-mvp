@@ -2,7 +2,7 @@
 
 import { forHousehold } from "@/components/for-household";
 import { NO_CONNECTION_MESSAGE, send } from "@/components/customer-fetch";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 type ExportState = { id: string; status: "pending" | "running" | "ready" | "failed" | "expired"; byteSize: number | null; expiresAt: string | null };
 
@@ -23,8 +23,12 @@ export function HouseholdExportPanel({ household }: { household: string | null }
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
 
+  /** Kept while a start has not been answered, so pressing again asks for the same copy, not a second one. */
+  const startKey = useRef<string | null>(null);
+
   async function poll(id: string) {
-    for (let i = 0; i < 150; i++) {
+    // By the clock, not by counting: on a silent connection each check can take half a minute.
+    for (const until = Date.now() + 5 * 60_000; Date.now() < until;) {
       const res = await send(`/api/household/export/${id}`, { cache: "no-store" });
       if (res.ok) {
         const row = (await res.json()) as ExportState;
@@ -39,10 +43,12 @@ export function HouseholdExportPanel({ household }: { household: string | null }
   async function start() {
     setBusy(true);
     setMessage("");
+    startKey.current ??= crypto.randomUUID();
     try {
-      const res = await send(forHousehold("/api/household/export", household), { method: "POST", headers: { "Idempotency-Key": crypto.randomUUID() } });
+      const res = await send(forHousehold("/api/household/export", household), { method: "POST", headers: { "Idempotency-Key": startKey.current } });
       const body = await res.json().catch(() => ({}));
       if (body.noConnection) { setMessage(NO_CONNECTION_MESSAGE); return; }
+      startKey.current = null;
       if (res.status === 401) { setMessage("Please sign in again, then prepare the download."); return; }
       if (res.status === 403) { setMessage("Only an owner of this household can download its data."); return; }
       if (body.reasonCode === "ANOTHER_HOUSEHOLD_OPEN") { setMessage(body.error); return; }

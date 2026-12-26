@@ -3,6 +3,7 @@
 import { relationshipLabel } from "@/lib/family/relationship-label";
 import { withoutLeadingHonorific } from "@/lib/family/honorific";
 import { BENEFITS_NOTE_KEY, reviewNotes } from "@/lib/documents/review-note";
+import { ANOTHER_HOUSEHOLD_MESSAGE } from "@/lib/household/another-household-message";
 import { stillUnsure } from "@/lib/policies/unsure-name";
 import { missingLaterPagesLine, partialPageLine, type MissingPages, type PartialPage } from "@/lib/documents/partial-upload";
 import { copiesKeptLine, copyOfLine } from "@/lib/documents/copy-of";
@@ -294,6 +295,8 @@ export default function PoliciesPage() {
    * older than what is saved. Holds how many times the list had been asked for by then (0: sure): only a list asked for
    * later settles it, never a check on a document being read that was already on its way. */
   const unsure = useRef(0);
+  /** The last list read was another household's, opened in another tab. */
+  const openedElsewhere = useRef(false);
   const listsAsked = useRef(0), listShown = useRef(0);
   /** Sends a change to a document. When no answer comes back it may still have been made, so the list is read again
    * before anything else can be pressed: "who it covers" is saved as a whole list, and the next tap on an old one took
@@ -310,7 +313,10 @@ export default function PoliciesPage() {
   }
   async function readAfterLostAnswer(once: string): Promise<never> {
     unsure.current = Math.max(1, listsAsked.current);
+    openedElsewhere.current = false;
     await refresh(true);
+    // Only of a change that was not sent can it be said that nothing was changed.
+    if (openedElsewhere.current && once === CHANGE_NOT_SENT) throw new Error(ANOTHER_HOUSEHOLD_MESSAGE);
     throw new Error(unsure.current ? NO_CONNECTION_MESSAGE : once);
   }
   /** After a change was answered. When the list can't be read, the one on screen is from before the change, and the next
@@ -428,7 +434,8 @@ export default function PoliciesPage() {
     if (!Array.isArray(p?.policies)) { if (!polling) setLoadFailed(true); return false; }
     // Another household was opened since, in another tab. This page keeps showing the one it showed: swapping the list
     // under a file already chosen would send that file to the other one (Test engineer, PR 1556).
-    if (household.current && p.householdId && p.householdId !== household.current) return false;
+    openedElsewhere.current = !!household.current && !!p.householdId && p.householdId !== household.current;
+    if (openedElsewhere.current) return false;
     // Opened between the two answers: the people belong to the other household, so neither answer is used.
     if (p.householdId && f?.householdId && f.householdId !== p.householdId) { if (!polling) setLoadFailed(true); return false; }
     setLoadFailed(false);

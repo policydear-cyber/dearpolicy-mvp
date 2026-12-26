@@ -63,6 +63,8 @@ test("The currency question: a save that is never answered says so, keeps the ch
 
 test("Prepare my download: a lost connection is said, and a check that fails half-way does not end it", async ({ page }) => {
   let start: Lost = "drop", checks = 0;
+  const keys: string[] = [];
+  page.on("request", (r) => { const key = r.headers()["idempotency-key"]; if (key) keys.push(key); });
   await mock(page, (m, p) => p === "/api/household/export" && m === "POST" ? start : p === "/api/household/export/e1" && ++checks === 1 ? "drop" : null);
   await page.goto("/household");
   const panel = page.getByTestId("household-export");
@@ -72,6 +74,22 @@ test("Prepare my download: a lost connection is said, and a check that fails hal
   await panel.getByRole("button", { name: "Prepare my download" }).click();
   await expect(panel.getByTestId("household-export-download")).toBeVisible();
   expect(checks).toBe(2);
+  // The unanswered start and the one after it ask for the same copy; a later press asks for a new one.
+  await panel.getByRole("button", { name: "Prepare my download" }).click();
+  await expect.poll(() => keys.length).toBe(3);
+  expect(keys[1]).toBe(keys[0]);
+  expect(keys[2]).not.toBe(keys[0]);
+});
+
+test("Prepare my download: checks that are never answered end after about five minutes", async ({ page }) => {
+  await page.clock.install();
+  await mock(page, (_, p) => (p === "/api/household/export/e1" ? "quiet" : null));
+  await page.goto("/household");
+  const panel = page.getByTestId("household-export");
+  await panel.getByRole("button", { name: "Prepare my download" }).click();
+  await expect(panel.getByRole("button", { name: "Preparing…" })).toBeVisible();
+  await expect(async () => { await page.clock.runFor(33_000); await expect(panel.getByText("Still preparing. Check back in a few minutes.")).toBeVisible({ timeout: 100 }); }).toPass({ timeout: 20_000 });
+  expect(await page.evaluate(() => performance.now())).toBeLessThan(9 * 60_000);
 });
 
 for (const [path, api, loading, failed] of [

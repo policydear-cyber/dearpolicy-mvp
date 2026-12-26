@@ -123,6 +123,26 @@ for (const how of ["the list after a save can't be read", "a gateway gives up on
   });
 }
 
+test("Who a document covers: another household opened right after a save is said as that, not as a lost connection", async ({ page }) => {
+  let open = HOUSEHOLD, sends = 0;
+  await page.route("**/api/**", async (route) => {
+    const p = new URL(route.request().url()).pathname;
+    if (p === "/api/family") return route.fulfill({ json: { family: [alex, mei], householdId: open } });
+    if (p === "/api/policies") return route.fulfill({ json: { policies: [doc([])], householdId: open } });
+    if (p === "/api/household") return route.fulfill({ json: { activeHouseholdId: HOUSEHOLD, memberships: [{ householdId: HOUSEHOLD, role: "owner" }] } });
+    if (p === "/api/policies/link-person") { sends++; open = "5b0c2222-2222-4222-8222-222222222222"; return route.fulfill({ json: { ok: true } }); }
+    return route.fulfill({ json: {} });
+  });
+  await page.goto("/policies");
+  const picker = page.getByTestId("covers-picker");
+  await picker.getByRole("button", { name: "Choose" }).click();
+  await picker.getByRole("button", { name: "Alex Tan" }).click();
+  await expect(page.getByText("covers Alex Tan")).toBeVisible();
+  await picker.getByRole("button", { name: "Mei Tan" }).click();
+  await expect(picker.getByRole("alert")).toContainText("this page shows a household that isn’t the one open now");
+  expect(sends).toBe(1);
+});
+
 test("Who a document covers: a check that was already on its way when the answer was lost never passes for what is saved", async ({ page }) => {
   await page.clock.install();
   const reading = { ...doc([]), id: "d2", product_name: "Other Plan", processing_status: "processing", processing_progress: 20, processing_stage: "reading" };
