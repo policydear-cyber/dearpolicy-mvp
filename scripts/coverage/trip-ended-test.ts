@@ -42,6 +42,13 @@ async function rules() {
     assert.equal(endedTrips([trip({ startedOn: "2026-08-20", startedText: "29 Sep 2026" })], [paper("s")]).size, 1, "its receipt from the month before");
     assert.equal(endedTrips([trip({ openEnded: true })], [paper("s")]).size, 0, "a cover with no end");
   });
+  await test("a wording filed as a policy of its own, with no date, goes with its trip; a dated one, another insurer's or a schedule does not", () => {
+    const own = trip({ state: "no_date", documentIds: ["w"], endsOn: undefined, endsText: undefined, startedOn: undefined, startedText: undefined, shortTerm: undefined, daysLeft: undefined });
+    const wording = (o: Partial<Paper> = {}) => endedTrips([trip(), own], [paper("s", { insurer: "Kestrel Insurance Pte Ltd" }), paper("w", { document_role: "policy_wording", policy_number: null, insurer: "Kestrel Insurance", effective_date: null, renewal_or_expiry_date: null, ...o })]).has("w");
+    assert.equal(wording(), true); assert.equal(wording({ insurer: "Kestrel" }), true, "its short name");
+    assert.equal(wording({ insurer: "Kestrel Life" }), false, "a sister company");
+    assert.equal(wording({ insurer: "Heron Mutual" }), false); assert.equal(wording({ document_role: "personal_schedule" }), false); assert.equal(wording({ renewal_or_expiry_date: "2099-01-01" }), false); assert.equal(wording({ policy_number: "ZZ-99999" }), false);
+  });
   await test("a trip extended on a paper of its own is not over at its first date (Critic)", () => {
     const more = trip({ insurer: "Kestrel Insurance", state: "ends_soon", documentIds: ["x"], startedOn: "2026-10-05", startedText: "5 Oct 2026", endsOn: "2027-01-05", endsText: "5 Jan 2027", daysLeft: 10 }), first = trip({ insurer: "Kestrel Insurance", startedOn: "2026-09-29", startedText: "29 Sep 2026" });
     assert.equal(endedTrips([first, more], [paper("s")]).size, 0);

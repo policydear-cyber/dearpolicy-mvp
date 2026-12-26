@@ -30,9 +30,18 @@ const MAY_RENEW = /\b(?:annual|yearly|year[\s-]?round|multi(?:ple)?[\s-]?trips?|
  * weeks before a trip is no earlier term. */
 const EARLIER_TERM_DAYS = 80;
 const renewedBefore = (p: Dated) => { const first = dayOf(p.startedOn), last = dayOf(p.startedText); return first != null && last != null && last - first >= EARLIER_TERM_DAYS; };
+/** One insurer, printed short on one paper and in full on another: "FWD" on a wording, "FWD Singapore Pte Ltd" on the
+ * certificate. The shorter name is the whole start of the longer one, so "Kestrel Life" is not "Kestrel General". */
+const insurerWords = (n: string) => n.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w && !/^(?:the|pte|ltd|limited|private|co|company|inc|plc|sdn|bhd|berhad|llc)$/.test(w));
+const oneInsurer = (a: string | null | undefined, b: string | null | undefined): boolean => {
+  if (!a || !b) return false;
+  if (canonicalInsurer(a) === canonicalInsurer(b)) return true;
+  const [short, long] = [insurerWords(a), insurerWords(b)].sort((x, y) => x.length - y.length);
+  return short.join("").length >= 3 && short.every((w, i) => long[i] === w);
+};
 /** Another travel policy of the same insurer on file that runs past the trip's end and started before it was over, printing
  * no number that Home knows of: an extension the insurer sent on a page of its own. */
-const extended = (p: Dated, all: readonly Dated[], number: (p: Dated) => boolean) => all.some((o) => o !== p && !!o.insurer && !!p.insurer && canonicalInsurer(o.insurer) === canonicalInsurer(p.insurer) && !!o.endsOn
+const extended = (p: Dated, all: readonly Dated[], number: (p: Dated) => boolean) => all.some((o) => o !== p && oneInsurer(o.insurer, p.insurer) && !!o.endsOn
   && dayOf(o.endsOn)! > dayOf(p.endsOn)! && (dayOf(o.startedOn) ?? -Infinity) <= dayOf(p.endsOn)! + 1 && (dayOf(o.startedOn) ?? Infinity) > (dayOf(p.startedText) ?? -Infinity) && number(o));
 
 /** Papers that go with a policy and prove no cover of their own: a trip's wording or its purchase receipt. */
@@ -50,13 +59,15 @@ export function endedTrips(policies: readonly Dated[], papers: readonly Paper[])
   const trips = policies.filter((p) => over(p) && p.documentIds.some((id) => { const d = byId.get(id); return !!d && travelPaper(d); }));
   const others = policies.filter((p) => !trips.includes(p));
   const numbers = (list: readonly Dated[]) => new Set(list.flatMap((p) => p.documentIds).map((id) => numberKey(byId.get(id)?.policy_number ?? null)).filter(Boolean));
-  const kept = new Set(others.flatMap((p) => p.documentIds)), keptNumbers = numbers(others);
+  // A wording filed as a policy of its own, with no date on it, is held back by nothing: it still goes with its trip below
+  // (the live check of 26 Dec: an insurer's wording had its own "no date" row in Policy dates).
+  const kept = new Set(others.filter((p) => !(p.state === "no_date" && p.documentIds.length === 1 && ACCOMPANYING.has(byId.get(p.documentIds[0])?.document_role ?? ""))).flatMap((p) => p.documentIds)), keptNumbers = numbers(others);
   for (const trip of trips) {
-    const own = numbers([trip]), insurers = new Set(trip.documentIds.map((id) => byId.get(id)?.insurer).filter((n): n is string => !!n).map((n) => canonicalInsurer(n)).filter(Boolean));
+    const own = numbers([trip]), insurers = trip.documentIds.map((id) => byId.get(id)?.insurer);
     for (const paper of papers) {
       const key = numberKey(paper.policy_number);
       const later = [paper.effective_date, paper.renewal_or_expiry_date].some((d) => d && (dayOf(d) ?? Infinity) > dayOf(trip.endsOn)!);
-      const loose = !key && ACCOMPANYING.has(paper.document_role ?? "") && travelPaper(paper) && !later && !!paper.insurer && insurers.has(canonicalInsurer(paper.insurer));
+      const loose = !key && ACCOMPANYING.has(paper.document_role ?? "") && travelPaper(paper) && !later && insurers.some((n) => oneInsurer(n, paper.insurer));
       if (kept.has(paper.id) || (!trip.documentIds.includes(paper.id) && !(key.length >= 5 && own.has(key) && !keptNumbers.has(key)) && !loose)) continue;
       const before = out.get(paper.id);
       if (!before || before.day < trip.endsOn!) out.set(paper.id, { text: trip.endsText!, day: trip.endsOn! });
