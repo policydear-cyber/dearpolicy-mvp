@@ -26,6 +26,18 @@ function itsOwnDate(text: string, at: number, end: number): boolean {
   return /^[\d\s/.\-|]+$/.test(line) && !/\d/.test(above) && OWN_DATE.test(above) && !NOT_ITS_OWN.test(above);
 }
 
+/** "Waiting period: 7/14/28 days", "Premium payment period: 10/15/20 years" and "Period 5/25/30" are choices, not dates: a number with
+ * a short year is a date only with no unit beside it and a year near the paper's other years. One such list turned every date of a
+ * day-first paper round (Critic, PR 1622). */
+const UNIT = String.raw`(?:years?|yrs?|months?|mths?|weeks?|wks?|days?|nights?|visits?|times|hours?)`;
+const COUNTED_AFTER = new RegExp(String.raw`^[ \t|)\-–]{0,4}(?:(?:or|and|/)[ \t]*\d{1,3}[ \t]*)?(?:${UNIT}\b|%)`, "i"), COUNTED_BEFORE = new RegExp(String.raw`\b(?:in[ \t]+)?${UNIT}[ \t]*\)?[ \t]*[:|\-–]?[ \t|]*$|\b(?:waiting|elimination|deferment|deferred|benefit|payment|paying|payout|grace|survival|reinstatement|free[- ]look)\s+periods?\b[^\n]{0,20}$|\b(?:options?|choices?|ratio|limits?)\b[^\n]{0,20}$`, "i");
+function shortYearIsADate(text: string, at: number, end: number, year: number): boolean {
+  if (COUNTED_AFTER.test(text.slice(end, end + 40)) || COUNTED_BEFORE.test(text.slice(Math.max(text.lastIndexOf("\n", at - 1) + 1, at - 60), at))) return false;
+  const rest = `${text.slice(0, at)} ${text.slice(end)}`;
+  const years = [...[...rest.matchAll(NUMBER_DATE)].map((m) => (m[8].length === 2 ? 2000 + +m[8] : +m[8])), ...[...rest.matchAll(/(?<![\d.,/-])20\d{2}(?![\d,]|\.\d)/g)].map((m) => +m[0])];
+  return !years.length || years.some((y) => Math.abs(y - 2000 - year) <= 2);
+}
+
 /** Whether the document itself shows that it writes the month first. */
 export function writesMonthFirst(text: string): boolean {
   let monthFirst = false;
@@ -35,7 +47,7 @@ export function writesMonthFirst(text: string): boolean {
     if (a > 12 && a <= 31 && b >= 1 && b <= 12) return false;
     // "Effective date: 03/15/26" shows it as well as "03/15/2026" does: under the paper's own date label it is no list of limits
     // ("Liability limits 10/20/10").
-    if (!monthFirst && a >= 1 && a <= 12 && b > 12 && b <= 31) monthFirst = itsOwnDate(text, at, at + m[0].length);
+    if (!monthFirst && a >= 1 && a <= 12 && b > 12 && b <= 31) monthFirst = itsOwnDate(text, at, at + m[0].length) && (m[8].length === 4 || shortYearIsADate(text, at, at + m[0].length, +m[8]));
   }
   return monthFirst;
 }
