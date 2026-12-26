@@ -4,7 +4,7 @@
  *   npm run coverage:table-test */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { categoryOfBenefit, categoryRows, confirmedTotalComplete, lumpSumParts, PREMIUM, tableDisplay, tileRows, wordingDescribes, type ConfirmedLine } from "@/lib/coverage/table-figures";
+import { categoryOfBenefit, categoryRows, hospitalPlanDocuments, confirmedTotalComplete, lumpSumParts, PREMIUM, tableDisplay, tileRows, wordingDescribes, type ConfirmedLine } from "@/lib/coverage/table-figures";
 import type { SummaryRow } from "@/lib/benefit-table/headline";
 
 let passed = 0;
@@ -775,6 +775,20 @@ test("a death benefit named only in another language is not read; English death 
   // On the Death tile: a Malay death benefit is not read, so it is not one of the tile's rows.
   const r = (benefit: string, amount: number, key: string) => ({ ...row(benefit, { figure: { kind: "printed", amount, currency: "MYR", unit: "lump_sum" } }), coverKey: key });
   assert.deepEqual(categoryRows("Death", [r("Death Benefit", 200000, "a"), r("Manfaat Kematian", 50000, "b")]).map((x) => x.benefit), ["Death Benefit"]);
+});
+
+test("a row whose whole name is the hospital bill is hospital cover on a health or life plan only", () => {
+  const plans = hospitalPlanDocuments([["h", "Hospital Insurance"], ["g", "Group insurance"], ["l", "Life"], ["p", "Pet"], ["t", "Travel Insurance"], ["m", "Motor"], ["a", "Personal Accident"], ["u", null]].map(([id, policy_type]) => ({ id: id!, file: { policy_type } })));
+  const held = (benefit: string, doc = "h", more: object = {}, unit = "up_to") => categoryRows("Hospitalisation", [{ ...row(benefit, { figure: { kind: "printed", amount: 200, currency: "SGD", unit } as never }), coverSource: { documentId: doc }, ...more }] as never[], null, plans).length === 1;
+  for (const b of ["Hospital bills", "Hospital and surgical bills", "Hospital & Surgical", "Hospitalisation", "Hospitalization benefit", "Hospital costs (as charged)", "Private hospital treatment", "Hospital bills (per policy year)"]) assert.ok(held(b), b);
+  for (const b of ["Hospital bills overseas", "Pre-hospital treatment", "Hospital deductible", "Hospital bills you pay first", "Animal hospital bills", "Hospitalisation waiting period", ...["deductible", "excess", "co-payment", "your share", "not covered", "pets", "daily"].flatMap((x) => [`Hospital bills (${x})`, `Hospitalisation (${x})`])]) assert.ok(!held(b), b);
+  // The plan decides: a pet, travel, car or accident plan's row, or one of an unknown kind, is not the person's hospital cover.
+  assert.deepEqual(["h", "g", "l", "p", "t", "m", "a", "u", "none"].map((d) => held("Hospital bills", d)), [true, true, true, false, false, false, false, false, false]);
+  assert.ok(!held("Hospital bills", "h", { product: "Merle Dog Plan" })); assert.ok(!held("Hospital expenses", "h", { product: "Merle Dog Plan" }));
+  assert.ok(!held("Hospitalisation", "h", {}, "per_day"));
+  // A bracket that is the person's share or a refusal, whole, on the names read before; one that only says a share applies stays.
+  for (const b of ["Hospital expenses (deductible)", "Hospital charges (your share)", "Inpatient treatment (not covered)", "Hospital expenses (annual deductible)"]) assert.equal(categoryOfBenefit(b), null, b);
+  for (const b of ["Hospital expenses (after deductible)", "Hospital expenses (subject to deductible and co-insurance)", "Inpatient treatment (no co-payment)", "Private hospital ward (excess applies)", "Hospital charges (pre-existing conditions excluded)"]) assert.equal(categoryOfBenefit(b), "Hospitalisation", b);
 });
 
 console.log(`coverage table figures: ${passed} passed, ${failures.length} failed`);

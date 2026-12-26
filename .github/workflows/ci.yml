@@ -477,6 +477,8 @@ jobs:
         run: npm run documents:docx-pictures-test
       - name: The first reading is shown whole pages, not only their top half
         run: npm run documents:first-reading-size-test
+      - name: The first reading is shown the pages that name the household's own people
+        run: npm run documents:family-pages-test
       - name: A premium or a name printed another common way is kept
         run: npm run documents:premium-printed-ways-test
       - name: Word files leave out deleted, moved-away, hidden and struck-through words (a cancelled amount is never read)

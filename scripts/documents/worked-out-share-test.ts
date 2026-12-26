@@ -64,7 +64,8 @@ test("one count for the reader and for the recount after a name is linked or dis
     { amount: "50", evidence_text: "5% GST", evidence_verified: false }];
   assert.equal(unverifiedPrinted(rows), 2, "the mis-read death figure and the GST line count; the two shares do not");
   assert.equal(unverifiedPrinted([]), 0);
-  const reader = readFileSync("lib/rag/ingest.ts", "utf8"), link = readFileSync("app/api/policies/link-person/route.ts", "utf8");
+  const reader = readFileSync("lib/rag/ingest.ts", "utf8"), link = readFileSync("lib/policies/review-state.ts", "utf8");
+  assert.match(readFileSync("app/api/policies/link-person/route.ts", "utf8"), /await refreshReviewState\(/, "the route recounts through it");
   assert.match(reader, /const unverifiedPrinted = unverifiedPrintedOf\(extraction\.insuredPeople\.flatMap\(\(p\) => p\.coverages\)\);/);
   assert.match(reader, /personalCoverageConfirmed && unverifiedPrinted\s*\n?\s*\? \["Read in part\.", uncheckable \? `\$\{uncheckable\} cover amount\$\{uncheckable === 1 \? "" : "s"\}/);
   assert.match(reader, /const uncheckable = Math\.max\(0, unverifiedPrinted - indexUnits\.length\);/);

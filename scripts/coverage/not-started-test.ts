@@ -7,7 +7,7 @@ for (const k of Object.keys(process.env)) if (/ANTHROPIC|OPENAI|_KEY$|PROXY/i.te
 globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { datedStarts, namesWithStarts, noteTileDocument, notStartedCategories, resetTileDocuments, tileDocuments, type StartDocument } from "@/lib/coverage/not-started";
+import { datedStarts, namesWithStarts, partsWithStarts, noteTileDocument, notStartedCategories, resetTileDocuments, tileDocuments, type StartDocument } from "@/lib/coverage/not-started";
 import { policyDates, type DatedContract } from "@/lib/policies/policy-dates";
 import { homeCardSource, homePolicyName } from "@/lib/coverage/home-card";
 
@@ -45,6 +45,18 @@ test("N6 Policy dates: a printed start after today is said; a started one is not
   const c = (eff: string): DatedContract => ({ id: "k", ownerId: "p1", name: "Visitors Emergency Medical", insurer: "Maplecrest", documents: [{ id: "d", effective_date: eff, renewal_or_expiry_date: "2027-06-30", policy_number: null, group_policy_number: null }] });
   assert.equal(policyDates(c("2027-01-01"), [], [], TODAY).startsText, "1 Jan 2027");
   assert.equal(policyDates(c("2026-12-22"), [], [], TODAY).startsText, undefined);
+});
+test("N7a a part that starts later is named with its start and left out of the total", () => {
+  const docs: Record<string, (string | null)[]> = { A: ["now"], B: ["visit"], C: ["now", "visit"], D: [null], E: ["undated"] };
+  const run = (names: string[], total: number | null, at = 1000) => partsWithStarts(names.map((name) => ({ name, amount: at })), total, (p) => docs[p.name], starts, TODAY);
+  const r = run(["A", "B"], 2000);
+  assert.equal(r.total, 1000); assert.deepEqual(r.parts.map((p) => p.startsText), [undefined, "1 Jan 2027"]);
+  // A started, undated or unknown document keeps a part, and the total, as they are.
+  for (const name of ["C", "D", "E", "unknown"]) assert.deepEqual([run(["A", name], 2000).total, run(["A", name], 2000).later], [2000, false], name);
+  // No total becomes one, and a total that is not the parts' plain sum gives none.
+  assert.equal(run(["A", "B"], null).total, null);
+  assert.equal(run(["A", "B"], 1500).total, null);
+  assert.equal(run(["B"], 1000).total, null);
 });
 test("N8 an early renewal that supersedes today's schedule (same number): Covered (Critic on PR 1136, MED)", () => {
   const renewal: StartDocument = { id: "r", document_role: "personal_schedule", effective_date: "2027-01-01", policy_number: "HL-4471" };

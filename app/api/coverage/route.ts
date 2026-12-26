@@ -7,7 +7,7 @@ import { asBenefitLines } from "@/lib/coverage/benefit-sum-line";
 import { lineCoverageCategory,normalizeCoverageCategory,shownCategory } from "@/lib/insurance";
 import { requireHouseholdContext, routeErrorResponse } from "@/lib/auth/request-context";
 import { createUserSupabaseClient } from "@/lib/db/authz-client";
-import { categoryRows, lineNotInForce, personKinds, wordingDescribes, type KindEntry } from "@/lib/coverage/table-figures";
+import { categoryRows, hospitalPlanDocuments, lineNotInForce, personKinds, wordingDescribes, type KindEntry } from "@/lib/coverage/table-figures";
 import { rowDetail, shortFigure } from "@/lib/benefit-table/headline";
 import { maskShownText } from "@/lib/chat/identity-numbers";
 import { nameToCheckNotes } from "@/lib/policies/name-to-check-notes";
@@ -54,7 +54,7 @@ async function tableRows(accountId:string,member:string,category:string,gone:Rea
     // and a rider on one certificate give no one "own sum" (Critic M1).
     const ownSum=(documentId:string)=>{const sums=new Set((person?.covers??[]).filter(x=>x.source?.documentId===documentId).map(x=>{const sum=x.confirmation?.status==="corrected"?x.confirmation.sumInsured:x.sumInsured;return sum!=null?formatMoney(sum,x.currency):null;}).filter((x):x is string=>!!x));
       return sums.size===1?[...sums][0]:null;};
-    return categoryRows(category,person?.rows??[],person?.name).map(r=>{const f=shortFigure(r);const others=holders(r.source.documentId).filter(p=>p.id!==member).map(p=>person&&sameName(p.name,person.name)?`another household member named ${p.name}`:p.name);
+    return categoryRows(category,person?.rows??[],person?.name,hospitalPlanDocuments(documents)).map(r=>{const f=shortFigure(r);const others=holders(r.source.documentId).filter(p=>p.id!==member).map(p=>person&&sameName(p.name,person.name)?`another household member named ${p.name}`:p.name);
       return{benefit:r.benefit,product:r.product,cover:r.cover,plan:r.plan,figure:f.text,note:f.note,detail:rowDetail(r)||null,document:name(r.source.documentId,r.source.document),page:r.source.page,excerpt:r.source.excerpt,documentId:r.source.documentId,
         shared:others.length?{others,ownSum:ownSum(r.source.documentId)}:null};});
   }catch(error){console.warn("Benefit table unavailable for Coverage:",error instanceof Error?error.message:error);return [];}

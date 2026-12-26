@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { isPremiumRow, premiumLineFigure, premiumOnCard } from "@/lib/benefit-table/premium-row";
+import { isChargeRow, isPremiumRow, premiumLineFigure, premiumOnCard } from "@/lib/benefit-table/premium-row";
 
 const printed = (amount: number, period: string | null = null) => ({ kind: "printed" as const, amount, currency: "SGD", unit: period ? "per_period" as const : "lump_sum" as const, period });
 const r = (benefit: string, figure: ReturnType<typeof printed> | { kind: "none"; why: string } = printed(55, "month"), pays = "amount") => ({ benefit, pays: pays as "amount", figure });
@@ -97,10 +97,35 @@ test("the premium line's figure drops its period words only when the label says 
 
 test("Coverage uses it: benefits are the other rows, premiums are a quiet line, the count leaves them out", () => {
   const c = readFileSync("components/benefit-table-coverage.tsx", "utf8");
-  assert.match(c, /const rows=allRows\.filter\(r=>!isPremiumRow\(r\)\);/);
+  assert.match(c, /const rows=allRows\.filter\(r=>!isPremiumRow\(r\)&&!isChargeRow\(r\)\);/);
   assert.match(c, /const charged=allRows\.filter\(r=>isPremiumRow\(r\)&&!premiumOnCard\(r,cover,premiumCode\)\);/);
   assert.match(c, /data-testid="table-premium-row"/);
   // Its conditions stay beside its amount (Critic LOW on #900).
   assert.match(c, /charged\.map\(\(r,i\)=>\{const d=splitRowDetail\(r\),f=shortFigure\(r\);/);
-  assert.match(c, /plural\(person\.rows\.filter\(r=>!isPremiumRow\(r\)\)\.length,"benefit"\)/);
+  assert.match(c, /plural\(person\.rows\.filter\(r=>!isPremiumRow\(r\)&&!isChargeRow\(r\)\)\.length,"benefit"\)/);
+});
+
+test("a fee, a charge or a part of the premium is what the policy charges, not a benefit (live check, 26 Dec)", () => {
+  const row = (benefit: string, excerpt: string, section: string | null = null, pays = "amount") => isChargeRow({ benefit, pays: pays as "amount", section, source: { excerpt } });
+  assert.ok(row("Policy Fee", "The monthly Policy Fee of S$5 shall be charged to Your Policy", "Fees and Charges Provisions: Policy Fee", "per_period"));
+  assert.ok(row("Premium Holiday Charge", "Premium Holiday Charge of S$50 per month is payable when your Policy is on Premium Holiday", "Fees and Charges Provisions: Premium Holiday Charge"));
+  assert.ok(row("Full Surrender Charge factor, Policy year 1", "1\t75%", "Fees and Charges Provisions: Full Surrender Charge", "percent"));
+  assert.ok(row("First policy year reduction of monthly Benefit Charge", "A 50 percentage reduction of the monthly Benefit Charge is given", "Double Critical Cover: Benefit Charge", "percent"));
+  assert.ok(row("Administration charge", "An administration charge of RM 6 is deducted each month"));
+  assert.ok(row("Total Distribution Cost", "The Total Distribution Cost for this plan is US$3,030 as shown in the illustration."));
+  assert.ok(row("Waiver of Premium on TPD Benefit included in monthly premium", "The monthly premiums payable include the premiums payable for Waiver of Premium on TPD Benefit of $3.99.", "Premium Summary"));
+  assert.ok(row("Account maintenance fee", "Account maintenance fee: RM8 is deducted every month"));
+  assert.ok(row("Monthly policy fee", "Monthly policy fee: S$5"));
+  assert.ok(row("Cost of insurance", "Cost of insurance is deducted monthly"));
+  assert.ok(row("Stamp duty", "Stamp duty S$10", "Fees and charges"));
+  assert.ok(row("Bid-offer spread", "Bid-offer spread 5%", null, "percent"));
+  // What the policy pays for the person stays a benefit, whatever fee or charge it names.
+  for (const [b, q, s] of [["Emergency phone charges", "Emergency phone charges\nS$200", "Protecting you and your health"], ["Ambulance Cost", "Ambulance Cost\tUp to S$500 per incident", "Group Personal Accident"], ["Reinstatement fees for frequent flyer miles", "Reinstatement fees\tS$1,000", null],
+    ["Surgeon fees", "Surgeon fees as charged", "Hospital charges"], ["Hospital charges", "Hospital charges: as charged", null], ["Withdrawal charge", "We will reimburse the withdrawal charge", null], ["Waiver of premium", "Waiver of premium on disability", "Premium Summary"], ["Waiver of Premium", "Included in your premium", null],
+    ["Waiver of policy fee", "The policy fee is waived", "Fees and Charges"], ["Room and board", "Room and board S$500", "Hospital: Room Charges"], ["Death benefit", "Death benefit S$100,000", "Fees and Charges"],
+    // Critic on #1563: a heading alone, "charged" or "payable" say nothing of who pays.
+    ["Surgeon's fees", "Surgeon's fees S$5,000", "Charges"], ["Operating theatre charges", "Operating theatre charges: as charged", "Charges"], ["Ambulance charges", "Ambulance charges S$500", "Schedule of Charges"], ["Room and board charges", "Room and board charges S$600 a day", "Charges: Hospital"],
+    ["Doctor's consultation fees", "Doctor's consultation fees up to S$100 a visit", "Fees and charges"], ["Legal costs", "Legal costs S$50,000", "Fees and charges"], ["Stamp duty", "Stamp duty on your new home S$5,000", "Home purchase"], ["Room charges", "Room charges S$400 a day", "Fees and Charges"], ["Anaesthetist fees", "Anaesthetist fees, as charged", "Fees and Charges"], ["Withdrawal fee", "Withdrawal fee payable by us after card theft S$100", null], ["Reinstatement fees", "Reinstatement fees S$1,000", "Frequent flyer"], ["Administration fee", "Administration fee charged by the airline, up to S$100", "Trip cancellation: Administration fee"], ["Administration fee", "Administration fee charged by the airline: S$100", "Trip cancellation"],
+    ["Maintenance fees", "Maintenance fees payable to your condominium while your home cannot be lived in: S$500 a month", "Home contents"], ["Management fees", "Management fees payable S$1,000", "Alternative accommodation"], ["Withdrawal fee", "ATM withdrawal fee charged by your bank S$20", "Lost wallet"], ["Withdrawal fee", "ATM withdrawal fee charged on your account S$20", "Lost wallet"],
+    ["Free health screening included in annual premium", "Free health screening is included in the annual premium payable for your plan", null], ["Accidental death benefit included in premium", "The premium for this plan includes accidental death benefit S$50,000", null], ["Accidental death benefit included in premium", "The premium for accidental death benefit S$50,000 is included", null]] as const) assert.ok(!row(b, q, s), b + " / " + q);
 });
