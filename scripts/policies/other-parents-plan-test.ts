@@ -24,6 +24,8 @@ async function main() {
     assert.deepEqual(read([BODY[0], BODY[1], BODY[3]]), [["boy", "2027-02-28", false, null]]);
     for (const own of ["Mats may apply for a plan of his own by 30 April 2027.", "He can take out his own health plan without medical checks if he applies by 30 April 2027.", "If he applies by 30 April 2027, he can take a plan of his own without health questions.", "Mats can buy a personal plan with no health questions by 30 April 2027."])
       assert.deepEqual(read([BODY[0], BODY[1], own]), ENDS, own);
+    for (const own of ["Mats can take a plan of his own within 60 days of that date.", "He may take out a plan of his own without health questions if he applies within 60 days after that date."]) assert.deepEqual(read([BODY[0], BODY[1], own]), [["boy", "2027-02-28", false, "2027-04-29"]], own);
+    assert.deepEqual(read(["Mats Bakke's cover under this plan will end on 28 February 2027.", BODY[0], "Mats can take a plan of his own within 60 days of that date."]), [["boy", "2027-02-28", false, null]], "that date may be his birthday");
     assert.deepEqual(read(["Mats Bakke's cover under this plan will end on 28 February 2027.", BODY[2], BODY[3]]), ENDS);
   });
   await test("nothing is ended when the first name may be someone else's, or the letter says more", () => {
@@ -38,7 +40,10 @@ async function main() {
   await test("who pays, said of all the members", () => {
     const of = (l: string) => premiumPayer(`Fern Club Accident Plan\nInsured person: Lina Bakke\nBroken bones: S$500 to S$3,000\n${l}`);
     assert.equal(of("The club pays the premium for its members."), "club"); assert.equal(of("The school pays the premium for all pupils."), "school"); assert.equal(of("The university pays the premiums for all of its students."), "university");
-    for (const l of ["The club pays the premium for its members aged 18 and over.", "The club pays the premium for its members and adds it to their fees.", "The club pays the premium for its coaches.", "The school pays the premium for all pupils. Parents are billed each term.", "Your employer pays the premium for you."]) assert.equal(of(l), null, l);
+    for (const l of ["The club pays the premium for its members aged 18 and over.", "The club pays the premium for its members and adds it to their fees.", "The club pays the premium for its members. Members repay it in their dues.", "The school pays the premium for all pupils. Parents must then reimburse the school.", "The club pays the premium for its coaches.", "The school pays the premium for all pupils. Parents are billed each term.", "Your employer pays the premium for you."]) assert.equal(of(l), null, l);
+  });
+  await test("a claim to give back, or nothing to pay, leaves the payer", () => {
+    for (const l of ["You must repay any claim paid in error.", "You must refund any overpaid benefit.", "Members contribute nothing.", "Employees will reimburse us for claims they were not entitled to."]) assert.equal(premiumPayer(`Fern Club Accident Plan\nThe club pays the premium for its members.\n${l}`), "club", l);
   });
   await test("the line under the total", () => {
     assert.equal(heldOutsideLine([{ product_name: "A Plan", heldOutside: "held by Henrik Bakke" }, { product_name: "B Plan", heldOutside: "paid by Signe Lunde" }]), "Includes A Plan, held by Henrik Bakke, who isn’t in your family; and B Plan, paid by Signe Lunde, who isn’t in your family.");

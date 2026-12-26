@@ -51,12 +51,24 @@ const REVIEWED = /\b(?:received|considered|completed|concluded|finished|followin
 /** "Please tell us which bank account to use by 15 January 2027." (TE2 round 199 #2): a payout waits for it. A closed shape, so
  * an account to take a premium from is not this. */
 const WHICH_ACCOUNT = new RegExp(String.raw`^(?:please|kindly)\s+(?:tell\s+us|let\s+us\s+know|confirm)\s+(?:which|what|the|your)\s+bank\s+account(?:\s+(?:to\s+(?:use|pay(?:\s+(?:it\s+|this\s+)?in(?:to)?)?)|we\s+should\s+(?:use|pay(?:\s+(?:it\s+|this\s+)?in(?:to)?)?)|you\s+(?:want|would\s+like)(?:\s+us)?\s+to\s+use|details|for\s+(?:this|the|your)\s+(?:payout|money)))*\s+(?:by|before|(?:no|not)\s+later\s+than)\s+(?:the\s+)?${PRINTED_DATE}[.!]?$`, "i");
+/** The insurer cannot reach the household: "Please tell us your new address by 15 January 2027." (TE2 round 206 #2: a returned
+ * letter is how a policy lapses unnoticed). Closed shapes that end with the day, so an offer, a survey or a condition is none. */
+const BY_DAY = String.raw`(?:by|before|on\s+or\s+before|(?:no|not)\s+later\s+than)\s+(?:the\s+)?${PRINTED_DATE}`;
+const REACH_AT = String.raw`(?:(?:postal|mailing|home|residential|correspondence|e-?mail|contact)\s+)?(?:address|details|(?:(?:tele)?phone|mobile|contact)\s+numbers?)`;
+const MY_ADDRESS = String.raw`(?:your|the)\s+(?:(?:new|current|correct|latest|up-to-date|updated)\s+){0,2}${REACH_AT}(?:\s+(?:and|or)\s+(?:your\s+)?${REACH_AT})?`;
+const ASKING = String.raw`(?:(?:please|kindly)|you\s+(?:must|need\s+to|should))`;
+const NEW_ADDRESS = new RegExp(String.raw`^${ASKING}\s+(?:(?:tell|give|send)\s+us|let\s+us\s+(?:know|have)|confirm|update|check|provide)\s+${MY_ADDRESS}(?:\s+(?:with|to)\s+us)?\s+${BY_DAY}[.!]?$`, "i");
+const CALL_US = new RegExp(String.raw`^${ASKING}\s+(?:call|contact|phone|ring|write\s+to|get\s+in\s+touch\s+with)\s+us(?:\s+(?:on|at)\s+[\d\s+()-]{6,20})?\s+${BY_DAY}[.!]?$`, "i");
+/** A bare "call us" is worth a day only where the letter says the insurer could not reach them. */
+const NOT_REACHED = /^(?!.*\b(?:if|when|unless|offer|new\s+(?:plan|product|savings))\b).*\b(?:(?:could\s+not|cannot|can['\u2019]?t|were\s+(?:not\s+able|unable)\s+to|are\s+(?:not\s+able|unable)\s+to|have\s+(?:not\s+been\s+able|been\s+unable)\s+to|unable\s+to)\s+(?:deliver|reach|contact|get\s+in\s+touch\s+with)|(?:letters?|mail|post)\b[^.]{0,40}\b(?:was|were|has\s+been|have\s+been|came)\s+(?:returned|sent\s+back|back|undelivered))\b/i;
 /** What happens otherwise: "..., or your payments will stop." (TE2 round 184 #1: missing that day stops the household's income,
  * and the word "payments" silenced the request). Only a whole consequence at the end of the sentence, never a day in it. */
 const THEIR_MONEY = String.raw`(?:your|the|these|this)\s+(?:(?:monthly|weekly|regular|income|benefit|claim|disability|cover)\s+){0,2}(?:payments?|payouts?|benefits?|claims?)`;
+/** "..., or payments will stop.": the same with no "your" (TE2 round 206 #1). */
+const BARE_MONEY = String.raw`(?:(?:all|any|further|future|the)\s+){0,2}(?:(?:monthly|weekly|regular|income|benefit|claim|disability|cover)\s+){0,2}(?:payments?|payouts?|benefits)`;
 const THEIR_POLICY = String.raw`(?:your|the|this)\s+(?:policy|plan|cover(?:age)?)`;
 const MAY = String.raw`(?:will|may|could|might)\s+(?:then\s+|also\s+)?(?:(?:have|need)\s+to\s+)?`;
-const LOSS = String.raw`(?:(?:${THEIR_MONEY}|${THEIR_POLICY})\s+${MAY}(?:stop|end|cease|lapse|be\s+(?:stopped|ended|suspended|paused|delayed|reduced|withheld|closed|declined|rejected|refused|cancell?ed|terminated))|we\s+${MAY}(?:(?:stop|suspend|pause|delay|reduce|withhold|close|decline|reject|refuse)\s+${THEIR_MONEY}|stop\s+paying\s+(?:you|${THEIR_MONEY})|(?:cancel|end)\s+${THEIR_POLICY})|we\s+(?:cannot|can['\u2019]t|(?:will|may)\s+not\s+be\s+able\s+to|(?:will|may)\s+be\s+unable\s+to)\s+(?:pay|continue|process|assess|consider)\s+(?:you|${THEIR_MONEY}))`;
+const LOSS = String.raw`(?:(?:${THEIR_MONEY}|${BARE_MONEY}|${THEIR_POLICY})\s+${MAY}(?:stop|end|cease|lapse|be\s+(?:stopped|ended|suspended|paused|delayed|reduced|withheld|closed|declined|rejected|refused|cancell?ed|terminated))|we\s+${MAY}(?:(?:stop|suspend|pause|delay|reduce|withhold|close|decline|reject|refuse)\s+${THEIR_MONEY}|stop\s+paying(?:\s+(?:you|${THEIR_MONEY}))?|stop\s+${BARE_MONEY}|(?:cancel|end)\s+${THEIR_POLICY})|we\s+(?:cannot|can['\u2019]t|(?:will|may)\s+not\s+be\s+able\s+to|(?:will|may)\s+be\s+unable\s+to)\s+(?:pay|continue|process|assess|consider)\s+(?:you|${THEIR_MONEY}))`;
 const OR_LOSE = new RegExp(String.raw`,?\s+(?:or(?:\s+else)?|otherwise),?\s+${LOSS}[.!]?$`, "i");
 /** "If we do not receive your medical report by 15/01/2027, your payments will stop." and "Your payments will stop unless you
  * send us ... by 15/01/2027.": the same request, turned round. `ask` is what must come, with its day. */
@@ -101,6 +113,8 @@ function receivedAll(received: string, ask: string): boolean {
   const came = papersNamed(received), asked = papersNamed(ask);
   return asked.length > 0 && asked.every((a) => came.some((c) => c.noun === a.noun && (!a.kind || !c.kind || a.kind === c.kind)));
 }
+/** "We have updated your address." */
+const ADDRESS_CHANGED = /\bwe\s+(?:have\s+)?(?:now\s+)?(?:updated|changed|received|recorded)\s+your\s+(?:new\s+)?(?:(?!e-?mail)\w+\s+)?(?:address|(?:contact|(?:tele)?phone|mobile)\s+(?:details|numbers?))\b|\byour\s+(?:new\s+)?(?:(?!e-?mail)\w+\s+)?(?:address|contact\s+details)\s+(?:has|have)\s+(?:now\s+)?been\s+(?:updated|changed|recorded)\b/i;
 /** The same later letter says something is still to come. */
 const STILL_NEEDED = /\b(?:still|also)\s+(?:need|require|waiting|awaiting|outstanding|missing|to\s+receive)\b|\b(?:remains?|are|is)\s+(?:still\s+)?outstanding\b|\bhave\s+not\s+(?:yet\s+)?received\b/i;
 
@@ -108,6 +122,14 @@ const STILL_NEEDED = /\b(?:still|also)\s+(?:need|require|waiting|awaiting|outsta
  * 2027." (TE2 round 201 #2). To another plan, or a lower premium or cover, by telling the insurer; never a sale of more. */
 const MOVE_BY = new RegExp(String.raw`^you\s+(?:can|may)\s+(?:move|change|switch|transfer|downgrade)\s+(?:your\s+(?:plan|policy|cover)\s+)?to\s+(?:an?|another|any|the)\s+[^.;:\d]{3,90}?,?\s+(?:if\s+you\s+(?:write\s+to|tell|contact|call|let)\s+us(?:\s+know)?|by\s+(?:writing\s+to|telling|contacting|calling)\s+us)\s+(?:by|before|on\s+or\s+before|(?:no|not)\s+later\s+than)\s+(?:the\s+)?${PRINTED_DATE}\.?$`, "i");
 const NOT_A_MOVE = /\b(?:example|sample|specimen|riders?|higher|upgrade|add|offer|promotion\w*|voucher|gift|unless|except|cannot|not\s+(?:be\s+)?(?:able|allowed))\b/i;
+
+/** A plan of one's own with no health questions, and the last day to ask for it: "You can buy your own plan without health questions
+ * if you apply by 28 February 2027." (TE2 round 207 #4). Where the letter ends "your cover", its end already says the day. */
+const NO_HEALTH = String.raw`(?:without|with\s+no)\s+(?:any\s+|new\s+|further\s+|answering\s+(?:any\s+)?)?(?:health|medical)\s+(?:questions?|checks?|check-?ups?|examinations?|exams?|tests?|underwriting)`;
+const OWN_PLAN_BY = new RegExp(String.raw`^you\s+(?:can|may)\s+(?:buy|get|take\s+(?:up|out)|take|apply\s+for|(?:move|change|switch|convert)\s+(?:(?:your|the|this)\s+(?:[\p{L}-]+\s+){1,3})?(?:in)?to)\s+(?:your\s+own|an?\s+(?:new\s+)?(?:personal|individual)|a\s+new)\s+(?:[\p{L}-]+\s+){0,3}?(?:plan|policy|cover(?:age)?)(?:\s+of\s+your\s+own)?,?\s+(?:${NO_HEALTH},?\s+(?:if\s+you\s+apply\s+)?(?:by|before|on\s+or\s+before|(?:no|not)\s+later\s+than)\s+(?:the\s+)?${PRINTED_DATE}|(?:if\s+you\s+apply\s+)?(?:by|before|on\s+or\s+before|(?:no|not)\s+later\s+than)\s+(?:the\s+)?${PRINTED_DATE},?\s+${NO_HEALTH})\.?$`, "iu");
+/** Why a letter would say so: someone died or left, or a cover ends or runs only until a day. An advertisement says none of it. */
+const COVER_CHANGED = /\b(?:died|passed\s+away|death|divorced?|resign\w*|retire[ds]?|retirement)\b|\b(?:left|leaving)\s+(?:your|the)\s+(?:job|company|employer)\b|\blast\s+day\s+(?:of|at)\s+(?:work|employment|service|cover)\b|\b(?:covered|insured)\b[^.]*\buntil\b|\bno\s+longer\s+(?:be\s+)?(?:covered|insured|eligible)\b|\b(?:cover(?:age)?|insurance|policy|plan|scheme)\b[^.]{0,60}\b(?:ends?|ended|ending|stops?|stopped|ceases?|ceased|terminated|cancell?ed|not\s+be\s+renewed)\b/iu;
+const MY_COVER_ENDS = /\byour\s+(?:[\p{L}-]+\s+){0,3}?cover(?:age)?\b[^.]{0,80}\b(?:ends?|ended|stops?|stopped|ceases?|ceased|terminated|cancell?ed)\b|\byou\s+(?:are|were|will)\s+(?:no\s+longer|not)\s+(?:be\s+)?(?:covered|insured)\b/iu;
 
 /** What the insurer must be told by a day, when it is so: "Please tell us by 5 January 2027 if you have had an accident since 15
  * January 2026.", "Please let us know if anyone else drives the car by ..." (TE2 round 202 #2). Never a survey or an offer. */
@@ -255,6 +277,8 @@ export function letterAsksOf(pages: { page: number; text: string }[], today: num
     }
     const move = NOT_A_MOVE.test(said) || said.length > 220 ? null : MOVE_BY.exec(said);
     if (move) { const day = dayOf(move[1]); if (day != null && day >= today) out.set(said.toLowerCase(), { sentence: said, day, byText: move[1], notice: true }); continue; }
+    const own = NOT_A_MOVE.test(said) || said.length > 220 || all.some((s) => MY_COVER_ENDS.test(s)) || !all.some((s) => s !== said && COVER_CHANGED.test(s)) ? null : OWN_PLAN_BY.exec(said);
+    if (own) { const byText = own[1] ?? own[2], day = dayOf(byText); if (day != null && day >= today) out.set(said.toLowerCase(), { sentence: said, day, byText, notice: true }); continue; }
     const tell = NOT_TOLD.test(said) || said.length > 220 ? null : TELL_US.map((re) => re.exec(said)).find(Boolean);
     if (tell) { const day = dayOf(tell[1]); if (day != null && day >= today) out.set(said.toLowerCase(), { sentence: said, day, byText: tell[1], notice: true }); continue; }
     const review = reviewRight(all, i);
@@ -273,6 +297,8 @@ export function letterAsksOf(pages: { page: number; text: string }[], today: num
     }
     // What rules a request out is looked for in the request, not in the papers listed ("Premium receipts").
     const sentence = said.replace(LISTED, ""), lost = said.includes(LISTED) ? null : lostIf(said), request = requestOf(lost ?? said.split(LISTED)[0], lost ? true : undefined);
+    const reach = sentence.length > 220 || said.includes(LISTED) ? null : NEW_ADDRESS.exec(sentence.replace(OR_LOSE, "")) ?? (all.some((s) => NOT_REACHED.test(s)) ? CALL_US.exec(sentence.replace(OR_LOSE, "")) : null);
+    if (reach) { const day = dayOf(reach[1]); if (day != null && day >= today) out.set(sentence.toLowerCase(), { sentence, day, byText: reach[1] }); continue; }
     const account = WHICH_ACCOUNT.exec(sentence);
     if (account) { const day = dayOf(account[1]); if (day != null && day >= today && !all.some((s) => /\b(?:premiums?|giro|debit)\b/i.test(s))) out.set(sentence.toLowerCase(), { sentence, day, byText: account[1] }); continue; }
     const first = UNTIL.exec(sentence) ?? DEADLINE.exec(sentence), allPapers = ALL_PAPERS.test(sentence);
@@ -290,6 +316,8 @@ export function letterAsksOf(pages: { page: number; text: string }[], today: num
 export function letterAnswersAsk(pages: { page: number; text: string }[], ask?: string): boolean {
   const said = sentencesOf(pages).map((s) => s.replace(LISTED, "")), fact = (s: string) => !/\b(?:if|once|when|after|until|unless|before)\b/i.test(s);
   if (said.some((s) => STILL_NEEDED.test(s))) return false;
+  // Their address: answered only by a letter that says it was changed, never by one about papers or a claim.
+  if (ask && (NEW_ADDRESS.test(ask.replace(OR_LOSE, "")) || CALL_US.test(ask.replace(OR_LOSE, "")))) return said.some((s) => ADDRESS_CHANGED.test(s) && fact(s));
   if (said.some((s) => ANSWERED.test(s) && fact(s))) return true;
   const came = said.flatMap((s) => { const m = fact(s) ? ONE_RECEIVED.exec(s) : null; return m ? [m[1]] : []; });
   return !!ask && came.length > 0 && receivedAll(came.join("; "), ask);

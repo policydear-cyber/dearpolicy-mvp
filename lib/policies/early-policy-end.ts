@@ -70,14 +70,19 @@ const AFTER_CANCEL = [
   // The title "Your policy is cancelled" (TE2 round 209): with no day it dates nothing, and alone it ends nothing.
   String.raw`(?:(?:re|subject)\s*:\s*)?(?:your|this)\s+${POLICY}\s+is\s+(?:now\s+)?(?:cancell?ed|terminated)`,
 ].map((b) => new RegExp(`^(?:${b})\\s*[.!]?$`, "iu"));
+const TITLE = String.raw`(?:(?:mr|mrs|ms|miss|mdm|madam|master|dr)\.?\s+)?`;
 const FOR_WHOM = String.raw`(?:\s+(?:for|on|following)\s+the\s+(?:sad\s+)?death\s+of\s+[\p{L}][\p{L}.'’ -]{1,60}?)?(?:\s+on\s+${DATE})?`;
-const PAID = new RegExp(String.raw`^(?:we\s+(?:have\s+)?paid\s+(?:you\s+)?(?:${CLAIM}(?:\s+of\s+)?)?(?:${MONEY})?|(?:the|your)\s+(?:${KIND}\s+)?(?:claim|benefit|payment)(?:\s+of\s+${MONEY})?\s+(?:was|has\s+been)\s+paid)(?:\s+(?:to\s+you|(?:in)?to\s+your\s+(?:\w+\s+){0,2}account))?\s+on\s+(${DATE})\s*[.!]?$`, "iu");
+/** Whom it was paid to, by name alone: "to Marian Ashdown", never "to Marian Ashdown for the hospital stay" (TE2 round 207 #2). */
+const PAYEE = String.raw`(?:${TITLE}(?!(?:the|your|a|an)\b)(?:(?!(?:for|of|as|under|with|in|by|on|towards?|part|after|before|still|cover\w*|insured|only|and)\b)[\p{L}][\p{L}.'’-]*)(?:\s+(?!(?:for|of|as|under|with|in|by|on|towards?|part|after|before|still|cover\w*|insured|only|and)\b)[\p{L}][\p{L}.'’-]*){1,4})`;
+const PAID = new RegExp(String.raw`^(?:we\s+(?:have\s+)?paid\s+(?:you\s+)?(?:${CLAIM}(?:\s+of\s+)?)?(?:${MONEY})?|(?:the|your)\s+(?:${KIND}\s+)?(?:claim|benefit|payment)(?:\s+of\s+${MONEY})?\s+(?:was|has\s+been)\s+paid)(?:\s+(?:to\s+you|(?:in)?to\s+your\s+(?:\w+\s+){0,2}account|to\s+${PAYEE}))?\s+on\s+(${DATE})\s*[.!]?$`, "iu");
 /** The claim that ends a policy, named as such: never a hospital bill or a refund. */
 const ENDING_CLAIM = new RegExp(String.raw`\b${KIND}\b`, "iu");
 const FINE = [
-  String.raw`we\s+(?:have\s+)?(?:accepted|approved|settled|assessed\s+and\s+accepted)\s+${CLAIM}(?:\s+of\s+${MONEY})?${FOR_WHOM}`,
+  String.raw`we\s+(?:have\s+)?(?:accepted|approved|settled|assessed\s+and\s+accepted)\s+${CLAIM}(?:\s+of\s+${MONEY})?(?:\s+(?:under|on)\s+(?:this|the|your)\s+${POLICY}${NUMBER})?${FOR_WHOM}`,
   String.raw`(?:the|your)\s+(?:${KIND}\s+)?claim(?:\s+of\s+${MONEY})?${FOR_WHOM}\s+(?:was|has\s+been)\s+(?:accepted|approved|settled)(?:\s+on\s+${DATE})?`,
   String.raw`we\s+are\s+(?:very\s+|deeply\s+)?sorry\s+(?:for\s+your\s+loss|(?:to\s+(?:hear|learn)\s+(?:of|about)|for)\s+the\s+(?:death|loss|passing)\s+of\s+[\p{L}][\p{L}.'’ -]{1,60}?(?:,?\s+(?:who\s+died\s+)?on\s+${DATE})?)`,
+  // "We are sorry for the loss of your husband, Edwin Ashdown, who died on 3 October 2026." (TE2 round 207 #2).
+  String.raw`we\s+(?:are|were)\s+(?:very\s+|deeply\s+)?sorry\s+(?:(?:to\s+(?:hear|learn)\s+(?:of|about)|for)\s+the\s+(?:death|loss|passing)\s+of\s+your\s+(?:husband|wife|spouse|partner|mother|father|son|daughter|parent|child),?\s+(?![^\n]*${NAME_ONLY})[\p{L}][\p{L}.'’ -]{1,60}?(?:,?\s+(?:who\s+died\s+)?on\s+${DATE})?|to\s+(?:hear|learn)\s+that\s+(?![^\n]*${NAME_ONLY})(?:your\s+(?:husband|wife|spouse|partner|mother|father|son|daughter|parent|child),?\s+)?[\p{L}][\p{L}.'’ -]{1,60}?,?\s+(?:has\s+)?(?:died|passed\s+away)(?:\s+on\s+${DATE})?)`,
   String.raw`(?:please\s+accept|we\s+offer(?:\s+you)?)\s+our\s+(?:\w+\s+)?condolences(?:\s+(?:on|for)\s+(?:your\s+loss|the\s+(?:death|loss|passing)\s+of\s+[\p{L}][\p{L}.'’ -]{1,60}))?`,
   String.raw`we\s+refer\s+to\s+your\s+(?:${KIND}\s+)?claim(?:\s+dated\s+${DATE})?`,
   NO_MORE,
@@ -94,11 +99,10 @@ const FINE = [
   String.raw`please\s+allow\s+(?:up\s+to\s+)?\d{1,2}\s+(?:working\s+|business\s+)?days\s+for\s+(?:the\s+)?(?:payment|money|funds)\s+to\s+(?:reach|arrive|be\s+credited)(?:\s+(?:in|to)?\s*your\s+(?:\w+\s+){0,2}account)?`,
   String.raw`your\s+(?:giro|direct\s+debit|standing\s+order)(?:\s+(?:deductions?|payments?|arrangement))?\s+(?:for\s+(?:this|the)\s+${POLICY}\s+)?(?:will\s+stop|has\s+stopped|will\s+be\s+(?:stopped|cancell?ed)|has\s+been\s+(?:stopped|cancell?ed))(?:\s+(?:on|from)\s+${DATE})?`,
   // The letter's own title.
-  String.raw`(?:(?:re|subject)\s*:\s*)?(?:(?:notice|confirmation|letter)\s+of\s+)?(?:(?:(?:payment|settlement)\s+of\s+)?(?:your\s+|the\s+)?${KIND}\s+claim(?:\s+(?:payment|settlement|paid))?(?:\s*[-–:]\s*(?![^\n]*${NAME_ONLY})[\p{L}][\p{L}.'’ -]{1,60})?|(?:your\s+)?claim\s+(?:payment|settlement|paid)|end\s+of\s+(?:your\s+|the\s+)?${POLICY}|your\s+${POLICY}\s+has\s+ended)`,
+  String.raw`(?:(?:re|subject)\s*:\s*)?(?:(?:notice|confirmation|letter)\s+of\s+)?(?:(?:(?:payment|settlement)\s+of\s+)?(?:your\s+|the\s+)?${KIND}\s+claim(?:\s+(?:payment|settlement|paid))?(?:\s*[-–:]\s*(?![^\n]*${NAME_ONLY})[\p{L}][\p{L}.'’ -]{1,60})?|(?:your\s+)?claim\s+(?:payment|settlement|paid)|your\s+(?:${KIND}\s+)?claim\s+(?:has\s+been|was|is)\s+paid|end\s+of\s+(?:your\s+|the\s+)?${POLICY}|your\s+${POLICY}\s+has\s+ended)`,
   String.raw`claim\s+(?:number|no\.?|reference|ref\.?)\s*:\s*\S+`,
   String.raw`(?:(?:life|person|name)\s+(?:assured|insured)|insured(?:\s+(?:person|member|name))?)\s*:\s*(?![^\n]*${NAME_ONLY})[\p{L}][\p{L}.'’ -]{1,60}`,
 ].map((b) => new RegExp(`^(?:${b})\\s*[.!]?$`, "iu"));
-const TITLE = String.raw`(?:(?:mr|mrs|ms|miss|mdm|madam|master|dr)\.?\s+)?`;
 /** A name of something that is not the policy itself, standing where an insurer's name or address would. */
 const NOT_A_NAME = /\b(?:polic(?:y|ies)|plans?|contracts?|premiums?|instal?ments?|giro|payments?|holiday|cash|other|loan|account|vision|travel|cover(?:age)?|notice|letter|copy|void)\b/iu;
 /** A rider's or an add-on's letter: that part ended, not the policy (Critic on #1474). */

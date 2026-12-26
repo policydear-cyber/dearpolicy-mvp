@@ -50,6 +50,11 @@ async function main() {
     assert.deepEqual(kinds, [OTHER_LABEL], "fixture: the card's kind is unknown");
     assert.deepEqual(nk(kinds), { named: [], unknownOnly: true, unknownToConfirm: false });
   });
+  await test("life cover for a home loan is death cover, not home cover; a home loan's fire cover is the home's (TE2 round 207 #5)", () => {
+    for (const p of ["Tern Joint Home Loan Life", "Osprey Housing Loan Cover"]) assert.deepEqual(kindsOfTable([], [card(p, "Basic")], []), ["Death"], p);
+    for (const p of ["Osprey Home Loan Fire Insurance", "Fire Insurance for Home Loan", "Home Loan Contents Cover", "Osprey Home Contents"]) assert.deepEqual(kindsOfTable([], [card(p, "Basic")], []), ["Home and vehicle"], p);
+    assert.deepEqual(kindsOfTable([], [card("Osprey Home Loan Accident Plan", "Basic")], []), ["Accidents and injuries"]);
+  });
   await test("T-mixed a named cover beside a plan-only card lists only the named kind", () => {
     const kinds = kindsOfTable([{ benefit: "Death", pays: "lump_sum", product: "Harbour Term Life", cover: "Basic", source: { documentId: "d1" } }], [card("Lion City Member Card", "Plan B")], []);
     assert.deepEqual(nk(kinds).named, ["Death"]);

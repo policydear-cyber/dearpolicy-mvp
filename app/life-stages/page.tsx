@@ -17,7 +17,7 @@ import { useCanManageHousehold, useHouseholdRole } from "@/components/household-
 import { UnreadUploadsLine, useUnreadUploads } from "@/components/unread-uploads";
 import { personNotRead } from "@/lib/format/home-view";
 import { readButNoDatesLine, readingDatesLine, moreBeingReadLine } from "@/lib/format/read-no-dates";
-import { datedCoverWords, timelineHow, timelineWorthDrawing } from "@/lib/policies/timeline-shown";
+import { OLDEST_AGE, timelineEnd, datedCoverWords, timelineHow, timelineWorthDrawing } from "@/lib/policies/timeline-shown";
 
 /** Life stages: one person's policies from now on, as their documents print them (lib/policies/life-stages.ts). A timeline
  * shows each policy to its printed end, when premiums stop and when it matures; a table shows what stays in place at each
@@ -152,11 +152,12 @@ function Body({ data }: { data: Payload }) {
 }
 
 /** A bar per policy from today to its printed end; premiums shown solid until they stop; a policy with no printed end is
- * drawn dashed to the edge, never as ending. The scale runs ten years at least, to the last printed date. */
+ * drawn dashed to the edge, never as ending. The scale runs ten years at least, to the last printed date in a lifetime: an end
+ * at age 155 would push every nearer date into a sliver (TE2 round 206 #4), so its bar runs to the edge and its day is in words. */
 function Timeline({ policies, age }: { policies: LifePolicy[]; age: number | null }) {
   const now = Date.now();
   const dates = policies.flatMap((p) => [p.endsOn, p.premiumsEnd?.on, p.matures?.on]).filter((d): d is string => !!d).map(dayMs);
-  const last = Math.max(now + 10 * 365.25 * DAY, ...dates);
+  const last = timelineEnd(dates, now, age);
   const pos = (ms: number) => `${Math.min(100, Math.max(0, ((ms - now) / (last - now)) * 100)).toFixed(2)}%`;
   const years = (last - now) / (365.25 * DAY), step = years > 40 ? 10 : 5;
   const ticks = Array.from({ length: Math.floor(years / step) + 1 }, (_, i) => i * step);
@@ -238,7 +239,7 @@ function endWords(p: LifePolicy): string {
 }
 function stageLabel(s: LifeStage, i: number): string {
   // A baby's own age is in the heading, in words: no "(age 0)" beside a date (TE2 round 150 #3).
-  const at = (x: { onText: string; age: number | null }) => (x.age ? `${x.onText} (age ${x.age})` : x.onText);
+  const at = (x: { onText: string; age: number | null }) => (x.age && x.age <= OLDEST_AGE ? `${x.onText} (age ${x.age})` : x.onText);
   const from = i === 0 ? "Now" : `From ${at(s.from)}`;
   return s.to ? `${from} to ${at(s.to)}` : i === 0 ? "From now" : from;
 }
