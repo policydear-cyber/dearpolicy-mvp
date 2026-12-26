@@ -334,7 +334,7 @@ async function dashboard(request:NextRequest){
   // Same read: whether a document pays once on the first death of the people linked to it (lib/coverage/joint-cover.ts).
   // And, for a schedule that started within a year and prints a waiting period, its text (lib/coverage/new-policy-wait.ts).
   const startRows=tileDocIds.length?await query<StartDocument&JointDocument&WaitDocument&OnlyDocument&{policy_type:string|null;product_name:string|null;insurer:string|null;renewal_or_expiry_date:string|null}>(`SELECT p.id::text,p.policy_type,p.product_name,p.insurer,p.renewal_or_expiry_date::text,p.document_role,p.effective_date::text,p.policy_number,
-      CASE WHEN p.document_role=ANY($8::text[]) AND p.effective_date>current_date-400 AND EXISTS(SELECT 1 FROM policy_pages w WHERE w.policy_id=p.id AND w.account_id=p.account_id AND w.text ~* $9)
+      CASE WHEN p.document_role=ANY($8::text[]) AND p.effective_date>current_date-1130 AND EXISTS(SELECT 1 FROM policy_pages w WHERE w.policy_id=p.id AND w.account_id=p.account_id AND w.text ~* $9)
         THEN (SELECT string_agg(w.text,E'\n' ORDER BY w.page_number) FROM policy_pages w WHERE w.policy_id=p.id AND w.account_id=p.account_id) END wait_text,
       CASE WHEN p.effective_date>current_date-1 AND (p.document_role IS NULL OR p.document_role=ANY($10::text[]))
         THEN (SELECT string_agg(w.text,E'\n' ORDER BY w.page_number) FROM policy_pages w WHERE w.policy_id=p.id AND w.account_id=p.account_id) END period_text,

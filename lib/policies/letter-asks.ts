@@ -104,6 +104,11 @@ function receivedAll(received: string, ask: string): boolean {
 /** The same later letter says something is still to come. */
 const STILL_NEEDED = /\b(?:still|also)\s+(?:need|require|waiting|awaiting|outstanding|missing|to\s+receive)\b|\b(?:remains?|are|is)\s+(?:still\s+)?outstanding\b|\bhave\s+not\s+(?:yet\s+)?received\b/i;
 
+/** A choice the household loses once the day passes: "You can move to a plan with a lower premium if you write to us by 20 January
+ * 2027." (TE2 round 201 #2). To another plan, or a lower premium or cover, by telling the insurer; never a sale of more. */
+const MOVE_BY = new RegExp(String.raw`^you\s+(?:can|may)\s+(?:move|change|switch|transfer|downgrade)\s+(?:your\s+(?:plan|policy|cover)\s+)?to\s+(?:an?|another|any|the)\s+[^.;:\d]{3,90}?,?\s+(?:if\s+you\s+(?:write\s+to|tell|contact|call|let)\s+us(?:\s+know)?|by\s+(?:writing\s+to|telling|contacting|calling)\s+us)\s+(?:by|before|on\s+or\s+before|(?:no|not)\s+later\s+than)\s+(?:the\s+)?${PRINTED_DATE}\.?$`, "i");
+const NOT_A_MOVE = /\b(?:example|sample|specimen|riders?|higher|upgrade|add|offer|promotion\w*|voucher|gift|unless|except|cannot|not\s+(?:be\s+)?(?:able|allowed))\b/i;
+
 export type LetterAsk = { /** As printed. */ byText: string; sentence: string; /** The right to have a decision reviewed, not papers to send. */ review?: true;
   /** It says "if you disagree" without saying with what: the letter turned a claim down. */ declined?: true };
 
@@ -240,6 +245,8 @@ export function letterAsksOf(pages: { page: number; text: string }[], today: num
       if (day != null && day >= today && [...said.matchAll(BY)].length === 1) out.set(said.toLowerCase(), { sentence: said, day, byText: disagree[1], review: true, declined: true });
       continue;
     }
+    const move = NOT_A_MOVE.test(said) || said.length > 220 ? null : MOVE_BY.exec(said);
+    if (move) { const day = dayOf(move[1]); if (day != null && day >= today) out.set(said.toLowerCase(), { sentence: said, day, byText: move[1] }); continue; }
     const review = reviewRight(all, i);
     if (review) {
       if (review.two) quoted = i + 1;
