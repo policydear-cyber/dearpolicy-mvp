@@ -1101,16 +1101,21 @@ export function repairStoredRules(benefits:CatalogBenefit[]):CatalogBenefit[]{
  * one stated for the whole passage: "HK$5,000 (S$850)" is five thousand in HKD, never in SGD, and "$5,000 (AED 18,000)"
  * states no currency for the five thousand (Critic). The sign beside the figure
  * comes before one stated for the passage: "NZ$750 for burns. Claims are paid in S$" is NZD (Test engineer). */
-function besideFigure(quote:string,value:number):{own:string;rest:string}{
+function besideFigure(quote:string,value:number):{own:string|null;rest:string}{
   const figure=String.raw`(${PRINTED_FIGURE})${FIGURE_END}`;
-  const sums=new RegExp(String.raw`${CURRENCY_MARKER}\s?${figure}|(?<![\d.,])${figure}\s?(?!\$)${CURRENCY_MARKER}(?!\s?\d)`,"giu");
-  let own="";
-  const rest=quote.replace(sums,(sum:string,after:string|undefined,before:string|undefined)=>{
-    if(own||printedNumber(after??before,null,{lakh:groupsInLakhs(quote)})!==value)return " ";
-    own=sum;return sum;
+  const sums=new RegExp(String.raw`(${CURRENCY_MARKER})\s?${figure}|(?<![\d.,])${figure}\s?((?!\$)${CURRENCY_MARKER})(?!\s?\d)`,"giu");
+  let own:string|null=null;
+  const rest=quote.replace(sums,(sum:string,...found:(string|number|undefined)[])=>{
+    const [before,after,first,behind]=found as (string|undefined)[],at=found[4] as number;
+    if(own!==null||printedNumber(after??first,null,{lakh:groupsInLakhs(quote)})!==value)return " ";
+    // "TT$750", "NZ $750": the letters before the "$" are part of the sign, though the marker does not know them.
+    const letters=before==="$"?/(?<![A-Za-z])(?:[A-Z]{1,3}|(?:US|NZ|HK|SG|AU|CA|A|S) )$/.exec(quote.slice(0,at))?.[0].trim()??"":"";
+    own=letters+(before??behind);return sum;
   });
-  return {own,rest:own?rest:quote};
+  return {own,rest:own!==null?rest:quote};
 }
+/** The currency a sign names, whatever the size of the figure beside it ("AED 50"); null when it names none or several ("Rs"). */
+const currencyOfSign=(sign:string):string|null=>explicitCurrency(`${sign.toUpperCase()}1,000`)??currencyPrinted(`${sign.toUpperCase()} 1,000`)??currencyPrinted(`${sign.toUpperCase()}1,000`);
 export function validateCatalogFormula(input:{
   kind:string;value:number|null;currency:string|null;quote:string;
   factKey:string|null;offsetDays:number|null;maximumDays:number|null;coverageCurrency?:string|null;benefitName?:string|null;
@@ -1127,8 +1132,9 @@ export function validateCatalogFormula(input:{
   // against the personal schedule when used. Nothing is defaulted to SGD, and
   // a currency supplied by the reader but absent from the quote is not proof.
   // "A$400", "HK$5,000", "AED 2,000": a sign or code explicitCurrency does not know is still what the clause writes.
-  const {own,rest}=input.kind==="sum_insured"?{own:"",rest:input.quote}:besideFigure(input.quote,value);
-  const quoted=explicitCurrency(own)??currencyPrinted(own)??explicitCurrency(rest)??currencyPrinted(rest);
+  const {own,rest}=input.kind==="sum_insured"?{own:null,rest:input.quote}:besideFigure(input.quote,value);
+  // A figure with a sign of its own is never in the passage's currency, also where that sign is not known ("TT$750", "Rs 5,000").
+  const quoted=own&&own!=="$"?currencyOfSign(own):explicitCurrency(rest)??currencyPrinted(rest);
   const declared=input.currency?statedCurrency(input.currency):null;
   if(quoted&&declared&&quoted!==declared)return none;
   const currency:string|null=quoted??(input.kind==="sum_insured"&&input.coverageCurrency?statedCurrency(input.coverageCurrency):null);

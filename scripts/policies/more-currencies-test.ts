@@ -53,6 +53,12 @@ T("C6b a sentence that prints two currencies keeps each figure's own (Test engin
     ["We will pay \u20ac900 (S$1,300) for burns.", 900, "EUR"], ["We will pay NZ$750 for burns. Claims are paid in S$.", 750, "NZD"], ["We will pay S$500 (US$370) for burns.", 370, "USD"]] as [string, number, string][])
     for (const said of [null, code]) { const f = validateCatalogFormula({ kind: "fixed", value, currency: said, quote, factKey: null, offsetDays: null, maximumDays: null, benefitName: "Burns benefit" }); assert.ok(f.formulaKind === "none" ? value === 370 : f.currency === code && f.formulaValue === value, quote + JSON.stringify(f)); }
 });
+T("C6c a figure with a sign of its own is never in the currency the passage states (Critic)", () => {
+  for (const [sum, value, kind, code] of [["AED 50", 50, "fixed", "AED"], ["TT$750", 750, "fixed", null], ["J$5,000", 5000, "fixed", null], ["NZ $750", 750, "fixed", "NZD"], ["Rs 5,000", 5000, "none", null], ["PKR 50", 50, "fixed", "PKR"], ["$750", 750, "fixed", "SGD"]] as const) {
+    const f = validateCatalogFormula({ kind: "fixed", value, currency: null, quote: `We will pay ${sum} for burns. Claims are paid in S$.`, factKey: null, offsetDays: null, maximumDays: null, benefitName: "Burns benefit" });
+    assert.deepEqual([f.formulaKind, f.currency], [kind, code], sum);
+  }
+});
 T("C7 a monthly sum is said to be a month's in these currencies too, never one lump sum", () => {
   for (const c of ["S$", "AED ", "ZAR ", "NT$", "\u20a9"]) { assert.equal(paidMonthly("Income benefit", `Income benefit ${c}2,000 per month`), true, c); assert.equal(paidMonthly("Income benefit", `Income benefit ${c}2,000 per month, up to ${c}48,000`), false, "two figures: " + c); }
 });
