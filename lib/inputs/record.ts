@@ -10,7 +10,16 @@ import { KEEP_INPUT_RECORDS_DAYS, type AnswerProblem, type InputKind, type Input
 
 const missingTable = (error: unknown) => (error as { code?: string } | null)?.code === "42P01";
 
+/** The longest anyone waits for a record: a busy database may hold a query for ten seconds (POOL_WAIT_MS), an answer never. */
+export const RECORD_WAIT_MS = 1_000;
+
 export async function recordInput(accountId: string, input: InputKind, place: InputPlace, outcome: InputOutcome, problems: readonly AnswerProblem[] = []): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([insertRecord(accountId, input, place, outcome, problems), new Promise<void>((done) => { timer = setTimeout(done, RECORD_WAIT_MS); })]);
+  clearTimeout(timer);
+}
+
+async function insertRecord(accountId: string, input: InputKind, place: InputPlace, outcome: InputOutcome, problems: readonly AnswerProblem[]): Promise<void> {
   try {
     await query(`INSERT INTO input_outcomes(account_id, input, place, outcome, problems) SELECT a.id, $2, $3, $4, $5::text[] FROM accounts a WHERE a.id=$1 AND ${activePredicate("a")}`,
       [accountId, input, place, outcome, problems]);
@@ -31,11 +40,11 @@ export function outcomeOf(status: number): InputOutcome | null {
  * document's report card), so only a refusal or a failure is kept here. */
 export function recorded<A extends unknown[]>(input: InputKind, place: InputPlace, handler: (...args: A) => Promise<Response>, { savedElsewhere = false } = {}): (...args: A) => Promise<Response> {
   return (...args) => {
-    const request: { householdId?: string } = {};
+    const request: { householdId?: string; notAnInput?: boolean } = {};
     return recordedRequest.run(request, async () => {
       const response = await handler(...args);
       const outcome = outcomeOf(response.status);
-      if (request.householdId && outcome && !(savedElsewhere && outcome === "saved")) await recordInput(request.householdId, input, place, outcome);
+      if (request.householdId && !request.notAnInput && outcome && !(savedElsewhere && outcome === "saved")) await recordInput(request.householdId, input, place, outcome);
       return response;
     });
   };
@@ -58,6 +67,13 @@ export function questionOutcome(answer: Given, stateBefore: object, stateAfter: 
   if (report?.sentencesLeftOut?.length) problems.push("wording_removed");
   if ((after.simpleChat?.superseded?.length ?? 0) > (before.simpleChat?.superseded?.length ?? 0)) problems.push("earlier_answer_replaced");
   return { outcome, problems };
+}
+
+/** Records how a saved question went. The turn is already saved, so an answer or state of an unexpected shape is passed over. */
+export async function recordQuestion(accountId: string, answer: Given, stateBefore: object, stateAfter: object): Promise<void> {
+  let how: ReturnType<typeof questionOutcome>;
+  try { how = questionOutcome(answer, stateBefore, stateAfter); } catch { return console.warn(JSON.stringify({ event: "inputs.record_failed", error: "unexpected_shape" })); }
+  await recordInput(accountId, "question", "ask", how.outcome, how.problems);
 }
 
 /** Daily (app/api/internal/jobs/run). Never throws. */

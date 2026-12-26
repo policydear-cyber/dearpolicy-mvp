@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { KEEP_FEEDBACK_DAYS } from "@/lib/feedback/kinds";
+import { KEEP_INPUT_RECORDS_DAYS } from "@/lib/inputs/kinds";
 import { KEEP_CARDS_DAYS, KEEP_LAYOUTS_DAYS, KEEP_REPORTS_DAYS } from "@/lib/reading-quality/problems";
 import { PRIVACY_NOTICE_FINAL, privacyNoticeVisible } from "@/lib/privacy/notice-status";
 for (const k of Object.keys(process.env)) if (/ANTHROPIC|OPENAI|GEMINI|_API_KEY/i.test(k)) delete process.env[k];
@@ -47,7 +48,7 @@ t("says what deleting a document really does, and names Pinecone and the hash-on
 });
 t("says what is kept to read documents better, for how long, and that layouts need the owner's yes; names Baidu", () => {
   assert.match(page, new RegExp(`Notes are deleted after ${KEEP_REPORTS_DAYS} days\\. Records of how things went are deleted after ${KEEP_CARDS_DAYS} days, and so are page layouts`));
-  assert.equal(KEEP_LAYOUTS_DAYS, KEEP_CARDS_DAYS); assert.equal(KEEP_FEEDBACK_DAYS, KEEP_REPORTS_DAYS);
+  assert.equal(KEEP_LAYOUTS_DAYS, KEEP_CARDS_DAYS); assert.equal(KEEP_INPUT_RECORDS_DAYS, KEEP_CARDS_DAYS); assert.equal(KEEP_FEEDBACK_DAYS, KEEP_REPORTS_DAYS);
   assert.match(page, /This is off unless the owner turns it on under Account settings/);
   assert.match(page, /<strong>Baidu<\/strong>, in China/);
   assert.doesNotMatch(page, /Only to run DearPolicy for your household/, "no longer the only use");

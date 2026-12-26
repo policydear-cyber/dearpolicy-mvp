@@ -306,6 +306,22 @@ test("a saved answer leaves one record; the conversation is saved whether or not
   await db.query("ALTER TABLE input_outcomes_away RENAME TO input_outcomes");
 });
 
+test("a record never fails or holds up what it records, and a page's own request is no input (Critic on #1582)", async () => {
+  await db.query("DELETE FROM input_outcomes");
+  for (const [answer, before, after] of [[{}, null, {}], [{ statements: [null] }, {}, {}], [{}, {}, { simpleChat: { turns: [{ report: { dropped: {} } }] } }]]) await I.recordQuestion(F.ACCOUNT, answer as never, before as never, after as never);
+  assert.equal((await rows("SELECT 1 FROM input_outcomes")).length, 0);
+  const { pool } = await import("@/lib/db/client"), real = pool.query, started = Date.now();
+  (pool as { query: unknown }).query = () => new Promise(() => undefined);
+  try { await I.recordInput(F.ACCOUNT, "question", "ask", "answered"); } finally { (pool as { query: unknown }).query = real; }
+  assert.ok(Date.now() - started < I.RECORD_WAIT_MS + 500);
+  const { notAnInput, recordedRequest } = await import("@/lib/inputs/context");
+  const handler = (auto: boolean) => I.recorded("detail", "cover", async () => { recordedRequest.getStore()!.householdId = F.ACCOUNT; if (auto) notAnInput(); return new Response("{}"); });
+  await handler(true)(); assert.equal((await rows("SELECT 1 FROM input_outcomes")).length, 0);
+  await handler(false)(); assert.equal((await rows("SELECT 1 FROM input_outcomes")).length, 1);
+  const ledger = await import("node:fs").then((fs) => fs.readFileSync("app/api/ledger/route.ts", "utf8"));
+  assert.match(ledger, /body\?\.action==="read"\)\{\s*notAnInput\(\);/, "Coverage asks for this by itself on opening");
+});
+
 test("admin: every input and how it went, problems by households, and whether a live fix made one rarer", async () => {
   const A = await import("@/lib/admin/inputs");
   await db.query("DELETE FROM input_outcomes");

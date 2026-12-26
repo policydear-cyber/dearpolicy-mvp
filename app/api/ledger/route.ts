@@ -13,6 +13,7 @@ import type { ClaimPerson } from "@/lib/claims/person";
 import { describePays } from "@/lib/ledger/answer";
 import { maskShownText } from "@/lib/chat/identity-numbers";
 import { ledgerReadDocuments,ledgerReadUnderway,ledgerReadingInProgress,pendingDocumentCount,readPendingDocuments } from "@/lib/ledger/extract";
+import { notAnInput } from "@/lib/inputs/context";
 import { recorded } from "@/lib/inputs/record";
 
 export const runtime="nodejs";
@@ -127,6 +128,7 @@ export const POST = recorded("detail", "cover", async (request:NextRequest) => {
       return NextResponse.json({added:added.added});
     }
     if(body?.action==="read"){
+      notAnInput();
       // Reads every document the model has not read yet, then fills in the
       // standard rows for anything a certificate states without wording.
       // Asked for on the page: read now, including a document resting after a failed read.
