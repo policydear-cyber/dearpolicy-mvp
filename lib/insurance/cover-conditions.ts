@@ -1085,7 +1085,8 @@ export function waitingScope(quote:string|null|undefined):{all:true}|{for:string
 export function preconditionWords(condition:Pick<CoverCondition,"quote"|"sourcePage">){
   const said=(condition.quote??"").normalize("NFKC").replace(/\s+/g," ").trim();
   if(!said)return "the document sets a condition for paying this"+(condition.sourcePage?"; see page "+condition.sourcePage:"");
-  return "the document says “"+said+(said.length>=250&&!/[.!?]$/.test(said)?"…":"")+"”";
+  const cut=said.length>260;
+  return "the document says “"+(cut?said.slice(0,260).replace(/\s+\S*$/,""):said)+(cut||(said.length>=250&&!/[.!?]$/.test(said))?"…":"")+"”";
 }
 export function describeCondition(condition:CoverCondition){
   // A filing or system code stored as the cover ("1105 CD-594 COI_SAF") is not a name a household reads: the sentence
