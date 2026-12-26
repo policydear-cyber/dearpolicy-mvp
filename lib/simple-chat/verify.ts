@@ -5744,6 +5744,9 @@ export function verifyAnswer(household: Household, model: ModelAnswer, written: 
     }
     uncoveredCard(c, i);
   });
+  // One bill set against two people's limits is one of theirs, and "We paid $800 at A&E" does not say whose: neither card says it.
+  const billLines = statements.filter((x) => x.amount && x.id.endsWith("-bill")), billOf = (x: AnswerStatement) => x.text.split(" you gave ")[0];
+  for (const x of billLines) if (billLines.some((y) => billOf(y) === billOf(x) && y.personName !== x.personName)) statements.splice(statements.indexOf(x), 1);
   const noted: Checked[] = [];
   for (const members of notTotals) {
     const who = members[0].person;

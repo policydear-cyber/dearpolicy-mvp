@@ -98,6 +98,15 @@ test("a dental bill is never set against the A&E limit", () => limitOnly(ask(["M
 test("a kind of care said earlier in the sentence is the bill's", () => limitOnly(ask(["I went to the dentist and paid $800."], "800")));
 test("a bill word and a premium at the same distance: not a bill", () => limitOnly(ask(["I paid $800 premium this year. What does A&E pay?"], "800")));
 test("an A&E bill is never set against the dental limit", () => limitOnly(ask(["My A&E bill was $200."], "200", "dental")));
+/** Both people's cards for one row, each with a bill in the model's statement: the bill lines shown, by person. */
+function askBoth(q: string, bills: [string, string]) {
+  const [quote, amount] = ROWS.ae;
+  const raw = { bottomLine: "Here is what it prints.", nextSteps: [], question: null, statements: ["Mira Osei", "Kofi Osei"].map((person, i) => ({ kind: "amount", text: "The limit for this visit.", person, document: "D1", quote, amount, percentOf: null, conditions: [], alternativeGroup: null, ofBill: { bill: bills[i] } })) };
+  const { answer } = verifyAnswer(house, readModelAnswer(raw)!, [q]);
+  return ((answer.statements ?? []) as { text: string; personName?: string | null }[]).filter((s) => /you gave/.test(s.text)).map((s) => `${s.personName}: ${s.text.split(" bill")[0]}`);
+}
+test("one bill of the two of them is on neither card", () => assert.deepEqual(askBoth("We paid $800 at A&E.", ["800", "800"]), []));
+test("the asker's bill stays on the asker's card beside the son's", () => assert.deepEqual(askBoth("My A&E bill was $800.", ["800", "800"]), ["Mira Osei: The $800"]));
 test("a son's bill is never on the asker's own card", () => limitOnly(ask(["My son Kofi's A&E bill was $800. What does my plan pay for me?"], "800")));
 test("a son's bill by family word is never on the asker's own card", () => limitOnly(ask(["My son's A&E bill was $800."], "800")));
 test("the asker's bill is never on the son's card", () => limitOnly(ask(["Mira's A&E bill was $800. What about Kofi?"], "800", "ae", "Kofi Osei")));
