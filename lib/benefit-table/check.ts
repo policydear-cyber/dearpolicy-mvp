@@ -11,6 +11,7 @@ import { setsDeathBenefit, wholeSumChange, type NewSum, type WholeSum } from "@/
 import { normalizePersonName } from "@/lib/insurance";
 import { DOT_MARKET, SCALE_WORD, printedNumber as scaledFigure, scaleOf } from "@/lib/format/printed-number";
 import { categoryOfBenefit } from "@/lib/coverage/table-figures";
+import { amountRange } from "./amount-range";
 import { ownWords } from "./own-words";
 import { figuresDifferByPlan, planCellRun } from "@/lib/insurance/scale-limit";
 import { planTypeOfPages, type PlanType } from "@/lib/coverage/plan-type";
@@ -326,6 +327,8 @@ export type CheckedBenefit = ReadBenefit & { source: Source; currency: string | 
    * perPersonRow: a row whose own line or the next prints another figure, such as an age or a child's rate, is not every
    * named insured's). Unset when the quote was not placed on its page. */
   rowText?: string; nextLine?: string; prevLine?: string;
+  /** Its line prints two amounts joined as a range (amount-range.ts): shown as printed, with no figure read. */
+  range?: string;
   /** The line whose words may stand beside the amount, where the page prints the quote on lines that differ (own-words.ts): null when
    * which one is this row's can't be told. Unset: rowText and nextLine. */
   ownWords?: { line: string | null; next: string | null };
@@ -2576,6 +2579,11 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
     // a table whose header is on another page. The line tested is the one that prints the value, so a quote of two plan
     // lines is judged line by line. Two figures on a line are kept only when one is a rate ("RM200 per day RM8,000"); a
     // sum and its premium are already set aside by figuresDifferByPlan.
+    // "Surgery: S$500 - S$5,000" looks like two plans' figures, and may be one amount's two ends. Which can't be told from every page, so
+    // the row keeps the printed words and no figure, where it was dropped whole (Critic on #1609). A line read with a figure is as it was.
+    const range = value != null && !str(b.column) && plansOnValueLine(source.excerpt, value)
+      ? amountRange(source.excerpt, benefit, pageText(source.page), value, [...out.namedPeople, ...(doc.people ?? []), ...out.covers.map((c) => c.person ?? "")]) : null;
+    if (range) { value = null; pays = "words"; }
     if (value != null && !str(b.column) && plansOnValueLine(source.excerpt, value)) {
       out.dropped.push({ what: label, why: `figure ${value} is one of several plans' figures on its line, read with no plan column` }); continue;
     }
@@ -2847,7 +2855,7 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
     // table ("Lapsed (within 12 months)", "Cancelled (within 14 days)") is never a benefit's status (Critic on PR 1247).
     const rowStatus = (printsInForceRow(pageText(source.page)) ? notInForceOnPage(pageText(source.page), source.excerpt, [benefit]) : null)
       ?? (out.kind === "personal_proof" && value != null ? notTakenOnPage(pageText(source.page), source.excerpt) : null);
-    out.benefits.push({ section: str(b.section), column: str(b.column), benefit, pays, value, period, basis, ...(rowStatus ? { notInForce: rowStatus } : {}), asOf: dateOnPage(str(b.asOf), pageText(source.page)),
+    out.benefits.push({ section: str(b.section), column: str(b.column), benefit, pays, value, period, basis, ...(range ? { range: range.words } : {}), ...(rowStatus ? { notInForce: rowStatus } : {}), asOf: dateOnPage(str(b.asOf), pageText(source.page)),
       percentOf, baseAmount, baseQuote: str(b.baseQuote), cap, capQuote: cap != null ? str(b.capQuote) : null,
       fromDay, maxDays, conditions: kind === "benefit_cap" && !conditions.includes(source.excerpt) ? [...conditions, source.excerpt] : conditions,
       page: source.page, quote, source, currency, baseSource, capSource, capUnread, droppedConditions, combinedLimit: kind === "combined",

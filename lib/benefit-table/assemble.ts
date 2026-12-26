@@ -579,6 +579,7 @@ function baseFigure(b: CheckedBenefit, cover: PersonCover, today: number): Figur
   if (withheld) return { kind: "none", why: heldWords(withheld) };
   if (b.pays !== "percent") return { kind: "none", why: b.pays === "not_covered" ? "printed as not covered" : b.pays === "as_charged" ? "paid as charged, no limit printed on this row"
     : b.pays === "words" && b.paymentSchedule ? "payment schedule, not a cover amount"
+    : b.pays === "words" && b.range ? "printed as a range"
     : b.pays === "words" && b.inThousands ? "printed in thousands or millions"
     : b.pays === "words" && b.startingSum ? "the starting sum, not today's amount"
     : b.pays === "words" && /\d\s*%/.test(b.source.excerpt) ? WORDS_SHARE_WHY : "no figure printed" };
@@ -2441,7 +2442,7 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
       const shareWords = figure.kind === "printed" && (figure.unit === "up_to" || figure.unit === "lump_sum") && !PREMIUM.test(b.benefit) ? shareBeforeCap(ownLine, figure.amount, [b.benefit, ...b.conditions], ownNext) : null;
       // What the line itself prints beside the amount, where the reading left it out ("... or 75% of salary, whichever is lower").
       const besideWhat = b.pays === "as_charged" ? "as_charged" as const : b.pays === "percent" && b.value != null ? { percent: b.value } : figure.kind === "printed" && (b.pays === "amount" || b.pays === "per_day" || b.pays === "up_to") ? figure.amount : null;
-      const beside = !shareWords && besideWhat != null && !PREMIUM.test(b.benefit)
+      const beside = b.range && figure.kind === "none" ? b.range : !shareWords && besideWhat != null && !PREMIUM.test(b.benefit)
         ? lineQualifier(ownLine, b.benefit, besideWhat, [...(figure.kind === "none" && figure.share?.capWords ? [figure.share.capWords] : []), b.benefit, b.section ?? "", b.column ?? "", ...b.conditions, ...capNotes, ...(says ? [says.words] : []), ...(b.fromDay ? [`from day ${b.fromDay} from the ${b.fromDay}`, `from the ${b.fromDay}${/1[1-3]$/.test(String(b.fromDay)) ? "th" : ["th", "st", "nd", "rd"][b.fromDay % 10] ?? "th"} day`] : []), ...(b.maxDays ? [`up to ${b.maxDays} days for ${b.maxDays} days maximum ${b.maxDays} days max ${b.maxDays} days maximum of ${b.maxDays} days max of ${b.maxDays} days limited to ${b.maxDays} days`] : [])], ownNext) : null;
       const youPay = figure.kind !== "printed" || PREMIUM.test(b.benefit) || ownShareName(b.benefit) ? null : youPayThis(ownLine ?? "", b.benefit, figure.amount);
       p.rows.push({ ...(Object.keys(at).length ? { valueAt: at } : {}), ...(youPay ? { youPay: true as const } : {}), personId: p.id, person: p.name, coverKey: c.coverKey, coverSource: c.source, product: c.product, cover: c.cover, plan: c.plan, benefit: b.benefit,
