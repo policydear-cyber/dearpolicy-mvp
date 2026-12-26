@@ -79,10 +79,13 @@ async function main() {
     assert.deepEqual(h.listed.filter((b) => b[2]), [["Death benefit", 100000, "This is the old sum. A later endorsement changed it to S$150,000 from 1 March 2026."]]);
     assert.equal(h.listed.length, 7);
     // A joint schedule of which one person's sum was changed: with nobody chosen, the sum the other still has is not called old.
-    const { replacedSums } = await import("@/lib/policies/replaced-sum");
+    const { replacedSums, replacedSumWords } = await import("@/lib/policies/replaced-sum");
     const cover = (sumInsured: number, documentId: string, more = {}) => ({ cover: "Death", sumInsured, currency: "SGD", source: { documentId }, ...more }), was = { earlierSchedules: [{ documentId: "old", sumInsured: 100000, amended: true }] };
     const people = (other: number) => [{ id: "a", covers: [cover(150000, "new", was)] }, { id: "b", covers: [cover(other, "old")] }] as unknown as Parameters<typeof replacedSums>[0];
-    assert.deepEqual([replacedSums(people(100000)).length, replacedSums(people(100000), "a").length, replacedSums(people(100000), "b").length, replacedSums(people(80000)).length], [0, 1, 0, 1]);
+    const noted = (other: number, member?: string) => !!replacedSumWords(replacedSums(people(other), member), { policyId: "old", benefit: "Death benefit", value: 100000 });
+    assert.deepEqual([noted(100000), noted(100000, "a"), noted(100000, "b"), noted(80000)], [false, true, false, true]);
+    // It is still not the sum a share of that person's is worked out on, whoever is chosen (Critic on #1583).
+    assert.deepEqual([replacedSums(people(100000)), replacedSums(people(100000), "a"), replacedSums(people(100000), "b")].map((x) => x.map((s) => [s.personId, s.sum])), [[["a", 100000]], [["a", 100000]], []]);
   });
   await test("control: an endorsement that raises the accidental death benefit leaves the death cover", async () => {
     const h = await household(ids[1], [[P, N, base, -900, 2000], [P, N, raised("Accidental death benefit is increased from S$100,000 to S$150,000"), -50, 2000]]);
