@@ -4,6 +4,7 @@
  *
  * Fails toward "Covered": a cover any of whose policies is not tied to a document, a document with no printed start, or a
  * document that has started (a current schedule beside next year's renewal notice), is not a cover that has yet to start. */
+import { PRINTED_DATE } from "@/lib/documents/letter-date";
 import { dayOf, dayText } from "@/lib/policies/policy-dates";
 
 export type TileDocuments = { docs: Map<string, Set<string>>; untied: Set<string> };
@@ -58,8 +59,20 @@ export function namesWithStarts(names: ReadonlyMap<string, string> | undefined, 
 const DATING_ROLES: ReadonlySet<string> = new Set(["personal_schedule", "schedule", "certificate"]);
 /** The roles that add to a policy from their own date: an endorsement, or a rider issued as its own paper. */
 const AMENDING_ROLES: ReadonlySet<string> = new Set(["endorsement", "rider"]);
-export type StartDocument = { id: string; document_role: string | null; effective_date: string | null; policy_number: string | null };
+export type StartDocument = { id: string; document_role: string | null; effective_date: string | null; policy_number: string | null; /** The pages of a paper that is no schedule but may print the cover's own period. */ period_text?: string | null };
 const numberKey = (n: string | null) => (n ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+
+/** A confirmation e-mail or welcome letter often is the only paper of a trip: "You are covered for this trip. Period of cover:
+ * 05/01/2027 to 19/01/2027" (TE2 round 186 #2, "Covered" eleven days early). It dates the cover where a line of its own prints
+ * the period, from the very day the document was read to start on, and nothing on it speaks of a renewal or an earlier cover. */
+const PERIOD_LINE = new RegExp(String.raw`^(?:period\s+of\s+(?:cover(?:age)?|insurance|travel)|(?:cover(?:age)?|policy|insurance|travel|trip)\s+(?:period|dates?)|travel\s+dates?)\s*[:\-–]?\s*(?:from\s+)?${PRINTED_DATE}\s*(?:to|until|till|-|–)\s*${PRINTED_DATE}`, "iu");
+const NOT_FIRST = /\brenew\w*|\bprevious\w*|\bcontinu\w*|\bexisting\b|\bextend\w*|\bextension\b|\balready\b|\bsince\b/i;
+export const PERIOD_ROLES: readonly string[] = ["welcome_letter"];
+function printsOwnPeriod(d: StartDocument): boolean {
+  if (!d.period_text || (d.document_role && !PERIOD_ROLES.includes(d.document_role)) || NOT_FIRST.test(d.period_text)) return false;
+  const starts = d.period_text.split("\n").flatMap((l) => { const m = PERIOD_LINE.exec(l.replace(/\s+/g, " ").trim()); return m ? [dayOf(m.slice(1).find(Boolean))] : []; });
+  return starts.length > 0 && starts.every((x) => x != null && x === dayOf(d.effective_date));
+}
 
 /** Each tile document's printed start, or null where it cannot say the cover has not started: a role that does not date the
  * cover, or another document of the same printed policy number (a superseded schedule included) that has started or prints
@@ -82,7 +95,7 @@ export function datedStarts(docs: StartDocument[], others: StartDocument[], toda
     const amends = base.length > 0 && baseDays.every((x) => x != null);
     const earliestBase = amends ? base.reduce((a, o) => (dayOf(o.effective_date)! < dayOf(a.effective_date)! ? o : a)) : null;
     const amendedFrom = amends ? (dayOf(earliestBase!.effective_date)! > dayOf(d.effective_date)! ? earliestBase!.effective_date : d.effective_date) : null;
-    out.set(d.id, amends ? amendedFrom : DATING_ROLES.has(d.document_role ?? "") && !startedSibling ? d.effective_date : null);
+    out.set(d.id, amends ? amendedFrom : (DATING_ROLES.has(d.document_role ?? "") || printsOwnPeriod(d)) && !startedSibling ? d.effective_date : null);
   }
   return out;
 }

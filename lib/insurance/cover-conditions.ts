@@ -852,7 +852,7 @@ export function evaluateCondition(raw:CoverCondition,args:{item:ClaimItem;facts:
         +" days from "+when};
     }
     case "payment_precondition":
-      return {kind:"caveat",weight:4,text:item.title+" is only paid if nothing else has been paid under this cover"+quoteTail};
+      return {kind:"caveat",weight:4,text:item.title+": "+preconditionWords(condition)};
     case "terminates_on_full_payment":
       if(item.calculationKind==="sum_insured"&&item.coverAmount!=null&&item.calculatedAmount===item.coverAmount)
         return {kind:"caveat",weight:5,text:"paying this in full ends the cover, so nothing further is payable under it afterwards"};
@@ -1078,6 +1078,16 @@ export function waitingScope(quote:string|null|undefined):{all:true}|{for:string
   const m=WAIT_FOR.exec(said),what=(m?.[1]??m?.[2])?.trim();
   return what&&!WAIT_MORE.test(what)?{for:what}:{words:said};
 }
+/** A condition stored as one that must hold before a benefit is paid is said in the document's own words. The kind takes in very
+ * different rules ("The Insured Person must be confined to a Hospital", "S$200,000 or the fund value, whichever is higher", "Only one
+ * claim is allowed under this benefit"), and all of them read "paid only if nothing else has been paid under this cover", which
+ * the document did not say (TE2 round 186). A stored quote is cut at 260 characters, so a long one ends in "…". Pure. */
+export function preconditionWords(condition:Pick<CoverCondition,"quote"|"sourcePage">){
+  const said=(condition.quote??"").normalize("NFKC").replace(/\s+/g," ").trim();
+  if(!said)return "the document sets a condition for paying this"+(condition.sourcePage?"; see page "+condition.sourcePage:"");
+  const cut=said.length>260;
+  return "the document says “"+(cut?said.slice(0,260).replace(/\s+\S*$/,""):said)+(cut||(said.length>=250&&!/[.!?]$/.test(said))?"…":"")+"”";
+}
 export function describeCondition(condition:CoverCondition){
   // A filing or system code stored as the cover ("1105 CD-594 COI_SAF") is not a name a household reads: the sentence
   // starts with what the condition does, and the label beside it names the document (Live 17 Dec).
@@ -1118,7 +1128,7 @@ export function describeCondition(condition:CoverCondition){
     case "age_limit":
       return cover+"cover ends at the age the policy states";
     case "payment_precondition":
-      return cover+"paid only if nothing else has been paid under this cover";
+      return cover+preconditionWords(condition)+(condition.carveOut&&!condition.quote?.toLowerCase().includes(condition.carveOut.trim().toLowerCase())?carve:"");
     default:
       return cover+condition.quote.slice(0,120);
   }

@@ -11,7 +11,7 @@ import { dayOf } from "@/lib/policies/policy-dates";
  * whole one in a closed shape, name what the wait is for, and be the only thing the document says about a waiting period. */
 
 /** PostgreSQL patterns (~*) on policy_pages.text. */
-export const WAIT_SQL = String.raw`\mwaiting[[:space:]-]+period|\mwaived\M`;
+export const WAIT_SQL = String.raw`\mwaiting[[:space:]-]+period|\mwaived\M|\mfirst[[:space:]]+[0-9]{1,3}[[:space:]]+(days|months)\M|\m(not?|only)\M[^.]{0,100}\m(before|until)[[:space:]]+[0-9]|\mwithin[[:space:]]+[0-9]{1,3}[[:space:]]+(days|months)[[:space:]]+(of|from|after)|\mcover(age)?[[:space:]]+for[^.]{0,60}\m(start|begin)`;
 export const DATING_ROLES = ["personal_schedule", "schedule", "certificate"];
 
 const DATE = String.raw`(?:\d{1,2}(?:st|nd|rd|th)?[ /.-](?:\d{1,2}|[A-Za-z]{3,9}\.?)[ /.-]\d{4}|\d{4}-\d{2}-\d{2})`;
@@ -80,21 +80,120 @@ export function newPolicyWait(text: string, start: number | null): NewPolicyWait
   return null;
 }
 
+/** The same said as a sentence: "No benefit is paid for an illness found before 10/03/2027.", "We do not pay for any illness
+ * found in the first 90 days." (TE2 round 185 #1: a critical illness plan 16 days old said Covered and nothing of it). The
+ * days run from the policy's start only when it is plainly not a stay's or a claim's first days, so a fortnight at least. */
+const WHAT = String.raw`(?:an?\s+|any\s+|all\s+)?([a-z][a-z ,/&-]{2,60}?)`;
+const FOUND = String.raw`(?:\s+(?:that\s+(?:is|are)\s+|which\s+(?:is|are)\s+)?(?:found|diagnosed|first\s+diagnosed|that\s+(?:starts?|begins?)))?`;
+const NONE = String.raw`(?:no\s+(?:benefits?|claims?)\s+(?:is|are|will\s+be)\s+(?:paid|payable)|we\s+(?:do|will)\s+not\s+(?:pay(?:\s+(?:an?|any)\s+(?:claims?|benefits?))?|cover)|you\s+are\s+not\s+covered|there\s+is\s+no\s+cover)`;
+const FIRST = String.raw`(?:in|during|within|for)\s+the\s+first\s+${LENGTH}(?:\s+(?:${START}|of\s+(?:the|this|your)\s+(?:policy|cover|plan)))?`;
+/** "diagnosed within 90 days of the start date": the start is named, so any length is the policy's first days. */
+const WITHIN_START = String.raw`(?:in|during|within)\s+${LENGTH}\s+${START}`;
+const SAID_AS_SENTENCE: { re: RegExp; dated: boolean; scope: number }[] = [
+  { re: new RegExp(String.raw`^${NONE}\s+for\s+${WHAT}${FOUND}\s+(before|until)\s+(${DATE})$`, "i"), dated: true, scope: 1 },
+  { re: new RegExp(String.raw`^${WHAT}\s+(?:is|are)\s+not\s+covered\s+(before|until)\s+(${DATE})$`, "i"), dated: true, scope: 1 },
+  { re: new RegExp(String.raw`^${NONE}\s+for\s+${WHAT}${FOUND}\s+${FIRST}$`, "i"), dated: false, scope: 1 },
+  { re: new RegExp(String.raw`^${NONE}\s+for\s+${WHAT}${FOUND}\s+${WITHIN_START}$`, "i"), dated: false, scope: 1 },
+  { re: new RegExp(String.raw`^cover(?:age)?\s+for\s+${WHAT}\s+(starts|begins|will\s+start|will\s+begin)\s+on\s+(${DATE})$`, "i"), dated: true, scope: 1 },
+  { re: new RegExp(String.raw`^we\s+(?:do|will)\s+not\s+cover\s+${WHAT}${FOUND}\s+${FIRST}$`, "i"), dated: false, scope: 1 },
+  { re: new RegExp(String.raw`^${WHAT}\s+(?:is|are)\s+not\s+covered\s+${FIRST}$`, "i"), dated: false, scope: 1 },
+];
+/** "Waiting period: 90 days from the start date", naming no benefit: only for a document with one kind of cover. */
+const UNNAMED = new RegExp(String.raw`^waiting\s+period\s*[:\-–]?\s*(?:of\s+)?${LENGTH}\s+${START}$`, "i");
+/** A sentence that bounds or takes back the one before it. */
+const BOUNDS_IT = /^(?:this|it|the\s+waiting|except|however|but|accidents?|no\s+wait\w*|unless|provided|does)\b/i;
+
+export type PrintedWait = { said: string; until: number; /** "" when the line names no benefit. */ scope: string; sentence: boolean; /** What the line above is about, for a line that names no benefit. */ under: string };
+/** Anywhere on the document, a line that takes a wait back or bounds it (Critic). */
+const TAKES_BACK = /^(?:except|unless|however|but|provided)\b|\b(?:do(?:es)?|shall|will)\s+not\s+apply\b|\bnot\s+applicable\s+(?:to|for|if|when)\b|\b(?:covered|cover\s+(?:starts|begins))\s+(?:from|on)\s+(?:the\s+)?(?:day\s+(?:one|1)|first\s+day|start)\b|\bfrom\s+day\s+(?:one|1)\b|\bimmediate(?:ly)?\s+cover/i;
+/** The line above says whom or what the wait is for (Critic). */
+const FOR_SOME = /^(?:if|where|when|for|under|members?|persons?|people|anyone|adults?|children)\b(?!\s*:\s*\S)|\bages?\b(?!\s*:)|\baged\b|\bonly\s*:?$/i;
+/** A line above that names a benefit or a condition, and not the policy's own particulars. */
+const A_BENEFIT = /\b(?:benefits?|cover(?:age|ed)?|maternity|pregnan\w*|dental|optical|vision|conditions?|illness\w*|diseases?|cancer|hospital\w*|surg\w*|outpatient|specialists?|physio\w*|psych\w*|mental|hernia|cataracts?|joints?|treatments?|therapy|screening|accident\w*|death|disab\w*|cash|allowance)\b/i;
+const PARTICULAR = /\b(?:date|start|end|number|insured|assured|premium)\b/i;
+
+/** The commonest exception, a whole sentence about accidents and nothing else, right after the wait: quoted with it, so the
+ * card tells the whole of it (TE2 on #1552). Any other wording of an exception still says nothing. */
+const ACCIDENTS = String.raw`(?:accidents?|accidental\s+injur(?:y|ies)|injur(?:y|ies)\s+(?:caused\s+by|from|due\s+to)\s+(?:an\s+)?accidents?)`;
+const BUT_ACCIDENTS = new RegExp(String.raw`^(?:(?:(?:this|the)\s+)?(?:waiting\s+period|exclusion|limit|rule)\s+does\s+not\s+apply\s+to\s+${ACCIDENTS}|this\s+does\s+not\s+apply\s+to\s+${ACCIDENTS}|${ACCIDENTS}\s+(?:is|are)\s+covered\s+(?:immediately|from\s+(?:day\s+(?:one|1)|the\s+(?:first\s+day|start(?:\s+date)?)))|(?:there\s+is\s+)?no\s+waiting\s+period\s+(?:applies\s+)?(?:for|to)\s+${ACCIDENTS}|except\s+for\s+${ACCIDENTS})[.!]?$`, "i");
+
+/** Each whole line of the document that prints what is not paid yet, read as strictly as newPolicyWait; empty when any other
+ * line about a waiting period is not understood. */
+export function printedWaits(text: string, start: number | null): PrintedWait[] {
+  const lines = text.replace(/\r/g, "").split("\n").flatMap((l) => { const [, a, b] = /^(.*?[.!])\s+([^.!]+[.!]?)$/.exec(l.trim()) ?? []; return b && BUT_ACCIDENTS.test(b.replace(/\s+/g, " ")) ? [a, b] : [l]; });
+  const at = lines.flatMap((l, i) => (BUT_ACCIDENTS.test(l.replace(/\s+/g, " ").trim()) ? [i] : []));
+  if (at.length !== 1) return plainWaits(text, start);
+  // "Accidents are covered immediately / if you tell us within 30 days." goes on (Critic).
+  if (/^\s*[a-z(,;*]/.test(lines[at[0] + 1] ?? "") || /^\s*(?:if|provided|only|unless|when|however|but)\b/i.test(lines[at[0] + 1] ?? "")) return [];
+  // Read without the sentence: exactly one wait on the document, and it stands right before the sentence.
+  const waits = plainWaits(lines.filter((_, i) => i !== at[0]).join("\n"), start), before = lines.slice(0, at[0]).map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean).pop() ?? "";
+  if (waits.length !== 1 || !before.replace(/[.!]$/, "").endsWith(waits[0].said)) return [];
+  return [{ ...waits[0], said: `${waits[0].said}. ${lines[at[0]].replace(/\s+/g, " ").trim().replace(/[.!]$/, "")}` }];
+}
+function plainWaits(text: string, start: number | null): PrintedWait[] {
+  // "Not covered in the first 30 days" is no "covered in 2019".
+  if (start == null || CAME_BEFORE.test(text.replace(/\bnot\s+covered\s+in\s+the\s+first\b/gi, "not covered during the first")) || RIDER.test(text)) return [];
+  const lines = text.replace(/\r/g, "").split("\n").map((l) => l.replace(/\s+/g, " ").trim());
+  if (startedBefore(lines, start) || lines.some((l) => TAKES_BACK.test(l))) return [];
+  const after = (n: number, unit: string) => { if (/^d/i.test(unit)) return start + n; const d = new Date(start * 86_400_000); d.setUTCMonth(d.getUTCMonth() + n); return Math.floor(d.getTime() / 86_400_000); };
+  const particulars = lines.findIndex((l) => PARTICULARS.test(l));
+  const out: PrintedWait[] = [];
+  for (const [i, line] of lines.entries()) {
+    const flat = line.replace(/[.!]$/, ""), next = lines[i + 1] ?? "";
+    let found: PrintedWait | null = null;
+    for (const s of SAID_AS_SENTENCE) {
+      const m = s.re.exec(flat);
+      if (!m) continue;
+      const scope = m[s.scope].trim();
+      if (SCOPE_VETO.test(scope)) break;
+      if (s.dated) { const day = cleanDate(m[3]); if (day != null) found = { said: flat, until: /^until$/i.test(m[2]) ? day : day - 1, scope, sentence: true, under: "" }; }
+      else if (Number(m[2]) >= (/^d/i.test(m[3]) ? 14 : 1)) found = { said: flat, until: after(Number(m[2]), m[3]), scope, sentence: true, under: "" };
+      break;
+    }
+    const unnamed = found ? null : UNNAMED.exec(flat);
+    if (unnamed && Number(unnamed[1])) found = { said: flat.replace(/^waiting\s+period\s*[:\-–]?\s*(?:of\s+)?/i, ""), until: after(Number(unnamed[1]), unnamed[2]), scope: "", sentence: false, under: (lines.slice(0, i).filter(Boolean).pop() ?? "").replace(/^.*[.!]$/, "").split(/[:\t]|\s(?=[A-Z]{0,3}\$|\d)/)[0] };
+    if (!found) {
+      // Any other word of a wait, but its own heading, may change what the lines read say.
+      if (/waiting[\s-]+period|\bwaived\b|\bwaiting\s*$/i.test(line) && !/^waiting\s+periods?\s*:?$/i.test(line)) return [];
+      continue;
+    }
+    const above = lines.slice(0, i), head = above.map((l, k) => [bareHeading(l), k] as const).filter(([l, k]) => isHeading(l) && !SAID_AS_SENTENCE.some((s) => s.re.test(above[k].replace(/[.!]$/, "")))).pop();
+    if (head && head[1] > 2 && head[1] > particulars && !OWN_HEAD.test(head[0])) return [];
+    const right = above.filter(Boolean).pop() ?? "";
+    if (ONE_PERSON.test(right) || FOR_SOME.test(right) || BOUNDS_IT.test(next)) return [];
+    if (!/[.!]$/.test(line) && /^(?:[a-z(,;&*]|except|unless|provided|if|and|or)\b|^[(,;&*]/i.test(next) && !/^[A-Z][\w /-]{1,30}:/.test(next) && !/^[A-Z]/.test(next)) return [];
+    out.push(found);
+  }
+  return out;
+}
+
 const ILLNESS = /^(?:any |all )?(?:illness(?:es)?|sickness(?:es)?|diseases?|medical conditions?|non-accidental (?:illness|claims?))$/i;
 const ILLNESS_TILES = new Set(["Hospitalisation", "Hospital Cash", "Outpatient"]);
+/** Never a disability income benefit: its waiting period is the wait of each claim. */
+const WAITS_FOR_ILLNESS = new Set([...ILLNESS_TILES, "Critical Illness"]);
 
 export type WaitDocument = { id: string; document_role: string | null; effective_date: string | null; policy_number: string | null; wait_text?: string | null };
 const numberKey = (n: string | null) => (n ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
 
 /** The tile's line while the wait runs: "Waiting period printed on this policy: 30 days from the start date for any illness". Only on a tile the wait
  * is about, held up by that document alone (another policy may already pay), and with no earlier paper of the same number. */
-export function newPolicyWaitNote(category: string, tileDocs: readonly WaitDocument[], sameNumber: readonly WaitDocument[], today: number): string | null {
+export function newPolicyWaitNote(category: string, tileDocs: readonly WaitDocument[], sameNumber: readonly WaitDocument[], today: number, /** The documents with no other kind of cover on Home. */ only: ReadonlySet<string> = new Set()): string | null {
   const dated = tileDocs.filter((d) => DATING_ROLES.includes(d.document_role ?? ""));
   if (dated.length !== 1 || tileDocs.some((d) => d !== dated[0] && numberKey(d.policy_number) !== numberKey(dated[0].policy_number))) return null;
   const doc = dated[0], start = dayOf(doc.effective_date), key = numberKey(doc.policy_number);
   const wait = doc.wait_text ? newPolicyWait(doc.wait_text, start) : null;
-  if (!wait || wait.from > today || wait.until < today) return null;
-  if (key && sameNumber.some((o) => o.id !== doc.id && numberKey(o.policy_number) === key && (dayOf(o.effective_date) ?? wait.from) < wait.from)) return null;
+  if (start == null || start > today) return null;
+  if (key && sameNumber.some((o) => o.id !== doc.id && numberKey(o.policy_number) === key && (dayOf(o.effective_date) ?? start) < start)) return null;
+  if (!wait) {
+    // The sentence before the plain period: it says what is not paid, and until when.
+    if (category === "Disability Income") return null;
+    const single = only.has(doc.id) && WAITS_FOR_ILLNESS.has(category);
+    const about = doc.wait_text ? printedWaits(doc.wait_text, start).filter((w) => w.until >= today && (!w.scope ? single && (OWN_HEAD.test(w.under) || PARTICULAR.test(w.under) || !A_BENEFIT.test(w.under) || namedCover(w.under) === category) : ILLNESS.test(w.scope) ? ILLNESS_TILES.has(category) || single : (/^cancer$/i.test(w.scope) && category === "Critical Illness") || namedCover(w.scope) === category)) : [];
+    // Each sentence still running: "cancer, 90 days" is not said without "critical illness, 30 days". Two periods that name nothing say nothing.
+    const sentences = [...new Set(about.filter((w) => w.sentence).map((w) => w.said))], periods = [...new Set(about.map((w) => w.said))];
+    return sentences.length ? `Printed on this policy: ${sentences.join(". ")}` : periods.length === 1 ? `Waiting period printed on this policy: ${periods[0]}` : null;
+  }
+  if (wait.until < today) return null;
   if (ILLNESS.test(wait.scope) ? !ILLNESS_TILES.has(category) : namedCover(wait.scope) !== category) return null;
   return `Waiting period printed on this policy: ${wait.said}`;
 }
