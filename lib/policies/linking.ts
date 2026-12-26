@@ -212,6 +212,12 @@ export function findFamilyMatchWithKind<T extends FamilyCandidate>(name: string,
 export function familyNameCandidates<T extends FamilyCandidate>(name: string, family: T[]): { members: T[]; exact: boolean } {
   return candidates(name, family);
 }
+/** Every printed name is, word for word, one member of the family other than `memberId`: never on part of a name, a name
+ * two members share, or no name at all. */
+export function allNameOthers(names: string[], family: FamilyCandidate[], memberId: string | null | undefined): boolean {
+  const found = names.map((name) => findFamilyMatchWithKind(name, family));
+  return found.length > 0 && found.every((m) => m?.kind === "exact" && m.member.id !== memberId);
+}
 export function findFamilyMatch<T extends FamilyCandidate>(name: string, family: T[]): T | null {
   return findFamilyMatchWithKind(name, family)?.member ?? null;
 }
