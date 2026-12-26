@@ -1832,17 +1832,20 @@ function noteSentences(text: string): string[] {
 }
 /** Words that say a figure is capped: a percentage row with them pays at most a printed limit. */
 export const CAP_WORDS = /\bup\s+to\b|\bmax(?:imum)?\b|\bwhichever\s+is\s+(?:the\s+)?(?:lower|lesser|less|smaller)\b|\bnot\s+(?:to\s+)?exceed|\blimited\s+to\b|\bcapped\b|\bsubject\s+to\s+(?:a\s+)?(?:maximum|limit)\b/i;
+/** A line whose numbers are plainly no limit of the row above it: a page number, or a length of time ("fewer than 10 days between
+ * each one", "Waiting period 90 days"). A closed list: "Child: 25,000", "500 per day", "10 times monthly salary" and "over 70
+ * years: half" below a row are lower limits of it (Critic on #1593). */
+const NO_LIMIT_BELOW = (l: string) => !/\d/.test(l) || /^\s*(?:page\s*:?\s*)?\d{1,4}(?:\s*(?:of|\/)\s*\d{1,4})?\s*$/i.test(l)
+  || (!/\d/.test(l.replace(/(?<![\d.,])\d{1,3}\s+(?:calendar\s+|consecutive\s+|working\s+)?(?:hours?|days?|weeks?|months?|years?)\b(?!['\u2019])/gi, ""))
+    && !/^[\s.,;(]|\b(?:per|salar(?:y|ies)|wages?|earnings|income|pay|aged?|over|above|below|under|child(?:ren)?|half|double)\b/i.test(l));
 /** "Whichever is lower" beside a number that is neither the row's share nor its cap: a second limit. A row that ends with
- * its own "15% of Sum Insured or up to S$50,000, whichever is lesser" has named both, so the numbers of the lines below
- * ("Page 12 of 36", "fewer than 10 days between each one") are only a limit of it when those lines go on with one: they
- * start with "or", go on in the row's own line, or have a cap word, money or a percentage (live check, 26 Dec: the printed S$50,000 was left out of a 15% share). */
+ * its own "15% of Sum Insured or up to S$50,000, whichever is lesser" has named both, so a page number or a length of time
+ * in the lines below is no limit of it (live check, 26 Dec: "Page 12 of 36" left the printed S$50,000 out of a 15% share). */
 function whicheverOfMore(row: string, near: string, cap: number | null, value: number | null): boolean {
   if (!/\bwhichever\b/i.test(`${row}\n${near}`)) return false;
-  const more = (t: string) => [...t.matchAll(/\d[\d,]*(?:\.\d+)?/g)].some((m) => ![cap, value].includes(Number(m[0].replace(/,/g, ""))));
-  const own = row.replace(ITEM_MARKER, "");
-  const settled = /\bwhichever\s+is\s+(?:the\s+)?(?:lower|lesser|less|smaller)(?:\s+amount)?\s*[.;)]*\s*$/i.test(row) && cap != null && printsNumber(row, cap)
-    && !near.split("\n").some((l) => CONNECTIVE.test(l) || NEAR_CAP.test(l) || PERCENT.test(l) || moneyIn(l).length > 0 || /^[\s.,;(].*\d/.test(l));
-  return more(settled ? own : `${own}\n${near}`);
+  const settled = cap != null && printsNumber(row, cap) && /\bwhichever\s+is\s+(?:the\s+)?(?:lower|lesser|less|smaller)(?:\s+amount)?\s*[.;)]*\s*$/i.test(row)
+    && !near.split("\n").some((l) => CONNECTIVE.test(l) || NEAR_CAP.test(l) || !NO_LIMIT_BELOW(l));
+  return [...`${row.replace(ITEM_MARKER, "")}${settled ? "" : `\n${near}`}`.matchAll(/\d[\d,]*(?:\.\d+)?/g)].some((m) => ![cap, value].includes(Number(m[0].replace(/,/g, ""))));
 }
 /** A list lead line and the marked item lines after it (gate round 25). */
 const LIST_LEAD = /^[ \t]*(?:the\s+following\s+(?:limits\s+|benefits\s+)?(?:is|are)\s+(?:not\s+)?(?:shared|pooled|joint|per\s+(?:insured\s+)?person)\b|(?:shared|pooled|joint)\s+(?:by|between|among(?:st)?|for|with)\b)[^:\n]*:[ \t]*$/im;

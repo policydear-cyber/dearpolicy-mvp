@@ -603,11 +603,12 @@ test("caps: numbers in the lines below a row that ends with its own 'whichever i
     return checkReading(probe, doc("product_summary", [], [benefit({ section: "GROUP PERSONAL ACCIDENT", pays: "percent", percentOf: "sum_insured", benefit: "Coma", value: 15, page: 1, quote, cap: capQuote ? 50000 : null, capQuote })])).benefits[0]?.cap ?? null;
   };
   const row = "Coma\t15% of Sum Insured\nor up to S$50,000, whichever is lesser", words = "or up to S$50,000, whichever is lesser";
-  for (const below of ["", "\nPage 12 of 36", "\n*This Benefit can only be claimed under one Scheme.\nPage 12 of 36", ".\nSpecific Provision - In the case of successive events with fewer than 10 days between each one, they are one.", "\n14\n"]) {
+  for (const below of ["", "\nPage 12 of 36", "\n*This Benefit can only be claimed under one Scheme.\nPage 12 of 36", ".\nSpecific Provision - In the case of successive events with fewer than 10 days between each one, they are one.", "\n14\n", "\nWaiting period 90 days\n12 / 36"]) {
     assert.equal(read2(row, below, words), 50000, below); assert.equal(read2(row, below, null), 50000, below);
   }
   assert.equal(read2("Coma will be 15% of the Sum Insured or maximum of S$50,000, whichever is the lesser.", "\nFewer than 10 days between two events: one event.", "maximum of S$50,000, whichever is the lesser"), 50000);
-  for (const below of ["\nor 500 per day", " or 500 per day", " (500 per day)", "\nSubject to 500 per day", "\nor 10% of annual salary", "\nMaximum 20,000 for a child", "\nS$500 per day", "\nDaily limit 500"]) {
+  for (const below of ["\nor 500 per day", " or 500 per day", " (500 per day)", "\nSubject to 500 per day", "\nor 10% of annual salary", "\nMaximum 20,000 for a child", "\nS$500 per day", "\nDaily limit 500", "\nInsured Child: 25,000", "\nChild 25,000", "\n- 25,000 for a child", "\nbut 25,000 where the insured is a child", "\nReduced to 25,000 for ages 70 and above",
+    "\nInsured aged 65 and above: 25,000", "\nper accident, or 25,000 per child", "\n500 per day", "\n10 times monthly salary", "\n24 x basic monthly salary", "\nInsured over 70 years: half", "\n10 days\u2019 pay", "\nPage 12 of 36\nChild: 25,000"]) {
     assert.equal(read2(row, below, words), null, below); assert.equal(read2(row, below, null), null, below);
   }
 });
