@@ -42,6 +42,10 @@ const notNow = (s: string, today: number) => [...s.matchAll(new RegExp(String.ra
 /** "We will pay you S$2,400.00 a month from 1 January 2027 until 31 March 2027." (TE2 round 213 #3). A new policy's promise reads the same,
  * so it needs a claim the letter says was accepted and both days printed. */
 const WILL = /^We\s+will\s+pay\b/u, FROM_TO = new RegExp(String.raw`\bfrom\s+(?:the\s+)?(?<from>${PRINTED_DATE})\s+(?:until|till|to)\s+(?:the\s+)?(?<to>${PRINTED_DATE})\s*[.!]?$`, "iu");
+/** The claim was accepted, as a whole sentence: "Your claim must be accepted before we pay." and "Has your claim been approved?" say no such thing. */
+const ACCEPTED = new RegExp(String.raw`^(?:(?:good\s+news[,:.!]?|thank\s+you[,.]?)\s+)?(?:we\s+(?:have\s+|['\u2019]ve\s+)?(?:now\s+)?(?:accepted|approved)\s+(?:your|the)\s+(?:[\p{L}-]+\s+){0,3}claim|(?:your|the)\s+(?:[\p{L}-]+\s+){0,3}claim(?:\s+for\s+(?:[\p{L}-]+\s*){1,6}?)?\s+(?:has\s+(?:now\s+)?been|was|is)\s+(?:now\s+)?(?:accepted|approved))(?:\s+for\s+(?!you\b)(?:[\p{L}-]+\s*){1,6}?)?(?:\s+on\s+${PRINTED_DATE})?[.!]?$`, "iu");
+/** Said beside money still to come: something must happen first. */
+const WAITS = /\b(?:on\s+hold|once|until|unless|if|before|need|waiting|not\s+yet|provided|subject\s+to)\b/iu;
 /** With no printed stop, a letter this old says nothing of today. */
 const STILL_NEWS = 400;
 
@@ -50,7 +54,7 @@ export type PaidNow = { sentence: string; /** The day it stops, as printed. */ u
 export function paidNowOf(pages: readonly { text: string }[], today: number): PaidNow | null {
   const every = pages.flatMap((p) => sentencesOf(p.text)), paying = every.filter((s) => s.length <= 200 && PAYING.test(s));
   const will = paying.length === 1 && WILL.test(paying[0]), span = will ? FROM_TO.exec(paying[0]) : null, first = dayOf(span?.groups?.from), last = dayOf(span?.groups?.to);
-  if (paying.length !== 1 || maybe(paying[0]) || (will ? first == null || last == null || last < today || first > last || !every.some((s) => APPROVED.test(s) && !maybe(s)) : notNow(paying[0], today))) return null;
+  if (paying.length !== 1 || maybe(paying[0]) || (will ? first == null || last == null || last < today || first > last || !every.some((s) => ACCEPTED.test(s) && !maybe(s)) || every.some((s) => s !== paying[0] && !STOPS.test(s) && !REQUEST.test(s) && !ofPremiums(s) && WAITS.test(s)) : notNow(paying[0], today))) return null;
   const stops = every.filter((s) => s.length <= 200 && STOPS.test(s) && !maybe(s)), day = stops.length === 1 ? dayOf(STOPS.exec(stops[0])?.[1]) : null;
   if (stops.length > 1 || (stops.length && (day == null || day < today))) return null;
   if (every.some((s) => s !== paying[0] && s !== stops[0] && !REQUEST.test(s) && !ofPremiums(s) && (CHANGES.test(s) || NOT_SO.test(s) || ANY_SUM.test(s)))) return null;

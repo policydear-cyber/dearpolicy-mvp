@@ -61,7 +61,10 @@ const LETTER_END = new RegExp(String.raw`^${TO_RENEW}(?:\s+online)?[.!]?$`, "iu"
  * 213 #2: Home had no day to pay by). The bare ask is the renewal's only when nothing else to pay is spoken of, and it is not taken for them. */
 const UP_FOR_RENEWAL = new RegExp(String.raw`^${POLICY}\s+(?:is\s+(?:now\s+)?(?:due|up)\s+for\s+renewal|(?:will\s+)?(?:renews?|be\s+renewed)|comes\s+up\s+for\s+renewal)(?:\s+(?:on|from)\s+(?:the\s+)?${PRINTED_DATE})?[.!]?$`, "iu");
 const BARE_ASK = new RegExp(String.raw`^(?:please|kindly|you\s+(?:must|need\s+to|should))\s+(?:pay(?:\s+${MONEY}|\s+it)?|make\s+(?:the\s+|your\s+)?payment)${HOW}\s+${BY}${PRINTED_DATE}[.!]?$`, "iu");
-const OTHER_MONEY = /\b(?:excess|(?<!\bno[\s-])claims?|loan|riders?|repairs?|bills?|fees?|fine|penalt\w*|tax|arrears|overdue|unpaid|missed|not\s+(?:yet\s+)?received|giro|deduct\w*|debit\w*|automatic\w*|charge\w*|optional|extra|additional)\b/i;
+const OTHER_MONEY = /\b(?:excess|(?<!\bno[\s-])claims?|loan|riders?|repairs?|bills?|fees?|fine|penalt\w*|tax|arrears|overdue|unpaid|missed|not\s+(?:yet\s+)?received|giro|deduct\w*|debit\w*|automatic\w*|charge\w*|optional|extra|additional|ow(?:e|es|ed|ing)|invoices?|balance|outstanding|instal?ments?|returned|collect\w*|taken?|(?:could|can)\s?not|unable|have\s+paid|not\s+need|no\s+need|nothing)\b/i;
+/** ... and every sum in the letter is the price of the next term, or is asked for: "Your valuation costs S$80.00. Please pay by ..." is not. */
+const ANY_SUM = /(?:\p{Sc}|\b(?:RM|[A-Z]{3}))\s?\d|\b\d[\d,]*\.\d\d\b/u, NEXT_PRICE = new RegExp(String.raw`^(?:(?:the|your|this)\s+)?(?:(?:new|next|total|annual|yearly|renewal|full|gross)\s+)*(?:(?:year['\u2019]s\s+)?premium|price|(?:year['\u2019]s\s+)?cost)\b(?:(?!\b(?:last|previous|was|not)\b)[^.;:]){0,60}?(?:\s|:)\s*${SUM}(?:\s*[,(]?\s*(?:including|with|inclusive\s+of)\s+(?:\d{1,2}\s?%\s+)?GST\)?|\s+(?:a|per)\s+year)?[.!]?$`, "iu");
+const pricedOnly = (x: string, own?: Own) => (!ANY_SUM.test(x) || NEXT_PRICE.test(x) || BARE_ASK.test(x) || /\b(?:sum\s+insured|cover(?:ed|s)?\s+(?:up\s+to|for))\b/i.test(x)) && !(own && namesAnother(x, own));
 /** Said as a fact in a letter: the policy was renewed, or it was cancelled or will not be renewed. No reminder stands after either. */
 const COVER = String.raw`(?:policy|plan|cover(?:age)?|insurance)(?:\s+(?:number\s+|no\.?\s*)?[A-Z]{0,4}[-/]?\d[\w/-]*)?`;
 const RENEWED = new RegExp(String.raw`\b(?:${COVER}\s+(?:has\s+(?:now\s+)?been|was|is)\s+(?:now\s+)?renewed|we\s+(?:have\s+|['’]ve\s+)?(?:now\s+)?renewed\s+(?:your|the|this)|thank\s+you\s+for\s+(?:renewing|your\s+renewal))\b`, "i");
@@ -91,7 +94,7 @@ export function renewalAsk(pages: { page: number; text: string }[], /** An insur
   if (letter && (asFact(pages, RENEWED, own) || asFact(pages, NOT_RENEWING, own))) return null;
   const said = pages.flatMap((p) => p.text.replace(MONTH_FIRST, "$2 $1 $3").replace(/(?<!\n)\n(?=[ \t]*[a-z\d])/g, " ").split(/\n|(?<=[.!?])\s+(?=[A-Z])/)).map((x) => x.replace(/\s+/g, " ").trim());
   const amountDue = said.some((x) => AMOUNT_DUE.test(x));
-  const days = new Set<number>(), upAt = letter ? said.findIndex((x) => UP_FOR_RENEWAL.test(x) && !(own && namesAnother(x, own))) : -1, renewalOnly = upAt >= 0 && !said.some((x) => OTHER_MONEY.test(x));
+  const days = new Set<number>(), upAt = letter ? said.findIndex((x) => UP_FOR_RENEWAL.test(x) && !(own && namesAnother(x, own))) : -1, renewsOn = upAt >= 0 ? dayOf(new RegExp(PRINTED_DATE, "iu").exec(said[upAt])?.[0]) : null, renewalOnly = upAt >= 0 && said.every((x) => !OTHER_MONEY.test(x) && pricedOnly(x, own));
   let before = false;
   for (const [i, raw] of said.entries()) {
     const s = raw.replace(IF_RENEWING, " ").trim();
@@ -103,6 +106,8 @@ export function renewalAsk(pages: { page: number; text: string }[], /** An insur
     const m = still ?? [...ASKS, ...(amountDue ? [DUE_DATE] : [])].map((re) => re.exec(s)).find(Boolean);
     if (m && letter && !still && !LETTER_END.test(s.slice(m[0].length))) continue;
     const day = m ? dayOf(m[1].replace(/(\d)(?:st|nd|rd|th)\b/i, "$1").replace(",", "")) : null;
+    // A bare ask is the renewal's only near its day.
+    if (m && day != null && renewsOn != null && !/\brenew/i.test(raw) && Math.abs(day - renewsOn) > 62) return null;
     if (m && day != null) { days.add(day); before ||= /(?<!\bon\s+or\s+)\bbefore\s+(?:the\s+)?(?:\w+day,?\s+)?$/i.test(m[0].slice(0, m[0].lastIndexOf(m[1]))); }
   }
   return days.size === 1 ? { day: [...days][0], before } : null;

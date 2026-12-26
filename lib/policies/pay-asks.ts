@@ -74,17 +74,21 @@ const ENOUGH = /^please\s+(?:keep|have|make\s+sure\s+(?:that\s+)?(?:there\s+is|y
 const SETTLED = /\b(?:sorted\s+out|put\s+right|resolved|settled)\b|\b(?:policy|plan|cover(?:age)?)\s+(?:(?:has|was)\s+(?:now\s+|already\s+)?)?(?:ended|lapsed)\b|\b(?:premium|payment|contribution)s?\s+(?:(?:has|have)\s+(?:(?:now|since|already)\s+)?been|(?:is|are|was|were)\s+(?:now|since|already))\s+(?:paid|received|collected|taken|deducted|cleared)\b/iu;
 export type PayAsk = { day: number; before: boolean; /** The insurer tries for it again on that day. */ again?: true; /** It asks for enough money in the account. */ enough?: true };
 
+/** An extra sum is owed only for a change the letter says was made. The same ask follows an offer: "You can add flood cover for S$48.00." */
+const EXTRA_ASK = new RegExp(String.raw`^(?:(?:please|kindly|you\s+(?:must|need\s+to|should))\s+(?:pay|make)\s+)?${EXTRA}(?=\s|[.!]|$)`, "iu");
+const CHANGE_MADE = /^(?:(?:(?:as\s+you\s+asked|at\s+your\s+request|thank\s+you)[,.]?\s+)?we\s+(?:have\s+|['\u2019]ve\s+)?(?:now\s+)?(?:added|changed|updated|increased|raised|amended)\b|(?:your|the|this)\s+(?:new\s+|annual\s+|yearly\s+|monthly\s+)?premium\s+(?:(?:now\s+)?(?:goes|rises|increases)|(?:has|will)\s+(?:now\s+)?(?:gone?|go|risen|rise|increased?|been\s+increased|be\s+increased)|went|rose|increased|is\s+now)\b|(?:your|the|this)\s+(?:[\p{L}-]+\s+){0,3}(?:policy|plan|cover(?:age)?)\s+(?:has\s+(?:now\s+)?been|was|is\s+now)\s+(?:changed|updated|increased|amended))/iu;
+const STILL_A_CHOICE = /\?\s*$|\b(?:(?:you|we)\s+(?:can|could|may|might)\s+(?:also\s+)?(?:add|cover|include|upgrade|increase|raise|extend|change|choose)|would\s+(?:you\s+)?like|estimate\w*|asked\s+(?:us\s+)?(?:about|for)|interested|available|choice|upgrad\w*)\b/iu;
 /** The next day a letter asks for a payment by, still ahead, or null. Read from a letter short enough to be read whole, and
  * only where nothing in it speaks of another way it is paid, of a choice, or of the money having come. Pure. */
 export function payAskOf(pages: { page: number; text: string }[], today: number): PayAsk | null {
   const body = letterBody(pages, 10), missed = (pages.some((p) => /\b(?:premium|contribution)s?\b/iu.test(p.text)) ? body?.findIndex((s) => NOT_COLLECTED.test(s)) : -1) ?? -1;
   const itsOwn = (s: string) => missed >= 0 && (NOT_COLLECTED.test(s) || TRY_AGAIN.test(s) || ENOUGH.test(s));
   if (!body?.length || body.filter((s) => !itsOwn(s)).some((s) => NOT_THIS.test(besides(s)) || NOT_THEIRS.test(besides(s)) || DAY_MOVED.test(s) || WRONG_LETTER.test(s)) || moneyCame(pages)) return null;
-  const theyPay = body.some((s) => THEY_PAY.test(s));
+  const theyPay = body.some((s) => THEY_PAY.test(s)), changed = body.some((s) => CHANGE_MADE.test(s) && !/\b(?:if|once|when|unless|until|before)\b/iu.test(s)) && !body.some((s) => STILL_A_CHOICE.test(s));
   const days = body.flatMap((s, i): PayAsk[] => {
     const again = missed >= 0 && missed < i ? dayOf(TRY_AGAIN.exec(s)?.[1]) : null;
     if (again != null) return again >= today && !body.some((x) => SETTLED.test(x.replace(/\b(?:if|once|when|unless|until)\b.*$/iu, ""))) ? [{ day: again, before: false, again: true, ...(body.some((x) => ENOUGH.test(x)) ? { enough: true as const } : {}) }] : [];
-    if (DUE_ONLY.test(s) && !theyPay) return [];
+    if ((DUE_ONLY.test(s) && !theyPay) || (EXTRA_ASK.test(s) && !changed)) return [];
     const m = ASKS.map((re) => re.exec(s)).find(Boolean), day = m ? dayOf(m.slice(1).find((x) => x && x !== m.groups?.before && x !== m.groups?.bare)) : null, before = !!m && /^before\b/i.test(m.groups?.before ?? "");
     if (m?.groups?.bare && !TO_KEEP.test(s) && !(missed >= 0 && missed < i) && !body.slice(0, i).some((x) => NOT_IN_YET.test(x) && NOT_PAID.test(x) && !/\b(?:if|unless|when|once)\b/iu.test(x))) return [];
     return day != null && day >= today + (before ? 1 : 0) ? [{ day, before }] : [];
