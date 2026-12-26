@@ -6,6 +6,7 @@
  * document; each recomputes from scratch, so running it again (a retried or
  * resumed job) gives the same result and never duplicates anything.
  */
+import { differentPeople, insuredNames, namedOnlyIn } from "@/lib/policies/insured-names";
 import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { normalizeCoverageCategory } from "@/lib/insurance";
@@ -110,7 +111,7 @@ export async function annotateLedgerEvidence(accountId: string, policyId: string
 }
 
 type GroupPolicy = { id: string; original_filename: string | null; current: boolean; doc_date: string | null; amends: boolean; role: string | null;
-  policy_number: string | null; authority: number | null; created: string | null };
+  policy_number: string | null; authority: number | null; created: string | null; people?: unknown };
 /** The document plus every other document of the same plan in the household:
  * the same policy number, or the same insurer and product name. `amends` is
  * an endorsement, or a document whose own text says it amends or replaces
@@ -120,7 +121,7 @@ async function planGroup(accountId: string, policyId: string): Promise<GroupPoli
     `WITH me AS (SELECT id,policy_number,lower(insurer) AS ins,lower(product_name) AS prod FROM policies WHERE id=$2 AND account_id=$1 AND ${activePredicate()})
      SELECT p.id,p.original_filename,(p.lifecycle_state='active' AND p.superseded_at IS NULL) AS current,
             coalesce(to_jsonb(p)->>'document_date',p.effective_date::text) AS doc_date,p.document_role AS role,
-            p.policy_number,(to_jsonb(p)->>'document_authority')::int AS authority,p.created_at::text AS created,
+            p.policy_number,(to_jsonb(p)->>'document_authority')::int AS authority,p.created_at::text AS created,p.extracted_json->'insuredPeople' AS people,
             (p.document_role='endorsement' OR EXISTS(SELECT 1 FROM policy_pages pg WHERE pg.account_id=p.account_id AND pg.policy_id=p.id
                AND pg.text ~* '(\\m(is|are|hereby|be)\\s+amended\\M|\\mamended\\s+(to|as\\s+follows)\\M|\\mreplaced\\s+(by|with)\\M|\\mendorsement\\s+no)')) AS amends
        FROM policies p,me
@@ -186,6 +187,21 @@ function where(policy: GroupPolicy | undefined, page: number | null, sameDocumen
   return sameDocument ? at + " of this document" : at + " of " + (policy?.original_filename ?? "another version of this plan");
 }
 
+/** Which papers of a plan are compared with each other: those naming a person in common, however many papers join them. A
+ * paper naming nobody goes with the others when they are one set, and stands alone when they are not. */
+function peopleSets(group: GroupPolicy[]): Map<string, number> {
+  const set = new Map<string, number>(), named = group.filter((g) => insuredNames(g.people).length);
+  named.forEach((g, i) => {
+    set.set(g.id, i);
+    for (const other of named.slice(0, i)) if (!differentPeople(insuredNames(g.people), insuredNames(other.people))) {
+      const from = set.get(other.id)!; for (const [id, n] of set) if (n === from) set.set(id, i);
+    }
+  });
+  const all = [...new Set(set.values())];
+  group.filter((g) => !set.has(g.id)).forEach((g) => set.set(g.id, all.length > 1 ? -1 : all[0] ?? 0));
+  return set;
+}
+
 /** The same policy uploaded as two different files (a re-download, a copy
  * sent by the agent) is one set of rows, not two. Among current documents of
  * one plan that carry the SAME policy number, the most authoritative document
@@ -195,7 +211,7 @@ function where(policy: GroupPolicy | undefined, page: number | null, sameDocumen
  * no longer listed or used. Nothing is deleted, and a row the other document
  * states differently stays (and is compared as usual). Documents of the same
  * product for different policy numbers -- two people's certificates -- are
- * never merged. Recomputed from scratch; returns the rows marked. */
+ * never merged, and nor are two people's papers under one number. Recomputed from scratch; returns the rows marked. */
 async function markDuplicates(accountId: string, group: GroupPolicy[]) {
   const docs = group.filter((g) => g.current && g.policy_number);
   if (docs.length < 2) return 0;
@@ -211,14 +227,15 @@ async function markDuplicates(accountId: string, group: GroupPolicy[]) {
   for (const d of rank) byNumber.set(d.policy_number!.toUpperCase(), [...(byNumber.get(d.policy_number!.toUpperCase()) ?? []), d]);
   for (const same of byNumber.values()) {
     if (same.length < 2) continue;
-    const kept = new Map<string, string>();
+    const kept = new Map<string, GroupPolicy[]>();
     for (const doc of same) {
       for (const row of rows.filter((r) => r.policy_id === doc.id)) {
-        const keeper = kept.get(sig(row));
+        // Two people's papers under one number each keep their rows (lib/policies/insured-names.ts; TE2 round 194).
+        const keepers = kept.get(sig(row)) ?? [], keeper = keepers.find((k) => !namedOnlyIn(insuredNames(doc.people), insuredNames(k.people)).length)?.id;
         if (keeper && keeper !== doc.id && !row.reviewed) {
           await query(`UPDATE policy_benefits SET duplicate_of_policy_id=$3 WHERE account_id=$1 AND id=$2`, [accountId, row.id, keeper]);
           marked++;
-        } else if (!keeper) kept.set(sig(row), doc.id);
+        } else if (!keeper) kept.set(sig(row), [...keepers, doc]);
       }
     }
   }
@@ -262,8 +279,13 @@ export async function provesSameAmounts(accountId: string, policyId: string, oth
 /** Whether `setAsideId` may be filed as a copy of `keptId`: the two are proven to state the same amounts, and the one set
  * aside states no benefit or cover with an amount that the kept one does not state (a rider added on reissue is never
  * hidden behind the schedule without it; Critic #325 M2). A photo that read fewer figures than the kept PDF still
- * qualifies: what it states is a subset. */
+ * qualifies: what it states is a subset. Nor may it name an insured person the kept one does not: equal amounts under one
+ * number are also two people's own certificates (TE2 round 194). */
 export async function isCopyOf(accountId: string, setAsideId: string, keptId: string): Promise<boolean> {
+  const people = new Map((await query<{ id: string; people: unknown }>(
+    `SELECT id::text AS id,extracted_json->'insuredPeople' AS people FROM policies WHERE account_id=$1 AND id=ANY($2::uuid[]) AND ${activePredicate()}`,
+    [accountId, [setAsideId, keptId]])).rows.map((r) => [r.id, insuredNames(r.people)]));
+  if (namedOnlyIn(people.get(setAsideId) ?? [], people.get(keptId) ?? []).length) return false;
   if (!(await provesSameAmounts(accountId, setAsideId, keptId))) return false;
   const extra = await query<{ extra: boolean }>(
     `WITH a AS (${STATED("$2", "$3")}), b AS (${STATED("$3", "$2")})
@@ -292,6 +314,8 @@ export async function markConflicts(accountId: string, policyId: string) {
   const current = group.filter((g) => g.current).map((g) => g.id);
   const byId = new Map(group.map((g) => [g.id, g]));
   const docs = new Map<string, StatementDoc>(group.map((g) => [g.id, { date: g.doc_date, amends: !!g.amends, name: g.original_filename }]));
+  // Two people's papers never contradict each other: a statement is compared among the papers of one set of people.
+  const sets = peopleSets(group);
   let marked = 0;
   const dated = (id: string) => docs.get(id)?.date ? ", effective " + docs.get(id)!.date : "";
 
@@ -341,7 +365,7 @@ export async function markConflicts(accountId: string, policyId: string) {
       WHERE account_id=$1 AND policy_id=ANY($2::uuid[]) AND (formula_kind<>'none' OR (formula_value IS NOT NULL AND coalesce(row_kind,'benefit')<>'benefit'))`, [accountId, current])).rows;
   const benefitSignature = (b: (typeof benefits)[number]) => [b.row_kind && b.row_kind !== "benefit" ? b.row_kind : b.formula_kind, b.formula_value == null ? "" : Number(b.formula_value), b.currency ?? ""].join("|");
   const benefitKey = (b: { benefit_name: string; tier: string | null }) => b.benefit_name.toLowerCase().replace(/[^a-z0-9]/g, "") + "|" + (b.tier ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
-  await resolve("policy_benefits", grouped(benefits, benefitKey, (b) => {
+  await resolve("policy_benefits", grouped(benefits, (b) => benefitKey(b) + "|" + sets.get(b.policy_id), (b) => {
     const value = b.formula_value == null ? null : Number(b.formula_value);
     const kind = b.row_kind === "co_insurance" || b.row_kind === "pro_ration" ? "sum_insured" : b.formula_kind === "none" ? "fixed" : b.formula_kind;
     const label = (b.row_kind === "co_insurance" || b.row_kind === "pro_ration") && value != null ? Math.round(value * 10000) / 100 + "%" : describe(kind, value, b.currency);

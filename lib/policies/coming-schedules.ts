@@ -7,6 +7,7 @@ import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { isoDateWords } from "@/lib/format/detail-date";
 import { appendPolicyDocumentAudit } from "@/lib/policies/quarantine/audit";
+import { differentPeople, insuredNames } from "@/lib/policies/insured-names";
 import { singaporeToday } from "@/lib/policies/record-when";
 
 export const COMING_KEY = "startsLater";
@@ -42,12 +43,19 @@ export async function setAsideUntilStart(accountId: string, policyId: string, st
     .catch((error) => console.warn(`coming schedule: not in the audit log (${error instanceof Error ? error.name : "unknown"})`));
 }
 
-/** SQL true for a schedule to bring in: its day has come ($1 is today), its policy has no other schedule in force on file, or
- * an earlier run brought it in and stopped before the schedule it replaces gave way (the key is still there). */
+/** SQL for the policy's other schedules in force on file (`c`), beside the waiting one (`p`). */
+const OTHERS = `FROM policies c WHERE c.account_id=p.account_id AND c.id<>p.id AND ${activePredicate("c")} AND c.superseded_at IS NULL AND c.document_role IN ${ROLES}`;
+/** SQL true for a schedule that may be brought in: its day has come ($1 is today), the schedule it waits behind is no longer in
+ * force on file, or an earlier run brought it in and stopped before the schedule it replaces gave way (the key is still
+ * there). Whether another schedule of the policy still covers the same people is checked on the names (isDue). */
 const DUE = `(${activePredicate("p")} AND coalesce(p.extracted_json ? '${COMING_KEY}',false) AND (p.superseded_at IS NULL OR (${comingScheduleSql("p")}
   AND (coalesce(p.extracted_json->'${COMING_KEY}'->>'from','')<=$1
-    OR NOT EXISTS (SELECT 1 FROM policies c WHERE c.account_id=p.account_id AND c.id<>p.id AND ${activePredicate("c")} AND c.superseded_at IS NULL AND c.document_role IN ${ROLES}
-         AND (c.id::text=p.extracted_json->'${COMING_KEY}'->>'current' OR (length(${NUMBER("p")})>=5 AND ${NUMBER("c")}=${NUMBER("p")})))))))`;
+    OR NOT EXISTS (SELECT 1 ${OTHERS} AND c.id::text=p.extracted_json->'${COMING_KEY}'->>'current')))))`;
+
+type Waiting = { id: string; now: boolean; people: unknown; others: unknown[] | null };
+/** With its day still to come, a schedule goes on waiting while another one in force under its number may insure the same
+ * people. Another person's paper under that number is not the cover in force for this one (lib/policies/insured-names.ts). */
+const isDue = (w: Waiting) => w.now || (w.others ?? []).every((o) => differentPeople(insuredNames(w.people), insuredNames(o)));
 
 /** Brings in every schedule that is due (DUE), and lets it replace the earlier one (`settle`, lib/rag/ingest.ts
  * settleSameSchedule). The key goes last: until the earlier one has given way, the next run does it again. Returns the
@@ -56,8 +64,11 @@ export async function bringInComing(accountId: string, settle: (accountId: strin
   const broughtIn: string[] = [];
   // One at a time, the earliest start first: once it is in force, a still later one goes on waiting.
   for (let i = 0; i < 20; i++) {
-    const due = (await query<{ id: string }>(`SELECT p.id::text AS id FROM policies p WHERE ${activePredicate("p")} AND ${DUE} AND p.account_id=$2
-      ORDER BY p.superseded_at IS NULL DESC, p.extracted_json->'${COMING_KEY}'->>'from', p.created_at, p.id LIMIT 1`, [today, accountId])).rows[0];
+    const due = (await query<Waiting>(`SELECT p.id::text AS id,(p.superseded_at IS NULL OR coalesce(p.extracted_json->'${COMING_KEY}'->>'from','')<=$1) AS now,
+        p.extracted_json->'insuredPeople' AS people,
+        (SELECT jsonb_agg(c.extracted_json->'insuredPeople') ${OTHERS} AND length(${NUMBER("p")})>=5 AND ${NUMBER("c")}=${NUMBER("p")}) AS others
+      FROM policies p WHERE ${activePredicate("p")} AND ${DUE} AND p.account_id=$2
+      ORDER BY p.superseded_at IS NULL DESC, p.extracted_json->'${COMING_KEY}'->>'from', p.created_at, p.id`, [today, accountId])).rows.find(isDue);
     if (!due) break;
     await query(`UPDATE policies SET superseded_at=NULL,updated_at=now() WHERE id=$1 AND account_id=$2 AND ${activePredicate()} AND superseded_at IS NOT NULL AND extracted_json ? '${COMING_KEY}'`, [due.id, accountId]);
     await settle(accountId, due.id);
