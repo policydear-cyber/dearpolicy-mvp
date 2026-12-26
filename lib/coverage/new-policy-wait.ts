@@ -56,6 +56,14 @@ const bareHeading = (l: string) => { const s = l.replace(NUMBERED, "").replace(/
 const isHeading = (l: string) => !!l && l.length <= 70 && !/\d/.test(l) && !/[.;,]$/.test(l) && !/:\s*\S/.test(l);
 /** The line right above names one person, or a person and their plan: the wait may be theirs alone. */
 const ONE_PERSON = /^(?:(?:insured|covered)(?:\s+(?:persons?|members?|adult|child))?|(?:life|lives)\s+(?:assured|insured)|members?|dependants?|spouse|child|name)(?:\s+(?:\d{1,2}|name))?\s*[:\-–]|^[A-Z][\p{L}'’-]+(?:\s+[A-Z][\p{L}'’-]+){1,4}\s*[:\-–]\s*(?:plan|class|option|tier)\b/iu;
+/** "Insured person: Selby Corrin" right above, on a paper that names nobody else as covered: the policy's own particulars, so the
+ * wait is everybody's (TE2 on #1600). */
+const THE_INSURED = /^(?:(?:insured|covered)(?:\s+(?:person|member))?|life\s+(?:assured|insured)|(?:member|name)(?:\s+name)?)\s*:\s*(\p{L}[\p{L}\s'’.-]*)$/iu, FAMILY_TOO = /\b(?:spouse|partner|dependants?|dependents?|child(?:ren)?|family|(?:insured|covered)\s+persons|members|lives)\b/i;
+function forOnePerson(lines: readonly string[], above: string): boolean {
+  if (!ONE_PERSON.test(above)) return false;
+  const name = THE_INSURED.exec(above)?.[1].toLowerCase();
+  return !name || /\band\b/.test(name) || lines.some((l) => FAMILY_TOO.test(l) || (ONE_PERSON.test(l) && THE_INSURED.exec(l)?.[1].toLowerCase() !== name));
+}
 /** The policy's own particulars: headings printed above the first of these are its title, however many lines it takes. */
 const PARTICULARS = /^(?:policy|certificate|contract|membership)\s*(?:no\.?|number|holder|owner)\b|^(?:policy\s?holder|insured|life\s+(?:assured|insured)|proposer)\b[^:]{0,20}:/i;
 /** Any other printed date before the start may be the policy's real first day. A birth date is not, nor an issue date shortly
@@ -79,7 +87,7 @@ export function newPolicyWait(text: string, start: number | null): NewPolicyWait
   const head = lines.slice(0, said[0]).map((l, i) => [bareHeading(l), i] as const).filter(([l]) => isHeading(l)).pop();
   const particulars = lines.slice(0, said[0]).findIndex((l) => PARTICULARS.test(l));
   if (head && head[1] > 2 && head[1] > particulars && !OWN_HEAD.test(head[0])) return null;
-  if (ONE_PERSON.test(lines.slice(0, said[0]).filter(Boolean).pop() ?? "")) return null;
+  if (forOnePerson(lines, lines.slice(0, said[0]).filter(Boolean).pop() ?? "")) return null;
   const line = lines[said[0]], next = lines[said[0] + 1] ?? "";
   // A line that runs on may carry its exception on the next one.
   if (!/[.!]$/.test(line) && /^(?:[a-z(,;&*]|except|unless|provided|if|this|it|does|but|and|or)\b|^[(,;&*]/i.test(next) && !/^[A-Z][\w /-]{1,30}:/.test(next)) return null;
@@ -182,7 +190,7 @@ function plainWaits(text: string, start: number | null): PrintedWait[] {
     const above = lines.slice(0, i), head = above.map((l, k) => [bareHeading(l), k] as const).filter(([l, k]) => isHeading(l) && !SAID_AS_SENTENCE.some((s) => s.re.test(above[k].replace(/[.!]$/, "")))).pop();
     if (head && head[1] > 2 && head[1] > particulars && !OWN_HEAD.test(head[0])) return [];
     const right = above.filter(Boolean).pop() ?? "";
-    if (ONE_PERSON.test(right) || FOR_SOME.test(right) || BOUNDS_IT.test(next)) return [];
+    if (forOnePerson(lines, right) || FOR_SOME.test(right) || BOUNDS_IT.test(next)) return [];
     if (!/[.!]$/.test(line) && /^(?:[a-z(,;&*]|except|unless|provided|if|and|or)\b|^[(,;&*]/i.test(next) && !/^[A-Z][\w /-]{1,30}:/.test(next) && !/^[A-Z]/.test(next)) return [];
     out.push(found);
   }

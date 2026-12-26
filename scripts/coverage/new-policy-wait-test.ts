@@ -92,6 +92,11 @@ async function pure() {
     for (const t of ["This policy replaces your policy FE-3301-8 with Sable Health.", "This policy replaces your policy FE-3301-8.", "This policy replaces your policy FE-3301-8 with effect from 1 December 2026.", "This policy replaces your policy FE-3301-8 with Enhanced Shield.",
       `${REPLACED}\nYour continuous cover with Fern Health is recognised.`, `${REPLACED}\nTransferred from Fern Health`]) assert.equal(say(H, `${t}\n${W}.`), null, t);
     for (const t of ["Waits already served are honoured.", "Time you already served counts.", "This is a switch of insurer with no break in cover.", "We credit the waiting time you have served."]) assert.equal(say(H, `${REPLACED}\n${t}\n${W}.`), null, `${t} (Critic)`);
+    // "Insured person: ..." right above is the policy's own when nobody else is named (TE2 on #1600).
+    const ONE = "Insured person: Selby Corrin", SAYS = "Waiting period printed on this policy: 30 days from the start date, except for accidents";
+    for (const t of [`${ONE}\n${REPLACED}`, ONE, `Life assured: Selby Corrin\n${ONE}`]) assert.equal(say(H, `${t}\n${W}.`), SAYS, t);
+    assert.equal(read(`${ONE}\n${L}`)?.said, "30 days from the start date for any illness");
+    for (const t of [`Insured person: Tove Corrin\nPlan A\n${ONE}`, "Insured person: Selby Corrin and Tove Corrin", "Insured persons: Selby Corrin", "Insured person 1: Selby Corrin", `Spouse Tove Corrin\n${ONE}`, "Selby Corrin: Plan A"]) assert.equal(say(H, `${t}\n${W}.`), null, t);
     for (const t of [`${W} and emergencies.`, `${W}.\nThis does not apply to accidents.`, "Waiting period: 30 days from the start date, except for cancer."]) assert.equal(say(H, t), null, t);
     assert.equal(withoutOthersPolicy(`${REPLACED}\nPlan: Basic`), "Plan: Basic");
   });

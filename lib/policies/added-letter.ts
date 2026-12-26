@@ -14,9 +14,11 @@ const NAME = String.raw`(\p{Lu}[\p{L}'’.-]*(?:\s+[\p{L}'’.-]+){0,5}?)`;
 const ON = String.raw`(?:under|on|in|to|by)\s+(?:your|this|the)\s+(?:[\p{L}-]+\s+){0,4}?(?:policy|plan|cover)(?:\s+(?:number\s+|no\.?\s*)?[A-Z]{0,4}[-/]?\d[\w/-]*)?`;
 const FROM = String.raw`(?:,?\s+(?:with\s+effect\s+from|as\s+from|starting(?:\s+(?:from|on))?|effective(?:\s+from)?|from|since)\s+(?:the\s+)?${PRINTED_DATE})`;
 const OPENING = String.raw`(?:we\s+(?:are\s+(?:pleased|happy)\s+to|can|write\s+to)\s+(?:confirm|tell\s+you|let\s+you\s+know|inform\s+you)\s+(?:that\s+)?)?`;
+/** "Your baby Nils Corrin is covered from ...": the letter need not name the policy. */
+const WHO = String.raw`(?:your\s+(?:new\s+)?(?:baby|newborn|child|son|daughter|husband|wife|spouse|partner),?\s+)?${NAME}`;
 const SHAPES = [
-  new RegExp(String.raw`^${OPENING}${NAME}\s+(?:(?:is|has\s+(?:now\s+)?been|will\s+be)\s+(?:(?:now|also)\s+)*(?:covered|insured|added|included|enrolled)|was\s+(?:(?:now|also)\s+)*(?:added|included|enrolled))\s+${ON}${FROM}\.?$`, "iu"),
-  new RegExp(String.raw`^we\s+have\s+(?:now\s+)?(?:added|included|enrolled)\s+${NAME}\s+${ON}${FROM}\.?$`, "iu"),
+  new RegExp(String.raw`^${OPENING}${WHO}\s+(?:(?:is|has\s+(?:now\s+)?been|will\s+be)\s+(?:(?:now|also)\s+)*(?:covered|insured|added|included|enrolled)|was\s+(?:(?:now|also)\s+)*(?:added|included|enrolled))(?:\s+${ON})?${FROM}\.?$`, "iu"),
+  new RegExp(String.raw`^we\s+have\s+(?:now\s+)?(?:added|included|enrolled)\s+${WHO}\s+${ON}${FROM}\.?$`, "iu"),
 ];
 const NOT_SAID = /\b(?:if|unless|once|provided|not|only|except|example|subject\s+to)\b/i;
 /** The next sentence limits this one ("This is subject to a medical check."): never quoted without it. */
