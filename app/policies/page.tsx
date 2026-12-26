@@ -207,7 +207,7 @@ export default function PoliciesPage() {
   // keeps the file picker, as before, and the upload route still refuses a household with no people.
   const [familyKnown, setFamilyKnown] = useState(false);
   const [policies, setPolicies] = useState<Policy[]>([]);
-  /** Last year's schedules of renewed policies, read-only (lib/policies/earlier-schedules.ts). */
+  /** Last year's schedules of renewed policies (lib/policies/earlier-schedules.ts). */
   const [earlier, setEarlier] = useState<EarlierSchedule[]>([]);
   // "malware_scan" (default) or "not_scanned_prototype" -- reported by the
   // policies API so held documents never show malware-scan language when
@@ -642,6 +642,11 @@ export default function PoliciesPage() {
     // an inline arm-then-confirm click (see the Delete button below) avoids
     // that while still requiring a deliberate second click first.
     if (confirmDeleteId !== policy.id) { setConfirmDeleteId(policy.id); return; }
+    await deleteConfirmed(policy, `Deleted ${label}. It is no longer used in answers, and Home has been updated.`);
+  }
+
+  /** Once confirmed: a document on the list, or an earlier schedule, which no answer used. */
+  async function deleteConfirmed(policy: { id: string }, done: string) {
     setConfirmDeleteId(null);
     setDeletingId(policy.id);
     try {
@@ -652,7 +657,8 @@ export default function PoliciesPage() {
       wasActive.current.delete(policy.id);
       // Taken off the list here too, so it is gone even if the list can't be read again just now.
       setPolicies((list) => list.filter((p) => p.id !== policy.id));
-      setLibraryNotice(`Deleted ${label}. It is no longer used in answers, and Home has been updated.`);
+      setEarlier((list) => list.filter((e) => e.id !== policy.id));
+      setLibraryNotice(done);
       await refresh();
       if (plan.status?.upgrade) plan.refresh();
     } catch (error) {
@@ -904,7 +910,7 @@ export default function PoliciesPage() {
       for (const id of leftTheFold(first, (p) => p.id, (id) => cardPlace.current.get(id))) { cardPlace.current.set(id, "first"); movedCard.current = id; }
       return <>{first.map(card)}{rest.length > 0 && <details className="documents-more" data-testid="documents-more"><summary>{rest.length === 1 ? "1 more document" : `${rest.length} more documents`}</summary><div className="document-list rows">{rest.map(card)}</div></details>}</>; })()}{loadFailed && <div className="alert error" role="alert" data-testid="documents-load-failed"><strong>{loaded ? "This list may be out of date." : "Your documents couldn\u2019t be loaded."}</strong><span> {loaded ? "DearPolicy couldn\u2019t check it just now." : "They are safe."} Refresh the page in a moment.</span></div>}{/* A list that could not be read is never called empty: after a first upload that worked, "No documents yet. Upload…" asked for it again. */}
       {!shown.length && !(loadFailed && !policies.length) && <div className="empty-card">{!loaded ? "Loading your documents…" : policies.length ? "No documents in this view." : !canManage || (familyKnown && !family.length) ? "No documents yet." : "No documents yet. Upload a policy schedule, certificate, renewal notice or benefits booklet above, and DearPolicy reads it for you."}</div>}</div>
-      {loaded && earlier.length > 0 && <EarlierSchedules items={earlier}/>}
+      {loaded && earlier.length > 0 && <EarlierSchedules items={earlier} remove={canManage ? { confirmId: confirmDeleteId, deletingId, ask: setConfirmDeleteId, go: deleteConfirmed } : null}/>}
       {/* After the list: the folders load a few seconds after the page and grow, so above the list they pushed the pills and every row down (Live tester, 26 Nov: layout shift 0.89 on Documents). */}
       {loaded && familyKnown && family.length > 0 && <PolicyFolders documents={policies} family={family} name={documentName} onLibraryChanged={async () => { await refresh(); }} onFolders={onFolders}/>}
     </section>
@@ -914,15 +920,19 @@ export default function PoliciesPage() {
 type EarlierSchedule = { id: string; name: string; from: string | null; to: string | null; original_filename: string; canOpen: boolean };
 
 /** Last year's schedules after a renewal: the newer schedule replaced each one for answers and totals, but a claim for
- * something that happened then needs the terms that applied then (TE2 round 103 #3). Read-only: open it, nothing else. */
-function EarlierSchedules({ items }: { items: EarlierSchedule[] }) {
+ * something that happened then needs the terms that applied then (TE2 round 103 #3). Open it, or the
+ * owner deletes one uploaded by mistake (TE2 round 182); nothing else. `remove` is null for a member. */
+function EarlierSchedules({ items, remove }: { items: EarlierSchedule[]; remove: { confirmId: string | null; deletingId: string | null; ask: (id: string | null) => void; go: (e: { id: string }, done: string) => Promise<void> } | null }) {
   const period = (e: EarlierSchedule) => { const from = isoDateWords(e.from), to = isoDateWords(e.to); return from && to ? `${from} to ${to}` : to ? `Ended ${to}` : ""; };
+  const named = (e: EarlierSchedule) => period(e) ? `${e.name} (${period(e)})` : e.name;
   return <details className="documents-more" data-testid="documents-earlier">
     <summary>{items.length === 1 ? "1 earlier schedule" : `${items.length} earlier schedules`}</summary>
     <p className="field-note">Earlier schedules of these policies, kept so you can check what applied then.</p>
     <div className="document-list rows">{items.map((e) => <article className="document-card" key={e.id} data-testid="earlier-schedule">
       <div className="document-main"><b>{e.name}</b>{period(e) && <small className="document-for">{period(e)}</small>}</div>
-      {e.canOpen && <PreviewLink policy={{ id: e.id, original_filename: e.original_filename, product_name: e.name, insurer: null, document_role: null, policy_number: null }}/>}
+      <div className="document-meta">{e.canOpen && <PreviewLink policy={{ id: e.id, original_filename: e.original_filename, product_name: e.name, insurer: null, document_role: null, policy_number: null }}/>}
+      {remove && <button type="button" className={`mini-button danger${remove.confirmId === e.id ? " armed" : ""}`} disabled={!!remove.deletingId} aria-label={`${remove.confirmId === e.id ? "Confirm delete" : "Delete"} ${named(e)}`} onClick={() => remove.confirmId === e.id ? void remove.go(e, `Deleted ${named(e)}.`) : remove.ask(e.id)}><Icon name="trash"/>{remove.deletingId === e.id ? "Deleting…" : remove.confirmId === e.id ? "Confirm delete" : "Delete"}</button>}
+      {remove?.confirmId === e.id && <button type="button" className="mini-button" onClick={() => remove.ask(null)}>Cancel</button>}</div>
     </article>)}</div>
   </details>;
 }
