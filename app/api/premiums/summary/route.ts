@@ -52,7 +52,7 @@ async function summary(request: NextRequest) {
     const afterTable = Date.now();
     // Each person is counted at once (Promise.all keeps the family's order); the shared memo holds promises, so what they
     // share is still read once.
-    const memo = {};
+    const memo = { quotePaid: true as const };
     const counted = await Promise.all(family.rows.map(async (m) => {
       const premiums = await countedPremiums(accountId, { id: m.id, display_name: m.display_name, preferred_name: null, relationship: m.relationship }, covers ? covers.get(m.id) ?? [] : null, memo, waiting);
       // A person whose only unread documents wait for their password is told that, not "Upload a policy schedule…" (TE2 r60 #3).

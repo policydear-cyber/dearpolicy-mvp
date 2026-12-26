@@ -35,6 +35,15 @@ export function sharedWithLine(names: string[]): string | null {
   return "Includes a premium that also covers " + andList(names) + ".";
 }
 
+/** Under a total that counts the premium of a policy somebody outside the family holds, such as a child's plan held by the other
+ * parent: it may not be this household's to pay (TE2 round 205 #2). */
+export function heldOutsideLine(items: readonly { product_name?: string | null; heldOutside?: string }[]): string | null {
+  const held = items.filter((i) => i.heldOutside), names = [...new Set(held.map((i) => i.heldOutside!))];
+  if (!held.length) return null;
+  const plans = [...new Set(held.map((i) => i.product_name?.trim() || "a policy"))];
+  return `Includes ${andList(plans)}, held by ${andList(names)}, who ${names.length === 1 ? "isn’t" : "aren’t"} in your family.`;
+}
+
 type OwnerLike = { id: string; display_name: string; premiums: { items: { product_name?: string | null; paidBy?: string | null }[]; oneOff: { product_name?: string | null; paidBy?: string | null }[] } };
 
 /** For a person with no premium of their own on file: the premiums listed under other people whose document prints this

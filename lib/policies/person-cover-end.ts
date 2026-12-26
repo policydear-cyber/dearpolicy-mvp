@@ -60,14 +60,14 @@ const keptWith = (relationship: string | null): string => {
 };
 const ANY_RELATION = "(?:son|daughter|child|mother|father|parent|spouse|husband|wife|partner|dependant|dependent)";
 
-function shapes(person: CoverEndPerson, onlyChild: boolean, onlyParent = false, toSomeoneElse = true): { subject: string; past: RegExp[]; coming: RegExp[] } | null {
+function shapes(person: CoverEndPerson, onlyChild: boolean, onlyParent = false, toSomeoneElse = true, /** First names that are surely theirs on this letter (calledIn). */ called: readonly string[] = []): { subject: string; past: RegExp[]; coming: RegExp[] } | null {
   const names = person.names.map((n) => n.trim()).filter((n) => n.split(/\s+/).length > 1).map((n) => TITLE + escaped(n));
   const relation = person.only && toSomeoneElse ? relationWords(person.relationship, onlyChild, onlyParent) : null;
   // "From 01/04/2027 your plan will no longer cover parents.", on a letter linked to the parent and no one else (TE2 round 182).
   const group = person.only && toSomeoneElse ? groupOf(person.relationship) : null;
   const alone = relation ? [String.raw`your\s+(?:${relation})`] : [];
   // "your son Kiran Rao", "your son, Kiran Rao,": the name decides.
-  const named = names.map((n) => String.raw`(?:your\s+${ANY_RELATION},?\s+)?${n}(?:,(?=\s))?`);
+  const named = [...names, ...(names.length ? called.map(escaped) : [])].map((n) => String.raw`(?:your\s+${ANY_RELATION},?\s+)?${n}(?:,(?=\s))?`);
   if (!named.length && !alone.length) return null;
   const who = `(?:${[...named, ...alone].join("|")})`;
   const both = (verb: string) => [String.raw`(?:(?:your|the)\s+)?${COVER}\s+(?:for|of)\s+${who}${UNDER}\s+${verb}${ON}${UNDER}`, String.raw`${who}['’]s?\s+${COVER}${UNDER}\s+${verb}${ON}${UNDER}`];
@@ -179,6 +179,11 @@ const OTHERS = String.raw`(?:your\s+own|your\s+other\s+(?:dependants?|dependents
 const GOES_ON = String.raw`(?:continues?|(?:is|are)\s+(?:not\s+affected|unaffected|unchanged)|remains?\s+(?:in\s+force|unchanged|covered)|(?:is|are)\s+still\s+covered|stays?\s+(?:covered|the\s+same|in\s+force)|does\s+not\s+change)`;
 const PERSONAL_PLAN = String.raw`(?:a|an)\s+(?:new\s+)?(?:personal|individual)\s+(?:\w+\s+)?(?:plan|policy)`;
 const CONVERT_WHEN = String.raw`(?:\s+(?:within\s+\d{1,3}\s+days\s+(?:of|after|from)\s+(?:that|this)\s+date|(?:by|before|no\s+later\s+than)\s+${DATE}))?`;
+/** The relative's own new plan, and the day to apply for it by. */
+const THEIR_DAY = String.raw`(?:within\s+\d{1,3}\s+days(?:\s+(?:of|after|from)\s+(?:that|this)\s+(?:date|day))?|(?:by|before|on\s+or\s+before|no\s+later\s+than)\s+${DATE})`;
+const OWN_ONE = String.raw`(?:can|may)\s+(?:take(?:\s+(?:up|out))?|buy|apply\s+for|have|get|move\s+to|change\s+to|switch\s+to)\s+(?:(?:a|an)\s+(?:new\s+)?(?:\w+\s+)?(?:plan|policy)\s+(?:of|in)\s+(?:his|her|their)\s+own(?:\s+name)?|(?:his|her|their)\s+own\s+(?:\w+\s+)?(?:plan|policy)|${PERSONAL_PLAN})(?:\s+(?:without|with\s+no)\s+(?:any\s+|new\s+|further\s+)?(?:health|medical)\s+(?:questions?|checks?|check-?ups?|examinations?|exams?|tests?))?`;
+const TAKE_OWN_PLAN = String.raw`${OWN_ONE}(?:,?\s+(?:if\s+(?:he|she|they|you)\s+(?:applies|apply)\s+)?${THEIR_DAY})?`;
+const THEIR_PLAN_BY = new RegExp(String.raw`(?:${OWN_ONE},?\s+(?:if\s+(?:he|she|they|you)\s+(?:applies|apply)\s+)?|if\s+[^.,;]{2,60}?\s(?:applies|apply)\s+)(?:by|before|on\s+or\s+before|no\s+later\s+than)\s+(${DATE})`, "i");
 /** Words of coming back that put this person back on nothing: a denial, a chance to ask, another person's own return. */
 const notBack = (who: string, family: string): string[] => [
   String.raw`(?:${COVER}\s+for\s+${who}|${who}['’]s?\s+${COVER}|(?:his|her|this|the)\s+${COVER})${UNDER}\s+(?:has\s+not\s+been|was\s+not|will\s+not\s+be|cannot\s+be)\s+(?:reinstated|restored|renewed)`,
@@ -191,6 +196,18 @@ const alsoFirst = (person: CoverEndPerson, rest: readonly CoverEndPerson[], subj
   const mine = [...new Set(first(person))].filter((n) => n.length > 1 && !rest.some((p) => p.names.some((o) => o.toLowerCase().split(/\s+/).includes(n))));
   return mine.length ? `(?:${subject}|${mine.map(escaped).join("|")})` : subject;
 };
+/** What the letter calls a person it has named in full: "Nico Harte turns 21 on 20 February 2027. Nico's cover under this plan will
+ * end on 28 February 2027." (TE2 round 205 #1). Their first name, when their full name is printed, no one else in the family
+ * has that word, and it stands before no other surname on the letter ("Nico Tan"). Pure. */
+function calledIn(text: string, person: CoverEndPerson, rest: readonly CoverEndPerson[], /** Enough where the sentence only says their cover goes on ("Tessa's cover is not affected."). */ firstAlone = false): string[] {
+  const full = person.names.map((n) => n.trim().split(/\s+/)).filter((w) => w.length > 1), flat = text.replace(/\s+/g, " ");
+  return [...new Set(full.filter((w) => firstAlone || new RegExp(`(?<![\\p{L}])${escaped(w.join(" "))}(?![\\p{L}])`, "iu").test(flat)).map((w) => w[0]))].filter((first) => {
+    if (first.length < 3 || rest.some((p) => p.names.some((n) => n.toLowerCase().split(/\s+/).includes(first.toLowerCase())))) return false;
+    const mine = new Set(full.flat().map((w) => w.toLowerCase()));
+    // The same line only: the next line's first word is no surname.
+    return ![...text.matchAll(new RegExp(`(?<![\\p{L}])${escaped(first)}[ \\t]+(\\p{Lu}[\\p{L}'’-]+)`, "gu"))].some((m) => !mine.has(m[1].toLowerCase()));
+  });
+}
 const harmless = (who: string, family: string, /** "you and your children", never this person's own kind of relative. */ kept = "(?!)"): RegExp[] => [
   String.raw`(?:${COVER}\s+for\s+)?(?:${family})(?:['’]s?\s+${COVER})?\s+${GOES_ON}`,
   String.raw`(?:a|any)\s+refund\s+of\s+(?:the\s+)?premiums?(?:\s+of\s+[\p{L}$£€]{0,4}\s?[\d,.]*\d)?\s+(?:will\s+be|has\s+been)\s+(?:paid|credited|made)(?:\s+to\s+(?:you|your\s+(?:bank\s+)?account))?`,
@@ -215,6 +232,8 @@ const harmless = (who: string, family: string, /** "you and your children", neve
   String.raw`any\s+claims?\s+for\s+treatment\s+(?:received\s+)?(?:after|on\s+or\s+after|from)\s+(?:that|this)\s+date\s+will\s+not\s+be\s+(?:paid|accepted|covered)`,
   String.raw`a\s+refund\s+of\s+[\p{L}$£€]{0,4}\s?\d[\d,.]*\s+(?:will\s+be|has\s+been)\s+(?:paid|credited|made)(?:\s+to\s+(?:you|your\s+(?:bank\s+)?account))?`,
   String.raw`(?:${who}|he|she|you)\s+(?:may|can)\s+apply\s+for\s+${PERSONAL_PLAN}${CONVERT_WHEN}`, String.raw`(?:${who}|he|she|you)\s+(?:may|can)\s+apply\s+for\s+${PERSONAL_PLAN}\s+within\s+\d{1,3}\s+days`,
+  // "Nico can take a plan of his own without health questions if he applies by 30 April 2027." (TE2 round 205 #1).
+  String.raw`(?:${who}|he|she)\s+${TAKE_OWN_PLAN}`, String.raw`if\s+(?:${who}|he|she|they|you)\s+(?:applies|apply)\s+${THEIR_DAY},\s+(?:${who}|he|she|they)\s+${TAKE_OWN_PLAN}`,
   String.raw`this\s+is\s+because\s+(?:${who}|he|she)\s+(?:has\s+)?(?:reached|turned|passed)\s+(?:the\s+)?(?:(?:maximum\s+)?age(?:\s+limit)?(?:\s+of)?\s+)?\d{1,3}(?:\s+on\s+${DATE})?`,
   String.raw`claims?\s+for\s+treatment\s+(?:received\s+)?(?:before|up\s+to)\s+(?:that|this)\s+date\s+(?:can|may|will)\s+still\s+be\s+(?:made|paid|submitted|claimed)(?:\s+(?:by|until)\s+${DATE}|\s+within\s+\d{1,3}\s+days)?`,
   // Not back, only able to ask, or someone else back.
@@ -282,13 +301,15 @@ export function printedPersonCoverEnds(pages: { page: number; text: string }[], 
   const onlyChild = people.filter((p) => CHILD.test(p.relationship ?? "")).length === 1;
   const onlyParent = people.filter((p) => PARENT.test(p.relationship ?? "")).length === 1;
   const own = normalizedIdentifier(letter.number ?? null);
-  const out: PersonCoverEnd[] = [];
+  const out: PersonCoverEnd[] = [], wholeText = pages.map((p) => p.text).join("\n");
+  const called = new Map(people.map((p) => [p.id, calledIn(wholeText, p, people.filter((o) => o !== p))]));
   for (const person of people) {
-    const rest = people.filter((p) => p !== person), another = toAnother(lines, person, rest), shape = shapes(person, onlyChild, onlyParent, another);
+    const rest = people.filter((p) => p !== person), another = toAnother(lines, person, rest), shape = shapes(person, onlyChild, onlyParent, another, called.get(person.id));
     if (!shape) continue;
     // Another family member's own end, or cover said to go on, is no word about this person.
-    const restShapes = rest.map((p) => shapes({ ...p, only: false }, false)).filter((x) => x != null);
-    const fine = [...harmless(alsoFirst(person, rest, shape.subject), restShapes.map((x) => x.subject).join("|") || "(?!)", another ? keptWith(person.relationship) : undefined), ...restShapes.flatMap((x) => [...x.past, ...x.coming])];
+    const restShapes = rest.map((p) => shapes({ ...p, only: false }, false, false, true, called.get(p.id))).filter((x) => x != null);
+    const goesOn = rest.map((p) => shapes({ ...p, only: false }, false, false, true, calledIn(wholeText, p, people.filter((o) => o !== p), true))).filter((x) => x != null);
+    const fine = [...harmless(alsoFirst(person, rest, shape.subject), goesOn.map((x) => x.subject).join("|") || "(?!)", another ? keptWith(person.relationship) : undefined), ...restShapes.flatMap((x) => [...x.past, ...x.coming])];
     // "You" is this person only on a letter linked to them alone and written to them.
     const toThem = !!person.only && writtenTo(lines, person, rest);
     if (toThem) fine.push(LEFT_ONLY, FAMILY_TOO, ...AFTER_LEAVING);
@@ -344,7 +365,7 @@ export function printedPersonCoverEnds(pages: { page: number; text: string }[], 
     const { day, printed, first } = hits[0];
     const passed = maturityDayCame(printed.replace(/^([A-Za-z]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4})$/, "$2 $1 $3"), first ? today : today - 1);
     if (toThem && [...lines.join(" ").matchAll(TREATED_UNTIL)].some((m) => { const until = dayFrom(m[2].replace(/(\d)(?:st|nd|rd|th)\b/i, "$1")); return until == null || until - (/^before$/i.test(m[1]) ? 1 : 0) > day; })) continue;
-    const text = lines.join(" "), within = CONVERT_WITHIN.exec(text), by = CONVERT_BY.exec(text) ?? (toThem ? OFFER_BY.exec(text) : null);
+    const text = lines.join(" "), within = CONVERT_WITHIN.exec(text), by = CONVERT_BY.exec(text) ?? (toThem ? OFFER_BY.exec(text) : null) ?? THEIR_PLAN_BY.exec(text);
     const last = within ? day + Number(within[1]) : by && !(monthFirst && EITHER_WAY(by[1])) ? dayFrom(by[1]) : null;
     const end = { on: isoOf(day), passed, convertBy: last == null ? null : isoOf(last), sentence: hits[0].sentence, documentId: letter.documentId ?? "", ...(hits.every((h) => h.leftJob) ? { dayNotPrinted: true as const } : {}) };
     out.push({ memberId: person.id, ...end });

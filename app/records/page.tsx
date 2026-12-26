@@ -22,7 +22,7 @@ import { heldPremiumLine, type HeldPremium } from "@/lib/policies/held-for-other
 import { unlinkedPremiumLine } from "@/lib/policies/unlinked-premium-line";
 import { nextOnRows } from "@/lib/policies/next-premium-line";
 import { noteParts, partsWithoutTotal } from "@/lib/format/premium-note";
-import { ownedForOthersLines, sharedElsewhereHeadline, sharedWith, sharedWithLine } from "@/lib/policies/shared-premium-lines";
+import { ownedForOthersLines, sharedElsewhereHeadline, heldOutsideLine, sharedWith, sharedWithLine } from "@/lib/policies/shared-premium-lines";
 
 type RecordRow = { id: string; family_member_name: string | null; covered_names?: string | null; insurer: string | null; product_name: string | null; policy_number: string | null; amount: string; currency: string; frequency: string | null; payment_date: string | null; period_start: string | null; starts_on?: string | null; notes: string | null };
 type Person = { id: string; display_name: string; relationship: string; premiums: CountedPremiums; notRead?: { count: number; locked: number; failed?: number }; read?: number; applications?: number; lapses?: string[] };
@@ -84,6 +84,7 @@ function PersonPremiums({ person, step, people, unownedLocked }: { person: Perso
   const money=blockMoney(p);
   // A premium that also covers other people (a shared certificate) is counted once, here: the line says so (TE2 round 21).
   const shared=p.totals.length?sharedWithLine(sharedWith(person,people)):null;
+  const heldOutside=p.totals.length?heldOutsideLine(p.items.filter(i=>i.currencyStated)):null;
   // The headline "Shares a premium counted in X's total" already says where it is counted: the folded note does not say it
   // again (TE2 round 50 #3). It leads also when one of their own policies prints no premium, so a person on someone else's
   // plan is not told only "Upload a policy schedule" (TE2 round 51 #1).
@@ -121,6 +122,7 @@ function PersonPremiums({ person, step, people, unownedLocked }: { person: Perso
       {!p.totals.length&&!leftOutOnly&&<p className="note premium-cost-line">{p.items.length?"These premiums are not added up: none of them says which currency it is in.":sharedHeadline?sharedElsewhereHeadline(person.display_name,p.countedElsewhere!,p.missing.length>0||p.oneOff.length>0):p.oneOff.length?"No monthly or yearly total: "+(p.oneOff.length===1?"the premium below is":"the premiums below are")+" paid once.":p.employerPaidLine?p.employerPaidLine:applicationOnly?applicationPremiumLine(person.display_name,person.applications!):person.read&&asksToUpload(p)&&!p.reading?noPremiumInDocumentsLine(person.display_name,person.read):"No premium found yet."}</p>}</div></div>
     {p.totals.length>0&&<PersonTotal p={p} money={money}/>}
     {shared&&<p className="note" data-testid="premium-shared-with">{shared}</p>}
+    {heldOutside&&<p className="note" data-testid="premium-held-outside">{heldOutside}</p>}
     {p.paidByOthersLine&&<p className="note" data-testid="premium-paid-by-others">{p.paidByOthersLine}</p>}
     <div className="premium-breakdown-list">
       {p.items.map(i=><PremiumRow item={i} saidAbove={allFromMedisave(p)&&p.complete===true} added={p.totals.length>0} money={money} key={i.id}/>)}

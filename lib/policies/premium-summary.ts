@@ -57,6 +57,8 @@ export type PremiumRecordRow = { id: string; policy_id: string | null; family_me
   /** Another family member the document prints as its policy owner (premium-owner.ts): "Paid by X" under the row. */
   /** Under the row: "Policy owner: X", or "Paid by X" where the document labels X the payer (lib/policies/premium-owner.ts). */
   paidBy?: string | null;
+  /** That owner or payer is nobody in the family: the total says so too (TE2 round 205 #2). */
+  heldOutside?: string;
   /** Under the row: "Deducted from salary. The employer pays the rest.", as the premium's own document prints it
    * (lib/policies/premium-salary-share.ts). */
   salaryShare?: string | null };
@@ -463,7 +465,7 @@ export function employerPaysPremium(text: string): boolean {
 /** "The school pays the premium.", a whole sentence with nothing else in it, is the same statement the other way round (TE2
  * round 161 #3): read as "The premium is paid by the school.", so every rule here meets one form of it. "The school pays the
  * premium for the first year", "pays half the premium" and "Your employer pays the premium and deducts it" stay as printed. */
-const PAYS_IT = new RegExp(String.raw`(?<=^|(?<!,)\n|[.;])([ \t]*)(${PAYER_NAME})[ \t]+(?:pays|(?:has|have)[ \t]+paid|is[ \t]+paying)[ \t]+(?:for[ \t]+)?(?:all[ \t]+(?:of[ \t]+)?|the[ \t]+(?:full|whole|entire)[ \t]+)?(?:the[ \t]+|your[ \t]+|this[ \t]+)?(?:policy[ \t]+)?premiums?(?:[ \t]+in[ \t]+full)?[ \t]*(?=[.;\n]|$)`, "gi");
+const PAYS_IT = new RegExp(String.raw`(?<=^|(?<!,)\n|[.;])([ \t]*)(${PAYER_NAME})[ \t]+(?:pays|(?:has|have)[ \t]+paid|is[ \t]+paying)[ \t]+(?:for[ \t]+)?(?:all[ \t]+(?:of[ \t]+)?|the[ \t]+(?:full|whole|entire)[ \t]+)?(?:the[ \t]+|your[ \t]+|this[ \t]+)?(?:policy[ \t]+)?premiums?(?:[ \t]+in[ \t]+full)?(?:[ \t]+for[ \t]+(?:(?:all|each|every)[ \t]+)?(?:(?:of[ \t]+)?(?:its|the|our|their)[ \t]+)?(?:members?|pupils?|students?|players?))?[ \t]*(?=[.;\n]|$)`, "gi");
 /** A line that runs on in lower case is not the whole sentence ("The school pays the premium / for the first year"). */
 /** "This plan is paid for by the school.", also a whole sentence (TE2 round 203 #4). */
 const PLAN_PAID = new RegExp(String.raw`(?<=^|(?<!,)\n|[.;])([ \t]*)(?:this|the|your)[ \t]+(?:(?:group|school|student|insurance|accident)[ \t]+){0,2}(?:plan|policy|cover(?:age)?|insurance|scheme)[ \t]+(?:is|has[ \t]+been)[ \t]+(?:(?:fully|entirely|wholly)[ \t]+)?paid[ \t]+for[ \t]+(?:in[ \t]+full[ \t]+)?by[ \t]+(${PAYER_NAME})[ \t]*(?=[.;\n]|$)`, "gi");
@@ -926,7 +928,7 @@ type FiledPremium = { member_id: string; doc_id: string | null; policy_id_text: 
 /** A document's printed lapse, with every premium record of the account read from that document (all people's, so a
  * family statement's lapse is matched against the whole file, not one person's share of it: TE2 #965). */
 type DocumentLapse = { lapse: PrintedLapse; records: { id: string; number: string | null; page: number | null; product: string | null }[] };
-export type PremiumSummaryMemo = { /** Held for one person's summary (startPremiumReads): what is asked of their own documents alone stays asked of those. */ one?: true; filed?: Promise<FiledPremium[]>; lapsed?: Promise<Map<string, DocumentLapse>>; paidUp?: Promise<Map<string, DocumentLapse>>; employerPaid?: Promise<Map<string, string>>; rolePriced?: Promise<Map<string, string>>;
+export type PremiumSummaryMemo = { /** The Premiums page alone: a premium left out is quoted when its paper prints what was paid (TE2 round 205 #3). */ quotePaid?: true; /** Held for one person's summary (startPremiumReads): what is asked of their own documents alone stays asked of those. */ one?: true; filed?: Promise<FiledPremium[]>; lapsed?: Promise<Map<string, DocumentLapse>>; paidUp?: Promise<Map<string, DocumentLapse>>; employerPaid?: Promise<Map<string, string>>; rolePriced?: Promise<Map<string, string>>;
   pointedPages?: Promise<Map<string, { page_number: number; text: string }[]>>; premiumPapers?: Promise<{ id: string; policy_number: string | null; insurer: string | null }[]>;
   pageCounts?: Promise<Map<string, { page_number: number; text: string }[]>>;
   /** The household's documents that print cover through work: one read for the household. */
@@ -938,6 +940,13 @@ export type PremiumSummaryMemo = { /** Held for one person's summary (startPremi
   /** Each person's ended documents (endedFor), read once per person for the household. */
   endedBy?: Map<string, Promise<EndedDocuments>> };
 type EndedDocuments = { ids: Set<string>; cancelled: Set<string>; surrendered?: Set<string>; lapsed?: Set<string>; matured?: Set<string>; ended?: Set<string> };
+/** "Total premium paid: S$680.00" on a schedule or certificate, its only premium (TE2 round 205 #3), by document. */
+async function paidLines(accountId: string, documentIds: readonly string[]): Promise<Map<string, string>> {
+  const { printedPremiumLine } = await import("@/lib/policies/held-for-others");
+  const pages = (await query<{ id: string; text: string }>(`SELECT pg.policy_id::text AS id,pg.text FROM policy_pages pg JOIN policies d ON d.id=pg.policy_id AND d.account_id=pg.account_id
+    WHERE pg.account_id=$1 AND pg.policy_id=ANY($2::uuid[]) AND ${activePredicate("d")} AND d.document_role IN ('personal_schedule','schedule','certificate') AND pg.text ~* 'premium' ORDER BY pg.policy_id,pg.page_number`, [accountId, [...documentIds]])).rows;
+  return new Map([...new Set(pages.map((p) => p.id))].flatMap((id) => { const line = printedPremiumLine(pages.filter((p) => p.id === id).map((p) => p.text)); return line && /^(?:total\s+)?premium\s+paid\b/i.test(line) ? [[id, line] as const] : []; }));
+}
 /** The pages of the household's documents that point to a page for the premium ("Premium …: see page 3"; TE2 round 73 #2),
  * every page of each, by document: one query for the household. */
 /** Each page's printed "Page x of N" of the household's documents that print one (only those lines, not the page text), by
@@ -1419,6 +1428,8 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
   let missingPolicies: { policy_number: string | null; product_name: string | null; insurer: string | null }[] = [];
   const missingPage = new Map<string, number>();
   const missingPart = new Map<string, { have: number[]; total: number }>();
+  /** What its own document prints as paid, for a policy with no premium by the month or year. */
+  const missingPaid = new Map<string, string>();
   try {
     const inventory = await loadPolicyInventory(accountId, [member]);
     inventoryDocumentIds = new Set(inventory.contracts.flatMap((c) => [...c.documents, ...c.references].map((d) => d.id)));
@@ -1533,6 +1544,8 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
           if (part) missingPart.set(d.name, part);
         }
       }
+      const unsaid = memo?.quotePaid ? rest.filter((d) => !missingPart.has(d.name)) : [];
+      if (unsaid.length) for (const [id, line] of await paidLines(accountId, unsaid.map((d) => d.id)).catch(() => new Map<string, string>())) missingPaid.set(unsaid.find((d) => d.id === id)!.name, line);
     }
     // Cover through work prints no premium for the employee, who gets no renewal notice or receipt for it either: it is still
     // named as left out, with no upload asked for (TE2 round 172 #4). A page that is missing is still asked for.
@@ -1588,11 +1601,12 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
     : null;
   // "Confirmed", never "printed": a premium the document prints but the checker could not tie to its page lands here too
   // (TE2 round 69 #3: three rupee premiums, all printed, were said to print none).
-  const unconfirmed = missing.filter((name) => !missingPage.has(name) && !missingPart.has(name));
+  const unconfirmed = missing.filter((name) => !missingPage.has(name) && !missingPart.has(name)).filter((name) => !missingPaid.has(name));
   const missingNote = [
     unconfirmed.length ? "The total leaves out " + firstFourAndMore(unconfirmed) + ": no premium could be confirmed from the documents on file for " + (unconfirmed.length === 1 ? "it" : "them") + "." : null,
     ...[...missingPageParts(missing.filter((name) => missingPage.has(name)).map((name) => ({ name, page: missingPage.get(name)! }))),
-      ...partialCopyParts(missing.filter((name) => !missingPage.has(name) && missingPart.has(name)).map((name) => ({ name, ...missingPart.get(name)! })))]
+      ...partialCopyParts(missing.filter((name) => !missingPage.has(name) && missingPart.has(name)).map((name) => ({ name, ...missingPart.get(name)! }))),
+      ...missing.filter((name) => !missingPage.has(name) && missingPaid.has(name)).map((name) => name + ": its document prints “" + missingPaid.get(name)! + "”, which is not a monthly or yearly premium")]
       .map((part, i) => (i === 0 && !unconfirmed.length ? "The total leaves out " : "It also leaves out ") + part + "."),
   ].filter(Boolean).join(" ") || null;
   // Every figure the note prints shares the money style of the rows above it (TE2 round 152 #2).
