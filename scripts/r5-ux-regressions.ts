@@ -138,8 +138,10 @@ async function main() {
     assert.equal(none, "None (leave “$” as is)");
     assert.ok(none.length <= 24, "fits a closed select at 390px");
     const deleted = read("app/household/deleted/page.tsx");
-    assert.match(deleted, /Start a new household/);
-    assert.match(deleted, /Sign out/);
+    assert.match(deleted, /<StartHousehold /);
+    const next = read("components/start-household.tsx");
+    assert.match(next, /Start a new household/);
+    assert.match(next, /Sign out/);
     assert.match(read("app/api/household/start/route.ts"), /ROUTE_AUTH = "authenticated"/);
   });
   await test("chat: 2,000-character limit with a counter, a conflict says what happened and offers a reload, the open chat survives a reload", () => {

@@ -52,7 +52,7 @@ const operatorNav: NavItem[] = [
 // /confirm is where an emailed link lands, before this browser is signed in (lib/auth/email-link.ts).
 const SIGNED_OUT_PATHS = new Set(["/login", "/signup", "/reset-password", "/privacy", "/terms", "/confirm"]);
 /** Signed in, but with no household to navigate. */
-const NO_NAV_PATHS = new Set(["/household/deleted", "/privacy", "/terms"]);
+const NO_NAV_PATHS = new Set(["/household/deleted", "/household/none", "/privacy", "/terms"]);
 
 /** Ends the Supabase session on the server (which clears the session cookie), then leaves for the sign-in page.
  *
@@ -254,7 +254,7 @@ export default function AppShell({ children, signedIn = true }: { children: Reac
         </div>
         {/* Household pages only; Account settings has its own currency section. */}
         {/* Not on the join page: an invited person is about to join a household whose owner chose its currency. */}
-        {householdPage && pathname !== "/household" && pathname !== "/invite" && pathname !== "/update-password" && <HouseholdCurrencyPrompt key={pathname} />}
+        {householdPage && pathname !== "/household" && pathname !== "/invite" && pathname !== "/update-password" && <HouseholdCurrencyPrompt key={pathname} needsHousehold={!pathname.startsWith("/learn")} />}
         {!signedOutPage && <SignedOutNotice path={pathname} />}
         {!signedOutPage && stillSignedIn && (
           <div className="alert error signed-out-notice" role="alert" data-testid="still-signed-in-notice">

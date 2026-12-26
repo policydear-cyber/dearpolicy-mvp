@@ -8,6 +8,7 @@ import { Icon } from "@/components/icons";
 import { customerMessage } from "@/components/customer-text";
 import { clearHouseholdDeviceMemory } from "@/components/device-memory";
 import { HOUSEHOLD_CURRENCIES, HOUSEHOLD_CURRENCY_LABELS, NO_HOUSEHOLD_CURRENCY } from "@/lib/documents/household-currency-options";
+import { hasNoHousehold, openNoHousehold } from "@/components/no-household";
 import { forHousehold } from "@/components/for-household";
 import { send } from "@/components/customer-fetch";
 import { useSending } from "@/components/use-sending";
@@ -59,6 +60,7 @@ export default function HouseholdPage() {
   async function refresh() {
     const response = await send("/api/household");
     const householdRes = await response.json().catch(() => ({}));
+    if (response.ok && hasNoHousehold(householdRes)) return openNoHousehold();
     // The server lists the caller's memberships apart from the open household, so one without the other is a failed read.
     if (!response.ok || !Array.isArray(householdRes.memberships) || (householdRes.memberships.length > 0 && !householdRes.activeHouseholdName)) return setLoadFailed(true);
     setLoadFailed(false);
@@ -190,7 +192,6 @@ export default function HouseholdPage() {
       <AccountTabs />
 
       {loadFailed && <div className="alert error" role="alert" data-testid="household-load-failed">{loaded ? <strong>This page may be out of date.</strong> : <strong>Your household couldn&rsquo;t be loaded.</strong>}<span> {loaded ? "" : "Nothing in it has changed. "}Refresh the page in a moment.</span></div>}
-      {loaded && !householdName && <p className="lead">You&apos;re not part of a household yet. If someone invited you, open the invitation link they sent you.</p>}
 
       {householdName !== null && (
         <>

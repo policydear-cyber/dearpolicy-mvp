@@ -391,6 +391,8 @@ export default function PoliciesPage() {
     // Another household was opened since, in another tab. This page keeps showing the one it showed: swapping the list
     // under a file already chosen would send that file to the other one (Test engineer, PR 1556).
     if (household.current && p.householdId && p.householdId !== household.current) return false;
+    // Opened between the two answers: the people belong to the other household, so neither answer is used.
+    if (p.householdId && f?.householdId && f.householdId !== p.householdId) { if (!polling) setLoadFailed(true); return false; }
     setLoadFailed(false);
     // What each document was found to pay for. A household on the benefit table: from its table rows (documentTableKinds),
     // never from its Coverage rows, which stopped updating; the table not loaded (an error, offline): no Found line.

@@ -157,3 +157,11 @@ test("Documents checking on its own never swaps to another household under a fil
   await expect(page.locator(".upload-status.error")).toContainText(REFUSED);
   expect(sent).toEqual(["POST /api/policies/upload/start?household=h1"]);
 });
+
+test("Documents never offers one household's people beside another's documents", async ({ page }) => {
+  await mock(page);
+  await page.route(/\/api\/family(\?.*)?$/, (route) => route.fulfill({ json: { householdId: "h2", family: [{ id: "p9", display_name: "Robin Example", relationship: "self", policy_count: 0 }], profile: { sexField: true } } }));
+  await page.goto("/policies");
+  await expect(page.getByTestId("documents-load-failed")).toBeVisible();
+  await expect(page.getByText("Robin Example")).toHaveCount(0);
+});

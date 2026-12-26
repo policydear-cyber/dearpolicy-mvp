@@ -191,6 +191,24 @@ test("Someone the owner removed is told so once, and the next person on that bro
   await member.reload();
   await expect(member.getByTestId("household-currency-prompt")).toBeVisible();
   await expect(told).toHaveCount(0);
+
+  // They delete the empty household of their own too, and come back later still signed in: one page says so and starts
+  // a new one. Every page used to say its list couldn't be loaded, for good.
+  const own = await (await member.request.get("/api/household")).json();
+  const deleted = await member.evaluate(async (name) => (await fetch("/api/household", { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ confirmName: name }) })).status, own.activeHouseholdName);
+  expect(deleted).toBe(200);
+  for (const path of ["/", "/policies", "/household"]) {
+    await member.goto(path);
+    await expect(member.getByRole("heading", { level: 1 })).toHaveText("You’re not in a household now.");
+    expect(new URL(member.url()).pathname).toBe("/household/none");
+  }
+  await member.getByRole("button", { name: "Start a new household" }).click();
+  await member.waitForURL((u) => u.pathname === "/family");
+  await expect(member.getByTestId("household-currency-prompt")).toBeVisible();
+  await expect(member.locator("main .alert.error")).toHaveCount(0);
+  // With a household again, that page has nothing to say.
+  await member.goto("/household/none");
+  await member.waitForURL((u) => u.pathname === "/");
   await context.close();
 });
 
