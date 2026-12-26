@@ -316,6 +316,11 @@ export async function linkRelatedReferenceDocuments(accountId: string, policyId:
 const PAID_ROLES = ["premium_receipt", "renewal_statement", "annual_statement", "claim_receipt"];
 /** Marks a match made by this rule, so it alone is looked at again (a plan match has 0.95 or 0.82). */
 const LOOSE_PAGE_CONFIDENCE = 0.9;
+/** The household has said whose this page is: a match this rule made to anyone else goes. Matches to a plan's wording stay.
+ * `run` is the caller's own transaction, when it has one. */
+export async function dropLoosePageMatches(accountId: string, policyId: string, keep: string[], run: (sql: string, params: unknown[]) => Promise<unknown> = query): Promise<void> {
+  await run(`DELETE FROM policy_members WHERE policy_id=$1 AND account_id=$2 AND source='scheme_reference_match' AND confidence=${LOOSE_PAGE_CONFIDENCE} AND NOT (family_member_id=ANY($3::uuid[]))`, [policyId, accountId, keep]);
+}
 /** A page uploaded on its own is filed with the person whose schedule it completes (lib/documents/loose-page.ts), whichever of
  * the two was read first. A plan match only: what it prints is their plan's wording, never cover of its own. A page that
  * anyone is already linked to, or that names someone, is left as it is. A match this rule made is taken back once another

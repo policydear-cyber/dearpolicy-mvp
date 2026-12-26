@@ -43,7 +43,8 @@ async function main() {
   if (process.env.DEARPOLICY_DISPOSABLE_DB !== "1" || !/@(localhost|127\.0\.0\.1)[:/]/.test(process.env.DATABASE_URL ?? "")) console.log("SKIP the links on a database (none disposable)");
   else {
     const { query, pool } = await import("@/lib/db/client");
-    const { linkLoosePages } = await import("@/lib/policies/linking");
+    const { dropLoosePageMatches, linkLoosePages } = await import("@/lib/policies/linking");
+    const { saveDocumentCoverage } = await import("@/lib/policies/coverage-assignments");
     const account = randomUUID();
     await query("INSERT INTO accounts(id,name) VALUES($1,'Loose page test household')", [account]);
     const member = async (name: string) => (await query<{ id: string }>("INSERT INTO family_members(account_id,display_name,relationship) VALUES($1,$2,'other') RETURNING id", [account, name])).rows[0].id;
@@ -84,6 +85,18 @@ async function main() {
         await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source,confidence) VALUES($1,$2,$3,'scheme_reference_match',0.82),($4,$2,$3,'user_declared',1)", [plan, corvin, account, own]);
         const other = await doc({ ...schedule("HL-LT-6601", "Corvin Tamsin"), member: corvin }); await linkLoosePages(account, other);
         assert.deepEqual(await links(plan), ["corvin:scheme_reference_match"]); assert.deepEqual(await links(own), ["corvin:user_declared"]);
+      });
+      await T("D5 the household says whose page it is: the match to anyone else goes and stays away, a plan's wording match stays", async () => {
+        await doc({ ...schedule("HL-LT-8801", "Oriel Tamsin"), member: oriel });
+        const id = await doc(page("HL-LT-8801")); await linkLoosePages(account, id); assert.deepEqual(await links(id), ["oriel:scheme_reference_match"]);
+        const give = (policyId: string, to: string) => saveDocumentCoverage({ accountId: account, policyId, ownerId: oriel, assignments: [{ familyMemberId: to, tier: null }] });
+        await give(id, corvin); assert.deepEqual(await links(id), ["corvin:user_declared"]);
+        await linkLoosePages(account, id); assert.deepEqual(await links(id), ["corvin:user_declared"]);
+        const same = await doc(page("HL-LT-8801")); await linkLoosePages(account, same); await give(same, oriel); assert.deepEqual(await links(same), ["oriel:user_declared"]);
+        const home = await doc(page("HL-LT-8801")); await linkLoosePages(account, home); await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source,confidence) VALUES($1,$2,$3,'user_declared',1)", [home, corvin, account]);
+        await dropLoosePageMatches(account, home, [corvin]); assert.deepEqual(await links(home), ["corvin:user_declared"], "said on Home");
+        const plan = await doc(page("HL-LT-8802")); await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source,confidence) VALUES($1,$2,$3,'scheme_reference_match',0.82)", [plan, oriel, account]);
+        await give(plan, corvin); assert.deepEqual((await links(plan)).sort(), ["corvin:user_declared", "oriel:scheme_reference_match"]);
       });
     } finally { await query("DELETE FROM accounts WHERE id=$1", [account]).catch(() => undefined); await pool.end(); }
   }

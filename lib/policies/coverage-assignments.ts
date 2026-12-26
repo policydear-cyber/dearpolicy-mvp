@@ -1,7 +1,7 @@
 import { query } from "@/lib/db/client";
 import { withServiceTransaction } from "@/lib/db/authz-client";
 import { exclusionsReady } from "@/lib/policies/member-exclusions";
-import { findFamilyMatch, syncInsuredPersonToMember } from "@/lib/policies/linking";
+import { dropLoosePageMatches, findFamilyMatch, syncInsuredPersonToMember } from "@/lib/policies/linking";
 import type { PolicyExtraction } from "@/lib/ai/extract-policy";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 
@@ -50,6 +50,9 @@ export async function saveDocumentCoverage(args: {
        RETURNING family_member_id::text AS family_member_id`,
       [args.policyId, args.accountId, ids, NOT_SHOWN_AS_COVERED],
     )).rows.map((r) => r.family_member_id);
+    // A page on its own that was matched to someone by its policy number (linkLoosePages): the household has now said whose it
+    // is, so the match to anyone else goes. Matches to a plan's wording stay, as the picker never showed them.
+    await dropLoosePageMatches(args.accountId, args.policyId, ids, (sql, params) => client.query(sql, params));
     if (removed.length) {
       const scope = [args.accountId, args.policyId, removed];
       await client.query(`DELETE FROM policy_coverages WHERE account_id=$1 AND policy_id=$2 AND family_member_id=ANY($3::uuid[])`, scope);
