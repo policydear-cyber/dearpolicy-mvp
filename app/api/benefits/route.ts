@@ -29,7 +29,8 @@ import { amountAlternatives } from "@/lib/policies/amount-alternatives";
 import { PLAN_COLUMNS_NOTE,conditionsWithPlan,planCellRun,planColumnFigure,type PlanColumnReading } from "@/lib/insurance/scale-limit";
 import { maskShownText,sentName } from "@/lib/chat/identity-numbers";
 import { documentKinds,type DocumentKind } from "@/lib/coverage/table-figures";
-import { REFERENCE_ROLES } from "@/lib/documents/intelligence";
+import { PERSONAL_AUTHORITY_ROLES,REFERENCE_ROLES } from "@/lib/documents/intelligence";
+import { notTakenOnPage } from "@/lib/benefit-table/row-status";
 import { NO_COVER_READING_ROLES } from "@/lib/documents/messy";
 import { trustedPolicyStatePredicate } from "@/lib/policies/trusted";
 import { nameToCheckNotes } from "@/lib/policies/name-to-check-notes";
@@ -308,18 +309,20 @@ export async function GET(request:NextRequest){
         return kinds.size>0&&people.length>0&&people.every(id=>shown.filter(c=>c.ownerId===id).some(c=>c.coverages.some(cover=>
           kinds.has(normalizeCoverageCategory(cover.category))&&cover.amount!=null&&cover.amount>0&&!!cover.currency)));
       })():false;
+      // An optional cover this person's own schedule prints as not taken: its words, never its amount.
+      const notTaken=PERSONAL_AUTHORITY_ROLES.has(row.document_role??"")?notTakenOnPage(row.quote,row.quote):null;
       return {
         id:row.id,policyId:row.policy_id,
         productName:row.product_name??row.document_product,
         wholeSum,foundSum,
         // For a "% of Sum Insured" rule: whose sum insured, from which plan.
-        calculatedAgainst,
+        calculatedAgainst:notTaken?[]:calculatedAgainst,
         // Without a plan cell run into the name only beside this household's own plan figure (Critic R394 M2).
         benefitName:nameWithoutPlanCell(row.benefit_name,row.quote,{householdFigure:planFigure!=null}),
         traits:Array.isArray(row.traits)?row.traits:[],
         ...formula,
         // The whole point of the screen: the rule as a sentence, not a schema.
-        pays:term?describeScheduleTerm(row.row_kind!,stub.formulaValue,saidIn,`${row.benefit_name} ${row.quote??""}`):describeBenefitFormula({...formula,currency:saidIn,quote:stub.quote,benefitName:stub.benefitName,reviewedAt:stub.reviewedAt}),
+        pays:notTaken?notTaken.charAt(0).toUpperCase()+notTaken.slice(1):term?describeScheduleTerm(row.row_kind!,stub.formulaValue,saidIn,`${row.benefit_name} ${row.quote??""}`):describeBenefitFormula({...formula,currency:saidIn,quote:stub.quote,benefitName:stub.benefitName,reviewedAt:stub.reviewedAt}),
         ...(fromSettings&&!fromSettings.stated?{currencyFromSettings:true as const}:{}),
         // The column of a multi-column table: the plan tier or person class.
         tier:row.tier,rowKind:row.row_kind??"benefit",

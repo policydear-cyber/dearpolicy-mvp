@@ -1,6 +1,7 @@
 /** Coverage's summary of one cover: which few rows lead its card, the short text of each amount, and the full list grouped
  * by section. Pure, and used in the browser, so it takes only the fields the page receives. Nothing here changes an
  * amount: it chooses which rows to show first and how to word them, never a figure. */
+import { isNotTaken } from "./row-status";
 import type { Figure, TableRow } from "./assemble";
 import { isPeopleUnit } from "./per-unit";
 import { namesWaiverRider } from "@/lib/documents/waiver-rider";
@@ -217,6 +218,8 @@ export function hidesNoSumLine(rows: SummaryRow[]): boolean {
 /** What a row pays in a few words: "As charged", "Up to S$5,000", "S$150 a day", "S$125,000". Never a figure the row does
  * not carry; a row with no amount says why in `note`. */
 export function shortFigure(r: SummaryRow): { text: string; note: string | null } {
+  // An optional cover the schedule prints as not taken: its words, never its amount.
+  if (isNotTaken(r.notInForce)) return { text: r.notInForce!.charAt(0).toUpperCase() + r.notInForce!.slice(1), note: null };
   const f = r.figure;
   const m = (x: { amount: number; currency: string | null }) => money(x.amount, x.currency) + (x.currency ? "" : " (currency not stated)");
   if (f.kind === "none") {
@@ -300,7 +303,7 @@ const amountOf = (f: Figure) => (f.kind === "printed" || f.kind === "worked_out"
  * benefit name are never chosen. */
 export function keyBenefits(rows: SummaryRow[]): number[] {
   const usable = rows.map((r, i) => ({ r, i })).filter(({ r }) =>
-    r.figure.kind !== "projected" && !r.valueAt && r.pays !== "not_covered" && (r.figure.kind !== "none" || r.pays === "as_charged"));
+    r.figure.kind !== "projected" && !r.valueAt && r.pays !== "not_covered" && !isNotTaken(r.notInForce) && (r.figure.kind !== "none" || r.pays === "as_charged"));
   const tier = (r: SummaryRow) => (LIFE.test(r.benefit) ? 0 : HOSPITAL.test(r.benefit) ? 1 : OWN_SHARE.test(r.benefit) ? 2 : 3);
   const ordered = usable.sort((a, b) => tier(a.r) - tier(b.r) || (tier(a.r) === 3 ? amountOf(b.r.figure) - amountOf(a.r.figure) : 0) || a.i - b.i);
   const asCharged = rows.filter((r) => r.pays === "as_charged").length * 2 > rows.length;

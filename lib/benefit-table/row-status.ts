@@ -118,5 +118,28 @@ export function notInForceOnPage(pageText: string | null | undefined, excerpt: s
   return found.every((f) => f != null && f.toLowerCase() === found[0]!.toLowerCase()) ? found[0] : null;
 }
 
+/** What a schedule prints of an optional cover the household did not take: "Dental: S$500 (not taken up)", "Critical illness
+ * rider: S$100,000 - declined" stood as cover (wording probe, 26 Dec). A closed list, always a whole bracket, a whole cell or all
+ * that follows a dash, a comma or a colon at the end of the row: "GST not included" and "not covered if pregnant" are no status. */
+const NOT_TAKEN = String.raw`(?:(?:cover\s+|benefit\s+|rider\s+|option\s+)?not\s+(?:taken(?:[\s-]+up)?|selected|chosen|purchased|bought|opted(?:\s+for)?|elected|applied\s+for|included|insured|covered|required)|(?:cover\s+)?declined|opted\s+out|unselected)(?:\s+(?:by\s+(?:you|the\s+(?:policy\s*holder|insured|proposer))|(?:for|under|in)\s+(?:this|your)\s+(?:policy|plan)))?`;
+const NOT_TAKEN_END = new RegExp(String.raw`^(.*\S)\s*(?:\(\s*(${NOT_TAKEN})\s*\)|(?:[\t:,;]|\s[-\u2013\u2014]|\s{2})\s*(${NOT_TAKEN}))\s*[.*\u2020]?\s*$`, "i");
+export const isNotTaken = (status: string | null | undefined) => !!status && new RegExp(`^${NOT_TAKEN}$`, "i").test(status.trim());
+/** The words the page's own row ends with to say the household did not take this cover, or null. One row, printed once or each
+ * time the same, with one figure at most: with two, the words may be one plan's. */
+export function notTakenOnPage(pageText: string | null | undefined, excerpt: string | null | undefined): string | null {
+  const want = squash((excerpt ?? "").split("\n")[0] ?? "");
+  if (want.length < 8) return null;
+  const lines = (pageText ?? "").split("\n").filter((l) => squash(l).includes(want));
+  const found = lines.map((l) => {
+    const m = NOT_TAKEN_END.exec(l.trim());
+    // Several cells before it that hold no name or figure but another status are other plans' columns.
+    if (!m || (m[1].match(FIGURES) ?? []).length > 1 || cellsOf(m[1]).slice(1).some((c) => /^(?:(?:not\s+)?(?:covered|included|selected|taken(?:\s+up)?)|yes|no|nil|optional|\u2713|\u2714|x|-)$/i.test(c))) return null;
+    return (m[2] ?? m[3]).replace(/\s+/g, " ");
+  });
+  return lines.length && found.every((f) => f != null && f.toLowerCase() === found[0]!.toLowerCase()) ? found[0] : null;
+}
+const FIGURES = new RegExp(`${CURRENCY_BEFORE}\\d[\\d,]*(?:\\.\\d+)?|\\b\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?`, "g");
+
 /** What Coverage and the chat say of a cover whose own schedule row prints such a status, in the schedule's words. */
-export const notInForceNote = (status: string) => `The schedule shows this cover as \u201c${status}\u201d, so it may no longer be in force.`;
+export const notInForceNote = (status: string) => isNotTaken(status) ? `The schedule shows this cover as \u201c${status}\u201d, so it isn\u2019t part of the policy.`
+  : `The schedule shows this cover as \u201c${status}\u201d, so it may no longer be in force.`;
