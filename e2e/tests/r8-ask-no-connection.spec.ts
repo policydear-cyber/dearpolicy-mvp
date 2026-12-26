@@ -97,3 +97,72 @@ test("A connection that stays lost says the question is saved, and does not offe
   await expect(page.locator(".chat-window")).toContainText("Your question is saved, and the answer may still arrive.");
   await expect(page.locator("form textarea").first()).toHaveValue("");
 });
+
+// Nothing on the page runs while the phone is locked: that time was counted as waiting, and the answer given up on unlocking.
+test("A phone locked for ten minutes while the answer is on its way still shows the answer", async ({ page }) => {
+  await page.clock.install();
+  let ready = false, checks = 0;
+  await open(page, async (route, _m, p) => { if (p !== "/api/chat/jobs/j1") return false; checks++; if (ready) return false; await json(route, { job: { status: "running", progress: null } }); return true; });
+  await ask(page);
+  await expect.poll(async () => { await page.clock.runFor(600); return checks; }).toBeGreaterThan(1);
+  ready = true;
+  await page.clock.fastForward(10 * 60_000);
+  await expect(async () => { await page.clock.runFor(600); await expect(page.getByText("Dental is covered up to S$500.").first()).toBeVisible({ timeout: 200 }); }).toPass();
+  await expect(page.locator(".chat-window")).not.toContainText("stopped waiting");
+});
+
+test("An answer the page stopped waiting for appears by itself once the connection is back", async ({ page }) => {
+  await page.clock.install();
+  let lost = true;
+  await open(page, async (route, _m, p) => {
+    if (p === "/api/chat/jobs/j1" && lost) { await route.abort("internetdisconnected"); return true; }
+    if (p !== "/api/chat/history/c1") return false;
+    await json(route, { conversation: { revision: 1, family_member_id: "m1" }, nextCursor: null, messages: [{ id: "u1", role: "user", content: "Is dental covered?" }, { id: "a1", role: "assistant", content: ANSWER.summary, answer_json: ANSWER }] });
+    return true;
+  });
+  await ask(page);
+  await expect(page.locator(".message.user")).toHaveCount(1);
+  for (let i = 0; i < 40; i++) { await page.clock.runFor(2_100); await page.waitForTimeout(20); }
+  await expect(page.getByTestId("chat-stopped-waiting")).toBeVisible();
+  lost = false;
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect(page.getByText("Dental is covered up to S$500.").first()).toBeVisible();
+  await expect(page.getByTestId("chat-stopped-waiting")).toHaveCount(0);
+  await expect(page.locator(".message.user")).toHaveCount(1);
+});
+
+test("Coming back to the page never touches a question being typed", async ({ page }) => {
+  await page.clock.install();
+  let opened = 0;
+  await open(page, async (route, _m, p) => {
+    if (p === "/api/chat/history/c1") opened++;
+    if (p !== "/api/chat/jobs/j1") return false;
+    await route.abort("internetdisconnected"); return true;
+  });
+  await ask(page);
+  await expect(page.locator(".message.user")).toHaveCount(1);
+  for (let i = 0; i < 40; i++) { await page.clock.runFor(2_100); await page.waitForTimeout(20); }
+  await expect(page.getByTestId("chat-stopped-waiting")).toBeVisible();
+  await page.locator("form textarea").first().fill("And what about glasses?");
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await page.waitForTimeout(300);
+  expect(opened).toBe(0);
+  await expect(page.locator("form textarea").first()).toHaveValue("And what about glasses?");
+});
+
+for (const [name, status, body] of [
+  ["a bare \"Forbidden\"", 403, { error: "Forbidden" }], ["too many requests with no words", 429, {}], ["\"Invalid request\"", 400, { error: "Invalid request" }],
+] as const) test(`A question refused with ${name} is never said to be saved`, async ({ page }) => {
+  await open(page, async (route, m, p) => { if (p !== "/api/chat" || m !== "POST") return false; await json(route, body, status); return true; });
+  await ask(page);
+  const alert = page.locator(".chat-window [role=alert]");
+  await expect(alert).toContainText("DearPolicy couldn\u2019t take this question just now. Wait a minute, then try again.");
+  await expect(alert).not.toContainText(/is saved|Forbidden|Invalid/);
+  await expect(page.locator("form textarea").first()).toHaveValue("Is dental covered?");
+});
+test("A question refused in the server's own words keeps them", async ({ page }) => {
+  const said = "The person this chat is about is no longer in your family list. Start a new chat, then ask again.";
+  await open(page, async (route, m, p) => { if (p !== "/api/chat" || m !== "POST") return false; await json(route, { error: said }, 404); return true; });
+  await ask(page);
+  await expect(page.locator(".chat-window [role=alert]")).toContainText(said);
+});

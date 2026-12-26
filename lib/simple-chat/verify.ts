@@ -2681,6 +2681,10 @@ const unsaidLetter = (cut: string, line: string, above: string) => {
   const cents = cut.replace(CENTS_M, elsewhere || WHY_CENTS.test(line) || wrapped ? "$1 " : "");
   return cents === cut && elsewhere ? cut.replace(EITHER_M, "$1") : cents;
 };
+/** Words of a price near a figure: a cost, a fee, a sum paid each month, a woman's price beside a man's. */
+const SAYS_PRICE = /\b(?:costs?|charges?|fees?|prices?|payable\s+by\s+you|you\s+pay|contributions?|a\s+month|per\s+month|each\s+month)\b|\d\s?F\b/i;
+/** "S$1.50M", "S$2.00M": read as cents, these are a few dollars. */
+const FEW_DOLLARS_M = /((?:\$|RM|[A-Z]{3})\s?)\d\.\d0\s?M(?![A-Za-z])/g;
 const CENTS_M = /((?:\$|RM|[A-Z]{3})\s?(?:\d{1,3}\.\d0|\d{2,3}(?=\s)))\s?M(?![A-Za-z])/g;
 /** A quote whose "S$85M" stands under a heading of premiums, sexes or sizes, with the letter set aside: "Premium per month (M =
  * male)" over "35 | S$85M" (Test engineer, PR 1550). A heading prints no sum, and one that names a cover too settles nothing. */
@@ -2701,6 +2705,11 @@ function withoutLetters(pageText: string, found: Found): Found {
   const printed = pageText.split("\n"), first = pageText.slice(0, row.start).split("\n").length - 1, quoted = found.excerpt.split("\n");
   const lines = quoted.map((l, i) => (coverInMillions(printed, first + i) ? inMillions(l) : coversInMillions(l) ? unsaidLetter(l, printed[first + i] ?? "", printed[first + i - 1] ?? "") : l));
   if (lines.some((l, i) => l !== quoted[i])) return { ...found, excerpt: lines.join("\n") };
+  // "Death benefit | S$1.50M" with no word of a price on its line, over it or under it: S$1.50 is no cover, and S$1.5 million is only a
+  // guess under a label no list holds, so no amount is read (Critic, PR 1591).
+  const near = (i: number) => [...printed.slice(Math.max(0, i - 8), i + 1), /^\s*(?:per|a|monthly)\b/i.test(printed[i + 1] ?? "") ? printed[i + 1] : ""].join("\n");
+  const unread = quoted.map((l, i) => (LETTER_MEANS_ELSE.test(near(first + i)) || SAYS_PRICE.test(near(first + i)) ? l : l.replace(FEW_DOLLARS_M, "")));
+  if (unread.some((l, i) => l !== quoted[i])) return { ...found, excerpt: unread.join("\n") };
   if (!LETTER.test(found.excerpt)) return found;
   const heads = above.slice(-3).join("\n");
   if (!LETTER_MEANS_ELSE.test(heads) || /\b(?:benefits?|limits?|cover(?:age)?|sums?\s+(?:insured|assured))\b/i.test(heads)) return found;

@@ -25,6 +25,7 @@ import { InsurerContacts } from "@/components/insurer-contacts";
 import { asksWhatToDo, questionWhy } from "@/lib/simple-chat/plain";
 import { GENERIC_DISCLAIMER } from "@/lib/chat/generic-disclaimer";
 import { StoppedNotice,isStopped } from "@/components/answer-stopped";
+import { waitingClock } from "@/components/waiting-clock";
 import { LearnLinks } from "@/components/learn-links";
 import { sendFailure, catchUpState, alreadySentLast } from "@/components/chat-send-failure";
 import { applyReplaced,type ReplacedAnswer } from "@/lib/chat/replaced-live";
@@ -102,6 +103,8 @@ function pause(signal:AbortSignal,ms:number){
 const MAY_HAVE_ARRIVED="It may still arrive. Refresh this page in a minute and look in your previous chats before you ask again.";
 const OTHER_HOUSEHOLD="Another household is open now. Refresh the page to see its chats.";
 const HISTORY_FAILED="DearPolicy couldn't load your previous chats.";
+// The server refused the question and gave no words a household can use: nothing was saved.
+const NOT_TAKEN="DearPolicy couldn\u2019t take this question just now. Wait a minute, then try again.";
 // The question was held back because the page could not learn whose household it shows: it is not saved anywhere but in the box.
 const NOT_SENT="DearPolicy couldn't load your chats, so your question wasn't sent.";
 /** A finished answer, with the earlier answers of the chat it replaced (lib/chat/replaced-live.ts). */
@@ -293,19 +296,19 @@ function ChatContent(){
     jobId.current=id;
     // Never an endless spinner: after this long the turn is reported as not
     // finished, with the message kept, whatever the server still says.
-    const giveUpAt=Date.now()+CHAT_MAX_WAIT_MS;let lostSince:number|null=null;
+    const wait=waitingClock(Date.now(),CHAT_MAX_WAIT_MS,CHAT_LOST_MS);
     for(;;){
-      if(Date.now()>giveUpAt){jobId.current=null;throw new StoppedWaiting("This is taking much longer than it should, so DearPolicy stopped waiting. Your question is saved, and the answer may still arrive.");}
+      wait.tick(Date.now());
+      if(wait.tooLong(Date.now())){jobId.current=null;throw new StoppedWaiting("This is taking much longer than it should, so DearPolicy stopped waiting. Your question is saved, and the answer may still arrive.");}
       if(signal.aborted||version!==requestVersion.current)throw new DOMException("Cancelled","AbortError");
       const asked=Date.now(),response=await send("/api/chat/jobs/"+id,{signal,cache:"no-store",timeoutMs:CHAT_POLL_TIMEOUT_MS});
       const data=await response.json();
       // A gateway's own error page says nothing about the answer either: it is still on its way (Critic).
       if(data?.noConnection||(response.status>=500&&!data?.error)){
-        lostSince??=asked;
-        if(Date.now()-lostSince>=CHAT_LOST_MS){jobId.current=null;throw new StoppedWaiting("DearPolicy couldn't be reached while your answer was on its way. Your question is saved, and the answer may still arrive. Check your connection, then open this chat again.");}
+        if(wait.lost(asked,Date.now())){jobId.current=null;throw new StoppedWaiting("DearPolicy couldn't be reached while your answer was on its way. Your question is saved, and the answer may still arrive. Check your connection, then open this chat again.");}
         await pause(signal,CHAT_LOST_RETRY_MS);continue;
       }
-      lostSince=null;
+      wait.tick(Date.now());wait.reached();
       if(!response.ok||!data?.job)throw new Error(data?.error??"DearPolicy lost track of this answer. Please check again in a moment.");
       if(data.job.status==="complete"){jobId.current=null;return {answer:data.result.answer,replaced:Array.isArray(data.replaced)?data.replaced:[]};}
       // A job this page did not cancel ends "cancelled" only when the chat
@@ -354,6 +357,17 @@ function ChatContent(){
     }catch(e){if(version===requestVersion.current&&!(e instanceof DOMException&&e.name==="AbortError"))setError(customerError(e,"Could not open chat"));}
     finally{if(version===requestVersion.current){setBusy(false);controller.current=null;}}
   }
+  // The page stopped waiting, and the answer may have arrived since: it looks by itself when the connection is back or the
+  // person comes back to the page, as "Check again" does. Never while a question is on its way or something is typed.
+  const lookAgain=useRef<()=>void>(()=>undefined);
+  useEffect(()=>{lookAgain.current=()=>{
+    if(!busy&&conversationId&&!question.trim()&&messages[messages.length-1]?.stopped&&document.visibilityState==="visible"&&navigator.onLine)void restore(conversationId);
+  };});
+  useEffect(()=>{
+    const look=()=>lookAgain.current();
+    window.addEventListener("online",look);document.addEventListener("visibilitychange",look);
+    return()=>{window.removeEventListener("online",look);document.removeEventListener("visibilitychange",look);};
+  },[]);
   async function olderMessages(){
     if(!conversationId||!messageCursor||busy)return;
     const version=requestVersion.current;
@@ -407,7 +421,9 @@ function ChatContent(){
           question:text,conversationId,conversationRevision:conversationId?revision:undefined,asynchronous:true,
           timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone,personChoiceId,household:shownHousehold.current})});
       const data=await response.json().catch(()=>({}));
-      if(!response.ok){const said=typeof data.error==="string"?data.error:"",kind=sendFailure(response.status,said,data.code);if(kind==="no_family")throw new NoFamilyError(said);if(data.code==="question_limit"&&said)throw new PlanLimitError(said);if(kind==="conflict")throw new ConflictError();if(data.noConnection&&response.status===504&&!conversationId)throw new Error(MAY_HAVE_ARRIVED);throw new Error(data.error??"DearPolicy couldn't answer just now");}
+      if(!response.ok){const said=typeof data.error==="string"?data.error:"",kind=sendFailure(response.status,said,data.code);if(kind==="no_family")throw new NoFamilyError(said);if(data.code==="question_limit"&&said)throw new PlanLimitError(said);if(kind==="conflict")throw new ConflictError();if(data.noConnection&&response.status===504&&!conversationId)throw new Error(MAY_HAVE_ARRIVED);
+        // Refused, so nothing was saved: words that say nothing to a household ("Forbidden") never become "Your message is saved".
+        throw new Error(response.status<500?customerMessage(/^invalid request\.?$/i.test(said.trim())?"":said,NOT_TAKEN):data.error??"DearPolicy couldn't answer just now");}
       if(typeof data?.jobId!=="string")throw new Error("DearPolicy couldn't answer just now");
       if(version!==requestVersion.current)return;
       setConversationId(data.conversationId);setRevision(data.conversationRevision);rememberConversation(data.conversationId??null);

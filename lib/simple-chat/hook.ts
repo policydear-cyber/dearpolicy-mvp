@@ -25,7 +25,7 @@ import { loadHousehold, renderLibrary, spouseMeant, type Household } from "./lib
 import { OTHER_EXCLUSIONS_ID, membersMentioned, otherExclusionsNote, samePerson } from "./other-exclusions";
 import { ASKS_YEARLY, TOTAL_SHOWN_LINE, YEARLY_TOTAL_ID, namesOneProduct, totalsFirst, withoutNotAdded, withoutAddUpStep, yearlyPremiumStatements } from "./premium-total";
 import { premiumAboutOnePlan } from "@/lib/chat/premium-answer";
-import { amountCards, noteTripsOver } from "./trip-over-note";
+import { amountCards, noteQuotedTripsOver, noteTripsOver, quotedCards } from "./trip-over-note";
 import { noteComingSchedules, schedulesWaitingOf } from "./coming-schedule-note";
 import { endedTripsOf } from "@/lib/policies/trips-over";
 import { askPremiums, PREMIUMS_NOT_SHOWN_ID, premiumsNotShown, premiumsNotShownNote } from "./premiums-not-shown";
@@ -681,10 +681,14 @@ export async function runSimpleChat(context: ChatContext, opts: { check?: () => 
   };
   const waitingOf = deps.schedulesWaiting ?? (deps.model ? null : schedulesWaitingOf);
   const tripCards = (endedOf || waitingOf) && rows && answer.statements ? amountCards(answer.statements, fromRows.report?.cards ?? {}, rows) : [];
-  if (endedOf && tripCards.length) {
-    const ended = new Map(await Promise.all([...new Set(tripCards.map((c) => c.personId))].map(async (id) =>
-      [id, await endedOf(request.accountId, id, [...new Set(tripCards.filter((c) => c.personId === id).map((c) => c.documentId))]).catch(() => new Map())] as const)));
-    answer.statements = noteTripsOver(answer.statements!, tripCards, ended, named, (id, text) => ({ id, kind: "uncertainty", text, fullText: text, conditions: [] }));
+  const quotedTrips = endedOf && reply.model !== "no-documents" && reply.model !== "unknown-person" ? quotedCards(answer.statements ?? [], answer.citations ?? [], context.family) : [];
+  const tripPoints = [...tripCards, ...quotedTrips];
+  if (endedOf && tripPoints.length) {
+    const ended = new Map(await Promise.all([...new Set(tripPoints.map((c) => c.personId))].map(async (id) =>
+      [id, await endedOf(request.accountId, id, [...new Set(tripPoints.filter((c) => c.personId === id).map((c) => c.documentId))]).catch(() => new Map())] as const)));
+    const point = (id: string, text: string) => ({ id, kind: "uncertainty" as const, text, fullText: text, conditions: [] });
+    answer.statements = noteTripsOver(answer.statements!, tripCards, ended, named, point);
+    answer.statements = noteQuotedTripsOver(answer.statements, quotedTrips, ended, [answer.bottomLine, answer.summary].filter(Boolean).join(" "), named, point);
   }
   // A renewal uploaded before it starts waits; the answer says it used the schedule in force (PR 1570).
   if (waitingOf && tripCards.length) {

@@ -33,3 +33,31 @@ export function noteTripsOver<T extends Statement>(statements: T[], cards: reado
   const notes = [...last];
   return statements.flatMap((s, i) => [s, ...notes.flatMap(([text, at], n) => (at === i && !statements.some((o) => o.text === text) ? [make(`trip-over-${n + 1}`, text)] : []))]);
 }
+
+type Cited = Statement & { source?: { citationIds: readonly string[] } | null };
+/** The points with no amount that quote a document, each with who it is about: named on the point, or the one person the
+ * household has. A point about nobody known says nothing. */
+export function quotedCards(statements: readonly Cited[], citations: readonly { chunkId: string; policyId: string }[], people: readonly { id: string; display_name: string }[]): TripCard[] {
+  const documentOf = new Map(citations.map((c) => [c.chunkId, c.policyId]));
+  return statements.flatMap((s) => {
+    if (s.amount || s.charged) return [];
+    const who = s.personName ? people.filter((p) => samePerson(p.display_name, s.personName!)) : people;
+    if (who.length !== 1) return [];
+    return (s.source?.citationIds ?? []).flatMap((id) => { const documentId = documentOf.get(id); return documentId ? [{ statementId: s.id, personId: who[0].id, documentId }] : []; });
+  });
+}
+
+/** An answer that names a trip's cover and gives none of its amounts still says the trip is over (live check, 26 Dec: "you
+ * have hospital cash under the travel policy", with no word that its trip ended on 4 October). Once for each trip, after the
+ * last point that quotes it; not where the answer already gives that day or an amount's own note does. */
+export function noteQuotedTripsOver<T extends Statement>(statements: T[], quoted: readonly TripCard[], ended: ReadonlyMap<string, ReadonlyMap<string, EndedTrip>>, said: string, label: (card: TripCard) => string, make: (id: string, text: string) => T): T[] {
+  const last = new Map<string, number>();
+  statements.forEach((s, i) => {
+    const own = quoted.filter((c) => c.statementId === s.id), trips = own.map((c) => ended.get(c.personId)?.get(c.documentId));
+    if (!own.length || trips.some((t) => !t || t.text !== trips[0]!.text)) return;
+    if ([said, ...statements.map((o) => o.text)].some((t) => t.includes(trips[0]!.text))) return;
+    last.set(`${label(own[0])} was for a trip that ended ${trips[0]!.text}.`, i);
+  });
+  const notes = [...last];
+  return !notes.length ? statements : statements.flatMap((s, i) => [s, ...notes.flatMap(([text, at], n) => (at === i ? [make(`trip-over-quoted-${n + 1}`, text)] : []))]);
+}

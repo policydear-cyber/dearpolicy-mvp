@@ -103,9 +103,12 @@ export async function yearlyPremiumStatements(statements: readonly AnswerStateme
 /** The totals stand before the first premium card: they are what was asked, and the premiums they add up follow (live 26 Dec:
  * "What do I pay a year?" showed eleven premium cards before the two totals). */
 export function totalsFirst<T extends { amount?: unknown }>(statements: readonly T[], totals: readonly T[]): T[] {
-  const at = statements.findIndex((s) => s.amount && (s as { charged?: true }).charged);
+  const at = statements.findIndex((s) => s.amount && ((s as { charged?: true }).charged || PREMIUM_CARD.test((s as { text?: string }).text ?? "")));
   return at < 0 ? [...statements, ...totals] : [...statements.slice(0, at), ...totals, ...statements.slice(at)];
 }
+/** A card that names a premium, where no premium row was tied to it: two monthly premiums still stood above the yearly total
+ * (live 26 Dec, PR 1578 recheck). Never a benefit that waives or gives back premiums. Only decides the order. */
+const PREMIUM_CARD = /^(?!.*\b(?:waiv\w*|refund\w*|return\w*|relief|holiday|benefit|cover)\b).*\bpremiums?\b/i;
 
 /** The question names a policy of the household's by its product name ("PruLink Enhanced Protector premium a year"): then
  * it is about that policy, not the person's whole cost (TE #865 D1). Whole product names only, as printed. */
