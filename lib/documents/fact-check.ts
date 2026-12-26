@@ -550,6 +550,10 @@ const MEMBER_NUMBER_PRINTED = /\b(?:membership|member)\s+(?:no\.?|number)[ \t]*[
  * the label (Test engineer: such a page lost its kind and its cover). Never a year or a date. A wording or a guide prints its own
  * edition so ("Policy Ref: HPW/2024/01"): it keeps a personal kind and never takes a reference kind away. */
 const NUMBER_SHORT_LABEL = /\b(?:policy|certificate|member(?:ship)?)\s*(?:#|(?:ref(?:erence)?|id)\b\.?)(?:\s+(?:no\.?|number))?[ \t]*[:#.]?[ \t]*(?!(?:19|20)\d{2}(?![\w/-]))(?!\d{1,2}[/-]\d{1,2}[/-]\d)(?=[A-Z0-9/-]*\d)[A-Z0-9][A-Z0-9/-]{3,}/i;
+/** "Policy: CM26-PC-0033", "Your policy: 8823-1190-7", "Policy schedule no. 0091-22", "Schedule number: ...", "Agreement number: ...":
+ * the label and its number alone in the line or the column, at least three digits together, never a year or a date. It keeps a
+ * personal kind only, like the labels above. */
+const NUMBER_ALONE = /(?:^|\n|\t|[ ]{2})[ ]?(?:(?:your|our)[ ])?(?:policy(?:\/certificate)?[ ]?[:\t]|(?:policy[ ])?(?:schedule|agreement|document)[ ](?:no\b\.?|number\b|#)[ ]?:?)[ \t]?(?!(?:19|20)\d{2}(?![\w/-]))(?!\d{1,2}[/-]\d{1,2}[/-]\d)(?=[A-Z0-9/-]*\d{3})[A-Z0-9][A-Z0-9/-]{3,}[ ]?(?=\n|\t|[ ]{2}|$)/i;
 const SCHEME_NUMBER_PRINTED = /\b(?:scheme|plan|contract|card|confirmation|cover\s+note)\s*(?:\bno\b\.?|\bnumber\b|#)[ \t]*[:#.]?[ \t]*(?=[A-Z0-9/-]*\d)[A-Z0-9]/i;
 /** The person labels of other languages' schedules and certificates, as a label: at the start of a line or a column, then a
  * colon or a capitalised name ("Titular Rafael Oliveira: R$ 500.000,00 hospital", "Segurado: Juliana Souza", "Asegurado:
@@ -585,8 +589,8 @@ const LABELLED_PERSON_BARE = /(?<!\p{L})(?:[Ee]mployee|EMPLOYEE|[Mm]ember|MEMBER
  * "Assured", "Certificate holder"), at the start of a line or of a column, with the name beside the label or on the next
  * line. As above, only when the name is one of the document's own insured people. Never a beneficiary, a payer or an adviser. */
 const LABELLED_HOLDER = new RegExp(String.raw`(?:^|\t|[ ]{2,})[ \t]*(?:(?:the|your)\s+)?(?:(?:main|named|principal|permitted|additional|other|insured|authori[sz]ed)\s+drivers?|drivers?|(?:(?:lead|named|insured|main|other)\s+)?travell?ers?`
-  + String.raw`|who(?:['’]s|\s+is)\s+(?:covered|insured)|(?:persons?|people)\s+(?:covered|insured)|policy[ -]?(?:holder|owner)s?(?:['’]s)?|certificate\s+holder|card\s?holder|insured\s+part(?:y|ies)|insured\(s\)|insureds?|(?:li(?:fe|ves)\s+)?assured`
-  + String.raw`|subscriber|annuitant|insured\s+student|student|proposer|issued\s+to)(?:\s+name)?(?:\s+\d)?[ \t]*(?:[:\t][ \t]*\n?|\n|[ ])[ \t]*(?=\p{Lu})([^\t\n]{2,80})`, "gimu");
+  + String.raw`|who(?:['’]s|\s+is)\s+(?:covered|insured)|(?:persons?|people)\s+(?:covered|insured)|policy[ -]?(?:holder|owner)s?(?:['’]s)?|certificate\s+holder|card\s?holder|insured\s+(?:part(?:y|ies)|student)|insured\(s\)|insureds?|(?:li(?:fe|ves)\s+)?assured|li(?:fe|ves)\s+covered`
+  + String.raw`|subscriber|annuitant|student|proposer|issued\s+to)(?:\s+name)?(?:\s+\d)?[ \t]*(?:[:\t][ \t]*\n?|\n|[ ])[ \t]*(?=\p{Lu})([^\t\n]{2,80})`, "gimu");
 /** "Name: Tobias Quill" alone names someone only with a colon, or as a form's own column. */
 const LABELLED_NAME = /(?:^|\t|[ ]{2,})[ \t]*(?:full[ ]+)?name[ \t]*[:\t][ \t]*(?=\p{Lu})([^\t\n]{2,80})/gimu;
 /** Whose "Name:" it is when a block's own heading says so ("Emergency contact" / "Name: Tobias Quill"): nobody the policy covers. */
@@ -892,7 +896,7 @@ export function plausibleRole(role: PolicyExtraction["documentRole"], rawText: s
   const particulars = personalWords(fullText) && numbered;
   // A group certificate may print only its scheme or plan number beside the member (TE2 round 58 #1, "Scheme no."): enough
   // to keep a personal kind, with the same particulars still needed.
-  const coverNumbered = numbered || NUMBER_SHORT_LABEL.test(fullText) || SCHEME_NUMBER_PRINTED.test(fullText);
+  const coverNumbered = numbered || NUMBER_SHORT_LABEL.test(fullText) || NUMBER_ALONE.test(fullText) || SCHEME_NUMBER_PRINTED.test(fullText);
   const coverParticulars = personalWords(fullText) && coverNumbered;
   if (PERSONAL_ROLES.has(role) && !coverParticulars && !(coverNumbered && (labelledInsured(fullText, insuredNames) || takafulNamed(fullText, insuredNames, false)))) return null;
   // Generic wording never prints one person's particulars and policy number.
