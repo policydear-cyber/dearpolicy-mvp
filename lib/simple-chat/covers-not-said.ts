@@ -44,9 +44,12 @@ const PLAIN_ASK = /^\s*(?:how\s+much\s+is|what\s+is|what['\u2019]s|show\s+me)\s+
 export const toldOfMore = (earlier: string[], names: string[]): boolean => earlier.some((m) => !onlyTheBill(m, names) && !PLAIN_ASK.test(m));
 const ACCIDENT_SAID = /\b(?:accident\w*|injur\w*|hurt|fall|fell|fallen|falling|slipped|tripped|broke|broken|fracture[ds]?|sprain(?:ed)?|cut|burn(?:t|ed)?|knocked)\b/i;
 const SOMEONE = /\b(?:he|she|they|him|her|his|hers|their|theirs|them|husband|wife|spouse|partner|son|daughter|child|children|kids?|baby|boy|girl|mother|mum|mom|father|dad|parents?|brother|sister|grand\w+|uncle|aunt|cousin|nephew|niece|friend|neighbou?r|colleague|helper|maid|in-law)\b/i;
+const OWN_DEATH = /\b(?:i|we)\s+(?:were\s+to\s+|should\s+|suddenly\s+)?(?:die[ds]?|pass(?:ed)?\s+away)\b|\b(?:my|our)\s+(?:own\s+)?(?:death|life\s+(?:cover|insurance|assurance))\b/i;
 /** Whom the message is about: whom it names; else, for "his bill" or "the bill", whom an earlier message named last; and nobody
  * where it speaks of someone it does not name ("my son's death cover"). Null: it speaks of no one in particular. `earlier`: oldest first. */
 export function whoIsMeant(message: string, earlier: string[], named: (text: string) => string[]): string[] | null {
+  // Whose life it is about, never who is paid: "If I die, what will my wife get?" (Critic).
+  if (OWN_DEATH.test(message)) return null;
   const now = named(message);
   if (now.length) return now;
   const other = SOMEONE.test(message), own = /\b(?:i|my|me|we|our|us)\b/i.test(message);

@@ -102,6 +102,8 @@ test("whom a message is about", () => {
   const named = (t: string) => ["Ann", "Ben"].filter((n) => t.includes(n)), who = (m: string, earlier: string[] = []) => whoIsMeant(m, earlier, named);
   assert.deepEqual(who("Ben's bill was $800", ["Ann fell"]), ["Ben"]); assert.deepEqual(who("His A&E bill was $800", ["Ben fell"]), ["Ben"]); assert.deepEqual(who("The A&E bill was $800", ["Ben fell"]), ["Ben"]);
   assert.deepEqual(who("How much death cover does my son have?", ["Ben fell"]), []); assert.deepEqual(who("How much is his cover?"), []);
+  for (const q of ["If I die, what will my wife get?", "What does Ben get if I pass away?", "My death cover, for my kids?"]) assert.equal(who(q), null, q);
+  assert.deepEqual(who("What do I get if my husband dies?"), []);
   assert.equal(who("My A&E bill was $800", ["Ben fell"]), null); assert.equal(who("The A&E bill was $800"), null);
 });
 test("nor where the answer gives the cover's dates", () => assert.deepEqual(names("My A&E bill was $300", [], [], "Not shown to be covered: the A&E bill. The accident plan only starts on 1 March 2027."), []));
