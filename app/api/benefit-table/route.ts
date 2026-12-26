@@ -95,7 +95,7 @@ export async function GET(request:NextRequest){
     const today=singaporeDay(new Date());
     const limits=new Map(await Promise.all(table.people.map(async p=>[p.id,await limitLeftNotes(accountId,p,insurerOf,sharedFor(p.id),today).catch(()=>new Map<string,string>())] as const)));
     // The plan has started, this person's cover has not: the day its certificate prints, as Home says it (TE2 round 198). Optional.
-    const startsOn=await coverStartDays(accountId,table.people.flatMap(p=>p.covers.map(c=>c.source.documentId)),today).catch(()=>new Map<string,string>());
+    const startsOn=await coverStartDays(accountId,[...table.people.flatMap(p=>p.covers),...table.unmatchedCovers],today).catch(()=>new Map<string,string>());
     // An excess, limit or cover that changes from a printed day, in the insurer's words (TE2 round 169). Optional.
     const terms=new Map(await Promise.all(table.people.map(async p=>[p.id,await termsLetters(accountId,p,insurerOf,sharedFor(p.id)).catch(()=>new Map<string,string>())] as const)));
     // A policy in the name of somebody not in Family says so beside its amount, as Home and Documents do (TE2 round 187). Optional.

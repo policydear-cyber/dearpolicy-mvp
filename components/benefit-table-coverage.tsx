@@ -49,9 +49,9 @@ type Cover={personId:string;coverKey:string;notInForce?:string|null;product:stri
   tripEnded?:string;
   /** Who outside the family it pays, in the document's words (lib/policies/paid-to-other.ts). */
   paidTo?:string;
-  /** A loan against this policy, in the insurer's words (lib/policies/policy-loan.ts). */
   /** The day this person's cover starts, where the plan has started and the cover has not. */
   startsOn?:string;
+  /** A loan against this policy, in the insurer's words (lib/policies/policy-loan.ts). */
   policyLoan?:string;
   /** What is left of this year's limit after a claim, in the insurer's words (lib/policies/limit-left.ts). */
   limitLeft?:string;

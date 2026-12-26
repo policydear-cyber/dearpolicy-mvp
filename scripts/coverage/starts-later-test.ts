@@ -28,7 +28,7 @@ async function main() {
   }
   for (const k of Object.keys(process.env)) if (/API_KEY|ANTHROPIC|OPENAI/i.test(k)) delete process.env[k];
   globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
-  const ids = Array.from({ length: 13 }, () => randomUUID());
+  const ids = Array.from({ length: 16 }, () => randomUUID());
   Object.assign(process.env, { DEV_AUTH_ENABLED: "1", DEARPOLICY_BENEFIT_TABLE: "1", DEARPOLICY_ALPHA_ACCOUNTS: ids.join(",") });
   const { query } = await import("@/lib/db/client");
   const { GET: dashboard } = await import("@/app/api/dashboard/route");
@@ -103,6 +103,24 @@ async function main() {
   await test("an earlier certificate of the same policy has started: Coverage and Home say nothing of a later start", async () => {
     const t = (await household(ids[12], [["Cobalt Team Cover", "CM-88152", HOSPITAL, -300, 340], ["Cobalt Team Cover", "CM-88152", HOSPITAL, -25, 340, `Your cover starts after 3 months of work, on ${said(65)}.`]], "Health"))("Hospitalisation") as Tile;
     assert.equal(t.startsText, undefined); assert.doesNotMatch(await coverage(), /This cover starts on/);
+  });
+  await test("a file with two people's certificates, or two policies': one starts later, and Coverage says it of neither (Critic)", async () => {
+    for (const [k, second] of [{ person: "Omar Aziz", number: "CM-88153" }, { person: "Omar Aziz", number: "CM-88152" }, { person: "Noor Aziz", number: "CM-99001" }].entries()) {
+      const id = ids[13 + k], product = "Cobalt Team Cover", other = second.person === "Noor Aziz" ? "Cobalt Dental Cover" : product, quote = line(HOSPITAL[0]), from = iso(-25), to = iso(340);
+      await household(id, [[product, "CM-88152", HOSPITAL, -25, 340, `Your cover starts after 3 months of work, on ${said(65)}.`]], "Health");
+      assert.match(await coverage(), /This cover starts on/);
+      const pid = (await query<{ id: string }>("SELECT p.id FROM policies p WHERE p.account_id=$1", [id])).rows[0].id;
+      if (second.person === "Omar Aziz") {
+        const omar = (await query<{ id: string }>("INSERT INTO family_members(account_id,display_name,relationship) VALUES($1,'Omar Aziz','spouse') RETURNING id", [id])).rows[0].id;
+        await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source) VALUES($1,$2,$3,'upload')", [pid, omar, id]);
+      }
+      await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,2,$3)", [id, pid, `Certificate of Insurance\n${other}\nPolicy no. ${second.number}\nInsured: ${second.person}\nPeriod of cover: ${said(-25)} to ${said(340)}\n${quote}`]);
+      const r = reading(product, "CM-88152", HOSPITAL, from, to);
+      r.document.namedPeople = [...new Set(["Noor Aziz", second.person])];
+      r.covers.push({ ...r.covers[0], person: second.person, product: other, cover: other, policyNumber: second.number, page: 2 }); r.benefits.push({ ...r.benefits[0], page: 2, _link: 1 });
+      await query("UPDATE benefit_readings SET reading=$2::jsonb, read_at=now() WHERE policy_id=$1", [pid, JSON.stringify({ document: r, pages: [] })]);
+      const shown = await coverage(); assert.ok(shown.includes(second.person === "Omar Aziz" ? "Omar Aziz" : "Cobalt Dental Cover"), shown); assert.doesNotMatch(shown, /This cover starts on/, JSON.stringify(second));
+    }
   });
   const { coverStartsLater } = await import("@/lib/coverage/cover-starts-later");
   await test("the sentence: whole, about all the cover, one day", () => {
