@@ -70,9 +70,13 @@ export type Figure =
    * confirmed it yet ("checking") or could not ("confirm"). */
   | { kind: "none"; why: string; share?: { percent: number; of: string; capWords: string | null; capPage: number | null; capMissing: boolean; held?: Held } };
 export type Held = { what: "sum_insured" | "cap"; status: "checking" | "confirm" };
+/** A line that goes on from the one above: it opens in lower case or a bracket, or with the words of a cap. */
+export const carriesOn = (line: string | undefined) => /^\s*(?:\p{Ll}|\(|(?:Up to|UP TO|Max|MAX|Subject to|SUBJECT TO|Capped|CAPPED|Limit|LIMIT|Not more|NOT MORE|Cap|CAP)\b|(?:Max|MAX)(?:imum|IMUM)\b|(?:Limit|LIMIT)(?:ed|ED)\b)/u.test(line ?? "");
 export type TableRow = {
   /** Its own line gives the figure to each insured person (each-person-line.ts). */
   eachPerson?: true;
+  /** The line below carries on this row or caps it ("up to S$500,000"), so the row's own words alone are not all it says. */
+  moreBelow?: true;
   personId: string; person: string; coverKey: string; product: string; cover: string; plan: string | null;
   benefit: string; section: string | null; column: string | null; pays: CheckedBenefit["pays"]; figure: Figure;
   fromDay: number | null; maxDays: number | null; conditions: string[]; source: Source; baseSource: Source | null; linkWhy: string;
@@ -2403,6 +2407,7 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
       p.rows.push({ ...(Object.keys(at).length ? { valueAt: at } : {}), personId: p.id, person: p.name, coverKey: c.coverKey, coverSource: c.source, product: c.product, cover: c.cover, plan: c.plan, benefit: b.benefit,
         section: b.section, column: b.column, pays: b.pays, figure, fromDay: b.fromDay, maxDays: b.maxDays,
         conditions: [...(kindColumn(b.column) && !b.conditions.some((x) => norm(x).includes(norm(b.column))) ? [b.column!.trim()] : []), ...(b.limitsHeading && belowSumInsured(figure, c) && !b.conditions.includes(b.source.excerpt) ? [...b.conditions, b.source.excerpt] : b.conditions), ...capNotes, ...(says && !b.conditions.some((x) => norm(x) === norm(says.words)) ? [says.words] : []), ...(shareWords ? [shareWords] : [])], source: b.source, baseSource: named ? named.cover.source : b.percentOf === "sum_insured" ? c.source : b.baseSource, linkWhy: l.why, qualifier: qualifierOf(b.column), ...(b.fromSettings ? { fromSettings: true as const } : {}),
+        ...(figure.kind === "none" && carriesOn(b.nextLine) ? { moreBelow: true as const } : {}),
         ...perUnitOf(b.rowText ?? b.source.excerpt, figure, b.conditions, b.benefit, b.nextLine),
         percent: b.pays !== "percent" ? null : b.childLimit && figure.kind === "worked_out" && childStatusOf(b, named ? named.cover : c, singaporeDay(now)) === "child" ? b.childLimit.percent : b.value,
         ...(b.childLimit && b.pays === "percent" ? { childLimit: { ...b.childLimit, own: b.value!, status: childStatusOf(b, named ? named.cover : c, singaporeDay(now)),
