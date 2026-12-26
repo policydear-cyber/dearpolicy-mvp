@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { benefitRowsFromText } from "../../lib/documents/layout";
 import { paidMonthly } from "../../lib/policies/paid-monthly";
 import { validateCatalogFormula } from "../../lib/policies/benefit-catalog";
-import { parseBenefitValue } from "../../lib/policies/benefit-rows";
+import { isOwnShare, parseBenefitValue } from "../../lib/policies/benefit-rows";
 
 let failed = 0;
 const T = (name: string, fn: () => void) => { try { fn(); console.log("PASS", name); } catch (e) { failed++; console.log("FAIL", name, e instanceof Error ? e.message : e); } };
@@ -38,6 +38,13 @@ T("A6 a model's reading of a weekly or yearly sum is no one payment either", () 
   const of = (quote: string, value: number) => validateCatalogFormula({ kind: "fixed", value, currency: "SGD", quote, factKey: null, offsetDays: null, maximumDays: null, benefitName: "Temporary disablement" }).formulaKind;
   for (const q of ["Temporary disablement benefit\tS$500 per week", "We will pay a benefit of S$500 a week.", "Weekly benefit S$500", "Benefit S$500 yearly", "We pay a benefit of S$500 each year."]) assert.equal(of(q, 500), "none", q);
   for (const q of ["We will pay a benefit of S$500.", "We will pay a benefit of S$500 a month.", "We will pay S$500 once. The policy is renewed each year."]) assert.equal(of(q, 500), "fixed", q);
+});
+T("A7 what the household pays itself is no payout, however worded; a cover that pays an excess is (Test engineer)", () => {
+  for (const l of ["Excess", "Excess per claim", "Policy excess", "Your share", "Your share of the bill", "Compulsory excess (young driver):", "3. Own damage excess", "Young and inexperienced driver excess", "Excess for each and every claim", "Excess payable", "You pay", "Amount you pay per visit"]) {
+    assert.equal(isOwnShare(l), true, l);
+    assert.equal(validateCatalogFormula({ kind: "expense_cap", value: 100, currency: "SGD", quote: `${l}: we reimburse up to S$100`, factKey: "eligible_medical_expense", offsetDays: null, maximumDays: null, benefitName: l }).formulaKind, "none", l);
+  }
+  for (const l of ["Rental car excess", "Rental vehicle excess", "Excess cover", "Waiver of claim excess", "Excess protection", "Car hire excess per claim", "Excess baggage", "Excess baggage per trip", "Excess of loss", "Share accident benefit", "Your hospital benefit", "Medical expenses", "Total and permanent disability"]) assert.equal(isOwnShare(l), false, l);
 });
 console.log(`amount wordings: ${failed} failed`);
 if (failed) process.exit(1);

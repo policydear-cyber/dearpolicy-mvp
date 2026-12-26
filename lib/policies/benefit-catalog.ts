@@ -1,6 +1,6 @@
 import { FIGURE_END, NO_SCALE_AFTER, PRINTED_FIGURE, groupsInLakhs, printedNumber } from "@/lib/format/printed-number";
 import { WORD_FRACTIONS } from "./word-fractions";
-import { statedCurrencyCode as currencyPrinted } from "./benefit-rows";
+import { isOwnShare,statedCurrencyCode as currencyPrinted } from "./benefit-rows";
 import { CURRENCY_MARKER } from "@/lib/documents/layout";
 import { replacedFigures } from "./amendments";
 import { pointsElsewhere, printsAmount } from "./model-row-shape";
@@ -1129,6 +1129,7 @@ export function validateCatalogFormula(input:{
   const quote=normalText(input.quote);
   const value=input.value;
   if(input.kind==="none"||value==null||!Number.isFinite(value)||value<0)return none;
+  if(input.benefitName&&isOwnShare(input.benefitName))return none;
   if(input.kind==="sum_insured"&&shareBound(input.quote,input.benefitName).kind==="unsure")return none;
   // The currency is what the quoted clause writes. A sum-insured percentage
   // quotes none -- it is paid in the cover's own currency, which is verified

@@ -13,7 +13,7 @@ import { quotedOnlyInExamples } from "@/lib/documents/in-example";
 import { PAGE_ITEMS,pageItems,pageParts } from "@/lib/ai/whole-reading";
 import { modelRowWithoutRule } from "./model-row-shape";
 import { foundBesideTable,payoutsBesideTable } from "./beside-table";
-import { basisForRow,dailyLimitsFrom,expenseFactKey,parseBenefitValue,percentageBases,statedCurrencyCode,treatmentSubLimit } from "./benefit-rows";
+import { basisForRow,dailyLimitsFrom,expenseFactKey,isOwnShare,parseBenefitValue,percentageBases,statedCurrencyCode,treatmentSubLimit } from "./benefit-rows";
 import { pageProductScopes } from "./inventory";
 import { benefitTraits,replaceBenefitCatalog,requiredTraits,validateCatalogFormula,type CatalogBenefit } from "./benefit-catalog";
 import { UNTRUSTED_DOCUMENT_NOTICE,cachedReading,ensureEvidenceSchema,methodFor,readingModelIdentity,type ExtractionMethod } from "@/lib/documents/evidence";
@@ -396,7 +396,7 @@ export async function catalogueDocument(args:{accountId:string;policyId:string;p
           conditions:[],requirements:[],needsReview:false,basisInferred:false,tier,rowKind:kind});
         continue;
       }
-      const parsed=parseBenefitValue(row.value,{percentageBasis:basisForRow(bases,row.index)});
+      const parsed=isOwnShare(row.label)?null:parseBenefitValue(row.value,{percentageBasis:basisForRow(bases,row.index)});
       // A weekly or yearly rate has no place of its own in the catalogue: stored as a figure alone, "S$500 per week" was shown
       // as one payment of S$500. Kept as the policy prints it instead.
       if(!parsed||parsed.period==="week"||parsed.period==="year"){

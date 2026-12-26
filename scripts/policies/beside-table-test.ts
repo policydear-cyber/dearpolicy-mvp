@@ -108,6 +108,11 @@ async function main() {
         assert.deepEqual(extra, [["Funeral benefit", 5000, "SGD"]]); assert.equal(got.length, before.length + 1); assert.equal(pagesAsked, 1);
       });
       await test("D2 a table with nothing beside it is still not sent to the reader", async () => { await run(TABLE + "Total annual premium payable: S$420.00"); assert.equal(pagesAsked, 0); });
+      await test("D3 an excess printed as a ceiling is shown as printed, never as a payout", async () => {
+        reply = { benefits: [] };
+        const got = await run(TABLE + "Excess per claim\tMax. S$100\tMax. S$150\nPolicy excess\tUp to S$140\tUp to S$180\nRental car excess\tUp to S$900\tUp to S$1,200\n");
+        assert.deepEqual(got.filter(([n]) => /excess/i.test(n)).map(([n, v]) => [n.replace(/ \(.*$/, ""), v]).sort(), [["Excess per claim", null], ["Excess per claim", null], ["Policy excess", null], ["Policy excess", null], ["Rental car excess", 1200], ["Rental car excess", 900]]);
+      });
     } finally { await query("DELETE FROM accounts WHERE id=$1", [account]).catch(() => undefined); await pool.end(); }
   }
   console.log(`beside table: ${passed} passed, ${failures.length} failed`);

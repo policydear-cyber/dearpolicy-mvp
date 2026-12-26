@@ -212,6 +212,10 @@ const SAME_AMOUNT:[RegExp,string][]=[
   [new RegExp(String.raw`^(?:max\.|limit(?:\s*:|\s+of)|not\s+more\s+than|(?:reimbursements?|actual\s+(?:costs?|expenses?)|as\s+charged,?)\s+up\s+to)\s*${WHOLE_MONEY}${CEILING_PERIOD}$`,"i"),"up to $1$3"],
   [new RegExp(String.raw`^${WHOLE_MONEY}\s*\(?\s*(?:max(?:imum)?\.?|limit)\s*\)?${CEILING_PERIOD}$`,"i"),"up to $1$3"],
 ];
+/** A row whose whole label is what the household pays itself ("Policy excess", "Excess per claim", "Your share"): its amount is
+ * never a payout, however it is worded. A cover that pays an excess ("Rental car excess", "Waiver of claim excess") is not one. */
+const OWN_SHARE=/^(?:(?:the|your|a|policy|claims?|standard|basic|compulsory|voluntary|additional|extra|total|own[- ]damage|windscreen|section|unnamed|named|young|inexperienced|and|or|driver'?s?|applicable)\s+)*excess(?:\s+(?:amount|payable|applicable|you\s+pay))?(?:\s+(?:per|for|on|each|every|any|one|and|an|a|claims?|accident|event|incident|loss|section|visit|trip|person|insured|your|all|other))*$|^(?:your|insured'?s|member'?s|patient'?s)\s+(?:own\s+)?(?:share|contribution|portion)(?:\s+(?:of|per|for|each|every|the|a|claims?|bills?|costs?|visit))*$|^(?:amount\s+|what\s+)?you\s+pay(?:\s+(?:first|yourself|per|each|for|every|a|claims?|visit))*$|^self[- ]insured\s+retention$/i;
+export const isOwnShare=(label:string)=>OWN_SHARE.test(label.replace(/\([^()]*\)/g," ").replace(/[\s:*.\-–]+$/u,"").replace(/^[\s\d.)•*\-–]+/u,"").replace(/\s+/g," "));
 function sameAmount(text:string){for(const [shape,words] of SAME_AMOUNT)if(shape.test(text))return text.replace(shape,words);return text;}
 export function parseBenefitValue(cell:string,options?:{percentageBasis?:PercentageBasis|null}):ParsedBenefitValue|null{
   const text=sameAmount((cell??"").replace(/\s+/g," ").trim());
