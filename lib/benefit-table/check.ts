@@ -325,8 +325,8 @@ export type CheckedBenefit = ReadBenefit & { source: Source; currency: string | 
    * perPersonRow: a row whose own line or the next prints another figure, such as an age or a child's rate, is not every
    * named insured's). Unset when the quote was not placed on its page. */
   rowText?: string; nextLine?: string; prevLine?: string;
-  /** Its line prints the amount as a range, whose higher end is the figure (amount-range.ts). */
-  range?: { low: number; high: number; words: string };
+  /** Its line prints two amounts joined as a range (amount-range.ts): shown as printed, with no figure read. */
+  range?: string;
   /** Its own whole line says the figure is each insured person's, and no other line of the document may leave one of them out
    * (each-person-line.ts). */
   eachPersonOwnLine?: true;
@@ -2574,11 +2574,12 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
     // a table whose header is on another page. The line tested is the one that prints the value, so a quote of two plan
     // lines is judged line by line. Two figures on a line are kept only when one is a rate ("RM200 per day RM8,000"); a
     // sum and its premium are already set aside by figuresDifferByPlan.
-    // "Surgery: S$500 - S$5,000" is one amount's two ends, not two plans' figures: at most the higher one.
-    const range = value == null || str(b.column) || !["amount", "up_to", "per_day", "per_period"].includes(pays as string) ? null
-      : amountRange(source.excerpt, benefit, pageText(source.page), value, [...out.namedPeople, ...(doc.people ?? []), ...out.covers.map((c) => c.person ?? "")]);
-    if (range) { value = range.high; if (pays === "amount") pays = "up_to"; }
-    if (value != null && !str(b.column) && !range && plansOnValueLine(source.excerpt, value)) {
+    // "Surgery: S$500 - S$5,000" looks like two plans' figures, and may be one amount's two ends. Which can't be told from every page, so
+    // the row keeps the printed words and no figure, where it was dropped whole (Critic on #1609). A line read with a figure is as it was.
+    const range = value != null && !str(b.column) && plansOnValueLine(source.excerpt, value)
+      ? amountRange(source.excerpt, benefit, pageText(source.page), value, [...out.namedPeople, ...(doc.people ?? []), ...out.covers.map((c) => c.person ?? "")]) : null;
+    if (range) { value = null; pays = "words"; }
+    if (value != null && !str(b.column) && plansOnValueLine(source.excerpt, value)) {
       out.dropped.push({ what: label, why: `figure ${value} is one of several plans' figures on its line, read with no plan column` }); continue;
     }
     // A figure equal to the sum insured its page says is not what is paid (lib/documents/notional-sum) is that notional
@@ -2848,7 +2849,7 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
     // Only on a page whose rows print their own status, as another row's "In Force" shows: a condition cell of a wording's
     // table ("Lapsed (within 12 months)", "Cancelled (within 14 days)") is never a benefit's status (Critic on PR 1247).
     const rowStatus = printsInForceRow(pageText(source.page)) ? notInForceOnPage(pageText(source.page), source.excerpt, [benefit]) : null;
-    out.benefits.push({ section: str(b.section), column: str(b.column), benefit, pays, value, period, basis, ...(range && value === range.high ? { range } : {}), ...(rowStatus ? { notInForce: rowStatus } : {}), asOf: dateOnPage(str(b.asOf), pageText(source.page)),
+    out.benefits.push({ section: str(b.section), column: str(b.column), benefit, pays, value, period, basis, ...(range ? { range: range.words } : {}), ...(rowStatus ? { notInForce: rowStatus } : {}), asOf: dateOnPage(str(b.asOf), pageText(source.page)),
       percentOf, baseAmount, baseQuote: str(b.baseQuote), cap, capQuote: cap != null ? str(b.capQuote) : null,
       fromDay, maxDays, conditions: kind === "benefit_cap" && !conditions.includes(source.excerpt) ? [...conditions, source.excerpt] : conditions,
       page: source.page, quote, source, currency, baseSource, capSource, capUnread, droppedConditions, combinedLimit: kind === "combined",

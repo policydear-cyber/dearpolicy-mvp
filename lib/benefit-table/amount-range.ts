@@ -1,7 +1,7 @@
 /**
  * An amount printed as a range: "Surgery: S$500 - S$5,000", "between S$500 and S$5,000". The dash and "between" forms were taken for two
- * plans' figures, and the whole benefit was hidden (TE2 round 209). Its higher end is the most it pays, so the row says "Up to" that
- * and keeps the range beside it.
+ * plans' figures, and the whole benefit was hidden (TE2 round 209). The row now
+ * keeps its printed words. No figure is read from them, since which end is this household's can't always be told (Critic on #1609).
  *
  * The line is one closed shape (Critic on #1609): the benefit's own name, the two ends, then only a unit or what the amount depends on.
  * A dash also stands for an empty column between two plans or people, so it needs a colon after the name or those closing words, and no

@@ -257,13 +257,6 @@ export async function GET(request:NextRequest){
     const replaced=replacedSums((await tableOnce.catch(()=>null))?.table.people??[],member);
     // A benefit the document says starts later than the policy says so beside its amount (lib/policies/row-wait).
     const tableRowsAll=(await tableOnce.catch(()=>null))?.table.people.flatMap(p=>p.rows)??[];
-    // "S$500 - S$5,000" gives both ends, never one of them alone: as the Coverage row of the same line reads it.
-    const name=(t:string)=>t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim();
-    const inWords=(row:Row,say:(value?:number)=>string)=>{
-      const value=Number(row.formula_value),range=row.formula_kind==="fixed"&&!row.tier&&!row.reviewed_at&&row.formula_value!=null
-        ?tableRowsAll.find(r=>r.range&&r.source.documentId===row.policy_id&&(row.source_page==null||r.source.page===row.source_page)&&name(r.benefit)===name(row.benefit_name)&&(r.range.low===value||r.range.high===value))?.range:null;
-      return range?`${say(range.low)} to ${say(range.high)}`.replace(/\.00(?!\d)/g,""):say();
-    };
     const waits=(row:Row,conditions:string[],value:number|null)=>startsLaterWords(startsLater([...conditions,...tableConditions({documentId:row.policy_id,benefit:row.benefit_name,amount:value,page:row.source_page,quote:row.quote},tableRowsAll)]));
     const partPaidRow=(row:Row,value:number|null)=>partPaid.find(x=>x.documentId===row.policy_id&&value!=null&&Math.abs(x.sum-value)<0.005&&normalizeCoverageCategory(row.benefit_name)===x.kind)??null;
     // An amount printed with no currency, said in the household's own as Coverage and Premiums say it. Shown only: the
@@ -326,7 +319,7 @@ export async function GET(request:NextRequest){
         traits:Array.isArray(row.traits)?row.traits:[],
         ...formula,
         // The whole point of the screen: the rule as a sentence, not a schema.
-        pays:term?describeScheduleTerm(row.row_kind!,stub.formulaValue,saidIn,`${row.benefit_name} ${row.quote??""}`):inWords(row,(value)=>describeBenefitFormula({...formula,...(value==null?{}:{formulaValue:value}),currency:saidIn,quote:stub.quote,benefitName:stub.benefitName,reviewedAt:stub.reviewedAt})),
+        pays:term?describeScheduleTerm(row.row_kind!,stub.formulaValue,saidIn,`${row.benefit_name} ${row.quote??""}`):describeBenefitFormula({...formula,currency:saidIn,quote:stub.quote,benefitName:stub.benefitName,reviewedAt:stub.reviewedAt}),
         ...(fromSettings&&!fromSettings.stated?{currencyFromSettings:true as const}:{}),
         // The column of a multi-column table: the plan tier or person class.
         tier:row.tier,rowKind:row.row_kind??"benefit",

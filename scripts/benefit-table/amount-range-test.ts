@@ -1,5 +1,5 @@
-/** "Surgery: S$500 - S$5,000" and "between S$500 and S$5,000": one amount's two ends, not two plans' figures. The benefit was hidden
- * from Coverage (TE2 round 209). Pure cases, then both pages on local PostgreSQL; no model call.
+/** "Surgery: S$500 - S$5,000" and "between S$500 and S$5,000" were taken for two plans' figures and the benefit was hidden from Coverage
+ * (TE2 round 209). It keeps its printed words, and no figure is read from them. Pure cases, then Coverage on local PostgreSQL; no model call.
  *   DEARPOLICY_DISPOSABLE_DB=1 DATABASE_URL=postgres://... npm run benefit-table:amount-range-test */
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -57,11 +57,11 @@ async function main() {
       if (process.env.SHOW) console.log(renderToStaticMarkup(createElement(BenefitTableCoverage, { data })).replace(/<[^>]+>/g, " ").replace(/\s+/g, " "), listed.benefits);
       return { shown: renderToStaticMarkup(createElement(BenefitTableCoverage, { data })).replace(/<[^>]+>/g, " ").replace(/\s+/g, " "), listed: listed.benefits };
     };
-    await test("on Coverage and on Schedule", async () => {
-      const { shown, listed } = await pages([["Surgery", 5000, "Surgery: S$500 - S$5,000", "amount", null], ["Dental treatment", 200, "Dental treatment: between S$200 and S$900", "amount", null], ["Outpatient treatment", 2000, "Outpatient treatment: up to S$2,000 a year with 20% co-insurance", "up_to", "year"]]);
-      if (process.env.SHOW) console.log(shown, JSON.stringify(listed, null, 1));
-      assert.match(shown, /Up to S\$5,000/); assert.match(shown, /S\$500 - S\$5,000/); assert.match(shown, /Up to S\$900/); assert.match(shown, /between S\$200 and S\$900/);
-      assert.deepEqual(listed.map((b) => [b.benefitName, b.pays]).sort(), [["Dental treatment", "S$200 to S$900"], ["Outpatient treatment", "S$2,000"], ["Surgery", "S$500 to S$5,000"]]);
+    await test("Coverage keeps the row with its printed words and no figure; a line read with one figure is as it was", async () => {
+      const { shown } = await pages([["Surgery", 500, "Surgery: S$500 - S$5,000", "amount", null], ["Dental treatment", 200, "Dental treatment: between S$200 and S$900", "amount", null], ["Hospital cash", 100, "Hospital cash S$100 to S$300 per day", "per_day", null]]);
+      if (process.env.SHOW) console.log(shown);
+      assert.match(shown, /Surgery S\$500 - S\$5,000/); assert.match(shown, /between S\$200 and S\$900/); assert.match(shown, /S\$100 a day/);
+      assert.doesNotMatch(shown, /Up to S\$(?:5,000|900|300)|S\$300 a day/);
     });
   }
   console.log(`amount range: ${passed} passed, ${failures.length} failed`);
