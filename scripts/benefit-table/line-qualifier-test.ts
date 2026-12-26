@@ -135,6 +135,12 @@ test("daily and up-to amounts keep their words too, and a range, a start day, a 
   for (const [own, more] of [["S$20,000 from 01/01/2026 to 31/12/2026", {}], ["S$20,000 from 1 June 2021", {}], ["S$20,000 premium payable for life", {}], ["S$20,000 Optional benefits below", {}], ["S$20,000 per day optional maternity rider", { pays: "per_day" }], ["S$20,000, optional dental", {}], ["S$20,000 (optional maternity cover available)", {}], ["S$20,000 (claim within 30 days)", {}], ["S$20,000 (pay within 30 days)", {}], ["S$20,000 per day optional rider S$20", { pays: "per_day" }], ["up to S$20,000", { pays: "up_to" }], ["S$20,000 to your estate", {}]] as const)
     assert.equal(rowDetail(row(`Medical: ${own}`, "Medical", 20000, more)), "", own);
 });
+test("an amount paid in place of another benefit, out of it or on top of it says so (TE2 round 205)", () => {
+  for (const own of ["S$400,000, paid instead of the death benefit", "S$400,000 (instead of the death benefit)", "S$400,000 paid in advance of the death benefit", "S$400,000, part of the critical illness benefit", "S$400,000 paid out of the death benefit", "S$400,000 in addition to the death benefit", "S$400,000 on top of the death benefit", "S$400,000, taken from the major stage amount", "S$400,000 as an advance of the death benefit"]) {
+    assert.equal(beside(`Terminal illness: ${own}`, 400000), own); assert.equal(beside(`Terminal illness\t${own}`, 400000), own);
+  }
+  for (const own of ["S$400,000", "S$400,000 critical illness paid instead of it", "S$400,000, premium paid out of your salary amount", "S$400,000 out of your own pocket"]) assert.equal(beside(`Terminal illness: ${own}`, 400000), null, own);
+});
 test("a share or a printed most, whichever is lesser, keeps the condition its sentence opens with (Critic on #1604)", () => {
   const pays = "we pay 15% of the Sum Insured or S$50,000, whichever is lesser.";
   for (const lead of ["If you die within 90 days of a storm,", "If you die in a storm,", "For the first 90 days,", "Within 12 months of the start of cover,", "After 30 days in hospital,"]) for (const cap of [{ cap: 50000, capQuote: "S$50,000, whichever is lesser" }, {}]) {

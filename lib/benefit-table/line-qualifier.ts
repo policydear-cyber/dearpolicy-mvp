@@ -24,6 +24,8 @@ const LIMITS = new RegExp([
 const HOW_PAID = new RegExp([
   String.raw`\b(?:decreas|reduc|fall)(?:es|s|ing)\b(?=\s*(?:$|[),.;]|(?:each|every|yearly|annually|monthly|over|by|to|with|in)\b))`, String.raw`\b(?:in|over)\s+${NUMBER}\s+(?:equal\s+)?(?:(?:yearly|annual|monthly|quarterly|half-yearly)\s+)?(?:instal?lments?|payments?|payouts?|months?|years?)\b`,
   String.raw`\b(?:shared\s+(?:with|by|among)|combined\s+(?:with|limit)|included\s+in\s+(?:the\s+|your\s+)?(?:death|basic|main|life|overall|above|sum)|accelerat(?:ed|es|ing))\b`, String.raw`\b(?:every\s+(?:other|second|alternate)|once\s+every|biennial)\b`,
+  // Paid in place of another benefit, out of it, or on top of it: two amounts of one sum read as two (TE2 round 205).
+  String.raw`\b(?:instead\s+of|in\s+(?:place|lieu|advance)\s+of|in\s+addition\s+to|on\s+top\s+of|as\s+(?:an?\s+)?(?:advance|early|part)(?:\s+payment)?\s+(?:of|on)|(?:taken|deducted)\s+(?:from|off)|(?:out|part)\s+of\s+(?:\p{L}+\s+){0,4}(?:benefit|amount|sum|limit|cover))\b`,
   String.raw`(?<!\p{L})[x\u00d7]\s*${NUMBER}\s+\p{L}+`, String.raw`[,(;]\s*${NUMBER}\s+(?:sessions?|visits?|trips?|nights?|days?|weeks?|months?|years?|times?|claims?|occasions?)\b`,
   // A cover to be chosen, a day the amount starts from, a time it is held to, a number of visits, or a share of another limit.
   String.raw`\boptional\b(?=\s*(?:(?:cover|benefit|rider|extra)\b)?\s*(?:$|[).,;:\u2013\u2014-]))`, String.raw`\b(?:(?:with\s+effect|effective)\s+)?from\s+(?:\d{1,2}(?:st|nd|rd|th)?\s+\p{L}{3,9}\s+\d{4}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4})(?!\s*(?:to|-|\u2013)\s*\d)`, String.raw`\bwithin\s+(?:the\s+)?(?:first\s+)?${NUMBER}\s+(?:hours?|days?|weeks?|months?|years?)\b`, String.raw`\b(?:in|during|for)\s+the\s+(?:first|last)\b`,
