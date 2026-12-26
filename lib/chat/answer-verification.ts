@@ -171,7 +171,13 @@ export function figuresIn(text: string): StatedFigure[] {
   }
   const sum = (digits: string) => Number(digits.replace(/,/g, ""));
   for (const m of plain.matchAll(NAMED_FIRST)) out.push({ raw: m[0], value: sum(m[2]), currency: DOLLAR_NAMES[m[1].toLowerCase()] });
-  for (const m of plain.matchAll(CODE_APART)) { const code = m[1] ?? m[2]; out.push({ raw: m[0], value: sum(m[3]), currency: SYMBOL[code.replace("$", "")] ?? code }); }
+  for (const m of plain.matchAll(CODE_APART)) {
+    const code = m[1] ?? m[2], at = m.index + m[0].length - m[3].length;
+    // "S$: 1,500" above "USD: 2,000": the next line's currency is not this sum's.
+    const next = out.findIndex((f) => /^[\d,.]+\s*\n/.test(f.raw) && plain.startsWith(f.raw, at));
+    if (next >= 0) out.splice(next, 1);
+    out.push({ raw: m[0], value: sum(m[3]), currency: SYMBOL[code.replace("$", "")] ?? code });
+  }
   for (const m of plain.matchAll(CODE_LAST)) out.push(m[1] ? { raw: m[0], value: sum(m[1]) * 1e3, currency: m[2].toUpperCase() } : { raw: m[0], value: sum(m[3]), currency: SYMBOL[m[4].replace("$", "").toUpperCase()] ?? m[4].toUpperCase() });
   return out;
 }

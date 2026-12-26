@@ -2501,6 +2501,7 @@ const TERM_COLUMN = /\b(?:waiting|deferred|deferment|survival|co-?pay(?:ment)?|c
 const ROW_WORDS_COLUMN = /\b(?:conditions?|remarks?|notes?|details?|basis|frequency|terms?|how|when|requirements?|descriptions?|explanations?|restrictions?|exclusions?|comments?|applies|limitations?|qualifications?)\b/i;
 /** Whether a line runs on into the next: the next starts in small letters, or this one stops at a word that needs more. */
 const runsOn = (line: string, next: string) => /^\s*(?:[a-z(]|\d+[\s-](?:hour|day|night|week|month|year)s?\b)/.test(next) && !/^\s*\([a-z\d]{1,3}\)/.test(next) || /(?:,|\b(?:a|an|the|of|for|to|by|in|on|at|with|and|or|if|is|are|be|only|not|than|from|within|your|our|any|each|per|up|S?\$|RM))\s*$/i.test(line) && !/^\s*(?:[-\u2022\u2013*]|\([a-z\d]{1,3}\)|\d{1,2}[.)])\s/.test(next);
+const YOU_PAY = /\b(?:you|the\s+(?:insured(?:\s+person)?|member|patient|policyholder))\s+(?:[a-z]+\s+){0,3}(?:pays?|bears?)\b/i;
 /** Whether words already say a printed term: every number in it, and most of its words. */
 function saysTerm(said: string, term: string): boolean {
   const stems = (t: string) => new Set((t.toLowerCase().match(/[a-z]{3,}/g) ?? []).filter((w) => !/^(?:the|and|for|you|your|are|our|will|this|that|with|from|which|pay|pays|paid|payable)$/.test(w)).map((w) => w.slice(0, 5)));
@@ -5668,7 +5669,9 @@ export function verifyAnswer(household: Household, model: ModelAnswer, written: 
     }
     // The table row's own line can print more beside its amount than the model was given or said: it goes with the amount, as
     // on the Benefits page ("S$500" was shown without "or 75% of salary, whichever is lower"; chat loop probe, 26 Dec).
-    if (c.amount && c.s.rowBeside && !saysTerm([text, c.amount.text, ...conditions].join(" "), c.s.rowBeside)) conditions.push(c.s.rowBeside);
+    // Who pays is no word of a term (saysTerm), so "you will pay S$1,000" is looked for by itself.
+    const saidSoFar = [text, c.amount?.text ?? "", ...conditions].join(" ");
+    if (c.amount && c.s.rowBeside && (!saysTerm(saidSoFar, c.s.rowBeside) || (YOU_PAY.test(c.s.rowBeside) && !c.s.rowYouPay && !YOU_PAY.test(saidSoFar)))) conditions.push(c.s.rowBeside);
     // A figure on a row that is the household's own share of a bill (a deductible, excess, co-payment or out-of-pocket
     // maximum, lib/coverage/benefit-sum-line.ts, the rule Coverage uses) is what they pay, never what the plan pays: it
     // gets no "Up to", and words that do not say it is their share give way to the row's own label (TE2 round 63 #2).

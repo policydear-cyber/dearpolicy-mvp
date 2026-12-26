@@ -110,6 +110,15 @@ async function main() {
     assert.equal(got.length, 1, JSON.stringify(got));
     assert.doesNotMatch(got[0].text, /the part you pay/);
   });
+  for (const [benefit, line, value] of [["Third party property damage", "Third party property damage: you pay the first S$500 of each claim", 500], ["Legal expenses", "Legal expenses: you pay S$250 of each claim", 250], ["Liability to others", "Liability to others: you pay S$300 for each accident, we settle the rest", 300]] as const) await test(`the household's part of a claim by others: ${line}`, async () => {
+    const got = await cards({ benefit, line, value, pays: "amount" });
+    assert.deepEqual([got.length, /: the part you pay\b/.test(got[0]?.text ?? "")], [1, true], JSON.stringify(got));
+  });
+  await test("a sum they must pay to others never stands without those words", async () => {
+    const got = await cards({ benefit: "Damage to third party property", line: "Damage to third party property\tyou will pay S$1,000", value: 1000, pays: "amount" });
+    assert.deepEqual([got.length, got[0]?.conditions], [1, ["you will pay S$1,000"]], JSON.stringify(got));
+  });
+  await test("a sum under its own currency never takes the next line's", () => assert.deepEqual(figuresIn("S$: 1,500\nUSD: 2,000").map((f) => [f.value, f.currency]).sort(), [[1500, "SGD"], [2000, "USD"]]));
   await test("a stay is not worked out where the day's sum may be lower", async () => {
     const stay = (line: string) => cards({ benefit: "Hospital cash", line, value: 100, pays: "per_day", maxDays: 30 }, { question: "I was in hospital 6 days. What do I get?", stayDays: 6 });
     const plain = await stay("Hospital cash\tS$100 per day, paid from day 3, up to 30 days per policy year");

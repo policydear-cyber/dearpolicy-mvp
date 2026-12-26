@@ -5,6 +5,7 @@
  * the simple chat's own checks (lib/simple-chat/verify.ts, unchanged) re-check it against the stored pages. An amount
  * statement without a row, with a row that does not exist, or with another person's row is dropped. So every amount the
  * household sees in the chat is an amount on their Coverage page, checked twice. */
+import { youPayThis } from "./you-pay";
 import { notInForceNote } from "./row-status";
 import type { BenefitTable, Figure, PersonCover, TableRow } from "./assemble";
 import type { Source } from "./check";
@@ -134,6 +135,15 @@ const baseName = (s: string) => s.replace(/\s*\([^)]*\)\s*$/, "").trim();
 /** A sum somebody else is owed ("damages: you must pay S$5,000") is what a liability cover pays, and one they "claim back" is paid to
  * them: neither is the household's part of a bill (Test engineer, round 55). */
 const OWED_TO_OTHERS = /\b(?:damages|liabilit(?:y|ies)|liable|legal(?:ly)?|court|compensation|third[\s-]part(?:y|ies)|injured\s+(?:person|party|people)|(?:we|insurer)\s+(?:will\s+)?settles?|claim\s+(?:it|this|them)\s+back)\b/i;
+/** ... but a part of each claim is the household's own, whoever the claim is by: "Third party damage: you pay the first S$500 of each claim". */
+const PART_OF_CLAIM = /\b(?:the\s+first|excess|deductible|co-?\s?pay(?:ment)?)\b|\b(?:of|for|on|per|towards)\s+(?:(?:each|every|any|a)\s+)?(?:claim|accident|incident|event|loss)\b/i;
+/** A row that is not the household's part keeps the printed words with its figure: "Third party damage S$1,000" alone reads as paid to them. */
+function owedToOthers(r: TableRow): Partial<TableRow> {
+  if (!r.youPay || !OWED_TO_OTHERS.test([r.benefit, r.section, r.cover, r.source.excerpt].join(" "))) return {};
+  const words = youPayThis(r.source.excerpt, r.benefit, r.figure.kind === "printed" ? r.figure.amount : null);
+  if (words && PART_OF_CLAIM.test(words) && !/\bback\b/i.test(words)) return {};
+  return { youPay: undefined, ...(words && !r.besideAmount ? { besideAmount: words } : {}) };
+}
 /** Every person's rows, numbered, with the library index of the document each row (and its base) is printed in. A row
  * whose document is not in the library (removed since) is left out. After the benefit rows come each person's own cover
  * lines as the Coverage page shows them: the sum insured and the premium their personal document prints (release-set A3,
@@ -144,7 +154,7 @@ export function chatRows(table: BenefitTable, household: Household): ChatRow[] {
   const add = (r: TableRow) => {
     const docIndex = index.get(r.source.documentId);
     if (docIndex == null) return;
-    const row: ChatRow = { ...r, ...(r.youPay && OWED_TO_OTHERS.test([r.benefit, r.section, r.cover, r.source.excerpt].join(" ")) ? { youPay: undefined } : {}), id: `R${rows.length + 1}`, docIndex, baseDocIndex: r.baseSource ? index.get(r.baseSource.documentId) ?? null : null,
+    const row: ChatRow = { ...r, ...owedToOthers(r), id: `R${rows.length + 1}`, docIndex, baseDocIndex: r.baseSource ? index.get(r.baseSource.documentId) ?? null : null,
       // A cover its schedule prints as not in force says so on every row, in the schedule's own words: the model reads it
       // and every card for the row carries it (fresh review, 13 Dec: two riders printed "Manual Lapse" read as plain cover).
       ...(r.notInForce ? { conditions: [...r.conditions, notInForceNote(r.notInForce)] } : {}) };
