@@ -191,8 +191,8 @@ test("a benefit's own line with one amount is quoted as printed, never called un
     ["Death", "Death of a child: S$5,000", "Death of a child: S$5,000"], ["Accidental death", "Accidental death outside Singapore: S$5,000.", "Accidental death outside Singapore: S$5,000"]])
     assert.equal(line(1, quote, name), `Page 1 prints “${says}”.`);
   // A line that opens with the person it is for is quoted whole (TE2 round 197).
-  assert.equal(line(1, "Arlo Renner - hospital and surgical bills: up to S$100,000 a year", "Hospital and surgical bills"), "Page 1 prints \u201cArlo Renner - hospital and surgical bills: up to S$100,000 a year\u201d.");
-  for (const quote of ["Not Covered - hospital and surgical bills: S$100,000", "Arlo Renner - deductible: S$3,500", "Plan Two - surgery: S$100,000"]) assert.equal(line(1, quote, "Hospital and surgical bills"), null, quote);
+  assert.equal(line(1, "Arlo Renner - hospital and surgical bills: up to S$100,000 a year", "Hospital and surgical bills", ["Arlo Renner", "Mabel Renner"]), "Page 1 prints \u201cArlo Renner - hospital and surgical bills: up to S$100,000 a year\u201d.");
+  for (const quote of ["Not Covered - hospital and surgical bills: S$100,000", "Arlo Renner - deductible: S$3,500", "Quotation Only - hospital and surgical bills: S$100,000", "Claims Paid - hospital and surgical bills: S$100,000", "Arlo Renner - hospital and surgical bills, Mabel: S$100,000"]) assert.equal(line(1, quote, "Hospital and surgical bills", ["Arlo Renner", "Mabel Renner"]), null, quote);
   assert.equal(line(null, "Death: S$200,000", "Death"), "The page prints “S$200,000”.");
   // Two amounts of the one benefit are quoted together (TE2 round 183).
   for (const quote of ["Lost bags: up to US$1,500, and US$300 for any one item", "Lost bags: up to S$1,500 (S$300 for each item)", "Travel delay: S$100 for every 6 hours, up to S$1,000", "Broken bones: S$500 to S$5,000, depending on the bone"])
@@ -208,5 +208,5 @@ test("a benefit's own line with one amount is quoted as printed, never called un
 
 test("the Benefits page quotes that line and does not fold it under benefits with no amount", () => {
   const page = readFileSync("app/schedule/page.tsx", "utf8");
-  assert.match(page, /const printed=b\.attention==="unreadable"&&b\.formulaKind==="none"\?printedAmountLine\(b\.sourcePage,b\.quote,b\.benefitName\):null;\n  if\(printed\)return \{text:printed,established:true\};/);
+  assert.match(page, /const printed=b\.attention==="unreadable"&&b\.formulaKind==="none"\?printedAmountLine\(b\.sourcePage,b\.quote,b\.benefitName,\[\.\.\.b\.owners,\.\.\.\(b\.documentOwners\?\?\[\]\)\]\):null;\n  if\(printed\)return \{text:printed,established:true\};/);
 });

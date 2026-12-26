@@ -9,6 +9,7 @@
  * tenth of"), or a word that points to an amount printed elsewhere ("the Sum Assured as shown in the Policy Schedule",
  * "an amount equal to the annual premium"), also keeps "could not be read": the amount exists, it is just not in this
  * passage (Critic R400). */
+import { lineNames } from "@/lib/policies/line-person";
 import { shareOf } from "@/lib/format/share-of";
 
 const MAY_STATE_AMOUNT = new RegExp([
@@ -150,12 +151,12 @@ const PROVIDER_FEES = /^(?:in-?hospital\s+|daily\s+|pre-?\s?hospital\s+|post-?\s
 const THEIR_BILL = /\b(?:your|share|billed|invoice\w*|due|outstanding|owed?|balance|total|on\s+\d)\b/iu;
 const MARKED_AMOUNT = /(?:\p{Sc}|\b[A-Z]{1,3}\p{Sc}|\b(?:SGD|USD|MYR|RM|GBP|EUR|HKD|AUD|NZD|CAD|JPY|CNY|IDR|THB|INR|PHP|BND|TWD)\b)\s?\p{Nd}[\p{Nd},.]*\p{Nd}|(?:\p{Sc}|\bRM)\s?\p{Nd}\b/gu;
 const EACH_ITS_OWN = /\b(?:less|own\s+share|individuals?|couples?|family|essential|deluxe|under\s+\d|over\s+\d|plans?|options?|tiers?|class(?:es)?|levels?|silver|gold|platinum|basic|standard|premier|adults?|child(?:ren)?|spouse|dependants?|employees?|aged?|death|tpd|disab\w*|illness)\b/iu;
-export function printedAmountLine(sourcePage: number | null, quote: string | null | undefined, benefitName: string | null | undefined): string | null {
+export function printedAmountLine(sourcePage: number | null, quote: string | null | undefined, benefitName: string | null | undefined, people: readonly string[] = []): string | null {
   const passage = (quote ?? "").trim();
   if (!passage || passage.length >= 200 || /[\n\t|]/.test(passage)) return null;
   // "Arlo Renner - hospital and surgical bills: up to S$100,000 a year": the line opens with who it is for, and is quoted whole.
-  const lead = /^\p{Lu}[\p{L}.'\u2019-]*(?:\s+\p{Lu}[\p{L}.'\u2019-]*){1,4}\s*[-\u2013\u2014:]\s+/u.exec(passage)?.[0] ?? null;
-  if (lead && !COST_OR_NO_COVER.test(lead) && !EACH_ITS_OWN.test(lead) && printedAmountLine(sourcePage, passage.slice(lead.length), benefitName) && !passage.toLowerCase().startsWith((benefitName ?? "").trim().toLowerCase()))
+  const who = lineNames(passage, people), lead = who ? /^[\s:\u2013\u2014-]+/.exec(passage.slice(who.length)) : null;
+  if (lead && printedAmountLine(sourcePage, passage.slice(who!.length + lead[0].length), benefitName))
     return `${sourcePage ? `Page ${sourcePage}` : "The page"} prints \u201c${passage.replace(/[.;,]+$/, "")}\u201d.`;
   const at = /^([^:\p{Nd}]{3,90}?)(?:\s*:\s*|\s+[-–—]\s+)(\S.*)$/u.exec(passage);
   if (!at) return null;
