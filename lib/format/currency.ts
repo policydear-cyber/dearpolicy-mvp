@@ -225,10 +225,24 @@ const MARKED_FIGURE = (() => {
   const code = String.raw`(?:${MORE_CURRENCY_CODES}|(?:RMB|PLN)(?=[ \u00a0]?\d))`, sign = String.raw`(?!${shilling}\.?\s?\d{1,2}(?![\d,]))(?:${MORE_CURRENCY_SIGNS}|(?<![A-Za-z])MOP\$|(?<![A-Za-z])${shilling}\.?(?=[ \u00a0]?\d))`;
   return String.raw`(?:(${sign})[ \u00a0]?|(?<![A-Za-z(])(${code})[ \u00a0]?(?=${shaped}))(\d[\d,]*(?:\.\d+)?)|(?<![\d.,A-Za-z])(${shaped})[ \u00a0]?((?:${shilling}|${MORE_CURRENCY_CODES}|RMB|PLN)(?![A-Za-z]))`;
 })();
-/** Every figure of a text with such a mark, and the currency the mark names. */
-export function markedFigures(text: string): { value: number; currency: string }[] {
-  return [...String(text ?? "").matchAll(new RegExp(MARKED_FIGURE, "g"))].flatMap((m) => {
+/** Codes that are also the names of covers ("GHS" is Group Hospital & Surgical, "TTD" Temporary Total Disability). They name
+ * no currency on a page that spells the cover out beside the letters, on a line that prices other covers by their letters
+ * ("GHS 245.00  GTL 120.00"), or after a figure that prints its own sign ("$150,000 GHS"). */
+const COVER_LETTERS: Record<string, { spelled: RegExp; beside: RegExp }> = {
+  GHS: { spelled: /\bhospital[^\n]{0,30}surg[a-z]*[ \t]*[(\-\u2013:][ \t]*GHS\b|\bGHS\b[ \t)]*[(\-\u2013:=\t][ \t]*(?:group[ \t]+)?hospital/i, beside: /(?<![A-Za-z])(?:GTL|GPA|GMM|GCI|GDD|GOC|GPO|GDI|EB)[ \t:]*\$?\d/ },
+  TTD: { spelled: /\btemporary[^\n]{0,20}\btotal[^\n]{0,30}[(\-\u2013:][ \t]*TTD\b|\bTTD\b[ \t)]*[(\-\u2013:=\t][ \t]*temporary/i, beside: /(?<![A-Za-z])(?:TPD|PTD|PPD|TPPD|TPTD)[ \t:]*\$?\d/ },
+};
+/** Every figure of a text with such a mark, where it starts, and the currency the mark names. `page` is the page the text
+ * is from, when the text is only a line of it. */
+export function markedFigures(text: string, page: string = text): { value: number; currency: string; index: number; length: number }[] {
+  const t = String(text ?? "");
+  return [...t.matchAll(new RegExp(MARKED_FIGURE, "g"))].flatMap((m) => {
+    const letters = COVER_LETTERS[m[2] ?? m[5] ?? ""];
+    if (letters) {
+      const from = t.lastIndexOf("\n", m.index) + 1, to = t.indexOf("\n", m.index);
+      if ((m[5] && /[$\p{Sc}][ \u00a0]?$/u.test(t.slice(0, m.index))) || letters.spelled.test(page) || letters.beside.test(t.slice(from, to < 0 ? t.length : to))) return [];
+    }
     const currency = normalizeCurrencyCode(m[1] ?? m[2] ?? m[5], ""), value = Number((m[3] ?? m[4]).replace(/,/g, ""));
-    return currency && Number.isFinite(value) ? [{ value, currency }] : [];
+    return currency && Number.isFinite(value) ? [{ value, currency, index: m.index, length: m[0].length }] : [];
   });
 }

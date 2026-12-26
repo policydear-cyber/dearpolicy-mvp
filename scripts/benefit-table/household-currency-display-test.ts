@@ -75,6 +75,25 @@ test("D-marks: shorthand and names that only look like a currency hold nothing",
     assert.equal(withHouseholdCurrency([r], "SGD")[0]!.benefits[0]!.currency, "SGD", line);
   }
 });
+test("D-marks: the letters of a cover (GHS, TTD) beside a figure are no cedi and no Trinidad dollar", () => {
+  // Said on the figure's own cell: "$50,000 GHS" was shown as cedis.
+  for (const cell of ["$50,000 GHS", "$50,000 TTD", "$50,000.00 TTD"]) {
+    const [r] = withHouseholdCurrency([reading("dg", "MPA-6", "$100,000", cell)], "SGD");
+    assert.equal(r!.benefits[0]!.currency, "SGD", cell);
+  }
+  // Said on another line of a plain "$" page: it holds nothing.
+  for (const line of ["Group Hospital & Surgical (GHS)\nAnnual premium GHS 1,200.00", "GHS - Group Hospital and Surgical: GHS 245.00", "Yearly premium: GHS 245.00  GTL 120.00", "Temporary Total Disablement (TTD)\nTTD 1,500.00 per week", "TTD 1,500.00  TPD 100,000.00"]) {
+    const r = reading("dh", "MPA-5", "$100,000", "$50,000", line);
+    assert.equal(withHouseholdCurrency([r], "SGD")[0]!.benefits[0]!.currency, "SGD", line);
+  }
+  // A document in S$ stays one in S$ only.
+  assert.deepEqual(reading("di", "MPA-4", "S$100,000", "S$50,000", "S$1,500.00 TTD per week").pageCurrencies!.named, ["SGD"]);
+  // Real cedis and Trinidad dollars still count, a hospital cover's too, and other codes after a "$" figure.
+  for (const [cell, code] of [["GHS 50,000", "GHS"], ["TTD 50,000", "TTD"], ["$50,000 BND", "BND"]]) assert.equal(reading("dj", "MPA-3", `${cell}`.replace("50,000", "100,000"), cell!, "Hospital & Surgical cover").benefits[0]!.currency, code, cell);
+});
+test("D-marks: a figure printed once with a mark and once with a bare $ has no currency of its own", () => {
+  for (const cell of ["KSh 50,000 abroad, $50,000 at home", "$50,000 at home, KSh 50,000 abroad"]) assert.equal(withHouseholdCurrency([reading("dk", "MPA-2", "$100,000", cell)], "SGD")[0]!.benefits[0]!.currency ?? null, null, cell);
+});
 test("D5 a document that letters another currency anywhere is not filled", () => {
   const r = reading("d3", "MPA-2", "$100,000", "$50,000", "All premiums are payable in US$ only.");
   assert.ok(r.pageCurrencies!.named.includes("USD"), JSON.stringify(r.pageCurrencies));
