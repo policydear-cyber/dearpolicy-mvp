@@ -122,6 +122,15 @@ const COVER = "Certificate of Insurance\nHarbour Group Cover\nPolicy number HG-5
     assert.equal(readyNote(buildCodeOnlyExtraction(doc(COVER)), doc(COVER), []), null);
     assert.ok(readFileSync("app/policies/page.tsx", "utf8").includes('data-testid="long-list"'));
   });
+  await T("F13 a longer name in the household that holds a shorter one does not stand in for it (Test engineer)", () => {
+    const pages = doc(COVER, ...[2, 3, 4].map((n) => roster(n)), roster(5), roster(6, "Ryan Teoh"), roster(7), roster(8, "Ryan Teoh Wei Ming"));
+    for (const order of [["Ryan Teoh", "Ryan Teoh Wei Ming"], ["Ryan Teoh Wei Ming", "Ryan Teoh"]]) {
+      const shown = read(pages, ...order);
+      assert.ok(shown.includes("Ryan Teoh\tPlan A") && shown.includes("Ryan Teoh Wei Ming\tPlan A"), order.join());
+    }
+    const alone = doc(COVER, ...[2, 3, 4, 5, 6, 7].map((n) => roster(n)), roster(8, "Ryan Teoh Wei Ming"), roster(9), roster(10));
+    assert.ok(read(alone, "Ryan Teoh").includes("Ryan Teoh Wei Ming\tPlan A"), "a household that wrote the name short still gets the page");
+  });
   console.log(`family pages: ${pass} passed, ${fail} failed`);
   if (fail) process.exit(1);
 })();
