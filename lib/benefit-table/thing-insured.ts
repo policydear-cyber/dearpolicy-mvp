@@ -27,9 +27,13 @@ const BY_PERSON = /\b(?:each|every|per|any\s+one|either)\s+(?:\p{L}+\s+){0,2}(?:
 const OWN_ROW = new RegExp(String.raw`^\p{L}[^:\t]{2,60}[:\t]\s*(?:up\s+to\s+)?(?:[A-Z]{2,3}\s?|[A-Z]{0,3}\p{Sc}\s?)\d`, "iu");
 const PERSON_WORDS = /\b(?:(?:for|to|of)\s+)?(?:each|every|per|any\s+one|either)\s+(?:\p{L}+\s+){0,2}?(?:persons?|insureds?|owners?|members?|policyholders?|holders?|individuals?|spouses?|adults?)(?:\s+(?:insured|persons?|members?|owners?))?\b/gu;
 /** That row's own name, without its person words, is a benefit of its own: not "Maximum for each insured person", nor "Contents, each person". */
-const ownRow = (l: string) => { const left = OWN_ROW.test(l) ? flat(flat(l.split(/[:\t]/)[0]).replace(PERSON_WORDS, " ")) : ""; return left.split(" ").some((w) => w.length > 2 && !/^(?:max(?:imum)?|limits?|most|totals?|amounts?|sums?|cover(?:ed)?|benefits?|insured|assured|overall|the|all|and|for|any|payable|paid|pays?|annual|yearly)$/u.test(w)) && !LABELS.some(([, re]) => re.test(left)); };
+const ownRow = (l: string) => { const left = OWN_ROW.test(l) ? flat(flat(l.split(/[:\t]/)[0]).replace(PERSON_WORDS, " ")) : ""; return left.split(" ").some((w) => w.length > 2 && !/^(?:max(?:imum)?|limits?|most|totals?|amounts?|sums?|cover(?:ed)?|benefits?|insured|assured|overall|the|all|and|for|any|payable|paid|pays?|payouts?|shares?|claims?|annual|yearly)$/u.test(w)) && !LABELS.some(([, re]) => re.test(left)); };
+/** Who owns how much of the home says nothing of what the plan pays: "You each own half of the property." */
+const OWNING = /^(?:you|both|the\s+(?:insured|owners?))\b[\p{L} ]{0,30}\bown\s+(?:(?:an?\s+)?(?:half|equal\s+shares?)(?:\s+share)?)\s+(?:of|in)\s+(?:the|this|your)\s+(?:property|home|house|flat|apartment|car|vehicle)$/u;
+/** What may follow a name in the insured block: "born 2 May 1984", "age 42", "NRIC S1234567A". */
+const PARTICULARS = /(?:\s+(?:born|date\s+of\s+birth|dob|aged?|nric|fin|passport|id)(?:\s+(?:on|no|number))*(?:\s+(?:\p{L}*\d[\p{L}\d]*|jan\p{L}*|feb\p{L}*|mar\p{L}*|apr\p{L}*|may|june?|july?|aug\p{L}*|sep\p{L}*|oct\p{L}*|nov\p{L}*|dec\p{L}*))+)+$/u;
 /** A line that may name one of the two without giving that person a thing of their own. */
-const NAMES_ONE = /^(?:dear\b|(?:policy\s*(?:holder|owner)|proposer|payer|correspondence|postal|mailing)\b)/iu;
+const NAMES_ONE = /^(?:dear\b|signed\s+(?:for\s+)?by\b|(?:policy\s*(?:holder|owner)|proposer|(?:premium\s+)?payer|(?:(?:giro|bank)\s+)?account\s+(?:holder|name)|premium\s+paid\s+by|correspondence|postal|mailing)\b)/iu;
 const LIMIT = String.raw`(?:up\s+to\s+)?(?:[A-Z]{2,3}\s?|[A-Z]{0,3}\p{Sc}\s?)\d[\d,]*(?:\.\d{1,2})?(?:\s+(?:a|an|per|each|every)\s+(?:policy\s+)?year)?`;
 
 type Row = { benefit: string; section: string | null; column: string | null; conditions: string[]; rowText?: string; prevLine?: string; nextLine?: string; source: { excerpt: string } };
@@ -49,7 +53,7 @@ export function oneThing(pages: readonly { text: string }[], covers: readonly Co
   const own = people.map((p) => p.split(" ").filter((w) => w.length > 1 && people.every((q) => q === p || !q.split(" ").includes(w))));
   if (own.some((w) => !w.length)) return null;
   const who = lines.map((l) => { const words = new Set(flat(l).split(" ")); return own.flatMap((w, i) => (w.some((x) => words.has(x)) ? [i] : [])); });
-  const bare = (i: number) => flat(lines[i]).replace(/^(?:names?\s+of\s+)?(?:the\s+)?(?:(?:joint\s+)?(?:insured|owners?|policy\s?holders?|policyowners?|persons?|names?|and|\d)\s*)*/u, "") === people[who[i][0]];
+  const bare = (i: number) => flat(lines[i]).replace(/^(?:names?\s+of\s+)?(?:the\s+)?(?:(?:joint\s+)?(?:insured|owners?|policy\s?holders?|policyowners?|persons?|names?|and|\d)\s*)*/u, "").replace(PARTICULARS, "") === people[who[i][0]];
   let together = false;
   for (let i = 0; i < lines.length; i++) {
     if (!who[i].length) continue;
@@ -58,7 +62,7 @@ export function oneThing(pages: readonly { text: string }[], covers: readonly Co
     while (end < lines.length && who[end].length === 1 && bare(end) && !seen.has(who[end][0])) seen.add(who[end++][0]);
     if (seen.size === people.length) { together = true; i = end - 1; } else if (!NAMES_ONE.test(lines[i])) return null;
   }
-  if (!together || lines.some((l) => TWO_THINGS.test(l) || (BY_PERSON.test(flat(l)) && !ownRow(l)))) return null;
+  if (!together || lines.some((l) => TWO_THINGS.test(l) || (BY_PERSON.test(flat(l)) && !ownRow(l) && !OWNING.test(flat(l))))) return null;
   const opened = new Map<string, Set<string>>();
   for (const line of lines) if (THING_ROW.test(line)) {
     const label = flat(line.split(/[:\t]/)[0]).split(" ").filter((w) => !/\d/.test(w)).join(" ");
