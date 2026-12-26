@@ -4,6 +4,7 @@
  *   first, and no date that can only be day first, prints all its dates that way: its start, 5 February, was thrown away as
  *   not printed. Such a paper's number dates are turned round.
  * - "5-19 February 2026", "28 Dec - 4 Jan 2026" and "February 5-19, 2026" print two dates with one year between them.
+ * - "1 5 0 3 2 0 2 6" in the boxes of a form and "20260315", right after a word for a date.
  * - "05.02.26 to 19.02.26": on its own such a number may be a clause or a version, so only a pair joined as a period counts.
  */
 const NUMBER_DATE = /(?<!\d[./]|\d)(\d{1,2})( ?)([/.-])( ?)(\d{1,2})( ?)\3( ?)((?:19|20)\d{2}|\d{2})(?!\d|[/.]\d)/g;
@@ -32,7 +33,9 @@ export function writesMonthFirst(text: string): boolean {
     const [a, b] = [+m[1], +m[5]], at = m.index ?? 0;
     // Also with a short year: "19/02/26" is no month.
     if (a > 12 && a <= 31 && b >= 1 && b <= 12) return false;
-    if (m[8].length === 4 && !monthFirst && a >= 1 && a <= 12 && b > 12 && b <= 31) monthFirst = itsOwnDate(text, at, at + m[0].length);
+    // "Effective date: 03/15/26" shows it as well as "03/15/2026" does: under the paper's own date label it is no list of limits
+    // ("Liability limits 10/20/10").
+    if (!monthFirst && a >= 1 && a <= 12 && b > 12 && b <= 31) monthFirst = itsOwnDate(text, at, at + m[0].length);
   }
   return monthFirst;
 }
@@ -50,7 +53,15 @@ const monthOf = (name: string) => MONTHS.indexOf(name.slice(0, 3).toLowerCase())
 /** The first date's year: the year before when its month comes after the second's ("28 Dec - 4 Jan 2026"). */
 const firstYear = (first: string, second: string, year: string) => (monthOf(first) > monthOf(second) ? +year - 1 : +year);
 
+/** A label's date in the boxes of a form ("Start date: 1 5 0 3 2 0 2 6"), or run together year first ("Start date 20260315"). Only
+ * right after a word for a date, so a policy number or an amount in boxes is none. */
+const DATE_LABEL = String.raw`((?<!\bup )\b(?:dates?|start(?:s|ing)?|end(?:s|ing)?|from|to|until|effective|expir(?:y|es|ation)|commence(?:ment|s)?|inception|maturity|period)\b[ \t]{0,3}(?:\([^()\d\n]{1,20}\)[ \t]{0,3})?[:\-–|]?[ \t|]{0,6})`;
+const BOXED = new RegExp(DATE_LABEL + String.raw`([0-3])[ |]{1,3}(\d)[ |/.-]{1,5}([01])[ |]{1,3}(\d)[ |/.-]{1,5}([12])[ |]{1,3}([09])[ |]{1,3}(\d)[ |]{1,3}(\d)(?![ |]{0,3}\d)`, "gi");
+const RUN_TOGETHER = new RegExp(DATE_LABEL + String.raw`((?:19|20)\d{2})(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])(?![\d,.]*\d|[/-]|[A-Z])`, "gi");
+
 const writtenOut = (line: string) => line
+  .replace(BOXED, (_all, label: string, ...d: string[]) => `${label}${d[0]}${d[1]}/${d[2]}${d[3]}/${d.slice(4, 8).join("")}`)
+  .replace(RUN_TOGETHER, (_all, label: string, y: string, m: string, d: string) => `${label}${y}-${m}-${d}`)
   .replace(DAY_FIRST_PAIR, (all, d1: string, m1: string | undefined, join: string, d2: string, m2: string, year: string) =>
     !m1 && parseInt(d1, 10) >= parseInt(d2, 10) ? all : `${d1} ${m1 ?? m2} ${firstYear(m1 ?? m2, m2, year)}${join}${d2} ${m2} ${year}`)
   .replace(MONTH_FIRST_PAIR, (all, m1: string, d1: string, join: string, m2: string | undefined, d2: string, year: string) =>
@@ -65,7 +76,9 @@ export const turnedRound = (text: string) => text.replace(NUMBER_DATE, (all, a: 
 export function withPlainDates<T extends { text: string }>(pages: T[]): T[] {
   const written = pages.map((p) => ({ ...p, text: String(p.text ?? "").split("\n").map(writtenOut).join("\n") }));
   if (!writesMonthFirst(written.map((p) => p.text).join("\n"))) return written;
-  return written.map((p) => ({ ...p, text: turnedRound(p.text) }));
+  // "03-15-26" is written with its whole year: with dashes a short one is not taken for a date further on.
+  return written.map((p) => ({ ...p, text: turnedRound(p.text).replace(NUMBER_DATE, (all, a: string, _1, sep: string, _2, b: string, _3, _4, year: string) =>
+    (year.length === 2 && +year < 40 && +a >= 1 && +a <= 31 && +b >= 1 && +b <= 12 ? `${a}${sep}${b}${sep}20${year}` : all)) }));
 }
 /** The same for a whole document's text. */
 export const plainDates = (text: string) => withPlainDates([{ text }])[0].text;
