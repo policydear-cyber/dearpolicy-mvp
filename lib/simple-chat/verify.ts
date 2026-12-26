@@ -2696,7 +2696,9 @@ const SEX_M = /^\W*(?:life\s+(?:insured|assured)(?:['\u2019]s)?\s+)?(?:sex|gende
 const BENEFITS_TITLE = /^\W*(?:(?:your|the|summary|schedule|table|list|key|main|policy|plan|of|insurance)\s+)*(?:benefits?|cover(?:age)?)(?:\s+(?:at\s+a\s+glance|summary|schedule|table|details|provided|payable))?\W*$/i;
 /** A sentence of the paper ("We pay hospital charges in full.", "Fees and charges: see page 4") is no heading of a table of prices.
  * "Death benefit | S$1.50M" under it was shown as S$1.50 (Critic, PR 1616). */
-const IS_PROSE = (line: string) => !/\bM\s*(?:=|:|is|means)/.test(line) && !/^(?!.*\b(?:pays?|paid|covers?|covered|no)\b)[^.\d]*\b(?:premiums?|rates?|costs?|prices?|each\s+month)\s*:?\s*$/i.test(line) && (/[a-z)]\.\s*$/.test(line) || /\b(?:see|refer|we|our|there\s+is)\b/i.test(line));
+/** "Our monthly premium rates" is a heading for all its "our"; "We waive your premium" and "See the table of rates" are not (Critic, PR 1629). */
+const OUR_PRICES = /^\W*our\s+(?:(?:current|new|standard|monthly|annual|yearly|quarterly|insurance)\s+){0,3}(?:premiums?|rates?|costs?|prices?|charges?|fees?)(?:\s+(?:rates?|table|per\s+month|each\s+month))?\s*:?\s*$/i;
+const IS_PROSE = (line: string) => !/\bM\s*(?:=|:|is|means)/.test(line) && !OUR_PRICES.test(line) && (/[a-z)]\.\s*$/.test(line) || /\b(?:see|refer|we|our|there\s+is)\b/i.test(line));
 /** "S$1.50M", "S$2.00M", "S$10.00M": read as cents, these are a few dollars. "S$12.50M" stays a price, whatever its label. */
 const FEW_DOLLARS_M = /((?:\$|RM|[A-Z]{3})\s?)(?:\d\.\d0|\d\d\.00)\s?M(?![A-Za-z])/g;
 const CENTS_M = /((?:\$|RM|[A-Z]{3})\s?(?:\d{1,3}\.\d0|\d{2,3}(?=\s)))\s?M(?![A-Za-z])/g;
