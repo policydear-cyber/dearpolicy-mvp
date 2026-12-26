@@ -79,10 +79,11 @@ async function summary(request: NextRequest) {
     const shown = home ? people.map((x) => ({ ...x, premiums: { ...x.premiums, totals: homeCurrencyFirst(x.premiums.totals, home) } })) : people;
     const unownedLocked = people.some((x) => mayBeLockedUnowned(x)) ? await unownedNotFullyRead(accountId).then((r) => r.locked ?? 0).catch(() => 0) : 0;
     // Policies linked to no one whose premium was read: in no person's total, so the page names them (TE2 round 176 #5).
-    const [loose, holds] = await Promise.all([unlinkedPremiums(accountId).catch(() => [] as string[]), heldForOthers(accountId, singaporeDay(new Date())).catch(() => [])]);
+    const holds = (await heldForOthers(accountId, singaporeDay(new Date())).catch(() => [])).filter((h) => h.premium && !h.ended);
     // One that a family member holds for someone else, a helper's, is quoted with its own premium line (TE2 round 203 #3).
-    const held = holds.flatMap((h) => (h.premium && !h.ended ? [{ name: h.name, holder: h.holder, premium: h.premium, open: h.open }] : []));
-    const unlinked = loose.filter((name) => !held.some((h) => h.name === name));
+    const held = holds.map((h) => ({ name: h.name, holder: h.holder, premium: h.premium!, open: h.open }));
+    // Another policy of the same name keeps its own line.
+    const unlinked = await unlinkedPremiums(accountId, new Set(holds.map((h) => h.policy))).catch(() => [] as string[]);
     const done = Date.now();
     // Where the time goes, for whoever measures the page (read from the response's Server-Timing header). Numbers only:
     // no name, figure or household id is written here.

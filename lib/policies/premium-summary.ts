@@ -415,6 +415,8 @@ const PASSED_ON = /\b(?:reimburs\w*|refund\w*|recharg\w*|recover\w*|recoup\w*|du
 /** Fees, tuition and charges pass the premium on only in a sentence about the premium itself or naming the payer: "The cost
  * of hospital fees is covered" and "Lost school fees: up to £500 a term" are benefits (Critic, TE2 #1131). */
 const PASSED_ON_FEES = /\b(?:fees?|tuition|charge[sd]?)\b/i;
+/** "The cost is added to your term fees." right after "paid for by the school" (Critic). */
+const ADDED_TO_FEES = /\b(?:costs?|it|this|premiums?|which)\b[^.;\n]{0,30}\b(?:added\s+to|part\s+of|within|covered\s+by|through)\s+[^.;\n]{0,30}\b(?:fees?|tuition|bills?|dues|invoices?)\b/i;
 const PREMIUM_WORDS = /\b(?:premiums?|contributions?)\b/i;
 /** A sentence about paying for the cover itself, not a benefit: "this cover", "this policy", "the cover's cost" ("The school
  * charges each family for this cover"). "The policy covers hospital fees" is a benefit and is not one. */
@@ -489,7 +491,7 @@ export function premiumPayer(printed: string): string | null {
   // The premium passed back to the household, in a sentence about the premium or its cost, or one naming a payer.
   const payerWords = new Set(lines.map((s) => EMPLOYER_PAYS.exec(s)?.[1]?.toLowerCase().split(/\s+/).pop()).filter((x): x is string => !!x));
   const namesPayer = (s: string) => [...payerWords].some((w) => new RegExp(`\\b${w}\\b`, "i").test(s));
-  const passedOn = (s: string) => ((PREMIUM_OR_COST.test(s) || namesPayer(s)) && PASSED_ON.test(s)) || (PREMIUM_WORDS.test(s) && PASSED_ON_FEES.test(s))
+  const passedOn = (s: string) => ADDED_TO_FEES.test(s) || ((PREMIUM_OR_COST.test(s) || namesPayer(s)) && PASSED_ON.test(s)) || (PREMIUM_WORDS.test(s) && PASSED_ON_FEES.test(s))
     || (THIS_COVER.test(s) && (PASSED_ON.test(s) || PASSED_ON_FEES.test(s.replace(BENEFIT_FEES, ""))));
   if (lines.some(passedOn)) return null;
   // Every line that names a payer names the same one: two payers on one document is not said plainly.

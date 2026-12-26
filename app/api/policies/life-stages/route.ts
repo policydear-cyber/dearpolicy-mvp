@@ -74,7 +74,7 @@ async function stagesFor(request: NextRequest) {
     // nothing at all beside the policies it does show (TE2 round 147 #4: a whole life policy missing with no word).
     const reading = loaded.reading ?? 0;
     // A helper's policy this person holds: its end day was on no page (TE2 round 203 #3).
-    const held = loaded.memberId && !saidDied ? (await heldForOthers(ctx.householdId, today).catch(() => [])).flatMap((h) => (h.holderId === loaded.memberId && h.endsText ? [{ name: h.name, endsText: h.endsText, ended: h.ended }] : [])) : [];
+    const held = loaded.memberId && !saidDied ? (await heldForOthers(ctx.householdId, today).catch(() => [])).flatMap((h) => (h.holderId === loaded.memberId && h.endsText ? [{ name: h.name, endsText: h.endsText, ended: h.ended, open: h.open }] : [])) : [];
     // A baby under one: the heading says the age in words, as Family does ("3 weeks old"), not "age 0" (TE2 round 150 #3).
     const babyAge = stages.age === 0 ? ageWords(loaded.dateOfBirth ? String(loaded.dateOfBirth).slice(0, 10) : null, new Date(today * 86_400_000).toISOString().slice(0, 10)) : null;
     return NextResponse.json(maskShownText({ member: loaded.memberId ? { id: loaded.memberId, name: loaded.name } : null, maturing, ...(babyAge ? { babyAge } : {}), ...(saidDied ? { saidDied } : {}), ...(notRead ? { notRead } : {}), ...(held.length ? { held } : {}), ...stages, onFile, reading }));
