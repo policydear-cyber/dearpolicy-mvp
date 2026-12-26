@@ -13,7 +13,7 @@ async function mock(page: Page, start?: { status: number; body: unknown }) {
   await page.route("**/api/**", async (route) => {
     const p = new URL(route.request().url()).pathname;
     if (p === "/api/family") return json(route, { family });
-    if (p === "/api/policies") return json(route, { documentSafetyMode: "malware_scan", policies: [] });
+    if (p === "/api/policies") return json(route, { householdId: "h1", documentSafetyMode: "malware_scan", policies: [] });
     if (p === "/api/policies/upload/start") return start ? json(route, start.body, start.status) : json(route, {}, 500);
     return json(route, {});
   });

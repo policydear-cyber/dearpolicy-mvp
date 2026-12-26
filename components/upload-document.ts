@@ -11,6 +11,7 @@
  *      bytes (type sniffing, size, household, duplicates) and queues the scan
  *      and processing.
  */
+import { forHousehold } from "@/components/for-household";
 import { getTurnstileToken } from "@/lib/security/turnstile-client";
 import { uploadFailureMessage, type UploadStep } from "@/lib/documents/upload-problems";
 
@@ -64,6 +65,8 @@ export async function uploadPolicyDocument(file: File, options: {
   familyMemberId?: string | null;
   pdfPassword?: string;
   supersedesPolicyId?: string | null;
+  /** The household the page shows: the server refuses the document if another one is open now, before the file is sent. */
+  household?: string | null;
   /** 0..1 */
   onProgress?: (fraction: number) => void;
 } = {}): Promise<{ policyId: string }> {
@@ -73,7 +76,7 @@ export async function uploadPolicyDocument(file: File, options: {
   // Bot check (off unless the site key is set): a fresh single-use token for each document.
   let turnstileToken: string | null = null;
   try { turnstileToken = await getTurnstileToken(); } catch { throw new UploadError("We couldn't run the safety check that lets you upload. Refresh the page and try again."); }
-  const startResponse = await send("start", "/api/policies/upload/start", {
+  const startResponse = await send("start", forHousehold("/api/policies/upload/start", options.household), {
     method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ filename: file.name, mimeType: file.type, byteSize: file.size, familyMemberId: options.familyMemberId || null, supersedesPolicyId: options.supersedesPolicyId || null, ...(turnstileToken ? { turnstileToken } : {}) }),
   });
