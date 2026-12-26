@@ -50,6 +50,7 @@ const MIGRATIONS = [
   "sql/policy-folders.sql",
   "sql/policy-folders-auto.sql",
   "sql/benefit-checked-readings.sql",
+  "sql/reading-quality.sql",
 ];
 
 async function main() {

@@ -60,7 +60,7 @@ export function HomePolicyDates({ memberId, onChanged }: { memberId?: string | n
   }, [shown]);
   if (!list?.length) return null;
   // A policy printing its term in words ("Cover: whole life") is not one printing no date: it has its own row (TE2 round 74 #3).
-  const noDate = (p: PolicyDate) => p.state === "no_date" && !p.lifeTerm && !p.renewsYearly && !p.lapsed && !p.pagesOnFile && !p.endsWithJob;
+  const noDate = (p: PolicyDate) => p.state === "no_date" && !p.lifeTerm && !p.renewsYearly && !p.lapsed && !p.pagesOnFile && !p.endsWithJob && !p.renewalPayBy;
   const undated = undatedNames(list.filter(noDate)), undatedCount = list.filter(noDate).length;
   return <section className="home-dates" id="policy-dates" data-testid="home-policy-dates" aria-labelledby="home-dates-title">
     <div className="home-dates-head"><h2 id="home-dates-title">Policy dates</h2><Link href={`/life-stages?member=${encodeURIComponent(memberId ?? "")}`} className="text-link">Life stages →</Link></div>
@@ -106,6 +106,7 @@ function DateChip({ p }: { p: PolicyDate }) {
   if (p.state === "no_date" && p.renewsYearly) return <span className="home-date-chip info" data-testid="home-date-renews-yearly">{p.renewsYearly}, as printed</span>;
   // Only some pages of its one document are on file: the date may be on another (TE2 round 93 #5).
   if (p.state === "no_date" && p.pagesOnFile) return <span className="home-date-chip unresolved" data-testid="home-date-pages-on-file">{pagesOnFileChip(p.pagesOnFile)}</span>;
+  if (p.state === "no_date" && p.renewalPayBy) return <span className="home-date-chip warn" data-testid="home-date-renewal-notice">Renewal notice</span>;
   if (p.state === "no_date") return <span className="home-date-chip unresolved">End date not printed</span>;
   if (p.state === "not_renewed") return <span className="home-date-chip info">{p.maturesOnEnd ? "Matured" : p.shortTerm ? "Ended" : "Not renewed"}</span>;
   if (p.state === "ended") return <span className="home-date-chip info" data-testid="home-date-ended">{p.personEnd ? "Cover ended" : p.endedPrinted?.matured ? "Matured" : p.endedPrinted?.lapsed ? "Lapsed" : p.endedPrinted?.surrendered ? "Surrendered" : p.endedPrinted?.cancelled ? "Cancelled" : "Ended"}</span>;
@@ -113,6 +114,7 @@ function DateChip({ p }: { p: PolicyDate }) {
 }
 
 export function DateLine({ p, owner, role }: { p: PolicyDate; owner: boolean; role: "owner" | "member" | null }) {
+  if (p.state === "no_date" && p.renewalPayBy) return <p data-testid="home-date-notice-pay-by">The renewal notice asks for payment {p.renewalPayBy.payBefore ? "before" : "by"} <b>{p.renewalPayBy.payByText}</b>.</p>;
   // One person's cover ended while the policy goes on: the letter's line under it says so, and nothing says the policy ended.
   if (p.state === "no_date" || (p.state === "ended" && p.personEnd)) return null;
   // A plan whose last date is printed as its maturity date matures then, so it is asked whether it matured, never whether
