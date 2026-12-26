@@ -4,6 +4,7 @@ import { folderOfferLine } from "@/lib/policies/folder-offer";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Icon } from "@/components/icons";
 import { coverSheet } from "@/components/cover-kinds";
+import { send as sendWithin } from "@/components/customer-fetch";
 import { customerError } from "@/components/customer-text";
 import { UploadError, uploadPolicyDocument } from "@/components/upload-document";
 import { forHousehold } from "@/components/for-household";
@@ -52,7 +53,7 @@ function kindLabel(slot: FolderSlot | null, doc: FolderPageDoc | undefined) {
 const ACCEPT = "application/pdf,.pdf,image/jpeg,.jpg,.jpeg,image/png,.png,image/webp,.webp,image/tiff,.tif,.tiff,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.docx";
 
 async function send(url: string, method: string, body?: unknown) {
-  const response = await fetch(url, { method, headers: { "content-type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) });
+  const response = await sendWithin(url, { method, headers: { "content-type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(payload.error || "That didn't save.");
   return payload;

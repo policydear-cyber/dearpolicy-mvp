@@ -21,7 +21,7 @@ import { failedDocumentAdvice, unreadablePagesAdvice, notReadPagesAdvice } from 
 import { POLL_LIMIT_MS, pollDelay } from "@/lib/documents/poll-schedule";
 import { LONG_WAIT_MINUTES, UPLOAD_COPY, documentReadLabel, isReadingFinishedLine, isReadingNotice, pageList, readingNotice, readingFinishedSummary, readingWaitCopy, unreadPageNumbers, uploadFailureMessage } from "@/lib/documents/upload-problems";
 import { customerError, customerMessage } from "@/components/customer-text";
-import { UploadError, uploadPolicyDocument } from "@/components/upload-document";
+import { FINISH_LIMIT_MS, SILENCE_LIMIT_MS, START_LIMIT_MS, UploadError, uploadPolicyDocument } from "@/components/upload-document";
 
 void realFetch;
 /** One made-up database for the whole file (the spend check before any reading, and the Home count). */
@@ -102,6 +102,44 @@ test("network error during upload: never the browser's raw 'Failed to fetch', an
   assert.equal(atFinish.message, UPLOAD_COPY.connectionLostAtFinish);
   assert.match(atFinish.message, /Refresh the page/);
   shown(atFinish.message);
+});
+
+test("no answer at all: every step of an upload ends by itself, and a slow file that keeps moving is never cut off", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const settle = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); await new Promise((r) => setImmediate(r)); };
+  const silentFetch = (answers: Record<string, unknown>) => { globalThis.fetch = (async (url: string | URL, init?: RequestInit) => {
+    if (answers[String(url)]) return new Response(JSON.stringify(answers[String(url)]), { status: 200 });
+    return new Promise((_, reject) => init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError"))));
+  }) as typeof fetch; };
+  const message = (state: { error?: UploadError }) => state.error?.message;
+  const run = () => { const state: { error?: UploadError; done?: boolean } = {}; void uploadPolicyDocument(pdfFile()).then(() => { state.done = true; }, (e) => { state.error = e; }); return state; };
+
+  silentFetch({});
+  const start = run(); await settle();
+  t.mock.timers.tick(START_LIMIT_MS - 1); await settle();
+  assert.equal(start.error, undefined);
+  t.mock.timers.tick(1); await settle();
+  assert.equal(message(start), UPLOAD_COPY.connectionLost);
+
+  // The file: 40% sent, then silence. Before this, the page said "Uploading… 40%" for good.
+  let xhr!: { upload: { onprogress?: (e: { lengthComputable: boolean; loaded: number }) => void }; onload?: () => void; status: number; aborted: boolean };
+  (globalThis as { XMLHttpRequest?: unknown }).XMLHttpRequest = class { status = 0; responseText = ""; upload = {}; aborted = false; constructor() { xhr = this; } open() {} setRequestHeader() {} send() {} abort() { this.aborted = true; } };
+  silentFetch({ "/api/policies/upload/start": signed.body });
+  const sending = run(); await settle();
+  for (let i = 1; i <= 10; i++) { t.mock.timers.tick(SILENCE_LIMIT_MS - 1); xhr.upload.onprogress?.({ lengthComputable: true, loaded: i * 80 }); }
+  await settle();
+  assert.equal(sending.error, undefined, "twenty minutes of slow progress goes on");
+  t.mock.timers.tick(SILENCE_LIMIT_MS); await settle();
+  assert.equal(message(sending), UPLOAD_COPY.timedOut);
+  assert.equal(xhr.aborted, true, "nothing goes on being sent after the page said it stopped");
+
+  // Sent, and no word on whether it was taken in: it may have arrived.
+  const finishing = run(); await settle();
+  xhr.status = 200; xhr.onload?.(); await settle();
+  t.mock.timers.tick(FINISH_LIMIT_MS - 1); await settle();
+  assert.equal(finishing.error, undefined);
+  t.mock.timers.tick(1); await settle();
+  assert.equal(message(finishing), UPLOAD_COPY.connectionLostAtFinish);
 });
 
 test("the server returning 500 (or a gateway page): our side's plain copy, never a code or raw text", async () => {

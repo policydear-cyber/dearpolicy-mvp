@@ -11,6 +11,7 @@
  *      bytes (type sniffing, size, household, duplicates) and queues the scan
  *      and processing.
  */
+import { send as sendWithin } from "@/components/customer-fetch";
 import { forHousehold } from "@/components/for-household";
 import { getTurnstileToken } from "@/lib/security/turnstile-client";
 import { uploadFailureMessage, type UploadStep } from "@/lib/documents/upload-problems";
@@ -42,21 +43,34 @@ async function json(response: Response): Promise<Record<string, unknown>> {
 function failure(step: UploadStep, status: number, body: Record<string, unknown> = {}) {
   return new UploadError(uploadFailureMessage(step, { status, serverMessage: typeof body.error === "string" ? body.error : null }), status, typeof body.reasonCode === "string" ? body.reasonCode : null);
 }
-/** fetch, with a dropped connection (the browser's own "Failed to fetch", "Load failed", "NetworkError…") said plainly. */
-async function send(step: UploadStep, url: string, init: RequestInit): Promise<Response> {
-  try { return await fetch(url, init); } catch { throw failure(step, 0); }
+/** Every wait ends. On weak phone signal a request can go unanswered without ever failing, and "Uploading… 40%" then
+ * stayed for good with the button off. A file still moving, however slowly, is never cut off: only silence is. The
+ * last step checks the stored file, so it may take as long as the server allows it (maxDuration 300 s). */
+export const START_LIMIT_MS = 60_000, SILENCE_LIMIT_MS = 120_000, FINISH_LIMIT_MS = 310_000;
+
+/** The request, with a dropped connection (the browser's own "Failed to fetch", "Load failed", "NetworkError…") or no
+ * answer within the limit said plainly. */
+async function send(step: "start" | "finalize", url: string, init: RequestInit, timeoutMs: number): Promise<{ status: number; ok: boolean; body: Record<string, unknown> }> {
+  const response = await sendWithin(url, { ...init, timeoutMs });
+  const body = await json(response);
+  if (body.noConnection) throw failure(step, 0);
+  return { status: response.status, ok: response.ok, body };
 }
 
 /** PUT with progress (fetch cannot report upload progress). */
 function putWithProgress(url: string, body: Blob, headers: Record<string, string>, onProgress?: (sent: number) => void): Promise<{ status: number; text: string }> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
+    let silence: ReturnType<typeof setTimeout>;
+    const heard = () => { clearTimeout(silence); silence = setTimeout(() => { giveUp(); xhr.abort(); }, SILENCE_LIMIT_MS); };
+    const giveUp = () => reject(new UploadError(uploadFailureMessage("send", { status: 0, timedOut: true })));
     xhr.open("PUT", url);
     for (const [k, v] of Object.entries(headers)) xhr.setRequestHeader(k, v);
-    xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress?.(e.loaded); };
-    xhr.onload = () => resolve({ status: xhr.status, text: xhr.responseText });
-    xhr.onerror = () => reject(failure("send", 0));
-    xhr.ontimeout = () => reject(new UploadError(uploadFailureMessage("send", { status: 0, timedOut: true })));
+    xhr.upload.onprogress = (e) => { heard(); if (e.lengthComputable) onProgress?.(e.loaded); };
+    xhr.onload = () => { clearTimeout(silence); resolve({ status: xhr.status, text: xhr.responseText }); };
+    xhr.onerror = () => { clearTimeout(silence); reject(failure("send", 0)); };
+    xhr.ontimeout = () => { clearTimeout(silence); giveUp(); };
+    heard();
     xhr.send(body);
   });
 }
@@ -76,13 +90,12 @@ export async function uploadPolicyDocument(file: File, options: {
   // Bot check (off unless the site key is set): a fresh single-use token for each document.
   let turnstileToken: string | null = null;
   try { turnstileToken = await getTurnstileToken(); } catch { throw new UploadError("We couldn't run the safety check that lets you upload. Refresh the page and try again."); }
-  const startResponse = await send("start", forHousehold("/api/policies/upload/start", options.household), {
+  const start = await send("start", forHousehold("/api/policies/upload/start", options.household), {
     method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ filename: file.name, mimeType: file.type, byteSize: file.size, familyMemberId: options.familyMemberId || null, supersedesPolicyId: options.supersedesPolicyId || null, ...(turnstileToken ? { turnstileToken } : {}) }),
-  });
-  const started = await json(startResponse);
-  if (!startResponse.ok) throw failure("start", startResponse.status, started);
-  const plan = started as unknown as StartResponse;
+  }, START_LIMIT_MS);
+  if (!start.ok) throw failure("start", start.status, start.body);
+  const plan = start.body as unknown as StartResponse;
   const report = (sent: number) => options.onProgress?.(Math.min(1, sent / file.size));
 
   if (plan.mode === "signed-url") {
@@ -103,11 +116,10 @@ export async function uploadPolicyDocument(file: File, options: {
   }
   report(file.size);
 
-  const finalizeResponse = await send("finalize", "/api/policies/upload/finalize", {
+  const finish = await send("finalize", "/api/policies/upload/finalize", {
     method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ token: plan.token, pdfPassword: options.pdfPassword || undefined }),
-  });
-  const finalized = await json(finalizeResponse);
-  if (!finalizeResponse.ok) throw failure("finalize", finalizeResponse.status, finalized);
-  return { policyId: String(finalized.policyId ?? "") };
+  }, FINISH_LIMIT_MS);
+  if (!finish.ok) throw failure("finalize", finish.status, finish.body);
+  return { policyId: String(finish.body.policyId ?? "") };
 }

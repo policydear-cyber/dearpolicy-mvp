@@ -22,7 +22,7 @@ import { send } from "@/components/customer-fetch";
 import { READING_LIMIT_RESETS, attachedDocumentsAdvice, coverReadingPending, failedDocumentAdvice, longListAdvice, noNumberAdvice, notReadPagesAdvice, readInPartAdvice, unreadablePagesAdvice } from "@/lib/documents/failure-advice";
 import { UPLOAD_ACCEPT, acceptedUpload } from "@/lib/documents/upload-accept";
 import { otherKindByName } from "@/lib/documents/other-kind";
-import { MAX_UPLOAD_BYTES, MAX_UPLOAD_LABEL, UploadError, uploadPolicyDocument } from "@/components/upload-document";
+import { FINISH_LIMIT_MS, MAX_UPLOAD_BYTES, MAX_UPLOAD_LABEL, UploadError, uploadPolicyDocument } from "@/components/upload-document";
 import { OwnerOnlyNote, useCanManageHousehold } from "@/components/household-role";
 import { UpgradeLink, UpgradePrompt, usePlanStatus } from "@/components/plan-status";
 import { POLL_LIMIT_MS, pollDelay } from "@/lib/documents/poll-schedule";
@@ -291,7 +291,7 @@ export default function PoliciesPage() {
     try { localStorage.setItem(NOT_FAMILY_KEY, JSON.stringify(next)); } catch { /* storage unavailable */ }
   }
   async function postNotFamily(policyId: string, detectedName: string, notFamily: boolean) {
-    const response = await fetch("/api/policies/link-person", {
+    const response = await send("/api/policies/link-person", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ policyId, detectedName, notFamily }),
@@ -589,8 +589,8 @@ export default function PoliciesPage() {
     const label = documentName(policy);
     setRetryingId(policy.id);
     try {
-      const response = await fetch("/api/policies/reprocess", {
-        method: "POST", headers: { "content-type": "application/json" },
+      const response = await send("/api/policies/reprocess", {
+        timeoutMs: FINISH_LIMIT_MS, method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ policyId: policy.id }),
       });
       const payload = await response.json().catch(() => ({}));
@@ -616,8 +616,8 @@ export default function PoliciesPage() {
    * it is read again with that password; nothing is re-uploaded. */
   async function unlock(policy: Policy, password: string) {
     const label = documentName(policy);
-    const response = await fetch("/api/policies/reprocess", {
-      method: "POST", headers: { "content-type": "application/json" },
+    const response = await send("/api/policies/reprocess", {
+      timeoutMs: FINISH_LIMIT_MS, method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ policyId: policy.id, pdfPassword: password }),
     });
     const payload = await response.json().catch(() => ({}));
@@ -633,7 +633,7 @@ export default function PoliciesPage() {
   // when the booklet has tiers.
   async function saveCoverage(policy: Policy, assignments: { familyMemberId: string; planTier: string | null }[]) {
     const label = documentName(policy);
-    const response = await fetch("/api/policies/link-person", {
+    const response = await send("/api/policies/link-person", {
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ policyId: policy.id, assignments }),
     });
@@ -649,7 +649,7 @@ export default function PoliciesPage() {
 
   async function linkPerson(policyId: string, detectedName: string, familyMemberId: string): Promise<boolean> {
     try {
-      const response = await fetch("/api/policies/link-person", {
+      const response = await send("/api/policies/link-person", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ policyId, detectedName, familyMemberId }),
@@ -685,7 +685,7 @@ export default function PoliciesPage() {
     setConfirmDeleteId(null);
     setDeletingId(policy.id);
     try {
-      const response = await fetch(`/api/policies/${policy.id}`, { method: "DELETE" });
+      const response = await send(`/api/policies/${policy.id}`, { method: "DELETE" });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || "Could not delete document");
       // A document deleted while it was being read was not set aside as a copy: it is no longer counted as one.
