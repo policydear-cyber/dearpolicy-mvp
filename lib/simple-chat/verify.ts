@@ -2679,7 +2679,8 @@ function withoutLetters(pageText: string, found: Found): Found {
     return { ...found, excerpt: found.excerpt.replace(/((?:\$|RM|[A-Z]{3})\s?(?:\d|\d{2,3}(?:\.\d{1,2})?)\s?)M(?![A-Za-z])/g, insured ? "$1 million" : "$1 ") };
   }
   // The label may stand outside the quote: "S$1.50M" quoted from "Annual limit | S$1.50M".
-  if (COVER_IN_MILLIONS.test(row.text)) return { ...found, excerpt: inMillions(found.excerpt) };
+  // Each line by its own label: "Premium | S$85.50M" quoted under it stays a price.
+  if (COVER_IN_MILLIONS.test(row.text)) return { ...found, excerpt: found.excerpt.split("\n").map((l, i) => (!i || COVER_IN_MILLIONS.test(l) ? inMillions(l) : l)).join("\n") };
   if (!LETTER.test(found.excerpt)) return found;
   const heads = above.slice(-3).join("\n");
   if (!LETTER_MEANS_ELSE.test(heads) || /\b(?:benefits?|limits?|cover(?:age)?|sums?\s+(?:insured|assured))\b/i.test(heads)) return found;

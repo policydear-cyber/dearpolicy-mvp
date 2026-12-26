@@ -155,6 +155,7 @@ for (const row of ["Annual limit\tS$1.50M", "Overall annual limit (per policy ye
   for (const given of ["S$1.50M", "S$1,500,000", "S$1.5 million"]) test(`${row}, quoted ${quote}, given ${given}`, () => assert.deepEqual(amounts([["Benefit\tLimit", row]], quote, given, null), ["S$1,500,000"]));
   test(`${row}, quoted ${quote}, is never S$1.50`, () => assert.deepEqual(amounts([["Benefit\tLimit", row]], quote, "S$1.50", null), []));
 }
+for (const [under, given, not] of [["Premium\tS$85.50M", "S$85.50M", "S$85,500,000"], ["Male, 35\tS$85M", "S$85M", "S$85,000,000"]]) for (const say of [given, not]) test(`${under} quoted with the limit above it, given ${say}, is no sum in millions`, () => { const got = amounts([[`Annual limit\tS$1.50M`, under]], `Annual limit\tS$1.50M\n${under}`, say, null); assert.ok(!got.includes(not), got.join()); });
 for (const row of ["Annual limit premium\tS$1.50M", "Premium for sum assured\tS$1.50M", "Annual limit\tS$1.50M\tS$1.60F", "Annual limit\tS$12.50M", "Annual premium\tS$1.50M", "35\tS$1.50M"]) test(`${row} is not read as millions`, () => assert.deepEqual(amounts([[row]], row, `S$${row.includes("12.50") ? "12,500,000" : "1,500,000"}`, null), []));
 test("a premium under Male is no million", () => assert.deepEqual(amounts([["Currency: SGD", "Benefit\tMale", "Premium\t85M"]], "Premium\t85M", "S$85M", null), []));
 // A rate table's row far from its heading, or on its second page, with any space between its cells (Test engineer, PR 1550).
