@@ -5,7 +5,6 @@
  * the simple chat's own checks (lib/simple-chat/verify.ts, unchanged) re-check it against the stored pages. An amount
  * statement without a row, with a row that does not exist, or with another person's row is dropped. So every amount the
  * household sees in the chat is an amount on their Coverage page, checked twice. */
-import { billFits, plainBill } from "./plain-bill";
 import { youPayThis } from "./you-pay";
 import { notInForceNote } from "./row-status";
 import type { BenefitTable, Figure, PersonCover, TableRow } from "./assemble";
@@ -138,11 +137,13 @@ const baseName = (s: string) => s.replace(/\s*\([^)]*\)\s*$/, "").trim();
 const OWED_TO_OTHERS = /\b(?:damages|liabilit(?:y|ies)|liable|legal(?:ly)?|court|compensation|third[\s-]part(?:y|ies)|injured\s+(?:person|party|people)|(?:we|insurer)\s+(?:will\s+)?settles?|claim\s+(?:it|this|them)\s+back)\b/i;
 /** ... but a part of each claim is the household's own, whoever the claim is by: "Third party damage: you pay the first S$500 of each claim". */
 const PART_OF_CLAIM = /\b(?:the\s+first|excess|deductible|co-?\s?pay(?:ment)?)\b|\b(?:of|for|on|per|towards)\s+(?:(?:each|every|any|a)\s+)?(?:claim|accident|incident|event|loss)\b/i;
+/** ... and never one paid to somebody: "you must pay S$5,000 for each accident to the injured person" (Test engineer, PR 1634). */
+const TO_SOMEBODY = /\bto\s+(?!(?:[A-Z]{0,3}\$|RM|SGD|\d)|(?:us|(?:the\s+|your\s+)?(?:insurer|clinic|hospital|doctor|workshop|repairer))\b)/i;
 /** A row that is not the household's part keeps the printed words with its figure: "Third party damage S$1,000" alone reads as paid to them. */
 function owedToOthers(r: TableRow): Partial<TableRow> {
   if (!r.youPay || !OWED_TO_OTHERS.test([r.benefit, r.section, r.cover, r.source.excerpt].join(" "))) return {};
   const words = youPayThis(r.source.excerpt, r.benefit, r.figure.kind === "printed" ? r.figure.amount : null);
-  if (words && PART_OF_CLAIM.test(words) && !/\bback\b/i.test(words)) return {};
+  if (words && PART_OF_CLAIM.test(words) && !TO_SOMEBODY.test(words) && !/\bback\b/i.test(words)) return {};
   return { youPay: undefined, ...(words && !r.besideAmount ? { besideAmount: words } : {}) };
 }
 /** Every person's rows, numbered, with the library index of the document each row (and its base) is printed in. A row
@@ -1058,7 +1059,6 @@ export function amountsFromRows(json: unknown, rows: ChatRow[], household: House
   if (!json || typeof json !== "object" || !Array.isArray((json as { statements?: unknown }).statements)) return { json, report };
   const byId = new Map(rows.map((r) => [r.id, r]));
   const labels = coverLabels(rows), names = benefitNames(rows);
-  const billGiven = plainBill(question, earlier, household.members.map((m) => baseName(m.name)));
   const statements: unknown[] = [];
   const charges = new Set<string>(), benefits = new Set<string>();
   const given = new Set<string>();
@@ -1336,8 +1336,6 @@ export function amountsFromRows(json: unknown, rows: ChatRow[], household: House
       if (st) st.rowConditions = r.conditions;
       // What its line prints beside the amount goes with it, and a figure the household pays is never worked out as a payout.
       if (st && r.besideAmount) st.rowBeside = r.besideAmount;
-      // Set against a bill only where the question and the row are both plain (plain-bill.ts).
-      if (st && st.ofBill && !billFits(r, rows, billGiven, household.currency)) st.ofBill = null;
       if (st && r.youPay) Object.assign(st, { rowYouPay: true, perDay: null, ofBill: null, alternativeGroup: null });
       // A row condition paying a multiple of the amount in one case ("a compound fracture is paid at double the Section 3
       // amount"), named by the model in "multiplierNote": the card keeps the row's single amount, and the chat's checks add
@@ -2668,16 +2666,7 @@ export function keepLabelledAmounts<T extends { id?: string; amount?: unknown; t
     return rule[5] === (parent.amount as { text?: unknown }).text && sign(st.amount) === sign(parent.amount)
       && Math.abs(figure(st.amount) - times * figure(parent.amount)) < 0.005;
   };
-  // A bill the household gave, set against a labelled row's printed limit (the checks' own "The $800 bill you gave is above the
-  // S$100 limit"): kept only beside that very card, with its person and its limit. It was refused for every row of the table, so
-  // no household with a read schedule was ever told (chat loop probe, 26 Dec).
-  const billOf = (st: T) => {
-    if (!st.id?.endsWith("-bill")) return false;
-    const parent = statements.find((s) => s.id === st.id!.slice(0, -"-bill".length)), limit = (x: T) => String((x.amount as { text?: unknown } | null)?.text ?? "").replace(/^Up to /, "");
-    const person = (x: T) => (x as { personName?: string | null }).personName ?? null;
-    return !!parent?.amount && labels.has(parent.text) && !!limit(st) && limit(st) === limit(parent) && person(st) === person(parent) && (st.basis ?? "").includes(`set against the ${limit(parent)} limit printed in the document`);
-  };
-  const refused = statements.filter((st) => st.amount && !labels.has(st.text) && !stayOf(st) && !countOf(st) && !billOf(st));
+  const refused = statements.filter((st) => st.amount && !labels.has(st.text) && !stayOf(st) && !countOf(st));
   return { kept: statements.filter((st) => !refused.includes(st)), refused };
 }
 

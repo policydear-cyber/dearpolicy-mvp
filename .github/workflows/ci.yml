@@ -1184,8 +1184,6 @@ jobs:
         run: npm run simple:trip-over-note-test
       - name: What a line prints beside its amount goes with it in Ask
         run: npm run simple:beside-amount-test
-      - name: A bill is set against a limit only when both are plain
-        run: npm run simple:plain-bill-test
       - name: Ask never promises what no page prints
         run: npm run simple:unprinted-promise-test
 

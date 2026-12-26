@@ -119,6 +119,13 @@ async function main() {
     assert.deepEqual([got.length, got[0]?.conditions], [1, ["you will pay S$1,000"]], JSON.stringify(got));
   });
   await test("a sum under its own currency never takes the next line's", () => assert.deepEqual(figuresIn("S$: 1,500\nUSD: 2,000").map((f) => [f.value, f.currency]).sort(), [[1500, "SGD"]]));
+  await test("damages paid to somebody else are not the part they pay", async () => {
+    const got = await cards({ benefit: "Liability", line: "Liability\tyou must pay S$5,000 for each accident to the injured person", value: 5000, pays: "amount" });
+    assert.equal(got.length, 1, JSON.stringify(got));
+    assert.doesNotMatch(got[0].text, /the part you pay/);
+    const own = await cards({ benefit: "Third party damage", line: "Third party damage\tyou pay up to S$500 of each claim", value: 500, pays: "amount" });
+    assert.match(own[0]?.text ?? "", /the part you pay/);
+  });
   await test("a stay is not worked out where the day's sum may be lower", async () => {
     const stay = (line: string) => cards({ benefit: "Hospital cash", line, value: 100, pays: "per_day", maxDays: 30 }, { question: "I was in hospital 6 days. What do I get?", stayDays: 6 });
     const plain = await stay("Hospital cash\tS$100 per day, paid from day 3, up to 30 days per policy year");
@@ -133,15 +140,11 @@ async function main() {
     assert.equal(figuresIn("Limit per policy 150,000 (SGD)")[0]?.value, 150000);
   });
 
-  // The last check on a turn refused every bill line beside a row of the table.
+  // A bill the household gave is not set against a row of the table: whose bill it is and what for could not be told safely
+  // (Test engineer, PR 1634). The row's own limit always shows.
   const billed = (question: string, line = "A&E visit\tUp to S$100 per visit", bill = "800") => cards({ benefit: "A&E visit", line, value: 100, pays: "up_to" }, { question, bill });
-  await test("a bill the household gave is set against the limit of its own row", async () => {
-    const above = await billed("My A&E bill was $800. How much will I get back?");
-    assert.deepEqual(above.map((c) => c.amount?.text), ["Up to S$100", "Up to S$100"], JSON.stringify(above));
-    assert.match(above[1].text, /^The \$800 bill you gave is above the S\$100 limit/);
-    assert.match((await billed("My A&E bill was $80. How much will I get back?", undefined, "80"))[1]?.text ?? "", /^The \$80 bill you gave is within the S\$100 limit/);
-  });
   for (const [why, question, line] of [
+    ["a plain bill", "My A&E bill was $800. How much will I get back?", undefined],
     ["a premium", "My premium is $800 a year.", undefined], ["another currency", "My A&E bill was US$800.", undefined], ["two visits", "I went to A&E twice, $800 in all.", undefined],
     ["the part they pay", "My A&E bill was $800. How much will I get back?", "A&E visit\tyou pay up to S$100 per visit"], ["a co-payment on the line", "My A&E bill was $800. How much will I get back?", "A&E visit\tUp to S$100 per visit, 20% co-payment"],
   ] as const) await test(`no bill line for ${why}`, async () => {
@@ -149,10 +152,10 @@ async function main() {
     assert.equal(got.length, 1, JSON.stringify(got));
     assert.doesNotMatch(got[0].text, /you gave/);
   });
-  await test("a bill line beside another card's limit is refused", () => {
+  await test("a bill line beside a card is refused", () => {
     const card = { id: "s1", text: "A&E visit: up to this limit.", amount: { text: "Up to S$100" }, personName: PERSON }, line = { id: "s1-bill", text: "The $800 bill you gave is above the S$100 limit.", amount: { text: "Up to S$100" }, personName: PERSON, basis: "the $800 bill you gave, set against the S$100 limit printed in the document" };
     const kept = (x: object, c: object = card) => keepLabelledAmounts([c, x] as (typeof line)[], { labels: [card.text] } as never).kept.length;
-    assert.deepEqual([kept(line), kept({ ...line, amount: { text: "Up to S$500" } }), kept({ ...line, personName: "Otto Castell" }), kept({ ...line, basis: null }), kept(line, { ...card, text: "Something else" })], [2, 1, 1, 1, 0]);
+    assert.deepEqual([kept(line), kept({ ...line, amount: { text: "Up to S$500" } }), kept({ ...line, personName: "Otto Castell" }), kept({ ...line, basis: null }), kept(line, { ...card, text: "Something else" })], [1, 1, 1, 1, 0]);
   });
 
   await test("the model is given both", () => {
