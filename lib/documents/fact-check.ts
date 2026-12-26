@@ -864,8 +864,7 @@ export function plausibleRole(role: PolicyExtraction["documentRole"], rawText: s
   const coverParticulars = personalWords(fullText) && coverNumbered;
   if (PERSONAL_ROLES.has(role) && !coverParticulars && !(coverNumbered && (labelledInsured(fullText, insuredNames) || takafulNamed(fullText, insuredNames, false)))) return null;
   // Generic wording never prints one person's particulars and policy number.
-  // A claim form filled in for one person prints both, and is still a claim form when its title says so (below; Test engineer).
-  if (REFERENCE_ROLE_SET.has(role) && role !== "claim_form" && (particulars || (numbered && takafulNamed(fullText, insuredNames, true)))) return null;
+  if (REFERENCE_ROLE_SET.has(role) && (particulars || (numbered && takafulNamed(fullText, insuredNames, true)))) return null;
   // Round 13: a specific kind of document is one whose wording names it -- in its title when its
   // title names a kind at all; and the generic personal schedule is not a document whose title
   // names it as a payment notice, a guide or wording.

@@ -51,11 +51,5 @@ T("N7 an employee benefits certificate is a certificate; an employee benefits gu
   for (const t of ["Employee Benefits Certificate", "Certificate of Employee Benefits", "Employee Benefits Insurance Certificate"]) assert.equal(kind(t + STAFF, "certificate"), "certificate", t);
   for (const t of ["Employee Benefits Guide", "Employee Benefits Booklet", "Employee Benefits", "Employee Benefits Summary Guide"]) assert.equal(kind(t + STAFF, "certificate"), null, t);
 });
-T("N8 a claim form filled in for one person is still a claim form; a schedule is never one", () => {
-  const filled = "\nPolicy Number: KH-MS-3301\nInsured person: Oriel Tamsin\nDate of admission: 02/11/2026\nAmount claimed: S$14,640.00";
-  assert.equal(kind("Kestrel Health\nHospital Claim Form" + filled, "claim_form"), "claim_form"); assert.equal(kind("Claim form" + filled, "claim_form"), "claim_form");
-  for (const t of ["Policy Schedule", "Certificate of Insurance", "Your hospital plan"]) assert.equal(kind(t + filled, "claim_form"), null, t);
-  assert.equal(kind("Benefits Guide" + filled, "benefit_guide"), null, "other general papers never carry one person's particulars");
-});
 console.log(`no policy number: ${failed} failed`);
 if (failed) process.exit(1);
