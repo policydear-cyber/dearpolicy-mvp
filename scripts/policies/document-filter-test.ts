@@ -174,7 +174,7 @@ test("the saved notice says a wording or brochure applies to people, never that 
   assert.doesNotMatch(coverageSavedNotice("Brochure", ["A", "B"], { personal_coverage_confirmed: false, document_role: "brochure" }), /\bcovers\b/);
   assert.equal(coverageSavedNotice("Flexi Medical Plan", ["Ethan Wong", "Kelvin Wong"], schedule), "Saved — Flexi Medical Plan covers Ethan Wong, Kelvin Wong. Its benefits will now be used in answers for each of them.");
   assert.equal(coverageSavedNotice("Policy wording", [], wording), "Saved — Policy wording is not linked to anyone.");
-  assert.match(readFileSync("app/policies/page.tsx", "utf8"), /setLibraryNotice\(coverageSavedNotice\(label, names as string\[\], policy\)\);/);
+  assert.match(readFileSync("app/policies/page.tsx", "utf8"), /setCoverSaved\(\{ policyId: policy\.id, text: coverageSavedNotice\(label, names as string\[\], policy\) \}\);/);
 });
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }
 console.log(`document-filter: ${passed} passed, fetches 0`);
