@@ -82,7 +82,9 @@ const TO_KEEP_COVER = String.raw`(?:to|so\s+that\s+you|if\s+you\s+want\s+to)\s+(
 const THE_THING = String.raw`(?:your|the)\s+(?:[\p{L}-]+\s+){0,2}[\p{L}-]+`;
 const MUST_DO = String.raw`(?:(?:please|you\s+(?:must|need\s+to|should|(?:will\s+)?have\s+to))\s+(?!not\b)[^.;:]{3,140}?|${THE_THING}\s+(?:must|needs?\s+to|should|has\s+to|have\s+to)\s+(?!not\b)be\s+[^.;:]{3,120}?)`;
 const KEEP_COVER = [String.raw`${MUST_DO}\s+${BY_DAY},?\s+${TO_KEEP_COVER}`, String.raw`${TO_KEEP_COVER},?\s+${MUST_DO}\s+${BY_DAY}`, String.raw`${MUST_DO}\s+${BY_DAY},?\s+(?:or(?:\s+else)?|otherwise),?\s+${THE_COVER}\s+(?:will|may|could)\s+(?:stop|end|cease|lapse|be\s+(?:stopped|ended|suspended|cancell?ed|terminated))`].map((s) => new RegExp(`^${s}[.!]?$`, "iu"));
-const NOT_A_DUTY = /\b(?:pay\w*|premiums?|renew\w*|giro|amount|buy|upgrade|add|offer|voucher|example|sample|specimen|riders?|survey)\b/iu;
+const NOT_A_DUTY = /\b(?:pay\w*|premiums?|renew\w*|giro|amount|balance|arrears|top(?:ping)?[\s-]+up|settle|transfer|owe\w*|outstanding|overdue|buy|upgrade|switch|move\s+to|take\s+(?:out|up)|sign\s+up|join|choose|offer|voucher|example|sample|specimen|riders?|survey)\b|\b(?:please|to)\s+(?:do\s+not|don['\u2019]t|add)\b/iu;
+/** The letter takes itself back: nothing in it is asked. "Please ignore this letter if you have sent it" still asks. */
+const LETTER_TAKEN_BACK = /\bthis\s+letter\s+(?:was|has\s+been)\s+sent\s+(?:to\s+you\s+)?(?:in\s+error|by\s+mistake)\b|^(?!.*\bif\b).*\b(?:disregard|ignore)\s+this\s+letter\b/iu;
 /** The same said in the sentence after: "If we do not receive it, Poppy Hale's cover will end on 28 February 2027." (TE2 round 209
  * #2). Quoted with the request, whole or not at all, and never a request of its own. */
 const SOMEONES = String.raw`(?:your|the|this|his|her|their|(?:[\p{L}'\u2019-]+\s+){0,3}[\p{L}-]+['\u2019]s?)`;
@@ -290,6 +292,7 @@ export function letterEndsReview(pages: { text: string }[]): boolean {
 export function letterAsksOf(pages: { page: number; text: string }[], today: number): LetterAsk[] {
   const out = new Map<string, LetterAsk & { day: number }>();
   const all = sentencesOf(pages);
+  if (all.some((s) => LETTER_TAKEN_BACK.test(s))) return [];
   let quoted = -1;
   const orElse = (i: number, sentence: string) => { const next = all[i + 1]; if (!next || next.includes(LISTED) || !OR_THIS.test(next) || sentence.length + next.length > 280) return sentence; quoted = i + 1; return `${sentence} ${next}`; };
   for (const [i, said] of all.entries()) {

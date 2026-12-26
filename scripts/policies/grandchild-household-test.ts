@@ -44,21 +44,29 @@ async function main() {
     const NOW = "We are paying you S$1,200.00 a month from 1 October 2026.";
     for (const x of ["From 1 January 2027 we will pay S$900.00 a month.", "From 1 January 2027 this goes down to S$900.00 a month.", "Your new amount is S$1,000.00 from 1 February 2027.", "This will be our last payment.", "We paid you too much and will take S$300 back each month.", "You have since gone back to work, so nothing more is due."]) assert.equal(paidNowOf(page(NOW, x), TODAY), null, x);
     for (const x of ["Premiums stop while the claim is paid.", "Your premiums are waived while we pay your claim.", "You do not have to pay premiums while the claim is paid."]) assert.equal(paidNowOf(page(NOW, x), TODAY)?.sentence, NOW, x);
+    for (const x of ["Your premiums start again on 1 December 2026 because your claim has ended.", "You do not have to pay premiums until your claim closes.", "No premiums are due now that we have ended your claim."]) assert.equal(paidNowOf(page(NOW, x), TODAY), null, x);
     assert.equal(paidNowOf(page(NOW, "Premiums start again when the payments stop on 1 February 2027."), TODAY)?.sentence ?? null, null);
   });
   await test("something to do by a day to keep the cover", () => {
     for (const x of ["You need to take Biscuit for a yearly check by 28 February 2027 to keep the cover.", "To keep your cover, you must fit a new door lock by 28 February 2027.", "Please have the car inspected by 28 February 2027, or your policy may end.", "Your car must be inspected by 28 February 2027 to keep the cover."]) assert.deepEqual(said(x), [x], x);
     for (const x of ["You need to take Biscuit for a yearly check to keep the cover.", "You must pay by 28 February 2027 to keep your cover.", "Please buy a rider by 28 February 2027 to keep your cover.", "You need to take Biscuit for a check by 28 February 2025 to keep the cover."]) assert.deepEqual(said(x), [], x);
   });
+  await test("never money owed, something to buy, or a letter that takes itself back", () => {
+    for (const x of ["Please settle the balance by 28 February 2027 to keep your cover.", "You need to clear your arrears by 28 February 2027 to keep the cover.", "Please top up by 28 February 2027 to keep your cover.", "Please switch to our Gold plan by 28 February 2027 to keep your cover.", "Please take out our new plan by 28 February 2027 to keep your cover running.", "Please do not do anything by 28 February 2027 to keep your cover."]) assert.deepEqual(said(x), [], x);
+    const CHECK = "You need to take Biscuit for a yearly check by 28 February 2027 to keep the cover.", ADDED = "You need to have Biscuit's booster added to the vet record by 28 February 2027 to keep the cover.";
+    assert.deepEqual(said(ADDED), [ADDED]);
+    for (const x of ["This letter was sent in error.", "Please disregard this letter."]) assert.deepEqual(said(CHECK, x), [], x);
+    for (const x of ["Please ignore this letter if you have done this.", "Our last letter was sent in error."]) assert.deepEqual(said(CHECK, x), [CHECK], x);
+  });
   await test("a share of each bill to pay from a day is quoted with its letter", () => {
     const SHARE = "From 1 June 2027 you will pay 20% of every vet bill.";
     assert.deepEqual(termsLetterOf(page("Biscuit turns 6 next year.", SHARE)), { words: ["Biscuit turns 6 next year.", SHARE], from: dayOf("2027-06-01") });
     assert.ok(termsLetterOf(page("You will have to pay the first S$200 of each claim from 1 June 2027.")));
-    for (const x of ["From 1 June 2027 you will pay 20% of every premium.", "You pay 20% of every vet bill.", "From 1 June 2027 we will pay 20% of every vet bill.", "If you agree, from 1 June 2027 you will pay 20% of every vet bill."]) assert.equal(termsLetterOf(page(x)), null, x);
+    for (const x of ["From 1 June 2027 you will pay 20% of every premium.", "From 1 June 2027 you will pay S$50 towards your contribution.", "From 1 June 2027 you will pay 5% of your salary.", "From 1 June 2027 you will pay S$40 of the monthly cost.", "From 1 June 2027 you will pay 20% of every vet bill on the Gold plan.", "You pay 20% of every vet bill.", "From 1 June 2027 we will pay 20% of every vet bill.", "If you agree, from 1 June 2027 you will pay 20% of every vet bill."]) assert.equal(termsLetterOf(page(x)), null, x);
   });
   await test("Documents names a pet plan's cover", () => {
     const doc = (product: string, benefit: string) => documentTableKinds([{ rows: [{ benefit, pays: "up_to", product, cover: product, source: { documentId: "d" } }], covers: [] }] as never).d;
-    assert.deepEqual(doc("Paw Care Plan", "Vet fees"), ["Pet"]); assert.deepEqual(doc("Example Tail Cover", "Vet fees"), ["Pet"]); assert.deepEqual(doc("Example Plan", "Some benefit"), ["Other"]);
+    assert.deepEqual(doc("Paw Care Plan", "Vet fees"), ["Pet"]); assert.deepEqual(doc("Example Tail Cover", "Vet fees"), ["Pet"]); assert.deepEqual(doc("Example Plan", "Some benefit"), ["Other"]); assert.deepEqual(doc("PET scan plan", "Some benefit"), ["Other"]);
   });
   await test("nor money that is over, has not begun, is only what a policy would pay, or that the letter takes back", () => {
     const NOW = "We are paying you S$900.00 a month.";
