@@ -6,6 +6,7 @@ import { readPolicyFile } from "@/lib/storage";
 import { acceptPolicyUpload, MAX_DOCUMENT_BYTES, TOO_LARGE_MESSAGE, uploadErrorResponse } from "../accept";
 import { UPLOAD_COPY } from "@/lib/documents/upload-problems";
 import { verifyUploadIntent } from "../intent-token";
+import { anotherHouseholdIsOpen } from "@/lib/household/shown-household";
 
 export const runtime = "nodejs";
 export const ROUTE_AUTH = "household-member" as const;
@@ -28,6 +29,11 @@ export async function POST(request: NextRequest) {
     const ctx = await requireHouseholdOwnerContext(request);
     scheduleRequestDrain();
     const intent = verifyUploadIntent(body.token);
+    // Another household was opened while the file was on its way: nothing is filed in either. The file
+    // is left to the storage cleanup (lib/storage/cleanup.ts): deleting it here could take it from under the same upload
+    // being accepted at that moment by a repeated request (Test engineer, PR 1556).
+    const elsewhere = intent?.userId === ctx.userId ? anotherHouseholdIsOpen(ctx.householdId, intent.householdId) : null;
+    if (elsewhere) return elsewhere;
     if (!intent || intent.householdId !== ctx.householdId || intent.userId !== ctx.userId) {
       return NextResponse.json({ error: "This upload has expired. Choose the file again." }, { status: 403 });
     }

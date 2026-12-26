@@ -1,5 +1,6 @@
 "use client";
 
+import { forHousehold } from "@/components/for-household";
 import { useState } from "react";
 
 type ExportState = { id: string; status: "pending" | "running" | "ready" | "failed" | "expired"; byteSize: number | null; expiresAt: string | null };
@@ -16,7 +17,7 @@ const statusCopy: Record<ExportState["status"], string> = {
  * routes (app/api/household/export/*): one idempotent request per click, the
  * status polled, then a download link served by the owner-only download
  * route. Never shows file paths or storage details. */
-export function HouseholdExportPanel() {
+export function HouseholdExportPanel({ household }: { household: string | null }) {
   const [state, setState] = useState<ExportState | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -38,10 +39,11 @@ export function HouseholdExportPanel() {
     setBusy(true);
     setMessage("");
     try {
-      const res = await fetch("/api/household/export", { method: "POST", headers: { "Idempotency-Key": crypto.randomUUID() } });
+      const res = await fetch(forHousehold("/api/household/export", household), { method: "POST", headers: { "Idempotency-Key": crypto.randomUUID() } });
       const body = await res.json().catch(() => ({}));
       if (res.status === 401) { setMessage("Please sign in again, then prepare the download."); return; }
       if (res.status === 403) { setMessage("Only an owner of this household can download its data."); return; }
+      if (body.reasonCode === "ANOTHER_HOUSEHOLD_OPEN") { setMessage(body.error); return; }
       if (!res.ok) { setMessage("The download could not be started. Please try again."); return; }
       setState(body as ExportState);
       await poll((body as ExportState).id);
