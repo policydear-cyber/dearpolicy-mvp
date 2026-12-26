@@ -16,7 +16,7 @@
 import { familyNameCandidates, findFamilyMatchWithKind } from "@/lib/policies/linking";
 import { nameKey } from "@/lib/policies/name-dismissals";
 import { printedDay, singaporeDay } from "./dates";
-import type { NewSum } from "./sum-amendment";
+import { changesSumOf, type NewSum, type WholeSum } from "./sum-amendment";
 import { categoryOfBenefit, PREMIUM, SCHEME_NAME, travelName } from "@/lib/coverage/table-figures";
 import { planTypeOf, type PlanType } from "@/lib/coverage/plan-type";
 import { shareOf as readShare } from "@/lib/format/share-of";
@@ -160,7 +160,7 @@ export type PersonCover = CheckedCover & { personId: string; coverKey: string;
   /** What its document is (CheckedReading.kind): a premium is taken for Home only from a personal schedule or certificate. */
   documentKind?: CheckedReading["kind"];
   /** Its document is an amendment setting the policy's sum insured to a new figure (CheckedReading.setsSum). */
-  setsSum?: boolean;
+  setsSum?: WholeSum;
   /** Its document is an amendment that sets only this death cover's sum (CheckedReading.setsDeath). */
   setsDeath?: NewSum;
   /** Savings or investment, when the cover's name or its document's own words say so (lib/coverage/plan-type.ts). */
@@ -342,7 +342,7 @@ export function coversOf(readings: CheckedReading[], family: FamilyMember[], tod
     const parentHere = match.member.relationship?.trim().toLowerCase() === "self" && r.covers.some((o) => o !== c
       && /^(?:parent|mother|father)$/i.test(((m) => m && m !== "nobody" ? m.member.relationship?.trim() ?? "" : "")(householdRecord(o.person, r.documentId, family) ?? findFamilyMatchWithKind(o.person, family))));
     const aged = c.ageStep && c.sumInsured != null && (ageOn(match.member.date_of_birth, today) ?? 0) >= c.ageStep.age ? { sumInsured: null, notionalSum: c.sumInsured, agedWords: c.ageStep.words } : {};
-    found.push({ ...c, ...aged, ...householdLife(c.life, parentHere ? { relationship: null } : match.member), personId: match.member.id, coverKey: coverKeyOf(c), confirmation: null, ended: coverEnded(c, r, today), documentPeriodFrom: r.periodFrom ?? null, documentPeriodTo: r.periodTo ?? null, documentKind: r.kind, ...(r.setsSum ? { setsSum: true } : r.setsDeath && c.sumInsured === r.setsDeath.to && categoryOfBenefit(c.cover || c.product || "") === "Death" ? { setsDeath: r.setsDeath } : {}), planType: planTypeOf(c, r.planType ?? null, { product: r.product, baseCovers: r.covers.filter((x) => !x.riderOf).length }) });
+    found.push({ ...c, ...aged, ...householdLife(c.life, parentHere ? { relationship: null } : match.member), personId: match.member.id, coverKey: coverKeyOf(c), confirmation: null, ended: coverEnded(c, r, today), documentPeriodFrom: r.periodFrom ?? null, documentPeriodTo: r.periodTo ?? null, documentKind: r.kind, ...(r.setsSum ? (changesSumOf(r.setsSum, c) ? { setsSum: r.setsSum } : {}) : r.setsDeath && c.sumInsured === r.setsDeath.to && categoryOfBenefit(c.cover || c.product || "") === "Death" ? { setsDeath: r.setsDeath } : {}), planType: planTypeOf(c, r.planType ?? null, { product: r.product, baseCovers: r.covers.filter((x) => !x.riderOf).length }) });
   }
   // One person's printed policy numbers for one cover type, grouped where they may be one policy's number written two ways
   // ("MT-104455", "MT104455", "00104455", "104455-01"; TE P152 F1).
@@ -357,9 +357,14 @@ export function coversOf(readings: CheckedReading[], family: FamilyMember[], tod
   // and a copy with no number is dropped, in whatever order they were read (TE P152 F2): two policies of one product
   // (TE P148-3, Critic Q4), or one policy re-numbered, which the tiles list but never add up (Critic R258).
   const groups = new Map<string, PersonCover[]>();
-  for (const c of found) { const k = `${c.personId}\u0000${c.coverKey}\u0000${c.sumInsured}`; groups.set(k, [...(groups.get(k) ?? []), c]); }
+  // An endorsement that puts a sum back to what it was ("reduced from S$150,000 to S$100,000", after a raise from S$100,000) is
+  // no copy of the first schedule, though number and sum are the same: the raised sum stood as the cover (Critic on #1586).
+  const putsBack = (c: PersonCover) => { const from = (c.setsSum ?? c.setsDeath)?.from; return from != null && from !== c.sumInsured && found.some((x) => x !== c && (x.setsSum || x.setsDeath) && x.sumInsured === from
+    && x.personId === c.personId && sameAmendedCover(renewalKeyOf(x.coverKey), renewalKeyOf(c.coverKey)) && !!x.policyNumber && !!c.policyNumber && samePolicyNumber(x.policyNumber, c.policyNumber)); };
+  const groupKey = (c: PersonCover) => `${c.personId}\u0000${c.coverKey}\u0000${c.sumInsured}${putsBack(c) ? `\u0000${c.source.documentId}` : ""}`;
+  for (const c of found) { const k = groupKey(c); groups.set(k, [...(groups.get(k) ?? []), c]); }
   for (const c of found) {
-    const group = groups.get(`${c.personId}\u0000${c.coverKey}\u0000${c.sumInsured}`)!;
+    const group = groups.get(groupKey(c))!;
     const numbers = new Set(group.map((x) => numberOf.get(x)).filter(Boolean));
     if (numbers.size <= 1 ? group[0] === c : numberOf.has(c) && group.find((x) => numberOf.get(x) === numberOf.get(c)) === c) {
       // A copy that was not kept may print a number the kept copy does not (a wording page with none, read before the
@@ -370,6 +375,9 @@ export function coversOf(readings: CheckedReading[], family: FamilyMember[], tod
       const ofThisPolicy = numbers.size <= 1 ? group : group.filter((x) => numberOf.get(x) === numberOf.get(c));
       const starts = [...new Set(ofThisPolicy.map((x) => x.startDate).filter((d): d is string => !!d))];
       if (ofThisPolicy.length > 1 && starts.length) c.copyStarts = starts;
+      // The schedule printed again with the new sum, read before the endorsement that set it: the change is still said of it.
+      const change = c.setsSum || c.setsDeath ? undefined : ofThisPolicy.find((x) => x.setsSum || x.setsDeath);
+      if (change?.setsSum) c.setsSum = change.setsSum; else if (change?.setsDeath) c.setsDeath = change.setsDeath;
       if (group.length > 1) c.copyDocuments = group.map((x) => ({ documentId: x.source.documentId, kind: x.documentKind ?? null }));
       covers.push(c);
     }
@@ -433,8 +441,8 @@ export function coversOf(readings: CheckedReading[], family: FamilyMember[], tod
   // schedule's other rows stay listed under the kept cover (an endorsement changes the sum, not the benefits it lists): a
   // percentage of the sum is worked out on the new sum, and an amount, which may be a share of the old sum, shows none.
   // A row printing the old sum or the old premium is withheld, with the reason. Without every one of these, or where the endorsement adds to the sum (sum-amendment.ts), both stay as read.
-  // A sum changed twice: the first endorsement's sum is itself replaced, by a later one that sets the whole sum as it did or
-  // that prints this very sum as the one it changes. Oldest first, so each schedule is taken in before its own replacement goes.
+  // A sum changed twice: the first endorsement's sum is itself replaced, by a later one that prints this very sum as the one it
+  // changes. Oldest first, so each schedule is taken in before its own replacement goes.
   for (const c of [...covers].sort((a, b) => (startOf(a) ?? Infinity) - (startOf(b) ?? Infinity))) {
     const s = startOf(c);
     if (!c.policyNumber || s == null || c.documentKind !== "personal_proof") continue;
@@ -443,15 +451,15 @@ export function coversOf(readings: CheckedReading[], family: FamilyMember[], tod
       && startField(x) === startField(c) && (startOf(x) ?? -Infinity) > s && x.sumInsured != null
       // A change that starts after today leaves today's sum in force, so both stay, each with its own start (Critic on #1560);
       // and one "from" another sum than this schedule's is of another cover.
-      && startOf(x)! <= today && (printedDay(x.setsDeath?.on ?? null) ?? -Infinity) <= today && (x.setsDeath?.from == null || x.setsDeath.from === c.sumInsured)
-      && (!(c.setsSum || c.setsDeath) || (c.setsSum && x.setsSum) || (x.setsDeath?.from != null && x.setsDeath.from === c.sumInsured)));
+      && startOf(x)! <= today && (printedDay((x.setsSum ?? x.setsDeath)!.on) ?? -Infinity) <= today
+      && ((x.setsSum ?? x.setsDeath)!.from === c.sumInsured || ((x.setsSum ?? x.setsDeath)!.from == null && !c.setsSum && !c.setsDeath)));
     if (!by.length) continue;
     const kept = by.reduce((a, b) => (startOf(b)! > startOf(a)! ? b : a));
     kept.earlierSchedules = [...(kept.earlierSchedules ?? []), { documentId: c.source.documentId, document: c.source.document, page: c.source.page, from: c.startDate ?? c.documentPeriodFrom ?? null, to: c.endDate ?? c.documentPeriodTo ?? null, sumInsured: c.sumInsured ?? null, currency: c.currency ?? null, amended: true },
       ...(c.earlierSchedules ?? [])];
     // What this one had replaced now stands under the kept cover too.
     for (const old of c.earlierSchedules ?? []) if (old.amended) for (const [k, v] of [...amended]) if (v.into === c.coverKey && k.split("\u0001")[0] === c.personId && k.split("\u0001")[2] === old.documentId) {
-      const moved = { ...v, into: kept.coverKey, ...(kept.setsDeath ? { deathOnly: true } : {}) };
+      const moved = { ...v, into: kept.coverKey, deathOnly: v.deathOnly && !!kept.setsDeath };
       amended.set(k, moved); amended.set(earlierKey(c.personId, kept.coverKey, old.documentId), moved);
     }
     for (const d of [c.source.documentId, ...(c.copyDocuments ?? []).map((x) => x.documentId)]) for (const k of new Set([c.coverKey, kept.coverKey])) amended.set(earlierKey(c.personId, k, d), { sum: c.sumInsured ?? null, premium: c.premium ?? null, into: kept.coverKey, ...(kept.setsDeath ? { deathOnly: true } : {}) });

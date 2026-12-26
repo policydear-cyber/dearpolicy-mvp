@@ -82,10 +82,26 @@ function amendmentText(pages: { text: string }[]): string | null {
   // Any words adding to the sum or cover: never a replacement.
   return heading && !ADDED.test(text) ? text : null;
 }
-export function setsSumInsured(pages: { text: string }[]): boolean {
+/** What has a sum of its own beside the policy's: "The sum insured for your accidental death rider", "your spouse's sum insured". */
+const OWN_SUM = /\b(rider|accident|spouse|wife|husband|child)/gi;
+export type WholeSum = Pick<NewSum, "from" | "on"> & { of?: string[] };
+/** Whether the changed sum is this cover's: a rider's is a rider cover's, an accident's one named so, and a spouse's nobody's here. */
+export const changesSumOf = (w: WholeSum, c: { cover?: string | null; product?: string | null; riderOf?: string | null }): boolean => (w.of ?? []).every((x) => {
+  const name = `${c.cover ?? ""} ${c.product ?? ""}`;
+  return x === "rider" ? !!c.riderOf || /\brider/i.test(name) : x === "accident" && /\baccident/i.test(name); });
+/** The sum and the start day an amendment of the policy's whole sum insured prints, each null when it prints none; null when it
+ * is no such amendment (Critic on #1586: two of these were one cover's only when the later one starts from the earlier's sum). */
+export function wholeSumChange(pages: { text: string }[]): WholeSum | null {
   const text = amendmentText(pages);
-  return text != null && (SET_TO.test(text) || newSums(text, WHOLE_SUM).length > 0);
+  if (text == null) return null;
+  const plain = newSums(text, WHOLE_SUM), said = [...text.matchAll(new RegExp(SET_TO.source, "gi"))]
+    .map((m) => { const rest = /^(?:[^.\n]|\.\d)*/.exec(text.slice(m.index + m[0].length))?.[0] ?? "", on = new RegExp(DAY, "i").exec(rest)?.[0];
+      return { from: figure(new RegExp(String.raw`\bfrom\s+${MONEY}`, "i").exec(m[0])?.[1]), on: on ? startDay(on) : null,
+        of: [...new Set([...(text.slice(text.lastIndexOf("\n", m.index) + 1, m.index).split(/[.;]\s/).pop()! + m[0]).matchAll(OWN_SUM)].map((x) => x[1].toLowerCase()))] }; });
+  const all: WholeSum[] = [...plain, ...said], own = all.filter((x) => !x.of?.length), use = own.length ? own : all, of = use[0]?.of ?? [];
+  return use.length ? { from: use.find((x) => x.from != null)?.from ?? null, on: use.find((x) => x.on)?.on ?? null, ...(of.length ? { of } : {}) } : null;
 }
+export const setsSumInsured = (pages: { text: string }[]): boolean => wholeSumChange(pages) != null;
 
 /** The new death benefit an amendment sets ("Death benefit is increased from S$100,000 to S$150,000"; TE2 round 189 #1: both
  * sums showed as two covers of one policy), or null. Only the death benefit changes: the policy's other benefits stay as
