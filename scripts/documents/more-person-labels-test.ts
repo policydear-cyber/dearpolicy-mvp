@@ -36,5 +36,16 @@ T("P5 a trip's certificate numbered by its confirmation is a certificate; a book
   for (const n of ["Confirmation #: TCG-8831-A", "Confirmation number TCG-8831", "Cover note no. CN88231"]) assert.equal(kind(trip("Certificate of Insurance", n), "certificate"), "certificate", n);
   for (const n of ["Confirmation #: pending", "Booking reference TCG-8831"]) assert.equal(kind(trip("Certificate of Insurance", n), "certificate"), null, n);
 });
+T("P6 a bill, booking, claim paper, form or report beside a policy number is not that person's cover", () => {
+  for (const [title, line, more] of [["Final Bill", "Name: Tobias Quill", "Balance due S$300.00"], ["Motor Accident Report", "Driver: Tobias Quill", ""], ["Claim Settlement Advice", "Assured: Tobias Quill", "Amount paid: S$500"], ["Application Form", "Proposer: Tobias Quill", ""],
+    ["Proposal for Life Assurance", "Proposer: Tobias Quill", ""], ["Financial Planning Report", "Name: Tobias Quill", ""], ["Booking Confirmation", "Lead traveller: Tobias Quill", "Travel insurance: S$45.00"], ["GIRO Form", "Name: Tobias Quill", ""], ["School Invoice", "Student: Tobias Quill", ""],
+    ["Credit Card Statement", "Cardholder: Tobias Quill", "Complimentary travel insurance S$500,000"], ["Kestrel House", "Insured name: Tobias Quill", "We have approved your claim for S$500."], ["Kestrel House", "Proposer: Tobias Quill", "We are unable to accept your application."]])
+    assert.equal(kind(`Harbour Mutual\n${title}\nPolicy number: AB-20931\n${line}\n${more}`), null, title);
+  assert.equal(kind("Heron Hotel\nConfirmation number 8831\nName: Tobias Quill\nStay 5 February 2027"), null, "no insurance");
+  assert.equal(kind("Harbour Mutual\nStatement of Insurance\nPolicy number: AB-20931\nMain driver: Tobias Quill"), "personal_schedule");
+});
+T("P7 a page with long runs of spaces is read at once", () => {
+  const t = Date.now(); kind(`Harbour Mutual\nPolicy number: AB-20931\nDriver${" ".repeat(20000)}x`); assert.ok(Date.now() - t < 1500, `${Date.now() - t} ms`);
+});
 console.log(`more person labels: ${failed} failed`);
 if (failed) process.exit(1);
