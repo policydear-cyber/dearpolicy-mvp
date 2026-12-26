@@ -22,12 +22,26 @@ const ONLY_ZEROS = /['\u2018\u2019`]\s?0{3}s?\b|\b0{3}'?s?\b/g;
 
 const YEAR = /(?<![\d,.$])(?:19|20)\d{2}(?![\d,.])/g;
 /** A line that says only what scale the figures are in, or a table's title that ends with it in brackets. */
-const isNote = (line: string) => {
+const saysScale = (line: string) => {
   if (line.length >= 110 || line.includes("\t")) return false;
   if (COUNTED.test(line.trim())) return true;
   if (!SCALED.test(line) || /\d/.test(line.replace(ONLY_ZEROS, "").replace(YEAR, ""))) return false;
   const bracket = /\([^()]*\)\s*$/.exec(line)?.[0];
   return only(line) || SAYS.test(line.trim()) || (!!bracket && NAMED.test(bracket) && only(bracket) && !line.includes(":"));
+};
+/** The answer for each line of the document being read: every figure asks it again of every line of every page. */
+type Said = { note: Map<string, boolean>; /** By a page's text: whether it holds a note, and whether that note has no row of figures beside it. */ page: Map<string, { note: boolean; alone: boolean }> };
+let said: Said = { note: new Map(), page: new Map() };
+const saidOf = new WeakMap<object, Said>();
+const isNote = (line: string) => {
+  let is = said.note.get(line);
+  if (is === undefined) said.note.set(line, is = saysScale(line));
+  return is;
+};
+const pageSays = (text: string) => {
+  let is = said.page.get(text);
+  if (!is) { const lines = text.split("\n"), note = lines.some(isNote); said.page.set(text, is = { note, alone: note && !lines.some(isRow) }); }
+  return is;
 };
 const isTabRow = (line: string) => line.split("\t").slice(1).some((c) => /^\W*(?:[a-z]{1,3}\$?)?\s*\d/i.test(c.trim()));
 /** A row of figures however it is laid out: "Premiums: 900", "Premiums earned 900". A page number, a date or a policy number is none. */
@@ -43,6 +57,8 @@ const FULL = /^\d{1,3}(?:,\d{3})+(?:\.\d+)?$/, SIGN_BEFORE = /(?:\$|\b(?:sgd|usd
 
 /** `row`: the words the figure was read from; `value`: the figure as read, or as multiplied out. */
 export function inThousands(pages: readonly { page: number; text: string }[], page: number, row: string, value: number): boolean {
+  said = saidOf.get(pages) ?? { note: new Map(), page: new Map() };
+  saidOf.set(pages, said);
   const text = pages.find((p) => p.page === page)?.text ?? "", flat = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
   const lines = text.split("\n"), quoted = flat(row);
   const asRead = (n: number) => [1, 1_000, 1_000_000].some((k) => Math.abs(n * k - value) < 0.005);
@@ -56,7 +72,7 @@ export function inThousands(pages: readonly { page: number; text: string }[], pa
       if (/^0{3}$/.test(m[0]) || /['\u2018\u2019`]\s?$/.test(lead) || !asRead(Number(m[0].replace(/,/g, "")))) { if (/^0{3}$/.test(m[0])) before = Math.max(0, m.index! - lead.length); continue; }
       // A percentage, or a figure that carries its own scale ("S$5 million"), is as printed.
       if (/^\s?(?:%|per\s?cent|thousand|million|mil\b|mn\b|m\b|k\b)/i.test(next)) continue;
-      if (SCALED.test(lead) || scaledAbove(lines, at, line, m.index!) || (!(FULL.test(m[0]) && SIGN_BEFORE.test(lead)) && !lines.some(isNote) && pages.some((p) => p.page !== page && p.text.split("\n").some(isNote) && !p.text.split("\n").some(isRow)))) return true;
+      if (SCALED.test(lead) || scaledAbove(lines, at, line, m.index!) || (!(FULL.test(m[0]) && SIGN_BEFORE.test(lead)) && !pageSays(text).note && pages.some((p) => p.page !== page && pageSays(p.text).alone))) return true;
     }
   }
   return false;
