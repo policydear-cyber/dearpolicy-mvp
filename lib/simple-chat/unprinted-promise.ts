@@ -3,6 +3,8 @@
  * page excludes in so many words. A line with a figure in it was checked; a line without one was shown as the model wrote it (chat
  * loop probe, 26 Dec). A closed list: any other sentence is left as it is. */
 
+import { moneyFiguresIn } from "@/lib/chat/answer-verification";
+
 /** Words that make a sentence no promise: a condition, a denial, or that a document does or does not print something. */
 const HEDGED = /\b(?:if|whether|may|might|could|unless|until|only|depends?|decides?|not|never|cannot|neither|nor|doubt|check|ask|confirm|print(?:s|ed)?|state[sd]?|mention(?:s|ed)?|list(?:s|ed)?|show[ns]?|say(?:s|ing)?|said|find|found|see)\b|n['\u2019]t\b|\?/i;
 const without = (text: string, words: RegExp) => !words.test(text);
@@ -41,7 +43,7 @@ const SAYS_COVERED = /\b(?:is|are)\s+(?:both\s+|all\s+|also\s+|fully\s+)?(?:cove
  * "hospital treatment" may well hold them. */
 const NAMED_COVERS: [name: RegExp, printed: RegExp, onAPaidLine?: RegExp][] = [
   [/\b(?:maternity|pregnanc(?:y|ies)|childbirth)\b/i, /matern|pregnan|(?<!\b(?:date|day|place|year|country|time)\s+of\s+)birth\s+of\s+(?:a|your|the)\b|giv(?:es?|ing)\s+birth|child-?\s?birth|deliver|caesar|cesar|newborn|obstetric|antenatal|prenatal/i,
-    // A closed list, and never on a line that excludes it: "birth defects", "Name / Sex / Birth" are no maternity cover.
+    // A closed list, and only on a line that prints an amount for it ("Normal birth | Nil" pays nothing): "birth defects", "Name / Sex / Birth" are no maternity cover.
     /\b(?:normal|natural|premature|multiple|home|water|live)\s+births?\b(?!\s+(?:defects?|injur|condition|date|cert))|\bbirths?\s+(?:of\s+child\b|allowance|benefits?|expenses?|costs?|grant|cash)|\bc-section/i],
   [/\b(?:dental|dentist|teeth|tooth)\b/i, /dental|dentist|oral\s+surg|dentur|teeth|tooth|orthodon/i],
   [/\b(?:optical|spectacles|eyeglasses|contact\s+lens(?:es)?)\b/i, /optic|spectacle|glasses|lens|vision|eye/i],
@@ -56,7 +58,7 @@ export function promisesUnprinted(sentence: string, pages: string[], rows: strin
   if (PROMISES.some((p) => p.said.test(sentence) && without(sentence, p.unlessSaid ?? /(?!)/) && (!p.needs || p.needs.test(text)) && (!p.printed || !p.printed.test(p.plainly ? plain : text)))) return true;
   if (!SAYS_COVERED.test(sentence)) return false;
   const all = rows.join("\n");
-  if (NAMED_COVERS.some(([name, printed, onAPaidLine]) => name.test(sentence) && !printed.test(all) && !(onAPaidLine && rows.some((p) => sentencesOn(p).some((l) => onAPaidLine.test(l) && !DENIED.test(l)))))) return true;
+  if (NAMED_COVERS.some(([name, printed, onAPaidLine]) => name.test(sentence) && !printed.test(all) && !(onAPaidLine && rows.some((p) => sentencesOn(p).some((l) => onAPaidLine.test(l) && !DENIED.test(l) && moneyFiguresIn(l).some((f) => f.value > 0)))))) return true;
   const said = new Set(stems(sentence));
   return excludedThings(pages).some((thing) => {
     const own = stems(thing);

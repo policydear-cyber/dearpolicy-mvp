@@ -24,7 +24,7 @@
 import type { ChatAnswer, ChatCitation, ChatQuestion } from "@/types";
 import type { AnswerStatement, StructuredAnswer } from "@/components/answer-cards";
 import { promisesUnprinted } from "@/lib/simple-chat/unprinted-promise";
-import { AGE_ROW, COVER_IN_MILLIONS, LETTER_MEANS_ELSE, moneyFiguresIn, sentencesOf, type StatedFigure } from "@/lib/chat/answer-verification";
+import { AGE_ROW, COVER_IN_MILLIONS, coverInMillions, LETTER_MEANS_ELSE, moneyFiguresIn, sentencesOf, type StatedFigure } from "@/lib/chat/answer-verification";
 import { MONEY_SIGN } from "@/lib/format/currency";
 import { GENERIC_DISCLAIMER } from "@/lib/chat/generic-disclaimer";
 import { keepsCapIn, noteMultiple, timesWords } from "@/lib/benefit-table/multiplier";
@@ -2683,8 +2683,8 @@ function withoutLetters(pageText: string, found: Found): Found {
   // Each line by its own label: "Premium | S$85.50M" quoted under it stays a price.
   // And by its whole line on the page: "Sum assured | S$8.50M" quoted from "Premium for sum assured | S$8.50M" is a price in cents,
   // as it is without a cover's label (Test engineer, PR 1578).
-  const printed = pageText.slice(row.start).split("\n"), quoted = found.excerpt.split("\n");
-  const lines = quoted.map((l, i) => (COVER_IN_MILLIONS.test(printed[i] ?? l) ? inMillions(l) : COVER_IN_MILLIONS.test(l) ? l.replace(CENTS_M, "$1 ") : l));
+  const printed = pageText.split("\n"), first = pageText.slice(0, row.start).split("\n").length - 1, quoted = found.excerpt.split("\n");
+  const lines = quoted.map((l, i) => (coverInMillions(printed, first + i) ? inMillions(l) : COVER_IN_MILLIONS.test(l) ? l.replace(CENTS_M, "$1 ") : l));
   if (lines.some((l, i) => l !== quoted[i])) return { ...found, excerpt: lines.join("\n") };
   if (!LETTER.test(found.excerpt)) return found;
   const heads = above.slice(-3).join("\n");

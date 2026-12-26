@@ -25,7 +25,8 @@ export function noteTripsOver<T extends Statement>(statements: T[], cards: reado
   const last = new Map<string, number>();
   statements.forEach((s, i) => {
     const own = cards.filter((c) => c.statementId === s.id), trips = own.map((c) => ended.get(c.personId)?.get(c.documentId));
-    if (!own.length || trips.some((t) => !t)) return;
+    // Two trips over on different days: no one date is the amount's (Test engineer, PR 1578).
+    if (!own.length || trips.some((t) => !t || t.text !== trips[0]!.text)) return;
     last.set(`${label(own[0].documentId)} was for a trip that ended ${trips[0]!.text}. Its amounts here are only for that trip.`, i);
   });
   if (!last.size) return statements;

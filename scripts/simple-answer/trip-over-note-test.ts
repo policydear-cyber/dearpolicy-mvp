@@ -71,6 +71,10 @@ async function main() {
   const st = [{ id: "a", kind: "fact", text: "a", amount: {} }], cardsOf = { R1: { text: "a", person: PERSON } }, row = (o: object = {}) => ({ id: "R1", personId: "p1", source: { documentId: TRIP }, ...o });
   await test("a row that is also another trip's gets no note", () => { const c = amountCards(st, cardsOf, [row({ alsoPrintedIn: [{ documentId: HOSPITAL }] })]); assert.deepEqual(c.map((x) => x.documentId), [TRIP, HOSPITAL]); assert.deepEqual(say(c, ["a"]), ["a"]); });
   await test("a row printed twice for the trip that is over keeps its note", () => assert.deepEqual(say(amountCards(st, cardsOf, [row({ alsoPrintedIn: [{ documentId: TRIP }] })]), ["a"]), ["a", "trip-over-1"]));
+  await test("two trips over on different days get no note, on the same day one", () => {
+    const both = (day: string) => new Map([["p1", new Map([[TRIP, { text: "4 Oct 2026", day: "2026-10-04" }], [HOSPITAL, { text: day, day }]])]]);
+    const run = (day: string) => noteTripsOver(st, [card("a", TRIP), card("a", HOSPITAL)], both(day) as never, () => "Trip plan", (id, text) => ({ id, kind: "uncertainty", text, amount: {} })).length;
+    assert.equal(run("20 Dec 2026"), 1); assert.equal(run("4 Oct 2026"), 2); });
   await test("another person's row of the same label is not this amount's", () => {
     const two = { R1: { text: "a", person: PERSON }, R2: { text: "a", person: "Otto Castell" } }, rows = [row(), { id: "R2", personId: "p2", source: { documentId: HOSPITAL } }];
     assert.deepEqual(amountCards([{ ...st[0], personName: PERSON }] as never, two, rows).map((x) => x.personId), ["p1"]); });
