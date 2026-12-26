@@ -37,7 +37,7 @@ async function main() {
     globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
     const { query } = await import("@/lib/db/client"), { PROMPT_VERSION } = await import("@/lib/benefit-table/service");
     const { GET: coverage } = await import("@/app/api/benefit-table/route"), { GET: schedule } = await import("@/app/api/benefits/route");
-    const pages = async (rows: [string, number, string, string[]?][], more = "", each: { forWhom: string; pays: string; period: string } | null = null, stored: "fixed" | "none" = "fixed", quoted?: string, sum?: number) => {
+    const pages = async (rows: [string, number, string, string[]?][], more = "", each: { forWhom?: string; pays: string; period: string } | null = null, stored: "fixed" | "none" = "fixed", quoted?: string, sum?: number) => {
       const id = randomUUID(), user = randomUUID(), pid = randomUUID(), product = "Tern Family Care", people = ["Noor Aziz", "Hana Aziz"], number = "TC-4418-2";
       Object.assign(process.env, { DEV_AUTH_ENABLED: "1", DEARPOLICY_BENEFIT_TABLE: "1", DEARPOLICY_ALPHA_ACCOUNTS: id, DEV_ACCOUNT_ID: user });
       await query("INSERT INTO accounts(id,name) VALUES($1,'Test household people line')", [id]);
