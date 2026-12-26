@@ -3,6 +3,7 @@ import { PDF_PASSWORD_INCORRECT_MESSAGE, PDF_PASSWORD_REQUIRED_MESSAGE, UserActi
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { renderPageLayout, type PageLine } from "./layout";
+import { quarterTurn, turnedBack } from "./raised-marks";
 
 /** PDF.js's own character maps and standard fonts, shipped in pdfjs-dist (and
  * traced into the deployed function by next.config.ts). Without the character
@@ -263,16 +264,21 @@ export async function extractPdfPages(
       const readsAcross = (t: number[]) => t[0] > 0 && Math.abs(t[1]) <= Math.abs(t[0]) * 0.1;
       const turned = ((page.rotate ?? 0) % 360 + 360) % 360 !== 0;
       const asShown = turned && items.filter((i) => readsAcross(shownOf(i.stored))).length * 2 > items.length;
-      const stored = (i: (typeof items)[number]) => ({ text: i.text, x: Number(i.stored[4] ?? 0), y: Number(i.stored[5] ?? 0), w: i.w });
-      const shown = (i: (typeof items)[number]) => { const t = shownOf(i.stored); return { text: i.text, x: Number(t[4] ?? 0), y: viewport.height - Number(t[5] ?? 0), w: i.w }; };
+      const heightOf = (t: number[]) => Math.hypot(t[2] ?? 0, t[3] ?? 0) || undefined;
+      // A page drawn sideways or upside down with no /Rotate to say so: most of its words run across in neither frame.
+      const pageWide = (page.view?.[2] ?? 0) - (page.view?.[0] ?? 0), pageHigh = (page.view?.[3] ?? 0) - (page.view?.[1] ?? 0);
+      const turn = asShown || items.filter((i) => readsAcross(i.stored)).length * 2 > items.length ? 0 : quarterTurn(items.map((i) => i.stored));
+      const stored = (i: (typeof items)[number]) => { const [x, y] = turnedBack(Number(i.stored[4] ?? 0), Number(i.stored[5] ?? 0), turn, pageWide, pageHigh); return { text: i.text, x, y, w: i.w, h: heightOf(i.stored) }; };
+      const shown = (i: (typeof items)[number]) => { const t = shownOf(i.stored); return { text: i.text, x: Number(t[4] ?? 0), y: viewport.height - Number(t[5] ?? 0), w: i.w, h: heightOf(i.stored) }; };
       // On a turned page, text that runs across only in the other frame (a footer added plainly after the page was turned,
       // or a line stamped upright on a page a viewer turned) is its own block, laid out in that frame and put after the
       // rest, never glued into the main block's lines (Critic #401).
-      const apart = !turned ? [] : asShown ? items.filter((i) => !readsAcross(shownOf(i.stored)) && readsAcross(i.stored))
+      const apart = turn ? items.filter((i) => quarterTurn([i.stored, i.stored, i.stored]) !== turn) : !turned ? [] : asShown ? items.filter((i) => !readsAcross(shownOf(i.stored)) && readsAcross(i.stored))
         : items.filter((i) => !readsAcross(i.stored) && readsAcross(shownOf(i.stored)));
       const rest = items.filter((i) => !apart.includes(i));
-      const main = renderPageLayout(rest.map(asShown ? shown : stored), viewport.width);
-      const extra = apart.length ? renderPageLayout(apart.map(asShown ? stored : shown), viewport.width) : null;
+      const main = renderPageLayout(rest.map(asShown ? shown : stored), turn % 2 ? pageHigh : turn ? pageWide : viewport.width);
+      const plain = (i: (typeof items)[number]) => ({ text: i.text, x: Number(i.stored[4] ?? 0), y: Number(i.stored[5] ?? 0), w: i.w, h: heightOf(i.stored) });
+      const extra = apart.length ? renderPageLayout(apart.map(turn ? plain : asShown ? stored : shown), viewport.width) : null;
       const layout = extra ? { text: [main.text, extra.text].filter(Boolean).join("\n"), lines: [...main.lines, ...extra.lines] } : main;
       const text = layout.text || content.items.map((item) => ("str" in item ? String(item.str) : "")).join(" ").replace(/\s+/g, " ").trim();
       // A NUL is a glyph the font maps to no character: a digit of an amount may be one ("S$ 15<NUL>,000"). Dropping it
