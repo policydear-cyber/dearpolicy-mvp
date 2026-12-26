@@ -54,5 +54,10 @@ same("G12 a name without an amount pairs nothing", [[700, [A, "Accidental death"
 same("G13 the same names on both sides are two people's lists", [[700, [A, "Death"], [150, "S$500"], [300, "Death"], [430, "S$200"]], [684, [A, "Burns"], [150, "S$90"], [300, "Burns"], [430, "S$60"]]], "Death\tS$500\tDeath\tS$200\nBurns\tS$90\tBurns\tS$60");
 same("G14 names no nearer to the amounts under them than to the ones above pair nothing", [[700, [A, "Hospital cash"], [B, "Surgery"]], [680, [A, "S$150"], [B, "S$9,000"]], [668, [A, "Dental"], [B, "Optical"]], [648, [A, "S$90"], [B, "S$70"]]], "Hospital cash\tSurgery\nS$150\tS$9,000\nDental\tOptical\nS$90\tS$70");
 
+T("G15 an excess, a share or a limit beside a benefit stays on that benefit's line (Test engineer)", () => {
+  for (const [a, b] of [["Deductible", "Co-payment"], ["Excess", "You pay"], ["Limit each year", "Limit each trip"], ["Maximum payout", "Waiting period cash"], ["Annual premium", "Monthly premium"]])
+    assert.equal(page([[700, [A, "Hospital bills"], [150, "S$90,000"], [300, a], [430, "S$1,500"]], [684, [A, "Dental"], [150, "S$500"], [300, b], [430, "S$20"]]]), `Hospital bills\tS$90,000\t${a}\tS$1,500\nDental\tS$500\t${b}\tS$20`);
+});
+
 console.log(`card grid: ${failed} failed`);
 if (failed) process.exit(1);

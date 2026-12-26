@@ -15,6 +15,9 @@ const HEADS_A_COLUMN = /^(?:(?:plan|option|tier|class|level|package|type|person|
 /** Column headings that say what an amount is: over one row of amounts they are a small table, not cards. */
 const SAYS_WHAT_AN_AMOUNT_IS = /\b(?:premiums?|sums?\s+(?:insured|assured)|excess|deductibles?|co-?(?:pay\w*|insurance)|limits?|amounts?|total|sub-?total|gst|tax|fees?|charges?|discount|balance|due|paid|payable|benefits?|cover(?:age)?|value)\b$/i;
 
+/** What goes with the benefit on the same line, and is no benefit of its own: "Hospital bills | S$100,000 | Deductible | S$1,500". */
+const OF_THE_ONE_BEFORE = /\b(?:excess|deductibles?|co-?(?:pay\w*|insurance)|you\s+pay|your\s+share|limits?|sub-?limits?|max(?:imum)?|min(?:imum)?|cap(?:ped)?|premiums?|waiting|survival|per|each|every|up\s+to|used|left|remaining|balance|claimed|paid|of\s+which|then|after|additional|extra|bonus|child(?:ren)?|spouse|overseas|abroad)\b/i;
+
 type Card = { name: string[]; value: string[] };
 const row = (label: string, amount: string, y: number): PageLine => ({ cells: [label, amount], text: `${label}\t${amount}`, y });
 const joined = (words: string[]) => words.join(" ").replace(/\s+/g, " ").trim();
@@ -102,6 +105,7 @@ function pairedColumns(lines: PageLine[], from: number): { rows: PageLine[]; nex
   const read = lines.slice(from, next);
   if (read.length < 2 || !read.some((line) => /\d/.test(line.text))) return null;
   const names = read.flatMap((line) => line.cells.filter((_c, i) => i % 2 === 0).map((c) => c.toLowerCase()));
+  if (read.some((line) => line.cells.some((cell, i) => i > 0 && i % 2 === 0 && OF_THE_ONE_BEFORE.test(cell)))) return null;
   // The same names on both sides are two people's, or two plans', lists.
   if (new Set(names).size < names.length) return null;
   const rows: PageLine[] = [];
