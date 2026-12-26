@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { isPremiumRow, premiumLineFigure, premiumOnCard } from "@/lib/benefit-table/premium-row";
+import { isChargeRow, isPremiumRow, premiumLineFigure, premiumOnCard } from "@/lib/benefit-table/premium-row";
 
 const printed = (amount: number, period: string | null = null) => ({ kind: "printed" as const, amount, currency: "SGD", unit: period ? "per_period" as const : "lump_sum" as const, period });
 const r = (benefit: string, figure: ReturnType<typeof printed> | { kind: "none"; why: string } = printed(55, "month"), pays = "amount") => ({ benefit, pays: pays as "amount", figure });
@@ -97,10 +97,25 @@ test("the premium line's figure drops its period words only when the label says 
 
 test("Coverage uses it: benefits are the other rows, premiums are a quiet line, the count leaves them out", () => {
   const c = readFileSync("components/benefit-table-coverage.tsx", "utf8");
-  assert.match(c, /const rows=allRows\.filter\(r=>!isPremiumRow\(r\)\);/);
+  assert.match(c, /const rows=allRows\.filter\(r=>!isPremiumRow\(r\)&&!isChargeRow\(r\)\);/);
   assert.match(c, /const charged=allRows\.filter\(r=>isPremiumRow\(r\)&&!premiumOnCard\(r,cover,premiumCode\)\);/);
   assert.match(c, /data-testid="table-premium-row"/);
   // Its conditions stay beside its amount (Critic LOW on #900).
   assert.match(c, /charged\.map\(\(r,i\)=>\{const d=splitRowDetail\(r\),f=shortFigure\(r\);/);
-  assert.match(c, /plural\(person\.rows\.filter\(r=>!isPremiumRow\(r\)\)\.length,"benefit"\)/);
+  assert.match(c, /plural\(person\.rows\.filter\(r=>!isPremiumRow\(r\)&&!isChargeRow\(r\)\)\.length,"benefit"\)/);
+});
+
+test("a fee, a charge or a part of the premium is what the policy charges, not a benefit (live check, 26 Dec)", () => {
+  const row = (benefit: string, excerpt: string, section: string | null = null, pays = "amount") => isChargeRow({ benefit, pays: pays as "amount", section, source: { excerpt } });
+  assert.ok(row("Policy Fee", "The monthly Policy Fee of S$5 shall be charged to Your Policy", "Fees and Charges Provisions: Policy Fee", "per_period"));
+  assert.ok(row("Premium Holiday Charge", "Premium Holiday Charge of S$50 per month is payable when your Policy is on Premium Holiday", "Fees and Charges Provisions: Premium Holiday Charge"));
+  assert.ok(row("Full Surrender Charge factor, Policy year 1", "1\t75%", "Fees and Charges Provisions: Full Surrender Charge", "percent"));
+  assert.ok(row("First policy year reduction of monthly Benefit Charge", "A 50 percentage reduction of the monthly Benefit Charge is given", "Double Critical Cover: Benefit Charge", "percent"));
+  assert.ok(row("Administration charge", "An administration charge of RM 6 is deducted each month"));
+  assert.ok(row("Total Distribution Cost", "The Total Distribution Cost for this plan is US$3,030 as shown in the illustration."));
+  assert.ok(row("Waiver of Premium on TPD Benefit included in monthly premium", "The monthly premiums payable include the premiums payable for Waiver of Premium on TPD Benefit of $3.99.", "Premium Summary"));
+  // What the policy pays for the person stays a benefit, whatever fee or charge it names.
+  for (const [b, q, s] of [["Emergency phone charges", "Emergency phone charges\nS$200", "Protecting you and your health"], ["Ambulance Cost", "Ambulance Cost\tUp to S$500 per incident", "Group Personal Accident"], ["Reinstatement fees for frequent flyer miles", "Reinstatement fees\tS$1,000", null],
+    ["Surgeon fees", "Surgeon fees as charged", "Hospital charges"], ["Hospital charges", "Hospital charges: as charged", null], ["Withdrawal charge", "We will reimburse the withdrawal charge", null], ["Waiver of premium", "Waiver of premium on disability", "Premium Summary"], ["Waiver of Premium", "Included in your premium", null],
+    ["Waiver of policy fee", "The policy fee is waived", "Fees and Charges"], ["Room and board", "Room and board S$500", "Hospital: Room Charges"], ["Death benefit", "Death benefit S$100,000", "Fees and Charges"]] as const) assert.ok(!row(b, q, s), b);
 });

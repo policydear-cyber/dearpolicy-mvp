@@ -46,6 +46,31 @@ function charged(name: string): boolean {
   return PREMIUM.test(name) && CHARGED.test(name) && !TIER.test(name) && !PAYS_BACK.test(name);
 }
 
+/** A section that holds only what the policy charges: "Fees and Charges Provisions: Policy Fee", "Schedule of charges",
+ * "Double Critical Cover: Benefit Charge". The whole heading, or its last part after a colon or dash. */
+const CHARGE_SECTION = /^(?:(?:schedule|table|summary|list)\s+of\s+)?(?:policy\s+|plan\s+)?(?:fees?\s*(?:and|&|\/)\s*charges?|charges?\s*(?:and|&|\/)\s*fees?|charges)(?:\s+(?:provisions?|section|table))?(?:\s*[:\u2013\u2014-]\s*.+)?$|[:\u2013\u2014]\s*(?:benefit|insurance|premium|surrender|administration|policy|fund\s+management)\s+(?:charges?|fees?)$/i;
+/** A charge an investment or savings plan takes, by its whole name. */
+const CHARGE_NAME = /^(?:(?:total|monthly|annual|yearly|initial|full|partial)\s+)*(?:(?:policy|plan|account|administration|admin|maintenance|management|fund\s+management|fund\s+switching|switching|premium|premium\s+holiday|surrender|early\s+surrender|partial\s+withdrawal|withdrawal|insurance|benefit|mortality)\s+(?:fees?|charges?)|distribution\s+costs?)(?:\s+(?:to[\s-]date|for\s+(?:this|the|your)\s+(?:plan|policy)|rate|factor))?$/i;
+const TAKEN = /\b(?:charged?|deduct\w*|levied|imposed|payable|shown|makes?\s+up)\b/i;
+/** The policy pays the fee, or gives the charge back ("We will reimburse the surrender charge"): that is a benefit. */
+const PAID_FOR_YOU = /\b(?:reimburs\w*|refund\w*|we\s+(?:will\s+|shall\s+)?(?:pay|cover)|waiv\w*|covers?|covered|insured\s+for)\b/i;
+/** The part of the premium that pays for one cover, named as such: "Waiver of Premium on TPD Benefit included in monthly
+ * premium", from "The monthly premiums payable include the premiums payable for ... of $3.99." */
+const IN_PREMIUM = /\bincluded\s+in\s+(?:the\s+|your\s+)?(?:total\s+)?(?:(?:monthly|annual|yearly|quarterly|basic|regular)\s+)?premiums?$/i;
+const PREMIUM_FOR = /\bpremiums?\s+(?:payable\s+)?(?:for|of)\b/i;
+
+/** Whether a row is a fee, a charge or a part of the premium that the person pays, not something the policy pays them
+ * (live check, 26 Dec: "Policy Fee S$5 a month", "Premium Holiday Charge S$50 a month" and "Waiver of Premium ... included
+ * in monthly premium S$3.99" stood among a cover's benefits). A fee the policy pays for the person stays a benefit. */
+export function isChargeRow(r: Pick<SummaryRow, "benefit" | "pays"> & { section?: string | null; source?: { excerpt?: string | null } | null }): boolean {
+  const name = r.benefit.trim(), quote = r.source?.excerpt ?? "";
+  if (r.pays === "not_covered") return false;
+  if (IN_PREMIUM.test(name)) return PREMIUM_FOR.test(quote);
+  if (PAID_FOR_YOU.test(quote) || PAID_FOR_YOU.test(name)) return false;
+  if (CHARGE_SECTION.test((r.section ?? "").trim())) return /\b(?:fees?|charges?|costs?)\b/i.test(name);
+  return CHARGE_NAME.test(name) && TAKEN.test(quote);
+}
+
 /** The card already says this premium: same amount, currency and page as its own premium line. */
 export function premiumOnCard(r: Pick<SummaryRow, "figure"> & { source: Source },
   cover: { premium: number | null; premiumSource?: Source | null; source: Source }, currency: string | null): boolean {

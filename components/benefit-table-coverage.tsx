@@ -9,7 +9,7 @@ import { useState } from "react";
 import { useCanManageHousehold } from "@/components/household-role";
 import { useLockedUploads } from "@/components/unread-uploads";
 import { firstYearNote, plainFigure, premiumFigure } from "@/lib/benefit-table/first-year-note";
-import { isPremiumRow, premiumLineFigure, premiumOnCard } from "@/lib/benefit-table/premium-row";
+import { isChargeRow, isPremiumRow, premiumLineFigure, premiumOnCard } from "@/lib/benefit-table/premium-row";
 import { premiumHowOften, sharedPolicyPremiums } from "@/lib/benefit-table/policy-premium";
 import { earlierScheduleLine } from "@/lib/benefit-table/earlier-schedule";
 import { benefitNames, bySection, hidesNoSumLine, keyBenefits, money, noSumText, shortFigure, splitRowDetail, type SummaryRow } from "@/lib/benefit-table/headline";
@@ -130,7 +130,9 @@ function CoverCard({cover,rows:allRows,reading,listedWith,shared,sameAs,person,p
   // A row that is the premium charged is not one of the cover's benefits: it shows as a quiet line on the card (or not
   // again where the card's own premium line already says it), and the benefits are the other rows (round 18,
   // lib/benefit-table/premium-row.ts).
-  const rows=allRows.filter(r=>!isPremiumRow(r));
+  // Nor is a fee, a charge or a part of the premium: those are listed apart, as what the policy charges.
+  const fees=allRows.filter(r=>!isPremiumRow(r)&&isChargeRow(r));
+  const rows=allRows.filter(r=>!isPremiumRow(r)&&!isChargeRow(r));
   const charged=allRows.filter(r=>isPremiumRow(r)&&!premiumOnCard(r,cover,premiumCode));
   const key=keyBenefits(rows).map(i=>rows[i]),name=benefitNames(rows);
   // A cover's only row that restates the card's own sum insured (same figure, page and document, a name of the cover's
@@ -179,6 +181,8 @@ function CoverCard({cover,rows:allRows,reading,listedWith,shared,sameAs,person,p
     </header>
     {sumIf&&(sumIf.line||sumIf.long.length)?<div className="cov-reading" data-testid="table-sum-conditions">{sumIf.line?<p>{sumIf.line}</p>:null}{sumIf.long.length?<details className="cov-long" data-testid="table-long-conditions"><summary>{plural(sumIf.long.length,"longer condition")}</summary>{sumIf.long.map((c,i)=><p key={i}>{c}</p>)}</details>:null}</div>:null}
     {charged.map((r,i)=>{const d=splitRowDetail(r),f=shortFigure(r);return <div className="muted cov-reading" data-testid="table-premium-row" key={"pr"+i}><p>{r.benefit}: {premiumLineFigure(r,f.text)} <PageLink source={r.source}/></p>{[d.line,f.note].filter(Boolean).length?<small>{[d.line,f.note].filter(Boolean).join(" · ")}</small>:null}{d.long.length?<details className="cov-long" data-testid="table-long-conditions"><summary>{plural(d.long.length,"longer condition")}</summary>{d.long.map((c,j)=><p key={j}>{c}</p>)}</details>:null}</div>;})}
+    {fees.length?<details className="cov-all" data-testid="table-charges"><summary>What this policy charges ({fees.length})</summary>
+      <table className="cov-table"><tbody>{fees.map((r,i)=>{const b=benefitParts(r,x=>x.benefit);return <tr key={i}><td className="b">{b.name}</td><td className="v">{b.pays}</td><td className="p"><PageLink source={r.source}/></td></tr>;})}</tbody></table></details>:null}
     {cover.paidTo?<p className="cov-reading" data-testid="table-paid-to">{cover.paidTo}</p>:null}
     {cover.termsLetter?.split("\n").map(note=><p className="cov-reading" data-testid="table-terms-letter" key={note}>{note}</p>)}
     {cover.limitLeft?<p className="cov-reading" data-testid="table-limit-left">{cover.limitLeft}</p>:null}
@@ -443,7 +447,7 @@ export function BenefitTableCoverage({data:sent,reload}:{data:BenefitTableData;r
     {listed.reduce((n,p)=>n+p.rows.length,0)>=FIND_LINK_FROM?<p className="muted" data-testid="table-find-benefit">Looking for one benefit? <Link className="text-link" href="/schedule">The Benefits page can search by name</Link>.</p>:null}
     {listed.length>1?<nav className="cov-people" aria-label="People">{listed.map(p=><a key={p.id} href={`#person-${p.id}`} onFocus={e=>e.currentTarget.scrollIntoView({inline:"nearest",block:"nearest"})}><span className="cov-people-name">{p.name}</span> <span>{p.covers.length?plural(p.covers.length,"cover"):"No cover"}</span></a>)}</nav>:null}
     {(()=>{const repeats=repeatedCards(listed,(p,c)=>rowsForCover(c as Cover,(listed.find(x=>x.id===p.id) as Person).covers,(listed.find(x=>x.id===p.id) as Person).rows).rows);return listed.map(person=>!person.covers.length?<NoCoverShown key={person.id} person={person} pending={data.documents.some(d=>["waiting","stalled","held","table_unread"].includes(d.state))}/>:<section className="cov-person" id={`person-${person.id}`} key={person.id} data-testid="table-person">
-      <div className="cov-person-head"><h2>{person.name}</h2><span>{plural(person.covers.length,"cover")} · {plural(person.rows.filter(r=>!isPremiumRow(r)).length,"benefit")}</span></div>
+      <div className="cov-person-head"><h2>{person.name}</h2><span>{plural(person.covers.length,"cover")} · {plural(person.rows.filter(r=>!isPremiumRow(r)&&!isChargeRow(r)).length,"benefit")}</span></div>
       {person.covers.some(c=>c.fromSettings||rowsForCover(c,person.covers,person.rows).rows.some(r=>r.fromSettings))?<p className="muted cov-reading" data-testid="table-currency-note">{CURRENCY_NOTE_ONCE}</p>:null}
       {(()=>{const policyPremiums=sharedPolicyPremiums(person.covers);const card=(ci:number)=>{const c=person.covers[ci];const shown=rowsForCover(c,person.covers,person.rows);return <CoverCard key={c.coverKey+c.source.documentId+c.source.page} cover={c} rows={shown.rows} listedWith={shown.listedWith} reading={waiting.length>0} shared={sharedCoverText(data.people,person,c,shown.rows)} sameAs={repeats.get(`${person.id}:${ci}`)} policyPremium={policyPremiums.get(ci)} person={person.name}/>;};
         return groupRiders(person.covers,c=>{if(!c.riderOf||c.notInForce)return false;const shown=rowsForCover(c,person.covers,person.rows);return askless(shown.rows,shown.listedWith,!!waitingNote(c,shown.rows)||(c.sumInsured==null&&noSumText(c).includes("not checked")));}).map(seg=>seg.riders?<details className="cov-riders" data-testid="table-riders" key={"riders"+seg.indexes[0]}><summary>{ridersLabel(seg.indexes.map(i=>riderName(person.covers[i])),seg.indexes.length)}</summary>{seg.indexes.map(card)}</details>:card(seg.indexes[0]));})()}
