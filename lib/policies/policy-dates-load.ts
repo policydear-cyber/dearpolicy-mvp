@@ -119,7 +119,7 @@ async function readPolicyDates(accountId: string, memberId: string | null, opts:
   let endRows: EndRow[] = [];
   if (passed.length) {
     const rows = endRows = (await query<EndRow>(
-      `SELECT d.id::text AS id,d.policy_number,d.document_role,d.insurer,d.product_name,ARRAY(SELECT f.display_name::text FROM family_members f WHERE f.account_id=d.account_id) AS family,pg.page_number,pg.text FROM policies d JOIN policy_pages pg ON pg.policy_id=d.id AND pg.account_id=d.account_id
+      `SELECT d.id::text AS id,d.policy_number,d.document_role,d.insurer,d.product_name,ARRAY(SELECT f.display_name::text FROM family_members f WHERE f.account_id=d.account_id AND ${activePredicate("f")}) AS family,pg.page_number,pg.text FROM policies d JOIN policy_pages pg ON pg.policy_id=d.id AND pg.account_id=d.account_id
         WHERE d.account_id=$1 AND ${activePredicate("d")} AND d.processing_status='ready' AND d.superseded_at IS NULL
           AND (d.family_member_id=$2 OR EXISTS (SELECT 1 FROM policy_members pm WHERE pm.policy_id=d.id AND pm.account_id=d.account_id AND pm.family_member_id=$2))
           AND d.id IN (SELECT policy_id FROM policy_pages WHERE account_id=$1 AND text ~* $3)
