@@ -23,7 +23,7 @@ const LATER = [
 /** The wait is waived or absent, or the days are a stay's own ("the first 3 days in hospital"). */
 const NOT_A_WAIT = /\b(?:no|nil|without|waiv\w*)\s+(?:a\s+|any\s+)?waiting\b|\bwaiting\s+period[^.]*\b(?:waived|does\s+not\s+apply|nil|none)\b|\b(?:in|of)\s+(?:an?\s+|the\s+|your\s+|each\s+)?(?:hospital|stay|admission|confinement|birth|illness|disability|deferment)\b(?=(?:\s+(?:stay|admission))?\W*$)|\bafter\s+(?:birth|discharge)\b/iu;
 /** A premium, an excess, a limit or a claim's own deadline is no wait for the benefit, and neither is the cover's end. */
-const OTHER_TERM = /\bno\s+(?:\p{L}+\s+)?(?:premiums?|excess|deductible|co-?pay\w*|co-?insurance|limits?|sub-?limits?)\b|\bclaims?\b[^.]*\b(?:sent|submitted|notified|reported|filed|refused)\b|\bnot\s+(?:end|stop|expire|lapse)\b|\b(?:policy|cover|plan)\s+(?:ends?|expires?|lapses?|stops?|is\s+cancelled)\b/iu;
+const OTHER_TERM = /\bno\s+(?:\p{L}+\s+)?(?:premiums?|excess|deductible|co-?pay\w*|co-?insurance|limits?|sub-?limits?|(?:check|test|exam\w*|increase|change)s?)\b|\bpolicy\s+anniversary\b|\bclaims?\b[^.]*\b(?:sent|submitted|notified|reported|filed|refused)\b|\bnot\s+(?:be\s+)?(?:end|stop|expire|lapse|cancel)\w*|\b(?:policy|cover|plan)\s+(?:ends?|expires?|lapses?|stops?|is\s+cancelled)\b/iu;
 
 export function startsLater(conditions: readonly (string | null | undefined)[]): string[] {
   const said = conditions.flatMap((c) => (c ?? "").normalize("NFKC").split(/\n|(?<=[.!?])\s+(?=\p{Lu})/u)).map((s) => s.replace(/\s+/g, " ").trim())

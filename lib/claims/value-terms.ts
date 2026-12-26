@@ -40,7 +40,7 @@ export type TermSource = { source: string; text: string; page?: number | null; o
 
 const CUR = String.raw`(?:(?<![A-Za-z])(?:SGD|USD|MYR|HKD|AUD|EUR|GBP|RM)|S\$|SG\$|US\$|HK\$|A\$|€|£)`;
 /** The scale printed after a figure, in any letter case: "S$150K", "S$1.5 Million", "S$1.5mn", "S$150 thousand". */
-const SCALE = String.raw`(?:k|thousands?|m|mn|millions?|bn|billions?)`;
+const SCALE = String.raw`(?:k|thousands?|m(?!\s?[²³])|mn|millions?|bn|billions?)`;
 /** A short form that means different amounts in different markets ("2 Mil", "2 Mio", "3 Cr"): the figure beside it is not the amount. */
 const UNSURE = String.raw`(?![\d.,]*\d|\s?(?:mil|mill|mio|mln|mrd|mld|bio|tsd|tn|trillions?|lakhs?|lacs?|crores?|cr|juta|hundreds?)\b)`;
 const MONEY_RE = new RegExp(String.raw`(${CUR})\s?(\d[\d,]*(?:\.\d+)?)${UNSURE}(?:\s?(${SCALE})\b)?`, "i");
@@ -73,7 +73,8 @@ export function toCents(digits: string): number {
 function moneyOf(s: string): { cents: number; currency: string } | null {
   const m = s.match(MONEY_RE); if (!m) return null;
   const mult = m[3] ? (/^[kt]/i.test(m[3]) ? 1000 : /^b/i.test(m[3]) ? 1_000_000_000 : 1_000_000) : 1;
-  return { cents: toCents(m[2]) * mult, currency: normCurrencySymbol(m[1]) };
+  // Scaled before it is rounded to cents: "S$1.525mn" is 1,525,000, never 1,530,000.
+  return { cents: mult === 1 ? toCents(m[2]) : Math.round(Number(m[2].replace(/,/g, "")) * mult * 100), currency: normCurrencySymbol(m[1]) };
 }
 export function resetOf(word: string | undefined | null): CapReset {
   if (!word) return null;

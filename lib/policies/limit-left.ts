@@ -61,9 +61,11 @@ const TAKEN_BACK = /\b(?:estimat\w*|pending|proposed|for\s+example|illustrat\w*|
 const ONLY_IF = /\b(?:if|unless|when|after\s+(?:you|we))\b/iu;
 /** The payments' own end. Said with a day, that day settles whether the letter still holds; said without one ("until you return to
  * work", "for three months"), whether it does is not known. "or your payments will stop" is only what happens otherwise. */
-const ENDS = String.raw`(?:until|till|ends?|ending|ended|stop(?:s|ping|ped)?|last|final|ceases?|finish\w*|expires?|up\s+to|through)`;
+const ENDS = String.raw`(?:until|till|ends?|ending|ended|stop(?:s|ping|ped)?|(?:last|final)\s+(?:day|date|payments?|benefits?|instal\w*|month|week)|ceases?|finish\w*|expires?|up\s+to|through)`;
 const ENDS_AT = new RegExp(String.raw`\b${ENDS}\b`, "iu"), ENDS_ON = new RegExp(String.raw`\b${ENDS}\b[^.]*?${PRINTED_DATE}`, "giu");
-const FOR_A_TIME = /\bfor\s+(?:(?:a|the)\s+)?(?:(?:maximum|period|total|next|first|further|another|up\s+to|of)\s+)*(?:an?|\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|eighteen|twenty[\s-]four)\s+(?:more\s+)?(?:days?|weeks?|months?|years?)\b/iu;
+/** "from 01/06/2026 to 31/08/2026", "01/06/2026 - 31/08/2026": the second day is the end. */
+const RANGE = new RegExp(String.raw`${PRINTED_DATE}\s*(?:to|and|[-\u2013\u2014])\s*${PRINTED_DATE}`, "giu");
+const FOR_A_TIME = /\bfor\s+(?:the\s+months?\s+of\s+)?(?:january|february|march|april|may|june|july|august|september|october|november|december)\b|\bfor\s+(?:(?:a|the)\s+)?(?:(?:maximum|period|total|next|first|further|another|up\s+to|of)\s+)*(?:an?|\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|eighteen|twenty[\s-]four)\s+(?:more\s+)?(?:days?|weeks?|months?|years?)\b/iu;
 const OTHERWISE = /,?\s+or\s+(?:we|your|the|these)\b[^.]*\bstop\b[^.]*[.]?$/iu;
 const PAYS_LESS = new RegExp(String.raw`\bwhich\s+is\s+\d{1,2}(?:\.\d+)?\s?%\s+of\s+your\s+${INCOME}(?=\s*(?:[.,]|$|\b(?:because|as|since|until|from)\b))`, "iu");
 export function incomePaidLessOf(pages: { text: string }[]): { words: string[]; until: number | null } | null {
@@ -75,8 +77,9 @@ export function incomePaidLessOf(pages: { text: string }[]): { words: string[]; 
   const ends: number[] = [];
   for (const s of body.map((x) => x.replace(OTHERWISE, ""))) {
     if (FOR_A_TIME.test(s)) return null;
-    if (!ENDS_AT.test(s)) continue;
-    const days = [...s.matchAll(ENDS_ON)].map((m) => dayOf(m[1]));
+    const ranges = [...s.matchAll(RANGE)].map((m) => dayOf(m[2]));
+    if (!ENDS_AT.test(s) && !ranges.length) continue;
+    const days = [...ranges, ...[...s.matchAll(ENDS_ON)].map((m) => dayOf(m[1]))];
     if (!days.length || days.some((d) => d == null)) return null;
     ends.push(...days as number[]);
   }
