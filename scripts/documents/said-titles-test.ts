@@ -158,5 +158,11 @@ for (const said of ["Premium S$420.50 paid, of which S$20.00 was refunded.",
   "1 Feb 2026 S$420.50 Paid\n1 Mar 2026 S$420.50 Paid"])
   T(`S21 "${said.replace("\n", " / ")}" is a payment`, () => assert.equal(read(R, "Premium receipt" + NO + said, { paid: 420.5, date: D }).paymentRecords.length, 1));
 
+// What was cancelled or returned is an earlier payment, and this one arrived (Test engineer on PR 1637).
+for (const said of ["Premium of S$420.50 received on 1 March 2026 for the cancelled February deduction.", "Payment of S$420.50 received after your cancelled GIRO was set up again.", "Premium of S$420.50 received on 1 March 2026 after a returned GIRO deduction.", "Premium S$420.50 paid on 1 March 2026 to replace the returned cheque.", "Payment of S$420.50 received on 1 March 2026.\nWe have refunded the payment for your old rider."])
+  T(`S24 "${said.replace("\n", " / ")}" is a payment`, () => assert.equal(read(R, "Premium receipt" + NO + said, { paid: 420.5, date: D }).paymentRecords.length, 1));
+for (const said of ["Your returned premium payment of S$420.50 is due again.", "We charge a fee for your returned premium payment of S$420.50.", "Premium of S$420.50 not received after the returned GIRO deduction.", "Your premium of S$420.50 was received and then returned.", "Payment of S$420.50 received on 1 March 2026.\nWe have refunded this payment in full."])
+  T(`S25 "${said.replace("\n", " / ")}" is no payment`, () => assert.equal(read(R, "Premium receipt" + NO + said, { paid: 420.5, date: D }).paymentRecords.length, 0));
+
 console.log(`said titles: ${failed} failed`);
 if (failed) process.exit(1);
