@@ -137,3 +137,22 @@ test("Join waits for the look-up, so the button never changes under a press; a l
   await expect(join).toBeEnabled();
   expect(looks).toBe(0);
 });
+
+// Test engineer 1, PR 1607: a used invitation stayed kept for a day, so that browser's next password reset ended on a
+// join page that no longer worked.
+test("An invitation is kept only when 'Forgot your password?' is pressed, and any joining lets it go", async ({ page }) => {
+  await page.route("**/api/**", (route) => json(route, new URL(route.request().url()).pathname.endsWith("/accept") ? { ok: true } : {}));
+  const kept = () => page.evaluate(() => (JSON.parse(localStorage.getItem("dearpolicy.invite") ?? "null") as { path: string } | null)?.path ?? null);
+  await page.goto(`/login?next=${encodeURIComponent(`/invite?token=${TOKEN}`)}`);
+  await page.waitForLoadState("networkidle");
+  expect(await kept()).toBeNull();
+  await page.getByRole("link", { name: "Forgot your password?" }).click();
+  await page.waitForURL((u) => u.pathname === "/reset-password");
+  expect(await kept()).toBe(`/invite?token=${TOKEN}`);
+  // Joined with the typed code instead of the link.
+  await page.goto("/invite");
+  await page.getByLabel("Invitation code").fill(TOKEN);
+  await page.getByRole("button", { name: "Join household" }).click();
+  await page.waitForURL((u) => u.pathname === "/");
+  expect(await kept()).toBeNull();
+});

@@ -1,5 +1,5 @@
 "use client";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useState } from "react";
 import { rememberInvite } from "@/components/device-memory";
 import Link from "next/link";
 import { PRIVACY_NOTICE_FINAL } from "@/lib/privacy/notice-status";
@@ -62,8 +62,6 @@ function LoginForm() {
   const params = useSearchParams();
   // Invited and new here: the sign-up page keeps the invitation, so they come back to join after creating an account.
   const inviteNext = safeInviteNext(params.get("next"));
-  // Forgetting the password here must not lose the invitation (components/device-memory).
-  useEffect(() => { if (inviteNext) rememberInvite(inviteNext); }, [inviteNext]);
   const [error, setError] = useState("");
   /** What to do next when signing in needs the emailed link: not an error. */
   const [notice, setNotice] = useState("");
@@ -161,8 +159,10 @@ function LoginForm() {
           {busy ? "Signing in…" : "Sign in"}
         </button>
       </form>
+      {/* The reset email does not carry the invitation, so it is kept here (components/device-memory). Only on this
+          press: kept from the page alone, it outlived the joining. */}
       <p className="auth-links" style={{ marginTop: 16 }}>
-        <Link href="/reset-password">Forgot your password?</Link>
+        <Link href="/reset-password" onClick={() => { if (inviteNext) rememberInvite(inviteNext); }}>Forgot your password?</Link>
       </p>
       {inviteNext ? null : <p className="auth-links">
         New here? <Link href="/signup">Create an account</Link>

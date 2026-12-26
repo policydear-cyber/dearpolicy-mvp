@@ -105,6 +105,9 @@ function InviteForm() {
         setError(customerMessage(payload.error, "We couldn't accept this invitation. Sign in with the email address it was sent to. If you did, it may have expired or been used: ask the person who invited you for a new link."));
         return;
       }
+      // Used now, however they came to it (a typed code, Back to the sign-in page): kept, it sent this browser's next
+      // password reset to a join page that no longer works (Test engineer 1, PR 1607).
+      forgetInvite();
       // A member lands on Home, their view of the household's cover, not the owner's settings.
       router.push("/");
       router.refresh();
