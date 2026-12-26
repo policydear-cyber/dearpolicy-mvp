@@ -530,10 +530,16 @@ export default function PoliciesPage() {
     try {
       // Nothing is sent from a page that has not shown which household it is for. If the list loads only now, it may be
       // another household's than the person has in mind, so they see it first and press again (Test engineer, PR 1556).
+      // Someone with one household has nothing to mix up, so the upload just goes on.
       if (!household.current) {
-        throw new UploadError(await refresh()
-          ? "Your documents couldn\u2019t be loaded before. They are shown below now: check them, then press Upload and read again."
-          : "Your documents couldn\u2019t be loaded. Refresh the page and try again.");
+        if (!(await refresh())) throw new UploadError("Your documents couldn\u2019t be loaded. Refresh the page and try again.");
+        const mine = await send("/api/household", { cache: "no-store" }).then(async (r) => r.ok ? r.json() : null).catch(() => null) as { memberships?: { householdId: string }[]; activeHouseholdId?: string | null; activeHouseholdName?: string | null; lastOpenGone?: boolean } | null;
+        const same = !!mine && mine.activeHouseholdId === household.current;
+        if (!(same && mine.memberships?.length === 1 && !mine.lastOpenGone)) {
+          throw new UploadError(same && mine.activeHouseholdName
+            ? `You have \u201c${mine.activeHouseholdName}\u201d open. If this document belongs there, press Upload and read again.`
+            : "Your documents have only just loaded. Check them below, then press Upload and read again.");
+        }
       }
       // Straight to secure storage (components/upload-document.ts): large
       // scanned booklets never pass through a size-limited server request.
