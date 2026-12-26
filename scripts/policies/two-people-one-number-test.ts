@@ -10,11 +10,11 @@ async function test(name: string, fn: () => void | Promise<void>) { try { await 
 
 async function main() {
   await test("one person's name printed another way is one person; two people of one family are two", () => {
-    for (const [a, b] of [["Rosa Santos", "SANTOS, ROSA"], ["Mdm Tan Mei Ling", "Tan Mei Ling"], ["R. Santos", "Rosa Santos"], ["Nora Aziz", "Nora Binte Aziz"], ["José García", "JOSE GARCIA"], ["Rosa Santcs", "Rosa Santos"], ["Santos", "Rosa Santos"],
+    for (const [a, b] of [["Rosa Santos", "SANTOS, ROSA"], ["Mdm Tan Mei Ling", "Tan Mei Ling"], ["R. Santos", "Rosa Santos"], ["Nora Aziz", "Nora Binte Aziz"], ["José García", "JOSE GARCIA"], ["Rosa Sant0s", "Rosa Santos"], ["Santos", "Rosa Santos"],
       ["Siti Nur binte Ali", "Siti Nur Bte Ali"], ["Tan Wei Ming", "Tan Weiming"], ["Mary-Ann Lee", "Maryann Lee"], ["Mohd Faiz", "Mohamed Faiz"], ["Hassan B. Yusof", "Hassan bin Yusof"], ["D'Cruz, Ana", "Ana DCruz"]])
       assert.ok(mayBeOnePerson(a, b) && mayBeOnePerson(b, a), `${a} / ${b}`);
     for (const [a, b] of [["Rosa Santos", "Theo Santos"], ["Tan Mei Ling", "Tan Mei Lin"], ["Tan Wei Ming", "Tan Wei Jie"], ["R. Santos", "Theo Santos"], ["Nguyễn Thị Thu", "Nguyễn Thị Thư"], ["Lim Lim Hua", "Lim Hua Tan"],
-      ["Daniel Santos", "Daniela Santos"], ["Robert Lee", "Roberta Lee"], ["Theo Santos", "Theodore Santos"], ["Marian Lee", "Marion Lee"]])
+      ["Daniel Santos", "Daniela Santos"], ["Robert Lee", "Roberta Lee"], ["Theo Santos", "Theodore Santos"], ["Marian Lee", "Marion Lee"], ["Tan Weiting", "Tan Weiling"], ["Tan Jiajun", "Tan Jialun"], ["Tan Weihan", "Tan Weinan"], ["Rosa Santcs", "Rosa Santos"]])
       assert.ok(!mayBeOnePerson(a, b) && !mayBeOnePerson(b, a), `${a} / ${b}`);
     const p = (name: string, member: string | null = null) => ({ name, member });
     assert.deepEqual(namedOnlyIn([p("Rosa Santos"), p("Theo Santos")], [p("T. Santos")]), [p("Rosa Santos")]);

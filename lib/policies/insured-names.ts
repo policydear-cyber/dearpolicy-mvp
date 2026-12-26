@@ -5,7 +5,7 @@
  * every page (TE2 round 194). Two names linked to family members are the same person exactly when the member is the same:
  * "Theodore Santos" and "Theo Santos" may be one, "Daniel Santos" and "Daniela Santos" two (Critic on #1570). Where a name has
  * no link, the names are compared as printed: word order, titles, accents left off, initials, "bin" and "bte", split words
- * and a letter a scan misreads are set aside, never an added or missing letter. A paper that names nobody can't be told
+ * and a digit a scan prints for a letter are set aside, never another, added or missing letter. A paper that names nobody can't be told
  * apart, and is treated as before. Pure but for the SQL text.
  */
 import { nameAccentsConflict } from "@/lib/insurance";
@@ -29,13 +29,13 @@ function wordsOf(name: string): string[] {
   const words = plain.split(/[^\p{L}\p{M}\p{N}]+/u).filter((w) => w && !TITLES.has(w));
   return words.filter((w, i) => !(i > 0 && i < words.length - 1 && (JOINERS.has(w) || w === "b"))).map((w) => (MOHAMED.test(w) ? "mohamed" : w));
 }
-/** Letters a scan takes for each other. */
-const MISREAD = ["oce0", "ilj1t", "uvnh", "s5", "b8", "gq9"];
-/** One misread letter in a word of six letters or more ("Santcs" for "Santos"). */
+/** The digits a scan prints for a letter. Two letters are never taken for each other: "Weiting" and "Weiling" are two names. */
+const MISREAD = ["0o", "1l", "1i", "5s", "8b", "9g"];
+/** One such digit in a word of six letters or more ("Sant0s" for "Santos"). */
 function misread(a: string, b: string): boolean {
   if (a.length !== b.length || a.length < 6) return false;
   const wrong = [...a].flatMap((c, i) => (c === b[i] ? [] : [[c, b[i]]]));
-  return wrong.length === 1 && MISREAD.some((set) => wrong[0].every((c) => set.includes(c)));
+  return wrong.length === 1 && MISREAD.some((pair) => wrong[0].every((c) => pair.includes(c)));
 }
 /** `a` with two neighbouring words joined where `b` prints them as one ("Anne Marie", "Annemarie"). */
 const joinedAs = (a: string[], b: string[]): string[] => a.reduce<string[]>((out, w) => (out.length && b.includes(out.at(-1)! + w) ? [...out.slice(0, -1), out.at(-1)! + w] : [...out, w]), []);
