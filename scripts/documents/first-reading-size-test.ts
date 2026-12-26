@@ -64,5 +64,15 @@ T("R10 a master policy's number is the group's, not the household's own policy n
   for (const text of ["This booklet is not a contract. The master policy GHS-2026-004 prevails.", "Master Policy No: GHS-2026-004", "Group Master Policy Number GHS-2026-004", "Master Contract GHS-2026-004", "Group policy no. GHS-2026-004"]) assert.equal(group(text), true, text);
   for (const text of ["Policy No: GHS-2026-004", "Master policy GHS-2026-004\nYour policy number: GHS-2026-004", "Master plan\tPolicy GHS-2026-004", "Headmaster policy GHS-2026-004"]) assert.equal(group(text), false, text);
 });
+T("R11 real people printed after an example, in a list, a row or beside a label, are kept (Test engineer)", () => {
+  const top = "Policy Schedule\nLife assured: Mei Tan\n", keep = (names: string[], text: string) => assert.deepEqual(left("personal_schedule", names, top + text), names, text);
+  keep(["Mei Tan", "Jon Tan", "Ada Tan"], "Example: a child over 25 is not covered.\nPeople covered\nJon Tan\nAda Tan");
+  keep(["Mei Tan", "Jon Tan", "Ada Tan"], "Example: a child over 25 is not covered.\nJon Tan\nAda Tan");
+  keep(["Mei Tan", "Jon Tan"], "For example, a newborn is covered from day 15.\nJon Tan\t01/02/1990\tPlan A");
+  keep(["Mei Tan", "Jon Tan"], "Example: we pay S$200 for one night.\n\u2022 Jon Tan, Plan A");
+  keep(["Mei Tan", "Jon Tan"], "Example: we pay S$200 for one night.\n1. Jon Tan, Plan A");
+  keep(["Mei Tan", "Jon Tan"], "Example: Jon Tan breaks an arm.\nInsured person: Jon Tan");
+  assert.deepEqual(left("personal_schedule", ["Mei Tan", "Tan Ah Kow"], top + "Example: the life assured, Tan Ah Kow: S$250,000"), ["Mei Tan"]);
+});
 console.log(`first reading size: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);
