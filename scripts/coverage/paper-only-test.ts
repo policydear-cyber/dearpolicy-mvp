@@ -4,6 +4,7 @@
  *   DEARPOLICY_DISPOSABLE_DB=1 DATABASE_URL=postgres://... npm run -s coverage:paper-only-test */
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { NextRequest } from "next/server";
@@ -28,6 +29,13 @@ async function main() {
     const text = renderToStaticMarkup(createElement(HomeNotFound, { ...g, memberId: "m", name: "Nadia" })).replace(/<[^>]+>/g, "|");
     assert.match(text, /A receipt is on file for Harbour Shield, but not its schedule, which would show what it covers:/); assert.doesNotMatch(text, /Old Term|[Cc]overed|[Oo]nly a/);
     assert.equal(paperWords({ papers: ["a receipt", "a welcome letter"], title: "X" }), "A receipt and a welcome letter are on file for X, but not its schedule, which would show what it covers:");
+  });
+  await test("a person with no card at all still sees the paper that names their cover (TE2 round 192 #2)", () => {
+    assert.ok(readFileSync("app/page.tsx", "utf8").includes("!covered.length&&!data?.reading&&<HomeNotFound missing={[]} paperOnly={homeGaps(data?.coverages??[]).paperOnly}"));
+    const only = homeGaps([{ category: "Hospitalisation", status: "not_covered", paperOnly: [{ papers: ["a renewal notice"], title: "Harbour Shield" }] }, { category: "Death", status: "not_covered" }]).paperOnly;
+    const text = renderToStaticMarkup(createElement(HomeNotFound, { missing: [], paperOnly: only, memberId: "m", name: "Nadia" })).replace(/<[^>]+>/g, "|");
+    assert.match(text, /A renewal notice is on file for Harbour Shield, but not its schedule/); assert.doesNotMatch(text, /No cover of these kinds|Death/);
+    assert.equal(renderToStaticMarkup(createElement(HomeNotFound, { missing: [], paperOnly: undefined, memberId: "m", name: "Nadia" })), "");
   });
   await test("a national scheme has no schedule, so none is asked for (TE2 round 191)", () => {
     const g = homeGaps([{ category: "Hospitalisation", status: "not_covered", paperOnly: [{ papers: ["a renewal notice"], title: "MediShield Life", scheme: true }] }]);
