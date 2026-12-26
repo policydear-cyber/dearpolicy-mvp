@@ -59,6 +59,8 @@ const PART_HEADING = /\b(?:riders?|supplementary|add-?ons?|quotation|proposal|il
 const KEEPS = String.raw`to\s+(?:renew|keep|continue)(?:\s+(?:it|(?:your|the|this)\s+(?:[\p{L}-]+\s+){0,3}?(?:policy|plan|cover(?:age)?|insurance)))?`;
 const TO_PAY = String.raw`(?:please\s+|you\s+(?:must|need\s+to|should)\s+)?pay\s+(?:us\s+)?(?:(?:your|the|a)\s+(?:renewal\s+)?premium\s+of\s+)?${MONEY}${EVERY}${TAIL}\s+(?:by|before|on\s+or\s+before|(?:no|not)\s+later\s+than)\s+(?:the\s+)?${DATE}`;
 const RENEW_ASKS = [`${KEEPS},?\\s+${TO_PAY}`, `${TO_PAY},?\\s+${KEEPS}`].map((s) => new RegExp(`^${s}[.!]?$`, "iu"));
+/** The sum asked for is not the renewal's whole price: missed premiums, an instalment of it, or more to add. */
+const NOT_THE_PRICE = /\b(?:miss(?:ed|ing)|overdue|arrears|outstanding|unpaid|owe[ds]?|owing|deposit|part[\s-]payments?|instal(?:l)?ments?|first\s+of\s+\w+\s+payments?|(?:last|previous|earlier)\s+(?:bill|premium|year)|the\s+rest|balance|remind(?:er|ing))\b|\b(?:add|plus)\s+(?:another\s+)?(?:[A-Z]{0,3}\p{Sc}|RM)\s?\d/iu;
 /** So long after its day, the price asked for is no news. */
 const ASK_STANDS = 60;
 
@@ -72,7 +74,8 @@ export function premiumLetterOf(pages: { page: number; text: string }[]): Premiu
   if (!/\bpremium|\b(?:renew|keep|continue)\b/i.test(text) || NOT_CHANGING.test(text.replace(/\s+/g, " ")) || (pages[0]?.text ?? "").split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 5).some((l) => PART_HEADING.test(l))) return null;
   const said = sentencesOf(text).filter((s) => !isCourtesy(s)), found = new Map<string, PremiumLetter>();
   if (said.some((s) => A_CHOICE.test(s) || LIMITS_IT.test(s))) return null;
-  for (const sentence of said) for (const re of [...SHAPES, ...RENEW_ASKS]) {
+  const asks = NOT_THE_PRICE.test(text) ? [] : RENEW_ASKS;
+  for (const sentence of said) for (const re of [...SHAPES, ...asks]) {
     const g = re.exec(sentence)?.groups, from = dayOf(g?.date?.replace(/(\d)(?:st|nd|rd|th)\b/i, "$1").replace(",", "")), amount = Number(g?.sum?.replace(/,/g, ""));
     if (g && from != null && amount > 0) found.set(`${from}|${amount}`, { sentence, from, amount, ...(RENEW_ASKS.includes(re) ? { renewal: true as const } : {}) });
   }

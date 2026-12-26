@@ -360,7 +360,15 @@ const OTHER_PREMIUM_YEARS = /\bpremiums?\b[^.\n]{0,60}?\b(\d{1,2})\s+(?:policy\s
 /** Another premium that goes on, for life, until a year or an age, or for a rider or an increase: which premium the total counts is
  * then not known (TE2 on round 201). */
 const PREMIUM_GOES_ON = /\b(?:for\s+(?:life|the\s+(?:whole|rest)|as\s+long)|(?:life|whole)[\s-]?(?:time|long)|throughout|until|till|up\s+to|to\s+age|ages?\s+\d|while|as\s+long\s+as|continu\w*|still|remain\w*|increase\w*|riders?|supplementary|add-?\s?ons?|(?:in|from|since|after)\s+(?:\d{1,2}\s+\p{L}+\s+)?\d{4})\b/iu;
+/** The paper shows a premium that is still being paid or owed, though it prints no "next premium due": it stays counted. */
+const STILL_PAID = /\bnext\s+(?:payment|deduction|instal(?:l)?ment|collection|premium)\b|\bpremium\s+(?:notice|reminder)\b|\bpremiums?\b[^.\n]{0,40}\b(?:collected|deducted|outstanding|unpaid|overdue|owing|owed|arrears|paid\s+(?:up\s+)?to(?!\s+date\b))\b|\b(?:outstanding|unpaid|overdue|missed)\s+premiums?\b|\bpremium[\s-]+paying\b(?!\s+(?:period|term))|\bpremium\s+status\s*:?\s*(?:paying|active|current)\b/i;
+/** More than one premium figure ("Critical Illness premium S$200" beside the policy's own): whose years are over is not known. */
+function severalPremiums(pages: { text: string }[]): boolean {
+  const sums = new Set(pages.flatMap((p) => p.text.split(/\n|(?<=[.!?;])\s+/)).filter((l) => /\bpremiums?\b/i.test(l)).flatMap((l) => [...l.matchAll(/(?:\p{Sc}|\b(?:RM|[A-Z]{3}))\s?(\d[\d,]*(?:\.\d{1,2})?)/gu)].map((m) => Number(m[1].replace(/,/g, "")))));
+  return sums.size > 1;
+}
 export function premiumYears(pages: { page: number; text: string }[]): number | null {
+  if (pages.some((p) => STILL_PAID.test(p.text)) || severalPremiums(pages)) return null;
   if (pages.some((p) => STILL_DUE.test(p.text) || PREMIUM_DUE.test(p.text) || /\brenew(?:able|ed|al|s)?\b/i.test(p.text))) return null;
   const years = new Set<number>(), said = new Set<number>();
   // A sentence that wraps is read whole; the one that gives the years is not another premium.
@@ -373,7 +381,8 @@ export function premiumYears(pages: { page: number; text: string }[]): number | 
       if (!m) continue;
       if (partHeadingAbove(above) || underRiderHeading(above) || CONDITION_ABOVE.test(above.filter(Boolean).at(-1) ?? "") || SAID_OF_IT.test(next) || /^(?:however|then|after|thereafter|but|or|unless|if|and)\b/i.test(next)) return null;
       const n = Number(m[1] ?? m[2]);
-      if (n >= 1 && n <= 60) years.add(n);
+      // "Premium term: 1 year" is a yearly plan's own period, paid again each year.
+      if (n >= 2 && n <= 60) years.add(n);
     }
   }
   return years.size === 1 && [...said].every((n) => years.has(n)) ? [...years][0] : null;

@@ -29,6 +29,10 @@ async function main() {
   for (const line of ["Rider premiums are payable for 10 years.", "Critical Illness Rider\nPremiums are payable for 10 years.", "Premiums are payable for 30 years or until age 65, whichever is later.", `${THIRTY}\nHowever, you may pay for longer.`, `${THIRTY}\nThen a lower premium is payable.`, `${THIRTY}\nNext premium due: 1 March 2027`, `${THIRTY}\nPremium term: 10 years`, `${THIRTY}\nPremiums for the waiver are payable for 40 years.`,
     `${THIRTY}\nThe hospital rider premium is payable for life.`, `${THIRTY}\nThe hospital cover's premium\nis payable for life.`, `${THIRTY}\nPremiums for the increase in sum assured in 2010 are payable until 2040.`, `${THIRTY}\nPremium for the extra cover: payable to age 85`, "Premium term: 10 years\nThis plan is renewable at the end of the term.", "If you choose limited pay,\npremiums are payable for 10 years.", "Premiums are guaranteed for 10 years.", "Premium paid for 2 years", "Policy term: 30 years", "Your premium has not changed for 10 years.", "Premiums are payable for life."])
     await test(`CONTROL not read: ${line.replace(/\n/g, " / ")}`, () => assert.equal(premiumYears(pages(POLICY(line))), null));
+  for (const more of ["Next payment: 1 May 2027", "Next deduction 1 May 2027", "Your premium will be collected on 1 May 2027.", "Outstanding premium S$620.00", "Premiums unpaid: S$1,240.00", "Premium paid to: 1 May 2027", "Policy status: In force - premium paying", "Premium status: Paying", "Critical Illness premium S$200.00 a year", "Total premium S$820.00 with accident cover"])
+    await test(`CONTROL a premium still paid, or a second one: ${more}`, () => assert.equal(premiumYears(pages(POLICY(`${THIRTY}\n${more}`))), null));
+  await test("CONTROL a yearly plan's own one year", () => { for (const s of ["Premium term: 1 year", "Premium period: 1 year"]) assert.equal(premiumYears(pages(POLICY(s))), null, s); });
+  await test("the same sum said twice, and a paper with its date, still read", () => assert.equal(premiumYears(pages(POLICY(`${THIRTY}\nYearly premium: S$620.00\nStatement date: 3 March 2026\nPremium paying period: 30 years`))), 30));
   await test("over only once the last year has passed, from a printed start", () => {
     assert.deepEqual([premiumYearsOver(30, "1988-03-01", TODAY), premiumYearsOver(30, "1996-11-01", TODAY), premiumYearsOver(30, "1996-12-15", TODAY), premiumYearsOver(30, "2010-01-01", TODAY), premiumYearsOver(30, null, TODAY), premiumYearsOver(null, "1988-03-01", TODAY)], [true, true, false, false, false, false]);
   });
@@ -45,6 +49,9 @@ async function main() {
     for (const s of [TELL, "Please let us know if anyone else drives the van by 5 January 2027.", "Please tell us before 05/01/2027 if you do not want to renew."]) assert.equal(letterAsksOf(pages(LETTER(s)), TODAY)[0]?.sentence, s);
     for (const s of ["Please tell us by 5 January 2027 if you would like to hear about our offers.", "Please tell us by 5 January 2026 if you have had an accident.", "Please tell us if you have had an accident since 15 January 2026.", "Please tell us if you have any questions by 5 January 2027."]) assert.deepEqual(letterAsksOf(pages(LETTER(s)), TODAY), [], s);
   });
+  await test("CONTROL a sum that is not the renewal's whole price is not quoted as one", () => {
+    for (const s of ["This covers the premiums you missed.", "You missed 2 payments.", "The rest is payable in 9 monthly instalments of S$152.00.", "This is the first of 4 payments.", "This includes S$200.00 for your last bill.", "Add S$200.00 for roadside help.", "Your account is overdue."]) assert.equal(premiumLetterOf(pages(LETTER(NOTICE, s))), null, s);
+  });
   const doc = (line: string, start = "2025-09-01") => ({ id: "a", document_role: "personal_schedule", effective_date: start, policy_number: "AF-9053-6", wait_text: `Policy Schedule\nAlder Funeral Plan\nPolicy Number: AF-9053-6\nPeriod of insurance: 1 September 2025 to 31 August 2051\nFuneral benefit: S$10,000\n${line}` }) as Parameters<typeof newPolicyWaitNote>[1][number];
   const note = (line: string, c = "Death", start?: string) => newPolicyWaitNote(c, [doc(line, start)], [], TODAY, new Set(["a"]));
   await test("a funeral plan that pays back premiums at first says so beside Covered", () => {
@@ -57,6 +64,11 @@ async function main() {
   });
 
   const STARTS = "Payments start after you have been unable to work for 60 days.", plan = (l: string) => `Policy Schedule\nTern Income Protector\nIncome benefit: 75% of your average monthly income\n${l}`;
+  await test("CONTROL a wait under another benefit's, person's or example's heading, or beside a second one, is not quoted", () => {
+    for (const h of ["Waiver of premium", "Hospital cash", "Mortgage cover", "Applies to your spouse only", "Example", "Total and permanent disability", "Optional rider", "Plan B"]) assert.equal(incomeStarts(plan(`${h}\n${STARTS}`), true), null, h);
+    for (const s of ["For self-employed members, payments start after 90 days.", "We pay from day 8 if you are in hospital.", "Mental illness: 180 days.", "Waiting period: 90 days", "Benefits begin after 13 weeks of absence."]) assert.equal(incomeStarts(plan(`${STARTS}\n${s}`), true), null, s);
+    for (const s of ["We pay for up to 24 months.", "Payments last for 24 months.", "Income benefit\nPaid each month for a maximum of 60 months.", "You may cancel within 14 days."]) assert.equal(incomeStarts(plan(`${STARTS}\n${s}`), true), STARTS.replace(/\.$/, ""), s);
+  });
   await test("income cover says when its payments start (TE2 round 202 #3)", () => {
     for (const s of [STARTS, "We pay the monthly benefit once you have been off work for 13 weeks.", "The income benefit is payable after the life assured has been disabled for 6 months in a row.", "Payments start on the 61st day you cannot work.", "Deferred period: 13 weeks", "Elimination period: 90 days"]) assert.equal(incomeStarts(plan(s), true), s.replace(/\.$/, ""), s);
     assert.equal(incomeStarts(plan(`${STARTS}\nIf you are in hospital, payments start after 7 days.`), true), `${STARTS} If you are in hospital, payments start after 7 days`);
