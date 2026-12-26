@@ -756,6 +756,7 @@ function checkSharedRateLimiter() {
     "app/api/auth/signin/route.ts",
     "app/api/auth/reset-password/route.ts",
     "app/api/household/invitations/accept/route.ts",
+    "app/api/household/invitations/look/route.ts",
     "app/api/household/invitations/route.ts",
   ];
   const notMigrated = rateLimitedRoutes.filter((f) => {

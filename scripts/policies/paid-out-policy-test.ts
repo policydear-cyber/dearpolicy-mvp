@@ -153,6 +153,10 @@ async function main() {
         await test(`stays when another letter says: ${second}`, async () => assert.deepEqual(seen(await household({ letter: `Your policy ended on ${on}.`, second })), on_));
       await test("an older letter saying it is in force changes nothing", async () => assert.deepEqual(seen(await household({ letter: `Your policy ended on ${on}.`, second: `${printed(day(-400))}\nYour policy is in force.` })), { home: 50000, page: [50000] }));
       const ONE = { letter: `Insured person: Omar Aziz\nWe have cancelled your policy from ${on}.` };
+      await test("the title \"Your policy is cancelled\" over the letter's own day (TE2 round 209)", async () => assert.equal((await household({ letter: `Your policy is cancelled\nWe have cancelled your policy at your request.\nYour cover ended on ${on}.` })).state, "ended"));
+      await test("that title alone ends nothing", async () => assert.deepEqual(seen(await household({ letter: `Your policy is cancelled\nYour cover ended on ${on}.` })), on_));
+      await test("a list that names everyone insured ends a joint policy", async () => assert.equal((await household({ letter: `Insured persons: Omar Aziz, Hana Aziz\nWe have cancelled your policy from ${on}.`, both: true })).state, "ended"));
+      for (const list of ["Insured persons: Omar Aziz, hospital part", "Insured persons: Omar Aziz and Lena Aziz"]) await test(`left on: ${list}`, async () => assert.notEqual((await household({ letter: `${list}\nWe have cancelled your policy from ${on}.`, both: true })).state, "ended"));
       await test("a letter naming its one insured person ends it", async () => assert.equal((await household(ONE)).state, "ended"));
       await test("a letter naming one of two insured people leaves it on", async () => assert.notEqual((await household({ ...ONE, both: true })).state, "ended"));
       await test("stays on a rider's letter under the same number", async () => assert.deepEqual(seen(await household({ letter: `Plan: Critical Illness Rider\nWe paid the critical illness benefit of S$50,000 on ${on}.\nYour plan has now ended.` })), on_));

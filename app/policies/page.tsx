@@ -18,17 +18,17 @@ import { isoDateWords } from "@/lib/format/detail-date";
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isPolicyQuarantineHeld, isPolicyScanRejected, policyQuarantineLabel } from "@/lib/policies/quarantine/ui";
 import { customerError } from "@/components/customer-text";
-import { send } from "@/components/customer-fetch";
+import { NO_CONNECTION_MESSAGE, send } from "@/components/customer-fetch";
 import { READING_LIMIT_RESETS, attachedDocumentsAdvice, coverReadingPending, failedDocumentAdvice, longListAdvice, noNumberAdvice, notReadPagesAdvice, readInPartAdvice, unreadablePagesAdvice } from "@/lib/documents/failure-advice";
 import { UPLOAD_ACCEPT, acceptedUpload } from "@/lib/documents/upload-accept";
 import { otherKindByName } from "@/lib/documents/other-kind";
-import { MAX_UPLOAD_BYTES, MAX_UPLOAD_LABEL, UploadError, uploadPolicyDocument } from "@/components/upload-document";
+import { FINISH_LIMIT_MS, MAX_UPLOAD_BYTES, MAX_UPLOAD_LABEL, UploadError, uploadPolicyDocument } from "@/components/upload-document";
 import { OwnerOnlyNote, useCanManageHousehold } from "@/components/household-role";
 import { UpgradeLink, UpgradePrompt, usePlanStatus } from "@/components/plan-status";
 import { POLL_LIMIT_MS, pollDelay } from "@/lib/documents/poll-schedule";
 import { leftTheFold, splitAfter } from "@/lib/policies/held-rows";
 import { canFold } from "@/lib/policies/fold-documents";
-import { CONFIRM_READ_AGAIN, LONG_WAIT_MINUTES, documentReadLabel, isReadingFinishedLine, isReadingNotice, pressReadAgain, readingFinishedSummary, readingNotice, readingWaitCopy } from "@/lib/documents/upload-problems";
+import { CONFIRM_READ_AGAIN, LONG_WAIT_MINUTES, documentReadLabel, isReadingFinishedLine, mayHaveArrived, CHANGE_NOT_CONFIRMED, isReadingNotice, pressReadAgain, readingFinishedSummary, readingNotice, readingWaitCopy } from "@/lib/documents/upload-problems";
 import type { ReadingDocument } from "@/components/reading-status";
 import { coverSheet, documentFoundLabels, documentTableKinds, OTHER_LABEL, type KindRow } from "@/components/cover-kinds";
 import { NOT_FAMILY_KEY } from "@/components/device-memory";
@@ -290,13 +290,32 @@ export default function PoliciesPage() {
     setNotFamily(next);
     try { localStorage.setItem(NOT_FAMILY_KEY, JSON.stringify(next)); } catch { /* storage unavailable */ }
   }
+  /** True after a change whose answer never came and whose list could not be read again either: what is on screen may be
+   * older than what is saved. Holds how many times the list had been asked for by then (0: sure): only a list asked for
+   * later settles it, never a check on a document being read that was already on its way. */
+  const unsure = useRef(0);
+  const listsAsked = useRef(0), listShown = useRef(0);
+  /** Sends a change to a document. When no answer comes back it may still have been made, so the list is read again
+   * before anything else can be pressed: "who it covers" is saved as a whole list, and the next tap on an old one took
+   * off a person the server had just added (Test engineer 1, PR 1610). */
+  async function change(url: string, init: RequestInit): Promise<{ response: Response; payload: Record<string, unknown> & { error?: string } }> {
+    if (unsure.current) await readAfterLostAnswer();
+    const response = await send(url, { ...init, timeoutMs: FINISH_LIMIT_MS });
+    const payload = await response.json().catch(() => ({}));
+    if (payload.noConnection) await readAfterLostAnswer();
+    return { response, payload };
+  }
+  async function readAfterLostAnswer(): Promise<never> {
+    unsure.current = Math.max(1, listsAsked.current);
+    await refresh(true);
+    throw new Error(unsure.current ? NO_CONNECTION_MESSAGE : CHANGE_NOT_CONFIRMED);
+  }
   async function postNotFamily(policyId: string, detectedName: string, notFamily: boolean) {
-    const response = await fetch("/api/policies/link-person", {
+    const { response, payload } = await change("/api/policies/link-person", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ policyId, detectedName, notFamily }),
     });
-    const payload = await response.json().catch(() => ({}));
     return { status: response.status, ok: response.ok, remembered: payload.remembered === true, error: payload.error as string | undefined };
   }
   /** Returns false when the answer was not taken, so the question stays as it was. */
@@ -389,6 +408,7 @@ export default function PoliciesPage() {
   /** `polling`: a background check that gets no list back (an error, offline) keeps what is shown, so a hiccup in a long
    * reading never empties the library or ends the polling as if every document had finished. Returns whether it got one. */
   async function refresh(polling = false): Promise<boolean> {
+    const turn = ++listsAsked.current;
     const [f, p] = await Promise.all([
       // `send` gives up after 30 seconds: a server that never answered left "Loading your documents…" up for good, and
       // stopped the checks on a document being read.
@@ -403,6 +423,9 @@ export default function PoliciesPage() {
     // Opened between the two answers: the people belong to the other household, so neither answer is used.
     if (p.householdId && f?.householdId && f.householdId !== p.householdId) { if (!polling) setLoadFailed(true); return false; }
     setLoadFailed(false);
+    // An older list than the one shown, or one asked for before a change whose answer was lost, never replaces it.
+    if (turn < listShown.current || turn <= unsure.current) return true;
+    listShown.current = turn; unsure.current = 0;
     // What each document was found to pay for. A household on the benefit table: from its table rows (documentTableKinds),
     // never from its Coverage rows, which stopped updating; the table not loaded (an error, offline): no Found line.
     // Otherwise from the Coverage rows; what only a plan type suggests is never shown as cover.
@@ -570,6 +593,8 @@ export default function PoliciesPage() {
     } catch (err) {
       setStatusIsError(true);
       setAtDocumentLimit(err instanceof UploadError && err.reasonCode === "PLAN_DOCUMENT_LIMIT");
+      // It may be on file after all: the list below says so without a refresh.
+      if (err instanceof UploadError && mayHaveArrived(err.message)) await refresh(true);
       setStatus(customerError(err, "The upload did not go through. Please try again.").replace(/\s--\s/g, " — "));
       // The file itself was refused (wrong kind, empty, too large or damaged): sending it again can't
       // help, so it is let go and the box asks for another. A failed send, a safety check or the plan limit keeps it.
@@ -589,11 +614,10 @@ export default function PoliciesPage() {
     const label = documentName(policy);
     setRetryingId(policy.id);
     try {
-      const response = await fetch("/api/policies/reprocess", {
+      const { response, payload } = await change("/api/policies/reprocess", {
         method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ policyId: policy.id }),
       });
-      const payload = await response.json().catch(() => ({}));
       // A locked PDF: nothing changed; its password is asked for where the document is (LockedPdf below).
       if (payload.reasonCode === "PDF_PASSWORD_NEEDED") { setPasswordFor(policy.id); return; }
       if (!response.ok) throw new Error(payload.error || "Could not start reading it again.");
@@ -616,11 +640,10 @@ export default function PoliciesPage() {
    * it is read again with that password; nothing is re-uploaded. */
   async function unlock(policy: Policy, password: string) {
     const label = documentName(policy);
-    const response = await fetch("/api/policies/reprocess", {
+    const { response, payload } = await change("/api/policies/reprocess", {
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ policyId: policy.id, pdfPassword: password }),
     });
-    const payload = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(payload.error || "Could not read it with that password.");
     setStatus(""); setStatusIsError(false);
     setLibraryNotice(readingNotice(label, "with the password you entered"));
@@ -633,11 +656,10 @@ export default function PoliciesPage() {
   // when the booklet has tiers.
   async function saveCoverage(policy: Policy, assignments: { familyMemberId: string; planTier: string | null }[]) {
     const label = documentName(policy);
-    const response = await fetch("/api/policies/link-person", {
+    const { response, payload } = await change("/api/policies/link-person", {
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ policyId: policy.id, assignments }),
     });
-    const payload = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(payload.error || "Could not save that");
     const names = assignments.map((a) => {
       const m = family.find((f) => f.id === a.familyMemberId);
@@ -649,12 +671,11 @@ export default function PoliciesPage() {
 
   async function linkPerson(policyId: string, detectedName: string, familyMemberId: string): Promise<boolean> {
     try {
-      const response = await fetch("/api/policies/link-person", {
+      const { response, payload } = await change("/api/policies/link-person", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ policyId, detectedName, familyMemberId }),
       });
-      const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.error || "Could not link person");
       const who = family.find((m) => m.id === familyMemberId)?.display_name;
       setLibraryNotice(who ? `Saved: ${detectedName} is ${who}. This document is now used for ${who} on every page.` : `Linked ${detectedName} to the selected family profile.`);
@@ -685,8 +706,7 @@ export default function PoliciesPage() {
     setConfirmDeleteId(null);
     setDeletingId(policy.id);
     try {
-      const response = await fetch(`/api/policies/${policy.id}`, { method: "DELETE" });
-      const payload = await response.json();
+      const { response, payload } = await change(`/api/policies/${policy.id}`, { method: "DELETE" });
       if (!response.ok) throw new Error(payload.error || "Could not delete document");
       // A document deleted while it was being read was not set aside as a copy: it is no longer counted as one.
       wasActive.current.delete(policy.id);
@@ -778,7 +798,7 @@ export default function PoliciesPage() {
         {file && isPdf(file) ? <div className="field"><label htmlFor="up-password">PDF password <span>(only if it asks for one)</span></label><input id="up-password" type="password" autoComplete="off" value={pdfPassword} onChange={(e) => setPdfPassword(e.target.value)} placeholder="Leave blank if not required" aria-describedby="up-password-note"/><small id="up-password-note" className="field-note">Used only to read this file, and not stored.</small></div> : null}
         <button disabled={busy || !file} className="button primary" type="submit">{busy ? "Uploading…" : <><Icon name="upload"/>Upload and read</>}</button>
         {!file && !busy && !status ? <small className="field-note" data-testid="upload-next-note">Long documents can take many minutes. You can leave this page.</small> : null}
-        {status && <div ref={statusBox} className={`upload-status${statusIsError ? " error" : ""}`} role={statusIsError ? "alert" : "status"}>{statusIsError && !isReadingFinishedLine(status) && <strong>Not uploaded. </strong>}{status}{/^Your documents are ready/.test(status) && <> <Link className="text-link" href="/chat">Ask anything about them →</Link></>}{statusIsError && atDocumentLimit && <> <UpgradeLink/></>}</div>}
+        {status && <div ref={statusBox} className={`upload-status${statusIsError ? " error" : ""}`} role={statusIsError ? "alert" : "status"}>{statusIsError && !isReadingFinishedLine(status) && !mayHaveArrived(status) && <strong>Not uploaded. </strong>}{status}{/^Your documents are ready/.test(status) && <> <Link className="text-link" href="/chat">Ask anything about them →</Link></>}{statusIsError && atDocumentLimit && <> <UpgradeLink/></>}</div>}
       </form>}
     </section>
 
