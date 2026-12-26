@@ -58,6 +58,11 @@ export const opensExample = (line: string) => OPENS.test(line);
 /** "Hospital cash: S$200 a day", "Hospital cash S$200 a day": a row of its own, whatever the line above left unfinished. */
 const OWN_ROW = { test: (text: string) => /^\s*[A-Z][a-z]/.test(text) && /(?:\$|\u20ac|\u00a3|\b[A-Z]{2,3}\s?)\d|\d\s?%/.test(text) && !/^\s*(?:We|You|This|The|That|It|In|So)\b/.test(text) && !STORY.test(text) };
 
+/** Does a line that prints a person's name go on with the unfinished line above it? "Jon Tan, spouse, Plan A" under an example
+ * that lost its full stop is a row of real people; "the life assured, / Jon Tan, dies in year 3" is one sentence. */
+const goesOn = (above: string, line: string) => /^\s*[a-z]/.test(line) || /(?:,|\b(?:and|or|of|for|to|by|the|a|an|with|when|if|is|insured|assured|Mr|Mrs|Ms|Mdm|Madam|Miss|Dr)\.?)\s*$/i.test(above)
+  || /\b(?:is|was|are|were|has|had|have|dies|died|pays|paid|gets|receives|claims|buys|stays|breaks|falls|suffers|makes|needs|would|will)\b/.test(line);
+
 function inExample(lines: string[], line: number, person = false): boolean {
   const story = !person && STORY.test(lines[line]);
   // "for" at the end of the line above: "for / example, crutches" goes on with the rule.
@@ -73,7 +78,7 @@ function inExample(lines: string[], line: number, person = false): boolean {
     told ||= STORY.test(text);
     if (HEADING_ONLY.test(text)) return told || !PERHAPS_A_RULE.test(text);
     // A story that began beside the word "Example" goes on only while its lines are unfinished, or about its person.
-    if (opens(above, told)) return (person || !OWN_ROW.test(under)) && lines.slice(above, line).filter((l) => plain(l)).every((l, i) => !SENTENCE_ENDS.test(l) || (story && (i === 0 || STORY.test(l))));
+    if (opens(above, told)) return (person ? goesOn(lines[line - 1], lines[line]) : !lines.slice(above + 1, line + 1).some((l) => OWN_ROW.test(l))) && lines.slice(above, line).filter((l) => plain(l)).every((l, i) => !SENTENCE_ENDS.test(l) || (story && (i === 0 || STORY.test(l))));
     if (isTitle(text) && /^\W*[A-Z]/.test(under)) return false;
   }
   return false;

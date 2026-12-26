@@ -177,6 +177,7 @@ async function main() {
   await test("P9b a row of its own under an example with no full stop is kept (Test engineer), the example's own line is not", () => {
     for (const row of ["Hospital cash: S$200 a day", "Hospital cash S$200 a day", "Dental care up to USD 900 a year"])
       assert.equal(quotedOnlyInExamples("Example: Mr Tan stays 3 days and is paid S$600\n" + row, row), false, row);
+    assert.equal(quotedOnlyInExamples("Example: Mr Tan stays 3 days and\nis paid S$600\nHospital cash: S$200 a day", "Hospital cash: S$200 a day"), false, "after a story of two lines");
     assert.equal(quotedOnlyInExamples("Example: Mr Tan is insured for S$100,000 and\nis paid S$50,000 after an accident.", "is paid S$50,000 after an accident."), true);
   });
   await test("P10 a benefit beside, after or also outside an example is kept", () => {
