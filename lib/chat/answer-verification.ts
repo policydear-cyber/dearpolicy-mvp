@@ -30,6 +30,7 @@
  * DP_GATE_DEBUG=1 writes every rejection (and the bindings it was tried with) to stderr.
  */
 import { AsyncLocalStorage } from "node:async_hooks";
+import { FIGURE_LEFT_OUT_NOTE } from "./left-out-note";
 import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { onlyTheirWords } from "@/lib/policies/linking";
@@ -61,7 +62,7 @@ const PAY_QUAL = String.raw`(?:\s*(?:payable|due|amount|monthly|annually|yearly|
 const PAY_NOT_OURS = String.raw`(?<!\b(?:employer|employer['’]s|employers['’]?|company|company['’]s|government|state|scheme|scheme['’]s|our|their|fund['’]s)\s+)`;
 const PAY_FREQ = String.raw`(?:monthly|annual|yearly|quarterly|half[- ]yearly|weekly|fortnightly|total|modal|regular|single|first|renewal|takaful)`;
 export const PREMIUM_ROW = new RegExp(String.raw`\bpremiums?\b|` + PAY_NOT_OURS + String.raw`\b` + PAY_FREQ + String.raw`\s+(?:subscriptions?|contributions?)` + PAY_QUAL + "{0,2}" + PAY_TERM + "|" + PAY_NOT_OURS + String.raw`\b(?:subscriptions?|contributions?)` + PAY_QUAL + "{1,2}" + PAY_TERM, "i");
-export const FIGURE_LEFT_OUT_NOTE = "I’ve left out an amount I couldn’t match to your documents.";
+export { FIGURE_LEFT_OUT_NOTE };
 export const CLAIM_LEFT_OUT_NOTE = "I’ve left out a statement your documents don’t support.";
 
 /** A figure with its currency before it ("GBP 80,000", "S$300") or after it ("80,000 GBP", "100 SGD\t30 days"). The
@@ -88,6 +89,24 @@ export const LETTER_MEANS_ELSE = /\b(?:premiums?|sex|gender|males?|females?|smok
 /** A row of a rate table: its age first, then a sum, whatever parts them ("Age 35 | S$85M", "35-39 S$85M"). Its "M" is a man's
  * premium on any page of the table, also where the heading is out of sight (Test engineer, PR 1550). */
 export const AGE_ROW = /^\s*(?:(?:age[sd]?|attained\s+age|age\s+(?:last|next)\s+birthday)\s*:?\s*)?\d{1,3}(?:\s*(?:-|–|—|to)\s*\d{1,3}|\s*\+|\s+(?:and|or|&)\s+(?:over|above|below|under))?(?:\s*(?:years?(?:\s+old)?|yrs?))?[\s|:;,\-–]+(?:(?:male|female|[MF]|(?:non[-\s]?)?(?:smoker|tobacco)|standard|preferred|class\s+\w{1,2})[\s|:;,]+){0,2}(?:[A-Z]{1,3}\s?\$|\$|RM|[A-Z]{3})\s?\d/i;
+/** A whole line that names a sum of cover and prints it in millions, once or under each plan: "Annual limit | S$1.50M | S$2.00M",
+ * "Sum assured: S$1.50M per life". Read as a price in cents, an annual limit of S$1.50M was S$1.50 (chat loop probe, 26 Dec). A
+ * closed list of labels: anything else on the line and the letter is not read this way. */
+const COVER_LABEL = String.raw`(?:(?:overall|maximum|total|aggregate)\s+)?(?:(?:annual|yearly|lifetime|policy|overall|aggregate)\s+(?:(?:benefit|claim|policy|coverage?)\s+)?(?:limit|maximum)|(?:basic\s+|total\s+)?sum\s+(?:insured|assured))(?:\s*\((?:per\s+(?:policy\s+)?year|per\s+(?:life|person|insured(?:\s+person)?)|S\$|SGD|US\$|USD)\))?`;
+// "S$12.50M" stays a price, whatever its label; "S$10.00M" is no price a month.
+const MILLIONS = String.raw`(?:[A-Z]{1,3}\s?\$|RM|[A-Z]{3})\s?(?:\d(?:\.\d{1,2})?|\d{2,3}(?:\.0{1,2})?)\s?M\b`;
+export const COVER_IN_MILLIONS = new RegExp(String.raw`^\s*(?:[Yy]our\s+|[Tt]he\s+)?${COVER_LABEL}\s*(?:[:|\t–—-]|\s(?:is|of|up\s+to)\s|\s)\s*(?:up\s+to\s+)?${MILLIONS}(?:\s*[|\t]\s*${MILLIONS})*\s*(?:(?:per|each|a)\s+(?:policy\s+)?(?:year|life|lifetime|person)\s*)?[.;]?\s*$`, "i");
+/** A line that is nothing but a premium's or a cost's name, in any case: "ANNUAL PREMIUM", "Cost of insurance on". */
+const ONLY_A_PRICE = /^\s*(?:your\s+)?(?:(?:total|annual|yearly|half-?\s?yearly|quarterly|monthly|weekly|single|regular|basic|first|renewal)\s+)*(?:premiums?|costs?(?:\s+of\s+insurance)?|charges?|insurance\s+(?:costs?|charges?))(?:\s+(?:on|for|per|of)(?:\s+(?:the|each))?)?\s*:?\s*$/i;
+/** The line above that a label runs on from ("Premium for / sum assured S$8.50M"), and the line under it that says it is paid each
+ * month ("Annual limit S$1.50M / per month"): then it is a price (Test engineer, PR 1578). A row of its own under it ("Monthly
+ * premium | S$8.50", "Per disability | S$5,000") says nothing of it, nor does a title over it ("Premiums and benefits" over "Annual
+ * limit | S$1.50M", Critic). */
+const RUNS_ON = (above: string, line: string) => /\b(?:per|(?:for\s+)?(?:each|every))\s+(?:[A-Z]{1,3}\s?)?\$?\s?[\d,]+(?:\s+of(?:\s+the)?)?\s*$/i.test(above) || ONLY_A_PRICE.test(above) || !/\d/.test(above) && (/\b(?:for|per|of)\s*$/i.test(above) || /^\s*[a-z]/.test(line) && /\b(?:premiums?|costs?|charges?)\b/i.test(above));
+const PAID_EACH = /^\s*(?:per\s(?!\s*(?:policy\s+)?(?:year|annum|life|lifetime|person|insured)\b)(?!.*(?:\t|\|))|a\s+month\b|monthly\s*(?:$|[.;,)]))/i;
+/** Whether line `at` of these lines is a sum of cover in millions, by its own words and its neighbours'. */
+export const coverInMillions = (lines: readonly string[], at: number): boolean =>
+  COVER_IN_MILLIONS.test(lines[at] ?? "") && !RUNS_ON(lines[at - 1] ?? "", lines[at] ?? "") && !PAID_EACH.test(lines[at + 1] ?? "");
 /** Whether a capital "K", "M" or "MN" after a figure says thousands or millions. "S$85M | S$90F" and "S$99.90M" are a man's or a
  * month's premium, "S$25M | S$30L" sizes, "S$50 K-Plan" a plan's name, "S$5 MN 12345" a code (Test engineer, PR 1550). */
 function letterScales(text: string, digits: string, letter: string, at: number, spaced: boolean): boolean {
@@ -97,6 +116,7 @@ function letterScales(text: string, digits: string, letter: string, at: number, 
   if (letter === "MN") return !/^\s?\d/.test(after);
   if (letter === "K") return !spaced || (value >= 50 && /^\s*(?:$|[\t.,;)]|(?:per|each|a|for|in)\b)/.test(after));
   // A price in cents is no number of millions: "S$99.90M", "S$12.50M". "S$1.25M" is.
+  if (COVER_IN_MILLIONS.test(line) && coverInMillions(text.split("\n"), text.slice(0, from).split("\n").length - 1)) return true;
   if (/\.\d\d$/.test(digits) && (value >= 10 || digits.endsWith("0"))) return false;
   // Beside a woman's, a smoker's or another size's sum, whatever its own size. "Section 4A" and "Plan 1A" are no sums.
   if (/(?:[$\u20ac\u00a3]|\bRM|\b[A-Z]{3})\s?\d[\d,]*(?:\.\d+)?\s?[FSLA]\b(?!\$)/.test(line) || /\t\d[\d,]*(?:\.\d+)?\s?F\b/.test(line) || /^\s*(?:or|and|&|,|;|-)?\s*(?:F\b|female|(?:non-?\s?)?smok)/i.test(after)) return false;

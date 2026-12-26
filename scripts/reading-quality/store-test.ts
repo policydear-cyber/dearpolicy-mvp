@@ -12,7 +12,7 @@ import { NextRequest } from "next/server";
 process.env.DEV_AUTH_ENABLED = "1";
 for (const k of Object.keys(process.env)) if (/ANTHROPIC|OPENAI|GEMINI|_API_KEY|STRIPE/i.test(k)) delete process.env[k];
 type Fixture = typeof import("../r6/fixture");
-let F: Fixture, db: PGlite, docs: Record<string, string>, T: typeof import("@/lib/reading-quality/tables"), S: typeof import("@/lib/reading-quality/store");
+let F: Fixture, db: PGlite, docs: Record<string, string>, T: typeof import("@/lib/reading-quality/tables"), S: typeof import("@/lib/reading-quality/store"), I: typeof import("@/lib/inputs/record");
 const rows = async <R = Record<string, unknown>>(sql: string, params: unknown[] = []) => (await db.query<R>(sql, params)).rows;
 const readAgain = async (key: string, member: string, account = F.ACCOUNT) => {
   const { processPolicy } = await import("@/lib/rag/ingest");
@@ -26,7 +26,7 @@ before(async () => {
   console.warn = (...a: unknown[]) => { noted.push(a.map(String).join(" ")); };
   F = await import("../r6/fixture");
   ({ db, docs } = await F.buildHousehold());
-  T = await import("@/lib/reading-quality/tables"); S = await import("@/lib/reading-quality/store");
+  T = await import("@/lib/reading-quality/tables"); S = await import("@/lib/reading-quality/store"); I = await import("@/lib/inputs/record");
 });
 after(() => { console.warn = warn; });
 
@@ -43,7 +43,7 @@ test("starting makes the tables of the migration file, closed to browsers; start
   assert.equal(strip(T.READING_QUALITY_DDL), strip(readFileSync("sql/reading-quality.sql", "utf8")));
   await T.startRecording(); await T.startRecording();
   assert.equal(await T.recordingStarted(), true);
-  for (const t of ["reading_report_cards", "reading_problem_reports", "household_reading_choices", "reading_layouts"]) {
+  for (const t of ["reading_report_cards", "reading_problem_reports", "household_reading_choices", "reading_layouts", "feedback_notes", "input_outcomes"]) {
     assert.deepEqual(await rows("SELECT relrowsecurity AS rls, has_table_privilege('authenticated', oid, 'SELECT') AS seen FROM pg_class WHERE oid=$1::regclass", [t]), [{ rls: true, seen: false }], t);
   }
 });
@@ -204,7 +204,7 @@ test("a deleted document is no longer counted and keeps nothing new", async () =
   assert.equal(await S.saveProblemReport(F.ACCOUNT, { documentId: docs.term }, "wrong_date", ""), "not_found");
 });
 
-test("reports go after 90 days and layouts after 180; the card stays with its document", async () => {
+test("reports go after 90 days, layouts and cards after 180", async () => {
   await db.query("UPDATE reading_problem_reports SET created_at=now()-interval '91 days' WHERE policy_id IS NOT NULL");
   await S.chooseSharing(F.OTHER_ACCOUNT, true); await S.saveReportCard(F.OTHER_ACCOUNT, docs.other, bad, true);
   await db.query("UPDATE reading_layouts SET created_at=now()-interval '181 days' WHERE page_number=1");
@@ -213,6 +213,9 @@ test("reports go after 90 days and layouts after 180; the card stays with its do
   assert.equal((await rows("SELECT 1 FROM reading_problem_reports")).length, 1);
   assert.equal((await layouts()).length, beforeCount - 1);
   assert.equal((await rows("SELECT 1 FROM reading_report_cards")).length, cards);
+  await db.query("UPDATE reading_report_cards SET read_at=now()-interval '181 days' WHERE policy_id=$1", [docs.other]);
+  await S.forgetOldReadingRecords();
+  assert.equal((await rows("SELECT 1 FROM reading_report_cards")).length, cards - 1);
 });
 
 test("layouts kept under a wording the owner's yes no longer covers go with the next daily pass (Critic)", async () => {
@@ -233,8 +236,132 @@ test("one household can't fill the table", async () => {
   assert.equal(await S.saveProblemReport(F.OTHER_ACCOUNT, { personId: F.OTHER_PERSON }, "wrong_date", ""), "saved", "another household can still report");
 });
 
+test("feedback: any member's note is kept without its words being logged, shown in admin, marked done, and gone after 90 days", async () => {
+  const R = await import("@/app/api/feedback/route"), A = await import("@/lib/admin/feedback"), W = await import("@/lib/feedback/store");
+  const { ACTIVE_HOUSEHOLD_COOKIE } = await import("@/lib/auth/request-context");
+  const req = (init: { method: string; body?: string }) => { const r = new NextRequest("http://localhost/api/feedback", init); r.cookies.set(ACTIVE_HOUSEHOLD_COOKIE, F.ACCOUNT); return r; };
+  const post = async (body: unknown) => (await R.POST(req({ method: "POST", body: JSON.stringify(body) }))).status;
+  assert.deepEqual(await (await R.GET(req({ method: "GET" }))).json(), { open: true });
+  noted.length = 0;
+  assert.equal(await post({ kind: "idea", message: "  Remind me before renewals  " }), 200);
+  for (const b of [{}, { kind: "idea" }, { kind: "idea", message: "  " }, { kind: "rude", message: "x" }, { kind: "like", message: "x".repeat(2001) }]) assert.equal(await post(b), 400);
+  assert.equal(noted.some((l) => l.includes("Remind me")), false);
+  assert.equal(await W.saveFeedback(F.OTHER_ACCOUNT, "like", "Clear answers"), "saved");
+  const view = await A.readFeedback();
+  assert.ok(view.open); assert.equal(view.total, 2); assert.equal(view.households, 2); assert.equal(view.unread, 2);
+  const mine = view.notes.find((n) => n.householdId === F.ACCOUNT)!;
+  assert.equal(mine.message, "Remind me before renewals"); assert.equal(mine.kind, "An idea");
+  const admin = { id: F.uuid(990), email: "admin@example.com" };
+  assert.equal((await A.markFeedback(mine.id, "done", admin)).ok, true);
+  assert.equal((await A.markFeedback("------------------------------------", "done", admin)).ok, false);
+  const after = await A.readFeedback(); assert.ok(after.open); assert.equal(after.unread, 1); assert.equal(after.notes[1].id, mine.id, "open ones first");
+  for (let i = 1; i < W.MAX_FEEDBACK_PER_DAY; i++) await W.saveFeedback(F.ACCOUNT, "idea", "x");
+  assert.equal(await post({ kind: "idea", message: "one more" }), 429);
+  await db.query("UPDATE feedback_notes SET created_at=now()-interval '91 days' WHERE account_id=$1", [F.ACCOUNT]);
+  await W.forgetOldFeedback();
+  assert.deepEqual(await rows("SELECT account_id::text FROM feedback_notes"), [{ account_id: F.OTHER_ACCOUNT }]);
+});
+
+test("how an input went: the answer's kinds and the response's status, never a word of it", () => {
+  const q = (answer: object, before: object = {}, after: object = {}) => I.questionOutcome(answer, before, after);
+  assert.deepEqual(q({ mode: "answer", statements: [{ kind: "amount" }, { kind: "not_found" }] }), { outcome: "answered", problems: [] });
+  assert.equal(q({ mode: "answer", statements: [{ kind: "not_found" }] }).outcome, "not_found");
+  assert.equal(q({ mode: "answer", confidence: "insufficient_evidence", questions: [] }).outcome, "not_found");
+  assert.equal(q({ mode: "fact_finding", questions: [{}] }).outcome, "asked_back");
+  assert.equal(q({ mode: "answer", questions: [] }).outcome, "answered");
+  const before = { simpleChat: { turns: [{ report: { dropped: [{}] } }] } };
+  assert.deepEqual(q({}, before, { simpleChat: { turns: [{ report: { dropped: [{ notFit: true }], sentencesLeftOut: ["x"] } }], superseded: ["a"] } }).problems, ["wording_removed", "earlier_answer_replaced"]);
+  assert.deepEqual(q({}, before, { simpleChat: { turns: [{ report: { dropped: [{}] } }] } }).problems, ["amount_removed"]);
+  assert.deepEqual(q({ bottomLine: "Hospital cash is covered. I\u2019ve left out an amount I couldn\u2019t match to your documents." }, before, before).problems, ["amount_removed"], "the older checker says so only in the answer (TE2)");
+  assert.deepEqual(q({}, before, before).problems, [], "a turn that ran no checks doesn't repeat the last one's");
+  assert.deepEqual([200, 202, 400, 409, 429, 500, 503, 401, 403, 404, 302].map(I.outcomeOf), ["saved", "saved", "refused", "refused", "refused", "failed", "failed", null, null, null, null]);
+});
+
+test("a typed detail is recorded for the caller's own household only once membership is checked, and holds none of it", async () => {
+  await db.query("DELETE FROM input_outcomes");
+  const R = await import("@/app/api/family/route"), C = await import("@/app/api/chat/route");
+  const { ACTIVE_HOUSEHOLD_COOKIE } = await import("@/lib/auth/request-context");
+  await db.query("UPDATE household_members SET role='owner' WHERE household_id=$1", [F.ACCOUNT]);
+  const req = (path: string, body: unknown, household = F.ACCOUNT) => { const r = new NextRequest(`http://localhost${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }); r.cookies.set(ACTIVE_HOUSEHOLD_COOKIE, household); return r; };
+  assert.equal((await R.POST(req("/api/family", { displayName: "Tan Mei Ling", relationship: "" }))).status, 400);
+  assert.ok((await R.POST(req("/api/family", { displayName: "Lim Jun Hao", relationship: "Cousin" }))).ok);
+  assert.equal((await C.POST(req("/api/chat", { familyMemberId: null, question: "What is Mei Ling covered for?" }))).status, 400);
+  const kept = await rows("SELECT account_id::text, input, place, outcome, problems FROM input_outcomes ORDER BY created_at");
+  assert.deepEqual(kept, [["detail", "family", "refused"], ["detail", "family", "saved"], ["question", "ask", "refused"]].map(([input, place, outcome]) => ({ account_id: F.ACCOUNT, input, place, outcome, problems: [] })));
+});
+
+test("a saved answer leaves one record; the conversation is saved whether or not records can be kept", async () => {
+  await db.query("DELETE FROM input_outcomes");
+  const C = await import("@/lib/chat/store");
+  const ask = async (words: string) => {
+    const conversation = await C.openConversation({ accountId: F.ACCOUNT, memberId: F.MEILING, title: words });
+    const token = await C.historyToken(F.ACCOUNT, F.MEILING);
+    await C.saveTurn({ conversation, token, state: conversation.state, message: words, answer: { mode: "answer", summary: "Not found in the documents you uploaded.", details: [], claimItems: [], nextSteps: [], confidence: "insufficient_evidence", citations: [], disclaimer: "", claimSessionId: null, questions: [], knownFacts: [], missingFacts: [] } });
+  };
+  await ask("Is my spectacles repair covered?");
+  assert.deepEqual(await rows("SELECT input, outcome FROM input_outcomes"), [{ input: "question", outcome: "not_found" }]);
+  await db.query("ALTER TABLE input_outcomes RENAME TO input_outcomes_away");
+  noted.length = 0;
+  await ask("Another question");
+  assert.equal(noted.length, 0);
+  await db.query("ALTER TABLE input_outcomes_away RENAME TO input_outcomes");
+});
+
+test("a record never fails or holds up what it records, and a page's own request is no input (Critic on #1582)", async () => {
+  await db.query("DELETE FROM input_outcomes");
+  for (const [answer, before, after] of [[{}, null, {}], [{ statements: [null] }, {}, {}], [{}, {}, { simpleChat: { turns: [{ report: { dropped: {} } }] } }]]) await I.recordQuestion(F.ACCOUNT, answer as never, before as never, after as never);
+  assert.equal((await rows("SELECT 1 FROM input_outcomes")).length, 0);
+  const { pool } = await import("@/lib/db/client"), real = pool.query, started = Date.now();
+  (pool as { query: unknown }).query = () => new Promise(() => undefined);
+  try { await I.recordInput(F.ACCOUNT, "question", "ask", "answered"); } finally { (pool as { query: unknown }).query = real; }
+  assert.ok(Date.now() - started < I.RECORD_WAIT_MS + 500);
+  const { notAnInput, recordedRequest } = await import("@/lib/inputs/context");
+  const handler = (auto: boolean) => I.recorded("detail", "cover", async () => { recordedRequest.getStore()!.householdId = F.ACCOUNT; if (auto) notAnInput(); return new Response("{}"); });
+  await handler(true)(); assert.equal((await rows("SELECT 1 FROM input_outcomes")).length, 0);
+  await handler(false)(); assert.equal((await rows("SELECT 1 FROM input_outcomes")).length, 1);
+  const { anotherHouseholdIsOpen } = await import("@/lib/household/shown-household");
+  await I.recorded("detail", "family", async () => { recordedRequest.getStore()!.householdId = F.ACCOUNT; return anotherHouseholdIsOpen(F.ACCOUNT, F.OTHER_ACCOUNT)!; })();
+  assert.equal((await rows("SELECT 1 FROM input_outcomes")).length, 1, "a change meant for another household is not this one's");
+  const ledger = await import("node:fs").then((fs) => fs.readFileSync("app/api/ledger/route.ts", "utf8"));
+  assert.match(ledger, /body\?\.action==="read"\)\{\s*notAnInput\(\);/, "Coverage asks for this by itself on opening");
+});
+
+test("admin: every input and how it went, problems by households, and whether a live fix made one rarer", async () => {
+  const A = await import("@/lib/admin/inputs");
+  await db.query("DELETE FROM input_outcomes");
+  const add = (account: string, input: string, place: string, outcome: string, daysAgo: number, times = 1, problems: string[] = []) => db.query(
+    "INSERT INTO input_outcomes(account_id,input,place,outcome,problems,created_at) SELECT $1,$2,$3,$4,$5::text[],now()-make_interval(days=>$6) FROM generate_series(1,$7::int)", [account, input, place, outcome, problems, daysAgo, times]);
+  // Before the fix 5 of 10 questions found nothing; since, 2 of 12.
+  await add(F.ACCOUNT, "question", "ask", "answered", 20, 5); await add(F.ACCOUNT, "question", "ask", "not_found", 20, 5);
+  await add(F.ACCOUNT, "question", "ask", "answered", 3, 10, ["amount_removed"]); await add(F.OTHER_ACCOUNT, "question", "ask", "not_found", 3, 2);
+  await add(F.ACCOUNT, "correction", "benefit", "saved", 2, 3); await add(F.ACCOUNT, "detail", "family", "refused", 45, 9);
+  const since = new Date(Date.now() - 10 * 864e5).toISOString().slice(0, 10);
+  const v = await A.readInputs([{ problem: "question.ask.not_found", what: "Said more plainly.", state: "live", since }, { problem: "answer.amount_removed", what: "x", state: "fixing", since }, { problem: "detail.family.refused", what: "x", state: "live", since }]);
+  assert.ok(v.started);
+  const q = v.inputs.find((i) => i.input === "Questions")!;
+  assert.equal(q.total, 22); assert.equal(q.well, 15);
+  assert.deepEqual(q.outcomes, [{ label: "Answered", count: 15 }, { label: "Not in their documents", count: 7 }]);
+  const top = v.problems.filter((p) => !p.key.startsWith("reading."))[0];
+  assert.equal(top.key, "question.ask.not_found"); assert.equal(top.households, 2); assert.equal(top.times, 7); assert.equal(top.trend, "down"); assert.equal(v.problems.find((p) => p.key === "correction.benefit.saved")?.trend, "few");
+  assert.equal(top.fix?.verdict, "rarer"); assert.equal(top.fix?.before, 0.5);
+  assert.equal(v.problems.find((p) => p.key === "answer.amount_removed")?.fix?.verdict, undefined);
+  assert.equal(v.problems.find((p) => p.key === "correction.benefit.saved")?.label, "People corrected a benefit");
+  assert.deepEqual(v.settled.map((p) => [p.key, p.fix?.verdict]), [["detail.family.refused", "too_early"]], "not seen in 30 days");
+  assert.equal(v.problems.find((p) => p.key === "answer.amount_removed")?.trend, "up", "none of 10 earlier questions, 10 of the 12 since");
+  await db.query("DELETE FROM input_outcomes WHERE created_at < now() - interval '15 days'");
+  const fresh = await A.readInputs([]);
+  assert.ok(fresh.started);
+  assert.equal(fresh.problems.find((p) => p.key === "answer.amount_removed")?.trend, "few", "nothing earlier to compare with (TE2)");
+  const { PROBLEM_FIXES } = await import("@/lib/inputs/fixes");
+  for (const f of PROBLEM_FIXES) { assert.ok(A.problemLabel(f.problem), f.problem); assert.match(f.since, /^\d{4}-\d{2}-\d{2}$/); }
+  await add(F.ACCOUNT, "detail", "family", "saved", 181);
+  const n = (await rows("SELECT 1 FROM input_outcomes")).length;
+  await I.forgetOldInputRecords();
+  assert.equal((await rows("SELECT 1 FROM input_outcomes")).length, n - 1);
+});
+
 test("deleting the household leaves nothing of it", async () => {
   await db.query("DELETE FROM accounts WHERE id=$1", [F.OTHER_ACCOUNT]);
-  for (const t of ["reading_report_cards", "reading_problem_reports", "household_reading_choices", "reading_layouts"])
+  for (const t of ["reading_report_cards", "reading_problem_reports", "household_reading_choices", "reading_layouts", "feedback_notes", "input_outcomes"])
     assert.equal((await rows(`SELECT 1 FROM ${t} WHERE account_id=$1`, [F.OTHER_ACCOUNT])).length, 0, t);
 });

@@ -34,6 +34,11 @@ async function main() {
 
   const TOTAL = "Your bonus statement for 2026\nSum assured: S$30,000\nBonuses added so far: S$18,420\nTotal payable on death at 31/10/2026: S$48,420\nCash value at 31/10/2026: S$39,100";
   await test("a total with no word of bonuses is said when the statement's own lines add up to it", () => assert.deepEqual(of(TOTAL), { sentence: "Total payable on death at 31/10/2026: S$48,420", amount: 48420, day: dayOf("31/10/2026") }));
+  await test("a total for another person, or under the heading Example, is not theirs; an insurer called Example is no example", () => {
+    assert.equal(of(TOTAL.replace("Total payable", "For your spouse\nTotal payable")), null);
+    assert.equal(of(TOTAL.replace("Your bonus statement for 2026", "Example")), null);
+    assert.equal(of(TOTAL.replace("Your bonus statement for 2026", "Example Mutual\nYour bonus statement for 2026"))?.amount, 48420);
+  });
   await test("two kinds of bonus add up", () => assert.equal(of("Sum assured: S$30,000\nReversionary bonuses: S$10,000\nSpecial bonus: S$8,420\nTotal death benefit as at 31 October 2026: S$48,420.00")?.amount, 48420));
   for (const [a, b] of [["S$48,420", "S$58,420"], ["Bonuses added so far: S$18,420\n", ""], ["Sum assured: S$30,000\n", ""], ["Total payable on death at 31/10/2026", "Total payable on death at age 99"], ["Cash value at", "Less policy loan: S$2,000\nCash value at"], ["Your bonus statement for 2026", "Projected values for 2026"]])
     await test(`the total says nothing: ${a} -> ${b}`, () => assert.equal(of(TOTAL.replace(a, b)), null));
@@ -81,6 +86,9 @@ async function main() {
     await test(`not read as paid at less: ${text.replace(/\n/g, " / ")}`, () => assert.equal(lessOf(text), null));
 
   const EXCESS = "Your excess will change from S$600 to S$900 each claim from 10/03/2027.", termsOf = (text: string) => termsLetterOf([{ text: HEAD + text }]);
+  // The customer asked for it (TE2 round 194): the letter is quoted; an offer or a letter still waiting for them is not.
+  for (const t of ["As you asked, the death benefit is reduced from S$120,000 to S$100,000 from 1 December 2026.", "At your request, your life cover is reduced from S$120,000 to S$100,000 from 1 December 2026.", "Following your recent request, we have reduced your sum assured from S$120,000 to S$100,000 from 1 December 2026.", "As per your request of 3 November 2026, the death benefit has been reduced to S$100,000 from 1 December 2026."]) assert.deepEqual(termsOf(t)?.words, [t], t);
+  for (const t of ["As you asked, the death benefit may be reduced to S$100,000 from 1 December 2026.", "As you asked, the death benefit is reduced to S$100,000 from 1 December 2026 if you sign the form.", "As your wife asked, the death benefit is reduced to S$100,000 from 1 December 2026."]) assert.equal(termsOf(t), null, t);
   for (const line of [EXCESS, "From 10/03/2027 your deductible will be S$4,000.00 each policy year.", "Your overseas medical limit will be reduced to S$50,000 with effect from 10 March 2027.", "Your co-payment will increase from 5% to 10% from 10/03/2027.",
     "We are changing your excess from S$600 to S$900 from 10/03/2027.", "Your excess is increasing from S$600 to S$900 on 10/03/2027.", "Your excess is changing to S$900 on 10/03/2027.", "The excess on your policy has changed from S$600 to S$900 from 10/03/2027.", "From 10/03/2027, we are raising your excess to S$900 each claim."])
     await test(`a change of terms: ${line}`, () => assert.deepEqual(termsOf(`${line}\nNothing changes before that day.`), { words: [line, "Nothing changes before that day."], from: dayOf("10/03/2027") }));

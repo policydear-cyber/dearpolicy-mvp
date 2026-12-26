@@ -1,5 +1,6 @@
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { query } from "@/lib/db/client";
+import { oncePerRequest } from "@/lib/db/once-per-request";
 import { printedDay } from "@/lib/benefit-table/dates";
 import { REFERENCE_ROLES } from "@/lib/documents/intelligence";
 import { normalizedIdentifier } from "@/lib/policies/document-name";
@@ -352,7 +353,9 @@ const PERSON_END_SQL = "(cover|coverage)[^.]{0,120}(ended|ends|ceased?s?|stop|en
  * A schedule or certificate that starts on or after that day, or after the letter, and names the person puts them back on,
  * and so does another letter saying so. One
  * read when no letter may say so. */
-export async function personCoverEnds(accountId: string, today: number): Promise<Map<string, PersonCoverEnd[]>> {
+export const personCoverEnds = (accountId: string, today: number): Promise<Map<string, PersonCoverEnd[]>> =>
+  oncePerRequest(["person cover ends", accountId, today], () => readPersonCoverEnds(accountId, today));
+async function readPersonCoverEnds(accountId: string, today: number): Promise<Map<string, PersonCoverEnd[]>> {
   const out = new Map<string, PersonCoverEnd[]>();
   const pages = (await query<{ id: string; page_number: number; text: string }>(
     `SELECT pg.policy_id::text AS id,pg.page_number,pg.text FROM policy_pages pg WHERE pg.account_id=$1 AND pg.policy_id IN (

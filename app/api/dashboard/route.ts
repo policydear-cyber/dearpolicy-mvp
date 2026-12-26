@@ -36,6 +36,8 @@ import { lapseWarningTitle, lapseWarningsFor } from "@/lib/policies/lapse-warnin
 import { letterAsksFor } from "@/lib/policies/letter-asks";
 import { numbersOnOtherPapers } from "@/lib/policies/letter-person";
 import { payAsksFor } from "@/lib/policies/pay-asks";
+import { sharingReads } from "@/lib/db/once-per-request";
+import { billAsksFor } from "@/lib/policies/bill-pay-by";
 import { exclusionLines } from "@/lib/policies/terms-letter";
 import { babyCoverLettersFor } from "@/lib/policies/baby-cover-letter";
 import { expectingLettersFor } from "@/lib/policies/expecting-letter";
@@ -63,7 +65,9 @@ export const runtime="nodejs";
 export const ROUTE_AUTH = "household-member" as const;
 export const maxDuration=60;
 
-export async function GET(request:NextRequest){
+/** One answer, many readers of the same pages: each question is put to the database once (lib/db/once-per-request.ts). */
+export async function GET(request:NextRequest){return sharingReads(()=>dashboard(request));}
+async function dashboard(request:NextRequest){
  try{
   const ctx=await requireHouseholdContext(request); const accountId=ctx.householdId; const url=new URL(request.url);
   // The person should never have to ask DearPolicy to read a document or
@@ -420,6 +424,8 @@ export async function GET(request:NextRequest){
   // A payment or an instalment a letter asks for by a day still ahead (TE2 round 180 #1).
   const payAsks=(await payAsksFor(accountId,{id:active.id,name:active.display_name},today).catch(()=>[])).map(a=>a.line);
   payAsks.push(...await hospitalAsksFor(accountId,{id:active.id,name:active.display_name},today).catch(()=>[]));
+  // And the bill itself (TE2 round 193 #2).
+  payAsks.push(...await billAsksFor(accountId,{id:active.id,name:active.display_name},today).catch(()=>[]));
   // What a letter to a parent says of "your baby", on the baby's own Home (TE2 round 169 #1).
   const babyLetters=await babyCoverLettersFor(accountId,active.id,today).catch(()=>[]);
   // A letter on file says this person has died: Home lists no gaps for them (TE2 round 158 #4).

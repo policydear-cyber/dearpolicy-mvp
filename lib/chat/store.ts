@@ -1,3 +1,4 @@
+import { recordQuestion } from "@/lib/inputs/record";
 import { readFile } from "node:fs/promises";
 import { AsyncLocalStorage } from "node:async_hooks";
 import path from "node:path";
@@ -127,6 +128,8 @@ export async function saveTurn(args:{conversation:Conversation;token:HistoryToke
     }
     await client.query("COMMIT");
   }catch(error){await client.query("ROLLBACK");throw error;}finally{client.release();}
+  // How the question went, in fixed codes and never its words. After the save, so it can't undo or change the answer.
+  await recordQuestion(args.conversation.account_id,args.answer,args.conversation.state,args.state);
 }
 export async function listConversations(accountId:string,scope:string|null,cursor?:string|null) {
   await ensureChatSchema();

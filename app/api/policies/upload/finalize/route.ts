@@ -6,6 +6,7 @@ import { readPolicyFile } from "@/lib/storage";
 import { acceptPolicyUpload, MAX_DOCUMENT_BYTES, TOO_LARGE_MESSAGE, uploadErrorResponse } from "../accept";
 import { UPLOAD_COPY } from "@/lib/documents/upload-problems";
 import { verifyUploadIntent } from "../intent-token";
+import { recorded } from "@/lib/inputs/record";
 import { anotherHouseholdIsOpen } from "@/lib/household/shown-household";
 
 export const runtime = "nodejs";
@@ -23,7 +24,7 @@ const Schema = z.object({ token: z.string().min(1).max(8192), pdfPassword: z.str
  * and processing. Nothing the browser says about the file is trusted; a
  * refused file's object is deleted.
  */
-export async function POST(request: NextRequest) {
+export const POST = recorded("document", "upload", async (request: NextRequest) => {
   try {
     const body = Schema.parse(await request.json().catch(() => ({})));
     const ctx = await requireHouseholdOwnerContext(request);
@@ -62,4 +63,4 @@ export async function POST(request: NextRequest) {
     if (authResponse.status === 500) return NextResponse.json({ error: UPLOAD_COPY.finishFailed }, { status: 500 });
     return authResponse;
   }
-}
+}, { savedElsewhere: true });

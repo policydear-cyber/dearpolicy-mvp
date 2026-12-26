@@ -1,0 +1,89 @@
+/** An amount from the cover of a trip that is over says when the trip ended (live check, 26 Dec): "I was in hospital for 5
+ * days" showed a travel policy's S$100 a day and never said its trip ended on 4 October. Made-up household, the app's own chat
+ * turn (runSimpleChat) with a scripted model reply, Home's own rule for trips that are over (endedTrips). No model, network
+ * or database.
+ *   npm run simple:trip-over-note-test */
+import assert from "node:assert/strict";
+import { assembleTable, coverKeyOf, sectionKeyOf, type FamilyMember } from "@/lib/benefit-table/assemble";
+import { checkReading, type SourceDoc } from "@/lib/benefit-table/check";
+import { endedTrips, type Paper } from "@/lib/coverage/trip-ended";
+import type { Household } from "@/lib/simple-chat/library";
+import { runSimpleChat } from "@/lib/simple-chat/hook";
+import { amountCards, noteTripsOver, type TripCard } from "@/lib/simple-chat/trip-over-note";
+import type { SimpleModel, SimpleModelCall } from "@/lib/simple-chat/model";
+import type { ChatContext } from "@/lib/chat/workflow";
+
+for (const k of Object.keys(process.env)) if (/ANTHROPIC|OPENAI|GEMINI|_API_KEY/i.test(k)) delete process.env[k];
+globalThis.fetch = (async () => { throw new Error("no network in this test"); }) as typeof fetch;
+
+let passed = 0; const failures: string[] = [];
+async function test(name: string, fn: () => Promise<void> | void) { try { await fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); } }
+
+const PERSON = "Mira Castell", TRIP = "eeeeeeee-0000-0000-0000-000000000001", HOSPITAL = "eeeeeeee-0000-0000-0000-000000000002";
+const family: FamilyMember[] = [{ id: "p1", display_name: PERSON }];
+const doc = (policyId: string, product: string, lines: string[]) => ({ policyId, name: product, insurer: "Juniper Mutual", productName: product, policyNumber: null, documentType: null, documentRole: "personal_schedule", effectiveDate: null, expiryDate: null,
+  uploadedAt: "2026-09-01", uploadedFor: null, linkedPeople: [PERSON], supersededAt: null, processingStatus: "ready", pages: [{ page: 1, text: ["Juniper Mutual", product, `Insured person: ${PERSON}`, ...lines].join("\n") }] });
+const house = { accountId: "57575757-5757-4757-8757-575757575757", currency: "SGD", members: [{ name: PERSON, relationship: "self" }],
+  documents: [doc(TRIP, "Juniper Single Trip", ["Travel cash per day: S$100"]), doc(HOSPITAL, "Juniper Hospital Care", ["Hospital cash per day: S$80"])] } as unknown as Household;
+const reading = (product: string, benefit: string, amount: number, quote: string) => ({ document: { kind: "personal_proof", product, insurer: null, namedPeople: [PERSON], plan: null, periodFrom: null, periodTo: null },
+  covers: [{ person: PERSON, product, cover: product, plan: null, policyNumber: null, sumInsured: null, asOf: null, startDate: null, premium: null, premiumFrequency: null, page: 1, quote: product }],
+  benefits: [{ period: null, basis: null, percentOf: null, baseAmount: null, baseQuote: null, cap: null, capQuote: null, column: null, section: null, benefit, pays: "per_day", value: amount, page: 1, quote, conditions: [] }] });
+const src = (d: Household["documents"][number]): SourceDoc => ({ id: d.policyId, name: d.name, readable: true, pages: d.pages, people: [PERSON] } as SourceDoc);
+const read = [checkReading(src(house.documents[0]), reading("Juniper Single Trip", "Travel cash per day", 100, "Travel cash per day: S$100") as never), checkReading(src(house.documents[1]), reading("Juniper Hospital Care", "Hospital cash per day", 80, "Hospital cash per day: S$80") as never)];
+const table = assembleTable(read, family, read.map((r) => ({ section: sectionKeyOf(r.documentId, r.benefits[0]), cover: coverKeyOf({ product: r.product!, cover: r.product!, plan: null, riderOf: null }), why: "the one cover" })), []);
+
+const paper = (id: string, type: string, product: string): Paper => ({ id, policy_type: type, product_name: product, policy_number: null, document_role: "personal_schedule", insurer: "Juniper Mutual", effective_date: null, renewal_or_expiry_date: null });
+const dated = (o: object) => ({ state: "renewal_due", documentIds: [TRIP], endsOn: "2026-10-04", endsText: "4 Oct 2026", daysLeft: -83, shortTerm: true, severalPolicies: false, nextTerm: null, maturesOnEnd: false, personEnd: false, ...o });
+const over = (o: object = {}, product = "Juniper Single Trip") => endedTrips([dated(o)] as never, [paper(TRIP, "Travel", product), paper(HOSPITAL, "Health", "Juniper Hospital Care")]);
+
+async function turn(ended: (() => Promise<ReadonlyMap<string, { text: string; day: string }>>) | undefined): Promise<{ id: string; text: string; amount?: { text: string } | null }[]> {
+  const model: SimpleModel = { choice: { provider: "anthropic", model: "test" }, async call(c: SimpleModelCall) {
+    const ids = [...c.library.matchAll(/\n(R\d+) \|[^\n]*per day/gi)].map((m) => m[1]);
+    return { json: { bottomLine: "Here is what each cover pays for a hospital stay.", nextSteps: [], question: null, statements: ids.map((row) => ({ kind: "amount", text: "x", person: PERSON, document: null, quote: null, amount: null, percentOf: null, conditions: [],
+      alternativeGroup: null, perDay: null, ofBill: null, eventFit: "no_event", waiting: null, period: { from: "", to: "", eventOn: "" }, row })) }, stopReason: "end_turn", model: "test", usage: { input: 1, cacheWrite: 0, cacheRead: 0, output: 1 } }; } };
+  const question = "What do my covers pay for a day in hospital?";
+  const context = { request: { accountId: house.accountId, familyMemberId: null, question, submittedQuestion: question }, family: [{ id: "p1", display_name: PERSON, preferred_name: null, relationship: "self" }], people: [],
+    conversation: { id: "c1", account_id: house.accountId, family_member_id: null, title: "t", revision: 1, state: { subjects: {} } }, token: {}, holdings: [] } as unknown as ChatContext;
+  const saved: { answer: { statements?: never[] } }[] = [];
+  await runSimpleChat(context, {}, { model, household: async () => house, history: async () => [], save: (async (x: unknown) => { saved.push(x as never); }) as never, ledger: false, table: async () => table, today: () => new Date("2026-12-26T04:00:00Z"), endedTrips: ended as never });
+  return saved[0].answer.statements ?? [];
+}
+const NOTE = "was for a trip that ended 4 Oct 2026. Its amounts here are only for that trip.";
+
+async function main() {
+  await test("the trip's amount is followed by its end, the hospital plan's is not", async () => {
+    const st = await turn(async () => over()), notes = st.filter((s) => s.text.includes(NOTE));
+    assert.deepEqual(st.filter((s) => s.amount).map((s) => s.amount!.text).sort(), ["S$100", "S$80"], JSON.stringify(st));
+    assert.equal(notes.length, 1);
+    assert.match(notes[0].text, /Juniper Single Trip/);
+    assert.equal(st[st.indexOf(notes[0]) - 1].amount?.text, "S$100");
+  });
+  for (const [name, map] of [["a trip still to end", over({ state: "in_force", daysLeft: 9 })], ["a yearly travel plan", over({}, "Juniper Annual Multi-Trip")], ["an open end date", over({ openEnded: true })]] as const)
+    await test(`${name} gets no note`, async () => { const st = await turn(async () => map); assert.equal(st.filter((s) => s.amount).length, 2); assert.ok(!st.some((s) => /trip that ended/.test(s.text))); });
+  await test("dates that can't be read never fail the answer", async () => { const st = await turn(async () => { throw new Error("down"); }); assert.equal(st.filter((s) => s.amount).length, 2); assert.ok(!st.some((s) => /trip that ended/.test(s.text))); });
+
+  const card = (statementId: string, documentId: string): TripCard => ({ statementId, personId: "p1", documentId });
+  const say = (cards: TripCard[], ids = ["a", "b", "c"]) => noteTripsOver(ids.map((id) => ({ id, kind: "fact", text: id, amount: {} })), cards, new Map([["p1", over()]]), () => "Trip plan", (id, text) => ({ id, kind: "uncertainty", text, amount: {} })).map((s) => s.id);
+  await test("one note for a trip's several amounts, after the last", () => assert.deepEqual(say([card("a", TRIP), card("b", TRIP), card("c", HOSPITAL)]), ["a", "b", "trip-over-1", "c"]));
+  await test("a label shared with a cover in force gets no note", () => assert.deepEqual(say([card("a", TRIP), card("a", HOSPITAL)]), ["a", "b", "c"]));
+
+  // The same plan bought for two trips with the same amounts is one row, read from both schedules.
+  const st = [{ id: "a", kind: "fact", text: "a", amount: {} }], cardsOf = { R1: { text: "a", person: PERSON } }, row = (o: object = {}) => ({ id: "R1", personId: "p1", source: { documentId: TRIP }, ...o });
+  await test("a row that is also another trip's gets no note", () => { const c = amountCards(st, cardsOf, [row({ alsoPrintedIn: [{ documentId: HOSPITAL }] })]); assert.deepEqual(c.map((x) => x.documentId), [TRIP, HOSPITAL]); assert.deepEqual(say(c, ["a"]), ["a"]); });
+  await test("a row printed twice for the trip that is over keeps its note", () => assert.deepEqual(say(amountCards(st, cardsOf, [row({ alsoPrintedIn: [{ documentId: TRIP }] })]), ["a"]), ["a", "trip-over-1"]));
+  await test("two trips over on different days get no note, on the same day one", () => {
+    const both = (day: string) => new Map([["p1", new Map([[TRIP, { text: "4 Oct 2026", day: "2026-10-04" }], [HOSPITAL, { text: day, day }]])]]);
+    const run = (day: string) => noteTripsOver(st, [card("a", TRIP), card("a", HOSPITAL)], both(day) as never, () => "Trip plan", (id, text) => ({ id, kind: "uncertainty", text, amount: {} })).length;
+    assert.equal(run("20 Dec 2026"), 1); assert.equal(run("4 Oct 2026"), 2); });
+  await test("another person's row of the same label is not this amount's", () => {
+    const two = { R1: { text: "a", person: PERSON }, R2: { text: "a", person: "Otto Castell" } }, rows = [row(), { id: "R2", personId: "p2", source: { documentId: HOSPITAL } }];
+    assert.deepEqual(amountCards([{ ...st[0], personName: PERSON }] as never, two, rows).map((x) => x.personId), ["p1"]); });
+  await test("a note the answer already has is not said twice", () => {
+    const text = `Trip plan ${NOTE}`, had = [{ id: "a", kind: "fact", text: "a", amount: {} }, { id: "n", kind: "uncertainty", text }];
+    assert.deepEqual(noteTripsOver(had, [card("a", TRIP)], new Map([["p1", over()]]), () => "Trip plan", (id, t) => ({ id, kind: "uncertainty", text: t })).map((s) => s.id), ["a", "n"]); });
+
+  for (const f of failures) console.error("FAIL " + f);
+  console.log(`trip over note: ${passed} passed, ${failures.length} failed`);
+  if (failures.length) process.exit(1);
+}
+void main();

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { isUuid } from "@/lib/db/client";
+import { sharingReads } from "@/lib/db/once-per-request";
 import { requireHouseholdContext, routeErrorResponse } from "@/lib/auth/request-context";
 import { requireHouseholdOwner, NotHouseholdOwnerError } from "@/lib/household/repo";
 import { loadPolicyDates } from "@/lib/policies/policy-dates-load";
@@ -16,7 +17,8 @@ export const runtime = "nodejs";
 export const ROUTE_AUTH = "household-member" as const;
 export const maxDuration = 30;
 
-export async function GET(request: NextRequest) {
+export async function GET(request: NextRequest) { return sharingReads(() => dates(request)); }
+async function dates(request: NextRequest) {
   try {
     const ctx = await requireHouseholdContext(request);
     const requested = new URL(request.url).searchParams.get("member") ?? "";

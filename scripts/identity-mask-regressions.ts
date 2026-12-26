@@ -177,7 +177,7 @@ test("the Coverage, benefit table, benefit schedule, Home and document review ro
   const { readFileSync } = await import("node:fs");
   for (const file of ["app/api/coverage/route.ts", "app/api/benefit-table/route.ts", "app/api/benefits/route.ts", "app/api/dashboard/route.ts", "app/api/policies/[id]/route.ts"]) {
     const src = readFileSync(file, "utf8");
-    const get = src.slice(src.indexOf("export async function GET"), src.indexOf("export async function", src.indexOf("export async function GET") + 10) >>> 0 || undefined);
+    const get = src.slice(src.indexOf("export async function GET"), src.indexOf("\nexport ", src.indexOf("export async function GET") + 10) >>> 0 || undefined);
     // Each successful GET response is masked; only error bodies, which print no stored text, are not.
     const plain = [...get.matchAll(/NextResponse\.json\((?!maskShownText\()([^)]{0,80})/g)].map((m) => m[1]).filter((a) => !/^\{\s*(?:error|enabled:false|benefits:\[\],summary|family:\[\],activeMember:null)/.test(a));
     assert.deepEqual(plain, [], `${file} sends unmasked text`);
@@ -205,7 +205,7 @@ test("a masked name a screen sends back never replaces the stored name; a name t
   const schedule = readFileSync("app/schedule/page.tsx", "utf8");
   for (const call of schedule.match(/JSON\.stringify\(\{id:benefit\.id[^\n]*/g) ?? []) assert.doesNotMatch(call, /benefitName/, call);
   const src = readFileSync("app/api/benefits/route.ts", "utf8");
-  const patch = src.slice(src.indexOf("export async function PATCH"));
+  const patch = src.slice(src.indexOf("export const PATCH"));
   assert.match(patch, /body\.benefitName=sentName\(body\.benefitName,existing\.rows\[0\]\.benefit_name\)/);
   assert.ok(patch.indexOf("sentName(") < patch.indexOf("UPDATE policy_benefits"), "the name is decided before anything is written");
 });
