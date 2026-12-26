@@ -40,7 +40,7 @@ const SAYS_COVERED = /\b(?:is|are)\s+(?:both\s+|all\s+|also\s+|fully\s+)?(?:cove
  * where no document says a word of maternity (chat loop probe, 26 Dec). "Cancer" or "scans" are not here: "all illnesses" and
  * "hospital treatment" may well hold them. */
 const NAMED_COVERS: [RegExp, RegExp][] = [
-  [/\b(?:maternity|pregnanc(?:y|ies)|childbirth)\b/i, /matern|pregnan|birth|child-?\s?birth|deliver|caesar|cesar|newborn|obstetric|antenatal|prenatal/i],
+  [/\b(?:maternity|pregnanc(?:y|ies)|childbirth)\b/i, /matern|pregnan|birth\s+of\s+(?:a|your|the)\b|giv(?:es?|ing)\s+birth|child-?\s?birth|deliver|caesar|cesar|newborn|obstetric|antenatal|prenatal/i],
   [/\b(?:dental|dentist|teeth|tooth)\b/i, /dental|dentist|oral\s+surg|dentur|teeth|tooth|orthodon/i],
   [/\b(?:optical|spectacles|eyeglasses|contact\s+lens(?:es)?)\b/i, /optic|spectacle|glasses|lens|vision|eye/i],
   [/\b(?:baggage|luggage)\b/i, /baggage|luggage|\bbags?\b|suitcase|belonging|personal\s+(?:effects|property|possessions)/i],

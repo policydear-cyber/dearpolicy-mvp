@@ -112,6 +112,8 @@ stays("Yes, the insurer will accept that.", ["We accept photos of receipts."]);
 stays("The full bill is paid by you first, then claimed back.", ["Pay the hospital first, then claim."]);
 stays("You are covered at any hospital you choose.", ["You can choose your own hospital and doctor."]);
 stays("Yes, maternity is covered.", ["Giving birth\tS$3,000"]);
+goes("Yes, maternity is covered.", ["Date of birth\t12/03/1988"]);
+stays("Yes, maternity is covered.", ["Birth of a child\tS$500"]);
 stays("Yes, lost luggage is covered.", ["Lost bags\tS$500"]);
 
 for (const f of failures) console.error("FAIL", f);
