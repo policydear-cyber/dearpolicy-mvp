@@ -26,6 +26,7 @@ import { CONTINUED_SQL, PAGE_MARK_SQL, lastPageMark, missingLaterPages, pagesOnF
 import { COPIES_KEPT_SQL, COPY_OF_SQL } from "@/lib/documents/copy-of";
 import { EMPLOYER_PLAN_SQL } from "@/lib/policies/employer-plan";
 import { APPLICATION_PAPER_SQL } from "@/lib/documents/application-paper";
+import { comingScheduleSql } from "@/lib/policies/coming-schedules";
 import { earlierScheduleSql, oneEachPeriod } from "@/lib/policies/earlier-schedules";
 import { documentName } from "@/lib/policies/document-name";
 import { isPolicyProcessingAllowed } from "@/lib/policies/quarantine/store";
@@ -240,28 +241,30 @@ export async function GET(request: NextRequest) {
       catch (error) { console.warn("Ended policies unavailable:", error instanceof Error ? error.message : error); }
     }
     // Last year's schedule after a renewal: listed apart, read-only, with its period (lib/policies/earlier-schedules.ts).
-    const earlier = await createUserSupabaseClient(ctx.userId, async (client) => {
+    // One uploaded before it starts is listed apart too, with its start (lib/policies/coming-schedules.ts).
+    const { earlier, coming } = await createUserSupabaseClient(ctx.userId, async (client) => {
       const params: unknown[] = [ctx.householdId];
       let memberClause = "";
       if (familyMemberId) {
         params.push(familyMemberId);
         memberClause = ` AND EXISTS (SELECT 1 FROM policy_members x WHERE x.policy_id=p.id AND x.account_id=p.account_id AND x.family_member_id=$${params.length})`;
       }
-      const rows = await client.query<{ id: string; product_name: string | null; original_filename: string; insurer: string | null; document_role: string | null; policy_number: string | null; effective_date: string | null; renewal_or_expiry_date: string | null; quarantine_status: string }>(
+      const listed = async (which: string) => oneEachPeriod((await client.query<{ id: string; product_name: string | null; original_filename: string; insurer: string | null; document_role: string | null; policy_number: string | null; effective_date: string | null; renewal_or_expiry_date: string | null; quarantine_status: string }>(
         `SELECT p.id::text,p.product_name,p.original_filename,p.insurer,p.document_role,p.policy_number,p.effective_date::text AS effective_date,
                 p.renewal_or_expiry_date::text AS renewal_or_expiry_date,p.quarantine_status
-           FROM policies p WHERE p.account_id=$1 AND ${activePredicate("p")} AND ${earlierScheduleSql("p")} ${memberClause}`, params);
-      return oneEachPeriod(rows.rows);
-    }).catch((error) => { console.warn("Earlier schedules unavailable:", error instanceof Error ? error.message : error); return []; });
+           FROM policies p WHERE p.account_id=$1 AND ${activePredicate("p")} AND ${which} ${memberClause}`, params)).rows);
+      return { earlier: await listed(earlierScheduleSql("p")), coming: await listed(comingScheduleSql("p")) };
+    }).catch((error) => { console.warn("Earlier schedules unavailable:", error instanceof Error ? error.message : error); return { earlier: [], coming: [] }; });
     // A printed name waiting for the owner that an insurer's letter says was changed (lib/family/name-change.ts, TE2 round 177 #1).
     const nameChanges = await nameChangeNotes(ctx.householdId, policies.filter((p) => p.processing_status === "ready").map((p) => ({ id: p.id, policy_number: p.policy_number, insurer: p.insurer,
       names: p.detected_people.filter((n) => !n.matchedFamilyMemberId).map((n) => n.name) }))).catch(() => new Map<string, NameChangeNote[]>());
+    const apart = (e: (typeof earlier)[number]) => ({ id: e.id, name: maskIdentityText(documentName(e)), from: e.effective_date, to: e.renewal_or_expiry_date,
+      original_filename: maskIdentityText(e.original_filename ?? ""), canOpen: isPolicyProcessingAllowed({ quarantine_status: e.quarantine_status ?? "" }) });
     return NextResponse.json({
       householdId: ctx.householdId,
       documentSafetyMode,
       planChoice,
-      earlier: earlier.map((e) => ({ id: e.id, name: maskIdentityText(documentName(e)), from: e.effective_date, to: e.renewal_or_expiry_date,
-        original_filename: maskIdentityText(e.original_filename ?? ""), canOpen: isPolicyProcessingAllowed({ quarantine_status: e.quarantine_status ?? "" }) })),
+      earlier: earlier.map(apart), coming: coming.map(apart),
       policies: policies.map((p) => ({
         ...p,
         // The names and notes a card shows, with ID numbers masked as on every other screen (lib/chat/identity-numbers.ts).
