@@ -104,6 +104,8 @@ test("how an amount is paid, falls, repeats or is shared shows beside it (wordin
     ["Rental income", 1000, "S$1,000 a month (3 months)"], ["Bonus", 1000, "S$1,000 not guaranteed"], ["Accident benefit", 250000, "S$250,000 (public transport: double)"], ["Home contents", 50000, "S$50,000 on a first loss basis"], ["Pet surgery", 4000, "S$4,000 lifetime limit"], ["Liability", 500000, "S$500,000 per occurrence and in the aggregate"], ["Travel delay", 100, "S$100 per 6 hours"]] as const) {
     assert.equal(rowDetail(row(`${name}: ${own}`, name, value)), own);
   }
+  // A sentence that leads into a list it doesn't show is not shown cut (live check, 26 Dec).
+  for (const own of ["S$5,000, up to 50% of the cost, as follows:", "S$5,000, up to 50% of the cost, as follows"]) assert.equal(rowDetail(row(`Trip cancelled: ${own}`, "Trip cancelled", 5000)), "", own);
   // Said already, or no limit: nothing is added.
   assert.equal(rowDetail(row("Rental income: S$1,000 a month, 3 months", "Rental income", 1000, { conditions: ["3 months"] })), "3 months");
   for (const own of ["S$5,000", "S$5,000 payable to your estate", "S$5,000 new for old", "S$5,000 for you and your spouse"]) assert.equal(rowDetail(row(`Funeral: ${own}`, "Funeral", 5000)), "", own);

@@ -79,8 +79,8 @@ function oneStatement(own: string): boolean {
   return !(next && !TIES.has(next.toLowerCase()) && !/^(?:Not|Payable|Waiting|Unless|Except|Excluding|Provided)$/i.test(next))
     && !(sentence && !TIES.has(sentence.toLowerCase()) && !/^(?:not|no|payable|waiting|unless|except|excluding|provided|this|it|you|we)$/i.test(sentence));
 }
-/** A line cut before its end: "S$4,000 or 75% of salary,". */
-const unfinished = (t: string) => /(?:[,(\u2013\u2014-]|\b(?:or|and|of|if|to|the|a|an|per|for|with|after|less|by|in|on|from|until|unless|is|whichever))\s*$/i.test(t) || t.split("(").length > t.split(")").length;
+/** A line cut before its end: "S$4,000 or 75% of salary,", "up to 50% of the cost, as follows:". */
+const unfinished = (t: string) => /(?:[,:(\u2013\u2014-]|\b(?:follows|or|and|of|if|to|the|a|an|per|for|with|after|less|by|in|on|from|until|unless|is|whichever))\s*$/i.test(t) || t.split("(").length > t.split(")").length;
 const GOES_ON = /^\s*(?:\p{Ll}|\()/u;
 
 /** The line's words beside `what`, or null when it prints no limit or the row already says each one. `said`: the row's
