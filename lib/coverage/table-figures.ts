@@ -1,6 +1,7 @@
 /** Which of a person's benefit-table rows (lib/benefit-table) answer one Home tile or Coverage page category, and the
  * figure to show for it. Pure, and for any household: it reads only the benefit names and figures the person's own
  * documents print, never a scheme, product or insurer named in code. A category no row names stays as before. */
+import { paysNothing } from "@/lib/coverage/benefit-sum-line";
 import { outpatientTreatment } from "@/lib/insurance";
 import { saysStartingSum } from "@/lib/documents/falling-sum";
 import { rowDetail, shortFigure, type SummaryRow } from "@/lib/benefit-table/headline";
@@ -299,8 +300,9 @@ const EARLY_STAGE = /\b(?:early|intermediate|minor|mild|moderate)[\s-]+(?:stage|
 const OTHER_PAYMENT = /\b(?:waiv\w*|premiums?|refund\w*|return\s+of|surrender\w*|cash\s+values?|fund\s+values?|bonus\w*|dividends?|maturity|loyalty|no[\s-]claims?|terminal(?:ly)?\s+ill\w*|death|funeral|compassionate|disab\w*|tpd|accident\w*|injur\w*|fractur\w*|hospital\w*|ward|out-?\s?patient|in-?\s?patient|medical\s+expenses?|reimburse\w*|ambulance|income|allowance|daily|period)\b/i;
 export function categoryOfRow(r: { benefit: string; section?: string | null } & CoverNames, who?: string | null): string | null {
   const named = HOSPITALISATION_NAME.test(wholeName(r.benefit)) && byPeriod(r) ? null : categoryOfBenefit(r.benefit, r.section, who);
-  // "Outpatient kidney dialysis" is no GP or clinic cover: it has a kind of its own (lib/insurance.ts).
-  const own = named === "Outpatient" ? outpatientTreatment(r.benefit) ?? named : named;
+  // "Outpatient kidney dialysis" is no GP or clinic cover: it has a kind of its own (lib/insurance.ts), also as "Kidney
+  // dialysis" under an "Outpatient benefits" heading (Critic on #1545).
+  const own = named === "Outpatient" || (!named && /\bout-?\s?patient\b/i.test(r.section ?? "")) ? outpatientTreatment(r.benefit) ?? named : named;
   if (own || !namesOnlyAnIllness(r.benefit) || OTHER_PAYMENT.test(r.benefit) || isLiability(r.benefit)
     || (r.section && (isLiability(r.section) || LIABILITY_SECTION.test(r.section.trim())))) return own;
   // The row's own section and its own cover's name (Critic R on #252 H1a). The product names the whole policy, base plan and
@@ -444,6 +446,8 @@ export function isPremiumSection(section: string | null | undefined): boolean {
 function categoryRowsPrinted<T extends SummaryRow & CoverNames>(category: string, rows: T[], who?: string | null): T[] {
   // A row under a heading that holds only what the person pays is a premium, whatever its own name says (TE R276 F1).
   rows = rows.filter((r) => !isPremiumSection(r.section));
+  // A row that prints a zero as what it pays is no cover held; Schedule still lists it.
+  rows = rows.filter((r) => !(r.figure.kind === "printed" && paysNothing((r as { source?: { excerpt?: string } | null }).source?.excerpt, r.figure.amount, (r as { column?: string | null }).column || r.section)));
   return rows.filter((r) => r.figure.kind !== "projected" && r.figure.kind !== "value" && r.pays !== "value" && r.pays !== "not_covered"
     && !r.combinedLimit && !r.coverEnded && !PREMIUM.test(r.benefit) && (category === "Travel" ? travelName(r) : categoryOfRow(r, who) === category));
 }
