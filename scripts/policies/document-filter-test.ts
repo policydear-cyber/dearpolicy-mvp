@@ -29,6 +29,11 @@ test("a brochure, wording or illustration linked to someone (chosen, or a name i
 test("receipts, renewals, statements, letters and endorsements are about their own account", () => {
   for (const role of ["premium_receipt", "renewal_statement", "annual_statement", "insurer_letter", "claim_decision", "endorsement", "welcome_letter", "medical_bill"]) assert.ok(isOwnDocument(doc({ document_role: role })), role);
 });
+test("a clinic's bill is counted only under All, never as one of the household's policies (TE2 round 200 #2)", () => {
+  assert.equal(documentFilter({ ...doc({ document_role: "medical_bill", linked_people: chosen }), processing_status: "processed" }), null);
+  assert.equal(documentFilter({ ...doc({ document_role: "premium_receipt", linked_people: chosen }), processing_status: "processed" }), "personal");
+  assert.equal(documentFilter({ ...doc({ document_role: "claim_decision", linked_people: chosen }), processing_status: "processed" }), "personal");
+});
 test("a file whose kind is not known stays with their own documents", () => {
   assert.ok(isOwnDocument(doc({ document_role: null })));
   assert.ok(isOwnDocument(doc({ document_role: "unknown" })));

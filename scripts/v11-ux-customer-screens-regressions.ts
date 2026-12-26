@@ -666,7 +666,7 @@ test("Documents: a slogan or sentence stored as the insurer is never shown as th
   assert.ok(!/matters most/.test(documentName({ ...base, insurer: "Protecting what matters most to you!" })), "a slogan never names the document");
   assert.match(documentName({ ...base, insurer: "Singlife" }), /^Singlife /);
   const page = read("app/policies/page.tsx");
-  assert.match(page, /\[shownInsurer\(policy\.insurer\) \?\? "Insurer not known yet",/);
+  assert.match(page, /\[shownInsurer\(policy\.insurer\) \?\? \(policy\.document_role === "medical_bill" \? null : "Insurer not known yet"\),/);
   assert.match(page, /\(shownInsurer\(policy\.insurer\) \?\? documentName\(policy\)\)/);
   assert.match(page, /showValue\(shownInsurer\(d\.insurer\)\)/);
   assert.match(page, /cardKindLabel\(policy\.application_paper \? "Application" : readAsPolicyDocument\(policy\) \? "Policy document" : roleLabel\(policy\.document_role\), authorityLabel\(policy, !canManage\)\)[^\n]*\.filter\(Boolean\)\.join\(" · "\)/, "a card never says 'Policy wording · General wording'");
