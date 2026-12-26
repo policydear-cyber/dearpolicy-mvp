@@ -22,6 +22,7 @@ import { statedCurrencyCode } from "@/lib/policies/benefit-rows";
 import { ANY_MONEY_FIGURE, ISO_CODES, MONEY_SIGN, anyMoneyFigures, markedFigures } from "@/lib/format/currency";
 import { printedDay } from "./dates";
 import { eachPersonLine, noOneLeftOut } from "./each-person-line";
+import { oneThing, thingRow, type ThingInsured } from "./thing-insured";
 import { childColumn, childLimitIn, printedLife, withoutChildLimit, type ChildLimit, type PrintedLife, childLimitNotes, childShareAllowed } from "./child-limit";
 import { ageStep, mayChangeStep, takesStepBack, type AgeStep } from "@/lib/documents/age-step";
 import type { PaidPart } from "@/lib/documents/paid-part";
@@ -338,6 +339,8 @@ export type CheckedBenefit = ReadBenefit & { source: Source; currency: string | 
   /** Its own whole line says the figure is each insured person's, and no other line of the document may leave one of them out
    * (each-person-line.ts). */
   eachPersonOwnLine?: true;
+  /** It covers the home, vehicle or pet the people on the document share (thing-insured.ts). */
+  thing?: ThingInsured;
   /** Those of its conditions the reading did not give: sentences the document prints about it elsewhere (taken-off.ts). */
   quoted?: string[];
   /** A child's share printed in the row's own amount cell ("100% of the Sum Insured. For an insured child under 18,
@@ -2940,6 +2943,9 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
   Object.assign(out, lifeNotesOf(doc.pages, { ...out, kind: o.notesKind ?? out.kind, insurer: str(d.insurer) }));
   for (const b of out.benefits) if (b.forWhom === "each_named_insured" && eachPersonLine(b.rowText ?? b.source.excerpt, b.benefit)
     && noOneLeftOut(doc.pages, b.rowText ?? b.source.excerpt, [...out.namedPeople, ...out.covers.map((c) => c.person)])) b.eachPersonOwnLine = true;
+  // A joint home, car or pet plan's row is the thing's own. Printed twice, whose or which it is isn't known.
+  const thing = out.kind === "personal_proof" ? oneThing(doc.pages, out.covers, out.product, out.namedPeople) : null;
+  if (thing) for (const b of out.benefits) if (b.forWhom == null && thingRow(b, thing, [...out.namedPeople, ...(doc.people ?? [])]) && out.benefits.filter((x) => flat(x.benefit) === flat(b.benefit)).length === 1) b.thing = thing;
   // "An early stage payment is taken off the major stage amount.": on both rows, so the two are not taken as one sum.
   const names = [...new Set([...out.benefits.map((b) => b.benefit), ...out.covers.map((c) => c.cover ?? "")])].filter(Boolean);
   const ties = takenOffSentences(doc.pages, { product: out.product, people: [...out.namedPeople, ...out.covers.map((c) => c.person ?? ""), ...(doc.people ?? [])], benefits: names });

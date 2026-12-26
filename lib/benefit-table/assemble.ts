@@ -13,7 +13,7 @@
  *   amount the person holds or will be paid.
  * Rows from different documents are never added together; each row stands alone. A cover read from an illustration
  * (a quotation) is not proof that the person holds it. */
-import { thingInsured, type ThingInsured } from "./thing-insured";
+import type { ThingInsured } from "./thing-insured";
 import { carriesOn } from "./own-words";
 import { familyNameCandidates, findFamilyMatchWithKind } from "@/lib/policies/linking";
 import { nameKey } from "@/lib/policies/name-dismissals";
@@ -2375,8 +2375,8 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
     }
     // No holder fits: each was given the reason above, and the row is counted as told to no one, like whoseRows' empty set.
     if (byRole && !byRole.size) { notTold.add(sectionKeyOf(r.documentId, b)); notToldRows.push({ benefit: b.benefit, section: b.section, column: b.column, value: b.value, currency: b.currency, source: b.source }); continue; }
-    // What covers a home, a car or a pet is for the thing, and so for everyone who holds the cover (thing-insured.ts). Printed twice, it isn't known.
-    const thing = r.benefits.some((x) => x !== b && norm(x.benefit) === norm(b.benefit)) ? null : thingInsured({ ...b, line: b.rowText ?? b.source.excerpt }, { product: r.product, people: [...r.namedPeople, ...r.covers.map((c) => c.person)].filter((n): n is string => !!n) });
+    // What covers a home, a car or a pet is for the thing, and so for everyone who holds the cover (thing-insured.ts).
+    const thing = b.thing ?? null;
     const who = l.line || (thing && !byRole) ? undefined : whoseRows(r.documentId, b, l.cover, covers, family, perPersonRow(r, b, l.cover), byRole ?? planColumnHolders(r, b, l.cover), r.benefits.filter((x) => norm(x.section) === norm(b.section)).map((x) => x.column));
     if (who && !who.size) { notTold.add(sectionKeyOf(r.documentId, b)); notToldRows.push({ benefit: b.benefit, section: b.section, column: b.column, value: b.value, currency: b.currency, source: b.source, coverKey: l.cover }); continue; }
     // A row on a person's own document is only for that document's own lives (documentLives).
