@@ -110,7 +110,7 @@ export function newPolicyWait(text: string, start: number | null): NewPolicyWait
  * days run from the policy's start only when it is plainly not a stay's or a claim's first days, so a fortnight at least. */
 const WHAT = String.raw`(?:an?\s+|any\s+|all\s+)?([a-z][a-z ,/&-]{2,60}?)`;
 const FOUND = String.raw`(?:\s+(?:that\s+(?:is|are)\s+|which\s+(?:is|are)\s+)?(?:found|diagnosed|first\s+diagnosed|that\s+(?:starts?|begins?)))?`;
-const NONE = String.raw`(?:no\s+(?:benefits?|claims?)\s+(?:is|are|will\s+be)\s+(?:paid|payable)|we\s+(?:do|will)\s+not\s+(?:pay(?:\s+(?:an?|any)\s+(?:claims?|benefits?))?|cover)|you\s+are\s+not\s+covered|there\s+is\s+no\s+cover)`;
+const NONE = String.raw`(?:no\s+(?:benefits?|claims?|payments?)\s+(?:is|are|will\s+be)\s+(?:paid|payable|made)|no\s+(?:payments?|benefits?|cover)|we\s+(?:do|will)\s+not\s+(?:pay(?:\s+(?:an?|any)\s+(?:claims?|benefits?))?|cover)|you\s+are\s+not\s+covered|there\s+is\s+no\s+cover)`;
 const FIRST = String.raw`(?:in|during|within|for)\s+the\s+first\s+${LENGTH}(?:\s+(?:${START}|of\s+(?:the|this|your)\s+(?:policy|cover|plan)))?`;
 /** "diagnosed within 90 days of the start date": the start is named, so any length is the policy's first days. */
 const WITHIN_START = String.raw`(?:in|during|within)\s+${LENGTH}\s+${START}`;
@@ -123,6 +123,8 @@ const SAID_AS_SENTENCE: { re: RegExp; dated: boolean; scope: number }[] = [
   { re: new RegExp(String.raw`^we\s+(?:do|will)\s+not\s+cover\s+${WHAT}${FOUND}\s+${FIRST}$`, "i"), dated: false, scope: 1 },
   { re: new RegExp(String.raw`^${WHAT}\s+(?:is|are)\s+not\s+covered\s+${FIRST}$`, "i"), dated: false, scope: 1 },
 ];
+/** "Waiting period: no payment for cancer found in the first 90 days." (TE2 round 199 #3): the label, then the sentence. */
+const WAIT_LABEL = /^waiting\s+period\s*[:\-–]\s*(?=\p{L})/iu;
 /** "Waiting period: 90 days from the start date", naming no benefit: only for a document with one kind of cover. */
 const UNNAMED = new RegExp(String.raw`^waiting\s+period\s*[:\-–]?\s*(?:of\s+)?${LENGTH}\s+${START}$`, "i");
 /** A sentence that bounds or takes back the one before it. */
@@ -172,7 +174,7 @@ function plainWaits(text: string, start: number | null): PrintedWait[] {
     const flat = line.replace(/[.!]$/, ""), next = lines[i + 1] ?? "";
     let found: PrintedWait | null = null;
     for (const s of SAID_AS_SENTENCE) {
-      const m = s.re.exec(flat);
+      const m = s.re.exec(flat.replace(WAIT_LABEL, ""));
       if (!m) continue;
       const scope = m[s.scope].trim();
       if (SCOPE_VETO.test(scope)) break;

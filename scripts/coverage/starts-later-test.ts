@@ -97,11 +97,15 @@ async function main() {
   const { coverStartsLater } = await import("@/lib/coverage/cover-starts-later");
   await test("the sentence: whole, about all the cover, one day", () => {
     const at = (s: string) => coverStartsLater(s, "2026-12-01"), MARCH = Date.UTC(2027, 2, 1) / 86_400_000;
-    for (const s of ["Your cover starts after 3 months of work, on 1 March 2027.", "Your cover under this plan will start on 01/03/2027.", "Your cover starts on 1st March 2027 after 3 months of service.", "You will be covered from 1 March 2027.", "Your cover begins after your probation on 1 March 2027.\nThis plan renews each year.",
+    for (const s of ["Your cover starts after 3 months of work, on 1 March 2027.", "Your cover under this plan will start on 01/03/2027.", "Your cover starts on 1st March 2027 after 3 months of service.", "You will be covered from 1 March 2027.", "Your cover starts on 1 March 2027, when your probation ends.", "Your cover starts when your probation ends, on 1 March 2027.", "Cover start date for this employee: 1 March 2027", "Your cover start date: 01/03/2027", "Your cover begins after your probation on 1 March 2027.\nThis plan renews each year.",
       "Your cover starts after 3 months\nof work, on 1 March 2027."]) assert.equal(at(s), MARCH, s);
     for (const s of ["Your dental cover starts on 1 March 2027.", "If you join late, your cover starts on 1 March 2027.", "Your cover starts on 1 March 2027 for illness.", "Your cover starts on 1 March 2027.\nYour cover starts on 1 April 2027.", "Your cover starts on 1 November 2026.", "Your cover starts on 1 March 2027.\nThis renewal follows your existing policy.",
-      "Your son's cover starts on 1 March 2027.", "Your cover starts after 3 months of work.", "Your cover does not start on 1 March 2027."]) assert.equal(at(s), null, s);
+      "Your son's cover starts on 1 March 2027.", "Your cover starts after 3 months of work.", "Your cover does not start on 1 March 2027.", "Start date for the rider: 1 March 2027", "Claim start date: 1 March 2027", "Cover start date for your spouse: 1 March 2027"]) assert.equal(at(s), null, s);
     assert.equal(coverStartsLater("Your cover starts on 1 March 2027.", null), null);
+    // A row beside it dates someone's or something's cover that has begun: nothing is moved. The plan's start and the job's are not that (Critic 2).
+    const ROW = "Cover start date for this employee: 1 March 2027";
+    for (const x of ["Start date for spouse: 1 December 2026", "Spouse start date: 1 December 2026", "Dental start date: 1 December 2026", "Dental plan start date: 1 December 2026", "Start date for dependants: 1 December 2026"]) for (const t of [`${ROW}\n${x}`, `${x}\n${ROW}`]) assert.equal(at(t), null, t);
+    for (const x of ["Policy start date: 1 December 2026", "Start date: 1 December 2026", "Start date of the policy: 1 December 2026", "Employment start date: 1 December 2026"]) assert.equal(at(`${x}\n${ROW}`), MARCH, x);
     // Some cover has begun, or the line right above names a part or a person: nothing is moved (Critic).
     const W = "Your cover starts after 3 months of work, on 1 March 2027.";
     for (const t of [`You are covered for accidents from 1 December 2026.\n${W}`, `Accident cover starts at once.\n${W}`, `${W}\nYour cover for accidents starts on 1 December 2026.`, `Dental\n${W}`, `Overseas treatment\n${W}`, `Your spouse\n${W}`, `Rider: Critical Illness\n${W}`, `Example\n${W}`]) assert.equal(at(t), null, t);

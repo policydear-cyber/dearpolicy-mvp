@@ -1,5 +1,6 @@
 "use client";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
+import { rememberInvite } from "@/components/device-memory";
 import Link from "next/link";
 import { PRIVACY_NOTICE_FINAL } from "@/lib/privacy/notice-status";
 import { useSearchParams } from "next/navigation";
@@ -61,6 +62,8 @@ function LoginForm() {
   const params = useSearchParams();
   // Invited and new here: the sign-up page keeps the invitation, so they come back to join after creating an account.
   const inviteNext = safeInviteNext(params.get("next"));
+  // Forgetting the password here must not lose the invitation (components/device-memory).
+  useEffect(() => { if (inviteNext) rememberInvite(inviteNext); }, [inviteNext]);
   const [error, setError] = useState("");
   /** What to do next when signing in needs the emailed link: not an error. */
   const [notice, setNotice] = useState("");

@@ -6,6 +6,7 @@ import { sharingReads } from "@/lib/db/once-per-request";
 import { requireHouseholdContext, routeErrorResponse } from "@/lib/auth/request-context";
 import { loadPolicyDates } from "@/lib/policies/policy-dates-load";
 import { withRenewalPayBy } from "@/lib/policies/renewal-pay-by";
+import { withOwnDays } from "@/lib/policies/own-days";
 import { withTripsOver } from "@/lib/policies/trips-over";
 import { openingPersonId } from "@/lib/family/opening-person";
 import { lifeStages, type LifeCover, type LifeValueRow } from "@/lib/policies/life-stages";
@@ -36,6 +37,7 @@ async function stagesFor(request: NextRequest) {
     const loaded = await loadPolicyDates(ctx.householdId, isUuid(requested) ? requested : await openingPersonId(ctx.householdId));
     loaded.policies = await withTripsOver(ctx.householdId, loaded.policies).catch(() => loaded.policies);
     if (loaded.policies.some((p) => p.state === "no_date")) loaded.policies = await withRenewalPayBy(ctx.householdId, loaded.policies, singaporeDay(new Date())).catch(() => loaded.policies);
+    if (loaded.memberId) loaded.policies = await withOwnDays(ctx.householdId, loaded.policies, { id: loaded.memberId, name: loaded.name ?? "", relationship: loaded.relationship ?? null, dateOfBirth: loaded.dateOfBirth }, singaporeDay(new Date())).catch(() => loaded.policies);
     // A renewal not started yet is placed on the schedule in force, the policy the dates list keeps (Critic, PR 1053).
     const covers: LifeCover[] = (loaded.table?.covers ?? []).map((c) => ({ documentId: loaded.inForceDoc?.get(c.source.documentId) ?? c.source.documentId, coverKey: c.coverKey, name: c.cover || c.product || "",
       premiumEndDate: c.premiumEndDate ?? null, premiumTerm: c.premiumTerm ?? null, maturityDate: c.maturityDate ?? null, page: c.source.page ?? null }));

@@ -10,6 +10,7 @@
  * the verbatim page they cite. Pure functions; no I/O.
  */
 import { moneyShapedFigure } from "@/lib/documents/image-currency";
+import { letteredSignCurrency } from "@/lib/format/currency";
 import { HOUSEHOLD_CURRENCY_NOTE, type HouseholdPageCurrency } from "@/lib/documents/household-currency";
 import { OWN_FIGURE_CHECKS, amountOnlyInContext, figureContextWords, namePrinted as nameWordsOnLine, personOnlyInExample, specimenHeading, specimenPage } from "@/lib/documents/own-figure";
 import type { PolicyExtraction } from "@/lib/ai/extract-policy";
@@ -23,7 +24,7 @@ import { thousandsStyle } from "@/lib/documents/currency-misread";
 import { PESO_P } from "@/lib/documents/peso-mark";
 import { headingLines, withoutSchedulePointers } from "@/lib/documents/wording-heading";
 import { withPlainDates, writesMonthFirst } from "@/lib/documents/plain-dates";
-import { amountAppears, documentDateFrom, locatePassage, looksLikeInjectedInstruction, nameAppears, parsePrintedDate, printedDateMatches, printedDates } from "@/lib/documents/evidence";
+import { amountAppears, currenciesIn, documentDateFrom, locatePassage, looksLikeInjectedInstruction, nameAppears, parsePrintedDate, printedDateMatches, printedDates } from "@/lib/documents/evidence";
 
 type Page = { pageNumber: number; text: string; imageCurrency?: string; imageCurrencies?: string[] };
 const norm = (value: string) => String(value ?? "").normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase();
@@ -41,12 +42,14 @@ const plainName = (value: string) => String(value ?? "").normalize("NFD").replac
  * the word Thai policies print after the figure ("62,400.00 Baht"; TE2 round 70 #1), and "円" the sign Japanese policies print
  * ("3280円"; TE2 round 74 #1). The word "yen" and the Korean sign 원 have their own rules below (yenWordPrinted,
  * wonPrinted). */
-const MORE_CODES = "CAD|NZD|CHF|ZAR|JPY|CNY|RMB|INR|IDR|THB|VND|KRW|TWD|SEK|NOK|DKK|AED|SAR|QAR|BND|MXN|BRL|TRY|PLN|RUB|TL|₺|₽|zł|руб|VNĐ|Baht|BAHT|baht|円";
+const MORE_CODES = "CAD|NZD|CHF|ZAR|JPY|CNY|RMB|INR|IDR|THB|VND|KRW|TWD|SEK|NOK|DKK|AED|SAR|QAR|BND|MXN|BRL|KES|NGN|GHS|UGX|TZS|TTD|JMD|BBD|FJD|XCD|BZD|GYD|KYD|NAD|BWP|ZMW|MUR|PGK|[KTU][Ss][Hh][Ss]?\\.?|D[Hh][Ss]\\.?|GH[₵¢]|₵|₦|TRY|PLN|RUB|TL|₺|₽|zł|руб|VNĐ|Baht|BAHT|baht|円";
 /** Codes that are also medical or legal acronyms: they vouch only for a money-shaped figure (grouped thousands or two
  * decimals), never one in brackets. */
 // "TL" (the Turkish lira as Turkish policies print it: "18.450,00 TL") is also an abbreviation ("TL 5" a team or a level);
 // "TRY", "PLN" and "RUB" are also capitalised words ("PRESS TRY 5"; Critic on #1192).
-const ACRONYM_CODES = /^(?:CAD|SAR|AED|INR|TL|TRY|PLN|RUB|zł|руб)$/;
+// "TTD" is temporary total disability in every accident plan, "TSH" a thyroid test, "USH" a syndrome, "NAD" nothing abnormal
+// detected, "BWP" and "MUR" clinical shorthand, "DHS" a department: "TTD 104 weeks" is no 104 dollars (Critic 2 on #1597).
+const ACRONYM_CODES = /^(?:CAD|SAR|AED|INR|TL|TRY|PLN|RUB|TTD|NAD|BWP|MUR|TSHS?\.?|USHS?\.?|DHS\.?|zł|руб)$/;
 const CURRENCY_MARK = String.raw`(?:S\$|SG\$|US\$|HK\$|A\$|(?<![A-Za-z])(?:SGD|USD|HKD|AUD|RM|MYR|PHP|EUR|GBP)(?![A-Za-z])|₱|€|£|¥|₹|₩|฿|\$)`;
 /** A capital code run on from a lower-case word, with its figure right after: the space a PDF's text layer lost between
  * two table cells ("Sum InsuredSGD 100,000"). Matched case-sensitively, so a word that merely ends in a code's letters
@@ -1550,7 +1553,7 @@ function checkCoverage<C extends PolicyExtraction["insuredPeople"][number]["cove
     const onEvidence = (f: (line: string) => boolean) => near?.all ? evidenceLines.every(f) : evidenceLines.some(f);
     if (!evidenceLines.length) ok = false;
     else if (coverage.amount != null) {
-      ok = onEvidence((line) => moneyPrinted(line, Number(coverage.amount)) && (!coverage.currency || currencyOk(line, coverage.currency)));
+      ok = onEvidence((line) => moneyPrinted(line, Number(coverage.amount)) && (!coverage.currency || currencyOk(line, coverage.currency, Number(coverage.amount))));
       // A page whose text layer prints no currency, confirmed against its image, which prints one (lib/documents/image-currency):
       // a money-shaped figure on the evidence line is confirmed only in exactly that currency (Critic #417 C1, C2).
       const code = coverage.sourcePage != null ? imageCurrency.get(coverage.sourcePage) : undefined;
@@ -1655,10 +1658,19 @@ function closestLines(lines: string[], evidence: string): { lines: string[]; all
   const held = top.filter((line) => tokenShare(line, evidence) >= 0.7);
   return { lines: all && held.length < top.length ? [] : held, all };
 }
-function currencyOk(line: string, currency: string) {
+function currencyOk(line: string, currency: string, amount: number) {
   const code = currency.toUpperCase();
+  // "TT$100,000" and "KSh 500,000" name their own currency: a reading in any other is not what the line prints. The sign on the
+  // figure itself decides; a conversion beside it ("$500,000 (KSh 49,000,000)") says nothing of it (Critic 2 on #1597).
+  const beside = [...line.matchAll(new RegExp(String.raw`(?<![\d.,])${digitsPattern(amount)}(?!\d|[.,]\d)`, "g"))].map((m) => /\S*[ \u00a0]?$/.exec(line.slice(0, m.index))![0]);
+  const signs = beside.map((sign) => letteredSignCurrency(sign + "1"));
+  if (!signs.includes(code) && !beside.some((sign, i) => !signs[i] && /\p{Sc}[ \u00a0]?$/u.test(sign))) {
+    if (signs.some(Boolean)) return false;
+    const lettered = letteredSignCurrency(line);
+    if (lettered && lettered !== code && !new RegExp(String.raw`(?<![A-Za-z])${code}(?![A-Za-z])`).test(line) && !currenciesIn(line).has(code)) return false;
+  }
   if (code === "SGD") return /S\$|(?<![A-Za-z])SGD(?![A-Za-z])|SG\$/i.test(line) || new RegExp(GLUED_CODE("SGD")).test(line)
-    || !(/US\$|(?<![A-Za-z])(?:USD|RM|MYR)(?![A-Za-z])|€|£|HK\$/i.test(line) || new RegExp(GLUED_CODE("USD|RM|MYR")).test(line));
+    || !(/US\$|(?<![A-Za-z])(?:USD|RM|MYR)(?![A-Za-z])|€|£|(?<![A-Za-z])(?:HK|NZ|NT|MX|A|B|C|R|Z)\$/i.test(line) || new RegExp(GLUED_CODE("USD|RM|MYR")).test(line));
   if (code === "USD") return /US\$|(?<![A-Za-z])USD(?![A-Za-z])/i.test(line) || new RegExp(GLUED_CODE("USD")).test(line);
   return true;
 }

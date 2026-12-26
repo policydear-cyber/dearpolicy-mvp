@@ -26,6 +26,12 @@ export const travelPaper = (p: Pick<Paper, "policy_type" | "product_name">): boo
 /** Travel cover that is no one trip and may be renewed, by its name: a half-yearly multi-trip plan, a monthly plan for
  * someone living abroad, a student's (Critic). */
 const MAY_RENEW = /\b(?:annual|yearly|year[\s-]?round|multi(?:ple)?[\s-]?trips?|half[\s-]?year\w*|(?:six|6|three|3)[\s-]?months?|monthly|quarterly|subscription|renew\w*|frequent|expat\w*|nomads?|long[\s-]?stay|stud(?:y|ents?))\b/i;
+/** A trip's own cover, paid once whether or not its paper says so: a product whose name says "trip", for a hundred
+ * days at most; never a plan that may be renewed or paid monthly. A plan named only "Travel" is not known to be one trip. Days are day numbers. */
+export function oneTrip(product: string | null | undefined, start: number | null, end: number | null): boolean {
+  if (!product || start == null || end == null || end < start || SCHEME_NAME.test(product) || MAY_RENEW.test(product) || !travelName({ product })) return false;
+  return /\btrip\b/i.test(product) && end - start <= 100;
+}
 /** A policy whose papers start a term or more before its last one did was renewed once: it may be again. A receipt from the
  * weeks before a trip is no earlier term. */
 const EARLIER_TERM_DAYS = 80;
