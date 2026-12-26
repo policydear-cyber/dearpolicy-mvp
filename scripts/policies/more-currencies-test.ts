@@ -56,5 +56,9 @@ T("C6b a sentence that prints two currencies keeps each figure's own (Test engin
 T("C7 a monthly sum is said to be a month's in these currencies too, never one lump sum", () => {
   for (const c of ["S$", "AED ", "ZAR ", "NT$", "\u20a9"]) { assert.equal(paidMonthly("Income benefit", `Income benefit ${c}2,000 per month`), true, c); assert.equal(paidMonthly("Income benefit", `Income benefit ${c}2,000 per month, up to ${c}48,000`), false, "two figures: " + c); }
 });
+T("C8 a heading's own initials in brackets are no currency", () => {
+  for (const h of ["Group Hospital & Surgical (GHS)\tLimit", "Group Hospital & Surgical (GHS)\tPlan 1", "Hong Kong (SAR)\tLimit", "Search and Rescue (SAR)\tLimit"]) assert.deepEqual(benefitRowsFromText(`${h}\nRoom and board\t500\nSurgery\t20,000`), [], h);
+  for (const [h, c] of [["Benefit\tLimit (GHS)", "GHS"], ["Benefit\tLimit in Saudi Arabian Riyals (SAR)", "SAR"], ["Schedule of Benefits (GHS)\tLimit", "GHS"]]) assert.deepEqual(benefitRowsFromText(`${h}\nRoom and board\t500\nSurgery\t20,000`).map((r) => r.value), [`${c}500`, `${c}20,000`], h);
+});
 console.log(`more currencies: ${failed} failed`);
 if (failed) process.exit(1);

@@ -907,6 +907,17 @@ function namedByTime(label:string){
  * A page or a table's title may state the currency instead ("All amounts are in S$", lib/documents/said-currency.ts). Then
  * no column says it is money, so a column is priced only when its heading does ("Sum assured", "Limit", "Plan A"). */
 const HEADING_CURRENCY=new RegExp(String.raw`\(\s*(?:in\s+)?(${CURRENCY_MARKER})\s*\)$`);
+/** The currency in brackets at the end of a heading, never the heading's own initials: "Group Hospital & Surgical (GHS)" is
+ * an employer's hospital cover and no Ghana cedi, "Hong Kong (SAR)" no riyal (Critic). */
+const CURRENCY_WORDS=/\b(?:dollars?|dirhams?|riyals?|rials?|rand|shillings?|naira|cedis?|rupees?|taka|won|dong|pesos?|kron\w+|kr\u00f3n\w+|forints?|lei|leu|reais|real|pounds?|sheqels?|shekels?|patacas?|kyats?|riels?)\b/i;
+function headingCurrency(cell:string):string|null{
+  const m=HEADING_CURRENCY.exec(cell);
+  if(!m)return null;
+  const before=cell.slice(0,m.index);
+  if(!/^[A-Z]{3}$/.test(m[1])||CURRENCY_WORDS.test(before))return m[1];
+  const words=before.toUpperCase().match(/[A-Z]+/g)??[],initials=(list:string[])=>list.map(w=>w[0]).join("");
+  return initials(words).includes(m[1])||initials(words.filter(w=>!/^(?:AND|OF|THE|FOR)$/.test(w))).includes(m[1])||(m[1]==="SAR"&&/\b(?:hong\s*kong|macau|macao)\s*$/i.test(before))?null:m[1];
+}
 const BARE_FIGURE=/^(?:\d{1,3}(?:,\d{3})+|\d{1,9})(?:\.\d{1,2})?$/;
 const SCALES_FIGURES=/\b(?:thousands?|millions?|billions?|in\s+units\s+of|multiples\s+of)\b|['\u2019]\s?000|\b000s\b|\(\s*000\s*\)/i;
 const COVER_CONDITION=/\s*\(?\b(?:(?:up\s+)?(?:to|until|till|before|after|from|below|under)\s+age\s+\d+|(?:up\s+to|max(?:imum)?(?:\s+of)?|for|within|after|first)\s+(?:the\s+first\s+)?\d+\s+(?:consecutive\s+)?(?:days?|nights?|weeks?|months?|years?|visits?)(?:\s+(?:of|from)\s+(?:the\s+)?(?:accident|injury|diagnosis|admission|discharge))?)\b\)?/gi;
@@ -1105,7 +1116,7 @@ function withColumnCurrency(printed:PageLine[]):PageLine[]{
     const unheaded=unheadedAmount(lines,i,said(i));
     if(unheaded){out[i]=unheaded;continue;}
     const cost=(cell:string)=>PREMIUM_COLUMN.test(cell);
-    let marks=head.map((cell,col)=>col&&!cost(cell)?HEADING_CURRENCY.exec(clean(cell))?.[1]??null:null);
+    let marks=head.map((cell,col)=>col&&!cost(cell)?headingCurrency(clean(cell)):null);
     // The signs on a line of their own under the headings ("Benefit | Classic | Deluxe" / " | S$ | S$"): the two lines are
     // one heading, so it is moved down over them.
     const under=lines[i+1]?.rawCells??lines[i+1]?.cells??[];
@@ -1115,7 +1126,7 @@ function withColumnCurrency(printed:PageLine[]):PageLine[]{
     }
     if(!marks.some(Boolean)){
       // The first column's heading may state it for the table ("Benefits (S$) | Classic | Deluxe").
-      const sign=(/\b(?:premiums?|contributions?|fees?|charges?)\b/i.test(head[0])?null:HEADING_CURRENCY.exec(clean(head[0]))?.[1])??said(i);
+      const sign=(/\b(?:premiums?|contributions?|fees?|charges?)\b/i.test(head[0])?null:headingCurrency(clean(head[0])))??said(i);
       if(sign)marks=head.map((cell,col)=>col&&!cost(cell)&&pricedColumn(clean(cell))?sign:null);
     }
     if(!marks.some(Boolean))continue;
