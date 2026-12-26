@@ -60,7 +60,7 @@ async function pure() {
     const M = "Maternity benefits start after 10 months of cover", A = "Insured person: Selby Corrin", B = "Insured person: Tove Corrin", C = "Insured person: Ana Corrin";
     for (const t of [`${A}\n${B}`, `${A}\n\n${B}\n${C}`]) assert.equal(say(H, `${t}\n${M}.`), `Printed on this policy: ${M}`, t);
     const BORN = "A newborn is covered free for the first 30 days after birth.\nYou can add your baby within 60 days of birth without health questions.";
-    for (const t of [`${A}\n${B}\n${M}.\n${BORN}`, `${A}\n${M}.\n${BORN}`]) assert.equal(say(H, t), `Printed on this policy: ${M}`, t);
+    for (const t of [`${A}\n${B}\n${M}.\nWe cover your new baby from birth.`, `${A}\n${B}\n${M}.\n${BORN}`, `${A}\n${M}.\n${BORN}`]) assert.equal(say(H, t), `Printed on this policy: ${M}`, t);
     assert.equal(say(H, `${A}\n${B}\n${M}.\nA newborn is covered if your spouse is insured.`), null);
     for (const t of [`${A}\nPlan A\n${B}\n${M}.`, `${A}\n${B}\n${M}.\n${C}`, `${A}\n${M}.\n${B}`, `Spouse Tove Corrin\n${A}\n${C}\n${M}.`, `Insured person: Selby Corrin and Tove Corrin\n${C}\n${M}.`, `Member: Selby Corrin\n${B}\n${M}.`, `${A}\n${B}\n${M}.\nDependants are covered from birth.`]) assert.equal(say(H, t), null, t);
   });

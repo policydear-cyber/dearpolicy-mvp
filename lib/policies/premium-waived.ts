@@ -19,6 +19,7 @@ const SHAPES = [String.raw`${PREMIUMS}\s+(?:(?:will\s+)?(?:stop|cease)|(?:has|ha
   String.raw`${PREMIUMS}\s+(?:is|are|will\s+be|has\s+been|have\s+been)\s+(?:now\s+)?waived${FROM}${WHILE}?`, String.raw`${PREMIUMS}\s+(?:is|are|has\s+been|have\s+been)\s+(?:now\s+)?waived${WHILE}`,
   String.raw`you\s+(?:do|will)\s+not\s+(?:need|have)\s+to\s+pay\s+${PREMIUMS}(?:${FROM}?${WHILE})`,
   String.raw`we\s+(?:will\s+waive|have\s+(?:now\s+)?waived|are\s+waiving|waive)\s+${PREMIUMS}(?:${FROM}${WHILE}?|${WHILE})`]
+  .concat(String.raw`no\s+(?:(?:further|more)\s+)?premiums?\s+(?:is|are|will\s+be)\s+(?:due|payable|needed|required)(?:${FROM}?${WHILE})`)
   .map((s) => new RegExp(`^${s}[.!]?$`, "iu"));
 /** The claim is being paid, in the letter's own words, and not only that it might be. */
 const PAID = /\bwe\s+(?:have\s+(?:now\s+)?(?:approved|accepted)|(?:will|are\s+going\s+to|now)\s+pay|are\s+paying)\b(?=[^.]*\b(?:claims?|benefits?|income|payments?|care)\b|[^.]*\d)(?![^.]*\b(?:address|claims\s+(?:within|in))\b)|\bclaim\s+(?:has\s+been|is|was)\s+(?:now\s+)?(?:approved|accepted)\b/i, IF = /\b(?:if|once|when|unless|until|not|cannot|could|may|might|example|sample|specimen)\b/i;
