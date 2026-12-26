@@ -117,5 +117,6 @@ export function takenOffFor(name: string, names: readonly string[], sentences: r
     return from.length > 0 && to.length > 0 && (from.includes(name) || to.includes(name));
   }).map((s) => s.sentence);
 }
-/** Whether a condition is such a sentence: it says what a payment does to another amount, not how much this one pays. */
-export const tiesAmounts = (condition: string) => takenOffSentences([{ text: condition }]).some((s) => s.to.length > 0);
+/** Whether a condition is such a sentence: it says what a payment does to another amount, or how long a person is off work before income
+ * is paid, not how much this one pays. */
+export const tiesAmounts = (condition: string) => takenOffSentences([{ text: condition }]).some((s) => s.to.length > 0 || (!!s.wait && !/\bperiod\b/i.test(condition)));

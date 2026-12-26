@@ -47,13 +47,13 @@ async function main() {
       await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source) VALUES($1,$2,$3,'upload')", [pid, member, id]);
       await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)", [id, pid, `Policy Schedule\n${product}\nPolicy no. ${number}\nInsured: ${person}\n${rows.map((r) => r[2]).join("\n")}\n${more}`]);
       const document = { document: { kind: "personal_proof", product, insurer: "Tern Life", namedPeople: [person], plan: null, periodFrom: null, periodTo: null },
-        covers: rows.map((r) => ({ person, product, cover: r[0], plan: null, riderOf: null, policyNumber: number, sumInsured: null, asOf: null, premium: null, premiumFrequency: null, startDate: null, endDate: null, page: 1, quote: r[2] })),
+        covers: rows.map((r) => ({ person, product, cover: r[0], plan: null, riderOf: null, policyNumber: number, sumInsured: r[3] === "amount" ? r[1] : null, asOf: null, premium: null, premiumFrequency: null, startDate: null, endDate: null, page: 1, quote: r[2] })),
         benefits: rows.map((r, i) => ({ section: null, column: null, benefit: r[0], pays: r[3], value: r[1], period: r[4], basis: null, percentOf: r[3] === "percent" ? "printed_amount" : null, baseAmount: null, baseQuote: null, cap: null, capQuote: null, conditions: [], page: 1, quote: r[2], _link: i })) };
       await query("INSERT INTO benefit_readings(policy_id,account_id,reading,model,prompt_version,read_at) VALUES($1,$2,$3::jsonb,'test',$4,now())", [pid, id, JSON.stringify({ document, pages: [] }), PROMPT_VERSION]);
       for (const r of rows) await query("INSERT INTO policy_benefits(account_id,policy_id,benefit_name,formula_kind,formula_value,currency,source_page,quote) VALUES($1,$2,$3,$6,$4,'SGD',1,$5)", [id, pid, r[0], r[1], r[2], r[3] === "percent" ? "percent" : "fixed"]);
       const data = await (await coverage(new NextRequest("http://localhost/api/benefit-table"))).json() as BenefitTableData;
       const listed = await (await schedule(new NextRequest(`http://localhost/api/benefits?familyMemberId=${member}`))).json() as { benefits: { benefitName: string; pays: string; conditions: string[] }[] };
-      const seen = await (await home(new NextRequest("http://localhost/api/dashboard"))).json(); if (process.env.SHOW) console.log("HOME", JSON.stringify(seen).slice(0, 6000)); const tiles = JSON.stringify(seen).match(/"amount":\d+/g) ?? [];
+      const tiles = (await (await home(new NextRequest("http://localhost/api/dashboard"))).json()).coverages.find((c: { category: string }) => c.category === "Disability Income"); if (process.env.SHOW) console.log("HOME", JSON.stringify(tiles));
       if (process.env.SHOW) console.log(renderToStaticMarkup(createElement(BenefitTableCoverage, { data })).replace(/<[^>]+>/g, " ").replace(/\s+/g, " "), listed.benefits);
       return { shown: renderToStaticMarkup(createElement(BenefitTableCoverage, { data })).replace(/<[^>]+>/g, " ").replace(/\s+/g, " "), listed: listed.benefits, tiles };
     };
@@ -63,10 +63,9 @@ async function main() {
       assert.ok(shown.includes(SAID), shown); assert.doesNotMatch(shown, /not captured/); assert.equal(shown.split("up to S$6,000 a month").length, 2, shown);
       assert.deepEqual(listed.map((b) => b.conditions.filter((c) => c === SAID).length), [1]);
     });
-    await test("control: without the sentence nothing is said, and Home's amounts are the same either way", async () => {
-      const rows: typeof INCOME = [["Income protection", 3000, "Income protection: S$3,000 a month", "per_period", "month"]], plain = await pages("Thank you.", rows), waits = await pages(SAID, rows);
-      assert.doesNotMatch(plain.shown, /unable to work/); assert.ok(waits.shown.includes(SAID)); assert.deepEqual(waits.tiles, plain.tiles);
-      if (process.env.SHOW) console.log(plain.tiles);
+    await test("control: without the sentence nothing is said, and Home's amount is the same either way", async () => {
+      const rows: typeof INCOME = [["Disability income benefit", 3000, "Disability income benefit: S$3,000 per month", "per_period", "month"]], plain = await pages("Thank you.", rows), waits = await pages(SAID, rows);
+      assert.doesNotMatch(plain.shown, /unable to work/); assert.ok(waits.shown.includes(SAID)); assert.equal(plain.tiles.displayAmount, "S$3,000 a month"); assert.deepEqual(waits.tiles, plain.tiles);
     });
   }
   console.log(`income wait: ${passed} passed, ${failures.length} failed`);
