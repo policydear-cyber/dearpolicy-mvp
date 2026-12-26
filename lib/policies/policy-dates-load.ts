@@ -1,3 +1,4 @@
+import { COVER_START_SQL, coverStartsLater } from "@/lib/coverage/cover-starts-later";
 import { printedDay } from "@/lib/benefit-table/dates";
 import { maturityDay, maturityDayCame } from "@/lib/policies/printed-ended";
 import { coverMaturesOn, printedMaturityOn } from "@/lib/policies/maturity-date";
@@ -317,6 +318,20 @@ async function readPolicyDates(accountId: string, memberId: string | null, opts:
   for (const p of policies) {
     if (p.maturesOnEnd || !maturable(p)) continue;
     if (coverMaturesOn(maturing, p.documentIds, p.endsOn, dayOf)) p.maturesOnEnd = true;
+  }
+  // A certificate of a plan that has started may start this person's cover later (TE2 round 198 #2): "Cover from ... until".
+  const running = (p: PolicyDate) => !!p.endsOn && !p.startsText && !p.severalPolicies && (p.state === "until" || p.state === "ends_soon");
+  const runningIds = [...new Set(policies.filter(running).flatMap((p) => p.documentIds))];
+  if (runningIds.length) {
+    const pages = (await query<{ policy_id: string; effective_date: string | null; dates: boolean; text: string | null }>(
+      `SELECT p.id::text AS policy_id,p.effective_date::text AS effective_date,p.document_role IN ('personal_schedule','schedule','certificate') AS dates,
+              (SELECT string_agg(w.text,E'\\n' ORDER BY w.page_number) FROM policy_pages w WHERE w.policy_id=p.id AND w.account_id=p.account_id AND w.text ~* $3) AS text
+         FROM policies p WHERE p.account_id=$1 AND p.id = ANY($2::uuid[]) AND ${activePredicate("p")}`, [accountId, runningIds, COVER_START_SQL]).catch(() => ({ rows: [] as { policy_id: string; effective_date: string | null; dates: boolean; text: string | null }[] }))).rows;
+    for (const p of policies) if (running(p)) {
+      const days = pages.filter((r) => r.dates && p.documentIds.includes(r.policy_id)).map((r) => coverStartsLater(r.text, r.effective_date));
+      const day = days.length && days.every((d) => d != null) ? Math.min(...(days as number[])) : null;
+      if (day != null && day > today && day < dayOf(p.endsOn)!) p.startsText = dayText(day);
+    }
   }
   // Last, once the policy's own dates are settled: a letter that ends only this person's cover, while the policy goes on for
   // the others (TE2 round 156 #1, #2). Never while reading another person's list for the carry above.
