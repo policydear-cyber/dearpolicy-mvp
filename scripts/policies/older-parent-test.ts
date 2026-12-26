@@ -41,6 +41,9 @@ async function main() {
       ["We pay claims within 10 days.", "Premiums stop while the claim is paid."], ["We have approved your change of address.", "Premiums stop while the claim is paid."],
       ...["Premiums start again from 1 December 2026.", "Please keep paying your premiums until we write to you.", "Your care payments ended on 1 December 2026."].map((l) => [OK, "Premiums stop from 1 October 2026 while the claim is paid.", l])]) assert.equal(waived(...l), null, l.join(" / "));
     assert.ok(waived(OK, "Premiums stop from 1 October 2026 while the claim is paid.", "Premiums start again when payments stop."));
+    const REVIEW = "Please send us a doctor's review form by 31 March 2027, or payments will stop.";
+    assert.equal(waived(OK, "We will pay S$1,200.00 a month from 1 October 2026.", "Premiums stop from 1 October 2026 while the claim is paid.", REVIEW), "Premiums stop from 1 October 2026 while the claim is paid"); assert.equal(letterAsksPremiumsAgain([{ text: REVIEW }]), false);
+    for (const l of ["Payments will stop on 1 January 2027.", "Please pay your premiums again by 31 March 2027, or payments will stop.", "Please send us your premium by 31 March 2027, or payments will stop."]) assert.equal(waived(OK, "Premiums stop from 1 October 2026 while the claim is paid.", l), null, l);
     for (const t of ["We have stopped your care payments.", "Please continue to pay your premiums.", "Your premiums start again from 1 January 2027.", "Premium due: S$74.00", "Your care claim ended on 1 December 2026."]) assert.equal(letterAsksPremiumsAgain([{ text: t }]), true, t);
     assert.equal(letterAsksPremiumsAgain([{ text: "Premiums stop from 1 October 2026 while the claim is paid." }]), false);
   });
@@ -74,7 +77,7 @@ async function main() {
         const plan = await paper("personal_schedule", "2012-08-01", "2099-07-31", ["Insured person: Runa Vik", "Care benefit: S$1,200 a month"]);
         if (son) await paper("certificate", "2012-08-01", "2099-07-31", ["Insured person: Odd Vik", "Care benefit: S$1,200 a month"], son);
         if (counted) await query("INSERT INTO premium_records(account_id,family_member_id,policy_id,source_document_id,insurer,product_name,policy_number,amount,currency,frequency) VALUES($1,$2,$3,$3,'Fjord Life','Fjord Care Plan','FC-33905',74,'SGD','monthly')", [id, runa, plan]);
-        await paper("insurer_letter", null, null, [`Date: ${words(day(-60))}`, "Dear Signe Vik", "We have approved the care claim for Runa Vik.", `Premiums stop from ${words(day(-50))} while the claim is paid.`]);
+        await paper("insurer_letter", null, null, [`Date: ${words(day(-60))}`, "Dear Signe Vik", "We have approved the care claim for Runa Vik.", `Premiums stop from ${words(day(-50))} while the claim is paid.`, `Please send us a doctor's review form by ${words(day(95))}, or payments will stop.`]);
         if (later) await paper(later.role, null, null, [`Date: ${words(day(-5))}`, later.text]);
         const r = await GET(new NextRequest("http://localhost/api/premiums/summary")); assert.equal(r.status, 200);
         const people = (await r.json()).people as { id: string; premiums: { items: unknown[]; missing: string[]; note: string | null; uploadCanHelp: boolean } }[], p = people.find((x) => x.id === runa)!.premiums;

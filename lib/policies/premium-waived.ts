@@ -26,6 +26,10 @@ const PAID = /\bwe\s+(?:have\s+(?:now\s+)?(?:approved|accepted)|(?:will|are\s+go
 const BOUNDS_IT = /^(?:this|it|that|however|but|unless|except\w*|provided|only\s+if|if|subject\s+to)\b/i;
 /** A later letter that may take it back: premiums asked for again, or the claim over. */
 const TAKES_BACK = /\b(?:continue|keep|carry\s+on)\b[^.]{0,30}\bpay\w*\b[^.]{0,30}\bpremiums?\b|\b(?:stopped|ended|suspended)\b[^.]{0,30}\b(?:claim|benefit|payments?|income)\b|\bpremiums?\b[^.]{0,80}\b(?:again|resum\w*|restart\w*|start|due|payable|overdue|outstanding|arrears)\b|\b(?:resum\w*|restart\w*)\b[^.]{0,60}\bpremiums?\b|\b(?:claim|benefit|payments?)\b[^.]{0,60}\b(?:ended|ends?|stopped|stops?|closed|declined|cease[sd]?|suspended)\b/i;
+/** What happens if a paper isn't sent, not a change: "Please send us a doctor's review form by 31 March 2027, or payments will stop."
+ * (TE2 on #1628). A request about premiums is never set aside. */
+const OR_ELSE = /^(?:please|kindly|you\s+(?:must|need\s+to|should|have\s+to))\s+(?:send|return|give|provide|submit|complete|sign|tell|let|upload|post)\b(?![^.]*\bpremiums?\b)[^.;]*?,?\s+(?:or(?:\s+else)?|otherwise),?\s+[^.;]*\bwill\b[^.;]*[.!]?$/i;
+const takesBack = (s: string) => TAKES_BACK.test(s) && !OR_ELSE.test(s) && !SHAPES.some((re) => re.test(s));
 
 /** The one sentence of a letter, once its day has come; null when it has none, or two. Pure. */
 export function premiumWaivedOf(pages: readonly { text: string }[], today: number): string | null {
@@ -33,7 +37,7 @@ export function premiumWaivedOf(pages: readonly { text: string }[], today: numbe
   if (!every.some((s) => /\b(?:claim|benefit)\b/i.test(s)) || !every.some((s) => PAID.test(s) && !IF.test(s))) return null;
   // The same letter says when premiums or payments changed again: half of that is not quoted. "Premiums start again when
   // payments stop." is the same rule said twice.
-  if (every.some((s) => TAKES_BACK.test(s) && !SHAPES.some((re) => re.test(s)) && !/\b(?:if|when|once|after)\b/i.test(s))) return null;
+  if (every.some((s) => takesBack(s) && !/\b(?:if|when|once|after)\b/i.test(s))) return null;
   const said = every.flatMap((s, i) => {
     const m = s.length <= 200 ? SHAPES.map((re) => re.exec(s)).find(Boolean) : null;
     if (!m) return [];
@@ -42,7 +46,7 @@ export function premiumWaivedOf(pages: readonly { text: string }[], today: numbe
   });
   return said.length && said.every((s) => s === said[0]) ? said[0]?.replace(/[.!]$/, "") ?? null : null;
 }
-export const letterAsksPremiumsAgain = (pages: readonly { text: string }[]) => pages.flatMap((p) => sentencesOf(p.text)).some((s) => TAKES_BACK.test(s) && !SHAPES.some((re) => re.test(s)));
+export const letterAsksPremiumsAgain = (pages: readonly { text: string }[]) => pages.flatMap((p) => sentencesOf(p.text)).some(takesBack);
 
 export type WaivedPremium = { number: string; insurer: string | null; sentence: string };
 /** This person's policies whose newest word is such a letter, by policy number. */
