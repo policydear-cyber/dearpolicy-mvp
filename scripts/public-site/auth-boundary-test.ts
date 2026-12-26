@@ -231,10 +231,18 @@ test("the public pages reach no database, session, household, document, chat or 
   }
 });
 
+test("the logo every page downloads first stays light: it was a quarter of the landing page's download", () => {
+  for (const shell of ["components/AppShell.tsx", "components/public/PublicShell.tsx"]) {
+    const files = [...readFileSync(shell, "utf8").matchAll(/className="brand-logo" src="([^"]+)"/g)].map((m) => m[1]);
+    assert.ok(files.length > 0, shell);
+    for (const file of files) assert.ok(readFileSync(`public${file}`).length < 25_000, `${file} in ${shell}`);
+  }
+});
+
 test("robots.txt lets crawlers read only the landing page, Learn and the share image; the sitemap lists only public pages", async () => {
   const robots = (await import("../../app/robots")).default();
   const rule = Array.isArray(robots.rules) ? robots.rules[0] : robots.rules;
-  assert.deepEqual(rule.allow, ["/$", "/learn", "/_next/static/", "/dearpolicy-logo.png", "/icon.png", "/opengraph-image.png", "/twitter-image.png"]);
+  assert.deepEqual(rule.allow, ["/$", "/learn", "/_next/static/", "/dearpolicy-logo.png", "/dearpolicy-logo.webp", "/icon.png", "/opengraph-image.png", "/twitter-image.png"]);
   assert.deepEqual(rule.disallow, ["/"]);
   assert.equal(robots.sitemap, "https://dearpolicy-mvp.vercel.app/sitemap.xml");
   const urls = (await import("../../app/sitemap")).default().map((e) => new URL(e.url).pathname);

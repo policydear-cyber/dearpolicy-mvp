@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { isUuid, isValidDateString } from "@/lib/db/client";
 import { requireHouseholdOwnerContext, routeErrorResponse } from "@/lib/auth/request-context";
+import { anotherHouseholdIsOpen } from "@/lib/household/shown-household";
 import { createUserSupabaseClient } from "@/lib/db/authz-client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { hasSexColumn, parseSex } from "@/lib/household/member-profile";
@@ -20,6 +21,8 @@ class SelfProfileConflict extends Error {}
 export async function PATCH(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   try {
     const ctx = await requireHouseholdOwnerContext(request);
+    const elsewhere = anotherHouseholdIsOpen(ctx.householdId, request.nextUrl.searchParams.get("household"));
+    if (elsewhere) return elsewhere;
     const { id } = await context.params;
     if (!isUuid(id)) return NextResponse.json({ error: "Family member not found" }, { status: 404 });
     const body = (await request.json().catch(() => ({}))) as { displayName?: string; relationship?: string; dateOfBirth?: string | null; preferredName?: string | null; notes?: string | null; sex?: unknown };
@@ -94,6 +97,8 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
 export async function DELETE(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   try {
     const ctx = await requireHouseholdOwnerContext(request);
+    const elsewhere = anotherHouseholdIsOpen(ctx.householdId, request.nextUrl.searchParams.get("household"));
+    if (elsewhere) return elsewhere;
     const { id } = await context.params;
     if (!isUuid(id)) return NextResponse.json({ error: "Family member not found" }, { status: 404 });
     const idempotencyKey = request.headers.get("idempotency-key") || `delete:${id}`;

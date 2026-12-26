@@ -51,8 +51,8 @@ export async function POST(request: NextRequest) {
       // Authorize the specific policy against this household before doing
       // anything else -- a client-supplied policyId for another household's
       // document must not even reveal whether it exists.
-      const result = await client.query<{ family_member_id: string; storage_key: string; processing_status: string; updated_at: string }>(
-        `SELECT family_member_id,storage_key,processing_status,updated_at FROM policies WHERE id=$1 AND account_id=$2 AND ${activePredicate()}`,
+      const result = await client.query<{ family_member_id: string; storage_key: string; processing_status: string; updated_at: string; set_aside: boolean }>(
+        `SELECT family_member_id,storage_key,processing_status,updated_at,superseded_at IS NOT NULL AS set_aside FROM policies WHERE id=$1 AND account_id=$2 AND ${activePredicate()}`,
         [body.policyId, ctx.householdId],
       );
       return result.rows[0] ?? null;
@@ -70,6 +70,9 @@ export async function POST(request: NextRequest) {
     }
 
     if (!policy) return NextResponse.json({ error: "Document not found" }, { status: 404 });
+    // Intake never reads a document set aside: queued, it would stay queued, and a schedule waiting for its start would drop
+    // out of its list and never come in (Critic on #1570).
+    if (policy.set_aside) return NextResponse.json({ error: "This document isn't in use now: another schedule or copy of the same policy is. There is nothing to read again." }, { status: 409 });
 
     // A locked PDF is read only with its password, which is never stored. Read again without it, or with a mistyped one,
     // would fail and take the document's working reading with it (19 Nov: a group certificate's 310 rows), so it is
