@@ -3,7 +3,7 @@
  *   npm run -s documents:no-policy-number-test */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { onlyNumberMissing } from "@/lib/documents/fact-check";
+import { onlyNumberMissing, plausibleRole } from "@/lib/documents/fact-check";
 import { NO_NUMBER_NOTE, longListAdvice, noNumberAdvice } from "@/lib/documents/failure-advice";
 import { buildCodeOnlyExtraction, type PolicyExtraction } from "@/lib/ai/extract-policy";
 import { readyNote, verifiedExtraction } from "@/lib/rag/ingest";
@@ -25,11 +25,11 @@ T("N2 its kind is indeed not kept, so its cover is not counted", () => {
   assert.equal(x.documentRole, null); assert.equal(x.personalCoverageConfirmed, false); assert.deepEqual(x.insuredPeople.map((p) => p.name), ["Oriel Tamsin"]);
 });
 T("N3 a page with its number is not one of these", () => {
-  for (const number of ["Policy number: HB-20931", "Certificate No. 88123", "Membership number: 5512093"]) assert.equal(missing(`Certificate of Insurance\n${number}\n${REST}`), false, number);
+  for (const number of ["Policy number: HB-20931", "Certificate No. 88123", "Membership number: 5512093", "Policy #: HB-20931", "Policy Ref: HB-20931", "Member ID: HB-20931", "Certificate # 88123"]) assert.equal(missing(`Certificate of Insurance\n${number}\n${REST}`), false, number);
 });
 T("N4 a quotation, a sample, a paper that gives no cover, a guide or a receipt is never told its number is missing", () => {
   for (const text of [`Insurance Quotation\n${REST}`, `Sample Certificate of Insurance\n${REST}`, `Certificate of Insurance\nSPECIMEN\n${REST}`, `Certificate of Insurance\nThis policy has been cancelled.\n${REST}`,
-    `Product Summary\n${REST}`, `Official Receipt\n${REST}`, `Application for Insurance\n${REST}`]) assert.equal(missing(text), false, text.split("\n").slice(0, 2).join(" / "));
+    `Product Summary\n${REST}`, `Official Receipt\n${REST}`, `Application for Insurance\n${REST}`, `Welcome to Harbour Life\n${REST}`, `Example Certificate of Insurance\n${REST}`, `Harbour Life\nDear Oriel Tamsin\n${REST}`]) assert.equal(missing(text), false, text.split("\n").slice(0, 2).join(" / "));
   for (const role of ["premium_receipt", "policy_wording", "medical_bill", "other", null] as const) assert.equal(missing(`cate of Insurance\n${REST}`, role), false, String(role));
   assert.equal(missing(`cate of Insurance\n${REST}`, "certificate", []), false, "nobody named");
 });
@@ -39,7 +39,23 @@ T("N5 the document's card says what is missing and what helps", () => {
   assert.equal(advice?.what, NO_NUMBER_NOTE); assert.match(advice!.next, /whole page showing/);
   assert.equal(noNumberAdvice("Ready."), null); assert.equal(noNumberAdvice(null), null); assert.equal(longListAdvice(`Ready. ${note}`), null);
   assert.match(readFileSync("app/policies/page.tsx", "utf8"), /data-testid="no-policy-number"><span>\{noNumber\.what\}/);
-  assert.match(readFileSync("lib/rag/ingest.ts", "utf8"), /if \(!extraction\.documentRole && onlyNumberMissing\(raw\.documentRole,[\s\S]{0,200}messyNotes\.push\(NO_NUMBER_NOTE\)/);
+  assert.match(readFileSync("lib/rag/ingest.ts", "utf8"), /if \(!extraction\.documentRole && !extraction\.policyNumber && !extraction\.groupPolicyNumber && onlyNumberMissing\(raw\.documentRole,[\s\S]{0,200}messyNotes\.push\(NO_NUMBER_NOTE\)/);
+});
+const kind = (text: string, role: PolicyExtraction["documentRole"], names = ["Oriel Tamsin"]) => plausibleRole(role, text, page(text), [], names);
+T("N6 a number under a shorter label keeps the kind; a label with no number does not", () => {
+  for (const n of ["Policy #: HB-20931", "Policy Ref: HB-20931", "Member ID: HB-20931"]) { assert.equal(kind(`Personal Accident Plan\n${n}\n${REST}`, "personal_schedule"), "personal_schedule", n); assert.equal(kind(`Certificate of Insurance\n${n}\n${REST}`, "certificate"), "certificate", n); }
+  for (const n of ["Quote your policy ref when you call", "Policy ID", "Member ID: ______", "Policy # to follow"]) assert.equal(kind(`Certificate of Insurance\n${n}\n${REST}`, "certificate"), null, n);
+});
+const STAFF = "\nGrebe Group\nPolicy Number: GG-BS-3302\nEmployee: Oriel Tamsin\nInsured spouse: Corvin Tamsin\nPeriod of cover: 01/01/2026 to 31/12/2026\nDeath benefit: S$80,000";
+T("N7 an employee benefits certificate is a certificate; an employee benefits guide is still not one", () => {
+  for (const t of ["Employee Benefits Certificate", "Certificate of Employee Benefits", "Employee Benefits Insurance Certificate"]) assert.equal(kind(t + STAFF, "certificate"), "certificate", t);
+  for (const t of ["Employee Benefits Guide", "Employee Benefits Booklet", "Employee Benefits", "Employee Benefits Summary Guide"]) assert.equal(kind(t + STAFF, "certificate"), null, t);
+});
+T("N8 a claim form filled in for one person is still a claim form; a schedule is never one", () => {
+  const filled = "\nPolicy Number: KH-MS-3301\nInsured person: Oriel Tamsin\nDate of admission: 02/11/2026\nAmount claimed: S$14,640.00";
+  assert.equal(kind("Kestrel Health\nHospital Claim Form" + filled, "claim_form"), "claim_form"); assert.equal(kind("Claim form" + filled, "claim_form"), "claim_form");
+  for (const t of ["Policy Schedule", "Certificate of Insurance", "Your hospital plan"]) assert.equal(kind(t + filled, "claim_form"), null, t);
+  assert.equal(kind("Benefits Guide" + filled, "benefit_guide"), null, "other general papers never carry one person's particulars");
 });
 console.log(`no policy number: ${failed} failed`);
 if (failed) process.exit(1);

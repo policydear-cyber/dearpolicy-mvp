@@ -1198,7 +1198,7 @@ export async function processPolicy(args: ProcessPolicyArgs) {
     if (messyNotes.length) extraction.documentNotes = [...new Set([...extraction.documentNotes, ...messyNotes])];
     // Read again, a document keeps its earlier type unless this reading is personal proof of cover (DC 5 Nov).
     extraction.documentRole = await documentRoleOnReread(args, extraction, pages);
-    if (!extraction.documentRole && onlyNumberMissing(raw.documentRole, pages.map((p) => p.text).join("\n"), pages, extraction.insuredPeople.map((p) => p.name))) {
+    if (!extraction.documentRole && !extraction.policyNumber && !extraction.groupPolicyNumber && onlyNumberMissing(raw.documentRole, pages.map((p) => p.text).join("\n"), pages, extraction.insuredPeople.map((p) => p.name))) {
       messyNotes.push(NO_NUMBER_NOTE); extraction.documentNotes = [...new Set([...extraction.documentNotes, NO_NUMBER_NOTE])];
     }
     const noCover = NON_COVER_ROLES.has(extraction.documentRole ?? "");

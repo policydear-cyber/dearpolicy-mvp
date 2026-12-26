@@ -546,6 +546,9 @@ const MEMBER_NUMBER_PRINTED = /\b(?:membership|member)\s+(?:no\.?|number)[ \t]*[
  * certificate it may be the only number printed beside the member's name (TE2 round 58 #1). It is shared by every member,
  * and an illustration or a guide may print a plan number, so it keeps a personal kind and never takes a reference kind away. */
 // A group or HMO card numbers it as a contract or a card: "Group contract no. VHP-G-20931", "Card no. 8812-0041" (TE2 round 61 #1).
+/** "Policy #: HB-20931", "Policy Ref: ...", "Member ID: ...": the same number under a shorter label, only with it printed after
+ * the label (Test engineer: such a page lost its kind and its cover). */
+const NUMBER_SHORT_LABEL = /\b(?:policy|certificate|member(?:ship)?)\s*(?:#|(?:ref(?:erence)?|id)\b\.?)(?:\s+(?:no\.?|number))?[ \t]*[:#.]?[ \t]*(?=[A-Z0-9/-]*\d)[A-Z0-9][A-Z0-9/-]{3,}/i;
 const SCHEME_NUMBER_PRINTED = /\b(?:scheme|plan|contract|card)\s+(?:no\.?|number)[ \t]*[:#.]?[ \t]*(?=[A-Z0-9/-]*\d)[A-Z0-9]/i;
 /** The person labels of other languages' schedules and certificates, as a label: at the start of a line or a column, then a
  * colon or a capitalised name ("Titular Rafael Oliveira: R$ 500.000,00 hospital", "Segurado: Juliana Souza", "Asegurado:
@@ -641,7 +644,7 @@ const ROLE_WORDS: Partial<Record<NonNullable<PolicyExtraction["documentRole"]>, 
   // A wording titled "Policy Provisions" or, in Chinese, "保單條款" (policy terms) names itself too (TE2 round 62 #1).
   policy_wording: /\bpolicy\s+(?:wording|conditions|provisions|contract\s+terms)\b|\bterms\s+and\s+conditions\b|\bgeneral\s+(?:provisions|conditions|exclusions)\b|\bdefinitions\b|保單條款|保单条款/i,
   product_summary: /\bproduct\s+summar(?:y|ies)\b/i,
-  benefit_guide: /\bbenefits?\s+(?:guide|booklet|summary|schedule|table|highlights)\b|\b(?:summary|schedule|table)\s+of\s+benefits\b|\bhighlights\s+of\s+cover\b|\bemployee\s+benefits\b/i,
+  benefit_guide: /\bbenefits?\s+(?:guide|booklet|summary|schedule|table|highlights)\b|\b(?:summary|schedule|table)\s+of\s+benefits\b|\bhighlights\s+of\s+cover\b|(?<!\bcertificate\s+of\s+)\bemployee\s+benefits\b(?!\s+(?:insurance\s+)?certificate\b)/i,
   brochure: /\bbrochure\b|\bleaflet\b|\bwhy\s+choose\b|\bapply\s+(?:now|today)\b/i,
   policy_illustration: /\b(?:policy|benefit)\s+illustration\b|\billustration\b/i,
   claim_form: /\bclaim\s+form\b/i,
@@ -853,7 +856,7 @@ export function plausibleRole(role: PolicyExtraction["documentRole"], rawText: s
   // UK health plans and group schemes number a person's cover by membership: "Membership no.", "Member number" (TE2 round
   // 58 #1: a membership certificate lost its kind, its cover and its premium). Only with its number printed after it: a
   // guide or wording asks you to "quote your membership number" (Critic, PR 1085).
-  const numbered = /\b(?:policy|certificate|rider)\s+(?:no\.?|number)(?![a-z])/i.test(fullText) || MEMBER_NUMBER_PRINTED.test(fullText) || NUMBER_LABEL_OTHER.test(fullText);
+  const numbered = /\b(?:policy|certificate|rider)\s+(?:no\.?|number)(?![a-z])/i.test(fullText) || MEMBER_NUMBER_PRINTED.test(fullText) || NUMBER_SHORT_LABEL.test(fullText) || NUMBER_LABEL_OTHER.test(fullText);
   const particulars = personalWords(fullText) && numbered;
   // A group certificate may print only its scheme or plan number beside the member (TE2 round 58 #1, "Scheme no."): enough
   // to keep a personal kind, with the same particulars still needed.
@@ -861,7 +864,8 @@ export function plausibleRole(role: PolicyExtraction["documentRole"], rawText: s
   const coverParticulars = personalWords(fullText) && coverNumbered;
   if (PERSONAL_ROLES.has(role) && !coverParticulars && !(coverNumbered && (labelledInsured(fullText, insuredNames) || takafulNamed(fullText, insuredNames, false)))) return null;
   // Generic wording never prints one person's particulars and policy number.
-  if (REFERENCE_ROLE_SET.has(role) && (particulars || (numbered && takafulNamed(fullText, insuredNames, true)))) return null;
+  // A claim form filled in for one person prints both, and is still a claim form when its title says so (below; Test engineer).
+  if (REFERENCE_ROLE_SET.has(role) && role !== "claim_form" && (particulars || (numbered && takafulNamed(fullText, insuredNames, true)))) return null;
   // Round 13: a specific kind of document is one whose wording names it -- in its title when its
   // title names a kind at all; and the generic personal schedule is not a document whose title
   // names it as a payment notice, a guide or wording.
@@ -943,7 +947,7 @@ export function plausibleRole(role: PolicyExtraction["documentRole"], rawText: s
 export function onlyNumberMissing(role: PolicyExtraction["documentRole"], text: string, pages: Page[], insuredNames: string[]): boolean {
   if (!role || !PERSONAL_ROLES.has(role) || role === "endorsement" || !insuredNames.length) return false;
   if (SAYS_QUOTE.test(text) || toldNoCover(text) || /\b(?:specimen|sample)\b/i.test(text)) return false;
-  if (titleLinesOf(pages).some((l) => /\b(?:applications?|proposals?|requests?|enrol\w*|quot\w*|claims?|forms?|receipts?|invoices?)\b/i.test(l))) return false;
+  if (titleLinesOf(pages).some((l) => /\b(?:applications?|proposals?|requests?|enrol\w*|quot\w*|claims?|forms?|receipts?|invoices?|welcome|examples?)\b/i.test(l)) || /^\s*dear\b/im.test(text)) return false;
   const kept = (extra: string) => (["certificate", "personal_schedule"] as const).some((r) => plausibleRole(r, text + extra, pages, [], insuredNames) === r);
   return !kept("") && kept("\nPolicy number: A1234567");
 }
