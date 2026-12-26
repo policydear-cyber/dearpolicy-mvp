@@ -16,7 +16,9 @@ import { maturityDay, maturityDayCame } from "@/lib/policies/printed-ended";
  * ordinary sentences (harmless), another person's own end, or a sign-off. Anything else and nothing is ended.
  */
 export type PersonCoverEnd = { memberId: string; /** The printed day, ISO. */ on: string; /** That day has come: the cover is no longer current. */ passed: boolean;
-  /** The last day the letter prints for converting to a personal plan, ISO. */ convertBy: string | null; /** The insurer's own sentence. */ sentence: string; /** The letter. */ documentId: string };
+  /** The last day the letter prints for converting to a personal plan, ISO. */ convertBy: string | null; /** The insurer's own sentence. */ sentence: string; /** The letter. */ documentId: string;
+  /** Ended with this person's own cover ("your family's cover"): only on papers that name them both. */ withMember?: string;
+  /** The letter says the cover has ended and dates only the leaving, so no page may say it "ended on" that day. */ dayNotPrinted?: true };
 export type CoverEndPerson = { id: string; /** Full names. */ names: string[]; relationship: string | null; /** The letter is linked to this person and no one else. */ only?: boolean };
 
 export const DATE = String.raw`(?:\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9}\.?,?\s+\d{4}|[A-Za-z]{3,9}\.?\s+\d{1,2},?\s+\d{4}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4}|\d{4}-\d{2}-\d{2})`;
@@ -88,7 +90,9 @@ function shapes(person: CoverEndPerson, onlyChild: boolean, onlyParent = false, 
 const MY_PLAN = String.raw`(?:\s+(?:under|on|by)\s+(?:${POLICY}|(?:your|the)\s+(?:(?:former|previous|old)\s+)?(?:employer|company)['’]s\s+(?:group\s+)?(?:(?:insurance|health|medical)\s+)?(?:plan|policy|scheme|insurance)))?`;
 const AND_FAMILY = String.raw`(?:\s+and\s+(?:your\s+family['’]s\s+cover(?:age)?|(?:that|the\s+cover(?:age)?)\s+(?:of|for)\s+your\s+family))`;
 const MY_COVER = String.raw`your\s+(?:group\s+)?(?:insurance|(?:insurance\s+)?cover(?:age)?)${AND_FAMILY}?${MY_PLAN}`;
-const EMPLOYER = String.raw`(?:(?!\b(?:if|when|before|unless|but|cover\w*)\b)[^,;:]){2,80}?`;
+/** An employer's name, and nothing said after it: "You left Alder Trading and remain insured as Arjun's spouse", "... and have
+ * rejoined", "You left the dental plan", "You left hospital" are no such statement, and a line not understood ends nothing. */
+const EMPLOYER = String.raw`(?!(?:the\s+)?hospital\s+on\b)(?:(?!\b(?:if|when|before|unless|but|cover\w*|insured|plan|policy|scheme|section|riders?|dental|vision|optical|outpatient|benefits?|and\s+(?:you|then|now|later)|have|has|had|are|is|was|were|will|may|can|remain\w*|still|again|continu\w*|re-?join\w*|join\w*|return\w*|moved?|transfer\w*|became|become|start\w*)\b|\bon\s+${DATE})[^,;:]){2,80}?`;
 const LEFT = String.raw`you\s+(?:have\s+)?(?:left|resigned\s+from)\s+${EMPLOYER}`;
 const LEFT_ON = String.raw`(?:${LEFT}\s+(on)\s+(${DATE})|your\s+employment(?:\s+(?:with|at)\s+${EMPLOYER})?\s+(?:ended|ends|(?:was|has\s+been)\s+terminated)\s+(on)\s+(${DATE})|your\s+last\s+(?:working\s+day|day\s+(?:of|at)\s+(?:work|employment|service))(?:\s+(?:with|at)\s+${EMPLOYER})?\s+(was|is)\s+(${DATE}))`;
 const THAT_DAY = String.raw`(?:on\s+)?(?:that|the\s+same)\s+(?:day|date)`;
@@ -101,6 +105,10 @@ const YOURS: RegExp[] = [
   String.raw`${LEFT_ON},?\s+and\s+so\s+(?:did|has|does)\s+${MY_COVER}`,
   String.raw`(?:as|because|since)\s+${LEFT_ON},\s+${MY_COVER}\s+(?:has\s+(?:now\s+)?(?:ended|ceased|stopped)|has\s+(?:now\s+)?been\s+(?:cancell?ed|terminated|ended|stopped))`,
 ].map(yours);
+/** An end that names one part of the cover is not the end of it all. */
+const ONE_PART = /\b(?:dental|vision|optical|outpatient|section|riders?)\b/i;
+/** Someone's cover is said to go on. */
+const SOMEONE_GOES_ON = /\b(?:continu\w*|remains?|still|stays?|unaffected|unchanged|not\s+affected)\b/i;
 /** Beside such an end: the leaving itself, and the family's own cover going with it. */
 const LEFT_ONLY = yours(String.raw`(?:${LEFT}|${LEFT_ON}|(?:we\s+(?:understand|note)\s+(?:that\s+)?)${LEFT}(?:\s+on\s+${DATE})?)`);
 const FAMILY_TOO = yours(String.raw`(?:(?:the\s+)?cover(?:age)?\s+(?:of|for)\s+your\s+(?:family|dependants|dependents)|your\s+(?:family|dependants|dependents)['’]s?\s+cover(?:age)?)${MY_PLAN}\s+(?:has\s+)?(?:also\s+)?(?:ended|ceased|stopped)(?:\s+${THAT_DAY}|\s+too|\s+as\s+well)?`);
@@ -245,12 +253,12 @@ export function printedPersonCoverEnds(pages: { page: number; text: string }[], 
     const toThem = !!person.only && writtenTo(lines, person, rest);
     if (toThem) fine.push(LEFT_ONLY, FAMILY_TOO);
     const endIn = (sentence: string) => {
-      if (toThem) for (const re of YOURS) {
+      if (toThem && !ONE_PART.test(sentence)) for (const [k, re] of YOURS.entries()) {
         const m = re.exec(sentence);
         if (!m) continue;
         const [on, day] = m.slice(1).filter((x) => x != null), printed = day.replace(/(\d)(?:st|nd|rd|th)\b/i, "$1");
         const other = [...sentence.matchAll(/\b(?:policy|plan|scheme)\s+(?:number\s+|no\.?\s*)?((?=[\w/-]*\d)[\w/-]+)/gi)].some((x) => normalizedIdentifier(x[1]) !== own);
-        return { sentence, coming: false, day: other || (monthFirst && EITHER_WAY(printed)) ? null : dayFrom(printed), printed, first: /^(?:from|with|effective|w\.?e)/i.test(on) };
+        return { sentence, coming: false, leftJob: k === YOURS.length - 1, day: other || (monthFirst && EITHER_WAY(printed)) ? null : dayFrom(printed), printed, first: /^(?:from|with|effective|w\.?e)/i.test(on) };
       }
       for (const [coming, list] of [[false, shape.past], [true, shape.coming]] as const) for (const re of list) {
         const m = re.exec(sentence);
@@ -265,7 +273,7 @@ export function printedPersonCoverEnds(pages: { page: number; text: string }[], 
       }
       return null;
     };
-    const hits: NonNullable<ReturnType<typeof endIn>>[] = [];
+    const hits: { sentence: string; coming: boolean; leftJob?: boolean; day: number | null; printed: string; first: boolean }[] = [];
     let clear = true;
     for (let i = 0; i < lines.length && clear; i++) {
       // A sentence may run over up to three lines; the longest reading that is an end or a harmless sentence is taken.
@@ -294,10 +302,12 @@ export function printedPersonCoverEnds(pages: { page: number; text: string }[], 
     const passed = maturityDayCame(printed.replace(/^([A-Za-z]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4})$/, "$2 $1 $3"), first ? today : today - 1);
     const text = lines.join(" "), within = CONVERT_WITHIN.exec(text), by = CONVERT_BY.exec(text);
     const last = within ? day + Number(within[1]) : by && !(monthFirst && EITHER_WAY(by[1])) ? dayFrom(by[1]) : null;
-    const end = { on: isoOf(day), passed, convertBy: last == null ? null : isoOf(last), sentence: hits[0].sentence, documentId: letter.documentId ?? "" };
+    const end = { on: isoOf(day), passed, convertBy: last == null ? null : isoOf(last), sentence: hits[0].sentence, documentId: letter.documentId ?? "", ...(hits.every((h) => h.leftJob) ? { dayNotPrinted: true as const } : {}) };
     out.push({ memberId: person.id, ...end });
     // "Your cover and your family's cover ended on 31/08/2026.": everyone covered under this policy's number with them.
-    if (toThem && lines.some((l) => FAMILY_TOO.test(l) || (FAMILY_NAMED.test(l) && YOURS.some((re) => re.test(l))))) for (const p of rest) if (!out.some((e) => e.memberId === p.id)) out.push({ memberId: p.id, ...end });
+    // Not when the letter also says someone's cover goes on, and held to papers that name the one written to as well: a husband
+    // and wife at one employer each have a certificate of their own under the same number.
+    if (toThem && !lines.some((l) => SOMEONE_GOES_ON.test(l)) && lines.some((l) => FAMILY_TOO.test(l) || (FAMILY_NAMED.test(l) && YOURS.some((re) => re.test(l))))) for (const p of rest) if (!out.some((e) => e.memberId === p.id)) out.push({ memberId: p.id, ...end, withMember: person.id });
   }
   return out;
 }
@@ -350,7 +360,7 @@ export async function personCoverEnds(accountId: string, today: number): Promise
     const people = family.map((m) => ({ id: m.id, names: names(m), relationship: m.relationship, only: letter.people?.length === 1 && letter.people[0] === m.id }));
     for (const end of printedPersonCoverEnds(pages.filter((p) => p.id === id).map((p) => ({ page: p.page_number, text: p.text ?? "" })), people, today, { documentId: id, number: letter.policy_number, product: letter.product_name, insurer: letter.insurer })) {
       const papers = docs.filter((d) => d.id !== id && !LETTER_ROLES.includes(d.document_role ?? "") && !REFERENCE_ROLES.has(d.document_role ?? "")
-        && d.people?.includes(end.memberId) && normalizedIdentifier(d.policy_number) === number && either(d.insurer, letter.insurer));
+        && d.people?.includes(end.memberId) && (!end.withMember || d.people.includes(end.withMember)) && normalizedIdentifier(d.policy_number) === number && either(d.insurer, letter.insurer));
       const mine = papers.filter((d) => oneProduct(d.product_name, letter.product_name));
       if (new Set(mine.map((d) => (d.product_name ?? "").trim().toLowerCase())).size > 1) continue;
       const dayOf = (d: (typeof docs)[number]) => d.effective_date ? printedDay(d.effective_date.slice(0, 10)) : null;
