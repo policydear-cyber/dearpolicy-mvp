@@ -27,7 +27,10 @@ test("S3 Records: Payment records wait for the premiums above to load or fail", 
   assert.match(records, /<\/section>\}\n    <\/div>/);
 });
 test("S3b Records: a premiums request that never answers ends in the failure line, so Payment records are not held forever", () => {
-  assert.match(records, /fetch\("\/api\/premiums\/summary",typeof AbortSignal!=="undefined"&&typeof AbortSignal\.timeout==="function"\?\{signal:AbortSignal\.timeout\(20000\)\}:undefined\)/, "guarded: older phones have no AbortSignal.timeout");
+  assert.match(records, /askTwice\("\/api\/premiums\/summary"\)\.then/);
+  const ask = readFileSync("lib/format/ask-twice.ts", "utf8");
+  assert.match(ask, /fetch\(url, typeof AbortSignal !== "undefined" && typeof AbortSignal\.timeout === "function" \? \{ signal: AbortSignal\.timeout\(ANSWER_MS\) \} : undefined\)/, "guarded: older phones have no AbortSignal.timeout");
+  assert.match(ask, /ANSWER_MS = 60_000/); assert.match(ask, /if \(last \|\| error instanceof Refused \|\| \(error as Error\)\?\.name === "TimeoutError"\) throw error;/, "at most twice, and never again after a whole minute");
 });
 test("S3c Records: a failed premiums request sets the failure line, which also releases Payment records", () => {
   assert.match(records, /\.catch\(\(\)=>setPeopleFailed\(true\)\)/);

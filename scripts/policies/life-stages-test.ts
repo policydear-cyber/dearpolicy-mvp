@@ -179,7 +179,7 @@ test("the page's stage table never reads as contradicting itself, and the timeli
   const page = readFileSync("app/life-stages/page.tsx", "utf8");
   // A stage where a policy's premiums stop said "No premium end printed after this point" beside "premiums stop".
   assert.doesNotMatch(page, /No premium end printed after this point/);
-  assert.match(page, /s\.paying\.length \? `Still being paid, by the end dates printed: \$\{s\.paying\.join\(", "\)\}` : "None with a printed end date"/);
+  assert.match(page, /s\.paying\.length \? `Still being paid, by the end dates printed: \$\{s\.paying\.join\(", "\)\}` : "None still being paid, by the end dates printed"/);
   // A Premiums column with no premium end in any stage, and a card's "End not printed" premiums beside a printed cover
   // end, say nothing: left out (TE2 round 48 #7).
   assert.match(page, /const anyPaying = stages\.some\(\(s\) => s\.paying\.length > 0\);/);
