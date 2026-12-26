@@ -34,7 +34,7 @@ const ON = String.raw`\s+(on|after|from|with\s+effect\s+from|effective(?:\s+from
 /** The kind of relative a plan drops as a whole ("parents are no longer covered"). */
 const GROUP = String.raw`(?:parents|children|spouses|dependants|dependents)`;
 /** A listed reason may follow: age, a request, marriage, leaving. Never a part of the cover or a second clause. */
-const REASON = String.raw`(?:\s*,?\s+(?:at\s+your\s+request|(?:as|because|since|following|due\s+to)\s+(?=[^,;.]*\b(?:age|aged|turn(?:s|ed)|request(?:ed)?|married|marriage|left|leaving|resigned|resignation|death|died|passed\s+away)\b)(?:(?!\b(?:cover\w*|benefits?|treatment|but|if|unless|until|except|only|may|might)\b)[^,;.?!]){0,100}|(?:as|because|since)\s+${GROUP}\s+are\s+no\s+longer\s+(?:covered|eligible|insured)(?:\s+(?:under|on|by|for)\s+${POLICY})?))?`;
+const REASON = String.raw`(?:\s*,?\s+(?:at\s+your\s+request|(?:as|because|since|following|due\s+to)\s+(?=[^,;.]*\b(?:age|aged|turn(?:s|ed)|request(?:ed)?|married|marriage|left|leaving|resigned|resignation|death|died|passed\s+away)\b)(?:(?!\b(?:cover\w*|benefits?|treatment|but|if|unless|until|except|only|may|might)\b)[^,;.?!]){0,100}|(?:which\s+(?:is|was)\s+)?the\s+(?:date|day)\s+(?:of\s+(?:his|her|their)\s+death|(?:he|she|they)\s+(?:died|passed\s+away))|(?:as|because|since)\s+${GROUP}\s+are\s+no\s+longer\s+(?:covered|eligible|insured)(?:\s+(?:under|on|by|for)\s+${POLICY})?))?`;
 const LEAD = String.raw`^(?:(?:we\s+(?:write|are\s+writing|wish|would\s+like)\s+to\s+(?:confirm|inform\s+you|let\s+you\s+know|advise\s+you)|we\s+confirm|please\s+note)(?:\s+that)?\s+)?`;
 const END = String.raw`\s*[.!]?\s*$`;
 
@@ -70,6 +70,7 @@ function shapes(person: CoverEndPerson, onlyChild: boolean, onlyParent = false, 
   const named = [...names, ...(names.length ? called.map(escaped) : [])].map((n) => String.raw`(?:your\s+${ANY_RELATION},?\s+)?${n}(?:,(?=\s))?`);
   if (!named.length && !alone.length) return null;
   const who = `(?:${[...named, ...alone].join("|")})`;
+  // "Cover for Edwin Ashdown ended when he died on 3 October 2026." (TE2 round 207 #3).
   const both = (verb: string) => [String.raw`(?:(?:your|the)\s+)?${COVER}\s+(?:for|of)\s+${who}${UNDER}\s+${verb}${ON}${UNDER}`, String.raw`${who}['’]s?\s+${COVER}${UNDER}\s+${verb}${ON}${UNDER}`];
   // "Your cover under this policy ends on your last day of work, 30/12/2026." on a letter linked to this person alone (TE2
   // round 165 #2): only someone leaving a job is written to so, and `mine` holds it to the person the letter greets.
@@ -79,7 +80,7 @@ function shapes(person: CoverEndPerson, onlyChild: boolean, onlyParent = false, 
   const NOT_RENEWED = String.raw`\s+(after|from|with\s+effect\s+from)\s+(${DATE})`;
   const full = (body: string) => new RegExp(LEAD + body + REASON + END, "i");
   return { subject: who,
-    past: [...both(PAST), ...leaving(PAST), String.raw`${who}\s+(?:was|has\s+been)\s+removed\s+from\s+${POLICY}${ON}`, String.raw`we\s+(?:have\s+)?removed\s+${who}\s+from\s+${POLICY}${ON}`].map(full),
+    past: [...both(PAST), ...both(PAST + String.raw`\s+when\s+(?:he|she|they)\s+(?:died|passed\s+away)`), ...leaving(PAST), String.raw`${who}\s+(?:was|has\s+been)\s+removed\s+from\s+${POLICY}${ON}`, String.raw`we\s+(?:have\s+)?removed\s+${who}\s+from\s+${POLICY}${ON}`].map(full),
     coming: [...both(COMING), ...leaving(COMING), String.raw`${who}\s+(?:is|was|will)\s+(?:no\s+longer(?:\s+be)?|not\s+be)\s+(?:covered|insured)${UNDER}${ON}${UNDER}`, String.raw`${who}\s+(?:will|is\s+to)\s+be\s+removed\s+from\s+${POLICY}${ON}`,
       String.raw`${who}['’]s?\s+last\s+day\s+of\s+${COVER}${UNDER}\s+(on|is|was|will\s+be)\s+(${DATE})`,
       String.raw`we\s+(?:will|shall)\s+not\s+(?:be\s+renewing|renew)\s+(?:${COVER}\s+for\s+${who}|${who}['’]s?\s+${COVER})${UNDER}${NOT_RENEWED}`, String.raw`(?:(?:(?:your|the)\s+)?${COVER}\s+(?:for|of)\s+${who}|${who}['’]s?\s+${COVER})${UNDER}\s+will\s+not\s+be\s+renewed${NOT_RENEWED}`,
@@ -212,6 +213,10 @@ function calledIn(text: string, person: CoverEndPerson, rest: readonly CoverEndP
 }
 const harmless = (who: string, family: string, /** "you and your children", never this person's own kind of relative. */ kept = "(?!)"): RegExp[] => [
   String.raw`(?:${COVER}\s+for\s+)?(?:${family})(?:['’]s?\s+${COVER})?\s+${GOES_ON}`,
+  // The others kept on after a death, the new holder, and the insurer's word of sympathy (TE2 round 207 #3).
+  String.raw`(?:${COVER}\s+for\s+)?(?:${family})(?:(?:,|,?\s+and)\s+(?:${family}))*(?:['’]s?\s+${COVER})?${UNDER}\s+${GOES_ON}${UNDER}(?:\s+until\s+${DATE})?`,
+  String.raw`(?:${family})\s+(?:is\s+now|has\s+(?:now\s+)?become|becomes|will\s+be(?:come)?)\s+the\s+(?:new\s+)?policy\s*(?:holder|owner)(?:\s+(?:from|on|with\s+effect\s+from)\s+${DATE})?`,
+  String.raw`we\s+(?:are|were)\s+(?:very\s+|deeply\s+)?sorry\s+(?:for\s+your\s+loss|(?:to\s+(?:hear|learn)\s+)?that\s+${who}\s+(?:has\s+)?(?:died|passed\s+away)(?:\s+on\s+${DATE})?|(?:to\s+(?:hear|learn)\s+(?:of|about)|for)\s+the\s+(?:death|loss|passing)\s+of\s+${who}(?:,?\s+(?:who\s+died\s+)?on\s+${DATE})?)`,
   String.raw`(?:a|any)\s+refund\s+of\s+(?:the\s+)?premiums?(?:\s+of\s+[\p{L}$£€]{0,4}\s?[\d,.]*\d)?\s+(?:will\s+be|has\s+been)\s+(?:paid|credited|made)(?:\s+to\s+(?:you|your\s+(?:bank\s+)?account))?`,
   String.raw`thank\s+you(?:\s+for\s+(?:insuring|being)\s+with\s+us|\s+for\s+(?:your\s+(?:support|business)|choosing\s+[\w\s]{2,40}))?`,
   String.raw`this\s+is\s+a\s+computer[\s-]generated\s+(?:letter|notice|document)(?:[.,;]?\s+(?:and\s+)?no\s+signature\s+is\s+(?:required|needed))?`, String.raw`no\s+signature\s+is\s+(?:required|needed)`,
