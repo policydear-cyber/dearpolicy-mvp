@@ -378,7 +378,8 @@ function ChatContent(){
    * not this one: the chat has moved on since, or holds it as often as the page does. */
   function holds(shown:Message[],now:number,asked:Message):boolean{
     const times=(list:Message[])=>list.filter(m=>m.role==="user"&&m.content.trim()===asked.content.trim()&&(m===asked||!m.error)).length;
-    return alreadySentLast(shown,asked.content)&&(now>revision||times(shown)>=times(messages));
+    // Another question asked since, on another device, does not make this one unsaved (Critic, PR 1616).
+    return (alreadySentLast(shown,asked.content)&&now>revision)||times(shown)>=times(messages);
   }
   async function lookQuietly(id:string,asked:Message,version:number,tries:number,missing:number){
     if(looking.current)return;

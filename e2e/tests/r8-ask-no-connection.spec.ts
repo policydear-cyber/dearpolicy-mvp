@@ -162,6 +162,13 @@ for (const how of ["coming back", "the button"] as const) test(`A question whose
   await expect(page.locator(".message.user")).toHaveCount(1);
   await expect(page.locator("form textarea").first()).toHaveValue("Is dental covered?");
 });
+test("An answer that came, with another question asked since on another device, is not called unsaved", async ({ page }) => {
+  await stoppedWaiting(page, () => saved([...ANSWERED, { id: "u2", role: "user", content: "And glasses?" }, { id: "a2", role: "assistant", content: ANSWER.summary, answer_json: ANSWER }], { conversation: { revision: 3, family_member_id: "m1" } }));
+  await comeBack(page);
+  await expect(page.locator(".message.user")).toHaveCount(2);
+  await expect(page.locator(".chat-window")).not.toContainText("saved");
+  await expect(page.locator("form textarea").first()).toHaveValue("");
+});
 test("The same question asked earlier in the chat is not taken for this one", async ({ page }) => {
   let revision = 1;
   await page.clock.install();
