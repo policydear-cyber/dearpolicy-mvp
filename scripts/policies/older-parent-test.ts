@@ -43,7 +43,7 @@ async function main() {
     assert.ok(waived(OK, "Premiums stop from 1 October 2026 while the claim is paid.", "Premiums start again when payments stop."));
     const REVIEW = "Please send us a doctor's review form by 31 March 2027, or payments will stop.";
     assert.equal(waived(OK, "We will pay S$1,200.00 a month from 1 October 2026.", "Premiums stop from 1 October 2026 while the claim is paid.", REVIEW), "Premiums stop from 1 October 2026 while the claim is paid"); assert.equal(letterAsksPremiumsAgain([{ text: REVIEW }]), false);
-    for (const l of ["Payments will stop on 1 January 2027.", "Please pay your premiums again by 31 March 2027, or payments will stop.", "Please send us your premium by 31 March 2027, or payments will stop."]) assert.equal(waived(OK, "Premiums stop from 1 October 2026 while the claim is paid.", l), null, l);
+    for (const l of ["Please return the payments made since your claim ended on 1 December 2026, or we will ask for them back.", "Payments will stop on 1 January 2027.", "Please pay your premiums again by 31 March 2027, or payments will stop.", "Please send us your premium by 31 March 2027, or payments will stop."]) assert.equal(waived(OK, "Premiums stop from 1 October 2026 while the claim is paid.", l), null, l);
     for (const t of ["We have stopped your care payments.", "Please continue to pay your premiums.", "Your premiums start again from 1 January 2027.", "Premium due: S$74.00", "Your care claim ended on 1 December 2026."]) assert.equal(letterAsksPremiumsAgain([{ text: t }]), true, t);
     assert.equal(letterAsksPremiumsAgain([{ text: "Premiums stop from 1 October 2026 while the claim is paid." }]), false);
   });
