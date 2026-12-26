@@ -67,6 +67,8 @@ const AFTER_CANCEL = [
   String.raw`(?:about|important\s+information\s+about|changes?\s+to)\s+your\s+${POLICY}`,
   String.raw`we\s+are\s+sorry\s+to\s+see\s+you\s+(?:go|leave)`, String.raw`we\s+hope\s+to\s+(?:serve|insure|welcome)\s+you\s+(?:again|back)(?:\s+(?:soon|in\s+(?:the\s+)?future))?`,
   String.raw`(?:(?:re|subject)\s*:\s*)?(?:(?:notice|confirmation|letter)\s+of\s+)?(?:${POLICY}\s+cancellation|cancellation(?:\s+of\s+(?:your\s+|the\s+)?${POLICY})?)(?:\s+(?:notice|letter|confirmation))?`,
+  // The title "Your policy is cancelled" (TE2 round 209): with no day it dates nothing, and alone it ends nothing.
+  String.raw`(?:(?:re|subject)\s*:\s*)?(?:your|this)\s+${POLICY}\s+is\s+(?:now\s+)?(?:cancell?ed|terminated)`,
 ].map((b) => new RegExp(`^(?:${b})\\s*[.!]?$`, "iu"));
 const FOR_WHOM = String.raw`(?:\s+(?:for|on|following)\s+the\s+(?:sad\s+)?death\s+of\s+[\p{L}][\p{L}.'’ -]{1,60}?)?(?:\s+on\s+${DATE})?`;
 const PAID = new RegExp(String.raw`^(?:we\s+(?:have\s+)?paid\s+(?:you\s+)?(?:${CLAIM}(?:\s+of\s+)?)?(?:${MONEY})?|(?:the|your)\s+(?:${KIND}\s+)?(?:claim|benefit|payment)(?:\s+of\s+${MONEY})?\s+(?:was|has\s+been)\s+paid)(?:\s+(?:to\s+you|(?:in)?to\s+your\s+(?:\w+\s+){0,2}account))?\s+on\s+(${DATE})\s*[.!]?$`, "iu");
@@ -134,6 +136,9 @@ const plainly = (s: string, products: readonly string[], insurer: string) => [..
   .replace(/\b(?:mon|tues|wednes|thurs|fri|satur|sun)day,?\s+(?=\d)/giu, "");
 /** Who the letter says is insured. */
 const INSURED_ROW = /^(?:(?:life|person)\s+(?:assured|insured)|insured(?:\s+(?:person|member|name))?)\s*:\s*(\p{L}[\p{L}.'’ -]{1,60})$/iu;
+/** "Insured persons: Omar Aziz, Nora Aziz" (TE2 round 209): each one a person the household knows, or the line isn't understood. */
+const INSURED_LIST = /^(?:(?:lives|persons?)\s+(?:assured|insured)|insured(?:\s+(?:persons?|members?|people|names?))?)\s*:\s*(\p{L}[^:\d]*(?:,|&|\band\b)[^:\d]*\p{L})\.?$/iu;
+const insuredList = (line: string, people: readonly string[]) => { const names = INSURED_LIST.exec(line)?.[1].split(/\s*(?:,\s*(?:and\s+)?|&|\band\b)\s*/iu) ?? []; return names.length > 1 && names.every((n) => people.some((p) => p.trim().toLowerCase() === n.trim().toLowerCase())) ? names : null; };
 /** Whether these names hold everyone the policy covers. A letter that names one of several may be that one's part only. */
 export const namesEveryone = (named: readonly string[], covered: readonly string[]) => !named.length || covered.every((c) => named.some((n) => sameName(c, n)));
 /** Any policy number the letter prints: it must be the policy's own. */
@@ -169,6 +174,8 @@ export function printedEarlyEnd(pages: { text: string }[], letter: EndLetter): E
     const insuredRow = INSURED_ROW.exec(lines[i]);
     if (insuredRow) insuredNames.push(insuredRow[1].trim());
     if (used) { i += used - 1; continue; }
+    const list = insuredList(lines[i], letter.people ?? []);
+    if (list) { insuredNames.push(...list); continue; }
     const l = lines[i], row = CANCEL_ROW.exec(l), cover = COVER_DAY.exec(plainly(l, [], insurer));
     if (row) { rowDays.push(row[1]); rowLines.push(l); continue; }
     if (cover) { coverDays.push(cover[1]); rowLines.push(l); continue; }
