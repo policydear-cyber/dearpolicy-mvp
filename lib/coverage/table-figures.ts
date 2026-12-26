@@ -25,6 +25,17 @@ const NAMES: [string, RegExp][] = [
   ["Hospitalisation", /\bward\b|\broom\s+(?:and|&)\s+board\b|\bin-?\s?patient\b|\bhospital\s+(?:charges|expenses|stay)\b/i],
 ];
 
+/** A row whose whole name is the hospital bill, in the plain words schedules use ("Hospital bills", "Hospital and surgical
+ * bills", "Hospitalisation"): it was no kind at all, so a plan printing only that row left Hospitalisation "not covered"
+ * on Home (layman loop, 26 Dec). The whole name, one bracket with no figure aside: "Hospital bills overseas", "Pre-hospital
+ * treatment" or "Hospital deductible" stay where their own names put them. */
+const HOSPITAL_BILL_NAME = /^(?:(?:private|public|government)\s+)?(?:(?:medical\s*(?:,|and|&|\/)\s*)?hospital(?:i[sz]ation)?(?:\s*(?:,|and|&|\/)\s*(?:surgery|surgical|medical))?\s+(?:bills?|expenses?|charges?|costs?|fees?|treatment)|hospital(?:i[sz]ation)?\s*(?:and|&)\s*(?:surgical|surgery)(?:\s+(?:benefits?|cover|insurance))?)$/i;
+const HOSPITALISATION_NAME = /^hospitali[sz]ation(?:\s+(?:benefits?|cover))?$/i;
+const wholeName = (benefit: string) => benefit.replace(/\s*\([^()\d]*\)\s*$/, "").trim();
+/** "Hospitalisation" alone may name a daily cash benefit: with a figure paid by the
+ * day or another period it says neither which, so the row has no kind. */
+const byPeriod = (r: object) => { const f = (r as { figure?: { kind?: string; unit?: string } | null }).figure; return f?.unit === "per_day" || f?.unit === "per_period"; };
+
 /** A benefit named only as life cover, with no word for what it pays on ("Group Term Life", "Term Life Insurance", "Whole
  * Life", "Group Life Assurance"): life cover pays on death, so the row is death cover (fresh review 12 Dec: an employee's
  * "Group Term Life" row left Death under Home's gaps). The whole name, brackets aside, must be the life cover's name: any
@@ -209,7 +220,7 @@ export function categoryOfBenefit(benefit: string, section?: string | null, who?
   // Cover for what the person owes others ("Personal Liability", "If you are liable for accidental death, injury or damage
   // to other people") pays a third party, never the person's own death, injury or hospital bill.
   if (isLiability(benefit) || (section && (isLiability(section) || LIABILITY_SECTION.test(section.trim())))) return null;
-  const category = NAMES.find(([name, re]) => re.test(benefit) && !(name === "Personal Accident" && causeOf(benefit) !== "accident"))?.[0] ?? (isLifeCoverName(benefit, who) ? "Death" : null);
+  const category = NAMES.find(([name, re]) => re.test(benefit) && !(name === "Personal Accident" && causeOf(benefit) !== "accident"))?.[0] ?? (isLifeCoverName(benefit, who) ? "Death" : HOSPITAL_BILL_NAME.test(wholeName(benefit)) || HOSPITALISATION_NAME.test(wholeName(benefit)) ? "Hospitalisation" : null);
   // A row naming the person themselves as the dependant is theirs: its relationship word is no veto (asOwnRow).
   const vetoed = asOwnRow(benefit, who).replace(PAID_TO, "");
   if ((category === "Death" || category === "Personal Accident" || category === "Total Permanent Disability")
@@ -281,7 +292,7 @@ function namesOnlyAnIllness(benefit: string): boolean {
 const EARLY_STAGE = /\b(?:early|intermediate|minor|mild|moderate)[\s-]+(?:stage|severity)\b|\b(?:carcinoma\s+in\s+situ|in[\s-]situ)\b|\bperingkat\s+awal\b|早期/iu;
 const OTHER_PAYMENT = /\b(?:waiv\w*|premiums?|refund\w*|return\s+of|surrender\w*|cash\s+values?|fund\s+values?|bonus\w*|dividends?|maturity|loyalty|no[\s-]claims?|terminal(?:ly)?\s+ill\w*|death|funeral|compassionate|disab\w*|tpd|accident\w*|injur\w*|fractur\w*|hospital\w*|ward|out-?\s?patient|in-?\s?patient|medical\s+expenses?|reimburse\w*|ambulance|income|allowance|daily|period)\b/i;
 export function categoryOfRow(r: { benefit: string; section?: string | null } & CoverNames, who?: string | null): string | null {
-  const named = categoryOfBenefit(r.benefit, r.section, who);
+  const named = HOSPITALISATION_NAME.test(wholeName(r.benefit)) && byPeriod(r) ? null : categoryOfBenefit(r.benefit, r.section, who);
   // "Outpatient kidney dialysis" is no GP or clinic cover: it has a kind of its own (lib/insurance.ts).
   const own = named === "Outpatient" ? outpatientTreatment(r.benefit) ?? named : named;
   if (own || !namesOnlyAnIllness(r.benefit) || OTHER_PAYMENT.test(r.benefit) || isLiability(r.benefit)
@@ -705,7 +716,7 @@ export type KnownSum = { amount: number; currency: string; without: string[]; ot
  * here, and never said to have no fixed sum (TE #213 F4). */
 /** period: a figure paid per day, week, month or year ("a month" is shown after it); such parts are never added up.
  * noFigure: a periodic cover whose line prints no period, so its figure is not shown anywhere. */
-export type TilePart = { name: string; amount: number | null; currency: string | null; accelerates?: boolean; conditional?: boolean; otherTile?: boolean; period?: string | null; noFigure?: boolean };
+export type TilePart = { name: string; amount: number | null; currency: string | null; accelerates?: boolean; conditional?: boolean; otherTile?: boolean; period?: string | null; noFigure?: boolean; /** The day this part's cover starts, when that is after today (lib/coverage/not-started.ts partsWithStarts). */ startsText?: string };
 /** A survival or waiting period only decides when a sum is paid, not how much: an allow-list of its words, every word known. */
 const TIMING_WORDS = new Set(["the", "a", "an", "life", "assured", "insured", "person", "survives", "survive", "surviving", "survival", "at", "least",
   "day", "days", "after", "from", "date", "of", "diagnosis", "or", "and", "surgical", "procedure", "performed", "for", "critical", "illness", "covered",

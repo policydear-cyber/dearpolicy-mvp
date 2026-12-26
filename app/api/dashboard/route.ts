@@ -44,7 +44,7 @@ import { familyMembersForAccount } from "@/lib/policies/linking";
 import { DATING_ROLES as WAIT_ROLES, WAIT_SQL, newPolicyWaitNote, type WaitDocument } from "@/lib/coverage/new-policy-wait";
 import { GAP_SENTENCE_SQL, GAP_SPLIT_SQL, REINSTATED_SQL, gapTileNote, gapDocumentsFor, waitTileNote, type GapDocument } from "@/lib/coverage/reinstatement-gap";
 import { DEATH_BENEFIT_SQL, FIRST_DEATH_SQL, OTHER_BENEFIT_SQL, SECOND_DEATH_SQL, SENTENCE_SPLIT_SQL, firstDeathDocuments, jointTileNote, type JointDocument } from "@/lib/coverage/joint-cover";
-import { datedStarts, namesWithStarts, noteTileDocument, notStartedCategories, resetTileDocuments, tileDocuments, type StartDocument } from "@/lib/coverage/not-started";
+import { datedStarts, namesWithStarts, partsWithStarts, noteTileDocument, notStartedCategories, resetTileDocuments, tileDocuments, type StartDocument } from "@/lib/coverage/not-started";
 import { singaporeDay } from "@/lib/benefit-table/dates";
 import { nameChangeNotes, type NameChangeNote } from "@/lib/family/name-change-load";
 import { partOfPlans } from "@/lib/coverage/part-of-plan";
@@ -150,6 +150,9 @@ export async function GET(request:NextRequest){
   const unlistedKinds=[...new Set([...unlistedCoverKinds(selected.filter(x=>!benefitOnly.has(x)).map(x=>x.category)),...TREATMENT_KINDS])];
   for(const x of selected)if(!benefitOnly.has(x))docSource(x.category,x.policyId,x.productName);
   const coverageMap=new Map<string,{total:number|null;currency:string|null;count:number;policyNames:string[];displayAmount:string|null;derived:boolean;fromTable?:boolean;parts?:TilePart[];known?:KnownSum|null;planNote?:string|null}>();
+  // The documents behind each part, so a part whose cover starts after today says so and is left out of the total.
+  const partDocs=new WeakMap<object,(string|null|undefined)[]>();
+  const partFrom=<P extends object>(part:P,docs:(string|null|undefined)[]):P=>{partDocs.set(part,docs);return part;};
   for(const category of new Set(selected.map(x=>x.category))){
     const rows=selected.filter(x=>x.category===category&&!benefitOnly.has(x)),priced=rows.filter(x=>x.amount!=null);
     const currencies=new Set(priced.map(x=>x.currency));
@@ -162,12 +165,12 @@ export async function GET(request:NextRequest){
       const one=rows.length===1?rows[0]:null;
       coverageMap.set(category,{total:null,currency:null,count:rows.length,policyNames:[...new Set(rows.map(x=>x.productName).filter((n):n is string=>!!n))],
         displayAmount:one?.amount!=null?[formatMoney(one.amount,one.currency),linePeriodWords(periodOf(one))].filter(Boolean).join(" "):null,derived:false,
-        ...(one?{}:{parts:rows.map(x=>({name:x.productName??"Policy",amount:x.amount,currency:x.currency,period:periodOf(x),...(x.amount==null&&PERIODIC_CATEGORIES.has(category)?{noFigure:true}:{})}))})});
+        ...(one?{}:{parts:rows.map(x=>partFrom({name:x.productName??"Policy",amount:x.amount,currency:x.currency,period:periodOf(x),...(x.amount==null&&PERIODIC_CATEGORIES.has(category)?{noFigure:true}:{})},[x.policyId]))})});
       continue;
     }
     coverageMap.set(category,{total:priced.length&&addable?priced.reduce((t,x)=>t+x.amount!,0):null,currency:currencies.size===1?[...currencies][0]:null,count:rows.length,
       policyNames:[...new Set(rows.map(x=>x.productName).filter((n):n is string=>!!n))],displayAmount:null,derived:false,
-      ...(addable?{}:{parts:rows.map(x=>({name:x.productName??"Policy",amount:x.amount,currency:x.currency}))})});
+      ...(rows.length>1?{parts:rows.map(x=>partFrom({name:x.productName??"Policy",amount:x.amount,currency:x.currency},[x.policyId]))}:{})});
   }
 
   // The person's benefit table (the same rows the Family page and the chat use): a category its rows name shows the
@@ -222,7 +225,7 @@ export async function GET(request:NextRequest){
           entry.policyNames=[...new Set(parts.map(p=>p.name))]; coverageMap.set(category,entry);
           // The card names the policies of these parts only (a policy not listed among them is not named either).
           sources.delete(category);resetTileDocuments(tileDocs,category);
-          for(const p of parts){const same=lines.filter(l=>l.name===p.name);if(same.length){if(same.length===1)for(const id of same[0].documentIds)docSource(category,id,p.name);else for(const l of same)for(const id of l.documentIds)noteTileDocument(tileDocs,category,id);continue;}const c=coverDoc(p.name);if(c)docSource(category,c.source?.documentId,c.product,p.name);else noteTileDocument(tileDocs,category,null);}
+          for(const p of parts){const same=lines.filter(l=>l.name===p.name);if(same.length){if(same.length===1)for(const id of same[0].documentIds)docSource(category,id,p.name);else for(const l of same)for(const id of l.documentIds)noteTileDocument(tileDocs,category,id);const own=same.filter(l=>l.amount===p.amount);partFrom(p,(own.length?own:same).flatMap(l=>l.documentIds));continue;}const c=coverDoc(p.name);partFrom(p,[c?.source?.documentId]);if(c)docSource(category,c.source?.documentId,c.product,p.name);else noteTileDocument(tileDocs,category,null);}
           continue;
         }
         // A whole-policy kind (travel, savings, investment) is decided by the cover, not by a benefit's name: the same rule
@@ -327,6 +330,8 @@ export async function GET(request:NextRequest){
   const gapNameOf=(category:string)=>(key:string)=>{const ids=[...(tileDocs.docs.get(category)??[])].filter(id=>(startRows.rows.find(r=>r.id===id)?.policy_number??"").toLowerCase().replace(/[^a-z0-9]/g,"")===key);const names=[...new Set(ids.map(id=>docNames.get(id)?.product?.trim()).filter((n):n is string=>!!n))];return names.length===1?names[0]:null;};
   const starts=datedStarts(startRows.rows,siblingRows.rows,today);
   const notStarted=notStartedCategories(tileDocs,starts,today);
+  // Beside cover in force, a part that starts later is named with its start, and the total is what covers now.
+  for(const [category,row] of coverageMap)if(row.parts&&!notStarted.has(category)){const now=partsWithStarts(row.parts,row.total,p=>partDocs.get(p),starts,today);if(now.later){row.parts=now.parts;row.total=now.total;row.known=null;}}
   // What a reinstated policy's papers print as not covered, and a waiting period they start again.
   const gapDocs=gapDocumentsFor(siblingRows.rows,active.id);
   const reinstatedNote=(category:string)=>[gapTileNote(tileNumbers(category),gapDocs,gapNameOf(category)),waitTileNote(category,tileNumbers(category),gapDocs,today,gapNameOf(category)),newPolicyWaitNote(category,[...(tileDocs.docs.get(category)??[])].map(id=>startRows.rows.find(r=>r.id===id)).filter((r):r is NonNullable<typeof r>=>!!r),siblingRows.rows,today)].filter(Boolean).join(". ")||null;

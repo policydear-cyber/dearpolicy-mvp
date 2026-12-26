@@ -777,5 +777,13 @@ test("a death benefit named only in another language is not read; English death 
   assert.deepEqual(categoryRows("Death", [r("Death Benefit", 200000, "a"), r("Manfaat Kematian", 50000, "b")]).map((x) => x.benefit), ["Death Benefit"]);
 });
 
+test("a row whose whole name is the hospital bill is hospital cover; any other word leaves it where it was", () => {
+  for (const b of ["Hospital bills", "Hospital and surgical bills", "Hospital & Surgical", "Hospitalisation", "Hospitalization benefit", "Hospital costs (as charged)", "Private hospital treatment", "Medical and hospital expenses"]) assert.equal(categoryOfBenefit(b), "Hospitalisation", b);
+  for (const b of ["Hospital bills overseas", "Pre-hospital treatment", "Post-hospitalisation treatment", "Hospital deductible", "Hospital bills you pay first", "Animal hospital bills", "Emergency overseas hospitalisation", "Hospitalisation waiting period", "Hospital list"]) assert.equal(categoryOfBenefit(b), null, b);
+  assert.equal(categoryOfBenefit("Hospitalisation cash"), "Hospital Cash");
+  const kinds = (benefit: string, unit: "lump_sum" | "up_to" | "per_day") => categoryRows("Hospitalisation", [row(benefit, { figure: { kind: "printed", amount: 200, currency: "SGD", unit } })]).length;
+  assert.deepEqual([kinds("Hospitalisation", "up_to"), kinds("Hospitalisation", "per_day")], [1, 0]);
+});
+
 console.log(`coverage table figures: ${passed} passed, ${failures.length} failed`);
 if (failures.length) { for (const f of failures) console.error("FAIL", f); process.exit(1); }
