@@ -3,6 +3,7 @@ import { requireHouseholdContext, requireHouseholdOwnerContext, routeErrorRespon
 import { requireRecentAuthentication } from "@/lib/auth/session";
 import { listHouseholdMembers, removeMember, setMemberRole, type Role } from "@/lib/household/repo";
 import { requestHouseholdLeave, requestHouseholdMemberRemoval } from "@/lib/lifecycle/coordinator";
+import { anotherHouseholdIsOpen } from "@/lib/household/shown-household";
 import { isUuid } from "@/lib/db/client";
 
 export const runtime = "nodejs";
@@ -28,6 +29,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     const ctx = await requireHouseholdOwnerContext(request);
     const { userId: targetUserId } = await params;
     if (!isUuid(targetUserId)) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    const elsewhere = anotherHouseholdIsOpen(ctx.householdId, request.nextUrl.searchParams.get("household"));
+    if (elsewhere) return elsewhere;
     const body = await request.json().catch(() => ({}));
     if (!isRole(body.role)) {
       return NextResponse.json({ error: "role must be \"owner\" or \"member\"." }, { status: 400 });
@@ -53,6 +56,8 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
     const { userId: targetUserId } = await params;
     if (!isUuid(targetUserId)) return NextResponse.json({ error: "Not found" }, { status: 404 });
     const self = await requireHouseholdContext(request);
+    const elsewhere = anotherHouseholdIsOpen(self.householdId, request.nextUrl.searchParams.get("household"));
+    if (elsewhere) return elsewhere;
     // Leaving is open to every member; removing anyone else is the owner's.
     const ctx = self.userId === targetUserId ? self : await requireHouseholdOwnerContext(request);
     // The default key names this membership, not just the person: someone who leaves, is invited back and leaves again

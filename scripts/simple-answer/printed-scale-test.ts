@@ -109,7 +109,7 @@ for (const [row, sum] of [["Death: S$500,000", "S$500,000"], ["Funeral: S$3,500.
 const SCALED = ["Benefit\tSum insured (S$'000)", "Death\t200", "Critical illness\t250"];
 for (const title of ["Premiums", "Policy no. P-22871", "For Odell Castell", "Insured: Odell Castell", "Juniper Accident Plan", "Optional riders", "Rider benefits", "Motor insurance", "Fees and charges", "Section C Premiums", "Dependant: Odell Castell", "Spouse: Odell Castell", "Child: Ama Castell", "Second policy: Harbour Hospital Plan"])
   test(`shown under a title of its own: ${title}`, () => assert.deepEqual(amounts([["Currency: SGD", ...SCALED, title, "Annual premium\t1,200"]], "Annual premium\t1,200", "S$1,200", null), ["S$1,200"]));
-for (const title of ["Section B", "Part 2: Outpatient", "Hospital benefits", "For your family", "2. Accident benefits", "Benefits: Outpatient"])
+for (const title of ["Section B", "Part 2: Outpatient", "Hospital benefits", "For your family", "2. Accident benefits", "Benefits: Outpatient", "Geographical area: Worldwide", "Waiting period: 30 days", "Room type: Single"])
   test(`left out under a part of the same table: ${title}`, () => assert.deepEqual(amounts([["Currency: SGD", ...SCALED, title, "Surgery\t5,000"]], "Surgery\t5,000", "S$5,000", null), []));
 for (const between of [["Section B"], []]) test(`a signed sum with cents is never in thousands${between.length ? ", in a later part" : ""}`, () => assert.deepEqual(amounts([[...SCALED, ...between, "Annual premium\tS$1,234.50"]], "Annual premium\tS$1,234.50", "S$1,234.50", null), ["S$1,234.50"]));
 test("a sum in thousands with cents and no sign stays left out", () => assert.deepEqual(amounts([["Currency: SGD", ...SCALED, "Surgery\t1,234.50"]], "Surgery\t1,234.50", "S$1,234.50", null), []));

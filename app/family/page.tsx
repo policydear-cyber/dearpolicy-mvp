@@ -9,7 +9,7 @@ import { useTypedEarly } from "@/components/use-typed-early";
 import { customerMessage } from "@/components/customer-text";
 import { AccountTabs } from "@/components/account-tabs";
 import { Icon } from "@/components/icons";
-import { HouseholdAccess } from "@/components/household-access";
+import { HouseholdAccess, LEFT_HOUSEHOLD } from "@/components/household-access";
 import { OwnerOnlyNote, useCanManageHousehold } from "@/components/household-role";
 import { profileGaps, PROFILE_GAP_FIELD } from "@/lib/household/member-profile";
 import { NO_CONNECTION_MESSAGE, send } from "@/components/customer-fetch";
@@ -63,6 +63,15 @@ export default function FamilyPage() {
   // Set after hydration: the server's "today" (and time zone) can differ.
   const [today, setToday] = useState<string | undefined>(undefined);
   useEffect(() => { setToday(todayIso()); }, []);
+  // Set when this person has just left a household (components/household-access.tsx).
+  const [left, setLeft] = useState(false);
+  useEffect(() => {
+    try {
+      if (window.sessionStorage.getItem(LEFT_HOUSEHOLD) !== "1") return;
+      window.sessionStorage.removeItem(LEFT_HOUSEHOLD);
+      setLeft(true);
+    } catch { /* no message */ }
+  }, []);
   const [family, setFamily] = useState<Member[]>([]);
   const [baseline, setBaseline] = useState<Record<string, Member>>({});
   const [name, setName] = useState("");
@@ -264,6 +273,7 @@ export default function FamilyPage() {
   return (
     <div className="page">
       <header className="page-header compact"><div><h1><span className="title-icon"><Icon name="family"/></span>Account settings</h1></div></header>
+      {left && <div className="upload-status" role="status" data-testid="left-household" style={{ marginBottom: "var(--sp-3)" }}>You left the household.</div>}
       <AccountTabs />
       {/* How to add someone is said only to the one who can (TE2 round 88 #2). */}
       <div className="section-heading"><div><h2>Your family</h2><p data-testid="family-intro">The people your policies cover.{canManage===true?<> Use each person&rsquo;s full name as their documents print it, so DearPolicy can match each document to them.</>:null}</p></div></div>

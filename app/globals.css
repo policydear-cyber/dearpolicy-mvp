@@ -238,7 +238,7 @@ a.mini-button { display: inline-flex; align-items: center; text-decoration: none
 .upload-form input[type=file]::file-selector-button { min-height: 36px; padding: var(--sp-2) var(--sp-3); margin-right: var(--sp-2); border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--surface-2); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
 .field select:focus, .field input:focus, .chat-composer textarea:focus, .detected-row select:focus { border-color: var(--brand); box-shadow: var(--focus); }
 /* On the narrowest phones a long choice ("Singapore dollar (S$)") lost its end under the arrow. */
-@media (max-width: 340px) { .field select { padding-inline: var(--sp-2) var(--sp-1); } }
+@media (max-width: 350px) { .field select { padding-inline: var(--sp-2) var(--sp-1); } }
 /* A choice longer than its box ends in "…", never mid-letter. */
 .field select { text-overflow: ellipsis; }
 .alert { border-radius: var(--r-md); padding: var(--sp-3) var(--sp-3); margin: 0 0 var(--sp-4); display: grid; gap: var(--sp-1); font-size: var(--fs-sm); line-height: 1.5; }
@@ -1051,7 +1051,7 @@ a.mini-button { display: inline-flex; align-items: center; text-decoration: none
 .chat-wait-hint { grid-column: 1 / -1; color: var(--ink-2); font-size: var(--fs-xs); padding: 0 var(--sp-2); }
 /* The sending bubble scrolls into view above the sticky message box (and the phone tab bar), not behind them. */
 .chat-end { scroll-margin-bottom: 130px; }
-@media (max-width: 900px) { .chat-end { scroll-margin-bottom: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px) + 140px); } }
+@media (max-width: 900px) { .chat-end { scroll-margin-bottom: 132px; } } /* above the question box; the page keeps the tab bar clear */
 .chat-length.near-limit { color: var(--warn-text); }
 
 /* Round 5: library confirmations, locked PDFs, who a document covers */
@@ -1118,7 +1118,7 @@ a.mini-button { display: inline-flex; align-items: center; text-decoration: none
   .chat-policy-table td > div { grid-column: 2; }
 }
 @media (max-width: 900px) {
-  .message { scroll-margin-top: 64px; }
+  .message { scroll-margin-top: 56px; }
 }
 /* Round 8: the claim page's bill check fits a phone and follows the theme. */
 .bill-review fieldset { min-width: 0; min-inline-size: 0; border: 1px solid var(--edge); border-radius: var(--r-md); padding: var(--sp-2) var(--sp-3); }
@@ -1402,8 +1402,9 @@ div.answer-point { display: grid; gap: var(--sp-1); }
 .home-cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); min-width: 0; }
 .home-cards > * { min-width: 0; }
 .home-cards-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--sp-3); }
-/* The heading wraps beside Upload; only when its longest word leaves no room (larger phone text) does Upload go below. */
-.home-cards-head h1 { flex: 1 1 0; min-width: min-content; font-size: var(--fs-2xl); margin: 0; }
+/* The heading wraps beside Upload; only when its longest word leaves no room (larger phone text, a long name) does Upload
+   go below, and a name wider than the page is broken rather than pushing it sideways. */
+.home-cards-head h1 { flex: 1 1 0; flex-basis: min-content; min-width: 0; overflow-wrap: break-word; font-size: var(--fs-2xl); margin: 0; }
 .home-cards .member-strip { grid-template-columns: minmax(0, 1fr); padding: var(--sp-2); min-width: 0; }
 .home-cards .coverage-card { min-height: 136px; }
 .home-cards .coverage-name { margin-bottom: auto; }
@@ -1443,7 +1444,7 @@ div.answer-point { display: grid; gap: var(--sp-1); }
 .home-gaps small { color: var(--muted); font-size: var(--fs-xs); }
 /* Home's policy dates (components/home-policy-dates.tsx): one row per policy. A passed date asks for proof of renewal in
    the warning role (the household can act); a date not printed is unresolved, with a dashed edge and its words. */
-.home-dates { scroll-margin-top: 96px; display: grid; gap: var(--sp-2); margin-top: var(--sp-2); padding: var(--sp-3) var(--sp-3); border-radius: var(--r-md); background: var(--surface); }
+.home-dates { scroll-margin-top: 10px; display: grid; gap: var(--sp-2); margin-top: var(--sp-2); padding: var(--sp-3) var(--sp-3); border-radius: var(--r-md); background: var(--surface); }
 .home-dates h2 { margin: 0; font-size: var(--fs-md); }
 .home-dates ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
 .home-date { display: grid; gap: var(--sp-1); padding-top: var(--sp-2); border-top: 1px solid var(--line); }
@@ -1518,7 +1519,7 @@ div.answer-point { display: grid; gap: var(--sp-1); }
 /* Coverage from the benefit table: a summary to read, nothing to confirm (components/benefit-table-coverage.tsx). */
 .cov .page-header { margin-bottom: var(--sp-3); }
 .cov-people { display: flex; gap: var(--sp-2); flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 0 var(--sp-2); position: sticky; top: 0; z-index: 4; background: var(--bg); padding: var(--sp-2) var(--sp-1); scroll-padding-inline: 4px; }
-/* One row at every width, so the sticky bar stays 60px and .cov-person scroll-margin-top clears it; 4px inline room keeps the 3px focus ring from clipping at the ends. */
+/* One row at every width, so the sticky bar stays 60px and .cov-person scroll-margin-top, with the page's 8px, clears it; 4px inline room keeps the 3px focus ring from clipping at the ends. */
 .cov-people a { border: 1px solid var(--line-strong); border-radius: 999px; padding: var(--sp-2) var(--sp-3); min-height: 44px; display: inline-flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-sm); font-weight: 600; color: var(--ink-2); text-decoration: none; background: var(--surface); }
 .cov-people a span { font-size: var(--fs-xs); color: var(--muted); font-weight: 600; }
 .cov-people a:hover, .cov-people a:focus-visible { border-color: var(--brand); color: var(--brand-ink); }
@@ -1527,7 +1528,7 @@ div.answer-point { display: grid; gap: var(--sp-1); }
 .cov-people a { max-width: calc(100% - 8px); }
 .cov-people a .cov-people-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: inherit; color: inherit; }
 .cov-people a span:last-child { flex: none; }
-.cov-person { margin-top: var(--sp-5); scroll-margin-top: 64px; }
+.cov-person { margin-top: var(--sp-5); scroll-margin-top: 56px; }
 .cov-person-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); margin-bottom: var(--sp-2); }
 .cov-person-head h2 { margin: 0; }
 .cov-person-head span { color: var(--muted); font-size: var(--fs-sm); }
@@ -1710,7 +1711,8 @@ h1 .title-icon .icon { width: 24px; height: 24px; }
   .coverage-grid { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
   .family-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); }
   .profile-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 480px), 1fr)); align-items: start; }
-  .profile-list .profile-fields { grid-template-columns: repeat(auto-fill, minmax(204px, 1fr)); } /* room for "Spouse or partner" at 16px */
+  .profile-list .profile-fields { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+  .profile-list .profile-fields:has(> .field > select) { grid-template-columns: repeat(auto-fill, minmax(204px, 1fr)); } /* Edit details: room for "Spouse or partner" at 16px */
   .chat-empty { max-width: 720px; }
 }
 
@@ -1758,10 +1760,10 @@ h1 .title-icon .icon { width: 24px; height: 24px; }
   .app-shell { display: block; }
   .sidebar { position: sticky; top: 0; z-index: 40; height: auto; overflow: visible; flex-direction: row; align-items: center; gap: var(--sp-4); padding: var(--sp-3) clamp(24px, 3vw, 48px); background: var(--bg); }
   /* A jump on Benefits lands below the sticky top bar, not under it. */
-  .schedule-group { scroll-margin-top: 96px; }
+  .schedule-group { scroll-margin-top: 10px; }
   /* Coverage: the person tabs stick below the top bar, and a tapped person lands below both. */
   .cov-people { top: 78px; }
-  .cov-person { scroll-margin-top: 150px; }
+  .cov-person { scroll-margin-top: 64px; }
   .brand { padding: 0; }
   .nav { display: flex; gap: 2px; }
   .nav .eyebrow { display: none; }
@@ -2262,8 +2264,26 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
 .premium-person-figures { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-5); }
 .premium-person-figures > div { display: grid; gap: 2px; min-width: 0; }
 .premium-person-figures small { font-size: var(--fs-xs); color: var(--ink-2); font-weight: 650; }
-.premium-person-figures strong { font-size: var(--fs-2xl); font-weight: 650; letter-spacing: -.02em; color: var(--money); font-variant-numeric: tabular-nums; line-height: 1.15; overflow-wrap: anywhere; }
+.premium-person-figures strong { font-size: var(--fs-2xl); font-weight: 650; letter-spacing: -.02em; color: var(--money); font-variant-numeric: tabular-nums; line-height: 1.15; }
+/* An amount is never split over two lines ("S$4,321.0" / "0"): a long one is set smaller until it fits its row. Digits are
+   about .62em wide. A phone's larger-text setting leaves these, already the page's largest figures, at their size. */
+.premium-person-figures { container-type: inline-size; }
+.premium-person-figures strong { white-space: nowrap; font-size: min(var(--fs-2xl), calc(100cqi / (var(--figure-length, 10) * .64))); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .premium-person-total p { margin: 0; font-size: var(--fs-xs); color: var(--ink-2); line-height: 1.45; }
+
+/* Moving to the next box or link, by Tab or a phone keyboard's arrows, never leaves it behind a bar that stays on screen,
+   and neither does a jump to a section: the page keeps the bars' height, and 8px, clear. A jump's own scroll-margin-top is
+   added to this. Set on the page, because Chrome 140 passes over a link's or box's own margin when the focus moves to it. */
+@media (max-width: 900px) { html:has(.app-shell) { scroll-padding-block: 8px calc(var(--nav-h) + env(safe-area-inset-bottom, 0px) + 8px); } }
+@media (min-width: 901px) { html:has(.app-shell) { scroll-padding-block: 86px 8px; } }
+/* A link in the bar itself is always in view, so moving to one never moves the page. */
+html:has(.app-shell .sidebar :focus-visible) { scroll-padding-block: 0px; }
+/* Where a page has a bar of its own as well: Coverage's people, Ask's question box, Home's round Ask button. */
+.cov-person { --over-top: 60px; }
+.message { --over-bottom: 90px; }
+@media (max-width: 900px) { .dashboard-page { --over-bottom: 76px; } }
+.home-ask-fab { --over-bottom: 0px; }
+:where(a, button, input, select, textarea, summary, [tabindex]) { scroll-margin-block: var(--over-top, 0px) var(--over-bottom, 0px); }
 
 /* Quiet motion: CSS only, opacity and transform only (so nothing moves the layout), and switched off for anyone who asks
    for reduced motion. Content is fully visible without it; nothing starts hidden unless the animation is supported. */
@@ -2468,7 +2488,7 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
 /* The People tab sits on cards; this tab's sections sat bare on the page, and each Save button dropped under its box.
    The sections take the same card, and on a wide screen the button sits beside the box it saves. */
 .page:has(> [data-testid="household-currency"]) > .section:not(.danger-zone) { background: var(--surface); border: 1px solid var(--edge); border-radius: var(--r-lg); padding: var(--sp-4); margin-top: var(--sp-3); }
-@media (max-width: 340px) { .page:has(> [data-testid="household-currency"]) > .section:not(.danger-zone) { padding-inline: var(--sp-3); } } /* room for "Hong Kong dollar (HK$)" */
+@media (max-width: 350px) { .page:has(> [data-testid="household-currency"]) > .section:not(.danger-zone) { padding-inline: var(--sp-3); } } /* room for "Hong Kong dollar (HK$)" */
 .page:has(> [data-testid="household-currency"]) > .section.danger-zone { margin-top: var(--sp-5); }
 .page:has(> [data-testid="household-currency"]) > .section .lead { max-width: 68ch; }
 @media (min-width: 601px) {
@@ -2744,7 +2764,7 @@ h2 { font-weight: 650; letter-spacing: -.015em; }
 [data-testid="person-nothing-yet"][data-waiting] .nothing-yet-slot { grid-row: 1 / span 4; border-color: var(--warn-line); background: var(--warn-tint); }
 [data-testid="person-nothing-yet"] > .text-link { justify-self: start; display: inline-flex; align-items: center; min-height: 44px; }
 .unclaimed-panel { scroll-margin-top: var(--sp-4); }
-@media (min-width: 901px) { .unclaimed-panel { scroll-margin-top: 96px; } }
+@media (min-width: 901px) { .unclaimed-panel { scroll-margin-top: 10px; } }
 @media (max-width: 480px) { [data-testid="person-nothing-yet"][data-waiting] .nothing-yet-slot { grid-row: auto; } }
 
 /* Documents and policy folders: each document's small policy sheet takes the colour of the kind of cover its own name

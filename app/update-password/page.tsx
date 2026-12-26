@@ -109,10 +109,15 @@ export default function UpdatePasswordPage({ searchParams }: { searchParams: Pro
       return { response, data: await response.json().catch(() => ({})) };
     };
     let { response, data } = await attempt(askCurrent ? { password, currentPassword } : { password });
-    // Setting up, and the answer to an earlier press of this very password was lost. If that press saved it, it is the
-    // current password now: the server either says so, or asks for the current one and then says so.
-    const retried = first && again;
+    // From an emailed link (setting up, or a reset), and the answer to an earlier press of this very password was lost. If
+    // that press saved it, it is the current password now: the server says so, or asks for the current one and then says so.
+    const retried = !fromSettings && again;
     const asked = first && data.reasonCode === "CURRENT_PASSWORD_REQUIRED";
+    if (retried && !first && data.reasonCode === "CURRENT_PASSWORD_REQUIRED") {
+      const proof = await attempt({ password, currentPassword: password });
+      // Anything else leaves the first answer standing: this person is asked for the current password they haven't been asked for yet.
+      if (proof.data.reasonCode === "SAME_PASSWORD") ({ response, data } = proof);
+    }
     // Whatever is typed now, the password that may have been saved is the one from the unanswered press (Critic, PR 1515).
     if (asked && unanswered.current) ({ response, data } = await attempt({ password, currentPassword: unanswered.current }));
     if (!response.ok) {

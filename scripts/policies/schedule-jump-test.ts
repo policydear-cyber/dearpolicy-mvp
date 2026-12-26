@@ -37,7 +37,8 @@ test("a jump clears the sticky top bar on a computer", () => {
   const css = readFileSync("app/globals.css", "utf8");
   assert.match(css, /\n\.schedule-group \{ scroll-margin-top: var\(--sp-4\); \}/);
   const wide = css.slice(css.indexOf("  .sidebar { position: sticky; top: 0; z-index: 40;"));
-  assert.match(wide.slice(0, 600), /\n  \.schedule-group \{ scroll-margin-top: 96px; \}/);
+  assert.match(wide.slice(0, 600), /\n  \.schedule-group \{ scroll-margin-top: 10px; \}/);
+  assert.match(css, /@media \(min-width: 901px\) \{ html:has\(\.app-shell\) \{ scroll-padding-block: 86px 8px; \} \}/, "96px in all");
 });
 
 test("each jump row is a 44px target", () => {

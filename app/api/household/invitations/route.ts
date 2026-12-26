@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { requireHouseholdContext, requireHouseholdOwnerContext, routeErrorResponse } from "@/lib/auth/request-context";
 import { listInvitations, createInvitation, type Role } from "@/lib/household/repo";
+import { anotherHouseholdIsOpen } from "@/lib/household/shown-household";
 import { clientKey } from "@/lib/http/rate-limit";
 import { createDbRateLimiter } from "@/lib/http/db-rate-limit";
 
@@ -42,6 +43,8 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const ctx = await requireHouseholdOwnerContext(request);
+    const elsewhere = anotherHouseholdIsOpen(ctx.householdId, request.nextUrl.searchParams.get("household"));
+    if (elsewhere) return elsewhere;
     const attempt = await inviteAttempts.attempt(`${ctx.userId}:${clientKey(request)}`);
     if (!attempt.allowed) {
       return NextResponse.json(

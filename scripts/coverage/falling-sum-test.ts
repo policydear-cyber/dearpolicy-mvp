@@ -3,6 +3,7 @@
  * total, while its printed words stay. Made-up documents; the route part uses a disposable PostgreSQL. No model call.
  *   DEARPOLICY_DISPOSABLE_DB=1 DATABASE_URL=postgres://... npm run coverage:falling-sum-test */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -33,6 +34,22 @@ async function main() {
     "The premium falls each year.", "The surrender value of the death benefit falls each year.", "The sum insured does not fall each year.", "After age 70 the sum insured reduces each year.", "The sum insured reduces each year if you miss a premium.",
     "The rider's\nsum insured reduces each year.", "The rider sum insured reduces each year.", "The sum assured increases each year.", "The sum insured is reduced to 50% from age 70.", "The sum insured stays level each year."])
     await test(`keeps its sum: ${say}`, () => assert.equal(fallingSum(plan, `Schedule\n${say}\nSee page 2.`), null));
+  // The figure's own line says it is year 1's and that it falls (TE2 round 181): the words shown are the whole line.
+  for (const line of ["Death benefit in year 1: S$400,000, falling each year with your loan", "Death benefit at the start: S$400,000, reducing each year", "Death benefit at the start: S$400,000 (reduces each year)", "Death benefit: S$400,000 in year 1, then falling by S$16,000 each year", "Sum insured in the first policy year: S$400,000, which decreases by 5% each year", "Death benefit in year 1: S$400,000, falling each year but never below S$200,000", "Death benefit in year 1: S$400,000 falling to zero over the term", "Death benefit year 1: S$400,000, falling each year"])
+    await test(`falls on its own line: ${line}`, () => assert.equal(fallingSum({ ...plan, line }, `Schedule\n${line}\nPremium: S$44.00 per month`), `${line}.`));
+  for (const [line, say] of [["Death benefit in year 1: S$400,000", "The death benefit falls each year with your loan."], ["Death benefit in the first year: S$400,000", "The death benefit falls each year."], ["Starting death benefit: S$400,000", "Your cover goes down each month as you pay off your loan."]])
+    await test(`starting sum: ${line}`, () => assert.equal(fallingSum({ ...plan, line }, `Schedule\n${line}\n${say}`), say));
+  for (const line of ["Death benefit in year 5: S$320,000, falling each year", "Death benefit: S$320,000, falling each year", "Death benefit in year 1: S$400,000, falling each year from age 65", "Death benefit in year 1: S$400,000, reduced by any claim paid", "Death benefit in year 1: S$400,000, in year 2: S$384,000", "Death benefit in year 1: S$400,000, premium falling each year", "Death benefit in year 1: S$400,000, premium S$40 falling each year", "Death benefit in year 1: S$400,000, excess of S$500 reducing each year", "Death benefit in year 1: S$400,000, level for 20 years, falling each year"])
+    await test(`its sum stays: ${line}`, () => assert.equal(fallingSum({ ...plan, line }, `Schedule\n${line}`), null));
+  for (const line of ["Death benefit, policy year 1 to 10: S$400,000", "Death benefit in year 1-10: S$400,000", "Death benefit, year 1 to year 5: S$400,000"])
+    await test(`level for some years: ${line}`, () => assert.equal(fallingSum({ ...plan, line }, `Schedule\n${line}\nThe death benefit falls each year.`), null));
+  for (const below of ["from age 65", "(from age 65)", "If you withdraw money", "From age 65"])
+    await test(`the line below limits the fall: ${below}`, () => { const line = "Death benefit in year 1: S$400,000, falling each year"; assert.equal(fallingSum({ ...plan, line }, `Schedule\n${line}\n${below}\nPremium: S$44.00`), null); });
+  // A line below about something else limits nothing (TE2 on #1541).
+  for (const below of ["If you miss a payment, call us.", "If you move house, please tell us within 30 days."])
+    await test(`still falls: ${below}`, () => { const line = "Death benefit in year 1: S$400,000, falling each year"; assert.equal(fallingSum({ ...plan, line }, `Schedule\n${line}\n${below}\nPremium: S$44.00`), `${line}.`); assert.ok(fallingSum(plan, `Schedule\nThe death benefit falls each year\n${below}`)); });
+  for (const below of ["If you miss a payment, the benefit stays S$400,000.", "If you call us, the fall starts later.", "If you withdraw money, let the sum fall."])
+    await test(`the line below limits the fall: ${below}`, () => { const line = "Death benefit in year 1: S$400,000, falling each year"; assert.equal(fallingSum({ ...plan, line }, `Schedule\n${line}\n${below}\nPremium: S$44.00`), null); });
   await test("only a line that says its figure is the start is withheld: a schedule issued each year prints this year's sum (Critic on #1469)", () => {
     const page = "The sum insured reduces each year.";
     for (const line of ["Death benefit at the start: S$400,000", "Initial sum insured: S$400,000", "Original sum assured\tS$400,000", "Starting cover: S$400,000", "Sum insured at commencement S$400,000", "Death benefit at the start of the policy: S$400,000", "Death benefit at the start of year 1: S$400,000", "Death benefit at the beginning of the 1st policy year: S$400,000", "Death benefit at the start (1 January 2017): S$400,000"]) assert.ok(fallingSum({ names: ["Death"], line }, page), line);
@@ -66,6 +83,7 @@ async function main() {
     const { GET: dashboard } = await import("@/app/api/dashboard/route");
     const { GET: coverage } = await import("@/app/api/coverage/route");
     const { GET: list } = await import("@/app/api/benefit-table/route");
+    const { GET: benefits } = await import("@/app/api/benefits/route");
     const { PROMPT_VERSION } = await import("@/lib/benefit-table/service");
     async function household(id: string, say: string) {
       const user = randomUUID();
@@ -86,12 +104,17 @@ async function main() {
       };
       await add("Harbour Loan Cover", "HL-334501", 400000, LOAN_PAGE(say), "Death benefit at the start: S$400,000", true);
       await add("Heron Term", "HT-889902", 50000, "Policy Schedule\nHeron Term\nPolicy no. HT-889902\nLife Assured: Noor Aziz\nDeath benefit: S$50,000", "Death benefit: S$50,000");
+      const loan = (await query<{ id: string }>("SELECT id FROM policies WHERE account_id=$1 AND product_name='Harbour Loan Cover'", [id])).rows[0].id;
+      for (const [name, kind, value, quote] of [["Death benefit", "fixed", 400000, "Death benefit at the start: S$400,000"], ["Critical illness benefit", "fixed", 400000, RIDER_LINE], ["Accidental death", "percent_of_sum_insured", 50, "Accidental death: 50% of the death benefit"]] as const)
+        await query(`INSERT INTO policy_benefits(id,account_id,policy_id,product_name,benefit_name,formula_kind,formula_value,currency,source_page,quote,needs_review)
+          VALUES($1,$2,$3,'Harbour Loan Cover',$4,$5,$6,$7,1,$8,false)`, [randomUUID(), id, loan, name, kind, value, kind === "fixed" ? "SGD" : null, quote]);
       process.env.DEV_ACCOUNT_ID = user;
       const home = await (await dashboard(new NextRequest(`http://localhost/api/dashboard?familyMemberId=${member}`))).json() as { coverages: { category: string; amount: number | null }[] };
       const page = await (await coverage(new NextRequest(`http://localhost/api/coverage?familyMemberId=${member}&category=Death`))).json() as { confirmed: { amount: string | null; notes: string | null; product_name: string }[]; verdict: string };
       const data = await (await list(new NextRequest("http://localhost/api/benefit-table"))).json() as BenefitTableData;
       const ci = await (await coverage(new NextRequest(`http://localhost/api/coverage?familyMemberId=${member}&category=Critical%20Illness`))).json() as { confirmed: { amount: string | null; notes: string | null }[] };
-      return { ci: { tile: home.coverages.find((c) => c.category === "Critical Illness")?.amount ?? null, lines: ci.confirmed.map((c) => [Number(c.amount), c.notes]) }, tile: JSON.stringify(home.coverages.find((c) => c.category === "Death")), page, list: renderToStaticMarkup(createElement(BenefitTableCoverage, { data })).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ") };
+      const printed = (await (await benefits(new NextRequest(`http://localhost/api/benefits?familyMemberId=${member}`))).json() as { benefits: { benefitName: string; pays: string; fallsNote: string | null; calculatedAgainst: { amount: string | null }[] }[] }).benefits;
+      return { printed, ci: { tile: home.coverages.find((c) => c.category === "Critical Illness")?.amount ?? null, lines: ci.confirmed.map((c) => [Number(c.amount), c.notes]) }, tile: JSON.stringify(home.coverages.find((c) => c.category === "Death")), page, list: renderToStaticMarkup(createElement(BenefitTableCoverage, { data })).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ") };
     }
     try {
       await test("Home, Coverage and the full list never give the starting sum as today's; the cover and the other policy stay", async () => {
@@ -102,11 +125,16 @@ async function main() {
         assert.equal(h.page.verdict, "covered");
         // The rider's equal sum on the same document is its own (Critic on #1469).
         assert.deepEqual(h.ci, { tile: 400000, lines: [[400000, null]] });
+        // Benefits: the row stands as printed and says it is the start; the rider's own equal sum says nothing (TE2 on #1541).
+        const row = (name: RegExp) => h.printed.find((b) => name.test(b.benefitName))!;
+        assert.equal(row(/^Death/).fallsNote, "The document says “The death benefit falls each year as shown below.” This is the sum at the start, not today's."); assert.equal(row(/^Critical/).fallsNote, null);
+        for (const b of h.printed) for (const c of b.calculatedAgainst) if (b.benefitName !== "Critical illness benefit") assert.doesNotMatch(c.amount ?? "", /400,000/, b.benefitName);
+        assert.match(readFileSync("app/schedule/page.tsx", "utf8"), /data-testid="schedule-falls">\{benefit\.fallsNote\}/);
         assert.match(h.list, /S\$400,000 printed, but it falls over time/); assert.match(h.list, /S\$50,000/);
       });
       await test("control: with a level benefit both sums stay and add up", async () => {
         const h = await household(ids[1], "The death benefit stays level.");
-        assert.match(h.tile, /450000/); assert.deepEqual(h.page.confirmed.map((c) => Number(c.amount)).sort(), [400000, 50000]); assert.doesNotMatch(h.list, /falls over time/);
+        assert.match(h.tile, /450000/); assert.deepEqual(h.page.confirmed.map((c) => Number(c.amount)).sort(), [400000, 50000]); assert.doesNotMatch(h.list, /falls over time/); assert.ok(h.printed.length >= 2 && h.printed.every((b) => b.fallsNote === null));
       });
     } finally {
       for (const a of ids) { await query("DELETE FROM household_members WHERE household_id=$1", [a]).catch(() => undefined); await query("DELETE FROM accounts WHERE id=$1", [a]).catch(() => undefined); }

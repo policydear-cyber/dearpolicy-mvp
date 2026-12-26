@@ -75,6 +75,13 @@ kept("You are both covered for travel delay.", { document: "D3", quote: "Travel 
 kept("Everyone is covered for hospital treatment.", { quote: FAMILY });
 kept("If both of you travel, surgery is paid in full.", { quote: SURGERY });
 kept("Everyone needs a referral before surgery.", { quote: SURGERY });
+refused("Ama and Kofi are covered for surgery.", { quote: SURGERY });
+refused("Neither Ama nor Kofi is covered for dental treatment.");
+refused("Neither of you is covered for dental treatment.");
+refused("Kofi will be paid in full for surgery.", { quote: SURGERY });
+refused("Kofi, your surgery is paid in full.", { quote: SURGERY });
+kept("Ama, your surgery is paid in full.", { quote: SURGERY });
+kept("Ama and Kofi are both covered for travel delay.", { document: "D3", quote: "Travel delay is covered." });
 // Another plan's name on this plan's words.
 refused("Care Two does not cover dental treatment.");
 refused("Dental treatment is not covered by Joint Three.");

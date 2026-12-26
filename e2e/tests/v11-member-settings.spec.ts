@@ -40,6 +40,14 @@ test("An invited member is told what their own empty household is, and that nobo
   const token = /"token":"([\w-]{43})"|token=([\w-]{43})/.exec(invited.text)?.slice(1).find(Boolean);
   expect(token, "the invitation carries its link").toBeTruthy();
 
+  // Nothing the owner presses on a page showing another household is done to this one.
+  const other = "?household=00000000-0000-4000-8000-000000000001", someone = "/api/household/members/00000000-0000-4000-8000-000000000002";
+  expect((await post(owner, `/api/household/invitations${other}`, { email: `no-one-${run}@example.test` })).text).toContain("ANOTHER_HOUSEHOLD_OPEN");
+  for (const method of ["PATCH", "DELETE"]) {
+    const refused = await owner.evaluate(async ([url, how]) => (await fetch(url, { method: how, headers: { "content-type": "application/json" }, body: JSON.stringify({ role: "owner" }) })).json(), [someone + other, method]);
+    expect(refused.reasonCode, method).toBe("ANOTHER_HOUSEHOLD_OPEN");
+  }
+
   const member = await (await browser.newContext({ viewport: { width: 320, height: 740 }, hasTouch: true, isMobile: true, extraHTTPHeaders: { "x-forwarded-for": `198.51.100.${randomInt(1, 250)}` } })).newPage();
   await member.goto(`/signup?next=${encodeURIComponent(`/invite?token=${token}`)}`);
   await signUp(member, memberEmail);
@@ -75,10 +83,60 @@ test("An invited member is told what their own empty household is, and that nobo
   await member.goto("/household");
   await list.getByRole("button", { name: /^Open/ }).click();
   await member.waitForURL((u) => u.pathname === "/");
-  const own = await post(member, "/api/family", alex);
+  const own = await post(member, "/api/family", { ...alex, displayName: "Jo Rivera", preferredName: "Jo" });
   expect(own.ok, own.text).toBe(true);
   await member.goto("/household");
   await expect(list.locator("li").filter({ hasText: "You are the owner" })).toHaveText(/You are the ownerOpen now$/);
   await expect(list).not.toContainText("came with your account");
+
+  // They go back to the household they joined and leave it: its family goes from the screen, and their own is there.
+  await list.getByRole("button", { name: /^Open/ }).click();
+  await member.waitForURL((u) => u.pathname === "/");
+  await member.goto("/family");
+  await expect(member.getByTestId("profile-card")).toContainText("Alex Rivera");
+  await member.getByRole("button", { name: "Leave" }).click();
+  await member.getByRole("button", { name: "Confirm" }).click();
+  await expect(member.getByTestId("left-household")).toHaveText("You left the household.");
+  await expect(member.getByTestId("profile-card")).toContainText("Jo Rivera");
+  await expect(member.getByText("Alex Rivera")).toHaveCount(0);
   await member.context().close();
+});
+
+// "Leave" acted on whichever household was open at that moment, not on the one the page showed.
+test("Leave, on a page left open while another household was joined, never leaves that other household", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const run = Date.now(), memberEmail = `two-homes-${run}@example.test`;
+  const phone = async () => (await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, extraHTTPHeaders: { "x-forwarded-for": `198.51.100.${randomInt(1, 250)}` } })).newPage();
+  const invitationFrom = async (name: string, n: number) => {
+    const owner = await phone();
+    await owner.goto("/signup");
+    await owner.locator("#su-household").fill(name);
+    await owner.locator("#su-currency").selectOption("SGD");
+    await signUp(owner, `home-${n}-${run}@example.test`);
+    await owner.waitForURL((u) => u.pathname === "/");
+    const invited = await post(owner, "/api/household/invitations", { email: memberEmail });
+    await owner.context().close();
+    return /"token":"([\w-]{43})"|token=([\w-]{43})/.exec(invited.text)!.slice(1).find(Boolean)!;
+  };
+  const first = await invitationFrom("The Rivera home", 1), second = await invitationFrom("The Tan home", 2);
+  const page = await phone();
+  await page.goto(`/signup?next=${encodeURIComponent(`/invite?token=${first}`)}`);
+  await signUp(page, memberEmail);
+  await page.getByRole("button", { name: /join/i }).click();
+  await page.waitForURL((u) => u.pathname === "/");
+  await page.goto("/family");
+  await expect(page.getByRole("button", { name: "Leave" })).toBeVisible();
+
+  const tab = await page.context().newPage();
+  await tab.goto(`/invite?token=${second}`);
+  await tab.getByRole("button", { name: /join/i }).click();
+  await tab.waitForURL((u) => u.pathname === "/");
+  const homes = async () => ((await (await tab.request.get("/api/household")).json()).households as { name: string }[]).map((h) => h.name);
+  expect(await homes()).toEqual(expect.arrayContaining(["The Rivera home", "The Tan home"]));
+
+  await page.getByRole("button", { name: "Leave" }).click();
+  await page.getByRole("button", { name: "Confirm" }).click();
+  await expect(page.getByTestId("access-status")).toHaveText("Nothing was changed, because this page shows a household that isn’t the one open now. Refresh the page.");
+  expect(await homes()).toEqual(expect.arrayContaining(["The Rivera home", "The Tan home"]));
+  await page.context().close();
 });

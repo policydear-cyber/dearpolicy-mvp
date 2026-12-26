@@ -163,6 +163,20 @@ const premiumFrequencies = (text: string, takaful: boolean) => [
   ...[...text.matchAll(/\b(?:payment|premium)\s+(?:frequency|mode)\s*[\t:]+\s*(monthly|quarterly|half[\s-]yearly|yearly|annual(?:ly)?|single)\b/gi)].map((m) => m[1]),
   ...(takaful ? [...text.matchAll(/(?:^|[\n\t])[ \t]*contribution\s+(?:frequency|mode)\s*[\t:]+\s*(monthly|quarterly|half[\s-]yearly|yearly|annual(?:ly)?|single)\b/gi)].map((m) => m[1]) : []),
 ];
+/** How often the premium's own line says it is paid, beside the figure ("Premium: S$88.00 per month") or in its label
+ * ("Monthly premium: S$88.00"); null when it says neither, or two different periods (TE2 round 183). */
+const OFTEN: [RegExp, string][] = [[/^(?:month|monthly)$/i, "monthly"], [/^(?:quarter|quarterly)$/i, "quarterly"], [/^(?:half[\s-]?year|half[\s-]?yearly|semi-?annual(?:ly)?)$/i, "half-yearly"], [/^(?:year|annum|yearly|annual|annually)$/i, "yearly"]];
+export function premiumLineFrequency(line: string | null | undefined, value: number): string | null {
+  const text = (line ?? "").replace(/\s+/g, " ");
+  const at = [...text.matchAll(/\d[\d,]*(?:\.\d+)?/g)].filter((m) => Math.abs(Number(m[0].replace(/,/g, "")) - value) < 0.005);
+  if (at.length !== 1) return null;
+  const after = /^\s*[,(]?\s*(?:(?:(?:payable|paid)\s+)?(?:per|a|each|every)\s+|\/\s*)(month|quarter|half[\s-]?year|year|annum)\b|^\s*[,(]?\s*(monthly|quarterly|half[\s-]?yearly|yearly|annually)\b/i.exec(text.slice(at[0].index + at[0][0].length));
+  const before = /\b(monthly|quarterly|half[\s-]?yearly|semi-?annual|yearly|annual)\s+(?:premium|contribution|instal?lment)s?(?:\s+(?:payable|amount))?\s*:?\s*(?:[A-Z]{0,3}\p{Sc}|[A-Z]{2,3})?\s*$/iu.exec(text.slice(0, at[0].index));
+  const said = new Set([after?.[1] ?? after?.[2], before?.[1]].filter((w): w is string => !!w).map((w) => OFTEN.find(([re]) => re.test(w))![1]));
+  return said.size === 1 ? [...said][0] : null;
+}
+/** "Monthly income benefit" says how often a benefit is paid, never the premium. */
+const BENEFIT_PERIOD = /\b(?:monthly|weekly|yearly|annual|quarterly)\s+(?:(?:disability|cash|retirement)\s+)?(?:income|benefits?|payouts?|allowance|limit)\b/gi;
 const premiumLineLabel = (line: string, value: number) => {
   const at = [...line.matchAll(/\d[\d,]*(?:\.\d+)?/g)].find((m) => Math.abs(Number(m[0].replace(/,/g, "")) - value) < 0.005);
   return at ? line.slice(0, at.index).replace(new RegExp(String.raw`${MONEY_SIGN}\s*$`, "i"), "").replace(/[\t:]+/g, " ").replace(/\s+/g, " ").trim() : null;
@@ -2350,7 +2364,7 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
     // A decreasing cover's printed sum is what it started at, not what it pays now (TE2 round 157).
     const falling = sumInsured != null && !notional && !str(c.asOf) ? fallingSum({ names: [cover, str(c.plan), str(c.riderOf) ? null : product], line: source.excerpt, rider: !!str(c.riderOf) || RIDER_NAME.test(`${cover ?? ""} ${quote}`) }, page) : null;
     out.covers.push({ person, product, cover, plan: str(c.plan), riderOf: str(c.riderOf), policyNumber, sumInsured: notional || falling ? null : sumInsured, ...(notional || falling ? { notionalSum: sumInsured } : {}), ...(falling ? { fallingWords: falling } : {}), ...(sumScaled ? { inThousands: true as const } : {}), ...(sumInsured != null && !notional && !falling && stepFor(source.page) ? { ageStep: stepFor(source.page) } : {}), premium,
-      premiumFrequency: premium == null || !str(c.premiumFrequency) || !squashed(page).includes(squashed(str(c.premiumFrequency)!)) ? null : str(c.premiumFrequency), asOf: dateOnPage(str(c.asOf), page),
+      premiumFrequency: premium == null ? null : premiumLineFrequency(premiumSource?.excerpt ?? source.excerpt, premium) ?? (!str(c.premiumFrequency) || !squashed(page.replace(BENEFIT_PERIOD, " ")).includes(squashed(str(c.premiumFrequency)!)) ? null : str(c.premiumFrequency)), asOf: dateOnPage(str(c.asOf), page),
       startDate: dateOnPage(str(c.startDate), page), endDate: dateOnPage(str(c.endDate), page), page: source.page, quote, source, currency, premiumSource, premiumLabel,
       // A status the page prints on this cover's own row ("Manual Lapse"): read from the page's words, never the model's.
       // A document that prints the policy itself lapsed ("This policy lapsed on 1 March 2026 due to non-payment"): every
