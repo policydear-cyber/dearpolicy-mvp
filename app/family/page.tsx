@@ -12,6 +12,8 @@ import { Icon } from "@/components/icons";
 import { HouseholdAccess, LEFT_HOUSEHOLD } from "@/components/household-access";
 import { OwnerOnlyNote, useCanManageHousehold } from "@/components/household-role";
 import { profileGaps, PROFILE_GAP_FIELD } from "@/lib/household/member-profile";
+import { forHousehold } from "@/components/for-household";
+import { ANOTHER_HOUSEHOLD_MESSAGE } from "@/lib/household/another-household-message";
 import { NO_CONNECTION_MESSAGE, send } from "@/components/customer-fetch";
 import { useSending } from "@/components/use-sending";
 
@@ -73,6 +75,8 @@ export default function FamilyPage() {
     } catch { /* no message */ }
   }, []);
   const [family, setFamily] = useState<Member[]>([]);
+  /** The household this list is of: every change says so, and is refused if another one is open by then. */
+  const household = useRef<string | null>(null);
   const [baseline, setBaseline] = useState<Record<string, Member>>({});
   const [name, setName] = useState("");
   // No default: a guessed "parent" was silently saved for people added in a hurry.
@@ -135,6 +139,7 @@ export default function FamilyPage() {
     if (read < shows.current) return;
     shows.current = read;
     const members: Member[] = data.family;
+    household.current = typeof data.householdId === "string" ? data.householdId : null;
     // What is typed on a card but not saved yet stays: saving or removing one person re-reads the list, and that used to
     // throw away an edit under way on another (Critic, PR 1440).
     const { family: shown, baseline: last } = latest.current;
@@ -179,11 +184,14 @@ export default function FamilyPage() {
     // The last Add got no answer. It may still have reached the server (only the answer was lost), and sending it again
     // would add the same person twice, with documents then linked to one or the other. So the list is read first: if
     // the person is there, they were added; if the list cannot be read either, nothing is sent (Test engineer, PR 1409).
-    const before = unanswered.current;
+    const before = unanswered.current, shown = household.current;
     if (before) {
       const list = await send("/api/family");
       const data = await list.json().catch(() => ({}));
       if (!list.ok || !Array.isArray(data.family)) return setStatus(customerMessage(data.error, NO_CONNECTION_MESSAGE));
+      // The list is of the household open now. If that is another one, it says nothing about the last press (the same
+      // person can be in both), and what is typed now belongs to the household on screen, not to that one.
+      if (shown && data.householdId && data.householdId !== shown) return setStatus(ANOTHER_HOUSEHOLD_MESSAGE);
       const arrived = (data.family as Member[]).find((m) => !before.ids.includes(m.id) && m.display_name === before.name && (m.date_of_birth ?? "").slice(0, 10) === before.dob);
       if (arrived) {
         // That person was added. If the form still holds them, this press is done. If the form now holds someone else
@@ -194,7 +202,7 @@ export default function FamilyPage() {
         await refresh().catch(() => {});
       }
     }
-    const response = await send("/api/family", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ displayName: name, relationship, dateOfBirth: dob, preferredName: preferred.trim(), ...(sexField ? { sex } : {}) }) });
+    const response = await send(forHousehold("/api/family", shown), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ displayName: name, relationship, dateOfBirth: dob, preferredName: preferred.trim(), ...(sexField ? { sex } : {}) }) });
     const payload = await response.json().catch(() => ({}));
     unanswered.current = payload.noConnection === true ? { name: name.trim(), dob, ids: family.map((m) => m.id) } : null;
     if (!response.ok) return setStatus(customerMessage(payload.error, "This family member couldn't be added. Try again in a moment."));
@@ -214,7 +222,7 @@ export default function FamilyPage() {
     }
     const wrongDate = !member.date_of_birth ? "" : member.date_of_birth > todayIso() ? "A date of birth can't be in the future." : member.date_of_birth < "1900-01-01" ? "Check the year of that date of birth." : "";
     if (wrongDate) { setStatusFor(member.id); setStatusIsError(true); return setStatus(wrongDate); }
-    const response = await send(`/api/family/${member.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ displayName: member.display_name, relationship: member.relationship, dateOfBirth: member.date_of_birth, preferredName: member.preferred_name, notes: member.notes, ...(sexField ? { sex: member.sex ?? null } : {}) }) });
+    const response = await send(forHousehold(`/api/family/${member.id}`, household.current), { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ displayName: member.display_name, relationship: member.relationship, dateOfBirth: member.date_of_birth, preferredName: member.preferred_name, notes: member.notes, ...(sexField ? { sex: member.sex ?? null } : {}) }) });
     const payload = await response.json().catch(() => ({}));
     setStatusFor(member.id);
     setStatusIsError(!response.ok);
@@ -242,7 +250,7 @@ export default function FamilyPage() {
     if (confirmId !== member.id) { setConfirmId(member.id); return; }
     // The line about the last person would otherwise show on this one while the request is under way.
     setConfirmId(null); setStatus(""); setStatusIsError(false); setStatusFor(member.id);
-    const response = await send(`/api/family/${member.id}`, { method: "DELETE" });
+    const response = await send(forHousehold(`/api/family/${member.id}`, household.current), { method: "DELETE" });
     const payload = await response.json().catch(() => ({}));
     setStatusIsError(!response.ok);
     if (payload.error === NOT_FOUND) return gone(member);
