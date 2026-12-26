@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
 import { kindsOfTable } from "@/components/cover-kinds";
-import { NOT_COLLECTED, lapseWarningOf } from "@/lib/policies/lapse-warning";
+import { NOT_COLLECTED, lapseWarningOf, saysPremiumCame } from "@/lib/policies/lapse-warning";
 import { letterAsksOf } from "@/lib/policies/letter-asks";
 import { letterBody } from "@/lib/policies/letter-body";
 import { payAskLine, payAskOf } from "@/lib/policies/pay-asks";
@@ -39,6 +39,15 @@ async function main() {
     for (const s of ["If that payment also fails, your cover will stop on 31 January 2027.", "If this also fails, your policy will lapse on 31 January 2027.", "If the second attempt is unsuccessful, your plan will end on 31 January 2027.", "If we still cannot collect it, we will cancel your policy on 31 January 2027.", "Your cover will stop on 31 January 2027 if that payment fails too.", "If it does not go through again, your policy will be cancelled on 31 January 2027."]) assert.equal(stops(s), "31 January 2027", s);
     for (const l of [["Your cover will stop on 31 January 2027."], ["If that payment also fails, your cover will stop."], ["If that payment also fails, your dental cover will stop on 31 January 2027."], ["If that payment also fails, your cover will stop on 31 January 2027 for your spouse."], ["If that payment goes through, your cover will stop on 31 January 2028."], ["If that payment also fails, we will write to you by 31 January 2027."], ["If that payment also fails, your cover will stop on 31 January 2027.", "We have since collected it."]]) assert.equal(stops(...l), null, l.join(" / "));
     assert.equal(lapseWarningOf(page(...HEAD, "If that payment also fails, your cover will stop on 31 January 2027.")), null, "nothing was missed");
+  });
+  await test("a retry's own day is not the day the cover stops", () => {
+    for (const s of ["If we cannot collect it on 5 January 2027, your cover will stop.", "If the premium is rejected by 5 January 2027, we will end your plan."]) assert.equal(lapseWarningOf(page(...HEAD, "We could not collect your December premium of S$162.00.", s)), null, s);
+    assert.equal(lapseWarningOf(page(...HEAD, "We could not collect your December premium of S$162.00.", "If that payment fails on 5 January 2027, your cover will stop on that day."))?.lapsesOn, "5 January 2027");
+  });
+  await test("only a later letter that says this premium came ends the warning", () => {
+    const warned = page(...HEAD, "We could not collect your December premium of S$162.00.", "If that payment also fails, your cover will stop on 31 January 2027."), came = (...l: string[]) => saysPremiumCame(page(...HEAD, ...l), warned, dayOf("2026-12-20"));
+    for (const l of [["We have now collected your December premium.", "Thank you."], ["We collected your premium of S$162.00 on 5 January 2027."], ["Your premium has now been received."], ["Thank you for your payment of S$162.00."], ["We tried again for your December premium.", "It went through."], ["Your policy has been reinstated."], ["You have paid the overdue premium."], ["Your payment has reached us."]]) assert.ok(came(...l), l.join(" / "));
+    for (const l of [["We have received your claim."], ["We have paid your claim."], ["We received your change of address."], ["You received our letter of 20 December 2026."], ["We have received your November premium."], ["We received your premium on 1 October 2026."], ["We have received your December premium.", "Your January premium is overdue."], ["If we have received your premium, ignore this."], ["We have received your payment for your dental rider."], ["Thank you for your payment of the excess."], ["We have received your payment details."], ["We have refunded your premium.", "You received the payment."], ["Your claim payment has cleared."], ["We have not received your premium."]]) assert.ok(!came(...l), l.join(" / "));
   });
   await test("a GIRO payment that names no premium may be the insurer's own", () => { assert.equal(payAskOf(page("Policy Number: SK-55831", "Dear Maren Dahl,", "Your GIRO payment of S$52.00 on 1 December 2026 was not successful.", AGAIN), TODAY), null); });
   await test("a premium not yet paid is still tried for", () => { for (const s of ["Your premium has not been paid.", "Please ignore this if your premium has been paid."]) assert.ok(ask(FAILED, AGAIN, s)?.again, s); });

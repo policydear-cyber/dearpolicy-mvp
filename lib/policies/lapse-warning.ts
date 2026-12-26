@@ -56,15 +56,43 @@ export const CAME_IN = /\b(?:we|you)\s+(?:have\s+)?(?:now\s+|since\s+|already\s+
 /** The letter itself is taken back, in a whole sentence about this letter only: never "Do not ignore this letter." or
  * "The receipt was sent to you in error." (Critic on #1522). */
 export const WRONG_LETTER = /^(?:(?:we\s+are\s+)?sorry,?\s+(?:but\s+)?|we\s+apologi[sz]e,?\s+(?:but\s+)?)?(?:(?:this|our|your)\s+(?:letter|notice|reminder)\s+(?:was|has\s+been)\s+(?:sent|issued)(?:\s+to\s+you)?\s+(?:in\s+error|by\s+mistake)|(?:please\s+)?(?:disregard|ignore)\s+this\s+(?:letter|notice|reminder)(?:,?\s+(?:it|which)\s+was\s+(?:sent|issued)\s+(?:to\s+you\s+)?(?:in\s+error|by\s+mistake))?)[.!]?$/iu;
+const NEXT_FAILS_SAID = new RegExp(String.raw`\bif\s+${NEXT_FAILS}`, "iu");
 /** The date a sentence of that shape gives: the end's own, else the one day to pay by. */
 function endsUnpaidOn(sentence: string): string | null {
   const m = ENDS_UNPAID.map((re) => re.exec(sentence)).find(Boolean);
   if (!m) return null;
   const all = [...sentence.matchAll(new RegExp(DATE, "gi"))].map((x) => x[1]);
+  // "If we cannot collect it on 5 January 2027, your cover will stop.": that is the day they try again, not the day it stops.
+  if (!m.groups?.ends && NEXT_FAILS_SAID.test(sentence) && !/\b(?:on|from|with\s+effect\s+from)\s+that\s+(?:day|date)\b/i.test(sentence)) return null;
   return m.groups?.ends ?? (all.length === 1 ? all[0] : null);
 }
 /** The page says the premium was paid after all, or the policy came back: no warning stands. */
 const SETTLED = /\b(?:thank\s+you\s+for\s+your\s+(?:payment|premium)|(?:premium|payment)\s+(?:has\s+been|was)\s+received|(?:was|has\s+been|is\s+now)\s+reinstated)\b/i;
+/** A later letter says that this premium came. "We have received your claim.", "We have paid your claim." and "We received your new address."
+ * say the same of something else, and a warning they ended was the one deadline the household had. */
+const PREMIUM = String.raw`(?:(?:your|the)\s+${OF_MONTH}(?:(?:monthly|quarterly|half-yearly|yearly|annual|latest|last|renewal|overdue|unpaid|outstanding|missed|late|full)\s+){0,2}(?:premium|contribution)s?(?:\s+payment)?|(?:your|the)\s+(?:(?:overdue|missed|late|outstanding)\s+)?payment)(?:\s+of\s+${SUM})?`;
+const NOT_OTHER = String.raw`(?!\s+(?:for|of|towards)\s+(?:your|the|an?)\s+(?!(?:policy|plan|overdue|premium|(?:${MONTH})\b))|\s+(?:details|form|instructions?|query|request|arrangement|method|history)\b)`;
+const PREMIUM_CAME = new RegExp(String.raw`\b(?:we(?:\s+have|['’]ve)?\s+(?:(?:now|since|already)\s+)*(?:received|taken|collected|deducted|got)|you(?:\s+have|['’]ve)\s+(?:(?:now|since|already)\s+)*paid)\s+${PREMIUM}${NOT_OTHER}|\b${PREMIUM}\s+(?:(?:on|due\s+on)\s+${DAY}\s+)?(?:has\s+(?:now\s+|since\s+)?(?:been\s+(?:received|paid|collected|taken|deducted|cleared)|reached\s+us|come\s+in|arrived|cleared|gone\s+through)|was\s+(?:received|paid|collected|taken|deducted|cleared)|(?:reached\s+us|came\s+in|arrived|cleared|went\s+through))\b|\bthank\s+you\s+for\s+(?:paying\s+)?${PREMIUM}${NOT_OTHER}|\b(?:policy|plan|cover(?:age)?)\s+(?:was|has\s+(?:now\s+)?been|is\s+now)\s+reinstated\b`, "iu");
+const IT_CAME = /^(?:we(?:\s+have|['’]ve)?\s+(?:(?:now|since|already)\s+)*(?:received|taken|collected|deducted|got)\s+it|it\s+(?:has\s+(?:now\s+)?(?:been\s+(?:received|collected|paid)|gone\s+through)|went\s+through|was\s+(?:received|collected|paid)))\b/iu;
+const MONTH_OF = new RegExp(String.raw`\b(${MONTH})\s+(?:\d{4}\s+)?(?:(?:monthly|overdue|unpaid|missed|late)\s+)?(?:premium|contribution)|\b(?:premium|contribution)\s+(?:payment\s+)?(?:of\s+${SUM}\s+)?for\s+(${MONTH})\b`, "giu");
+const monthsOf = (ss: readonly string[]) => new Set(ss.flatMap((s) => [...s.matchAll(MONTH_OF)].map((m) => (m[1] ?? m[2]).toLowerCase())));
+/** Whether a later letter ends the warning of `warned`. Pure. */
+export function saysPremiumCame(later: { text: string }[], warned: { text: string }[], written: number | null = null): boolean {
+  const all = sentencesOf(later), fact = (s: string) => s.replace(/\b(?:if|once|when|unless|until)\b.*$/iu, "");
+  // Another premium is still missed, or one of another month came.
+  if (all.some((s) => !CONDITION.test(s) && ((UNPAID.test(s) && !PREMIUM_CAME.test(s)) || NOT_RECEIVED.test(s) || NOT_ARRIVED.test(s) || NOT_COLLECTED.test(s)))) return false;
+  const missed = monthsOf(sentencesOf(warned));
+  return all.some((raw, i) => {
+    const s = fact(raw);
+    if (PART.test(s) || OTHER_SUBJECT.test(s) || /\b(?:not|never|refund\w*)\b|n['’]t\b/i.test(s)) return false;
+    if (!PREMIUM_CAME.test(s) && !(IT_CAME.test(s) && /\b(?:premium|contribution)\b/i.test(all[i - 1] ?? ""))) return false;
+    const came = monthsOf([s, ...(IT_CAME.test(s) ? [all[i - 1] ?? ""] : [])]);
+    if (missed.size && came.size && ![...came].some((m) => missed.has(m))) return false;
+    // "We received your premium on 1 October 2026." in a letter of January is an earlier one.
+    const on = [...s.matchAll(new RegExp(DATE, "gi"))].map((m) => dayOf(m[1])).filter((d): d is number => d != null);
+    return written == null || !on.length || Math.max(...on) >= written - 31;
+  });
+}
 const NOT_A_FACT = /\b(?:illustrat\w*|example|e\.g\.|sample|specimen|hypothetical)\b/i;
 const PART = /\b(?:riders?|supplementary|add-?on)\b/i;
 /** A lapse sentence about someone else's policy ("Your spouse's policy will lapse…") is not this policy's (Critic LOW on #1317). */
@@ -176,17 +204,16 @@ export async function lapseWarningsFor(accountId: string, familyMemberId: string
   const found = (await noticesAbout(accountId, familyMemberId, ["other", "insurer_letter"], "laps|grace|unpaid|overdue|outstanding|(not|n.t|yet to)[[:space:]]+([a-z]+[[:space:]]+){0,2}(receive|arrive|reach|come in)|not[[:space:]]+(been[[:space:]]+)?paid|(not|n.t|unable[[:space:]]+to|able[[:space:]]+to)[[:space:]]+([a-z]+[[:space:]]+){0,2}(collect|deduct|take|debit|charge|pay|successful)|unsuccessful|(rejected|returned|declined|refused)[[:space:]]", 40)).flatMap(({ pages, day: written, ...doc }) => {
     const w = lapseWarningOf(pages);
     const day = w ? dayOf(w.lapsesOn) : null;
-    return w && day != null && day >= today ? [{ written, warning: { ...doc, ...w } }] : [];
+    return w && day != null && day >= today ? [{ written, pages, warning: { ...doc, ...w } }] : [];
   });
   if (!found.length) return [];
   const paid = await query<{ policy_number: string | null; payment_date: string }>(
     `SELECT policy_number,payment_date::text AS payment_date FROM premium_records WHERE account_id=$1 AND payment_date IS NOT NULL AND policy_number IS NOT NULL`, [accountId]);
   // A later letter about the same policy that says the money came ends the warning ("We collected your December premium.").
-  const came = (await noticesAbout(accountId, familyMemberId, ["other", "insurer_letter"], "received|paid|collected|taken|cleared|reached us|reinstat", 40))
-    .filter((d) => sentencesOf(d.pages).some((s) => { const said = s.replace(/\b(?:if|once|when|unless|until)\b.*$/iu, ""); return CAME_IN.test(said) || SETTLED.test(said); }));
-  return found.filter(({ warning: w, written }) => {
+  const came = (await noticesAbout(accountId, familyMemberId, ["other", "insurer_letter"], "received|paid|collected|taken|cleared|reached us|deducted|came in|come in|arrived|through|thank you|reinstat", 40));
+  return found.filter(({ warning: w, written, pages }) => {
     const n = normalizedIdentifier(w.policy_number), day = dayOf(w.lapsesOn)!;
-    if (n && written != null && came.some((d) => d.id !== w.id && d.day != null && d.day > written && normalizedIdentifier(d.policy_number) === n && maybeSameInsurer(d.insurer, w.insurer))) return false;
+    if (n && written != null && came.some((d) => d.id !== w.id && d.day != null && d.day > written && normalizedIdentifier(d.policy_number) === n && maybeSameInsurer(d.insurer, w.insurer) && saysPremiumCame(d.pages, pages, written))) return false;
     return !n || !paid.rows.some((r) => normalizedIdentifier(r.policy_number) === n && (dayOf(r.payment_date) ?? -1) >= day - 92);
   }).map((f) => f.warning);
 }
