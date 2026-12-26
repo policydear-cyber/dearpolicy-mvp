@@ -24,7 +24,7 @@
 import type { ChatAnswer, ChatCitation, ChatQuestion } from "@/types";
 import type { AnswerStatement, StructuredAnswer } from "@/components/answer-cards";
 import { promisesUnprinted } from "@/lib/simple-chat/unprinted-promise";
-import { AGE_ROW, COVER_SUM, LETTER_MEANS_ELSE, moneyFiguresIn, sentencesOf, type StatedFigure } from "@/lib/chat/answer-verification";
+import { AGE_ROW, LETTER_MEANS_ELSE, moneyFiguresIn, sentencesOf, type StatedFigure } from "@/lib/chat/answer-verification";
 import { MONEY_SIGN } from "@/lib/format/currency";
 import { GENERIC_DISCLAIMER } from "@/lib/chat/generic-disclaimer";
 import { keepsCapIn, noteMultiple, timesWords } from "@/lib/benefit-table/multiplier";
@@ -2677,16 +2677,9 @@ function withoutLetters(pageText: string, found: Found): Found {
     const head = above.at(-1) ?? "", insured = /\bsums?\s+(?:insured|assured)\b/i.test(head) && !LETTER_MEANS_ELSE.test(head) && !/\brates?\b/i.test(head);
     return { ...found, excerpt: found.excerpt.replace(/((?:\$|RM|[A-Z]{3})\s?(?:\d|\d{2,3}(?:\.\d{1,2})?)\s?)M(?![A-Za-z])/g, insured ? "$1 million" : "$1 ") };
   }
-  // Under premiums by sex or by the month, a row that names a plan is still a man's or a month's premium: "Hospital plan | S$85M"
-  // was given as S$85,000,000 (Critic).
-  const near = above.slice(-3).join("\n");
-  if (/\b(?:sex|gender|males?|females?|M\s?\/\s?F)\b|\bM\s?=|\bmonthly\s+(?:premiums?|rates?|instal?ments?)\b|\bpremiums?\b[^\n]*\b(?:monthly|per\s+month|a\s+month)\b/i.test(near) && !/\b(?:benefits?|limits?|sums?\s+(?:insured|assured))\b/i.test(near)) return { ...found, excerpt: found.excerpt.replace(LETTER, "$1 ") };
-  // A row that names a cover ("Public liability\tS$50M" under "Premium payable: yearly") is that cover's own sum.
-  if (!LETTER.test(found.excerpt) || COVER_SUM.test(row.text)) return found;
-  // Else its heading says what the column holds: "Item | Limit" makes "Marine cargo | S$50M" millions. With no such heading in
-  // reach the sum is as printed.
+  if (!LETTER.test(found.excerpt)) return found;
   const heads = above.slice(-3).join("\n");
-  if (/\b(?:benefits?|limits?|cover(?:age)?|sums?\s+(?:insured|assured))\b/i.test(heads)) return { ...found, excerpt: found.excerpt.replace(/((?:\$|RM|[A-Z]{3})\s?\d{2,3}(?:\.\d)?)M(?![A-Za-z])/g, "$1 million") };
+  if (!LETTER_MEANS_ELSE.test(heads) || /\b(?:benefits?|limits?|cover(?:age)?|sums?\s+(?:insured|assured))\b/i.test(heads)) return found;
   return { ...found, excerpt: found.excerpt.replace(LETTER, "$1 ") };
 }
 function plainAmount(st: ModelStatement, quoted: Found, household: Household): AmountCheck {

@@ -51,13 +51,13 @@ const COVER = [{ cover: "Medical Reimbursement", people: ["Ann Lim"] }];
 test("the words that no cover pays go, and the cover is named first", () => {
   const a = answer("No cover in Ann's or Ben's documents pays this A&E bill. If an ambulance was used, its cost may be paid.", [
     { id: "s1", kind: "not_found", text: "No cover in Ann's or Ben's documents pays this A&E bill." }, { id: "s2", kind: "fact", text: "The ambulance benefit pays up to its limit." }]);
-  sayMedicalCovers(a, COVER, make);
+  sayMedicalCovers(a, COVER, make, BOTH);
   assert.equal(a.bottomLine, `${MAY_PAY_LINE} If an ambulance was used, its cost may be paid.`);
   assert.equal(a.summary, a.bottomLine);
   assert.deepEqual(a.statements.map((s) => s.id), ["medical-cover-not-said", "s2"]);
   assert.equal(a.statements[0].text, "Your documents list Medical Reimbursement (Ann Lim), which may repay a medical bill if its conditions are met. Ask about it by name to see the limit and what must have happened.");
 });
-for (const line of ["Not shown to be covered: this bill needs an outpatient cover.", "The A&E bill isn't covered.", "None of your policies covers that bill."]) test(`goes: ${line}`, () => { const a = answer(line); sayMedicalCovers(a, COVER, make); assert.equal(a.bottomLine, MAY_PAY_LINE); });
+for (const line of ["Not shown to be covered: the A&E bill.", "Not shown to be covered: the $800 A&E bill.", "The A&E bill isn't covered.", "None of your policies covers that bill."]) test(`goes: ${line}`, () => { const a = answer(line); sayMedicalCovers(a, COVER, make); assert.equal(a.bottomLine, MAY_PAY_LINE); });
 for (const line of ["Cosmetic treatment is not covered.", "The accident plan may pay for the scan.", "No waiting period is printed."]) test(`stays: ${line}`, () => { const a = answer(line); sayMedicalCovers(a, COVER, make); assert.equal(a.bottomLine, line); });
 for (const line of ["No policy pays more than the actual bill.", "None of these plans pays twice for the same bill.", "The first S$100 of the bill is not covered.", "The S$200 deductible of this bill is not paid by the plan.",
   "Cosmetic surgery is excluded in your policy, so this bill is not covered.", "Not covered: treatment for pregnancy is excluded by your medical plan.", "None of the plans covers a bill from before 1 March 2026.", "No cover in Ben's documents pays this bill.", "Ben Lim's bill isn't covered."])
@@ -76,13 +76,30 @@ test("the live answer's shape: only the wrong words go", () => {
   const a = answer("Not shown to be covered: the A&E bill. Neither Ann's nor Ben's documents show a cover that pays an illness A&E bill, and nothing says whether this was an accident or an illness.", [
     { id: "s1", kind: "not_found", text: "No cover in Ann's or Ben's documents pays this A&E bill. The group scheme's emergency outpatient A&E benefit is for illness only, and neither person's certificate lists the medical plan that carries it." },
     { id: "s2", kind: "fact", text: "The group accident cover pays an ambulance cost only if an ambulance was needed. It does not pay the A&E bill itself." }]);
-  sayMedicalCovers(a, COVER, make);
-  assert.equal(a.bottomLine, MAY_PAY_LINE);
+  sayMedicalCovers(a, COVER, make, BOTH);
+  assert.equal(a.bottomLine, `${MAY_PAY_LINE} Neither Ann's nor Ben's documents show a cover that pays an illness A&E bill, and nothing says whether this was an accident or an illness.`, "what it says of an illness is true");
   assert.deepEqual(a.statements.map((s) => s.id), ["medical-cover-not-said", "s1", "s2"]);
   assert.equal(a.statements[1].text, "The group scheme's emergency outpatient A&E benefit is for illness only, and neither person's certificate lists the medical plan that carries it.");
   assert.match(a.statements[2].text, /does not pay the A&E bill itself/);
 });
 test("the chat uses it", () => { const hook = readFileSync("lib/simple-chat/hook.ts", "utf8"); assert.match(hook, /coversNotSaid\(message, rows!/); assert.match(hook, /const unsaid = .*samePerson\(st\.personName, c\.person\)/, "one person's card is not the other's"); });
+
+// Test engineer, PR 1566: a true "not covered" was turned round.
+for (const line of ["No cover in your documents pays this bill, because it was for an illness.", "This bill is not covered by your hospital plan.", "No dental cover pays this bill.", "No illness cover pays this A&E bill.", "No hospital cover pays this bill.", "No plan pays this bill in full.", "No cover pays the GST on this bill.", "No cover pays S$500 of this bill.", "No cover pays the bill for your neighbour.", "Not shown to be covered: the bill for your dog.", "Not shown to be covered: this bill needs an outpatient cover.", "No policy covers bills from a clinic that is not on the panel."])
+  test(`its reason or reach is kept: ${line}`, () => { const a = answer(line, [{ id: "s1", kind: "not_found", text: line }]); sayMedicalCovers(a, COVER, make, BOTH); assert.equal(a.bottomLine, line); assert.equal(a.statements[1].text, line); });
+for (const q of ["I had food poisoning. The A&E bill was $300. Can I claim it?", "I had a fever and my A&E bill was $300", "My hospital bill for giving birth was $9,000", "The clinic billed me $80 for a flu jab", "My clinic bill for a wisdom tooth was $900", "My dog's clinic bill was $400", "My neighbour's hospital bill was $400", "The hospital billed me $400 for a health screening"])
+  test(`no accident cover is named for: ${q}`, () => assert.deepEqual(names(q), []));
+for (const q of ["I fell and broke my arm. The A&E bill was $800", "Ann's A&E bill was $800. How much does she get back?", "My A&E bill was $800 after a fall. How much do I get back?"]) test(`named for: ${q}`, () => assert.deepEqual(names(q), ["Medical Reimbursement: Ann Lim"]));
+test("nor after an illness told earlier in the chat", () => {
+  const go = (earlier: string[]) => coversNotSaid("My A&E bill was $300", ROWS, [], [], "", BOTH, BOTH, earlier).length;
+  assert.equal(go(["I had food poisoning yesterday"]), 0); assert.equal(go(["How much is my death cover?", "I fell yesterday"]), 1);
+});
+test("nor where the answer gives the cover's dates", () => assert.deepEqual(names("My A&E bill was $300", [], [], "Not shown to be covered: the A&E bill. The accident plan only starts on 1 March 2027."), []));
+for (const extra of [{ benefit: "Medical reimbursement (not taken)" }, { source: { excerpt: "Medical reimbursement\tDeclined\tS$2,000" } }]) test(`a rider the page says is not held: ${JSON.stringify(extra)}`, () => assert.deepEqual(names("My A&E bill was $800", [], [], "", BOTH, [row("A", "Ann Lim", "Accident Guard", "Medical reimbursement", extra as never)]), []));
+for (const name of ["Fire Insurance", "Maid Insurance", "Pet Care Plus", "Gadget Protect", "Home Protector", "Short Term Rental Guard", "Dental Plus", "Personal Liability", "Cyber Protect", "Retirement Income Plan", "Family Term (not taken)"]) test(`not named for a death: ${name}`, () => assert.deepEqual(names("How much is my death cover?", [], [], "", BOTH, [row("A", "Ann Lim", name, "Sum insured")]), []));
+for (const name of ["Kestrel Lifetime Protector", "Whole Life 100", "Direct Term", "Harbour Endowment"]) test(`named for a death: ${name}`, () => assert.equal(names("How much is my death cover?", [], [], "", BOTH, [row("A", "Ann Lim", name, "Sum insured")]).length, 1));
+test("an accident cover is not named for a death from an illness", () => { const r = [row("A", "Ann Lim", "Group Personal Accident", "Death")]; assert.deepEqual(names("If I die of cancer, how much would my family get?", [], [], "", BOTH, r), []); assert.equal(names("How much is my death cover?", [], [], "", BOTH, r).length, 1); });
+test("the chat asks for whom the message names first", () => assert.match(readFileSync("lib/simple-chat/hook.ts", "utf8"), /subjects\.people \?\? \(membersMentioned\(household, message\)\.length \? membersMentioned/));
 
 for (const f of failures) console.error("FAIL", f);
 console.log(`covers not said: ${passed} checks passed${failures.length ? `, ${failures.length} failed` : ""}`);

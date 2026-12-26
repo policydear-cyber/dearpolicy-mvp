@@ -58,6 +58,14 @@ test("H3 a different household is refused; the same one, or none named, is not",
 });
 test("H4 the page names its household with each question and each deletion", () => assert.equal(page.match(/household:shownHousehold\.current/g)?.length, 3));
 
+test("H5 deleting one chat or all of them is refused before anything is deleted", () => {
+  const file = readFileSync("app/api/chat/history/route.ts", "utf8"), body = file.slice(file.indexOf("export async function DELETE"));
+  const at = body.search(/const elsewhere=anotherHouseholdIsOpen\(accountId,body\.household\);if\(elsewhere\)return elsewhere;/);
+  assert.ok(at > 0 && body.indexOf("deleteHistory(") > at && body.indexOf("query(") > at);
+  const list = file.slice(file.indexOf("export async function GET"), file.indexOf("export async function DELETE"));
+  assert.match(list, /householdId/, "the page learns whose chats it shows");
+});
+
 // ---- C: controls
 test("C1 a stale-chat 409 is still a conflict", () => assert.equal(sendFailure(409, "This chat changed. Reopen it before sending another message."), "conflict"));
 test("C2 a 409 with no words is still a conflict", () => assert.equal(sendFailure(409, ""), "conflict"));

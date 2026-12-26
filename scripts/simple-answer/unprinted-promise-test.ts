@@ -96,6 +96,24 @@ stays("Maternity is not covered.");
 stays("Cancer treatment is covered.", ["All illnesses are covered."]);
 stays("I couldn't find that maternity is covered.");
 
+// True answers in other words than the page's (Test engineer, PR 1566).
+stays("You are covered worldwide, excluding the USA and Canada.", ["Area of cover: Worldwide excluding USA and Canada"]);
+stays("Surgery is covered worldwide, except in the USA.", ["Territorial limits\tWorldwide except USA"]);
+stays("You are covered anywhere in the world.", ["Geographical limits\tThe whole world"]);
+stays("You can call the emergency line from anywhere in the world.");
+for (const none of ["Nil", "None", "Not applicable"]) stays("There is no annual limit.", [`Annual limit\t${none}`]);
+goes("There is no annual limit.", ["Annual limit\tS$50,000"]);
+goes("There is no annual limit.", ["Annual limit: S$50,000, no carry-over"]);
+stays("Surgery has no waiting period.", ["Benefit\tWaiting period", "Surgery\tNo", "Critical illness\t90 days"]);
+goes("Surgery has no waiting period.", ["Benefit\tWaiting period", "Surgery\t30 days", "Critical illness\t90 days"]);
+stays("Your cover ends immediately when you leave the job.", [WAIT, "Your cover ceases on the date you leave employment."]);
+stays("The claim will be paid out to your nominee.", ["The death claim is paid to your nominee."]);
+stays("Yes, the insurer will accept that.", ["We accept photos of receipts."]);
+stays("The full bill is paid by you first, then claimed back.", ["Pay the hospital first, then claim."]);
+stays("You are covered at any hospital you choose.", ["You can choose your own hospital and doctor."]);
+stays("Yes, maternity is covered.", ["Giving birth\tS$3,000"]);
+stays("Yes, lost luggage is covered.", ["Lost bags\tS$500"]);
+
 for (const f of failures) console.error("FAIL", f);
 console.log(`unprinted promise: ${passed} checks passed${failures.length ? `, ${failures.length} failed` : ""}`);
 if (failures.length) process.exit(1);

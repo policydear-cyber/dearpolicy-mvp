@@ -538,7 +538,8 @@ export async function runSimpleChat(context: ChatContext, opts: { check?: () => 
       // Covers held for the very thing asked, whatever their names say, are named too (live 26 Dec: a life plan left out of
       // "my death cover"; "no cover pays this A&E bill" beside a medical reimbursement cover).
       const unsaid = namesOneProduct(message, household) ? [] : coversNotSaid(message, rows!, Object.entries(fromRows.report.cards ?? {}).filter(([, c]) => answer.statements!.some((st) => st.amount && st.text === c.text && (!c.person || !st.personName || samePerson(st.personName, c.person)))).map(([id]) => id), answer.statements, answer.bottomLine ?? answer.summary ?? "",
-        subjects.people ?? (context.conversation.family_member_id ? context.family.filter((f) => f.id === context.conversation.family_member_id).map((f) => f.display_name) : household.members.map((m) => m.name)));
+        // Whom the message names first: "Otto's A&E bill" is not Mira's cover's to pay (Test engineer, PR 1566).
+        subjects.people ?? (membersMentioned(household, message).length ? membersMentioned(household, message) : context.conversation.family_member_id ? context.family.filter((f) => f.id === context.conversation.family_member_id).map((f) => f.display_name) : household.members.map((m) => m.name)), household.members.map((m) => m.name), history.filter((t) => t.role === "user").map((t) => t.text));
       if (askedFor(message) === "medical_bill") sayMedicalCovers(answer, unsaid, (id, text) => ({ id, kind: "uncertainty" as const, text, fullText: text, conditions: [] }), household.members.map((m) => m.name));
       else if (unsaid.length) fromRows.report.alsoIn = withUnsaid(fromRows.report.alsoIn, unsaid);
       // Covers of the same kind the answer never mentions are named, so a documented benefit is never silently left out.

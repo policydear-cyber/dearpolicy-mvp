@@ -10,14 +10,16 @@ const without = (text: string, words: RegExp) => !words.test(text);
 type Promised = { said: RegExp; printed: RegExp | null; /** A line that denies it is no support ("Cover is not worldwide"). */ plainly?: true; unlessSaid?: RegExp; needs?: RegExp };
 const PROMISES: Promised[] = [
   // The insurer decides a claim: no document can promise it.
-  { said: /\b(?:claim|application|request)\s+(?:will|shall|is\s+(?:going|sure|certain|bound)\s+to)\s+(?:definitely\s+|certainly\s+|surely\s+)?be\s+(?:approved|accepted(?!\s+(?:by|through|via|up|within|online|at|on|from|until)\b)|successful|paid\s+(?:out|in\s+full))\b|\b(?:insurer|they|insurance\s+company)\s+will\s+(?:definitely\s+|certainly\s+|surely\s+)?(?:approve|accept)\s+(?:(?:your|the|this|that)\s+(?:claim|application|request)\b|(?:this|it|that)\s*(?:[.!,;]|$))/i, printed: null },
-  { said: /\b(?:whole|full|entire|total)\s+(?:hospital\s+|medical\s+)?(?:bill|cost)s?\s+(?:will\s+be|is|are|gets?)\s+(?:fully\s+)?(?:paid|covered|reimbursed)\b|\b(?:pays?|covers?|reimburses?)\s+(?:for\s+)?(?:the|your)\s+(?:whole|full|entire|total)\s+(?:hospital\s+|medical\s+)?(?:bill|cost)s?\b/i, printed: /\bas\s+charged\b|\bin\s+full\b|\bfull(?:y)?\b|\b100\s?%|\bactual\s+(?:cost|charge|expense)|\b(?:whole|entire|total)\s+(?:bill|cost)/i },
-  { said: /\b(?:no|without\s+(?:a|any))\s+(?:(?:upper|maximum|annual|yearly|overall|lifetime)\s+)?limits?\b(?!\s+(?:on|to)\s+(?:the\s+number|how\s+(?:many|often)))|\bunlimited\b/i, printed: /(?<!\bnot\s)\bunlimited\b|\b(?:no|without)\s+(?:[a-z]+\s+){0,2}limit|\bas\s+charged\b|\bin\s+full\b|\bnot\s+(?:subject\s+to|limited)\b/i },
+  { said: /\b(?:claim|application|request)\s+(?:will|shall|is\s+(?:going|sure|certain|bound)\s+to)\s+(?:definitely\s+|certainly\s+|surely\s+)?be\s+(?:approved|accepted(?!\s+(?:by|through|via|up|within|online|at|on|from|until)\b)|successful|paid\s+(?:out(?!\s+to\b)|in\s+full))\b|\b(?:insurer|they|insurance\s+company)\s+will\s+(?:definitely\s+|certainly\s+|surely\s+)?(?:approve|accept)\s+(?:your|the|this|that)\s+(?:claim|application|request)\b/i, printed: null },
+  // "We accept photos of receipts" is the document's own word.
+  { said: /\b(?:insurer|they|insurance\s+company)\s+will\s+(?:definitely\s+|certainly\s+|surely\s+)?(?:approve|accept)\s+(?:this|it|that)\s*(?:[.!,;]|$)/i, printed: /\baccept(?:s|ed|able)?\b/i },
+  { said: /\b(?:whole|full|entire|total)\s+(?:hospital\s+|medical\s+)?(?:bill|cost)s?\s+(?:will\s+be|is|are|gets?)\s+(?:fully\s+)?(?:paid|covered|reimbursed)\b|\b(?:pays?|covers?|reimburses?)\s+(?:for\s+)?(?:the|your)\s+(?:whole|full|entire|total)\s+(?:hospital\s+|medical\s+)?(?:bill|cost)s?\b/i, unlessSaid: /\bby\s+you\b/i, printed: /\ball\s+(?:[a-z]+\s+){0,3}(?:costs?|expenses?|charges?|bills?|fees?)\b|\bas\s+charged\b|\bin\s+full\b|\bfull(?:y)?\b|\b100\s?%|\bactual\s+(?:cost|charge|expense)|\b(?:whole|entire|total)\s+(?:bill|cost)/i },
+  { said: /\b(?:no|without\s+(?:a|any))\s+(?:(?:upper|maximum|annual|yearly|overall|lifetime)\s+)?limits?\b(?!\s+(?:on|to)\s+(?:the\s+number|how\s+(?:many|often)))|\bunlimited\b/i, printed: /(?<!\bnot\s)\bunlimited\b|\b(?:no|without)\s+(?:[a-z]+\s+){0,2}limit|\bas\s+charged\b|\bin\s+full\b|\bnot\s+(?:subject\s+to|limited)\b|\blimits?\s*(?:[:|\t–-]|is|=)\s*(?:nil|none|no(?:\s+limit)?|not\s+appl\w+|n\/a)\s*(?=[\t\n.;]|$)/i },
   // Only against a waiting period that is printed, and not for an accident, which most waiting periods leave out.
-  { said: /\bno\s+waiting\s+(?:period|time)\b|\bwithout\s+(?:a|any)\s+waiting\s+(?:period|time)\b|\bcover(?:ed|s)?\b[^.]*\b(?:straight\s+away|right\s+away|immediately|from\s+(?:the\s+)?(?:first\s+day|day\s+(?:one|1)))\b/i, needs: /\bwaiting\s+period\b/i, unlessSaid: /\baccident\w*|\binjur\w+|\b(?:passed|over|ended|served|completed|finished|behind)\b/i,
-    printed: /\b(?:no|without\s+(?:a|any))\s+waiting\s+period|\bwaiting\s+period\b[^\n.]{0,40}\b(?:nil|none|waived|not\s+appl\w+|0\s+days?)\b|\bimmediate(?:ly)?\b|\bfirst\s+day\b|\bday\s+(?:one|1)\b/i },
-  { said: /\banywhere\s+in\s+the\s+world\b|\bworld-?\s?wide\b|\b(?:in\s+)?(?:any|every|all)\s+countr(?:y|ies)\b|\ball\s+over\s+the\s+world\b/i, printed: /\bworld-?\s?wide\b|\banywhere\b|\b(?:any|all|every)\s+countr(?:y|ies)\b|\b(?:around|throughout|over)\s+the\s+world\b|\bglobal\w*/i, plainly: true },
-  { said: /\b(?:at|in)\s+any\s+(?:hospital|clinic)\b(?!\s+(?:on|in|from|that|which|listed|approved|within))|\b(?:with|by|from)\s+any\s+doctor\b(?!\s+(?:on|in|from|that|which|listed|approved|within))|\bany\s+(?:hospital|clinic|doctor)\s+you\s+(?:like|choose|want)\b/i, printed: /\bany\s+(?:[a-z]+\s+){0,4}(?:hospitals?|clinics?|doctors?|medical\s+practitioners?|physicians?)\b|\bof\s+(?:your|the\s+insured(?:['\u2019]s)?)\s+(?:own\s+)?choice\b|\ball\s+hospitals\b|\bnon-?\s?panel\b/i },
+  { said: /\bno\s+waiting\s+(?:period|time)\b|\bwithout\s+(?:a|any)\s+waiting\s+(?:period|time)\b|\bcover(?:ed|s)?\b[^.]*\b(?:straight\s+away|right\s+away|immediately|from\s+(?:the\s+)?(?:first\s+day|day\s+(?:one|1)))\b/i, needs: /\bwaiting\s+period\b/i, unlessSaid: /\baccident\w*|\binjur\w+|\b(?:ends?|ceases?|stops?)\b|\b(?:passed|over|ended|served|completed|finished|behind)\b/i,
+    printed: /\b(?:no|without\s+(?:a|any))\s+waiting\s+period|\bwaiting\s+period\b[^\n.]{0,40}\b(?:nil|none|waived|not\s+appl\w+|0\s+days?)\b|\bimmediate(?:ly)?\b|\b(?:first|1st)\s+day\b|\bday\s+(?:one|1)\b|\bwaiting\s+period\b[^\n]*\n(?:[^\n]*\n){0,12}?[^\n]*\t\s*(?:no|nil|none|-)\s*(?=\t|\n|$)/i },
+  { said: /\banywhere\s+in\s+the\s+world\b|\bworld-?\s?wide\b|\b(?:in\s+)?(?:any|every|all)\s+countr(?:y|ies)\b|\ball\s+over\s+the\s+world\b/i, printed: /\bworld-?\s?wide\b|\banywhere\b|\b(?:any|all|every)\s+countr(?:y|ies)\b|\b(?:around|throughout|over)\s+the\s+world\b|\bglobal\w*|\bwhole\s+world\b/i, unlessSaid: /\b(?:call|phone|ring|contact|reach|line|hotline|helpline)\b/i, plainly: true },
+  { said: /\b(?:at|in)\s+any\s+(?:hospital|clinic)\b(?!\s+(?:on|in|from|that|which|listed|approved|within))|\b(?:with|by|from)\s+any\s+doctor\b(?!\s+(?:on|in|from|that|which|listed|approved|within))|\bany\s+(?:hospital|clinic|doctor)\s+you\s+(?:like|choose|want)\b/i, printed: /\bany\s+(?:[a-z]+\s+){0,4}(?:hospitals?|clinics?|doctors?|medical\s+practitioners?|physicians?)\b|\bof\s+(?:your|the\s+insured(?:['\u2019]s)?)\s+(?:own\s+)?choice\b|\bown\s+(?:hospitals?|clinics?|doctors?)\b|\ball\s+(?:[a-z]+\s+){0,4}(?:hospitals|clinics)\b|\bnon-?\s?panel\b/i },
 ];
 
 /** The sentences of a page, a wrapped one read whole: "Claims for cosmetic / dental treatment are not covered." excludes no dental
@@ -29,6 +31,8 @@ const excludedThings = (pages: string[]): string[] => pages.flatMap(sentencesOn)
 /** A line that pays for something or prints its sum. */
 const PAYS = /\d|\b(?:is|are)\s+(?:also\s+)?(?:covered|included|payable|insured)\b|\b(?:pay|pays|cover|covers|include|includes|reimburse|reimburses)\b/i;
 const DENIED = /\bnot\b|n['\u2019]t\b|\bnever\b|\bexcluded?\b|\bexclu(?:des|ding|sions?)\b|\bexcept\b/i;
+/** What a place of cover leaves out is no denial of it: "Worldwide excluding USA and Canada". */
+const BUT_FOR = /(?<=\bworld\w*[\s,(-]{1,3})(?:but\s+)?(?:excluding|excludes?|except(?:\s+for)?|not\s+including)\b/i;
 const stems = (text: string) => [...new Set((text.toLowerCase().match(/[a-z]{3,}/g) ?? []).filter((w) => !/^(?:the|any|all|and|for|you|your|our|this|that)$/.test(w)).map((w) => w.slice(0, 6)))];
 const SAYS_COVERED = /\b(?:is|are)\s+(?:both\s+|all\s+|also\s+|fully\s+)?(?:covered|included|insured|payable)\b|\b(?:covers|pays\s+for|includes)\b/i;
 
@@ -36,17 +40,17 @@ const SAYS_COVERED = /\b(?:is|are)\s+(?:both\s+|all\s+|also\s+|fully\s+)?(?:cove
  * where no document says a word of maternity (chat loop probe, 26 Dec). "Cancer" or "scans" are not here: "all illnesses" and
  * "hospital treatment" may well hold them. */
 const NAMED_COVERS: [RegExp, RegExp][] = [
-  [/\b(?:maternity|pregnanc(?:y|ies)|childbirth)\b/i, /matern|pregnan|child-?\s?birth|deliver|caesar|cesar|newborn|obstetric|antenatal|prenatal/i],
-  [/\b(?:dental|dentist|teeth|tooth)\b/i, /dental|dentist|dentur|teeth|tooth|orthodon/i],
+  [/\b(?:maternity|pregnanc(?:y|ies)|childbirth)\b/i, /matern|pregnan|birth|child-?\s?birth|deliver|caesar|cesar|newborn|obstetric|antenatal|prenatal/i],
+  [/\b(?:dental|dentist|teeth|tooth)\b/i, /dental|dentist|oral\s+surg|dentur|teeth|tooth|orthodon/i],
   [/\b(?:optical|spectacles|eyeglasses|contact\s+lens(?:es)?)\b/i, /optic|spectacle|glasses|lens|vision|eye/i],
-  [/\b(?:baggage|luggage)\b/i, /baggage|luggage|suitcase|belonging|personal\s+(?:effects|property|possessions)/i],
+  [/\b(?:baggage|luggage)\b/i, /baggage|luggage|\bbags?\b|suitcase|belonging|personal\s+(?:effects|property|possessions)/i],
   [/\b(?:funeral|burial)\b/i, /funeral|burial|cremat|mortal|last\s+expense|final\s+expense/i],
 ];
 /** Whether a sentence promises what no page of these documents prints, or a cover one of them excludes. `pages`: every page of the
  * documents the answer quotes; `rows`: every page of the household's documents, where the same thing may be a benefit. */
 export function promisesUnprinted(sentence: string, pages: string[], rows: string[] = pages): boolean {
   if (!pages.length || HEDGED.test(sentence)) return false;
-  const text = pages.join("\n"), plain = pages.flatMap(sentencesOn).filter((s) => !DENIED.test(s)).join("\n");
+  const text = pages.join("\n"), plain = pages.flatMap(sentencesOn).filter((s) => !DENIED.test(s.replace(BUT_FOR, ""))).join("\n");
   if (PROMISES.some((p) => p.said.test(sentence) && without(sentence, p.unlessSaid ?? /(?!)/) && (!p.needs || p.needs.test(text)) && (!p.printed || !p.printed.test(p.plainly ? plain : text)))) return true;
   if (!SAYS_COVERED.test(sentence)) return false;
   const all = rows.join("\n");
