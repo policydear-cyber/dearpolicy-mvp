@@ -1151,7 +1151,7 @@ export function factCheckExtraction(raw: PolicyExtraction, pages: Page[], opts: 
   const receiptLine = (line: string) => receiptDoc && RECEIPT_PAYING.test(line) && !NOT_A_PREMIUM_RECEIPT.test(line);
   // A payment is never vouched by a line saying it was not paid: a cheque returned, dishonoured or bounced, a payment
   // reversed, a premium unpaid (TE2 on #1272: "Received S$468.00 cheque returned unpaid" would be stored as paid).
-  const premiumLine = (text: string, amount: number, payment = false) => { const lines = text.split("\n"); return lines.some((line, i) => moneyPrinted(line, amount) && !(totalPrinted && EXCL_TAX.test(line)) && !(payment && NOT_PAID.test(line)) && (PAYING_LINE.test(line) || receiptLine(line) || feePremiumLine(line, amount) || YOU_PAY.test(line) || underPremiumHeading(lines, i)) || (!(payment && NOT_PAID.test(line)) && underPremiumColumn(lines, i, amount, payment))); };
+  const premiumLine = (text: string, amount: number, payment = false) => { const lines = text.split("\n"); return lines.some((line, i) => moneyPrinted(line, amount) && !(totalPrinted && EXCL_TAX.test(line)) && !(payment && NOT_PAID.test(line)) && (PAYING_LINE.test(line) || receiptLine(line) || feePremiumLine(line, amount) || YOU_PAY.test(line) || premiumAsCost(lines, i) || underPremiumHeading(lines, i)) || (!(payment && NOT_PAID.test(line)) && underPremiumColumn(lines, i, amount, payment))); };
   let premium = raw.premium;
   if (premium.amount != null && !pages.some((p) => premiumLine(p.text, premium.amount!))) { premium = { amount: null, currency: null, frequency: null }; dropped.push("a premium that is not printed in this document"); }
   if (premium.frequency && frequencyContradicted(fullText, premium.frequency)) premium = { ...premium, frequency: null };
@@ -1267,6 +1267,16 @@ const PAYING_LINE = /premium|contribution|payable|(?<![a-z])payments?|(?<![a-z])
 /** "You pay S$100 a month": what the household pays for the cover, by the month or year. The whole sentence, so a deductible, a
  * loan or a rent ("You pay S$3,500 a year before we pay anything") never counts (TE2). */
 const YOU_PAY = /^\W*you(?:\s+will|['\u2019]ll)?\s+pay(?:\s+us)?\s+(?:[A-Z]{1,3}\s?)?[^\w\s]?\s?\d[\d,.]*\s+(?:(?:a|per|each|every)\s+(?:month|year|quarter|week)|monthly|yearly|annually)(?:\s+for\s+(?:this|your|the)\s+(?:(?:insurance\s+)?(?:cover|policy|plan)|insurance))?[\s.]*$/i;
+/** A premium called a cost or a price: "Plan cost: US$143.00", "Annual cost: £320", "Your price for the year: £320", "Price:
+ * S$20 a month", "Your cover costs S$20 a month". The line must be that label and its figure alone, and name the insurance or
+ * say how often: "Purchase price", "Repair cost" and "Cost of treatment" are other sums. "Cost of insurance" is left out: in an
+ * investment-linked plan it is a charge taken from the units, beside the premium. */
+const COST_NAME = String.raw`(?:insurance|policy|plan|cover(?:age)?|protection)`, OFTEN = String.raw`(?:(?:a|per|each|every)\s+(?:month|year|quarter|week)|\/\s?(?:month|mth|mo|year|yr)|monthly|yearly|annually|quarterly)`;
+const COST_FIGURE = String.raw`(?:[A-Z]{1,3}\s?)?[^\w\s]?\s?\d[\d,.]*(?:\s?[A-Z]{3})?`, COST_TAX = String.raw`(?:\s*\(?(?:incl(?:uding|usive\s+of|\.)?)\s+[^()\d\n]{2,30}\)?)?`;
+const COST_LABEL = String.raw`(?:(?:your|the|total|full)\s+)*(?:(?:annual|yearly|monthly|quarterly)\s+(?:${COST_NAME}\s+)?(?:cost|price)|${COST_NAME}\s+(?:cost|price)|(?:cost|price)\s+(?:of|for)\s+(?:your|this)\s+${COST_NAME}|(?:cost|price)\s+for\s+(?:the|this)\s+(?:year|period))`;
+const PREMIUM_AS_COST = new RegExp(String.raw`^\W*(?:${COST_LABEL}${COST_TAX}\s*(?::|=|-|–|\t|is|\s)\s*${COST_FIGURE}(?:\s*${OFTEN})?|(?:your\s+)?(?:cost|price|rate|direct\s+debit)\s*[:=\t-]\s*${COST_FIGURE}\s*${OFTEN}|(?:your|this)\s+${COST_NAME}\s+costs?\s+(?:you\s+)?${COST_FIGURE}\s*${OFTEN})${COST_TAX}[\s.]*$`, "i");
+const COST_LABEL_ALONE = new RegExp(String.raw`^\W*${COST_LABEL}${COST_TAX}\s*:?\s*$`, "i"), COST_FIGURE_ALONE = new RegExp(String.raw`^\s*${COST_FIGURE}(?:\s*${OFTEN})?${COST_TAX}\s*$`, "i");
+const premiumAsCost = (lines: readonly string[], i: number) => PREMIUM_AS_COST.test(lines[i].replace(/\s{2,}/g, "  ")) || (i > 0 && COST_FIGURE_ALONE.test(lines[i].trim()) && COST_LABEL_ALONE.test(lines[i - 1].trim()));
 /** The figure stands under a column headed as the premium ("Premium | Frequency" over "S$100.00 | Monthly"): the heading in
  * the same place of the nearest row above with as many cells and no figure. */
 const PREMIUM_COLUMN = /^(?:(?:your|total|annual|yearly|monthly|quarterly|half-?yearly|modal|gross|net|basic|regular|single|instal?lment|policy|current)\s+){0,3}(?:premiums?|contributions?)(?:\s+(?:payable|due|amount))?(?:\s*\([^)]*\))?$/i;
@@ -1345,7 +1355,7 @@ export function frequencyContradicted(fullText: string, frequency: string) {
   if (!mine) return false;
   const lines = fullText.split("\n");
   // "S$100.00 | Monthly" under "Premium | Frequency" prints the premium's frequency too (Critic).
-  const premiumLines = lines.filter((line, i) => /premium|contribution|instal|payable|payment|giro/i.test(line) || feePremiumLine(line) || YOU_PAY.test(line) || !!premiumColumn(lines, i)).join("\n");
+  const premiumLines = lines.filter((line, i) => /premium|contribution|instal|payable|payment|giro/i.test(line) || feePremiumLine(line) || YOU_PAY.test(line) || premiumAsCost(lines, i) || !!premiumColumn(lines, i)).join("\n");
   const printed = FREQUENCIES.filter(([, re]) => re.test(premiumLines)).map(([k]) => k);
   return printed.length > 0 && !printed.includes(mine[0]);
 }
