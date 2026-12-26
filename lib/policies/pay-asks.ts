@@ -40,7 +40,10 @@ const OR_ELSE = /^(?:(?:if|unless)\s+(?:you\s+(?:do\s+not\s+|don['\u2019]t\s+)?p
 /** The same turned round: "We will cancel your policy if you do not pay.", "We cannot pay claims until you have paid." */
 const ELSE_LAST = /^(?:we\s+(?:will|may)\s+(?:have\s+to\s+)?cancel\s+(?:your|the|this)\s+(?:policy|plan|cover(?:age)?)|(?:your|the|this)\s+(?:policy|plan|cover(?:age)?)\s+(?:will|may)\s+be\s+cancell?ed|we\s+(?:cannot|can['\u2019]t|will\s+not)\s+pay\s+(?:any\s+|your\s+)?claims?)\s+(?:if|unless|until)\s+(?:you\s+(?:do\s+not\s+|don['\u2019]t\s+|have\s+(?:not\s+)?)?pa(?:y|id)|we\s+(?:do\s+not\s+|don['\u2019]t\s+|have\s+(?:not\s+)?)?receive[d]?)\b/iu;
 const ELSE_TAIL = new RegExp(`${ELSE}[.!]?$`, "iu");
-const besides = (s: string) => (/\byou\s+(?:may|can)\s+cancel\b/iu.test(s) ? s : OR_ELSE.test(s) || ELSE_LAST.test(s) || ELSE_TAIL.test(s) ? s.replace(/\b(?:cancel\w*|claims?)\b/giu, " ") : s);
+/** What the insurer has done to the policy already: "As you asked, we have added Priya as a named rider from 5 January 2027."
+ * Its "rider" is a person, or a part now in the policy, not one on offer (TE2 on round 213 #1). */
+const ADDED = /^(?:(?:as\s+(?:you\s+asked|requested|agreed)|at\s+your\s+request),?\s+)?we\s+have\s+(?:now\s+)?(?:added|included|put|changed|updated)\b/iu;
+const besides = (said: string) => { const s = ADDED.test(said) ? said.replace(/\b(?:riders?|add-?ons?)\b/giu, " ") : said; return (/\byou\s+(?:may|can)\s+cancel\b/iu.test(s) ? s : OR_ELSE.test(s) || ELSE_LAST.test(s) || ELSE_TAIL.test(s) ? s.replace(/\b(?:cancel\w*|claims?)\b/giu, " ") : s); };
 /** Taken for them, their own choice, or not a letter about this. */
 const NOT_THIS = /\b(?:giro|deduct\w*|debit\w*|auto[\s-]?pay|automatic\w*|charged?\s+to|collect\w*|optional|top[\s-]?ups?|riders?|add-?ons?|loan|claims?|excess|quot(?:e|ation)|offer\w*|propos\w*|illustrat\w*|example|specimen|if\s+you\s+(?:wish|want|would\s+like|choose|decide|agree|accept)|need\s+not|(?:do\s+not|don['’]t)\s+need\s+to|cancel\w*|surrender\w*|has\s+(?:lapsed|ended)|waive\w*)\b/iu;
 
