@@ -13,7 +13,7 @@ const LABELS: [ThingInsured, RegExp][] = [
   ["vehicle", new RegExp(String.raw`^(?:(?:loss\s+of\s+or\s+)?damage\s+to\s+(?:the\s+|your\s+)?${CAR}|own\s+damage|windscreen(?:\s+(?:cover|damage|repair|replacement))?|(?:theft|loss)\s+of\s+(?:the\s+|your\s+)?${CAR}|towing(?:\s+(?:costs?|fees?))?)$`, "u")],
   ["pet", /^(?:vet(?:erinary)?\s+(?:fees?|bills?|costs?|treatment))$/u],
 ];
-const PERSON = /\b(?:persons?|people|insureds?|members?|travell?ers?|owners?|co\s?owners?|tenants?|spouses?|wife|husband|partner|child(?:ren)?|employees?|each|every|per|shares?|half|halves|respectively|jointly)\b/u;
+const PERSON = /\b(?:persons?|people|insureds?|members?|travell?ers?|owners?|co\s?owners?|tenants?|spouses?|wife|husband|partner|child(?:ren)?|employees?|each|every|per|shares?|shared|both|together|combined|half|halves|respectively|joint(?:ly)?)\b/u;
 const TRIP = /\b(?:travel|trip|journey|holiday|tour)\b/u;
 
 export function thingInsured(b: { benefit: string; section: string | null; column: string | null; conditions: string[]; line: string | null | undefined }, doc: { product: string | null; people: readonly string[] }): ThingInsured | null {

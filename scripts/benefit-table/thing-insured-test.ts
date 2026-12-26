@@ -23,7 +23,7 @@ async function main() {
   });
   await test("a line about people, a trip or a plan's column is left as it was", () => {
     for (const b of ["Personal accident", "Family personal liability", "Death", "Personal belongings", "Hospital bills", "Contents worn by you", "Home nursing"]) assert.equal(of(b), null, b);
-    for (const line of ["Contents: up to S$60,000 for each insured person", "Contents (Noor Aziz): up to S$60,000", "Contents: up to S$60,000 for Hana", "Contents: up to S$60,000 per person", "Contents: S$60,000, half each"]) assert.equal(of("Contents", line), null, line);
+    for (const line of ["Contents: up to S$60,000 for each insured person", "Contents (Noor Aziz): up to S$60,000", "Contents: up to S$60,000 for Hana", "Contents: up to S$60,000 per person", "Contents: S$60,000, half each", "Contents: S$60,000 shared by both"]) assert.equal(of("Contents", line), null, line);
     assert.equal(of("Contents", undefined, { product: "Tern Travel Plan" }), null); assert.equal(of("Contents", undefined, { column: "Plan A" }), null);
     assert.equal(of("Contents", undefined, { section: "Cover for your child" }), null); assert.equal(of("Contents", undefined, { conditions: ["Owned by Noor Aziz only"] }), null);
   });
