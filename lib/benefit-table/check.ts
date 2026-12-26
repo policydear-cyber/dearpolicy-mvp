@@ -46,6 +46,7 @@ const MONEY = String.raw`(?:(?<![A-Za-z])(?:S\$|US\$|A\$|HK\$|RM)|£|€|(?<![A-
 const UNIT_AFTER = String.raw`(?:\s*(?:\/\s*(day|night|week|month|year|trip)s?\b|(?:per|every)\s+(?:\d+\s+)?([a-z]+)|(each(?:\s+(?:day|night|week|month|year|trip|visit))?)\b|(daily|weekly|monthly|yearly|annually)\b|a\s+(day|night|week|month|year)\b))?`;
 const MONEY_WITH_UNIT = new RegExp("(" + MONEY + ")" + UNIT_AFTER, "gi");
 const UNIT_NAME: Record<string, string> = { daily: "day", weekly: "week", monthly: "month", yearly: "year", annually: "year", annum: "year", annual: "year", each: "item", item: "item" };
+const IN_MILLIONS = new RegExp(MONEY + String.raw`\s?(?:million|mil|mn|m|billion|bn|k)(?![A-Za-z0-9])`, "gi");
 /** Whether the excerpt's line that prints this figure is a row of plan figures (Critic R364, TE pr364): the figure is
  * one of two or more different figures in one unit ("S$5,000 S$10,000", "S$100 per day | S$200 per day", "S$50/night or
  * S$80/night"), however the cells are separated. Figures in different units are a rate and its cap ("S$200 per day up
@@ -53,7 +54,9 @@ const UNIT_NAME: Record<string, string> = { daily: "day", weekly: "week", monthl
  * aside by figuresDifferByPlan. */
 function plansOnValueLine(excerpt: string, value: number): boolean {
   const lines = excerpt.split("\n").filter((l) => printsNumber(l, value));
-  return (lines.length ? lines : [excerpt]).some((line) => {
+  return (lines.length ? lines : [excerpt]).some((printed) => {
+    // "S$1.5 million S$2 million": written out, so two plans' sums are seen as two (probe, 26 Dec: the first was shown as this person's).
+    const line = printed.replace(IN_MILLIONS, (all) => { const [n, ...more] = numbersIn(all); return n == null || more.length ? all : all.replace(/\d.*$/s, String(n)); });
     const cells = [...line.matchAll(MONEY_WITH_UNIT)].map((m) => {
       // "each night" is a nightly rate; "each" alone is per item.
       const unit = (m[2] ?? m[3] ?? m[4] ?? m[5] ?? m[6] ?? "").toLowerCase().replace(/^each\s+/, "").replace(/s$/, "");

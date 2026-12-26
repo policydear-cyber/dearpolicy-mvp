@@ -7,6 +7,7 @@
  *   Test: scripts/benefit-table/line-qualifier-test.ts
  */
 import { anyMoneyFigures } from "@/lib/format/currency";
+import { scaleOf } from "@/lib/format/printed-number";
 import { printedDay, singaporeDay } from "./dates";
 
 const NUMBER = String.raw`(?:\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|twelve)`;
@@ -50,7 +51,12 @@ const says = (text: string, phrase: string) => ` ${text} `.includes(` ${phrase} 
 const LONGEST = 240;
 /** The money figures of a text, each without the comma or stop after it: "S$5,000, S$1,000 any one item" is two figures joined
  * by a comma, not two columns. */
-const moneyIn = (t: string) => anyMoneyFigures(t).map((f) => ({ ...f, length: t.slice(f.index, f.index + f.length).replace(/[,.\s]+$/, "").length }));
+const moneyIn = (t: string) => anyMoneyFigures(t).map((f) => {
+  const own = t.slice(f.index, f.index + f.length).replace(/[,.\s]+$/, ""), scale = /^\s?(million|mil|mn|m|bn|billion|k)(?![\p{L}\p{N}])/iu.exec(t.slice(f.index + own.length));
+  // "S$1.5 million", "S$1.5 mil" ("mil" is a million beside S$ or RM only): the amount as the row holds it, or its condition is lost.
+  const by = scale && (/^mil$/i.test(scale[1]) ? (/^(?:S\$|SGD|RM|MYR)/.test(own) ? 1e6 : null) : scaleOf(scale[1]));
+  return scale && by ? { ...f, value: f.value * by, length: own.length + scale[0].length } : { ...f, length: own.length };
+});
 
 /** What the words stand beside: an amount, the share a row pays ("80%"), or "As charged". */
 export type Beside = number | { percent: number } | "as_charged";
@@ -85,7 +91,11 @@ function oneStatement(own: string): boolean {
     if (/%\s*$/.test(own.slice(0, figures[i - 1][1])) && SHARE_OR.test(gap)) continue;
     // "From S$200 to S$3,000", "between S$1,000 and S$10,000", "S$1,000 to S$8,000 depending on the operation": one range.
     // "S$1,000 a year, you pay S$50 each claim": the household's share of this very amount.
-    if (/^[^.:]*[,;]\s*(?:but\s+)?you\s+(?:(?:must|will|only|have\s+to)\s+)?pay\s+(?:only\s+)?(?:the\s+first\s+)?$/i.test(gap)) continue;
+    if (/^[^.:]*[,;]\s*(?:but\s+)?you\s+(?:(?:must|will|only|have\s+to)\s+)?pay\s+(?:only\s+)?(?:the\s+first\s+)?$/i.test(gap)) {
+      // "S$100,000, you pay S$38.00 a month": a premium, no share of a claim.
+      if (/^\s*(?:(?:a|per|each|every)\s+(?:month|quarter)|monthly|quarterly|for\s+(?:this|the)\s+(?:cover|rider|plan|policy))\b/i.test(own.slice(figures[i][1]))) return false;
+      continue;
+    }
     if (RANGE.test(gap) || (/^\s*(?:and|-|\u2013)\s*$/i.test(gap) && /\b(?:between|from)\s*$/i.test(own.slice(0, figures[i - 1][0])))) continue;
     const plain = gap.replace(/\([^()]*\)?|^[^()]*\)/g, " ");
     if (/[.:](?:\s|$)|[|\u2013\u2014]/.test(plain)) return false;
