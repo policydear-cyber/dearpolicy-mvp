@@ -1,0 +1,79 @@
+/** An endorsement that raises only the death benefit ("Death benefit is increased from S$100,000 to S$150,000") leaves one
+ * death cover with the new sum, and the policy's other benefits as their schedule prints them (TE2 round 189 #1). Through
+ * Home and the benefit table on local PostgreSQL; no model call.
+ *   DEARPOLICY_DISPOSABLE_DB=1 DATABASE_URL=postgres://... npm run benefit-table:raised-death-test */
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { NextRequest } from "next/server";
+import type { TableModel } from "@/lib/benefit-table/model";
+
+let passed = 0; const failures: string[] = [];
+async function test(name: string, fn: () => void | Promise<void>) { try { await fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); } }
+/** In place of the model: each certificate's rows belong to its own cover. */
+type Link = { section: string; cover: string; why: string };
+const standIn = (links: Link[]): TableModel => ({ choice: { provider: "anthropic", model: "test-model" }, async call() { return { json: { links }, stopReason: "end_turn", model: "test-model", input: 1, output: 1, ms: 1 }; } });
+type Tile = { status?: string; amount?: number | null; count?: number; sources?: string[]; parts?: { name: string; amount: number | null }[] | null };
+type Row = [benefit: string, value: number, quote?: string];
+const line = ([benefit, value, quote]: Row) => quote ?? `${benefit}: S$${value.toLocaleString("en-US")}`;
+const reading = (product: string, number: string, rows: Row[], from: string, to: string) => ({ document: { kind: "personal_proof", product, insurer: "Example Health", namedPeople: ["Noor Aziz"], plan: null, periodFrom: from, periodTo: to },
+  covers: [{ person: "Noor Aziz", product, cover: "Death", plan: null, riderOf: null, policyNumber: number, sumInsured: rows[0][1], asOf: null, premium: null, premiumFrequency: null, startDate: from, endDate: to, page: 1, quote: line(rows[0]) }],
+  benefits: rows.map((r) => ({ section: null, column: null, benefit: r[0], pays: "amount", value: r[1], period: null, basis: null, percentOf: null, baseAmount: null, baseQuote: null, cap: null, capQuote: null, conditions: [], page: 1, quote: line(r), _link: 0 })) });
+
+async function main() {
+  const url = process.env.DATABASE_URL ?? "";
+  if (process.env.DEARPOLICY_DISPOSABLE_DB !== "1" || !/@(localhost|127\.0\.0\.1)[:/]|host=\//.test(url)) {
+    console.log("raised death: skipped (set DEARPOLICY_DISPOSABLE_DB=1 and a local DATABASE_URL)");
+    return;
+  }
+  for (const k of Object.keys(process.env)) if (/API_KEY|ANTHROPIC|OPENAI/i.test(k)) delete process.env[k];
+  globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
+  const ids = [randomUUID(), randomUUID()];
+  Object.assign(process.env, { DEV_AUTH_ENABLED: "1", DEARPOLICY_BENEFIT_TABLE: "1", DEARPOLICY_ALPHA_ACCOUNTS: ids.join(",") });
+  const { query } = await import("@/lib/db/client");
+  const { GET: dashboard } = await import("@/app/api/dashboard/route");
+  const { PROMPT_VERSION, relink, tableFor } = await import("@/lib/benefit-table/service");
+  const { appDb } = await import("@/lib/benefit-table/app");
+  const { coverKeyOf, sectionKeyOf } = await import("@/lib/benefit-table/assemble");
+  const iso = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+  async function household(id: string, plans: [product: string, number: string, rows: Row[], from: number, to: number][]) {
+    const user = randomUUID();
+    await query("INSERT INTO accounts(id,name) VALUES($1,'Test household raised death')", [id]);
+    await query("INSERT INTO household_members(household_id,user_id,role) VALUES($1,$2,'owner')", [id, user]);
+    const member = (await query<{ id: string }>("INSERT INTO family_members(account_id,display_name,relationship) VALUES($1,'Noor Aziz','self') RETURNING id", [id])).rows[0].id;
+    const links: Link[] = [];
+    for (const [product, number, rows, from, to] of plans) {
+      const pid = randomUUID();
+      links.push({ section: sectionKeyOf(pid, { section: null, column: null }), cover: coverKeyOf({ product, cover: "Death", plan: null }), why: "the certificate's own cover" });
+      await query(`INSERT INTO policies(id,account_id,family_member_id,product_name,insurer,policy_number,policy_type,original_filename,storage_key,processing_status,quarantine_status,personal_coverage_confirmed,document_role,document_authority,effective_date)
+        VALUES($1,$2,$3,$4,'Example Health',$5,'Term Life',$6,$6,'ready','scan_clean',true,'certificate',95,$7)`, [pid, id, member, product, number, `${pid}.pdf`, iso(from)]);
+      await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source) VALUES($1,$2,$3,'upload')", [pid, member, id]);
+      await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)", [id, pid, `${/increased|to S/.test(rows[0][2] ?? "") ? "Policy Endorsement" : "Certificate of Insurance"}\n${product}\nPolicy no. ${number}\nInsured: Noor Aziz\nStart date: ${iso(from)}\n${rows.map(line).join("\n")}`]);
+      await query("INSERT INTO benefit_readings(policy_id,account_id,reading,model,prompt_version,read_at) VALUES($1,$2,$3::jsonb,'test',$4,now())", [pid, id, JSON.stringify({ document: reading(product, number, rows, iso(from), iso(to)), pages: [] }), PROMPT_VERSION]);
+    }
+    await relink(appDb, standIn(links), id);
+    process.env.DEV_ACCOUNT_ID = user;
+    const home = await (await dashboard(new NextRequest(`http://localhost/api/dashboard?familyMemberId=${member}`))).json() as { coverages: Record<string, unknown>[] };
+    const t = await tableFor(appDb, id), me = t.table.people.find((p) => p.id === member)!;
+    return { tile: (category: string) => (home.coverages.find((c) => c.category === category) ?? {}) as Tile, covers: me.covers.map((c) => c.sumInsured),
+      rows: me.rows.map((r) => [r.benefit, "amount" in r.figure ? r.figure.amount : null] as [string, number | null]) };
+  }
+  const TPD = "Total and permanent disability benefit", P = "Heron Term Secure", N = "HL-TS-8901";
+  const base: Row[] = [["Death benefit", 100000], [TPD, 100000], ["Accidental death benefit", 100000]];
+  const raised = (words: string): Row[] => [["Death benefit", 150000, words]];
+  await test("one death cover with the new sum; the other benefits stay as printed", async () => {
+    const h = await household(ids[0], [[P, N, base, -900, 2000], [P, N, raised("Death benefit is increased from S$100,000 to S$150,000"), -50, 2000]]);
+    if (process.env.SHOW) console.log(JSON.stringify([h.covers, h.rows, h.tile("Death"), h.tile("Total Permanent Disability"), h.tile("Personal Accident")], null, 1));
+    assert.deepEqual(h.covers, [150000]); assert.equal(h.tile("Death").amount, 150000); assert.equal(h.tile("Death").count, 1);
+    assert.deepEqual(h.rows.filter((r) => /^Death/.test(r[0])).map((r) => r[1]), [150000]);
+    assert.deepEqual(h.rows.filter((r) => !/^Death/.test(r[0])).map((r) => r[1]), [100000, 100000]);
+    assert.equal(h.tile("Total Permanent Disability").status, "covered");
+  });
+  await test("control: an endorsement that raises the accidental death benefit leaves the death cover", async () => {
+    const h = await household(ids[1], [[P, N, base, -900, 2000], [P, N, raised("Accidental death benefit is increased from S$100,000 to S$150,000"), -50, 2000]]);
+    assert.ok(h.covers.includes(100000)); assert.ok(h.rows.some((r) => r[0] === "Death benefit" && r[1] === 100000));
+  });
+  console.log(`raised death: ${passed} passed, ${failures.length} failed`);
+  for (const f of failures) console.error(" - " + f);
+  process.exit(failures.length ? 1 : 0);
+}
+void main();

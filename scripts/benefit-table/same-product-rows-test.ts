@@ -8,7 +8,7 @@ import { assembleTable, coverKeyOf, sameRenewalKey, sectionKeyOf, type FamilyMem
 import { checkReading, type CheckedReading, type SourceDoc } from "@/lib/benefit-table/check";
 import { rowsForCover } from "@/lib/benefit-table/cover-rows";
 import { earlierScheduleLine } from "@/lib/benefit-table/earlier-schedule";
-import { setsSumInsured } from "@/lib/benefit-table/sum-amendment";
+import { setsDeathBenefit, setsSumInsured } from "@/lib/benefit-table/sum-amendment";
 import { money } from "@/lib/benefit-table/headline";
 
 for (const k of Object.keys(process.env)) if (/ANTHROPIC|OPENAI|GEMINI|_API_KEY/i.test(k)) delete process.env[k];
@@ -251,6 +251,17 @@ test("setsSumInsured: an amendment setting the sum to a figure, never one adding
     ...[", with an additional sum of S$50,000 for accidents.", " and an additional S$50,000 sum assured applies to accidental death.", " An additional rider of S$20,000 is attached.",
       " Extra amount of S$20,000 for accidents.", " In addition to this, a supplementary S$10,000 benefit is given."].map((t) => `Endorsement No. 2\nThe sum assured is increased to S$200,000${t}`)];
   for (const t of no) assert.ok(!setsSumInsured([{ text: t }]), t);
+});
+test("a new sum in an endorsement's other words, and a raised death benefit alone (TE2 round 189 #1)", () => {
+  const on = (t: string) => [{ text: `Policy Endorsement\nPolicy Number: HL-TS-8901\n${t}` }];
+  for (const t of ["New sum assured: S$150,000", "Sum assured: S$150,000 (previously S$100,000)", "Cover amount changed to S$150,000", "The sum insured is increased from US$100,000.00 to US$150,000.00."])
+    assert.deepEqual([setsSumInsured(on(t)), setsDeathBenefit(on(t))], [true, null], t);
+  for (const t of ["Death benefit is increased from S$100,000 to S$150,000", "Your death benefit has been increased to RM 150,000.", "The amount of life cover is raised to £150,000.",
+    "Death benefit revised to S$150,000 with effect from 1 November 2026", "We have increased your death benefit from S$100,000.00 to S$150,000.00."]) assert.deepEqual([setsSumInsured(on(t)), setsDeathBenefit(on(t))], [false, 150000], t);
+  for (const t of ["Accidental death benefit is increased to S$150,000", "Your spouse's death benefit is increased to S$150,000", "Death benefit is increased to 150% of the sum", "Death benefit is increased to S$150,000 from age 60.",
+    "Death benefit is increased to S$150,000 if death is by accident.", "Death benefit is increased by S$50,000", "New sum assured: S$150,000 for accidental death", "Death benefit is increased to S$150,000.\nDeath benefit is increased to S$90,000.",
+    "Death benefit is increased to S$150,000.\nAn extra S$20,000 is paid on accidental death."]) assert.deepEqual([setsSumInsured(on(t)), setsDeathBenefit(on(t))], [false, null], t);
+  assert.equal(setsDeathBenefit([{ text: "Policy Schedule\nDeath benefit is increased to S$150,000" }]), null);
 });
 for (const sign of ["S$", "RM", "US$"]) {
   test(`${sign}: an endorsement raising the sum from a later date is one cover with the new sum; the schedule's other rows stay`, () => {
