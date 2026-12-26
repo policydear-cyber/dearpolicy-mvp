@@ -25,7 +25,7 @@ import { loadHousehold, renderLibrary, spouseMeant, type Household } from "./lib
 import { OTHER_EXCLUSIONS_ID, membersMentioned, otherExclusionsNote, samePerson } from "./other-exclusions";
 import { ASKS_YEARLY, TOTAL_SHOWN_LINE, YEARLY_TOTAL_ID, namesOneProduct, totalsFirst, withoutNotAdded, withoutAddUpStep, yearlyPremiumStatements } from "./premium-total";
 import { premiumAboutOnePlan } from "@/lib/chat/premium-answer";
-import { amountCards, noteQuotedTripsOver, noteTripsOver, quotedCards } from "./trip-over-note";
+import { amountCards, nameShortStays, noteQuotedTripsOver, noteTripsOver, quotedCards } from "./trip-over-note";
 import { noteComingSchedules, schedulesWaitingOf } from "./coming-schedule-note";
 import { endedTripsOf } from "@/lib/policies/trips-over";
 import { askPremiums, PREMIUMS_NOT_SHOWN_ID, premiumsNotShown, premiumsNotShownNote } from "./premiums-not-shown";
@@ -610,6 +610,9 @@ export async function runSimpleChat(context: ChatContext, opts: { check?: () => 
   lapAt = Date.now();
   // The answer, not the checks behind it: notes that only narrate a check are taken out (the checks still ran, and what
   // they left out stays in the turn's report).
+  // Which document each amount is from, taken while every amount still reads as its row's own label: tidying may shorten it.
+  const covers = (table?.people ?? []).flatMap((p) => p.covers);
+  const shownCards = rows && answer.statements ? amountCards(answer.statements, fromRows.report?.cards ?? {}, rows, covers) : [];
   // Rows of a printed figures table are shown as a table, not as quoted strings.
   if (answer.statements) answer.statements = tablesFromPrintedRows(answer.statements, household, (d) => docLabel(household, d));
   const fragments = dropQuoteFragments(answer);
@@ -680,8 +683,8 @@ export async function runSimpleChat(context: ChatContext, opts: { check?: () => 
     return who ? `${who}\u2019s ${plan}` : d ? plan : "This cover";
   };
   const waitingOf = deps.schedulesWaiting ?? (deps.model ? null : schedulesWaitingOf);
-  const tripCards = (endedOf || waitingOf) && rows && answer.statements ? amountCards(answer.statements, fromRows.report?.cards ?? {}, rows) : [];
-  const quotedTrips = endedOf && reply.model !== "no-documents" && reply.model !== "unknown-person" ? quotedCards(answer.statements ?? [], answer.citations ?? [], context.family) : [];
+  const tripCards = endedOf || waitingOf ? shownCards : [];
+  const quotedTrips = endedOf && reply.model !== "no-documents" && reply.model !== "unknown-person" ? quotedCards(answer.statements ?? [], answer.citations ?? [], context.family, rows ?? [], covers) : [];
   const tripPoints = [...tripCards, ...quotedTrips];
   if (endedOf && tripPoints.length) {
     const ended = new Map(await Promise.all([...new Set(tripPoints.map((c) => c.personId))].map(async (id) =>
@@ -695,6 +698,7 @@ export async function runSimpleChat(context: ChatContext, opts: { check?: () => 
     const waiting = await waitingOf(request.accountId, [...new Set(tripCards.map((c) => c.documentId))]).catch(() => []);
     answer.statements = noteComingSchedules(answer.statements!, tripCards, waiting, new Date(singaporeDay(now) * 86_400_000).toISOString().slice(0, 10), named, (id, text) => ({ id, kind: "uncertainty", text, fullText: text, conditions: [] }));
   }
+  if (answer.statements) answer.statements = nameShortStays(answer.statements, household.members.length > 1);
   mark("trips_over");
   answer.conversationId = conversation.id;
   answer.conversationRevision = conversation.revision + 1;

@@ -5,18 +5,29 @@ import type { EndedTrip } from "@/lib/coverage/trip-ended";
 import { samePerson } from "./other-exclusions";
 
 type Statement = { id: string; kind: string; text: string; amount?: unknown; personName?: string | null; charged?: boolean };
-type Row = { id: string; personId: string; source: { documentId: string }; alsoPrintedIn?: readonly { documentId: string }[] };
+type Row = { id: string; personId: string; coverKey?: string | null; source: { documentId: string }; alsoPrintedIn?: readonly { documentId: string }[] };
+type Cover = { personId: string; coverKey: string; source?: { documentId: string } | null; copyDocuments?: readonly { documentId?: string | null }[] | null };
 export type TripCard = { statementId: string; personId: string; documentId: string };
+
+/** The documents of the cover a row belongs to, as the Coverage page takes them (app/api/coverage/route.ts): a trip's amounts are
+ * often read from the plan's wording, which prints no trip and no end (live check, 26 Dec, PR 1591). Read from papers of that
+ * cover, the row is those papers' own: two trips under one plan's name share a key, and only one of them may be over. */
+export function coverPapers(r: Row, covers: readonly Cover[]): string[] {
+  const printed = [r.source, ...(r.alsoPrintedIn ?? [])].map((d) => d.documentId);
+  const of = covers.filter((c) => !!r.coverKey && c.personId === r.personId && c.coverKey === r.coverKey).flatMap((c) => [c.source, ...(c.copyDocuments ?? [])].flatMap((d) => (d?.documentId ? [d.documentId] : [])));
+  const own = printed.filter((d) => of.includes(d));
+  return [...new Set(!of.length ? printed : own.length ? own : of)];
+}
 
 /** The amounts shown, each with every document its row was read from: the same plan bought for two trips is one row, and only
  * one of them may be over (Test engineer, PR 1578). What the household pays is no benefit of the trip. */
-export function amountCards(statements: readonly Statement[], cards: Record<string, { text: string; person: string | null }>, rows: readonly Row[]): TripCard[] {
+export function amountCards(statements: readonly Statement[], cards: Record<string, { text: string; person: string | null }>, rows: readonly Row[], covers: readonly Cover[] = []): TripCard[] {
   const byId = new Map(rows.map((r) => [r.id, r]));
   return statements.flatMap((s) => {
     if (!s.amount || s.charged) return [];
     // Two rows behind one label ("Hospital cash" of two plans): only where every one of them is known, below.
     return Object.entries(cards).filter(([, c]) => c.text === s.text && (!c.person || !s.personName || samePerson(s.personName, c.person)))
-      .flatMap(([id]) => { const r = byId.get(id); return r ? [r.source, ...(r.alsoPrintedIn ?? [])].map((d) => ({ statementId: s.id, personId: r.personId, documentId: d.documentId })) : []; });
+      .flatMap(([id]) => { const r = byId.get(id); return r ? coverPapers(r, covers).map((documentId) => ({ statementId: s.id, personId: r.personId, documentId })) : []; });
   });
 }
 
@@ -37,13 +48,17 @@ export function noteTripsOver<T extends Statement>(statements: T[], cards: reado
 type Cited = Statement & { source?: { citationIds: readonly string[] } | null };
 /** The points with no amount that quote a document, each with who it is about: named on the point, or the one person the
  * household has. A point about nobody known says nothing. */
-export function quotedCards(statements: readonly Cited[], citations: readonly { chunkId: string; policyId: string }[], people: readonly { id: string; display_name: string }[]): TripCard[] {
+export function quotedCards(statements: readonly Cited[], citations: readonly { chunkId: string; policyId: string }[], people: readonly { id: string; display_name: string }[], rows: readonly Row[] = [], covers: readonly Cover[] = []): TripCard[] {
   const documentOf = new Map(citations.map((c) => [c.chunkId, c.policyId]));
   return statements.flatMap((s) => {
     if (s.amount || s.charged) return [];
     const who = s.personName ? people.filter((p) => samePerson(p.display_name, s.personName!)) : people;
     if (who.length !== 1) return [];
-    return (s.source?.citationIds ?? []).flatMap((id) => { const documentId = documentOf.get(id); return documentId ? [{ statementId: s.id, personId: who[0].id, documentId }] : []; });
+    // A quoted wording stands for the covers whose benefits were read from it, as an amount's does.
+    return [...new Set((s.source?.citationIds ?? []).flatMap((id) => {
+      const quoted = documentOf.get(id), read = rows.filter((r) => r.personId === who[0].id && r.source.documentId === quoted);
+      return !quoted ? [] : read.length ? read.flatMap((r) => coverPapers(r, covers)) : [quoted];
+    }))].map((documentId) => ({ statementId: s.id, personId: who[0].id, documentId }));
   });
 }
 
@@ -60,4 +75,22 @@ export function noteQuotedTripsOver<T extends Statement>(statements: T[], quoted
   });
   const notes = [...last];
   return !notes.length ? statements : statements.flatMap((s, i) => [s, ...notes.flatMap(([text, at], n) => (at === i ? [make(`trip-over-quoted-${n + 1}`, text)] : []))]);
+}
+
+const PAYS_NOTHING = /-day stay ends before this daily benefit starts, so it pays nothing for that stay\.$/;
+/** The point that a stay is too short for a daily benefit says whose benefit it is, once: two people under one group plan got
+ * the same paragraph twice, with no name on either (live check, 26 Dec). Only in a household of two or more. */
+export function nameShortStays<T extends Statement & { fullText?: string }>(statements: T[], severalPeople: boolean): T[] {
+  if (!severalPeople) return statements;
+  const about = (s: T) => !s.amount && !!s.personName && PAYS_NOTHING.test(s.text) && !s.text.includes(s.personName);
+  const names = new Map<string, string[]>();
+  for (const s of statements) if (about(s) && !names.get(s.text)?.includes(s.personName!)) names.set(s.text, [...(names.get(s.text) ?? []), s.personName!]);
+  const done = new Set<string>();
+  return statements.flatMap((s) => {
+    if (!about(s)) return [s];
+    if (done.has(s.text)) return [];
+    done.add(s.text);
+    const who = names.get(s.text)!, text = `For ${who.length > 1 ? `${who.slice(0, -1).join(", ")} and ${who[who.length - 1]}` : who[0]}: ${s.text}`;
+    return [{ ...s, text, fullText: text, personName: who.length > 1 ? null : s.personName }];
+  });
 }
