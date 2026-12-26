@@ -9,6 +9,7 @@ import { moveDetectedName, NobodyWouldBeLeft, rebuildForAddedPeople, saveDocumen
 import { exclusionsReady } from "@/lib/policies/member-exclusions";
 import { dismissalsReady, nameKeySql } from "@/lib/policies/name-dismissals";
 import { ensurePolicyMemberTierSchema, loadTableTiers, normalizePlanTier, tierOptionsForDocument } from "@/lib/policies/member-tier";
+import { recorded } from "@/lib/inputs/record";
 import { refreshReviewState } from "@/lib/policies/review-state";
 
 export const runtime = "nodejs";
@@ -42,7 +43,7 @@ class FamilyMemberNotFound extends Error {}
 class NobodyLeft extends Error {}
 class NameNotFound extends Error {}
 
-export async function POST(request: NextRequest) {
+export const POST = recorded("correction", "person", async (request: NextRequest) => {
   try {
     const raw = await request.json().catch(() => ({}));
     if (raw && typeof raw === "object" && Array.isArray((raw as { assignments?: unknown }).assignments)) {
@@ -205,4 +206,4 @@ export async function POST(request: NextRequest) {
     if (authResponse.status === 500) return NextResponse.json({ error: "Link failed" }, { status: 500 });
     return authResponse;
   }
-}
+});

@@ -12,7 +12,7 @@ export async function startRecordingAction(): Promise<ReadingState> {
   const user = await getCurrentUser().catch(() => null);
   if (!isAdminUser(user)) return { result: { ok: false, reason: "Not allowed." } };
   const result = await startReadingRecords({ id: user!.id, email: user!.email! });
-  if (result.ok) revalidatePath("/admin/reading");
+  if (result.ok) for (const page of ["/admin/reading", "/admin/feedback", "/admin/inputs"]) revalidatePath(page);
   return { result };
 }
 

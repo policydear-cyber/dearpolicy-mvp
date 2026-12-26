@@ -41,6 +41,7 @@ import { requireCurrentUser, UnauthenticatedError, StaleAuthenticationError, typ
 import { recordErrorEvent } from "@/lib/telemetry";
 import { resolveCorrelationId } from "@/lib/telemetry/correlation";
 import { classifyError } from "@/lib/telemetry/errors";
+import { recordedRequest } from "@/lib/inputs/context";
 import { resolveActiveMembership, requireHouseholdOwner, ForbiddenError, NotFoundError, ConflictError, NotHouseholdOwnerError } from "@/lib/household/repo";
 
 /** The active-household cookie set by POST /api/household/switch. Plain
@@ -77,6 +78,8 @@ export async function requireHouseholdContext(request: NextRequest): Promise<Hou
   if (!householdId) {
     throw new NoHouseholdError("This account has no household yet.");
   }
+  const recorded = recordedRequest.getStore();
+  if (recorded) recorded.householdId = householdId;
   return { userId: user.id, householdId, user, role: membership!.role };
 }
 

@@ -4,6 +4,7 @@ import { classifyError } from "@/lib/telemetry/errors";
 import { recordEvent } from "@/lib/telemetry";
 import { enqueueJob, heartbeatJob, type BackgroundJobRow } from "@/lib/jobs/queue";
 import { classifyPipelineError } from "@/lib/jobs/pipeline-worker";
+import { recordInput } from "@/lib/inputs/record";
 import { ensureChatSchema,getConversation,ChatConflict } from "./store";
 import { prepareChat,runChatWorkflow,type ChatContext,type ChatRequest } from "./workflow";
 import type { Progress } from "./types";
@@ -69,6 +70,7 @@ export async function processChatAnalysisJob(job:BackgroundJobRow){
     const terminal=error instanceof ChatConflict||category==="non_retryable"||job.attempt_count>=job.max_attempts;
     await query("UPDATE chat_analysis_jobs SET status=$1,error=$2,updated_at=now() WHERE id=$3 AND account_id=$4 AND status='running'",
       [error instanceof ChatConflict?"cancelled":terminal?"failed":"queued",safeMessage,id,accountId]);
+    if(terminal&&!(error instanceof ChatConflict))await recordInput(accountId,"question","ask","failed");
     throw error;
   }
 }

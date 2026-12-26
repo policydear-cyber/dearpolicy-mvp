@@ -1684,7 +1684,7 @@ export async function processPolicy(args: ProcessPolicyArgs) {
       ).catch(() => undefined);
     }
     // Which kinds of problem this reading had, as codes and never what the document says (lib/reading-quality; never throws).
-    await saveReportCard(args.accountId, args.policyId, () => readCard({ format: sniffed.format, pages, dropped, documentRole: extraction.documentRole, readInPart,
+    await saveReportCard(args.accountId, args.policyId, () => readCard({ format: sniffed.format, pages, dropped, documentRole: extraction.documentRole, readInPart, listShortened: messyNotes.includes(LONG_LIST_NOTE),
       amountsNotConfirmed: extraction.personalCoverageConfirmed ? unverifiedPrinted : 0, peopleNotMatched: extraction.personalCoverageConfirmed ? unmatched : 0, namedNobodyPrinted }));
     if (benefitRulesFailed) await addReadingProblems(args.accountId, args.policyId, ["benefits_not_read"]);
     // The Coverage Ledger gains this document's rows the moment it is ready,
