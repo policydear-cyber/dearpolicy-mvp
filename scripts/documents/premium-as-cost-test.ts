@@ -22,6 +22,10 @@ T("C2 another cost, price or share is not the premium", () => {
   for (const l of ["Rate: S$143.00 per week", "Weekly benefit\nRate: S$143.00 per week", "Price: S$143.00", "Cost: S$143.00", "Cost of insurance: S$143.00 a year", "Room price: S$143.00", "Repair cost up to S$143.00", "Cost of treatment: S$143.00", "Medical cost cover: S$143.00", "Funeral costs S$143.00", "Replacement cost: S$143.00", "Purchase price: S$143.00", "Price of your vehicle: S$143.00",
     "Plan cost is not covered up to S$143.00", "Cost of living benefit S$143.00", "Your plan costs are capped at S$143.00 a year", "Your cover pays S$143.00 a month", "Policy price list S$143.00", "We pay the cost of your cover: S$143.00", "Annual cost of nursing care S$143.00", "Plan cost\nMedical: S$143.00"]) assert.equal(premium(l).amount, null, l);
 });
+T("C5 the same said other ways", () => {
+  for (const l of ["What your cover costs: S$143.00 a year", "What you'll pay: S$143.00 a month", "What you will pay  S$143.00 per month", "Price per year: S$143.00", "Cost per month\tS$143.00", "Yearly cost of cover S$143.00", "Your insurance costs S$143.00 a year, including GST.", "Policy cost: S$143.00 (incl. 9% GST)", "Plan cost: S$143.00 per annum", "Annual price (including 12% IPT): S$143.00"]) assert.equal(premium(l).amount, 143, l);
+  for (const l of ["What you'll pay: S$143.00", "What you pay for each claim: S$143.00", "Annual cost of medication: S$143.00", "Annual cost of insurance: S$143.00", "Price per visit: S$143.00", "Cost per night S$143.00", "Cost: S$143.00 a day", "Last year's price: S$143.00", "Plan cost for your spouse: S$143.00", "Price: S$143.00 a month for the phone", "What your cover costs us: S$143.00 a year"]) assert.equal(premium(l).amount, null, l);
+});
 T("C3 how often it is paid is checked on that line", () => {
   assert.equal(premium("Monthly cost: S$143.00", "monthly").frequency, "monthly");
   assert.equal(premium("Annual cost: S$143.00", "monthly").frequency, null);
