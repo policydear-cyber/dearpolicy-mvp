@@ -116,6 +116,14 @@ goes("Yes, maternity is covered.", ["Date of birth\t12/03/1988"]);
 stays("Yes, maternity is covered.", ["Birth of a child\tS$500"]);
 stays("Yes, lost luggage is covered.", ["Lost bags\tS$500"]);
 
+// A word of a true answer beside the promise does not carry it (Critic, PR 1566).
+goes("You are covered anywhere in the world; contact the hotline first.");
+goes("You are covered immediately, and cover ends at age 75.", [WAIT]);
+goes("The plan pays the whole bill.", ["We pay all necessary medical expenses up to S$5,000."]);
+stays("The plan pays the whole bill.", ["We pay all eligible hospital charges."]);
+goes("Your claim will be paid out to you.");
+goes("Surgery has no waiting period.", ["Benefit\tWaiting period\tCo-payment", "Surgery\t30 days\t-"]);
+
 for (const f of failures) console.error("FAIL", f);
 console.log(`unprinted promise: ${passed} checks passed${failures.length ? `, ${failures.length} failed` : ""}`);
 if (failures.length) process.exit(1);

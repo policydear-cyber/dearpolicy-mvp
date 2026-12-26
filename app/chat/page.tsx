@@ -254,7 +254,7 @@ function ChatContent(){
     const timer=setInterval(()=>setElapsed(Math.round((Date.now()-started)/1000)),1000);
     return ()=>clearInterval(timer);
   },[busy]);
-  /** The household whose chats this page shows, from the first list it loaded. */
+  /** The household whose chats this page shows, from the first list it loaded, its chats or its family. */
   const shownHousehold=useRef<string|null>(null);
   /** Another household may have been opened in another tab: its chats never join this page's. */
   function sameHousehold(data:{householdId?:unknown}){
@@ -457,7 +457,7 @@ function ChatContent(){
   useEffect(()=>{
     let live=true;
     fetch("/api/family").then(async r=>{const data=await r.json().catch(()=>null);if(!r.ok||!Array.isArray(data?.family))throw new Error("DearPolicy couldn't load your family members. Please refresh the page.");return data;}).then(data=>{
-      if(!live)return;const members=data.family;setFamily(members);
+      if(!live)return;sameHousehold(data);const members=data.family;setFamily(members);
     }).catch(e=>{if(live)setError(customerError(e,"DearPolicy couldn't load your family members. Please refresh the page."));}).finally(()=>{
       const saved=params.get("conversation")??params.get("claim");if(live&&saved)void restore(saved);
     });

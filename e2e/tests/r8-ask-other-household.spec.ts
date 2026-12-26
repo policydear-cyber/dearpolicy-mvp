@@ -11,21 +11,25 @@ const json = (route: Route, body: unknown, status = 200) => route.fulfill({ stat
 const REFUSED = "Your question wasn\u2019t sent, because this page shows a household that isn\u2019t the one open now. Refresh the page, then ask again.";
 const chats = (household: string) => ({ householdId: household, conversations: [{ id: `c-${household}`, title: `Chat of ${household}`, family_member_id: null, display_name: null, updated_at: "2026-12-20T00:00:00Z" }], nextCursor: null });
 
-async function open(page: Page) {
+async function open(page: Page, chatListFails = false) {
   const state = { openNow: "h1", asked: [] as (string | null | undefined)[], deleted: [] as (string | null | undefined)[] };
   await page.setViewportSize({ width: 390, height: 844 });
   await page.route("**/api/**", async (route) => {
     const p = new URL(route.request().url()).pathname, m = route.request().method();
-    if (p === "/api/family") return json(route, { family: [{ id: "m1", display_name: "Alex Tan", relationship: "self", policy_count: 1 }] });
+    if (p === "/api/family") return json(route, { family: [{ id: "m1", display_name: "Alex Tan", relationship: "self", policy_count: 1 }], householdId: state.openNow });
     if (p === "/api/household") return json(route, { activeHouseholdId: "h1", activeHouseholdName: "The Tan family", activeHouseholdCurrency: "SGD", memberships: [{ householdId: "h1", userId: "u1", role: "owner" }], households: [] });
     if (p === "/api/policies") return json(route, { policies: [{ id: "p1", policy_name: "Family Shield", insurer_name: "Cedar Mutual", processing_status: "ready", linked_people: [] }] });
     if (p === "/api/chat/history" && m === "DELETE") { state.deleted.push(route.request().postDataJSON().household); return json(route, { error: "Nothing was changed, because this page shows a household that isn\u2019t the one open now. Refresh the page.", reasonCode: "ANOTHER_HOUSEHOLD_OPEN" }, 409); }
+    if (p === "/api/chat/history" && chatListFails) return json(route, { error: "Failed" }, 500);
     if (p === "/api/chat/history") return json(route, chats(state.openNow));
     if (p === "/api/chat" && m === "POST") { const h = route.request().postDataJSON().household; state.asked.push(h); return h === state.openNow ? json(route, { error: "Something else" }, 500) : json(route, { error: REFUSED, code: "another_household_open" }, 409); }
     return json(route, {});
   });
+  const family = page.waitForResponse("**/api/family");
   await page.goto("/chat");
-  await expect(page.getByText("Previous chats · 1")).toBeVisible();
+  await (await family).finished();
+  if (!chatListFails) await expect(page.getByText("Previous chats · 1")).toBeVisible();
+  else await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
   return state;
 }
 
@@ -50,4 +54,14 @@ test("Clearing all chats names the household too", async ({ page }) => {
   await expect.poll(() => state.deleted).toEqual(["h1"]);
   await expect(page.locator("body")).toContainText("Nothing was changed, because this page shows a household");
   await expect(page.locator("body")).not.toContainText("Chat of h2");
+});
+
+// The chat list is not the only thing that says whose page it is (Test engineer, PR 1566).
+test("With the chat list failed, a question still names the household", async ({ page }) => {
+  const state = await open(page, true);
+  state.openNow = "h2";
+  await page.locator("form textarea").first().fill("Is dental covered?");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.locator(".chat-window")).toContainText(REFUSED);
+  expect(state.asked).toEqual(["h1"]);
 });
