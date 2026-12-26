@@ -13,10 +13,11 @@ const ok = (fn: () => void) => { fn(); passed++; };
 
 // Source pins: the list, the file route and the page all use the one rule.
 const route = readFileSync("app/api/policies/route.ts", "utf8");
-ok(() => assert.match(route, /FROM policies p WHERE p\.account_id=\$1 AND \$\{activePredicate\("p"\)\} AND \$\{earlierScheduleSql\("p"\)\} \$\{memberClause\}/));
+ok(() => assert.match(route, /FROM policies p WHERE p\.account_id=\$1 AND \$\{activePredicate\("p"\)\} AND \$\{which\} \$\{memberClause\}/));
+ok(() => assert.match(route, /return \{ earlier: await listed\(earlierScheduleSql\("p"\)\), coming: await listed\(comingScheduleSql\("p"\)\) \};/));
 ok(() => assert.match(route, /FROM policies p WHERE p\.account_id=\$1 AND p\.superseded_at IS NULL AND p\.lifecycle_state='active'/, "the main list still leaves superseded documents out"));
 const file = readFileSync("app/api/policies/[id]/file/route.ts", "utf8");
-ok(() => assert.match(file, /AND \(superseded_at IS NULL OR \$\{earlierScheduleSql\("policies"\)\}\)/));
+ok(() => assert.match(file, /AND \(superseded_at IS NULL OR \$\{earlierScheduleSql\("policies"\)\} OR \$\{comingScheduleSql\("policies"\)\}\)/));
 const page = readFileSync("app/policies/page.tsx", "utf8");
 ok(() => assert.match(page, /\{loaded && earlier\.length > 0 && <EarlierSchedules items=\{earlier\} remove=\{canManage \? \{ confirmId: confirmDeleteId, deletingId, ask: setConfirmDeleteId, go: deleteConfirmed \} : null\}\/>\}/));
 // The owner can delete one uploaded by mistake, on a second press only (TE2 round 182).

@@ -3,6 +3,7 @@ import { requireHouseholdContext, requireHouseholdOwnerContext, routeErrorRespon
 import { requireRecentAuthentication } from "@/lib/auth/session";
 import { listHouseholdMembers, removeMember, setMemberRole, type Role } from "@/lib/household/repo";
 import { requestHouseholdLeave, requestHouseholdMemberRemoval } from "@/lib/lifecycle/coordinator";
+import { forgetOpenHousehold } from "@/lib/household/open-household-cookie";
 import { anotherHouseholdIsOpen } from "@/lib/household/shown-household";
 import { isUuid } from "@/lib/db/client";
 
@@ -68,7 +69,9 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
       ctx.userId === targetUserId
         ? await requestHouseholdLeave({ accountId: ctx.householdId, callerUserId: ctx.userId, targetUserId, idempotencyKey })
         : await requestHouseholdMemberRemoval({ accountId: ctx.householdId, callerUserId: ctx.userId, targetUserId, idempotencyKey });
-    return NextResponse.json({ ok: true, deletionRequestId: outcome.deletionRequestId, status: outcome.status });
+    const response = NextResponse.json({ ok: true, deletionRequestId: outcome.deletionRequestId, status: outcome.status });
+    if (ctx.userId === targetUserId) forgetOpenHousehold(response);
+    return response;
   } catch (error) {
     return routeErrorResponse(error);
   }

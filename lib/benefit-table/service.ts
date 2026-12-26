@@ -25,6 +25,7 @@ import { isPolicyQuarantineHeld, policyQuarantineLabel } from "@/lib/policies/qu
 import { GUARDS_VERSION, applyGuards, claimsOf, unfinishedCount, type FigureConfirmation, type GuardNote, type GuardRecord } from "./guards";
 import { runGuards, type GuardReader } from "./guard-run";
 import { paidPartOf, type PartLetter } from "@/lib/documents/paid-part";
+import { comingScheduleSql } from "@/lib/policies/coming-schedules";
 import { printedDay } from "./dates";
 import { normalizeCoverageCategory } from "@/lib/insurance";
 import { acceleratesText } from "@/lib/coverage/table-figures";
@@ -235,12 +236,13 @@ export type DocumentFile = { original_filename: string; product_name: string | n
  * until read, and is queued again if its run died (app.ts requeueStuckTableWork). */
 type HouseholdDoc = SourceDoc & { status: string; live: boolean; scanLive: boolean; linking: boolean; carried: boolean; file: DocumentFile };
 
-/** The household's current documents (not deleted, not superseded) with their stored pages. */
+/** The household's current documents (not deleted, not superseded) with their stored pages. One document asked for by id may
+ * also be a schedule waiting for its own start: it is read, and shown from that day. */
 async function documents(db: Db, accountId: string, policyId?: string, pick?: (docs: HouseholdDoc[]) => Promise<HouseholdDoc[]>): Promise<HouseholdDoc[]> {
   const docs = await db(`SELECT id, original_filename, processing_status, product_name, insurer, document_role, policy_number, policy_type, quarantine_status, scan_result_detail,
       (${policyJobLive("policies")} OR ${tableReadingJobLive("policies")}) AS reading_live, ${scanJobLive("policies")} AS scan_live,
       COALESCE(extracted_json->'benefitTableProgress'->>'linkOnly','')='true' AS link_only, COALESCE(extracted_json ? 'benefitTableProgress', false) AS carried, COALESCE(extracted_json->>'${HOLDS_COVER_KEY}','')='true' AS holds_cover FROM policies
-    WHERE account_id=$1 AND lifecycle_state='active' AND superseded_at IS NULL${policyId ? " AND id=$2" : ""} ORDER BY created_at`, policyId ? [accountId, policyId] : [accountId]);
+    WHERE account_id=$1 AND lifecycle_state='active' AND ${policyId ? `(superseded_at IS NULL OR ${comingScheduleSql("policies")}) AND id=$2` : "superseded_at IS NULL"} ORDER BY created_at`, policyId ? [accountId, policyId] : [accountId]);
   if (!docs.length) return [];
   const people = (await family(db, accountId)).map((m) => m.display_name);
   const shaped = docs.map((d) => ({
