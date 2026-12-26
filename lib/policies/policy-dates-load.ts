@@ -12,7 +12,7 @@ import { singaporeDay } from "@/lib/benefit-table/dates";
 import { inDateOrder, dayOf, dayText, householdPolicyDates, printedProductName, renewalPapersOf, sharingDocuments, type DatedCover, type PaymentRecord, type PolicyDate } from "@/lib/policies/policy-dates";
 import { documentName, normalizedIdentifier } from "@/lib/policies/document-name";
 import { applyPersonEnds } from "@/lib/policies/person-end-dates";
-import { letterDay, printedEarlyEnd } from "@/lib/policies/early-policy-end";
+import { letterDay, namesEveryone, printedEarlyEnd } from "@/lib/policies/early-policy-end";
 import { withJobEnds } from "@/lib/policies/ends-with-job";
 import { personCoverEnds, personEndedDocumentIds, type PersonCoverEnd } from "@/lib/policies/person-cover-end";
 import { lapseNoticesFor } from "@/lib/policies/lapse-notice";
@@ -121,7 +121,7 @@ async function readPolicyDates(accountId: string, memberId: string | null, opts:
   let endRows: EndRow[] = [];
   if (passed.length) {
     const rows = endRows = (await printedEndDocuments(accountId).then((ids) => !ids.length ? { rows: [] as EndRow[] } : query<EndRow>(
-      `SELECT d.id::text AS id,d.policy_number,d.document_role,d.insurer,d.product_name,ARRAY(SELECT f.display_name::text FROM family_members f WHERE f.account_id=d.account_id) AS family,pg.page_number,pg.text FROM policies d JOIN policy_pages pg ON pg.policy_id=d.id AND pg.account_id=d.account_id
+      `SELECT d.id::text AS id,d.policy_number,d.document_role,d.insurer,d.product_name,ARRAY(SELECT f.display_name::text FROM family_members f WHERE f.account_id=d.account_id AND ${activePredicate("f")}) AS family,pg.page_number,pg.text FROM policies d JOIN policy_pages pg ON pg.policy_id=d.id AND pg.account_id=d.account_id
         WHERE d.account_id=$1 AND ${activePredicate("d")} AND d.processing_status='ready' AND d.superseded_at IS NULL
           AND (d.family_member_id=$2 OR EXISTS (SELECT 1 FROM policy_members pm WHERE pm.policy_id=d.id AND pm.account_id=d.account_id AND pm.family_member_id=$2))
           AND d.id=ANY($3::uuid[])
@@ -167,6 +167,10 @@ async function readPolicyDates(accountId: string, memberId: string | null, opts:
       if (!EARLY_END_ROLES.includes(mine[0].document_role ?? "") || !number || number.length < 5 || !own.has(number) || allNumbers.filter((set) => set.has(number)).length !== 1) continue;
       const end = printedEarlyEnd(mine.map((r) => ({ text: r.text ?? "" })), { number: mine[0].policy_number, insurer: mine[0].insurer, products, people: mine[0].family });
       if (!end || end.day < started || !maturityDayCame(end.on, today)) continue;
+      // A letter that names one insured person of several may end that person's part only (Critic on #1599).
+      if (end.insured && !namesEveryone(end.insured, (await query<{ name: string }>(
+        `SELECT DISTINCT f.display_name::text AS name FROM policy_members pm JOIN family_members f ON f.id=pm.family_member_id AND f.account_id=pm.account_id AND ${activePredicate("f")}
+          WHERE pm.account_id=$1 AND pm.policy_id::text=ANY($2::text[]) AND pm.policy_id::text<>$3`, [accountId, p.documentIds, id])).rows.map((x) => x.name))) continue;
       const after = (iso: string | null | undefined) => { const d = iso ? printedDay(iso.slice(0, 10)) : null; return d != null && d > end.day; };
       const same = (n: string | null | undefined) => normalizedIdentifier(n ?? null) === number;
       if (payments.some((r) => (same(r.policy_number) || p.documentIds.includes(r.policy_id ?? "") || p.documentIds.includes(r.source_document_id ?? "")) && (after(r.payment_date) || after(r.period_start)))) continue;
