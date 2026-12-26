@@ -924,7 +924,7 @@ type FiledPremium = { member_id: string; doc_id: string | null; policy_id_text: 
 /** A document's printed lapse, with every premium record of the account read from that document (all people's, so a
  * family statement's lapse is matched against the whole file, not one person's share of it: TE2 #965). */
 type DocumentLapse = { lapse: PrintedLapse; records: { id: string; number: string | null; page: number | null; product: string | null }[] };
-export type PremiumSummaryMemo = { filed?: Promise<FiledPremium[]>; lapsed?: Promise<Map<string, DocumentLapse>>; paidUp?: Promise<Map<string, DocumentLapse>>; employerPaid?: Promise<Map<string, string>>; rolePriced?: Promise<Map<string, string>>;
+export type PremiumSummaryMemo = { /** Held for one person's summary (startPremiumReads): what is asked of their own documents alone stays asked of those. */ one?: true; filed?: Promise<FiledPremium[]>; lapsed?: Promise<Map<string, DocumentLapse>>; paidUp?: Promise<Map<string, DocumentLapse>>; employerPaid?: Promise<Map<string, string>>; rolePriced?: Promise<Map<string, string>>;
   pointedPages?: Promise<Map<string, { page_number: number; text: string }[]>>; premiumPapers?: Promise<{ id: string; policy_number: string | null; insurer: string | null }[]>;
   pageCounts?: Promise<Map<string, { page_number: number; text: string }[]>>;
   /** The household's documents that print cover through work: one read for the household. */
@@ -1077,7 +1077,7 @@ async function paidUpRecordDocuments(accountId: string, rows: PremiumRecordRow[]
   const ids = [...new Set(rows.flatMap((row) => [row.record_doc_id, row.policy_id]).filter((x): x is string => !!x))];
   if (!ids.length) return new Map();
   // Once per household when the summaries share a memo (a household total runs one per person).
-  if (memo) return memo.paidUp ??= paidUpDocuments(accountId, null);
+  if (memo && !memo.one) return memo.paidUp ??= paidUpDocuments(accountId, null);
   return paidUpDocuments(accountId, ids);
 }
 // Every page printedPaidUp can take: its paid-up forms and its dated premium ends (TE2 on PR 1230: "Premiums payable until
@@ -1182,6 +1182,13 @@ async function countedScheduleRecords(accountId: string): Promise<(ReceiptRecord
     return !doc || !lapseIsFor(doc.lapse, { number: row.policy_number, page: row.source_page ?? null, product: row.product_name }, doc.records.filter((o) => o.id !== String(row.id)));
   });
 }
+/** The searches through every page that a premium not read needs, asked together and before the summary asks for them, so Home
+ * waits for the slowest and not for all of them in turn. A search that fails is met where the summary reads it, as before. */
+export function startPremiumReads(accountId: string): PremiumSummaryMemo {
+  const memo: PremiumSummaryMemo = { one: true, employerPaid: employerPaidDocuments(accountId), rolePriced: rolePricedDocuments(accountId), pointedPages: premiumPointerPages(accountId), pageCounts: printedPageCounts(accountId) };
+  for (const read of [memo.employerPaid, memo.rolePriced, memo.pointedPages, memo.pageCounts]) (read as Promise<unknown>).catch(() => undefined);
+  return memo;
+}
 export async function summarisePremiums(accountId: string, member: ClaimPerson, tableIn?: { covers: TablePremiumCover[]; today: number; waiting?: ReadonlySet<string> }, memo?: PremiumSummaryMemo): Promise<PremiumSummary> {
   // Who a document says pays the premium; or, on a certificate pricing each role on its own line, that the employer pays this
   // person's own premium as the employee (lib/policies/role-premium-payer.ts, TE2 round 116 #2).
@@ -1194,14 +1201,14 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
   const endedFor = (memberId: string): Promise<EndedDocuments> => {
     const read = (async (): Promise<EndedDocuments> => {
       const { notRenewedRows } = await import("@/lib/policies/not-renewed");
-      const answers = await (memo ? (memo.notRenewed ??= notRenewedRows(accountId)) : notRenewedRows(accountId, [memberId]));
+      const answers = await (memo && !memo.one ? (memo.notRenewed ??= notRenewedRows(accountId)) : notRenewedRows(accountId, [memberId]));
       const dates = await import("@/lib/policies/policy-dates-load");
       // Or the insurer's own page may say a policy of theirs ended or matured (state "ended", printed-ended.ts).
       if (!answers.some((a) => a.family_member_id === memberId)
-        && !(await (memo ? (memo.printedEnd ??= dates.printedEndMembers(accountId)) : dates.printedEndMembers(accountId))).has(memberId)) return { ids: new Set<string>(), cancelled: new Set<string>() };
+        && !(await (memo && !memo.one ? (memo.printedEnd ??= dates.printedEndMembers(accountId)) : dates.printedEndMembers(accountId))).has(memberId)) return { ids: new Set<string>(), cancelled: new Set<string>() };
       return dates.endedDocuments(accountId, memberId);
     })().catch((): EndedDocuments => ({ ids: new Set<string>(), cancelled: new Set<string>() }));
-    if (!memo) return read;
+    if (!memo || memo.one) return read;
     const by = (memo.endedBy ??= new Map<string, Promise<EndedDocuments>>());
     if (!by.has(memberId)) by.set(memberId, read);
     return by.get(memberId)!;
@@ -1339,7 +1346,7 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
   // A premium read from a document that prints the policy lapsed ("This policy lapsed on 1 March 2026") is not a current
   // cost: it is left out and said to be, the same as the table path (TE2 round 37 #1: a lapsed plan's US$120 a month was
   // counted beside its replacement's). A later reinstatement the document prints keeps it.
-  const lapsedDocs = !r.rows.some((row) => !!row.record_doc_id) ? new Map<string, DocumentLapse>() : memo ? await (memo.lapsed ??= householdLapsedDocuments(accountId)) : await lapsedRecordDocuments(accountId, r.rows);
+  const lapsedDocs = !r.rows.some((row) => !!row.record_doc_id) ? new Map<string, DocumentLapse>() : memo && !memo.one ? await (memo.lapsed ??= householdLapsedDocuments(accountId)) : await lapsedRecordDocuments(accountId, r.rows);
   // In a file of several policies only the one whose number the lapse's page prints (TE2 #965). The other policies of the
   // file are every person's records from it, not only this person's (a family statement: TE2 #965 re-check).
   const item = (row: PremiumRecordRow) => ({ number: row.policy_number, page: row.source_page ?? null, product: row.product_name });
@@ -1529,7 +1536,7 @@ export async function summarisePremiums(accountId: string, member: ClaimPerson, 
     // named as left out, with no upload asked for (TE2 round 172 #4). A page that is missing is still asked for.
     if (left.length) {
       // One read for the household when the summaries share a memo (the household total runs one per person).
-      const work = await (memo ? (memo.workPlans ??= employerPlanIds(accountId, null)) : employerPlanIds(accountId, left.flatMap((c) => c.documents.map((d) => d.id)))).catch(() => new Set<string>());
+      const work = await (memo && !memo.one ? (memo.workPlans ??= employerPlanIds(accountId, null)) : employerPlanIds(accountId, left.flatMap((c) => c.documents.map((d) => d.id)))).catch(() => new Set<string>());
       const isWork = (c: (typeof left)[number]) => c.documents.length > 0 && c.documents.some((d) => work.has(d.id)) && !missingPage.has(c.name) && !missingPart.has(c.name);
       missingWork = new Set(left.filter(isWork).map((c) => c.name));
       for (const c of left) if (!isWork(c)) missingWork.delete(c.name);

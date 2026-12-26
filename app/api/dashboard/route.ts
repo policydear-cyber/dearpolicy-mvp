@@ -28,7 +28,9 @@ import { documentCardTitle, documentName, isMachineFilename, normalizedIdentifie
 import { onFileDocumentName } from "@/lib/coverage/on-file-note";
 import { lineBenefit } from "@/lib/coverage/line-benefit";
 import { homeCardShowsAmount, pickCoverByName, readablePolicyName } from "@/lib/coverage/home-card";
-import { loadPolicyDates, notRenewedDocumentIds } from "@/lib/policies/policy-dates-load";
+import { loadPolicyDates, notRenewedDocumentIds, printedEndMembers } from "@/lib/policies/policy-dates-load";
+import { personCoverEnds } from "@/lib/policies/person-cover-end";
+import { startPremiumReads } from "@/lib/policies/premium-summary";
 import { withoutDocuments } from "@/lib/coverage/ended-cover";
 import { unclaimedForHome } from "@/lib/home/unclaimed-here";
 import { lapseNoticesFor } from "@/lib/policies/lapse-notice";
@@ -69,6 +71,11 @@ export const ROUTE_AUTH = "household-member" as const;
 export const maxDuration=60;
 
 /** One answer, many readers of the same pages: each question is put to the database once (lib/db/once-per-request.ts). */
+/** The household's benefit table, asked for before the page needs it. */
+async function startTable(accountId:string){
+  const { benefitTableLive,appDb }=await import("@/lib/benefit-table/app");
+  if(await benefitTableLive(accountId))await (await import("@/lib/benefit-table/service")).tableFor(appDb,accountId);
+}
 export async function GET(request:NextRequest){return sharingReads(()=>dashboard(request));}
 async function dashboard(request:NextRequest){
  // Where the time goes, for whoever measures the page: numbers only, in the Server-Timing header, as Premiums does.
@@ -94,6 +101,9 @@ async function dashboard(request:NextRequest){
       await seedLedger(accountId);
     }catch(error){console.warn("Background coverage-ledger read failed:",error instanceof Error?error.message:error);}
   });
+  // What the policies' dates need of the whole household, asked together: each is shared with the code below that asks for it
+  // (lib/db/once-per-request.ts), and one that fails is asked again there.
+  void Promise.allSettled([printedEndMembers(accountId),personCoverEnds(accountId,singaporeDay(new Date())),startTable(accountId)]);
   const familyResult=await query<{id:string;display_name:string;preferred_name:string|null;relationship:string;under_18?:boolean;over_70?:boolean;policy_count:number;cover_count:number;application_count:number}>(FAMILY_WITH_COUNTS_SQL(),[accountId]);lap("family");
   const requested=url.searchParams.get("familyMemberId");
   // With no person asked for, Home opens on the owner, unless the owner has no document on file and someone else does:
@@ -117,6 +127,7 @@ async function dashboard(request:NextRequest){
   lap("lines");
   const notRenewed=await notRenewedDocumentIds(accountId,active.id).catch(()=>new Set<string>());
   lap("dates");
+  const premiumReads=startPremiumReads(accountId);
   coverageRows.rows=asBenefitLines(coverageRows.rows.filter(row=>!notRenewed.has(row.policy_id)),row=>row.evidence_text).map(row=>({...row,category:shownCategory(row.category,row.evidence_text)}));
   for(const row of coverageRows.rows){
     const category=lineCoverageCategory(row.category,row.evidence_text);
@@ -385,7 +396,7 @@ async function dashboard(request:NextRequest){
 
   lap("covers");
   // The premiums Home counts, from the same computation Payments shows (lib/policies/counted-premiums.ts).
-  const premiums=await countedPremiums(accountId,{id:active.id,display_name:active.display_name,preferred_name:active.preferred_name,relationship:active.relationship},tableCovers);
+  const premiums=await countedPremiums(accountId,{id:active.id,display_name:active.display_name,preferred_name:active.preferred_name,relationship:active.relationship},tableCovers,premiumReads);
   const premiumItems=premiums.items;lap("premiums");
 
   // A name printed on a household document that may be this person's and waits for the owner to say who it is (TE2 round
@@ -431,14 +442,15 @@ async function dashboard(request:NextRequest){
   const lapseWarnings=(await lapseWarningsFor(accountId,active.id,today).catch(()=>[])).map(w=>({documentId:w.id,policyNumber:w.policy_number,productName:lapseWarningTitle(w),insurer:w.insurer,lapsesOn:w.lapsesOn,sentence:w.sentence}));
   // An insurer's letter asking for papers by a printed date still ahead, in its own words (TE2 round 158 #1).
   // And what a letter tells a household expecting a baby: when to add the baby, and maternity not started by then (TE2 round 185 #2).
-  const letterAsks=[...await expectingLettersFor(accountId,active.id,today).catch(()=>[]),...await letterAsksFor(accountId,active.id,today).catch(()=>[])];
-  // A payment or an instalment a letter asks for by a day still ahead (TE2 round 180 #1).
-  const payAsks=(await payAsksFor(accountId,{id:active.id,name:active.display_name},today).catch(()=>[])).map(a=>a.line);
-  payAsks.push(...await hospitalAsksFor(accountId,{id:active.id,name:active.display_name},today).catch(()=>[]));
-  // And the bill itself (TE2 round 193 #2).
-  payAsks.push(...await billAsksFor(accountId,{id:active.id,name:active.display_name},today).catch(()=>[]));
+  // Asked together: each reads its own letters.
+  const [expecting,asked,toPay,hospital,bills,babies]=await Promise.all([expectingLettersFor(accountId,active.id,today).catch(()=>[]),letterAsksFor(accountId,active.id,today).catch(()=>[]),
+    payAsksFor(accountId,{id:active.id,name:active.display_name},today).catch(()=>[]),hospitalAsksFor(accountId,{id:active.id,name:active.display_name},today).catch(()=>[]),
+    billAsksFor(accountId,{id:active.id,name:active.display_name},today).catch(()=>[]),babyCoverLettersFor(accountId,active.id,today).catch(()=>[])]);
+  const letterAsks=[...expecting,...asked];
+  // A payment or an instalment a letter asks for by a day still ahead (TE2 round 180 #1), and the bill itself (TE2 round 193 #2).
+  const payAsks=[...toPay.map(a=>a.line),...hospital,...bills];
   // What a letter to a parent says of "your baby", on the baby's own Home (TE2 round 169 #1).
-  const babyLetters:(Awaited<ReturnType<typeof babyCoverLettersFor>>[number]|AddedLetter)[]=await babyCoverLettersFor(accountId,active.id,today).catch(()=>[]);
+  const babyLetters:(Awaited<ReturnType<typeof babyCoverLettersFor>>[number]|AddedLetter)[]=babies;
   // And one that says this person is now covered, while no schedule or certificate of theirs is on file (TE2 round 196 #1).
   if(!Number(active.cover_count))babyLetters.push(...(await addedLettersFor(accountId,active.id).catch(()=>[])).filter(a=>!babyLetters.some(b=>b.documentId===a.documentId)));
   // A letter on file says this person has died: Home lists no gaps for them (TE2 round 158 #4).
