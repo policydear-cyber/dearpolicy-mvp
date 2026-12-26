@@ -10,7 +10,7 @@ import { query } from "@/lib/db/client";
 import { withServiceTransaction } from "@/lib/db/authz-client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { LAYOUT_LIMITS, maskedLayout } from "./masked-layout";
-import { KEEP_LAYOUTS_DAYS, KEEP_REPORTS_DAYS, type ReadingProblem, type ReportKind } from "./problems";
+import { KEEP_CARDS_DAYS, KEEP_LAYOUTS_DAYS, KEEP_REPORTS_DAYS, type ReadingProblem, type ReportKind } from "./problems";
 import type { ReportCard } from "./report-card";
 import { layoutSharingOffered, SHARING_WORDING_VERSION } from "./sharing";
 import { recordingStarted } from "./tables";
@@ -126,6 +126,7 @@ export async function forgetOldReadingRecords(): Promise<void> {
   await quietly("the daily clear-out", async () => {
     await query(`DELETE FROM reading_problem_reports WHERE created_at < now() - make_interval(days => ${KEEP_REPORTS_DAYS})`);
     await query(`DELETE FROM reading_layouts WHERE created_at < now() - make_interval(days => ${KEEP_LAYOUTS_DAYS})`);
+    await query(`DELETE FROM reading_report_cards WHERE read_at < now() - make_interval(days => ${KEEP_CARDS_DAYS})`);
     // Kept under a yes that no longer counts (the wording changed since): Account settings says "off", so nothing stays.
     await query(`DELETE FROM reading_layouts l WHERE NOT EXISTS (SELECT 1 FROM household_reading_choices c WHERE c.account_id=l.account_id AND c.share_layouts AND c.wording_version=$1)`, [SHARING_WORDING_VERSION]);
   });

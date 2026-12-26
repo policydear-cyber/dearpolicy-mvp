@@ -26,6 +26,8 @@ export function readCard(facts: {
   documentRole: string | null | undefined;
   /** The document was finished without its cover reading. */
   readInPart: boolean;
+  /** Its list of people or cover was too long to read in one go (LONG_LIST_NOTE). */
+  listShortened?: boolean;
   /** Cover amounts printed but not confirmed on their page. */
   amountsNotConfirmed: number;
   /** People named as insured who match no one in the family, and a reading that named someone the document doesn't print. */
@@ -37,6 +39,7 @@ export function readCard(facts: {
   const inPart = facts.readInPart || missingPages;
   const problems: ReadingProblem[] = [
     ...(inPart ? ["read_in_part" as const] : []),
+    ...(facts.listShortened ? ["list_shortened" as const] : []),
     ...(pages.some((p) => p.unchecked || p.partChecked) ? ["pages_not_checked" as const] : []),
     ...(facts.documentRole ? [] : ["type_unknown" as const]),
     ...detailProblems(facts.dropped),
