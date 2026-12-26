@@ -22,6 +22,12 @@ const whole = (b: string) => new RegExp(`^${b}$`, "i");
 /** A document with a rider, or a part of it that names its own cover, may mean only that. */
 const PART = /^(?:(?:section|part|rider|benefit)\s+[\dA-Z]|.{0,40}\briders?\b.{0,20}$|optional\b)/i;
 
+/** What holds for any policy: "only while this policy is in force", "when you stop paying premiums". */
+const ORDINARY = /\b(?:(?:policy|plan|cover(?:age)?|certificate)\s+(?:is|remains|stays|continues)\b|in\s+force\b(?!\s+only)|premiums?\b|pay(?:s|ing|ment)?\b)/i;
+/** The title of one benefit's own part ("Hospital Cash", "Personal accident cover"): what stands under it is about that benefit. */
+const BENEFIT_TITLE = /\b(?:dental|hospital\w*|cash|accident\w*|death|disab\w*|illness\w*|outpatient|medical|maternity|optical|vision|surg\w*|treatment|baggage|luggage|cancellation|liability|contents|personal\s+belongings|evacuation|income)\b/i;
+const isTitle = (l: string) => /^[A-Z]/.test(l) && !/[.,;:!?]$/.test(l) && !/[\d:\t]/.test(l) && l.split(/\s+/).length <= 7;
+
 /** The sentences of the document that limit this person's whole cover, as printed; empty when there are none or too many. */
 export function coveredOnly(text: string, relationship: string | null): string[] {
   const shapes = [...WHOLE, ...KINDS.filter(([, re]) => re.test(relationship ?? "")).map(([w]) => String.raw`(?:${w})${WHICH}\s+${ONLY}`)].map(whole);
@@ -31,10 +37,13 @@ export function coveredOnly(text: string, relationship: string | null): string[]
     const sentences = l.split(/(?<=[.!])\s+(?=[A-Z])/);
     for (const [k, s] of sentences.entries()) {
       const flat = s.replace(/[.!]$/, "");
-      if (!shapes.some((re) => re.test(flat))) continue;
+      if (!shapes.some((re) => re.test(flat)) || ORDINARY.test(flat.replace(/^.*?\b(?:only|when|if|day)\b/i, ""))) continue;
       // The next sentence takes it back, or the heading right above gives it to one part of the cover.
       const next = sentences[k + 1] ?? lines[i + 1] ?? "", above = k ? "" : lines[i - 1] ?? "";
       if (/^(?:this|it|except|however|but|unless|provided)\b/i.test(next) || PART.test(above)) return [];
+      // The nearest title above it, past the paper's own name at the top.
+      const title = lines.slice(3, i).filter(isTitle).at(-1);
+      if (title && BENEFIT_TITLE.test(title)) return [];
       if (!said.includes(flat)) said.push(flat);
     }
   }

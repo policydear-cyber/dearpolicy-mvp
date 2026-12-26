@@ -18,11 +18,13 @@ async function main() {
     assert.deepEqual(coveredOnly(PAGE("Children studying overseas are covered only while\ntravelling to and from home."), "child"), [KID], "over two lines");
   });
   await test("a sentence about everyone, or something of the person's own that ends the cover", () => {
-    for (const s of ["You are covered only while you live in Singapore", "Insured persons are only covered when travelling with the policyholder", "Cover applies only while you are outside Singapore", "Cover ends when your student visa ends", "Your cover stops if you leave Australia for more than 90 days"]) assert.deepEqual(coveredOnly(PAGE(`${s}.`), "self"), [s], s);
+    for (const s of ["You are covered only while you live in Singapore", "Insured persons are only covered when travelling with the policyholder", "Cover applies only while you are outside Singapore", "Cover ends when your student visa ends", "Your cover stops if you leave Australia for more than 90 days", "Cover ends when your employment ends"]) assert.deepEqual(coveredOnly(PAGE(`${s}.`), "self"), [s], s);
   });
+  await test("under a general heading it is said", () => { for (const h of ["Important notes", "Who is covered"]) assert.deepEqual(coveredOnly(PAGE(`${h}\nYou are covered only while you live in Singapore.`), "self"), ["You are covered only while you live in Singapore"]); });
   await test("anything else says nothing", () => {
     for (const s of ["Cover ends when your policy ends.", "Cover ends when your cover is cancelled.", "Children are covered.", "Children are covered only while travelling, unless we agree otherwise.", `${KID}.\nThis does not apply to students in Malaysia.`, `${KID}. However, medical bills are covered at all times.`, `Section 4\n${KID}.`, `Study Rider\n${KID}.`,
-      "Dental care is covered only when an accident caused it.", "You are covered only while benefits are payable.", "Cover ends when your last premium ends.", "If you study overseas, you are covered only while travelling."]) assert.deepEqual(coveredOnly(PAGE(s), "child"), [], s);
+      "Dental care is covered only when an accident caused it.", "You are covered only while benefits are payable.", "Cover ends when your last premium ends.", "If you study overseas, you are covered only while travelling.",
+      "You are covered only while this policy is in force.", "Insured persons are covered only if the premium has been paid.", "Cover ends when you stop paying premiums.", "Hospital Cash\nYou are covered only if you stay overnight.", "Personal accident cover\nWe pay for injuries.\nYou are covered only while you are at work."]) assert.deepEqual(coveredOnly(PAGE(s), "child"), [], s);
   });
   await test("said once, on the policy's first tile, and never where another policy stands beside it", () => {
     const a = { id: "a", only_text: PAGE("Cover ends when your student visa ends.") }, b = { id: "b", only_text: null }, said = "Printed on this policy: Cover ends when your student visa ends";
