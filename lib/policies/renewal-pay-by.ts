@@ -36,13 +36,15 @@ const ASKS = [
  * "The last day to renew is ..." (TE2 round 197). The whole sentence, so nothing after the day changes it. */
 const POLICY = String.raw`(?:your|the|this)\s+(?:[\p{L}-]+\s+){0,3}?(?:policy|plan|cover(?:age)?|insurance)`, SO = String.raw`(?:\s+(?:by\s+paying|if\s+you\s+pay|if\s+we\s+receive)\s+${MONEY})?`;
 /** "Your motor policy" in a paper that carries the home policy's number is another policy (TE2). Kinds, by the words a plan's own name uses. */
-const KINDS: [RegExp, RegExp][] = [[/^(?:car|motor|vehicle|motorcycle|bike)$/i, /motor|car\b|vehicle|drive|bike|cycle/i], [/^(?:home|house|contents|household|fire)$/i, /home|house|contents|fire|property/i], [/^(?:health|medical|hospital|hospitalisation|shield)$/i, /health|medi|hospital|shield|care/i],
+const KINDS: [RegExp, RegExp][] = [[/^(?:car|motor|vehicle|motorcycle|bike)$/i, /motor|auto|\bcar|vehicle|driv|bike|cycle/i], [/^(?:home|house|contents|household|fire)$/i, /home|house|contents|fire|property/i], [/^(?:health|medical|hospital|hospitalisation|shield)$/i, /health|medi|hospital|shield|care/i],
   [/^(?:travel|trip|holiday)$/i, /travel|trip|holiday|journey/i], [/^(?:accident|injury)$/i, /accident|injury|\bpa\b/i], [/^(?:life|term|endowment|savings)$/i, /life|term|endow|saving/i], [/^(?:pet|dog|cat)$/i, /pet|dog|cat\b|paw/i], [/^(?:helper|maid|worker)$/i, /helper|maid|worker/i], [/^(?:dental)$/i, /dental/i], [/^(?:critical|illness|cancer)$/i, /critical|illness|cancer|\bci\b/i]];
 const NAMED = /(?:your|the|this)\s+((?:[\p{L}-]+\s+){1,3}?)(?:policy|plan|cover(?:age)?|insurance)\b/giu;
-/** A kind or a name printed before "policy" that this policy's own name does not have. */
-const namesAnother = (s: string, own: string) => [...s.matchAll(NAMED)].some((m) => m[1].trim().split(/\s+/).some((w) => {
+type Own = { /** The names of its plan. */ plan: string; insurer: string };
+/** A name printed before "policy" that this policy's own does not have, or a kind when its own name says another kind: "your motor
+ * policy" may well be "Kestrel Gold". */
+const namesAnother = (s: string, own: Own) => [...s.matchAll(NAMED)].some((m) => m[1].trim().split(/\s+/).some((w) => {
   const kind = KINDS.find(([said]) => said.test(w));
-  return kind ? !kind[1].test(own) : /^\p{Lu}/u.test(w) && !/^(?:insurance|policy|plan|annual|yearly|renewal|renewed|current|existing|expired|own|group|family|personal)$/i.test(w) && !own.toLowerCase().includes(w.toLowerCase());
+  return kind ? !kind[1].test(own.plan) && KINDS.some(([, other]) => other.test(own.plan)) : /^\p{Lu}/u.test(w) && !/^(?:insurance|policy|plan|annual|yearly|renewal|renewed|current|existing|expired|own|group|family|personal)$/i.test(w) && !`${own.plan} ${own.insurer}`.toLowerCase().includes(w.toLowerCase());
 }));
 const TO_RENEW = String.raw`(?:\s+to\s+(?:(?:renew|keep|continue)(?:\s+(?:it|${POLICY}))?|stay\s+covered))?`;
 const STILL = [
@@ -59,7 +61,7 @@ const LETTER_END = new RegExp(String.raw`^${TO_RENEW}(?:\s+online)?[.!]?$`, "iu"
 const COVER = String.raw`(?:policy|plan|cover(?:age)?|insurance)(?:\s+(?:number\s+|no\.?\s*)?[A-Z]{0,4}[-/]?\d[\w/-]*)?`;
 const RENEWED = new RegExp(String.raw`\b(?:${COVER}\s+(?:has\s+(?:now\s+)?been|was|is)\s+(?:now\s+)?renewed|we\s+(?:have\s+|['’]ve\s+)?(?:now\s+)?renewed\s+(?:your|the|this)|thank\s+you\s+for\s+(?:renewing|your\s+renewal))\b`, "i");
 const NOT_RENEWING = new RegExp(String.raw`\b(?:${COVER}\s+(?:has\s+(?:now\s+)?been|was|is)\s+(?:now\s+)?(?:cancell?ed|terminated)|we\s+(?:have\s+)?(?:cancell?ed|terminated)\s+(?:your|the|this)\s+(?:[\p{L}-]+\s+){0,3}?${COVER}|(?:decided|chosen)\s+not\s+to\s+renew|(?:cannot|unable\s+to|will\s+not(?:\s+be)?)\s+(?:offer\s+(?:you\s+)?(?:a\s+)?)?renew(?:ed|al|ing)?)\b`, "iu");
-const asFact = (pages: { text: string }[], re: RegExp) => pages.flatMap((p) => p.text.replace(/\s+/g, " ").split(/(?<=[.!?])\s+(?=[A-Z])/)).some((x) => re.test(x) && !/\b(?:if|once|when|unless|until|otherwise|should)\b/i.test(x));
+const asFact = (pages: { text: string }[], re: RegExp, own?: Own) => pages.flatMap((p) => p.text.replace(/\s+/g, " ").split(/(?<=[.!?])\s+(?=[A-Z])/)).some((x) => re.test(x) && !(own && namesAnother(x, own)) && !/\b(?:if|once|when|unless|until|otherwise|should)\b/i.test(x));
 /** "Due date: ..." alone may be the policy's renewal day: it is the day to pay by only beside an amount said to be due. */
 const DUE_DATE = new RegExp(String.raw`^due\s+date\s*:?\s*${PRINTED_DATE}\.?$`, "i"), AMOUNT_DUE = /^(?:total\s+)?(?:amount|premium)\s+(?:due|payable)\b/i;
 /** The ask is about paying, whatever the first shape's verb was. */
@@ -77,9 +79,9 @@ const MONTH_FIRST = /\b(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun
 /** The one day the notice asks to be paid by (a day count), or null when it prints none, or two. Pure. */
 export const renewalPayBy = (pages: { page: number; text: string }[]): number | null => renewalAsk(pages)?.day ?? null;
 /** The same with `before`: "Pay before 14/01/2027" is not payment by that day, but before it (TE2 on #1464). Pure. */
-export function renewalAsk(pages: { page: number; text: string }[], /** An insurer's letter, not a renewal notice: only a sentence about renewing counts. */ letter = false, /** The policy's own name, to tell "your motor policy" from it. */ own?: string): { day: number; before: boolean } | null {
+export function renewalAsk(pages: { page: number; text: string }[], /** An insurer's letter, not a renewal notice: only a sentence about renewing counts. */ letter = false, /** The policy's own name, to tell "your motor policy" from it. */ own?: Own): { day: number; before: boolean } | null {
   if (settled(pages.map((p) => p.text.replace(/\s+/g, " ")).join(" "))) return null;
-  if (letter && (asFact(pages, RENEWED) || asFact(pages, NOT_RENEWING))) return null;
+  if (letter && (asFact(pages, RENEWED, own) || asFact(pages, NOT_RENEWING, own))) return null;
   const said = pages.flatMap((p) => p.text.replace(MONTH_FIRST, "$2 $1 $3").replace(/(?<!\n)\n(?=[ \t]*[a-z\d])/g, " ").split(/\n|(?<=[.!?])\s+(?=[A-Z])/)).map((x) => x.replace(/\s+/g, " ").trim());
   const amountDue = said.some((x) => AMOUNT_DUE.test(x));
   const days = new Set<number>();
@@ -87,7 +89,7 @@ export function renewalAsk(pages: { page: number; text: string }[], /** An insur
   for (const raw of said) {
     const s = raw.replace(IF_RENEWING, " ").trim();
     if (!s || s.length > 220 || (letter && !/\brenew/i.test(raw))) continue;
-    if (own != null && namesAnother(s, own)) continue;
+    if (own && namesAnother(s, own)) continue;
     const still = STILL.map((re) => re.exec(s)).find(Boolean);
     // "If you pay S$192.00 by ..." is how it is renewed, no condition.
     if ((!still && !PAY.test(s)) || NOT_THIS.test(still ? s.replace(/\bif\s+(?=(?:you\s+pay|we\s+receive)\b)/i, "") : s)) continue;
@@ -132,9 +134,10 @@ export async function withRenewalPayBy(accountId: string, policies: PolicyDate[]
     // A day long before the new period, or long after it starts, is not this renewal's.
     const from = dayOf(p.nextTerm?.from ?? p.endsOn) ?? today;
     const notices = noticesOf(p), ahead = (x: { day: number; before: boolean }) => x.day >= today + (x.before ? 1 : 0);
-    const own = [p.name, p.insurer ?? "", ...p.documentIds.map((id) => byId.get(id)?.product_name ?? "")].join(" ");
+    // Its own papers' names, and its notice's ("Quill HomePlus" for "Quill Home Contents"); a letter's may be of another policy.
+    const ownFor = (notice: string): Own => ({ insurer: p.insurer ?? "", plan: [p.name, ...[...new Set([...p.documentIds, notice])].map((id) => byId.get(id)).map((d) => (d && d.document_role !== "insurer_letter" ? d.product_name ?? "" : ""))].join(" ") });
     const all = notices.flatMap((notice) => {
-      const ask = renewalAsk(pages.rows.filter((x) => x.policy_id === notice).map((x) => ({ page: x.page_number, text: x.text ?? "" })), byId.get(notice)?.document_role === "insurer_letter", own);
+      const ask = renewalAsk(pages.rows.filter((x) => x.policy_id === notice).map((x) => ({ page: x.page_number, text: x.text ?? "" })), byId.get(notice)?.document_role === "insurer_letter", ownFor(notice));
       // Once the cover has run out, the notice is on file whatever its day: Home asked for "the renewal notice" again (TE2 round 195).
       return ask && (ahead(ask) || (p.state === "renewal_due" && !p.nextTerm)) && Math.abs(ask.day - from) <= 92 ? [{ notice, ...ask }] : [];
     });
@@ -160,7 +163,7 @@ export async function withRenewalPayBy(accountId: string, policies: PolicyDate[]
     const since = (re: RegExp) => notices.some((id) => {
       if (byId.get(id)?.document_role !== "insurer_letter") return false;
       const its = pages.rows.filter((x) => x.policy_id === id).map((x) => ({ page: x.page_number, text: x.text ?? "" })), on = letterDay(its.find((x) => x.page === 1)?.text);
-      return on != null && on <= today && on >= day - 92 && asFact(its, re);
+      return on != null && on <= today && on >= day - 92 && asFact(its, re, ownFor(id));
     });
     if (since(NOT_RENEWING)) return p;
     if (since(RENEWED)) return unsaid === p ? p : { ...unsaid, renewalPaymentOnFile: true as const };
