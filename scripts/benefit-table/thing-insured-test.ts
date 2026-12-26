@@ -15,7 +15,8 @@ const PEOPLE = ["Noor Aziz", "Hana Aziz"];
 type Row = Parameters<typeof thingRow>[0];
 const row = (benefit: string, line = `${benefit}: up to S$60,000`, over: Partial<Row> = {}): Row => ({ benefit, section: null, column: null, conditions: [], rowText: line, source: { excerpt: line }, ...over });
 const cover = (person: string, over: object = {}) => ({ person, product: "Tern Home Plan", cover: "Contents", plan: null, policyNumber: "TH-1", sumInsured: 60000, source: { excerpt: "Contents: up to S$60,000" }, ...over });
-const thing = (product: string, page = "", covers = PEOPLE.map((p) => cover(p, { product })), named = PEOPLE) => oneThing([{ text: page }], covers, product, named);
+const JOINT = "Insured: Noor Aziz and Hana Aziz";
+const thing = (product: string, page = JOINT, covers = PEOPLE.map((p) => cover(p, { product })), named = PEOPLE) => oneThing([{ text: page }], covers, product, named);
 
 async function main() {
   await test("everyday home, car and pet lines", () => {
@@ -33,11 +34,19 @@ async function main() {
   });
   await test("only a plan for one home, car or pet, the same for everyone it names (Critic on #1630)", () => {
     for (const [p, want] of [["Tern Home Plan", "home"], ["Quill Home Contents", "home"], ["Fern Motor", "vehicle"], ["Willow Pet Care", "pet"]]) assert.equal(thing(p), want, p);
-    for (const p of ["TravelEasy Plus", "TravelCare Family", "Global Explorer Protect", "Voyager Shield", "Willow Family Plan", "Fern Yearly Trips", "Fern Holidays Home and Away", "Tern Home Loan Life", "Tern Joint Home Loan Term Life", "Fern Car and Home"]) assert.equal(thing(p, "", PEOPLE.map((x) => cover(x, { product: p, cover: "Medical expenses" }))), null, p);
-    const page = "Address of property: 1 Palm Road\nContents: up to S$60,000"; assert.equal(thing("Tern Home Plan", page), "home"); assert.equal(thing("Tern Home Plan", `${page}\nAddress of property: 9 Fern Lane`), null);
-    assert.equal(thing("Fern Motor", "Vehicle SGA1234B\nVehicle SGB5678C"), null); assert.equal(thing("Willow Pet Care", "Pet: Milo\nPet: Coco"), null);
-    for (const over of [{ policyNumber: "TH-2" }, { sumInsured: 90000 }, { source: { excerpt: "Renovations: S$90,000" } }]) assert.equal(thing("Tern Home Plan", "", [cover(PEOPLE[0]), cover(PEOPLE[1], over)]), null, JSON.stringify(over));
-    assert.equal(thing("Tern Home Plan", "", undefined, [...PEOPLE, "Omar Aziz"]), null, "someone named with no cover"); assert.equal(thing("Tern Home Plan", "", [cover(PEOPLE[0])], [PEOPLE[0]]), null, "one person's plan is read as before");
+    for (const p of ["TravelEasy Plus", "TravelCare Family", "Global Explorer Protect", "Voyager Shield", "Willow Family Plan", "Fern Yearly Trips", "Fern Holidays Home and Away", "Tern Home Loan Life", "Tern Joint Home Loan Term Life", "Fern Car and Home"]) assert.equal(thing(p, JOINT, PEOPLE.map((x) => cover(x, { product: p, cover: "Medical expenses" }))), null, p);
+    const page = JOINT + "\nAddress of property: 1 Palm Road\nContents: up to S$60,000"; assert.equal(thing("Tern Home Plan", page), "home"); assert.equal(thing("Tern Home Plan", `${page}\nAddress of property: 9 Fern Lane`), null);
+    assert.equal(thing("Fern Motor", JOINT + "\nVehicle SGA1234B\nVehicle SGB5678C"), null); assert.equal(thing("Willow Pet Care", JOINT + "\nPet: Milo\nPet: Coco"), null);
+    for (const over of [{ policyNumber: "TH-2" }, { sumInsured: 90000 }, { source: { excerpt: "Renovations: S$90,000" } }]) assert.equal(thing("Tern Home Plan", JOINT, [cover(PEOPLE[0]), cover(PEOPLE[1], over)]), null, JSON.stringify(over));
+    assert.equal(thing("Tern Home Plan", "", undefined, [...PEOPLE, "Omar Aziz"]), null, "someone named with no cover"); assert.equal(thing("Tern Home Plan", JOINT, [cover(PEOPLE[0])], [PEOPLE[0]]), null, "one person's plan is read as before");
+  });
+  await test("only with proof that they share it, and no line that works by person (Critic on #1630, second round)", () => {
+    const own = "Own damage: up to S$80,000";
+    for (const joint of [JOINT, "Insured persons: Noor Aziz, Hana Aziz", "Insured: Noor Aziz\nHana Aziz", "Insured: Noor Aziz\nInsured: Hana Aziz", "Policyholder: Noor Aziz\nInsured: Hana Aziz and Noor Aziz", `${JOINT}\nDear Noor Aziz,`]) assert.equal(thing("Fern Motor", `${joint}\n${own}`), "vehicle", joint);
+    for (const apart of ["", own, `${JOINT}\nSGA1234B Toyota Corolla, Noor Aziz\n${own}\nSGB5678C Honda Jazz, Hana Aziz`, `${JOINT}\n1. Toyota Corolla SGA1234B, insured Noor Aziz\n${own}\n2. Honda Jazz SGB5678C, insured Hana Aziz`, `Insured: Noor Aziz\n${own}\nInsured: Hana Aziz`, `${JOINT}\nHana's cover starts on 1 May 2026`]) assert.equal(thing("Fern Motor", apart), null, apart);
+    for (const l of ["All limits are for each insured person.", "The limits above apply to each insured person separately.", "Limits for each insured person", "Each co-owner is paid half of any claim.", "Limits per person: S$60,000", "Vehicles insured: SGA1234B, SGB5678C", "Second car: SGB5678C", "Pets: Milo and Coco", "Risk address 1: 1 Palm Road\nRisk address 2: 9 Fern Lane"]) assert.equal(thing("Tern Home Plan", `${JOINT}\n\n${l}`), null, l);
+    assert.equal(thing("Tern Home Plan", `${JOINT}\nAccidental injury, each person: S$5,000`), "home");
+    assert.equal(thingRow(row("Contents", undefined, { nextLine: "Only while the home is lived in." }), "home", PEOPLE), false);
   });
 
   const url = process.env.DATABASE_URL ?? "";
@@ -79,7 +88,7 @@ async function main() {
       }
     });
     await test("control: two cars in one file, and a limit for each person below the line, are as before (Critic on #1630)", async () => {
-      const cars = await plan("Tern Motor", "Motor", [["Third party liability", 500000, "Third party liability: up to S$500,000"], ["Own damage", 80000, "Own damage: up to S$80,000"]], "\nVehicle: SGA1234B\nVehicle: SGB5678C");
+      const cars = await plan("Tern Motor", "Motor", [["Third party liability", 500000, "Third party liability: up to S$500,000"], ["Own damage", 80000, "Own damage: up to S$80,000"]], "\nSGA1234B Toyota Corolla, Noor Aziz\nSGB5678C Honda Jazz, Hana Aziz");
       assert.deepEqual(cars.shown, Array(2).fill(["Third party liability"])); assert.doesNotMatch(cars.page, /not for each person/);
       const each = await plan("Tern Home Plan", "Home", [["Damage to the building", 400000, "Damage to the building: up to S$400,000"], ["Contents", 60000, "Contents: up to S$60,000"]], "\nfor each insured person");
       assert.deepEqual(each.shown, Array(2).fill(["Damage to the building"])); assert.match(each.page, /also prints Contents\. We couldn’t tell who it is for/);

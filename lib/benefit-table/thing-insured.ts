@@ -18,7 +18,15 @@ const PERSON = /\b(?:persons?|people|insureds?|members?|travell?ers?|owners?|ten
 const PLAN: Record<ThingInsured, RegExp> = { home: /\b(?:homes?|house|household|homeowners?|contents|buildings?|property|fire|renovations?)\b/u, vehicle: /\b(?:cars?|motor|vehicles?|motorcycles?|motorbikes?|auto)\b/u, pet: /\b(?:pets?|dogs?|cats?)\b/u };
 const OTHER_PLAN = /travel|\btrip|\bholiday|\bjourney|\btours?\b|\bloan|mortgage|\blife\b|\bfamily\b|\bpersonal\b|\baccident/u;
 /** A line that opens one insured thing: "Vehicle: SGA1234B", "Pet: Milo", "Address of property: 1 Palm Road". */
-const THING_ROW = /^(?:(?:the\s+)?(?:insured|covered)\s+)?(?:(?:address|location|situation)(?:\s+of\s+(?:the\s+)?(?:insured\s+)?(?:property|home|premises|risk))?|(?:property|premises|home|vehicle|car|motorcycle|pet|dog|cat)(?:\s+(?:address|insured|covered|name|number|no\.?|registration(?:\s+(?:number|no\.?))?|\d{1,2}))?|name\s+of\s+(?:the\s+)?pet|registration(?:\s+(?:number|no\.?|mark))?|make\s+and\s+model|breed)\s*[:\t]\s*\S|^(?:vehicle|car|pet|property|home)\s+(?=[\w-]*\d)[\w-]{1,10}\b/iu;
+const THING_ROW = /^(?:(?:the\s+)?(?:insured|covered)\s+)?(?:(?:risk\s+)?(?:address|location|situation)(?:\s+\d{1,2})?(?:\s+of\s+(?:the\s+)?(?:insured\s+)?(?:property|home|premises|risk))?|(?:property|premises|home|vehicle|car|motorcycle|pet|dog|cat)(?:\s+(?:address|insured|covered|name|number|no\.?|registration(?:\s+(?:number|no\.?))?|\d{1,2}))?|name\s+of\s+(?:the\s+)?pet|registration(?:\s+(?:number|no\.?|mark))?|make\s+and\s+model|breed)\s*[:\t]\s*\S|^(?:vehicle|car|pet|property|home)\s+(?=[\w-]*\d)[\w-]{1,10}\b/iu;
+/** Two things said in one line, or counted: "Vehicles insured: SGA1234B, SGB5678C", "Second car: …". */
+const TWO_THINGS = /^(?:(?:insured|covered)\s+)?(?:vehicles|cars|motorcycles|pets|dogs|cats|homes|properties|addresses)\b[^:\t]{0,30}[:\t]|^(?:first|second|third|other|both)\s+(?:insured\s+)?(?:vehicle|car|motorcycle|pet|dog|cat|home|property|address)\b/iu;
+/** The document's limits work by person or share: "The limits above apply to each insured person separately", "Each co-owner is paid half".
+ * A row with its own label and limit ("Accidental injury, each person: S$5,000") speaks of itself only. */
+const BY_PERSON = /\b(?:each|every|per|any\s+one|either)\s+(?:\p{L}+\s+){0,2}(?:persons?|insureds?|owners?|members?|policyholders?|holders?|individuals?|spouses?|adults?)\b|\b(?:separately|respectively|half|halves|(?:equal|own)\s+shares?|shared\s+(?:by|between|among))\b/u;
+const OWN_ROW = new RegExp(String.raw`^(?!(?:all\s+)?(?:the\s+)?(?:limits?|amounts?|sums?|cover|benefits?)\b)\p{L}[^:\t]{2,60}[:\t]\s*(?:up\s+to\s+)?(?:[A-Z]{2,3}\s?|[A-Z]{0,3}\p{Sc}\s?)\d`, "iu");
+/** A line that may name one of the two without giving that person a thing of their own. */
+const NAMES_ONE = /^(?:dear\b|(?:policy\s*(?:holder|owner)|proposer|payer|correspondence|postal|mailing)\b)/iu;
 const LIMIT = String.raw`(?:up\s+to\s+)?(?:[A-Z]{2,3}\s?|[A-Z]{0,3}\p{Sc}\s?)\d[\d,]*(?:\.\d{1,2})?(?:\s+(?:a|an|per|each|every)\s+(?:policy\s+)?year)?`;
 
 type Row = { benefit: string; section: string | null; column: string | null; conditions: string[]; rowText?: string; prevLine?: string; nextLine?: string; source: { excerpt: string } };
@@ -32,8 +40,24 @@ export function oneThing(pages: readonly { text: string }[], covers: readonly Co
   if (named.some((n) => !held.has(flat(n)))) return null;
   const name = flat(`${product ?? ""} ${covers[0].product ?? ""}`), kindsIn = (t: string) => (Object.keys(PLAN) as ThingInsured[]).filter((k) => PLAN[k].test(t)), kinds = kindsIn(name).length ? kindsIn(name) : kindsIn(flat(covers[0].cover));
   if (kinds.length !== 1 || OTHER_PLAN.test(name)) return null;
+  // Proof that they share it: they stand together on one line, or on lines of one block, and no other line names just one of them ("SGA1234B
+  // Toyota Corolla, Noor Aziz"). However two things are written, each one's owner is then named apart (Critic on #1630).
+  const lines = pages.flatMap((p) => String(p.text ?? "").normalize("NFKC").split("\n")).map((l) => l.trim()).filter(Boolean), people = [...new Set([...held, ...named.map(flat)])].filter(Boolean);
+  const own = people.map((p) => p.split(" ").filter((w) => w.length > 1 && people.every((q) => q === p || !q.split(" ").includes(w))));
+  if (own.some((w) => !w.length)) return null;
+  const who = lines.map((l) => { const words = new Set(flat(l).split(" ")); return own.flatMap((w, i) => (w.some((x) => words.has(x)) ? [i] : [])); });
+  const bare = (i: number) => flat(lines[i]).replace(/^(?:names?\s+of\s+)?(?:the\s+)?(?:(?:joint\s+)?(?:insured|owners?|policy\s?holders?|policyowners?|persons?|names?|and|\d)\s*)*/u, "") === people[who[i][0]];
+  let together = false;
+  for (let i = 0; i < lines.length; i++) {
+    if (!who[i].length) continue;
+    if (who[i].length === people.length) { together = true; continue; }
+    let end = i; const seen = new Set<number>();
+    while (end < lines.length && who[end].length === 1 && bare(end) && !seen.has(who[end][0])) seen.add(who[end++][0]);
+    if (seen.size === people.length) { together = true; i = end - 1; } else if (!NAMES_ONE.test(lines[i])) return null;
+  }
+  if (!together || lines.some((l) => TWO_THINGS.test(l) || (BY_PERSON.test(flat(l)) && !OWN_ROW.test(l)))) return null;
   const opened = new Map<string, Set<string>>();
-  for (const line of pages.flatMap((p) => String(p.text ?? "").normalize("NFKC").split("\n")).map((l) => l.trim())) if (THING_ROW.test(line)) {
+  for (const line of lines) if (THING_ROW.test(line)) {
     const label = flat(line.split(/[:\t]/)[0]).split(" ").filter((w) => !/\d/.test(w)).join(" ");
     opened.set(label, (opened.get(label) ?? new Set()).add(flat(line)));
   }
@@ -48,7 +72,7 @@ export function thingRow(b: Row, thing: ThingInsured, people: readonly string[])
   // The line above may name the insured people themselves ("Insured: Ann Lee and Ben Lee"), never head a part for some of them.
   const above = (b.prevLine ?? "").trim(), below = (b.nextLine ?? "").trim();
   if (about(b.section) || b.conditions.some(about) || (about(above) && !/^(?:names?\s+of\s+)?(?:the\s+)?(?:insured(?:\s+(?:persons?|names?))?|policy\s?(?:holders?|owners?)|owners?)\s*[:\t]/iu.test(above))) return false;
-  return !/^[\p{Ll}(*]/u.test(below) && !(about(below) && !/\d/.test(below));
+  return !/^[\p{Ll}(*]/u.test(below) && !/^(?:only|not|except|excluding|unless|if|when|while|provided|subject|applies|payable)\b/iu.test(below) && !(about(below) && !/\d/.test(below));
 }
 /** Beside a cover two people share, when every amount under it is the thing's. */
 export const thingWords: Record<ThingInsured, string> = { home: "These amounts are for the home, not for each person.", vehicle: "These amounts are for the vehicle, not for each person.", pet: "These amounts are for the pet, not for each person." };
