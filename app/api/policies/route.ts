@@ -27,7 +27,7 @@ import { COPIES_KEPT_SQL, COPY_OF_SQL } from "@/lib/documents/copy-of";
 import { EMPLOYER_PLAN_SQL } from "@/lib/policies/employer-plan";
 import { APPLICATION_PAPER_SQL } from "@/lib/documents/application-paper";
 import { comingScheduleSql } from "@/lib/policies/coming-schedules";
-import { earlierScheduleSql, oneEachPeriod } from "@/lib/policies/earlier-schedules";
+import { REPLACED_FROM_KEY, earlierScheduleSql, oneEachPeriod } from "@/lib/policies/earlier-schedules";
 import { documentName } from "@/lib/policies/document-name";
 import { isPolicyProcessingAllowed } from "@/lib/policies/quarantine/store";
 export const runtime = "nodejs";
@@ -251,7 +251,7 @@ export async function GET(request: NextRequest) {
       }
       const listed = async (which: string) => oneEachPeriod((await client.query<{ id: string; product_name: string | null; original_filename: string; insurer: string | null; document_role: string | null; policy_number: string | null; effective_date: string | null; renewal_or_expiry_date: string | null; quarantine_status: string }>(
         `SELECT p.id::text,p.product_name,p.original_filename,p.insurer,p.document_role,p.policy_number,p.effective_date::text AS effective_date,
-                p.renewal_or_expiry_date::text AS renewal_or_expiry_date,p.quarantine_status
+                coalesce(((p.extracted_json->>'${REPLACED_FROM_KEY}')::date-1),p.renewal_or_expiry_date)::text AS renewal_or_expiry_date,p.quarantine_status
            FROM policies p WHERE p.account_id=$1 AND ${activePredicate("p")} AND ${which} ${memberClause}`, params)).rows);
       return { earlier: await listed(earlierScheduleSql("p")), coming: await listed(comingScheduleSql("p")) };
     }).catch((error) => { console.warn("Earlier schedules unavailable:", error instanceof Error ? error.message : error); return { earlier: [], coming: [] }; });
