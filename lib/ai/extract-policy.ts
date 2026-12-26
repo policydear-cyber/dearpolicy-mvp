@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { structuredCompletion } from "./llm";
+import { TruncatedModelOutput, structuredCompletion } from "./llm";
 import type { PdfPage } from "@/lib/documents/pdf";
 import { UNTRUSTED_DOCUMENT_NOTICE, cachedReading, delimitDocument, readingModelIdentity } from "@/lib/documents/evidence";
 import { brochureTitle, brochureTitled, deterministicDocumentRole, personalDocumentTitle } from "@/lib/documents/intelligence";
@@ -48,8 +48,10 @@ export const PolicyExtractionSchema = z.object({
 });
 
 export type PolicyExtraction = z.infer<typeof PolicyExtractionSchema>;
-/** The policy-extraction reply's output bound (it had none: an unbounded request). Room for a multi-person schedule. */
-export const POLICY_EXTRACTION_MAX_OUTPUT_TOKENS = 6000;
+/** The policy-extraction reply's output bound (it had none: an unbounded request). Room for a multi-person schedule: thirty
+ * people with a cover and a payment each are about 20,000 characters, 6,000 tokens, which the bound of 6,000 cut short
+ * (Critic, 25 Dec). */
+export const POLICY_EXTRACTION_MAX_OUTPUT_TOKENS = 10_000;
 
 const REFERENCE_ROLE_PATTERNS: Array<{ role: NonNullable<PolicyExtraction["documentRole"]>; test: (text: string) => boolean }> = [
   { role: "product_summary", test: (text) => /product summar(?:y|ies)/i.test(text) && /refer to (?:your )?certificate of insurance/i.test(text) },
@@ -258,6 +260,14 @@ function pageScore(text: string) {
   return (titled ? 20 : 0) + patterns.reduce((score, [pattern, weight]) => score + (pattern.test(text) ? weight : 0), 0);
 }
 
+/** How much of the document the first reading is shown: five pages, each whole up to a dense page's length. It was 2,200
+ * characters a page and 7,500 in all, sized for a small local model, so a full page lost its lower half: the people, the
+ * premium and the dates printed there were never read, and nothing later brings a person back (Test engineer: a certificate
+ * listing 30 people gave 17). A document that fitted before is shown exactly as before. */
+export const READING_SAMPLE = { maxChars: 30_500, perPageChars: 6_000 } as const;
+/** The earlier size, for a reply too long to finish: some people read are better than a reading that never ends. */
+export const SHORT_READING_SAMPLE = { maxChars: 7_500, perPageChars: 2_200 } as const;
+
 /** The pages the reading is shown. Exported for the document-role regressions. */
 export function compactSample(pages: PdfPage[], maxChars: number, perPageChars: number) {
   if (!pages.length) return "";
@@ -315,16 +325,25 @@ function isTransientModelError(error: unknown) {
   return /fetch failed|connection error|timed out|temporarily unavailable|ECONNRESET|socket|aborted/i.test(message);
 }
 
+/** What is read once more after a failed first reading: the earlier, shorter sample when the reply was cut short, a minimal
+ * one after a dropped connection, and nothing (the failure stands) for any other failure or when the shorter sample is the
+ * one that was cut short. */
+export function smallerSample(pages: PdfPage[], read: string, error: unknown): string | null {
+  if (error instanceof TruncatedModelOutput && error.truncated) {
+    const shorter = compactSample(pages, SHORT_READING_SAMPLE.maxChars, SHORT_READING_SAMPLE.perPageChars);
+    return shorter === read ? null : shorter;
+  }
+  return isTransientModelError(error) ? compactSample(pages, 4_200, 1_350) : null;
+}
+
 /** `owner` (household + document) is recorded on the model_executions
  * provenance row, so an extracted fact can be traced to the call that read it. */
 export async function extractPolicyStructure(pages: PdfPage[], owner?: { accountId: string; policyId: string }): Promise<PolicyExtraction> {
   const referenceRole = detectHighConfidenceReferenceRole(pages);
   if (referenceRole) return buildDeterministicReferenceExtraction(pages, referenceRole);
 
-  // Keep the prompt intentionally small. The earlier build could feed tens of
-  // thousands of characters into Qwen3, causing long stalls / model-process
-  // resets on 8 GB GPUs. The full PDF is still indexed separately for RAG.
-  const primarySample = compactSample(pages, 7_500, 2_200);
+  // Bounded, whatever the document's length. The full PDF is still indexed separately for RAG.
+  const primarySample = compactSample(pages, READING_SAMPLE.maxChars, READING_SAMPLE.perPageChars);
   // Cached by the exact sample read (derived from the document's own text),
   // so a retried job or a re-upload of identical bytes never pays for the
   // same extraction twice.
@@ -345,11 +364,10 @@ export async function extractPolicyStructure(pages: PdfPage[], owner?: { account
       attempts: 1,
       }));
   } catch (error) {
-    if (!isTransientModelError(error)) throw error;
-
-    // One deliberate smaller fallback is more useful than retrying the same
-    // oversized request three times. This keeps total failure time bounded.
-    const fallbackSample = compactSample(pages, 4_200, 1_350);
+    // One deliberate smaller fallback is more useful than retrying the same request three times. This keeps total failure
+    // time bounded.
+    const fallbackSample = smallerSample(pages, primarySample, error);
+    if (fallbackSample === null) throw error;
     return cachedReading(owner, "policy_extraction_fallback", { sample: fallbackSample, prompt: POLICY_EXTRACTION_SYSTEM_PROMPT }, model, () => structuredCompletion({
       role: "reading",
       operation: "policy_extraction",
