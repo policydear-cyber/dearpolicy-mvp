@@ -24,6 +24,13 @@ test("one confirmed figure: it is the total, and the policy that pays it is name
   assert.match(s.total!, /S\$|SGD/);
   assert.equal(s.why, null);
 });
+test("cover that starts after today says so beside its amount", () => {
+  const two = coverSummary({ ...base, amount: 96000, currency: "SGD", count: 2, policyNames: ["Staff Life", "Home Loan Life"], parts: [{ name: "Staff Life", amount: 96000, currency: "SGD" }, { name: "Home Loan Life", amount: 120000, currency: "SGD", startsText: "5 Jan 2027" }] })!;
+  assert.deepEqual(two.lines.map((l) => l.notes), [[], ["starts 5 Jan 2027"]]);
+  assert.equal(two.total, null); assert.equal(two.starts, undefined);
+  const one = coverSummary({ ...base, amount: 120000, currency: "SGD", policyNames: ["Home Loan Life"], startsText: "5 Jan 2027" })!;
+  assert.deepEqual([one.starts, one.lines[0].notes], ["5 Jan 2027", ["starts 5 Jan 2027"]]);
+});
 test("one figure paid per period keeps its period", () => {
   const s = coverSummary({ ...base, amount: 30, currency: "SGD", policyNames: ["Hospital Cash"], parts: [{ name: "Hospital Cash", amount: 30, currency: "SGD", period: "day" }] })!;
   assert.match(s.total!, /30.* a day$/);

@@ -99,6 +99,14 @@ for (const part of ["Section B", "Hospital benefits", "Outpatient"]) carries(`it
 // What its heading names, in other words.
 for (const [column, cells] of Object.entries({ "Waiting period": ["30 consecutive days", "90 calendar days", "30th day"], "Co-pay": ["10%*", "S$50 excess", "10% above S$5,000", "10% co-insurance", "Member pays 10%", "Lower of 10% and S$50"], Excess: ["S$600 all claims", "First S$600"], "Maximum days": ["60 consecutive days", "30 days any one disability"], "Maximum visits": ["12 sessions"] })) for (const cell of cells)
   carries(`${column}: ${cell}`, [`Benefit\tLimit\t${column}`, `Surgery\tS$5,000\t${cell}`], "Surgery\tS$5,000", "S$5,000", `${column}: ${cell}`);
+for (const row of ["Accident excess", "Accident cover bonus"]) carries(`${row}, past a gap`, ["Benefit\tLimit\tWaiting period", "Surgery\tS$5,000\t30 days", "", `${row}\tS$850\t30 days`], `${row}\tS$850`, "S$850");
+// A title over "(a)" or a small letter is a title, not a label that wraps (Critic, PR 1550).
+for (const [title, row] of [["Premiums", "(a) Basic plan"], ["Optional riders", "(a) Dental cash"], ["Fees we charge", "(1) Late payment"], ["Premium due each year", "basic plan"], ["Discounts", "healthy living"]])
+  carries(`${title} over ${row}`, ["Benefit\tLimit\tWaiting period", "Surgery\tS$5,000\t30 days", title, `${row}\tS$850\t30 days`], `${row}\tS$850`, "S$850");
+for (const [label, rest] of [["Hospital cash for each day in a", "private ward"], ["Daily hospital", "income benefit"], ["Hospital cash", "(private ward)"]])
+  carries(`${label} wraps`, ["Benefit\tLimit\tWaiting period", "Surgery\tS$5,000\t30 days", label, `${rest}\tS$850\t90 days`], `${rest}\tS$850`, "S$850", "Waiting period: 90 days");
+for (const cell of ["30 days or 2 claims", "30 days (2 visits a day)", "90 days, 3 trips a year"]) carries(`Maximum days: ${cell}`, ["Benefit\tLimit\tMaximum days", `Surgery\tS$5,000\t${cell}`], "Surgery\tS$5,000", "S$5,000", `Maximum days: ${cell}`);
+carries("excl. before a capital", ["We pay S$5,000 for surgery excl. Dental surgery, only once a year."], "S$5,000 for surgery", "S$5,000", "We pay S$5,000 for surgery excl. Dental surgery, only once a year");
 // A cell that is not what its heading names says nothing of the sum.
 for (const [column, wrong, right] of [["Waiting period", "12 instalments", "3 months"], ["Co-pay", "5% discount", "10% of each bill"], ["Deductible", "2 claims", "S$500 per year"], ["Maximum days", "due 1 March 2027", "60 days per year"]]) {
   carries(`${column} over ${wrong}`, [`Benefit\tLimit\t${column}`, `Surgery\tS$5,000\t${wrong}`], "Surgery\tS$5,000", "S$5,000");
@@ -124,6 +132,36 @@ carries("two notes with one mark", [...MARKED, "* Only at panel hospitals", "* O
 carries("Dr.", ["We pay S$5,000 for surgery if Dr. Tan or another panel surgeon operates, but not overseas. Call us first."], "S$5,000 for surgery", "S$5,000", "We pay S$5,000 for surgery if Dr. Tan or another panel surgeon operates, but not overseas");
 carries("e.g.", ["We pay S$5,000 for surgery, e.g. on a knee, only at panel hospitals. Call us first."], "S$5,000 for surgery", "S$5,000", "We pay S$5,000 for surgery, e.g. on a knee, only at panel hospitals");
 carries("a sentence that ends in no", ["Is dental paid? The answer is no. We pay S$5,000 for surgery only at panel hospitals."], "S$5,000 for surgery", "S$5,000", "We pay S$5,000 for surgery only at panel hospitals");
+
+// A gap or a wrapped label inside one table keeps its waiting period; "Section B - What you pay" does not (Test engineer, PR 1540).
+const WAIT = ["Benefit\tLimit\tWaiting period", "Surgery\tS$5,000\t30 days"];
+carries("a blank line between two benefits", [...WAIT, "", "Dental treatment\tS$850\t90 days"], "Dental treatment\tS$850", "S$850", "Waiting period: 90 days");
+carries("a wrapped label on the row above", ["Benefit\tLimit\tWaiting period", "Hospital cash for each day in a", "private ward\tS$200\t30 days", "Scans\tS$850\t90 days"], "Scans\tS$850", "S$850", "Waiting period: 90 days");
+carries("its own wrapped label", [...WAIT, "Cash for each day in a", "private ward\tS$200\t60 days"], "private ward\tS$200", "S$200", "Waiting period: 60 days");
+for (const [what, between] of [["what you pay", ["Section B - What you pay"]], ["a title after a blank line", ["", "Premiums"]], ["another heading after a blank line", ["", "Item\tAmount"]], ["a title that wraps", ["What each person in", "your family pays:"]]] as [string, string[]][])
+  carries(`never past ${what}`, [...WAIT, ...between, "Dental treatment\tS$850\t90 days"], "Dental treatment\tS$850", "S$850");
+for (const label of ["Annual premium", "Cancer premium", "Policy fee", "Hospital admission charges", "Item 4"]) carries(`${label} past a blank line`, [...WAIT, "", `${label}\tS$850\t90 days`], `${label}\tS$850`, "S$850");
+// "Ltd." and "max." end a sentence where a new one starts; "max. 3 visits" and "Pte. Ltd. hospitals" do not.
+carries("Ltd. at the end", ["We are Cedar Mutual Ltd. We pay S$5,000 for surgery only at panel hospitals."], "S$5,000 for surgery", "S$5,000", "We pay S$5,000 for surgery only at panel hospitals");
+carries("max. at the end", ["We pay S$5,000 for surgery per year max. Dental care is not covered."], "S$5,000 for surgery", "S$5,000", "We pay S$5,000 for surgery per year max");
+carries("max. before a count", ["We pay S$5,000 for surgery, max. 3 times a year. Call us first."], "S$5,000 for surgery", "S$5,000", "We pay S$5,000 for surgery, max. 3 times a year");
+carries("Dr. in the sentence before", ["Only Dr. Tan may refer you. We pay S$5,000 for surgery only at panel hospitals."], "S$5,000 for surgery", "S$5,000", "We pay S$5,000 for surgery only at panel hospitals");
+// "We do not pay" is carried over a line's end in a sentence, never out of a table's row.
+carries("a row that says we do not pay", ["Dental\tWe do not pay", "S$5,000\tSurgery"], "S$5,000\tSurgery", "S$5,000");
+
+// Words that make it another sum: a share, a multiple, one end of a range, an old or later sum, an example, a rider not taken.
+for (const [row, amount, term] of [
+  ["Loss of one eye\t50% of S$100,000", "S$100,000", "50% of S$100,000"], ["Burns\t2 times S$50,000", "S$50,000", "2 times S$50,000"], ["Dental\tThe lower of S$500 and the bill", "S$500", "The lower of S$500 and the bill"],
+  ["Dental\tS$500 to S$1,000", "S$1,000", "S$500 to S$1,000"], ["Dental\tS$500 - S$1,000", "S$500", "S$500 - S$1,000"], ["Surgery\tS$5,000 (previously S$3,000)", "S$3,000", "S$5,000 (previously S$3,000)"],
+  ["Hospital cash\tS$200/day", "S$200", "per day"], ["Hospital cash\tS$200 daily", "S$200", "daily"], ["Dental rider (declined)\tS$500", "S$500", "declined"], ["Dental (per year)\tS$500", "S$500", "per year"],
+  ["Surgery\tS$8,000 from 1 March 2027", "S$8,000", "from 1 March 2027"], ["Surgery\tS$8,000\tStarting March 2027", "S$8,000", "Starting March 2027"],
+] as [string, string, string][]) carries(row, [row], row, amount, term);
+for (const [line, amount] of [["We pay 80% of the bill up to S$2,000 for dental work.", "S$2,000"], ["Surgery limit increased from S$3,000 to S$5,000.", "S$3,000"], ["Surgery limit increased from S$3,000 to S$5,000.", "S$5,000"], ["Without this rider we pay S$1,000 for surgery.", "S$1,000"], ["We pay S$5,000 in Singapore and S$2,000 elsewhere.", "S$2,000"], ["We pay whichever is lower, S$5,000 or the bill.", "S$5,000"], ["From 1 March 2027 the surgery limit is S$8,000.", "S$8,000"], ["Example: a dental bill of S$900. We pay S$720.", "S$720"]] as [string, string][])
+  expect(line, [line], line, amount, { amount: /up to/.test(line) ? `Up to ${amount}` : amount, conditions: [line.replace(/\.$/, "")] });
+// Nothing to add: a name in brackets, a sum already said with its words, an example that ended.
+for (const row of ["Surgery (day case)\tS$5,000", "Accident (Mira)\tS$5,000", "Daily hospital cash\tS$5,000", "Surgery (1)\tS$5,000", "Hospital (A&E) care\tS$5,000"]) carries(row, [row], row, "S$5,000");
+expect("already said", ["Loss of one eye\t50% of S$100,000"], "Loss of one eye\t50% of S$100,000", "S$100,000", { amount: "S$100,000", conditions: [] }, "Loss of one eye pays 50% of S$100,000.");
+carries("a new line after an example", ["Example: a dental bill of S$900.", "We pay S$720 for scans."], "We pay S$720 for scans.", "S$720");
 
 for (const f of failures) console.error("FAIL", f);
 console.log(`unsaid terms: ${passed} checks passed${failures.length ? `, ${failures.length} failed` : ""}`);

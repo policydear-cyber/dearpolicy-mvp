@@ -10,7 +10,7 @@ import { isMachineFilename } from "@/lib/policies/document-name";
 
 const clean = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").trim();
 
-export type HomeCardInput = { policyNames?: string[] | null; parts?: { name?: string | null }[] | null; count?: number | null; sources?: string[] | null };
+export type HomeCardInput = { policyNames?: string[] | null; parts?: { name?: string | null; endedText?: string }[] | null; count?: number | null; sources?: string[] | null };
 
 /** Words that name only a kind of cover, a benefit or a document, never which policy it is ("Business", "Death Benefit",
  * "Travel insurance"): a name made only of them says nothing on a card (coordinator 17 Nov). An allow-list; "Group",
@@ -123,7 +123,9 @@ export function homeCardSource(c: HomeCardInput): string | null {
     if (!seen.has(key)) seen.set(key, name);
   }
   const names = [...seen.values()];
-  const lines = Math.max(c.count ?? 0, c.parts?.length ?? 0);
+  // A trip that is over is no cover held now (lib/coverage/trip-ended.ts).
+  const over = (c.parts ?? []).filter((p) => p?.endedText).length;
+  const lines = Math.max(c.count ?? 0, c.parts?.length ?? 0) - over;
   if (names.length <= 1 && lines > 1) return names.length ? `${names[0]} \u00b7 ${lines} covers` : `${lines} covers`;
   if (!names.length) return null;
   if (names.length === 1) return names[0];
