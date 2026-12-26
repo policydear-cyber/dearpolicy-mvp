@@ -24,7 +24,7 @@ export function noteComingSchedules<T extends { id: string; text: string }>(stat
   const last = new Map<string, number>();
   statements.forEach((s, i) => {
     for (const c of cards) if (c.statementId === s.id && from.has(c.documentId))
-      last.set(`Your next schedule for ${label(c.documentId)} starts on ${isoDateWords(from.get(c.documentId)!)}. The amounts here are from the one in force now.`, i);
+      last.set(`Your next schedule for ${label(c.documentId)} starts on ${isoDateWords(from.get(c.documentId)!)}. Its amounts here are from the schedule before that one.`, i);
   });
   const notes = [...last];
   return !notes.length ? statements : statements.flatMap((s, i) => [s, ...notes.flatMap(([text, at], n) => (at === i && !statements.some((o) => o.text === text) ? [make(`coming-schedule-${n + 1}`, text)] : []))]);

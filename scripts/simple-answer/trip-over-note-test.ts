@@ -84,7 +84,7 @@ async function main() {
     assert.deepEqual(noteTripsOver(had, [card("a", TRIP)], new Map([["p1", over()]]), () => "Trip plan", (id, t) => ({ id, kind: "uncertainty", text: t })).map((s) => s.id), ["a", "n"]); });
 
   // A renewal uploaded before it starts waits on file: the amounts are the schedule in force's, and the answer says so.
-  const NEXT = "Your next schedule for Juniper Hospital Care starts on 1 February 2027. The amounts here are from the one in force now.";
+  const NEXT = "Your next schedule for Juniper Hospital Care starts on 1 February 2027. Its amounts here are from the schedule before that one.";
   await test("the hospital plan's next schedule is named after its amount", async () => {
     const st = await turn(async () => new Map(), async () => [{ current: HOSPITAL, from: "2027-02-01" }]), at = st.findIndex((s) => s.text === NEXT);
     assert.equal(st.filter((s) => /next schedule/.test(s.text)).length, 1, JSON.stringify(st.map((s) => s.text))); assert.equal(st[at - 1].amount?.text, "S$80"); });

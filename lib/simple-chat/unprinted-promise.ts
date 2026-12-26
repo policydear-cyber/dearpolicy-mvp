@@ -68,12 +68,14 @@ export function promisesUnprinted(sentence: string, pages: string[], rows: strin
   if (!SAYS_COVERED.test(sentence)) return false;
   const all = rows.join("\n");
   // Every line that speaks of it rules it out: "Pregnancy is excluded." beside "maternity is covered" (Test engineer, PR 1578).
-  if (NAMED_COVERS.some(([name, printed]) => {
-    if (!name.test(sentence)) return false;
+  // An amount printed for it in other words ("Normal birth | S$2,000") keeps the sentence.
+  const paidLine = (own?: RegExp) => !!own && rows.some((p) => sentencesOn(p).some((l) => own.test(l) && !DENIED.test(l) && moneyFiguresIn(l).some((f) => f.value > 0)));
+  if (NAMED_COVERS.some(([name, printed, onAPaidLine]) => {
+    if (!name.test(sentence) || paidLine(onAPaidLine)) return false;
     const lines = rows.flatMap(sentencesOn).filter((l) => printed.test(l));
     return lines.length > 0 && lines.every((l) => ruledOut(l, printed));
   })) return true;
-  if (NAMED_COVERS.some(([name, printed, onAPaidLine]) => name.test(sentence) && !printed.test(all) && !(onAPaidLine && rows.some((p) => sentencesOn(p).some((l) => onAPaidLine.test(l) && !DENIED.test(l) && moneyFiguresIn(l).some((f) => f.value > 0)))))) return true;
+  if (NAMED_COVERS.some(([name, printed, onAPaidLine]) => name.test(sentence) && !printed.test(all) && !paidLine(onAPaidLine))) return true;
   const said = new Set(stems(sentence));
   return excludedThings(pages).some((thing) => {
     const own = stems(thing);
