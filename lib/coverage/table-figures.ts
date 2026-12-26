@@ -30,11 +30,13 @@ const NAMES: [string, RegExp][] = [
  * bills", "Hospitalisation"): it was no kind at all, so a plan printing only that row left Hospitalisation "not covered"
  * on Home (layman loop, 26 Dec). The whole name, one bracket with no figure aside: "Hospital bills overseas", "Pre-hospital
  * treatment" or "Hospital deductible" stay where their own names put them. */
-const HOSPITAL_BILL_NAME = /^(?:(?:private|public|government)\s+)?(?:(?:medical\s*(?:,|and|&|\/)\s*)?hospital(?:i[sz]ation)?(?:\s*(?:,|and|&|\/)\s*(?:surgery|surgical|medical))?\s+(?:bills?|expenses?|charges?|costs?|fees?|treatment)|hospital(?:i[sz]ation)?\s*(?:and|&)\s*(?:surgical|surgery)(?:\s+(?:benefits?|cover|insurance))?)$/i;
-const HOSPITALISATION_NAME = /^hospitali[sz]ation(?:\s+(?:benefits?|cover))?$/i;
+// An employer's scheme names the same cover "Group hospital and surgical", "Group Hospital & Surgical (GHS)" or "Hospital &
+// Surgical Plan 2" (TE2 round 191 #1). "Group Major Medical" is not read: it adds to another hospital plan.
+const HOSPITAL_BILL_NAME = /^(?:(?:private|public|government|group)\s+)?(?:(?:medical\s*(?:,|and|&|\/)\s*)?hospital(?:i[sz]ation)?(?:\s*(?:,|and|&|\/)\s*(?:surgery|surgical|medical))?\s+(?:bills?|expenses?|charges?|costs?|fees?|treatment)|hospital(?:i[sz]ation)?\s*(?:and|&)\s*(?:surgical|surgery)(?:\s+(?:benefits?|cover|insurance))?(?:\s+plan(?:\s+(?:\d{1,2}|[a-z]))?)?)$/i;
+const HOSPITALISATION_NAME = /^(?:group\s+)?hospitali[sz]ation(?:\s+(?:benefits?|cover))?$/i;
 /** The brackets that leave a hospital bill's name as it is. Any other ("(deductible)", "(your share)", "(not covered)",
  * "(daily)", "(pets)") may say it is what the person pays, no cover, or another kind, so the name is not read. */
-const PLAIN_BRACKET = /\s*\((?:as\s+charged|in-?patient(?:\s+and\s+day\s+surgery)?|(?:and|incl(?:uding|\.)?)\s+(?:day\s+)?surgery|(?:per|each|a|every)\s+(?:policy\s+)?year|yearly|annual(?:\s+limit)?|in\s+total)\)$/i;
+const PLAIN_BRACKET = /\s*\((?:as\s+charged|g?h\s?&?\s?s|in-?patient(?:\s+and\s+day\s+surgery)?|(?:and|incl(?:uding|\.)?)\s+(?:day\s+)?surgery|(?:per|each|a|every)\s+(?:policy\s+)?year|yearly|annual(?:\s+limit)?|in\s+total)\)$/i;
 const wholeName = (benefit: string) => benefit.trim().replace(PLAIN_BRACKET, "");
 /** A bracket that is, whole, the person's own share or a refusal: the row's figure is what they pay, or nothing is covered.
  * One that only says a share applies ("(after deductible)", "(excess applies)", "(no co-payment)") leaves the cover. */

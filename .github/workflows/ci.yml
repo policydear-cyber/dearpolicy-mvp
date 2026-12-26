@@ -321,6 +321,10 @@ jobs:
       - name: Admin sign-up switch (stored switch wins over DEARPOLICY_SIGNUP_MODE both ways, fails closed, table made on first switch, admin only; PGlite)
         run: npm run admin:site-switches-test
 
+      - name: Masked layouts and problem codes (no name, figure or wording outside a fixed word list; pure)
+        run: npm run reading:masked-layout-test
+      - name: Learning from reading mistakes (report cards, reports and layouts kept, ranked, refused, expired and deleted; PGlite)
+        run: npm run reading:store-test
       - name: Admin account deletion (admin only, own and allow-listed accounts refused, no orphans, other households untouched, audit without emails; PGlite)
         run: npm run admin:account-deletion-test
       - name: Policy folders (owner only, own household's documents and people, add and remove, superseded and deleted documents drop out)
@@ -754,6 +758,8 @@ jobs:
         run: npm run policies:more-currencies-test
       - name: A benefit written in a sentence beside a table that was read is kept
         run: npm run policies:beside-table-test
+      - name: A bill belongs to the person on its Patient line
+        run: npm run documents:patient-line-test
       - name: Whole pages are read for benefits and conditions
         run: npm run policies:catalog-whole-read-test
       - name: Coverage page notice for parts not in the summary (says what may be missing from answers and what to do, for one part and many)
@@ -1142,6 +1148,8 @@ jobs:
 
       - name: Two weeks ago and last Tuesday are counted by the server, with the last day to claim
         run: npm run simple:days-said-test
+      - name: Ask never promises what no page prints
+        run: npm run simple:unprinted-promise-test
 
       - name: Only a stay in hospital, and the card's own person's, is worked out on a daily hospital benefit
         run: npm run simple:stay-is-hospital-test

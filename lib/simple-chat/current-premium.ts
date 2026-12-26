@@ -104,7 +104,7 @@ export function useStartedPremium(found: readonly Found[], counted: ReadonlyMap<
     } else {
       // Payments counts another premium for this policy, but it cannot be told apart or tied to a printed line here: no
       // figure, rather than the schedule's older one shown as today's.
-      row.figure = { kind: "none", why: "replaced by a later premium for this policy, which the Payments page counts" };
+      row.figure = { kind: "none", why: "replaced by a later premium for this policy, which the Premiums page counts" };
     }
     changed.push(row);
   }

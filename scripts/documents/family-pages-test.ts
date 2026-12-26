@@ -2,9 +2,10 @@
 // Made-up papers; a stand-in reader, no model and no network.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { LONG_LIST_NOTE, longListAdvice } from "../../lib/documents/failure-advice";
+import { LONG_LIST_NOTE, coverReadingPending, longListAdvice } from "../../lib/documents/failure-advice";
 import { readyNote } from "../../lib/rag/ingest";
-import { READING_SAMPLE, SHORT_READING_SAMPLE, buildCodeOnlyExtraction, compactSample, extractPolicyStructure, withFamilyPages } from "../../lib/ai/extract-policy";
+import { READING_SAMPLE, SHORT_READING_SAMPLE, buildCodeOnlyExtraction, compactSample, extractPolicyStructure, replyCutShort, withFamilyPages } from "../../lib/ai/extract-policy";
+import { DOCUMENT_READ_IN_PART_FINAL_MESSAGE, withPageNotes } from "../../lib/documents/processing-errors";
 import { FAMILY_PAGES_MOST, SHORT_FAMILY_CHARS, familyPages } from "../../lib/documents/family-pages";
 import { personNamed } from "../../lib/documents/fact-check";
 // The stand-in reader answers in one provider's shape, so no model setting of the machine (CI presets one) may choose another.
@@ -96,6 +97,24 @@ const COVER = "Certificate of Insurance\nHarbour Group Cover\nPolicy number HG-5
     }
     assert.ok(sent.length >= 1 && sent[0].includes("Nadia Rahman"), `${sent.length} calls`);
     assert.ok(!sent.some((s) => s.includes("Zebedee")));
+  });
+  await T("F14 a reply too long even for the shorter part still tells the household what helps", async () => {
+    const env = { READING_MODEL_PROVIDER: "groq", GROQ_API_KEY: "test-token-NOT-REAL", GROQ_BASE_URL: "http://reader.test" };
+    const before = Object.fromEntries(Object.keys(env).map((k) => [k, process.env[k]])), realFetch = globalThis.fetch;
+    const cut = JSON.stringify(buildCodeOnlyExtraction(doc(COVER))).slice(0, 60);
+    globalThis.fetch = (async () => new Response(JSON.stringify({ model: "stand-in", id: "x", choices: [{ message: { content: cut }, finish_reason: "length" }], usage: {} }), { status: 200, headers: { "content-type": "application/json" } })) as typeof fetch;
+    Object.assign(process.env, env);
+    try {
+      const pages = doc(COVER, ...[2, 3, 4, 5].map((n) => roster(n) + "\n" + roster(n + 10)));
+      await assert.rejects(extractPolicyStructure(pages, undefined, []), (e) => replyCutShort(e));
+    } finally {
+      globalThis.fetch = realFetch;
+      for (const [k, v] of Object.entries(before)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+    }
+    assert.equal(replyCutShort(new Error("fetch failed")), false);
+    assert.match(readFileSync("lib/rag/ingest.ts", "utf8"), /if \(replyCutShort\(error\)\) messyNotes\.push\(LONG_LIST_NOTE\);\s*const previous = await previousReading/);
+    const card = withPageNotes(DOCUMENT_READ_IN_PART_FINAL_MESSAGE, [readyNote(buildCodeOnlyExtraction(doc(COVER)), doc(COVER), [LONG_LIST_NOTE])]);
+    assert.match(coverReadingPending(card)!.next, /Read again/); assert.match(longListAdvice(card)!.next, /separate PDF/);
   });
   await T("F12 a reply too long to finish is read again on less, and the document's card says so", async () => {
     const env = { READING_MODEL_PROVIDER: "groq", GROQ_API_KEY: "test-token-NOT-REAL", GROQ_BASE_URL: "http://reader.test" };

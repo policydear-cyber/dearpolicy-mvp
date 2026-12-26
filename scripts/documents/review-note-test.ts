@@ -80,7 +80,7 @@ test("an unknown reason or none keeps the old sentence: nothing flagged goes uns
 });
 test("the Documents card renders these notes, not one fixed sentence", () => {
   const page = readFileSync("app/policies/page.tsx", "utf8");
-  assert.ok(page.includes("reviewNotes(policy.review_reason).filter((note) => note.key !== BENEFITS_NOTE_KEY || !benefitsNotReadShown(policy) && !benefitsBeingRead(policy)).map((note) =>"));
+  assert.ok(page.includes("reviewNotes(policy.review_reason).filter((note) => note.key !== BENEFITS_NOTE_KEY || !policy.not_insurance && !benefitsNotReadShown(policy) && !benefitsBeingRead(policy)).map((note) =>"));
   // While its benefits are being read, the card says so, never an earlier "couldn't finish" beside it (round 11).
   assert.ok(page.includes('const benefitsBeingRead = (p: Policy) => { const b = benefitReading[p.id]; return !!b && b.state !== "failed" && b.state !== "backed_off"; };'));
   // The status and the note use one test, so benefit rules not read are said exactly once.

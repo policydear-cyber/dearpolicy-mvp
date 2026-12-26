@@ -4,6 +4,7 @@
  *   DEARPOLICY_DISPOSABLE_DB=1 DATABASE_URL=postgres://... npm run -s coverage:paper-only-test */
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { NextRequest } from "next/server";
@@ -28,6 +29,19 @@ async function main() {
     const text = renderToStaticMarkup(createElement(HomeNotFound, { ...g, memberId: "m", name: "Nadia" })).replace(/<[^>]+>/g, "|");
     assert.match(text, /A receipt is on file for Harbour Shield, but not its schedule, which would show what it covers:/); assert.doesNotMatch(text, /Old Term|[Cc]overed|[Oo]nly a/);
     assert.equal(paperWords({ papers: ["a receipt", "a welcome letter"], title: "X" }), "A receipt and a welcome letter are on file for X, but not its schedule, which would show what it covers:");
+  });
+  await test("a person with no card at all still sees the paper that names their cover (TE2 round 192 #2)", () => {
+    assert.ok(readFileSync("app/page.tsx", "utf8").includes("!covered.length&&!data?.reading&&<HomeNotFound missing={[]} paperOnly={homeGaps(data?.coverages??[]).paperOnly}"));
+    const only = homeGaps([{ category: "Hospitalisation", status: "not_covered", paperOnly: [{ papers: ["a renewal notice"], title: "Harbour Shield" }] }, { category: "Death", status: "not_covered" }]).paperOnly;
+    const text = renderToStaticMarkup(createElement(HomeNotFound, { missing: [], paperOnly: only, memberId: "m", name: "Nadia" })).replace(/<[^>]+>/g, "|");
+    assert.match(text, /A renewal notice is on file for Harbour Shield, but not its schedule/); assert.doesNotMatch(text, /No cover of these kinds|Death/);
+    assert.equal(renderToStaticMarkup(createElement(HomeNotFound, { missing: [], paperOnly: undefined, memberId: "m", name: "Nadia" })), "");
+  });
+  await test("a national scheme has no schedule, so none is asked for (TE2 round 191)", () => {
+    const g = homeGaps([{ category: "Hospitalisation", status: "not_covered", paperOnly: [{ papers: ["a renewal notice"], title: "MediShield Life", scheme: true }] }]);
+    assert.ok(!g.missing.includes("Hospitalisation"));
+    assert.equal(paperWords(g.paperOnly![0]), "A renewal notice is on file for MediShield Life, but it doesn\u2019t show what it covers:");
+    assert.equal(paperWords({ papers: ["a receipt", "a statement"], title: "MediShield Life", scheme: true }), "A receipt and a statement are on file for MediShield Life, but they don\u2019t show what it covers:");
   });
   const trip = (text: string, over: Partial<StartDocument> = {}): string | null => { const d: StartDocument = { id: "t", document_role: null, effective_date: "2027-01-05", policy_number: "HF-ST-1", period_text: text, ...over }; return datedStarts([d], [d], TODAY).get("t") ?? null; };
   const MAIL = "Thank you for buying your travel policy. You are covered for this trip.\nPeriod of cover: 05/01/2027 to 19/01/2027";
@@ -92,6 +106,13 @@ async function main() {
         for (const text of ["Welcome to Tern Life\nPolicy Number: TL-CC-88002\nYour cover started on 15/12/2026.", "Good news: we have accepted your application."]) { const h = await household(); await h.doc(null, { ...ci, text }); assert.deepEqual(await h.only(), ["Critical Illness/not_covered: a welcome letter Tern Critical Care"], text); }
         for (const text of ["Welcome to Tern Life\nPolicy Schedule\nPolicy Number: TL-CC-88002", "Thank you for your enquiry.", "We have received your application. Welcome to our website."]) { const h = await household(); await h.doc(null, { ...ci, text }); assert.deepEqual(await h.only(), [], text); }
         const h = await household(); await h.doc("premium_receipt", { text: "Official Receipt\nDate: 03/05/2019\nWe have received your premium." }); assert.deepEqual(await h.only(), []);
+      });
+      await test("a MediShield Life notice is no gap; a claim letter alone, or an Integrated Shield Plan's name, says nothing", async () => {
+        const text = "MediShield Life Premium Notice\nPolicyholder: Nadia Haddad\nYour MediShield Life cover is renewed from 1 December 2026.\nPremium for the year: S$1,020.00\nYou do not need to do anything.\nMediShield Life covers you for life.";
+        for (const type of ["MediShield Life", "Health Insurance"]) { const h = await household(); await h.doc("renewal_statement", { type, name: "MediShield Life", number: "MS-77120", text }); await h.doc("claim_decision", { type, name: "MediShield Life", number: "MS-77120", text: "We have paid your hospital bill." }); assert.deepEqual(await h.only(), ["Hospitalisation/not_covered: a renewal notice MediShield Life"], type); assert.deepEqual(await h.only(h.omar), []); }
+        const c = await household(); await c.doc("claim_decision", { type: "MediShield Life", name: "MediShield Life", text: "We have paid your hospital bill." }); assert.deepEqual(await c.only(), []);
+        const i = await household(); await i.doc("renewal_statement", { type: "Health Insurance", name: "Harbour Shield with MediShield Life", text: "Renewal notice" }); assert.deepEqual(await i.only(), []);
+        const s = await household(); await s.doc("renewal_statement", { type: "MediShield Life", name: "Harbour Shield Premier", text: "Renewal notice" }); assert.deepEqual(await s.only(), []);
       });
       await test("a later letter that cancelled the policy", async () => {
         const h = await household(); await h.doc("premium_receipt"); await h.doc("insurer_letter", { text: `Harbour Health\nPolicy Number: HH-SP-77001\nDate: ${day(-2)}\nDear Nadia Haddad,\nYour policy has been cancelled from ${day(-3)}.` });

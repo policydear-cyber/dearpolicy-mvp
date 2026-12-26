@@ -16,6 +16,16 @@ const endsSomeDay = (text: string) => OTHER_PLAN.test(text) || text.split(/\n|(?
 /** The line before may say whose cover it is: a rider's, never the policy's. */
 const saysForLife = (text: string) => text.split(/\n|(?<=[.!?;])\s+/).filter((s) => s.trim()).some((s, i, all) => FOR_LIFE_SENTENCE.test(s) && !/\b(?:riders?|supplementary|add-?ons?)\b/i.test(all[i - 1] ?? ""));
 
+/** "MediShield Life covers you for life." (TE2 round 191 #4): the plan's own name, printed on a line of its own on the same
+ * page, in place of "This policy". Only the policy's own name: a benefit's heading ("Hospital Income covers you for life.") says
+ * nothing of the policy (Critic). Such a plan is renewed every year for life, so a sentence that only says it was renewed
+ * from a day is no end; any other end on its pages still is. */
+const NAMED_FOR_LIFE = /^\s*(\p{Lu}[\p{L}\p{N}'\u2019&+-]*(?:\s+[\p{L}\p{N}'\u2019&+-]+){0,5})\s+(?:covers|protects|insures)\s+(?:you|the\s+(?:life\s+)?(?:insured|assured))\s+for\s+life\s*\.?\s*$/u;
+const RENEWED_FROM = /\b(?:is|was|has\s+been)\s+renewed\s+(?:from|on)\s+[\w\s,/-]{4,20}\.?\s*$/i;
+const namedForLife = (text: string, own: string) => text.split(/\n|(?<=[.!?;])\s+/).some((s, i, all) => { const name = NAMED_FOR_LIFE.exec(s)?.[1].trim().toLowerCase();
+  return !!name && name === own && !/\b(?:riders?|supplementary|add-?ons?)\b/i.test(`${all[i - 1] ?? ""} ${name}`) && text.split("\n").some((l) => l.trim().toLowerCase() === name); });
+const withoutRenewed = (text: string) => text.split(/\n|(?<=[.!?;])\s+/).filter((s) => !RENEWED_FROM.test(s)).join("\n");
+
 /** Its own type, labelled on its own line ("Policy type: Whole life", "Plan type: Whole Life Insurance"). */
 const TYPE_LINE = /^\s*(?:type\s+of\s+(?:policy|plan|insurance|cover)|(?:basic\s+)?(?:policy|plan|product|insurance|cover)\s+type)\s*[:\-–]\s*whole[\s-]+(?:of[\s-]+)?life(?:\s+(?:insurance|assurance|policy|plan|cover))?\s*\.?\s*$/im;
 /** Pages that name another kind of plan (a guide to several, a term plan's own schedule) or print an end to the cover: which
@@ -65,12 +75,18 @@ function paysForLife(text: string): boolean {
 }
 /** "Whole life" when a page prints the policy's term as whole life (or lifetime); else "Pays for life" when it prints a
  * benefit paid for life (paysForLife); else null. */
-export function printedLifetimeTerm(texts: string[]): LifetimeTerm | null {
+export function printedLifetimeTerm(texts: string[], policyName?: string | null): LifetimeTerm | null {
+  const own = (policyName ?? "").trim().toLowerCase();
   const pages = texts.map((t) => String(t ?? ""));
-  if (pages.some((t) => TERM_LINE.test(t)) || (!pages.some((t) => OTHER_TYPE.test(t)) && pages.some((t) => TYPE_LINE.test(t) || (saysForLife(t) && !pages.some(endsSomeDay)) || wholeLifeByPremium(t)))) return "Whole life";
+  if (pages.some((t) => TERM_LINE.test(t)) || (!pages.some((t) => OTHER_TYPE.test(t)) && pages.some((t) => TYPE_LINE.test(t) || (saysForLife(t) && !pages.some(endsSomeDay)) || (namedForLife(t, own) && !pages.map(withoutRenewed).some(endsSomeDay)) || wholeLifeByPremium(t)))) return "Whole life";
   return texts.some(paysForLife) ? "Pays for life" : null;
 }
 export type LifetimeTerm = "Whole life" | "Pays for life";
+
+/** Cover printed as lasting one school year: "Cover is for the school year", "Cover lasts for one academic year." As a whole
+ * sentence; "Cover is for the school year only" too. Never one with more to it. Pure. */
+const SCHOOL_YEAR = /^\s*(?:(?:your|the|this|all)\s+)?(?:(?:policy|plan|insurance)\s+)?(?:cover(?:age)?|policy|plan|insurance)\s+(?:is|lasts|runs|is\s+provided|is\s+valid)\s+(?:only\s+)?for\s+(?:the|one|this|the\s+current)\s+(?:\d{4}(?:\/\d{2,4})?\s+)?(?:school|academic)\s+(?:year|term)(?:\s+only)?\s*\.?\s*$/i;
+export const forSchoolYear = (text: string): boolean => text.split(/\n|(?<=[.!?;])\s+/).some((s) => SCHOOL_YEAR.test(s));
 
 /** A yearly renewal day printed without a year: "renews yearly on 1 August", "Renewal date: 1 August each year", "renewable
  * annually on the 1st of August" (TE2 round 84 #2: a critical illness schedule was told "End date not printed" and sent to

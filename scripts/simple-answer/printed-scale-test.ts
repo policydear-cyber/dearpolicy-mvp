@@ -128,20 +128,29 @@ test("S$1 Hundred Thousand", () => assert.deepEqual(amounts([["Surgery\tS$1 Hund
 // "M" for a man, or a word that starts with the letter, is no scale.
 for (const row of ["Surgery\tS$5,000\tM", "Surgery\tS$5,000 M", "Surgery\tS$5,000 Maximum", "Surgery\tS$5,000 Minor claims"]) test(row, () => assert.deepEqual(amounts([[row]], row, "S$5,000", null), ["S$5,000"]));
 
+// With the currency printed once, over the column or the page.
+for (const [cell, full] of [["150K", "S$150,000"], ["1.5 million", "S$1,500,000"], ["1.5 Million", "S$1,500,000"], ["150 thousand", "S$150,000"]]) for (const head of [["Currency: SGD", "Benefit\tLimit"], ["Benefit\tLimit (S$)"]]) {
+  const lines = [...head, "Medical expenses\t5,000", `Surgery\t${cell}`], row = lines.at(-1)!;
+  test(`${cell} under ${head[0]}`, () => assert.deepEqual(amounts([lines], row, full, null), [full]));
+  test(`${cell} under ${head[0]} is not the bare figure`, () => assert.deepEqual(amounts([lines], row, `S$${parseFloat(cell)}`, null), []));
+}
+for (const [name, lines] of [["a count", ["Currency: SGD", "Benefit\tLimit", "Reward points\t1.5 million"]], ["a row in ringgit", ["Currency: SGD", "Benefit\tLimit", "Surgery (RM)\t1.5 million"]], ["a page in thousands", ["Currency: SGD", "Figures in S$'000", "Benefit\tLimit", "Surgery\t1.5 million"]], ["no currency", ["Benefit\tLimit", "Surgery\t1.5 million"]], ["a premium by sex", ["Currency: SGD", "Premium by sex", "Surgery\t1.5M"]], ["people", ["Currency: SGD", "Item\tNumber", "Members insured\t1.5 million"]], ["a second figure", ["Currency: SGD", "Benefit\tLimit\tPoints", "Surgery\t5\t1.5 million"]]] as [string, string[]][])
+  test(`1.5 million: ${name}`, () => assert.deepEqual(amounts([lines], lines.at(-1)!, "S$1,500,000", null), []));
 // A letter that is a man, a month, a size, a plan's name or a code multiplies nothing (Test engineer, PR 1550).
 for (const [lines, amount, never] of [
   [["Monthly premium by age and sex", "Age\tMale\tFemale", "35\tS$85M\tS$90F"], "S$85", "S$85,000,000"], [["Age 35\tS$120M/S$130F"], "S$120", "S$120,000,000"], [["Age 35\tS$50M or F"], "S$50", "S$50,000,000"], [["Rate\tS$85M non-smoker"], "S$85", "S$85,000,000"],
   [["Monthly premium", "Basic plan\tS$99.90M"], "S$99.90", "S$99,900,000"], [["Premium per month (M = male, F = female)", "35\tS$85M"], "S$85", "S$85,000,000"], [["Age\tSex\tPremium", "35\tMale\tS$85M"], "S$85", "S$85,000,000"], [["Shirt\tS$20S\tS$25M\tS$30L"], "S$25", "S$25,000,000"],
-  [["Daily cash\tS$50 K-Plan"], "S$50", "S$50,000"], [["Fee\tS$20 K"], "S$20", "S$20,000"], [["Fee\tS$5 MN 12345"], "S$5", "S$5,000,000"], [["Surgery\tS$150,000 K"], "S$150,000", "S$150,000,000"], [["Surgery\tS$150,000K"], "S$150,000", "S$150,000,000"], [["Clinic\tS$5 Hundred Road branch"], "S$5", "S$500"],
+  [["Age band\tRate", "35-39\tS$85M"], "S$85", "S$85,000,000"], [["Daily cash\tS$50 K-Plan"], "S$50", "S$50,000"], [["Fee\tS$20 K"], "S$20", "S$20,000"], [["Fee\tS$5 MN 12345"], "S$5", "S$5,000,000"], [["Surgery\tS$150,000 K"], "S$150,000", "S$150,000,000"], [["Surgery\tS$150,000K"], "S$150,000", "S$150,000,000"], [["Clinic\tS$5 Hundred Road branch"], "S$5", "S$500"],
 ] as [string[], string, string][]) {
   const row = lines.at(-1)!;
   test(`${lines.join(" / ")} is ${amount}`, () => assert.deepEqual(amounts([lines], row, amount, null), [amount]));
   test(`${lines.join(" / ")} is never ${never}`, () => assert.deepEqual(amounts([lines], row, never, null), []));
 }
 // The cover's own millions stay, beside a premium row too.
-for (const [lines, amount] of [[["Public liability\tS$50M"], "S$50,000,000"], [["Benefit\tLimit", "Annual premium\tS$850", "Public liability\tS$50M"], "S$50,000,000"], [["Premiums and benefits", "Public liability\tS$50M"], "S$50,000,000"], [["Death (age 18 to 70)\tS$10M"], "S$10,000,000"], [["Single premium\tS$1.5M"], "S$1,500,000"], [["Death\tS$2M/S$3M"], "S$2,000,000"], [["Death\tS$150K-S$200K"], "S$150,000"], [["Death\tS$2 M for an accident"], "S$2,000,000"], [["Death\tS$1,500K"], "S$1,500,000"]] as [string[], string][])
+for (const [lines, amount] of [[["Public liability\tS$50M"], "S$50,000,000"], [["Benefit\tLimit", "Annual premium\tS$850", "Public liability\tS$50M"], "S$50,000,000"], [["Premiums and benefits", "Public liability\tS$50M"], "S$50,000,000"], [["Death (age 18 to 70)\tS$10M"], "S$10,000,000"], [["Section 4A Public liability\tS$50M"], "S$50,000,000"], [["Plan 1A\tS$2M"], "S$2,000,000"], [["12\tPublic liability\tS$50M"], "S$50,000,000"], [["Single premium\tS$1.5M"], "S$1,500,000"], [["Death\tS$2M/S$3M"], "S$2,000,000"], [["Death\tS$150K-S$200K"], "S$150,000"], [["Death\tS$2 M for an accident"], "S$2,000,000"], [["Death\tS$1,500K"], "S$1,500,000"]] as [string[], string][])
   test(`${lines.join(" / ")} is ${amount}`, () => assert.deepEqual(amounts([lines], lines.at(-1)!, amount, null), [amount]));
 
+test("a premium under Male is no million", () => assert.deepEqual(amounts([["Currency: SGD", "Benefit\tMale", "Premium\t85M"]], "Premium\t85M", "S$85M", null), []));
 // A rate table's row far from its heading, or on its second page, with any space between its cells (Test engineer, PR 1550).
 for (const row of ["Age 35\tS$85M", "Age 35 S$85M", "Age 35 | S$85M", "35\tS$85M", "35 S$85M", "35-39 | S$85M", "35 to 39\tS$85M", "Aged 65 and over\tS$85M", "35\tS$85 M"]) {
   test(`${row} is S$85`, () => assert.deepEqual(amounts([[row]], row, "S$85", null), ["S$85"]));
@@ -160,6 +169,12 @@ for (const [printed, full, small] of [["S$2M", "S$2,000,000", "S$2"], ["S$20M", 
   test(`a sum assured of ${printed} by age is never ${small}`, () => assert.deepEqual(amounts([["Age\tSum assured", row]], row, small, null), []));
 }
 test("a premium beside a sum assured, by age", () => assert.deepEqual(amounts([["Age\tPremium per S$1,000 sum assured", "35\tS$85M"]], "35\tS$85M", "S$85,000,000", null), []));
+
+for (const row of ["35\tNon-tobacco\tS$85M", "35\tM\tS$85M", "35-39\tM\tPreferred\tS$85M", "35 Standard S$85M"]) {
+  test(`${row} is S$85`, () => assert.deepEqual(amounts([[row]], row, "S$85", null), ["S$85"]));
+  test(`${row} is never millions`, () => assert.deepEqual(amounts([[row]], row, "S$85,000,000", null), []));
+}
+test("a numbered cover is no age row", () => assert.deepEqual(amounts([["12\tPublic liability\tS$50M"]], "12\tPublic liability\tS$50M", "S$50,000,000", null), ["S$50,000,000"]));
 
 for (const f of failures) console.error("FAIL", f);
 console.log(`printed scale: ${passed} checks passed${failures.length ? `, ${failures.length} failed` : ""}`);
