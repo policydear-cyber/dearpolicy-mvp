@@ -19,16 +19,18 @@ const BY = String.raw`\s+(?<before>(?:by|before|on\s+or\s+before|no\s+later\s+th
 const START = String.raw`(?:(?:please|kindly)|you\s+(?:must|should|(?:will\s+)?need\s+to|(?:will\s+)?have\s+to))\s+(?:pay|settle)\s+`;
 const ASKS = [`${START}${WHO}(?:\\s+${PART})?${SELF}${BY}`, `${START}${PART}${SELF}\\s+(?:to|with|at)\\s+${WHO}${SELF}${BY}`].map((s) => new RegExp(`^${s}[.!]?$`, "iu"));
 /** Nothing to pay after all, somebody else pays it, or it is a condition or an example. */
-const NOT_OWED = /\b(?:need\s+not|no\s+need\s+to|nothing\s+(?:(?:more|further|else)\s+)?to\s+pay|(?:do|does|will)\s+not\s+(?:need|have)\s+to|(?:don|won)['’]t\s+(?:need|have)\s+to|no\s+(?:(?:further|other)\s+)?payment|on\s+your\s+behalf|for\s+you\b|pay\s+you\s+back|reimburs\w*|example|specimen|quot(?:e|ation)|estimat\w*|if\s+you\s+(?:wish|want|choose|agree|prefer)|(?:your\s+)?(?:employer|company|medisave|rider)\s+(?:will\s+|has\s+)?(?:pay|paid|cover)\w*)\b/iu;
+const NOT_OWED = /\b(?:need\s+not|no\s+need\s+to|nothing\s+(?:(?:more|further|else)\s+)?to\s+pay|(?:do|does|will)\s+not\s+(?:need|have)\s+to|(?:don|won)['’]t\s+(?:need|have)\s+to|no\s+(?:(?:further|other)\s+)?payment|on\s+your\s+behalf|for\s+you\b|pay\s+you\s+back|reimburs\w*|example|specimen|quot(?:e|ation)|estimat\w*|if\s+you\s+(?:wish|want|choose|agree|prefer)|(?:your\s+)?(?:employer|company|medisave|rider)\s+(?:will\s+|has\s+)?(?:pay|paid|cover)\w*|(?:covered|paid)\s+by\s+(?:your|the)\s+(?:rider|employer|company|other\s+\w+))\b/iu;
+/** A heading that holds the sentence under it to a case: "If your claim is declined:", "For stays without a letter of guarantee" (Critic). */
+const CASE_ABOVE = /^(?:if|where|when|unless|for|in\s+case|should)\b.*[^.!?]$/iu;
 const PAID = /\b(?:you|your)\b[^.]*\b(?:have\s+paid|has\s+been\s+paid|been\s+settled|have\s+settled|paid\s+in\s+full|fully\s+paid)\b/iu;
 
 /** The next such day still ahead, or null. Read from a letter short enough to be read whole. Pure. */
 export function hospitalAskOf(pages: { text: string }[], today: number): { day: number; before: boolean; payee: string } | null {
   const body = letterBody(pages, 10);
   if (!body?.length || body.some((s) => NOT_OWED.test(s) || PAID.test(s) || DAY_MOVED.test(s) || WRONG_LETTER.test(s))) return null;
-  const asks = body.flatMap((s) => {
+  const asks = body.flatMap((s, i) => {
     const m = ASKS.map((re) => re.exec(s)).find(Boolean);
-    if (!m) return [];
+    if (!m || CASE_ABOVE.test(body[i - 1] ?? "")) return [];
     const g = m.groups!, day = dayOf(m.slice(1).find((x) => x && x !== g.before && x !== g.payee)), before = /^before/i.test(g.before);
     return day != null && day >= today + (before ? 1 : 0) ? [{ day, before, payee: g.payee.toLowerCase() }] : [];
   });

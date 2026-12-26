@@ -7,8 +7,9 @@ import { GAP_CATEGORIES } from "@/lib/coverage/gap-categories";
 
 export { GAP_CATEGORIES };
 export type PaperSaid = { papers: string[]; title: string };
-/** "Only a receipt is on file for Harbour Shield. Its schedule would show what it covers:" */
-export const paperWords = ({ papers, title }: PaperSaid) => `Only ${papers.length === 1 ? `${papers[0]} is` : `${papers.slice(0, -1).join(", ")} and ${papers.at(-1)} are`} on file for ${title}. Its schedule would show what it covers:`;
+/** "A receipt is on file for Harbour Shield, but not its schedule, which would show what it covers:". Never "only a receipt": a
+ * claim letter of the policy may be on file too (Critic). */
+export const paperWords = ({ papers, title }: PaperSaid) => { const said = papers.length === 1 ? `${papers[0]} is` : `${papers.slice(0, -1).join(", ")} and ${papers.at(-1)} are`; return `${said[0].toUpperCase()}${said.slice(1)} on file for ${title}, but not its schedule, which would show what it covers:`; };
 
 /** A relationship that names a child or other dependant (Family's free-text label), who earns no income to protect. */
 const DEPENDANT = /\b(?:(?:step|grand|god)?(?:son|daughter|child)|kid|baby|infant|dependant|dependent)\b(?!-in-law)/i;
