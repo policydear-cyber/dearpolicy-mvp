@@ -114,7 +114,7 @@ export default function SignupForm({ inviteOnly = false, footer = null, invitedN
         {askHousehold && <>
         <label htmlFor="su-household">Household name (optional)</label>
         <p className="field-hint" style={{ marginTop: 0 }}>For example, &ldquo;The Tan family&rdquo; or your own name. You can change it later.</p>
-        <input id="su-household" suppressHydrationWarning type="text" value={householdName} onChange={(e) => setHouseholdName(e.target.value)} />
+        <input id="su-household" suppressHydrationWarning type="text" autoFocus value={householdName} onChange={(e) => setHouseholdName(e.target.value)} />
         <label htmlFor="su-currency" style={{ marginTop: 12 }}>Policy currency</label>
         <p id="su-currency-hint" className="field-hint" style={{ marginTop: 0 }}>Used only for amounts a document prints without a currency. A currency the document prints always comes first. You can change it later in Account settings.</p>
         <select id="su-currency" ref={currencyRef} suppressHydrationWarning required value={currency} onChange={(e) => setCurrency(e.target.value)} aria-describedby="su-currency-hint">
@@ -125,7 +125,7 @@ export default function SignupForm({ inviteOnly = false, footer = null, invitedN
         <label htmlFor="su-email" style={{ marginTop: askHousehold ? 12 : 0 }}>
           Email
         </label>
-        <input id="su-email" suppressHydrationWarning type="email" autoComplete="email" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} onBlur={() => setEmailTouched(true)} aria-invalid={emailLooksWrong || undefined} aria-describedby="su-email-hint" />
+        <input id="su-email" suppressHydrationWarning type="email" autoComplete="email" autoFocus={!askHousehold} value={email} onChange={(e) => setEmail(e.target.value)} onBlur={() => setEmailTouched(true)} aria-invalid={emailLooksWrong || undefined} aria-describedby="su-email-hint" />
         <p id="su-email-hint" className={`field-hint${emailLooksWrong ? " invalid" : ""}`} aria-live="polite">{emailLooksWrong ? "That doesn’t look like an email address." : ""}</p>
         <label htmlFor="su-password" style={{ marginTop: 12 }}>
           Password
