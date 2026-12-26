@@ -292,9 +292,7 @@ export async function GET(request:NextRequest){
       // "up to S$150,000 a year for each insured person", or an amount beside each name: Coverage has checked the whole document says so (each-person-line.ts).
       const each=fromTable.get(row.id)?.people??eachPersons({documentId:row.policy_id,benefit:row.benefit_name,amount:stub.formulaValue,page:row.source_page,quote:row.quote},tableRowsAll);
       if(each.size)return [row.id,each] as const;
-      // An amount taken from Coverage is held to the same rule as a stored one.
-      const given=fromTable.get(row.id);
-      return [row.id,sharedRowOwners({policyId:row.policy_id,tier:row.tier,formulaKind:given?"fixed":stub.formulaKind,formulaValue:given?.amount??stub.formulaValue,currency:given?.currency??stub.currency,quote:row.quote},contractsByDocument.get(row.policy_id)??[])] as const;}));
+      return [row.id,sharedRowOwners({policyId:row.policy_id,tier:row.tier,formulaKind:stub.formulaKind,formulaValue:stub.formulaValue,currency:stub.currency,quote:row.quote},contractsByDocument.get(row.policy_id)??[])] as const;}));
     const ownerNames=new Map((inventory?.contracts??[]).map(c=>[c.ownerId,c.ownerName]));
     // A sum a claim has paid part of (lib/documents/paid-part): the row stands as printed, with what the insurer's letter says
     // is left beside it, and no share is worked out against it (TE2 round 162 #1). Optional: without the table, nothing is said.

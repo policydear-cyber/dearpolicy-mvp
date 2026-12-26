@@ -37,7 +37,7 @@ async function main() {
     globalThis.fetch = (async () => { throw new Error("no network"); }) as typeof fetch;
     const { query } = await import("@/lib/db/client"), { PROMPT_VERSION } = await import("@/lib/benefit-table/service");
     const { GET: coverage } = await import("@/app/api/benefit-table/route"), { GET: schedule } = await import("@/app/api/benefits/route");
-    const pages = async (rows: [string, number, string, string[]?][], more = "", each: { forWhom: string; pays: string; period: string } | null = null, stored: "fixed" | "none" = "fixed", quoted?: string) => {
+    const pages = async (rows: [string, number, string, string[]?][], more = "", each: { forWhom: string; pays: string; period: string } | null = null, stored: "fixed" | "none" = "fixed", quoted?: string, sum?: number) => {
       const id = randomUUID(), user = randomUUID(), pid = randomUUID(), product = "Tern Family Care", people = ["Noor Aziz", "Hana Aziz"], number = "TC-4418-2";
       Object.assign(process.env, { DEV_AUTH_ENABLED: "1", DEARPOLICY_BENEFIT_TABLE: "1", DEARPOLICY_ALPHA_ACCOUNTS: id, DEV_ACCOUNT_ID: user });
       await query("INSERT INTO accounts(id,name) VALUES($1,'Test household people line')", [id]);
@@ -47,6 +47,7 @@ async function main() {
       await query(`INSERT INTO policies(id,account_id,family_member_id,product_name,insurer,policy_number,policy_type,original_filename,storage_key,processing_status,quarantine_status,personal_coverage_confirmed,document_role,document_authority)
         VALUES($1,$2,$3,$4,'Tern Life',$5,'Health',$6,$6,'ready','scan_clean',true,'personal_schedule',95)`, [pid, id, members[0], product, number, `${pid}.pdf`]);
       for (const m of members) await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source) VALUES($1,$2,$3,'upload')", [pid, m, id]);
+      if (sum) for (const m of members) await query("INSERT INTO policy_coverages(account_id,policy_id,family_member_id,category,amount,currency,product_name,source_page,evidence_text,confirmed,evidence_verified) VALUES($1,$2,$3,'Hospitalisation',$4,'SGD',$5,1,$6,true,true)", [id, pid, m, sum, product, rows[0][2]]);
       await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,1,$3)", [id, pid, `Policy Schedule\n${product}\nPolicy no. ${number}\nInsured: ${people.join(" and ")}\n${rows.map((r) => r[2]).join("\n")}${more}`]);
       const document = { document: { kind: "personal_proof", product, insurer: "Tern Life", namedPeople: people, plan: null, periodFrom: null, periodTo: null },
         covers: people.map((person) => ({ person, product, cover: "Hospital cash", plan: null, riderOf: null, policyNumber: number, sumInsured: null, asOf: null, premium: null, premiumFrequency: null, startDate: null, endDate: null, page: 1, quote: each ? rows[0][2] : `Insured: ${people.join(" and ")}` })),
@@ -112,6 +113,11 @@ async function main() {
       const stored = await pages([["Hospital bills", 150000, EACH]], "\nThe limit for a child is S$50,000.", up);
       assert.deepEqual(doubt.listed.map((l) => l.map((b) => b[2])), stored.listed.map((l) => l.map((b) => b[2]))); assert.deepEqual(doubt.listed.slice(0, 2), [[], []]);
       for (const l of noOne.listed.flat()) assert.doesNotMatch(String(l), /S\$1[05]0/);
+    });
+    await test("an amount Coverage says may be for either stays no one's, though both hold that sum (TE2 on #1626)", async () => {
+      const line = "Hospital and surgical bills: up to S$200,000 a year";
+      const { listed, page } = await pages([["Hospital and surgical bills", 200000, line]], "", { pays: "up_to", period: "year" }, "none", undefined, 200000);
+      assert.match(page, /may be for/); assert.deepEqual(listed.slice(0, 2), [[], []]); assert.deepEqual(listed[2].map((b) => [b[1], b[2]]), [["Up to S$200,000 a year", ""]]);
     });
     await test("control: a child's own limit on the page keeps the doubt", async () => {
       const { page, listed } = await pages([["Hospital bills", 150000, EACH]], "\nThe limit for a child is S$50,000.", up);
