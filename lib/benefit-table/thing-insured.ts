@@ -16,6 +16,9 @@ const LABELS: [ThingInsured, RegExp][] = [
 const PERSON = /\b(?:persons?|people|insureds?|members?|travell?ers?|owners?|tenants?|spouses?|wife|husband|partner|child(?:ren)?|son|daughter|parents?|employees?|drivers?|helper|applicant|individuals?|shares?|shared|both|half|respectively|joint(?:ly)?)\b/u;
 /** The plan is one for a home, a vehicle or a pet by its own name or its cover's: a travel or family plan prints the same labels per person. */
 const PLAN: Record<ThingInsured, RegExp> = { home: /\b(?:homes?|house|household|homeowners?|contents|buildings?|property|fire|renovations?)\b/u, vehicle: /\b(?:cars?|motor|vehicles?|motorcycles?|motorbikes?|auto)\b/u, pet: /\b(?:pets?|dogs?|cats?)\b/u };
+/** The kind a paper prints on a line of its own near its title: "Motor", "Private Car Insurance", "Type of policy: Pet" (TE2 round 221: "Moss
+ * Drive Plan"). */
+const KIND_LINE = /^(?:(?:type|class)\s+of\s+(?:policy|insurance|cover)\s+|(?:policy|insurance)\s+type\s+)?(?:(?:private|comprehensive)\s+)?(?<kind>home|household|home\s+contents|homeowners?|car|motor|motor\s?car|vehicle|motorcycle|pet|dog|cat)(?:\s+(?:insurance|policy|plan|cover|schedule|certificate)){0,3}$/u;
 const OTHER_PLAN = /travel|\btrip|\bholiday|\bjourney|\btours?\b|\bloan|mortgage|\blife\b|\bfamily\b|\bpersonal\b|\baccident/u;
 /** A line that opens one insured thing: "Vehicle: SGA1234B", "Pet: Milo", "Address of property: 1 Palm Road". */
 const THING_ROW = /^(?:(?:the\s+)?(?:insured|covered)\s+)?(?:(?:risk\s+)?(?:address|location|situation)(?:\s+\d{1,2})?(?:\s+of\s+(?:the\s+)?(?:insured\s+)?(?:property|home|premises|risk))?|(?:property|premises|home|vehicle|car|motorcycle|pet|dog|cat)(?:\s+(?:address|insured|covered|name|number|no\.?|registration(?:\s+(?:number|no\.?))?|\d{1,2}))?|name\s+of\s+(?:the\s+)?pet|registration(?:\s+(?:number|no\.?|mark))?|make\s+and\s+model|breed)\s*[:\t]\s*\S|^(?:vehicle|car|pet|property|home)\s+(?=[\w-]*\d)[\w-]{1,10}\b/iu;
@@ -45,14 +48,16 @@ export function oneThing(pages: readonly { text: string }[], covers: readonly Co
   if (covers.length < 2 || new Set(covers.map((c) => [flat(c.product), flat(c.cover), flat(c.plan), flat(c.policyNumber), c.sumInsured, flat(c.source.excerpt)].join("|"))).size !== 1) return null;
   const held = new Set(covers.map((c) => flat(c.person)));
   if (named.some((n) => !held.has(flat(n)))) return null;
-  const name = flat(`${product ?? ""} ${covers[0].product ?? ""}`), kindsIn = (t: string) => (Object.keys(PLAN) as ThingInsured[]).filter((k) => PLAN[k].test(t)), kinds = kindsIn(name).length ? kindsIn(name) : kindsIn(flat(covers[0].cover));
+  const name = flat(`${product ?? ""} ${covers[0].product ?? ""}`), kindsIn = (t: string) => (Object.keys(PLAN) as ThingInsured[]).filter((k) => PLAN[k].test(t)), own = kindsIn(name).length ? kindsIn(name) : kindsIn(flat(covers[0].cover));
+  // Neither name says: the paper's own line of what kind it is, above everything else it prints.
+  const kinds = own.length ? own : [...new Set(String(pages[0]?.text ?? "").split("\n").map(flat).filter(Boolean).slice(0, 8).flatMap((l) => (KIND_LINE.test(l) ? kindsIn(l) : [])))];
   if (kinds.length !== 1 || OTHER_PLAN.test(name)) return null;
   // Proof that they share it: they stand together on one line, or on lines of one block, and no other line names just one of them ("SGA1234B
   // Toyota Corolla, Noor Aziz"). However two things are written, each one's owner is then named apart (Critic on #1630).
   const lines = pages.flatMap((p) => String(p.text ?? "").normalize("NFKC").split("\n")).map((l) => l.trim()).filter(Boolean), people = [...new Set([...held, ...named.map(flat)])].filter(Boolean);
-  const own = people.map((p) => p.split(" ").filter((w) => w.length > 1 && people.every((q) => q === p || !q.split(" ").includes(w))));
-  if (own.some((w) => !w.length)) return null;
-  const who = lines.map((l) => { const words = new Set(flat(l).split(" ")); return own.flatMap((w, i) => (w.some((x) => words.has(x)) ? [i] : [])); });
+  const words = people.map((p) => p.split(" ").filter((w) => w.length > 1 && people.every((q) => q === p || !q.split(" ").includes(w))));
+  if (words.some((w) => !w.length)) return null;
+  const who = lines.map((l) => { const printed = new Set(flat(l).split(" ")); return words.flatMap((w, i) => (w.some((x) => printed.has(x)) ? [i] : [])); });
   const bare = (i: number) => flat(lines[i]).replace(/^(?:names?\s+of\s+)?(?:the\s+)?(?:(?:joint\s+)?(?:insured|owners?|policy\s?holders?|policyowners?|persons?|names?|and|\d)\s*)*/u, "").replace(PARTICULARS, "") === people[who[i][0]];
   let together = false;
   for (let i = 0; i < lines.length; i++) {

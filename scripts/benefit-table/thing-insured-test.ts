@@ -38,6 +38,10 @@ async function main() {
     const page = JOINT + "\nAddress of property: 1 Palm Road\nContents: up to S$60,000"; assert.equal(thing("Tern Home Plan", page), "home"); assert.equal(thing("Tern Home Plan", `${page}\nAddress of property: 9 Fern Lane`), null);
     assert.equal(thing("Fern Motor", JOINT + "\nVehicle SGA1234B\nVehicle SGB5678C"), null); assert.equal(thing("Willow Pet Care", JOINT + "\nPet: Milo\nPet: Coco"), null);
     for (const over of [{ policyNumber: "TH-2" }, { sumInsured: 90000 }, { source: { excerpt: "Renovations: S$90,000" } }]) assert.equal(thing("Tern Home Plan", JOINT, [cover(PEOPLE[0]), cover(PEOPLE[1], over)]), null, JSON.stringify(over));
+    // Neither name says what it covers, the paper's own line does (TE2 round 221).
+    const drive = (kind: string) => thing("Moss Drive Plan", `Moss Drive Plan\n${kind}\n${JOINT}`, PEOPLE.map((x) => cover(x, { product: "Moss Drive Plan", cover: "Own damage" })));
+    for (const l of ["Motor", "Private Car Insurance", "Type of policy: Motor", "MOTOR INSURANCE SCHEDULE"]) assert.equal(drive(l), "vehicle", l);
+    for (const l of ["Travel", "", "Rental car excess", "Motor accidents are not covered", "Car: S$500", "Motor\nHome"]) assert.equal(drive(l), null, l);
     assert.equal(thing("Tern Home Plan", "", undefined, [...PEOPLE, "Omar Aziz"]), null, "someone named with no cover"); assert.equal(thing("Tern Home Plan", JOINT, [cover(PEOPLE[0])], [PEOPLE[0]]), null, "one person's plan is read as before");
   });
   await test("only with proof that they share it, and no line that works by person (Critic on #1630, second round)", () => {

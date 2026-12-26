@@ -51,7 +51,7 @@ const says = (text: string, phrase: string) => ` ${text} `.includes(` ${phrase} 
 const LONGEST = 240;
 /** The money figures of a text, each without the comma or stop after it: "S$5,000, S$1,000 any one item" is two figures joined
  * by a comma, not two columns. */
-const moneyIn = (t: string) => anyMoneyFigures(t).map((f) => {
+export const moneyIn = (t: string) => anyMoneyFigures(t).map((f) => {
   const own = t.slice(f.index, f.index + f.length).replace(/[,.\s]+$/, ""), scale = /^\s?(million|mil|mn|m|bn|billion|k)(?![\p{L}\p{N}])/iu.exec(t.slice(f.index + own.length));
   // "S$1.5 million", "S$1.5 mil" ("mil" is a million beside S$ or RM only): the amount as the row holds it, or its condition is lost.
   const by = scale && (/^mil$/i.test(scale[1]) ? (/^(?:S\$|SGD|RM|MYR)/.test(own) ? 1e6 : null) : scaleOf(scale[1]));
