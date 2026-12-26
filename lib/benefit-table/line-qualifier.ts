@@ -52,10 +52,12 @@ function oneStatement(own: string): boolean {
     if (!plain.includes(",") && !wordsOf(plain).some((w) => JOINS.includes(w))) return false;
     if (wordsOf(last).some((w) => !TIES.has(w)) || (first && !TIES.has(first))) return false;
   }
+  // Read after the figure's own unit ("S$500 per visit Not covered").
+  const tail = own.slice(figures.at(-1)?.[1] ?? asCharged).replace(/^\s*(?:(?:per|each|every|an?)\s+(?:insured\s+)?\p{Ll}+|\/\s*\p{Ll}+|(?:dai|week|month|year)ly)(?=[^\p{L}]|$)/u, "");
   // "S$500 Not covered" is two plans' answers run together, never a condition of the first (Critic on #1576).
-  if (/^[^\p{L}]*not\s+(?:payable|covered|applicable|available)[^\p{L}\p{N}]*$/iu.test(own.slice(figures.at(-1)?.[1] ?? asCharged))) return false;
+  if (/^[^\p{L}]*not\s+(?:payable|covered|applicable|available)[^\p{L}\p{N}]*$/iu.test(tail)) return false;
   // What follows the last figure goes on from it: "S$100,000 Critical illness after 90 days" starts another benefit.
-  const tail = own.slice(figures.at(-1)?.[1] ?? asCharged), next = /^\s*[-\u2013\u2014/]?\s*(\p{Lu}\p{L}*)/u.exec(tail)?.[1], sentence = /[.;]\s+(\p{L}+)/u.exec(tail)?.[1];
+  const next = /^\s*[-\u2013\u2014/]?\s*(\p{Lu}\p{L}*)/u.exec(tail)?.[1], sentence = /[.;]\s+(\p{L}+)/u.exec(tail)?.[1];
   return !(next && !TIES.has(next.toLowerCase()) && !/^(?:Not|Payable|Waiting|Unless|Except|Excluding|Provided)$/i.test(next))
     && !(sentence && !TIES.has(sentence.toLowerCase()) && !/^(?:not|no|payable|waiting|unless|except|excluding|provided|this|it|you|we)$/i.test(sentence));
 }

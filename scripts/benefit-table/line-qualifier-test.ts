@@ -51,7 +51,7 @@ test("a limit is already said only as whole words", () => {
   assert.equal(beside("Clinic: S$500 a year, 5% co-insurance", 500, ["5% co-insurance."]), null);
 });
 test("the next cell of a row is another plan's answer, never this amount's condition", () => {
-  for (const l of ["Dental\tS$500\tNot covered", "Dental\tS$500\tUp to 10 visits", "Dental\tS$500\t20%", "Dental: S$500 Not covered", "Dental: S$500 - Not applicable"]) assert.equal(beside(l, 500), null, l);
+  for (const l of ["Dental\tS$500\tNot covered", "Dental\tS$500\tUp to 10 visits", "Dental\tS$500\t20%", "Dental: S$500 Not covered", "Dental: S$500 - Not applicable", "Dental: S$500 per visit Not covered", "Dental: S$500 per person Critical illness after 90 days"]) assert.equal(beside(l, 500), null, l);
   assert.equal(lineQualifier("Physio\tAs charged\tNot covered", "Physio", "as_charged", []), null);
   assert.equal(lineQualifier("Physio: As charged Not covered", "Physio", "as_charged", []), null);
   assert.equal(beside("Dental: S$500, not covered until 1 Jan 2027", 500), "S$500, not covered until 1 Jan 2027");
