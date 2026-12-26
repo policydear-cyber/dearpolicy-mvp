@@ -30,6 +30,7 @@
  * DP_GATE_DEBUG=1 writes every rejection (and the bindings it was tried with) to stderr.
  */
 import { AsyncLocalStorage } from "node:async_hooks";
+import { FIGURE_LEFT_OUT_NOTE } from "./left-out-note";
 import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { onlyTheirWords } from "@/lib/policies/linking";
@@ -61,7 +62,7 @@ const PAY_QUAL = String.raw`(?:\s*(?:payable|due|amount|monthly|annually|yearly|
 const PAY_NOT_OURS = String.raw`(?<!\b(?:employer|employer['’]s|employers['’]?|company|company['’]s|government|state|scheme|scheme['’]s|our|their|fund['’]s)\s+)`;
 const PAY_FREQ = String.raw`(?:monthly|annual|yearly|quarterly|half[- ]yearly|weekly|fortnightly|total|modal|regular|single|first|renewal|takaful)`;
 export const PREMIUM_ROW = new RegExp(String.raw`\bpremiums?\b|` + PAY_NOT_OURS + String.raw`\b` + PAY_FREQ + String.raw`\s+(?:subscriptions?|contributions?)` + PAY_QUAL + "{0,2}" + PAY_TERM + "|" + PAY_NOT_OURS + String.raw`\b(?:subscriptions?|contributions?)` + PAY_QUAL + "{1,2}" + PAY_TERM, "i");
-export const FIGURE_LEFT_OUT_NOTE = "I’ve left out an amount I couldn’t match to your documents.";
+export { FIGURE_LEFT_OUT_NOTE };
 export const CLAIM_LEFT_OUT_NOTE = "I’ve left out a statement your documents don’t support.";
 
 /** A figure with its currency before it ("GBP 80,000", "S$300") or after it ("80,000 GBP", "100 SGD\t30 days"). The

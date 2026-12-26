@@ -43,13 +43,14 @@ export function TellUs({ about, name, fixed = false }: { about: { personId: stri
   </form>;
 }
 
-/** Ids of the documents and people whose reported problem was fixed lately. Nothing while it loads or when it can't. */
-export function useFixedReports(): { documents: string[]; people: string[] } {
+/** Ids of the documents and people whose reported problem was fixed lately. Nothing while it loads or when it can't. `changed`: asks again
+ * when it changes. */
+export function useFixedReports(changed = ""): { documents: string[]; people: string[] } {
   const [fixed, setFixed] = useState<{ documents: string[]; people: string[] }>({ documents: [], people: [] });
   useEffect(() => {
     let on = true;
     void fetch("/api/reading-reports").then((r) => (r.ok ? r.json() : null)).then((d) => { if (on && d?.fixed) setFixed(d.fixed); }).catch(() => undefined);
     return () => { on = false; };
-  }, []);
+  }, [changed]);
   return fixed;
 }
