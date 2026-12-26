@@ -55,6 +55,10 @@ T("N10 a number under a shorter label keeps the kind; a label with no number doe
   for (const n of ["Quote your policy ref when you call", "Policy ID", "Member ID: ______", "Policy # to follow"]) assert.equal(kind(`Certificate of Insurance\n${n}\n${REST}`, "certificate"), null, n);
 });
 const STAFF = "\nGrebe Group\nPolicy Number: GG-BS-3302\nEmployee: Oriel Tamsin\nInsured spouse: Corvin Tamsin\nPeriod of cover: 01/01/2026 to 31/12/2026\nDeath benefit: S$80,000";
+T("N12 a wording, summary or guide that prints its own edition as a policy reference keeps its kind; a year or a date is no number", () => {
+  for (const [role, text] of [["policy_wording", "Harbour Shield\nPolicy Wording\nGeneral conditions\nPolicy Ref: HPW/2024/01\nInsured person: the person named in the schedule"], ["product_summary", "Harbour Shield\nProduct Summary\nPolicy Reference: PS-2024-07\nLife assured: the person covered"], ["benefit_guide", "Employee Benefits Guide\nPolicy ref: GG-2024\nInsured person: any employee"]] as const) assert.equal(kind(text, role), role, role);
+  for (const n of ["Policy Ref: 2026", "Member Ref 01/07/2026"]) assert.equal(kind(`Certificate of Insurance\n${n}\n${REST}`, "certificate"), null, n);
+});
 T("N11 an employee benefits certificate is a certificate; an employee benefits guide is still not one", () => {
   for (const t of ["Employee Benefits Certificate", "Certificate of Employee Benefits", "Employee Benefits Insurance Certificate"]) assert.equal(kind(t + STAFF, "certificate"), "certificate", t);
   for (const t of ["Employee Benefits Guide", "Employee Benefits Booklet", "Employee Benefits", "Employee Benefits Summary Guide"]) assert.equal(kind(t + STAFF, "certificate"), null, t);

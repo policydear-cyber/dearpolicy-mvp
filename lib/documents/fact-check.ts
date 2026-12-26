@@ -547,8 +547,9 @@ const MEMBER_NUMBER_PRINTED = /\b(?:membership|member)\s+(?:no\.?|number)[ \t]*[
  * and an illustration or a guide may print a plan number, so it keeps a personal kind and never takes a reference kind away. */
 // A group or HMO card numbers it as a contract or a card: "Group contract no. VHP-G-20931", "Card no. 8812-0041" (TE2 round 61 #1).
 /** "Policy #: HB-20931", "Policy Ref: ...", "Member ID: ...": the same number under a shorter label, only with it printed after
- * the label (Test engineer: such a page lost its kind and its cover). */
-const NUMBER_SHORT_LABEL = /\b(?:policy|certificate|member(?:ship)?)\s*(?:#|(?:ref(?:erence)?|id)\b\.?)(?:\s+(?:no\.?|number))?[ \t]*[:#.]?[ \t]*(?=[A-Z0-9/-]*\d)[A-Z0-9][A-Z0-9/-]{3,}/i;
+ * the label (Test engineer: such a page lost its kind and its cover). Never a year or a date. A wording or a guide prints its own
+ * edition so ("Policy Ref: HPW/2024/01"): it keeps a personal kind and never takes a reference kind away. */
+const NUMBER_SHORT_LABEL = /\b(?:policy|certificate|member(?:ship)?)\s*(?:#|(?:ref(?:erence)?|id)\b\.?)(?:\s+(?:no\.?|number))?[ \t]*[:#.]?[ \t]*(?!(?:19|20)\d{2}(?![\w/-]))(?!\d{1,2}[/-]\d{1,2}[/-]\d)(?=[A-Z0-9/-]*\d)[A-Z0-9][A-Z0-9/-]{3,}/i;
 const SCHEME_NUMBER_PRINTED = /\b(?:scheme|plan|contract|card)\s+(?:no\.?|number)[ \t]*[:#.]?[ \t]*(?=[A-Z0-9/-]*\d)[A-Z0-9]/i;
 /** The person labels of other languages' schedules and certificates, as a label: at the start of a line or a column, then a
  * colon or a capitalised name ("Titular Rafael Oliveira: R$ 500.000,00 hospital", "Segurado: Juliana Souza", "Asegurado:
@@ -856,11 +857,11 @@ export function plausibleRole(role: PolicyExtraction["documentRole"], rawText: s
   // UK health plans and group schemes number a person's cover by membership: "Membership no.", "Member number" (TE2 round
   // 58 #1: a membership certificate lost its kind, its cover and its premium). Only with its number printed after it: a
   // guide or wording asks you to "quote your membership number" (Critic, PR 1085).
-  const numbered = /\b(?:policy|certificate|rider)\s+(?:no\.?|number)(?![a-z])/i.test(fullText) || MEMBER_NUMBER_PRINTED.test(fullText) || NUMBER_SHORT_LABEL.test(fullText) || NUMBER_LABEL_OTHER.test(fullText);
+  const numbered = /\b(?:policy|certificate|rider)\s+(?:no\.?|number)(?![a-z])/i.test(fullText) || MEMBER_NUMBER_PRINTED.test(fullText) || NUMBER_LABEL_OTHER.test(fullText);
   const particulars = personalWords(fullText) && numbered;
   // A group certificate may print only its scheme or plan number beside the member (TE2 round 58 #1, "Scheme no."): enough
   // to keep a personal kind, with the same particulars still needed.
-  const coverNumbered = numbered || SCHEME_NUMBER_PRINTED.test(fullText);
+  const coverNumbered = numbered || NUMBER_SHORT_LABEL.test(fullText) || SCHEME_NUMBER_PRINTED.test(fullText);
   const coverParticulars = personalWords(fullText) && coverNumbered;
   if (PERSONAL_ROLES.has(role) && !coverParticulars && !(coverNumbered && (labelledInsured(fullText, insuredNames) || takafulNamed(fullText, insuredNames, false)))) return null;
   // Generic wording never prints one person's particulars and policy number.
