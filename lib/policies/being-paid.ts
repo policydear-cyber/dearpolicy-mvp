@@ -25,8 +25,10 @@ const maybe = (s: string) => MAYBE.test(s.replace(/\bMay\b(?=,?\s+\d)|(?<=\d\s)M
 /** The money changes or is over, or was wrong: which figure stands is not known. */
 const CHANGES = /\b(?:payments?|income|benefits?|claim|amount)\b[^.]{0,80}\b(?:stop(?:s|ped)?|end(?:s|ed)?|chang\w*|reduc\w*|increas\w*|suspend\w*|paus\w*|clos\w*|declin\w*|ceas\w*|overpaid|wrong|incorrect|(?:goes|go|went)\s+(?:up|down))\b|\b(?:stop(?:ped)?|end(?:ed)?|chang\w*|reduc\w*|increas\w*|suspend\w*|paus\w*|clos\w*|declin\w*)\b[^.]{0,60}\b(?:payments?|income|benefits?|claim)\b|\b(?:overpaid|no\s+longer)\b/iu;
 /** The same without those words: the last payment, another amount, money asked back, a letter taken back. */
-const NOT_SO = /\bpayments?\s+(?:are|will\s+be|lasts?|runs?)\s+(?:made\s+|paid\s+)?for\b|\b(?:stop(?:ped|ping)?|end(?:ed|ing)?)\s+paying\b|\b(?:last|final)\s+(?:payment|instal?ment)\b|\bpa(?:y|id)\b[^.]{0,40}\bback\b|\brepa(?:y|id)\b|\b(?:in\s+error|by\s+mistake|disregard|ignore)\b|\bnew\s+(?:amount|payment|benefit|income)\b/iu;
-const ANOTHER_SUM = new RegExp(String.raw`${SUM}\s+${EVERY}\b`, "u");
+const NOT_SO = /\bpayments?\s+(?:are|will\s+be|lasts?|runs?)\s+(?:made\s+|paid\s+)?for\b|\b(?:stop(?:ped|ping)?|end(?:ed|ing)?)\s+paying\b|\b(?:last|final)\s+(?:payment|instal?ment)\b|\bpa(?:y|id)\b[^.]{0,40}\bback\b|\brepa(?:y|id)\b|\b(?:in\s+error|by\s+mistake|disregard|ignore)\b|\bnew\s+(?:amount|payment|benefit|income)\b|\btoo\s+(?:much|little)\b|\b(?:nothing|no)\s+(?:more|further)\b|\btake\b[^.]{0,30}\bback\b|\b(?:goes|go|going|went)\s+(?:up|down)\b|\b(?:our|your|the)\s+last\b/iu;
+/** "Premiums stop while the claim is paid." is said beside such money, and is about the premiums (TE2). */
+const OF_PREMIUMS = /^(?:(?:your|the|all|any|further|future)\s+){0,2}premiums?\b(?![^.]*\b(?:payments?|income|benefits?)\s+(?:will\s+)?(?:stop|end|change)s?\b)|^you\s+(?:do|will)\s+not\s+(?:need|have)\s+to\s+pay\b[^.]*\bpremiums?\b|^no\s+(?:(?:further|more)\s+)?premiums?\b/iu;
+const ANOTHER_SUM = new RegExp(String.raw`${SUM}\s+${EVERY}\b`, "u"), ANY_SUM = new RegExp(SUM, "u");
 /** What a missing paper would do is the request's own (letter-asks.ts), never a change. "Please note that ..." asks for nothing. */
 const REQUEST = /^(?:(?:please|kindly)\s+(?!note\b|be\s+(?:aware|informed)\b|take\s+note\b)|if\s+(?:we|you)\s+(?:do\s+not|don['’]t)\b|otherwise\b)/iu;
 /** The insurer's own word that it is being paid. A bare "We pay you S$2,000.00 a month" is also how a new policy says what it
@@ -44,7 +46,7 @@ export function paidNowOf(pages: readonly { text: string }[], today: number): Pa
   if (paying.length !== 1 || maybe(paying[0]) || notNow(paying[0], today)) return null;
   const stops = every.filter((s) => s.length <= 200 && STOPS.test(s) && !maybe(s)), day = stops.length === 1 ? dayOf(STOPS.exec(stops[0])?.[1]) : null;
   if (stops.length > 1 || (stops.length && (day == null || day < today))) return null;
-  if (every.some((s) => s !== paying[0] && s !== stops[0] && !REQUEST.test(s) && (CHANGES.test(s) || NOT_SO.test(s) || ANOTHER_SUM.test(s)))) return null;
+  if (every.some((s) => s !== paying[0] && s !== stops[0] && !REQUEST.test(s) && !OF_PREMIUMS.test(s) && (CHANGES.test(s) || NOT_SO.test(s) || ANY_SUM.test(s)))) return null;
   if (BARE.test(paying[0]) && !stops.length && !every.some((s) => APPROVED.test(s) && !maybe(s))) return null;
   const who = PAYING.exec(paying[0])!.groups!.who;
   return { sentence: [paying[0], ...stops].join(" "), until: day, who: who === "you" ? null : who };

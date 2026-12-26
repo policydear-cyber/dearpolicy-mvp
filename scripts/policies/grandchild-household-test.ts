@@ -40,8 +40,14 @@ async function main() {
   });
 
   // A couple with a dog and a yearly travel plan (TE2 round 210).
+  await test("nor the old sum where the letter goes on to another, and premiums that stop do not hide it", () => {
+    const NOW = "We are paying you S$1,200.00 a month from 1 October 2026.";
+    for (const x of ["From 1 January 2027 we will pay S$900.00 a month.", "From 1 January 2027 this goes down to S$900.00 a month.", "Your new amount is S$1,000.00 from 1 February 2027.", "This will be our last payment.", "We paid you too much and will take S$300 back each month.", "You have since gone back to work, so nothing more is due."]) assert.equal(paidNowOf(page(NOW, x), TODAY), null, x);
+    for (const x of ["Premiums stop while the claim is paid.", "Your premiums are waived while we pay your claim.", "You do not have to pay premiums while the claim is paid."]) assert.equal(paidNowOf(page(NOW, x), TODAY)?.sentence, NOW, x);
+    assert.equal(paidNowOf(page(NOW, "Premiums start again when the payments stop on 1 February 2027."), TODAY)?.sentence ?? null, null);
+  });
   await test("something to do by a day to keep the cover", () => {
-    for (const x of ["You need to take Biscuit for a yearly check by 28 February 2027 to keep the cover.", "To keep your cover, you must fit a new door lock by 28 February 2027.", "Please have the car inspected by 28 February 2027, or your policy may end."]) assert.deepEqual(said(x), [x], x);
+    for (const x of ["You need to take Biscuit for a yearly check by 28 February 2027 to keep the cover.", "To keep your cover, you must fit a new door lock by 28 February 2027.", "Please have the car inspected by 28 February 2027, or your policy may end.", "Your car must be inspected by 28 February 2027 to keep the cover."]) assert.deepEqual(said(x), [x], x);
     for (const x of ["You need to take Biscuit for a yearly check to keep the cover.", "You must pay by 28 February 2027 to keep your cover.", "Please buy a rider by 28 February 2027 to keep your cover.", "You need to take Biscuit for a check by 28 February 2025 to keep the cover."]) assert.deepEqual(said(x), [], x);
   });
   await test("a share of each bill to pay from a day is quoted with its letter", () => {

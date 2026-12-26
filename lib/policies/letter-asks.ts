@@ -78,7 +78,9 @@ const LOST_IF = [new RegExp(String.raw`^${NOT_SENT}\s+(?<ask>[^,;:]{3,140}),\s+(
  * cover." (TE2 round 210 #2). The sentence itself says the cover hangs on it. A premium to pay is Home's payment line. */
 const THE_COVER = String.raw`(?:your|the|this)\s+(?:[\p{L}-]+\s+){0,2}?(?:policy|plan|cover(?:age)?|insurance)`;
 const TO_KEEP_COVER = String.raw`(?:to|so\s+that\s+you|if\s+you\s+want\s+to)\s+(?:keep|continue)\s+${THE_COVER}(?:\s+(?:going|in\s+force|valid|active|running|in\s+place))?`;
-const MUST_DO = String.raw`(?:please|you\s+(?:must|need\s+to|should|(?:will\s+)?have\s+to))\s+(?!not\b)[^.;:]{3,140}?`;
+/** "Your car must be inspected by ..." too. */
+const THE_THING = String.raw`(?:your|the)\s+(?:[\p{L}-]+\s+){0,2}[\p{L}-]+`;
+const MUST_DO = String.raw`(?:(?:please|you\s+(?:must|need\s+to|should|(?:will\s+)?have\s+to))\s+(?!not\b)[^.;:]{3,140}?|${THE_THING}\s+(?:must|needs?\s+to|should|has\s+to|have\s+to)\s+(?!not\b)be\s+[^.;:]{3,120}?)`;
 const KEEP_COVER = [String.raw`${MUST_DO}\s+${BY_DAY},?\s+${TO_KEEP_COVER}`, String.raw`${TO_KEEP_COVER},?\s+${MUST_DO}\s+${BY_DAY}`, String.raw`${MUST_DO}\s+${BY_DAY},?\s+(?:or(?:\s+else)?|otherwise),?\s+${THE_COVER}\s+(?:will|may|could)\s+(?:stop|end|cease|lapse|be\s+(?:stopped|ended|suspended|cancell?ed|terminated))`].map((s) => new RegExp(`^${s}[.!]?$`, "iu"));
 const NOT_A_DUTY = /\b(?:pay\w*|premiums?|renew\w*|giro|amount|buy|upgrade|add|offer|voucher|example|sample|specimen|riders?|survey)\b/iu;
 /** The same said in the sentence after: "If we do not receive it, Poppy Hale's cover will end on 28 February 2027." (TE2 round 209
