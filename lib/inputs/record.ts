@@ -3,6 +3,7 @@
  * be found and fixed for everyone (/admin/inputs). Codes only. Nothing here can fail or change what the person sees, and
  * until an admin has started recording nothing is kept.
  */
+import { FIGURE_LEFT_OUT_NOTE } from "@/lib/chat/left-out-note";
 import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { recordedRequest } from "./context";
@@ -63,7 +64,8 @@ export function questionOutcome(answer: Given, stateBefore: object, stateAfter: 
       : answer.questions?.length || answer.mode === "fact_finding" ? "asked_back" : "answered";
   const report = after.simpleChat && after.simpleChat !== before.simpleChat ? after.simpleChat.turns?.at(-1)?.report : undefined;
   const problems: AnswerProblem[] = [];
-  if (report?.dropped?.some((d) => !d.notFit)) problems.push("amount_removed");
+  // The older checker leaves no report, only its own note in the answer.
+  if (report?.dropped?.some((d) => !d.notFit) || JSON.stringify(answer).includes(FIGURE_LEFT_OUT_NOTE)) problems.push("amount_removed");
   if (report?.sentencesLeftOut?.length) problems.push("wording_removed");
   if ((after.simpleChat?.superseded?.length ?? 0) > (before.simpleChat?.superseded?.length ?? 0)) problems.push("earlier_answer_replaced");
   return { outcome, problems };

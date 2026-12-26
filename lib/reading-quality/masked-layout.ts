@@ -30,6 +30,14 @@ const KEPT_WORDS = new Set((
   // Joining words a table cell is built from. "to", "an", "no", "in" and "on" are left out: each is also a surname.
   + "of per up the and or for not by is with from each any only all other following above below as at"
 ).split(/\s+/).filter(Boolean));
+/** Listed words that are also a surname or a first name. With a capital they are kept only inside one of the phrases below, so
+ * "Daisy Ward", "Spouse: Page Day" and "Sum Cash" leave nothing whatever label is beside them, or none. */
+const ALSO_A_NAME = new Set("page day ward holder child home cash sum fee rider board room fire rate per age bonus".split(" "));
+const PHRASES = new RegExp("(?<![\\p{L}\\p{M}])(?:"
+  + "page (?=\\p{N})|policy holder|sum (?:insured|assured|payable)|life (?:insured|assured|cover)|(?:insured|assured|per) person|person (?:insured|covered)|"
+  + "(?:hospital|daily) cash|cash (?:value|surrender value|benefit)|room (?:and|&) board|day surgery|per (?:day|week|month|year|policy|person)|"
+  + "basic (?:plan|policy|rider|premium|benefit|sum (?:insured|assured))|(?:optional|basic) rider|rider (?:premium|benefit)|(?:policy|annual) fee|home cover|age (?:limit|(?=\\p{N}))"
+  + ")(?![\\p{L}\\p{M}])", "giu");
 /** Currency codes and the signs written with letters: which currency a page prints decides how its figures are read. */
 const CURRENCY_CODES = new Set("SGD USD MYR RM GBP EUR AUD NZD HKD CAD PHP INR IDR THB JPY CNY TWD KRW VND ZAR AED".split(" "));
 const MEDICAL_CODES = new Set(["CAD", "INR", "AED"]);
@@ -100,6 +108,8 @@ function otherPeople(text: string): Span[] {
 export function maskText(text: string, hide: readonly string[] = []): string {
   const hidden = new Set(hide.flatMap(wordsOf).map((w) => w.toLowerCase()));
   const page = text.normalize("NFC"), people = otherPeople(page);
+  const phrases: Span[] = [...page.matchAll(PHRASES)].map((m) => [m.index, m.index + m[0].length]);
+  const within = (spans: Span[], at: number) => spans.some(([from, to]) => at >= from && at < to);
   return page.replace(/[\p{L}\p{M}]+|\p{N}|[^\p{L}\p{M}\p{N}\p{P}\p{S}\p{Z}\t\n\r]|\p{Alphabetic}|[\u{2800}-\u{28ff}\u{1f1e6}-\u{1f1ff}]/gu, (token, at: number, whole: string) => {
     if (/^\p{N}$/u.test(token)) return "9";
     // Letters drawn as symbols (circled, squared, braille, flags) still spell a name.
@@ -115,7 +125,8 @@ export function maskText(text: string, hide: readonly string[] = []): string {
     if (CURRENCY_CODES.has(token) && !/\p{N}/u.test(before) && !hidden.has(token.toLowerCase()) && (!MEDICAL_CODES.has(token)
       || /^[ \u00a0]?\d{1,3}(?:,\d{2,3})+(?!\d)|^[ \u00a0]?\d+\.\d{2}(?!\d)/.test(whole.slice(at + token.length, at + token.length + 20)))) return token;
     const lower = token.toLowerCase();
-    return !inCode && KEPT_WORDS.has(lower) && !hidden.has(lower) && !people.some(([from, to]) => at >= from && at < to) ? token : masked(token);
+    return !inCode && KEPT_WORDS.has(lower) && !hidden.has(lower) && !within(people, at)
+      && (token === lower || !ALSO_A_NAME.has(lower) || within(phrases, at)) ? token : masked(token);
   });
 }
 

@@ -61,7 +61,7 @@ export async function readInputs(fixes: readonly ProblemFix[] = PROBLEM_FIXES): 
   if (!(await recordingStarted()) || !(await inputsRecorded())) return { started: false };
   const window = `at > now() - interval '${SHOWN_DAYS} days'`, half = `at > now() - interval '${SHOWN_DAYS / 2} days'`;
   const [how, ranked, notes, judged] = await Promise.all([
-    query<{ input: string; outcome: string; n: number; clean: number }>(`SELECT input, outcome, count(*)::int AS n, count(*) FILTER (WHERE cardinality(keys)=0)::int AS clean FROM (${EVENTS}) e WHERE ${window} GROUP BY 1, 2`),
+    query<{ input: string; outcome: string; n: number; clean: number; late: number }>(`SELECT input, outcome, count(*)::int AS n, count(*) FILTER (WHERE ${half})::int AS late, count(*) FILTER (WHERE cardinality(keys)=0)::int AS clean FROM (${EVENTS}) e WHERE ${window} GROUP BY 1, 2`),
     query<{ key: string; households: number; times: number; late: number }>(
       `SELECT k AS key, count(DISTINCT account_id)::int AS households, count(*)::int AS times, count(*) FILTER (WHERE ${half})::int AS late
          FROM (${EVENTS}) e, unnest(e.keys) k WHERE ${window} GROUP BY 1`),
@@ -80,8 +80,10 @@ export async function readInputs(fixes: readonly ProblemFix[] = PROBLEM_FIXES): 
   const fixFor = (key: string) => judged.filter((f) => f!.problem === key).sort((a, b) => b!.since.localeCompare(a!.since) || (b!.pr ?? 0) - (a!.pr ?? 0))[0] ?? null;
   const line = (key: string, r?: { households: number; times: number; late: number }): ProblemLine[] => {
     const label = problemLabel(key);
-    const early = r ? r.times - r.late : 0;
-    return label ? [{ key, label, households: r?.households ?? 0, times: r?.times ?? 0, trend: !r || r.times < ENOUGH_FOR_A_TREND ? "few" : r.late === early ? "same" : r.late > early ? "up" : "down", fix: fixFor(key) }] : [];
+    // As shares of that kind of input, so a busier month is not "more often"; too few in either half can't be compared.
+    const of = how.rows.filter((h) => h.input === inputOf(key)), late = of.reduce((n, h) => n + h.late, 0), early = of.reduce((n, h) => n + h.n, 0) - late;
+    const was = r && early ? (r.times - r.late) / early : 0, is = r && late ? r.late / late : 0;
+    return label ? [{ key, label, households: r?.households ?? 0, times: r?.times ?? 0, trend: !r || r.times < ENOUGH_FOR_A_TREND || early < ENOUGH_FOR_A_TREND || late < ENOUGH_FOR_A_TREND ? "few" : is > was * 1.1 ? "up" : is < was * 0.9 ? "down" : "same", fix: fixFor(key) }] : [];
   };
   const problems = ranked.rows.flatMap((r) => line(r.key, r)).sort((a, b) => b.households - a.households || b.times - a.times || a.label.localeCompare(b.label));
   const seen = new Set(problems.map((p) => p.key));

@@ -272,6 +272,7 @@ test("how an input went: the answer's kinds and the response's status, never a w
   const before = { simpleChat: { turns: [{ report: { dropped: [{}] } }] } };
   assert.deepEqual(q({}, before, { simpleChat: { turns: [{ report: { dropped: [{ notFit: true }], sentencesLeftOut: ["x"] } }], superseded: ["a"] } }).problems, ["wording_removed", "earlier_answer_replaced"]);
   assert.deepEqual(q({}, before, { simpleChat: { turns: [{ report: { dropped: [{}] } }] } }).problems, ["amount_removed"]);
+  assert.deepEqual(q({ bottomLine: "Hospital cash is covered. I\u2019ve left out an amount I couldn\u2019t match to your documents." }, before, before).problems, ["amount_removed"], "the older checker says so only in the answer (TE2)");
   assert.deepEqual(q({}, before, before).problems, [], "a turn that ran no checks doesn't repeat the last one's");
   assert.deepEqual([200, 202, 400, 409, 429, 500, 503, 401, 403, 404, 302].map(I.outcomeOf), ["saved", "saved", "refused", "refused", "refused", "failed", "failed", null, null, null, null]);
 });
@@ -343,6 +344,11 @@ test("admin: every input and how it went, problems by households, and whether a 
   assert.equal(v.problems.find((p) => p.key === "answer.amount_removed")?.fix?.verdict, undefined);
   assert.equal(v.problems.find((p) => p.key === "correction.benefit.saved")?.label, "People corrected a benefit");
   assert.deepEqual(v.settled.map((p) => [p.key, p.fix?.verdict]), [["detail.family.refused", "too_early"]], "not seen in 30 days");
+  assert.equal(v.problems.find((p) => p.key === "answer.amount_removed")?.trend, "up", "none of 10 earlier questions, 10 of the 12 since");
+  await db.query("DELETE FROM input_outcomes WHERE created_at < now() - interval '15 days'");
+  const fresh = await A.readInputs([]);
+  assert.ok(fresh.started);
+  assert.equal(fresh.problems.find((p) => p.key === "answer.amount_removed")?.trend, "few", "nothing earlier to compare with (TE2)");
   const { PROBLEM_FIXES } = await import("@/lib/inputs/fixes");
   for (const f of PROBLEM_FIXES) { assert.ok(A.problemLabel(f.problem), f.problem); assert.match(f.since, /^\d{4}-\d{2}-\d{2}$/); }
   await add(F.ACCOUNT, "detail", "family", "saved", 181);

@@ -32,7 +32,7 @@ test("a policy or identity number leaves nothing but its shape, even when it hol
 });
 
 test("a person called by an ordinary word is hidden when the household or the document names them", () => {
-  assert.equal(maskText("Name of insured: Ward Page, page 3"), "Name of insured: Ward Page, page 9");
+  assert.equal(maskText("Name of insured: Grace Policy, page 3"), "Name of insured: Xxx Policy, page 9");
   assert.equal(maskText("Name of insured: Ward Page, page 3", ["Ward Page"]), "Name of insured: Xxx Xxx, xxx 9");
   assert.equal(maskText("Name: Ward", ["Dr. Ward-Lim"]), "Name: Xxx", "each part of the name");
 });
@@ -60,6 +60,15 @@ test("a person the household never named is hidden by the label beside them, eve
   gone("Beneficiary\tRelationship\tShare\nPage Day\tSpouse\t50%\nDaisy Ward\tChild\t50%");
   gone("Benefit\tBeneficiary\nDeath\tPage Day");
   assert.equal(maskText("\u2820\u2801 \u{1f1f8}\u{1f1ec}"), "xx xx", "braille and flag letters");
+});
+
+test("a listed word that is also a name is kept only in a phrase of insurance, whatever stands beside it (Critic)", () => {
+  for (const label of ["Name", "Owner", "Proposer", "Life assured 2", "Spouse", "Child", "Next of kin", "Employee", "Approved by", "Sold by", "Yours sincerely,", "Insured", "Remarks"])
+    for (const by of [": ", "\t", "\n", " ", "\n\n"]) for (const name of ["Page Day", "Daisy Ward", "Sum Cash", "WARD PAGE", "Child Holder", "Per Home"])
+      assert.doesNotMatch(maskText(`${label}${by}${name}`).slice(label.length), /page|day|ward|cash|holder|home|sum|per/i, `${label}${by}${name}`);
+  const kept = "Policy Holder\tSum Insured\tLife Assured\nPage 9\tCash Value\tHospital Cash\nRoom and Board\tDay Surgery\tPer Day\tBASIC PLAN\tInsured Person";
+  assert.equal(maskText(kept), kept);
+  assert.equal(maskText("limit per day, on page 3"), "limit per day, xx page 9".replace("xx", "xxx"));
 });
 
 test("a person's label does not take the rest of the page with it", () => {
