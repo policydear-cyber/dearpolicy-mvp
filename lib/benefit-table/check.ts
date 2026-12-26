@@ -2874,7 +2874,7 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
     && noOneLeftOut(doc.pages, b.rowText ?? b.source.excerpt, [...out.namedPeople, ...out.covers.map((c) => c.person)])) b.eachPersonOwnLine = true;
   // "An early stage payment is taken off the major stage amount.": on both rows, so the two are not taken as one sum.
   const ties = takenOffSentences(doc.pages, { product: out.product, people: [...out.namedPeople, ...out.covers.map((c) => c.person ?? ""), ...(doc.people ?? [])] }), names = ties.length ? [...new Set([...out.benefits.map((b) => b.benefit), ...out.covers.map((c) => c.cover ?? "")])].filter(Boolean) : [];
-  if (ties.length) for (const b of out.benefits) for (const said of takenOffFor(b.benefit, names, ties)) if (!b.conditions.some((c) => flat(c).includes(flat(said)))) b.conditions = [...b.conditions, said];
+  if (ties.length) for (const b of out.benefits) for (const said of takenOffFor(b.benefit, names, ties, { benefits: out.benefits.map((x) => x.benefit), line: b.rowText ?? b.source.excerpt })) if (!b.conditions.some((c) => flat(c).includes(flat(said)))) b.conditions = [...b.conditions, said];
   return out;
 }
 

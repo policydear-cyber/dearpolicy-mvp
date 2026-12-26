@@ -261,7 +261,7 @@ export async function GET(request:NextRequest){
         [accountId,[...new Set(usableRows.map(row=>row.policy_id))],TAKEN_OFF_SQL]);
       for(const id of new Set(pages.rows.map(pg=>pg.policy_id)))ties.set(id,{names:[...new Set(usableRows.filter(row=>row.policy_id===id).map(row=>row.benefit_name))],said:takenOffSentences(pages.rows.filter(pg=>pg.policy_id===id).map(pg=>({text:pg.text??""})),{product:usableRows.find(row=>row.policy_id===id)?.product_name,people:usableRows.flatMap(row=>row.owner_names??[])})});
     }catch(error){console.warn("Pages unavailable for Benefits:",error instanceof Error?error.message:error);}
-    const tiesOf=(row:Row,said:string[])=>{const t=ties.get(row.policy_id);return t?takenOffFor(row.benefit_name,t.names,t.said).filter(x=>!said.some(c=>c.toLowerCase().includes(x.replace(/[.]$/,"").toLowerCase()))):[];};
+    const tiesOf=(row:Row,said:string[])=>{const t=ties.get(row.policy_id);return t?takenOffFor(row.benefit_name,t.names,t.said,{line:row.quote}).filter(x=>!said.some(c=>c.toLowerCase().includes(x.replace(/[.]$/,"").toLowerCase()))):[];};
     // Whether no other stored row of the same page prints the same run of plan cells (planColumnFigure), alone or beside
     // another run (Critic R389 L1). Every row of the document counts, kept or not, so a hidden neighbour still blocks.
     const runIsUnique=(row:Row)=>{

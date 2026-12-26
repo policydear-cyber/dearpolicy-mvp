@@ -14,19 +14,32 @@ import { takenOffFor, takenOffSentences } from "@/lib/benefit-table/taken-off";
 let passed = 0; const failures: string[] = [];
 async function test(name: string, fn: () => void | Promise<void>) { try { await fn(); passed++; } catch (e) { failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); } }
 const NAMES = ["Income protection", "Monthly disability benefit", "Hospital income", "Total and permanent disability", "Death benefit"];
-const on = (text: string) => { const said = takenOffSentences([{ text }]); return NAMES.filter((n) => takenOffFor(n, NAMES, said).length); };
+const on = (text: string) => { const said = takenOffSentences([{ text }]); return NAMES.filter((n) => takenOffFor(n, [n], said).length); };
 const SAID = "Payments start after you have been unable to work for 60 days.";
 
 async function main() {
   await test("the wait stands with what pays income, never a hospital's daily cash or a lump sum", () => {
-    for (const s of [SAID, "You must be off work for 30 days before we pay.", "Deferred period: 90 days", "Deferment period 6 months", "We do not pay for the first 14 days you are off work.", "We start paying once you are unable to work for at least 60 days in a row.", "Your monthly benefit starts after you have been disabled for 90 days."]) assert.deepEqual(on(`Notes\n${s}`), NAMES.slice(0, 2), s);
+    for (const s of [SAID, "You must be off work for 30 days before we pay.", "Deferred period: 90 days", "Deferment period 6 months", "We do not pay for the first 14 days you are off work.", "We start paying once you are unable to work for at least 60 days in a row.", "Your monthly benefit starts after you have been disabled for 90 days.", "Waiting period before payments start: 60 days", "Benefits are payable from the 91st day of disability."]) assert.deepEqual(on(`Notes\n${s}`), NAMES.slice(0, 2), s);
   });
   await test("another wait, another plan, or two different waits are left alone", () => {
     for (const s of ["Payments start after you have been in hospital for 3 days.", "We pay after you have been unable to work.", "Plan B only:\nDeferred period: 90 days", "Restore rider\nDeferred period: 90 days", "Deferred period: 90 days\nDeferred period: 30 days", "Payments do not start after you have been unable to work for 60 days."]) assert.deepEqual(on(s), [], s);
   });
+  await test("a wait under a cause, a group or an example is not the whole benefit's, and what changes it goes with it (Critic on #1617)", () => {
+    const one = ["Income protection"], got = (text: string) => takenOffFor("Income protection", one, takenOffSentences([{ text }]));
+    for (const above of ["Accident", "Illness", "Mental illness", "Pregnancy", "Back pain", "If you are self-employed", "Example", "Waiver of premium"]) for (const s of [SAID, "Deferred period: 90 days"]) assert.deepEqual(got(`${above}\n${s}`), [], above);
+    for (const above of ["Notes:", "Income protection", "Income protection: S$3,000 a month", "Critical illness: S$50,000", "Policy number: AB-12"]) assert.deepEqual(got(`${above}\n${SAID}`), [SAID], above);
+    for (const more of ["If you are hurt in an accident, payments start from day one.", "For accidents, 7 days.", "Accident: 7 days", "For mental illness it is 180 days.", "There is no wait for accidents.", "If you are in hospital there is no deferred period.", "(illness only)", "This does not apply to accidents."]) assert.deepEqual(got(`Notes:\n${SAID}\n${more}`), [`${SAID} ${more}`], more);
+    for (const more of ["Payments are made monthly.", "Payments stop at age 65."]) assert.deepEqual(got(`Notes:\n${SAID}\n${more}`), [SAID], more);
+    assert.deepEqual(got("Notes:\nDeferred period: 90 days\nPayments are made monthly.\nPayments start after you have been unable to work for 90 days."), ["Deferred period: 90 days"]);
+  });
+  await test("of two income benefits only the one named above has it, and never a lump sum", () => {
+    const two = ["Income protection", "Accident weekly income"], said = takenOffSentences([{ text: "Income protection\nDeferred period: 90 days\nAccident weekly income" }]);
+    assert.deepEqual(two.map((n) => takenOffFor(n, two, said)), [["Deferred period: 90 days"], []]);
+    assert.deepEqual(takenOffFor("Disability benefit", ["Disability benefit"], takenOffSentences([{ text: "Notes:\nDeferment period: 6 months" }]), { line: "Disability benefit: S$100,000 lump sum" }), []);
+  });
   await test("the maximum is the one its own line prints for that share", () => {
     for (const [line, most] of [["Income: 75% of your average monthly income, up to S$6,000 a month", "up to S$6,000 a month"], ["Income: 75% of salary (maximum of S$6,000 per month)", "maximum of S$6,000 per month"], ["Surgery: 10% of the bill, capped at US$15,000.", "capped at US$15,000"]]) assert.equal(printedMost(line, line.includes("75") ? 75 : 10), most, line);
-    for (const line of ["Income: 75% of salary, up to S$6,000 a month or S$72,000 a year", "Income: 75% of salary up to 24 months", "Income: up to S$6,000 a month, 75% of salary", "75% of salary, 50% after a year, up to S$6,000", "Income: 75% of salary; death up to S$6,000", "Income: 75% of salary, up to S$6,000 for spouse", "Income: 60% of salary, up to S$6,000"]) assert.equal(printedMost(line, 75), null, line);
+    for (const line of ["Income: 75% of salary, you pay up to S$500", "Income: 75% of salary, spouse up to S$3,000 a month", "Income: 75% of salary plus up to S$500 a month", "Income: 75% of salary, not up to S$6,000 a month", "Income: 75% of salary, up to S$6,000 a month or S$72,000 a year", "Income: 75% of salary up to 24 months", "Income: up to S$6,000 a month, 75% of salary", "75% of salary, 50% after a year, up to S$6,000", "Income: 75% of salary; death up to S$6,000", "Income: 75% of salary, up to S$6,000 for spouse", "Income: 60% of salary, up to S$6,000"]) assert.equal(printedMost(line, 75), null, line);
   });
   const url = process.env.DATABASE_URL ?? "";
   if (process.env.DEARPOLICY_DISPOSABLE_DB !== "1" || !/@(localhost|127\.0\.0\.1)[:/]|host=\//.test(url)) {
@@ -65,7 +78,7 @@ async function main() {
     });
     await test("control: without the sentence nothing is said, and Home's amount is the same either way", async () => {
       const rows: typeof INCOME = [["Disability income benefit", 3000, "Disability income benefit: S$3,000 per month", "per_period", "month"]], plain = await pages("Thank you.", rows), waits = await pages(SAID, rows);
-      assert.doesNotMatch(plain.shown, /unable to work/); assert.ok(waits.shown.includes(SAID)); assert.equal(plain.tiles.displayAmount, "S$3,000 a month"); assert.deepEqual(waits.tiles, plain.tiles);
+      assert.doesNotMatch(plain.shown, /unable to work/); assert.ok(waits.shown.includes(SAID)); assert.equal(plain.tiles.displayAmount, "S$3,000 a month"); assert.deepEqual([waits.tiles.status, waits.tiles.amount, waits.tiles.displayAmount], [plain.tiles.status, plain.tiles.amount, plain.tiles.displayAmount]);
     });
   }
   console.log(`income wait: ${passed} passed, ${failures.length} failed`);

@@ -572,7 +572,8 @@ export function printedAsMost(line: string | null | undefined, amount: number): 
 export function printedMost(line: string | null | undefined, percent: number): string | null {
   const t = (line ?? "").replace(/\s+/g, " ").trim(), shares = [...t.matchAll(/(\d+(?:\.\d+)?)\s*%/g)];
   if (shares.length !== 1 || Number(shares[0][1]) !== percent || (t.match(/\p{Sc}\s?\d/gu) ?? []).length !== 1) return null;
-  return /%[^%;.]*?[\s,(]((?:up\s+to|(?:to\s+)?(?:a\s+)?maximum\s+of|not\s+(?:exceeding|more\s+than)|limited\s+to|capped\s+at)\s+(?:(?:a\s+)?maximum\s+of\s+)?(?:[A-Z]{1,3})?\p{Sc}\s?\d[\d,]*(?:\.\d{1,2})?(?:\s+(?:a|per|each|every)\s+(?:day|week|month|year|visit|claim|trip|policy\s+year))?)\)?[.]?$/iu.exec(t)?.[1] ?? null;
+  const m = /%\s+of\s+([\p{L}\s'\u2019-]+?)(?:\s*[,(]\s*|\s+)((?:up\s+to|(?:to\s+)?(?:a\s+)?maximum\s+of|not\s+(?:exceeding|more\s+than)|limited\s+to|capped\s+at)\s+(?:(?:a\s+)?maximum\s+of\s+)?(?:[A-Z]{1,3})?\p{Sc}\s?\d[\d,]*(?:\.\d{1,2})?(?:\s+(?:a|per|each|every)\s+(?:day|week|month|year|visit|claim|trip|policy\s+year))?)\)?[.]?$/iu.exec(t);
+  return m && !/\b(?:plus|not|no|pays?|spouse|child(?:ren)?|and|or|less|minus)\b/iu.test(m[1]) ? m[2] : null;
 }
 function baseFigure(b: CheckedBenefit, cover: PersonCover, today: number): Figure {
   if (b.pays === "amount" || b.pays === "up_to" || b.pays === "per_day" || b.pays === "per_period")
