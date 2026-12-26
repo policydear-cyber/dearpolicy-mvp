@@ -17,10 +17,24 @@ const IS_PAID=/\b(?:is|are)\s+(?:also\s+)?(?:payable|paid|reimbursed|covered)\b/
 const UP_TO=new RegExp(String.raw`\p{L}{3}[^.;]*\b(?:up\s+to|maximum\s+of|not\s+exceeding)\s+${MONEY}`,"iu");
 /** What the household pays or bears, and the ceiling over the whole table. */
 const CHARGED=/\b(?:premiums?|instal?ments?|GST|tax|levy|fees?\s+(?:is|are|of)|excess|deductible|co-?pay\w*|co-?insurance|discount|surcharge|loan|interest|you\s+(?:must|will|shall|have\s+to|need\s+to)\s+(?:pay|bear))\b/i;
-const CEILING=/^\W*(?:the\s+)?(?:total|aggregate|overall|combined|(?:policy[-\s]year|annual|yearly|lifetime)\s+(?:limit|maximum))\b|\b(?:all|total|aggregate|combined)\s+(?:the\s+)?(?:benefits|claims|amounts?)\b/i;
+const CEILING=/^\W*(?:the\s+)?(?:total(?!\s+(?:(?:and|&)\s+)?(?:permanent|disab))|aggregate|overall|combined|(?:policy[-\s]year|annual|yearly|lifetime)\s+(?:limit|maximum))\b|\b(?:all|total|aggregate|combined)\s+(?:the\s+)?(?:benefits|claims|amounts?)\b|\b(?:overall|aggregate|total|annual|yearly|lifetime)\s+(?:limit|maximum|cap)\b|\bthe\s+most\s+(?:that\s+)?(?:we|the\s+(?:policy|plan|insurer|company))\b[^.;]*\b(?:under|in\s+any|for\s+all)\b|\bin\s+total\s+(?:for|under|in|over|during)\b[^.;]*\b(?:policy|year|plan)\b/i;
 const REFUSED=/\bnot\s+(?:be\s+)?(?:pay|paid|payable|cover|covered|reimburse\w*)\b|\bno\s+(?:benefit|payment)\b/i;
 
-function saysWhatIsPaid(sentence:string){
+/** Money that goes the other way, or to someone else, though the sentence says "pay" or "receive": a price, a refund, a bonus, an
+ * adviser's commission, tax relief, a MediSave contribution. */
+const NOT_COVER=/\b(?:commissions?|advis[eo]rs?|agents?|refund\w*|bonus(?:es)?|dividends?|stamp\s+duty|subscriptions?|contributions?|tax\s+relief|GIRO|charges?\s+(?:of|up\s+to)|cancellation\s+(?:charge|fee)|late\s+payment|you\s+(?:may\s+|can\s+)?pay)\b/i;
+/** A sum payable on a calendar day or every month by the page's own words, with no event, is an instalment. */
+const FALLS_DUE=/\b(?:payable|paid|due)\s+(?:on|by|before|from)\s+(?:the\s+)?\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+|\p{L}{3,9}\b)/iu;
+/** A sentence about one named plan or option: its sum is not another plan's, and the catalogue has no place to say so. */
+const ONE_PLAN=/\b(?:plan|option|tier|class|package)\s+(?:[A-H]|[1-9]\d?|one|two|three|four|basic|classic|standard|silver|gold|platinum|premier|deluxe|elite)\b|\b(?:basic|classic|standard|silver|gold|platinum|premier|deluxe|elite)\s+(?:plan|option|tier)\b/i;
+/** A price or an excess printed with its own figure ("the excess of S$250", "S$450 premium") says nothing of what is paid. A
+ * plan that pays the household's premiums for them does. */
+const PRICE=String.raw`(?:premiums?|excess|deductibles?|co-?pay\w*|co-?insurance|fees?)`;
+const PRICED=new RegExp(String.raw`(?<!\bpays?\s+(?:\p{L}+\s+){0,2})\b${PRICE}\s*(?:of|is|are|:)?\s*(?:${MONEY}|\d[\d.]*\s?%)|${MONEY}\s+(?:${PRICE})\b`,"giu");
+
+function saysWhatIsPaid(whole:string){
+  if(NOT_COVER.test(whole)||FALLS_DUE.test(whole)||ONE_PLAN.test(whole))return false;
+  const sentence=whole.replace(PRICED," ");
   if(!SUM.test(sentence)&&!SHARE.test(sentence))return false;
   if(REFUSED.test(sentence)||CEILING.test(sentence))return false;
   if(WE_PAY.test(sentence))return true;
@@ -48,7 +62,12 @@ export function payoutsBesideTable(pageText:string,rows:{line:string}[]):string[
 }
 
 const words=(s:string)=>new Set((s.normalize("NFKC").toLowerCase().match(/\p{L}{3,}/gu)??[]).filter(w=>!["benefit","benefits","the","and","for","per","cover","coverage","plan"].includes(w)));
+/** A word's stem, so that "hospitalisation" is "hospital", and dying is death. */
+const stem=(w:string)=>/^(?:die[sd]?|dying|dead|death|deceased)$/.test(w)?"death":w.slice(0,6);
+/** Words that say how a benefit is paid, not what for. */
+const HOW=new Set(["cash","daily","day","income","allowance","expenses","expense","limit","amount","sum","insured","assured","maximum","each","any","one","due"]);
 const nameOf=(s:string)=>s.toLowerCase().replace(/[^\p{L}\p{N}]/gu,"");
+const figures=(s:string)=>(s.match(/\d[\d,]*(?:\.\d+)?/g)??[]).map(m=>m.replace(/,/g,"").replace(/\.0*$/,""));
 const sums=(s:string)=>(s.match(new RegExp(MONEY,"g"))??[]).map(m=>m.replace(/[^\d.]/g,"").replace(/\.0*$|\.$/,""));
 
 /** What the reader found is one of those sentences, and not the table told again: a row of the same name, or a sum the
@@ -60,5 +79,8 @@ export function foundBesideTable(found:{name:string;quote:string},payouts:string
   if(!said||(!SUM.test(found.quote)&&!SHARE.test(found.quote)))return false;
   if(rows.some(row=>nameOf(row.label)===nameOf(found.name)))return false;
   const mine=sums(found.quote),named=words(found.name);
-  return !(mine.length&&rows.some(row=>[...words(row.label)].some(w=>named.has(w))&&mine.every(s=>sums(row.line).includes(s))));
+  const spoken=new Set([...words(found.name),...words(found.quote)].map(stem));
+  // The same sum under another name: every word of the row that says what it is for is in the sentence.
+  const sameThing=(label:string)=>{const what=[...words(label)].filter(w=>!HOW.has(w)).map(stem);return !!what.length&&what.every(w=>spoken.has(w));};
+  return !(mine.length&&rows.some(row=>([...words(row.label)].some(w=>named.has(w))||sameThing(row.label))&&mine.every(s=>figures(row.line).includes(s))));
 }

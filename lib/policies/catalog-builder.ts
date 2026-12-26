@@ -362,8 +362,8 @@ export async function catalogueDocument(args:{accountId:string;policyId:string;p
     // Read once per page: which heading says what a bare percentage is of,
     // and where on the page that heading starts applying.
     const bases=percentageBases(page.text);
-    // A clause number beside a sentence ("3. | A compassionate allowance of RM3,000 is payable") names no benefit.
-    const pageRows=[...benefitRowsFromText(page.text),...costSharingRowsFromText(page.text)].filter(row=>/\p{L}{2}/u.test(row.label));
+    // A clause number beside a sentence ("3. | A compassionate allowance of RM3,000 is payable") names no benefit; "A&E" and "I.C.U." do.
+    const pageRows=[...benefitRowsFromText(page.text),...costSharingRowsFromText(page.text)].filter(row=>(row.label.match(/\p{L}/gu)??[]).length>=2);
     // One categorising call per schedule page, for all its rows at once. It is
     // kept even when keywords place every row: it is what rules OUT a row that
     // only looks like a benefit (a worked example, a factor), and it adds the

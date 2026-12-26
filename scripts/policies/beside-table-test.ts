@@ -3,6 +3,7 @@
  * the page says is paid is taken: never a premium, a payment made, a refused row or the table told again. Made-up pages.
  * The database part runs the real builder with a stand-in reader on a disposable PostgreSQL and skips without one.
  *   npm run -s policies:beside-table-test */
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 
@@ -60,6 +61,25 @@ async function main() {
     assert.equal(take("Death", "Death: S$420.00"), false, "a line that is not a sentence");
     assert.equal(take("Medical expenses", "Medical expenses S$2,000 S$4,000"), false, "a table row");
     assert.equal(take("Funeral benefit", "a funeral benefit"), false, "no sum quoted");
+  });
+  await test("B4 money that is not a benefit, and a ceiling said another way, ask for nothing (Critic)", () => {
+    for (const under of ["The policy covers you for a premium of S$450 a year.", "You will receive a premium refund of S$20 if you cancel.", "The company will pay a commission of 5% to your adviser.", "The sum of S$450 is payable on 1 March each year.", "S$38.50 is payable monthly by GIRO.",
+      "The most we will pay under this policy is S$1,000,000.", "You can claim up to an overall limit of S$100,000 a year.", "We will pay up to a maximum of S$200,000 in total for the whole policy year.", "The policy pays only the amount above the excess of S$250.", "You can claim tax relief of up to S$5,000 a year.", "If you choose Plan B, the policy pays S$2,000.", "The Gold plan pays S$2,000 on a birth."])
+      assert.deepEqual(of(TABLE + under), [], under);
+    for (const under of ["The total and permanent disability benefit of S$100,000 is payable.", "Overseas emergency: we will pay up to S$10,000 in total.", "The rider pays S$200 for each day in hospital, with no deductible.", "We pay 90% of the bill after a deductible of S$3,500."]) assert.equal(of(TABLE + under).length, 1, under);
+  });
+  await test("B5 a row's sum said again in other words is still the row's, with its plan (Critic)", () => {
+    const rows = [{ label: "Hospital cash", value: "S$100", line: "Hospital cash\tS$100\tS$200" }, { label: "Accidental medical", value: "5,000", line: "Accidental medical\t5,000\t8,000" }];
+    const take = (name: string, quote: string) => foundBesideTable({ name, quote }, [quote], rows);
+    assert.equal(take("Daily hospitalisation allowance", "We will pay S$200 for each day of hospitalisation."), false);
+    assert.equal(take("Treatment after an accident", "We will pay S$8,000 for medical treatment after an accident."), false);
+    assert.equal(take("Funeral benefit", "We will pay a funeral benefit of S$5,000 on accidental death."), true, "the same sum for something else");
+  });
+  await test("B6 a row named by initials is a benefit (Critic)", () => {
+    const builder = readFileSync("lib/policies/catalog-builder.ts", "utf8"), rule = /\.filter\(row=>(\(row\.label.*?>=2)\)/.exec(builder)?.[1]; assert.ok(rule);
+    const kept = (label: string) => new Function("row", `return ${rule}`)({ label }) as boolean;
+    for (const label of ["A&E", "I.C.U.", "T.P.D."]) assert.equal(kept(label), true, label);
+    for (const label of ["3.", "(a)", "2.1"]) assert.equal(kept(label), false, label);
   });
   if (!process.env.DATABASE_URL || process.env.DEARPOLICY_DISPOSABLE_DB !== "1") console.log("SKIP the builder on a database (none disposable)");
   else {
