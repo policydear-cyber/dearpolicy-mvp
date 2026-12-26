@@ -145,6 +145,11 @@ test("A household that could not be read never sends anyone to the page for havi
     await page.goto("/policies");
     await page.waitForLoadState("networkidle");
     expect(new URL(page.url()).pathname).toBe("/policies");
+    // Nor does that page say it, opened from a bookmark or refreshed (Critic).
+    await page.goto("/household/none");
+    await expect(page.getByTestId("household-load-failed")).toContainText("Your household couldn’t be loaded.");
+    await expect(page.getByTestId("household-none")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Start a new household" })).toHaveCount(0);
   }
 });
 
