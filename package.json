@@ -790,6 +790,7 @@
     "documents:rand-figure-test": "node --import tsx scripts/documents/rand-figure-test.ts",
     "documents:east-asian-units-test": "tsx scripts/documents/east-asian-units-test.ts",
     "premiums:space-grouped-premium-test": "node --import tsx scripts/premiums/space-grouped-premium-test.ts",
+    "policies:amount-wordings-test": "node --import tsx scripts/policies/amount-wordings-test.ts",
     "policies:more-currencies-test": "node --import tsx scripts/policies/more-currencies-test.ts",
     "policies:beside-table-test": "node --import tsx scripts/policies/beside-table-test.ts",
     "documents:patient-line-test": "node --import tsx scripts/documents/patient-line-test.ts",
