@@ -118,5 +118,53 @@ export function notInForceOnPage(pageText: string | null | undefined, excerpt: s
   return found.every((f) => f != null && f.toLowerCase() === found[0]!.toLowerCase()) ? found[0] : null;
 }
 
+/** What a schedule prints of an optional cover the household did not take: "Dental: S$500 (not taken up)", "Critical illness
+ * rider: S$100,000 - declined" stood as cover (wording probe, 26 Dec). Only words that say a choice was made: "not covered", "not
+ * included" and "not required" beside a figure usually speak of something else (another plan, GST, a referral; Critic and TE2). */
+const NOT_TAKEN = String.raw`(?:(?:cover\s+|benefit\s+|rider\s+|option\s+)?not\s+(?:taken(?:[\s-]+up)?|selected|chosen|purchased|bought|opted\s+for|elected)|(?:cover\s+)?declined|opted\s+out|unselected)(?:\s+by\s+(?:you|the\s+(?:policy\s*holder|insured|proposer)))?`;
+const FIGURE = String.raw`(?:${CURRENCY_BEFORE}\d[\d,]*(?:\.\d+)?|\d{1,3}(?:,\d{3})+(?:\.\d+)?)`;
+/** The words straight after the row's one figure and its unit, or after its name where it prints no figure. */
+const NOT_TAKEN_END = new RegExp(String.raw`^([^\d,;]{3,90}?)(?:[:\s\-\u2013\u2014]\s*(?:up\s+to\s+)?${FIGURE}(?:\s*(?:\/|(?:a|an|per|each|every)\s+)\s*(?:policy\s+)?(?:day|night|week|month|year|visit|claim|event))?)?\s*(?:[([]\s*(${NOT_TAKEN})\s*[)\]]|(?:[\t:,;]|\s[-\u2013\u2014]|\s{2})\s*(${NOT_TAKEN}))\s*[.*\u2020]?\s*$`, "i");
+/** Or in a bracket after its name: "Dental (not taken up): S$500". */
+const NOT_TAKEN_NAME = new RegExp(String.raw`^([^\d,;:([]{3,90}?)\s*[([]\s*(${NOT_TAKEN})\s*[)\]]\s*[:\s]\s*(?:up\s+to\s+)?${FIGURE}\s*$`, "i");
+const ONE_FIGURE = new RegExp(FIGURE);
+export const isNotTaken = (status: string | null | undefined) => !!status && new RegExp(`^${NOT_TAKEN}$`, "i").test(status.trim());
+/** Whether a row prints such words at all, before its page is fetched. */
+export const mayBeNotTaken = (quote: string | null | undefined) => new RegExp(NOT_TAKEN, "i").test(quote ?? "");
+/** A heading's cell that says whether a cover was chosen, whole: never "Spouse's choice" or "Plan B selected". */
+const CHOICE_HEADING = /^(?:(?:cover|benefit|your)\s+)?(?:status|select(?:ed|ion)|taken(?:\s+up)?|chosen|choice|opted(?:\s+for)?|elected|purchased)\s*\??(?:\s*\((?:yes|y)\s*\/\s*(?:no|n)\))?$/i;
+/** Whether the last cell of row `at` can be the row's own status: no heading stands above it, or that heading is about a choice.
+ * Under "Plan A | Plan B" or "You | Your spouse" it is another column's answer, also where the heading prints figures or came
+ * out as text one space apart or one heading to a line ("Benefit You Spouse"), where its columns are not known. */
+function ownStatusCell(lines: string[], at: number): boolean {
+  if (cellsOf(lines[at]).length < 2) return true;
+  for (let i = at - 1, joined = true; i >= 0; i--) {
+    const cells = cellsOf(lines[i]), head = /^(?:benefits?|cover(?:age)?s?|items?|descriptions?|types?\s+of\s+(?:cover|benefit))\b(?!\s*:)/i.test(cells[0] ?? "");
+    if (cells.length < 2) {
+      if (head && (/\s/.test(cells[0]) ? cells[0].split(/\s+/).length <= 7 : /[a-z]*[^s]$/i.test(cells[0]))) return false;
+      joined = false; continue;
+    }
+    if (isNotTaken(cells.at(-1)) || (!(head && cells.length > 2) && (ONE_FIGURE.test(lines[i]) || (cells.length === 2 && !joined)))) continue;
+    return CHOICE_HEADING.test(cells.at(-1)!);
+  }
+  return true;
+}
+/** The words the page's own row prints to say the household did not take this cover, or null. One row, printed once or each time
+ * the same, that the next line doesn't carry on ("- not taken" + "in the first year"). A claim, a request or leave that was
+ * declined or not taken is no cover. */
+export function notTakenOnPage(pageText: string | null | undefined, excerpt: string | null | undefined): string | null {
+  const want = squash((excerpt ?? "").split("\n")[0] ?? "");
+  if (want.length < 8) return null;
+  const lines = (pageText ?? "").split("\n"), rows = lines.flatMap((l, i) => (squash(l).includes(want) ? [i] : []));
+  const found = rows.map((i) => {
+    const line = lines[i].trim(), end = NOT_TAKEN_END.exec(line), name = end ? null : NOT_TAKEN_NAME.exec(line), said = end ? end[2] ?? end[3] : name?.[2];
+    if (!said || /\b(?:claims?|applications?|requests?|leave|refunds?|proposals?|offers?|appeals?|loans?)\b/i.test((end ?? name)![1])) return null;
+    if (/^\s*(?:\p{Ll}|[([]|[Ff]or\b)/u.test(lines[i + 1] ?? "") || (/^\s*[-\u2013\u2014]/.test(lines[i + 1] ?? "") && !/^[-\u2013\u2014]/.test(line)) || (end && !ownStatusCell(lines, i))) return null;
+    return said.replace(/\s+/g, " ");
+  });
+  return found.length && found.every((f) => f != null && f.toLowerCase() === found[0]!.toLowerCase()) ? found[0] : null;
+}
+
 /** What Coverage and the chat say of a cover whose own schedule row prints such a status, in the schedule's words. */
-export const notInForceNote = (status: string) => `The schedule shows this cover as \u201c${status}\u201d, so it may no longer be in force.`;
+export const notInForceNote = (status: string) => isNotTaken(status) ? `The schedule shows this cover as \u201c${status}\u201d, so it isn\u2019t part of the policy.`
+  : `The schedule shows this cover as \u201c${status}\u201d, so it may no longer be in force.`;

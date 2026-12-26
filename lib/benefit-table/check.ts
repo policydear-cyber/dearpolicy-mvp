@@ -32,7 +32,7 @@ import { CAPPED, ORDINAL_DAY, locateQuote, pageCurrency, scheduleFigure, type Fo
 import type { Household, HouseholdDocument } from "@/lib/simple-chat/library";
 import { moneyCapPrinted, ownRowText, printedOnlyAsCount } from "./own-row";
 import { BASES, DOCUMENT_KINDS, PAYS, PERCENT_OF, PERIODS, type ReadBenefit, type ReadCover, type Reading } from "./reading";
-import { notInForceOnPage, printsInForceRow } from "./row-status";
+import { notInForceOnPage, notTakenOnPage, printsInForceRow } from "./row-status";
 import { lapseIsFor, lapsedStatus, printedPolicyLapse } from "@/lib/policies/printed-lapse";
 import { rowSectionCode, rowSectionNumber } from "./section-id";
 
@@ -2407,7 +2407,7 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
       // A status the page prints on this cover's own row ("Manual Lapse"): read from the page's words, never the model's.
       // A document that prints the policy itself lapsed ("This policy lapsed on 1 March 2026 due to non-payment"): every
       // cover in it says so on its card, the same rule Premiums uses to leave its premium out (TE2 round 37 #3).
-      notInForce: notInForceOnPage(page, source.excerpt, [cover, str(c.plan), product]) ?? (documentLapse && lapseIsFor(documentLapse, { number: policyNumber ?? str(c.policyNumber), page: source.page, product }, readCovers.filter((o) => o !== c).map((o) => ({ number: str(o.policyNumber), page: num(o.page), product: str(o.product) }))) ? lapsedStatus(documentLapse) : null),
+      notInForce: notInForceOnPage(page, source.excerpt, [cover, str(c.plan), product]) ?? (kind === "personal_proof" ? notTakenOnPage(page, source.excerpt) : null) ?? (documentLapse && lapseIsFor(documentLapse, { number: policyNumber ?? str(c.policyNumber), page: source.page, product }, readCovers.filter((o) => o !== c).map((o) => ({ number: str(o.policyNumber), page: num(o.page), product: str(o.product) }))) ? lapsedStatus(documentLapse) : null),
       // Premium end and maturity dates count only in the cover's own line (a table row prints its dates side by side), or on
       // a page line that names a premium or maturity and prints the date; a premium term only in those words on the page.
       ...termDates(c, source.excerpt, page) });
@@ -2836,7 +2836,8 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
     const kind = limitKind({ benefit, section: str(b.section), quote: source.excerpt, sentence: at ? quoteSentence(pageText(source.page), at.start, at.end) : null });
     // Only on a page whose rows print their own status, as another row's "In Force" shows: a condition cell of a wording's
     // table ("Lapsed (within 12 months)", "Cancelled (within 14 days)") is never a benefit's status (Critic on PR 1247).
-    const rowStatus = printsInForceRow(pageText(source.page)) ? notInForceOnPage(pageText(source.page), source.excerpt, [benefit]) : null;
+    const rowStatus = (printsInForceRow(pageText(source.page)) ? notInForceOnPage(pageText(source.page), source.excerpt, [benefit]) : null)
+      ?? (out.kind === "personal_proof" && value != null ? notTakenOnPage(pageText(source.page), source.excerpt) : null);
     out.benefits.push({ section: str(b.section), column: str(b.column), benefit, pays, value, period, basis, ...(rowStatus ? { notInForce: rowStatus } : {}), asOf: dateOnPage(str(b.asOf), pageText(source.page)),
       percentOf, baseAmount, baseQuote: str(b.baseQuote), cap, capQuote: cap != null ? str(b.capQuote) : null,
       fromDay, maxDays, conditions: kind === "benefit_cap" && !conditions.includes(source.excerpt) ? [...conditions, source.excerpt] : conditions,
