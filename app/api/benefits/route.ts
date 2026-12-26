@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { paidPartWords } from "@/lib/documents/paid-part";
 import { replacedSums,replacedSumWords } from "@/lib/policies/replaced-sum";
-import { besideWords, startsLater, startsLaterWords, tableConditions,eachPersons,personsAmounts,tableFigures } from "@/lib/policies/row-wait";
+import { besideWords, startsLater, startsLaterWords, tableConditions,eachPersons,personsAmounts,tableFigures,type TableFigure } from "@/lib/policies/row-wait";
 import { fallingRowWords, saysStartingSum } from "@/lib/documents/falling-sum";
 import type { NextRequest } from "next/server";
 import { z } from "zod";
@@ -242,7 +242,7 @@ export async function GET(request:NextRequest){
     // "Hospital cash: Arlo Renner S$150 a day, Mabel Renner S$100 a day" is one stored row: an amount Coverage gives a person from that line
     // and no stored row has is shown as a row of its own.
     // A stored row with no amount shows the one Coverage has for that very printed row.
-    const fromTable=new Map<string,ReturnType<typeof tableFigures>[number]>();
+    const fromTable=new Map<string,TableFigure>();
     for(const row of [...usableRows]){
       const stub=resolved.get(row.id)!;
       if(stub.formulaValue==null){
@@ -359,10 +359,11 @@ export async function GET(request:NextRequest){
       // An optional cover this person's own schedule prints as not taken: its words, never its amount.
       const notTaken=PERSONAL_AUTHORITY_ROLES.has(row.document_role??"")&&mayBeNotTaken(row.quote)?notTakenOnPage(rowPages.get(row.policy_id+":"+row.source_page),row.quote):null;
       // What its line prints beside the amount, as Coverage shows it: "S$200 per day, double in ICU" is not a plain S$200.
-      const beside=notTaken||planColumns||term||row.reviewed_at?{words:null,youPay:false}:besideWords({documentId:row.policy_id,benefit:row.benefit_name,amount:stub.formulaValue??fromTable.get(row.id)?.amount??null,page:row.source_page,quote:row.quote},tableRowsAll,rowPages.get(row.policy_id+":"+row.source_page));
+      const beside=notTaken||planColumns||term||row.reviewed_at?{words:null,youPay:false}:besideWords({documentId:row.policy_id,benefit:row.benefit_name,amount:stub.formulaValue,page:row.source_page,quote:row.quote},tableRowsAll,rowPages.get(row.policy_id+":"+row.source_page));
       // What the household pays: the document's own "you pay …", or the money alone, whatever kind of rule the row is stored as.
       const paysItself=beside.youPay&&stub.formulaValue!=null?(/^you\s+(?:will\s+|must\s+)?pay\b/i.test(beside.words??"")?beside.words!.charAt(0).toUpperCase()+beside.words!.slice(1):`You pay ${saidIn?formatMoney(stub.formulaValue,saidIn):`${stub.formulaValue.toLocaleString("en-US")} (currency not stated in the policy wording)`}`):null;
-      const ties=tiesOf(row,stub.conditions),later=waits(row,stub.conditions,stub.formulaValue),said=[paysItself&&beside.words&&paysItself.toLowerCase()===beside.words.toLowerCase()?null:beside.words,...ties].filter((x):x is string=>!!x&&!later?.includes(x));
+      const tableFigure=notTaken?undefined:fromTable.get(row.id);
+      const ties=tiesOf(row,[...stub.conditions,...(tableFigure?.beside??[])]),later=waits(row,stub.conditions,stub.formulaValue),said=[...(tableFigure?.beside??[]),paysItself&&beside.words&&paysItself.toLowerCase()===beside.words.toLowerCase()?null:beside.words,...ties].filter((x):x is string=>!!x&&!later?.includes(x));
       return {
         id:row.id,policyId:row.policy_id,
         productName:row.product_name??row.document_product,
@@ -375,7 +376,7 @@ export async function GET(request:NextRequest){
         ...formula,
         // The whole point of the screen: the rule as a sentence, not a schema.
         pays:notTaken?notTaken.charAt(0).toUpperCase()+notTaken.slice(1):term?describeScheduleTerm(row.row_kind!,stub.formulaValue,saidIn,`${row.benefit_name} ${row.quote??""}`):paysItself??describeBenefitFormula({...formula,currency:saidIn,quote:stub.quote,benefitName:stub.benefitName,reviewedAt:stub.reviewedAt}),
-        ...(attention==="unreadable"&&!notTaken&&fromTable.has(row.id)?{tableFigure:fromTable.get(row.id)!.text,...(fromTable.get(row.id)!.fromSettings?{currencyFromSettings:true as const}:{})}:{}),
+        ...(attention==="unreadable"&&tableFigure?{tableFigure:tableFigure.text,...(tableFigure.fromSettings?{currencyFromSettings:true as const}:{})}:{}),
         printedBeside:startsLaterWords(said),
         ...(fromSettings&&!fromSettings.stated?{currencyFromSettings:true as const}:{}),
         // The column of a multi-column table: the plan tier or person class.

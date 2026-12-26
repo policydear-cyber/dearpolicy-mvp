@@ -4,7 +4,8 @@
  * part, so "Normal delivery: up to S$8,000" read as payable now (TE2 round 185). Only the document's own words, each sentence
  * whole; no end day is worked out and nothing is said about whether it has passed. Pure.
  */
-import { shortFigure, type SummaryRow } from "@/lib/benefit-table/headline";
+import { anyMoneyFigures } from "@/lib/format/currency";
+import { rowDetail, shortFigure, type SummaryRow } from "@/lib/benefit-table/headline";
 import { ownWords } from "@/lib/benefit-table/own-words";
 import { PRINTED_DATE } from "@/lib/documents/letter-date";
 
@@ -55,17 +56,22 @@ export function tableConditions(row: StoredRow, rows: readonly TableRow[]): stri
 export const eachPersons = (row: StoredRow, rows: readonly TableRow[]): Set<string> => new Set(row.amount == null ? [] : sameRows(row, rows).flatMap((r) => (r.eachPerson && r.personId && r.figure.amount != null ? [r.personId] : [])));
 /** The amounts it gives people from this row's own line, where the line prints each person's. */
 export const personsAmounts = (row: StoredRow, rows: readonly TableRow[]): number[] => [...new Set(sameRows({ ...row, amount: null }, rows).flatMap((r) => (r.eachPerson && r.personId && r.figure.amount != null ? [r.figure.amount] : [])))];
-/** What Coverage shows for a stored row that holds no amount ("The amount on page 1 could not be read" beside a printed "S$150 a day"): the
- * figure of that very printed row, in Coverage's words, once for all its people, or once for each where the line gives them their own.
- * Nothing where any of its rows is a column's, has no currency, is what the household pays or is out of force, or people differ unsaid. */
-export function tableFigures(row: Omit<StoredRow, "amount">, rows: readonly (TableRow & SummaryRow)[]): { text: string; amount: number; currency: string; fromSettings: boolean; people: Set<string> | null }[] {
-  const same = sameRows({ ...row, amount: null }, rows) as (TableRow & SummaryRow)[], out = new Map<string, { text: string; amount: number; currency: string; fromSettings: boolean; people: Set<string> | null }>();
-  for (const r of same) {
-    const f = r.figure as { kind: string; amount?: number; currency?: string | null };
-    if (f.kind !== "printed" || f.amount == null || !f.currency || r.youPay || r.column || r.qualifier || r.valueAt || r.notInForce || r.coverEnded) return [];
-    const text = shortFigure(r).text, held = out.get(text);
+/** What Coverage shows for a stored row that holds no amount ("The amount on page 1 could not be read" beside a printed "S$150 a day"). */
+export type TableFigure = { text: string; amount: number; currency: string; fromSettings: boolean; beside: string[]; people: Set<string> | null };
+/** The figure of that very printed row and all Coverage says beside it (its days and conditions), once for all its people, or once for each
+ * where the line gives them their own. Only where the stored passage prints that amount itself: a bare name ("Room and board") can stand under
+ * another heading. Nothing where any of its rows is a column's, has no currency, is what the household pays or is out of force, or where
+ * people differ unsaid. */
+export function tableFigures(row: Omit<StoredRow, "amount">, rows: readonly (TableRow & SummaryRow)[]): TableFigure[] {
+  const printed = anyMoneyFigures(row.quote ?? ""), out = new Map<string, TableFigure>();
+  for (const r of sameRows({ ...row, amount: null }, rows) as (TableRow & SummaryRow)[]) {
+    const f = r.figure as { kind: string; amount?: number; currency?: string | null }, amount = f.amount;
+    if (f.kind !== "printed" || amount == null || !f.currency || r.youPay || r.column || r.qualifier || r.valueAt || r.notInForce || r.coverEnded) return [];
+    if (!printed.some((x) => Math.abs(x.value - amount) < 0.005)) return [];
+    const text = [shortFigure(r).text, rowDetail({ ...r, conditions: [], besideAmount: undefined })].filter(Boolean).join(" · "), beside = [...r.conditions, r.besideAmount ?? ""].filter(Boolean);
+    const key = JSON.stringify([text, beside]), held = out.get(key);
     if (held) { if (r.eachPerson && r.personId) held.people?.add(r.personId); else held.people = null; }
-    else out.set(text, { text, amount: f.amount, currency: f.currency, fromSettings: !!r.fromSettings, people: r.eachPerson && r.personId ? new Set([r.personId]) : null });
+    else out.set(key, { text, amount, currency: f.currency, fromSettings: !!r.fromSettings, beside, people: r.eachPerson && r.personId ? new Set([r.personId]) : null });
   }
   return out.size === 1 || [...out.values()].every((x) => x.people) ? [...out.values()] : [];
 }

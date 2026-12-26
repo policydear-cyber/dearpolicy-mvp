@@ -143,6 +143,7 @@
     "insurance:waiting-scope-test": "node --import tsx scripts/insurance/waiting-scope-test.ts",
     "coverage:falling-sum-test": "node --import tsx scripts/coverage/falling-sum-test.ts",
     "coverage:outpatient-treatment-test": "node --import tsx scripts/coverage/outpatient-treatment-test.ts",
+    "coverage:home-line-words-test": "node --import tsx scripts/coverage/home-line-words-test.ts",
     "coverage:card-figures-test": "node --import tsx scripts/coverage/card-figures-test.ts",
     "coverage:paid-part-test": "node --import tsx scripts/coverage/paid-part-test.ts",
     "coverage:age-step-test": "node --import tsx scripts/coverage/age-step-test.ts",
