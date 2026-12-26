@@ -20,6 +20,12 @@ import { recorded } from "@/lib/inputs/record";
 export const runtime = "nodejs";
 export const ROUTE_AUTH = "household-member" as const;
 
+/** The schedule in force was deleted: one waiting for its start is all that is left of the policy, and comes in. */
+async function bringInWaiting(householdId: string): Promise<void> {
+  const [{ bringInComing }, { settleStoredSchedule }] = await Promise.all([import("@/lib/policies/coming-schedules"), import("@/lib/rag/ingest")]);
+  await bringInComing(householdId, settleStoredSchedule).catch((error) => console.warn(`coming schedules not checked (${error instanceof Error ? error.name : "unknown"})`));
+}
+
 export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
@@ -86,6 +92,7 @@ export async function DELETE(
         deletionRequestId: outcome.deletionRequestId,
       });
       storageWarning = finished.storageWarning;
+      await bringInWaiting(householdId);
     }
 
     return NextResponse.json({
@@ -143,6 +150,7 @@ export async function DELETE(
       deletionRequestId: outcome.deletionRequestId,
     });
     storageWarning = finished.storageWarning;
+    await bringInWaiting(householdId);
   }
 
   return NextResponse.json({

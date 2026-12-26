@@ -5,6 +5,7 @@ import { requireHouseholdContext, routeErrorResponse } from "@/lib/auth/request-
 import { isPolicyProcessingAllowed } from "@/lib/policies/quarantine/store";
 import { createPolicyFileSignedUrl, readPolicyFile } from "@/lib/storage";
 import { sniffFileFormat } from "@/lib/documents/formats";
+import { comingScheduleSql } from "@/lib/policies/coming-schedules";
 import { earlierScheduleSql } from "@/lib/policies/earlier-schedules";
 
 export const runtime = "nodejs";
@@ -56,7 +57,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     if (!isUuid(id)) return json({ error: "Document not found." }, 404);
     const found = await query<{ original_filename: string; storage_key: string; quarantine_status: string | null }>(
       `SELECT original_filename,storage_key,quarantine_status FROM policies
-        WHERE id=$1 AND account_id=$2 AND ${activePredicate()} AND (superseded_at IS NULL OR ${earlierScheduleSql("policies")})`,
+        WHERE id=$1 AND account_id=$2 AND ${activePredicate()} AND (superseded_at IS NULL OR ${earlierScheduleSql("policies")} OR ${comingScheduleSql("policies")})`,
       [id, ctx.householdId],
     );
     const doc = found.rows[0];

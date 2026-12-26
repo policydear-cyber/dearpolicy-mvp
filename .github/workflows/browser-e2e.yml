@@ -173,9 +173,22 @@ jobs:
           for p in /login /signup / /family /policies /household /claims /chat /reviewer /records /api/family /api/policies /api/household /api/household/members /api/household/invitations /api/household/export /api/claims /api/chat/history /api/reviewer/assignments; do
             curl -s -o /dev/null --max-time 300 "http://localhost:3100$p" || true
           done
-      - name: Run the V1.1 sign-up / sign-in specs
+      # In two halves with a fresh app between them: next dev keeps what it has compiled in memory, and one run of every
+      # spec reached 12.5 GB, so GitHub shut the machine down part-way ("The runner has received a shutdown signal").
+      # --shard splits by file and leaves none out; what was compiled stays on disk (.next), so the restart is quick.
+      - name: Run the V1.1 sign-up / sign-in specs (first half)
         timeout-minutes: 110
-        run: npx playwright test -c e2e/playwright.v11.config.ts
+        run: npx playwright test -c e2e/playwright.v11.config.ts --shard=1/2
+      - name: Start the app again, with its memory empty
+        run: |
+          pkill -f "next dev -p 3100" || true
+          for i in $(seq 1 30); do curl -s -o /dev/null http://localhost:3100/api/health || break; sleep 1; done
+          nohup npx next dev -p 3100 > logs/app-2.log 2>&1 &
+          for i in $(seq 1 120); do curl -sf -o /dev/null http://localhost:3100/api/health && break; sleep 2; done
+          curl -sf -o /dev/null http://localhost:3100/api/health || { echo "the app did not come back"; tail -n 50 logs/app-2.log; exit 1; }
+      - name: Run the V1.1 sign-up / sign-in specs (second half)
+        timeout-minutes: 110
+        run: npx playwright test -c e2e/playwright.v11.config.ts --shard=2/2
       - name: Service logs on failure (synthetic data only; no secrets exist in this job)
         if: failure()
         run: for f in logs/*.log; do echo "===== $f"; tail -n 150 "$f"; done

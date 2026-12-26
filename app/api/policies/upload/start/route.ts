@@ -6,6 +6,7 @@ import { createPolicyUploadUrl, policyUploadDriver, policyUploadKey } from "@/li
 import { ACCEPTED_FORMATS_MESSAGE, FORMAT_EXTENSIONS, SUPPORTED_UPLOAD_FORMATS } from "@/lib/documents/formats";
 import { MAX_DOCUMENT_BYTES, TOO_LARGE_MESSAGE, resolveUploadFamilyMember, uploadErrorResponse } from "../accept";
 import { callerIp, TURNSTILE_FAILED_MESSAGE, turnstilePasses } from "@/lib/security/turnstile";
+import { anotherHouseholdIsOpen } from "@/lib/household/shown-household";
 import { UPLOAD_COPY } from "@/lib/documents/upload-problems";
 import { signUploadIntent, UPLOAD_INTENT_TTL_MS } from "../intent-token";
 import { mayAddDocument, PlanCheckUnavailable } from "@/lib/billing/household-plan";
@@ -41,6 +42,9 @@ export const POST = recorded("document", "upload", async (request: NextRequest) 
   try {
     const body = Schema.parse(await request.json().catch(() => ({})));
     const ctx = await requireHouseholdOwnerContext(request);
+    // Checked here, before the file leaves the browser: finalize only accepts it back into this same household.
+    const elsewhere = anotherHouseholdIsOpen(ctx.householdId, request.nextUrl.searchParams.get("household"));
+    if (elsewhere) return elsewhere;
     if (!(await turnstilePasses(body.turnstileToken, callerIp(request)))) return NextResponse.json({ error: TURNSTILE_FAILED_MESSAGE, reasonCode: "TURNSTILE_FAILED" }, { status: 403 });
     if (body.byteSize <= 0) return NextResponse.json({ error: "The uploaded file is empty.", reasonCode: "EMPTY_FILE" }, { status: 400 });
     if (body.byteSize > MAX_DOCUMENT_BYTES) return NextResponse.json({ error: TOO_LARGE_MESSAGE, reasonCode: "FILE_TOO_LARGE" }, { status: 400 });

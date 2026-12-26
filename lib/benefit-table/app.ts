@@ -16,6 +16,7 @@ import { MAX_TABLE_READING_RUNS, enqueueTableLink, enqueueTableReading, tableRea
 import { checkingCount } from "./guards";
 import { figureCheckMode, guardCapUsd, guardRoster, imageCheckModels, supportsEffort } from "./guard-flag";
 import { IMAGE_CHECK_VERSION } from "./image-check";
+import { comingScheduleSql } from "@/lib/policies/coming-schedules";
 import { truthy } from "@/lib/launch/guards";
 import type { ReadingProblem } from "@/lib/reading-quality/problems";
 import { addReadingProblems } from "@/lib/reading-quality/store";
@@ -82,8 +83,10 @@ export async function tableReadingCutOff(db: Db, accountId: string, policyId: st
  * TABLE_READING_MARK, when the document's own reading rewrites extracted_json (lib/rag/ingest.ts), so a retried job can go
  * on with it. */
 export const TABLE_PROGRESS_KEY = "benefitTableProgress";
+/** A schedule waiting for its own start is read to the end, though nothing shows it yet. */
+const CURRENT_OR_COMING = `(superseded_at IS NULL OR ${comingScheduleSql("policies")})`;
 export async function tableReadingProgress(db: Db, accountId: string, policyId: string): Promise<ReadingProgress | null> {
-  const rows = await db(`SELECT extracted_json->'${TABLE_PROGRESS_KEY}' AS progress FROM policies WHERE id=$1 AND account_id=$2 AND ${activePredicate()} AND superseded_at IS NULL`, [policyId, accountId]);
+  const rows = await db(`SELECT extracted_json->'${TABLE_PROGRESS_KEY}' AS progress FROM policies WHERE id=$1 AND account_id=$2 AND ${activePredicate()} AND ${CURRENT_OR_COMING}`, [policyId, accountId]);
   const raw = rows[0]?.progress;
   const p = (typeof raw === "string" ? JSON.parse(raw) : raw) as ReadingProgress | null | undefined;
   return p && typeof p.id === "string" && typeof p.fp === "string" && Array.isArray(p.queue) && Array.isArray(p.done) ? p : null;
@@ -300,7 +303,7 @@ const REQUEUE_AFTER = "2 minutes";
  * what is left, so queuing either again pays for no part twice (TE and Critic #404). Run from Coverage, from the request
  * drain (every route that schedules it, the chat's included) and from the daily run (requeueStuckTableWorkEverywhere). */
 export async function requeueStuckTableWork(db: Db, accountId: string, later: RequeueTableWork): Promise<number> {
-  const stuck = await db(`SELECT id, extracted_json->'${TABLE_PROGRESS_KEY}' AS progress FROM policies WHERE account_id=$1 AND ${activePredicate()} AND superseded_at IS NULL
+  const stuck = await db(`SELECT id, extracted_json->'${TABLE_PROGRESS_KEY}' AS progress FROM policies WHERE account_id=$1 AND ${activePredicate()} AND ${CURRENT_OR_COMING}
       AND extracted_json ? '${TABLE_PROGRESS_KEY}' AND NOT (${tableReadingJobPending("policies")}) AND NOT (${policyJobLive("policies")})
       AND COALESCE((extracted_json->'${TABLE_PROGRESS_KEY}'->>'at')::timestamptz, '-infinity'::timestamptz) < now() - interval '${REQUEUE_AFTER}'
       ${later.read ? "" : `AND COALESCE(extracted_json->'${TABLE_PROGRESS_KEY}'->>'linkOnly','')='true'`}
@@ -333,6 +336,19 @@ export async function requeueStuckTableWork(db: Db, accountId: string, later: Re
   }
   return queued;
 }
+/** Queues a link run for a document whose stored reading has sections and no link: one read while it waited for its start
+ * (lib/policies/coming-schedules.ts). Nothing while a reading of it is still going on, which links it itself. */
+export async function queueLinksIfMissing(accountId: string, policyId: string): Promise<boolean> {
+  if (!(await benefitTableLive(accountId))) return false;
+  const unlinked = await appDb(`SELECT 1 FROM benefit_readings r JOIN policies p ON p.id=r.policy_id AND p.account_id=r.account_id
+    WHERE r.policy_id=$1 AND r.account_id=$2 AND ${activePredicate("p")} AND jsonb_array_length(coalesce(r.reading->'document'->'benefits',r.reading->'benefits','[]'::jsonb))>0 AND NOT coalesce(p.extracted_json ? '${TABLE_PROGRESS_KEY}',false)
+      AND NOT EXISTS (SELECT 1 FROM benefit_links l WHERE l.account_id=r.account_id AND left(l.section_key,37)=r.policy_id::text||'|')`, [policyId, accountId]);
+  if (!unlinked.length) return false;
+  const id = new Date().toISOString();
+  await saveTableProgress(appDb, accountId, policyId, { id, fp: "", queue: [], done: [], headings: [], columns: [], calls: 0, limit: 0, outputLimit: 0, linkOnly: true, linkAttempts: 1 });
+  await enqueueTableLink(pool, accountId, policyId, id, 1);
+  return true;
+}
 /** The link runs only (requeueStuckTableWork with no reading queued). */
 export async function requeueStuckLinks(db: Db, accountId: string, linkLater: (policyId: string, id: string, attempt: number, delayMs: number) => Promise<void>): Promise<number> {
   return requeueStuckTableWork(db, accountId, { link: linkLater });
@@ -350,7 +366,7 @@ export async function requeueStuckTableWorkEverywhere(db: Db = appDb, live: (acc
   sweep: (accountId: string) => Promise<number> = requeueStuckTableReadings): Promise<number> {
   try {
     // Households whose table is off are skipped before the limit counts, so their stale progress never crowds out the rest.
-    const accounts = await db(`SELECT DISTINCT account_id FROM policies WHERE ${activePredicate()} AND superseded_at IS NULL AND extracted_json ? '${TABLE_PROGRESS_KEY}'
+    const accounts = await db(`SELECT DISTINCT account_id FROM policies WHERE ${activePredicate()} AND ${CURRENT_OR_COMING} AND extracted_json ? '${TABLE_PROGRESS_KEY}'
         AND NOT (${tableReadingJobPending("policies")}) ORDER BY account_id LIMIT ${REQUEUE_SCAN_MAX}`, []);
     let queued = 0, swept = 0;
     for (const row of accounts) {

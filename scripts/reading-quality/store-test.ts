@@ -319,6 +319,9 @@ test("a record never fails or holds up what it records, and a page's own request
   const handler = (auto: boolean) => I.recorded("detail", "cover", async () => { recordedRequest.getStore()!.householdId = F.ACCOUNT; if (auto) notAnInput(); return new Response("{}"); });
   await handler(true)(); assert.equal((await rows("SELECT 1 FROM input_outcomes")).length, 0);
   await handler(false)(); assert.equal((await rows("SELECT 1 FROM input_outcomes")).length, 1);
+  const { anotherHouseholdIsOpen } = await import("@/lib/household/shown-household");
+  await I.recorded("detail", "family", async () => { recordedRequest.getStore()!.householdId = F.ACCOUNT; return anotherHouseholdIsOpen(F.ACCOUNT, F.OTHER_ACCOUNT)!; })();
+  assert.equal((await rows("SELECT 1 FROM input_outcomes")).length, 1, "a change meant for another household is not this one's");
   const ledger = await import("node:fs").then((fs) => fs.readFileSync("app/api/ledger/route.ts", "utf8"));
   assert.match(ledger, /body\?\.action==="read"\)\{\s*notAnInput\(\);/, "Coverage asks for this by itself on opening");
 });

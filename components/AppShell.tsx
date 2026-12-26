@@ -204,7 +204,7 @@ export default function AppShell({ children, signedIn = true }: { children: Reac
       <title>{pageTitle}</title>
       <aside className="sidebar">
         <Link className="brand" href="/" aria-label="DearPolicy home">
-          <img className="brand-logo" src="/dearpolicy-logo.png" alt="DearPolicy" width={827} height={161} />
+          <img className="brand-logo" src="/dearpolicy-logo.webp" alt="DearPolicy" width={827} height={161} />
         </Link>
         <nav className={`nav${noNav || adminArea ? " nav-empty" : ""}${tabbed ? " nav-tabbed" : ""}`} aria-hidden={noNav || adminArea || undefined}>
           {reviewerArea && <div className="eyebrow">Reviewer area</div>}
@@ -253,7 +253,7 @@ export default function AppShell({ children, signedIn = true }: { children: Reac
       </aside>
       <main className="main-content">
         <div className="mobile-bar">
-          <Link href="/" aria-label="DearPolicy home"><img className="brand-logo" src="/dearpolicy-logo.png" alt="DearPolicy" width={827} height={161} /></Link>
+          <Link href="/" aria-label="DearPolicy home"><img className="brand-logo" src="/dearpolicy-logo.webp" alt="DearPolicy" width={827} height={161} /></Link>
           <div className="mobile-bar-actions">
             {householdPage && <PlanBadge />}
             <ThemeToggle theme={theme} onToggle={toggleTheme} />

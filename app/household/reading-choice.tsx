@@ -2,12 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { send } from "@/components/customer-fetch";
+import { forHousehold } from "@/components/for-household";
 import { customerMessage } from "@/components/customer-text";
 import { KEEP_LAYOUTS_DAYS } from "@/lib/reading-quality/problems";
 
 /** The owner's yes or no to keeping masked page layouts (lib/reading-quality/sharing.ts). Off unless they turn it on, on
  * its own and not part of any other agreement. Shown only when it is offered, or when it is on and can be turned off. */
-export function ReadingChoice() {
+export function ReadingChoice({ household }: { household: string | null }) {
   const [choice, setChoice] = useState<{ offered: boolean; share: boolean } | null>(null);
   const [saving, setSaving] = useState(false), [status, setStatus] = useState<{ text: string; bad: boolean } | null>(null);
   useEffect(() => {
@@ -21,7 +22,7 @@ export function ReadingChoice() {
     if (saving) return;
     setSaving(true); setStatus(null);
     try {
-      const response = await send("/api/household/reading-choice", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ share }) });
+      const response = await send(forHousehold("/api/household/reading-choice", household), { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ share }) });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) return setStatus({ text: customerMessage(payload.error, "Could not save your choice. Please try again in a moment."), bad: true });
       setChoice({ offered: true, share });

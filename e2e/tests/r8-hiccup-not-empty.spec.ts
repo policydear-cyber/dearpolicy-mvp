@@ -83,7 +83,7 @@ for (const how of ["error", "lost"] as const) {
   test(`Household ${when} just after a new name was saved: never says nothing changed`, async ({ page }) => {
     const failing = { paths: ["/api/household"], how: null as Failure };
     await mock(page, failing);
-    await page.route("**/api/household", (route) => {
+    await page.route(/\/api\/household(\?household=h1)?$/, (route) => {
       if (route.request().method() !== "PATCH") return route.fallback();
       failing.how = how;
       return json(route, { ok: true });

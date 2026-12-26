@@ -3,6 +3,7 @@ import { FormEvent, Fragment, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { customerMessage } from "@/components/customer-text";
 import { sgDate } from "@/components/format-date";
+import { forHousehold } from "@/components/for-household";
 import { send } from "@/components/customer-fetch";
 import { useSending } from "@/components/use-sending";
 
@@ -46,7 +47,7 @@ export function HouseholdAccess() {
 
   // The household this page shows: sent with every change, so none is made to another one opened since.
   const shown = useRef<string | null>(null);
-  const forShown = (path: string) => shown.current ? `${path}?household=${shown.current}` : path;
+  const forShown = (path: string) => forHousehold(path, shown.current);
 
   async function refresh() {
     const read = async (path: string) => { const r = await send(path); return r.ok ? r.json() : null; };

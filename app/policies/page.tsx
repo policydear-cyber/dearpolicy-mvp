@@ -209,9 +209,13 @@ export default function PoliciesPage() {
   // Whether the family list was read: a failed /api/family (an error or offline) is not an empty family, so the page then
   // keeps the file picker, as before, and the upload route still refuses a household with no people.
   const [familyKnown, setFamilyKnown] = useState(false);
+  /** The household whose people and documents are shown, so an upload never lands in another one opened since. */
+  const household = useRef<string | null>(null);
   const [policies, setPolicies] = useState<Policy[]>([]);
   /** Last year's schedules of renewed policies (lib/policies/earlier-schedules.ts). */
   const [earlier, setEarlier] = useState<EarlierSchedule[]>([]);
+  /** Schedules uploaded before they start (lib/policies/coming-schedules.ts). */
+  const [coming, setComing] = useState<EarlierSchedule[]>([]);
   // "malware_scan" (default) or "not_scanned_prototype" -- reported by the
   // policies API so held documents never show malware-scan language when
   // scanning is intentionally disabled in this prototype build.
@@ -386,11 +390,16 @@ export default function PoliciesPage() {
     const [f, p] = await Promise.all([
       // `send` gives up after 30 seconds: a server that never answered left "Loading your documents…" up for good, and
       // stopped the checks on a document being read.
-      send("/api/family", { cache: "no-store" }).then(async (r) => r.ok ? r.json() : null) as Promise<{ family?: Member[] } | null>,
+      send("/api/family", { cache: "no-store" }).then(async (r) => r.ok ? r.json() : null) as Promise<{ family?: Member[]; householdId?: string } | null>,
       send("/api/policies", { cache: "no-store" }).then(async (r) => r.ok ? r.json() : null),
     ]);
     // What is on screen stays: an answer that is not the list says nothing about what is on file.
     if (!Array.isArray(p?.policies)) { if (!polling) setLoadFailed(true); return false; }
+    // Another household was opened since, in another tab. This page keeps showing the one it showed: swapping the list
+    // under a file already chosen would send that file to the other one (Test engineer, PR 1556).
+    if (household.current && p.householdId && p.householdId !== household.current) return false;
+    // Opened between the two answers: the people belong to the other household, so neither answer is used.
+    if (p.householdId && f?.householdId && f.householdId !== p.householdId) { if (!polling) setLoadFailed(true); return false; }
     setLoadFailed(false);
     // What each document was found to pay for. A household on the benefit table: from its table rows (documentTableKinds),
     // never from its Coverage rows, which stopped updating; the table not loaded (an error, offline): no Found line.
@@ -411,7 +420,10 @@ export default function PoliciesPage() {
     // The same for the people: one failed check must not empty the "Who is this for?" list.
     if (Array.isArray(f?.family)) { setFamily(f.family); setFamilyKnown(true); }
     setPolicies(p.policies);
+    // From the documents' own answer: the list of people can fail to load while the documents are shown (Test engineer, PR 1556).
+    household.current = p.householdId ?? f?.householdId ?? household.current;
     setEarlier(Array.isArray(p.earlier) ? p.earlier : []);
+    setComing(Array.isArray(p.coming) ? p.coming : []);
     setPlanChoice(p.planChoice !== false);
     setLoaded(true);
     if (p.documentSafetyMode === "not_scanned_prototype" || p.documentSafetyMode === "malware_scan") setDocumentSafetyMode(p.documentSafetyMode);
@@ -462,8 +474,9 @@ export default function PoliciesPage() {
     if (previousActiveCount.current > 0 && activeCount === 0) {
       const finished = policies.filter((p) => wasActive.current.has(p.id));
       // One being read that is no longer listed was set aside once read: the same policy as one already on file.
-      const setAside = policies.length ? [...wasActive.current].filter((id) => !policies.some((p) => p.id === id)).length : 0;
-      const summary = readingFinishedSummary(finished.length ? finished : policies, documentName, setAside);
+      const waiting = coming.filter((c) => wasActive.current.has(c.id));
+      const setAside = policies.length ? [...wasActive.current].filter((id) => !policies.some((p) => p.id === id) && !waiting.some((c) => c.id === id)).length : 0;
+      const summary = readingFinishedSummary(finished.length ? finished : policies, documentName, setAside, waiting);
       setStatusIsError(summary.problem);
       setAtDocumentLimit(false);
       setStatus(summary.text);
@@ -524,10 +537,24 @@ export default function PoliciesPage() {
     setAtDocumentLimit(false);
     setStatus("Uploading document…");
     try {
+      // Nothing is sent from a page that has not shown which household it is for. If the list loads only now, it may be
+      // another household's than the person has in mind, so they see it first and press again (Test engineer, PR 1556).
+      // Someone with one household has nothing to mix up, so the upload just goes on.
+      if (!household.current) {
+        if (!(await refresh())) throw new UploadError("Your documents couldn\u2019t be loaded. Refresh the page and try again.");
+        const mine = await send("/api/household", { cache: "no-store" }).then(async (r) => r.ok ? r.json() : null).catch(() => null) as { memberships?: { householdId: string }[]; activeHouseholdId?: string | null; activeHouseholdName?: string | null; lastOpenGone?: boolean } | null;
+        const same = !!mine && mine.activeHouseholdId === household.current;
+        if (!(same && mine.memberships?.length === 1 && !mine.lastOpenGone)) {
+          throw new UploadError(same && mine.activeHouseholdName
+            ? `You have \u201c${mine.activeHouseholdName}\u201d open. If this document belongs there, press Upload and read again.`
+            : "Your documents have only just loaded. Check them below, then press Upload and read again.");
+        }
+      }
       // Straight to secure storage (components/upload-document.ts): large
       // scanned booklets never pass through a size-limited server request.
       await uploadPolicyDocument(file, {
         familyMemberId: memberId || null,
+        household: household.current,
         pdfPassword,
         onProgress: (fraction) => setStatus(`Uploading document… ${Math.round(fraction * 100)}%`),
       });
@@ -663,6 +690,7 @@ export default function PoliciesPage() {
       // Taken off the list here too, so it is gone even if the list can't be read again just now.
       setPolicies((list) => list.filter((p) => p.id !== policy.id));
       setEarlier((list) => list.filter((e) => e.id !== policy.id));
+      setComing((list) => list.filter((e) => e.id !== policy.id));
       setLibraryNotice(done);
       await refresh();
       if (plan.status?.upgrade) plan.refresh();
@@ -922,9 +950,10 @@ export default function PoliciesPage() {
       for (const id of leftTheFold(first, (p) => p.id, (id) => cardPlace.current.get(id))) { cardPlace.current.set(id, "first"); movedCard.current = id; }
       return <>{first.map(card)}{rest.length > 0 && <details className="documents-more" data-testid="documents-more"><summary>{rest.length === 1 ? "1 more document" : `${rest.length} more documents`}</summary><div className="document-list rows">{rest.map(card)}</div></details>}</>; })()}{loadFailed && <div className="alert error" role="alert" data-testid="documents-load-failed"><strong>{loaded ? "This list may be out of date." : "Your documents couldn\u2019t be loaded."}</strong><span> {loaded ? "DearPolicy couldn\u2019t check it just now." : "They are safe."} Refresh the page in a moment.</span></div>}{/* A list that could not be read is never called empty: after a first upload that worked, "No documents yet. Upload…" asked for it again. */}
       {!shown.length && !(loadFailed && !policies.length) && <div className="empty-card">{!loaded ? "Loading your documents…" : policies.length ? "No documents in this view." : !canManage || (familyKnown && !family.length) ? "No documents yet." : "No documents yet. Upload a policy schedule, certificate, renewal notice or benefits booklet above, and DearPolicy reads it for you."}</div>}</div>
+      {loaded && coming.length > 0 && <EarlierSchedules coming items={coming} remove={canManage ? { confirmId: confirmDeleteId, deletingId, ask: setConfirmDeleteId, go: deleteConfirmed } : null}/>}
       {loaded && earlier.length > 0 && <EarlierSchedules items={earlier} remove={canManage ? { confirmId: confirmDeleteId, deletingId, ask: setConfirmDeleteId, go: deleteConfirmed } : null}/>}
       {/* After the list: the folders load a few seconds after the page and grow, so above the list they pushed the pills and every row down (Live tester, 26 Nov: layout shift 0.89 on Documents). */}
-      {loaded && familyKnown && family.length > 0 && <PolicyFolders documents={policies} family={family} name={documentName} onLibraryChanged={async () => { await refresh(); }} onFolders={onFolders}/>}
+      {loaded && familyKnown && family.length > 0 && <PolicyFolders documents={policies} family={family} household={() => household.current} name={documentName} onLibraryChanged={async () => { await refresh(); }} onFolders={onFolders}/>}
     </section>
   </div>;
 }
@@ -933,13 +962,14 @@ type EarlierSchedule = { id: string; name: string; from: string | null; to: stri
 
 /** Last year's schedules after a renewal: the newer schedule replaced each one for answers and totals, but a claim for
  * something that happened then needs the terms that applied then (TE2 round 103 #3). Open it, or the
- * owner deletes one uploaded by mistake (TE2 round 182); nothing else. `remove` is null for a member. */
-function EarlierSchedules({ items, remove }: { items: EarlierSchedule[]; remove: { confirmId: string | null; deletingId: string | null; ask: (id: string | null) => void; go: (e: { id: string }, done: string) => Promise<void> } | null }) {
-  const period = (e: EarlierSchedule) => { const from = isoDateWords(e.from), to = isoDateWords(e.to); return from && to ? `${from} to ${to}` : to ? `Ended ${to}` : ""; };
+ * owner deletes one uploaded by mistake (TE2 round 182); nothing else. `remove` is null for a member. `coming`: schedules
+ * uploaded before they start, open on arrival so the one just uploaded is seen (TE2 round 190 #1). */
+function EarlierSchedules({ items, remove, coming = false }: { coming?: boolean; items: EarlierSchedule[]; remove: { confirmId: string | null; deletingId: string | null; ask: (id: string | null) => void; go: (e: { id: string }, done: string) => Promise<void> } | null }) {
+  const period = (e: EarlierSchedule) => { const from = isoDateWords(e.from), to = isoDateWords(e.to); return coming && from ? `Starts ${from}` : from && to ? `${from} to ${to}` : to ? `Ended ${to}` : ""; };
   const named = (e: EarlierSchedule) => period(e) ? `${e.name} (${period(e)})` : e.name;
-  return <details className="documents-more" data-testid="documents-earlier">
-    <summary>{items.length === 1 ? "1 earlier schedule" : `${items.length} earlier schedules`}</summary>
-    <p className="field-note">Earlier schedules of these policies, kept so you can check what applied then.</p>
+  return <details className="documents-more" data-testid={coming ? "documents-coming" : "documents-earlier"} open={coming || undefined}>
+    <summary>{coming ? (items.length === 1 ? "1 schedule that starts later" : `${items.length} schedules that start later`) : items.length === 1 ? "1 earlier schedule" : `${items.length} earlier schedules`}</summary>
+    <p className="field-note">{coming ? "DearPolicy uses the schedule in force now, and changes to the new one on the day it starts." : "Earlier schedules of these policies, kept so you can check what applied then."}</p>
     <div className="document-list rows">{items.map((e) => <article className="document-card" key={e.id} data-testid="earlier-schedule">
       <div className="document-main"><b>{e.name}</b>{period(e) && <small className="document-for">{period(e)}</small>}</div>
       <div className="document-meta">{e.canOpen && <PreviewLink policy={{ id: e.id, original_filename: e.original_filename, product_name: e.name, insurer: null, document_role: null, policy_number: null }}/>}
