@@ -59,6 +59,9 @@ export const DOCUMENT_CONTENT_TABLES: ReadonlyArray<readonly [table: string, col
   ["processing_failure_diagnostics", "resource_id"],
   // Premiums read from it (counted on Home); the deletion request removes them at once, a late reading can add more.
   ["premium_records", "source_document_id"],
+  // What was kept to learn from its reading (lib/reading-quality): its report card, what people told us about it, and its
+  // masked pages.
+  ["reading_report_cards", "policy_id"], ["reading_problem_reports", "policy_id"], ["reading_layouts", "policy_id"],
 ];
 
 /**
@@ -203,6 +206,8 @@ export async function scrubDeletedDocuments(opts: ScrubOptions = {}): Promise<Sc
           }
           // A premium of unknown source filed against it goes (it cannot be shown to come from another document).
           if (tables.has("premium_records")) await tx.query(`DELETE FROM premium_records WHERE policy_id=$1 AND source_document_id IS NULL`, [doc.id]);
+          // A report about a person's cover can quote any of their documents, this one too, and nothing says which.
+          if (tables.has("reading_problem_reports")) await tx.query(`DELETE FROM reading_problem_reports WHERE account_id=$1 AND policy_id IS NULL`, [doc.account_id]);
           for (const [table, column] of DOCUMENT_LINK_COLUMNS) {
             if (tables.has(table)) await tx.query(`UPDATE ${table} SET ${column}=NULL WHERE ${column}=$1`, [doc.id]);
           }

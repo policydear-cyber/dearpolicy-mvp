@@ -5,6 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { KEEP_LAYOUTS_DAYS, KEEP_REPORTS_DAYS } from "@/lib/reading-quality/problems";
 import { PRIVACY_NOTICE_FINAL, privacyNoticeVisible } from "@/lib/privacy/notice-status";
 for (const k of Object.keys(process.env)) if (/ANTHROPIC|OPENAI|GEMINI|_API_KEY/i.test(k)) delete process.env[k];
 let passed = 0;
@@ -42,6 +43,12 @@ t("says what deleting a document really does, and names Pinecone and the hash-on
   assert.match(readFileSync("lib/lifecycle/derived-content-scrub.ts", "utf8"), /DELETE FROM benefit_links WHERE account_id=\$1 AND split_part\(section_key,'\|',1\)=\$2/);
   assert.match(page, /not malware-scanned/);
   assert.match(readFileSync("lib/privacy/notice-status.ts", "utf8"), /Do not flip it before the deletion work it describes is live/);
+});
+t("says what is kept to read documents better, for how long, and that layouts need the owner's yes; names Baidu", () => {
+  assert.match(page, new RegExp(`notes are deleted after ${KEEP_REPORTS_DAYS} days in any case, and page layouts after ${KEEP_LAYOUTS_DAYS} days`));
+  assert.match(page, /This is off unless the owner turns it on under Account settings/);
+  assert.match(page, /<strong>Baidu<\/strong>, in China/);
+  assert.doesNotMatch(page, /Only to run DearPolicy for your household/, "no longer the only use");
 });
 t("promises that are not yet checked stay To confirm (how fast a breach is told, telling you about a change)", () => {
   for (const w of [/we will email the affected households <ToConfirm>within how many days/, /<ToConfirm>if this notice changes/]) assert.match(page, w, String(w));
