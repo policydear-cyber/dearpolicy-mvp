@@ -128,6 +128,7 @@ stays("The plan pays the whole bill.", ["We pay all eligible hospital charges."]
 goes("Your claim will be paid out to you.");
 goes("Surgery has no waiting period.", ["Benefit\tWaiting period\tCo-payment", "Surgery\t30 days\t-"]);
 
+for (const page of ["Congenital conditions and birth defects are excluded.", "Birth defects\tNot covered", "Birth defects\tS$5,000", "Multiple birth defects\tS$5,000", "Name / Sex / Birth", "Birth (dd/mm/yyyy)\t12/03/1988", "Normal birth\tNot covered", "We do not pay birth expenses."]) for (const said of ["Yes, maternity is covered.", "Surgery and maternity are covered."]) goes(said, [page]);
 // A birth is maternity; a date or place of birth is not.
 for (const page of ["Normal birth\tS$3,000", "Birth allowance\tS$500", "Premature birth\tS$1,000", "Birth of child\tS$500", "C-section\tS$4,000", "Childbirth\tS$3,000"]) stays("Yes, maternity is covered.", [page]);
 for (const page of ["Date of birth of the life insured\t12/03/1988", "Birth date: 12 March 1988", "Birth\t12/03/1988", "Place of birth\tSingapore", "Birth certificate needed"]) goes("Yes, maternity is covered.", [page]);

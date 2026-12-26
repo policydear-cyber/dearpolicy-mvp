@@ -39,8 +39,10 @@ const SAYS_COVERED = /\b(?:is|are)\s+(?:both\s+|all\s+|also\s+|fully\s+)?(?:cove
 /** Covers a wider one never stands for, each with the words a document may use for it. "Surgery and maternity are covered" was shown
  * where no document says a word of maternity (chat loop probe, 26 Dec). "Cancer" or "scans" are not here: "all illnesses" and
  * "hospital treatment" may well hold them. */
-const NAMED_COVERS: [RegExp, RegExp][] = [
-  [/\b(?:maternity|pregnanc(?:y|ies)|childbirth)\b/i, /matern|pregnan|(?<!\b(?:date|day|place|year|country|time)\s+of\s+)\b(?:child-?)?births?\b(?!\s*(?:date|day|year|cert|place|country|no\b|:|\t\s*\d{1,2}[\/.\s-]))|c-section|deliver|caesar|cesar|newborn|obstetric|antenatal|prenatal/i],
+const NAMED_COVERS: [name: RegExp, printed: RegExp, onAPaidLine?: RegExp][] = [
+  [/\b(?:maternity|pregnanc(?:y|ies)|childbirth)\b/i, /matern|pregnan|(?<!\b(?:date|day|place|year|country|time)\s+of\s+)birth\s+of\s+(?:a|your|the)\b|giv(?:es?|ing)\s+birth|child-?\s?birth|deliver|caesar|cesar|newborn|obstetric|antenatal|prenatal/i,
+    // A closed list, and never on a line that excludes it: "birth defects", "Name / Sex / Birth" are no maternity cover.
+    /\b(?:normal|natural|premature|multiple|home|water|live)\s+births?\b(?!\s+(?:defects?|injur|condition|date|cert))|\bbirths?\s+(?:of\s+child\b|allowance|benefits?|expenses?|costs?|grant|cash)|\bc-section/i],
   [/\b(?:dental|dentist|teeth|tooth)\b/i, /dental|dentist|oral\s+surg|dentur|teeth|tooth|orthodon/i],
   [/\b(?:optical|spectacles|eyeglasses|contact\s+lens(?:es)?)\b/i, /optic|spectacle|glasses|lens|vision|eye/i],
   [/\b(?:baggage|luggage)\b/i, /baggage|luggage|\bbags?\b|suitcase|belonging|personal\s+(?:effects|property|possessions)/i],
@@ -54,7 +56,7 @@ export function promisesUnprinted(sentence: string, pages: string[], rows: strin
   if (PROMISES.some((p) => p.said.test(sentence) && without(sentence, p.unlessSaid ?? /(?!)/) && (!p.needs || p.needs.test(text)) && (!p.printed || !p.printed.test(p.plainly ? plain : text)))) return true;
   if (!SAYS_COVERED.test(sentence)) return false;
   const all = rows.join("\n");
-  if (NAMED_COVERS.some(([name, printed]) => name.test(sentence) && !printed.test(all))) return true;
+  if (NAMED_COVERS.some(([name, printed, onAPaidLine]) => name.test(sentence) && !printed.test(all) && !(onAPaidLine && rows.some((p) => sentencesOn(p).some((l) => onAPaidLine.test(l) && !DENIED.test(l)))))) return true;
   const said = new Set(stems(sentence));
   return excludedThings(pages).some((thing) => {
     const own = stems(thing);

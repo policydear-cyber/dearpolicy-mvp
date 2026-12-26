@@ -5,17 +5,18 @@ import type { EndedTrip } from "@/lib/coverage/trip-ended";
 import { samePerson } from "./other-exclusions";
 
 type Statement = { id: string; kind: string; text: string; amount?: unknown; personName?: string | null; charged?: boolean };
-type Row = { id: string; personId: string; source: { documentId: string } };
+type Row = { id: string; personId: string; source: { documentId: string }; alsoPrintedIn?: readonly { documentId: string }[] };
 export type TripCard = { statementId: string; personId: string; documentId: string };
 
-/** The amounts shown, each with the document its row was read from. What the household pays is no benefit of the trip. */
+/** The amounts shown, each with every document its row was read from: the same plan bought for two trips is one row, and only
+ * one of them may be over (Test engineer, PR 1578). What the household pays is no benefit of the trip. */
 export function amountCards(statements: readonly Statement[], cards: Record<string, { text: string; person: string | null }>, rows: readonly Row[]): TripCard[] {
   const byId = new Map(rows.map((r) => [r.id, r]));
   return statements.flatMap((s) => {
     if (!s.amount || s.charged) return [];
     // Two rows behind one label ("Hospital cash" of two plans): only where every one of them is known, below.
     return Object.entries(cards).filter(([, c]) => c.text === s.text && (!c.person || !s.personName || samePerson(s.personName, c.person)))
-      .flatMap(([id]) => { const r = byId.get(id); return r ? [{ statementId: s.id, personId: r.personId, documentId: r.source.documentId }] : []; });
+      .flatMap(([id]) => { const r = byId.get(id); return r ? [r.source, ...(r.alsoPrintedIn ?? [])].map((d) => ({ statementId: s.id, personId: r.personId, documentId: d.documentId })) : []; });
   });
 }
 

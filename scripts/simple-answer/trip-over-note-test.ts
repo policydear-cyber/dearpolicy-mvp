@@ -9,7 +9,7 @@ import { checkReading, type SourceDoc } from "@/lib/benefit-table/check";
 import { endedTrips, type Paper } from "@/lib/coverage/trip-ended";
 import type { Household } from "@/lib/simple-chat/library";
 import { runSimpleChat } from "@/lib/simple-chat/hook";
-import { noteTripsOver, type TripCard } from "@/lib/simple-chat/trip-over-note";
+import { amountCards, noteTripsOver, type TripCard } from "@/lib/simple-chat/trip-over-note";
 import type { SimpleModel, SimpleModelCall } from "@/lib/simple-chat/model";
 import type { ChatContext } from "@/lib/chat/workflow";
 
@@ -66,6 +66,17 @@ async function main() {
   const say = (cards: TripCard[], ids = ["a", "b", "c"]) => noteTripsOver(ids.map((id) => ({ id, kind: "fact", text: id, amount: {} })), cards, new Map([["p1", over()]]), () => "Trip plan", (id, text) => ({ id, kind: "uncertainty", text, amount: {} })).map((s) => s.id);
   await test("one note for a trip's several amounts, after the last", () => assert.deepEqual(say([card("a", TRIP), card("b", TRIP), card("c", HOSPITAL)]), ["a", "b", "trip-over-1", "c"]));
   await test("a label shared with a cover in force gets no note", () => assert.deepEqual(say([card("a", TRIP), card("a", HOSPITAL)]), ["a", "b", "c"]));
+
+  // The same plan bought for two trips with the same amounts is one row, read from both schedules.
+  const st = [{ id: "a", kind: "fact", text: "a", amount: {} }], cardsOf = { R1: { text: "a", person: PERSON } }, row = (o: object = {}) => ({ id: "R1", personId: "p1", source: { documentId: TRIP }, ...o });
+  await test("a row that is also another trip's gets no note", () => { const c = amountCards(st, cardsOf, [row({ alsoPrintedIn: [{ documentId: HOSPITAL }] })]); assert.deepEqual(c.map((x) => x.documentId), [TRIP, HOSPITAL]); assert.deepEqual(say(c, ["a"]), ["a"]); });
+  await test("a row printed twice for the trip that is over keeps its note", () => assert.deepEqual(say(amountCards(st, cardsOf, [row({ alsoPrintedIn: [{ documentId: TRIP }] })]), ["a"]), ["a", "trip-over-1"]));
+  await test("another person's row of the same label is not this amount's", () => {
+    const two = { R1: { text: "a", person: PERSON }, R2: { text: "a", person: "Otto Castell" } }, rows = [row(), { id: "R2", personId: "p2", source: { documentId: HOSPITAL } }];
+    assert.deepEqual(amountCards([{ ...st[0], personName: PERSON }] as never, two, rows).map((x) => x.personId), ["p1"]); });
+  await test("a note the answer already has is not said twice", () => {
+    const text = `Trip plan ${NOTE}`, had = [{ id: "a", kind: "fact", text: "a", amount: {} }, { id: "n", kind: "uncertainty", text }];
+    assert.deepEqual(noteTripsOver(had, [card("a", TRIP)], new Map([["p1", over()]]), () => "Trip plan", (id, t) => ({ id, kind: "uncertainty", text: t })).map((s) => s.id), ["a", "n"]); });
 
   for (const f of failures) console.error("FAIL " + f);
   console.log(`trip over note: ${passed} passed, ${failures.length} failed`);
