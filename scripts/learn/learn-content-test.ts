@@ -94,7 +94,19 @@ async function main() {
     assert.match(joined, /same policy number can still cover different people or products/);
     // Critic #426: claims about the product must match what it does (no figure when unsure; illustration not always shown).
     assert.doesNotMatch(joined, /shows both rather than choosing/);
-    assert.match(joined, /does not pick one: it says they differ, or shows no figure/);
+    assert.match(joined, /If documents disagree and one fact cannot be confirmed, no amount is shown/);
+    const appGuide = (slug: string) => guideBySlug(slug)!.sections.flatMap(s => s.blocks.flatMap(blockTexts)).join("\n");
+    const claim = appGuide("making-a-claim"), reading = appGuide("reading-answers"), amounts = appGuide("how-amounts-work");
+    for (const guide of [claim, reading]) {
+      assert.match(guide, /When guided checks are available, choose a person and a listed policy topic/);
+      assert.match(guide, /Open-ended chat and claim estimates are not available in the guided beta/);
+    }
+    assert.match(reading, /document name, excerpt and page/);
+    assert.match(reading, /A printed benefit is not a promise of payment/);
+    assert.match(reading, /If a guided check cannot confirm a printed fact and its page, it does not invent an answer/);
+    assert.match(amounts, /When guided checks are available in DearPolicy, they show confirmed printed facts, not worked scenarios or claim estimates/);
+    assert.match(amounts, /A guided check does not show an amount without a confirmed currency/);
+    assert.doesNotMatch([claim, reading, amounts].join("\n"), /Ask DearPolicy about what happened|DearPolicy shows the first two|When you describe a scenario, it may show a worked illustration|It still tells you what the document says about the benefit|Usually one at a time/);
     assert.doesNotMatch(joined, /often the highest/);
     assert.doesNotMatch(joined, /with your name does\./);
   });

@@ -83,11 +83,14 @@ t("names what is kept, every service that receives it, and how to remove it", ()
   for (const w of [/Anthropic/, /Supabase/, /Vercel/, /Pinecone/, /VirusTotal/, /identity numbers/, /Permanently delete household/, /export/, /do not sell/, /not an insurer/])
     assert.match(page, w, String(w));
 });
-t("every passage DC must settle is marked To confirm (operator, contact, date, staff access, backups, law, processing outside Singapore)", () => {
+t("confirmed operator and contact are exact; all unresolved facts remain marked and unpublished", () => {
+  assert.match(page, /DearPolicy is run by DearPolicy Pte Ltd, based in Singapore\./);
+  assert.match(page, /href="mailto:Hello@dearpolicy\.com">Hello@dearpolicy\.com<\/a>/);
   const marks = page.match(/<ToConfirm>/g) ?? [];
-  assert.ok(marks.length >= 8, `${marks.length} marked passages`);
-  for (const w of [/operating DearPolicy/, /contact email/, /date this notice is published/, /staff may look/, /backups/, /PDPA/, /<ToConfirm>where Anthropic processes/])
+  assert.equal(marks.length, 8, `${marks.length} unresolved passages`);
+  for (const w of [/<ToConfirm>the date this notice is published/, /<ToConfirm>how long Baidu keeps a page/, /<ToConfirm>where Anthropic processes/, /<ToConfirm>when, if ever, DearPolicy staff may look/, /<ToConfirm>how long backups keep/, /<ToConfirm>within how many days/, /<ToConfirm>which data-protection law applies/, /<ToConfirm>if this notice changes/])
     assert.match(page, w, String(w));
+  assert.equal(PRIVACY_NOTICE_FINAL, false);
 });
 console.log(`\nprivacy notice: ${passed} passed, ${failed.length} failed`);
 if (failed.length) process.exit(1);

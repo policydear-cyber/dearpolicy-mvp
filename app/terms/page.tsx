@@ -4,8 +4,8 @@ import { privacyNoticeVisible } from "@/lib/privacy/notice-status";
 
 /**
  * The terms of use for the invite-only beta, in plain English. Public (middleware.ts OPEN_PATHS), so a person can read
- * them before signing up. DRAFT: the passages marked "To confirm" are DC's to settle (who runs the service, which law
- * applies, contact). Static text only: it reads nothing from the database and calls no service. It is published with the
+ * them before signing up. DRAFT: the passages marked "To confirm" are DC's to settle (including which law
+ * applies). The operator and contact are confirmed. Static text only: it reads nothing from the database and calls no service. It is published with the
  * privacy notice, on the same switch (lib/privacy/notice-status.ts): until then the page is "not found" unless the draft
  * preview is on, and nothing links to it.
  */
@@ -31,8 +31,8 @@ export default function TermsPage() {
       <section className="section">
         <h2>Who we are</h2>
         <p>
-          DearPolicy is run by <ToConfirm>the name of the business or person operating DearPolicy, and the country it is based in.</ToConfirm>{" "}
-          You can reach us at <ToConfirm>a contact email address.</ToConfirm>
+          DearPolicy is run by DearPolicy Pte Ltd, based in Singapore.{" "}
+          You can reach us at <a className="text-link" href="mailto:Hello@dearpolicy.com">Hello@dearpolicy.com</a>.
         </p>
       </section>
 

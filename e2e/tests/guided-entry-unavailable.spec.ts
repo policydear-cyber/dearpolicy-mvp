@@ -110,5 +110,28 @@ test("actual typo-mode public surface does not promise available checks",async({
  await expect(landing).not.toContainText("we use the currency you choose");
  await expect(page.locator('meta[name="description"]')).toHaveAttribute("content","Keep your family’s insurance documents together and link each one to the right person.");
  await expect(landing).toContainText("Fictional examples, not a live policy lookup.");
+ // Existing signed-out public smoke includes the three actual Learn guides.
+ for(const [slug,copy] of [
+  ["making-a-claim","When guided checks are available, choose a person and a listed policy topic."],
+  ["reading-answers","A printed benefit is not a promise of payment."],
+  ["how-amounts-work","When guided checks are available in DearPolicy, they show confirmed printed facts, not worked scenarios or claim estimates."],
+ ] as const){
+  await page.goto("/learn/"+slug);
+  const guide=page.getByTestId("learn-guide");
+  await expect(guide).toBeVisible();
+  await expect(guide).toContainText(copy);
+  await expect(page.getByTestId("learn-notice")).toContainText("General education only");
+  await expect(guide).not.toContainText("Ask DearPolicy about what happened.");
+  await expect(guide).not.toContainText("DearPolicy shows the first two");
+  await expect(guide).not.toContainText("When you describe a scenario, it may show a worked illustration.");
+  if(slug!=="how-amounts-work")await expect(guide).toContainText("Open-ended chat and claim estimates are not available in the guided beta.");
+ }
+ // Confirm the operator/contact draft has not become public.
+ for(const [path,testId] of [["/privacy","privacy-notice"],["/terms","terms-of-use"]] as const){
+  await page.goto(path);
+  await expect(page.getByRole("heading",{name:"We couldn’t find that page.",exact:true})).toBeVisible();
+  await expect(page.getByTestId(testId)).toHaveCount(0);
+  await expect(page.getByText("DearPolicy Pte Ltd, based in Singapore.",{exact:false})).toHaveCount(0);
+ }
 });
 });
