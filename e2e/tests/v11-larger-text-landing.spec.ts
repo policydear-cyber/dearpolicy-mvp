@@ -9,16 +9,16 @@ for (const width of [320, 390]) for (const percent of [100, 150, 200]) {
     await page.addStyleTag({ content: `html { -webkit-text-size-adjust: ${percent}% !important; text-size-adjust: ${percent}% !important; }` });
 
     const panel = page.getByRole("tabpanel");
-    const source = page.locator(".landing-doc[data-place=front] .landing-doc-row[data-marked]");
+    const source = page.locator(".landing-doc-row");
     const tabs = page.getByRole("tab");
     await expect(tabs).toHaveCount(4);
     await expect(panel).toContainText("page 2");
     await expect(source).toBeVisible();
-    await expect(page.locator(".landing-story-stage")).toBeHidden();
+    await expect(page.locator(".landing-steps > li")).toHaveCount(3);
 
     const found = await page.evaluate(() => {
       const answer = document.querySelector(".landing-chat")!.getBoundingClientRect();
-      const row = document.querySelector(".landing-doc[data-place=front] .landing-doc-row[data-marked]")!;
+      const row = document.querySelector(".landing-doc-row")!;
       const choices = document.querySelector(".landing-demo-picks")!;
       return {
         answerAboveSource: answer.bottom < row.getBoundingClientRect().top,

@@ -1,12 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Icon } from "@/components/icons";
-import { PolicySheet } from "@/components/policy-sheet";
 import { SHARE_IMAGE, SITE_DESCRIPTION } from "@/lib/public-site/site";
 import { PricingSection } from "@/components/public/pricing-section";
 import { LandingDemo } from "@/components/public/landing-demo";
 import { LandingReveal } from "@/components/public/landing-reveal";
-import { LandingStory, LandingStoryStage } from "@/components/public/landing-story";
 
 /**
  * The public landing page: what a signed-out visitor sees at "/" (middleware.ts serves this page there; the address
@@ -26,10 +24,10 @@ export const metadata: Metadata = {
 };
 
 const OUTCOMES = [
-  { title: "Save your policies", text: "Keep PDFs, scans and photos together." },
-  { title: "Organise by person", text: "Link each policy to a family member." },
-  { title: "Check the source", text: "Ask a question and see the policy page." },
-];
+  { title: "Save your policies", text: "Keep PDFs, scans and photos together.", icon: "folder" },
+  { title: "Organise by person", text: "Link each policy to a family member.", icon: "family" },
+  { title: "Check the source", text: "Ask a question and see the policy page.", icon: "documents" },
+] as const;
 
 // What a household should know before signing up, said once in small print rather than as a section of its own (the
 // footer also says it is not financial advice and that the insurer decides what is paid).
@@ -77,37 +75,25 @@ export default function WelcomePage() {
 
       <section className="landing-section landing-how" aria-labelledby="landing-how">
         <h2 id="landing-how" data-reveal="">How DearPolicy helps</h2>
-        {/* On desktop, the illustration moves through the three outcomes as you scroll. */}
-        <div className="landing-story" data-testid="landing-story">
-          <LandingStoryStage />
-          <ul className="landing-steps" role="list">
-            {OUTCOMES.map((item) => (
-              <li key={item.title}>
-                <h3>{item.title}</h3>
-                <p>{item.text}</p>
-              </li>
-            ))}
-          </ul>
-        </div>
-        <LandingStory />
+        <ul className="landing-steps" role="list">
+          {OUTCOMES.map((item) => (
+            <li key={item.title}>
+              <Icon name={item.icon} />
+              <h3>{item.title}</h3>
+              <p>{item.text}</p>
+            </li>
+          ))}
+        </ul>
         <Link className="text-link landing-guides" href="/learn">Insurance guides <Icon name="arrowRight" /></Link>
       </section>
 
       <PricingSection />
 
       <section className="landing-section landing-cta" aria-labelledby="landing-start" data-reveal="">
-        <div className="landing-cta-text">
-          <h2 id="landing-start">Start with one policy</h2>
-          <div className="landing-actions">
-            <Link className="button landing-cta-button" href="/signup">Start free</Link>
-            <span className="landing-signin"><Link className="text-link" href="/login">Sign in</Link></span>
-          </div>
-        </div>
-        {/* A fan of policy sheets, drawn: one sheet per kind of cover is how Home shows a person's cover. */}
-        <div className="landing-fan" aria-hidden="true">
-          <PolicySheet card="ci" icon="pulse" title="Critical illness" />
-          <PolicySheet card="death" icon="heart" title="Death" />
-          <PolicySheet card="hospital" icon="hospital" title="Hospital stay" />
+        <h2 id="landing-start">Start with one policy</h2>
+        <div className="landing-actions">
+          <Link className="button landing-cta-button" href="/signup">Start free</Link>
+          <span className="landing-signin"><Link className="text-link" href="/login">Sign in</Link></span>
         </div>
       </section>
 
