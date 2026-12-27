@@ -26,15 +26,15 @@ export const metadata: Metadata = {
 };
 
 const OUTCOMES = [
-  { title: "Your policies, together", text: "Keep PDFs, scans and photos from different insurers in one place." },
-  { title: "A place for each person", text: "Link each document to the family member it applies to." },
-  { title: "Answers you can check", text: "Ask in your own words and go straight to the source page." },
+  { title: "Save your policies", text: "Keep PDFs, scans and photos together." },
+  { title: "Organise by person", text: "Link each policy to a family member." },
+  { title: "Check the source", text: "Ask a question and see the policy page." },
 ];
 
 // What a household should know before signing up, said once in small print rather than as a section of its own (the
 // footer also says it is not financial advice and that the insurer decides what is paid).
 const FINE_PRINT: Array<{ text: string }> = [
-  { text: "Amounts keep the currency your document prints. If it shows only \u201c$\u201d, DearPolicy reads it in the currency you choose when you sign up." },
+  { text: "We keep the currency shown. For \u201c$\u201d alone, we use the currency you choose at sign-up." },
 ];
 
 export default function WelcomePage() {
@@ -45,7 +45,7 @@ export default function WelcomePage() {
         <div className="landing-hero-text">
           <h1 id="landing-title">When your family needs answers.</h1>
           <p className="landing-lead">
-            Understand your family&rsquo;s insurance today, so you know where to look when something happens.
+            Find answers in your family&rsquo;s insurance policies.
           </p>
           <div className="landing-actions">
             <Link className="button primary" href="/signup" data-testid="landing-sign-up">Start free</Link>
@@ -60,15 +60,15 @@ export default function WelcomePage() {
       </section>
 
       <section className="landing-moment" aria-labelledby="landing-moment" data-reveal="">
-        <h2 id="landing-moment">One less thing to look for on a difficult day.</h2>
+        <h2 id="landing-moment">One less worry on a hard day.</h2>
         <p>
-          When someone gets hurt, digging through your inbox is the last thing you want to do. Keep your policies together for the day you need them.
+          Keep your policies together before you need them.
         </p>
       </section>
 
       <section className="landing-proof" id="try-dearpolicy" aria-labelledby="landing-proof-title">
-        <h2 id="landing-proof-title">See how DearPolicy answers</h2>
-        <p>Pick a question about a fictional policy.</p>
+        <h2 id="landing-proof-title">Try a sample question</h2>
+        <p>Explore fictional policies.</p>
         {/* The demo uses a made-up family and insurer. */}
         <figure className="landing-example" aria-label="Example questions and answers">
           <LandingDemo />
@@ -90,7 +90,7 @@ export default function WelcomePage() {
           </ul>
         </div>
         <LandingStory />
-        <Link className="text-link landing-guides" href="/learn">Read the free insurance guides <Icon name="arrowRight" /></Link>
+        <Link className="text-link landing-guides" href="/learn">Insurance guides <Icon name="arrowRight" /></Link>
       </section>
 
       <PricingSection />
@@ -100,11 +100,11 @@ export default function WelcomePage() {
           <h2 id="landing-start">Start with one policy</h2>
           <div className="landing-actions">
             <Link className="button landing-cta-button" href="/signup">Start free</Link>
-            <span className="landing-signin">Already have one? <Link className="text-link" href="/login">Sign in</Link></span>
+            <span className="landing-signin"><Link className="text-link" href="/login">Sign in</Link></span>
           </div>
         </div>
         {/* A fan of policy sheets, drawn: one sheet per kind of cover is how Home shows a person's cover. */}
-        <div className="landing-fan">
+        <div className="landing-fan" aria-hidden="true">
           <PolicySheet card="ci" icon="pulse" title="Critical illness" />
           <PolicySheet card="death" icon="heart" title="Death" />
           <PolicySheet card="hospital" icon="hospital" title="Hospital stay" />

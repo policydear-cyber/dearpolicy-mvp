@@ -11,10 +11,10 @@ function test(name: string, fn: () => void) {
   try { fn(); passed++; } catch (error) { failures.push(`${name}: ${error instanceof Error ? error.message : String(error)}`); }
 }
 const landing = readFileSync("app/welcome/page.tsx", "utf8");
-const line = /text: "(Amounts keep the currency[^"]*)"/.exec(landing)?.[1] ?? "";
+const line = /text: "(We keep the currency[^"]*)"/.exec(landing)?.[1] ?? "";
 
-test("L1 the currency line exists and keeps what the document prints", () => { assert.match(line, /^Amounts keep the currency your document prints\./); });
-test("L2 it says what happens when a document shows only a dollar sign, in plain words", () => { assert.match(line, /If it shows only \\u201c\$\\u201d, DearPolicy reads it in the currency you choose when you sign up\.$/); });
+test("L1 the currency line exists and keeps what the document prints", () => { assert.match(line, /^We keep the currency shown\./); });
+test("L2 it says what happens when a document shows only a dollar sign, in plain words", () => { assert.match(line, /For \\u201c\$\\u201d alone, we use the currency you choose at sign-up\.$/); });
 test("L3 no jargon: the word 'bare' and the claim 'never guessed' are gone from the landing page", () => { assert.doesNotMatch(landing, /\bbare\b/i); assert.doesNotMatch(landing, /never guessed/i); });
 
 const reset = readFileSync("app/reset-password/page.tsx", "utf8");

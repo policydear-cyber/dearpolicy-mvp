@@ -602,12 +602,14 @@ test("the Policy currency text says a bare $ is read in the household's currency
   const page = read("app/household/page.tsx");
   assert.match(page, /Amounts printed with only “\$” or no currency are read in this currency\. A currency printed in the document, such as S\$ or US\$, comes first\./);
   assert.doesNotMatch(page, /left as they are/, "a bare $ is never said to be left alone");
-  assert.match(read("app/welcome/page.tsx"), /If it shows only \\u201c\$\\u201d, DearPolicy reads it in the currency you choose when you sign up/);
+  assert.match(read("app/welcome/page.tsx"), /For \\u201c\$\\u201d alone, we use the currency you choose at sign-up/);
 });
 
 test("the pricing section does not promise an upgrade the app cannot sell yet (DC 27 Nov)", () => {
   const pricing = read("components/public/pricing-section.tsx");
-  assert.match(pricing, /Every account starts on Free, with no card needed\. Plus and Family are coming soon\./);
+  assert.match(pricing, /<summary>Plus and Family <span>Coming soon<\/span><\/summary>/);
+  assert.match(pricing, /data-testid="pricing-start-free"/);
+  assert.match(read("app/welcome/page.tsx"), /No card needed\./);
   assert.doesNotMatch(pricing, /Upgrade any time/);
 });
 

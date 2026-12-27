@@ -78,9 +78,9 @@ test("M7 the desktop pile holds its place and phones read the answer before the 
 test("M8 the outcomes stay careful and the fine print stays on the page, both announced as lists", () => {
   assert.match(page, /<ul className="landing-steps" role="list">/);
   assert.match(page, /<ul className="landing-fineprint" role="list" aria-label="Good to know">[\s\S]*FINE_PRINT\.map/);
-  assert.match(page, /title: "A place for each person", text: "Link each document to the family member it applies to\."/);
+  assert.match(page, /title: "Organise by person", text: "Link each policy to a family member\."/);
   assert.doesNotMatch(page, /who is covered for what/);
-  assert.match(page, /title: "Your policies, together", text: "Keep PDFs, scans and photos from different insurers in one place\."/);
+  assert.match(page, /title: "Save your policies", text: "Keep PDFs, scans and photos together\."/);
   assert.ok(page.indexOf('className="landing-family"') < page.indexOf('className="landing-moment"'));
   assert.ok(page.indexOf('className="landing-moment"') < page.indexOf('<LandingDemo />'));
   assert.ok(page.indexOf('<LandingDemo />') < page.indexOf('id="landing-how"'));

@@ -54,6 +54,20 @@ html:has(.public-shell .public-header :focus-visible) { scroll-padding-top: 0px;
 .landing-proof > p { margin: 0 0 var(--sp-4); color: var(--ink-2); }
 .landing-guides { margin-top: var(--sp-3); }
 
+/* Lead with the available plan. Paid plans and the FAQ can be opened in place. */
+.landing-free { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--sp-3); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); padding: var(--sp-4); margin-bottom: var(--sp-2); }
+.landing-free h3, .landing-free p { margin: 0; }
+.landing-free p { color: var(--ink-2); }
+.landing-free .landing-free-price { color: var(--ink); font-size: var(--fs-2xl); font-weight: 700; margin-bottom: var(--sp-1); }
+.landing-free-price span { color: var(--muted); font-size: var(--fs-sm); font-weight: 400; }
+.landing-pricing-details { border-bottom: 1px solid var(--line); }
+.landing-pricing-details summary { cursor: pointer; padding: var(--sp-3) var(--sp-1); min-height: 48px; font-weight: 650; }
+.landing-pricing-details summary span { margin-inline-start: var(--sp-1); color: var(--muted); font-size: var(--fs-sm); font-weight: 400; }
+.landing-pricing-details .plan-cards-wrap, .landing-pricing-details dl { margin: 0 0 var(--sp-3); }
+.landing-pricing-details dl { padding-inline: var(--sp-1); }
+.landing-pricing-details dt { font-weight: 650; margin-bottom: var(--sp-1); }
+.landing-pricing-details dd { margin: 0 0 var(--sp-3); color: var(--ink-2); max-width: 66ch; }
+
 /* The demo panel: questions to pick, the pile of documents, and the answer. */
 .landing-example { margin: 0; background: var(--surface); border-radius: var(--r-lg); padding: var(--sp-4); display: grid; gap: var(--sp-3); box-shadow: var(--sheet-shadow); }
 :root[data-theme="dark"] .landing-example { background: var(--surface-2); box-shadow: var(--shadow-float); }
@@ -227,7 +241,9 @@ html:has(.public-shell .public-header :focus-visible) { scroll-padding-top: 0px;
   .landing-steps { gap: 0; }
   .landing-steps > li { border-bottom: 1px solid var(--paper-line); padding-block: var(--sp-3); }
   .landing-steps p { font-size: var(--fs-md); max-width: none; }
-  .landing-fan { height: 200px; margin-bottom: calc(-1 * clamp(32px, 5vw, 72px)); }
+  .landing-fan { display: none; }
+  .landing-cta { margin-top: var(--sp-5); }
+  .landing-pricing { padding-top: var(--sp-5); }
 }
 @media (max-width: 640px) {
   .public-header { padding: var(--sp-2) var(--sp-3); gap: var(--sp-2); }
@@ -235,7 +251,6 @@ html:has(.public-shell .public-header :focus-visible) { scroll-padding-top: 0px;
   .public-nav-link { padding: 0 var(--sp-2); }
   .landing-actions .button { flex: 1 1 auto; }
   .landing-example { padding: var(--sp-3); margin-inline: calc(-1 * var(--sp-2)); }
-  .landing-fan .policy-sheet { width: 150px; }
 }
 @media (pointer: coarse) { .landing-pick { min-height: 44px; } }
 /* A narrow phone: the headline keeps to three lines. */
