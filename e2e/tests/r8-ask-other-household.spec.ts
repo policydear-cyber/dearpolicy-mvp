@@ -16,6 +16,7 @@ async function open(page: Page, chatListFails = false) {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.route("**/api/**", async (route) => {
     const p = new URL(route.request().url()).pathname, m = route.request().method();
+    if (p === "/api/chat/guided" && m === "GET") return json(route, { enabled: false });
     if (p === "/api/family") return json(route, { family: [{ id: "m1", display_name: "Alex Tan", relationship: "self", policy_count: 1 }], householdId: state.openNow });
     if (p === "/api/household") return json(route, { activeHouseholdId: "h1", activeHouseholdName: "The Tan family", activeHouseholdCurrency: "SGD", memberships: [{ householdId: "h1", userId: "u1", role: "owner" }], households: [] });
     if (p === "/api/policies") return json(route, { policies: [{ id: "p1", policy_name: "Family Shield", insurer_name: "Cedar Mutual", processing_status: "ready", linked_people: [] }] });
@@ -70,6 +71,7 @@ test("With both lists failed, nothing is sent and the words are kept", async ({ 
   let asked = 0;
   await page.route("**/api/**", async (route) => {
     const p = new URL(route.request().url()).pathname;
+    if (p === "/api/chat/guided" && route.request().method() === "GET") return json(route, { enabled: false });
     if (p === "/api/chat" && route.request().method() === "POST") { asked++; return json(route, { error: "Something else" }, 500); }
     if (p === "/api/family" || p === "/api/chat/history") return json(route, { error: "Failed" }, 500);
     if (p === "/api/household") return json(route, { activeHouseholdId: "h1", activeHouseholdName: "The Tan family", activeHouseholdCurrency: "SGD", memberships: [{ householdId: "h1", userId: "u1", role: "owner" }], households: [] });

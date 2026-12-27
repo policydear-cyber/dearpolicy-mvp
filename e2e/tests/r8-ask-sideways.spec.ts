@@ -8,7 +8,7 @@ import { test, expect } from "@playwright/test";
 
 for (const [width, height] of [[844, 390], [667, 375], [1024, 540], [1024, 600]]) test(`Nothing covers the question box at ${width}x${height}`, async ({ page }) => {
   await page.setViewportSize({ width, height });
-  await page.route("**/api/**", (route) => route.fulfill({ json: new URL(route.request().url()).pathname === "/api/family" ? { family: [{ id: "p1", display_name: "Alex Rivera", relationship: "self" }] } : new URL(route.request().url()).pathname === "/api/chat/history" ? { conversations: [], nextCursor: null } : {} }));
+  await page.route("**/api/**", (route) => route.fulfill({ json: new URL(route.request().url()).pathname === "/api/chat/guided" && route.request().method() === "GET" ? { enabled: false } : new URL(route.request().url()).pathname === "/api/family" ? { family: [{ id: "p1", display_name: "Alex Rivera", relationship: "self" }] } : new URL(route.request().url()).pathname === "/api/chat/history" ? { conversations: [], nextCursor: null } : {} }));
   await page.goto("/chat");
   const box = page.locator(".chat-composer textarea");
   await expect(box).toBeVisible();

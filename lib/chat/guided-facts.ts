@@ -5,6 +5,7 @@
  * must be verified independently before admitting real households. */
 import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
+import { guidedHistoryReadyPredicate } from "@/lib/lifecycle/guided-inventory";
 import type { ClaimPerson } from "@/lib/claims/person";
 import { bindingFromPage, verifyAnswerFigures } from "./answer-verification";
 import { isValidPolicyStatedLimit, POLICY_STATED_LIMIT_LABEL, POLICY_STATED_LIMIT_NOTICE } from "./monetary-boundary";
@@ -42,8 +43,7 @@ async function householdSourceReady(accountId: string): Promise<boolean> {
   if (truthy(process.env.MALWARE_SCANNING_INTENTIONALLY_DISABLED) || truthy(process.env.DP_GATE_DEBUG)) return false;
   const { rows } = await query<{ ok: boolean }>(
     `SELECT EXISTS(SELECT 1 FROM accounts a WHERE a.id=$1 AND ${activePredicate("a")})
-      AND NOT EXISTS(SELECT 1 FROM policies p WHERE p.account_id=$1
-        AND (p.quarantine_status IS DISTINCT FROM 'scan_clean' OR p.scanned_at IS NULL OR NULLIF(p.scan_provider,'') IS NULL)) AS ok`, [accountId]);
+      AND ${guidedHistoryReadyPredicate("$1")} AS ok`, [accountId]);
   return rows[0]?.ok === true;
 }
 async function currentSource(accountId: string, memberId: string, policyId: string, page: number, hash: string | null | undefined): Promise<Source | null> {
@@ -67,8 +67,7 @@ async function currentSource(accountId: string, memberId: string, policyId: stri
        AND NOT EXISTS(SELECT 1 FROM policy_members other WHERE other.policy_id=p.id AND other.account_id=p.account_id AND other.family_member_id<>f.id)
        AND NOT EXISTS(SELECT 1 FROM policy_member_exclusions x
          WHERE x.account_id=p.account_id AND x.policy_id=p.id AND x.family_member_id=f.id)
-       AND NOT EXISTS(SELECT 1 FROM policies h WHERE h.account_id=p.account_id
-         AND (h.quarantine_status IS DISTINCT FROM 'scan_clean' OR h.scanned_at IS NULL OR NULLIF(h.scan_provider,'') IS NULL))`, [accountId,memberId,policyId,page,hash]);
+       AND ${guidedHistoryReadyPredicate("p.account_id")}`, [accountId,memberId,policyId,page,hash]);
   return rows.length === 1 ? rows[0] : null;
 }
 function exactExcerpt(source: Source, passage: string): string | null {
@@ -229,7 +228,7 @@ async function finalInventoryStillSame(accountId:string,person:ClaimPerson,docs:
  const latest=await ownedNativePolicies(accountId,person.id);
  if(!latest||JSON.stringify(latest)!==JSON.stringify(docs)||latest.some(d=>!ownsPrintedSchedule(d,currentPerson)))return false;
  if(coverages&&JSON.stringify(await scopedCoverages(accountId,person.id,latest))!==JSON.stringify(coverages))return false;
- return true;
+ return householdSourceReady(accountId);
 }
 
 /** Direct source projection only. No model, free question or broad text fallback. */

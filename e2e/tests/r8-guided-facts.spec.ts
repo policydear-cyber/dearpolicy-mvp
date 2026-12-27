@@ -5,12 +5,12 @@ const A="63000000-0000-4000-8000-000000000001",AV="63000000-0000-4000-8000-00000
 const mode=(owner=false)=>({enabled:true,householdId:A,owner,people:[{id:AV,name:"Avery Example"},{id:ROW,name:"Rowan Example"}],topics:[{id:"life_limit",label:"Life insurance sum assured"},{id:"critical_illness_limit",label:"Critical illness limit"},{id:"accident_limit",label:"Personal accident limit"},{id:"cancellation_terms",label:"Cancellation terms"}]});
 const json=(route:Route,body:unknown,status=200)=>route.fulfill({status,contentType:"application/json",body:JSON.stringify(body)});
 async function mock(page:Page,owner=false,badMode=false,badResult=false){
- const posts:unknown[]=[],unexpected:string[]=[],deletes:unknown[]=[];let attempts=0,deleted=false;
+ const posts:unknown[]=[],unexpected:string[]=[],deletes:unknown[]=[];let malformedMode=badMode,deleted=false;
  await page.route("**/api/**",async route=>{
   const req=route.request(),p=new URL(req.url()).pathname,method=req.method();
   if(p==="/api/health")return json(route,{ok:true,hosted:true});
   if(p==="/api/household")return json(route,{activeHouseholdId:A,memberships:[{householdId:A,role:owner?"owner":"member"}]});
-  if(p==="/api/chat/guided"&&method==="GET"){attempts++;return json(route,badMode&&attempts===1?{}:mode(owner));}
+  if(p==="/api/chat/guided"&&method==="GET")return json(route,malformedMode?{}:mode(owner));
   if(p==="/api/chat/guided"&&method==="POST"){
    const body=req.postDataJSON();posts.push(body);
    if(badResult)return json(route,{status:"answer",message:"Malformed synthetic response",facts:[{kind:"printed_limit",document:"Fixture",page:1,excerpt:"Printed line",policyId:CUR}]});
@@ -21,7 +21,7 @@ async function mock(page:Page,owner=false,badMode=false,badResult=false){
   if(p==="/api/chat"||p.startsWith("/api/chat/jobs/")||p.startsWith("/api/chat/history/")||p.startsWith("/api/claims"))unexpected.push(p);
   return json(route,{});
  });
- return {posts,unexpected,deletes};
+ return {posts,unexpected,deletes,allowMode:()=>{malformedMode=false;}};
 }
 for(const [label,width,height] of [["desktop",1280,800],["mobile",320,800]] as const){
  test("guided document fact presentation "+label,async({page})=>{
@@ -50,9 +50,11 @@ for(const [label,width,height] of [["desktop",1280,800],["mobile",320,800]] as c
 }
 test("guided mode malformed response never mounts legacy composer",async({page})=>{
  const m=await mock(page,false,true);await page.goto("/chat");
- await expect(page.getByRole("alert")).toContainText("Ask couldn’t be opened");
+ await expect(page.locator(".page.chat-page").getByRole("alert")).toContainText("Ask couldn’t be opened");
  await expect(page.locator("textarea")).toHaveCount(0);
+ m.allowMode();
  await page.getByRole("button",{name:"Try again"}).click();await expect(page.getByTestId("guided-ask")).toBeVisible();
+ await expect(page.locator("textarea")).toHaveCount(0);
  expect(m.posts).toEqual([]);expect(m.unexpected).toEqual([]);
 });
 test("guided owner may delete metadata without opening old answers",async({page})=>{
@@ -69,5 +71,5 @@ test("guided owner may delete metadata without opening old answers",async({page}
 test("guided malformed fact cannot display as a checked answer",async({page})=>{
  const m=await mock(page,false,false,true);await page.goto("/chat");await expect(page.getByTestId("guided-ask")).toBeVisible();
  await page.getByLabel("Whose policy?").selectOption(AV);await page.getByLabel("What would you like to check?").selectOption("life_limit");await page.getByRole("button",{name:"Check policy"}).click();
- await expect(page.getByRole("alert")).toContainText("We couldn’t confirm an answer");await expect(page.getByTestId("guided-result")).toHaveCount(0);expect(m.posts.length).toBe(1);expect(m.unexpected).toEqual([]);
+ await expect(page.getByTestId("guided-ask").getByRole("alert")).toContainText("We couldn’t confirm an answer");await expect(page.getByTestId("guided-result")).toHaveCount(0);expect(m.posts.length).toBe(1);expect(m.unexpected).toEqual([]);
 });

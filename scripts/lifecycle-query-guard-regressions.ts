@@ -115,6 +115,7 @@ function unguardedOccurrences(text: string, table: GuardedTable): number {
  */
 const INTENTIONAL_INTERNAL_READS: Record<string, string> = {
   "lib/lifecycle/coordinator.ts": "the deletion coordinator itself -- must read a resource regardless of its current lifecycle state to validate/transition/retry a deletion request",
+  "lib/lifecycle/guided-inventory.ts": "one account-scoped boolean existence check of retained scanner/role metadata to hold guided facts; no deleted content or row return",
   "lib/lifecycle/amendment-metadata.ts": "metadata only (role, numbers, active/superseded, dates; never text) of removed amendment documents, so a deleted endorsement is reported as 'current terms unconfirmed', not as the insurer reversing it",
 };
 
@@ -142,6 +143,13 @@ async function main() {
       violations.push(
         `${relative}: listed in INTENTIONAL_INTERNAL_READS ("${INTENTIONAL_INTERNAL_READS[relative]}") but never calls readIncludingDeletedForInternalUse() -- the exception claim is not backed by the documentation marker it requires (lib/lifecycle/scopes.ts)`,
       );
+    }
+
+    if (relative === "lib/lifecycle/guided-inventory.ts") {
+      const reads = TABLES.flatMap((table) => [...text.matchAll(new RegExp(`\\b(from|join)\\s+${table}\\b(?!_)`, "gi"))]);
+      if (reads.length !== 1 || reads[0]?.[0].toLowerCase() !== "from policies" || !text.includes("NOT EXISTS(SELECT 1 " + "FROM policies h WHERE h.account_id=")) {
+        violations.push(`${relative}: guided history exception must contain exactly one policies existence-read site`);
+      }
     }
 
     for (const table of TABLES) {

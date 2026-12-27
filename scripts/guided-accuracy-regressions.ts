@@ -57,7 +57,7 @@ async function main(){
  await T("GF08 trip cancellation only and no cancellation terms",async()=>{await page(BASE.replace("Cancellation requires written notice to the insurer.","Trip cancellation benefits are subject to the policy."));try{noFact(await post("cancellation_terms"));}finally{await clean();}});
  await T("GF09 qualified death row retains age limit",async()=>{const line="Death: S$250,000, until age 65";await page(BASE.replace("Death sum assured: S$250,000",line));await db.query("UPDATE policy_coverages SET evidence_text=$1 WHERE policy_id=$2 AND category='Death'",[line,CUR]);try{const f=fact(await post("life_limit"),250000,CUR);assert.match(f.excerpt,/until age 65/i);}finally{await clean();await db.query("UPDATE policy_coverages SET evidence_text='Death sum assured: S$250,000' WHERE policy_id=$1 AND category='Death'",[CUR]);}});
  await T("GF09 bare currency or mismatched marker cannot render SGD",async()=>{for(const money of ["$250,000","RM250,000"]){const line="Death sum assured: "+money;await page(BASE.replace("Death sum assured: S$250,000",line));await db.query("UPDATE policy_coverages SET evidence_text=$1 WHERE policy_id=$2 AND category='Death'",[line,CUR]);try{noFact(await post("life_limit"));}finally{await clean();await db.query("UPDATE policy_coverages SET evidence_text='Death sum assured: S$250,000' WHERE policy_id=$1 AND category='Death'",[CUR]);}}});
- await T("GF10 OCR page, unscanned or missing scanner metadata",async()=>{await page(BASE,"ocr");try{noFact(await post("life_limit"));}finally{await clean();}for(const sql of ["quarantine_status='not_scanned_prototype'","scanned_at=NULL","scan_provider=NULL"]){await db.query("UPDATE policies SET "+sql+",updated_at=now() WHERE id=$1",[CUR]);try{noFact(await post("life_limit"));}finally{await clean();}}});
+ await T("GF10 OCR page, unscanned or missing scanner metadata",async()=>{await page(BASE,"ocr");try{noFact(await post("life_limit"));}finally{await clean();}for(const sql of ["quarantine_status='not_scanned_prototype'","scanned_at=NULL","scan_provider=NULL","scan_provider='   '"]){await db.query("UPDATE policies SET "+sql+",updated_at=now() WHERE id=$1",[CUR]);try{noFact(await post("life_limit"));}finally{await clean();}}});
  await T("GF10 historical unscanned old version holds household",async()=>{await db.query("UPDATE policies SET quarantine_status='not_scanned_prototype',scanned_at=NULL WHERE id=$1",[OLD]);try{noFact(await post("life_limit"));}finally{await db.query("UPDATE policies SET quarantine_status='scan_clean',scanned_at=now() WHERE id=$1",[OLD]);}});
 
  // GF hardening controls frozen after QA's source HOLD, before any candidate execution.
@@ -75,6 +75,42 @@ async function main(){
    const n=id(201);await related(n,owner,role,processing,confirmed);
    try{noFact(await post("life_limit"));noFact(await post("cancellation_terms"));}finally{await deleteRelated(n);}
   }
+ });
+ await T("GFH12 retained historical scan metadata holds across lifecycle states",async()=>{
+  // The superseded old version is retained, but never returned as evidence.
+  for(const state of ["active","pending_deletion","soft_deleted","permanently_deleted","audit_tombstone"]){
+   await db.query("UPDATE policies SET lifecycle_state=$2,quarantine_status='not_scanned_prototype',scanned_at=NULL WHERE id=$1",[OLD,state]);
+   try{noFact(await post("life_limit"));noFact(await post("cancellation_terms"));}
+   finally{await db.query("UPDATE policies SET lifecycle_state='active',quarantine_status='scan_clean',scanned_at=now() WHERE id=$1",[OLD]);}
+  }
+  fact(await post("life_limit"),250000,CUR);
+ });
+ await T("GFH13 removed current source cannot be used",async()=>{
+  await db.query("UPDATE policies SET lifecycle_state='pending_deletion' WHERE id=$1",[CUR]);
+  try{noFact(await post("life_limit"));noFact(await post("cancellation_terms"));}
+  finally{await clean();}
+  fact(await post("life_limit"),250000,CUR);
+ });
+ await T("GFH14 retained removed clean amendment holds prior schedule",async()=>{
+  const n=id(204);await related(n,ROW,"endorsement","ready",true);
+  try{
+   for(const state of ["pending_deletion","soft_deleted","permanently_deleted","audit_tombstone"]){
+    await db.query("UPDATE policies SET lifecycle_state=$2 WHERE id=$1",[n,state]);
+    noFact(await post("life_limit"));noFact(await post("cancellation_terms"));
+   }
+   for(const role of [null,"unknown"," unclassified ","legacy_unlabelled"]){
+    await db.query("UPDATE policies SET lifecycle_state='soft_deleted',document_role=$2 WHERE id=$1",[n,role]);
+    noFact(await post("life_limit"));noFact(await post("cancellation_terms"));
+   }
+   await db.query("UPDATE policies SET lifecycle_state='active',document_role='endorsement',superseded_at=now() WHERE id=$1",[n]);
+   noFact(await post("life_limit"));noFact(await post("cancellation_terms"));
+  }finally{await deleteRelated(n);}
+  fact(await post("life_limit"),250000,CUR);
+ });
+ await T("GFH15 another household's unverified historical metadata cannot hold own valid source",async()=>{
+  await db.query("UPDATE policies SET lifecycle_state='soft_deleted',quarantine_status='not_scanned_prototype',scanned_at=NULL WHERE id=$1",[BP]);
+  try{fact(await post("life_limit"),250000,CUR);}
+  finally{await db.query("UPDATE policies SET lifecycle_state='active',quarantine_status='scan_clean',scanned_at=now() WHERE id=$1",[BP]);}
  });
  await T("GFH02 populated Additional insured or Joint lives / other insured label must hold",async()=>{
   for(const l of ["Additional insured: Rowan Example","Joint lives: Avery Example and Rowan Example","Insured: Rowan Example","Insured person 2: Rowan Example"]){
@@ -105,6 +141,23 @@ async function main(){
  // the last selected-page SELECT completes; changes outside that page must
  // still be detected by the final whole-inventory comparison.
  const {pool}=await import("@/lib/db/client");
+ await T("GFH16 historical metadata query failure holds without leaking or fallback",async()=>{
+  for(const scope of ["h.account_id=$1","h.account_id=p.account_id"]){
+   const original=pool.query;let fired=false;
+   pool.query=(async(text:string,params?:unknown[])=>{
+    if(typeof text==="string"&&text.includes("NOT EXISTS(SELECT 1 FROM policies h")&&text.includes(scope)){
+     fired=true;throw new Error("SYNTHETIC_META_QUERY_FAILURE");
+    }
+    return (original as any)(text,params);
+   }) as typeof pool.query;
+   try{
+    const r=await post("life_limit");noFact(r);assert.equal(r.code,503);
+    assert.doesNotMatch(JSON.stringify(r.a),/SYNTHETIC_META_QUERY_FAILURE/);
+    assert.ok(fired,"historical query failure injection point not reached");
+   }finally{pool.query=original;}
+  }
+  fact(await post("life_limit"),250000,CUR);
+ });
  async function duringSelectedSource(mut:()=>Promise<void>,work:()=>Promise<void>){
   const original=pool.query;let fired=false;
   pool.query=(async(text:string,params?:unknown[])=>{
@@ -147,6 +200,6 @@ async function main(){
  });
  await T("GF11 strict freeform/unsupported extra fields",async()=>{for(const r of [await post("claim_decision"),await post("life_limit",AV,{question:"Should I cancel EquaLife?"}),await post("life_limit",AV,{amount:1000}),await post("life_limit",AV,{household:B})])assert.ok([400,409].includes(r.code));});
  await T("GF12 exact no network and no paid calls",async()=>{assert.deepEqual(h.networkCalls,[]);});
- console.log(JSON.stringify({passed,failures,network:h.networkCalls.length}));await db.close();process.exit(failures.length||passed!==30?1:0);
+ console.log(JSON.stringify({passed,failures,network:h.networkCalls.length}));await db.close();process.exit(failures.length||passed!==35?1:0);
 }
 main().catch(e=>{console.error(e);process.exit(1)});

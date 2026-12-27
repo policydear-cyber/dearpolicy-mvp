@@ -61,6 +61,7 @@ async function mock(page: Page, answer: unknown) {
   let polls = 0;
   await page.route("**/api/**", async (route) => {
     const p = new URL(route.request().url()).pathname, method = route.request().method();
+    if (p === "/api/chat/guided" && method === "GET") return json(route, { enabled: false });
     if (p === "/api/family") return json(route, { family: FAMILY });
     if (p === "/api/chat/history" && method === "GET") return json(route, { conversations: [], nextCursor: null });
     if (p === "/api/chat" && method === "POST") return json(route, { conversationId: "c-new", conversationRevision: 1, jobId: "job-1", familyMemberId: null });

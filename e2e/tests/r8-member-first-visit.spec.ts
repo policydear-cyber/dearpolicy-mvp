@@ -13,6 +13,7 @@ const empty = (family: unknown[]) => ({ family, activeMember: family[0] ?? null,
 async function mock(page: Page, role: "owner" | "member" | "fail", family: unknown[], roleDelayMs = 0) {
   await page.route("**/api/**", async (route) => {
     const p = new URL(route.request().url()).pathname;
+    if (p === "/api/chat/guided" && route.request().method() === "GET") return json(route, { enabled: false });
     if (p === "/api/household") {
       if (roleDelayMs) await new Promise((r) => setTimeout(r, roleDelayMs));
       if (role === "fail") return route.fulfill({ status: 500, body: "" });

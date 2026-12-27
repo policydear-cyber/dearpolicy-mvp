@@ -21,6 +21,7 @@ async function mock(page: Page, failing: { paths: string[]; how: Failure }) {
   await page.route("**/api/**", async (route) => {
     const p = new URL(route.request().url()).pathname;
     if (failing.how && failing.paths.includes(p)) return failing.how === "lost" ? route.abort("connectionfailed") : json(route, { error: "Database error" }, 500);
+    if (p === "/api/chat/guided" && route.request().method() === "GET") return json(route, { enabled: false });
     if (p === "/api/household") return json(route, HOUSEHOLD);
     if (p === "/api/household/members") return json(route, { members: [{ householdId: "h1", userId: "u1", role: "owner", createdAt: "2026-01-01", email: "alex@example.test", isSelf: true }] });
     if (p === "/api/family") return json(route, FAMILY);

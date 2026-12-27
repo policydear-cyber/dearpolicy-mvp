@@ -18,6 +18,7 @@ const emptyHome = (uploadsNotRead: number) => ({ family: [alex], activeMember: a
 async function mock(page: Page, opts: { role: "owner" | "member"; policies: unknown[]; table?: boolean; tableLocked?: boolean }) {
   await page.route("**/api/**", async (route) => {
     const p = new URL(route.request().url()).pathname;
+    if (p === "/api/chat/guided" && route.request().method() === "GET") return json(route, { enabled: false });
     if (p === "/api/household") return json(route, { activeHouseholdId: "h1", memberships: [{ householdId: "h1", role: opts.role }] });
     if (p === "/api/dashboard") return json(route, emptyHome(opts.policies.length));
     if (p === "/api/premiums/summary") return json(route, { people: [{ id: "m1", display_name: "Wei Ming", premiums: NO_PREMIUM }] });
