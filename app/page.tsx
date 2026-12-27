@@ -167,6 +167,7 @@ export default function DashboardPage(){
     {!loading&&!personEmpty&&!covered.length&&!data?.reading&&<HomeNotFound missing={[]} paperOnly={homeGaps(data?.coverages??[]).paperOnly} memberId={active?.id??""} name={name} pending={data?.gapsPending===true} saidDied={data?.saidDied===true}/>}
     {/* When each policy ends, as printed; a passed date asks for proof of renewal (DC 19 Nov). */}
     {!loading&&!personEmpty&&returning&&<HomePolicyDates memberId={active?.id} onChanged={()=>void load(want.current,true)} saidDied={data?.saidDied===true}/>}
+  {!emptyPortfolio&&!data?.error&&<Link href={`/chat${active?.id?`?member=${encodeURIComponent(active.id)}`:""}`} className="home-ask-fab button primary" aria-label="Ask DearPolicy" data-hidden={askInView?"true":undefined} aria-hidden={askInView?true:undefined} tabIndex={askInView?-1:undefined}><Icon name="ask"/>Ask DearPolicy</Link>}
    </section>
    {!data?.error&&<HomeAsk memberId={active?.id} name={name} viewerIsPerson={role==="owner"&&active?.relationship==="self"} kinds={covered.map(c=>c.category)} under18={active?.under_18===true} noDocuments={personEmpty||(!covered.length&&active?.cover_count===0)} saidDied={data?.saidDied===true}/>}
   </div>
@@ -192,7 +193,7 @@ export default function DashboardPage(){
   </>}
   {/* Phone: Ask stays one tap away, but steps aside while Home's own ask box is on screen, and an empty household has
       nothing to ask about yet (its first step is to add people or upload), so the button never covers that box or a step. */}
-  {!emptyPortfolio&&!data?.error&&<Link href={`/chat${active?.id?`?member=${encodeURIComponent(active.id)}`:""}`} className="home-ask-fab button primary" aria-label="Ask DearPolicy" data-hidden={askInView?"true":undefined} aria-hidden={askInView?true:undefined} tabIndex={askInView?-1:undefined}><Icon name="ask"/>Ask DearPolicy</Link>}
+
  </div>;
 }
 

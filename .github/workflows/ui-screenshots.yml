@@ -41,9 +41,10 @@ jobs:
           const dashboard={family,activeMember:family[0],coverages,reading:0,premiums:{monthly:180,annual:2160,currency:'SGD',items:[]},reminders:[],unclaimed:[],quality:{needsReview:0,referenceDocs:0,personalDocs:4},gapsPending:false};
           (async()=>{
            const browser=await chromium.launch({headless:true});
-           for(const [size,width,height] of [['desktop',1440,1000],['mobile',390,844]]){
+           for(const [size,width,height] of [['desktop',1440,1000],['mobile',390,844],['mobile-dark',390,844]]){
             sample=fixtures.find(x=>x.id==='32-limits');
-            const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1,isMobile:size==='mobile',hasTouch:size==='mobile'});
+            const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1,isMobile:size.startsWith('mobile'),hasTouch:size.startsWith('mobile')});
+            if(size==='mobile-dark')await page.addInitScript(()=>localStorage.setItem('dearpolicy-theme','dark'));
             page.on('pageerror',e=>console.log(size,'PAGE ERROR',e.message));
             await page.route('**/api/**',async route=>{
              const p=new URL(route.request().url()).pathname, method=route.request().method();

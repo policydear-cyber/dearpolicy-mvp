@@ -159,17 +159,61 @@ for (const size of SIZES) {
         const row = group.getByTestId("policy-limit-row").nth(sameBefore);
         await expect(row.locator(".policy-limit-figure strong")).toHaveText(limit.amountText);
         if (limit.ownerName) await expect(row.locator(".policy-limit-person")).toHaveText(limit.ownerName);
-        await expect(row.locator("summary")).toContainText(limit.citation.policyName);
-        await expect(row.locator("blockquote")).not.toBeVisible();
-        const summary = row.locator("summary");
-        await summary.click();
-        await expect(row.locator("blockquote")).toBeVisible();
-        await expect(row.locator("blockquote")).toHaveText(limit.quote);
-        await summary.click();
+        const shared = group.locator(".policy-limit-source.shared");
+        const source = await shared.count() ? shared : row.locator(".policy-limit-source");
+        const sameTitle = limits.filter(l => l.benefitTitle === limit.benefitTitle);
+        if (await shared.count()) {
+          expect(sameTitle.length).toBeGreaterThan(1);
+          for (const other of sameTitle) {
+            expect(other.citation).toEqual(limit.citation);
+            expect(other.quote).toBe(limit.quote);
+          }
+        }
+        await expect(source.locator("summary")).toContainText(limit.citation.policyName);
+        await expect(source.locator("blockquote")).not.toBeVisible();
+        await source.locator("summary").click();
+        await expect(source.locator("blockquote")).toBeVisible();
+        await expect(source.locator("blockquote")).toHaveText(limit.quote);
+        await source.locator("summary").click();
       }
       await expect(section.locator("details[open]")).toHaveCount(0);
       expect(await issues(page, size.minTarget)).toEqual([]);
       await shot(page, size.name, "limits-collapsed");
+    });
+
+    test("same benefit title with distinct policy sources does not share evidence", async ({ page }) => {
+      const base = ALL.find(c => c.id === "32-limits")!;
+      const initial = base.answer.policyStatedLimits![0];
+      const altered = { ...initial, ownerName: "Another person", citation: { ...initial.citation, policyId: "other-demo-policy", policyName: "Other example policy", pageStart: 7, pageEnd: 7 }, quote: "Different original policy passage." };
+      await mockHousehold(page, { answer: { ...base.answer, policyStatedLimits: [initial, altered] } });
+      await openChat(page);
+      await ask(page, base.question);
+      const section=page.getByTestId("policy-stated-limits");
+      await expect(section).toBeVisible({ timeout: 20_000 });
+      await expect(section.locator(".policy-limit-group")).toHaveCount(1);
+      await expect(section.getByTestId("policy-limit-row")).toHaveCount(2);
+      await expect(section.locator(".policy-limit-source.shared")).toHaveCount(0);
+      await expect(section.getByTestId("policy-limit-row").nth(1).locator("summary")).toContainText("Other example policy");
+      await section.getByTestId("policy-limit-row").nth(1).locator("summary").click();
+      await expect(section.getByTestId("policy-limit-row").nth(1).locator("blockquote")).toHaveText(altered.quote);
+    });
+
+    test("completed preliminary claim puts the status and evidence action before the full original explanation", async ({ page }) => {
+      const base = ALL.find(c => c.id === "50-claim-conclusion")!;
+      await mockHousehold(page, { answer: base.answer });
+      await openChat(page);
+      await ask(page, base.question);
+      const body=page.locator(".message.assistant .message-body:not(.thinking)");
+      const notice=body.getByTestId("preliminary-assessment");
+      await expect(notice).toBeVisible({ timeout: 20_000 });
+      const action=body.getByRole("link", {name: /Upload documents for this claim/});
+      const narrative=body.getByTestId("preliminary-narrative");
+      await expect(action).toBeVisible();
+      await expect(narrative).toBeVisible();
+      await expect(narrative).toContainText("Harbourfront Logistics");
+      expect(await notice.evaluate(el=>el.getBoundingClientRect().top)).toBeLessThan(await action.evaluate(el=>el.getBoundingClientRect().top));
+      expect(await action.evaluate(el=>el.getBoundingClientRect().top)).toBeLessThan(await narrative.evaluate(el=>el.getBoundingClientRect().top));
+      expect(await issues(page,size.minTarget)).toEqual([]);
     });
 
     for (const c of size.cases) {

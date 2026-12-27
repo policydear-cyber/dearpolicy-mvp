@@ -32,9 +32,19 @@ import { applyReplaced,type ReplacedAnswer } from "@/lib/chat/replaced-live";
 import { COVER_NOTE } from "@/lib/chat/cover-note";
 import { UpgradeLink, UpgradePrompt, usePlanStatus } from "@/components/plan-status";
 
-/** These are printed limits, never a claim estimate. Group only the identical benefit
- * title: every original entry retains its own person, printed figure, source and quote.
- * No totals, currency conversion, inference, or deduplication. */
+/** Only collapse a source when every displayed citation field and the quote match.
+ * The person and amount rows remain distinct, even when the source is shared. */
+function sameLimitSource(a:PolicyStatedLimit,b:PolicyStatedLimit){
+  return a.quote===b.quote&&JSON.stringify(a.citation)===JSON.stringify(b.citation);
+}
+function LimitSource({limit,shared=false}:{limit:PolicyStatedLimit;shared?:boolean}){
+  return <details className={`policy-limit-source${shared?" shared":""}`}>
+    <summary><span>{shared?"Source for all rows: ":"Source: "}{limit.citation.policyName}{limit.citation.pageStart!=null? " · p. "+limit.citation.pageStart+(limit.citation.pageEnd!=null&&limit.citation.pageEnd!==limit.citation.pageStart?"–"+limit.citation.pageEnd:""):""}</span></summary>
+    <blockquote>{limit.quote}</blockquote>
+  </details>;
+}
+/** Group identical benefit titles, never money. Each row keeps its own person and
+ * printed figure, and its source remains either on that row or shared explicitly. */
 function PolicyLimits({limits}:{limits:PolicyStatedLimit[]}){
   const groups=new Map<string,PolicyStatedLimit[]>();
   for(const limit of limits){
@@ -46,20 +56,33 @@ function PolicyLimits({limits}:{limits:PolicyStatedLimit[]}){
       <h2>{POLICY_STATED_LIMIT_LABEL}</h2>
       <p>{POLICY_STATED_LIMIT_NOTICE}</p>
     </header>
-    <div className="policy-limit-groups">{Array.from(groups,([title,entries])=><section className="policy-limit-group" key={title}>
-      <h3>{title}</h3>
-      {entries.map((limit,i)=><div className="policy-stated-limit" key={i} data-testid="policy-limit-row">
-        <div className="policy-limit-figure">
-          {limit.ownerName?<span className="policy-limit-person">{limit.ownerName}</span>:null}
-          <strong>{limit.amountText}</strong>
-        </div>
-        <details className="policy-limit-source">
-          <summary><span>Source: {limit.citation.policyName}{limit.citation.pageStart!=null? " · p. "+limit.citation.pageStart+(limit.citation.pageEnd!=null&&limit.citation.pageEnd!==limit.citation.pageStart?"–"+limit.citation.pageEnd:""):""}</span></summary>
-          <blockquote>{limit.quote}</blockquote>
-        </details>
-      </div>)}
-    </section>)}</div>
+    <div className="policy-limit-groups">{Array.from(groups,([title,entries])=>{
+      const shared=entries.length>1&&entries.every(limit=>sameLimitSource(entries[0],limit));
+      return <section className="policy-limit-group" key={title}>
+        <h3>{title}</h3>
+        {entries.map((limit,i)=><div className="policy-stated-limit" key={i} data-testid="policy-limit-row">
+          <div className="policy-limit-figure">
+            {limit.ownerName?<span className="policy-limit-person">{limit.ownerName}</span>:null}
+            <strong>{limit.amountText}</strong>
+          </div>
+          {!shared?<LimitSource limit={limit}/>:null}
+        </div>)}
+        {shared?<LimitSource limit={entries[0]} shared/>:null}
+      </section>;
+    })}</div>
   </section>;
+}
+
+/** Only a completed preliminary overview has a clear status to put before the
+ * narrative. Pending questions, withdrawn answers and plain replies keep their
+ * original reading order. All original narrative remains visible. */
+function preliminaryOverview(answer:ChatAnswer|undefined){
+  return !!answer&&answer.assessmentKind==="preliminary"&&!answer.invalidated&&!answer.questions.length
+    &&!answer.factFinding?.some(plan=>plan.nextQuestions.length)
+    &&(answer.claimItems.some(item=>item.status!=="not_applicable")||!!answer.factFinding?.length);
+}
+function PreliminaryNotice(){
+  return <div className="preliminary-assessment" data-testid="preliminary-assessment" role="note"><strong>No claim estimate yet</strong><p>{PRELIMINARY_ASSESSMENT_NOTICE}</p></div>;
 }
 
 /* V1.1: an answer shows a direct answer, its sources (collapsed), any real
@@ -634,11 +657,12 @@ function ChatContent(){
           {/* An answer that arrives with checked statements is shown as cards (bottom line, one card per amount, sources one tap
               away); the same text otherwise, as before. A claim assessment keeps its own layout. */}
           {message.role==="assistant"&&message.answer?.questions.length&&!message.answer.invalidated&&index===messages.length-1&&(showsCards(message.answer)||uniqueSteps(message.answer.nextSteps).length||message.answer.insurerContacts?.some(c=>c.items?.length))?<FactQuestionPointer target={factQuestionId(message.id??String(index),message.answer.questions[0].id)}/>:null}
+          {message.role==="assistant"&&preliminaryOverview(message.answer)?<PreliminaryNotice/>:null}
           {(()=>{const cards=message.role==="assistant"&&showsCards(message.answer);return <>
           {cards?<AnswerCards answer={message.answer as Parameters<typeof AnswerCards>[0]["answer"]} render={text=>readableDates(customerAnswerText(shown(text)))} prose={[message.content??"",...(message.answer!.details??[])]} sources={<SourceList citations={message.answer!.citations}/>} after={nextStepsAfter(message.answer)} stepsFirst={asksWhatToDo(all.slice(0,index).reverse().find(m=>m.role==="user")?.content)}/>:null}
           {/* A turn that stopped before answering is drawn as a stop, with one tap to a narrower question. */}
           {cards?null:message.role==="assistant"&&isStopped(message.answer,message.content)?<StoppedNotice text={readableDates(customerAnswerText(message.content))} question={all.slice(0,index).reverse().find(m=>m.role==="user")?.content} people={family.map(m=>({id:m.id,name:m.display_name}))} onAsk={(text,id)=>{setQuestion(text.slice(0,MAX_QUESTION_LENGTH));if(id)setMemberId(id);composer.current?.focus();}}/>
-          :message.role==="assistant"?(message.content?<p>{readableDates(customerAnswerText(message.content))}</p>:null):<p>{message.content}</p>}
+          :message.role==="assistant"?(message.content&&!preliminaryOverview(message.answer)?<p>{readableDates(customerAnswerText(message.content))}</p>:null):<p>{message.content}</p>}
           {!cards&&message.answer&&!hasAssessment(message.answer)&&message.answer.questions.length?message.answer.details.map((detail,i)=><p key={"d"+i}>{shown(detail)}</p>):null}
           </>;})()}
           {message.answer?.invalidated?<div className="alert" role="note" data-testid="answer-invalidated" data-reason={message.answer.invalidated.reason}><strong>{message.answer.invalidated.reason==="superseded"?"Replaced.":"Out of date."}</strong> {({policy_deleted:"A policy document this answer relied on has been deleted, so it no longer describes your cover.",documents_added:"Documents have been added since this answer, so it may no longer be right.",person_unlinked:"Someone this answer was about has since been removed from the document it relied on.",superseded:"This answer was replaced by the corrected answer below."} as Record<string,string>)[message.answer.invalidated.reason]??"This answer no longer describes your cover."}</div>:null}
@@ -670,17 +694,18 @@ function ChatContent(){
               coroner's report, bills, receipts) uploads on the claim's own
               evidence page, so the affordance is one clear link, not a
               second uploader. */}
-          {message.answer?.claimSessionId&&(message.answer.factFinding??[]).some(plan=>plan.missingDocuments.length)?<a className="claim-pack-link evidence-upload-link" href={`/claims/${message.answer.claimSessionId}`}>Upload documents for this claim — {[...new Set((message.answer.factFinding??[]).flatMap(plan=>plan.missingDocuments))].slice(0,4).join("; ")} →</a>:null}
+          {message.answer?.claimSessionId&&(message.answer.factFinding??[]).some(plan=>plan.missingDocuments.length)?<a className="claim-pack-link evidence-upload-link" href={`/claims/${message.answer.claimSessionId}`}><Icon name="upload"/><span><strong>Upload documents for this claim</strong><small>{[...new Set((message.answer.factFinding??[]).flatMap(plan=>plan.missingDocuments))].slice(0,4).join("; ")}</small></span><span aria-hidden="true">›</span></a>:null}
           {/* The assessment is shown as it is, never behind a toggle: the questions above it come first. */}
           {(()=>{const detail=<>
-          {message.answer?.factFinding?.length?<div className="fact-finding" data-testid="fact-finding"><small>What DearPolicy still needs</small>{message.answer.factFinding.map((plan,i)=><div className="fact-finding-plan" key={i} data-status={plan.status}>
-            <strong>{plan.subjectName?plan.subjectName+" · ":""}{plan.label}</strong> <span className="fact-finding-status">{factFindingStatusCopy[plan.status]}</span>
+          {message.answer?.factFinding?.length?<div className="fact-finding" data-testid="fact-finding"><h2>What DearPolicy still needs</h2>{message.answer.factFinding.map((plan,i)=><div className="fact-finding-plan" key={i} data-status={plan.status}>
+            <div className="fact-finding-head"><strong>{plan.subjectName?plan.subjectName+" · ":""}{plan.label}</strong><span className="fact-finding-status">{factFindingStatusCopy[plan.status]}</span></div>
             {plan.missingDocuments.length?<p className="fact-finding-documents">Documents: {plan.missingDocuments.join("; ")}</p>:null}
             {plan.reportedAmountsIgnored.length?<p className="fact-finding-reported">Any amount you mentioned is recorded as you reported it. It is not used as your cover or to work out a claim.</p>:null}
           </div>)}</div>:null}
-          {message.answer?.knownFacts?.length?<div className="known-facts"><strong>What we know so far, and what isn&rsquo;t clear yet</strong><div>{message.answer.knownFacts.map((f,i)=><span key={i}>{shown(f)}</span>)}</div></div>:null}
-          {message.answer?.assessmentKind==="preliminary"?<div className="preliminary-assessment" data-testid="preliminary-assessment"><small>Preliminary claim assessment</small><p>{PRELIMINARY_ASSESSMENT_NOTICE}</p></div>:null}
+          {message.answer?.assessmentKind==="preliminary"&&!preliminaryOverview(message.answer)?<PreliminaryNotice/>:null}
           {message.answer?.policyStatedLimits?.length?<PolicyLimits limits={message.answer.policyStatedLimits}/>:null}
+          {message.answer?.knownFacts?.length?<div className="known-facts"><strong>What we know so far, and what isn&rsquo;t clear yet</strong><div>{message.answer.knownFacts.map((f,i)=><span key={i}>{shown(f)}</span>)}</div></div>:null}
+          {preliminaryOverview(message.answer)&&message.content?<div className="preliminary-narrative" data-testid="preliminary-narrative"><h2>Assessment details</h2><p>{readableDates(customerAnswerText(message.content))}</p></div>:null}
           {message.answer?.claimItems.some(item=>item.status!=="not_applicable")?<div className="claim-results">{message.answer.claimItems.filter(item=>item.status!=="not_applicable").map((item,i)=><div className={"claim-result "+item.status} key={i}>
             <div className="claim-result-head"><strong>{item.title}</strong><span>{statusCopy[item.status]}</span></div>{item.preliminaryStatus?<span className="preliminary-status">{preliminaryStatusCopy[item.preliminaryStatus]}</span>:null}<p>{shown(item.reason)}</p>
             {item.conditions.length?<details className="claim-conditions"><summary>{item.conditions.length===1?"1 condition":item.conditions.length+" conditions"}</summary><ul>{item.conditions.map((c,j)=><li key={j}>{shown(c)}</li>)}</ul></details>:null}
