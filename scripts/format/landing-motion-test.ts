@@ -81,9 +81,12 @@ test("M7 the demo pile keeps one height per screen size (no jump when another qu
 test("M8 the outcomes stay careful and the fine print stays on the page, both announced as lists", () => {
   assert.match(page, /<ul className="landing-steps" role="list">/);
   assert.match(page, /<ul className="landing-fineprint" role="list" aria-label="Good to know">[\s\S]*FINE_PRINT\.map/);
-  assert.match(page, /title: "Clear on whose policy is whose"/, "no promise about who is covered: the product shows what each document lists");
+  assert.match(page, /title: "A place for each person", text: "Link each document to the family member it applies to\."/);
   assert.doesNotMatch(page, /who is covered for what/);
-  assert.match(page, /title: "All your family\\u2019s policies in one place"/, "the policies they upload, not every policy automatically");
+  assert.match(page, /title: "Your policies, together", text: "Keep PDFs, scans and photos from different insurers in one place\."/);
+  assert.ok(page.indexOf('className="landing-family"') < page.indexOf('className="landing-moment"'));
+  assert.ok(page.indexOf('className="landing-moment"') < page.indexOf('id="landing-how"'));
+  assert.ok(page.indexOf('id="landing-how"') < page.indexOf('<LandingDemo />'));
 });
 
 test("M9 the scroll story: decoration beside the outcomes in words, the finished scene without script or motion, and an answer that keeps its condition and page", () => {
@@ -105,7 +108,8 @@ test("M9 the scroll story: decoration beside the outcomes in words, the finished
     if (/^\s*\.landing-steps \{ list-style/.test(m[0])) continue;
     assert.match(m[0], /^\s*\.landing\[data-motion="on"\] \.landing-story\[data-story="on"\]/, m[0]);
   }
-  assert.match(css, /\.landing-steps > li \{ min-height: 72vh;[^}]*opacity: \.8;/, "an outcome waiting its turn stays readable (Test engineer, PR 1084: .55 was 2.8:1)");
+  assert.match(css, /\.landing-steps > li \{ min-height: clamp\(180px, 37vh, 320px\);[^}]*opacity: \.8;/, "desktop steps stay readable without taking a whole screen each");
+  assert.match(story, /if \(phone\.matches\) \{\s*delete story\.dataset\.story;\s*delete story\.dataset\.scene;\s*return;/, "the illustration stays still on phones");
   assert.match(css, /@media print \{\n  \.landing\[data-motion="on"\] \.landing-story\[data-story="on"\] \.landing-story-pin \{ position: static; \}/, "printed mid-story, nothing is pinned or faded");
 });
 

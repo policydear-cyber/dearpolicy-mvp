@@ -22,8 +22,7 @@ html:has(.public-shell .public-header :focus-visible) { scroll-padding-top: 0px;
 .public-footer-links a { display: inline-flex; align-items: center; min-height: 44px; }
 
 /* ---- The landing page (app/welcome/page.tsx) ----
-   One idea: the household's own papers are the product. The hero's live demo answers a made-up family's question from the
-   drawn document it comes from (components/public/landing-demo.tsx); the rest of the page is drawn from the same sheets.
+   The opening shows family life. The product section pairs the steps with a demo drawn from a sample policy.
    Tokens only. Motion is transform and opacity only, and none of it runs for anyone who asks for reduced motion. */
 .public-main { overflow-x: clip; }
 .landing { max-width: 1120px; margin: 0 auto; padding: clamp(24px, 4vw, 56px) clamp(16px, 4vw, 40px) clamp(48px, 6vw, 96px); }
@@ -36,13 +35,24 @@ html:has(.public-shell .public-header :focus-visible) { scroll-padding-top: 0px;
 .landing-section { padding: clamp(72px, 10vw, 144px) 0 0; }
 .landing-section .text-link .icon { width: 16px; height: 16px; vertical-align: -3px; }
 
-/* Hero: the headline across the top, then the words and the one action beside the live demo. */
-.landing-hero { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); column-gap: clamp(24px, 4vw, 64px); row-gap: var(--sp-5); align-items: start; }
-.landing-hero h1 { grid-column: 1 / -1; max-width: 22ch; }
-.landing-hero-text { align-self: center; }
-.landing-start-note { margin: var(--sp-3) 0 0; color: var(--muted); font-size: var(--fs-sm); }
-.landing-hero .landing-actions .button { min-height: 56px; padding-inline: var(--sp-5); font-size: var(--fs-lg); }
-.landing-hero .landing-example { grid-column: 2; grid-row: 2; }
+/* Opening: a family moment and a clear way to start. */
+.landing-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(24px, 5vw, 72px); align-items: center; }
+.landing-hero h1 { font-size: clamp(42px, 5vw, 68px); max-width: 15ch; margin-block-end: var(--sp-4); }
+.landing-hero-text { min-width: 0; }
+.landing-hero .landing-lead { max-width: 37ch; }
+.landing-start-note { margin: var(--sp-2) 0 0; color: var(--muted); font-size: var(--fs-sm); }
+.landing-hero .landing-actions .button { min-height: 52px; padding-inline: var(--sp-5); font-size: var(--fs-md); }
+.landing-demo-link, .landing-guides { display: inline-flex; align-items: center; gap: var(--sp-1); min-height: 44px; }
+.landing-demo-link .icon { width: 16px; height: 16px; }
+.landing-family { margin: 0; aspect-ratio: 6 / 5; overflow: hidden; border-radius: var(--r-lg); background: var(--surface-2); }
+.landing-family img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 51% center; }
+.landing-moment { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); gap: var(--sp-5); align-items: center; margin-top: clamp(40px, 7vw, 96px); padding: clamp(24px, 5vw, 64px); border-radius: var(--r-lg); background: var(--brand); color: var(--on-brand); }
+.landing-moment h2 { color: var(--on-brand); margin: 0; text-wrap: pretty; }
+.landing-moment p { margin: 0; max-width: 43ch; font-size: var(--fs-lg); color: var(--on-brand); }
+.landing-proof { margin-top: var(--sp-5); }
+.landing-proof h3 { margin: 0 0 var(--sp-1); }
+.landing-proof > p { margin: 0 0 var(--sp-4); color: var(--ink-2); }
+.landing-guides { margin-top: var(--sp-3); }
 
 /* The demo panel: questions to pick, the pile of documents, and the answer. */
 .landing-example { margin: 0; background: var(--surface); border-radius: var(--r-lg); padding: var(--sp-4); display: grid; gap: var(--sp-3); box-shadow: var(--sheet-shadow); }
@@ -152,11 +162,11 @@ html:has(.public-shell .public-header :focus-visible) { scroll-padding-top: 0px;
 .landing-steps h3 { margin-top: 0; }
 .landing-steps p { margin: 0; color: var(--ink-2); font-size: var(--fs-lg); max-width: 32ch; }
 
-/* Scroll story, playing: the scene stays on screen while each outcome takes its own screenful. */
+/* On desktop the illustration stays in view as each step passes. */
 .landing[data-motion="on"] .landing-story[data-story="on"] .landing-story-pin { position: sticky; top: 96px; z-index: 2; }
-/* The messy pile gets its own stretch of scrolling before the first outcome arrives. */
-.landing[data-motion="on"] .landing-story[data-story="on"] .landing-steps { gap: 0; padding-top: 36vh; }
-.landing[data-motion="on"] .landing-story[data-story="on"] .landing-steps > li { min-height: 72vh; display: flex; flex-direction: column; justify-content: center; opacity: .8; transition: opacity 500ms var(--ease); }
+/* Leave a little space for the opening scene. */
+.landing[data-motion="on"] .landing-story[data-story="on"] .landing-steps { gap: 0; padding-top: 4vh; }
+.landing[data-motion="on"] .landing-story[data-story="on"] .landing-steps > li { min-height: clamp(180px, 37vh, 320px); display: flex; flex-direction: column; justify-content: center; opacity: .8; transition: opacity 500ms var(--ease); }
 .landing[data-motion="on"] .landing-story[data-story="on"] .landing-steps > li[data-active] { opacity: 1; }
 /* Scene 2: each policy with its person, nothing asked yet. */
 .landing[data-motion="on"] .landing-story[data-scene="2"] .landing-story-sheet, .landing[data-motion="on"] .landing-story[data-scene="2"] .landing-story-name { opacity: 1; box-shadow: none; }
@@ -169,8 +179,6 @@ html:has(.public-shell .public-header :focus-visible) { scroll-padding-top: 0px;
 /* Scene 0: the messy drawer. */
 .landing[data-motion="on"] .landing-story[data-scene="0"] .landing-story-sheet { translate: calc(var(--mx) * 1cqw) calc(var(--my) * 1cqh); rotate: var(--mr); }
 
-/* The one line on how it works, and the way to the guides, under the outcomes. */
-.landing-how-line { margin: var(--sp-5) 0 0; color: var(--ink-2); font-size: var(--fs-lg); max-width: 70ch; }
 /* What a household should know before signing up: small print under the close, not a section of its own. */
 .landing-fineprint { list-style: none; margin: var(--sp-4) 0 0; padding: 0; display: grid; gap: var(--sp-1); color: var(--muted); font-size: var(--fs-sm); line-height: 1.55; max-width: 80ch; }
 
@@ -197,23 +205,22 @@ html:has(.public-shell .public-header :focus-visible) { scroll-padding-top: 0px;
 
 /* Tablet and phone: one column, each part its own composition. */
 @media (max-width: 960px) {
-  .landing-hero { grid-template-columns: minmax(0, 1fr); row-gap: var(--sp-4); }
-  .landing-hero .landing-example { grid-column: 1; grid-row: auto; }
-  .landing-hero-text { padding-top: 0; }
+  .landing-hero { gap: var(--sp-5); }
 }
 @media (max-width: 720px) {
+  .landing-hero, .landing-moment { grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); }
+  .landing-hero h1 { font-size: clamp(37px, 10vw, 53px); max-width: 17ch; }
+  .landing-family { aspect-ratio: 3 / 2; }
+  .landing-hero .landing-actions { gap: var(--sp-2) var(--sp-3); }
+  .landing-hero .landing-actions .button { flex: 0 0 auto; }
+  .landing-moment p { font-size: var(--fs-md); }
   .landing-demo { grid-template-columns: minmax(0, 1fr); grid-template-areas: "picks" "pile" "chat"; }
   .landing-doc { width: min(84%, 320px); }
   .landing-cta { grid-template-columns: minmax(0, 1fr); }
-  /* The story stacks. While it plays, the scene is held at the foot of the screen and the outcomes rise above it, so the
-     scene lets go once the last outcome has been read, and no outcome is ever left behind it (Test engineer, PR 1084). */
   .landing-story { grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); }
-  .landing-story-stage { aspect-ratio: 1; max-height: 42svh; margin-inline: auto; width: min(100%, 42svh); }
-  .landing[data-motion="on"] .landing-story[data-story="on"] .landing-story-pin { order: 2; top: auto; bottom: 0; background: var(--bg); padding: var(--sp-3) 0 calc(var(--sp-3) + env(safe-area-inset-bottom, 0px)); }
-  /* The question sits under the faded columns, so Mei's ringed policy stays in sight. */
+  .landing-story-pin { order: 2; }
+  .landing-story-stage { aspect-ratio: 1; max-height: 48svh; margin-inline: auto; width: min(100%, 48svh); }
   .landing-story-q { align-self: flex-start; max-width: 64%; }
-  .landing[data-motion="on"] .landing-story[data-story="on"] .landing-steps { padding-top: 50svh; }
-  .landing[data-motion="on"] .landing-story[data-story="on"] .landing-steps > li { min-height: max(190px, calc(58svh - 250px)); justify-content: flex-start; }
   .landing-fan { height: 200px; margin-bottom: calc(-1 * clamp(32px, 5vw, 72px)); }
 }
 @media (max-width: 640px) {
@@ -236,21 +243,14 @@ html:has(.public-shell .public-header :focus-visible) { scroll-padding-top: 0px;
 @media (max-width: 371px) { .landing-pile { min-height: 484px; } }
 
 /* ---- Motion ----
-   The signature move: on arrival the documents are dealt onto the table one after another, then the question and its
-   answer rise in. Picking another question shuffles the asked-about document to the front and marks its row. Further
-   down, each part rises in as it comes into view (components/public/landing-reveal.tsx sets data-motion only when the
-   visitor allows motion, so nothing is ever hidden without it). */
-@keyframes landing-deal { from { opacity: 0; transform: translateY(70px) rotate(10deg); } to { opacity: 1; transform: none; } }
+   A single entrance for the hero. Below it, the example responds to the selected question and the page reveals
+   sections once as they enter view. Content is visible by default. */
 @keyframes landing-rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: no-preference) {
   .landing-hero h1 { animation: landing-rise 700ms var(--ease) backwards; }
   .landing-hero .landing-lead { animation: landing-rise 700ms var(--ease) 90ms backwards; }
   .landing-hero .landing-actions, .landing-start-note { animation: landing-rise 700ms var(--ease) 180ms backwards; }
-  .landing-hero .landing-example { animation: landing-rise 700ms var(--ease) 220ms backwards; }
-  .landing-hero .landing-doc { animation: landing-deal 640ms var(--ease) backwards; }
-  .landing-hero .landing-doc:nth-child(1) { animation-delay: 420ms; }
-  .landing-hero .landing-doc:nth-child(2) { animation-delay: 540ms; }
-  .landing-hero .landing-doc:nth-child(3) { animation-delay: 660ms; }
+  .landing-family { animation: landing-rise 550ms var(--ease) 100ms backwards; }
   .landing-chat > * { animation: landing-rise 520ms var(--ease) backwards; }
   .landing-chat > :nth-child(2) { animation-delay: 360ms; }
   .landing-chat .landing-cite { animation: landing-rise 520ms var(--ease) 560ms backwards; }
