@@ -165,20 +165,20 @@ function nothingToAnswer(library:Pick<Library,"total"|"ready"|"reading">):boolea
   return library.total>0&&library.ready===0&&library.reading===0;
 }
 
-/** The empty chat: an open invitation to ask anything in your own words (no fixed list of questions), plus what the
+/** The empty chat: optional drafts for common questions, alongside free text, plus what the
  * answer can draw on today. */
-function ChatWelcome({library}:{library:Library|null}){
+function ChatWelcome({library,onPick,hasDraft}:{library:Library|null;onPick:(question:string)=>void;hasDraft:boolean}){
   // Only the owner uploads: a member is told who does, and nobody gets the button until the role is known.
   const role=useHouseholdRole();
   const locked=library?.failed.filter(f=>f.locked)??[], unreadable=library?.failed.filter(f=>!f.locked)??[];
   const ready=library?.ready??0, partly=library?.partly??0; // documents DearPolicy has finished reading, from the server's document list
   return <div className="chat-empty" data-testid="chat-welcome">
     {/* Drawn sheets (docs/brand.md wallet of cover): decoration only, no household figure, hidden from screen readers. */}
-    <div className="chat-fan" aria-hidden="true">
+    {ready===0&&<div className="chat-fan" aria-hidden="true">
       <PolicySheet card="hospital" icon="documents" title="Policy"/>
       <PolicySheet card="ci" icon="documents" title="Schedule"/>
       <PolicySheet card="accident" icon="documents" title="Wording"/>
-    </div>
+    </div>}
     {library&&library.total===0?<>
       {role==="member"?<p data-testid="chat-member-nothing-yet"><strong>Nothing has been uploaded yet.</strong> DearPolicy answers only from the household&rsquo;s documents. The household owner adds them, and you can ask here once DearPolicy has read them.</p>
       :role==="owner"?<p><strong>Upload a policy first.</strong> DearPolicy answers only from the documents you upload, so there is nothing to answer from yet.</p>
@@ -187,10 +187,10 @@ function ChatWelcome({library}:{library:Library|null}){
     </>:<>
       {/* Nothing read and nothing being read: no invitation to ask, which could only be answered from nothing (new-household score, 15 Dec). */}
       {library&&nothingToAnswer(library)?<p data-testid="chat-nothing-readable"><strong>Nothing can be answered yet.</strong>{/* Each failed upload has its own line below with its step; the general step is said only for uploads those lines leave out (held, quarantined): TE2 round 31 #4. */}{library.failed.length<library.total?<> {role==="member"?"The household owner can see what to do for each one on Documents.":"Documents shows what to do for each one."}</>:null}</p>
-      :<p>If something happened, say who and what, for example &ldquo;I was admitted to hospital last night&rdquo;.</p>}
+      :ready>0?<div className="chat-start-questions"><h2>What would you like to know?</h2><div className="chat-starters">{[{icon:"documents" as const,label:"Cover on file",question:"What cover is shown in the documents?"},{icon:"payments" as const,label:"Premiums",question:"What premiums are shown in the documents?"},{icon:"ask" as const,label:"Help with a claim",question:"What details do you need to explain a possible claim?"}].map(q=><button className="chat-starter" key={q.label} type="button" disabled={hasDraft} onClick={()=>onPick(q.question)}><Icon name={q.icon}/><span>{q.label}</span><span aria-hidden="true">›</span></button>)}</div><p>For a claim, say who and what happened.</p></div>:<p>For a claim, say who and what happened.</p>}
       {/* No count of the documents read: it told the household nothing the lines below don't (TE2 rounds 62 and 63; DC 16 Dec:
           only lines of high value). A partly read one still says what it means for answers. */}
-      {ready>0&&partly>0?<p className="chat-library-note" data-testid="chat-ready-note">{partly===1?"One document is":`${partly} documents are`} only partly read, so an answer may miss what is printed on the parts not read. <Link className="text-link" href="/policies">See Documents</Link></p>:null}
+      {ready>0&&partly>0?<p className="chat-library-note" data-testid="chat-ready-note">{partly===1?"One document is":`${partly} documents are`} partly read. Some information may be missing from answers. <Link className="text-link" href="/policies">See Documents</Link></p>:null}
       {library&&library.reading>0?<p className="chat-library-note" role="status">{library.reading===1?"One document is":`${library.reading} documents are`} still being read. You can ask now; answers use {library.reading===1?"it":"them"} once {library.reading===1?"it is":"they are"} ready.</p>:null}
       {library&&unreadable.length?<p className="chat-library-note">{unreadable.length===1?<>{unreadable[0].plain?"One document":<>&ldquo;{unreadable[0].name}&rdquo;</>} couldn&rsquo;t be read, so answers can&rsquo;t use it.</>:<>{unreadable.length} documents couldn&rsquo;t be read, so answers can&rsquo;t use them.</>} <Link className="text-link" href={unreadable.length===1?`/policies#doc-${unreadable[0].id}`:"/policies"}>See Documents →</Link></p>:null}
       {library&&locked.length?<p className="chat-library-note" data-testid="chat-locked-note">{locked.length===1?<>{locked[0].plain?"One PDF needs":<>&ldquo;{locked[0].name}&rdquo; needs</>} its password before answers can use it.</>:<>{locked.length} PDFs need their passwords before answers can use them.</>} {role==="member"?<>The household owner can enter {locked.length===1?"it":"them"} on <Link className="text-link" href={locked.length===1?`/policies#doc-${locked[0].id}`:"/policies"}>Documents</Link>.</>:<Link className="text-link" href={locked.length===1?`/policies#doc-${locked[0].id}`:"/policies"}>Enter {locked.length===1?"it":"them"} in Documents →</Link>}</p>:null}
@@ -597,7 +597,7 @@ function ChatContent(){
       {canManage?(findWords.length?null:<div className="history-actions"><button className={`mini-button${confirmClearHistory?" danger armed":""}`} disabled={!history.length} onClick={clearHistory}>{confirmClearHistory?"Confirm delete all":"Delete all chats"}</button>{confirmClearHistory&&<button className="mini-button" onClick={()=>setConfirmClearHistory(false)}>Cancel</button>}</div>):<p className="muted owner-only-note" data-testid="owner-only-note">Only the household owner can delete saved chats.</p>}
     </details>:historyError?<div className="alert" role="alert" data-testid="history-failed"><span>{historyError===NO_CONNECTION_MESSAGE?HISTORY_FAILED+" Check your connection and try again.":historyError} </span><button className="mini-button" type="button" onClick={()=>void refreshHistory().catch(e=>setHistoryError(customerError(e,HISTORY_FAILED)))}>Try again</button></div>:null}
     <div className="chat-window" aria-live="polite">
-      {!messages.length&&!busy?<ChatWelcome library={library}/>:null}
+      {!messages.length&&!busy?<ChatWelcome library={library} hasDraft={!!question.trim()} onPick={text=>{setQuestion(text);composer.current?.focus();}}/>:null}
       {messageCursor?<button className="mini-button" disabled={busy} onClick={()=>void olderMessages()}>Load older messages</button>:null}
       {withQuestionsOnce(messages).map((message,index,all)=><div className={"message "+message.role} key={message.id??index} ref={index===messages.length-1?latest:undefined}>
         <div className="message-label">{message.role==="user"?"You":"DearPolicy"}</div><div className="message-body">{/* Round 6: a question is presented once, by its card below; the body never repeats it. */}
@@ -726,3 +726,4 @@ function ChatContent(){
   </div>;
 }
 export default function ChatPage(){return <Suspense fallback={<div className="page">Loading…</div>}><ChatContent/></Suspense>;}
+

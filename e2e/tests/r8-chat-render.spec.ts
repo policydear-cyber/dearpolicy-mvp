@@ -123,6 +123,24 @@ for (const size of SIZES) {
     test.use({ viewport: size.viewport, isMobile: size.isMobile, hasTouch: size.hasTouch, deviceScaleFactor: 1 });
     if (size.dark) test.beforeEach(async ({ page }) => { await page.addInitScript(() => { try { localStorage.setItem("dearpolicy-theme", "dark"); } catch { /* ignore */ } }); });
 
+    test("returning chat shortcuts fill a draft without sending", async ({ page }) => {
+      await mockHousehold(page, {});
+      await page.route("**/api/policies", (route) => json(route, { policies: [{ id: "doc-1", processing_status: "ready", quarantine_status: "scan_clean" }] }));
+      let sent = 0;
+      page.on("request", req => { if (new URL(req.url()).pathname === "/api/chat" && req.method() === "POST") sent++; });
+      await openChat(page);
+      const cover = page.getByRole("button", { name: "Cover on file" });
+      await expect(cover).toBeVisible();
+      await expect(page.getByRole("button", { name: "Premiums", exact: true })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Help with a claim" })).toBeVisible();
+      expect(await issues(page, size.minTarget)).toEqual([]);
+      await cover.click();
+      await expect(page.getByLabel("Message to DearPolicy")).toHaveValue("What cover is shown in the documents?");
+      await expect(page.getByRole("button", { name: /^Send/ })).toBeEnabled();
+      await expect(cover).toBeDisabled();
+      expect(sent).toBe(0);
+    });
+
     for (const c of size.cases) {
       test(`${c.id}: ${c.question.slice(0, 50)}`, async ({ page }) => {
         const errors = watchConsole(page);
@@ -552,3 +570,4 @@ for (const size of SIZES) {
     }
   });
 }
+
