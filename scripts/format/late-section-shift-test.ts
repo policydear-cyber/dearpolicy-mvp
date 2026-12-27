@@ -15,8 +15,7 @@ const records = readFileSync("app/records/page.tsx", "utf8");
 test("S1 Documents: the folders come after the list, so their late arrival pushes nothing down", () => {
   assert.equal((policies.match(/<PolicyFolders/g) ?? []).length, 1);
   assert.ok(policies.indexOf("<PolicyFolders") > policies.indexOf('<div className="document-list rows">'), "after the list");
-  assert.ok(policies.indexOf("<PolicyFolders") > policies.indexOf('className="upload-panel"'), "after the upload box");
-  assert.ok(policies.indexOf("<PolicyFolders") < policies.indexOf("</section>\n  </div>;\n}"), "still inside Documents on file");
+  assert.match(policies, /\{libraryFirst \? \[libraryPanel, uploadPanel\] : \[uploadPanel, libraryPanel\]\}[\s\S]*?<PolicyFolders/);
 });
 test("S2 Documents: folders still wait for the family and documents to load", () => {
   assert.match(policies, /\{loaded && familyKnown && family\.length > 0 && <PolicyFolders documents=\{policies\}/);

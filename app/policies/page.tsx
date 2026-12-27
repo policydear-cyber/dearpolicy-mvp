@@ -776,18 +776,8 @@ export default function PoliciesPage() {
   const firstReadInPartId = shown.find((p) => p.processing_status === "ready" && !isProcessing(p) && readInPartAdvice(p.processing_message)?.next)?.id ?? null;
 
 
-  return <div className="page documents-page">
-    <header className="page-header compact"><div><h1>Documents</h1></div></header>
-    {/* An owner on Free sees how many of the plan's documents are kept, with one link to upgrade (components/plan-status.tsx). */}
-    <UpgradePrompt place="documents"/>
-
-
-    {pollingPaused && <div className="processing-banner"><div><strong>Still reading in the background.</strong><small> This page stopped checking on its own after an hour. <button className="mini-button" onClick={() => { pollingSince.current = Date.now(); setPollingPaused(false); void refresh(true).catch(() => false); }}>Check again</button></small></div></div>}
-    {activeCount > 0 && !pollingPaused && <div className="processing-banner"><span className="processing-spinner"/><div><strong>DearPolicy is reading your {activeCount === 1 ? "document" : "documents"}</strong><small>{waitedMinutes >= LONG_WAIT_MINUTES ? "Still working. A long document can take a good while, and nothing is wrong. " : "A long document can take many minutes. "}This page updates on its own, and you can keep using DearPolicy.</small></div></div>}
-
-
-
-    <section className={`upload-panel${forPerson.length ? " upload-panel-compact" : ""}`} aria-label="Upload insurance document">
+  const libraryFirst = policies.length > 0;
+  const uploadPanel = <section key="upload" id="upload-document" tabIndex={-1} className={`upload-panel${forPerson.length ? " upload-panel-compact" : ""}`} aria-label="Upload insurance document">
       {/* On a phone the file comes first, as one large target; who it is for is optional, and a password is asked
           only once a PDF is chosen. What happened shows right under the button, where the thumb just was. */}
       {/* A household with no one in it yet cannot upload (the server needs a person to file the document under): it is
@@ -819,10 +809,8 @@ export default function PoliciesPage() {
         {!file && !busy && !status ? <small className="field-note" data-testid="upload-next-note">Reading continues in the background.</small> : null}
         {status && <div ref={statusBox} className={`upload-status${statusIsError ? " error" : ""}`} role={statusIsError ? "alert" : "status"}>{statusIsError && !isReadingFinishedLine(status) && !mayHaveArrived(status) && <strong>Not uploaded. </strong>}{status}{/^Your documents are ready/.test(status) && <> <Link className="text-link" href="/chat">Ask anything about them →</Link></>}{statusIsError && atDocumentLimit && <> <UpgradeLink/></>}</div>}
       </form>}
-    </section>
-
-
-    <section className="section">
+    </section>;
+  const libraryPanel = <section key="library" className="section">
       <div className="section-heading"><div className="icon-heading"><span className="title-icon"><Icon name="documents"/></span><h2>Library</h2></div></div>
       {forPerson.length > 0 && <div className="filter-pills" onFocus={(e) => (e.target as HTMLElement).scrollIntoView?.({ block: "nearest", inline: "nearest" })}><button className={view === "all" ? "active" : ""} aria-pressed={view === "all"} onClick={() => setFilter("all")}>All <b>{forPerson.length}</b></button>{counts.personal > 0 && <button className={view === "personal" ? "active" : ""} aria-pressed={view === "personal"} onClick={() => setFilter("personal")}>Policies <b>{counts.personal}</b></button>}{counts.reference > 0 && <button className={view === "reference" ? "active" : ""} aria-pressed={view === "reference"} onClick={() => setFilter("reference")}>{PRODUCT_INFO} <b>{counts.reference}</b></button>}{counts.attention > 0 && <button className={view === "attention" ? "active" : ""} data-testid="filter-needs-a-look" aria-pressed={view === "attention"} onClick={() => setFilter("attention")}>Needs a look <b>{counts.attention}</b></button>}</div>}
       {personId && <p className="document-person-filter" data-testid="person-filter">Showing documents linked to <b>{family.find((m) => m.id === personId)?.display_name ?? "one person"}</b>. <button type="button" className="text-link" onClick={() => { setPersonId(null); window.history.replaceState(null, "", "/policies"); }}>Show all documents</button></p>}
@@ -996,9 +984,19 @@ export default function PoliciesPage() {
       {!shown.length && !(loadFailed && !policies.length) && <div className="empty-card">{!loaded ? "Loading your documents…" : policies.length ? "No documents in this view." : !canManage || (familyKnown && !family.length) ? "No documents yet." : "No documents yet. Upload a policy schedule, certificate, renewal notice or benefits booklet above, and DearPolicy reads it for you."}</div>}</div>
       {loaded && coming.length > 0 && <EarlierSchedules coming items={coming} remove={canManage ? { confirmId: confirmDeleteId, deletingId, ask: setConfirmDeleteId, go: deleteConfirmed } : null}/>}
       {loaded && earlier.length > 0 && <EarlierSchedules items={earlier} remove={canManage ? { confirmId: confirmDeleteId, deletingId, ask: setConfirmDeleteId, go: deleteConfirmed } : null}/>}
-      {/* After the list: the folders load a few seconds after the page and grow, so above the list they pushed the pills and every row down (Live tester, 26 Nov: layout shift 0.89 on Documents). */}
-      {loaded && familyKnown && family.length > 0 && <PolicyFolders documents={policies} family={family} household={() => household.current} name={documentName} onLibraryChanged={async () => { await refresh(); }} onFolders={onFolders}/>}
-    </section>
+    </section>;
+
+  return <div className="page documents-page">
+    <header className="page-header compact documents-header"><h1>Documents</h1>{libraryFirst&&canManage&&family.length>0?<a href="#upload-document" className="button primary documents-upload-jump"><Icon name="upload"/>Upload</a>:null}</header>
+    {/* An owner on Free sees how many of the plan's documents are kept, with one link to upgrade (components/plan-status.tsx). */}
+    <UpgradePrompt place="documents"/>
+
+
+    {pollingPaused && <div className="processing-banner"><div><strong>Still reading in the background.</strong><small> This page stopped checking on its own after an hour. <button className="mini-button" onClick={() => { pollingSince.current = Date.now(); setPollingPaused(false); void refresh(true).catch(() => false); }}>Check again</button></small></div></div>}
+    {activeCount > 0 && !pollingPaused && <div className="processing-banner"><span className="processing-spinner"/><div><strong>DearPolicy is reading your {activeCount === 1 ? "document" : "documents"}</strong><small>{waitedMinutes >= LONG_WAIT_MINUTES ? "Still working. A long document can take a good while, and nothing is wrong. " : "A long document can take many minutes. "}This page updates on its own, and you can keep using DearPolicy.</small></div></div>}
+    {libraryFirst ? [libraryPanel, uploadPanel] : [uploadPanel, libraryPanel]}
+    {/* The folders load separately, below the library and uploader so neither moves when they arrive. */}
+    {loaded && familyKnown && family.length > 0 && <PolicyFolders documents={policies} family={family} household={() => household.current} name={documentName} onLibraryChanged={async () => { await refresh(); }} onFolders={onFolders}/>}
   </div>;
 }
 

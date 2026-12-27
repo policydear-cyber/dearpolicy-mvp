@@ -81,14 +81,21 @@ function PolicyLimits({limits}:{limits:PolicyStatedLimit[]}){
 
 /** Only a completed preliminary overview has a clear status to put before the
  * narrative. Pending questions, withdrawn answers and plain replies keep their
- * original reading order. All original narrative remains visible. */
+ * original reading order. The full narrative stays available in the assessment. */
 function preliminaryOverview(answer:ChatAnswer|undefined){
   return !!answer&&answer.assessmentKind==="preliminary"&&!answer.invalidated&&!answer.questions.length
     &&!answer.factFinding?.some(plan=>plan.nextQuestions.length)
     &&(answer.claimItems.some(item=>item.status!=="not_applicable")||!!answer.factFinding?.length);
 }
-function PreliminaryNotice(){
-  return <div className="preliminary-assessment" data-testid="preliminary-assessment" role="note"><strong>No claim estimate yet</strong><p>Evidence still needs review.</p></div>;
+function ClaimUploadLink({answer}:{answer:ChatAnswer|undefined}){
+  if(!answer?.claimSessionId||!answer.factFinding?.some(plan=>plan.missingDocuments.length))return null;
+  return <a className="claim-pack-link evidence-upload-link" href={`/claims/${answer.claimSessionId}`}><Icon name="upload"/><strong>Upload claim documents</strong><span aria-hidden="true">›</span></a>;
+}
+function PreliminaryNotice({answer}:{answer?:ChatAnswer}){
+  return <div className="preliminary-assessment" data-testid="preliminary-assessment">
+    <div role="note"><strong>No claim estimate yet</strong><p>Evidence still needs review.</p></div>
+    <ClaimUploadLink answer={answer}/>
+  </div>;
 }
 
 /* V1.1: an answer shows a direct answer, its sources (collapsed), any real
@@ -663,7 +670,7 @@ function ChatContent(){
           {/* An answer that arrives with checked statements is shown as cards (bottom line, one card per amount, sources one tap
               away); the same text otherwise, as before. A claim assessment keeps its own layout. */}
           {message.role==="assistant"&&message.answer?.questions.length&&!message.answer.invalidated&&index===messages.length-1&&(showsCards(message.answer)||uniqueSteps(message.answer.nextSteps).length||message.answer.insurerContacts?.some(c=>c.items?.length))?<FactQuestionPointer target={factQuestionId(message.id??String(index),message.answer.questions[0].id)}/>:null}
-          {message.role==="assistant"&&preliminaryOverview(message.answer)?<PreliminaryNotice/>:null}
+          {message.role==="assistant"&&preliminaryOverview(message.answer)?<PreliminaryNotice answer={message.answer}/>:null}
           {(()=>{const cards=message.role==="assistant"&&showsCards(message.answer);return <>
           {cards?<AnswerCards answer={message.answer as Parameters<typeof AnswerCards>[0]["answer"]} render={text=>readableDates(customerAnswerText(shown(text)))} prose={[message.content??"",...(message.answer!.details??[])]} sources={<SourceList citations={message.answer!.citations}/>} after={nextStepsAfter(message.answer)} stepsFirst={asksWhatToDo(all.slice(0,index).reverse().find(m=>m.role==="user")?.content)}/>:null}
           {/* A turn that stopped before answering is drawn as a stop, with one tap to a narrower question. */}
@@ -695,27 +702,27 @@ function ChatContent(){
               :q.type==="choice"&&q.options?.length?<div className="quick-replies">{q.options.map(option=><button key={option} disabled={locked} onClick={()=>reply(option)}>{option}</button>)}</div>
               :<InlineAnswer kind={q.type==="date"?"date":"text"} disabled={locked} onSubmit={reply} />}
             </div>;})():null}
-          {/* Documents give the answer more to stand on than typed facts:
-              anything the family already holds (death certificate, police or
-              coroner's report, bills, receipts) uploads on the claim's own
-              evidence page, so the affordance is one clear link, not a
-              second uploader. */}
-          {message.answer?.claimSessionId&&(message.answer.factFinding??[]).some(plan=>plan.missingDocuments.length)?<a className="claim-pack-link evidence-upload-link" href={`/claims/${message.answer.claimSessionId}`}><Icon name="upload"/><strong>Upload claim documents</strong><span aria-hidden="true">›</span></a>:null}
+          {!preliminaryOverview(message.answer)?<ClaimUploadLink answer={message.answer}/>:null}
           {/* Questions and evidence requests come before the full assessment. */}
           {(()=>{const detail=<>
-          {message.answer?.factFinding?.length?<div className="fact-finding" data-testid="fact-finding"><h2>What’s needed</h2>{message.answer.factFinding.map((plan,i)=><div className="fact-finding-plan" key={i} data-status={plan.status}>
+          {message.answer?.factFinding?.length?<div className="fact-finding" data-testid="fact-finding"><h2>What’s needed</h2><div className="fact-finding-list">{message.answer.factFinding.map((plan,i)=><div className="fact-finding-plan" key={i} data-status={plan.status}>
             <div className="fact-finding-head"><h3>{plan.subjectName?plan.subjectName+" · ":""}{plan.label}</h3><span className="fact-finding-status">{factFindingStatusCopy[plan.status]}</span></div>
             {plan.missingDocuments.length?<p className="fact-finding-documents">{plan.missingDocuments.join("; ")}</p>:null}
             {plan.reportedAmountsIgnored.length?<p className="fact-finding-reported">Reported amounts don’t count toward cover or payouts.</p>:null}
-          </div>)}</div>:null}
+          </div>)}</div></div>:null}
           {message.answer?.assessmentKind==="preliminary"&&!preliminaryOverview(message.answer)?<PreliminaryNotice/>:null}
           {message.answer?.policyStatedLimits?.length?<PolicyLimits limits={message.answer.policyStatedLimits}/>:null}
-          {message.answer?.knownFacts?.length?<div className="known-facts"><strong>What we know</strong><div>{message.answer.knownFacts.map((f,i)=><span key={i}>{shown(f)}</span>)}</div></div>:null}
-          {preliminaryOverview(message.answer)&&message.content?<details className="preliminary-narrative" data-testid="preliminary-narrative"><summary>Full assessment</summary><p>{readableDates(customerAnswerText(message.content))}</p></details>:null}
-          {message.answer?.claimItems.some(item=>item.status!=="not_applicable")?<div className="claim-results">{message.answer.claimItems.filter(item=>item.status!=="not_applicable").map((item,i)=><div className={"claim-result "+item.status} key={i}>
+          {(()=>{
+            const facts=message.answer?.knownFacts;
+            const factList=facts?.length?<div className="known-facts"><strong>What we know</strong><div>{facts.map((f,i)=><span key={i}>{shown(f)}</span>)}</div></div>:null;
+            const results=message.answer?.claimItems.some(item=>item.status!=="not_applicable")?<div className="claim-results">{message.answer.claimItems.filter(item=>item.status!=="not_applicable").map((item,i)=><div className={"claim-result "+item.status} key={i}>
             <div className="claim-result-head"><strong>{item.title}</strong><span>{statusCopy[item.status]}</span></div>{item.preliminaryStatus?<span className="preliminary-status">{preliminaryStatusCopy[item.preliminaryStatus]}</span>:null}<p>{shown(item.reason)}</p>
             {item.conditions.length?<details className="claim-conditions"><summary>{item.conditions.length===1?"1 condition":item.conditions.length+" conditions"}</summary><ul>{item.conditions.map((c,j)=><li key={j}>{shown(c)}</li>)}</ul></details>:null}
-          </div>)}</div>:null}
+          </div>)}</div>:null;
+            return preliminaryOverview(message.answer)&&(message.content||factList||results)?<details className="preliminary-narrative" data-testid="preliminary-narrative">
+              <summary>Full assessment</summary>{factList}{message.content?<p>{readableDates(customerAnswerText(message.content))}</p>:null}{results}
+            </details>:<>{factList}{results}</>;
+          })()}
           {message.answer?.composition?<div className="claim-composition">
             <div className="composition-totals"><small>Indicative estimate · from reviewed evidence · the insurer decides</small>
               <div>{message.answer.composition.totalsByCurrency.length?message.answer.composition.totalsByCurrency.map(t=><strong key={t.currency}>{t.amountText}</strong>):<strong>No amount calculated yet</strong>}</div>
