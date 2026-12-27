@@ -11,7 +11,8 @@ import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { normalizeCoverageCategory } from "@/lib/insurance";
 import { benefitRowsFromText } from "@/lib/documents/layout";
-import { ensureEvidenceSchema, evidenceFor, type ExtractionMethod, methodFor } from "@/lib/documents/evidence";
+import { ensureEvidenceSchema, evidenceFor, type ExtractionMethod, methodFor, verifyPassage } from "@/lib/documents/evidence";
+import { singleNativeScheduleSpan } from "@/lib/documents/single-native-schedule-evidence";
 
 export type EvidencePage = { page_number: number; text: string; extraction_method?: string | null };
 
@@ -64,15 +65,26 @@ export async function annotateBenefitEvidence(accountId: string, policyId: strin
 
 /** Span, method and verification for a document's coverage rows. The name
  * checked is the insured person's name as printed. */
-export async function annotateCoverageEvidence(accountId: string, policyId: string, pages: EvidencePage[], printedNames: Map<string, string>) {
+export async function annotateCoverageEvidence(accountId: string, policyId: string, pages: EvidencePage[], printedNames: Map<string, string>, singleSchedule?: { memberId: string; name: string; contractNumber: string }) {
   await ensureEvidenceSchema();
   const byPage = new Map(pages.map((p) => [p.page_number, p]));
-  const rows = (await query<{ id: string; family_member_id: string; amount: string | null; currency: string | null; source_page: number | null; evidence_text: string | null }>(
-    `SELECT id,family_member_id,amount::text,currency,source_page,evidence_text FROM policy_coverages WHERE account_id=$1 AND policy_id=$2`, [accountId, policyId])).rows;
+  const rows = (await query<{ id: string; family_member_id: string; category: string; amount: string | null; currency: string | null; source_page: number | null; evidence_text: string | null; evidence_verified: boolean | null; confirmed: boolean | null }>(
+    `SELECT id,family_member_id,category,amount::text,currency,source_page,evidence_text,evidence_verified,confirmed FROM policy_coverages WHERE account_id=$1 AND policy_id=$2`, [accountId, policyId])).rows;
   for (const row of rows) {
     const page = row.source_page != null ? byPage.get(row.source_page) : undefined;
-    const evidence = evidenceFor({ pageText: page?.text, quote: row.evidence_text, name: printedNames.get(row.family_member_id) ?? null,
+    let evidence = evidenceFor({ pageText: page?.text, quote: row.evidence_text, name: printedNames.get(row.family_member_id) ?? null,
       amount: row.amount == null ? null : Number(row.amount), amountKind: "money", currency: row.currency });
+    if (!evidence.verified && singleSchedule?.memberId === row.family_member_id && printedNames.size === 1 &&
+        printedNames.get(row.family_member_id) === singleSchedule.name && row.confirmed === true && row.evidence_verified === true &&
+        page && row.amount != null && row.evidence_text) {
+      const check = { amount: Number(row.amount), amountKind: "money" as const, currency: row.currency };
+      const span = singleNativeScheduleSpan({ pages, sourcePage: row.source_page, quote: row.evidence_text,
+        name: singleSchedule.name, contractNumber: singleSchedule.contractNumber, category: row.category, amount: check.amount, currency: row.currency });
+      if (span && verifyPassage({ ...check, passage: row.evidence_text }) &&
+          verifyPassage({ ...check, passage: page.text.slice(span.start, span.end), name: singleSchedule.name })) {
+        evidence = { ...span, verified: true };
+      }
+    }
     await query(`UPDATE policy_coverages SET source_text_start=$3,source_text_end=$4,extraction_method=$5,passage_verified=$6 WHERE account_id=$1 AND id=$2`,
       [accountId, row.id, evidence.start, evidence.end, methodFor("model", page?.extraction_method), evidence.verified]);
   }

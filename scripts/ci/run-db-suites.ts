@@ -26,6 +26,7 @@ export const saysSkipped = (output: string) => output.split("\n").find((l) => /^
 
 /** Explicit positive evidence for these DB branches, which already run in this job. */
 const DB_PROOF: Record<string, readonly RegExp[]> = {
+  "scripts/v11-ingestion-regressions.ts": [/^  ok  E1: real native PDF processing annotates the exact distant-header qualified limit$/m],
   "scripts/policies/loose-page-test.ts": [/^PASS D1\b/m, /^PASS D2\b/m, /^PASS D3\b/m, /^PASS D4\b/m, /^PASS D5\b/m],
   "scripts/policies/beside-table-test.ts": [/^PASS D1\b/m, /^PASS D2\b/m, /^PASS D3\b/m],
   "scripts/policies/application-premium-db-test.ts": [/^application premium: 5 passed\s*$/m],

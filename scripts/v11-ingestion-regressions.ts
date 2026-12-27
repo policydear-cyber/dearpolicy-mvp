@@ -49,6 +49,50 @@ async function partA() {
   const { readFile } = await import("node:fs/promises");
   console.log("A. pure");
 
+  await t("E1: exact single native named schedule header can bind a distant qualified row without guessing", async () => {
+    const { singleNativeScheduleSpan } = await import("@/lib/documents/single-native-schedule-evidence");
+    const quote = "Death sum assured: S$250,000, until age 65";
+    const text = ["EquaLife Policy Schedule","Life assured: Avery Example","Policy number: X-1","Date of issue: 15/03/2025",
+      "Effective date: 2025-01-01",quote,"Page 1 of 2"].join("\n");
+    const pages = [{page_number:1,text,extraction_method:"native"},{page_number:2,text:"Administrative information",extraction_method:"native"}];
+    const input={pages,sourcePage:1,quote,name:"Avery Example",contractNumber:"X-1",category:"Death",amount:250000,currency:"SGD"};
+    const base=ev.evidenceFor({pageText:text,quote,name:input.name,amount:input.amount,currency:input.currency,amountKind:"money"});
+    assert.equal(base.verified,false,"old two-line proximity does not reach the genuine header");
+    const positive=(p=pages)=>{
+      const span=singleNativeScheduleSpan({...input,pages:p});assert.ok(span);
+      const passage=p[0].text.slice(span.start,span.end);
+      assert.ok(passage.startsWith("Life assured: Avery Example"));assert.ok(passage.endsWith(quote));
+      assert.equal(ev.verifyPassage({passage, name:input.name,amount:input.amount,currency:input.currency,amountKind:"money"}),true);
+      assert.equal(ev.verifyPassage({passage:quote,amount:input.amount,currency:input.currency,amountKind:"money"}),true);
+    };
+    positive();positive([{...pages[0],text:text.replaceAll("\n","\r\n")},pages[1]]);
+    positive([{...pages[0],text:text.replace("Policy number: X-1","Policy number: X . 1")},pages[1]]);
+    const changed=(t:string)=>[{...pages[0],text:t},pages[1]];
+    const other=(t:string)=>[pages[0],{...pages[1],text:t}];
+    for (const patch of [
+      {pages:changed(text.replace("Avery Example","Rowan Example"))},{pages:changed(text.replace("Avery Example","Avery"))},
+      {pages:changed(text+"\nLife assured: Avery Example")},{pages:other("Additional insured Rowan Example")},
+      {pages:other("Joint lives: Avery Example and Rowan Example")},{pages:other("Death benefit (age 65+): S$300,000")},
+      {pages:changed(text+"\n"+quote)},{pages:[{...pages[0],extraction_method:"ocr"},pages[1]]},
+      {pages:[pages[0],{...pages[1],extraction_method:"unchecked"}]},{sourcePage:3},
+      {pages:[{...pages[0],extraction_method:null},pages[1]]},{pages:[pages[0],{...pages[1],page_number:3}]},
+      {amount:300000},{currency:"USD"},{quote:"Death sum assured: S$250,000"},
+      {category:"Critical Illness"},{category:"Personal Accident"},{category:"Early Critical Illness"},{category:"Total Permanent Disability"},{category:"Other"},
+      {pages:changed(text.replace("Page 1 of 2","This benefit is payable only upon survival."))},
+      {pages:changed(text.replace("Effective date: 2025-01-01","A separate condition applies"))},
+      {pages:changed(text.replace(quote,"Death sum assured: S$250,000 or S$300,000")),quote:"Death sum assured: S$250,000 or S$300,000"},
+      {pages:changed(text.replace("Policy number: X-1","Policy number: Y-9"))},{contractNumber:"Y-9"},{contractNumber:"TB"+"D"},
+      {pages:changed(text.replace("Policy number: X-1\n",""))},{pages:other("Policy No. Y-9")},{pages:other("Policy numberX-1")},
+      {pages:other("Group policy number: X-1")},{pages:changed(text+"\nSubject to survival.")},
+      {pages:other("Subject to survival.")},{pages:other("Policy terms\nSubject to survival.")},
+    ]) assert.equal(singleNativeScheduleSpan({...input,...patch}),null);
+    for (const [category, otherQuote] of [["Critical Illness","Critical illness sum assured: S$250,000, until age 65"],["Personal Accident","Personal accident sum insured: S$250,000, until age 65"]] as const) {
+      const otherPages=changed(text.replace(quote,otherQuote));
+      assert.ok(singleNativeScheduleSpan({...input,pages:otherPages,quote:otherQuote,category}));
+      assert.equal(singleNativeScheduleSpan({...input,pages:otherPages,quote:otherQuote,category:"Death"}),null);
+    }
+    positive();
+  });
   await t("E1: passage located in the stored page text across tabs/case, offsets into the original text", () => {
     const page = "Schedule of Benefits\nFracture of arm\tS$1,000\nAccident medical reimbursement\tUp to S$2,000 per accident";
     const span = ev.locatePassage(page, "fracture of arm S$1,000")!;
@@ -497,14 +541,14 @@ async function greyPng() {
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
 }
 type Row = [string, string];
-async function schedulePdf(opts: { product: string; policyNumber: string; insured: string; pages: (string | Row)[][]; sumInsured?: number; category?: string }) {
+async function schedulePdf(opts: { product: string; policyNumber: string; insured: string; pages: (string | Row)[][]; sumInsured?: number; category?: string; coverageLine?: string }) {
   const { PDFDocument, StandardFonts } = await import("pdf-lib");
   const doc = await PDFDocument.create();
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const category = opts.category ?? "Personal Accident";
-  const evidence = `${category} cover with a Sum Insured of S$${(opts.sumInsured ?? 100000).toLocaleString("en-US")} for ${opts.insured}.`;
+  const evidence = opts.coverageLine ?? `${category} cover with a Sum Insured of S$${(opts.sumInsured ?? 100000).toLocaleString("en-US")} for ${opts.insured}.`;
   const first: (string | Row)[] = [`${opts.product} Policy Schedule`, "SYNTHETIC TEST DOCUMENT - NOT A REAL POLICY", "Issued by Synthetic Test Assurance (fictitious)",
-    ["Policy number", opts.policyNumber], ["Insured person", opts.insured], ["Date of issue", "15/03/2025"], ["Effective date", "2025-01-01"], evidence];
+    ["Policy number", opts.policyNumber], ["Insured person", opts.insured], ["Date of issue", "15/03/2025"], ["Effective date", "2025-01-01"], ...(opts.coverageLine ? ["Schedule of Benefits"] : []), evidence];
   const payload = {
     documentType: "Policy Schedule", documentRole: "personal_schedule", documentNotes: [], insurer: "Synthetic Test Assurance (fictitious)",
     productName: opts.product, productsMentioned: [], policyNumber: opts.policyNumber, groupPolicyNumber: null, policyType: "Personal Accident",
@@ -581,6 +625,45 @@ async function partB() {
     Number((await rows(`SELECT count(*)::int n FROM model_executions WHERE resource_ref=$1 AND operation=$2`, [pseudonymizeId(policyId), operation]))[0].n);
 
   try {
+    await t("E1: real native PDF processing annotates the exact distant-header qualified limit", async () => {
+      const actor=randomUUID(), account=await ensureDefaultHousehold(actor,`${PREFIX}-HeaderEvidence`);
+      const name="Avery Example", selected=await member(account,name), quote="Personal accident sum insured: S$250,000, until age 65";
+      const bytes=await schedulePdf({
+        product:"Synthetic Header Plan",policyNumber:"SYNTHETIC-HEADER-1",insured:name,pages:[],sumInsured:250000,category:"Personal Accident",coverageLine:quote
+      });
+      const policyId=await ingest(account,selected,`${PREFIX}-header-evidence.pdf`,bytes);
+      const [p]=await rows("SELECT processing_status,document_role,personal_coverage_confirmed,policy_number,file_hash,quarantine_status,scan_provider,scanned_at FROM policies WHERE account_id=$1 AND id=$2",[account,policyId]);
+      assert.equal(p.processing_status,"ready");assert.equal(p.document_role,"personal_schedule");assert.equal(p.personal_coverage_confirmed,true);
+      assert.equal(p.policy_number,"SYNTHETIC-HEADER-1");assert.equal(p.file_hash,createHash("sha256").update(bytes).digest("hex"));
+      assert.equal(p.quarantine_status,"scan_clean");assert.equal(p.scan_provider,"v11-regression");assert.ok(p.scanned_at);
+      const all=await rows("SELECT family_member_id,category,amount::float,currency,source_page,evidence_text,evidence_verified,confirmed,passage_verified,source_text_start,source_text_end FROM policy_coverages WHERE account_id=$1 AND policy_id=$2",[account,policyId]);
+      assert.equal(all.length,1);const cov=all[0];
+      assert.equal(cov.family_member_id,selected);assert.equal(cov.category,"Personal Accident");assert.equal(cov.amount,250000);assert.equal(cov.currency,"SGD");
+      assert.equal(cov.source_page,1);assert.equal(cov.evidence_text,quote);
+      assert.equal(cov.evidence_verified,true);assert.equal(cov.confirmed,true);assert.equal(cov.passage_verified,true);
+      const [pg]=await rows("SELECT text,extraction_method FROM policy_pages WHERE account_id=$1 AND policy_id=$2 AND page_number=1",[account,policyId]);
+      assert.equal(pg.extraction_method,"native");
+      const passage=pg.text.slice(cov.source_text_start,cov.source_text_end);
+      assert.match(passage,/Insured person\s*[:\t]?\s*Avery Example/i);assert.ok(passage.endsWith(quote));
+      // Equal amount and exact printed quote must not certify a mismatched
+      // stored topic. Exercise actual annotation, then restore the real row.
+      const { annotateCoverageEvidence }=await import("@/lib/documents/evidence-store");
+      const sourcePages=await rows("SELECT page_number,text,extraction_method FROM policy_pages WHERE account_id=$1 AND policy_id=$2 ORDER BY page_number",[account,policyId]);
+      const annotate=()=>annotateCoverageEvidence(account,policyId,sourcePages,new Map([[selected,name]]),{memberId:selected,name,contractNumber:"SYNTHETIC-HEADER-1"});
+      try {
+        await pool.query("UPDATE policy_coverages SET category='Critical Illness' WHERE account_id=$1 AND policy_id=$2 AND family_member_id=$3",[account,policyId,selected]);
+        await annotate();
+        const [wrong]=await rows("SELECT passage_verified,evidence_text,amount::float,currency FROM policy_coverages WHERE account_id=$1 AND policy_id=$2 AND family_member_id=$3",[account,policyId,selected]);
+        assert.equal(wrong.passage_verified,false);assert.equal(wrong.evidence_text,quote);assert.equal(wrong.amount,250000);assert.equal(wrong.currency,"SGD");
+      } finally {
+        await pool.query("UPDATE policy_coverages SET category='Personal Accident' WHERE account_id=$1 AND policy_id=$2 AND family_member_id=$3",[account,policyId,selected]);
+        await annotate();
+      }
+      const [restored]=await rows("SELECT passage_verified,category,evidence_text,source_text_start,source_text_end FROM policy_coverages WHERE account_id=$1 AND policy_id=$2 AND family_member_id=$3",[account,policyId,selected]);
+      assert.equal(restored.passage_verified,true);assert.equal(restored.category,"Personal Accident");assert.equal(restored.evidence_text,quote);
+      assert.equal(pg.text.slice(restored.source_text_start,restored.source_text_end),passage);
+      if (process.env.DEARPOLICY_DISPOSABLE_DB === "1") assert.deepEqual((globalThis as {__refusedRequests?: string[]}).__refusedRequests, [], "required DB run must preload the network guard and make no outside request");
+    });
     const accidentFixture = fixtures.find((f) => f.key === "accident-pdf")!;
     const accident = await ingest(a, josephine, accidentFixture.name, accidentFixture.buffer);
     await t("E1: every benefit row has page, exact span, extraction_method and a code verification", async () => {

@@ -276,6 +276,121 @@ jobs:
           path: e2e-results/**/*.png
           retention-days: 7
 
+  # Independent single first-value journey: actual local fake Auth and scanner,
+  # actual upload/worker and deterministic extraction, then source-bound guided fact.
+  # The existing v11-auth shards remain unchanged; this is a fresh CI database.
+  guided-first-value:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: mirror.gcr.io/pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: dearpolicy
+          POSTGRES_PASSWORD: dearpolicy
+          POSTGRES_DB: dearpolicy
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U dearpolicy"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      DATABASE_URL: postgresql://dearpolicy:dearpolicy@localhost:5432/dearpolicy
+      DATABASE_SSL: "off"
+      E2E_RUN_ID: ${{ github.run_id }}${{ github.run_attempt }}guided
+      STORAGE_DRIVER: local
+      LOCAL_STORAGE_DIR: ${{ github.workspace }}/.guided-first-value-storage
+      LOCAL_CLAIM_EVIDENCE_DIR: ${{ github.workspace }}/.guided-first-value-claim
+      LOCAL_HOUSEHOLD_EXPORT_DIR: ${{ github.workspace }}/.guided-first-value-export
+      MALWARE_SCANNER_PROVIDER: virustotal
+      VIRUSTOTAL_API_KEY: synthetic-e2e-virustotal-key
+      VIRUSTOTAL_API_BASE_URL: http://127.0.0.1:4010/vt
+      VIRUSTOTAL_UPLOAD_FILES: "true"
+      VIRUSTOTAL_POLL_BUDGET_MS: "3000"
+      VIRUSTOTAL_POLL_INTERVAL_MS: "500"
+      DEARPOLICY_DETERMINISTIC_MODEL: synthetic-e2e
+      NEXT_TELEMETRY_DISABLED: "1"
+      DEARPOLICY_TEST_AUTH_ADAPTER: fake-gotrue
+      SUPABASE_URL: http://127.0.0.1:4020
+      SUPABASE_ANON_KEY: synthetic-e2e-anon-key
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:4020
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: synthetic-e2e-anon-key
+      E2E_FAKE_AUTH_URL: http://127.0.0.1:4020
+      E2E_FAKE_SERVICES_URL: http://127.0.0.1:4010
+      E2E_AUTH_BASE_URL: http://localhost:3100
+      DEARPOLICY_BETA_GUIDED_FACTS: "1"
+      DEARPOLICY_GUIDED_FIRST_VALUE_E2E: "1"
+      GUIDED_E2E_REFUSAL_FILE: ${{ github.workspace }}/e2e-results/guided-first-value-network-refused
+      GUIDED_E2E_GUARD_READY_FILE: ${{ github.workspace }}/e2e-results/guided-first-value-network-guard-ready
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Prepare the isolated local fixture schema under the network guard
+        run: |
+          set -euo pipefail
+          test ! -e .env.local
+          mkdir -p "$LOCAL_STORAGE_DIR" logs e2e-results
+          test ! -e "$GUIDED_E2E_REFUSAL_FILE"
+          test ! -e "$GUIDED_E2E_GUARD_READY_FILE"
+          GUIDED_E2E_PROCESS_ROLE=schema NODE_OPTIONS="--import=$GITHUB_WORKSPACE/e2e/support/guided-first-value-network.mjs" node --import tsx e2e/support/apply-schema.ts
+      - name: Start independently guarded local scanner, Auth, worker and real app
+        run: |
+          set -euo pipefail
+          guard="--import=$GITHUB_WORKSPACE/e2e/support/guided-first-value-network.mjs"
+          GUIDED_E2E_PROCESS_ROLE=fake NODE_OPTIONS="$guard" nohup node e2e/support/fake-services.mjs > logs/guided-first-value-scanner.log 2>&1 &
+          GUIDED_E2E_PROCESS_ROLE=fake NODE_OPTIONS="$guard" nohup node e2e/support/fake-auth.mjs > logs/guided-first-value-auth.log 2>&1 &
+          GUIDED_E2E_PROCESS_ROLE=worker NODE_OPTIONS="$guard" DEARPOLICY_WORKER_POLL_INTERVAL_MS=500 nohup node --import tsx scripts/worker.ts > logs/guided-first-value-worker.log 2>&1 &
+          GUIDED_E2E_PROCESS_ROLE=app NODE_OPTIONS="$guard" nohup node node_modules/next/dist/bin/next dev -p 3100 > logs/guided-first-value-app.log 2>&1 &
+          for url in http://127.0.0.1:4010/__health http://127.0.0.1:4020/__health http://localhost:3100/api/health; do
+            for i in $(seq 1 120); do curl --noproxy '*' -sf -o /dev/null "$url" && break; sleep 2; done
+            curl --noproxy '*' -sf -o /dev/null "$url" || { echo "local synthetic service not ready"; exit 1; }
+          done
+          for p in /login /signup / /update-password /policies /chat /api/household /api/family /api/policies /api/chat/guided /api/household/invitations /api/household/invitations/accept; do
+            curl --noproxy '*' -s -o /dev/null --max-time 120 "http://localhost:3100$p" || true
+          done
+          test ! -e "$GUIDED_E2E_REFUSAL_FILE"
+      - name: Run the one actual guided first-value acceptance case
+        timeout-minutes: 20
+        run: |
+          set -euo pipefail
+          GUIDED_E2E_PROCESS_ROLE=browser NODE_OPTIONS="--import=$GITHUB_WORKSPACE/e2e/support/guided-first-value-network.mjs" node node_modules/@playwright/test/cli.js test -c e2e/playwright.guided-first-value.config.ts 2>&1 | tee logs/guided-first-value-test.log
+      - name: Require one actual pass, zero skips, completed cleanup and all local network guards
+        if: always()
+        run: |
+          set -euo pipefail
+          test ! -e "$GUIDED_E2E_REFUSAL_FILE"
+          test -s "$GUIDED_E2E_GUARD_READY_FILE"
+          for role in schema app worker browser; do grep -qx "$role" "$GUIDED_E2E_GUARD_READY_FILE"; done
+          test "$(grep -cx fake "$GUIDED_E2E_GUARD_READY_FILE")" -ge 2
+          node - <<'JS'
+          const fs=require("node:fs"),assert=require("node:assert/strict");
+          const r=JSON.parse(fs.readFileSync("e2e-results/guided-first-value.json","utf8"));
+          assert.equal(r.stats?.expected,1);assert.equal(r.stats?.unexpected,0);assert.equal(r.stats?.flaky,0);assert.equal(r.stats?.skipped,0);
+          const tests=[];const walk=s=>{for(const p of s.specs||[])tests.push(...p.tests);for(const c of s.suites||[])walk(c)};for(const s of r.suites||[])walk(s);
+          assert.equal(tests.length,1);assert.equal(tests[0].status,"expected");assert.equal(tests[0].results?.length,1);assert.equal(tests[0].results[0].status,"passed");
+          const log=fs.readFileSync("logs/guided-first-value-test.log","utf8");
+          assert.ok(log.includes("GUIDED FIRST VALUE:"),"actual first-value completion sentinel missing");
+          const cleanup=log.match(/auth-cleanup: (\{[^\r\n]+\})/g);assert.ok(cleanup?.length,"global teardown evidence missing");
+          const report=JSON.parse(cleanup.at(-1).slice("auth-cleanup: ".length));
+          for(const k of ["residueHouseholds","residueMemberships","residueFamilyMembers","residuePolicies","residueClaims","residueEvidence","residueExports","residueOutstandingJobs","residueReviewers","residueActiveAssignments","residueStoredFiles","residueAuthUsers"])assert.equal(report[k],0,k);
+          assert.equal(report.authUsersDeleted,2);assert.equal(report.authUsersRefused,0);
+          console.log("guided first-value gate: 1 actual passed, 0 skipped, zero local fixture residue, no guarded external request");
+          JS
+      - name: Failure service logs (synthetic data only)
+        if: failure()
+        run: for f in logs/guided-first-value-*.log; do [ -f "$f" ] && { echo "===== $f"; tail -n 150 "$f"; }; done
+      - name: Failure screenshots (synthetic pages only)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: guided-first-value-failure-screenshots
+          path: e2e-results/guided-first-value/**/*.png
+          retention-days: 7
+
   # The conversational loop through the real chat page and /api/chat (e2e/tests/rag2-conversation.spec.ts) on its own
   # test server (e2e/support/rag2-loop-server.ts: DEARPOLICY_RAG_LOOP=1, the adversarial suite's SCRIPTED model,
   # household Tan seeded by e2e/support/seed-rag2-conversation.ts). It serves the `next build` output with NODE_ENV=test.

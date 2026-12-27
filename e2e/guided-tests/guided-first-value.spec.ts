@@ -1,0 +1,175 @@
+/** Private candidate: one actual local browser/Auth/upload/job/guided-source journey.
+ * No mocked application API responses, no customer material, no hosted scanner/model/Auth.
+ * Use dedicated synthetic job based on v11-auth, not the existing legacy sharded suites.
+ * This fixture is unrun and must fail rather than seed a missing fact.
+ */
+import { test, expect, type Page, type BrowserContext, type Browser } from "@playwright/test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { Client } from "pg";
+import JSZip from "jszip";
+import { api, emailFor, newPassword, outboxLink, authUserId, recordHousehold, hardenNavigation, hideDevOverlay, signInThroughUi } from "../support/journey";
+import { PREFIX } from "../support/synthetic";
+
+const NAME="Avery Example", INSURER="Synthetic Test Assurance (fictitious)";
+const MIME="application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+const required=(k:string,v:string)=>assert.equal(process.env[k],v,k);
+function guard(){
+ required("DEARPOLICY_GUIDED_FIRST_VALUE_E2E","1");
+ required("DEARPOLICY_BETA_GUIDED_FACTS","1");
+ required("DEARPOLICY_TEST_AUTH_ADAPTER","fake-gotrue");
+ required("DEARPOLICY_DETERMINISTIC_MODEL","synthetic-e2e");
+ required("STORAGE_DRIVER","local");
+ required("VIRUSTOTAL_API_BASE_URL","http://127.0.0.1:4010/vt");
+ required("VIRUSTOTAL_UPLOAD_FILES","true");
+ required("SUPABASE_URL","http://127.0.0.1:4020");
+ required("E2E_AUTH_BASE_URL","http://localhost:3100");
+ assert.ok(process.env.E2E_RUN_ID && /^[a-zA-Z0-9_-]+$/.test(process.env.E2E_RUN_ID));
+ assert.ok(!process.env.DEV_AUTH_ENABLED && !process.env.VERCEL && !process.env.VERCEL_ENV);
+ assert.ok(!process.env.MALWARE_SCANNING_INTENTIONALLY_DISABLED && !process.env.DP_GATE_DEBUG);
+ const u=new URL(process.env.DATABASE_URL??"");
+ assert.ok(["localhost","127.0.0.1"].includes(u.hostname));
+ assert.equal(u.port,"5432");assert.equal(u.pathname,"/dearpolicy");
+ assert.equal(u.username,"dearpolicy");assert.equal(u.password,"dearpolicy");
+ assert.equal(u.search,"");assert.equal(u.hash,"");
+ // No real provider credentials in the dedicated synthetic job.
+ assert.ok(!Object.keys(process.env).some(k=>/OPENAI|ANTHROPIC|GEMINI|BAIDU|PINECONE|GOOGLE_AI/i.test(k)&&!!process.env[k]));
+}
+async function nativeFixture(tag:"A"|"B",amount:number){
+ const product=PREFIX+" GuidedLife"+tag, number=PREFIX+"-LIFE-"+tag;
+ const line="Death sum assured: S$"+amount.toLocaleString("en-US")+(tag==="A"?", until age 65":"");
+ const payload={documentType:"Policy Schedule",documentRole:"personal_schedule",documentNotes:[],insurer:INSURER,
+  productName:product,productsMentioned:[],policyNumber:number,groupPolicyNumber:null,policyType:"Life",policyholder:null,
+  personalCoverageConfirmed:true,startDate:"2025-01-01",renewalOrExpiryDate:null,
+  insuredPeople:[{name:NAME,relationshipHint:null,coverages:[{category:"Death",productName:product,policyNumber:null,amount,currency:"SGD",notes:null,sourcePage:1,evidenceText:line,evidenceVerified:false}]}],
+  referenceCoverages:[],premium:{amount:null,currency:null,frequency:null},paymentRecords:[],keyExclusions:[],waitingPeriods:[],deductiblesAndCoinsurance:[],riders:[]};
+ const encoded=Buffer.from(JSON.stringify(payload)).toString("base64");
+ const xml=(s:string)=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+ const para=(s:string)=>'<w:p><w:r><w:t xml:space="preserve">'+xml(s)+'</w:t></w:r></w:p>';
+ const first=["Policy Schedule", "SYNTHETIC TEST DOCUMENT - NOT A REAL POLICY", "Issued by "+INSURER, product,
+  "Policy number: "+number,"Effective date: 2025-01-01","Life assured: "+NAME,line,"Cancellation requires written notice to the insurer."];
+ const body=[...first.map(para),'<w:p><w:r><w:br w:type="page"/></w:r></w:p>',
+  ...["Synthetic extraction control block (test harness only)","DPTEST-EXTRACTION:",...(encoded.match(/.{1,80}/g)??[]),":DPTEST-END"].map(para)].join("");
+ const zip=new JSZip();
+ zip.file("[Content_Types].xml",'<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');
+ zip.file("_rels/.rels",'<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
+ zip.file("word/document.xml",'<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'+body+'</w:body></w:document>');
+ const buffer=await zip.generateAsync({type:"nodebuffer",compression:"DEFLATE"});
+ return {tag,product,number,line,amount,buffer,name:PREFIX+"-guided-"+tag+".docx",hash:createHash("sha256").update(buffer).digest("hex")};
+}
+async function ownContext(browser:Browser, external:string[]):Promise<{ctx:BrowserContext;page:Page}>{
+ const ctx=await browser.newContext({baseURL:"http://localhost:3100",serviceWorkers:"block"});
+ await ctx.route("**/*",route=>{
+  const u=new URL(route.request().url());
+  if(["http:","https:"].includes(u.protocol)&&(!["localhost","127.0.0.1"].includes(u.hostname)||!["3100","4010","4020"].includes(u.port))){
+   external.push(u.origin);return route.abort();
+  }
+  return route.continue();
+ });
+ const page=hardenNavigation(await ctx.newPage());await hideDevOverlay(page);return {ctx,page};
+}
+async function invitedSignup(page:Page,email:string,householdName:string){
+ const initial=newPassword(),final=newPassword();
+ await page.goto("/signup");await expect(page.locator("#su-email")).toBeVisible();
+ await expect(page.locator("#su-household, #su-currency")).toHaveCount(0);
+ await page.locator("#su-email").fill(email);await page.locator("#su-password").fill(initial);
+ await page.getByRole("button",{name:"Create account"}).click();
+ await expect(page.locator("form .alert[role=status]")).toContainText("Check your email.");
+ const link=await outboxLink(email);assert.ok(["localhost","127.0.0.1"].includes(new URL(link).hostname));
+ await page.goto(link);await page.waitForURL(u=>u.pathname==="/update-password");
+ await expect(page.getByRole("heading",{level:1})).toHaveText("Finish setting up");
+ await page.locator("#up-password").fill(final);await page.locator("#up-household").fill(householdName);await page.locator("#up-currency").selectOption("SGD");
+ await page.getByRole("button",{name:"Save and continue"}).click();await page.waitForURL(u=>u.pathname==="/");
+ const hh=await api(page,"/api/household");expect(hh.status).toBe(200);expect(hh.body.activeHouseholdName).toBe(householdName);
+ const householdId=hh.body.activeHouseholdId as string;recordHousehold(householdId);
+ // Actual second sign-in, not a dev identity or a seeded membership.
+ await page.context().clearCookies();await signInThroughUi(page,email,final);
+ const after=await api(page,"/api/household");expect(after.body.activeHouseholdId).toBe(householdId);
+ const people=await api(page,"/api/family",{method:"POST",body:{displayName:NAME,relationship:"self"}});
+ expect(people.status).toBe(201);const memberId=people.body.member.id as string;
+ const m=await api(page,"/api/chat/guided");expect(m.status).toBe(200);expect(m.body).toMatchObject({enabled:true,householdId,owner:true});expect(m.body.people).toContainEqual({id:memberId,name:NAME});
+ return {householdId,memberId,userId:await authUserId(email)};
+}
+const ask=(page:Page,h:string,m:string)=>api(page,"/api/chat/guided",{method:"POST",body:{household:h,memberId:m,topic:"life_limit"}});
+function noFact(r:{status:number;body:any},secret:string,expectedStatus:number,foreignPolicyId?:string){
+ expect(r.status).toBe(expectedStatus);
+ if(r.status===200){expect(["uncertain","unavailable"]).toContain(r.body.status);expect(r.body.facts).toEqual([]);}
+ else if(r.body&&typeof r.body==="object"&&"facts" in r.body)expect(r.body.facts).toEqual([]);
+ const raw=JSON.stringify(r.body);
+ expect(raw).not.toContain(secret);expect(raw.replace(/,/g,"")).not.toContain(secret.replace(/,/g,""));
+ if(foreignPolicyId)expect(raw).not.toContain(foreignPolicyId);
+}
+async function uploadAndVerify(db:Client,page:Page,h:string,m:string,d:Awaited<ReturnType<typeof nativeFixture>>){
+ await page.goto("/policies");
+ await page.locator(".upload-form select").selectOption({value:m});
+ await page.locator(".upload-form input[type=file]").setInputFiles({name:d.name,mimeType:MIME,buffer:d.buffer});
+ await page.getByRole("button",{name:"Upload and read"}).click();
+ await expect(page.locator(".upload-panel .upload-status")).toContainText(/DearPolicy is reading it now/i,{timeout:120_000});
+ let policyId="";
+ await expect.poll(async()=>{
+  const r=await api(page,"/api/policies");expect(r.status).toBe(200);
+  const rows=r.body.policies.filter((p:any)=>p.original_filename===d.name);if(!rows.length)return "waiting";
+  expect(rows).toHaveLength(1);policyId=rows[0].id;
+  if(rows[0].processing_status==="failed")throw Error("synthetic actual upload reading failed");
+  const j=(await db.query("SELECT status,attempt_count FROM background_jobs WHERE job_type='policy_processing' AND account_id=$1 AND idempotency_key=$2",[h,policyId])).rows;
+  if(j.some(x=>x.status==="dead_letter"))throw Error("synthetic actual processing job dead-lettered");
+  return rows[0].quarantine_status+"/"+rows[0].processing_status+"/"+(j[0]?.status??"waiting");
+ },{timeout:300_000,intervals:[1000,1500,2500]}).toBe("scan_clean/ready/succeeded");
+ const p=(await db.query("SELECT id,file_hash,policy_number,document_role,personal_coverage_confirmed,family_member_id,scan_provider,scanned_at,processing_status FROM policies WHERE account_id=$1 AND id=$2",[h,policyId])).rows;
+ expect(p).toHaveLength(1);expect(p[0]).toMatchObject({file_hash:d.hash,policy_number:d.number,document_role:"personal_schedule",personal_coverage_confirmed:true,family_member_id:m,processing_status:"ready"});
+ expect(p[0].scan_provider).toBeTruthy();expect(p[0].scanned_at).toBeTruthy();
+ const pg=(await db.query("SELECT page_number,text,extraction_method FROM policy_pages WHERE account_id=$1 AND policy_id=$2 ORDER BY page_number",[h,policyId])).rows;
+ expect(pg.length).toBeGreaterThan(0);expect(pg.every(x=>x.extraction_method==="native")).toBe(true);expect(pg[0].text).toContain(d.line);
+ const cov=(await db.query("SELECT category,amount::text AS amount,currency,source_page,evidence_text,evidence_verified,confirmed,passage_verified FROM policy_coverages WHERE account_id=$1 AND family_member_id=$2 AND policy_id=$3 AND category='Death'",[h,m,policyId])).rows;
+ expect(cov).toHaveLength(1);expect(cov[0]).toMatchObject({currency:"SGD",source_page:1,evidence_verified:true,confirmed:true,passage_verified:true});expect(Number(cov[0].amount)).toBe(d.amount);
+ expect(cov[0].evidence_text).toContain(d.line);
+ const result=await ask(page,h,m);expect(result.status).toBe(200);expect(result.body.status).toBe("answer");expect(result.body.facts).toHaveLength(1);
+ expect(result.body.facts[0]).toMatchObject({kind:"printed_limit",policyId,page:1,excerpt:d.line,amountText:"S$"+d.amount.toLocaleString("en-US")});
+ return policyId;
+}
+test("invited accounts, real native upload and worker, cited guided fact, household member/revoke and isolation",async({browser})=>{
+ test.setTimeout(15*60_000);guard();
+ const db=new Client({connectionString:process.env.DATABASE_URL});await db.connect();
+ const old=(await db.query("SELECT value FROM site_settings WHERE key='signup_mode'")).rows;
+ const emails=[emailFor("guided-a"),emailFor("guided-b")];const external:string[]=[];
+ let a:Awaited<ReturnType<typeof ownContext>>|undefined,b:Awaited<ReturnType<typeof ownContext>>|undefined;
+ try{
+  await db.query("INSERT INTO site_settings(key,value) VALUES('signup_mode','invite') ON CONFLICT(key) DO UPDATE SET value='invite'");
+  for(const e of emails)await db.query("INSERT INTO signup_invites(entry) VALUES($1)",[e]);
+  a=await ownContext(browser,external);b=await ownContext(browser,external);
+  const A=await invitedSignup(a.page,emails[0],PREFIX+" Guided A"),B=await invitedSignup(b.page,emails[1],PREFIX+" Guided B");
+  expect(A.householdId).not.toBe(B.householdId);expect(A.memberId).not.toBe(B.memberId);
+  noFact(await ask(a.page,A.householdId,A.memberId),"250,000",200);noFact(await ask(b.page,B.householdId,B.memberId),"250,000",200);
+  const stats=async()=>{const r=await fetch("http://127.0.0.1:4010/__stats");expect(r.status).toBe(200);return await r.json() as {submissions:number;analysisPolls:number;rejectedAuth:number;providerErrors:number;verdicts:{clean:number;malicious:number;pending:number}};};
+  const beforeScan=await stats();
+  const da=await nativeFixture("A",250000),dbb=await nativeFixture("B",999000);
+  const pa=await uploadAndVerify(db,a.page,A.householdId,A.memberId,da),pb=await uploadAndVerify(db,b.page,B.householdId,B.memberId,dbb);expect(pa).not.toBe(pb);
+  const afterScan=await stats();expect(afterScan.submissions-beforeScan.submissions).toBe(2);expect(afterScan.verdicts.clean-beforeScan.verdicts.clean).toBe(2);expect(afterScan.analysisPolls-beforeScan.analysisPolls).toBeGreaterThanOrEqual(2);expect(afterScan.rejectedAuth).toBe(beforeScan.rejectedAuth);expect(afterScan.providerErrors).toBe(beforeScan.providerErrors);expect(afterScan.verdicts.malicious).toBe(beforeScan.verdicts.malicious);expect(afterScan.verdicts.pending).toBe(beforeScan.verdicts.pending);
+  const modelBefore=Number((await db.query("SELECT count(*) n FROM model_executions")).rows[0].n);
+  // UI selects the same actual person/source and follows the real document link.
+  await a.page.goto("/chat");const g=a.page.getByTestId("guided-ask");await expect(g).toBeVisible();await expect(g.locator("textarea")).toHaveCount(0);
+  await a.page.getByLabel("Whose policy?").selectOption(A.memberId);await a.page.getByLabel("What would you like to check?").selectOption("life_limit");
+  await a.page.getByRole("button",{name:"Check policy"}).click();const result=a.page.getByTestId("guided-result");
+  await expect(result).toContainText("S$250,000");await expect(result).toContainText("until age 65");await expect(result).not.toContainText("999,000");
+  const citation=result.getByRole("link",{name:/cited page 1/});await expect(citation).toHaveAttribute("href","/policies#doc-"+pa);await citation.click();await expect(a.page.locator("#doc-"+pa)).toBeVisible();
+  // Before joining A, B can only see B, never A by guessed IDs or forged shown household.
+  const bm=await api(b.page,"/api/chat/guided");expect(bm.body.householdId).toBe(B.householdId);expect(bm.body.people).not.toContainEqual({id:A.memberId,name:NAME});
+  noFact(await ask(b.page,A.householdId,A.memberId),"250,000",409,pa);noFact(await ask(b.page,B.householdId,A.memberId),"250,000",404,pa);
+  const inv=await api(a.page,"/api/household/invitations",{method:"POST",body:{email:emails[1],role:"member"}});expect(inv.status).toBe(201);expect(inv.body.token).toBeTruthy();
+  const accept=await api(b.page,"/api/household/invitations/accept",{method:"POST",body:{token:inv.body.token}});expect(accept.status).toBe(200);expect(accept.body.householdId).toBe(A.householdId);
+  const member=await api(b.page,"/api/chat/guided");expect(member.body).toMatchObject({householdId:A.householdId,owner:false});expect(member.body.people).toContainEqual({id:A.memberId,name:NAME});
+  const asMember=await ask(b.page,A.householdId,A.memberId);expect(asMember.status).toBe(200);expect(asMember.body.facts).toHaveLength(1);expect(asMember.body.facts[0]).toMatchObject({policyId:pa,page:1,amountText:"S$250,000",excerpt:da.line});
+  noFact(await ask(b.page,A.householdId,B.memberId),"999,000",404,pb);
+  const remove=await api(a.page,"/api/household/members/"+B.userId,{method:"DELETE"});expect(remove.status).toBe(200);
+  expect((await db.query("SELECT 1 FROM household_members WHERE household_id=$1 AND user_id=$2",[A.householdId,B.userId])).rows).toEqual([]);
+  noFact(await ask(b.page,A.householdId,A.memberId),"250,000",409,pa);
+  const ownAgain=await ask(b.page,B.householdId,B.memberId);expect(ownAgain.status).toBe(200);expect(ownAgain.body.facts[0]).toMatchObject({policyId:pb,amountText:"S$999,000"});
+  expect(Number((await db.query("SELECT count(*) n FROM model_executions")).rows[0].n)).toBe(modelBefore);
+  expect(external).toEqual([]);
+  console.log("GUIDED FIRST VALUE: actual invite signup + two uploads/jobs + exact cited native facts + membership/revocation and no foreign fact; no guided model execution");
+ }finally{
+  try{if(a)await a.ctx.close();if(b)await b.ctx.close();for(const e of emails)await db.query("DELETE FROM signup_invites WHERE entry=$1",[e]);
+   if(old.length)await db.query("UPDATE site_settings SET value=$1 WHERE key='signup_mode'",[old[0].value]);else await db.query("DELETE FROM site_settings WHERE key='signup_mode'");
+  }finally{await db.end();}
+ }
+});
