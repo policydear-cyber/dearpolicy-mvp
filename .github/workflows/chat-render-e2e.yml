@@ -40,7 +40,9 @@ jobs:
           for i in $(seq 1 120); do curl -sf -o /dev/null --max-time 180 http://localhost:3200/chat && break; sleep 2; done
           for p in /chat /claims /claims/warm-up; do curl -s -o /dev/null --max-time 180 "http://localhost:3200$p" || true; done
       - name: Chat answers and claim screens render cleanly (phone, desktop, dark)
-        run: npm run e2e:r8-render
+        run: |
+          npm run e2e:r8-render -- --forbid-only
+          node -e 'const r=require("./e2e-results/r8-playwright.json"); const tests=[]; const walk=s=>{for(const p of s.specs||[])if((p.file||s.file||"").endsWith("r8-guided-facts.spec.ts"))tests.push(...p.tests);for(const c of s.suites||[])walk(c)}; for(const s of r.suites||[])walk(s); if(tests.length!==5||tests.some(t=>t.status!=="expected"||t.results?.length!==1||t.results[0].status!=="passed"))throw Error("guided display gate: expected 5 non-skipped passing cases"); console.log("guided display gate: 5 passed, 0 skipped");'
       - name: App log on failure
         if: failure()
         run: tail -n 150 logs/app.log

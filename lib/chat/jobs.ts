@@ -5,6 +5,7 @@ import { recordEvent } from "@/lib/telemetry";
 import { enqueueJob, heartbeatJob, type BackgroundJobRow } from "@/lib/jobs/queue";
 import { classifyPipelineError } from "@/lib/jobs/pipeline-worker";
 import { recordInput } from "@/lib/inputs/record";
+import { guidedChatHeld,GUIDED_CHAT_HELD } from "./guided-mode";
 import { ensureChatSchema,getConversation,ChatConflict } from "./store";
 import { prepareChat,runChatWorkflow,type ChatContext,type ChatRequest } from "./workflow";
 import type { Progress } from "./types";
@@ -39,6 +40,7 @@ export async function processChatAnalysisJob(job:BackgroundJobRow){
   // latency evidence: queue delay (accepted -> picked up), preparation, and the workflow (loop + validation + save) apart
   const queueMs=stored.rows[0].queue_ms;const prepT0=Date.now();
   try{
+    if(guidedChatHeld())throw new ChatConflict(GUIDED_CHAT_HELD);
     const context=await prepareChat(stored.rows[0].request_json);
     const prepareMs=Date.now()-prepT0;
     const check=async()=>{
@@ -75,6 +77,7 @@ export async function processChatAnalysisJob(job:BackgroundJobRow){
   }
 }
 export async function enqueueChat(request:ChatRequest){
+  if(guidedChatHeld())throw new ChatConflict(GUIDED_CHAT_HELD);
   await initializeQueue();
   const context=await prepareChat(request);
   const idempotencyKey=chatIdempotencyKey(context);

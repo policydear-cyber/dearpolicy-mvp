@@ -30,6 +30,7 @@ import { confirmedOwnedCoverages, type OwnedCoverage } from "@/lib/coverage/fact
 import { getScopedEvidenceDocument } from "@/lib/claims/evidence/store";
 import type { ClaimEvidenceDocumentRow } from "@/lib/claims/evidence/types";
 import { ensureClaimReviewerSchema } from "./schema";
+import { guidedChatHeld } from "@/lib/chat/guided-mode";
 
 /** The caller is not an active, provisioned DearPolicy reviewer. */
 export class ReviewerAccessDeniedError extends Error {}
@@ -46,6 +47,7 @@ export type ActiveClaimReviewer = { userId: string; reviewerIdentity: string; di
 
 export async function requireActiveClaimReviewer(): Promise<ActiveClaimReviewer> {
   const user = await requireCurrentUser();
+  if(guidedChatHeld())throw new ReviewerAccessDeniedError("Claim review is not available in this beta.");
   if (!isUuid(user.id)) throw new ReviewerAccessDeniedError("Not an active DearPolicy reviewer.");
   await ensureClaimReviewerSchema();
   const { rows } = await query<{ display_label: string }>(

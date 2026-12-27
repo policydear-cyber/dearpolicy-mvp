@@ -31,6 +31,7 @@ import { sendFailure, catchUpState, alreadySentLast } from "@/components/chat-se
 import { applyReplaced,type ReplacedAnswer } from "@/lib/chat/replaced-live";
 import { COVER_NOTE } from "@/lib/chat/cover-note";
 import { UpgradeLink, UpgradePrompt, usePlanStatus } from "@/components/plan-status";
+import { GuidedAskGate } from "@/components/guided-ask";
 
 /** Display the original citations and quotes in the same order as the
  * benefit's rows. One disclosure per benefit, no merged sources or amounts. */
@@ -790,5 +791,5 @@ function ChatContent(){
     </>}
   </div>;
 }
-export default function ChatPage(){return <Suspense fallback={<div className="page">Loading…</div>}><ChatContent/></Suspense>;}
+export default function ChatPage(){return <Suspense fallback={<div className="page">Loading…</div>}><GuidedAskGate><ChatContent/></GuidedAskGate></Suspense>;}
 

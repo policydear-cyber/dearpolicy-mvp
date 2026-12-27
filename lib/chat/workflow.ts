@@ -4,6 +4,7 @@ import { activePredicate } from "@/lib/lifecycle/scopes";
 import { query } from "@/lib/db/client";
 import { asksAboutIncomeCover, printedWaitingPeriod, timeOffWork, waitingPeriodSentence } from "./deferred-period";
 import { householdModelFailure,readableModelFailure,structuredCompletion } from "@/lib/ai/llm";
+import { guidedChatHeld,GUIDED_CHAT_HELD } from "./guided-mode";
 import { SpendCapReached } from "@/lib/ai/ledger";
 import { outsideHouseholdSubject,resolveClaimPerson,resolveRelativePerson,type ClaimPerson,type ClaimPersonResolution } from "@/lib/claims/person";
 import { plannedMedicalEvent,reportedEvents } from "@/lib/claims/reported-events";
@@ -373,6 +374,7 @@ function settleOverlaps(answer:{claimItems:ClaimItem[];details:string[];payoutQu
 }
 
 export async function prepareChat(request:ChatRequest):Promise<ChatContext>{
+  if(guidedChatHeld())throw new ChatConflict(GUIDED_CHAT_HELD);
   if(await simpleChatFor(request.accountId))return (await import("@/lib/simple-chat/hook")).prepareSimpleChat(request);
   if(ragLoopEnabled())return (await import("@/lib/rag2/loop/hook")).prepareLoopChat(request);
   // A member's "I", "me" and "my wife" are never read through the owner's family details (lib/chat/asker.ts).
@@ -3462,6 +3464,7 @@ async function runChatWorkflowInternal(context:ChatContext,options?:{report?:(pr
 /** Who asked this turn, for every save on its way (lib/chat/asker.ts): a member's upload steps are the owner's. */
 const ASKER=new AsyncLocalStorage<{member:boolean}>();
 export async function runChatWorkflow(context:ChatContext,options?:{report?:(progress:Progress)=>Promise<void>;check?:()=>Promise<void>;jobId?:string}):Promise<ChatResult>{
+  if(guidedChatHeld())throw new ChatConflict(GUIDED_CHAT_HELD);
   return ASKER.run({member:!!context.request.askerIsMember},()=>runChatWorkflowTurn(context,options));
 }
 async function runChatWorkflowTurn(context:ChatContext,options?:{report?:(progress:Progress)=>Promise<void>;check?:()=>Promise<void>;jobId?:string}):Promise<ChatResult>{

@@ -41,6 +41,7 @@ import { MAX_SCAN_RETRY_ATTEMPTS, SCAN_RETRY_SCHEDULED_MESSAGE, scheduleScanRetr
 import type { ClaimEvidenceDocumentRow, ClaimEvidenceStatus } from "./types";
 import type { ClaimFacts } from "@/lib/claims/types";
 import { activePredicate } from "@/lib/lifecycle/scopes";
+import { guidedChatHeld,GuidedLegacyFlowHeld,GUIDED_CHAT_HELD } from "@/lib/chat/guided-mode";
 
 export type ProcessClaimEvidenceArgs = {
   accountId: string;
@@ -136,6 +137,7 @@ async function existingDiagnosisDate(accountId: string, claimSessionId: string):
 }
 
 export async function processClaimEvidence(args: ProcessClaimEvidenceArgs): Promise<void> {
+  if(guidedChatHeld())throw new GuidedLegacyFlowHeld(GUIDED_CHAT_HELD);
   const initial = await getEvidenceDocument(args.accountId, args.documentId);
   if (!initial) return; // Deleted/foreign id -- nothing to do, not an error.
   if (!RESUMABLE.includes(initial.status)) return; // Already past needs_review -- idempotent no-op.
@@ -334,6 +336,7 @@ export async function processClaimEvidence(args: ProcessClaimEvidenceArgs): Prom
 }
 
 export async function reprocessNeedsAttention(accountId: string, claimSessionId: string): Promise<void> {
+  if(guidedChatHeld())throw new GuidedLegacyFlowHeld(GUIDED_CHAT_HELD);
   const documents = await listEvidenceDocuments(accountId, claimSessionId);
   for (const doc of documents) {
     if (!RESUMABLE.includes(doc.status)) continue;

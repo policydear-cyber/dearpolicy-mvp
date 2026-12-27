@@ -42,6 +42,7 @@ import { recordErrorEvent } from "@/lib/telemetry";
 import { resolveCorrelationId } from "@/lib/telemetry/correlation";
 import { classifyError } from "@/lib/telemetry/errors";
 import { recordedRequest } from "@/lib/inputs/context";
+import { GuidedLegacyFlowHeld,legacyFlowHeld,GUIDED_CHAT_HELD } from "@/lib/chat/guided-mode";
 import { resolveActiveMembership, requireHouseholdOwner, ForbiddenError, NotFoundError, ConflictError, NotHouseholdOwnerError } from "@/lib/household/repo";
 
 /** The active-household cookie set by POST /api/household/switch. Plain
@@ -78,6 +79,7 @@ export async function requireHouseholdContext(request: NextRequest): Promise<Hou
   if (!householdId) {
     throw new NoHouseholdError("This account has no household yet.");
   }
+  if (legacyFlowHeld(request.nextUrl.pathname,request.method)) throw new GuidedLegacyFlowHeld(GUIDED_CHAT_HELD);
   const recorded = recordedRequest.getStore();
   if (recorded) recorded.householdId = householdId;
   return { userId: user.id, householdId, user, role: membership!.role };
@@ -157,6 +159,10 @@ export async function requireHouseholdOwnerContext(request: NextRequest): Promis
  * That doc comment is not otherwise edited here; it is still accurate for
  * every other route's own hand-written error mapping.) */
 export function routeErrorResponse(error: unknown, context: { request?: NextRequest; route?: string } = {}): NextResponse {
+  // A deliberate beta hold is not an infrastructure failure or a 500 telemetry event.
+  if (error instanceof GuidedLegacyFlowHeld) {
+    return NextResponse.json({error:GUIDED_CHAT_HELD},{status:409,headers:{"Cache-Control":"no-store"}});
+  }
   const correlationId = resolveCorrelationId(context.request?.headers.get("x-correlation-id"));
   void recordErrorEvent({ name: "route.error", correlationId, route: context.route ?? context.request?.nextUrl?.pathname ?? null, error });
 

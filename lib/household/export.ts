@@ -37,6 +37,7 @@
  *    above.
  */
 import type { ScopedDbClient } from "@/lib/db/authz-client";
+import { guidedChatHeld } from "@/lib/chat/guided-mode";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { recordErrorEvent, recordEvent } from "@/lib/telemetry";
 import { resolveCorrelationId } from "@/lib/telemetry/correlation";
@@ -46,6 +47,8 @@ export const HOUSEHOLD_EXPORT_SCHEMA_VERSION = 1;
 
 export interface HouseholdExportSnapshot {
   schemaVersion: number;
+  /** Historical generated claim records are archive data, not current guidance. */
+  historicalClaimRecordsNote?: string;
   household: { id: string; name: string; createdAt: string };
   members: { userId: string; role: string; joinedAt: string }[];
   familyMembers: {
@@ -311,6 +314,7 @@ export async function buildHouseholdExportSnapshot(client: ScopedDbClient, house
     const snapshot: HouseholdExportSnapshot =
   {
       schemaVersion: HOUSEHOLD_EXPORT_SCHEMA_VERSION,
+      ...(guidedChatHeld()?{historicalClaimRecordsNote:"Historical claim records and calculations are retained as archive data, not verified current guidance or recommendations. Your insurer determines claim outcomes."}:{}),
       household: { id: household.rows[0].id, name: household.rows[0].name, createdAt: household.rows[0].created_at },
       members: members.rows.map((r) => ({ userId: r.user_id, role: r.role, joinedAt: r.created_at })),
       familyMembers: familyMembers.rows.map((r) => ({

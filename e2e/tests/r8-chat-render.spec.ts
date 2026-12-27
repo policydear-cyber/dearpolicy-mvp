@@ -59,6 +59,7 @@ async function mockHousehold(page: Page, script: Script) {
     const p = url.pathname, method = route.request().method();
     if (p === "/api/health") return json(route, { ok: true, hosted: true });
     if (p === "/api/family") return json(route, { family: FAMILY });
+    if (p === "/api/chat/guided") return json(route, { enabled: false });
     if (p === "/api/chat/history" && method === "GET") return json(route, { conversations: HISTORY, nextCursor: null });
     if (p.startsWith("/api/chat/history/")) return json(route, { conversation: { id: "c-restore", revision: 2, family_member_id: null }, messages: script.restore?.messages ?? [], pendingJob: script.restore?.pendingJob ?? null, nextCursor: null });
     if (p === "/api/chat" && method === "POST") {
