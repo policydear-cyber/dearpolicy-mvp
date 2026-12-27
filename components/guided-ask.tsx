@@ -17,6 +17,7 @@ type GuidedMode = { enabled: true; householdId: string; owner: boolean; people: 
 type Mode = { enabled: false } | GuidedMode;
 type Fact = { kind: "printed_limit" | "printed_clause"; document: string; page: number; excerpt: string; amountText?: string; policyId: string };
 type GuidedResult = { status: "answer" | "uncertain" | "unavailable"; message: string; facts: Fact[] };
+type LookupFailure = { kind: "retry" | "refresh" | "signin"; message: string };
 
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const nonempty = (v: unknown): v is string => typeof v === "string" && v.trim().length > 0;
@@ -84,6 +85,19 @@ export function GuidedAskGate({ children }: { children: ReactNode }) {
   </div>;
 }
 
+/** A read can be retried explicitly; a stale person/household/permission must
+ * be re-read before another submission. Do not show server exception text. */
+function lookupFailure(status: number, data?: unknown): LookupFailure {
+  if (status === 401) return { kind: "signin", message: "Your sign-in couldn’t be confirmed. Sign in again before checking a policy." };
+  if (status === 409) return { kind: "refresh", message: "This page shows a different household. Refresh choices before checking a policy." };
+  if (status === 404) return { kind: "refresh", message: "The selected person or household couldn’t be found. Refresh choices before trying again." };
+  if (status === 400 || status === 403) return { kind: "refresh", message: "These choices can’t be checked now. Refresh choices before trying again." };
+  if (status === 429) return { kind: "retry", message: "Too many checks just now. Your choices are kept. Try again later." };
+  if (object(data) && data.noConnection === true) return { kind: "retry", message: "DearPolicy couldn’t be reached. Your choices are kept. Try again when connected." };
+  if (status >= 500) return { kind: "retry", message: "This fact couldn’t be checked just now. Your choices are kept. Try again." };
+  return { kind: "retry", message: "We couldn’t confirm an answer. Your choices are kept. Try again." };
+}
+
 function GuidedAsk({ mode, reload }: { mode: GuidedMode; reload: () => void }) {
   const params = useSearchParams();
   // A preselected person from a member-scoped link must actually exist in this household.
@@ -95,16 +109,31 @@ function GuidedAsk({ mode, reload }: { mode: GuidedMode; reload: () => void }) {
   const [selectedTopic, setSelectedTopic] = useState<TopicId | "">("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<GuidedResult | null>(null);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<LookupFailure | null>(null);
   const inFlight = useRef<AbortController | null>(null);
+  const checkButton = useRef<HTMLButtonElement>(null);
+  const refreshButton = useRef<HTMLButtonElement>(null);
+  const signInLink = useRef<HTMLAnchorElement>(null);
   useEffect(() => () => inFlight.current?.abort(), []);
 
   const chosenPerson = mode.people.find(p => p.id === memberId);
   const chosenTopic = mode.topics.find(t => t.id === selectedTopic);
-  function clearResult() { setResult(null); setError(""); }
+  const contextNeedsRefresh = error?.kind === "refresh" || error?.kind === "signin";
+  const retry = error?.kind === "retry" || result?.status === "unavailable";
+  // Restore the action when a disabled/removed control lost focus. Never take
+  // focus away from someone who chose another link while a check was waiting.
+  useEffect(() => {
+    if (busy || (!error && result?.status !== "unavailable")) return;
+    const active = document.activeElement;
+    if (active !== null && active !== document.body && active !== document.documentElement && active !== checkButton.current && active !== refreshButton.current && active !== signInLink.current) return;
+    if (error?.kind === "refresh") refreshButton.current?.focus();
+    else if (error?.kind === "signin") signInLink.current?.focus();
+    else checkButton.current?.focus();
+  }, [busy, error, result]);
+  function clearResult() { setResult(null); setError(null); }
   async function check(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!chosenPerson || !chosenTopic || inFlight.current) return;
+    if (contextNeedsRefresh || !chosenPerson || !chosenTopic || inFlight.current) return;
     const controller = new AbortController();
     inFlight.current = controller;
     clearResult(); setBusy(true);
@@ -120,9 +149,13 @@ function GuidedAsk({ mode, reload }: { mode: GuidedMode; reload: () => void }) {
       if (controller.signal.aborted) return;
       const answer = response.ok ? readResult(data) : null;
       if (answer) setResult(answer);
-      else setError("We couldn’t confirm an answer. Check your connection or refresh the choices before trying again.");
+      else {
+        const failure = lookupFailure(response.status, data);
+        if (failure.kind !== "retry") { setMemberId(""); setSelectedTopic(""); }
+        setError(failure);
+      }
     } catch {
-      if (!controller.signal.aborted) setError("We couldn’t confirm an answer. Check your connection or refresh the choices before trying again.");
+      if (!controller.signal.aborted) setError(lookupFailure(0));
     } finally {
       if (inFlight.current === controller) {
         inFlight.current = null;
@@ -135,10 +168,10 @@ function GuidedAsk({ mode, reload }: { mode: GuidedMode; reload: () => void }) {
     <header className="chat-header">
       <h1><span className="title-icon"><Icon name="ask"/></span>Ask DearPolicy</h1>
     </header>
-    <p className="lead">Choose a person and a policy topic. We’ll look for the words and page in their documents.</p>
+    <p className="lead">{contextNeedsRefresh ? "We need to check your current access before looking up another policy fact." : "Choose a person and a policy topic. We’ll look for the words and page in their documents."}</p>
     <p className="chat-disclaimer" data-testid="guided-scope">Open-ended chat and claim estimates aren’t available in this guided beta. A printed benefit is not a promise of payment. Your insurer decides any claim.</p>
 
-    {!mode.people.length ? <div className="empty-card">
+    {contextNeedsRefresh ? null : !mode.people.length ? <div className="empty-card">
       <h2>{mode.owner ? "Add a person first" : "No people yet"}</h2>
       <p>{mode.owner ? "Add yourself or a person covered by your policy before checking what it says." : "The household owner can add the people covered by its policies."}</p>
       <Link className="button secondary" href="/family">Open People</Link>
@@ -160,15 +193,17 @@ function GuidedAsk({ mode, reload }: { mode: GuidedMode; reload: () => void }) {
           <option value="" disabled>Choose a topic…</option>
           {mode.topics.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
         </select>
-        <button type="submit" className="button primary" disabled={!chosenPerson || !chosenTopic || busy} aria-busy={busy}>
-          {busy ? "Checking documents…" : "Check policy"}
+        <button ref={checkButton} type="submit" className="button primary" disabled={!chosenPerson || !chosenTopic || busy} aria-busy={busy}>
+          {busy ? "Checking documents…" : retry ? "Try again" : "Check policy"}
         </button>
       </form>
     </section>}
 
     {busy && <p role="status">Checking the selected person’s documents…</p>}
     {error && <div className="alert error" role="alert">
-      <p>{error}</p><button className="mini-button" type="button" onClick={reload}>Refresh choices</button>
+      <p>{error.message}</p>
+      {error.kind === "refresh" && <button ref={refreshButton} className="button secondary" type="button" onClick={reload}>Refresh choices</button>}
+      {error.kind === "signin" && <Link ref={signInLink} className="button secondary" href="/login">Sign in</Link>}
     </div>}
     {result && <section className="section" aria-labelledby="guided-result-heading" data-testid="guided-result">
       <div aria-live="polite">
@@ -190,11 +225,11 @@ function GuidedAsk({ mode, reload }: { mode: GuidedMode; reload: () => void }) {
         <p>That doesn’t mean there’s no cover. Check the original papers and any later changes. {mode.owner ? "You can add missing papers or follow the reading guidance in Documents." : "The household owner can add missing papers or follow the reading guidance in Documents."}</p>
         {result.facts.length > 0 && <ul>{result.facts.map((f, i) => <li key={f.policyId + ":" + f.page + ":" + i} style={{ overflowWrap: "anywhere" }}><Link className="text-link" href={"/policies#doc-" + encodeURIComponent(f.policyId)}>{f.document} · page {f.page}</Link></li>)}</ul>}
       </>}
-      {result.status === "unavailable" && <p>Try again later or check the original papers in Documents.</p>}
+      {result.status === "unavailable" && <p>Your choices are kept. Try again later or check the original papers in Documents.</p>}
     </section>}
 
-    <p><Link className="text-link" href="/policies">Open Documents</Link> · <Link className="text-link" href="/household">{mode.owner ? "Household settings and export" : "Household settings"}</Link></p>
-    {mode.owner ? <PreviousChats household={mode.householdId}/> : <p className="muted owner-only-note">Only the household owner can export or delete previous chats.</p>}
+    <p><Link className="text-link" href="/policies">Open Documents</Link> · <Link className="text-link" href="/household">{!contextNeedsRefresh && mode.owner ? "Household settings and export" : "Household settings"}</Link></p>
+    {!contextNeedsRefresh && (mode.owner ? <PreviousChats household={mode.householdId}/> : <p className="muted owner-only-note">Only the household owner can export or delete previous chats.</p>)}
   </div>;
 }
 
