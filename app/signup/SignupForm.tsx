@@ -91,8 +91,8 @@ export default function SignupForm({ inviteOnly = false, footer = null, invitedN
       }
       if (data.needsEmailConfirmation) {
         setNotice(inviteNext
-          ? "Open the email link to join the household. Check spam if it’s missing."
-          : "Open the email link to finish signing up. Then add your family and first policy. Check spam if it’s missing.");
+          ? "Check your email. Open the link we sent to finish creating your account and join the household. Check spam if it’s missing."
+          : "Check your email. Open the link we sent to finish creating your account, then add your family and first policy. Check spam if it’s missing. If you already have an account with this email, sign in instead.");
         return;
       }
       // One full-page navigation (as on sign-in): the app loads with the new session.
@@ -105,8 +105,8 @@ export default function SignupForm({ inviteOnly = false, footer = null, invitedN
   };
 
   return (
-    <div className="signup-layout">
-      <header className="signup-intro">
+    <div className="account-layout">
+      <header className="account-intro">
         <h1 id="signup-title">{inviteNext ? "You’re invited" : "Create your account"}</h1>
         {inviteNext ? (
           <p data-testid="signup-invited-lead">Use your invited email to join the household.</p>
@@ -116,14 +116,14 @@ export default function SignupForm({ inviteOnly = false, footer = null, invitedN
           <p>Start free. No card needed.</p>
         )}
       </header>
-      <div className="signup-panel">
-        <form onSubmit={submit} className="field signup-form" aria-labelledby="signup-title">
+      <div className="account-panel">
+        <form onSubmit={submit} className="field account-form" aria-labelledby="signup-title">
           {askHousehold && <>
-            <div className="signup-field">
+            <div className="account-field">
               <label htmlFor="su-household">Household name <span>(optional)</span></label>
               <input id="su-household" suppressHydrationWarning type="text" autoFocus value={householdName} onChange={(e) => setHouseholdName(e.target.value)} />
             </div>
-            <div className="signup-field">
+            <div className="account-field">
               <label htmlFor="su-currency">Policy currency</label>
               <select id="su-currency" ref={currencyRef} suppressHydrationWarning required value={currency} onChange={(e) => setCurrency(e.target.value)} aria-describedby="su-currency-hint">
                 <option value="" disabled>Choose a currency…</option>
@@ -132,12 +132,12 @@ export default function SignupForm({ inviteOnly = false, footer = null, invitedN
               <p id="su-currency-hint" className="field-hint">Used for amounts without a currency. Change it later in Account settings.</p>
             </div>
           </>}
-          <div className="signup-field">
+          <div className="account-field">
             <label htmlFor="su-email">Email</label>
             <input id="su-email" suppressHydrationWarning type="email" autoComplete="email" autoFocus={!askHousehold} value={email} onChange={(e) => setEmail(e.target.value)} onBlur={() => setEmailTouched(true)} aria-invalid={!!emailHint || undefined} aria-describedby="su-email-hint" />
             <p id="su-email-hint" className="field-hint invalid" aria-live="polite">{emailHint}</p>
           </div>
-          <div className="signup-field">
+          <div className="account-field">
             <label htmlFor="su-password">Password</label>
             <div className="password-field">
               <input
@@ -155,7 +155,7 @@ export default function SignupForm({ inviteOnly = false, footer = null, invitedN
           {error && <div className="alert error" role="alert">{error}</div>}
           {error && inviteNext && invitationRefused ? <p className="auth-links" data-testid="signup-without-invitation"><a href="/signup">Create an account without this invitation</a></p> : null}
           {notice && <div className="alert" role="status">{notice}</div>}
-          <button className="button primary signup-submit" type="submit" aria-busy={busy} disabled={busy || !email.trim() || password.length < 8 || needsCurrency} aria-describedby={currencyHint || readyForNextStep ? "su-ready-hint" : undefined}>
+          <button className="button primary account-submit" type="submit" aria-busy={busy} disabled={busy || !email.trim() || password.length < 8 || needsCurrency} aria-describedby={currencyHint || readyForNextStep ? "su-ready-hint" : undefined}>
             {busy ? "Creating…" : "Create account"}
           </button>
           <StillWorking busy={busy} />

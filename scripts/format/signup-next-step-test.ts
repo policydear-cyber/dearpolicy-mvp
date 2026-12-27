@@ -24,7 +24,7 @@ test("N3 email feedback appears next to the field after it has been touched", ()
   assert.match(form, /id="su-email-hint"[^>]*aria-live="polite">\{emailHint\}/);
 });
 test("N4 the check-your-email notice says what follows the link for both sign-up paths", () => {
-  assert.match(form, /setNotice\(inviteNext\s*\? "Open the email link to join the household\.[^"]+"\s*:\s*"Open the email link to finish signing up\. Then add your family and first policy\./);
+  assert.match(form, /setNotice\(inviteNext\s*\? "Check your email\.[^"]*join the household\.[^"]*"\s*:\s*"Check your email\.[^"]*add your family and first policy\.[^"]*sign in instead\./);
 });
 test("N5 a next step waits for valid credentials and disappears while submitting, after a notice or after an error", () => {
   assert.match(form, /const credentialsReady = emailOk && password\.length >= 8 && !busy && !notice && !error;/);
