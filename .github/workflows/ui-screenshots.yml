@@ -1,0 +1,86 @@
+name: Isolated UX screenshots (fictional data)
+on:
+  push:
+    branches: [codex/ux-screenshots]
+permissions:
+  contents: read
+jobs:
+  screenshots:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      DEV_AUTH_ENABLED: "true"
+      DEV_ACCOUNT_ID: "00000000-0000-0000-0000-000000000001"
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Capture candidate in local Chromium
+        run: |
+          mkdir -p screenshots logs
+          nohup npx next dev -p 3200 >logs/app.log 2>&1 &
+          for i in $(seq 1 120); do curl -sf -o /dev/null --max-time 180 http://localhost:3200/chat && break; sleep 2; done
+          cat > ui-screenshots.cjs <<'JS'
+          const { chromium } = require('playwright');
+          const fs = require('node:fs');
+          const fixtures = JSON.parse(fs.readFileSync('e2e/support/r8-answers.json','utf8'));
+          const sample = fixtures.find(x=>x.id==='32-limits') || fixtures.find(x=>x.id==='50-claim-conclusion');
+          const family = [
+           { id:'m-self', display_name:'Tan Mei Ling', preferred_name:'Mei Ling', relationship:'self', policy_count:4, cover_count:4 },
+           { id:'m-spouse', display_name:'Lim Wei Jie', relationship:'spouse', policy_count:2, cover_count:2 },
+           { id:'m-child', display_name:'Lim Xin Yi', relationship:'child', policy_count:1, cover_count:1 }
+          ];
+          const products=['Harbour Health Plan','Harbour Critical Illness','Harbour Term Life','City Personal Accident'];
+          const coverages=['Hospitalisation','Critical Illness','Death','Personal Accident'].map((category,i)=>({category,status:'covered',reviewRequired:false,amount:null,displayAmount:null,currency:null,count:1,policyNames:[products[i]],sources:[products[i]],derived:false}));
+          const policies=products.map((product_name,i)=>({id:'doc-'+i,product_name,insurer:i===3?'City Insurance':'Harbour Life',policy_number:'DEMO-00'+(i+1),document_role:'policy_schedule',personal_coverage_confirmed:true,document_authority:100,document_authority_label:'Policy schedule',needs_review:false,processing_status:'ready',processing_stage:'ready',processing_progress:100,quarantine_status:'scan_clean',original_filename:'example-schedule-'+i+'.pdf',page_count:4,linked_people:[{id:'m-self',name:'Tan Mei Ling',source:'declared'}],detected_people:[]}));
+          const dashboard={family,activeMember:family[0],coverages,reading:0,premiums:{monthly:180,annual:2160,currency:'SGD',items:[]},reminders:[],unclaimed:[],quality:{needsReview:0,referenceDocs:0,personalDocs:4},gapsPending:false};
+          (async()=>{
+           const browser=await chromium.launch({headless:true});
+           for(const [size,width,height] of [['desktop',1440,1000],['mobile',390,844]]){
+            const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1,isMobile:size==='mobile',hasTouch:size==='mobile'});
+            page.on('pageerror',e=>console.log(size,'PAGE ERROR',e.message));
+            await page.route('**/api/**',async route=>{
+             const p=new URL(route.request().url()).pathname, method=route.request().method();
+             let data={};
+             if(p==='/api/health')data={ok:true,hosted:true};
+             if(p==='/api/family')data={family,householdId:'demo'};
+             if(p==='/api/dashboard')data=dashboard;
+             if(p==='/api/policies')data={policies};
+             if(p==='/api/policies/dates')data={policies:[]};
+             if(p==='/api/household')data={role:'owner',activeHouseholdId:'demo',activeHouseholdName:'Example household',memberships:[{householdId:'demo',role:'owner'}]};
+             if(p==='/api/household/members')data={role:'owner',members:[]};
+             if(p==='/api/policies/folders')data={folders:[]};
+             if(p==='/api/chat/history')data={conversations:[],nextCursor:null};
+             if(p.startsWith('/api/chat/history/'))data={conversation:{id:'c-demo',revision:1},messages:[],pendingJob:null,nextCursor:null};
+             if(p==='/api/chat'&&method==='POST')data={conversationId:'c-demo',conversationRevision:1,jobId:'job-1',familyMemberId:null};
+             if(p.startsWith('/api/chat/jobs/'))data={job:{status:'complete'},result:{answer:{...sample.answer,conversationId:'c-demo',conversationRevision:2}}};
+             await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(data)});
+            });
+            async function shot(name,marker,go){
+             try{if(go)await page.goto('http://localhost:3200'+go,{timeout:120000});await page.locator(marker).first().waitFor({state:'visible',timeout:30000});await page.evaluate(()=>document.fonts.ready);await page.waitForTimeout(500);await page.screenshot({path:'screenshots/'+name+'-'+size+'.png',animations:'disabled'});console.log('CAPTURED',name,size);}
+             catch(e){console.log('SKIPPED',name,size,e.message.slice(0,300));}
+            }
+            await shot('01-home','[data-testid=home-cards]','/');
+            await shot('02-documents','.document-card','/policies');
+            await shot('03-chat-welcome','button.chat-starter','/chat');
+            try{await page.getByLabel('Message to DearPolicy').fill(sample.question);await page.getByRole('button',{name:/^Send/}).click();await shot('04-chat-answer','.message.assistant .message-body:not(.thinking)');}catch(e){console.log('CHAT',e.message);}
+            await page.close();
+           }
+           await browser.close();
+           if(!fs.readdirSync('screenshots').some(x=>x.endsWith('.png')))process.exitCode=1;
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          JS
+          node ui-screenshots.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dearpolicy-ui-screenshots
+          path: screenshots
+          retention-days: 7
+      - if: failure()
+        run: tail -n 80 logs/app.log
