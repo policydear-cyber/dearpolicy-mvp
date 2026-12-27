@@ -776,8 +776,8 @@ export default function PoliciesPage() {
   const firstReadInPartId = shown.find((p) => p.processing_status === "ready" && !isProcessing(p) && readInPartAdvice(p.processing_message)?.next)?.id ?? null;
 
 
-  return <div className="page">
-    <header className="page-header compact"><div><h1><span className="title-icon"><Icon name="documents"/></span>Your documents</h1><p className="lead">Policies, schedules, renewal notices or receipts from your insurer.</p></div></header>
+  return <div className="page documents-page">
+    <header className="page-header compact"><div><h1>Documents</h1></div></header>
     {/* An owner on Free sees how many of the plan's documents are kept, with one link to upgrade (components/plan-status.tsx). */}
     <UpgradePrompt place="documents"/>
 
@@ -787,7 +787,7 @@ export default function PoliciesPage() {
 
 
 
-    <section className="upload-panel">
+    <section className={`upload-panel${forPerson.length ? " upload-panel-compact" : ""}`} aria-label="Upload insurance document">
       {/* On a phone the file comes first, as one large target; who it is for is optional, and a password is asked
           only once a PDF is chosen. What happened shows right under the button, where the thumb just was. */}
       {/* A household with no one in it yet cannot upload (the server needs a person to file the document under): it is
@@ -807,23 +807,23 @@ export default function PoliciesPage() {
             onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false); }}
             onDrop={(e) => { e.preventDefault(); setDragging(false); dropFiles(e.dataTransfer.files); }}>
             <span className="upload-drop-mark" aria-hidden="true"><Icon name={file ? "documents" : "upload"}/></span>
-            <span className="upload-drop-title"><Icon name="upload"/> Insurance document</span>
+            
             {file
               ? <><span className="upload-drop-file">{file.name}</span><span className="upload-drop-hint">{fileSize(file.size)} · choose another</span></>
-              : <><span className="upload-drop-cta"><Icon name="camera"/> Choose a file or take a photo</span><span className="upload-drop-drag" aria-hidden="true">or drag it here</span><span className="upload-drop-hint">A PDF, Word (.docx), scan or photo, up to {MAX_UPLOAD_LABEL}. One file at a time.</span></>}
+              : <><span className="upload-drop-cta">Choose a file or take a photo</span><span className="upload-drop-drag" aria-hidden="true">or drag it here</span><span className="upload-drop-hint">PDF, Word (.docx), scan or photo. Up to {MAX_UPLOAD_LABEL}, one at a time.</span></>}
           </label>
         </div>
         <div className="field"><label htmlFor="up-profile">Who is this for? <span>(optional)</span></label><select id="up-profile" value={memberId} onChange={(e) => setMemberId(e.target.value)}><option value="">Not sure: match by name</option>{family.map((m) => <option value={m.id} key={m.id}>{m.display_name} · {relationshipLabel(m.relationship)}</option>)}</select></div>
         {file && isPdf(file) ? <div className="field"><label htmlFor="up-password">PDF password <span>(only if it asks for one)</span></label><input id="up-password" type="password" autoComplete="off" value={pdfPassword} onChange={(e) => setPdfPassword(e.target.value)} placeholder="Leave blank if not required" aria-describedby="up-password-note"/><small id="up-password-note" className="field-note">Used only to read this file, and not stored.</small></div> : null}
         <button disabled={busy || !file} className="button primary" type="submit">{busy ? "Uploading…" : <><Icon name="upload"/>Upload and read</>}</button>
-        {!file && !busy && !status ? <small className="field-note" data-testid="upload-next-note">Long documents can take many minutes. You can leave this page.</small> : null}
+        {!file && !busy && !status ? <small className="field-note" data-testid="upload-next-note">Reading continues if you leave this page. Long documents may take several minutes.</small> : null}
         {status && <div ref={statusBox} className={`upload-status${statusIsError ? " error" : ""}`} role={statusIsError ? "alert" : "status"}>{statusIsError && !isReadingFinishedLine(status) && !mayHaveArrived(status) && <strong>Not uploaded. </strong>}{status}{/^Your documents are ready/.test(status) && <> <Link className="text-link" href="/chat">Ask anything about them →</Link></>}{statusIsError && atDocumentLimit && <> <UpgradeLink/></>}</div>}
       </form>}
     </section>
 
 
     <section className="section">
-      <div className="section-heading"><div className="icon-heading"><span className="title-icon"><Icon name="documents"/></span><h2>Documents on file</h2></div></div>
+      <div className="section-heading"><div className="icon-heading"><span className="title-icon"><Icon name="documents"/></span><h2>Library</h2></div></div>
       {forPerson.length > 0 && <div className="filter-pills" onFocus={(e) => (e.target as HTMLElement).scrollIntoView?.({ block: "nearest", inline: "nearest" })}><button className={view === "all" ? "active" : ""} aria-pressed={view === "all"} onClick={() => setFilter("all")}>All <b>{forPerson.length}</b></button>{counts.personal > 0 && <button className={view === "personal" ? "active" : ""} aria-pressed={view === "personal"} onClick={() => setFilter("personal")}>Policies <b>{counts.personal}</b></button>}{counts.reference > 0 && <button className={view === "reference" ? "active" : ""} aria-pressed={view === "reference"} onClick={() => setFilter("reference")}>{PRODUCT_INFO} <b>{counts.reference}</b></button>}{counts.attention > 0 && <button className={view === "attention" ? "active" : ""} data-testid="filter-needs-a-look" aria-pressed={view === "attention"} onClick={() => setFilter("attention")}>Needs a look <b>{counts.attention}</b></button>}</div>}
       {personId && <p className="document-person-filter" data-testid="person-filter">Showing documents linked to <b>{family.find((m) => m.id === personId)?.display_name ?? "one person"}</b>. <button type="button" className="text-link" onClick={() => { setPersonId(null); window.history.replaceState(null, "", "/policies"); }}>Show all documents</button></p>}
 
@@ -850,7 +850,7 @@ export default function PoliciesPage() {
           <div className="document-main">
           <div className="document-head">
             <div className="policy-logo" data-card={coverSheet(documentName(policy), documentName(policy)).card}>{(shownInsurer(policy.insurer) ?? documentName(policy)).slice(0, 2).toUpperCase()}</div>
-            <div className="document-title"><strong>{documentName(policy)}</strong>{(policy.processing_status === "failed" && !processing) || (processing && policy.processing_stalled) ? null : <span>{processing ? readingWaitCopy(policy.processing_stage, waitedMinutes).eta : [shownInsurer(policy.insurer) ?? (policy.document_role === "medical_bill" ? null : "Insurer not known yet"), cardKindLabel(policy.application_paper ? "Application" : readAsPolicyDocument(policy) ? "Policy document" : roleLabel(policy.document_role), authorityLabel(policy, !canManage)), readAsPolicyDocument(policy) ? null : policy.letter_date, authorityLabel(policy, !canManage), ...numbers].filter(Boolean).join(" · ")}</span>}{policy.not_insurance && !processing && <span data-testid="not-insurance">{canManage ? "This doesn’t look like an insurance paper. If it isn’t one, you can delete it." : "This doesn’t look like an insurance paper."}</span>}
+            <div className="document-title"><strong>{documentName(policy)}</strong>{(policy.processing_status === "failed" && !processing) || (processing && policy.processing_stalled) ? null : <span>{processing ? readingWaitCopy(policy.processing_stage, waitedMinutes).eta : [shownInsurer(policy.insurer) ?? (policy.document_role === "medical_bill" ? null : "Insurer not known yet"), cardKindLabel(policy.application_paper ? "Application" : readAsPolicyDocument(policy) ? "Policy document" : roleLabel(policy.document_role), authorityLabel(policy, !canManage)), readAsPolicyDocument(policy) ? null : policy.letter_date, ...numbers].filter(Boolean).join(" · ")}</span>}{policy.not_insurance && !processing && <span data-testid="not-insurance">{canManage ? "This doesn’t look like an insurance paper. If it isn’t one, you can delete it." : "This doesn’t look like an insurance paper."}</span>}
               {/* Its numbers sit with what it is, so the actions stand alone. */}
               {!!numbers.length && (processing || policy.processing_status === "failed") && <small className="document-numbers">{numbers.join(" · ")}</small>}</div>
               {!processing && !quarantineHeld && !scanRejected && (() => {
@@ -981,7 +981,7 @@ export default function PoliciesPage() {
           </div>
 
           {/* The actions on it come last. */}
-          <div className="document-meta">{(policy.quarantine_status === "scan_clean" || policy.quarantine_status === "not_scanned_prototype") && <PreviewLink policy={policy} />}{!processing && policy.processing_status === "ready" && <button className="mini-button" onClick={() => setDetailsId(detailsId === policy.id ? null : policy.id)}><Icon name="list"/>{detailsId === policy.id ? "Hide details" : "Details"}</button>}{canManage && !processing && policy.processing_status === "ready" && (manageOpen(policy) || cardAsksReread(policy)) && <button type="button" className="mini-button" data-testid="read-again-row" title="Read this document again from the file DearPolicy kept. People you chose for it stay chosen." disabled={busy || !!deletingId || retryingId === policy.id} onClick={() => pressRead(policy)}><Icon name="refresh"/>{retryingId === policy.id ? "Starting…" : confirmRereadId === policy.id ? CONFIRM_READ_AGAIN : "Read again"}</button>}{confirmRereadId === policy.id && <><button type="button" className="mini-button" onClick={() => setConfirmRereadId(null)}>Cancel</button><small className="reread-note" data-testid="reread-note">{policy.processing_status === "ready" ? <>Coverage for this document is unavailable for a minute while it&rsquo;s read again.</> : "This reads the whole document again."}</small></>}{canManage && <button className={`mini-button danger${confirmDeleteId === policy.id ? " armed" : ""}`} disabled={(processing && !policy.processing_stalled) || busy || !!deletingId} onClick={() => deleteDocument(policy)}><Icon name="trash"/>{deletingId === policy.id ? "Deleting…" : confirmDeleteId === policy.id ? "Confirm delete" : "Delete"}</button>}{confirmDeleteId === policy.id && <button className="mini-button" onClick={() => setConfirmDeleteId(null)}>Cancel</button>}</div>
+          <div className="document-meta">{(policy.quarantine_status === "scan_clean" || policy.quarantine_status === "not_scanned_prototype") && <PreviewLink policy={policy} />}{!processing && policy.processing_status === "ready" && <button type="button" className="mini-button document-details-action" aria-expanded={detailsId === policy.id} onClick={() => setDetailsId(detailsId === policy.id ? null : policy.id)}><Icon name="list"/>{detailsId === policy.id ? "Hide details" : "Details"}</button>}{canManage && !processing && policy.processing_status === "ready" && (manageOpen(policy) || cardAsksReread(policy)) && <button type="button" className="mini-button" data-testid="read-again-row" title="Read this document again from the file DearPolicy kept. People you chose for it stay chosen." disabled={busy || !!deletingId || retryingId === policy.id} onClick={() => pressRead(policy)}><Icon name="refresh"/>{retryingId === policy.id ? "Starting…" : confirmRereadId === policy.id ? CONFIRM_READ_AGAIN : "Read again"}</button>}{confirmRereadId === policy.id && <><button type="button" className="mini-button" onClick={() => setConfirmRereadId(null)}>Cancel</button><small className="reread-note" data-testid="reread-note">{policy.processing_status === "ready" ? <>Coverage for this document is unavailable for a minute while it&rsquo;s read again.</> : "This reads the whole document again."}</small></>}{canManage && <button className={`mini-button danger${confirmDeleteId === policy.id ? " armed" : ""}`} disabled={(processing && !policy.processing_stalled) || busy || !!deletingId} onClick={() => deleteDocument(policy)}><Icon name="trash"/>{deletingId === policy.id ? "Deleting…" : confirmDeleteId === policy.id ? "Confirm delete" : "Delete"}</button>}{confirmDeleteId === policy.id && <button className="mini-button" onClick={() => setConfirmDeleteId(null)}>Cancel</button>}</div>
 
           {detailsId === policy.id && <PolicyDetailsPanel policyId={policy.id} />}
           {detailsId === policy.id && !processing && policy.processing_status === "ready" && <TellUs about={{ documentId: policy.id }} name={documentName(policy)} />}
@@ -1271,3 +1271,4 @@ function PolicyDetailsPanel({ policyId }: { policyId: string; onCorrected?: () =
     </div>
   );
 }
+

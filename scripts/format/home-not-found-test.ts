@@ -30,9 +30,9 @@ test("wording or a booklet alone (on file): listed apart, never said to be missi
   const g = homeGaps([cov("Death", "covered"), cov("Hospitalisation", "on_file")]);
   assert.deepEqual(g.onFile, ["Hospitalisation"]); assert.ok(!g.missing.includes("Hospitalisation"));
   const t = text(html(g.missing, null, "Ama", g.onFile));
-  assert.match(t, /Found only in a booklet or wording, not yet shown on Ama\u2019s own policy:Hospitalisation/);
+  assert.match(t, /Described in product info, not confirmed on Ama\u2019s own policy:Hospitalisation/);
   assert.doesNotMatch(t.split("Found only")[0], /Hospitalisation/, "the on-file kind is not under 'No cover ... was found'");
-  assert.equal(text(html([], null, "Ama", ["Travel"])).includes("No cover of these kinds"), false, "no 'not found' line when nothing is missing");
+  assert.equal(text(html([], null, "Ama", ["Travel"])).includes("Not found in"), false, "no 'not found' line when nothing is missing");
 });
 test("a kind found only in wording says what that means and what would show it as cover, never to buy anything", () => {
   const one = text(html([], null, "Ama", ["Travel"]));
@@ -67,28 +67,28 @@ test("a Hospital Cash card does not hide a Hospitalisation gap (cash is not hosp
 });
 test("wording: 'no cover found in <name>'s documents', never 'not covered'; each gap links to its own Coverage answer", () => {
   const h = html(["Hospitalisation", "Disability Income"]); const t = text(h);
-  assert.match(t, /^Gaps to considerNo cover of these kinds was found in Ama’s documents\.HospitalisationDisability Income/);
+  assert.match(t, /^Cover not confirmedNot found in Ama’s documents\.HospitalisationDisability Income/);
   assert.doesNotMatch(t, /not covered|uncovered|you need|buy|recommend/i);
   assert.match(h, /href="\/coverage\?member=m%201&amp;category=Disability%20Income"/);
   assert.match(h, /href="\/learn\/types-of-cover"/); assert.match(h, /href="\/policies"/);
 });
 test("with documents not fully read, it says so", () => {
   const t = text(html(["Travel"], "One of Ama's documents could not be read in full."));
-  assert.match(t, /found in what DearPolicy could read of Ama’s documents\./); assert.match(t, /could not be read in full/);
+  assert.match(t, /found in the readable parts of Ama’s documents\./); assert.match(t, /could not be read in full/);
 });
 test("a document whose kinds of cover are not known yet: no kind is named a gap; only the not-fully-read note shows, no heading or placeholder (value audit, 16 Dec)", () => {
   // Ama's travel schedule is on file but not read: "no Travel cover found" would be wrong.
   const page = renderToStaticMarkup(createElement(HomeNotFound, { missing: ["Travel", "Death"], onFile: ["Hospitalisation"], memberId: "m", name: "Ama",
     note: "4 of Ama’s documents were not fully read, so cover in them may be missing here. Documents shows which and what to do.", pending: true }));
   const t = text(page);
-  assert.doesNotMatch(t, /Gaps to consider|Gaps show once/);
+  assert.doesNotMatch(t, /Cover not confirmed|Gaps show once/);
   assert.match(t, /4 of Ama’s documents were not fully read, so cover in them may be missing here/);
   assert.doesNotMatch(page, /category=Travel|category=Death|category=Hospitalisation/, "no gap chip while pending");
-  assert.doesNotMatch(t, /No cover of these kinds|Upload it/);
+  assert.doesNotMatch(t, /Not found in|Upload a policy/);
   assert.equal(renderToStaticMarkup(createElement(HomeNotFound, { missing: ["Travel"], memberId: "m", name: "Ama", pending: true })), "", "pending with no note: nothing");
 });
 test("gaps always say a policy not uploaded may still cover them", () => {
-  assert.match(text(html(["Travel"])), /A policy that is not uploaded may still cover these\./);
+  assert.match(text(html(["Travel"])), /Policies not uploaded may still cover these\./);
 });
 test("the dashboard sends the whole not-fully-read note and whether gaps wait for unread documents", () => {
   const route = readFileSync("app/api/dashboard/route.ts", "utf8");
@@ -132,7 +132,8 @@ test("the note that points to Documents carries a link there; no note, no link (
 test("the explanation of a kind found only in wording folds behind 'What this means'; the kind itself stays in view (DC 15 Dec: Home cluttered)", () => {
   const h = html([], null, "Ama", ["Hospitalisation"]);
   assert.match(h, /Hospitalisation<\/a><\/li><\/ul><details class="home-gaps-why"><summary>What this means<\/summary><small data-testid="home-gaps-on-file-meaning">A booklet or policy wording on file describes this cover, but no schedule or certificate on file shows Ama has it\./);
-  assert.match(html(["Travel"]), /<small>A policy that is not uploaded may still cover these\.<\/small>/, "the missing-cover caveat stays in view");
+  assert.match(html(["Travel"]), /<small>Policies not uploaded may still cover these\.<\/small>/, "the missing-cover caveat stays in view");
 });
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }
 console.log(`home-not-found: ${passed} passed, fetches 0`);
+

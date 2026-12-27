@@ -2958,3 +2958,75 @@ button.nav-more-link { width: 100%; border: 0; background: transparent; font-fam
   .life-bar.open, .life-key.open { border: 2px dashed CanvasText; }
   .life-mark, .life-key.mark { forced-color-adjust: none; background: Highlight; border: 0; }
 }
+
+
+/* Closed beta: reading order, useful disclosure and scan-friendly financial figures.
+   No new colour roles. Keep all policy conditions and source text accessible. */
+.answer-card .answer-card-amount {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+}
+.answer-card-heading {
+  display: grid;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+.answer-card .answer-card-heading .answer-card-text {
+  color: inherit;
+  font-weight: 650;
+  font-size: var(--fs-md);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.answer-card .answer-card-heading .answer-card-person { color: inherit; font-size: var(--fs-sm); font-weight: 500; }
+.answer-number-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-width: 0; }
+.answer-card .answer-number-line strong { font-size: clamp(1.35rem, 4vw, 1.85rem); line-height: 1.2; overflow-wrap: anywhere; }
+.answer-card .answer-number-line small { font-size: var(--fs-xs); font-weight: 650; }
+.answer-card.printed .answer-card-heading { color: var(--ink); }
+.answer-card .answer-card-conditions { display: grid; gap: var(--sp-1); font-size: var(--fs-md); line-height: 1.45; }
+.answer-card .answer-card-condition { font-style: normal; }
+.answer-cards > .answer-bottom-line { margin-bottom: var(--sp-2); }
+.answer-card .answer-chips { margin-top: var(--sp-1); }
+.answer-card .answer-chip-button { min-height: 44px; max-width: 100%; text-align: left; }
+.answer-card .answer-chip { white-space: normal; overflow-wrap: anywhere; }
+.home-cards .coverage-card.covered .coverage-source { -webkit-line-clamp: unset; display: block; overflow: visible; }
+.home-cards .coverage-card.covered .coverage-status { border-top: 1px solid var(--cover-top); padding-top: var(--sp-2); }
+.home-gaps > h2 { font-size: var(--fs-lg); }
+.home-gaps > small:not(.home-gaps-note) { font-size: var(--fs-sm); line-height: 1.45; }
+.home-ask-panel { gap: var(--sp-2); }
+.home-ask-examples button { line-height: 1.35; }
+.documents-page .upload-panel-compact .upload-drop {
+  min-height: 100px;
+  grid-template-columns: auto minmax(0, 1fr);
+  justify-items: start;
+  align-content: center;
+  text-align: left;
+  column-gap: var(--sp-3);
+}
+.documents-page .upload-panel-compact .upload-drop-mark { grid-row: span 3; margin: 0; align-self: center; }
+.documents-page .upload-panel-compact .upload-drop-cta,
+.documents-page .upload-panel-compact .upload-drop-file { font-size: var(--fs-md); }
+.documents-page .upload-panel-compact .upload-drop-hint { grid-column: 2; }
+.documents-page .upload-panel-compact .upload-drop-drag { grid-column: 2; }
+.documents-page .document-details-action { border-color: var(--line-strong); font-weight: 650; }
+.documents-page .document-meta { align-items: center; }
+.people-page .profile-add-grid[hidden] { display: none; }
+.people-page .profile-add-toggle { width: 100%; justify-content: flex-start; min-height: 48px; }
+.people-page .profile-add-toggle[aria-expanded="true"] { margin-bottom: var(--sp-3); }
+.premium-people-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); }
+.premium-people-grid > .section { margin: 0; min-width: 0; }
+.premium-people-grid .premium-person-figures { gap: var(--sp-3) var(--sp-5); }
+.cover-detail-page .evidence-amount { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+@media (min-width: 1200px) {
+  .premium-people-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .premium-people-grid > .section:only-child { grid-column: 1 / -1; }
+  .premium-people-grid .premium-breakdown-row { grid-template-columns: 34px minmax(0, 1fr); }
+  .premium-people-grid .premium-breakdown-row > :last-child { grid-column: 2; text-align: left; }
+}
+@media (max-width: 400px) {
+  .documents-page .upload-panel-compact .upload-drop { column-gap: var(--sp-2); }
+  .documents-page .upload-panel-compact .upload-drop-mark { width: 36px; height: 36px; }
+  .answer-card .answer-card-amount { padding: var(--sp-2) var(--sp-3); }
+}

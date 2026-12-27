@@ -79,6 +79,8 @@ export default function FamilyPage() {
   const household = useRef<string | null>(null);
   const [baseline, setBaseline] = useState<Record<string, Member>>({});
   const [name, setName] = useState("");
+  const [addOpen, setAddOpen] = useState(false);
+  useEffect(() => { if(new URLSearchParams(window.location.search).get("add")==="1") setAddOpen(true); }, []);
   // No default: a guessed "parent" was silently saved for people added in a hurry.
   const [relationship, setRelationship] = useState("");
   const [dob, setDob] = useState("");
@@ -279,12 +281,12 @@ export default function FamilyPage() {
   function update(id: string, patch: Partial<Member>) { setFamily((items) => items.map((item) => item.id === id ? { ...item, ...patch } : item)); }
 
   return (
-    <div className="page">
+    <div className="page people-page">
       <header className="page-header compact"><div><h1><span className="title-icon"><Icon name="family"/></span>Account settings</h1></div></header>
       {left && <div className="upload-status" role="status" data-testid="left-household" style={{ marginBottom: "var(--sp-3)" }}>You left the household.</div>}
       <AccountTabs />
       {/* How to add someone is said only to the one who can (TE2 round 88 #2). */}
-      <div className="section-heading"><div><h2>Your family</h2><p data-testid="family-intro">The people your policies cover.{canManage===true?<> Use each person&rsquo;s full name as their documents print it, so DearPolicy can match each document to them.</>:null}</p></div></div>
+      <div className="section-heading"><div><h2>Your family</h2><p data-testid="family-intro">People your policies cover.</p></div></div>
 
       <section className="section">
         {/* On a slow connection the list takes a few seconds: a household with people on file saw none, and nothing
@@ -342,13 +344,13 @@ export default function FamilyPage() {
 
       {/* The people come first: a returning household opens this page to see or change them, and adds someone rarely. */}
       {!canManage ? <OwnerOnlyNote>Only the household owner can add, change or remove family members.</OwnerOnlyNote> :
-      <section className="profile-add-panel" aria-label="Add a family member">
+      <section id="add-family" className="profile-add-panel" aria-label="Add a family member">
         {/* The first person's next step comes before the form for the next person, in reading order, with its own "added"
             line; a later save, removal or failed add replaces that line and hides the step (new-household score round 11). */}
         {showNextStep && <div className="upload-status" role="status">{status}</div>}
-        {showNextStep && <p ref={nextStep} className="family-next-step" data-testid="family-next-step">Next, upload a policy document. A schedule, certificate or renewal notice is a good start. <Link href="/policies" className="button primary">Upload a document</Link></p>}
-        {family.length ? <h3>Add a family member</h3> : loaded && listKnown ? <p className="field-note" data-testid="family-start-note">Start with yourself. One person is enough to upload your first document, and you can add the rest of your family any time.</p> : null}
-        <form onSubmit={add} noValidate className="profile-add-grid" onChange={() => { if (status) { setStatus(""); setStatusFor(null); } }}>
+        {showNextStep && <p ref={nextStep} className="family-next-step" data-testid="family-next-step">Next, upload a schedule, certificate or renewal notice. <Link href="/policies" className="button primary">Upload a document</Link></p>}
+        {family.length ? <button type="button" className="button secondary profile-add-toggle" aria-expanded={addOpen} aria-controls="add-family-form" onClick={()=>setAddOpen(v=>!v)}>{!addOpen&&<Icon name="plus"/>}{addOpen?"Close":"Add a family member"}</button> : loaded && listKnown ? <p className="field-note" data-testid="family-start-note">Start with yourself. Add other family members anytime.</p> : null}
+        <form id="add-family-form" hidden={family.length>0&&!addOpen} onSubmit={add} noValidate className="profile-add-grid" onChange={() => { if (status) { setStatus(""); setStatusFor(null); } }}>
           <div className="field wide"><label htmlFor="fm-new-name">Full name, as on their policies <Req /></label><input id="fm-new-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="For example, Alex Chen" autoComplete="off" required {...invalid("fm-new-name", newShows("name"))} /><Missing id="fm-new-name" show={newShows("name")} /></div>
           <div className="field"><label htmlFor="fm-new-relationship">Relationship to you <Req /></label><select id="fm-new-relationship" value={relationship} onChange={(e) => setRelationship(e.target.value)} required {...invalid("fm-new-relationship", newShows("relationship"))}><option value="" disabled>Choose…</option>{RELATIONSHIPS.map((r) => <option key={r} value={r}>{relationshipLabel(r)}</option>)}</select><Missing id="fm-new-relationship" show={newShows("relationship")} /></div>
           <div className="field"><label htmlFor="fm-new-dob">Date of birth <Req /></label><input id="fm-new-dob" type="date" min="1900-01-01" max={today} value={dob} onChange={(e) => setDob(e.target.value)} required {...invalid("fm-new-dob", newShows("dob"))} aria-describedby={newShows("dob") ? "fm-new-dob-error fm-new-dob-note" : "fm-new-dob-note"} /><small id="fm-new-dob-note" className="field-note">Used to work out which age limits apply.</small><Missing id="fm-new-dob" show={newShows("dob")} /></div>
@@ -365,3 +367,4 @@ export default function FamilyPage() {
     </div>
   );
 }
+
