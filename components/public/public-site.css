@@ -49,8 +49,8 @@ html:has(.public-shell .public-header :focus-visible) { scroll-padding-top: 0px;
 .landing-moment { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); gap: var(--sp-5); align-items: center; margin-top: clamp(40px, 7vw, 96px); padding: clamp(24px, 5vw, 64px); border-radius: var(--r-lg); background: var(--brand); color: var(--on-brand); }
 .landing-moment h2 { color: var(--on-brand); margin: 0; text-wrap: pretty; }
 .landing-moment p { margin: 0; max-width: 43ch; font-size: var(--fs-lg); color: var(--on-brand); }
-.landing-proof { margin-top: var(--sp-5); }
-.landing-proof h3 { margin: 0 0 var(--sp-1); }
+.landing-proof { margin-top: clamp(44px, 7vw, 88px); }
+.landing-proof h2 { margin-bottom: var(--sp-2); text-wrap: pretty; }
 .landing-proof > p { margin: 0 0 var(--sp-4); color: var(--ink-2); }
 .landing-guides { margin-top: var(--sp-3); }
 
@@ -68,11 +68,8 @@ html:has(.public-shell .public-header :focus-visible) { scroll-padding-top: 0px;
 .landing-pick[aria-selected="true"], :root[data-theme="dark"] .landing-pick[aria-selected="true"] { background: var(--brand); color: var(--on-brand); }
 
 /* The pile: three drawn documents. The asked-about one comes to the front; the others keep their places behind it. */
-/* The front document sits in the flow, so the pile is as tall as it (plus its drop); the others are laid behind it. */
-.landing-pile { grid-area: pile; position: relative; padding-bottom: 72px; }
-/* The pile keeps one height whichever question is picked, so nothing below it moves: tall enough for the longest
-   document (measured by the Test engineer on PR 847). The padding keeps any taller one clear of the answer. */
-.landing-pile { min-height: 424px; margin-inline-start: var(--sp-2); }
+/* The desktop pile stays tall enough for any of the three sheets. */
+.landing-pile { grid-area: pile; position: relative; min-height: 424px; padding-bottom: 72px; margin-inline-start: var(--sp-2); }
 /* The sheets and the story picture are drawn to size: a phone's larger-text setting enlarges the page around them, not
    the words printed on them, which ran off the paper mid-amount. The words beside them say the same at the larger size. */
 .landing-doc, .landing-fan, .landing-story-stage { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
@@ -214,13 +211,22 @@ html:has(.public-shell .public-header :focus-visible) { scroll-padding-top: 0px;
   .landing-hero .landing-actions { gap: var(--sp-2) var(--sp-3); }
   .landing-hero .landing-actions .button { flex: 0 0 auto; }
   .landing-moment p { font-size: var(--fs-md); }
-  .landing-demo { grid-template-columns: minmax(0, 1fr); grid-template-areas: "picks" "pile" "chat"; }
-  .landing-doc { width: min(84%, 320px); }
+  .landing-demo { grid-template-columns: minmax(0, 1fr); grid-template-areas: "picks" "chat" "pile"; gap: var(--sp-3); }
+  .landing-demo-picks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .landing-pick { min-height: 44px; padding: var(--sp-2); overflow-wrap: anywhere; }
+  .landing-pile { min-height: 0; padding: 0; margin: 0; }
+  .landing-pile[data-silent], .landing-doc:not([data-place="front"]),
+  .landing-doc-row:not([data-marked]), .landing-doc-lines { display: none; }
+  .landing-doc[data-place="front"] { width: 100%; translate: none; rotate: 0deg; }
+  .landing-doc-rows { padding: var(--sp-2); }
+  .landing-doc-row { flex-wrap: wrap; row-gap: var(--sp-1); }
   .landing-cta { grid-template-columns: minmax(0, 1fr); }
   .landing-story { grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); }
-  .landing-story-pin { order: 2; }
-  .landing-story-stage { aspect-ratio: 1; max-height: 48svh; margin-inline: auto; width: min(100%, 48svh); }
-  .landing-story-q { align-self: flex-start; max-width: 64%; }
+  .landing-story-pin { display: none; }
+  .landing-how { padding-top: var(--sp-5); }
+  .landing-steps { gap: 0; }
+  .landing-steps > li { border-bottom: 1px solid var(--paper-line); padding-block: var(--sp-3); }
+  .landing-steps p { font-size: var(--fs-md); max-width: none; }
   .landing-fan { height: 200px; margin-bottom: calc(-1 * clamp(32px, 5vw, 72px)); }
 }
 @media (max-width: 640px) {
@@ -229,19 +235,11 @@ html:has(.public-shell .public-header :focus-visible) { scroll-padding-top: 0px;
   .public-nav-link { padding: 0 var(--sp-2); }
   .landing-actions .button { flex: 1 1 auto; }
   .landing-example { padding: var(--sp-3); margin-inline: calc(-1 * var(--sp-2)); }
-  /* The questions scroll sideways under a thumb rather than stacking four rows high. */
-  .landing-demo-picks { flex-wrap: nowrap; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: var(--sp-3); scrollbar-width: none; margin-inline: calc(-1 * var(--sp-3)); padding: var(--sp-1) var(--sp-3); }
-  .landing-demo-picks::-webkit-scrollbar { display: none; }
-  .landing-pick { flex: none; scroll-snap-align: start; min-height: 44px; }
   .landing-fan .policy-sheet { width: 150px; }
 }
 @media (pointer: coarse) { .landing-pick { min-height: 44px; } }
 /* A narrow phone: the headline keeps to three lines. */
 @media (max-width: 400px) { .landing h1 { font-size: 34px; } }
-/* On a phone the rows wrap, so a longer document behind a short one hangs lower: leave it room above the question. */
-@media (max-width: 720px) { .landing-pile { padding-bottom: 104px; min-height: 404px; margin-inline-start: var(--sp-3); } .landing-doc[data-place="back"] { rotate: -3deg; } }
-@media (max-width: 371px) { .landing-pile { min-height: 484px; } }
-
 /* ---- Motion ----
    A single entrance for the hero. Below it, the example responds to the selected question and the page reveals
    sections once as they enter view. Content is visible by default. */
@@ -251,9 +249,7 @@ html:has(.public-shell .public-header :focus-visible) { scroll-padding-top: 0px;
   .landing-hero .landing-lead { animation: landing-rise 700ms var(--ease) 90ms backwards; }
   .landing-hero .landing-actions, .landing-start-note { animation: landing-rise 700ms var(--ease) 180ms backwards; }
   .landing-family { animation: landing-rise 550ms var(--ease) 100ms backwards; }
-  .landing-chat > * { animation: landing-rise 520ms var(--ease) backwards; }
-  .landing-chat > :nth-child(2) { animation-delay: 360ms; }
-  .landing-chat .landing-cite { animation: landing-rise 520ms var(--ease) 560ms backwards; }
+  .landing-chat > * { animation: landing-rise 280ms var(--ease) backwards; }
 
   .landing[data-motion="on"] [data-reveal] { transition: opacity 700ms var(--ease), translate 700ms var(--ease); }
   /* The parts of a list rise one after another, 90ms apart. */

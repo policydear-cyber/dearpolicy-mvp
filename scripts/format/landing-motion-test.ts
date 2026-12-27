@@ -44,10 +44,8 @@ test("M4 the picks are real tabs that a keyboard can reach, and the answer is an
   assert.doesNotMatch(demo.slice(demo.indexOf('role="tabpanel"') - 200, demo.indexOf('role="tabpanel"') + 200), /aria-live="polite" key=/, "the live region itself stays mounted; only its contents are keyed, so each answer is announced");
   assert.match(demo, /tabIndex=\{x\.id === q\.id \? 0 : -1\}/, "one tab stop for the questions");
   assert.match(demo, /e\.key === "ArrowRight"[\s\S]*e\.key === "ArrowLeft"[\s\S]*e\.key === "Home"[\s\S]*e\.key === "End"/, "arrows, Home and End move between them");
-  assert.match(demo, /tab\?\.focus\(\);\n\s*tab\?\.scrollIntoView\(INTO_VIEW\);/, "focus follows the selection and the chip is scrolled fully into view on a phone (Test engineer, PR 841)");
-  assert.match(demo, /onClick=\{\(e\) => \{ setPick\(x\.id\); e\.currentTarget\.scrollIntoView\(INTO_VIEW\); \}\}/, "a tapped chip that was partly hidden scrolls in too");
-  assert.match(demo, /const INTO_VIEW: ScrollIntoViewOptions = \{ inline: "start", block: "nearest" \};/, "\"start\" lands on a snap point; \"nearest\" is pulled back by mandatory snapping");
-  assert.match(css, /\.landing-demo-picks \{ flex-wrap: nowrap; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: var\(--sp-3\); scrollbar-width: none; margin-inline: calc\(-1 \* var\(--sp-3\)\); padding: var\(--sp-1\) var\(--sp-3\); \}/, "inline and vertical padding keep the focus ring inside the row");
+  assert.match(demo, /document\.getElementById\(.*\)\?\.focus\(\)/, "focus follows the selection");
+  assert.match(css, /\.landing-demo-picks \{ display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \}/, "all four choices are visible on phones");
   assert.match(css, /\.landing-pick:focus-visible \{ outline: none; box-shadow: var\(--focus\); \}/);
   assert.match(demo, /<div className="landing-pile" aria-hidden="true"/, "the drawn pile is decoration; the answer says it in words");
 });
@@ -69,13 +67,12 @@ test("M6 every animation and entrance sits inside prefers-reduced-motion: no-pre
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\n  \.landing-doc, \.landing-doc-row::before, [^{]*\{ transition: none; \}/);
 });
 
-test("M7 the demo pile keeps one height per screen size (no jump when another question is picked) and its front document sits in the flow, clear of the answer", () => {
-  assert.match(css, /\.landing-pile \{ grid-area: pile; position: relative; padding-bottom: 72px; \}/);
+test("M7 the desktop pile holds its place and phones read the answer before the highlighted excerpt", () => {
+  assert.match(css, /\.landing-pile \{ grid-area: pile; position: relative; min-height: 424px; padding-bottom: 72px;/);
   assert.match(css, /\.landing-doc\[data-place="front"\] \{ position: relative;/);
-  assert.match(css, /\n\.landing-pile \{ min-height: 424px; margin-inline-start: var\(--sp-2\); \}/, "the back document stays inside the example card (DC 23 Dec: nothing on the landing page may look broken)");
-  assert.match(css, /@media \(max-width: 720px\) \{ \.landing-pile \{ padding-bottom: 104px; min-height: 404px; margin-inline-start: var\(--sp-3\); \} \.landing-doc\[data-place="back"\] \{ rotate: -3deg; \} \}/);
-  assert.match(css, /@media \(max-width: 371px\) \{ \.landing-pile \{ min-height: 484px; \} \}/);
-  assert.doesNotMatch(css, /\.landing-fan \.policy-sheet-head \{ white-space: nowrap/, "the closing fan's titles may wrap: one line cuts \"Hospital stay\" on a 320px phone");
+  assert.match(css, /grid-template-areas: "picks" "chat" "pile"/);
+  assert.match(css, /\.landing-doc-row:not\(\[data-marked\]\), \.landing-doc-lines \{ display: none; \}/);
+  assert.doesNotMatch(css, /\.landing-fan \.policy-sheet-head \{ white-space: nowrap/, "the closing fan's titles may wrap");
 });
 
 test("M8 the outcomes stay careful and the fine print stays on the page, both announced as lists", () => {
@@ -85,8 +82,8 @@ test("M8 the outcomes stay careful and the fine print stays on the page, both an
   assert.doesNotMatch(page, /who is covered for what/);
   assert.match(page, /title: "Your policies, together", text: "Keep PDFs, scans and photos from different insurers in one place\."/);
   assert.ok(page.indexOf('className="landing-family"') < page.indexOf('className="landing-moment"'));
-  assert.ok(page.indexOf('className="landing-moment"') < page.indexOf('id="landing-how"'));
-  assert.ok(page.indexOf('id="landing-how"') < page.indexOf('<LandingDemo />'));
+  assert.ok(page.indexOf('className="landing-moment"') < page.indexOf('<LandingDemo />'));
+  assert.ok(page.indexOf('<LandingDemo />') < page.indexOf('id="landing-how"'));
 });
 
 test("M9 the scroll story: decoration beside the outcomes in words, the finished scene without script or motion, and an answer that keeps its condition and page", () => {

@@ -38,8 +38,6 @@ const QUESTIONS: Question[] = [
     cite: "Looked in: Harbourline Family PA Schedule 2026, all pages" },
 ];
 
-const INTO_VIEW: ScrollIntoViewOptions = { inline: "start", block: "nearest" };
-
 export function LandingDemo() {
   const [pick, setPick] = useState(QUESTIONS[0].id);
   const q = QUESTIONS.find((x) => x.id === pick) ?? QUESTIONS[0];
@@ -56,18 +54,14 @@ export function LandingDemo() {
     if (next < 0) return;
     e.preventDefault();
     setPick(QUESTIONS[next].id);
-    // Focus the new question and bring it fully into view: on a phone the row scrolls sideways and snaps, and only a
-    // "start" target lands on a snap point ("nearest" is pulled back by the snap; Test engineer, PR 841).
-    const tab = document.getElementById(`landing-q-${QUESTIONS[next].id}`);
-    tab?.focus();
-    tab?.scrollIntoView(INTO_VIEW);
+    document.getElementById(`landing-q-${QUESTIONS[next].id}`)?.focus();
   };
   return (
     <div className="landing-demo" data-testid="landing-demo">
       <div className="landing-demo-picks" role="tablist" aria-label="Try a question">
         {QUESTIONS.map((x) => (
           <button key={x.id} type="button" role="tab" id={`landing-q-${x.id}`} aria-selected={x.id === q.id} aria-controls="landing-demo-answer"
-            tabIndex={x.id === q.id ? 0 : -1} className="landing-pick" onClick={(e) => { setPick(x.id); e.currentTarget.scrollIntoView(INTO_VIEW); }} onKeyDown={onKey}>{x.chip}</button>
+            tabIndex={x.id === q.id ? 0 : -1} className="landing-pick" onClick={() => setPick(x.id)} onKeyDown={onKey}>{x.chip}</button>
         ))}
       </div>
       <div className="landing-pile" aria-hidden="true" data-silent={q.silent ? "" : undefined}>

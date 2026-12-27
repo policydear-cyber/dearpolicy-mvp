@@ -62,14 +62,22 @@ export default function WelcomePage() {
       <section className="landing-moment" aria-labelledby="landing-moment" data-reveal="">
         <h2 id="landing-moment">One less thing to look for on a difficult day.</h2>
         <p>
-          After an accident, the policy you need may be buried in your inbox. Bring your documents together on a
-          quiet day, so you can focus on your family when they need you.
+          When someone gets hurt, digging through your inbox is the last thing you want to do. Keep your policies together for the day you need them.
         </p>
+      </section>
+
+      <section className="landing-proof" id="try-dearpolicy" aria-labelledby="landing-proof-title">
+        <h2 id="landing-proof-title">See how DearPolicy answers</h2>
+        <p>Pick a question about a fictional policy.</p>
+        {/* The demo uses a made-up family and insurer. */}
+        <figure className="landing-example" aria-label="Example questions and answers">
+          <LandingDemo />
+        </figure>
       </section>
 
       <section className="landing-section landing-how" aria-labelledby="landing-how">
         <h2 id="landing-how" data-reveal="">How DearPolicy helps</h2>
-        {/* The scroll story: the drawn scene stays while the outcomes scroll past, and plays each one (landing-story.tsx). */}
+        {/* On desktop, the illustration moves through the three outcomes as you scroll. */}
         <div className="landing-story" data-testid="landing-story">
           <LandingStoryStage />
           <ul className="landing-steps" role="list">
@@ -82,15 +90,7 @@ export default function WelcomePage() {
           </ul>
         </div>
         <LandingStory />
-        <div className="landing-proof" id="try-dearpolicy">
-          <h3>Try a question</h3>
-          <p>See how a sample answer points you to the right page.</p>
-          {/* The demo uses a made-up family and insurer. The family photo above illustrates home life. */}
-          <figure className="landing-example" aria-label="Example questions and answers">
-            <LandingDemo />
-          </figure>
-          <Link className="text-link landing-guides" href="/learn">Read the free insurance guides <Icon name="arrowRight" /></Link>
-        </div>
+        <Link className="text-link landing-guides" href="/learn">Read the free insurance guides <Icon name="arrowRight" /></Link>
       </section>
 
       <PricingSection />
