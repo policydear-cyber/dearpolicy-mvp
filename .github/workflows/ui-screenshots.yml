@@ -80,6 +80,7 @@ jobs:
           })().catch(e=>{console.error(e);process.exitCode=1});
           JS
           node ui-screenshots.cjs
+          E2E_R8_BASE_URL=http://localhost:3200 npx playwright test -c e2e/playwright.r8.config.ts --grep 'policy limits group|same benefit title retains|completed preliminary claim'
       - uses: actions/upload-artifact@v4
         if: always()
         with:

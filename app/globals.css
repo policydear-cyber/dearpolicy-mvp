@@ -3012,9 +3012,6 @@ button.nav-more-link { width: 100%; border: 0; background: transparent; font-fam
 .documents-page .upload-panel-compact .upload-drop-drag { grid-column: 2; }
 .documents-page .document-details-action { border-color: var(--line-strong); font-weight: 650; }
 .documents-page .document-meta { align-items: center; }
-.people-page .profile-add-grid[hidden] { display: none; }
-.people-page .profile-add-toggle { width: 100%; justify-content: flex-start; min-height: 48px; }
-.people-page .profile-add-toggle[aria-expanded="true"] { margin-bottom: var(--sp-3); }
 .premium-people-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); }
 .premium-people-grid > .section { margin: 0; min-width: 0; }
 .premium-people-grid .premium-person-figures { gap: var(--sp-3) var(--sp-5); }
