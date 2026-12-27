@@ -1,7 +1,7 @@
 /** Pure, private synthetic release-mode contract. Independent route/PGlite tests still required. */
 import assert from "node:assert/strict";
 import { guidedChatHeld,guidedFactsEnabled,legacyFlowHeld,archiveDownloadAcknowledged } from "@/lib/chat/guided-mode";
-const off={},disabled={DEARPOLICY_BETA_GUIDED_FACTS:"0"},on={DEARPOLICY_BETA_GUIDED_FACTS:"1"},invalid={DEARPOLICY_BETA_GUIDED_FACTS:"typo"};
+const off={NODE_ENV:"test" as const},disabled={NODE_ENV:"test" as const,DEARPOLICY_BETA_GUIDED_FACTS:"0"},on={NODE_ENV:"test" as const,DEARPOLICY_BETA_GUIDED_FACTS:"1"},invalid={NODE_ENV:"test" as const,DEARPOLICY_BETA_GUIDED_FACTS:"typo"};
 for(const env of [off,disabled]){assert.equal(guidedChatHeld(env),false);assert.equal(guidedFactsEnabled(env),false);}
 assert.equal(guidedChatHeld(invalid),true);assert.equal(guidedFactsEnabled(invalid),false);
 assert.equal(guidedChatHeld(on),true);assert.equal(guidedFactsEnabled(on),true);
