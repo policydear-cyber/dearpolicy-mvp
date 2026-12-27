@@ -13,6 +13,7 @@ import { createEvidenceDocument, getScopedEvidenceDocument, supersedeEvidenceDoc
 import { appendClaimEvidenceAudit } from "@/lib/claims/evidence/audit";
 import { enqueueClaimEvidenceProcessing } from "@/lib/claims/evidence/queue";
 import type { ClaimEvidenceDocumentType } from "@/lib/claims/evidence/types";
+import { notAnInput } from "@/lib/inputs/context";
 import { recorded } from "@/lib/inputs/record";
 
 export const runtime = "nodejs";
@@ -75,6 +76,7 @@ export const POST = recorded("claim_paper", "evidence", async (request: NextRequ
     });
 
     if (!created) {
+      notAnInput(); // Same evidence, not another saved input.
       return NextResponse.json({ documentId: document.id, status: document.status, duplicate: true }, { status: 200 });
     }
 

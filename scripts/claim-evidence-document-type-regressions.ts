@@ -188,6 +188,22 @@ async function main() {
       for (const type of [...MEDICAL_CLAIM_DOCUMENT_TYPES, ...CAUSE_OF_DEATH_DOCUMENT_TYPES, ...MEDICAL_EVIDENCE_DOCUMENT_TYPES]) assert.ok(uploaded.has(type));
     });
 
+    await testAsync("one accepted claim paper and identical retries record exactly once", async () => {
+      const { startRecording } = await import("@/lib/reading-quality/tables");
+      await startRecording();
+      const post = (label:string) => postEvidenceUpload(uploadRequest(householdA,pdfForm(label,{familyMemberId:memberA,claimSessionId:claimA,documentType:"hospital_bill"})));
+      const first=await post("synthetic-loop-paper"); assert.equal(first.status,202);
+      const id=(await first.json()).documentId;
+      for(let i=0;i<2;i++){
+        const retry=await post("synthetic-loop-paper"); assert.equal(retry.status,200);
+        assert.equal((await retry.json()).documentId,id);
+      }
+      const count = async () => (await pool.query<{n:number}>("SELECT count(*)::int AS n FROM input_outcomes WHERE account_id=$1 AND input='claim_paper' AND outcome='saved'",[householdA])).rows[0].n;
+      assert.equal(await count(),1);
+      assert.equal((await post("synthetic-loop-paper-new")).status,202);
+      assert.equal(await count(),2);
+    });
+
     await testAsync("an unknown document type is rejected before any row is inserted", async () => {
       const before = await documentCount();
       const res = await postEvidenceUpload(uploadRequest(householdA, pdfForm("upload-unknown", { familyMemberId: memberA, claimSessionId: claimA, documentType: "brochure" })));

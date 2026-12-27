@@ -113,6 +113,11 @@ test("starting makes the tables of the migration file, closed to browsers; start
   const strip = (s: string) => s.replace(/--.*$/gm, "").replace(/\s+/g, " ").trim();
   assert.equal(strip(T.READING_QUALITY_DDL), strip(readFileSync("sql/reading-quality.sql", "utf8")));
   await T.startRecording(); await T.startRecording();
+  // Simulate an older installation, then explicitly re-run the idempotent admin upgrade.
+  await db.exec("ALTER TABLE input_outcomes DROP CONSTRAINT input_outcomes_outcome_check; ALTER TABLE input_outcomes ADD CONSTRAINT input_outcomes_outcome_check CHECK (outcome IN ('answered','not_found','asked_back','saved','refused','failed'));");
+  await T.startRecording(); await T.startRecording();
+  await db.query("INSERT INTO input_outcomes(account_id,input,place,outcome) VALUES($1,'question','ask','cancelled')",[F.ACCOUNT]);
+  await db.query("DELETE FROM input_outcomes WHERE account_id=$1 AND outcome='cancelled'",[F.ACCOUNT]);
   assert.equal(await T.recordingStarted(), true);
   for (const t of ["reading_report_cards", "reading_problem_reports", "household_reading_choices", "reading_layouts", "feedback_notes", "input_outcomes"]) {
     assert.deepEqual(await rows("SELECT relrowsecurity AS rls, has_table_privilege('authenticated', oid, 'SELECT') AS seen FROM pg_class WHERE oid=$1::regclass", [t]), [{ rls: true, seen: false }], t);
@@ -456,6 +461,115 @@ test("admin: every input and how it went, problems by households, and whether a 
   const n = (await rows("SELECT 1 FROM input_outcomes")).length;
   await I.forgetOldInputRecords();
   assert.equal((await rows("SELECT 1 FROM input_outcomes")).length, n - 1);
+});
+
+test("terminal chat outcomes are one per attempt, including neutral cancellation, preparation failure and healing", async () => {
+  const C = await import("@/lib/chat/store");
+  const J = await import("@/lib/chat/jobs");
+  const { pool } = await import("@/lib/db/client");
+  const { enqueueJob } = await import("@/lib/jobs/queue");
+  await db.query("DELETE FROM input_outcomes");
+  await C.ensureChatSchema();
+  const own = F.ACCOUNT, other = F.OTHER_ACCOUNT;
+  const outcomes = () => rows("SELECT outcome FROM input_outcomes WHERE account_id=$1 AND input='question' ORDER BY created_at,id", [own]);
+  const seed = async () => {
+    const [r] = await rows<{id:string}>("INSERT INTO chat_analysis_jobs(account_id,request_json) VALUES($1,$2::jsonb) RETURNING id", [own, JSON.stringify({accountId: own, familyMemberId: F.MEILING, question: "Synthetic question"})]);
+    return r.id;
+  };
+  const cancelled = await seed();
+  await J.cancelChatJob(other, cancelled);
+  assert.equal((await J.getChatJob(own, cancelled))?.status, "queued");
+  await J.cancelChatJob(own, cancelled); await J.cancelChatJob(own, cancelled);
+  assert.deepEqual(await outcomes(), [{outcome:"cancelled"}]);
+  assert.equal((await J.getChatJob(own, cancelled))?.status, "cancelled");
+
+  const id = await seed();
+  const {row:job} = await enqueueJob(pool, {jobType:J.CHAT_ANALYSIS_JOB_TYPE,idempotencyKey:id,accountId:own,payload:{chatJobId:id}});
+  // Synthetic fault at preparation, no workflow/provider called. Other SQL runs on actual PGlite.
+  const original = pool.query;
+  const failPreparation = async (terminal:boolean) => {
+    pool.query = (async (sql:string, params:unknown[]=[]) => {
+      if (sql.includes("SELECT id,display_name,preferred_name,relationship FROM family_members")) {
+        throw new Error(terminal ? "synthetic non-retryable preparation" : "synthetic network timeout");
+      }
+      return original.call(pool,sql,params);
+    }) as typeof pool.query;
+    try {
+      await assert.rejects(J.processChatAnalysisJob({...job,attempt_count:1,max_attempts:5}), /synthetic/);
+    } finally { pool.query=original; }
+  };
+  await failPreparation(false);
+  assert.equal((await J.getChatJob(own,id))?.status,"queued");
+  assert.deepEqual(await outcomes(), [{outcome:"cancelled"}]);
+  await failPreparation(true);
+  assert.equal((await J.getChatJob(own,id))?.status,"failed");
+  await assert.rejects(J.processChatAnalysisJob(job));
+  assert.deepEqual(await outcomes(), [{outcome:"cancelled"},{outcome:"failed"}]);
+
+  // Explicit cancellation wins while the worker is handling a synthetic preparation error.
+  const race = await seed();
+  const {row:raceJob} = await enqueueJob(pool,{jobType:J.CHAT_ANALYSIS_JOB_TYPE,idempotencyKey:race,accountId:own,payload:{chatJobId:race}});
+  pool.query = (async (sql:string, params:unknown[]=[]) => {
+    if (sql.includes("SELECT id,display_name,preferred_name,relationship FROM family_members")) {
+      await J.cancelChatJob(own,race);
+      throw new Error("synthetic non-retryable preparation");
+    }
+    return original.call(pool,sql,params);
+  }) as typeof pool.query;
+  try { await assert.rejects(J.processChatAnalysisJob(raceJob), /synthetic/); }
+  finally { pool.query=original; }
+  assert.equal((await J.getChatJob(own,race))?.status,"cancelled");
+  assert.deepEqual(await outcomes(), [{outcome:"cancelled"},{outcome:"failed"},{outcome:"cancelled"}]);
+
+  const stale = await seed();
+  await db.query("UPDATE chat_analysis_jobs SET updated_at=now()-interval '11 minutes' WHERE id=$1",[stale]);
+  assert.equal(await J.getChatJob(other,stale),null);
+  assert.equal((await J.getChatJob(own,stale))?.status,"failed");
+  assert.equal((await J.getChatJob(own,stale))?.status,"failed");
+  assert.deepEqual(await outcomes(), [{outcome:"cancelled"},{outcome:"failed"},{outcome:"cancelled"},{outcome:"failed"}]);
+  assert.deepEqual(await rows("SELECT outcome FROM input_outcomes WHERE account_id=$1",[other]), []);
+  assert.deepEqual(await rows("SELECT distinct place,problems FROM input_outcomes"), [{place:"ask",problems:[]}]);
+});
+
+test("synthetic improvement round ranks by households and judges only eligible outcomes", async () => {
+  const A = await import("@/lib/admin/inputs");
+  const { PROBLEM_FIXES } = await import("@/lib/inputs/fixes");
+  await db.query("DELETE FROM input_outcomes");
+  const add = async (account:string, outcome:import("@/lib/inputs/kinds").InputOutcome, n:number, problems:import("@/lib/inputs/kinds").AnswerProblem[] = []) => {
+    for(let i=0;i<n;i++) await I.recordInput(account,"question","ask",outcome,problems);
+  };
+  // Existing offline fixtures cover two invented insurers across two households.
+  const insurers = await rows<{insurer:string}>("SELECT insurer FROM policies WHERE id IN ($1,$2)",[docs.shield,docs.other]);
+  assert.equal(new Set(insurers.map(r=>r.insurer)).size,2);
+  // Synthetic counts from the actual recording service, no question, insurer or policy wording in the outcome rows.
+  await add(F.ACCOUNT,"failed",8); await add(F.ACCOUNT,"answered",3,["amount_removed"]);
+  await add(F.OTHER_ACCOUNT,"answered",1,["amount_removed"]);
+  await add(F.ACCOUNT,"not_found",1); await add(F.OTHER_ACCOUNT,"not_found",1);
+  await add(F.ACCOUNT,"cancelled",20);
+  let view = await A.readInputs(PROBLEM_FIXES); assert.ok(view.started);
+  const q = view.inputs.find(r=>r.input==="Questions")!;
+  assert.equal(q.total,34); assert.equal(q.eligible,14); assert.equal(q.well,4);
+  assert.equal(q.outcomes.find(r=>r.label==="Cancelled")?.count,20);
+  assert.deepEqual(view.problems.filter(p=>p.key.startsWith("question.")||p.key.startsWith("answer.")).map(p=>[p.key,p.households,p.times]),
+    [["answer.amount_removed",2,4],["question.ask.not_found",2,2],["question.ask.failed",1,8]]);
+  // Register a general fixing/live rule in the existing registry interface, never change production registry.
+  await db.query("DELETE FROM input_outcomes");
+  await add(F.ACCOUNT,"not_found",5); await add(F.OTHER_ACCOUNT,"answered",5); await add(F.ACCOUNT,"cancelled",12);
+  await db.query("UPDATE input_outcomes SET created_at=now()-interval '20 days'");
+  await add(F.OTHER_ACCOUNT,"not_found",2); await add(F.ACCOUNT,"answered",7); await add(F.OTHER_ACCOUNT,"cancelled",20);
+  const since = new Date(Date.now()-10*864e5).toISOString().slice(0,10);
+  const fix:import("@/lib/inputs/fixes").ProblemFix = {problem:"question.ask.not_found",what:"Use the same preparation and terminal-result rule for every household.",state:"fixing",since};
+  const fixLine = async (state:"fixing"|"live") => {
+    const v=await A.readInputs([{...fix,state}]); assert.ok(v.started);
+    return v.problems.find(p=>p.key===fix.problem)?.fix;
+  };
+  assert.equal((await fixLine("fixing"))?.verdict,undefined);
+  assert.equal((await fixLine("live"))?.verdict,"too_early", "9 eligible post-fix inputs; cancellations cannot meet threshold");
+  await add(F.OTHER_ACCOUNT,"answered",1);
+  const rare=await fixLine("live"); assert.equal(rare?.verdict,"rarer"); assert.equal(rare?.before,.5); assert.equal(rare?.after,.2);
+  await add(F.OTHER_ACCOUNT,"not_found",6);
+  const worse=await fixLine("live"); assert.equal(worse?.verdict,"not_rarer"); assert.equal(worse?.after,.5);
+  // Following pre-existing cascade regression verifies other household's outcome rows disappear on deletion.
 });
 
 test("deleting the household leaves nothing of it", async () => {

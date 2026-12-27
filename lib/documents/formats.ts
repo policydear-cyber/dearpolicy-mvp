@@ -28,6 +28,7 @@
  *   - GIF and everything unrecognised.
  */
 import { docxParts, MAIN_PART } from "./docx-parts";
+import { ISO_CODES } from "@/lib/format/currency";
 import { withRaised } from "@/lib/documents/raised-marks";
 import { OTHER_KIND_MESSAGES } from "@/lib/documents/other-kind";
 import { PDFDocument } from "pdf-lib";
@@ -603,12 +604,12 @@ function listTyped(typed: string[][]): string[][] | null {
   const printed = cells.filter((cell) => cell.length), names = cells.find((cell) => cell.some((line) => /\p{L}/u.test(line))) ?? [];
   if (names.length < 2 || printed.length < 2 || printed.some((cell) => cell.length !== names.length)) return null;
   if (names.some((name, i) => !STARTS_AS_A_NAME.test(name) || ONLY_A_NAMES_END.test(name) || (i > 0 && RUNS_ON.test(names[i - 1])))) return null;
-  if (!names.every((name) => /\p{L}.*:$/u.test(name)) && !printed.some((cell) => cell !== names && cell.every((line) => WHOLE_FIGURE.test(line)))) return null;
+  if (!names.every((name) => /\p{L}.*:$/u.test(name)) && !printed.some((cell) => cell !== names && cell.every((line) => wholeTypedFigure(line)))) return null;
   const others = cells.filter((cell) => cell !== names && cell.length), colons = names.every((name) => name.endsWith(":"));
   if (others.some((cell) => cell.some((line) => RUNS_ON.test(line) || /\btimes$/i.test(line)))) return null;
   if (names.some((name, i) => i > 0 && COUNTS_THE_FIRST.test(name)) && !COUNTS_THE_FIRST.test(names[0])) return null;
   // Two dates and no amount are the start and the end of one period.
-  if (!colons && names.length === 2 && !others.some((cell) => cell.every((line) => WHOLE_FIGURE.test(line) && !A_DATE.test(line) && !/^\d{1,2}$/.test(line)))) return null;
+  if (!colons && names.length === 2 && !others.some((cell) => cell.every((line) => wholeTypedFigure(line) && !A_DATE.test(line) && !/^\d{1,2}$/.test(line)))) return null;
   // An empty line before the first value, or after a value whose name is too short to run over two lines, is the place
   // of a name that has no value.
   const typedNames = typed[cells.indexOf(names)];
@@ -628,6 +629,13 @@ const RUNS_ON = /(?:[,&/(–—-]|(?<!\p{L})(?:a|an|the|and|or|of|for|to|by|per|
 /** "Benefit" under "Hospital cash" is the rest of that name. */
 const ONLY_A_NAMES_END = /^(?:benefits?|cover(?:age)?|insurance|plan|policy|limits?|allowance|expenses|fees|charges|amount|rider)\s*:?$/i;
 const WHOLE_FIGURE = /^(?:(?:\p{L}{1,3}\.?\s?)?\p{Sc}\s?|\p{Lu}{2,3}\.?\s?)?\d{1,3}(?:[,. ]?\d{3})*(?:\.\d{1,2})?(?:\s?%|\s?\p{Lu}{3}|\s?\p{Sc})?$|^(?:nil|n\/a|-|–|—)$|^\d{1,2}[ ./-](?:\d{1,2}|\p{L}{3,9})[ ./-]\d{2,4}$/iu;
+
+/** An explicitly currency-marked amount with one simple benefit unit is still a complete value in
+ * a parallel list. A bare count, conditional amount, or multiple figures do not establish a list. */
+const TYPED_MONEY_WITH_UNIT = new RegExp(String.raw`^(?:(?:[A-Za-z]{1,3}\.?\s?)?\p{Sc}|RM|Rs\.?|Rp\.?|${ISO_CODES})\s?\d{1,3}(?:[,. ]?\d{3})*(?:\.\d{1,2})?\s+(?:per\s+(?:day|night|week|month|year|visit|trip|claim|accident|event|person|item|session)|a\s+(?:day|night|week|month|year)|daily|weekly|monthly|yearly|annually)$`, "u");
+function wholeTypedFigure(line: string): boolean {
+  return WHOLE_FIGURE.test(line) || TYPED_MONEY_WITH_UNIT.test(line);
+}
 
 /** The lines of a paragraph with typed line breaks. A break before a new name, title or numbered item starts a line, as
  * it is printed: joined, "Accidental death: S$100,000" and the benefit under it were one line. A break inside a

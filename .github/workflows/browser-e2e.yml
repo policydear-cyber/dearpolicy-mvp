@@ -110,6 +110,90 @@ jobs:
           path: e2e-results/**/*.png
           retention-days: 7
 
+  # The injury fixture changes household A's membership and the general journey deletes that household.
+  # Its own disposable PostgreSQL/app/worker therefore makes this safety-critical spec mandatory without perturbing the other jobs.
+  injury-chat:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: mirror.gcr.io/pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: dearpolicy
+          POSTGRES_PASSWORD: dearpolicy
+          POSTGRES_DB: dearpolicy
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U dearpolicy"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      DATABASE_URL: postgresql://dearpolicy:dearpolicy@localhost:5432/dearpolicy
+      DATABASE_SSL: "off"
+      E2E_RUN_ID: ${{ github.run_id }}${{ github.run_attempt }}injury
+      E2E_USER_A: 7e2e0000-0000-4000-8000-00000000000a
+      E2E_USER_B: 7e2e0000-0000-4000-8000-00000000000b
+      E2E_INJURY_SEED_FILE: ${{ github.workspace }}/.e2e-injury-seed.json
+      STORAGE_DRIVER: local
+      LOCAL_STORAGE_DIR: ${{ github.workspace }}/.e2e-storage
+      DEARPOLICY_LOCAL_SCAN_FIXTURES: synthetic-only
+      MALWARE_SCANNER_PROVIDER: virustotal
+      VIRUSTOTAL_API_KEY: synthetic-e2e-virustotal-key
+      VIRUSTOTAL_API_BASE_URL: http://127.0.0.1:4010/vt
+      VIRUSTOTAL_UPLOAD_FILES: "true"
+      VIRUSTOTAL_POLL_BUDGET_MS: "3000"
+      VIRUSTOTAL_POLL_INTERVAL_MS: "500"
+      DEV_AUTH_ENABLED: "true"
+      DEARPOLICY_DETERMINISTIC_MODEL: synthetic-e2e
+      NEXT_TELEMETRY_DISABLED: "1"
+      E2E_BASE_URL_A: http://localhost:3000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Apply the repository schema to the local CI database
+        run: node --import tsx e2e/support/apply-schema.ts
+      - name: Provision and seed a fresh synthetic injury household
+        run: |
+          rm -f "$E2E_INJURY_SEED_FILE"
+          node --import tsx e2e/support/provision.ts
+          node --import tsx e2e/support/seed-injury-fixture.ts
+          test -s "$E2E_INJURY_SEED_FILE"
+      - name: Start the local fake services, worker and app as user A
+        run: |
+          mkdir -p "$LOCAL_STORAGE_DIR" logs
+          nohup node e2e/support/fake-services.mjs > logs/fake.log 2>&1 &
+          DEARPOLICY_WORKER_POLL_INTERVAL_MS=500 nohup npm run jobs:worker > logs/worker.log 2>&1 &
+          DEV_ACCOUNT_ID=$E2E_USER_A nohup npx next dev -p 3000 > logs/app-a.log 2>&1 &
+          for url in http://127.0.0.1:4010/__health http://localhost:3000/api/health; do
+            for i in $(seq 1 120); do curl -sf -o /dev/null "$url" && break; sleep 2; done
+            curl -sf -o /dev/null "$url" || { echo "not ready: $url"; exit 1; }
+          done
+          for p in /chat /api/household /api/family /api/policies /api/chat /api/chat/history /api/chat/history/00000000-0000-4000-8000-000000000000; do
+            curl -s -o /dev/null --max-time 180 "http://localhost:3000$p" || true
+          done
+      - name: Run mandatory injury browser test (no critical skips)
+        timeout-minutes: 18
+        run: |
+          npx playwright test -c e2e/playwright.injury.config.ts --forbid-only
+          node -e 'const s=require("./e2e-results/injury-playwright.json").stats; if(s.expected!==1||s.skipped!==0||s.unexpected!==0||s.flaky!==0) throw Error("injury browser gate: expected exactly one passing, non-skipped test"); console.log("injury browser gate: 1 passed, 0 skipped");'
+      - name: Service logs on failure (synthetic data only; no secrets exist in this job)
+        if: failure()
+        run: for f in logs/*.log; do echo "===== $f"; tail -n 150 "$f"; done
+      - name: Injury evidence (synthetic pages only)
+        if: success() || failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: injury-browser-evidence
+          path: |
+            e2e-results/injury-chat/
+            e2e-results/injury-playwright/
+            e2e-results/injury-playwright.json
+          retention-days: 7
+
   # V1.1 sign-up / sign-in specs (e2e/tests/v11-*.spec.ts): real sessions on the owner/reviewer stack -- the app WITHOUT
   # the development identity, and the TEST-ONLY Supabase Auth/Admin stand-in (e2e/support/fake-auth.mjs), which refuses
   # to start in production and which a production server refuses to start with (lib/launch/guards.ts). Synthetic keys

@@ -38,21 +38,21 @@ export async function processChatAnalysisJob(job:BackgroundJobRow){
   if(!started.rows.length)throw new ChatConflict("This chat analysis is no longer runnable.");
   // latency evidence: queue delay (accepted -> picked up), preparation, and the workflow (loop + validation + save) apart
   const queueMs=stored.rows[0].queue_ms;const prepT0=Date.now();
-  const context=await prepareChat(stored.rows[0].request_json);
-  const prepareMs=Date.now()-prepT0;
-  const check=async()=>{
-    if(job.lease_owner){
-      const lease=await heartbeatJob(pool,{jobId:job.id,workerId:job.lease_owner});
-      if(lease.cancel_requested)throw new ChatConflict("This chat was deleted or the analysis was cancelled.");
-    }
-    const chatJob=await query("SELECT id FROM chat_analysis_jobs WHERE id=$1 AND account_id=$2 AND status='running'",[id,accountId]);
-    if(!chatJob.rows.length||!await getConversation(accountId,context.conversation.id))throw new ChatConflict("This chat was deleted or the analysis was cancelled.");
-  };
-  const report=async(progress:Progress)=>{
-    await check();
-    await query("UPDATE chat_analysis_jobs SET progress=$1::jsonb,updated_at=now() WHERE id=$2 AND account_id=$3 AND status='running'",[JSON.stringify(progress),id,accountId]);
-  };
   try{
+    const context=await prepareChat(stored.rows[0].request_json);
+    const prepareMs=Date.now()-prepT0;
+    const check=async()=>{
+      if(job.lease_owner){
+        const lease=await heartbeatJob(pool,{jobId:job.id,workerId:job.lease_owner});
+        if(lease.cancel_requested)throw new ChatConflict("This chat was deleted or the analysis was cancelled.");
+      }
+      const chatJob=await query("SELECT id FROM chat_analysis_jobs WHERE id=$1 AND account_id=$2 AND status='running'",[id,accountId]);
+      if(!chatJob.rows.length||!await getConversation(accountId,context.conversation.id))throw new ChatConflict("This chat was deleted or the analysis was cancelled.");
+    };
+    const report=async(progress:Progress)=>{
+      await check();
+      await query("UPDATE chat_analysis_jobs SET progress=$1::jsonb,updated_at=now() WHERE id=$2 AND account_id=$3 AND status='running'",[JSON.stringify(progress),id,accountId]);
+    };
     const wfT0=Date.now();
     await runChatWorkflow(context,{jobId:id,check,report});
     void recordEvent({name:"chat.job.timing",correlationId:id,status:"success",extra:{queueMs,prepareMs,workflowMs:Date.now()-wfT0}});
@@ -68,9 +68,9 @@ export async function processChatAnalysisJob(job:BackgroundJobRow){
     const safeMessage=classifyError(error).safeMessage;
     const category=classifyPipelineError(error);
     const terminal=error instanceof ChatConflict||category==="non_retryable"||job.attempt_count>=job.max_attempts;
-    await query("UPDATE chat_analysis_jobs SET status=$1,error=$2,updated_at=now() WHERE id=$3 AND account_id=$4 AND status='running'",
+    const changed=await query("UPDATE chat_analysis_jobs SET status=$1,error=$2,updated_at=now() WHERE id=$3 AND account_id=$4 AND status='running' RETURNING id",
       [error instanceof ChatConflict?"cancelled":terminal?"failed":"queued",safeMessage,id,accountId]);
-    if(terminal&&!(error instanceof ChatConflict))await recordInput(accountId,"question","ask","failed");
+    if(terminal&&changed.rows.length)await recordInput(accountId,"question","ask",error instanceof ChatConflict?"cancelled":"failed");
     throw error;
   }
 }
@@ -148,7 +148,10 @@ export async function getChatJob(accountId:string,id:string){
                       AND j.status IN ('queued','processing','failed_retryable'))))
           RETURNING id`,
         [id,accountId,STUCK_ANALYSIS_MESSAGE,CHAT_ANALYSIS_JOB_TYPE]);
-      if(healed.rows.length)return {...row,status:"failed",error:STUCK_ANALYSIS_MESSAGE};
+      if(healed.rows.length){
+        await recordInput(accountId,"question","ask","failed");
+        return {...row,status:"failed",error:STUCK_ANALYSIS_MESSAGE};
+      }
     }catch(error){
       // Best-effort hygiene: a heal that cannot run (e.g. background_jobs
       // missing in a partial environment) must never break the poll itself.
@@ -159,5 +162,6 @@ export async function getChatJob(accountId:string,id:string){
 }
 export async function cancelChatJob(accountId:string,id:string){
   await ensureChatSchema();
-  await query("UPDATE chat_analysis_jobs SET status='cancelled',result_json=NULL,request_json='{}'::jsonb,updated_at=now() WHERE account_id=$1 AND id=$2 AND status IN ('queued','running')",[accountId,id]);
+  const changed=await query("UPDATE chat_analysis_jobs SET status='cancelled',result_json=NULL,request_json='{}'::jsonb,updated_at=now() WHERE account_id=$1 AND id=$2 AND status IN ('queued','running') RETURNING id",[accountId,id]);
+  if(changed.rows.length)await recordInput(accountId,"question","ask","cancelled");
 }

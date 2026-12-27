@@ -30,7 +30,7 @@ sees is `/admin/inputs`; its counts come from `lib/admin/inputs.ts`.
 2. Take the top three that have no entry in `lib/inputs/fixes.ts`. Leave out what isn't ours to fix, such as a password
    nobody gave.
 3. Hand each to whoever owns that area, with the code, the counts and the rules above. Add a `fixing` entry.
-4. For each `live` entry with at least 10 inputs since, compare its share before and after. Not rarer: hand it back.
+4. For each `live` entry with at least 10 non-cancelled inputs since, compare its share before and after. Cancelled attempts remain in total volume but never count as either a success or a problem. Not rarer: hand it back.
 5. When a fix merges, its pull request changes the entry to `live` with that day's date.
 
 A round with nothing new changes nothing and says nothing.

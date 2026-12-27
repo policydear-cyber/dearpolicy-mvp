@@ -102,5 +102,15 @@ check("W15 a line break never parts a label from its one amount, or a refusal fr
   assert.deepEqual(read(para(t("We cover all trips except"), BR, t("Travel to war zones"))), ["We cover all trips except Travel to war zones"]);
 });
 
+check("W16 explicit money and its own simple unit in a parallel list keep each row", () => {
+  const printed = (labels: string[], amounts: string[]) => read(table(row(cell(...labels), cell(...amounts))));
+  assert.deepEqual(printed(["Accidental death and permanent disablement", "Hospital cash"], ["S$100,000", "S$150 per day"]), ["Accidental death and permanent disablement\tS$100,000", "Hospital cash\tS$150 per day"]);
+  assert.deepEqual(printed(["Dental", "Hospital cash"], ["RM 500 per visit", "RM 200 a day"]), ["Dental\tRM 500 per visit", "Hospital cash\tRM 200 a day"]);
+  assert.deepEqual(printed(["Accidental death", "and disability"], ["S$100,000", "S$150 per day"]), ["Accidental death and disability\tS$100,000 S$150 per day"]);
+  assert.deepEqual(printed(["Overseas medical", "Per trip"], ["S$100,000", "S$150 per day"]), ["Overseas medical Per trip\tS$100,000 S$150 per day"]);
+  for (const unsafe of ["150 per day", "TPD 150 per day", "S$150 per day if referred", "S$150 per day S$300", "S$150 per day for 90 days"]) {
+    assert.deepEqual(printed(["Accidental death", "Hospital cash"], ["S$100,000", unsafe]), ["Accidental death Hospital cash\tS$100,000 " + unsafe]);
+  }
+});
 console.log(`word layout: ${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);
