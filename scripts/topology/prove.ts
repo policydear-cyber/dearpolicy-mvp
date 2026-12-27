@@ -30,9 +30,14 @@ async function main() {
     `SELECT status, attempt_count, lease_owner FROM background_jobs WHERE job_type='policy_processing' AND idempotency_key=$1`, [id])).rows;
   const fake = async () => (await (await fetch(`${FAKE}/__stats`)).json()) as { submissions: number; submittedSha256: string[] };
   const call = (auth?: string, route = PATH) => fetch(`${BASE}${route}`, { headers: auth ? { authorization: auth } : {}, redirect: "manual" });
+  // Feedback storage is optional and is not included in the base topology schema. Open it in
+  // this disposable database only, after the loopback checks above, using the canonical schema.
+  await db.query(readFileSync("sql/reading-quality.sql", "utf8"));
   const expiredFeedback = (await db.query<{ id: string }>(
     `INSERT INTO feedback_notes(account_id, kind, message, created_at) VALUES($1, 'idea', 'SYNTHETIC topology maintenance test', now() - interval '400 days') RETURNING id`, [seed.household])).rows[0].id;
-  const feedbackExists = async () => (await db.query(`SELECT 1 FROM feedback_notes WHERE id=$1`, [expiredFeedback])).rowCount === 1;
+  const recentFeedback = (await db.query<{ id: string }>(
+    `INSERT INTO feedback_notes(account_id, kind, message, created_at) VALUES($1, 'idea', 'SYNTHETIC recent feedback control', now()) RETURNING id`, [seed.household])).rows[0].id;
+  const feedbackExists = async (id = expiredFeedback) => (await db.query(`SELECT 1 FROM feedback_notes WHERE id=$1`, [id])).rowCount === 1;
 
   // 1. The endpoint refuses callers without the secret.
   assert.equal((await call()).status, 401, "no Authorization header must be refused");
@@ -92,6 +97,7 @@ async function main() {
   assert.match(maintenance.headers.get("cache-control") ?? "", /\bno-store\b/);
   assert.deepEqual(await maintenance.json(), { ok: true }, "maintenance response contains no resource identifiers");
   assert.equal(await feedbackExists(), false, "authenticated daily maintenance still executes retention");
+  assert.equal(await feedbackExists(recentFeedback), true, "daily retention preserves feedback still within its retention period");
   assert.equal((await fake()).submissions, stats2.submissions, "daily maintenance must not drain policy scan jobs");
 
   const cleanJob = (await jobs(seed.docs.clean.policyId))[0];
