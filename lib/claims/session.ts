@@ -31,12 +31,14 @@ export async function getClaimSession(accountId: string, familyMemberId: string,
   return { ...row, facts: normalizeFacts(row.facts) };
 }
 
-export async function createClaimSession(accountId: string, familyMemberId: string) {
+export async function createClaimSession(accountId: string, familyMemberId: string, conversationId?: string | null) {
   const facts = { ...EMPTY_CLAIM_FACTS, injuries: [], uncertainFacts:[] };
+  // Modern chat-created records must carry the link on INSERT, before any other
+  // process can run the legacy chat backfill. Standalone legacy callers keep their old form.
   const result = await query<ClaimSessionRow>(
-    `INSERT INTO claim_sessions(account_id,family_member_id,facts) VALUES($1,$2,$3::jsonb)
+    `INSERT INTO claim_sessions(account_id,family_member_id,facts${conversationId?",conversation_id":""}) VALUES($1,$2,$3::jsonb${conversationId?",$4":""})
      RETURNING id,account_id,family_member_id,status,event_type,event_summary,facts,pending_question,decision_packet,created_at::text,updated_at::text`,
-    [accountId,familyMemberId,JSON.stringify(facts)],
+    [accountId,familyMemberId,JSON.stringify(facts),...(conversationId?[conversationId]:[])],
   );
   return { ...result.rows[0], facts };
 }

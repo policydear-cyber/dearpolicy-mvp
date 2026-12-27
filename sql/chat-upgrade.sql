@@ -57,15 +57,18 @@ CREATE INDEX IF NOT EXISTS idx_policy_pages_account_policy ON policy_pages(accou
 -- it they read only the (normally zero) messages still without a chat.
 CREATE INDEX IF NOT EXISTS idx_chat_messages_unassigned ON chat_messages(account_id,family_member_id) WHERE conversation_id IS NULL;
 
--- Keep every previous guided session addressable, including its saved facts.
+-- Keep previous guided sessions addressable, including their saved facts. Modern
+-- claim records already belong to a chat; a worker cold start must not invent
+-- a second, empty chat for them (or revive one from which chat history was deleted).
+ALTER TABLE claim_sessions ADD COLUMN IF NOT EXISTS conversation_id uuid;
 INSERT INTO chat_conversations(id,account_id,family_member_id,title,state,created_at,updated_at)
 SELECT id,account_id,family_member_id,coalesce(event_summary,'Previous claim check'),
   jsonb_build_object('subjects','{}'::jsonb,'legacyFacts',facts,'legacyPending',pending_question,'intent','claim'),
   created_at,updated_at
-FROM claim_sessions ON CONFLICT(id) DO NOTHING;
-UPDATE chat_messages m SET conversation_id=m.claim_session_id
-WHERE m.conversation_id IS NULL AND m.claim_session_id IS NOT NULL
-  AND EXISTS(SELECT 1 FROM chat_conversations c WHERE c.id=m.claim_session_id AND c.account_id=m.account_id);
+FROM claim_sessions WHERE conversation_id IS NULL ON CONFLICT(id) DO NOTHING;
+UPDATE chat_messages m SET conversation_id=c.id
+FROM claim_sessions s JOIN chat_conversations c ON c.id=COALESCE(s.conversation_id,s.id) AND c.account_id=s.account_id
+WHERE m.conversation_id IS NULL AND m.claim_session_id=s.id AND m.account_id=s.account_id;
 
 -- Ordinary policy chats previously had no conversation identifier.
 INSERT INTO chat_conversations(id,account_id,family_member_id,title,created_at,updated_at)

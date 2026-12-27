@@ -492,7 +492,7 @@ test("terminal chat outcomes are one per attempt, including neutral cancellation
       if (sql.includes("SELECT id,display_name,preferred_name,relationship FROM family_members")) {
         throw new Error(terminal ? "synthetic non-retryable preparation" : "synthetic network timeout");
       }
-      return original.call(pool,sql,params);
+      return Reflect.apply(original,pool,[sql,params]);
     }) as typeof pool.query;
     try {
       await assert.rejects(J.processChatAnalysisJob({...job,attempt_count:1,max_attempts:5}), /synthetic/);
@@ -514,7 +514,7 @@ test("terminal chat outcomes are one per attempt, including neutral cancellation
       await J.cancelChatJob(own,race);
       throw new Error("synthetic non-retryable preparation");
     }
-    return original.call(pool,sql,params);
+    return Reflect.apply(original,pool,[sql,params]);
   }) as typeof pool.query;
   try { await assert.rejects(J.processChatAnalysisJob(raceJob), /synthetic/); }
   finally { pool.query=original; }

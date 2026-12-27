@@ -146,6 +146,61 @@ async function main() {
     assert.equal(stored.rows[0].status, "running");
   });
 
+  await testAsync("cold chat upgrade migrates legacy sessions only, never a second or deleted modern chat", async () => {
+    const own = await seedAccount();
+    const other = await seedAccount();
+    const member = randomUUID(), foreignMember = randomUUID();
+    await query("INSERT INTO family_members(id,account_id,display_name,relationship) VALUES($1,$2,'Synthetic injury','spouse'),($3,$4,'Synthetic other','spouse')",[member,own,foreignMember,other]);
+    const { openConversation } = await import("@/lib/chat/store");
+    const { createClaimSession } = await import("@/lib/claims/session");
+    const { recordClaimProgress, recordClaim } = await import("@/lib/claims/record");
+    const progressChat = await openConversation({accountId:own,memberId:member,title:"Synthetic injury question"});
+    const finalChat = await openConversation({accountId:own,memberId:member,title:"Synthetic final question"});
+    const removedChat = await openConversation({accountId:own,memberId:member,title:"Synthetic deleted question"});
+    const pendingQuestion = {id:"event",text:"What happened?",type:"text" as const,why:"Synthetic test"};
+    const sql = await readFile(path.resolve("sql/chat-upgrade.sql"), "utf8");
+    const insertLinks: (string|null)[] = [];
+    const original = pool.query;
+    // Simulate a second process applying the migration immediately after a claim
+    // INSERT, before any later update. No network/model or external database.
+    pool.query = (async (text:string, params:unknown[] = []) => {
+      const release = await acquire();
+      try {
+        const result = await execute(text,params);
+        if (text.includes("INSERT INTO claim_sessions")) {
+          const id = (result.rows[0] as {id:string}).id;
+          const row = await db.query<{conversation_id:string|null}>("SELECT conversation_id::text FROM claim_sessions WHERE id=$1",[id]);
+          insertLinks.push(row.rows[0].conversation_id);
+          await db.exec(sql);
+        }
+        return result;
+      } finally { release(); }
+    }) as typeof pool.query;
+    let progress="", final="", removed="";
+    try {
+      progress = await recordClaimProgress({accountId:own,familyMemberId:member,conversationId:progressChat.id,facts:{},eventSummary:"Synthetic injury",claimCategory:"accidental_injury",pendingQuestion});
+      final = (await recordClaim({accountId:own,familyMemberId:member,conversationId:finalChat.id,facts:{},eventSummary:"Synthetic final event",
+        items:[],citations:[],knownFacts:[],missingFacts:[],complete:true,nextSteps:[]})).id;
+      removed = await recordClaimProgress({accountId:own,familyMemberId:member,conversationId:removedChat.id,facts:{},eventSummary:"Synthetic removed event",claimCategory:"accidental_injury",pendingQuestion});
+    } finally { pool.query=original; }
+    assert.deepEqual(insertLinks,[progressChat.id,finalChat.id,removedChat.id],"linked at creation, not by a later update");
+    // Retain a standalone legacy positive control, with its unassigned historical message.
+    const legacy = await createClaimSession(own,member);
+    const legacyMessage = randomUUID(), modernMessage = randomUUID();
+    await query("INSERT INTO chat_messages(id,account_id,family_member_id,role,content,claim_session_id) VALUES($1,$2,$3,'user','Legacy synthetic text',$4),($5,$2,$3,'user','Modern synthetic text',$6)",[legacyMessage,own,member,legacy.id,modernMessage,progress]);
+    const otherLegacy = await createClaimSession(other,foreignMember);
+    await query("DELETE FROM chat_conversations WHERE account_id=$1 AND id=$2",[own,removedChat.id]);
+    await db.exec(sql); await db.exec(sql);
+    const rows = await db.query<{id:string}>("SELECT id::text FROM chat_conversations WHERE account_id=$1",[own]);
+    assert.deepEqual(rows.rows.map(r=>r.id).sort(),[progressChat.id,finalChat.id,legacy.id].sort(),"legacy is kept once; no modern shadow or resurrected deleted chat");
+    for (const id of [progress,final,removed,removedChat.id]) assert.ok(!rows.rows.some(r=>r.id===id));
+    const messages = await db.query<{id:string;conversation_id:string}>("SELECT id::text,conversation_id::text FROM chat_messages WHERE id IN ($1,$2)",[legacyMessage,modernMessage]);
+    assert.equal(messages.rows.find(r=>r.id===legacyMessage)?.conversation_id,legacy.id);
+    assert.equal(messages.rows.find(r=>r.id===modernMessage)?.conversation_id,progressChat.id);
+    const otherRows = await db.query<{id:string}>("SELECT id::text FROM chat_conversations WHERE account_id=$1",[other]);
+    assert.deepEqual(otherRows.rows,[{id:otherLegacy.id}]);
+  });
+
   console.log("chat stuck-job regressions passed (" + cases + " cases)");
 }
 

@@ -88,11 +88,15 @@ test("broken arm: fracture kept, permanent loss never shown, one question at a t
   await expect(t3.answer.locator(".fact-question > strong")).toHaveCount(1);
   await expect(t3.answer.locator(".claim-item, .claim-card")).toHaveCount(0);
   const expectedQuestion = (await t3.answer.locator(".fact-question > strong").innerText()).trim();
+  const actualConversation = new URL(page.url()).searchParams.get("conversation");
+  expect(actualConversation).toBeTruthy();
 
   // Reopen: the saved chat restores the same facts and the same next question.
   await page.reload();
-  const history = await page.evaluate(async () => (await (await fetch("/api/chat/history?scope=all")).json()) as { conversations: { id: string }[] });
+  const history = await page.evaluate(async () => (await (await fetch("/api/chat/history?scope=all")).json()) as { conversations: { id: string; revision: string | number }[] });
   expect(history.conversations).toHaveLength(1);
+  expect(history.conversations[0].id).toBe(actualConversation);
+  expect(Number(history.conversations[0].revision)).toBe(3);
   const details = page.locator("details.chat-history");
   await expect(details).toBeAttached();
   await details.evaluate(d => { (d as HTMLDetailsElement).open = true; });
@@ -104,6 +108,7 @@ test("broken arm: fracture kept, permanent loss never shown, one question at a t
   await expect(reopened.last()).toContainText(expectedQuestion);
   expect((await reopened.last().innerText()).trim()).toBe(t3.visible);
   await expect(reopened.last().locator(".fact-question > strong")).toHaveCount(1);
+  await expect(page).toHaveURL(new RegExp(`[?&]conversation=${actualConversation}(?:&|$)`));
   await page.screenshot({ path: path.join(OUT, "reopened.png"), fullPage: true });
 
   await writeFile(path.join(OUT, "transcript.json"), JSON.stringify(transcript, null, 2));
