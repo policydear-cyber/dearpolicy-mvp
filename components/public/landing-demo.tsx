@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { Icon, type IconName } from "@/components/icons";
+import { useGuidedEntryMode } from "@/components/guided-entry-mode";
 
 /**
  * A fictional example. Each answer cites its source and keeps the policy's conditions.
@@ -27,25 +28,46 @@ const QUESTIONS: Question[] = [
     cite: "Looked in: Harbourline Family PA Schedule 2026, all pages" },
 ];
 
+// Fictional fixed-topic examples only in guided mode; no live lookup or claim assessment.
+const GUIDED_QUESTIONS: Question[] = [
+  { id: "life", chip: "Life sum assured", ask: "What life insurance sum assured is printed for Lin?",
+    excerpt: { card: "life", icon: "heart", title: "Harbourline Life Protect", page: "Page 1", label: "Death sum assured", amount: "S$200,000" },
+    answer: <>Lin&rsquo;s fictional schedule states a <strong>death sum assured</strong> of <strong className="landing-figure">S$200,000</strong>. This is not a claim estimate.</>,
+    cite: "Harbourline Life Protect · Policy schedule · page 1" },
+  { id: "ci", chip: "Critical illness", ask: "What critical illness amount is printed for Wei?",
+    excerpt: { card: "ci", icon: "pulse", title: "Harbourline CI Protect", page: "Page 1", label: "Critical illness", amount: "S$150,000" },
+    answer: <>Wei&rsquo;s fictional schedule states <strong className="landing-figure">S$150,000</strong> for critical illness named in the policy. This is not a claim estimate.</>,
+    cite: "Harbourline CI Protect · Policy schedule · page 1" },
+  { id: "accident", chip: "Personal accident", ask: "What personal accident limit is printed for Mei?",
+    excerpt: { card: "accident", icon: "bandage", title: "Harbourline Family PA", page: "Page 2", label: "Personal accident sum insured", amount: "S$50,000" },
+    answer: <>Mei&rsquo;s fictional schedule states a <strong className="landing-figure">S$50,000</strong> personal accident sum insured. The insurer decides any claim.</>,
+    cite: "Harbourline Family PA · Policy schedule · page 2" },
+  { id: "cancellation", chip: "Cancellation terms", ask: "What do these papers say about cancellation?",
+    answer: <>We can&rsquo;t confirm cancellation terms from these fictional papers. That doesn&rsquo;t mean there are none. Check the policy wording or ask the insurer.</>,
+    cite: "No confirmed source in this example" },
+];
+
 export function LandingDemo() {
-  const [pick, setPick] = useState(QUESTIONS[0].id);
-  const q = QUESTIONS.find((x) => x.id === pick) ?? QUESTIONS[0];
+  const guided = useGuidedEntryMode() !== "legacy";
+  const questions = guided ? GUIDED_QUESTIONS : QUESTIONS;
+  const [pick, setPick] = useState(questions[0].id);
+  const q = questions.find((x) => x.id === pick) ?? questions[0];
   const excerpt = q.excerpt;
   // The tab pattern: one stop in the tab order, arrows (and Home/End) move between the questions and pick them.
   const onKey = (e: React.KeyboardEvent<HTMLButtonElement>) => {
-    const i = QUESTIONS.findIndex((x) => x.id === q.id);
-    const next = e.key === "ArrowRight" || e.key === "ArrowDown" ? (i + 1) % QUESTIONS.length
-      : e.key === "ArrowLeft" || e.key === "ArrowUp" ? (i - 1 + QUESTIONS.length) % QUESTIONS.length
-      : e.key === "Home" ? 0 : e.key === "End" ? QUESTIONS.length - 1 : -1;
+    const i = questions.findIndex((x) => x.id === q.id);
+    const next = e.key === "ArrowRight" || e.key === "ArrowDown" ? (i + 1) % questions.length
+      : e.key === "ArrowLeft" || e.key === "ArrowUp" ? (i - 1 + questions.length) % questions.length
+      : e.key === "Home" ? 0 : e.key === "End" ? questions.length - 1 : -1;
     if (next < 0) return;
     e.preventDefault();
-    setPick(QUESTIONS[next].id);
-    document.getElementById(`landing-q-${QUESTIONS[next].id}`)?.focus();
+    setPick(questions[next].id);
+    document.getElementById(`landing-q-${questions[next].id}`)?.focus();
   };
   return (
     <div className="landing-demo" data-testid="landing-demo">
-      <div className="landing-demo-picks" role="tablist" aria-label="Try a question">
-        {QUESTIONS.map((x) => (
+      <div className="landing-demo-picks" role="tablist" aria-label={guided ? "Try a policy topic" : "Try a question"}>
+        {questions.map((x) => (
           <button key={x.id} type="button" role="tab" id={`landing-q-${x.id}`} aria-selected={x.id === q.id} aria-controls="landing-demo-answer"
             tabIndex={x.id === q.id ? 0 : -1} className="landing-pick" onClick={() => setPick(x.id)} onKeyDown={onKey}>{x.chip}</button>
         ))}

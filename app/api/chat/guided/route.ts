@@ -20,6 +20,7 @@ export async function GET(request:NextRequest) {
   try {
     const ctx=await requireHouseholdContext(request);
     if (!guidedChatHeld()) return NextResponse.json({enabled:false},{headers:NO_STORE});
+    if (!guidedFactsEnabled()) return NextResponse.json({error:"Guided document facts are not available."},{status:503,headers:NO_STORE});
     const { GUIDED_TOPICS }=await import("@/lib/chat/guided-facts");
     const r=await query<{id:string;name:string}>(`SELECT f.id::text AS id,f.display_name AS name FROM family_members f
       JOIN accounts a ON a.id=f.account_id WHERE f.account_id=$1 AND ${activePredicate("f")} AND ${activePredicate("a")} ORDER BY f.created_at,f.id`,[ctx.householdId]);

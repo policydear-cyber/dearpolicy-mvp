@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Icon } from "@/components/icons";
-import { SHARE_IMAGE, SITE_DESCRIPTION } from "@/lib/public-site/site";
+import { SHARE_IMAGE, SITE_DESCRIPTION, publicGuidedEntryMode } from "@/lib/public-site/site";
 import { PricingSection } from "@/components/public/pricing-section";
 import { LandingDemo } from "@/components/public/landing-demo";
 import { LandingReveal } from "@/components/public/landing-reveal";
@@ -14,14 +14,25 @@ import { LandingReveal } from "@/components/public/landing-reveal";
  * no accuracy figures, never "advice", no endorsement or security claims, and the example uses a made-up family and
  * a made-up insurer.
  */
-export const metadata: Metadata = {
+const LEGACY_METADATA: Metadata = {
   title: "DearPolicy · Know what your insurance actually covers",
   description: SITE_DESCRIPTION,
   alternates: { canonical: "/" },
   openGraph: { title: "DearPolicy · Know what your insurance actually covers", description: SITE_DESCRIPTION, url: "/", siteName: "DearPolicy", type: "website", images: [SHARE_IMAGE] },
-  // A shared link shows the large preview (SHARE_IMAGE: logo and line on the page colour).
   twitter: { card: "summary_large_image", title: "DearPolicy · Know what your insurance actually covers", description: SITE_DESCRIPTION, images: [SHARE_IMAGE] },
 };
+export function generateMetadata(): Metadata {
+  const mode = publicGuidedEntryMode();
+  if (mode === "legacy") return LEGACY_METADATA;
+  const description = mode === "guided"
+    ? "Keep your family’s insurance documents together. Check selected policy facts and their source pages in the guided beta."
+    : "Keep your family’s insurance documents together and link each one to the right person.";
+  return {
+    ...LEGACY_METADATA, description,
+    openGraph: { title: "DearPolicy · Know what your insurance actually covers", description, url: "/", siteName: "DearPolicy", type: "website", images: [SHARE_IMAGE] },
+    twitter: { card: "summary_large_image", title: "DearPolicy · Know what your insurance actually covers", description, images: [SHARE_IMAGE] },
+  };
+}
 
 const OUTCOMES = [
   { title: "Save your policies", text: "Keep PDFs, scans and photos together.", icon: "folder" },
@@ -36,6 +47,7 @@ const FINE_PRINT: Array<{ text: string }> = [
 ];
 
 export default function WelcomePage() {
+  const mode = publicGuidedEntryMode(), guided = mode !== "legacy", unavailable = mode === "unavailable";
   return (
     <div className="landing" data-testid="landing">
       <LandingReveal />
@@ -43,13 +55,13 @@ export default function WelcomePage() {
         <div className="landing-hero-text">
           <h1 id="landing-title">When your family needs answers.</h1>
           <p className="landing-lead">
-            Find answers in your family&rsquo;s insurance policies.
+            {unavailable ? "Keep your family’s policies together. Guided checks aren’t available right now." : guided ? "Keep your family’s policies together. Check selected facts and their source pages." : <>Find answers in your family&rsquo;s insurance policies.</>}
           </p>
           <div className="landing-actions">
-            <Link className="button primary" href="/signup" data-testid="landing-sign-up">Start free</Link>
+            {unavailable ? <Link className="button primary" href="/login" data-testid="landing-sign-up">Sign in</Link> : <Link className="button primary" href="/signup" data-testid="landing-sign-up">{guided ? "Invited? Get started" : "Start free"}</Link>}
             <Link className="text-link landing-demo-link" href="#try-dearpolicy">Try the demo <Icon name="arrowRight" /></Link>
           </div>
-          <p className="landing-start-note">No card needed.</p>
+          <p className="landing-start-note">{unavailable ? "Policy checks are temporarily unavailable." : guided ? "Guided beta. Open-ended chat and claim estimates aren’t available." : "No card needed."}</p>
         </div>
         {/* Illustrative stock photo by Ketut Subiyanto, Pexels photo 4474043. */}
         <figure className="landing-family">
@@ -65,8 +77,8 @@ export default function WelcomePage() {
       </section>
 
       <section className="landing-proof" id="try-dearpolicy" aria-labelledby="landing-proof-title">
-        <h2 id="landing-proof-title">Try a sample question</h2>
-        <p>Explore fictional policies.</p>
+        <h2 id="landing-proof-title">{guided ? "Try a sample policy topic" : "Try a sample question"}</h2>
+        <p>{guided ? "Fictional examples, not a live policy lookup." : "Explore fictional policies."}</p>
         {/* The demo uses a made-up family and insurer. */}
         <figure className="landing-example" aria-label="Example questions and answers">
           <LandingDemo />
@@ -80,7 +92,7 @@ export default function WelcomePage() {
             <li key={item.title}>
               <Icon name={item.icon} />
               <h3>{item.title}</h3>
-              <p>{item.text}</p>
+              <p>{guided && item.title === "Check the source" ? (unavailable ? "Open the original policy papers in Documents." : "Choose a listed topic and see the supporting policy page.") : item.text}</p>
             </li>
           ))}
         </ul>
@@ -92,14 +104,14 @@ export default function WelcomePage() {
       <section className="landing-section landing-cta" aria-labelledby="landing-start" data-reveal="">
         <h2 id="landing-start">Start with one policy</h2>
         <div className="landing-actions">
-          <Link className="button landing-cta-button" href="/signup">Start free</Link>
+          {unavailable ? <Link className="button landing-cta-button" href="/login">Sign in</Link> : <Link className="button landing-cta-button" href="/signup">{guided ? "Invited? Get started" : "Start free"}</Link>}
           <span className="landing-signin"><Link className="text-link" href="/login">Sign in</Link></span>
         </div>
       </section>
 
-      <ul className="landing-fineprint" role="list" aria-label="Good to know">
-        {FINE_PRINT.map((item) => <li key={item.text}>{item.text}</li>)}
-      </ul>
+      {!unavailable && <ul className="landing-fineprint" role="list" aria-label="Good to know">
+        {guided ? <li>Guided checks use the currency explicitly printed in the policy. If the currency or amount is unclear, it may not be confirmed.</li> : FINE_PRINT.map((item) => <li key={item.text}>{item.text}</li>)}
+      </ul>}
     </div>
   );
 }

@@ -13,6 +13,7 @@ import { asksReread } from "@/lib/documents/asks-reread";
 import { Icon } from "@/components/icons";
 import { TellUs, useFixedReports } from "@/components/tell-us";
 import Link from "next/link";
+import { useGuidedEntryMode } from "@/components/guided-entry-mode";
 import { lineFigure, linePeriodWords } from "@/lib/coverage/line-period";
 import { formatMoney } from "@/lib/format/currency";
 import { isoDateWords } from "@/lib/format/detail-date";
@@ -167,7 +168,7 @@ function foundLine(labels: string[]) {
 }
 
 /** What a member is told where the owner would see a next step (one owner per household). */
-const OWNER_NEXT = "The household owner can read it again or upload a clearer copy. You can still ask about it.";
+const LEGACY_OWNER_NEXT = "The household owner can read it again or upload a clearer copy. You can still ask about it.";
 
 /** Every refusal of the file's own content (app/api/policies/upload/accept.ts, lib/documents/formats.ts), e.g. an
  * iPhone HEIC photo named .jpg: choosing again can't help, so the file is let go. */
@@ -204,6 +205,8 @@ function namedOnDocument(policy: Policy, family: { id: string; display_name: str
 }
 
 export default function PoliciesPage() {
+  const guidedMode = useGuidedEntryMode();
+  const OWNER_NEXT = guidedMode === "legacy" ? LEGACY_OWNER_NEXT : "The household owner can read it again or upload a clearer copy. Facts may be missing until it can be read.";
   // Only the household owner uploads, reads again, deletes or links documents; a member sees them (components/household-role).
   const canManage = useCanManageHousehold();
   const [family, setFamily] = useState<Member[]>([]);
@@ -807,7 +810,7 @@ export default function PoliciesPage() {
         {file && isPdf(file) ? <div className="field"><label htmlFor="up-password">PDF password <span>(only if it asks for one)</span></label><input id="up-password" type="password" autoComplete="off" value={pdfPassword} onChange={(e) => setPdfPassword(e.target.value)} placeholder="Leave blank if not required" aria-describedby="up-password-note"/><small id="up-password-note" className="field-note">Used only to read this file, and not stored.</small></div> : null}
         <button disabled={busy || !file} className="button primary" type="submit">{busy ? "Uploading…" : <><Icon name="upload"/>Upload and read</>}</button>
         {!file && !busy && !status ? <small className="field-note" data-testid="upload-next-note">Reading continues in the background.</small> : null}
-        {status && <div ref={statusBox} className={`upload-status${statusIsError ? " error" : ""}`} role={statusIsError ? "alert" : "status"}>{statusIsError && !isReadingFinishedLine(status) && !mayHaveArrived(status) && <strong>Not uploaded. </strong>}{status}{/^Your documents are ready/.test(status) && <> <Link className="text-link" href="/chat">Ask anything about them →</Link></>}{statusIsError && atDocumentLimit && <> <UpgradeLink/></>}</div>}
+        {status && <div ref={statusBox} className={`upload-status${statusIsError ? " error" : ""}`} role={statusIsError ? "alert" : "status"}>{statusIsError && !isReadingFinishedLine(status) && !mayHaveArrived(status) && <strong>Not uploaded. </strong>}{status}{/^Your documents are ready/.test(status) && guidedMode !== "unavailable" && <> <Link className="text-link" href="/chat">{guidedMode === "guided" ? "Check a listed policy fact →" : "Ask anything about them →"}</Link></>}{statusIsError && atDocumentLimit && <> <UpgradeLink/></>}</div>}
       </form>}
     </section>;
   const libraryPanel = <section key="library" className="section">
@@ -939,7 +942,7 @@ export default function PoliciesPage() {
             const labels = found[policy.id] ?? [];
             // Said once, in plain words: what the household can do, never which internal service failed. Only a reason the
             // household can act on (use Read again) is passed on.
-            if (state && (state.state === "failed" || state.state === "backed_off")) return <p className="document-found warn" data-testid="document-found">DearPolicy couldn&rsquo;t finish reading its benefits yet.{state.reason && /Read again/.test(state.reason) ? ` ${state.reason}` : state.state === "backed_off" && state.retryAfter ? " It tries again on its own." : ""} You can still ask about it.</p>;
+            if (state && (state.state === "failed" || state.state === "backed_off")) return <p className="document-found warn" data-testid="document-found">DearPolicy couldn&rsquo;t finish reading its benefits yet.{state.reason && /Read again/.test(state.reason) ? ` ${state.reason}` : state.state === "backed_off" && state.retryAfter ? " It tries again on its own." : ""} {guidedMode === "legacy" ? "You can still ask about it." : "Some facts may be missing until reading finishes."}</p>;
             if (state) return <p className="document-found" data-testid="document-found">Reading its benefits for Coverage…</p>;
             // Only cover whose kind nothing names: never "Found Other", and no "not yet what kind" (Coverage names it in its own
             // words; TE2 round 45 #7).

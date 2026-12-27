@@ -3,6 +3,7 @@ import { Icon } from "@/components/icons";
 import Link from "next/link";
 import { useEffect,useState } from "react";
 import { sgDate } from "@/components/format-date";
+import { GuidedClaimsUnavailable, useGuidedEntryMode } from "@/components/guided-entry-mode";
 
 /** The household-facing status of a claim. Rendered ONLY from
  * claimDisplayStatus() (lib/claims/status.ts, shared interface 4), which the
@@ -18,6 +19,10 @@ type Claim={id:string;family_member_id:string;conversation_id?:string|null;displ
 const UNKNOWN:ClaimDisplay={label:"Open",tone:"info",hasEstimate:false,requestedDocuments:[]};
 
 export default function ClaimsPage(){
+ const mode=useGuidedEntryMode();
+ return mode==="legacy"?<LegacyClaimsPage/>:<GuidedClaimsUnavailable/>;
+}
+function LegacyClaimsPage(){
  const [claims,setClaims]=useState<Claim[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState(false);
  useEffect(()=>{fetch("/api/claims",{cache:"no-store"}).then(async r=>{const d=await r.json().catch(()=>({}));if(!r.ok||d.error)throw new Error("load");setClaims(d.claims??[]);}).catch(()=>setError(true)).finally(()=>setLoading(false));},[]);
  return <div className="page"><header className="page-header"><div><h1><span className="title-icon"><Icon name="claims"/></span>Past events</h1><p className="lead">Events you asked DearPolicy about, and what your documents say. Pick up where you left off.</p></div><Link href="/chat" className="button primary"><Icon name="plus"/>Ask about something new</Link></header>

@@ -15,11 +15,16 @@ const demo = readFileSync("components/public/landing-demo.tsx", "utf8");
 const reveal = readFileSync("components/public/landing-reveal.tsx", "utf8");
 const page = readFileSync("app/welcome/page.tsx", "utf8");
 const css = readFileSync("components/public/public-site.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-const answers = [...demo.matchAll(/answer: <>([\s\S]*?)<\/>,/g)].map((m) => m[1]);
+const split = demo.indexOf("const GUIDED_QUESTIONS");
+assert.ok(split > 0, "the guided examples are distinct from the legacy demo");
+const legacyDemo = demo.slice(0, split);
+const guidedDemo = demo.slice(split, demo.indexOf("export function LandingDemo", split));
+const answers = [...legacyDemo.matchAll(/answer: <>([\s\S]*?)<\/>,/g)].map((m) => m[1]);
+const guidedAnswers = [...guidedDemo.matchAll(/answer: <>([\s\S]*?)<\/>,/g)].map((m) => m[1]);
 
 test("M1 four made-up questions, each with an answer and the page it came from", () => {
   assert.equal(answers.length, 4);
-  assert.equal((demo.match(/cite: "/g) ?? []).length, 4);
+  assert.equal((legacyDemo.match(/cite: "/g) ?? []).length, 4);
   assert.match(page, /made-up family and insurer/);
   assert.match(page, /<LandingDemo \/>/);
 });
@@ -36,8 +41,16 @@ test("M3 when the documents are silent, the answer says that is not the same as 
   assert.doesNotMatch(css.slice(css.indexOf(".landing {")), /--critical/);
   assert.match(demo, /\{excerpt && \(/, "show an excerpt only when the policy has a matching line");
 });
+test("Guided demo has four distinct fictional fixed topics, not a claim assessment", () => {
+  assert.equal(guidedAnswers.length, 4);
+  assert.equal((guidedDemo.match(/cite: "/g) ?? []).length, 4);
+  for (const a of guidedAnswers.slice(0, 3)) assert.match(a, /fictional schedule states/);
+  for (const a of guidedAnswers) assert.doesNotMatch(a, /\bwill (?:be )?pa(?:y|id)\b|you(?:&rsquo;|')ll get|guarantee|advice|\bcovered\.|\bnot covered\b(?! *:)/i);
+  assert.match(guidedAnswers[3], /can&rsquo;t confirm cancellation terms[\s\S]*doesn&rsquo;t mean there are none/);
+  assert.doesNotMatch(guidedDemo, /Broken wrist|Days in hospital/);
+});
 test("M4 the picks are real tabs that a keyboard can reach, and the answer is announced", () => {
-  assert.match(demo, /role="tablist" aria-label="Try a question"/);
+  assert.match(demo, /role="tablist" aria-label=\{guided \? "Try a policy topic" : "Try a question"\}/);
   assert.match(demo, /role="tab"[^>]*aria-selected=\{x\.id === q\.id\}/);
   assert.match(demo, /role="tabpanel"[^>]*aria-live="polite">/);
   assert.doesNotMatch(demo.slice(demo.indexOf('role="tabpanel"') - 200, demo.indexOf('role="tabpanel"') + 200), /aria-live="polite" key=/, "the live region itself stays mounted; only its contents are keyed, so each answer is announced");

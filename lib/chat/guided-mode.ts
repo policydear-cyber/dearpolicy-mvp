@@ -1,11 +1,12 @@
 /** Server-owned closed-beta safety switch. Absent or explicit 0 keeps the
  * existing product outside this beta; a malformed configured value holds chat.
  * Guided deployment/activation is a separate operator decision. */
+import { classifyGuidedEntryMode } from "@/lib/release/guided-entry-mode";
 export function guidedChatHeld(env: NodeJS.ProcessEnv = process.env): boolean {
-  return env.DEARPOLICY_BETA_GUIDED_FACTS !== undefined && env.DEARPOLICY_BETA_GUIDED_FACTS !== "0";
+  return classifyGuidedEntryMode(env.DEARPOLICY_BETA_GUIDED_FACTS) !== "legacy";
 }
 export function guidedFactsEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  return env.DEARPOLICY_BETA_GUIDED_FACTS === "1";
+  return classifyGuidedEntryMode(env.DEARPOLICY_BETA_GUIDED_FACTS) === "guided";
 }
 export const GUIDED_CHAT_HELD = "Free-text Ask is not available in this beta. Choose a document fact instead.";
 export const HISTORICAL_EXPORT_NOTICE = "Stored claim records and calculations are historical archive data, not verified current guidance, recommendations or claim decisions.";
