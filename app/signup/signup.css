@@ -1,0 +1,41 @@
+.signup-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
+  width: min(880px, calc(100% - 32px));
+  margin: clamp(24px, 5vh, 64px) auto;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+}
+.signup-intro {
+  padding: clamp(24px, 4vw, 48px);
+  border-radius: calc(var(--r-lg) - 1px) 0 0 calc(var(--r-lg) - 1px);
+  background: var(--cover-hospital);
+  color: var(--on-cover);
+}
+.signup-intro h1 {
+  max-width: 13ch;
+  margin: 0 0 var(--sp-2);
+  color: inherit;
+  font-size: clamp(32px, 4vw, 52px);
+  line-height: 1.06;
+  letter-spacing: -.035em;
+  text-wrap: balance;
+}
+.signup-intro p { margin: 0; max-width: 28ch; color: var(--on-cover-2); }
+.signup-panel { min-width: 0; padding: clamp(24px, 4vw, 44px); }
+.signup-form { gap: var(--sp-3); }
+.signup-field { display: grid; gap: var(--sp-1); min-width: 0; }
+.signup-panel .field-hint { margin: 0; font-size: var(--fs-sm); }
+.signup-panel .auth-links { margin: var(--sp-2) 0 0; font-size: var(--fs-sm); }
+.signup-form .signup-submit { margin-top: var(--sp-1); min-height: 48px; }
+.signup-form .password-field .mini-button { padding-inline: var(--sp-3); }
+.signup-panel a { color: var(--brand-ink); font-weight: 600; }
+
+@media (max-width: 720px) {
+  .signup-layout { grid-template-columns: minmax(0, 1fr); max-width: 480px; margin-block: var(--sp-3) var(--sp-5); }
+  .signup-intro { border-radius: calc(var(--r-lg) - 1px) calc(var(--r-lg) - 1px) 0 0; }
+  .signup-intro, .signup-panel { padding: var(--sp-3); }
+  .signup-intro h1 { max-width: none; font-size: clamp(27px, 7.7vw, 36px); }
+  .signup-intro p { max-width: none; }
+}

@@ -60,7 +60,7 @@ test("T8 the Sign in and Sign up text links (Forgot your password, Create an acc
   assert.match(rule(globals, ".auth-links a"), /display: inline-flex; align-items: center; min-height: 44px/);
   assert.match(login, /<p className="auth-links"[^>]*>\s*<Link href=[^\n]*"\/reset-password"\}>Forgot your password\?<\/Link>/);
   assert.match(login, /<p className="auth-links">\s*New here\? <Link[^>]*>Create an account<\/Link>/);
-  assert.match(signup, /<p className="auth-links"[^>]*>\s*Already have an account\? <Link[^>]*>Sign in<\/Link>/);
+  assert.match(signup, /<p className="auth-links"[^>]*>\s*Already registered\? <Link[^>]*>Sign in<\/Link>/);
   assert.match(readFileSync("app/reset-password/page.tsx", "utf8"), /<p className="auth-links"[^>]*>\s*<Link[^>]*>Back to sign in<\/Link>/);
   assert.match(readFileSync("app/confirm/page.tsx", "utf8"), /<p className="auth-links"[^>]*>\s*<Link href="\/login">Go to sign in<\/Link>/);
 });

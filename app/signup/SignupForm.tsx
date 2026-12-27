@@ -11,7 +11,7 @@ import { StillWorking } from "@/components/still-working";
 import { useFocusBack } from "@/components/use-focus-back";
 
 /** Shown above the form while sign-up is invite-only (DEARPOLICY_SIGNUP_MODE=invite, read by app/signup/page.tsx). */
-export const INVITE_ONLY_NOTE = "DearPolicy is open by invitation only at the moment. Use the email address your invitation was sent to.";
+export const INVITE_ONLY_NOTE = "Sign-up is by invitation only. Use the email address that received your invite.";
 
 /** Form fields carry suppressHydrationWarning: browser extensions and
  * automation (password managers, the exploratory harness) add attributes
@@ -48,11 +48,15 @@ export default function SignupForm({ inviteOnly = false, footer = null, invitedN
   const holdFocus = useFocusBack(busy);
   const currencyRef = useRef<HTMLSelectElement>(null);
   useEffect(() => { if (currencyAsked && !busy && !currencyRef.current?.value) currencyRef.current?.focus(); }, [currencyAsked, busy]);
-  // The button stays disabled until the form can be sent; these lines say
-  // why, instead of leaving a greyed-out button with no reason.
   const [emailTouched, setEmailTouched] = useState(false);
   const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
-  const emailLooksWrong = emailTouched && !!email.trim() && !emailOk;
+  const emailHint = emailTouched && !emailOk
+    ? email.trim() ? "Enter a valid email address." : "Enter your email address."
+    : "";
+  const needsCurrency = askHousehold && !currency;
+  const credentialsReady = emailOk && password.length >= 8 && !busy && !notice && !error;
+  const currencyHint = credentialsReady && needsCurrency;
+  const readyForNextStep = credentialsReady && !needsCurrency && !inviteNext;
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -86,7 +90,9 @@ export default function SignupForm({ inviteOnly = false, footer = null, invitedN
         return;
       }
       if (data.needsEmailConfirmation) {
-        setNotice(inviteNext ? "Check your email. Open the link we sent to finish creating your account. Then you join the household you were invited to. Not there? Check your spam folder, or sign up again with the right address. If you already have an account with this email, sign in instead." : "Check your email. Open the link we sent to finish creating your account. Then add your family and upload your first policy. Not there? Check your spam folder, or sign up again with the right address. If you already have an account with this email, sign in instead.");
+        setNotice(inviteNext
+          ? "Open the email link to join the household. Check spam if it’s missing."
+          : "Open the email link to finish signing up. Then add your family and first policy. Check spam if it’s missing.");
         return;
       }
       // One full-page navigation (as on sign-in): the app loads with the new session.
@@ -99,74 +105,68 @@ export default function SignupForm({ inviteOnly = false, footer = null, invitedN
   };
 
   return (
-    <div className="page" style={{ maxWidth: 420, paddingTop: 96 }}>
-      {/* Same policy folder as sign in, so the signed-out pages read as one set. */}
-      <div className="folder-face"><span className="folder-tab" aria-hidden="true">Your family&rsquo;s policies</span>
-        <h1>{inviteNext ? "You\u2019re invited" : "Create your account"}</h1>
-        {inviteNext
-          ? <p className="lead" data-testid="signup-invited-lead">Create your account to join the household you were invited to. Use the email address your invitation was sent to.</p>
-          : <p className="lead">Keep your family&apos;s insurance documents in one place. See who is covered for what, and ask questions in plain English. Each answer shows the page it comes from.</p>}
+    <div className="signup-layout">
+      <header className="signup-intro">
+        <h1 id="signup-title">{inviteNext ? "You’re invited" : "Create your account"}</h1>
+        {inviteNext ? (
+          <p data-testid="signup-invited-lead">Use your invited email to join the household.</p>
+        ) : inviteOnly ? (
+          <p role="note" data-testid="signup-invite-only">{INVITE_ONLY_NOTE}</p>
+        ) : (
+          <p>Start free. No card needed.</p>
+        )}
+      </header>
+      <div className="signup-panel">
+        <form onSubmit={submit} className="field signup-form" aria-labelledby="signup-title">
+          {askHousehold && <>
+            <div className="signup-field">
+              <label htmlFor="su-household">Household name <span>(optional)</span></label>
+              <input id="su-household" suppressHydrationWarning type="text" autoFocus value={householdName} onChange={(e) => setHouseholdName(e.target.value)} />
+            </div>
+            <div className="signup-field">
+              <label htmlFor="su-currency">Policy currency</label>
+              <select id="su-currency" ref={currencyRef} suppressHydrationWarning required value={currency} onChange={(e) => setCurrency(e.target.value)} aria-describedby="su-currency-hint">
+                <option value="" disabled>Choose a currency…</option>
+                {[...HOUSEHOLD_CURRENCIES, NO_HOUSEHOLD_CURRENCY].map((code) => <option value={code} key={code}>{HOUSEHOLD_CURRENCY_LABELS[code]}</option>)}
+              </select>
+              <p id="su-currency-hint" className="field-hint">Used for amounts without a currency. Change it later in Account settings.</p>
+            </div>
+          </>}
+          <div className="signup-field">
+            <label htmlFor="su-email">Email</label>
+            <input id="su-email" suppressHydrationWarning type="email" autoComplete="email" autoFocus={!askHousehold} value={email} onChange={(e) => setEmail(e.target.value)} onBlur={() => setEmailTouched(true)} aria-invalid={!!emailHint || undefined} aria-describedby="su-email-hint" />
+            <p id="su-email-hint" className="field-hint invalid" aria-live="polite">{emailHint}</p>
+          </div>
+          <div className="signup-field">
+            <label htmlFor="su-password">Password</label>
+            <div className="password-field">
+              <input
+                id="su-password" suppressHydrationWarning
+                type={showPassword ? "text" : "password"}
+                autoComplete="new-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                aria-describedby="su-password-hint"
+              />
+              <button type="button" className="mini-button" aria-label={showPassword ? "Hide password" : "Show password"} aria-controls="su-password" onClick={() => setShowPassword((v) => !v)}>{showPassword ? "Hide" : "Show"}</button>
+            </div>
+            <p id="su-password-hint" className={`field-hint${password && password.length < 8 ? " invalid" : ""}`} aria-live="polite">{password && password.length < 8 ? `${8 - password.length} more characters needed.` : "At least 8 characters."}</p>
+          </div>
+          {error && <div className="alert error" role="alert">{error}</div>}
+          {error && inviteNext && invitationRefused ? <p className="auth-links" data-testid="signup-without-invitation"><a href="/signup">Create an account without this invitation</a></p> : null}
+          {notice && <div className="alert" role="status">{notice}</div>}
+          <button className="button primary signup-submit" type="submit" aria-busy={busy} disabled={busy || !email.trim() || password.length < 8 || needsCurrency} aria-describedby={currencyHint || readyForNextStep ? "su-ready-hint" : undefined}>
+            {busy ? "Creating…" : "Create account"}
+          </button>
+          <StillWorking busy={busy} />
+          {currencyHint && <p id="su-ready-hint" className="field-hint">Choose your policy currency to continue.</p>}
+          {readyForNextStep && <p id="su-ready-hint" className="field-hint" data-testid="signup-next-step">Confirm your email if asked, then add your family and first policy.</p>}
+        </form>
+        <p className="auth-links">
+          Already registered? <Link href={inviteNext ? `/login?next=${encodeURIComponent(inviteNext)}` : "/login"}>Sign in</Link>
+        </p>
+        {footer}
       </div>
-      {/* Said before the form, so an invited person uses the right address and anyone else knows before typing a password.
-          Someone who came from an invitation link has just been told which address to use, so it is not said twice. */}
-      {inviteOnly && !inviteNext ? <p className="alert" role="note" data-testid="signup-invite-only">{INVITE_ONLY_NOTE}</p> : null}
-      <form onSubmit={submit} className="field">
-        {askHousehold && <>
-        <label htmlFor="su-household">Household name (optional)</label>
-        <p className="field-hint" style={{ marginTop: 0 }}>For example, &ldquo;The Tan family&rdquo; or your own name. You can change it later.</p>
-        <input id="su-household" suppressHydrationWarning type="text" autoFocus value={householdName} onChange={(e) => setHouseholdName(e.target.value)} />
-        <label htmlFor="su-currency" style={{ marginTop: 12 }}>Policy currency</label>
-        <p id="su-currency-hint" className="field-hint" style={{ marginTop: 0 }}>Used only for amounts a document prints without a currency. A currency the document prints always comes first. You can change it later in Account settings.</p>
-        <select id="su-currency" ref={currencyRef} suppressHydrationWarning required value={currency} onChange={(e) => setCurrency(e.target.value)} aria-describedby="su-currency-hint">
-          <option value="" disabled>Choose a currency…</option>
-          {[...HOUSEHOLD_CURRENCIES, NO_HOUSEHOLD_CURRENCY].map((code) => <option value={code} key={code}>{HOUSEHOLD_CURRENCY_LABELS[code]}</option>)}
-        </select>
-        </>}
-        <label htmlFor="su-email" style={{ marginTop: askHousehold ? 12 : 0 }}>
-          Email
-        </label>
-        <input id="su-email" suppressHydrationWarning type="email" autoComplete="email" autoFocus={!askHousehold} value={email} onChange={(e) => setEmail(e.target.value)} onBlur={() => setEmailTouched(true)} aria-invalid={emailLooksWrong || undefined} aria-describedby="su-email-hint" />
-        <p id="su-email-hint" className={`field-hint${emailLooksWrong ? " invalid" : ""}`} aria-live="polite">{emailLooksWrong ? "That doesn’t look like an email address." : ""}</p>
-        <label htmlFor="su-password" style={{ marginTop: 12 }}>
-          Password
-        </label>
-        <div className="password-field">
-          <input
-            id="su-password" suppressHydrationWarning
-            type={showPassword ? "text" : "password"}
-            autoComplete="new-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            aria-describedby="su-password-hint"
-          />
-          <button type="button" className="mini-button" aria-label={showPassword ? "Hide password" : "Show password"} aria-controls="su-password" onClick={() => setShowPassword((v) => !v)}>{showPassword ? "Hide" : "Show"}</button>
-        </div>
-        <p id="su-password-hint" className={`field-hint${password && password.length < 8 ? " invalid" : ""}`} aria-live="polite">{password && password.length < 8 ? `At least 8 characters (${8 - password.length} more).` : "At least 8 characters."}</p>
-        {error ? (
-          <div className="alert error" role="alert">
-            {error}
-          </div>
-        ) : null}
-        {/* An invitation that has expired, or was sent to another address, can't be used here, and this form asks for no
-            household details: the way to an account of their own is one tap away (Critic 2, PR 1371). */}
-        {error && inviteNext && invitationRefused ? <p className="auth-links" data-testid="signup-without-invitation"><a href="/signup">Create an account without this invitation</a></p> : null}
-        {notice ? (
-          <div className="alert" role="status">
-            {notice}
-          </div>
-        ) : null}
-        <button className="button primary" type="submit" aria-busy={busy} disabled={busy || !email.trim() || password.length < 8 || (askHousehold && !currency)} style={{ marginTop: 10 }} aria-describedby="su-ready-hint">
-          {busy ? "Creating…" : "Create account"}
-        </button>
-        <StillWorking busy={busy} />
-        {!busy && !email.trim() ? <p id="su-ready-hint" className={`field-hint${emailTouched ? " invalid" : ""}`}>{emailTouched ? "Enter your email to continue." : "Add your email and a password to create your account."}</p>
-          : !busy && askHousehold && !currency ? <p id="su-ready-hint" className="field-hint">Choose your policy currency to continue.</p>
-          : !busy && !notice && !inviteNext && emailOk && password.length >= 8 ? <p id="su-ready-hint" className="field-hint" data-testid="signup-next-step">Next: you may need to open a link we email you. Then add your family and upload your first policy.</p> : null}
-      </form>
-      <p className="auth-links" style={{ marginTop: 16 }}>
-        Already have an account? <Link href={inviteNext ? `/login?next=${encodeURIComponent(inviteNext)}` : "/login"}>Sign in</Link>
-      </p>
-      {footer}
     </div>
   );
 }
