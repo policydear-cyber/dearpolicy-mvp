@@ -51,9 +51,15 @@ test("actual typo-mode layout never offers raw text, a lookup or claim continuat
 
  // The existing documents route and transition still work; no ready lookup action in unavailable.
  state.ready=false; await page.goto("/policies");
- await expect(page.getByText("Example policy",{exact:true}).first()).toBeVisible();
- await expect(page.getByText(/Reading page 1 of 2/).first()).toBeVisible();
+ const card=page.locator("#doc-63000000-0000-4000-8000-000000000101");
+ await expect(card.getByText("Example policy",{exact:true})).toBeVisible();
+ const progress=card.locator('.document-progress[aria-live="polite"]');
+ await expect(progress).toBeVisible();
+ await expect(progress.locator("strong")).toHaveText("Reading this document…");
+ await expect(card.getByTestId("document-status")).toHaveCount(0);
  state.ready=true;
+ await expect(progress).toHaveCount(0);
+ await expect(card.getByTestId("document-status")).toHaveText("Ready");
  await expect(page.getByText("Your documents are ready. Home has been updated.",{exact:true})).toBeVisible();
  await expect(page.getByText("Check a listed policy fact →")).toHaveCount(0);
  await expect(page.getByText("Ask anything about them →")).toHaveCount(0);

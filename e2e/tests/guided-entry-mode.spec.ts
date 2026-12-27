@@ -65,9 +65,15 @@ test("guided first-run, Documents ready, Coverage and old claim routes stay hone
  await expect(steps).not.toContainText("car accident");
  await expect(page.locator("textarea#home-ask-input")).toHaveCount(0);
  state.empty=false; await page.goto("/policies");
- await expect(page.getByText("Example policy",{exact:true}).first()).toBeVisible();
- await expect(page.getByText(/Reading page 1 of 2/).first()).toBeVisible();
+ const card=page.locator("#doc-63000000-0000-4000-8000-000000000101");
+ await expect(card.getByText("Example policy",{exact:true})).toBeVisible();
+ const progress=card.locator('.document-progress[aria-live="polite"]');
+ await expect(progress).toBeVisible();
+ await expect(progress.locator("strong")).toHaveText("Reading this document…");
+ await expect(card.getByTestId("document-status")).toHaveCount(0);
  state.ready=true;
+ await expect(progress).toHaveCount(0);
+ await expect(card.getByTestId("document-status")).toHaveText("Ready");
  await expect(page.getByRole("link",{name:"Check a listed policy fact →"})).toHaveAttribute("href","/chat");
  await expect(page.getByText("Ask anything about them →")).toHaveCount(0);
  await page.goto("/coverage?member="+P+"&category=Death");
@@ -88,6 +94,9 @@ test("guided public copy offers only fictional fixed-topic examples",async({page
  await page.goto("/");
  await expect(page.getByTestId("landing")).toContainText("Open-ended chat and claim estimates aren’t available.");
  await expect(page.getByTestId("landing-sign-up")).toHaveText("Invited? Get started");
+ await expect(page.getByTestId("landing-sign-up")).toHaveAttribute("href","/signup");
+ await expect(page.getByTestId("pricing-start-free")).toHaveText("Invited? Get started");
+ await expect(page.getByTestId("pricing-start-free")).toHaveAttribute("href","/signup");
  await expect(page.getByRole("tab",{name:"Life sum assured"})).toBeVisible();
  await expect(page.getByRole("tab",{name:"Broken wrist"})).toHaveCount(0);
  await expect(page.getByRole("tab",{name:"Days in hospital"})).toHaveCount(0);

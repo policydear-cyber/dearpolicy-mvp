@@ -5,6 +5,7 @@ import { useGuidedEntryMode } from "@/components/guided-entry-mode";
 import { documentsLabel, formatSgd, PAID_PLANS, PLANS } from "@/lib/plans/catalogue";
 
 const free = PLANS.free;
+const GUIDED_SIGNUP_PATH = "/signup";
 
 export function PricingSection() {
   const mode = useGuidedEntryMode(), guided = mode !== "legacy";
@@ -18,7 +19,9 @@ export function PricingSection() {
           <p>{documentsLabel(free)}{mode === "unavailable" ? null : guided ? " · Selected policy topics" : <> · {free.questionsPerMonth} questions a month</>}</p>
           <p>For your whole family</p>
         </div>
-        {mode === "unavailable" ? <Link className="button primary" href="/login" data-testid="pricing-start-free">Sign in</Link> : <Link className="button primary" href="/signup" data-testid="pricing-start-free">{guided ? "Invited? Get started" : "Start free"}</Link>}
+        {mode === "legacy" ? <Link className="button primary" href="/signup" data-testid="pricing-start-free">Start free</Link>
+          : mode === "guided" ? <Link className="button primary" href={GUIDED_SIGNUP_PATH} data-testid="pricing-start-free">Invited? Get started</Link>
+          : <Link className="button primary" href="/login" data-testid="pricing-start-free">Sign in</Link>}
       </div>
 
       <details className="landing-pricing-details">
