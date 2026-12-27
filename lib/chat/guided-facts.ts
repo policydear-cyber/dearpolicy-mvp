@@ -93,31 +93,88 @@ const labelKey=(label:string)=>label.normalize("NFKC").toLowerCase().replace(/[-
 export function guidedLimitLabelMatches(topic:LimitTopic,label:string|null|undefined):boolean{
  return (LIMIT_LABELS[topic] as readonly string[]).includes(labelKey(label??""));
 }
-type NativePage=Source&{page_number:number;page_count:number|null;extraction_method:string|null};
-type NativePolicy={id:string;hash:string;pages:NativePage[]};
+type NativePage=Source&{page_number:number;page_count:number|null;extraction_method:string|null;contract_key:string;group_key:string;supersedes_id:string|null};
+type NativePolicy={id:string;hash:string;contractKey:string;groupKey:string;supersedesId:string|null;pages:NativePage[]};
+// Explicit ASCII contract alphabet and separators only. Do not erase
+// unrecognized letters from an identifier and accidentally alias it.
+const UNKNOWN_CONTRACT_KEYS=["NA","NAN","NIL","NONE","UNKNOWN","UNCLASSIFIED","NOTAVAILABLE","NOTAPPLICABLE","NOTASSIGNED","NOTSTATED","PENDING","TBD"] as const;
+const CONTRACT_UNKNOWN_SQL=UNKNOWN_CONTRACT_KEYS.map(k=>"'"+k+"'").join(",");
+function contractKeySQL(field:"p.policy_number"|"to_jsonb(p)->>'group_policy_number'"):string{
+ if(field!=="p.policy_number"&&field!=="to_jsonb(p)->>'group_policy_number'")throw new Error("Unsupported contract metadata field");
+ const raw=`btrim(coalesce(${field},''))`;
+ const normalized=`regexp_replace(upper(${raw} COLLATE "C"),'[^A-Z0-9]','','g')`;
+ return `CASE WHEN (${raw} COLLATE "C") ~ '^[A-Za-z0-9 ./_-]+$'
+   AND ${normalized}<>'' AND ${normalized} NOT IN(${CONTRACT_UNKNOWN_SQL}) THEN ${normalized} ELSE '' END`;
+}
+type RelatedInventoryRow={id:string;contract_key:string;group_key:string;supersedes_id:string|null;relation_known:boolean};
+const inventoryTuple=(r:RelatedInventoryRow)=>[r.id,r.contract_key,r.group_key,r.supersedes_id,r.relation_known];
+function uniqueCurrentContracts(rows:RelatedInventoryRow[]):boolean{
+ const seen=new Map<string,string>();
+ for(const row of rows){
+  if(!row.relation_known||!/^[A-Z0-9]+$/.test(row.contract_key))return false;
+  for(const key of new Set([row.contract_key,row.group_key].filter(Boolean))){
+   const previous=seen.get(key);if(previous&&previous!==row.id)return false;seen.set(key,row.id);
+  }
+ }
+ return true;
+}
 /** Inventory only (no source text): every current selected-member document,
  * unassigned current document, and same-contract current document must be
  * accounted for. A pending/unconfirmed/amendment/reference row cannot be
  * silently omitted in favor of an older or apparently sole schedule. */
-async function relevantInventory(accountId:string,memberId:string):Promise<string[]>{
- const {rows}=await query<{id:string}>(`
- SELECT p.id::text AS id FROM policies p
- WHERE p.account_id=$1 AND ${activePredicate("p")} AND p.superseded_at IS NULL
-  AND (p.family_member_id=$2 OR p.family_member_id IS NULL
-       OR EXISTS(SELECT 1 FROM policy_members pm WHERE pm.account_id=p.account_id AND pm.policy_id=p.id AND pm.family_member_id=$2)
-       OR (NULLIF(regexp_replace(upper(coalesce(p.policy_number,'')),'[^A-Z0-9]','','g'),'') IS NOT NULL AND
-           EXISTS(SELECT 1 FROM policies o WHERE o.account_id=p.account_id AND ${activePredicate("o")} AND o.superseded_at IS NULL
-             AND (o.family_member_id=$2 OR EXISTS(SELECT 1 FROM policy_members om WHERE om.account_id=o.account_id AND om.policy_id=o.id AND om.family_member_id=$2))
-             AND regexp_replace(upper(coalesce(o.policy_number,'')),'[^A-Z0-9]','','g')=regexp_replace(upper(coalesce(p.policy_number,'')),'[^A-Z0-9]','','g')))
-      )
+async function relevantInventory(accountId:string,memberId:string):Promise<RelatedInventoryRow[]>{
+ // Normalize the contract keys once in SQL; punctuation-only/absent keys are
+ // always unknown, never aliases. Inspect same-account metadata only. An
+ // explicitly related unknown-key document cannot disappear as unrelated.
+ const {rows}=await query<RelatedInventoryRow>(`
+ WITH scoped AS (
+   SELECT p.id::text AS id,p.family_member_id::text AS owner_id,p.superseded_at,
+          p.supersedes_id::text AS supersedes_id,
+          ${contractKeySQL("p.policy_number")} AS contract_key,
+          ${contractKeySQL("to_jsonb(p)->>'group_policy_number'")} AS group_key,
+          (btrim(coalesce(to_jsonb(p)->>'group_policy_number',''))='' OR (${contractKeySQL("to_jsonb(p)->>'group_policy_number'")})<>'') AS group_known,
+          regexp_replace(upper(coalesce(p.product_name,'')),'[^A-Z0-9]','','g') AS product_key,
+          regexp_replace(upper(coalesce(p.insurer,'')),'[^A-Z0-9]','','g') AS insurer_key,
+          lower(btrim(coalesce(p.document_role,''))) AS role,
+          EXISTS(SELECT 1 FROM policy_members pm WHERE pm.account_id=p.account_id AND pm.policy_id=p.id AND pm.family_member_id=$2::uuid) AS linked,
+          EXISTS(SELECT 1 FROM policy_members pm WHERE pm.account_id=p.account_id AND pm.policy_id=p.id AND pm.family_member_id=$2::uuid AND pm.source<>'scheme_reference_match') AS direct_linked,
+          EXISTS(SELECT 1 FROM policy_members om WHERE om.account_id=p.account_id AND om.policy_id=p.id AND om.family_member_id<>$2::uuid) AS other_linked,
+          EXISTS(SELECT 1 FROM policy_member_exclusions x WHERE x.account_id=p.account_id AND x.policy_id=p.id AND x.family_member_id=$2::uuid) AS excluded
+     FROM policies p WHERE p.account_id=$1 AND ${activePredicate("p")}
+ ), current_docs AS (SELECT * FROM scoped WHERE superseded_at IS NULL),
+ selected AS (SELECT * FROM current_docs WHERE owner_id=$2::uuid::text OR linked)
+ SELECT p.id,p.contract_key,p.group_key,p.supersedes_id,
+    (p.group_known AND (p.supersedes_id IS NULL OR EXISTS(SELECT 1 FROM scoped previous
+      WHERE previous.id=p.supersedes_id AND previous.id<>p.id AND previous.superseded_at IS NOT NULL
+        AND previous.owner_id=$2::uuid::text AND previous.direct_linked AND NOT previous.other_linked AND NOT previous.excluded
+        AND previous.group_known AND previous.group_key=p.group_key
+        AND p.contract_key<>'' AND previous.contract_key=p.contract_key))) AS relation_known
+ FROM current_docs p
+ WHERE p.owner_id=$2::uuid::text OR p.linked OR p.owner_id IS NULL
+    OR EXISTS(SELECT 1 FROM selected o
+       WHERE (p.contract_key<>'' AND p.contract_key IN (o.contract_key,o.group_key))
+          OR (p.group_key<>'' AND p.group_key IN (o.contract_key,o.group_key))
+          OR p.supersedes_id=o.id OR o.supersedes_id=p.id
+          OR (p.supersedes_id IS NOT NULL AND p.supersedes_id=o.supersedes_id)
+          OR EXISTS(SELECT 1 FROM scoped prior
+               WHERE p.supersedes_id=prior.id AND
+                 (prior.owner_id=$2::uuid::text OR prior.linked
+                   OR (prior.contract_key<>'' AND prior.contract_key IN (o.contract_key,o.group_key))
+                   OR (prior.group_key<>'' AND prior.group_key IN (o.contract_key,o.group_key))))
+          OR ((p.contract_key='' OR NOT p.group_known) AND
+             ((p.product_key<>'' AND p.product_key=o.product_key AND (p.insurer_key='' OR p.insurer_key=o.insurer_key))
+               OR (p.insurer_key<>'' AND p.insurer_key=o.insurer_key AND p.product_key='' AND p.role NOT IN ('personal_schedule','certificate')))))
  ORDER BY p.id`,[accountId,memberId]);
- return rows.map(r=>r.id);
+ return rows;
 }
 async function ownedNativePolicies(accountId:string,memberId:string):Promise<NativePolicy[]|null>{
  const expected=await relevantInventory(accountId,memberId);
  const {rows}=await query<NativePage>(`
  SELECT p.id::text AS id,p.file_hash,p.product_name,p.insurer,p.page_count,pp.page_number,pp.text,
-        to_jsonb(pp)->>'extraction_method' AS extraction_method
+        to_jsonb(pp)->>'extraction_method' AS extraction_method,
+        ${contractKeySQL("p.policy_number")} AS contract_key,
+        ${contractKeySQL("to_jsonb(p)->>'group_policy_number'")} AS group_key,
+        p.supersedes_id::text AS supersedes_id
  FROM policies p JOIN accounts a ON a.id=p.account_id
  JOIN policy_members pm ON pm.policy_id=p.id AND pm.account_id=p.account_id
  JOIN family_members f ON f.id=pm.family_member_id AND f.account_id=p.account_id
@@ -132,16 +189,19 @@ async function ownedNativePolicies(accountId:string,memberId:string):Promise<Nat
  ORDER BY p.id,pp.page_number`,[accountId,memberId]);
  const out=new Map<string,NativePolicy>();
  for(const page of rows){
-  if(!page.file_hash||!page.text||page.extraction_method!=="native"||!Number.isSafeInteger(page.page_number)||page.page_number<1||
+  if(!/^[A-Z0-9]+$/.test(page.contract_key)||!page.file_hash||!page.text||page.extraction_method!=="native"||!Number.isSafeInteger(page.page_number)||page.page_number<1||
      page.page_count==null||!Number.isSafeInteger(page.page_count)||page.page_count<1)return null;
   const prior=out.get(page.id);
-  if(prior)prior.pages.push(page);else out.set(page.id,{id:page.id,hash:page.file_hash,pages:[page]});
+  if(prior)prior.pages.push(page);else out.set(page.id,{id:page.id,hash:page.file_hash,contractKey:page.contract_key,groupKey:page.group_key,supersedesId:page.supersedes_id,pages:[page]});
  }
- for(const d of out.values())if(d.pages.length!==d.pages[0].page_count||d.pages.some((p,i)=>p.page_number!==i+1||p.file_hash!==d.hash||p.page_count!==d.pages.length))return null;
+ for(const d of out.values())if(d.pages.length!==d.pages[0].page_count||d.pages.some((p,i)=>p.page_number!==i+1||p.file_hash!==d.hash||p.page_count!==d.pages.length||p.contract_key!==d.contractKey||p.group_key!==d.groupKey||p.supersedes_id!==d.supersedesId))return null;
  const docs=[...out.values()];
- // Reject any unresolved relevant row even if the eligible query omitted it.
- if(JSON.stringify(docs.map(d=>d.id))!==JSON.stringify(expected)||
-    JSON.stringify(await relevantInventory(accountId,memberId))!==JSON.stringify(expected))return null;
+ // All related current documents need known contract keys, consistent
+ // explicit replacement metadata, and independent unique current identity.
+ // Two rows normalizing to the same contract are not a single current source.
+ if(!uniqueCurrentContracts(expected)||
+    JSON.stringify(docs.map(d=>[d.id,d.contractKey,d.groupKey,d.supersedesId,true]))!==JSON.stringify(expected.map(inventoryTuple))||
+    JSON.stringify((await relevantInventory(accountId,memberId)).map(inventoryTuple))!==JSON.stringify(expected.map(inventoryTuple)))return null;
  return docs;
 }
 // A document link isn't proof of insured identity. Require a full explicitly
@@ -149,14 +209,54 @@ async function ownedNativePolicies(accountId:string,memberId:string):Promise<Nat
 // than one distinct named insured and all multi-person layouts.
 const INSURED_LINE=/^(?:life assured|life insured|insured person|name of (?:life assured|insured person)|insured name)\s*[:\t]\s*(.+)$/i;
 const identityKey=(name:string)=>normalPassage(name).replace(/[.]+$/,"").trim();
+// Collision detection is intentionally broader than proving the exact printed
+// name, but never partial-name matching. Full and preferred aliases are
+// compared only to active people in the selected household.
+export const guidedIdentityCollisionKey=(name:string|null|undefined)=>(name??"").normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu,"");
+type IdentityRow={id:string;display_name:string|null;preferred_name:string|null};
+export function guidedIdentityUnambiguous(selected:IdentityRow,people:IdentityRow[]):boolean{
+ if(!guidedIdentityCollisionKey(selected.display_name))return false;
+ const aliases=new Set([selected.display_name,selected.preferred_name].map(guidedIdentityCollisionKey).filter(Boolean));
+ return !people.some(p=>p.id!==selected.id&&[p.display_name,p.preferred_name].map(guidedIdentityCollisionKey).some(k=>k&&aliases.has(k)));
+}
+async function identitySnapshot(accountId:string,person:ClaimPerson):Promise<IdentityRow[]|null>{
+ const {rows}=await query<IdentityRow>(`SELECT f.id::text AS id,f.display_name,f.preferred_name FROM family_members f JOIN accounts a ON a.id=f.account_id
+   WHERE f.account_id=$1 AND ${activePredicate("f")} AND ${activePredicate("a")} ORDER BY f.id`,[accountId]);
+ const selected=rows.find(p=>p.id===person.id);
+ if(!selected||identityKey(selected.display_name??"")!==identityKey(person.display_name??"")||
+    guidedIdentityCollisionKey(selected.preferred_name)!==guidedIdentityCollisionKey(person.preferred_name)||
+    !guidedIdentityUnambiguous(selected,rows))return null;
+ return rows;
+}
+// Metadata contract identity is required. A source line explicitly identifying
+// the policy number must also agree; never infer a number from product text.
+const CONTRACT_LABEL=/^(?:(?:policy|contract)\s+(?:number\b|no\b\.?|id\b)|(?:policy|contract)\s*#)/i;
+const GROUP_CONTRACT_LABEL=/^(?:group\s+policy\s+(?:number\b|no\b\.?|id\b)|group\s+policy\s*#)/i;
+function printedContractKey(id:string):string{
+ const raw=id.trim(),key=raw.toUpperCase().replace(/[^A-Z0-9]/g,"");
+ return /^[A-Za-z0-9 ./_-]+$/.test(raw)&&key&&!(UNKNOWN_CONTRACT_KEYS as readonly string[]).includes(key)?key:"";
+}
+function explicitPrintedContractsAgree(doc:NativePolicy):boolean{
+ for(const page of doc.pages)for(const line of page.text.split(/\r?\n/).map(l=>l.trim())){
+  const group=GROUP_CONTRACT_LABEL.exec(line),policy=CONTRACT_LABEL.exec(line);
+  if(!group&&!policy)continue;
+  const prefix=group??policy!;
+  // A printed label is an explicit identity signal. A missing, unsupported
+  // or mismatched value is never silently treated as absent evidence.
+  const printed=printedContractKey(line.slice(prefix[0].length).replace(/^\s*(?::|-)?\s*/,""));
+  if(!printed||printed!==(group?doc.groupKey:doc.contractKey))return false;
+ }
+ return true;
+}
 function ownsPrintedSchedule(doc:NativePolicy,person:ClaimPerson):boolean{
  const names=doc.pages.flatMap(p=>p.text.split(/\r?\n/).flatMap(l=>{const m=INSURED_LINE.exec(l.trim());return m?[identityKey(m[1])]:[];}));
  const expected=identityKey(person.display_name??"");
+ const contractAgrees=!!doc.contractKey&&explicitPrintedContractsAgree(doc);
  const multi=doc.pages.some(p=>p.text.split(/\r?\n/).some(l=>/^\s*(?:insured persons|joint liv(?:es|e)|joint life(?: assured| insured)?|additional insured(?: person)?|dependents?|spouse(?: cover)?|child(?:ren)? cover|insured adult|insured child|(?:insured person|life assured|life insured)\s+\d+)\b(?:\s*[:\t\-–—]|\s*$)/i.test(l)));
  // Another unnumbered insured label (even when formatted differently) is
  // ambiguity; only the explicitly supported selected-name syntax is accepted.
  const unsupportedIdentity=doc.pages.some(p=>p.text.split(/\r?\n/).some(l=>/^\s*(?:insured(?: person)?|life assured|life insured|name of insured)\b\s*[:\t\-–—]/i.test(l)&&!INSURED_LINE.test(l.trim())));
- return !!expected&&!multi&&!unsupportedIdentity&&names.length>0&&names.every(n=>n===expected);
+ return !!expected&&contractAgrees&&!multi&&!unsupportedIdentity&&names.length>0&&names.every(n=>n===expected);
 }
 type CoverageRow={policy_id:string;source_page:number|null;category:string;amount:string|number|null;currency:string|null;evidence_text:string|null;confirmed:boolean;evidence_verified:boolean|null;passage_verified:boolean|null;conflict_note:string|null};
 type PrintedLimit={page:NativePage;line:string;label:string;amount:number;currency:string;money:string};
@@ -220,20 +320,24 @@ async function scopedCoverages(accountId:string,memberId:string,docs:NativePolic
 /** Last read rechecks the *whole* relevant inventory, all page text/hashes,
  * stored fact set and active person. We do not treat a selected page's unchanged
  * hash as proof that no concurrent related document or page was added. */
-async function finalInventoryStillSame(accountId:string,person:ClaimPerson,docs:NativePolicy[],coverages?:CoverageRow[]):Promise<boolean>{
+async function finalInventoryStillSame(accountId:string,person:ClaimPerson,docs:NativePolicy[],identities:IdentityRow[],coverages?:CoverageRow[]):Promise<boolean>{
  if(!await householdSourceReady(accountId))return false;
  const currentPerson=await guidedPerson(accountId,person.id);
  if(!currentPerson||identityKey(currentPerson.display_name??"")!==identityKey(person.display_name??""))return false;
+ if(JSON.stringify(await identitySnapshot(accountId,currentPerson))!==JSON.stringify(identities))return false;
  if(coverages&&JSON.stringify(await scopedCoverages(accountId,person.id,docs))!==JSON.stringify(coverages))return false;
  const latest=await ownedNativePolicies(accountId,person.id);
  if(!latest||JSON.stringify(latest)!==JSON.stringify(docs)||latest.some(d=>!ownsPrintedSchedule(d,currentPerson)))return false;
  if(coverages&&JSON.stringify(await scopedCoverages(accountId,person.id,latest))!==JSON.stringify(coverages))return false;
+ if(JSON.stringify(await identitySnapshot(accountId,currentPerson))!==JSON.stringify(identities))return false;
  return householdSourceReady(accountId);
 }
 
 /** Direct source projection only. No model, free question or broad text fallback. */
 export async function lookupGuidedFact(accountId:string,person:ClaimPerson,topic:GuidedTopic):Promise<GuidedResult>{
  if(!await householdSourceReady(accountId))return UNAVAILABLE;
+ const identities=await identitySnapshot(accountId,person);
+ if(!identities)return UNCERTAIN;
  const docs=await ownedNativePolicies(accountId,person.id);
  if(!docs?.length||docs.some(d=>!ownsPrintedSchedule(d,person)))return UNCERTAIN;
  if(topic==="cancellation_terms"){
@@ -253,7 +357,7 @@ export async function lookupGuidedFact(accountId:string,person:ClaimPerson,topic
   if(clauses.length!==1)return UNCERTAIN;
   const {page,line}=clauses[0],source=await currentSource(accountId,person.id,page.id,page.page_number,page.file_hash);
   const excerpt=source&&source.text===page.text&&exactExcerpt(source,line);
-  if(!source||!excerpt||!await finalInventoryStillSame(accountId,person,docs))return UNCERTAIN;
+  if(!source||!excerpt||!await finalInventoryStillSame(accountId,person,docs,identities))return UNCERTAIN;
   return {status:"answer",message:CLAUSE_MESSAGE,facts:[{kind:"printed_clause",document:sourceName(source),page:page.page_number,excerpt,policyId:source.id}]};
  }
  const printed=docs.map(d=>selectedRows(d,topic));
@@ -277,6 +381,6 @@ export async function lookupGuidedFact(accountId:string,person:ClaimPerson,topic
  if(problems.length||gated.policyStatedLimits?.length!==1)return UNCERTAIN;
  const source=await currentSource(accountId,person.id,row.page.id,row.page.page_number,row.page.file_hash);
  const excerpt=source&&source.text===row.page.text&&exactExcerpt(source,row.line);
- if(!source||!excerpt||!normalPassage(source.text).includes(normalPassage(binding.passage))||!await finalInventoryStillSame(accountId,person,docs,coverages))return UNCERTAIN;
+ if(!source||!excerpt||!normalPassage(source.text).includes(normalPassage(binding.passage))||!await finalInventoryStillSame(accountId,person,docs,identities,coverages))return UNCERTAIN;
  return {status:"answer",message:LIMIT_MESSAGE,facts:[{kind:"printed_limit",document:sourceName(source),page:row.page.page_number,excerpt,amountText:row.money,policyId:source.id}]};
 }

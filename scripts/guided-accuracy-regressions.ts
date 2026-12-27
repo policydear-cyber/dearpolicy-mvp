@@ -198,8 +198,131 @@ async function main(){
   fact(await post("life_limit"),250000,CUR);fact(await post("life_limit",ROW),700000,RP);
   const r=await post("cancellation_terms");assert.equal(r.a.status,"answer");assert.equal(r.a.facts.length,1);assert.equal(r.a.facts[0].policyId,CUR);assert.equal(r.a.facts[0].page,1);assert.match(r.a.facts[0].excerpt,/Cancellation requires written notice to the insurer/);
  });
+
+ // Additional identity/contract controls frozen against exact f02d GF35.
+ const addPerson=async(n:string,name:string,pref:string|null)=>db.query("INSERT INTO family_members(id,account_id,display_name,preferred_name,relationship) VALUES($1,$2,$3,$4,'other')",[n,A,name,pref]);
+ const deletePerson=async(n:string)=>db.query("DELETE FROM family_members WHERE id=$1",[n]);
+ await T("GI01 active same-household duplicate full name holds selected only; foreign/inactive duplicate harmless",async()=>{
+  const n=id(301);await addPerson(n,"Avery Example","Different");
+  try{
+   noFact(await post("life_limit"));noFact(await post("cancellation_terms"));fact(await post("life_limit",ROW),700000,RP);
+   await db.query("UPDATE family_members SET display_name='Ａｖｅｒｙ - Example' WHERE id=$1",[n]);
+   noFact(await post("life_limit"));fact(await post("life_limit",ROW),700000,RP);
+   await db.query("UPDATE family_members SET lifecycle_state='pending_deletion' WHERE id=$1",[n]);
+   fact(await post("life_limit"),250000,CUR);
+  }finally{await deletePerson(n);}
+  // Foreign account with same displayed name is retained by the original fixture.
+  fact(await post("life_limit"),250000,CUR);
+ });
+ await T("GI02 full/preferred and preferred/preferred aliases collide, unrelated distinct person stays useful",async()=>{
+  const n=id(302);await addPerson(n,"Separate Example","Avery");
+  try{
+   noFact(await post("life_limit"));fact(await post("life_limit",ROW),700000,RP);
+   await db.query("UPDATE family_members SET display_name='Avery',preferred_name='Separate' WHERE id=$1",[n]);
+   noFact(await post("life_limit"));fact(await post("life_limit",ROW),700000,RP);
+   await db.query("UPDATE family_members SET display_name='Separate Example',preferred_name='Avery Example' WHERE id=$1",[n]);
+   noFact(await post("life_limit"));fact(await post("life_limit",ROW),700000,RP);
+   await db.query("UPDATE family_members SET preferred_name='Rowan' WHERE id=$1",[n]);
+   fact(await post("life_limit"),250000,CUR);noFact(await post("life_limit",ROW));
+  }finally{await deletePerson(n);}
+ });
+ await T("GI03 current known normalized contract required; explicit printed contract mismatch holds",async()=>{
+  for(const number of [null,"---","   ","Unknown","Not assigned","Xé1","Ｘ－１"]){
+   await db.query("UPDATE policies SET policy_number=$2 WHERE id=$1",[CUR,number]);
+   try{noFact(await post("life_limit"));noFact(await post("cancellation_terms"));}
+   finally{await db.query("UPDATE policies SET policy_number='X-1' WHERE id=$1",[CUR]);}
+  }
+  for(const heading of ["Policy number: X . 1","Policy no. X-1","Policy Number - X-1","Policy #X-1"]){
+   await page(heading+"\n"+BASE);try{fact(await post("life_limit"),250000,CUR);}finally{await clean();}
+  }
+  for(const heading of ["Policy number: Y-9","Policy no. Y-9","Policy Number - Y-9","Policy #Y-9","Policy number:","Policy no. Xé1","Policy number: Unknown","Policy number: ---"]){
+   await page(heading+"\n"+BASE);try{noFact(await post("life_limit"));noFact(await post("cancellation_terms"));}finally{await clean();}
+  }
+  await db.query("UPDATE policies SET group_policy_number='G-1' WHERE id=$1",[CUR]);
+  try{
+   await page("Group policy number G . 1\n"+BASE);fact(await post("life_limit"),250000,CUR);
+   await page("Group policy number: G-2\n"+BASE);noFact(await post("life_limit"));noFact(await post("cancellation_terms"));
+   await page(BASE);await db.query("UPDATE policies SET group_policy_number='Gé1' WHERE id=$1",[CUR]);noFact(await post("life_limit"));
+  }finally{await db.query("UPDATE policies SET group_policy_number=NULL WHERE id=$1",[CUR]);await clean();}
+ });
+ await T("GI04 normalized same-contract collision holds even when second current own schedule has no death row",async()=>{
+  const n=id(303);await related(n,AV,"personal_schedule","ready",true);
+  try{
+   await db.query("UPDATE policies SET policy_number=' x . 1 ',product_name='EquaLife' WHERE id=$1",[n]);
+   await db.query("UPDATE policy_pages SET text='Life assured: Avery Example\nAnnual premium S$120' WHERE policy_id=$1",[n]);
+   noFact(await post("life_limit"));noFact(await post("cancellation_terms"));fact(await post("life_limit",ROW),700000,RP);
+  }finally{await deleteRelated(n);}
+  fact(await post("life_limit"),250000,CUR);
+ });
+ await T("GI05 unknown related metadata by insurer/product holds, unrelated known-person source unaffected",async()=>{
+  const n=id(304);await related(n,ROW,"endorsement","ready",false);
+  try{
+   await db.query("UPDATE policies SET policy_number=NULL,product_name='EquaLife',insurer='Fixture Mutual' WHERE id=$1",[n]);
+   noFact(await post("life_limit"));noFact(await post("cancellation_terms"));
+   await db.query("UPDATE policies SET policy_number='--',product_name='Completely distinct product',insurer='Different insurer' WHERE id=$1",[n]);
+   fact(await post("life_limit"),250000,CUR);noFact(await post("life_limit",ROW));
+  }finally{await deleteRelated(n);}
+ });
+ await T("GI06 explicit replacement relation known same contract positive; wrong/unknown predecessor holds",async()=>{
+  await db.query("UPDATE policies SET supersedes_id=$2 WHERE id=$1",[CUR,OLD]);
+  try{
+   fact(await post("life_limit"),250000,CUR);
+   // An unknown-key differently labelled amendment can still be related
+   // through the same old predecessor, even if product/insurer differ.
+   const relatedId=id(307);await related(relatedId,ROW,"endorsement","ready",false);
+   try{
+    await db.query("UPDATE policies SET policy_number=NULL,product_name='Separate label',insurer='Different name',supersedes_id=$2 WHERE id=$1",[relatedId,OLD]);
+    noFact(await post("life_limit"));noFact(await post("cancellation_terms"));
+   }finally{await deleteRelated(relatedId);}
+   // Superseded predecessor with the exact same contract key but wrong
+   // canonical owner plus forged selected linkage is not proven lineage.
+   await db.query("UPDATE policies SET family_member_id=$2 WHERE id=$1",[OLD,ROW]);
+   try{noFact(await post("life_limit"));noFact(await post("cancellation_terms"));}
+   finally{await db.query("UPDATE policies SET family_member_id=$2 WHERE id=$1",[OLD,AV]);}
+   // Even correct canonical owner with missing selected link or additional
+   // member/exclusion cannot independently establish the predecessor.
+   await db.query("DELETE FROM policy_members WHERE policy_id=$1 AND family_member_id=$2",[OLD,AV]);
+   try{noFact(await post("life_limit"));}
+   finally{await db.query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source,confidence) VALUES($1,$2,$3,'test',1)",[OLD,AV,A]);}
+   await db.query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source,confidence) VALUES($1,$2,$3,'test',1)",[OLD,ROW,A]);
+   try{noFact(await post("life_limit"));}
+   finally{await db.query("DELETE FROM policy_members WHERE policy_id=$1 AND family_member_id=$2",[OLD,ROW]);}
+   await db.query("INSERT INTO policy_member_exclusions(policy_id,family_member_id,account_id) VALUES($1,$2,$3)",[OLD,AV,A]);
+   try{noFact(await post("life_limit"));}
+   finally{await db.query("DELETE FROM policy_member_exclusions WHERE policy_id=$1 AND family_member_id=$2 AND account_id=$3",[OLD,AV,A]);}
+   await db.query("UPDATE policy_members SET source='scheme_reference_match' WHERE policy_id=$1 AND family_member_id=$2",[OLD,AV]);
+   try{noFact(await post("life_limit"));noFact(await post("cancellation_terms"));}
+   finally{await db.query("UPDATE policy_members SET source='test' WHERE policy_id=$1 AND family_member_id=$2",[OLD,AV]);}
+      fact(await post("life_limit"),250000,CUR);
+   await db.query("UPDATE policies SET policy_number='OTHER-9' WHERE id=$1",[OLD]);
+   try{noFact(await post("life_limit"));noFact(await post("cancellation_terms"));}
+   finally{await db.query("UPDATE policies SET policy_number='X-1' WHERE id=$1",[OLD]);}
+   await db.query("UPDATE policies SET supersedes_id=$2 WHERE id=$1",[CUR,RP]);
+   noFact(await post("life_limit"));
+  }finally{await db.query("UPDATE policies SET supersedes_id=NULL WHERE id=$1",[CUR]);}
+ });
+ await T("GI07 late selected alias collision after selected-page read must be detected",async()=>{
+  const n=id(305);
+  try{await duringSelectedSource(async()=>{await addPerson(n,"Avery Example","Different");},async()=>{noFact(await post("life_limit"));});}
+  finally{await deletePerson(n);}
+  fact(await post("life_limit"),250000,CUR);
+ });
+ await T("GI08 late normalized contract collision after selected-page read must be detected",async()=>{
+  const n=id(306);
+  try{await duringSelectedSource(async()=>{
+    await related(n,AV,"personal_schedule","ready",true);
+    await db.query("UPDATE policies SET policy_number=' X . 1 ' WHERE id=$1",[n]);
+    await db.query("UPDATE policy_pages SET text='Life assured: Avery Example\nAnnual premium S$120' WHERE policy_id=$1",[n]);
+   },async()=>{noFact(await post("life_limit"));});}
+  finally{await deleteRelated(n);}
+  fact(await post("life_limit"),250000,CUR);
+ });
+ await T("GI09 final recovery distinct names and own facts, no scope-wide refusal",async()=>{
+  fact(await post("life_limit"),250000,CUR);fact(await post("life_limit",ROW),700000,RP);
+  const a=await post("cancellation_terms");assert.equal(a.a.status,"answer");assert.equal(a.a.facts[0].policyId,CUR);
+ });
  await T("GF11 strict freeform/unsupported extra fields",async()=>{for(const r of [await post("claim_decision"),await post("life_limit",AV,{question:"Should I cancel EquaLife?"}),await post("life_limit",AV,{amount:1000}),await post("life_limit",AV,{household:B})])assert.ok([400,409].includes(r.code));});
  await T("GF12 exact no network and no paid calls",async()=>{assert.deepEqual(h.networkCalls,[]);});
- console.log(JSON.stringify({passed,failures,network:h.networkCalls.length}));await db.close();process.exit(failures.length||passed!==35?1:0);
+ console.log(JSON.stringify({passed,failures,network:h.networkCalls.length}));await db.close();process.exit(failures.length||passed!==44?1:0);
 }
 main().catch(e=>{console.error(e);process.exit(1)});
