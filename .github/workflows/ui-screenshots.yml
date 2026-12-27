@@ -29,7 +29,7 @@ jobs:
           const { chromium } = require('playwright');
           const fs = require('node:fs');
           const fixtures = JSON.parse(fs.readFileSync('e2e/support/r8-answers.json','utf8'));
-          const sample = fixtures.find(x=>x.id==='32-limits') || fixtures.find(x=>x.id==='50-claim-conclusion');
+          let sample = fixtures.find(x=>x.id==='32-limits') || fixtures.find(x=>x.id==='50-claim-conclusion');
           const family = [
            { id:'m-self', display_name:'Tan Mei Ling', preferred_name:'Mei Ling', relationship:'self', policy_count:4, cover_count:4 },
            { id:'m-spouse', display_name:'Lim Wei Jie', relationship:'spouse', policy_count:2, cover_count:2 },
@@ -42,6 +42,7 @@ jobs:
           (async()=>{
            const browser=await chromium.launch({headless:true});
            for(const [size,width,height] of [['desktop',1440,1000],['mobile',390,844]]){
+            sample=fixtures.find(x=>x.id==='32-limits');
             const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1,isMobile:size==='mobile',hasTouch:size==='mobile'});
             page.on('pageerror',e=>console.log(size,'PAGE ERROR',e.message));
             await page.route('**/api/**',async route=>{
@@ -68,7 +69,9 @@ jobs:
             await shot('01-home','[data-testid=home-cards]','/');
             await shot('02-documents','.document-card','/policies');
             await shot('03-chat-welcome','button.chat-starter','/chat');
-            try{await page.getByLabel('Message to DearPolicy').fill(sample.question);await page.getByRole('button',{name:/^Send/}).click();await shot('04-chat-answer','.message.assistant .message-body:not(.thinking)');}catch(e){console.log('CHAT',e.message);}
+            try{await page.getByLabel('Message to DearPolicy').fill(sample.question);await page.getByRole('button',{name:/^Send/}).click();await shot('04-chat-answer','[data-testid=policy-stated-limits]');await page.locator('.policy-limit-source summary').first().click();await shot('05-source-expanded','.policy-limit-source[open] blockquote');}catch(e){console.log('CHAT',e.message);}
+            sample=fixtures.find(x=>x.id==='50-claim-conclusion');
+            try{await page.goto('http://localhost:3200/chat');await page.getByLabel('Message to DearPolicy').fill(sample.question);await page.getByRole('button',{name:/^Send/}).click();await shot('06-claim-answer','.message.assistant .message-body:not(.thinking)');}catch(e){console.log('CLAIM',e.message);}
             await page.close();
            }
            await browser.close();

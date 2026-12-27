@@ -3046,3 +3046,29 @@ button.nav-more-link { width: 100%; border: 0; background: transparent; font-fam
 .chat-starter:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
 @media (max-width: 640px) { .chat-starters { grid-template-columns: minmax(0, 1fr); } .chat-starter { min-height: 48px; } }
 .chat-starter:disabled { color: var(--muted); cursor: default; background: var(--surface-2); }
+
+/* Policy-stated amounts: a scan-friendly list, with the safety distinction
+   above every group and the exact cited passage one disclosure away. */
+.policy-stated-limits { display: grid; gap: var(--sp-3); margin: var(--sp-3) 0; min-width: 0; }
+.policy-limits-header { display: grid; gap: var(--sp-1); }
+.policy-limits-header h2 { margin: 0; font-size: var(--fs-lg); line-height: 1.35; }
+.message-body .policy-limits-header p { margin: 0; color: var(--ink-2); font-size: var(--fs-sm); line-height: 1.45; }
+.policy-limit-groups { display: grid; gap: var(--sp-2); min-width: 0; }
+.policy-limit-group { border: 1px solid var(--line-strong); border-radius: var(--r-md); overflow: hidden; min-width: 0; }
+.policy-limit-group h3 { margin: 0; padding: var(--sp-2) var(--sp-3); background: var(--surface-2); color: var(--ink); font-size: var(--fs-md); line-height: 1.4; }
+.policy-stated-limit { display: grid; padding: var(--sp-2) var(--sp-3); gap: var(--sp-1); min-width: 0; }
+.policy-stated-limit + .policy-stated-limit { border-top: 1px solid var(--line); }
+.policy-limit-figure { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); flex-wrap: wrap; min-width: 0; }
+.policy-limit-person { color: var(--ink-2); font-size: var(--fs-sm); font-weight: 600; overflow-wrap: anywhere; }
+.policy-limit-figure > strong { font-size: var(--fs-xl); color: var(--money); line-height: 1.25; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.policy-limit-source > summary { display: flex; align-items: center; min-height: 44px; color: var(--brand-ink); font-size: var(--fs-xs); font-weight: 600; cursor: pointer; list-style: none; gap: var(--sp-1); overflow-wrap: anywhere; }
+.policy-limit-source > summary::before { content: "▸"; flex: none; }
+.policy-limit-source[open] > summary::before { content: "▾"; }
+.policy-limit-source > summary::-webkit-details-marker { display: none; }
+.policy-limit-source > blockquote { margin: 0 0 var(--sp-2); padding: var(--sp-2) var(--sp-3); border-inline-start: 2px solid var(--line-strong); background: var(--surface-2); color: var(--ink-2); font-size: var(--fs-sm); white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (min-width: 1001px) {
+  .chat-page { max-width: 1060px; }
+  .chat-page .message.assistant { max-width: 100%; }
+  .policy-limit-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .policy-limit-group:only-child { grid-column: 1 / -1; }
+}
