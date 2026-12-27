@@ -59,6 +59,8 @@ const INTERNAL_CALLBACK_PATHS = new Set([
   // lib/jobs/cron-runner.ts's authorizeJobRunner(); refuses every call when
   // CRON_SECRET is not configured.
   "/api/internal/jobs/run",
+  // Daily maintenance is a separate bearer-authenticated cron, not a public API.
+  "/api/internal/jobs/maintenance",
   // Stripe's billing webhook: verified by its Stripe-Signature HMAC (lib/billing/stripe.ts verifyStripeSignature()),
   // and answers 404 while billing is off.
   "/api/billing/webhook",

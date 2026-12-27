@@ -16,6 +16,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { randomUUID } from "node:crypto";
 
 process.env.DEV_AUTH_ENABLED = "1";
 for (const k of Object.keys(process.env)) if (/ANTHROPIC|OPENAI|GEMINI|_API_KEY|STRIPE/i.test(k)) delete process.env[k];
@@ -110,5 +111,43 @@ test("only admins can switch: the server action checks the allow-list itself; th
   assert.match(readFileSync("app/admin/settings/page.tsx", "utf8"), /await requireAdminOrNotFound\(\)/);
   for (const f of ["app/api/auth/signup/route.ts", "app/api/auth/callback/route.ts", "app/signup/page.tsx", "lib/auth/signup-invited.ts", "app/admin/page.tsx"]) {
     assert.doesNotMatch(readFileSync(f, "utf8"), /\bsignupMode\(\)/, `${f} reads the switch, not only the Vercel setting`);
+  }
+});
+
+
+// Real local SQL control: the still-pending invite row can exist in a non-active account fixture. The production
+// whole-household deletion currently cascades immediately; this is a defensive lifecycle-consistency regression.
+test("only live invitations from active households count towards invite-only sign-up", async () => {
+  const db = await database();
+  const { householdGate, mayCreateHousehold } = await import("@/lib/auth/signup-gate");
+  const c = client(db);
+  const env = { ...INVITE, DEARPOLICY_INVITED_EMAILS: "" };
+  const states = ["pending_deletion", "soft_deleted", "audit_tombstone", "active"] as const;
+  const ids: string[] = [];
+  const seeded = new Map<typeof states[number], { id: string; email: string }>();
+  try {
+    for (const state of states) {
+      const id = randomUUID(), email = `synthetic-qa-${state}-${id}@example.test`;
+      await db.query("INSERT INTO accounts(id,name,lifecycle_state) VALUES ($1,$2,$3)", [id, "Synthetic QA invitation", state]);
+      ids.push(id);
+      seeded.set(state, { id, email });
+      await db.query("INSERT INTO household_invitations(household_id,email,role,token_hash,invited_by,expires_at) VALUES($1,$2,'member',$3,$4,now()+interval '1 day')", [id, email.toUpperCase(), randomUUID(), randomUUID()]);
+    }
+    for (const state of states) {
+      const { email } = seeded.get(state)!;
+      const active = state === "active";
+      assert.equal(await mayCreateHousehold(email, c, env), active, state);
+      assert.equal(await householdGate(email, true, c, env), active ? "ok" : "not_invited", state);
+      assert.equal(await householdGate(email, false, c, env), active ? "unproven" : "not_invited", state);
+    }
+    const inactive = seeded.get("soft_deleted")!, live = seeded.get("active")!;
+    assert.equal(await householdGate(inactive.email, true, c, { ...env, DEARPOLICY_INVITED_EMAILS: inactive.email }), "ok", "independent allow list still qualifies");
+    await db.query("INSERT INTO household_invitations(household_id,email,role,token_hash,invited_by,expires_at) VALUES($1,$2,'member',$3,$4,now()+interval '1 day')", [live.id, inactive.email, randomUUID(), randomUUID()]);
+    assert.equal(await householdGate(inactive.email, true, c, env), "ok", "another valid invitation still qualifies");
+    await db.query("DELETE FROM accounts WHERE id=$1", [live.id]);
+    assert.equal((await db.query<{ n: number }>("SELECT count(*)::int AS n FROM household_invitations WHERE household_id=$1", [live.id])).rows[0].n, 0, "hard deletion cascades");
+    assert.equal(await householdGate(inactive.email, true, c, env), "not_invited", "inactive invitation alone again denied");
+  } finally {
+    for (const id of ids) await db.query("DELETE FROM accounts WHERE id=$1", [id]);
   }
 });

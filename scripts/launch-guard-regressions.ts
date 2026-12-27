@@ -10,6 +10,9 @@
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { mkdtempSync, mkdirSync, copyFileSync, readFileSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import {
   checkDevAuthNotInProduction,
   checkDevAccountIdNotInProduction,
@@ -216,16 +219,33 @@ function runGuardRegressions() {
     assert.equal(cronIntervalMinutes("not a cron"), null);
 
     const env = { NODE_ENV: "test", CRON_SECRET: "test-cron-secret-at-least-16-chars" } as NodeJS.ProcessEnv;
-    const daily = evaluateJobExecutionTrigger(process.cwd(), env);
-    assert.deepEqual(daily.codeProblems, [], `the repository's job trigger wiring must be complete: ${daily.codeProblems.join("; ")}`);
-    assert.ok(
-      daily.configProblems.some((p) => /backstop, not a trigger/.test(p) && /Vercel Pro/.test(p) && new RegExp(EXTERNAL_SCHEDULER_FLAG).test(p)),
-      "a once-daily Vercel cron must stay blocked and name both remedies",
-    );
-    const attested = evaluateJobExecutionTrigger(process.cwd(), { ...env, [EXTERNAL_SCHEDULER_FLAG]: "true" });
-    assert.deepEqual(attested.configProblems, [], "an attested external scheduler plus CRON_SECRET clears the configuration blockers");
-    const attestedNoSecret = evaluateJobExecutionTrigger(process.cwd(), { NODE_ENV: "test", [EXTERNAL_SCHEDULER_FLAG]: "true" } as NodeJS.ProcessEnv);
-    assert.ok(attestedNoSecret.configProblems.some((p) => /CRON_SECRET/.test(p)), "an external scheduler without CRON_SECRET is still blocked");
+    const baseline = evaluateJobExecutionTrigger(process.cwd(), env);
+    assert.deepEqual(baseline.codeProblems, [], `the repository's job trigger wiring must be complete: ${baseline.codeProblems.join("; ")}`);
+    assert.deepEqual(baseline.configProblems, [], "the native five-minute queue and separate daily maintenance schedule clear code/config prerequisites, not live execution");
+    const noSecret = evaluateJobExecutionTrigger(process.cwd(), { NODE_ENV: "test" } as NodeJS.ProcessEnv);
+    assert.ok(noSecret.configProblems.some((p) => /CRON_SECRET/.test(p)), "native schedule without CRON_SECRET is still blocked");
+
+    // A disposable source fixture retains the actual wiring but changes the queue schedule.
+    const fixture = mkdtempSync(path.join(tmpdir(), "daily-cron-fixture-"));
+    try {
+      for (const file of ["vercel.json", "middleware.ts", "lib/jobs/processors.ts", "lib/rag/processing-queue.ts", "app/api/internal/jobs/run/route.ts", "app/api/internal/jobs/maintenance/route.ts"]) {
+        const target = path.join(fixture, file);
+        mkdirSync(path.dirname(target), { recursive: true });
+        copyFileSync(file, target);
+      }
+      const configFile = path.join(fixture, "vercel.json");
+      const config = JSON.parse(readFileSync(configFile, "utf8"));
+      config.crons.find((c: { path: string }) => c.path === "/api/internal/jobs/run").schedule = "0 3 * * *";
+      writeFileSync(configFile, JSON.stringify(config));
+      const daily = evaluateJobExecutionTrigger(fixture, env);
+      assert.deepEqual(daily.codeProblems, []);
+      assert.ok(daily.configProblems.some((p) => /backstop, not a trigger/.test(p) && /Vercel Pro/.test(p) && new RegExp(EXTERNAL_SCHEDULER_FLAG).test(p)),
+        "a once-daily queue cron must stay blocked and name both remedies");
+      const attested = evaluateJobExecutionTrigger(fixture, { ...env, [EXTERNAL_SCHEDULER_FLAG]: "true" });
+      assert.deepEqual(attested.configProblems, [], "an attested external scheduler plus CRON_SECRET clears the configuration blockers");
+      const attestedNoSecret = evaluateJobExecutionTrigger(fixture, { NODE_ENV: "test", [EXTERNAL_SCHEDULER_FLAG]: "true" } as NodeJS.ProcessEnv);
+      assert.ok(attestedNoSecret.configProblems.some((p) => /CRON_SECRET/.test(p)), "an external scheduler without CRON_SECRET is still blocked");
+    } finally { rmSync(fixture, { recursive: true, force: true }); }
   }
 
   console.log("lib/launch/guards.ts regressions passed.");

@@ -162,7 +162,7 @@ const PROBES: Record<CapabilityId, string> = {
   infrastructure_table_protection: "evaluateInfrastructureTableProtection() (lib/launch/infrastructure-tables.ts): every sql/*.sql table classified in lib/db/table-inventory.ts; sql/infrastructure-rls.sql enables RLS, drops other policies, installs one always-false policy and revokes table/sequence privileges from PUBLIC/anon/authenticated for every service/operator-only table; no migration grants or opens one to a browser role; the security:infrastructure-tables-test suite is in package.json, CI and REQUIRED_CI_SUITES",
   policy_state_protection: "evaluatePolicyStateProtection() (lib/launch/policy-state-protection.ts): every policies/policy_coverages column any sql/*.sql creates is classified in POLICY_STATE_COLUMNS; BROWSER_WRITABLE_COLUMNS holds only household-editable/lifecycle-route columns and no INSERT/DELETE; sql/household-rls.sql enables RLS on both tables, revokes browser INSERT/UPDATE/DELETE/TRUNCATE and installs the guard_household_policy_update trigger (active -> pending_deletion only); no migration re-adds either table to member_tables, grants a browser role INSERT, table-wide UPDATE or UPDATE on an unlisted column, opens a non-SELECT policy, disables RLS or drops the trigger; the security:policy-state-test suite is in package.json, CI and REQUIRED_CI_SUITES",
   operational_telemetry: "checkTelemetryProductionAdapterConfigured() (lib/launch/guards.ts) evaluated as production against TELEMETRY_PRODUCTION_ADAPTER_CONFIGURED / TELEMETRY_INTENTIONALLY_DISABLED: ready only when a real telemetry adapter is confirmed configured; intentionally disabled, unconfigured or contradictory is never ready",
-  production_job_execution: "evaluateJobExecutionTrigger() (lib/launch/job-trigger.ts): every job type passed to enqueueJob() is registered in PRODUCTION_JOB_TYPES; vercel.json schedules /api/internal/jobs/run; that route authenticates with authorizeJobRunner() and runs PRODUCTION_JOB_TYPES through runJobBatch(); middleware exempts exactly that path from the session gate; CRON_SECRET is set",
+  production_job_execution: "evaluateJobExecutionTrigger() (lib/launch/job-trigger.ts): every job type passed to enqueueJob() is registered in PRODUCTION_JOB_TYPES; vercel.json schedules /api/internal/jobs/run and separate daily maintenance; both routes authenticate with authorizeJobRunner(); the queue runs PRODUCTION_JOB_TYPES through runJobBatch(); middleware exempts exactly the two internal paths from the session gate; CRON_SECRET is set",
 };
 
 const REMEDIATIONS: Record<CapabilityId, string> = {
@@ -193,7 +193,7 @@ const REMEDIATIONS: Record<CapabilityId, string> = {
   infrastructure_table_protection: "Classify every new table in lib/db/table-inventory.ts; protect every service/operator-only table in sql/infrastructure-rls.sql; remove any browser grant/permissive policy on an infrastructure table; keep npm run security:infrastructure-tables-test in CI and REQUIRED_CI_SUITES.",
   policy_state_protection: "Classify every new policies/policy_coverages column in lib/db/table-inventory.ts POLICY_STATE_COLUMNS; keep both tables out of member_tables; keep sql/household-rls.sql's REVOKE, RLS and guard_household_policy_update trigger; grant browser roles nothing beyond SELECT and the BROWSER_WRITABLE_COLUMNS lifecycle columns; move any new trusted write to the server connection; keep npm run security:policy-state-test in CI and REQUIRED_CI_SUITES.",
   operational_telemetry: "Wire a real TelemetryAdapter (lib/telemetry/adapters.ts) for the production destination, verify it, then set TELEMETRY_PRODUCTION_ADAPTER_CONFIGURED=true and remove TELEMETRY_INTENTIONALLY_DISABLED.",
-  production_job_execution: "Register every enqueued job type in lib/jobs/processors.ts PRODUCTION_JOB_TYPES, keep the vercel.json cron for /api/internal/jobs/run and its middleware exemption, and set a long random CRON_SECRET (Production only) in Vercel. Per-minute cron schedules require a Vercel plan that allows them.",
+  production_job_execution: "Register every enqueued job type in lib/jobs/processors.ts PRODUCTION_JOB_TYPES, keep the frequent vercel.json cron for /api/internal/jobs/run, the separate daily maintenance cron, and their exact middleware exemptions, and set a long random CRON_SECRET (Production only) in Vercel. Per-minute cron schedules require a Vercel plan that allows them.",
 };
 
 function report(
@@ -2079,7 +2079,7 @@ function checkProductionJobExecution() {
   report(
     "production_job_execution",
     "ready",
-    `${result.summary}. Every enqueued job type has a processor, a frequent trigger calls the authenticated job runner, and CRON_SECRET is set. Trigger firing itself is only observable in Vercel or the external scheduler.`,
+    `${result.summary}. Every enqueued job type has a processor, a frequent trigger is configured for the authenticated job runner, global housekeeping is separately scheduled daily, and CRON_SECRET is set. Trigger firing and real job completion themselves are only observable in Vercel or the external scheduler.`,
     { evidenceSummary: result.summary },
   );
 }

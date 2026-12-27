@@ -404,7 +404,9 @@ async function main() {
 
   await t("the request drain and the daily job both run the scrub, so a failed cleanup is retried without anyone asking", async () => {
     const drain = await readFile("lib/jobs/request-drain.ts", "utf8");
-    const cron = await readFile("app/api/internal/jobs/run/route.ts", "utf8");
+    const cron = await readFile("app/api/internal/jobs/maintenance/route.ts", "utf8");
+    const queue = await readFile("app/api/internal/jobs/run/route.ts", "utf8");
+    assert.doesNotMatch(queue, /await (?:scrubDeletedDocuments|purgeSoon)\(\)/, "five-minute queue must not run daily global scrub/purge");
     assert.match(drain, /scrubDeletedDocuments\(\)/); assert.match(cron, /await scrubDeletedDocuments\(\)/);
     assert.ok(drain.indexOf("scrubDeletedDocuments") < drain.indexOf("purgeSoon()"), "scrub (which queues files) runs before the file purge");
   });

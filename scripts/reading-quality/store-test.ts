@@ -38,6 +38,77 @@ test("before recording is started every document is read as before, nothing is k
   assert.equal(noted.some((l) => /reading quality/.test(l)), false, "a missing table is not an error");
 });
 
+test("reports are refused before recording and never fall back to logging private notes or resource IDs", async () => {
+  const R = await import("@/app/api/reading-reports/route");
+  const { requireCurrentUser } = await import("@/lib/auth/session");
+  const { ACTIVE_HOUSEHOLD_COOKIE } = await import("@/lib/auth/request-context");
+  const { REPORT_UNAVAILABLE_CODE, REPORT_UNAVAILABLE_MESSAGE } = await import("@/lib/reading-quality/problems");
+  const user = await requireCurrentUser();
+  await db.query("INSERT INTO household_members(household_id,user_id,role) VALUES($1,$2,'member') ON CONFLICT DO NOTHING", [F.ACCOUNT, user.id]);
+  const request = (body?: unknown) => {
+    const req = new NextRequest("http://localhost/api/reading-reports", body === undefined ? undefined : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    req.cookies.set(ACTIVE_HOUSEHOLD_COOKIE, F.ACCOUNT);
+    return req;
+  };
+  const privateMarker = "SYNTHETIC_PRIVATE_REPORT_42";
+  noted.length = 0;
+  assert.equal(await T.recordingStarted(), false);
+  assert.deepEqual(await (await R.GET(request())).json(), { kept: false, fixed: { documents: [], people: [] } });
+  const errors: string[] = [], oldError = console.error;
+  console.error = (...args: unknown[]) => { errors.push(args.map(String).join(" ")); };
+  try {
+    for (const about of [{ documentId: docs.shield }, { personId: F.WEIJIE }, { documentId: docs.other }]) {
+      const res = await R.POST(request({ ...about, kind: "wrong_amount", message: privateMarker }));
+      assert.equal(res.status, 503);
+      assert.deepEqual(await res.json(), { code: REPORT_UNAVAILABLE_CODE, error: REPORT_UNAVAILABLE_MESSAGE });
+    }
+    assert.equal((await R.POST(request({ documentId: "nope", kind: "wrong_amount", message: privateMarker }))).status, 400);
+  } finally { console.error = oldError; }
+  const logs = noted.concat(errors).join("\n");
+  for (const forbidden of [privateMarker, F.ACCOUNT, docs.shield, docs.other, F.WEIJIE, "reading.report"]) assert.ok(!logs.includes(forbidden), "report route must not log private data or its fallback");
+  assert.equal(await T.recordingStarted(), false, "a report request must never create tables");
+});
+
+test("BETA-REP-01..03: unavailable reports decline without plaintext, ids, tables or success", async () => {
+  const R = await import("@/app/api/reading-reports/route");
+  const { ACTIVE_HOUSEHOLD_COOKIE } = await import("@/lib/auth/request-context");
+  const { requireCurrentUser } = await import("@/lib/auth/session");
+  const { setTelemetryAdapter } = await import("@/lib/telemetry");
+  const { CapturingTelemetryAdapter } = await import("@/lib/telemetry/adapters");
+  const user = await requireCurrentUser();
+  await db.query("INSERT INTO household_members(household_id,user_id,role) VALUES($1,$2,'member') ON CONFLICT DO NOTHING", [F.ACCOUNT, user.id]);
+  const mark = "SYNTHETIC-DPTEST-RAW-REPORT-NO-LEAK-27DEC27";
+  const observed: string[] = [];
+  const old = { warn: console.warn, error: console.error, log: console.log };
+  const capture = (...items: unknown[]) => observed.push(items.map(x => x instanceof Error ? x.stack || x.message : typeof x === "string" ? x : JSON.stringify(x)).join(" "));
+  const adapter = new CapturingTelemetryAdapter();
+  const previous = setTelemetryAdapter(adapter);
+  const errors: string[] = [];
+  console.warn = capture; console.error = capture; console.log = capture;
+  try {
+    assert.equal(await T.recordingStarted(), false);
+    const get = new NextRequest("http://localhost/api/reading-reports");
+    get.cookies.set(ACTIVE_HOUSEHOLD_COOKIE, F.ACCOUNT);
+    assert.deepEqual(await (await R.GET(get)).json(), { kept:false, fixed:{documents:[],people:[]} });
+    for (const about of [{documentId:docs.shield},{personId:F.WEIJIE},{documentId:docs.other},{personId:F.OTHER_PERSON}]) {
+      const req = new NextRequest("http://localhost/api/reading-reports", { method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({...about,kind:"something_else",message:mark}) });
+      req.cookies.set(ACTIVE_HOUSEHOLD_COOKIE, F.ACCOUNT);
+      const response = await R.POST(req), body = await response.json();
+      if (response.status !== 503 || body.code !== "reading_reports_unavailable" || body.error !== "Reports aren’t available just now. Please try again later." || body.ok === true) errors.push("incorrect unavailable result, status="+response.status);
+    }
+    assert.equal(await T.recordingStarted(), false, "reporting must not create schema");
+    const table = await rows<{present:boolean}>("SELECT to_regclass('public.reading_problem_reports') IS NOT NULL AS present");
+    assert.equal(table[0].present, false);
+    await new Promise(resolve => setImmediate(resolve));
+    const emitted = observed.join(" ") + JSON.stringify(adapter.events);
+    for (const value of [mark,F.ACCOUNT,docs.shield,F.WEIJIE,docs.other,F.OTHER_PERSON]) if (emitted.includes(value)) errors.push("sensitive synthetic marker/identifier emitted");
+  } finally {
+    console.warn=old.warn; console.error=old.error; console.log=old.log;
+    setTelemetryAdapter(previous);
+  }
+  assert.deepEqual(errors, [], "unavailable route must refuse without logging or false success");
+});
+
 test("starting makes the tables of the migration file, closed to browsers; starting twice is harmless", async () => {
   const strip = (s: string) => s.replace(/--.*$/gm, "").replace(/\s+/g, " ").trim();
   assert.equal(strip(T.READING_QUALITY_DDL), strip(readFileSync("sql/reading-quality.sql", "utf8")));
@@ -147,6 +218,33 @@ test("a report is kept for a document or person of the sender's own household on
   assert.equal(noted.some((l) => l.includes("Private words")), false);
   assert.deepEqual(await rows("SELECT account_id::text, kind, message, status FROM reading_problem_reports ORDER BY created_at"), [
     { account_id: F.ACCOUNT, kind: "wrong_amount", message: "Private words here", status: "open" }, { account_id: F.ACCOUNT, kind: "missing_benefit", message: "", status: "open" }]);
+});
+
+test("a report-store failure never leaks private exception details or confirms a report was sent", async () => {
+  const R = await import("@/app/api/reading-reports/route");
+  const { ACTIVE_HOUSEHOLD_COOKIE } = await import("@/lib/auth/request-context");
+  const { REPORT_UNAVAILABLE_CODE, REPORT_UNAVAILABLE_MESSAGE } = await import("@/lib/reading-quality/problems");
+  const privateMarker = "SYNTHETIC_PRIVATE_REPORT_DB_EXCEPTION_42";
+  assert.equal(await T.recordingStarted(), true);
+  const countBefore = (await rows("SELECT 1 FROM reading_problem_reports")).length;
+  // This is the disposable in-process PGlite fixture, not a production migration.
+  await db.exec("CREATE FUNCTION synthetic_report_failure() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'SYNTHETIC_PRIVATE_REPORT_DB_EXCEPTION_42'; END; $$; CREATE TRIGGER synthetic_report_failure BEFORE INSERT ON reading_problem_reports FOR EACH ROW EXECUTE FUNCTION synthetic_report_failure();");
+  const errors: string[] = [], oldError = console.error;
+  console.error = (...args: unknown[]) => { errors.push(args.map(String).join(" ")); };
+  noted.length = 0;
+  try {
+    const req = new NextRequest("http://localhost/api/reading-reports", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ documentId: docs.shield, kind: "wrong_amount", message: privateMarker }) });
+    req.cookies.set(ACTIVE_HOUSEHOLD_COOKIE, F.ACCOUNT);
+    const res = await R.POST(req);
+    assert.equal(res.status, 503);
+    assert.deepEqual(await res.json(), { code: REPORT_UNAVAILABLE_CODE, error: REPORT_UNAVAILABLE_MESSAGE });
+    assert.equal((await rows("SELECT 1 FROM reading_problem_reports")).length, countBefore);
+    const logs = noted.concat(errors).join("\n");
+    for (const forbidden of [privateMarker, F.ACCOUNT, docs.shield]) assert.ok(!logs.includes(forbidden));
+  } finally {
+    console.error = oldError;
+    await db.exec("DROP TRIGGER synthetic_report_failure ON reading_problem_reports; DROP FUNCTION synthetic_report_failure();");
+  }
 });
 
 test("the admin list ranks by households, and Fixed tells that household until the document is read again", async () => {

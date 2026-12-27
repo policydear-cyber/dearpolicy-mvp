@@ -12,23 +12,34 @@ import { Client } from "pg";
 const BASE = process.env.TOPOLOGY_BASE_URL ?? "http://127.0.0.1:3100";
 const FAKE = process.env.TOPOLOGY_FAKE_URL ?? "http://127.0.0.1:4010";
 const PATH = "/api/internal/jobs/run";
+const MAINTENANCE = "/api/internal/jobs/maintenance";
 
 async function main() {
   const secret = process.env.CRON_SECRET ?? "";
   assert.ok(secret.length >= 16, "the proof needs the synthetic CRON_SECRET the server was started with");
   const seed = JSON.parse(readFileSync(".topology-seed.json", "utf8")) as { household: string; docs: Record<"clean" | "infected" | "deleted", { policyId: string; sha256: string }> };
-  const db = new Client({ connectionString: process.env.DATABASE_URL });
+  const dbUrl = process.env.DATABASE_URL ?? "";
+  for (const value of [dbUrl, BASE, FAKE]) {
+    assert.ok(["localhost", "127.0.0.1"].includes(new URL(value).hostname), "topology proof only permits local database and HTTP endpoints");
+  }
+  const db = new Client({ connectionString: dbUrl });
   await db.connect();
   const policy = async (id: string) => (await db.query<{ quarantine_status: string | null; processing_status: string; lifecycle_state: string }>(
     `SELECT quarantine_status, processing_status, lifecycle_state FROM policies WHERE id=$1`, [id])).rows[0];
   const jobs = async (id: string) => (await db.query<{ status: string; attempt_count: number; lease_owner: string | null }>(
     `SELECT status, attempt_count, lease_owner FROM background_jobs WHERE job_type='policy_processing' AND idempotency_key=$1`, [id])).rows;
   const fake = async () => (await (await fetch(`${FAKE}/__stats`)).json()) as { submissions: number; submittedSha256: string[] };
-  const call = (auth?: string) => fetch(`${BASE}${PATH}`, { headers: auth ? { authorization: auth } : {}, redirect: "manual" });
+  const call = (auth?: string, route = PATH) => fetch(`${BASE}${route}`, { headers: auth ? { authorization: auth } : {}, redirect: "manual" });
+  const expiredFeedback = (await db.query<{ id: string }>(
+    `INSERT INTO feedback_notes(account_id, kind, message, created_at) VALUES($1, 'idea', 'SYNTHETIC topology maintenance test', now() - interval '400 days') RETURNING id`, [seed.household])).rows[0].id;
+  const feedbackExists = async () => (await db.query(`SELECT 1 FROM feedback_notes WHERE id=$1`, [expiredFeedback])).rowCount === 1;
 
   // 1. The endpoint refuses callers without the secret.
   assert.equal((await call()).status, 401, "no Authorization header must be refused");
   assert.equal((await call(`Bearer ${"x".repeat(secret.length)}`)).status, 401, "a wrong secret must be refused");
+  assert.equal((await call(undefined, MAINTENANCE)).status, 401, "maintenance also refuses missing Authorization");
+  assert.equal((await call(`Bearer ${"x".repeat(secret.length)}`, MAINTENANCE)).status, 401, "maintenance refuses wrong secret");
+  assert.equal(await feedbackExists(), true, "unauthorised requests cannot execute retention");
   assert.equal((await fake()).submissions, 0, "nothing may be scanned before an authorised run");
   for (const k of ["clean", "infected", "deleted"] as const) assert.equal((await jobs(seed.docs[k].policyId))[0]?.status, "queued");
 
@@ -75,10 +86,19 @@ async function main() {
   assert.equal((await policy(seed.docs.deleted.policyId)).lifecycle_state, "pending_deletion");
   assert.equal((await policy(seed.docs.clean.policyId)).quarantine_status, "scan_clean", "a retried processing attempt never re-quarantines a cleared document");
 
+  assert.equal(await feedbackExists(), true, "the frequent queue GET must not run daily feedback retention");
+  const maintenance = await call(`Bearer ${secret}`, MAINTENANCE);
+  assert.equal(maintenance.status, 200);
+  assert.match(maintenance.headers.get("cache-control") ?? "", /\bno-store\b/);
+  assert.deepEqual(await maintenance.json(), { ok: true }, "maintenance response contains no resource identifiers");
+  assert.equal(await feedbackExists(), false, "authenticated daily maintenance still executes retention");
+  assert.equal((await fake()).submissions, stats2.submissions, "daily maintenance must not drain policy scan jobs");
+
   const cleanJob = (await jobs(seed.docs.clean.policyId))[0];
   console.log(JSON.stringify({
     proof: "production-topology",
     unauthorisedRefused: true,
+    dailyMaintenanceSeparate: true,
     firstRun: { claimed: body.claimed, byType: body.byType, stoppedBy: body.stoppedBy },
     scans: { submitted: stats1.submissions, clean: "scan_clean", infected: "scan_rejected (terminal)", deleted: "never submitted" },
     cleanDocumentAfterScan: { processing_status: (await policy(seed.docs.clean.policyId)).processing_status, job: cleanJob.status, attempts: cleanJob.attempt_count,

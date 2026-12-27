@@ -18,7 +18,7 @@ let passed = 0;
 const failed: string[] = [];
 const t = async (name: string, fn: () => Promise<void> | void) => { try { await fn(); passed++; console.log("  ok  " + name); } catch (e) { failed.push(name); console.error("  FAIL " + name + ": " + (e instanceof Error ? e.message.split("\n")[0] : String(e))); } };
 
-type Db = { member?: string; invitation?: boolean; invitationError?: boolean; stored?: "open" | "invite" };
+type Db = { member?: string; invitation?: boolean; invitationHouseholdState?: "active" | "pending_deletion" | "soft_deleted" | "audit_tombstone"; invitationError?: boolean; stored?: "open" | "invite" };
 function fakePool(db: Db) {
   const log: string[] = [];
   const client = {
@@ -31,7 +31,10 @@ function fakePool(db: Db) {
         if (db.invitationError) throw new Error("relation is not reachable");
         assert.match(text, /accepted_at is null/); assert.match(text, /revoked_at is null/); assert.match(text, /expires_at > now\(\)/);
         assert.equal(params[0], String(params[0]).toLowerCase());
-        return { rows: db.invitation ? [{ "?column?": 1 }] : [] };
+        // Model the SQL visibility, not the expected answer: the old query would return an inactive account's invite.
+        const requiresActiveHousehold = /join accounts a on a\.id = i\.household_id and a\.lifecycle_state='active'/i.test(text);
+        const matched = db.invitation && (!requiresActiveHousehold || !db.invitationHouseholdState || db.invitationHouseholdState === "active");
+        return { rows: matched ? [{ "?column?": 1 }] : [] };
       }
       if (/^insert into accounts/.test(text.trim())) return { rows: [{ id: "hh-new" }] };
       return { rows: [] };
@@ -106,6 +109,23 @@ async function main() {
     setEnv("invite", "");
     const { f, run } = ensure({ invitation: true }, "Tan.Mei.Ling@Example.COM");
     assert.equal(await run, "hh-new"); assert.ok(f.created());
+  });
+  await t("a pending invitation from an inactive household cannot qualify an address for sign-up or a new household", async () => {
+    const { invitedToSignUp } = await import("@/lib/auth/signup-invited");
+    setEnv("invite", "");
+    const email = "synthetic-qa-invite@example.test";
+    for (const invitationHouseholdState of ["pending_deletion", "soft_deleted", "audit_tombstone"] as const) {
+      const db = { invitation: true, invitationHouseholdState };
+      assert.equal(await invitedToSignUp(email, fakePool(db).pool as never), false, invitationHouseholdState);
+      const { f, run } = ensure(db, email);
+      await assert.rejects(run, (e: unknown) => e instanceof SignupClosedError && e.reason === "not_invited");
+      assert.ok(!f.created(), invitationHouseholdState);
+    }
+    const active = ensure({ invitation: true, invitationHouseholdState: "active" }, email);
+    assert.equal(await active.run, "hh-new");
+    setEnv("invite", email);
+    const independentlyInvited = ensure({ invitation: true, invitationHouseholdState: "soft_deleted" }, email);
+    assert.equal(await independentlyInvited.run, "hh-new", "an independent valid allow-list entry still qualifies");
   });
   await t("fails closed: an error while checking invitations, or no email, means no household", async () => {
     setEnv("invite", "nur.aisyah@contoh.my");

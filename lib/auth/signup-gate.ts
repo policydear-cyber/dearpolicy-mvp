@@ -7,7 +7,7 @@
  *     every address at that domain), or
  *   - on the invited list kept in the database and managed from the admin console (/admin/invites, sql/signup-invites.sql;
  *     same entry forms), or
- *   - holding a pending household invitation (not accepted, not revoked, not expired) sent from inside the app.
+ *   - holding a pending household invitation (not accepted, not revoked, not expired) from an active household.
  *
  * The gate sits where a household is created (lib/household/repo.ts ensureDefaultHousehold), not only on the sign-up
  * form, so an account made any other way (for example straight against the auth service) still gets no household and
@@ -32,6 +32,7 @@
  * and so does a stored switch that can't be read.
  */
 import type { ScopedDbClient } from "@/lib/db/authz-client";
+import { activePredicate } from "@/lib/lifecycle/scopes";
 
 export class SignupClosedError extends Error {
   /** "not_invited": no invitation for this email. "unproven": invited, but the email is not yet proven to be theirs. */
@@ -183,7 +184,10 @@ async function isInvited(email: string | null | undefined, client: Pick<ScopedDb
   if (await onStoredInviteList(e, client)) return true;
   try {
     const { rows } = await client.query(
-      `select 1 from household_invitations where lower(email) = $1 and accepted_at is null and revoked_at is null and expires_at > now() limit 1`,
+      // Match the token-specific invitation check: a pending invitation is no admission from an inactive household.
+      `select 1 from household_invitations i
+         join accounts a on a.id = i.household_id and ${activePredicate("a")}
+        where lower(i.email) = $1 and i.accepted_at is null and i.revoked_at is null and i.expires_at > now() limit 1`,
       [e],
     );
     return rows.length > 0;
