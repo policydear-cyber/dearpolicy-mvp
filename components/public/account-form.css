@@ -31,12 +31,21 @@
 .account-panel .auth-links { margin: var(--sp-2) 0 0; font-size: var(--fs-sm); }
 .account-form .account-submit { margin-top: var(--sp-1); min-height: 48px; }
 .account-form .password-field .mini-button { padding-inline: var(--sp-3); }
+.account-instruction { margin: 0 0 var(--sp-3); color: var(--ink-2); }
+.account-message h2 { margin: 0 0 var(--sp-2); font-size: var(--fs-xl); }
+.account-message p { margin: 0; color: var(--ink-2); }
 .account-panel a { color: var(--brand-ink); font-weight: 600; }
 .account-panel .account-help { display: flex; flex-wrap: wrap; column-gap: var(--sp-3); }
 .account-panel .invited-new { margin: 0 0 var(--sp-3); }
 .signin-layout .alert { margin: 0; }
 .signin-layout .account-panel > .alert { margin-bottom: var(--sp-3); }
 .signin-layout { width: min(760px, calc(100% - 32px)); }
+
+@media (min-width: 721px) {
+  .account-followup .account-intro { padding-inline: var(--sp-5); }
+  .account-followup .account-intro h1 { max-width: none; font-size: clamp(32px, 3vw, 40px); }
+  .account-followup .account-panel:has(> form:only-child) { align-self: center; }
+}
 
 @media (max-width: 720px) {
   .account-layout { grid-template-columns: minmax(0, 1fr); max-width: 480px; margin-block: var(--sp-3) var(--sp-5); }
