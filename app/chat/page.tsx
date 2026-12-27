@@ -32,19 +32,23 @@ import { applyReplaced,type ReplacedAnswer } from "@/lib/chat/replaced-live";
 import { COVER_NOTE } from "@/lib/chat/cover-note";
 import { UpgradeLink, UpgradePrompt, usePlanStatus } from "@/components/plan-status";
 
-/** Only collapse a source when every displayed citation field and the quote match.
- * The person and amount rows remain distinct, even when the source is shared. */
-function sameLimitSource(a:PolicyStatedLimit,b:PolicyStatedLimit){
-  return a.quote===b.quote&&JSON.stringify(a.citation)===JSON.stringify(b.citation);
+/** Display the original citations and quotes in the same order as the
+ * benefit's rows. One disclosure per benefit, no merged sources or amounts. */
+function limitSourceLabel(limit:PolicyStatedLimit){
+  return limit.citation.policyName+(limit.citation.pageStart!=null?" · p. "+limit.citation.pageStart+(limit.citation.pageEnd!=null&&limit.citation.pageEnd!==limit.citation.pageStart?"–"+limit.citation.pageEnd:""):"");
 }
-function LimitSource({limit,shared=false}:{limit:PolicyStatedLimit;shared?:boolean}){
-  return <details className={`policy-limit-source${shared?" shared":""}`}>
-    <summary><span>{shared?"Source for all rows: ":"Source: "}{limit.citation.policyName}{limit.citation.pageStart!=null? " · p. "+limit.citation.pageStart+(limit.citation.pageEnd!=null&&limit.citation.pageEnd!==limit.citation.pageStart?"–"+limit.citation.pageEnd:""):""}</span></summary>
-    <blockquote>{limit.quote}</blockquote>
+function LimitSources({entries}:{entries:PolicyStatedLimit[]}){
+  return <details className="policy-limit-source">
+    <summary><span>{entries.length===1?"Source: "+limitSourceLabel(entries[0]):"Sources · "+entries.length+" entries"}</span></summary>
+    <div className="policy-limit-evidence-list">{entries.map((limit,i)=><div className="policy-limit-evidence" data-testid="policy-limit-evidence" key={i}>
+      <strong>{limit.ownerName?limit.ownerName+" · ":""}{limit.amountText}</strong>
+      <small>{limitSourceLabel(limit)}</small>
+      <blockquote>{limit.quote}</blockquote>
+    </div>)}</div>
   </details>;
 }
 /** Group identical benefit titles, never money. Each row keeps its own person and
- * printed figure, and its source remains either on that row or shared explicitly. */
+ * printed figure, and its full evidence remains accessible under that benefit. */
 function PolicyLimits({limits}:{limits:PolicyStatedLimit[]}){
   const groups=new Map<string,PolicyStatedLimit[]>();
   for(const limit of limits){
@@ -56,20 +60,16 @@ function PolicyLimits({limits}:{limits:PolicyStatedLimit[]}){
       <h2>{POLICY_STATED_LIMIT_LABEL}</h2>
       <p>{POLICY_STATED_LIMIT_NOTICE}</p>
     </header>
-    <div className="policy-limit-groups">{Array.from(groups,([title,entries])=>{
-      const shared=entries.length>1&&entries.every(limit=>sameLimitSource(entries[0],limit));
-      return <section className="policy-limit-group" key={title}>
-        <h3>{title}</h3>
-        {entries.map((limit,i)=><div className="policy-stated-limit" key={i} data-testid="policy-limit-row">
-          <div className="policy-limit-figure">
-            {limit.ownerName?<span className="policy-limit-person">{limit.ownerName}</span>:null}
-            <strong>{limit.amountText}</strong>
-          </div>
-          {!shared?<LimitSource limit={limit}/>:null}
-        </div>)}
-        {shared?<LimitSource limit={entries[0]} shared/>:null}
-      </section>;
-    })}</div>
+    <div className="policy-limit-groups">{Array.from(groups,([title,entries])=><section className="policy-limit-group" key={title}>
+      <h3>{title}</h3>
+      {entries.map((limit,i)=><div className="policy-stated-limit" key={i} data-testid="policy-limit-row">
+        <div className="policy-limit-figure">
+          {limit.ownerName?<span className="policy-limit-person">{limit.ownerName}</span>:null}
+          <strong>{limit.amountText}</strong>
+        </div>
+      </div>)}
+      <LimitSources entries={entries}/>
+    </section>)}</div>
   </section>;
 }
 
