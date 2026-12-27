@@ -152,7 +152,7 @@ for (const size of SIZES) {
       await expect(section).toBeVisible({ timeout: 20_000 });
       await expect(section.locator(".policy-limit-group")).toHaveCount(new Set(limits.map(l => l.benefitTitle)).size);
       await expect(section.getByTestId("policy-limit-row")).toHaveCount(limits.length);
-      await expect(section.getByText("This is the maximum or benefit amount stated in the policy. It is not an estimate of what the insurer will pay for this event.", { exact: true })).toHaveCount(1);
+      await expect(section.getByText("Claim payouts depend on the insurer’s assessment.", { exact: true })).toHaveCount(1);
       for (const [index, limit] of limits.entries()) {
         const group = section.locator(".policy-limit-group").filter({ has: page.getByRole("heading", { name: limit.benefitTitle, exact: true }) });
         const sameBefore = limits.slice(0, index).filter(l => l.benefitTitle === limit.benefitTitle).length;
@@ -214,11 +214,14 @@ for (const size of SIZES) {
       const body=page.locator(".message.assistant .message-body:not(.thinking)");
       const notice=body.getByTestId("preliminary-assessment");
       await expect(notice).toBeVisible({ timeout: 20_000 });
-      const action=body.getByRole("link", {name: /Upload documents for this claim/});
+      const action=body.getByRole("link", {name: "Upload claim documents"});
       const narrative=body.getByTestId("preliminary-narrative");
       await expect(action).toBeVisible();
       await expect(narrative).toBeVisible();
-      await expect(narrative).toContainText("Harbourfront Logistics");
+      await expect(narrative.locator("p")).not.toBeVisible();
+      await narrative.locator("summary").click();
+      await expect(narrative.locator("p")).toBeVisible();
+      await expect(narrative.locator("p")).toContainText("Harbourfront Logistics");
       expect(await notice.evaluate(el=>el.getBoundingClientRect().top)).toBeLessThan(await action.evaluate(el=>el.getBoundingClientRect().top));
       expect(await action.evaluate(el=>el.getBoundingClientRect().top)).toBeLessThan(await narrative.evaluate(el=>el.getBoundingClientRect().top));
       expect(await issues(page,size.minTarget)).toEqual([]);
@@ -597,7 +600,7 @@ for (const size of SIZES) {
   });
 }
 
-/* The claim screens the chat links to ("Upload documents for this claim",
+/* The claim screens the chat links to ("Upload claim documents",
  * "Continue answering questions"), with a death claim and a hospital claim. */
 const CLAIMS = [
   { id: "cl-death", family_member_id: "m-spouse", conversation_id: "c-old-1", display_name: "Lim Wei Jie", relationship: "spouse", event_summary: "Death of Lim Wei Jie — motorcycle accident in Phuket, Thailand", updated_at: "2026-09-30T02:00:00Z",

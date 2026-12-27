@@ -47,7 +47,7 @@ t("only a cover's name loses the figure's words: a share, an excess or a bare se
 });
 t("the preliminary notice shows once: the page skips the disclaimer that repeats it", () => {
   const page = readFileSync("app/chat/page.tsx", "utf8");
-  assert.match(page, /data-testid="preliminary-assessment" role="note"><strong>No claim estimate yet<\/strong><p>\{PRELIMINARY_ASSESSMENT_NOTICE\}<\/p>/);
+  assert.match(page, /data-testid="preliminary-assessment" role="note"><strong>No claim estimate yet<\/strong><p>Evidence still needs review\.<\/p>/);
   assert.match(page, /message\.answer\?\.disclaimer&&message\.answer\.disclaimer\.trim\(\)!==GENERIC_DISCLAIMER&&!\(message\.answer\.assessmentKind==="preliminary"&&message\.answer\.disclaimer\.trim\(\)===PRELIMINARY_ASSESSMENT_NOTICE\)&&/);
 });
 console.log(`claim sentence once: ${passed} passed, 0 failed`);
