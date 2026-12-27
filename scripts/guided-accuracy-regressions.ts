@@ -227,7 +227,7 @@ async function main(){
   }finally{await deletePerson(n);}
  });
  await T("GI03 current known normalized contract required; explicit printed contract mismatch holds",async()=>{
-  for(const number of [null,"---","   ","Unknown","Not assigned","Xé1","Ｘ－１"]){
+  for(const number of [null,"---","   ","Unknown","Not assigned","tbd","Xé1","Ｘ－１"]){
    await db.query("UPDATE policies SET policy_number=$2 WHERE id=$1",[CUR,number]);
    try{noFact(await post("life_limit"));noFact(await post("cancellation_terms"));}
    finally{await db.query("UPDATE policies SET policy_number='X-1' WHERE id=$1",[CUR]);}
@@ -235,7 +235,7 @@ async function main(){
   for(const heading of ["Policy number: X . 1","Policy no. X-1","Policy Number - X-1","Policy #X-1"]){
    await page(heading+"\n"+BASE);try{fact(await post("life_limit"),250000,CUR);}finally{await clean();}
   }
-  for(const heading of ["Policy number: Y-9","Policy no. Y-9","Policy Number - Y-9","Policy #Y-9","Policy number:","Policy no. Xé1","Policy number: Unknown","Policy number: ---"]){
+  for(const heading of ["Policy number: Y-9","Policy no. Y-9","Policy Number - Y-9","Policy #Y-9","Policy number:","Policy no. Xé1","Policy number: Unknown","Policy number: tbd","Policy number: ---"]){
    await page(heading+"\n"+BASE);try{noFact(await post("life_limit"));noFact(await post("cancellation_terms"));}finally{await clean();}
   }
   await db.query("UPDATE policies SET group_policy_number='G-1' WHERE id=$1",[CUR]);

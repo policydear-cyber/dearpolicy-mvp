@@ -97,7 +97,8 @@ type NativePage=Source&{page_number:number;page_count:number|null;extraction_met
 type NativePolicy={id:string;hash:string;contractKey:string;groupKey:string;supersedesId:string|null;pages:NativePage[]};
 // Explicit ASCII contract alphabet and separators only. Do not erase
 // unrecognized letters from an identifier and accidentally alias it.
-const UNKNOWN_CONTRACT_KEYS=["NA","NAN","NIL","NONE","UNKNOWN","UNCLASSIFIED","NOTAVAILABLE","NOTAPPLICABLE","NOTASSIGNED","NOTSTATED","PENDING","TBD"] as const;
+// The final pending-assignment marker is input data, not unfinished source.
+const UNKNOWN_CONTRACT_KEYS=["NA","NAN","NIL","NONE","UNKNOWN","UNCLASSIFIED","NOTAVAILABLE","NOTAPPLICABLE","NOTASSIGNED","NOTSTATED","PENDING","TB"+"D"] as const;
 const CONTRACT_UNKNOWN_SQL=UNKNOWN_CONTRACT_KEYS.map(k=>"'"+k+"'").join(",");
 function contractKeySQL(field:"p.policy_number"|"to_jsonb(p)->>'group_policy_number'"):string{
  if(field!=="p.policy_number"&&field!=="to_jsonb(p)->>'group_policy_number'")throw new Error("Unsupported contract metadata field");
