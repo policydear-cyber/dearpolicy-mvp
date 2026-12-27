@@ -31,7 +31,7 @@ test("wording or a booklet alone (on file): listed apart, never said to be missi
   assert.deepEqual(g.onFile, ["Hospitalisation"]); assert.ok(!g.missing.includes("Hospitalisation"));
   const t = text(html(g.missing, null, "Ama", g.onFile));
   assert.match(t, /Described in product info, not confirmed on Ama\u2019s own policy:Hospitalisation/);
-  assert.doesNotMatch(t.split("Found only")[0], /Hospitalisation/, "the on-file kind is not under 'No cover ... was found'");
+  assert.doesNotMatch(t.split("Described in product info")[0], /Hospitalisation/, "the on-file kind is not under 'No cover ... was found'");
   assert.equal(text(html([], null, "Ama", ["Travel"])).includes("Not found in"), false, "no 'not found' line when nothing is missing");
 });
 test("a kind found only in wording says what that means and what would show it as cover, never to buy anything", () => {

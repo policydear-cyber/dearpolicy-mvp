@@ -53,7 +53,7 @@ test("the ask box says \"your cover\" on the signed-in person's own Home (TE2 ro
   assert.equal(askWhose("Lee Wei Ming", true), "your");
   assert.equal(askWhose("Lee Wei Ming", false), "Lee Wei Ming’s");
   assert.equal(askWhose(null, false), "your family’s");
-  assert.match(readFileSync("components/home-attention.tsx", "utf8"), /<p>Ask about \{askWhose\(name, viewerIsPerson\)\} cover or a claim\.<\/p>/);
+  assert.match(readFileSync("components/home-attention.tsx", "utf8"), /<p>Questions about \{askWhose\(name, viewerIsPerson\)\} cover or claims<\/p>/);
 });
 
 test("the first steps don't assume a family (TE2 round 99 #1)", () => {

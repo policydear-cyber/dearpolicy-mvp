@@ -510,7 +510,7 @@ test("'not found in the uploaded documents' never becomes 'not covered' on house
 
 test("the empty Ask screen shows how to say what happened, and counts only documents already read", () => {
   const page = read("app/chat/page.tsx");
-  assert.match(page, /If something happened, say who and what, for example &ldquo;I was admitted to hospital last night&rdquo;\./);
+  assert.match(page, /For a claim, say who and what happened\./);
   assert.doesNotMatch(page, /my daughter was admitted/, "the example fits any household, with or without children (TE2 round 114 #3)");
   // Ready means finished reading AND a clean scan result, the same two statuses /api/policies uses for "clean".
   assert.match(page, /const READABLE_SCANS=new Set\(\["scan_clean","not_scanned_prototype"\]\)/);
@@ -525,8 +525,8 @@ test("the empty Ask screen shows how to say what happened, and counts only docum
   assert.match(page, /import \{ documentReadLabel, waitsForPassword \} from "@\/lib\/documents\/upload-problems"/);
   assert.match(page, /partly:policies\.filter\(p=>p\.processing_status==="ready"&&READABLE_SCANS\.has\(p\.quarantine_status\?\?""\)&&!documentReadLabel\(/);
   // Says what a partly read document means for answers (docs/copy.md), then where to fix it.
-  assert.ok(page.includes('{partly===1?"One document is":`${partly} documents are`} only partly read, so'), "singular and plural, only when some document is partly read");
-  assert.match(page, /only partly read, so an answer may miss what is printed on the parts not read\. <Link className="text-link" href="\/policies">See Documents<\/Link>/);
+  assert.ok(page.includes('{partly===1?"One document is":`${partly} documents are`} partly read.'), "singular and plural, only when some document is partly read");
+  assert.match(page, /Answers may miss details from the unread parts\. <Link className="text-link" href="\/policies">See Documents<\/Link>/);
   const welcome = page.slice(page.indexOf("function ChatWelcome"), page.indexOf("function ChatContent"));
   assert.ok(!/S\$|\$\d|covered|not covered/i.test(welcome.replace(/Answers use|say who and what/g, "")), "the welcome promises no amount or verdict");
 });
@@ -714,11 +714,11 @@ test("Documents: a long reading never promises a minute, keeps checking for an h
   assert.doesNotMatch(page, /usually takes under a minute|after ten minutes/i);
   assert.match(page, /elapsed > POLL_LIMIT_MS\) \{ setPollingPaused\(true\)/);
   // A first-timer is told what types work, that it is one file at a time, and what happens after upload (no time promise).
-  assert.match(page, /A PDF, Word \(\.docx\), scan or photo, up to \{MAX_UPLOAD_LABEL\}\. One file at a time\./);
+  assert.match(page, /PDF, Word \(\.docx\), scan or photo\. Up to \{MAX_UPLOAD_LABEL\}, one at a time\./);
   // The default "Who is this for?" choice posts no person and says so in words short enough for a phone.
   assert.match(page, /<option value="">Not sure: match by name<\/option>/);
   // The note shows only before a file is chosen, never while uploading or after a result (it would sit beside "Uploaded").
-  assert.match(page, /\{!file && !busy && !status \? <small className="field-note" data-testid="upload-next-note">Long documents can take many minutes\. You can leave this page\.<\/small>/);
+  assert.match(page, /\{!file && !busy && !status \? <small className="field-note" data-testid="upload-next-note">Reading continues if you leave this page\. Long documents may take several minutes\.<\/small>/);
   // The Details panel uses plain words, not the internal ones (Live tester, 27 Nov).
   assert.match(page, /plainAuthority\(d\.authorityLabel, !canManage\)/);
   assert.match(page, /<b>Cover this document shows<\/b>/);
@@ -760,7 +760,7 @@ test("Documents: a long reading never promises a minute, keeps checking for an h
   assert.equal((family.match(/setLoaded\(true\)/g) ?? []).length, 1);
   assert.equal((family.match(/setListKnown\(/g) ?? []).length, 1);
   assert.ok(family.indexOf("await fetch(\"/api/family\")") < family.indexOf("setListKnown("), "the list flag is set only after the fetch");
-  assert.ok(family.indexOf('<section className="profile-add-panel"') > 0 && family.indexOf('<section className="profile-add-panel"') < family.indexOf("family-start-note"), "the note sits in the owner's add panel, not the owner-only branch");
+  assert.match(family, /<section id="add-family" className="profile-add-panel"[^>]*>(?:(?!<\/section>)[\s\S])*data-testid="family-start-note"/, "the note sits in the owner's add panel");
   assert.match(page, /waitedMinutes >= LONG_WAIT_MINUTES \? "Still working\./);
   assert.match(page, /\}, \[activeCount, pollingPaused\]\);/);
   // An answer that is not the list changes nothing on screen, and only a check the person can see says so.

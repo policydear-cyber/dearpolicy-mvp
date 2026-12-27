@@ -31,7 +31,7 @@ test("a blank scan and a locked PDF: nothing can be answered yet, each said as w
   await page.goto("/chat");
   const welcome = page.getByTestId("chat-welcome");
   await expect(welcome.getByTestId("chat-nothing-readable")).toContainText("Nothing can be answered yet.");
-  await expect(welcome).not.toContainText("If something happened, say who and what");
+  await expect(welcome).not.toContainText("For a claim, say who and what happened.");
   await expect(welcome).toContainText("One document couldn’t be read, so answers can’t use it.");
   await expect(welcome.getByTestId("chat-locked-note")).toContainText("One PDF needs its password before answers can use it.");
   await expect(welcome.getByTestId("chat-locked-note").getByRole("link")).toHaveAttribute("href", "/policies#doc-locked-schedule");
@@ -52,4 +52,16 @@ test("one document still being read: the invitation stays", async ({ page }) => 
   const welcome = page.getByTestId("chat-welcome");
   await expect(welcome).toContainText("For a claim, say who and what happened.");
   await expect(welcome.getByTestId("chat-nothing-readable")).toHaveCount(0);
+});
+
+test("a partly read policy points to Documents and explains the limit on answers", async ({ page }) => {
+  await mock(page, [doc("partial", {
+    processing_status: "ready",
+    processing_message: "Ready. Page 4 could not be read, so anything printed only there is not available.",
+  })]);
+  await page.goto("/chat");
+  const note = page.getByTestId("chat-ready-note");
+  await expect(note).toContainText("One document is partly read. Answers may miss details from the unread parts.");
+  await expect(note.getByRole("link", { name: "See Documents" })).toHaveAttribute("href", "/policies");
+  await expect(page.getByRole("button", { name: "Cover on file" })).toBeVisible();
 });
