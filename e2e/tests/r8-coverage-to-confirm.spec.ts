@@ -126,3 +126,24 @@ test("a summary used as matching wording for someone's plan names them, not \"Co
   // A reference document linked to nobody at all still says so.
   await expect(page.locator(".document-card").filter({ hasText: "Travel brochure" }).getByTestId("covers-picker")).toContainText("Applies to nobody yet");
 });
+
+test("a link to a folded document opens its saved family assignment", async ({ page }) => {
+  const library = Array.from({ length: 10 }, (_, index) => ({
+    ...policies[0], id: `wording-${index}`, product_name: `Example wording ${index}`,
+    document_role: "policy_wording", personal_coverage_confirmed: false,
+    quarantine_status: "scan_clean",
+    linked_people: [{ id: "m1", name: "Alex Tan", relationship: "self", source: "upload_hint" }],
+  }));
+  await mock(page, rows, library);
+  await page.goto("/policies");
+  const folded = page.getByTestId("documents-more");
+  const picker = page.locator("#doc-wording-9").getByTestId("covers-picker");
+  await expect(folded).toBeVisible();
+  await expect(picker).toBeAttached();
+  await expect(picker).not.toBeVisible();
+
+  await page.goto("/policies#doc-wording-9");
+  await expect(picker).toBeVisible();
+  await picker.getByRole("button", { name: "Change", exact: true }).click();
+  await expect(picker.getByRole("button", { name: "Alex Tan", exact: true, pressed: true })).toBeVisible();
+});
