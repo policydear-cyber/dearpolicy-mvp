@@ -799,7 +799,7 @@ export default function PoliciesPage() {
         <Link className="button primary" href="/family"><Icon name="family"/> Add family members</Link>
       </div> : <form onSubmit={upload} className="upload-form">
         <div className="field upload-pick">
-          <input id="up-file" ref={fileInput} type="file" className="upload-file-input" accept={UPLOAD_ACCEPT} onChange={(e) => pickFile(e.target.files?.[0] ?? null)}/>
+          <input id="up-file" ref={fileInput} type="file" aria-label="Insurance document" className="upload-file-input" accept={UPLOAD_ACCEPT} onChange={(e) => pickFile(e.target.files?.[0] ?? null)}/>
           {/* A file dragged from the computer can be let go on this box; one that misses it never opens in place of the page (see the effect above). */}
           <label htmlFor="up-file" className={`upload-drop${file ? " chosen" : ""}${dragging ? " dragging" : ""}`} data-testid="upload-drop"
             onDragEnter={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDragging(true); } }}
@@ -807,7 +807,7 @@ export default function PoliciesPage() {
             onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false); }}
             onDrop={(e) => { e.preventDefault(); setDragging(false); dropFiles(e.dataTransfer.files); }}>
             <span className="upload-drop-mark" aria-hidden="true"><Icon name={file ? "documents" : "upload"}/></span>
-            
+
             {file
               ? <><span className="upload-drop-file">{file.name}</span><span className="upload-drop-hint">{fileSize(file.size)} · choose another</span></>
               : <><span className="upload-drop-cta">Choose a file or take a photo</span><span className="upload-drop-drag" aria-hidden="true">or drag it here</span><span className="upload-drop-hint">PDF, Word (.docx), scan or photo. Up to {MAX_UPLOAD_LABEL}, one at a time.</span></>}

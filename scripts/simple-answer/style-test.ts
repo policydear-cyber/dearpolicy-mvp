@@ -254,7 +254,9 @@ t("printed policy figures, premiums and conditional estimates carry distinct lab
   assert.match(mixed, /Conditional estimate/);
   assert.match(mixed, /Benefit 0\.<\/p>[\s\S]*?<strong>S\$1,000<\/strong>/, "benefit description appears before the amount");
   // A premium beside a worked figure is charged, not claimed.
-  assert.doesNotMatch(view([{ ...pc(0), charged: true }, worked]), /As printed</);
+  const charged = view([{ ...pc(0), charged: true }, worked]);
+  assert.match(charged, /<small>Premium<\/small>/);
+  assert.doesNotMatch(charged, /As printed</);
 });
 t("one person's cards are headed once even when a loose amount stops the once-lines (live 16 Dec: 'For <name>' on four cards)", () => {
   const cards = Array.from({ length: 3 }, (_, i) => ({ id: "r" + i, kind: "benefit_terms", personName: "Lim Ah Kow", text: "Benefit " + i + ".", fullText: "Benefit " + i + ".", conditions: [], amount: { text: "S$" + (i + 1) + ",000", currencyResolved: true, illustration: false } }));

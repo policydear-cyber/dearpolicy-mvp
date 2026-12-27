@@ -165,7 +165,7 @@ jobs:
           nohup node e2e/support/fake-services.mjs > logs/fake.log 2>&1 &
           nohup node e2e/support/fake-auth.mjs > logs/fake-auth.log 2>&1 &
           DEARPOLICY_WORKER_POLL_INTERVAL_MS=500 nohup npm run jobs:worker > logs/worker.log 2>&1 &
-          nohup npx next dev -p 3100 > logs/app.log 2>&1 &
+          nohup npx next dev --webpack -p 3100 > logs/app.log 2>&1 &
           for url in http://127.0.0.1:4010/__health http://127.0.0.1:4020/__health http://localhost:3100/api/health; do
             for i in $(seq 1 120); do curl -sf -o /dev/null "$url" && break; sleep 2; done
             curl -sf -o /dev/null "$url" || { echo "not ready: $url"; exit 1; }
@@ -175,7 +175,8 @@ jobs:
           done
       # In two halves with a fresh app between them: next dev keeps what it has compiled in memory, and one run of every
       # spec reached 12.5 GB, so GitHub shut the machine down part-way ("The runner has received a shutdown signal").
-      # --shard splits by file and leaves none out; what was compiled stays on disk (.next), so the restart is quick.
+      # --shard splits by file and leaves none out. This job uses Webpack because Turbopack has crashed
+      # after the restart while compiling /ledger, leaving the second shard without an app server.
       - name: Run the V1.1 sign-up / sign-in specs (first half)
         timeout-minutes: 110
         run: npx playwright test -c e2e/playwright.v11.config.ts --shard=1/2
@@ -184,7 +185,7 @@ jobs:
           pkill -f "next dev -p 3100" || true
           for i in $(seq 1 30); do curl -s -o /dev/null http://localhost:3100/api/health || break; sleep 1; done
           ! curl -s -o /dev/null http://localhost:3100/api/health || { echo "the old app is still running, so its memory was not freed"; exit 1; }
-          nohup npx next dev -p 3100 > logs/app-2.log 2>&1 &
+          nohup npx next dev --webpack -p 3100 > logs/app-2.log 2>&1 &
           for i in $(seq 1 120); do curl -sf -o /dev/null http://localhost:3100/api/health && break; sleep 2; done
           curl -sf -o /dev/null http://localhost:3100/api/health || { echo "the app did not come back"; tail -n 50 logs/app-2.log; exit 1; }
       - name: Run the V1.1 sign-up / sign-in specs (second half)

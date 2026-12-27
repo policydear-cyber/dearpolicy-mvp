@@ -50,6 +50,6 @@ test("one document still being read: the invitation stays", async ({ page }) => 
   await mock(page, [BLANK, doc("reading", { processing_status: "extracting", processing_message: null })]);
   await page.goto("/chat");
   const welcome = page.getByTestId("chat-welcome");
-  await expect(welcome).toContainText("If something happened, say who and what");
+  await expect(welcome).toContainText("For a claim, say who and what happened.");
   await expect(welcome.getByTestId("chat-nothing-readable")).toHaveCount(0);
 });

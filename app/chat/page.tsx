@@ -62,12 +62,18 @@ function PolicyLimits({limits}:{limits:PolicyStatedLimit[]}){
     </header>
     <div className="policy-limit-groups">{Array.from(groups,([title,entries])=><section className="policy-limit-group" key={title}>
       <h3>{title}</h3>
-      {entries.map((limit,i)=><div className="policy-stated-limit" key={i} data-testid="policy-limit-row">
-        <div className="policy-limit-figure">
-          {limit.ownerName?<span className="policy-limit-person">{limit.ownerName}</span>:null}
-          <strong>{limit.amountText}</strong>
-        </div>
-      </div>)}
+      {entries.map((limit, i) => {
+        const source = limitSourceLabel(limit);
+        const showSource = entries.some(other => other.ownerName === limit.ownerName
+          && other.amountText === limit.amountText && limitSourceLabel(other) !== source);
+        return <div className="policy-stated-limit" key={i} data-testid="policy-limit-row">
+          <div className="policy-limit-figure">
+            {limit.ownerName ? <span className="policy-limit-person">{limit.ownerName}</span> : null}
+            <strong>{limit.amountText}</strong>
+          </div>
+          {showSource ? <small className="policy-limit-row-source">{source}</small> : null}
+        </div>;
+      })}
       <LimitSources entries={entries}/>
     </section>)}</div>
   </section>;
@@ -698,7 +704,7 @@ function ChatContent(){
           {/* The assessment is shown as it is, never behind a toggle: the questions above it come first. */}
           {(()=>{const detail=<>
           {message.answer?.factFinding?.length?<div className="fact-finding" data-testid="fact-finding"><h2>What DearPolicy still needs</h2>{message.answer.factFinding.map((plan,i)=><div className="fact-finding-plan" key={i} data-status={plan.status}>
-            <div className="fact-finding-head"><strong>{plan.subjectName?plan.subjectName+" · ":""}{plan.label}</strong><span className="fact-finding-status">{factFindingStatusCopy[plan.status]}</span></div>
+            <div className="fact-finding-head"><h3>{plan.subjectName?plan.subjectName+" · ":""}{plan.label}</h3><span className="fact-finding-status">{factFindingStatusCopy[plan.status]}</span></div>
             {plan.missingDocuments.length?<p className="fact-finding-documents">Documents: {plan.missingDocuments.join("; ")}</p>:null}
             {plan.reportedAmountsIgnored.length?<p className="fact-finding-reported">Any amount you mentioned is recorded as you reported it. It is not used as your cover or to work out a claim.</p>:null}
           </div>)}</div>:null}

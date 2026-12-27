@@ -181,16 +181,23 @@ for (const size of SIZES) {
     test("same benefit title retains distinct original policy sources", async ({ page }) => {
       const base = ALL.find(c => c.id === "32-limits")!;
       const initial = base.answer.policyStatedLimits![0];
-      const altered = { ...initial, ownerName: "Another person", citation: { ...initial.citation, policyId: "other-demo-policy", policyName: "Other example policy", pageStart: 7, pageEnd: 7 }, quote: "Different original policy passage." };
+      const altered = { ...initial, citation: { ...initial.citation, policyId: "other-demo-policy", policyName: "Other example policy", pageStart: 7, pageEnd: 7 }, quote: "Different original policy passage." };
       await mockHousehold(page, { answer: { ...base.answer, policyStatedLimits: [initial, altered] } });
       await openChat(page);
       await ask(page, base.question);
       const section=page.getByTestId("policy-stated-limits");
       await expect(section).toBeVisible({ timeout: 20_000 });
       await expect(section.locator(".policy-limit-group")).toHaveCount(1);
-      await expect(section.getByTestId("policy-limit-row")).toHaveCount(2);
-      const source=section.locator(".policy-limit-source");
+      const rows = section.getByTestId("policy-limit-row");
+      await expect(rows).toHaveCount(2);
+      await expect(rows.locator(".policy-limit-figure strong")).toHaveText([initial.amountText, initial.amountText]);
+      await expect(rows.nth(0).locator(".policy-limit-row-source")).toContainText(initial.citation.policyName);
+      await expect(rows.nth(1).locator(".policy-limit-row-source")).toHaveText("Other example policy · p. 7");
+      const source = section.locator(".policy-limit-source");
       await expect(source).toHaveCount(1);
+      await expect(source).not.toHaveAttribute("open", "");
+      expect(await issues(page, size.minTarget)).toEqual([]);
+      await shot(page, size.name, "equal-figures-different-policies");
       await source.locator("summary").click();
       await expect(source.getByTestId("policy-limit-evidence")).toHaveCount(2);
       await expect(source.getByTestId("policy-limit-evidence").nth(0)).toContainText(initial.citation.policyName);
