@@ -159,21 +159,18 @@ for (const size of SIZES) {
         const row = group.getByTestId("policy-limit-row").nth(sameBefore);
         await expect(row.locator(".policy-limit-figure strong")).toHaveText(limit.amountText);
         if (limit.ownerName) await expect(row.locator(".policy-limit-person")).toHaveText(limit.ownerName);
-        const shared = group.locator(".policy-limit-source.shared");
-        const source = await shared.count() ? shared : row.locator(".policy-limit-source");
+        const source = group.locator(".policy-limit-source");
         const sameTitle = limits.filter(l => l.benefitTitle === limit.benefitTitle);
-        if (await shared.count()) {
-          expect(sameTitle.length).toBeGreaterThan(1);
-          for (const other of sameTitle) {
-            expect(other.citation).toEqual(limit.citation);
-            expect(other.quote).toBe(limit.quote);
-          }
-        }
-        await expect(source.locator("summary")).toContainText(limit.citation.policyName);
-        await expect(source.locator("blockquote")).not.toBeVisible();
+        await expect(source).toHaveCount(1);
+        await expect(source.getByTestId("policy-limit-evidence")).toHaveCount(sameTitle.length);
+        await expect(source.getByTestId("policy-limit-evidence").nth(sameBefore)).not.toBeVisible();
         await source.locator("summary").click();
-        await expect(source.locator("blockquote")).toBeVisible();
-        await expect(source.locator("blockquote")).toHaveText(limit.quote);
+        const evidence=source.getByTestId("policy-limit-evidence").nth(sameBefore);
+        await expect(evidence).toBeVisible();
+        await expect(evidence).toContainText(limit.citation.policyName);
+        await expect(evidence).toContainText(limit.amountText);
+        if(limit.ownerName)await expect(evidence).toContainText(limit.ownerName);
+        await expect(evidence.locator("blockquote")).toHaveText(limit.quote);
         await source.locator("summary").click();
       }
       await expect(section.locator("details[open]")).toHaveCount(0);
@@ -181,7 +178,7 @@ for (const size of SIZES) {
       await shot(page, size.name, "limits-collapsed");
     });
 
-    test("same benefit title with distinct policy sources does not share evidence", async ({ page }) => {
+    test("same benefit title retains distinct original policy sources", async ({ page }) => {
       const base = ALL.find(c => c.id === "32-limits")!;
       const initial = base.answer.policyStatedLimits![0];
       const altered = { ...initial, ownerName: "Another person", citation: { ...initial.citation, policyId: "other-demo-policy", policyName: "Other example policy", pageStart: 7, pageEnd: 7 }, quote: "Different original policy passage." };
@@ -192,10 +189,14 @@ for (const size of SIZES) {
       await expect(section).toBeVisible({ timeout: 20_000 });
       await expect(section.locator(".policy-limit-group")).toHaveCount(1);
       await expect(section.getByTestId("policy-limit-row")).toHaveCount(2);
-      await expect(section.locator(".policy-limit-source.shared")).toHaveCount(0);
-      await expect(section.getByTestId("policy-limit-row").nth(1).locator("summary")).toContainText("Other example policy");
-      await section.getByTestId("policy-limit-row").nth(1).locator("summary").click();
-      await expect(section.getByTestId("policy-limit-row").nth(1).locator("blockquote")).toHaveText(altered.quote);
+      const source=section.locator(".policy-limit-source");
+      await expect(source).toHaveCount(1);
+      await source.locator("summary").click();
+      await expect(source.getByTestId("policy-limit-evidence")).toHaveCount(2);
+      await expect(source.getByTestId("policy-limit-evidence").nth(0)).toContainText(initial.citation.policyName);
+      await expect(source.getByTestId("policy-limit-evidence").nth(0).locator("blockquote")).toHaveText(initial.quote);
+      await expect(source.getByTestId("policy-limit-evidence").nth(1)).toContainText("Other example policy");
+      await expect(source.getByTestId("policy-limit-evidence").nth(1).locator("blockquote")).toHaveText(altered.quote);
     });
 
     test("completed preliminary claim puts the status and evidence action before the full original explanation", async ({ page }) => {

@@ -3065,7 +3065,7 @@ button.nav-more-link { width: 100%; border: 0; background: transparent; font-fam
 .policy-limit-source > summary::before { content: "▸"; flex: none; }
 .policy-limit-source[open] > summary::before { content: "▾"; }
 .policy-limit-source > summary::-webkit-details-marker { display: none; }
-.policy-limit-source > blockquote { margin: 0 0 var(--sp-2); padding: var(--sp-2) var(--sp-3); border-inline-start: 2px solid var(--line-strong); background: var(--surface-2); color: var(--ink-2); font-size: var(--fs-sm); white-space: pre-wrap; overflow-wrap: anywhere; }
+.policy-limit-evidence > blockquote { margin: 0 0 var(--sp-2); padding: var(--sp-2) var(--sp-3); border-inline-start: 2px solid var(--line-strong); background: var(--surface-2); color: var(--ink-2); font-size: var(--fs-sm); white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (min-width: 1001px) {
   .chat-page { max-width: 1060px; margin-inline: auto; }
   .chat-page .message.assistant { max-width: 100%; }
@@ -3073,9 +3073,9 @@ button.nav-more-link { width: 100%; border: 0; background: transparent; font-fam
   .policy-limit-group:only-child { grid-column: 1 / -1; }
 }
 
-/* Shared source follows the people it supports. Individual sources remain on
-   individual rows. Status and next action come before a preliminary overview. */
-.policy-limit-source.shared { padding: 0 var(--sp-3); border-top: 1px solid var(--line); }
+/* Evidence follows the rows it supports, with every person-specific quote
+   retained. Status and next action come before a preliminary overview. */
+.policy-limit-source { padding: 0 var(--sp-3); border-top: 1px solid var(--line); }
 .preliminary-assessment { margin: var(--sp-2) 0 var(--sp-3); padding: var(--sp-3); border: 1px solid var(--unresolved-line); background: var(--surface-2); border-radius: var(--r-md); }
 .preliminary-assessment > strong { display: block; font-size: var(--fs-lg); line-height: 1.35; margin-bottom: var(--sp-1); color: var(--ink); }
 .message-body .preliminary-assessment p { font-size: var(--fs-sm); line-height: 1.45; margin: 0; color: var(--ink-2); }
@@ -3096,4 +3096,14 @@ button.nav-more-link { width: 100%; border: 0; background: transparent; font-fam
   .documents-page .upload-panel-compact .upload-drop { padding: var(--sp-2); min-height: 88px; }
   .home-ask-fab { position: static; width: 100%; justify-content: center; margin-top: var(--sp-3); box-shadow: none; }
   .home-ask-fab[data-hidden] { display: none; }
+}
+
+.policy-limit-evidence-list { display: grid; gap: var(--sp-2); }
+.policy-limit-evidence { display: grid; gap: var(--sp-1); min-width: 0; }
+.policy-limit-evidence + .policy-limit-evidence { border-top: 1px solid var(--line); padding-top: var(--sp-2); }
+.policy-limit-evidence > strong { font-size: var(--fs-sm); line-height: 1.4; }
+.policy-limit-evidence > small { font-size: var(--fs-xs); color: var(--ink-2); }
+@media (max-width: 620px) {
+  .home-cards .coverage-card.covered { padding-block: var(--sp-2); gap: var(--sp-1); }
+  .home-cards .coverage-grid[data-cols] { row-gap: var(--sp-4); }
 }
