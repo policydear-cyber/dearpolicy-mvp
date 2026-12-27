@@ -121,7 +121,8 @@ export default function SignupForm({ inviteOnly = false, footer = null, invitedN
           {askHousehold && <>
             <div className="account-field">
               <label htmlFor="su-household">Household name <span>(optional)</span></label>
-              <input id="su-household" suppressHydrationWarning type="text" autoFocus value={householdName} onChange={(e) => setHouseholdName(e.target.value)} />
+              <input id="su-household" suppressHydrationWarning type="text" autoFocus aria-describedby="su-household-hint" value={householdName} onChange={(e) => setHouseholdName(e.target.value)} />
+              <p id="su-household-hint" className="field-hint">Use a family name or your own name. You can change it later.</p>
             </div>
             <div className="account-field">
               <label htmlFor="su-currency">Policy currency</label>

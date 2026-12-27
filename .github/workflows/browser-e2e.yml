@@ -165,7 +165,8 @@ jobs:
           nohup node e2e/support/fake-services.mjs > logs/fake.log 2>&1 &
           nohup node e2e/support/fake-auth.mjs > logs/fake-auth.log 2>&1 &
           DEARPOLICY_WORKER_POLL_INTERVAL_MS=500 nohup npm run jobs:worker > logs/worker.log 2>&1 &
-          nohup npx next dev --webpack -p 3100 > logs/app.log 2>&1 &
+          nohup ./node_modules/.bin/next dev --webpack -p 3100 > logs/app.log 2>&1 &
+          printf '%s\n' "$!" > logs/app.pid
           for url in http://127.0.0.1:4010/__health http://127.0.0.1:4020/__health http://localhost:3100/api/health; do
             for i in $(seq 1 120); do curl -sf -o /dev/null "$url" && break; sleep 2; done
             curl -sf -o /dev/null "$url" || { echo "not ready: $url"; exit 1; }
@@ -182,10 +183,10 @@ jobs:
         run: npx playwright test -c e2e/playwright.v11.config.ts --shard=1/2
       - name: Start the app again, with its memory empty
         run: |
-          pkill -f "next dev -p 3100" || true
-          for i in $(seq 1 30); do curl -s -o /dev/null http://localhost:3100/api/health || break; sleep 1; done
-          ! curl -s -o /dev/null http://localhost:3100/api/health || { echo "the old app is still running, so its memory was not freed"; exit 1; }
-          nohup npx next dev --webpack -p 3100 > logs/app-2.log 2>&1 &
+          kill "$(cat logs/app.pid)" 2>/dev/null || true
+          for i in $(seq 1 30); do curl -s --max-time 2 -o /dev/null http://localhost:3100/api/health || break; sleep 1; done
+          ! curl -s --max-time 2 -o /dev/null http://localhost:3100/api/health || { echo "the old app is still running, so its memory was not freed"; exit 1; }
+          nohup ./node_modules/.bin/next dev --webpack -p 3100 > logs/app-2.log 2>&1 &
           for i in $(seq 1 120); do curl -sf -o /dev/null http://localhost:3100/api/health && break; sleep 2; done
           curl -sf -o /dev/null http://localhost:3100/api/health || { echo "the app did not come back"; tail -n 50 logs/app-2.log; exit 1; }
       - name: Run the V1.1 sign-up / sign-in specs (second half)
