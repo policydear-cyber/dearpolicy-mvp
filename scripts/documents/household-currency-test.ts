@@ -210,8 +210,8 @@ async function main() {
     const form = read("app/signup/SignupForm.tsx");
     assert.match(form, /const \[currency, setCurrency\] = useState\(""\)/);
     assert.match(form, /<option value="" disabled>Choose a currency/);
-    // Only a person who came from an invitation link (joining someone else's household) is not asked.
-    assert.match(form, /password\.length < 8 \|\| \(askHousehold && !currency\)/);
+    assert.match(form, /const needsCurrency = askHousehold && !currency;/);
+    assert.match(form, /disabled=\{busy \|\| !email\.trim\(\) \|\| password\.length < 8 \|\| needsCurrency\}/);
     // Not asked only where this sign-up makes no household: an invitation to join one, or invite-only sign-up, whose
     // household is made by the emailed link; the page that link opens asks, just as compulsorily.
     assert.match(form, /const askHousehold = !inviteNext && \(!inviteOnly \|\| currencyAsked\);/);
