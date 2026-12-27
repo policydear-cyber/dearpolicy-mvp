@@ -13,7 +13,8 @@ export const HISTORICAL_EXPORT_NOTICE = "Stored claim records and calculations a
 
 export class GuidedLegacyFlowHeld extends Error {}
 /** Authenticated API boundary in request-context. Preserve explicit owner
- * evidence deletion, chat cancellation/history deletion, household export. */
+ * evidence DELETE entry for its owner-authenticated availability response,
+ * chat cancellation/history deletion, and household export. */
 export function legacyFlowHeld(pathname: string, method: string, env: NodeJS.ProcessEnv = process.env): boolean {
   if (!guidedChatHeld(env)) return false;
   pathname=pathname.replace(/\/+$/,"");

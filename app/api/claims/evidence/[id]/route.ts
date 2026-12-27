@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { isUuid } from "@/lib/db/client";
+import { guidedChatHeld } from "@/lib/chat/guided-mode";
 import { requireHouseholdContext, requireHouseholdOwnerContext, routeErrorResponse } from "@/lib/auth/request-context";
 import { createUserSupabaseClient } from "@/lib/db/authz-client";
 import { getClaimSession } from "@/lib/claims/session";
@@ -82,6 +83,18 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 }
 
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  // Selective archive removal needs a separately verified transactional deletion flow.
+  // Do not fall through to the legacy mutation or its richer response in held mode.
+  if (guidedChatHeld()) {
+    try {
+      await requireHouseholdOwnerContext(request);
+      return NextResponse.json({ error: "Individual claim document removal is not available in this beta." }, { status: 503, headers: { "Cache-Control": "no-store" } });
+    } catch (error) {
+      const response = routeErrorResponse(error);
+      response.headers.set("Cache-Control", "no-store");
+      return response;
+    }
+  }
   try {
     const { id } = await params;
     const scoped = await scopedDocument(request, id, true);
