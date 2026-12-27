@@ -7,7 +7,7 @@ import { useCanManageHousehold, useHouseholdRole } from "@/components/household-
 import Link from "next/link";
 import { FormEvent,Suspense,useCallback,useEffect,useRef,useState } from "react";
 import { useSearchParams } from "next/navigation";
-import type { ChatAnswer,ClaimItem } from "@/types";
+import type { ChatAnswer,ClaimItem,PolicyStatedLimit } from "@/types";
 import { POLICY_STATED_LIMIT_LABEL,POLICY_STATED_LIMIT_NOTICE,PRELIMINARY_ASSESSMENT_NOTICE } from "@/lib/chat/monetary-boundary";
 import { formatMoney } from "@/lib/format/currency";
 import { documentCardTitle } from "@/lib/policies/document-name";
@@ -31,6 +31,36 @@ import { sendFailure, catchUpState, alreadySentLast } from "@/components/chat-se
 import { applyReplaced,type ReplacedAnswer } from "@/lib/chat/replaced-live";
 import { COVER_NOTE } from "@/lib/chat/cover-note";
 import { UpgradeLink, UpgradePrompt, usePlanStatus } from "@/components/plan-status";
+
+/** These are printed limits, never a claim estimate. Group only the identical benefit
+ * title: every original entry retains its own person, printed figure, source and quote.
+ * No totals, currency conversion, inference, or deduplication. */
+function PolicyLimits({limits}:{limits:PolicyStatedLimit[]}){
+  const groups=new Map<string,PolicyStatedLimit[]>();
+  for(const limit of limits){
+    const entries=groups.get(limit.benefitTitle);
+    if(entries)entries.push(limit);else groups.set(limit.benefitTitle,[limit]);
+  }
+  return <section className="policy-stated-limits" data-testid="policy-stated-limits" aria-label={POLICY_STATED_LIMIT_LABEL}>
+    <header className="policy-limits-header">
+      <h2>{POLICY_STATED_LIMIT_LABEL}</h2>
+      <p>{POLICY_STATED_LIMIT_NOTICE}</p>
+    </header>
+    <div className="policy-limit-groups">{Array.from(groups,([title,entries])=><section className="policy-limit-group" key={title}>
+      <h3>{title}</h3>
+      {entries.map((limit,i)=><div className="policy-stated-limit" key={i} data-testid="policy-limit-row">
+        <div className="policy-limit-figure">
+          {limit.ownerName?<span className="policy-limit-person">{limit.ownerName}</span>:null}
+          <strong>{limit.amountText}</strong>
+        </div>
+        <details className="policy-limit-source">
+          <summary><span>Source: {limit.citation.policyName}{limit.citation.pageStart!=null? " · p. "+limit.citation.pageStart+(limit.citation.pageEnd!=null&&limit.citation.pageEnd!==limit.citation.pageStart?"–"+limit.citation.pageEnd:""):""}</span></summary>
+          <blockquote>{limit.quote}</blockquote>
+        </details>
+      </div>)}
+    </section>)}</div>
+  </section>;
+}
 
 /* V1.1: an answer shows a direct answer, its sources (collapsed), any real
  * uncertainty, and one next question or action. Internal working -- what the
@@ -650,10 +680,7 @@ function ChatContent(){
           </div>)}</div>:null}
           {message.answer?.knownFacts?.length?<div className="known-facts"><strong>What we know so far, and what isn&rsquo;t clear yet</strong><div>{message.answer.knownFacts.map((f,i)=><span key={i}>{shown(f)}</span>)}</div></div>:null}
           {message.answer?.assessmentKind==="preliminary"?<div className="preliminary-assessment" data-testid="preliminary-assessment"><small>Preliminary claim assessment</small><p>{PRELIMINARY_ASSESSMENT_NOTICE}</p></div>:null}
-          {message.answer?.policyStatedLimits?.length?<div className="policy-stated-limits" data-testid="policy-stated-limits">{message.answer.policyStatedLimits.map((limit,i)=><div className="policy-stated-limit" key={i}>
-            <small>{POLICY_STATED_LIMIT_LABEL}</small><strong>{limit.amountText}</strong><span>{limit.ownerName?limit.ownerName+" · ":""}{limit.benefitTitle}</span>
-            <p>{POLICY_STATED_LIMIT_NOTICE}</p><em>From {limit.citation.policyName}, page {limit.citation.pageStart}: “{limit.quote.length>200?limit.quote.slice(0,197)+"…":limit.quote}”</em>
-          </div>)}</div>:null}
+          {message.answer?.policyStatedLimits?.length?<PolicyLimits limits={message.answer.policyStatedLimits}/>:null}
           {message.answer?.claimItems.some(item=>item.status!=="not_applicable")?<div className="claim-results">{message.answer.claimItems.filter(item=>item.status!=="not_applicable").map((item,i)=><div className={"claim-result "+item.status} key={i}>
             <div className="claim-result-head"><strong>{item.title}</strong><span>{statusCopy[item.status]}</span></div>{item.preliminaryStatus?<span className="preliminary-status">{preliminaryStatusCopy[item.preliminaryStatus]}</span>:null}<p>{shown(item.reason)}</p>
             {item.conditions.length?<details className="claim-conditions"><summary>{item.conditions.length===1?"1 condition":item.conditions.length+" conditions"}</summary><ul>{item.conditions.map((c,j)=><li key={j}>{shown(c)}</li>)}</ul></details>:null}

@@ -141,6 +141,37 @@ for (const size of SIZES) {
       expect(sent).toBe(0);
     });
 
+    test("policy limits group exact benefit titles without merging people or evidence", async ({ page }) => {
+      const base = ALL.find(c => c.id === "32-limits")!;
+      const limits = base.answer.policyStatedLimits!;
+      expect(limits.length).toBeGreaterThan(1);
+      await mockHousehold(page, { answer: base.answer });
+      await openChat(page);
+      await ask(page, base.question);
+      const section = page.getByTestId("policy-stated-limits");
+      await expect(section).toBeVisible({ timeout: 20_000 });
+      await expect(section.locator(".policy-limit-group")).toHaveCount(new Set(limits.map(l => l.benefitTitle)).size);
+      await expect(section.getByTestId("policy-limit-row")).toHaveCount(limits.length);
+      await expect(section.getByText("This is the maximum or benefit amount stated in the policy. It is not an estimate of what the insurer will pay for this event.", { exact: true })).toHaveCount(1);
+      for (const [index, limit] of limits.entries()) {
+        const group = section.locator(".policy-limit-group").filter({ has: page.getByRole("heading", { name: limit.benefitTitle, exact: true }) });
+        const sameBefore = limits.slice(0, index).filter(l => l.benefitTitle === limit.benefitTitle).length;
+        const row = group.getByTestId("policy-limit-row").nth(sameBefore);
+        await expect(row.locator(".policy-limit-figure strong")).toHaveText(limit.amountText);
+        if (limit.ownerName) await expect(row.locator(".policy-limit-person")).toHaveText(limit.ownerName);
+        await expect(row.locator("summary")).toContainText(limit.citation.policyName);
+        await expect(row.locator("blockquote")).not.toBeVisible();
+        const summary = row.locator("summary");
+        await summary.click();
+        await expect(row.locator("blockquote")).toBeVisible();
+        await expect(row.locator("blockquote")).toHaveText(limit.quote);
+        await summary.click();
+      }
+      await expect(section.locator("details[open]")).toHaveCount(0);
+      expect(await issues(page, size.minTarget)).toEqual([]);
+      await shot(page, size.name, "limits-collapsed");
+    });
+
     for (const c of size.cases) {
       test(`${c.id}: ${c.question.slice(0, 50)}`, async ({ page }) => {
         const errors = watchConsole(page);
