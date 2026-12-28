@@ -1,7 +1,5 @@
-/** Scripted test: the landing page's currency line says what happens to a bare "$" in plain words (docs/copy.md: no
- * "bare"; the Live tester flagged it as jargon on 26 Nov) and matches the sign-up page's own hint, and the line never
- * promises more than the app does (the household's currency applies only where a document prints none). Source check.
- *   npm run -s format:landing-copy-test */
+/** Public landing is outcome-led; currency rules stay in the contextual sign-up and household controls. Source checks.
+ * npm run -s format:landing-copy-test */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
@@ -11,10 +9,20 @@ function test(name: string, fn: () => void) {
   try { fn(); passed++; } catch (error) { failures.push(`${name}: ${error instanceof Error ? error.message : String(error)}`); }
 }
 const landing = readFileSync("app/welcome/page.tsx", "utf8");
-const line = /text: "(We keep the currency[^"]*)"/.exec(landing)?.[1] ?? "";
+const signup = readFileSync("app/signup/SignupForm.tsx", "utf8");
+const household = readFileSync("app/household/page.tsx", "utf8");
+const prompt = readFileSync("components/household-currency-prompt.tsx", "utf8");
 
-test("L1 the currency line exists and keeps what the document prints", () => { assert.match(line, /^We keep the currency shown\./); });
-test("L2 it says what happens when a document shows only a dollar sign, in plain words", () => { assert.match(line, /For \\u201c\$\\u201d alone, we use the currency you choose at sign-up\.$/); });
+test("L1 landing omits technical standalone currency guidance and its obsolete fine-print container", () => {
+  assert.doesNotMatch(landing, /We keep the currency shown|currency you choose at sign-up|landing-fineprint|FINE_PRINT/);
+});
+test("L2 contextual sign-up, prompted choice and household settings retain the real currency rule", () => {
+  assert.match(signup, /<select id="su-currency"[^>]*required[^\n]*aria-describedby="su-currency-hint"/);
+  assert.match(signup, /Used for amounts without a currency\. Change it later in Account settings\./);
+  assert.match(prompt, /DearPolicy uses it only for amounts a document prints without a currency\. A currency the document prints always comes first\./);
+  assert.match(household, /Amounts printed with only “\$” or no currency are read in this currency\. A currency printed in the document, such as S\$ or US\$, comes first\./);
+  assert.match(household, /Until you choose, DearPolicy doesn\\u2019t assume one\./);
+});
 test("L3 no jargon: the word 'bare' and the claim 'never guessed' are gone from the landing page", () => { assert.doesNotMatch(landing, /\bbare\b/i); assert.doesNotMatch(landing, /never guessed/i); });
 
 const reset = readFileSync("app/reset-password/page.tsx", "utf8");
