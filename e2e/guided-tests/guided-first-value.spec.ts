@@ -184,6 +184,54 @@ async function uploadAndVerify(db:Client,page:Page,h:string,m:string,d:Awaited<R
  expect(result.body.facts[0]).toMatchObject({kind:"printed_limit",policyId,page:1,excerpt:d.line,amountText:"S$"+d.amount.toLocaleString("en-US")});
  return policyId;
 }
+// E7: re-use the exact uploaded source, no extra seeded fact or model call.
+// Home intentionally displays a source-labelled status, not an amount. Its
+// actual payload supplies Coverage's amount. Assert both layers honestly.
+async function crossSurface(page:Page,memberId:string,policyId:string,d:Awaited<ReturnType<typeof nativeFixture>>,foreign:Awaited<ReturnType<typeof nativeFixture>>,foreignPolicyId:string){
+ const amount="S$"+d.amount.toLocaleString("en-US"), foreignAmount=foreign.amount.toLocaleString("en-US");
+ const homePath="/api/dashboard?familyMemberId="+encodeURIComponent(memberId)+"&poll=1";
+ const home=await api(page,homePath);expect(home.status).toBe(200);expect(home.body.activeMember?.id).toBe(memberId);
+ const death=home.body.coverages.filter((c:any)=>c.category==="Death");expect(death).toHaveLength(1);
+ expect(death[0]).toMatchObject({status:"covered",amount:d.amount,currency:"SGD",reviewRequired:false,count:1});
+ expect(JSON.stringify([death[0].policyNames,death[0].sources])).toContain("GuidedLife"+d.tag);
+ expect(JSON.stringify(home.body)).not.toContain(foreignPolicyId);expect(JSON.stringify(home.body)).not.toContain("GuidedLife"+foreign.tag);
+ expect(JSON.stringify(home.body)).not.toContain(foreignAmount);expect(JSON.stringify(home.body)).not.toContain(String(foreign.amount));
+ const coverPath="/coverage?member="+encodeURIComponent(memberId)+"&category=Death";
+ const coverage=await api(page,"/api/coverage?familyMemberId="+encodeURIComponent(memberId)+"&category=Death");
+ expect(coverage.status).toBe(200);expect(coverage.body.member).toMatchObject({id:memberId,name:NAME});expect(coverage.body.verdict).toBe("covered");
+ const lines=coverage.body.confirmed.filter((r:any)=>r.policy_id===policyId);expect(lines).toHaveLength(1);
+ expect(lines[0]).toMatchObject({currency:"SGD",source_page:1,evidence_verified:true,evidence_text:d.line});expect(Number(lines[0].amount)).toBe(d.amount);
+ expect(JSON.stringify(coverage.body)).not.toContain(foreignPolicyId);expect(JSON.stringify(coverage.body)).not.toContain("GuidedLife"+foreign.tag);
+ expect(JSON.stringify(coverage.body)).not.toContain(foreignAmount);expect(JSON.stringify(coverage.body)).not.toContain(String(foreign.amount));
+ await page.goto("/");
+ const person=page.getByRole("group",{name:"Whose cover"}).getByRole("button",{name:/Avery Example/});
+ await expect(person).toHaveCount(1);await person.click();await expect(person).toHaveAttribute("aria-pressed","true");
+ const card=page.getByTestId("home-cards").locator("a.coverage-card").filter({hasText:"Death"});
+ await expect(card).toHaveCount(1);await expect(card).toHaveAttribute("href",coverPath);
+ await expect(card).toContainText("Cover found");await expect(card).toContainText(new RegExp("GuidedLife"+d.tag,"i"));
+ // This status-only product design is intentional: don't fabricate an amount
+ // or age qualifier on Home. The authenticated API provides the amount.
+ await expect(card).not.toContainText(amount);await expect(card).not.toContainText(foreignAmount);
+ await card.click();await expect(page).toHaveURL(u=>u.pathname==="/coverage"&&u.searchParams.get("member")===memberId&&u.searchParams.get("category")==="Death");
+ const sourceCard=page.locator(".evidence-card").filter({hasText:new RegExp("GuidedLife"+d.tag,"i")}).filter({has:page.locator(".source-details")});
+ await expect(sourceCard).toHaveCount(1);await expect(sourceCard.locator(".evidence-amount")).toContainText(amount);
+ await expect(sourceCard.locator(".evidence-meta")).toContainText("Page 1");
+ const details=sourceCard.locator("details.source-details");await details.locator("summary").click();
+ await expect(details.locator("blockquote")).toHaveText("“"+d.line+"”");await expect(details.locator("blockquote")).toBeVisible();
+ await expect(sourceCard).not.toContainText(foreignAmount);
+}
+async function crossSurfaceForeign(page:Page,foreignMemberId:string,ownMemberId:string,foreignPolicyId:string,foreign:Awaited<ReturnType<typeof nativeFixture>>){
+ // Dashboard deliberately falls back to a current household member on an
+ // unknown requested id, whereas Coverage's exact subject returns 404.
+ const home=await api(page,"/api/dashboard?familyMemberId="+encodeURIComponent(foreignMemberId)+"&poll=1");
+ expect(home.status).toBe(200);expect(home.body.activeMember?.id).toBe(ownMemberId);
+ const secret=foreign.amount.toLocaleString("en-US");
+ for(const value of [foreignPolicyId,"GuidedLife"+foreign.tag,secret,String(foreign.amount)])expect(JSON.stringify(home.body)).not.toContain(value);
+ const coverage=await api(page,"/api/coverage?familyMemberId="+encodeURIComponent(foreignMemberId)+"&category=Death");
+ expect(coverage.status).toBe(404);
+ for(const value of [foreignPolicyId,"GuidedLife"+foreign.tag,secret,String(foreign.amount)])expect(JSON.stringify(coverage.body)).not.toContain(value);
+}
+
 test("invited accounts, real native upload and worker, cited guided fact, household member/revoke and isolation",async({browser})=>{
  test.setTimeout(15*60_000);guard();
  // Positive exact HMR boundary and negative nonmatching origin/path/query controls.
@@ -209,6 +257,9 @@ test("invited accounts, real native upload and worker, cited guided fact, househ
   phase("upload-b");const pb=await uploadAndVerify(db,b.page,B.householdId,B.memberId,dbb);expect(pa).not.toBe(pb);
   const afterScan=await stats();expect(afterScan.submissions-beforeScan.submissions).toBe(2);expect(afterScan.verdicts.clean-beforeScan.verdicts.clean).toBe(2);expect(afterScan.analysisPolls-beforeScan.analysisPolls).toBeGreaterThanOrEqual(2);expect(afterScan.rejectedAuth).toBe(beforeScan.rejectedAuth);expect(afterScan.providerErrors).toBe(beforeScan.providerErrors);expect(afterScan.verdicts.malicious).toBe(beforeScan.verdicts.malicious);expect(afterScan.verdicts.pending).toBe(beforeScan.verdicts.pending);
   phase("guided");const modelBefore=Number((await db.query("SELECT count(*) n FROM model_executions")).rows[0].n);
+  await crossSurface(a.page,A.memberId,pa,da,dbb,pb);
+  await crossSurface(b.page,B.memberId,pb,dbb,da,pa);
+  await crossSurfaceForeign(b.page,A.memberId,B.memberId,pa,da);
   // UI selects the same actual person/source and follows the real document link.
   await a.page.goto("/chat");const g=a.page.getByTestId("guided-ask");await expect(g).toBeVisible();await expect(g.locator("textarea")).toHaveCount(0);
   await a.page.getByLabel("Whose policy?").selectOption(A.memberId);await a.page.getByLabel("What would you like to check?").selectOption("life_limit");
@@ -222,15 +273,20 @@ test("invited accounts, real native upload and worker, cited guided fact, househ
   const accept=await api(b.page,"/api/household/invitations/accept",{method:"POST",body:{token:inv.body.token}});expect(accept.status).toBe(200);expect(accept.body.householdId).toBe(A.householdId);
   const member=await api(b.page,"/api/chat/guided");expect(member.body).toMatchObject({householdId:A.householdId,owner:false});expect(member.body.people).toContainEqual({id:A.memberId,name:NAME});
   const asMember=await ask(b.page,A.householdId,A.memberId);expect(asMember.status).toBe(200);expect(asMember.body.facts).toHaveLength(1);expect(asMember.body.facts[0]).toMatchObject({policyId:pa,page:1,amountText:"S$250,000",excerpt:da.line});
+  await crossSurface(b.page,A.memberId,pa,da,dbb,pb);
+  await crossSurfaceForeign(b.page,B.memberId,A.memberId,pb,dbb);
   noFact(await ask(b.page,A.householdId,B.memberId),"999,000",404,pb);
   phase("revoke");const remove=await api(a.page,"/api/household/members/"+B.userId,{method:"DELETE"});expect(remove.status).toBe(200);
   expect((await db.query("SELECT 1 FROM household_members WHERE household_id=$1 AND user_id=$2",[A.householdId,B.userId])).rows).toEqual([]);
   noFact(await ask(b.page,A.householdId,A.memberId),"250,000",409,pa);
+  await crossSurfaceForeign(b.page,A.memberId,B.memberId,pa,da);
+  await crossSurface(b.page,B.memberId,pb,dbb,da,pa);
   const ownAgain=await ask(b.page,B.householdId,B.memberId);expect(ownAgain.status).toBe(200);expect(ownAgain.body.facts[0]).toMatchObject({policyId:pb,amountText:"S$999,000"});
   expect(Number((await db.query("SELECT count(*) n FROM model_executions")).rows[0].n)).toBe(modelBefore);
   expect(a.hmrCount(),"owner development HMR socket was intercepted").toBeGreaterThanOrEqual(1);
   expect(b.hmrCount(),"second browser development HMR socket was intercepted").toBeGreaterThanOrEqual(1);
   expect(external).toEqual([]);
+  console.log("GUIDED E7 CROSS SURFACE: same source native upload, Home status and amount payload, Coverage exact row/qualifier/page, Ask source, member and revoke/foreign controls");
   console.log("GUIDED FIRST VALUE: actual invite signup + two uploads/jobs + exact cited native facts + membership/revocation and no foreign fact; no guided model execution");
  }finally{
   try{phase("teardown");}finally{
