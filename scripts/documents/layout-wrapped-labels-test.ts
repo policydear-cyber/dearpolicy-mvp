@@ -15,7 +15,7 @@ async function test(name: string, fn: () => unknown) {
 }
 
 async function main() {
-  const { checkLines, crossCheckPages, NOT_CHECKED } = await import("@/lib/documents/layout-check");
+  const { checkLines, crossCheckPages, NOT_CHECKED, scrambleSigns, suspectPages } = await import("@/lib/documents/layout-check");
   const confirmed = (text: string, image: string, page = 2) => {
     const r = checkLines(text, image, page);
     assert.equal(r.agree, true, `expected agreement, got: ${r.why}\n${r.text}`);
@@ -168,6 +168,47 @@ async function main() {
   // Control: rows that already match line for line are unchanged.
   await test("C1 one-line rows still agree", () => confirmed(
     "Schedule\nDeath Benefit\t200,000.00\nPremium\t120.00", "Schedule\nDeath Benefit\t200,000.00\nPremium\t120.00"));
+
+  // ---- 3. Explicitly keyed payment schedules, not a scrambled table ----
+  const datedPremium = "Payment Schedule\nPremium history\nPayment date\tPremium\n01.01.2025\t1,204.50\n01.02.2025\t1,305.60\n01.03.2025\t1,406.70";
+  const flagged = (text: string) => suspectPages([{ pageNumber: 1, text, extractionMethod: "native" }]);
+  await test("D1 exact tab-separated valid payment dates are row keys, not detached amounts", () => {
+    assert.deepEqual(scrambleSigns(datedPremium), []);
+    assert.deepEqual(flagged(datedPremium), []);
+    const leap = datedPremium.replace("01.02.2025", "29.02.2024");
+    assert.deepEqual(flagged(leap), []);
+    const same = checkLines(datedPremium, datedPremium, 1);
+    assert.equal(same.agree, true, `exact dated premium rows agree: ${same.why}`);
+    assert.equal(same.text, datedPremium, "the exact date and premium remain paired");
+  });
+  await test("D2 only the exact labelled, complete two-column date/premium table is exempt", () => {
+    for (const changed of [
+      datedPremium.replace("Payment date\tPremium", "Sum assured\tPremium"),
+      datedPremium.replace("01.02.2025", "01.01.2025"),
+      datedPremium.replace("01.02.2025", "30.02.2025"),
+      datedPremium.replace("01.02.2025", "29.02.2025"),
+      datedPremium.replace("01.02.2025\t1,305.60", "01.02.2025\tUS$1,204.50"),
+      datedPremium.replace("01.02.2025", "0.02.2025"),
+      datedPremium.replace("01.02.2025", "250,000"),
+      datedPremium.replace("Payment date\tPremium", "Payment date\tPremium\tCover"),
+      datedPremium.replace("01.02.2025\t1,305.60", "01.02.2025\t1,204.50\t50,000"),
+      datedPremium.replace("01.02.2025\t1,305.60", "01.02.2025\t1204.5"),
+      datedPremium.replace("01.02.2025\t1,305.60", "01.02.2025\t1,204.501,204.50"),
+    ]) assert.deepEqual(flagged(changed), [1], "ambiguous table must still be checked");
+    assert.deepEqual(flagged("Benefits\nDeath Benefit\nTotal Disability\nCritical Illness\n200,000.00\n200,000.00\n100,000.00"), [1]);
+    // The source verifier still compares date and premium together, in the same row.
+    const originalSecond = "01.02.2025\t1,305.60";
+    for (const image of [
+      datedPremium.replace("01.01.2025\t1,204.50", "01.01.2025\t1,305.60").replace(originalSecond, "01.02.2025\t1,204.50"),
+      datedPremium.replace(originalSecond + "\n", ""),
+      datedPremium.replace(originalSecond, "01.02.2025\t1,305.61"),
+      datedPremium.replace(originalSecond, "02.02.2025\t1,305.60"),
+    ]) {
+      const checked = checkLines(datedPremium, image, 1);
+      assert.equal(checked.agree, false, "a different date/amount pairing must not confirm");
+      assert.ok(!checked.text || !checked.text.split("\n").includes(originalSecond), "unconfirmed row is not handed on");
+    }
+  });
 
   if (failures.length) { console.error(failures.join("\n")); console.error(`${passed} passed, ${failures.length} failed`); process.exit(1); }
   console.log(`layout-wrapped-labels: ${passed} passed, 0 failed`);

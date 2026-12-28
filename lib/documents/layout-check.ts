@@ -73,7 +73,22 @@ export function scrambleSigns(text: string): string[] {
     // alone under "Sum Assured  Premium" still leave the plan labels above unpaired (TE UC-2).
     const rows = run;
     const header = labels > 0 && cells(lines[i + labels - 1]) >= 2 && values > 0 && rows.every((r) => cells(r) === cells(lines[i + labels - 1]) && !AMOUNT.test(r.split("\t")[0]));
-    if (labels >= 3 && values >= 3 && amounts >= 2 && !header) { signs.push("labels came out before their values"); break; }
+    // A payment date written with dots also matches AMOUNT, despite being the explicit key of its own premium row.
+    // Exempt only the exact two-column date/premium table with full distinct valid dates and complete premium cells.
+    // All other tables (including ambiguous money keys) still require the existing check.
+    const paymentDates = new Set<string>();
+    const datedPremiumHeader = labels > 0 && /^Payment date\tPremium$/i.test(lines[i + labels - 1]) && values > 0
+      && rows.every((row) => {
+        const [date, premium, ...extra] = row.split("\t").map((cell) => cell.trim());
+        const m = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(date);
+        if (extra.length || !m || !premium || !/^(?:\d+|\d{1,3}(?:,\d{3})+)\.\d{2}$/.test(premium) || paymentDates.has(date)) return false;
+        const [, day, month, year] = m.map(Number);
+        const parsed = new Date(Date.UTC(year, month - 1, day));
+        if (parsed.getUTCFullYear() !== year || parsed.getUTCMonth() !== month - 1 || parsed.getUTCDate() !== day) return false;
+        paymentDates.add(date);
+        return true;
+      });
+    if (labels >= 3 && values >= 3 && amounts >= 2 && !header && !datedPremiumHeader) { signs.push("labels came out before their values"); break; }
     i += Math.max(0, labels - 1);
   }
   return signs;
