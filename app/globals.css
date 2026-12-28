@@ -3187,3 +3187,10 @@ button.nav-more-link { width: 100%; border: 0; background: transparent; font-fam
   .dashboard-page .home-ask-panel { padding: var(--sp-3); }
 }
 @media (prefers-reduced-motion: reduce) { .dashboard-page .home-cards .coverage-card.covered:hover { transform: none; } }
+
+/* The Home redesign must keep all five tab words within a narrow phone.
+   Preserve existing label sizing, touch heights and flexible widths; remove only side padding here. */
+@media (max-width: 380px) {
+  .app-shell:has(.dashboard-page) .nav.nav-tabbed { inline-size: 100%; max-inline-size: 100%; min-inline-size: 0; }
+  .app-shell:has(.dashboard-page) .nav.nav-tabbed .nav-item { min-inline-size: 0; padding-inline: 0; }
+}

@@ -40,11 +40,8 @@ jobs:
           nohup npx next dev -p 3200 > logs/app.log 2>&1 &
           for i in $(seq 1 120); do curl -sf -o /dev/null --max-time 180 http://localhost:3200/chat && break; sleep 2; done
           for p in /chat /claims /claims/warm-up; do curl -s -o /dev/null --max-time 180 "http://localhost:3200$p" || true; done
-      - name: Chat answers and claim screens render cleanly (phone, desktop, dark)
-        run: npm run e2e:r8-render
-      - name: App log on failure
-        if: failure()
-        run: tail -n 150 logs/app.log
+      - name: Capture synthetic visual review and original larger-text checks
+        run: npx playwright test -c e2e/playwright.r8.config.ts r8-dashboard-visual-review.spec.ts r8-documents-visual-review.spec.ts r8-larger-text.spec.ts
       - name: Validate complete synthetic visual review inventory
         if: success()
         run: |
@@ -88,10 +85,25 @@ jobs:
               g,b = d["geometry"],d["bottom"]
               assert (g["width"],g["height"]) == (w,h)
               assert g["font"] is True and g["scrollY"] == 0 and g["scrollWidth"] <= w
-              assert g["scrollHeight"] >= h and b["documentHeight"] == g["scrollHeight"]
+              assert g["scrollHeight"] >= h and d["topAfter"] == g
+              assert g["lastContentBottom"] is not None and 0 < g["lastContentBottom"] <= g["rootBottom"]+1
+              assert 0 < g["rootBottom"] <= g["scrollHeight"]+1
               assert abs(b["scrollY"]+b["viewport"]-b["documentHeight"]) <= 1
+              assert (b["width"],b["height"]) == (w,h) and b["scrollWidth"] <= w
               assert b["lastContentBottom"] is not None and 0 < b["lastContentBottom"] <= b["rootBottom"]+1
               assert 0 < b["rootBottom"] <= b["documentHeight"]+1
+              delta = g["scrollHeight"]-b["documentHeight"]
+              assert d["captureDelta"]["pixels"] == delta
+              if abs(delta)>1:
+                  assert kind=="scenario" and w==390 and g["fab"]["visible"] is True and g["fab"]["position"]=="static"
+                  assert b["fab"]["visible"] is False and b["fab"]["display"]=="none"
+                  flow=g["fab"]["flow"]
+                  assert flow>0 and abs(delta-flow)<=1 and d["captureDelta"]["explainedFabFlow"]==flow
+                  assert abs((g["rootBottom"]-b["rootBottom"])-delta)<=1
+              else:
+                  assert d["captureDelta"]["explainedFabFlow"]==0
+              if kind=="role":
+                  assert abs(delta)<=1 and abs(g["rootBottom"]-b["rootBottom"])<=1 and abs(g["lastContentBottom"]-b["lastContentBottom"])<=1
               if kind == "role":
                   labels = ["Some amounts not used","Some pages not read","Not fully read","Not fully read","Some pages not read","Ready"] if variant=="baseline" else ["Details to check","Pages to check","Cover to check","Details to check","Pages to check","Ready"]
                   assert d["expected"] == labels
@@ -117,3 +129,8 @@ jobs:
             e2e-results/r8-pw/**/visual-review-*.json
           if-no-files-found: error
           retention-days: 7
+      - name: Chat answers and claim screens render cleanly (phone, desktop, dark)
+        run: npm run e2e:r8-render
+      - name: App log on failure
+        if: failure()
+        run: tail -n 150 logs/app.log

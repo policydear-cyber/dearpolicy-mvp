@@ -75,22 +75,45 @@ for(const role of ["owner","member"] as const)for(const [width,height] of [[390,
     // Next dev indicator only; not product DOM or content.
     await page.addStyleTag({content:"nextjs-portal{display:none!important}"});
     await page.evaluate(()=>window.scrollTo(0,0));await page.evaluate(()=>new Promise<void>(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));
-    const geometry=await page.evaluate(()=>({width:innerWidth,height:innerHeight,scrollHeight:document.documentElement.scrollHeight,scrollWidth:document.documentElement.scrollWidth,font:document.fonts.check("16px Sora"),scrollY}));
+    const measure=()=>page.evaluate(()=>{
+      const doc=document.documentElement,root=document.querySelector(".documents-page")!,last=[...root.querySelectorAll(".document-card")].at(-1);
+      return {width:innerWidth,height:innerHeight,scrollHeight:doc.scrollHeight,scrollWidth:doc.scrollWidth,font:document.fonts.check("16px Sora"),scrollY,rootBottom:root.getBoundingClientRect().bottom+scrollY,lastContentBottom:last?last.getBoundingClientRect().bottom+scrollY:null,navBottom:document.querySelector("nav.nav")?.getBoundingClientRect().bottom??null};
+    });
+    const geometry=await measure();
     expect(geometry.width).toBe(width);expect(geometry.height).toBe(height);expect(geometry.scrollWidth).toBeLessThanOrEqual(width);expect(geometry.font).toBe(true);expect(geometry.scrollY).toBe(0);
     expect(external).toEqual([]);expect(mutations).toEqual([]);expect(unknownGet).toEqual([]);expect(pageErrors).toEqual([]);
     const prefix="visual-review-documents-"+EXPECTED_LAYOUT+"-"+role+"-"+width;
     const fold=await page.screenshot({path:info.outputPath(prefix+"-fold.png"),animations:"disabled"});
-    const full=await page.screenshot({path:info.outputPath(prefix+"-full.png"),fullPage:true,animations:"disabled"});
+    // Capture the top-state complete document without Playwright's fullPage viewport resize or scrolling.
+    const cdp=await context.newCDPSession(page);
+    const captured=await cdp.send("Page.captureScreenshot",{format:"png",fromSurface:true,captureBeyondViewport:true,clip:{x:0,y:0,width,height:Math.max(height,geometry.scrollHeight),scale:1}});
+    await cdp.detach();
+    const full=Buffer.from(captured.data,"base64");
+    writeFileSync(info.outputPath(prefix+"-full.png"),full);
+    await page.evaluate(()=>new Promise<void>(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));
+    const topAfter=await measure();
+    expect(topAfter).toEqual(geometry);
+    expect(geometry.lastContentBottom).not.toBeNull();
+    expect(geometry.lastContentBottom!).toBeLessThanOrEqual(geometry.rootBottom+1);
+    expect(geometry.rootBottom).toBeLessThanOrEqual(geometry.scrollHeight+1);
     expect([fold.readUInt32BE(16),fold.readUInt32BE(20)]).toEqual([width,height]);
     expect([full.readUInt32BE(16),full.readUInt32BE(20)]).toEqual([width,Math.max(height,geometry.scrollHeight)]);
     await page.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));
     await page.evaluate(()=>new Promise<void>(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));
-    const bottom=await page.evaluate(()=>{const root=document.querySelector(".documents-page")!,last=[...root.querySelectorAll(".document-card")].at(-1);return {scrollY,viewport:innerHeight,documentHeight:document.documentElement.scrollHeight,rootBottom:root.getBoundingClientRect().bottom+scrollY,lastContentBottom:last?last.getBoundingClientRect().bottom+scrollY:null,navBottom:document.querySelector("nav.nav")?.getBoundingClientRect().bottom??null};});
+    const measuredBottom=await measure();
+    const bottom={...measuredBottom,viewport:measuredBottom.height,documentHeight:measuredBottom.scrollHeight};
     expect(Math.abs(bottom.scrollY+bottom.viewport-bottom.documentHeight)).toBeLessThanOrEqual(1);
-    expect(bottom.documentHeight).toBe(geometry.scrollHeight);expect(bottom.lastContentBottom).not.toBeNull();
+    expect(bottom.width).toBe(width);expect(bottom.height).toBe(height);expect(bottom.scrollWidth).toBeLessThanOrEqual(width);
+    expect(bottom.lastContentBottom).not.toBeNull();
+    const delta=geometry.scrollHeight-bottom.documentHeight;
+    // A one-pixel DOM rounding difference is allowed between independent scroll states, never in PNG size.
+    expect(Math.abs(delta)).toBeLessThanOrEqual(1);
+    expect(Math.abs(geometry.rootBottom-bottom.rootBottom)).toBeLessThanOrEqual(1);
+    expect(Math.abs(geometry.lastContentBottom!-bottom.lastContentBottom!)).toBeLessThanOrEqual(1);
+    const captureDelta={pixels:delta,explainedFabFlow:0};
     expect(bottom.lastContentBottom!).toBeLessThanOrEqual(bottom.documentHeight+1);
     for(const [i,card] of [held,missed,pending,exhausted,unread].entries())await card.screenshot({path:info.outputPath(prefix+"-state-"+(i+1)+".png"),animations:"disabled"});
     expect(external).toEqual([]);expect(mutations).toEqual([]);expect(unknownGet).toEqual([]);expect(pageErrors).toEqual([]);
-    writeFileSync(info.outputPath(prefix+".json"),JSON.stringify({synthetic:true,variant:EXPECTED_LAYOUT,role,geometry,bottom,expected,external,mutations,unknownGet,pageErrors,checkout:process.env.GITHUB_SHA??"local",headSha:process.env.UI_REVIEW_HEAD_SHA??"local"}));
+    writeFileSync(info.outputPath(prefix+".json"),JSON.stringify({synthetic:true,variant:EXPECTED_LAYOUT,role,geometry,topAfter,bottom,captureDelta,expected,external,mutations,unknownGet,pageErrors,checkout:process.env.GITHUB_SHA??"local",headSha:process.env.UI_REVIEW_HEAD_SHA??"local"}));
   }finally{await context.close();}
 });
