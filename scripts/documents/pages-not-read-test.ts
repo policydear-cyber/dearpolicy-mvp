@@ -17,9 +17,9 @@ const one = errors.unreadablePagesNote([4])!;
 const many = errors.unreadablePagesNote([7, 2, 5, 2])!;
 
 test("the writer's own notes are found, one page or several", () => {
-  assert.equal(unreadablePagesAdvice("Ready. " + one)?.what, "Page 4 could not be read, so anything printed only there is not available.");
-  assert.equal(unreadablePagesAdvice("Ready. " + many)?.what, "Pages 2, 5 and 7 could not be read, so anything printed only there is not available.");
-  assert.equal(unreadablePagesAdvice("Ready. " + errors.unreadablePagesNote([3, 9]))?.what, "Pages 3 and 9 could not be read, so anything printed only there is not available.");
+  assert.equal(unreadablePagesAdvice("Ready. " + one)?.what, "Page 4 needs another reading before its content can support answers.");
+  assert.equal(unreadablePagesAdvice("Ready. " + many)?.what, "Pages 2, 5 and 7 need another reading before their content can support answers.");
+  assert.equal(unreadablePagesAdvice("Ready. " + errors.unreadablePagesNote([3, 9]))?.what, "Pages 3 and 9 need another reading before their content can support answers.");
   // The next step is true whatever left the page unread, and never claims the rest is used (Critic #326 M1, L1).
   const next = unreadablePagesAdvice("Ready. " + one)!.next;
   assert.match(next, /^Use Read again to try that page once more\. If it still can't be read, a clearer copy of it/);
@@ -37,7 +37,7 @@ test("found wherever it sits: after Ready, a read-in-part note, a cover-reading 
     `${errors.DOCUMENT_READ_IN_PART_FINAL_MESSAGE} ${one}`,
     one,
   ];
-  for (const message of forms) assert.equal(unreadablePagesAdvice(message)?.what, one, message);
+  for (const message of forms) assert.equal(unreadablePagesAdvice(message)?.what, "Page 4 needs another reading before its content can support answers.", message);
   // The other notices for the same message are unchanged by it.
   assert.ok(coverReadingPending(`${errors.DOCUMENT_READ_IN_PART_MESSAGE} ${one}`));
   assert.doesNotMatch(readInPartAdvice(forms[1])!.what, /could not be read, so/);
@@ -70,20 +70,20 @@ test("pages no reader looked at: their own note and card, never 'could not be re
   assert.equal(notMany, "Pages 3, 6 and 9 are scanned pages that have not been read yet, so anything printed only there is not available.");
   assert.equal(errors.notReadPagesNote([2, 5]), "Pages 2 and 5 are scanned pages that have not been read yet, so anything printed only there is not available.");
   for (const note of [notOne, notMany]) assert.doesNotMatch(note, /could not be read|unreadable|clearer/i);
-  assert.deepEqual(notReadPagesAdvice("Ready. " + notOne), { title: "A page hasn’t been read yet", what: notOne, next: "Use Read again later to read it." });
-  assert.deepEqual(notReadPagesAdvice("Ready. " + notMany), { title: "Some pages haven’t been read yet", what: notMany, next: "Use Read again later to read them." });
+  assert.deepEqual(notReadPagesAdvice("Ready. " + notOne), { title: "Scan to check", what: "Page 6 is a scan that needs its first reading before it can support answers.", next: "Use Read again later to read it." });
+  assert.deepEqual(notReadPagesAdvice("Ready. " + notMany), { title: "Scans to check", what: "Pages 3, 6 and 9 are scans that need their first reading before they can support answers.", next: "Use Read again later to read them." });
   // One page or several, in the unreadable card's heading too (TE #332 nit).
-  assert.equal(unreadablePagesAdvice("Ready. " + one)!.title, "A page couldn’t be read");
-  assert.equal(unreadablePagesAdvice("Ready. " + many)!.title, "Some pages couldn’t be read");
+  assert.equal(unreadablePagesAdvice("Ready. " + one)!.title, "Page to check");
+  assert.equal(unreadablePagesAdvice("Ready. " + many)!.title, "Pages to check");
   // Neither notice takes the other's sentence.
   assert.equal(unreadablePagesAdvice("Ready. " + notMany), null);
   assert.equal(notReadPagesAdvice("Ready. " + many), null);
   // Both kinds in one document: each card shows its own pages.
   const both = `Ready. ${one} ${notMany} Page 2 was sideways in the photo or scan; DearPolicy turned it upright to read it.`;
-  assert.equal(unreadablePagesAdvice(both)?.what, one);
-  assert.equal(notReadPagesAdvice(both)?.what, notMany);
+  assert.equal(unreadablePagesAdvice(both)?.what, "Page 4 needs another reading before its content can support answers.");
+  assert.equal(notReadPagesAdvice(both)?.what, "Pages 3, 6 and 9 are scans that need their first reading before they can support answers.");
   for (const message of [`${errors.DOCUMENT_READ_IN_PART_MESSAGE} ${notOne}`, `${errors.DOCUMENT_READ_IN_PART_FINAL_MESSAGE} ${notOne}`, notOne]) {
-    assert.equal(notReadPagesAdvice(message)?.what, notOne, message);
+    assert.equal(notReadPagesAdvice(message)?.what, "Page 6 is a scan that needs its first reading before it can support answers.", message);
   }
 });
 
@@ -116,8 +116,8 @@ test("a page Baidu read with too little text is 'could not be read', beside page
   assert.deepEqual(out.map((p) => [p.pageNumber, !!p.unreadable, !!p.notRead]), [[1, true, false], [2, false, false], [3, true, true]]);
   const note = [errors.unreadablePagesNote(out.filter((p) => p.unreadable && !p.notRead).map((p) => p.pageNumber)),
     errors.notReadPagesNote(out.filter((p) => p.notRead).map((p) => p.pageNumber))].filter(Boolean).join(" ");
-  assert.equal(unreadablePagesAdvice(note)?.what, "Page 1 could not be read, so anything printed only there is not available.");
-  assert.equal(notReadPagesAdvice(note)?.what, "Page 3 is a scanned page that has not been read yet, so anything printed only there is not available.");
+  assert.equal(unreadablePagesAdvice(note)?.what, "Page 1 needs another reading before its content can support answers.");
+  assert.equal(notReadPagesAdvice(note)?.what, "Page 3 is a scan that needs its first reading before it can support answers.");
   // No page read anywhere: every page stays "not read yet" (the service path, retried), never "a clearer copy".
   const bare = leftUnread([{ pageNumber: 1, text: "" }, { pageNumber: 2, text: "x" }] as Parameters<typeof leftUnread>[0], [1], [1]);
   assert.equal(bare[0].notRead, true);

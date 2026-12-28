@@ -17,18 +17,18 @@ globalThis.fetch = (async () => { throw new Error("no network in this test"); })
 test("each stored state gets its own reason and next step; any other text gets none", () => {
   const waiting = coverReadingPending(errors.DOCUMENT_READ_IN_PART_MESSAGE);
   assert.ok(waiting);
-  assert.match(waiting.what, /couldn't finish reading who it covers and its cover amounts/);
-  assert.match(waiting.next, /try again automatically/);
+  assert.match(waiting.what, /Who it covers and the cover amounts still need to be confirmed before those details are used in answers/);
+  assert.match(waiting.next, /An automatic check was scheduled/); assert.doesNotMatch(waiting.next, /will try|currently checking|nothing you need to do/); assert.equal(waiting.automaticWasScheduled,true);
   const final = coverReadingPending(errors.DOCUMENT_READ_IN_PART_FINAL_MESSAGE);
   assert.ok(final);
-  assert.match(final.next, /Read again/);
+  assert.match(final.next, /Read again/); assert.equal(final.automaticWasScheduled,false);
   assert.doesNotMatch(final.next + final.what, /automatically|matched to the page/);
   for (const other of [null, "", "Ready.", "Read in part. Page 3 could not be checked.", errors.DOCUMENT_READING_SERVICE_MESSAGE, errors.DOCUMENT_READING_FAILED_MESSAGE,
     errors.DOCUMENT_READ_IN_PART_MESSAGE + "Page 4 is sideways.", errors.DOCUMENT_READ_IN_PART_FINAL_MESSAGE.toUpperCase(), "Note. " + errors.DOCUMENT_READ_IN_PART_MESSAGE])
     assert.equal(coverReadingPending(other), null, String(other));
   // A later note after the stored one (an earlier copy kept for reference) is the same state (TE #313).
   const kept = "An earlier schedule of the same policy (ending 1 March 2026), replaced by the newer schedule “b.pdf”; kept for reference.";
-  assert.match(coverReadingPending(errors.DOCUMENT_READ_IN_PART_MESSAGE + " " + kept)!.next, /automatically/);
+  assert.match(coverReadingPending(errors.DOCUMENT_READ_IN_PART_MESSAGE + " " + kept)!.next, /automatic check was scheduled/);
   assert.match(coverReadingPending(errors.DOCUMENT_READ_IN_PART_FINAL_MESSAGE + " " + kept)!.next, /Read again/);
   // The two states never overlap with "Read in part" (that card has its own advice).
   assert.equal(readInPartAdvice(errors.DOCUMENT_READ_IN_PART_MESSAGE), null);

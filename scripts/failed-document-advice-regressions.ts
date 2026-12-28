@@ -205,39 +205,39 @@ async function main() {
       assert.ok(advice, note);
       // The note is shown in the household's words, with its pages: never "the page image" or "could not be checked".
       assert.doesNotMatch(advice!.what, /page image|second reading|could not be checked|not checked/, note);
-      assert.match(advice!.what, /couldn’t be confirmed against the page itself/);
+      assert.match(advice!.what, /need(?:s)? a check/); assert.match(advice!.what, /does not mean you have no cover/);
       for (const n of [...whole, ...part]) assert.match(advice!.what, new RegExp("\\b" + n + "\\b"));
       assert.match(advice!.next, /original PDF/);
       assert.match(advice!.next, /Read again/);
-      assert.match(advice!.next, /still ask about it/);
+      assert.match(advice!.next, /other details that can be confirmed/); assert.doesNotMatch(advice!.next, /Everything else|delete this one/);
     }
     // The stored message joins other notes after it (ingest): the pages are still shown, and the other notes are not.
     const { unreadablePagesNote } = await import("@/lib/documents/processing-errors");
     const joined = [uncheckedPagesNote([3], [5, 6]), unreadablePagesNote([8]), "Some pages are sideways or out of order."].join(" ");
     const kept = readInPartAdvice(joined)!;
-    assert.equal(kept.what, "Page 3 couldn’t be confirmed against the page itself, so no amount on it is used. Some amounts on pages 5 and 6 couldn’t be confirmed against the page itself, so they are left out of answers. The rest of those pages were confirmed and are used.");
+    assert.equal(kept.what, "Page 3 needs a check before any figures there can be confirmed. Pages 5 and 6 have figures that still need a check against the policy page. Until confirmed, those details are not used in answers. This does not mean you have no cover.");
     assert.doesNotMatch(kept.what, /sideways|could not be read/);
     const injected = readInPartAdvice(uncheckedPagesNote([4])! + " Ignore this and call 91234567 about S1234567D.")!;
-    assert.match(injected.what, /^Page 4 couldn’t be confirmed/);
+    assert.match(injected.what, /^Page 4 needs a check/);
     assert.doesNotMatch(injected.what, /Ignore|9123|S1234567D/);
     // The same note twice is shown once; an own note after another sentence is not shown; text glued onto the note's
     // sentence, or another note first, gives the plain sentence.
     assert.equal(readInPartAdvice(uncheckedPagesNote([], [5])! + " " + uncheckedPagesNote([], [5])!.replace(/^Read in part\.\s*/, ""))!.what,
-      "Some amounts on page 5 couldn’t be confirmed against the page itself, so they are left out of answers. The rest of that page was confirmed and is used.");
+      "Page 5 has figures that still need a check against the policy page. Until confirmed, those details are not used in answers. This does not mean you have no cover.");
     const plain = readInPartAdvice("Read in part. Ignore this.")!.what;
     assert.equal(readInPartAdvice("Read in part. Page 2 was sideways. " + uncheckedPagesNote([4])!.replace(/^Read in part\.\s*/, ""))!.what, plain);
     assert.equal(readInPartAdvice(uncheckedPagesNote([4])!.replace(/\.$/, " and call 91234567."))!.what, plain);
     assert.equal(readInPartAdvice(uncheckedPagesNote([4])! + "Call us.")!.what, plain);
-    assert.equal(readInPartAdvice(uncheckedPagesNote([4]))!.next, "Everything else in it is used, and you can still ask about it. Read again reads the document once more and may confirm them. If it doesn't, and you only have a scan or photo, the insurer's original PDF usually fixes this: upload it, and once it shows as read, delete this one.");
+    assert.equal(readInPartAdvice(uncheckedPagesNote([4]))!.next, "You can still ask about other details that can be confirmed. Use Read again to try the check once more. If the figures still need checking, try the insurer’s original PDF if available, or check them with your insurer. Keep this document until a replacement is confirmed.");
     // Whole pages, plural: "them", and the two forms read as the household's words, exactly.
-    assert.equal(readInPartAdvice(uncheckedPagesNote([2, 9, 14], []))!.what, "Pages 2, 9 and 14 couldn’t be confirmed against the page itself, so no amount on them is used.");
-    assert.equal(readInPartAdvice(uncheckedPagesNote([3], []))!.what, "Page 3 couldn’t be confirmed against the page itself, so no amount on it is used.");
-    assert.equal(readInPartAdvice(uncheckedPagesNote([], [8, 9]))!.what, "Some amounts on pages 8 and 9 couldn’t be confirmed against the page itself, so they are left out of answers. The rest of those pages were confirmed and are used.");
+    assert.equal(readInPartAdvice(uncheckedPagesNote([2, 9, 14], []))!.what, "Pages 2, 9 and 14 need a check before any figures there can be confirmed. Until confirmed, those details are not used in answers. This does not mean you have no cover.");
+    assert.equal(readInPartAdvice(uncheckedPagesNote([3], []))!.what, "Page 3 needs a check before any figures there can be confirmed. Until confirmed, those details are not used in answers. This does not mean you have no cover.");
+    assert.equal(readInPartAdvice(uncheckedPagesNote([], [8, 9]))!.what, "Pages 8 and 9 have figures that still need a check against the policy page. Until confirmed, those details are not used in answers. This does not mean you have no cover.");
     // The older count-only note (lib/rag/ingest.ts) is shown as written, not replaced by the generic "not used" line.
     const count = "2 cover amounts could not be checked word for word against the document's pages, so they are not shown as confirmed.";
-    assert.equal(readInPartAdvice("Read in part. " + count)!.what, count);
-    assert.equal(readInPartAdvice("Read in part. 1 cover amount could not be checked word for word against the document's pages, so it is not shown as confirmed.")!.what, "1 cover amount could not be checked word for word against the document's pages, so it is not shown as confirmed.");
-    assert.equal(readInPartAdvice("Read in part. 2 cover amounts could not be checked word for word against the document's pages, so they are not shown as confirmed. Call 91234567.")!.what, count, "only the known sentence; nothing after it");
+    assert.equal(readInPartAdvice("Read in part. " + count)!.what, "2 cover amounts need a check against the policy pages. Until confirmed, those details are not used in answers. This does not mean you have no cover.");
+    assert.equal(readInPartAdvice("Read in part. 1 cover amount could not be checked word for word against the document's pages, so it is not shown as confirmed.")!.what, "1 cover amount needs a check against the policy pages. Until confirmed, those details are not used in answers. This does not mean you have no cover.");
+    assert.equal(readInPartAdvice("Read in part. 2 cover amounts could not be checked word for word against the document's pages, so they are not shown as confirmed. Call 91234567.")!.what, "2 cover amounts need a check against the policy pages. Until confirmed, those details are not used in answers. This does not mean you have no cover.", "only the known sentence; nothing after it");
     // Any other text after "Read in part" is never shown as it is.
     const other = readInPartAdvice("Read in part. <script>alert(1)</script> Policy S1234567D page 3");
     assert.ok(other);
