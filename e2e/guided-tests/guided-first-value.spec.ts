@@ -367,6 +367,8 @@ test("invited accounts, real native upload and worker, cited guided fact, househ
   await a.page.getByRole("button",{name:"Check policy"}).click();const result=a.page.getByTestId("guided-result");
   await expect(result).toContainText("S$250,000");await expect(result).toContainText("until age 65");await expect(result).not.toContainText("999,000");
   const citation=result.getByRole("link",{name:/cited page 1/});await expect(citation).toHaveAttribute("href","/policies#doc-"+pa);await citation.click();await expect(a.page.locator("#doc-"+pa)).toBeVisible();
+  const rawA=await currentFile(a.page,pa);expect(rawA.status).toBe(200);expect(rawA.digest).toBe(da.hash);expect(rawA.cache).toContain("no-store");
+  const rawForeignBefore=await currentFile(b.page,pa);expect(rawForeignBefore.status).toBe(404);expect(rawForeignBefore.digest).toBeNull();expect(rawForeignBefore.cache).toContain("no-store");
   // Before joining A, B can only see B, never A by guessed IDs or forged shown household.
   const bm=await api(b.page,"/api/chat/guided");expect(bm.body.householdId).toBe(B.householdId);expect(bm.body.people).not.toContainEqual({id:A.memberId,name:NAME});
   noFact(await ask(b.page,A.householdId,A.memberId),"250,000",409,pa);noFact(await ask(b.page,B.householdId,A.memberId),"250,000",404,pa);
@@ -377,6 +379,7 @@ test("invited accounts, real native upload and worker, cited guided fact, househ
   await crossSurface(b.page,A.memberId,pa,da,dbb,pb);
   await crossSurfaceForeign(b.page,B.memberId,A.memberId,pb,dbb);
   noFact(await ask(b.page,A.householdId,B.memberId),"999,000",404,pb);
+  const rawMember=await currentFile(b.page,pa);expect(rawMember.status).toBe(200);expect(rawMember.digest).toBe(da.hash);expect(rawMember.cache).toContain("no-store");
   // The actual member is not allowed to delete this shared household source.
   const beforeMemberDelete=(await db.query("SELECT lifecycle_state FROM policies WHERE account_id=$1 AND id=$2",[A.householdId,pa])).rows;
   const beforeMemberRequests=(await db.query("SELECT count(*)::int AS n FROM deletion_requests WHERE account_id=$1 AND resource_id=$2",[A.householdId,pa])).rows;
@@ -390,6 +393,7 @@ test("invited accounts, real native upload and worker, cited guided fact, househ
   await crossSurfaceForeign(b.page,A.memberId,B.memberId,pa,da);
   await crossSurface(b.page,B.memberId,pb,dbb,da,pa);
   const ownAgain=await ask(b.page,B.householdId,B.memberId);expect(ownAgain.status).toBe(200);expect(ownAgain.body.facts[0]).toMatchObject({policyId:pb,amountText:"S$999,000"});
+  const rawRevoked=await currentFile(b.page,pa);expect(rawRevoked.status).toBe(404);expect(rawRevoked.digest).toBeNull();expect(rawRevoked.cache).toContain("no-store");
   await withdrawCitedPolicy(db,a.page,A.householdId,A.memberId,pa,da);
   await crossSurface(b.page,B.memberId,pb,dbb,da,pa);
   const independent=await ask(b.page,B.householdId,B.memberId);
@@ -399,6 +403,35 @@ test("invited accounts, real native upload and worker, cited guided fact, househ
   const postDeleteScan=await stats();expect(postDeleteScan).toEqual(afterScan);
   console.log("GUIDED RECOVERY: corrected native upload succeeds, member mutation denied, owner deletion invalidates source and other household remains intact");
   expect(Number((await db.query("SELECT count(*) n FROM model_executions")).rows[0].n)).toBe(modelBefore);
+  // New independent current-version witness: same synthetic filename, contract and person, different actual native source and amount. Original E7 assertions above remain unchanged.
+  phase("upload-a");
+  const replacement=await nativeFixture("A",175000);
+  expect(replacement.name).toBe(da.name);expect(replacement.number).toBe(da.number);expect(replacement.product).toBe(da.product);expect(replacement.hash).not.toBe(da.hash);
+  const pc=await uploadAndVerify(db,a.page,A.householdId,A.memberId,replacement);
+  expect(pc).not.toBe(pa);expect(pc).not.toBe(pb);
+  const renewedScan=await stats();expect(renewedScan.submissions-afterScan.submissions).toBe(1);expect(renewedScan.verdicts.clean-afterScan.verdicts.clean).toBe(1);
+  expect(renewedScan.analysisPolls).toBeGreaterThan(afterScan.analysisPolls);expect(renewedScan.rejectedAuth).toBe(afterScan.rejectedAuth);expect(renewedScan.providerErrors).toBe(afterScan.providerErrors);expect(renewedScan.verdicts.malicious).toBe(afterScan.verdicts.malicious);expect(renewedScan.verdicts.pending).toBe(afterScan.verdicts.pending);
+  const afterReuploadModels=Number((await db.query("SELECT count(*) n FROM model_executions")).rows[0].n);
+  phase("guided");
+  const newRaw=await currentFile(a.page,pc);expect(newRaw.status).toBe(200);expect(newRaw.digest).toBe(replacement.hash);expect(newRaw.cache).toContain("no-store");
+  for(const [page,id] of [[a.page,pa],[b.page,pa],[b.page,pc]] as const){const r=await currentFile(page,id);expect(r.status).toBe(404);expect(r.digest).toBeNull();expect(r.cache).toContain("no-store");}
+  const unaffectedRaw=await currentFile(b.page,pb);expect(unaffectedRaw.status).toBe(200);expect(unaffectedRaw.digest).toBe(dbb.hash);expect(unaffectedRaw.cache).toContain("no-store");
+  const currentRows=(await db.query("SELECT id,file_hash FROM policies WHERE account_id=$1 AND family_member_id=$2 AND original_filename=$3 AND lifecycle_state='active' AND superseded_at IS NULL",[A.householdId,A.memberId,da.name])).rows;
+  expect(currentRows).toEqual([{id:pc,file_hash:replacement.hash}]);
+  await crossSurface(a.page,A.memberId,pc,replacement,dbb,pb);
+  const fresh=await ask(a.page,A.householdId,A.memberId);expect(fresh.status).toBe(200);expect(fresh.body.status).toBe("answer");expect(fresh.body.facts).toHaveLength(1);expect(fresh.body.facts[0]).toMatchObject({policyId:pc,page:1,amountText:"S$175,000",excerpt:replacement.line});
+  const homeNew=await api(a.page,"/api/dashboard?familyMemberId="+encodeURIComponent(A.memberId)+"&poll=1");
+  const coverageNew=await api(a.page,"/api/coverage?familyMemberId="+encodeURIComponent(A.memberId)+"&category=Death");
+  expect(homeNew.status).toBe(200);expect(coverageNew.status).toBe(200);
+  for(const payload of [fresh.body,homeNew.body,coverageNew.body])for(const marker of [pa,"250,000","250000",da.line])expect(JSON.stringify(payload)).not.toContain(marker);
+  await crossSurfaceForeign(b.page,A.memberId,B.memberId,pc,replacement);
+  await crossSurface(b.page,B.memberId,pb,dbb,replacement,pc);
+  const bAfterReupload=await ask(b.page,B.householdId,B.memberId);expect(bAfterReupload.status).toBe(200);expect(bAfterReupload.body.status).toBe("answer");expect(bAfterReupload.body.facts).toHaveLength(1);
+  expect(bAfterReupload.body.facts[0]).toMatchObject({policyId:pb,page:1,amountText:"S$999,000",excerpt:dbb.line});
+  for(const marker of [pa,pc,da.product,"250,000","250000",da.line,"175,000","175000",replacement.line])expect(JSON.stringify(bAfterReupload.body)).not.toContain(marker);
+  expect(await stats()).toEqual(renewedScan);
+  expect(Number((await db.query("SELECT count(*) n FROM model_executions")).rows[0].n)).toBe(afterReuploadModels);
+  console.log("PRIVATE RAW REUPLOAD: current owner digest, old route denied after reupload, member revoked and other household denied, exact new source only; no guided model execution");
   expect(a.hmrCount(),"owner development HMR socket was intercepted").toBeGreaterThanOrEqual(1);
   expect(b.hmrCount(),"second browser development HMR socket was intercepted").toBeGreaterThanOrEqual(1);
   expect(external).toEqual([]);
