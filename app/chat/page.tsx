@@ -8,7 +8,7 @@ import Link from "next/link";
 import { FormEvent,Suspense,useCallback,useEffect,useRef,useState } from "react";
 import { useSearchParams } from "next/navigation";
 import type { ChatAnswer,ClaimItem,PolicyStatedLimit } from "@/types";
-import { POLICY_STATED_LIMIT_LABEL,PRELIMINARY_ASSESSMENT_NOTICE } from "@/lib/chat/monetary-boundary";
+import { POLICY_STATED_LIMIT_LABEL,POLICY_STATED_LIMIT_NOTICE,PRELIMINARY_ASSESSMENT_NOTICE } from "@/lib/chat/monetary-boundary";
 import { formatMoney } from "@/lib/format/currency";
 import { documentCardTitle } from "@/lib/policies/document-name";
 import { documentReadLabel, waitsForPassword } from "@/lib/documents/upload-problems";
@@ -58,7 +58,7 @@ function PolicyLimits({limits}:{limits:PolicyStatedLimit[]}){
   return <section className="policy-stated-limits" data-testid="policy-stated-limits" aria-label={POLICY_STATED_LIMIT_LABEL}>
     <header className="policy-limits-header">
       <h2>{POLICY_STATED_LIMIT_LABEL}</h2>
-      <p>Claim payouts depend on the insurer’s assessment.</p>
+      <p>{POLICY_STATED_LIMIT_NOTICE}</p>
     </header>
     <div className="policy-limit-groups">{Array.from(groups,([title,entries])=><section className="policy-limit-group" key={title}>
       <h3>{title}</h3>
@@ -93,7 +93,7 @@ function ClaimUploadLink({answer}:{answer:ChatAnswer|undefined}){
 }
 function PreliminaryNotice({answer}:{answer?:ChatAnswer}){
   return <div className="preliminary-assessment" data-testid="preliminary-assessment">
-    <div role="note"><strong>No claim estimate yet</strong><p>Evidence still needs review.</p></div>
+    <div role="note"><strong>No claim estimate yet</strong><p>Evidence still needs review.</p><p>{PRELIMINARY_ASSESSMENT_NOTICE}</p></div>
     <ClaimUploadLink answer={answer}/>
   </div>;
 }

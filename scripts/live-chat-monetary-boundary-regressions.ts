@@ -195,7 +195,7 @@ test("live chat (app/**, lib/chat/**) never imports the legacy orchestrator or l
 test("the chat page renders money only from typed results (policy-stated limits, composition), never from free item fields", () => {
   const page = readFileSync("app/chat/page.tsx", "utf8");
   assert.equal(/item\.amountText|potentialPayoutTotals|payoutQualifiers/.test(page), false);
-  assert.match(page, /POLICY_STATED_LIMIT_LABEL/); assert.match(page, /Claim payouts depend on the insurer’s assessment\./);
+  assert.match(page, /POLICY_STATED_LIMIT_LABEL/); assert.match(page, /POLICY_STATED_LIMIT_NOTICE/);
 });
 test("no live-chat source still carries a forbidden pre-review payout phrase", () => {
   const files = [...walk("lib/chat"), "app/chat/page.tsx", "lib/claims/claim-pack.ts", "lib/ledger/answer.ts", "lib/policies/benefit-catalog.ts"].filter((f) => !f.endsWith("monetary-boundary.ts"));
