@@ -100,6 +100,15 @@ test("actual typo-mode public surface does not promise available checks",async({
  const landing=page.getByTestId("landing");
  await expect(landing).toContainText("Guided checks aren’t available right now.");
  await expect(landing).toContainText("Policy checks are temporarily unavailable.");
+ const hero=page.locator(".landing-hero-proof");
+ await expect(hero).toContainText("Critical illness");
+ await expect(hero).toContainText("Named illnesses");
+ await expect(hero).toContainText("in the policy");
+ await expect(hero).toContainText("As listed in the schedule.");
+ await expect(hero).toContainText("Illustration · invented details");
+ await expect(hero).toContainText("Harbourline CI Protect");
+ await expect(hero).toContainText("Policy schedule · Page 1");
+ await expect(hero).not.toContainText(/HospitalCare|Hospital cash|From day 2|30 days a year|[$€£¥]/);
  await expect(page.getByTestId("landing-sign-up")).toHaveText("Sign in");
  await expect(page.getByTestId("landing-sign-up")).toHaveAttribute("href","/login");
  await expect(page.getByTestId("pricing-start-free")).toHaveText("Sign in");
@@ -107,9 +116,16 @@ test("actual typo-mode public surface does not promise available checks",async({
  await expect(landing).not.toContainText("Choose a listed topic and see the supporting policy page.");
  await expect(landing).not.toContainText("Selected policy topics");
  await expect(landing).not.toContainText("questions a month");
+ await expect(landing).not.toContainText("enquiries a month");
+ await expect(landing).not.toContainText("Guided checks use the currency explicitly printed in the policy.");
  await expect(landing).not.toContainText("we use the currency you choose");
  await expect(page.locator('meta[name="description"]')).toHaveAttribute("content","Keep your family’s insurance documents together and link each one to the right person.");
  await expect(landing).toContainText("Fictional examples, not a live policy lookup.");
+ const demo=landing.getByTestId("landing-demo");
+ await expect(demo.getByRole("tab",{name:"Life sum assured"})).toBeVisible();
+ await expect(demo.getByRole("tab",{name:"Broken wrist"})).toHaveCount(0);
+ await expect(demo.getByRole("tab",{name:"Days in hospital"})).toHaveCount(0);
+ await expect(demo.locator("textarea,input,form,.landing-demo-composer,.landing-play-demo")).toHaveCount(0);
  // Existing signed-out public smoke includes the three actual Learn guides.
  for(const [slug,copy] of [
   ["making-a-claim","When guided checks are available, choose a person and a listed policy topic."],
