@@ -24,21 +24,15 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image", title: "DearPolicy · Know what your insurance actually covers", description: SITE_DESCRIPTION, images: [SHARE_IMAGE] },
 };
 
-// What a household should know before signing up, said once in small print rather than as a section of its own (the
-// footer also says it is not financial advice and that the insurer decides what is paid).
-const FINE_PRINT: Array<{ text: string }> = [
-  { text: "We keep the currency shown. For \u201c$\u201d alone, we use the currency you choose at sign-up." },
-];
-
 export default function WelcomePage() {
   return (
     <div className="landing" data-testid="landing">
       <LandingReveal />
-      <section className="landing-hero" aria-labelledby="landing-title">
+      <section className="landing-hero" data-hero-variant="care" aria-labelledby="landing-title">
         <div className="landing-hero-text">
-          <h1 id="landing-title">Your family&rsquo;s insurance. <span>In one clear place.</span></h1>
+          <h1 id="landing-title">Finally, you can talk to <span>your policies.</span></h1>
           <p className="landing-lead">
-            Find your policies, what they say and the page behind an answer.
+            Understand your insurance in plain English.
           </p>
           <div className="landing-actions">
             <Link className="button primary" href="/signup" data-testid="landing-sign-up">Start free</Link>
@@ -75,10 +69,20 @@ export default function WelcomePage() {
         <figure className="landing-example" aria-label="Illustrative walkthrough with invented policy and family details, not a live policy lookup">
           <LandingDemo />
         </figure>
-        <p className="landing-proof-caution">Your insurer decides whether a claim is paid.</p>
       </section>
 
-      <p className="landing-guides-wrap"><Link className="text-link landing-guides" href="/learn">Understand insurance in plain English <Icon name="arrowRight" /></Link></p>
+      <p className="landing-guides-wrap"><Link className="text-link landing-guides" href="/learn">Explore insurance basics <Icon name="arrowRight" /></Link></p>
+
+      <section className="landing-section landing-faq" aria-labelledby="landing-faq-title">
+        <h2 id="landing-faq-title">Before you start</h2>
+        <div className="landing-faq-list">
+          <details><summary>Can I organise insurance for my whole family?</summary><p>Yes. Link the policies you add to the people they belong to, so you can find the right document.</p></details>
+          <details><summary>What if our policies are from different insurers?</summary><p>Keep policy documents from different insurers together. No insurer-account connection is needed.</p></details>
+          <details><summary>Can DearPolicy tell me whether a claim will be paid?</summary><p>DearPolicy can help you find the relevant terms in your documents. Claim approval and payment are determined by your insurer.</p></details>
+          <details><summary>How do I know where an answer comes from?</summary><p>When an answer is supported by your documents, you can check the policy and page it comes from. If a detail is unclear, confirm it with your insurer.</p></details>
+          <details><summary>Who can see the policies I add?</summary><p>The household owner chooses whom to invite. Household members can view shared documents and ask questions.</p></details>
+        </div>
+      </section>
 
       <PricingSection />
 
@@ -90,9 +94,6 @@ export default function WelcomePage() {
         </div>
       </section>
 
-      <ul className="landing-fineprint" role="list" aria-label="Good to know">
-        {FINE_PRINT.map((item) => <li key={item.text}>{item.text}</li>)}
-      </ul>
     </div>
   );
 }

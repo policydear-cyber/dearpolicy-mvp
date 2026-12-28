@@ -1,4 +1,4 @@
-/** On a phone, the choices, answer and highlighted source fit with larger text. */
+/** On a phone, the single chat, inline source and photo-only carousel fit with larger text. */
 import { test, expect, devices } from "@playwright/test";
 
 for (const width of [320, 390]) for (const percent of [100, 150, 200]) {
@@ -14,8 +14,8 @@ for (const width of [320, 390]) for (const percent of [100, 150, 200]) {
     await expect(page.getByTestId("landing-demo")).toHaveAttribute("data-ready", "");
     await page.evaluate(() => document.fonts.ready);
     await expect(page.getByTestId("landing-demo")).toHaveAttribute("data-stage", "result");
-    await expect(page.getByRole("button", { name: "Replay walkthrough" })).toHaveCount(0);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Your family’s insurance. In one clear place.");
+    await expect(page.getByRole("button", { name: "Pause animation" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Finally, you can talk to your policies.");
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     expect(await page.getByRole("heading", { level: 1 }).evaluate(el => {
       const range = document.createRange(); range.selectNodeContents(el); const box = range.getBoundingClientRect();
@@ -23,8 +23,13 @@ for (const width of [320, 390]) for (const percent of [100, 150, 200]) {
     })).toBe(true);
     await expect(page.getByTestId("landing-sign-up")).toHaveAttribute("href", "/signup");
     await expect(page.getByRole("link", { name: "See it in action" })).toHaveAttribute("href", "#try-dearpolicy");
-    await expect(page.getByRole("figure", { name: "Illustrative DearPolicy product view using invented household details" })).toContainText("Harbourline Family PA");
-    await expect(page.getByRole("figure", { name: "Illustrative DearPolicy product view using invented household details" })).toContainText("Linked to Mei");
+    const product = page.getByRole("figure", { name: "Illustrative policy excerpt with invented details" });
+    await expect(product).toContainText("S$100");
+    await expect(product).toContainText("From the second day in hospital.");
+    await expect(product).toContainText("Up to 30 days a year.");
+    await expect(product).toContainText("Benefit table · Page 3");
+    await expect(product).toContainText("Illustration · invented details");
+    await expect.poll(() => product.locator("img").evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth === 1200 && el.naturalHeight === 800)).toBe(true);
     await expect(page.getByRole("img", { name: "A mother embraces her two children at home." })).toBeVisible();
     const hero = await page.evaluate(() => {
       const text = document.querySelector(".landing-hero-text")!.getBoundingClientRect();
@@ -33,19 +38,19 @@ for (const width of [320, 390]) for (const percent of [100, 150, 200]) {
     });
     expect(hero.noOverlap).toBe(true);
     expect(hero.photoWidth).toBeGreaterThanOrEqual(hero.viewport - 1);
-    await expect(page.locator(".landing-product-frame")).toHaveCSS("animation-name", "none");
+    await expect(page.locator(".landing-hero-proof")).toHaveCSS("animation-name", "none");
     const track = page.getByRole("list", { name: "What you can do with DearPolicy" });
     const carousel = page.getByRole("region", { name: "Explore what DearPolicy helps you do" });
     const previous = page.getByRole("button", { name: "Previous outcome" });
     const next = page.getByRole("button", { name: "Next outcome" });
     await expect(carousel).toHaveAttribute("aria-description", "Illustrative lifestyle scenes");
-    await expect(carousel.getByText("See how it works", { exact: true })).toBeVisible();
+    await expect(carousel.getByRole("group", { name: "Choose an outcome" }).getByRole("button")).toHaveCount(3);
     const aligned = async (i: number) => expect.poll(() => track.evaluate(async (el, n) => {
       const before = el.scrollLeft;
       await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
       const card = el.children[n].getBoundingClientRect(); const viewport = el.getBoundingClientRect();
       const leftDelta = card.left - viewport.left, rightOverflow = card.right - viewport.right;
-      return { aligned: Math.abs(el.scrollLeft - before) <= 0.5 && Math.abs(leftDelta) <= 2 && rightOverflow <= 2,
+      return { aligned: Math.abs(el.scrollLeft - before) <= 0.5 && Math.abs(leftDelta) <= 2 && rightOverflow <= 2 && Math.abs(card.width - viewport.width) <= 2 && Array.from(el.children).every((child, index) => { const r = child.getBoundingClientRect(); return index === n || Math.min(r.right, viewport.right) - Math.max(r.left, viewport.left) <= 1; }),
         scrollLeft: el.scrollLeft, clientWidth: el.clientWidth, scrollWidth: el.scrollWidth, leftDelta, rightOverflow,
         snap: getComputedStyle(el).scrollSnapType, target: (el.children[n] as HTMLElement).offsetLeft - (el.children[0] as HTMLElement).offsetLeft };
     }, i)).toMatchObject({ aligned: true });
@@ -55,7 +60,7 @@ for (const width of [320, 390]) for (const percent of [100, 150, 200]) {
     await track.scrollIntoViewIfNeeded();
     // Each selected slide has only its photo and emotional copy; the hero and chat still show product.
     await expect(track.locator(".landing-outcome-visual, .landing-product-library")).toHaveCount(0);
-    await expect(page.locator(".landing-product .landing-product-library")).toHaveCount(1);
+    await expect(page.locator(".landing-product .landing-hero-proof")).toHaveCount(1);
     const slideGeometry = () => track.evaluate(el => ({
       heights: Array.from(el.children, child => child.getBoundingClientRect().height),
       nextTop: document.querySelector("#try-dearpolicy")!.getBoundingClientRect().top + window.scrollY,
@@ -86,6 +91,10 @@ for (const width of [320, 390]) for (const percent of [100, 150, 200]) {
     await expect(next).toHaveAttribute("aria-disabled", "true");
     await aligned(2);
     await loadedPhoto("source", "/dearpolicy-prepared.webp", "Know what to ask next", "Read the exact wording before speaking to your insurer.");
+    await carousel.getByRole("button", { name: "Show outcome 2: For the people you look after" }).click();
+    await expect(carousel.getByRole("button", { name: "Show outcome 2: For the people you look after" })).toHaveAttribute("aria-pressed", "true");
+    await aligned(1);
+    await next.click(); await aligned(2);
     await previous.click();
     await expect(carousel.locator("[aria-live]")).toHaveText("2 of 3");
     await expect(previous).toBeFocused();
@@ -133,114 +142,47 @@ for (const width of [320, 390]) for (const percent of [100, 150, 200]) {
       await expect(carousel.locator("[aria-live]")).toHaveText("1 of 3");
       await cdp.detach();
     }
-    const panel = page.getByRole("tabpanel");
-    const source = page.locator(".landing-doc-row");
-    const tabs = page.getByRole("tab");
-    const choices = page.locator(".landing-demo-choices");
-    await expect(choices).not.toHaveAttribute("open", "");
-    await expect(tabs).toHaveCount(0);
-    await expect(panel).toContainText("page 2");
-    await choices.locator("summary").click();
-    await expect(tabs).toHaveCount(4);
-    await expect(source).toBeVisible();
-    await expect(page.locator(".landing-steps > li")).toHaveCount(3);
-
-    const found = await page.evaluate(() => {
-      const answer = document.querySelector(".landing-chat")!.getBoundingClientRect();
-      const row = document.querySelector(".landing-doc-row")!;
-      const choices = document.querySelector(".landing-demo-picks")!;
-      return {
-        answerAboveSource: answer.bottom < row.getBoundingClientRect().top,
-        rowOverflow: row.scrollWidth - row.clientWidth,
-        choicesOverflow: choices.scrollWidth - choices.clientWidth,
-        pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-      };
-    });
-    expect(found.answerAboveSource).toBe(true);
-    expect(found.rowOverflow).toBeLessThanOrEqual(1);
-    expect(found.choicesOverflow).toBeLessThanOrEqual(1);
-    expect(found.pageOverflow).toBeLessThanOrEqual(0);
+    const panel = page.getByRole("group", { name: "Illustrated policy answer" });
+    const demo = page.getByTestId("landing-demo");
+    await expect(demo.locator(".landing-demo-choices, .landing-source-panel, [role=tablist]")).toHaveCount(0);
+    await expect(demo.getByRole("button", { name: /Pause animation|Resume animation/ })).toHaveCount(0);
+    await expect(demo).toHaveAttribute("data-stage", "result");
+    await expect(demo).toHaveAttribute("data-instant", "");
+    await expect(panel).toContainText("Mei broke her wrist at school. What does her policy say?");
+    await expect(panel).toContainText("up to S$2,000 per accident, for an injury caused by an accident");
+    await expect(panel.locator(".landing-cite")).toHaveText("Harbourline Family PA Schedule 2026 · Table of benefits · page 2");
+    await expect(demo.locator(".landing-bubble-dp")).toHaveCSS("opacity", "1");
+    await expect(demo.locator(".landing-bubble-dp")).toHaveCSS("animation-name", "none");
     await expect(page.getByRole("figure", { name: "Illustrative walkthrough with invented policy and family details, not a live policy lookup" })).toBeVisible();
     await expect(page.getByText("Watch a question unfold. This walkthrough uses invented details.", { exact: true })).toBeVisible();
-    const beforeReducedPlay = await page.locator("#landing-pricing").evaluate(el => el.getBoundingClientRect().top + window.scrollY);
-    await page.getByRole("tab", { name: "Broken wrist" }).click();
-    expect(Math.abs(await page.locator("#landing-pricing").evaluate(el => el.getBoundingClientRect().top + window.scrollY) - beforeReducedPlay)).toBeLessThanOrEqual(1);
-    await expect(page.getByTestId("landing-demo")).toHaveAttribute("data-stage", "result");
-    await expect(page.getByRole("button", { name: "Replay walkthrough" })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Show answer" })).toHaveCount(0);
-    await expect(page.locator(".landing-bubble-dp")).toHaveCSS("opacity", "1");
-    await expect(page.locator(".landing-source-panel")).toHaveCSS("opacity", "1");
-    await expect(panel).toContainText("S$2,000");
-    await expect(panel).toContainText("per accident, for an injury caused by an accident");
-    await expect(page.locator(".landing-doc-head")).toContainText("Harbourline Family PA");
-    await expect(page.locator(".landing-doc-head")).toContainText("Page 2");
-    await expect(page.locator(".landing-doc-condition")).toHaveText("Per accident · injury caused by an accident");
-    await expect(source.locator("dd")).toHaveText("up to S$2,000");
-    await expect(page.locator(".landing-source-stack")).toHaveCSS("animation-name", "none");
-    const nextTop = () => page.locator("#landing-pricing").evaluate(el => el.getBoundingClientRect().top + window.scrollY);
-    const initialTop = await nextTop();
-    const sameLayout = async () => {
-      expect(Math.abs(await nextTop() - initialTop)).toBeLessThanOrEqual(1);
-      await expect(page.getByTestId("landing-demo")).toHaveAttribute("data-stage", "result");
-      await expect(page.locator(".landing-bubble-dp")).toHaveCSS("opacity", "1");
-      await expect(page.locator(".landing-source-panel")).toHaveCSS("opacity", "1");
-    };
-    const wrist = page.getByRole("tab", { name: "Broken wrist" });
-    await wrist.focus();
-    await page.keyboard.press("ArrowRight");
-    await expect(page.getByRole("tab", { name: "Days in hospital" })).toBeFocused();
-    await expect(panel).toContainText("S$100");
-    await expect(source.locator("dd")).toHaveText("S$100 a day");
-    await expect(panel).toContainText("from the second day in hospital, for up to 30 days a year");
-    await expect(page.locator(".landing-doc-head")).toContainText("Harbourline HospitalCare");
-    await expect(page.locator(".landing-doc-head")).toContainText("Page 3");
-    await expect(source).toContainText("Hospital cash, from day 2");
-    await expect(page.locator(".landing-doc-condition")).toHaveText("Up to 30 days a year");
-    await sameLayout();
-    await page.keyboard.press("ArrowRight");
-    await expect(panel).toContainText("S$150,000");
-    await expect(panel).toContainText("for a critical illness named in the policy");
-    await expect(panel).toContainText("Your insurer decides whether a claim is paid");
-    await expect(page.locator(".landing-doc-head")).toContainText("Harbourline CI Protect");
-    await expect(page.locator(".landing-doc-head")).toContainText("Page 1");
-    await expect(page.locator(".landing-doc-condition")).toHaveText("For a critical illness named in the policy");
-    await expect(source.locator("dd")).toHaveText("S$150,000");
-    await sameLayout();
-    await page.keyboard.press("End");
-    await expect(page.getByRole("tab", { name: "Dental" })).toBeFocused();
-    await expect(panel).toContainText("isn’t the same as not covered");
-    await expect(source).toHaveCount(0);
-    await expect(page.locator(".landing-doc")).toHaveCount(0);
-    await expect(panel).not.toContainText("S$");
-    await expect(page.locator(".landing-source-missing")).toBeVisible();
-    await expect(page.locator(".landing-source-missing")).toContainText("No matching wording");
-    await sameLayout();
-    await page.keyboard.press("Home");
-    await expect(wrist).toBeFocused();
-    await expect(panel).toContainText("S$2,000"); await sameLayout();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    await expect(page.getByText("Your insurer decides whether a claim is paid.", { exact: true })).toHaveCount(0);
+    const anchor=()=>page.locator("#landing-pricing").evaluate(e=>e.getBoundingClientRect().top+window.scrollY);
+    const top=await anchor();
+    await panel.scrollIntoViewIfNeeded();
+    expect(Math.abs(await anchor()-top)).toBeLessThanOrEqual(1);
+    expect(await panel.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    const faq = page.getByRole("region", { name: "Before you start" });
+    await expect(faq.locator("details")).toHaveCount(5);
+    await expect(faq.getByText("Can DearPolicy tell me whether a claim will be paid?", { exact: true })).toBeVisible();
+    await faq.getByText("Can DearPolicy tell me whether a claim will be paid?", { exact: true }).click();
+    await expect(faq.getByText("DearPolicy can help you find the relevant terms in your documents. Claim approval and payment are determined by your insurer.", { exact: true })).toBeVisible();
+    await faq.getByText("How do I know where an answer comes from?", { exact: true }).click();
+    await expect(faq.getByText("When an answer is supported by your documents, you can check the policy and page it comes from. If a detail is unclear, confirm it with your insurer.", { exact: true })).toBeVisible();
+    await expect(faq.getByText("Who can see the policies I add?", { exact: true })).toBeVisible();
+    await faq.getByText("Who can see the policies I add?", { exact: true }).click();
+    await expect(faq.getByText("The household owner chooses whom to invite. Household members can view shared documents and ask questions.", { exact: true })).toBeVisible();
+    await expect(page.locator(".landing-fineprint")).toHaveCount(0);
     if (width === 390 && percent === 100) {
-      // Actual Chromium touch gestures in the mobile context; vertical scrolling
-      // is not repurposed by the component.
+      // The single chat never captures horizontal gestures as alternate questions; vertical scroll still works.
       await panel.scrollIntoViewIfNeeded();
-      const box = (await panel.boundingBox())!;
-      const y = Math.max(20, Math.min(824, box.y + 32));
-      const left = box.x + 20, right = box.x + box.width - 20;
-      const cdp = await context.newCDPSession(page);
-      const swipe = async (from: number, to: number) => {
-        await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: from, y }] });
-        await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: to, y }] });
-        await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-      };
-      await swipe(right, left);
-      await expect(panel).toContainText("S$100");
-      await swipe(left, right);
-      await expect(panel).toContainText("S$2,000");
-      const scrollBefore = await page.evaluate(() => window.scrollY);
-      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: left + 30, y: Math.min(780, y + 90) }] });
-      await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: left + 30, y: Math.max(20, y - 50) }] });
-      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-      await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(scrollBefore);
+      const box=(await panel.boundingBox())!;
+      const cdp=await context.newCDPSession(page);
+      const scrollBefore=await page.evaluate(()=>scrollY);
+      await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x:box.x+24,y:Math.min(780,box.y+90)}]});
+      await cdp.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x:box.x+24,y:Math.max(20,box.y-50)}]});
+      await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+      await expect.poll(()=>page.evaluate(()=>scrollY)).toBeGreaterThan(scrollBefore);
       await expect(panel).toContainText("S$2,000");
       await cdp.detach();
     }
@@ -258,16 +200,17 @@ test("Landing 390 px without script preserves complete walkthrough, stable heade
   await expect(page.getByTestId("landing-demo")).toHaveAttribute("data-ready", "");
   await page.evaluate(() => document.fonts.ready);
   const headAtStart = await page.locator(".landing-demo-window-head").boundingBox();
-  const placeholderAtStart = await page.locator(".landing-play-placeholder").evaluate(el => { const rect = el.getBoundingClientRect(); return { width: rect.width, height: rect.height }; });
-  await expect(page.getByRole("button", { name: "Replay walkthrough" })).toHaveCount(0);
+  const control = page.getByRole("button", { name: "Pause animation" });
+  await expect(control).toBeVisible();
+  const initialControl = await control.boundingBox();
   await page.locator(".landing-chat-frame").scrollIntoViewIfNeeded();
   await expect(page.getByTestId("landing-demo")).toHaveAttribute("data-stage", "typing");
   await expect(page.getByTestId("landing-demo")).toHaveAttribute("data-stage", "result");
   const replayHead = await page.locator(".landing-demo-window-head").boundingBox();
-  const controlAtStart = await page.getByRole("button", { name: "Replay walkthrough" }).boundingBox();
+  const controlAtStart = await page.getByRole("button", { name: "Pause animation" }).boundingBox();
   expect(Math.abs(replayHead!.height - headAtStart!.height)).toBeLessThanOrEqual(1);
-  expect(Math.abs(placeholderAtStart!.width - controlAtStart!.width)).toBeLessThanOrEqual(1);
-  expect(Math.abs(placeholderAtStart!.height - controlAtStart!.height)).toBeLessThanOrEqual(1);
+  expect(Math.abs(initialControl!.width - controlAtStart!.width)).toBeLessThanOrEqual(1);
+  expect(Math.abs(initialControl!.height - controlAtStart!.height)).toBeLessThanOrEqual(1);
   await live.close();
   const noScript = await browser.newContext({ ...devices["Pixel 5"], viewport: { width: 390, height: 844 }, javaScriptEnabled: false, reducedMotion: "no-preference" });
   const staticPage = await noScript.newPage();
@@ -299,12 +242,13 @@ test("Landing 390 px without script preserves complete walkthrough, stable heade
   expect(Math.abs(staticHead!.height - headAtStart!.height)).toBeLessThanOrEqual(1);
   expect(Math.abs(staticControl.width - controlAtStart!.width)).toBeLessThanOrEqual(1);
   expect(Math.abs(staticControl.height - controlAtStart!.height)).toBeLessThanOrEqual(1);
-  await expect(staticPage.getByRole("tabpanel")).toContainText("S$2,000");
+  await expect(staticPage.getByRole("group", { name: "Illustrated policy answer" })).toContainText("S$2,000");
   await expect(staticPage.getByTestId("landing-demo")).toHaveAttribute("data-stage", "result");
-  await expect(staticPage.getByRole("button", { name: "Replay walkthrough" })).toHaveCount(0);
-  await expect(staticPage.getByRole("button", { name: "Show answer" })).toHaveCount(0);
-  await expect(staticPage.locator(".landing-doc-row dd")).toHaveText("up to S$2,000");
-  await expect(staticPage.locator(".landing-doc-condition")).toHaveText("Per accident · injury caused by an accident");
+  await expect(staticPage.getByRole("button", { name: "Pause animation" })).toHaveCount(0);
+  await expect(staticPage.getByRole("button", { name: "Resume animation" })).toHaveCount(0);
+  await expect(staticPage.getByRole("group", { name: "Illustrated policy answer" })).toContainText("up to S$2,000 per accident, for an injury caused by an accident");
+  await expect(staticPage.locator(".landing-cite")).toHaveText("Harbourline Family PA Schedule 2026 · Table of benefits · page 2");
+  await expect(staticPage.locator(".landing-demo .landing-source-panel, .landing-demo-choices")).toHaveCount(0);
   await expect(staticPage.getByText("Watch a question unfold. This walkthrough uses invented details.", { exact: true })).toBeVisible();
   await expect(staticPage.getByRole("figure", { name: "Illustrative walkthrough with invented policy and family details, not a live policy lookup" })).toBeVisible();
   await expect(staticPage.locator(".landing-steps > li")).toHaveCount(3);
@@ -324,7 +268,7 @@ test("Landing 390 px without script preserves complete walkthrough, stable heade
 
 // A separate fresh document avoids scroll-restoration/momentum from the reduced-motion
 // touch test and leaves the full normal-motion interaction sequence independently mandatory.
-test("Landing 390 px normal motion: viewport autoplay and in-flight carousel reversal", async ({ browser }) => {
+test("Landing 390 px normal motion: viewport loop, pause and in-flight carousel reversal", async ({ browser }) => {
   const context = await browser.newContext({ ...devices["Pixel 5"], viewport: { width: 390, height: 844 }, reducedMotion: "no-preference" });
   const page = await context.newPage();
   const apiPosts: string[] = [];
@@ -340,21 +284,20 @@ test("Landing 390 px normal motion: viewport autoplay and in-flight carousel rev
   const carousel = page.getByRole("region", { name: "Explore what DearPolicy helps you do" });
   const previous = page.getByRole("button", { name: "Previous outcome" });
   const next = page.getByRole("button", { name: "Next outcome" });
-  const panel = page.getByRole("tabpanel");
-  const source = page.locator(".landing-doc-row");
+  const panel = page.getByRole("group", { name: "Illustrated policy answer" });
   const nextTop = () => page.locator("#landing-pricing").evaluate(el => el.getBoundingClientRect().top + window.scrollY);
   const aligned = async (i: number) => expect.poll(() => track.evaluate(async (el, n) => {
     const before = el.scrollLeft;
     await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
     const card = el.children[n].getBoundingClientRect(); const viewport = el.getBoundingClientRect();
     const leftDelta = card.left - viewport.left, rightOverflow = card.right - viewport.right;
-    return { aligned: Math.abs(el.scrollLeft - before) <= 0.5 && Math.abs(leftDelta) <= 2 && rightOverflow <= 2,
+    return { aligned: Math.abs(el.scrollLeft - before) <= 0.5 && Math.abs(leftDelta) <= 2 && rightOverflow <= 2 && Math.abs(card.width - viewport.width) <= 2 && Array.from(el.children).every((child, index) => { const r = child.getBoundingClientRect(); return index === n || Math.min(r.right, viewport.right) - Math.max(r.left, viewport.left) <= 1; }),
       scrollLeft: el.scrollLeft, clientWidth: el.clientWidth, scrollWidth: el.scrollWidth, leftDelta, rightOverflow,
       snap: getComputedStyle(el).scrollSnapType, target: (el.children[n] as HTMLElement).offsetLeft - (el.children[0] as HTMLElement).offsetLeft };
   }, i)).toMatchObject({ aligned: true });
   expect(await page.locator(".landing-chat-frame").evaluate(el => el.getBoundingClientRect().top >= window.innerHeight)).toBe(true);
   await expect(page.getByTestId("landing-demo")).toHaveAttribute("data-stage", "result");
-  await expect(page.getByRole("button", { name: "Replay walkthrough" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Pause animation" })).toBeVisible();
   await next.scrollIntoViewIfNeeded();
   const inFlight = (targetIndex: number) => track.evaluate(async (el, n) => {
     const first = el.children[0] as HTMLElement;
@@ -407,88 +350,60 @@ test("Landing 390 px normal motion: viewport autoplay and in-flight carousel rev
   await expect(carousel.locator("[aria-live]")).toHaveText("1 of 3");
   await aligned(0);
   const demo = page.getByTestId("landing-demo");
-  const typed = page.getByTestId("demo-typed-question");
-  await expect(demo).toHaveAttribute("data-stage", "result");
-  await expect(page.getByRole("button", { name: "Replay walkthrough" })).toHaveCount(0);
-  await demo.evaluate(el => {
-    const stages: string[] = [];
-    const observer = new MutationObserver(() => {
-      const stage = el.getAttribute("data-stage");
-      if (stage && stages.at(-1) !== stage) stages.push(stage);
-      el.setAttribute("data-test-playback-stages", stages.join(","));
+  const typed=page.getByTestId("demo-typed-question");
+  await expect(demo).toHaveAttribute("data-stage","result");
+  await expect(demo.locator(".landing-source-panel, .landing-demo-choices")).toHaveCount(0);
+  await demo.evaluate(el=>{
+    const events:{stage:string,time:number}[]=[];
+    const observer=new MutationObserver(()=>{
+      const stage=el.getAttribute("data-stage");
+      if(stage&&events.at(-1)?.stage!==stage)events.push({stage,time:performance.now()});
+      el.setAttribute("data-test-loop-events",JSON.stringify(events));
     });
-    observer.observe(el, { attributes: true, attributeFilter: ["data-stage"] });
+    observer.observe(el,{attributes:true,attributeFilter:["data-stage"]});
   });
-  const playbackTop = await nextTop();
+  const top=await nextTop();
   await page.locator(".landing-chat-frame").scrollIntoViewIfNeeded();
-  await expect(demo).toHaveAttribute("data-stage", "typing");
+  await expect(demo).toHaveAttribute("data-stage","typing");
   await expect(track).toBeFocused();
-  expect(Math.abs(await nextTop() - playbackTop)).toBeLessThanOrEqual(1);
-  await expect.poll(async () => { const t = await typed.innerText(); return t.length > 0 && t.length < "Mei broke her wrist at school. What does her policy say?".length; }).toBe(true);
-  await expect(page.locator(".landing-demo-composer")).toHaveAttribute("aria-hidden", "true");
-  await expect(page.locator(".landing-bubble-dp")).toHaveCSS("opacity", "0");
-  await expect(page.locator(".landing-source-panel")).toHaveCSS("opacity", "0");
-  await expect(demo).toHaveAttribute("data-stage", "result");
-  await expect(demo).toHaveAttribute("data-test-playback-stages", /typing,send,question,result/);
-  expect(Math.abs(await nextTop() - playbackTop)).toBeLessThanOrEqual(1);
-  await expect(page.locator(".landing-source-panel")).toHaveCSS("opacity", "1");
-  await expect(source.locator("dd")).toHaveText("up to S$2,000");
-  // Re-entry is a real new viewport intersection, not another automatic play.
-  await page.evaluate(() => window.scrollTo(0, 0));
-  await expect.poll(() => page.locator(".landing-chat-frame").evaluate(el => el.getBoundingClientRect().top >= window.innerHeight)).toBe(true);
+  await expect.poll(async()=>{const t=await typed.innerText();return t.length>0&&t.length<"Mei broke her wrist at school. What does her policy say?".length}).toBe(true);
+  await expect(demo.locator(".landing-demo-composer")).toHaveAttribute("aria-hidden","true");
+  await expect(demo.locator(".landing-bubble-dp")).toHaveCSS("opacity","0");
+  await expect(demo).toHaveAttribute("data-stage","result");
+  await expect(demo.locator(".landing-bubble-dp")).toHaveCSS("opacity","1");
+  await expect(panel).toContainText("up to S$2,000 per accident, for an injury caused by an accident");
+  await expect(panel.locator(".landing-cite")).toHaveText("Harbourline Family PA Schedule 2026 · Table of benefits · page 2");
+  expect(Math.abs(await nextTop()-top)).toBeLessThanOrEqual(1);
+  const events=async()=>JSON.parse(await demo.getAttribute("data-test-loop-events")??"[]") as {stage:string,time:number}[];
+  await expect.poll(async()=>{const e=await events();return e.filter(x=>x.stage==="result").length},{timeout:14000}).toBe(2);
+  const trace=await events();
+  expect(trace.map(x=>x.stage)).toEqual(["typing","send","question","result","typing","send","question","result"]);
+  expect(trace[4].time-trace[3].time).toBeGreaterThanOrEqual(7900);
+  expect(Math.abs(await nextTop()-top)).toBeLessThanOrEqual(1);
+  const pause=page.getByRole("button",{name:"Pause animation"});await pause.focus();await page.keyboard.press("Enter");
+  const resume=page.getByRole("button",{name:"Resume animation"});
+  await expect(resume).toBeFocused();
+  await expect(demo).toHaveAttribute("data-stage","result");
+  await expect(demo).toHaveAttribute("data-instant","");
+  const pausedTrace=await events();
+  await page.waitForTimeout(8200); // Verify a complete intended dwell interval passes without another cycle.
+  expect(await events()).toEqual(pausedTrace);
+  await resume.click();
+  await expect(demo).toHaveAttribute("data-stage","typing");
+  await page.evaluate(()=>window.scrollTo(0,0));
+  await expect.poll(()=>page.locator(".landing-chat-frame").evaluate(el=>el.getBoundingClientRect().top>=innerHeight)).toBe(true);
+  await expect(demo).toHaveAttribute("data-stage","result");
+  const outTrace=await events();
+  await page.waitForTimeout(8200);
+  expect(await events()).toEqual(outTrace);
   await page.locator(".landing-chat-frame").scrollIntoViewIfNeeded();
-  await page.locator(".landing-chat-frame").evaluate(el => new Promise<void>(resolve => {
-    const observer = new IntersectionObserver(entries => {
-      if (entries.some(entry => entry.isIntersecting)) { observer.disconnect(); requestAnimationFrame(() => requestAnimationFrame(() => resolve())); }
-    }, { threshold: 0.08 });
-    observer.observe(el);
-  }));
-  await expect(demo).toHaveAttribute("data-stage", "result");
-  await expect(demo).toHaveAttribute("data-test-playback-stages", "typing,send,question,result");
-  await page.getByRole("button", { name: "Replay walkthrough" }).click();
-  await expect(demo).toHaveAttribute("data-stage", "typing");
-  await page.getByRole("button", { name: "Show answer" }).click();
-  await expect(demo).toHaveAttribute("data-stage", "result");
-  expect(Math.abs(await nextTop() - playbackTop)).toBeLessThanOrEqual(1);
-  await page.locator(".landing-demo-choices summary").click();
-  const alternateTop = await nextTop();
-  await page.getByRole("tab", { name: "Critical illness" }).click();
-  await expect(demo).toHaveAttribute("data-stage", "typing");
-  await expect(panel).toContainText("S$150,000");
-  await expect(page.locator(".landing-source-panel")).toHaveCSS("opacity", "0");
-  await page.getByRole("tab", { name: "Broken wrist" }).click();
-  await expect(demo).toHaveAttribute("data-stage", "typing");
-  await expect(panel).toContainText("S$2,000");
-  await expect(panel).not.toContainText("S$150,000");
-  await expect(demo).toHaveAttribute("data-stage", "result");
-  expect(Math.abs(await nextTop() - alternateTop)).toBeLessThanOrEqual(1);
-  await expect(page.locator(".landing-source-panel")).toHaveCSS("opacity", "1");
-  await expect(source).toContainText("up to S$2,000");
-  await expect(page.locator(".landing-doc-head")).toContainText("Harbourline Family PA");
-  await expect(page.locator(".landing-doc-head")).toContainText("Page 2");
-  await expect(page.locator(".landing-doc-condition")).toHaveText("Per accident · injury caused by an accident");
-  await expect(panel).not.toContainText("S$150,000");
-  // Arrow/Home/End automatically select a complete panel without the walkthrough delay.
-  await page.getByRole("tab", { name: "Broken wrist" }).focus();
-  await page.keyboard.press("ArrowRight");
-  await expect(page.getByRole("tab", { name: "Days in hospital" })).toBeFocused();
-  await expect(page.getByRole("tab", { name: "Days in hospital" })).toHaveAttribute("aria-selected", "true");
-  await expect(demo).toHaveAttribute("data-stage", "result");
-  await expect(page.locator(".landing-bubble-dp")).toHaveCSS("opacity", "1");
-  await expect(page.locator(".landing-source-panel")).toHaveCSS("opacity", "1");
-  await expect(page.locator(".landing-doc-row")).toHaveCSS("animation-name", "none");
-  await expect(source.locator("dd")).toHaveText("S$100 a day");
-  await page.keyboard.press("End");
-  await expect(page.getByRole("tab", { name: "Dental" })).toBeFocused();
-  await expect(demo).toHaveAttribute("data-stage", "result");
-  await expect(panel).toContainText("isn’t the same as not covered");
-  await expect(source).toHaveCount(0);
-  await page.keyboard.press("Home");
-  await expect(page.getByRole("tab", { name: "Broken wrist" })).toBeFocused();
-  await expect(demo).toHaveAttribute("data-stage", "result");
-  await expect(source.locator("dd")).toHaveText("up to S$2,000");
-  await expect(page.locator(".landing-doc-condition")).toHaveText("Per accident · injury caused by an accident");
-  expect(Math.abs(await nextTop() - alternateTop)).toBeLessThanOrEqual(1);
+  await expect(demo).toHaveAttribute("data-stage","typing");
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await expect(demo).toHaveAttribute("data-stage","result");
+  await expect(page.getByRole("button",{name:"Pause animation"})).toHaveCount(0);
+  await expect(panel).toContainText("up to S$2,000 per accident, for an injury caused by an accident");
+  await expect(panel.locator(".landing-cite")).toHaveText("Harbourline Family PA Schedule 2026 · Table of benefits · page 2");
+  expect(Math.abs(await nextTop()-top)).toBeLessThanOrEqual(1);
   expect(apiPosts).toEqual([]);
   await context.close();
 });
