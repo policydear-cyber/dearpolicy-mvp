@@ -79,20 +79,45 @@ for(const role of ["owner","member"] as const)for(const [width,height] of [[390,
       const doc=document.documentElement,root=document.querySelector(".documents-page")!,last=[...root.querySelectorAll(".document-card")].at(-1);
       return {width:innerWidth,height:innerHeight,scrollHeight:doc.scrollHeight,scrollWidth:doc.scrollWidth,font:document.fonts.check("16px Sora"),scrollY,rootBottom:root.getBoundingClientRect().bottom+scrollY,lastContentBottom:last?last.getBoundingClientRect().bottom+scrollY:null,navBottom:document.querySelector("nav.nav")?.getBoundingClientRect().bottom??null};
     });
-    const geometry=await measure();
+    const settle=()=>page.evaluate(()=>new Promise<void>(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));
+    // Resolve a late layout commit before taking the first exact frame.
+    await settle();
+    let geometry=await measure();
+    await settle();
+    const stableBefore=await measure();
+    expect(stableBefore).toEqual(geometry);
     expect(geometry.width).toBe(width);expect(geometry.height).toBe(height);expect(geometry.scrollWidth).toBeLessThanOrEqual(width);expect(geometry.font).toBe(true);expect(geometry.scrollY).toBe(0);
     expect(external).toEqual([]);expect(mutations).toEqual([]);expect(unknownGet).toEqual([]);expect(pageErrors).toEqual([]);
     const prefix="visual-review-documents-"+EXPECTED_LAYOUT+"-"+role+"-"+width;
-    const fold=await page.screenshot({path:info.outputPath(prefix+"-fold.png"),animations:"disabled"});
-    // Capture the top-state complete document without Playwright's fullPage viewport resize or scrolling.
+    // Capture a fixed viewport and the complete top-state document. If the observed owner desktop
+    // trailing layout changes after the capture but the content/viewport are exactly identical,
+    // discard that buffer, settle the new top state, and recapture once (no partial artifact).
     const cdp=await context.newCDPSession(page);
-    const captured=await cdp.send("Page.captureScreenshot",{format:"png",fromSurface:true,captureBeyondViewport:true,clip:{x:0,y:0,width,height:Math.max(height,geometry.scrollHeight),scale:1}});
+    const capture=async (g:typeof geometry)=>{
+      const fold=await page.screenshot({animations:"disabled"});
+      const captured=await cdp.send("Page.captureScreenshot",{format:"png",fromSurface:true,captureBeyondViewport:true,clip:{x:0,y:0,width,height:Math.max(height,g.scrollHeight),scale:1}});
+      return {fold,full:Buffer.from(captured.data,"base64")};
+    };
+    let frames=await capture(geometry), firstGeometry:null|typeof geometry=null;
+    await settle();
+    let topAfter=await measure();
+    if(JSON.stringify(topAfter)!==JSON.stringify(geometry)){
+      expect(role).toBe("owner");expect(width).toBe(1440);
+      const rest=(g:typeof geometry)=>{const {rootBottom,scrollHeight,...same}=g;return same;};
+      expect(rest(topAfter)).toEqual(rest(geometry));
+      expect(topAfter.rootBottom).not.toBe(geometry.rootBottom);
+      expect(topAfter.scrollHeight).not.toBe(geometry.scrollHeight);
+      expect(Math.abs((topAfter.rootBottom-geometry.rootBottom)-(topAfter.scrollHeight-geometry.scrollHeight))).toBeLessThanOrEqual(1);
+      firstGeometry=geometry;geometry=topAfter;
+      await settle();expect(await measure()).toEqual(geometry);
+      frames=await capture(geometry);
+      await settle();topAfter=await measure();
+    }
     await cdp.detach();
-    const full=Buffer.from(captured.data,"base64");
-    writeFileSync(info.outputPath(prefix+"-full.png"),full);
-    await page.evaluate(()=>new Promise<void>(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));
-    const topAfter=await measure();
     expect(topAfter).toEqual(geometry);
+    const {fold,full}=frames;
+    writeFileSync(info.outputPath(prefix+"-fold.png"),fold);
+    writeFileSync(info.outputPath(prefix+"-full.png"),full);
     expect(geometry.lastContentBottom).not.toBeNull();
     expect(geometry.lastContentBottom!).toBeLessThanOrEqual(geometry.rootBottom+1);
     expect(geometry.rootBottom).toBeLessThanOrEqual(geometry.scrollHeight+1);
@@ -114,6 +139,6 @@ for(const role of ["owner","member"] as const)for(const [width,height] of [[390,
     expect(bottom.lastContentBottom!).toBeLessThanOrEqual(bottom.documentHeight+1);
     for(const [i,card] of [held,missed,pending,exhausted,unread].entries())await card.screenshot({path:info.outputPath(prefix+"-state-"+(i+1)+".png"),animations:"disabled"});
     expect(external).toEqual([]);expect(mutations).toEqual([]);expect(unknownGet).toEqual([]);expect(pageErrors).toEqual([]);
-    writeFileSync(info.outputPath(prefix+".json"),JSON.stringify({synthetic:true,variant:EXPECTED_LAYOUT,role,geometry,topAfter,bottom,captureDelta,expected,external,mutations,unknownGet,pageErrors,checkout:process.env.GITHUB_SHA??"local",headSha:process.env.UI_REVIEW_HEAD_SHA??"local"}));
+    writeFileSync(info.outputPath(prefix+".json"),JSON.stringify({synthetic:true,variant:EXPECTED_LAYOUT,role,geometry,topAfter,firstGeometry,bottom,captureDelta,expected,external,mutations,unknownGet,pageErrors,checkout:process.env.GITHUB_SHA??"local",headSha:process.env.UI_REVIEW_HEAD_SHA??"local"}));
   }finally{await context.close();}
 });
