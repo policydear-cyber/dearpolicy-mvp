@@ -185,7 +185,7 @@ export function LandingDemo() {
               <div className="landing-measure-head"><Icon name={x.excerpt.icon} /><span><b>{x.excerpt.title}</b><small>{x.excerpt.page}</small></span></div>
               <dl className="landing-measure-rows"><div className="landing-measure-row"><dt>{x.excerpt.label}</dt><dd>{x.excerpt.amount}</dd></div></dl>
               <p className="landing-measure-condition">{x.excerpt.condition}</p>
-            </div> : <div className="landing-measure-missing" key={x.id}><Icon name="search" /><strong>No matching wording</strong><span>Check with the insurer.</span></div>)}
+            </div> : <div className="landing-measure-missing" key={x.id}><Icon name="info" /><strong>No matching wording</strong><span>Check with the insurer.</span></div>)}
           </div>
         {excerpt && (
           <div key={q.id} className="landing-source-stack">
@@ -198,7 +198,7 @@ export function LandingDemo() {
             </div>
           </div>
         )}
-        {!excerpt && <div className="landing-source-missing" key={q.id}><Icon name="search" /><strong>No matching wording</strong><span>Check with the insurer.</span></div>}
+        {!excerpt && <div className="landing-source-missing" key={q.id}><Icon name="info" /><strong>No matching wording</strong><span>Check with the insurer.</span></div>}
         </div>
       </div>
       <details className="landing-demo-choices" ref={choices}>
