@@ -20,6 +20,3 @@
 .plan-card-action { margin-top: auto; padding-top: var(--sp-2); display: grid; gap: var(--sp-2); }
 .plan-card-action .button { width: 100%; justify-content: center; }
 .plan-card-action small { color: var(--muted); }
-.plan-faq { display: grid; gap: var(--sp-1); margin-top: var(--sp-2); }
-.plan-faq h3 { margin: var(--sp-3) 0 0; font-size: var(--fs-md); }
-.plan-faq p { margin: 0; color: var(--ink-2); font-size: var(--fs-sm); max-width: 68ch; }

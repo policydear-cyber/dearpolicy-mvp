@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { parseEmailLinkType, parseTokenHash } from "@/lib/auth/email-link";
+import "@/components/public/account-form.css";
 
 /**
  * Where an emailed link lands (sign-up confirmation, sign-in link, password reset): one button. Only pressing it spends
@@ -14,30 +15,32 @@ export default async function ConfirmPage({ searchParams }: { searchParams: Prom
   const next = one(params.next) ?? "";
   const reset = type === "recovery";
 
-  if (!tokenHash || !type) {
-    return (
-      <div className="page" style={{ maxWidth: 420, paddingTop: 96 }}>
-        <h1>That link is incomplete</h1>
-        <p className="lead">Open the link from the email again. If it still doesn&rsquo;t work, sign in, and we&rsquo;ll send you a new link if you need one.</p>
-        <p className="auth-links" style={{ marginTop: 16 }}>
-          <Link href="/login">Go to sign in</Link>
-        </p>
-      </div>
-    );
-  }
+  const hasLink = tokenHash && type;
 
   return (
-    <div className="page" style={{ maxWidth: 420, paddingTop: 96 }}>
-      <h1>{reset ? "Reset your password" : "Confirm your email"}</h1>
-      <p className="lead">{reset ? "Continue to choose a new password." : "Continue to confirm your email address and sign in."}</p>
-      <form method="post" action="/api/auth/confirm" className="field">
-        <input type="hidden" name="token_hash" value={tokenHash} />
-        <input type="hidden" name="type" value={type} />
-        <input type="hidden" name="next" value={next} />
-        <button className="button primary" type="submit" style={{ marginTop: 10 }}>
-          {reset ? "Continue" : "Confirm and sign in"}
-        </button>
-      </form>
+    <div className="account-layout signin-layout account-followup">
+      <header className="account-intro">
+        <h1 id="confirm-title">{!hasLink ? "Incomplete link" : reset ? "Reset your password" : "Confirm your email"}</h1>
+      </header>
+      <div className="account-panel">
+        {hasLink ? (
+          <form method="post" action="/api/auth/confirm" className="field account-form" aria-labelledby="confirm-title">
+            <input type="hidden" name="token_hash" value={tokenHash} />
+            <input type="hidden" name="type" value={type} />
+            <input type="hidden" name="next" value={next} />
+            <button className="button primary account-submit" type="submit">
+              {reset ? "Choose a new password" : "Confirm and sign in"}
+            </button>
+          </form>
+        ) : (
+          <>
+            <p className="account-instruction">Reopen the email link, or sign in to request a new one.</p>
+            <p className="auth-links">
+              <Link href="/login">Go to sign in</Link>
+            </p>
+          </>
+        )}
+      </div>
     </div>
   );
 }

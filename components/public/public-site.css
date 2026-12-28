@@ -22,8 +22,7 @@ html:has(.public-shell .public-header :focus-visible) { scroll-padding-top: 0px;
 .public-footer-links a { display: inline-flex; align-items: center; min-height: 44px; }
 
 /* ---- The landing page (app/welcome/page.tsx) ----
-   One idea: the household's own papers are the product. The hero's live demo answers a made-up family's question from the
-   drawn document it comes from (components/public/landing-demo.tsx); the rest of the page is drawn from the same sheets.
+   The opening shows family life. The product section pairs the steps with a demo drawn from a sample policy.
    Tokens only. Motion is transform and opacity only, and none of it runs for anyone who asks for reduced motion. */
 .public-main { overflow-x: clip; }
 .landing { max-width: 1120px; margin: 0 auto; padding: clamp(24px, 4vw, 56px) clamp(16px, 4vw, 40px) clamp(48px, 6vw, 96px); }
@@ -33,21 +32,47 @@ html:has(.public-shell .public-header :focus-visible) { scroll-padding-top: 0px;
 .landing p { line-height: 1.6; }
 .landing-lead { color: var(--ink-2); font-size: clamp(17px, 1.5vw, 20px); max-width: 46ch; margin: 0 0 var(--sp-4); }
 .landing-actions { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: center; }
-.landing-section { padding: clamp(72px, 10vw, 144px) 0 0; }
+.landing-section { padding: clamp(48px, 6vw, 76px) 0 0; }
 .landing-section .text-link .icon { width: 16px; height: 16px; vertical-align: -3px; }
 
-/* Hero: the headline across the top, then the words and the one action beside the live demo. */
-.landing-hero { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); column-gap: clamp(24px, 4vw, 64px); row-gap: var(--sp-5); align-items: start; }
-.landing-hero h1 { grid-column: 1 / -1; max-width: 22ch; }
-.landing-hero-text { align-self: center; }
-.landing-start-note { margin: var(--sp-3) 0 0; color: var(--muted); font-size: var(--fs-sm); }
-.landing-hero .landing-actions .button { min-height: 56px; padding-inline: var(--sp-5); font-size: var(--fs-lg); }
-.landing-hero .landing-example { grid-column: 2; grid-row: 2; }
+/* Opening: a family moment and a clear way to start. */
+.landing-hero { display: grid; grid-template-columns: minmax(0, 11fr) minmax(0, 9fr); gap: clamp(24px, 4vw, 56px); align-items: center; }
+.landing-hero h1 { font-size: clamp(42px, 4.2vw, 62px); max-width: 19ch; margin-block-end: var(--sp-4); }
+.landing-hero-text { min-width: 0; }
+.landing-hero .landing-lead { max-width: 37ch; }
+.landing-start-note { margin: var(--sp-2) 0 0; color: var(--muted); font-size: var(--fs-sm); }
+.landing-hero .landing-actions .button { min-height: 52px; padding-inline: var(--sp-5); font-size: var(--fs-md); }
+.landing-demo-link, .landing-guides { display: inline-flex; align-items: center; gap: var(--sp-1); min-height: 44px; }
+.landing-demo-link .icon { width: 16px; height: 16px; }
+.landing-family { margin: 0; aspect-ratio: 5 / 4; overflow: hidden; border-radius: var(--r-lg); background: var(--surface-2); }
+.landing-family img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 51% center; }
+.landing-moment { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); gap: var(--sp-5); align-items: center; margin-top: clamp(40px, 5vw, 64px); padding: clamp(24px, 3.5vw, 48px); border-radius: var(--r-lg); background: var(--brand); color: var(--on-brand); }
+.landing-moment h2 { color: var(--on-brand); margin: 0; text-wrap: pretty; }
+.landing-moment p { margin: 0; max-width: 43ch; font-size: var(--fs-lg); color: var(--on-brand); }
+.landing-proof { margin-top: clamp(44px, 5vw, 72px); }
+.landing-proof h2 { margin-bottom: var(--sp-2); text-wrap: pretty; }
+.landing-proof > p { margin: 0 0 var(--sp-4); color: var(--ink-2); }
+.landing-guides { margin-top: var(--sp-3); }
 
-/* The demo panel: questions to pick, the pile of documents, and the answer. */
+/* Lead with the available plan. Paid plans and the FAQ can be opened in place. */
+.landing-free { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--sp-3); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); padding: var(--sp-4); margin-bottom: var(--sp-2); }
+.landing-free h3, .landing-free p { margin: 0; }
+.landing-free p { color: var(--ink-2); }
+.landing-free .landing-free-price { color: var(--ink); font-size: var(--fs-2xl); font-weight: 700; margin-bottom: var(--sp-1); }
+.landing-free-price span { color: var(--muted); font-size: var(--fs-sm); font-weight: 400; }
+.landing-pricing-details { border-bottom: 1px solid var(--line); }
+.landing-pricing-details summary { cursor: pointer; padding: var(--sp-3) var(--sp-1); min-height: 48px; font-weight: 650; }
+.landing-pricing-details summary span { margin-inline-start: var(--sp-1); color: var(--muted); font-size: var(--fs-sm); font-weight: 400; }
+.landing-pricing-details .plan-cards-wrap, .landing-pricing-details dl { margin: 0 0 var(--sp-3); }
+.landing-pricing-details dl { padding-inline: var(--sp-1); }
+.landing-pricing-details dt { font-weight: 650; margin-bottom: var(--sp-1); }
+.landing-pricing-details dd { margin: 0 0 var(--sp-3); color: var(--ink-2); max-width: 66ch; }
+
+/* The demo pairs each answer with the line it cites. */
 .landing-example { margin: 0; background: var(--surface); border-radius: var(--r-lg); padding: var(--sp-4); display: grid; gap: var(--sp-3); box-shadow: var(--sheet-shadow); }
 :root[data-theme="dark"] .landing-example { background: var(--surface-2); box-shadow: var(--shadow-float); }
-.landing-demo { display: grid; grid-template-columns: minmax(0, 11fr) minmax(0, 9fr); grid-template-areas: "picks picks" "pile chat"; gap: var(--sp-4) var(--sp-4); }
+.landing-demo { display: grid; grid-template-columns: minmax(0, 11fr) minmax(0, 9fr); grid-template-areas: "picks picks" "chat source"; gap: var(--sp-4); align-items: center; }
+.landing-demo:not(:has(.landing-doc)) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "picks" "chat"; }
 .landing-demo-picks { grid-area: picks; display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .landing-pick { min-height: 40px; padding: 0 var(--sp-3); border: 0; border-radius: 999px; background: var(--surface-2); color: var(--ink-2); font: inherit; font-size: var(--fs-sm); font-weight: 650; cursor: pointer;
   transition: background-color var(--t-hover) var(--ease), color var(--t-hover) var(--ease), transform var(--t-hover) var(--ease); }
@@ -57,48 +82,24 @@ html:has(.public-shell .public-header :focus-visible) { scroll-padding-top: 0px;
 .landing-pick:focus-visible { outline: none; box-shadow: var(--focus); }
 .landing-pick[aria-selected="true"], :root[data-theme="dark"] .landing-pick[aria-selected="true"] { background: var(--brand); color: var(--on-brand); }
 
-/* The pile: three drawn documents. The asked-about one comes to the front; the others keep their places behind it. */
-/* The front document sits in the flow, so the pile is as tall as it (plus its drop); the others are laid behind it. */
-.landing-pile { grid-area: pile; position: relative; padding-bottom: 72px; }
-/* The pile keeps one height whichever question is picked, so nothing below it moves: tall enough for the longest
-   document (measured by the Test engineer on PR 847). The padding keeps any taller one clear of the answer. */
-.landing-pile { min-height: 424px; margin-inline-start: var(--sp-2); }
-/* The sheets and the story picture are drawn to size: a phone's larger-text setting enlarges the page around them, not
-   the words printed on them, which ran off the paper mid-amount. The words beside them say the same at the larger size. */
-.landing-doc, .landing-fan, .landing-story-stage { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
-.landing-doc { --cover: var(--cover-other); position: absolute; left: 0; top: 0; width: 84%; background: var(--paper); color: var(--ink); border-radius: 6px 0 14px 14px; overflow: hidden;
-  box-shadow: var(--sheet-shadow), 0 0 0 1px var(--paper-line); transform-origin: 30% 100%;
-  transition: translate var(--t-move) var(--ease), rotate var(--t-move) var(--ease), z-index 0s linear calc(var(--t-move) / 3), filter var(--t-move) var(--ease); }
+/* The cited line. The answer repeats its content for assistive technology. */
+.landing-doc { grid-area: source; --cover: var(--cover-other); position: relative; background: var(--paper); color: var(--ink);
+  border-radius: 6px 0 14px 14px; overflow: hidden; box-shadow: var(--sheet-shadow), 0 0 0 1px var(--paper-line); }
 .landing-doc[data-card="accident"] { --cover: var(--cover-accident); }
 .landing-doc[data-card="ci"] { --cover: var(--cover-ci); }
 .landing-doc[data-card="hospital"] { --cover: var(--cover-hospital); }
 .landing-doc::after { content: ""; position: absolute; top: 0; right: 0; width: 22px; height: 22px; border-radius: 0 0 0 5px; background: linear-gradient(225deg, var(--surface) 50%, var(--paper-line) 50%); }
 :root[data-theme="dark"] .landing-doc::after { background: linear-gradient(225deg, var(--surface-2) 50%, var(--paper-line) 50%); }
-.landing-doc[data-place="back"] { translate: 0 0; rotate: -6deg; z-index: 1; }
-.landing-doc[data-place="middle"] { translate: 6% 30px; rotate: -2deg; z-index: 2; }
-.landing-doc[data-place="front"] { position: relative; translate: 12% 62px; rotate: 1.5deg; z-index: 3; }
-.landing-doc:not([data-place="front"]) .landing-doc-rows { opacity: .5; }
 .landing-doc-head { background: var(--cover); color: var(--on-cover); padding: var(--sp-3) var(--sp-5) var(--sp-3) var(--sp-3); display: flex; gap: var(--sp-2); align-items: flex-start; }
 .landing-doc-head svg { width: 18px; height: 18px; flex: none; margin-top: 2px; }
 .landing-doc-head span { display: grid; gap: 2px; min-width: 0; }
 .landing-doc-head b { font-size: 15px; font-weight: 650; }
 .landing-doc-head small { font-size: var(--fs-xs); color: var(--on-cover-2); }
-.landing-doc-rows { margin: 0; padding: var(--sp-2) var(--sp-2) 0; display: grid; transition: opacity var(--t-move) var(--ease); }
-.landing-doc-row { position: relative; display: flex; justify-content: space-between; gap: var(--sp-2); padding: var(--sp-2); font-size: var(--fs-sm); border-radius: 6px; isolation: isolate; }
-.landing-doc-row dt { color: var(--ink-2); }
-.landing-doc-row dd { margin: 0; font-weight: 650; color: var(--money); font-variant-numeric: tabular-nums; white-space: nowrap; }
-/* The row the answer is read from is marked, like a highlighter pen across the line. */
-.landing-doc-row::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: color-mix(in srgb, var(--cover) 16%, var(--paper));
-  box-shadow: inset 3px 0 0 var(--cover); transform: scaleX(0); transform-origin: left center; transition: transform 420ms var(--ease) 260ms; }
-.landing-doc-row[data-marked]::before { transform: none; }
-.landing-doc-row[data-marked] dt { color: var(--ink); font-weight: 650; }
-.landing-doc-lines { padding: var(--sp-2) var(--sp-3) var(--sp-3); display: grid; gap: var(--sp-2); }
-.landing-doc-lines i { display: block; height: 5px; border-radius: 3px; background: var(--paper-line); }
-.landing-doc-lines i:nth-child(2) { width: 78%; } .landing-doc-lines i:nth-child(3) { width: 52%; }
-/* When the documents say nothing about the question, the front one is drawn as looked through but silent: a dashed
-   (unresolved) edge, never red, because missing words are not an exclusion. */
-.landing-pile[data-silent] .landing-doc[data-place="front"] { outline: 2px dashed var(--unresolved-line); outline-offset: 4px; }
-.landing-pile[data-silent] .landing-doc[data-place="front"] .landing-doc-rows { opacity: .55; }
+.landing-doc-rows { margin: 0; padding: var(--sp-2); }
+.landing-doc-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--sp-1) var(--sp-2); padding: var(--sp-2); font-size: var(--fs-sm);
+  border-radius: 6px; background: color-mix(in srgb, var(--cover) 16%, var(--paper)); box-shadow: inset 3px 0 0 var(--cover); }
+.landing-doc-row dt { color: var(--ink); font-weight: 650; }
+.landing-doc-row dd { margin: 0; font-weight: 650; color: var(--money); font-variant-numeric: tabular-nums; }
 
 /* The answer, written from the marked row, with its page. */
 .landing-chat { grid-area: chat; display: flex; flex-direction: column; gap: var(--sp-3); align-self: start; }
@@ -113,71 +114,20 @@ html:has(.public-shell .public-header :focus-visible) { scroll-padding-top: 0px;
 .landing-cite { display: flex; align-items: flex-start; gap: var(--sp-2); font-size: var(--fs-sm); color: var(--ink-2); }
 .landing-cite .icon { width: 16px; height: 16px; flex: none; margin-top: 2px; }
 
-/* The scroll story (components/public/landing-story.tsx): one drawn scene beside the three outcomes. Without script or
-   with reduced motion it is a still picture (the finished scene) beside a list; with motion the scene stays on screen
-   and plays each outcome as it scrolls past. Positions are in hundredths of the scene (container units). */
-.landing-story { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); gap: clamp(24px, 5vw, 72px); align-items: start; }
-.landing-story-stage { position: relative; container-type: size; aspect-ratio: 1; border-radius: var(--r-lg); background: var(--surface); overflow: hidden; }
-:root[data-theme="dark"] .landing-story-stage { background: var(--surface-2); }
-/* "All in one place": the tray the pile is gathered into. */
-/* It is only part of the playing story, so the still picture leaves it out. */
-.landing-story-tray { display: none; position: absolute; left: 5cqw; right: 5cqw; top: 9cqh; bottom: 12cqh; border-radius: var(--r-md); background: var(--bg-2); align-items: flex-end; justify-content: space-between; gap: var(--sp-2);
-  padding: var(--sp-2) var(--sp-3); font-size: var(--fs-sm); color: var(--ink-2); transition: opacity 600ms var(--ease); }
-.landing[data-motion="on"] .landing-story[data-story="on"] .landing-story-tray { display: flex; opacity: 0; }
-.landing-story-tray b { color: var(--ink); }
-/* Each person's name over their own policies. */
-.landing-story-name { position: absolute; top: 12cqh; translate: -50% 0; font-size: var(--fs-sm); padding: 2px var(--sp-2); border-radius: 999px; white-space: nowrap; transition: opacity 600ms var(--ease); }
-.landing-story-name[data-person="1"] { background: var(--person-1-tint); color: var(--person-1); }
-.landing-story-name[data-person="2"] { background: var(--person-2-tint); color: var(--person-2); }
-.landing-story-name[data-person="3"] { background: var(--person-3-tint); color: var(--person-3); }
-.landing-story-sheet { position: absolute; left: 0; top: 0; width: 21cqw; border-radius: 6px 0 14px 14px; translate: calc(var(--px) * 1cqw) calc(var(--py) * 1cqh); rotate: 0deg;
-  transition: translate 900ms var(--ease) calc(var(--i) * 45ms), rotate 900ms var(--ease) calc(var(--i) * 45ms), opacity 600ms var(--ease), box-shadow 600ms var(--ease); }
-.landing-story-sheet .policy-sheet { box-shadow: var(--sheet-shadow), 0 0 0 1px var(--paper-line); }
-.landing-story-sheet .policy-sheet-head { font-size: clamp(9px, 2.3cqw, 12px); padding: 1.6cqw; gap: 1cqw; line-height: 1.15; }
-.landing-story-sheet .policy-sheet-head svg { width: 2.8cqw; height: 2.8cqw; min-width: 11px; min-height: 11px; }
-.landing-story-sheet .policy-sheet-body { padding: 1.6cqw; gap: 0.9cqw; }
-.landing-story-sheet .policy-sheet-body i { height: 0.8cqw; min-height: 3px; }
-.landing-story-sheet .policy-sheet-body b { height: 1.2cqw; min-height: 4px; }
-.landing-story-sheet .policy-sheet::after { width: 2.8cqw; height: 2.8cqw; background: linear-gradient(225deg, var(--surface) 50%, var(--paper-line) 50%); }
-:root[data-theme="dark"] .landing-story-sheet .policy-sheet::after { background: linear-gradient(225deg, var(--surface-2) 50%, var(--paper-line) 50%); }
-/* The finished scene: the others step back and the asked-about policy is ringed, the way its row is marked in chat. */
-.landing-story-sheet:not([data-asked]), .landing-story-name:not([data-person="3"]) { opacity: .38; }
-.landing-story-sheet[data-asked] { box-shadow: 0 0 0 3px var(--brand); }
-.landing-story-chat { position: absolute; left: 4cqw; right: 4cqw; bottom: 4cqh; z-index: 8; display: flex; flex-direction: column; gap: 2cqh; transition: opacity 600ms var(--ease), translate 600ms var(--ease); }
-.landing-story-chat p { margin: 0; }
-.landing-story-q { align-self: flex-end; max-width: 80%; background: var(--brand); color: var(--on-brand); font-size: var(--fs-sm); font-weight: 600; line-height: 1.4; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md) var(--r-md) 4px var(--r-md); }
-.landing-story-a { align-self: flex-start; max-width: 92%; display: grid; gap: var(--sp-1); background: var(--bg-2); color: var(--ink); font-size: var(--fs-sm); line-height: 1.45; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md) var(--r-md) var(--r-md) 4px; box-shadow: var(--sheet-shadow); }
-.landing-story-a .landing-cite { font-size: var(--fs-xs); }
-.landing-steps { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--sp-5); align-content: center; }
-.landing-steps h3 { margin-top: 0; }
-.landing-steps p { margin: 0; color: var(--ink-2); font-size: var(--fs-lg); max-width: 32ch; }
+/* Each benefit is visible together on desktop. */
+.landing-steps { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-3); }
+.landing-steps > li { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); padding: var(--sp-4); }
+.landing-steps .icon { width: 22px; height: 22px; color: var(--brand-ink); }
+.landing-steps h3 { margin: var(--sp-2) 0 var(--sp-1); }
+.landing-steps p { margin: 0; color: var(--ink-2); font-size: var(--fs-md); }
 
-/* Scroll story, playing: the scene stays on screen while each outcome takes its own screenful. */
-.landing[data-motion="on"] .landing-story[data-story="on"] .landing-story-pin { position: sticky; top: 96px; z-index: 2; }
-/* The messy pile gets its own stretch of scrolling before the first outcome arrives. */
-.landing[data-motion="on"] .landing-story[data-story="on"] .landing-steps { gap: 0; padding-top: 36vh; }
-.landing[data-motion="on"] .landing-story[data-story="on"] .landing-steps > li { min-height: 72vh; display: flex; flex-direction: column; justify-content: center; opacity: .8; transition: opacity 500ms var(--ease); }
-.landing[data-motion="on"] .landing-story[data-story="on"] .landing-steps > li[data-active] { opacity: 1; }
-/* Scene 2: each policy with its person, nothing asked yet. */
-.landing[data-motion="on"] .landing-story[data-scene="2"] .landing-story-sheet, .landing[data-motion="on"] .landing-story[data-scene="2"] .landing-story-name { opacity: 1; box-shadow: none; }
-.landing[data-motion="on"] .landing-story:is([data-scene="0"], [data-scene="1"], [data-scene="2"]) .landing-story-chat { opacity: 0; translate: 0 24px; }
-.landing[data-motion="on"] .landing-story:is([data-scene="0"], [data-scene="1"]) .landing-story-name { opacity: 0; }
-.landing[data-motion="on"] .landing-story:is([data-scene="0"], [data-scene="1"]) .landing-story-sheet { opacity: 1; box-shadow: none; }
-/* Scene 1: gathered into one place. */
-.landing[data-motion="on"] .landing-story[data-scene="1"] .landing-story-tray { opacity: 1; }
-.landing[data-motion="on"] .landing-story[data-scene="1"] .landing-story-sheet { translate: calc(var(--gx) * 1cqw) calc(var(--gy) * 1cqh); }
-/* Scene 0: the messy drawer. */
-.landing[data-motion="on"] .landing-story[data-scene="0"] .landing-story-sheet { translate: calc(var(--mx) * 1cqw) calc(var(--my) * 1cqh); rotate: var(--mr); }
-
-/* The one line on how it works, and the way to the guides, under the outcomes. */
-.landing-how-line { margin: var(--sp-5) 0 0; color: var(--ink-2); font-size: var(--fs-lg); max-width: 70ch; }
 /* What a household should know before signing up: small print under the close, not a section of its own. */
 .landing-fineprint { list-style: none; margin: var(--sp-4) 0 0; padding: 0; display: grid; gap: var(--sp-1); color: var(--muted); font-size: var(--fs-sm); line-height: 1.55; max-width: 80ch; }
 
-/* The close: a dark panel, the way in, and the fan of sheets dealt out beside it. */
-.landing-cta { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--sp-4); align-items: center; margin-top: clamp(72px, 10vw, 144px);
-  padding: clamp(32px, 5vw, 72px); background: var(--brand); color: var(--on-brand); border-radius: var(--r-lg); overflow: hidden; }
-.landing-cta h2 { color: var(--on-brand); margin-bottom: var(--sp-4); max-width: 12ch; }
+/* Closing signup. */
+.landing-cta { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-4); align-items: center; margin-top: clamp(48px, 6vw, 76px);
+  padding: clamp(32px, 4vw, 56px); background: var(--brand); color: var(--on-brand); border-radius: var(--r-lg); }
+.landing-cta h2 { color: var(--on-brand); margin: 0; text-wrap: pretty; }
 .landing-cta-button { min-height: 56px; padding-inline: var(--sp-5); font-size: var(--fs-lg); background: var(--on-brand); color: var(--brand); border: 0;
   transition: transform var(--t-hover) var(--ease), box-shadow var(--t-hover) var(--ease); }
 .landing-cta-button:hover { box-shadow: 0 0 0 4px color-mix(in srgb, var(--on-brand) 30%, transparent); }
@@ -186,35 +136,29 @@ html:has(.public-shell .public-header :focus-visible) { scroll-padding-top: 0px;
 .landing-signin { color: color-mix(in srgb, var(--on-brand) 82%, var(--brand)); font-size: var(--fs-md); }
 .landing-signin .text-link { color: var(--on-brand); text-decoration: underline; }
 .landing-signin .text-link:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--on-brand); border-radius: 4px; }
-.landing-fan { position: relative; height: 300px; }
-.landing-fan .policy-sheet { position: absolute; width: min(210px, 52%); transform-origin: 50% 100%; transition: translate var(--t-move) var(--ease), rotate var(--t-move) var(--ease); }
-.landing-fan .policy-sheet::after { background: linear-gradient(225deg, var(--brand) 50%, var(--paper-line) 50%); }
-.landing-fan .policy-sheet:nth-child(1) { left: 6%; top: 40px; rotate: -10deg; }
-.landing-fan .policy-sheet:nth-child(2) { left: 26%; top: 14px; rotate: -1deg; z-index: 2; }
-.landing-fan .policy-sheet:nth-child(3) { left: 46%; top: 44px; rotate: 9deg; z-index: 3; }
-.landing-cta:hover .landing-fan .policy-sheet:nth-child(1) { rotate: -14deg; }
-.landing-cta:hover .landing-fan .policy-sheet:nth-child(3) { rotate: 13deg; }
-
 /* Tablet and phone: one column, each part its own composition. */
 @media (max-width: 960px) {
-  .landing-hero { grid-template-columns: minmax(0, 1fr); row-gap: var(--sp-4); }
-  .landing-hero .landing-example { grid-column: 1; grid-row: auto; }
-  .landing-hero-text { padding-top: 0; }
+  .landing-hero { gap: var(--sp-5); }
 }
 @media (max-width: 720px) {
-  .landing-demo { grid-template-columns: minmax(0, 1fr); grid-template-areas: "picks" "pile" "chat"; }
-  .landing-doc { width: min(84%, 320px); }
-  .landing-cta { grid-template-columns: minmax(0, 1fr); }
-  /* The story stacks. While it plays, the scene is held at the foot of the screen and the outcomes rise above it, so the
-     scene lets go once the last outcome has been read, and no outcome is ever left behind it (Test engineer, PR 1084). */
-  .landing-story { grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); }
-  .landing-story-stage { aspect-ratio: 1; max-height: 42svh; margin-inline: auto; width: min(100%, 42svh); }
-  .landing[data-motion="on"] .landing-story[data-story="on"] .landing-story-pin { order: 2; top: auto; bottom: 0; background: var(--bg); padding: var(--sp-3) 0 calc(var(--sp-3) + env(safe-area-inset-bottom, 0px)); }
-  /* The question sits under the faded columns, so Mei's ringed policy stays in sight. */
-  .landing-story-q { align-self: flex-start; max-width: 64%; }
-  .landing[data-motion="on"] .landing-story[data-story="on"] .landing-steps { padding-top: 50svh; }
-  .landing[data-motion="on"] .landing-story[data-story="on"] .landing-steps > li { min-height: max(190px, calc(58svh - 250px)); justify-content: flex-start; }
-  .landing-fan { height: 200px; margin-bottom: calc(-1 * clamp(32px, 5vw, 72px)); }
+  .landing-hero, .landing-moment { grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); }
+  .landing-hero h1 { font-size: clamp(37px, 10vw, 53px); max-width: 17ch; }
+  .landing-family { aspect-ratio: 3 / 2; }
+  .landing-hero .landing-actions { gap: var(--sp-2) var(--sp-3); }
+  .landing-hero .landing-actions .button { flex: 0 0 auto; }
+  .landing-moment p { font-size: var(--fs-md); }
+  .landing-demo { grid-template-columns: minmax(0, 1fr); grid-template-areas: "picks" "chat" "source"; gap: var(--sp-3); }
+  .landing-demo-picks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .landing-pick { min-height: 44px; padding: var(--sp-2); overflow-wrap: anywhere; }
+  .landing-cta { grid-template-columns: minmax(0, 1fr); padding: clamp(32px, 5vw, 72px); }
+  .landing-cta h2 { max-width: 12ch; }
+  .landing-how { padding-top: var(--sp-5); }
+  .landing-steps { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .landing-steps > li { background: none; border: 0; border-bottom: 1px solid var(--paper-line); border-radius: 0; padding: var(--sp-3) 0; }
+  .landing-steps .icon { display: none; }
+  .landing-steps h3 { margin: 0 0 var(--sp-2); }
+  .landing-cta { margin-top: var(--sp-5); }
+  .landing-pricing { padding-top: var(--sp-5); }
 }
 @media (max-width: 640px) {
   .public-header { padding: var(--sp-2) var(--sp-3); gap: var(--sp-2); }
@@ -222,58 +166,28 @@ html:has(.public-shell .public-header :focus-visible) { scroll-padding-top: 0px;
   .public-nav-link { padding: 0 var(--sp-2); }
   .landing-actions .button { flex: 1 1 auto; }
   .landing-example { padding: var(--sp-3); margin-inline: calc(-1 * var(--sp-2)); }
-  /* The questions scroll sideways under a thumb rather than stacking four rows high. */
-  .landing-demo-picks { flex-wrap: nowrap; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: var(--sp-3); scrollbar-width: none; margin-inline: calc(-1 * var(--sp-3)); padding: var(--sp-1) var(--sp-3); }
-  .landing-demo-picks::-webkit-scrollbar { display: none; }
-  .landing-pick { flex: none; scroll-snap-align: start; min-height: 44px; }
-  .landing-fan .policy-sheet { width: 150px; }
 }
 @media (pointer: coarse) { .landing-pick { min-height: 44px; } }
 /* A narrow phone: the headline keeps to three lines. */
 @media (max-width: 400px) { .landing h1 { font-size: 34px; } }
-/* On a phone the rows wrap, so a longer document behind a short one hangs lower: leave it room above the question. */
-@media (max-width: 720px) { .landing-pile { padding-bottom: 104px; min-height: 404px; margin-inline-start: var(--sp-3); } .landing-doc[data-place="back"] { rotate: -3deg; } }
-@media (max-width: 371px) { .landing-pile { min-height: 484px; } }
-
 /* ---- Motion ----
-   The signature move: on arrival the documents are dealt onto the table one after another, then the question and its
-   answer rise in. Picking another question shuffles the asked-about document to the front and marks its row. Further
-   down, each part rises in as it comes into view (components/public/landing-reveal.tsx sets data-motion only when the
-   visitor allows motion, so nothing is ever hidden without it). */
-@keyframes landing-deal { from { opacity: 0; transform: translateY(70px) rotate(10deg); } to { opacity: 1; transform: none; } }
+   A single entrance for the hero. Below it, the example responds to the selected question and the page reveals
+   sections once as they enter view. Content is visible by default. */
 @keyframes landing-rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: no-preference) {
   .landing-hero h1 { animation: landing-rise 700ms var(--ease) backwards; }
   .landing-hero .landing-lead { animation: landing-rise 700ms var(--ease) 90ms backwards; }
   .landing-hero .landing-actions, .landing-start-note { animation: landing-rise 700ms var(--ease) 180ms backwards; }
-  .landing-hero .landing-example { animation: landing-rise 700ms var(--ease) 220ms backwards; }
-  .landing-hero .landing-doc { animation: landing-deal 640ms var(--ease) backwards; }
-  .landing-hero .landing-doc:nth-child(1) { animation-delay: 420ms; }
-  .landing-hero .landing-doc:nth-child(2) { animation-delay: 540ms; }
-  .landing-hero .landing-doc:nth-child(3) { animation-delay: 660ms; }
-  .landing-chat > * { animation: landing-rise 520ms var(--ease) backwards; }
-  .landing-chat > :nth-child(2) { animation-delay: 360ms; }
-  .landing-chat .landing-cite { animation: landing-rise 520ms var(--ease) 560ms backwards; }
+  .landing-family { animation: landing-rise 550ms var(--ease) 100ms backwards; }
+  .landing-chat > * { animation: landing-rise 280ms var(--ease) backwards; }
 
   .landing[data-motion="on"] [data-reveal] { transition: opacity 700ms var(--ease), translate 700ms var(--ease); }
-  /* The parts of a list rise one after another, 90ms apart. */
   .landing[data-motion="on"] [data-reveal]:not([data-in]) { opacity: 0; translate: 0 28px; }
-  /* The close deals its fan out as it arrives. */
-  .landing[data-motion="on"] .landing-cta:not([data-in]) .landing-fan .policy-sheet { translate: 0 120px; rotate: 0deg; }
-  .landing[data-motion="on"] .landing-cta .landing-fan .policy-sheet { transition-duration: 900ms; }
-  .landing[data-motion="on"] .landing-cta .landing-fan .policy-sheet:nth-child(2) { transition-delay: 120ms; }
-  .landing[data-motion="on"] .landing-cta .landing-fan .policy-sheet:nth-child(3) { transition-delay: 240ms; }
 }
 /* Printed before scrolling, every part still shows. */
 @media print { .landing[data-motion="on"] [data-reveal]:not([data-in]) { opacity: 1; translate: none; } }
-/* Printed mid-story, the story is the still picture beside its list. */
-@media print {
-  .landing[data-motion="on"] .landing-story[data-story="on"] .landing-story-pin { position: static; }
-  .landing[data-motion="on"] .landing-story[data-story="on"] .landing-steps { padding-top: 0; gap: var(--sp-5); }
-  .landing[data-motion="on"] .landing-story[data-story="on"] .landing-steps > li { min-height: 0; opacity: 1; }
-}
 @media (prefers-reduced-motion: reduce) {
-  .landing-doc, .landing-doc-row::before, .landing-doc-rows, .landing-pick, .landing-story-sheet, .landing-story-tray, .landing-story-name, .landing-story-chat, .landing-steps > li, .landing-fan .policy-sheet, .landing-cta-button { transition: none; }
+  .landing-pick, .landing-cta-button { transition: none; }
 }
 
 /* On a narrow phone the header keeps the logo, Sign in and the light/dark switch. Learn and "Create an account" are in the

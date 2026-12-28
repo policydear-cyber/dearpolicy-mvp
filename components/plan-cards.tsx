@@ -10,10 +10,11 @@ import "./plan-cards.css";
  * Static: reads no household data. `action` draws each card's button, so the landing page says "Start free" and
  * Plan usage says "Upgrade".
  */
-export function PlanCards({ current = null, action, headingLevel = "h3" }: {
+export function PlanCards({ current = null, action, headingLevel = "h3", planIds = PLAN_ORDER }: {
   current?: PlanId | null;
   action: (plan: Plan, interval: BillingInterval) => ReactNode;
   headingLevel?: "h3" | "h4";
+  planIds?: readonly PlanId[];
 }) {
   const [interval, setInterval] = useState<BillingInterval>("year");
   const Heading = headingLevel;
@@ -23,7 +24,7 @@ export function PlanCards({ current = null, action, headingLevel = "h3" }: {
       <button type="button" aria-pressed={interval === "month"} className={interval === "month" ? "on" : ""} onClick={() => setInterval("month")}>Monthly</button>
     </div>
     <ul className="plan-cards" data-testid="plan-cards">
-      {PLAN_ORDER.map((id) => {
+      {planIds.map((id) => {
         const plan = PLANS[id];
         const free = plan.priceMonthlySgd === 0;
         const price = interval === "year" ? plan.priceYearlySgd : plan.priceMonthlySgd;
