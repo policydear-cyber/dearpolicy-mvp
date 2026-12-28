@@ -362,10 +362,32 @@ jobs:
         if: always()
         run: |
           set -euo pipefail
-          test ! -e "$GUIDED_E2E_REFUSAL_FILE"
-          test -s "$GUIDED_E2E_GUARD_READY_FILE"
-          for role in schema app worker browser; do grep -qx "$role" "$GUIDED_E2E_GUARD_READY_FILE"; done
-          test "$(grep -cx fake "$GUIDED_E2E_GUARD_READY_FILE")" -ge 2
+          guard_ok=1
+          node - <<'JS' || guard_ok=0
+          const fs=require("node:fs");
+          const inspect=(file,known)=>{
+            const counts=Object.fromEntries([...known,"unknown"].map(key=>[key,0]));
+            if(!fs.existsSync(file))return {present:false,nonempty:false,readable:true,counts};
+            try{
+              const info=fs.statSync(file);
+              if(!info.isFile()||info.size>65536)return {present:true,nonempty:info.size>0,readable:false,counts};
+              const data=fs.readFileSync(file,"utf8");
+              const lines=data.split("\n");if(lines.at(-1)==="")lines.pop();
+              for(const line of lines)counts[known.includes(line)?line:"unknown"]++;
+              return {present:true,nonempty:info.size>0,readable:true,counts};
+            }catch{return {present:true,nonempty:false,readable:false,counts};}
+          };
+          const refusal=inspect(process.env.GUIDED_E2E_REFUSAL_FILE,["fetch","fetch-redirect","unexpected-local-redirect","http","socket","tls","http2","dns","udp"]);
+          const ready=inspect(process.env.GUIDED_E2E_GUARD_READY_FILE,["schema","app","worker","browser","fake"]);
+          console.log("guided first-value guard summary:",JSON.stringify({refusal,ready}));
+          if(!refusal.readable||!ready.readable)process.exitCode=1;
+          JS
+          test ! -e "$GUIDED_E2E_REFUSAL_FILE" || { echo "::error::guided guard refusal file present"; guard_ok=0; }
+          test -s "$GUIDED_E2E_GUARD_READY_FILE" || { echo "::error::guided guard ready file missing or empty"; guard_ok=0; }
+          for role in schema app worker browser; do
+            grep -qx "$role" "$GUIDED_E2E_GUARD_READY_FILE" 2>/dev/null || { echo "::error::guided guard missing ready role $role"; guard_ok=0; }
+          done
+          test "$(grep -cx fake "$GUIDED_E2E_GUARD_READY_FILE" 2>/dev/null)" -ge 2 || { echo "::error::guided guard fewer than two fake ready markers"; guard_ok=0; }
           node - <<'JS'
           const fs=require("node:fs"),assert=require("node:assert/strict");
           const r=JSON.parse(fs.readFileSync("e2e-results/guided-first-value.json","utf8"));
@@ -378,8 +400,10 @@ jobs:
           const report=JSON.parse(cleanup.at(-1).slice("auth-cleanup: ".length));
           for(const k of ["residueHouseholds","residueMemberships","residueFamilyMembers","residuePolicies","residueClaims","residueEvidence","residueExports","residueOutstandingJobs","residueReviewers","residueActiveAssignments","residueStoredFiles","residueAuthUsers"])assert.equal(report[k],0,k);
           assert.equal(report.authUsersDeleted,2);assert.equal(report.authUsersRefused,0);
-          console.log("guided first-value gate: 1 actual passed, 0 skipped, zero local fixture residue, no guarded external request");
+          console.log("guided first-value case and cleanup gate: 1 actual passed, 0 skipped, zero local fixture residue");
           JS
+          test "$guard_ok" -eq 1 || { echo "::error::guided first-value network guard failed"; exit 1; }
+          echo "guided first-value gate: 1 actual passed, 0 skipped, zero local fixture residue, no guarded external request"
       - name: Failure service logs (synthetic data only)
         if: failure()
         run: for f in logs/guided-first-value-*.log; do [ -f "$f" ] && { echo "===== $f"; tail -n 150 "$f"; }; done
