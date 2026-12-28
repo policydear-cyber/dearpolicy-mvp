@@ -8,8 +8,8 @@ export function LandingProductPreview() {
     <img className="landing-outcome-hero-photo" src="/dearpolicy-hero-care.webp" alt="" width={1200} height={800} fetchPriority="high" />
     <div className="landing-hero-proof">
       <div className="landing-hero-proof-head"><span className="landing-hero-proof-icon"><Icon name="hospital" /></span><div><strong>Hospital cash</strong><small>Illustration · invented details</small></div></div>
-      <div className="landing-hero-proof-value"><strong>S$100</strong><span>a day</span></div>
-      <p className="landing-hero-proof-condition">From the second day in hospital.<br />Up to 30 days a year.</p>
+      <div className="landing-hero-proof-value"><strong>From day 2</strong><span>in hospital</span></div>
+      <p className="landing-hero-proof-condition">Up to 30 days a year.</p>
       <div className="landing-hero-proof-source"><Icon name="documents" /><span>Harbourline HospitalCare<br /><b>Benefit table · Page 3</b></span></div>
     </div>
   </figure>;

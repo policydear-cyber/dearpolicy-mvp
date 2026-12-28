@@ -24,8 +24,9 @@ for (const width of [320, 390]) for (const percent of [100, 150, 200]) {
     await expect(page.getByTestId("landing-sign-up")).toHaveAttribute("href", "/signup");
     await expect(page.getByRole("link", { name: "See it in action" })).toHaveAttribute("href", "#try-dearpolicy");
     const product = page.getByRole("figure", { name: "Illustrative policy excerpt with invented details" });
-    await expect(product).toContainText("S$100");
-    await expect(product).toContainText("From the second day in hospital.");
+    await expect(product.locator(".landing-hero-proof-value strong")).toHaveText("From day 2");
+    await expect(product.locator(".landing-hero-proof-value span")).toHaveText("in hospital");
+    await expect(product).not.toContainText(/[$€£¥]|\b(?:SGD|USD|EUR|MYR)\b/);
     await expect(product).toContainText("Up to 30 days a year.");
     await expect(product).toContainText("Benefit table · Page 3");
     await expect(product).toContainText("Illustration · invented details");
@@ -185,6 +186,13 @@ for (const width of [320, 390]) for (const percent of [100, 150, 200]) {
       await expect.poll(()=>page.evaluate(()=>scrollY)).toBeGreaterThan(scrollBefore);
       await expect(panel).toContainText("S$2,000");
       await cdp.detach();
+      const pricing = page.getByTestId("landing-pricing");
+      await expect(pricing.getByText("5 documents · 10 enquiries a month", { exact: true })).toBeVisible();
+      await pricing.locator("summary").filter({ hasText: "Plus and Family" }).click();
+      await expect(pricing.getByTestId("plan-card-plus").getByText("60 enquiries a month", { exact: true })).toBeVisible();
+      await expect(pricing.getByTestId("plan-card-family").getByText("150 enquiries a month", { exact: true })).toBeVisible();
+      await expect(pricing.getByTestId("pricing-soon-plus")).toBeVisible();
+      await expect(pricing.getByTestId("pricing-soon-family")).toBeVisible();
     }
     expect(apiPosts).toEqual([]);
     await context.close();
