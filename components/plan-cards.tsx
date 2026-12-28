@@ -10,11 +10,12 @@ import "./plan-cards.css";
  * Static: reads no household data. `action` draws each card's button, so the landing page says "Start free" and
  * Plan usage says "Upgrade".
  */
-export function PlanCards({ current = null, action, headingLevel = "h3", planIds = PLAN_ORDER }: {
+export function PlanCards({ current = null, action, headingLevel = "h3", planIds = PLAN_ORDER, questionLabel = "questions" }: {
   current?: PlanId | null;
   action: (plan: Plan, interval: BillingInterval) => ReactNode;
   headingLevel?: "h3" | "h4";
   planIds?: readonly PlanId[];
+  questionLabel?: "questions" | "enquiries";
 }) {
   const [interval, setInterval] = useState<BillingInterval>("year");
   const Heading = headingLevel;
@@ -37,7 +38,7 @@ export function PlanCards({ current = null, action, headingLevel = "h3", planIds
           <p className="plan-tagline">{plan.tagline}</p>
           <ul className="plan-features">
             <li><Icon name="check" />{documentsLabel(plan)}</li>
-            <li><Icon name="check" />{plan.questionsPerMonth} questions a month</li>
+            <li><Icon name="check" />{plan.questionsPerMonth} {questionLabel} a month</li>
             <li><Icon name="check" />Everyone in your family</li>
           </ul>
           <div className="plan-card-action">{action(plan, interval)}</div>

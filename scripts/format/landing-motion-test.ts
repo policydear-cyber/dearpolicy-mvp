@@ -32,8 +32,10 @@ test("M2 the policy answer preserves the exact amount and accident condition, ne
   assert.doesNotMatch(answers[0], /\bwill (?:be )?pa(?:y|id)\b|you(?:&rsquo;|')ll get|guarantee|advice|\bcovered\./i);
   assert.match(page, /DearPolicy can help you find the relevant terms in your documents\. Claim approval and payment are determined by your insurer\./);
   assert.doesNotMatch(page, /className="landing-proof-caution"|Your insurer decides whether a claim is paid\./);
-  assert.match(outcomes, /From the second day in hospital\.<br \/>Up to 30 days a year\./);
-  assert.match(outcomes, /<strong>S\$100<\/strong><span>a day<\/span>/);
+  assert.match(outcomes, /<strong>From day 2<\/strong><span>in hospital<\/span>/);
+  assert.match(outcomes, /className="landing-hero-proof-condition">Up to 30 days a year\.<\/p>/);
+  const hero = outcomes.slice(outcomes.indexOf("export function LandingProductPreview"), outcomes.indexOf("const OUTCOMES"));
+  assert.doesNotMatch(hero, /[$€£¥]|\b(?:SGD|USD|EUR|MYR)\b/, "the hero shows policy timing, not a money figure that could look like the app price");
   assert.match(outcomes, /Benefit table · Page 3/);
   assert.match(outcomes, /Illustration · invented details/);
   assert.doesNotMatch(outcomes, /Your insurer decides whether a claim is paid\./);
