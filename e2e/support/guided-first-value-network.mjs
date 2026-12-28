@@ -17,13 +17,18 @@ assert.equal(process.env.DEARPOLICY_GUIDED_FIRST_VALUE_E2E,"1");
 assert.equal(process.env.DEARPOLICY_BETA_GUIDED_FACTS,"1");
 const role=process.env.GUIDED_E2E_PROCESS_ROLE;
 assert.ok(["app","worker","browser","fake","schema","build"].includes(role),"guarded process role required");
+// Turbopack evaluates the local font fixture from its directory, not the repo cwd.
+// Bind build subprocesses to the exact checked-out preload module, retaining the
+// caller cwd for ordinary runtime and the isolated reserved-negative control.
+const root=role==="build"?path.resolve(import.meta.dirname,"../.."):process.cwd();
+if(role==="build"&&process.env.GITHUB_WORKSPACE!==undefined)assert.equal(process.env.GITHUB_WORKSPACE,root);
 assert.equal(process.env.STORAGE_DRIVER,"local");
 if(role==="build"){
  assert.equal(process.env.NODE_ENV,"production");
  for(const key of ["DATABASE_URL","DATABASE_SSL","DEARPOLICY_TEST_AUTH_ADAPTER","DEARPOLICY_DETERMINISTIC_MODEL","SUPABASE_URL","SUPABASE_ANON_KEY","MALWARE_SCANNER_PROVIDER","VIRUSTOTAL_API_BASE_URL","VIRUSTOTAL_API_KEY","VIRUSTOTAL_UPLOAD_FILES"])assert.equal(process.env[key],undefined,key);
  assert.equal(process.env.NEXT_PUBLIC_SUPABASE_URL,"http://127.0.0.1:4020");
  assert.equal(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,"synthetic-e2e-anon-key");
- assert.equal(process.env.NEXT_FONT_GOOGLE_MOCKED_RESPONSES,path.resolve("e2e-results/guided-first-value-font.json"));
+ assert.equal(process.env.NEXT_FONT_GOOGLE_MOCKED_RESPONSES,path.resolve(root,"e2e-results/guided-first-value-font.json"));
 }else{
  assert.notEqual(process.env.NODE_ENV,"production");
  if(role==="app")assert.equal(process.env.NODE_ENV,"test");
@@ -35,13 +40,13 @@ if(role==="build"){
 }
 assert.ok(!process.env.VERCEL&&!process.env.VERCEL_ENV&&!process.env.DEV_AUTH_ENABLED);
 const file=process.env.GUIDED_E2E_REFUSAL_FILE;
-assert.equal(file,path.resolve("e2e-results/guided-first-value-network-refused"));
+assert.equal(file,path.resolve(root,"e2e-results/guided-first-value-network-refused"));
 const readyFile=process.env.GUIDED_E2E_GUARD_READY_FILE;
-assert.equal(readyFile,path.resolve("e2e-results/guided-first-value-network-guard-ready"));
+assert.equal(readyFile,path.resolve(root,"e2e-results/guided-first-value-network-guard-ready"));
 appendFileSync(readyFile,role+"\n");
 const local=h=>["localhost","127.0.0.1","::1","[::1]"].includes(String(h).toLowerCase());
-const phaseFile=path.resolve("e2e-results/guided-first-value-phase");
-const detailFile=path.resolve("e2e-results/guided-first-value-network-detail");
+const phaseFile=path.resolve(root,"e2e-results/guided-first-value-phase");
+const detailFile=path.resolve(root,"e2e-results/guided-first-value-network-detail");
 const phases=["schema","build","prewarm","journey","signup-a","signup-b","pre-upload","upload-a","upload-b","guided","membership","revoke","teardown"];
 const phase=()=>{try{const p=readFileSync(phaseFile,"utf8").trim();return phases.includes(p)?p:"unknown";}catch{return "unknown";}};
 const destinationClass=host=>{

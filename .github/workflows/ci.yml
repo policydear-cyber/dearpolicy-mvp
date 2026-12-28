@@ -39,6 +39,18 @@ jobs:
       - name: Type check
         run: npm run typecheck
 
+      - name: Chat job terminal recovery and repeatable legacy history migration (PGlite, no network)
+        run: npm run security:chat-job-history-test
+
+      - name: Guided document lookup mode and archive contract (synthetic)
+        run: npm run chat:guided-mode-test
+
+      - name: Guided document lookup evidence regression (PGlite, synthetic)
+        run: npm run chat:guided-source-test
+
+      - name: Guided document lookup route and worker regression (PGlite, synthetic)
+        run: npm run chat:guided-scope-test
+
       - name: Brand colour tokens and contrast
         run: npm run brand:tokens-test
 
@@ -1089,18 +1101,6 @@ jobs:
 
       - name: Durable job framework regression suite (lib/jobs/queue.ts leases, heartbeat, bounded retry, dead-letter, cancellation)
         run: npm run security:background-jobs-test
-
-      - name: Chat job terminal recovery and repeatable legacy history migration (PGlite, no network)
-        run: npm run security:chat-job-history-test
-
-      - name: Guided document lookup mode and archive contract (synthetic)
-        run: npm run chat:guided-mode-test
-
-      - name: Guided document lookup evidence regression (PGlite, synthetic)
-        run: npm run chat:guided-source-test
-
-      - name: Guided document lookup route and worker regression (PGlite, synthetic)
-        run: npm run chat:guided-scope-test
 
       - name: Telemetry boundary regression suite (recursive redaction, correlation ids, pseudonymization, safe error taxonomy)
         run: npm run security:telemetry-test
