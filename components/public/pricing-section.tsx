@@ -15,7 +15,7 @@ export function PricingSection() {
       <div className="landing-free">
         <div>
           <h3>Free</h3>
-          <p className="landing-free-price">{formatSgd(free.priceMonthlySgd)} <span>forever</span></p>
+          <p className="landing-free-price">{formatSgd(free.priceMonthlySgd)} <span>per month</span></p>
           <p>{documentsLabel(free)}{mode === "unavailable" ? null : guided ? " · Selected policy topics" : <> · {free.questionsPerMonth} questions a month</>}</p>
           <p>For your whole family</p>
         </div>

@@ -153,7 +153,7 @@ for (const size of SIZES) {
       await expect(section).toBeVisible({ timeout: 20_000 });
       await expect(section.locator(".policy-limit-group")).toHaveCount(new Set(limits.map(l => l.benefitTitle)).size);
       await expect(section.getByTestId("policy-limit-row")).toHaveCount(limits.length);
-      await expect(section.getByText("Claim payouts depend on the insurer’s assessment.", { exact: true })).toHaveCount(1);
+      await expect(section.getByText("This is the maximum or benefit amount stated in the policy. It is not an estimate of what the insurer will pay for this event.", { exact: true })).toHaveCount(1);
       for (const [index, limit] of limits.entries()) {
         const group = section.locator(".policy-limit-group").filter({ has: page.getByRole("heading", { name: limit.benefitTitle, exact: true }) });
         const sameBefore = limits.slice(0, index).filter(l => l.benefitTitle === limit.benefitTitle).length;
@@ -215,6 +215,8 @@ for (const size of SIZES) {
       const body=page.locator(".message.assistant .message-body:not(.thinking)");
       const notice=body.getByTestId("preliminary-assessment");
       await expect(notice).toBeVisible({ timeout: 20_000 });
+      await expect(body.getByText("Preliminary claim assessment: DearPolicy has not reviewed claim evidence for this event, so it does not estimate what the insurer will pay. It lists the benefits that may be relevant, their conditions, and the facts and documents still needed.", { exact: true })).toHaveCount(1);
+      await expect(notice.getByText("Preliminary claim assessment: DearPolicy has not reviewed claim evidence for this event, so it does not estimate what the insurer will pay. It lists the benefits that may be relevant, their conditions, and the facts and documents still needed.", { exact: true })).toBeVisible();
       const action=body.getByRole("link", {name: "Upload claim documents"});
       const narrative=body.getByTestId("preliminary-narrative");
       await expect(action).toBeVisible();
