@@ -336,10 +336,13 @@ jobs:
           mkdir -p "$LOCAL_STORAGE_DIR" logs e2e-results
           test ! -e "$GUIDED_E2E_REFUSAL_FILE"
           test ! -e "$GUIDED_E2E_GUARD_READY_FILE"
+          test ! -e e2e-results/guided-first-value-network-detail
+          printf 'schema\n' > e2e-results/guided-first-value-phase
           GUIDED_E2E_PROCESS_ROLE=schema NODE_OPTIONS="--import=$GITHUB_WORKSPACE/e2e/support/guided-first-value-network.mjs" node --import tsx e2e/support/apply-schema.ts
       - name: Start independently guarded local scanner, Auth, worker and real app
         run: |
           set -euo pipefail
+          printf 'prewarm\n' > e2e-results/guided-first-value-phase
           guard="--import=$GITHUB_WORKSPACE/e2e/support/guided-first-value-network.mjs"
           GUIDED_E2E_PROCESS_ROLE=fake NODE_OPTIONS="$guard" nohup node e2e/support/fake-services.mjs > logs/guided-first-value-scanner.log 2>&1 &
           GUIDED_E2E_PROCESS_ROLE=fake NODE_OPTIONS="$guard" nohup node e2e/support/fake-auth.mjs > logs/guided-first-value-auth.log 2>&1 &
@@ -357,6 +360,7 @@ jobs:
         timeout-minutes: 20
         run: |
           set -euo pipefail
+          printf 'journey\n' > e2e-results/guided-first-value-phase
           GUIDED_E2E_PROCESS_ROLE=browser NODE_OPTIONS="--import=$GITHUB_WORKSPACE/e2e/support/guided-first-value-network.mjs" node node_modules/@playwright/test/cli.js test -c e2e/playwright.guided-first-value.config.ts 2>&1 | tee logs/guided-first-value-test.log
       - name: Require one actual pass, zero skips, completed cleanup and all local network guards
         if: always()
@@ -380,6 +384,28 @@ jobs:
           const refusal=inspect(process.env.GUIDED_E2E_REFUSAL_FILE,["fetch","fetch-redirect","unexpected-local-redirect","http","socket","tls","http2","dns","udp"]);
           const ready=inspect(process.env.GUIDED_E2E_GUARD_READY_FILE,["schema","app","worker","browser","fake"]);
           console.log("guided first-value guard summary:",JSON.stringify({refusal,ready}));
+          const detailFile="e2e-results/guided-first-value-network-detail";
+          const detailEnums=[
+            ["schema","app","worker","browser","fake"],
+            ["schema","prewarm","journey","signup-a","signup-b","pre-upload","upload-a","upload-b","guided","membership","revoke","teardown","unknown"],
+            ["fetch","fetch-redirect","unexpected-local-redirect","http","socket","tls","http2","dns","udp"],
+            ["font","telemetry","package","model","scanner","mail","unknown"],
+            ["next-font","next-internal","fixture-cleanup","fixture-journey","app-document","app-auth","unknown"]
+          ];
+          const detailCounts={};let unknown=0,unreadable=false;
+          if(fs.existsSync(detailFile)){
+            try{
+              const info=fs.statSync(detailFile);
+              if(!info.isFile()||info.size>65536)unreadable=true;
+              else for(const line of fs.readFileSync(detailFile,"utf8").split("\n").filter(Boolean)){
+                const parts=line.split(":");
+                if(parts.length!==5||!parts.every((p,i)=>detailEnums[i].includes(p))){unknown++;continue;}
+                detailCounts[parts.join(":")]=(detailCounts[parts.join(":")]??0)+1;
+              }
+            }catch{unreadable=true;}
+          }
+          console.log("guided first-value bounded refusal detail:",JSON.stringify({counts:detailCounts,unknown,unreadable}));
+          if(unreadable)process.exitCode=1;
           if(!refusal.readable||!ready.readable)process.exitCode=1;
           JS
           test ! -e "$GUIDED_E2E_REFUSAL_FILE" || { echo "::error::guided guard refusal file present"; guard_ok=0; }

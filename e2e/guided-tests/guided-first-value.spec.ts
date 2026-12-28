@@ -6,6 +6,8 @@
 import { test, expect, type Page, type BrowserContext, type Browser } from "@playwright/test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { writeFileSync, renameSync } from "node:fs";
+import path from "node:path";
 import { Client } from "pg";
 import JSZip from "jszip";
 import { api, emailFor, newPassword, outboxLink, authUserId, recordHousehold, hardenNavigation, hideDevOverlay, signInThroughUi } from "../support/journey";
@@ -14,6 +16,10 @@ import { PREFIX } from "../support/synthetic";
 const NAME="Avery Example", INSURER="Synthetic Test Assurance (fictitious)";
 const MIME="application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const required=(k:string,v:string)=>assert.equal(process.env[k],v,k);
+const phase=(value:"signup-a"|"signup-b"|"pre-upload"|"upload-a"|"upload-b"|"guided"|"membership"|"revoke"|"teardown")=>{
+ const file=path.resolve("e2e-results/guided-first-value-phase");
+ writeFileSync(file+".tmp",value+"\n");renameSync(file+".tmp",file);
+};
 function guard(){
  required("DEARPOLICY_GUIDED_FIRST_VALUE_E2E","1");
  required("DEARPOLICY_BETA_GUIDED_FACTS","1");
@@ -137,15 +143,18 @@ test("invited accounts, real native upload and worker, cited guided fact, househ
   await db.query("INSERT INTO site_settings(key,value) VALUES('signup_mode','invite') ON CONFLICT(key) DO UPDATE SET value='invite'");
   for(const e of emails)await db.query("INSERT INTO signup_invites(entry) VALUES($1)",[e]);
   a=await ownContext(browser,external);b=await ownContext(browser,external);
-  const A=await invitedSignup(a.page,emails[0],PREFIX+" Guided A"),B=await invitedSignup(b.page,emails[1],PREFIX+" Guided B");
+  phase("signup-a");const A=await invitedSignup(a.page,emails[0],PREFIX+" Guided A");
+  phase("signup-b");const B=await invitedSignup(b.page,emails[1],PREFIX+" Guided B");
+  phase("pre-upload");
   expect(A.householdId).not.toBe(B.householdId);expect(A.memberId).not.toBe(B.memberId);
   noFact(await ask(a.page,A.householdId,A.memberId),"250,000",200);noFact(await ask(b.page,B.householdId,B.memberId),"250,000",200);
   const stats=async()=>{const r=await fetch("http://127.0.0.1:4010/__stats");expect(r.status).toBe(200);return await r.json() as {submissions:number;analysisPolls:number;rejectedAuth:number;providerErrors:number;verdicts:{clean:number;malicious:number;pending:number}};};
   const beforeScan=await stats();
   const da=await nativeFixture("A",250000),dbb=await nativeFixture("B",999000);
-  const pa=await uploadAndVerify(db,a.page,A.householdId,A.memberId,da),pb=await uploadAndVerify(db,b.page,B.householdId,B.memberId,dbb);expect(pa).not.toBe(pb);
+  phase("upload-a");const pa=await uploadAndVerify(db,a.page,A.householdId,A.memberId,da);
+  phase("upload-b");const pb=await uploadAndVerify(db,b.page,B.householdId,B.memberId,dbb);expect(pa).not.toBe(pb);
   const afterScan=await stats();expect(afterScan.submissions-beforeScan.submissions).toBe(2);expect(afterScan.verdicts.clean-beforeScan.verdicts.clean).toBe(2);expect(afterScan.analysisPolls-beforeScan.analysisPolls).toBeGreaterThanOrEqual(2);expect(afterScan.rejectedAuth).toBe(beforeScan.rejectedAuth);expect(afterScan.providerErrors).toBe(beforeScan.providerErrors);expect(afterScan.verdicts.malicious).toBe(beforeScan.verdicts.malicious);expect(afterScan.verdicts.pending).toBe(beforeScan.verdicts.pending);
-  const modelBefore=Number((await db.query("SELECT count(*) n FROM model_executions")).rows[0].n);
+  phase("guided");const modelBefore=Number((await db.query("SELECT count(*) n FROM model_executions")).rows[0].n);
   // UI selects the same actual person/source and follows the real document link.
   await a.page.goto("/chat");const g=a.page.getByTestId("guided-ask");await expect(g).toBeVisible();await expect(g.locator("textarea")).toHaveCount(0);
   await a.page.getByLabel("Whose policy?").selectOption(A.memberId);await a.page.getByLabel("What would you like to check?").selectOption("life_limit");
@@ -155,12 +164,12 @@ test("invited accounts, real native upload and worker, cited guided fact, househ
   // Before joining A, B can only see B, never A by guessed IDs or forged shown household.
   const bm=await api(b.page,"/api/chat/guided");expect(bm.body.householdId).toBe(B.householdId);expect(bm.body.people).not.toContainEqual({id:A.memberId,name:NAME});
   noFact(await ask(b.page,A.householdId,A.memberId),"250,000",409,pa);noFact(await ask(b.page,B.householdId,A.memberId),"250,000",404,pa);
-  const inv=await api(a.page,"/api/household/invitations",{method:"POST",body:{email:emails[1],role:"member"}});expect(inv.status).toBe(201);expect(inv.body.token).toBeTruthy();
+  phase("membership");const inv=await api(a.page,"/api/household/invitations",{method:"POST",body:{email:emails[1],role:"member"}});expect(inv.status).toBe(201);expect(inv.body.token).toBeTruthy();
   const accept=await api(b.page,"/api/household/invitations/accept",{method:"POST",body:{token:inv.body.token}});expect(accept.status).toBe(200);expect(accept.body.householdId).toBe(A.householdId);
   const member=await api(b.page,"/api/chat/guided");expect(member.body).toMatchObject({householdId:A.householdId,owner:false});expect(member.body.people).toContainEqual({id:A.memberId,name:NAME});
   const asMember=await ask(b.page,A.householdId,A.memberId);expect(asMember.status).toBe(200);expect(asMember.body.facts).toHaveLength(1);expect(asMember.body.facts[0]).toMatchObject({policyId:pa,page:1,amountText:"S$250,000",excerpt:da.line});
   noFact(await ask(b.page,A.householdId,B.memberId),"999,000",404,pb);
-  const remove=await api(a.page,"/api/household/members/"+B.userId,{method:"DELETE"});expect(remove.status).toBe(200);
+  phase("revoke");const remove=await api(a.page,"/api/household/members/"+B.userId,{method:"DELETE"});expect(remove.status).toBe(200);
   expect((await db.query("SELECT 1 FROM household_members WHERE household_id=$1 AND user_id=$2",[A.householdId,B.userId])).rows).toEqual([]);
   noFact(await ask(b.page,A.householdId,A.memberId),"250,000",409,pa);
   const ownAgain=await ask(b.page,B.householdId,B.memberId);expect(ownAgain.status).toBe(200);expect(ownAgain.body.facts[0]).toMatchObject({policyId:pb,amountText:"S$999,000"});
@@ -168,8 +177,10 @@ test("invited accounts, real native upload and worker, cited guided fact, househ
   expect(external).toEqual([]);
   console.log("GUIDED FIRST VALUE: actual invite signup + two uploads/jobs + exact cited native facts + membership/revocation and no foreign fact; no guided model execution");
  }finally{
+  try{phase("teardown");}finally{
   try{if(a)await a.ctx.close();if(b)await b.ctx.close();for(const e of emails)await db.query("DELETE FROM signup_invites WHERE entry=$1",[e]);
    if(old.length)await db.query("UPDATE site_settings SET value=$1 WHERE key='signup_mode'",[old[0].value]);else await db.query("DELETE FROM site_settings WHERE key='signup_mode'");
   }finally{await db.end();}
+  }
  }
 });

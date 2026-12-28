@@ -9,7 +9,7 @@ import tls from "node:tls";
 import dns from "node:dns";
 import dgram from "node:dgram";
 import http2 from "node:http2";
-import { appendFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -30,17 +30,46 @@ const role=process.env.GUIDED_E2E_PROCESS_ROLE;
 assert.ok(["app","worker","browser","fake","schema"].includes(role),"guarded process role required");
 appendFileSync(readyFile,role+"\n");
 const local=h=>["localhost","127.0.0.1","::1","[::1]"].includes(String(h).toLowerCase());
-const refuse=kind=>{appendFileSync(file,kind+"\n");throw Error("synthetic first-value test refused nonlocal "+kind);};
+const phaseFile=path.resolve("e2e-results/guided-first-value-phase");
+const detailFile=path.resolve("e2e-results/guided-first-value-network-detail");
+const phases=["schema","prewarm","journey","signup-a","signup-b","pre-upload","upload-a","upload-b","guided","membership","revoke","teardown"];
+const phase=()=>{try{const p=readFileSync(phaseFile,"utf8").trim();return phases.includes(p)?p:"unknown";}catch{return "unknown";}};
+const destinationClass=host=>{
+ const h=String(host??"").toLowerCase();
+ if(["fonts.googleapis.com","fonts.gstatic.com"].includes(h))return "font";
+ if(["telemetry.nextjs.org","telemetry.vercel.com"].includes(h))return "telemetry";
+ if(["registry.npmjs.org","registry.yarnpkg.com","api.github.com"].includes(h))return "package";
+ if(["generativelanguage.googleapis.com","api.openai.com","api.anthropic.com"].includes(h))return "model";
+ if(["www.virustotal.com","api.virustotal.com"].includes(h))return "scanner";
+ if(["api.resend.com","api.sendgrid.com"].includes(h))return "mail";
+ return "unknown";
+};
+const callerClass=stack=>{
+ const frames=String(stack??"").slice(0,8192);
+ if(/next[\\/]dist[\\/].*(?:font[\\/]|fetch-css-from-google-fonts)/.test(frames))return "next-font";
+ if(/next[\\/]dist[\\/].*(?:telemetry|version-info|check-for-updates)/.test(frames))return "next-internal";
+ if(/e2e[\\/]support[\\/]auth-cleanup/.test(frames))return "fixture-cleanup";
+ if(/e2e[\\/]support[\\/]journey/.test(frames))return "fixture-journey";
+ if(/lib[\\/](?:ai|documents|rag)[\\/]/.test(frames))return "app-document";
+ if(/lib[\\/](?:auth|household)[\\/]/.test(frames))return "app-auth";
+ return "unknown";
+};
+const refuse=(kind,host)=>{
+ appendFileSync(file,kind+"\n");
+ // Preserve the original fatal marker even if optional diagnostic metadata fails.
+ try{appendFileSync(detailFile,[role,phase(),kind,destinationClass(host),callerClass(new Error().stack)].join(":")+"\n");}catch{}
+ throw Error("synthetic first-value test refused nonlocal "+kind);
+};
 const originalFetch=globalThis.fetch;
 globalThis.fetch=async(input,init)=>{
  const u=new URL(typeof input==="string"?input:input instanceof URL?input.href:input.url);
- if(!local(u.hostname))return refuse("fetch");
+ if(!local(u.hostname))return refuse("fetch",u.hostname);
  // Manual redirects never silently reach an external host. These local fake
  // service APIs do not need Server-side automatic redirect following.
  const response=await originalFetch(input,{...init,redirect:"manual"});
  if(response.status>=300&&response.status<400&&response.headers.get("location")){
   const next=new URL(response.headers.get("location"),u);
-  if(!local(next.hostname))return refuse("fetch-redirect");
+  if(!local(next.hostname))return refuse("fetch-redirect",next.hostname);
   if((init?.redirect??"follow")==="follow")return refuse("unexpected-local-redirect");
  }
  return response;

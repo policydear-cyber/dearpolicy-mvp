@@ -287,12 +287,45 @@ test.describe.serial("synthetic claim journey", () => {
     await expect(reviewer.getByText(`${PREFIX}-memo.pdf`), await reviewerView()).toBeVisible();
     const card = reviewer.locator(".action-card").filter({ hasText: `${PREFIX}-memo.pdf` });
     await expect(card).toContainText("reading provenance verified");
-    const decide = async (policyNumber: string, choice: RegExp) => {
+    // Prove the POST handler is registered before the one real mutation. An
+    // invalid assignment ID is rejected before assignment/document/decision reads.
+    // Only a framework-like non-JSON 404 can be retried on this safe probe.
+    const decisionReply = async (response: import("@playwright/test").APIResponse | import("@playwright/test").Response) => {
+      const header = response.headers()["content-type"] ?? "";
+      const contentType = /^application\/json(?:;|$)/i.test(header) ? "json" : /^text\/html(?:;|$)/i.test(header) ? "html" : "other";
+      let json: unknown = null;
+      if (contentType === "json") json = await response.json().catch(() => null);
+      const value = json && typeof json === "object" ? json as Record<string, unknown> : {};
+      const error = value.error === "Not found" ? "not_found" : typeof value.error === "string" ? "other_error" : "none";
+      return { status: response.status(), contentType, error, exactNotFound: value.error === "Not found" && Object.keys(value).length === 1, match: value.match };
+    };
+    const dummyUrl = new URL("/api/claims/evidence/00000000-0000-4000-8000-000000000000/ci-match", BASE_B).href;
+    expect(new URL(dummyUrl).origin).toBe(new URL(reviewer.url()).origin);
+    let ready = false;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      const probe = await reviewer.request.post(dummyUrl, { data: {}, headers: { origin: new URL(BASE_B).origin }, timeout: 10_000, maxRedirects: 0 });
+      const reply = await decisionReply(probe);
+      console.log("reviewer decision readiness", { attempt, status: reply.status, contentType: reply.contentType, error: reply.error });
+      if (reply.status === 404 && reply.contentType === "json" && reply.exactNotFound) { ready = true; break; }
+      if (reply.status !== 404 || reply.contentType === "json") break;
+      if (attempt < 3) await reviewer.waitForTimeout(500);
+    }
+    expect(ready, "the nonmutating reviewer decision handler returns its scoped JSON denial").toBe(true);
+    const decide = async (policyNumber: string, choice: RegExp, expectedResult: "does_not_match" | "matches") => {
       const option = await card.locator("select option").filter({ hasText: policyNumber }).getAttribute("value");
       await card.locator("select").selectOption(option!);
       await card.getByLabel(choice).check();
       await card.locator("textarea").fill("Synthetic review against the cited definition.");
+      const decisionUrl = new URL(`/api/claims/evidence/${memo!.id}/ci-match`, BASE_B).href;
+      const responsePromise = reviewer.waitForResponse(r => r.request().method() === "POST" && r.url() === decisionUrl, { timeout: 30_000 });
       await card.getByRole("button", { name: "Record decision" }).click();
+      const response = await responsePromise;
+      const reply = await decisionReply(response);
+      console.log("reviewer real decision response", { status: reply.status, contentType: reply.contentType, error: reply.error });
+      expect(reply.status, "real reviewer decision HTTP result").toBe(200);
+      expect(reply.contentType).toBe("json");
+      expect(reply.error).toBe("none");
+      expect(reply.match).toMatchObject({ id: expect.stringMatching(/\S/), result: expectedResult });
       // Saved: the form finishes "Recording…", shows no error, and resets
       // (a failed save keeps the reason and shows an alert instead).
       await expect(card.getByRole("button", { name: "Record decision" })).toBeVisible({ timeout: 30_000 });
@@ -301,16 +334,16 @@ test.describe.serial("synthetic claim journey", () => {
     };
 
     // A negative decision never produces an amount.
-    await decide(`${PREFIX}-LC-SGD`, /Does not match/);
+    await decide(`${PREFIX}-LC-SGD`, /Does not match/, "does_not_match");
     await page.reload();
     await expect(page.getByTestId("indicative-estimate")).toHaveAttribute("data-has-estimate", "no");
     expect(await page.getByTestId("indicative-estimate").innerText()).not.toMatch(MONEY);
 
     // Matches on all three covers: SGD and USD are estimated separately; the
     // cover whose certificate writes no currency never gets an amount.
-    await decide(`${PREFIX}-LC-SGD`, /^Matches/);
-    await decide(`${PREFIX}-LC-USD`, /^Matches/);
-    await decide(`${PREFIX}-LC-NOCCY`, /^Matches/);
+    await decide(`${PREFIX}-LC-SGD`, /^Matches/, "matches");
+    await decide(`${PREFIX}-LC-USD`, /^Matches/, "matches");
+    await decide(`${PREFIX}-LC-NOCCY`, /^Matches/, "matches");
     await reviewer.context().close();
 
     await page.reload();
