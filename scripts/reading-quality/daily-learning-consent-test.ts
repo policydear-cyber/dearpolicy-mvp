@@ -12,9 +12,9 @@ after(()=>{
   finally{assert.equal(typeof strict,"function","strict no-socket preload required");strict!();}
 });
 test("daily gate requires current disclosure and explicit on",()=>{
- assert.equal(dailyLearningEnabled({DEARPOLICY_DAILY_LEARNING:"on"},false),false);
- assert.equal(dailyLearningEnabled({},true),false);
- assert.equal(dailyLearningEnabled({DEARPOLICY_DAILY_LEARNING:"on"},true),true);
+ assert.equal(dailyLearningEnabled({NODE_ENV:"test",DEARPOLICY_DAILY_LEARNING:"on"},false),false);
+ assert.equal(dailyLearningEnabled({NODE_ENV:"test"},true),false);
+ assert.equal(dailyLearningEnabled({NODE_ENV:"test",DEARPOLICY_DAILY_LEARNING:"on"},true),true);
 });
 test("actual scoped aggregation: pre-choice, nonconsenting, withdrawn and unavailable observations never become tasks",async()=>{
  const db=new PGlite();await db.waitReady;
@@ -55,7 +55,7 @@ test("actual scoped aggregation: pre-choice, nonconsenting, withdrawn and unavai
   const admitted=await readGuidedAdmission(dbAdapter,ids[3],member);assert.ok(admitted);
   assert.equal(await insertGuidedAdmission(dbAdapter,{...admitted,observedAt:"2000-01-01T00:00:00Z"},"failed"),false);
   assert.equal(await insertGuidedAdmission(dbAdapter,admitted,"failed"),true);
-  assert.equal((await db.query("SELECT created_at=$2::timestamptz AS correct FROM daily_learning_guided_events WHERE account_id=$1",[ids[3],admitted.observedAt])).rows[0]?.correct,true);
+  assert.equal((await db.query<{correct:boolean}>("SELECT created_at=$2::timestamptz AS correct FROM daily_learning_guided_events WHERE account_id=$1",[ids[3],admitted.observedAt])).rows[0]?.correct,true);
   const epoch=async(user:string)=>(await db.query<{epoch:string}>("SELECT daily_learning_role_epoch::text AS epoch FROM household_members WHERE household_id=$1 AND user_id=$2",[ids[3],user])).rows[0]?.epoch;
   const firstOwnerEpoch=await epoch(owner),firstActorEpoch=await epoch(member);
   // Caller-supplied random epoch cannot replace existing server-controlled revision.
@@ -116,9 +116,9 @@ test("actual scoped aggregation: pre-choice, nonconsenting, withdrawn and unavai
   // excludes the affected household even if optional lock/cache clear was skipped. Existing stored cache stays stale.
   await db.query("INSERT INTO input_outcomes VALUES($1,'document','upload','failed',ARRAY[]::text[],'2027-01-02T15:30:00Z')",[ids[0]]);
   await rebuildDailyLearning(pool,true,now,[],scope);
-  assert.equal((await db.query("SELECT households FROM daily_learning_observations WHERE problem_key='document.upload.failed'")).rows[0]?.households,3);
+  assert.equal((await db.query<{households:number}>("SELECT households FROM daily_learning_observations WHERE problem_key='document.upload.failed'")).rows[0]?.households,3);
   await db.query("INSERT INTO deletion_requests VALUES($1,'family_member','permanently_deleted','2027-01-02T15:45:00Z','2027-01-02T15:50:00Z')",[ids[1]]);
-  assert.equal((await db.query("SELECT households FROM daily_learning_observations WHERE problem_key='document.upload.failed'")).rows[0]?.households,3);
+  assert.equal((await db.query<{households:number}>("SELECT households FROM daily_learning_observations WHERE problem_key='document.upload.failed'")).rows[0]?.households,3);
   assert.deepEqual(await readDailyLearningQueue(pool,true,now,scope),{status:"ready",tasks:[]});
   await rebuildDailyLearning(pool,true,now,[],scope);
   assert.equal((await db.query("SELECT 1 FROM daily_learning_observations")).rows.length,0);

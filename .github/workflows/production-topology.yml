@@ -71,14 +71,14 @@ jobs:
           chmod 700 "$PRIVATE_HOME"
           trap 'case "$PRIVATE_HOME" in /tmp/dp-daily-review-home.*) rm -rf -- "$PRIVATE_HOME";; esac' EXIT
           # In-process PGlite must not connect to the existing topology service or any socket.
-          env -i PATH="$SAFE_PATH" HOME="$PRIVATE_HOME" NODE_ENV=test PG_TEST_BINDIR=/not-used LANG=C LC_ALL=C TZ=UTC "$NODE_BIN" --import ./scripts/reading-quality/daily-learning-pg-no-network.mjs --import tsx --import ./scripts/coverage/no-network.ts --test scripts/reading-quality/daily-learning-test.ts scripts/reading-quality/daily-learning-job-test.ts scripts/reading-quality/daily-learning-consent-test.ts
+          env -i PATH="$SAFE_PATH" HOME="$PRIVATE_HOME" NODE_ENV=test PG_TEST_BINDIR=/not-used LANG=C LC_ALL=C TZ=UTC "$NODE_BIN" --experimental-transform-types --import ./scripts/reading-quality/daily-learning-pg-no-network.mjs --import ./scripts/reading-quality/daily-learning-native-types.mjs --import ./scripts/coverage/no-network.ts --test scripts/reading-quality/daily-learning-test.ts scripts/reading-quality/daily-learning-job-test.ts scripts/reading-quality/daily-learning-consent-test.ts
           env -i PATH="$SAFE_PATH" HOME="$PRIVATE_HOME" NODE_ENV=test LANG=C LC_ALL=C TZ=UTC "$NODE_BIN" node_modules/typescript/bin/tsc --noEmit
           # Real concurrency requires preinstalled host PostgreSQL, not the existing topology service.
           PG_INIT="$(find /usr/lib/postgresql -type f -path '*/bin/initdb' -print 2>/dev/null | sort -V | tail -n 1 || true)"
           if [[ -z "$PG_INIT" ]]; then echo "Required isolated host PostgreSQL binaries unavailable" >&2; exit 1; fi
           PG_BIN="$(dirname "$PG_INIT")"
           if [[ ! -x "$PG_BIN/initdb" || ! -x "$PG_BIN/postgres" || ! -x "$PG_BIN/pg_ctl" ]]; then echo "Required isolated host PostgreSQL binaries unavailable" >&2; exit 1; fi
-          env -i PATH="$SAFE_PATH" HOME="$PRIVATE_HOME" NODE_ENV=test PG_TEST_BINDIR="$PG_BIN" LANG=C LC_ALL=C TZ=UTC "$NODE_BIN" --import ./scripts/reading-quality/daily-learning-pg-no-network.mjs --import tsx --import ./scripts/coverage/no-network.ts --test scripts/reading-quality/daily-learning-postgres-race-test.mjs
+          env -i PATH="$SAFE_PATH" HOME="$PRIVATE_HOME" NODE_ENV=test PG_TEST_BINDIR="$PG_BIN" LANG=C LC_ALL=C TZ=UTC "$NODE_BIN" --experimental-transform-types --import ./scripts/reading-quality/daily-learning-pg-no-network.mjs --import ./scripts/reading-quality/daily-learning-native-types.mjs --import ./scripts/coverage/no-network.ts --test scripts/reading-quality/daily-learning-postgres-race-test.mjs
       - name: Apply the repository schema to the local CI database
         run: node --import tsx scripts/topology/apply-schema.ts
       - name: Seed one synthetic household with three synthetic documents and queued jobs

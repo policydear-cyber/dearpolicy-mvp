@@ -21,6 +21,12 @@ export function assertStrictEnvironment(){
 assertStrictEnvironment();
 let socketPath=null;
 const counters={socket:0,listen:0,tls:0,dns:0,udp:0,http:0,fetch:0};
+const socketOrigins={tsxLoader:0,nativeResolver:0,fixture:0,nodeInternal:0,other:0};
+function noteSocketOrigin(){
+  const stack=new Error().stack??"";
+  const kind=/[\\/]node_modules[\\/]tsx[\\/]/.test(stack)?"tsxLoader":stack.includes("daily-learning-native-types.mjs")?"nativeResolver":stack.includes("daily-learning-postgres-race-test.mjs")?"fixture":stack.includes("node:internal")?"nodeInternal":"other";
+  socketOrigins[kind]++;
+}
 export function refusalCounts(){return {...counters}}
 const deny=kind=>function(){counters[kind]++;throw Error("synthetic fixture network refused: "+kind)};
 function replace(target,key,kind){if(typeof target?.[key]==="function")target[key]=deny(kind)}
@@ -34,7 +40,7 @@ net.Socket.prototype.connect=function(...args){
   // Node net.connect may send normalized [options,callback]; raw pg sends pathname.
   let first=args[0];if(Array.isArray(first))first=first[0];
   const path=typeof first==="string"?first:(first&&typeof first==="object"&&typeof first.path==="string"&&!first.host&&!first.port?first.path:null);
-  if(!socketPath||path!==socketPath)return deny("socket")();
+  if(!socketPath||path!==socketPath){noteSocketOrigin();return deny("socket")();}
   return Reflect.apply(realConnect,this,args);
 };
 replace(net.Server.prototype,"listen","listen");
@@ -49,7 +55,7 @@ for(const target of [dns,dns.promises,dns.Resolver.prototype,dns.promises.Resolv
 if(typeof globalThis.fetch==="function")globalThis.fetch=deny("fetch");
 syncBuiltinESMExports();
 export function assertNoNetworkRefusals(){
-  assert.deepEqual(refusalCounts(),{socket:0,listen:0,tls:0,dns:0,udp:0,http:0,fetch:0},"unexpected non-fixture network attempt");
+  assert.deepEqual(refusalCounts(),{socket:0,listen:0,tls:0,dns:0,udp:0,http:0,fetch:0},"unexpected non-fixture network attempt; socket origin categories "+JSON.stringify(socketOrigins));
 }
 
 /** PGlite suites cannot authorize any socket (not even loopback or a private PG socket). */

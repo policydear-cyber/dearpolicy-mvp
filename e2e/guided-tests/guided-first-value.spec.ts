@@ -67,7 +67,7 @@ async function nativeFixture(tag:"A"|"B",amount:number){
 // Connecting it triggers an unrelated package-registry version lookup on SYNC.
 // The browser fixture does not need hot reload; preserve every product HTTP API.
 const isDevHmr=(u:URL)=>u.protocol==="ws:"&&u.hostname==="localhost"&&u.port==="3100"&&u.pathname==="/_next/hmr"&&!u.username&&!u.password&&!u.hash&&u.searchParams.size===1&&!!u.searchParams.get("id");
-async function ownContext(browser:Browser, external:string[]):Promise<{ctx:BrowserContext;page:Page;hmrCount:()=>number}>{
+async function ownContext(browser:Browser, external:string[]){
  const ctx=await browser.newContext({baseURL:"http://localhost:3100",serviceWorkers:"block"});
  let hmrBlocked=0;
  // Playwright's routed WebSocket never contacts the server without connectToServer().
@@ -80,14 +80,49 @@ async function ownContext(browser:Browser, external:string[]):Promise<{ctx:Brows
   }
   return route.continue();
  });
- const page=hardenNavigation(await ctx.newPage());await hideDevOverlay(page);return {ctx,page,hmrCount:()=>hmrBlocked};
+ const page=hardenNavigation(await ctx.newPage());
+ // Only fixed counts: no raw exceptions, URLs, response bodies, or credentials.
+ const errors={hydration:0,chunk:0,module:0,other:0};
+ const failed={script:{http4xx:0,http5xx:0,requestFailed:0},rsc:{http4xx:0,http5xx:0,requestFailed:0}};
+ const diagnosticKind=(request:import("@playwright/test").Request):"script"|"rsc"|null=>{
+  const u=new URL(request.url());
+  if(u.origin!=="http://localhost:3100")return null;
+  if(request.resourceType()==="script")return "script";
+  if(u.searchParams.has("_rsc")||request.headers().rsc==="1")return "rsc";
+  return null;
+ };
+ page.on("pageerror",error=>{
+  const message=error.message;
+  if(/hydration|hydrate|server rendered/i.test(message))errors.hydration++;
+  else if(/chunkload|loading chunk|failed to load chunk/i.test(message))errors.chunk++;
+  else if(/module|import/i.test(message))errors.module++;
+  else errors.other++;
+ });
+ page.on("response",response=>{
+  const kind=diagnosticKind(response.request());
+  if(kind&&response.status()>=500)failed[kind].http5xx++;
+  else if(kind&&response.status()>=400)failed[kind].http4xx++;
+ });
+ page.on("requestfailed",request=>{const kind=diagnosticKind(request);if(kind)failed[kind].requestFailed++;});
+ await hideDevOverlay(page);
+ return {ctx,page,hmrCount:()=>hmrBlocked,diagnostics:()=>({hmrBlocked,errors,failed})};
 }
 async function invitedSignup(page:Page,email:string,householdName:string){
  const initial=newPassword(),final=newPassword();
  await page.goto("/signup");await expect(page.locator("#su-email")).toBeVisible();
  await expect(page.locator("#su-household, #su-currency")).toHaveCount(0);
- await page.locator("#su-email").fill(email);await page.locator("#su-password").fill(initial);
- await page.getByRole("button",{name:"Create account"}).click();
+ // Wait for actual SignupForm React interaction before entering any credentials.
+ // The server-rendered HTML alone cannot change password visibility.
+ const password=page.locator("#su-password");
+ await page.getByRole("button",{name:"Show password",exact:true}).click();
+ await expect(password).toHaveAttribute("type","text",{timeout:15_000});
+ await expect(page.getByRole("button",{name:"Hide password",exact:true})).toBeVisible({timeout:15_000});
+ await page.getByRole("button",{name:"Hide password",exact:true}).click();
+ await expect(password).toHaveAttribute("type","password",{timeout:15_000});
+ await page.locator("#su-email").fill(email);await password.fill(initial);
+ const submit=page.getByRole("button",{name:"Create account"});
+ await expect(submit).toBeEnabled({timeout:15_000});
+ await submit.click();
  await expect(page.locator("form .alert[role=status]")).toContainText("Check your email.");
  const link=await outboxLink(email);assert.ok(["localhost","127.0.0.1"].includes(new URL(link).hostname));
  await page.goto(link);await page.waitForURL(u=>u.pathname==="/update-password");
@@ -191,9 +226,11 @@ test("invited accounts, real native upload and worker, cited guided fact, househ
   console.log("GUIDED FIRST VALUE: actual invite signup + two uploads/jobs + exact cited native facts + membership/revocation and no foreign fact; no guided model execution");
  }finally{
   try{phase("teardown");}finally{
+  try{console.log("guided first-value fixed browser diagnostics:",JSON.stringify({first:a?.diagnostics()??null,second:b?.diagnostics()??null}));}finally{
   try{if(a)await a.ctx.close();if(b)await b.ctx.close();for(const e of emails)await db.query("DELETE FROM signup_invites WHERE entry=$1",[e]);
    if(old.length)await db.query("UPDATE site_settings SET value=$1 WHERE key='signup_mode'",[old[0].value]);else await db.query("DELETE FROM site_settings WHERE key='signup_mode'");
   }finally{await db.end();}
+  }
   }
  }
 });
