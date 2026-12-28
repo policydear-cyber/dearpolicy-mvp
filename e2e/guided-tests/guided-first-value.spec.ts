@@ -7,6 +7,7 @@ import { test, expect, type Page, type BrowserContext, type Browser } from "@pla
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { writeFileSync, renameSync } from "node:fs";
+import { existsSync, lstatSync, realpathSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { Client } from "pg";
 import JSZip from "jszip";
@@ -184,6 +185,105 @@ async function uploadAndVerify(db:Client,page:Page,h:string,m:string,d:Awaited<R
  expect(result.body.facts[0]).toMatchObject({kind:"printed_limit",policyId,page:1,excerpt:d.line,amountText:"S$"+d.amount.toLocaleString("en-US")});
  return policyId;
 }
+// Actual failed intake -> recovery. Only the synthetic local storage subtree
+// for the freshly invited account is inspected. Empty parent directories are
+// not uploaded objects; any retained file is a failure.
+function localObjects(h:string){
+ assert.match(h,/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
+ const root=path.resolve(".guided-first-value-storage");
+ required("LOCAL_STORAGE_DIR",root);
+ assert.ok(lstatSync(root).isDirectory()&&!lstatSync(root).isSymbolicLink()&&realpathSync(root)===root&&path.dirname(root)===realpathSync(process.cwd()));
+ const folder=path.join(root,h);
+ const names:string[]=[];
+ function walk(dir:string){
+  assert.ok(dir.startsWith(root+path.sep)&&realpathSync(dir)===dir&&lstatSync(dir).isDirectory()&&!lstatSync(dir).isSymbolicLink());
+  for(const name of readdirSync(dir)){
+   const file=path.join(dir,name),st=lstatSync(file);
+   assert.ok(!st.isSymbolicLink()&&realpathSync(file)===file&&file.startsWith(folder+path.sep));
+   if(st.isDirectory())walk(file);else{assert.ok(st.isFile());names.push(path.relative(folder,file));}
+  }
+ }
+ if(existsSync(folder))walk(folder);
+ return names.sort();
+}
+async function refusedWordThenRecover(db:Client,page:Page,h:string,m:string,stats:()=>Promise<unknown>){
+ const snapshot=async()=>{
+  const rows=await db.query("SELECT (SELECT count(*)::int FROM policies WHERE account_id=$1) AS policies,(SELECT count(*)::int FROM background_jobs WHERE account_id=$1 AND job_type='policy_processing') AS jobs",[h]);
+  return {counts:rows.rows[0],objects:localObjects(h),scan:await stats()};
+ };
+ const before=await snapshot();expect(before.counts).toEqual({policies:0,jobs:0});expect(before.objects).toEqual([]);
+ const zip=new JSZip();zip.file("readme.txt","Harmless synthetic ZIP, not a Word document");
+ const buffer=await zip.generateAsync({type:"nodebuffer"});
+ await page.goto("/policies");
+ await page.locator(".upload-form select").selectOption({value:m});
+ const input=page.locator(".upload-form input[type=file]"),upload=page.getByRole("button",{name:"Upload and read"});
+ await input.setInputFiles({name:PREFIX+"-damaged.docx",mimeType:MIME,buffer});
+ await expect(upload).toBeEnabled();
+ const response=page.waitForResponse(r=>new URL(r.url()).origin==="http://localhost:3100"&&new URL(r.url()).pathname==="/api/policies/upload/finalize"&&r.request().method()==="POST");
+ await upload.click();
+ const refused=await response;expect(refused.status()).toBe(400);
+ const reason="This Word file looks damaged. Open it in Word and save it again, or download it again, then upload it.";
+ expect(await refused.json()).toEqual({error:reason,reasonCode:"CORRUPTED_FILE"});
+ await expect(page.locator(".upload-panel .upload-status[role=alert]")).toContainText("Not uploaded.");
+ await expect(page.locator(".upload-panel .upload-status[role=alert]")).toContainText(reason);
+ await expect(input).toHaveValue("");await expect(upload).toBeDisabled();
+ expect(await snapshot()).toEqual(before);
+ noFact(await ask(page,h,m),"250,000",200);
+ console.log("GUIDED RECOVERY REFUSAL: real damaged Word rejected; choice cleared; no document, job, stored object or scan");
+}
+async function currentFile(page:Page,id:string){
+ return page.evaluate(async(policyId)=>{
+  const r=await fetch("/api/policies/"+encodeURIComponent(policyId)+"/file",{redirect:"manual",cache:"no-store"});
+  let digest:string|null=null;
+  if(r.status===200){const data=await r.arrayBuffer();digest=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",data)),b=>b.toString(16).padStart(2,"0")).join("");}
+  return {status:r.status,digest,cache:r.headers.get("cache-control")};
+ },id);
+}
+async function withdrawCitedPolicy(db:Client,page:Page,h:string,m:string,policyId:string,d:Awaited<ReturnType<typeof nativeFixture>>){
+ // Positive raw-file control before mutation; digest only, no raw content.
+ const before=await currentFile(page,policyId);expect(before.status).toBe(200);
+ expect(before.digest).toBe(d.hash.replace(/^sha256:/,""));expect(before.cache).toContain("no-store");
+ await page.goto("/policies");
+ const card=page.locator("#doc-"+policyId);await expect(card).toBeVisible();
+ const remove=card.getByRole("button",{name:"Delete",exact:true});
+ await remove.click();
+ await expect(card.getByRole("button",{name:"Confirm delete",exact:true})).toBeVisible();
+ const still=(await db.query("SELECT lifecycle_state FROM policies WHERE account_id=$1 AND id=$2",[h,policyId])).rows;
+ expect(still).toEqual([{lifecycle_state:"active"}]);
+ const response=page.waitForResponse(r=>new URL(r.url()).origin==="http://localhost:3100"&&new URL(r.url()).pathname==="/api/policies/"+policyId&&r.request().method()==="DELETE");
+ await card.getByRole("button",{name:"Confirm delete",exact:true}).click();
+ const deleted=await response;expect(deleted.status()).toBe(200);
+ expect(await deleted.json()).toMatchObject({deleted:true,id:policyId,status:"completed"});
+ await expect(page.getByTestId("library-notice")).toContainText(/Deleted .*no longer used in answers/);
+ await expect(card).toHaveCount(0);
+ const active=(await db.query("SELECT id FROM policies WHERE account_id=$1 AND id=$2 AND lifecycle_state='active'",[h,policyId])).rows;
+ expect(active).toEqual([]);
+ const list=await api(page,"/api/policies");expect(list.status).toBe(200);expect(list.body.policies.some((p:any)=>p.id===policyId)).toBe(false);
+ const raw=await currentFile(page,policyId);expect(raw.status).toBe(404);expect(raw.digest).toBeNull();expect(raw.cache).toContain("no-store");
+ const answer=await ask(page,h,m);noFact(answer,d.amount.toLocaleString("en-US"),200,policyId);
+ expect(answer.body.status).toBe("uncertain");
+ expect(answer.body.message).toContain("This does not mean there is no cover.");
+ const home=await api(page,"/api/dashboard?familyMemberId="+encodeURIComponent(m)+"&poll=1");expect(home.status).toBe(200);expect(home.body.activeMember?.id).toBe(m);
+ expect(home.body.coverages.filter((c:any)=>c.category==="Death"&&["covered","on_file"].includes(c.status))).toEqual([]);
+ const coverage=await api(page,"/api/coverage?familyMemberId="+encodeURIComponent(m)+"&category=Death");
+ expect(coverage.status).toBe(200);expect(coverage.body.member.id).toBe(m);expect(coverage.body.verdict).toBe("not_found");
+ expect(coverage.body.confirmed).toEqual([]);expect(coverage.body.derived).toEqual([]);expect(coverage.body.reference).toEqual([]);
+ for(const payload of [home.body,coverage.body,answer.body])for(const marker of [policyId,"GuidedLife"+d.tag,d.amount.toLocaleString("en-US"),String(d.amount),d.line])expect(JSON.stringify(payload)).not.toContain(marker);
+ await page.goto("/");
+ await expect(page.getByRole("heading",{name:"Let’s read your first policy."})).toBeVisible();
+ await expect(page.locator("a.coverage-card").filter({hasText:"Death"})).toHaveCount(0);
+ await page.goto("/coverage?member="+encodeURIComponent(m)+"&category=Death");
+ await expect(page.getByRole("heading",{name:"Not found in your documents",exact:true})).toBeVisible();
+ await expect(page.getByText(/That is not the same as having no cover/)).toBeVisible();
+ await expect(page.locator(".evidence-card")).toHaveCount(0);
+ await page.goto("/chat");const guided=page.getByTestId("guided-ask");await expect(guided).toBeVisible();
+ await page.getByLabel("Whose policy?").selectOption(m);await page.getByLabel("What would you like to check?").selectOption("life_limit");
+ await page.getByRole("button",{name:"Check policy"}).click();
+ const result=page.getByTestId("guided-result");await expect(result).toContainText("This does not mean there is no cover.");
+ await expect(result.getByRole("link",{name:/cited page/})).toHaveCount(0);
+ await expect(result).not.toContainText(d.amount.toLocaleString("en-US"));
+ console.log("GUIDED RECOVERY DELETION: owner confirmed source removal; Documents/Home/Coverage/Ask withhold old source; raw read denied");
+}
 // E7: re-use the exact uploaded source, no extra seeded fact or model call.
 // Home intentionally displays a source-labelled status, not an amount. Its
 // actual payload supplies Coverage's amount. Assert both layers honestly.
@@ -253,6 +353,7 @@ test("invited accounts, real native upload and worker, cited guided fact, househ
   const stats=async()=>{const r=await fetch("http://127.0.0.1:4010/__stats");expect(r.status).toBe(200);return await r.json() as {submissions:number;analysisPolls:number;rejectedAuth:number;providerErrors:number;verdicts:{clean:number;malicious:number;pending:number}};};
   const beforeScan=await stats();
   const da=await nativeFixture("A",250000),dbb=await nativeFixture("B",999000);
+  phase("upload-a");await refusedWordThenRecover(db,a.page,A.householdId,A.memberId,stats);
   phase("upload-a");const pa=await uploadAndVerify(db,a.page,A.householdId,A.memberId,da);
   phase("upload-b");const pb=await uploadAndVerify(db,b.page,B.householdId,B.memberId,dbb);expect(pa).not.toBe(pb);
   const afterScan=await stats();expect(afterScan.submissions-beforeScan.submissions).toBe(2);expect(afterScan.verdicts.clean-beforeScan.verdicts.clean).toBe(2);expect(afterScan.analysisPolls-beforeScan.analysisPolls).toBeGreaterThanOrEqual(2);expect(afterScan.rejectedAuth).toBe(beforeScan.rejectedAuth);expect(afterScan.providerErrors).toBe(beforeScan.providerErrors);expect(afterScan.verdicts.malicious).toBe(beforeScan.verdicts.malicious);expect(afterScan.verdicts.pending).toBe(beforeScan.verdicts.pending);
@@ -276,12 +377,27 @@ test("invited accounts, real native upload and worker, cited guided fact, househ
   await crossSurface(b.page,A.memberId,pa,da,dbb,pb);
   await crossSurfaceForeign(b.page,B.memberId,A.memberId,pb,dbb);
   noFact(await ask(b.page,A.householdId,B.memberId),"999,000",404,pb);
+  // The actual member is not allowed to delete this shared household source.
+  const beforeMemberDelete=(await db.query("SELECT lifecycle_state FROM policies WHERE account_id=$1 AND id=$2",[A.householdId,pa])).rows;
+  const beforeMemberRequests=(await db.query("SELECT count(*)::int AS n FROM deletion_requests WHERE account_id=$1 AND resource_id=$2",[A.householdId,pa])).rows;
+  const unauthorized=await api(b.page,"/api/policies/"+pa,{method:"DELETE"});expect(unauthorized.status).toBe(403);
+  expect((await db.query("SELECT lifecycle_state FROM policies WHERE account_id=$1 AND id=$2",[A.householdId,pa])).rows).toEqual(beforeMemberDelete);
+  expect((await db.query("SELECT count(*)::int AS n FROM deletion_requests WHERE account_id=$1 AND resource_id=$2",[A.householdId,pa])).rows).toEqual(beforeMemberRequests);
+  const retained=await ask(a.page,A.householdId,A.memberId);expect(retained.body.facts[0]).toMatchObject({policyId:pa,amountText:"S$250,000",excerpt:da.line});
   phase("revoke");const remove=await api(a.page,"/api/household/members/"+B.userId,{method:"DELETE"});expect(remove.status).toBe(200);
   expect((await db.query("SELECT 1 FROM household_members WHERE household_id=$1 AND user_id=$2",[A.householdId,B.userId])).rows).toEqual([]);
   noFact(await ask(b.page,A.householdId,A.memberId),"250,000",409,pa);
   await crossSurfaceForeign(b.page,A.memberId,B.memberId,pa,da);
   await crossSurface(b.page,B.memberId,pb,dbb,da,pa);
   const ownAgain=await ask(b.page,B.householdId,B.memberId);expect(ownAgain.status).toBe(200);expect(ownAgain.body.facts[0]).toMatchObject({policyId:pb,amountText:"S$999,000"});
+  await withdrawCitedPolicy(db,a.page,A.householdId,A.memberId,pa,da);
+  await crossSurface(b.page,B.memberId,pb,dbb,da,pa);
+  const independent=await ask(b.page,B.householdId,B.memberId);
+  expect(independent.status).toBe(200);expect(independent.body.status).toBe("answer");expect(independent.body.facts).toHaveLength(1);
+  expect(independent.body.facts[0]).toMatchObject({policyId:pb,page:1,amountText:"S$999,000",excerpt:dbb.line});
+  for(const marker of [pa,"GuidedLife"+da.tag,da.amount.toLocaleString("en-US"),String(da.amount),da.line])expect(JSON.stringify(independent.body)).not.toContain(marker);
+  const postDeleteScan=await stats();expect(postDeleteScan).toEqual(afterScan);
+  console.log("GUIDED RECOVERY: corrected native upload succeeds, member mutation denied, owner deletion invalidates source and other household remains intact");
   expect(Number((await db.query("SELECT count(*) n FROM model_executions")).rows[0].n)).toBe(modelBefore);
   expect(a.hmrCount(),"owner development HMR socket was intercepted").toBeGreaterThanOrEqual(1);
   expect(b.hmrCount(),"second browser development HMR socket was intercepted").toBeGreaterThanOrEqual(1);
