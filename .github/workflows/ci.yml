@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  test:
+  core:
     runs-on: ubuntu-latest
     env:
       DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
@@ -687,29 +687,6 @@ jobs:
       - name: Premium source captions
         run: npm run premium:source-caption-test
 
-      - name: Round 6 chat quality (250+ messages, no garbled, leaky, repetitive or ungrounded text; output guard never needed)
-        run: npm run r6:chat-quality-test
-
-      - name: "Round 7 answers (second household: 300+ messages, 10 long conversations, bilingual and lapsed documents)"
-        run: npm run r7:answers-test
-      - name: Round 7 claim conversations (51 full interviews and 7 what-ifs, one question per turn, "not sure" accepted and never asked again, fitting benefits only, employer group cover shown separately)
-        run: npm run r7:claims-test
-      - name: Round 8 chaos model (every way a real model misbehaves, through the Round 6/7 batteries under fixed seeds; nothing invented, junk or leaked reaches the household)
-        run: npm run r8:chaos-test
-      - name: Round 9 ingestion chaos (a broken reader at upload under fixed seeds; every stored fact traceable to its own page, a failing re-read loses nothing, and nothing planted reaches an answer)
-        run: npm run r9:ingest-chaos-test
-      - name: Round 8 chat display (85 recorded answers render without markdown, raw dates or codes; phone-safe layout rules)
-        run: npm run r8:render-test
-      - name: Round 9 red-team (250+ messages in styles the earlier batteries never used, over both households; plain answers, no promises, no advice, right policy kind)
-        run: npm run r9:redteam-test
-      - name: Round 10 messy uploads (a third household of real-world uploads -- sideways and upside-down photos, a scan with no text layer, three policies in one PDF, pages out of order, a photo and a PDF of one schedule, letters, a claim decision, a bill, an app screenshot, notes, locked, damaged and blurry files; every upload read sensibly or said plainly what couldn't be read, 200+ messages answered from them)
-        run: npm run r10:messy-docs-test
-      - name: Round 10 chat cost and scale (query and model-call budgets per answer type, bounded prompts, 10 people and 40 documents, a 110-turn conversation, 200 chats listed, concurrent chats with a document being read, a hanging provider)
-        run: npm run r10:perf-test
-      - name: Round 11 blind evaluation (155 conversations written independently of the earlier batteries, over all three households; every answer judged 0-2 for correctness, citations, right person, false premises, plain words and no rubbish; no answer may score 0)
-        run: npm run r11:blind-test
-      - name: Round 7 chat robustness (three independently written households read through real ingestion -- a scanned page, an endorsement, a reinstatement, a group plan -- 800+ singles and multi-turn chats, long chats, the chaos model in chat and at upload; score floors and locked trap items)
-        run: npm run r7:chat-robustness-test
       - name: Chat after a refused send (one tab, or an answer that finished late; the page takes the chat as it now stands, finds a message already stored, and never sends again for the person)
         run: npm run chat:stale-revision-resend-test
       - name: Home when it could not load (says so once; no "no document on file" card and no ask box beside it)
@@ -1272,3 +1249,63 @@ jobs:
 
       - name: Launch readiness report (non-blocking here -- this environment has no real production secrets to check against)
         run: npm run launch:check
+
+  round_batteries:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+      DEV_ACCOUNT_ID: 00000000-0000-0000-0000-000000000001
+      # The suites answer from fixtures and never reach a provider; the key is
+      # here only so model routing resolves the same way it does in production.
+      MODEL_PRESET: gemini
+      GEMINI_API_KEY: ci
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Round 6 chat quality (250+ messages, no garbled, leaky, repetitive or ungrounded text; output guard never needed)
+        run: npm run r6:chat-quality-test
+
+      - name: "Round 7 answers (second household: 300+ messages, 10 long conversations, bilingual and lapsed documents)"
+        run: npm run r7:answers-test
+      - name: Round 7 claim conversations (51 full interviews and 7 what-ifs, one question per turn, "not sure" accepted and never asked again, fitting benefits only, employer group cover shown separately)
+        run: npm run r7:claims-test
+      - name: Round 8 chaos model (every way a real model misbehaves, through the Round 6/7 batteries under fixed seeds; nothing invented, junk or leaked reaches the household)
+        run: npm run r8:chaos-test
+      - name: Round 9 ingestion chaos (a broken reader at upload under fixed seeds; every stored fact traceable to its own page, a failing re-read loses nothing, and nothing planted reaches an answer)
+        run: npm run r9:ingest-chaos-test
+      - name: Round 8 chat display (85 recorded answers render without markdown, raw dates or codes; phone-safe layout rules)
+        run: npm run r8:render-test
+      - name: Round 9 red-team (250+ messages in styles the earlier batteries never used, over both households; plain answers, no promises, no advice, right policy kind)
+        run: npm run r9:redteam-test
+      - name: Round 10 messy uploads (a third household of real-world uploads -- sideways and upside-down photos, a scan with no text layer, three policies in one PDF, pages out of order, a photo and a PDF of one schedule, letters, a claim decision, a bill, an app screenshot, notes, locked, damaged and blurry files; every upload read sensibly or said plainly what couldn't be read, 200+ messages answered from them)
+        run: npm run r10:messy-docs-test
+      - name: Round 10 chat cost and scale (query and model-call budgets per answer type, bounded prompts, 10 people and 40 documents, a 110-turn conversation, 200 chats listed, concurrent chats with a document being read, a hanging provider)
+        run: npm run r10:perf-test
+      - name: Round 11 blind evaluation (155 conversations written independently of the earlier batteries, over all three households; every answer judged 0-2 for correctness, citations, right person, false premises, plain words and no rubbish; no answer may score 0)
+        run: npm run r11:blind-test
+      - name: Round 7 chat robustness (three independently written households read through real ingestion -- a scanned page, an endorsement, a reinstatement, a group plan -- 800+ singles and multi-turn chats, long chats, the chaos model in chat and at upload; score floors and locked trap items)
+        run: npm run r7:chat-robustness-test
+
+  # Preserve the original required CI check name. Neither batch may be skipped or cancelled and pass this gate.
+  test:
+    runs-on: ubuntu-latest
+    needs: [core, round_batteries]
+    if: ${{ always() }}
+    steps:
+      - name: Require both complete CI batches
+        env:
+          CORE_RESULT: ${{ needs.core.result }}
+          ROUND_RESULT: ${{ needs.round_batteries.result }}
+        run: |
+          test "$CORE_RESULT" = success
+          test "$ROUND_RESULT" = success
