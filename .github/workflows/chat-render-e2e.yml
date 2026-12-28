@@ -45,13 +45,13 @@ jobs:
         id: preview-validator
         run: |
           cat > "$RUNNER_TEMP/ui-review-inventory.py" <<'PY'
-          import json, os, re, struct
+          import json, math, os, re, struct
           from pathlib import Path
           root = Path("e2e-results/r8-pw")
           metas = list(root.rglob("visual-review-*.json"))
           images = list(root.rglob("visual-review-*.png"))
           scope = os.environ["UI_REVIEW_SCOPE"]
-          counts = {"home": (10,20), "documents": (4,28)}
+          counts = {"home": (10,20), "documents": (4,28), "documents-focused": (4,28)}
           assert scope in counts
           assert (len(metas),len(images)) == counts[scope], (scope,len(metas),len(images))
           checkout = os.environ["GITHUB_SHA"]
@@ -71,7 +71,10 @@ jobs:
           else:
               for role in ("owner","member"):
                   for w,h in dimensions.items():
-                      required[f"visual-review-documents-{variant}-{role}-{w}"] = ("role",role,w,h,5)
+                      if scope == "documents-focused":
+                          required[f"visual-review-documents-focused-{variant}-{role}-{w}"] = ("role",role,w,h,6)
+                      else:
+                          required[f"visual-review-documents-{variant}-{role}-{w}"] = ("role",role,w,h,5)
           assert len(required) == counts[scope][0]
           actual = {p.stem: (p,d) for p,d in zip(metas,values)}
           assert len(actual) == len(metas) and set(actual) == set(required)
@@ -86,6 +89,32 @@ jobs:
               assert d["checkout"] == checkout and d["headSha"] == head
               for key in ("external","mutations","unknownGet","pageErrors"):
                   assert d[key] == [], (stem,key,d[key])
+              if scope == "documents-focused":
+                  assert d["visualScope"] == "focused-fold-and-cards-not-full-page" and "bottom" not in d
+                  g = d["geometry"]
+                  assert (g["width"],g["height"]) == (w,h) and g["font"] is True and g["scrollY"]==0 and g["scrollWidth"]<=w
+                  labels = ["Some amounts not used","Some pages not read","Not fully read","Not fully read","Some pages not read","Ready"] if variant=="baseline" else ["Details to check","Pages to check","Cover to check","Details to check","Pages to check","Ready"]
+                  titles = ["Hospital policy","Family accident policy","Life cover","Critical illness policy","Travel policy","Home policy"]
+                  assert d["expected"] == labels and len(d["captures"]) == 6
+                  fold = p.with_name(stem+"-fold.png")
+                  assert png_size(fold)==(w,h)
+                  expected_png.add(fold)
+                  for i,capture in enumerate(d["captures"],1):
+                      assert capture["id"] == f"11111111-0000-4000-8000-{i:012d}"
+                      assert capture["title"] == titles[i-1] and capture["status"] == labels[i-1]
+                      r,clip = capture["before"],capture["clip"]
+                      assert (r["viewportWidth"],r["viewportHeight"])==(w,h)
+                      assert clip == {"x":math.floor(r["left"]),"y":math.floor(r["top"]),"width":math.ceil(r["right"])-math.floor(r["left"]),"height":math.ceil(r["bottom"])-math.floor(r["top"])}
+                      assert clip["width"]>0 and clip["height"]>0 and clip["x"]>=0 and clip["y"]>=0
+                      assert clip["x"]+clip["width"]<=w and clip["y"]+clip["height"]<=h
+                      if w==390 and r["navTop"] is not None:
+                          assert clip["y"]+clip["height"]<=math.floor(r["navTop"])
+                      if w==1440 and r["navBottom"] is not None:
+                          assert clip["y"]>=math.ceil(r["navBottom"])
+                      image=p.with_name(stem+f"-card-{i}.png")
+                      assert png_size(image)==(clip["width"],clip["height"])
+                      expected_png.add(image)
+                  continue
               g,b = d["geometry"],d["bottom"]
               assert (g["width"],g["height"]) == (w,h)
               assert g["font"] is True and g["scrollY"] == 0 and g["scrollWidth"] <= w
@@ -129,8 +158,28 @@ jobs:
           assert len(expected_png) == counts[scope][1] and set(images) == expected_png
           print(f"Validated exact {variant} {scope}: {counts[scope][0]} synthetic metadata + {counts[scope][1]} PNG; head {head}; checkout {checkout}")
           PY
+      - name: Capture focused synthetic Documents fold and cards (not full page)
+        id: docs-focused-capture
+        run: npx playwright test -c e2e/playwright.r8.config.ts r8-documents-focused-visual-review.spec.ts
+      - name: Validate complete focused Documents fold and card inventory
+        id: docs-focused-inventory
+        if: ${{ !cancelled() && steps.docs-focused-capture.outcome == 'success' }}
+        env:
+          UI_REVIEW_SCOPE: documents-focused
+        run: python3 "$RUNNER_TEMP/ui-review-inventory.py"
+      - name: Upload focused Documents visual-only screenshots (not full page or release)
+        if: ${{ !cancelled() && steps.docs-focused-inventory.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-ui-focused-documents-visual-only-${{ github.event.pull_request.head.sha || github.sha }}
+          path: |
+            e2e-results/r8-pw/**/visual-review-documents-focused-*.png
+            e2e-results/r8-pw/**/visual-review-documents-focused-*.json
+          if-no-files-found: error
+          retention-days: 7
       - name: Capture synthetic Home visual-only screenshots (390 and 1440)
         id: home-capture
+        if: ${{ !cancelled() && steps.preview-app.outcome == 'success' && steps.preview-validator.outcome == 'success' }}
         run: npx playwright test -c e2e/playwright.r8.config.ts r8-dashboard-visual-review.spec.ts
       - name: Validate complete Home visual-only inventory
         id: home-inventory
