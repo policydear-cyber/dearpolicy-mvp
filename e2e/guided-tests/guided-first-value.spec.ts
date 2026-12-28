@@ -114,6 +114,14 @@ async function invitedSignup(page:Page,email:string,householdName:string){
  // Wait for actual SignupForm React interaction before entering any credentials.
  // The server-rendered HTML alone cannot change password visibility.
  const password=page.locator("#su-password");
+ // A state-derived hint also recovers a harmless character typed before
+ // hydration via SignupForm’s existing useTypedEarly mount effect.
+ const hint=page.locator("#su-password-hint");
+ await expect(hint).toHaveText("At least 8 characters.");
+ await password.fill("x");
+ await expect(hint).toHaveText("7 more characters needed.",{timeout:15_000});
+ await password.fill("");
+ await expect(hint).toHaveText("At least 8 characters.",{timeout:15_000});
  await page.getByRole("button",{name:"Show password",exact:true}).click();
  await expect(password).toHaveAttribute("type","text",{timeout:15_000});
  await expect(page.getByRole("button",{name:"Hide password",exact:true})).toBeVisible({timeout:15_000});

@@ -31,7 +31,10 @@ import {
   ensureDefaultHousehold,
   removeMember,
   setMemberRole,
+  listHouseholdMembers,
 } from "../lib/household/repo";
+import { readGuidedAdmission,insertGuidedAdmission } from "./reading-quality/review-core/daily-learning-app";
+import type { DailyDb } from "./reading-quality/review-core/daily-learning-store";
 
 const OWNER = "20000000-0000-4000-8000-000000000010";
 const MEMBER = "20000000-0000-4000-8000-000000000011";
@@ -85,8 +88,13 @@ async function main() {
   // this runs the real function against the real DDL.
   {
     const db = await PGlite.create({ extensions: { vector, pgcrypto } });
+    try {
     await db.exec(await readFile(path.resolve("sql/schema.sql"), "utf8"));
+    await db.exec(await readFile(path.resolve("sql/lifecycle.sql"), "utf8"));
     await db.exec(await readFile(path.resolve("sql/household-rls.sql"), "utf8"));
+    await db.exec(await readFile(path.resolve("sql/household-single-owner.sql"), "utf8"));
+    const optional=await readFile(path.resolve("scripts/fixtures/daily-learning-app-review.sql"), "utf8");
+    await db.exec(optional); await db.exec(optional);
     const client = {
       query: async (sql: string, params?: unknown[]) => { const r = await db.query(sql, params as unknown[]); return { rows: r.rows, rowCount: r.affectedRows ?? r.rows.length }; },
       release: () => {},
@@ -98,7 +106,50 @@ async function main() {
     assert.equal(again, created, "idempotent against the real schema too");
     const owner = await db.query<{ role: string }>(`select role from household_members where household_id=$1 and user_id=$2`, [created, OWNER]);
     assert.equal(owner.rows[0]?.role, "owner", "the creator is the owner");
-    await db.close();
+    // Real application authority operations with optional reviewed DDL only in this disposable fixture.
+    const rp=realPool as unknown as Pool;
+    const adapter:DailyDb={query:async<T>(sql:string,p:unknown[]=[])=>({rows:(await db.query<T>(sql,p)).rows})};
+    const epoch=async(userId:string)=>(await db.query<{epoch:string}>("SELECT daily_learning_role_epoch::text AS epoch FROM household_members WHERE household_id=$1 AND user_id=$2",[created,userId])).rows[0]?.epoch;
+    const originalOwnerEpoch=await epoch(OWNER);assert.ok(originalOwnerEpoch);
+    const inv=await createInvitation(OWNER,created,"synthetic-member@example.invalid","member",rp);
+    await assert.rejects(()=>acceptInvitation(inv.token,MEMBER,"different@example.invalid",rp),ForbiddenError);
+    assert.equal(await acceptInvitation(inv.token,MEMBER,"synthetic-member@example.invalid",rp),created);
+    await assert.rejects(()=>acceptInvitation(inv.token,MEMBER,"synthetic-member@example.invalid",rp),ForbiddenError);
+    const memberEpoch=await epoch(MEMBER);assert.ok(memberEpoch);
+    const members=await listHouseholdMembers(OWNER,created,rp);
+    assert.equal(members.length,2);
+    for(const dto of members)assert.deepEqual(Object.keys(dto).sort(),["createdAt","householdId","role","userId"]);
+    // Seed explicit synthetic consent; do not enable the app/notice gate.
+    const seedChoice=()=>db.query(`INSERT INTO daily_learning_choices(account_id,wording_version,chosen_by,owner_epoch,consent_epoch,chosen_at)
+      SELECT household_id,'daily-v1',user_id,daily_learning_role_epoch,gen_random_uuid(),clock_timestamp()-interval '1 second' FROM household_members WHERE household_id=$1 AND role='owner'`,[created]);
+    await seedChoice();
+    const admitted=await readGuidedAdmission(adapter,created,MEMBER);assert.ok(admitted);
+    const guidedCount=async()=> (await db.query<{n:number}>("SELECT count(*)::int AS n FROM daily_learning_guided_events WHERE account_id=$1",[created])).rows[0]?.n;
+    assert.equal(await insertGuidedAdmission(adapter,admitted,"answered"),true);assert.equal(await guidedCount(),1);
+    await assert.rejects(()=>transferOwnership(MEMBER,created,OWNER,rp),NotHouseholdOwnerError);
+    assert.equal(await epoch(OWNER),originalOwnerEpoch,"denied transfer cannot rotate epoch");
+    await transferOwnership(OWNER,created,MEMBER,rp);
+    assert.equal((await listHouseholdMembers(MEMBER,created,rp)).filter(m=>m.role==="owner")[0]?.userId,MEMBER);
+    assert.equal(await readGuidedAdmission(adapter,created,MEMBER),null);
+    await transferOwnership(MEMBER,created,OWNER,rp);
+    assert.notEqual(await epoch(OWNER),originalOwnerEpoch);
+    assert.equal(await readGuidedAdmission(adapter,created,MEMBER),null,"transfer-return cannot revive old consent");
+    assert.equal(await insertGuidedAdmission(adapter,admitted,"failed"),false);assert.equal(await guidedCount(),1);
+    await db.query("DELETE FROM daily_learning_choices WHERE account_id=$1",[created]);await seedChoice();
+    const beforeRemoval=await readGuidedAdmission(adapter,created,MEMBER);assert.ok(beforeRemoval);
+    await assert.rejects(()=>removeMember(OWNER,created,OWNER,rp),ConflictError);
+    await removeMember(OWNER,created,MEMBER,rp);
+    assert.equal(await epoch(MEMBER),undefined);
+    assert.equal(await readGuidedAdmission(adapter,created,MEMBER),null);
+    const rejoin=await createInvitation(OWNER,created,"synthetic-member@example.invalid","member",rp);
+    assert.equal(await acceptInvitation(rejoin.token,MEMBER,"synthetic-member@example.invalid",rp),created);
+    assert.notEqual(await epoch(MEMBER),memberEpoch);
+    assert.equal(await insertGuidedAdmission(adapter,beforeRemoval,"failed"),false,"old actor admission rejected after rejoin");assert.equal(await guidedCount(),1);
+    const fresh=await readGuidedAdmission(adapter,created,MEMBER);assert.ok(fresh);
+    assert.equal(await insertGuidedAdmission(adapter,fresh,"answered"),true);assert.equal(await guidedCount(),2);
+    assert.equal((await listHouseholdMembers(OWNER,created,rp)).length,2);
+    console.log("nightly authority real repository: invite, acceptance refusal/replay, owner transfer-return, removal/rejoin and DTO passed");
+    } finally { await db.close(); }
   }
 
   // --- removeMember: last-owner protection -------------------------------

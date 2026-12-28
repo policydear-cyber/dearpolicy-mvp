@@ -51,6 +51,7 @@ const SQL_FILES = [
   "sql/lifecycle.sql",
   "sql/household-rls.sql",
   "sql/household-single-owner.sql",
+  "scripts/fixtures/daily-learning-app-review.sql",
   // Whose document it is (a person taken off it, a printed name that isn't family): owner-only writes too.
   "sql/policy-member-exclusions.sql",
   "sql/detected-name-dismissals.sql",
@@ -276,6 +277,20 @@ async function main() {
 
   // --- Exactly one owner (sql/household-single-owner.sql) -----------------
   // A second owner is refused when the transaction commits (the check is deferred to commit for transfers).
+  const epoch=async(userId:string)=>(await db.query<{epoch:string}>("SELECT daily_learning_role_epoch::text AS epoch FROM household_members WHERE household_id=$1 AND user_id=$2",[householdA,userId])).rows[0]?.epoch;
+  const baseOwnerEpoch=await epoch(ownerA),baseMemberEpoch=await epoch(memberA);assert.ok(baseOwnerEpoch&&baseMemberEpoch);
+  // Under the real authenticated owner's RLS, a forged epoch is denied or ignored, never persisted.
+  await asUser(db,{userId:ownerA,role:"authenticated",commit:true},async()=>{
+    await db.query("SAVEPOINT epoch_spoof");
+    try{
+      await db.query("UPDATE household_members SET daily_learning_role_epoch=$3 WHERE household_id=$1 AND user_id=$2",[householdA,ownerA,uuid(998)]);
+      await db.query("RELEASE SAVEPOINT epoch_spoof");
+    }catch(error){
+      await db.query("ROLLBACK TO SAVEPOINT epoch_spoof");await db.query("RELEASE SAVEPOINT epoch_spoof");
+      assert.match(String(error),/permission denied|row.level security/i);
+    }
+  });
+  assert.equal(await epoch(ownerA),baseOwnerEpoch,"owner cannot persist caller-supplied epoch");
   let secondOwner = "";
   await db.query("BEGIN");
   try {
@@ -286,6 +301,7 @@ async function main() {
     await db.query("ROLLBACK").catch(() => undefined);
   }
   assert.match(secondOwner, /household_members_one_owner|conflicting key value/i, "a household must never commit with two owners");
+  assert.equal(await epoch(ownerA),baseOwnerEpoch);assert.equal(await epoch(memberA),baseMemberEpoch,"failed deferred constraint rolls back role epoch");
   // A transfer under the owner's own RLS (promote, then demote, one transaction) commits.
   await asUser(db, { userId: ownerA, role: "authenticated", commit: true }, async () => {
     const promoted = await db.query("UPDATE household_members SET role = 'owner' WHERE household_id = $1 AND user_id = $2", [householdA, memberA]);
@@ -295,12 +311,15 @@ async function main() {
   });
   const owners = await db.query<{ user_id: string }>("SELECT user_id FROM household_members WHERE household_id = $1 AND role = 'owner'", [householdA]);
   assert.deepEqual(owners.rows.map((r) => r.user_id), [memberA], "after a transfer the household has exactly one owner, the new one");
+  assert.notEqual(await epoch(ownerA),baseOwnerEpoch);assert.notEqual(await epoch(memberA),baseMemberEpoch);
+  const transferredEpoch=await epoch(ownerA);
   // Hand it back so the rest of this suite runs on the seeded roles.
   await asUser(db, { userId: memberA, role: "authenticated", commit: true }, async () => {
     await db.query("UPDATE household_members SET role = 'owner' WHERE household_id = $1 AND user_id = $2", [householdA, ownerA]);
     await db.query("UPDATE household_members SET role = 'member' WHERE household_id = $1 AND user_id = $2", [householdA, memberA]);
   });
 
+  assert.notEqual(await epoch(ownerA),baseOwnerEpoch);assert.notEqual(await epoch(ownerA),transferredEpoch,"return transfer must generate a new revision");
   // --- Removed members immediately lose access ---------------------------
   await asUser(db, { userId: ownerA, role: "authenticated", commit: true }, async () => {
     const removed = await db.query("DELETE FROM household_members WHERE household_id = $1 AND user_id = $2", [
