@@ -1881,6 +1881,15 @@ function checkProductionBuild(): Promise<void> {
             `through "Creating an optimized production build"), not a code failure. This was NOT completed, so it ` +
             `must not be reported as ready.`,
         );
+      } else if (
+        code === 1 && signal === null &&
+        /^\s*\d+: 0x[0-9a-f]+ v8::Utils::ReportOOMFailure\(/im.test(output) &&
+        /^\s*\d+: 0x[0-9a-f]+ v8::internal::V8::FatalProcessOutOfMemory\(/im.test(output) &&
+        !/^.*(?:error TS\d{4}:|Type error:)/im.test(output)
+      ) {
+        // The exact paired V8 fatal native frames were observed in the nested
+        // verifier's failed build. This is not the ordinary CI build result.
+        report("production_build", "resource_blocked", "The nested build process exited with explicit V8 fatal heap exhaustion. The build was NOT completed; repeat on a runner with sufficient memory.");
       } else if (code === 0) {
         report("production_build", "ready", "`npm run build` completed successfully.");
       } else {

@@ -39,7 +39,9 @@
  * which was the difference between a reliable OOM and a reliable pass.
  */
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 
 let cases = 0;
@@ -335,7 +337,32 @@ function testProductionJobExecutionIsSensitiveToTheRealSource() {
   cases++;
 }
 
+function testBuildResourceClassification() {
+  const dir=mkdtempSync(join(tmpdir(),"dp-build-classifier-"));
+  const npm=join(dir,"npm");
+  const oom="  2: 0x122d180 v8::Utils::ReportOOMFailure(v8::internal::Isolate*, char const*, v8::OOMDetails const&)\n  3: 0x122d457 v8::internal::V8::FatalProcessOutOfMemory(v8::internal::Isolate*, char const*, v8::OOMDetails const&)\nFailed to type check.";
+  const env={...process.env,PATH:dir+":"+process.env.PATH};
+  try {
+    for(const [label,output,expected] of [
+      ["exact paired fatal frames",oom,"resource_blocked"],
+      ["ordinary code error","Type error: fixture does not compile","blocked_by_code"],
+      ["arbitrary heap wording","JavaScript heap out of memory in a quoted test","blocked_by_code"],
+      ["only one native frame",oom.split("\n")[0],"blocked_by_code"],
+      ["mixed explicit type error and fatal frames","Type error: fixture does not compile\n"+oom,"blocked_by_code"]
+    ]){
+      // Only the nested child npm command is synthetic; launch-check itself is
+      // actually spawned, returning the same production_build JSON result path.
+      writeFileSync(npm,"#!/bin/sh\n[ \"$#\" = 2 ] && [ \"$1\" = run ] && [ \"$2\" = build ] || exit 99\ncat <<'DP_BUILD_FIXTURE' >&2\n"+output+"\nDP_BUILD_FIXTURE\nexit 1\n",{mode:0o700});
+      const result=runOnly("production_build",20000,env).find(r=>r.id==="production_build");
+      assert.equal(result?.status,expected,label);
+      assert.ok(result?.blockingReason,label);
+      cases++;
+    }
+  } finally {rmSync(dir,{recursive:true,force:true});}
+}
+
 function main() {
+  testBuildResourceClassification();
   testMalwareScanningConfigurationIsSensitiveToTheRealRegistry();
   testRedactionVerificationIsSensitiveToTheRealRedactionEngine();
   testModelPromptSchemaGovernanceIsSensitiveToTheRealChokepointWiring();
