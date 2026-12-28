@@ -31,6 +31,16 @@ for (const width of [320, 360, 390, 430]) for (const percent of [100, 150, 200])
     for (const path of ["/", "/learn"]) {
       await open(page, path, percent);
       const found = await tabs(page);
+      if(width===320 && percent===200 && path==="/" && found.some(t=>t.outside>0)){
+        // Preview-branch diagnostic only, preserving the exact original assertion below.
+        const geometry=await page.evaluate(()=>{
+          const box=(e:Element)=>{const b=e.getBoundingClientRect(),c=getComputedStyle(e);return {left:b.left,right:b.right,width:b.width,fontSize:c.fontSize,textAdjust:c.getPropertyValue("text-size-adjust"),webkitAdjust:c.getPropertyValue("-webkit-text-size-adjust"),display:c.display,paddingInlineStart:c.paddingInlineStart,paddingInlineEnd:c.paddingInlineEnd,minWidth:c.minWidth,flex:c.flex,inlineSize:c.inlineSize,overflowX:c.overflowX};};
+          const nav=document.querySelector(".nav.nav-tabbed")!,sidebar=document.querySelector(".sidebar")!,home=document.querySelector(".dashboard-page");
+          const tabs=[...nav.querySelectorAll(".nav-item")].filter(e=>e.getBoundingClientRect().width>0).map(e=>{const q=document.createRange();q.selectNodeContents(e);const b=q.getBoundingClientRect();return {label:e.textContent,box:box(e),words:{left:b.left,right:b.right,width:b.width},labelBox:e.querySelector(".nav-label-short")?box(e.querySelector(".nav-label-short")!):null};});
+          return {viewport:{innerWidth,clientWidth:document.documentElement.clientWidth,scrollWidth:document.documentElement.scrollWidth,visualWidth:visualViewport?.width??null},nav:box(nav),sidebar:box(sidebar),home:home?box(home):null,scopeMatches:nav.matches(".app-shell:has(.dashboard-page) .nav.nav-tabbed"),tabs};
+        });
+        console.log("PREVIEW 320/200 NAV DIAGNOSTIC "+JSON.stringify(geometry));
+      }
       expect(found).toHaveLength(5);
       expect(found.filter((t) => t.outside > 0), path).toEqual([]);
       expect(await sideways(page), path).toBeLessThanOrEqual(0);

@@ -35,23 +35,25 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - name: Start the app (development identity, no database needed for these pages)
+        id: preview-app
         run: |
           mkdir -p logs
           nohup npx next dev -p 3200 > logs/app.log 2>&1 &
           for i in $(seq 1 120); do curl -sf -o /dev/null --max-time 180 http://localhost:3200/chat && break; sleep 2; done
           for p in /chat /claims /claims/warm-up; do curl -s -o /dev/null --max-time 180 "http://localhost:3200$p" || true; done
-      - name: Capture synthetic visual review and original larger-text checks
-        run: npx playwright test -c e2e/playwright.r8.config.ts r8-dashboard-visual-review.spec.ts r8-documents-visual-review.spec.ts r8-larger-text.spec.ts
-      - name: Validate complete synthetic visual review inventory
-        if: success()
+      - name: Prepare exact synthetic visual inventory validator
+        id: preview-validator
         run: |
-          python3 - <<'PY'
+          cat > "$RUNNER_TEMP/ui-review-inventory.py" <<'PY'
           import json, os, re, struct
           from pathlib import Path
           root = Path("e2e-results/r8-pw")
           metas = list(root.rglob("visual-review-*.json"))
           images = list(root.rglob("visual-review-*.png"))
-          assert len(metas) == 14 and len(images) == 48, (len(metas), len(images))
+          scope = os.environ["UI_REVIEW_SCOPE"]
+          counts = {"home": (10,20), "documents": (4,28)}
+          assert scope in counts
+          assert (len(metas),len(images)) == counts[scope], (scope,len(metas),len(images))
           checkout = os.environ["GITHUB_SHA"]
           head = os.environ["UI_REVIEW_HEAD_SHA"]
           assert re.fullmatch(r"[0-9a-f]{40}", checkout)
@@ -62,13 +64,15 @@ jobs:
           variant = variants.pop()
           dimensions = {390: 844, 1440: 900}
           required = {}
-          for scenario in ("returning","attention","empty","member","person-empty"):
-              for w,h in dimensions.items():
-                  required[f"visual-review-home-{variant}-{scenario}-{w}"] = ("scenario",scenario,w,h,0)
-          for role in ("owner","member"):
-              for w,h in dimensions.items():
-                  required[f"visual-review-documents-{variant}-{role}-{w}"] = ("role",role,w,h,5)
-          assert len(required) == 14
+          if scope == "home":
+              for scenario in ("returning","attention","empty","member","person-empty"):
+                  for w,h in dimensions.items():
+                      required[f"visual-review-home-{variant}-{scenario}-{w}"] = ("scenario",scenario,w,h,0)
+          else:
+              for role in ("owner","member"):
+                  for w,h in dimensions.items():
+                      required[f"visual-review-documents-{variant}-{role}-{w}"] = ("role",role,w,h,5)
+          assert len(required) == counts[scope][0]
           actual = {p.stem: (p,d) for p,d in zip(metas,values)}
           assert len(actual) == len(metas) and set(actual) == set(required)
           expected_png = set()
@@ -86,6 +90,12 @@ jobs:
               assert (g["width"],g["height"]) == (w,h)
               assert g["font"] is True and g["scrollY"] == 0 and g["scrollWidth"] <= w
               assert g["scrollHeight"] >= h and d["topAfter"] == g
+              if kind=="role" and d["firstGeometry"] is not None:
+                  first = d["firstGeometry"]
+                  assert label=="owner" and w==1440
+                  assert {k:v for k,v in first.items() if k not in ("rootBottom","scrollHeight")} == {k:v for k,v in g.items() if k not in ("rootBottom","scrollHeight")}
+                  assert first["rootBottom"] != g["rootBottom"] and first["scrollHeight"] != g["scrollHeight"]
+                  assert abs((first["rootBottom"]-g["rootBottom"])-(first["scrollHeight"]-g["scrollHeight"]))<=1
               assert g["lastContentBottom"] is not None and 0 < g["lastContentBottom"] <= g["rootBottom"]+1
               assert 0 < g["rootBottom"] <= g["scrollHeight"]+1
               assert abs(b["scrollY"]+b["viewport"]-b["documentHeight"]) <= 1
@@ -116,20 +126,50 @@ jobs:
                   iw,ih = png_size(image)
                   assert 0 < iw <= w+1 and ih > 0, image
                   expected_png.add(image)
-          assert len(expected_png) == 48 and set(images) == expected_png
-          print(f"Validated exact {variant}: 14 synthetic metadata + 48 PNG; head {head}; checkout {checkout}")
+          assert len(expected_png) == counts[scope][1] and set(images) == expected_png
+          print(f"Validated exact {variant} {scope}: {counts[scope][0]} synthetic metadata + {counts[scope][1]} PNG; head {head}; checkout {checkout}")
           PY
-      - name: Synthetic UI visual review screenshots (successful checks only)
-        if: success()
+      - name: Capture synthetic Home visual-only screenshots (390 and 1440)
+        id: home-capture
+        run: npx playwright test -c e2e/playwright.r8.config.ts r8-dashboard-visual-review.spec.ts
+      - name: Validate complete Home visual-only inventory
+        id: home-inventory
+        if: ${{ !cancelled() && steps.home-capture.outcome == 'success' }}
+        env:
+          UI_REVIEW_SCOPE: home
+        run: python3 "$RUNNER_TEMP/ui-review-inventory.py"
+      - name: Upload Home visual-only screenshots (not a release gate)
+        if: ${{ !cancelled() && steps.home-inventory.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
-          name: synthetic-ui-review-${{ github.event.pull_request.head.sha || github.sha }}
+          name: synthetic-ui-visual-only-home-${{ github.event.pull_request.head.sha || github.sha }}
           path: |
-            e2e-results/r8-pw/**/visual-review-*.png
-            e2e-results/r8-pw/**/visual-review-*.json
+            e2e-results/r8-pw/**/visual-review-home-*.png
+            e2e-results/r8-pw/**/visual-review-home-*.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Capture synthetic Documents visual-only screenshots (390 and 1440)
+        id: documents-capture
+        if: ${{ !cancelled() && steps.preview-app.outcome == 'success' && steps.preview-validator.outcome == 'success' }}
+        run: npx playwright test -c e2e/playwright.r8.config.ts r8-documents-visual-review.spec.ts
+      - name: Validate complete Documents visual-only inventory
+        id: documents-inventory
+        if: ${{ !cancelled() && steps.documents-capture.outcome == 'success' }}
+        env:
+          UI_REVIEW_SCOPE: documents
+        run: python3 "$RUNNER_TEMP/ui-review-inventory.py"
+      - name: Upload Documents visual-only screenshots (not a release gate)
+        if: ${{ !cancelled() && steps.documents-inventory.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-ui-visual-only-documents-${{ github.event.pull_request.head.sha || github.sha }}
+          path: |
+            e2e-results/r8-pw/**/visual-review-documents-*.png
+            e2e-results/r8-pw/**/visual-review-documents-*.json
           if-no-files-found: error
           retention-days: 7
       - name: Chat answers and claim screens render cleanly (phone, desktop, dark)
+        if: ${{ !cancelled() && steps.preview-app.outcome == 'success' }}
         run: npm run e2e:r8-render
       - name: App log on failure
         if: failure()
