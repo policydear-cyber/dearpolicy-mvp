@@ -2,29 +2,15 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/icons";
 
-/** Simplified, explicitly illustrative product views using the same invented household and policies as LandingDemo.
- * They illustrate the Documents/Library, linked-person filter and SourceList concepts already in the app.
- * No data fetching, live account, fake interactive product controls, invented amounts or coverage verdicts. */
-const SAMPLE = [
-  { title: "Harbourline Family PA", person: "Mei", mark: "PA" },
-  { title: "Harbourline HospitalCare", person: "Lin", mark: "HC" },
-  { title: "Harbourline CI Protect", person: "Wei", mark: "CI" },
-] as const;
-
-function SampleDocuments() {
-  return <div className="landing-product-library">
-    <div className="landing-product-bar"><Icon name="documents" /><strong>Documents</strong></div>
-    <div className="landing-product-library-head"><b>Library</b></div>
-    <ul className="landing-product-rows" role="list">
-      {SAMPLE.map(doc => <li key={doc.title}><span className="landing-product-file" data-mark={doc.mark}><Icon name="documents" /></span><span><b>{doc.title}</b><small>Linked to {doc.person}</small></span></li>)}
-    </ul>
-  </div>;
-}
-
+/** Illustrative lifestyle photography and an abridged policy excerpt; no household records or claim decision. */
 export function LandingProductPreview() {
-  return <figure className="landing-product" aria-label="Illustrative DearPolicy product view using invented household details">
-    <div className="landing-product-frame">
-      <SampleDocuments />
+  return <figure className="landing-product landing-outcome-hero" data-hero-variant="care" aria-label="Illustrative policy excerpt with invented details">
+    <img className="landing-outcome-hero-photo" src="/dearpolicy-hero-care.webp" alt="" width={1200} height={800} fetchPriority="high" />
+    <div className="landing-hero-proof">
+      <div className="landing-hero-proof-head"><span className="landing-hero-proof-icon"><Icon name="hospital" /></span><div><strong>Hospital cash</strong><small>Illustration · invented details</small></div></div>
+      <div className="landing-hero-proof-value"><strong>S$100</strong><span>a day</span></div>
+      <p className="landing-hero-proof-condition">From the second day in hospital.<br />Up to 30 days a year.</p>
+      <div className="landing-hero-proof-source"><Icon name="documents" /><span>Harbourline HospitalCare<br /><b>Benefit table · Page 3</b></span></div>
     </div>
   </figure>;
 }
@@ -90,8 +76,8 @@ export function LandingOutcomes() {
 
   return <div className="landing-outcome-carousel" role="region" aria-roledescription="carousel" aria-label="Explore what DearPolicy helps you do" aria-description="Illustrative lifestyle scenes">
     <div className="landing-outcome-controls">
-      <p>See how it works</p>
       {ready && <div className="landing-outcome-buttons">
+        <div className="landing-outcome-dots" role="group" aria-label="Choose an outcome">{OUTCOMES.map((item, i) => <button type="button" key={item.kind} aria-controls="landing-outcome-track" aria-pressed={index===i} aria-label={`Show outcome ${i+1}: ${item.title}`} onClick={() => choose(i)}><span /></button>)}</div>
         <span aria-live="polite" aria-atomic="true">{index + 1} of {OUTCOMES.length}</span>
         <button type="button" aria-controls="landing-outcome-track" aria-label="Previous outcome" aria-disabled={controlIndex === 0} onClick={() => choose((pendingRef.current ?? index) - 1)}><Icon name="arrowRight" /></button>
         <button type="button" aria-controls="landing-outcome-track" aria-label="Next outcome" aria-disabled={controlIndex === OUTCOMES.length - 1} onClick={() => choose((pendingRef.current ?? index) + 1)}><Icon name="arrowRight" /></button>

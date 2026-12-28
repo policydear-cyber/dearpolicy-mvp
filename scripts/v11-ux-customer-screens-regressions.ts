@@ -598,11 +598,19 @@ test("isoDateWords writes the document's own day, never through a Date, and leav
   for (const v of ["19/10/2026", "10/19/2026", "2026-13-01", "2026-10", "garbage", "", null, undefined, 20261019]) assert.equal(isoDateWords(v), null, String(v));
 });
 
-test("the Policy currency text says a bare $ is read in the household's currency, as the sign-up line and docs/copy.md do (27 Nov live check)", () => {
+test("the Policy currency rule stays in sign-up, setup and household settings, not standalone landing copy", () => {
   const page = read("app/household/page.tsx");
   assert.match(page, /Amounts printed with only “\$” or no currency are read in this currency\. A currency printed in the document, such as S\$ or US\$, comes first\./);
   assert.doesNotMatch(page, /left as they are/, "a bare $ is never said to be left alone");
-  assert.match(read("app/welcome/page.tsx"), /For \\u201c\$\\u201d alone, we use the currency you choose at sign-up/);
+  assert.match(page, /Until you choose, DearPolicy doesn\\u2019t assume one\./);
+  const signup = read("app/signup/SignupForm.tsx");
+  assert.match(signup, /<select id="su-currency"[^>]*required[^\n]*aria-describedby="su-currency-hint"/);
+  assert.match(signup, /Used for amounts without a currency\. Change it later in Account settings\./);
+  const setup = read("app/update-password/page.tsx");
+  assert.match(setup, /<select id="up-currency"[^>]*required[^\n]*aria-describedby="up-currency-hint"/);
+  assert.match(setup, /Used only for amounts a document prints without a currency\. A currency the document prints always comes first\. You can change it later in Account settings\./);
+  assert.match(read("components/household-currency-prompt.tsx"), /DearPolicy uses it only for amounts a document prints without a currency\. A currency the document prints always comes first\./);
+  assert.doesNotMatch(read("app/welcome/page.tsx"), /We keep the currency shown|currency you choose at sign-up|landing-fineprint|FINE_PRINT/);
 });
 
 test("the pricing section does not promise an upgrade the app cannot sell yet (DC 27 Nov)", () => {

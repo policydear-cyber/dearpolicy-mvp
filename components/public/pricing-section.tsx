@@ -25,7 +25,7 @@ export function PricingSection() {
           <small data-testid={`pricing-soon-${plan.id}`}>Coming soon</small>} />
       </details>
       <details className="landing-pricing-details">
-        <summary>Pricing questions</summary>
+        <summary>Plan details</summary>
         <dl>
           <dt>What counts as a document?</dt>
           <dd>Each file you keep. Replaced, unreadable, and deleted files don&rsquo;t count.</dd>
