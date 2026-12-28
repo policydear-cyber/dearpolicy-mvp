@@ -63,8 +63,16 @@ async function nativeFixture(tag:"A"|"B",amount:number){
  const buffer=await zip.generateAsync({type:"nodebuffer",compression:"DEFLATE"});
  return {tag,product,number,line,amount,buffer,name:PREFIX+"-guided-"+tag+".docx",hash:createHash("sha256").update(buffer).digest("hex")};
 }
-async function ownContext(browser:Browser, external:string[]):Promise<{ctx:BrowserContext;page:Page}>{
+// Next 16.3.5 App Router uses this exact same-origin development HMR endpoint.
+// Connecting it triggers an unrelated package-registry version lookup on SYNC.
+// The browser fixture does not need hot reload; preserve every product HTTP API.
+const isDevHmr=(u:URL)=>u.protocol==="ws:"&&u.hostname==="localhost"&&u.port==="3100"&&u.pathname==="/_next/hmr"&&!u.username&&!u.password&&!u.hash&&u.searchParams.size===1&&!!u.searchParams.get("id");
+async function ownContext(browser:Browser, external:string[]):Promise<{ctx:BrowserContext;page:Page;hmrCount:()=>number}>{
  const ctx=await browser.newContext({baseURL:"http://localhost:3100",serviceWorkers:"block"});
+ let hmrBlocked=0;
+ // Playwright's routed WebSocket never contacts the server without connectToServer().
+ // Leave this exact tooling socket open silently; send no mocked HMR messages.
+ await ctx.routeWebSocket(isDevHmr,()=>{hmrBlocked++;});
  await ctx.route("**/*",route=>{
   const u=new URL(route.request().url());
   if(["http:","https:"].includes(u.protocol)&&(!["localhost","127.0.0.1"].includes(u.hostname)||!["3100","4010","4020"].includes(u.port))){
@@ -72,7 +80,7 @@ async function ownContext(browser:Browser, external:string[]):Promise<{ctx:Brows
   }
   return route.continue();
  });
- const page=hardenNavigation(await ctx.newPage());await hideDevOverlay(page);return {ctx,page};
+ const page=hardenNavigation(await ctx.newPage());await hideDevOverlay(page);return {ctx,page,hmrCount:()=>hmrBlocked};
 }
 async function invitedSignup(page:Page,email:string,householdName:string){
  const initial=newPassword(),final=newPassword();
@@ -135,6 +143,9 @@ async function uploadAndVerify(db:Client,page:Page,h:string,m:string,d:Awaited<R
 }
 test("invited accounts, real native upload and worker, cited guided fact, household member/revoke and isolation",async({browser})=>{
  test.setTimeout(15*60_000);guard();
+ // Positive exact HMR boundary and negative nonmatching origin/path/query controls.
+ expect(isDevHmr(new URL("ws://localhost:3100/_next/hmr?id=synthetic"))).toBe(true);
+ for(const other of ["wss://localhost:3100/_next/hmr?id=x","ws://127.0.0.1:3100/_next/hmr?id=x","ws://localhost:3000/_next/hmr?id=x","ws://localhost:3100/_next/webpack-hmr?id=x","ws://localhost:3100/api/chat/guided?id=x","ws://localhost:3100/_next/hmr","ws://localhost:3100/_next/hmr?id=x&other=y","ws://localhost.evil.invalid:3100/_next/hmr?id=x"])expect(isDevHmr(new URL(other))).toBe(false);
  const db=new Client({connectionString:process.env.DATABASE_URL});await db.connect();
  const old=(await db.query("SELECT value FROM site_settings WHERE key='signup_mode'")).rows;
  const emails=[emailFor("guided-a"),emailFor("guided-b")];const external:string[]=[];
@@ -174,6 +185,8 @@ test("invited accounts, real native upload and worker, cited guided fact, househ
   noFact(await ask(b.page,A.householdId,A.memberId),"250,000",409,pa);
   const ownAgain=await ask(b.page,B.householdId,B.memberId);expect(ownAgain.status).toBe(200);expect(ownAgain.body.facts[0]).toMatchObject({policyId:pb,amountText:"S$999,000"});
   expect(Number((await db.query("SELECT count(*) n FROM model_executions")).rows[0].n)).toBe(modelBefore);
+  expect(a.hmrCount(),"owner development HMR socket was intercepted").toBeGreaterThanOrEqual(1);
+  expect(b.hmrCount(),"second browser development HMR socket was intercepted").toBeGreaterThanOrEqual(1);
   expect(external).toEqual([]);
   console.log("GUIDED FIRST VALUE: actual invite signup + two uploads/jobs + exact cited native facts + membership/revocation and no foreign fact; no guided model execution");
  }finally{
