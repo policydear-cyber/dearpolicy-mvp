@@ -339,6 +339,45 @@ jobs:
           test ! -e e2e-results/guided-first-value-network-detail
           printf 'schema\n' > e2e-results/guided-first-value-phase
           GUIDED_E2E_PROCESS_ROLE=schema NODE_OPTIONS="--import=$GITHUB_WORKSPACE/e2e/support/guided-first-value-network.mjs" node --import tsx e2e/support/apply-schema.ts
+      - name: Prove the isolated guard rejects a reserved nonlocal destination
+        run: |
+          set -euo pipefail
+          scratch="$(mktemp -d)"
+          trap 'rm -rf "$scratch"' EXIT
+          mkdir -p "$scratch/e2e-results"
+          (
+            cd "$scratch"
+            GUIDED_E2E_PROCESS_ROLE=schema GUIDED_E2E_REFUSAL_FILE="$scratch/e2e-results/guided-first-value-network-refused" GUIDED_E2E_GUARD_READY_FILE="$scratch/e2e-results/guided-first-value-network-guard-ready" NODE_OPTIONS="--import=$GITHUB_WORKSPACE/e2e/support/guided-first-value-network.mjs" node --input-type=module - <<'JS'
+          import assert from "node:assert/strict";
+          await assert.rejects(fetch("https://refusal.invalid/",{signal:AbortSignal.timeout(1000)}),{message:"synthetic first-value test refused nonlocal fetch"});
+          JS
+            test "$(grep -cx fetch e2e-results/guided-first-value-network-refused)" -eq 1
+            test "$(grep -cx schema e2e-results/guided-first-value-network-guard-ready)" -eq 1
+          )
+          test ! -e "$GUIDED_E2E_REFUSAL_FILE"
+      - name: Build the isolated real app without dev HMR or network access
+        timeout-minutes: 20
+        run: |
+          set -euo pipefail
+          test ! -e .env.local
+          printf 'build\n' > e2e-results/guided-first-value-phase
+          # Use Next's own test CSS mock with a real local test font from the installed PDF parser.
+          # This is a functional test only; the normal product build/font and visual suite are unchanged.
+          test -s node_modules/pdfjs-dist/standard_fonts/LiberationSans-Regular.ttf
+          node - <<'JS'
+          const fs=require("node:fs"),path=require("node:path"),assert=require("node:assert/strict");
+          const {getFontAxes}=require("next/dist/compiled/@next/font/dist/google/get-font-axes");
+          const {getGoogleFontsUrl}=require("next/dist/compiled/@next/font/dist/google/get-google-fonts-url");
+          const fontUrl=getGoogleFontsUrl("Sora",getFontAxes("Sora",["variable"],["normal"]),"swap");
+          assert.equal(fontUrl,"https://fonts.googleapis.com/css2?family=Sora:wght@100..800&display=swap");
+          const file=path.resolve("node_modules/pdfjs-dist/standard_fonts/LiberationSans-Regular.ttf");
+          const css="/* latin */\n@font-face {\n  font-family: 'Sora';\n  font-style: normal;\n  font-weight: 100 800;\n  font-display: swap;\n  src: url("+file+") format('truetype');\n}\n";
+          fs.writeFileSync("e2e-results/guided-first-value-font.cjs","module.exports="+JSON.stringify({[fontUrl]:css})+";\n");
+          JS
+          # Build only: no fake adapter or private service keys are needed at compilation.
+          # Restore the existing exact synthetic runtime flags via the job environment at the next step.
+          env -u DATABASE_URL -u DATABASE_SSL -u DEARPOLICY_TEST_AUTH_ADAPTER -u DEARPOLICY_DETERMINISTIC_MODEL -u SUPABASE_URL -u SUPABASE_ANON_KEY -u MALWARE_SCANNER_PROVIDER -u VIRUSTOTAL_API_BASE_URL -u VIRUSTOTAL_API_KEY -u VIRUSTOTAL_UPLOAD_FILES NODE_ENV=production GUIDED_E2E_PROCESS_ROLE=build NEXT_FONT_GOOGLE_MOCKED_RESPONSES="$GITHUB_WORKSPACE/e2e-results/guided-first-value-font.cjs" NODE_OPTIONS="--import=$GITHUB_WORKSPACE/e2e/support/guided-first-value-network.mjs" node node_modules/next/dist/bin/next build --webpack 2>&1 | tee logs/guided-first-value-build.log
+          test ! -e "$GUIDED_E2E_REFUSAL_FILE"
       - name: Start independently guarded local scanner, Auth, worker and real app
         run: |
           set -euo pipefail
@@ -347,7 +386,7 @@ jobs:
           GUIDED_E2E_PROCESS_ROLE=fake NODE_OPTIONS="$guard" nohup node e2e/support/fake-services.mjs > logs/guided-first-value-scanner.log 2>&1 &
           GUIDED_E2E_PROCESS_ROLE=fake NODE_OPTIONS="$guard" nohup node e2e/support/fake-auth.mjs > logs/guided-first-value-auth.log 2>&1 &
           GUIDED_E2E_PROCESS_ROLE=worker NODE_OPTIONS="$guard" DEARPOLICY_WORKER_POLL_INTERVAL_MS=500 nohup node --import tsx scripts/worker.ts > logs/guided-first-value-worker.log 2>&1 &
-          GUIDED_E2E_PROCESS_ROLE=app NODE_OPTIONS="$guard" nohup node node_modules/next/dist/bin/next dev -p 3100 > logs/guided-first-value-app.log 2>&1 &
+          NODE_ENV=test GUIDED_E2E_PROCESS_ROLE=app NODE_OPTIONS="$guard" nohup node node_modules/next/dist/bin/next start --hostname 127.0.0.1 -p 3100 > logs/guided-first-value-app.log 2>&1 &
           for url in http://127.0.0.1:4010/__health http://127.0.0.1:4020/__health http://localhost:3100/api/health; do
             for i in $(seq 1 120); do curl --noproxy '*' -sf -o /dev/null "$url" && break; sleep 2; done
             curl --noproxy '*' -sf -o /dev/null "$url" || { echo "local synthetic service not ready"; exit 1; }
@@ -382,12 +421,12 @@ jobs:
             }catch{return {present:true,nonempty:false,readable:false,counts};}
           };
           const refusal=inspect(process.env.GUIDED_E2E_REFUSAL_FILE,["fetch","fetch-redirect","unexpected-local-redirect","http","socket","tls","http2","dns","udp"]);
-          const ready=inspect(process.env.GUIDED_E2E_GUARD_READY_FILE,["schema","app","worker","browser","fake"]);
+          const ready=inspect(process.env.GUIDED_E2E_GUARD_READY_FILE,["schema","build","app","worker","browser","fake"]);
           console.log("guided first-value guard summary:",JSON.stringify({refusal,ready}));
           const detailFile="e2e-results/guided-first-value-network-detail";
           const detailEnums=[
-            ["schema","app","worker","browser","fake"],
-            ["schema","prewarm","journey","signup-a","signup-b","pre-upload","upload-a","upload-b","guided","membership","revoke","teardown","unknown"],
+            ["schema","build","app","worker","browser","fake"],
+            ["schema","build","prewarm","journey","signup-a","signup-b","pre-upload","upload-a","upload-b","guided","membership","revoke","teardown","unknown"],
             ["fetch","fetch-redirect","unexpected-local-redirect","http","socket","tls","http2","dns","udp"],
             ["font","telemetry","package","model","scanner","mail","unknown"],
             ["next-font","next-internal","fixture-cleanup","fixture-journey","app-document","app-auth","unknown"]
@@ -410,7 +449,7 @@ jobs:
           JS
           test ! -e "$GUIDED_E2E_REFUSAL_FILE" || { echo "::error::guided guard refusal file present"; guard_ok=0; }
           test -s "$GUIDED_E2E_GUARD_READY_FILE" || { echo "::error::guided guard ready file missing or empty"; guard_ok=0; }
-          for role in schema app worker browser; do
+          for role in schema build app worker browser; do
             grep -qx "$role" "$GUIDED_E2E_GUARD_READY_FILE" 2>/dev/null || { echo "::error::guided guard missing ready role $role"; guard_ok=0; }
           done
           test "$(grep -cx fake "$GUIDED_E2E_GUARD_READY_FILE" 2>/dev/null)" -ge 2 || { echo "::error::guided guard fewer than two fake ready markers"; guard_ok=0; }
