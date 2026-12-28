@@ -155,10 +155,11 @@ const PART = new RegExp(String.raw`^Some amounts on pages? ${NUMBERS} could not 
 const WHOLE_PLAIN = new RegExp(String.raw`^(Pages? ${NUMBERS}) could not be checked: a second reading from the page image did not agree with (?:its|their) text, so no amount on (it|them) is used\.$`);
 const PART_PLAIN = new RegExp(String.raw`^Some amounts on (pages? ${NUMBERS}) could not be checked against the page image, so they are shown as not checked and not used; the rest of (that page|those pages) agreed and is used\.$`);
 const inYourWords = (sentence: string) => sentence
-  .replace(WHOLE_PLAIN, "$1 couldn’t be confirmed against the page itself, so no amount on $2 is used.")
-  .replace(PART_PLAIN, (_m, pages: string, rest: string) => `Some amounts on ${pages} couldn’t be confirmed against the page itself, so they are left out of answers. The rest of ${rest} ${rest === "that page" ? "was" : "were"} confirmed and ${rest === "that page" ? "is" : "are"} used.`);
-const READ_IN_PART_USED = "Everything else in it is used, and you can still ask about it. ";
-const READ_IN_PART_AGAIN = "Read again reads the document once more and may confirm them. If it doesn't, and you only have a scan or photo, the insurer's original PDF usually fixes this: upload it, and once it shows as read, delete this one.";
+  .replace(WHOLE_PLAIN, (_m, pages: string) => `${pages} ${pages.startsWith("Page ") ? "needs" : "need"} a check before any figures there can be confirmed.`)
+  .replace(PART_PLAIN, (_m, pages: string) => `${pages.replace(/^p/, "P")} ${pages.startsWith("page ") ? "has" : "have"} figures that still need a check against the policy page.`)
+  .replace(/^(\d{1,4}) cover amounts? could not be checked word for word against the document's pages, so (?:it is|they are) not shown as confirmed\.$/, (_m, n: string) => `${n} cover ${n === "1" ? "amount needs" : "amounts need"} a check against the policy pages.`);
+const READ_IN_PART_USED = "You can still ask about other details that can be confirmed. ";
+const READ_IN_PART_AGAIN = "Use Read again to try the check once more. If the figures still need checking, try the insurer’s original PDF if available, or check them with your insurer. Keep this document until a replacement is confirmed.";
 export function readInPartAdvice(message: string | null | undefined): ReadInPartAdvice | null {
   const text = (message ?? "").trim();
   if (!/^Read in part\b/.test(text)) return null;
@@ -171,24 +172,24 @@ export function readInPartAdvice(message: string | null | undefined): ReadInPart
   // unit, so there is no next step to offer (r77 #4).
   if (known.length && known.every((sentence) => UNIT_NOTE.test(sentence))) return { what: known.join(" "), next: "", again: "" };
   return {
-    what: known.length ? known.map(inYourWords).join(" ") : "Some amounts in it could not be checked against the page they came from, so they are not used.",
+    what: (known.length ? known.map(inYourWords).join(" ") : "Some details still need checking against the policy.") + " Until confirmed, those details are not used in answers. This does not mean you have no cover.",
     next: READ_IN_PART_USED + READ_IN_PART_AGAIN,
     again: READ_IN_PART_AGAIN,
   };
 }
 
 /** A ready document whose cover reading did not finish (the reading service failed; lib/rag/ingest.ts readInPart): the
- * stored reason, in the household's words, and whether a retry is still scheduled. The card showed "some details could
+ * stored reason, in the household's words, and whether the saved marker records that a retry was scheduled (not its current job status). The card showed "some details could
  * not be matched to the page they came from" instead, which is another state's reason (new-household audit, 3 Nov,
  * defect 2). Allow-list: only the two messages DearPolicy writes for this state; anything else is null. */
-export function coverReadingPending(message: string | null | undefined): { what: string; next: string } | null {
+export function coverReadingPending(message: string | null | undefined): { what: string; next: string; automaticWasScheduled: boolean } | null {
   const text = (message ?? "").trim();
-  const what = "DearPolicy read this document's text and tables, but couldn't finish reading who it covers and its cover amounts, so those are not used in answers yet.";
+  const what = "We have the document’s text and tables. Who it covers and the cover amounts still need to be confirmed before those details are used in answers.";
   // The note leads the stored message; a later note may follow it after a space (an earlier copy kept for reference,
   // lib/rag/ingest.ts concat_ws), and the state is the same (TE #313).
   const is = (note: string) => text === note || text.startsWith(note + " ");
-  if (is(DOCUMENT_READ_IN_PART_MESSAGE)) return { what, next: "It will try again automatically; there is nothing you need to do." };
-  if (is(DOCUMENT_READ_IN_PART_FINAL_MESSAGE)) return { what, next: "Use Read again to try once more. Nothing is wrong with the file." };
+  if (is(DOCUMENT_READ_IN_PART_MESSAGE)) return { what, next: "An automatic check was scheduled. If these details still need checking, refer to the policy or ask your insurer.", automaticWasScheduled: true };
+  if (is(DOCUMENT_READ_IN_PART_FINAL_MESSAGE)) return { what, next: "Use Read again to try once more.", automaticWasScheduled: false };
   return null;
 }
 
@@ -203,8 +204,8 @@ export function unreadablePagesAdvice(message: string | null | undefined): { tit
   if (!found) return null;
   return {
     // One page or several, in the heading too (TE #332 nit).
-    title: /^Page \d/.test(found[1]) ? "A page couldn’t be read" : "Some pages couldn’t be read",
-    what: found[1],
+    title: /^Page \d/.test(found[1]) ? "Page to check" : "Pages to check",
+    what: found[1].replace(/ could not be read, so anything printed only there is not available\.$/, /^Page \d/.test(found[1]) ? " needs another reading before its content can support answers." : " need another reading before their content can support answers."),
     // True whatever left the page unread (an illegible scan, scan reading off, the reading service failing on its
     // last try), and whatever else the card says: so it never blames the file, and never says the rest is used
     // while cover reading is still pending (Critic #326 M1, L1).
@@ -249,5 +250,7 @@ export function notReadPagesAdvice(message: string | null | undefined): { title:
   const found = (message ?? "").match(NOT_READ_PAGES);
   if (!found) return null;
   const one = /^Page \d/.test(found[1]);
-  return { title: one ? "A page hasn’t been read yet" : "Some pages haven’t been read yet", what: found[1], next: `Use Read again later to read ${one ? "it" : "them"}.` };
+  return { title: one ? "Scan to check" : "Scans to check",
+    what: found[1].replace(/ (?:is a scanned page that has|are scanned pages that have) not been read yet, so anything printed only there is not available\.$/, one ? " is a scan that needs its first reading before it can support answers." : " are scans that need their first reading before they can support answers."),
+    next: `Use Read again later to read ${one ? "it" : "them"}.` };
 }

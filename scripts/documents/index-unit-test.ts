@@ -44,7 +44,7 @@ test("with an amount that really could not be checked as well, the usual next st
   const both = "Read in part. 1 cover amount could not be checked word for word against the document's pages, so it is not shown as confirmed. " + indexUnitSentence(1, ["UDIs"]);
   const advice = readInPartAdvice(both);
   assert.ok(advice);
-  assert.match(advice.what, /could not be checked word for word.*printed in UDIs/);
+  assert.match(advice.what, /needs a check against the policy pages.*printed in UDIs/);
   assert.match(advice.next, /Read again/);
   assert.equal(asksReread({ processing_status: "ready", processing_message: both, processing_error: null } as Parameters<typeof asksReread>[0]), true);
 });

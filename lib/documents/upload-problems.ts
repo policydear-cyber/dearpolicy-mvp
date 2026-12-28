@@ -66,7 +66,7 @@ export function uploadFailureMessage(step: UploadStep, outcome: { status: number
  * text is ever taken for a page list. */
 export function unreadPageNumbers(message: string | null | undefined): number[] {
   const notes = [unreadablePagesAdvice(message)?.what, notReadPagesAdvice(message)?.what].filter(Boolean) as string[];
-  const pages = notes.flatMap((note) => (note.split(/,? so anything printed/)[0].match(/\d+/g) ?? []).map(Number));
+  const pages = notes.flatMap((note) => (note.match(/^(?:Page \d+|Pages \d+(?:, \d+)* and \d+)/)?.[0].match(/\d+/g) ?? []).map(Number));
   return [...new Set(pages)].sort((a, b) => a - b);
 }
 
@@ -84,9 +84,11 @@ export function documentReadLabel(doc: { processing_status: string; processing_m
   if (doc.processing_status === "failed") return { label: "Could not be read", fullyRead: false, tone: "failed" };
   if (doc.processing_status !== "ready") return { label: "Reading", fullyRead: false, tone: "reading" };
   const message = doc.processing_message;
-  if (unreadPageNumbers(message).length) return { label: "Some pages not read", fullyRead: false, tone: "partial" };
-  if (coverReadingPending(message)) return { label: "Not fully read", fullyRead: false, tone: "partial" };
-  if (readInPartAdvice(message)) return { label: "Some amounts not used", fullyRead: false, tone: "partial" };
+  if (unreadPageNumbers(message).length) return { label: "Pages to check", fullyRead: false, tone: "partial" };
+  const pending = coverReadingPending(message);
+  if (pending) return { label: pending.automaticWasScheduled ? "Cover to check" : "Details to check", fullyRead: false, tone: "partial" };
+  const part = readInPartAdvice(message);
+  if (part) return { label: part.next ? "Details to check" : "Policy units", fullyRead: false, tone: "partial" };
   return { label: "Ready", fullyRead: true, tone: "ready" };
 }
 
@@ -103,11 +105,14 @@ export function readingFinishedSummary<T extends { processing_status: string; pr
   if (locked) parts.push(`${locked === 1 ? "One PDF needs its password" : `${locked} PDFs need their passwords`} before DearPolicy can read ${locked === 1 ? "it" : "them"}.`);
   if (partly.length === 1) {
     const pages = unreadPageNumbers(partly[0].processing_message);
+    const pending = coverReadingPending(partly[0].processing_message);
+    const part = readInPartAdvice(partly[0].processing_message);
     parts.push(pages.length
-      ? `We couldn't read ${pageList(pages)} of ${name(partly[0])} yet. Answers won't use ${pages.length === 1 ? "that page" : "those pages"} until ${pages.length === 1 ? "it's" : "they're"} read.`
-      : readInPartAdvice(partly[0].processing_message) ? `${name(partly[0])} was read, but some amounts on it aren't used yet.`
-      : `${name(partly[0])} wasn't fully read yet.`);
-  } else if (partly.length > 1) parts.push(`${partly.length} documents weren't fully read yet.`);
+      ? `${name(partly[0])}: ${pageList(pages)} ${pages.length === 1 ? "needs" : "need"} another reading before ${pages.length === 1 ? "it" : "they"} can support answers.`
+      : pending?.automaticWasScheduled ? `An automatic cover check was scheduled for ${name(partly[0])}.`
+      : part && !part.next ? `${name(partly[0])} includes values expressed in policy units rather than currency.`
+      : `${name(partly[0])} has details to check before they can be confirmed.`);
+  } else if (partly.length > 1) parts.push(`${partly.length} documents have details to check.`);
   // An upload set aside once read (the same policy as a document already on file: lib/rag/ingest.ts) is said, so the
   // household knows it worked and doesn't upload it again (TE2 round 93 #2).
   const aside = setAside > 0 ? `${setAside === 1 ? "One upload matched a document" : `${setAside} uploads matched documents`} already on file for the same policy, so answers use ${setAside === 1 ? "that one" : "those"}.` : "";

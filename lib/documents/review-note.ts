@@ -14,16 +14,17 @@ export type ReviewNote = { key: string; title: string; what: string; step?: stri
 
 const PAGE_NOT_FOUND: ReviewNote = {
   key: "source",
-  title: "Some details not used yet",
-  what: "DearPolicy couldn’t find the page some details in this document came from, so it doesn’t use those details in answers yet.",
+  title: "Details to check",
+  what: "This document has details that still need checking. The saved reading doesn’t say exactly why. Check the original policy before relying on those details.",
 };
 
 /** Cover amounts not source-verified: the page was found, the figure on it didn't match word for word (TE2 round 80 #5:
  * "couldn't find the page" was said of a page that was there). Same key, so it is never said twice with the fallback. */
 const NOT_CHECKED_WORD_FOR_WORD: ReviewNote = {
   key: "source",
-  title: "Some details not used yet",
-  what: "Some cover amounts in it couldn’t be checked word for word against its pages, so they aren’t used in answers yet.",
+  title: "Details to check",
+  what: "Some cover details still need checking against the policy pages. Until confirmed, those details are not used in answers. This does not mean you have no cover.",
+  step: "Use Read again to try once more. If the details still need checking, try the insurer’s original PDF if available or ask your insurer.",
 };
 
 // Each part as ingest writes it, whole (`whole`), so what is left once every known part is taken out is a part this file

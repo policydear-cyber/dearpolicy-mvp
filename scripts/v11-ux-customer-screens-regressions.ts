@@ -211,13 +211,14 @@ test("Benefits and Coverage pages: what documents establish, source collapsed, n
     assert.deepEqual(rows.length, 150, "the input is not changed");
   }
   {
-    // Documents: the next step of a partly read file opens with "Everything else in it is used…" once, on the first card that says it; later cards carry the rest (Live tester 28 Nov: said three times).
+    // Documents: the next step of a partly read file opens with the confirmed-details guidance once, on the first card that says it; later cards carry the rest (Live tester 28 Nov: said three times).
     const advice = readInPartAdvice(uncheckedPagesNote([4]))!;
-    const used = "Everything else in it is used, and you can still ask about it. ";
+    const used = "You can still ask about other details that can be confirmed. ";
     assert.equal(advice.next, used + advice.again, "the first card says all of it, unchanged");
-    assert.ok(advice.again.startsWith("Read again reads the document once more and may confirm them."));
-    assert.ok(!advice.again.includes("Everything else in it is used"));
-    assert.match(advice.again, /upload it, and once it shows as read, delete this one\.$/, "a later card still names the next step that can work");
+    assert.ok(advice.again.startsWith("Use Read again to try the check once more."));
+    assert.ok(!advice.again.includes(used));
+    assert.doesNotMatch(advice.next, /Everything else in it is used|delete this one/);
+    assert.match(advice.again, /Keep this document until a replacement is confirmed\.$/, "a later card still names the next step that can work");
     const policies = read("app/policies/page.tsx");
     assert.match(policies, /const firstReadInPartId = shown\.find\(\(p\) => p\.processing_status === "ready" && !isProcessing\(p\) && readInPartAdvice\(p\.processing_message\)\?\.next\)\?\.id \?\? null;/, "the first card that has a next step");
     assert.match(policies, /\{canManage \? \(policy\.id === firstReadInPartId \? part\.next : part\.again\) : OWNER_NEXT\}/);
