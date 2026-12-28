@@ -16,15 +16,16 @@ import path from "node:path";
 assert.equal(process.env.DEARPOLICY_GUIDED_FIRST_VALUE_E2E,"1");
 assert.equal(process.env.DEARPOLICY_BETA_GUIDED_FACTS,"1");
 const role=process.env.GUIDED_E2E_PROCESS_ROLE;
-assert.ok(["app","worker","browser","fake","schema"].includes(role),"guarded process role required");
+assert.ok(["app","config","worker","browser","fake","schema"].includes(role),"guarded process role required");
 // Turbopack evaluates the local font fixture from its directory, not the repo cwd.
 // Bind compiler subprocesses to the exact checked-out preload module, retaining
 // caller cwd for other runtime roles and the isolated reserved-negative control.
-const root=role==="app"?path.resolve(import.meta.dirname,"../.."):process.cwd();
-if(role==="app"&&process.env.GITHUB_WORKSPACE!==undefined)assert.equal(process.env.GITHUB_WORKSPACE,root);
+const compilerRole=role==="app"||role==="config";
+const root=compilerRole?path.resolve(import.meta.dirname,"../.."):process.cwd();
+if(compilerRole&&process.env.GITHUB_WORKSPACE!==undefined)assert.equal(process.env.GITHUB_WORKSPACE,root);
 assert.equal(process.env.STORAGE_DRIVER,"local");
 assert.notEqual(process.env.NODE_ENV,"production");
-if(role==="app"){
+if(compilerRole){
  assert.equal(process.env.NODE_ENV,"development");
  assert.equal(process.env.NEXT_FONT_GOOGLE_MOCKED_RESPONSES,path.resolve(root,"e2e-results/guided-first-value-font.json"));
 }

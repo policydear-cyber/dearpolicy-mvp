@@ -373,6 +373,27 @@ jobs:
           const css="/* latin */\n@font-face {\n  font-family: 'Sora';\n  font-style: normal;\n  font-weight: 100 800;\n  font-display: swap;\n  src: local('Liberation Sans');\n}\n";
           assert.ok(!/url\s*\(/i.test(css));
           fs.writeFileSync("e2e-results/guided-first-value-font.json",JSON.stringify({[fontUrl]:css}));
+          // This disposable dev server deliberately has no HMR transport.
+          // Next 16.3.5 can otherwise wait for RSC debug-channel data before hydration.
+          const config=fs.readFileSync("next.config.ts","utf8");
+          const anchor="const nextConfig: NextConfig = {\n";
+          assert.equal(config.split(anchor).length,2);
+          assert.ok(!/\b(?:experimental|reactDebugChannel)\s*:/.test(config));
+          const injected="  experimental: { reactDebugChannel: false },\n";
+          const fixture=config.replace(anchor,anchor+injected);
+          assert.equal(fixture.replace(anchor+injected,anchor),config);
+          fs.writeFileSync("next.config.ts",fixture);
+          JS
+          NODE_ENV=development GUIDED_E2E_PROCESS_ROLE=config NEXT_FONT_GOOGLE_MOCKED_RESPONSES="$GITHUB_WORKSPACE/e2e-results/guided-first-value-font.json" NODE_OPTIONS="--import=$GITHUB_WORKSPACE/e2e/support/guided-first-value-network.mjs" node - <<'JS'
+          const assert=require("node:assert/strict");
+          const loadConfig=require("next/dist/server/config").default;
+          const {PHASE_DEVELOPMENT_SERVER}=require("next/constants");
+          assert.equal(require("next/package.json").version,"16.3.5");
+          (async()=>{
+            const resolved=await loadConfig(PHASE_DEVELOPMENT_SERVER,process.cwd(),{silent:true});
+            assert.equal(resolved.experimental.reactDebugChannel,false);
+            console.log("disposable first-value dev debug channel disabled");
+          })().catch(()=>{console.error("disposable first-value dev config verification failed");process.exitCode=1;});
           JS
           test ! -e "$GUIDED_E2E_REFUSAL_FILE"
       - name: Start independently guarded local scanner, Auth, worker and real app
@@ -418,11 +439,11 @@ jobs:
             }catch{return {present:true,nonempty:false,readable:false,counts};}
           };
           const refusal=inspect(process.env.GUIDED_E2E_REFUSAL_FILE,["fetch","fetch-redirect","unexpected-local-redirect","http","socket","tls","http2","dns","udp"]);
-          const ready=inspect(process.env.GUIDED_E2E_GUARD_READY_FILE,["schema","app","worker","browser","fake"]);
+          const ready=inspect(process.env.GUIDED_E2E_GUARD_READY_FILE,["schema","config","app","worker","browser","fake"]);
           console.log("guided first-value guard summary:",JSON.stringify({refusal,ready}));
           const detailFile="e2e-results/guided-first-value-network-detail";
           const detailEnums=[
-            ["schema","app","worker","browser","fake"],
+            ["schema","config","app","worker","browser","fake"],
             ["schema","prewarm","journey","signup-a","signup-b","pre-upload","upload-a","upload-b","guided","membership","revoke","teardown","unknown"],
             ["fetch","fetch-redirect","unexpected-local-redirect","http","socket","tls","http2","dns","udp"],
             ["font","telemetry","package","model","scanner","mail","unknown"],
@@ -446,7 +467,7 @@ jobs:
           JS
           test ! -e "$GUIDED_E2E_REFUSAL_FILE" || { echo "::error::guided guard refusal file present"; guard_ok=0; }
           test -s "$GUIDED_E2E_GUARD_READY_FILE" || { echo "::error::guided guard ready file missing or empty"; guard_ok=0; }
-          for role in schema app worker browser; do
+          for role in schema config app worker browser; do
             grep -qx "$role" "$GUIDED_E2E_GUARD_READY_FILE" 2>/dev/null || { echo "::error::guided guard missing ready role $role"; guard_ok=0; }
           done
           test "$(grep -cx fake "$GUIDED_E2E_GUARD_READY_FILE" 2>/dev/null)" -ge 2 || { echo "::error::guided guard fewer than two fake ready markers"; guard_ok=0; }
