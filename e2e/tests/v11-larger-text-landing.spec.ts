@@ -164,8 +164,8 @@ for (const width of [320, 390]) for (const percent of [100, 150, 200]) {
     expect(await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     const faq = page.getByRole("region", { name: "Before you start" });
     await expect(faq.locator("details")).toHaveCount(5);
-    await expect(faq.getByText("Can DearPolicy tell me whether a claim will be paid?", { exact: true })).toBeVisible();
-    await faq.getByText("Can DearPolicy tell me whether a claim will be paid?", { exact: true }).click();
+    await expect(faq.getByText("How can DearPolicy help with a claim?", { exact: true })).toBeVisible();
+    await faq.getByText("How can DearPolicy help with a claim?", { exact: true }).click();
     await expect(faq.getByText("DearPolicy can help you find the relevant terms in your documents. Claim approval and payment are determined by your insurer.", { exact: true })).toBeVisible();
     await faq.getByText("How do I know where an answer comes from?", { exact: true }).click();
     await expect(faq.getByText("When an answer is supported by your documents, you can check the policy and page it comes from. If a detail is unclear, confirm it with your insurer.", { exact: true })).toBeVisible();

@@ -78,7 +78,7 @@ export default function WelcomePage() {
         <div className="landing-faq-list">
           <details><summary>Can I organise insurance for my whole family?</summary><p>Yes. Link the policies you add to the people they belong to, so you can find the right document.</p></details>
           <details><summary>What if our policies are from different insurers?</summary><p>Keep policy documents from different insurers together. No insurer-account connection is needed.</p></details>
-          <details><summary>Can DearPolicy tell me whether a claim will be paid?</summary><p>DearPolicy can help you find the relevant terms in your documents. Claim approval and payment are determined by your insurer.</p></details>
+          <details><summary>How can DearPolicy help with a claim?</summary><p>DearPolicy can help you find the relevant terms in your documents. Claim approval and payment are determined by your insurer.</p></details>
           <details><summary>How do I know where an answer comes from?</summary><p>When an answer is supported by your documents, you can check the policy and page it comes from. If a detail is unclear, confirm it with your insurer.</p></details>
           <details><summary>Who can see the policies I add?</summary><p>The household owner chooses whom to invite. Household members can view shared documents and ask questions.</p></details>
         </div>
