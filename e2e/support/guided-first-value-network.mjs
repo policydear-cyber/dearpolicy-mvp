@@ -23,7 +23,7 @@ if(role==="build"){
  for(const key of ["DATABASE_URL","DATABASE_SSL","DEARPOLICY_TEST_AUTH_ADAPTER","DEARPOLICY_DETERMINISTIC_MODEL","SUPABASE_URL","SUPABASE_ANON_KEY","MALWARE_SCANNER_PROVIDER","VIRUSTOTAL_API_BASE_URL","VIRUSTOTAL_API_KEY","VIRUSTOTAL_UPLOAD_FILES"])assert.equal(process.env[key],undefined,key);
  assert.equal(process.env.NEXT_PUBLIC_SUPABASE_URL,"http://127.0.0.1:4020");
  assert.equal(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,"synthetic-e2e-anon-key");
- assert.equal(process.env.NEXT_FONT_GOOGLE_MOCKED_RESPONSES,path.resolve("e2e-results/guided-first-value-font.cjs"));
+ assert.equal(process.env.NEXT_FONT_GOOGLE_MOCKED_RESPONSES,path.resolve("e2e-results/guided-first-value-font.json"));
 }else{
  assert.notEqual(process.env.NODE_ENV,"production");
  if(role==="app")assert.equal(process.env.NODE_ENV,"test");

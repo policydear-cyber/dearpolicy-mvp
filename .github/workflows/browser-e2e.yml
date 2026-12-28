@@ -361,22 +361,23 @@ jobs:
           set -euo pipefail
           test ! -e .env.local
           printf 'build\n' > e2e-results/guided-first-value-phase
-          # Use Next's own test CSS mock with a real local test font from the installed PDF parser.
+          # Use Next's own font CSS test mock with a locally installed font only.
+          # No CSS url(): Turbopack's native font-file fetch is outside the Node guard.
           # This is a functional test only; the normal product build/font and visual suite are unchanged.
-          test -s node_modules/pdfjs-dist/standard_fonts/LiberationSans-Regular.ttf
+          fc-match -f '%{family}\n' 'Liberation Sans' | grep -Fx 'Liberation Sans'
           node - <<'JS'
-          const fs=require("node:fs"),path=require("node:path"),assert=require("node:assert/strict");
+          const fs=require("node:fs"),assert=require("node:assert/strict");
           const {getFontAxes}=require("next/dist/compiled/@next/font/dist/google/get-font-axes");
           const {getGoogleFontsUrl}=require("next/dist/compiled/@next/font/dist/google/get-google-fonts-url");
           const fontUrl=getGoogleFontsUrl("Sora",getFontAxes("Sora",["variable"],["normal"]),"swap");
           assert.equal(fontUrl,"https://fonts.googleapis.com/css2?family=Sora:wght@100..800&display=swap");
-          const file=path.resolve("node_modules/pdfjs-dist/standard_fonts/LiberationSans-Regular.ttf");
-          const css="/* latin */\n@font-face {\n  font-family: 'Sora';\n  font-style: normal;\n  font-weight: 100 800;\n  font-display: swap;\n  src: url("+file+") format('truetype');\n}\n";
-          fs.writeFileSync("e2e-results/guided-first-value-font.cjs","module.exports="+JSON.stringify({[fontUrl]:css})+";\n");
+          const css="/* latin */\n@font-face {\n  font-family: 'Sora';\n  font-style: normal;\n  font-weight: 100 800;\n  font-display: swap;\n  src: local('Liberation Sans');\n}\n";
+          assert.ok(!/url\s*\(/i.test(css));
+          fs.writeFileSync("e2e-results/guided-first-value-font.json",JSON.stringify({[fontUrl]:css}));
           JS
           # Build only: no fake adapter or private service keys are needed at compilation.
           # Restore the existing exact synthetic runtime flags via the job environment at the next step.
-          env -u DATABASE_URL -u DATABASE_SSL -u DEARPOLICY_TEST_AUTH_ADAPTER -u DEARPOLICY_DETERMINISTIC_MODEL -u SUPABASE_URL -u SUPABASE_ANON_KEY -u MALWARE_SCANNER_PROVIDER -u VIRUSTOTAL_API_BASE_URL -u VIRUSTOTAL_API_KEY -u VIRUSTOTAL_UPLOAD_FILES NODE_ENV=production GUIDED_E2E_PROCESS_ROLE=build NEXT_FONT_GOOGLE_MOCKED_RESPONSES="$GITHUB_WORKSPACE/e2e-results/guided-first-value-font.cjs" NODE_OPTIONS="--import=$GITHUB_WORKSPACE/e2e/support/guided-first-value-network.mjs" node node_modules/next/dist/bin/next build --webpack 2>&1 | tee logs/guided-first-value-build.log
+          env -u DATABASE_URL -u DATABASE_SSL -u DEARPOLICY_TEST_AUTH_ADAPTER -u DEARPOLICY_DETERMINISTIC_MODEL -u SUPABASE_URL -u SUPABASE_ANON_KEY -u MALWARE_SCANNER_PROVIDER -u VIRUSTOTAL_API_BASE_URL -u VIRUSTOTAL_API_KEY -u VIRUSTOTAL_UPLOAD_FILES NODE_ENV=production GUIDED_E2E_PROCESS_ROLE=build NEXT_FONT_GOOGLE_MOCKED_RESPONSES="$GITHUB_WORKSPACE/e2e-results/guided-first-value-font.json" NODE_OPTIONS="--import=$GITHUB_WORKSPACE/e2e/support/guided-first-value-network.mjs" node node_modules/next/dist/bin/next build 2>&1 | tee logs/guided-first-value-build.log
           test ! -e "$GUIDED_E2E_REFUSAL_FILE"
       - name: Start independently guarded local scanner, Auth, worker and real app
         run: |
