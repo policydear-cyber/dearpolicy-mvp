@@ -125,7 +125,7 @@ test("M9 product-first hero and native carousel are labelled, responsive and ava
 test("M10 bounded typing and an eight-second readable complete result repeat only on screen, with a static motion-safe alternative", () => {
   assert.match(demo, /useState<"typing" \| "send" \| "question" \| "result">\("result"\)/);
   assert.match(demo, /const ANSWER_DWELL_MS = 8000;/);
-  assert.match(demo, /generation\.current !== run \|\| !eligible\(\)/);
+  assert.match(demo, /const step = \(now: number\) => \{\s*if \(generation\.current !== run\) return;\s*if \(!eligible\(\)\) \{ running = false; sync\(\); return; \}/);
   assert.match(demo, /const eligible = \(\) => supported && visible && !media\.matches && !paused && document\.visibilityState === "visible"/);
   assert.match(demo, /cancelAnimationFrame\(frame\.current\)/);
   assert.match(demo, /window\.clearTimeout\(dwell\.current\)/);
@@ -134,7 +134,8 @@ test("M10 bounded typing and an eight-second readable complete result repeat onl
   assert.match(demo, /className="landing-demo-composer" aria-hidden="true"/);
   assert.match(demo, /new IntersectionObserver\(entries =>/);
   assert.match(demo, /visible = entries\.some\(entry => entry\.isIntersecting\)/);
-  assert.match(demo, /if \(generation\.current === run && eligible\(\)\) begin\(\);/);
+  assert.match(demo, /dwell\.current = window\.setTimeout\(\(\) => \{\s*if \(generation\.current !== run\) return;\s*if \(!eligible\(\)\) \{ running = false; sync\(\); return; \}\s*begin\(\);/);
+  assert.match(demo, /const sync = \(\) => \{\s*setCanAnimate\(supported && !media\.matches\);\s*if \(eligible\(\)\) \{ if \(!running\) begin\(\); \}\s*else \{ running = false; cancelPlayback\(\); \}/);
   assert.match(demo, /\}, ANSWER_DWELL_MS\)/);
   assert.match(demo, /observer\?\.disconnect\(\)/);
   assert.match(demo, /document\.removeEventListener\("visibilitychange", sync\)/);

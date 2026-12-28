@@ -53,7 +53,8 @@ export function LandingDemo() {
       let phaseStart = performance.now();
       setStage("typing");
       const step = (now: number) => {
-        if (generation.current !== run || !eligible()) return;
+        if (generation.current !== run) return;
+        if (!eligible()) { running = false; sync(); return; }
         const elapsed = now - phaseStart;
         if (phase === "typing") {
           setTyped(QUESTION.ask.slice(0, Math.floor(QUESTION.ask.length * Math.min(1, elapsed / duration))));
@@ -64,7 +65,9 @@ export function LandingDemo() {
           setStage("result"); setTyped(""); frame.current = null;
           // Give a person time to read the complete wording and highlighted source before repeating.
           dwell.current = window.setTimeout(() => {
-            if (generation.current === run && eligible()) begin();
+            if (generation.current !== run) return;
+            if (!eligible()) { running = false; sync(); return; }
+            begin();
           }, ANSWER_DWELL_MS);
           return;
         }
