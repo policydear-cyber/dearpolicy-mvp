@@ -499,20 +499,66 @@ export function matchesCoverageSumInsuredRequest(c:{source:string;title:string;q
   return rest.startsWith(who)&&/^(?:,|\s)/.test(suffix)&&age(suffix);
 
 }
+/** Enumerate normalized quote occurrences, including flattened pages and
+ * repeated identical rows. The old locator returns the first hit only. */
+function arithmeticQuoteSpans(page:string,quote:string):{start:number;end:number}[]{
+ const out:{start:number;end:number}[]=[];
+ const wanted=quote.trim().replace(/\s+/g," ").toLowerCase();
+ if(wanted.length<3)return out;
+ // The same whitespace/case folding as locatePassage, but build its offset
+ // map once so even repeated short quotes cannot cause quadratic rescans.
+ let normalized="",lastSpace=true;
+ const map:number[]=[];
+ for(let i=0;i<page.length;i++){
+   if(/\s/.test(page[i])){if(!lastSpace){normalized+=" ";map.push(i);lastSpace=true;}continue;}
+   const folded=page[i].toLowerCase();
+   normalized+=folded;for(let j=0;j<folded.length;j++)map.push(i);
+   lastSpace=false;
+ }
+ for(let at=normalized.indexOf(wanted);at>=0;at=normalized.indexOf(wanted,at+1))
+   out.push({start:map[at],end:map[at+wanted.length-1]+1});
+ return out;
+}
+/** Local arithmetic grammar used only to veto. The operand must belong to
+ * the expression itself, not any unrelated monetary value elsewhere on a
+ * flattened page. Unsupported complete row syntax still holds separately. */
+function arithmeticExpressionSpans(page:string):{start:number;end:number}[]{
+ const share=String.raw`(?:(?:\d[\d,.]*\s*[–—-]\s*)?\d[\d,.]*\s*(?:%|per\s*cent|percent(?:age)?)|(?:\d+\s*[/⁄]\s*\d+)|(?:half|quarter|third|two[\s-]+thirds|three[\s-]+quarters|one[\s-]+(?:half|quarter|third))|(?:one|two|three|four|five|six|seven|eight|nine|ten|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred)(?:[\s-]+(?:one|two|three|four|five|six|seven|eight|nine|ten|hundred))*\s+(?:per\s*cent|percent))`;
+ const operand=String.raw`(?:(?:[a-z]{1,3}\s*)?\p{Sc}\s*|(?:[a-z]{3}|rm|rs|rp|fr|nt)\.?\s*)?\d[\d,.]*(?:\s*(?:million|billion|thousand))?`;
+ const op=String.raw`(?:of|x|times|multiplied\s+by|divided\s+by|equals?|[×=])`;
+ const basis=String.raw`(?:(?:(?:original|printed|stated|specified|declared|basic|contractual|applicable)[ \t]+)?(?:limit|sum(?:[ \t]+(?:insured|assured))?|amount|benefit|base(?:[ \t]+amount)?|principal)[ \t]*(?::[ \t]*)?)`;
+ const re=new RegExp(String.raw`(?:${share})[ \t]*${op}[ \t]*(?:the[ \t]+)?(?:${basis})?${operand}|\d[\d,.]*[ \t]*(?:x\b|times\b|×|multiplied\s+by|divided\s+by)[ \t]*${operand}`,"giu");
+ return [...page.matchAll(re)].map(m=>({start:m.index!,end:m.index!+m[0].length}));
+}
 /** Negative-only read gate; no calculated amount is newly accepted. */
-export function arithmeticAmountNeedsHold(page:string,quote:string,value:string,amount:number|null,currency:string|null):boolean{
+export function arithmeticAmountNeedsHold(page:string,quote:string,value:string,amount:number|null,currency:string|null,start?:number|null,stop?:number|null,title?:string):boolean{
   const money=/(?:\p{Sc}\s*\d|\b(?:[a-z]{3}|rm|rs|rp|fr|nt)\.?\s*\d)/iu;
   const share=/(?:\d\s*(?:%|per\s*cent|percent)|\b(?:half|quarter|third|thirds|quarters)\b|\b\d+\s*[/⁄]\s*\d+\b|\d\s*(?:x\b|×|times\b)|\b(?:one|two|three|four|five|ten|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred)[\w -]*\b(?:per\s*cent|percent))/iu;
   const operation=/\b(?:of|x|times|multiplied|divided|equals?)\b|[×=]/iu;
   const concern=(v:string)=>share.test(v)&&operation.test(v)&&(money.test(v)||(v.match(/\d[\d,.]*/g)??[]).length>1);
-  const loc=locateExactSource(page,quote);
+  // Native tables preserve cell/row boundaries; flattened OCR and historic
+  // text may put many independent facts on ONE physical line. A share of
+  // sum insured in one row cannot make a separate printed sum arithmetic.
+  let locations=arithmeticQuoteSpans(page,quote);
+  const label=normalPassage(title??"");
+  if(label&&typeof start==="number"&&typeof stop==="number"&&Number.isSafeInteger(start)&&Number.isSafeInteger(stop)&&start>=0&&stop>start&&stop<=page.length&&normalPassage(page.slice(start,stop))===normalPassage(quote)){
+    const rowStart=page.lastIndexOf("\n",start-1)+1,before=normalPassage(page.slice(rowStart,start));
+    if(before===label||before.endsWith(" "+label)||normalPassage(quote).startsWith(label+" "))locations=[{start,end:stop}];
+  }
+  const loc=locations[0];
   const from=loc?page.lastIndexOf("\n",loc.start-1)+1:0,end=loc?page.indexOf("\n",loc.end):-1;
   const whole=loc?page.slice(from,end<0?page.length:end):"";
   const cells=whole.split(/\t|\s{2,}|:\s+/).map(x=>x.trim());
-  const wholeValue=cells.length===2?cells[1]:whole;
   const inputCells=value.split(/\t|\s{2,}|:\s+/).map(v=>v.trim());
-  const inputValue=inputCells.length===2?inputCells[1]:value===quote&&cells.length===2?wholeValue:value;
-  if(!concern(inputValue)&&!concern(wholeValue))return false;
+  const inputValue=inputCells.length===2?inputCells[1]:value===quote&&cells.length===2?cells[1]:value;
+  const expressionSpans=arithmeticExpressionSpans(page);
+  const overlaps=locations.some(l=>expressionSpans.some(h=>l.start<h.end&&h.start<l.end));
+  const structured=whole.includes("\t")||cells.length===2&&/\S {2,}\S/.test(whole)&&normalPassage(whole)===normalPassage(quote);
+  const rowConcern=structured&&concern(cells.length===2?cells[1]:whole);
+  // A caller-supplied isolated value may describe unsupported syntax; do
+  // not apply a page-wide Boolean to an arbitrary flattened quote.
+  const inputConcern=arithmeticExpressionSpans(inputValue).length>0||(value!==quote||structured)&&concern(inputValue);
+  if(!inputConcern&&!rowConcern&&!overlaps)return false;
   if(!loc)return true;
   const proof=proveTypedRule(page,quote);
   const fixedSubject=/^(?:loss of (?:the )?(?:speech|sight|hearing|arm|leg|hand|foot|limb|eye)|fracture of (?:the )?(?:arm|leg|wrist|elbow|rib|ribs|hip|skull|spine|ankle|hand|foot)|death|accidental death|permanent total disability|permanent partial disability|critical illness|terminal illness)$/i;
@@ -528,15 +574,11 @@ export function arithmeticHeldSourceMatch(page:string,held:readonly {line:string
   for(const h of held){
     const key=normalPassage(h.line);
     if(!key)continue;
-    let offset=0;
-    for(const line of page.split("\n")){
-      const current=normalPassage(line);
-      if(current===key||current.includes(key))spans.push({start:offset,end:offset+line.length});
-      offset+=line.length+1;
-    }
+    for(const at of arithmeticQuoteSpans(page,h.line))spans.push(at);
   }
   const heldLabel=!!label&&held.some(h=>normalPassage(h.label)===label);
-  const ownsLabel=(line:string)=>normalPassage(line.split(/\t|\s{2,}|:\s+/)[0]??"")===label;
+  const ownsLabel=(line:string)=>!!label&&(normalPassage(line.split(/\t|\s{2,}|:\s+/)[0]??"")===label||normalPassage(line).startsWith(label+" ")&&normalPassage(line).length>label.length+1);
+  const structuredLabel=(line:string)=>line.includes("\t")&&normalPassage(line.split("\t")[0]??"")===label;
   const overlaps=(from:number,to:number)=>spans.some(h=>from<h.end&&h.start<to);
   if(typeof start==="number"&&typeof end==="number"&&Number.isSafeInteger(start)&&Number.isSafeInteger(end)&&start>=0&&end>start&&end<=page.length){
     if(overlaps(start,end))return true;
@@ -544,7 +586,7 @@ export function arithmeticHeldSourceMatch(page:string,held:readonly {line:string
     const complete=page.slice(rowStart,rowEnd<0?page.length:rowEnd);
     // Preserve genuinely separate current source with its own label, not an
     // arbitrary offset purported to point to a different figure.
-    if(raw&&normalPassage(local)===normalPassage(raw)&&label&&ownsLabel(complete))return heldLabel;
+    if(raw&&normalPassage(local)===normalPassage(raw)&&label&&(ownsLabel(local)||structuredLabel(complete)||(normalPassage(page.slice(rowStart,start))===label||normalPassage(page.slice(rowStart,start)).endsWith(" "+label))))return heldLabel;
   }
   if(raw){
     const loc=locateExactSource(page,raw),norm=normalPassage(raw),whole=normalPassage(page),at=whole.indexOf(norm);
@@ -552,7 +594,7 @@ export function arithmeticHeldSourceMatch(page:string,held:readonly {line:string
       if(overlaps(loc.start,loc.end))return true;
       const rowStart=page.lastIndexOf("\n",loc.start-1)+1,rowEnd=page.indexOf("\n",loc.end);
       const complete=page.slice(rowStart,rowEnd<0?page.length:rowEnd);
-      if(label&&ownsLabel(complete))return heldLabel;
+      if(label&&(ownsLabel(raw)||structuredLabel(complete)))return heldLabel;
       if(!label&&normalPassage(complete)===norm)return false;
     }
     // Ambiguous or clipped monetary source from the held row, without a
@@ -962,10 +1004,12 @@ async function answerPolicyQuestionInner(args: PolicyAnswerArgs): Promise<Policy
   };
   const fallbackHeld=(r:{text:string;citation:ChatCitation})=>{
     const list=arithmeticRows.get(r.citation.policyId+"#"+r.citation.pageStart)??[];
-    if(!list.length)return false;
     const excerpt=r.citation.excerpt??r.text;
     const page=pagesByDoc.get(r.citation.policyId)?.find(p=>p.page===r.citation.pageStart)?.text??"";
     const quoted=excerpt.match(/“([^”]+)”/)?.[1]??excerpt;
+    const first=printedAmount(quoted);
+    if(arithmeticAmountNeedsHold(page,quoted,quoted,first.amount,first.currency))return true;
+    if(!list.length)return false;
     if(arithmeticHeldSourceMatch(page,list,quoted))return true;
     const loc=locateExactSource(page,quoted);
     if(loc)return false;
@@ -1613,7 +1657,7 @@ async function answerPolicyQuestionInner(args: PolicyAnswerArgs): Promise<Policy
     const page=pagesByDoc.get(c.policyId)?.find(p=>p.page===c.page)?.text??"";
     // A concerning quote not localized by the direct row parser is not a
     // permission to fall through to the generic amount assertion.
-    return !!c.quote&&arithmeticAmountNeedsHold(page,c.quote,c.quote,c.amount??null,c.currency??null);
+    return !!c.quote&&arithmeticAmountNeedsHold(page,c.quote,c.quote,c.amount??null,c.currency??null,c.start,c.end,c.title);
   });
   candidates.splice(0,candidates.length,...candidates.filter(c=>!selectedArithmetic.includes(c)));
   const pages = await pageTexts(args.accountId, docs, candidates.filter((c) => c.page != null && c.page > 0).map((c) => ({ policyId: c.policyId, page: c.page! })));

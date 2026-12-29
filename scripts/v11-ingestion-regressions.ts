@@ -1149,6 +1149,28 @@ async function partB() {
       assert.equal(arithmeticHeldSourceMatch(duplicates,[held,held],neighbor,"Fracture of arm"),false);
       assert.equal(arithmeticHeldSourceMatch(duplicates,[held,held],neighbor),false);
       assert.equal(arithmeticHeldSourceMatch(duplicates,[held,held],"S$5,000"),true);
+      // The historical V1 real route fixture flattens a page into one line.
+      // A genuine fixed amount must not be held by an unrelated symbolic share.
+      const flat="Schedule of Benefits - Accident Fracture of arm S$1,000 Fracture of leg S$1,500 Accident medical reimbursement Up to S$2,000 per accident Accidental death 100% of Sum Insured SYNTHETIC TEST DOCUMENT - NOT A REAL INSURANCE POLICY Page 2 of 3";
+      for(const [quote,amount,currency] of [
+        ["Fracture of arm S$1,000",1000,"SGD"],["Fracture of leg S$1,500",1500,"SGD"],
+        ["Accident medical reimbursement Up to S$2,000 per accident",2000,"SGD"],["Accidental death 100% of Sum Insured",null,null]
+      ] as const)assert.equal(arithmeticAmountNeedsHold(flat,quote,quote,amount,currency),false,quote);
+      for(const cell of ["10–25% of S$5,000","25% of HK$5,000","half of S$5,000","20 per cent of 5000","twenty five percent of SGD 5000","2 × S$5,000","25% of the limit S$5,000","25% of the stated sum S$5,000","25% of the printed sum insured: S$5,000","25% of the specified amount S$5,000"]){
+        const quote="Loss of speech "+cell,neighbor="Fracture of wrist S$5,000",source=flat+" "+quote+" "+neighbor;
+        const clipped=cell.includes("HK$")?"HK$5,000":cell.includes("SGD")?"SGD 5000":cell.includes("S$")?"S$5,000":"5000";
+        assert.equal(arithmeticAmountNeedsHold(source,quote,quote,5000,"SGD"),true,cell);
+        assert.equal(arithmeticAmountNeedsHold(source,clipped,clipped,5000,"SGD"),true,cell+" clipped denominator");
+        assert.equal(arithmeticAmountNeedsHold(source,neighbor,neighbor,5000,"SGD"),false,cell+" distinct neighbor");
+        const at=source.lastIndexOf("S$5,000");
+        assert.equal(arithmeticAmountNeedsHold(source,"S$5,000","S$5,000",5000,"SGD",at,at+"S$5,000".length,"Fracture of wrist"),false,cell+" separately bound clipped neighbor");
+      }
+      const flatHeld={line:"Loss of speech 10–25% of S$5,000",label:"Loss of speech",value:"10–25% of S$5,000"},flatNeighbor="Fracture of arm S$5,000";
+      const repeated=flatNeighbor+" "+flatHeld.line+" "+flatHeld.line;
+      assert.equal(arithmeticHeldSourceMatch(repeated,[flatHeld,flatHeld],flatNeighbor,"Fracture of arm",0,flatNeighbor.length),false);
+      for(const at of [repeated.indexOf("S$5,000",flatNeighbor.length),repeated.lastIndexOf("S$5,000")])
+        assert.equal(arithmeticHeldSourceMatch(repeated,[flatHeld,flatHeld],"S$5,000","Loss of speech",at,at+"S$5,000".length),true);
+      assert.equal(arithmeticHeldSourceMatch(repeated,[flatHeld,flatHeld],"S$5,000"),true);
       for(const cell of ["S$1,250 (25% of S$5,000)","S$1,000","S$100 per day","Up to S$800 per event","25% of the sum insured","25% up to S$5,000"]){
         const quote=label+"\t"+cell,first=printedAmount(cell);
         assert.equal(arithmeticAmountNeedsHold(quote,quote,cell,first.amount,first.currency),false,cell);

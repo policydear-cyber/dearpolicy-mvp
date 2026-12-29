@@ -445,6 +445,43 @@ async function main() {
     if (/Loss of (?:arm|hand)|HospitalShield/i.test(a.details.join(" "))) f.push("fracture answer lists permanent-loss or hospital rows");
     if (/isn['’]t stated|don['’]t mention/i.test(a.summary)) f.push("said fracture cover is missing");
   });
+  // Separate flattened-source regression on this disposable synthetic fixture.
+  // The original S3 above still runs against its unchanged authored page.
+  {
+    const doc=docIds["ivy-accident"].schedule;
+    const original=await db.query<{text:string;file_hash:string}>("SELECT pp.text,p.file_hash FROM policy_pages pp JOIN policies p ON p.id=pp.policy_id AND p.account_id=pp.account_id WHERE pp.account_id=$1 AND pp.policy_id=$2 AND pp.page_number=2",[ACCOUNT,doc]);
+    if(original.rows.length!==1)throw Error("flattened source fixture missing");
+    const before=original.rows[0],formula="Loss of speech 10–25% of S$5,000",neighbor="Fracture of wrist S$5,000";
+    const source=before.text+" "+formula+" "+neighbor;
+    const inserted:string[]=[];
+    try{
+      await db.query("UPDATE policy_pages SET text=$3 WHERE account_id=$1 AND policy_id=$2 AND page_number=2",[ACCOUNT,doc,source]);
+      await db.query("UPDATE policy_chunks SET text=$3 WHERE account_id=$1 AND policy_id=$2 AND page_start=2 AND page_end=2",[ACCOUNT,doc,source]);
+      await db.query("UPDATE policies SET file_hash=$3 WHERE account_id=$1 AND id=$2",[ACCOUNT,doc,"sha256:"+ "f".repeat(64)]);
+      for(const [name,quote] of [["Loss of speech","S$5,000"],["Fracture of wrist",neighbor]]){
+        const added=await db.query<{id:string}>("INSERT INTO policy_benefits(account_id,policy_id,product_name,benefit_name,traits,requires,formula_kind,formula_value,currency,source_page,quote,conditions,requirements,needs_review) VALUES($1,$2,'AccidentGuard',$3,ARRAY['accident','bodily_injury'],ARRAY['accident'],'fixed',5000,'SGD',2,$4,'[]'::jsonb,'[]'::jsonb,false) RETURNING id::text",[ACCOUNT,doc,name,quote]);
+        if(added.rows.length!==1)throw Error("flattened benefit fixture missing");
+        inserted.push(added.rows[0].id);
+      }
+      const {answerPolicyQuestion}=await import("@/lib/chat/policy-answer");
+      const people=[{id:IVY,display_name:"Ivy Tan Mei Ling",preferred_name:"Ivy",relationship:"spouse"}];
+      const bad=await answerPolicyQuestion({accountId:ACCOUNT,question:"What do my accident documents say about Loss of speech?",people});
+      const own=await answerPolicyQuestion({accountId:ACCOUNT,question:"What is the fracture of wrist benefit?",people});
+      const f:string[]=[];
+      if(!bad.handled||bad.modelCalls!==0||!bad.answer.summary.trim())f.push("flattened unsupported rule did not return deterministic uncertainty");
+      if(!/amount not confirmed/i.test(bad.answer.summary))f.push("flattened unsupported rule lacks explicit uncertainty");
+      if(bad.answer.policyStatedLimits.some(v=>[10,25,5000,1250,500].includes(v.amount)))f.push("flattened clipped denominator was confirmed");
+      if(/(?:S\$|SGD\s*|\$)\s*(?:10|25|500|1250|1,250|5000|5,000)(?:\.00)?(?![\d,.])/i.test([bad.answer.summary,...bad.answer.details].join(" ")))f.push("flattened amount entered answer text");
+      if(!own.handled||own.modelCalls!==0||!own.answer.policyStatedLimits.some(v=>v.amount===5000&&v.currency==="SGD"&&v.citation.policyId===doc&&v.citation.pageStart===2&&/Fracture of wrist/i.test(v.quote)))f.push("separately located equal neighbor lost");
+      results.push({turn:"S3f",message:"Flattened unsupported formula and independently printed neighbor",branch:"actual deterministic policy answer",ok:!f.length,failures:f,visible:[bad.answer.summary,...bad.answer.details].join(" ")});
+      console.log("\n=== S3f "+(f.length?"FAIL":"PASS")+" flattened arithmetic source and separate neighbor");for(const failure of f)console.log("  ✗ "+failure);
+    }finally{
+      if(inserted.length)await db.query("DELETE FROM policy_benefits WHERE account_id=$1 AND policy_id=$2 AND id=ANY($3::uuid[])",[ACCOUNT,doc,inserted]);
+      await db.query("UPDATE policy_pages SET text=$3 WHERE account_id=$1 AND policy_id=$2 AND page_number=2",[ACCOUNT,doc,before.text]);
+      await db.query("UPDATE policy_chunks SET text=$3 WHERE account_id=$1 AND policy_id=$2 AND page_start=2 AND page_end=2",[ACCOUNT,doc,before.text]);
+      await db.query("UPDATE policies SET file_hash=$3 WHERE account_id=$1 AND id=$2",[ACCOUNT,doc,before.file_hash]);
+    }
+  }
   await turn("S4", "What is her dental coverage?", IVY, iv, "policy_question -> nothing stored -> reading path", (a, f) => {
     checkCommon(a, f);
     const complete = !!(a as any).reviewCoverage?.complete;
