@@ -57,7 +57,8 @@ export function proveTypedRule(source:string,quote:string):TypedProof{
   return {kind:"fixed",value:product/1000000,currency:base.currency,basisRole:"inline_money",basisInferred:false,unit:null,condition:null,operands:{base,share}};};
  const sumRule=new RegExp("^("+pctShape+")\\s+of\\s+(?:the\\s+)?sum\\s+(?:insured|assured)$","i");
  const fixedAt=(t:string):TypedRule|null=>{const m=readMoney(t);return m?{kind:"fixed",...m,basisRole:"none",basisInferred:false,unit:null,condition:null}:null;};
- const headingIndex=lines.slice(0,i).findLastIndex(l=>l.trim());
+ let headingIndex=-1;
+ for(let k=i-1;k>=0;k--){if(lines[k].trim()){headingIndex=k;break;}}
  const headingText=headingIndex<0?"":lines[headingIndex].trim();
  const next=lines.slice(i+1).find(l=>l.trim())?.trim()??"";
  // Prototype intentionally small: only explicit known independent rows or
