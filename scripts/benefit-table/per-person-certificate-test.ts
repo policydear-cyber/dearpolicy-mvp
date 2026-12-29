@@ -7,6 +7,7 @@
  *   npm run benefit-table:per-person-certificate-test */
 import assert from "node:assert/strict";
 import { assembleTable, coverKeyOf, figureText, NOT_TOLD_WHY, sectionKeyOf, type FamilyMember } from "@/lib/benefit-table/assemble";
+import { noOneLeftOut } from "@/lib/benefit-table/each-person-line";
 import { checkReading, type SourceDoc } from "@/lib/benefit-table/check";
 
 for (const k of Object.keys(process.env)) if (/ANTHROPIC|OPENAI|GEMINI|_API_KEY/i.test(k)) delete process.env[k];
@@ -282,6 +283,13 @@ for (const [why, rows, o] of [
   ["the same benefit printed again", [{ line: EACH }, { line: "Accident medical expenses: up to S$500 per visit", value: 500, forWhom: null }]],
 ] as [string, Own[], Parameters<typeof lines>[1]?][])
   test(`no one: ${why}`, () => { const of = lines(rows, o); for (const id of ["a", "b", "k", "c"]) assert.deepEqual(of(id), [], id); });
+
+// A grandparent and grandchild on one plan (TE2 round 220): a line that only says who someone is leaves no one out.
+test("a line saying who an insured person is leaves the each-person amount with everyone", () => {
+  const q = "Hospital bills: up to S$80,000 a year for each insured person", out = (...l: string[]) => noOneLeftOut([{ text: ["Insured person: Asha Rao", "Insured person: Kiran Rao", ...l, q].join("\n") }], q, ["Asha Rao", "Kiran Rao"]);
+  for (const l of ["Kiran Rao is covered as a grandchild under legal guardianship.", "Kiran Rao is insured as your adopted son.", "Kiran Rao is covered as a dependent child.", "Cover for a grandchild ends on the policy anniversary after age 21."]) assert.equal(out(l), true, l);
+  for (const l of ["Kiran Rao is covered for accidents only.", "Kiran Rao is covered as a grandchild for dental.", "Kiran Rao is covered as a grandchild from 1 May 2027.", "Kiran Rao is covered as a child up to S$5,000.", "Kiran Rao is not covered as a grandchild.", "Kiran Rao is covered as an employee."]) assert.equal(out(l), false, l);
+});
 
 console.log(`benefit-table per-person certificate: ${passed} passed, ${failures.length} failed`);
 for (const f of failures) console.log("  FAIL " + f);

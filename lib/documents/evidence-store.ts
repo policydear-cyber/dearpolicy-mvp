@@ -11,7 +11,8 @@ import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { normalizeCoverageCategory } from "@/lib/insurance";
 import { benefitRowsFromText } from "@/lib/documents/layout";
-import { ensureEvidenceSchema, evidenceFor, type ExtractionMethod, methodFor, verifyPassage } from "@/lib/documents/evidence";
+import { ensureEvidenceSchema, evidenceFor, locatePassage, type ExtractionMethod, methodFor, verifyPassage } from "@/lib/documents/evidence";
+import { inlinePercentageLimit, parseBenefitValue } from "@/lib/policies/benefit-rows";
 import { singleNativeScheduleSpan } from "@/lib/documents/single-native-schedule-evidence";
 
 export type EvidencePage = { page_number: number; text: string; extraction_method?: string | null };
@@ -34,6 +35,53 @@ function basisHeadingAbove(pageText: string, start: number) {
   return /%\s*of\s*(?:the\s+)?(?:sum\s+(?:insured|assured)|insured\s+amount|principal\s+sum|benefit\s+amount|[A-Z]{0,3}\$\s?[\d,]+|[A-Z]{3}\s?[\d,]+)/i.test(above);
 }
 
+/**
+ * The generic passage checker may find the percentage or its base amount in
+ * a printed formula. A fixed benefit must be the result, not either operand.
+ * Check the entire source row, not a quote cut off before the qualifier.
+ * null means no inline percentage row was found; callers keep the old check.
+ */
+export function inlineFixedEvidenceAgrees(pageText:string,quote:string|null,name:string,value:number|null,currency:string|null):boolean|null{
+  const span=locatePassage(pageText,quote);
+  if(!span)return null;
+  const from=pageText.lastIndexOf("\n",span.start-1)+1;
+  const after=pageText.indexOf("\n",span.end);
+  const full=pageText.slice(from,after<0?pageText.length:after).trim();
+  if(!/\d\s*%\s*of\b/i.test(full))return null;
+  const key=(s:string)=>s.replace(/\s+/g," ").trim().toLowerCase();
+  if(!quote||key(full)!==key(quote)||full.includes("\n")||
+     pageText.split(/\r?\n/).filter(line=>key(line)===key(full)).length!==1)return false;
+  // A neighbouring qualifier may alter the printed calculation. Only a
+  // small, explicit class of independently named benefit rows is sufficient
+  // to distinguish a sibling from a cap or an unknown continuation.
+  const sibling=(line:string)=>{
+    const [label,amount,...rest]=line.split("\t").map(s=>s.trim());
+    if(rest.length||!label||!amount)return false;
+    const named=/^(?:fracture of (?:the )?(?:arm|leg|wrist|elbow|rib|ribs|hip|skull|spine|ankle|hand|foot)|loss of (?:the )?(?:speech|sight|hearing|arm|leg|hand|foot|limb|eye)|death|accidental death|permanent total disability|permanent partial disability)$/i;
+    return named.test(label)&&parseBenefitValue(amount)!=null&&!verifyPassage({passage:label,name});
+  };
+  const previous=from===0?"":pageText.slice(0,from).split(/\r?\n/).reverse().find(line=>line.trim())?.trim()??"";
+  const next=after<0?"":pageText.slice(after+1).split(/\r?\n/).find(line=>line.trim())?.trim()??"";
+  const footer=/^Page\s+\d+(?:\s+of\s+\d+)?$/i;
+  const heading=/^(?:Schedule of Benefits|Benefits Schedule|Table of Benefits)$/i;
+  if(previous&&!heading.test(previous)&&!footer.test(previous)&&!sibling(previous))return false;
+  if(next&&!footer.test(next)&&!sibling(next))return false;
+  const cells=full.split("\t").map(s=>s.trim());
+  if(cells.length!==2||!cells[0]||!cells[1]||!verifyPassage({passage:cells[0],name}))return false;
+  const cell=cells[1];
+  let rule=inlinePercentageLimit(cell);
+  // Both a printed result and its calculation are present: they must agree.
+  if(!rule){
+    const expression=cell.match(/^(.+?)\s*\((\d[\d,.]*\s*%\s*of\b[^()]*)\)$/i);
+    if(!expression)return false;
+    const printed=parseBenefitValue(expression[1]),computed=inlinePercentageLimit(expression[2]);
+    if(!printed||printed.kind!=="fixed"||printed.period||printed.basis!=="the amount printed in the schedule"||
+       !computed||printed.value!==computed.value||printed.currency!==computed.currency)return false;
+    rule=computed;
+  }
+  return value!=null&&Number.isFinite(value)&&rule.value===value&&rule.currency===currency;
+}
+
 type BenefitRow = { id: string; benefit_name: string; source_page: number | null; quote: string | null; formula_kind: string;
   formula_value: string | null; currency: string | null; basis_inferred: boolean | null; reviewed_at: string | null };
 
@@ -52,7 +100,8 @@ export async function annotateBenefitEvidence(accountId: string, policyId: strin
     const evidence = evidenceFor({ pageText: text, quote: row.quote, name: row.benefit_name,
       amount: row.formula_kind === "none" ? null : value, amountKind: row.formula_kind === "sum_insured" ? "fraction" : money ? "money" : null,
       currency: row.currency });
-    const verified = evidence.verified && (!row.basis_inferred || (evidence.start != null && basisHeadingAbove(text, evidence.start)));
+    const inlineAgrees = row.formula_kind === "fixed" ? inlineFixedEvidenceAgrees(text,row.quote,row.benefit_name,value,row.currency) : null;
+    const verified = evidence.verified && inlineAgrees !== false && (!row.basis_inferred || (evidence.start != null && basisHeadingAbove(text, evidence.start)));
     const method: ExtractionMethod = row.reviewed_at ? "manual"
       : methods.get(evidenceKey(row.benefit_name, row.source_page, row.quote))
         ?? methodFor(row.quote && text && isTableRow(text, row.quote) ? "table" : "model", page?.extraction_method);

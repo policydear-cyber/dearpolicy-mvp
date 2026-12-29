@@ -5,6 +5,7 @@
  * the simple chat's own checks (lib/simple-chat/verify.ts, unchanged) re-check it against the stored pages. An amount
  * statement without a row, with a row that does not exist, or with another person's row is dropped. So every amount the
  * household sees in the chat is an amount on their Coverage page, checked twice. */
+import { youPayThis } from "./you-pay";
 import { notInForceNote } from "./row-status";
 import type { BenefitTable, Figure, PersonCover, TableRow } from "./assemble";
 import type { Source } from "./check";
@@ -13,7 +14,7 @@ import { benefitName, benefitNames, qualifierText } from "./headline";
 import { coverSheet, kindOfName } from "@/components/cover-kinds";
 import type { Household } from "@/lib/simple-chat/library";
 import { documentId, escapeText, unreadable } from "@/lib/simple-chat/library";
-import { type ServerFigure, LEFT_OUT_AMOUNT, LEFT_OUT_FACT, docLabel, childrenSaid, conditionApplies, locateQuote, matchMember, membersNamedIn, readModelAnswer, rowWithContinuation, sentences, statesMoney, readStayRule, documentOwnWords, verifyAnswer, type StayRule } from "@/lib/simple-chat/verify";
+import { type ServerFigure, LEFT_OUT_AMOUNT, LEFT_OUT_FACT, docLabel, childrenSaid, conditionApplies, locateQuote, matchMember, membersNamedIn, readModelAnswer, stripUntrustedRowMetadata, registerCheckedRowMetadata, type CheckedRowMetadata, rowWithContinuation, sentences, statesMoney, readStayRule, documentOwnWords, verifyAnswer, type StayRule } from "@/lib/simple-chat/verify";
 import { CAP_WORDS, POLICY_START } from "./check";
 import { noteMultiple, sameNote, type Multiplier, type RowFacts } from "./multiplier";
 import { withoutChildLimit } from "./child-limit";
@@ -131,6 +132,20 @@ const SIGN: Record<string, string> = { SGD: "S$", USD: "US$", MYR: "RM", HKD: "H
 const money = (n: number, currency: string | null) => `${currency ? SIGN[currency] ?? currency + " " : "$"}${n.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
 const baseName = (s: string) => s.replace(/\s*\([^)]*\)\s*$/, "").trim();
 
+/** A sum somebody else is owed ("damages: you must pay S$5,000") is what a liability cover pays, and one they "claim back" is paid to
+ * them: neither is the household's part of a bill (Test engineer, round 55). */
+const OWED_TO_OTHERS = /\b(?:damages|liabilit(?:y|ies)|liable|legal(?:ly)?|court|compensation|third[\s-]part(?:y|ies)|injured\s+(?:person|party|people)|(?:we|insurer)\s+(?:will\s+)?settles?|claim\s+(?:it|this|them)\s+back)\b/i;
+/** ... but a part of each claim is the household's own, whoever the claim is by: "Third party damage: you pay the first S$500 of each claim". */
+const PART_OF_CLAIM = /\b(?:the\s+first|excess|deductible|co-?\s?pay(?:ment)?)\b|\b(?:of|for|on|per|towards)\s+(?:(?:each|every|any|a)\s+)?(?:claim|accident|incident|event|loss)\b/i;
+/** ... and never one paid to somebody: "you must pay S$5,000 for each accident to the injured person" (Test engineer, PR 1634). */
+const TO_SOMEBODY = /\bto\s+(?!(?:[A-Z]{0,3}\$|RM|SGD|\d)|(?:us|(?:the\s+|your\s+)?(?:insurer|clinic|hospital|doctor|workshop|repairer))\b)/i;
+/** A row that is not the household's part keeps the printed words with its figure: "Third party damage S$1,000" alone reads as paid to them. */
+function owedToOthers(r: TableRow): Partial<TableRow> {
+  if (!r.youPay || !OWED_TO_OTHERS.test([r.benefit, r.section, r.cover, r.source.excerpt].join(" "))) return {};
+  const words = youPayThis(r.source.excerpt, r.benefit, r.figure.kind === "printed" ? r.figure.amount : null);
+  if (words && PART_OF_CLAIM.test(words) && !TO_SOMEBODY.test(words) && !/\bback\b/i.test(words)) return {};
+  return { youPay: undefined, ...(words && !r.besideAmount ? { besideAmount: words } : {}) };
+}
 /** Every person's rows, numbered, with the library index of the document each row (and its base) is printed in. A row
  * whose document is not in the library (removed since) is left out. After the benefit rows come each person's own cover
  * lines as the Coverage page shows them: the sum insured and the premium their personal document prints (release-set A3,
@@ -141,7 +156,7 @@ export function chatRows(table: BenefitTable, household: Household): ChatRow[] {
   const add = (r: TableRow) => {
     const docIndex = index.get(r.source.documentId);
     if (docIndex == null) return;
-    const row: ChatRow = { ...r, id: `R${rows.length + 1}`, docIndex, baseDocIndex: r.baseSource ? index.get(r.baseSource.documentId) ?? null : null,
+    const row: ChatRow = { ...r, ...owedToOthers(r), id: `R${rows.length + 1}`, docIndex, baseDocIndex: r.baseSource ? index.get(r.baseSource.documentId) ?? null : null,
       // A cover its schedule prints as not in force says so on every row, in the schedule's own words: the model reads it
       // and every card for the row carries it (fresh review, 13 Dec: two riders printed "Manual Lapse" read as plain cover).
       ...(r.notInForce ? { conditions: [...r.conditions, notInForceNote(r.notInForce)] } : {}) };
@@ -754,6 +769,7 @@ export function renderTable(rows: ChatRow[]): string {
   const line = (r: ChatRow) => [r.id, r.person, [r.product, r.cover !== r.product ? r.cover : null, r.plan ? `plan ${r.plan}` : null].filter(Boolean).join(" / "),
     r.benefit, qualifierText(r.qualifier), figureText(r.figure), r.fromDay != null ? `from day ${r.fromDay}` : null,
     r.maxDays != null ? `for at most ${r.maxDays} days` : null, r.conditions.length ? `conditions: ${r.conditions.join("; ")}` : null,
+    r.besideAmount ? `printed with the figure: ${r.besideAmount}` : null, r.youPay ? "the household pays this figure, it is not paid to them" : null,
     `${documentId(r.docIndex)} page ${r.source.page}`].filter(Boolean).join(" | ");
   return `\n<benefit_table>
 Each person's benefit table, as their Coverage page shows it. One row per line: id | person | cover | benefit | qualifier | figure | conditions | where printed.
@@ -1018,6 +1034,8 @@ const POLICY_ONLY_WORDS = new Set(("what what's whats how much many is are does 
  * person the document is linked to and the table holds a row for is named, never only the one the model picked (live
  * 637c547: a group scheme's hospital cash named one of the two insured people). Each card is that person's own row. */
 export function amountsFromRows(json: unknown, rows: ChatRow[], household: Household, now: Date = new Date(), question = "", earlier: string[] = [], forNobody = false, withheld: WithheldRow[] = []): { json: unknown; report: RowReport } {
+  json=stripUntrustedRowMetadata(json);
+  const rowProof=new WeakMap<object,CheckedRowMetadata>();
   // A row's kind of fracture: its own name's, else the one its page prints as its table's heading (kindAbove).
   const kindCache = new Map<string, string | null>();
   const fractureKindOf = (r: ChatRow): string | null => {
@@ -1317,7 +1335,9 @@ export function amountsFromRows(json: unknown, rows: ChatRow[], household: House
       // A printed cover period never changes what a card says: every policy on file is treated as in force (DC, 31 Oct).
       // The row's own printed conditions ride with it, so a total is never worked out past a cap the model left out
       // (Critic R275 M1).
-      if (st) st.rowConditions = r.conditions;
+      // The proof never travels as JSON and is attached only to this object built from a checked row.
+      if (st) rowProof.set(st,{rowConditions:[...r.conditions],...(r.besideAmount?{rowBeside:r.besideAmount}:{}),...(r.youPay?{rowYouPay:true as const}:{})});
+      if (st && r.youPay) Object.assign(st, { perDay: null, ofBill: null, alternativeGroup: null });
       // A row condition paying a multiple of the amount in one case ("a compound fracture is paid at double the Section 3
       // amount"), named by the model in "multiplierNote": the card keeps the row's single amount, and the chat's checks add
       // the multiple as a condition in the note's own printed words with its figure worked out within the printed maximum
@@ -1478,7 +1498,9 @@ export function amountsFromRows(json: unknown, rows: ChatRow[], household: House
   // pass 22 Dec: "when did it happen, was an ambulance used?" was asked while S$1,250 and S$120,000 waited on the kind),
   // unless the model's own question already asks about the kind.
   const asksKind = typeof asked === "string" && new RegExp(String.raw`\b(?:${KIND_WORDS})\b`, "i").test(asked) && /\bfractur|\bbreak|\bbroken\b/i.test(asked);
-  return { json: { ...(json as object), statements, ...(ask && !asksKind ? { question: ask } : {}) }, report };
+  const checked={ ...(json as object), statements, ...(ask && !asksKind ? { question: ask } : {}) };
+  registerCheckedRowMetadata(checked,rowProof);
+  return { json:checked, report };
 }
 /** A row's section and benefit together: "Simple Fracture or Other Fracture: Arm, Elbow, Wrist or Ribs (Other Fracture)". */
 const fullName = (r: ChatRow) => [r.section, r.benefit].filter(Boolean).join(": ");
@@ -2519,7 +2541,7 @@ export function rowLabel(row: ChatRow, labels?: Map<string, string>, names?: (ro
   // A daily row's first paid day and most days are part of what it pays, so its card always says them (stress run 23 Oct,
   // S008, S016: "S$30 per day" shown without "from day 11").
   const daily = `paid per day${row.fromDay != null && row.fromDay > 1 ? `, from day ${row.fromDay} of the stay` : ""}${row.maxDays != null ? `, for at most ${row.maxDays} days` : ""}`;
-  const how = f.kind === "printed" ? (f.unit === "per_day" ? daily : f.unit === "per_period" ? (/\s/.test(f.period ?? "") ? `paid ${periodWords(f.period)}` : `paid per ${(f.period ?? "period").replace("_", " ")}`) : f.unit === "up_to" ? (row.lesserOf ? "the cost, up to this limit, whichever is less" : "up to this limit") : null)
+  const how = f.kind === "printed" ? (f.unit === "per_day" ? daily : f.unit === "per_period" ? (/\s/.test(f.period ?? "") ? `paid ${periodWords(f.period)}` : `paid per ${(f.period ?? "period").replace("_", " ")}`) : f.unit === "up_to" ? (row.lesserOf && !/%/.test(row.besideAmount ?? "") ? "the cost, up to this limit, whichever is less" : "up to this limit") : null)
     : f.kind === "value" ? `a value${f.asOf ? ` as of ${f.asOf}` : ", date not printed"}`
     : f.kind === "projected" ? `projected, not guaranteed${f.asOf ? ` (${f.asOf})` : ""}`
     // A worked-out figure's card shows how it is worked out ("25% of S$5,000") on its own line, so the label does not. A
@@ -2532,7 +2554,7 @@ export function rowLabel(row: ChatRow, labels?: Map<string, string>, names?: (ro
   // have issued covering the same Life Assured shall not exceed S$1,050,000") is never this policy's own cover: its card says
   // so, in place of "up to this limit" (launch checklist C2, release-candidate run 17 Nov).
   const shared = f.kind === "printed" && f.unit !== "per_day" && f.unit !== "per_period" && acrossPolicies(row);
-  const said = shared ? SHARED_POLICIES_WORDS : how;
+  const said = row.youPay ? "the part you pay" : shared ? SHARED_POLICIES_WORDS : how;
   // A cover's own line is named by the cover ("DOUBLE CRITICAL COVER"): the bracket does not say that name again, only what
   // else it holds ("DOUBLE CRITICAL COVER (plan AIA PRO LIFETIME PROTECTOR - MAX)", not "DOUBLE CRITICAL COVER (DOUBLE
   // CRITICAL COVER, plan ...)"; live 15 Dec).

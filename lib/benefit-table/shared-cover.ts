@@ -8,6 +8,7 @@
  */
 import { money, shortFigure, type SummaryRow } from "@/lib/benefit-table/headline";
 import { lineNames } from "@/lib/policies/line-person";
+import { thingWords } from "@/lib/benefit-table/thing-insured";
 import { namesList, sameName, sharedPolicyNote, sharedPolicyText } from "@/lib/policies/shared-policy";
 
 /** A name as a run of plain words, for "names this person" checks: case, punctuation and spacing aside. */
@@ -50,6 +51,9 @@ export function sharedCoverText(people: PersonLike[], person: { id: string; name
   // still does: it says what is paid, and may say it for someone else.
   const amountRow = (r: SummaryRow) => r.figure.kind !== "none" || !!r.figure.share || r.pays === "as_charged" || r.pays === "not_covered";
   if (rows.filter(amountRow).every(ownRow)) return null;
+  // A home's, a car's or a pet's amounts are no one person's.
+  const things = new Set(rows.filter(amountRow).map((r) => r.thing));
+  if (things.size === 1 && [...things][0]) return `Shared with ${namesList(note.others)}. ${thingWords[[...things][0]!]}`;
   // Everyone on the document holds one cover on it with this same sum, and no amount row names a person or a role: the
   // sum is printed alike for all of them, so "may be for X rather than Y" says nothing (TE2 round 45 #5: a joint home
   // policy's S$80,000 under both names). Whether it is one limit or one each is not said: the table does not tell.

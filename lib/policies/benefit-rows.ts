@@ -254,6 +254,19 @@ export function isOwnShare(label:string):boolean{
   return SHARE_LAST.test(named)||SHARE_FOR.test(named)||BORNE.test(named);
 }
 function sameAmount(text:string){for(const [shape,words] of SAME_AMOUNT)if(shape.test(text))return text.replace(shape,words);return text;}
+/** A whole inline percentage of an explicitly printed money limit. Never
+ * interpret a trailing qualifier, choice, cap or a named benefit as a fixed sum. */
+export function inlinePercentageLimit(cell:string):ParsedBenefitValue|null{
+  const text=cell.replace(/\s+/g," ").trim();
+  if(!text||text.length>80)return null;
+  const match=text.match(new RegExp(String.raw`^(${NUMBER})\s*%\s*of\s*(?:the\s+)?`+MONEY+"$","i"));
+  if(!match)return null;
+  const percent=amount(match[1]),limit=amount(match[2],text),currency=statedCode(text)??text.match(new RegExp(String.raw`(?<![A-Za-z])(${MORE_CURRENCY_CODES})\s?\d`))?.[1]??null;
+  if(percent==null||limit==null||percent<0||percent>100)return null;
+  return {kind:"fixed",value:Math.round(limit*(percent/100)*100)/100,currency,
+    basis:match[1]+"% of the "+moneyLabel(currency,limit)+" limit printed in the schedule"};
+}
+
 export function parseBenefitValue(cell:string,options?:{percentageBasis?:PercentageBasis|null}):ParsedBenefitValue|null{
   const text=sameAmount((cell??"").replace(/\s+/g," ").trim());
   if(!text||text.length>80)return null;
@@ -273,16 +286,9 @@ export function parseBenefitValue(cell:string,options?:{percentageBasis?:Percent
   // of quietly returning the larger one.
   if(/whichever/.test(lower))return null;
 
-  // "25% of S$5,000" — a percentage of a limit printed right there. Both halves
-  // are on the page, so the figure is computable with nothing else.
-  const ofLimit=lower.match(new RegExp(String.raw`^(${NUMBER})\s*%\s*of\s*(?:the\s+)?`+MONEY.toLowerCase().replace("s?\\$","s?\\$"),"i"))
-    ??text.match(new RegExp(String.raw`^(${NUMBER})\s*%\s*of\s*(?:the\s+)?`+MONEY,"i"));
-  if(ofLimit){
-    const percent=amount(ofLimit[1]),limit=amount(ofLimit[2],text);
-    if(percent!=null&&limit!=null&&percent<=100)
-      return {kind:"fixed",value:Math.round(limit*(percent/100)*100)/100,currency,
-        basis:ofLimit[1]+"% of the "+moneyLabel(currency,limit)+" limit printed in the schedule"};
-  }
+  // Only a whole inline percentage/limit expression is a fixed calculation.
+  const inline=inlinePercentageLimit(text);
+  if(inline)return inline;
   // "100% of the Sum Insured" — needs the person's own schedule to become money.
   const ofSum=text.match(new RegExp(String.raw`^(${NUMBER})\s*%\s*of\s*(?:the\s+)?(?:relevant\s+|applicable\s+|full\s+|prevailing\s+|current\s+)?(?:sum\s+(?:insured|assured)|coverage\s+amount|benefit\s+amount|insured\s+amount)`,"i"));
   if(ofSum){

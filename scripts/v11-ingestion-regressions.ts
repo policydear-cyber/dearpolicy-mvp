@@ -955,6 +955,50 @@ async function partB() {
       assert.equal(row.passage_verified, false);
       assert.notEqual(row.source_text_start, null, "the passage was found -- and still refused");
     });
+    await t("E6: a printed inline percentage is the calculated amount, never its operand or a clipped qualifier", async () => {
+      const { inlineFixedEvidenceAgrees } = await import("@/lib/documents/evidence-store");
+      const { parseBenefitValue } = await import("@/lib/policies/benefit-rows");
+      const line="Loss of speech\t25% of S$5,000", label="Loss of speech";
+      const check=(page:string,quote:string,amount:number,currency="SGD")=>inlineFixedEvidenceAgrees(page,quote,label,amount,currency);
+      assert.equal(check(line,line,1250),true);
+      for(const amount of [25,5000,65,1500])assert.equal(check(line,line,amount),false);
+      for(const tail of [", limited to S$800",", maximum S$800"," subject to age 65"," or another benefit"]){
+        assert.equal(check(line+tail,line,1250),false);
+        assert.equal(parseBenefitValue("25% of S$5,000"+tail),null);
+      }
+      for(const continuation of ["During overseas travel only","Maximum\tS$800","Subject to age 65","for named injuries only"])
+        assert.equal(check(line+"\n"+continuation,line,1250),false);
+      for(const continuation of ["Cap\tS$800","Overall maximum\tS$800","This benefit is limited to\tS$800","Ceiling\tS$800","Whichever is lesser\tS$800","Overseas travel only\tS$800","Alternative maximum\tS$800","During overseas travel only","Subject to age 65"]){
+        assert.equal(check(line+"\n"+continuation,line,1250),false);
+        assert.equal(check(continuation+"\n"+line,line,1250),false);
+      }
+      assert.equal(check("Fracture of arm\tS$1,000\n"+line,line,1250),true);
+      assert.equal(check("Schedule of Benefits\n"+line+"\nPage 1 of 1",line,1250),true);
+      assert.equal(check(line+"\nFracture of arm\tS$1,000",line,1250),true);
+      assert.equal(check(line+"\n"+line,line,1250),false);
+      assert.equal(check(line,line,1250,"USD"),false);
+      const explicit=label+"\tS$1,250 (25% of S$5,000)";
+      assert.equal(check(explicit,explicit,1250),true);assert.equal(check(explicit,explicit,5000),false);
+      const wrong=label+"\tS$1,500 (25% of S$5,000)";
+      assert.equal(check(wrong,wrong,1500),false);
+      assert.equal(check(label+"\tS$5,000",label+"\tS$5,000",5000),null);
+      assert.equal(parseBenefitValue("25.00% of S$5,000")?.value,1250);
+      // Ordinary real synthetic PDF ingest and persisted annotation, no manually seeded source text.
+      const inline=await ingest(a,josephine,`${PREFIX}-inline-limit.pdf`,await schedulePdf({product:`${PREFIX}-InlinePA`,policyNumber:`${PREFIX}-IL-001`,insured,
+        pages:[["Schedule of Benefits",["Loss of speech","25% of S$5,000"],["Fracture of arm","S$1,000"]]]}));
+      const pages=await rows(`SELECT page_number,text,extraction_method FROM policy_pages WHERE policy_id=$1`,[inline]);
+      const own=(await rows(`SELECT id,formula_value::float v,currency,source_page,quote,passage_verified FROM policy_benefits WHERE policy_id=$1 AND benefit_name=$2`,[inline,label]));
+      assert.equal(own.length,1);assert.equal(own[0].v,1250);assert.equal(own[0].currency,"SGD");assert.equal(own[0].passage_verified,true);
+      assert.equal(own[0].source_page,2);assert.match(own[0].quote,/25% of S\$5,000/);
+      for(const [value,verified] of [[25,false],[5000,false],[1250,true]] as const){
+        await pool.query(`UPDATE policy_benefits SET formula_value=$2 WHERE id=$1 AND account_id=$3`,[own[0].id,value,a]);
+        await annotateBenefitEvidence(a,inline,pages);
+        const [updated]=await rows(`SELECT passage_verified,source_text_start,source_text_end FROM policy_benefits WHERE id=$1 AND account_id=$2`,[own[0].id,a]);
+        assert.equal(updated.passage_verified,verified);assert.notEqual(updated.source_text_start,null);assert.notEqual(updated.source_text_end,null);
+      }
+      const [fixed]=await rows(`SELECT formula_value::float v,passage_verified FROM policy_benefits WHERE policy_id=$1 AND benefit_name='Fracture of arm'`,[inline]);
+      assert.equal(fixed.v,1000);assert.equal(fixed.passage_verified,true);
+    });
   } finally {
     await cleanup();
     await pool.end();

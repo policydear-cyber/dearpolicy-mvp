@@ -33,7 +33,7 @@ import { countedPremiums, tableCoversByMember } from "@/lib/policies/counted-pre
 import { addNextPremiumRows, rowsWithLaterPaper, useStartedPremium } from "@/lib/simple-chat/current-premium";
 import { singaporeDay } from "@/lib/benefit-table/dates";
 import { LIBRARY_CACHE_WRITE_RATE, ledgerUsage, modelFromChoice, type SimpleModel, type Turn } from "./model";
-import { aboutLibrary, answerAsText, NO_ANSWER, NOTHING_SHOWN, noteCoverNotCounted, readModelAnswer, sentences as sentencesOf, verifyAnswer, type VerifyReport } from "./verify";
+import { aboutLibrary, answerAsText, NO_ANSWER, NOTHING_SHOWN, noteCoverNotCounted, readModelAnswer, stripUntrustedRowMetadata, sentences as sentencesOf, verifyAnswer, type VerifyReport } from "./verify";
 import { settingFiguresFromRows } from "./set-currency";
 import type { BenefitTable } from "@/lib/benefit-table/assemble";
 import { randomUUID } from "node:crypto";
@@ -502,7 +502,7 @@ export async function runSimpleChat(context: ChatContext, opts: { check?: () => 
   const checkReply = (json: unknown, fixed: boolean) => {
     lapAt = Date.now();
     // The model's statements for anyone the turn is not about are left out before anything is built from them.
-    json = keepToSubjects(json, subjects, household);
+    json = keepToSubjects(stripUntrustedRowMetadata(json), subjects, household);
     mark("subjects");
     // With the benefit table, every amount is rewritten from the row it names (or dropped) before the usual checks.
     const fromRows: { json: unknown; report: RowReport | null } = rows && !fixed ? amountsFromRows(json, rows, household, now, message, history.filter((t) => t.role === "user").map((t) => t.text).reverse(),

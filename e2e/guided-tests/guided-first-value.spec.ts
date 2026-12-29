@@ -12,6 +12,7 @@ import path from "node:path";
 import { Client } from "pg";
 import JSZip from "jszip";
 import { api, emailFor, newPassword, outboxLink, authUserId, recordHousehold, hardenNavigation, hideDevOverlay, signInThroughUi } from "../support/journey";
+import { addedId, cases, schedule, verifyFact, verifyPreview, type Schedule } from "../support/duplicate-schedules";
 import { PREFIX } from "../support/synthetic";
 
 const NAME="Avery Example", INSURER="Synthetic Test Assurance (fictitious)";
@@ -398,6 +399,119 @@ async function uploadClearThreePagePdf(db:Client,page:Page,h:string,m:string,d:A
  return id;
 }
 
+async function verifyScheduleCoverage(db:Client,h:string,id:string,m:string,d:Schedule){
+  const cov=(await db.query("SELECT family_member_id,category,amount,currency,source_page,evidence_text,evidence_verified,confirmed,passage_verified FROM policy_coverages WHERE account_id=$1 AND policy_id=$2",[h,id])).rows;
+  expect(cov).toHaveLength(1);
+  expect(cov[0]).toMatchObject({family_member_id:m,category:"Death",currency:"SGD",source_page:d.page,evidence_text:d.line,evidence_verified:true,confirmed:true,passage_verified:true});
+  expect(Number(cov[0].amount)).toBe(d.amount);
+}
+
+async function duplicateSchedules(db:Client,page:Page,h:string){
+ const inventory=async():Promise<{id:string;processing_status:string}[]>=>{
+  const r=await api(page,"/api/policies");expect(r.status).toBe(200);
+  return r.body.policies;
+ };
+ const docs:{d:Schedule;id:string;m:string}[]=[];
+ for(const c of cases){
+  const d=await schedule(await import("pdf-lib"),PREFIX,INSURER,c);
+  const person=await api(page,"/api/family",{method:"POST",body:{displayName:d.person,relationship:"child"}});
+  expect(person.status).toBe(201);
+  const m=person.body.member.id as string;
+  await page.goto("/policies");
+  await page.locator(".upload-form select").selectOption({value:m});
+  const before=(await inventory()).map(p=>p.id);
+  await page.locator(".upload-form input[type=file]").setInputFiles({name:"schedule.pdf",mimeType:"application/pdf",buffer:d.buffer});
+  await page.getByRole("button",{name:"Upload and read"}).click();
+  let id="";
+  await expect.poll(async()=>{
+   const snapshot=await inventory();
+   const next=addedId(before,snapshot.map(p=>p.id));
+   if(!next)return false;
+   if(id)expect(next).toBe(id);
+   id=next;
+   const state=snapshot.find(p=>p.id===id)!.processing_status;
+   expect(state).not.toBe("failed");
+   if(state==="ready")await verifyScheduleCoverage(db,h,id,m,d);
+   const jobs=(await db.query("SELECT status,attempt_count FROM background_jobs WHERE job_type='policy_processing' AND account_id=$1 AND idempotency_key=$2",[h,id])).rows;
+   if(!jobs.length)return false;
+   expect(jobs).toHaveLength(1);
+   expect(jobs[0].status).not.toBe("dead_letter");
+   if(jobs[0].status!=="succeeded")return false;
+   expect(jobs[0].attempt_count).toBe(1);
+   return true;
+  },{timeout:300000,intervals:[1000,1500,2500]}).toBe(true);
+  docs.push({d,id,m});
+ }
+ const [a,b]=docs;
+ expect(a.id).not.toBe(b.id);expect(a.m).not.toBe(b.m);expect(a.d.hash).not.toBe(b.d.hash);
+ phase("guided");
+ const models=async()=>Number((await db.query("SELECT count(*) n FROM model_executions")).rows[0].n);
+ const count=await models();
+ await page.goto("/policies");await page.reload();
+ const current=(await inventory()).map(p=>p.id);
+ for(const {d,id,m} of docs){
+  expect(current).toContain(id);
+  const other=id===a.id?b:a;
+  const card=page.locator("#doc-"+id);
+  await expect(card).toBeVisible();
+  await expect(card.locator(".document-for,.matched-names").filter({hasText:d.person}).first()).toBeVisible();
+  const cardText=await card.innerText();
+  for(const marker of [other.d.person,other.d.product,other.d.number,other.d.money,String(other.d.amount)])expect(cardText).not.toContain(marker);
+  expect(cardText.replaceAll(d.money,"")).not.toMatch(/[$€£¥]|\bSGD\b/i);
+  await expect(card.getByTestId("document-status")).toHaveText("Ready");
+  await expect(card.getByTestId("document-status")).not.toHaveClass(/partial/);
+  const rows=(await db.query("SELECT original_filename,file_hash,family_member_id,policy_number,page_count,quarantine_status,processing_status FROM policies WHERE account_id=$1 AND id=$2 AND lifecycle_state='active' AND superseded_at IS NULL",[h,id])).rows;
+  expect(rows).toEqual([{original_filename:"schedule.pdf",file_hash:d.hash,family_member_id:m,policy_number:d.number,page_count:2,quarantine_status:"scan_clean",processing_status:"ready"}]);
+  const pages=(await db.query("SELECT page_number,text,extraction_method FROM policy_pages WHERE account_id=$1 AND policy_id=$2 ORDER BY page_number",[h,id])).rows;
+  expect(pages.map(p=>[p.page_number,p.extraction_method])).toEqual([[1,"native"],[2,"native"]]);
+  for(const [i,words] of d.authored.entries()){
+   for(const word of words){if(word.startsWith("DPTEST-EXTRACTION:"))break;expect(pages[i].text).toContain(word);}
+   expect(pages[i].text).toContain("Page "+(i+1)+" of 2");
+   expect(pages[i].text).not.toContain(other.d.line);
+   if(i+1!==d.page)expect(pages[i].text).not.toContain(d.line);
+  }
+  await verifyScheduleCoverage(db,h,id,m,d);
+  const link=card.getByRole("link",{name:/^Preview /});
+  await expect(link).toBeVisible();
+  await expect(link).toHaveAttribute("href","/api/policies/"+id+"/file");
+  const bytes=await link.evaluate(async el=>{
+   const r=await fetch((el as HTMLAnchorElement).href,{cache:"no-store",redirect:"error",mode:"same-origin"});
+   if(r.status!==200||!r.headers.get("cache-control")?.includes("no-store"))throw Error("Expected private Preview");
+   return Array.from(new Uint8Array(await r.arrayBuffer()));
+  });
+  verifyPreview(d,Buffer.from(bytes));
+ }
+ for(const {d,id,m} of docs){
+  const other=id===a.id?b:a;
+  await page.goto("/chat");
+  await page.getByLabel("Whose policy?").selectOption(m);
+  await page.getByLabel("What would you like to check?").selectOption("life_limit");
+  const response=page.waitForResponse(r=>new URL(r.url()).pathname==="/api/chat/guided"&&r.request().method()==="POST");
+  await page.getByRole("button",{name:"Check policy"}).click();
+  const r=await response;expect(r.status()).toBe(200);
+  expect(r.request().postDataJSON()).toMatchObject({memberId:m,household:h,topic:"life_limit"});
+  const body=await r.json();verifyFact(d,id,body);
+  const result=page.getByTestId("guided-result");
+  await expect(result).toContainText(d.person);
+  await expect(result.locator("article")).toHaveCount(1);
+  await expect(result.locator("blockquote")).toHaveText("“"+d.line+"”");
+  const visible=await result.innerText();
+  expect(visible).not.toContain(other.d.person);
+  expect(visible.split(d.money)).toHaveLength(3);
+  expect(visible.replaceAll(d.money,"").replace(body.facts[0].document,"")).not.toMatch(/[$€£¥]|\bSGD\b|\d[\d,]{3,}/i);
+  const citation=result.getByRole("link",{name:new RegExp("cited page "+d.page+"$")});
+  await expect(citation).toHaveAttribute("href","/policies#doc-"+id);
+  await citation.click();await expect(page.locator("#doc-"+id)).toBeVisible();
+  for(const topic of ["critical_illness_limit","accident_limit","cancellation_terms"]){
+   const held=await api(page,"/api/chat/guided",{method:"POST",body:{household:h,memberId:m,topic}});
+   noFact(held,d.money,200,other.id);
+   expect(held.body.status).toBe("uncertain");
+   expect(JSON.stringify(held.body)).not.toMatch(/[0-9$€£¥]/);
+  }
+ }
+ expect(await models()).toBe(count);
+}
+
 test("invited accounts, real native upload and worker, cited guided fact, household member/revoke and isolation",async({browser})=>{
  test.setTimeout(15*60_000);guard();
  // Positive exact HMR boundary and negative nonmatching origin/path/query controls.
@@ -535,6 +649,15 @@ test("invited accounts, real native upload and worker, cited guided fact, househ
   for(const marker of [pd,multi.product,"345,000","345000",multi.line])expect(JSON.stringify(otherCurrent.body)).not.toContain(marker);
   expect(await stats()).toEqual(completeScan);expect(Number((await db.query("SELECT count(*) n FROM model_executions")).rows[0].n)).toBe(completeModels);
   console.log("PRIVATE CLEAR PDF COMPLETENESS: all three native pages, source page 3 complete qualifier, page 1 printed cancellation, no phantom Ready or foreign source; one scan, no guided model");
+  await test.step("Two current schedule.pdf files in one family",async()=>{
+   phase("upload-a");
+   await duplicateSchedules(db,a!.page,A.householdId);
+   const end=await stats();
+   expect(end.submissions-completeScan.submissions).toBe(2);
+   expect(end.verdicts.clean-completeScan.verdicts.clean).toBe(2);
+   expect(end.providerErrors).toBe(completeScan.providerErrors);
+   expect(end.rejectedAuth).toBe(completeScan.rejectedAuth);
+  });
   expect(a.hmrCount(),"owner development HMR socket was intercepted").toBeGreaterThanOrEqual(1);
   expect(b.hmrCount(),"second browser development HMR socket was intercepted").toBeGreaterThanOrEqual(1);
   expect(external).toEqual([]);
