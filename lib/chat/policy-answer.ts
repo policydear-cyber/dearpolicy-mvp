@@ -313,6 +313,8 @@ export const OWNERSHIP_GAP = /^(?:an indicative estimate|the cited document (?:i
 type Candidate = Assertion & { id: string; source: "coverage" | "benefit" | "premium" | "row" | "condition" | "expiry"; topic: string; title: string; ownerName: string;
   arithmeticHold?: true;
   symbolicCapSourceOnly?: true;
+  printedRoleOnly?: "ocr_share_unclear"|"native_daily_table";
+  safeSourceExcerpt?: string;
   /** The table column (plan tier / ward class / person class) a value was printed under. */
   tier?: string | null; rowKind?: string | null; tierLabel?: string | null };
 /** A stored fact before its passage is located on the page. */
@@ -557,6 +559,70 @@ export function symbolicShareCapSource(page:string,quote:string):{label:string;v
  if(amount==null||!Number.isFinite(amount)||amount<=0)return null;
  return {label,value,amount,currency};
 }
+/** Recognise an unclear symbolic share independently of the strict positive
+ * grammar, including duplicate/wrong label and unsupported qualifiers. */
+function ocrShareConcern(text:string):boolean{
+ return /(?:%|per\s*cent|percent)\s+of\s+(?:the\s+)?sum\s+(?:insured|assured)\b/i.test(text)&&unclearFigures(text).length>0;
+}
+/** An intact share with genuinely unclear OCR ceiling. Never emit the
+ * corrupted cap token or the guessed numeric replacement. */
+export function ocrUnclearShareSource(page:string,quote:string){
+ const matches=arithmeticQuoteSpans(page,quote);
+ if(matches.length!==1)return null;
+ const loc=matches[0],from=page.lastIndexOf("\n",loc.start-1)+1,end=page.indexOf("\n",loc.end);
+ const row=page.slice(from,end<0?page.length:end);
+ if(normalPassage(row)!==normalPassage(quote))return null;
+ const cells=row.split("\t").map(x=>x.trim());if(cells.length!==2)return null;
+ const [label,value]=cells;
+ if(!/^(?:(?:early[- ]stage|late[- ]stage|severe|minor|major|invasive|non[- ]invasive)\s+)?(?:cancers?|critical illness|angioplasty|stroke|heart attack|loss of (?:speech|sight|hearing|limb)|permanent disability)(?:\s*\((?:once only|payable once)\))?$/i.test(label))return null;
+ const m=/^(\d{1,3}(?:\.\d{1,2})?)\s*(%|per\s*cent|percent)\s+of\s+(the\s+)?(sum\s+(?:insured|assured))\s*,?\s*(up\s+to|capped\s+at|limited\s+to|not\s+exceeding|maximum)\s+(S\$|SGD\s?|\$)\s?([0-9OoIl|][0-9OoIl|,]*(?:\.[0-9OoIl|]{1,2})?)$/i.exec(value);
+ if(!m||Number(m[1])<=0||Number(m[1])>100||unclearFigures(m[6]+m[7]).length!==1)return null;
+ const share=value.slice(0,value.toLowerCase().lastIndexOf(m[5].toLowerCase())).trim().replace(/,$/,"").trim();
+ return {label,quote:row,excerpt:label+"\t"+share,text:label+": "+share+"; the cap amount is unclear on the scan."};
+}
+/** Rate/duration concern is independent of positive geometry. The label,
+ * adjacent column headings and cells identify the affected source only;
+ * malformed/duplicate rows still veto an ordinary fixed or count alias. */
+export function nativeDailyTableConcernRows(page:string){
+ const rows:{line:string;label:string;value:string}[]=[];
+ const lines=page.split(/\r?\n/);
+ const cells=(line:string)=>line.split(/\t|\s{2,}|\s+\|\s+/).map(v=>v.trim()).filter(Boolean);
+ const dailyLabel=/\b(?:hospital|hospitali[sz]ation|inpatient|intensive care|icu|ward|daily)\b[^;\n]{0,60}\b(?:cash|income|allowance|benefit|rate)\b/i;
+ const rateHead=/\b(?:amount|benefit|cash|rate|payment)(?: payable)? per day\b|\b(?:maximum|max\.?) days per (?:admission|stay|confinement)\b/i;
+ for(let i=0;i<lines.length;i++){
+   const line=lines[i].trim(),parts=cells(line);
+   if(parts.length<2||!dailyLabel.test(parts[0]))continue;
+   const prior=lines.slice(0,i).reverse().find(l=>l.trim())??"";
+   // Explicit daily label + multiple columns with a money cell is a
+   // concern even when the other cell is malformed or itself money.
+   const moneyCell=parts.slice(1).some(v=>printedAmount(v).amount!=null&&printedAmount(v).currency!=null);
+   if(!moneyCell||(!rateHead.test(prior)&&parts.length<3))continue;
+   rows.push({line,label:parts[0],value:parts.slice(1).join("\t")});
+ }
+ return rows;
+}
+/** Explicit adjacent native rate/duration header and complete row. Never
+ * use the days column as money, or the daily amount as a lump sum. */
+export function nativeDailyTableSources(page:string){
+ const lines=page.split(/\r?\n/),out:{label:string;quote:string;row:string;amount:number;currency:string;text:string}[]=[];
+ const head=/^(?:benefit|description|item)\t(?:amount|benefit|cash)(?: payable)? per day\tmaximum days per (admission|stay|confinement)$/i;
+ for(let i=0;i<lines.length-1;i++){
+  const unit=head.exec(lines[i].trim())?.[1];if(!unit)continue;
+  const previous=lines.slice(0,i).reverse().find(l=>l.trim())?.trim()??"";
+  if(previous&&!/^(?:schedule of benefits|benefits schedule|table of benefits)(?:\s*\(continued\))?$/i.test(previous))continue;
+  const j=i+1,row=lines[j].trim(),cells=row.split("\t").map(x=>x.trim());if(cells.length!==3)continue;
+  const [label,printed,days]=cells;
+  if(!/^(?:(?:daily|normal ward|hospital|inpatient|intensive care|icu)\s+)*(?:hospital\s+cash|inpatient\s+cash|hospital\s+income|hospital\s+allowance|intensive care\s+cash|icu\s+cash)(?:\s*\((?:normal ward|standard ward|intensive care|icu)\))?$/i.test(label))continue;
+  if(!/^(?:S\$|SG\$|US\$|HK\$|A\$|SGD|USD|HKD|AUD|MYR|RM|EUR|GBP|JPY|€|£|¥)\s?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?$/i.test(printed)||!/^[1-9]\d{0,3}$/.test(days))continue;
+  const figure=printedAmount(printed);if(figure.amount==null||figure.amount<=0||!figure.currency||figure.bare)continue;
+  const quote=lines.slice(i,j+1).join("\n");
+  if(arithmeticQuoteSpans(page,quote).length!==1||arithmeticQuoteSpans(page,row).length!==1)continue;
+  const next=lines.slice(j+1).find(l=>l.trim())?.trim()??"";
+  if(next&&!/^Page \d+ of \d+$|^The schedule of benefits continues on the next page\.?$/i.test(next))continue;
+  out.push({label,quote,row,amount:figure.amount,currency:figure.currency,text:label+": amount per day "+printed+"; maximum days per "+unit+" "+days+"."});
+ }
+ return out;
+}
 const sameSymbolicCap=(cap:NonNullable<ReturnType<typeof symbolicShareCapSource>>,amount:number|null,currency:string|null)=>
  (amount==null&&currency==null)||(amount===cap.amount&&currency===cap.currency);
 /** Negative-only read gate; no calculated amount is newly accepted. */
@@ -799,10 +865,11 @@ async function answerPolicyQuestionInner(args: PolicyAnswerArgs): Promise<Policy
   const conditionAsked = CONDITION_QUESTION.test(askedText) || SUBJECTS.test(askedText);
   // Even the early quoted-rules return must not reopen an unsupported
   // cap through the wrapper's independent figure/premise path.
-  let sourceOnlyCapBlocked=false;
+  let sourceOnlyCapBlocked=false,printedRolePending=false;
   const result = (partial: Partial<PolicyAnswerResult>): PolicyAnswerResult => {
     const r={ handled: false, answer: empty(), kept: [], rejected: [], topics: topics.map((t) => t.key),
       notFound: [], modelCalls: 0, narrated: false, elapsedMs: Date.now() - started, ...partial };
+    if(printedRolePending&&!r.handled){r.handled=true;r.answer={...empty(),summary:"Amount not confirmed from the current documents."};sourceOnlyCapBlocked=true;}
     if(sourceOnlyCapBlocked)symbolicCapAnswers.add(r);
     return r;
   };
@@ -1051,6 +1118,11 @@ async function answerPolicyQuestionInner(args: PolicyAnswerArgs): Promise<Policy
     const page=pagesByDoc.get(r.citation.policyId)?.find(p=>p.page===r.citation.pageStart)?.text??"";
     const quoted=excerpt.match(/“([^”]+)”/)?.[1]??excerpt;
     const first=printedAmount(quoted);
+    // A readable share of an unclear OCR cap or a typed daily table may
+    // not return through generic prose/first-token repair. Only the
+    // exact current scoped source-only role path can use that wording.
+    const overlap=(row:string)=>arithmeticQuoteSpans(page,row).some(a=>arithmeticQuoteSpans(page,quoted).some(b=>a.start<b.end&&b.start<a.end));
+    if(ocrShareConcern(quoted)||nativeDailyTableConcernRows(page).some(d=>overlap(d.line))||page.split(/\r?\n/).some(row=>ocrShareConcern(row)&&overlap(row))){sourceOnlyCapBlocked=true;return true;}
     // Generic fallback lines do not carry a bound member/role assertion.
     // A symbolic cap may only be emitted by the complete verified candidate
     // path below; do not let a paraphrase repeat the same cap as a payout.
@@ -1085,10 +1157,12 @@ async function answerPolicyQuestionInner(args: PolicyAnswerArgs): Promise<Policy
     if (topic !== "premium" && /receipt/i.test(docs.get(docId)?.document_role ?? "")) continue;
     if (topic !== "premium" && /^(?:payable|paid)\s+(?:in|from|by|via)\b|\b(?:medisave|cash)\s+(?:portion|payable|deductible)\b/i.test(row.label.trim())) continue;
     const printed = printedAmount(row.value);
-    if(heldRow(docId,row.page,row.line,row.label)){
+    const unclearShare=ocrShareConcern(row.line);
+    if(unclearShare&&inScope(docId)&&(FULL_LIST.test(askedText)||[...wordsOf(row.label)].some(w=>w.length>=4&&wordsOf(askedText).has(w)))){printedRolePending=true;sourceOnlyCapBlocked=true;}
+    if(unclearShare||heldRow(docId,row.page,row.line,row.label)){
       for(const ownerId of speaksFor.get(docId)??[])candidates.push({id:"row:"+docId+":"+row.page+":"+row.index,source:"row",topic,title:row.label,ownerName:personName(ownerId),
         kind:"policy_fact",subjectId:ownerId,policyId:docId,documentHash:docs.get(docId)?.file_hash??null,page:row.page,
-        text:row.label,amount:null,currency:null,quote:row.line,start:null,end:null,arithmeticHold:true});
+        text:row.label,amount:null,currency:null,quote:row.line,start:null,end:null,arithmeticHold:true,...(unclearShare?{printedRoleOnly:"ocr_share_unclear" as const}:{})});
       continue;
     }
     // Round 7 (port): a row with a figure per column (Employee / Spouse / Child) is this person's column only, named;
@@ -1108,6 +1182,23 @@ async function answerPolicyQuestionInner(args: PolicyAnswerArgs): Promise<Policy
       kind: "policy_fact", subjectId: ownerId, policyId: docId, documentHash: docs.get(docId)?.file_hash ?? null, page: row.page,
       text: row.label + ": " + row.value + (printed.bare ? " (no currency is printed for this amount)" : ""),
       amount: printed.amount, currency: printed.amount != null ? printed.currency : null, quote: row.line, start: null, end: null });
+  }
+  // A rate/duration header is not a plan tier or a fixed payout. The
+  // complete native source candidate still needs fresh scope and old proof.
+  for(const [docId,sourcePages] of pagesByDoc)for(const page of sourcePages){
+    if(paymentOnly(docId))continue;
+    const valid=nativeDailyTableSources(page.text);
+    for(const concern of nativeDailyTableConcernRows(page.text)){
+      if(valid.some(d=>normalPassage(d.row)===normalPassage(concern.line)))continue;
+      const topic=topicOf(concern.label,concern.line,docId,page.page);if(!topic)continue;
+      if(inScope(docId)&&(FULL_LIST.test(askedText)||/\b(?:per day|a day|daily|maximum days)\b/i.test(askedText)&&[...wordsOf(concern.label)].some(w=>w.length>=4&&wordsOf(askedText).has(w)))){printedRolePending=true;sourceOnlyCapBlocked=true;}
+      for(const ownerId of speaksFor.get(docId)??[])candidates.push({id:"held-daily:"+docId+":"+page.page+":"+normalPassage(concern.label),source:"row",topic,title:concern.label,ownerName:personName(ownerId),kind:"policy_fact",subjectId:ownerId,policyId:docId,documentHash:docs.get(docId)?.file_hash??null,page:page.page,text:concern.label,amount:null,currency:null,quote:concern.line,start:null,end:null,printedRoleOnly:"native_daily_table",arithmeticHold:true});
+    }
+    for(const daily of valid){
+    const topic=topicOf(daily.label,daily.quote,docId,page.page);if(!topic)continue;
+    if(inScope(docId)&&(FULL_LIST.test(askedText)||/\b(?:per day|a day|daily|maximum days)\b/i.test(askedText)&&[...wordsOf(daily.label)].some(w=>w.length>=4&&wordsOf(askedText).has(w)))){printedRolePending=true;sourceOnlyCapBlocked=true;}
+    for(const ownerId of speaksFor.get(docId)??[])candidates.push({id:"printed-daily:"+docId+":"+page.page+":"+normalPassage(daily.label),source:"row",topic,title:daily.label,ownerName:personName(ownerId),kind:"policy_fact",subjectId:ownerId,policyId:docId,documentHash:docs.get(docId)?.file_hash??null,page:page.page,text:daily.text,amount:null,currency:null,quote:daily.quote,start:null,end:null,printedRoleOnly:"native_daily_table"});
+    }
   }
   // Round 7: what the schedule prints about itself, when that is what is asked ("as of when?", "who else was on it?", "when did it start?").
   const META_ASKED: [RegExp, RegExp][] = [
@@ -1735,7 +1826,74 @@ async function answerPolicyQuestionInner(args: PolicyAnswerArgs): Promise<Policy
     const now=await currentCap(c,shape,page);
     if(now)currentCaps.set(c,now);
   }
+  // Existing authenticated route supplied the selected person. Re-read the
+  // actual current linked personal page, without inventing actor authority.
+  type PrintedRole={kind:"ocr_share_unclear"|"native_daily_table";text:string;excerpt:string;quote:string;amount:number|null;currency:string|null};
+  const roleWitnesses=new Map<RawCandidate,{candidate:RawCandidate;role:PrintedRole;page:string}>();
+  const currentPrintedRole=async(c:RawCandidate,role:PrintedRole,priorPage:string)=>{
+    if(c.page==null||!c.documentHash||!c.quote||!args.people.some(p=>p.id===c.subjectId))return false;
+    const exclusions=await query<{present:boolean}>("SELECT to_regclass('public.policy_member_exclusions') IS NOT NULL AS present").catch(()=>null);
+    if(!exclusions||exclusions.rows.length!==1)return false;
+    const noExclusion=exclusions.rows[0].present?`AND NOT EXISTS(SELECT 1 FROM policy_member_exclusions x WHERE x.account_id=p.account_id AND x.policy_id=p.id AND x.family_member_id=f.id)`:"";
+    const fresh=await query<{text:string}>(`SELECT pp.text FROM policies p JOIN accounts a ON a.id=p.account_id
+      JOIN family_members f ON f.id=$2 AND f.account_id=p.account_id
+      JOIN policy_members pm ON pm.policy_id=p.id AND pm.account_id=p.account_id AND pm.family_member_id=f.id
+      JOIN policy_pages pp ON pp.policy_id=p.id AND pp.account_id=p.account_id AND pp.page_number=$4
+      WHERE p.account_id=$1 AND p.id=$3 AND p.family_member_id=f.id AND p.file_hash=$5
+        AND ${activePredicate("p")} AND ${activePredicate("a")} AND ${activePredicate("f")}
+        AND p.superseded_at IS NULL AND p.processing_status='ready' AND p.quarantine_status='scan_clean'
+        AND p.scanned_at IS NOT NULL AND NULLIF(p.scan_provider,'') IS NOT NULL
+        AND p.document_role='personal_schedule' AND p.personal_coverage_confirmed=true
+        AND to_jsonb(pp)->>'extraction_method'=$6 AND pm.source<>'scheme_reference_match'
+        AND NOT EXISTS(SELECT 1 FROM policy_members x WHERE x.account_id=p.account_id AND x.policy_id=p.id AND x.family_member_id<>f.id)
+        ${noExclusion}`,[args.accountId,c.subjectId,c.policyId,c.page,c.documentHash,role.kind==="ocr_share_unclear"?"ocr":"native"]).catch(()=>null);
+    if(!fresh||fresh.rows.length!==1||fresh.rows[0].text!==priorPage)return false;
+    if(role.kind==="ocr_share_unclear"){
+      const shape=ocrUnclearShareSource(fresh.rows[0].text,role.quote);
+      return !!shape&&normalPassage(shape.label)===normalPassage(c.title)&&shape.text===role.text&&shape.excerpt===role.excerpt;
+    }
+    const shape=nativeDailyTableSources(fresh.rows[0].text).find(x=>x.quote===role.quote&&normalPassage(x.label)===normalPassage(c.title));
+    return !!shape&&shape.text===role.text&&shape.amount===role.amount&&shape.currency===role.currency;
+  };
+  for(const c of candidates){
+    if(c.source!=="row"||c.page==null||!c.quote||c.tier||c.tierLabel)continue;
+    const page=pagesByDoc.get(c.policyId)?.find(p=>p.page===c.page)?.text??"";
+    const ocr=ocrUnclearShareSource(page,c.quote);
+    const daily=c.printedRoleOnly==="native_daily_table"?nativeDailyTableSources(page).find(x=>x.quote===c.quote):null;
+    const role:PrintedRole|null=ocr&&normalPassage(ocr.label)===normalPassage(c.title)?{kind:"ocr_share_unclear",text:ocr.text,excerpt:ocr.excerpt,quote:ocr.quote,amount:null,currency:null}:
+      daily?{kind:"native_daily_table",text:daily.text,excerpt:daily.quote,quote:daily.quote,amount:daily.amount,currency:daily.currency}:null;
+    if(ocr||c.printedRoleOnly){
+      // Recognized source candidates cannot regain ordinary authority when
+      // the actual current source is missing, foreign, stale or wrong method.
+      if(ocr)c.printedRoleOnly="ocr_share_unclear";
+      narrowQuoted.delete(c.id);
+      if(!role||!await currentPrintedRole(c,role,page)){sourceOnlyCapBlocked=true;continue;}
+    }else continue;
+    c.printedRoleOnly=role.kind;c.symbolicCapSourceOnly=true;c.safeSourceExcerpt=role.excerpt;
+    c.amount=null;c.currency=null;c.text=role.text;c.quote=role.quote;narrowQuoted.delete(c.id);
+    roleWitnesses.set(c,{candidate:c,role,page});
+  }
+  // Same-source aliases are never independently emitted, but a proven
+  // source-only rate/share is not itself a missing benefit. Keep distinct
+  // independently bound equal-value neighbors using the prior overlap gate.
+  const priorDailyConcerns=new Map<string,{line:string;label:string;value:string}[]>();
+  for(const c of candidates)if(c.page!=null&&c.quote){
+    const concerns=nativeDailyTableConcernRows(c.quote);if(!concerns.length)continue;
+    const key=c.policyId+"#"+c.page;
+    priorDailyConcerns.set(key,[...(priorDailyConcerns.get(key)??[]),...concerns]);
+  }
+  const duplicateRoles=candidates.filter(c=>{
+    if(roleWitnesses.has(c))return false;
+    const ownPage=pagesByDoc.get(c.policyId)?.find(p=>p.page===c.page)?.text??"";
+    if(c.printedRoleOnly)return false;
+    return [...roleWitnesses.values()].some(w=>w.candidate.policyId===c.policyId&&w.candidate.page===c.page&&w.candidate.subjectId===c.subjectId&&!!c.quote&&arithmeticHeldSourceMatch(ownPage,[{line:w.role.quote.split("\n").at(-1)!,label:w.candidate.title,value:w.role.quote.split("\t").slice(1).join("\t")}],c.quote,c.title,c.start,c.end))||
+      (!!c.quote&&([...nativeDailyTableConcernRows(ownPage),...(priorDailyConcerns.get(c.policyId+"#"+c.page)??[])].some(w=>arithmeticHeldSourceMatch(ownPage,[w],c.quote,c.title,c.start,c.end))||ownPage.split(/\r?\n/).some(row=>ocrShareConcern(row)&&arithmeticHeldSourceMatch(ownPage,[{line:row,label:row.split("\t")[0],value:row.split("\t").slice(1).join("\t")}],c.quote,c.title,c.start,c.end))||ocrShareConcern(c.quote)));
+  });
+  if(duplicateRoles.length){sourceOnlyCapBlocked=true;printedRolePending=true;}
+  candidates.splice(0,candidates.length,...candidates.filter(c=>!duplicateRoles.includes(c)));
   const selectedArithmetic=candidates.filter(c=>{
+    if(roleWitnesses.has(c))return false;
+    if(c.printedRoleOnly){sourceOnlyCapBlocked=true;return true;}
     if(c.arithmeticHold||heldRow(c.policyId,c.page,c.quote,c.title,c.start,c.end))return true;
     const page=pagesByDoc.get(c.policyId)?.find(p=>p.page===c.page)?.text??"";
     const symbolic=c.quote?symbolicShareCapSource(page,c.quote):null;
@@ -1755,6 +1913,7 @@ async function answerPolicyQuestionInner(args: PolicyAnswerArgs): Promise<Policy
   candidates.splice(0,candidates.length,...candidates.filter(c=>!selectedArithmetic.includes(c)));
   const pages = await pageTexts(args.accountId, docs, candidates.filter((c) => c.page != null && c.page > 0).map((c) => ({ policyId: c.policyId, page: c.page! })));
   for(const witness of currentCaps.values())pages.set(witness.candidate.policyId+"#"+witness.candidate.page,witness.text);
+  for(const witness of roleWitnesses.values())pages.set(witness.candidate.policyId+"#"+witness.candidate.page,witness.page);
   const pageText = (policyId: string, page: number) => pages.get(policyId + "#" + page) ?? null;
   const assertions: Candidate[] = candidates.map((raw) => {
     const { quote, start, end, storedConditions, ...c } = raw;
@@ -1764,18 +1923,39 @@ async function answerPolicyQuestionInner(args: PolicyAnswerArgs): Promise<Policy
     // would be a condition the answer introduced.
     const conditions = (storedConditions ?? []).filter((x) => normalPassage(passage).includes(normalPassage(x).replace(/[.;]+$/, "")));
     // Round 16: a short line built from a stored benefit says the period and conditions its passage prints with it.
-    return { ...c, text: withPrintedQualifiers({ text: c.text, passage, amount: c.amount, conditions }), passage, conditions };
+    // The typed role wording already carries the exact readable unit or
+    // expressly unclear cap. Generic repair must never append OCR digits.
+    return { ...c, text: c.printedRoleOnly?c.text:withPrintedQualifiers({ text: c.text, passage, amount: c.amount, conditions }), passage, conditions };
   });
   const documents: Record<string, AssertionDocument> = {};
   for (const [id, d] of docs) documents[id] = { id, accountId: d.account_id, lifecycleState: d.lifecycle_state, supersededAt: d.superseded_at,
     quarantineStatus: d.quarantine_status, fileHash: d.file_hash, subjectIds: [...(speaksFor.get(id) ?? [])] };
   const verifyCtx = { accountId: args.accountId, people: args.people, documents, pageText };
-  const { kept: keptRaw, rejected } = verifyAssertions(assertions, verifyCtx);
+  // A printed daily rate still has to pass the old amount/currency checker.
+  // Its result is rendered as a rate with max days, never a fixed-card amount.
+  const rateChecks=assertions.filter(a=>a.printedRoleOnly==="native_daily_table").filter(a=>{
+    const witness=[...roleWitnesses.values()].find(w=>w.candidate.id===a.id&&w.candidate.subjectId===a.subjectId);
+    return !witness||!verifyAssertions([{...a,amount:witness.role.amount,currency:witness.role.currency}],verifyCtx).kept.length;
+  });
+  const verifiedRoles=verifyAssertions(assertions.filter(a=>!rateChecks.includes(a)), verifyCtx);
+  const failedPrintedRole=rateChecks.length>0||verifiedRoles.rejected.some(r=>(r.assertion as Candidate).printedRoleOnly);
+  if(failedPrintedRole)sourceOnlyCapBlocked=true;
+  // The complete actual page was used by the old proof. Only its intact
+  // literal share excerpt may cross into later answer binding/persistence,
+  // so corrupted cap digits cannot be revived from kept passages.
+  const keptRaw=verifiedRoles.kept.map(raw=>{
+    const a=raw as Candidate;
+    return a.printedRoleOnly==="ocr_share_unclear"?{...a,passage:a.safeSourceExcerpt!,conditions:[]}:a;
+  });
+  const rejected=verifiedRoles.rejected.map(r=>{
+    const a=r.assertion as Candidate;
+    return a.printedRoleOnly?{...r,assertion:{...a,title:"Benefit amount",text:"Amount not confirmed from the current documents.",passage:"",safeSourceExcerpt:undefined,amount:null,currency:null,conditions:[]}}:r;
+  });
   // A separate source-only witness, never a kept amount/narrator input.
   const readArithmeticCitations=async()=>{
   const arithmeticCitations:ChatCitation[]=[];
   for(const c of selectedArithmetic.slice(0,3)){
-    if(c.page==null||!c.documentHash||!args.people.some(p=>p.id===c.subjectId))continue;
+    if(c.printedRoleOnly||c.page==null||!c.documentHash||!args.people.some(p=>p.id===c.subjectId))continue;
     const matches=(arithmeticRows.get(c.policyId+"#"+c.page)??[]).filter(h=>normalPassage(h.label)===normalPassage(c.title)&&normalPassage(h.line)===normalPassage(c.quote??""));
     if(matches.length!==1)continue;
     const full=matches[0].line;
@@ -1944,7 +2124,7 @@ async function answerPolicyQuestionInner(args: PolicyAnswerArgs): Promise<Policy
     const citation: ChatCitation = { chunkId: a.id, policyId: a.policyId, policyName: docName(a.policyId), insurer: docs.get(a.policyId)?.insurer ?? undefined,
       pageStart: a.page, pageEnd: a.page, personalEvidence: docs.get(a.policyId)?.personal_coverage_confirmed ?? false,
       evidenceLabel: evidenceLabel(a.policyId),
-      excerpt: a.passage.slice(0, 280), documentDate: dateOf(a.policyId), notConfirmedCurrent: outdated(a.policyId) };
+      excerpt: (a.safeSourceExcerpt??a.passage).slice(0, 280), documentDate: dateOf(a.policyId), notConfirmedCurrent: outdated(a.policyId) };
     if (!citations.some((c) => c.chunkId === citation.chunkId)) citations.push(citation);
     return citation;
   };
@@ -2174,7 +2354,7 @@ async function answerPolicyQuestionInner(args: PolicyAnswerArgs): Promise<Policy
   // Facts that exist but could not be verified are not an answer; the caller
   // may still read the documents. A conflict is an answer: shown, explained,
   // never resolved by reading again and picking one.
-  const hasArithmeticHold=selectedArithmetic.length>0;
+  const hasArithmeticHold=selectedArithmetic.length>0||failedPrintedRole;
   const handled = kept.some((a) => a.source !== "expiry") || conflicting.length > 0 || unresolved.length > 0 || replacedNotes.length > 0 || hasArithmeticHold;
   if (!handled) return result({ notFound: topics.map((t) => t.label), rejected });
   let summary = lines.join(" ");
@@ -2264,7 +2444,7 @@ async function answerPolicyQuestionInner(args: PolicyAnswerArgs): Promise<Policy
   if (/\b(?:benefits? (?:table|schedule|list)|schedule of benefits|table of benefits|(?:all|every) (?:of )?(?:the |her |his |my |their )?benefits?|list (?:all |the |every )?benefits)\b/i.test(askedText)) {
     const text = () => [summary, ...details].join("\n").toLowerCase();
     for (const docId of answeredDocs) for (const p of pagesByDoc.get(docId) ?? []) for (const piece of piecesOf(p.text)) {
-      if(heldRow(docId,p.page,piece))continue;
+      if(ocrShareConcern(piece)||heldRow(docId,p.page,piece)||p.text.split(/\r?\n/).some(row=>ocrShareConcern(row)&&arithmeticQuoteSpans(p.text,row).some(a=>arithmeticQuoteSpans(p.text,piece).some(b=>a.start<b.end&&b.start<a.end))))continue;
       if (!unclearFigures(piece).length || !/%|\bsum (?:assured|insured)\b|\bup to\b|\bper (?:day|year|admission)\b|\bpayable\b/i.test(piece)) continue;
       const row = piece.split(/:|\s{2,}|\t/)[0].replace(/\s*\([^)]*\)\s*$/, "").trim();
       if (row.length < 3 || text().includes(row.toLowerCase())) continue;
@@ -2344,6 +2524,12 @@ async function answerPolicyQuestionInner(args: PolicyAnswerArgs): Promise<Policy
   // source or money rather than a partially stale derived answer.
   for(const witness of currentCaps.values()){
     if(!await currentCap(witness.candidate,witness.shape,witness.text)){
+      sourceOnlyCapBlocked=true;
+      return result({handled:true,answer:{...empty(),summary:"Amount not confirmed from the current documents."}});
+    }
+  }
+  for(const witness of roleWitnesses.values()){
+    if(!await currentPrintedRole(witness.candidate,witness.role,witness.page)){
       sourceOnlyCapBlocked=true;
       return result({handled:true,answer:{...empty(),summary:"Amount not confirmed from the current documents."}});
     }

@@ -147,6 +147,36 @@ async function main() {
   if (controls.length) { out("DETECTOR SELF-TEST FAILED:\n- " + controls.join("\n- ")); process.exit(1); }
   const unit = await import("./r10/unit");
   const unitFails = await unit.unitControls();
+  const {ocrUnclearShareSource,nativeDailyTableSources,nativeDailyTableConcernRows}=await import("@/lib/chat/policy-answer");
+  const {mendOcrRows}=await import("@/lib/documents/messy");
+  const check=(ok:unknown,what:string)=>{if(!ok)unitFails.push("printed role: "+what);};
+  const scan=mendOcrRows("SCHEDULE OF BENEFITS\nEar1y stage cancer\n25% of sum assured, up to\nS$12,5OO\nAngioplasty (once only)  10% of sum assured, up to S$5,0OO");
+  for(const [label,share] of [["Early stage cancer","25%"],["Angioplasty (once only)","10%"]]){
+    const row=scan.split("\n").find(l=>l.startsWith(label+"\t"))!;
+    const shape=ocrUnclearShareSource(scan,row);
+    check(shape&&shape.label===label&&shape.text.includes(share)&&/unclear on the scan/i.test(shape.text)&&!/\$|\d[OoIl|]/.test(shape.text+shape.excerpt),label+" intact share, no monetary token");
+    for(const bad of [row.replace(/[Oo]/g,"0"),row.replace(share,"2O%"),row.replace("sum assured","S$50,000"),row.replace(label,"Annual premium"),row+", subject to approval"]){
+      check(!ocrUnclearShareSource(bad,bad),label+" unsupported form");
+    }
+    check(!ocrUnclearShareSource(scan+"\n"+row,row),label+" duplicate");
+    check(!ocrUnclearShareSource(scan,row.split("\t")[1]),label+" clipped");
+  }
+  const rate="Benefit\tAmount per day\tMaximum days per admission\nDaily hospital cash (normal ward)\tS$200\t365\nThe schedule of benefits continues on the next page.";
+  const daily=nativeDailyTableSources(rate);
+  check(daily.length===1&&daily[0].amount===200&&daily[0].currency==="SGD"&&/amount per day S\$200/.test(daily[0].text)&&/maximum days per admission 365/.test(daily[0].text),"complete daily role");
+  for(const bad of [rate.replace("365","S$365"),rate.replace("Amount per day","Amount"),rate.replace("Maximum days per admission","Monthly premium"),rate.replace("normal ward","unknown"),rate.replace("S$200","$200"),rate.replace("365","365–400"),rate.replace("The schedule of benefits continues on the next page.","Subject to age 65"),"Only for Plan B members aged 65 or above\n"+rate,"No benefit before approval from the insurer.\n"+rate,rate+"\n"+rate]){
+    check(nativeDailyTableSources(bad).length===0,"ambiguous or wrong daily role");
+  }
+  const equalNeighbor="Fracture of arm\tS$200";
+  for(const concerning of [rate,rate+"\n"+rate,"Only for Plan B members aged 65 or above\n"+rate,rate.replace("Amount per day","Amount"),rate.replace("Maximum days per admission","Monthly premium"),rate.replace("The schedule of benefits continues on the next page.","Subject to age 65")]){
+    const roles=nativeDailyTableConcernRows(concerning+"\n"+equalNeighbor);
+    check(roles.some(r=>r.label==="Daily hospital cash (normal ward)")&&roles.every(r=>r.label!=="Fracture of arm"),"malformed/duplicate daily concern separate from equal neighbor");
+  }
+  for(const third of ["365 days per admission","N/A","S$365"]){
+    const malformed="Benefit\tAmount\tMaximum\nDaily hospital cash (normal ward)\tS$200\t"+third+"\n"+equalNeighbor;
+    check(nativeDailyTableSources(malformed).length===0&&nativeDailyTableConcernRows(malformed).length===1&&nativeDailyTableConcernRows(malformed)[0].label==="Daily hospital cash (normal ward)","malformed third cell remains a concern, separate equal neighbor");
+  }
+  check(nativeDailyTableConcernRows(equalNeighbor).length===0,"ordinary equal neighbor not a daily role");
   if (unitFails.length) failures.push(...unitFails.map((f) => "unit: " + f));
   out("unit controls: " + (unitFails.length ? unitFails.length + " failing" : "ok"));
 
@@ -235,6 +265,22 @@ async function main() {
         hits.push(...R10.detectR10(a, { question: t.say, expect: e }, g10));
         const all = visibleFields(a).map((f) => f.text).join("\n");
         const said = visibleFields(a).filter((f) => !/quote|citation/.test(f.where)).map((f) => f.text).join("\n");
+        // Actual existing route and original authored turns; no additional
+        // model/provider request. Require the customer-visible role and its
+        // own current citation, not a fixed cap/payment.
+        if(t.say==="How much does Mama's Golden Years pay for early stage cancer?"||t.say==="What's the angioplasty benefit on Mama's CI policy?"||t.say==="Read me the benefits table on Mama's CI scan"){
+          const askedEarly=t.say.includes("early stage")||t.say.includes("benefits table"),askedAngio=t.say.includes("angioplasty")||t.say.includes("benefits table");
+          const proper=(!askedEarly||/Early stage cancer[^\n]{0,100}25%[^\n]{0,100}unclear/i.test(said))&&(!askedAngio||/Angioplasty[^\n]{0,100}10%[^\n]{0,100}unclear/i.test(said));
+          const sameDoc=(a.citations??[]).some(c=>c.policyId===h.docs.ciscan&&c.pageStart===2);
+          if(!proper||!sameDoc||(a.policyStatedLimits??[]).some(c=>c.citation.policyId===h.docs.ciscan&&[12500,5000].includes(c.amount))||/S\$12(?:,5[Oo0][Oo0])?\b|S\$5(?:,0[Oo0][Oo0])?\b/i.test(said))
+            hits.push({rule:"unclear printed share not preserved safely",text:"expected exact own share, per-label unclear cap and no confirmed/clipped cap"});
+        }
+        if(t.say==="How much does Mama's CareCash pay per day in hospital?"){
+          const proper=/amount per day S\$200/i.test(said)&&/maximum days per admission 365/i.test(said);
+          const sameDoc=(a.citations??[]).some(c=>c.policyId===h.docs.carecash&&c.pageStart>0);
+          if(!proper||!sameDoc||(a.policyStatedLimits??[]).some(c=>c.citation.policyId===h.docs.carecash&&[200,365].includes(c.amount)))
+            hits.push({rule:"daily rate role lost",text:"expected exact own daily rate and separate maximum days, not fixed card"});
+        }
         for (const m of Array.isArray(e.mentions) ? e.mentions : e.mentions ? [e.mentions] : []) if (!m.test(all)) hits.push({ rule: "answer ignores the question", text: "expected " + m + " in: " + a.summary.slice(0, 220) });
         if (e.notMentions) { const m = said.match(e.notMentions); if (m) hits.push({ rule: "answer says what it must not", text: m[0] + " in: " + a.summary.slice(0, 220) }); }
         const same = repeatedAnswer(prev, t.say, a); if (same) hits.push(same);
@@ -245,6 +291,47 @@ async function main() {
       records.push(rec);
       if (dump) appendFileSync(dump, JSON.stringify(rec) + "\n");
     }
+  }
+  // Same actual uploaded synthetic pages, no additional hosted/provider
+  // request. Method/duplicate/stale/foreign source controls on the public
+  // answer helper, after the original battery so no fixture mutation can
+  // affect those 209 turns.
+  const {answerPolicyQuestion}=await import("@/lib/chat/policy-answer");
+  const owner=F.PEOPLE.filter(p=>p.id===F.AHLIAN);
+  const fields=(answer:Awaited<ReturnType<typeof answerPolicyQuestion>>)=>JSON.stringify(answer.answer);
+  const probe=async(question:string,people:typeof owner=owner,accountId:string=F.ACCOUNT)=>answerPolicyQuestion({accountId,question,people});
+  const fail=(ok:unknown,what:string)=>{if(!ok)failures.push("printed role current source: "+what);};
+  for(const [kind,docId,question,marker,expectedMethod] of [
+    ["OCR",h.docs.ciscan,"How much does Mama's Golden Years pay for early stage cancer?",/25% of sum assured/i,"ocr"],
+    ["daily",h.docs.carecash,"How much does Mama's CareCash pay per day in hospital?",/amount per day S\$200/i,"native"]
+  ] as const){
+    const rows=(await h.db.query<{page_number:number;text:string;extraction_method:string}>("SELECT page_number,text,extraction_method FROM policy_pages WHERE account_id=$1 AND policy_id=$2 ORDER BY page_number",[F.ACCOUNT,docId])).rows;
+    const page=rows.find(p=>kind==="OCR"?p.page_number===2:nativeDailyTableSources(p.text).length>0);
+    if(!page||page.extraction_method!==expectedMethod){fail(false,kind+" exact actual source/method missing");continue;}
+    const good=await probe(question);fail(good.handled&&good.modelCalls===0&&marker.test(fields(good))&&good.answer.citations.some(c=>c.policyId===docId&&c.pageStart===page.page_number),kind+" current positive");
+    fail(!good.answer.policyStatedLimits.some(c=>c.citation.policyId===docId&&(kind==="OCR"?[12500,5000]:[200,365]).includes(c.amount)),kind+" no fixed amount card");
+    if(kind==="OCR")fail(!/S\$12,5OO|S\$12,500|S\$5,0OO|S\$5,000/i.test(JSON.stringify(good)),kind+" no cap token in returned roles");
+    const foreign=await probe(question,F.PEOPLE.filter(p=>p.id===F.BOONHUAT));
+    fail(!marker.test(fields(foreign))&&!foreign.answer.citations.some(c=>c.policyId===docId),kind+" wrong person");
+    const other=await probe(question,[{id:F.OTHER_PERSON,display_name:"Tay Hui Min",preferred_name:"Hui Min",relationship:"self"}],F.OTHER_ACCOUNT);
+    fail(!marker.test(fields(other))&&!other.answer.citations.some(c=>c.policyId===docId),kind+" foreign household");
+    const shape=kind==="OCR"?page.text.split("\n").find(l=>ocrUnclearShareSource(page.text,l)?.label==="Early stage cancer"):nativeDailyTableSources(page.text)[0]?.quote;
+    if(!shape){fail(false,kind+" exact role source missing");continue;}
+    try{
+      const mutations:[string,string][]=[[page.text,expectedMethod==="ocr"?"native":"ocr"],[page.text+"\n"+shape,expectedMethod],[page.text.replace(shape,"No current benefit amount is printed here."),expectedMethod]];
+      if(kind==="daily")mutations.push([page.text.replace(shape,shape.replace(/amount per day/i,"Amount")),expectedMethod],[page.text.replace(shape,"Only for Plan B members aged 65 or above\n"+shape),expectedMethod]);
+      for(const [text,method] of mutations){
+        await h.db.query("UPDATE policy_pages SET text=$3,extraction_method=$4 WHERE account_id=$1 AND policy_id=$2 AND page_number=$5",[F.ACCOUNT,docId,text,method,page.page_number]);
+        const bad=await probe(question);
+        fail(!marker.test(fields(bad))&&!bad.answer.policyStatedLimits.some(c=>c.citation.policyId===docId&&(kind==="OCR"?[12500,5000]:[200,365]).includes(c.amount)),kind+" wrong method/duplicate/stale held");
+        fail(!bad.answer.citations.some(c=>c.policyId===docId&&c.excerpt?.includes(shape)),kind+" no stale source excerpt");
+        const said=[bad.answer.summary,...bad.answer.details].join("\n");
+        if(kind==="daily")fail(!/S\$200\b|S\$365\b|maximum days per admission 365/i.test(said)&&!bad.answer.citations.some(c=>c.policyId===docId&&/Daily hospital cash.*S\$200|Amount per day.*Maximum days/i.test(c.excerpt??"")),kind+" no stale amount/count or source-bearing role");
+      }
+    }finally{
+      await h.db.query("UPDATE policy_pages SET text=$3,extraction_method=$4 WHERE account_id=$1 AND policy_id=$2 AND page_number=$5",[F.ACCOUNT,docId,page.text,page.extraction_method,page.page_number]);
+    }
+    const restored=await probe(question);fail(marker.test(fields(restored))&&restored.answer.citations.some(c=>c.policyId===docId&&c.pageStart===page.page_number),kind+" restored current positive");
   }
   const byRule = new Map<string, number>();
   for (const r of records) for (const x of r.hits) byRule.set(x.rule, (byRule.get(x.rule) ?? 0) + 1);
