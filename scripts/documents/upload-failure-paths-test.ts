@@ -414,13 +414,13 @@ test("OCR down with no backup reader (Baidu refuses, the AI reader is off): the 
   assert.deepEqual(read.filter((p) => p.notRead).map((p) => p.pageNumber), [2, 4], "every page not read is marked, so its number is stored");
   const message = storedNotes(read);
   assert.deepEqual(unreadPageNumbers(message), [2, 4]);
-  assert.equal(notReadPagesAdvice(message)?.what, "Pages 2 and 4 are scanned pages that have not been read yet, so anything printed only there is not available.");
+  assert.equal(notReadPagesAdvice(message)?.what, "Pages 2 and 4 are scans that need their first reading before they can support answers.");
   const label = documentReadLabel({ processing_status: "ready", processing_message: message });
   assert.equal(label.fullyRead, false);
-  assert.equal(label.label, "Some pages not read");
+  assert.equal(label.label, "Pages to check");
   const summary = readingFinishedSummary([{ processing_status: "ready", processing_message: message }], name);
   assert.equal(summary.problem, true);
-  assert.match(summary.text, /We couldn't read pages 2 and 4 of Made-up Travel Certificate yet\. Answers won't use those pages until they're read\./);
+  assert.match(summary.text, /Made-up Travel Certificate: pages 2 and 4 need another reading before they can support answers\./);
   notBlamingFile(summary.text);
 });
 
@@ -431,10 +431,10 @@ test("partial pages failed in OCR (Baidu down, the backup reader can't make out 
   assert.deepEqual(read.filter((p) => p.unreadable).map((p) => p.pageNumber), [4]);
   const message = storedNotes(read);
   assert.equal(message, "Ready. Page 4 could not be read, so anything printed only there is not available.");
-  assert.equal(unreadablePagesAdvice(message)?.title, "A page couldn’t be read");
-  assert.equal(documentReadLabel({ processing_status: "ready", processing_message: message }).label, "Some pages not read");
+  assert.equal(unreadablePagesAdvice(message)?.title, "Page to check");
+  assert.equal(documentReadLabel({ processing_status: "ready", processing_message: message }).label, "Pages to check");
   assert.match(readingFinishedSummary([{ processing_status: "ready", processing_message: message }], name).text,
-    /We couldn't read page 4 of Made-up Travel Certificate yet\. Answers won't use that page until it's read\./);
+    /Made-up Travel Certificate: page 4 needs another reading before it can support answers\./);
 });
 
 test("a blank scanned page the reader says is blank is read (nothing printed), not named as unread", async () => {
@@ -494,15 +494,15 @@ test("partial pages failed: the card and the finished line name pages 4 and 7, a
   const message = errors.withPageNotes("Ready.", [errors.unreadablePagesNote([7, 4])]);
   assert.equal(message, "Ready. Pages 4 and 7 could not be read, so anything printed only there is not available.");
   const card = unreadablePagesAdvice(message)!;
-  assert.equal(card.title, "Some pages couldn’t be read");
+  assert.equal(card.title, "Pages to check");
   assert.match(card.next, /^Use Read again to try those pages once more\./);
   assert.deepEqual(unreadPageNumbers(message), [4, 7]);
-  assert.equal(documentReadLabel({ processing_status: "ready", processing_message: message }).label, "Some pages not read");
+  assert.equal(documentReadLabel({ processing_status: "ready", processing_message: message }).label, "Pages to check");
   const one = readingFinishedSummary([{ processing_status: "ready", processing_message: message }], name);
-  assert.equal(one.text, "We couldn't read pages 4 and 7 of Made-up Travel Certificate yet. Answers won't use those pages until they're read. See below for what to do.");
+  assert.equal(one.text, "Made-up Travel Certificate: pages 4 and 7 need another reading before they can support answers. See below for what to do.");
   shown(one.text.slice(0, 220));
   const single = readingFinishedSummary([{ processing_status: "ready", processing_message: "Ready. " + errors.unreadablePagesNote([4]) }], name);
-  assert.match(single.text, /We couldn't read page 4 of Made-up Travel Certificate yet\. Answers won't use that page until it's read\./);
+  assert.match(single.text, /Made-up Travel Certificate: page 4 needs another reading before it can support answers\./);
   // Two documents partly read and one failed: counted, never "ready".
   const many = readingFinishedSummary([
     { processing_status: "ready", processing_message: message },
@@ -510,10 +510,10 @@ test("partial pages failed: the card and the finished line name pages 4 and 7, a
     { processing_status: "failed", processing_message: null },
     { processing_status: "ready", processing_message: "Ready." },
   ], name);
-  assert.equal(many.text, "One document could not be read. 2 documents weren't fully read yet. See below for what to do.");
+  assert.equal(many.text, "One document could not be read. 2 documents have details to check. See below for what to do.");
   // One document read but with some amounts not used: said as that, not "wasn't fully read" (DC, 21 Nov, PW9 screen).
   const amounts = readingFinishedSummary([{ processing_status: "ready", processing_message: "Read in part. Some amounts on pages 3 and 4 could not be checked against the page image, so they are shown as not checked and not used; the rest of those pages agreed and is used." }], name);
-  assert.equal(amounts.text, "Made-up Travel Certificate was read, but some amounts on it aren't used yet. See below for what to do.");
+  assert.equal(amounts.text, "Made-up Travel Certificate has details to check before they can be confirmed. See below for what to do.");
   // The "Reading … again…" line is the one the page clears when the reading finishes; other notices stay.
   assert.ok(isReadingNotice(readingNotice("Made-up Plan", "again")) && isReadingNotice(readingNotice("Made-up Plan", "with the password you entered")));
   assert.ok(!isReadingNotice("Deleted Made-up Plan. It is no longer used in answers, and Home has been updated."));
@@ -538,6 +538,34 @@ test("a blank page with nothing printed is not called unread; only a fully read 
   assert.deepEqual(unreadPageNumbers("Ready. Pages 4 and 7 were great."), []);
   assert.equal(documentReadLabel({ processing_status: "failed", processing_message: null }).label, "Could not be read");
   assert.equal(documentReadLabel({ processing_status: "extracting", processing_message: null }).fullyRead, false);
+});
+
+test("calm document states preserve uncertainty and exact page/count distinctions", () => {
+  const held = "Read in part. 2 cover amounts could not be checked word for word against the document's pages, so they are not shown as confirmed.";
+  const unit = "Read in part. 1 cover amount is printed in UDIs, an inflation-linked unit rather than a currency, so it is not shown as an amount.";
+  const cases = [
+    [held, "Details to check"], [unit, "Policy units"],
+    [errors.DOCUMENT_READ_IN_PART_MESSAGE, "Cover to check"], [errors.DOCUMENT_READ_IN_PART_FINAL_MESSAGE, "Details to check"],
+    ["Ready. " + errors.unreadablePagesNote([4]), "Pages to check"], ["Ready. " + errors.notReadPagesNote([2, 5]), "Pages to check"],
+  ] as const;
+  for (const [message,label] of cases) {
+    const doc={processing_status:"ready",processing_message:message};
+    assert.deepEqual(documentReadLabel(doc),{label,fullyRead:false,tone:"partial"});
+    const summary=readingFinishedSummary([doc],name);assert.equal(summary.problem,true);
+    assert.doesNotMatch(label+" "+summary.text,/Some amounts not used|Some pages not read|weren't fully read yet|aren't used yet|Home has been updated/);
+  }
+  assert.match(readingFinishedSummary([{processing_status:"ready",processing_message:errors.DOCUMENT_READ_IN_PART_MESSAGE}],name).text,/automatic cover check was scheduled/);
+  assert.doesNotMatch(readingFinishedSummary([{processing_status:"ready",processing_message:errors.DOCUMENT_READ_IN_PART_MESSAGE}],name).text,/checking cover|will try|we’ll try|currently checking/i);
+  assert.doesNotMatch(readingFinishedSummary([{processing_status:"ready",processing_message:errors.DOCUMENT_READ_IN_PART_FINAL_MESSAGE}],name).text,/automatic cover check was scheduled/);
+  assert.deepEqual(unreadPageNumbers("Ready. "+errors.unreadablePagesNote([4])+" "+errors.notReadPagesNote([2,5])),[2,4,5]);
+  const page=readFileSync("app/policies/page.tsx","utf8");
+  assert.match(page,/part\.next && <details className="warning-next"[^\n]*<\/small><\/details>/);
+  assert.doesNotMatch(page,/data-testid="read-in-part"[^\n]*readAgainButton/);
+  assert.doesNotMatch(page,/data-testid=\{`review-note-\$\{note\.key\}`\}[^\n]*readAgainButton/);
+  assert.match(page,/!cardHasInlineReread\(policy\) && policy\.processing_status === "ready" && \(manageOpen\(policy\) \|\| cardAsksReread\(policy\)\)/);
+  assert.match(page,/!manageOpen\(policy\) && !cardAsksReread\(policy\) && !cardHasInlineReread\(policy\)/);
+  assert.match(page,/pending\.automaticWasScheduled \? "Cover to check" : "Details to check"/);
+  assert.match(page,/const readAgainButton = !canManage \? null/);
 });
 
 test("Home and Coverage count a ready document with an unread page as not fully read", async () => {

@@ -3133,3 +3133,64 @@ button.nav-more-link { width: 100%; border: 0; background: transparent; font-fam
   .home-cards .coverage-card.covered { padding-block: var(--sp-2); gap: var(--sp-1); }
   .home-cards .coverage-grid[data-cols] { row-gap: var(--sp-4); }
 }
+
+/* Home overview: the wallet keeps category colour and a folded policy-sheet corner.
+   The first read is a person, their file-backed cover, and one clear question.
+   Secondary document context follows the action panels; no evidence or state is hidden. */
+.dashboard-page .home-top { grid-template-columns: minmax(0, 1fr) minmax(300px, 360px); gap: var(--sp-4); }
+.dashboard-page .home-cards-head { align-items: center; gap: var(--sp-2); }
+.dashboard-page .home-cards-head h1 { font-size: var(--fs-3xl); letter-spacing: -.03em; }
+.dashboard-page .home-cards .member-strip { padding: 0; }
+.dashboard-page .home-cards .member-pills { gap: var(--sp-1); }
+.dashboard-page .home-cards .member-pill { min-height: 56px; padding-inline: var(--sp-3); }
+.home-cover-scope { margin: var(--sp-2) 0 calc(-1 * var(--sp-2)); color: var(--muted); font-size: var(--fs-sm); font-weight: 600; }
+.dashboard-page .home-cards .coverage-grid[data-cols] { padding-bottom: var(--sp-2); gap: var(--sp-3); }
+.dashboard-page .home-cards .coverage-card.covered { min-height: 0; border-radius: var(--r-md) 0 var(--r-md) var(--r-md); padding: var(--sp-3); gap: var(--sp-2);
+  box-shadow: inset 0 1px 0 var(--cover-top), 0 5px 0 -2px color-mix(in srgb, var(--cover) 48%, var(--bg)); }
+.dashboard-page .home-cards .coverage-card.covered::before { background: radial-gradient(100% 100% at 100% 0, var(--cover-sheen), transparent 75%); }
+.dashboard-page .home-cards .coverage-card.covered::after { width: 16px; height: 16px; }
+.dashboard-page .home-cards .coverage-card.covered .coverage-top { margin: 0; gap: var(--sp-2); padding-right: var(--sp-2); }
+.dashboard-page .home-cards .coverage-card.covered .coverage-icon { width: 34px; height: 34px; border-radius: var(--r-sm); }
+.dashboard-page .home-cards .coverage-name { font-size: var(--fs-md); font-weight: 650; line-height: 1.25; }
+.dashboard-page .home-cards .coverage-source { font-size: var(--fs-sm); line-height: 1.4; color: var(--on-cover-2); }
+.dashboard-page .home-cards .coverage-card.covered .coverage-status { padding-top: var(--sp-2); padding-right: var(--sp-3); border-top: 1px solid var(--cover-top); }
+.dashboard-page .home-card-open { position: absolute; right: var(--sp-3); bottom: var(--sp-3); color: var(--on-cover-2); }
+.dashboard-page .home-card-open .icon { width: 16px; height: 16px; }
+.dashboard-page .home-ask-panel { box-shadow: none; border: 1px solid var(--line); border-radius: var(--r-lg); top: var(--sp-4); padding: var(--sp-4); gap: var(--sp-3); }
+.dashboard-page .home-ask-panel h2 .title-icon { display: inline-grid; margin: 0; width: 36px; height: 36px; }
+.dashboard-page .home-ask-panel > p { color: var(--muted); }
+.dashboard-page .home-ask-panel .home-ask-examples { padding-top: var(--sp-1); }
+.dashboard-page .home-ask-panel .home-ask-examples button { min-height: 48px; }
+.dashboard-page .home-details { margin-top: var(--sp-4); display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: start; gap: var(--sp-3); }
+.dashboard-page .home-details:empty { display: none; }
+.dashboard-page .home-details > :only-child { grid-column: 1 / -1; }
+.dashboard-page .home-details .home-dates, .dashboard-page .home-details .home-gaps { margin: 0; padding: var(--sp-3); }
+.dashboard-page .home-details .home-gaps { border-radius: var(--r-lg); border-width: 1px; }
+.dashboard-page .home-details .home-dates { border-radius: var(--r-lg); }
+.dashboard-page .home-details .home-gaps h2, .dashboard-page .home-details .home-dates h2 { font-size: var(--fs-lg); }
+.dashboard-page .home-lapse-notes { margin: 0; background: var(--surface); color: var(--ink-2); border: 1px solid var(--line-strong); border-radius: var(--r-md); padding: var(--sp-3) var(--sp-3) var(--sp-3) var(--sp-5); line-height: 1.5; }
+.dashboard-page [data-testid="home-lapse-warnings"], .dashboard-page [data-testid="home-pay-asks"] { background: var(--warn-tint); color: var(--warn-text); border-color: var(--warn-line); }
+.dashboard-page .home-attention-title { margin-top: 0; }
+@media (max-width: 1000px) {
+  .dashboard-page .home-top { grid-template-columns: minmax(0,1fr); }
+  .dashboard-page .home-details { grid-template-columns: minmax(0,1fr); }
+}
+@media (max-width: 620px) {
+  .dashboard-page { padding-top: var(--sp-4); }
+  .dashboard-page .home-cards-head h1 { font-size: var(--fs-xl); }
+  .dashboard-page .home-cards .member-pill { min-height: 48px; padding-inline: var(--sp-2); }
+  .dashboard-page .home-cards .coverage-grid[data-cols] { gap: var(--sp-3) var(--sp-2); }
+  .dashboard-page .home-cards .coverage-card.covered { padding: var(--sp-2) var(--sp-3) var(--sp-3); }
+  .dashboard-page .home-cards .coverage-card.covered .coverage-icon { width: 30px; height: 30px; }
+  .dashboard-page .home-cards .coverage-name { font-size: var(--fs-sm); }
+  .dashboard-page .home-cards .coverage-source { font-size: var(--fs-xs); }
+  .dashboard-page .home-ask-panel { padding: var(--sp-3); }
+}
+@media (prefers-reduced-motion: reduce) { .dashboard-page .home-cards .coverage-card.covered:hover { transform: none; } }
+
+/* The Home redesign must keep all five tab words within a narrow phone.
+   Preserve existing label sizing, touch heights and flexible widths; remove only side padding here. */
+@media (max-width: 380px) {
+  .app-shell:has(.dashboard-page) .nav.nav-tabbed { inline-size: 100%; max-inline-size: 100%; min-inline-size: 0; }
+  .app-shell:has(.dashboard-page) .nav.nav-tabbed .nav-item { min-inline-size: 0; padding-inline: 0; }
+}

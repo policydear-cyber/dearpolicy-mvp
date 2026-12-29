@@ -42,7 +42,7 @@ test("a search index that failed says so, never that a page wasn't found", () =>
 test("amounts not source-verified say the figure couldn't be checked word for word, never that the page wasn't found (TE2 round 80 #5)", () => {
   assert.deepEqual(keys("2 extracted coverage items could not be source-verified"), ["source"]);
   const [note] = reviewNotes("1 coverage item could not be source-verified");
-  assert.equal(note.what, "Some cover amounts in it couldn’t be checked word for word against its pages, so they aren’t used in answers yet.");
+  assert.equal(note.what, "Some cover details still need checking against the policy pages. Until confirmed, those details are not used in answers. This does not mean you have no cover.");
   assert.doesNotMatch(note.what, /find the page/);
   // With an unknown part beside it, still one note.
   assert.equal(reviewNotes("1 coverage item could not be source-verified; Something new went wrong").length, 1);
@@ -77,6 +77,9 @@ test("an unknown reason or none keeps the old sentence: nothing flagged goes uns
   assert.deepEqual(keys(null), ["source"]);
   assert.deepEqual(keys(""), ["source"]);
   assert.deepEqual(keys("Something new went wrong"), ["source"]);
+  assert.doesNotMatch(reviewNotes("Something new went wrong")[0].what, /find the page|amounts not used|no cover/i);
+  assert.match(reviewNotes("Something new went wrong")[0].what, /doesn’t say exactly why/);
+  assert.match(reviewNotes("1 coverage item could not be source-verified")[0].step!, /Read again/);
 });
 test("the Documents card renders these notes, not one fixed sentence", () => {
   const page = readFileSync("app/policies/page.tsx", "utf8");
