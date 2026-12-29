@@ -43,13 +43,13 @@ jobs:
       - name: Chat answers and claim screens render cleanly (phone, desktop, dark)
         run: |
           npm run e2e:r8-render -- --forbid-only
-          node -e 'const r=require("./e2e-results/r8-playwright.json"); if(r.stats?.expected!==597||r.stats?.unexpected!==0||r.stats?.flaky!==0||r.stats?.skipped!==0)throw Error("expected all 597 display cases to pass without skips"); const tests=[]; const walk=s=>{for(const p of s.specs||[])if((p.file||s.file||"").endsWith("r8-guided-facts.spec.ts"))tests.push(...p.tests);for(const c of s.suites||[])walk(c)}; for(const s of r.suites||[])walk(s); if(tests.length!==7||tests.some(t=>t.status!=="expected"||t.results?.length!==1||t.results[0].status!=="passed"))throw Error("guided display gate: expected 7 non-skipped passing cases"); console.log("guided display gate: 7 passed, 0 skipped");'
+          node -e 'const r=require("./e2e-results/r8-playwright.json"); if(r.stats?.expected!==594||r.stats?.unexpected!==0||r.stats?.flaky!==0||r.stats?.skipped!==0)throw Error("expected all 594 display cases to pass without skips"); const tests=[]; const walk=s=>{for(const p of s.specs||[])if((p.file||s.file||"").endsWith("r8-guided-facts.spec.ts"))tests.push(...p.tests);for(const c of s.suites||[])walk(c)}; for(const s of r.suites||[])walk(s); if(tests.length!==7||tests.some(t=>t.status!=="expected"||t.results?.length!==1||t.results[0].status!=="passed"))throw Error("guided display gate: expected 7 non-skipped passing cases"); console.log("guided display gate: 7 passed, 0 skipped");'
       - name: App log on failure
         if: failure()
         run: tail -n 150 logs/app.log
 
   # Real mode layout; fixed synthetic household/API responses via browser fixtures.
-  # Separate from the existing 597 explicit-off display cases; neither mode may skip.
+  # Separate from the existing 594 explicit-off display cases; neither mode may skip.
   guided-entry:
     runs-on: ubuntu-24.04
     timeout-minutes: 20

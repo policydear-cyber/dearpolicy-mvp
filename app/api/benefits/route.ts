@@ -11,7 +11,7 @@ import { activePredicate } from "@/lib/lifecycle/scopes";
 import { requireHouseholdContext, requireHouseholdOwnerContext, routeErrorResponse } from "@/lib/auth/request-context";
 import { isWarmPing } from "@/lib/http/warm-ping";
 import { limitOpenEndpoint } from "@/lib/http/open-endpoint-limit";
-import { coverageForBenefit,describeBenefitFormula,describeScheduleTerm,isScheduleTerm,shareBound,shareCapNote,ensureBenefitSchema,isRulelessCoverLine,looksLikeCoverageLine,namesNoBenefit,repairStoredRules,reviewedBenefitFormula,type CatalogBenefit } from "@/lib/policies/benefit-catalog";
+import { coverageForBenefit,describeBenefitFormula,describeScheduleTerm,isScheduleTerm,ensureBenefitSchema,isRulelessCoverLine,looksLikeCoverageLine,namesNoBenefit,repairStoredRules,reviewedBenefitFormula,type CatalogBenefit } from "@/lib/policies/benefit-catalog";
 
 import { documentName,loadPolicyInventory } from "@/lib/policies/inventory";
 import { ensureConditionSchema } from "@/lib/policies/condition-catalog";
@@ -37,9 +37,6 @@ import { trustedPolicyStatePredicate } from "@/lib/policies/trusted";
 import { nameToCheckNotes } from "@/lib/policies/name-to-check-notes";
 import { notListedDocuments } from "@/lib/policies/benefits-not-listed";
 import { recorded } from "@/lib/inputs/record";
-import { benefitsDisplayHoldScoped,concerningBenefitValue,heldConditionDisplay,type DisplaySource,type HeldSourceSpan } from "@/lib/policies/benefit-display-hold";
-import { locatePassage } from "@/lib/documents/evidence";
-import { arithmeticAmountNeedsHold,symbolicShareCapSource } from "@/lib/chat/policy-answer";
 
 export const runtime="nodejs";
 
@@ -64,9 +61,6 @@ type Row={
   conditions:unknown;requirements:unknown;needs_review:boolean;reviewed_at:string|null;basis_inferred:boolean;
   original_filename:string;insurer:string|null;document_role:string|null;document_product:string|null;document_policy_number:string|null;
   owner_names:string[]|null;tier:string|null;row_kind:string|null;
-  source_text:string|null;source_method:string|null;source_hash:string|null;
-  source_start:string|null;source_end:string|null;source_verified:string|null;
-  source_owned:boolean;source_released:boolean;
 };
 
 type ConditionRow={id:string;policy_id:string;product_name:string|null;condition_kind:string;
@@ -87,7 +81,6 @@ const CONDITIONS_SQL=`SELECT c.id,c.policy_id,c.product_name,c.condition_kind,c.
           WHERE c.account_id=$1
             AND ($2::uuid IS NULL OR EXISTS (
                   SELECT 1 FROM policy_members pm
-                   JOIN family_members f ON f.id=pm.family_member_id AND f.account_id=pm.account_id AND ${activePredicate("f")}
                    WHERE pm.policy_id=c.policy_id AND pm.account_id=c.account_id AND pm.family_member_id=$2::uuid))
           ORDER BY c.product_name NULLS FIRST,c.condition_kind,c.source_page`;
 export async function GET(request:NextRequest){
@@ -98,77 +91,23 @@ export async function GET(request:NextRequest){
   try{
     const url=new URL(request.url);
     const member=url.searchParams.get("familyMemberId");
-    const empty=()=>NextResponse.json({benefits:[],conditions:[],notListed:[],namesToCheck:{},documentKinds:{},summary:{total:0,needsYou:0,unreadable:0,usable:0,documents:0,unclaimed:0}},{headers:{"Cache-Control":"private, no-store"}});
-    if(member&&!isUuid(member))return empty();
+    if(member&&!isUuid(member))return NextResponse.json({benefits:[],summary:{total:0,needsYou:0,unreadable:0,usable:0,documents:0,unclaimed:0}});
     // How long each part took, sent as Server-Timing so a slow load on the live site can be told apart (sign-in, the
     // stored rows, the documents' cover, the benefit table, conditions). Durations only, nothing about the household.
     const started=performance.now(),timings:string[]=[];let mark=started;
     const lap=(name:string)=>{const now=performance.now();timings.push(`${name};dur=${(now-mark).toFixed(0)}`);mark=now;};
     const ctx=await requireHouseholdContext(request),accountId=ctx.householdId;
-    const memberCurrent=async()=>!member||(await query("SELECT f.id FROM family_members f WHERE f.id=$1 AND f.account_id=$2 AND "+activePredicate("f"),[member,accountId])).rows.length===1;
-    const selectedDocs=async()=>{
-      if(!member)return null;
-      const exclusion=(await query<{t:string|null}>("SELECT to_regclass('public.policy_member_exclusions')::text AS t")).rows[0]?.t;
-      const omit=exclusion?`AND NOT EXISTS(SELECT 1 FROM policy_member_exclusions ex WHERE ex.account_id=p.account_id AND ex.policy_id=p.id AND ex.family_member_id=f.id)`:"";
-      const linked=await query<{id:string}>(`SELECT p.id::text AS id FROM policies p JOIN policy_members pm ON pm.policy_id=p.id AND pm.account_id=p.account_id
-        JOIN family_members f ON f.id=pm.family_member_id AND f.account_id=pm.account_id AND ${activePredicate("f")}
-        WHERE p.account_id=$1 AND f.id=$2 AND ${activePredicate("p")} AND p.superseded_at IS NULL ${omit} ORDER BY p.id`,[accountId,member]);
-      return new Set(linked.rows.map(r=>r.id));
-    };
-    if(!await memberCurrent())return empty();
-    const memberDocs=await selectedDocs();
     lap("auth");
-    // A zero-benefit schedule can still show conditions, cover names and
-    // derived table metadata. Bind the whole authorized ancillary read to a
-    // statement-visible current inventory witness, before any ancillary read
-    // and immediately before sending. Hash fixed, scoped records inside PG
-    // rather than carrying the document text to the JS signature. This is
-    // not a serializable lock or a proof against an ABA lifecycle change.
-    await ensureBenefitSchema();
-    await ensureConditionSchema().catch(()=>undefined);
-    const scopeWitness=async()=>{
-      const scopedTables=[
-        "policies","policy_members","policy_pages","policy_benefits","policy_coverages","policy_cover_conditions",
-        "policy_reference_coverages","policy_detected_people","policy_member_exclusions","policy_name_dismissals",
-        "benefit_readings","benefit_figure_confirmations","family_members","benefit_links","benefit_confirmations","household_members","policy_chunks"
-      ] as const;
-      const optional=await query<{name:string;present:boolean}>("SELECT name,to_regclass('public.'||name) IS NOT NULL AS present FROM unnest($1::text[]) AS q(name)",[scopedTables]);
-      const present=new Set(optional.rows.filter(r=>r.present===true).map(r=>r.name));
-      const accountOnly=new Set<string>(["family_members","benefit_links","benefit_confirmations"]);
-      const currentPolicy=(expr:string)=>`EXISTS (SELECT 1 FROM policies p WHERE p.id=${expr} AND p.account_id=$1 AND ${activePredicate("p")} AND p.superseded_at IS NULL)`;
-      const digest=(table:string,filter:string,projection="to_jsonb(r)")=>
-        `(SELECT encode(sha256(convert_to(coalesce(string_agg(h,'' ORDER BY h),''),'UTF8')),'hex') FROM
-          (SELECT encode(sha256(convert_to((${projection})::text,'UTF8')),'hex') AS h FROM ${table} r WHERE ${filter}) witness_rows)`;
-      // Every table/column interpolation comes from the literal inventory
-      // above, never a request. Missing optional relations remain explicit.
-      const witness=scopedTables.map(table=>{
-        if(!present.has(table))return "'missing'::text";
-        if(table==="household_members")return digest(table,"r.household_id=$1");
-        if(table==="policies")return digest(table,`r.account_id=$1 AND ${activePredicate("r")} AND r.superseded_at IS NULL`);
-        if(table==="family_members")return digest(table,`r.account_id=$1 AND ${activePredicate("r")}`);
-        if(accountOnly.has(table))return digest(table,"r.account_id=$1");
-        if(table==="policy_chunks")return digest(table,`r.account_id=$1 AND ${currentPolicy("r.policy_id")}`,"jsonb_build_array(r.id,r.policy_id,r.page_start,r.page_end)");
-        return digest(table,`r.account_id=$1 AND ${currentPolicy("r.policy_id")}`);
-      });
-      const result=await query<{schedule_scope_witness:string}>(`SELECT jsonb_build_array(
-        encode(sha256(convert_to(to_jsonb(a)::text,'UTF8')),'hex'),${witness.join(",")})::text AS schedule_scope_witness
-        FROM accounts a WHERE a.id=$1 AND ${activePredicate("a")}
-          AND EXISTS(SELECT 1 FROM household_members hm WHERE hm.household_id=a.id AND hm.user_id=$2)`,[accountId,ctx.userId]);
-      return result.rows.length===1?result.rows[0].schedule_scope_witness:null;
-    };
-    const changed=()=>NextResponse.json({error:"The benefit schedule changed. Open it again."},{status:409,headers:{"Cache-Control":"private, no-store"}});
-    const initialScope=await scopeWitness();
-    if(!initialScope)return changed();
     // The household's benefit table, built at most once per request and started now, so its page checks run while the
     // stored rows below are fetched. Both uses below share it; without the table nothing is built.
     const tableTimer=performance.now();let tableMs:number|null=null;
-    const initialTableMode=import("@/lib/benefit-table/app").then(async({benefitTableLive,appDb})=>({enabled:await benefitTableLive(accountId),appDb}));
-    const rawTableOnce=initialTableMode.then(async({enabled,appDb})=>{
-      if(!enabled)return null;
+    const tableOnce=import("@/lib/benefit-table/app").then(async({ benefitTableLive,appDb })=>{
+      if(!(await benefitTableLive(accountId)))return null;
       const { tableFor }=await import("@/lib/benefit-table/service");
       return tableFor(appDb,accountId);
     }).finally(()=>{tableMs=performance.now()-tableTimer;});
-    rawTableOnce.catch(()=>undefined);
+    tableOnce.catch(()=>undefined);
+    await ensureBenefitSchema();
     // The household's contracts and the documents' conditions do not depend on the benefit rows, so they are fetched
     // while the rows are (Benefits load, 31 Oct: on a cold start rows, inventory and conditions ran one after another).
     // Each keeps its own failure handling below: a failed contract list leaves amounts unjoined, failed conditions none.
@@ -176,36 +115,16 @@ export async function GET(request:NextRequest){
       `SELECT id,display_name,preferred_name,relationship FROM family_members WHERE account_id=$1 AND ${activePredicate()}`,[accountId])
       .then(people=>loadPolicyInventory(accountId,people.rows).catch(()=>null));
     inventoryOnce.catch(()=>undefined);
-    const conditionRowsOnce=query<ConditionRow>(CONDITIONS_SQL,[accountId,member||null]);
+    const conditionRowsOnce=ensureConditionSchema().then(()=>query<ConditionRow>(CONDITIONS_SQL,[accountId,member||null]));
     conditionRowsOnce.catch(()=>undefined);
-    const conditionRowsResult=await conditionRowsOnce.catch(()=>null);
-    const readRows=async()=>{
-      // Older schemas may not have the optional exclusion table yet. Its
-      // absence cannot establish new source authority. Check on each read.
-      const exclusion=(await query<{t:string|null}>("SELECT to_regclass('public.policy_member_exclusions')::text AS t")).rows[0]?.t;
-      const notExcluded=exclusion?`NOT EXISTS (SELECT 1 FROM policy_member_exclusions ex WHERE ex.account_id=p.account_id AND ex.policy_id=p.id AND ex.family_member_id=f.id)`:`false`;
-      const rows=await query<Row>(
+    const rows=await query<Row>(
       `SELECT b.id,b.policy_id,b.product_name,b.benefit_name,b.traits,b.formula_kind,b.formula_value::text,
               b.currency,b.fact_key,b.offset_days,b.maximum_days,b.source_page,b.quote,
               b.conditions,b.requirements,b.needs_review,b.reviewed_at::text,b.basis_inferred,
               p.original_filename,p.insurer,p.document_role,p.product_name AS document_product,p.policy_number AS document_policy_number,
-              owners.names AS owner_names,x.tier,x.row_kind,
-              page.text AS source_text,page.method AS source_method,p.file_hash AS source_hash,
-              x.source_start,x.source_end,x.source_verified,
-              (p.processing_status='ready' AND p.quarantine_status='scan_clean' AND p.scanned_at IS NOT NULL AND NULLIF(p.scan_provider,'') IS NOT NULL) AS source_released,
-              EXISTS(SELECT 1 FROM policy_members pm JOIN family_members f ON f.id=pm.family_member_id AND f.account_id=pm.account_id AND ${activePredicate("f")}
-                WHERE pm.policy_id=p.id AND pm.account_id=p.account_id AND p.family_member_id=f.id
-                  AND ($2::uuid IS NULL OR f.id=$2::uuid) AND p.document_role='personal_schedule' AND p.personal_coverage_confirmed=true
-                  AND pm.source<>'scheme_reference_match' AND ${notExcluded}
-                  AND NOT EXISTS(SELECT 1 FROM policy_members other WHERE other.policy_id=p.id AND other.account_id=p.account_id AND other.family_member_id<>f.id)) AS source_owned
+              owners.names AS owner_names,x.tier,x.row_kind
          FROM policy_benefits b
          JOIN policies p ON p.id=b.policy_id AND p.account_id=b.account_id AND p.superseded_at IS NULL AND ${activePredicate("p")}
-         JOIN accounts a ON a.id=p.account_id AND ${activePredicate("a")}
-         LEFT JOIN LATERAL (
-              SELECT CASE WHEN count(*)=1 THEN min(pp.text) ELSE NULL END AS text,
-                     CASE WHEN count(*)=1 THEN min(to_jsonb(pp)->>'extraction_method') ELSE NULL END AS method
-                FROM policy_pages pp WHERE pp.policy_id=b.policy_id AND pp.account_id=b.account_id AND pp.page_number=b.source_page
-         ) page ON true
          LEFT JOIN LATERAL (
               SELECT array_agg(f.display_name ORDER BY f.display_name) AS names
                 FROM policy_members pm
@@ -214,114 +133,17 @@ export async function GET(request:NextRequest){
          ) owners ON true
          -- The optional columns, read from the row once each (tier, row kind and duplicate are absent on older schemas):
          -- read inside the duplicate check, the row was turned into JSON once per document of the household (Benefits load).
-         CROSS JOIN LATERAL (SELECT j->>'tier' AS tier,j->>'row_kind' AS row_kind,j->>'duplicate_of_policy_id' AS duplicate_of,j->>'source_text_start' AS source_start,j->>'source_text_end' AS source_end,j->>'passage_verified' AS source_verified FROM (SELECT to_jsonb(b) AS j) bj) x
-        WHERE b.account_id=$1 AND EXISTS(SELECT 1 FROM household_members hm WHERE hm.household_id=b.account_id AND hm.user_id=$3)
+         CROSS JOIN LATERAL (SELECT j->>'tier' AS tier,j->>'row_kind' AS row_kind,j->>'duplicate_of_policy_id' AS duplicate_of FROM (SELECT to_jsonb(b) AS j) bj) x
+        WHERE b.account_id=$1
           -- The same policy uploaded twice: one set of rows (see markDuplicates),
           -- as long as the kept document is still here.
           AND NOT EXISTS (SELECT 1 FROM policies k WHERE k.account_id=b.account_id AND k.id=x.duplicate_of::uuid
                 AND k.superseded_at IS NULL AND ${activePredicate("k")})
           AND ($2::uuid IS NULL OR EXISTS (
                 SELECT 1 FROM policy_members pm
-                 JOIN family_members f ON f.id=pm.family_member_id AND f.account_id=pm.account_id AND ${activePredicate("f")}
-                 WHERE pm.policy_id=b.policy_id AND pm.account_id=b.account_id AND pm.family_member_id=$2::uuid AND ${exclusion?notExcluded:"true"}))
+                 WHERE pm.policy_id=b.policy_id AND pm.account_id=b.account_id AND pm.family_member_id=$2::uuid))
         ORDER BY b.needs_review DESC,coalesce(b.product_name,p.original_filename),b.benefit_name,b.source_page,x.tier`,
-      [accountId,member||null,ctx.userId]);
-      return rows;
-    };
-    const rows=await readRows();
-    // Concern recognition and source authority are separate. An old raw row
-    // cannot earn a new monetary figure from the page or repair machinery.
-    const offset=(v:string|null)=>v!=null&&/^\d+$/.test(v)&&Number.isSafeInteger(Number(v))?Number(v):null;
-    const currentNative=(row:Row)=>row.source_owned===true&&row.source_released===true&&row.source_method==="native"&&
-      typeof row.source_hash==="string"&&/^(?:sha256:)?[a-f\d]{64}$/i.test(row.source_hash)&&
-      Number.isSafeInteger(row.source_page)&&row.source_page!>0&&typeof row.source_text==="string"&&!!row.source_text.trim();
-    const currentProof=(row:Row):DisplaySource|null=>typeof row.source_text==="string"&&row.source_text.trim()?{
-      text:row.source_text,start:offset(row.source_start),end:offset(row.source_end),
-      passageVerified:currentNative(row)&&row.source_verified==="true"}:null;
-    const protectedRows=new Map<string,{row:Row;status:"held"|"fixed_original_only"|"source_only_term"|"legacy_original_only"|"symbolic_source_only";quote:string|null;visible:boolean;symbolicValue:string|null}>();
-    const pageHolds=new Map<string,{text:string|null;spans:HeldSourceSpan[];unlocated:boolean}>();
-    const unknownPage=new Set<string>();
-    const pageKey=(policyId:string,page:number|null)=>policyId+":"+page;
-    for(const row of rows.rows){
-      if(row.reviewed_at)continue; // Existing explicit human review unchanged.
-      const source=currentProof(row),value=row.formula_value==null?null:Number(row.formula_value);
-      const stored={name:row.benefit_name,quote:row.quote,kind:row.formula_kind,value:Number.isFinite(value as number)?value:null,currency:row.currency,
-        basisInferred:row.basis_inferred,rowKind:row.row_kind,tier:row.tier,reviewed:false,conditions:row.conditions,offsetDays:row.offset_days,maximumDays:row.maximum_days};
-      // A physical flattened line can contain many independent written rows.
-      // Reuse the current source-local arithmetic gate for clipped operands;
-      // do not treat unrelated words/amounts on that line as one expression.
-      const rawConcern=concerningBenefitValue(row.quote??"");
-      const scopedConcern=source&&row.quote?arithmeticAmountNeedsHold(source.text,row.quote,row.quote,stored.value,stored.currency,source.passageVerified===true?source.start:null,source.passageVerified===true?source.end:null,row.benefit_name):false;
-      // A known machine citation cannot become a legacy amount when its
-      // page is absent, empty or ambiguous. Human-reviewed rows already
-      // bypass this negative gate; unquoted historical rows are unchanged.
-      const decision=!source&&Number.isSafeInteger(row.source_page)&&row.source_page!>0&&row.quote?.trim()?
-        {status:"held" as const,quote:null}:benefitsDisplayHoldScoped(stored,source,scopedConcern);
-      // Reuse the shared exact symbolic source shape and the pre-existing
-      // cap role verifier. A complete current verified printed rule is useful
-      // as wording, but neither its fraction nor its ceiling is a fixed payout.
-      const symbolic=source&&row.quote?symbolicShareCapSource(source.text,row.quote):null;
-      const fraction=symbolic?Number(symbolic.value.match(/^\d+(?:\.\d+)?/)?.[0])/100:null;
-      const role=symbolic?shareBound(row.quote,row.benefit_name):null;
-      const normalize=(v:string)=>v.trim().replace(/\s+/g," ").toLowerCase();
-      const symbolicBound=!!symbolic&&!!source&&currentNative(row)&&source.passageVerified===true&&source.start!=null&&source.end!=null&&source.start>=0&&source.end>source.start&&source.end<=source.text.length&&
-        normalize(source.text.slice(source.start,source.end))===normalize(row.quote)&&normalize(symbolic.label)===normalize(row.benefit_name)&&
-        row.formula_kind==="sum_insured"&&fraction!=null&&Number.isFinite(fraction)&&stored.value===fraction&&
-        (row.currency==null||row.currency===symbolic.currency)&&row.basis_inferred===false&&row.offset_days==null&&row.maximum_days==null&&!row.tier&&
-        (row.row_kind==null||row.row_kind==="benefit")&&role?.kind==="cap"&&role.amount===symbolic.amount&&role.currency===symbolic.currency&&
-        Array.isArray(row.conditions)&&row.conditions.every(c=>typeof c==="string"&&!!c.trim()&&(normalize(symbolic.value).includes(normalize(c))||normalize(c)===normalize(shareCapNote(symbolic.amount,symbolic.currency))));
-      if(decision.status==="legacy"&&!rawConcern&&!symbolicBound)continue;
-      const quote=symbolicBound?row.quote:decision.status==="legacy"?(rawConcern&&currentNative(row)?row.quote:null):currentNative(row)?decision.quote:null;
-      // A legacy delegation for a concerned row is its original independently
-      // checked role only, never table/repair/plan-derived augmentation. If
-      // source authority is absent, keep a neutral source-free hold instead.
-      let status: "held"|"fixed_original_only"|"source_only_term"|"legacy_original_only"|"symbolic_source_only"=symbolicBound?"symbolic_source_only":!currentNative(row)||!quote?"held":decision.status==="legacy"?"legacy_original_only":decision.status;
-      // A verified original value is not permission to discard a possible
-      // attached limitation. An unlocalized/overlapping independent condition
-      // keeps it source-only unless the exact same cap role is independently
-      // repeated with identical currency/value/unit and no other qualification.
-      if(status!=="held"&&status!=="source_only_term"){
-        const span=quote&&row.source_text?locatePassage(row.source_text,quote):null;
-        const ambiguous=!conditionRowsResult||conditionRowsResult.rows.some(c=>{
-          if(c.policy_id!==row.policy_id||c.source_page!=null&&c.source_page!==row.source_page)return false;
-          if(c.source_page==null||!span||!row.source_text)return true;
-          if(heldConditionDisplay(row.source_text,c.quote,[span],false,true)==="ordinary")return false;
-          const exact=quote!.trim().replace(/\s+/g," ")===c.quote.trim().replace(/\s+/g," ");
-          const eventScope=/\bper claim\s*$/i.test(quote!)?"per_claim":/\bper accident\s*$/i.test(quote!)?"per_accident":null;
-          const capAmount=symbolicBound&&symbolic?symbolic.amount:stored.value;
-          const duplicateCap=exact&&(row.formula_kind==="expense_cap"||symbolicBound)&&c.condition_kind==="sub_limit"&&c.amount_basis==="fixed"&&
-            c.amount!=null&&Number(c.amount)===capAmount&&((eventScope!=null&&c.scope===eventScope)||(symbolicBound&&eventScope==null&&c.scope==null))&&
-            !c.cause&&!c.carve_out&&c.days==null&&!c.condition_names?.length&&!c.needs_review;
-          return !duplicateCap;
-        });
-        if(ambiguous)status="held";
-      }
-      const visible=!looksLikeCoverageLine(row.benefit_name)&&!namesNoBenefit(row.benefit_name,row.quote)&&!isRulelessCoverLine({benefitName:row.benefit_name,quote:row.quote,formulaKind:row.formula_kind,formulaValue:row.formula_value});
-      protectedRows.set(row.id,{row,status,quote:currentNative(row)?quote:null,visible,symbolicValue:status==="symbolic_source_only"&&symbolic?symbolic.value:null});
-      if(row.source_page==null){unknownPage.add(row.policy_id);continue;}
-      const key=pageKey(row.policy_id,row.source_page),held=pageHolds.get(key)??{text:row.source_text,spans:[],unlocated:false};
-      if(held.text!==row.source_text)held.unlocated=true;
-      const exact=quote&&held.text?locatePassage(held.text,quote):null;
-      if(exact&&held.text&&held.text.split(/\r?\n/).filter(l=>l.trim().replace(/\s+/g," ")===quote!.trim().replace(/\s+/g," ")).length===1)
-        held.spans.push(exact);
-      else held.unlocated=true;
-      pageHolds.set(key,held);
-    }
-    const derivedAllowed=(policyId:string,page:number|null,quote:string|null|undefined,hasDerivedNumber=true)=>{
-      if(memberDocs&&!memberDocs.has(policyId)||unknownPage.has(policyId))return false;
-      if(page==null)return ![...pageHolds.keys()].some(k=>k.startsWith(policyId+":"));
-      const h=pageHolds.get(pageKey(policyId,page));
-      return !h||heldConditionDisplay(h.text,quote??"",h.spans,h.unlocated,hasDerivedNumber)==="ordinary";
-    };
-    const policyHasHold=(policyId:string)=>unknownPage.has(policyId)||[...pageHolds.keys()].some(k=>k.startsWith(policyId+":"));
-    const pageHasHold=(policyId:string,page:number)=>unknownPage.has(policyId)||pageHolds.has(pageKey(policyId,page));
-    const sourceAllowed=(source:{documentId:string;page:number;excerpt:string}|null|undefined)=>!source||derivedAllowed(source.documentId,source.page,source.excerpt);
-    const tableOnce=rawTableOnce.then(built=>built?{...built,table:{...built.table,people:built.table.people.map(person=>({...person,
-      rows:person.rows.filter(row=>sourceAllowed(row.source)&&sourceAllowed(row.baseSource)&&sourceAllowed(row.capSource)&&sourceAllowed(row.coverSource)&&
-        !(policyHasHold(row.source.documentId)&&(row.moreBelow||row.quoted?.length||row.besideAmount))),
-      covers:person.covers.filter(cover=>sourceAllowed(cover.source)&&!(policyHasHold(cover.source.documentId)&&(cover.paidPart||cover.fallingWords||cover.setsSum||cover.setsDeath||cover.payPart)))
-    }))}}:null);
-    tableOnce.catch(()=>undefined);
+      [accountId,member||null]);
     // A table's numbered rows in number order, not text order ("2." before "10.").
     rows.rows=inNumberedOrder(rows.rows);
     lap("rows");
@@ -344,8 +166,7 @@ export async function GET(request:NextRequest){
     // Which sum insured each rule would be calculated against — the join that
     // decides whether a "% of Sum Insured" row ever becomes money. Shown, so a
     // wrong or missing join is a thing a person can see and fix.
-    const rawInventory=await inventoryOnce;
-    const inventory=rawInventory?{...rawInventory,contracts:rawInventory.contracts.map(c=>({...c,coverages:c.coverages.filter(v=>derivedAllowed(v.policyId,v.sourcePage,v.evidenceText))}))}:null;
+    const inventory=await inventoryOnce;
     lap("inventory");
     const contractsByDocument=new Map<string,typeof inventory extends null?never:NonNullable<typeof inventory>["contracts"]>();
     for(const contract of inventory?.contracts??[])
@@ -368,7 +189,7 @@ export async function GET(request:NextRequest){
         needsReview:row.needs_review,basisInferred:row.basis_inferred,
         needsConfirmation:row.basis_inferred&&!row.reviewed_at,reviewedAt:row.reviewed_at,rowKind:row.row_kind??null};
     };
-    const usableRows=rows.rows.filter(row=>!protectedRows.has(row.id)&&!looksLikeCoverageLine(row.benefit_name)&&!namesNoBenefit(row.benefit_name,row.quote)
+    const usableRows=rows.rows.filter(row=>!looksLikeCoverageLine(row.benefit_name)&&!namesNoBenefit(row.benefit_name,row.quote)
       &&!isRulelessCoverLine({benefitName:row.benefit_name,quote:row.quote,formulaKind:row.formula_kind,formulaValue:row.formula_value}));
     const resolved=new Map(repairStoredRules(usableRows.map(asCatalog)).map(entry=>[entry.id,entry]));
     // Either/or amounts: the same row worked out two ways for one person (a share of a fixed limit in one table, a share
@@ -413,7 +234,7 @@ export async function GET(request:NextRequest){
                JOIN policies p ON p.id=pp.policy_id AND p.account_id=pp.account_id AND ${activePredicate("p")}
               WHERE pp.account_id=$1 AND pp.policy_id=ANY($2::uuid[]) AND pp.page_number=ANY($3::int[])`,
             [accountId,[...new Set(wanted.map(row=>row.policy_id))],[...new Set(wanted.map(row=>row.source_page as number))]]);
-          for(const pg of pages.rows)if(!pageHasHold(pg.policy_id,pg.page_number))pageTexts.set(pg.policy_id+":"+pg.page_number,pg.text??"");
+          for(const pg of pages.rows)pageTexts.set(pg.policy_id+":"+pg.page_number,pg.text??"");
         }
       }catch(error){console.warn("Benefit table unavailable for Benefits:",error instanceof Error?error.message:error);}
     }
@@ -446,17 +267,16 @@ export async function GET(request:NextRequest){
            JOIN policies p ON p.id=pp.policy_id AND p.account_id=pp.account_id AND ${activePredicate("p")}
           WHERE pp.account_id=$1 AND pp.policy_id=ANY($2::uuid[]) AND pp.page_number=ANY($3::int[])`,
         [accountId,[...new Set(optional.map(row=>row.policy_id))],[...new Set(optional.map(row=>row.source_page as number))]]);
-      for(const pg of pages.rows)if(!pageHasHold(pg.policy_id,pg.page_number))rowPages.set(pg.policy_id+":"+pg.page_number,pg.text??"");
+      for(const pg of pages.rows)rowPages.set(pg.policy_id+":"+pg.page_number,pg.text??"");
     }catch(error){console.warn("Pages unavailable for Benefits:",error instanceof Error?error.message:error);}
     // "An early stage payment is taken off the major stage amount.": said on both benefits (lib/benefit-table/taken-off.ts).
     const ties=new Map<string,{names:string[];said:TakenOff[]}>();
     if(usableRows.length)try{
-      const rawPages=await query<{policy_id:string;page_number:number;text:string|null}>(
-        `SELECT pp.policy_id,pp.page_number,pp.text FROM policy_pages pp
+      const pages=await query<{policy_id:string;text:string|null}>(
+        `SELECT pp.policy_id,pp.text FROM policy_pages pp
            JOIN policies p ON p.id=pp.policy_id AND p.account_id=pp.account_id AND ${activePredicate("p")}
           WHERE pp.account_id=$1 AND pp.policy_id=ANY($2::uuid[]) AND pp.text ~* $3 ORDER BY pp.policy_id,pp.page_number`,
         [accountId,[...new Set(usableRows.map(row=>row.policy_id))],TAKEN_OFF_SQL]);
-      const pages={rows:rawPages.rows.filter(pg=>!pageHasHold(pg.policy_id,pg.page_number))};
       for(const id of new Set(pages.rows.map(pg=>pg.policy_id)))ties.set(id,{names:[...new Set(usableRows.filter(row=>row.policy_id===id).map(row=>row.benefit_name))],said:takenOffSentences(pages.rows.filter(pg=>pg.policy_id===id).map(pg=>({text:pg.text??""})),{product:usableRows.find(row=>row.policy_id===id)?.product_name,people:usableRows.flatMap(row=>row.owner_names??[]),benefits:usableRows.filter(row=>row.policy_id===id).map(row=>row.benefit_name)})});
     }catch(error){console.warn("Pages unavailable for Benefits:",error instanceof Error?error.message:error);}
     const tiesOf=(row:Row,said:string[])=>{const t=ties.get(row.policy_id);return t?takenOffFor(row.benefit_name,t.names,t.said,{line:row.quote}).filter(x=>!said.some(c=>c.toLowerCase().includes(x.replace(/[.]$/,"").toLowerCase()))):[];};
@@ -489,7 +309,7 @@ export async function GET(request:NextRequest){
     // stored rule still has none. A failed read leaves "currency not stated".
     const bareAmounts=new Map<string,BareAmount>(usableRows.map(row=>{const stub=resolved.get(row.id)!;return [row.id,{policyId:row.policy_id,page:row.source_page,value:stub.formulaValue,quote:row.quote,currency:stub.currency,kind:isScheduleTerm(row.row_kind)?"term":stub.formulaKind}];}));
     const settingsCurrency=await settingsCurrencyFor(accountId,[...bareAmounts.values()]).catch(()=>()=>null);
-    const ordinaryBenefits=usableRows.filter(row=>{const whose=whoseOf.get(row.id);return !(member&&whose&&!whose.has(member));}).map(row=>{
+    const benefits=usableRows.filter(row=>{const whose=whoseOf.get(row.id);return !(member&&whose&&!whose.has(member));}).map(row=>{
       const stub=resolved.get(row.id)!;
       const whose=whoseOf.get(row.id)??null;
       const formula={
@@ -579,40 +399,11 @@ export async function GET(request:NextRequest){
         alternatives:alternativesFor(row),
       };
     });
-    const scopedBenefits=[...protectedRows.values()].filter(entry=>entry.visible).map(({row,status,quote,symbolicValue})=>{
-      const known=!!quote&&currentNative(row);
-      const symbolicOnly=status==="symbolic_source_only";
-      const held=status==="held"||status==="source_only_term";
-      const sourceOnlyRule=held||symbolicOnly;
-      const value=sourceOnlyRule||row.formula_value==null?null:Number(row.formula_value);
-      const currency=sourceOnlyRule?null:row.currency;
-      const formulaKind=sourceOnlyRule?"none" as const:row.formula_kind as CatalogBenefit["formulaKind"];
-      const sourceOnly=status==="source_only_term";
-      const needsConfirmation=!sourceOnlyRule&&row.basis_inferred&&!row.reviewed_at;
-      const attention=symbolicOnly?"typed_source_rule" as const:held?"typed_hold" as const:isScheduleTerm(row.row_kind)?null:attentionFor({needsConfirmation,formulaKind,maximumDays:row.maximum_days,factKey:row.fact_key});
-      const conditions=sourceOnlyRule?[]:Array.isArray(row.conditions)?row.conditions.map(String):[];
-      const sourceValue=known?quote!.split("\t").slice(1).join("\t").trim():"";
-      const pays=symbolicOnly?symbolicValue!:held?(known?"Amount not confirmed. Check the policy wording below or ask your insurer.":"Amount not confirmed from the current documents."):
-        status==="fixed_original_only"?describeBenefitFormula({formulaKind,formulaValue:value,currency,factKey:null,offsetDays:null,maximumDays:null,quote:quote!,benefitName:row.benefit_name,reviewedAt:null}):sourceValue;
-      return {
-        id:row.id,policyId:row.policy_id,productName:known?row.product_name??row.document_product:null,
-        wholeSum:null,foundSum:false,calculatedAgainst:[],benefitName:known?row.benefit_name:"Benefit amount",traits:[],
-        formulaKind,formulaValue:value,currency,factKey:null,offsetDays:null,maximumDays:null,
-        pays,printedBeside:null,tier:null,rowKind:known?row.row_kind??"benefit":"benefit",
-        sourcePage:known?row.source_page:null,quote:known?quote!:"",nameSuffix:null,
-        conditions,paidClaim:null,fallsNote:null,replacedNote:null,startsLater:null,planColumns:false,planFigure:null,
-        requirements:[],needsReview:!sourceOnlyRule&&row.needs_review,reviewedAt:null,needsConfirmation,
-        attention,typedSourceTerm:sourceOnly,
-        documentName:known?nameOf(row):"Current documents",insurer:known?row.insurer:null,documentRole:known?row.document_role:null,
-        owners:known?row.owner_names??[]:[],documentOwners:known?row.owner_names??[]:[],alternatives:null,
-      };
-    });
-    const benefits=[...ordinaryBenefits,...scopedBenefits];
     // A policy document with cover on file that gives no row here is named, so a whole policy is never left out of
     // this page without a word (lib/policies/benefits-not-listed.ts). Its own person's view only, as the rows are.
     // A policy in the name of somebody not in Family says so under its heading, for whoever it counts for (TE2 round 187). Optional.
     const toCheck=await nameToCheckNotes(accountId).catch(()=>new Map<string,Map<string,string>>());
-    const namesToCheck=Object.fromEntries([...toCheck].filter(([id])=>!member||id===member).flatMap(([,notes])=>[...notes].filter(([id])=>!memberDocs||memberDocs.has(id))));
+    const namesToCheck=Object.fromEntries([...toCheck].filter(([id])=>!member||id===member).flatMap(([,notes])=>[...notes]));
     let notListed:{id:string;name:string}[]=[];
     try{
       const candidates=await query<{id:string;product_name:string|null;original_filename:string;insurer:string|null;document_role:string|null;policy_number:string|null}>(
@@ -626,7 +417,7 @@ export async function GET(request:NextRequest){
           ORDER BY p.created_at`,[accountId,[...REFERENCE_ROLES,...NO_COVER_READING_ROLES],member||null]);
       const listedIds=new Set(benefits.map(b=>b.policyId));
       notListed=notListedDocuments(
-        candidates.rows.filter(d=>!memberDocs||memberDocs.has(d.id)).map(d=>({id:d.id,policyNumber:d.policy_number,name:documentNames.get(d.id)??documentName({product_name:d.product_name,original_filename:d.original_filename,insurer:d.insurer,document_role:d.document_role,policy_number:d.policy_number})})),
+        candidates.rows.map(d=>({id:d.id,policyNumber:d.policy_number,name:documentNames.get(d.id)??documentName({product_name:d.product_name,original_filename:d.original_filename,insurer:d.insurer,document_role:d.document_role,policy_number:d.policy_number})})),
         rows.rows.filter(r=>listedIds.has(r.policy_id)).map(r=>({id:r.policy_id,policyNumber:r.document_policy_number})));
     }catch{/* Nothing named: the page reads as before. */}
     // The other half of every document: what these covers do NOT pay. Shown on
@@ -635,9 +426,8 @@ export async function GET(request:NextRequest){
     let conditions:{id:string;policyId:string;documentName:string;cover:string|null;kind:string;
       description:string;effect:string;sourcePage:number|null;quote:string;needsReview:boolean;owners:string[];reference?:true}[]=[];
     try{
-      const conditionRows=conditionRowsResult;
-      if(!conditionRows)throw new Error("Conditions not available");
-      conditions=conditionRows.rows.filter(row=>(!memberDocs||memberDocs.has(row.policy_id))&&derivedAllowed(row.policy_id,row.source_page,row.quote,true)).map(row=>{
+      const conditionRows=await conditionRowsOnce;
+      conditions=conditionRows.rows.map(row=>{
         const condition:CoverCondition={
           id:row.id,policyId:row.policy_id,productName:row.product_name,
           kind:row.condition_kind as CoverConditionKind,cause:row.cause as ExcludedCause|null,
@@ -661,24 +451,6 @@ export async function GET(request:NextRequest){
       const built=await tableOnce;
       if(built)documentKindsById=documentKinds(built.table.people);
     }catch{/* No table: no kind is said. */}
-    // Retain only a statement-visible current authorized tuple; do not
-    // claim serializable lifecycle locking or return stale source after a
-    // concurrent membership/row/page change. Fail closed without partial data.
-    const finalContext=await requireHouseholdContext(request);
-    if(finalContext.userId!==ctx.userId||finalContext.householdId!==accountId||!await memberCurrent())return changed();
-    if(memberDocs){const current=await selectedDocs();if(!current||[...memberDocs].sort().join(",")!==[...current].sort().join(","))return changed();}
-    // Also reread rows that were ordinary at the first read. A concurrent
-    // change to concerning/currentness must not slip past the initial gate.
-    const latest=await readRows();
-    const current=new Map(latest.rows.map(row=>[row.id,row]));
-    if(latest.rows.length!==rows.rows.length||current.size!==latest.rows.length||rows.rows.some(row=>JSON.stringify(row)!==JSON.stringify(current.get(row.id))))
-      return changed();
-    // Mode also depends on time-sensitive live-job decisions and the legacy
-    // ledger existence check. Recheck the existing mode decision rather than
-    // reading unrelated ledger/customer payload into this witness.
-    const {benefitTableLive}=await import("@/lib/benefit-table/app");
-    if(await benefitTableLive(accountId)!==(await initialTableMode).enabled)return changed();
-    if(await scopeWitness()!==initialScope)return changed();
     lap("rest");
     if(tableMs!=null)timings.push(`table;dur=${(tableMs as number).toFixed(0)}`);
     timings.push(`total;dur=${(performance.now()-started).toFixed(0)}`);
@@ -698,11 +470,11 @@ export async function GET(request:NextRequest){
         documents:new Set(benefits.map(b=>b.policyId)).size,
         unclaimed:benefits.filter(b=>!b.owners.length&&!("ownerNotTold" in b)).length,
       },
-    }),{headers:{"Server-Timing":timings.join(", "),"Cache-Control":"private, no-store"}});
+    }),{headers:{"Server-Timing":timings.join(", ")}});
   }catch(error){
     const authResponse=routeErrorResponse(error);
-    if(authResponse.status===500)return NextResponse.json({error:"Could not load the benefit schedule"},{status:500,headers:{"Cache-Control":"private, no-store"}});
-    authResponse.headers.set("Cache-Control","private, no-store");return authResponse;
+    if(authResponse.status===500)return NextResponse.json({error:"Could not load the benefit schedule"},{status:500});
+    return authResponse;
   }
 }
 

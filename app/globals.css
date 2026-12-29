@@ -3139,15 +3139,9 @@ button.nav-more-link { width: 100%; border: 0; background: transparent; font-fam
 .chat-page { container: chat / inline-size; }
 .chat-composer textarea:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 @container chat (max-width: 240px) {
-  .chat-composer { grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 4px; }
-  .chat-composer textarea { min-width: 0; max-height: 64px; padding-block: 4px; }
+  .chat-composer { grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); padding: var(--sp-1); }
+  .chat-composer textarea { min-width: 0; max-height: 64px; padding-block: var(--sp-1); }
   .chat-composer textarea::placeholder { line-height: 1.15; }
-  .chat-composer .button { width: 100%; min-width: 0; padding-inline: 4px; }
+  .chat-composer .button { width: 100%; min-width: 0; padding-inline: var(--sp-1); }
   .message-body, .policy-limit-source { padding-inline: var(--sp-2); }
 }
-
-.cov-review { margin-block: var(--sp-3); padding: var(--sp-3); background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow-wrap: anywhere; }
-.cov-review h3, .cov-review ul { margin: 0; padding: 0; }
-.cov-review p { margin-block: var(--sp-2); }
-.cov-review li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: var(--sp-3); padding-block: var(--sp-2); border-top: 1px solid var(--line); }
-.cov-review .text-link { display: flex; align-items: center; min-height: 44px; white-space: normal; }

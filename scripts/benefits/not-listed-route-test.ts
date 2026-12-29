@@ -43,13 +43,9 @@ async function main() {
     ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated, service_role;`);
   for (const file of MIGRATIONS) await db.exec(await readFile(path.resolve(file), "utf8"));
   let lock = Promise.resolve();
-  let beforeTerminal:(()=>Promise<void>)|null=null,witnessReads=0;
   const run = async (text: string, params: unknown[] = []) => {
     const prev = lock; let release!: () => void; lock = new Promise<void>((r) => { release = r; }); await prev;
     try {
-      // Existing disposable DB adapter only: commit the mutation before the
-      // real route’s second witness, no product test hook or mock response.
-      if(beforeTerminal&&text.includes("AS schedule_scope_witness")&&++witnessReads===2){const mutate=beforeTerminal;beforeTerminal=null;await mutate();}
       if (!params.length) { const res = await db.exec(text); const last = res[res.length - 1]; return { rows: last?.rows ?? [], rowCount: (last as { affectedRows?: number })?.affectedRows ?? last?.rows?.length ?? 0 }; }
       const r = await db.query(text, params); return { rows: r.rows, rowCount: r.affectedRows ?? r.rows.length };
     } finally { release(); }
@@ -122,117 +118,6 @@ async function main() {
     await test("L5 a removed document is not named", async () => {
       await query("UPDATE policies SET lifecycle_state='soft_deleted' WHERE id=ANY($1::uuid[])", [[unlisted, pairCert, pairSched]]);
       assert.deepEqual((await get()).notListed ?? [], []);
-    });
-    await test("L6 exact old affirmative source offsets separate equal neighbors from clipped operands",async()=>{
-      const {benefitsDisplayHoldScoped}=await import("@/lib/policies/benefit-display-hold");
-      const {arithmeticAmountNeedsHold}=await import("@/lib/chat/policy-answer");
-      const held="Loss of speech\t10–25% of S$5,000",neighbor="Fracture of arm\tS$5,000",quote="S$5,000";
-      const check=(page:string,label:string,raw:string,start:number|null,end:number|null,verified:boolean,expected:"held"|"legacy")=>{
-        const row={name:label,quote:raw,kind:"fixed",value:5000,currency:"SGD",basisInferred:false,rowKind:"benefit",tier:null,reviewed:false,conditions:[],offsetDays:null,maximumDays:null};
-        const source={text:page,start,end,passageVerified:verified};
-        const risk=arithmeticAmountNeedsHold(page,raw,raw,row.value,row.currency,verified?start:null,verified?end:null,label);
-        assert.equal(benefitsDisplayHoldScoped(row,source,risk).status,expected,label);
-      };
-      for(const [page,flat] of [[held+"\n"+neighbor,false],[neighbor+"\n"+held,false],[held.replace("\t"," ")+" "+neighbor.replace("\t"," "),true],[neighbor.replace("\t"," ")+" "+held.replace("\t"," "),true]] as const){
-        for(const [label,line,expected] of [["Fracture of arm",neighbor,"legacy"],["Loss of speech",held,"held"]] as const){
-          const at=page.indexOf(flat?line.replace("\t"," "):line)+line.indexOf(quote);
-          check(page,label,quote,at,at+quote.length,true,expected);
-          check(page,label,quote,at,at+quote.length,false,"held");
-        }
-      }
-      const duplicate=neighbor+"\n"+held+"\n"+held;
-      const last=duplicate.lastIndexOf(quote),first=duplicate.indexOf(quote);
-      check(duplicate,"Loss of speech",quote,last,last+quote.length,true,"held");
-      check(duplicate,"Fracture of wrist",quote,first,first+quote.length,true,"held");
-      check(duplicate,"Fracture of arm",neighbor,0,neighbor.length,true,"legacy");
-      check(duplicate,"Fracture of arm",quote,null,null,true,"held");
-    });
-    await test("L7 stale ordinary wording cannot erase a separate current same-page fact or rule",async()=>{
-      const cash="Ambulance benefit S$642 per admission.",rule="Reimbursement follows the panel tariff applicable on the treatment date.",stale="Old transport S$9,173 by helicopter.";
-      const policy=await doc("Pine Cash","personal_schedule","Lena Okafor","PINE-642");
-      await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,8,$3)",[ACCOUNT,policy,[cash,rule].join("\n")]);
-      await query(`INSERT INTO policy_benefits(account_id,policy_id,product_name,benefit_name,formula_kind,formula_value,currency,source_page,quote,needs_review)
-        VALUES($1,$2,'Pine Cash','Ambulance benefit','fixed',642,'SGD',8,$3,false),
-              ($1,$2,'Pine Cash','Panel visits','none',NULL,NULL,8,$4,false),
-              ($1,$2,'Pine Cash','Old transport','fixed',9173,'SGD',8,$5,false)`,[ACCOUNT,policy,cash,rule,stale]);
-      const oldId=(await query<{id:string}>("SELECT id FROM policy_benefits WHERE account_id=$1 AND policy_id=$2 AND benefit_name=$3",[ACCOUNT,policy,"Old transport"])).rows[0].id;
-      try{
-        const response=await GET(new NextRequest("http://localhost/api/benefits?familyMemberId="+P["Lena Okafor"]));
-        assert.equal(response.status,200);const body=await response.json();
-        const own=body.benefits.filter((r:{policyId:string})=>r.policyId===policy);
-        const good=own.filter((r:{benefitName:string})=>r.benefitName==="Ambulance benefit");assert.equal(good.length,1);
-        assert.deepEqual([good[0].owners,good[0].sourcePage,good[0].quote,good[0].formulaValue,good[0].currency],[["Lena Okafor"],8,cash,642,"SGD"]);
-        assert.match(good[0].pays,/\b642\b/);
-        const panel=own.filter((r:{quote:string})=>r.quote===rule);assert.equal(panel.length,1);
-        assert.equal(panel[0].formulaValue,null);assert.deepEqual(panel[0].owners,["Lena Okafor"]);assert.equal(panel[0].sourcePage,8);
-        assert(!panel[0].tableFigure&&!panel[0].planFigure&&!panel[0].wholeSum?.length);
-        assert(!(panel[0].calculatedAgainst??[]).some((c:{amount:unknown})=>c.amount!=null));
-        const oldRows=own.filter((r:{id:string})=>r.id===oldId);assert.equal(oldRows.length,1);
-        for(const row of oldRows){
-          assert.equal(row.attention,"typed_hold");assert.equal(row.sourcePage,null);
-          assert(!row.quote&&row.formulaValue==null&&!row.tableFigure&&!row.planFigure&&!row.wholeSum?.length);
-          assert(!(row.calculatedAgainst??[]).some((c:{amount:unknown})=>c.amount!=null));
-          assert.doesNotMatch(row.pays,/[$%]|\d{3}|not covered|clearer copy|override/i);
-        }
-        assert.doesNotMatch(JSON.stringify(body),/(?<![\da-f-])9,?173(?![\da-f-])|helicopter/i);
-        // The same committed machine row is stale when its known page
-        // disappears or becomes empty. Neither state can expose old money.
-        const request=()=>GET(new NextRequest("http://localhost/api/benefits?familyMemberId="+P["Lena Okafor"]));
-        const absent=async()=>{
-          const result=await request();assert.equal(result.status,200);const payload=await result.json();
-          const rows=payload.benefits.filter((r:{policyId:string;id:string})=>r.policyId===policy&&r.id===good[0].id);
-          assert.equal(rows.length,1);assert.equal(rows[0].attention,"typed_hold");assert.equal(rows[0].formulaValue,null);assert.equal(rows[0].sourcePage,null);assert(!rows[0].quote);
-          assert(!rows[0].planFigure&&!rows[0].tableFigure&&!rows[0].wholeSum?.length&&!rows[0].calculatedAgainst?.length);
-          assert.doesNotMatch(JSON.stringify(payload),/Ambulance benefit S\$642 per admission|(?<![\da-f-])642(?![\da-f-])/i);
-        };
-        const restored=async()=>{
-          const result=await request();assert.equal(result.status,200);const payload=await result.json();
-          const row=payload.benefits.find((r:{policyId:string;benefitName:string})=>r.policyId===policy&&r.benefitName==="Ambulance benefit");
-          assert.deepEqual([row.formulaValue,row.currency,row.sourcePage,row.quote],[642,"SGD",8,cash]);
-          assert(payload.benefits.some((r:{policyId:string;quote:string})=>r.policyId===policy&&r.quote===rule));
-        };
-        await query("DELETE FROM policy_pages WHERE account_id=$1 AND policy_id=$2 AND page_number=8",[ACCOUNT,policy]);
-        await absent();
-        await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,8,$3)",[ACCOUNT,policy,[cash,rule].join("\n")]);
-        await restored();
-        await query("UPDATE policy_pages SET text='  ' WHERE account_id=$1 AND policy_id=$2 AND page_number=8",[ACCOUNT,policy]);
-        await absent();
-        await query("UPDATE policy_pages SET text=$3 WHERE account_id=$1 AND policy_id=$2 AND page_number=8",[ACCOUNT,policy,[cash,rule].join("\n")]);
-        await restored();
-        const other=await GET(new NextRequest("http://localhost/api/benefits?familyMemberId="+P["Tomas Berg"]));
-        assert.equal(other.status,200);assert(!JSON.stringify(await other.json()).includes(policy));
-      }finally{await query("DELETE FROM policy_benefits WHERE account_id=$1 AND policy_id=$2",[ACCOUNT,policy]);await query("DELETE FROM policy_pages WHERE account_id=$1 AND policy_id=$2",[ACCOUNT,policy]);await query("UPDATE policies SET lifecycle_state='soft_deleted' WHERE account_id=$1 AND id=$2",[ACCOUNT,policy]);}
-    });
-    await test("L8 condition-only/not-listed source uses the final real current witness in guided and unavailable modes",async()=>{
-      const policy=await doc("Current condition-only schedule","personal_schedule","Tomas Berg","SCOPE-ONLY-123");
-      await cover(policy,"Tomas Berg","Critical Illness","Current condition-only schedule");
-      const quote="A waiting period of 90 days applies.",originalHash="a".repeat(64);
-      await query("UPDATE policies SET file_hash=$2 WHERE id=$1 AND account_id=$3",[policy,originalHash,ACCOUNT]);
-      await query("INSERT INTO policy_pages(account_id,policy_id,page_number,text) VALUES($1,$2,2,$3)",[ACCOUNT,policy,quote]);
-      const condition=(await query<{id:string}>("INSERT INTO policy_cover_conditions(account_id,policy_id,product_name,condition_kind,days,source_page,quote) VALUES($1,$2,'Current condition-only schedule','waiting_period',90,2,$3) RETURNING id",[ACCOUNT,policy,quote])).rows[0].id;
-      const request=()=>GET(new NextRequest("http://localhost/api/benefits?familyMemberId="+P["Tomas Berg"]));
-      const baseline=async()=>{const r=await request();assert.equal(r.status,200);assert.match(r.headers.get("cache-control")??"",/no-store/i);const body=await r.json();
-        assert.deepEqual(body.benefits,[]);assert.ok(body.conditions.some((c:{id:string})=>c.id===condition));assert.ok(body.notListed.some((d:{id:string})=>d.id===policy));};
-      const race=async(mutate:()=>Promise<void>,restore:()=>Promise<void>)=>{
-        witnessReads=0;beforeTerminal=mutate;
-        try{const response=await request();assert.equal(witnessReads,2,"both actual schedule witness reads");assert.equal(beforeTerminal,null,"committed mutation happened");
-          assert.equal(response.status,409);assert.match(response.headers.get("cache-control")??"",/no-store/i);assert.deepEqual(await response.json(),{error:"The benefit schedule changed. Open it again."});}
-        finally{beforeTerminal=null;await restore();}
-        await baseline();
-      };
-      const oldMode=process.env.DEARPOLICY_BETA_GUIDED_FACTS;
-      try{
-        for(const mode of ["1","unavailable-invalid"]){
-          process.env.DEARPOLICY_BETA_GUIDED_FACTS=mode;await baseline();
-          await race(async()=>{await db.query("UPDATE policy_cover_conditions SET days=91 WHERE account_id=$1 AND id=$2",[ACCOUNT,condition]);},async()=>{await query("UPDATE policy_cover_conditions SET days=90 WHERE account_id=$1 AND id=$2",[ACCOUNT,condition]);});
-          await race(async()=>{await db.query("UPDATE policy_pages SET text='Changed current source' WHERE account_id=$1 AND policy_id=$2 AND page_number=2",[ACCOUNT,policy]);},async()=>{await query("UPDATE policy_pages SET text=$3 WHERE account_id=$1 AND policy_id=$2 AND page_number=2",[ACCOUNT,policy,quote]);});
-          await race(async()=>{await db.query("UPDATE policies SET file_hash=$2 WHERE id=$1 AND account_id=$3",[policy,"b".repeat(64),ACCOUNT]);},async()=>{await query("UPDATE policies SET file_hash=$2 WHERE id=$1 AND account_id=$3",[policy,originalHash,ACCOUNT]);});
-          await race(async()=>{await db.query("UPDATE policies SET lifecycle_state='soft_deleted' WHERE id=$1 AND account_id=$2",[policy,ACCOUNT]);},async()=>{await query("UPDATE policies SET lifecycle_state='active' WHERE id=$1 AND account_id=$2",[policy,ACCOUNT]);});
-          await race(async()=>{await db.query("UPDATE family_members SET lifecycle_state='soft_deleted' WHERE id=$1 AND account_id=$2",[P["Tomas Berg"],ACCOUNT]);},async()=>{await query("UPDATE family_members SET lifecycle_state='active' WHERE id=$1 AND account_id=$2",[P["Tomas Berg"],ACCOUNT]);});
-          await race(async()=>{await db.query("DELETE FROM policy_members WHERE account_id=$1 AND policy_id=$2 AND family_member_id=$3",[ACCOUNT,policy,P["Tomas Berg"]]);},async()=>{await query("INSERT INTO policy_members(policy_id,family_member_id,account_id,source,confidence) VALUES($1,$2,$3,'ai_name_match',0.95)",[policy,P["Tomas Berg"],ACCOUNT]);});
-          await race(async()=>{await db.query("DELETE FROM household_members WHERE household_id=$1 AND user_id=$2",[ACCOUNT,USER]);},async()=>{await query("INSERT INTO household_members(household_id,user_id,role) VALUES($1,$2,'owner')",[ACCOUNT,USER]);});
-        }
-      }finally{if(oldMode===undefined)delete process.env.DEARPOLICY_BETA_GUIDED_FACTS;else process.env.DEARPOLICY_BETA_GUIDED_FACTS=oldMode;}
     });
   } finally {
     for (const t of ["policy_benefits", "policy_coverages", "policy_members", "policies", "family_members", "household_members"])

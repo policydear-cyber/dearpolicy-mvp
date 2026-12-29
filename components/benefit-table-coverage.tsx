@@ -70,7 +70,7 @@ type Cover={personId:string;coverKey:string;notInForce?:string|null;product:stri
   premiumCurrency?:string|null;
   /** The currency is the household's own setting, applied when shown (lib/benefit-table/household-currency.ts). */
   fromSettings?:boolean;};
-type Row=SummaryRow&{personId?:string;person?:string;coverKey:string;source:Source;product?:string|null;coverLine?:boolean;fromSettings?:boolean};
+type Row=SummaryRow&{coverKey:string;source:Source;product?:string|null;coverLine?:boolean;fromSettings?:boolean};
 type Person={id:string;name:string;covers:Cover[];rows:Row[];
   /** The person's schedule lines (what Home's tiles count), from GET /api/benefit-table. Optional: an older server sends none. */
   scheduleLines?:{policyId:string;category:string}[];
@@ -362,38 +362,6 @@ export function unplacedByDocument(parts:{section:{key:string;section?:string|nu
   return [...groups.values()];
 }
 
-// Unlinked personal certificate rows have no verified cover or money basis.
-// Keep them out of the cover cards, including their sums and benefit counts.
-function certificateDetails(person:Person,data:BenefitTableData){
-  if(!person.id||!person.name.trim()||data.people.some(p=>p!==person&&(p.id===person.id||sameNameInFamily(person.name,[p.name]))))return [];
-  return person.rows.filter(r=>r.coverKey===""&&r.personId===person.id&&r.person===person.name&&
-    r.figure?.kind==="none"&&r.base==null&&!r.product&&!r.notInForce&&!r.coverEnded&&
-    typeof r.benefit==="string"&&!paymentOnlyRow(r.benefit)&&!isPremiumRow(r)&&!isChargeRow(r)&&
-    !data.ambiguousCovers?.some(a=>a.documentId===r.source?.documentId));
-}
-
-function CertificateReview({rows,documents}:{rows:Row[];documents:BenefitTableData["documents"]}){
-  if(!rows.length)return null;
-  return <section className="cov-review" data-testid="certificate-review">
-    <h3>{plural(rows.length,"detail")} to check</h3>
-    <p>DearPolicy couldn’t verify the cover for these policy details.</p>
-    <ul>{rows.map(({benefit,source},i)=>{
-      const id=source?.documentId,page=source?.page;
-      const label=benefit.trim()&&!/[\p{N}\p{Sc}%]/u.test(benefit)?benefit:"Policy detail";
-      const docs=documents.filter(d=>d.id===id);
-      const available=typeof id==="string"&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id)&&
-        Number.isSafeInteger(page)&&page>0&&docs.length===1&&docs[0].state==="read"&&
-        !docs[0].hold&&!docs[0].unreadPages?.includes(page)&&typeof source.excerpt==="string"&&!!source.excerpt.trim();
-      return <li key={i}>
-        <strong>{label}</strong>
-        {available?<a className="text-link" href={`/api/policies/${id}/file#page=${page}`} target="_blank" rel="noopener noreferrer"
-          aria-label={`View policy wording · Page ${page} — ${label}`}>View policy wording · Page {page}</a>
-          :<span className="muted">Source page unavailable</span>}
-      </li>;
-    })}</ul>
-  </section>;
-}
-
 export function BenefitTableCoverage({data:sent,reload}:{data:BenefitTableData;reload?:()=>Promise<void>}){
   // Policies no longer in force leave the page here, once, so nothing below counts or names them as cover.
   const data={...sent,people:sent.people.map(inForceOnly)};
@@ -424,7 +392,7 @@ export function BenefitTableCoverage({data:sent,reload}:{data:BenefitTableData;r
   // Once anyone has cover here, everyone in the family is listed, so a person with none (a child with only a premium
   // record, say) is said to have none shown instead of silently missing from the page.
   // A row that is only what the policy costs ("Total Premium Payable") is not something it pays: left off this page.
-  const listed=people.length?data.people.map(p=>({...p,review:certificateDetails(p,data),rows:p.rows.filter(r=>r.coverKey!==""&&!paymentOnlyRow(r.benefit))})):[];
+  const listed=people.length?data.people.map(p=>({...p,rows:p.rows.filter(r=>!paymentOnlyRow(r.benefit))})):[];
   // The page-number hint and the amounts footer only when something with a page or an amount is on the page (round 30).
   // A part whose first line is a benefit row or cover this page already shows (the same words on the same page of the same
   // document) is not said to be missing from the summary: it is shown above (TE2 #985).
@@ -478,7 +446,6 @@ export function BenefitTableCoverage({data:sent,reload}:{data:BenefitTableData;r
       {person.covers.some(c=>c.fromSettings||rowsForCover(c,person.covers,person.rows).rows.some(r=>r.fromSettings))?<p className="muted cov-reading" data-testid="table-currency-note">{CURRENCY_NOTE_ONCE}</p>:null}
       {(()=>{const policyPremiums=sharedPolicyPremiums(person.covers);const card=(ci:number)=>{const c=person.covers[ci];const shown=rowsForCover(c,person.covers,person.rows);return <CoverCard key={c.coverKey+c.source.documentId+c.source.page} cover={c} rows={shown.rows} listedWith={shown.listedWith} reading={waiting.length>0} shared={sharedCoverText(data.people,person,c,shown.rows)} sameAs={repeats.get(`${person.id}:${ci}`)} policyPremium={policyPremiums.get(ci)} person={person.name}/>;};
         return groupRiders(person.covers,c=>{if(!c.riderOf||c.notInForce)return false;const shown=rowsForCover(c,person.covers,person.rows);return askless(shown.rows,shown.listedWith,!!waitingNote(c,shown.rows)||(c.sumInsured==null&&noSumText(c).includes("not checked")));}).map(seg=>seg.riders?<details className="cov-riders" data-testid="table-riders" key={"riders"+seg.indexes[0]}><summary>{ridersLabel(seg.indexes.map(i=>riderName(person.covers[i])),seg.indexes.length)}</summary>{seg.indexes.map(card)}</details>:card(seg.indexes[0]));})()}
-      <CertificateReview rows={person.review} documents={data.documents}/>
       <EndedLines person={person}/>
       <TellUs about={{personId:person.id}} name={person.name} fixed={fixedPeople.includes(person.id)}/>
     </section>);})()}

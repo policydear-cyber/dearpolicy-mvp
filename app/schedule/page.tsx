@@ -9,7 +9,7 @@ import { benefitGroupKey,groupHeading } from "@/lib/policies/group-heading";
 import { isCodeName } from "@/lib/policies/document-name";
 import { scheduleGroupId,scheduleJumpEntries } from "@/lib/policies/schedule-jump";
 import { namesInWords } from "@/lib/policies/benefits-not-listed";
-import { useEffect,useMemo,useRef,useState } from "react";
+import { useEffect,useMemo,useState } from "react";
 import { StuckDocuments,stuckDocuments,stuckTitle,type ReadingDocument } from "@/components/reading-status";
 import { customerError } from "@/components/customer-text";
 import { printedAmountLine,unreadAmountLine } from "@/lib/policies/unread-amount-line";
@@ -53,7 +53,7 @@ type Benefit={
   printedBeside?:string|null;
   /** The amount prints no currency and is said in the household's own (Account settings). */
   currencyFromSettings?:true;
-  needsConfirmation:boolean;attention:"confirm"|"unreadable"|"typed_hold"|"typed_source_rule"|null;tableFigure?:string;typedSourceTerm?:boolean;
+  needsConfirmation:boolean;attention:"confirm"|"unreadable"|null;tableFigure?:string;
   /** A row of a table that prints one figure per plan, with the household's plan not known: no figure is used. */
   planColumns?:boolean;
   /** For such a row, the household's own plan column, when its documents settle the plan: that column's printed figure. */
@@ -74,8 +74,6 @@ type Member={id:string;display_name:string;relationship:string};
 /** What the page can say about an amount: established (with the document's
  * own wording), or honestly not established. */
 function paysLine(b:Benefit):{text:string;established:boolean}{
-  if(b.attention==="typed_source_rule")return {text:b.sourcePage!=null&&b.quote?b.pays:"Amount not confirmed from the current documents.",established:false};
-  if(b.attention==="typed_hold")return {text:b.sourcePage!=null&&b.quote?"Amount not confirmed. Check the policy wording below or ask your insurer.":"Amount not confirmed from the current documents.",established:false};
   if(b.planColumns&&b.planFigure)return {text:`For your ${b.planFigure.plan} plan: ${b.planFigure.figureText}. The document prints a different amount for each plan.`,established:true};
   if(b.planColumns)return {text:"The document prints a different amount for each plan. Your documents don't show which plan is yours, so no amount is used.",established:false};
   if(b.attention==="unreadable"&&b.wholeSum?.length)return {text:"Pays the whole sum insured, as each person's own policy document gives it:",established:true};
@@ -91,15 +89,6 @@ function paysLine(b:Benefit):{text:string;established:boolean}{
 /** Only an unreadable, simple amount can be answered by the household. */
 const CLARIFIABLE=new Set<Benefit["formulaKind"]>(["fixed","expense_cap","daily"]);
 
-// A scope change unmounts this fetch's state, so an unread document count
-// from the previous accepted household cannot flash in the new empty view.
-function ScheduleEmptyUploads({isOwner,canManageList}:{isOwner:boolean;canManageList:boolean}){
- const unreadUploads=useUnreadUploads(isOwner||!canManageList);
- return isOwner&&unreadUploads?<UnreadUploadsLine count={unreadUploads}/>:!canManageList&&unreadUploads?<UnreadUploadsLine count={unreadUploads} member/>:
-  (isOwner||!canManageList)&&unreadUploads===undefined?<>No benefits yet.</>:
-  isOwner?<>No benefits yet. Upload a policy schedule or certificate on <Link className="text-link" href="/policies">Documents</Link>.</>:
-  !canManageList?<>No benefits yet. The household owner can upload a policy schedule or certificate.</>:<>No benefits yet.</>;
-}
 export default function BenefitsPage(){
   const isOwner=useIsHouseholdOwner(),canManageList=useCanManageHousehold();
   const [benefits,setBenefits]=useState<Benefit[]>([]);
@@ -113,15 +102,14 @@ export default function BenefitsPage(){
   const [search,setSearch]=useState("");
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState(false);
-  const latestLoad=useRef(0),selectedMember=useRef(""),loadAbort=useRef<AbortController|null>(null);
   const [stillReading,setStillReading]=useState(false);
   /** How many read documents the household has: an empty page with documents on file never asks for an upload. */
-  const [readyDocs,setReadyDocs]=useState<number|null>(null);
+  const [readyDocs,setReadyDocs]=useState(0);
   /** Policy documents with cover on file that give no row on this page: named, so no policy is left out silently. */
   const [namesToCheck,setNamesToCheck]=useState<Record<string,string>>({});
   const [notListed,setNotListed]=useState<{id:string;name:string}[]>([]);
   // Uploads that finished without being read, for the owner's empty page (components/unread-uploads.tsx).
-  // Empty upload status is mounted per successful scope generation below.
+  const unreadUploads=useUnreadUploads((isOwner||!canManageList)&&!loading&&!benefits.length&&!stillReading&&readyDocs===0);
   /** Unread documents that did not get read after a while of waiting: shown
    * with a "Try again" that reads them now, instead of "still being read"
    * forever. */
@@ -136,96 +124,70 @@ export default function BenefitsPage(){
   const selectedPerson=memberId?(()=>{const m=family.find(f=>f.id===memberId);return m?{id:m.id,name:m.display_name}:null;})():null;
   const shared=(rows:Benefit[])=>sharedPolicyNote(rows[0]?.owners??[],selectedPerson,rows.map(r=>r.calculatedAgainst));
 
-  const clearSchedule=()=>{
-    setBenefits([]);setNotListed([]);setNamesToCheck({});setConditions([]);setDocKinds({});setDates({});
-    setReadyDocs(null);setReadingDocs([]);setStillReading(false);setReadStalled(false);setRetried(null);setStatus("");
-  };
-  async function load(member=selectedMember.current){
-    const generation=++latestLoad.current;
-    loadAbort.current?.abort();
-    const controller=new AbortController();loadAbort.current=controller;
-    // Stop displaying the old selected person's data immediately. Keep the
-    // authorized picker roster during an in-flight switch for easy reversal.
-    clearSchedule();setLoading(true);setError(false);setRetrying(false);
+  async function load(member=memberId){
+    setLoading(true);
     try{
       const query=member?`?familyMemberId=${encodeURIComponent(member)}`:"";
-      const options={cache:"no-store" as const,signal:controller.signal};
-      const [response,familyResponse]=await Promise.all([fetch(`/api/benefits${query}`,options),fetch("/api/family",options)]);
-      const [payload,roster]=await Promise.all([response.json().catch(()=>({})),familyResponse.json().catch(()=>({}))]);
-      if(generation!==latestLoad.current||controller.signal.aborted)return null;
-      if(!response.ok||!familyResponse.ok||payload.error||!Array.isArray(payload.benefits)||!Array.isArray(roster.family)||
-         member&&!roster.family.some((p:Member)=>p.id===member))throw new Error("load");
-      setFamily(roster.family);
-      setBenefits(payload.benefits);setNotListed(Array.isArray(payload.notListed)?payload.notListed:[]);setNamesToCheck(payload.namesToCheck??{});setConditions(payload.conditions??[]);setDocKinds(payload.documentKinds??{});setError(false);
-      void checkUnread(generation,controller.signal);
-      return generation;
-    }catch{
-      if(generation!==latestLoad.current||controller.signal.aborted)return null;
-      // A current 401/403/409/network failure never leaves old benefit,
-      // source, condition, roster, document/date or status data visible.
-      clearSchedule();setFamily([]);setError(true);setRetrying(false);return null;
-    }finally{if(generation===latestLoad.current&&!controller.signal.aborted)setLoading(false);}
+      const response=await fetch(`/api/benefits${query}`,{cache:"no-store"});
+      const payload=await response.json().catch(()=>({}));
+      if(!response.ok||payload.error)throw new Error("load");
+      setBenefits(payload.benefits??[]);setNotListed(Array.isArray(payload.notListed)?payload.notListed:[]);setNamesToCheck(payload.namesToCheck??{});setConditions(payload.conditions??[]);setDocKinds(payload.documentKinds??{});setError(false);
+    }catch{setError(true);}
+    finally{setLoading(false);}
   }
   useEffect(()=>{
     void load("");
-    return ()=>{latestLoad.current++;loadAbort.current?.abort();};
+    void fetch("/api/family").then(r=>r.json()).then(p=>setFamily(p.family??[])).catch(()=>setFamily([]));
+    void checkUnread();
   },[]); // eslint-disable-line react-hooks/exhaustive-deps
   const anyBenefit=benefits.length>0;
   // One person at a time, after the list: it never holds the benefits back, and a failed answer only leaves the line out.
   useEffect(()=>{
-    if(!anyBenefit||!family.length||error||loading)return;
-    const generation=latestLoad.current,stop=new AbortController();
+    if(!anyBenefit||!family.length)return;
+    const stop=new AbortController();
     void (async()=>{
       // Shown once everyone's dates are in: a shared policy never shows one person's answer while another's is on its way.
       const all:Record<string,PolicyDate[]>={};
       for(const m of family){
         const payload=await fetch(`/api/policies/dates?member=${encodeURIComponent(m.id)}`,{cache:"no-store",signal:stop.signal}).then(r=>r.ok?r.json():null).catch(()=>null);
-        if(stop.signal.aborted||generation!==latestLoad.current)return;
+        if(stop.signal.aborted)return;
         if(!Array.isArray(payload?.policies))return;
         all[m.id]=payload.policies;
       }
-      if(!stop.signal.aborted&&generation===latestLoad.current)setDates(all);
+      setDates(all);
     })();
     return ()=>stop.abort();
-  },[anyBenefit,family,error,loading]);
+  },[anyBenefit,family]);
   // Only whether anything is still being read -- never which reader or how many.
-  async function checkUnread(generation=latestLoad.current,signal=loadAbort.current?.signal):Promise<boolean|null>{
+  async function checkUnread():Promise<boolean>{
     try{
-      const response=await fetch("/api/benefits/index?all=1",{cache:"no-store",signal});
-      const p=await response.json().catch(()=>({}));
-      if(generation!==latestLoad.current||signal?.aborted)return null;
-      if(!response.ok){
-        if([401,403,409].includes(response.status)){clearSchedule();setFamily([]);setError(true);setRetrying(false);loadAbort.current?.abort();latestLoad.current++;setLoading(false);}
-        return null;
-      }
+      const p=await fetch("/api/benefits/index?all=1",{cache:"no-store"}).then(r=>r.json());
       setReadyDocs(Array.isArray(p.all)?p.all.length:0);
       const unread=Array.isArray(p.unread)&&p.unread.length>0;
       // Once nothing is unread, an earlier Try again's note is over: never shown again for a later stall (Critic LOW on #902).
       setStillReading(unread);setReadingDocs(Array.isArray(p.documents)?p.documents:[]);if(!unread){setReadStalled(false);setRetried(null);}
       return unread;
-    }catch{if(generation===latestLoad.current&&!signal?.aborted){setStillReading(false);setReadingDocs([]);}return null;}
+    }catch{setStillReading(false);return false;}
   }
   // While something is unread, check again every few seconds; after about a
   // minute with no change, stop waiting and offer "Try again".
   useEffect(()=>{
-    if(!stillReading||readStalled||retrying||error||loading)return;
+    if(!stillReading||readStalled||retrying)return;
     let checks=0;
-    const generation=latestLoad.current;
-    const id=setInterval(()=>{void checkUnread(generation).then(unread=>{if(generation!==latestLoad.current||unread==null)return;if(!unread){clearInterval(id);void load();}else if(++checks>=10){clearInterval(id);setReadStalled(true);}});},6000);
+    const id=setInterval(()=>{void checkUnread().then(unread=>{if(!unread){clearInterval(id);void load();}else if(++checks>=10){clearInterval(id);setReadStalled(true);}});},6000);
     return ()=>clearInterval(id);
-  },[stillReading,readStalled,retrying,error,loading]); // eslint-disable-line react-hooks/exhaustive-deps
+  },[stillReading,readStalled,retrying]); // eslint-disable-line react-hooks/exhaustive-deps
   // Reading again is the household owner's (DC: one owner; members view and ask only), as on Documents: a member is told
   // who can, with no button; until the role is known neither shows.
   const retryStep=(it:string)=>isOwner?<button type="button" className="button secondary compact" onClick={()=>void retryReading()}>Try again</button>
     :!canManageList?<small className="retry-owner" data-testid="retry-owner-only">The household owner can try reading {it} again.</small>:null;
   async function retryReading(){
-    const retryGeneration=latestLoad.current;
     setRetrying(true);setReadStalled(false);setRetried(null);
     let started=false;
     try{
       // One document per request; stop when nothing is left or a read makes no progress.
       let last=Infinity;
-      for(let i=0;i<20&&retryGeneration===latestLoad.current;i++){
+      for(let i=0;i<20;i++){
         const response=await fetch("/api/benefits/index",{method:"POST",headers:{"content-type":"application/json"},body:"{}"});
         const p=await response.json().catch(()=>({}));
         if(response.ok)started=true;
@@ -233,11 +195,10 @@ export default function BenefitsPage(){
         last=p.remaining;
       }
     }catch{/* reported below by what is still unread */}
-    if(retryGeneration!==latestLoad.current)return;
-    const unread=await checkUnread(retryGeneration);
-    if(retryGeneration!==latestLoad.current)return;
-    const generation=await load();
-    if(generation!=null&&generation===latestLoad.current){setRetried(retryOutcome(started,unread===true));setReadStalled(unread===true);setRetrying(false);}
+    const unread=await checkUnread();
+    await load();
+    setRetried(retryOutcome(started,unread));
+    setReadStalled(unread);setRetrying(false);
   }
 
   const visible=useMemo(()=>{
@@ -269,7 +230,7 @@ export default function BenefitsPage(){
 
     {!nothingListed&&<section className="schedule-controls">
       <div className="field"><label htmlFor="schedule-person">Person</label>
-        <select id="schedule-person" value={memberId} onChange={e=>{selectedMember.current=e.target.value;setMemberId(e.target.value);void load(e.target.value);}}>
+        <select id="schedule-person" value={memberId} onChange={e=>{setMemberId(e.target.value);void load(e.target.value);}}>
           <option value="">Everyone in the household</option>
           {family.map(m=><option value={m.id} key={m.id}>{m.display_name}</option>)}
         </select></div>
@@ -290,16 +251,16 @@ export default function BenefitsPage(){
 
     {loading?<div className="empty-card" role="status">Loading your benefits…</div>
       :error&&!benefits.length?null
-      :!benefits.length?<div className="empty-card">{stillReading?((readStalled||stuck.length)&&!retrying?"No benefits to show yet.":"Your documents are still being read. You can already ask a question in Ask DearPolicy."):(readyDocs??0)>0?<>No benefit details have been listed from your documents yet. <Link className="text-link" href="/coverage">Coverage</Link> shows the cover found in them, and you can ask about any policy in Ask DearPolicy.</>:readyDocs==null?<>No benefits yet.</>:<ScheduleEmptyUploads key={latestLoad.current} isOwner={isOwner} canManageList={canManageList}/>}</div>
+      :!benefits.length?<div className="empty-card">{stillReading?((readStalled||stuck.length)&&!retrying?"No benefits to show yet.":"Your documents are still being read. You can already ask a question in Ask DearPolicy."):readyDocs>0?<>No benefit details have been listed from your documents yet. <Link className="text-link" href="/coverage">Coverage</Link> shows the cover found in them, and you can ask about any policy in Ask DearPolicy.</>:isOwner&&unreadUploads?<UnreadUploadsLine count={unreadUploads}/>:!canManageList&&unreadUploads?<UnreadUploadsLine count={unreadUploads} member/>:(isOwner||!canManageList)&&unreadUploads===undefined?<>No benefits yet.</>:isOwner?<>No benefits yet. Upload a policy schedule or certificate on <Link className="text-link" href="/policies">Documents</Link>.</>:!canManageList?<>No benefits yet. The household owner can upload a policy schedule or certificate.</>:<>No benefits yet.</>}</div>
       :!visible.length?<div className="empty-card">No benefit matches that search. Try another word.</div>
       :groups.map(([product,rows],groupIndex)=>
         <section className="section schedule-group" key={product} id={scheduleGroupId(groupIndex)}>
           <div className="section-heading"><div><div className="eyebrow">{shownInsurer(rows[0].insurer)??"POLICY"}</div><h2>{groupHeading(groups,product)}</h2></div>
-            <small>{rows.every(r=>r.attention==="typed_hold"&&!r.quote)?"Amount not confirmed":shared(rows)?`${selectedPerson!.name} · shared policy`:(rows[0].documentOwners??rows[0].owners).length?(rows[0].documentOwners??rows[0].owners).join(" · "):canManageList?<Link className="text-link" href="/">Whose policy is this? →</Link>:"Not linked to anyone yet"}</small></div>
-          {[...new Set(rows.filter(r=>r.attention!=="typed_hold"||!!r.quote).map(r=>namesToCheck[r.policyId]).filter(Boolean))].map(note=><p key={note} data-testid="schedule-name-to-check">{note}</p>)}
+            <small>{shared(rows)?`${selectedPerson!.name} · shared policy`:(rows[0].documentOwners??rows[0].owners).length?(rows[0].documentOwners??rows[0].owners).join(" · "):canManageList?<Link className="text-link" href="/">Whose policy is this? →</Link>:"Not linked to anyone yet"}</small></div>
+          {[...new Set(rows.map(r=>namesToCheck[r.policyId]).filter(Boolean))].map(note=><p key={note} data-testid="schedule-name-to-check">{note}</p>)}
           {(()=>{const note=shared(rows);return note?<p className="muted" data-testid="shared-policy">{sharedPolicyText(note,selectedPerson!.name)}</p>:null;})()}
-          {(()=>{const note=groupTermNote(rows.filter(r=>r.attention!=="typed_hold"||!!r.quote).map(r=>r.policyId),memberId?[dates[memberId]??[]]:family.map(m=>dates[m.id]??[]));return note?<p className="muted" data-testid="group-term">{note}</p>:null;})()}
-          {(()=>{const k=[...new Set(rows.filter(r=>r.attention!=="typed_hold"||!!r.quote).map(r=>r.policyId))].map(id=>docKinds[id]).filter(Boolean);
+          {(()=>{const note=groupTermNote(rows.map(r=>r.policyId),memberId?[dates[memberId]??[]]:family.map(m=>dates[m.id]??[]));return note?<p className="muted" data-testid="group-term">{note}</p>:null;})()}
+          {(()=>{const k=[...new Set(rows.map(r=>r.policyId))].map(id=>docKinds[id]).filter(Boolean);
             // Said only when every document of the group with a kind agrees, as on Home and Coverage.
             const plan=k.length&&k.every(x=>x.plan&&x.plan===k[0].plan)?k[0]:null;
             return <>
@@ -312,20 +273,7 @@ export default function BenefitsPage(){
             const basis=sharedBasis(rows.map(b=>b.formulaKind==="sum_insured"?basisOf(b):null));
             // Or, when the rows use more than one sum (one per printed plan) or some share row shows none, each plan's sum is said once and a row worked out on it names its plan.
             const plans=basis?null:basesByPlan(rows.map(b=>b.formulaKind==="sum_insured"?basisOf(b):null));
-            const item=(benefit:Benefit)=>{const line=paysLine(benefit);
-            // A readable but unsupported rule is neither an unread page nor
-            // a confirmed amount. Never route it through old display or edit
-            // branches. Only a currently authorized verbatim source is kept.
-            if(benefit.attention==="typed_hold"||benefit.attention==="typed_source_rule")return <li key={benefit.id} className="benefit-item" data-testid="benefit-item" data-benefit-id={benefit.id} data-established="no">
-              <div className="benefit-head"><strong>{benefit.benefitName}</strong></div>
-              {benefit.attention==="typed_source_rule"&&benefit.sourcePage!=null&&benefit.quote?<><p className="pays-cell" data-testid="schedule-symbolic-rule">{line.text}</p><small className="muted">Printed rule, not a payment estimate.</small></>:<p className="muted-cell" data-testid="schedule-typed-hold">{line.text}</p>}
-              {benefit.sourcePage!=null&&benefit.quote&&<details className="source-details" data-testid="schedule-typed-source">
-                <summary>Policy wording · page {benefit.sourcePage}</summary>
-                <p className="muted">{benefit.attention==="typed_source_rule"?"This is the policy’s printed rule, not a payment estimate.":"This wording is not a confirmed amount."}</p><blockquote>{benefit.quote}</blockquote>
-                <Link className="text-link" href={"/policies#doc-"+benefit.policyId}>Open policy document</Link>
-              </details>}
-            </li>;
-            return <li key={benefit.id} className="benefit-item" data-testid="benefit-item" data-established={line.established?"yes":"no"}>
+            const item=(benefit:Benefit)=>{const line=paysLine(benefit);return <li key={benefit.id} className="benefit-item" data-testid="benefit-item" data-established={line.established?"yes":"no"}>
               <div className="benefit-head"><strong>{benefit.benefitName}{benefit.nameSuffix}</strong>{!shared(rows)&&rowNamesOwners(benefit.owners,rows[0].documentOwners??rows[0].owners)&&<small>{benefit.owners.join(", ")}</small>}</div>
               {line.established&&hasAlternatives(benefit.alternatives)?<AlternativeAmountsBlock alternatives={benefit.alternatives} rowId={benefit.id}/>:<>
                 <p className={line.established?"pays-cell":"muted-cell"}>{line.text}</p>
@@ -349,10 +297,10 @@ export default function BenefitsPage(){
             </li>;};
             // A row with no amount used and nothing the household can answer (a plan not known, a page not matched, a clause in words) sits
             // behind one control: it stays on the page, whole, but does not bury the figures above it (Live tester 28 Nov: 57,664px).
-            const held=(b:Benefit)=>b.attention!=="typed_hold"&&b.attention!=="typed_source_rule"&&!paysLine(b).established&&!(b.attention==="unreadable"&&CLARIFIABLE.has(b.formulaKind));
+            const held=(b:Benefit)=>!paysLine(b).established&&!(b.attention==="unreadable"&&CLARIFIABLE.has(b.formulaKind));
             const {open,folded}=splitHeld(rows,held);
             // A long policy shows its first benefits and keeps the rest, whole and in order, behind one control that opens while searching; a row that asks the household a question is never in it.
-            const {first,rest}=splitAfter(open,SHOWN_FIRST,b=>b.attention==="typed_hold"||b.attention==="typed_source_rule"||b.attention==="unreadable"&&CLARIFIABLE.has(b.formulaKind));
+            const {first,rest}=splitAfter(open,SHOWN_FIRST,b=>b.attention==="unreadable"&&CLARIFIABLE.has(b.formulaKind));
             return <>
               {basis&&<p className="muted" data-testid="schedule-basis">Where a benefit here is a share of the sum insured, the sum insured is: {basis.map(c=>`${c.owner}: ${c.amount}${c.plan?` (${c.plan})`:""}`).join("; ")}.</p>}
               {plans&&<p className="muted" data-testid="schedule-plan-bases">Where a benefit here says &ldquo;Sum insured used&rdquo;, it is worked out on:{plans.map(p=><span key={p.plan} className="pays-basis">{p.plan} · {p.lines.map(c=>`${c.owner}: ${c.amount}`).join("; ")}</span>)}</p>}

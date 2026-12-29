@@ -2427,32 +2427,6 @@ export function assembleTable(readings: CheckedReading[], family: FamilyMember[]
       if (labelWhy) { notForPerson.push({ personId: p.id, benefit: b.benefit, section: b.section, column: b.column, why: labelWhy, source: b.source }); continue; }
       const roleWhy = r.documentId !== c.source.documentId ? null : roleColumnProblem(b.column, r.benefits.filter((x) => norm(x.section) === norm(b.section)).map((x) => x.column), printedRoleOf(readings, c));
       if (roleWhy) { notForPerson.push({ personId: p.id, benefit: b.benefit, section: b.section, column: b.column, why: roleWhy, source: b.source }); continue; }
-      // checkReading records the printed lives before checking cover quotes.
-      // A rejected personal cover is not a shared attachment. Keep its own
-      // wording separate from the holder's other certificates, in either order.
-      if (r.kind === "personal_proof" && c.source.documentId !== r.documentId
-          && ((b.pays === "percent" && b.percentOf === "sum_insured")
-            || (b.pays === "words" && r.benefits.some(row => row.pays === "percent" && row.percentOf === "sum_insured")))
-          && r.coverPeople?.some(name => !r.covers.some(x => x.person === name))
-          && !r.covers.some(x => x.person === p.name)) {
-        const why = "This certificate's cover could not be verified. Its wording is shown for review.";
-        if (about?.size !== 1 || r.coverPeople.length !== 1 || r.coverPeople[0] !== p.name || b.column || b.coverLine) {
-          if (!notForPerson.some(x => x.personId === p.id && x.source === b.source))
-            notForPerson.push({ personId: p.id, benefit: b.benefit, section: b.section, column: b.column, why, source: b.source });
-          continue;
-        }
-        if (p.rows.some(x => x.source === b.source)) continue;
-        const held = { kind: "none", why } as const;
-        const share = b.pays === "percent" && !b.capUnread && !heldBy(b, "value") && !heldBy(b, "cap");
-        p.rows.push({ personId: p.id, person: p.name, coverKey: "", cover: "", product: "", plan: null,
-          source: b.source, benefit: b.benefit, section: b.section, column: b.column, qualifier: null,
-          pays: b.pays, figure: share ? withShare(b, held) : held, linkWhy: why,
-          ...(b.notInForce ? { notInForce: b.notInForce } : {}),
-          fromDay: b.fromDay, maxDays: b.maxDays, conditions: b.conditions,
-          percent: share ? b.value : null, percentOf: b.percentOf, base: null, baseSource: null,
-          baseCorrected: false, capSource: b.capSource ?? null });
-        continue;
-      }
       const sibling = r.documentId === c.source.documentId ? shareBaseCover(b, c, p.covers) : null;
       const named = sibling ? { b: { ...b, percentOf: "sum_insured" as const }, cover: sibling } : null;
       // A per-person limit given to every named insured (perPersonRow) is checked against each one's kind of life even on

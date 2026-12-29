@@ -44,15 +44,9 @@ test("a single qualified part keeps its qualifier on the amount (TE PR 535 F2)",
 });
 test("the page clears an earlier cover's summary before loading another person's or cover's (TE PR 535 F1)", () => {
   const page = readFileSync("app/coverage/page.tsx", "utf8");
-  assert.match(page, /const current=loaded\?\.scope===scope\?loaded:null;/);
-  assert.match(page, /const initial:DetailState=\{scope,data:null,summary:null,dates:"waiting",dashboardSettled:false\};\s*setLoaded\(initial\);/);
-  assert.match(page, /d\.activeMember\?\.id!==member\|\|!Array\.isArray\(d\.coverages\)\|\|d\.coverages\.some\(c=>!c\|\|typeof c\.category!=="string"\)\)\{unavailable\(\);return;\}/);
-  assert.match(page, /denied=true;controller\.abort\(\);clearTimeout\(late\);\s*setLoaded\(\{scope,data:\{error:"unavailable"\} as Payload,summary:null,dates:"failed",dashboardSettled:true\}\);/);
-  assert.match(page, /prev\?\.scope===scope\?f\(prev\):prev/);
-  assert.match(page, /datesFailed=\(\)=>change\(prev=>\(\{\.\.\.prev,summary:null,dates:"failed",dashboardSettled:true\}\)\)/);
-  assert.match(page, /current\.dashboardSettled&&current\.data\.member\?\.id===member&&current\.data\.category===category/);
-  assert.match(page, /const summary=data&&!data\.error&&!data\.coverageResponsePartial&&current\?\.dashboardSettled\?current\.summary:null/);
-  assert.match(page, /const late=setTimeout\(\(\)=>change\(prev=>prev\.dates==="waiting"\?\{\.\.\.prev,dates:"failed"\}:prev\),30_000\)/);
+  assert.match(page, /useEffect\(\(\)=>\{setSummary\(null\);/);
+  assert.match(page, /activeMember\?\.id!==member\)\{setSummary\(null\);return;\}/);
+  assert.match(page, /catch\(\(\)=>\{if\(live\)setSummary\(null\);\}\)/);
 });
 test("the dashboard sends a partly confirmed figure only for one policy's one line (TE PR 542 F1)", () => {
   const route = readFileSync("app/api/dashboard/route.ts", "utf8");

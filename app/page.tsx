@@ -1,11 +1,10 @@
 "use client";
 import { relationshipLabel } from "@/lib/family/relationship-label";
 import { planNotCover } from "@/lib/coverage/plan-not-cover";
-import { LAST_PERSON_KEY, rememberPerson, rememberedPerson, rememberHomeSeen } from "@/components/device-memory";
+import { rememberPerson, rememberedPerson, rememberHomeSeen } from "@/components/device-memory";
 import { unclaimedOnHome } from "@/lib/home/unclaimed-here";
 import Link from "next/link";
-import { Suspense,useEffect,useMemo,useRef,useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useEffect,useMemo,useRef,useState } from "react";
 import { customerError } from "@/components/customer-text";
 import { send } from "@/components/customer-fetch";
 import { useCanManageHousehold, useHouseholdRole, useIsHouseholdOwner } from "@/components/household-role";
@@ -29,156 +28,40 @@ import { unreadUploadsWords, useLockedUploads } from "@/components/unread-upload
 
 type Member={id:string;display_name:string;preferred_name?:string|null;relationship:string;under_18?:boolean;over_70?:boolean;policy_count:number;cover_count?:number;application_count?:number};
 type Coverage={category:string;status:"covered"|"on_file"|"not_covered";startsText?:string;endedText?:string;partOf?:string[];paperOnly?:{papers:string[];title:string;scheme?:true}[];reviewRequired:boolean;amount:number|null;displayAmount:string|null;currency:string|null;count:number;policyNames:string[];sources?:string[];derived:boolean;parts?:TilePart[]|null;known?:KnownSum|null;planNote?:string|null;jointNote?:string|null;gapNote?:string|null;onFileDocuments?:string[]};
-type TilePart={name:string;amount:number|null;currency:string|null;accelerates?:boolean;conditional?:boolean;period?:string|null;noFigure?:boolean;endedText?:string};
+type TilePart={name:string;amount:number|null;currency:string|null;accelerates?:boolean;conditional?:boolean;period?:string|null;noFigure?:boolean};
 type KnownSum={amount:number;currency:string;without:string[];otherTile?:string[]};
 type PremiumItem={id:string;insurer:string|null;product_name:string|null;amount:number;currency:string;currencyStated?:boolean;frequency:string|null;annual:number;monthly:number;shared:boolean;fromTable?:boolean;detail?:string|null;source?:string|null};
 type Reminder={kind:string;title:string;detail:string;href:string};
 type Unclaimed={id:string;original_filename:string;product_name:string|null;insurer:string|null;document_role:string|null;upload_choice?:string|null;names?:string[];nameNotes?:string[];notInsurance?:boolean};
-type Dashboard={family:Member[];activeMember:Member|null;coverages:Coverage[];reading?:number;premiums:{monthly:number|null;annual:number|null;currency?:string|null;note?:string|null;totals?:{currency:string;monthly:number;annual:number}[];items:PremiumItem[]};reminders:Reminder[];namedWaiting?:{count:number;documentId:string|null};unclaimed:Unclaimed[];quality:{needsReview:number;referenceDocs:number;personalDocs:number};notFullyRead?:string|null;personNotRead?:{count:number;failed:number;locked?:number};uploadsNotRead?:number;uploadsBroken?:boolean;unownedLocked?:number;gapsPending?:boolean;lapseNotices?:LapseNoticeDoc[];lapseWarnings?:{documentId:string;productName:string|null;lapsesOn:string}[];exclusions?:string[];payAsks?:string[];letterAsks?:{documentId:string;title:string|null;sentence:string;byText:string;approval?:true;to?:string;declined?:true;added?:true;paper?:true}[];saidDied?:boolean;refreshWarning?:boolean;coverageResponsePartial?:true;error?:string};
-// Structural checks run before ordinary rendering, whether or not a null is present.
-function validHomeCover(row:Coverage|null):row is Coverage{
- const text=(v:unknown)=>v==null||typeof v==="string";
- const strings=(v:unknown)=>Array.isArray(v)&&v.every(x=>typeof x==="string");
- const amount=(v:unknown)=>v===null||typeof v==="number"&&Number.isFinite(v)&&v>=0;
- return !!row&&typeof row.category==="string"&&!!row.category.trim()&&["covered","on_file","not_covered"].includes(row.status)&&
-  typeof row.reviewRequired==="boolean"&&typeof row.derived==="boolean"&&Number.isSafeInteger(row.count)&&row.count>=0&&
-  amount(row.amount)&&[row.currency,row.displayAmount,row.startsText,row.endedText,row.jointNote,row.gapNote,row.planNote].every(text)&&
-  !(row.startsText&&row.endedText)&&strings(row.policyNames)&&(row.sources==null||strings(row.sources))&&
-  (row.parts==null||Array.isArray(row.parts)&&row.parts.every(p=>!!p&&typeof p.name==="string"&&amount(p.amount)&&[p.currency,p.endedText,p.period].every(text)&&[p.accelerates,p.conditional,p.noFigure].every(v=>v==null||typeof v==="boolean")))&&
-  (row.partOf==null||strings(row.partOf))&&(row.onFileDocuments==null||strings(row.onFileDocuments))&&
-  (row.paperOnly==null||Array.isArray(row.paperOnly)&&row.paperOnly.every(p=>!!p&&typeof p.title==="string"&&strings(p.papers)));
-}
-// Optional notice rows are content, not evidence of absence when malformed.
-function validHomeNotices(body:Dashboard):boolean{
- const text=(v:unknown)=>v==null||typeof v==="string";
- const word=(v:unknown)=>typeof v==="string"&&!!v.trim();
- const flag=(v:unknown)=>v==null||typeof v==="boolean";
- return (body.lapseWarnings==null||Array.isArray(body.lapseWarnings)&&body.lapseWarnings.every(w=>!!w&&word(w.documentId)&&text(w.productName)&&word(w.lapsesOn)))&&
-  (body.payAsks==null||Array.isArray(body.payAsks)&&body.payAsks.every(word))&&
-  (body.exclusions==null||Array.isArray(body.exclusions)&&body.exclusions.every(word))&&
-  (body.lapseNotices==null||Array.isArray(body.lapseNotices)&&body.lapseNotices.every(n=>!!n&&word(n.id)&&word(n.printed)&&typeof n.mayReinstate==="boolean"&&
-   [n.product_name,n.original_filename,n.insurer,n.document_role,n.policy_number,n.sentence].every(text)&&
-   (n.kind==null||["terminated","surrendered","cancelled"].includes(n.kind))&&(n.goesOn==null||["cover","resumed","received"].includes(n.goesOn))))&&
-  (body.letterAsks==null||Array.isArray(body.letterAsks)&&body.letterAsks.every(a=>!!a&&word(a.documentId)&&word(a.sentence)&&text(a.title)&&text(a.to)&&
-   text(a.byText)&&[a.approval,a.declined,a.paper,a.added].every(flag)&&(!a.approval||word(a.byText))));
-}
-/** Only the known current card/identity subset survives an explicitly
- * partial response. No raw nested values or ancillary assertions cross
- * into rendering, and no partial card is read as complete/current cover. */
-function partialDashboard(body:Dashboard):Dashboard|null{
- const optionalText=(v:unknown):v is string|null|undefined=>v==null||typeof v==="string";
- const family=body.family.filter(m=>m&&typeof m.id==="string"&&!!m.id&&typeof m.display_name==="string"&&!!m.display_name.trim()&&typeof m.relationship==="string"&&optionalText(m.preferred_name))
-   .map(m=>({id:m.id,display_name:m.display_name,relationship:m.relationship,preferred_name:m.preferred_name,policy_count:0}));
- const activeMember=family.find(m=>m.id===body.activeMember?.id);
- if(family.length!==body.family.length||new Set(family.map(m=>m.id)).size!==family.length||!activeMember)return null;
- const coverages:Coverage[]=[];
- for(const c of body.coverages){
-   if(!validHomeCover(c)||c.status!=="covered")continue;
-   const parts=c.parts;
-   coverages.push({category:c.category,status:"covered",reviewRequired:c.reviewRequired,derived:c.derived,
-     amount:null,displayAmount:null,currency:null,count:c.count,policyNames:[...c.policyNames],
-     sources:c.sources?[...c.sources]:undefined,parts:parts?.map(p=>({name:p.name,amount:null,currency:null,endedText:p.endedText})),
-     startsText:c.startsText??undefined,endedText:c.endedText??undefined});
- }
- // Duplicates do not establish which card for a category is authoritative.
- const unique=coverages.filter(c=>body.coverages.filter(x=>x?.category===c.category).length===1);
- if(!unique.length)return null;
- return {family,activeMember,coverages:unique,premiums:{monthly:null,annual:null,items:[]},reminders:[],unclaimed:[],
-   quality:{needsReview:0,referenceDocs:0,personalDocs:0},coverageResponsePartial:true,gapsPending:true};
-}
-
+type Dashboard={family:Member[];activeMember:Member|null;coverages:Coverage[];reading?:number;premiums:{monthly:number|null;annual:number|null;currency?:string|null;note?:string|null;totals?:{currency:string;monthly:number;annual:number}[];items:PremiumItem[]};reminders:Reminder[];namedWaiting?:{count:number;documentId:string|null};unclaimed:Unclaimed[];quality:{needsReview:number;referenceDocs:number;personalDocs:number};notFullyRead?:string|null;personNotRead?:{count:number;failed:number;locked?:number};uploadsNotRead?:number;uploadsBroken?:boolean;unownedLocked?:number;gapsPending?:boolean;lapseNotices?:LapseNoticeDoc[];lapseWarnings?:{documentId:string;productName:string|null;lapsesOn:string}[];exclusions?:string[];payAsks?:string[];letterAsks?:{documentId:string;title:string|null;sentence:string;byText:string;approval?:true;to?:string;declined?:true;added?:true;paper?:true}[];saidDied?:boolean;error?:string};
 // A card shows a figure only in the currency its document states, never a default (RM180 is not S$180).
 // A heading with its icon in front, in place of the uppercase label that used to sit above it.
 const Titled=({icon,children}:{icon:IconName;children:React.ReactNode})=><div className="icon-heading"><span className="title-icon"><Icon name={icon}/></span>{children}</div>;
 
 export default function DashboardPage(){
- return <Suspense fallback={<div className="page dashboard-page"><HomeLoading/></div>}><DashboardContent/></Suspense>;
-}
-function DashboardContent(){
- const guidedMode=useGuidedEntryMode(),params=useSearchParams();
- const entryKey=JSON.stringify(params.getAll("familyMemberId"));
- const [openedEntry,setOpenedEntry]=useState<string|null>(null),[rememberedRecovery,setRememberedRecovery]=useState(false);
- const routePending=openedEntry!==entryKey;
- const [activeId,setActiveId]=useState(""),[loaded,setData]=useState<Dashboard|null>(null),[requestLoading,setLoading]=useState(true);
- const loading=routePending||requestLoading;
+ const guidedMode=useGuidedEntryMode();
+ const [activeId,setActiveId]=useState(""),[loaded,setData]=useState<Dashboard|null>(null),[loading,setLoading]=useState(true);
  // Another person was tapped and their cover is still on its way: the page is already theirs, with their name and a loading
  // line, and nothing of the last person's (live check, 26 Dec: for 4 to 5 s it looked as if the tap did nothing).
- const switching=!!(activeId&&loaded&&!loaded.error&&loaded.activeMember?.id!==activeId);
- const chosen=switching?loaded?.family?.find(m=>m.id===activeId):undefined;
- // A pending selection may keep the last authorized identity roster only.
- // Never copy old premiums, sources, documents, dates, reminders or counts
- // into the newly selected person's page, even before the effects run.
- const data=useMemo<Dashboard|null>(()=>{
-  if(routePending)return null;
-  if(!loaded||loaded.error||!switching)return loaded;
-  if(!loading||!chosen)return null;
-  const identity=(m:Member):Member=>({id:m.id,display_name:m.display_name,preferred_name:m.preferred_name,relationship:m.relationship,policy_count:0});
-  return {family:loaded.family.map(identity),activeMember:identity(chosen),coverages:[],premiums:{monthly:null,annual:null,items:[]},reminders:[],unclaimed:[],quality:{needsReview:0,referenceDocs:0,personalDocs:0}};
- },[loaded,chosen,switching,loading,routePending]);
+ const chosen=loading&&activeId&&activeId!==loaded?.activeMember?.id?loaded?.family?.find(m=>m.id===activeId):undefined,switching=!!chosen;
+ const data=useMemo<Dashboard|null>(()=>loaded&&chosen?{...loaded,activeMember:{...chosen,cover_count:0},coverages:[],reading:0,saidDied:false}:loaded,[loaded,chosen]);
  // Only the newest request may change the page, so a late quiet re-fetch never shows a person the household has since
  // switched away from; quiet re-fetches follow whoever is chosen now (want), and say so (poll=1) so they start no reading.
- const seq=useRef(0),want=useRef<string|undefined>(undefined),invalidEntry=useRef(false);
- // Only an implicit device-memory selection may offer manual default recovery.
- // Its provenance belongs to the selected person, not to the first request.
- const implicitRemembered=useRef<string|undefined>(undefined);
+ const seq=useRef(0),want=useRef<string|undefined>(undefined);
  // Whether Home's ask box is on screen, so the phone's floating Ask button can step aside instead of covering it.
  const [askInView,setAskInView]=useState(false);
- async function load(memberId?:string,quiet=false,opening=false){
-  if(invalidEntry.current)return;
-  const n=++seq.current;
-  if(!quiet){setLoading(true);if(memberId)askPolicyDatesEarly(memberId);}else forgetEarlyDates();
-  const params=new URLSearchParams();if(memberId)params.set("familyMemberId",memberId);if(quiet)params.set("poll","1");
-  const q=params.toString()?`?${params}`:"";let payload:Dashboard,status=0;
+ async function load(memberId?:string,quiet=false){const n=++seq.current;if(!quiet){setLoading(true);if(memberId)askPolicyDatesEarly(memberId);}else forgetEarlyDates();const params=new URLSearchParams();if(memberId)params.set("familyMemberId",memberId);if(quiet)params.set("poll","1");
+  const q=params.toString()?`?${params}`:"";let payload:Dashboard;
   try{
-   const response=await send(`/api/dashboard${q}`,{timeoutMs:120_000/* twice the server's own limit */});
-   status=response.status;
-   const body=await response.json().catch(()=>null) as Dashboard|null;
-   // An error response may include partial data. Never keep that payload.
-   if(!response.ok||!body||body.error||!Array.isArray(body.family)||!Array.isArray(body.coverages)){
-    payload={error:"The dashboard could not be loaded ("+status+")."} as Dashboard;
-   }else if((body.activeMember&&(!body.activeMember.id||body.family.filter(m=>m?.id===body.activeMember!.id).length!==1))||(!body.activeMember&&(body.family.length>0||body.coverages.length>0))){
-    payload={error:"The selected person could not be confirmed."} as Dashboard;status=409;
-   }else if(memberId&&!opening&&body.activeMember?.id!==memberId){
-    payload={error:"The selected person's dashboard is unavailable."} as Dashboard;
-    status=409;
-   }else if(!validHomeNotices(body)||body.coverages.some(c=>!validHomeCover(c))||new Set(body.coverages.map(c=>c.category)).size!==body.coverages.length){
-    // A null row is not evidence of a gap or another completed cover.
-    // Project only valid current siblings; never spread partial raw data.
-    payload=partialDashboard(body)??{error:"The coverage details could not be loaded."} as Dashboard;
-   }else payload=body;
+   const response=await send(`/api/dashboard${q}`,{timeoutMs:120_000/* twice the server's own limit, so a slow answer is never cut off */});
+   payload=await response.json().catch(()=>({error:"The dashboard service returned an unreadable response ("+response.status+")."}) as Dashboard);
+   if(!response.ok&&!payload.error)payload={...payload,error:"The dashboard could not be loaded ("+response.status+")."};
   }catch{payload={error:"unavailable"} as Dashboard;}
-  if(n!==seq.current||memberId!==want.current)return;
-  // Only a transient same-scope background failure may retain a previously
-  // accepted snapshot. Auth/scope failures and superseding member loads
-  // always clear the whole old payload, including the roster.
-  if(payload.error){
-   setRememberedRecovery(status===404&&!!memberId&&memberId===implicitRemembered.current);
-   const transient=status===0||status>=500;
-   if(!transient){claimSeq.current++;setClaiming("");setClaimError("");}
-   setData(prev=>quiet&&transient&&!!memberId&&prev&&!prev.error&&prev.activeMember?.id===memberId?{...prev,refreshWarning:true}:payload);
-   setLoading(false);return;
-  }
-  // A remembered person may have been removed; the opening request alone
-  // accepts the server's authorized default, then binds subsequent refreshes.
-  setRememberedRecovery(false);
-  const accepted=payload.activeMember?.id;
-  if(implicitRemembered.current!==accepted)implicitRemembered.current=undefined;
-  if(accepted&&accepted===memberId)rememberPerson(accepted);
-  want.current=accepted;setActiveId(accepted??"");setData(payload);setLoading(false);
- }
- // A link from Coverage explicitly names the person. Device memory is
- // only the default for an unqualified Home visit; never substitute it for
- // a failed explicit request, or remember a person before authorization.
- useEffect(()=>{
-  const requested=JSON.parse(entryKey) as string[];
-  invalidEntry.current=requested.length>1||requested.length===1&&!requested[0].trim();
-  seq.current++;claimSeq.current++;setClaiming("");setClaimError("");setData(null);setActiveId("");
-  setOpenedEntry(entryKey);setRememberedRecovery(false);implicitRemembered.current=undefined;
-  if(invalidEntry.current){want.current=undefined;setData({error:"The requested person could not be confirmed."} as Dashboard);setLoading(false);return;}
-  const explicit=requested.length===1,last=explicit?requested[0]:rememberedPerson()??undefined;
-  if(!explicit)implicitRemembered.current=last;
-  want.current=last;setLoading(true);void load(last,false,!explicit);
- },[entryKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  if(n!==seq.current)return;
+  // A quiet fetch (the reading poll, coming back to the tab) that fails keeps the page as it was; only a fetch the person asked for shows the error.
+  setData(prev=>quiet&&payload.error&&prev&&!prev.error?{...prev}:payload); /* a new object, so the reading poll arms again */if(!want.current&&payload.activeMember?.id)want.current=payload.activeMember.id;if(!activeId&&payload.activeMember?.id)setActiveId(payload.activeMember.id);setLoading(false);}
+ // Opens on the person last chosen on this device (TE2 round 97 #1); the server falls back to its opening person for an id that is no one in the household.
+ useEffect(()=>{const last=rememberedPerson()??undefined;if(last)want.current=last;void load(last);},[]); // eslint-disable-line react-hooks/exhaustive-deps
  // The tiles follow the documents: while one is still being read, fetch again quietly until its cover shows (for at most
  // ten minutes), and fetch again whenever the page comes back into view, so a policy uploaded elsewhere shows here.
  const readingSince=useRef<number|null>(null);
@@ -191,7 +74,7 @@ function DashboardContent(){
  // only thing missing is whose it is, and that is one click. Until it is
  // answered the document is used for nothing at all, which is why it is on the
  // portfolio rather than buried in the document list.
- const [claiming,setClaiming]=useState(""),claimSeq=useRef(0);
+ const [claiming,setClaiming]=useState("");
  // Only the household owner says whose a document is (components/household-role); a member is told who can.
  const canManage=useCanManageHousehold();
  // The empty slot's "choose whose they are" wording waits for the server to confirm the owner, so a member never sees it
@@ -202,29 +85,28 @@ function DashboardContent(){
  const role=useHouseholdRole();
  const [claimError,setClaimError]=useState("");
  async function claim(policyId:string,familyMemberId:string){
-  const n=++claimSeq.current,member=want.current;
   setClaiming(policyId);setClaimError("");
   try{
    const response=await send("/api/policies/link-person",{method:"POST",headers:{"content-type":"application/json"},
      body:JSON.stringify({policyId,familyMemberId,declared:true})});
    const payload=await response.json().catch(()=>({}));
    if(!response.ok)throw new Error(payload.error||"Could not link that document.");
-   if(n===claimSeq.current&&member===want.current)await load(member);
-  }catch(error){if(n===claimSeq.current&&member===want.current)setClaimError(customerError(error,"Could not link that document. Please try again in a moment."));}
-  finally{if(n===claimSeq.current&&member===want.current)setClaiming("");}
+   await load(want.current);
+  }catch(error){setClaimError(customerError(error,"Could not link that document. Please try again in a moment."));}
+  finally{setClaiming("");}
  }
- async function choose(id:string){implicitRemembered.current=undefined;setRememberedRecovery(false);if(want.current!==id){claimSeq.current++;setClaiming("");setClaimError("");}want.current=id;setActiveId(id);await load(id);} const confirmed=useMemo(()=>data?.coverages?.filter(c=>c.status==="covered")??[],[data]);const active=data?.activeMember;
+ async function choose(id:string){want.current=id;setActiveId(id);rememberPerson(id);await load(id);} const confirmed=useMemo(()=>data?.coverages?.filter(c=>c.status==="covered")??[],[data]);const active=data?.activeMember;
  // Nothing uploaded yet: no cost, no "everything looks current", no
  // per-person protection grid -- just the next step.
  const documentCount=(data?.quality?.personalDocs??0)+(data?.quality?.referenceDocs??0)+(data?.unclaimed?.length??0);
  // The welcome is for a household with nothing on file. Choosing a person who has nothing yet (a child just added) keeps
  // the household's page, and says so for that person, with any premium already found for them.
  const view=homeView({personDocs:documentCount-(data?.unclaimed?.length??0),family:data?.family??[],unclaimed:data?.unclaimed?.length??0,covered:confirmed.length,premiums:data?.premiums?.items??[]});
- const emptyPortfolio=!loading&&!switching&&!data?.error&&!!data&&view.empty;
+ const emptyPortfolio=!loading&&!data?.error&&!!data&&view.empty;
  // Re-run when the empty view gives way to Home, whose ask box is a new element.
  useEffect(()=>{if(typeof IntersectionObserver==="undefined")return;let io:IntersectionObserver|null=null;const watch=()=>{const box=document.getElementById("ask");if(!box)return false;io=new IntersectionObserver(([e])=>setAskInView(!!e?.isIntersecting),{threshold:.15});io.observe(box);return true;};
   if(watch())return()=>io?.disconnect();let tries=0;const t=window.setInterval(()=>{if(watch()||++tries>=20)window.clearInterval(t);},500);return()=>{window.clearInterval(t);io?.disconnect();};},[emptyPortfolio]);
- const returning=!!data&&!data.error&&!switching&&!view.empty;
+ const returning=!!data&&!data.error&&!view.empty;
  // A new household's first Home is the getting-started steps. Until this browser has shown this household's cover once,
  // the first load shows only the loading card: not "Your family's protection" with Add person and Upload, which then
  // swapped to the steps a moment later (first-use phone walk, 24 Dec). Read before the first paint, so a returning
@@ -247,7 +129,7 @@ function DashboardContent(){
  const heroLead=guidedMode==="unavailable"?"Keep your family’s policy documents together. Guided policy checks aren’t available right now.":guidedMode==="guided"?(data?.uploadsNotRead??0)>0?"Once a document can be read, choose a person and a listed topic to check a fact and its source page.":"Keep your family’s policy documents together, link each to the right person and check selected facts against their source pages.":(data?.uploadsNotRead??0)>0?"Once DearPolicy can read one of your documents, it shows who is covered for what and answers your questions with the page each answer comes from.":<>Upload your family&rsquo;s insurance documents. DearPolicy shows who is covered for what, and answers your questions with the page each answer comes from.</>;
  return <div className="page dashboard-page">
   {/* When the page could not load, it says so once and shows nothing else about the household: no "no document on file" card, no ask box (Live tester, 26 Nov: it said both that it could not load and that no document was on file). */}
-  {data?.error&&<div className="alert error" role="alert"><strong>DearPolicy couldn&rsquo;t load your family&rsquo;s cover just now.</strong><small>Your documents are safe. Please try again in a moment.</small>{invalidEntry.current?<a href="/" className="button secondary alert-retry">Open Home</a>:rememberedRecovery?<button type="button" className="button secondary alert-retry" onClick={()=>{try{localStorage.removeItem(LAST_PERSON_KEY);}catch{}window.location.assign("/");}}>Open Home</button>:<button type="button" className="button secondary alert-retry" data-testid="home-try-again" disabled={loading} onClick={()=>void load(want.current)}>{loading?"Trying…":"Try again"}</button>}</div>}
+  {data?.error&&<div className="alert error" role="alert"><strong>DearPolicy couldn&rsquo;t load your family&rsquo;s cover just now.</strong><small>Your documents are safe. Please try again in a moment.</small><button type="button" className="button secondary alert-retry" data-testid="home-try-again" disabled={loading} onClick={()=>void load(want.current)}>{loading?"Trying…":"Try again"}</button></div>}
   {emptyPortfolio?<>
    {/* A new household gets one thing to do at a time: the steps below carry the only button, so nothing on the page sends
        them to Ask before there is a document to ask about. */}
@@ -266,8 +148,6 @@ function DashboardContent(){
     {pending&&<h1 className="sr-only home-first-only" data-testid="home-first-load">Home</h1>}
     <div className={`home-cards-head${pending?" home-seen-only":""}`}><h1 id="home-cards-title">{name?`${name}\u2019s protection`:"Your family\u2019s protection"}</h1>{canManage&&<Link href="/policies" className="text-link"><Icon name="upload"/>Upload</Link>}</div>
     {pending?<div className="home-seen-wrap">{people}</div>:people}
-    {!switching&&data?.coverageResponsePartial&&!data.error&&<p className="summary-sub" role="status" data-testid="home-partial-coverage">Showing the coverage details DearPolicy could confirm. Other details and dates are unavailable. <button type="button" className="text-link" onClick={()=>void load(want.current)}>Try again</button></p>}
-    {!switching&&data?.refreshWarning&&!data.error&&<p className="summary-sub" role="status">Couldn&rsquo;t refresh just now. Showing the last confirmed information. <button type="button" className="text-link" onClick={()=>void load(want.current)}>Try again</button></p>}
     {!loading&&!!data?.reading&&<p className="summary-sub">{data.reading===1?"A document is":`${data.reading} documents are`} still being read. This page updates automatically.</p>}
     {/* Their covers stay on file for a claim, but none is called current (TE2 round 207 #1: a late husband's Home said "Covered"). */}
     {!loading&&data?.saidDied===true&&covered.length>0&&<p className="summary-sub" data-testid="home-said-died">A letter on file says {name??"this person"} has died, so these covers are shown as on file.</p>}
@@ -280,19 +160,19 @@ function DashboardContent(){
     {!loading&&!!data?.letterAsks?.length&&<ul className="summary-sub home-lapse-notes" data-testid="home-letter-asks">{data.letterAsks.map(a=><li key={a.documentId+a.sentence}>{a.approval?approvalUntilLine(a.title,a.byText):letterAskLine(a.title,a.sentence,a.to,a.declined,a.paper)}</li>)}</ul>}
     {/* A letter that adds an exclusion to a policy the cards call "Covered": Coverage has its words (TE2 round 171). */}
     {!loading&&!!data?.exclusions?.length&&<ul className="summary-sub home-lapse-notes" data-testid="home-exclusions">{data.exclusions.map(line=><li key={line}>{line} <Link href={`/coverage?member=${encodeURIComponent(active?.id??"")}`} className="text-link">Read it on Coverage</Link></li>)}</ul>}
-    {switching?<HomeLoading key={activeId} name={name}/>:loading&&!data?<HomeLoading/>:data?.error?null:personEmpty?<PersonNothingYet name={name??"This person"} paidFor={view.paidFor} waiting={isOwner||role==="member"?waitingForPerson(data?.unclaimed??[],active?.id,data?.family??[]):0} owner={isOwner} named={isOwner||role==="member"?data?.namedWaiting:undefined} notRead={data?.personNotRead} lockedUnowned={data?.unownedLocked??0} canUpload={canManage}/>:covered.length?<div className="coverage-grid" data-testid="home-cards" data-cols={homeGridColumns(covered.length)}>{covered.map(c=>{const source=homeCardSource(c);return <Link href={`/coverage?member=${encodeURIComponent(active?.id??"")}&category=${encodeURIComponent(c.category)}`} className="coverage-card covered" data-card={coverCard(c.category)} key={c.category}><div className="coverage-top"><span className="coverage-icon"><Icon name={coverIcon(c.category)}/></span><div className="coverage-name">{c.category}</div></div>{source&&<span className="coverage-source" title={source}>{source}</span>}{c.jointNote&&<span className="coverage-joint" data-testid="home-joint-note">{c.jointNote}</span>}{c.gapNote&&<span className="coverage-joint" data-testid="home-gap-note">{c.gapNote}</span>}{c.startsText?<strong className="coverage-status" data-testid="home-cover-starts"><Icon name="clock"/>Starts {c.startsText}</strong>:c.endedText?<strong className="coverage-status" data-testid="home-cover-ended"><Icon name="clock"/>Ended {c.endedText}</strong>:data?.coverageResponsePartial||data?.saidDied===true||planNotCover(c.category)?<strong className="coverage-status" data-testid="home-plan-on-file"><Icon name="documents"/>On file</strong>:<strong className="coverage-status"><Icon name="documents"/>Cover found</strong>}</Link>;})}</div>
+    {switching?<HomeLoading key={activeId} name={name}/>:loading&&!data?<HomeLoading/>:data?.error?null:personEmpty?<PersonNothingYet name={name??"This person"} paidFor={view.paidFor} waiting={isOwner||role==="member"?waitingForPerson(data?.unclaimed??[],active?.id,data?.family??[]):0} owner={isOwner} named={isOwner||role==="member"?data?.namedWaiting:undefined} notRead={data?.personNotRead} lockedUnowned={data?.unownedLocked??0} canUpload={canManage}/>:covered.length?<div className="coverage-grid" data-testid="home-cards" data-cols={homeGridColumns(covered.length)}>{covered.map(c=>{const source=homeCardSource(c);return <Link href={`/coverage?member=${encodeURIComponent(active?.id??"")}&category=${encodeURIComponent(c.category)}`} className="coverage-card covered" data-card={coverCard(c.category)} key={c.category}><div className="coverage-top"><span className="coverage-icon"><Icon name={coverIcon(c.category)}/></span><div className="coverage-name">{c.category}</div></div>{source&&<span className="coverage-source" title={source}>{source}</span>}{c.jointNote&&<span className="coverage-joint" data-testid="home-joint-note">{c.jointNote}</span>}{c.gapNote&&<span className="coverage-joint" data-testid="home-gap-note">{c.gapNote}</span>}{c.startsText?<strong className="coverage-status" data-testid="home-cover-starts"><Icon name="clock"/>Starts {c.startsText}</strong>:c.endedText?<strong className="coverage-status" data-testid="home-cover-ended"><Icon name="clock"/>Ended {c.endedText}</strong>:data?.saidDied===true||planNotCover(c.category)?<strong className="coverage-status" data-testid="home-plan-on-file"><Icon name="documents"/>On file</strong>:<strong className="coverage-status"><Icon name="documents"/>Cover found</strong>}</Link>;})}</div>
      :<div className="empty-card" data-testid="home-no-cards">{(active?.policy_count??0)>0&&(active?.cover_count??0)>0&&(data?.lapseNotices?.filter(n=>n.document_role==="other").length??0)>=(active?.cover_count??0)?<>No cover card for {name??"this person"}: the only policy paper on file is the insurer’s notice above.{canManage&&<> <Link href="/policies" className="text-link">If it was reinstated, upload the insurer's letter</Link></>}</>:(active?.policy_count??0)>0&&active?.cover_count===0&&(active?.application_count??0)>0?<>{applicationLine(name??"This person",active.application_count??0,role==="owner"&&active.relationship==="self")}</>:(active?.policy_count??0)>0&&active?.cover_count===0?(()=>{const l=notAPolicyLine(name??"This person",active.policy_count,role==="owner"&&active.relationship==="self",canManage,data?.letterAsks?.some(a=>a.added));return <>{l.text}{l.upload&&<Link href="/policies" className="text-link">{l.upload}</Link>}</>;})():(active?.policy_count??0)>0&&data?.reading?<>No cover card for {name??"this person"} yet.</>:(active?.policy_count??0)>0?<>No cover card for {name??"this person"}. {documentsOnFile(active!.policy_count??0,role==="owner"&&active?.relationship==="self")} on file: {guidedMode!=="unavailable"&&<><Link href={`/chat?member=${encodeURIComponent(active!.id)}`} className="text-link">{guidedMode==="guided"?"check a listed policy fact":<>ask DearPolicy what {active!.policy_count===1?"it covers":"they cover"}</>}</Link> or </>}<Link href="/policies" className="text-link">open Documents</Link>.</>:<>No document for {name??"this person"} is on file yet. <Link href="/policies" className="text-link">Upload a policy</Link></>}</div>}
     {/* Gaps (DC 17 Nov): the main kinds of cover with no card, once the person has a card and nothing is still being read,
         so a gap is never shown for a document DearPolicy has not finished. Never "not covered". */}
-    {!loading&&!switching&&!!data&&!data.error&&!personEmpty&&!data.coverageResponsePartial&&covered.length>0&&!data.reading&&<HomeNotFound {...homeGaps(data?.coverages??[],active?.relationship,active?.under_18===true,active?.over_70===true)} memberId={active?.id??""} name={name} note={data?.notFullyRead} pending={data?.gapsPending===true} saidDied={data?.saidDied===true}/>}
+    {!loading&&!personEmpty&&covered.length>0&&!data?.reading&&<HomeNotFound {...homeGaps(data?.coverages??[],active?.relationship,active?.under_18===true,active?.over_70===true)} memberId={active?.id??""} name={name} note={data?.notFullyRead} pending={data?.gapsPending===true} saidDied={data?.saidDied===true}/>}
     {/* With no card at all, only the paper that names a cover is said, never a list of gaps (TE2 round 192 #2). */}
-    {!loading&&!switching&&!!data&&!data.error&&!personEmpty&&!data.coverageResponsePartial&&!covered.length&&!data.reading&&<HomeNotFound missing={[]} paperOnly={homeGaps(data?.coverages??[]).paperOnly} memberId={active?.id??""} name={name} pending={data?.gapsPending===true} saidDied={data?.saidDied===true}/>}
+    {!loading&&!personEmpty&&!covered.length&&!data?.reading&&<HomeNotFound missing={[]} paperOnly={homeGaps(data?.coverages??[]).paperOnly} memberId={active?.id??""} name={name} pending={data?.gapsPending===true} saidDied={data?.saidDied===true}/>}
     {/* When each policy ends, as printed; a passed date asks for proof of renewal (DC 19 Nov). */}
-    {!loading&&!personEmpty&&returning&&!data?.coverageResponsePartial&&<HomePolicyDates memberId={active?.id} onChanged={()=>void load(want.current,true)} saidDied={data?.saidDied===true}/>}
-  {guidedMode==="legacy"&&<>{!switching&&!emptyPortfolio&&!data?.error&&<Link href={`/chat${active?.id?`?member=${encodeURIComponent(active.id)}`:""}`} className="home-ask-fab button primary" aria-label="Ask DearPolicy" data-hidden={askInView?"true":undefined} aria-hidden={askInView?true:undefined} tabIndex={askInView?-1:undefined}><Icon name="ask"/>Ask DearPolicy</Link>}</>}
-  {guidedMode==="guided"&&!switching&&!emptyPortfolio&&!data?.error&&<Link href={`/chat${active?.id?`?member=${encodeURIComponent(active.id)}`:""}`} className="home-ask-fab button primary" aria-label="Check a policy" data-hidden={askInView?"true":undefined} aria-hidden={askInView?true:undefined} tabIndex={askInView?-1:undefined}><Icon name="ask"/>Check a policy</Link>}
+    {!loading&&!personEmpty&&returning&&<HomePolicyDates memberId={active?.id} onChanged={()=>void load(want.current,true)} saidDied={data?.saidDied===true}/>}
+  {guidedMode==="legacy"&&<>{!emptyPortfolio&&!data?.error&&<Link href={`/chat${active?.id?`?member=${encodeURIComponent(active.id)}`:""}`} className="home-ask-fab button primary" aria-label="Ask DearPolicy" data-hidden={askInView?"true":undefined} aria-hidden={askInView?true:undefined} tabIndex={askInView?-1:undefined}><Icon name="ask"/>Ask DearPolicy</Link>}</>}
+  {guidedMode==="guided"&&!emptyPortfolio&&!data?.error&&<Link href={`/chat${active?.id?`?member=${encodeURIComponent(active.id)}`:""}`} className="home-ask-fab button primary" aria-label="Check a policy" data-hidden={askInView?"true":undefined} aria-hidden={askInView?true:undefined} tabIndex={askInView?-1:undefined}><Icon name="ask"/>Check a policy</Link>}
    </section>
-   {!switching&&!data?.error&&!data?.coverageResponsePartial&&<HomeAsk key={active?.id??"opening"} memberId={active?.id} name={name} viewerIsPerson={role==="owner"&&active?.relationship==="self"} kinds={covered.map(c=>c.category)} under18={active?.under_18===true} noDocuments={personEmpty||(!covered.length&&active?.cover_count===0)} saidDied={data?.saidDied===true}/>}
+   {!data?.error&&<HomeAsk memberId={active?.id} name={name} viewerIsPerson={role==="owner"&&active?.relationship==="self"} kinds={covered.map(c=>c.category)} under18={active?.under_18===true} noDocuments={personEmpty||(!covered.length&&active?.cover_count===0)} saidDied={data?.saidDied===true}/>}
   </div>
   {/* Not for a member: choosing whose a document is is the owner's task, and a card they cannot act on is noise (TE2 round 42 #5). */}
   {!!data&&!!unclaimedHere.length&&role!=="member"&&<section className="section unclaimed-panel" id="whose-documents"><div className="section-heading"><div><Titled icon="person"><h2>Whose {unclaimedHere.length===1?"document is this":"documents are these"}?</h2></Titled></div></div>
@@ -310,7 +190,7 @@ function DashboardContent(){
     <div><strong>{documentCardTitle(doc)}</strong>{detail?<span>{detail}</span>:null}{doc.names?.length?<span data-testid="unclaimed-names">Names {doc.names.map(n=>`\u201c${n}\u201d`).join(", ")}</span>:null}{doc.nameNotes?.map(line=><span key={line} data-testid="unclaimed-name-note">{line}</span>)}{doc.notInsurance&&<span data-testid="unclaimed-not-insurance">This doesn’t look like an insurance paper. If it isn’t one, <Link className="text-link" href={`/policies#doc-${doc.id}`}>delete it on Documents</Link>.</span>}</div>
     {canManage&&<div className="declare-owner">{people.map(m=><button key={m.id} type="button" className={`button ${m.id===chosen?.id?"primary":"secondary"}`} disabled={claiming===doc.id} onClick={()=>void claim(doc.id,m.id)}>{m.display_name}</button>)}{/* The name's own question is not asked a second time below, so its other answers are here (TE2 round 177 #2). */}{doc.names?.length?<Link className="button secondary" href={`/policies#doc-${doc.id}`}>Not in my family</Link>:null}</div>}
    </div>;})}</div></section>}
-  {returning&&!data?.coverageResponsePartial&&<HomeAttention memberId={active?.id} family={data?.family??[]} askedAbove={data&&role!=="member"?unclaimedHere.filter(d=>d.names?.length===1).map(d=>d.id):[]}/>}
+  {returning&&<HomeAttention memberId={active?.id} family={data?.family??[]} askedAbove={data&&role!=="member"?unclaimedHere.filter(d=>d.names?.length===1).map(d=>d.id):[]}/>}
   {/* One short upgrade line for an owner on Free, after what the household came for (components/plan-status.tsx). */}
   {returning&&<UpgradePrompt place="home"/>}
   </>}

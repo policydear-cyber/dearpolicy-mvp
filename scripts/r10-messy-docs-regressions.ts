@@ -288,21 +288,6 @@ async function main() {
   for(const prior of ["What does Mama pay per day in ICU on the CareCash Hospital Income?","What do I pay per day in ICU on the CareCash Hospital Income?","What does CareCash pay per day in ICU and I pay how much?","What does CareCash pay per day in ICU while Mama pays separately?","What does CareCash pay per day in ICU, my payment amount?"])
     check(/what you pay towards hospital costs/.test(hospitalCashClarification(correctTypos(prior,typoHoldings))??""),"current personal/mixed payer must clarify before insurer benefit or source output");
   check(hospitalCashClarification("What does Mama's CareCash pay per day in ICU?")===null&&hospitalCashClarification("What does CareCash pay per day in ICU?")===null,"a genuinely named product payer stays on existing amount/source proof");
-  const {restrictedBenefitRows,ordinaryBenefitSource,printedRestrictionConditions}=await import("@/lib/documents/typed-monetary-proof");
-  const sourceRow="Daily hospital cash (normal ward)\tS$200\t365";
-  const schedule="SCHEDULE OF BENEFITS\nBenefit\tAmount per day\tMaximum days per admission\n"+sourceRow;
-  const key=sourceRow.replace(/\s+/g," ").toLowerCase();
-  const unknown="Opaque technical context:\naW1wb3J0YW50LXRleHQ=";
-  const eligible="Only dependent children qualify.";
-  const approval="Subject to prior written approval for all rider benefits.";
-  const known=[eligible,approval];
-  const blocked=restrictedBenefitRows(unknown+"\n"+known.join("\n")+"\n"+schedule).get(key)??[];
-  check(blocked.includes(unknown.split("\n")[0])&&blocked.includes(unknown.split("\n")[1])&&known.every(x=>blocked.includes(x))&&
-    ordinaryBenefitSource(unknown+"\n"+known.join("\n")+"\n"+schedule,sourceRow)===null,"unresolved context and real restrictions still hold the whole typed benefit");
-  check(JSON.stringify(printedRestrictionConditions(blocked))===JSON.stringify(known),"only complete known real policy conditions are public; opaque context remains review-only");
-  check(printedRestrictionConditions(["Maximum S$800","Subject to approval S$900.","Unresolved document context","DPTEST-EXTRACTION:",":DPTEST-END"]).length===0,"unknown and unproved monetary context is not a policy condition");
-  check(ordinaryBenefitSource(eligible+"\n"+schedule,sourceRow)===null&&printedRestrictionConditions([eligible])[0]===eligible,"genuine child-only source still displayed and held");
-  check(ordinaryBenefitSource(schedule,sourceRow)?.conditions[0]==="S$200 per day, maximum 365 days per admission","independent complete native row unchanged");
   const {projectPolicyStatedLimit,policyStatedLimitPresentation,POLICY_STATED_LIMIT_LABEL,POLICY_STATED_LIMIT_NOTICE}=await import("@/lib/chat/monetary-boundary");
   const card=(benefitTitle:string,quote:string,amount:number,currency:string,amountText:string)=>({
     kind:"policy_stated_limit" as const,label:POLICY_STATED_LIMIT_LABEL,notice:POLICY_STATED_LIMIT_NOTICE,benefitTitle,ownerName:"Mama",quote,amount,currency,amountText,
@@ -434,16 +419,6 @@ async function main() {
   const h = await F.buildHousehold({ perDocumentTimeoutMs: 90_000 });
   out(`household built in ${Date.now() - started} ms (${h.uploads.length} uploads, slowest ${Math.max(...h.uploads.map((u) => u.ms))} ms)`);
   const defects = await readingChecks(h, F);
-  // Actual original PDF still carries the deterministic stand-in control
-  // block. Do not modify the document or weaken the restriction gate.
-  const wardPage=await h.db.query<{text:string}>("SELECT text FROM policy_pages WHERE policy_id=$1 AND page_number=2",[h.docs.carecash]);
-  const wardRow=wardPage.rows[0]?.text.split(/\r?\n/).find(l=>l.startsWith("Daily hospital cash (normal ward)\t"));
-  const wardScope=wardRow?restrictedBenefitRows(wardPage.rows[0].text).get(wardRow.replace(/\s+/g," ").trim().toLowerCase()):undefined;
-  const wardStored=await h.db.query<{formula_kind:string;formula_value:string|null;conditions:unknown;needs_review:boolean}>("SELECT formula_kind,formula_value::text,conditions,needs_review FROM policy_benefits WHERE account_id=$1 AND policy_id=$2 AND benefit_name=$3",[F.ACCOUNT,h.docs.carecash,"Daily hospital cash (normal ward)"]);
-  if(wardPage.rows.length!==1||!wardRow||!wardScope?.length||!wardScope.includes("DPTEST-EXTRACTION:")||
-     ordinaryBenefitSource(wardPage.rows[0].text,wardRow)!==null||!wardStored.rows.length||
-     wardStored.rows.some(r=>r.formula_kind!=="none"||r.formula_value!==null||r.needs_review!==true||!Array.isArray(r.conditions)||r.conditions.length!==0))
-    failures.push("actual native ward unresolved context must remain held, not stored as customer conditions");
   const byCategory = new Map<string, number>();
   for (const d of defects) byCategory.set(d.category, (byCategory.get(d.category) ?? 0) + 1);
   out("\n=== reading defects by category ===");
@@ -591,16 +566,6 @@ async function main() {
              ownCard.length!==1||ownCard[0].amount!==80||ownCard[0].currency!=="SGD"||ownCard[0].amountText!=="S$80 per day, up to 60 days"||!excerpt.test(ownCard[0].quote)||
              (a.policyStatedLimits??[]).some(c=>[60,4800].includes(c.amount)||c.amount===80&&c.amountText!=="S$80 per day, up to 60 days"))
             hits.push({rule:"shortened named accident plan lost or disguised",text:"expected own SeniorGuard page 1 complete printed S$80 per day, up to 60 days, no bare amount or total or unrelated policy"});
-        }
-        if(c.name==="conv:mama-hospital"&&i===4){
-          const ward=(a.claimItems??[]).find(item=>/Daily hospital cash \(normal ward\)/i.test(item.title));
-          const visible=[a.summary,...a.details,...(a.claimItems??[]).flatMap(item=>[item.reason,...item.conditions])].join("\n");
-          if(!ward||ward.status!=="needs_document"||ward.amountText!==null||ward.conditions.length!==0||
-             !/wording still needs checking before an amount or eligibility can be confirmed/i.test(ward.reason)||
-             /DPTEST-|:DPTEST|[a-zA-Z0-9+/]{20,}={0,2}/.test(visible)||
-             (a.policyStatedLimits??[]).some(l=>l.benefitTitle==="Daily hospital cash (normal ward)")||
-             !a.citations.some(c=>c.policyId===h.docs.carecash&&c.pageStart===2))
-            hits.push({rule:"unresolved source context promoted",text:"held normal ward retains its own source and review status, no public technical context or amount"});
         }
         if(c.name.startsWith("conv:hospital-cash-clarify-")){
           const payer=Number(c.name.split("-").pop())>=4,body=[a.summary,...a.details].join("\n");
