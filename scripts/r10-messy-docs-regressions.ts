@@ -147,7 +147,7 @@ async function main() {
   if (controls.length) { out("DETECTOR SELF-TEST FAILED:\n- " + controls.join("\n- ")); process.exit(1); }
   const unit = await import("./r10/unit");
   const unitFails = await unit.unitControls();
-  const {ocrUnclearShareSource,nativeDailyTableSources,nativeDailyTableConcernRows}=await import("@/lib/chat/policy-answer");
+  const {ocrUnclearShareSource,nativeDailyTableSources,nativeDailyTableConcernRows,dailyFallbackSourceHold,storedDailyConcerns,dailyRoleQuestionMatches}=await import("@/lib/chat/policy-answer");
   const {mendOcrRows}=await import("@/lib/documents/messy");
   const check=(ok:unknown,what:string)=>{if(!ok)unitFails.push("printed role: "+what);};
   const scan=mendOcrRows("SCHEDULE OF BENEFITS\nEar1y stage cancer\n25% of sum assured, up to\nS$12,5OO\nAngioplasty (once only)  10% of sum assured, up to S$5,0OO");
@@ -190,6 +190,57 @@ async function main() {
     icuPage.replace(icuRow,icuRow+"\nOnly for overseas admission"),icuPage.replace("Surgical cash","Alternative limit"),
     icuPage.replace("30 days per admission","30 days per admission until age 65"),
   ])check(nativeDailyTableSources(bad).length===0,"unsupported explicit rate/duration or qualification");
+  // Generic fallback formats source table cells with different separators.
+  // Reproduce the prior missed span on the actual printed-lines renderer.
+  const {piecesOf}=await import("@/lib/chat/printed-lines");
+  const icuConcerns=nativeDailyTableConcernRows(icuPage);
+  const icuPiece=piecesOf(icuPage).find(p=>p.startsWith("Intensive care unit cash:"));
+  check(!!icuPiece&&icuPiece.includes("S$400 per day; Maximum 30 days per admission"),"actual transformed ICU fallback piece");
+  if(icuPiece&&icu.length===1){
+    check(dailyFallbackSourceHold(icuPage,icuConcerns,icuPiece),"transformed ICU alias cannot bypass typed gate");
+    check(dailyFallbackSourceHold(icuPage,icuConcerns,icuRow),"raw ICU alias held");
+    check(dailyFallbackSourceHold(icuPage,icuConcerns,"S$400 per day"),"clipped rate cannot bypass typed gate");
+    check(dailyFallbackSourceHold(icuPage.replace(icu[0].quote,"No current benefit amount is printed here."),icuConcerns,icuPiece),"retained prior alias held after current row removal");
+    check(dailyFallbackSourceHold(icuPage,icuConcerns,icuPiece.replace("Intensive care unit","ICU")),"equivalent ICU role label held");
+    check(storedDailyConcerns(icuPiece,"ICU cash").length===1&&storedDailyConcerns(icuRow.replace(/\t/g," "),"Intensive care unit cash").length===1,"retained flattened and rendered own-role source concern");
+    check(dailyRoleQuestionMatches("What does CareCash pay per day in ICU?","Intensive care unit cash"),"ICU query maps to precise own rate role");
+  }
+  const equalSource=icuPage.replace("Surgical cash\tS$1,000 per surgery\t-","Fracture of arm\tS$400\t-");
+  const separate=piecesOf(equalSource).find(p=>p.startsWith("Fracture of arm:"));
+  check(!!separate&&!dailyFallbackSourceHold(equalSource,nativeDailyTableConcernRows(equalSource),separate),"different complete equal-value source stays independent");
+  check(dailyFallbackSourceHold(equalSource,nativeDailyTableConcernRows(equalSource),"S$400"),"unlocalized equal rate remains held");
+  check(dailyFallbackSourceHold(icuPage+"\n"+icuRow,nativeDailyTableConcernRows(icuPage+"\n"+icuRow),icuRow),"every duplicate occurrence held");
+  for(const bad of [icuPage.replace("per day","per month"),"Only for Plan B\n"+icuPage,icuPage+"\n"+icuRow]){
+    const concern=nativeDailyTableConcernRows(bad),piece=piecesOf(bad).find(p=>p.startsWith("Intensive care unit cash:"));
+    check(!!piece&&nativeDailyTableSources(bad).length===0&&dailyFallbackSourceHold(bad,concern,piece),"rejected typed shape cannot regain fallback authority");
+  }
+  // Missing/empty maximum columns under the named maximum header
+  // cannot be promoted by the generic renderer; standalone two-cell rate
+  // outside that header is not classified as this malformed table.
+  for(const missing of ["Intensive care unit cash\tS$400 per day","Intensive care unit cash\tS$400 per day\t"]){
+    const page=icuPage.replace(icuRow,missing),concerns=nativeDailyTableConcernRows(page),piece=piecesOf(page).find(p=>p.startsWith("Intensive care unit cash:"));
+    check(nativeDailyTableSources(page).length===0&&concerns.some(c=>c.label==="Intensive care unit cash")&&!!piece&&dailyFallbackSourceHold(page,concerns,piece),"omitted maximum cell remains held through transformed fallback");
+    const neighborPage=page.replace("Surgical cash\tS$1,000 per surgery\t-","Fracture of arm\tS$400\t-");
+    const neighbor=piecesOf(neighborPage).find(p=>p.startsWith("Fracture of arm:"));
+    check(!!neighbor&&!dailyFallbackSourceHold(neighborPage,nativeDailyTableConcernRows(neighborPage),neighbor),"omitted maximum does not hold independent equal neighbor");
+    check(nativeDailyTableConcernRows(missing).length===0,"standalone two-cell rate remains outside this malformed table concern");
+  }
+  for(const missing of ["Intensive care unit cash\tS$400 per day","Intensive care unit cash\tS$400 per day\t"]){
+    for(const sibling of ["Surgical cash\tS$1,000 per surgery\t-","Fracture of arm\tS$400\t-"]){
+      const reordered="Benefit\tAmount\tMaximum\n"+sibling+"\n"+missing;
+      const concerns=nativeDailyTableConcernRows(reordered),piece=piecesOf(reordered).find(p=>p.startsWith("Intensive care unit cash:"));
+      check(nativeDailyTableSources(reordered).length===0&&concerns.some(c=>c.label==="Intensive care unit cash")&&!!piece&&dailyFallbackSourceHold(reordered,concerns,piece),"missing maximum after contiguous sibling remains held");
+      const neighbor=piecesOf(reordered).find(p=>p.startsWith(sibling.split("\t")[0]+":"));
+      check(!!neighbor&&!dailyFallbackSourceHold(reordered,concerns,neighbor),"preceding distinct sibling stays available");
+      for(const furniture of ["","Page 2 of 3"]){
+        check(nativeDailyTableConcernRows(reordered.replace(missing,furniture+"\n"+missing)).some(c=>c.label==="Intensive care unit cash"),"furniture ignored by printed renderer retains maximum header");
+      }
+      for(const boundary of ["Independent schedule","Benefit\tAmount","Plan\tAmount"]){
+        const separate=reordered.replace(missing,boundary+"\n"+missing);
+        check(nativeDailyTableConcernRows(separate).length===0,"new heading/non-table boundary ends maximum column scope");
+      }
+    }
+  }
   // Check the actual existing assertion verifier, not only parser output.
   // The previous preposed wording lost the day period in rateChecks.
   const {verifyAssertions}=await import("@/lib/chat/assertions");
@@ -362,14 +413,15 @@ async function main() {
     try{
       const mutations:[string,string][]=[[page.text,expectedMethod==="ocr"?"native":"ocr"],[page.text+"\n"+shape,expectedMethod],[page.text.replace(shape,"No current benefit amount is printed here."),expectedMethod]];
       if(kind!=="OCR")mutations.push([page.text.replace(shape,kind==="daily"?shape.replace(/amount per day/i,"Amount"):shape.replace(/per day/i,"per month")),expectedMethod],[page.text.replace(shape,"Only for Plan B members aged 65 or above\n"+shape),expectedMethod]);
-      for(const [text,method] of mutations){
+      for(const [mutationIndex,[text,method]] of mutations.entries()){
+        const mutationName=["wrong-method","duplicate-row","removed-row","wrong-unit","preceding-qualifier"][mutationIndex];
         await h.db.query("UPDATE policy_pages SET text=$3,extraction_method=$4 WHERE account_id=$1 AND policy_id=$2 AND page_number=$5",[F.ACCOUNT,docId,text,method,page.page_number]);
         const bad=await probe(question);
-        fail(!marker.test(fields(bad))&&!bad.answer.policyStatedLimits.some(c=>c.citation.policyId===docId&&forbidden.includes(c.amount)),kind+" wrong method/duplicate/stale held");
-        fail(!bad.answer.citations.some(c=>c.policyId===docId&&c.excerpt?.includes(shape)),kind+" no stale source excerpt");
+        fail(!marker.test(fields(bad))&&!bad.answer.policyStatedLimits.some(c=>c.citation.policyId===docId&&forbidden.includes(c.amount)),kind+" wrong method/duplicate/stale held"+" ["+mutationName+"]");
+        fail(!bad.answer.citations.some(c=>c.policyId===docId&&c.excerpt?.includes(shape)),kind+" no stale source excerpt"+" ["+mutationName+"]");
         const said=[bad.answer.summary,...bad.answer.details].join("\n");
-        if(kind==="daily")fail(!/S\$200\b|S\$365\b|maximum days per admission 365/i.test(said)&&!bad.answer.citations.some(c=>c.policyId===docId&&/Daily hospital cash.*S\$200|Amount per day.*Maximum days/i.test(c.excerpt??"")),kind+" no stale amount/count or source-bearing role");
-        if(kind==="ICU")fail(!/S\$400\b|maximum 30 days per admission/i.test(said)&&!bad.answer.citations.some(c=>c.policyId===docId&&/Intensive care unit cash.*S\$400/i.test(c.excerpt??"")),kind+" no stale ICU rate/count or source-bearing role");
+        if(kind==="daily")fail(!/S\$200\b|S\$365\b|maximum days per admission 365/i.test(said)&&!bad.answer.citations.some(c=>c.policyId===docId&&/Daily hospital cash.*S\$200|Amount per day.*Maximum days/i.test(c.excerpt??"")),kind+" no stale amount/count or source-bearing role"+" ["+mutationName+"]");
+        if(kind==="ICU")fail(!/S\$400\b|maximum 30 days per admission/i.test(said)&&!bad.answer.citations.some(c=>c.policyId===docId&&/Intensive care unit cash.*S\$400/i.test(c.excerpt??"")),kind+" no stale ICU rate/count or source-bearing role"+" ["+mutationName+"]");
       }
     }finally{
       await h.db.query("UPDATE policy_pages SET text=$3,extraction_method=$4 WHERE account_id=$1 AND policy_id=$2 AND page_number=$5",[F.ACCOUNT,docId,page.text,page.extraction_method,page.page_number]);

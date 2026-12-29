@@ -14,7 +14,7 @@
  * caller may fall back to the reading path. What was not found is reported
  * as "not found in the documents read" -- never as "not covered".
  */
-import { NON_COVER_ROLES, flagUnclearFigures, unclearFigures } from "@/lib/documents/messy";
+import { NON_COVER_ROLES, flagUnclearFigures, unclearFigures, printedLines } from "@/lib/documents/messy";
 import { bestLines, columnsFor, narrowToColumn, piecesOf, wordsOf } from "./printed-lines";
 import { printedRuleLines } from "./printed-rules";
 import { planKind, type PlanKind } from "./plan-kinds";
@@ -585,21 +585,79 @@ export function ocrUnclearShareSource(page:string,quote:string){
  * malformed/duplicate rows still veto an ordinary fixed or count alias. */
 export function nativeDailyTableConcernRows(page:string){
  const rows:{line:string;label:string;value:string}[]=[];
- const lines=page.split(/\r?\n/);
+ const lines=printedLines(page).filter(l=>!/synthetic test document|^page \d+( of \d+)?$/i.test(l));
  const cells=(line:string)=>line.split(/\t|\s{2,}|\s+\|\s+/).map(v=>v.trim()).filter(Boolean);
  const dailyLabel=/\b(?:hospital|hospitali[sz]ation|inpatient|intensive care|icu|ward|daily)\b[^;\n]{0,60}\b(?:cash|income|allowance|benefit|rate)\b/i;
  const rateHead=/\b(?:amount|benefit|cash|rate|payment)(?: payable)? per day\b|\b(?:maximum|max\.?) days per (?:admission|stay|confinement)\b/i;
+ let maximumTable=false;
  for(let i=0;i<lines.length;i++){
    const line=lines[i].trim(),parts=cells(line);
-   if(parts.length<2||!dailyLabel.test(parts[0]))continue;
+   // Track the actual contiguous tabular segment. A non-table line or
+   // a new heading ends the prior maximum header's scope, just as the
+   // generic printed-lines renderer ends or replaces its column header.
+   if(!line)continue; // printed-lines ignores blank furniture
+   if(parts.length<2){maximumTable=false;continue;}
+   if(parts.join("\t").toLowerCase()==="benefit\tamount\tmaximum"){maximumTable=true;continue;}
+   // Use the printed-lines column-head recognition, rather than allowing
+   // the previous maximum header to cross an actual replacement header.
+   const noFigures=(v:string)=>! /\d/.test(v.replace(/\b\d{1,2}\s+(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{4}\b/g,""));
+   const short=(v:string)=>v.replace(/\([^)]*\)/g,"").trim().split(/\s+/).length<=6&&!/\bbirth\b/i.test(v);
+   const genericHeader=parts.slice(1).every(v=>v.length<=70&&noFigures(v)&&short(v)&&!/[.;]$/.test(v)&&
+     /\b(?:amount|value|limits?|share|qty|quantity|rate|maximum|minimum|days?|premium|bonus|added|year|date|period|charges|percentage|payable|sum)\b|^\(?\s*(?:S\$|SGD)\s*\)?$/i.test(v));
+   const namedHeader=parts.length>=3&&/^(?:benefits?|rider benefit|item|section|cover|event caused by an accident)(?:\s*\([^)]*\))?$/i.test(parts[0])&&parts.slice(1).every(v=>v.length<=60&&!/(?:S\$|SGD|\d{2,}|%)/.test(v)&&!/[.;]$/.test(v));
+   if(maximumTable&&(genericHeader||namedHeader))maximumTable=false;
+   if(!dailyLabel.test(parts[0]))continue;
    const prior=lines.slice(0,i).reverse().find(l=>l.trim())??"";
    // Explicit daily label + multiple columns with a money cell is a
    // concern even when the other cell is malformed or itself money.
    const moneyCell=parts.slice(1).some(v=>printedAmount(v).amount!=null&&printedAmount(v).currency!=null);
-   if(!moneyCell||(!rateHead.test(prior)&&parts.length<3))continue;
+   // A named three-column maximum header still governs a two-cell row
+   // with an omitted or empty last cell. Such a row has no proved complete
+   // rate/duration role, not ordinary standalone two-cell authority.
+   if(!moneyCell||(!rateHead.test(prior)&&!maximumTable&&parts.length<3))continue;
    rows.push({line,label:parts[0],value:parts.slice(1).join("\t")});
  }
  return rows;
+}
+/** Negative-only source identity for daily table aliases. The generic
+ * printed-lines renderer inserts separators/column names, which destroys a
+ * literal page-span match. Never treat that transformation as new proof. */
+function dailyRoleLabelKey(label:string){return normalPassage(label).replace(/\bintensive care(?: unit)?\b/g,"icu");}
+export function dailyRoleQuestionMatches(question:string,label:string){
+ return [...wordsOf(label)].some(w=>w.length>=4&&wordsOf(question).has(w))||
+   /\b(?:icu|intensive care(?: unit)?)\b/i.test(question)&&/\b(?:icu|intensive care(?: unit)?)\b/i.test(label);
+}
+export function storedDailyConcerns(quote:string,title:string){
+ const found=nativeDailyTableConcernRows(quote);if(found.length)return found;
+ // An older stored quotation can have flattened its columns. Require its
+ // own named daily role plus explicit rate and admission/stay count.
+ const label=title.trim(),value=dailyRoleLabelKey(quote),key=dailyRoleLabelKey(label);
+ if(!/\b(?:hospital|inpatient|intensive care|icu|ward|daily)\b[^;\n]{0,60}\b(?:cash|income|allowance|benefit|rate)\b/i.test(label)||
+    !(value.startsWith(key+" ")||value.startsWith(key+":"))||!/\bper day\b/i.test(quote)||
+    !/\b\d+\s+days per (?:admission|stay|confinement)\b/i.test(quote)||
+    printedAmount(quote).amount==null||!printedAmount(quote).currency)return [];
+ return [{line:quote,label,value:quote}];
+}
+export function dailyFallbackSourceHold(page:string,held:readonly {line:string;label:string;value:string}[],quote:string,title?:string,start?:number|null,end?:number|null){
+ if(!held.length||!quote.trim())return false;
+ const norm=normalPassage(quote);
+ // Source-local same-role label, including previously stored/removed rows.
+ // The exact fallback piece may be "label: value; Maximum duration" rather
+ // than its original tab-separated row. It may never bypass the role gate.
+ if(held.some(h=>{
+   const label=normalPassage(h.label),key=dailyRoleLabelKey(h.label),named=dailyRoleLabelKey(title??""),qkey=dailyRoleLabelKey(quote);
+   return !!label&&(qkey===key||qkey.startsWith(key+" ")||qkey.startsWith(key+":")||
+     (!!named&&named===key));
+ }))return true;
+ // If an independently labeled current table row produced this exact
+ // formatted piece, bind it back to the one actual row. Do not suppress
+ // an unrelated equal amount merely because this page has a held rate.
+ const pieceTitle=quote.split(/:\s+|\s+·\s+/)[0]?.trim();
+ if(pieceTitle&&pieceTitle!==quote&&piecesOf(page).filter(p=>normalPassage(p)===norm).length===1){
+   const matching=page.split(/\r?\n/).filter(l=>l.includes("\t")&&normalPassage(l.split("\t")[0])===normalPassage(pieceTitle));
+   if(matching.length===1&&!arithmeticHeldSourceMatch(page,held,matching[0],pieceTitle))return false;
+ }
+ return arithmeticHeldSourceMatch(page,held,quote,title,start,end);
 }
 /** Identical complete daily rules in explicitly named treatment columns
  * do not require guessing a plan column. Only a uniquely bound co-pay rider
@@ -1249,6 +1307,16 @@ async function answerPolicyQuestionInner(args: PolicyAnswerArgs): Promise<Policy
     const old=shareBound(quote,cap.label);
     return old.kind==="cap"&&old.amount===cap.amount&&old.currency===cap.currency;
   };
+  const priorDailyConcerns=new Map<string,{line:string;label:string;value:string}[]>();
+  const dailyConcerns=(docId:string,pageNo:number|null|undefined,page:string)=>[...nativeDailyTableConcernRows(page),...(priorDailyConcerns.get(docId+"#"+pageNo)??[])];
+  const rememberDailyConcerns=()=>{
+    for(const c of candidates)if(c.page!=null&&c.quote){
+      const concerns=storedDailyConcerns(c.quote,c.title);if(!concerns.length)continue;
+      const key=c.policyId+"#"+c.page;
+      priorDailyConcerns.set(key,[...(priorDailyConcerns.get(key)??[]),...concerns]);
+      if(inScope(c.policyId)&&dailyRoleQuestionMatches(askedText,c.title)&&/\b(?:per day|a day|each day|every day|daily|days|icu|intensive care)\b/i.test(askedText)){printedRolePending=true;sourceOnlyCapBlocked=true;}
+    }
+  };
   const fallbackHeld=(r:{text:string;citation:ChatCitation})=>{
     const list=arithmeticRows.get(r.citation.policyId+"#"+r.citation.pageStart)??[];
     const excerpt=r.citation.excerpt??r.text;
@@ -1259,7 +1327,7 @@ async function answerPolicyQuestionInner(args: PolicyAnswerArgs): Promise<Policy
     // not return through generic prose/first-token repair. Only the
     // exact current scoped source-only role path can use that wording.
     const overlap=(row:string)=>arithmeticQuoteSpans(page,row).some(a=>arithmeticQuoteSpans(page,quoted).some(b=>a.start<b.end&&b.start<a.end));
-    if(ocrShareConcern(quoted)||nativeDailyTableConcernRows(page).some(d=>overlap(d.line))||page.split(/\r?\n/).some(row=>ocrShareConcern(row)&&overlap(row))){sourceOnlyCapBlocked=true;return true;}
+    if(ocrShareConcern(quoted)||dailyFallbackSourceHold(page,dailyConcerns(r.citation.policyId,r.citation.pageStart,page),quoted)||page.split(/\r?\n/).some(row=>ocrShareConcern(row)&&overlap(row))){sourceOnlyCapBlocked=true;return true;}
     // Generic fallback lines do not carry a bound member/role assertion.
     // A symbolic cap may only be emitted by the complete verified candidate
     // path below; do not let a paraphrase repeat the same cap as a payout.
@@ -1328,12 +1396,12 @@ async function answerPolicyQuestionInner(args: PolicyAnswerArgs): Promise<Policy
     for(const concern of nativeDailyTableConcernRows(page.text)){
       if(valid.some(d=>normalPassage(d.row)===normalPassage(concern.line)))continue;
       const topic=topicOf(concern.label,concern.line,docId,page.page);if(!topic)continue;
-      if(inScope(docId)&&(FULL_LIST.test(askedText)||/\b(?:per day|a day|each day|every day|daily|maximum days)\b/i.test(askedText)&&[...wordsOf(concern.label)].some(w=>w.length>=4&&wordsOf(askedText).has(w)))){printedRolePending=true;sourceOnlyCapBlocked=true;}
+      if(inScope(docId)&&(FULL_LIST.test(askedText)||/\b(?:per day|a day|each day|every day|daily|maximum days|icu|intensive care)\b/i.test(askedText)&&dailyRoleQuestionMatches(askedText,concern.label))){printedRolePending=true;sourceOnlyCapBlocked=true;}
       for(const ownerId of speaksFor.get(docId)??[])candidates.push({id:"held-daily:"+docId+":"+page.page+":"+normalPassage(concern.label),source:"row",topic,title:concern.label,ownerName:personName(ownerId),kind:"policy_fact",subjectId:ownerId,policyId:docId,documentHash:docs.get(docId)?.file_hash??null,page:page.page,text:concern.label,amount:null,currency:null,quote:concern.line,start:null,end:null,printedRoleOnly:"native_daily_table",arithmeticHold:true});
     }
     for(const daily of valid){
     const topic=topicOf(daily.label,daily.quote,docId,page.page);if(!topic)continue;
-    if(inScope(docId)&&(FULL_LIST.test(askedText)||/\b(?:per day|a day|each day|every day|daily|maximum days)\b/i.test(askedText)&&[...wordsOf(daily.label)].some(w=>w.length>=4&&wordsOf(askedText).has(w)))){printedRolePending=true;sourceOnlyCapBlocked=true;}
+    if(inScope(docId)&&(FULL_LIST.test(askedText)||/\b(?:per day|a day|each day|every day|daily|maximum days|icu|intensive care)\b/i.test(askedText)&&dailyRoleQuestionMatches(askedText,daily.label))){printedRolePending=true;sourceOnlyCapBlocked=true;}
     for(const ownerId of speaksFor.get(docId)??[])candidates.push({id:"printed-daily:"+docId+":"+page.page+":"+normalPassage(daily.label),source:"row",topic,title:daily.label,ownerName:personName(ownerId),kind:"policy_fact",subjectId:ownerId,policyId:docId,documentHash:docs.get(docId)?.file_hash??null,page:page.page,text:daily.text,amount:null,currency:null,quote:daily.quote,start:null,end:null,printedRoleOnly:"native_daily_table"});
     }
   }
@@ -1500,6 +1568,8 @@ async function answerPolicyQuestionInner(args: PolicyAnswerArgs): Promise<Policy
       }
     }
   }
+  // Capture stored typed source concerns before candidate narrowing can discard their aliases.
+  rememberDailyConcerns();
   // Conditions (waiting periods, exclusions, alternative benefits) are
   // answered from the conditions pages' own sentences, never from a benefit
   // table and never rerouted to another topic.
@@ -2013,18 +2083,13 @@ async function answerPolicyQuestionInner(args: PolicyAnswerArgs): Promise<Policy
   // Same-source aliases are never independently emitted, but a proven
   // source-only rate/share is not itself a missing benefit. Keep distinct
   // independently bound equal-value neighbors using the prior overlap gate.
-  const priorDailyConcerns=new Map<string,{line:string;label:string;value:string}[]>();
-  for(const c of candidates)if(c.page!=null&&c.quote){
-    const concerns=nativeDailyTableConcernRows(c.quote);if(!concerns.length)continue;
-    const key=c.policyId+"#"+c.page;
-    priorDailyConcerns.set(key,[...(priorDailyConcerns.get(key)??[]),...concerns]);
-  }
+  rememberDailyConcerns();
   const duplicateRoles=candidates.filter(c=>{
     if(roleWitnesses.has(c))return false;
     const ownPage=pagesByDoc.get(c.policyId)?.find(p=>p.page===c.page)?.text??"";
     if(c.printedRoleOnly)return false;
     return [...roleWitnesses.values()].some(w=>w.candidate.policyId===c.policyId&&w.candidate.page===c.page&&w.candidate.subjectId===c.subjectId&&!!c.quote&&arithmeticHeldSourceMatch(ownPage,[{line:w.role.quote.split("\n").at(-1)!,label:w.candidate.title,value:w.role.quote.split("\t").slice(1).join("\t")}],c.quote,c.title,c.start,c.end))||
-      (!!c.quote&&([...nativeDailyTableConcernRows(ownPage),...(priorDailyConcerns.get(c.policyId+"#"+c.page)??[])].some(w=>arithmeticHeldSourceMatch(ownPage,[w],c.quote,c.title,c.start,c.end))||ownPage.split(/\r?\n/).some(row=>ocrShareConcern(row)&&arithmeticHeldSourceMatch(ownPage,[{line:row,label:row.split("\t")[0],value:row.split("\t").slice(1).join("\t")}],c.quote,c.title,c.start,c.end))||ocrShareConcern(c.quote)));
+      (!!c.quote&&(dailyFallbackSourceHold(ownPage,dailyConcerns(c.policyId,c.page,ownPage),c.quote,c.title,c.start,c.end)||ownPage.split(/\r?\n/).some(row=>ocrShareConcern(row)&&arithmeticHeldSourceMatch(ownPage,[{line:row,label:row.split("\t")[0],value:row.split("\t").slice(1).join("\t")}],c.quote,c.title,c.start,c.end))||ocrShareConcern(c.quote)));
   });
   if(duplicateRoles.length){sourceOnlyCapBlocked=true;printedRolePending=true;}
   candidates.splice(0,candidates.length,...candidates.filter(c=>!duplicateRoles.includes(c)));
@@ -2581,7 +2646,7 @@ async function answerPolicyQuestionInner(args: PolicyAnswerArgs): Promise<Policy
   if (/\b(?:benefits? (?:table|schedule|list)|schedule of benefits|table of benefits|(?:all|every) (?:of )?(?:the |her |his |my |their )?benefits?|list (?:all |the |every )?benefits)\b/i.test(askedText)) {
     const text = () => [summary, ...details].join("\n").toLowerCase();
     for (const docId of answeredDocs) for (const p of pagesByDoc.get(docId) ?? []) for (const piece of piecesOf(p.text)) {
-      if(ocrShareConcern(piece)||heldRow(docId,p.page,piece)||p.text.split(/\r?\n/).some(row=>ocrShareConcern(row)&&arithmeticQuoteSpans(p.text,row).some(a=>arithmeticQuoteSpans(p.text,piece).some(b=>a.start<b.end&&b.start<a.end))))continue;
+      if(ocrShareConcern(piece)||dailyFallbackSourceHold(p.text,dailyConcerns(docId,p.page,p.text),piece)||heldRow(docId,p.page,piece)||p.text.split(/\r?\n/).some(row=>ocrShareConcern(row)&&arithmeticQuoteSpans(p.text,row).some(a=>arithmeticQuoteSpans(p.text,piece).some(b=>a.start<b.end&&b.start<a.end))))continue;
       if (!unclearFigures(piece).length || !/%|\bsum (?:assured|insured)\b|\bup to\b|\bper (?:day|year|admission)\b|\bpayable\b/i.test(piece)) continue;
       const row = piece.split(/:|\s{2,}|\t/)[0].replace(/\s*\([^)]*\)\s*$/, "").trim();
       if (row.length < 3 || text().includes(row.toLowerCase())) continue;
