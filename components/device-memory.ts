@@ -27,8 +27,18 @@ export function rememberHomeSeen() {
 }
 
 export function clearHouseholdDeviceMemory() {
-  try { localStorage.removeItem(NOT_FAMILY_KEY); localStorage.removeItem(LAST_PERSON_KEY); localStorage.removeItem(HOME_SEEN_KEY); localStorage.removeItem(INVITE_KEY); } catch { /* storage unavailable */ }
+  try { localStorage.removeItem(NOT_FAMILY_KEY); localStorage.removeItem(LAST_PERSON_KEY); localStorage.removeItem(HOME_SEEN_KEY); localStorage.removeItem(INVITE_KEY); localStorage.removeItem(HOUSEHOLD_OPENED_KEY); } catch { /* storage unavailable */ }
   try { document.documentElement.removeAttribute(HOME_SEEN_ATTRIBUTE); } catch { /* no document */ }
+}
+
+/** The household last opened in this browser, so a page still open in another tab can tell it shows a different one
+ * (components/opened-elsewhere.tsx). Only an id, and only ever compared: the server decides which household is open. */
+export const HOUSEHOLD_OPENED_KEY = "dearpolicy.householdOpened";
+export function rememberHouseholdOpened(id: unknown) {
+  try { if (typeof id === "string" && id) localStorage.setItem(HOUSEHOLD_OPENED_KEY, id); } catch { /* storage unavailable */ }
+}
+export function lastHouseholdOpened(): string | null {
+  try { return localStorage.getItem(HOUSEHOLD_OPENED_KEY); } catch { return null; }
 }
 
 /** Set as a household is deleted, for the page that says so (app/household/deleted): opened later from the history or a
