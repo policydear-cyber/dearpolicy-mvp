@@ -601,6 +601,101 @@ export function nativeDailyTableConcernRows(page:string){
  }
  return rows;
 }
+/** Identical complete daily rules in explicitly named treatment columns
+ * do not require guessing a plan column. Only a uniquely bound co-pay rider
+ * table is supported; the ward condition and per-admission cap are retained.
+ * A differing term, currency, label, qualifier or ambiguous geometry remains
+ * in the independent daily concern path. No new numeric authority. */
+function nativeCommonRiderDailySources(page:string){
+ const lines=page.split(/\r?\n/),out:{label:string;quote:string;row:string;amount:number;currency:string;text:string}[]=[];
+ const heading=/^(?:([A-Z][A-Za-z0-9'-]{0,50})\s+)?Co[- ]Pay Rider\s*[-–:]\s*Benefits$/i;
+ const headers=/^Rider benefit\tPanel or pre-authorised treatment\tOther treatment$/i;
+ // Bound the complete rider table, not only the target and immediate
+ // sibling. Known document furniture is not a benefit qualifier; any
+ // other preceding/trailing wording could qualify the rider and is held.
+ const furniture=(line:string)=>{
+   const l=line.trim();
+   if(!l)return true;
+   if(/\b(?:only|unless|except|subject|conditional|excluded|exclusions?|approval|required|not|no|cannot|never|without|waiting|eligible|restricted)\b/i.test(l))return false;
+   return /^Page \d+(?: of \d+)?$/i.test(l)||
+     /^(?:[A-Za-z][A-Za-z&'-]*\s+){0,7}(?:Insurance|Assurance)(?:\s+\(fictitious insurer - synthetic test document\))?(?:\s+Page \d+(?: of \d+)?)?$/i.test(l)||
+     /^Policy (?:number|no\.?)\s*:\s*[A-Z0-9][A-Z0-9/-]{2,40}$/i.test(l)||
+     /^Policy Schedule$/i.test(l);
+ };
+ // These exact administrative statements distinguish the premium's
+ // payment method and the rider's lifecycle from the printed daily rate.
+ // They do not establish current cover, and no other tail is assumed benign.
+ const administrativeTail=(text:string,product:string|undefined)=>{
+   const m=/^The Co[- ]Pay Rider premium cannot be paid from MediSave\. The rider ends when the ([A-Za-z][A-Za-z0-9'-]{0,49}) plan ends\.$/i.exec(text);
+   return !!m&&!!product&&normalPassage(m[1])===normalPassage(product);
+ };
+ const labelRule=/^Restructured hospital cash\s*\((?:(?:A|B1|B2|C)\s+or\s+(?:A|B1|B2|C)|A|B1|B2|C) ward only\)$/i;
+ const rate=/^((?:S\$|SG\$|US\$|HK\$|A\$|SGD|USD|HKD|AUD|MYR|RM|EUR|GBP|JPY|€|£|¥)\s?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?) per day, up to ([1-9]\d{0,3}) days per admission$/i;
+ const fields=(line:string)=>line.split("\t").map(x=>x.trim());
+ const percentage=String.raw`(?:100|[1-9]?\d)(?:\.\d{1,2})?%`;
+ const sharing=new RegExp(String.raw`^Rider pays (${percentage}); you pay a (${percentage}) co[- ]payment$`,"i");
+ const benignSibling=(cells:string[])=>{
+   if(cells.length!==3)return false;
+   const [label,...values]=cells;
+   if(/^Deductible and co[- ]insurance$/i.test(label))return values.every(v=>{
+     const m=sharing.exec(v);return !!m&&Number(m[1].slice(0,-1))+Number(m[2].slice(0,-1))===100;
+   });
+   if(/^Maximum co[- ]payment per policy year$/i.test(label))return values.every(v=>/^No maximum$/i.test(v)||/^(?:S\$|SG\$|SGD)\s?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?$/i.test(v));
+   return /^Pro[- ]ration$/i.test(label)&&values.every(v=>/^Not paid by the rider$/i.test(v));
+ };
+ // A physical wrap may continue all three cells, or both value cells
+ // with a blank/omitted label. It is accepted only if the entire joined
+ // row matches one of the closed complete grammars; never infer a column.
+ const pieces=(j:number)=>{
+   const first=fields(lines[j].trim());
+   if(first.length!==3||first.some(v=>!v))return [];
+   const result=[{cells:first,end:j}];
+   const rest=fields(lines[j+1]??"");
+   if(rest.length===2)rest.unshift("");
+   if(rest.length===3&&rest.some(Boolean)&&(!rest[0]||/^[a-z0-9][^\t]{0,60}\)$/i.test(rest[0]))){
+     result.push({cells:first.map((v,k)=>rest[k]?v+" "+rest[k]:v),end:j+1});
+   }
+   return result;
+ };
+ for(let i=0;i<lines.length;i++){
+   if(!headers.test(lines[i].trim())||arithmeticQuoteSpans(page,lines[i].trim()).length!==1)continue;
+   let headingAt=i-1;
+   while(headingAt>=0&&!lines[headingAt].trim())headingAt--;
+   const prev=headingAt>=0?lines[headingAt].trim():"";
+   const namedRider=heading.exec(prev);
+   if(!namedRider||/\b(?:excluded|exclusions?|not|only|conditional|optional|unavailable|sample|example|illustrative)\b/i.test(prev)||
+      !lines.slice(0,headingAt).every(furniture))continue;
+   for(let j=i+1;j<lines.length;j++){
+     const row=lines[j].trim();if(!row)break;
+     const shapes=pieces(j);
+     const sibling=shapes.find(p=>benignSibling(p.cells));
+     if(sibling){j=sibling.end;continue;}
+     const complete=shapes.filter(p=>labelRule.test(p.cells[0])&&normalPassage(p.cells[1])===normalPassage(p.cells[2])&&rate.test(p.cells[1])&&rate.test(p.cells[2]));
+     if(complete.length!==1)break;
+     const found=complete[0],[label,panel]=found.cells;
+     const printed=rate.exec(panel)!;
+     const figure=printedAmount(printed[1]);
+     if(figure.amount==null||figure.amount<=0||!figure.currency||figure.bare)break;
+     const quote=lines.slice(j,found.end+1).join("\n");
+     if(arithmeticQuoteSpans(page,quote).length!==1)break;
+     // Another row with the same label, including a wrapped label, is
+     // ambiguous even if its amount or wording happens to differ.
+     if(lines.some((_,at)=>at!==j&&pieces(at).some(p=>normalPassage(p.cells[0])===normalPassage(label))))break;
+     let after=found.end+1;
+     for(;after<lines.length;after++){
+       if(!lines[after].trim())continue;
+       const sibling=pieces(after).find(p=>benignSibling(p.cells));
+       if(sibling){after=sibling.end;continue;}
+       break;
+     }
+     const tail=lines.slice(after).filter(l=>!furniture(l)).map(l=>l.trim()).join(" ").replace(/\s+/g," ");
+     if(tail&&!administrativeTail(tail,namedRider[1]))break;
+     out.push({label,quote,row,amount:figure.amount,currency:figure.currency,text:label+": "+panel});
+     break;
+   }
+ }
+ return out;
+}
 /** Explicit adjacent native rate/duration header and complete row. Never
  * use the days column as money, or the daily amount as a lump sum. */
 export function nativeDailyTableSources(page:string){
@@ -621,7 +716,7 @@ export function nativeDailyTableSources(page:string){
   if(next&&!/^Page \d+ of \d+$|^The schedule of benefits continues on the next page\.?$/i.test(next))continue;
   out.push({label,quote,row,amount:figure.amount,currency:figure.currency,text:label+": amount per day "+printed+"; maximum days per "+unit+" "+days+"."});
  }
- return out;
+ return [...out,...nativeCommonRiderDailySources(page)];
 }
 const sameSymbolicCap=(cap:NonNullable<ReturnType<typeof symbolicShareCapSource>>,amount:number|null,currency:string|null)=>
  (amount==null&&currency==null)||(amount===cap.amount&&currency===cap.currency);
@@ -1191,12 +1286,12 @@ async function answerPolicyQuestionInner(args: PolicyAnswerArgs): Promise<Policy
     for(const concern of nativeDailyTableConcernRows(page.text)){
       if(valid.some(d=>normalPassage(d.row)===normalPassage(concern.line)))continue;
       const topic=topicOf(concern.label,concern.line,docId,page.page);if(!topic)continue;
-      if(inScope(docId)&&(FULL_LIST.test(askedText)||/\b(?:per day|a day|daily|maximum days)\b/i.test(askedText)&&[...wordsOf(concern.label)].some(w=>w.length>=4&&wordsOf(askedText).has(w)))){printedRolePending=true;sourceOnlyCapBlocked=true;}
+      if(inScope(docId)&&(FULL_LIST.test(askedText)||/\b(?:per day|a day|each day|every day|daily|maximum days)\b/i.test(askedText)&&[...wordsOf(concern.label)].some(w=>w.length>=4&&wordsOf(askedText).has(w)))){printedRolePending=true;sourceOnlyCapBlocked=true;}
       for(const ownerId of speaksFor.get(docId)??[])candidates.push({id:"held-daily:"+docId+":"+page.page+":"+normalPassage(concern.label),source:"row",topic,title:concern.label,ownerName:personName(ownerId),kind:"policy_fact",subjectId:ownerId,policyId:docId,documentHash:docs.get(docId)?.file_hash??null,page:page.page,text:concern.label,amount:null,currency:null,quote:concern.line,start:null,end:null,printedRoleOnly:"native_daily_table",arithmeticHold:true});
     }
     for(const daily of valid){
     const topic=topicOf(daily.label,daily.quote,docId,page.page);if(!topic)continue;
-    if(inScope(docId)&&(FULL_LIST.test(askedText)||/\b(?:per day|a day|daily|maximum days)\b/i.test(askedText)&&[...wordsOf(daily.label)].some(w=>w.length>=4&&wordsOf(askedText).has(w)))){printedRolePending=true;sourceOnlyCapBlocked=true;}
+    if(inScope(docId)&&(FULL_LIST.test(askedText)||/\b(?:per day|a day|each day|every day|daily|maximum days)\b/i.test(askedText)&&[...wordsOf(daily.label)].some(w=>w.length>=4&&wordsOf(askedText).has(w)))){printedRolePending=true;sourceOnlyCapBlocked=true;}
     for(const ownerId of speaksFor.get(docId)??[])candidates.push({id:"printed-daily:"+docId+":"+page.page+":"+normalPassage(daily.label),source:"row",topic,title:daily.label,ownerName:personName(ownerId),kind:"policy_fact",subjectId:ownerId,policyId:docId,documentHash:docs.get(docId)?.file_hash??null,page:page.page,text:daily.text,amount:null,currency:null,quote:daily.quote,start:null,end:null,printedRoleOnly:"native_daily_table"});
     }
   }
