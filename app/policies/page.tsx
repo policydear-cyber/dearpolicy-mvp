@@ -776,18 +776,8 @@ export default function PoliciesPage() {
   const firstReadInPartId = shown.find((p) => p.processing_status === "ready" && !isProcessing(p) && readInPartAdvice(p.processing_message)?.next)?.id ?? null;
 
 
-  return <div className="page">
-    <header className="page-header compact"><div><h1><span className="title-icon"><Icon name="documents"/></span>Your documents</h1><p className="lead">Policies, schedules, renewal notices or receipts from your insurer.</p></div></header>
-    {/* An owner on Free sees how many of the plan's documents are kept, with one link to upgrade (components/plan-status.tsx). */}
-    <UpgradePrompt place="documents"/>
-
-
-    {pollingPaused && <div className="processing-banner"><div><strong>Still reading in the background.</strong><small> This page stopped checking on its own after an hour. <button className="mini-button" onClick={() => { pollingSince.current = Date.now(); setPollingPaused(false); void refresh(true).catch(() => false); }}>Check again</button></small></div></div>}
-    {activeCount > 0 && !pollingPaused && <div className="processing-banner"><span className="processing-spinner"/><div><strong>DearPolicy is reading your {activeCount === 1 ? "document" : "documents"}</strong><small>{waitedMinutes >= LONG_WAIT_MINUTES ? "Still working. A long document can take a good while, and nothing is wrong. " : "A long document can take many minutes. "}This page updates on its own, and you can keep using DearPolicy.</small></div></div>}
-
-
-
-    <section className="upload-panel">
+  const libraryFirst = policies.length > 0;
+  const uploadPanel = <section key="upload" id="upload-document" tabIndex={-1} className={`upload-panel${forPerson.length ? " upload-panel-compact" : ""}`} aria-label="Upload insurance document">
       {/* On a phone the file comes first, as one large target; who it is for is optional, and a password is asked
           only once a PDF is chosen. What happened shows right under the button, where the thumb just was. */}
       {/* A household with no one in it yet cannot upload (the server needs a person to file the document under): it is
@@ -799,7 +789,7 @@ export default function PoliciesPage() {
         <Link className="button primary" href="/family"><Icon name="family"/> Add family members</Link>
       </div> : <form onSubmit={upload} className="upload-form">
         <div className="field upload-pick">
-          <input id="up-file" ref={fileInput} type="file" className="upload-file-input" accept={UPLOAD_ACCEPT} onChange={(e) => pickFile(e.target.files?.[0] ?? null)}/>
+          <input id="up-file" ref={fileInput} type="file" aria-label="Insurance document" className="upload-file-input" accept={UPLOAD_ACCEPT} onChange={(e) => pickFile(e.target.files?.[0] ?? null)}/>
           {/* A file dragged from the computer can be let go on this box; one that misses it never opens in place of the page (see the effect above). */}
           <label htmlFor="up-file" className={`upload-drop${file ? " chosen" : ""}${dragging ? " dragging" : ""}`} data-testid="upload-drop"
             onDragEnter={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDragging(true); } }}
@@ -807,23 +797,21 @@ export default function PoliciesPage() {
             onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false); }}
             onDrop={(e) => { e.preventDefault(); setDragging(false); dropFiles(e.dataTransfer.files); }}>
             <span className="upload-drop-mark" aria-hidden="true"><Icon name={file ? "documents" : "upload"}/></span>
-            <span className="upload-drop-title"><Icon name="upload"/> Insurance document</span>
+
             {file
               ? <><span className="upload-drop-file">{file.name}</span><span className="upload-drop-hint">{fileSize(file.size)} · choose another</span></>
-              : <><span className="upload-drop-cta"><Icon name="camera"/> Choose a file or take a photo</span><span className="upload-drop-drag" aria-hidden="true">or drag it here</span><span className="upload-drop-hint">A PDF, Word (.docx), scan or photo, up to {MAX_UPLOAD_LABEL}. One file at a time.</span></>}
+              : <><span className="upload-drop-cta">Choose a file or take a photo</span><span className="upload-drop-drag" aria-hidden="true">or drag it here</span><span className="upload-drop-hint">PDF, DOCX or image · {MAX_UPLOAD_LABEL} max</span></>}
           </label>
         </div>
         <div className="field"><label htmlFor="up-profile">Who is this for? <span>(optional)</span></label><select id="up-profile" value={memberId} onChange={(e) => setMemberId(e.target.value)}><option value="">Not sure: match by name</option>{family.map((m) => <option value={m.id} key={m.id}>{m.display_name} · {relationshipLabel(m.relationship)}</option>)}</select></div>
         {file && isPdf(file) ? <div className="field"><label htmlFor="up-password">PDF password <span>(only if it asks for one)</span></label><input id="up-password" type="password" autoComplete="off" value={pdfPassword} onChange={(e) => setPdfPassword(e.target.value)} placeholder="Leave blank if not required" aria-describedby="up-password-note"/><small id="up-password-note" className="field-note">Used only to read this file, and not stored.</small></div> : null}
         <button disabled={busy || !file} className="button primary" type="submit">{busy ? "Uploading…" : <><Icon name="upload"/>Upload and read</>}</button>
-        {!file && !busy && !status ? <small className="field-note" data-testid="upload-next-note">Long documents can take many minutes. You can leave this page.</small> : null}
+        {!file && !busy && !status ? <small className="field-note" data-testid="upload-next-note">Reading continues in the background.</small> : null}
         {status && <div ref={statusBox} className={`upload-status${statusIsError ? " error" : ""}`} role={statusIsError ? "alert" : "status"}>{statusIsError && !isReadingFinishedLine(status) && !mayHaveArrived(status) && <strong>Not uploaded. </strong>}{status}{/^Your documents are ready/.test(status) && <> <Link className="text-link" href="/chat">Ask anything about them →</Link></>}{statusIsError && atDocumentLimit && <> <UpgradeLink/></>}</div>}
       </form>}
-    </section>
-
-
-    <section className="section">
-      <div className="section-heading"><div className="icon-heading"><span className="title-icon"><Icon name="documents"/></span><h2>Documents on file</h2></div></div>
+    </section>;
+  const libraryPanel = <section key="library" className="section">
+      <div className="section-heading"><div className="icon-heading"><span className="title-icon"><Icon name="documents"/></span><h2>Library</h2></div></div>
       {forPerson.length > 0 && <div className="filter-pills" onFocus={(e) => (e.target as HTMLElement).scrollIntoView?.({ block: "nearest", inline: "nearest" })}><button className={view === "all" ? "active" : ""} aria-pressed={view === "all"} onClick={() => setFilter("all")}>All <b>{forPerson.length}</b></button>{counts.personal > 0 && <button className={view === "personal" ? "active" : ""} aria-pressed={view === "personal"} onClick={() => setFilter("personal")}>Policies <b>{counts.personal}</b></button>}{counts.reference > 0 && <button className={view === "reference" ? "active" : ""} aria-pressed={view === "reference"} onClick={() => setFilter("reference")}>{PRODUCT_INFO} <b>{counts.reference}</b></button>}{counts.attention > 0 && <button className={view === "attention" ? "active" : ""} data-testid="filter-needs-a-look" aria-pressed={view === "attention"} onClick={() => setFilter("attention")}>Needs a look <b>{counts.attention}</b></button>}</div>}
       {personId && <p className="document-person-filter" data-testid="person-filter">Showing documents linked to <b>{family.find((m) => m.id === personId)?.display_name ?? "one person"}</b>. <button type="button" className="text-link" onClick={() => { setPersonId(null); window.history.replaceState(null, "", "/policies"); }}>Show all documents</button></p>}
 
@@ -981,7 +969,7 @@ export default function PoliciesPage() {
           </div>
 
           {/* The actions on it come last. */}
-          <div className="document-meta">{(policy.quarantine_status === "scan_clean" || policy.quarantine_status === "not_scanned_prototype") && <PreviewLink policy={policy} />}{!processing && policy.processing_status === "ready" && <button className="mini-button" onClick={() => setDetailsId(detailsId === policy.id ? null : policy.id)}><Icon name="list"/>{detailsId === policy.id ? "Hide details" : "Details"}</button>}{canManage && !processing && policy.processing_status === "ready" && (manageOpen(policy) || cardAsksReread(policy)) && <button type="button" className="mini-button" data-testid="read-again-row" title="Read this document again from the file DearPolicy kept. People you chose for it stay chosen." disabled={busy || !!deletingId || retryingId === policy.id} onClick={() => pressRead(policy)}><Icon name="refresh"/>{retryingId === policy.id ? "Starting…" : confirmRereadId === policy.id ? CONFIRM_READ_AGAIN : "Read again"}</button>}{confirmRereadId === policy.id && <><button type="button" className="mini-button" onClick={() => setConfirmRereadId(null)}>Cancel</button><small className="reread-note" data-testid="reread-note">{policy.processing_status === "ready" ? <>Coverage for this document is unavailable for a minute while it&rsquo;s read again.</> : "This reads the whole document again."}</small></>}{canManage && <button className={`mini-button danger${confirmDeleteId === policy.id ? " armed" : ""}`} disabled={(processing && !policy.processing_stalled) || busy || !!deletingId} onClick={() => deleteDocument(policy)}><Icon name="trash"/>{deletingId === policy.id ? "Deleting…" : confirmDeleteId === policy.id ? "Confirm delete" : "Delete"}</button>}{confirmDeleteId === policy.id && <button className="mini-button" onClick={() => setConfirmDeleteId(null)}>Cancel</button>}</div>
+          <div className="document-meta">{(policy.quarantine_status === "scan_clean" || policy.quarantine_status === "not_scanned_prototype") && <PreviewLink policy={policy} />}{!processing && policy.processing_status === "ready" && <button type="button" className="mini-button document-details-action" aria-expanded={detailsId === policy.id} onClick={() => setDetailsId(detailsId === policy.id ? null : policy.id)}><Icon name="list"/>{detailsId === policy.id ? "Hide details" : "Details"}</button>}{canManage && !processing && policy.processing_status === "ready" && (manageOpen(policy) || cardAsksReread(policy)) && <button type="button" className="mini-button" data-testid="read-again-row" title="Read this document again from the file DearPolicy kept. People you chose for it stay chosen." disabled={busy || !!deletingId || retryingId === policy.id} onClick={() => pressRead(policy)}><Icon name="refresh"/>{retryingId === policy.id ? "Starting…" : confirmRereadId === policy.id ? CONFIRM_READ_AGAIN : "Read again"}</button>}{confirmRereadId === policy.id && <><button type="button" className="mini-button" onClick={() => setConfirmRereadId(null)}>Cancel</button><small className="reread-note" data-testid="reread-note">{policy.processing_status === "ready" ? <>Coverage for this document is unavailable for a minute while it&rsquo;s read again.</> : "This reads the whole document again."}</small></>}{canManage && <button className={`mini-button danger${confirmDeleteId === policy.id ? " armed" : ""}`} disabled={(processing && !policy.processing_stalled) || busy || !!deletingId} onClick={() => deleteDocument(policy)}><Icon name="trash"/>{deletingId === policy.id ? "Deleting…" : confirmDeleteId === policy.id ? "Confirm delete" : "Delete"}</button>}{confirmDeleteId === policy.id && <button className="mini-button" onClick={() => setConfirmDeleteId(null)}>Cancel</button>}</div>
 
           {detailsId === policy.id && <PolicyDetailsPanel policyId={policy.id} />}
           {detailsId === policy.id && !processing && policy.processing_status === "ready" && <TellUs about={{ documentId: policy.id }} name={documentName(policy)} />}
@@ -996,9 +984,19 @@ export default function PoliciesPage() {
       {!shown.length && !(loadFailed && !policies.length) && <div className="empty-card">{!loaded ? "Loading your documents…" : policies.length ? "No documents in this view." : !canManage || (familyKnown && !family.length) ? "No documents yet." : "No documents yet. Upload a policy schedule, certificate, renewal notice or benefits booklet above, and DearPolicy reads it for you."}</div>}</div>
       {loaded && coming.length > 0 && <EarlierSchedules coming items={coming} remove={canManage ? { confirmId: confirmDeleteId, deletingId, ask: setConfirmDeleteId, go: deleteConfirmed } : null}/>}
       {loaded && earlier.length > 0 && <EarlierSchedules items={earlier} remove={canManage ? { confirmId: confirmDeleteId, deletingId, ask: setConfirmDeleteId, go: deleteConfirmed } : null}/>}
-      {/* After the list: the folders load a few seconds after the page and grow, so above the list they pushed the pills and every row down (Live tester, 26 Nov: layout shift 0.89 on Documents). */}
-      {loaded && familyKnown && family.length > 0 && <PolicyFolders documents={policies} family={family} household={() => household.current} name={documentName} onLibraryChanged={async () => { await refresh(); }} onFolders={onFolders}/>}
-    </section>
+    </section>;
+
+  return <div className="page documents-page">
+    <header className="page-header compact documents-header"><h1>Documents</h1>{libraryFirst&&canManage&&family.length>0?<a href="#upload-document" className="button primary documents-upload-jump"><Icon name="upload"/>Upload</a>:null}</header>
+    {/* An owner on Free sees how many of the plan's documents are kept, with one link to upgrade (components/plan-status.tsx). */}
+    <UpgradePrompt place="documents"/>
+
+
+    {pollingPaused && <div className="processing-banner"><div><strong>Still reading in the background.</strong><small> This page stopped checking on its own after an hour. <button className="mini-button" onClick={() => { pollingSince.current = Date.now(); setPollingPaused(false); void refresh(true).catch(() => false); }}>Check again</button></small></div></div>}
+    {activeCount > 0 && !pollingPaused && <div className="processing-banner"><span className="processing-spinner"/><div><strong>DearPolicy is reading your {activeCount === 1 ? "document" : "documents"}</strong><small>{waitedMinutes >= LONG_WAIT_MINUTES ? "Still working. A long document can take a good while, and nothing is wrong. " : "A long document can take many minutes. "}This page updates on its own, and you can keep using DearPolicy.</small></div></div>}
+    {libraryFirst ? [libraryPanel, uploadPanel] : [uploadPanel, libraryPanel]}
+    {/* The folders load separately, below the library and uploader so neither moves when they arrive. */}
+    {loaded && familyKnown && family.length > 0 && <PolicyFolders documents={policies} family={family} household={() => household.current} name={documentName} onLibraryChanged={async () => { await refresh(); }} onFolders={onFolders}/>}
   </div>;
 }
 
@@ -1271,3 +1269,4 @@ function PolicyDetailsPanel({ policyId }: { policyId: string; onCorrected?: () =
     </div>
   );
 }
+

@@ -130,9 +130,8 @@ test("a premium row is named once for how often it is paid, and its card is mark
   assert.equal(copiedName("Annual premium, monthly", monthly, [monthly]), true);
   const hook = readFileSync("lib/simple-chat/hook.ts", "utf8"), card = readFileSync("components/answer-cards.tsx", "utf8");
   assert.match(hook, /if \(s\.amount && chargedLabels\.has\(s\.text\)\) \(s as \{ charged\?: true \}\)\.charged = true;/, "only a card the server ties to a premium row");
-  // No card carries "Depends on your case" any more (DC, 16 Dec), premium or benefit; only an unstated currency is labelled.
+  // The rendered label for charged statements is covered in simple:style-test.
   assert.doesNotMatch(card, /TERMS_LABEL/);
-  assert.match(card, /markPrinted && printed && !s\.charged \? "As printed" : null/, "a premium is never labelled as printed terms");
 });
 test("settingFiguresFromRows adds each filled row once, to its own document only", () => {
   const h = build("$", "SGD");

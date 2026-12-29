@@ -85,3 +85,23 @@ test("a document that can't be read", async ({ page }) => {
   await chooser;
   await shot(page, "6-cant-read");
 });
+
+
+test("a returning household sees its library first and can jump to upload", async ({ page }) => {
+  await mock(page, {}, () => [doc({ processing_status: "ready", processing_message: null, quarantine_status: "scan_clean" })]);
+  await page.route("**/api/household", route => json(route, { activeHouseholdId: "h1", memberships: [{ householdId: "h1", role: "owner" }] }));
+  await page.goto("/policies");
+
+  const uploader = page.getByRole("region", { name: "Upload insurance document" });
+  const library = page.getByRole("heading", { name: "Library" });
+  const upload = page.getByRole("link", { name: "Upload", exact: true });
+  await expect(upload).toBeVisible();
+  await expect(library).toBeInViewport();
+  expect((await library.boundingBox())!.y).toBeLessThan((await uploader.boundingBox())!.y);
+
+  await upload.click();
+  await expect(page).toHaveURL(/#upload-document$/);
+  await expect(page.getByTestId("upload-drop")).toBeInViewport();
+  await page.getByLabel("Insurance document", { exact: true }).setInputFiles(pdf);
+  await expect(page.getByRole("button", { name: "Upload and read" })).toBeEnabled();
+});
