@@ -179,15 +179,15 @@ export default function RecordsPage() {
   },[]);
 
   return (
-    <div className="page">
-      <header className="page-header compact"><div><h1><span className="title-icon"><Icon name="payments"/></span>Premiums</h1><p className="lead">What each person&apos;s cover costs.</p></div></header>
+    <div className="page premiums-page">
+      <header className="page-header compact"><div><h1>Premiums</h1><p className="lead">Amounts from your documents</p></div></header>
       {peopleFailed && <div className="alert error" role="alert">What your cover costs could not be loaded. Please refresh the page in a moment.</div>}
       {!people && !peopleFailed && <div className="empty-card" role="status">Loading what your cover costs…{slow?" Still working. This is taking longer than usual.":""}</div>}
-      {!allEmpty&&people?.map((person)=><PersonPremiums person={person} step={role} people={people} unownedLocked={unownedLocked} key={person.id}/>)}
+      {!allEmpty&&!!people?.length&&<div className="premium-people-grid">{people.map((person)=><PersonPremiums person={person} step={role} people={people} unownedLocked={unownedLocked} key={person.id}/>)}</div>}
       {/* Said once for the page, not under each person with a premium paid once (TE2 round 53 #4). A person whose only
           premiums are paid once is told so in their own line ("No monthly or yearly total: …"), so the page note is for a
           one-off listed beside premiums that are counted (TE2 round 86 #4: two lines saying the same). */}
-      {!allEmpty&&people?.some(person=>person.premiums.oneOff.length>0&&(person.premiums.totals.length>0||person.premiums.items.length>0||!!person.premiums.countedElsewhere?.length))&&<p className="note" data-testid="premiums-once-note">A premium paid once is listed but not counted in the monthly or yearly cost.</p>}
+      {!allEmpty&&people?.some(person=>person.premiums.oneOff.length>0&&(person.premiums.totals.length>0||person.premiums.items.length>0||!!person.premiums.countedElsewhere?.length))&&<p className="note" data-testid="premiums-once-note">One-time premiums are excluded from recurring totals.</p>}
       {!allEmpty&&people?.some(person=>spreadsOverYear(person.premiums))&&<p className="note" data-testid="premiums-spread-note">Premiums not paid monthly are spread over 12 months in the monthly total.</p>}
       {/* Nobody has a premium on file yet (a new household): the next step is said once, not under each person. */}
       {/* Nobody has a premium on file yet (a new household): one card says so and gives the next step once, instead of a
@@ -204,7 +204,7 @@ export default function RecordsPage() {
       {held.map((h)=><p className="note" data-testid="premiums-held" key={h.name}>{heldPremiumLine(h)}{h.open&&(isOwner?<> Say whose it is on <Link href="/policies" className="text-link">Documents</Link>.</>:<> The household owner can say whose it is.</>)}</p>)}
       {/* Not when every premium an upload can get counted already has its own "Upload a policy schedule…" row under its person:
           the same advice three times on one page (TE2 round 51 #3). */}
-      {isOwner&&!allEmpty&&people?.some((person)=>person.premiums?.uploadCanHelp===true&&!asksToUpload(person.premiums))&&<p className="note" data-testid="left-out-next-step">To have a premium that is left out counted, upload a document that prints its amount and how often it is paid, such as the latest renewal notice or receipt, on <Link href="/policies" className="text-link">Documents</Link>.</p>}
+      {isOwner&&!allEmpty&&people?.some((person)=>person.premiums?.uploadCanHelp===true&&!asksToUpload(person.premiums))&&<p className="note" data-testid="left-out-next-step">Add a renewal notice or receipt showing the amount and frequency in <Link href="/policies" className="text-link">Documents</Link>.</p>}
       {people && !people.length && <div className="empty-card" data-testid="no-people">{role==="owner"?<>Add the people your policies cover in <Link href="/family" className="text-link">Family</Link> first, then upload their documents.</>:<>No one has been added to this household yet.{role==="member"?" The household owner adds people and uploads their documents.":null}</>}</div>}
       {/* Payment records wait until the premiums above have loaded (or failed): they arrive after the page does and would push this section down (Live tester, 26 Nov: layout shift 0.48 on Records). */}
       {/* Not when the card above already says no premium was found for anyone, or that no one has been added yet, and there
@@ -228,3 +228,4 @@ export default function RecordsPage() {
     </div>
   );
 }
+

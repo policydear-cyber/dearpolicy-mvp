@@ -97,7 +97,8 @@ export function collectRenderIssues(args: { root: string; minTarget: number }): 
   for (const body of Array.from(root.querySelectorAll(".message.assistant .message-body"))) {
     const seen = new Map<string, number>();
     for (const el of Array.from(body.querySelectorAll(":scope > p, .claim-result, .fact-question > strong, .policy-stated-limit, .citation"))) {
-      const t = (el.textContent ?? "").trim().replace(/\s+/g, " ");
+      const benefitTitle = el.closest(".policy-limit-group")?.querySelector("h3")?.textContent;
+      const t = [benefitTitle, el.textContent].filter(Boolean).join(" ").trim().replace(/\s+/g, " ");
       if (t.length < 12) continue;
       seen.set(t, (seen.get(t) ?? 0) + 1);
     }

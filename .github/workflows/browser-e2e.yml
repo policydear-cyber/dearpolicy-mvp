@@ -117,6 +117,10 @@ jobs:
   v11-auth:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     services:
       postgres:
         image: mirror.gcr.io/pgvector/pgvector:pg17
@@ -131,7 +135,7 @@ jobs:
     env:
       DATABASE_URL: postgresql://dearpolicy:dearpolicy@localhost:5432/dearpolicy
       DATABASE_SSL: "off"
-      E2E_RUN_ID: ${{ github.run_id }}${{ github.run_attempt }}
+      E2E_RUN_ID: ${{ github.run_id }}${{ github.run_attempt }}${{ matrix.shard }}
       STORAGE_DRIVER: local
       LOCAL_STORAGE_DIR: ${{ github.workspace }}/.e2e-storage
       MALWARE_SCANNER_PROVIDER: virustotal
@@ -173,23 +177,10 @@ jobs:
           for p in /login /signup / /family /policies /household /claims /chat /reviewer /records /api/family /api/policies /api/household /api/household/members /api/household/invitations /api/household/export /api/claims /api/chat/history /api/reviewer/assignments; do
             curl -s -o /dev/null --max-time 300 "http://localhost:3100$p" || true
           done
-      # In two halves with a fresh app between them: next dev keeps what it has compiled in memory, and one run of every
-      # spec reached 12.5 GB, so GitHub shut the machine down part-way ("The runner has received a shutdown signal").
-      # --shard splits by file and leaves none out; what was compiled stays on disk (.next), so the restart is quick.
-      - name: Run the V1.1 sign-up / sign-in specs (first half)
+      # Each shard gets its own database, app, worker and compiler cache.
+      - name: Run the V1.1 sign-up / sign-in specs (shard ${{ matrix.shard }} of 2)
         timeout-minutes: 110
-        run: npx playwright test -c e2e/playwright.v11.config.ts --shard=1/2
-      - name: Start the app again, with its memory empty
-        run: |
-          pkill -f "next dev -p 3100" || true
-          for i in $(seq 1 30); do curl -s -o /dev/null http://localhost:3100/api/health || break; sleep 1; done
-          ! curl -s -o /dev/null http://localhost:3100/api/health || { echo "the old app is still running, so its memory was not freed"; exit 1; }
-          nohup npx next dev -p 3100 > logs/app-2.log 2>&1 &
-          for i in $(seq 1 120); do curl -sf -o /dev/null http://localhost:3100/api/health && break; sleep 2; done
-          curl -sf -o /dev/null http://localhost:3100/api/health || { echo "the app did not come back"; tail -n 50 logs/app-2.log; exit 1; }
-      - name: Run the V1.1 sign-up / sign-in specs (second half)
-        timeout-minutes: 110
-        run: npx playwright test -c e2e/playwright.v11.config.ts --shard=2/2
+        run: npx playwright test -c e2e/playwright.v11.config.ts --shard=${{ matrix.shard }}/2
       - name: Service logs on failure (synthetic data only; no secrets exist in this job)
         if: failure()
         run: for f in logs/*.log; do echo "===== $f"; tail -n 150 "$f"; done
@@ -197,7 +188,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-v11-failure-screenshots
+          name: e2e-v11-failure-screenshots-${{ matrix.shard }}
           path: e2e-results/**/*.png
           retention-days: 7
 

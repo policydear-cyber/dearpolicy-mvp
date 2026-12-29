@@ -342,7 +342,7 @@ export default function FamilyPage() {
 
       {/* The people come first: a returning household opens this page to see or change them, and adds someone rarely. */}
       {!canManage ? <OwnerOnlyNote>Only the household owner can add, change or remove family members.</OwnerOnlyNote> :
-      <section className="profile-add-panel" aria-label="Add a family member">
+      <section id="add-family" className="profile-add-panel" aria-label="Add a family member">
         {/* The first person's next step comes before the form for the next person, in reading order, with its own "added"
             line; a later save, removal or failed add replaces that line and hides the step (new-household score round 11). */}
         {showNextStep && <div className="upload-status" role="status">{status}</div>}
@@ -365,3 +365,4 @@ export default function FamilyPage() {
     </div>
   );
 }
+

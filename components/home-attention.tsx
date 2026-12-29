@@ -50,12 +50,12 @@ export function HomeAsk({ memberId, name, viewerIsPerson = false, kinds: held = 
   const examples = noDocuments ? [] : askExamples(name, viewerIsPerson, kinds, under18);
   return <section className="home-ask-panel" id="ask" data-testid="home-ask" aria-labelledby="home-ask-title">
     <h2 id="home-ask-title"><span className="title-icon"><Icon name="ask" /></span>Ask DearPolicy</h2>
-    <p>Ask about {askWhose(name, viewerIsPerson)} cover or a claim.</p>
+    <p>Questions about {askWhose(name, viewerIsPerson)} cover or claims</p>
     <form className="home-ask" onSubmit={ask} role="search" aria-label="Ask DearPolicy">
       <label htmlFor="home-ask-input" className="sr-only">Your question</label>
-      <textarea id="home-ask-input" value={question} maxLength={2000} rows={3} onChange={(e) => setQuestion(e.target.value)}
+      <textarea id="home-ask-input" value={question} maxLength={2000} rows={2} onChange={(e) => setQuestion(e.target.value)}
         onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); go(question); } }}
-        placeholder="Type your question" enterKeyHint="send" />
+        placeholder="What would you like to know?" enterKeyHint="send" />
       <button className="button primary" type="submit"><Icon name="ask" />Ask</button>
     </form>
     {examples.length > 0 && <ul className="home-ask-examples" aria-label="Example questions">{examples.map((q) => <li key={q}><button type="button" onClick={() => go(q)}>{q}</button></li>)}</ul>}
@@ -146,3 +146,4 @@ export function HomeAttention({ memberId, family = [], askedAbove = [] }: { memb
     {items.length > 5 ? <p className="muted">{plural(items.length - 5, "more item is", "more items are")} on the Documents and Claims pages.</p> : null}
   </section>;
 }
+

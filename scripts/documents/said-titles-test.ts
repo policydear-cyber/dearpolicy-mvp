@@ -71,5 +71,61 @@ for (const said of ["Your bank returned this payment, so your cover will end on 
 for (const said of ["This payment was declined at first and then collected on 5 March 2026.", "Your bank returned this payment. We collected it again on 5 March 2026.", "The payment was declined on 28 February 2026 but went through on 1 March 2026.", "You asked for a travel add-on.\nIt was declined.", "The premium is refunded if you cancel within 14 days.", "This premium could be refunded.", "Premium S$35\nThis payment was returned."])
   T(`S15 "${said.split("\n")[0]}" leaves the payment`, () => assert.equal(receipt("\n" + said), 1));
 T("S9 long runs of spaces are read quickly", () => { const at = Date.now(); for (const l of ["We have deducted " + "1 ".repeat(8000), "Thank you for your" + " ".repeat(20000) + "x", "Your " + "a ".repeat(8000) + "renewal", "Your new price" + " ".repeat(20000) + "x"]) read(R, "DEBIT ADVICE\n" + l + NO, { paid: 5 }); assert.ok(Date.now() - at < 3000, String(Date.now() - at)); });
+// A payment that failed, or is not made yet, was stored as paid: the words "premium payment" and the amount were enough.
+for (const said of ["We could not collect this payment of S$420.50.",
+  "We were unable to collect your premium of S$420.50.",
+  "We were unable to deduct your premium of S$420.50 on 1 March 2026.",
+  "We tried to collect your premium of S$420.50 on 1 March 2026.",
+  "We have not received your premium of S$420.50.",
+  "Your premium of S$420.50 was not collected.",
+  "Your premium payment of S$420.50 has bounced.",
+  "Your cheque for the premium of S$420.50 was dishonoured.",
+  "We attempted to charge your premium of S$420.50 to your card.",
+  "Premium payment of S$420.50 is pending.",
+  "Your premium of S$420.50 is still outstanding.",
+  "Your premium of S$420.50 is being processed.",
+  "Premium payment S$420.50 on hold.",
+  "Premium payment S$420.50 - Status: Failed",
+  "Premium payment S$420.50 (rejected)",
+  "Your premium payment of S$420.50 did not go through.",
+  "Your premium of S$420.50 has been waived.",
+  "Premium S$420.50 written off",
+  "Your premium of S$420.50 was charged back.",
+  "We have received your premium of S$420.50.\nWe could not collect this payment.",
+  "Premium payment: S$420.50\nStatus: Unsuccessful",
+  "Premium payment: S$420.50\nPayment status: Pending",
+  "Premium payment: S$420.50\nPayment status: Declined",
+  "Insufficient funds: premium S$420.50"])
+  T(`S16 "${said.replace("\n", " / ")}" is no payment`, () => assert.equal(read(R, "Premium receipt" + NO + said, { paid: 420.5, date: D }).paymentRecords.length, 0));
+for (const said of ["Your overdue premium of S$420.50 was paid on 1 March 2026.",
+  "Outstanding premium of S$420.50 received on 1 March 2026.",
+  "We have received your premium of S$420.50, and nothing is outstanding.",
+  "Premium paid S$420.50. If your payment has not been received by 1 April, your cover may stop.",
+  "Premium payment S$420.50\nPolicy status: Pending",
+  "Premium payment S$420.50\nNext premium S$420.50\nPayment status: Pending",
+  "We could not collect your premium of S$420.50 on 1 March, but received it on 3 March 2026.",
+  "If we could not collect your premium of S$420.50, your cover stops.\nPremium received S$420.50",
+  "Premium received S$420.50\nWe could not collect your next payment.",
+  "Premium payment S$420.50 with no pending amount",
+  "Premium payment S$420.50, late fee waived",
+  "We have received your premium of S$420.50 on 1 March 2026.",
+  "Premium payment: S$420.50\nStatus: Successful",
+  "Premium payment: S$420.50\nPayment status: Paid",
+  "Premium paid S$420.50. No amount is outstanding.",
+  "Premium payment S$420.50 received. Nothing is due now.",
+  "Premium paid S$420.50\nNext premium due 1 April 2026",
+  "Premium S$420.50 collected on 1 March 2026 after our first attempt could not go through.",
+  "Premium S$420.50 was processed on 1 March 2026."])
+  T(`S17 "${said.replace("\n", " / ")}" is a payment`, () => assert.equal(read(R, "Premium receipt" + NO + said, { paid: 420.5, date: D }).paymentRecords.length, 1));
+// Real payments of money that was late or tried before, and more ways to say one was not made (Critic on PR 1632).
+for (const said of ["Overdue premium S$420.50 debited from your account on 3 March 2026", "Overdue premium of S$420.50 charged to your Visa card on 3 March 2026",
+  "Payment of overdue premium S$420.50 by PayNow on 3 March 2026", "Thank you for your payment of S$420.50 for your overdue premium.", "Thank you for paying the outstanding premium of S$420.50.",
+  "Your premium of S$420.50 was deducted on 3 March 2026 after our first attempt failed.", "After a failed deduction on 1 March, we deducted your premium of S$420.50 on 3 March 2026.",
+  "We tried to collect your premium of S$420.50 on 1 March and succeeded on 3 March 2026.", "Premium payment S$420.50 Outstanding balance S$0.00", "Premium S$420.50 debited, outstanding premium nil", "Premium payment S$420.50 (rider premium waived)"])
+  T(`S18 "${said}" is a payment`, () => assert.equal(read(R, "Premium receipt" + NO + said, { paid: 420.5, date: D }).paymentRecords.length, 1));
+for (const said of ["Your premium of S$420.50 was not collected on 5 May 2026.", "Your premium of S$420.50 hasn't been received.", "We weren't able to collect your premium of S$420.50.", "Your premium payment of S$420.50 could not be processed.",
+  "We will collect your premium payment of S$420.50 on 1 April 2026.", "Premium payment S$420.50 scheduled for 1 April 2026", "Premium payment S$420.50\nPayment declined", "Premium payment S$420.50\nReason: insufficient funds", "Outstanding premium S$420.50", "Your payment for the overdue premium of S$420.50 is required."])
+  T(`S19 "${said.replace("\n", " / ")}" is no payment`, () => assert.equal(read(R, "Premium receipt" + NO + said, { paid: 420.5, date: D }).paymentRecords.length, 0));
+
 console.log(`said titles: ${failed} failed`);
 if (failed) process.exit(1);
