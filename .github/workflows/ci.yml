@@ -80,6 +80,8 @@ jobs:
         run: npm run policies:named-through-another-test
       - name: A printed name with an initial is offered as the one person it fits, never linked on its own
         run: npm run family:initial-suggestion-test
+      - name: Family and Documents - the kinds of cover a plan's name says (home loan life is death cover, yearly trips are travel)
+        run: npm run family:covered-for-other-test
 
       - name: Page check suite (rows wrapped or split by either reading are confirmed only word for word)
         run: npm run documents:layout-wrapped-labels-test
@@ -786,6 +788,8 @@ jobs:
         run: npm run documents:raised-marks-test
       - name: Word tables inside tables, lists in one row, line breaks and marks
         run: npm run documents:word-layout-test
+      - name: Word files saved online or by other programs keep their tables
+        run: npm run documents:word-parts-test
       - name: A policy may name its person as main driver, traveller or certificate holder
         run: npm run documents:more-person-labels-test
       - name: A benefit written in a sentence beside a table that was read is kept

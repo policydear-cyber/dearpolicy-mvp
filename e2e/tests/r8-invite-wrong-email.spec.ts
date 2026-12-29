@@ -140,31 +140,39 @@ test("Join waits for the look-up, so the button never changes under a press; a l
 
 // Test engineer 1, PR 1607: a used invitation stayed kept for a day, so that browser's next password reset ended on a
 // join page that no longer worked.
-test("An invitation is kept only when 'Forgot your password?' is pressed, and any joining lets it go", async ({ page }) => {
+test("An invitation is kept only when a reset link is asked for, and any joining lets it go", async ({ page }) => {
   await page.route("**/api/**", (route) => json(route, new URL(route.request().url()).pathname.endsWith("/accept") ? { ok: true } : {}));
   const kept = () => page.evaluate(() => (JSON.parse(localStorage.getItem("dearpolicy.invite") ?? "null") as { path: string } | null)?.path ?? null);
+  const ask = async (on: typeof page) => { await on.locator("#rp-email").fill("alex@example.test"); await on.locator('form button[type="submit"]').click(); };
   await page.goto(`/login?next=${encodeURIComponent(`/invite?token=${TOKEN}`)}`);
   await page.waitForLoadState("networkidle");
   expect(await kept()).toBeNull();
   await page.getByRole("link", { name: "Forgot your password?" }).click();
   await page.waitForURL((u) => u.pathname === "/reset-password");
-  await expect.poll(kept).toBe(`/invite?token=${TOKEN}`);
+  await page.waitForLoadState("networkidle");
+  expect(await kept()).toBeNull(); // only looked at: nothing is kept yet
   await expect(page.getByRole("link", { name: "Back to sign in" })).toHaveAttribute("href", `/login?next=${encodeURIComponent(`/invite?token=${TOKEN}`)}`);
+  await ask(page);
+  await expect.poll(kept).toBe(`/invite?token=${TOKEN}`);
   // Opened in a new tab, or pressed before the page listens: the address brings it along.
   await page.evaluate(() => localStorage.clear());
   await page.goto(`/login?next=${encodeURIComponent(`/invite?token=${TOKEN}`)}`);
   const [tab] = await Promise.all([page.context().waitForEvent("page"), page.getByRole("link", { name: "Forgot your password?" }).click({ button: "middle" })]);
   await tab.waitForURL((u) => u.pathname === "/reset-password");
+  await ask(tab);
   await expect.poll(kept).toBe(`/invite?token=${TOKEN}`);
   await tab.close();
   // An address that is not an invitation is never kept, and a plain sign-in page adds nothing.
   await page.evaluate(() => localStorage.clear());
   await page.goto(`/reset-password?next=${encodeURIComponent("//evil.example/invite?token=x")}`);
   await page.waitForLoadState("networkidle");
+  await ask(page);
+  await expect(page.getByLabel("Email")).toHaveCount(0);
   expect(await kept()).toBeNull();
   await page.goto("/login");
   await expect(page.getByRole("link", { name: "Forgot your password?" })).toHaveAttribute("href", "/reset-password");
   await page.goto(`/reset-password?next=${encodeURIComponent(`/invite?token=${TOKEN}`)}`);
+  await ask(page);
   await expect.poll(kept).toBe(`/invite?token=${TOKEN}`);
   // Joined with the typed code instead of the link.
   await page.goto("/invite");

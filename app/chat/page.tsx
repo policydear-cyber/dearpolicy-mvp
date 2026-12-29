@@ -7,7 +7,7 @@ import { useCanManageHousehold, useHouseholdRole } from "@/components/household-
 import Link from "next/link";
 import { FormEvent,Suspense,useCallback,useEffect,useRef,useState } from "react";
 import { useSearchParams } from "next/navigation";
-import type { ChatAnswer,ClaimItem } from "@/types";
+import type { ChatAnswer,ClaimItem,PolicyStatedLimit } from "@/types";
 import { POLICY_STATED_LIMIT_LABEL,POLICY_STATED_LIMIT_NOTICE,PRELIMINARY_ASSESSMENT_NOTICE } from "@/lib/chat/monetary-boundary";
 import { formatMoney } from "@/lib/format/currency";
 import { documentCardTitle } from "@/lib/policies/document-name";
@@ -31,6 +31,72 @@ import { sendFailure, catchUpState, alreadySentLast } from "@/components/chat-se
 import { applyReplaced,type ReplacedAnswer } from "@/lib/chat/replaced-live";
 import { COVER_NOTE } from "@/lib/chat/cover-note";
 import { UpgradeLink, UpgradePrompt, usePlanStatus } from "@/components/plan-status";
+
+/** Display the original citations and quotes in the same order as the
+ * benefit's rows. One disclosure per benefit, no merged sources or amounts. */
+function limitSourceLabel(limit:PolicyStatedLimit){
+  return limit.citation.policyName+(limit.citation.pageStart!=null?" · p. "+limit.citation.pageStart+(limit.citation.pageEnd!=null&&limit.citation.pageEnd!==limit.citation.pageStart?"–"+limit.citation.pageEnd:""):"");
+}
+function LimitSources({entries}:{entries:PolicyStatedLimit[]}){
+  return <details className="policy-limit-source">
+    <summary><span>{entries.length===1?"Source: "+limitSourceLabel(entries[0]):"See sources"}</span></summary>
+    <div className="policy-limit-evidence-list">{entries.map((limit,i)=><div className="policy-limit-evidence" data-testid="policy-limit-evidence" key={i}>
+      <strong>{limit.ownerName?limit.ownerName+" · ":""}{limit.amountText}</strong>
+      <small>{limitSourceLabel(limit)}</small>
+      <blockquote>{limit.quote}</blockquote>
+    </div>)}</div>
+  </details>;
+}
+/** Group identical benefit titles, never money. Each row keeps its own person and
+ * printed figure, and its full evidence remains accessible under that benefit. */
+function PolicyLimits({limits}:{limits:PolicyStatedLimit[]}){
+  const groups=new Map<string,PolicyStatedLimit[]>();
+  for(const limit of limits){
+    const entries=groups.get(limit.benefitTitle);
+    if(entries)entries.push(limit);else groups.set(limit.benefitTitle,[limit]);
+  }
+  return <section className="policy-stated-limits" data-testid="policy-stated-limits" aria-label={POLICY_STATED_LIMIT_LABEL}>
+    <header className="policy-limits-header">
+      <h2>{POLICY_STATED_LIMIT_LABEL}</h2>
+      <p>{POLICY_STATED_LIMIT_NOTICE}</p>
+    </header>
+    <div className="policy-limit-groups">{Array.from(groups,([title,entries])=><section className="policy-limit-group" key={title}>
+      <h3>{title}</h3>
+      {entries.map((limit, i) => {
+        const source = limitSourceLabel(limit);
+        const showSource = entries.some(other => other.ownerName === limit.ownerName
+          && other.amountText === limit.amountText && limitSourceLabel(other) !== source);
+        return <div className="policy-stated-limit" key={i} data-testid="policy-limit-row">
+          <div className="policy-limit-figure">
+            {limit.ownerName ? <span className="policy-limit-person">{limit.ownerName}</span> : null}
+            <strong>{limit.amountText}</strong>
+          </div>
+          {showSource ? <small className="policy-limit-row-source">{source}</small> : null}
+        </div>;
+      })}
+      <LimitSources entries={entries}/>
+    </section>)}</div>
+  </section>;
+}
+
+/** Only a completed preliminary overview has a clear status to put before the
+ * narrative. Pending questions, withdrawn answers and plain replies keep their
+ * original reading order. The full narrative stays available in the assessment. */
+function preliminaryOverview(answer:ChatAnswer|undefined){
+  return !!answer&&answer.assessmentKind==="preliminary"&&!answer.invalidated&&!answer.questions.length
+    &&!answer.factFinding?.some(plan=>plan.nextQuestions.length)
+    &&(answer.claimItems.some(item=>item.status!=="not_applicable")||!!answer.factFinding?.length);
+}
+function ClaimUploadLink({answer}:{answer:ChatAnswer|undefined}){
+  if(!answer?.claimSessionId||!answer.factFinding?.some(plan=>plan.missingDocuments.length))return null;
+  return <a className="claim-pack-link evidence-upload-link" href={`/claims/${answer.claimSessionId}`}><Icon name="upload"/><strong>Upload claim documents</strong><span aria-hidden="true">›</span></a>;
+}
+function PreliminaryNotice({answer}:{answer?:ChatAnswer}){
+  return <div className="preliminary-assessment" data-testid="preliminary-assessment">
+    <div role="note"><strong>No claim estimate yet</strong><p>Evidence still needs review.</p><p>{PRELIMINARY_ASSESSMENT_NOTICE}</p></div>
+    <ClaimUploadLink answer={answer}/>
+  </div>;
+}
 
 /* V1.1: an answer shows a direct answer, its sources (collapsed), any real
  * uncertainty, and one next question or action. Internal working -- what the
@@ -165,20 +231,20 @@ function nothingToAnswer(library:Pick<Library,"total"|"ready"|"reading">):boolea
   return library.total>0&&library.ready===0&&library.reading===0;
 }
 
-/** The empty chat: an open invitation to ask anything in your own words (no fixed list of questions), plus what the
+/** The empty chat: optional drafts for common questions, alongside free text, plus what the
  * answer can draw on today. */
-function ChatWelcome({library}:{library:Library|null}){
+function ChatWelcome({library,onPick,hasDraft}:{library:Library|null;onPick:(question:string)=>void;hasDraft:boolean}){
   // Only the owner uploads: a member is told who does, and nobody gets the button until the role is known.
   const role=useHouseholdRole();
   const locked=library?.failed.filter(f=>f.locked)??[], unreadable=library?.failed.filter(f=>!f.locked)??[];
   const ready=library?.ready??0, partly=library?.partly??0; // documents DearPolicy has finished reading, from the server's document list
   return <div className="chat-empty" data-testid="chat-welcome">
     {/* Drawn sheets (docs/brand.md wallet of cover): decoration only, no household figure, hidden from screen readers. */}
-    <div className="chat-fan" aria-hidden="true">
+    {ready===0&&<div className="chat-fan" aria-hidden="true">
       <PolicySheet card="hospital" icon="documents" title="Policy"/>
       <PolicySheet card="ci" icon="documents" title="Schedule"/>
       <PolicySheet card="accident" icon="documents" title="Wording"/>
-    </div>
+    </div>}
     {library&&library.total===0?<>
       {role==="member"?<p data-testid="chat-member-nothing-yet"><strong>Nothing has been uploaded yet.</strong> DearPolicy answers only from the household&rsquo;s documents. The household owner adds them, and you can ask here once DearPolicy has read them.</p>
       :role==="owner"?<p><strong>Upload a policy first.</strong> DearPolicy answers only from the documents you upload, so there is nothing to answer from yet.</p>
@@ -187,10 +253,10 @@ function ChatWelcome({library}:{library:Library|null}){
     </>:<>
       {/* Nothing read and nothing being read: no invitation to ask, which could only be answered from nothing (new-household score, 15 Dec). */}
       {library&&nothingToAnswer(library)?<p data-testid="chat-nothing-readable"><strong>Nothing can be answered yet.</strong>{/* Each failed upload has its own line below with its step; the general step is said only for uploads those lines leave out (held, quarantined): TE2 round 31 #4. */}{library.failed.length<library.total?<> {role==="member"?"The household owner can see what to do for each one on Documents.":"Documents shows what to do for each one."}</>:null}</p>
-      :<p>If something happened, say who and what, for example &ldquo;I was admitted to hospital last night&rdquo;.</p>}
+      :ready>0?<div className="chat-start-questions"><h2>What would you like to know?</h2><div className="chat-starters">{[{icon:"documents" as const,label:"Cover on file",question:"What cover is shown in the documents?"},{icon:"payments" as const,label:"Premiums",question:"What premiums are shown in the documents?"},{icon:"ask" as const,label:"Help with a claim",question:"What details do you need to explain a possible claim?"}].map(q=><button className="chat-starter" key={q.label} type="button" disabled={hasDraft} onClick={()=>onPick(q.question)}><Icon name={q.icon}/><span>{q.label}</span><span aria-hidden="true">›</span></button>)}</div><p>For a claim, say who and what happened.</p></div>:<p>For a claim, say who and what happened.</p>}
       {/* No count of the documents read: it told the household nothing the lines below don't (TE2 rounds 62 and 63; DC 16 Dec:
           only lines of high value). A partly read one still says what it means for answers. */}
-      {ready>0&&partly>0?<p className="chat-library-note" data-testid="chat-ready-note">{partly===1?"One document is":`${partly} documents are`} only partly read, so an answer may miss what is printed on the parts not read. <Link className="text-link" href="/policies">See Documents</Link></p>:null}
+      {ready>0&&partly>0?<p className="chat-library-note" data-testid="chat-ready-note">{partly===1?"One document is":`${partly} documents are`} partly read. Answers may miss details from the unread parts. <Link className="text-link" href="/policies">See Documents</Link></p>:null}
       {library&&library.reading>0?<p className="chat-library-note" role="status">{library.reading===1?"One document is":`${library.reading} documents are`} still being read. You can ask now; answers use {library.reading===1?"it":"them"} once {library.reading===1?"it is":"they are"} ready.</p>:null}
       {library&&unreadable.length?<p className="chat-library-note">{unreadable.length===1?<>{unreadable[0].plain?"One document":<>&ldquo;{unreadable[0].name}&rdquo;</>} couldn&rsquo;t be read, so answers can&rsquo;t use it.</>:<>{unreadable.length} documents couldn&rsquo;t be read, so answers can&rsquo;t use them.</>} <Link className="text-link" href={unreadable.length===1?`/policies#doc-${unreadable[0].id}`:"/policies"}>See Documents →</Link></p>:null}
       {library&&locked.length?<p className="chat-library-note" data-testid="chat-locked-note">{locked.length===1?<>{locked[0].plain?"One PDF needs":<>&ldquo;{locked[0].name}&rdquo; needs</>} its password before answers can use it.</>:<>{locked.length} PDFs need their passwords before answers can use them.</>} {role==="member"?<>The household owner can enter {locked.length===1?"it":"them"} on <Link className="text-link" href={locked.length===1?`/policies#doc-${locked[0].id}`:"/policies"}>Documents</Link>.</>:<Link className="text-link" href={locked.length===1?`/policies#doc-${locked[0].id}`:"/policies"}>Enter {locked.length===1?"it":"them"} in Documents →</Link>}</p>:null}
@@ -597,18 +663,19 @@ function ChatContent(){
       {canManage?(findWords.length?null:<div className="history-actions"><button className={`mini-button${confirmClearHistory?" danger armed":""}`} disabled={!history.length} onClick={clearHistory}>{confirmClearHistory?"Confirm delete all":"Delete all chats"}</button>{confirmClearHistory&&<button className="mini-button" onClick={()=>setConfirmClearHistory(false)}>Cancel</button>}</div>):<p className="muted owner-only-note" data-testid="owner-only-note">Only the household owner can delete saved chats.</p>}
     </details>:historyError?<div className="alert" role="alert" data-testid="history-failed"><span>{historyError===NO_CONNECTION_MESSAGE?HISTORY_FAILED+" Check your connection and try again.":historyError} </span><button className="mini-button" type="button" onClick={()=>void refreshHistory().catch(e=>setHistoryError(customerError(e,HISTORY_FAILED)))}>Try again</button></div>:null}
     <div className="chat-window" aria-live="polite">
-      {!messages.length&&!busy?<ChatWelcome library={library}/>:null}
+      {!messages.length&&!busy?<ChatWelcome library={library} hasDraft={!!question.trim()} onPick={text=>{setQuestion(text);composer.current?.focus();}}/>:null}
       {messageCursor?<button className="mini-button" disabled={busy} onClick={()=>void olderMessages()}>Load older messages</button>:null}
       {withQuestionsOnce(messages).map((message,index,all)=><div className={"message "+message.role} key={message.id??index} ref={index===messages.length-1?latest:undefined}>
         <div className="message-label">{message.role==="user"?"You":"DearPolicy"}</div><div className="message-body">{/* Round 6: a question is presented once, by its card below; the body never repeats it. */}
           {/* An answer that arrives with checked statements is shown as cards (bottom line, one card per amount, sources one tap
               away); the same text otherwise, as before. A claim assessment keeps its own layout. */}
           {message.role==="assistant"&&message.answer?.questions.length&&!message.answer.invalidated&&index===messages.length-1&&(showsCards(message.answer)||uniqueSteps(message.answer.nextSteps).length||message.answer.insurerContacts?.some(c=>c.items?.length))?<FactQuestionPointer target={factQuestionId(message.id??String(index),message.answer.questions[0].id)}/>:null}
+          {message.role==="assistant"&&preliminaryOverview(message.answer)?<PreliminaryNotice answer={message.answer}/>:null}
           {(()=>{const cards=message.role==="assistant"&&showsCards(message.answer);return <>
           {cards?<AnswerCards answer={message.answer as Parameters<typeof AnswerCards>[0]["answer"]} render={text=>readableDates(customerAnswerText(shown(text)))} prose={[message.content??"",...(message.answer!.details??[])]} sources={<SourceList citations={message.answer!.citations}/>} after={nextStepsAfter(message.answer)} stepsFirst={asksWhatToDo(all.slice(0,index).reverse().find(m=>m.role==="user")?.content)}/>:null}
           {/* A turn that stopped before answering is drawn as a stop, with one tap to a narrower question. */}
           {cards?null:message.role==="assistant"&&isStopped(message.answer,message.content)?<StoppedNotice text={readableDates(customerAnswerText(message.content))} question={all.slice(0,index).reverse().find(m=>m.role==="user")?.content} people={family.map(m=>({id:m.id,name:m.display_name}))} onAsk={(text,id)=>{setQuestion(text.slice(0,MAX_QUESTION_LENGTH));if(id)setMemberId(id);composer.current?.focus();}}/>
-          :message.role==="assistant"?(message.content?<p>{readableDates(customerAnswerText(message.content))}</p>:null):<p>{message.content}</p>}
+          :message.role==="assistant"?(message.content&&!preliminaryOverview(message.answer)?<p>{readableDates(customerAnswerText(message.content))}</p>:null):<p>{message.content}</p>}
           {!cards&&message.answer&&!hasAssessment(message.answer)&&message.answer.questions.length?message.answer.details.map((detail,i)=><p key={"d"+i}>{shown(detail)}</p>):null}
           </>;})()}
           {message.answer?.invalidated?<div className="alert" role="note" data-testid="answer-invalidated" data-reason={message.answer.invalidated.reason}><strong>{message.answer.invalidated.reason==="superseded"?"Replaced.":"Out of date."}</strong> {({policy_deleted:"A policy document this answer relied on has been deleted, so it no longer describes your cover.",documents_added:"Documents have been added since this answer, so it may no longer be right.",person_unlinked:"Someone this answer was about has since been removed from the document it relied on.",superseded:"This answer was replaced by the corrected answer below."} as Record<string,string>)[message.answer.invalidated.reason]??"This answer no longer describes your cover."}</div>:null}
@@ -635,29 +702,27 @@ function ChatContent(){
               :q.type==="choice"&&q.options?.length?<div className="quick-replies">{q.options.map(option=><button key={option} disabled={locked} onClick={()=>reply(option)}>{option}</button>)}</div>
               :<InlineAnswer kind={q.type==="date"?"date":"text"} disabled={locked} onSubmit={reply} />}
             </div>;})():null}
-          {/* Documents give the answer more to stand on than typed facts:
-              anything the family already holds (death certificate, police or
-              coroner's report, bills, receipts) uploads on the claim's own
-              evidence page, so the affordance is one clear link, not a
-              second uploader. */}
-          {message.answer?.claimSessionId&&(message.answer.factFinding??[]).some(plan=>plan.missingDocuments.length)?<a className="claim-pack-link evidence-upload-link" href={`/claims/${message.answer.claimSessionId}`}>Upload documents for this claim — {[...new Set((message.answer.factFinding??[]).flatMap(plan=>plan.missingDocuments))].slice(0,4).join("; ")} →</a>:null}
-          {/* The assessment is shown as it is, never behind a toggle: the questions above it come first. */}
+          {!preliminaryOverview(message.answer)?<ClaimUploadLink answer={message.answer}/>:null}
+          {/* Questions and evidence requests come before the full assessment. */}
           {(()=>{const detail=<>
-          {message.answer?.factFinding?.length?<div className="fact-finding" data-testid="fact-finding"><small>What DearPolicy still needs</small>{message.answer.factFinding.map((plan,i)=><div className="fact-finding-plan" key={i} data-status={plan.status}>
-            <strong>{plan.subjectName?plan.subjectName+" · ":""}{plan.label}</strong> <span className="fact-finding-status">{factFindingStatusCopy[plan.status]}</span>
-            {plan.missingDocuments.length?<p className="fact-finding-documents">Documents: {plan.missingDocuments.join("; ")}</p>:null}
-            {plan.reportedAmountsIgnored.length?<p className="fact-finding-reported">Any amount you mentioned is recorded as you reported it. It is not used as your cover or to work out a claim.</p>:null}
-          </div>)}</div>:null}
-          {message.answer?.knownFacts?.length?<div className="known-facts"><strong>What we know so far, and what isn&rsquo;t clear yet</strong><div>{message.answer.knownFacts.map((f,i)=><span key={i}>{shown(f)}</span>)}</div></div>:null}
-          {message.answer?.assessmentKind==="preliminary"?<div className="preliminary-assessment" data-testid="preliminary-assessment"><small>Preliminary claim assessment</small><p>{PRELIMINARY_ASSESSMENT_NOTICE}</p></div>:null}
-          {message.answer?.policyStatedLimits?.length?<div className="policy-stated-limits" data-testid="policy-stated-limits">{message.answer.policyStatedLimits.map((limit,i)=><div className="policy-stated-limit" key={i}>
-            <small>{POLICY_STATED_LIMIT_LABEL}</small><strong>{limit.amountText}</strong><span>{limit.ownerName?limit.ownerName+" · ":""}{limit.benefitTitle}</span>
-            <p>{POLICY_STATED_LIMIT_NOTICE}</p><em>From {limit.citation.policyName}, page {limit.citation.pageStart}: “{limit.quote.length>200?limit.quote.slice(0,197)+"…":limit.quote}”</em>
-          </div>)}</div>:null}
-          {message.answer?.claimItems.some(item=>item.status!=="not_applicable")?<div className="claim-results">{message.answer.claimItems.filter(item=>item.status!=="not_applicable").map((item,i)=><div className={"claim-result "+item.status} key={i}>
+          {message.answer?.factFinding?.length?<div className="fact-finding" data-testid="fact-finding"><h2>What’s needed</h2><div className="fact-finding-list">{message.answer.factFinding.map((plan,i)=><div className="fact-finding-plan" key={i} data-status={plan.status}>
+            <div className="fact-finding-head"><h3>{plan.subjectName?plan.subjectName+" · ":""}{plan.label}</h3><span className="fact-finding-status">{factFindingStatusCopy[plan.status]}</span></div>
+            {plan.missingDocuments.length?<p className="fact-finding-documents">{plan.missingDocuments.join("; ")}</p>:null}
+            {plan.reportedAmountsIgnored.length?<p className="fact-finding-reported">Reported amounts don’t count toward cover or payouts.</p>:null}
+          </div>)}</div></div>:null}
+          {message.answer?.assessmentKind==="preliminary"&&!preliminaryOverview(message.answer)?<PreliminaryNotice/>:null}
+          {message.answer?.policyStatedLimits?.length?<PolicyLimits limits={message.answer.policyStatedLimits}/>:null}
+          {(()=>{
+            const facts=message.answer?.knownFacts;
+            const factList=facts?.length?<div className="known-facts"><strong>What we know</strong><div>{facts.map((f,i)=><span key={i}>{shown(f)}</span>)}</div></div>:null;
+            const results=message.answer?.claimItems.some(item=>item.status!=="not_applicable")?<div className="claim-results">{message.answer.claimItems.filter(item=>item.status!=="not_applicable").map((item,i)=><div className={"claim-result "+item.status} key={i}>
             <div className="claim-result-head"><strong>{item.title}</strong><span>{statusCopy[item.status]}</span></div>{item.preliminaryStatus?<span className="preliminary-status">{preliminaryStatusCopy[item.preliminaryStatus]}</span>:null}<p>{shown(item.reason)}</p>
             {item.conditions.length?<details className="claim-conditions"><summary>{item.conditions.length===1?"1 condition":item.conditions.length+" conditions"}</summary><ul>{item.conditions.map((c,j)=><li key={j}>{shown(c)}</li>)}</ul></details>:null}
-          </div>)}</div>:null}
+          </div>)}</div>:null;
+            return preliminaryOverview(message.answer)&&(message.content||factList||results)?<details className="preliminary-narrative" data-testid="preliminary-narrative">
+              <summary>Full assessment</summary>{factList}{message.content?<p>{readableDates(customerAnswerText(message.content))}</p>:null}{results}
+            </details>:<>{factList}{results}</>;
+          })()}
           {message.answer?.composition?<div className="claim-composition">
             <div className="composition-totals"><small>Indicative estimate · from reviewed evidence · the insurer decides</small>
               <div>{message.answer.composition.totalsByCurrency.length?message.answer.composition.totalsByCurrency.map(t=><strong key={t.currency}>{t.amountText}</strong>):<strong>No amount calculated yet</strong>}</div>
@@ -726,3 +791,4 @@ function ChatContent(){
   </div>;
 }
 export default function ChatPage(){return <Suspense fallback={<div className="page">Loading…</div>}><ChatContent/></Suspense>;}
+
