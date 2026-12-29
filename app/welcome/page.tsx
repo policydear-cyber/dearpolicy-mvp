@@ -1,12 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Icon } from "@/components/icons";
-import { PolicySheet } from "@/components/policy-sheet";
 import { SHARE_IMAGE, SITE_DESCRIPTION } from "@/lib/public-site/site";
 import { PricingSection } from "@/components/public/pricing-section";
 import { LandingDemo } from "@/components/public/landing-demo";
 import { LandingReveal } from "@/components/public/landing-reveal";
-import { LandingStory, LandingStoryStage } from "@/components/public/landing-story";
+import { LandingProductPreview, LandingOutcomes } from "@/components/public/landing-outcomes";
 
 /**
  * The public landing page: what a signed-out visitor sees at "/" (middleware.ts serves this page there; the address
@@ -25,84 +24,76 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image", title: "DearPolicy · Know what your insurance actually covers", description: SITE_DESCRIPTION, images: [SHARE_IMAGE] },
 };
 
-// The page sells what changes for a family, not features (DC, 15 Dec: "sells the outcomes and feelings, rather than
-// features"). Kept short (DC, 18 Nov: "too many words"): one line per outcome. The hero's demo is the proof.
-const OUTCOMES: Array<{ title: string; text: string }> = [
-  { title: "All your family\u2019s policies in one place", text: "No more digging through drawers and emails for the right paper. Any insurer, in English: PDFs, scans or photos." },
-  { title: "Clear on whose policy is whose", text: "Each policy sits with the person it covers, so Mei\u2019s cover stays Mei\u2019s." },
-  { title: "Calm when something happens", text: "Ask in plain words when it matters, and see what the policy lists, with the page it came from." },
-];
-
-// What a household should know before signing up, said once in small print rather than as a section of its own (the
-// footer also says it is not financial advice and that the insurer decides what is paid).
-const FINE_PRINT: Array<{ text: string }> = [
-  { text: "Amounts keep the currency your document prints. If it shows only \u201c$\u201d, DearPolicy reads it in the currency you choose when you sign up." },
-];
-
 export default function WelcomePage() {
   return (
     <div className="landing" data-testid="landing">
       <LandingReveal />
-      <section className="landing-hero" aria-labelledby="landing-title">
-        <h1 id="landing-title">Know what your insurance actually covers.</h1>
+      <section className="landing-hero" data-hero-variant="care" aria-labelledby="landing-title">
         <div className="landing-hero-text">
+          <h1 id="landing-title">Finally, you can talk to <span>your policies.</span></h1>
           <p className="landing-lead">
-            Peace of mind about your family&rsquo;s insurance. Ask in plain words and get answers from your own policies,
-            with the page each answer came from.
+            Understand your insurance in plain English.
           </p>
           <div className="landing-actions">
-            <Link className="button primary" href="/signup" data-testid="landing-sign-up">Create an account</Link>
+            <Link className="button primary" href="/signup" data-testid="landing-sign-up">Start free</Link>
+            <Link className="text-link landing-demo-link" href="#try-dearpolicy">See it in action <Icon name="arrowRight" /></Link>
           </div>
-          <p className="landing-start-note">Every account starts on Free, with no card needed.</p>
+          <p className="landing-start-note">No card needed.</p>
         </div>
-        {/* The live thing: questions about a made-up family and insurer, answered from the drawn document they come from. */}
-        <figure className="landing-example" aria-label="Example questions and answers">
+        <LandingProductPreview />
+      </section>
+
+      <section className="landing-moment" aria-labelledby="landing-moment">
+        {/* Illustrative stock photo by Ketut Subiyanto, Pexels photo 4474043. */}
+        <figure className="landing-family">
+          <img src="/dearpolicy-family.webp" alt="A mother embraces her two children at home." width={1280} height={853} loading="lazy" />
+        </figure>
+        <div className="landing-moment-copy" data-reveal="">
+          <p className="landing-kicker">When life happens</p>
+          <h2 id="landing-moment">Know where to look.</h2>
+          <p>The important question shouldn&rsquo;t begin with a pile of insurance papers.</p>
+        </div>
+      </section>
+
+      <section className="landing-outcomes-section" aria-labelledby="landing-outcomes-title">
+        <h2 id="landing-outcomes-title" data-reveal="">From paperwork to a clearer next step.</h2>
+        <LandingOutcomes />
+      </section>
+
+      <section className="landing-proof" id="try-dearpolicy" aria-labelledby="landing-proof-title">
+        <div className="landing-proof-head" data-reveal="">
+          <h2 id="landing-proof-title">See a question answered.</h2>
+          <p>Watch a question unfold. This walkthrough uses invented details.</p>
+        </div>
+        {/* The demo uses a made-up family and insurer. */}
+        <figure className="landing-example" aria-label="Illustrative walkthrough with invented policy and family details, not a live policy lookup">
           <LandingDemo />
         </figure>
       </section>
 
-      <section className="landing-section landing-how" aria-labelledby="landing-how">
-        <h2 id="landing-how" data-reveal="">What changes for your family</h2>
-        {/* The scroll story: the drawn scene stays while the outcomes scroll past, and plays each one (landing-story.tsx). */}
-        <div className="landing-story" data-testid="landing-story">
-          <LandingStoryStage />
-          <ul className="landing-steps" role="list">
-            {OUTCOMES.map((item) => (
-              <li key={item.title}>
-                <h3>{item.title}</h3>
-                <p>{item.text}</p>
-              </li>
-            ))}
-          </ul>
+      <p className="landing-guides-wrap"><Link className="text-link landing-guides" href="/learn">Explore insurance basics <Icon name="arrowRight" /></Link></p>
+
+      <section className="landing-section landing-faq" aria-labelledby="landing-faq-title">
+        <h2 id="landing-faq-title">Before you start</h2>
+        <div className="landing-faq-list">
+          <details><summary>Can I organise insurance for my whole family?</summary><p>Yes. Link the policies you add to the people they belong to, so you can find the right document.</p></details>
+          <details><summary>What if our policies are from different insurers?</summary><p>Keep policy documents from different insurers together. No insurer-account connection is needed.</p></details>
+          <details><summary>How can DearPolicy help with a claim?</summary><p>DearPolicy can help you find the relevant terms in your documents. Claim approval and payment are determined by your insurer.</p></details>
+          <details><summary>How do I know where an answer comes from?</summary><p>When an answer is supported by your documents, you can check the policy and page it comes from. If a detail is unclear, confirm it with your insurer.</p></details>
+          <details><summary>Who can see the policies I add?</summary><p>The household owner chooses whom to invite. Household members can view shared documents and ask questions.</p></details>
         </div>
-        <LandingStory />
-        <p className="landing-how-line" data-reveal="">
-          How it works: upload your documents, link each one to a person, then ask. New to insurance?{" "}
-          <Link className="text-link" href="/learn">Read the free guides <Icon name="arrowRight" /></Link>
-        </p>
       </section>
 
       <PricingSection />
 
       <section className="landing-section landing-cta" aria-labelledby="landing-start" data-reveal="">
-        <div className="landing-cta-text">
-          <h2 id="landing-start">Get clear on your family&rsquo;s cover</h2>
-          <div className="landing-actions">
-            <Link className="button landing-cta-button" href="/signup">Create an account</Link>
-            <span className="landing-signin">Already have one? <Link className="text-link" href="/login">Sign in</Link></span>
-          </div>
-        </div>
-        {/* A fan of policy sheets, drawn: one sheet per kind of cover is how Home shows a person's cover. */}
-        <div className="landing-fan">
-          <PolicySheet card="ci" icon="pulse" title="Critical illness" />
-          <PolicySheet card="death" icon="heart" title="Death" />
-          <PolicySheet card="hospital" icon="hospital" title="Hospital stay" />
+        <h2 id="landing-start">Start with one policy</h2>
+        <div className="landing-actions">
+          <Link className="button landing-cta-button" href="/signup">Start free</Link>
+          <span className="landing-signin"><Link className="text-link" href="/login">Sign in</Link></span>
         </div>
       </section>
 
-      <ul className="landing-fineprint" role="list" aria-label="Good to know">
-        {FINE_PRINT.map((item) => <li key={item.text}>{item.text}</li>)}
-      </ul>
     </div>
   );
 }

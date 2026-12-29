@@ -71,7 +71,7 @@ test("a worked-out card of no named kind is drawn unresolved too, never on accid
 });
 
 test("every amount card carries the kind's icon beside the figure", () => {
-  assert.match(card("Death Benefit.", "Harbour Plan"), /class="answer-card-amount"><span class="answer-card-icon" aria-hidden="true"><svg/);
+  assert.match(card("Death Benefit.", "Harbour Plan"), /class="answer-number-line"><span class="answer-card-icon" aria-hidden="true"><svg[\s\S]*?<\/svg><\/span><strong>S\$1,000<\/strong>/);
 });
 
 test("a printed figure keeps a plain header; only a worked-out figure sits on the coloured header", () => {

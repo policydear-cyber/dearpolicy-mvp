@@ -82,7 +82,7 @@ export default function HouseholdPage() {
     if (activeId) {
       // Only to know whether the caller owns it (who may rename, export or delete); the list itself is on People.
       // If it can't be read, the caller's own role still comes from their membership: an owner was told "Only the household owner can…".
-      const membersRes = await fetch("/api/household/members").then(async (r) => r.ok ? r.json() : null).catch(() => null);
+      const membersRes = await send("/api/household/members").then(async (r) => r.ok ? r.json() : null).catch(() => null);
       setMembers(Array.isArray(membersRes?.members) ? membersRes.members : mine ? [mine] : []);
     } else {
       setMembers([]);

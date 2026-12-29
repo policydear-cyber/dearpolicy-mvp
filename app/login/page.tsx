@@ -10,9 +10,10 @@ import { sameSitePath } from "@/lib/auth/same-site-path";
 import { send } from "@/components/customer-fetch";
 import { useFocusBack } from "@/components/use-focus-back";
 import { LINK_SENT_EARLIER_MESSAGE, NEW_LINK_SENT_MESSAGE } from "@/lib/auth/confirm-link";
+import "@/components/public/account-form.css";
 
 const LINK_ERRORS: Record<string, string> = {
-  missing_code: "That link is incomplete. Sign in below with your email and password. If your email still needs confirming, we’ll send you a new link.",
+  missing_code: "That link is incomplete. Sign in to request a new link if you still need to confirm your email.",
   invalid_or_expired_link: "That link has expired or has already been used. Sign in below with your email and password. If your email still needs confirming, we’ll send you a new link.",
   invalid_credentials: "Incorrect email or password.",
   missing_credentials: "Enter your email and password.",
@@ -111,70 +112,48 @@ function LoginForm() {
   };
 
   return (
-    <div className="page" style={{ maxWidth: 420, paddingTop: 96 }}>
-      {/* The sign-in form sits in the household's policy folder: its tab names it, its front carries the greeting. */}
-      <div className="folder-face"><span className="folder-tab" aria-hidden="true">Your family&rsquo;s policies</span>
-        {/* From an invitation link (the middleware sends a signed-out visitor here): most invited people have no account
-            yet, so the page says they are invited and puts creating an account first. */}
-        <h1>{inviteNext ? "You\u2019re invited" : "Welcome back"}</h1>
-        {inviteNext
-          ? <p className="lead" data-testid="login-invited-lead">Sign in or create an account to join the household you were invited to. Use the email address your invitation was sent to.</p>
-          : <p className="lead">Sign in to see your family&rsquo;s policies and ask about them.</p>}
+    <div className="account-layout signin-layout">
+      <header className="account-intro">
+        <h1 id="signin-title">{inviteNext ? "You’re invited" : "Sign in"}</h1>
+        {inviteNext && <p data-testid="login-invited-lead">Use your invited email to join the household.</p>}
+      </header>
+      <div className="account-panel">
+        {inviteNext && <p className="auth-links invited-new" data-testid="login-invited-new"><Link className="button secondary" href={`/signup?next=${encodeURIComponent(inviteNext)}`}>Create an account</Link></p>}
+        {/* Hide the old link message once a new link is sent. */}
+        {!newLinkSent && linkError && <div className="alert error" role="alert">{linkError}</div>}
+        {!newLinkSent && !linkError && linkNotice && <div className="alert" role="status">{linkNotice}</div>}
+        <form onSubmit={submit} className="field account-form" method="post" action="/api/auth/signin" noValidate aria-labelledby="signin-title">
+          <input type="hidden" name="next" value={sameSitePath(params.get("next")) ?? ""} />
+          <div className="account-field">
+            <label htmlFor="dp-email">Email</label>
+            <input id="dp-email" suppressHydrationWarning name="email" type="email" autoComplete="email" autoFocus required />
+          </div>
+          <div className="account-field">
+            <label htmlFor="dp-password">Password</label>
+            <div className="password-field">
+              <input id="dp-password" suppressHydrationWarning name="password" type={showPassword ? "text" : "password"} autoComplete="current-password" required />
+              <button type="button" className="mini-button" aria-label={showPassword ? "Hide password" : "Show password"} aria-controls="dp-password" onClick={() => setShowPassword((v) => !v)}>{showPassword ? "Hide" : "Show"}</button>
+            </div>
+          </div>
+          {error && <div className="alert error" role="alert">{error}</div>}
+          {notice && <div className="alert" role="status">{notice}</div>}
+          <button className="button primary account-submit" type="submit" disabled={busy} aria-busy={busy}>
+            {busy ? "Signing in…" : "Sign in"}
+          </button>
+        </form>
+        <div className="auth-links account-help">
+          <Link href={inviteNext ? `/reset-password?next=${encodeURIComponent(inviteNext)}` : "/reset-password"}>Forgot your password?</Link>
+          {!inviteNext && <Link href="/signup">Create an account</Link>}
+        </div>
+        {PRIVACY_NOTICE_FINAL ? (
+          <p className="field-hint">
+            <Link href="/privacy">Privacy notice</Link> · <Link href="/terms">Terms of use</Link>
+          </p>
+        ) : null}
       </div>
-      {inviteNext ? <p className="auth-links invited-new" data-testid="login-invited-new">New to DearPolicy? <Link className="button secondary" href={`/signup?next=${encodeURIComponent(inviteNext)}`}>Create an account</Link></p> : null}
-      {/* An old link's message goes once a new link is on its way: the two together read as if the new one failed. */}
-      {!newLinkSent && linkError ? (
-        <div className="alert error" role="alert">
-          {linkError}
-        </div>
-      ) : null}
-      {!newLinkSent && !linkError && linkNotice ? (
-        <div className="alert" role="status">
-          {linkNotice}
-        </div>
-      ) : null}
-      <form onSubmit={submit} className="field" method="post" action="/api/auth/signin" noValidate>
-        <input type="hidden" name="next" value={sameSitePath(params.get("next")) ?? ""} />
-        <label htmlFor="dp-email">Email</label>
-        <input id="dp-email" suppressHydrationWarning name="email" type="email" autoComplete="email" autoFocus required />
-        <label htmlFor="dp-password" style={{ marginTop: 12 }}>
-          Password
-        </label>
-        <div className="password-field">
-          <input id="dp-password" suppressHydrationWarning name="password" type={showPassword ? "text" : "password"} autoComplete="current-password" required />
-          <button type="button" className="mini-button" aria-label={showPassword ? "Hide password" : "Show password"} aria-controls="dp-password" onClick={() => setShowPassword((v) => !v)}>{showPassword ? "Hide" : "Show"}</button>
-        </div>
-        {error ? (
-          <div className="alert error" role="alert">
-            {error}
-          </div>
-        ) : null}
-        {notice ? (
-          <div className="alert" role="status">
-            {notice}
-          </div>
-        ) : null}
-        <button className="button primary" type="submit" disabled={busy} aria-busy={busy} style={{ marginTop: 10 }}>
-          {busy ? "Signing in…" : "Sign in"}
-        </button>
-      </form>
-      {/* The reset email does not carry the invitation, so the reset page keeps it (components/device-memory). In the
-          address, so a new tab or a press before this page listens brings it along too. */}
-      <p className="auth-links" style={{ marginTop: 16 }}>
-        <Link href={inviteNext ? `/reset-password?next=${encodeURIComponent(inviteNext)}` : "/reset-password"}>Forgot your password?</Link>
-      </p>
-      {inviteNext ? null : <p className="auth-links">
-        New here? <Link href="/signup">Create an account</Link>
-      </p>}
-      {PRIVACY_NOTICE_FINAL ? (
-        <p className="field-hint">
-          <Link href="/privacy">How we handle your information</Link> · <Link href="/terms">Terms of use</Link>
-        </p>
-      ) : null}
     </div>
   );
 }
-
 
 export default function LoginPage() {
   return (

@@ -120,7 +120,7 @@ test.describe.serial("removing a person from a document", () => {
     const otherChip = await chip(other);
     await otherChip.click();
     await expect(otherChip).toHaveAttribute("aria-pressed", "false", { timeout: 30_000 });
-    await expect(page.getByTestId("library-notice")).toContainText("Saved", { timeout: 30_000 });
+    await expect(page.getByTestId("covers-saved-line")).toContainText("Saved", { timeout: 30_000 });
 
     await page.reload();
     const after = await chip(other);

@@ -125,6 +125,8 @@ export function mayHaveArrived(text: string): boolean {
 }
 /** After a change on Documents whose answer never came, once the list has been read again. */
 export const CHANGE_NOT_CONFIRMED = "We lost the connection before that was confirmed. This page now shows what is saved. If your change isn't there, try again.";
+/** A tap on a list that was out of date: it was not sent, and the list has been read again. */
+export const CHANGE_NOT_SENT = "This page was out of date, so that change wasn't sent. It now shows what is saved. Please try again.";
 /** Whether an upload-box line is that end-of-reading summary, not a refused upload: it never gets "Not uploaded." */
 export function isReadingFinishedLine(text: string): boolean {
   return text.endsWith(READING_FINISHED_TAIL);

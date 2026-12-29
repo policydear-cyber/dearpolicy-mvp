@@ -60,15 +60,16 @@ export function HomeNotFound({missing,onFile=[],partOf=[],paperOnly=[],waiting=[
   if(pending)return note?<section className="home-gaps" data-testid="home-gaps" aria-label="Documents not fully read"><small className="home-gaps-note">{stepBesideLink(note,canManage)} <Link className="text-link" href="/policies" data-testid="home-gaps-note-link">Open Documents</Link></small></section>:null;
   const chips=(list:string[])=><ul className="home-gap-list">{list.map(c=><li key={c}><Link className="home-gap" href={`/coverage?member=${encodeURIComponent(memberId)}&category=${encodeURIComponent(c)}`}><Icon name={coverIcon(c)}/>{c}</Link></li>)}</ul>;
   return <section className="home-gaps" data-testid="home-gaps" aria-labelledby="home-gaps-title">
-    <h2 id="home-gaps-title">Gaps to consider</h2>
-      {!!missing.length&&<><p>{note?`No cover of these kinds was found in what DearPolicy could read of ${whose}.`:`No cover of these kinds was found in ${whose}.`}</p>{chips(missing)}</>}
+    <h2 id="home-gaps-title">Cover not confirmed</h2>
+      {!!missing.length&&<><p>{note?`Not found in the readable parts of ${whose}.`:`Not found in ${whose}.`}</p>{chips(missing)}</>}
       {[...new Set(partOf.map(x=>planWords(x.kinds)))].map(words=><div key={words} data-testid="home-gaps-part-of"><p>{`Found only in ${words}:`}</p>{chips(partOf.filter(x=>planWords(x.kinds)===words).map(x=>x.category))}</div>)}
       {paperOnly.map(x=><div key={`${x.category}|${x.title}`} data-testid="home-gaps-paper-only"><p>{paperWords(x)}</p>{chips([x.category])}</div>)}
       {[...new Set(waiting.map(x=>waitingWords(x.titles)))].map(words=><div key={words} data-testid="home-gaps-waiting"><p>{words}</p>{chips(waiting.filter(x=>waitingWords(x.titles)===words).map(x=>x.category))}</div>)}
       {!!waiting.length&&<small>{canManage?<><Link className="text-link" href="/policies">Say whose {new Set(waiting.flatMap(x=>x.titles)).size===1?"it is":"they are"} on Documents</Link></>:"The household owner can say whose."}</small>}
-      {!!onFile.length&&<><p>{`Found only in a booklet or wording, not yet shown on ${own}:`}</p>{chips(onFile)}<details className="home-gaps-why"><summary>What this means</summary><small data-testid="home-gaps-on-file-meaning">{`${onFile.length===1?"A booklet or policy wording on file describes this cover":"A booklet or policy wording on file describes these covers"}, but no schedule or certificate on file shows ${who} ${onFile.length===1?"it":"them"}. A schedule or certificate that names ${onFile.length===1?"it":"them"} would show ${onFile.length===1?"it":"them"} as cover here.`}</small></details></>}
-      {!!missing.length&&<small>A policy that is not uploaded may still cover these.</small>}
+      {!!onFile.length&&<><p>{`Described in product info, not confirmed on ${own}:`}</p>{chips(onFile)}<details className="home-gaps-why"><summary>What this means</summary><small data-testid="home-gaps-on-file-meaning">{`${onFile.length===1?"A booklet or policy wording on file describes this cover":"A booklet or policy wording on file describes these covers"}, but no schedule or certificate on file shows ${who} ${onFile.length===1?"it":"them"}. A schedule or certificate that names ${onFile.length===1?"it":"them"} would show ${onFile.length===1?"it":"them"} as cover here.`}</small></details></>}
+      {!!missing.length&&<small>Policies not uploaded may still cover these.</small>}
     {note&&<small className="home-gaps-note">{stepBesideLink(note,canManage)} <Link className="text-link" href="/policies" data-testid="home-gaps-note-link">Open Documents</Link></small>}
-    <p className="home-gaps-foot"><Link className="text-link" href="/learn/types-of-cover">What each type of cover is for</Link><span aria-hidden="true"> · </span>{canManage?<Link className="text-link" href="/policies">Have one of these? Upload it</Link>:<span>Have one of these? The household owner can upload it.</span>}</p>
+    <p className="home-gaps-foot"><Link className="text-link" href="/learn/types-of-cover">Learn about cover</Link><span aria-hidden="true"> · </span>{canManage?<Link className="text-link" href="/policies">Upload a policy</Link>:<span>Have one of these? The household owner can upload it.</span>}</p>
   </section>;
 }
+

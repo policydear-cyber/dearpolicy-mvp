@@ -294,7 +294,7 @@ test.describe.serial("owner and reviewer journey with real sessions", () => {
     await card(owner, clean).getByTestId("covers-picker").waitFor({ timeout: 10_000 }).catch(() => {});
     if (await opener.isVisible()) await opener.click();
     await card(owner, clean).getByRole("button", { name: child, exact: true }).click();
-    await expect(owner.getByTestId("library-notice")).toContainText("Saved");
+    await expect(owner.getByTestId("covers-saved-line")).toContainText("Saved");
     const linked = (await policies(owner)).find((p) => p.id === clean.id)!;
     expect(linked.linked_people.map((l) => l.id)).toContain(ids[child]);
     expect(linked.linked_people.map((l) => l.id)).not.toContain(ids[self]);
