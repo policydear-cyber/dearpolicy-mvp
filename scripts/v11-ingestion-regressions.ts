@@ -1119,7 +1119,7 @@ async function partB() {
       }
     });
     await t("E6: direct arithmetic source cannot be reduced to its first monetary token",async()=>{
-      const {arithmeticAmountNeedsHold,arithmeticHeldSourceMatch,printedAmount}=await import("@/lib/chat/policy-answer");
+      const {arithmeticAmountNeedsHold,arithmeticHeldSourceMatch,printedAmount,symbolicShareCapSource}=await import("@/lib/chat/policy-answer");
       const label="Loss of speech";
       for(const cell of ["10–25% of S$5,000","25% of S$5,000","20 per cent of S$5,000","half of HK$5,000","25% of $5,000","2 x S$5,000","25% of S$5,000, maximum S$800"]){
         const quote=label+"\t"+cell,first=printedAmount(cell);
@@ -1171,10 +1171,95 @@ async function partB() {
       for(const at of [repeated.indexOf("S$5,000",flatNeighbor.length),repeated.lastIndexOf("S$5,000")])
         assert.equal(arithmeticHeldSourceMatch(repeated,[flatHeld,flatHeld],"S$5,000","Loss of speech",at,at+"S$5,000".length),true);
       assert.equal(arithmeticHeldSourceMatch(repeated,[flatHeld,flatHeld],"S$5,000"),true);
+      // Symbolic share + an explicit ceiling is a separate role from a
+      // literal denominator. Preserve the printed cap wording only, never
+      // the cap as an unconditional fixed amount or a clipped operand.
+      for(const [name,cell,amount,currency] of [
+        ["Early-stage female cancers","25% of the sum assured, up to S$25,000",25000,"SGD"],
+        ["Angioplasty","10% of the sum insured, subject to a maximum of SGD 25,000 per life assured",25000,"SGD"],
+        ["Permanent disability","15% of Sum Insured, capped at RM5,000",5000,"MYR"],
+        ["Loss of speech","20% of the sum insured or A$10,000, whichever is lower",10000,"AUD"],
+        ["Loss of hearing","7.5 per cent of the sum assured, limited to US$2,500 per claim",2500,"USD"]
+      ] as const){
+        const q=name+"\t"+cell;
+        const cap=symbolicShareCapSource(q,q);assert.ok(cap,name);assert.equal(cap.amount,amount);assert.equal(cap.currency,currency);
+        assert.equal(arithmeticAmountNeedsHold(q,q,cell,amount,currency),false,name);
+        assert.equal(arithmeticAmountNeedsHold(q,q,cell,null,null),false,name+" source wording");
+        assert.equal(arithmeticAmountNeedsHold(q,q,cell,amount+1,currency),true,name+" wrong amount");
+        assert.equal(arithmeticAmountNeedsHold(q,q,cell,amount,currency==="SGD"?"USD":"SGD"),true,name+" wrong currency");
+        const raw=cell.match(/(?:S\$|SGD |RM|A\$|US\$)[\d,]+/)![0];
+        assert.equal(arithmeticAmountNeedsHold(q,raw,raw,amount,currency),true,name+" clipped cap");
+        assert.equal(symbolicShareCapSource(q+"\n"+q,q),null,name+" duplicate ambiguous");
+      }
+      for(const [name,cell] of [
+        ["Life benefit","25% of S$100,000, up to S$25,000"],
+        ["Life benefit","10–25% of the sum assured, up to S$25,000"],
+        ["Life benefit","25% of the sum assured, up to S$25,000 reduced by prior claims"],
+        ["Life benefit","25% of the sum assured, up to S$25,000 or S$10,000"],
+        ["Life benefit","25% of the sum assured or S$25,000, whichever is higher"],
+        ["Life benefit","25% of the sum assured, up to $25,000"],
+        ["Annual premium","25% of the sum assured, up to S$25,000"],
+        ["Deductible","25% of the sum assured, up to S$25,000"]
+      ]){
+        const q=name+"\t"+cell;assert.equal(symbolicShareCapSource(q,q),null,q);
+        const first=printedAmount(cell);assert.equal(arithmeticAmountNeedsHold(q,q,cell,first.amount,first.currency),true,q);
+      }
+      const symbolicFlat="Fracture of arm S$25,000 Early-stage female cancers 25% of the sum assured, up to S$25,000";
+      assert.equal(arithmeticAmountNeedsHold(symbolicFlat,"S$25,000","S$25,000",25000,"SGD"),true);
+      assert.equal(arithmeticAmountNeedsHold(symbolicFlat,"Fracture of arm S$25,000","Fracture of arm S$25,000",25000,"SGD"),false);
+      assert.equal(arithmeticAmountNeedsHold(symbolicFlat,"S$25,000","S$25,000",25000,"SGD",symbolicFlat.indexOf("S$25,000"),symbolicFlat.indexOf("S$25,000")+"S$25,000".length,"Fracture of arm"),false);
       for(const cell of ["S$1,250 (25% of S$5,000)","S$1,000","S$100 per day","Up to S$800 per event","25% of the sum insured","25% up to S$5,000"]){
         const quote=label+"\t"+cell,first=printedAmount(cell);
         assert.equal(arithmeticAmountNeedsHold(quote,quote,cell,first.amount,first.currency),false,cell);
       }
+    });
+    await t("E6: a complete symbolic share with an explicit cap is printed wording, not a fixed monetary answer",async()=>{
+      const { answerPolicyQuestion }=await import("@/lib/chat/policy-answer");
+      const personName="Typed Symbolic Cap",id=await member(a,personName),role="Loss of speech",cell="15% of the sum assured, up to S$5,000";
+      const doc=await ingest(a,id,`${PREFIX}-symbolic-share-cap.pdf`,await schedulePdf({product:`${PREFIX}-SymbolicCap`,policyNumber:`${PREFIX}-SYMBOLIC-CAP`,insured:personName,sumInsured:123000,
+        pages:[["Schedule of Benefits",[role,cell],["Fracture of arm","S$1,000"]]]}));
+      const [stored]=await rows("SELECT formula_kind,formula_value::float v,quote,source_page FROM policy_benefits WHERE account_id=$1 AND policy_id=$2 AND benefit_name=$3",[a,doc,role]);
+      assert.ok(stored);assert.equal(stored.formula_kind,"sum_insured");assert.equal(stored.v,.15);assert.equal(stored.source_page,2);assert.ok(stored.quote.replace(/\s+/g," ").includes(cell));
+      const [page]=await rows("SELECT text,extraction_method FROM policy_pages WHERE account_id=$1 AND policy_id=$2 AND page_number=2",[a,doc]);
+      assert.equal(page.extraction_method,"native");assert.ok(page.text.replace(/\s+/g," ").includes(role+" "+cell));
+      const people=[{id,display_name:personName,preferred_name:null,relationship:"other"}];
+      const answer=await answerPolicyQuestion({accountId:a,question:"What do my accident documents say about Loss of speech?",people});
+      assert.equal(answer.handled,true);assert.equal(answer.modelCalls,0);
+      const text=[answer.answer.summary,...answer.answer.details].join(" ");
+      assert.match(text,/15% of the sum assured, up to S\$5,000/i);assert.doesNotMatch(text,/amount not confirmed/i);
+      assert.ok(answer.answer.citations.some(c=>c.policyId===doc&&c.pageStart===2&&c.excerpt?.replace(/\s+/g," ").includes(cell)));
+      assert.ok(answer.answer.policyStatedLimits.every(c=>c.amount!==5000||c.citation.policyId!==doc),"the printed ceiling is not a fixed payment/card");
+      const own=await answerPolicyQuestion({accountId:a,question:"What is the fracture of arm benefit?",people});
+      assert.equal(own.handled,true);assert.ok(own.answer.policyStatedLimits.some(c=>c.amount===1000&&c.currency==="SGD"&&c.citation.policyId===doc&&c.citation.pageStart===2));
+      // The actual final source read cannot use a cached formerly unique
+      // quote after a duplicate or changed qualification appears. Synthetic
+      // page changes only, exact original native source restored each time.
+      const line=page.text.split(/\r?\n/).find((s:string)=>s.replace(/\s+/g," ").trim()===role+" "+cell);assert.ok(line);
+      for(const changed of [page.text+"\n"+line,page.text.replace(line,line+", reduced by any earlier claim")]){
+        assert.notEqual(changed,page.text);
+        try{
+          await pool.query("UPDATE policy_pages SET text=$3 WHERE account_id=$1 AND policy_id=$2 AND page_number=2",[a,doc,changed]);
+          const stale=await answerPolicyQuestion({accountId:a,question:"What do my accident documents say about Loss of speech?",people});
+          assert.equal(stale.handled,true);assert.match(stale.answer.summary,/amount not confirmed/i);
+          assert.doesNotMatch([stale.answer.summary,...stale.answer.details].join(" "),/S\$5,000/);
+          assert.ok(stale.answer.policyStatedLimits.every(c=>c.amount!==5000||c.citation.policyId!==doc));
+          for(const c of stale.answer.citations.filter(c=>c.policyId===doc&&c.excerpt?.includes(cell))){
+            assert.ok(changed.includes("reduced by any earlier claim"),"duplicate original source is ambiguous");
+            assert.ok(c.excerpt?.includes("reduced by any earlier claim"),"only complete current qualified source, never the stale capped wording");
+          }
+        }finally{await pool.query("UPDATE policy_pages SET text=$3 WHERE account_id=$1 AND policy_id=$2 AND page_number=2",[a,doc,page.text]);}
+      }
+      // Identical text but a non-native current source must not retain the
+      // native source-only role. No assumption about image blur or OCR quality.
+      try{
+        await pool.query("UPDATE policy_pages SET extraction_method='ocr' WHERE account_id=$1 AND policy_id=$2 AND page_number=2",[a,doc]);
+        const nonNative=await answerPolicyQuestion({accountId:a,question:"What do my accident documents say about Loss of speech?",people});
+        assert.equal(nonNative.handled,true);assert.match(nonNative.answer.summary,/amount not confirmed/i);
+        assert.doesNotMatch([nonNative.answer.summary,...nonNative.answer.details].join(" "),/S\$5,000|unreadable|clearer copy|blurred/i);
+        assert.ok(nonNative.answer.policyStatedLimits.every(c=>c.amount!==5000||c.citation.policyId!==doc));
+      }finally{await pool.query("UPDATE policy_pages SET extraction_method='native' WHERE account_id=$1 AND policy_id=$2 AND page_number=2",[a,doc]);}
+      const restored=await answerPolicyQuestion({accountId:a,question:"What do my accident documents say about Loss of speech?",people});
+      assert.match([restored.answer.summary,...restored.answer.details].join(" "),/15% of the sum assured, up to S\$5,000/i);
     });
     await t("E6: duplicate arithmetic source offsets cannot expose a clipped denominator, while the same-valued neighbor stays readable",async()=>{
       const personName="Typed Duplicate Source",id=await member(a,personName);
