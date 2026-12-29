@@ -13,6 +13,7 @@ import { normalizeCoverageCategory } from "@/lib/insurance";
 import { benefitRowsFromText } from "@/lib/documents/layout";
 import { ensureEvidenceSchema, evidenceFor, locatePassage, type ExtractionMethod, methodFor, verifyPassage } from "@/lib/documents/evidence";
 import { inlinePercentageLimit, parseBenefitValue } from "@/lib/policies/benefit-rows";
+import { typedBenefitAnnotationGate } from "@/lib/documents/typed-monetary-proof";
 import { singleNativeScheduleSpan } from "@/lib/documents/single-native-schedule-evidence";
 
 export type EvidencePage = { page_number: number; text: string; extraction_method?: string | null };
@@ -83,14 +84,21 @@ export function inlineFixedEvidenceAgrees(pageText:string,quote:string|null,name
 }
 
 type BenefitRow = { id: string; benefit_name: string; source_page: number | null; quote: string | null; formula_kind: string;
-  formula_value: string | null; currency: string | null; basis_inferred: boolean | null; reviewed_at: string | null };
+  formula_value: string | null; currency: string | null; basis_inferred: boolean | null; reviewed_at: string | null;
+  row_kind:string|null;tier:string|null;conditions:unknown;offset_days:number|null;maximum_days:number|null;
+  document_hash:string|null;stored_page_text:string|null;stored_method:string|null };
 
 /** Span, method and code verification for every benefit row of a document. */
 export async function annotateBenefitEvidence(accountId: string, policyId: string, pages: EvidencePage[], methods: Map<string, ExtractionMethod> = new Map()) {
   await ensureEvidenceSchema();
   const byPage = new Map(pages.map((p) => [p.page_number, p]));
   const rows = (await query<BenefitRow>(
-    `SELECT id,benefit_name,source_page,quote,formula_kind,formula_value::text,currency,basis_inferred,reviewed_at::text FROM policy_benefits WHERE account_id=$1 AND policy_id=$2`,
+    `SELECT b.id,b.benefit_name,b.source_page,b.quote,b.formula_kind,b.formula_value::text,b.currency,b.basis_inferred,b.reviewed_at::text,
+      to_jsonb(b)->>'row_kind' AS row_kind,to_jsonb(b)->>'tier' AS tier,b.conditions,b.offset_days,b.maximum_days,
+      p.file_hash AS document_hash,pg.text AS stored_page_text,to_jsonb(pg)->>'extraction_method' AS stored_method
+      FROM policy_benefits b LEFT JOIN policies p ON p.id=b.policy_id AND p.account_id=b.account_id AND ${activePredicate("p")} AND p.superseded_at IS NULL
+      LEFT JOIN policy_pages pg ON pg.policy_id=p.id AND pg.account_id=p.account_id AND pg.page_number=b.source_page
+      WHERE b.account_id=$1 AND b.policy_id=$2`,
     [accountId, policyId])).rows;
   for (const row of rows) {
     const page = row.source_page != null ? byPage.get(row.source_page) : undefined;
@@ -102,10 +110,38 @@ export async function annotateBenefitEvidence(accountId: string, policyId: strin
       currency: row.currency });
     const inlineAgrees = row.formula_kind === "fixed" ? inlineFixedEvidenceAgrees(text,row.quote,row.benefit_name,value,row.currency) : null;
     const verified = evidence.verified && inlineAgrees !== false && (!row.basis_inferred || (evidence.start != null && basisHeadingAbove(text, evidence.start)));
+    const typedInput={name:row.benefit_name,quote:row.quote,kind:row.formula_kind,value,currency:row.currency,
+      basisInferred:row.basis_inferred===true,rowKind:row.row_kind,tier:row.tier,reviewed:!!row.reviewed_at,
+      conditions:row.conditions,offsetDays:row.offset_days,maximumDays:row.maximum_days};
+    const typed=page?.extraction_method==="native"||row.stored_method==="native"
+      ? typedBenefitAnnotationGate(text,typedInput)??typedBenefitAnnotationGate(row.stored_page_text??"",typedInput)
+      : null;
     const method: ExtractionMethod = row.reviewed_at ? "manual"
       : methods.get(evidenceKey(row.benefit_name, row.source_page, row.quote))
         ?? methodFor(row.quote && text && isTableRow(text, row.quote) ? "table" : "model", page?.extraction_method);
-    await query(
+    if(typed){
+      // Require old affirmative evidence AND exact typed role/span AND the
+      // statement-visible persisted native page/hash. When a typed probe is
+      // identified, a stale/missing page is a no-op. This is not a cross-table
+      // lifecycle lock; other geometry retains its existing verification path.
+      if(!row.document_hash?.trim()||row.stored_method!=="native"||page?.extraction_method!=="native"||row.stored_page_text!==text)continue;
+      const agrees=verified&&typed.verified&&typed.span?.start===evidence.start&&typed.span?.end===evidence.end;
+      await query(
+        `UPDATE policy_benefits b SET source_text_start=$3,source_text_end=$4,extraction_method=$5,
+          passage_verified=$6
+          WHERE b.account_id=$1 AND b.id=$2 AND b.policy_id=$7 AND b.reviewed_at IS NULL
+          AND EXISTS (SELECT 1 FROM policies p JOIN policy_pages pg ON pg.policy_id=p.id AND pg.account_id=p.account_id
+            WHERE p.account_id=b.account_id AND p.id=b.policy_id AND ${activePredicate("p")} AND p.superseded_at IS NULL
+            AND p.file_hash=$8 AND pg.page_number=b.source_page AND pg.text=$9 AND to_jsonb(pg)->>'extraction_method'='native')
+          AND b.source_page IS NOT DISTINCT FROM $10 AND b.quote IS NOT DISTINCT FROM $11 AND b.formula_kind=$12
+          AND b.formula_value IS NOT DISTINCT FROM $13::numeric AND b.currency IS NOT DISTINCT FROM $14
+          AND b.basis_inferred IS NOT DISTINCT FROM $15 AND b.conditions IS NOT DISTINCT FROM $16::jsonb
+          AND (to_jsonb(b)->>'tier') IS NOT DISTINCT FROM $17 AND (to_jsonb(b)->>'row_kind') IS NOT DISTINCT FROM $18
+          AND b.offset_days IS NOT DISTINCT FROM $19 AND b.maximum_days IS NOT DISTINCT FROM $20 AND b.benefit_name IS NOT DISTINCT FROM $21`,
+        [accountId,row.id,evidence.start,evidence.end,method,agrees,policyId,row.document_hash,row.stored_page_text,
+          row.source_page,row.quote,row.formula_kind,row.formula_value,row.currency,row.basis_inferred,JSON.stringify(row.conditions),
+          row.tier,row.row_kind,row.offset_days,row.maximum_days,row.benefit_name]);
+    }else await query(
       `UPDATE policy_benefits SET source_text_start=$3,source_text_end=$4,extraction_method=$5,passage_verified=$6 WHERE account_id=$1 AND id=$2`,
       [accountId, row.id, evidence.start, evidence.end, method, verified]);
   }
