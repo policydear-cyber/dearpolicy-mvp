@@ -786,6 +786,8 @@ jobs:
         run: npm run documents:raised-marks-test
       - name: Word tables inside tables, lists in one row, line breaks and marks
         run: npm run documents:word-layout-test
+      - name: Benefits printed as cards or in two columns keep their own amounts
+        run: npm run documents:card-grid-test
       - name: Word files saved online or by other programs keep their tables
         run: npm run documents:word-parts-test
       - name: A policy may name its person as main driver, traveller or certificate holder
