@@ -35,6 +35,18 @@ const ENDS_UNPAID = [String.raw`${NOT_PAID},?\s+(?:then\s+)?${POLICY_ENDS}`, Str
   String.raw`${PAY_BY}(?:,|\.)?\s+(?:or(?:\s+else)?|otherwise),?\s+${POLICY_ENDS}`].map((s) => new RegExp(`^${s}[.!]?$`, "iu"));
 /** "Your premium of S$155.00 due on 01/12/2026 has not arrived.", the whole sentence (TE2 on #1522). */
 const NOT_ARRIVED = new RegExp(String.raw`^(?:your|the)\s+(?:(?:monthly|quarterly|half-yearly|yearly|annual|latest|last|renewal)\s+)?(?:premium|contribution|payment)(?:\s+of\s+${SUM})?(?:,?\s+(?:which\s+was\s+)?due\s+on\s+${DAY},?)?\s+(?:(?:has\s+(?:still\s+)?not|hasn[’']t)\s+(?:yet\s+|actually\s+)?(?:arrived|reached\s+us|come\s+in)|did(?:\s+not|n[’']t)\s+(?:arrive|reach\s+us|come\s+in))[.!]?$`, "iu");
+/** The premium was tried for and not had, the whole sentence: "We could not collect your premium of S$52.00 on 1 December 2026.",
+ * "Your bank did not pay your premium of S$52.00 due on 1 December 2026." (TE2 round 208 #1). */
+const MISSED = String.raw`(?:your|the)\s+(?:(?:monthly|quarterly|half-yearly|yearly|annual|latest|last|renewal)\s+)?(?:premium|contribution)(?:\s+(?:payment|deduction))?(?:\s+of\s+${SUM})?`;
+const MISSED_ON = String.raw`(?:,?\s+(?:(?:which\s+was\s+)?due\s+)?(?:on|for)\s+(?:${DAY}|(?:\p{L}{3,9}\s+)?\d{4}))?`, OUT_OF = String.raw`(?:\s+(?:from\s+your\s+(?:[\p{L}-]+\s+){0,2}(?:account|card)|(?:by|through|via)\s+(?:your\s+)?(?:GIRO|direct\s+debit|bank|card)))?`;
+const TAKE = String.raw`(?:collect|deduct|take|debit|charge)`, CANNOT = String.raw`(?:could\s+not|couldn[’']t|were\s+(?:unable|not\s+able)\s+to|was\s+unable\s+to|did\s+not\s+manage\s+to)`;
+export const NOT_COLLECTED = new RegExp(String.raw`^(?:${[
+  String.raw`(?:we|your\s+bank)\s+${CANNOT}\s+(?:${TAKE}|pay)\s+${MISSED}${OUT_OF}${MISSED_ON}${OUT_OF}`,
+  String.raw`your\s+bank\s+(?:did\s+not\s+pay|has\s+not\s+paid|didn[’']t\s+pay|rejected|returned|declined|refused)\s+${MISSED}${OUT_OF}${MISSED_ON}${OUT_OF}`,
+  String.raw`${MISSED}${MISSED_ON}\s+(?:could\s+not|couldn[’']t|was\s+not|has\s+not\s+been)\s+(?:be\s+)?(?:collected|deducted|taken|debited|charged|paid\s+by\s+your\s+bank)${OUT_OF}${MISSED_ON}`,
+  // "Your premium deduction on 1 December 2026 was unsuccessful.", "Your GIRO payment of S$52.00 ... was not successful." (TE2).
+  String.raw`(?:${MISSED}|(?:your|the)\s+(?:monthly\s+)?(?:GIRO|direct\s+debit)\s+(?:premium\s+)?(?:payment|deduction)(?:\s+of\s+${SUM})?)${MISSED_ON}${OUT_OF}\s+(?:was|has\s+been)\s+(?:unsuccessful|not\s+successful|rejected\s+by\s+your\s+bank|returned\s+by\s+your\s+bank)`,
+].join("|")})(?:,?\s+(?:because|as)\s+(?:there\s+was\s+)?(?:not\s+enough|insufficient)\s+(?:money|funds|balance)(?:\s+in\s+your\s+(?:[\p{L}-]+\s+){0,2}account)?)?[.!]?$`, "iu");
 /** The page says, as a fact, that the money came: "We received it on 05/12/2026.", "We have since taken it from your card." */
 export const CAME_IN = /\b(?:we|you)\s+(?:have\s+)?(?:now\s+|since\s+|already\s+)*(?:received|paid|taken|collected|got)\b(?!\s+(?:no|nothing)\b)|(?<!\bno\s)\b(?:premium|payment)s?\b[^.;]{0,30}?\b(?<!(?:\b(?:not|never)|n[’']t)\s+(?:yet\s+|actually\s+|even\s+)?)(?:reached\s+us|came\s+in|cleared|arrived|went\s+through)\b/iu;
 /** The letter itself is taken back, in a whole sentence about this letter only: never "Do not ignore this letter." or
@@ -82,7 +94,7 @@ export function lapseWarningOf(pages: { page: number; text: string }[]): LapseWa
     // "Please pay by 31/12/2026. Otherwise, your policy will lapse." is one statement.
     const before = [sentences[i - 1] ?? "", sentences[i - 2] ?? ""], joined = /^otherwise\b/i.test(sentence) ? `${before[0]} ${sentence}` : sentence, ends = cameIn ? null : endsUnpaidOn(joined);
     // The unpaid fact may stand a few lines up ("This policy covers you, Milo and Nina.", "Please pay by …" between them).
-    if (ends && dayOf(ends) != null && !NOT_A_FACT.test(joined) && [sentence, ...sentences.slice(Math.max(0, i - 6), i)].some((s) => about(s) && (unpaidFact(s) || ((NOT_RECEIVED.test(s) || NOT_ARRIVED.test(s)) && !CONDITION.test(s))))) { dated.push({ lapsesOn: ends, sentence: joined }); return; }
+    if (ends && dayOf(ends) != null && !NOT_A_FACT.test(joined) && [sentence, ...sentences.slice(Math.max(0, i - 6), i)].some((s) => about(s) && (unpaidFact(s) || ((NOT_RECEIVED.test(s) || NOT_ARRIVED.test(s) || NOT_COLLECTED.test(s)) && !CONDITION.test(s))))) { dated.push({ lapsesOn: ends, sentence: joined }); return; }
     if (!LAPSE_SENTENCE.test(sentence) || NOT_A_FACT.test(sentence) || PART.test(sentence) || OTHER_SUBJECT.test(sentence) || sentence.length > 260) return;
     // The unpaid fact is in this sentence or one of the two just before it, never only somewhere else on the page.
     if (![sentence, ...before].some(unpaidFact)) return;

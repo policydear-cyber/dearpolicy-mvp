@@ -140,18 +140,13 @@ test.describe.serial("synthetic household journey", () => {
     const all = await policies(page);
     for (const [pid, who] of [[ids.a, parent], [ids.b, child]] as const) {
       const p = all.find((x) => x.id === pid)!;
-      const c = card(page, p);
-      // PR #77: the people chips sit behind the covers picker's "Choose" (or "Change") button; open it first.
-      // Was: the chip was clicked directly.
-      const opener = c.getByTestId("covers-picker").getByRole("button", { name: /^(?:Change|Choose)$/ });
-      // The card renders after the page loads; wait for its picker line before deciding it is already open.
-      await c.getByTestId("covers-picker").waitFor({ timeout: 10_000 }).catch(() => {});
-      if (await opener.isVisible()) await opener.click();
-      // A wording that names nobody, uploaded for this person, is kept with them as terms only (round 99, decided 23 Dec):
-      // it arrives linked, its chip pressed, with nothing to choose. Was: the person was chosen here and "Saved" shown.
-      // PR #65: the tick is a mark beside the name (aria-hidden), so the chip's state is read from aria-pressed.
-      // Was: await expect(c.getByRole("button", { name: `${who} ✓` })).toBeVisible();
-      await expect(c.locator(".declare-owner button[aria-pressed=true]").filter({ hasText: who })).toBeVisible();
+      // The Documents link for a policy opens its card even in a long, folded library.
+      await page.goto(`/policies#doc-${pid}`);
+      const picker = card(page, p).getByTestId("covers-picker");
+      await expect(picker).toBeVisible();
+      await picker.getByRole("button", { name: "Change", exact: true }).click();
+      // An unnamed wording uploaded for someone already applies to them as terms.
+      await expect(picker.getByRole("button", { name: who, exact: true, pressed: true })).toBeVisible();
     }
     const linked = await policies(page);
     expect(linked.find((x) => x.id === ids.a)!.linked_people.map((l) => l.id)).toContain(ids[parent]);
@@ -232,9 +227,8 @@ test.describe.serial("synthetic household journey", () => {
     await expect(linkedCard.getByRole("button", { name: /Confirm delete/ })).toHaveCount(0);
     await linkedCard.getByRole("button", { name: "Cancel" }).click();
     expect(((await api<{ family: { id: string }[] }>(page, "/api/family")).body.family ?? []).map((f) => f.id)).toContain(ids[child]);
-    await page.goto("/policies");
-
     // Remove the child's policy, then the child's profile, through the UI.
+    await page.goto(`/policies#doc-${ids.b}`);
     const b = (await policies(page)).find((p) => p.id === ids.b)!;
     const cb = card(page, b);
     await cb.getByRole("button", { name: "Delete" }).click();

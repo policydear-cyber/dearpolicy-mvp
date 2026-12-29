@@ -62,7 +62,7 @@ test("the next step is said once for the page, to the owner only, on the server'
   assert.ok(page.includes('const role = useHouseholdRole(), isOwner = role === "owner";'));
   // Confirmed owner only: never while the role is loading or unknown.
   assert.match(readFileSync("components/household-role.tsx", "utf8"), /export function useIsHouseholdOwner\(\): boolean \{[\s\S]*?return role === "owner";\n\}/);
-  assert.ok(page.includes('{isOwner&&!allEmpty&&people?.some((person)=>person.premiums?.uploadCanHelp===true&&!asksToUpload(person.premiums))&&<p className="note" data-testid="left-out-next-step">To have a premium that is left out counted, upload a document that prints its amount and how often it is paid, such as the latest renewal notice or receipt, on <Link href="/policies" className="text-link">Documents</Link>.</p>}'));
+  assert.ok(page.includes('{isOwner&&!allEmpty&&people?.some((person)=>person.premiums?.uploadCanHelp===true&&!asksToUpload(person.premiums))&&<p className="note" data-testid="left-out-next-step">Add a renewal notice or receipt showing the amount and frequency in <Link href="/policies" className="text-link">Documents</Link>.</p>}'));
   assert.equal(page.split('data-testid="left-out-next-step"').length - 1, 1);
   // Never keyed on the words of a note, which also appear in notes an upload cannot fix.
   assert.doesNotMatch(page, /note\?\.includes\(/);
@@ -88,7 +88,7 @@ test("Payments' empty states tell only a confirmed owner to upload, and a confir
   assert.ok(page.indexOf("{noteShown&&<LeftOutNote") < page.indexOf("{noteShown&&step&&uploadRow}"), "the note, then the step");;
   // Nobody has a premium yet (a new household): the step is said once for the page, not under each person.
   assert.ok(page.includes("const allEmpty = !!people?.length && people.every((person) => noPremium(person.premiums) && !person.premiums.note && !person.premiums.missing.length);"), "a person with a left-out note or a missing premium keeps their section; the one empty card never hides a printed premium");
-  assert.ok(page.includes("{!allEmpty&&people?.map((person)=><PersonPremiums person={person} step={role} people={people} unownedLocked={unownedLocked} key={person.id}/>)}"), "a new household gets one card, not a heading per person");
+  assert.ok(page.includes('{!allEmpty&&!!people?.length&&<div className="premium-people-grid">{people.map((person)=><PersonPremiums person={person} step={role} people={people} unownedLocked={unownedLocked} key={person.id}/>)}</div>}'), "a new household gets one card, not a heading per person");
   assert.match(page, /for anyone in your household":` for \$\{people!\[0\]\.display_name\}`/);
   assert.match(page, /people!\.length>1\?" for anyone in your household"/, "several people: no one is named; one person: named");
   assert.ok(page.includes('{role&&unread!==undefined&&<p data-testid="no-premiums-next-step">{heldReading?<span data-testid="premiums-still-reading">{stillReadingUploadsLine(readingDocs,!isOwner)}</span>:readDocs?noPremiumConfirmedLine(readDocs,unread??0,!isOwner,counts?.locked??unread??0):unread?<UnreadUploadsLine count={unread} member={!isOwner}/>:readingDocs?<span data-testid="premiums-still-reading">{stillReadingUploadsLine(readingDocs,!isOwner)}</span>:role==="owner"?<>Upload a policy schedule, renewal notice or receipt, and what each person&rsquo;s cover costs is listed here.</>:<>The household owner can upload a policy schedule, renewal notice or receipt, and what each person&rsquo;s cover costs is listed here.</>}</p>}'));

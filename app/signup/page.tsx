@@ -1,6 +1,7 @@
 import { currentSignupMode } from "@/lib/auth/current-signup-mode";
 import { signupPageView } from "./signup-view";
 import { safeInviteNext } from "@/lib/auth/invite-return";
+import "@/components/public/account-form.css";
 
 /** Read on every request: whether sign-up is invite-only is a server setting (the admin console's switch, else
  * DEARPOLICY_SIGNUP_MODE), never baked into the build. The form itself is a client component (./SignupForm.tsx). */

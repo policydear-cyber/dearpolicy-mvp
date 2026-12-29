@@ -11,7 +11,7 @@ export function signupPageView(mode: SignupMode, invitedNext: string | null = nu
       invitedNext={invitedNext}
       footer={PRIVACY_NOTICE_FINAL ? (
         <p className="field-hint">
-          By creating an account you agree to our <Link href="/terms">terms of use</Link> and to how we handle your information, as set out in our <Link href="/privacy">privacy notice</Link>.
+          By creating an account, you agree to our <Link href="/terms">terms of use</Link> and <Link href="/privacy">privacy notice</Link>.
         </p>
       ) : null}
     />

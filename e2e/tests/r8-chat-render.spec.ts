@@ -123,6 +123,116 @@ for (const size of SIZES) {
     test.use({ viewport: size.viewport, isMobile: size.isMobile, hasTouch: size.hasTouch, deviceScaleFactor: 1 });
     if (size.dark) test.beforeEach(async ({ page }) => { await page.addInitScript(() => { try { localStorage.setItem("dearpolicy-theme", "dark"); } catch { /* ignore */ } }); });
 
+    test("returning chat shortcuts fill a draft without sending", async ({ page }) => {
+      await mockHousehold(page, {});
+      await page.route("**/api/policies", (route) => json(route, { policies: [{ id: "doc-1", processing_status: "ready", quarantine_status: "scan_clean" }] }));
+      let sent = 0;
+      page.on("request", req => { if (new URL(req.url()).pathname === "/api/chat" && req.method() === "POST") sent++; });
+      await openChat(page);
+      const cover = page.getByRole("button", { name: "Cover on file" });
+      await expect(cover).toBeVisible();
+      await expect(page.getByRole("button", { name: "Premiums", exact: true })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Help with a claim" })).toBeVisible();
+      expect(await issues(page, size.minTarget)).toEqual([]);
+      await cover.click();
+      await expect(page.getByLabel("Message to DearPolicy")).toHaveValue("What cover is shown in the documents?");
+      await expect(page.getByRole("button", { name: /^Send/ })).toBeEnabled();
+      await expect(cover).toBeDisabled();
+      expect(sent).toBe(0);
+    });
+
+    test("policy limits group exact benefit titles without merging people or evidence", async ({ page }) => {
+      const base = ALL.find(c => c.id === "32-limits")!;
+      const limits = base.answer.policyStatedLimits!;
+      expect(limits.length).toBeGreaterThan(1);
+      await mockHousehold(page, { answer: base.answer });
+      await openChat(page);
+      await ask(page, base.question);
+      const section = page.getByTestId("policy-stated-limits");
+      await expect(section).toBeVisible({ timeout: 20_000 });
+      await expect(section.locator(".policy-limit-group")).toHaveCount(new Set(limits.map(l => l.benefitTitle)).size);
+      await expect(section.getByTestId("policy-limit-row")).toHaveCount(limits.length);
+      await expect(section.getByText("This is the maximum or benefit amount stated in the policy. It is not an estimate of what the insurer will pay for this event.", { exact: true })).toHaveCount(1);
+      for (const [index, limit] of limits.entries()) {
+        const group = section.locator(".policy-limit-group").filter({ has: page.getByRole("heading", { name: limit.benefitTitle, exact: true }) });
+        const sameBefore = limits.slice(0, index).filter(l => l.benefitTitle === limit.benefitTitle).length;
+        const row = group.getByTestId("policy-limit-row").nth(sameBefore);
+        await expect(row.locator(".policy-limit-figure strong")).toHaveText(limit.amountText);
+        if (limit.ownerName) await expect(row.locator(".policy-limit-person")).toHaveText(limit.ownerName);
+        const source = group.locator(".policy-limit-source");
+        const sameTitle = limits.filter(l => l.benefitTitle === limit.benefitTitle);
+        await expect(source).toHaveCount(1);
+        await expect(source.getByTestId("policy-limit-evidence")).toHaveCount(sameTitle.length);
+        await expect(source.getByTestId("policy-limit-evidence").nth(sameBefore)).not.toBeVisible();
+        await source.locator("summary").click();
+        const evidence=source.getByTestId("policy-limit-evidence").nth(sameBefore);
+        await expect(evidence).toBeVisible();
+        await expect(evidence).toContainText(limit.citation.policyName);
+        await expect(evidence).toContainText(limit.amountText);
+        if(limit.ownerName)await expect(evidence).toContainText(limit.ownerName);
+        await expect(evidence.locator("blockquote")).toHaveText(limit.quote);
+        await source.locator("summary").click();
+      }
+      await expect(section.locator("details[open]")).toHaveCount(0);
+      expect(await issues(page, size.minTarget)).toEqual([]);
+      await shot(page, size.name, "limits-collapsed");
+    });
+
+    test("same benefit title retains distinct original policy sources", async ({ page }) => {
+      const base = ALL.find(c => c.id === "32-limits")!;
+      const initial = base.answer.policyStatedLimits![0];
+      const altered = { ...initial, citation: { ...initial.citation, policyId: "other-demo-policy", policyName: "Other example policy", pageStart: 7, pageEnd: 7 }, quote: "Different original policy passage." };
+      await mockHousehold(page, { answer: { ...base.answer, policyStatedLimits: [initial, altered] } });
+      await openChat(page);
+      await ask(page, base.question);
+      const section=page.getByTestId("policy-stated-limits");
+      await expect(section).toBeVisible({ timeout: 20_000 });
+      await expect(section.locator(".policy-limit-group")).toHaveCount(1);
+      const rows = section.getByTestId("policy-limit-row");
+      await expect(rows).toHaveCount(2);
+      await expect(rows.locator(".policy-limit-figure strong")).toHaveText([initial.amountText, initial.amountText]);
+      await expect(rows.nth(0).locator(".policy-limit-row-source")).toContainText(initial.citation.policyName);
+      await expect(rows.nth(1).locator(".policy-limit-row-source")).toHaveText("Other example policy · p. 7");
+      const source = section.locator(".policy-limit-source");
+      await expect(source).toHaveCount(1);
+      await expect(source).not.toHaveAttribute("open", "");
+      expect(await issues(page, size.minTarget)).toEqual([]);
+      await shot(page, size.name, "equal-figures-different-policies");
+      await source.locator("summary").click();
+      await expect(source.getByTestId("policy-limit-evidence")).toHaveCount(2);
+      await expect(source.getByTestId("policy-limit-evidence").nth(0)).toContainText(initial.citation.policyName);
+      await expect(source.getByTestId("policy-limit-evidence").nth(0).locator("blockquote")).toHaveText(initial.quote);
+      await expect(source.getByTestId("policy-limit-evidence").nth(1)).toContainText("Other example policy");
+      await expect(source.getByTestId("policy-limit-evidence").nth(1).locator("blockquote")).toHaveText(altered.quote);
+    });
+
+    test("completed preliminary claim puts the status and evidence action before the full original explanation", async ({ page }) => {
+      const base = ALL.find(c => c.id === "50-claim-conclusion")!;
+      await mockHousehold(page, { answer: base.answer });
+      await openChat(page);
+      await ask(page, base.question);
+      const body=page.locator(".message.assistant .message-body:not(.thinking)");
+      const notice=body.getByTestId("preliminary-assessment");
+      await expect(notice).toBeVisible({ timeout: 20_000 });
+      await expect(body.getByText("Preliminary claim assessment: DearPolicy has not reviewed claim evidence for this event, so it does not estimate what the insurer will pay. It lists the benefits that may be relevant, their conditions, and the facts and documents still needed.", { exact: true })).toHaveCount(1);
+      await expect(notice.getByText("Preliminary claim assessment: DearPolicy has not reviewed claim evidence for this event, so it does not estimate what the insurer will pay. It lists the benefits that may be relevant, their conditions, and the facts and documents still needed.", { exact: true })).toBeVisible();
+      const action=body.getByRole("link", {name: "Upload claim documents"});
+      const narrative=body.getByTestId("preliminary-narrative");
+      await expect(action).toBeVisible();
+      await expect(notice.getByRole("link", { name: "Upload claim documents" })).toHaveCount(1);
+      await expect(narrative).toBeVisible();
+      await expect(narrative.locator(".known-facts")).not.toBeVisible();
+      await expect(narrative.locator(".claim-results")).not.toBeVisible();
+      await expect(narrative.locator(":scope > p")).not.toBeVisible();
+      await narrative.locator(":scope > summary").click();
+      await expect(narrative.locator(":scope > p")).toBeVisible();
+      await expect(narrative.locator(".claim-results")).toBeVisible();
+      await expect(narrative.locator(":scope > p")).toContainText("Harbourfront Logistics");
+      expect(await notice.evaluate(el=>el.getBoundingClientRect().top)).toBeLessThan(await action.evaluate(el=>el.getBoundingClientRect().top));
+      expect(await action.evaluate(el=>el.getBoundingClientRect().top)).toBeLessThan(await narrative.evaluate(el=>el.getBoundingClientRect().top));
+      expect(await issues(page,size.minTarget)).toEqual([]);
+    });
+
     for (const c of size.cases) {
       test(`${c.id}: ${c.question.slice(0, 50)}`, async ({ page }) => {
         const errors = watchConsole(page);
@@ -496,7 +606,7 @@ for (const size of SIZES) {
   });
 }
 
-/* The claim screens the chat links to ("Upload documents for this claim",
+/* The claim screens the chat links to ("Upload claim documents",
  * "Continue answering questions"), with a death claim and a hospital claim. */
 const CLAIMS = [
   { id: "cl-death", family_member_id: "m-spouse", conversation_id: "c-old-1", display_name: "Lim Wei Jie", relationship: "spouse", event_summary: "Death of Lim Wei Jie — motorcycle accident in Phuket, Thailand", updated_at: "2026-09-30T02:00:00Z",
@@ -552,3 +662,4 @@ for (const size of SIZES) {
     }
   });
 }
+
