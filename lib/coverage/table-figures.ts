@@ -5,7 +5,8 @@ import { paysNothing } from "@/lib/coverage/benefit-sum-line";
 import { outpatientTreatment } from "@/lib/insurance";
 import { saysStartingSum } from "@/lib/documents/falling-sum";
 import { rowDetail, shortFigure, type SummaryRow } from "@/lib/benefit-table/headline";
-import { anyMoneyFigures, MONEY_SIGN, normalizeCurrencyCode } from "@/lib/format/currency";
+import { moneyIn } from "@/lib/benefit-table/line-qualifier";
+import { MONEY_SIGN, normalizeCurrencyCode } from "@/lib/format/currency";
 import { canonicalInsurer } from "@/lib/policies/insurer-name";
 import type { PlanType } from "@/lib/coverage/plan-type";
 import { printedDay } from "@/lib/benefit-table/dates";
@@ -659,7 +660,7 @@ function restatedWithCurrency(r: SummaryRow & { coverKey?: string }, rows: (Summ
  * row's figure already gives, or a condition it already has. Null when that is all, or the line doesn't open with the amount. */
 const besideFigure = (r: SummaryRow): string | null => {
   const words = r.besideAmount?.trim(), amount = moneyOf(r)?.amount, bare = /^\d[\d,]*(?:\.\d+)?/.exec(words ?? "")?.[0],
-    first = !words ? undefined : bare ? { index: 0, length: bare.length, value: Number(bare.replace(/,/g, "")) } : anyMoneyFigures(words)[0];
+    first = !words ? undefined : bare ? { index: 0, length: bare.length, value: Number(bare.replace(/,/g, "")) } : moneyIn(words)[0];
   if (!words || amount == null || !first || Math.abs(first.value - amount) >= 0.005 || !/^(?:(?:up\s+to|max(?:imum)?(?:\s+of)?)\s+)?$/i.test(words.slice(0, first.index).replace(/[^\s\p{L}]/gu, "").replace(/\b[A-Z]{1,3}$/, ""))) return null;
   const shown = shortFigure(r).text.toLowerCase(), unit = /^[\s.]*(?:(?:per|a|an|each|every|\/)\s*(day|week|month|year)|(dai|week|month|year)ly|p\.?(m|a)\.?(?![\p{L}]))/iu;
   let rest = words.slice(first.index + first.length);

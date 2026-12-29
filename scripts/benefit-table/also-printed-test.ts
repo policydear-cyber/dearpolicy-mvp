@@ -29,7 +29,7 @@ function joint(people: string[], product: string, cover: string, sum: [string, n
 }
 const JOINT: [string, string[], string, string, [string, number], [string, string, number, string][], string][] = [
   ["hospital cash of a family plan", ["Ana Reyes", "Chidi Okonkwo", "Leo Okonkwo"], "Willow Family Plan", "Hospitalisation", ["Overall limit", 150000], [["Hospital cash: S$100 a day", "Hospital cash", 100, "per_day"]], "This document also prints Hospital cash. We couldn’t tell who it is for, so it isn’t shown here. See page 1 of the document."],
-  ["a home policy in two names", ["Ana Reyes", "Chidi Okonkwo"], "Willow Home", "Home contents", ["Contents", 50000], [["Renovations: S$90,000", "Renovations", 90000, "up_to"], ["Valuables: S$1,500", "Valuables", 1500, "up_to"]], "This document also prints Renovations and Valuables. We couldn’t tell who they are for, so they aren’t shown here. See page 1 of the document."],
+  ["a home policy in two names", ["Ana Reyes", "Chidi Okonkwo"], "Willow Home", "Home contents", ["Contents", 50000], [["Renovations: S$90,000", "Renovations", 90000, "up_to"], ["Valuables: S$1,500", "Valuables", 1500, "up_to"]], "This document also prints Valuables. We couldn’t tell who it is for, so it isn’t shown here. See page 1 of the document."],
   // The rows say spouse, each and shared in words not read as a person's: the line must not say the document is silent.
   ["rows that say whose in their own words", ["Ana Reyes", "Chidi Okonkwo"], "Willow Duo", "Death", ["Death benefit", 50000], [["Spouse accidental death: S$20,000", "Spouse accidental death", 20000, "up_to"], ["Hospital cash: S$100 for each insured person", "Hospital cash", 100, "per_day"], ["Renovations: S$90,000 shared by both", "Renovations", 90000, "up_to"]], "This document also prints Spouse accidental death, Hospital cash and Renovations. We couldn’t tell who they are for, so they aren’t shown here. See page 1 of the document."],
 ];
@@ -38,7 +38,8 @@ for (const [name, people, product, cover, sum, rows, says] of JOINT)
     const { t, page } = joint(people, product, cover, sum, rows);
     for (const p of t.people) {
       assert.equal(p.covers[0].alsoPrinted, says, p.name);
-      for (const r of rows) assert.ok(!p.rows.some((x) => x.benefit === r[1]), "still no one's row");
+      // Named in the line: no one's row. Not named: the home's own (thing-insured.ts), and so on everyone's card.
+      for (const r of rows) assert.equal(p.rows.some((x) => x.benefit === r[1]), !says.includes(r[1]), r[1]);
     }
     assert.equal(page.split(says).length - 1, people.length, page);
   });

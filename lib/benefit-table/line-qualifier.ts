@@ -7,6 +7,7 @@
  *   Test: scripts/benefit-table/line-qualifier-test.ts
  */
 import { anyMoneyFigures } from "@/lib/format/currency";
+import { scaleOf } from "@/lib/format/printed-number";
 import { printedDay, singaporeDay } from "./dates";
 
 const NUMBER = String.raw`(?:\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|twelve)`;
@@ -17,6 +18,8 @@ const LIMITS = new RegExp([
   String.raw`\b${NUMBER}\s+(?:visits?|times?|claims?|items?|days?)\s+(?:a|per|each|every)\b`, String.raw`\b(?:from|after)\s+the\s+\d{1,3}(?:st|nd|rd|th)\b`, String.raw`\bfrom\s+(?:day|age)\s+\d`,
   String.raw`\b(?:aged?|below|above|under|over)\s+\d{1,3}\b`, String.raw`\b\d+(?:\.\d+)?\s?%`, String.raw`\b(?:co-?insurance|co-?payment|deductible|excess)\b`, String.raw`\bfor\s+(?:each|every)\s+(?:full\s+)?\d`,
   String.raw`\bnot\s+(?:payable|covered|applicable|available)\b`, String.raw`\bwaiting\s+period\b`,
+  // What the household pays of it, and an amount that is halved: "S$1,000 a year, you pay S$50 each claim", "S$100 per day, half in a day ward".
+  String.raw`\byou\s+(?:(?:must|will|only|have\s+to)\s+)?pay\s+(?:only\s+)?(?:the\s+first\s+)?(?=\p{Sc}|[A-Z]{1,3}\s?\p{Sc}?\s?\d|\d)`, String.raw`\bhalf\b(?=\s+(?:in|for|if|when|after|from|of\s+(?:this|that|it))\b|\s*(?:$|[),.;]))`,
   String.raw`\b(?:twice|while)\b`, String.raw`\bevery\s+\d+\s+(?:months?|years?)\b`, String.raw`\bat\s+(?:replacement|market)\s+(?:cost|value)\b`,
 ].join("|"), "giu");
 /** How the amount is paid out, falls, repeats or is shared with another benefit (wording probe, 26 Dec). Read only where the
@@ -48,7 +51,12 @@ const says = (text: string, phrase: string) => ` ${text} `.includes(` ${phrase} 
 const LONGEST = 240;
 /** The money figures of a text, each without the comma or stop after it: "S$5,000, S$1,000 any one item" is two figures joined
  * by a comma, not two columns. */
-const moneyIn = (t: string) => anyMoneyFigures(t).map((f) => ({ ...f, length: t.slice(f.index, f.index + f.length).replace(/[,.\s]+$/, "").length }));
+export const moneyIn = (t: string) => anyMoneyFigures(t).map((f) => {
+  const own = t.slice(f.index, f.index + f.length).replace(/[,.\s]+$/, ""), scale = /^\s?(million|mil|mn|m|bn|billion|k)(?![\p{L}\p{N}])/iu.exec(t.slice(f.index + own.length));
+  // "S$1.5 million", "S$1.5 mil" ("mil" is a million beside S$ or RM only): the amount as the row holds it, or its condition is lost.
+  const by = scale && (/^mil$/i.test(scale[1]) ? (/^(?:S\$|SGD|RM|MYR)/.test(own) ? 1e6 : null) : scaleOf(scale[1]));
+  return scale && by ? { ...f, value: f.value * by, length: own.length + scale[0].length } : { ...f, length: own.length };
+});
 
 /** What the words stand beside: an amount, the share a row pays ("80%"), or "As charged". */
 export type Beside = number | { percent: number } | "as_charged";
@@ -57,14 +65,14 @@ const holds = (cell: string, what: Beside) => typeof what === "number" ? moneyIn
   : what === "as_charged" ? AS_CHARGED.test(cell) : [...cell.matchAll(/(\d+(?:\.\d+)?)\s?%/g)].some((m) => Number(m[1]) === what.percent);
 const JOINS = ["reduces", "reducing", "falls", "falling", "decreases", "decreasing", "or", "and", "less", "minus", "plus", "with", "after", "up", "max", "maximum", "limited", "of", "subject", "otherwise", "then"];
 /** Words that tie a second figure to the first one. A closed list: any other word before it names somebody or something else. */
-const TIES = new Set([...JOINS, ..."a an the to per each every in all for on by at if when only once after first next from any one full your aged age over under above below item items visit visits claim claims day days week weeks month months year years annum trip trips event person life family policy lifetime total overall aggregate co payment copayment insurance coinsurance deductible excess share bill cost costs salary rest balance remaining remainder whichever is lower higher greater less same hours hour night nights tooth pregnancy".split(" ")]);
+const TIES = new Set([...JOINS, ..."a an the to per each every in all for on by at if when only once after first next from any one full your aged age over under above below item items visit visits claim claims day days week weeks month months year years annum trip trips event person life family policy lifetime total overall aggregate co payment copayment insurance coinsurance deductible excess share bill cost costs salary rest balance remaining remainder whichever is lower higher greater less same hours hour night nights tooth pregnancy child children".split(" ")]);
 const wordsOf = (t: string) => t.toLowerCase().match(/\p{L}+/gu) ?? [];
 const UNIT = String.raw`(?:insured\s+|single\s+|policy\s+|calendar\s+)?(?:person|item|article|piece|visit|claim|day|night|week|month|year|annum|trip|event|accident|illness|disability|tooth|pregnancy|lifetime)`;
 const SPAN = String.raw`(?:the\s+)?(?:first|last|next)?\s*(?:${NUMBER}\s+)?(?:days?|weeks?|months?|years?)`;
 /** What may follow a second figure that only a comma or semicolon joins to a bare first one ("S$5,000, S$1,000 any one item"): its
  * unit, that it is a total, how often, or an age or time, and nothing else. "S$300,000 for Omar", "on critical illness" and "(Omar)"
  * say it is somebody's or something else's (Critic on #1585). */
-const OWN_LIMIT = new RegExp(String.raw`^\s*(?:[,(]?\s*(?:(?:for\s+)?(?:per|each|every|an?|any\s+one|any)\s+${UNIT}|(?:in\s+)?(?:total|all|aggregate)|overall|lifetime|limit|max(?:imum)?|(?:max(?:imum)?\s+(?:of\s+)?|up\s+to\s+|for\s+)?${NUMBER}\s+${UNIT}s?`
+const OWN_LIMIT = new RegExp(String.raw`^\s*(?:[,(]?\s*(?:(?:for\s+)?(?:per|each|every|an?|any\s+one|any)\s+${UNIT}|of\s+(?:each|every|any|the|your)\s+(?:hospital\s+|medical\s+)?(?:claims?|bills?|visits?|costs?|loss|charges|expenses)|(?:in\s+)?(?:total|all|aggregate)|overall|lifetime|limit|max(?:imum)?|(?:max(?:imum)?\s+(?:of\s+)?|up\s+to\s+|for\s+)?${NUMBER}\s+${UNIT}s?`
   + String.raw`|(?:only\s+)?(?:(?:if|when|once|from|for|until|after|before)\s+)?(?:you\s+are\s+|the\s+)?(?:aged?|over|under|above|below)\s+(?:age\s+)?\d{1,3}(?:\s+(?:or|and)\s+(?:over|above|older|under|below|younger))?|(?:after|in|during|for|within)\s+${SPAN}|from\s+the\s+\d{1,3}(?:st|nd|rd|th)\s+${UNIT}|from\s+(?:day|year|month)\s+\d{1,3})\s*\)?)+[.,;]?\s*$`, "iu");
 const SHARE_OR = /^\)?\s*of\s+(?:the\s+|your\s+)?(?:basic\s+)?(?:sum\s+(?:insured|assured)|cover(?:age)?\s+amount)\s*,?\s*or\s+(?:up\s+to\s+)?$/i;
 const RANGE = /^\s*to\s*$/i;
@@ -82,6 +90,12 @@ function oneStatement(own: string): boolean {
     // "15% of the Sum Insured or S$50,000, whichever is lesser": the share's own base, or the most it pays.
     if (/%\s*$/.test(own.slice(0, figures[i - 1][1])) && SHARE_OR.test(gap)) continue;
     // "From S$200 to S$3,000", "between S$1,000 and S$10,000", "S$1,000 to S$8,000 depending on the operation": one range.
+    // "S$1,000 a year, you pay S$50 each claim": the household's share of this very amount.
+    if (/^[^.:]*[,;]\s*(?:but\s+)?you\s+(?:(?:must|will|only|have\s+to)\s+)?pay\s+(?:only\s+)?(?:the\s+first\s+)?$/i.test(gap)) {
+      // "S$100,000, you pay S$38.00 a month": a premium, no share of a claim.
+      if (/^\s*(?:(?:a|per|each|every)\s+(?:month|quarter)|monthly|quarterly|for\s+(?:this|the)\s+(?:cover|rider|plan|policy))\b/i.test(own.slice(figures[i][1]))) return false;
+      continue;
+    }
     if (RANGE.test(gap) || (/^\s*(?:and|-|\u2013)\s*$/i.test(gap) && /\b(?:between|from)\s*$/i.test(own.slice(0, figures[i - 1][0])))) continue;
     const plain = gap.replace(/\([^()]*\)?|^[^()]*\)/g, " ");
     if (/[.:](?:\s|$)|[|\u2013\u2014]/.test(plain)) return false;
