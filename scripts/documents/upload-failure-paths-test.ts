@@ -674,6 +674,127 @@ test("same clear image page recovers through an explicit second offline reader c
   }
 });
 
+test("two nonadjacent scans keep their own exact qualifiers; a short OCR result leaves the whole chunk not read", async () => {
+  // Offline adapter contract only: the hosted SDK consumes result order; this is not a provider ordering guarantee.
+  const { default: sharp } = await import("sharp");
+  const { createHash } = await import("node:crypto");
+  const { PDFDict, PDFName, PDFRawStream } = await import("pdf-lib");
+  const { extractPdfPages } = await import("@/lib/documents/pdf");
+  const { completePdfPagesWithOcr, pagesNeedingOcr } = await import("@/lib/documents/ocr");
+  const { evidenceFor } = await import("@/lib/documents/evidence");
+  const bd = await import("@/lib/documents/ocr-baidu");
+  const db = await installed(), account = "00000000-0000-4000-8000-0000000e0b03";
+  await db.query("INSERT INTO accounts(id,name) VALUES($1,'Made-up ordered-scan household')", [account]);
+  const prefix = "Avery Example: Accident benefit S$25,000,";
+  const qualifiers = ["only for listed accidental injuries.", "only for permanent accidental disability."];
+  const lines = qualifiers.map(q => prefix + " " + q);
+  const hash = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
+  const pdf = await PDFDocument.create(), font = await pdf.embedFont(StandardFonts.Helvetica);
+  for (let n = 1; n <= 4; n++) {
+    const page = pdf.addPage([595,842]);
+    if (n === 2 || n === 4) {
+      const q = qualifiers[n === 2 ? 0 : 1];
+      const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1600"><rect width="1200" height="1600" fill="white"/>' +
+        ["SYNTHETIC TEST DOCUMENT", prefix, q].map((s,i) => '<text x="60" y="'+(140+i*75)+'" fill="black" font-family="sans-serif" font-size="43">'+s+'</text>').join("") + "</svg>");
+      const raster = await sharp(svg).png().toBuffer(), meta = await sharp(raster).metadata(), stats = await sharp(raster).removeAlpha().stats();
+      assert.equal(meta.width,1200); assert.equal(meta.height,1600);
+      assert.ok(stats.channels[0].min < 30 && stats.channels[0].max > 240);
+      page.drawImage(await pdf.embedPng(raster),{x:0,y:0,width:595,height:842});
+    } else {
+      page.drawText("Made-up policy ORDERED-003. Readable administrative page "+n+".",{x:40,y:780,size:11,font});
+      page.drawText("The household keeps this document for its reference only.",{x:40,y:750,size:11,font});
+    }
+  }
+  const bytes = await pdf.save(), digest = hash(bytes);
+  const parsed = await extractPdfPages(bytes), original = await PDFDocument.load(bytes);
+  assert.deepEqual(parsed.map(p => p.pageNumber),[1,2,3,4]);
+  assert.deepEqual(pagesNeedingOcr(parsed),[2,4]);
+  assert.ok(parsed[0].text.length > 100 && parsed[2].text.length > 100);
+  // Prove the subset contains the actual distinct embedded image streams in order, not merely two empty text layers.
+  const imageDigest = (page: ReturnType<PDFDocument["getPage"]>) => {
+    const resources = page.node.Resources(); assert.ok(resources);
+    const images = resources.lookup(PDFName.of("XObject"), PDFDict);
+    assert.equal(images.keys().length,1);
+    const stream = images.lookup(images.keys()[0]); assert.ok(stream instanceof PDFRawStream);
+    assert.equal(stream.dict.lookup(PDFName.of("Subtype"),PDFName).asString(),"/Image");
+    return hash(stream.getContents());
+  };
+  const streams = [imageDigest(original.getPage(1)),imageDigest(original.getPage(3))];
+  assert.notEqual(streams[0],streams[1]);
+  const env = {
+    BAIDU_AISTUDIO_TOKEN:"synthetic-not-real",BAIDU_OCR_ENABLED:"1",BAIDU_PADDLEOCR_MODEL:"PaddleOCR-VL-1.6",
+    BAIDU_OCR_BASE_URL:"https://fake-baidu.test",BAIDU_OCR_RESULT_HOSTS:"fake-baidu-bucket.test",BAIDU_OCR_SUBMIT:"upload",BAIDU_OCR_PAGES_PER_JOB:"2",
+    BAIDU_OCR_POLL_INTERVAL_MS:"1",BAIDU_OCR_COOLDOWN_MS:"0",BAIDU_OCR_PROBE_STEP_MS:"0",BAIDU_OCR_CONNECT_RETRIES:"0",
+    MODEL_RETRY_WINDOW_MS:"1000",READING_MODEL:"openai:gpt-6-luna",OPENAI_API_KEY:"dummy-not-a-key",OPENAI_BASE_URL:"http://fake-openai.test/v1",OCR_AI_READER:"off",
+  };
+  const previous = Object.entries(env).map(([k])=>[k,process.env[k]] as const), previousFetch = globalThis.fetch;
+  let mode:"short"|"complete" = "short", unexpected = 0, handoffs = 0;
+  const calls:string[] = [], json = (body:unknown)=>new Response(JSON.stringify(body),{status:200,headers:{"content-type":"application/json"}});
+  try {
+    Object.assign(process.env,env); bd.setBaiduTransportForTests("fetch");
+    bd.setBaiduHandoffForTests({stage:async()=>{handoffs++;throw Error("synthetic handoff forbidden");},remove:async()=>{handoffs++;throw Error("synthetic handoff forbidden");}});
+    globalThis.fetch = (async(input:RequestInfo|URL,init?:RequestInit)=>{
+      const url=typeof input==="string"?input:input instanceof URL?input.href:input.url, method=init?.method??"GET";
+      if (url==="https://fake-baidu.test/api/v2/ocr/jobs" && method==="POST") {
+        calls.push(mode+":submit"); assert.ok(init?.body instanceof FormData);
+        assert.equal(init.body.get("model"),"PaddleOCR-VL-1.6");
+        const file=[...init.body.values()].find(v=>typeof v!=="string"); assert.ok(file&&typeof file!=="string");
+        const part=new Uint8Array(await file.arrayBuffer()), subset=await PDFDocument.load(part);
+        assert.equal(subset.getPageCount(),2);
+        assert.deepEqual(pagesNeedingOcr(await extractPdfPages(part)),[1,2]);
+        assert.deepEqual(subset.getPages().map(imageDigest),streams);
+        return json({code:0,msg:"ok",data:{jobId:"synthetic-ordered-"+mode}});
+      }
+      if (url==="https://fake-baidu.test/api/v2/ocr/jobs/synthetic-ordered-"+mode && method==="GET") {
+        calls.push(mode+":poll");
+        return json({code:0,data:{jobId:"synthetic-ordered-"+mode,state:"done",model:"PaddleOCR-VL-1.6",extractProgress:{totalPages:2,extractedPages:2},resultUrl:{jsonUrl:"https://fake-baidu-bucket.test/"+mode+".jsonl"}}});
+      }
+      if (url==="https://fake-baidu-bucket.test/"+mode+".jsonl" && method==="GET") {
+        calls.push(mode+":result"); assert.equal(new Headers(init?.headers).get("authorization"),null);
+        const resultLines=mode==="short"?[lines[0]]:lines;
+        return new Response(resultLines.map(line=>JSON.stringify({result:{layoutParsingResults:[{markdown:{text:line,images:{}},prunedResult:{}}],dataInfo:{numPages:1}}})).join("\n")+"\n",
+          {status:200,headers:{"content-type":"application/jsonl"}});
+      }
+      unexpected++; throw Error("unexpected outbound request in synthetic ordered-scan test");
+    }) as typeof fetch;
+    const read = async()=>{await bd.resetBaiduCooldown();return completePdfPagesWithOcr({accountId:account,bytes,pages:await extractPdfPages(bytes)});};
+    const unchanged = (pages:Awaited<ReturnType<typeof read>>)=>{
+      assert.deepEqual(pages.map(p=>p.pageNumber),[1,2,3,4]); assert.equal(hash(bytes),digest);
+      assert.deepEqual([pages[0],pages[2]],[parsed[0],parsed[2]]);
+    };
+    const check = (pageText:string, quote:string)=>evidenceFor({pageText,quote,name:"Avery Example",amount:25000,amountKind:"money",currency:"SGD"});
+    // Short count runs FIRST on fresh bytes/account: even the returned page must not be attributed.
+    const short=await read(); unchanged(short);
+    for (const p of [short[1],short[3]]) {
+      assert.equal(p.notRead,true); assert.equal(p.unreadable,true); assert.equal(p.text.trim(),"");
+      for (const quote of lines) assert.equal(check(p.text,quote).verified,false);
+    }
+    const note=storedNotes(short);
+    assert.deepEqual(unreadPageNumbers(note),[2,4]); assert.equal(notReadPagesAdvice(note)?.what,errors.notReadPagesNote([2,4]));
+    assert.equal(unreadablePagesAdvice(note),null);
+    const heldLabel=documentReadLabel({processing_status:"ready",processing_message:note});
+    assert.equal(heldLabel.fullyRead,false); assert.notEqual(heldLabel.label,"Ready");
+    assert.equal(readingFinishedSummary([{processing_status:"ready",processing_message:note}],name).problem,true);
+    assert.match(readingFinishedSummary([{processing_status:"ready",processing_message:note}],name).text,/DearPolicy hasn't read pages 2 and 4/);
+    mode="complete";
+    // Deliberate same-byte second adapter call, not automatic worker retry, OCR competence, or real provider evidence.
+    const full=await read(); unchanged(full);
+    for (const [at,i] of [[1,0],[3,1]]) {
+      const p=full[at], quote=lines[i];
+      assert.equal(p.extractionMethod,"ocr"); assert.equal(p.text,quote); assert.ok(!p.notRead&&!p.unreadable);
+      assert.deepEqual(check(p.text,quote),{start:0,end:quote.length,verified:true});
+      for (const other of full.filter(x=>x.pageNumber!==p.pageNumber)) assert.equal(check(other.text,quote).verified,false);
+    }
+    assert.deepEqual(unreadPageNumbers(storedNotes(full)),[]);
+    assert.equal(documentReadLabel({processing_status:"ready",processing_message:storedNotes(full)}).fullyRead,true);
+    assert.deepEqual(calls,["short:submit","short:poll","short:result","complete:submit","complete:poll","complete:result"]);
+    assert.equal(unexpected,0); assert.equal(handoffs,0);
+  } finally {
+    globalThis.fetch=previousFetch; for (const [k,v] of previous) {if(v==null)delete process.env[k];else process.env[k]=v;}
+    bd.setBaiduHandoffForTests(null); await bd.resetBaiduCooldown();
+  }
+});
+
 test("a blank page with nothing printed is not called unread; only a fully read document is labelled Ready", () => {
   assert.equal(documentReadLabel({ processing_status: "ready", processing_message: "Ready." }).label, "Ready");
   assert.equal(documentReadLabel({ processing_status: "ready", processing_message: "Ready." }).fullyRead, true);
