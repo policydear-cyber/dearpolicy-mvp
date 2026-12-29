@@ -27,6 +27,7 @@
  *     accepting them would promise a format production cannot parse;
  *   - GIF and everything unrecognised.
  */
+import { docxParts, MAIN_PART } from "./docx-parts";
 import { withRaised } from "@/lib/documents/raised-marks";
 import { OTHER_KIND_MESSAGES } from "@/lib/documents/other-kind";
 import { PDFDocument } from "pdf-lib";
@@ -84,15 +85,15 @@ function ascii(bytes: Uint8Array, start: number, length: number): string {
   return Buffer.from(bytes.subarray(start, start + length)).toString("latin1");
 }
 
-function zipContains(bytes: Uint8Array, marker: string): boolean {
+function zipContains(bytes: Uint8Array, marker: string | RegExp): boolean {
   // A .docx keeps `word/document.xml` in its central directory (at the end)
   // and usually near the start too; search a bounded window of each.
-  const needle = Buffer.from(marker, "latin1");
+  const has = (part: Buffer) => (typeof marker === "string" ? part.includes(Buffer.from(marker, "latin1")) : marker.test(part.toString("latin1")));
   const buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const headWindow = buffer.subarray(0, Math.min(buffer.length, 4 * 1024 * 1024));
-  if (headWindow.includes(needle)) return true;
+  if (has(headWindow)) return true;
   const tailWindow = buffer.subarray(Math.max(0, buffer.length - 256 * 1024));
-  return tailWindow.includes(needle);
+  return has(tailWindow);
 }
 
 /** The name of the first file stored in a zip (its first local header: name length at byte 26, name from byte 30). */
@@ -162,7 +163,7 @@ export function sniffFileFormat(bytes: Uint8Array): FormatSniff {
   }
 
   if (head4.startsWith("PK")) {
-    if (zipContains(bytes, "word/document.xml")) return { ok: true, format: "docx" };
+    if (zipContains(bytes, MAIN_PART)) return { ok: true, format: "docx" };
     // A spreadsheet, a slide deck or an OpenDocument file is a zip inside, but the household uploaded a document, not
     // an archive: "upload the documents inside it" told them nothing they could do.
     // Only when the zip's own first entry is one of that kind's parts: a "download all" archive that holds a
@@ -343,12 +344,13 @@ export async function docxToPages(bytes: Uint8Array): Promise<PdfPage[]> {
   try {
     const JSZip = (await import("jszip")).default;
     const zip = await JSZip.loadAsync(Buffer.from(bytes));
-    const xml = await zip.file("word/document.xml")?.async("string");
+    const read = await docxParts(zip);
+    const xml = await read("word/document.xml");
     if (xml) {
-      const styles = docxUnstatedStyles((await zip.file("word/styles.xml")?.async("string")) ?? "");
+      const styles = docxUnstatedStyles((await read("word/styles.xml")) ?? "");
       const body = docxBodyLines(xml, styles);
       structured = body.pages;
-      await placeMargins(body, async (name) => (await zip.file(name)?.async("string")) ?? null, styles);
+      await placeMargins(body, read, styles);
     }
   } catch {
     structured = null;

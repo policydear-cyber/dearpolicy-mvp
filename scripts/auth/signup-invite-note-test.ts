@@ -31,7 +31,7 @@ t("any other value counts as invite-only too (fails closed, as the gate does)", 
 t("open sign-up (unset, empty, \"open\") shows no note", () => { for (const v of [undefined, "", "open", " Open "]) assert.ok(!render(v).includes(note), String(v)); });
 t("the note and the refusal tell the same story (invited email address)", () => {
   assert.match(INVITE_ONLY_NOTE, /invitation only/); assert.match(SIGNUP_CLOSED_MESSAGE, /invitation only/);
-  assert.match(INVITE_ONLY_NOTE, /email address your invitation was sent to/);
+  assert.match(INVITE_ONLY_NOTE, /email address that received your invite/);
 });
 t("the form is still there in both modes", () => { for (const v of ["invite", undefined]) assert.ok(render(v).includes('id="su-email"'), String(v)); });
 // An invited person (arrived from an invitation link) joins someone else's household: the page says so and asks for an
