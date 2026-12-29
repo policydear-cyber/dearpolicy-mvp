@@ -6,7 +6,7 @@
  */
 import { query } from "@/lib/db/client";
 import { PRINTED_DATE } from "@/lib/documents/letter-date";
-import { CAME_IN, lapseWarningOf, lapseWarningTitle, maybeSameInsurer, noticesAbout, WRONG_LETTER, type NoticeAbout } from "@/lib/policies/lapse-warning";
+import { CAME_IN, lapseWarningOf, lapseWarningTitle, maybeSameInsurer, NOT_COLLECTED, noticesAbout, WRONG_LETTER, type NoticeAbout } from "@/lib/policies/lapse-warning";
 import { normalizedIdentifier } from "@/lib/policies/document-name";
 import { letterBody, letterSentences } from "@/lib/policies/letter-body";
 import { printsAnotherInsured } from "@/lib/policies/letter-person";
@@ -62,16 +62,26 @@ const ENDS_IT = /\b(?:cancel\w*|surrender\w*|lapsed|ended|terminat\w*|waive\w*|i
  * first instalment" says so itself. */
 const DUE_ONLY = /\b(?:part|payment)\b[^.]*\b(?:due|payable)\b/iu, THEY_PAY = /\b(?:you\s+(?:have\s+)?(?:agreed|asked|chosen|must|need|should|still\s+need|have)\s+to\s+pay|you\s+(?:must|should|can|may|will)\s+pay|please\s+pay|(?:if|while|once|when)\s+you\s+(?:do\s+not\s+)?pay|your\s+(?:[\p{L}-]+\s+)?premiums?|you\s+owe)\b/iu;
 
+/** The insurer will try for the missed premium again: "We will try again on 5 January 2027." (TE2 round 208 #1). */
+const TRY_AGAIN = new RegExp(String.raw`^(?:we\s+(?:will|shall)\s+(?:(?:try|attempt)\s+(?:to\s+(?:collect|deduct|take|debit)\s+(?:it|this|the\s+(?:premium|payment|amount|sum)|your\s+premium)\s+)?again|(?:collect|deduct|take|debit)\s+(?:it|(?:the|your|this)\s+premium)\s+again)(?:\s+from\s+your\s+(?:[\p{L}-]+\s+){0,2}(?:account|card))?|(?:our|the)\s+(?:next|second|last|final)\s+(?:attempt|try)(?:\s+to\s+(?:collect|deduct|take|debit)\s+(?:it|this|(?:the|your)\s+(?:premium|payment|amount|sum)))?\s+(?:will\s+be|is))\s+on\s+(?:the\s+)?${PRINTED_DATE}[.!]?$`, "iu");
+const ENOUGH = /^please\s+(?:keep|have|make\s+sure\s+(?:that\s+)?(?:there\s+is|you\s+have)|ensure\s+(?:that\s+)?(?:there\s+is|you\s+have))\s+(?:enough|sufficient)\s+(?:money|funds|balance)(?:\s+in\s+your\s+(?:[\p{L}-]+\s+){0,2}account)?(?:\s+(?:by|on|before)\s+(?:then|that\s+(?:day|date)))?[.!]?$/iu;
+/** Nothing is left to try for. */
+const SETTLED = /\b(?:sorted\s+out|put\s+right|resolved|settled)\b|\b(?:policy|plan|cover(?:age)?)\s+(?:(?:has|was)\s+(?:now\s+|already\s+)?)?(?:ended|lapsed)\b|\b(?:premium|payment|contribution)s?\s+(?:(?:has|have)\s+(?:(?:now|since|already)\s+)?been|(?:is|are|was|were)\s+(?:now|since|already))\s+(?:paid|received|collected|taken|deducted|cleared)\b/iu;
+export type PayAsk = { day: number; before: boolean; /** The insurer tries for it again on that day. */ again?: true; /** It asks for enough money in the account. */ enough?: true };
+
 /** The next day a letter asks for a payment by, still ahead, or null. Read from a letter short enough to be read whole, and
  * only where nothing in it speaks of another way it is paid, of a choice, or of the money having come. Pure. */
-export function payAskOf(pages: { page: number; text: string }[], today: number): { day: number; before: boolean } | null {
-  const body = letterBody(pages, 10);
-  if (!body?.length || body.some((s) => NOT_THIS.test(besides(s)) || NOT_THEIRS.test(besides(s)) || DAY_MOVED.test(s) || WRONG_LETTER.test(s)) || moneyCame(pages)) return null;
+export function payAskOf(pages: { page: number; text: string }[], today: number): PayAsk | null {
+  const body = letterBody(pages, 10), missed = (pages.some((p) => /\b(?:premium|contribution)s?\b/iu.test(p.text)) ? body?.findIndex((s) => NOT_COLLECTED.test(s)) : -1) ?? -1;
+  const itsOwn = (s: string) => missed >= 0 && (NOT_COLLECTED.test(s) || TRY_AGAIN.test(s) || ENOUGH.test(s));
+  if (!body?.length || body.filter((s) => !itsOwn(s)).some((s) => NOT_THIS.test(besides(s)) || NOT_THEIRS.test(besides(s)) || DAY_MOVED.test(s) || WRONG_LETTER.test(s)) || moneyCame(pages)) return null;
   const theyPay = body.some((s) => THEY_PAY.test(s));
-  const days = body.flatMap((s, i) => {
+  const days = body.flatMap((s, i): PayAsk[] => {
+    const again = missed >= 0 && missed < i ? dayOf(TRY_AGAIN.exec(s)?.[1]) : null;
+    if (again != null) return again >= today && !body.some((x) => SETTLED.test(x.replace(/\b(?:if|once|when|unless|until)\b.*$/iu, ""))) ? [{ day: again, before: false, again: true, ...(body.some((x) => ENOUGH.test(x)) ? { enough: true as const } : {}) }] : [];
     if (DUE_ONLY.test(s) && !theyPay) return [];
     const m = ASKS.map((re) => re.exec(s)).find(Boolean), day = m ? dayOf(m.slice(1).find((x) => x && x !== m.groups?.before && x !== m.groups?.bare)) : null, before = !!m && /^before\b/i.test(m.groups?.before ?? "");
-    if (m?.groups?.bare && !TO_KEEP.test(s) && !body.slice(0, i).some((x) => NOT_IN_YET.test(x) && NOT_PAID.test(x) && !/\b(?:if|unless|when|once)\b/iu.test(x))) return [];
+    if (m?.groups?.bare && !TO_KEEP.test(s) && !(missed >= 0 && missed < i) && !body.slice(0, i).some((x) => NOT_IN_YET.test(x) && NOT_PAID.test(x) && !/\b(?:if|unless|when|once)\b/iu.test(x))) return [];
     return day != null && day >= today + (before ? 1 : 0) ? [{ day, before }] : [];
   });
   return days.sort((a, b) => a.day - b.day)[0] ?? null;
@@ -83,8 +93,9 @@ const mayEndIt = (pages: { text: string }[]) => letterSentences(pages.map((p) =>
 
 export type PayAskDoc = { id: string; insurer: string | null; policy_number: string | null; line: string };
 /** Home's and Premiums' line. The policy, the day, nothing worked out. Pure. */
-export const payAskLine = (title: string | null, letterDay: number | null, ask: { day: number; before: boolean }) =>
-  `The insurer’s letter${letterDay == null ? "" : ` of ${dayText(letterDay)}`}${title ? ` about ${title}` : ""} asks for a payment ${ask.before ? "before" : "by"} ${dayText(ask.day)}.`;
+export const payAskLine = (title: string | null, letterDay: number | null, ask: PayAsk) => ask.again
+  ? `The insurer’s letter${letterDay == null ? "" : ` of ${dayText(letterDay)}`}${title ? ` about ${title}` : ""} says a premium could not be collected. It will try again on ${dayText(ask.day)}.${ask.enough ? " It asks you to keep enough money in your account." : ""}`
+  : `The insurer’s letter${letterDay == null ? "" : ` of ${dayText(letterDay)}`}${title ? ` about ${title}` : ""} asks for a payment ${ask.before ? "before" : "by"} ${dayText(ask.day)}.`;
 
 /** The person's letters that ask for a payment by a day still ahead: the newest for each policy, until a payment of that
  * policy or a later letter that says the money came. One that a lapse warning already says is left to it. */

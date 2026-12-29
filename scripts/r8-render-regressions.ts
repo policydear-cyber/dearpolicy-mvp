@@ -109,7 +109,8 @@ test("3b. chat page: a new answer scrolls to its first line; amounts are money a
   const page = read("app/chat/page.tsx");
   assert.match(page, /latest\.current\.scrollIntoView\(\{behavior,block:"start"\}\)/);
   assert.match(page, /readableDates\(customerAnswerText\(message\.content\)\)/);
-  assert.match(page, /knownFacts\.map\(\(f,i\)=><span key=\{i\}>\{shown\(f\)\}<\/span>\)/);
+  assert.match(page, /const facts=message\.answer\?\.knownFacts/);
+  assert.match(page, /facts\.map\(\(f,i\)=><span key=\{i\}>\{shown\(f\)\}<\/span>\)/);
   assert.match(page, /<p>\{shown\(item\.reason\)\}<\/p>/);
   assert.ok(!/rawAmount\.toLocaleString\(\)/.test(page), "no bare number + currency code");
   assert.ok(!/\(\{c\.scope\}\)/.test(page), "no raw cap scope code");
