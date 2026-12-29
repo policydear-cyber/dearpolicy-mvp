@@ -277,7 +277,7 @@ async function main() {
         }
         if(t.say==="How much does Mama's CareCash pay per day in hospital?"){
           const proper=/amount per day S\$200/i.test(said)&&/maximum days per admission 365/i.test(said);
-          const sameDoc=(a.citations??[]).some(c=>c.policyId===h.docs.carecash&&c.pageStart>0);
+          const sameDoc=(a.citations??[]).some(c=>c.policyId===h.docs.carecash&&c.pageStart!==null&&c.pageStart>0);
           if(!proper||!sameDoc||(a.policyStatedLimits??[]).some(c=>c.citation.policyId===h.docs.carecash&&[200,365].includes(c.amount)))
             hits.push({rule:"daily rate role lost",text:"expected exact own daily rate and separate maximum days, not fixed card"});
         }
