@@ -16,6 +16,8 @@ const FUNERAL = "Funeral benefit: S$8,000", AFTER = "Payable only if death happe
 
 test("the only benefit's condition on the next line", () => {
   for (const l of [AFTER, "This benefit is not paid in the first year.", "We pay half if you die in the first two years.", "Paid once only.", "Not payable in the first 90 days.", "Payments start after 90 days off work.", "Payments stop at age 65.", "The first three days are not paid.", "We will only pay if a doctor sends you.", "Paid for at most 30 days a year.", "You can claim only once."]) assert.equal(below(`${FUNERAL}\n${l}\nPremium: S$24.00 a month`, ["Funeral benefit"]), l, l);
+  const later = "Payable from 1 March 2099."; assert.equal(below(`${FUNERAL}\n${later}`, ["Funeral benefit"]), later);
+  assert.equal(below(`${FUNERAL}\nPayable from 1 March 2020.`, ["Funeral benefit"]), null);
   assert.equal(below(`${FUNERAL}\nPayable only if death happens after\nthe first 12 months.`, ["Funeral benefit"]), AFTER);
 });
 test("between two rows it is the upper one's; under the last of several only when it says this benefit", () => {

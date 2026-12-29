@@ -37,8 +37,8 @@ async function main() {
     for (const row of ["Surgery: S$5,000, outpatient S$500 (not selected)", "Dental: S$500, crowns up to S$900 (not selected)", "Dental: S$500 or S$1,000 (not selected)", "Surgery: S$5,000 plus S$500 a day (not selected)", "Hospital S$500 - Dental S$300 (not selected)", "Room: S$500 a day, up to 30 days (not selected)", "Dental\tS$500\tS$900\tNot selected"]) assert.equal(notTakenOnPage(`Policy Schedule\n${row}\n${DEATH}`, row), null, row);
   });
   await test("a cover its own row says has stopped", () => {
-    for (const [row, words] of [["Critical illness: S$50,000 (cancelled)", "cancelled"], ["Critical illness rider\tS$50,000\tSuspended", "Suspended"], ["Dental: S$500 a year - removed", "removed"], ["Dental: S$500, no longer in force", "no longer in force"], ["Accident rider: S$90,000 (benefit withdrawn)", "benefit withdrawn"]]) assert.equal(notTakenOnPage(`Policy Schedule\n${row}\n${DEATH}`, row), words, row);
-    for (const row of ["Trip: S$3,000 (cancelled)", "Event tickets: S$500 (cancelled)", "Trip cancellation: S$3,000", "Dental: S$500 (cancelled visits)", "Dental: S$500 (cancelled if unpaid)", "Flight (cancelled): S$500", "Dental - cancelled", "Dental\tS$500\tS$900\tCancelled", "Claim for dental: S$500 - withdrawn", "Driving licence: S$500 (suspended)"]) assert.equal(notTakenOnPage(`Policy Schedule\n${row}\n${DEATH}`, row), null, row);
+    for (const [row, words] of [["Critical illness: S$50,000 (cancelled)", "cancelled"], ["Critical illness rider\tS$50,000\tSuspended", "Suspended"], ["Dental: S$500 a year - removed", "removed"], ["Dental: S$500, no longer in force", "no longer in force"], ["Accident rider: S$90,000 (benefit withdrawn)", "benefit withdrawn"], ["Wisdom teeth: S$300 (no longer covered)", "no longer covered"], ["Wisdom teeth: S$300 (cover removed)", "cover removed"]]) assert.equal(notTakenOnPage(`Policy Schedule\n${row}\n${DEATH}`, row), words, row);
+    for (const row of ["Trip: S$3,000 (cancelled)", "Event tickets: S$500 (cancelled)", "Trip cancellation: S$3,000", "Dental: S$500 (cancelled visits)", "Dental: S$500 (cancelled if unpaid)", "Flight (cancelled): S$500", "Dental - cancelled", "Dental\tS$500\tS$900\tCancelled", "Claim for dental: S$500 - withdrawn", "Driving licence: S$500 (suspended)", "Wisdom teeth: S$300 (removed)", "Operation: S$500 (cancelled)", "Loss of job: S$900 a month (terminated)", "Lost card: S$500 (cancelled)", "Wedding: S$5,000 (cancelled)", "Annual limit: S$100,000 (removed)", "Dental limit: S$500 (removed)", "Dental: S$500 (ended 1 Jan 2026)"]) assert.equal(notTakenOnPage(`Policy Schedule\n${row}\n${DEATH}`, row), null, row);
     assert.match(notInForceNote("cancelled"), /may no longer be in force/);
   });
   const url = process.env.DATABASE_URL ?? "";
@@ -108,12 +108,18 @@ async function main() {
       const h = await household(ids[4], [D, ["Dental benefit", 500, "Dental benefit\tS$500\tNot selected"]], "Benefit\tYou\tSpouse\n");
       assert.equal(h.listed.find((b) => b.benefitName === "Dental benefit")?.pays, "S$500.00"); assert.ok(h.rows.includes("Dental benefit: S$500"), h.rows.join(" | "));
     });
+    await test("a cancelled rider is no cover on Home, Coverage or Benefits", async () => {
+      const h = await household(ids[6], [D, CI(" (cancelled)"), ["Dental benefit", 500, "Dental benefit: S$500 - no longer covered"]]);
+      assert.equal(h.tile("Death").amount, 200000); assert.notEqual(h.tile("Critical Illness").status, "covered"); assert.equal(h.tile("Critical Illness").amount ?? null, null); assert.deepEqual(h.page, []);
+      const listed = Object.fromEntries(h.listed.map((b) => [b.benefitName, b.pays]));
+      assert.equal(listed["Critical illness rider"], "Cancelled"); assert.equal(listed["Dental benefit"], "No longer covered"); assert.equal(listed["Death benefit"], "S$200,000");
+    });
     await test("control: a rider that is taken counts", async () => {
       const h = await household(ids[3], [D, CI("")]);
       assert.equal(h.tile("Critical Illness").amount, 100000); assert.equal(h.tile("Critical Illness").status, "covered");
     });
   } finally {
-    for (const id of ids.slice(0, 6)) await query("UPDATE accounts SET name='Test household not taken (done)' WHERE id=$1", [id]).catch(() => undefined);
+    for (const id of ids.slice(0, 7)) await query("UPDATE accounts SET name='Test household not taken (done)' WHERE id=$1", [id]).catch(() => undefined);
   }
   console.log(`not taken: ${passed} passed, ${failures.length} failed`);
   for (const f of failures) console.error(" - " + f);

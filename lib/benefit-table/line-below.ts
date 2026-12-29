@@ -3,6 +3,7 @@
  * conditions; no amount is changed or worked out. Closed openings only, and only where the sentence can be about no other benefit: it stands
  * between this row and the next one, it says "this benefit", or the document prints one benefit. Pure; any insurer. */
 import { anyMoneyFigures } from "@/lib/format/currency";
+import { printedDay, singaporeDay } from "./dates";
 
 const flat = (s: string | null | undefined) => (s ?? "").normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}%]+/gu, " ").trim();
 const PAID = String.raw`(?:payable|paid)`;
@@ -19,6 +20,11 @@ const OPENS = new RegExp([
   String.raw`(?:the\s+)?first\s+(?:\d{1,3}|two|three|four|five|six|seven|ten)\s+(?:days?|weeks?|months?)\s+(?:is|are)\s+not\s+(?:${PAID}|covered)\b`,
   String.raw`(?:you\s+can\s+claim\s+(?:this\s+)?)(?:only\s+)?once\b`,
 ].map((x) => `^${x}`).join("|"), "iu");
+/** "Payable from 1 March 2030.": a day still to come limits it, one already past does not (Critic). */
+const opens = (l: string) => {
+  const from = /^(?:only\s+)?(?:payable|paid)\s+(?:only\s+)?from\s+([^.]*\d{4})\.$/iu.exec(l)?.[1], day = from ? printedDay(from) : null;
+  return day != null ? day > singaporeDay(new Date()) : OPENS.test(l);
+};
 /** About the whole paper, its price or another part of it: whose words they are can't be told. */
 const NOT_THE_ROW = /\b(?:premiums?|instal?ments?|bonus(?:es)?|riders?|plans?|polic(?:y|ies)|options?|these|those|all\s+(?:benefits?|amounts?|claims?)|benefits|amounts|sums|limits|above|following|below|loans?|each\s+insured|insured\s+persons?|spouse|child(?:ren)?|section|clause|page|example|interest|surrender|cash\s+value)\b/iu;
 const ROW = /^\p{L}[^\t:]{2,60}(?:\s*:\s*|\t\s*)(?:(?:up\s+to|maximum(?:\s+of)?)\s+)?(?:[A-Z]{0,3}\p{Sc}|[A-Z]{3}\s?\d|as\s+charged|\d+\s?%)/iu;
@@ -32,8 +38,8 @@ export function lineBelow(b: Row, pages: readonly { page: number; text: string }
   if (at < 0 || lines.lastIndexOf(row) !== at || !ROW.test(row)) return null;
   // Whole, over at most two lines: "Payable only if death happens after" / "the first 12 months."
   let said = lines[at + 1] ?? "", after = at + 2;
-  if (OPENS.test(said) && !/[.]$/.test(said) && /^\p{Ll}|^\d/u.test(lines[after] ?? "") && /[.]$/.test(lines[after])) said = `${said} ${lines[after++]}`;
-  if (!OPENS.test(said) || !/\p{L}[.]$|\d[.]$/u.test(said) || said.length > 180 || said.includes("\t") || /[.;]\s+\p{Lu}/u.test(said) || NOT_THE_ROW.test(said) || anyMoneyFigures(said).length) return null;
+  if (opens(said) && !/[.]$/.test(said) && /^\p{Ll}|^\d/u.test(lines[after] ?? "") && /[.]$/.test(lines[after])) said = `${said} ${lines[after++]}`;
+  if (!opens(said) || !/\p{L}[.]$|\d[.]$/u.test(said) || said.length > 180 || said.includes("\t") || /[.;]\s+\p{Lu}/u.test(said) || NOT_THE_ROW.test(said) || anyMoneyFigures(said).length) return null;
   const words = new Set(flat(said).split(" ")), names = people.flatMap((p) => flat(p).split(" ")).filter((w) => w.length > 1);
   if (names.some((w) => words.has(w))) return null;
   // Another benefit's name in it: "Payable only if the hospital cash is claimed". One word ("Death") may be the event itself.

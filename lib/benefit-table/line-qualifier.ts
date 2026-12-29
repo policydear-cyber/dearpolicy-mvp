@@ -90,7 +90,7 @@ export const moneyIn = (t: string) => anyMoneyFigures(t).map((f) => {
   const own = t.slice(f.index, f.index + f.length).replace(/[,.\s]+$/, ""), scale = /^\s?(million|mil|mn|m|bn|billion|k)(?![\p{L}\p{N}])/iu.exec(t.slice(f.index + own.length));
   // "S$1.5 million", "S$1.5 mil" ("mil" is a million beside S$ or RM only): the amount as the row holds it, or its condition is lost.
   const by = scale && (/^mil$/i.test(scale[1]) ? (/^(?:S\$|SGD|RM|MYR)/.test(own) ? 1e6 : null) : scaleOf(scale[1]));
-  return scale && by ? { ...f, value: f.value * by, length: own.length + scale[0].length } : { ...f, length: own.length };
+  return scale && by ? { ...f, value: Math.round(f.value * by * 100) / 100, length: own.length + scale[0].length } : { ...f, length: own.length };
 });
 
 /** What the words stand beside: an amount, the share a row pays ("80%"), or "As charged". */
