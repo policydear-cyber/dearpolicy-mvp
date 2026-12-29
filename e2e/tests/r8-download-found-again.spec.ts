@@ -66,6 +66,17 @@ test("Signed in too long ago: the page stays, says so, and gives the way to sign
   await expect(link).toBeVisible();
 });
 
+test("A later copy that failed doesn't hide one that can still be downloaded", async ({ page }) => {
+  const { link } = await open(page, { copies: [copy("failed", HOUR, { id: "e2" }), copy("ready", 2 * HOUR)] });
+  await expect(link).toHaveAttribute("href", "/api/household/export/e1/download");
+});
+
+test("A copy of a household that is no longer the open one says so", async ({ page }) => {
+  const { panel, link } = await open(page, { copies: [copy("ready", HOUR)], download: { status: 404, body: JSON.stringify({ error: "Not found" }) } });
+  await link.click();
+  await expect(panel.getByText("isn\u2019t in the household that\u2019s open now. Refresh the page.")).toBeVisible();
+});
+
 test("A copy that ran out while the page was open says so", async ({ page }) => {
   const { panel, link } = await open(page, { copies: [copy("ready", HOUR)], download: { status: 410, body: "{}" } });
   await link.click();

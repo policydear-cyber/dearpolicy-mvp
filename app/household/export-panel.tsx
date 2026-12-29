@@ -51,9 +51,9 @@ export function HouseholdExportPanel({ household }: { household: string | null }
     void (async () => {
       const res = await send("/api/household/export", { cache: "no-store" });
       const found = ((await res.json().catch(() => ({}))) as { exports?: ExportState[] }).exports;
-      const last = res.ok && Array.isArray(found) ? found[0] : undefined;
-      const age = Date.now() - Date.parse(last?.requestedAt ?? "");
-      if (last && !asked.current && (last.status === "ready" ? Date.parse(last.expiresAt ?? "") > Date.now() : !over(last) && age < STILL_COMING_MS)) await follow(last);
+      // The newest one of use: a later one that failed doesn't hide a copy that can still be downloaded.
+      const last = res.ok && Array.isArray(found) ? found.find((row) => row.status === "ready" ? Date.parse(row.expiresAt ?? "") > Date.now() : !over(row) && Date.now() - Date.parse(row.requestedAt ?? "") < STILL_COMING_MS) : undefined;
+      if (last && !asked.current) await follow(last);
     })();
     return () => { gone.current = true; };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -121,6 +121,8 @@ export function HouseholdExportPanel({ household }: { household: string | null }
       const res = await send(`/api/household/export/${copy.id}/download`, { cache: "no-store", timeoutMs: DOWNLOAD_LIMIT_MS });
       if (res.status === 401) { setMessage("Please sign in again, then download it."); setSignInAgain(true); return; }
       if (res.status === 410) { setState({ ...copy, status: "expired" }); return; }
+      // Not this household's: another one was opened since, in another tab.
+      if (res.status === 404) { setMessage("This download isn\u2019t in the household that\u2019s open now. Refresh the page."); return; }
       if (!res.ok) { setMessage((await res.json().catch(() => ({}))).noConnection ? NO_CONNECTION_MESSAGE : "The download didn\u2019t work. Please try again in a moment."); return; }
       const url = URL.createObjectURL(await res.blob());
       const link = document.createElement("a");
