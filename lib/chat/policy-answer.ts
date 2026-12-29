@@ -18,7 +18,7 @@ import { NON_COVER_ROLES, flagUnclearFigures, unclearFigures, printedLines } fro
 import { bestLines, columnsFor, narrowToColumn, piecesOf, wordsOf } from "./printed-lines";
 import { printedRuleLines } from "./printed-rules";
 import { planKind, type PlanKind } from "./plan-kinds";
-import { figurePremise, premiseLead, premiseOf } from "./premises";
+import { figurePremise, premiseLead, premiseOf,selfLifeAmountPremise,currentOtherLifePremise } from "./premises";
 import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { documentName, loadPolicyInventory, type PolicyContract } from "@/lib/policies/inventory";
@@ -682,6 +682,134 @@ export function hospitalCashDurationIntent(question:string):HospitalCashDuration
  * applies before any current-question premise, candidate or fallback. */
 /** A rate question whose grammatical payer is the household, or whose
  * payer is mixed, is not a request to assert an insurer's daily benefit. */
+/** A request about two printed rates stacking is not an ambiguous ward selection. */
+export function hospitalCashAlternativesQuestion(question:string):boolean{
+ return /\b(?:icu|intensive care(?: unit)?)\b/i.test(question)&&
+  /\b(?:normal (?:ward|daily|rate)|standard (?:ward|daily|rate)|daily (?:hospital )?(?:cash|rate)|daily hospital cash)\b/i.test(question)&&
+  /\b(?:both|together|in addition|on top of|instead of|only one|not both|add(?:ed)? together)\b/i.test(question)&&
+  /\b(?:pay(?:s|able|ed)?|paid|rates?|cash|benefits?)\b/i.test(question)&&
+  !/\b(?:outside|without|not in|before|after|until|leav\w*|left|mov\w*|transfer\w*|claim\w*|what if|suppose)\b/i.test(question);
+}
+/** The named plan is the explicit payer of this two-rate relation,
+ * not an assumed payer for ordinary hospital-cash or cost questions. */
+export function hospitalCashNamedRelationPayer(question:string,plan:string,all:readonly string[]):boolean{
+ if(!hospitalCashAlternativesQuestion(question)||personalHospitalPayer(question))return false;
+ const names=[...new Set(all.map(n=>n.trim()).filter(Boolean))];
+ const tokens=(n:string)=>n.split(/[^A-Za-z0-9]+/).filter(x=>x.length>=5&&!/^(?:policy|insurance|hospital|income|benefit|plan|cash)$/i.test(x));
+ const aliases=[plan,...tokens(plan).filter(token=>names.filter(n=>tokens(n).some(t=>t.toLowerCase()===token.toLowerCase())).length===1)];
+ const m=/^\s*(?:does\s+(?:the\s+)?)?([^?;,.]+?)\s+pay(?:s)?\s+([^?;]+)\??\s*$/i.exec(question);
+ if(!m||!aliases.some(n=>n.toLowerCase()===m[1].trim().toLowerCase()))return false;
+ return !/\b(?:pay(?:s|ing|ment)?|paid|owe(?:s)?|costs?|bills?|fees?|charges?|out[- ]of[- ]pocket|own[- ]pay)\b/i.test(m[2]);
+}
+function hospitalCashAlternativeSource(quote:string):boolean{
+ // A complete affirmative replacement and non-addition proposition,
+ // never merely the words "instead of" or "only one".
+ const full=/^(?:(?:Days in (?:the )?(?:icu|intensive care(?: unit)?) are paid at (?:the )?(?:icu|intensive care) rate)|(?:The )?(?:icu|intensive care) rate is paid) instead of (?:the )?(?:(?:normal|standard) )?(?:daily (?:hospital )?cash|daily rate|normal ward rate|standard ward rate), not in addition to (?:it|(?:the )?(?:(?:normal|standard) )?(?:daily (?:hospital )?cash|daily rate|normal ward rate|standard ward rate))\.$/i;
+ return full.test(quote.trim().replace(/\s+/g," "));
+}
+/** Recover the complete printed sentence directly from the physical
+ * source, without appending the reader's structural heading. Allow
+ * soft line wraps but never clip arbitrary words off a sentence. */
+/** Only a repeated running footer on the same complete document,
+ * with one distinct printed page number per page and a stable issuer
+ * prefix, can be treated as page furniture rather than policy wording. */
+export function hospitalCashRelationFooterPrefix(pages:readonly {text:string}[],issuer:string|null):string|null{
+ if(pages.length<2||!issuer?.trim())return null;
+ const foot=pages.map(p=>(p.text.split(/\r?\n/).map(l=>l.trim()).filter(Boolean).at(-1)??"").match(/^(.{1,160}?)\s+Page\s+(\d+)\s+of\s+(\d+)$/i));
+ if(foot.some(f=>!f))return null;
+ const prefix=foot[0]![1];
+ // Compare the issuer identity separately from a trailing parenthetic
+ // document-provenance descriptor. A longer printed descriptor must
+ // retain the entire stored descriptor and add only known non-policy
+ // document-status words, never another plan/eligibility restriction.
+ const parts=(v:string)=>/^([^()]+?)(?:\s+\(([^()]+)\))?$/.exec(v.trim());
+ const actual=parts(prefix),stored=parts(issuer);
+ if(!actual||!stored||actual[1].trim().toLowerCase()!==stored[1].trim().toLowerCase())return null;
+ const actualDesc=(actual[2]??"").trim().toLowerCase(),storedDesc=(stored[2]??"").trim().toLowerCase();
+ if(actualDesc!==storedDesc){
+   const extra=storedDesc&&actualDesc.startsWith(storedDesc+" - ")?actualDesc.slice(storedDesc.length+3):!storedDesc?actualDesc:"";
+   if(!/^(?:(?:original|archival|internal|test|generated|synthetic|redacted|document|copy|version|reproduction)\s+){0,4}(?:document|copy|version|reproduction)$/.test(extra))return null;
+ }
+ // Even a matching stored descriptor is not authority to drop a
+ // recurring policy qualifier from the visible source.
+ if(/\b(?:only|subject|if|unless|except|plan|rider|eligible|eligibility|illustration|example|exclusion|approval|benefit|payable|draft|unissued|unsigned|proposed|training|reference)\b/i.test(actualDesc))return null;
+ if(foot.some(f=>f![1]!==prefix||Number(f![3])!==pages.length)||new Set(foot.map(f=>Number(f![2]))).size!==pages.length||
+    foot.some(f=>Number(f![2])<1||Number(f![2])>pages.length))return null;
+ return prefix;
+}
+/** A repeated running footer proves geometry, not binding cover.
+ * Preserve a written nonbinding/provenance marker in the answer. */
+export function hospitalCashRelationSourceStatus(footer:string|null):string|null{
+ const descriptor=footer?.match(/\(([^()]+)\)$/)?.[1]?.trim();
+ return descriptor&&/\b(?:fictitious|fictional|synthetic|test|generated|sample|draft|training|reference|unissued|unsigned|proposed)\b/i.test(descriptor)?descriptor:null;
+}
+export function hospitalCashAlternativeClauses(text:string,footerPrefix:string|null=null):{quote:string;index:number}[]{
+ const lines=text.split(/\r?\n/),found:{quote:string;index:number}[]=[];
+ const independent="Hospital cash is paid for each complete day in hospital.";
+ const safePrior=(prior:string)=>{
+   // Known independent printed scope before the relation only. Do not
+   // mistake a complete-day sentence under a different plan/illustration
+   // heading for an unrestricted standalone rule.
+   const heading="IMPORTANT CONDITIONS";
+   let rest=prior.replace(/\s+/g," ").trim();
+   if(rest===heading)return true;
+   if(rest.startsWith(heading+" "))rest=rest.slice(heading.length).trim();
+   rest=rest.replace(/^A waiting period of \d{1,4} days applies to hospitalisation caused by illness\.\s*/i,"");
+   rest=rest.replace(/^Pre-existing conditions are not covered during the first \d{1,4} months of the policy\.\s*/i,"");
+   return !rest||rest===independent||hospitalCashAlternativeSource(rest);
+ };
+ for(let i=0;i<lines.length;i++){
+   const start=/\b(?:Days in (?:the )?(?:icu|intensive care(?: unit)?) are paid|(?:The )?(?:icu|intensive care) rate is paid)/i.exec(lines[i]);
+   if(!start)continue;
+   const prefix=lines[i].slice(0,start.index).trim();
+   const before=lines.slice(0,i).filter(l=>l.trim()).map(l=>l.trim()).join(" ");
+   const prior=(before+(prefix?" "+prefix:"")).trim();
+   // A shared physical line may contain the preceding independent
+   // complete-day sentence, including its soft-wrapped ending.
+   if(prefix&&(!prior.endsWith(independent)||!independent.endsWith(prefix)))continue;
+   if(!safePrior(prior))continue;
+   let quote="";
+   for(let j=i;j<Math.min(i+4,lines.length);j++){
+     const part=(j===i?lines[j].slice(start.index):lines[j]).trim();
+     if(!part||part.includes("\t"))break;
+     quote+=(j===i?"":" ")+part;
+     if(hospitalCashAlternativeSource(quote)){
+       const after=lines.slice(j+1).map(l=>l.trim()).filter(Boolean);
+       // Do not detach a following eligibility/illustration/approval
+       // heading from the relation. Only structural furniture or an
+       // exact independent sentence is known here; duplicates still
+       // fail the all-page occurrence proof.
+       if(after.every(l=>l==="IMPORTANT CONDITIONS"||l===independent||hospitalCashAlternativeSource(l)||/^Page\s+\d+\s+of\s+\d+$/i.test(l)||(footerPrefix!==null&&l.startsWith(footerPrefix+" ")&&/^Page\s+\d+\s+of\s+\d+$/i.test(l.slice(footerPrefix.length).trim()))))
+         found.push({quote,index:i});
+       break;
+     }
+     if(/[.!?]\s*$/.test(part))break;
+   }
+ }
+ return found;
+}
+function hospitalCashRelationWording(quote:string):boolean{
+ return /\b(?:icu|intensive care(?: unit)?)\b/i.test(quote)&&
+  /\b(?:normal (?:ward|daily|rate)|standard (?:ward|daily|rate)|daily (?:hospital )?(?:cash|rate)|daily hospital cash)\b/i.test(quote)&&
+  /\b(?:both|instead|addition|together|only one|pay(?:s|able|ed)?|paid|replaces?)\b/i.test(quote);
+}
+/** The relation must remain one complete source clause over the same
+ * current page set. No table/heading text is ignored: after removing
+ * exactly that clause, unresolved competing raw relation wording holds. */
+export function hospitalCashRelationPagesMatch(prior:readonly {page:number;text:string}[],fresh:readonly {page:number;text:string;method:string|null}[],page:number,quote:string):boolean{
+ if(!hospitalCashAlternativeSource(quote)||prior.length===0||fresh.length!==prior.length||
+    new Set(prior.map(p=>p.page)).size!==prior.length||new Set(fresh.map(p=>p.page)).size!==fresh.length)return false;
+ const key=normalPassage(quote);
+ let count=0;
+ for(const current of fresh){
+   if(current.method!=="native"||!prior.some(p=>p.page===current.page&&p.text===current.text))return false;
+   const raw=normalPassage(current.text),parts=raw.split(key),hits=parts.length-1;
+   if(hits&&(hits!==1||current.page!==page))return false;
+   count+=hits;
+   if(hospitalCashRelationWording(parts.join(" ")))return false;
+ }
+ return count===1;
+}
 function personalHospitalPayer(question:string):boolean {
  const person="(?:i|we|you|she|he|they|mama|papa|mum|mom|dad|mother|father|my\\s+(?:mother|father|mum|mom|dad|wife|husband|partner|child)|the\\s+(?:patient|insured|member))";
  const verb="(?:(?:need|have|want|required|expected)\\s+to\\s+)?(?:pay(?:s|ing)?|owe(?:s)?)\\b";
@@ -697,6 +825,7 @@ const CASH_PAYER_CLARIFY="Are you asking what the policy pays as a hospital cash
 export function hospitalCashClarification(question:string):string|null {
  if(/^What is the hospital cash duration when the payer is unspecified on [^?\n]+\?$/i.test(question))
    return "Do you mean the number of days the policy pays the hospital cash benefit, or the days of hospital costs you pay yourself?";
+ if(hospitalCashAlternativesQuestion(question)&&!personalHospitalPayer(question))return null;
  if(hospitalCashRateQuestion(question)&&personalHospitalPayer(question))
    return hospitalCashDurationIntent(question)?"Do you mean the number of days the policy pays the hospital cash benefit, or the days of hospital costs you pay yourself?":CASH_PAYER_CLARIFY;
  if(hospitalCashQuestionRole(question)!=="unclear")return null;
@@ -1134,7 +1263,21 @@ export async function answerPolicyQuestion(args: PolicyAnswerArgs): Promise<Poli
   let r = await answerPolicyQuestionInner(premise.rewrite ? { ...args, question: premise.rewrite } : args);
   if (!r.handled && premise.rewrite) r = await answerPolicyQuestionInner(args);
   if (!r.handled) return r;
-  if(arithmeticHeldAnswers.has(r)||symbolicCapAnswers.has(r))return r;
+  if(arithmeticHeldAnswers.has(r)||symbolicCapAnswers.has(r)){
+    // Keep the unrelated arithmetic held. Only independent exact current
+    // death-row attribution can correct an explicit own life premise;
+    // never re-open generic figurePremise or replace a verified own card.
+    const self=args.people.length===1&&args.people[0].relationship?.toLowerCase()==="self"?args.people[0]:null;
+    if(self&&selfLifeAmountPremise(args.question,premise)&&!r.answer.policyStatedLimits.length&&
+       !r.kept.some(a=>a.subjectId===self.id&&a.amount!=null&&a.amount>0&&/\b(?:death|life)\b/i.test(a.text))){
+      const correction=await currentOtherLifePremise({accountId:args.accountId,selfId:self.id,figure:premise.figures[0],question:args.question,now:args.now});
+      if(correction){
+        return {...r,kept:[],rejected:[],notFound:[],answer:{...r.answer,summary:correction.lead,details:correction.details,
+          citations:[correction.citation],policyStatedLimits:[],verifiedPolicyFactsOnly:true,verifiedPolicyFigures:[],nextSteps:[],questions:[],confidence:"partial_match"}};
+      }
+    }
+    return r;
+  }
   let lead = premiseLead(premise, r.answer.details);
   if (!lead && premise.figures.length) {
     const selfIds = (await query<{ id: string }>("SELECT id::text id FROM family_members WHERE account_id=$1 AND lower(relationship)='self' AND " + activePredicate(), [args.accountId]).catch(() => ({ rows: [] as { id: string }[] }))).rows.map((x) => x.id);
@@ -1157,6 +1300,8 @@ async function answerPolicyQuestionInner(args: PolicyAnswerArgs): Promise<Policy
   const empty = (): PolicyAnswer => ({ mode: "answer", summary: "", details: [], citations: [], confidence: "insufficient_evidence", nextSteps: [], questions: [], policyStatedLimits: [] });
   const topics = questionTopics(askedText);
   const durationIntent=hospitalCashDurationIntent(args.question);
+  const alternativeIntent=hospitalCashAlternativesQuestion(args.question)&&!personalHospitalPayer(args.question);
+  let alternativeFinal=false;
   // A proven focused duration must never fall back to the generic amount
   // path if its exact typed source does not survive the existing checks.
   let durationFocused=false,durationFinal=false;
@@ -1167,13 +1312,17 @@ async function answerPolicyQuestionInner(args: PolicyAnswerArgs): Promise<Policy
   if (!general && !topics.length && /^\s*(?:what(?:['’]s| is| are)|how (?:much|long)|is there|are there)\b/i.test(askedText) && NARROW.some((n) => n.asks.test(askedText))) general = true;
   // Round 11: "ambulance fee can claim or not?", "is ambulance claimable?": one named benefit, asked as a yes or no.
   if (!general && !topics.length && /\bcan claim\b|\bclaimable\b|\bcovered\b|\bcan (?:i|we) claim\b/i.test(askedText) && NARROW.some((n) => n.asks.test(askedText))) general = true;
-  const conditionAsked = CONDITION_QUESTION.test(askedText) || SUBJECTS.test(askedText);
+  const conditionAsked = alternativeIntent || CONDITION_QUESTION.test(askedText) || SUBJECTS.test(askedText);
   // Even the early quoted-rules return must not reopen an unsupported
   // cap through the wrapper's independent figure/premise path.
   let sourceOnlyCapBlocked=false,printedRolePending=false;
   const result = (partial: Partial<PolicyAnswerResult>): PolicyAnswerResult => {
     const r={ handled: false, answer: empty(), kept: [], rejected: [], topics: topics.map((t) => t.key),
       notFound: [], modelCalls: 0, narrated: false, elapsedMs: Date.now() - started, ...partial };
+    if(alternativeIntent&&!alternativeFinal){
+      r.handled=true;r.answer={...empty(),summary:"I could not confirm from the current documents how those two hospital cash rates interact. The policy wording or insurer can confirm."};
+      r.kept=[];r.rejected=[];r.notFound=[];sourceOnlyCapBlocked=true;
+    }
     if(durationFocused&&!durationFinal){
       r.handled=true;r.answer={...empty(),summary:durationIntent==="unclear"?"Which hospital cash benefit should I check? The ward or treatment category matters.":"The maximum number of days for that benefit is not confirmed from the current documents."};
       r.kept=[];r.rejected=[];r.notFound=[];sourceOnlyCapBlocked=true;
@@ -1348,7 +1497,7 @@ async function answerPolicyQuestionInner(args: PolicyAnswerArgs): Promise<Policy
     if(names.length===1){
       const plan=names[0],literal=plan.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
       const words=args.question.replace(new RegExp("\\b"+literal+"\\b","gi")," ");
-      if(!payableHospitalPayer(args.question,words,plan,all)){
+      if(!payableHospitalPayer(args.question,words,plan,all)&&!(alternativeIntent&&namedDocs.length===1&&hospitalCashNamedRelationPayer(args.question,plan,all))){
         sourceOnlyCapBlocked=true;return result({handled:true,answer:{...empty(),summary:CASH_PAYER_CLARIFY}});
       }
     }
@@ -1728,7 +1877,7 @@ async function answerPolicyQuestionInner(args: PolicyAnswerArgs): Promise<Policy
     const subject = askedText.match(SUBJECTS)?.[1];
     const SUBJECT_WORDS: Record<string, string> = { denta: "dental|teeth|tooth", mater: "maternity|pregnan|childbirth", pregn: "maternity|pregnan|childbirth", menta: "mental|psychiatr", psych: "mental|psychiatr" };
     const subjects = [...askedText.matchAll(new RegExp(SUBJECTS.source, "gi"))].map((m) => SUBJECT_WORDS[m[1].toLowerCase().slice(0, 5)] ?? m[1].toLowerCase().slice(0, 5));
-    const wants = (line: string) =>
+    const wants = (line: string) => alternativeIntent?hospitalCashAlternativeSource(line):
       (/\bwaiting period/i.test(askedText) && /waiting period/i.test(line)) ||
       (/\bsurvival period/i.test(askedText) && /survival period/i.test(line)) ||
       (/\bgrace period/i.test(askedText) && /grace period/i.test(line)) ||
@@ -1736,7 +1885,10 @@ async function answerPolicyQuestionInner(args: PolicyAnswerArgs): Promise<Policy
       subjects.some((sub) => new RegExp("\\b(?:" + sub + ")", "i").test(line)) ||
       (/\bexclu\w*/i.test(askedText) && !subject && /exclu/i.test(line));
     const conditions: RawCandidate[] = [];
-    for (const [docId, pages] of read) for (const page of pages) for (const line of page.conditions) {
+    if(alternativeIntent){
+      for(const docId of namedDocs) for(const page of pagesByDoc.get(docId)??[]) for(const clause of hospitalCashAlternativeClauses(page.text,hospitalCashRelationFooterPrefix(pagesByDoc.get(docId)??[],docs.get(docId)?.insurer??null)))
+        for(const ownerId of speaksFor.get(docId)??[]) conditions.push({id:"condition:"+docId+":"+page.page+":"+clause.index,source:"condition",topic:"conditions",title:"Condition",ownerName:personName(ownerId),kind:"policy_fact",subjectId:ownerId,policyId:docId,documentHash:docs.get(docId)?.file_hash??null,page:page.page,text:clause.quote,amount:null,currency:null,quote:clause.quote,start:null,end:null});
+    }else for (const [docId, pages] of read) for (const page of pages) for (const line of page.conditions) {
       if (!wants(line.line + " " + (line.heading ?? ""))) continue;
       const heading = line.heading ? line.heading.replace(/^[A-Z][A-Z &'-]+$/, (h) => h.charAt(0) + h.slice(1).toLowerCase()) + ": " : "";
       for (const ownerId of speaksFor.get(docId) ?? []) conditions.push({ id: "condition:" + docId + ":" + line.page + ":" + line.index, source: "condition", topic: "conditions", title: "Condition",
@@ -1745,7 +1897,10 @@ async function answerPolicyQuestionInner(args: PolicyAnswerArgs): Promise<Policy
     }
     // A benefit topic that also appears in the conditions ("dental" in the
     // exclusions and in a benefit table) is answered with both.
-    if (conditions.filter((c) => inScope(c.policyId)).length) {
+    if(alternativeIntent){
+      candidates.splice(0,candidates.length,...conditions.filter(c=>inScope(c.policyId)&&hospitalCashAlternativeSource(c.quote??"")));
+      if(!candidates.length)return result({});
+    }else if (conditions.filter((c) => inScope(c.policyId)).length) {
       if (topics.some((t) => ["dental", "maternity", "outpatient"].includes(t.key))) candidates.push(...conditions);
       else candidates.splice(0, candidates.length, ...conditions);
     }
@@ -2188,7 +2343,7 @@ async function answerPolicyQuestionInner(args: PolicyAnswerArgs): Promise<Policy
   // actual current linked personal page, without inventing actor authority.
   type PrintedRole={kind:"ocr_share_unclear"|"native_daily_table";text:string;excerpt:string;quote:string;amount:number|null;currency:string|null};
   const roleWitnesses=new Map<RawCandidate,{candidate:RawCandidate;role:PrintedRole;page:string}>();
-  const currentPrintedRole=async(c:RawCandidate,role:PrintedRole,priorPage:string)=>{
+  const currentPersonalPage=async(c:RawCandidate,priorPage:string,method:"native"|"ocr")=>{
     if(c.page==null||!c.documentHash||!c.quote||!args.people.some(p=>p.id===c.subjectId))return false;
     const exclusions=await query<{present:boolean}>("SELECT to_regclass('public.policy_member_exclusions') IS NOT NULL AS present").catch(()=>null);
     if(!exclusions||exclusions.rows.length!==1)return false;
@@ -2204,13 +2359,35 @@ async function answerPolicyQuestionInner(args: PolicyAnswerArgs): Promise<Policy
         AND p.document_role='personal_schedule' AND p.personal_coverage_confirmed=true
         AND to_jsonb(pp)->>'extraction_method'=$6 AND pm.source<>'scheme_reference_match'
         AND NOT EXISTS(SELECT 1 FROM policy_members x WHERE x.account_id=p.account_id AND x.policy_id=p.id AND x.family_member_id<>f.id)
-        ${noExclusion}`,[args.accountId,c.subjectId,c.policyId,c.page,c.documentHash,role.kind==="ocr_share_unclear"?"ocr":"native"]).catch(()=>null);
-    if(!fresh||fresh.rows.length!==1||fresh.rows[0].text!==priorPage)return false;
+        ${noExclusion}`,[args.accountId,c.subjectId,c.policyId,c.page,c.documentHash,method]).catch(()=>null);
+    return !!fresh&&fresh.rows.length===1&&fresh.rows[0].text===priorPage;
+  };
+  const currentPersonalPolicyPages=async(c:RawCandidate)=>{
+    if(c.page==null||!c.documentHash||!c.quote||!args.people.some(p=>p.id===c.subjectId))return null;
+    const exclusions=await query<{present:boolean}>("SELECT to_regclass('public.policy_member_exclusions') IS NOT NULL AS present").catch(()=>null);
+    if(!exclusions||exclusions.rows.length!==1)return null;
+    const noExclusion=exclusions.rows[0].present?`AND NOT EXISTS(SELECT 1 FROM policy_member_exclusions x WHERE x.account_id=p.account_id AND x.policy_id=p.id AND x.family_member_id=f.id)`:"";
+    const fresh=await query<{page:number;text:string;method:string|null}>(`SELECT pp.page_number AS page,pp.text,to_jsonb(pp)->>'extraction_method' AS method FROM policies p JOIN accounts a ON a.id=p.account_id
+      JOIN family_members f ON f.id=$2 AND f.account_id=p.account_id
+      JOIN policy_members pm ON pm.policy_id=p.id AND pm.account_id=p.account_id AND pm.family_member_id=f.id
+      JOIN policy_pages pp ON pp.policy_id=p.id AND pp.account_id=p.account_id
+      WHERE p.account_id=$1 AND p.id=$3 AND p.family_member_id=f.id AND p.file_hash=$4
+        AND ${activePredicate("p")} AND ${activePredicate("a")} AND ${activePredicate("f")}
+        AND p.superseded_at IS NULL AND p.processing_status='ready' AND p.quarantine_status='scan_clean'
+        AND p.scanned_at IS NOT NULL AND NULLIF(p.scan_provider,'') IS NOT NULL
+        AND p.document_role='personal_schedule' AND p.personal_coverage_confirmed=true
+        AND pm.source<>'scheme_reference_match'
+        AND NOT EXISTS(SELECT 1 FROM policy_members x WHERE x.account_id=p.account_id AND x.policy_id=p.id AND x.family_member_id<>f.id)
+        ${noExclusion} ORDER BY pp.page_number`,[args.accountId,c.subjectId,c.policyId,c.documentHash]).catch(()=>null);
+    return fresh?.rows??null;
+  };
+  const currentPrintedRole=async(c:RawCandidate,role:PrintedRole,priorPage:string)=>{
+    if(!await currentPersonalPage(c,priorPage,role.kind==="ocr_share_unclear"?"ocr":"native"))return false;
     if(role.kind==="ocr_share_unclear"){
-      const shape=ocrUnclearShareSource(fresh.rows[0].text,role.quote);
+      const shape=ocrUnclearShareSource(priorPage,role.quote);
       return !!shape&&normalPassage(shape.label)===normalPassage(c.title)&&shape.text===role.text&&shape.excerpt===role.excerpt;
     }
-    const shape=nativeDailyTableSources(fresh.rows[0].text).find(x=>x.quote===role.quote&&normalPassage(x.label)===normalPassage(c.title));
+    const shape=nativeDailyTableSources(priorPage).find(x=>x.quote===role.quote&&normalPassage(x.label)===normalPassage(c.title));
     return !!shape&&shape.text===role.text&&shape.amount===role.amount&&shape.currency===role.currency;
   };
   for(const c of candidates){
@@ -2499,6 +2676,31 @@ async function answerPolicyQuestionInner(args: PolicyAnswerArgs): Promise<Policy
     return result({handled:true,kept:[{...a,text:duration,amount:null,currency:null}],rejected:[],
       answer:{...empty(),summary:docName(a.policyId)+" prints: "+duration+".",citations:[citation],confidence:"partial_match",
         verifiedPolicyFactsOnly:true,verifiedPolicyFigures:[]}});
+  }
+  if(alternativeIntent){
+    // The explicit named product must resolve to one current personal
+    // document of the one selected person, not a guide or other plan.
+    if(args.people.length!==1||namedDocs.length!==1||isGuide(namedDocs[0]))return result({});
+    const own=kept.filter(a=>a.source==="condition"&&a.policyId===namedDocs[0]&&a.subjectId===args.people[0].id&&
+      !outdated(a.policyId)&&hospitalCashAlternativeSource(a.passage));
+    if(own.length!==1)return result({});
+    const a=own[0],raw=candidates.find(c=>c.id===a.id&&c.subjectId===a.subjectId&&c.policyId===a.policyId&&c.page===a.page&&normalPassage(c.quote??"")===normalPassage(a.passage));
+    const pages=pagesByDoc.get(a.policyId)??[],priorPage=pages.find(p=>p.page===a.page);
+    const issuer=docs.get(a.policyId)?.insurer??null;
+    const footer=hospitalCashRelationFooterPrefix(pages,issuer);
+    if(!footer&&hospitalCashRelationSourceStatus(issuer))return result({});
+    const relationLines=pages.flatMap(p=>hospitalCashAlternativeClauses(p.text,footer).map(clause=>({page:p.page,line:clause.quote})));
+    if(!raw||!priorPage||relationLines.length!==1||relationLines[0].page!==a.page||
+       normalPassage(relationLines[0].line)!==normalPassage(a.passage)||!hospitalCashAlternativeSource(relationLines[0].line))return result({});
+    const fresh=await currentPersonalPolicyPages(raw);
+    if(!fresh||!hospitalCashRelationPagesMatch(pages,fresh,a.page!,a.passage))return result({});
+    const citation:ChatCitation={...cite(a),personalEvidence:false,evidenceLabel:"Printed document wording",notConfirmedCurrent:true};
+    const sourceStatus=hospitalCashRelationSourceStatus(footer);
+    const sourceLead=docName(a.policyId)+(sourceStatus?" (marked “"+sourceStatus+"”)":"")+" prints: ";
+    alternativeFinal=true;sourceOnlyCapBlocked=true;
+    return result({handled:true,kept:[a],rejected:[],answer:{...empty(),
+      summary:sourceLead+a.passage+" This wording does not confirm current cover.",citations:[citation],confidence:"partial_match",
+      verifiedPolicyFactsOnly:true,verifiedPolicyFigures:[]}});
   }
   const line = (a: Candidate) => {
     const dated = dateOf(a.policyId), who = args.people.length > 1 ? a.ownerName + " · " : "";

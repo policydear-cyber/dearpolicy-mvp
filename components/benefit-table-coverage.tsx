@@ -70,7 +70,7 @@ type Cover={personId:string;coverKey:string;notInForce?:string|null;product:stri
   premiumCurrency?:string|null;
   /** The currency is the household's own setting, applied when shown (lib/benefit-table/household-currency.ts). */
   fromSettings?:boolean;};
-type Row=SummaryRow&{coverKey:string;source:Source;product?:string|null;coverLine?:boolean;fromSettings?:boolean};
+type Row=SummaryRow&Partial<Pick<import("@/lib/benefit-table/assemble").TableRow,"personId"|"person"|"linkWhy"|"coverSource"|"baseSource"|"column"|"cover"|"plan">>&{coverKey:string;source:Source;product?:string|null;coverLine?:boolean;fromSettings?:boolean};
 type Person={id:string;name:string;covers:Cover[];rows:Row[];
   /** The person's schedule lines (what Home's tiles count), from GET /api/benefit-table. Optional: an older server sends none. */
   scheduleLines?:{policyId:string;category:string}[];
@@ -106,9 +106,60 @@ const riderName=(c:{product:string;cover:string;plan:string|null;riderOf?:string
 const plural=(n:number,one:string,many=one+"s")=>`${n} ${n===1?one:many}`;
 
 /** The page a figure is printed on, opened in the stored document (the Documents page's Preview). */
-function PageLink({source}:{source:Source}){
-  return <a className="pg" href={`/api/policies/${source.documentId}/file#page=${source.page}`} target="_blank" rel="noopener noreferrer"
+function PageLink({source,review=false}:{source:Source;review?:boolean}){
+  return <a className="pg" style={review?{minWidth:44,minHeight:44,justifyContent:"center",textDecoration:"underline",textUnderlineOffset:"0.2em"}:undefined}
+    href={`/api/policies/${source.documentId}/file#page=${source.page}`} target="_blank" rel="noopener noreferrer"
     title={`Open page ${source.page} of ${source.document}`} aria-label={`Page ${source.page} of ${source.document}`}>p.&nbsp;{source.page}</a>;
+}
+
+// A7 keeps the wording of a rejected certificate separate from every linked cover.
+const certificateReason="This certificate's cover could not be verified. Its wording is shown for review.";
+function certificateWording(p:Person,data:BenefitTableData){
+  const groups=new Map<string,Row[]>();
+  if(!p.covers.some(c=>c.personId===p.id)||data.people.some(other=>other!==p&&
+    (other.id===p.id||sameNameInFamily(p.name,[other.name]))))return [];
+  for(const r of p.rows){
+    if(r.coverKey!==""||r.cover!==""||r.product!==""||r.plan!==null||r.column!==null||
+      r.figure.kind!=="none"||r.figure.why!==certificateReason||r.linkWhy!==certificateReason||
+      r.coverSource||r.baseSource!==null||r.base!==null||r.notInForce||r.coverEnded||
+      !p.id||!p.name||r.personId!==p.id||r.person!==p.name)continue;
+    const s=r.source;
+    if(!s||!s.documentId||!/^[a-zA-Z0-9_-]+$/.test(s.documentId)||!s.document?.trim()||
+      !Number.isSafeInteger(s.page)||s.page<1||!s.excerpt?.trim()||!r.benefit?.trim())continue;
+    if(p.rows.some(x=>x.source.documentId===s.documentId&&(x.personId!==p.id||x.person!==p.name||x.coverKey!=="")))continue;
+    const docs=data.documents.filter(d=>d.id===s.documentId);
+    if(docs.length!==1||docs[0].state!=="read"||docs[0].noCover||
+      docs[0].hold!=null||(docs[0].unreadPages!==undefined&&
+        (!Array.isArray(docs[0].unreadPages)||docs[0].unreadPages.length!==0))||
+      data.people.some(other=>other.covers.some(c=>c.source.documentId===s.documentId)||
+        (other.id!==p.id&&other.rows.some(x=>x.source.documentId===s.documentId))))continue;
+    const rows=groups.get(s.documentId)??[];
+    rows.push(r);
+    groups.set(s.documentId,rows);
+  }
+  return [...groups.values()];
+}
+
+function CertificateWording({rows}:{rows:Row[]}){
+  return <details data-testid="certificate-wording" style={{marginBlock:"var(--sp-3)",padding:"var(--sp-3)",border:"1px solid var(--line)",borderRadius:12,overflowWrap:"anywhere"}}>
+    <summary style={{cursor:"pointer",minHeight:44,fontWeight:650}}>Unverified certificate wording · {plural(rows.length,"line")}</summary>
+    <p style={{marginTop:"var(--sp-2)"}}><strong>{rows[0].source.document}</strong></p>
+    <p>We couldn’t verify cover on this certificate. These lines aren’t counted as benefits. Open the page to check the terms.</p>
+    <ul style={{paddingInlineStart:"1.25em"}}>{rows.map((r,i)=>{
+      // Only repeat a complete, uncomplicated printed share. Never use another card's sum or echo a raw amount.
+      const share=r.figure.kind==="none"&&r.figure.share;
+      const label=/^[\p{L}][\p{L} &’-]{0,95}$/u.test(r.benefit)&&(r.source.excerpt===r.benefit||r.source.excerpt.startsWith(r.benefit+" "))?r.benefit:"Certificate wording";
+      const printed=label===r.benefit&&r.pays==="percent"&&share&&!share.held&&!share.capMissing&&!share.capWords&&share.percent===r.percent&&
+        share.percent>0&&share.of==="the Sum Insured"&&!r.conditions?.length&&
+        r.source.excerpt===label+" "+share.percent+"% of the Sum Insured";
+      return <li key={i} style={{marginBlock:"var(--sp-2)"}}>
+        <div style={{display:"flex",alignItems:"center",gap:"var(--sp-2)",flexWrap:"wrap"}}>
+          <span style={{flex:"1 1 8em",minWidth:0}}>{printed?<q>{r.source.excerpt}</q>:label}</span>
+          <PageLink review source={r.source}/>
+        </div>
+      </li>;
+    })}</ul>
+  </details>;
 }
 
 /** A benefit's name with its detail line, and what it pays: the cells of a key-benefit row or of a table row. */
@@ -392,7 +443,7 @@ export function BenefitTableCoverage({data:sent,reload}:{data:BenefitTableData;r
   // Once anyone has cover here, everyone in the family is listed, so a person with none (a child with only a premium
   // record, say) is said to have none shown instead of silently missing from the page.
   // A row that is only what the policy costs ("Total Premium Payable") is not something it pays: left off this page.
-  const listed=people.length?data.people.map(p=>({...p,rows:p.rows.filter(r=>!paymentOnlyRow(r.benefit))})):[];
+  const listed=people.length?data.people.map(p=>({...p,wording:certificateWording(p,data),rows:p.rows.filter(r=>r.coverKey!==""&&r.linkWhy!==certificateReason&&!paymentOnlyRow(r.benefit))})):[];
   // The page-number hint and the amounts footer only when something with a page or an amount is on the page (round 30).
   // A part whose first line is a benefit row or cover this page already shows (the same words on the same page of the same
   // document) is not said to be missing from the summary: it is shown above (TE2 #985).
@@ -446,6 +497,7 @@ export function BenefitTableCoverage({data:sent,reload}:{data:BenefitTableData;r
       {person.covers.some(c=>c.fromSettings||rowsForCover(c,person.covers,person.rows).rows.some(r=>r.fromSettings))?<p className="muted cov-reading" data-testid="table-currency-note">{CURRENCY_NOTE_ONCE}</p>:null}
       {(()=>{const policyPremiums=sharedPolicyPremiums(person.covers);const card=(ci:number)=>{const c=person.covers[ci];const shown=rowsForCover(c,person.covers,person.rows);return <CoverCard key={c.coverKey+c.source.documentId+c.source.page} cover={c} rows={shown.rows} listedWith={shown.listedWith} reading={waiting.length>0} shared={sharedCoverText(data.people,person,c,shown.rows)} sameAs={repeats.get(`${person.id}:${ci}`)} policyPremium={policyPremiums.get(ci)} person={person.name}/>;};
         return groupRiders(person.covers,c=>{if(!c.riderOf||c.notInForce)return false;const shown=rowsForCover(c,person.covers,person.rows);return askless(shown.rows,shown.listedWith,!!waitingNote(c,shown.rows)||(c.sumInsured==null&&noSumText(c).includes("not checked")));}).map(seg=>seg.riders?<details className="cov-riders" data-testid="table-riders" key={"riders"+seg.indexes[0]}><summary>{ridersLabel(seg.indexes.map(i=>riderName(person.covers[i])),seg.indexes.length)}</summary>{seg.indexes.map(card)}</details>:card(seg.indexes[0]));})()}
+      {person.wording.map(rows=><CertificateWording key={JSON.stringify(rows.map(r=>r.source))} rows={rows}/>)}
       <EndedLines person={person}/>
       <TellUs about={{personId:person.id}} name={person.name} fixed={fixedPeople.includes(person.id)}/>
     </section>);})()}
