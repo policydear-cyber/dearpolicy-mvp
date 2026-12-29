@@ -96,6 +96,8 @@ export type PolicyDate = {
   pastBirthday?: import("@/lib/policies/person-end-words").PastBirthday; changeBy?: string;
   /** Home and Life stages only (cover-continues.ts, TE2 round 204): the insurer's letter says the cover goes on past endsOn, in its own words. */
   continues?: string;
+  /** The insurer's letter ends the whole policy on endsOn, a day still to come and sooner than its schedule prints: its sentence. */
+  endsEarly?: string;
   /** Days from today to endsOn (negative once it has passed). */
   daysLeft: number | null;
   startedOn: string | null;

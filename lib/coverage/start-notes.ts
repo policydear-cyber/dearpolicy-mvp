@@ -2,7 +2,7 @@ import { activePredicate } from "@/lib/lifecycle/scopes";
 import { query } from "@/lib/db/client";
 import { COVER_START_SQL, coverStartsLater } from "@/lib/coverage/cover-starts-later";
 import { DATING_ROLES } from "@/lib/coverage/new-policy-wait";
-import { datedStarts, type StartDocument } from "@/lib/coverage/not-started";
+import { NOT_BEGUN_SQL, datedStarts, type StartDocument } from "@/lib/coverage/not-started";
 import { normalizedIdentifier } from "@/lib/policies/document-name";
 import { dayOf, dayText } from "@/lib/policies/policy-dates";
 
@@ -21,8 +21,9 @@ export async function coverStartDays(accountId: string, covers: readonly { perso
   if (!documentIds.length) return out;
   const { rows } = await query<StartDocument & { asked: boolean }>(
     `SELECT p.id::text,p.document_role,p.effective_date::text,p.policy_number,p.id=ANY($2::uuid[]) asked,
-            CASE WHEN p.document_role=ANY($3::text[]) THEN (SELECT string_agg(w.text,E'\\n' ORDER BY w.page_number) FROM policy_pages w WHERE w.policy_id=p.id AND w.account_id=p.account_id AND w.text ~* $4) END start_text
-       FROM policies p WHERE p.account_id=$1 AND ${activePredicate("p")}`, [accountId, documentIds, DATING_ROLES, COVER_START_SQL]);
+            CASE WHEN p.document_role=ANY($3::text[]) THEN (SELECT string_agg(w.text,E'\\n' ORDER BY w.page_number) FROM policy_pages w WHERE w.policy_id=p.id AND w.account_id=p.account_id AND w.text ~* $4) END start_text,
+            CASE WHEN p.document_role='insurer_letter' THEN (SELECT string_agg(w.text,E'\\n' ORDER BY w.page_number) FROM policy_pages w WHERE w.policy_id=p.id AND w.account_id=p.account_id AND EXISTS(SELECT 1 FROM policy_pages x WHERE x.policy_id=p.id AND x.account_id=p.account_id AND x.text ~* $5)) END letter_text
+       FROM policies p WHERE p.account_id=$1 AND ${activePredicate("p")}`, [accountId, documentIds, DATING_ROLES, COVER_START_SQL, NOT_BEGUN_SQL]);
   const late = rows.filter((r) => r.asked && DATING_ROLES.includes(r.document_role ?? "") && coverStartsLater(r.start_text, r.effective_date) != null);
   for (const [id, from] of datedStarts(late, rows, today)) { const day = dayOf(from); if (day != null && day > today) out.set(id, dayText(day)); }
   return out;
