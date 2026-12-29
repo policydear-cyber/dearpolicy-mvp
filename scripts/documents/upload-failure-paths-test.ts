@@ -550,6 +550,130 @@ test("the finish summary distinguishes pages not yet read from pages actually un
   assert.equal(notReadPagesAdvice(mixed)!.next, "Use Read again later to read them.");
 });
 
+test("same clear image page recovers through an explicit second offline reader call; unavailable and unreadable remain different", async () => {
+  // Real synthetic raster content, not the existing tiny placeholder image. No actual OCR competence or automatic worker retry is claimed.
+  const { default: sharp } = await import("sharp");
+  const { createHash } = await import("node:crypto");
+  const { extractPdfPages } = await import("@/lib/documents/pdf");
+  const { completePdfPagesWithOcr, pagesNeedingOcr } = await import("@/lib/documents/ocr");
+  const { evidenceFor } = await import("@/lib/documents/evidence");
+  const bd = await import("@/lib/documents/ocr-baidu");
+  const db = await installed();
+  const account = "00000000-0000-4000-8000-0000000e0b02";
+  await db.query("INSERT INTO accounts(id,name) VALUES($1,'Made-up clear-page OCR household')", [account]);
+  const line = "Avery Example: Accident benefit S$25,000, only for listed accidental injuries.";
+  const rasterLines = ["SYNTHETIC TEST DOCUMENT", "Avery Example: Accident benefit S$25,000,", "only for listed accidental injuries."];
+  const escaped = (s: string) => s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+  const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1600" viewBox="0 0 1200 1600"><rect width="1200" height="1600" fill="white"/>' +
+    rasterLines.map((s,i)=>'<text x="60" y="'+(140+i*75)+'" fill="black" font-family="sans-serif" font-size="43">'+escaped(s)+'</text>').join("")+"</svg>");
+  const clearRaster = await sharp(svg).png().toBuffer();
+  const blurredRaster = await sharp(clearRaster).blur(30).png().toBuffer();
+  const hash = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
+  const clearMeta=await sharp(clearRaster).metadata(), blurredMeta=await sharp(blurredRaster).metadata();
+  assert.equal(clearMeta.width,1200);assert.equal(clearMeta.height,1600);assert.equal(blurredMeta.width,1200);assert.equal(blurredMeta.height,1600);
+  assert.notEqual(hash(clearRaster),hash(blurredRaster));
+  const clearStats=await sharp(clearRaster).removeAlpha().stats(), blurStats=await sharp(blurredRaster).removeAlpha().stats();
+  assert.ok(clearStats.channels[0].min < 30 && clearStats.channels[0].max > 240,"clear raster has dark ink and a white page");
+  assert.ok(blurStats.channels[0].stdev < clearStats.channels[0].stdev,"blur reduces contrast in the separate synthetic image");
+  const makePdf=async(raster:Uint8Array)=>{
+    const pdf=await PDFDocument.create(),font=await pdf.embedFont(StandardFonts.Helvetica);
+    const p1=pdf.addPage([595,842]);p1.drawText("Synthetic policy schedule. Policy number: MIXED-002.",{x:40,y:780,size:11,font});
+    p1.drawText("Life assured: Avery Example. This is a made-up policy for testing only.",{x:40,y:750,size:11,font});
+    p1.drawText("Administrative documents are kept for the household's reference.",{x:40,y:720,size:11,font});
+    const p2=pdf.addPage([595,842]),image=await pdf.embedPng(raster);p2.drawImage(image,{x:0,y:0,width:595,height:842});
+    const p3=pdf.addPage([595,842]);p3.drawText("Administrative information. Please keep the original policy schedule.",{x:40,y:780,size:11,font});
+    p3.drawText("This last page has no benefit amount and is a genuine readable page.",{x:40,y:750,size:11,font});
+    return pdf.save();
+  };
+  const bytes=await makePdf(clearRaster),originalHash=hash(bytes),blurredBytes=await makePdf(blurredRaster);
+  assert.notEqual(originalHash,hash(blurredBytes));
+  assert.equal((await PDFDocument.load(bytes)).getPageCount(),3);
+  const parsed=await extractPdfPages(bytes);
+  assert.deepEqual(parsed.map(p=>p.pageNumber),[1,2,3]);
+  assert.deepEqual(pagesNeedingOcr(parsed),[2]);
+  assert.equal(parsed[1].text.trim(),"","image page has no text layer");
+  assert.ok(parsed[0].text.length>100);assert.ok(parsed[2].text.includes("no benefit amount"));
+  const originalNative=[parsed[0].text,parsed[2].text];
+  const env={
+    BAIDU_AISTUDIO_TOKEN:"synthetic-not-real",BAIDU_OCR_ENABLED:"1",BAIDU_PADDLEOCR_MODEL:"PaddleOCR-VL-1.6",
+    BAIDU_OCR_BASE_URL:"https://fake-baidu.test",BAIDU_OCR_RESULT_HOSTS:"fake-baidu-bucket.test",BAIDU_OCR_SUBMIT:"upload",
+    BAIDU_OCR_POLL_INTERVAL_MS:"1",BAIDU_OCR_COOLDOWN_MS:"0",BAIDU_OCR_PROBE_STEP_MS:"0",BAIDU_OCR_CONNECT_RETRIES:"0",
+    MODEL_RETRY_WINDOW_MS:"1000",READING_MODEL:"openai:gpt-6-luna",OPENAI_API_KEY:"dummy-not-a-key",OPENAI_BASE_URL:"http://fake-openai.test/v1",OCR_AI_READER:"off",
+  };
+  const previous=Object.entries(env).map(([k])=>[k,process.env[k]] as const);
+  const previousFetch=globalThis.fetch;
+  let mode:"unavailable"|"recovered"|"blurred"="unavailable";
+  const posts:{mode:string;pages:number}[]=[];let polls=0,reads=0,backup=0,unexpected=0,handoffs=0;
+  const json=(body:unknown)=>new Response(JSON.stringify(body),{status:200,headers:{"content-type":"application/json"}});
+  const refused=()=>new TypeError("fetch failed",{cause:Object.assign(new Error("synthetic connection refused"),{code:"ECONNREFUSED"})});
+  try {
+    Object.assign(process.env,env);
+    bd.setBaiduTransportForTests("fetch");
+    bd.setBaiduHandoffForTests({stage:async()=>{handoffs++;throw new Error("synthetic handoff forbidden");},remove:async()=>{handoffs++;throw new Error("synthetic handoff forbidden");}});
+    globalThis.fetch=(async(input:RequestInfo|URL,init?:RequestInit)=>{
+      const url=typeof input==="string"?input:input instanceof URL?input.href:input.url,method=init?.method??"GET";
+      if(url==="https://fake-baidu.test/api/v2/ocr/jobs"&&method==="POST"){
+        assert.ok(init?.body instanceof FormData);
+        const form=init.body;assert.equal(form.get("model"),"PaddleOCR-VL-1.6");
+        const file=[...form.values()].find(v=>typeof v!=="string");assert.ok(file&&typeof file!=="string");
+        const subset=new Uint8Array(await file.arrayBuffer());const subsetPages=await extractPdfPages(subset);
+        assert.equal((await PDFDocument.load(subset)).getPageCount(),1);
+        assert.deepEqual(subsetPages.map(p=>p.pageNumber),[1]);assert.deepEqual(pagesNeedingOcr(subsetPages),[1]);
+        posts.push({mode,pages:subsetPages.length});
+        if(mode!=="recovered")throw refused();
+        return json({code:0,msg:"ok",data:{jobId:"synthetic-mixed-recovery"}});
+      }
+      if(url==="https://fake-baidu.test/api/v2/ocr/jobs/synthetic-mixed-recovery"&&method==="GET"&&mode==="recovered"){
+        polls++;return json({code:0,data:{jobId:"synthetic-mixed-recovery",state:"done",model:"PaddleOCR-VL-1.6",extractProgress:{totalPages:1,extractedPages:1},resultUrl:{jsonUrl:"https://fake-baidu-bucket.test/mixed.jsonl"}}});
+      }
+      if(url==="https://fake-baidu-bucket.test/mixed.jsonl"&&method==="GET"&&mode==="recovered"){
+        reads++;assert.equal(new Headers(init?.headers).get("authorization"),null);
+        return new Response(JSON.stringify({result:{layoutParsingResults:[{markdown:{text:line,images:{}},prunedResult:{}}],dataInfo:{numPages:1}}})+"\n",{status:200,headers:{"content-type":"application/jsonl"}});
+      }
+      // Explicit unreadable verdict from the same existing offline fallback contract, not a newly configured live reader.
+      if(url==="http://fake-openai.test/v1/chat/completions"&&method==="POST"&&mode==="blurred"){
+        backup++;const body=JSON.parse(String(init?.body??"{}"));
+        const asked=String(body?.messages?.[1]?.content?.[1]?.text??"").match(/in this order: ([\d, ]+)\./)?.[1].split(",").map((n:string)=>Number(n.trim()))??[];
+        assert.deepEqual(asked,[2]);
+        return json({id:"synthetic-blurred",model:"gpt-6-luna",choices:[{message:{content:JSON.stringify({pages:[{pageNumber:2,text:"",orientation:"upright",rotation:0,legibility:"unreadable"}]})},finish_reason:"stop"}],usage:{prompt_tokens:100,completion_tokens:20}});
+      }
+      unexpected++;throw Error("unexpected outbound request in synthetic mixed-page test");
+    }) as typeof fetch;
+    const readSame=async(input:Uint8Array)=>{await bd.resetBaiduCooldown();return completePdfPagesWithOcr({accountId:account,bytes:input,pages:await extractPdfPages(input)});};
+    const unchanged=(p:Awaited<ReturnType<typeof readSame>>)=>{assert.deepEqual(p.map(x=>x.pageNumber),[1,2,3]);assert.deepEqual([p[0].text,p[2].text],originalNative);assert.ok(!p[0].notRead&&!p[2].notRead&&!p[0].unreadable&&!p[2].unreadable);};
+    const first=await readSame(bytes);unchanged(first);assert.equal(hash(bytes),originalHash);
+    assert.equal(first[1].notRead,true);assert.equal(first[1].unreadable,true);assert.equal(first[1].text.trim(),"");
+    const before=storedNotes(first);assert.deepEqual(unreadPageNumbers(before),[2]);
+    assert.equal(notReadPagesAdvice(before)?.what,errors.notReadPagesNote([2]));
+    assert.equal(unreadablePagesAdvice(before),null);assert.equal(documentReadLabel({processing_status:"ready",processing_message:before}).fullyRead,false);
+    const beforeSummary=readingFinishedSummary([{processing_status:"ready",processing_message:before}],name);
+    assert.match(beforeSummary.text,/DearPolicy hasn't read page 2/);assert.doesNotMatch(beforeSummary.text,/clearer|automatically|couldn't read page 2/i);
+    assert.equal(evidenceFor({pageText:first[1].text,quote:line,name:"Avery Example",amount:25000,amountKind:"money",currency:"SGD"}).verified,false);
+    assert.equal(backup,0);assert.equal(reads,0);
+    mode="recovered";
+    // Intentional second in-process adapter call with original bytes, NOT an automatic retry, job, or new upload.
+    const after=await readSame(bytes);unchanged(after);assert.equal(hash(bytes),originalHash);
+    assert.equal(after[1].extractionMethod,"ocr");assert.equal(after[1].text,line);assert.ok(!after[1].notRead&&!after[1].unreadable);
+    assert.deepEqual(unreadPageNumbers(storedNotes(after)),[]);assert.equal(documentReadLabel({processing_status:"ready",processing_message:storedNotes(after)}).fullyRead,true);
+    const exact={quote:line,name:"Avery Example",amount:25000,amountKind:"money" as const,currency:"SGD"};
+    assert.deepEqual(evidenceFor({...exact,pageText:after[1].text}),{start:0,end:line.length,verified:true});
+    for(const p of [after[0],after[2]])assert.equal(evidenceFor({...exact,pageText:p.text}).verified,false);
+    assert.equal(polls,1);assert.equal(reads,1);assert.equal(backup,0);
+    mode="blurred";process.env.OCR_AI_READER="on";
+    const unreadable=await readSame(blurredBytes);unchanged(unreadable);
+    assert.equal(unreadable[1].unreadable,true);assert.ok(!unreadable[1].notRead);assert.equal(unreadable[1].text.trim(),"");
+    const blurredNote=storedNotes(unreadable);assert.deepEqual(unreadPageNumbers(blurredNote),[2]);
+    assert.equal(notReadPagesAdvice(blurredNote),null);assert.equal(unreadablePagesAdvice(blurredNote)?.what,errors.unreadablePagesNote([2]));
+    assert.match(unreadablePagesAdvice(blurredNote)!.next,/clearer copy/);
+    assert.equal(documentReadLabel({processing_status:"ready",processing_message:blurredNote}).fullyRead,false);
+    assert.equal(backup,1);assert.equal(unexpected,0);assert.equal(handoffs,0);
+    assert.deepEqual(posts,[{mode:"unavailable",pages:1},{mode:"recovered",pages:1},{mode:"blurred",pages:1}]);
+  } finally {
+    globalThis.fetch=previousFetch;for(const [k,v] of previous){if(v==null)delete process.env[k];else process.env[k]=v;}
+    bd.setBaiduHandoffForTests(null);await bd.resetBaiduCooldown();
+  }
+});
+
 test("a blank page with nothing printed is not called unread; only a fully read document is labelled Ready", () => {
   assert.equal(documentReadLabel({ processing_status: "ready", processing_message: "Ready." }).label, "Ready");
   assert.equal(documentReadLabel({ processing_status: "ready", processing_message: "Ready." }).fullyRead, true);
