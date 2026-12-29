@@ -44,7 +44,11 @@ const KEEP = new Set(["insured", "insure", "insures", "insuring", "ensure", "ens
   "rental", "termed", "terms", "assure", "assured", "annually", "annual", "months", "monthly", "waiting", "writing", "wanting", "bonus", "bones", "boons", "surgery", "sugary",
   "stroke", "strike", "strokes", "cancer", "cancel", "canceled", "cancelled", "ward", "word", "work", "warded", "worded", "limit", "limits", "limb", "limbs", "travel",
   "personal", "personnel", "dengue", "tongue", "accident", "accidents", "incident", "incidents", "integrated", "intended", "statement", "statements", "settlement",
-  "receipt", "recipe", "receive", "renewal", "removal", "renews", "reviews", "review", "expires", "express", "lapsed", "lapses", "passed", "relapsed", "matures", "natures"]);
+  "receipt", "recipe", "receive", "renewal", "removal", "renews", "reviews", "review", "expires", "express", "lapsed", "lapses", "passed", "relapsed", "matures", "natures",
+  // Ordinary grammatical connectors and payer/role/scope words are not
+  // approximate product mentions. While must never become Whole merely
+  // because a Whole Life holding exists.
+  "while", "where", "whose", "which", "whether", "when", "until", "unless", "before", "after", "during", "outside", "inside", "without", "within", "except", "rather", "instead", "other", "both", "either", "neither", "separate", "separately", "previous", "prior", "following", "leave", "leaving", "moved", "moving", "transfer", "transferred", "normal", "standard", "payer", "payers", "paying", "paid", "pays", "payment", "payments", "cost", "costs", "bill", "bills", "charge", "charges", "fees", "owed", "owes", "owing", "myself", "yourself", "herself", "himself"]);
 
 /** Short forms households type ("hosp?", "prem", "endow"): the word they stand for. */
 const SHORT: [RegExp, string][] = [[/\bhosp\b\.?/gi, "hospital"], [/\bprem\b\.?/gi, "premium"], [/\bendow\b\.?/gi, "endowment"], [/\breimb\b\.?/gi, "reimbursement"], [/\bpol\b\.?(?=\s*(?:no|number|#))/gi, "policy"]];

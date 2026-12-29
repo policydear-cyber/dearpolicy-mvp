@@ -1,3 +1,5 @@
+import { terminalCoverageScope, ordinaryProof } from "@/lib/coverage/ordinary-proof";
+import { createUserSupabaseClient } from "@/lib/db/authz-client";
 import { NextResponse } from "next/server";
 import { trustedPolicyStatePredicate } from "@/lib/policies/trusted";
 import type { NextRequest } from "next/server";
@@ -84,6 +86,9 @@ async function dashboard(request:NextRequest){
  const started=Date.now(),laps:string[]=[];let mark=started;const lap=(name:string)=>{const now=Date.now();laps.push(`${name};dur=${now-mark}`);mark=now;};
  try{
   const ctx=await requireHouseholdContext(request);lap("auth"); const accountId=ctx.householdId; const url=new URL(request.url);
+  const members=url.searchParams.getAll("familyMemberId");
+  if(members.length>1)
+    return NextResponse.json({error:"Specify only one family member."},{status:400,headers:{"Cache-Control":"no-store"}});
   // The person should never have to ask DearPolicy to read a document or
   // check its own work — opening the app is enough. after() runs this once
   // the response has been sent, without holding up the dashboard, but — unlike
@@ -107,18 +112,23 @@ async function dashboard(request:NextRequest){
   // (lib/db/once-per-request.ts), and one that fails is asked again there.
   void Promise.allSettled([printedEndMembers(accountId),personCoverEnds(accountId,singaporeDay(new Date())),startTable(accountId)]);
   const familyResult=await query<{id:string;display_name:string;preferred_name:string|null;relationship:string;under_18?:boolean;over_70?:boolean;policy_count:number;cover_count:number;application_count:number}>(FAMILY_WITH_COUNTS_SQL(),[accountId]);lap("family");
-  const requested=url.searchParams.get("familyMemberId");
+  const requested=members[0]??null;
   // With no person asked for, Home opens on the owner, unless the owner has no document on file and someone else does:
   // then on the first person with one, so a household whose papers cover only a spouse or parent does not open on
   // "No policy document … on file yet" (new-household score round 13). Every person stays one tap away.
-  const opening=openingPerson(familyResult.rows);
-  const active=familyResult.rows.find((m)=>m.id===requested)??opening??null;
+  const active=requested===null ? openingPerson(familyResult.rows) : familyResult.rows.find(m=>m.id===requested);
+  if(!active && (requested!==null || familyResult.rows.length))
+    return NextResponse.json({error:"Family member not found"},{status:404,headers:{"Cache-Control":"no-store"}});
   // An empty household is not "everything current": it has nothing on file yet.
-  if(!active)return NextResponse.json({family:[],activeMember:null,coverages:[],premiums:{monthly:0,annual:0,currency:null,totals:[],items:[],missing:[],complete:false,note:null},
+  if(!active){
+    if(!await createUserSupabaseClient(ctx.userId,terminalCoverageScope(ctx,null)).catch(()=>false))
+      return NextResponse.json({error:"Your documents changed. Refresh to check this cover."},{status:409,headers:{"Cache-Control":"no-store"}});
+    return NextResponse.json({family:[],activeMember:null,coverages:[],premiums:{monthly:0,annual:0,currency:null,totals:[],items:[],missing:[],complete:false,note:null},
     reminders:[{kind:"family",title:"Add your family and upload a policy",detail:"Nothing is on file yet. Add who is in your family, then upload a policy schedule or certificate so DearPolicy can show what it covers and costs.",href:"/"}],
-    unclaimed:[],quality:{needsReview:0,referenceDocs:0,personalDocs:0},empty:true});
+    unclaimed:[],quality:{needsReview:0,referenceDocs:0,personalDocs:0},empty:true},{headers:{"Cache-Control":"no-store"}});
+  }
 
-  const coverageRows=await query<{id:string;policy_id:string;category:string;amount:string|null;currency:string|null;coverage_product_name:string|null;policy_key:string;document_product_name:string|null;policy_type:string|null;insurer:string|null;group_policy_number:string|null;document_authority:number;effective_date:string|null;created_at:string;evidence_text:string|null;notes:string|null}>(`SELECT pc.id,p.id::text AS policy_id,pc.category,pc.amount::text,pc.currency,pc.evidence_text,pc.notes,pc.product_name AS coverage_product_name,coalesce(p.policy_number,p.id::text) AS policy_key,p.product_name AS document_product_name,p.policy_type,p.insurer,p.group_policy_number,p.document_authority,p.effective_date::text,p.created_at::text FROM policy_coverages pc JOIN policies p ON p.id=pc.policy_id AND ${activePredicate("p")} AND ${trustedPolicyStatePredicate("p")} WHERE pc.account_id=$1 AND pc.family_member_id=$2 AND pc.confirmed=true AND pc.evidence_verified=true`,[accountId,active.id]);
+  const coverageRows=await query<{version:string|null;source_page:number|null;id:string;policy_id:string;category:string;amount:string|null;currency:string|null;coverage_product_name:string|null;policy_key:string;document_product_name:string|null;policy_type:string|null;insurer:string|null;group_policy_number:string|null;document_authority:number;effective_date:string|null;created_at:string;evidence_text:string|null;notes:string|null}>(`SELECT pc.id,p.file_hash AS version,pc.source_page,p.id::text AS policy_id,pc.category,pc.amount::text,pc.currency,pc.evidence_text,pc.notes,pc.product_name AS coverage_product_name,coalesce(p.policy_number,p.id::text) AS policy_key,p.product_name AS document_product_name,p.policy_type,p.insurer,p.group_policy_number,p.document_authority,p.effective_date::text,p.created_at::text FROM policy_coverages pc JOIN policies p ON p.id=pc.policy_id AND p.account_id=pc.account_id AND ${activePredicate("p")} AND ${trustedPolicyStatePredicate("p")} WHERE pc.account_id=$1 AND pc.family_member_id=$2 AND pc.confirmed=true AND pc.evidence_verified=true`,[accountId,active.id]);
   type Chosen={policyId:string;policyType:string|null;category:string;amount:number|null;currency:string|null;evidence?:string|null;policyKey:string;productName:string|null;benefit:string|null;insurer:string|null;groupPolicyNumber:string|null;authority:number;effectiveDate:string|null;createdAt:string};
   const byPolicyCategory=new Map<string,Chosen[]>();
   // A line whose own label names a premium, waiver, fund or surrender value or the person's own share of a bill is no
@@ -130,7 +140,16 @@ async function dashboard(request:NextRequest){
   const notRenewed=await notRenewedDocumentIds(accountId,active.id).catch(()=>new Set<string>());
   lap("dates");
   const premiumReads=startPremiumReads(accountId);
-  coverageRows.rows=asBenefitLines(coverageRows.rows.filter(row=>!notRenewed.has(row.policy_id)),row=>row.evidence_text).map(row=>({...row,category:shownCategory(row.category,row.evidence_text)}));
+  const currentLines=coverageRows.rows.filter(row=>!notRenewed.has(row.policy_id));
+  const proof=await createUserSupabaseClient(ctx.userId,client=>ordinaryProof(client,ctx,active.id,currentLines));
+  const onFile=new Set<string>();
+  coverageRows.rows=asBenefitLines(currentLines,row=>row.evidence_text).flatMap(row=>{
+    const category=shownCategory(row.category,row.evidence_text);
+    const decision=proof.decisions.get(row.id);
+    if(decision&&!decision.current){onFile.add(lineCoverageCategory(category,row.evidence_text));return [];}
+    // A named sub-benefit is shown on its own Coverage row, never as a policy total.
+    return [{...row,category,amount:decision&&!decision.summary?null:row.amount}];
+  });
   for(const row of coverageRows.rows){
     const category=lineCoverageCategory(row.category,row.evidence_text);
     const key=`${row.policy_key}|${category}`; const list=byPolicyCategory.get(key)??[];
@@ -178,7 +197,7 @@ async function dashboard(request:NextRequest){
   // Dialysis or cancer treatment that main carded as Outpatient keeps a card of its own: the usual hospital plan has both (Critic on #1545).
   const benefitOnly=new Set(selected.filter(x=>!listedKind.has(x.category)&&withListed.has(x.policyKey)&&!isPolicyOwnKind(x.category,x.policyType)&&!TREATMENT_KINDS.includes(x.category)));
   // A treatment's own kind may be known only from the benefit table (TE2 on #1545); it shows only where something names it.
-  const unlistedKinds=[...new Set([...unlistedCoverKinds(selected.filter(x=>!benefitOnly.has(x)).map(x=>x.category)),...TREATMENT_KINDS])];
+  const unlistedKinds=[...new Set([...unlistedCoverKinds([...selected.filter(x=>!benefitOnly.has(x)).map(x=>x.category),...onFile]),...TREATMENT_KINDS])];
   for(const x of selected)if(!benefitOnly.has(x))docSource(x.category,x.policyId,x.productName);
   const coverageMap=new Map<string,{total:number|null;currency:string|null;count:number;policyNames:string[];displayAmount:string|null;derived:boolean;fromTable?:boolean;parts?:TilePart[];known?:KnownSum|null;planNote?:string|null}>();
   // The documents behind each part, so a part whose cover starts after today says so and is left out of the total.
@@ -323,8 +342,8 @@ async function dashboard(request:NextRequest){
     const policyName=owner.productName??ref.product_name??"Owned policy"; docSource(category,owner.policyId,owner.productName,ref.product_name); coverageMap.set(category,{total:null,currency:owner.currency,count:1,policyNames:[policyName],displayAmount:null,derived:true});
   }
 
-  const unmatchedRows=await query<{category:string;amount:string|null;evidence_text:string|null;policy_id:string;source_page:number|null}&OnFileDoc>(`SELECT pc.category,pc.amount::text,pc.evidence_text,p.id::text AS policy_id,pc.source_page,${ON_FILE_DOC_COLUMNS} FROM policy_coverages pc JOIN policies p ON p.id=pc.policy_id AND ${activePredicate("p")} AND ${trustedPolicyStatePredicate("p")} WHERE pc.account_id=$1 AND pc.family_member_id=$2 AND NOT (pc.confirmed=true AND pc.evidence_verified=true)`,[accountId,active.id]);
-  const unmatchedLines=new Map<string,number>();
+  const unmatchedRows=await query<{category:string;amount:string|null;evidence_text:string|null;policy_id:string;source_page:number|null}&OnFileDoc>(`SELECT pc.category,pc.amount::text,pc.evidence_text,p.id::text AS policy_id,pc.source_page,${ON_FILE_DOC_COLUMNS} FROM policy_coverages pc JOIN policies p ON p.id=pc.policy_id AND p.account_id=pc.account_id AND ${activePredicate("p")} AND ${trustedPolicyStatePredicate("p")} WHERE pc.account_id=$1 AND pc.family_member_id=$2 AND NOT (pc.confirmed=true AND pc.evidence_verified=true)`,[accountId,active.id]);
+  const unmatchedLines=new Map<string,number>(Array.from(onFile,c=>[c,1]));
   // A file's name names a held cover only when a person chose it and it names nobody else in the household ("Gil CI
   // certificate.pdf" never names Fay's card, TE PR 525).
   const ownWords=new Set(active.display_name.toLowerCase().split(/[^\p{L}]+/u).filter(Boolean));
@@ -394,7 +413,7 @@ async function dashboard(request:NextRequest){
   const reinstatedNote=(category:string)=>[onlyNotes.get(category)??null,gapTileNote(tileNumbers(category),gapDocs,gapNameOf(category)),waitTileNote(category,tileNumbers(category),gapDocs,today,gapNameOf(category)),newPolicyWaitNote(category,[...(tileDocs.docs.get(category)??[])].map(id=>startRows.rows.find(r=>r.id===id)).filter((r):r is NonNullable<typeof r>=>!!r),siblingRows.rows,today,onlyTile(category),CHILD_RELATION.test(active.relationship??"")),incomeStartsNote(category,[...(tileDocs.docs.get(category)??[])].flatMap(id=>startRows.rows.find(r=>r.id===id)??[]),onlyTile(category))].filter(Boolean).join(". ")||null;
   // A main kind with nothing found, though a receipt or welcome letter of the person's own plan of it is on file: no gap (TE2 round 186 #1).
   const paperOnly=await paperOnlyKinds(accountId,{id:active.id,name:active.display_name},GAP_CATEGORIES.filter(c=>statusOf(c)==="not_covered"),notRenewed,today).catch(()=>[]);
-  const categories=[...COVERAGE_CATEGORIES,...unlistedKinds.filter(c=>coverageMap.has(c))].map((category)=>{const row=coverageMap.get(category);return{category,status:statusOf(category),...(statusOf(category)==="covered"&&notStarted.has(category)?{startsText:notStarted.get(category)}:{}),...(statusOf(category)==="covered"&&tripEnded.has(category)?{endedText:tripEnded.get(category)}:{}),...(statusOf(category)==="covered"&&partOf.has(category)?{partOf:partOf.get(category)}:{}),...(paperOnly.some(x=>x.category===category)?{paperOnly:paperOnly.filter(x=>x.category===category).map(({papers,title,scheme})=>({papers,title,...(scheme?{scheme}:{})}))}:{}),reviewRequired:conflictCategories.has(category),partial:partial(category),amount:partial(category)?null:row?.total??null,displayAmount:partial(category)?null:row?.displayAmount??null,partialAmount:oneConfirmed(category,row)?row?.total??null:null,partialDisplay:oneConfirmed(category,row)?row?.displayAmount??null:null,currency:row?.currency??null,count:row?.count??0,policyNames:row?.policyNames??[],derived:row?.derived??false,fromTable:row?.fromTable??false,parts:row?.parts??null,known:row?.known??null,planNote:row?.planNote??null,...(statusOf(category)==="covered"&&category==="Death"&&jointTileNote(tileDocs.docs.get(category),jointDocs,(id)=>docNames.get(id)?.product)?{jointNote:jointTileNote(tileDocs.docs.get(category),jointDocs,(id)=>docNames.get(id)?.product)}:{}),...(statusOf(category)==="covered"&&reinstatedNote(category)?{gapNote:reinstatedNote(category)}:{}),sources:statusOf(category)==="covered"?namesWithStarts(sources.get(category),sourceDocs.get(category),starts,today,notStarted.has(category)):[],onFileDocuments:statusOf(category)==="on_file"?[...(onFileDocs.get(category)??[])].sort():[]};});
+  const categories=[...COVERAGE_CATEGORIES,...unlistedKinds.filter(c=>coverageMap.has(c)||onFile.has(c))].map((category)=>{const row=coverageMap.get(category);return{category,status:statusOf(category),...(statusOf(category)==="covered"&&notStarted.has(category)?{startsText:notStarted.get(category)}:{}),...(statusOf(category)==="covered"&&tripEnded.has(category)?{endedText:tripEnded.get(category)}:{}),...(statusOf(category)==="covered"&&partOf.has(category)?{partOf:partOf.get(category)}:{}),...(paperOnly.some(x=>x.category===category)?{paperOnly:paperOnly.filter(x=>x.category===category).map(({papers,title,scheme})=>({papers,title,...(scheme?{scheme}:{})}))}:{}),reviewRequired:conflictCategories.has(category),partial:partial(category),amount:partial(category)?null:row?.total??null,displayAmount:partial(category)?null:row?.displayAmount??null,partialAmount:oneConfirmed(category,row)?row?.total??null:null,partialDisplay:oneConfirmed(category,row)?row?.displayAmount??null:null,currency:row?.currency??null,count:row?.count??0,policyNames:row?.policyNames??[],derived:row?.derived??false,fromTable:row?.fromTable??false,parts:row?.parts??null,known:row?.known??null,planNote:row?.planNote??null,...(statusOf(category)==="covered"&&category==="Death"&&jointTileNote(tileDocs.docs.get(category),jointDocs,(id)=>docNames.get(id)?.product)?{jointNote:jointTileNote(tileDocs.docs.get(category),jointDocs,(id)=>docNames.get(id)?.product)}:{}),...(statusOf(category)==="covered"&&reinstatedNote(category)?{gapNote:reinstatedNote(category)}:{}),sources:statusOf(category)==="covered"?namesWithStarts(sources.get(category),sourceDocs.get(category),starts,today,notStarted.has(category)):[],onFileDocuments:statusOf(category)==="on_file"?[...(onFileDocs.get(category)??[])].sort():[]};});
 
   lap("covers");
   // The premiums Home counts, from the same computation Payments shows (lib/policies/counted-premiums.ts).
@@ -493,7 +512,9 @@ async function dashboard(request:NextRequest){
   const uploadsBroken=unreadIds.length>0&&unreadIds.every((id)=>householdUnread!.brokenIds?.includes(id)===true);
 
   // ID numbers in document names and notes are masked as chat masks them; ids are left as stored.
-  return NextResponse.json(maskShownText({family:familyResult.rows,activeMember:active,coverages:categories,reading,premiums,reminders,notFullyRead:notReadNote,personNotRead:{count:notRead.count,failed:notRead.neverRead??0,locked:notRead.locked??0},uploadsNotRead,uploadsBroken,gapsPending:notRead.coverUnknown>0,lapseNotices,lapseWarnings,letterAsks:[...babyLetters,...letterAsks],...(saidDied?{saidDied}:{}),...(exclusions.length?{exclusions}:{}),...(payAsks.length?{payAsks}:{}),unclaimed:unclaimed.rows,unownedLocked,namedWaiting,empty,quality:{needsReview:Number(q.needs_review),referenceDocs:Number(q.reference_docs),personalDocs:Number(q.personal_docs)}}),{headers:{"Server-Timing":`${laps.join(", ")}, letters;dur=${Date.now()-mark}, total;dur=${Date.now()-started}`}});
+  if(!await createUserSupabaseClient(ctx.userId,terminalCoverageScope(ctx,{member:active.id,unchanged:proof.unchanged})).catch(()=>false))
+    return NextResponse.json({error:"Your documents changed. Refresh to check this cover."},{status:409,headers:{"Cache-Control":"no-store"}});
+  return NextResponse.json(maskShownText({family:familyResult.rows,activeMember:active,coverages:categories,reading,premiums,reminders,notFullyRead:notReadNote,personNotRead:{count:notRead.count,failed:notRead.neverRead??0,locked:notRead.locked??0},uploadsNotRead,uploadsBroken,gapsPending:notRead.coverUnknown>0,lapseNotices,lapseWarnings,letterAsks:[...babyLetters,...letterAsks],...(saidDied?{saidDied}:{}),...(exclusions.length?{exclusions}:{}),...(payAsks.length?{payAsks}:{}),unclaimed:unclaimed.rows,unownedLocked,namedWaiting,empty,quality:{needsReview:Number(q.needs_review),referenceDocs:Number(q.reference_docs),personalDocs:Number(q.personal_docs)}}),{headers:{"Cache-Control":"no-store","Server-Timing":`${laps.join(", ")}, letters;dur=${Date.now()-mark}, total;dur=${Date.now()-started}`}});
  }catch(error){
   const authResponse=routeErrorResponse(error);
   if(authResponse.status===500)return NextResponse.json({error:"Dashboard error"},{status:500});

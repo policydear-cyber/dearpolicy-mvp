@@ -9,7 +9,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import {
   containsForbiddenPhrase, containsMoney, enforceLiveChatMonetaryBoundary, FORBIDDEN_MONETARY_PHRASES, INDICATIVE_ESTIMATE_NOTICE,
-  isValidPolicyStatedLimit, liveClaimContext, POLICY_STATED_LIMIT_LABEL, POLICY_STATED_LIMIT_NOTICE, PRELIMINARY_ASSESSMENT_NOTICE, sanitizeStoredAnswer,
+  isValidPolicyStatedLimit, projectPolicyStatedLimit, liveClaimContext, POLICY_STATED_LIMIT_LABEL, POLICY_STATED_LIMIT_NOTICE, PRELIMINARY_ASSESSMENT_NOTICE, sanitizeStoredAnswer,
   scrubMonetaryText, WITHHELD_AMOUNT_TEXT, WITHHELD_SENTENCE_NOTE,
 } from "@/lib/chat/monetary-boundary";
 import { assessmentFromBenefit, policyStatedLimitFor } from "@/lib/chat/policy-analysis";
@@ -58,6 +58,23 @@ test("positive control: a fixed amount written with its currency in cited wordin
   assert.ok(limit);
   assert.equal(limit!.amount, 150_000); assert.equal(limit!.currency, "SGD"); assert.equal(limit!.citation.pageStart, 3);
   assert.equal(limit!.label, POLICY_STATED_LIMIT_LABEL); assert.equal(limit!.notice, POLICY_STATED_LIMIT_NOTICE);
+  assert.equal(limit!.citation.excerpt,sources[0].text,"missing excerpt restored only from the exact complete verified source");
+  assert.equal(projectPolicyStatedLimit(limit!)?.amount,150_000,"known fixed producer remains displayable");
+  const cap=policyStatedLimitFor({benefit:{...fixedBenefit,formula:{...fixedBenefit.formula,kind:"expense_cap"}},contract,sources});
+  assert.equal(cap?.citation.excerpt,sources[0].text,"expense-cap producer preserves the same original source");
+  assert.equal(cap&&projectPolicyStatedLimit(cap)?.amount,150_000);
+  const conflict=sources.map((s,i)=>i===0?{...s,citation:{...s.citation,excerpt:"Different benefit: S$150,000"}}:s);
+  const conflicted=policyStatedLimitFor({benefit:fixedBenefit,contract,sources:conflict})!;
+  assert.equal(conflicted.citation.excerpt,"Different benefit: S$150,000","supplied evidence never replaced");
+  assert.equal(projectPolicyStatedLimit(conflicted),null);
+  const clipped=sources.map((s,i)=>i===0?{...s,text:s.text+"\nSubject to prior approval."}:s);
+  const partial=policyStatedLimitFor({benefit:fixedBenefit,contract,sources:clipped})!;
+  assert.equal(partial.citation.excerpt,undefined,"a substring is not a complete source for a missing excerpt");
+  assert.equal(projectPolicyStatedLimit(partial),null);
+  const mismatchedPage=sources.map((s,i)=>i===0?{...s,citation:{...s.citation,pageStart:9,pageEnd:9}}:s);
+  const otherPage=policyStatedLimitFor({benefit:fixedBenefit,contract,sources:mismatchedPage})!;
+  assert.equal(otherPage.citation.excerpt,undefined,"no source from a different page");
+  assert.equal(projectPolicyStatedLimit(otherPage),null);
 });
 test("positive control: a sum insured written with its currency on the personal certificate is a policy-stated limit", () => {
   const limit = policyStatedLimitFor({ benefit: sumInsuredBenefit, contract, sources });

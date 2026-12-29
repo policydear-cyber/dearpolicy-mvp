@@ -27,6 +27,7 @@ import { flagUnclearFigures } from "@/lib/documents/messy";
 import { recomputeCalculation } from "@/lib/claims/calc-record";
 import type { ChatAnswer, ClaimItem, PolicyStatedLimit, PreliminaryClaimStatus } from "@/types";
 import { maskIdentityNumbers } from "./identity-numbers";
+import { hasPrintedPeriodSuffix } from "@/lib/coverage/line-period";
 
 export const POLICY_STATED_LIMIT_LABEL = "Policy-stated coverage limit" as const;
 export const POLICY_STATED_LIMIT_NOTICE = "This is the maximum or benefit amount stated in the policy. It is not an estimate of what the insurer will pay for this event.";
@@ -130,6 +131,89 @@ export function isValidPolicyStatedLimit(limit: PolicyStatedLimit | undefined | 
   const markers: Record<string, RegExp> = { SGD: /\bSGD\b|(?:^|[^A-Za-z])S\$/, USD: /\bUSD\b|US\$/, EUR: /\bEUR\b|€/, GBP: /\bGBP\b|£/, JPY: /\bJPY\b|¥/ };
   const marker = markers[limit.currency] ?? new RegExp(`\\b${limit.currency}\\b`);
   return marker.test(limit.quote);
+}
+
+function cardPrintedAmountMatches(printed:string,limit:PolicyStatedLimit):boolean{
+  const num="(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?";
+  const currencies="(?:"+CURRENCY_CODES+"|S\\$|US\\$|A\\$|C\\$|HK\\$|NZ\\$|€|£|¥)";
+  const leading=new RegExp("^("+currencies+")\\s*("+num+")$","i").exec(printed);
+  const trailing=new RegExp("^("+num+")\\s*("+CURRENCY_CODES+")$","i").exec(printed);
+  if(!leading&&!trailing)return false;
+  const token=(leading?leading[1]:trailing![2]).toUpperCase(),digits=leading?leading[2]:trailing![1];
+  const symbols:Record<string,string>={"S$":"SGD","US$":"USD","A$":"AUD","C$":"CAD","HK$":"HKD","NZ$":"NZD","€":"EUR","£":"GBP","¥":"JPY"};
+  return (symbols[token]??token)===limit.currency&&Number(digits.replace(/,/g,""))===limit.amount;
+}
+
+/** Presentation only; no new monetary fact. A periodic card must
+ * retain the exact unit and complete supported qualifier, or be omitted.
+ * The verified answer and source are left intact. */
+export function policyStatedLimitPresentation(limit:PolicyStatedLimit):{primary:string;qualifier:string|null;amountText:string}|null{
+  if(!limit||typeof limit.benefitTitle!=="string"||typeof limit.amountText!=="string"||typeof limit.quote!=="string"||!isValidPolicyStatedLimit(limit))return null;
+  const quote=limit.quote.trim().replace(/\s+/g," "),title=limit.benefitTitle.trim().replace(/\s+/g," ");
+  // A displayed card's quote and cited excerpt must describe the *same
+  // complete row*. Normalize whitespace and the title/value separator,
+  // never truncate, match a substring or reconstruct a missing qualifier.
+  // Missing excerpts (including old stored cards) do not establish this.
+  const normalizeEvidence=(raw:string)=>{
+    const text=raw.trim().replace(/\s+/g," ");
+    if(title&&text.toLowerCase().startsWith(title.toLowerCase())){
+      const rest=text.slice(title.length);
+      if(/^(?:\s|:|\|)/.test(rest))return title.toLowerCase()+" "+rest.replace(/^\s*(?::|\|)?\s*/,"").toLowerCase();
+    }
+    return text.toLowerCase();
+  };
+  const excerpt=limit.citation.excerpt;
+  if(typeof excerpt!=="string"||!excerpt.trim()||normalizeEvidence(quote)!==normalizeEvidence(excerpt))return null;
+  const periodRisk=/\b(?:daily|nightly|weekly|monthly|annually|per annum|(?:per|each|every|a) (?:day|night|week|month|year|policy year|visit|admission|accident|event|trip|person|occurrence|surgery)|(?:up to|maximum(?: of)?)\s+\d+\s+(?:days|nights|weeks|months|years|visits))\b|\/\s*(?:day|night|week|month|year|visit|admission)\b|\bp\.\s*a\.?(?=\s|$|[,;])|\d\s+yearly\b/i;
+  // A fixed ceiling scoped to one person/event is not a recurring
+  // payment. Its complete printed title supplies the fixed limit's role.
+  // A numbered table can repeat the *same* already-verified amount in
+  // several columns; never select among unlike amounts or infer a column.
+  const scopedMax=/^(.+?)(?:\s*[-–—:]\s*|\s+)(maximum per (?:insured person|person|accident|event|trip|admission|occurrence|policy year|surgery))$/i.exec(title)??
+    /^(.+?)\s+\((per (?:insured person|person|accident|event|trip|admission|occurrence|policy year|surgery))\)$/i.exec(title);
+  if(scopedMax){
+    const base=scopedMax[1].trim();
+    if(!/^[\p{L}][\p{L}\s&'’-]*$/u.test(base)||periodRisk.test(base)||
+       base.split(/\s+/).some((_,i,words)=>hasPrintedPeriodSuffix(words.slice(i).join(" "))))return null;
+    const cells=limit.quote.trim().split(/\t+|\s+\|\s+|\s{3,}/).map(c=>c.trim());
+    if(cells.length>1&&/^\d{1,3}[a-z]?\.?$/i.test(cells[0]))cells.shift();
+    let printed:string[];
+    if(cells.length>=2&&cells[0].toLowerCase()===title.toLowerCase())printed=cells.slice(1);
+    else {
+      if(!quote.toLowerCase().startsWith(title.toLowerCase()))return null;
+      const rest=quote.slice(title.length);
+      if(!/^(?:\s|:|\|)/.test(rest))return null;
+      printed=[rest.replace(/^\s*(?::|\|)?\s*/,"")];
+    }
+    if(!printed.length||printed.some(value=>!cardPrintedAmountMatches(value,limit)))return null;
+    const primary=printed[0],qualifier=scopedMax[2];
+    return {primary,qualifier,amountText:primary+", "+qualifier};
+  }
+  // Broader *negative* recognition for an amount-attached frequency.
+  // It may contain a printed role or count before the unit. This is not
+  // the positive presentation grammar below; an unknown shape is held.
+  const attachedFrequency=[...quote.matchAll(new RegExp(MONEY_PATTERN.source,"gi"))].some(m=>{
+    const suffix=quote.slice((m.index??0)+m[0].length);
+    return hasPrintedPeriodSuffix(suffix)||
+      /^(?:\s*[,;]?\s*)(?:(?:per|each|every|a)\s+(?:[\p{L}\p{N}-]+\s+){0,4}(?:hours?|days?|nights?|weeks?|months?|years?|annum|visits?|admissions?|accidents?|events?|trips?|persons?|occurrences?|surger(?:y|ies))\b|annually\b|yearly\b|p\.\s*a\.?(?=\s|$|[,;]))/iu.test(suffix);
+  });
+  if(!periodRisk.test(quote)&&!periodRisk.test(title)&&!attachedFrequency)return {primary:limit.amountText,qualifier:null,amountText:limit.amountText};
+  if(!title||!quote.toLowerCase().startsWith(title.toLowerCase()))return null;
+  const rest=quote.slice(title.length);
+  if(!/^(?:\s|:|\|)/.test(rest))return null;
+  const value=rest.replace(/^\s*(?::|\|)?\s*/,"");
+  const hits=[...value.matchAll(new RegExp(MONEY_PATTERN.source,"gi"))];
+  if(hits.length!==1||hits[0].index!==0)return null;
+  const printed=hits[0][0];
+  if(!cardPrintedAmountMatches(printed,limit))return null;
+  const rate=/^((?:per|each|a) (?:day|night|week|month|year|policy year|visit|admission|accident|event|trip|person|occurrence|surgery)|annually|yearly|per annum|p\.\s*a\.)(?:\s*[,;]\s*((?:up to|(?:a )?maximum(?: of)?|capped at) [1-9]\d{0,3} (?:days|nights|weeks|months|years|visits)(?: per (?:admission|stay|confinement|event|accident|trip|policy year|year))?))?\.?$/i.exec(value.slice(printed.length).trim());
+  if(!rate)return null;
+  const primary=printed+" "+rate[1],qualifier=rate[2]??null;
+  return {primary,qualifier,amountText:primary+(qualifier?", "+qualifier:"")};
+}
+export function projectPolicyStatedLimit(limit:PolicyStatedLimit):PolicyStatedLimit|null{
+  const display=policyStatedLimitPresentation(limit);
+  return display?{...limit,amountText:display.amountText}:null;
 }
 
 /** Policy-value questions (maturity, surrender, cash value, premiums) ask what
@@ -251,15 +335,17 @@ function limitsFromBindings(answer: ChatAnswer, used: ReturnType<typeof printedF
       ?? { chunkId: `binding:${b.policyId}:${b.pageStart}`, policyId: b.policyId, policyName: "Policy document", pageStart: b.pageStart, pageEnd: b.pageEnd, excerpt: b.passage };
     const amountText = (b.currency === "SGD" ? "S$" : b.currency + " ") + b.value.toLocaleString("en-SG", { minimumFractionDigits: Number.isInteger(b.value) ? 0 : 2 });
     const limit: PolicyStatedLimit = { kind: "policy_stated_limit", label: POLICY_STATED_LIMIT_LABEL, notice: POLICY_STATED_LIMIT_NOTICE, benefitTitle: b.benefit, ownerName: null, amount: b.value, currency: b.currency, amountText, quote: b.passage, citation, binding: { policyId: b.policyId, subjectId: b.subjectId, benefit: b.benefit, documentHash: b.documentHash, pageStart: b.pageStart, pageEnd: b.pageEnd, passage: b.passage, ...(b.column !== undefined ? { column: b.column } : {}) } };
-    if (isValidPolicyStatedLimit(limit) && !limits.some((l) => sameLimit(l, limit))) limits.push(limit);
+    const projected=projectPolicyStatedLimit(limit);
+    if(projected&&!limits.some((l)=>sameLimit(l,projected)))limits.push(projected);
   }
 }
 
 export function enforceLiveChatMonetaryBoundary(answer: ChatAnswer, options: { claimContext?: boolean } = {}): ChatAnswer {
-  const limits: PolicyStatedLimit[] = [...(answer.policyStatedLimits ?? [])].filter(isValidPolicyStatedLimit);
+  const limits: PolicyStatedLimit[] = [...(answer.policyStatedLimits ?? [])].filter(isValidPolicyStatedLimit).map(projectPolicyStatedLimit).filter((l):l is PolicyStatedLimit=>l!==null);
   const claimContext = options.claimContext ?? (answer.mode !== "answer" || answer.claimItems.length > 0);
   answer.claimItems = answer.claimItems.map((item) => {
-    if (isValidPolicyStatedLimit(item.policyStatedLimit) && !limits.some((l) => sameLimit(l, item.policyStatedLimit!))) limits.push(item.policyStatedLimit);
+    const projected=isValidPolicyStatedLimit(item.policyStatedLimit)?projectPolicyStatedLimit(item.policyStatedLimit):null;
+    if(projected&&!limits.some((l)=>sameLimit(l,projected)))limits.push(projected);
     const stripped: ClaimItem = {
       ...item,
       status: item.status === "likely_applicable" || item.status === "potentially_applicable" ? item.status : item.status,

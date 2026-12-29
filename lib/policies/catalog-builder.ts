@@ -1,3 +1,4 @@
+import { ordinaryBenefitSource,ordinaryTableRow,restrictedBenefitRows,printedRestrictionConditions } from "@/lib/documents/typed-monetary-proof";
 import { z } from "zod";
 import { query } from "@/lib/db/client";
 import { structuredCompletion } from "@/lib/ai/llm";
@@ -312,9 +313,24 @@ async function categoriseRows(rows:{index:number;label:string;value:string}[],ow
   }catch{return new Map<number,{isBenefit:boolean;respondsTo:ScenarioTrait[];requires:ScenarioTrait[]}>();/* Keyword traits still apply. */}
 }
 
+// A short page has no model fallback. Read only one native, self-contained
+// row when both existing parsers agree on the role, amount and currency.
+function shortNativeCap(page:{text:string;extraction_method?:string|null}){
+  if(page.extraction_method!=="native"||!page.text.trim()||/[\r\n]/.test(page.text))return false;
+  const rows=benefitRowsFromText(page.text);
+  if(rows.length!==1||costSharingRowsFromText(page.text).length)return false;
+  const [row]=rows;
+  if(row.line!==page.text||row.tier||!ordinaryTableRow(row.label,row.line,null)
+    ||rowKind(row.label,row.value)!=="benefit"||formRowMisread(row.value,row)||isOwnShare(row.label))return false;
+  const role=ordinaryBenefitSource(page.text,row.line);
+  if(role?.kind!=="expense_cap"||!role.currency||role.label!==row.label||role.quote!==row.line)return false;
+  const parsed=parseBenefitValue(row.value,{percentageBasis:basisForRow(percentageBases(page.text),row.index)});
+  return parsed?.kind===role.kind&&!parsed.inferred&&parsed.value===role.value&&parsed.currency===role.currency;
+}
+
 export async function catalogueDocument(args:{accountId:string;policyId:string;productName:string|null;
   pages:{page_number:number;text:string;extraction_method?:string|null}[];products?:string[];report?:(page:number,total:number)=>void}){
-  const pages=args.pages.filter(page=>page.text.trim().length>40);
+  const pages=args.pages.filter(page=>page.text.trim().length>40||shortNativeCap(page));
   // How each stored row was read (table parser or model, on a native or an
   // OCR'd page), for the evidence columns written after the catalogue.
   const methods=new Map<string,ExtractionMethod>();
@@ -370,11 +386,14 @@ export async function catalogueDocument(args:{accountId:string;policyId:string;p
     // kept even when keywords place every row: it is what rules OUT a row that
     // only looks like a benefit (a worked example, a factor), and it adds the
     // traits keywords miss. It is cached by the rows' content.
-    const categories=await categoriseRows(pageRows.map(row=>({index:row.index,label:row.label,value:row.value})),{accountId:args.accountId,policyId:args.policyId});
+    const deterministicOnly=page.text.trim().length<=40;
+    const categories=await categoriseRows(deterministicOnly?[]:pageRows.map(row=>({index:row.index,label:row.label,value:row.value})),{accountId:args.accountId,policyId:args.policyId});
     // Rows this page states in a unit the calculator does not model ("S$200
     // for every 6 hours", "per trip leg"), by name key -> position in
     // `benefits`, so a model reading of the same row can replace them.
     const statedOnly=new Map<string,number>();
+    const printedRows=new Set<string>();
+    const restrictions=page.extraction_method==="native"?restrictedBenefitRows(page.text):null;
     for(const row of pageRows){
       const category=categories.get(row.index);
       const tier=formTier(row.tier??null);
@@ -384,6 +403,28 @@ export async function catalogueDocument(args:{accountId:string;policyId:string;p
       // Round 10: an empty cell printed as a dash ("Surgical cash | S$1,000 | -") is not part of what is quoted.
       const quote=row.line.replace(/\t/g," ").replace(/\s+/g," ").trim().replace(/(?:\s+[-–—])+$/,"").slice(0,260);
       const kind=rowKind(row.label,row.value,tier);
+      const bounded=page.extraction_method==="native"&&ordinaryTableRow(row.label,row.line,tier)&&
+        (kind==="benefit"||tier?.toLowerCase()==="maximum days per admission");
+      const restriction=kind==="benefit"?restrictions?.get(row.line.replace(/\s+/g," ").trim().toLowerCase()):undefined;
+      const ordinary=bounded&&!restriction?ordinaryBenefitSource(page.text,row.line):null;
+      // Neither a duration column nor a premium waiver is a separately
+      // payable amount. Keep one cited, review-only record for both cells.
+      if(restriction||(bounded&&(!ordinary||ordinary.kind==="none"))){
+        // Unknown qualifiers or conflicting cells remain unverified text.
+        // Do not allow a partial model quote to turn them into a payment.
+        const full=(ordinary?.quote??row.line).replace(/\s+/g," ").trim().slice(0,260);
+        printedRows.add(full.toLowerCase());
+        const sourceKey=page.page_number+"|"+full;
+        if(seen.has(sourceKey))continue;
+        seen.add(sourceKey);
+        methods.set(evidenceKey(benefitName,page.page_number,full),methodFor("table",page.extraction_method));
+        benefits.push({productName:section,benefitName,traits:readerTraits(row.label,row.line,category),
+          requires:readerRequires(row.label,row.line,category),formulaKind:"none",formulaValue:null,
+          currency:ordinary?.currency??null,factKey:null,offsetDays:null,maximumDays:null,sourcePage:page.page_number,
+          quote:full,conditions:restriction?printedRestrictionConditions(restriction):ordinary?.conditions??[],requirements:[],needsReview:true,
+          basisInferred:false,tier:restriction?tier:null,rowKind:"benefit"});
+        continue;
+      }
       const key=row.label.toLowerCase().replace(/[^a-z0-9]/g,"")+"|"+(tier??"").toLowerCase()+"|"+row.value.toLowerCase();
       if(kind!=="benefit"){
         // Cost-sharing, limits and worded values ("As charged", "Not covered")
@@ -436,7 +477,7 @@ export async function catalogueDocument(args:{accountId:string;policyId:string;p
         sourcePage:page.page_number,quote,
         // A treatment's own sub-limit inside the ceiling is shown with it (its words as printed), never hidden behind the
         // larger figure.
-        conditions:[...(parsed.inferred&&parsed.basis?["DearPolicy read this as "+parsed.basis+"."]:[]),
+        conditions:[...(ordinary?.conditions??[]),...(parsed.inferred&&parsed.basis?["DearPolicy read this as "+parsed.basis+"."]:[]),
           ...(parsed.kind==="expense_cap"&&treatmentSubLimit(row.value)?["The policy states this benefit as including "+treatmentSubLimit(row.value)+"."]:[])],
         requirements:[],
         // A daily rate with no cap stated in its own row is not yet payable,
@@ -447,6 +488,7 @@ export async function catalogueDocument(args:{accountId:string;policyId:string;p
     }
     // A page whose schedule was read needs no model pass, unless a sentence beside the table says what else is paid; then
     // only what those sentences say is taken from the reply.
+    if(deterministicOnly)return;
     const beside=parsedHere>=2?payoutsBesideTable(page.text,pageRows):null;
     if(beside&&!beside.length)return;
     // Nothing left on this page that could be a benefit rule (particulars, a
@@ -492,6 +534,7 @@ export async function catalogueDocument(args:{accountId:string;policyId:string;p
       // column): the model only ever completes a printed-only row, with the
       // figure that row's own cell prints.
       const flatQuote=found.quote.replace(/\s+/g," ").trim().toLowerCase();
+      if([...printedRows].some(line=>line.includes(flatQuote)||flatQuote.includes(line)))continue;
       const tableRow=pageRows.find(row=>{const line=row.line.replace(/\t/g," ").replace(/\s+/g," ").trim().toLowerCase();return line.includes(flatQuote)||flatQuote.includes(line);});
       const key=found.name.toLowerCase().replace(/[^a-z0-9]/g,"")+"|"+found.quote.slice(0,60).toLowerCase();
       if(seen.has(key))continue;seen.add(key);

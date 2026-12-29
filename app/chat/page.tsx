@@ -8,7 +8,7 @@ import Link from "next/link";
 import { FormEvent,Suspense,useCallback,useEffect,useRef,useState } from "react";
 import { useSearchParams } from "next/navigation";
 import type { ChatAnswer,ClaimItem,PolicyStatedLimit } from "@/types";
-import { POLICY_STATED_LIMIT_LABEL,POLICY_STATED_LIMIT_NOTICE,PRELIMINARY_ASSESSMENT_NOTICE } from "@/lib/chat/monetary-boundary";
+import { POLICY_STATED_LIMIT_LABEL,POLICY_STATED_LIMIT_NOTICE,PRELIMINARY_ASSESSMENT_NOTICE,projectPolicyStatedLimit,policyStatedLimitPresentation } from "@/lib/chat/monetary-boundary";
 import { formatMoney } from "@/lib/format/currency";
 import { documentCardTitle } from "@/lib/policies/document-name";
 import { documentReadLabel, waitsForPassword } from "@/lib/documents/upload-problems";
@@ -52,10 +52,13 @@ function LimitSources({entries}:{entries:PolicyStatedLimit[]}){
  * printed figure, and its full evidence remains accessible under that benefit. */
 function PolicyLimits({limits}:{limits:PolicyStatedLimit[]}){
   const groups=new Map<string,PolicyStatedLimit[]>();
-  for(const limit of limits){
+  for(const raw of limits){
+    const limit=projectPolicyStatedLimit(raw);
+    if(!limit)continue;
     const entries=groups.get(limit.benefitTitle);
     if(entries)entries.push(limit);else groups.set(limit.benefitTitle,[limit]);
   }
+  if(!groups.size)return null;
   return <section className="policy-stated-limits" data-testid="policy-stated-limits" aria-label={POLICY_STATED_LIMIT_LABEL}>
     <header className="policy-limits-header">
       <h2>{POLICY_STATED_LIMIT_LABEL}</h2>
@@ -64,14 +67,17 @@ function PolicyLimits({limits}:{limits:PolicyStatedLimit[]}){
     <div className="policy-limit-groups">{Array.from(groups,([title,entries])=><section className="policy-limit-group" key={title}>
       <h3>{title}</h3>
       {entries.map((limit, i) => {
+        const display=policyStatedLimitPresentation(limit);
+        if(!display)return null;
         const source = limitSourceLabel(limit);
         const showSource = entries.some(other => other.ownerName === limit.ownerName
           && other.amountText === limit.amountText && limitSourceLabel(other) !== source);
         return <div className="policy-stated-limit" key={i} data-testid="policy-limit-row">
           <div className="policy-limit-figure">
             {limit.ownerName ? <span className="policy-limit-person">{limit.ownerName}</span> : null}
-            <strong>{limit.amountText}</strong>
+            <strong>{display.primary}</strong>
           </div>
+          {display.qualifier?<small className="policy-limit-row-source" data-testid="policy-limit-qualifier">{display.qualifier}</small>:null}
           {showSource ? <small className="policy-limit-row-source">{source}</small> : null}
         </div>;
       })}
@@ -265,6 +271,7 @@ function ChatWelcome({library,onPick,hasDraft}:{library:Library|null;onPick:(que
   </div>;
 }
 
+const OPENING_SAVED_CHAT="Opening saved chat…";
 function ChatContent(){
   const params=useSearchParams();
   // The month's question count for Ask's upgrade line (owner on Free only), read again after each question.
@@ -402,7 +409,7 @@ function ChatContent(){
   async function restore(id:string,asked?:Message){
     stopLocal();const version=requestVersion.current;
     const abort=new AbortController();controller.current=abort;
-    setBusy(true);setError("");setProgress("Opening saved chat…");setStageId(null);setQueued(false);setProgressDetail(null);
+    setBusy(true);setError("");setProgress(OPENING_SAVED_CHAT);setStageId(null);setQueued(false);setProgressDetail(null);
     try{
       const response=await send("/api/chat/history/"+id,{signal:abort.signal,cache:"no-store"});
       const data=await response.json();
@@ -607,17 +614,35 @@ function ChatContent(){
     }).catch((e)=>{if(!abort.signal.aborted)setHistoryError(customerError(e,HISTORY_FAILED));});
     return()=>abort.abort();
   },[]);
+  // A completed answer can arrive before the history refresh finishes.
+  // Target it once and leave the reader in place when history catches up.
+  const answerShown=messages[messages.length-1]?.role==="assistant";
+  const showWait=busy&&(!answerShown||progress===OPENING_SAVED_CHAT);
   // A new answer scrolls to its FIRST line (a long answer read from the top,
   // not from its disclaimer); while a message is sending, the pending bubble
   // at the bottom stays in view.
   useEffect(()=>{
     if(keepPlace.current){keepPlace.current=false;return;}
     const behavior:ScrollBehavior=typeof window!=="undefined"&&window.matchMedia?.("(prefers-reduced-motion: reduce)").matches?"auto":"smooth";
-    if(!busy&&!messages.length)return;
-    if(!busy&&messages[messages.length-1]?.role==="assistant"&&latest.current){latest.current.scrollIntoView({behavior,block:"start"});return;}
+    if(!showWait&&!messages.length)return;
+    if(!showWait&&answerShown&&latest.current){latest.current.scrollIntoView({behavior,block:"start"});return;}
     end.current?.scrollIntoView({behavior,block:"end"});
-  },[messages,busy]);
+  },[messages,answerShown,showWait]);
   useEffect(()=>{boxText.current=question;},[question]);
+  // Tab can land behind the sticky composer even when the browser considers
+  // the control in view. Measure after native focus scrolling, including zoom.
+  function revealChatFocus(event:React.FocusEvent<HTMLDivElement>){
+    const target=event.target;
+    if(!target.matches(":focus-visible"))return;
+    requestAnimationFrame(()=>{
+      const form=composer.current?.form;
+      if(!form||document.activeElement!==target)return;
+      const rect=target.getBoundingClientRect();
+      const overlap=rect.bottom+8-form.getBoundingClientRect().top;
+      const room=rect.top-(parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop)||0);
+      if(overlap>0&&room>0)window.scrollBy({top:Math.min(overlap,room),behavior:"instant"});
+    });
+  }
   async function ask(event:FormEvent){event.preventDefault();await sendText(question);}
   /** Enter sends and Shift+Enter starts a new line, on a keyboard. On a
    * touch screen Enter stays a new line: the Send button is right there. */
@@ -663,7 +688,7 @@ function ChatContent(){
       {/* Deleting every chat sits after the list, away from the heading, and not while a find narrows the list. */}
       {canManage?(findWords.length?null:<div className="history-actions"><button className={`mini-button${confirmClearHistory?" danger armed":""}`} disabled={!history.length} onClick={clearHistory}>{confirmClearHistory?"Confirm delete all":"Delete all chats"}</button>{confirmClearHistory&&<button className="mini-button" onClick={()=>setConfirmClearHistory(false)}>Cancel</button>}</div>):<p className="muted owner-only-note" data-testid="owner-only-note">Only the household owner can delete saved chats.</p>}
     </details>:historyError?<div className="alert" role="alert" data-testid="history-failed"><span>{historyError===NO_CONNECTION_MESSAGE?HISTORY_FAILED+" Check your connection and try again.":historyError} </span><button className="mini-button" type="button" onClick={()=>void refreshHistory().catch(e=>setHistoryError(customerError(e,HISTORY_FAILED)))}>Try again</button></div>:null}
-    <div className="chat-window" aria-live="polite">
+    <div className="chat-window" aria-live="polite" onFocusCapture={revealChatFocus}>
       {!messages.length&&!busy?<ChatWelcome library={library} hasDraft={!!question.trim()} onPick={text=>{setQuestion(text);composer.current?.focus();}}/>:null}
       {messageCursor?<button className="mini-button" disabled={busy} onClick={()=>void olderMessages()}>Load older messages</button>:null}
       {withQuestionsOnce(messages).map((message,index,all)=><div className={"message "+message.role} key={message.id??index} ref={index===messages.length-1?latest:undefined}>
@@ -774,7 +799,7 @@ function ChatContent(){
           ?<div className="alert message-inline-error" role="alert" data-testid="chat-may-have-arrived"><strong>No answer yet.</strong><span> {message.error}</span></div>
           :<div className="alert error message-inline-error" role="alert"><strong>This didn&rsquo;t go through.</strong><span> {message.error.replace(/\.?\s*$/,".")} {(message.error.startsWith(CHAT_GONE_TEXT)||message.error.startsWith(ALREADY_SENT_TEXT))?"":message.restored&&index===messages.length-1&&!busy?"Your question is back in the box below, ready to send again.":"Send it again when you’re ready."}</span></div>):null}
       </div>)}
-      {busy?<div className="message assistant"><div className="message-label">DearPolicy</div>
+      {showWait?<div className="message assistant"><div className="message-label">DearPolicy</div>
         <AnswerWait label={progress} stageId={stageId} detail={progressDetail} elapsed={elapsed} queued={queued}/></div>:null}
       {error?<div className="alert error" role="alert"><strong>Something went wrong.</strong><span> {error}</span></div>:null}<div ref={end} className="chat-end"/>
     </div>

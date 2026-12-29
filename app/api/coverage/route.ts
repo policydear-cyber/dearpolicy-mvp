@@ -1,3 +1,4 @@
+import { terminalCoverageScope, ordinaryProof, type Stored } from "@/lib/coverage/ordinary-proof";
 import { NextResponse, type NextRequest } from "next/server";
 import { trustedPolicyStatePredicate } from "@/lib/policies/trusted";
 import { lineFigure } from "@/lib/coverage/line-period";
@@ -70,7 +71,11 @@ export async function GET(request: NextRequest) { return sharingReads(() => cove
 async function coverage(request: NextRequest) {
  try{
   const ctx = await requireHouseholdContext(request);
-  const url=new URL(request.url);const member=url.searchParams.get("familyMemberId");const category=normalizeCoverageCategory(url.searchParams.get("category")??"");if(!member||!category)return NextResponse.json({error:"familyMemberId and category are required"},{status:400});if(!isUuid(member))return NextResponse.json({error:"Family member not found"},{status:404});
+  const url=new URL(request.url);
+  const members=url.searchParams.getAll("familyMemberId");
+  if(members.length>1)
+    return NextResponse.json({error:"Specify only one family member."},{status:400,headers:{"Cache-Control":"no-store"}});
+  const member=members[0];const category=normalizeCoverageCategory(url.searchParams.get("category")??"");if(!member||!category)return NextResponse.json({error:"familyMemberId and category are required"},{status:400});if(!isUuid(member))return NextResponse.json({error:"Family member not found"},{status:404,headers:{"Cache-Control":"no-store"}});
   const accountId = ctx.householdId;
   const seen:{documents:{id:string;state:string}[];kind?:KindEntry|null;lineGone?:(documentId:string,amount:number|null,currency:string|null,evidence?:string|null)=>boolean;falls?:(documentId:string,amount:number,evidence:string|null)=>string|null}={documents:[]};
   // Read before the transaction below: it uses the pool, and a request must never hold one connection while it waits for
@@ -81,30 +86,53 @@ async function coverage(request: NextRequest) {
   const table=await tableRows(accountId,member,category,gone,seen);
   const payload = await createUserSupabaseClient(ctx.userId, async (client) => {
     const memberRow=await client.query<{display_name:string}>(`SELECT display_name FROM family_members WHERE id=$1 AND account_id=$2 AND ${activePredicate()}`,[member,accountId]);if(!memberRow.rows[0])return null;
-    const confirmed=await client.query(`SELECT pc.id,pc.category AS stored_category,pc.amount::text,pc.currency,pc.product_name AS coverage_product_name,pc.notes,pc.source_page,pc.evidence_text,pc.evidence_verified,pc.confirmed,p.id AS policy_id,p.insurer,p.product_name,p.policy_number,p.group_policy_number,p.document_role,p.document_authority_label,p.effective_date::text,p.original_filename FROM policy_coverages pc JOIN policies p ON p.id=pc.policy_id AND ${activePredicate("p")} AND ${trustedPolicyStatePredicate("p")} WHERE pc.account_id=$1 AND pc.family_member_id=$2 AND (pc.category=$3 OR pc.category='Outpatient') ORDER BY pc.confirmed DESC,pc.evidence_verified DESC,p.document_authority DESC,p.effective_date DESC NULLS LAST,p.created_at DESC`,[accountId,member,category]);
+    const confirmed=await client.query<Stored & {confirmed:boolean;evidence_verified:boolean}>(`SELECT pc.id,p.file_hash AS version,pc.category,pc.amount::text,pc.currency,pc.product_name AS coverage_product_name,pc.notes,pc.source_page,pc.evidence_text,pc.evidence_verified,pc.confirmed,p.id AS policy_id,p.insurer,p.product_name,p.policy_number,p.group_policy_number,p.document_role,p.document_authority_label,p.effective_date::text,p.original_filename FROM policy_coverages pc JOIN policies p ON p.id=pc.policy_id AND p.account_id=pc.account_id AND ${activePredicate("p")} AND ${trustedPolicyStatePredicate("p")} WHERE pc.account_id=$1 AND pc.family_member_id=$2 AND (pc.category=$3 OR pc.category='Outpatient') ORDER BY pc.confirmed DESC,pc.evidence_verified DESC,p.document_authority DESC,p.effective_date DESC NULLS LAST,p.created_at DESC`,[accountId,member,category]);
     // A stored Outpatient line is shown under the kind its own words name, as Home does (lib/insurance.ts).
-    confirmed.rows=confirmed.rows.filter(r=>lineCoverageCategory(shownCategory(r.stored_category,r.evidence_text),r.evidence_text)===category||(r.stored_category===category&&category!=="Outpatient")).map(({stored_category:_stored,...r})=>r);
+    const relevant=confirmed.rows.filter(r=>lineCoverageCategory(shownCategory(r.category,r.evidence_text),r.evidence_text)===category||(r.category===category&&category!=="Outpatient"));
     const reference=await client.query(`SELECT prc.id,prc.product_name,prc.notes,prc.source_page,p.id AS policy_id,p.insurer,p.product_name AS document_product,p.policy_number,p.group_policy_number,p.document_role,p.original_filename FROM policy_reference_coverages prc JOIN policies p ON p.id=prc.policy_id AND ${activePredicate("p")} AND ${trustedPolicyStatePredicate("p")} JOIN policy_members pm ON pm.policy_id=p.id AND pm.account_id=p.account_id WHERE prc.account_id=$1 AND pm.family_member_id=$2 AND prc.category=$3 ORDER BY p.document_authority DESC,p.created_at DESC`,[accountId,member,category]);
-    const owned=await client.query<{id:string;category:string;amount:string|null;currency:string|null;coverage_product_name:string|null;source_page:number|null;evidence_text:string|null;policy_id:string;insurer:string|null;policy_name:string|null;policy_number:string|null;group_policy_number:string|null;document_role:string|null;original_filename:string}>(`SELECT pc.id,pc.category,pc.amount::text,pc.currency,pc.product_name AS coverage_product_name,pc.source_page,pc.evidence_text,p.id AS policy_id,p.insurer,p.product_name AS policy_name,p.policy_number,p.group_policy_number,p.document_role,p.original_filename FROM policy_coverages pc JOIN policies p ON p.id=pc.policy_id AND ${activePredicate("p")} AND ${trustedPolicyStatePredicate("p")} WHERE pc.account_id=$1 AND pc.family_member_id=$2 AND pc.confirmed=true AND pc.evidence_verified=true`,[accountId,member]);
-    if(gone.size){confirmed.rows=confirmed.rows.filter(r=>!gone.has(String(r.policy_id)));owned.rows=owned.rows.filter(r=>!gone.has(r.policy_id));}
+    const owned=await client.query<Stored & {insurer:string|null;policy_name:string|null;policy_number:string|null;group_policy_number:string|null;document_role:string|null;original_filename:string}>(`SELECT pc.id,p.file_hash AS version,pc.notes,pc.category,pc.amount::text,pc.currency,pc.product_name AS coverage_product_name,pc.source_page,pc.evidence_text,p.id AS policy_id,p.insurer,p.product_name AS policy_name,p.policy_number,p.group_policy_number,p.document_role,p.original_filename FROM policy_coverages pc JOIN policies p ON p.id=pc.policy_id AND p.account_id=pc.account_id AND ${activePredicate("p")} AND ${trustedPolicyStatePredicate("p")} WHERE pc.account_id=$1 AND pc.family_member_id=$2 AND pc.confirmed=true AND pc.evidence_verified=true`,[accountId,member]);
+    const current=relevant.filter(r=>!gone.has(r.policy_id));
+    owned.rows=owned.rows.filter(r=>!gone.has(r.policy_id));
+    const proof=await ordinaryProof(client,ctx,member,[...owned.rows,...current.filter(provenLine)]);
+    const allowed=(r:Stored)=>proof.decisions.get(r.id)?.current!==false;
+    owned.rows=owned.rows.filter(allowed);
     // A line whose own label names a premium, waiver, fund or surrender value or the person's own share is no benefit sum
     // (lib/coverage/benefit-sum-line.ts): it is not this cover's amount, nor the owner a wording is read for. A cover whose
     // figure may be a waived premium or a value stays, with no figure.
     const benefitLines=<T extends {evidence_text:string|null;amount:string|null;policy_id?:string|null;category?:string|null}>(rows:T[])=>asBenefitLines(rows,r=>r.evidence_text);
     // A line of cover its schedule marks not in force is not listed among what pays, as Home leaves it out (live check 23 Dec).
-    const confirmedRows=benefitLines(confirmed.rows as {evidence_text:string|null;amount:string|null;currency:string|null;policy_id:string}[]).filter(r=>!seen.lineGone?.(r.policy_id,r.amount==null?null:Number(r.amount),r.currency,r.evidence_text)),ownedRows=benefitLines(owned.rows);
+    const confirmedRows=benefitLines(current).filter(r=>!seen.lineGone?.(r.policy_id,r.amount==null?null:Number(r.amount),r.currency,r.evidence_text)),ownedRows=benefitLines(owned.rows);
     const derived:any[]=[];
     // Home's rule (lib/coverage/cover-verdict.ts): a plan's wording adds its benefit only where no proven line gives the cover.
-    if(!confirmedRows.some(r=>provenLine(r as {confirmed?:boolean|null;evidence_verified?:boolean|null}))&&reference.rows.length){
-     for(const ref of reference.rows as any[]){const owner=ownedRows.find(o=>wordingDescribes({productName:o.coverage_product_name??o.policy_name,groupPolicyNumber:o.group_policy_number,insurer:o.insurer},{productName:ref.product_name,groupPolicyNumber:ref.group_policy_number,insurer:ref.insurer}));if(!owner)continue;derived.push({id:`derived:${owner.id}:${ref.id}`,amount:null,currency:owner.currency,display_amount:null,product_name:ref.product_name??owner.coverage_product_name??owner.policy_name,insurer:owner.insurer,policy_number:owner.policy_number,group_policy_number:owner.group_policy_number,ownership_source_page:owner.source_page,ownership_evidence_text:owner.evidence_text,ownership_name:documentCardTitle({product_name:owner.policy_name,original_filename:owner.original_filename,insurer:owner.insurer,document_role:owner.document_role,policy_number:owner.policy_number}),reference_name:documentCardTitle({product_name:ref.document_product,original_filename:ref.original_filename,insurer:ref.insurer,document_role:ref.document_role,policy_number:ref.policy_number}),reference_role:ref.document_role,reference_notes:ref.notes});}
+    if(!confirmedRows.some(r=>allowed(r)&&provenLine(r))&&reference.rows.length){
+     for(const ref of reference.rows as any[]){const owner=ownedRows.find(o=>wordingDescribes({productName:o.coverage_product_name??o.policy_name,groupPolicyNumber:o.group_policy_number,insurer:o.insurer},{productName:ref.product_name,groupPolicyNumber:ref.group_policy_number,insurer:ref.insurer}));if(!owner)continue;derived.push({id:`derived:${owner.id}:${ref.id}`,amount:null,currency:owner.currency,display_amount:null,product_name:ref.product_name??owner.coverage_product_name??owner.policy_name,insurer:owner.insurer,policy_number:owner.policy_number,group_policy_number:owner.group_policy_number,ownership_source_page:owner.source_page,ownership_evidence_text:proof.decisions.has(owner.id)?null:owner.evidence_text,ownership_name:documentCardTitle({product_name:owner.policy_name,original_filename:owner.original_filename,insurer:owner.insurer,document_role:owner.document_role,policy_number:owner.policy_number}),reference_name:documentCardTitle({product_name:ref.document_product,original_filename:ref.original_filename,insurer:ref.insurer,document_role:ref.document_role,policy_number:ref.policy_number}),reference_role:ref.document_role,reference_notes:ref.notes});}
     }
     // An unconfirmed line whose quote and person are printed on its page: the cover is held, its figure unconfirmed
     // (lib/coverage/held-line.ts, the rule Home uses).
-    const unproven=(confirmedRows as unknown as {confirmed?:boolean|null;evidence_verified?:boolean|null;policy_id:string;source_page:number|null;evidence_text:string|null}[]).filter(r=>!provenLine(r));
-    const held=(await heldLines(client.query.bind(client) as never,accountId,member,unproven)).filter(Boolean).length;
-    return {held,member:{id:member,name:memberRow.rows[0].display_name},category,confirmed:confirmedRows,derived,reference:reference.rows.map((r:any)=>({...r,document_name:documentCardTitle({product_name:r.document_product,original_filename:r.original_filename,insurer:r.insurer,document_role:r.document_role,policy_number:r.policy_number})})),table};
+    const unproven=confirmedRows.filter(r=>!provenLine(r));
+    const heldFlags=await heldLines(client.query.bind(client) as never,accountId,member,unproven);
+    const heldIds=new Set(unproven.filter((_,i)=>heldFlags[i]).map(r=>r.id));
+    const held=heldIds.size;
+    const checked=confirmedRows.map(row=>{
+      const {version,category:stored,...r}=row;
+      void version; void stored;
+      const decision=proof.decisions.get(r.id);
+      // The UI opens unverified quotes by default. A matched cover alone cannot
+      // authorize an excerpt, a sibling column, a stored note or a verified badge.
+      if (!provenLine(r) || !decision?.current) {
+        const notes=heldIds.has(r.id)
+          ? "The document shows this cover, but we couldn’t verify the amount for this person."
+          : decision?.note??"We couldn’t verify this line for this person. Check the cited document.";
+        return {...r,confirmed:false,evidence_verified:false,amount:null,evidence_text:null,notes};
+      }
+      const falls=r.amount==null?null:seen.falls?.(r.policy_id,Number(r.amount),r.evidence_text);
+      return {...r,amount:decision.show&&!falls?r.amount:null,evidence_text:decision.excerpt===undefined?r.evidence_text:decision.excerpt,
+        // A matched quote does not verify free text from the stored notes.
+        notes:falls??decision.note};
+    });
+    return {held,unchanged:proof.unchanged,member:{id:member,name:memberRow.rows[0].display_name},category,confirmed:checked,derived,reference:reference.rows.map((r:any)=>({...r,document_name:documentCardTitle({product_name:r.document_product,original_filename:r.original_filename,insurer:r.insurer,document_role:r.document_role,policy_number:r.policy_number})})),table};
   });
-  if(!payload) return NextResponse.json({error:"Family member not found"},{status:404});
+  if(!payload) return NextResponse.json({error:"Family member not found"},{status:404,headers:{"Cache-Control":"no-store"}});
   // A failed or partly read document of this person may hold this cover: "not found" says so (see lib/policies/not-fully-read).
   const notRead=notFullyReadNote(await notFullyRead(accountId,member,seen.documents),payload.member.name);
   // ID numbers in quotes, excerpts and evidence are masked as chat masks them; ids are left as stored.
@@ -122,7 +150,9 @@ async function coverage(request: NextRequest) {
   const over=(id:string)=>trips.has(id)?{endedText:trips.get(id)!.text}:{};
   const shownRows=confirmedShown.map(r=>({...r,...over(r.policy_id)})).map(r=>provenLine(r as {confirmed?:boolean|null;evidence_verified?:boolean|null})?r:{...r,amount:null,period:null}).map(r=>toCheck?.has(r.policy_id)?{...r,nameToCheck:toCheck.get(r.policy_id)}:r);
   const tableShown=payload.table.map(({documentId,coverDocumentIds,...r})=>({...r,...(coverDocumentIds.every(id=>trips.has(id))?over(coverDocumentIds[0]):{}),...(toCheck?.has(documentId)?{nameToCheck:toCheck.get(documentId)}:{})}));
-  const {held:_held,...shown}=payload;void _held;
-  return NextResponse.json(maskShownText({...shown,confirmed:shownRows,table:tableShown,verdict,kind:seen.kind??null,notFullyRead:notRead}));
+  const {held:_held,unchanged,...shown}=payload;void _held;
+  if(!await createUserSupabaseClient(ctx.userId,terminalCoverageScope(ctx,{member,unchanged})).catch(()=>false))
+    return NextResponse.json({error:"Your documents changed. Refresh to check this cover."},{status:409,headers:{"Cache-Control":"no-store"}});
+  return NextResponse.json(maskShownText({...shown,confirmed:shownRows,table:tableShown,verdict,kind:seen.kind??null,notFullyRead:notRead}),{headers:{"Cache-Control":"no-store"}});
  }catch(error){return routeErrorResponse(error);}
 }

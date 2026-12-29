@@ -129,6 +129,7 @@ export function battery(): Conversation[] {
     ["How much for a fracture on Mama's accident plan?", Y(AL, /S\$1,500/)],
     ["If Mama falls at home, is it an accident?", Y(AL, /fall at home|accident/i)],
     ["Mama's accident hospital cash per day?", Y(AL, [/S\$80/, /60 days/])],
+    ["How many days does Mama’s SeniorGuard accident plan pay hospital cash?", Y(AL, [/S\$80/, /60 days/], /S\$200|S\$400|365 days|renewal|expiry|what you pay towards hospital costs/i)],
     ["Does Mama's PA cover TCM?", Y(AL, /S\$300/)],
     ["What's the accidental medical expenses limit for Mama?", Y(AL, /S\$3,000/)],
     ["How much is Mama's SeniorGuard premium?", Y(AL, /S\$312/)],
@@ -258,6 +259,36 @@ export function battery(): Conversation[] {
     { say: "what if she falls and breaks her wrist?", expect: Y(AL, /fracture|accident/i) },
     { say: "and any waiting period on CareCash?", expect: Y(AL, /30 days/) },
   ]);
+  // The immediate explicit waiting term follows ICU in a separate chat so
+  // the original mama-hospital six-turn conversation is not changed.
+  conv("mama-hospital-waiting", KL, [
+    { say: "If Mama is warded, what does CareCash pay?", expect: Y(AL, /S\$200/) },
+    { say: "and in ICU?", expect: Y(AL, /S\$400/) },
+    { say: "and any waiting period on CareCash?", expect: Y(AL, [/waiting period/i,/30 days/i,/illness/i], /maximum 30 days per admission|S\$400|renewal and expiry dates/i) },
+  ]);
+  conv("mama-hospital-normal-duration", KL, [
+    { say: "If Mama is warded, what does CareCash pay?", expect: Y(AL, /S\$200/) },
+    { say: "for how many days?", expect: Y(AL, /365 days/, /renewal|expiry|ICU|intensive care|recuperation|surgical cash|S\$1,000/i) },
+  ]);
+  // Separate conversations: reject negated/relative wards on the first turn
+  // and ambiguous payer duration, without replacing any earlier battery.
+  const ambiguityQuestions=[
+  "Does CareCash pay per day outside ICU?",
+  "Does CareCash pay per day if not in ICU?",
+  "Does CareCash pay per day before being moved to ICU?",
+  "Does CareCash pay per day after leaving ICU?",
+  "What does Mama pay per day in ICU on the CareCash Hospital Income?",
+  "What do I pay per day in ICU on the CareCash Hospital Income?",
+  "What does CareCash pay per day in ICU and I pay how much?",
+  "What does CareCash pay per day in ICU while Mama pays separately?",
+  "What does CareCash pay per day in ICU, my payment amount?"
+];
+  for(const [index,say] of ambiguityQuestions.entries()){
+    conv("hospital-cash-clarify-"+index,AL,[
+      {say,expect:index<4?Y(AL,/Which ward or treatment category/i,/S\$|renewal|expiry|maximum \d+ days/i):{mentions:/what the policy pays.*what you pay towards hospital costs/i,notMentions:/S\$|renewal|expiry|maximum \d+ days/i}},
+      {say:"for how many days?",expect:index<4?Y(AL,/Which hospital cash benefit/i,/S\$|renewal|expiry|maximum \d+ days/i):{mentions:/policy pays the hospital cash benefit.*costs you pay yourself/i,notMentions:/S\$|renewal|expiry|maximum \d+ days/i}}
+    ]);
+  }
   conv("unreadable", KL, [
     { say: "Which of Mama's documents couldn't you read?", expect: Y(AL, [/“CareCash Renewal 2026 damaged”/]) },
     { say: "why not the renewal PDF?", expect: { person: AL, unreadable: "damaged" } },

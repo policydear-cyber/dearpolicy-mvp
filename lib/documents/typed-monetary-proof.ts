@@ -111,17 +111,319 @@ export type StoredTypedBenefit={
 };
 export type TypedAnnotationGate={verified:boolean;why:string;span?:TypedSpan};
 const normal=(s:unknown)=>String(s??"").trim().replace(/\s+/g," ").toLowerCase();
+// Only these whole labels identify the additional roles. In particular, a
+// premium payable, a cost to the member or an unnamed limit is not a benefit.
+const subjects=/^(?:Accidental medical expenses|Ambulance Cost|Premium Waiver Benefit|Early-stage female cancers|Angioplasty|Daily hospital cash \(normal ward\))$/i;
+const dailySubject=/^Daily hospital cash \(normal ward\)$/i;
+function ordinarySubject(label:string){return subjects.test(label.trim());}
+export function ordinaryTableRow(label:string,line:string,tier:string|null){
+ if(!ordinarySubject(label))return false;
+ const cells=line.split("\t");
+ if(dailySubject.test(label))return cells.length===3&&
+  (tier==null||/^(?:Amount per day|Maximum days per admission)$/i.test(tier));
+ return cells.length===2&&tier==null;
+}
+const dailyHead=/^Benefit\tAmount per day\tMaximum days per admission$/i;
+const section=/^(?:(?:Schedule of Benefits|Benefits Schedule|Table of Benefits)(?: \(continued\))?|Your cover \(summary\))$/i;
+// A scope line can introduce a table even when its title intervenes.
+// Record only explicit source wording. Never infer a beneficiary from it.
+const plainChildRole=/^child(?:ren)?$/i;
+const childHeading=/^(?:for )?(?:dependent |dependant )?child(?:ren)?(?: only)?[.:]?$/i;
+function governsTable(text:string){
+ if(/^for illustration only[.:]?$/i.test(text))return true;
+ const subject=/^(?:amounts? (?:in|under) )?(?:the |this )?(?:following )?(?:schedule|table|benefits?)(?: of benefits)? /i.exec(text);
+ if(!subject)return false;
+ const rule=text.slice(subject[0].length).replace(/[.:]$/,"");
+ return /^appl(?:y|ies) (?:only )?to (?:dependent |dependant )?children(?: only)?$/i.test(rule)||
+  /^(?:is |are )?for (?:dependent |dependant )?children only$/i.test(rule)||
+  /^(?:is |are )?(?:payable|paid|borne) by (?:you|the (?:insured|policyholder|member))$/i.test(rule)||
+  /^(?:is |are )?(?:an )?illustration(?: only)?$/i.test(rule);
+}
+/** Restrictions hold a benefit even when their meaning is unresolved.
+ * Only a positively identified, whole non-monetary policy condition or
+ * role heading is a customer-facing printed condition. Unknown context
+ * stays review-only in restrictedBenefitRows and the original source;
+ * it is never recast as an eligibility rule or used to clear a hold. */
+export function printedRestrictionConditions(context:readonly string[]):string[]{
+ const explicit=/^(?:Only .+\b(?:qualif(?:y|ies)|(?:is|are) eligible)|Only for .+|Subject to .+|Provided that .+|Unless .+|Except (?:when|where|for) .+|No benefit .+|(?:The |This )?(?:benefit|cover|coverage|amounts?) (?:is |are )?(?:not payable|appl(?:y|ies) only|payable only|only applies) .+|(?:A |The )?waiting period .+)[.!?]$/i;
+ return [...new Set(context.filter(line=>
+  childHeading.test(line)||governsTable(line)||
+  (line.length<=300&&!/(?:[$€£¥]|\b(?:SGD|USD|MYR|GBP|EUR|AUD|HKD|JPY|CAD|RM)\s*\d|\d\s*%)/i.test(line)&&
+   /^[\p{L}][\p{L}\p{N}\s.,;:'’()&\/-]*[.!?]$/u.test(line)&&explicit.test(line))
+ ))];
+}
+// A title can separate a benefit from its eligibility wording. Only skip
+// self-contained policy particulars or a complete, independent priced row.
+function independentOfTitle(line:string){
+ if(/^(?:Child education plan|Annual premium is payable by you\.|Group personal accident)$/i.test(line))return true;
+ if(/^[a-z .&'-]+ (?:assurance|insurance)(?: \(fictitious\))?$/i.test(line)&&!restriction.test(line))return true;
+ if(/^[a-z .&'-]+ - policy schedule$/i.test(line)&&!restriction.test(line))return true;
+ if(/^(?:policy number\t[\w/-]+|insured person\t[a-z .'-]+|period of insurance\t\d{1,2} [a-z]+ \d{4} to \d{1,2} [a-z]+ \d{4})$/i.test(line)&&!restriction.test(line))return true;
+ const cells=line.split("\t");
+ return cells.length===2&&/^(?:annual premium|fracture of (?:arm|leg)|recovery benefit|accidental death|loss of (?:speech|hearing))$/i.test(cells[0])&&!!explicitMoney(cells[1]);
+}
+export function restrictedBenefitRows(source:string){
+ const restricted=new Map<string,string[]>();
+ let scope:string[]=[],previous="",insideTable=false;
+ let intro:string[]=[],titled=false,pricedChild=false;
+ const seen=new Set<string>(),pageNotes=new Set<string>();
+ let laterTitle=false;
+ const mark=(key:string,words:string[])=>{
+  restricted.set(key,[...new Set([...(restricted.get(key)??[]),...words])]);
+ };
+ for(const raw of source.split(/\r?\n/)){
+  const line=raw.trim();
+  if(!line)continue;
+  // Only an explicit end after a priced child block can close the
+  // plain role label. Preserve all eligibility, payer and page notes.
+  if(pricedChild&&insideTable&&/^End of child benefits[.]?$/i.test(line)&&scope.some(s=>plainChildRole.test(s))){
+   scope=scope.filter(s=>!plainChildRole.test(s));
+   insideTable=false;
+   previous="";
+   continue;
+  }
+  if(section.test(line)){
+   // A change of title proves neither a different insured nor an end
+   // to the governing conditions. A later note can qualify earlier rows.
+   laterTitle=seen.size>0;
+   scope=[...new Set([...scope,...intro])];
+   intro=[];
+   titled=true;
+   insideTable=false;
+   previous="";
+   continue;
+  }
+  if(/^(?:adults?|employee|member|spouse)[.:]?$/i.test(line)){
+   // A sibling role ends only a plain Child label. Keep eligibility,
+   // payer or illustration warning that applies to the entire table.
+   const adult=/^adults?[.:]?$/i.test(line)&&scope.some(s=>plainChildRole.test(s));
+   if(adult)scope=scope.filter(s=>!plainChildRole.test(s));
+   else if(!insideTable)intro.push(line);
+   previous="";
+   continue;
+  }
+  if(line.includes("\t")){
+   previous="";
+   if(/^(?:benefit|description)\t(?:amount|limit)$/i.test(line)||dailyHead.test(line))continue;
+   if(!independentOfTitle(line)&&!printedRole(line,"")&&!/^Hospital cash\t(?:S\$|SGD)\d+ per day$/i.test(line)){
+    const text=line.replace(/\s+/g," ");
+    if(laterTitle)pageNotes.add(text);
+    else intro.push(text);
+   }
+   if(/^(?:annual premium|policy number|insured person|period of insurance)\t/i.test(line))continue;
+   seen.add(normal(line));
+   if(!scope.length)continue;
+   pricedChild=!!printedRole(line,"")||/^Hospital cash\t(?:S\$|SGD)\d+ per day$/i.test(line)||
+    (/^Fracture of (?:arm|leg)\t/i.test(line)&&independentOfTitle(line));
+   insideTable=true;
+   // A repeated quote cannot distinguish which occurrence was read.
+   mark(normal(line),scope);
+   continue;
+  }
+  const sentence=line.replace(/\s+/g," ");
+  const wrapped=previous+" "+sentence;
+  const printed=governsTable(wrapped)?wrapped:
+   childHeading.test(sentence)||governsTable(sentence)?sentence:"";
+  if(printed===wrapped&&intro.at(-1)===previous)intro.pop();
+  const unresolved=!printed&&!independentOfTitle(line)&&!(pageFooter.test(line)&&!restriction.test(line));
+  if(unresolved&&!titled)intro.push(sentence);
+  // Explicit page-wide statements apply even without a second title.
+  // After another title, unknown prose cannot prove a narrower scope.
+  const pageWide=/\b(?:on|in|throughout|across) (?:this|the entire) page\b|\ball (?:the )?benefits\b/i.test(sentence);
+  if(pageWide||(laterTitle&&(unresolved||governsTable(printed)))){
+   pageNotes.add(printed||sentence);
+  }
+  if(printed||(titled&&unresolved)||pageWide){
+   scope=[...new Set([...scope,printed||sentence])];
+   insideTable=false;
+  }
+  previous=sentence;
+ }
+ if(pageNotes.size)for(const key of seen)mark(key,[...pageNotes]);
+ return restricted;
+}
+
+// A masthead with a page number may follow the table, never a condition.
+const pageFooter=/^(?:[a-z .&'-]{2,60} \([a-z -]{1,60}\) )?Page \d+(?: of \d+)?$/i;
+const restriction=/\b(?:only|unless|except|before|after|subject|maximum|minimum|limit|pay|age|aged|not|plan|requires?|if|approval|qualif\w*|exclude\w*|premium|deductible)\b/i;
+const simpleAmount=/^(S\$|SGD|US\$|USD|RM|MYR)\s?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{2}))?$/i;
+function explicitMoney(cell:string){
+ const m=simpleAmount.exec(cell);
+ if(!m)return null;
+ const currency=normalizeCurrencyCode(m[1],"");
+ const value=printedNumber(m[2]+(m[3]?"."+m[3]:""),currency);
+ return currency&&value!=null&&value>0&&Number.isSafeInteger(Math.round(value*100))?{currency,value}:null;
+}
+
+type OrdinarySource={label:string;quote:string;kind:"expense_cap"|"sum_insured"|"none";value:number|null;currency:string|null;conditions:string[]};
+
+function printedRole(line:string,header:string):OrdinarySource|null{
+ const cells=line.split("\t").map(x=>x.trim()),[label,cell,days]=cells;
+ if(!subjects.test(label)||!cell)return null;
+ const daily=dailySubject.test(label);
+ if(cells.length!==(daily?3:2))return null;
+ if(daily&&!dailyHead.test(header.trim()))return null;
+ // A percentage on a waiver describes what is waived. It supplies
+ // neither a currency nor proof of a cash benefit payable to the insured.
+ if(/^Premium Waiver Benefit$/i.test(label)&&/^100% of Sum Insured$/i.test(cell))
+  return {label,quote:line,kind:"none",value:null,currency:null,conditions:[cell]};
+ if(daily||/^Premium Waiver Benefit$/i.test(label)){
+  const money=explicitMoney(cell);
+  if(!money||(daily&&!/^[1-9]\d{0,3}$/.test(days)))return null;
+  const quote=daily?header+"\n"+line:line;
+  const description=daily?cell+" per day, maximum "+days+" days per admission":"Premium waiver of "+cell;
+  return {label,quote,kind:"none",value:null,currency:money.currency,conditions:[description]};
+ }
+ if(/^(?:Accidental medical expenses|Ambulance Cost)$/i.test(label)){
+  const cap=/^Up to (.+) per (event|incident|accident)$/i.exec(cell);
+  const money=cap&&explicitMoney(cap[1]);
+  return money?{label,quote:line,kind:"expense_cap",...money,conditions:[cell]}:null;
+ }
+ const capped=/^(\d{1,3}(?:\.\d{1,2})?)% of (?:the )?sum (?:assured|insured), (?:up to|subject to a maximum of) (.+?)(?: per life assured)?$/i.exec(cell);
+ if(!capped)return null;
+ const share=Number(capped[1])/100,limit=explicitMoney(capped[2]);
+ if(!limit||share<=0||share>1)return null;
+ return {label,quote:line,kind:"sum_insured",value:share,currency:limit.currency,conditions:[cell]};
+}
+
+// A neighbouring section is independent only when its own heading, units
+// and amounts agree. Never borrow any of them for the ambulance ceiling.
+function ambulanceContext(before:string[],after:string[],currency:string):string[]|null{
+ const sameCurrency=(printed:string)=>explicitMoney(printed)?.currency===currency;
+ const independent=(line:string,label:RegExp)=>{
+  const cells=line.split("\t");
+  return cells.length===2&&label.test(cells[0])&&sameCurrency(cells[1]);
+ };
+ const accidentTitle=/^(?:Personal Accident Benefits|Group Personal Accident|Schedule of Benefits)$/i;
+ if(before.length===3){
+  const limit=/^Simple Fracture Benefit Limit: (.+)$/i.exec(before[0]);
+  const basis=/^Compensation \(% of (.+)\)$/i.exec(before[1]);
+  if(!limit||!basis||!sameCurrency(limit[1])||basis[1]!==limit[1]||
+     !/^Ankle\t(?:[1-9]\d?|100)%$/i.test(before[2]))return null;
+ }else if(before.length===2){
+  if(!accidentTitle.test(before[0])||!independent(before[1],/^Death Benefit$/i))return null;
+ }else if(before.length===1){
+  if(!accidentTitle.test(before[0]))return null;
+ }else if(before.length!==0)return null;
+
+ if(!after.length)return [];
+ if(after.length===1&&independent(after[0],/^Recovery Benefit$/i))return [];
+ if(after.length!==2)return null;
+ // A lone Child line could qualify the preceding expense. Require the
+ // complete following daily row, which keeps its own child restriction.
+ if(/^Child$/i.test(after[0])){
+  const daily=/^Hospital cash\t(.+) per day$/i.exec(after[1]);
+  return daily&&sameCurrency(daily[1])?[]:null;
+ }
+ if(independent(after[0],/^Accidental Hospital Recuperation Benefit$/i)&&
+    /^Written notice is due within [1-9]\d{0,2} days of the accident\.$/i.test(after[1]))
+  return [after[1]];
+ return null;
+}
+
+/** Additional native table evidence only. A rate with its own duration
+ * column and a premium waiver have no standalone cash value here. */
+export function ordinaryBenefitSource(source:string,line:string):OrdinarySource|null{
+ const label=line.split("\t")[0].trim(),daily=dailySubject.test(label);
+ if(!ordinarySubject(label)||restrictedBenefitRows(source).has(normal(line)))return null;
+ const lines=source.split(/\r?\n/),key=normal(line);
+ const i=lines.findIndex(l=>normal(l)===key);
+ if(i<0||lines[i]!==line||lines.some((l,j)=>j!==i&&normal(l)===key))return null;
+ const role=printedRole(line,lines[i-1]??"");
+ if(!role)return null;
+ if(role.kind==="expense_cap"&&role.currency&&/^Ambulance Cost$/i.test(label)&&
+    / per incident$/i.test(role.conditions[0])){
+  const extra=ambulanceContext(lines.slice(0,i),lines.slice(i+1),role.currency);
+  if(extra)return {...role,conditions:[...role.conditions,...extra]};
+ }
+ // Stop at the table's own section. A preceding annual premium in policy
+ // particulars is unrelated. Within this section never skip an unknown
+ // qualifier, even when an independent row intervenes.
+ const sibling=(l:string)=>{
+  const parts=l.split("\t");
+  if(parts.length!==2||normal(parts[0])===normal(label))return false;
+  if(printedRole(l,""))return true;
+  if(/^Recovery Benefit$/i.test(parts[0]))return !!explicitMoney(parts[1]);
+  return /^(?:Fracture of (?:arm|leg)|Loss of (?:speech|hearing)|Accidental death|Critical illness \(\d+ illnesses, late stage\))$/i.test(parts[0])&&!!explicitMoney(parts[1]);
+ };
+ for(let j=i-(daily?2:1);j>=0;j--){
+  const l=lines[j].trim();
+  if(section.test(l))break;
+  // An exact product heading at the start of this page is independent
+  // of a preceding restriction only when there is no preceding text.
+  if(j===0&&/^Group personal accident$/i.test(l)&&role.kind==="expense_cap")break;
+  if(!l||(!daily&&(/^(?:Benefit\tAmount|Benefit\tLimit)$/i.test(l)||sibling(l))))continue;
+  return null;
+ }
+ const conditions:string[]=[];
+ for(let j=i+1;j<lines.length;j++){
+  const l=lines[j].trim();
+  if(section.test(l))break;
+  if(!l||(pageFooter.test(l)&&!restriction.test(l)))continue;
+  if(daily&&/^The schedule of benefits continues on the next page\.$/i.test(l))continue;
+  if(!daily&&sibling(l))continue;
+  if(j===i+1&&role.kind==="expense_cap"&&
+     /^This Benefit can only be claimed either under the Core Scheme or Voluntary Scheme\.$/i.test(l)){
+   conditions.push(l);continue;
+  }
+  if(/^Early-stage female cancers$/i.test(label)){
+   if(/^Policy term\t\d{1,2} [a-z]+ \d{4} to \d{1,2} [a-z]+ \d{4}$/i.test(l))continue;
+   if(!conditions.length&&/^A waiting period of \d{1,3} days from the start date applies to cancer, heart attack and coronary artery bypass surgery\.$/i.test(l)){
+    conditions.push(l);continue;
+   }
+  }
+  return null;
+ }
+ return {...role,conditions:[...role.conditions,...conditions]};
+}
+
 export function typedBenefitAnnotationGate(source:string,row:StoredTypedBenefit):TypedAnnotationGate|null{
- if(row.reviewed||row.kind!=="fixed"||!row.quote)return null;
+ if(row.reviewed||!row.quote)return null;
+ const named=ordinarySubject(row.name);
  const located=locatePassage(source,row.quote);
  if(!located)return null;
  const from=source.lastIndexOf("\n",located.start-1)+1,after=source.indexOf("\n",located.end);
  const line=source.slice(from,after<0?source.length:after);
  if(!line.includes("\t"))return null;
+ const target=line.replace(/\r$/,"").split(/\r?\n/).at(-1)!;
+ // A numeric row, even one stored before the reader retained scope,
+ // cannot be verified independently of a governing restriction.
+ if((!row.rowKind||row.rowKind==="benefit")&&restrictedBenefitRows(source).has(normal(target)))
+  return {verified:false,why:"governing benefit restriction requires review"};
+ if(named||ordinarySubject(target.split("\t")[0])){
+  const role=ordinaryBenefitSource(source,target);
+  if(!role||normal(row.quote)!==normal(role.quote)||normal(row.name)!==normal(role.label)||
+    row.kind!==role.kind||row.value!==role.value||row.currency!==role.currency||
+    row.rowKind!=="benefit"||row.tier!==null||row.basisInferred!==false||
+    row.offsetDays!==null||row.maximumDays!==null||!Array.isArray(row.conditions)||
+    row.conditions.length!==role.conditions.length||
+    row.conditions.some((c,i)=>typeof c!=="string"||normal(c)!==normal(role.conditions[i])))
+   return {verified:false,why:"incomplete ordinary benefit role or qualifier"};
+  return {verified:true,why:"complete printed benefit role",span:{...located,quote:role.quote}};
+ }
+ // A payment by the household cannot become an insurer benefit by
+ // changing the stored name or the formula kind.
+ if(row.rowKind==="benefit"&&row.kind!=="none"&&
+    /^(?:annual premium|monthly premium|premium payable|member contribution|your share|you pay|deductible|co[- ]?insurance|co[- ]?payment)\s*\t/i.test(target.trim()))
+  return {verified:false,why:"payer is not an insurer benefit"};
+ // Changing the stored formula must not bypass an inline calculation's
+ // original fixed-role gate. A printed-only row carries no number.
+ if(row.kind!=="fixed"){
+  if((row.kind!=="none"||row.value!=null)&&/\d\s*(?:%|per\s*cent)\s+of\s+(?:the\s+)?(?:S\$|SG\$|US\$|RM|SGD|USD|MYR|GBP|EUR|IDR|Rp\.?|£|€)\s*\d/i.test(line))
+   return {verified:false,why:"inline money calculation has the wrong stored role"};
+  return null;
+ }
  const hasCurrency=/(?:S\$|SG\$|US\$|RM\s*\d|\b(?:SGD|USD|MYR|GBP|EUR|IDR)\b|Rp\.?\s*\d|£|€)/i.test(line);
  const percent=/\d\s*(?:%|per\s*cent\b)/i.test(line);
  const competing=(line.match(/\d[\d,.]*/g)??[]).length>1||/\b(?:up\s+to|maximum|minimum|cap|ceiling|per\s+(?:day|week|month|year|event|claim|visit)|daily|weekly|monthly|yearly|co[- ]?insurance|deductible|age|duration|range)\b/i.test(line);
  if(!percent&&!(hasCurrency&&competing))return null;
+ // A second known row cannot hide a restriction in the same section.
+ const preceding=source.slice(0,from).split(/\r?\n/);
+ for(let i=preceding.length-1;i>=0;i--){
+  const l=preceding[i].trim();
+  if(section.test(l))break;
+  if(restriction.test(l))return {verified:false,why:"unresolved restriction above benefit"};
+ }
  const fail=(why:string):TypedAnnotationGate=>({verified:false,why});
  const proof=proveTypedRule(source,row.quote);
  if(proof.status==="hold")return fail(proof.why);

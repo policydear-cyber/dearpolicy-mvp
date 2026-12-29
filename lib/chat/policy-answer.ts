@@ -27,7 +27,7 @@ import { printedNumber } from "@/lib/format/printed-number";
 import { formatMoney, statedCurrencyCode } from "@/lib/format/currency";
 import { proveTypedRule } from "@/lib/documents/typed-monetary-proof";
 import { locatePassage as locateExactSource } from "@/lib/documents/evidence";
-import { MONEY_PATTERN, POLICY_STATED_LIMIT_LABEL, POLICY_STATED_LIMIT_NOTICE } from "@/lib/chat/monetary-boundary";
+import { MONEY_PATTERN, POLICY_STATED_LIMIT_LABEL, POLICY_STATED_LIMIT_NOTICE,projectPolicyStatedLimit } from "@/lib/chat/monetary-boundary";
 import { amountAppears, dateAppears, normalPassage, rephrasingIsFaithful, verifyAssertions, withPrintedQualifiers, type Assertion, type AssertionDocument, type Rejection } from "./assertions";
 import type { ClaimPerson } from "@/lib/claims/person";
 import { cleanScannedLine, looksScanned, ocrNoiseShare } from "./scanned-text";
@@ -619,6 +619,110 @@ export function nativeDailyTableConcernRows(page:string){
  }
  return rows;
 }
+export type HospitalCashDurationRole="icu"|"normal"|"standard"|"daily"|"unclear";
+export function hospitalCashQuestionRole(words:string):HospitalCashDurationRole|null{
+ const icu=/\b(?:icu|intensive care(?: unit)?)\b/i.test(words);
+ const normal=/\bnormal ward\b/i.test(words),standard=/\bstandard ward\b/i.test(words);
+ const relative=/\b(?:outside|except|without|not|non[- ]icu|before|after|until|leav\w*|left|mov\w*|transfer\w*|step[- ]down|instead|both|either|other than)\b/i.test(words);
+ if(/\bunspecified ward\b/i.test(words)||(icu||normal||standard)&&relative||icu&&(normal||standard)||normal&&standard)return "unclear";
+ if(icu)return /\b(?:in (?:the )?(?:icu|intensive care(?: unit)?)|(?:icu|intensive care(?: unit)?) (?:cash|income|allowance|days|benefit|rate))\b/i.test(words)?"icu":"unclear";
+ if(normal)return "normal";
+ if(standard)return "standard";
+ if(/\brestructured ward\b/i.test(words))return null;
+ return /\b(?:daily (?:hospital )?cash|hospital cash|inpatient cash|warded|pay(?:s)? per day in hospital)\b/i.test(words)?"daily":null;
+}
+export function payableHospitalPayer(prior:string,words:string,plan:string,plans:string[]):boolean{
+  // Payable days are the insurer's benefit, never the household's bill.
+  // Topic detection alone is not a payer proof ("what do I pay?" can
+  // have only a hospital topic). Bind the grammatical pay subject to the
+  // exact named plan/insurer or independently named cash benefit.
+  if(/\b(?:out[- ]of[- ]pocket|own[- ]pay|costs?|bills?|fees?|charges?|expenses?|owe[sd]?|patient pays?|payable by|paid by)\b/i.test(words))return false;
+  const tokenWords=(v:string)=>v.toLowerCase().split(/[^\p{L}\p{N}]+/u);
+  const distinctPlanToken=(v:string)=>v.length>=5&&!COMMON_PRODUCT_WORD.test(v)&&tokenWords(plan).includes(v)&&
+    !plans.some(h=>h!==plan&&tokenWords(h).includes(v));
+  // A shortened named product may keep its printed kind qualifier
+  // ("SeniorGuard accident plan" for SeniorGuard Personal Accident).
+  // Require an actually unique distinctive holding token and every
+  // remaining word in its own name, in order. Another product, an
+  // unrelated kind or personal subject cannot create payer authority.
+  const shortenedProduct=(product:string)=>{
+    const asked=tokenWords(product).filter(Boolean),actual=tokenWords(plan).filter(Boolean);
+    if(asked.length<2||!asked.some(distinctPlanToken))return false;
+    let cursor=0;
+    return asked.every(word=>{const at=actual.indexOf(word,cursor);if(at<0)return false;cursor=at+1;return true;});
+  };
+  const roleLabel=/\b(?:daily\s+)?(?:hospital|in-?patient|icu|intensive care(?: unit)?)\s+(?:cash|income|allowance)(?:\s+benefit)?\b|\bdaily cash\b/i;
+  const subjects=[...prior.matchAll(/\b(?:do|does|did|will|would|can|could|must|should)\s+([^?.,;:\n]{1,100}?)\s+(?:(?:need|have|want|required|expected)\s+to\s+)?(?:pay(?:s|ing)?|give|owe)\b/gi)];
+  const namedPayer=(raw:string)=>{
+    const subject=raw.trim().toLowerCase().replace(/^(?:the|a|my|our|her|his|their)\s+/,"")
+      .replace(/^[\p{L}]+(?:\s+[\p{L}]+){0,2}['’]s\s+/u,"").trim();
+    const product=subject.replace(/\s+(?:plan|policy|insurance)$/,"");
+    return subject===plan.toLowerCase()||product===plan.toLowerCase()||distinctPlanToken(product)||shortenedProduct(product)||
+      /^(?:insurer|insurance company|policy|plan)$/.test(subject)||
+      /^(?:daily\s+)?(?:hospital|in-?patient|icu|intensive care(?: unit)?)\s+(?:cash|income|allowance)(?:\s+benefit)?$/.test(subject);
+  };
+  if(subjects.length){
+    // A valid plan as one pay subject cannot make an additional mixed
+    // payer clause about "I pay", a named person, or their payment ours to
+    // carry. Every payable verb outside the product name must be bound.
+    const verbs=words.match(/\b(?:pay|pays|paid|paying|payment|payments|payable|give|gives|owe|owes)\b/gi)??[];
+    if(verbs.length!==subjects.length||subjects.some(m=>!namedPayer(m[1])))return false;
+  }else if(!roleLabel.test(words)||/\b(?:pay|pays|paid|paying|payment|payments|owe|owes|give|gives)\b/i.test(words))return false;
+  return true;
+}
+/** Only a duration question, not a rate, renewal, waiting or pre/post-
+ * admission expense window. Source authority is still established later. */
+export function hospitalCashDurationIntent(question:string):HospitalCashDurationRole|null{
+ if(/\b(?:waiting|survival|deferment|grace|renew\w*|expir\w*|ends?|ending|days left|days to go|premium|deductible|co[- ]?pay\w*|co[- ]?insur\w*|out[- ]of[- ]pocket|fees?|charges?|expenses?|pre[- ]hospitali\w*|post[- ]hospitali\w*|days before admission|days after discharge)\b/i.test(question))return null;
+ if(!/\b(?:how many (?:(?:icu|intensive care(?: unit)?|normal ward|standard ward) )?days|maximum (?:number of )?days|hospital cash duration)\b/i.test(question))return null;
+ if(!/\b(?:pay(?:s|able)?|cash|benefits?|maximum|duration)\b/i.test(question))return null;
+ return hospitalCashQuestionRole(question);
+}
+/** A non-affirmative ward is not the ICU benefit. The same role decision
+ * applies before any current-question premise, candidate or fallback. */
+/** A rate question whose grammatical payer is the household, or whose
+ * payer is mixed, is not a request to assert an insurer's daily benefit. */
+function personalHospitalPayer(question:string):boolean {
+ const person="(?:i|we|you|she|he|they|mama|papa|mum|mom|dad|mother|father|my\\s+(?:mother|father|mum|mom|dad|wife|husband|partner|child)|the\\s+(?:patient|insured|member))";
+ const verb="(?:(?:need|have|want|required|expected)\\s+to\\s+)?(?:pay(?:s|ing)?|owe(?:s)?)\\b";
+ return new RegExp("\\b(?:(?:do|does|did|will|would|can|could|must|should)\\s+"+person+"\\s+"+verb+"|"+person+"\\s+"+verb+")","i").test(question)||
+   /\b(?:my|our|your|her|his|their)\s+(?:payment|payments|costs?|bills?|fees?|charges?)\b|\b(?:out[- ]of[- ]pocket|own[- ]pay)\b/i.test(question);
+}
+function hospitalCashRateQuestion(question:string):boolean{
+ return hospitalCashQuestionRole(question)!==null&&
+   !/\b(?:waiting|renew\w*|expir\w*|premium|deductible|co[- ]?pay\w*|co[- ]?insur\w*|days left|days to go)\b/i.test(question)&&
+   /\b(?:pay(?:s|able)? per day|daily (?:hospital )?cash|hospital cash|inpatient cash|(?:icu|intensive care(?: unit)?) (?:cash|income|allowance|benefit|rate))\b/i.test(question);
+}
+const CASH_PAYER_CLARIFY="Are you asking what the policy pays as a hospital cash benefit, or what you pay towards hospital costs?";
+export function hospitalCashClarification(question:string):string|null {
+ if(/^What is the hospital cash duration when the payer is unspecified on [^?\n]+\?$/i.test(question))
+   return "Do you mean the number of days the policy pays the hospital cash benefit, or the days of hospital costs you pay yourself?";
+ if(hospitalCashRateQuestion(question)&&personalHospitalPayer(question))
+   return hospitalCashDurationIntent(question)?"Do you mean the number of days the policy pays the hospital cash benefit, or the days of hospital costs you pay yourself?":CASH_PAYER_CLARIFY;
+ if(hospitalCashQuestionRole(question)!=="unclear")return null;
+ if(hospitalCashDurationIntent(question)==="unclear")
+   return "Which hospital cash benefit should I check? The ward or treatment category matters.";
+ return hospitalCashRateQuestion(question)?"Which ward or treatment category do you mean? I need that to check the daily hospital cash benefit.":null;
+}
+function durationLabelMatches(label:string,role:HospitalCashDurationRole):boolean{
+ const cash=/^(?:daily\s+)?(?:hospital cash|hospital income|hospital allowance|inpatient cash)/i;
+ const ordinary=new RegExp(cash.source+"(?:\\s*\\((normal ward|standard ward)\\))?$","i").exec(label.trim());
+ if(role==="icu")return /^(?:(?:intensive care(?: unit)?|icu) cash(?:\s*\((?:intensive care|icu)\))?|(?:daily\s+)?(?:hospital cash|hospital income|hospital allowance|inpatient cash)\s*\((?:intensive care|icu)\))$/i.test(label.trim());
+ if(role==="normal"||role==="standard")return !!ordinary&&ordinary[1]?.toLowerCase()===role+" ward";
+ return role==="daily"&&!!ordinary;
+}
+export function verifiedDailyDurationText(text:string,label:string,role:HospitalCashDurationRole):string|null{
+ if(!durationLabelMatches(label,role)||!text.startsWith(label+": "))return null;
+ // These are the two exact native table renderings already verified with
+ // the full rate and source. No new monetary parser or guessed duration.
+ const tail=text.slice(label.length+2);
+ const a=/^[^;\n]+ per day; maximum days per (admission|stay|confinement) ([1-9]\d{0,3})\.$/i.exec(tail);
+ const b=/^[^;\n]+ per day; maximum ([1-9]\d{0,3}) days per (admission|stay|confinement)\.$/i.exec(tail);
+ if(!a&&!b)return null;
+ const days=a?a[2]:b![1],unit=a?a[1]:b![2];
+ return label+": maximum "+days+" days per "+unit.toLowerCase();
+}
+
 /** Negative-only source identity for daily table aliases. The generic
  * printed-lines renderer inserts separators/column names, which destroys a
  * literal page-span match. Never treat that transformation as new proof. */
@@ -1024,6 +1128,8 @@ const stem = (w: string) => w.toLowerCase().replace(/[^a-z]/g, "").slice(0, 6);
 const arithmeticHeldAnswers=new WeakSet<PolicyAnswerResult>();
 const symbolicCapAnswers=new WeakSet<PolicyAnswerResult>();
 export async function answerPolicyQuestion(args: PolicyAnswerArgs): Promise<PolicyAnswerResult> {
+  // Clarify the actual current wording before a premise rewrite can erase a relative or negated role.
+  if(hospitalCashClarification(args.question))return answerPolicyQuestionInner(args);
   const premise = premiseOf(args.question);
   let r = await answerPolicyQuestionInner(premise.rewrite ? { ...args, question: premise.rewrite } : args);
   if (!r.handled && premise.rewrite) r = await answerPolicyQuestionInner(args);
@@ -1050,6 +1156,10 @@ async function answerPolicyQuestionInner(args: PolicyAnswerArgs): Promise<Policy
   const started = Date.now(), now = args.now ?? new Date();
   const empty = (): PolicyAnswer => ({ mode: "answer", summary: "", details: [], citations: [], confidence: "insufficient_evidence", nextSteps: [], questions: [], policyStatedLimits: [] });
   const topics = questionTopics(askedText);
+  const durationIntent=hospitalCashDurationIntent(args.question);
+  // A proven focused duration must never fall back to the generic amount
+  // path if its exact typed source does not survive the existing checks.
+  let durationFocused=false,durationFinal=false;
   // Round 7 (port): "tell me about CarePlan", "show me Hui Min's ILP" ask what a named plan states.
   const aboutPlan = !GENERAL.test(askedText) && ABOUT_PLAN.test(askedText);
   let general = GENERAL.test(askedText) || aboutPlan;
@@ -1064,10 +1174,16 @@ async function answerPolicyQuestionInner(args: PolicyAnswerArgs): Promise<Policy
   const result = (partial: Partial<PolicyAnswerResult>): PolicyAnswerResult => {
     const r={ handled: false, answer: empty(), kept: [], rejected: [], topics: topics.map((t) => t.key),
       notFound: [], modelCalls: 0, narrated: false, elapsedMs: Date.now() - started, ...partial };
+    if(durationFocused&&!durationFinal){
+      r.handled=true;r.answer={...empty(),summary:durationIntent==="unclear"?"Which hospital cash benefit should I check? The ward or treatment category matters.":"The maximum number of days for that benefit is not confirmed from the current documents."};
+      r.kept=[];r.rejected=[];r.notFound=[];sourceOnlyCapBlocked=true;
+    }
     if(printedRolePending&&!r.handled){r.handled=true;r.answer={...empty(),summary:"Amount not confirmed from the current documents."};sourceOnlyCapBlocked=true;}
     if(sourceOnlyCapBlocked)symbolicCapAnswers.add(r);
     return r;
   };
+  const clarify=hospitalCashClarification(args.question);
+  if(clarify){sourceOnlyCapBlocked=true;return result({handled:true,answer:{...empty(),summary:clarify}});}
   // A question naming a policy by its product name ("…the AssureTerm…") is about that policy even with no topic word.
   const namesProduct = /\b[A-Z][a-z]+[A-Z][a-z]+\b/.test(args.question) || askedText !== args.question;
   // "only for panel doctors?": a short question with no topic is answered only from rows that name its own words.
@@ -1223,6 +1339,20 @@ async function answerPolicyQuestionInner(args: PolicyAnswerArgs): Promise<Policy
   // Round 9: "my shield", "the shield plan": the Integrated Shield plan itself, not every hospital line a group booklet prints.
   if (!namedDocs.length && /\bshield\b/i.test(args.question) && !/\b(?:home|house|contents)\s*shield\b/i.test(args.question))
     namedDocs.push(...[...docs.values()].filter((d) => /shield/i.test((d.product_name ?? "") + " " + (d.policy_type ?? "")) && !/home|contents|household|motor|travel/i.test((d.product_name ?? "") + " " + (d.policy_type ?? ""))).map((d) => d.id));
+  // Use the same strict payer subject proof for a directly asked rate as
+  // for a carried one, with the actual selected person's named holding.
+  // Only explicit pay verbs on a daily cash question are affected.
+  if(hospitalCashRateQuestion(args.question)&&/\b(?:pay|pays|paid|paying|payment|payments|give|owe|owes)\b/i.test(args.question)){
+    const names=[...new Set(namedDocs.map(id=>docs.get(id)?.product_name).filter((v):v is string=>!!v?.trim()))];
+    const all=[...new Set([...docs.values()].map(d=>d.product_name).filter((v):v is string=>!!v?.trim()))];
+    if(names.length===1){
+      const plan=names[0],literal=plan.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
+      const words=args.question.replace(new RegExp("\\b"+literal+"\\b","gi")," ");
+      if(!payableHospitalPayer(args.question,words,plan,all)){
+        sourceOnlyCapBlocked=true;return result({handled:true,answer:{...empty(),summary:CASH_PAYER_CLARIFY}});
+      }
+    }
+  }
   const plannedKinds = PLAN_KINDS.filter((p) => p.re.test(askedText)).map((p) => p.kind);
   // Round 7 (port): "my USD policy", "the US dollar plan": the policy whose own currency is US dollars.
   const usdAsked = /\b(?:usd|us\$|us dollars?|american dollars?)\b/i.test(askedText);
@@ -1570,6 +1700,27 @@ async function answerPolicyQuestionInner(args: PolicyAnswerArgs): Promise<Policy
   }
   // Capture stored typed source concerns before candidate narrowing can discard their aliases.
   rememberDailyConcerns();
+  // This is a source-limited duration read, not a new generic benefit
+  // inference. A directly named actual plan must have the same payable
+  // subject proof as the carried question. Standalone old simple roles
+  // without typed table concerns remain on the existing legacy path.
+  if(durationIntent&&args.people.length===1){
+    const planNames=[...new Set(namedDocs.map(id=>docs.get(id)?.product_name).filter((v):v is string=>!!v?.trim()))];
+    const allNames=[...new Set([...docs.values()].map(d=>d.product_name).filter((v):v is string=>!!v?.trim()))];
+    if(planNames.length===1){
+      const plan=planNames[0],literal=plan.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
+      const words=args.question.replace(new RegExp("\\b"+literal+"\\b","gi")," ");
+      if(payableHospitalPayer(args.question,words,plan,allNames)){
+        if(durationIntent==="unclear"){durationFocused=true;return result({});}
+        const concerned=[...pagesByDoc].some(([docId,pages])=>inScope(docId)&&pages.some(page=>dailyConcerns(docId,page.page,page.text).length>0));
+        if(concerned){
+          durationFocused=true;sourceOnlyCapBlocked=true;
+          candidates.splice(0,candidates.length,...candidates.filter(c=>inScope(c.policyId)&&c.printedRoleOnly==="native_daily_table"&&durationLabelMatches(c.title,durationIntent)));
+          if(!candidates.length)return result({});
+        }
+      }
+    }
+  }
   // Conditions (waiting periods, exclusions, alternative benefits) are
   // answered from the conditions pages' own sentences, never from a benefit
   // table and never rerouted to another topic.
@@ -2330,6 +2481,25 @@ async function answerPolicyQuestionInner(args: PolicyAnswerArgs): Promise<Policy
     if (!citations.some((c) => c.chunkId === citation.chunkId)) citations.push(citation);
     return citation;
   };
+  if(durationFocused){
+    // The retained full role/rate already passed the original verifier,
+    // relevance and currentness gates. Only its exact duration is shown.
+    const scoped=kept.filter(a=>a.printedRoleOnly==="native_daily_table"&&a.symbolicCapSourceOnly&&
+      !!durationIntent&&durationLabelMatches(a.title,durationIntent));
+    if(scoped.length!==1||!durationIntent)return result({});
+    const a=scoped[0],witness=[...roleWitnesses.values()].find(w=>w.candidate.id===a.id&&w.candidate.subjectId===a.subjectId);
+    const duration=witness&&verifiedDailyDurationText(witness.role.text,a.title,durationIntent);
+    if(!witness||!duration||outdated(a.policyId))return result({});
+    // Keep the same terminal current source/role requirements as the full
+    // response; no stale quote, first-token fallback, card or premise.
+    for(const w of currentCaps.values())if(!await currentCap(w.candidate,w.shape,w.text))return result({});
+    for(const w of roleWitnesses.values())if(!await currentPrintedRole(w.candidate,w.role,w.page))return result({});
+    const citation=cite(a);
+    durationFinal=true;
+    return result({handled:true,kept:[{...a,text:duration,amount:null,currency:null}],rejected:[],
+      answer:{...empty(),summary:docName(a.policyId)+" prints: "+duration+".",citations:[citation],confidence:"partial_match",
+        verifiedPolicyFactsOnly:true,verifiedPolicyFigures:[]}});
+  }
   const line = (a: Candidate) => {
     const dated = dateOf(a.policyId), who = args.people.length > 1 ? a.ownerName + " · " : "";
     const st = statusOf.get(a.policyId);
@@ -2421,8 +2591,11 @@ async function answerPolicyQuestionInner(args: PolicyAnswerArgs): Promise<Policy
     // An excess, deductible or co-payment is what the household pays, not a limit on what the policy pays: it is said in
     // the answer's own lines, never on a "Policy-stated coverage limit" card (UK walkthrough, 31 Oct: "Excess £75").
     if (a.source !== "premium" && a.source !== "expiry" && a.topic !== "excess" && a.topic !== "cost_sharing" && !COST_SHARE_TITLE.test(a.title) && a.amount != null && a.currency && !isGuide(a.policyId) && !inactive(a.policyId) && !((a.tier && /^plan\b/i.test(a.tier)) || ((a.tier || a.tierLabel) && (a.passage ?? "").split(/\t| · |\s{3,}|\s\|\s/).filter((cell) => MONEY_CELL.test(cell)).length > 1)))
-      limits.push({ kind: "policy_stated_limit", label: POLICY_STATED_LIMIT_LABEL, notice: POLICY_STATED_LIMIT_NOTICE, benefitTitle: a.title,
+    {
+      const projected=projectPolicyStatedLimit({ kind: "policy_stated_limit", label: POLICY_STATED_LIMIT_LABEL, notice: POLICY_STATED_LIMIT_NOTICE, benefitTitle: a.title,
         ownerName: a.ownerName || null, amount: a.amount, currency: a.currency, amountText: money(a.amount, a.currency), quote: a.passage, citation });
+      if(projected)limits.push(projected);
+    }
   }
   const conflictText: string[] = [];
   for (const group of conflicting) {

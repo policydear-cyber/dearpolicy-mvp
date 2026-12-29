@@ -182,8 +182,34 @@ for (const size of SIZES) {
     test("same benefit title retains distinct original policy sources", async ({ page }) => {
       const base = ALL.find(c => c.id === "32-limits")!;
       const initial = base.answer.policyStatedLimits![0];
-      const altered = { ...initial, citation: { ...initial.citation, policyId: "other-demo-policy", policyName: "Other example policy", pageStart: 7, pageEnd: 7 }, quote: "Different original policy passage." };
-      await mockHousehold(page, { answer: { ...base.answer, policyStatedLimits: [initial, altered] } });
+      const errors = watchConsole(page);
+      // Preserve the old contradictory input. The second quote still cites
+      // the first policy's excerpt and must not become another payable row.
+      const conflicting = { ...initial, citation: { ...initial.citation, policyId: "other-demo-policy", policyName: "Other example policy", pageStart: 7, pageEnd: 7 }, quote: "Different original policy passage." };
+      const script: Script = { answer: { ...base.answer, policyStatedLimits: [initial, conflicting] } };
+      await mockHousehold(page, script);
+      await openChat(page);
+      await ask(page, base.question);
+      const held = page.getByTestId("policy-stated-limits");
+      await expect(held).toBeVisible();
+      await expect(held.getByTestId("policy-limit-row")).toHaveCount(1);
+      await expect(held.locator(".policy-limit-figure strong")).toHaveText(initial.amountText);
+      await held.locator(".policy-limit-source summary").click();
+      const retained = held.getByTestId("policy-limit-evidence");
+      await expect(retained).toHaveCount(1);
+      await expect(retained.locator("small")).toHaveText("TravelSafe Annual Family · p. 3");
+      await expect(retained.locator("blockquote")).toHaveText(initial.quote);
+      await expect(held).not.toContainText(conflicting.quote);
+      await expect(held).not.toContainText(conflicting.citation.policyName);
+
+      // A separate synthetic schedule independently prints the same benefit
+      // and amount. Its page, passage and chunk belong to the second policy.
+      const otherPage = "Travel delay (for every full 6 hours of delay): S$100";
+      const altered = { ...initial, quote: otherPage, citation: {
+        policyId: "other-demo-policy", policyName: "Other example policy", chunkId: "other-demo-policy-p7-delay",
+        pageStart: 7, pageEnd: 7, personalEvidence: true, excerpt: otherPage,
+      } };
+      script.answer = { ...base.answer, citations: [initial.citation, altered.citation], policyStatedLimits: [initial, altered] };
       await openChat(page);
       await ask(page, base.question);
       const section=page.getByTestId("policy-stated-limits");
@@ -205,6 +231,7 @@ for (const size of SIZES) {
       await expect(source.getByTestId("policy-limit-evidence").nth(0).locator("blockquote")).toHaveText(initial.quote);
       await expect(source.getByTestId("policy-limit-evidence").nth(1)).toContainText("Other example policy");
       await expect(source.getByTestId("policy-limit-evidence").nth(1).locator("blockquote")).toHaveText(altered.quote);
+      expect(errors).toEqual([]);
     });
 
     test("completed preliminary claim puts the status and evidence action before the full original explanation", async ({ page }) => {

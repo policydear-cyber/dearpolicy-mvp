@@ -512,6 +512,79 @@ async function duplicateSchedules(db:Client,page:Page,h:string){
  expect(await models()).toBe(count);
 }
 
+// Dedicated synthetic native schedule; real parser/worker and original source
+// are mandatory before the customer-facing GET can be considered proven.
+async function scheduleHoldPdf(){
+ const {PDFDocument,StandardFonts}=await import("pdf-lib");
+ const product=PREFIX+" Schedule Hold",number=PREFIX+"-SCHEDULE-HOLD",limit="Personal accident sum insured: S$123,000";
+ const held=["Loss of speech","10–25% of S$5,000"] as const;
+ const rows=[
+  [["Fracture of leg","S$5,000"],held,["Fracture of wrist","S$5,000"],["Fracture of arm","S$1,000"]],
+  [["Accidental medical expenses","Up to S$800 per event"]],
+  [["Hospital cash","S$100 per day"]],
+  [["Deductible","S$120"]],
+  [["Loss of sight","25% of the sum assured, up to S$7,500"]],
+ ] as const;
+ const exclusion="Excludes intentionally self-inflicted injury.";
+ const payload={documentType:"Policy Schedule",documentRole:"personal_schedule",documentNotes:[],insurer:INSURER,productName:product,productsMentioned:[],policyNumber:number,groupPolicyNumber:null,policyType:"Personal Accident",policyholder:null,
+  personalCoverageConfirmed:true,startDate:"2025-01-01",renewalOrExpiryDate:null,
+  insuredPeople:[{name:NAME,relationshipHint:null,coverages:[{category:"Personal Accident",productName:product,policyNumber:null,amount:123000,currency:"SGD",notes:null,sourcePage:1,evidenceText:limit,evidenceVerified:false}]}],
+  referenceCoverages:[],premium:{amount:null,currency:null,frequency:null},paymentRecords:[],keyExclusions:[],waitingPeriods:[],deductiblesAndCoinsurance:[],riders:[]};
+ const code=Buffer.from(JSON.stringify(payload)).toString("base64");
+ const pages:(string|readonly [string,string])[][]=[
+  ["Policy Schedule","SYNTHETIC TEST DOCUMENT - NOT A REAL POLICY","Issued by "+INSURER,product,"Policy number: "+number,"Effective date: 2025-01-01","Insured person: "+NAME,limit],
+  ...rows.map(r=>["Schedule of Benefits",...r] as (string|readonly [string,string])[]),
+  [exclusion,"Synthetic extraction control block (test harness only)","DPTEST-EXTRACTION:",...(code.match(/.{1,80}/g)??[]),":DPTEST-END"]
+ ];
+ const pdf=await PDFDocument.create(),font=await pdf.embedFont(StandardFonts.Helvetica);
+ pages.forEach((lines,i)=>{const page=pdf.addPage([595,842]);lines.forEach((line,j)=>{const y=790-j*18;
+  if(typeof line==="string")page.drawText(line,{x:48,y,size:9,font});else{page.drawText(line[0],{x:48,y,size:9,font});page.drawText(line[1],{x:330,y,size:9,font});}
+ });page.drawText("Page "+(i+1)+" of "+pages.length,{x:260,y:30,size:8,font});});
+ const buffer=Buffer.from(await pdf.save());expect((await PDFDocument.load(buffer)).getPageCount()).toBe(7);
+ return {product,number,limit,held,rows,exclusion,buffer,hash:createHash("sha256").update(buffer).digest("hex"),name:PREFIX+"-schedule-hold.pdf"};
+}
+async function uploadScheduleHold(db:Client,page:Page,h:string,m:string,d:Awaited<ReturnType<typeof scheduleHoldPdf>>){
+ await page.goto("/policies");await page.locator(".upload-form select").selectOption({value:m});
+ await page.locator(".upload-form input[type=file]").setInputFiles({name:d.name,mimeType:"application/pdf",buffer:d.buffer});
+ await page.getByRole("button",{name:"Upload and read"}).click();
+ await expect(page.locator(".upload-panel .upload-status")).toContainText(/DearPolicy is reading it now/i,{timeout:120_000});
+ let id="";
+ await expect.poll(async()=>{
+   const r=await api(page,"/api/policies");expect(r.status).toBe(200);
+   const found=r.body.policies.filter((p:any)=>p.original_filename===d.name);if(!found.length)return "waiting";
+   expect(found).toHaveLength(1);id=found[0].id;expect(found[0].processing_status).not.toBe("failed");
+   const jobs=(await db.query("SELECT status,attempt_count FROM background_jobs WHERE job_type='policy_processing' AND account_id=$1 AND idempotency_key=$2",[h,id])).rows;
+   if(jobs.some(j=>j.status==="dead_letter"))throw Error("schedule fixture job dead-lettered");
+   return found[0].quarantine_status+"/"+found[0].processing_status+"/"+(jobs[0]?.status??"waiting")+"/"+(jobs[0]?.attempt_count??0);
+ },{timeout:300_000,intervals:[1000,1500,2500]}).toBe("scan_clean/ready/succeeded/1");
+ const [p]=(await db.query("SELECT file_hash,page_count,document_role,personal_coverage_confirmed,family_member_id,scanned_at,scan_provider FROM policies WHERE account_id=$1 AND id=$2",[h,id])).rows;
+ expect(p).toMatchObject({file_hash:d.hash,page_count:7,document_role:"personal_schedule",personal_coverage_confirmed:true,family_member_id:m});expect(p.scanned_at).toBeTruthy();expect(p.scan_provider).toBeTruthy();
+ const pages=(await db.query("SELECT page_number,text,extraction_method FROM policy_pages WHERE account_id=$1 AND policy_id=$2 ORDER BY page_number",[h,id])).rows;
+ expect(pages.map(p=>[p.page_number,p.extraction_method])).toEqual([[1,"native"],[2,"native"],[3,"native"],[4,"native"],[5,"native"],[6,"native"],[7,"native"]]);
+ for(const [i,rows] of d.rows.entries())for(const [label,cell] of rows)expect(pages[i+1].text.split(/\r?\n/).some((line:string)=>line.replace(/\s+/g," ").trim()===label+" "+cell)).toBe(true);
+ expect(pages[6].text).toContain(d.exclusion);expect((await currentFile(page,id)).digest).toBe(d.hash);
+ const stored=(await db.query("SELECT id,benefit_name,formula_kind,formula_value::text,currency,source_page,quote,row_kind,passage_verified,source_text_start,source_text_end FROM policy_benefits WHERE account_id=$1 AND policy_id=$2",[h,id])).rows;
+ const by=(name:string)=>{const hits=stored.filter(r=>r.benefit_name===name);expect(hits).toHaveLength(1);return hits[0];};
+ expect(by("Loss of speech")).toMatchObject({formula_kind:"none",formula_value:null,source_page:2});
+ for(const [label,amount,kind,sourcePage] of [["Fracture of arm",1000,"fixed",2],["Fracture of leg",5000,"fixed",2],["Fracture of wrist",5000,"fixed",2],["Accidental medical expenses",800,"expense_cap",3],["Hospital cash",100,"daily",4]] as const){const b=by(label);expect(b).toMatchObject({formula_kind:kind,currency:"SGD",source_page:sourcePage,passage_verified:true});expect(Number(b.formula_value)).toBe(amount);}
+ const symbolic=by("Loss of sight");expect(symbolic).toMatchObject({formula_kind:"sum_insured",source_page:6,passage_verified:true});expect(Number(symbolic.formula_value)).toBe(.25);
+ const payer=by("Deductible");expect(payer).toMatchObject({formula_kind:"none",row_kind:"deductible",source_page:5});if(payer.formula_value!=null){expect(Number(payer.formula_value)).toBe(120);expect(payer.passage_verified).toBe(true);}
+ return {id,held:by("Loss of speech"),neighbor:by("Fracture of wrist"),symbolic,payer,pages};
+}
+async function scheduleHeldPayload(page:Page,memberId:string,policyId:string,heldId:string,quote:boolean){
+ const response=await api(page,"/api/benefits?familyMemberId="+encodeURIComponent(memberId));expect(response.status).toBe(200);
+ const hits=response.body.benefits.filter((b:any)=>b.id===heldId);expect(hits).toHaveLength(1);
+ const held=hits[0];expect(held).toMatchObject({attention:"typed_hold",formulaKind:"none",formulaValue:null,currency:null,wholeSum:null,foundSum:false,calculatedAgainst:[],conditions:[],requirements:[],paidClaim:null,fallsNote:null,replacedNote:null,startsLater:null,planColumns:false,planFigure:null,alternatives:null,needsConfirmation:false});
+ expect(held.policyId).toBe(policyId);expect(held.tableFigure).toBeUndefined();expect(held.currencyFromSettings).toBeUndefined();
+ if(quote){expect(held.benefitName).toBe("Loss of speech");expect(held.sourcePage).toBe(2);expect(held.quote.replace(/\s+/g," ")).toBe("Loss of speech 10–25% of S$5,000");}
+ else{expect(held.sourcePage).toBeNull();expect(held.quote).toBe("");}
+ expect(JSON.stringify({...held,quote:""})).not.toMatch(/(?:5,000|5000|1,250|1250|not covered|clearer copy)/i);
+ return response.body;
+}
+async function scheduleNoForeign(page:Page,m:string,id:string,product:string){
+ const r=await api(page,"/api/benefits?familyMemberId="+encodeURIComponent(m));expect(r.status).toBe(200);
+ const raw=JSON.stringify(r.body);for(const marker of [id,product,"Loss of speech","10–25% of S$5,000"])expect(raw).not.toContain(marker);
+}
 test("invited accounts, real native upload and worker, cited guided fact, household member/revoke and isolation",async({browser})=>{
  test.setTimeout(15*60_000);guard();
  // Positive exact HMR boundary and negative nonmatching origin/path/query controls.
@@ -657,6 +730,102 @@ test("invited accounts, real native upload and worker, cited guided fact, househ
    expect(end.verdicts.clean-completeScan.verdicts.clean).toBe(2);
    expect(end.providerErrors).toBe(completeScan.providerErrors);
    expect(end.rejectedAuth).toBe(completeScan.rejectedAuth);
+  });
+  await test.step("Actual Benefits schedule: readable unsupported rule, exact source, separate roles and revocation",async()=>{
+   const before=await stats();phase("upload-a");
+   const d=await scheduleHoldPdf(),fixture=await uploadScheduleHold(db,a!.page,A.householdId,A.memberId,d),id=fixture.id;
+   const after=await stats();expect(after.submissions-before.submissions).toBe(1);expect(after.verdicts.clean-before.verdicts.clean).toBe(1);expect(after.providerErrors).toBe(before.providerErrors);expect(after.rejectedAuth).toBe(before.rejectedAuth);
+   const models=Number((await db.query("SELECT count(*) n FROM model_executions")).rows[0].n);phase("guided");
+   // A deliberately wrong derived condition from the held printed operand:
+   // only the disposable synthetic database is modified, not source/pass bits.
+   const badCondition=(await db.query("INSERT INTO policy_cover_conditions(account_id,policy_id,product_name,condition_kind,amount,amount_basis,scope,source_page,quote) VALUES($1,$2,$3,'aggregate_cap',5000,'fixed','aggregate',2,$4) RETURNING id",[A.householdId,id,d.product,"S$5,000"])).rows[0].id;
+   const separate=(await db.query("INSERT INTO policy_cover_conditions(account_id,policy_id,product_name,condition_kind,cause,source_page,quote) VALUES($1,$2,$3,'exclusion','self_inflicted',7,$4) RETURNING id",[A.householdId,id,d.product,d.exclusion])).rows[0].id;
+   try{
+    const own=await scheduleHeldPayload(a!.page,A.memberId,id,fixture.held.id,true);
+    for(const [name,amount,kind] of [["Fracture of arm",1000,"fixed"],["Fracture of leg",5000,"fixed"],["Accidental medical expenses",800,"expense_cap"],["Hospital cash",100,"daily"]] as const)
+     expect(own.benefits.some((b:any)=>b.policyId===id&&b.benefitName===name&&b.formulaKind===kind&&b.formulaValue===amount&&b.currency==="SGD"&&b.attention!=="typed_hold")).toBe(true);
+    const symbolic=own.benefits.find((b:any)=>b.id===fixture.symbolic.id);expect(symbolic).toMatchObject({attention:"typed_source_rule",formulaKind:"none",formulaValue:null,currency:null,sourcePage:6,pays:"25% of the sum assured, up to S$7,500",wholeSum:null,calculatedAgainst:[],alternatives:null,conditions:[]});
+    expect(symbolic.quote.replace(/\s+/g," ")).toBe("Loss of sight 25% of the sum assured, up to S$7,500");expect(symbolic.tableFigure).toBeUndefined();
+    const payer=own.benefits.find((b:any)=>b.id===fixture.payer.id);expect(payer).toBeTruthy();
+    if(fixture.payer.formula_value==null){expect(payer).toMatchObject({typedSourceTerm:true,formulaValue:null,attention:"typed_hold"});}
+    else expect(payer).toMatchObject({rowKind:"deductible",formulaKind:"none",formulaValue:120,currency:"SGD"});
+    expect(own.conditions.some((c:any)=>c.id===badCondition)).toBe(false);expect(own.conditions.some((c:any)=>c.id===separate&&c.sourcePage===7&&c.quote===d.exclusion)).toBe(true);
+    // One genuine equal value before the concerning row and another after it.
+    // Clip both rows' persisted quotes in this disposable DB only; the real
+    // old affirmative neighbor span remains, no source/pass-bit edits.
+    const raw="S$5,000",sourcePage=fixture.pages[1].text;
+    const clipOffset=(label:string,cell:string)=>{
+      const line=sourcePage.split(/\r?\n/).find((v:string)=>v.trim().replace(/\s+/g," ")===label+" "+cell);expect(line).toBeTruthy();
+      return sourcePage.indexOf(line)+line.lastIndexOf(raw);
+    };
+    const badAt=clipOffset("Loss of speech","10–25% of S$5,000"),goodAt=clipOffset("Fracture of wrist","S$5,000");
+    expect(sourcePage.indexOf(raw)).toBeLessThan(badAt);expect(goodAt).toBeGreaterThan(badAt);
+    try{
+      for(const [row,at] of [[fixture.held,badAt],[fixture.neighbor,goodAt]] as const)
+        await db.query("UPDATE policy_benefits SET quote=$3,formula_kind='fixed',formula_value=5000,currency='SGD',source_text_start=$4,source_text_end=$5 WHERE account_id=$1 AND id=$2",[A.householdId,row.id,raw,at,at+raw.length]);
+      const clipped=await scheduleHeldPayload(a!.page,A.memberId,id,fixture.held.id,false);
+      expect(clipped.benefits.find((row:any)=>row.id===fixture.neighbor.id)).toMatchObject({benefitName:"Fracture of wrist",formulaKind:"fixed",formulaValue:5000,currency:"SGD",quote:raw});
+      expect(clipped.benefits.find((row:any)=>row.id===fixture.neighbor.id).attention).not.toBe("typed_hold");
+    }finally{for(const row of [fixture.held,fixture.neighbor])await db.query("UPDATE policy_benefits SET quote=$3,formula_kind=$4,formula_value=$5::numeric,currency=$6,source_text_start=$7,source_text_end=$8 WHERE account_id=$1 AND id=$2",[A.householdId,row.id,row.quote,row.formula_kind,row.formula_value,row.currency,row.source_text_start,row.source_text_end]);}
+    await scheduleHeldPayload(a!.page,A.memberId,id,fixture.held.id,true);
+    // A condition overlapping a valid original cap may change the amount;
+    // never hide it and keep displaying an apparently unqualified cap.
+    const conflict=(await db.query("INSERT INTO policy_cover_conditions(account_id,policy_id,product_name,condition_kind,amount,amount_basis,scope,source_page,quote) VALUES($1,$2,$3,'sub_limit',400,'fixed','per_claim',3,$4) RETURNING id",[A.householdId,id,d.product,"Up to S$800 per event"])).rows[0].id;
+    try{
+      const heldCap=await api(a!.page,"/api/benefits?familyMemberId="+encodeURIComponent(A.memberId));expect(heldCap.status).toBe(200);
+      expect(heldCap.body.benefits.find((b:any)=>b.policyId===id&&b.benefitName==="Accidental medical expenses")).toMatchObject({attention:"typed_hold",formulaValue:null,currency:null,sourcePage:3});
+      expect(heldCap.body.conditions.some((c:any)=>c.id===conflict)).toBe(false);
+      expect(heldCap.body.benefits.some((b:any)=>b.policyId===id&&b.benefitName==="Fracture of arm"&&b.formulaValue===1000)).toBe(true);
+    }finally{await db.query("DELETE FROM policy_cover_conditions WHERE account_id=$1 AND policy_id=$2 AND id=$3",[A.householdId,id,conflict]);}
+    const restoredCap=await api(a!.page,"/api/benefits?familyMemberId="+encodeURIComponent(A.memberId));expect(restoredCap.status).toBe(200);
+    expect(restoredCap.body.benefits.find((b:any)=>b.policyId===id&&b.benefitName==="Accidental medical expenses")).toMatchObject({formulaKind:"expense_cap",formulaValue:800,currency:"SGD"});
+    const originalSize=a!.page.viewportSize();
+    try{
+     for(const width of [390,1440]){
+      await a!.page.setViewportSize({width,height:900});await a!.page.goto("/schedule");await a!.page.locator("#schedule-person").selectOption(A.memberId);
+      const item=a!.page.getByTestId("benefit-item").filter({hasText:"Loss of speech"});await expect(item).toHaveCount(1);await expect(item.getByTestId("schedule-typed-hold")).toBeVisible();
+      await expect(item).toHaveAttribute("data-established","no");await expect(item.getByTestId("schedule-typed-hold")).not.toContainText(/not covered|clearer copy|5,000|1250/i);
+      await expect(item.getByRole("button")).toHaveCount(0);
+      const rule=a!.page.locator("[data-benefit-id='"+fixture.symbolic.id+"']");await expect(rule.getByTestId("schedule-symbolic-rule")).toHaveText("25% of the sum assured, up to S$7,500");await expect(rule).toContainText("not a payment estimate");await expect(rule).toHaveAttribute("data-established","no");await expect(rule.getByRole("button")).toHaveCount(0);
+      const source=item.getByTestId("schedule-typed-source");await expect(source).not.toHaveAttribute("open","");await source.locator("summary").click();
+      await expect(source.locator("blockquote")).toContainText("10–25% of S$5,000");await expect(source).toContainText("not a confirmed amount");await expect(source.getByRole("link",{name:"Open policy document"})).toHaveAttribute("href","/policies#doc-"+id);
+      const neighbor=a!.page.getByTestId("benefit-item").filter({hasText:"Fracture of arm"});await expect(neighbor).toContainText("1,000");await expect(neighbor).toHaveAttribute("data-established","yes");
+      expect(await a!.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+      if(width===390){await source.getByRole("link",{name:"Open policy document"}).click();await expect(a!.page.locator("#doc-"+id)).toBeVisible();}
+     }
+    }finally{if(originalSize)await a!.page.setViewportSize(originalSize);}
+    await scheduleNoForeign(b!.page,A.memberId,id,d.product);await scheduleNoForeign(b!.page,B.memberId,id,d.product);
+    // Current own page no longer contains its stored rule. The raw stored
+    // expression may trigger a hold, but not disclose stale source or page.
+    const pageText=fixture.pages[1].text;
+    try{await db.query("UPDATE policy_pages SET text=$3 WHERE account_id=$1 AND policy_id=$2 AND page_number=2",[A.householdId,id,"Schedule of Benefits\nFracture of arm\tS$1,000\nFracture of leg\tS$5,000"]);
+     await scheduleHeldPayload(a!.page,A.memberId,id,fixture.held.id,false);
+     await a!.page.goto("/schedule");await a!.page.locator("#schedule-person").selectOption(A.memberId);
+     const staleRow=a!.page.locator("[data-benefit-id='"+fixture.held.id+"']");
+     await expect(staleRow).toContainText("Benefit amount");await expect(staleRow.getByTestId("schedule-typed-hold")).toHaveText("Amount not confirmed from the current documents.");
+     await expect(staleRow.getByTestId("schedule-typed-source")).toHaveCount(0);await expect(staleRow.getByRole("button")).toHaveCount(0);
+    }finally{await db.query("UPDATE policy_pages SET text=$3 WHERE account_id=$1 AND policy_id=$2 AND page_number=2",[A.householdId,id,pageText]);}
+    await scheduleHeldPayload(a!.page,A.memberId,id,fixture.held.id,true);
+    phase("membership");
+    const inv=await api(a!.page,"/api/household/invitations",{method:"POST",body:{email:emails[1],role:"member"}});expect(inv.status).toBe(201);
+    const accept=await api(b!.page,"/api/household/invitations/accept",{method:"POST",body:{token:inv.body.token}});expect(accept.status).toBe(200);expect(accept.body.householdId).toBe(A.householdId);
+    await scheduleHeldPayload(b!.page,A.memberId,id,fixture.held.id,true);
+    await b!.page.goto("/schedule");await b!.page.locator("#schedule-person").selectOption(A.memberId);
+    const memberRow=b!.page.locator("[data-benefit-id='"+fixture.held.id+"']");await expect(memberRow.getByTestId("schedule-typed-hold")).toBeVisible();await expect(memberRow.getByRole("button")).toHaveCount(0);
+    const memberSource=memberRow.getByTestId("schedule-typed-source");await memberSource.locator("summary").click();await expect(memberSource.locator("blockquote")).toContainText("10–25% of S$5,000");
+    await memberSource.getByRole("link",{name:"Open policy document"}).click();await expect(b!.page.locator("#doc-"+id)).toBeVisible();expect((await currentFile(b!.page,id)).digest).toBe(d.hash);
+    await scheduleNoForeign(b!.page,B.memberId,id,d.product);
+    phase("revoke");const revoked=await api(a!.page,"/api/household/members/"+B.userId,{method:"DELETE"});expect(revoked.status).toBe(200);
+    await scheduleNoForeign(b!.page,A.memberId,id,d.product);await scheduleNoForeign(b!.page,B.memberId,id,d.product);
+    await b!.page.goto("/schedule");await expect(b!.page.locator("[data-benefit-id='"+fixture.held.id+"']")).toHaveCount(0);await expect(b!.page.getByText("10–25% of S$5,000",{exact:false})).toHaveCount(0);
+    // Actual owner removal of this separate policy, rather than a fake UI or
+    // change to the original E7 source/deletion assertions.
+    await a!.page.goto("/policies");const card=a!.page.locator("#doc-"+id);await expect(card).toBeVisible();await card.getByRole("button",{name:"Delete",exact:true}).click();const removedResponse=a!.page.waitForResponse(r=>new URL(r.url()).origin==="http://localhost:3100"&&new URL(r.url()).pathname==="/api/policies/"+id&&r.request().method()==="DELETE");await card.getByRole("button",{name:"Confirm delete",exact:true}).click();const removed=await removedResponse;expect(removed.status()).toBe(200);expect(await removed.json()).toMatchObject({deleted:true,id,status:"completed"});
+    await expect.poll(async()=>((await api(a!.page,"/api/policies")).body.policies??[]).some((p:any)=>p.id===id)).toBe(false);
+    await scheduleNoForeign(a!.page,A.memberId,id,d.product);
+    expect(await stats()).toEqual(after);expect(Number((await db.query("SELECT count(*) n FROM model_executions")).rows[0].n)).toBe(models);
+   }finally{await db.query("DELETE FROM policy_cover_conditions WHERE account_id=$1 AND policy_id=$2 AND id=ANY($3::uuid[])",[A.householdId,id,[badCondition,separate]]);}
+   console.log("PRIVATE SCHEDULE HOLD: actual native source, no confirmed operand/derived condition; independent fixed/cap/day/payer, owner/member/foreign/stale/revoke/delete");
   });
   expect(a.hmrCount(),"owner development HMR socket was intercepted").toBeGreaterThanOrEqual(1);
   expect(b.hmrCount(),"second browser development HMR socket was intercepted").toBeGreaterThanOrEqual(1);

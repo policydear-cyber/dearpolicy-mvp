@@ -147,7 +147,7 @@ async function main() {
   if (controls.length) { out("DETECTOR SELF-TEST FAILED:\n- " + controls.join("\n- ")); process.exit(1); }
   const unit = await import("./r10/unit");
   const unitFails = await unit.unitControls();
-  const {ocrUnclearShareSource,nativeDailyTableSources,nativeDailyTableConcernRows,dailyFallbackSourceHold,storedDailyConcerns,dailyRoleQuestionMatches}=await import("@/lib/chat/policy-answer");
+  const {ocrUnclearShareSource,nativeDailyTableSources,nativeDailyTableConcernRows,dailyFallbackSourceHold,storedDailyConcerns,dailyRoleQuestionMatches,hospitalCashDurationIntent,verifiedDailyDurationText,hospitalCashClarification,payableHospitalPayer}=await import("@/lib/chat/policy-answer");
   const {mendOcrRows}=await import("@/lib/documents/messy");
   const check=(ok:unknown,what:string)=>{if(!ok)unitFails.push("printed role: "+what);};
   const scan=mendOcrRows("SCHEDULE OF BENEFITS\nEar1y stage cancer\n25% of sum assured, up to\nS$12,5OO\nAngioplasty (once only)  10% of sum assured, up to S$5,0OO");
@@ -241,6 +241,14 @@ async function main() {
       }
     }
   }
+  if(daily.length===1&&icu.length===1){
+    check(verifiedDailyDurationText(daily[0].text,daily[0].label,"normal")==="Daily hospital cash (normal ward): maximum 365 days per admission","duration projection keeps exact ordinary ward source term");
+    check(verifiedDailyDurationText(icu[0].text,icu[0].label,"icu")==="Intensive care unit cash: maximum 30 days per admission","duration projection keeps exact ICU term, not the rate");
+    check(verifiedDailyDurationText(icu[0].text,icu[0].label,"daily")===null&&verifiedDailyDurationText(daily[0].text,daily[0].label,"icu")===null,"duration projection cannot cross verified roles");
+  }
+  check(hospitalCashDurationIntent("How many ICU days does CareCash pay?")==="icu"&&hospitalCashDurationIntent("Maximum days per admission for CareCash daily cash?")==="daily"&&
+    hospitalCashDurationIntent("How much does CareCash pay per day in ICU?")===null&&hospitalCashDurationIntent("How many days until CareCash expires?")===null,
+    "duration intent is distinct from rate and expiry");
   // Check the actual existing assertion verifier, not only parser output.
   // The previous preposed wording lost the day period in rateChecks.
   const {verifyAssertions}=await import("@/lib/chat/assertions");
@@ -256,6 +264,161 @@ async function main() {
     check(verifyAssertions([{...a,subjectId:"other-person",amount:shape.amount,currency:shape.currency}],ctx).kept.length===0,"existing assertion rejects wrong person");
     check(verifyAssertions([{...a,documentHash:"old-version",amount:shape.amount,currency:shape.currency}],ctx).kept.length===0,"existing assertion rejects stale version");
   }
+  // Actual routing helper: a personal payer is not an insurer's payable
+  // benefit, even if the old topic classifier only identifies hospital.
+  const {payableHospitalFollowUp}=await import("@/lib/chat/workflow");
+  const heldPlans=["CareCash Hospital Income","Golden Years CI"];
+  const {correctTypos}=await import("@/lib/chat/typos");
+  const typoHoldings=[...heldPlans,"Heritage Whole Life","EquaLife","SecureCare","WanderSafe"];
+  for(const phrase of ["while Mama pays separately","whether Mama pays","before being moved to ICU","after leaving ICU","unless the patient pays","instead of normal ward","outside ICU","without hospital cash","my payment amount"])
+    check(correctTypos(phrase,typoHoldings)===phrase,"ordinary grammar/payer/ward words cannot become a different product");
+  for(const [raw,expected] of [["equlife premuim","equalife premium"],["endownment premuim","endowment premium"],["denta limit","dental limit"],["securcare premium","securecare premium"]])
+    check(correctTypos(raw,typoHoldings)===expected,"genuine insurance/product typo still corrected");
+  check(correctTypos("What does CareCash pay per day in ICU while Mama pays separately?",typoHoldings)==="What does CareCash pay per day in ICU while Mama pays separately?","mixed payer context survives typo correction");
+  for(const prior of ["What does Mama pay per day in ICU on the CareCash Hospital Income?","What do I pay per day in ICU on the CareCash Hospital Income?",
+    "What does CareCash pay per day in ICU and I pay how much?","What does CareCash pay per day in ICU while Mama pays separately?","What does CareCash pay per day in ICU, my payment amount?"])
+    check(payableHospitalFollowUp(prior,"for how many days?",heldPlans)==="What is the hospital cash duration when the payer is unspecified on CareCash Hospital Income?","own payer stays a specific clarification, never insurer days or expiry");
+  check(payableHospitalFollowUp("What does CareCash pay per day in ICU?","for how many days?",heldPlans)==="How many ICU days does CareCash Hospital Income pay?","named insurer benefit retains payable duration");
+  for(const prior of ["Does CareCash pay per day outside ICU?","Does CareCash pay per day if not in ICU?","Does CareCash pay per day before being moved to ICU?","Does CareCash pay per day after leaving ICU?"])
+    check(payableHospitalFollowUp(prior,"for how many days?",heldPlans)==="What is the hospital cash duration for the unspecified ward on CareCash Hospital Income?","negated/relative ICU never asserts an ICU duration or routes to expiry");
+  for(const prior of ["Does CareCash pay per day outside ICU?","Does CareCash pay per day if not in ICU?","Does CareCash pay per day before being moved to ICU?","Does CareCash pay per day after leaving ICU?"])
+    check(/^Which ward/.test(hospitalCashClarification(prior)??""),"current excluded or relative ward must clarify before rate or source output");
+  check(hospitalCashClarification("What does CareCash pay per day in ICU?")===null&&hospitalCashClarification("When does CareCash expire?")===null&&hospitalCashClarification("What is the waiting period on CareCash?")===null,"affirmative and distinct term questions unchanged");
+  check(/costs you pay yourself/.test(hospitalCashClarification("What is the hospital cash duration when the payer is unspecified on CareCash Hospital Income?")??""),"payer clarification has no amount or policy expiry");
+  for(const prior of ["What does Mama pay per day in ICU on the CareCash Hospital Income?","What do I pay per day in ICU on the CareCash Hospital Income?","What does CareCash pay per day in ICU and I pay how much?","What does CareCash pay per day in ICU while Mama pays separately?","What does CareCash pay per day in ICU, my payment amount?"])
+    check(/what you pay towards hospital costs/.test(hospitalCashClarification(correctTypos(prior,typoHoldings))??""),"current personal/mixed payer must clarify before insurer benefit or source output");
+  check(hospitalCashClarification("What does Mama's CareCash pay per day in ICU?")===null&&hospitalCashClarification("What does CareCash pay per day in ICU?")===null,"a genuinely named product payer stays on existing amount/source proof");
+  const {restrictedBenefitRows,ordinaryBenefitSource,printedRestrictionConditions}=await import("@/lib/documents/typed-monetary-proof");
+  const sourceRow="Daily hospital cash (normal ward)\tS$200\t365";
+  const schedule="SCHEDULE OF BENEFITS\nBenefit\tAmount per day\tMaximum days per admission\n"+sourceRow;
+  const key=sourceRow.replace(/\s+/g," ").toLowerCase();
+  const unknown="Opaque technical context:\naW1wb3J0YW50LXRleHQ=";
+  const eligible="Only dependent children qualify.";
+  const approval="Subject to prior written approval for all rider benefits.";
+  const known=[eligible,approval];
+  const blocked=restrictedBenefitRows(unknown+"\n"+known.join("\n")+"\n"+schedule).get(key)??[];
+  check(blocked.includes(unknown.split("\n")[0])&&blocked.includes(unknown.split("\n")[1])&&known.every(x=>blocked.includes(x))&&
+    ordinaryBenefitSource(unknown+"\n"+known.join("\n")+"\n"+schedule,sourceRow)===null,"unresolved context and real restrictions still hold the whole typed benefit");
+  check(JSON.stringify(printedRestrictionConditions(blocked))===JSON.stringify(known),"only complete known real policy conditions are public; opaque context remains review-only");
+  check(printedRestrictionConditions(["Maximum S$800","Subject to approval S$900.","Unresolved document context","DPTEST-EXTRACTION:",":DPTEST-END"]).length===0,"unknown and unproved monetary context is not a policy condition");
+  check(ordinaryBenefitSource(eligible+"\n"+schedule,sourceRow)===null&&printedRestrictionConditions([eligible])[0]===eligible,"genuine child-only source still displayed and held");
+  check(ordinaryBenefitSource(schedule,sourceRow)?.conditions[0]==="S$200 per day, maximum 365 days per admission","independent complete native row unchanged");
+  const {projectPolicyStatedLimit,policyStatedLimitPresentation,POLICY_STATED_LIMIT_LABEL,POLICY_STATED_LIMIT_NOTICE}=await import("@/lib/chat/monetary-boundary");
+  const card=(benefitTitle:string,quote:string,amount:number,currency:string,amountText:string)=>({
+    kind:"policy_stated_limit" as const,label:POLICY_STATED_LIMIT_LABEL,notice:POLICY_STATED_LIMIT_NOTICE,benefitTitle,ownerName:"Mama",quote,amount,currency,amountText,
+    citation:{policyId:"synthetic-policy",chunkId:"synthetic-page-1",policyName:"Synthetic schedule",pageStart:1,pageEnd:1,excerpt:quote}
+  });
+  for(const [benefitTitle,quote,amount,currency,bare,expected] of [
+    ["Hospital cash for accidents","Hospital cash for accidents\tS$80 per day, up to 60 days",80,"SGD","S$80","S$80 per day, up to 60 days"],
+    ["Daily room cash","Daily room cash: US$40 per day; maximum 20 days per admission",40,"USD","US$40","US$40 per day, maximum 20 days per admission"],
+    ["Hospital allowance","Hospital allowance: GBP 125 per night",125,"GBP","£125","GBP 125 per night"],
+    ["Daily cash","Daily cash: EUR 50 per day, up to 15 days",50,"EUR","€50","EUR 50 per day, up to 15 days"],
+    ["Accidental death","Accidental death\tS$50,000",50000,"SGD","S$50,000","S$50,000"],
+    ["Hospital allowance","Hospital allowance: S$100 annually",100,"SGD","S$100","S$100 annually"],
+    ["Hospital allowance","Hospital allowance: US$100 per annum",100,"USD","US$100","US$100 per annum"],
+    ["Hospital allowance","Hospital allowance: GBP 100 p.a.",100,"GBP","£100","GBP 100 p.a."],
+    ["Annual benefit limit","Annual benefit limit\tS$50,000",50000,"SGD","S$50,000","S$50,000"],
+  ] as const){
+    const input=card(benefitTitle,quote,amount,currency,bare),projected=projectPolicyStatedLimit(input);
+    check(!!projected&&projected.amountText===expected&&projected.quote===quote&&projected.amount===amount&&projected.currency===currency&&projected.citation===input.citation&&
+      projectPolicyStatedLimit(projected)?.amountText===expected&&!!policyStatedLimitPresentation(projected),"card projection preserves exact source role, identity and amount; idempotent");
+  }
+  for(const input of [
+    card("Hospital cash for accidents","Hospital cash for accidents\tS$80 per day, up to 60 days subject to approval",80,"SGD","S$80"),
+    card("Hospital cash for accidents","Hospital cash for accidents\tS$80 per day or S$120 per day",80,"SGD","S$80"),
+    card("Hospital cash for accidents","Different benefit\tS$80 per day, up to 60 days",80,"SGD","S$80"),
+    card("Daily hospital cash","Daily hospital cash\tS$80",80,"SGD","S$80"),
+    card("Hospital allowance","Hospital allowance: S$100 annually subject to approval",100,"SGD","S$100"),
+    card("Hospital allowance","Hospital allowance: S$100 per annum or S$200 per annum",100,"SGD","S$100"),
+    card("Hospital allowance","Hospital allowance: S$100 p.a",100,"SGD","S$100"),
+    card("Hospital allowance","Hospital allowance: S$80 per hospital day",80,"SGD","S$80"),
+    card("Hospital allowance","Hospital allowance: S$80 every 24 hours",80,"SGD","S$80"),
+    card("Hospital allowance","Hospital allowance: S$80 per 2 days",80,"SGD","S$80"),
+    card("Hospital allowance","Hospital allowance: S$80 a hospital day",80,"SGD","S$80"),
+    card("Hospital allowance","Hospital allowance: S$80 p.d.",80,"SGD","S$80"),
+    card("Hospital allowance","Hospital allowance: S$80 p.m.",80,"SGD","S$80"),
+    card("Hospital allowance","Hospital allowance: S$80/wk",80,"SGD","S$80"),
+    card("Hospital allowance","Hospital allowance: S$80/mth",80,"SGD","S$80"),
+    card("Hospital allowance","Hospital allowance: S$80 (payable p.d.)",80,"SGD","S$80"),
+    card("Hospital allowance","Hospital allowance: S$80 por día",80,"SGD","S$80"),
+    card("Hospital allowance","Hospital allowance: S$80 每月",80,"SGD","S$80"),
+    card("Hospital allowance","Hospital allowance: S$80 p.d., up to 80 days",80,"SGD","S$80"),
+    card("Hospital cash for accidents","Hospital cash for accidents\tS$80 per day, up to 60 days",80,"USD","US$80"),
+    card("Hospital cash for accidents","Hospital cash for accidents\tS$80 per day, up to 60 days",60,"SGD","S$60"),
+  ])check(projectPolicyStatedLimit(input)===null,"unsupported or unbound period card is omitted, not shown as bare sum or total");
+  const sgCard=card("Hospital cash for accidents","Hospital cash for accidents\tS$80 per day, up to 60 days",80,"SGD","S$80");
+  const citeVariant=(input:typeof sgCard,excerpt:string|undefined)=>({...input,citation:{...input.citation,excerpt}});
+  check(projectPolicyStatedLimit(citeVariant(sgCard,"Hospital cash for accidents: S$80 per day, up to 60 days"))?.amountText==="S$80 per day, up to 60 days","same complete own quote with whitespace/title separator differences preserves the rate");
+  for(const input of [
+    {...sgCard,quote:"Hospital cash for accidents\tS$80"},
+    {...sgCard,quote:"Hospital cash for accidents\tS$80 per day"},
+    citeVariant(sgCard,"Hospital cash for accidents\tS$40 per day, up to 20 days"),
+    citeVariant(sgCard,"Intensive care cash\tS$80 per day, up to 60 days"),
+    citeVariant(sgCard,undefined),
+    citeVariant(sgCard,"Hospital cash for accidents\tS$80 per day, up to 60 days subject to approval"),
+    citeVariant(sgCard,"Hospital cash for accidents\tS$80 per day, up to 60 days\nOther benefit\tS$500"),
+  ])check(projectPolicyStatedLimit(input)===null,"clipped, changed, absent or non-identical source evidence cannot display a card");
+  const independentFixed=card("Accidental death","Accidental death\tS$50,000",50000,"SGD","S$50,000");
+  check(projectPolicyStatedLimit(independentFixed)?.amountText==="S$50,000"&&projectPolicyStatedLimit(citeVariant(independentFixed,undefined))===null&&
+    projectPolicyStatedLimit(citeVariant(independentFixed,"Accidental death\tS$40,000"))===null,"independent exact fixed survives; historical missing or conflicting excerpt does not");
+  // Existing sum-insured producer provides its actual already-verified
+  // coverage quotation on the card's citation (previously no excerpt).
+  // This is a source-only producer unit, not a new persisted proof.
+  const {policyStatedLimitFor}=await import("@/lib/chat/policy-analysis");
+  const fixedSource={benefit:{title:"Accidental death",coverageId:"cov",formula:{kind:"sum_insured"}},
+    contract:{confirmed:true,ownershipBasis:"evidence",ownerName:"Mama",name:"Synthetic policy",coverages:[{id:"cov",amount:50000,currency:"SGD",currencyVerified:true,
+      evidenceText:"Accidental death\tS$50,000",sourcePage:1,documentRole:"personal_schedule",policyId:"synthetic-policy",productName:"Synthetic policy"}]},sources:[]} as unknown as Parameters<typeof policyStatedLimitFor>[0];
+  const actualFixed=policyStatedLimitFor(fixedSource);
+  check(!!actualFixed&&actualFixed.citation.excerpt===actualFixed.quote&&!!projectPolicyStatedLimit(actualFixed),"existing verified fixed producer supplies its same original source");
+  check(policyStatedLimitFor({...fixedSource,contract:{...fixedSource.contract,confirmed:false}})===null,"unconfirmed fixed producer remains held");
+  // Existing R8 32-limits exact family travel row: the scoped fixed
+  // maximum is not the adjacent different per-six-hour benefit. Repeated
+  // equal money cells don't authorize choosing a different column.
+  const travelMax=card("Travel delay - maximum per person","3a\tTravel delay - maximum per person\tS$1,000\tS$1,000",1000,"SGD","S$1,000");
+  for(const ownerName of ["Xin Yi","Mei Ling","Wei Jie"]){
+    const same={...travelMax,ownerName},display=policyStatedLimitPresentation(same);
+    check(display?.primary==="S$1,000"&&display.qualifier==="maximum per person"&&projectPolicyStatedLimit(same)?.amountText==="S$1,000, maximum per person","same exact current per-person fixed ceiling, no daily rate or total");
+  }
+  const eventMax=card("Medical expenses - maximum per accident","Medical expenses - maximum per accident: US$250",250,"USD","US$250");
+  check(projectPolicyStatedLimit(eventMax)?.amountText==="US$250, maximum per accident","complete fixed event maximum retains its scope");
+  for(const bad of [
+    card("Travel delay - maximum per person","3a\tTravel delay - maximum per person\tS$1,000\tS$2,000",1000,"SGD","S$1,000"),
+    card("Travel delay - maximum per person","3a\tTravel delay - maximum per person\tS$1,000\tUS$1,000",1000,"SGD","S$1,000"),
+    card("Daily travel cash - maximum per person","Daily travel cash - maximum per person\tS$1,000",1000,"SGD","S$1,000"),
+    card("Travel cash p.d. - maximum per person","Travel cash p.d. - maximum per person\tS$1,000",1000,"SGD","S$1,000"),
+    card("Travel delay - maximum per person","Travel delay - maximum per person\tS$1,000 per day",1000,"SGD","S$1,000"),
+    citeVariant(travelMax,"3a\tTravel delay - maximum per person\tS$1,000"),
+  ])check(projectPolicyStatedLimit(bad)===null,"mixed rate, differing columns or source-clipped maximum does not display a fixed ceiling");
+  const interval=card("Travel delay (for every full 6 hours of delay)","3\tTravel delay (for every full 6 hours of delay)\tS$100\tS$100\tS$2,000",100,"SGD","S$100");
+  check(projectPolicyStatedLimit(interval)?.amountText==="S$100","separate original R8 interval row unchanged; no combining it with fixed maximum");
+  // Actual own fixed accident rows and surgical event rate retained.
+  for(const [title,amount] of [["Fracture (per accident)",1500],["Accidental medical expenses (per accident)",3000]] as const){
+    const money="S$"+amount.toLocaleString("en-SG"),input=card(title,title+"\t"+money,amount,"SGD",money);
+    const shown=policyStatedLimitPresentation(input);
+    check(shown?.primary===money&&shown.qualifier==="per accident"&&projectPolicyStatedLimit(input)?.amountText===money+", per accident","complete fixed accident-scoped title preserved");
+  }
+  const surgery=card("Surgical cash","Surgical cash\tS$1,000 per surgery",1000,"SGD","S$1,000");
+  check(projectPolicyStatedLimit(surgery)?.amountText==="S$1,000 per surgery","printed surgery event unit stays with the figure");
+  for(const bad of [
+    card("Fracture (per accident)","Fracture (per accident)\tS$1,500\tS$2,000",1500,"SGD","S$1,500"),
+    card("Daily cash (per accident)","Daily cash (per accident)\tS$1,500",1500,"SGD","S$1,500"),
+    card("Fracture (per accident)","Fracture (per accident)\tS$1,500 per day",1500,"SGD","S$1,500"),
+    citeVariant(card("Fracture (per accident)","Fracture (per accident)\tS$1,500",1500,"SGD","S$1,500"),"Fracture\tS$1,500"),
+    card("Surgical cash","Surgical cash\tS$1,000 per surgery subject to approval",1000,"SGD","S$1,000"),
+  ])check(projectPolicyStatedLimit(bad)===null,"scoped fixed and surgery mixed/unclear evidence does not display a misleading figure");
+  const seniorPlan="SeniorGuard Personal Accident",seniorHoldings=[seniorPlan,...typoHoldings];
+  for(const subject of ["Mama’s SeniorGuard accident plan","SeniorGuard Personal Accident","SeniorGuard personal accident policy","SeniorGuard policy","CareCash hospital income plan"]){
+    const chosen=subject.startsWith("CareCash")?"CareCash Hospital Income":seniorPlan;
+    const raw="How many days does "+subject+" pay hospital cash?";
+    check(payableHospitalPayer(raw,raw.replace(chosen," "),chosen,seniorHoldings),"existing exact holding or ordered shortened name retains the insurer payer");
+  }
+  for(const subject of ["SeniorGuard travel plan","SeniorGuard accident CareCash plan","Accident SeniorGuard plan","Mama","I","Mama’s SeniorGuard accident plan and I"]){
+    const raw="How many days does "+subject+" pay hospital cash?";
+    check(!payableHospitalPayer(raw,raw,seniorPlan,seniorHoldings),"different product/kind, reversed or personal payer is not the selected holding");
+  }
+  const ambiguous="How many days does SeniorGuard accident plan pay hospital cash?";
+  check(!payableHospitalPayer(ambiguous,ambiguous,seniorPlan,[...seniorHoldings,"SeniorGuard Accident Plus"]),"shared product token is not a unique abbreviated payer");
+  check(payableHospitalFollowUp("If Mama is warded, what does CareCash pay?","for how many days?",heldPlans)==="How many days does CareCash Hospital Income pay for daily hospital cash?","generic warded duration requests only the ordinary daily cash role, not presumed ICU or expiry");
   if (unitFails.length) failures.push(...unitFails.map((f) => "unit: " + f));
   out("unit controls: " + (unitFails.length ? unitFails.length + " failing" : "ok"));
 
@@ -271,6 +434,16 @@ async function main() {
   const h = await F.buildHousehold({ perDocumentTimeoutMs: 90_000 });
   out(`household built in ${Date.now() - started} ms (${h.uploads.length} uploads, slowest ${Math.max(...h.uploads.map((u) => u.ms))} ms)`);
   const defects = await readingChecks(h, F);
+  // Actual original PDF still carries the deterministic stand-in control
+  // block. Do not modify the document or weaken the restriction gate.
+  const wardPage=await h.db.query<{text:string}>("SELECT text FROM policy_pages WHERE policy_id=$1 AND page_number=2",[h.docs.carecash]);
+  const wardRow=wardPage.rows[0]?.text.split(/\r?\n/).find(l=>l.startsWith("Daily hospital cash (normal ward)\t"));
+  const wardScope=wardRow?restrictedBenefitRows(wardPage.rows[0].text).get(wardRow.replace(/\s+/g," ").trim().toLowerCase()):undefined;
+  const wardStored=await h.db.query<{formula_kind:string;formula_value:string|null;conditions:unknown;needs_review:boolean}>("SELECT formula_kind,formula_value::text,conditions,needs_review FROM policy_benefits WHERE account_id=$1 AND policy_id=$2 AND benefit_name=$3",[F.ACCOUNT,h.docs.carecash,"Daily hospital cash (normal ward)"]);
+  if(wardPage.rows.length!==1||!wardRow||!wardScope?.length||!wardScope.includes("DPTEST-EXTRACTION:")||
+     ordinaryBenefitSource(wardPage.rows[0].text,wardRow)!==null||!wardStored.rows.length||
+     wardStored.rows.some(r=>r.formula_kind!=="none"||r.formula_value!==null||r.needs_review!==true||!Array.isArray(r.conditions)||r.conditions.length!==0))
+    failures.push("actual native ward unresolved context must remain held, not stored as customer conditions");
   const byCategory = new Map<string, number>();
   for (const d of defects) byCategory.set(d.category, (byCategory.get(d.category) ?? 0) + 1);
   out("\n=== reading defects by category ===");
@@ -360,13 +533,82 @@ async function main() {
           if(!proper||!sameDoc||(a.policyStatedLimits??[]).some(c=>c.citation.policyId===h.docs.carecash&&[200,365,73000].includes(c.amount))||/S\$73,?000\b/i.test(said))
             hits.push({rule:"daily rate role lost",text:"expected exact own daily rate and separate maximum days, not fixed card"});
         }
-        if(t.say==="What does CareCash pay per day in ICU?"||t.say==="How many ICU days does CareCash pay?"||t.say==="and in ICU?"){
+        if(t.say==="What does CareCash pay per day in ICU?"||t.say==="and in ICU?"){
           const said=visibleFields(a).filter(f=>!/quote|citation/.test(f.where)).map(f=>f.text).join("\n");
           const proper=/S\$400 per day/i.test(said)&&/maximum 30 days per admission/i.test(said);
           const own=(a.citations??[]).filter(c=>c.policyId===h.docs.carecash);
-          if(!proper||!own.some(c=>c.pageStart!==null&&c.pageStart>0)||
+          if(!proper||!own.some(c=>c.pageStart===3)||
              (a.policyStatedLimits??[]).some(c=>c.citation.policyId===h.docs.carecash&&[400,30,12000].includes(c.amount))||/S\$12,?000\b/i.test(said))
             hits.push({rule:"ICU rate role lost",text:"expected own ICU source, daily rate and separate admission maximum, not fixed card or total"});
+        }
+        // Strict role/source check: the original loose 30-day number
+        // matched a mixed ward/ICU/renewal answer before the source hold.
+        if(((c.name==="conv:mama-hospital"||c.name==="conv:mama-hospital-waiting")&&i===1)||c.name==="conv:mama-hospital"&&i===2){
+          const body=[a.summary,...a.details].join("\n");
+          const samePerson=a.resolvedFamilyMemberId===F.AHLIAN&&prevAnswer?.resolvedFamilyMemberId===F.AHLIAN;
+          const sameConversation=typeof a.conversationId==="string"&&!!a.conversationId&&a.conversationId===prevAnswer?.conversationId;
+          if(!samePerson||!sameConversation||!/ICU|intensive care/i.test(body)||!/maximum 30 days per admission/i.test(body)||
+             /renewal|expiry|period of insurance|normal ward|365|S\$12,?000|waiting period/i.test(body)||
+             c.name==="conv:mama-hospital"&&i===2&&/S\$400\b/i.test(body)||
+             !a.citations.some(c=>c.policyId===h.docs.carecash&&c.pageStart===3)||
+             (a.policyStatedLimits??[]).some(c=>[400,30,12000].includes(c.amount)))
+            hits.push({rule:"ICU conversation role lost",text:"expected same person and conversation, exact CareCash page 3 ICU maximum 30 days per admission, no renewal/normal/waiting/total/card"});
+        }
+        // Duration prompts intentionally omit the rate from the visible
+        // answer; the independent rate/source assertions above remain.
+        if(t.say==="How many ICU days does CareCash pay?"||t.say==="Maximum days per admission for CareCash daily cash?"||
+           c.name==="conv:mama-hospital-normal-duration"&&i===1){
+          const icu=t.say==="How many ICU days does CareCash pay?",body=[a.summary,...a.details].join("\n");
+          const expected=icu?/maximum 30 days per admission/i:/maximum 365 days per admission/i;
+          const label=icu?/ICU|intensive care/i:/normal ward/i;
+          const wrong=icu?/normal ward|365 days|S\$400\b|waiting period/i:/ICU|intensive care|recuperation|surgical cash|S\$200\b|S\$1,?000|30 days per admission/i;
+          if(a.resolvedFamilyMemberId!==F.AHLIAN||!expected.test(body)||!label.test(body)||wrong.test(body)||/renewal|expiry|period of insurance/i.test(body)||
+             !a.citations.some(c=>c.policyId===h.docs.carecash&&c.pageStart===(icu?3:2))||
+             a.citations.some(c=>c.policyId===h.docs.carecash&&c.pageStart===(icu?2:3))||
+             (a.policyStatedLimits??[]).length)
+            hits.push({rule:"payable duration role lost",text:"expected only exact own typed duration and source, no other role/amount/period"});
+        }
+        if(c.name==="conv:mama-hospital-waiting"&&i===2){
+          const body=[a.summary,...a.details].join("\n");
+          const samePerson=a.resolvedFamilyMemberId===F.AHLIAN&&prevAnswer?.resolvedFamilyMemberId===F.AHLIAN;
+          const sameConversation=typeof a.conversationId==="string"&&!!a.conversationId&&a.conversationId===prevAnswer?.conversationId;
+          if(!samePerson||!sameConversation||!/waiting period/i.test(body)||!/30 days/i.test(body)||!/illness/i.test(body)||
+             /maximum 30 days per admission|S\$400|renewal and expiry dates/i.test(body)||
+             !a.citations.some(c=>c.policyId===h.docs.carecash&&c.pageStart===1)||
+             a.citations.some(c=>c.policyId===h.docs.carecash&&c.pageStart===3&&/ICU|intensive care/i.test(c.excerpt??""))||
+             (a.policyStatedLimits??[]).some(c=>[400,30,12000].includes(c.amount)))
+            hits.push({rule:"explicit waiting term lost",text:"expected same person and conversation, CareCash illness waiting period page 1, no repeated ICU role or card"});
+        }
+        if(t.say==="How many days does Mama’s SeniorGuard accident plan pay hospital cash?"){
+          const own=await h.db.query<{id:string}>(`SELECT p.id::text AS id FROM policies p JOIN policy_members pm ON pm.policy_id=p.id AND pm.account_id=p.account_id
+            WHERE p.account_id=$1 AND pm.family_member_id=$2 AND p.product_name='SeniorGuard Personal Accident' AND p.processing_status='ready' AND p.superseded_at IS NULL`,[F.ACCOUNT,F.AHLIAN]);
+          const body=[a.summary,...a.details].join("\n");
+          const excerpt=/Hospital cash for accidents\s*[:|\t]?\s*S\$80 per day,\s*up to 60 days/i;
+          const ownCard=(a.policyStatedLimits??[]).filter(c=>c.citation.policyId===own.rows[0]?.id&&c.citation.pageStart===1&&c.benefitTitle==="Hospital cash for accidents");
+          if(own.rows.length!==1||a.resolvedFamilyMemberId!==F.AHLIAN||!/\bHospital cash for accidents\b/i.test(body)||!/S\$80 per day,\s*up to 60 days/i.test(body)||
+             /S\$200\b|S\$400\b|365 days|renewal|expiry|what you pay towards hospital costs|S\$4,?800/i.test(body)||
+             !a.citations.some(c=>c.policyId===own.rows[0]?.id&&c.pageStart===1&&excerpt.test(c.excerpt??""))||
+             ownCard.length!==1||ownCard[0].amount!==80||ownCard[0].currency!=="SGD"||ownCard[0].amountText!=="S$80 per day, up to 60 days"||!excerpt.test(ownCard[0].quote)||
+             (a.policyStatedLimits??[]).some(c=>[60,4800].includes(c.amount)||c.amount===80&&c.amountText!=="S$80 per day, up to 60 days"))
+            hits.push({rule:"shortened named accident plan lost or disguised",text:"expected own SeniorGuard page 1 complete printed S$80 per day, up to 60 days, no bare amount or total or unrelated policy"});
+        }
+        if(c.name==="conv:mama-hospital"&&i===4){
+          const ward=(a.claimItems??[]).find(item=>/Daily hospital cash \(normal ward\)/i.test(item.title));
+          const visible=[a.summary,...a.details,...(a.claimItems??[]).flatMap(item=>[item.reason,...item.conditions])].join("\n");
+          if(!ward||ward.status!=="needs_document"||ward.amountText!==null||ward.conditions.length!==0||
+             !/wording still needs checking before an amount or eligibility can be confirmed/i.test(ward.reason)||
+             /DPTEST-|:DPTEST|[a-zA-Z0-9+/]{20,}={0,2}/.test(visible)||
+             (a.policyStatedLimits??[]).some(l=>l.benefitTitle==="Daily hospital cash (normal ward)")||
+             !a.citations.some(c=>c.policyId===h.docs.carecash&&c.pageStart===2))
+            hits.push({rule:"unresolved source context promoted",text:"held normal ward retains its own source and review status, no public technical context or amount"});
+        }
+        if(c.name.startsWith("conv:hospital-cash-clarify-")){
+          const payer=Number(c.name.split("-").pop())>=4,body=[a.summary,...a.details].join("\n");
+          const wording=payer?(i===0?/what the policy pays.*what you pay towards hospital costs/i:/policy pays the hospital cash benefit.*costs you pay yourself/i):i===0?/Which ward or treatment category/i:/Which hospital cash benefit/i;
+          if(!wording.test(body)||/S\$|\b(?:renewal|expiry|period of insurance|maximum \d+ days)\b/i.test(body)||
+             a.citations.length||(a.policyStatedLimits??[]).length||
+             i===1&&(a.conversationId!==prevAnswer?.conversationId||a.resolvedFamilyMemberId!==prevAnswer?.resolvedFamilyMemberId))
+            hits.push({rule:"hospital cash clarification lost",text:"expected role/payer-specific clarification, same conversation/person, no guessed rate, duration, expiry, card or source"});
         }
         for (const m of Array.isArray(e.mentions) ? e.mentions : e.mentions ? [e.mentions] : []) if (!m.test(all)) hits.push({ rule: "answer ignores the question", text: "expected " + m + " in: " + a.summary.slice(0, 220) });
         if (e.notMentions) { const m = said.match(e.notMentions); if (m) hits.push({ rule: "answer says what it must not", text: m[0] + " in: " + a.summary.slice(0, 220) }); }
@@ -398,6 +640,18 @@ async function main() {
     const matches=rows.filter(p=>kind==="OCR"?p.page_number===2:nativeDailyTableSources(p.text).some(s=>s.amount===expectedRate&&s.currency==="SGD"&&(kind==="daily"?/^Daily hospital cash \(normal ward\)$/i:/^Intensive care unit cash$/i).test(s.label)));
     const page=matches[0];
     if(matches.length!==1||!page||page.extraction_method!==expectedMethod){fail(false,kind+" unique exact actual source/method missing");continue;}
+    const durationQuestion=kind==="ICU"?"How many ICU days does CareCash pay?":kind==="daily"?"Maximum days per admission for CareCash daily cash?":null;
+    const durationOnly=kind==="ICU"?/maximum 30 days per admission/i:/maximum 365 days per admission/i;
+    const durationPositive=(x:Awaited<ReturnType<typeof answerPolicyQuestion>>)=>{
+      const text=[x.answer.summary,...x.answer.details].join("\n");
+      return x.handled&&x.modelCalls===0&&durationOnly.test(text)&&!marker.test(text)&&
+        !/renewal|expiry|period of insurance|recuperation|surgical cash/i.test(text)&&
+        (kind==="ICU"?/ICU|intensive care/i.test(text)&&!/normal ward|365 days/i.test(text):/normal ward/i.test(text)&&!/ICU|intensive care|30 days per admission/i.test(text))&&
+        x.answer.citations.some(c=>c.policyId===docId&&c.pageStart===page.page_number)&&!x.answer.policyStatedLimits.length;
+    };
+    const durationNegative=(x:Awaited<ReturnType<typeof answerPolicyQuestion>>)=>!durationOnly.test([x.answer.summary,...x.answer.details].join("\n"))&&
+      !marker.test(fields(x))&&!x.answer.citations.some(c=>c.policyId===docId)&&!x.answer.policyStatedLimits.some(c=>c.citation.policyId===docId&&forbidden.includes(c.amount));
+    if(durationQuestion)fail(durationPositive(await probe(durationQuestion)),kind+" exact current duration-only");
     const good=await probe(question);
     const roleText=(x:Awaited<ReturnType<typeof answerPolicyQuestion>>)=>[x.answer.summary,...x.answer.details].join("\n");
     const duration=kind==="daily"?/maximum days per admission 365/i:kind==="ICU"?/maximum 30 days per admission/i:null;
@@ -408,6 +662,10 @@ async function main() {
     fail(!marker.test(fields(foreign))&&!foreign.answer.citations.some(c=>c.policyId===docId),kind+" wrong person");
     const other=await probe(question,[{id:F.OTHER_PERSON,display_name:"Tay Hui Min",preferred_name:"Hui Min",relationship:"self"}],F.OTHER_ACCOUNT);
     fail(!marker.test(fields(other))&&!other.answer.citations.some(c=>c.policyId===docId),kind+" foreign household");
+    if(durationQuestion){
+      fail(durationNegative(await probe(durationQuestion,F.PEOPLE.filter(p=>p.id===F.BOONHUAT))),kind+" duration wrong person");
+      fail(durationNegative(await probe(durationQuestion,[{id:F.OTHER_PERSON,display_name:"Tay Hui Min",preferred_name:"Hui Min",relationship:"self"}],F.OTHER_ACCOUNT)),kind+" duration foreign household");
+    }
     const shape=kind==="OCR"?page.text.split("\n").find(l=>ocrUnclearShareSource(page.text,l)?.label==="Early stage cancer"):nativeDailyTableSources(page.text).find(s=>s.amount===expectedRate&&s.currency==="SGD")?.quote;
     if(!shape){fail(false,kind+" exact role source missing");continue;}
     try{
@@ -422,11 +680,13 @@ async function main() {
         const said=[bad.answer.summary,...bad.answer.details].join("\n");
         if(kind==="daily")fail(!/S\$200\b|S\$365\b|maximum days per admission 365/i.test(said)&&!bad.answer.citations.some(c=>c.policyId===docId&&/Daily hospital cash.*S\$200|Amount per day.*Maximum days/i.test(c.excerpt??"")),kind+" no stale amount/count or source-bearing role"+" ["+mutationName+"]");
         if(kind==="ICU")fail(!/S\$400\b|maximum 30 days per admission/i.test(said)&&!bad.answer.citations.some(c=>c.policyId===docId&&/Intensive care unit cash.*S\$400/i.test(c.excerpt??"")),kind+" no stale ICU rate/count or source-bearing role"+" ["+mutationName+"]");
+        if(durationQuestion)fail(durationNegative(await probe(durationQuestion)),kind+" no stale duration/source ["+mutationName+"]");
       }
     }finally{
       await h.db.query("UPDATE policy_pages SET text=$3,extraction_method=$4 WHERE account_id=$1 AND policy_id=$2 AND page_number=$5",[F.ACCOUNT,docId,page.text,page.extraction_method,page.page_number]);
     }
     const restored=await probe(question);fail(marker.test(fields(restored))&&(!duration||marker.test(roleText(restored))&&duration.test(roleText(restored)))&&restored.answer.citations.some(c=>c.policyId===docId&&c.pageStart===page.page_number),kind+" restored current positive");
+    if(durationQuestion)fail(durationPositive(await probe(durationQuestion)),kind+" restored exact duration-only");
   }
   const byRule = new Map<string, number>();
   for (const r of records) for (const x of r.hits) byRule.set(x.rule, (byRule.get(x.rule) ?? 0) + 1);

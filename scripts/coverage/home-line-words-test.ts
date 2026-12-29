@@ -1,5 +1,9 @@
 /** Home's amount keeps the words its own line prints beside it, or gives none (Critic on #1625: "S$3,000 a month" for a line
  * that says "only for accidents"). Pure: no database, model or network. */
+import { mkdtempSync, rmdirSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { tmpdir } from "node:os";
+import { execFileSync } from "node:child_process";
 import { strict as assert } from "node:assert";
 import { categoryRows, tableDisplay, tileRows } from "@/lib/coverage/table-figures";
 import type { SummaryRow } from "@/lib/benefit-table/headline";
@@ -43,4 +47,22 @@ test("a sum in millions keeps its words, however it is written (Critic on #1635)
 test("a plain amount is as before", () => { assert.match(home("Disability Income", [income()]) ?? "", /3,000 a month$/); });
 if (failures.length) console.error(failures.join("\n"));
 console.log(`home line words: ${passed} passed, ${failures.length} failed`);
+// Isolate each child. Never forward ambient environment variables or arbitrary
+// parent flags. Only the outer host needs tsx. Both guarded children use native loaders.
+if (!failures.length) {
+  const home = mkdtempSync(join(tmpdir(), "ordinary-check-"));
+  try {
+    const env = { PATH: dirname(process.execPath), HOME: home, PG_TEST_BINDIR: "/not-used",
+      NODE_ENV: "test" as const, LANG: "C", LC_ALL: "C", TZ: "UTC" };
+    const run = (suite: string, loader: string[]) => execFileSync(process.execPath, [
+      "--unhandled-rejections=strict", "--import", "./scripts/reading-quality/daily-learning-pg-no-network.mjs",
+      ...loader, "scripts/coverage/ordinary-suite.mjs", suite
+    ], { env, stdio: "inherit" });
+    run("proof", ["--experimental-transform-types", "--import",
+      "./scripts/reading-quality/daily-learning-native-types.mjs"]);
+    run("routes", ["--experimental-strip-types"]);
+  } finally {
+    rmdirSync(home);
+  }
+}
 process.exit(failures.length ? 1 : 0);
