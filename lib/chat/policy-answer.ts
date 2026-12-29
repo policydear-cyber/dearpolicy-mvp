@@ -696,6 +696,48 @@ function nativeCommonRiderDailySources(page:string){
  }
  return out;
 }
+/** A generic amount/maximum header does not prove a rate. A complete
+ * explicit rate AND count-per-admission in the actual same named hospital
+ * cash row can prove the role without interpreting a generic money cell.
+ * Only a bounded known benefit schedule segment is supported. */
+function nativeExplicitDailyCellSources(page:string){
+ const lines=page.split(/\r?\n/),out:{label:string;quote:string;row:string;amount:number;currency:string;text:string}[]=[];
+ const cashLabel=/^(?:(?:daily\s+)?(?:hospital\s+cash|hospital\s+income|hospital\s+allowance|inpatient\s+cash)|(?:intensive care(?: unit)?|ICU) cash)(?:\s*\((?:normal ward|standard ward|intensive care|ICU)\))?$/i;
+ const cashAmount=String.raw`(?:S\$|SG\$|US\$|HK\$|A\$|SGD|USD|HKD|AUD|MYR|RM|EUR|GBP|JPY|€|£|¥)\s?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?`;
+ const perDay=new RegExp("^("+cashAmount+") per day$","i"),perSurgery=new RegExp("^"+cashAmount+" per surgery$","i");
+ const limit=/^([1-9]\d{0,3}) days per (admission|stay|confinement)$/i;
+ const fields=(line:string)=>line.trim().split("\t").map(v=>v.trim());
+ const furniture=(line:string)=>{
+   const l=line.trim();
+   if(!l)return true;
+   if(/\b(?:only|unless|except|subject|conditional|excluded|exclusions?|approval|required|not|no|cannot|never|without|waiting|eligible|restricted)\b/i.test(l))return false;
+   return /^Page \d+(?: of \d+)?$/i.test(l)||
+     /^(?:[A-Za-z][A-Za-z&'-]*\s+){0,7}(?:Insurance|Assurance)(?:\s+\(fictitious(?: insurer)? - synthetic test document\))?(?:\s+Page \d+(?: of \d+)?)?$/i.test(l)||
+     /^Policy (?:number|no\.?)\s*:\s*[A-Z0-9][A-Z0-9/-]{2,40}$/i.test(l);
+ };
+ const separate=(parts:string[])=>parts.length===3&&(
+   /^Surgical cash$/i.test(parts[0])&&perSurgery.test(parts[1])&&/^[-–—]$/.test(parts[2])||
+   /^Recuperation cash after [1-9]\d{0,2} or more days in hospital$/i.test(parts[0])&&perDay.test(parts[1])&&/^[1-9]\d{0,3} days$/i.test(parts[2])
+ );
+ for(let i=0;i<lines.length-1;i++){
+   const header=lines[i].trim();
+   if(!/^Benefit\tAmount\tMaximum$/i.test(header)||arithmeticQuoteSpans(page,header).length!==1)continue;
+   let headAt=i-1;while(headAt>=0&&!lines[headAt].trim())headAt--;
+   if(headAt<0||!/^(?:schedule of benefits|benefits schedule|table of benefits)(?:\s*\(continued\))?$/i.test(lines[headAt].trim())||
+      !lines.slice(0,headAt).every(furniture))continue;
+   const j=i+1,row=lines[j].trim(),parts=fields(row);if(parts.length!==3||!cashLabel.test(parts[0]))continue;
+   const [label,printed,days]=parts,amount=perDay.exec(printed),duration=limit.exec(days);
+   if(!amount||!duration||arithmeticQuoteSpans(page,row).length!==1||
+      lines.some((l,at)=>at!==j&&normalPassage(fields(l)[0]??"")===normalPassage(label)))continue;
+   // Independent surgical/recuperation rows are not additional ICU days
+   // or qualifiers. A different/unknown continuation could qualify the
+   // rate and is therefore held, rather than fabricated or dropped.
+   if(!lines.slice(j+1).every(l=>furniture(l)||separate(fields(l))))continue;
+   const figure=printedAmount(amount[1]);if(figure.amount==null||figure.amount<=0||!figure.currency||figure.bare)continue;
+   out.push({label,quote:lines.slice(i,j+1).join("\n"),row,amount:figure.amount,currency:figure.currency,text:label+": "+printed+"; maximum "+days+"."});
+ }
+ return out;
+}
 /** Explicit adjacent native rate/duration header and complete row. Never
  * use the days column as money, or the daily amount as a lump sum. */
 export function nativeDailyTableSources(page:string){
@@ -714,9 +756,9 @@ export function nativeDailyTableSources(page:string){
   if(arithmeticQuoteSpans(page,quote).length!==1||arithmeticQuoteSpans(page,row).length!==1)continue;
   const next=lines.slice(j+1).find(l=>l.trim())?.trim()??"";
   if(next&&!/^Page \d+ of \d+$|^The schedule of benefits continues on the next page\.?$/i.test(next))continue;
-  out.push({label,quote,row,amount:figure.amount,currency:figure.currency,text:label+": amount per day "+printed+"; maximum days per "+unit+" "+days+"."});
+  out.push({label,quote,row,amount:figure.amount,currency:figure.currency,text:label+": "+printed+" per day; maximum days per "+unit+" "+days+"."});
  }
- return [...out,...nativeCommonRiderDailySources(page)];
+ return [...out,...nativeExplicitDailyCellSources(page),...nativeCommonRiderDailySources(page)];
 }
 const sameSymbolicCap=(cap:NonNullable<ReturnType<typeof symbolicShareCapSource>>,amount:number|null,currency:string|null)=>
  (amount==null&&currency==null)||(amount===cap.amount&&currency===cap.currency);

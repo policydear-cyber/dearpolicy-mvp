@@ -163,7 +163,7 @@ async function main() {
   }
   const rate="Benefit\tAmount per day\tMaximum days per admission\nDaily hospital cash (normal ward)\tS$200\t365\nThe schedule of benefits continues on the next page.";
   const daily=nativeDailyTableSources(rate);
-  check(daily.length===1&&daily[0].amount===200&&daily[0].currency==="SGD"&&/amount per day S\$200/.test(daily[0].text)&&/maximum days per admission 365/.test(daily[0].text),"complete daily role");
+  check(daily.length===1&&daily[0].amount===200&&daily[0].currency==="SGD"&&/S\$200 per day/.test(daily[0].text)&&/maximum days per admission 365/.test(daily[0].text),"complete daily role");
   for(const bad of [rate.replace("365","S$365"),rate.replace("Amount per day","Amount"),rate.replace("Maximum days per admission","Monthly premium"),rate.replace("normal ward","unknown"),rate.replace("S$200","$200"),rate.replace("365","365–400"),rate.replace("The schedule of benefits continues on the next page.","Subject to age 65"),"Only for Plan B members aged 65 or above\n"+rate,"No benefit before approval from the insurer.\n"+rate,rate+"\n"+rate]){
     check(nativeDailyTableSources(bad).length===0,"ambiguous or wrong daily role");
   }
@@ -177,6 +177,34 @@ async function main() {
     check(nativeDailyTableSources(malformed).length===0&&nativeDailyTableConcernRows(malformed).length===1&&nativeDailyTableConcernRows(malformed)[0].label==="Daily hospital cash (normal ward)","malformed third cell remains a concern, separate equal neighbor");
   }
   check(nativeDailyTableConcernRows(equalNeighbor).length===0,"ordinary equal neighbor not a daily role");
+  const icuRow="Intensive care unit cash\tS$400 per day\t30 days per admission";
+  const icuPage="SCHEDULE OF BENEFITS (CONTINUED)\nBenefit\tAmount\tMaximum\n"+icuRow+"\nSurgical cash\tS$1,000 per surgery\t-\nRecuperation cash after 5 or more days in hospital\tS$100 per day\t30 days\nMerlion Mutual Assurance (fictitious - synthetic test document) Page 2 of 3";
+  const icu=nativeDailyTableSources(icuPage);
+  check(icu.length===1&&icu[0].amount===400&&icu[0].currency==="SGD"&&/S\$400 per day; maximum 30 days per admission/i.test(icu[0].text),"explicit native ICU rate and exact admission count; not surgical/recuperation");
+  for(const bad of [
+    icuPage.replace("S$400 per day","S$400"),icuPage.replace("S$400 per day","S$400 per month"),icuPage.replace("S$400 per day","$400 per day"),
+    icuPage.replace("30 days per admission","30 days"),icuPage.replace("30 days per admission","30 days per policy year"),
+    icuPage.replace("30 days per admission","30–60 days per admission"),icuPage.replace("30 days per admission","S$30"),
+    icuPage.replace("Intensive care unit cash","Annual premium"),icuPage.replace("Benefit\tAmount\tMaximum","Benefit\tPremium\tMaximum"),
+    icuPage+"\n"+icuRow,icuPage+"\nSubject to prior approval.", "Only for Plan B members\n"+icuPage,
+    icuPage.replace(icuRow,icuRow+"\nOnly for overseas admission"),icuPage.replace("Surgical cash","Alternative limit"),
+    icuPage.replace("30 days per admission","30 days per admission until age 65"),
+  ])check(nativeDailyTableSources(bad).length===0,"unsupported explicit rate/duration or qualification");
+  // Check the actual existing assertion verifier, not only parser output.
+  // The previous preposed wording lost the day period in rateChecks.
+  const {verifyAssertions}=await import("@/lib/chat/assertions");
+  for(const [shape,source] of [[daily[0],rate],[icu[0],icuPage]] as const){
+    if(!shape)continue;
+    const doc="rate-proof",member="rate-person",account="rate-account",hash="rate-hash";
+    const ctx={accountId:account,people:[{id:member}],documents:{[doc]:{id:doc,accountId:account,lifecycleState:"active",supersededAt:null,quarantineStatus:"scan_clean",fileHash:hash,subjectIds:[member]}},pageText:()=>source};
+    const a={kind:"policy_fact" as const,text:shape.text,subjectId:member,policyId:doc,documentHash:hash,page:1,passage:shape.quote,conditions:[]};
+    check(verifyAssertions([{...a,amount:shape.amount,currency:shape.currency}],ctx).kept.length===1,"existing rate assertion accepts exact daily unit");
+    check(verifyAssertions([{...a,amount:null,currency:null}],ctx).kept.length===1,"existing source-only assertion retains full duration");
+    check(verifyAssertions([{...a,text:shape.text.replace("per day","per month"),amount:shape.amount,currency:shape.currency}],ctx).kept.length===0,"existing assertion rejects wrong rate unit");
+    check(verifyAssertions([{...a,amount:shape.amount,currency:"USD"}],ctx).kept.length===0,"existing assertion rejects wrong currency");
+    check(verifyAssertions([{...a,subjectId:"other-person",amount:shape.amount,currency:shape.currency}],ctx).kept.length===0,"existing assertion rejects wrong person");
+    check(verifyAssertions([{...a,documentHash:"old-version",amount:shape.amount,currency:shape.currency}],ctx).kept.length===0,"existing assertion rejects stale version");
+  }
   if (unitFails.length) failures.push(...unitFails.map((f) => "unit: " + f));
   out("unit controls: " + (unitFails.length ? unitFails.length + " failing" : "ok"));
 
@@ -276,10 +304,18 @@ async function main() {
             hits.push({rule:"unclear printed share not preserved safely",text:"expected exact own share, per-label unclear cap and no confirmed/clipped cap"});
         }
         if(t.say==="How much does Mama's CareCash pay per day in hospital?"){
-          const proper=/amount per day S\$200/i.test(said)&&/maximum days per admission 365/i.test(said);
+          const proper=/S\$200 per day/i.test(said)&&/maximum days per admission 365/i.test(said);
           const sameDoc=(a.citations??[]).some(c=>c.policyId===h.docs.carecash&&c.pageStart!==null&&c.pageStart>0);
-          if(!proper||!sameDoc||(a.policyStatedLimits??[]).some(c=>c.citation.policyId===h.docs.carecash&&[200,365].includes(c.amount)))
+          if(!proper||!sameDoc||(a.policyStatedLimits??[]).some(c=>c.citation.policyId===h.docs.carecash&&[200,365,73000].includes(c.amount))||/S\$73,?000\b/i.test(said))
             hits.push({rule:"daily rate role lost",text:"expected exact own daily rate and separate maximum days, not fixed card"});
+        }
+        if(t.say==="What does CareCash pay per day in ICU?"||t.say==="How many ICU days does CareCash pay?"||t.say==="and in ICU?"){
+          const said=visibleFields(a).filter(f=>!/quote|citation/.test(f.where)).map(f=>f.text).join("\n");
+          const proper=/S\$400 per day/i.test(said)&&/maximum 30 days per admission/i.test(said);
+          const own=(a.citations??[]).filter(c=>c.policyId===h.docs.carecash);
+          if(!proper||!own.some(c=>c.pageStart!==null&&c.pageStart>0)||
+             (a.policyStatedLimits??[]).some(c=>c.citation.policyId===h.docs.carecash&&[400,30,12000].includes(c.amount))||/S\$12,?000\b/i.test(said))
+            hits.push({rule:"ICU rate role lost",text:"expected own ICU source, daily rate and separate admission maximum, not fixed card or total"});
         }
         for (const m of Array.isArray(e.mentions) ? e.mentions : e.mentions ? [e.mentions] : []) if (!m.test(all)) hits.push({ rule: "answer ignores the question", text: "expected " + m + " in: " + a.summary.slice(0, 220) });
         if (e.notMentions) { const m = said.match(e.notMentions); if (m) hits.push({ rule: "answer says what it must not", text: m[0] + " in: " + a.summary.slice(0, 220) }); }
@@ -301,37 +337,44 @@ async function main() {
   const fields=(answer:Awaited<ReturnType<typeof answerPolicyQuestion>>)=>JSON.stringify(answer.answer);
   const probe=async(question:string,people:typeof owner=owner,accountId:string=F.ACCOUNT)=>answerPolicyQuestion({accountId,question,people});
   const fail=(ok:unknown,what:string)=>{if(!ok)failures.push("printed role current source: "+what);};
-  for(const [kind,docId,question,marker,expectedMethod] of [
-    ["OCR",h.docs.ciscan,"How much does Mama's Golden Years pay for early stage cancer?",/25% of sum assured/i,"ocr"],
-    ["daily",h.docs.carecash,"How much does Mama's CareCash pay per day in hospital?",/amount per day S\$200/i,"native"]
+  for(const [kind,docId,question,marker,expectedMethod,expectedRate] of [
+    ["OCR",h.docs.ciscan,"How much does Mama's Golden Years pay for early stage cancer?",/25% of sum assured/i,"ocr",null],
+    ["daily",h.docs.carecash,"How much does Mama's CareCash pay per day in hospital?",/S\$200 per day/i,"native",200],
+    ["ICU",h.docs.carecash,"What does CareCash pay per day in ICU?",/S\$400 per day/i,"native",400]
   ] as const){
+    const forbidden=kind==="OCR"?[12500,5000]:kind==="daily"?[200,365,73000]:[400,30,12000];
     const rows=(await h.db.query<{page_number:number;text:string;extraction_method:string}>("SELECT page_number,text,extraction_method FROM policy_pages WHERE account_id=$1 AND policy_id=$2 ORDER BY page_number",[F.ACCOUNT,docId])).rows;
-    const page=rows.find(p=>kind==="OCR"?p.page_number===2:nativeDailyTableSources(p.text).length>0);
-    if(!page||page.extraction_method!==expectedMethod){fail(false,kind+" exact actual source/method missing");continue;}
-    const good=await probe(question);fail(good.handled&&good.modelCalls===0&&marker.test(fields(good))&&good.answer.citations.some(c=>c.policyId===docId&&c.pageStart===page.page_number),kind+" current positive");
-    fail(!good.answer.policyStatedLimits.some(c=>c.citation.policyId===docId&&(kind==="OCR"?[12500,5000]:[200,365]).includes(c.amount)),kind+" no fixed amount card");
+    const matches=rows.filter(p=>kind==="OCR"?p.page_number===2:nativeDailyTableSources(p.text).some(s=>s.amount===expectedRate&&s.currency==="SGD"&&(kind==="daily"?/^Daily hospital cash \(normal ward\)$/i:/^Intensive care unit cash$/i).test(s.label)));
+    const page=matches[0];
+    if(matches.length!==1||!page||page.extraction_method!==expectedMethod){fail(false,kind+" unique exact actual source/method missing");continue;}
+    const good=await probe(question);
+    const roleText=(x:Awaited<ReturnType<typeof answerPolicyQuestion>>)=>[x.answer.summary,...x.answer.details].join("\n");
+    const duration=kind==="daily"?/maximum days per admission 365/i:kind==="ICU"?/maximum 30 days per admission/i:null;
+    fail(good.handled&&good.modelCalls===0&&marker.test(fields(good))&&(!duration||marker.test(roleText(good))&&duration.test(roleText(good)))&&good.answer.citations.some(c=>c.policyId===docId&&c.pageStart===page.page_number),kind+" current positive");
+    fail(!good.answer.policyStatedLimits.some(c=>c.citation.policyId===docId&&forbidden.includes(c.amount)),kind+" no fixed amount card");
     if(kind==="OCR")fail(!/S\$12,5OO|S\$12,500|S\$5,0OO|S\$5,000/i.test(JSON.stringify(good)),kind+" no cap token in returned roles");
     const foreign=await probe(question,F.PEOPLE.filter(p=>p.id===F.BOONHUAT));
     fail(!marker.test(fields(foreign))&&!foreign.answer.citations.some(c=>c.policyId===docId),kind+" wrong person");
     const other=await probe(question,[{id:F.OTHER_PERSON,display_name:"Tay Hui Min",preferred_name:"Hui Min",relationship:"self"}],F.OTHER_ACCOUNT);
     fail(!marker.test(fields(other))&&!other.answer.citations.some(c=>c.policyId===docId),kind+" foreign household");
-    const shape=kind==="OCR"?page.text.split("\n").find(l=>ocrUnclearShareSource(page.text,l)?.label==="Early stage cancer"):nativeDailyTableSources(page.text)[0]?.quote;
+    const shape=kind==="OCR"?page.text.split("\n").find(l=>ocrUnclearShareSource(page.text,l)?.label==="Early stage cancer"):nativeDailyTableSources(page.text).find(s=>s.amount===expectedRate&&s.currency==="SGD")?.quote;
     if(!shape){fail(false,kind+" exact role source missing");continue;}
     try{
       const mutations:[string,string][]=[[page.text,expectedMethod==="ocr"?"native":"ocr"],[page.text+"\n"+shape,expectedMethod],[page.text.replace(shape,"No current benefit amount is printed here."),expectedMethod]];
-      if(kind==="daily")mutations.push([page.text.replace(shape,shape.replace(/amount per day/i,"Amount")),expectedMethod],[page.text.replace(shape,"Only for Plan B members aged 65 or above\n"+shape),expectedMethod]);
+      if(kind!=="OCR")mutations.push([page.text.replace(shape,kind==="daily"?shape.replace(/amount per day/i,"Amount"):shape.replace(/per day/i,"per month")),expectedMethod],[page.text.replace(shape,"Only for Plan B members aged 65 or above\n"+shape),expectedMethod]);
       for(const [text,method] of mutations){
         await h.db.query("UPDATE policy_pages SET text=$3,extraction_method=$4 WHERE account_id=$1 AND policy_id=$2 AND page_number=$5",[F.ACCOUNT,docId,text,method,page.page_number]);
         const bad=await probe(question);
-        fail(!marker.test(fields(bad))&&!bad.answer.policyStatedLimits.some(c=>c.citation.policyId===docId&&(kind==="OCR"?[12500,5000]:[200,365]).includes(c.amount)),kind+" wrong method/duplicate/stale held");
+        fail(!marker.test(fields(bad))&&!bad.answer.policyStatedLimits.some(c=>c.citation.policyId===docId&&forbidden.includes(c.amount)),kind+" wrong method/duplicate/stale held");
         fail(!bad.answer.citations.some(c=>c.policyId===docId&&c.excerpt?.includes(shape)),kind+" no stale source excerpt");
         const said=[bad.answer.summary,...bad.answer.details].join("\n");
         if(kind==="daily")fail(!/S\$200\b|S\$365\b|maximum days per admission 365/i.test(said)&&!bad.answer.citations.some(c=>c.policyId===docId&&/Daily hospital cash.*S\$200|Amount per day.*Maximum days/i.test(c.excerpt??"")),kind+" no stale amount/count or source-bearing role");
+        if(kind==="ICU")fail(!/S\$400\b|maximum 30 days per admission/i.test(said)&&!bad.answer.citations.some(c=>c.policyId===docId&&/Intensive care unit cash.*S\$400/i.test(c.excerpt??"")),kind+" no stale ICU rate/count or source-bearing role");
       }
     }finally{
       await h.db.query("UPDATE policy_pages SET text=$3,extraction_method=$4 WHERE account_id=$1 AND policy_id=$2 AND page_number=$5",[F.ACCOUNT,docId,page.text,page.extraction_method,page.page_number]);
     }
-    const restored=await probe(question);fail(marker.test(fields(restored))&&restored.answer.citations.some(c=>c.policyId===docId&&c.pageStart===page.page_number),kind+" restored current positive");
+    const restored=await probe(question);fail(marker.test(fields(restored))&&(!duration||marker.test(roleText(restored))&&duration.test(roleText(restored)))&&restored.answer.citations.some(c=>c.policyId===docId&&c.pageStart===page.page_number),kind+" restored current positive");
   }
   const byRule = new Map<string, number>();
   for (const r of records) for (const x of r.hits) byRule.set(x.rule, (byRule.get(x.rule) ?? 0) + 1);
