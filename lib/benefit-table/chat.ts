@@ -6,6 +6,7 @@
  * statement without a row, with a row that does not exist, or with another person's row is dropped. So every amount the
  * household sees in the chat is an amount on their Coverage page, checked twice. */
 import { youPayThis } from "./you-pay";
+import { ownShareIn } from "./own-share-row";
 import { notInForceNote } from "./row-status";
 import type { BenefitTable, Figure, PersonCover, TableRow } from "./assemble";
 import type { Source } from "./check";
@@ -50,7 +51,9 @@ export type ChatRow = TableRow & { id: string; docIndex: number; baseDocIndex: n
   scopeOnCard?: boolean;
   /** The row is a premium the household pays, as its cover line prints it (coverRows: the premium, its parts, the first
    * year's premium). Set only there: a row made any other way is never a premium here. */
-  premium?: true };
+  premium?: true;
+  /** What the row is called where it is the household's own share by its whole name ("Deductible"): own-share-row.ts. */
+  ownShare?: string };
 /** `labels`: the server's own wording of each statement it wrote. The chat's checks keep exactly these words (verifyAnswer's
  * serverWords), and an amount whose statement does not read exactly one of them is refused (keepLabelledAmounts). */
 export type RowReport = {
@@ -156,7 +159,8 @@ export function chatRows(table: BenefitTable, household: Household): ChatRow[] {
   const add = (r: TableRow) => {
     const docIndex = index.get(r.source.documentId);
     if (docIndex == null) return;
-    const row: ChatRow = { ...r, ...owedToOthers(r), id: `R${rows.length + 1}`, docIndex, baseDocIndex: r.baseSource ? index.get(r.baseSource.documentId) ?? null : null,
+    const share = r.youPay ? null : ownShareIn(r, table.people.find((p) => p.id === r.personId)?.rows ?? [], household.documents[docIndex].pages.find((p) => p.page === r.source.page)?.text);
+    const row: ChatRow = { ...r, ...owedToOthers(r), ...(share ? { youPay: true as const, ownShare: share } : {}), id: `R${rows.length + 1}`, docIndex, baseDocIndex: r.baseSource ? index.get(r.baseSource.documentId) ?? null : null,
       // A cover its schedule prints as not in force says so on every row, in the schedule's own words: the model reads it
       // and every card for the row carries it (fresh review, 13 Dec: two riders printed "Manual Lapse" read as plain cover).
       ...(r.notInForce ? { conditions: [...r.conditions, notInForceNote(r.notInForce)] } : {}) };
@@ -2551,7 +2555,7 @@ export function rowLabel(row: ChatRow, labels?: Map<string, string>, names?: (ro
   // have issued covering the same Life Assured shall not exceed S$1,050,000") is never this policy's own cover: its card says
   // so, in place of "up to this limit" (launch checklist C2, release-candidate run 17 Nov).
   const shared = f.kind === "printed" && f.unit !== "per_day" && f.unit !== "per_period" && acrossPolicies(row);
-  const said = row.youPay ? "the part you pay" : shared ? SHARED_POLICIES_WORDS : how;
+  const said = row.youPay ? row.ownShare ?? "the part you pay" : shared ? SHARED_POLICIES_WORDS : how;
   // A cover's own line is named by the cover ("DOUBLE CRITICAL COVER"): the bracket does not say that name again, only what
   // else it holds ("DOUBLE CRITICAL COVER (plan AIA PRO LIFETIME PROTECTOR - MAX)", not "DOUBLE CRITICAL COVER (DOUBLE
   // CRITICAL COVER, plan ...)"; live 15 Dec).

@@ -21,18 +21,18 @@ async function test(name: string, fn: () => Promise<void> | void) { try { await 
 
 const PERSON = "Mira Castell", ID = "eeeeeeee-0000-0000-0000-000000000002", PRODUCT = "Juniper Care";
 const family: FamilyMember[] = [{ id: "p1", display_name: PERSON }];
-type Row = { benefit: string; line: string; value: number; pays: string; maxDays?: number };
+type Row = { benefit: string; line: string; value: number; pays: string; maxDays?: number; also?: Row };
 type Card = { text: string; amount?: { text: string } | null; basis?: string | null; conditions?: string[] };
 
 function setUp(row: Row) {
   const house = { accountId: "57575757-5757-4757-8757-575757575757", currency: "SGD", members: [{ name: PERSON, relationship: "self" }],
     documents: [{ policyId: ID, name: PRODUCT, insurer: "Juniper Mutual", productName: PRODUCT, policyNumber: null, documentType: null, documentRole: "personal_schedule", effectiveDate: null, expiryDate: null,
-      uploadedAt: "2026-09-01", uploadedFor: null, linkedPeople: [PERSON], supersededAt: null, processingStatus: "ready", pages: [{ page: 1, text: ["Juniper Mutual", PRODUCT, `Insured person: ${PERSON}`, row.line].join("\n") }] }] } as unknown as Household;
+      uploadedAt: "2026-09-01", uploadedFor: null, linkedPeople: [PERSON], supersededAt: null, processingStatus: "ready", pages: [{ page: 1, text: ["Juniper Mutual", PRODUCT, `Insured person: ${PERSON}`, row.line, ...(row.also ? [row.also.line] : [])].join("\n") }] }] } as unknown as Household;
   const reading = { document: { kind: "personal_proof", product: PRODUCT, insurer: null, namedPeople: [PERSON], plan: null, periodFrom: null, periodTo: null },
     covers: [{ person: PERSON, product: PRODUCT, cover: PRODUCT, plan: null, policyNumber: null, sumInsured: null, asOf: null, startDate: null, premium: null, premiumFrequency: null, page: 1, quote: PRODUCT }],
-    benefits: [{ period: null, basis: null, percentOf: null, baseAmount: null, baseQuote: null, cap: null, capQuote: null, column: null, section: null, benefit: row.benefit, pays: row.pays, value: row.value, currency: null, page: 1, quote: row.line, conditions: [], ...(row.maxDays ? { maxDays: row.maxDays } : {}) }] };
+    benefits: [row, ...(row.also ? [row.also] : [])].map((row) => ({ period: null, basis: null, percentOf: null, baseAmount: null, baseQuote: null, cap: null, capQuote: null, column: null, section: null, benefit: row.benefit, pays: row.pays, value: row.value, currency: null, page: 1, quote: row.line, conditions: [], ...(row.maxDays ? { maxDays: row.maxDays } : {}) })) };
   const d = house.documents[0], read = checkReading({ id: d.policyId, name: d.name, readable: true, pages: d.pages, people: [PERSON] } as SourceDoc, reading as never);
-  const table = assembleTable([read], family, [{ section: sectionKeyOf(read.documentId, read.benefits[0]), cover: coverKeyOf({ product: PRODUCT, cover: PRODUCT, plan: null, riderOf: null }), why: "the one cover" }], []);
+  const table = assembleTable([read], family, read.benefits.map((b) => ({ section: sectionKeyOf(read.documentId, b), cover: coverKeyOf({ product: PRODUCT, cover: PRODUCT, plan: null, riderOf: null }), why: "the one cover" })), []);
   return { house, table };
 }
 
@@ -119,6 +119,10 @@ async function main() {
     assert.deepEqual([got.length, got[0]?.conditions], [1, ["you will pay S$1,000"]], JSON.stringify(got));
   });
   await test("a sum under its own currency never takes the next line's", () => assert.deepEqual(figuresIn("S$: 1,500\nUSD: 2,000").map((f) => [f.value, f.currency]).sort(), [[1500, "SGD"]]));
+  await test("a deductible row keeps its amount and says whose money it is", async () => {
+    const got = await cards({ benefit: "Annual deductible", line: "Annual deductible\tS$3,500", value: 3500, pays: "amount", also: { benefit: "Annual limit", line: "Annual limit\tS$100,000", value: 100000, pays: "amount" } });
+    assert.deepEqual([got.length, got[0]?.amount?.text, /: the part you pay\.$/.test(got[0]?.text ?? "")], [2, "S$3,500", true], JSON.stringify(got));
+  });
   await test("damages paid to somebody else are not the part they pay", async () => {
     const got = await cards({ benefit: "Liability", line: "Liability\tyou must pay S$5,000 for each accident to the injured person", value: 5000, pays: "amount" });
     assert.equal(got.length, 1, JSON.stringify(got));
