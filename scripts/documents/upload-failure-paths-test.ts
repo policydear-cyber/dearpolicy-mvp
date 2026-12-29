@@ -420,7 +420,7 @@ test("OCR down with no backup reader (Baidu refuses, the AI reader is off): the 
   assert.equal(label.label, "Some pages not read");
   const summary = readingFinishedSummary([{ processing_status: "ready", processing_message: message }], name);
   assert.equal(summary.problem, true);
-  assert.match(summary.text, /We couldn't read pages 2 and 4 of Made-up Travel Certificate yet\. Answers won't use those pages until they're read\./);
+  assert.match(summary.text, /DearPolicy hasn't read pages 2 and 4 of Made-up Travel Certificate yet\. Answers won't use those pages until they're read\./);
   notBlamingFile(summary.text);
 });
 
@@ -527,6 +527,27 @@ test("partial pages failed: the card and the finished line name pages 4 and 7, a
   assert.match(page, /const read = documentReadLabel\(policy\);/);
   assert.match(page, /readingFinishedSummary\(/);
   assert.doesNotMatch(page, /"Your documents are ready\. Home has been updated\."/, "the page no longer says ready on its own");
+});
+
+test("the finish summary distinguishes pages not yet read from pages actually unreadable, including a mixed document", () => {
+  const service = (pages: number[]) => errors.withPageNotes("Ready.", [errors.notReadPagesNote(pages)]);
+  const blurred = (pages: number[]) => errors.withPageNotes("Ready.", [errors.unreadablePagesNote(pages)]);
+  const mixed = errors.withPageNotes("Ready.", [errors.notReadPagesNote([2, 5]), errors.unreadablePagesNote([4])]);
+  const finish = (processing_message: string) => readingFinishedSummary([{ processing_status: "ready", processing_message }], name);
+  assert.deepEqual(finish(service([2])), { text: "DearPolicy hasn't read page 2 of Made-up Travel Certificate yet. Answers won't use that page until it's read. See below for what to do.", problem: true });
+  assert.deepEqual(finish(service([2, 5])), { text: "DearPolicy hasn't read pages 2 and 5 of Made-up Travel Certificate yet. Answers won't use those pages until they're read. See below for what to do.", problem: true });
+  assert.deepEqual(finish(blurred([4])), { text: "We couldn't read page 4 of Made-up Travel Certificate yet. Answers won't use that page until it's read. See below for what to do.", problem: true });
+  assert.deepEqual(finish(mixed), { text: "DearPolicy hasn't read pages 2 and 5 of Made-up Travel Certificate yet. It couldn't read page 4. Answers won't use those pages until they're read. See below for what to do.", problem: true });
+  for (const message of [service([2]), service([2, 5]), blurred([4]), mixed]) {
+    assert.equal(documentReadLabel({ processing_status: "ready", processing_message: message }).fullyRead, false);
+    shown(finish(message).text);
+    assert.doesNotMatch(finish(message).text, /automatically|clearer copy|upload another|documents are ready/i);
+  }
+  assert.deepEqual(unreadPageNumbers(mixed), [2, 4, 5]);
+  assert.equal(unreadablePagesAdvice(mixed)?.what, errors.unreadablePagesNote([4]));
+  assert.equal(notReadPagesAdvice(mixed)?.what, errors.notReadPagesNote([2, 5]));
+  assert.match(unreadablePagesAdvice(mixed)!.next, /clearer copy/);
+  assert.equal(notReadPagesAdvice(mixed)!.next, "Use Read again later to read them.");
 });
 
 test("a blank page with nothing printed is not called unread; only a fully read document is labelled Ready", () => {

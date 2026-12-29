@@ -103,7 +103,15 @@ export function readingFinishedSummary<T extends { processing_status: string; pr
   if (locked) parts.push(`${locked === 1 ? "One PDF needs its password" : `${locked} PDFs need their passwords`} before DearPolicy can read ${locked === 1 ? "it" : "them"}.`);
   if (partly.length === 1) {
     const pages = unreadPageNumbers(partly[0].processing_message);
-    parts.push(pages.length
+    const notYetRead = unreadPageNumbers(notReadPagesAdvice(partly[0].processing_message)?.what);
+    if (notYetRead.length) {
+      // A scan no reader has looked at is not known to be blurred or damaged.
+      // Keep its page list separate from pages a reader actually could not read.
+      const unreadable = pages.filter((page) => !notYetRead.includes(page));
+      const reading = `DearPolicy hasn't read ${pageList(notYetRead)} of ${name(partly[0])} yet.`;
+      const quality = unreadable.length ? ` It couldn't read ${pageList(unreadable)}.` : "";
+      parts.push(`${reading}${quality} Answers won't use ${pages.length === 1 ? "that page" : "those pages"} until ${pages.length === 1 ? "it's" : "they're"} read.`);
+    } else parts.push(pages.length
       ? `We couldn't read ${pageList(pages)} of ${name(partly[0])} yet. Answers won't use ${pages.length === 1 ? "that page" : "those pages"} until ${pages.length === 1 ? "it's" : "they're"} read.`
       : readInPartAdvice(partly[0].processing_message) ? `${name(partly[0])} was read, but some amounts on it aren't used yet.`
       : `${name(partly[0])} wasn't fully read yet.`);
