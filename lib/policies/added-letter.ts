@@ -5,7 +5,9 @@
 import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { PRINTED_DATE } from "@/lib/documents/letter-date";
+import { NO_COVER_READING_ROLES } from "@/lib/documents/messy";
 import { normalizedIdentifier } from "@/lib/policies/document-name";
+import { dayOf } from "@/lib/policies/policy-dates";
 import { nameWords } from "@/lib/family/name-words";
 import { letterGreets } from "@/lib/policies/letter-asks";
 import { lapseWarningTitle, maybeSameInsurer, noticesAbout } from "@/lib/policies/lapse-warning";
@@ -13,14 +15,20 @@ import { lapseWarningTitle, maybeSameInsurer, noticesAbout } from "@/lib/policie
 const NAME = String.raw`(\p{Lu}[\p{L}'’.-]*(?:\s+[\p{L}'’.-]+){0,5}?)`;
 const ON = String.raw`(?:under|on|in|to|by)\s+(?:your|this|the)\s+(?:[\p{L}-]+\s+){0,4}?(?:policy|plan|cover)(?:\s+(?:number\s+|no\.?\s*)?[A-Z]{0,4}[-/]?\d[\w/-]*)?`;
 const FROM = String.raw`(?:,?\s+(?:with\s+effect\s+from|as\s+from|starting(?:\s+(?:from|on))?|effective(?:\s+from)?|from|since)\s+(?:the\s+)?${PRINTED_DATE})`;
-const OPENING = String.raw`(?:we\s+(?:are\s+(?:pleased|happy)\s+to|can|write\s+to)\s+(?:confirm|tell\s+you|let\s+you\s+know|inform\s+you)\s+(?:that\s+)?)?`;
+/** "As you asked, we have added ..." (TE2 round 215 #2). */
+const AS_ASKED = String.raw`(?:(?:as\s+(?:you\s+(?:asked|requested)|requested|agreed)|at\s+your\s+request|following\s+your\s+request),?\s+)?`;
+const OPENING = String.raw`${AS_ASKED}(?:we\s+(?:are\s+(?:pleased|happy)\s+to|can|write\s+to)\s+(?:confirm|tell\s+you|let\s+you\s+know|inform\s+you)\s+(?:that\s+)?)?`;
+const AS_A = String.raw`as\s+(?:an?|the)\s+(?:(?:named|additional|second|new|extra)\s+)*(?:rider|driver|insured(?:\s+person)?|(?:covered|insured)\s+(?:person|member))`;
 /** "Your baby Nils Corrin is covered from ...": the letter need not name the policy. */
 const WHO = String.raw`(?:your\s+(?:new\s+)?(?:baby|newborn|child|son|daughter|husband|wife|spouse|partner),?\s+)?${NAME}`;
 const SHAPES = [
   new RegExp(String.raw`^${OPENING}${WHO}\s+(?:(?:is|has\s+(?:now\s+)?been|will\s+be)\s+(?:(?:now|also)\s+)*(?:covered|insured|added|included|enrolled)|was\s+(?:(?:now|also)\s+)*(?:added|included|enrolled))\s+${ON}${FROM}\.?$`, "iu"),
   // "Added" or "enrolled" with no policy named may be a school's letter.
   new RegExp(String.raw`^${OPENING}${WHO}\s+(?:is|will\s+be)\s+(?:(?:now|also)\s+)*(?:covered|insured)${FROM}\.?$`, "iu"),
-  new RegExp(String.raw`^we\s+have\s+(?:now\s+)?(?:added|included|enrolled)\s+${WHO}\s+${ON}${FROM}\.?$`, "iu"),
+  new RegExp(String.raw`^${AS_ASKED}we\s+have\s+(?:now\s+)?(?:added|included|enrolled)\s+${WHO}\s+${ON}${FROM}\.?$`, "iu"),
+  // "... as a named rider from ...": what they were added as says it is a policy (TE2 round 213 #4).
+  new RegExp(String.raw`^${AS_ASKED}we\s+have\s+(?:now\s+)?added\s+${WHO}\s+${AS_A}(?:\s+${ON})?${FROM}\.?$`, "iu"),
+  new RegExp(String.raw`^${OPENING}${WHO}\s+(?:is|has\s+(?:now\s+)?been|will\s+be|was)\s+(?:now\s+)?added\s+${AS_A}(?:\s+${ON})?${FROM}\.?$`, "iu"),
 ];
 const NOT_SAID = /\b(?:if|unless|once|provided|not|only|except|example|subject\s+to)\b/i;
 /** A sentence just before or after that makes this one a question, a request, or something turned down: "You asked us to confirm:",
@@ -55,8 +63,18 @@ export function addedTakenBack(pages: readonly { text: string }[], names: readon
 
 export type AddedLetter = { documentId: string; title: string | null; sentence: string; to?: string; /** Home then asks for the schedule that follows. */ added: true };
 
-/** The person's own letters that say so (asked only for a person with no schedule or certificate on file). */
-export async function addedLettersFor(accountId: string, familyMemberId: string): Promise<AddedLetter[]> {
+/** The policy numbers of the person's own schedules, certificates and the like: a letter about one of those adds nothing. */
+async function ownPolicies(accountId: string, familyMemberId: string): Promise<Set<string | null>> {
+  const rows = (await query<{ policy_number: string | null }>(`SELECT p.policy_number FROM policies p JOIN policy_members pm ON pm.policy_id=p.id AND pm.account_id=p.account_id AND pm.family_member_id=$2
+    WHERE p.account_id=$1 AND ${activePredicate("p")} AND p.superseded_at IS NULL AND NOT coalesce(p.document_role,'')=ANY($3::text[])`, [accountId, familyMemberId, [...NO_COVER_READING_ROLES]])).rows;
+  return new Set(rows.map((r) => normalizedIdentifier(r.policy_number)));
+}
+/** A letter that added them this long ago says nothing new. */
+const STILL_NEWS = 366;
+
+/** The person's own letters that say so. `other`: for a person with a schedule or certificate on file, only a letter about a
+ * numbered policy none of theirs is of, not long past ("We have added Rosalind to your home plan": TE2 round 215 #2). */
+export async function addedLettersFor(accountId: string, familyMemberId: string, other?: { today: number }): Promise<AddedLetter[]> {
   const family = (await query<{ id: string; display_name: string; preferred_name: string | null }>(`SELECT f.id::text AS id,f.display_name,f.preferred_name FROM family_members f WHERE f.account_id=$1 AND ${activePredicate("f")}`, [accountId])).rows;
   const person = family.find((f) => f.id === familyMemberId);
   if (!person) return [];
@@ -67,9 +85,14 @@ export async function addedLettersFor(accountId: string, familyMemberId: string)
   const words = [...new Set([person.display_name, person.preferred_name ?? ""].flatMap((n) => n.split(/[^\p{L}\p{N}]+/u)).filter((w) => w.length > 1))];
   const letters = words.length ? await noticesAbout(accountId, familyMemberId, ["insurer_letter", "other"], `\\m(${words.join("|")})\\M`) : [];
   const out = new Map<string, AddedLetter>();
+  let own: Set<string | null> | null = null;
   for (const d of letters) {
     const sentence = addedSentence(d.pages, names), number = normalizedIdentifier(d.policy_number);
     if (!sentence) continue;
+    if (other) {
+      const from = dayOf(new RegExp(PRINTED_DATE, "iu").exec(sentence)?.[0]);
+      if (!number || number.length < 5 || from == null || from < other.today - STILL_NEWS || (own ??= await ownPolicies(accountId, familyMemberId)).has(number)) continue;
+    }
     if (letters.some((o) => o.id !== d.id && (!number || !o.policy_number || normalizedIdentifier(o.policy_number) === number) && maybeSameInsurer(o.insurer, d.insurer) && (o.day == null || d.day == null || o.day >= d.day) && addedTakenBack(o.pages, names))) continue;
     const to = letterGreets(d.pages, familyMemberId, family), title = lapseWarningTitle(d);
     if (!out.has(`${title}|${sentence.toLowerCase()}`)) out.set(`${title}|${sentence.toLowerCase()}`, { documentId: d.id, title, sentence, ...(to ? { to } : {}), added: true });

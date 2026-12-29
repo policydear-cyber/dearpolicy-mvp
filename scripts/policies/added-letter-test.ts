@@ -21,6 +21,10 @@ async function main() {
     for (const s of ["Pia Lund has been added to your policy with effect from 12/12/2026.", "We have added Pia Lund to your policy from 12 December 2026.", "We are pleased to confirm that Pia Lund is covered under your Harbour Family policy from 12 Dec 2026.",
       "Pia is now insured on your plan from 12/12/2026.", "Your baby Pia Lund is covered from 12 December 2026.", "We have added your new baby Pia Lund to your policy from 12/12/2026.", "Pia Lund is now covered under policy".replace("under policy", "under your policy HF-330018 from 12/12/2026."), "Pia Lund is now covered\nunder your policy from 12 December 2026."]) assert.equal(read(s), s.replace("\n", " "), s);
   });
+  await test("as they asked, and as a named rider or driver (TE2 rounds 213 and 215)", () => {
+    for (const s of ["As you asked, we have added Pia Lund to your home plan from 1 January 2027.", "At your request, we have added Pia Lund to your policy from 1 January 2027.", "As you asked, we have added Pia Lund as a named rider from 5 January 2027.", "Pia Lund has been added as a named driver on your car policy from 5 January 2027."]) assert.equal(read(s), s, s);
+    for (const s of ["We have added Pia Lund as a beneficiary from 5 January 2027.", "We have added Pia Lund as a contact person to your policy from 5 January 2027.", "We have added Tor Lund as a named rider from 5 January 2027.", "We have added Pia Lund as a named rider.", "We have added Pia Lund to our mailing list from 5 January 2027."]) assert.equal(read(s), null, s);
+  });
   await test("a letter answering their request still says it", () => {
     for (const before of ["You asked us to add your baby.", "We refer to your request dated 14 December 2026.", "Thank you for your application.", "We have approved your request."]) assert.equal(read(`${before}\n${SAID}`), SAID, before);
   });

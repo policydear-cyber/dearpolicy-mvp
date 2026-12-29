@@ -32,7 +32,8 @@ import { loadPolicyDates, notRenewedDocumentIds, printedEndMembers } from "@/lib
 import { personCoverEnds } from "@/lib/policies/person-cover-end";
 import { startPremiumReads } from "@/lib/policies/premium-summary";
 import { withoutDocuments } from "@/lib/coverage/ended-cover";
-import { unclaimedForHome } from "@/lib/home/unclaimed-here";
+import { unclaimedForHome, unclaimedOnHome } from "@/lib/home/unclaimed-here";
+import { mayBeTheirs, waitingKinds } from "@/lib/home/waiting-kinds";
 import { lapseNoticesFor } from "@/lib/policies/lapse-notice";
 import { lapseWarningTitle, lapseWarningsFor } from "@/lib/policies/lapse-warning";
 import { letterAsksFor } from "@/lib/policies/letter-asks";
@@ -432,6 +433,10 @@ async function dashboard(request:NextRequest){
   // What an insurer's letter on file says about a printed name being asked about (lib/family/name-change.ts, TE2 round 177 #1).
   const nameNotes=await nameChangeNotes(accountId,unclaimedShown).catch(()=>new Map<string,NameChangeNote[]>());
   const unclaimed={rows:unclaimedShown.map(({nobody_here:_,policy_number:_n,not_insurance:notInsurance,...r})=>({...r,...(notInsurance?{notInsurance:true}:{}),...(nameNotes.has(r.id)?{nameNotes:nameNotes.get(r.id)!.map(n=>n.line)}:{})}))};
+  // A main kind with nothing found that a document still being asked about prints: no gap until it is said whose it is (TE2 round 215 #1).
+  const askedHere=new Set(unclaimedOnHome(unclaimedShown,familyResult.rows,active.id).map(d=>d.id));
+  const waitingFor=await waitingKinds(accountId,unclaimedShown.filter(d=>mayBeTheirs(d,active,familyResult.rows,askedHere.has(d.id))),GAP_CATEGORIES.filter(c=>statusOf(c)==="not_covered"),today).catch(()=>new Map<string,string[]>());
+  for(const c of categories)if(waitingFor.has(c.category))Object.assign(c,{waitingIn:waitingFor.get(c.category)});
   const reminders:{kind:string;title:string;detail:string;href:string}[]=[];
   if(!premiumItems.length)reminders.push({kind:"payment",title:"Add your latest premium record",detail:"Upload a renewal notice or premium receipt so DearPolicy can track whether the cover is still being paid for.",href:"/records"});
   else{const now=Date.now();const staleMonthly=premiumItems.find((p)=>/month/i.test(p.frequency??"")&&now-new Date(p.payment_date||p.period_start||p.created_at).getTime()>45*86400000);const staleAnnual=premiumItems.find((p)=>/year|annual/i.test(p.frequency??"")&&now-new Date(p.payment_date||p.period_start||p.created_at).getTime()>330*86400000);if(staleMonthly)reminders.push({kind:"payment",title:"Upload this month's premium record",detail:`${staleMonthly.product_name??staleMonthly.insurer??"A monthly policy"} has no recent payment record.`,href:"/records"});else if(staleAnnual)reminders.push({kind:"payment",title:"Upload the latest annual renewal",detail:`${staleAnnual.product_name??staleAnnual.insurer??"An annual policy"} may have a newer premium or renewal notice.`,href:"/records"});}
@@ -446,9 +451,10 @@ async function dashboard(request:NextRequest){
   // An insurer's letter asking for papers by a printed date still ahead, in its own words (TE2 round 158 #1).
   // And what a letter tells a household expecting a baby: when to add the baby, and maternity not started by then (TE2 round 185 #2).
   // Asked together: each reads its own letters.
-  const [expecting,asked,toPay,hospital,bills,babies,babyPlans]=await Promise.all([expectingLettersFor(accountId,active.id,today).catch(()=>[]),letterAsksFor(accountId,active.id,today).catch(()=>[]),
+  const [expecting,asked,toPay,hospital,bills,babies,babyPlans,addedElsewhere]=await Promise.all([expectingLettersFor(accountId,active.id,today).catch(()=>[]),letterAsksFor(accountId,active.id,today).catch(()=>[]),
     payAsksFor(accountId,{id:active.id,name:active.display_name},today).catch(()=>[]),hospitalAsksFor(accountId,{id:active.id,name:active.display_name},today).catch(()=>[]),
-    billAsksFor(accountId,{id:active.id,name:active.display_name},today).catch(()=>[]),babyCoverLettersFor(accountId,active.id,today).catch(()=>[]),babyPlanLinesFor(accountId,active.id,today).catch(()=>[])]);
+    billAsksFor(accountId,{id:active.id,name:active.display_name},today).catch(()=>[]),babyCoverLettersFor(accountId,active.id,today).catch(()=>[]),babyPlanLinesFor(accountId,active.id,today).catch(()=>[]),
+    Number(active.cover_count)?addedLettersFor(accountId,active.id,{today}).catch(()=>[]):[]]);
   const letterAsks=[...expecting,...asked];
   // A payment or an instalment a letter asks for by a day still ahead (TE2 round 180 #1), and the bill itself (TE2 round 193 #2).
   const payAsks=[...toPay.map(a=>a.line),...hospital,...bills];
@@ -458,6 +464,8 @@ async function dashboard(request:NextRequest){
   babyLetters.push(...babyPlans.filter(a=>!babyLetters.some(b=>b.documentId===a.documentId&&b.sentence===a.sentence)));
   // And one that says this person is now covered, while no schedule or certificate of theirs is on file (TE2 round 196 #1).
   if(!Number(active.cover_count))babyLetters.push(...(await addedLettersFor(accountId,active.id).catch(()=>[])).filter(a=>!babyLetters.some(b=>b.documentId===a.documentId)));
+  // Added to someone else's policy while they have papers of their own: said until a schedule of it names them (TE2 round 215 #2).
+  else babyLetters.push(...addedElsewhere.filter(a=>!babyLetters.some(b=>b.documentId===a.documentId)));
   // A letter on file says this person has died: Home lists no gaps for them (TE2 round 158 #4).
   const saidDied=await personSaidDied(accountId,active.id,active.display_name).catch(()=>false);
   // The whole note, with "so cover in them may be missing here" (design review 2: the short form dropped it).
