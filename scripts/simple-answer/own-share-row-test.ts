@@ -30,12 +30,17 @@ const LIMIT = row("Annual limit", "Annual limit S$100,000", 100000), DED = (o: o
 const inPage = (lines: string[], r = DED(), rows: OwnShareRow[] = [LIMIT]) => ownShareIn(r as never, [r, ...rows] as never, ["Juniper Care", ...lines].join("\n"));
 const TABLE = ["Schedule of benefits", "Annual limit\tS$100,000", "Deductible\tS$3,500"];
 test("beside a benefit of its cover", () => assert.equal(inPage([...TABLE, "Cancer cover\tS$5,000"]), "the part you pay"));
+test("another plan's own deductible takes nothing over", () => assert.equal(inPage(TABLE, DED(), [LIMIT, row("Co-insurance rate", "Co-insurance rate 10%", 10), row("Deductible", "Deductible S$1,000", 1000, { cover: "Other Plan", coverKey: "other plan|x|" })]), "the part you pay"));
 for (const [why, lines, r, rows] of [
   ["a cover that prints shares alone may pay them", TABLE, undefined, [row("Co-payment cap", "Co-payment cap S$3,000", 3000)]], ["the only other row is a premium", TABLE, undefined, [row("Annual premium", "Annual premium S$900", 900)]],
   ["the benefit is another cover's", TABLE, undefined, [row("Annual limit", "Annual limit S$100,000", 100000, { coverKey: "other|other|" })]], ["the benefit is in another document", TABLE, undefined, [row("Annual limit", "Annual limit S$100,000", 100000, { source: { documentId: "e", document: "e", page: 1, excerpt: "x" } })]],
   ["What we pay", ["What we pay", ...TABLE.slice(1)]], ["Benefits payable", ["Benefits payable", ...TABLE.slice(1)]], ["a gap plan", TABLE, DED({ product: "Harbour MediGap" })], ["a rental car's heading", ["Section 5 Rental car", ...TABLE.slice(1)]], ["Items covered", ["Items covered", ...TABLE.slice(1)]], ["the section says the plan pays", TABLE, DED({ section: "What this plan pays" })],
   ["paid below", [...TABLE, "We pay this for you"]], ["waived below", [...TABLE, "Waived at panel hospitals"]], ["repaid below", [...TABLE, "Reimbursed in full"]], ["waived elsewhere on the page", [...TABLE, "Hospital cash\tS$100", "The deductible is waived for accidents."]], ["waived by its sum", [...TABLE, "The deductible of S$3,500 is waived for accidents."]],
   ["not on its page", ["Annual limit\tS$100,000"]],
+  ["nil at some hospitals", [...TABLE, "Hospital cash\tS$100", "The deductible is nil at panel hospitals."]], ["does not apply", [...TABLE, "Hospital cash\tS$100", "The deductible does not apply to day surgery."]], ["none for accidents", [...TABLE, "Hospital cash\tS$100", "There is no deductible for accidents."]],
+  ["not theirs to pay", [...TABLE, "Hospital cash\tS$100", "You do not need to pay the deductible at panel hospitals."]], ["the employer's", [...TABLE, "Hospital cash\tS$100", "Your employer pays the deductible."]], ["Benefits you receive", ["Benefits you receive", ...TABLE.slice(1)]], ["Paid by the insurer", ["Paid by insurer", ...TABLE.slice(1)]],
+  ["a rider pays it", TABLE, undefined, [LIMIT, row("Deductible and co-insurance", "Deductible and co-insurance As charged", 0, { cover: "Care Plus", coverKey: "care plus|care plus|", source: { documentId: "e", document: "e", page: 1, excerpt: "x" } })]],
+  ["a rider named for it", TABLE, undefined, [LIMIT, row("Hospital cash", "Hospital cash S$100", 100, { cover: "Deductible Cover Rider", coverKey: "deductible cover rider|x|" })]],
 ] as [string, string[], OwnShareRow?, OwnShareRow[]?][]) test(`left as it is: ${why}`, () => assert.equal(inPage(lines, r ?? DED(), rows ?? [LIMIT]), null));
 
 test("the card says so", () => {

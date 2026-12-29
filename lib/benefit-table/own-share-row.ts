@@ -29,10 +29,12 @@ export function ownShareRow(r: OwnShareRow): "the part you pay" | "the most you 
 }
 
 /** A heading that says the insurer pays what stands under it: "What we pay", "Benefits payable", "Items covered". */
-const WE_PAY = /\b(?:we|us|our|insurer|plan|policy|rider|cover)\b.*\b(?:pays?|paying|payments?|covers?|covered|reimburses?|refunds?)\b|\b(?:benefits?|amounts?|sums?)\s+payable\b|\b(?:items|amounts?|expenses|benefits?)\s+(?:we\s+(?:will\s+)?)?cover(?:ed)?\b|\bcovered\s+(?:under|by|items|expenses)\b/i;
+const WE_PAY = /\b(?:we|us|our|insurer|plan|policy|rider|cover)\b.*\b(?:pays?|paying|payments?|covers?|covered|reimburses?|refunds?)\b|\b(?:benefits?|amounts?|sums?)\s+payable\b|\b(?:items|amounts?|expenses|benefits?)\s+(?:we\s+(?:will\s+)?)?cover(?:ed)?\b|\bcovered\s+(?:under|by|items|expenses)\b|\bbenefits?\s+you\s+(?:will\s+)?(?:receive|get)\b|\b(?:paid|met|borne)\s+by\s+(?!you\b|the\s+(?:insured|member|patient|policyholder)\b)/i;
 /** Words that the share is met by somebody else, on a line that speaks of it or stands right under it. */
-const MET = /\b(?:waiv\w*|reimburs\w*|refund\w*|cover(?:s|ed)?|(?:we|insurer|plan|policy|rider)\s+(?:will\s+)?(?:pays?|bears?|meets?)|(?:paid|met|borne)\s+by|most\s+we)\b/i;
+const MET = /\b(?:waiv\w*|reimburs\w*|refund\w*|cover(?:s|ed)?|(?:we|insurer|plan|policy|rider|employer|company|scheme)\s+(?:will\s+)?(?:pays?|bears?|meets?)|(?:paid|met|borne)\s+by|most\s+we|nil|zero|(?:no|without(?:\s+(?:a|any))?)\s+(?:deductibles?|co-?\s?pay\w*|co-?\s?insurance|excess)|not\s+(?:apply|applicable|payable|need|have\s+to|required|charged))\b/i;
 const SHARE_WORD = /\b(?:deductibles?|co-?\s?pay\w*|co-?\s?insurance|out[\s-]of[\s-]pocket|excess)\b/i;
+/** Another row or cover of the person takes the share over: a rider's "Deductible and co-insurance | As charged", in its own document. */
+const takenOver = (o: TableRow, r: TableRow) => o !== r && [o.benefit, o.section, o.cover, o.product].some((n) => !!n && SHARE_WORD.test(n) && !NAME.test(n.trim()) && (o.coverKey !== r.coverKey || MET.test(n)));
 /** "Section 5 Rental car": a line with no cell or sum of its own. */
 const heading = (l: string) => !l.includes("\t") && !/\d{3}|\d\.\d|%/.test(l) && l.split(" ").length <= 8 && !/[.]$/.test(l);
 /** The same for a row among its person's rows and on its page: only under a cover that also prints a benefit of its own in that document (one
@@ -42,6 +44,7 @@ export function ownShareIn(r: TableRow, rows: readonly TableRow[], page: string 
   const said = ownShareRow(r);
   if (!said || !page || (r.section && (WE_PAY.test(r.section) || MET.test(r.section)))) return null;
   if (!rows.some((o) => o !== r && o.coverKey === r.coverKey && o.source.documentId === r.source.documentId && !o.youPay && !o.coverLine && !SHARE_WORD.test(o.benefit) && !/\bpremium\b/i.test(o.benefit) && o.figure.kind === "printed" && o.figure.amount > 0)) return null;
+  if (rows.some((o) => takenOver(o, r))) return null;
   const lines = page.split(/\r?\n/).map((l) => l.replace(/[ \u00a0]+/g, " ").trim()).filter(Boolean), plain = (t: string) => t.replace(/\s+/g, " ").trim();
   const at = lines.findIndex((l) => plain(l).includes(plain(r.source.excerpt)));
   if (at < 0) return null;
