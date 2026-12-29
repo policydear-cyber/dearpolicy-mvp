@@ -33,7 +33,7 @@ const PAGES = [
   { name: "Sign in", url: "/login", path: "/api/auth/signin", fill: async (p: Page) => { await p.locator("#dp-email").fill("alex@example.test"); await p.locator("#dp-password").fill("Harbour-2026-x"); },
     done: (p: Page) => expect(p).toHaveURL(/\/learn/) },
   { name: "Reset password", url: "/reset-password", path: "/api/auth/reset-password", fill: async (p: Page) => { await p.locator("#rp-email").fill("alex@example.test"); },
-    done: (p: Page) => expect(p.getByText("we have sent it a link")).toBeVisible() },
+    done: (p: Page) => expect(p.getByRole("heading", { name: "Check your email" })).toBeVisible() },
   { name: "Change password", url: "/update-password", path: "/api/auth/update-password", fill: async (p: Page) => { for (const box of await p.locator('input[autocomplete$="password"]').all()) await box.fill("Harbour-2026-x"); },
     done: (p: Page) => expect(p).not.toHaveURL(/update-password/) },
 ];

@@ -21,6 +21,7 @@ const HOME_NAME = /\b(?:home|homes|house|household(?:er)?s?|contents|buildings?|
 // Motor cover names that carry no vehicle word ("Third Party, Fire and Theft", "Own Damage"): with "fire" also a home
 // word, such a policy reads as both and keeps the group's name (TE2 on PR 1027).
 const VEHICLE_NAME = /\b(?:motor|motorcycles?|motorbikes?|vehicles?|cars?|auto(?:mobile)?s?|third[\s-]+party|own\s+damage|fire\s+(?:and|&)\s+theft|windscreen|no[\s-]+claims?\s+discount|ncd)\b/i;
+const PET_NAME = /\b(?:pets?(?![\s\/-]*(?:scans?|ct)\b)|dogs?|cats?|paws?|vet(?:erinary)?)\b/i;
 /** The label of the kind a cover takes when nothing places it. Never shown on its own as "Found Other" (Documents page). */
 export const OTHER_LABEL = COVER_KINDS[COVER_KINDS.length - 1].label;
 /** What a person's or a document's cover summary may name: never "Other", which says nothing to the reader. Only the named
@@ -67,7 +68,8 @@ export type TableKindCover = { product: string; cover: string; plan?: string | n
  * ("Rental Vehicle Excess" is not motor insurance); "Home and vehicle" only for a cover that is itself motor or home
  * insurance. A life plan is death cover only when it says so, or is a mortgage plan: "CPF LIFE" is an annuity (Critic R199). */
 const COVER_NAME_KINDS: [RegExp, string][] = [
-  [/\b(?:travel\w*|trip|holiday|journey)\b/i, "travel"],
+  // "Slips, Trips and Falls" is an accident, and a premium holiday is a break from paying.
+  [/\b(?:travel\w*|trips?(?!\s*(?:,|and|&|or)\s*falls?\b)|(?<!\b(?:premium|payment)\s+)holidays?|journeys?)\b/i, "travel"],
   // A mortgage plan ("HomeProtect", "Mortgage Reducing Term") is death cover on the borrower, not home insurance (Critic R201-1),
   // and so is "Joint Home Loan Life" (TE2 round 207 #5: "Found Death and Home"); fire, building or contents cover for a home loan is the home's, and accident cover is accident cover.
   [/^(?!.*(?:\b(?:fire|buildings?|contents)\b|accident)).*\b(?:home|housing)\s+loans?\b|\bmortgage\b|\breducing\s+term\b|\bhome\s?protect\b|\bhome\s+protection\s+scheme\b|\bHPS\b/i, "death"],
@@ -79,7 +81,10 @@ const COVER_NAME_KINDS: [RegExp, string][] = [
   [/shield|hospital|medical|health|surg/i, "hospital"],
   [/\b(?:term|whole)\s+life\b|\blife\s+(?:insurance|assurance|cover|protection)\b|\bgroup\s+term\b/i, "death"],
 ];
-const coverKindOfName = (name: string) => COVER_NAME_KINDS.find(([re]) => re.test(name))?.[1] ?? null;
+/** "Journey" or "holiday" alone is as often a plan's fancy name: "Life's Journeys Protector", "Journey Critical Care", "Holiday Home
+ * Insurance" are not travel cover (TE2 on the round 208 fix). They count only where no other word says what the plan is. */
+const FANCY = /\b(?:journeys?|holidays?)\b/gi, IS_TRAVEL = /\b(?:travel\w*|trips?|overseas|abroad)\b/i, OTHER_WORD = /\b(?:life|living|critical|cancer|illness|hospital|surgical|retire\w*|savings?|saver|endowment|education|mortgage|loan|home|house|contents)\b|disab|shield/i;
+const coverKindOfName = (name: string) => { const n = !IS_TRAVEL.test(name) && OTHER_WORD.test(name) ? name.replace(FANCY, " ") : name; return COVER_NAME_KINDS.find(([re]) => re.test(n))?.[1] ?? null; };
 /** The drawn sheet a Coverage cover card takes (wallet of cover, docs/brand.md): the colour and icon of its kind, by the
  * cover's own name with the rules above, the same colours Home's sheets use. Hospital cash is its own colour, as on Home.
  * Display only: it never says the cover is held or pays, and a name that places it nowhere is the plain "other" sheet.
@@ -177,9 +182,11 @@ export function documentTableKinds(people: { rows?: DocRow[]; covers?: DocCover[
     // "Other" says nothing to the person reading the card: beside a kind that is named it is left out, and alone the page
     // says in words that the kind of cover is not clear yet (foundSentence).
     const named = kinds.filter((k) => k !== OTHER_LABEL).map((k) => k === PROPERTY_LABEL ? propertyLabel(id) : k);
-    if (kinds.length) out[id] = named.length ? named : [OTHER_LABEL];
+    if (kinds.length) out[id] = named.length ? named : [isPet(id) ? "Pet" : OTHER_LABEL];
   }
   return out;
+  /** "Found its cover" told nobody anything of a pet plan (TE2 round 210 #5): its own name says it is one. */
+  function isPet(id: string) { return [...(covers.get(id) ?? []), ...(rows.get(id) ?? [])].some((c) => PET_NAME.test(`${c.product} ${c.cover}`)) || [...(rows.get(id) ?? [])].some((r) => /\bvet(?:erinary)?\b/i.test(r.benefit)); }
   /** A document's "Home and vehicle" names only the one its own covers and lines are ("Home" for a home contents
    * policy: TE2 round 48 #6); both, or neither, keeps the group's name. */
   function propertyLabel(id: string) {

@@ -209,7 +209,9 @@ test.describe.serial("synthetic claim journey", () => {
       const plan = answer.getByTestId("fact-finding");
       // On failure, show what the assistant actually said (synthetic data only).
       await expect(plan, `${message}\n--- answer ---\n${(await answer.innerText()).slice(0, 1500)}`).toBeVisible();
-      for (const category of categories) await expect(plan, message).toContainText(category);
+      const [category, evidence] = categories;
+      await expect(plan.getByRole("heading", { name: category }), message).toBeVisible();
+      if (evidence) await expect(plan.getByText(evidence), message).toBeVisible();
       if (/admitted to hospital/.test(message)) await expect(plan, message).not.toContainText(/Hospital cash/i);
       await expect(plan).toContainText(/Information needed|Evidence needed|Reviewer assessment needed/);
       const text = await answer.innerText();
