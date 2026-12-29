@@ -1103,6 +1103,21 @@ async function partB() {
       }
       await annotateBenefitEvidence(a,doc,pages);
     });
+    await t("E6: narrow sum-insured request selects structured coverage only for the explicitly printed own monetary role",async()=>{
+      const {matchesCoverageSumInsuredRequest}=await import("@/lib/chat/policy-answer");
+      const good={source:"coverage",title:"Personal Accident",quote:"Personal Accident cover with a Sum Insured of S$123,000 for Avery Example.",amount:123000,currency:"SGD"};
+      assert.equal(matchesCoverageSumInsuredRequest(good,"Avery Example"),true);
+      for(const quote of ["Personal Accident sum insured: S$123,000","Basic Personal Accident sum assured: SGD 123,000","Sum insured: S$123,000","Personal Accident sum insured is S$123,000","Personal Accident sum insured: S$123,000.","Personal Accident sum insured: S$123,000, until age 65","Personal Accident sum insured: S$123,000 for Avery Example, until age 65"]){
+        assert.equal(matchesCoverageSumInsuredRequest({...good,quote},"Avery Example"),true,quote);
+      }
+      for(const quote of ["Annual premium based on a sum insured of S$123,000","Personal Accident 25% of sum insured of S$123,000","Personal Accident expense cap S$123,000","Personal Accident sum insured of S$123,000; sum assured S$80,000","Personal Accident sum insured: US$123,000","Personal Accident sum insured: S$123,001","Personal Accident sum insured: S$123,000.000","Personal Accident sum insured: S$12,3,000","Personal Accident sum insured based on annual premium S$123,000","Personal Accident sum insured of S$100,000; cap S$123,000","Personal Accident sum insured of S$123,000 or S$200,000","Personal Accident sum insured of S$123,000–150,000","Personal Accident sum insured: S$123,000 × 2","Personal Accident sum insured: S$123,000 times 2","Personal Accident sum insured: S$123,000 x2","Personal Accident sum insured: S$123,000 + 500","Personal Accident sum insured: S$123,000 / 2","Personal Accident sum insured: S$123,000 subject to 5%","Personal Accident sum insured: S$123,000 or actual expenses","Personal Accident sum insured: S$123,000 per year","Personal Accident sum insured: S$123,000, whichever is lesser","Personal Accident sum insured: S$123,000 reduced to 80,000 at age 65","Personal Accident sum insured: S$123,000 subject to maximum 80,000","Personal Accident sum insured: S$123,000 less 25,000","Annual premium\nPersonal Accident sum insured: S$123,000","Personal Accident sum insured: S$123,000 million","Personal Accident sum insured: S$123,000 less 20%","Personal Accident sum insured: S$123,000 for Rowan Example","Personal Accident sum insured: S$123,000 for Avery Example or Rowan Example","Personal Accident sum insured: S$123,000 until age 150","Personal Accident sum insured: S$123,000 for Avery Exampleuntil age 65"]){
+        assert.equal(matchesCoverageSumInsuredRequest({...good,quote}),false,quote);
+      }
+      assert.equal(matchesCoverageSumInsuredRequest(good),false,"named coverage requires the independently selected member");
+      for(const bad of [{source:"benefit"},{source:"premium"},{title:"Annual premium",quote:"Annual premium sum insured: S$123,000"},{title:"Deductible",quote:"Deductible sum insured: S$123,000"},{amount:0},{currency:null},{quote:null}]){
+        assert.equal(matchesCoverageSumInsuredRequest({...good,...bad},"Avery Example"),false);
+      }
+    });
     await t("E6: a readable unsupported rule retains its source and neighboring verified fact, unlike an unread page", async () => {
       const { loadBenefitCatalog }=await import("@/lib/policies/benefit-catalog");
       const { readPolicyFile }=await import("@/lib/storage");
@@ -1132,9 +1147,25 @@ async function partB() {
         assert.equal(rule.sourcePage,2);assert.ok(rule.quote.replace(/\s+/g," ").includes(c.cell));
         const [neighbor]=await rows(`SELECT formula_value::float v,passage_verified FROM policy_benefits WHERE account_id=$1 AND policy_id=$2 AND benefit_name='Fracture of arm'`,[a,doc]);
         assert.equal(neighbor.v,1000);assert.equal(neighbor.passage_verified,true);
+        const [coverage]=await rows("SELECT c.family_member_id,c.category,c.amount::float v,c.currency,c.source_page,c.evidence_text,c.evidence_verified,c.confirmed,c.passage_verified,c.source_text_start,c.source_text_end,p.file_hash,p.lifecycle_state,p.superseded_at,p.family_member_id AS uploaded_member FROM policy_coverages c JOIN policies p ON p.id=c.policy_id AND p.account_id=c.account_id WHERE c.account_id=$1 AND c.policy_id=$2",[a,doc]);
+        assert.ok(coverage,"the authored independent coverage must exist");
+        assert.equal(coverage.family_member_id,id);assert.equal(coverage.uploaded_member,id);
+        assert.equal(coverage.category,"Personal Accident");assert.equal(coverage.v,c.sum);assert.equal(coverage.currency,"SGD");assert.equal(coverage.source_page,1);
+        assert.equal(coverage.lifecycle_state,"active");assert.equal(coverage.superseded_at,null);assert.equal(coverage.file_hash,createHash("sha256").update(bytes).digest("hex"));
+        assert.equal(coverage.evidence_verified,true);assert.equal(coverage.confirmed,true);assert.equal(coverage.passage_verified,true);
+        const coverQuote="Personal Accident cover with a Sum Insured of S$"+c.sum.toLocaleString("en-US")+" for "+c.person+".";
+        assert.equal(coverage.evidence_text,coverQuote);
+        assert.ok(pages[0].text.slice(coverage.source_text_start,coverage.source_text_end).replace(/\s+/g," ").includes(coverQuote));
         const person={id,display_name:c.person,preferred_name:null,relationship:"other"};
         const own=await answerPolicyQuestion({accountId:a,question:"What is the personal accident sum insured?",people:[person]});
-        assert.equal(own.handled,true);assert.equal(own.modelCalls,0);assert.ok(own.answer.policyStatedLimits.some(f=>f.amount===c.sum&&f.citation.policyId===doc));
+        assert.equal(own.handled,true);assert.equal(own.modelCalls,0);
+        const keptOwn=own.kept.filter(f=>f.policyId===doc&&f.subjectId===id&&f.amount===c.sum&&f.currency==="SGD"&&f.page===1);
+        const exactOwn=own.answer.policyStatedLimits.filter(f=>f.amount===c.sum&&f.citation.policyId===doc);
+        const reasons=own.rejected.map(r=>/household|person|version|deleted|replaced|released/i.test(r.reason)?"ownership_or_currentness":/page|passage/i.test(r.reason)?"source":/currency|unit|period|condition|row/i.test(r.reason)?"semantic":"other");
+        const diag=JSON.stringify({fixture:c.tag,keptOwn:keptOwn.length,exactCards:exactOwn.length,ownCitations:own.answer.citations.filter(x=>x.policyId===doc).length,rejected:reasons,visibleAmount:[own.answer.summary,...own.answer.details].join(" ").includes("S$"+c.sum.toLocaleString("en-US"))});
+        assert.ok(own.answer.policyStatedLimits.some(f=>f.amount===c.sum&&f.citation.policyId===doc),diag);
+        assert.ok(keptOwn.length>0,diag);
+        assert.ok(exactOwn.some(f=>f.currency==="SGD"&&f.citation.pageStart===1&&f.quote.includes(coverQuote)),diag);
         const ask=await answerPolicyQuestion({accountId:a,question:`What do my accident documents say about ${c.label}?`,people:[person]});
         assert.equal(ask.modelCalls,0);
         const visible=[ask.answer.summary,...ask.answer.details].join(" ");

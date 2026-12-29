@@ -89,7 +89,7 @@ export const GENERAL = /['’]s [\w -]{2,40} (?:amount|limit|sum insured|payout)
 /** A question that names one particular benefit ("a fracture benefit",
  * "intensive care") is about that benefit, not every row of the plan: a
  * fracture question must not list the permanent-loss schedule. */
-const NARROW: { asks: RegExp; fact: RegExp }[] = [
+const NARROW: { asks: RegExp; fact: RegExp; coverageSumInsured?: true }[] = [
   { asks: /\b(?:skull|spine|spinal)\b/i, fact: /skull|spine/i },
   { asks: /\bfractur\w*|broken bones?\b/i, fact: /fractur/i },
   { asks: /\bintensive care|\bicu\b/i, fact: /intensive care|\bicu\b/i },
@@ -134,7 +134,7 @@ const NARROW: { asks: RegExp; fact: RegExp }[] = [
   { asks: /\bmedical expenses?\b/i, fact: /medical expenses?/i },
   { asks: /(?<!non-)\bguaranteed\b/i, fact: /guaranteed/i },
   { asks: /\binsurance charges?|charges? (?:paid|deducted|taken)/i, fact: /charges/i },
-  { asks: /\bsums? (?:insured|assured)\b|\bof what (?:amount|sum)\b|\bpercentage of what\b/i, fact: /^(?:basic )?sums? (?:insured|assured)\b/i },
+  { asks: /\bsums? (?:insured|assured)\b|\bof what (?:amount|sum)\b|\bpercentage of what\b/i, fact: /^(?:basic )?sums? (?:insured|assured)\b/i, coverageSumInsured:true },
   { asks: /\bpost-?hospital\w*|after (?:discharge|hospital)/i, fact: /post-hospital/i },
   { asks: /\bpre-?hospital\w*|before (?:admission|hospital)/i, fact: /pre-hospital/i },
   { asks: /\brestructured\b/i, fact: /restructured/i },
@@ -457,6 +457,44 @@ export function printedAmount(value: string): { amount: number | null; currency:
   if (MONTH_DATE.test(value)) return { amount: null, currency: null, bare: false };
   const bare = /^\s*(?:up to\s+)?\d[\d,]*(?:\.\d+)?(?!\s*(?:%|x\b|times\b|days?\b|months?\b|years?\b|hours?\b|nights?\b|weeks?\b))(?:\s|$)/i.test(value);
   return { amount: null, currency: null, bare };
+}
+/** Narrow request selection only: a structured coverage row is named by
+ * its coverage category, not by "sum insured". Admit it to the existing
+ * assertion verifier only when its own printed quote names that exact role
+ * beside that value/currency. This is not new evidence or authorization. */
+export function matchesCoverageSumInsuredRequest(c:{source:string;title:string;quote:string|null;amount?:number|null;currency?:string|null},memberName?:string|null):boolean{
+  if(c.source!=="coverage"||!c.quote||!c.title.trim()||typeof c.amount!=="number"||!Number.isFinite(c.amount)||c.amount<=0||!c.currency)return false;
+  const quote=c.quote.trim();
+  if(/[\r\n]/.test(quote))return false;
+  const explicit=[...quote.matchAll(/\bsums?\s+(?:insured|assured)\b/gi)];
+  if(explicit.length!==1)return false;
+  const m=explicit[0],at=m.index!;
+  const before=quote.slice(0,at).trim().replace(/\s+/g," ").toLowerCase();
+  const title=c.title.trim().replace(/\s+/g," ").toLowerCase();
+  // Plain schedule heading or a complete named coverage statement. Never a
+  // premium, reimbursement, multiplier or own-pay reference to a sum insured.
+  if(!["","basic",title,"basic "+title,title+" cover",title+" coverage",title+" cover with a",title+" cover with the",title+" cover with",title+" coverage with a",title+" coverage with the",title+" coverage with"].includes(before))return false;
+  if(/\b(?:premium|deductible|excess|co[- ]?insurance|co[- ]?payment|own share|expense|reimbursement)\b/i.test(title))return false;
+  const tail=quote.slice(at+m[0].length).replace(/^\s*(?:(?:of|is)\s+|[:=–-]\s*)?/i,"");
+  // A single complete grouped or ungrouped figure, no partial match of the
+  // old broad first-token pattern (which can swallow trailing punctuation).
+  const money=/^(S\$|SG\$|US\$|HK\$|A\$|(?<![A-Za-z])(?:SGD|USD|HKD|AUD|MYR|RM|EUR|GBP|JPY)|€|£|¥)\s*(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)(?!\d)/i.exec(tail);
+  if(!money||/^(?:\d|[.,]\d)/.test(tail.slice(money[0].length))||
+    statedCurrencyCode(money[1])!==c.currency||Number(money[2].replace(/,/g,""))!==c.amount)return false;
+  // Complete positive suffix grammar. A terminal punctuation-only quote,
+  // a specifically supported age qualifier, or the actual selected member's
+  // name (optionally with that qualifier), not arbitrary prose after money.
+  const clean=(v:string)=>v.trim().replace(/\s+/g," ").toLowerCase();
+  const rest=clean(tail.slice(money[0].length)).replace(/[.;]$/,"").trim();
+  const age=(v:string)=>{const match=/^,?\s*until age (\d{1,3})$/i.exec(v);return !!match&&Number(match[1])<=130;};
+  if(!rest||age(rest))return true;
+  const name=clean(memberName??"");
+  if(!name)return false;
+  const who="for "+name;
+  if(rest===who)return true;
+  const suffix=rest.slice(who.length);
+  return rest.startsWith(who)&&/^(?:,|\s)/.test(suffix)&&age(suffix);
+
 }
 /** Pages of the documents in play, cached per household + checksum + version. */
 async function documentPages(accountId: string, docs: Map<string, DocRow>) {
@@ -1383,7 +1421,7 @@ async function answerPolicyQuestionInner(args: PolicyAnswerArgs): Promise<Policy
       if (narrow.some((n) => n.fact.test((row.label + " " + row.value).replace(/\([^)]*\)/g, ""))) && !candidates.some((c) => c.id === "premiumrow:" + docId + ":" + row.page + ":" + row.index))
         for (const ownerId of speaksFor.get(docId) ?? []) candidates.push({ id: "premiumrow:" + docId + ":" + row.page + ":" + row.index, source: "premium", topic: topics[0]?.key ?? "premium", title: row.label, ownerName: personName(ownerId),
           kind: "policy_fact", subjectId: ownerId, policyId: docId, documentHash: docs.get(docId)?.file_hash ?? null, page: row.page, text: row.label + ": " + row.value, amount: null, currency: null, quote: row.line, start: null, end: null });
-    const names = (c: RawCandidate, n: { fact: RegExp }) => n.fact.test(c.title) || (!n.fact.source.startsWith("^") && n.fact.test(c.text.slice(c.title.length)))
+    const names = (c: RawCandidate, n: { fact: RegExp; coverageSumInsured?: true }) => n.fact.test(c.title) || (n.coverageSumInsured===true&&matchesCoverageSumInsuredRequest(c,args.people.find(p=>p.id===c.subjectId)?.display_name)) || (!n.fact.source.startsWith("^") && n.fact.test(c.text.slice(c.title.length)))
       // Round 9: "skull?" is named by the benefit's printed wording ("S$2,000 for skull or spine"), shown with the line.
       || (!n.fact.source.startsWith("^") && !!c.quote && n.fact.test(c.quote) && !!narrowQuoted.set(c.id, c.quote));
     const named = candidates.filter((c) => narrow.some((n) => names(c, n)));
