@@ -39,6 +39,11 @@ test("how often, from when, how many, and two kinds of one benefit (wording prob
     ["Death: S$80,000 before age 70, S$40,000 from age 70", 80000], ["Maternity: S$3,000 normal delivery, S$6,000 caesarean", 3000], ["Maternity: Normal delivery S$3,000; Caesarean S$6,000", 6000], ["Surgery: Inpatient S$9,000 / Outpatient S$2,000", 2000]] as const) assert.equal(beside(l, n), l.slice(l.indexOf(": ") + 2), l);
   for (const [l, n] of [["Rental income: S$1,000 a month", 1000], ["Death: S$80,000 before tax S$90.00", 80000], ["Cover from year 2: S$200", 200], ["Death: S$80,000 Hospital cash S$100 following surgery", 80000], ["Physio: S$80 x 10,000", 80]] as const) assert.equal(beside(l, n), null, l);
 });
+test("an amount not settled, no longer standing, or replaced on its own line (wording probe, third round)", () => {
+  for (const l of ["minimum S$100,000", "at least S$100,000", "from S$100,000", "S$100,000 pending underwriting", "S$100,000 (to be confirmed)", "S$100,000 cancelled", "S$100,000 suspended", "S$100,000 till 65", "S$100,000 first death", "S$100,000 by accident", "S$100,000 increasing 5% every year", "was S$100,000, now S$150,000", "S$100,000 increased to S$150,000"]) assert.equal(beside(`Death: ${l}`, 100000), l, l);
+  for (const l of ["S$100,000", "S$100,000 to 120", "S$100,000 increased from S$50,000"]) assert.equal(beside(`Death: ${l}`, 100000), null, l);
+  assert.equal(beside("Death: was S$50,000, now S$100,000", 100000), null); assert.equal(beside("Death from S$100,000: S$5,000", 5000), null);
+});
 test("another column's words are another plan's: only the cell that prints the amount is read", () => {
   assert.equal(beside("Dental\tS$500\tS$800 if referred", 500), null);
   assert.equal(beside("Dental\tS$500\tS$800 if referred", 800), "S$800 if referred");

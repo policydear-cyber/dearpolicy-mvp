@@ -6,10 +6,13 @@ import { anyMoneyFigures } from "@/lib/format/currency";
 
 const flat = (s: string | null | undefined) => (s ?? "").normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}%]+/gu, " ").trim();
 const PAID = String.raw`(?:payable|paid)`;
+/** "12 months", "third day", "4th day". */
+const COUNT = String.raw`(?:\d{1,3}(?:st|nd|rd|th)?|first|second|third|fourth|fifth|sixth|seventh|eighth|tenth|two|three|four|five|six|seven|ten|twelve)\b`;
 /** It names the row itself. */
 const THIS = /^(?:this|the)\s+(?:benefit|amount|sum)\b/iu;
 const OPENS = new RegExp([
-  String.raw`(?:only\s+|not\s+)?${PAID}\s+(?:only\b|once\b|if\b|when\b|after\b|from\b|until\b|up\s+to\b|for\b|in\b|within\b|at\s+(?:most|half)\b)`,
+  String.raw`(?:only\s+|not\s+)?${PAID}\s+(?:only\b|once\b|if\b|after\s+(?:the\s+first\s+)?${COUNT}|from\s+(?:the\s+${COUNT}|day\s+\d|age\s+\d)|until\s+(?:age\b|you\b|the\s+age\b)|up\s+to\s+(?:age\b|${COUNT})|for\s+(?:up\s+to|at\s+most|a\s+maximum|no\s+more|${COUNT}|the\s+first)\b|at\s+(?:most|half)\b)`,
+  String.raw`not\s+${PAID}\s+(?:for|in|within|during|when|until)\b`,
   String.raw`this\s+(?:benefit|amount|sum)\s+(?:is|will\s+be|can\s+be)\s+(?:only\s+|not\s+)?${PAID}\b`,
   String.raw`we\s+(?:only\s+|do\s+not\s+|will\s+not\s+|will\s+(?:only\s+)?)?pay\s+(?:this\s+(?:benefit\s+)?|it\s+)?(?:half|only|once|from|if|when|after|until|up\s+to|for\s+(?:up\s+to|at\s+most|the\s+first)|in\s+the\s+first|within)\b`,
   String.raw`payments?\s+(?:will\s+)?(?:start|begin|stop|end)s?\s+(?:only\s+)?(?:after|at|on|from|when|if|once)\b`,
@@ -39,6 +42,8 @@ export function lineBelow(b: Row, pages: readonly { page: number; text: string }
   const rows = lines.filter((l) => ROW.test(l) && !/^(?:(?:monthly|yearly|annual|total)\s+)?premiums?\b/iu.test(l)).length;
   if (!(ROW.test(lines[after] ?? "") || THIS.test(said) || (rows === 1 && !others.length))) return null;
   // The reading has it, in the paper's words or its own.
-  const has = b.conditions.some((c) => { const w = flat(c).split(" ").filter((x) => x.length > 2 || /\d/.test(x)); return flat(c).includes(flat(said)) || flat(said).includes(flat(c)) || (w.length > 1 && w.filter((x) => words.has(x)).length / w.length >= 0.6); });
+  const figures = (t: string) => new Set(flat(t).match(/\d+/g) ?? []), printed = figures(said);
+  // One that lacks a number the sentence prints ("Payable only if death happens") or has another says less, or something else.
+  const has = b.conditions.some((c) => { const kept = figures(c); if ([...printed].some((n) => !kept.has(n))) return false; const w = flat(c).split(" ").filter((x) => x.length > 2 || /\d/.test(x)); return flat(c).includes(flat(said)) || (w.length > 1 && w.filter((x) => words.has(x)).length / w.length >= 0.6); });
   return has ? null : said;
 }

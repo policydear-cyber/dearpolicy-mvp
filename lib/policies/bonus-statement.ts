@@ -42,10 +42,13 @@ const TAKES_FROM_IT = /\b(?:less|loans?|deduct\w*|reduc\w*|minus|owed|only\s+(?:
 /** "No policy loan is outstanding.", "Policy loan: Nil": nothing is taken off. */
 const NO_LOAN = /^(?:(?:there\s+is|you\s+have)\s+)?no\s+(?:outstanding\s+)?(?:policy\s+)?loans?(?:\s+(?:is|are)?\s*(?:outstanding|owed|on\s+(?:this|your)\s+policy))?[.]?$|^(?:outstanding\s+)?(?:policy\s+)?loans?(?:\s+(?:balance|outstanding))?\s*:\s*(?:nil|none|(?:\p{Sc}|[A-Z]{1,3}\p{Sc}|[A-Z]{3}\s?)?0(?:\.0+)?)$/iu;
 
-/** The line just above or below puts the figure in another year: "By 2040, on current rates:", "Last year's figures", "This is what you
- * would get in 2040." (Critic on the sentence form). */
-const LATER_YEAR = /\b(?:by|in|at|anniversary(?:\s+in)?)\s+(?:(?:the\s+)?(?:end\s+of\s+)?(?:\p{L}{3,9}\s+)?)?(20\d{2}|2[1-9]\d{2})\b/giu, OTHER_TIME = /\b(?:(?:on|at)\s+(?:our\s+|the\s+)?current\s+(?:bonus\s+)?rates?|last\s+year['\u2019]?s?|would\s+(?:get|be|receive|pay))\b/iu;
-const anotherTime = (l: string | undefined, year: number) => !!l && (OTHER_TIME.test(l) || [...l.matchAll(LATER_YEAR)].some((m) => Number(m[1]) > year));
+/** The line just above or below puts the figure in another year: a heading alone ("In 2040", "By 2040, on current rates:", "Policy anniversary
+ * 2040", "Last year's figures"), or a sentence about the figure ("This is what you would get in 2040."). A sentence about a bonus, the next
+ * statement or the policy's end is not one (Critic). */
+const LATER_YEAR = /\b(20\d{2}|2[1-9]\d{2})\b/gu, OTHER_TIME = /\bcurrent\s+(?:bonus\s+)?rates?\b|\blast\s+year\b/iu;
+const HEADING = /^(?:(?:by|in|at|from|on|year|policy\s+(?:year|anniversary)|anniversary|(?:values?|figures?|amounts?|position|benefits?)\s+(?:for|in|at|on|as\s+at)|last\s+year['\u2019]?s?|on\s+(?:our\s+)?current)\b[^.]{0,50}|\d{4})\s*:?$/iu;
+const ABOUT_IT = /^(?:this|these|that|the\s+(?:above|figure|amount))\b|\bwould\s+(?:get|be|receive|pay)\b/iu;
+const anotherTime = (l: string | undefined, year: number) => !!l && (HEADING.test(l) || ABOUT_IT.test(l)) && !/^(?:this|these)\s+bonus/iu.test(l) && (OTHER_TIME.test(l) || /\bwould\s+(?:get|be|receive|pay)\b/iu.test(l) || [...l.matchAll(LATER_YEAR)].some((m) => Number(m[1]) > year));
 
 export type BonusLine = { sentence: string; amount: number; /** The day the figure is as at, when one is printed. */ day: number | null };
 
@@ -86,7 +89,7 @@ export async function bonusStatements(accountId: string, person: { id: string; n
     if (own.length !== 1 || own[0].source.documentId === d.id || said.amount <= own[0].sumInsured! || day < (latest.get(own[0].coverKey) ?? -1)) continue;
     latest.set(own[0].coverKey, day);
     const words = DATED.test(said.sentence) || said.day == null ? "" : `, as at ${dayText(said.day)}`;
-    out.set(own[0].coverKey, `The insurer’s statement${d.day == null ? "" : ` of ${dayText(d.day)}`} says: “${said.sentence}”${words}.`);
+    out.set(own[0].coverKey, `The insurer’s statement${d.day == null ? "" : ` of ${dayText(d.day)}`} says: “${said.sentence}”${words}${/[.]$/.test(said.sentence) && !words ? "" : "."}`);
   }
   return out;
 }

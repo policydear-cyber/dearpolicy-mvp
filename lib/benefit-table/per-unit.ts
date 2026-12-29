@@ -3,7 +3,7 @@
  * is the row's qualifier and is never dropped (TE2 on PR 983: Coverage showed "Up to S$25,000" alone). Only right after
  * the row's own figure: a closed list of units, or a short plain phrase that runs to the end of its cell ("each article"); a day, a week, a month or a year is the figure's period, shown
  * elsewhere. Returns the printed words ("per disability"), or null. Pure; any insurer. */
-import { anyMoneyFigures } from "@/lib/format/currency";
+import { moneyIn } from "./line-qualifier";
 
 const UNIT = String.raw`(?:(?:per|each|any\s+one|for\s+each)\s+(?:disability|accident|injury|illness|sickness|disease|claim|event|occurrence|incident|admission|hospitali[sz]ation|confinement|visit|consultation|trip|journey|fracture|surgery|operation|lifetime|condition)s?\b|an?\s+(?:visit|consultation|session|admission|trip|claim|event|accident|stay)\b(?=\s*(?:$|[\n\t|.,;()]))|(?:per|each)\s+stay\b)`;
 // Not when the unit runs on ("per event of terrorism", "per accident or illness"): the words after it are part of it.
@@ -30,7 +30,7 @@ function unitEnds(after: string, next: string | null | undefined): boolean {
 }
 export function printedPerUnit(text: string | null | undefined, amount: number | null | undefined, next?: string | null): string | null {
   if (!text || amount == null) return null;
-  const hits = anyMoneyFigures(text).filter((f) => f.value === amount);
+  const hits = moneyIn(text).filter((f) => f.value === amount);
   // One printing of the figure only: two (another column, another row on the same line) could each carry a different unit.
   if (hits.length !== 1) return null;
   const rest = text.slice(hits[0].index + hits[0].length);
@@ -45,7 +45,7 @@ export function printedPerUnit(text: string | null | undefined, amount: number |
  * something else ("per day of delay", "per day surgery"); a number of days after it is a limit of its own, kept with the row. */
 export function printedPerDay(text: string | null | undefined, amount: number | null | undefined): string | null {
   if (!text || amount == null) return null;
-  const hits = anyMoneyFigures(text).filter((f) => f.value === amount);
+  const hits = moneyIn(text).filter((f) => f.value === amount);
   if (hits.length !== 1) return null;
   const rest = text.slice(hits[0].index + hits[0].length), m = /^\s*(?:\(\s*)?((?:a|per|each|every|for\s+each)\s+day)\b/i.exec(rest);
   // Closed: the day ends the cell, or only a number of days follows. "per day surgery", "every day except weekends" are not this.
@@ -64,7 +64,7 @@ const HOW_OFTEN: [RegExp, string][] = [
 const OFTEN_ENDS = /^\s*(?:$|[.,;)(\n\t|](?!\d)|(?:for\s+)?(?:up\s+to|max(?:imum)?\.?(?:\s+of)?)\s+\d|(?:for|till|until)\s+(?:\d|age\b)|(?:(?:you\s+are|spent)\s+)?in\s+(?:a\s+)?hospital\b\s*(?:$|[.,;)]))/i;
 export function printedHowOften(text: string | null | undefined, amount: number | null | undefined): string | null {
   if (!text || amount == null) return null;
-  const hits = anyMoneyFigures(text).filter((f) => f.value === amount);
+  const hits = moneyIn(text).filter((f) => f.value === amount);
   if (hits.length !== 1) return null;
   const rest = text.slice(hits[0].index + hits[0].length).replace(/^ ?\(? ?/, "");
   if (/[,.]\s*$/.test(text.slice(hits[0].index, hits[0].index + hits[0].length)) || moneyLeft(rest)) return null;
@@ -72,10 +72,10 @@ export function printedHowOften(text: string | null | undefined, amount: number 
   return null;
 }
 /** The rest of the cell prints another amount ("each article, S$5,000 in all"): the unit alone would hide the total. */
-const moneyLeft = (rest: string) => anyMoneyFigures(rest.split(/[\n\t|]/)[0]).length > 0;
+const moneyLeft = (rest: string) => moneyIn(rest.split(/[\n\t|]/)[0]).length > 0;
 export function printedPerPerson(text: string | null | undefined, amount: number | null | undefined, next?: string | null): string | null {
   if (!text || amount == null) return null;
-  const hits = anyMoneyFigures(text).filter((f) => f.value === amount);
+  const hits = moneyIn(text).filter((f) => f.value === amount);
   if (hits.length !== 1) return null;
   const rest = text.slice(hits[0].index + hits[0].length);
   const m = PEOPLE.exec(rest);

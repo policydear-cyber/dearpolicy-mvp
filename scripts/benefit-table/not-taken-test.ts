@@ -36,6 +36,11 @@ async function main() {
     for (const row of ["Dental: S$500 - S$5,000 per visit (not selected)", "Dental: between S$50 and S$400 per visit - not selected", "Dental: 80% of the bill (not selected)", "Dental: 80% of the bill, up to S$500 a year (not selected)", "Dental: S$300 a visit, up to S$3,000 a year: not selected", "Critical illness: S$100,000 up to age 65 (not selected)", "Dental: S$300 per tooth (not selected)", "Dental (not selected): S$500 to S$5,000 per visit"]) assert.equal(notTakenOnPage(`Policy Schedule\n${row}\n${DEATH}`, row), "not selected", row);
     for (const row of ["Surgery: S$5,000, outpatient S$500 (not selected)", "Dental: S$500, crowns up to S$900 (not selected)", "Dental: S$500 or S$1,000 (not selected)", "Surgery: S$5,000 plus S$500 a day (not selected)", "Hospital S$500 - Dental S$300 (not selected)", "Room: S$500 a day, up to 30 days (not selected)", "Dental\tS$500\tS$900\tNot selected"]) assert.equal(notTakenOnPage(`Policy Schedule\n${row}\n${DEATH}`, row), null, row);
   });
+  await test("a cover its own row says has stopped", () => {
+    for (const [row, words] of [["Critical illness: S$50,000 (cancelled)", "cancelled"], ["Critical illness rider\tS$50,000\tSuspended", "Suspended"], ["Dental: S$500 a year - removed", "removed"], ["Dental: S$500, no longer in force", "no longer in force"], ["Accident rider: S$90,000 (benefit withdrawn)", "benefit withdrawn"]]) assert.equal(notTakenOnPage(`Policy Schedule\n${row}\n${DEATH}`, row), words, row);
+    for (const row of ["Trip: S$3,000 (cancelled)", "Event tickets: S$500 (cancelled)", "Trip cancellation: S$3,000", "Dental: S$500 (cancelled visits)", "Dental: S$500 (cancelled if unpaid)", "Flight (cancelled): S$500", "Dental - cancelled", "Dental\tS$500\tS$900\tCancelled", "Claim for dental: S$500 - withdrawn", "Driving licence: S$500 (suspended)"]) assert.equal(notTakenOnPage(`Policy Schedule\n${row}\n${DEATH}`, row), null, row);
+    assert.match(notInForceNote("cancelled"), /may no longer be in force/);
+  });
   const url = process.env.DATABASE_URL ?? "";
   if (process.env.DEARPOLICY_DISPOSABLE_DB !== "1" || !/@(localhost|127\.0\.0\.1)[:/]|host=\//.test(url)) {
     console.log("not taken: skipped (set DEARPOLICY_DISPOSABLE_DB=1 and a local DATABASE_URL)");

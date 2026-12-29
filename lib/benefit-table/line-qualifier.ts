@@ -46,7 +46,9 @@ const WHERE_OR_WITH = new RegExp([
   // How often, from when, how many and at what value (wording probe, second round).
   String.raw`\b(?:every|per)\s+(?:${NUMBER}|\d{2,3})\s+(?:months?|years?)\b`, String.raw`(?<=\s)/\s*\d{1,3}\s*(?:hrs?|hours?|days?|months?)\b`, String.raw`\bdefer(?:red|ment|ral)\b(?:\s+period)?(?:\s+(?:of|for|by))?\s*:?\s*\d{1,3}\s+(?:days?|weeks?|months?)\b`,
   String.raw`\bfrom\s+(?:(?:the\s+)?(?:second|third|fourth|fifth|\d(?:nd|rd|th))\s+(?:policy\s+)?year|(?:policy\s+)?year\s+\d{1,2})\b`, String.raw`(?<!\p{L})[x\u00d7]\s*\d{1,3}\b(?!\s*(?:\p{L}|[,.]?\d))`, String.raw`\(\s*\d{1,3}\s+max(?:imum)?\s*\)`, String.raw`(?:,\s|[(;]\s*)\s*${NUMBER}\s+(?:per|a|each|every)\s+(?:policy\s+)?(?:year|month|visit|trip|claim|event)\b`,
-  String.raw`\bfollowing\s+(?:an?\s+|the\s+|your\s+)?(?:hospital|surgery|accident|discharge|operation|admission)\b`, String.raw`\bas\s+an?\s+(?:in|out|day)-?patient\b`, String.raw`\bfor\s+(?:day\s+surgery|(?:in|out)patients?|sports?|emergenc(?:y|ies))\b`, String.raw`\b(?:depreciat(?:ed|ion)|wear\s+and\s+tear)\b`,
+  String.raw`\bfollowing\s+(?:an?\s+|the\s+|your\s+)?(?:hospital|surgery|accident|discharge|operation|admission)\b`, String.raw`\bas\s+an?\s+(?:in|out|day)-?patient\b`, String.raw`\bfor\s+(?:day\s+surgery|(?:in|out)patients?|sports?|emergenc(?:y|ies))\b`, String.raw`\b(?:pending|to\s+be\s+confirmed|not\s+yet\s+(?:in\s+force|active|started)|provisional(?:ly)?|proposed)\b`, String.raw`\b(?:cancell?ed|suspended|lapsed|terminated|withdrawn)\b`,
+  String.raw`\bincreas(?:es|ing)\s+(?:by\s+)?\d`, String.raw`\b(?:till|to|until)\s+(?:age\s+)?\d{2}\b(?![,./]?\d|\s*%)`, String.raw`\bfirst\s+death\b`, String.raw`\b(?:by|due\s+to|from)\s+(?:an?\s+)?accident\b`, String.raw`\b(?:natural|accidental)\s+causes?\b`,
+  String.raw`^(?:(?:a\s+)?minimum(?:\s+of)?|at\s+least|not\s+less\s+than|about|approximately|around|from)\s+(?=\p{Sc}|[A-Z]{1,3}\p{Sc}|[A-Z]{3}\s?\d)`, String.raw`\b(?:depreciat(?:ed|ion)|wear\s+and\s+tear)\b`,
 ].join("|"), "giu");
 /** Two figures of one benefit, each with whom or what it is for: "S$5,000 (adult) / S$2,000 (child)". Shown alone, an adult could take the
  * child's as theirs. The whole statement must be this shape, and the two must be different people. */
@@ -67,6 +69,8 @@ export function byWhom(own: string): boolean {
   const one = whom(g.w1 ?? g.v1), two = whom(g.w2 ?? g.v2), figures = moneyIn(own);
   return one !== two && figures.length === 2 && figures[0].value !== figures[1].value;
 }
+/** The amount is the document's earlier one, and its line prints the new one: "was S$50,000, now S$100,000", "S$50,000 increased to S$100,000". */
+const OLD_FIRST = [new RegExp(String.raw`^(?:was|previously|formerly)\s+${SUM}\s*[,;]?\s+(?:and\s+)?(?:is\s+)?now\s+${SUM}\s*\.?$`, "iu"), new RegExp(String.raw`^${SUM}\s*,?\s+(?:(?:has\s+been|was|is)\s+)?(?:now\s+)?(?:increased|raised|reduced|lowered|changed|revised)\s+to\s+${SUM}\s*\.?$`, "iu")];
 const PLAIN = new Set("payable paid daily weekly monthly yearly annually per a an the and or on in is are session sessions occurrence basis each every day week month year visit trip event claim person tooth amount sum benefit also for up to".split(" "));
 /** Only plain words stand between the figure before and these: "S$100,000 critical illness accelerated" and "premium payable in
  * 12 monthly instalments" are about something else (Critic on #1596). In a bracket of its own, only a premium or bonus is. */
@@ -94,7 +98,7 @@ export type Beside = number | { percent: number } | "as_charged";
 const AS_CHARGED = /\bas\s+charged\b/i;
 const holds = (cell: string, what: Beside) => typeof what === "number" ? moneyIn(cell).some((f) => Math.abs(f.value - what) < 0.005)
   : what === "as_charged" ? AS_CHARGED.test(cell) : [...cell.matchAll(/(\d+(?:\.\d+)?)\s?%/g)].some((m) => Number(m[1]) === what.percent);
-const JOINS = ["reduces", "reducing", "falls", "falling", "decreases", "decreasing", "or", "and", "less", "minus", "plus", "with", "after", "up", "max", "maximum", "limited", "of", "subject", "otherwise", "then"];
+const JOINS = ["increases", "increasing", "rising", "reduces", "reducing", "falls", "falling", "decreases", "decreasing", "or", "and", "less", "minus", "plus", "with", "after", "up", "max", "maximum", "limited", "of", "subject", "otherwise", "then"];
 /** Words that tie a second figure to the first one. A closed list: any other word before it names somebody or something else. */
 const TIES = new Set([...JOINS, ..."a an the before to per each every in all for on by at if when only once after first next from any one full your aged age over under above below item items visit visits claim claims day days week weeks month months year years annum trip trips event person life family policy lifetime total overall aggregate co payment copayment insurance coinsurance deductible excess share bill cost costs salary rest balance remaining remainder whichever is lower higher greater less same hours hour night nights tooth pregnancy child children".split(" ")]);
 const wordsOf = (t: string) => t.toLowerCase().match(/\p{L}+/gu) ?? [];
@@ -169,6 +173,7 @@ export function lineQualifier(line: string | null | undefined, benefit: string, 
   if (unfinished(text)) return null;
   const cell = text, name = benefit.replace(/\s+/g, " ").trim();
   const own = name && cell.toLowerCase().startsWith(name.toLowerCase()) ? cell.slice(name.length).replace(/^\s*[:\-\u2013\u2014|]\s*/, "").trim() : cell;
+  if (typeof what === "number" && OLD_FIRST.some((re) => re.test(own)) && moneyIn(own)[0]?.value === what) return own;
   if (typeof what === "number" && own.length <= LONGEST && byWhom(own) && !said.some((t) => says(flat(t), flat(own)))) return own;
   if (!own || own.length > LONGEST || !oneStatement(own)) return null;
   const known = said.map(flat).join(" | "), amount = typeof what === "number" ? what : NaN;

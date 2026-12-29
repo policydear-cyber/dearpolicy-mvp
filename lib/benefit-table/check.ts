@@ -2963,7 +2963,8 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
   // "Payable only if death happens after the first 12 months." on the line under the amount.
   if (out.kind === "personal_proof") for (const b of out.benefits) {
     const said = b.value != null || b.pays === "as_charged" ? lineBelow(b, doc.pages, out.benefits.map((x) => x.benefit), [...out.namedPeople, ...out.covers.map((c) => c.person ?? ""), ...(doc.people ?? [])]) : null;
-    if (said) { b.conditions = [...b.conditions, said]; b.quoted = [...(b.quoted ?? []), said]; }
+    // The row's own, as if the reading had kept it: Home and every total take it as a condition (Critic).
+    if (said) b.conditions = [...b.conditions, said];
   }
   return out;
 }

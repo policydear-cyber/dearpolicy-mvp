@@ -21,6 +21,8 @@ eq(printedPerUnit("Dental S$800 (per visit)", 800), "per visit", "in brackets");
 eq(printedPerUnit("Outpatient S$1,500 any one illness", 1500), "any one illness", "any one");
 eq(printedPerUnit("Surgical S$10,000 Per   Surgery", 10000), "Per Surgery", "spacing, own case");
 // Not a unit, not right after the figure, another figure, or printed twice: nothing.
+eq(printedPerUnit("Overseas medical: S$1M per trip", 1_000_000), "per trip", "after a sum in millions");
+eq(perUnitOf("Overseas medical: S$2 million a year", { kind: "printed", amount: 2_000_000, currency: "SGD", unit: "lump_sum" }, []).perUnit, "a year", "a year after millions");
 eq(printedPerUnit("Hospital cash S$100 per day", 100), null, "a day is the figure's period, shown elsewhere");
 eq(printedPerUnit("Death S$100,000 payable to the estate per policy terms", 100000), null, "not right after");
 eq(printedPerUnit("Child S$5,000 per child", 5000), null, "who it is for is the per-person/per-child rules' job");
