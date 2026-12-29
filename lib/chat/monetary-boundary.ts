@@ -203,6 +203,14 @@ export function policyStatedLimitPresentation(limit:PolicyStatedLimit):{primary:
   if(!/^(?:\s|:|\|)/.test(rest))return null;
   const value=rest.replace(/^\s*(?::|\|)?\s*/,"");
   const hits=[...value.matchAll(new RegExp(MONEY_PATTERN.source,"gi"))];
+  // A verified expense ceiling includes both the cap and its event. Keep
+  // the entire cell, never a bare amount or a rate inferred from the title.
+  const cap=/^up to (.+) per (?:surgery|admission|visit|accident)\.?$/i.exec(value);
+  if(cap && !/[\r\n]/.test(limit.quote+excerpt) && hits.length===1 && hits[0][0]===cap[1] &&
+     /^(?:surgical (?:fees|expenses)|(?:pre|post)-hospitali[sz]ation treatment|(?:accidental )?medical expenses)$/i.test(title) &&
+     cardPrintedAmountMatches(cap[1],limit)){
+    return {primary:value,qualifier:null,amountText:value};
+  }
   if(hits.length!==1||hits[0].index!==0)return null;
   const printed=hits[0][0];
   if(!cardPrintedAmountMatches(printed,limit))return null;
