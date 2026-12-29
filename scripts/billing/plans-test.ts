@@ -403,13 +403,19 @@ test("middleware: only the webhook path skips the session and Origin checks", as
   }
 });
 
-test("landing page: pricing before sign-up, every card starts free; Plan usage upgrades through the owner only", () => {
+test("landing pricing offers Free sign-up, shows paid plans as coming soon, and leaves upgrades to the owner", () => {
   const landing = readFileSync("app/welcome/page.tsx", "utf8");
   assert.match(landing, /<PricingSection \/>/);
   const pricing = readFileSync("components/public/pricing-section.tsx", "utf8");
-  assert.match(pricing, /href="\/signup"/);
-  assert.match(pricing, /Start free/);
-  assert.match(pricing, /plan\.priceMonthlySgd > 0\s*\? <small data-testid=\{"pricing-soon-" \+ plan\.id\}>Coming soon<\/small>/, "Plus and Family say Coming soon, not Start free (static page: remove when billing is switched on)");
+  assert.match(pricing, /<Link[^>]*href="\/signup" data-testid="pricing-start-free">Start free<\/Link>/);
+  assert.equal((pricing.match(/href="\/signup"/g) ?? []).length, 1, "only Free has a sign-up button");
+  assert.match(pricing, /<PlanCards planIds=\{PAID_PLANS\} questionLabel="enquiries" action=\{\(plan\) =>\s*<small[^>]*>Coming soon<\/small>\}/);
+  assert.match(pricing, /documentsLabel\(free\)/);
+  assert.match(pricing, /\{free\.questionsPerMonth\} enquiries a month/);
+  assert.match(pricing, /Accepted enquiries count toward your monthly limit, which resets on the first of each month\./);
+  const cards = readFileSync("components/plan-cards.tsx", "utf8");
+  assert.match(cards, /questionLabel = "questions"/);
+  assert.match(cards, /\{plan\.questionsPerMonth\} \{questionLabel\} a month/);
   assert.ok(!/fetch\(|@\/lib\/db|@\/lib\/auth/.test(pricing + readFileSync("components/plan-cards.tsx", "utf8")), "static: no session, household or service");
   const usage = readFileSync("app/usage/page.tsx", "utf8");
   assert.match(usage, /!sub\.isOwner\)return <small>The household&rsquo;s owner can upgrade/);

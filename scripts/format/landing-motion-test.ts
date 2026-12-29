@@ -14,42 +14,45 @@ function test(name: string, fn: () => void) {
 const demo = readFileSync("components/public/landing-demo.tsx", "utf8");
 const reveal = readFileSync("components/public/landing-reveal.tsx", "utf8");
 const page = readFileSync("app/welcome/page.tsx", "utf8");
-const story = readFileSync("components/public/landing-story.tsx", "utf8");
+const outcomes = readFileSync("components/public/landing-outcomes.tsx", "utf8");
 const css = readFileSync("components/public/public-site.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
 const answers = [...demo.matchAll(/answer: <>([\s\S]*?)<\/>,/g)].map((m) => m[1]);
 
-test("M1 four made-up questions, each with an answer and the page it came from", () => {
-  assert.equal(answers.length, 4);
-  assert.equal((demo.match(/cite: "/g) ?? []).length, 4);
+test("M1 one illustrated question with exact policy-supported answer and inline source", () => {
+  assert.equal(answers.length, 1);
+  assert.equal((demo.match(/cite: "/g) ?? []).length, 1);
+  assert.match(demo, /Mei broke her wrist at school\. What does her policy say\?/);
+  assert.match(demo, /Harbourline Family PA Schedule 2026 · Table of benefits · page 2/);
   assert.match(page, /made-up family and insurer/);
   assert.match(page, /<LandingDemo \/>/);
 });
-test("M2 the answers say what a document lists and keep their conditions; none promises payment or calls itself advice", () => {
-  for (const a of answers.slice(0, 3)) assert.match(a, /\blists\b/, a);
-  for (const a of answers) assert.doesNotMatch(a, /\bwill (?:be )?pa(?:y|id)\b|you(?:&rsquo;|')ll get|guarantee|advice|\bcovered\.|\bnot covered\b(?! *:)/i, a);
-  assert.match(answers[0], /per accident, for an injury caused by an accident/);
-  assert.match(answers[1], /from the second day in hospital, for up to 30 days a year/);
-  assert.match(answers[2], /Your insurer decides whether a claim is paid/);
+test("M2 the policy answer preserves the exact amount and accident condition, never a promise", () => {
+  assert.match(answers[0], /\blists\b/);
+  assert.match(answers[0], /up to <strong className="landing-figure">S\$2,000<\/strong> per accident, for an injury caused by an accident/);
+  assert.doesNotMatch(answers[0], /\bwill (?:be )?pa(?:y|id)\b|you(?:&rsquo;|')ll get|guarantee|advice|\bcovered\./i);
+  assert.match(page, /DearPolicy can help you find the relevant terms in your documents\. Claim approval and payment are determined by your insurer\./);
+  assert.doesNotMatch(page, /className="landing-proof-caution"|Your insurer decides whether a claim is paid\./);
+  assert.match(outcomes, /<strong>From day 2<\/strong><span>in hospital<\/span>/);
+  assert.match(outcomes, /className="landing-hero-proof-condition">Up to 30 days a year\.<\/p>/);
+  const hero = outcomes.slice(outcomes.indexOf("export function LandingProductPreview"), outcomes.indexOf("const OUTCOMES"));
+  assert.doesNotMatch(hero, /[$€£¥]|\b(?:SGD|USD|EUR|MYR)\b/, "the hero shows policy timing, not a money figure that could look like the app price");
+  assert.match(outcomes, /Benefit table · Page 3/);
+  assert.match(outcomes, /Illustration · invented details/);
+  assert.doesNotMatch(outcomes, /Your insurer decides whether a claim is paid\./);
 });
-test("M3 when the documents are silent, the answer says that is not the same as not covered, drawn as unresolved (dashed slate), never red", () => {
-  assert.match(answers[3], /None of Mei&rsquo;s documents mention dental treatment\. That isn&rsquo;t the same as not covered/);
-  assert.match(css, /\.landing-bubble-dp\[data-silent\] \{ background: var\(--unresolved-tint\); border: 1px dashed var\(--unresolved-line\);/);
-  assert.match(css, /\.landing-pile\[data-silent\] \.landing-doc\[data-place="front"\] \{ outline: 2px dashed var\(--unresolved-line\);/);
+test("M3 the one chat has only its inline source, no duplicate policy-page replica and no alternate questions", () => {
+  assert.match(demo, /className="landing-cite"><Icon name="documents" \/> \{QUESTION\.cite\}/);
+  assert.doesNotMatch(demo, /landing-source-panel|landing-doc-row|landing-demo-choices|role="tablist"|Try another question|Choose another question/);
+  assert.match(css, /\.landing-demo \{[^}]*grid-template-areas: "chat"/);
   assert.doesNotMatch(css.slice(css.indexOf(".landing {")), /--critical/);
 });
-test("M4 the picks are real tabs that a keyboard can reach, and the answer is announced", () => {
-  assert.match(demo, /role="tablist" aria-label="Try a question"/);
-  assert.match(demo, /role="tab"[^>]*aria-selected=\{x\.id === q\.id\}/);
-  assert.match(demo, /role="tabpanel"[^>]*aria-live="polite">/);
-  assert.doesNotMatch(demo.slice(demo.indexOf('role="tabpanel"') - 200, demo.indexOf('role="tabpanel"') + 200), /aria-live="polite" key=/, "the live region itself stays mounted; only its contents are keyed, so each answer is announced");
-  assert.match(demo, /tabIndex=\{x\.id === q\.id \? 0 : -1\}/, "one tab stop for the questions");
-  assert.match(demo, /e\.key === "ArrowRight"[\s\S]*e\.key === "ArrowLeft"[\s\S]*e\.key === "Home"[\s\S]*e\.key === "End"/, "arrows, Home and End move between them");
-  assert.match(demo, /tab\?\.focus\(\);\n\s*tab\?\.scrollIntoView\(INTO_VIEW\);/, "focus follows the selection and the chip is scrolled fully into view on a phone (Test engineer, PR 841)");
-  assert.match(demo, /onClick=\{\(e\) => \{ setPick\(x\.id\); e\.currentTarget\.scrollIntoView\(INTO_VIEW\); \}\}/, "a tapped chip that was partly hidden scrolls in too");
-  assert.match(demo, /const INTO_VIEW: ScrollIntoViewOptions = \{ inline: "start", block: "nearest" \};/, "\"start\" lands on a snap point; \"nearest\" is pulled back by mandatory snapping");
-  assert.match(css, /\.landing-demo-picks \{ flex-wrap: nowrap; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: var\(--sp-3\); scrollbar-width: none; margin-inline: calc\(-1 \* var\(--sp-3\)\); padding: var\(--sp-1\) var\(--sp-3\); \}/, "inline and vertical padding keep the focus ring inside the row");
-  assert.match(css, /\.landing-pick:focus-visible \{ outline: none; box-shadow: var\(--focus\); \}/);
-  assert.match(demo, /<div className="landing-pile" aria-hidden="true"/, "the drawn pile is decoration; the answer says it in words");
+test("M4 looping motion has an accessible pause/resume control and a lasting complete transcript", () => {
+  assert.match(demo, /role="group" aria-label="Illustrated policy answer"/);
+  assert.doesNotMatch(demo, /aria-live=|tabIndex=|role="tab"/);
+  assert.match(demo, /const actionLabel = paused \? "Resume animation" : "Pause animation"/);
+  assert.match(demo, /ready && canAnimate \? <button type="button" className="landing-play-demo" aria-label=\{actionLabel\}/);
+  assert.match(demo, /if \(!paused\) cancelPlayback\(\); setPaused\(!paused\)/);
+  assert.match(css, /\.landing-play-demo:focus-visible \{ outline: none; box-shadow: var\(--focus\); \}/);
 });
 test("M5 nothing is hidden without script or with reduced motion: hiding needs data-motion, which only the script sets, after checking the visitor's setting", () => {
   assert.match(reveal, /if \(window\.matchMedia\("\(prefers-reduced-motion: reduce\)"\)\.matches\) return;\n[\s\S]*root\.dataset\.motion = "on";/);
@@ -66,47 +69,90 @@ test("M6 every animation and entrance sits inside prefers-reduced-motion: no-pre
     assert.ok(["transform", "translate", "rotate", "opacity", "z-index", "filter", "background-color", "color", "box-shadow", "none", "transition-duration"].includes(prop), part);
   }
   assert.match(css, /@media print \{ \.landing\[data-motion="on"\] \[data-reveal\]:not\(\[data-in\]\) \{ opacity: 1; translate: none; \} \}/, "printed before scrolling, nothing is blank");
-  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\n  \.landing-doc, \.landing-doc-row::before, [^{]*\{ transition: none; \}/);
+  const motion = css.slice(start, css.indexOf("@media print", start));
+  assert.match(motion, /\.landing-source-stack, \.landing-source-missing \{ animation: landing-paper-in/);
+  assert.match(motion, /\.landing-doc-row \{ animation: landing-row-find/);
+  assert.match(motion, /\.landing-chat > \.landing-bubble-dp \{ animation: landing-rise/);
+  assert.doesNotMatch(motion, /\binfinite\b/);
+  assert.match(demo, /\bsetStage\("typing"\)/, "the visible loop begins with typing");
+  assert.match(css, /\.landing-product-frame, \.landing-hero-proof \{ animation: landing-product-enter/);
+  assert.match(outcomes, /prefers-reduced-motion: reduce/);
+  assert.doesNotMatch(outcomes, /\bsetInterval\b|\bsetTimeout\b/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\n  \.landing-pick, \.landing-cta-button \{ transition: none; \}/);
 });
 
-test("M7 the demo pile keeps one height per screen size (no jump when another question is picked) and its front document sits in the flow, clear of the answer", () => {
-  assert.match(css, /\.landing-pile \{ grid-area: pile; position: relative; padding-bottom: 72px; \}/);
-  assert.match(css, /\.landing-doc\[data-place="front"\] \{ position: relative;/);
-  assert.match(css, /\n\.landing-pile \{ min-height: 424px; margin-inline-start: var\(--sp-2\); \}/, "the back document stays inside the example card (DC 23 Dec: nothing on the landing page may look broken)");
-  assert.match(css, /@media \(max-width: 720px\) \{ \.landing-pile \{ padding-bottom: 104px; min-height: 404px; margin-inline-start: var\(--sp-3\); \} \.landing-doc\[data-place="back"\] \{ rotate: -3deg; \} \}/);
-  assert.match(css, /@media \(max-width: 371px\) \{ \.landing-pile \{ min-height: 484px; \} \}/);
-  assert.doesNotMatch(css, /\.landing-fan \.policy-sheet-head \{ white-space: nowrap/, "the closing fan's titles may wrap: one line cuts \"Hospital stay\" on a 320px phone");
+test("M7 the chat is a single concise surface on phone and desktop with its inline page", () => {
+  assert.match(css, /\.landing-demo \{[^}]*grid-template-areas: "chat"/);
+  assert.match(demo, /role="group" aria-label="Illustrated policy answer"/);
+  assert.match(demo, /className="landing-cite"/);
+  assert.match(page, /<h2 id="landing-proof-title">See a question answered\.<\/h2>/);
+  assert.match(page, /<figure className="landing-example" aria-label="Illustrative walkthrough with invented policy and family details, not a live policy lookup">/);
+  assert.doesNotMatch(page, /Explore fictional policies/);
+  assert.doesNotMatch(demo, /landing-source-panel|landing-demo-choices/);
 });
 
-test("M8 the outcomes stay careful and the fine print stays on the page, both announced as lists", () => {
-  assert.match(page, /<ul className="landing-steps" role="list">/);
-  assert.match(page, /<ul className="landing-fineprint" role="list" aria-label="Good to know">[\s\S]*FINE_PRINT\.map/);
-  assert.match(page, /title: "Clear on whose policy is whose"/, "no promise about who is covered: the product shows what each document lists");
+test("M8 the outcomes stay careful, no technical footer guidance, and meaningful household FAQ precedes pricing", () => {
+  assert.match(outcomes, /<ul[^>]*className="landing-steps"[^>]*role="list" aria-label="What you can do with DearPolicy"/);
+  assert.doesNotMatch(page, /landing-fineprint|FINE_PRINT|We keep the currency shown/);
+  assert.match(page, /<h2 id="landing-faq-title">Before you start<\/h2>/);
+  assert.match(page, /Who can see the policies I add\?/);
+  assert.match(outcomes, /title: "For the people you look after", text: "Link each document to the right family member\."/);
   assert.doesNotMatch(page, /who is covered for what/);
-  assert.match(page, /title: "All your family\\u2019s policies in one place"/, "the policies they upload, not every policy automatically");
+  assert.match(outcomes, /title: "One less thing to look for", text: "Keep your insurance documents together\."/);
+  assert.match(outcomes, /title: "Know what to ask next", text: "Read the exact wording before speaking to your insurer\."/);
+  assert.ok(page.indexOf('<LandingProductPreview />') < page.indexOf('className="landing-moment"'));
+  assert.ok(page.indexOf('className="landing-moment"') < page.indexOf('className="landing-family"'));
+  assert.ok(page.indexOf('className="landing-moment"') < page.indexOf('<LandingDemo />'));
+  assert.ok(page.indexOf('<LandingOutcomes />') < page.indexOf('<LandingDemo />'));
+  assert.ok(page.indexOf('<LandingDemo />') < page.indexOf('<PricingSection />'));
 });
 
-test("M9 the scroll story: decoration beside the outcomes in words, the finished scene without script or motion, and an answer that keeps its condition and page", () => {
-  assert.match(page, /<div className="landing-story" data-testid="landing-story">\s*<LandingStoryStage \/>\s*<ul className="landing-steps" role="list">/);
-  assert.match(page, /<LandingStory \/>/);
-  assert.match(story, /<div className="landing-story-stage" aria-hidden="true">/, "the drawn scene is decoration; the outcomes say it in words");
-  assert.doesNotMatch(story, /landing-story-madeup|Made-up family/, "no \"made-up\" tag on the scene (DC 23 Dec: it reads as a demo on the page that sells the product)");
-  assert.match(story, /if \(!story \|\| window\.matchMedia\("\(prefers-reduced-motion: reduce\)"\)\.matches\) return;[\s\S]*story\.dataset\.story = "on";/, "the story plays only when motion is allowed");
-  const a = story.match(/<div className="landing-story-a">\s*<p>([\s\S]*?)<\/p>/)?.[1] ?? "";
-  assert.match(a, /\blists\b[\s\S]*up to[\s\S]*S\$2,000[\s\S]*per accident, for an injury caused by an accident\./, a);
-  assert.doesNotMatch(a, /\bwill (?:be )?pa(?:y|id)\b|you(?:&rsquo;|')ll get|guarantee|advice/i, a);
-  assert.match(story, /className="landing-cite"><Icon name="documents" \/> Table of benefits · page 2</);
-  // Every rule that moves or hides part of the scene needs data-motion and a scene the script set; the default is the finished scene.
-  for (const m of css.matchAll(/^[^\n{]*\.landing-story[^\n{]*\{[^}]*\b(?:opacity: 0|translate: calc\(var\(--[mg]x\))[^}]*\}/gm)) assert.match(m[0], /^\.landing\[data-motion="on"\] \.landing-story(?:\[data-(?:scene|story)|:is\(\[data-scene=)/, m[0]);
-  assert.match(css, /\.landing-story-sheet \{[^}]*translate: calc\(var\(--px\) \* 1cqw\) calc\(var\(--py\) \* 1cqh\);/, "by default each policy sits with its person");
-  assert.match(css, /\.landing-story-tray \{ display: none;/, "the still picture leaves the tray out");
-  // The outcomes are an ordinary list unless the story plays: dimming, stretching or pinning them needs the same guard.
-  for (const m of css.matchAll(/^[^\n{]*(?:\.landing-steps(?: > li)?|\.landing-story-pin) \{[^}]*\b(?:opacity|min-height|position: sticky|padding-top)\b[^}]*\}/gm)) {
-    if (/^\s*\.landing-steps \{ list-style/.test(m[0])) continue;
-    assert.match(m[0], /^\s*\.landing\[data-motion="on"\] \.landing-story\[data-story="on"\]/, m[0]);
-  }
-  assert.match(css, /\.landing-steps > li \{ min-height: 72vh;[^}]*opacity: \.8;/, "an outcome waiting its turn stays readable (Test engineer, PR 1084: .55 was 2.8:1)");
-  assert.match(css, /@media print \{\n  \.landing\[data-motion="on"\] \.landing-story\[data-story="on"\] \.landing-story-pin \{ position: static; \}/, "printed mid-story, nothing is pinned or faded");
+test("M9 product-first hero and native carousel are labelled, responsive and available without script", () => {
+  assert.match(css, /\.landing-hero, \.landing-moment \{ grid-template-columns: minmax\(0, 1fr\)/);
+  assert.match(css, /\.landing-steps \{[^}]*overflow-x: auto;[^}]*scroll-snap-type: x mandatory/);
+  assert.match(css, /\.landing-steps > li \{[^}]*scroll-snap-align: start/);
+  assert.match(outcomes, /aria-label="Illustrative policy excerpt with invented details"/);
+  assert.match(outcomes, /aria-label="Choose an outcome"/);
+  assert.match(outcomes, /aria-pressed=\{index===i\}/);
+  assert.match(css, /\.landing-steps > li \{ flex-basis: 100%; \}/);
+  assert.match(outcomes, /aria-description="Illustrative lifestyle scenes"/);
+  assert.match(outcomes, /aria-label="Previous outcome"/);
+  assert.match(outcomes, /aria-label="Next outcome"/);
+  assert.match(outcomes, /tabIndex=\{0\} onScroll=\{onScroll\} onKeyDown=\{onKey\}/);
+  assert.match(outcomes, /e\.key === "ArrowRight"[\s\S]*e\.key === "ArrowLeft"[\s\S]*e\.key === "Home"[\s\S]*e\.key === "End"/);
+  assert.match(outcomes, /OUTCOMES\.map/);
+  assert.doesNotMatch(outcomes, /\bfetch\(|\bsetInterval\b|\buseRouter\b/);
+});
+
+test("M10 bounded typing and an eight-second readable complete result repeat only on screen, with a static motion-safe alternative", () => {
+  assert.match(demo, /useState<"typing" \| "send" \| "question" \| "result">\("result"\)/);
+  assert.match(demo, /const ANSWER_DWELL_MS = 8000;/);
+  assert.match(demo, /const step = \(now: number\) => \{\s*if \(generation\.current !== run\) return;\s*if \(!eligible\(\)\) \{ running = false; sync\(\); return; \}/);
+  assert.match(demo, /const eligible = \(\) => supported && visible && !media\.matches && !paused && document\.visibilityState === "visible"/);
+  assert.match(demo, /cancelAnimationFrame\(frame\.current\)/);
+  assert.match(demo, /window\.clearTimeout\(dwell\.current\)/);
+  assert.match(demo, /Math\.min\(2000, Math\.max\(650, QUESTION\.ask\.length \* 24\)\)/);
+  assert.match(demo, /QUESTION\.ask\.slice\(0,/);
+  assert.match(demo, /className="landing-demo-composer" aria-hidden="true"/);
+  assert.match(demo, /new IntersectionObserver\(entries =>/);
+  assert.match(demo, /visible = entries\.some\(entry => entry\.isIntersecting\)/);
+  assert.match(demo, /dwell\.current = window\.setTimeout\(\(\) => \{\s*if \(generation\.current !== run\) return;\s*if \(!eligible\(\)\) \{ running = false; sync\(\); return; \}\s*begin\(\);/);
+  assert.match(demo, /const sync = \(\) => \{\s*setCanAnimate\(supported && !media\.matches\);\s*if \(eligible\(\)\) \{ if \(!running\) begin\(\); \}\s*else \{ running = false; cancelPlayback\(\); \}/);
+  assert.match(demo, /\}, ANSWER_DWELL_MS\)/);
+  assert.match(demo, /observer\?\.disconnect\(\)/);
+  assert.match(demo, /document\.removeEventListener\("visibilitychange", sync\)/);
+  assert.match(demo, /className="landing-play-reserve" aria-hidden="true">Resume<\/span>/);
+  assert.match(demo, /className="landing-play-demo landing-play-placeholder" aria-hidden="true"/);
+  assert.match(css, /\.landing-demo-window-head > \.landing-demo-title \{ display: inline-flex;/);
+  assert.doesNotMatch(css, /\.landing-demo-window-head > span \{/);
+  assert.match(demo, /setStage\("send"\)[\s\S]*setStage\("question"\)[\s\S]*setStage\("result"\)/);
+  assert.doesNotMatch(demo, /\bfetch\(|\bsetInterval\b|<textarea|<input|<form|aria-live=/);
+  assert.match(css, /\.landing-demo:not\(\[data-stage="result"\]\) \.landing-bubble-dp[^}]*opacity: 0;/);
+  assert.match(page, /Watch a question unfold\. This walkthrough uses invented details\./);
+  assert.match(outcomes, /<img src=\{item\.photo\} alt="" width=\{900\} height=\{600\} loading="lazy" decoding="async" draggable=\{false\}/);
+  assert.doesNotMatch(outcomes, /landing-outcome-visual|function SamplePerson\b|function SampleSource\b|SampleDocuments compact/);
+  assert.match(outcomes, /<div className="landing-outcome-copy"><span className="landing-outcome-count">0\{i \+ 1\}<\/span><h3>\{item\.title\}<\/h3><p>\{item\.text\}<\/p>/);
+  assert.doesNotMatch(page + outcomes, /sample policies|>Demo ·|>Interactive demo/);
 });
 
 console.log(`landing motion: ${passed} passed, ${failures.length} failed`);

@@ -1,5 +1,5 @@
 "use client";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { rememberInvite, rememberedInvite } from "@/components/device-memory";
 import { safeInviteNext } from "@/lib/auth/invite-return";
 import Link from "next/link";
@@ -8,17 +8,18 @@ import { useSearchParams } from "next/navigation";
 import { EMAILED_LINK_TIMEOUT_MS, NO_CONNECTION_MESSAGE, send } from "@/components/customer-fetch";
 import { StillWorking } from "@/components/still-working";
 import { useFocusBack } from "@/components/use-focus-back";
+import "@/components/public/account-form.css";
 
 /** Why a reset link sent the person back here (app/api/auth/callback). */
 const LINK_ERRORS: Record<string, string> = {
-  expired: "That reset link has expired or has already been used. Send yourself a new one below.",
-  other_browser: "That reset link opened in a different browser from the one you asked in, so it could not sign you in. Send yourself a new link below and open it in the same browser.",
+  expired: "This reset link expired or was used. Request a new one.",
+  other_browser: "This link opened in a different browser. Request a new link and open it in this browser.",
 };
 
 /** When the request itself did not go through, so no link was sent. */
 const SEND_PROBLEMS = {
-  tooMany: "Too many reset links have been asked for from this connection, so we have paused new ones for now. Please wait a while, then try again.",
-  failed: "We could not send the link just now. Please try again in a moment.",
+  tooMany: "Too many requests from this connection. Wait a while, then try again.",
+  failed: "We couldn’t send the link. Try again in a moment.",
 };
 
 export default function ResetPasswordPage() {
@@ -38,9 +39,13 @@ function ResetPasswordForm() {
   const [email, setEmail] = useState("");
   useTypedEarly({ "rp-email": setEmail });
   const [sent, setSent] = useState(false);
+  const sentTitle = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { if (sent) sentTitle.current?.focus(); }, [sent]);
   // Came from an invitation: the way back is the sign-in page that goes on to it.
-  const [backTo, setBackTo] = useState("/login");
-  useEffect(() => { if (inviteNext) rememberInvite(inviteNext); const invited = rememberedInvite(); if (invited) setBackTo(`/login?next=${encodeURIComponent(invited)}`); }, [inviteNext]);
+  const [storedInvite, setStoredInvite] = useState<string | null>(null);
+  useEffect(() => { setStoredInvite(rememberedInvite()); }, []);
+  const returnInvite = inviteNext ?? storedInvite;
+  const backTo = returnInvite ? `/login?next=${encodeURIComponent(returnInvite)}` : "/login";
   const [busy, setBusy] = useState(false);
   const holdFocus = useFocusBack(busy);
   const [problem, setProblem] = useState<string | null>(null);
@@ -50,6 +55,8 @@ function ResetPasswordForm() {
     holdFocus();
     setBusy(true);
     setProblem(null);
+    // Kept when a link is asked for, not on opening the page: Back to it after joining kept a used invitation again.
+    if (inviteNext) rememberInvite(inviteNext);
     try {
       const res = await send("/api/auth/reset-password", {
         method: "POST",
@@ -74,37 +81,38 @@ function ResetPasswordForm() {
     }
   };
 
+  const message = problem ?? linkError;
   return (
-    <div className="page" style={{ maxWidth: 420, paddingTop: 96 }}>
-      <div className="folder-face"><span className="folder-tab" aria-hidden="true">Your family&rsquo;s policies</span><h1>Reset your password</h1></div>
-      {!sent && linkError ? (
-        <div className="alert error" role="alert">
-          {linkError}
-        </div>
-      ) : null}
-      {!sent && problem ? (
-        <div className="alert error" role="alert">
-          {problem}
-        </div>
-      ) : null}
-      {sent ? (
-        <p className="lead">If there is an account for that email, we have sent it a link to reset your password. The link expires soon, so use it today.</p>
-      ) : (
-        <>
-        <p className="lead">Enter the email you signed up with. If it has an account, we will send a link to choose a new password. Open that link in this same browser.</p>
-        <form onSubmit={submit} className="field">
-          <label htmlFor="rp-email">Email</label>
-          <input id="rp-email" type="email" autoComplete="email" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} />
-          <button className="button primary" type="submit" aria-busy={busy} disabled={busy || !email.trim()} style={{ marginTop: 10 }}>
-            {busy ? "Sending…" : "Send reset link"}
-          </button>
-          <StillWorking busy={busy} />
-        </form>
-        </>
-      )}
-      <p className="auth-links" style={{ marginTop: 16 }}>
-        <Link href={backTo}>Back to sign in</Link>
-      </p>
+    <div className="account-layout signin-layout account-followup">
+      <header className="account-intro">
+        <h1 id="reset-title">Reset your password</h1>
+      </header>
+      <div className="account-panel">
+        {sent ? (
+          <div className="account-message">
+            <h2 ref={sentTitle} tabIndex={-1} aria-describedby="reset-sent-detail">Check your email</h2>
+            <p id="reset-sent-detail">If your email matches an account, we sent a reset link. Open it in this browser today.</p>
+          </div>
+        ) : (
+          <>
+            {message && <div className="alert error" role="alert">{message}</div>}
+            <p className="account-instruction" id="reset-instruction">Enter your email. Open the reset link in this browser.</p>
+            <form onSubmit={submit} className="field account-form" aria-labelledby="reset-title" aria-describedby="reset-instruction">
+              <div className="account-field">
+                <label htmlFor="rp-email">Email</label>
+                <input id="rp-email" type="email" autoComplete="email" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} />
+              </div>
+              <button className="button primary account-submit" type="submit" aria-busy={busy} disabled={busy || !email.trim()}>
+                {busy ? "Sending…" : "Send reset link"}
+              </button>
+              <StillWorking busy={busy} />
+            </form>
+          </>
+        )}
+        <p className="auth-links">
+          <Link href={backTo}>Back to sign in</Link>
+        </p>
+      </div>
     </div>
   );
 }

@@ -137,14 +137,14 @@ test("A made-up name in the address shows no message and no broken page", async 
   for (const name of ["__proto__", "constructor", "toString", "made_up"]) {
     await page.goto(`/login?error=${name}&notice=${name}`);
     await expect(page.locator("#dp-email")).toBeVisible();
-    await expect(page.locator(".page .alert")).toHaveCount(0);
+    await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
     await page.goto(`/reset-password?error=${name}`);
     await expect(page.locator("#rp-email")).toBeVisible();
-    await expect(page.locator(".page .alert")).toHaveCount(0);
+    await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
   }
   // The names that are ours still say their sentence.
   await page.goto("/reset-password?error=expired");
-  await expect(page.locator(".page .alert.error")).toHaveText("That reset link has expired or has already been used. Send yourself a new one below.");
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText("This reset link expired or was used. Request a new one.");
 });
 
 test("Reset password asked for twice within a minute: the first link still works", async ({ page }) => {
