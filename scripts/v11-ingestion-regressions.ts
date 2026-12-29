@@ -1118,6 +1118,72 @@ async function partB() {
         assert.equal(matchesCoverageSumInsuredRequest({...good,...bad},"Avery Example"),false);
       }
     });
+    await t("E6: direct arithmetic source cannot be reduced to its first monetary token",async()=>{
+      const {arithmeticAmountNeedsHold,arithmeticHeldSourceMatch,printedAmount}=await import("@/lib/chat/policy-answer");
+      const label="Loss of speech";
+      for(const cell of ["10–25% of S$5,000","25% of S$5,000","20 per cent of S$5,000","half of HK$5,000","25% of $5,000","2 x S$5,000","25% of S$5,000, maximum S$800"]){
+        const quote=label+"\t"+cell,first=printedAmount(cell);
+        assert.equal(arithmeticAmountNeedsHold(quote,quote,cell,first.amount,first.currency),true,cell);
+      }
+      for(const title of ["Co-insurance (you pay)","Annual premium"]){
+        const cell="S$1,250 (25% of S$5,000)",line=title+"\t"+cell,first=printedAmount(cell);
+        assert.equal(arithmeticAmountNeedsHold(line,line,cell,first.amount,first.currency),true,title);
+      }
+      const multi="Loss of speech\tS$5,000\t25% of S$5,000";
+      assert.equal(arithmeticAmountNeedsHold(multi,"Loss of speech\tS$5,000","S$5,000",5000,"SGD"),true);
+      const held={line:"Loss of speech\t10–25% of S$5,000",label:"Loss of speech",value:"10–25% of S$5,000"};
+      const neighbor="Fracture of arm\tS$5,000",page=held.line+"\n"+neighbor;
+      assert.equal(arithmeticHeldSourceMatch(page,[held],"S$5,000","Loss of speech"),true);
+      assert.equal(arithmeticHeldSourceMatch(page,[held],"S$5,000","Loss of speech",held.line.indexOf("S$5,000"),held.line.length),true);
+      const neighborStart=page.lastIndexOf("S$5,000");
+      assert.equal(arithmeticHeldSourceMatch(page,[held],"S$5,000","Fracture of arm",neighborStart,page.length),false);
+      assert.equal(arithmeticHeldSourceMatch(page,[held],neighbor,"Fracture of arm"),false);
+      assert.equal(arithmeticHeldSourceMatch(page,[held],"10–25% of S$5,000","Loss of speech"),true);
+      const duplicates=neighbor+"\n"+held.line+"\n"+held.line;
+      const firstHeld=duplicates.indexOf("S$5,000",neighbor.length);
+      const secondHeld=duplicates.lastIndexOf("S$5,000");
+      assert.equal(arithmeticHeldSourceMatch(duplicates,[held,held],"S$5,000","Loss of speech",firstHeld,firstHeld+"S$5,000".length),true);
+      assert.equal(arithmeticHeldSourceMatch(duplicates,[held,held],"S$5,000","Loss of speech",secondHeld,secondHeld+"S$5,000".length),true);
+      const firstNeighbor=neighbor.indexOf("S$5,000");
+      assert.equal(arithmeticHeldSourceMatch(duplicates,[held,held],"S$5,000","Fracture of arm",firstNeighbor,firstNeighbor+"S$5,000".length),false);
+      assert.equal(arithmeticHeldSourceMatch(duplicates,[held,held],neighbor,"Fracture of arm"),false);
+      assert.equal(arithmeticHeldSourceMatch(duplicates,[held,held],neighbor),false);
+      assert.equal(arithmeticHeldSourceMatch(duplicates,[held,held],"S$5,000"),true);
+      for(const cell of ["S$1,250 (25% of S$5,000)","S$1,000","S$100 per day","Up to S$800 per event","25% of the sum insured","25% up to S$5,000"]){
+        const quote=label+"\t"+cell,first=printedAmount(cell);
+        assert.equal(arithmeticAmountNeedsHold(quote,quote,cell,first.amount,first.currency),false,cell);
+      }
+    });
+    await t("E6: duplicate arithmetic source offsets cannot expose a clipped denominator, while the same-valued neighbor stays readable",async()=>{
+      const personName="Typed Duplicate Source",id=await member(a,personName);
+      const {answerPolicyQuestion}=await import("@/lib/chat/policy-answer");
+      const role="Loss of speech",cell="10–25% of S$5,000";
+      const doc=await ingest(a,id,PREFIX+"-duplicate-arithmetic.pdf",await schedulePdf({product:PREFIX+"-DuplicatePA",policyNumber:PREFIX+"-DUP-001",insured:personName,pages:[["Schedule of Benefits",["Fracture of arm","S$5,000"],[role,cell],[role,cell]]]}));
+      const [page]=await rows("SELECT text,extraction_method FROM policy_pages WHERE account_id=$1 AND policy_id=$2 AND page_number=2",[a,doc]);
+      assert.equal(page.extraction_method,"native");
+      const exactRows=page.text.split(/\r?\n/).filter((l:string)=>l.replace(/\s+/g," ").trim()===role+" "+cell);
+      assert.equal(exactRows.length,2);
+      const offsets=[...page.text.matchAll(/S\$5,000/g)].map((m:RegExpMatchArray)=>m.index!);
+      assert.equal(offsets.length,3);
+      const second=offsets[2];
+      const [stored]=await rows("SELECT id,quote,formula_kind,formula_value::text,currency,source_text_start,source_text_end FROM policy_benefits WHERE account_id=$1 AND policy_id=$2 AND benefit_name=$3 ORDER BY id",[a,doc,role]);
+      assert.ok(stored);
+      const person={id,display_name:personName,preferred_name:null,relationship:"other"};
+      try{
+        // Actual synthetic persisted row, deliberately misattributed to the
+        // SECOND exact duplicate's operand. No source text or pass bit seed.
+        await pool.query("UPDATE policy_benefits SET quote=$3,formula_kind='fixed',formula_value=5000,currency='SGD',source_text_start=$4,source_text_end=$5 WHERE account_id=$1 AND id=$2",[a,stored.id,"S$5,000",second,second+"S$5,000".length]);
+        const held=await answerPolicyQuestion({accountId:a,question:"What do my accident documents say about Loss of speech?",people:[person]});
+        assert.equal(held.handled,true);assert.equal(held.modelCalls,0);
+        assert.ok(held.answer.policyStatedLimits.every(f=>f.amount!==5000&&f.amount!==25&&f.amount!==10));
+        assert.doesNotMatch([held.answer.summary,...held.answer.details].join(" "),/(?:S\$|SGD\s*|\$)\s*(?:10|25|500|1250|1,250|5000|5,000)(?:\.00)?(?![\d,.])/i);
+        assert.match([held.answer.summary,...held.answer.details].join(" "),/Amount not confirmed/i);
+        assert.ok(held.answer.citations.every(c=>c.policyId!==doc||!c.excerpt?.includes(cell)),"ambiguous duplicate cannot acquire a source-only citation");
+        const own=await answerPolicyQuestion({accountId:a,question:"What is the fracture of arm amount?",people:[person]});
+        assert.equal(own.handled,true);assert.equal(own.modelCalls,0);
+        assert.ok(own.answer.policyStatedLimits.some(f=>f.amount===5000&&f.currency==="SGD"&&f.citation.policyId===doc&&f.citation.pageStart===2&&/Fracture of arm/i.test(f.quote)));
+      }finally{await pool.query("UPDATE policy_benefits SET quote=$3,formula_kind=$4,formula_value=$5::numeric,currency=$6,source_text_start=$7,source_text_end=$8 WHERE account_id=$1 AND id=$2",[a,stored.id,stored.quote,stored.formula_kind,stored.formula_value,stored.currency,stored.source_text_start,stored.source_text_end]);}
+    });
     await t("E6: a readable unsupported rule retains its source and neighboring verified fact, unlike an unread page", async () => {
       const { loadBenefitCatalog }=await import("@/lib/policies/benefit-catalog");
       const { readPolicyFile }=await import("@/lib/storage");
@@ -1131,7 +1197,7 @@ async function partB() {
       for(const c of cases){
         const id=await member(a,c.person),product=`${PREFIX}-Clear-${c.tag}`;
         const bytes=await schedulePdf({product,policyNumber:`${PREFIX}-CLEAR-${c.tag}`,insured:c.person,sumInsured:c.sum,
-          pages:[["Schedule of Benefits",[c.label,c.cell],["Fracture of arm","S$1,000"]]]});
+          pages:[["Schedule of Benefits",[c.label,c.cell],["Fracture of arm","S$1,000"],...(c.value==null?[["Fracture of leg","S$5,000"] as Row]:[])]]});
         const doc=await ingest(a,id,`${PREFIX}-clear-${c.tag}.pdf`,bytes);
         const [policy]=await rows(`SELECT processing_status,processing_message,storage_key,file_hash,page_count FROM policies WHERE account_id=$1 AND id=$2`,[a,doc]);
         assert.equal(policy.processing_status,"ready");assert.equal(policy.page_count,3);
@@ -1177,6 +1243,22 @@ async function partB() {
         }else{
           const forbidden=new Set([10,25,5000,1250,500]);
           assert.ok(ask.answer.policyStatedLimits.every(f=>!forbidden.has(f.amount)),"readable unsupported expression cannot be a confirmed monetary limit");
+          assert.equal(ask.handled,true,"readable unsupported expression must not fall through to an invented answer");
+          assert.ok(ask.answer.citations.some(f=>f.policyId===doc&&f.pageStart===2&&f.excerpt?.includes(c.cell)),"current readable original source is cited without presenting its operand as a limit");
+          const neighborAnswer=await answerPolicyQuestion({accountId:a,question:"What are the fracture of arm and fracture of leg amounts?",people:[person]});
+          assert.equal(neighborAnswer.handled,true);assert.equal(neighborAnswer.modelCalls,0);
+          assert.ok(neighborAnswer.answer.policyStatedLimits.some(f=>f.amount===1000&&f.currency==="SGD"&&f.citation.policyId===doc&&f.citation.pageStart===2&&/Fracture of arm/i.test(f.quote)),"the separate verified neighboring fact remains useful");
+          assert.ok(neighborAnswer.answer.policyStatedLimits.every(f=>!forbidden.has(f.amount)||(f.amount===5000&&f.citation.policyId===doc&&f.citation.pageStart===2&&/Fracture of leg/i.test(f.quote))),"only the independently printed same amount may be shown in a neighboring answer");
+          assert.ok(neighborAnswer.answer.policyStatedLimits.some(f=>f.amount===5000&&f.currency==="SGD"&&f.citation.policyId===doc&&f.citation.pageStart===2&&/Fracture of leg/i.test(f.quote)),"the separately located same-amount row remains useful");
+          const [badRow]=await rows("SELECT id,quote,formula_kind,formula_value::text,currency FROM policy_benefits WHERE account_id=$1 AND policy_id=$2 AND benefit_name=$3",[a,doc,c.label]);
+          assert.ok(badRow);
+          try{
+            await pool.query("UPDATE policy_benefits SET quote=$3,formula_kind='fixed',formula_value=5000,currency='SGD' WHERE account_id=$1 AND id=$2",[a,badRow.id,"S$5,000"]);
+            const clipped=await answerPolicyQuestion({accountId:a,question:`What do my accident documents say about ${c.label}?`,people:[person]});
+            assert.equal(clipped.handled,true);assert.equal(clipped.modelCalls,0);
+            assert.ok(clipped.answer.policyStatedLimits.every(f=>!forbidden.has(f.amount)),"clipped persisted denominator cannot be a confirmed monetary limit");
+          assert.doesNotMatch([clipped.answer.summary,...clipped.answer.details].join(" "),/(?:S\$|SGD\s*|\$)\s*(?:10|25|500|1250|1,250|5000|5,000)(?:\.00)?(?![\d,.])/i);
+          }finally{await pool.query("UPDATE policy_benefits SET quote=$3,formula_kind=$4,formula_value=$5::numeric,currency=$6 WHERE account_id=$1 AND id=$2",[a,badRow.id,badRow.quote,badRow.formula_kind,badRow.formula_value,badRow.currency]);}
           // The answer body must not present formula operands or computed
           // candidate dollars as an answer. The independent S$1,000 benefit
           // and S$234,000 own coverage remain legitimate.

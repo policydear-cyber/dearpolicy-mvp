@@ -24,6 +24,8 @@ import { activePredicate } from "@/lib/lifecycle/scopes";
 import { documentName, loadPolicyInventory, type PolicyContract } from "@/lib/policies/inventory";
 import { loadBenefitCatalog, type CatalogBenefit } from "@/lib/policies/benefit-catalog";
 import { formatMoney, statedCurrencyCode } from "@/lib/format/currency";
+import { proveTypedRule } from "@/lib/documents/typed-monetary-proof";
+import { locatePassage as locateExactSource } from "@/lib/documents/evidence";
 import { MONEY_PATTERN, POLICY_STATED_LIMIT_LABEL, POLICY_STATED_LIMIT_NOTICE } from "@/lib/chat/monetary-boundary";
 import { amountAppears, dateAppears, normalPassage, rephrasingIsFaithful, verifyAssertions, withPrintedQualifiers, type Assertion, type AssertionDocument, type Rejection } from "./assertions";
 import type { ClaimPerson } from "@/lib/claims/person";
@@ -308,6 +310,7 @@ export type PolicyAnswerResult = {
  * household. Every other reason (the passage, the page, the wording's meaning) is about the person's own document. */
 export const OWNERSHIP_GAP = /^(?:an indicative estimate|the cited document (?:is not one of|belongs to another household|has been deleted|has been replaced|has not been released|does not belong to this person)|the assertion is about someone|the wording names someone else|the cited version|the document's current version|conflict: )/;
 type Candidate = Assertion & { id: string; source: "coverage" | "benefit" | "premium" | "row" | "condition" | "expiry"; topic: string; title: string; ownerName: string;
+  arithmeticHold?: true;
   /** The table column (plan tier / ward class / person class) a value was printed under. */
   tier?: string | null; rowKind?: string | null; tierLabel?: string | null };
 /** A stored fact before its passage is located on the page. */
@@ -496,6 +499,72 @@ export function matchesCoverageSumInsuredRequest(c:{source:string;title:string;q
   return rest.startsWith(who)&&/^(?:,|\s)/.test(suffix)&&age(suffix);
 
 }
+/** Negative-only read gate; no calculated amount is newly accepted. */
+export function arithmeticAmountNeedsHold(page:string,quote:string,value:string,amount:number|null,currency:string|null):boolean{
+  const money=/(?:\p{Sc}\s*\d|\b(?:[a-z]{3}|rm|rs|rp|fr|nt)\.?\s*\d)/iu;
+  const share=/(?:\d\s*(?:%|per\s*cent|percent)|\b(?:half|quarter|third|thirds|quarters)\b|\b\d+\s*[/⁄]\s*\d+\b|\d\s*(?:x\b|×|times\b)|\b(?:one|two|three|four|five|ten|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred)[\w -]*\b(?:per\s*cent|percent))/iu;
+  const operation=/\b(?:of|x|times|multiplied|divided|equals?)\b|[×=]/iu;
+  const concern=(v:string)=>share.test(v)&&operation.test(v)&&(money.test(v)||(v.match(/\d[\d,.]*/g)??[]).length>1);
+  const loc=locateExactSource(page,quote);
+  const from=loc?page.lastIndexOf("\n",loc.start-1)+1:0,end=loc?page.indexOf("\n",loc.end):-1;
+  const whole=loc?page.slice(from,end<0?page.length:end):"";
+  const cells=whole.split(/\t|\s{2,}|:\s+/).map(x=>x.trim());
+  const wholeValue=cells.length===2?cells[1]:whole;
+  const inputCells=value.split(/\t|\s{2,}|:\s+/).map(v=>v.trim());
+  const inputValue=inputCells.length===2?inputCells[1]:value===quote&&cells.length===2?wholeValue:value;
+  if(!concern(inputValue)&&!concern(wholeValue))return false;
+  if(!loc)return true;
+  const proof=proveTypedRule(page,quote);
+  const fixedSubject=/^(?:loss of (?:the )?(?:speech|sight|hearing|arm|leg|hand|foot|limb|eye)|fracture of (?:the )?(?:arm|leg|wrist|elbow|rib|ribs|hip|skull|spine|ankle|hand|foot)|death|accidental death|permanent total disability|permanent partial disability|critical illness|terminal illness)$/i;
+  return proof.status!=="proved"||!fixedSubject.test(proof.label.trim())||proof.rule.kind!=="fixed"||proof.rule.basisRole!=="inline_money"||proof.rule.value!==amount||proof.rule.currency!==currency;
+}
+/** Exact same-row overlap only. A clipped or ambiguous monetary quote cannot
+ * evade the hold, but a separately localized source of the same value can. */
+export function arithmeticHeldSourceMatch(page:string,held:readonly {line:string;label:string;value:string}[],quote:string|null|undefined,title?:string,start?:number|null,end?:number|null):boolean{
+  const raw=quote?.trim()??"",label=normalPassage(title??"");
+  // Enumerate EVERY physical occurrence, not only locatePassage's first
+  // normalized match. Duplicate identical concerning rows must all hold.
+  const spans:{start:number;end:number}[]=[];
+  for(const h of held){
+    const key=normalPassage(h.line);
+    if(!key)continue;
+    let offset=0;
+    for(const line of page.split("\n")){
+      const current=normalPassage(line);
+      if(current===key||current.includes(key))spans.push({start:offset,end:offset+line.length});
+      offset+=line.length+1;
+    }
+  }
+  const heldLabel=!!label&&held.some(h=>normalPassage(h.label)===label);
+  const ownsLabel=(line:string)=>normalPassage(line.split(/\t|\s{2,}|:\s+/)[0]??"")===label;
+  const overlaps=(from:number,to:number)=>spans.some(h=>from<h.end&&h.start<to);
+  if(typeof start==="number"&&typeof end==="number"&&Number.isSafeInteger(start)&&Number.isSafeInteger(end)&&start>=0&&end>start&&end<=page.length){
+    if(overlaps(start,end))return true;
+    const local=page.slice(start,end),rowStart=page.lastIndexOf("\n",start-1)+1,rowEnd=page.indexOf("\n",end);
+    const complete=page.slice(rowStart,rowEnd<0?page.length:rowEnd);
+    // Preserve genuinely separate current source with its own label, not an
+    // arbitrary offset purported to point to a different figure.
+    if(raw&&normalPassage(local)===normalPassage(raw)&&label&&ownsLabel(complete))return heldLabel;
+  }
+  if(raw){
+    const loc=locateExactSource(page,raw),norm=normalPassage(raw),whole=normalPassage(page),at=whole.indexOf(norm);
+    if(loc&&at>=0&&whole.indexOf(norm,at+1)<0){
+      if(overlaps(loc.start,loc.end))return true;
+      const rowStart=page.lastIndexOf("\n",loc.start-1)+1,rowEnd=page.indexOf("\n",loc.end);
+      const complete=page.slice(rowStart,rowEnd<0?page.length:rowEnd);
+      if(label&&ownsLabel(complete))return heldLabel;
+      if(!label&&normalPassage(complete)===norm)return false;
+    }
+    // Ambiguous or clipped monetary source from the held row, without a
+    // separately localized matching title, cannot grant a numeric result.
+    const amount=printedAmount(raw);
+    if(held.some(h=>{
+      return [...h.value.matchAll(new RegExp(MONEY_IN_TEXT.source,"gi"))].some(m=>{const operand=printedAmount(m[0]);return amount.amount!=null&&operand.amount===amount.amount&&operand.currency===amount.currency;});
+    }))return true;
+    if(held.some(h=>normalPassage(h.line).includes(norm)&&label===normalPassage(h.label)))return true;
+  }
+  return !!label&&held.some(h=>normalPassage(h.label)===label);
+}
 /** Pages of the documents in play, cached per household + checksum + version. */
 async function documentPages(accountId: string, docs: Map<string, DocRow>) {
   const ids = [...docs.keys()];
@@ -618,11 +687,13 @@ const stem = (w: string) => w.toLowerCase().replace(/[^a-z]/g, "").slice(0, 6);
 
 /** Round 11: the question's own assumption ("pays 100% right?", "the private plan right?", "$800k right?") is
  * answered first, from the documents, then the facts as usual (lib/chat/premises.ts). */
+const arithmeticHeldAnswers=new WeakSet<PolicyAnswerResult>();
 export async function answerPolicyQuestion(args: PolicyAnswerArgs): Promise<PolicyAnswerResult> {
   const premise = premiseOf(args.question);
   let r = await answerPolicyQuestionInner(premise.rewrite ? { ...args, question: premise.rewrite } : args);
   if (!r.handled && premise.rewrite) r = await answerPolicyQuestionInner(args);
   if (!r.handled) return r;
+  if(arithmeticHeldAnswers.has(r))return r;
   let lead = premiseLead(premise, r.answer.details);
   if (!lead && premise.figures.length) {
     const selfIds = (await query<{ id: string }>("SELECT id::text id FROM family_members WHERE account_id=$1 AND lower(relationship)='self' AND " + activePredicate(), [args.accountId]).catch(() => ({ rows: [] as { id: string }[] }))).rows.map((x) => x.id);
@@ -874,6 +945,39 @@ async function answerPolicyQuestionInner(args: PolicyAnswerArgs): Promise<Policy
   };
   // Pages whose own heading is a rider's ("SHIELDCARE PLUS RIDER - SCHEDULE OF BENEFITS").
   const riderPages = new Set([...pagesByDoc].flatMap(([docId, pages]) => pages.filter((p) => /\brider\b/i.test(p.text.split(/\r?\n/).map((l) => l.trim()).find((l) => l && !FURNITURE.test(l) && !/\(fictitious\)$|^[A-Z][a-z]+ [A-Z][a-z]+ (?:Assurance|Insurance|Life)/.test(l)) ?? "")).map((p) => docId + "#" + p.page)));
+  const arithmeticRows=new Map<string,{line:string;label:string;value:string}[]>();
+  for(const [docId,parsed] of read)for(const page of parsed)for(const row of page.rows){
+    const source=pagesByDoc.get(docId)?.find(p=>p.page===row.page)?.text??"";
+    const first=printedAmount(row.value);
+    if(arithmeticAmountNeedsHold(source,row.line,row.value,first.amount,first.currency)){
+      const key=docId+"#"+row.page;
+      arithmeticRows.set(key,[...(arithmeticRows.get(key)??[]),{line:row.line,label:row.label,value:row.value}]);
+    }
+  }
+  const heldRow=(docId:string,page:number|null,quote:string|null|undefined,title?:string,start?:number|null,end?:number|null)=>{
+    if(page==null)return false;
+    const list=arithmeticRows.get(docId+"#"+page)??[];
+    const source=pagesByDoc.get(docId)?.find(p=>p.page===page)?.text??"";
+    return arithmeticHeldSourceMatch(source,list,quote,title,start,end);
+  };
+  const fallbackHeld=(r:{text:string;citation:ChatCitation})=>{
+    const list=arithmeticRows.get(r.citation.policyId+"#"+r.citation.pageStart)??[];
+    if(!list.length)return false;
+    const excerpt=r.citation.excerpt??r.text;
+    const page=pagesByDoc.get(r.citation.policyId)?.find(p=>p.page===r.citation.pageStart)?.text??"";
+    const quoted=excerpt.match(/“([^”]+)”/)?.[1]??excerpt;
+    if(arithmeticHeldSourceMatch(page,list,quoted))return true;
+    const loc=locateExactSource(page,quoted);
+    if(loc)return false;
+    // No exact separate quote: do not reintroduce a monetary operand via prose.
+    return list.some(h=>(h.value.match(new RegExp(MONEY_PATTERN.source,"gi"))??[]).some(m=>{
+      const held=printedAmount(m);
+      return (r.text.match(new RegExp(MONEY_PATTERN.source,"gi"))??[]).some(v=>{
+        const candidate=printedAmount(v);
+        return held.amount!=null&&candidate.amount===held.amount&&candidate.currency===held.currency;
+      });
+    }));
+  };
   // Printed schedule rows: the row itself is the passage, so what is shown is
   // exactly what the page prints -- including a value printed with no currency.
   for (const [docId, pages] of read) for (const page of pages) for (const row of page.rows) {
@@ -888,6 +992,12 @@ async function answerPolicyQuestionInner(args: PolicyAnswerArgs): Promise<Policy
     if (topic !== "premium" && /receipt/i.test(docs.get(docId)?.document_role ?? "")) continue;
     if (topic !== "premium" && /^(?:payable|paid)\s+(?:in|from|by|via)\b|\b(?:medisave|cash)\s+(?:portion|payable|deductible)\b/i.test(row.label.trim())) continue;
     const printed = printedAmount(row.value);
+    if(heldRow(docId,row.page,row.line,row.label)){
+      for(const ownerId of speaksFor.get(docId)??[])candidates.push({id:"row:"+docId+":"+row.page+":"+row.index,source:"row",topic,title:row.label,ownerName:personName(ownerId),
+        kind:"policy_fact",subjectId:ownerId,policyId:docId,documentHash:docs.get(docId)?.file_hash??null,page:row.page,
+        text:row.label,amount:null,currency:null,quote:row.line,start:null,end:null,arithmeticHold:true});
+      continue;
+    }
     // Round 7 (port): a row with a figure per column (Employee / Spouse / Child) is this person's column only, named;
     // when their column is not known the row is left to the stored facts, never quoted with other columns' figures.
     const figureCells = row.line.split(/\t| · |\s{3,}/).filter((cell) => /(?:S\$|SGD\s?|US\$|USD\s?)\s?\d/i.test(cell)).length;
@@ -1378,7 +1488,7 @@ async function answerPolicyQuestionInner(args: PolicyAnswerArgs): Promise<Policy
         const whoseDocs = args.people.length === 1 && !isSelf(args.people[0].id) ? personName(args.people[0].id) + "’s" : "your";
         // Round 11: "giving birth" is printed as "childbirth", "asthma" as a pre-existing condition: that printed line, when there is one.
         const ruleDocs = new Map([...pagesByDoc].filter(([id]) => candidates.some((c) => c.policyId === id) && inScope(id)));
-        const rules = printedRuleLines(askedText, "", ruleDocs, docName, { ignore: [...nameWords], sameThingOnly: true, columns: columnsOf(ruleDocs.keys()) });
+        const rules = printedRuleLines(askedText, "", ruleDocs, docName, { ignore: [...nameWords], sameThingOnly: true, columns: columnsOf(ruleDocs.keys()) }).filter(r=>!fallbackHeld(r));
         if (rules.length) {
           const named = [...new Set(rules.map((r) => r.citation.policyName))];
           const lead = "Here is what " + (args.people.length === 1 && !isSelf(args.people[0].id) ? personName(args.people[0].id) + "’s " : "your ") + (named.length === 1 ? named[0] : "documents") + " " + (named.length === 1 ? "prints" : "print") + " about that:";
@@ -1421,7 +1531,7 @@ async function answerPolicyQuestionInner(args: PolicyAnswerArgs): Promise<Policy
       if (narrow.some((n) => n.fact.test((row.label + " " + row.value).replace(/\([^)]*\)/g, ""))) && !candidates.some((c) => c.id === "premiumrow:" + docId + ":" + row.page + ":" + row.index))
         for (const ownerId of speaksFor.get(docId) ?? []) candidates.push({ id: "premiumrow:" + docId + ":" + row.page + ":" + row.index, source: "premium", topic: topics[0]?.key ?? "premium", title: row.label, ownerName: personName(ownerId),
           kind: "policy_fact", subjectId: ownerId, policyId: docId, documentHash: docs.get(docId)?.file_hash ?? null, page: row.page, text: row.label + ": " + row.value, amount: null, currency: null, quote: row.line, start: null, end: null });
-    const names = (c: RawCandidate, n: { fact: RegExp; coverageSumInsured?: true }) => n.fact.test(c.title) || (n.coverageSumInsured===true&&matchesCoverageSumInsuredRequest(c,args.people.find(p=>p.id===c.subjectId)?.display_name)) || (!n.fact.source.startsWith("^") && n.fact.test(c.text.slice(c.title.length)))
+    const names = (c: RawCandidate, n: { fact: RegExp; coverageSumInsured?: true }) => c.arithmeticHold?n.fact.test(c.title): n.fact.test(c.title) || (n.coverageSumInsured===true&&matchesCoverageSumInsuredRequest(c,args.people.find(p=>p.id===c.subjectId)?.display_name)) || (!n.fact.source.startsWith("^") && n.fact.test(c.text.slice(c.title.length)))
       // Round 9: "skull?" is named by the benefit's printed wording ("S$2,000 for skull or spine"), shown with the line.
       || (!n.fact.source.startsWith("^") && !!c.quote && n.fact.test(c.quote) && !!narrowQuoted.set(c.id, c.quote));
     const named = candidates.filter((c) => narrow.some((n) => names(c, n)));
@@ -1498,6 +1608,14 @@ async function answerPolicyQuestionInner(args: PolicyAnswerArgs): Promise<Policy
   if (!/\b(?:was|were|did|had|before|lapsed?|expired?|ended|old|previous|last|reinstat\w*)\b/i.test(askedText) && candidates.some((c) => c.source !== "expiry" && !expired(c.policyId)) && candidates.some((c) => expired(c.policyId)))
     candidates.splice(0, candidates.length, ...candidates.filter((c) => !expired(c.policyId)));
   // Passages, from the stored page text.
+  const selectedArithmetic=candidates.filter(c=>{
+    if(c.arithmeticHold||heldRow(c.policyId,c.page,c.quote,c.title,c.start,c.end))return true;
+    const page=pagesByDoc.get(c.policyId)?.find(p=>p.page===c.page)?.text??"";
+    // A concerning quote not localized by the direct row parser is not a
+    // permission to fall through to the generic amount assertion.
+    return !!c.quote&&arithmeticAmountNeedsHold(page,c.quote,c.quote,c.amount??null,c.currency??null);
+  });
+  candidates.splice(0,candidates.length,...candidates.filter(c=>!selectedArithmetic.includes(c)));
   const pages = await pageTexts(args.accountId, docs, candidates.filter((c) => c.page != null && c.page > 0).map((c) => ({ policyId: c.policyId, page: c.page! })));
   const pageText = (policyId: string, page: number) => pages.get(policyId + "#" + page) ?? null;
   const assertions: Candidate[] = candidates.map((raw) => {
@@ -1515,6 +1633,39 @@ async function answerPolicyQuestionInner(args: PolicyAnswerArgs): Promise<Policy
     quarantineStatus: d.quarantine_status, fileHash: d.file_hash, subjectIds: [...(speaksFor.get(id) ?? [])] };
   const verifyCtx = { accountId: args.accountId, people: args.people, documents, pageText };
   const { kept: keptRaw, rejected } = verifyAssertions(assertions, verifyCtx);
+  // A separate source-only witness, never a kept amount/narrator input.
+  const readArithmeticCitations=async()=>{
+  const arithmeticCitations:ChatCitation[]=[];
+  for(const c of selectedArithmetic.slice(0,3)){
+    if(c.page==null||!c.documentHash||!args.people.some(p=>p.id===c.subjectId))continue;
+    const matches=(arithmeticRows.get(c.policyId+"#"+c.page)??[]).filter(h=>normalPassage(h.label)===normalPassage(c.title)&&normalPassage(h.line)===normalPassage(c.quote??""));
+    if(matches.length!==1)continue;
+    const full=matches[0].line;
+    const fresh=await query<{text:string}>(`SELECT pp.text FROM policies p JOIN accounts a ON a.id=p.account_id
+      JOIN family_members f ON f.id=$2 AND f.account_id=p.account_id
+      JOIN policy_members pm ON pm.policy_id=p.id AND pm.account_id=p.account_id AND pm.family_member_id=f.id
+      JOIN policy_pages pp ON pp.policy_id=p.id AND pp.account_id=p.account_id AND pp.page_number=$4
+      WHERE p.account_id=$1 AND p.id=$3 AND p.family_member_id=f.id AND p.file_hash=$5
+      AND ${activePredicate("p")} AND ${activePredicate("a")} AND ${activePredicate("f")}
+      AND p.superseded_at IS NULL AND p.processing_status='ready' AND p.quarantine_status='scan_clean'
+      AND p.scanned_at IS NOT NULL AND NULLIF(p.scan_provider,'') IS NOT NULL
+      AND p.document_role='personal_schedule' AND p.personal_coverage_confirmed=true AND pm.source<>'scheme_reference_match'
+      AND to_jsonb(pp)->>'extraction_method'='native'
+      AND NOT EXISTS(SELECT 1 FROM policy_members x WHERE x.account_id=p.account_id AND x.policy_id=p.id AND x.family_member_id<>f.id)
+      AND NOT EXISTS(SELECT 1 FROM policy_member_exclusions x WHERE x.account_id=p.account_id AND x.policy_id=p.id AND x.family_member_id=f.id)`,[args.accountId,c.subjectId,c.policyId,c.page,c.documentHash]).catch(()=>({rows:[] as {text:string}[]}));
+    if(fresh.rows.length!==1)continue;
+    const page=fresh.rows[0].text;
+    if(page!==pagesByDoc.get(c.policyId)?.find(p=>p.page===c.page)?.text)continue;
+    const match=page.split(/\r?\n/).filter(l=>normalPassage(l)===normalPassage(full));
+    if(match.length!==1)continue;
+    const evidence={...c,text:match[0],amount:null,currency:null,passage:match[0],conditions:[],passageVerified:undefined};
+    if(!verifyAssertions([evidence],{...verifyCtx,pageText:(doc,pageNo)=>doc===c.policyId&&pageNo===c.page?page:pageText(doc,pageNo)}).kept.length)continue;
+    if(!arithmeticCitations.some(x=>x.policyId===c.policyId&&x.pageStart===c.page))
+      arithmeticCitations.push({chunkId:"held:"+c.policyId+":"+c.page,policyId:c.policyId,policyName:docName(c.policyId),pageStart:c.page,pageEnd:c.page,excerpt:match[0]});
+  }
+  return arithmeticCitations;
+  };
+
   // A recorded conflict is shown, not resolved: each side that is otherwise
   // fully verified is listed with its own page.
   const conflictSides = verifyAssertions(rejected.filter((r) => r.reason.startsWith("conflict: ")).map((r) => ({ ...r.assertion, conflictNote: null })), verifyCtx).kept as Candidate[];
@@ -1769,7 +1920,7 @@ async function answerPolicyQuestionInner(args: PolicyAnswerArgs): Promise<Policy
   const shown = [...kept, ...conflicting.flat()];
   const answeredTopics = new Set(shown.map((a) => a.topic));
   const conditionsShown = shown.some((a) => a.source === "condition");
-  const notFound = conditionsShown ? [] : [...topics.filter((t) => !narrowAnswered && !answeredTopics.has(t.key) && !setAside.has(t.key) && !candidates.some((c) => c.topic === t.key) && !(t.key === "rider" && topics.some((x) => x.key === "premium") && shown.some((a) => a.topic === "premium")) && !shown.some((a) => a.policyId && kindsOf(a.policyId).includes(t.key))
+  const notFound = conditionsShown ? [] : [...topics.filter((t) => !narrowAnswered && !answeredTopics.has(t.key) && !setAside.has(t.key) && !selectedArithmetic.some(c=>c.topic===t.key) && !candidates.some((c) => c.topic === t.key) && !(t.key === "rider" && topics.some((x) => x.key === "premium") && shown.some((a) => a.topic === "premium")) && !shown.some((a) => a.policyId && kindsOf(a.policyId).includes(t.key))
     // Round 7 (port): injured or ill overseas -- the travel plan's overseas medical cover shown answers it; "accident cover" is not "not found".
     && !(/\b(?:overseas|abroad|on (?:a|the|my) trip|while travell?ing)\b/i.test(askedText) && ["accident", "hospital"].includes(t.key) && shown.some((a) => a.policyId && kindsOf(a.policyId).includes("travel") && /medical|hospital|evacuation/i.test(a.title)))
     // Round 10: "Accidental death: S$50,000" is shown -- death cover is not "not found".
@@ -1885,11 +2036,13 @@ async function answerPolicyQuestionInner(args: PolicyAnswerArgs): Promise<Policy
   // Facts that exist but could not be verified are not an answer; the caller
   // may still read the documents. A conflict is an answer: shown, explained,
   // never resolved by reading again and picking one.
-  const handled = kept.some((a) => a.source !== "expiry") || conflicting.length > 0 || unresolved.length > 0 || replacedNotes.length > 0;
+  const hasArithmeticHold=selectedArithmetic.length>0;
+  const handled = kept.some((a) => a.source !== "expiry") || conflicting.length > 0 || unresolved.length > 0 || replacedNotes.length > 0 || hasArithmeticHold;
   if (!handled) return result({ notFound: topics.map((t) => t.label), rejected });
   let summary = lines.join(" ");
+  if(hasArithmeticHold)summary=[summary,"Amount not confirmed from the current documents."].filter(Boolean).join(" ");
   let narrated = false, modelCalls = 0;
-  if (args.narrate && kept.length && !conflicting.length) {
+  if (args.narrate && kept.length && !conflicting.length && !hasArithmeticHold) {
     try {
       modelCalls++;
       const text = await args.narrate({ question: askedText, text: summary + " " + details.join(" "), assertions: kept });
@@ -1920,12 +2073,12 @@ async function answerPolicyQuestionInner(args: PolicyAnswerArgs): Promise<Policy
   const asksSubmitting = /\b(?:submit\w*|claim\w*|lodg\w*|notif\w*|deadline|time limit|file (?:a|the|my))\b/i.test(askedText);
   const notADeadline = (r: { text: string }) => asksSubmitting || !SUBMIT_DEADLINE.test(r.text);
   const repairColumns = columnsOf(answeredDocs);
-  const repaired = relevanceRepair(withoutNames, [summary, ...details].join("\n"), new Map([...pagesByDoc].filter(([id]) => answeredDocs.has(id))), docName, repairColumns).filter(notADeadline);
+  const repaired = relevanceRepair(withoutNames, [summary, ...details].join("\n"), new Map([...pagesByDoc].filter(([id]) => answeredDocs.has(id))), docName, repairColumns).filter(notADeadline).filter(r=>!fallbackHeld(r));
   // Round 11: the printed sentence about the particular thing asked ("MediSave cannot be used", "Each trip may last up to 90 days",
   // "Plan: Annual multi-trip, Asia") when no line shown says it -- from the same documents.
   const personWords = args.people.flatMap((p) => (p.display_name + " " + (p.preferred_name ?? "")).split(/\s+/));
   const rules = printedRuleLines(askedText, [summary, ...details, ...repaired.map((r) => r.text)].join("\n"), new Map([...pagesByDoc].filter(([id]) => answeredDocs.has(id))), docName, { ignore: personWords, columns: repairColumns })
-    .filter((r) => !repaired.some((x) => x.text === r.text)).filter(notADeadline);
+    .filter((r) => !repaired.some((x) => x.text === r.text)).filter(notADeadline).filter(r=>!fallbackHeld(r));
   // Round 7 (port): "what documents for a trip cancellation claim?": the sentence that lists what to submit, from the plans answered.
   if (/\b(?:documents?|papers?|paperwork|what (?:do i|to) (?:need|submit|send|attach))\b/i.test(askedText) && /\bclaim\w*|\bsubmit\w*/i.test(askedText)) {
     const LISTS = /\b(?:submit\w*|attach\w*|provide|send|enclose)\b[^.]{0,200}\b(?:invoices?|receipts?|certificates?|reports?|proof|bills?|claim forms?)\b/i;
@@ -1937,7 +2090,7 @@ async function answerPolicyQuestionInner(args: PolicyAnswerArgs): Promise<Policy
       found.push({ text: docName(docId) + " — “" + piece.replace(/[.;\s]+$/, "") + "” (page " + p.page + ").", score, citation: { chunkId: "page:" + docId + ":" + p.page, policyId: docId, policyName: docName(docId), pageStart: p.page, pageEnd: p.page } });
     }
     const best = Math.max(0, ...found.map((f) => f.score));
-    for (const f of found.filter((x) => x.score === best).slice(0, 2).reverse()) if (!repaired.some((r) => r.text === f.text)) repaired.push(f);
+    for (const f of found.filter((x) => x.score === best).slice(0, 2).reverse()) if (!fallbackHeld(f)&&!repaired.some((r) => r.text === f.text)) repaired.push(f);
   }
   for (const r of repaired) {
     details.unshift(r.text);
@@ -1973,6 +2126,7 @@ async function answerPolicyQuestionInner(args: PolicyAnswerArgs): Promise<Policy
   if (/\b(?:benefits? (?:table|schedule|list)|schedule of benefits|table of benefits|(?:all|every) (?:of )?(?:the |her |his |my |their )?benefits?|list (?:all |the |every )?benefits)\b/i.test(askedText)) {
     const text = () => [summary, ...details].join("\n").toLowerCase();
     for (const docId of answeredDocs) for (const p of pagesByDoc.get(docId) ?? []) for (const piece of piecesOf(p.text)) {
+      if(heldRow(docId,p.page,piece))continue;
       if (!unclearFigures(piece).length || !/%|\bsum (?:assured|insured)\b|\bup to\b|\bper (?:day|year|admission)\b|\bpayable\b/i.test(piece)) continue;
       const row = piece.split(/:|\s{2,}|\t/)[0].replace(/\s*\([^)]*\)\s*$/, "").trim();
       if (row.length < 3 || text().includes(row.toLowerCase())) continue;
@@ -2039,7 +2193,17 @@ async function answerPolicyQuestionInner(args: PolicyAnswerArgs): Promise<Policy
     verifiedPolicyFactsOnly: true, verifiedPolicyFigures: figures,
     confidence: kept.length && !conflicting.length ? (rejected.length || notFound.length ? "partial_match" : "strong_match") : "partial_match",
     nextSteps: [], questions: [] };
-  return { handled, answer, kept: shown, rejected, topics: topics.map((t) => t.key), notFound, modelCalls, narrated, elapsedMs: Date.now() - started };
+  const arithmeticCitations=await readArithmeticCitations();
+  if(hasArithmeticHold){
+    const generic="Amount not confirmed from the current documents.";
+    const readable="Amount not confirmed. Check the policy wording below or ask your insurer.";
+    if(!answer.summary.includes(generic))answer.summary=[answer.summary,generic].filter(Boolean).join(" ");
+    if(arithmeticCitations.length)answer.summary=answer.summary.replace(generic,readable);
+  }
+  for(const citation of arithmeticCitations)if(!answer.citations.some(c=>c.policyId===citation.policyId&&c.pageStart===citation.pageStart))answer.citations.push(citation);
+  const resultAnswer={handled,answer,kept:shown,rejected,topics:topics.map(t=>t.key),notFound,modelCalls,narrated,elapsedMs:Date.now()-started};
+  if(hasArithmeticHold)arithmeticHeldAnswers.add(resultAnswer);
+  return resultAnswer;
 }
 
 /** A question asking what the documents state, as opposed to a what-if or a
