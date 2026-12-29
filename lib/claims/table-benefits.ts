@@ -6,7 +6,7 @@
  *
  * Every amount still passes lib/claims/monetary-gate.ts: it must map to the person's verified cover, cite the page and
  * carry the currency the page prints. */
-import { isNotTaken } from "@/lib/benefit-table/row-status";
+import { isNotTaken, notInForceNote } from "@/lib/benefit-table/row-status";
 import type { PersonCover, TableRow } from "@/lib/benefit-table/assemble";
 import { benefitName, rowDetail, shortFigure } from "@/lib/benefit-table/headline";
 import { categoryOfBenefit } from "@/lib/coverage/table-figures";
@@ -76,7 +76,9 @@ function coverageFor(row: TableRow, table: ClaimTable, coverages: OwnedCoverage[
   return onDoc.find(named) ?? (onDoc.length === 1 && coversOnDoc === 1 ? onDoc[0] : null);
 }
 
-function itemFor(purpose: Purpose, rows: TableRow[], facts: ClaimFacts, table: ClaimTable, coverages: OwnedCoverage[]): ClaimAssessmentItem {
+function itemFor(purpose: Purpose, all: TableRow[], facts: ClaimFacts, table: ClaimTable, coverages: OwnedCoverage[]): ClaimAssessmentItem {
+  // A row its schedule prints as lapsed or cancelled never settles a figure beside one that is not.
+  const live = all.filter((r) => !r.notInForce), rows = live.length ? live : all;
   const row = rows[0];
   const coverage = coverageFor(row, table, coverages);
   const ruleEvidence: ClaimEvidence = { chunkId: `page:${row.source.documentId}:${row.source.page}`, policyId: row.source.documentId,
@@ -90,6 +92,8 @@ function itemFor(purpose: Purpose, rows: TableRow[], facts: ClaimFacts, table: C
     conditions: [...base.conditions, "The insurer decides the amount from the policy's own conditions."] });
 
   if (!coverage) return cannot("this benefit is not matched to a cover confirmed for this person.");
+  // "Personal accident rider: S$100,000 (cancelled)" is no amount to expect: the words are given, and the insurer says if it still pays.
+  if (row.notInForce) return cannot(`${notInForceNote(row.notInForce).replace(/^The/, "the").replace(/\.$/, "")}. Ask the insurer whether it still pays.`);
   // Two rows with different figures (two plans, a table by severity): the person or the insurer must say which applies.
   const figures = new Set(rows.map((r) => printedText(r)));
   if (figures.size > 1) return cannot("more than one printed figure could apply.");

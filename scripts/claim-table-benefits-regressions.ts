@@ -40,6 +40,19 @@ test("two different printed figures for the same fracture give no amount, and sa
   assert.equal(f?.amountText, null); assert.equal(f?.calculatedAmount, undefined); assert.match(f?.reason ?? "", /2,500.*5,000/);
 });
 
+test("a cover its schedule shows as cancelled or lapsed gives no amount to expect, and says so", () => {
+  for (const status of ["cancelled", "Manual Lapse"]) {
+    const wrist = (more = {}) => tableRow("k", "Harbour Accident Shield", "Wrist", printed(2500, "lump_sum", "MYR"), { section: "Fractures", ...more });
+    const of = (rows: ReturnType<typeof tableRow>[]) => run(facts({ eventType: "accident", fractureBodyPart: "wrist" }), [cover({})], rows).find((i) => i.id.startsWith("table-fracture"));
+    const f = of([wrist({ notInForce: status })]);
+    assert.equal(f?.calculatedAmount, undefined); assert.equal(f?.amountText, null); assert.ok(f?.reason.includes(`shows this cover as \u201c${status}\u201d`), f?.reason); assert.match(f?.reason ?? "", /Ask the insurer whether it still pays\.$/);
+    assert.equal(of([wrist({ notInForce: status }), wrist()])?.calculatedAmount, 2500, "the row in force still pays");
+  }
+  const days = { fromDay: 1, maxDays: 30, notInForce: "Terminated" };
+  const h = run(facts({ eventType: "hospitalisation", diagnosis: "dengue", hospitalised: true, hospitalNights: 6 }), [cover({})], [tableRow("k", "Harbour Accident Shield", "Hospital Income", printed(100, "per_day", "MYR"), days)]).find((i) => i.id.startsWith("table-hospital-cash"));
+  assert.equal(h?.calculatedAmount, undefined); assert.equal(h?.amountText, null);
+});
+
 test("hospital cash is counted from the printed first paid day and most days (Singapore group scheme)", () => {
   const life = cover({ id: "c2", category: "Death", currency: "SGD", productName: "Group Term Life", evidenceText: "Sum insured S$200,000" });
   const rows = [tableRow("g", "Group Term Life", "Daily Hospital Cash Benefit", printed(40, "per_day", "SGD"), { fromDay: 4, maxDays: 10 })];
