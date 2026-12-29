@@ -2976,6 +2976,9 @@ button.nav-more-link { width: 100%; border: 0; background: transparent; font-fam
   .life-mark, .life-key.mark { forced-color-adjust: none; background: Highlight; border: 0; }
 }
 
+/* Shown only where app/layout.tsx finds a browser that can't run the pages. */
+.old-browser { display: none; margin: var(--sp-3); }
+[data-old-browser] .old-browser { display: grid; }
 
 /* Closed beta: reading order, useful disclosure and scan-friendly financial figures.
    No new colour roles. Keep all policy conditions and source text accessible. */

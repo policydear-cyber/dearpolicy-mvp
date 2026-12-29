@@ -126,9 +126,10 @@ for (const how of ["the list after a save can't be read", "a gateway gives up on
 // Test engineer 1, PR 1619: the "Saved" line came in above the list and moved the buttons under the next tap.
 test("Who a document covers: a save moves none of the people's buttons, and says what was saved under them", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  let saved = [] as (typeof alex)[];
+  let saved = [] as (typeof alex)[], held: Promise<void> | null = null, answer = () => {};
   await page.route("**/api/**", async (route) => {
     const p = new URL(route.request().url()).pathname;
+    if (p === "/api/policies/link-person" && held) await held;
     if (p === "/api/family") return route.fulfill({ json: { family: [alex, mei], householdId: HOUSEHOLD } });
     if (p === "/api/policies") return route.fulfill({ json: { policies: [doc(saved)], householdId: HOUSEHOLD } });
     if (p === "/api/household") return route.fulfill({ json: { activeHouseholdId: HOUSEHOLD, memberships: [{ householdId: HOUSEHOLD, role: "owner" }] } });
@@ -146,7 +147,11 @@ test("Who a document covers: a save moves none of the people's buttons, and says
   expect(Math.abs((await chip("Mei Tan").boundingBox())!.y - before)).toBeLessThan(1);
   expect((await line.boundingBox())!.y).toBeGreaterThan((await chip("Mei Tan").boundingBox())!.y);
   await expect(page.getByTestId("library-notice")).toHaveCount(0);
+  // While the next save runs, the last one's line is not repeated.
+  held = new Promise<void>((resolve) => { answer = resolve; });
   await chip("Mei Tan").click();
+  await expect(line).toHaveCount(0);
+  answer();
   await expect(line).toContainText("Alex Tan, Mei Tan");
   await picker.getByRole("button", { name: "Done" }).click();
   await expect(line).toHaveCount(0);
