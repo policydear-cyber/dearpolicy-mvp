@@ -3111,8 +3111,36 @@ button.nav-more-link { width: 100%; border: 0; background: transparent; font-fam
 .preliminary-narrative { margin: var(--sp-3) 0; }
 .preliminary-narrative > summary { display: list-item; align-content: center; min-height: 44px; cursor: pointer; font-size: var(--fs-sm); font-weight: 650; }
 .documents-page .documents-header { display: flex; align-items: center; gap: var(--sp-2); }
-.documents-header h1 { margin: 0; }
-.documents-header .documents-upload-jump { width: auto; min-width: 0; flex: 0 0 auto; min-height: 44px; }
+.documents-header h1 { margin: 0; hyphens: auto; }
+.documents-header .documents-upload-jump { width: auto; min-height: 44px; }
+.documents-page :is(.documents-header, .section-heading, .filter-pills) { flex-wrap: wrap; }
+.documents-page :is(.documents-header, .section-heading, .filter-pills) > *,
+.documents-page .icon-heading h2,
+.documents-page .rows .document-head > .status {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.documents-page .policy-folders { grid-template-columns: minmax(0, 1fr); }
+.documents-page .status.policy-units,
+.documents-page .policy-units-note { color: var(--info-text); background: var(--info-tint); }
+.documents-page .policy-units-note { padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); font-size: var(--fs-sm); }
+@media (max-width: 480px) {
+  .documents-page .document-head { grid-template-columns: 36px minmax(0, 1fr); }
+  .documents-page .rows .document-head > .status { border-radius: var(--r-md); }
+  .documents-page .document-card > .document-meta { display: flex; flex-wrap: wrap; }
+  .documents-page .document-meta > .mini-button {
+    min-width: calc(50% - var(--sp-2) / 2);
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .documents-page .document-meta > :not(.mini-button):not(a) { flex-basis: 100%; }
+}
+@media (max-width: 360px) {
+  .documents-header h1 { font-size: 1.6rem; }
+}
 #upload-document { scroll-margin-top: 5rem; }
 @media (max-width: 620px) {
   .policy-limit-groups { gap: 0; border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; }

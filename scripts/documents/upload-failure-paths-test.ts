@@ -551,9 +551,40 @@ test("calm document states preserve uncertainty and exact page/count distinction
   for (const [message,label] of cases) {
     const doc={processing_status:"ready",processing_message:message};
     assert.deepEqual(documentReadLabel(doc),{label,fullyRead:false,tone:"partial"});
-    const summary=readingFinishedSummary([doc],name);assert.equal(summary.problem,true);
+    const summary=readingFinishedSummary([doc],name);assert.equal(summary.problem,message!==unit);
     assert.doesNotMatch(label+" "+summary.text,/Some amounts not used|Some pages not read|weren't fully read yet|aren't used yet|Home has been updated/);
   }
+  const unitDoc={processing_status:"ready",processing_message:unit};
+  const readyDoc={processing_status:"ready",processing_message:"Ready."};
+  const neutral=readingFinishedSummary([unitDoc],name);
+  assert.deepEqual(neutral,{text:"Made-up Travel Certificate was read. Some values are expressed in policy units rather than currency.",problem:false});
+  assert.equal(isReadingFinishedLine(neutral.text),false);
+  assert.deepEqual(readingFinishedSummary([readyDoc,unitDoc],name),neutral);
+  assert.deepEqual(readingFinishedSummary([unitDoc,unitDoc],name),{text:"2 documents were read. Some values are expressed in policy units rather than currency.",problem:false});
+  assert.equal(readingFinishedSummary([unitDoc],name,1).problem,false);
+  assert.match(readingFinishedSummary([unitDoc],name,1).text,/matched a document.*policy units rather than currency/);
+  for (const message of [unit+" "+errors.unreadablePagesNote([4]),unit+" "+errors.notReadPagesNote([2]),unit+" "+held,unit+" Unrecognised trailing note."]) {
+    const summary=readingFinishedSummary([{processing_status:"ready",processing_message:message}],name);
+    assert.equal(summary.problem,true,message);
+    assert.equal(isReadingFinishedLine(summary.text),true);
+    assert.doesNotMatch(summary.text,/was read\. Some values are expressed/);
+  }
+  const missing=readingFinishedSummary([{processing_status:"ready",processing_message:unit+" "+errors.unreadablePagesNote([4])}],name);
+  assert.match(missing.text,/page 4 needs another reading/i);
+  for (const other of [
+    {processing_status:"ready",processing_message:errors.DOCUMENT_READ_IN_PART_MESSAGE},
+    {processing_status:"ready",processing_message:errors.DOCUMENT_READ_IN_PART_FINAL_MESSAGE},
+    {processing_status:"ready",processing_message:held},
+    {processing_status:"ready",processing_message:"Read in part. Unrecognised reason."},
+    {processing_status:"failed",processing_message:"Analysis stopped"},
+  ]) {
+    const summary=readingFinishedSummary([unitDoc,other],name);
+    assert.equal(summary.problem,true,other.processing_message);
+    assert.match(summary.text,/policy units rather than currency/);
+    assert.equal(isReadingFinishedLine(summary.text),true);
+  }
+  assert.equal(readingFinishedSummary([{...unitDoc,processing_error:"Analysis stopped"}],name).problem,true);
+  assert.deepEqual(readingFinishedSummary([readyDoc],name),{text:"Your documents are ready. Home has been updated.",problem:false});
   assert.match(readingFinishedSummary([{processing_status:"ready",processing_message:errors.DOCUMENT_READ_IN_PART_MESSAGE}],name).text,/automatic cover check was scheduled/);
   assert.doesNotMatch(readingFinishedSummary([{processing_status:"ready",processing_message:errors.DOCUMENT_READ_IN_PART_MESSAGE}],name).text,/checking cover|will try|we’ll try|currently checking/i);
   assert.doesNotMatch(readingFinishedSummary([{processing_status:"ready",processing_message:errors.DOCUMENT_READ_IN_PART_FINAL_MESSAGE}],name).text,/automatic cover check was scheduled/);

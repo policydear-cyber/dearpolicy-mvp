@@ -29,7 +29,7 @@ import { UpgradeLink, UpgradePrompt, usePlanStatus } from "@/components/plan-sta
 import { POLL_LIMIT_MS, pollDelay } from "@/lib/documents/poll-schedule";
 import { leftTheFold, splitAfter } from "@/lib/policies/held-rows";
 import { canFold } from "@/lib/policies/fold-documents";
-import { CONFIRM_READ_AGAIN, LONG_WAIT_MINUTES, documentReadLabel, isReadingFinishedLine, mayHaveArrived, CHANGE_NOT_CONFIRMED, CHANGE_NOT_SENT, isReadingNotice, pressReadAgain, readingFinishedSummary, readingNotice, readingWaitCopy } from "@/lib/documents/upload-problems";
+import { CONFIRM_READ_AGAIN, LONG_WAIT_MINUTES, documentReadLabel, unitOnly, isReadingFinishedLine, mayHaveArrived, CHANGE_NOT_CONFIRMED, CHANGE_NOT_SENT, isReadingNotice, pressReadAgain, readingFinishedSummary, readingNotice, readingWaitCopy } from "@/lib/documents/upload-problems";
 import type { ReadingDocument } from "@/components/reading-status";
 import { coverSheet, documentFoundLabels, documentTableKinds, OTHER_LABEL, type KindRow } from "@/components/cover-kinds";
 import { NOT_FAMILY_KEY } from "@/components/device-memory";
@@ -832,6 +832,17 @@ export default function PoliciesPage() {
         const unmatched = policy.detected_people.filter((p) => !p.matchedFamilyMemberId && !notFamily.includes(`${policy.id}:${p.name}`));
         const referenceLinks = policy.linked_people.filter((p) => p.source === "scheme_reference_match");
         const personalLinks = policy.linked_people.filter((p) => p.source !== "scheme_reference_match");
+        // A units-only reading message says nothing about separate checks on this card.
+        const readingNote = !processing && policy.processing_status === "ready" ? readInPartAdvice(policy.processing_message) : null;
+        const unitNote = readingNote && !readingNote.next && !readingNote.again;
+        const unitMessage = unitOnly(policy);
+        const benefitState = benefitReading[policy.id]?.state;
+        const unitBenefitFailure = unitMessage && !policy.not_insurance && (benefitState === "failed" || benefitState === "backed_off");
+        const informationalUnits = unitMessage && policy.quarantine_status === "scan_clean" && !benefitReading[policy.id] &&
+          !policy.needs_review && !policy.review_reason && !fixedReports.documents.includes(policy.id) && !policy.partial_page && !policy.missing_pages &&
+          !policy.copy_of && !policy.ended && !policy.replaced_by_later && !policy.processing_stalled && !policy.not_insurance &&
+          !asksTheOwner(policy, family, notFamily) &&
+          !coversPlanPrompt({ tierOptions: policy.tier_options ?? [], covered: personalLinks, planChoice }).planMissing;
         const pct = Math.max(0, Math.min(100, Number(policy.processing_progress ?? 0)));
         const numbers = [policy.policy_number && `${policy.application_paper ? "Application" : "Policy"} ${policy.policy_number}`, policy.group_policy_number && `Group ${policy.group_policy_number}`].filter((n): n is string => !!n);
         return <div className={`document-card ${policy.needs_review ? "needs-review" : ""} ${processing ? "processing" : ""}`} key={policy.id} id={`doc-${policy.id}`} data-policy-id={policy.id} onClickCapture={() => pinCard(policy.id)} onChangeCapture={() => pinCard(policy.id)}>
@@ -845,6 +856,8 @@ export default function PoliciesPage() {
               {!processing && !quarantineHeld && !scanRejected && (() => {
                 // A document with a page not read, or its cover reading unfinished, is never labelled plain "Ready".
                 const read = documentReadLabel(policy);
+                if (unitMessage && !informationalUnits) return <em className="status ready partial" data-testid="document-status"><Icon name="alert"/> {unitBenefitFailure ? "Benefits not read yet" : "Details to check"}</em>;
+                if (informationalUnits) return <em className="status policy-units" data-testid="document-status"><Icon name="info"/> {read.label}</em>;
                 // Its pages were read but its benefits could not be yet: never a green "Ready" beside that note.
                 if (benefitsNotReadShown(policy)) return <em className={`status ${policy.processing_status} partial`} data-testid="document-status"><Icon name="alert"/> Benefits not read yet</em>;
                 return <em className={`status ${policy.processing_status}${read.tone === "partial" ? " partial" : ""}`} data-testid="document-status">{read.tone === "ready" ? <><Icon name="check"/> Ready</> : read.tone === "partial" ? <><Icon name="alert"/> {read.label}</> : read.tone === "failed" ? <><Icon name="fileOff"/> {read.label}</> : read.label}</em>;
@@ -882,7 +895,8 @@ export default function PoliciesPage() {
               The first such card shows its next step open; later ones keep it one tap away, so a list of them is not a wall of the
               same steps (Live tester 14 Dec). */}
           {(() => {
-            const part = !processing && policy.processing_status === "ready" ? readInPartAdvice(policy.processing_message) : null;
+            // A unit explanation has no retry step and must not suppress independent review notes.
+            const part = unitNote && !quarantineHeld && !scanRejected ? null : readingNote;
             // Cover reading not finished: its own reason and next step, never "could not be matched to the page" (audit 3 Nov).
             const pending = !part && !processing && policy.processing_status === "ready" ? coverReadingPending(policy.processing_message) : null;
             // A page that could not be read at all: said on the card, whatever else the document's state is.
@@ -898,6 +912,9 @@ export default function PoliciesPage() {
             return <>
               {missing && <div className="accuracy-warning" data-testid="pages-not-read"><b>{missing.title}</b><span>{missing.what}</span><small>{canManage ? missing.next : OWNER_NEXT}</small>{readAgainButton}</div>}
               {unread && <div className="accuracy-warning" data-testid="pages-not-read-yet"><b>{unread.title}</b><span>{unread.what}</span><small>{canManage ? unread.next : "The household owner can try reading this scan again later."}</small>{!missing && readAgainButton}</div>}
+              {readingNote && !part && <div className={informationalUnits ? "policy-units-note" : "accuracy-warning compact partial"} data-testid="read-in-part"><span>{unitMessage && (policy.needs_review || policy.review_reason)
+                ? "Some values are in policy units. Reading the document again won’t convert those units into money."
+                : readingNote.what}</span></div>}
               {part && <div className="accuracy-warning compact partial" data-testid="read-in-part"><span>{part.what}</span>{part.next && <details className="warning-next" open={policy.id === firstReadInPartId}><summary>What can I do?</summary><small>{canManage ? (policy.id === firstReadInPartId ? part.next : part.again) : OWNER_NEXT}</small></details>}</div>}
               {(() => { const original = policy.copy_of && policy.processing_status === "ready" && !processing ? policies.find((p) => p.id === policy.copy_of) : null; if (!original) return null; const line = copyOfLine(canManage);
                 return <div className="accuracy-warning compact" data-testid="copy-of"><span>{line.before}<a href={`#doc-${original.id}`}>{documentName(original)}</a>{line.after}</span></div>; })()}
@@ -940,7 +957,7 @@ export default function PoliciesPage() {
             const labels = found[policy.id] ?? [];
             // Said once, in plain words: what the household can do, never which internal service failed. Only a reason the
             // household can act on (use Read again) is passed on.
-            if (state && (state.state === "failed" || state.state === "backed_off")) return <p className="document-found warn" data-testid="document-found">DearPolicy couldn&rsquo;t finish reading its benefits yet.{state.reason && /Read again/.test(state.reason) ? ` ${state.reason}` : state.state === "backed_off" && state.retryAfter ? " It tries again on its own." : ""} You can still ask about it.</p>;
+            if (state && (state.state === "failed" || state.state === "backed_off")) return <p className="document-found warn" data-testid="document-found">DearPolicy couldn&rsquo;t finish reading its benefits yet.{state.reason && /Read again/.test(state.reason) ? (unitNote && !canManage ? " Only the household owner can read it again." : ` ${state.reason}`) : state.state === "backed_off" && state.retryAfter ? " It tries again on its own." : ""} You can still ask about it.</p>;
             if (state) return <p className="document-found" data-testid="document-found">Reading its benefits for Coverage…</p>;
             // Only cover whose kind nothing names: never "Found Other", and no "not yet what kind" (Coverage names it in its own
             // words; TE2 round 45 #7).
