@@ -109,7 +109,7 @@ async function ownContext(browser:Browser, external:string[]){
  await hideDevOverlay(page);
  return {ctx,page,hmrCount:()=>hmrBlocked,diagnostics:()=>({hmrBlocked,errors,failed})};
 }
-async function invitedSignup(page:Page,email:string,householdName:string){
+async function invitedSignup(page:Page,email:string,householdName:string,firstPersonThroughUi=false){
  const initial=newPassword(),final=newPassword();
  await page.goto("/signup");await expect(page.locator("#su-email")).toBeVisible();
  await expect(page.locator("#su-household, #su-currency")).toHaveCount(0);
@@ -144,8 +144,42 @@ async function invitedSignup(page:Page,email:string,householdName:string){
  // Actual second sign-in, not a dev identity or a seeded membership.
  await page.context().clearCookies();await signInThroughUi(page,email,final);
  const after=await api(page,"/api/household");expect(after.body.activeHouseholdId).toBe(householdId);
- const people=await api(page,"/api/family",{method:"POST",body:{displayName:NAME,relationship:"self"}});
- expect(people.status).toBe(201);const memberId=people.body.member.id as string;
+ let memberId:string;
+ if(firstPersonThroughUi){
+  await page.setViewportSize({width:375,height:640});
+  const before=await api(page,"/api/family");expect(before.status).toBe(200);expect(before.body.householdId).toBe(householdId);expect(before.body.family).toEqual([]);
+  const documents=await api(page,"/api/policies");expect(documents.status).toBe(200);expect(documents.body.policies).toEqual([]);
+  await page.waitForURL(u=>u.pathname==="/");
+  const empty=page.getByTestId("empty-portfolio");await expect(empty).toBeVisible();
+  await expect(empty).toContainText("Yourself is enough to start.");
+  await expect(empty.getByRole("link",{name:"Upload a document",exact:true})).toHaveCount(0);
+  const add=empty.getByRole("link",{name:"Add family members"});await expect(add).toHaveAttribute("href","/family");await add.click();
+  await page.waitForURL(u=>u.pathname==="/family");await expect(page.getByTestId("family-start-note")).toBeVisible();
+  await expect(page.getByTestId("profile-card")).toHaveCount(0);
+  await expect(page.getByTestId("family-next-step")).toHaveCount(0);
+  await page.locator("#fm-new-name").fill(NAME);await page.locator("#fm-new-relationship").selectOption("self");
+  await page.locator("#fm-new-dob").fill("1985-03-02");await page.locator("#fm-new-preferred").fill(NAME);
+  if(before.body.profile?.sexField===true)await page.locator("#fm-new-sex").selectOption("unspecified");
+  else await expect(page.locator("#fm-new-sex")).toHaveCount(0);
+  const submitted=page.waitForResponse(r=>new URL(r.url()).origin==="http://localhost:3100"&&new URL(r.url()).pathname==="/api/family"&&r.request().method()==="POST");
+  await page.getByRole("button",{name:"+ Add person",exact:true}).click();
+  const created=await submitted;expect(created.status()).toBe(201);const createdMember=(await created.json()).member;
+  expect(createdMember).toMatchObject({display_name:NAME,relationship:"self",date_of_birth:"1985-03-02",preferred_name:NAME});
+  await expect(page.locator(".profile-add-panel .upload-status")).toHaveText("Family member added.");
+  await expect(page.getByTestId("profile-card")).toHaveCount(1);
+  await expect(page.getByTestId("profile-card")).toContainText(NAME);
+  const afterAdd=await api(page,"/api/family");expect(afterAdd.status).toBe(200);expect(afterAdd.body.householdId).toBe(householdId);expect(afterAdd.body.family).toHaveLength(1);
+  expect(afterAdd.body.family[0]).toMatchObject({display_name:NAME,relationship:"self",date_of_birth:"1985-03-02",preferred_name:NAME});
+  memberId=afterAdd.body.family[0].id;expect(memberId).toBeTruthy();expect(memberId).toBe(createdMember.id);
+  const next=page.getByTestId("family-next-step");await expect(next).toContainText("Next, upload a policy document.");
+  const upload=next.getByRole("link",{name:"Upload a document"});await expect(upload).toHaveAttribute("href","/policies");await expect(upload).toBeInViewport();
+  await upload.click();await page.waitForURL(u=>u.pathname==="/policies");
+  await expect(page.getByTestId("upload-needs-family")).toHaveCount(0);
+  await expect(page.locator("#up-profile option").filter({hasText:NAME})).toHaveAttribute("value",memberId);
+ }else{
+  const people=await api(page,"/api/family",{method:"POST",body:{displayName:NAME,relationship:"self"}});
+  expect(people.status).toBe(201);memberId=people.body.member.id as string;
+ }
  const m=await api(page,"/api/chat/guided");expect(m.status).toBe(200);expect(m.body).toMatchObject({enabled:true,householdId,owner:true});expect(m.body.people).toContainEqual({id:memberId,name:NAME});
  return {householdId,memberId,userId:await authUserId(email)};
 }
@@ -158,10 +192,12 @@ function noFact(r:{status:number;body:any},secret:string,expectedStatus:number,f
  expect(raw).not.toContain(secret);expect(raw.replace(/,/g,"")).not.toContain(secret.replace(/,/g,""));
  if(foreignPolicyId)expect(raw).not.toContain(foreignPolicyId);
 }
-async function uploadAndVerify(db:Client,page:Page,h:string,m:string,d:Awaited<ReturnType<typeof nativeFixture>>){
- await page.goto("/policies");
+async function uploadAndVerify(db:Client,page:Page,h:string,m:string,d:Awaited<ReturnType<typeof nativeFixture>>,fromPeople=false){
+ if(fromPeople)await expect(page).toHaveURL(/\/policies$/);
+ else await page.goto("/policies");
  await page.locator(".upload-form select").selectOption({value:m});
  await page.locator(".upload-form input[type=file]").setInputFiles({name:d.name,mimeType:MIME,buffer:d.buffer});
+ if(fromPeople){await expect(page.locator(".upload-panel .upload-status[role=alert]")).toHaveCount(0);await expect(page.getByRole("button",{name:"Upload and read"})).toBeEnabled();}
  await page.getByRole("button",{name:"Upload and read"}).click();
  await expect(page.locator(".upload-panel .upload-status")).toContainText(/DearPolicy is reading it now/i,{timeout:120_000});
  let policyId="";
@@ -207,7 +243,7 @@ function localObjects(h:string){
  if(existsSync(folder))walk(folder);
  return names.sort();
 }
-async function refusedWordThenRecover(db:Client,page:Page,h:string,m:string,stats:()=>Promise<unknown>){
+async function refusedWordThenRecover(db:Client,page:Page,h:string,m:string,stats:()=>Promise<unknown>,fromPeople=false){
  const snapshot=async()=>{
   const rows=await db.query("SELECT (SELECT count(*)::int FROM policies WHERE account_id=$1) AS policies,(SELECT count(*)::int FROM background_jobs WHERE account_id=$1 AND job_type='policy_processing') AS jobs",[h]);
   return {counts:rows.rows[0],objects:localObjects(h),scan:await stats()};
@@ -215,7 +251,8 @@ async function refusedWordThenRecover(db:Client,page:Page,h:string,m:string,stat
  const before=await snapshot();expect(before.counts).toEqual({policies:0,jobs:0});expect(before.objects).toEqual([]);
  const zip=new JSZip();zip.file("readme.txt","Harmless synthetic ZIP, not a Word document");
  const buffer=await zip.generateAsync({type:"nodebuffer"});
- await page.goto("/policies");
+ if(fromPeople)await expect(page).toHaveURL(/\/policies$/);
+ else await page.goto("/policies");
  await page.locator(".upload-form select").selectOption({value:m});
  const input=page.locator(".upload-form input[type=file]"),upload=page.getByRole("button",{name:"Upload and read"});
  await input.setInputFiles({name:PREFIX+"-damaged.docx",mimeType:MIME,buffer});
@@ -525,7 +562,8 @@ test("invited accounts, real native upload and worker, cited guided fact, househ
   await db.query("INSERT INTO site_settings(key,value) VALUES('signup_mode','invite') ON CONFLICT(key) DO UPDATE SET value='invite'");
   for(const e of emails)await db.query("INSERT INTO signup_invites(entry) VALUES($1)",[e]);
   a=await ownContext(browser,external);b=await ownContext(browser,external);
-  phase("signup-a");const A=await invitedSignup(a.page,emails[0],PREFIX+" Guided A");
+  const originalAViewport=a.page.viewportSize();assert.ok(originalAViewport);
+  phase("signup-a");const A=await invitedSignup(a.page,emails[0],PREFIX+" Guided A",true);
   phase("signup-b");const B=await invitedSignup(b.page,emails[1],PREFIX+" Guided B");
   phase("pre-upload");
   expect(A.householdId).not.toBe(B.householdId);expect(A.memberId).not.toBe(B.memberId);
@@ -533,8 +571,34 @@ test("invited accounts, real native upload and worker, cited guided fact, househ
   const stats=async()=>{const r=await fetch("http://127.0.0.1:4010/__stats");expect(r.status).toBe(200);return await r.json() as {submissions:number;analysisPolls:number;rejectedAuth:number;providerErrors:number;verdicts:{clean:number;malicious:number;pending:number}};};
   const beforeScan=await stats();
   const da=await nativeFixture("A",250000),dbb=await nativeFixture("B",999000);
-  phase("upload-a");await refusedWordThenRecover(db,a.page,A.householdId,A.memberId,stats);
-  phase("upload-a");const pa=await uploadAndVerify(db,a.page,A.householdId,A.memberId,da);
+  phase("upload-a");await refusedWordThenRecover(db,a.page,A.householdId,A.memberId,stats,true);
+  phase("upload-a");const pa=await uploadAndVerify(db,a.page,A.householdId,A.memberId,da,true);
+  await test.step("First owner on a phone: Home → People → upload and recovery → cited fact",async()=>{
+   const mobile=a!.page;const current=await api(mobile,"/api/policies");expect(current.status).toBe(200);
+   expect(current.body.policies).toHaveLength(1);expect(current.body.policies[0]).toMatchObject({id:pa});
+   const card=mobile.locator("#doc-"+pa);await expect(card).toBeVisible();
+   await expect(card.getByTestId("document-status")).toHaveText("Ready",{timeout:60_000});
+   await expect(card.getByTestId("document-status")).not.toHaveClass(/partial/);
+   const modelBefore=Number((await db.query("SELECT count(*) n FROM model_executions")).rows[0].n);
+   const scansBefore=await stats();expect(scansBefore.submissions-beforeScan.submissions).toBe(1);
+   expect(scansBefore.verdicts.clean-beforeScan.verdicts.clean).toBe(1);
+   phase("guided");
+   const askNav=mobile.locator("nav .nav-ask");await expect(askNav).toHaveAttribute("href","/chat");await expect(askNav).toBeVisible();await askNav.click();
+   await mobile.waitForURL(u=>u.pathname==="/chat");const guided=mobile.getByTestId("guided-ask");await expect(guided).toBeVisible();
+   await expect(guided.locator("textarea")).toHaveCount(0);
+   await mobile.getByLabel("Whose policy?").selectOption(A.memberId);
+   await mobile.getByLabel("What would you like to check?").selectOption("life_limit");
+   await mobile.getByRole("button",{name:"Check policy"}).click();
+   const result=mobile.getByTestId("guided-result");await expect(result).toContainText("S$250,000");await expect(result).toContainText("until age 65");
+   await expect(result).not.toContainText("999,000");
+   const citation=result.getByRole("link",{name:/cited page 1/});await expect(citation).toHaveAttribute("href","/policies#doc-"+pa);
+   await citation.click();await mobile.waitForURL(u=>u.pathname==="/policies"&&u.hash==="#doc-"+pa);await expect(mobile.locator("#doc-"+pa)).toBeVisible();
+   const original=await currentFile(mobile,pa);expect(original.status).toBe(200);expect(original.digest).toBe(da.hash.replace(/^sha256:/,""));expect(original.cache).toContain("no-store");
+   expect(Number((await db.query("SELECT count(*) n FROM model_executions")).rows[0].n)).toBe(modelBefore);
+   expect(await stats()).toEqual(scansBefore);
+   console.log("GUIDED ZERO-PERSON FIRST VALUE: Home, People, inline next step, first upload/refusal recovery, Ready, exact mobile cited fact and original bytes");
+  });
+  await a.page.setViewportSize(originalAViewport);
   phase("upload-b");const pb=await uploadAndVerify(db,b.page,B.householdId,B.memberId,dbb);expect(pa).not.toBe(pb);
   const afterScan=await stats();expect(afterScan.submissions-beforeScan.submissions).toBe(2);expect(afterScan.verdicts.clean-beforeScan.verdicts.clean).toBe(2);expect(afterScan.analysisPolls-beforeScan.analysisPolls).toBeGreaterThanOrEqual(2);expect(afterScan.rejectedAuth).toBe(beforeScan.rejectedAuth);expect(afterScan.providerErrors).toBe(beforeScan.providerErrors);expect(afterScan.verdicts.malicious).toBe(beforeScan.verdicts.malicious);expect(afterScan.verdicts.pending).toBe(beforeScan.verdicts.pending);
   phase("guided");const modelBefore=Number((await db.query("SELECT count(*) n FROM model_executions")).rows[0].n);
