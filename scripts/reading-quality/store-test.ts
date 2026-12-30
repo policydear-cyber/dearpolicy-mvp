@@ -38,10 +38,86 @@ test("before recording is started every document is read as before, nothing is k
   assert.equal(noted.some((l) => /reading quality/.test(l)), false, "a missing table is not an error");
 });
 
+test("reports are refused before recording and never fall back to logging private notes or resource IDs", async () => {
+  const R = await import("@/app/api/reading-reports/route");
+  const { requireCurrentUser } = await import("@/lib/auth/session");
+  const { ACTIVE_HOUSEHOLD_COOKIE } = await import("@/lib/auth/request-context");
+  const { REPORT_UNAVAILABLE_CODE, REPORT_UNAVAILABLE_MESSAGE } = await import("@/lib/reading-quality/problems");
+  const user = await requireCurrentUser();
+  await db.query("INSERT INTO household_members(household_id,user_id,role) VALUES($1,$2,'member') ON CONFLICT DO NOTHING", [F.ACCOUNT, user.id]);
+  const request = (body?: unknown) => {
+    const req = new NextRequest("http://localhost/api/reading-reports", body === undefined ? undefined : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    req.cookies.set(ACTIVE_HOUSEHOLD_COOKIE, F.ACCOUNT);
+    return req;
+  };
+  const privateMarker = "SYNTHETIC_PRIVATE_REPORT_42";
+  noted.length = 0;
+  assert.equal(await T.recordingStarted(), false);
+  assert.deepEqual(await (await R.GET(request())).json(), { kept: false, fixed: { documents: [], people: [] } });
+  const errors: string[] = [], oldError = console.error;
+  console.error = (...args: unknown[]) => { errors.push(args.map(String).join(" ")); };
+  try {
+    for (const about of [{ documentId: docs.shield }, { personId: F.WEIJIE }, { documentId: docs.other }]) {
+      const res = await R.POST(request({ ...about, kind: "wrong_amount", message: privateMarker }));
+      assert.equal(res.status, 503);
+      assert.deepEqual(await res.json(), { code: REPORT_UNAVAILABLE_CODE, error: REPORT_UNAVAILABLE_MESSAGE });
+    }
+    assert.equal((await R.POST(request({ documentId: "nope", kind: "wrong_amount", message: privateMarker }))).status, 400);
+  } finally { console.error = oldError; }
+  const logs = noted.concat(errors).join("\n");
+  for (const forbidden of [privateMarker, F.ACCOUNT, docs.shield, docs.other, F.WEIJIE, "reading.report"]) assert.ok(!logs.includes(forbidden), "report route must not log private data or its fallback");
+  assert.equal(await T.recordingStarted(), false, "a report request must never create tables");
+});
+
+test("BETA-REP-01..03: unavailable reports decline without plaintext, ids, tables or success", async () => {
+  const R = await import("@/app/api/reading-reports/route");
+  const { ACTIVE_HOUSEHOLD_COOKIE } = await import("@/lib/auth/request-context");
+  const { requireCurrentUser } = await import("@/lib/auth/session");
+  const { setTelemetryAdapter } = await import("@/lib/telemetry");
+  const { CapturingTelemetryAdapter } = await import("@/lib/telemetry/adapters");
+  const user = await requireCurrentUser();
+  await db.query("INSERT INTO household_members(household_id,user_id,role) VALUES($1,$2,'member') ON CONFLICT DO NOTHING", [F.ACCOUNT, user.id]);
+  const mark = "SYNTHETIC-DPTEST-RAW-REPORT-NO-LEAK-27DEC27";
+  const observed: string[] = [];
+  const old = { warn: console.warn, error: console.error, log: console.log };
+  const capture = (...items: unknown[]) => observed.push(items.map(x => x instanceof Error ? x.stack || x.message : typeof x === "string" ? x : JSON.stringify(x)).join(" "));
+  const adapter = new CapturingTelemetryAdapter();
+  const previous = setTelemetryAdapter(adapter);
+  const errors: string[] = [];
+  console.warn = capture; console.error = capture; console.log = capture;
+  try {
+    assert.equal(await T.recordingStarted(), false);
+    const get = new NextRequest("http://localhost/api/reading-reports");
+    get.cookies.set(ACTIVE_HOUSEHOLD_COOKIE, F.ACCOUNT);
+    assert.deepEqual(await (await R.GET(get)).json(), { kept:false, fixed:{documents:[],people:[]} });
+    for (const about of [{documentId:docs.shield},{personId:F.WEIJIE},{documentId:docs.other},{personId:F.OTHER_PERSON}]) {
+      const req = new NextRequest("http://localhost/api/reading-reports", { method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({...about,kind:"something_else",message:mark}) });
+      req.cookies.set(ACTIVE_HOUSEHOLD_COOKIE, F.ACCOUNT);
+      const response = await R.POST(req), body = await response.json();
+      if (response.status !== 503 || body.code !== "reading_reports_unavailable" || body.error !== "Reports aren’t available just now. Please try again later." || body.ok === true) errors.push("incorrect unavailable result, status="+response.status);
+    }
+    assert.equal(await T.recordingStarted(), false, "reporting must not create schema");
+    const table = await rows<{present:boolean}>("SELECT to_regclass('public.reading_problem_reports') IS NOT NULL AS present");
+    assert.equal(table[0].present, false);
+    await new Promise(resolve => setImmediate(resolve));
+    const emitted = observed.join(" ") + JSON.stringify(adapter.events);
+    for (const value of [mark,F.ACCOUNT,docs.shield,F.WEIJIE,docs.other,F.OTHER_PERSON]) if (emitted.includes(value)) errors.push("sensitive synthetic marker/identifier emitted");
+  } finally {
+    console.warn=old.warn; console.error=old.error; console.log=old.log;
+    setTelemetryAdapter(previous);
+  }
+  assert.deepEqual(errors, [], "unavailable route must refuse without logging or false success");
+});
+
 test("starting makes the tables of the migration file, closed to browsers; starting twice is harmless", async () => {
   const strip = (s: string) => s.replace(/--.*$/gm, "").replace(/\s+/g, " ").trim();
   assert.equal(strip(T.READING_QUALITY_DDL), strip(readFileSync("sql/reading-quality.sql", "utf8")));
   await T.startRecording(); await T.startRecording();
+  // Simulate an older installation, then explicitly re-run the idempotent admin upgrade.
+  await db.exec("ALTER TABLE input_outcomes DROP CONSTRAINT input_outcomes_outcome_check; ALTER TABLE input_outcomes ADD CONSTRAINT input_outcomes_outcome_check CHECK (outcome IN ('answered','not_found','asked_back','saved','refused','failed'));");
+  await T.startRecording(); await T.startRecording();
+  await db.query("INSERT INTO input_outcomes(account_id,input,place,outcome) VALUES($1,'question','ask','cancelled')",[F.ACCOUNT]);
+  await db.query("DELETE FROM input_outcomes WHERE account_id=$1 AND outcome='cancelled'",[F.ACCOUNT]);
   assert.equal(await T.recordingStarted(), true);
   for (const t of ["reading_report_cards", "reading_problem_reports", "household_reading_choices", "reading_layouts", "feedback_notes", "input_outcomes"]) {
     assert.deepEqual(await rows("SELECT relrowsecurity AS rls, has_table_privilege('authenticated', oid, 'SELECT') AS seen FROM pg_class WHERE oid=$1::regclass", [t]), [{ rls: true, seen: false }], t);
@@ -147,6 +223,33 @@ test("a report is kept for a document or person of the sender's own household on
   assert.equal(noted.some((l) => l.includes("Private words")), false);
   assert.deepEqual(await rows("SELECT account_id::text, kind, message, status FROM reading_problem_reports ORDER BY created_at"), [
     { account_id: F.ACCOUNT, kind: "wrong_amount", message: "Private words here", status: "open" }, { account_id: F.ACCOUNT, kind: "missing_benefit", message: "", status: "open" }]);
+});
+
+test("a report-store failure never leaks private exception details or confirms a report was sent", async () => {
+  const R = await import("@/app/api/reading-reports/route");
+  const { ACTIVE_HOUSEHOLD_COOKIE } = await import("@/lib/auth/request-context");
+  const { REPORT_UNAVAILABLE_CODE, REPORT_UNAVAILABLE_MESSAGE } = await import("@/lib/reading-quality/problems");
+  const privateMarker = "SYNTHETIC_PRIVATE_REPORT_DB_EXCEPTION_42";
+  assert.equal(await T.recordingStarted(), true);
+  const countBefore = (await rows("SELECT 1 FROM reading_problem_reports")).length;
+  // This is the disposable in-process PGlite fixture, not a production migration.
+  await db.exec("CREATE FUNCTION synthetic_report_failure() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'SYNTHETIC_PRIVATE_REPORT_DB_EXCEPTION_42'; END; $$; CREATE TRIGGER synthetic_report_failure BEFORE INSERT ON reading_problem_reports FOR EACH ROW EXECUTE FUNCTION synthetic_report_failure();");
+  const errors: string[] = [], oldError = console.error;
+  console.error = (...args: unknown[]) => { errors.push(args.map(String).join(" ")); };
+  noted.length = 0;
+  try {
+    const req = new NextRequest("http://localhost/api/reading-reports", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ documentId: docs.shield, kind: "wrong_amount", message: privateMarker }) });
+    req.cookies.set(ACTIVE_HOUSEHOLD_COOKIE, F.ACCOUNT);
+    const res = await R.POST(req);
+    assert.equal(res.status, 503);
+    assert.deepEqual(await res.json(), { code: REPORT_UNAVAILABLE_CODE, error: REPORT_UNAVAILABLE_MESSAGE });
+    assert.equal((await rows("SELECT 1 FROM reading_problem_reports")).length, countBefore);
+    const logs = noted.concat(errors).join("\n");
+    for (const forbidden of [privateMarker, F.ACCOUNT, docs.shield]) assert.ok(!logs.includes(forbidden));
+  } finally {
+    console.error = oldError;
+    await db.exec("DROP TRIGGER synthetic_report_failure ON reading_problem_reports; DROP FUNCTION synthetic_report_failure();");
+  }
 });
 
 test("the admin list ranks by households, and Fixed tells that household until the document is read again", async () => {
@@ -358,6 +461,115 @@ test("admin: every input and how it went, problems by households, and whether a 
   const n = (await rows("SELECT 1 FROM input_outcomes")).length;
   await I.forgetOldInputRecords();
   assert.equal((await rows("SELECT 1 FROM input_outcomes")).length, n - 1);
+});
+
+test("terminal chat outcomes are one per attempt, including neutral cancellation, preparation failure and healing", async () => {
+  const C = await import("@/lib/chat/store");
+  const J = await import("@/lib/chat/jobs");
+  const { pool } = await import("@/lib/db/client");
+  const { enqueueJob } = await import("@/lib/jobs/queue");
+  await db.query("DELETE FROM input_outcomes");
+  await C.ensureChatSchema();
+  const own = F.ACCOUNT, other = F.OTHER_ACCOUNT;
+  const outcomes = () => rows("SELECT outcome FROM input_outcomes WHERE account_id=$1 AND input='question' ORDER BY created_at,id", [own]);
+  const seed = async () => {
+    const [r] = await rows<{id:string}>("INSERT INTO chat_analysis_jobs(account_id,request_json) VALUES($1,$2::jsonb) RETURNING id", [own, JSON.stringify({accountId: own, familyMemberId: F.MEILING, question: "Synthetic question"})]);
+    return r.id;
+  };
+  const cancelled = await seed();
+  await J.cancelChatJob(other, cancelled);
+  assert.equal((await J.getChatJob(own, cancelled))?.status, "queued");
+  await J.cancelChatJob(own, cancelled); await J.cancelChatJob(own, cancelled);
+  assert.deepEqual(await outcomes(), [{outcome:"cancelled"}]);
+  assert.equal((await J.getChatJob(own, cancelled))?.status, "cancelled");
+
+  const id = await seed();
+  const {row:job} = await enqueueJob(pool, {jobType:J.CHAT_ANALYSIS_JOB_TYPE,idempotencyKey:id,accountId:own,payload:{chatJobId:id}});
+  // Synthetic fault at preparation, no workflow/provider called. Other SQL runs on actual PGlite.
+  const original = pool.query;
+  const failPreparation = async (terminal:boolean) => {
+    pool.query = (async (sql:string, params:unknown[]=[]) => {
+      if (sql.includes("SELECT id,display_name,preferred_name,relationship FROM family_members")) {
+        throw new Error(terminal ? "synthetic non-retryable preparation" : "synthetic network timeout");
+      }
+      return Reflect.apply(original,pool,[sql,params]);
+    }) as typeof pool.query;
+    try {
+      await assert.rejects(J.processChatAnalysisJob({...job,attempt_count:1,max_attempts:5}), /synthetic/);
+    } finally { pool.query=original; }
+  };
+  await failPreparation(false);
+  assert.equal((await J.getChatJob(own,id))?.status,"queued");
+  assert.deepEqual(await outcomes(), [{outcome:"cancelled"}]);
+  await failPreparation(true);
+  assert.equal((await J.getChatJob(own,id))?.status,"failed");
+  await assert.rejects(J.processChatAnalysisJob(job));
+  assert.deepEqual(await outcomes(), [{outcome:"cancelled"},{outcome:"failed"}]);
+
+  // Explicit cancellation wins while the worker is handling a synthetic preparation error.
+  const race = await seed();
+  const {row:raceJob} = await enqueueJob(pool,{jobType:J.CHAT_ANALYSIS_JOB_TYPE,idempotencyKey:race,accountId:own,payload:{chatJobId:race}});
+  pool.query = (async (sql:string, params:unknown[]=[]) => {
+    if (sql.includes("SELECT id,display_name,preferred_name,relationship FROM family_members")) {
+      await J.cancelChatJob(own,race);
+      throw new Error("synthetic non-retryable preparation");
+    }
+    return Reflect.apply(original,pool,[sql,params]);
+  }) as typeof pool.query;
+  try { await assert.rejects(J.processChatAnalysisJob(raceJob), /synthetic/); }
+  finally { pool.query=original; }
+  assert.equal((await J.getChatJob(own,race))?.status,"cancelled");
+  assert.deepEqual(await outcomes(), [{outcome:"cancelled"},{outcome:"failed"},{outcome:"cancelled"}]);
+
+  const stale = await seed();
+  await db.query("UPDATE chat_analysis_jobs SET updated_at=now()-interval '11 minutes' WHERE id=$1",[stale]);
+  assert.equal(await J.getChatJob(other,stale),null);
+  assert.equal((await J.getChatJob(own,stale))?.status,"failed");
+  assert.equal((await J.getChatJob(own,stale))?.status,"failed");
+  assert.deepEqual(await outcomes(), [{outcome:"cancelled"},{outcome:"failed"},{outcome:"cancelled"},{outcome:"failed"}]);
+  assert.deepEqual(await rows("SELECT outcome FROM input_outcomes WHERE account_id=$1",[other]), []);
+  assert.deepEqual(await rows("SELECT distinct place,problems FROM input_outcomes"), [{place:"ask",problems:[]}]);
+});
+
+test("synthetic improvement round ranks by households and judges only eligible outcomes", async () => {
+  const A = await import("@/lib/admin/inputs");
+  const { PROBLEM_FIXES } = await import("@/lib/inputs/fixes");
+  await db.query("DELETE FROM input_outcomes");
+  const add = async (account:string, outcome:import("@/lib/inputs/kinds").InputOutcome, n:number, problems:import("@/lib/inputs/kinds").AnswerProblem[] = []) => {
+    for(let i=0;i<n;i++) await I.recordInput(account,"question","ask",outcome,problems);
+  };
+  // Existing offline fixtures cover two invented insurers across two households.
+  const insurers = await rows<{insurer:string}>("SELECT insurer FROM policies WHERE id IN ($1,$2)",[docs.shield,docs.other]);
+  assert.equal(new Set(insurers.map(r=>r.insurer)).size,2);
+  // Synthetic counts from the actual recording service, no question, insurer or policy wording in the outcome rows.
+  await add(F.ACCOUNT,"failed",8); await add(F.ACCOUNT,"answered",3,["amount_removed"]);
+  await add(F.OTHER_ACCOUNT,"answered",1,["amount_removed"]);
+  await add(F.ACCOUNT,"not_found",1); await add(F.OTHER_ACCOUNT,"not_found",1);
+  await add(F.ACCOUNT,"cancelled",20);
+  let view = await A.readInputs(PROBLEM_FIXES); assert.ok(view.started);
+  const q = view.inputs.find(r=>r.input==="Questions")!;
+  assert.equal(q.total,34); assert.equal(q.eligible,14); assert.equal(q.well,4);
+  assert.equal(q.outcomes.find(r=>r.label==="Cancelled")?.count,20);
+  assert.deepEqual(view.problems.filter(p=>p.key.startsWith("question.")||p.key.startsWith("answer.")).map(p=>[p.key,p.households,p.times]),
+    [["answer.amount_removed",2,4],["question.ask.not_found",2,2],["question.ask.failed",1,8]]);
+  // Register a general fixing/live rule in the existing registry interface, never change production registry.
+  await db.query("DELETE FROM input_outcomes");
+  await add(F.ACCOUNT,"not_found",5); await add(F.OTHER_ACCOUNT,"answered",5); await add(F.ACCOUNT,"cancelled",12);
+  await db.query("UPDATE input_outcomes SET created_at=now()-interval '20 days'");
+  await add(F.OTHER_ACCOUNT,"not_found",2); await add(F.ACCOUNT,"answered",7); await add(F.OTHER_ACCOUNT,"cancelled",20);
+  const since = new Date(Date.now()-10*864e5).toISOString().slice(0,10);
+  const fix:import("@/lib/inputs/fixes").ProblemFix = {problem:"question.ask.not_found",what:"Use the same preparation and terminal-result rule for every household.",state:"fixing",since};
+  const fixLine = async (state:"fixing"|"live") => {
+    const v=await A.readInputs([{...fix,state}]); assert.ok(v.started);
+    return v.problems.find(p=>p.key===fix.problem)?.fix;
+  };
+  assert.equal((await fixLine("fixing"))?.verdict,undefined);
+  assert.equal((await fixLine("live"))?.verdict,"too_early", "9 eligible post-fix inputs; cancellations cannot meet threshold");
+  await add(F.OTHER_ACCOUNT,"answered",1);
+  const rare=await fixLine("live"); assert.equal(rare?.verdict,"rarer"); assert.equal(rare?.before,.5); assert.equal(rare?.after,.2);
+  await add(F.OTHER_ACCOUNT,"not_found",6);
+  const worse=await fixLine("live"); assert.equal(worse?.verdict,"not_rarer"); assert.equal(worse?.after,.5);
+  // Following pre-existing cascade regression verifies other household's outcome rows disappear on deletion.
 });
 
 test("deleting the household leaves nothing of it", async () => {

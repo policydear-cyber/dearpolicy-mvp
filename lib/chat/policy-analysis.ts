@@ -456,11 +456,17 @@ export function policyStatedLimitFor(args:{benefit:PolicyBenefit;contract:Policy
     const source=args.sources.find(s=>s.id===f.evidence!.sourceId);
     if(!source||source.policyId!==source.citation.policyId)return null;
     amount=f.value;extracted=f.currency;quote=f.evidence.quote;citation=source.citation;
+    // Preserve the original whole source where the older fixed producer
+    // did not include an excerpt. Never replace a supplied conflicting
+    // excerpt or repair a clipped/other-page quotation.
+    if(citation.excerpt==null&&source.pageStart===citation.pageStart&&source.pageEnd===citation.pageEnd&&
+       validQuote(f.evidence,[source])&&source.text.trim().replace(/\s+/g," ")===quote.trim().replace(/\s+/g," "))
+      citation={...citation,excerpt:source.text};
   }else if(f.kind==="sum_insured"&&coverage&&coverage.amount!=null&&coverage.evidenceText&&coverage.sourcePage!=null
     &&(coverage.documentRole==="personal_schedule"||coverage.documentRole==="certificate")&&coverage.currencyVerified===true){
     amount=coverage.amount;extracted=coverage.currency;quote=coverage.evidenceText;
     citation={chunkId:"coverage:"+coverage.id,policyId:coverage.policyId,policyName:coverage.productName??args.contract.name,insurer:coverage.insurer??undefined,
-      pageStart:coverage.sourcePage,pageEnd:coverage.sourcePage,documentRole:coverage.documentRole,personalEvidence:true,evidenceLabel:"Verified personal cover"};
+      pageStart:coverage.sourcePage,pageEnd:coverage.sourcePage,documentRole:coverage.documentRole,personalEvidence:true,evidenceLabel:"Verified personal cover",excerpt:quote};
   }
   if(amount==null||!(amount>0)||!quote||!citation)return null;
   const written=explicitCurrency(quote);

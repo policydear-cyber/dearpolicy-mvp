@@ -1417,7 +1417,14 @@ export async function processPolicy(args: ProcessPolicyArgs) {
     // person's printed name, the amount and the currency are all in it.
     try {
       const printedNames = new Map(detected.filter((d) => d.matchedMemberId).map((d) => [d.matchedMemberId as string, d.name]));
-      await annotateCoverageEvidence(args.accountId, args.policyId, evidencePages, printedNames);
+      // Only a completely read native personal schedule with one extracted
+      // and matched insured can use the explicit-header evidence fallback.
+      // OCR and uncertain page layouts retain their existing verification.
+      const singleSchedule = extraction.documentRole === "personal_schedule" && extraction.personalCoverageConfirmed &&
+        !!extraction.policyNumber && extraction.insuredPeople.length === 1 && detected.length === 1 && detected[0].matchedMemberId &&
+        pages.every(p => p.extractionMethod === "native" && !p.unreadable && !p.notRead && !p.unmappedText && !p.unchecked && !p.partChecked)
+        ? { memberId: detected[0].matchedMemberId, name: detected[0].name, contractNumber: extraction.policyNumber } : undefined;
+      await annotateCoverageEvidence(args.accountId, args.policyId, evidencePages, printedNames, singleSchedule);
     } catch (error) { console.warn("Coverage evidence could not be written for policy " + args.policyId + ":", error instanceof Error ? error.message : error); }
     const matchedIds = [...new Set(detected.map((d) => d.matchedMemberId).filter((id): id is string => Boolean(id)))];
     const paymentSplit = paymentSplitNote(pages.map((p) => p.text).join("\n"));

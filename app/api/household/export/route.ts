@@ -25,6 +25,7 @@
  * a caller polls GET/this same idempotent POST for `ready`.
  */
 import { NextResponse, type NextRequest } from "next/server";
+import { guidedChatHeld,HISTORICAL_EXPORT_NOTICE } from "@/lib/chat/guided-mode";
 import { requireHouseholdContext, requireHouseholdOwnerContext, routeErrorResponse } from "@/lib/auth/request-context";
 import { scheduleRequestDrain } from "@/lib/jobs/request-drain";
 import { requireRecentAuthentication } from "@/lib/auth/session";
@@ -49,6 +50,7 @@ const MAX_IDEMPOTENCY_KEY_LENGTH = 200;
 function toResponse(row: HouseholdExportRow) {
   return {
     id: row.id,
+    ...(guidedChatHeld()?{archiveNotice:HISTORICAL_EXPORT_NOTICE}:{}),
     status: row.status,
     schemaVersion: row.schema_version,
     byteSize: row.byte_size,

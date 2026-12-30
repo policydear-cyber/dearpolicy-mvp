@@ -5,6 +5,7 @@
  * only the download endpoint (the actual data-exposure moment) does.
  */
 import { NextResponse, type NextRequest } from "next/server";
+import { guidedChatHeld,HISTORICAL_EXPORT_NOTICE } from "@/lib/chat/guided-mode";
 import { isUuid } from "@/lib/db/client";
 import { requireHouseholdContext, routeErrorResponse } from "@/lib/auth/request-context";
 import { requireHouseholdOwner } from "@/lib/household/repo";
@@ -28,6 +29,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
     return NextResponse.json({
       id: current.id,
+      ...(guidedChatHeld()?{archiveNotice:HISTORICAL_EXPORT_NOTICE}:{}),
       status: current.status,
       schemaVersion: current.schema_version,
       byteSize: current.byte_size,

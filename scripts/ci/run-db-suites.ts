@@ -22,7 +22,21 @@ const AT_ONCE = 4, LIMIT_MS = 180_000;
 
 /** A line saying the database part did not run ("skipped (set DEARPOLICY_DISPOSABLE_DB=1 ...)"). A passed case whose own name has the word
  * ("ok  E1: ... its skipped lines") is not one. */
-export const saysSkipped = (output: string) => output.split("\n").find((l) => /\bskipp(?:ed|ing)\b/i.test(l) && !(/^\s*ok\b/i.test(l) && !/\bdatabase\b|\bDB\b/.test(l))) ?? null;
+export const saysSkipped = (output: string) => output.split("\n").find((l) => /^\s*SKIP\b/i.test(l) || (/\bskipp(?:ed|ing)\b/i.test(l) && !(/^\s*ok\b/i.test(l) && !/\bdatabase\b|\bDB\b/.test(l)))) ?? null;
+
+/** Explicit positive evidence for these DB branches, which already run in this job. */
+const DB_PROOF: Record<string, readonly RegExp[]> = {
+  "scripts/v11-ingestion-regressions.ts": [/^  ok  E1: real native PDF processing annotates the exact distant-header qualified limit$/m],
+  "scripts/policies/loose-page-test.ts": [/^PASS D1\b/m, /^PASS D2\b/m, /^PASS D3\b/m, /^PASS D4\b/m, /^PASS D5\b/m],
+  "scripts/policies/beside-table-test.ts": [/^PASS D1\b/m, /^PASS D2\b/m, /^PASS D3\b/m],
+  "scripts/policies/application-premium-db-test.ts": [/^application premium: 5 passed\s*$/m],
+};
+export function missingDbProof(file: string, output: string): string | null {
+  const markers = DB_PROOF[file];
+  if (!markers) return null;
+  const missing = markers.filter((marker) => !marker.test(output));
+  return missing.length ? `missing DB completion marker(s): ${missing.map(String).join(", ")}` : null;
+}
 
 function suites(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
@@ -43,7 +57,7 @@ function run(file: string, url: string): Promise<{ file: string; why: string | n
     child.on("close", (code) => {
       clearTimeout(timer);
       const skipped = saysSkipped(output);
-      resolve({ file, output, ms: Date.now() - started, why: late ? `still running after ${LIMIT_MS / 1000} s` : code !== 0 ? `exit ${code}` : skipped ? `skipped: ${skipped.trim()}` : null });
+      resolve({ file, output, ms: Date.now() - started, why: late ? `still running after ${LIMIT_MS / 1000} s` : code !== 0 ? `exit ${code}` : skipped ? `skipped: ${skipped.trim()}` : missingDbProof(file, output) });
     });
   });
 }
@@ -54,6 +68,9 @@ async function main() {
   const word = process.argv[2] ?? "";
   const files = [...new Set([...suites("scripts"), ...ALSO])].filter((f) => f.includes(word)).sort();
   if (!files.length) throw new Error("no suite found");
+  for (const file of Object.keys(DB_PROOF).filter((f) => f.includes(word))) {
+    if (!files.includes(file)) throw new Error(`required DB suite not discovered: ${file}`);
+  }
   const queue = [...files], failed: Awaited<ReturnType<typeof run>>[] = [];
   // Each worker has its own copy of the prepared database, so no suite can hold up or change another's: some rename or
   // alter a table for a moment, and any open transaction makes that wait (TE2 on #1441: 3 of 4 shared runs hung).
@@ -70,6 +87,7 @@ async function main() {
         const r = await run(f, at(name));
         console.log(`${r.why ? "FAIL" : "ok  "} ${r.file} (${(r.ms / 1000).toFixed(1)} s)${r.why ? ` ${r.why}` : ""}`);
         if (r.why) failed.push(r);
+        else if (DB_PROOF[r.file]) console.log(`  DB completion proof: ${r.file}: ${DB_PROOF[r.file].length}/${DB_PROOF[r.file].length} markers, no skip`);
       }
     }));
   } finally {

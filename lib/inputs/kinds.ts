@@ -5,7 +5,7 @@
 export const INPUTS = { question: "Questions", document: "Uploads", correction: "Corrections", detail: "Details typed in", claim_paper: "Claim papers" } as const;
 export type InputKind = keyof typeof INPUTS;
 
-export const OUTCOMES = { answered: "Answered", not_found: "Not in their documents", asked_back: "Asked for more first", saved: "Saved", refused: "Not accepted", failed: "Didn’t work" } as const;
+export const OUTCOMES = { answered: "Answered", not_found: "Not in their documents", asked_back: "Asked for more first", saved: "Saved", refused: "Not accepted", failed: "Didn’t work", cancelled: "Cancelled" } as const;
 export type InputOutcome = keyof typeof OUTCOMES;
 /** Not a problem on their own. Asking for one missing fact is how a good answer often starts. */
 export const WENT_WELL: readonly InputOutcome[] = ["answered", "asked_back", "saved"];

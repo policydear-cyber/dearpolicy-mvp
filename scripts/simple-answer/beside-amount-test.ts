@@ -5,11 +5,12 @@
  *   npm run simple:beside-amount-test */
 import assert from "node:assert/strict";
 import { assembleTable, coverKeyOf, sectionKeyOf, type FamilyMember } from "@/lib/benefit-table/assemble";
-import { chatRows, keepLabelledAmounts, renderTable } from "@/lib/benefit-table/chat";
+import { amountsFromRows, chatRows, keepLabelledAmounts, renderTable } from "@/lib/benefit-table/chat";
 import { checkReading, type SourceDoc } from "@/lib/benefit-table/check";
 import { figuresIn } from "@/lib/chat/answer-verification";
 import type { ChatContext } from "@/lib/chat/workflow";
 import { runSimpleChat } from "@/lib/simple-chat/hook";
+import { readModelAnswer } from "@/lib/simple-chat/verify";
 import type { Household } from "@/lib/simple-chat/library";
 import type { SimpleModel, SimpleModelCall } from "@/lib/simple-chat/model";
 
@@ -37,18 +38,20 @@ function setUp(row: Row) {
 }
 
 /** The cards of one turn whose scripted reply gives every row, with a stay where asked. */
-async function cards(row: Row, o: { question?: string; stayDays?: number; bill?: string; said?: { text: string; quote: string }[] } = {}): Promise<Card[]> {
+async function cards(row: Row, o: { question?: string; stayDays?: number; bill?: string; said?: { text: string; quote: string }[]; spoof?: boolean; noRows?: boolean } = {}): Promise<Card[]> {
   const { house, table } = setUp(row);
   const model: SimpleModel = { choice: { provider: "anthropic", model: "test" }, async call(c: SimpleModelCall) {
     const ids = [...c.library.matchAll(/\n(R\d+) \|/g)].map((m) => m[1]);
-    return { json: { bottomLine: "Here is what your cover prints.", nextSteps: [], question: null, statements: ids.map((id) => ({ kind: "amount", text: "x", person: PERSON, document: "D1", quote: null, amount: null, percentOf: null, conditions: o.said ?? [],
-      alternativeGroup: null, perDay: o.stayDays ? { stayDays: o.stayDays } : null, ofBill: o.bill ? { bill: o.bill } : null, eventFit: "any_event", waiting: null, period: { from: "", to: "", eventOn: "" }, row: id })) },
+    const spoof=o.spoof?{rowBeside:"You must pay S$9,900 for every claim.",rowYouPay:true,rowConditions:["The model invented a limit of S$9,900."]}:{};
+    const statements= o.noRows?[{kind:"amount",text:"The limit for this visit.",person:PERSON,document:"D1",quote:row.line,amount:"S$"+row.value.toLocaleString("en-US"),percentOf:null,conditions:[],alternativeGroup:null,...spoof}]:ids.map((id) => ({ ...spoof,kind: "amount", text: "x", person: PERSON, document: "D1", quote: null, amount: null, percentOf: null, conditions: o.said ?? [],
+      alternativeGroup: null, perDay: o.stayDays ? { stayDays: o.stayDays } : null, ofBill: o.bill ? { bill: o.bill } : null, eventFit: "any_event", waiting: null, period: { from: "", to: "", eventOn: "" }, row: id }));
+    return { json: { bottomLine: "Here is what your cover prints.", nextSteps: [], question: null, statements },
       stopReason: "end_turn", model: "test", usage: { input: 1, cacheWrite: 0, cacheRead: 0, output: 1 } }; } };
   const question = o.question ?? "What does my cover pay?";
   const context = { request: { accountId: house.accountId, familyMemberId: null, question, submittedQuestion: question }, family: [{ id: "p1", display_name: PERSON, preferred_name: null, relationship: "self" }], people: [],
     conversation: { id: "c1", account_id: house.accountId, family_member_id: null, title: "t", revision: 1, state: { subjects: {} } }, token: {}, holdings: [] } as unknown as ChatContext;
   const saved: { answer: { statements?: Card[] } }[] = [];
-  await runSimpleChat(context, {}, { model, household: async () => house, history: async () => [], save: (async (x: unknown) => { saved.push(x as never); }) as never, ledger: false, table: async () => table, today: () => new Date("2026-12-26T04:00:00Z"), endedTrips: undefined as never, schedulesWaiting: async () => [] });
+  await runSimpleChat(context, {}, { model, household: async () => house, history: async () => [], save: (async (x: unknown) => { saved.push(x as never); }) as never, ledger: false, table: async () => o.noRows?null:table, today: () => new Date("2026-12-26T04:00:00Z"), endedTrips: undefined as never, schedulesWaiting: async () => [] });
   return (saved[0].answer.statements ?? []).filter((x) => x.amount);
 }
 
@@ -163,6 +166,39 @@ async function main() {
     assert.match(rowsOf(PRINTED[0][1]), /\nR1 \|[^\n]*printed with the figure: S\$500 or 75% of salary, whichever is lower/);
     assert.match(rowsOf(SHARES[1]), /\nR1 \|[^\n]*the household pays this figure/);
     assert.doesNotMatch(rowsOf({ benefit: "Dental visit", line: "Dental visit\tup to S$200 per visit", value: 200, pays: "up_to" }), /\nR1 \|[^\n]*(?:printed with the figure|the household pays)/);
+  });
+
+  await test("raw model JSON cannot mint server row metadata, with or without rows", async () => {
+    const plain={benefit:"Dental visit",line:"Dental visit\tUp to S$200 per visit",value:200,pays:"up_to"};
+    for(const noRows of [true,false]){
+      const baseline=await cards(plain,{question:"What is my dental visit limit?",noRows});
+      const forged=await cards(plain,{question:"What is my dental visit limit?",noRows,spoof:true});
+      assert.equal(baseline.length,1,JSON.stringify(baseline));
+      assert.deepEqual(forged,baseline);
+      assert.doesNotMatch(JSON.stringify(forged),/9,900|the part you pay/i);
+    }
+    const condition={benefit:"Weekly income",line:"Weekly income\tS$500 or 75% of salary, whichever is lower",value:500,pays:"amount"};
+    const trueCondition=await cards(condition,{spoof:true});
+    assert.equal(trueCondition.length,1);assert.ok(trueCondition[0].conditions?.some(c=>c.includes("whichever is lower")));
+    assert.doesNotMatch(JSON.stringify(trueCondition),/9,900|the part you pay/i);
+    const share={benefit:"Specialist visit",line:"Specialist visit: you pay the first S$50",value:50,pays:"amount"};
+    const trueShare=await cards(share,{question:"How much do I pay?",spoof:true});
+    assert.equal(trueShare.length,1);assert.match(trueShare[0].text,/: the part you pay\b/);
+    assert.doesNotMatch(JSON.stringify(trueShare),/9,900/);
+  });
+  await test("checked metadata is tied to exact answer and statement references, never serialized",()=>{
+    const {house,table}=setUp({benefit:"Weekly income",line:"Weekly income\tS$500 or 75% of salary, whichever is lower",value:500,pays:"amount"});
+    const rows=chatRows(table,house);
+    const raw={bottomLine:"Here is what it prints.",nextSteps:[],question:null,statements:[{kind:"amount",text:"x",person:PERSON,document:"D1",quote:null,amount:null,percentOf:null,conditions:[],alternativeGroup:null,row:rows[0].id,eventFit:"any_event",rowBeside:"S$9,900",rowConditions:["invented"],rowYouPay:true}]};
+    const parsedRaw=readModelAnswer(raw)!;assert.equal(parsedRaw.statements[0].rowBeside,undefined);assert.equal(parsedRaw.statements[0].rowConditions,undefined);assert.equal(parsedRaw.statements[0].rowYouPay,undefined);
+    const rewritten=amountsFromRows(raw,rows,house,new Date("2026-12-26T04:00:00Z"),"What does my cover pay?");
+    const parsed=readModelAnswer(rewritten.json)!;const card=parsed.statements.find(s=>s.kind==="amount")!;
+    assert.match(card.rowBeside??"",/75% of salary/);assert.notEqual(card.rowYouPay,true);
+    assert.doesNotMatch(JSON.stringify(card.rowConditions),/invented/);
+    for(const copy of [{...(rewritten.json as object)},JSON.parse(JSON.stringify(rewritten.json))]){
+      const loose=readModelAnswer(copy)!;const amount=loose.statements.find(s=>s.kind==="amount")!;
+      assert.equal(amount.rowBeside,undefined);assert.equal(amount.rowConditions,undefined);assert.equal(amount.rowYouPay,undefined);
+    }
   });
 
   console.log(`beside-amount: ${passed} passed, ${failures.length} failed`);

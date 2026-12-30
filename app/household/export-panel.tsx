@@ -4,7 +4,7 @@ import { forHousehold } from "@/components/for-household";
 import { NO_CONNECTION_MESSAGE, SEND_TIMEOUT_MS, send } from "@/components/customer-fetch";
 import { useState } from "react";
 
-type ExportState = { id: string; status: "pending" | "running" | "ready" | "failed" | "expired"; byteSize: number | null; expiresAt: string | null };
+type ExportState = { id: string; status: "pending" | "running" | "ready" | "failed" | "expired"; byteSize: number | null; expiresAt: string | null; archiveNotice?: string };
 
 const statusCopy: Record<ExportState["status"], string> = {
   pending: "Preparing your download…",
@@ -64,10 +64,10 @@ export function HouseholdExportPanel({ household }: { household: string | null }
   return (
     <section className="section" data-testid="household-export">
       <div className="section-heading"><div><h2>Download your household&apos;s data</h2></div></div>
-      <p className="lead">A copy of everything this household has stored in DearPolicy: family members, policy details and claims. Preparing it can take a few minutes. Once it is ready, you can download it for 24 hours.</p>
+      <p className="lead">A copy of this household&apos;s family details, policy details and claim records. It does not include chat transcripts or the original uploaded files. Preparing it can take a few minutes. Once it is ready, you can download it for 24 hours.</p>
       <button className="button secondary" type="button" onClick={() => void start()} disabled={busy}>{busy ? "Preparing…" : "Prepare my download"}</button>
       {state && <p className="lead" data-testid="household-export-status">{statusCopy[state.status]}</p>}
-      {state?.status === "ready" && <p><a className="button primary" data-testid="household-export-download" href={`/api/household/export/${state.id}/download`} download>Download{size}</a>{state.expiresAt ? <small> Available until {new Date(state.expiresAt).toLocaleString()}.</small> : null}</p>}
+      {state?.status === "ready" && <><p className="lead" data-testid="household-export-archive-notice" role="note">Stored claim records and calculations are historical archive data, not verified current guidance, recommendations or claim decisions.</p><p><a className="button primary" data-testid="household-export-download" href={`/api/household/export/${state.id}/download${state.archiveNotice?"?archive=1":""}`} download>Download{size}</a>{state.expiresAt ? <small> Available until {new Date(state.expiresAt).toLocaleString()}.</small> : null}</p></>}
       {message && <p className="lead">{message}</p>}
     </section>
   );

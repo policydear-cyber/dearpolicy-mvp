@@ -5,7 +5,7 @@ import { privacyNoticeVisible } from "@/lib/privacy/notice-status";
 /**
  * The privacy notice for the invite-only beta, in plain English. Public (middleware.ts OPEN_PATHS), so a person can read
  * it before signing up. DRAFT: every passage marked "To confirm" needs DC's review before the beta opens; the legal
- * wording (who the operator is, which law applies, contact, where data is kept, backup retention) is DC's to settle.
+ * wording (applicable law, where data is kept, backup retention) is DC's to settle. The operator and contact are confirmed.
  * Static text only: it reads nothing from the database and calls no service. Until DC settles the wording it is not
  * published (lib/privacy/notice-status.ts): the page is "not found" unless the draft preview is switched on.
  */
@@ -32,8 +32,8 @@ export default function PrivacyPage() {
       <section className="section">
         <h2>Who we are</h2>
         <p>
-          DearPolicy is run by <ToConfirm>the name of the business or person operating DearPolicy, and the country it is based in.</ToConfirm>{" "}
-          You can reach us about anything in this notice at <ToConfirm>a contact email address.</ToConfirm>
+          DearPolicy is run by DearPolicy Pte Ltd, based in Singapore.{" "}
+          You can reach us about anything in this notice at <a className="text-link" href="mailto:Hello@dearpolicy.com">Hello@dearpolicy.com</a>.
         </p>
       </section>
 

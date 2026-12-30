@@ -4802,11 +4802,29 @@ export function withoutQuestionTalk(text: string, dropped: string[]): string {
   if (!kept && (text ?? "").trim()) { dropped.length = before; return text.trim(); }
   return kept;
 }
+/** Server row authority is transient, keyed by the actual rewritten statement
+ * object. It is never accepted from model JSON or reconstructed from serialized data. */
+export type CheckedRowMetadata = Pick<ModelStatement,"rowConditions"|"rowBeside"|"rowYouPay">;
+const trustedRowAnswers=new WeakMap<object,WeakMap<object,CheckedRowMetadata>>();
+/** Register the exact freshly rebuilt server answer, not a raw or copied model answer. */
+export function registerCheckedRowMetadata(answer:object, proof:WeakMap<object,CheckedRowMetadata>):void {
+  trustedRowAnswers.set(answer,proof);
+}
+export function stripUntrustedRowMetadata(json:unknown):unknown{
+  if(!json||typeof json!=="object"||!Array.isArray((json as { statements?:unknown }).statements))return json;
+  const original=json as { statements:unknown[] };
+  return {...original,statements:original.statements.map(s=>{
+    if(!s||typeof s!=="object"||Array.isArray(s))return s;
+    const {rowConditions:_conditions,rowBeside:_beside,rowYouPay:_youPay,...raw}=s as Record<string,unknown>;
+    return raw;
+  })};
+}
 /** The model's JSON as a ModelAnswer, or null when it is not one. */
 export function readModelAnswer(json: unknown): ModelAnswer | null {
   if (!json || typeof json !== "object") return null;
   const o = json as Record<string, unknown>;
   if (typeof o.bottomLine !== "string" || !Array.isArray(o.statements)) return null;
+  const rowProof=trustedRowAnswers.get(o);
   const kinds = new Set(["amount", "fact", "not_found", "uncertainty"]);
   const perDayOf = (v: unknown) => (v && typeof v === "object" && typeof (v as { stayDays?: unknown }).stayDays === "number" ? { stayDays: (v as { stayDays: number }).stayDays } : null);
   const statements = (o.statements as Record<string, unknown>[]).filter((s) => s && typeof s === "object" && kinds.has(String(s.kind)) && typeof s.text === "string").map((s) => ({
@@ -4817,10 +4835,8 @@ export function readModelAnswer(json: unknown): ModelAnswer | null {
     conditions: readConditions(s.conditions), alternativeGroup: typeof s.alternativeGroup === "string" && s.alternativeGroup.trim() ? s.alternativeGroup.trim() : null,
     perDay: perDayOf(s.perDay),
     ofBill: s.ofBill && typeof s.ofBill === "object" && typeof (s.ofBill as { bill?: unknown }).bill === "string" ? { bill: (s.ofBill as { bill: string }).bill } : null,
-    // The benefit table row's own printed conditions, set by the row step (lib/benefit-table/chat.ts): only ever used to
-    // refuse more.
-    ...(Array.isArray(s.rowConditions) ? { rowConditions: asStrings(s.rowConditions) } : {}),
-    ...(typeof s.rowBeside === "string" ? { rowBeside: s.rowBeside } : {}), ...(s.rowYouPay === true ? { rowYouPay: true as const } : {}),
+    // Only the exact server-created row statement may carry these authority fields.
+    ...(rowProof?.get(s) ?? {}),
   }));
   return { bottomLine: o.bottomLine, statements, nextSteps: asStrings(o.nextSteps).slice(0, 3), question: typeof o.question === "string" && o.question.trim() ? o.question.trim() : null };
 }

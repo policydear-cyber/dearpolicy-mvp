@@ -6,6 +6,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { NOT_FAMILY_KEY } from "@/components/device-memory";
 import { Icon } from "@/components/icons";
 import { useCanManageHousehold } from "@/components/household-role";
+import { useGuidedEntryMode } from "@/components/guided-entry-mode";
 import { documentCardTitle } from "@/lib/policies/document-name";
 import { waitsForPassword } from "@/lib/documents/upload-problems";
 import { INCOMPLETE_PDF_MESSAGE } from "@/lib/documents/processing-errors";
@@ -32,7 +33,20 @@ function readJson<T>(key: string, fallback: T): T { try { return JSON.parse(loca
 
 /** Home's ask box: Ask DearPolicy is the main feature, so it sits beside the person's cards, never only in the menu (DC
  * 16 Nov). It opens the chat with the question and the person chosen on Home. */
-export function HomeAsk({ memberId, name, viewerIsPerson = false, kinds: held = [], noDocuments = false, under18 = false, saidDied = false }: { memberId?: string; name?: string | null; viewerIsPerson?: boolean; kinds?: string[]; noDocuments?: boolean; under18?: boolean; saidDied?: boolean }) {
+type HomeAskProps = { memberId?: string; name?: string | null; viewerIsPerson?: boolean; kinds?: string[]; noDocuments?: boolean; under18?: boolean; saidDied?: boolean };
+export function HomeAsk(props: HomeAskProps) {
+  const mode = useGuidedEntryMode();
+  if (mode === "legacy") return <LegacyHomeAsk {...props}/>;
+  const canCheck = mode === "guided";
+  return <section className="home-ask-panel" id="ask" data-testid="home-ask" aria-labelledby="home-ask-title">
+    <h2 id="home-ask-title"><span className="title-icon"><Icon name="ask"/></span>{mode === "guided" ? "Check a policy" : "Policy checks"}</h2>
+    <p>{mode === "unavailable" ? "Guided policy checks aren’t available right now." : "Choose a person and a listed policy topic to check what their papers say."}</p>
+    {mode === "guided" && <p className="muted">Open-ended chat and claim estimates aren’t available in this beta.</p>}
+    {canCheck ? <Link className="button primary" data-testid="home-guided-link" href={props.memberId ? "/chat?member=" + encodeURIComponent(props.memberId) : "/chat"}>Check a policy fact</Link> : <Link className="button secondary" href="/policies">Open Documents</Link>}
+  </section>;
+}
+
+function LegacyHomeAsk({ memberId, name, viewerIsPerson = false, kinds: held = [], noDocuments = false, under18 = false, saidDied = false }: HomeAskProps) {
   const router = useRouter();
   const kinds = kindsStillAsked(held, saidDied);
   const [question, setQuestion] = useState("");
@@ -67,6 +81,7 @@ export function HomeAsk({ memberId, name, viewerIsPerson = false, kinds: held = 
  * GET /api/claims, the same data the Documents and Claims pages show. */
 export function HomeAttention({ memberId, family = [], askedAbove = [] }: { memberId?: string; family?: { id: string; policy_count: number; display_name?: string }[]; askedAbove?: string[] } = {}) {
   const canManage = useCanManageHousehold();
+  const mode = useGuidedEntryMode();
   const [policies, setPolicies] = useState<Policy[] | null>(null);
   const [claims, setClaims] = useState<Claim[] | null>(null);
   const [notFamily, setNotFamily] = useState<string[]>([]);
@@ -74,8 +89,9 @@ export function HomeAttention({ memberId, family = [], askedAbove = [] }: { memb
   useEffect(() => {
     setNotFamily(readJson<string[]>(NOT_FAMILY_KEY, []));
     fetch("/api/policies", { cache: "no-store" }).then((r) => r.json()).then((d) => setPolicies(d.policies ?? [])).catch(() => setPolicies([]));
-    fetch("/api/claims", { cache: "no-store" }).then((r) => r.json()).then((d) => setClaims(d.claims ?? [])).catch(() => setClaims([]));
-  }, []);
+    if (mode === "legacy") fetch("/api/claims", { cache: "no-store" }).then((r) => r.json()).then((d) => setClaims(d.claims ?? [])).catch(() => setClaims([]));
+    else setClaims([]);
+  }, [mode]);
 
   const items: Item[] = [];
   // The household's own to-dos once, on the Home it opens on; a claim's also on its person's Home.
@@ -123,7 +139,7 @@ export function HomeAttention({ memberId, family = [], askedAbove = [] }: { memb
   for (const u of unsure) items.push({ key: `unsure-${u.policy.id}-${u.name}`, tone: "warn", href: canManage ? `/policies#doc-${u.policy.id}` : null, action: "Check",
     title: `“${docName(u.policy)}” is in the name of ${u.name}`,
     detail: `${u.inFamily ? "" : "Nobody in your family has that name. "}It counts as ${u.kept}’s because it was uploaded for ${u.kept}. ${canManage ? "Check who it is for." : "The household owner can say who it is for."}` });
-  for (const c of claims ?? []) {
+  for (const c of mode === "legacy" ? claims ?? [] : []) {
     if (!here && c.family_member_id !== memberId) continue;
     const tone = c.display?.tone;
     if (tone === "waiting" && c.display?.requestedDocuments.length) items.push({ key: `c-${c.id}`, tone: "info", href: `/claims/${c.id}`, action: "Send",
@@ -131,7 +147,7 @@ export function HomeAttention({ memberId, family = [], askedAbove = [] }: { memb
     else if (tone === "info") items.push({ key: `c-${c.id}`, tone: "info", href: c.conversation_id ? `/chat?conversation=${c.conversation_id}` : `/chat?member=${c.family_member_id}`, action: "Continue",
       title: "Questions to answer", detail: c.event_summary ?? "For a claim" });
   }
-  const loaded = policies !== null && claims !== null;
+  const loaded = policies !== null && (mode !== "legacy" || claims !== null);
 
   if (!loaded || !items.length) return null;
   // A member can't enter a password or read a document again: when every item is the owner's to do, the heading says so
@@ -143,7 +159,7 @@ export function HomeAttention({ memberId, family = [], askedAbove = [] }: { memb
       {i.href ? <Link href={i.href}><span className="home-attention-text"><strong>{i.title}</strong><small>{i.detail}</small></span><span className="home-attention-action">{i.action} ›</span></Link>
         : <div className="home-attention-row"><span className="home-attention-text"><strong>{i.title}</strong><small>{i.detail}</small></span></div>}
     </li>)}</ul>
-    {items.length > 5 ? <p className="muted">{plural(items.length - 5, "more item is", "more items are")} on the Documents and Claims pages.</p> : null}
+    {items.length > 5 ? <p className="muted">{plural(items.length - 5, "more item is", "more items are")} {mode === "legacy" ? "on the Documents and Claims pages." : "on Documents."}</p> : null}
   </section>;
 }
 

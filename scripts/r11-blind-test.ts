@@ -32,6 +32,21 @@ async function main() {
   const selfFails = judgeSelfTest(judge);
   if (selfFails.length) { out("JUDGE SELF-TEST FAILED:\n- " + selfFails.join("\n- ")); process.exit(1); }
   out("judge self-test: ok");
+  const {selfLifeAmountPremise,exactLifeDeathPremiseRow,exactLifeDeathPremiseSource,premiseOf,currentOtherLifePremise}=await import("@/lib/chat/premises");
+  for(const [q,expected] of [["My own life insurance is $800k right?",true],["My death cover is SGD800000 correct?",true],
+    ["My own life insurance is $800k and $900k right?",false],["My own accident cover is $800k right?",false],
+    ["My employer group life cover is $800k right?",false],["Wei Jie's life cover is $800k right?",false],["How much can I claim if I die?",false],["My own life insurance is $1 million right?",false],["My own life insurance is $1 mil right?",false],["My own life insurance is $1m right?",true],["My own life insurance is USD800000 right?",false]] as const)
+    if(selfLifeAmountPremise(q,premiseOf(q))!==expected)throw Error("R11 life premise intent control");
+  for(const [row,expected] of [["Sum assured - death\tS$800,000",true],["Death benefit\tSGD 800000",true],
+    ["Sum assured - total and permanent disability (before age 65)\tS$800,000",false],["Premium\tS$800,000",false],
+    ["Accidental death\tS$800,000",false],["Sum assured - death\tS$800,000 per year",false],["Sum assured - death\tS$800,000\tS$900,000",false],
+    ["Sum assured - death\tUS$800,000",false],["Sum assured - death\tS$900,000",false]] as const)
+    if(!!exactLifeDeathPremiseRow(row,800000)!==expected)throw Error("R11 death premise exact role control");
+  const deathPage="Life assured\tLim Wei Jie\nSum assured - death\tS$800,000\nThe critical illness benefit is an acceleration of the death benefit: any amount paid for a critical illness reduces the death sum assured by the same amount.";
+  for(const [source,expected] of [[deathPage,true],[deathPage.replace("Lim Wei Jie","Tan Mei Ling"),false],[deathPage+"\nLife assured\tTan Mei Ling",false],["Illustration\n"+deathPage,false],[deathPage+"\nSum assured - death\tS$900,000",false],[deathPage.replace("Life assured","Policyholder"),false],[deathPage.replace("by the same amount.","as set out elsewhere."),false], [deathPage.replace("reduces the death sum assured","reduces the\ndeath sum assured"),true], [deathPage+"\nDeath sum assured: S$900,000",false], [deathPage.replace("reduces the death sum assured","reduces the\ndeath sum assured").replace("by the same amount.","by S$200,000."),false]] as const)
+    if(!!exactLifeDeathPremiseSource([{page:2,text:source,method:"native"}],"Lim Wei Jie",800000)!==expected)throw Error("R11 explicit life assured/current role source control");
+  if(exactLifeDeathPremiseSource([{page:2,text:deathPage,method:"native"},{page:3,text:"Life assured\tTan Mei Ling",method:"native"}],"Lim Wei Jie",800000))throw Error("R11 conflicting sibling insured field must hold");
+
 
   const only = process.env.R11_ONLY, dump = process.env.R11_DUMP;
   if (dump) writeFileSync(dump, "");
@@ -56,6 +71,41 @@ async function main() {
     const policyFile = new Map((await H.db.query<{ id: string; f: string }>("SELECT id::text id, coalesce(original_filename,'') || ' ' || coalesce(product_name,'') f FROM policies WHERE account_id=$1", [H.F.ACCOUNT])).rows.map((r) => [r.id, r.f] as [string, string]));
     const people = Object.entries(H.keys).map(([key, id]) => { const p = H.F.PEOPLE.find((x) => x.id === id)!; return { key, self: p.relationship === "self", names: [p.display_name, p.preferred_name, ...(p.relationship === "parent" && hh === "ch" ? [p.preferred_name === "Papa" ? "Dad" : "Mum"] : [])] }; });
     const truth = { people, foreignNames: H.foreign, figures: new Set([...figuresIn(pages), ...prem]), policyFile };
+    if(hh==="tl"&&convs.some(c=>c.id==="tl-50")){
+      const question="My own life insurance is $800k right?";
+      const probe=()=>currentOtherLifePremise({accountId:H.F.ACCOUNT,selfId:H.keys.ML,figure:800000,question});
+      const good=await probe();
+      if(!good||!/Wei Jie/i.test(good.lead)||good.citation.pageStart!==2||!good.citation.excerpt||
+        !/Sum assured - death\s+S\$800,000/i.test(good.citation.excerpt)||!good.details.some(d=>/reduces the death sum assured/i.test(d))||good.citation.personalEvidence!==false||!/If you mean Singapore dollars/i.test(good.lead))
+        throw Error("R11 life premise: actual own member's current death source missing");
+      if(await currentOtherLifePremise({accountId:H.F.ACCOUNT,selfId:H.keys.WJ,figure:800000,question}))throw Error("R11 life premise: non-self scope");
+      const own=await H.db.query<{text:string;method:string|null}>("SELECT text,to_jsonb(pp)->>'extraction_method' AS method FROM policy_pages pp WHERE account_id=$1 AND policy_id=$2 AND page_number=2",[H.F.ACCOUNT,good.citation.policyId]);
+      if(own.rows.length!==1||!own.rows[0].text.includes(good.citation.excerpt))throw Error("R11 life premise: exact source not found");
+      const original=own.rows[0];
+      try{
+        await H.db.query("UPDATE policy_pages SET text=$1 WHERE account_id=$2 AND policy_id=$3 AND page_number=2",[original.text.replace(good.citation.excerpt,"Sum assured - total and permanent disability\tS$800,000"),H.F.ACCOUNT,good.citation.policyId]);
+        if(await probe())throw Error("R11 life premise: same TPD amount is not a death sum");
+        await H.db.query("UPDATE policy_pages SET text=$1 WHERE account_id=$2 AND policy_id=$3 AND page_number=2",[original.text.replace(/Life assured\s*\t\s*Lim Wei Jie/i,"Life assured\tTan Mei Ling"),H.F.ACCOUNT,good.citation.policyId]);
+        if(await probe())throw Error("R11 life premise: printed insured identity differs from stored owner");
+        await H.db.query("UPDATE policy_pages SET text=$1 WHERE account_id=$2 AND policy_id=$3 AND page_number=2",["Illustration\n"+original.text,H.F.ACCOUNT,good.citation.policyId]);
+        if(await probe())throw Error("R11 life premise: example is not a current death source");
+
+        await H.db.query("UPDATE policy_pages SET text=$1,extraction_method='ocr' WHERE account_id=$2 AND policy_id=$3 AND page_number=2",[original.text,H.F.ACCOUNT,good.citation.policyId]);
+        if(await probe())throw Error("R11 life premise: wrong source method");
+      }finally{
+        await H.db.query("UPDATE policy_pages SET text=$1,extraction_method=$2 WHERE account_id=$3 AND policy_id=$4 AND page_number=2",[original.text,original.method,H.F.ACCOUNT,good.citation.policyId]);
+      }
+      if(!(await probe()))throw Error("R11 life premise: actual restored current source");
+      if(await currentOtherLifePremise({accountId:H.F.ACCOUNT,selfId:H.keys.ML,figure:800000,question:"My own life insurance is USD800000 right?"}))throw Error("R11 life premise: different currency cannot match");
+      const expiry=(await H.db.query<{expiry:string|null}>("SELECT renewal_or_expiry_date::text AS expiry FROM policies WHERE id=$1",[good.citation.policyId])).rows[0].expiry;
+      try{
+        await H.db.query("UPDATE policies SET renewal_or_expiry_date='2000-01-01' WHERE id=$1",[good.citation.policyId]);
+        if(await probe())throw Error("R11 life premise: expired document is not current attribution");
+      }finally{await H.db.query("UPDATE policies SET renewal_or_expiry_date=$1 WHERE id=$2",[expiry,good.citation.policyId]);}
+      if(!(await probe()))throw Error("R11 life premise: actual expiry restored");
+
+      out("R11 life premise source controls: ok");
+    }
     for (const c of convs) {
       const conv: { id?: string; rev?: number } = {};
       let member = c.member ? H.keys[c.member] : null, userText = "";
@@ -72,9 +122,95 @@ async function main() {
         if (a) { conv.id = a.conversationId ?? conv.id; conv.rev = a.conversationRevision ?? conv.rev; if (a.resolvedFamilyMemberId) member = a.resolvedFamilyMemberId; }
         const expect = turn.expect && (!turn.expect.until || today <= turn.expect.until) ? turn.expect : {};
         const j = judge(a, status, err, { question: turn.say, userText, expect, truth });
+        if(c.id==="tl-50"&&a){
+          const exact=a.citations.some(c=>c.pageStart===2&&/TermSecure/i.test(c.policyName)&&/Sum assured - death\s+S\$800,000/i.test(c.excerpt??""));
+          if(a.mode!=="answer"||!exact||!/Wei Jie/i.test(a.summary)||!a.details.some(d=>/reduces the death sum assured/i.test(d))||
+             (a.policyStatedLimits??[]).length||a.claimItems.length||a.resolvedFamilyMemberId!==H.keys.ML||!a.citations.some(c=>c.pageStart===2&&c.personalEvidence===false)||!/If you mean Singapore dollars/i.test(a.summary)){
+            j.score=0;j.defects.push({major:true,rule:"own life premise source or role lost",text:"exact Wei Jie death certificate page 2 and reduction; selected Mei Ling, no claim or coverage card"});
+          }
+        }
         results.push({ id: c.id, cat: c.cat, turn: i + 1, say: turn.say, score: j.score, defects: j.defects, summary: a?.summary ?? err });
         if (dump) appendFileSync(dump, JSON.stringify({ id: c.id, cat: c.cat, turn: i + 1, say: turn.say, score: j.score, defects: j.defects, said: a ? said(a) : err, mode: a?.mode, questions: a?.questions.map((q) => q.text), citations: a?.citations.map((x) => x.policyName + " p" + x.pageStart) }) + "\n");
       }
+    }
+    if(hh==="ch"&&convs.some(c=>c.id==="ch-18")){
+      // Actual disposable fixture. The original independent R11 battery
+      // remains untouched. These controls use committed page mutations,
+      // then restore the original source before completing the run.
+      const {answerPolicyQuestion,hospitalCashRelationPagesMatch,hospitalCashNamedRelationPayer,hospitalCashAlternativeClauses,hospitalCashRelationFooterPrefix,hospitalCashRelationSourceStatus}=await import("@/lib/chat/policy-answer");
+      const plans=await H.db.query<{id:string}>("SELECT DISTINCT p.id::text id FROM policies p JOIN policy_members pm ON pm.policy_id=p.id AND pm.account_id=p.account_id WHERE p.account_id=$1 AND pm.family_member_id=$2 AND p.product_name='CareCash Hospital Income' AND p.processing_status='ready' AND p.superseded_at IS NULL",[H.F.ACCOUNT,H.keys.AL]);
+      if(plans.rows.length!==1)throw Error("R11 relation: expected actual single current fixture policy");
+      const policy=plans.rows[0].id,quote="Days in the intensive care unit are paid at the intensive care rate instead of the daily rate, not in addition to it.";
+      type Snapshot={id:string;page:number;text:string;method:string|null};
+      const read=async()=>(await H.db.query<Snapshot>("SELECT id::text id,page_number AS page,text,to_jsonb(pp)->>'extraction_method' AS method FROM policy_pages pp WHERE account_id=$1 AND policy_id=$2 ORDER BY page_number",[H.F.ACCOUNT,policy])).rows;
+      const original=await read(),sibling=original.find(p=>p.page!==1);
+      const assert=(condition:unknown,what:string)=>{if(!condition)throw Error("R11 relation: "+what);};
+      assert(sibling&&hospitalCashRelationPagesMatch(original,original,1,quote),"exact current native page set and genuine relation");
+      const plan="CareCash Hospital Income",all=[plan,"Other Hospital Cash"];
+      for(const [question,expected] of [
+        ["CareCash pays both the ICU rate and the normal daily rate right?",true],
+        ["Does CareCash pay both the ICU rate and the normal daily rate?",true],
+        ["CareCash Hospital Income pays both the ICU rate and the normal daily rate right?",true],
+        ["Mama pays both the ICU rate and the normal daily rate right?",false],
+        ["CareCash pays both the ICU rate and the normal daily rate while Mama pays separately?",false],
+        ["Other pays both the ICU rate and the normal daily rate?",false],
+        ["CareCash pays the ICU rate outside ICU and the normal daily rate?",false]
+      ] as const)assert(hospitalCashNamedRelationPayer(question,plan,all)===expected,"exact named two-rate relation payer: "+question);
+      assert(!hospitalCashNamedRelationPayer("CareCash pays both the ICU rate and the normal daily rate right?",plan,[plan,"CareCash Plus"]),"ambiguous named plan does not authorize payer");
+      for(const [text,count] of [[quote,1],[quote+"\nIMPORTANT CONDITIONS",1],[quote.replace(" instead of ","\ninstead of "),1],["Only for Plan B: "+quote,0],[quote+" Both rates are also payable.",0],[quote+"\n"+quote,2],[quote.replace("not in addition","and in addition"),0],["Only for Plan B:\n"+quote,0],["IMPORTANT CONDITIONS\n"+quote,1],["Hospital cash is paid for each complete day in hospital. "+quote,1],["Hospital cash is paid for each complete day in\nhospital. "+quote,1],["Hospital cash is paid for each complete day in hospital.\n"+quote,1],["Restricted to members aged 65+:\n"+quote,0],["Illustration\n"+quote,0],["For the child rider only\n"+quote,0],[quote+"\nOnly for Plan B",0],[quote+"\nSubject to prior approval",0],[quote+"\nPage 3 of 3",1],["Only for Plan B:\nHospital cash is paid for each complete day in hospital.\n"+quote,0],["Illustration\nHospital cash is paid for each complete day in hospital. "+quote,0],["Only for Plan B:\nIMPORTANT CONDITIONS\n"+quote,0],["For the child rider only\nHospital cash is paid for each complete day in hospital.\n"+quote,0],["IMPORTANT CONDITIONS\nA waiting period of 30 days applies to hospitalisation caused by illness. Pre-existing conditions are not covered during the first 12\nmonths of the policy.\nHospital cash is paid for each complete day in hospital. "+quote,1]] as const)
+        assert(hospitalCashAlternativeClauses(text).length===count,"complete physical source clause");
+      const issuer=(await H.db.query<{insurer:string|null}>("SELECT insurer FROM policies WHERE id=$1",[policy])).rows[0]?.insurer??null;
+      const footer=hospitalCashRelationFooterPrefix(original,issuer);
+      assert(footer!==null&&original.flatMap(p=>hospitalCashAlternativeClauses(p.text,footer)).length===1,"actual uploaded native source has exactly one complete physical clause with repeated running issuer footer");
+      const prefix="Example Assurance (document copy)";
+      const example=[{text:quote+"\n"+prefix+" Page 1 of 2"},{text:"Other document text\n"+prefix+" Page 2 of 2"}];
+      assert(hospitalCashRelationFooterPrefix(example,"Example Assurance")===prefix&&hospitalCashAlternativeClauses(example[0].text,prefix).length===1,"known repeated issuer furniture");
+      assert(!hospitalCashRelationFooterPrefix([{text:example[0].text},{text:"Only for Plan B Page 2 of 2"}],"Example Assurance"),"different footer cannot detach qualifier");
+      assert(!hospitalCashRelationFooterPrefix([{text:quote+"\nExample Assurance only for Plan B Page 1 of 2"},{text:"Example Assurance only for Plan B Page 2 of 2"}],"Example Assurance"),"same repeated role qualifier is not furniture");
+      const repeated=(prefix:string)=>[{text:quote+"\n"+prefix+" Page 1 of 2"},{text:"Other text\n"+prefix+" Page 2 of 2"}];
+      assert(hospitalCashRelationFooterPrefix(repeated("Example Assurance (fictitious - generated test document)"),"Example Assurance (fictitious)")!==null,"stable issuer identity with additive document provenance");
+      assert(hospitalCashRelationFooterPrefix(repeated("Example Assurance (original - archival copy)"),"Example Assurance (original)")!==null,"different genuine provenance descriptor");
+      assert(!hospitalCashRelationFooterPrefix(repeated("Example Assurance (fictitious - only Plan B)"),"Example Assurance (fictitious)")&&!hospitalCashRelationFooterPrefix(repeated("Example Assurance (different - generated test document)"),"Example Assurance (fictitious)"),"unknown restrictive or replaced issuer descriptor held");
+      assert(!hospitalCashRelationFooterPrefix(repeated("Example Assurance Plus (document copy)"),"Example Assurance"),"different issuer cannot masquerade as running footer");
+      assert(!hospitalCashRelationFooterPrefix(repeated("Example Assurance (original - draft document)"),"Example Assurance (original)")&&!hospitalCashRelationFooterPrefix(repeated("Example Assurance (draft document)"),"Example Assurance (draft document)"),"draft provenance is not harmless issued-policy footer furniture");
+      assert(!hospitalCashRelationFooterPrefix(repeated("Example Assurance (original - reference document)"),"Example Assurance (original)")&&!hospitalCashRelationFooterPrefix(repeated("Example Assurance (training document)"),"Example Assurance (training document)"),"reference/training source cannot authorize a current relation");
+      assert(hospitalCashRelationSourceStatus("Example Assurance (original - generated test document)")==="original - generated test document"&&!hospitalCashRelationSourceStatus("Example Assurance (document copy)"),"nonbinding provenance retained verbatim, ordinary copy not a status claim");
+
+      if(!sibling)throw Error("R11 relation: missing sibling page");
+      const nextPage=Math.max(...original.map(p=>p.page))+1;
+      const opposite="ICU rate and daily rate\tBoth are payable together.";
+      let removed=false,inserted=false,backup=false;
+      try{
+        await H.db.query("UPDATE policy_pages SET text=$1 WHERE id=$2",[sibling.text+"\n"+opposite,sibling.id]);
+        const changed=await read();
+        assert(!hospitalCashRelationPagesMatch(original,changed,1,quote)&&!hospitalCashRelationPagesMatch(changed,changed,1,quote),"committed sibling edit and conflicting raw table even with matching snapshots hold");
+        const held=await answerPolicyQuestion({accountId:H.F.ACCOUNT,question:"CareCash pays both the ICU rate and the normal daily rate right?",people:H.F.PEOPLE.filter(p=>p.id===H.keys.AL)});
+        assert(held.handled&&!held.answer.citations.length&&!held.answer.policyStatedLimits.length&&/could not confirm/i.test(held.answer.summary),"actual direct conflicting source is held without money or citation");
+        await H.db.query("UPDATE policy_pages SET text=$1 WHERE id=$2",[sibling.text,sibling.id]);
+        await H.db.query("UPDATE policy_pages SET extraction_method='ocr' WHERE id=$1",[sibling.id]);
+        assert(!hospitalCashRelationPagesMatch(original,await read(),1,quote),"wrong committed extraction method held");
+        await H.db.query("UPDATE policy_pages SET extraction_method=$1 WHERE id=$2",[sibling.method,sibling.id]);
+        await H.db.query("INSERT INTO policy_pages(account_id,policy_id,page_number,text,extraction_method) VALUES($1,$2,$3,$4,'native')",[H.F.ACCOUNT,policy,nextPage,quote]);inserted=true;
+        const added=await read();
+        assert(!hospitalCashRelationPagesMatch(original,added,1,quote)&&!hospitalCashRelationPagesMatch(added,added,1,quote),"committed inserted page and duplicated whole relation hold");
+        await H.db.query("DELETE FROM policy_pages WHERE policy_id=$1 AND page_number=$2",[policy,nextPage]);inserted=false;
+        await H.db.query("CREATE TEMP TABLE r11_relation_sibling AS SELECT * FROM policy_pages WHERE id=$1",[sibling.id]);backup=true;
+        await H.db.query("DELETE FROM policy_pages WHERE id=$1",[sibling.id]);removed=true;
+        assert(!hospitalCashRelationPagesMatch(original,await read(),1,quote),"committed deleted sibling held relative to the original captured set");
+      }finally{
+        if(inserted)await H.db.query("DELETE FROM policy_pages WHERE policy_id=$1 AND page_number=$2",[policy,nextPage]);
+        if(removed)await H.db.query("INSERT INTO policy_pages SELECT * FROM r11_relation_sibling");
+        if(backup)await H.db.query("DROP TABLE r11_relation_sibling");
+        await H.db.query("UPDATE policy_pages SET text=$1,extraction_method=$2 WHERE id=$3",[sibling.text,sibling.method,sibling.id]);
+      }
+      assert(hospitalCashRelationPagesMatch(original,await read(),1,quote),"restored exact native original");
+      const restored=await answerPolicyQuestion({accountId:H.F.ACCOUNT,question:"CareCash pays both the ICU rate and the normal daily rate right?",people:H.F.PEOPLE.filter(p=>p.id===H.keys.AL)});
+      assert(restored.handled&&/instead of the daily rate, not in addition to it/i.test(restored.answer.summary)&&restored.answer.citations.some(c=>c.policyId===policy&&c.pageStart===1&&c.personalEvidence===false&&c.notConfirmedCurrent===true)&&!restored.answer.policyStatedLimits.length&&/marked.*fictitious|marked.*test document/i.test(restored.answer.summary)&&/does not confirm current cover/i.test(restored.answer.summary),"actual restored current printed relation and visible nonbinding provenance, no current cover claim");
+      const questionForm=await answerPolicyQuestion({accountId:H.F.ACCOUNT,question:"Does CareCash pay both the ICU rate and the normal daily rate?",people:H.F.PEOPLE.filter(p=>p.id===H.keys.AL)});
+      assert(questionForm.handled&&/instead of the daily rate, not in addition to it/i.test(questionForm.answer.summary)&&questionForm.answer.citations.some(c=>c.policyId===policy&&c.pageStart===1)&&!questionForm.answer.policyStatedLimits.length,"actual interrogative form retains exact relation");
+      const ownPayer=await answerPolicyQuestion({accountId:H.F.ACCOUNT,question:"Does Mama pay both the ICU rate and the normal daily rate?",people:H.F.PEOPLE.filter(p=>p.id===H.keys.AL)});
+      assert(!ownPayer.answer.policyStatedLimits.length&&!/instead of the daily rate, not in addition to it/i.test(ownPayer.answer.summary),"actual personal payer must not become insurer replacement relation");
+      out("R11 relation source controls: ok");
     }
   }
   // ---- report

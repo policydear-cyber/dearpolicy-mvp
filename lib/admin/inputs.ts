@@ -14,7 +14,7 @@ export const SHOWN_DAYS = 30;
 export const ENOUGH_TO_JUDGE = 10;
 const ENOUGH_FOR_A_TREND = 5;
 
-export type InputRow = { input: string; total: number; well: number; outcomes: { label: string; count: number }[] };
+export type InputRow = { input: string; total: number; eligible: number; well: number; outcomes: { label: string; count: number }[] };
 export type Verdict = "rarer" | "not_rarer" | "too_early";
 export type ProblemLine = { key: string; label: string; households: number; times: number; trend: "up" | "down" | "same" | "few"; fix: (ProblemFix & { verdict?: Verdict; before?: number; after?: number }) | null };
 export type InputsView = { started: false } | { started: true; inputs: InputRow[]; problems: ProblemLine[]; settled: ProblemLine[]; notes: { reports: number; feedback: number } };
@@ -50,7 +50,7 @@ async function judge(fix: ProblemFix): Promise<ProblemLine["fix"]> {
   if (fix.state !== "live") return fix;
   const { rows } = await query<{ since: boolean; total: number; hits: number }>(
     `SELECT (at >= $3::date::timestamp AT TIME ZONE 'Asia/Singapore') AS since, count(*)::int AS total, count(*) FILTER (WHERE $1 = ANY(keys))::int AS hits
-       FROM (${EVENTS}) e WHERE input=$2 AND at > ($3::date::timestamp AT TIME ZONE 'Asia/Singapore') - interval '60 days' GROUP BY 1`, [fix.problem, inputOf(fix.problem), fix.since]);
+       FROM (${EVENTS}) e WHERE input=$2 AND outcome<>'cancelled' AND at > ($3::date::timestamp AT TIME ZONE 'Asia/Singapore') - interval '60 days' GROUP BY 1`, [fix.problem, inputOf(fix.problem), fix.since]);
   const before = rows.find((r) => !r.since), after = rows.find((r) => r.since);
   if (!before?.hits || !after || after.total < ENOUGH_TO_JUDGE) return { ...fix, verdict: "too_early" };
   const b = before.hits / before.total, a = after.hits / after.total;
@@ -73,6 +73,7 @@ export async function readInputs(fixes: readonly ProblemFix[] = PROBLEM_FIXES): 
   const inputs = (Object.keys(INPUTS) as InputKind[]).map((input) => {
     const rows = how.rows.filter((r) => r.input === input);
     return { input: INPUTS[input], total: rows.reduce((n, r) => n + r.n, 0), // A document went well when nothing on it was thrown out or missed; an answer when one was given.
+      eligible: rows.filter((r) => r.outcome !== "cancelled").reduce((n, r) => n + r.n, 0),
       well: rows.filter((r) => WENT_WELL.includes(r.outcome as InputOutcome)).reduce((n, r) => n + (input === "document" ? r.clean : r.n), 0),
       outcomes: (Object.keys(OUTCOMES) as InputOutcome[]).flatMap((o) => { const n = rows.find((r) => r.outcome === o)?.n; return n ? [{ label: input === "document" && o === "saved" ? "Read" : OUTCOMES[o], count: n }] : []; }) };
   });
@@ -81,7 +82,7 @@ export async function readInputs(fixes: readonly ProblemFix[] = PROBLEM_FIXES): 
   const line = (key: string, r?: { households: number; times: number; late: number }): ProblemLine[] => {
     const label = problemLabel(key);
     // As shares of that kind of input, so a busier month is not "more often"; too few in either half can't be compared.
-    const of = how.rows.filter((h) => h.input === inputOf(key)), late = of.reduce((n, h) => n + h.late, 0), early = of.reduce((n, h) => n + h.n, 0) - late;
+    const of = how.rows.filter((h) => h.input === inputOf(key) && h.outcome !== "cancelled"), late = of.reduce((n, h) => n + h.late, 0), early = of.reduce((n, h) => n + h.n, 0) - late;
     const was = r && early ? (r.times - r.late) / early : 0, is = r && late ? r.late / late : 0;
     return label ? [{ key, label, households: r?.households ?? 0, times: r?.times ?? 0, trend: !r || r.times < ENOUGH_FOR_A_TREND || early < ENOUGH_FOR_A_TREND || late < ENOUGH_FOR_A_TREND ? "few" : is > was * 1.1 ? "up" : is < was * 0.9 ? "down" : "same", fix: fixFor(key) }] : [];
   };

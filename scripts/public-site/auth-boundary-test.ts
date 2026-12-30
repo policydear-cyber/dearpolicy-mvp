@@ -60,7 +60,7 @@ const PUBLIC_PAGES = ["/", "/learn", "/learn/making-a-claim", "/learn/sg-medishi
 const OPEN_APIS = new Set(["/api/auth/signup", "/api/auth/signin", "/api/auth/callback", "/api/auth/reset-password", "/api/health",
   // 18 Nov: the emailed-link check behind /confirm's button (verifyOtp with the link's token_hash).
   "/api/auth/confirm",
-  "/api/policies/scan-callback", "/api/internal/jobs/run",
+  "/api/policies/scan-callback", "/api/internal/jobs/run", "/api/internal/jobs/maintenance",
   // Stripe's billing webhook: signed by Stripe (lib/billing/stripe.ts verifyStripeSignature), 404 while billing is off.
   "/api/billing/webhook"]);
 

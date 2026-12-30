@@ -4,6 +4,7 @@ import { activePredicate } from "@/lib/lifecycle/scopes";
 import { query } from "@/lib/db/client";
 import { asksAboutIncomeCover, printedWaitingPeriod, timeOffWork, waitingPeriodSentence } from "./deferred-period";
 import { householdModelFailure,readableModelFailure,structuredCompletion } from "@/lib/ai/llm";
+import { guidedChatHeld,GUIDED_CHAT_HELD } from "./guided-mode";
 import { SpendCapReached } from "@/lib/ai/ledger";
 import { outsideHouseholdSubject,resolveClaimPerson,resolveRelativePerson,type ClaimPerson,type ClaimPersonResolution } from "@/lib/claims/person";
 import { plannedMedicalEvent,reportedEvents } from "@/lib/claims/reported-events";
@@ -125,7 +126,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { answerForMember, familyAsSeenBy } from "./asker";
 import { WHO_IS_COVERED,whoIsCovered,whoIsCoveredCitations,documentsByPerson,hasPhrase,isGroupGuide,noPoliciesSentence,personName as householdName,unusableDocumentLines,type PersonDocument } from "./household-status";
 import { planKind as planKindOf } from "./plan-kinds";
-import { questionTopics,COMMON_PRODUCT_WORD,GENERAL as GENERAL_POLICY_QUESTION,PLAN_KINDS,TOPICS as POLICY_TOPICS } from "./policy-answer";
+import { questionTopics,COMMON_PRODUCT_WORD,GENERAL as GENERAL_POLICY_QUESTION,PLAN_KINDS,TOPICS as POLICY_TOPICS,hospitalCashQuestionRole,payableHospitalPayer } from "./policy-answer";
 import { alikeProductOwner,householdPersonFromWords,productOwner } from "./person-words";
 import { graceEndDates,inactiveDocuments,inactiveList,todayIso } from "./policy-status";
 import { chatTurnModelBudgetMs,runWithModelHousehold } from "@/lib/ai/usage";
@@ -206,6 +207,64 @@ function planInScope(question:string,holdings:string[]):string|null{
 function carriesToPlan(topics:{key:string}[],scope:string){
   const kindOfScope=POLICY_TOPICS.filter(t=>t.kind&&t.kind.test(scope)).map(t=>t.key);
   return topics.every(t=>["renewal","premium","status","excess","cost_sharing","rider","ward","investment","maturity"].includes(t.key)||kindOfScope.includes(t.key)||/^[A-Z]/.test(scope));
+}
+/** Carry a short payable-duration question only within an already selected
+ * person's same policy-fact conversation. This rewrites a question, never
+ * an amount, source, entitlement, claim estimate or authorization. */
+export function payableHospitalFollowUp(previous:string,current:string,holdings:string[]):string|null{
+  const prior=previous.trim(),now=current.trim();
+  const plans=[...new Map(holdings.filter(h=>typeof h==="string"&&!!h.trim()).map(h=>[h.trim().toLowerCase(),h.trim()])).values()];
+  // Reuse the existing actual holding-name matcher but refuse to select
+  // among several implicated names or infer a generic kind as a product.
+  const literal=(h:string)=>h.replace(/[.*+?^\${}()|[\]\\]/g,"\\$&");
+  const full=plans.filter(h=>new RegExp("\\b"+literal(h)+"\\b","i").test(prior));
+  if(full.length>1)return null;
+  const named=full.length?full:plans.filter(h=>latestPlan(prior,[h])===h);
+  if(named.length!==1)return null;
+  const plan=named[0],words=prior.replace(new RegExp("\\b"+literal(plan)+"\\b","gi")," ");
+  // A full product name disambiguates a shared token, but any additional
+  // independently named holding makes this a comparison, not a carry.
+  if(full.length&&plans.some(h=>h!==plan&&latestPlan(words,[h])===h))return null;
+  if(/\b(?:waiting|survival|deferment|grace|renew\w*|expir\w*|ends?|ending|premium|deductible|co[- ]?pay\w*|co[- ]?insur\w*|own[- ]?pay|not covered|claim procedure)\b/i.test(words))return null;
+  if(!/\b(?:hospital\w*|warded|ward|in-?patient|icu|intensive care)\b/i.test(words)||
+     !/\b(?:pays?|paid|payable|benefits?|cash|income|allowance|daily|per day)\b/i.test(words))return null;
+  const duration=/^(?:(?:and|so|then|ok(?:ay)?)[,\s]+)?(?:for\s+)?how many days(?:\s+(?:does|will|would) (?:it|that|this) (?:pay|be payable))?\s*[?.!]*$/i.test(now)||
+    /^(?:(?:and|so|then)[,\s]+)?(?:for\s+)?how long (?:does|will|would) (?:it|that|this) (?:pay|be payable)\s*[?.!]*$/i.test(now);
+  const role=hospitalCashQuestionRole(words);
+  const insurerPays=payableHospitalPayer(prior,words,plan,plans);
+  if(!insurerPays){
+    // A short duration after an actual hospital-benefit/cost question is
+    // ambiguous between payer roles. Do not route to policy expiry.
+    return duration&&role!==null?"What is the hospital cash duration when the payer is unspecified on "+plan+"?":null;
+  }
+  const topics=questionTopics(words);
+  if(topics.some(t=>t.key!=="hospital"&&t.key!=="rider"))return null;
+  // A location-only follow-up supplies the next exact role, retaining the
+  // same independently named holding. It does not assert both roles pay.
+  const location=/^(?:(?:ok(?:ay)?|so|right)[,\s]+)?(?:and|what about|how about|also|then)\s+(?:in|for)\s+(?:the\s+|a\s+)?(icu|intensive care(?: unit)?|normal ward|standard ward)\s*[?.!]*$/i.exec(now);
+  if(location){
+    const role=/icu|intensive care/i.test(location[1])?"ICU":location[1].toLowerCase();
+    return "What does "+plan+" pay per day in "+role+"?";
+  }
+  // An explicitly requested waiting period is a different printed term,
+  // not the number of ICU/ward days. Keep that distinction, and do not
+  // carry the prior plan when the user names a different or qualified one.
+  const waiting=/^(?:(?:and|so|then|also)[,\s]+)?(?:(?:what(?:['’]s| is)|is there|any|the)\s+)?(?:a\s+|the\s+|any\s+)?waiting period(?:\s+on\s+(?:the\s+)?([^?]+?))?\s*[?.!]*$/i.exec(now);
+  if(waiting){
+    const supplied=waiting[1]?.trim().toLowerCase();
+    if(supplied&&supplied!==plan.toLowerCase()){
+      const tokens=(h:string)=>h.toLowerCase().split(/[^\p{L}\p{N}]+/u);
+      if(supplied.length<5||COMMON_PRODUCT_WORD.test(supplied)||!tokens(plan).includes(supplied)||
+         plans.some(h=>h!==plan&&tokens(h).includes(supplied)))return null;
+    }
+    return "What is the waiting period on "+plan+"?";
+  }
+  if(!duration)return null;
+  if(role==="unclear")return "What is the hospital cash duration for the unspecified ward on "+plan+"?";
+  if(role==="icu")return "How many ICU days does "+plan+" pay?";
+  if(role==="normal"||role==="standard")return "How many days does "+plan+" pay for daily hospital cash in the "+role+" ward?";
+  if(role==="daily")return "How many days does "+plan+" pay for daily hospital cash?";
+  return null;
 }
 /** A question that names a kind of plan ("her travel plan", "his car insurance"). */
 const NAMED_PLAN=/\b(?:travel|motor|car|home|hospital|shield|critical illness|personal accident|accident) (?:plan|policy|insurance|cover(?:age)?)\b/i;
@@ -373,6 +432,7 @@ function settleOverlaps(answer:{claimItems:ClaimItem[];details:string[];payoutQu
 }
 
 export async function prepareChat(request:ChatRequest):Promise<ChatContext>{
+  if(guidedChatHeld())throw new ChatConflict(GUIDED_CHAT_HELD);
   if(await simpleChatFor(request.accountId))return (await import("@/lib/simple-chat/hook")).prepareSimpleChat(request);
   if(ragLoopEnabled())return (await import("@/lib/rag2/loop/hook")).prepareLoopChat(request);
   // A member's "I", "me" and "my wife" are never read through the owner's family details (lib/chat/asker.ts).
@@ -2129,6 +2189,24 @@ async function runChatWorkflowInternal(context:ChatContext,options?:{report?:(pr
             if(state.intent==="policy_question"&&COVERAGE_OVERVIEW.test(state.activeQuery))state.intent="portfolio";
           }
         }
+        // A short duration or explicit waiting-period question can be
+        // about the last payable daily benefit, not policy expiry. Do
+        // this only in the same resolved single-person policy conversation;
+        // a person/plan change, pending claim or ambiguous prior role must
+        // remain on the ordinary routing path.
+        if(!pendingBefore&&!reportsSomething&&!context.carriedTopic&&!context.carriedClaim&&!context.ambiguity&&
+          before.intent==="policy_question"&&before.activeQuery&&!before.pending&&!before.personContext&&
+          context.people.length===1&&conversation.family_member_id===context.people[0].id&&
+          (!request.familyMemberId||request.familyMemberId===context.people[0].id)&&
+          (!before.answerPeople?.length||before.answerPeople.length===1&&before.answerPeople[0]===context.people[0].id)&&
+          !explicitPeople(sentNow,context.family).length&&!explicitPeople(before.activeQuery,context.family).some(p=>p.id!==context.people[0].id)){
+          const payable=payableHospitalFollowUp(before.activeQuery,sentNow,context.holdings);
+          if(payable){
+            state.intent="policy_question";state.activeQuery=payable;carriedQuestion=payable;
+            NOT_A_WHAT_IF.add(answer);
+            if(!before.activeClaimQuery)delete state.activeClaimQuery;
+          }
+        }
         // Round 15: a plan named and nothing else ("plus?", "joint?", "home?") is a question about that plan, not a follow-up to the last one.
         if(!pendingBefore&&!reportsSomething&&!carriedQuestion&&sentNow.split(/\s+/).length<=3&&!topicsNow.length&&!explicitPeople(sentNow,context.family).length){
           const named=latestPlan(sentNow,context.holdings);
@@ -3462,6 +3540,7 @@ async function runChatWorkflowInternal(context:ChatContext,options?:{report?:(pr
 /** Who asked this turn, for every save on its way (lib/chat/asker.ts): a member's upload steps are the owner's. */
 const ASKER=new AsyncLocalStorage<{member:boolean}>();
 export async function runChatWorkflow(context:ChatContext,options?:{report?:(progress:Progress)=>Promise<void>;check?:()=>Promise<void>;jobId?:string}):Promise<ChatResult>{
+  if(guidedChatHeld())throw new ChatConflict(GUIDED_CHAT_HELD);
   return ASKER.run({member:!!context.request.askerIsMember},()=>runChatWorkflowTurn(context,options));
 }
 async function runChatWorkflowTurn(context:ChatContext,options?:{report?:(progress:Progress)=>Promise<void>;check?:()=>Promise<void>;jobId?:string}):Promise<ChatResult>{

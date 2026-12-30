@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Icon } from "@/components/icons";
+import { Icon, type IconName } from "@/components/icons";
+import { useGuidedEntryMode } from "@/components/guided-entry-mode";
 
 /** One illustrated policy question, repeated visually only while visible and motion is permitted. */
 const QUESTION = {
@@ -10,7 +11,7 @@ const QUESTION = {
 };
 const ANSWER_DWELL_MS = 8000;
 
-export function LandingDemo() {
+function LegacyLandingDemo() {
   const [ready, setReady] = useState(false);
   const [canAnimate, setCanAnimate] = useState(false);
   const [paused, setPaused] = useState(false);
@@ -129,4 +130,97 @@ export function LandingDemo() {
 
     </div>
   );
+}
+
+type Excerpt = { card: string; icon: IconName; title: string; page: string; label: string; amount: string; condition: string };
+type Question = { id: string; chip: string; ask: string; excerpt?: Excerpt; answer: React.ReactNode; cite: string };
+
+// Fictional fixed-topic examples only in guided mode; no live lookup or claim assessment.
+const GUIDED_QUESTIONS: Question[] = [
+  { id: "life", chip: "Life sum assured", ask: "What life insurance sum assured is printed for Lin?",
+    excerpt: { card: "life", icon: "heart", title: "Harbourline Life Protect", page: "Page 1", label: "Death sum assured", amount: "S$200,000", condition: "Printed death sum assured" },
+    answer: <>Lin&rsquo;s fictional schedule states a <strong>death sum assured</strong> of <strong className="landing-figure">S$200,000</strong>. This is not a claim estimate.</>,
+    cite: "Harbourline Life Protect · Policy schedule · page 1" },
+  { id: "ci", chip: "Critical illness", ask: "What critical illness amount is printed for Wei?",
+    excerpt: { card: "ci", icon: "pulse", title: "Harbourline CI Protect", page: "Page 1", label: "Critical illness", amount: "S$150,000", condition: "For critical illness named in the policy" },
+    answer: <>Wei&rsquo;s fictional schedule states <strong className="landing-figure">S$150,000</strong> for critical illness named in the policy. This is not a claim estimate.</>,
+    cite: "Harbourline CI Protect · Policy schedule · page 1" },
+  { id: "accident", chip: "Personal accident", ask: "What personal accident limit is printed for Mei?",
+    excerpt: { card: "accident", icon: "bandage", title: "Harbourline Family PA", page: "Page 2", label: "Personal accident sum insured", amount: "S$50,000", condition: "Printed personal accident sum insured" },
+    answer: <>Mei&rsquo;s fictional schedule states a <strong className="landing-figure">S$50,000</strong> personal accident sum insured. The insurer decides any claim.</>,
+    cite: "Harbourline Family PA · Policy schedule · page 2" },
+  { id: "cancellation", chip: "Cancellation terms", ask: "What do these papers say about cancellation?",
+    answer: <>We can&rsquo;t confirm cancellation terms from these fictional papers. That doesn&rsquo;t mean there are none. Check the policy wording or ask the insurer.</>,
+    cite: "No confirmed source in this example" },
+];
+
+function GuidedLandingDemo() {
+  const questions = GUIDED_QUESTIONS;
+  const [pick, setPick] = useState(questions[0].id);
+  const q = questions.find(x => x.id === pick) ?? questions[0];
+  const excerpt = q.excerpt;
+  const onKey = (e: React.KeyboardEvent<HTMLButtonElement>) => {
+    const i = questions.findIndex(x => x.id === q.id);
+    const next = e.key === "ArrowRight" || e.key === "ArrowDown" ? (i + 1) % questions.length
+      : e.key === "ArrowLeft" || e.key === "ArrowUp" ? (i - 1 + questions.length) % questions.length
+      : e.key === "Home" ? 0 : e.key === "End" ? questions.length - 1 : -1;
+    if (next < 0) return;
+    e.preventDefault();
+    setPick(questions[next].id);
+    document.getElementById(`landing-q-${questions[next].id}`)?.focus();
+  };
+  return (
+    <div className="landing-demo landing-guided-demo" data-testid="landing-demo" data-stage="result" data-instant="">
+      <div className="landing-chat-frame">
+        <div className="landing-demo-window-head"><span className="landing-demo-title"><Icon name="documents" /> <strong>Policy topics</strong></span></div>
+        <div className="landing-chat-content">
+          <div className="landing-chat" id="landing-demo-answer" role="tabpanel" aria-labelledby={`landing-q-${q.id}`} aria-live="polite">
+            <p className="landing-bubble landing-bubble-you" key={`ask-${q.id}`}><span className="landing-demo-label">Topic</span>{q.ask}</p>
+            <div className="landing-bubble landing-bubble-dp" data-silent={excerpt ? undefined : ""} key={`answer-${q.id}`}>
+              <span className="landing-demo-label landing-demo-answer-label">What the policy says</span>
+              <p>{q.answer}</p>
+              <p className="landing-cite"><Icon name="documents" /> {q.cite}</p>
+            </div>
+          </div>
+          <div className="landing-chat-reserve" aria-hidden="true">
+            {questions.map(x => <div className="landing-measure-chat" key={x.id}>
+              <p className="landing-measure-question"><span className="landing-demo-label">Topic</span>{x.ask}</p>
+              <div className="landing-measure-answer"><span className="landing-demo-label landing-demo-answer-label">What the policy says</span><p>{x.answer}</p><p className="landing-measure-cite"><Icon name="documents" /> {x.cite}</p></div>
+            </div>)}
+          </div>
+        </div>
+      </div>
+      <div className="landing-source-panel" aria-hidden="true">
+        <div className="landing-source-label"><Icon name="documents" /> {excerpt ? "Policy page" : "Source check"}</div>
+        <div className="landing-source-content">
+          <div className="landing-source-reserve" aria-hidden="true">
+            {questions.map(x => x.excerpt ? <div className="landing-measure-doc" data-card={x.excerpt.card} key={x.id}>
+              <div className="landing-measure-head"><Icon name={x.excerpt.icon} /><span><b>{x.excerpt.title}</b><small>{x.excerpt.page}</small></span></div>
+              <dl className="landing-measure-rows"><div className="landing-measure-row"><dt>{x.excerpt.label}</dt><dd>{x.excerpt.amount}</dd></div></dl>
+              <p className="landing-measure-condition">{x.excerpt.condition}</p>
+            </div> : <div className="landing-measure-missing" key={x.id}><Icon name="info" /><strong>No confirmed source</strong><span>Check the policy wording.</span></div>)}
+          </div>
+          {excerpt && <div key={q.id} className="landing-source-stack">
+            <div className="landing-doc" data-card={excerpt.card} aria-hidden="true">
+              <div className="landing-doc-head"><Icon name={excerpt.icon} /><span><b>{excerpt.title}</b><small>{excerpt.page}</small></span></div>
+              <dl className="landing-doc-rows"><div className="landing-doc-row"><dt>{excerpt.label}</dt><dd>{excerpt.amount}</dd></div></dl>
+              <p className="landing-doc-condition">{excerpt.condition}</p>
+            </div>
+          </div>}
+          {!excerpt && <div className="landing-source-missing" key={q.id}><Icon name="info" /><strong>No confirmed source</strong><span>Check the policy wording.</span></div>}
+        </div>
+      </div>
+      <div className="landing-demo-choices">
+        <div className="landing-demo-picks" role="tablist" aria-label="Try a policy topic">
+          {questions.map(x => <button key={x.id} type="button" role="tab" id={`landing-q-${x.id}`} aria-selected={x.id === q.id} aria-controls="landing-demo-answer"
+            tabIndex={x.id === q.id ? 0 : -1} className="landing-pick" onClick={() => setPick(x.id)} onKeyDown={onKey}>{x.chip}</button>)}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function LandingDemo() {
+  const mode = useGuidedEntryMode();
+  return mode === "legacy" ? <LegacyLandingDemo /> : <GuidedLandingDemo />;
 }

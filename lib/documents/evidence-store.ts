@@ -11,7 +11,10 @@ import { query } from "@/lib/db/client";
 import { activePredicate } from "@/lib/lifecycle/scopes";
 import { normalizeCoverageCategory } from "@/lib/insurance";
 import { benefitRowsFromText } from "@/lib/documents/layout";
-import { ensureEvidenceSchema, evidenceFor, type ExtractionMethod, methodFor } from "@/lib/documents/evidence";
+import { ensureEvidenceSchema, evidenceFor, locatePassage, type ExtractionMethod, methodFor, verifyPassage } from "@/lib/documents/evidence";
+import { inlinePercentageLimit, parseBenefitValue } from "@/lib/policies/benefit-rows";
+import { typedBenefitAnnotationGate } from "@/lib/documents/typed-monetary-proof";
+import { singleNativeScheduleSpan } from "@/lib/documents/single-native-schedule-evidence";
 
 export type EvidencePage = { page_number: number; text: string; extraction_method?: string | null };
 
@@ -33,15 +36,69 @@ function basisHeadingAbove(pageText: string, start: number) {
   return /%\s*of\s*(?:the\s+)?(?:sum\s+(?:insured|assured)|insured\s+amount|principal\s+sum|benefit\s+amount|[A-Z]{0,3}\$\s?[\d,]+|[A-Z]{3}\s?[\d,]+)/i.test(above);
 }
 
+/**
+ * The generic passage checker may find the percentage or its base amount in
+ * a printed formula. A fixed benefit must be the result, not either operand.
+ * Check the entire source row, not a quote cut off before the qualifier.
+ * null means no inline percentage row was found; callers keep the old check.
+ */
+export function inlineFixedEvidenceAgrees(pageText:string,quote:string|null,name:string,value:number|null,currency:string|null):boolean|null{
+  const span=locatePassage(pageText,quote);
+  if(!span)return null;
+  const from=pageText.lastIndexOf("\n",span.start-1)+1;
+  const after=pageText.indexOf("\n",span.end);
+  const full=pageText.slice(from,after<0?pageText.length:after).trim();
+  if(!/\d\s*%\s*of\b/i.test(full))return null;
+  const key=(s:string)=>s.replace(/\s+/g," ").trim().toLowerCase();
+  if(!quote||key(full)!==key(quote)||full.includes("\n")||
+     pageText.split(/\r?\n/).filter(line=>key(line)===key(full)).length!==1)return false;
+  // A neighbouring qualifier may alter the printed calculation. Only a
+  // small, explicit class of independently named benefit rows is sufficient
+  // to distinguish a sibling from a cap or an unknown continuation.
+  const sibling=(line:string)=>{
+    const [label,amount,...rest]=line.split("\t").map(s=>s.trim());
+    if(rest.length||!label||!amount)return false;
+    const named=/^(?:fracture of (?:the )?(?:arm|leg|wrist|elbow|rib|ribs|hip|skull|spine|ankle|hand|foot)|loss of (?:the )?(?:speech|sight|hearing|arm|leg|hand|foot|limb|eye)|death|accidental death|permanent total disability|permanent partial disability)$/i;
+    return named.test(label)&&parseBenefitValue(amount)!=null&&!verifyPassage({passage:label,name});
+  };
+  const previous=from===0?"":pageText.slice(0,from).split(/\r?\n/).reverse().find(line=>line.trim())?.trim()??"";
+  const next=after<0?"":pageText.slice(after+1).split(/\r?\n/).find(line=>line.trim())?.trim()??"";
+  const footer=/^Page\s+\d+(?:\s+of\s+\d+)?$/i;
+  const heading=/^(?:Schedule of Benefits|Benefits Schedule|Table of Benefits)$/i;
+  if(previous&&!heading.test(previous)&&!footer.test(previous)&&!sibling(previous))return false;
+  if(next&&!footer.test(next)&&!sibling(next))return false;
+  const cells=full.split("\t").map(s=>s.trim());
+  if(cells.length!==2||!cells[0]||!cells[1]||!verifyPassage({passage:cells[0],name}))return false;
+  const cell=cells[1];
+  let rule=inlinePercentageLimit(cell);
+  // Both a printed result and its calculation are present: they must agree.
+  if(!rule){
+    const expression=cell.match(/^(.+?)\s*\((\d[\d,.]*\s*%\s*of\b[^()]*)\)$/i);
+    if(!expression)return false;
+    const printed=parseBenefitValue(expression[1]),computed=inlinePercentageLimit(expression[2]);
+    if(!printed||printed.kind!=="fixed"||printed.period||printed.basis!=="the amount printed in the schedule"||
+       !computed||printed.value!==computed.value||printed.currency!==computed.currency)return false;
+    rule=computed;
+  }
+  return value!=null&&Number.isFinite(value)&&rule.value===value&&rule.currency===currency;
+}
+
 type BenefitRow = { id: string; benefit_name: string; source_page: number | null; quote: string | null; formula_kind: string;
-  formula_value: string | null; currency: string | null; basis_inferred: boolean | null; reviewed_at: string | null };
+  formula_value: string | null; currency: string | null; basis_inferred: boolean | null; reviewed_at: string | null;
+  row_kind:string|null;tier:string|null;conditions:unknown;offset_days:number|null;maximum_days:number|null;
+  document_hash:string|null;stored_page_text:string|null;stored_method:string|null };
 
 /** Span, method and code verification for every benefit row of a document. */
 export async function annotateBenefitEvidence(accountId: string, policyId: string, pages: EvidencePage[], methods: Map<string, ExtractionMethod> = new Map()) {
   await ensureEvidenceSchema();
   const byPage = new Map(pages.map((p) => [p.page_number, p]));
   const rows = (await query<BenefitRow>(
-    `SELECT id,benefit_name,source_page,quote,formula_kind,formula_value::text,currency,basis_inferred,reviewed_at::text FROM policy_benefits WHERE account_id=$1 AND policy_id=$2`,
+    `SELECT b.id,b.benefit_name,b.source_page,b.quote,b.formula_kind,b.formula_value::text,b.currency,b.basis_inferred,b.reviewed_at::text,
+      to_jsonb(b)->>'row_kind' AS row_kind,to_jsonb(b)->>'tier' AS tier,b.conditions,b.offset_days,b.maximum_days,
+      p.file_hash AS document_hash,pg.text AS stored_page_text,to_jsonb(pg)->>'extraction_method' AS stored_method
+      FROM policy_benefits b LEFT JOIN policies p ON p.id=b.policy_id AND p.account_id=b.account_id AND ${activePredicate("p")} AND p.superseded_at IS NULL
+      LEFT JOIN policy_pages pg ON pg.policy_id=p.id AND pg.account_id=p.account_id AND pg.page_number=b.source_page
+      WHERE b.account_id=$1 AND b.policy_id=$2`,
     [accountId, policyId])).rows;
   for (const row of rows) {
     const page = row.source_page != null ? byPage.get(row.source_page) : undefined;
@@ -51,11 +108,40 @@ export async function annotateBenefitEvidence(accountId: string, policyId: strin
     const evidence = evidenceFor({ pageText: text, quote: row.quote, name: row.benefit_name,
       amount: row.formula_kind === "none" ? null : value, amountKind: row.formula_kind === "sum_insured" ? "fraction" : money ? "money" : null,
       currency: row.currency });
-    const verified = evidence.verified && (!row.basis_inferred || (evidence.start != null && basisHeadingAbove(text, evidence.start)));
+    const inlineAgrees = row.formula_kind === "fixed" ? inlineFixedEvidenceAgrees(text,row.quote,row.benefit_name,value,row.currency) : null;
+    const verified = evidence.verified && inlineAgrees !== false && (!row.basis_inferred || (evidence.start != null && basisHeadingAbove(text, evidence.start)));
+    const typedInput={name:row.benefit_name,quote:row.quote,kind:row.formula_kind,value,currency:row.currency,
+      basisInferred:row.basis_inferred===true,rowKind:row.row_kind,tier:row.tier,reviewed:!!row.reviewed_at,
+      conditions:row.conditions,offsetDays:row.offset_days,maximumDays:row.maximum_days};
+    const typed=page?.extraction_method==="native"||row.stored_method==="native"
+      ? typedBenefitAnnotationGate(text,typedInput)??typedBenefitAnnotationGate(row.stored_page_text??"",typedInput)
+      : null;
     const method: ExtractionMethod = row.reviewed_at ? "manual"
       : methods.get(evidenceKey(row.benefit_name, row.source_page, row.quote))
         ?? methodFor(row.quote && text && isTableRow(text, row.quote) ? "table" : "model", page?.extraction_method);
-    await query(
+    if(typed){
+      // Require old affirmative evidence AND exact typed role/span AND the
+      // statement-visible persisted native page/hash. When a typed probe is
+      // identified, a stale/missing page is a no-op. This is not a cross-table
+      // lifecycle lock; other geometry retains its existing verification path.
+      if(!row.document_hash?.trim()||row.stored_method!=="native"||page?.extraction_method!=="native"||row.stored_page_text!==text)continue;
+      const agrees=verified&&typed.verified&&typed.span?.start===evidence.start&&typed.span?.end===evidence.end;
+      await query(
+        `UPDATE policy_benefits b SET source_text_start=$3,source_text_end=$4,extraction_method=$5,
+          passage_verified=$6
+          WHERE b.account_id=$1 AND b.id=$2 AND b.policy_id=$7 AND b.reviewed_at IS NULL
+          AND EXISTS (SELECT 1 FROM policies p JOIN policy_pages pg ON pg.policy_id=p.id AND pg.account_id=p.account_id
+            WHERE p.account_id=b.account_id AND p.id=b.policy_id AND ${activePredicate("p")} AND p.superseded_at IS NULL
+            AND p.file_hash=$8 AND pg.page_number=b.source_page AND pg.text=$9 AND to_jsonb(pg)->>'extraction_method'='native')
+          AND b.source_page IS NOT DISTINCT FROM $10 AND b.quote IS NOT DISTINCT FROM $11 AND b.formula_kind=$12
+          AND b.formula_value IS NOT DISTINCT FROM $13::numeric AND b.currency IS NOT DISTINCT FROM $14
+          AND b.basis_inferred IS NOT DISTINCT FROM $15 AND b.conditions IS NOT DISTINCT FROM $16::jsonb
+          AND (to_jsonb(b)->>'tier') IS NOT DISTINCT FROM $17 AND (to_jsonb(b)->>'row_kind') IS NOT DISTINCT FROM $18
+          AND b.offset_days IS NOT DISTINCT FROM $19 AND b.maximum_days IS NOT DISTINCT FROM $20 AND b.benefit_name IS NOT DISTINCT FROM $21`,
+        [accountId,row.id,evidence.start,evidence.end,method,agrees,policyId,row.document_hash,row.stored_page_text,
+          row.source_page,row.quote,row.formula_kind,row.formula_value,row.currency,row.basis_inferred,JSON.stringify(row.conditions),
+          row.tier,row.row_kind,row.offset_days,row.maximum_days,row.benefit_name]);
+    }else await query(
       `UPDATE policy_benefits SET source_text_start=$3,source_text_end=$4,extraction_method=$5,passage_verified=$6 WHERE account_id=$1 AND id=$2`,
       [accountId, row.id, evidence.start, evidence.end, method, verified]);
   }
@@ -64,15 +150,26 @@ export async function annotateBenefitEvidence(accountId: string, policyId: strin
 
 /** Span, method and verification for a document's coverage rows. The name
  * checked is the insured person's name as printed. */
-export async function annotateCoverageEvidence(accountId: string, policyId: string, pages: EvidencePage[], printedNames: Map<string, string>) {
+export async function annotateCoverageEvidence(accountId: string, policyId: string, pages: EvidencePage[], printedNames: Map<string, string>, singleSchedule?: { memberId: string; name: string; contractNumber: string }) {
   await ensureEvidenceSchema();
   const byPage = new Map(pages.map((p) => [p.page_number, p]));
-  const rows = (await query<{ id: string; family_member_id: string; amount: string | null; currency: string | null; source_page: number | null; evidence_text: string | null }>(
-    `SELECT id,family_member_id,amount::text,currency,source_page,evidence_text FROM policy_coverages WHERE account_id=$1 AND policy_id=$2`, [accountId, policyId])).rows;
+  const rows = (await query<{ id: string; family_member_id: string; category: string; amount: string | null; currency: string | null; source_page: number | null; evidence_text: string | null; evidence_verified: boolean | null; confirmed: boolean | null }>(
+    `SELECT id,family_member_id,category,amount::text,currency,source_page,evidence_text,evidence_verified,confirmed FROM policy_coverages WHERE account_id=$1 AND policy_id=$2`, [accountId, policyId])).rows;
   for (const row of rows) {
     const page = row.source_page != null ? byPage.get(row.source_page) : undefined;
-    const evidence = evidenceFor({ pageText: page?.text, quote: row.evidence_text, name: printedNames.get(row.family_member_id) ?? null,
+    let evidence = evidenceFor({ pageText: page?.text, quote: row.evidence_text, name: printedNames.get(row.family_member_id) ?? null,
       amount: row.amount == null ? null : Number(row.amount), amountKind: "money", currency: row.currency });
+    if (!evidence.verified && singleSchedule?.memberId === row.family_member_id && printedNames.size === 1 &&
+        printedNames.get(row.family_member_id) === singleSchedule.name && row.confirmed === true && row.evidence_verified === true &&
+        page && row.amount != null && row.evidence_text) {
+      const check = { amount: Number(row.amount), amountKind: "money" as const, currency: row.currency };
+      const span = singleNativeScheduleSpan({ pages, sourcePage: row.source_page, quote: row.evidence_text,
+        name: singleSchedule.name, contractNumber: singleSchedule.contractNumber, category: row.category, amount: check.amount, currency: row.currency });
+      if (span && verifyPassage({ ...check, passage: row.evidence_text }) &&
+          verifyPassage({ ...check, passage: page.text.slice(span.start, span.end), name: singleSchedule.name })) {
+        evidence = { ...span, verified: true };
+      }
+    }
     await query(`UPDATE policy_coverages SET source_text_start=$3,source_text_end=$4,extraction_method=$5,passage_verified=$6 WHERE account_id=$1 AND id=$2`,
       [accountId, row.id, evidence.start, evidence.end, methodFor("model", page?.extraction_method), evidence.verified]);
   }

@@ -1,4 +1,5 @@
 import { defineConfig } from "@playwright/test";
+import path from "node:path";
 
 /**
  * Round 8 chat rendering (e2e/tests/r8-chat-render.spec.ts): the real chat
@@ -15,7 +16,7 @@ export default defineConfig({
   retries: 0,
   timeout: 90_000,
   expect: { timeout: 20_000 },
-  reporter: [["list"]],
+  reporter: [["list"],["json",{outputFile:path.resolve("e2e-results/r8-playwright.json")}]],
   use: {
     baseURL: process.env.E2E_R8_BASE_URL ?? "http://localhost:3200",
     actionTimeout: 15_000,

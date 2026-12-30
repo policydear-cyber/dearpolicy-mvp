@@ -10,6 +10,10 @@ import path from "node:path";
 
 export const JOB_RUNNER_ROUTE = "app/api/internal/jobs/run/route.ts";
 export const JOB_RUNNER_PATH = "/api/internal/jobs/run";
+export const MAINTENANCE_ROUTE = "app/api/internal/jobs/maintenance/route.ts";
+export const MAINTENANCE_PATH = "/api/internal/jobs/maintenance";
+export const MAINTENANCE_CRON = "0 3 * * *";
+const DAILY_OPERATIONS = ["scrubDeletedDocuments", "purgeSoon", "bringInComingEverywhere", "settleEndedEverywhere", "forgetOldReadingRecords", "forgetOldFeedback", "forgetOldInputRecords"] as const;
 /** Interactive work (a household waiting for its upload to be scanned and
  * processed) needs the runner at least this often. */
 export const MAX_JOB_TRIGGER_INTERVAL_MINUTES = 5;
@@ -87,8 +91,14 @@ export function evaluateJobExecutionTrigger(root = process.cwd(), env: NodeJS.Pr
   else {
     try { crons = (JSON.parse(readFileSync(vercelJsonPath, "utf8")) as { crons?: typeof crons }).crons ?? []; }
     catch { codeProblems.push("vercel.json is not valid JSON"); }
-    if (!crons.some((c) => c.path === JOB_RUNNER_PATH && typeof c.schedule === "string" && c.schedule.trim().split(/\s+/).length === 5)) {
+    const runnerEntries = crons.filter((c) => c.path === JOB_RUNNER_PATH);
+    if (!runnerEntries.some((c) => typeof c.schedule === "string" && cronIntervalMinutes(c.schedule) !== null)) {
       codeProblems.push(`vercel.json has no cron entry for ${JOB_RUNNER_PATH}, so nothing on Vercel ever runs the job queue`);
+    }
+    if (runnerEntries.length > 1) codeProblems.push(`vercel.json has duplicate cron entries for ${JOB_RUNNER_PATH}`);
+    const maintenanceEntries = crons.filter((c) => c.path === MAINTENANCE_PATH);
+    if (maintenanceEntries.length !== 1 || maintenanceEntries[0].schedule?.trim() !== MAINTENANCE_CRON) {
+      codeProblems.push(`vercel.json must schedule ${MAINTENANCE_PATH} exactly once daily at ${MAINTENANCE_CRON}`);
     }
   }
   const routePath = path.join(root, JOB_RUNNER_ROUTE);
@@ -100,10 +110,30 @@ export function evaluateJobExecutionTrigger(root = process.cwd(), env: NodeJS.Pr
     if (!/runJobBatch\(\s*\{\s*jobTypes:\s*PRODUCTION_JOB_TYPES/.test(route)) codeProblems.push(`${JOB_RUNNER_ROUTE} does not run PRODUCTION_JOB_TYPES through runJobBatch()`);
     if (!/export const ROUTE_AUTH = "internal" as const/.test(route)) codeProblems.push(`${JOB_RUNNER_ROUTE} is not classified ROUTE_AUTH "internal"`);
   }
+  // Daily global work must neither disappear nor run at queue polling cadence.
+  const maintenancePath = path.join(root, MAINTENANCE_ROUTE);
+  if (!existsSync(maintenancePath)) codeProblems.push(`${MAINTENANCE_ROUTE} is missing`);
+  else {
+    const maintenance = readFileSync(maintenancePath, "utf8");
+    if (!/export\s+async\s+function\s+GET\b/.test(maintenance)) codeProblems.push(`${MAINTENANCE_ROUTE} has no GET handler`);
+    if (!/authorizeJobRunner\(/.test(maintenance)) codeProblems.push(`${MAINTENANCE_ROUTE} does not authenticate the caller with authorizeJobRunner()`);
+    if (!/export const ROUTE_AUTH = "internal" as const/.test(maintenance)) codeProblems.push(`${MAINTENANCE_ROUTE} is not classified ROUTE_AUTH "internal"`);
+    const queue = existsSync(routePath) ? readFileSync(routePath, "utf8") : "";
+    for (const operation of DAILY_OPERATIONS) {
+      const call = new RegExp(`\\bawait\\s+${operation}\\(`);
+      if (!call.test(maintenance)) codeProblems.push(`${MAINTENANCE_ROUTE} does not run ${operation}`);
+      if (call.test(queue)) codeProblems.push(`${JOB_RUNNER_ROUTE} runs daily-only ${operation}`);
+    }
+    if (maintenance.indexOf("await scrubDeletedDocuments(") > maintenance.indexOf("await purgeSoon(")) {
+      codeProblems.push(`${MAINTENANCE_ROUTE} must scrub before purging`);
+    }
+  }
   const middlewarePath = path.join(root, "middleware.ts");
   const middleware = existsSync(middlewarePath) ? readFileSync(middlewarePath, "utf8") : "";
   const internal = /const INTERNAL_CALLBACK_PATHS = new Set\(\[([\s\S]*?)\]\)/.exec(middleware)?.[1] ?? "";
   if (!internal.replace(/\/\/[^\n]*/g, "").includes(`"${JOB_RUNNER_PATH}"`)) codeProblems.push(`middleware.ts does not exempt ${JOB_RUNNER_PATH} from the session gate, so Vercel Cron would be rejected with 401`);
+
+  if (!internal.replace(/\/\/[^\n]*/g, "").includes(`"${MAINTENANCE_PATH}"`)) codeProblems.push(`middleware.ts does not exempt ${MAINTENANCE_PATH} from the session gate, so Vercel Cron would be rejected with 401`);
 
   // 4. External: a FREQUENT trigger. Vercel Hobby only allows Cron once a
   //    day, which is a backstop sweep, not a trigger for interactive uploads.
@@ -126,6 +156,6 @@ export function evaluateJobExecutionTrigger(root = process.cwd(), env: NodeJS.Pr
     codeProblems,
     configProblems,
     enqueuedJobTypes: [...enqueued].sort(),
-    summary: `${enqueued.size} enqueued job type(s) (${[...enqueued].sort().join(", ")}); cron entries: ${crons.length}; runner interval: ${interval === null ? "none" : `${interval} min`}${externalConfirmed ? " (external scheduler attested)" : ""}; ${codeProblems.length} code problem(s), ${configProblems.length} configuration problem(s)`,
+    summary: `${enqueued.size} enqueued job type(s) (${[...enqueued].sort().join(", ")}); cron entries: ${crons.length}; runner interval: ${interval === null ? "none" : `${interval} min`}${externalConfirmed ? " (external scheduler attested)" : ""}; daily maintenance schedule: ${crons.find((c) => c.path === MAINTENANCE_PATH)?.schedule ?? "none"}; ${codeProblems.length} code problem(s), ${configProblems.length} configuration problem(s)`,
   };
 }

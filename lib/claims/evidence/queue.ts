@@ -1,6 +1,7 @@
 import type { ProcessClaimEvidenceArgs } from "./pipeline";
 import { enqueueJob } from "@/lib/jobs/queue";
 import { pool } from "@/lib/db/client";
+import { guidedChatHeld,GuidedLegacyFlowHeld,GUIDED_CHAT_HELD } from "@/lib/chat/guided-mode";
 
 export const CLAIM_EVIDENCE_PROCESSING_JOB_TYPE = "claim_evidence_processing";
 
@@ -34,6 +35,7 @@ export const CLAIM_EVIDENCE_PROCESSING_JOB_TYPE = "claim_evidence_processing";
  * separate from whichever one received the HTTP upload.
  */
 export async function enqueueClaimEvidenceProcessing(args: ProcessClaimEvidenceArgs): Promise<void> {
+  if(guidedChatHeld())throw new GuidedLegacyFlowHeld(GUIDED_CHAT_HELD);
   await enqueueJob(pool, {
     jobType: CLAIM_EVIDENCE_PROCESSING_JOB_TYPE,
     idempotencyKey: args.documentId,

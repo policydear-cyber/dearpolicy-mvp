@@ -24,6 +24,7 @@ jobs:
       DEV_AUTH_ENABLED: "true"
       DEV_ACCOUNT_ID: 00000000-0000-0000-0000-000000000001
       NEXT_TELEMETRY_DISABLED: "1"
+      DEARPOLICY_BETA_GUIDED_FACTS: "0"
       E2E_R8_BASE_URL: http://localhost:3200
     steps:
       - uses: actions/checkout@v4
@@ -40,7 +41,65 @@ jobs:
           for i in $(seq 1 120); do curl -sf -o /dev/null --max-time 180 http://localhost:3200/chat && break; sleep 2; done
           for p in /chat /claims /claims/warm-up; do curl -s -o /dev/null --max-time 180 "http://localhost:3200$p" || true; done
       - name: Chat answers and claim screens render cleanly (phone, desktop, dark)
-        run: npm run e2e:r8-render
+        run: |
+          npm run e2e:r8-render -- --forbid-only
+          node -e 'const r=require("./e2e-results/r8-playwright.json"); if(r.stats?.expected!==594||r.stats?.unexpected!==0||r.stats?.flaky!==0||r.stats?.skipped!==0)throw Error("expected all 594 display cases to pass without skips"); const tests=[]; const walk=s=>{for(const p of s.specs||[])if((p.file||s.file||"").endsWith("r8-guided-facts.spec.ts"))tests.push(...p.tests);for(const c of s.suites||[])walk(c)}; for(const s of r.suites||[])walk(s); if(tests.length!==7||tests.some(t=>t.status!=="expected"||t.results?.length!==1||t.results[0].status!=="passed"))throw Error("guided display gate: expected 7 non-skipped passing cases"); console.log("guided display gate: 7 passed, 0 skipped");'
       - name: App log on failure
         if: failure()
         run: tail -n 150 logs/app.log
+
+  # Real mode layout; fixed synthetic household/API responses via browser fixtures.
+  # Separate from the existing 594 explicit-off display cases; neither mode may skip.
+  guided-entry:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mode: "1"
+            expected: 5
+          - mode: "typo"
+            expected: 2
+    env:
+      DEV_AUTH_ENABLED: "true"
+      DEV_ACCOUNT_ID: 00000000-0000-0000-0000-000000000001
+      NEXT_TELEMETRY_DISABLED: "1"
+      DEARPOLICY_BETA_GUIDED_FACTS: ${{ matrix.mode }}
+      E2E_GUIDED_ENTRY_BASE_URL: http://localhost:3200
+      E2E_GUIDED_PUBLIC_BASE_URL: http://localhost:3201
+      E2E_GUIDED_ENTRY_EXPECTED: ${{ matrix.expected }}
+      JOB_DRAIN_ON_REQUEST: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Start isolated actual guided-mode app and signed-out public app (no database or provider)
+        run: |
+          mkdir -p logs ../guided-public
+          tar --exclude=./node_modules --exclude=./.git --exclude=./.next --exclude=./logs -cf - . | (cd ../guided-public && tar -xf -)
+          # Separate build dirs: Turbopack rejects dependencies symlinked outside the project.
+          cp -al "$GITHUB_WORKSPACE/node_modules" ../guided-public/node_modules
+          nohup npx next dev -p 3200 > logs/guided-entry.log 2>&1 &
+          (cd ../guided-public && DEV_AUTH_ENABLED=false DEV_ACCOUNT_ID= nohup npx next dev -p 3201 > "$GITHUB_WORKSPACE/logs/guided-public.log" 2>&1 &)
+          for url in http://localhost:3200/chat http://localhost:3201/; do
+            ready=0
+            for i in $(seq 1 120); do
+              if curl -sf -o /dev/null --max-time 180 "$url"; then ready=1; break; fi
+              sleep 2
+            done
+            test "$ready" = 1
+          done
+      - name: Guided entry surfaces (actual server flag, mocked household APIs)
+        run: |
+          npx playwright test -c e2e/playwright.guided-entry.config.ts --forbid-only
+          node -e 'const r=require("./e2e-results/guided-entry-"+process.env.DEARPOLICY_BETA_GUIDED_FACTS+".json");const n=Number(process.env.E2E_GUIDED_ENTRY_EXPECTED);const tests=[];const walk=s=>{for(const p of s.specs||[])tests.push(...p.tests);for(const c of s.suites||[])walk(c)};for(const s of r.suites||[])walk(s);if(r.stats?.expected!==n||r.stats?.unexpected!==0||r.stats?.flaky!==0||r.stats?.skipped!==0||tests.length!==n||tests.some(t=>t.status!=="expected"||t.results?.length!==1||t.results[0].status!=="passed"))throw Error("guided entry: exact mandatory cases did not all pass");console.log("guided entry actual server mode "+process.env.DEARPOLICY_BETA_GUIDED_FACTS+": "+n+" passed, 0 skipped (mocked household APIs)");'
+      - name: App log on failure
+        if: failure()
+        run: |
+          tail -n 150 logs/guided-entry.log
+          tail -n 150 logs/guided-public.log

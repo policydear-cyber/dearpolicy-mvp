@@ -3,7 +3,16 @@ import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/icons";
 
 /** Illustrative lifestyle photography and an abridged policy excerpt; no household records or claim decision. */
-export function LandingProductPreview() {
+export function LandingProductPreview({ guided = false }: { guided?: boolean }) {
+  if (guided) return <figure className="landing-product landing-outcome-hero" data-hero-variant="care" aria-label="Illustrative policy excerpt with invented details">
+    <img className="landing-outcome-hero-photo" src="/dearpolicy-hero-care.webp" alt="" width={1200} height={800} fetchPriority="high" />
+    <div className="landing-hero-proof">
+      <div className="landing-hero-proof-head"><span className="landing-hero-proof-icon"><Icon name="pulse" /></span><div><strong>Critical illness</strong><small>Illustration · invented details</small></div></div>
+      <div className="landing-hero-proof-value"><strong>Named illnesses</strong><span>in the policy</span></div>
+      <p className="landing-hero-proof-condition">As listed in the schedule.</p>
+      <div className="landing-hero-proof-source"><Icon name="documents" /><span>Harbourline CI Protect<br /><b>Policy schedule · Page 1</b></span></div>
+    </div>
+  </figure>;
   return <figure className="landing-product landing-outcome-hero" data-hero-variant="care" aria-label="Illustrative policy excerpt with invented details">
     <img className="landing-outcome-hero-photo" src="/dearpolicy-hero-care.webp" alt="" width={1200} height={800} fetchPriority="high" />
     <div className="landing-hero-proof">

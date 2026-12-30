@@ -87,7 +87,7 @@ export async function recordClaimProgress(args:{accountId:string;familyMemberId:
   facts:SubjectFacts;eventSummary:string;claimCategory:string|null;pendingQuestion:ClaimQuestion}){
   const facts=claimFactsFromSubject(args.facts);
   await ensureClaimRecordSchema();
-  const session=await findClaimFor(args)??await createClaimSession(args.accountId,args.familyMemberId);
+  const session=await findClaimFor(args)??await createClaimSession(args.accountId,args.familyMemberId,args.conversationId);
   await query(`UPDATE claim_sessions SET status='fact_finding',event_type=$1,event_summary=$2,facts=$3::jsonb,pending_question=$4::jsonb,completed_at=NULL,updated_at=now(),
       conversation_id=COALESCE(conversation_id,$5),claim_category=COALESCE($6,claim_category)
     WHERE id=$7 AND account_id=$8 AND family_member_id=$9`,
@@ -106,7 +106,7 @@ export async function recordClaim(args:{accountId:string;familyMemberId:string;e
   const facts=claimFactsFromSubject(args.facts);
   if(args.claimedAmount!==undefined)facts.claimedAmount=args.claimedAmount;
   await ensureClaimRecordSchema();
-  const session=await findClaimFor(args)??await createClaimSession(args.accountId,args.familyMemberId);
+  const session=await findClaimFor(args)??await createClaimSession(args.accountId,args.familyMemberId,args.conversationId);
   const eventSummary=eventNameToStore(args.eventSummary,session.event_summary);
   const packet:ClaimDecisionPacket={
     sessionId:session.id,eventSummary,facts,knownFacts:args.knownFacts,missingFacts:args.missingFacts,

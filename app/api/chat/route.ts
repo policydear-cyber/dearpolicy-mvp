@@ -15,6 +15,8 @@ import { overSpendCap, SPEND_LIMIT_TEXT, SpendCheckUnavailable, SPEND_CHECK_UNAV
 import { takeQuestion, PlanCheckUnavailable } from "@/lib/billing/household-plan";
 import { limitForCaller } from "@/lib/billing/limit-for-caller";
 import { recorded } from "@/lib/inputs/record";
+import { guidedChatHeld,GUIDED_CHAT_HELD } from "@/lib/chat/guided-mode";
+import { notAnInput } from "@/lib/inputs/context";
 import { anotherHouseholdIsOpen } from "@/lib/household/shown-household";
 
 const ANOTHER_HOUSEHOLD_MESSAGE="Your question wasn\u2019t sent, because this page shows a household that isn\u2019t the one open now. Refresh the page, then ask again.";
@@ -41,6 +43,7 @@ export const POST = recorded("question", "ask", async (request:NextRequest) => {
   try{
     const {household,...body}=BodySchema.parse(await request.json().catch(()=>({})));
     const ctx=await requireHouseholdContext(request),accountId=ctx.householdId;
+    if(guidedChatHeld()){notAnInput();return NextResponse.json({error:GUIDED_CHAT_HELD},{status:409,headers:{"Cache-Control":"no-store"}});}
     // Left open on one household while another was opened in another tab: the question would be answered from, and saved to,
     // the other one (Critic 2, PR 1556). Refused before anything is read, queued or counted.
     if(anotherHouseholdIsOpen(accountId,household))return NextResponse.json({error:ANOTHER_HOUSEHOLD_MESSAGE,code:"another_household_open"},{status:409});

@@ -20,6 +20,7 @@ async function open(page: Page, special: (route: Route, method: string, path: st
   await page.route("**/api/**", async (route) => {
     const p = new URL(route.request().url()).pathname, m = route.request().method();
     if (await special(route, m, p)) return;
+    if (p === "/api/chat/guided" && m === "GET") return json(route, { enabled: false });
     if (p === "/api/family") return json(route, { family: [{ id: "m1", display_name: "Alex Tan", relationship: "self", policy_count: 1 }] });
     if (p === "/api/household") return json(route, { activeHouseholdId: "h1", activeHouseholdName: "The Tan family", activeHouseholdCurrency: "SGD", memberships: [{ householdId: "h1", userId: "u1", role: "owner" }], households: [] });
     if (p === "/api/policies") return json(route, { policies: [{ id: "p1", policy_name: "Family Shield", insurer_name: "Cedar Mutual", processing_status: "ready", linked_people: [] }] });

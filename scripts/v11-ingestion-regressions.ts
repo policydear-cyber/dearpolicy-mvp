@@ -49,6 +49,50 @@ async function partA() {
   const { readFile } = await import("node:fs/promises");
   console.log("A. pure");
 
+  await t("E1: exact single native named schedule header can bind a distant qualified row without guessing", async () => {
+    const { singleNativeScheduleSpan } = await import("@/lib/documents/single-native-schedule-evidence");
+    const quote = "Death sum assured: S$250,000, until age 65";
+    const text = ["EquaLife Policy Schedule","Life assured: Avery Example","Policy number: X-1","Date of issue: 15/03/2025",
+      "Effective date: 2025-01-01",quote,"Page 1 of 2"].join("\n");
+    const pages = [{page_number:1,text,extraction_method:"native"},{page_number:2,text:"Administrative information",extraction_method:"native"}];
+    const input={pages,sourcePage:1,quote,name:"Avery Example",contractNumber:"X-1",category:"Death",amount:250000,currency:"SGD"};
+    const base=ev.evidenceFor({pageText:text,quote,name:input.name,amount:input.amount,currency:input.currency,amountKind:"money"});
+    assert.equal(base.verified,false,"old two-line proximity does not reach the genuine header");
+    const positive=(p=pages)=>{
+      const span=singleNativeScheduleSpan({...input,pages:p});assert.ok(span);
+      const passage=p[0].text.slice(span.start,span.end);
+      assert.ok(passage.startsWith("Life assured: Avery Example"));assert.ok(passage.endsWith(quote));
+      assert.equal(ev.verifyPassage({passage, name:input.name,amount:input.amount,currency:input.currency,amountKind:"money"}),true);
+      assert.equal(ev.verifyPassage({passage:quote,amount:input.amount,currency:input.currency,amountKind:"money"}),true);
+    };
+    positive();positive([{...pages[0],text:text.replaceAll("\n","\r\n")},pages[1]]);
+    positive([{...pages[0],text:text.replace("Policy number: X-1","Policy number: X . 1")},pages[1]]);
+    const changed=(t:string)=>[{...pages[0],text:t},pages[1]];
+    const other=(t:string)=>[pages[0],{...pages[1],text:t}];
+    for (const patch of [
+      {pages:changed(text.replace("Avery Example","Rowan Example"))},{pages:changed(text.replace("Avery Example","Avery"))},
+      {pages:changed(text+"\nLife assured: Avery Example")},{pages:other("Additional insured Rowan Example")},
+      {pages:other("Joint lives: Avery Example and Rowan Example")},{pages:other("Death benefit (age 65+): S$300,000")},
+      {pages:changed(text+"\n"+quote)},{pages:[{...pages[0],extraction_method:"ocr"},pages[1]]},
+      {pages:[pages[0],{...pages[1],extraction_method:"unchecked"}]},{sourcePage:3},
+      {pages:[{...pages[0],extraction_method:null},pages[1]]},{pages:[pages[0],{...pages[1],page_number:3}]},
+      {amount:300000},{currency:"USD"},{quote:"Death sum assured: S$250,000"},
+      {category:"Critical Illness"},{category:"Personal Accident"},{category:"Early Critical Illness"},{category:"Total Permanent Disability"},{category:"Other"},
+      {pages:changed(text.replace("Page 1 of 2","This benefit is payable only upon survival."))},
+      {pages:changed(text.replace("Effective date: 2025-01-01","A separate condition applies"))},
+      {pages:changed(text.replace(quote,"Death sum assured: S$250,000 or S$300,000")),quote:"Death sum assured: S$250,000 or S$300,000"},
+      {pages:changed(text.replace("Policy number: X-1","Policy number: Y-9"))},{contractNumber:"Y-9"},{contractNumber:"TB"+"D"},
+      {pages:changed(text.replace("Policy number: X-1\n",""))},{pages:other("Policy No. Y-9")},{pages:other("Policy numberX-1")},
+      {pages:other("Group policy number: X-1")},{pages:changed(text+"\nSubject to survival.")},
+      {pages:other("Subject to survival.")},{pages:other("Policy terms\nSubject to survival.")},
+    ]) assert.equal(singleNativeScheduleSpan({...input,...patch}),null);
+    for (const [category, otherQuote] of [["Critical Illness","Critical illness sum assured: S$250,000, until age 65"],["Personal Accident","Personal accident sum insured: S$250,000, until age 65"]] as const) {
+      const otherPages=changed(text.replace(quote,otherQuote));
+      assert.ok(singleNativeScheduleSpan({...input,pages:otherPages,quote:otherQuote,category}));
+      assert.equal(singleNativeScheduleSpan({...input,pages:otherPages,quote:otherQuote,category:"Death"}),null);
+    }
+    positive();
+  });
   await t("E1: passage located in the stored page text across tabs/case, offsets into the original text", () => {
     const page = "Schedule of Benefits\nFracture of arm\tS$1,000\nAccident medical reimbursement\tUp to S$2,000 per accident";
     const span = ev.locatePassage(page, "fracture of arm S$1,000")!;
@@ -497,14 +541,14 @@ async function greyPng() {
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
 }
 type Row = [string, string];
-async function schedulePdf(opts: { product: string; policyNumber: string; insured: string; pages: (string | Row)[][]; sumInsured?: number; category?: string }) {
+async function schedulePdf(opts: { product: string; policyNumber: string; insured: string; pages: (string | Row)[][]; sumInsured?: number; category?: string; coverageLine?: string }) {
   const { PDFDocument, StandardFonts } = await import("pdf-lib");
   const doc = await PDFDocument.create();
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const category = opts.category ?? "Personal Accident";
-  const evidence = `${category} cover with a Sum Insured of S$${(opts.sumInsured ?? 100000).toLocaleString("en-US")} for ${opts.insured}.`;
+  const evidence = opts.coverageLine ?? `${category} cover with a Sum Insured of S$${(opts.sumInsured ?? 100000).toLocaleString("en-US")} for ${opts.insured}.`;
   const first: (string | Row)[] = [`${opts.product} Policy Schedule`, "SYNTHETIC TEST DOCUMENT - NOT A REAL POLICY", "Issued by Synthetic Test Assurance (fictitious)",
-    ["Policy number", opts.policyNumber], ["Insured person", opts.insured], ["Date of issue", "15/03/2025"], ["Effective date", "2025-01-01"], evidence];
+    ["Policy number", opts.policyNumber], ["Insured person", opts.insured], ["Date of issue", "15/03/2025"], ["Effective date", "2025-01-01"], ...(opts.coverageLine ? ["Schedule of Benefits"] : []), evidence];
   const payload = {
     documentType: "Policy Schedule", documentRole: "personal_schedule", documentNotes: [], insurer: "Synthetic Test Assurance (fictitious)",
     productName: opts.product, productsMentioned: [], policyNumber: opts.policyNumber, groupPolicyNumber: null, policyType: "Personal Accident",
@@ -581,6 +625,45 @@ async function partB() {
     Number((await rows(`SELECT count(*)::int n FROM model_executions WHERE resource_ref=$1 AND operation=$2`, [pseudonymizeId(policyId), operation]))[0].n);
 
   try {
+    await t("E1: real native PDF processing annotates the exact distant-header qualified limit", async () => {
+      const actor=randomUUID(), account=await ensureDefaultHousehold(actor,`${PREFIX}-HeaderEvidence`);
+      const name="Avery Example", selected=await member(account,name), quote="Personal accident sum insured: S$250,000, until age 65";
+      const bytes=await schedulePdf({
+        product:"Synthetic Header Plan",policyNumber:"SYNTHETIC-HEADER-1",insured:name,pages:[],sumInsured:250000,category:"Personal Accident",coverageLine:quote
+      });
+      const policyId=await ingest(account,selected,`${PREFIX}-header-evidence.pdf`,bytes);
+      const [p]=await rows("SELECT processing_status,document_role,personal_coverage_confirmed,policy_number,file_hash,quarantine_status,scan_provider,scanned_at FROM policies WHERE account_id=$1 AND id=$2",[account,policyId]);
+      assert.equal(p.processing_status,"ready");assert.equal(p.document_role,"personal_schedule");assert.equal(p.personal_coverage_confirmed,true);
+      assert.equal(p.policy_number,"SYNTHETIC-HEADER-1");assert.equal(p.file_hash,createHash("sha256").update(bytes).digest("hex"));
+      assert.equal(p.quarantine_status,"scan_clean");assert.equal(p.scan_provider,"v11-regression");assert.ok(p.scanned_at);
+      const all=await rows("SELECT family_member_id,category,amount::float,currency,source_page,evidence_text,evidence_verified,confirmed,passage_verified,source_text_start,source_text_end FROM policy_coverages WHERE account_id=$1 AND policy_id=$2",[account,policyId]);
+      assert.equal(all.length,1);const cov=all[0];
+      assert.equal(cov.family_member_id,selected);assert.equal(cov.category,"Personal Accident");assert.equal(cov.amount,250000);assert.equal(cov.currency,"SGD");
+      assert.equal(cov.source_page,1);assert.equal(cov.evidence_text,quote);
+      assert.equal(cov.evidence_verified,true);assert.equal(cov.confirmed,true);assert.equal(cov.passage_verified,true);
+      const [pg]=await rows("SELECT text,extraction_method FROM policy_pages WHERE account_id=$1 AND policy_id=$2 AND page_number=1",[account,policyId]);
+      assert.equal(pg.extraction_method,"native");
+      const passage=pg.text.slice(cov.source_text_start,cov.source_text_end);
+      assert.match(passage,/Insured person\s*[:\t]?\s*Avery Example/i);assert.ok(passage.endsWith(quote));
+      // Equal amount and exact printed quote must not certify a mismatched
+      // stored topic. Exercise actual annotation, then restore the real row.
+      const { annotateCoverageEvidence }=await import("@/lib/documents/evidence-store");
+      const sourcePages=await rows("SELECT page_number,text,extraction_method FROM policy_pages WHERE account_id=$1 AND policy_id=$2 ORDER BY page_number",[account,policyId]);
+      const annotate=()=>annotateCoverageEvidence(account,policyId,sourcePages,new Map([[selected,name]]),{memberId:selected,name,contractNumber:"SYNTHETIC-HEADER-1"});
+      try {
+        await pool.query("UPDATE policy_coverages SET category='Critical Illness' WHERE account_id=$1 AND policy_id=$2 AND family_member_id=$3",[account,policyId,selected]);
+        await annotate();
+        const [wrong]=await rows("SELECT passage_verified,evidence_text,amount::float,currency FROM policy_coverages WHERE account_id=$1 AND policy_id=$2 AND family_member_id=$3",[account,policyId,selected]);
+        assert.equal(wrong.passage_verified,false);assert.equal(wrong.evidence_text,quote);assert.equal(wrong.amount,250000);assert.equal(wrong.currency,"SGD");
+      } finally {
+        await pool.query("UPDATE policy_coverages SET category='Personal Accident' WHERE account_id=$1 AND policy_id=$2 AND family_member_id=$3",[account,policyId,selected]);
+        await annotate();
+      }
+      const [restored]=await rows("SELECT passage_verified,category,evidence_text,source_text_start,source_text_end FROM policy_coverages WHERE account_id=$1 AND policy_id=$2 AND family_member_id=$3",[account,policyId,selected]);
+      assert.equal(restored.passage_verified,true);assert.equal(restored.category,"Personal Accident");assert.equal(restored.evidence_text,quote);
+      assert.equal(pg.text.slice(restored.source_text_start,restored.source_text_end),passage);
+      if (process.env.DEARPOLICY_DISPOSABLE_DB === "1") assert.deepEqual((globalThis as {__refusedRequests?: string[]}).__refusedRequests, [], "required DB run must preload the network guard and make no outside request");
+    });
     const accidentFixture = fixtures.find((f) => f.key === "accident-pdf")!;
     const accident = await ingest(a, josephine, accidentFixture.name, accidentFixture.buffer);
     await t("E1: every benefit row has page, exact span, extraction_method and a code verification", async () => {
@@ -871,6 +954,438 @@ async function partB() {
       const [row] = await rows(`SELECT passage_verified,source_text_start FROM policy_benefits WHERE policy_id=$1 AND formula_value=1000000`, [injected]);
       assert.equal(row.passage_verified, false);
       assert.notEqual(row.source_text_start, null, "the passage was found -- and still refused");
+    });
+    await t("E6: a printed inline percentage is the calculated amount, never its operand or a clipped qualifier", async () => {
+      const { inlineFixedEvidenceAgrees } = await import("@/lib/documents/evidence-store");
+      const { parseBenefitValue } = await import("@/lib/policies/benefit-rows");
+      const line="Loss of speech\t25% of S$5,000", label="Loss of speech";
+      const check=(page:string,quote:string,amount:number,currency="SGD")=>inlineFixedEvidenceAgrees(page,quote,label,amount,currency);
+      assert.equal(check(line,line,1250),true);
+      for(const amount of [25,5000,65,1500])assert.equal(check(line,line,amount),false);
+      for(const tail of [", limited to S$800",", maximum S$800"," subject to age 65"," or another benefit"]){
+        assert.equal(check(line+tail,line,1250),false);
+        assert.equal(parseBenefitValue("25% of S$5,000"+tail),null);
+      }
+      for(const continuation of ["During overseas travel only","Maximum\tS$800","Subject to age 65","for named injuries only"])
+        assert.equal(check(line+"\n"+continuation,line,1250),false);
+      for(const continuation of ["Cap\tS$800","Overall maximum\tS$800","This benefit is limited to\tS$800","Ceiling\tS$800","Whichever is lesser\tS$800","Overseas travel only\tS$800","Alternative maximum\tS$800","During overseas travel only","Subject to age 65"]){
+        assert.equal(check(line+"\n"+continuation,line,1250),false);
+        assert.equal(check(continuation+"\n"+line,line,1250),false);
+      }
+      assert.equal(check("Fracture of arm\tS$1,000\n"+line,line,1250),true);
+      assert.equal(check("Schedule of Benefits\n"+line+"\nPage 1 of 1",line,1250),true);
+      assert.equal(check(line+"\nFracture of arm\tS$1,000",line,1250),true);
+      assert.equal(check(line+"\n"+line,line,1250),false);
+      assert.equal(check(line,line,1250,"USD"),false);
+      const explicit=label+"\tS$1,250 (25% of S$5,000)";
+      assert.equal(check(explicit,explicit,1250),true);assert.equal(check(explicit,explicit,5000),false);
+      const wrong=label+"\tS$1,500 (25% of S$5,000)";
+      assert.equal(check(wrong,wrong,1500),false);
+      assert.equal(check(label+"\tS$5,000",label+"\tS$5,000",5000),null);
+      assert.equal(parseBenefitValue("25.00% of S$5,000")?.value,1250);
+      // Ordinary real synthetic PDF ingest and persisted annotation, no manually seeded source text.
+      const inline=await ingest(a,josephine,`${PREFIX}-inline-limit.pdf`,await schedulePdf({product:`${PREFIX}-InlinePA`,policyNumber:`${PREFIX}-IL-001`,insured,
+        pages:[["Schedule of Benefits",["Loss of speech","25% of S$5,000"],["Fracture of arm","S$1,000"]]]}));
+      const pages=await rows(`SELECT page_number,text,extraction_method FROM policy_pages WHERE policy_id=$1`,[inline]);
+      const own=(await rows(`SELECT id,formula_value::float v,currency,source_page,quote,passage_verified FROM policy_benefits WHERE policy_id=$1 AND benefit_name=$2`,[inline,label]));
+      assert.equal(own.length,1);assert.equal(own[0].v,1250);assert.equal(own[0].currency,"SGD");assert.equal(own[0].passage_verified,true);
+      assert.equal(own[0].source_page,2);assert.match(own[0].quote,/25% of S\$5,000/);
+      for(const [value,verified] of [[25,false],[5000,false],[1250,true]] as const){
+        await pool.query(`UPDATE policy_benefits SET formula_value=$2 WHERE id=$1 AND account_id=$3`,[own[0].id,value,a]);
+        await annotateBenefitEvidence(a,inline,pages);
+        const [updated]=await rows(`SELECT passage_verified,source_text_start,source_text_end FROM policy_benefits WHERE id=$1 AND account_id=$2`,[own[0].id,a]);
+        assert.equal(updated.passage_verified,verified);assert.notEqual(updated.source_text_start,null);assert.notEqual(updated.source_text_end,null);
+      }
+      const [fixed]=await rows(`SELECT formula_value::float v,passage_verified FROM policy_benefits WHERE policy_id=$1 AND benefit_name='Fracture of arm'`,[inline]);
+      assert.equal(fixed.v,1000);assert.equal(fixed.passage_verified,true);
+    });
+    await t("E6: native typed fixed-rule annotation agrees with the current whole source and holds wrong numeric roles", async () => {
+      const { typedBenefitAnnotationGate }=await import("@/lib/documents/typed-monetary-proof");
+      const { evidenceFor }=await import("@/lib/documents/evidence");
+      const entries=[
+        {name:"Loss of speech",cell:"25% of S$5,000",good:1250,bad:[25,5000],conditions:[]},
+        {name:"Loss of hearing",cell:"S$1,250 (25% of S$5,000)",good:1250,bad:[25,5000,1500],conditions:[]},
+        {name:"Fracture of arm",cell:"S$500, until age 65",good:500,bad:[65],conditions:["until age 65"]},
+        {name:"Fracture of leg",cell:"S$100 per day",good:null,bad:[100],conditions:[]},
+        {name:"Loss of sight",cell:"up to S$800 per event",good:null,bad:[800],conditions:[]},
+        {name:"Loss of limb",cell:"20 per cent of S$5,000",good:1000,bad:[20,5000],conditions:[]},
+        {name:"Loss of eye",cell:"10–25% of S$5,000",good:null,bad:[25,5000],conditions:[]},
+      ] as const;
+      const product=`${PREFIX}-TypedSourcePA`;
+      const doc=await ingest(a,josephine,`${PREFIX}-typed-source.pdf`,await schedulePdf({product,policyNumber:`${PREFIX}-TYP-001`,insured,
+        pages:entries.map((e,i)=>["Schedule of Benefits",[e.name,e.cell] as Row,...(i===0?[["Fracture of arm","S$1,000"] as Row]:[])])}));
+      const pages=await rows(`SELECT page_number,text,extraction_method FROM policy_pages WHERE account_id=$1 AND policy_id=$2 ORDER BY page_number`,[a,doc]);
+      const canonical=(s:string)=>s.replace(/\s+/g," ").trim();
+      for(const [i,e] of entries.entries()){
+        const pageNumber=i+2,page=pages.find(p=>p.page_number===pageNumber);
+        assert.equal(page.extraction_method,"native");assert.ok(canonical(page.text).includes(canonical(e.name+" "+e.cell)));
+        const [base]=await rows(`SELECT id,benefit_name,quote,formula_kind,formula_value::text,currency,conditions,basis_inferred,offset_days,maximum_days,tier,row_kind,reviewed_at,passage_verified,source_text_start,source_text_end FROM policy_benefits WHERE account_id=$1 AND policy_id=$2 AND benefit_name=$3 AND source_page=$4`,[a,doc,e.name,pageNumber]);
+        assert.ok(base&&!base.reviewed_at,e.name);
+        const quote=base.quote;assert.equal(canonical(quote),canonical(e.name+" "+e.cell));
+        const checkInput={name:e.name,quote,kind:"fixed",value:e.good,currency:"SGD",basisInferred:false,rowKind:"benefit",tier:null,reviewed:false,conditions:[...e.conditions],offsetDays:null,maximumDays:null};
+        if(e.good!=null)assert.equal(typedBenefitAnnotationGate(page.text,checkInput)?.verified,true,e.name);
+        if(i===0){
+          // Test the normal worker result BEFORE any synthetic row mutation.
+          assert.equal(base.formula_kind,"fixed");assert.equal(Number(base.formula_value),1250);
+          assert.equal(base.currency,"SGD");assert.equal(base.basis_inferred,false);
+          assert.deepEqual(base.conditions,[]);assert.equal(base.passage_verified,true);
+          assert.equal(canonical(page.text.slice(base.source_text_start,base.source_text_end)),canonical(quote));
+          const [neighbor]=await rows("SELECT formula_value::float v,passage_verified FROM policy_benefits WHERE account_id=$1 AND policy_id=$2 AND source_page=$3 AND benefit_name='Fracture of arm'",[a,doc,pageNumber]);
+          assert.equal(neighbor.v,1000);assert.equal(neighbor.passage_verified,true);
+          for(const label of ["Co-insurance (you pay)","Your co-insurance","Annual premium","Member contribution","Unclassified amount","Deductible for this benefit"]){
+            const full=label+"\t25% of S$5,000";
+            assert.equal(typedBenefitAnnotationGate(full,{...checkInput,name:label,quote:full})?.verified,false,label);
+          }
+          assert.equal(typedBenefitAnnotationGate(page.text,{...checkInput,conditions:["until age 70"]})?.verified,false);
+        }
+        if(i===2){
+          assert.equal(typedBenefitAnnotationGate(page.text,{...checkInput,conditions:["until age 65","until age 70"]})?.verified,false);
+          assert.equal(typedBenefitAnnotationGate(page.text,{...checkInput,conditions:["until age 65","subject to an unspecified restriction"]})?.verified,false);
+        }
+        for(const value of [...e.bad,...(e.good==null?[]:[e.good])]){
+          // Mutate only the synthetic model-shaped formula/conditions, never the actual stored source or verification bit.
+          await pool.query(`UPDATE policy_benefits SET formula_kind='fixed',formula_value=$2,currency='SGD',conditions=$3::jsonb,basis_inferred=false,offset_days=NULL,maximum_days=NULL,tier=NULL,row_kind='benefit' WHERE account_id=$4 AND id=$1`,[base.id,value,JSON.stringify(e.conditions),a]);
+          await annotateBenefitEvidence(a,doc,pages);
+          const [stored]=await rows(`SELECT passage_verified,source_text_start,source_text_end FROM policy_benefits WHERE account_id=$1 AND id=$2`,[a,base.id]);
+          const old=evidenceFor({pageText:page.text,quote,name:e.name,amount:value,amountKind:"money",currency:"SGD"});
+          // Unsupported literal results must not become newly verified. Numeric operands or wrong role never verify.
+          const expected=value===e.good&&old.verified;
+          assert.equal(stored.passage_verified,expected,e.name+" "+value);
+          if(expected)assert.equal(canonical(page.text.slice(stored.source_text_start,stored.source_text_end)),canonical(quote),e.name);
+        }
+        if(i===0){
+          const stale=pages.map(p=>p.page_number===pageNumber?{...p,text:p.text.replace("Page "+pageNumber,"Stale page "+pageNumber)}:p);
+          assert.notEqual(stale.find(p=>p.page_number===pageNumber).text,page.text);
+          await annotateBenefitEvidence(a,doc,stale);
+          const [held]=await rows(`SELECT passage_verified FROM policy_benefits WHERE account_id=$1 AND id=$2`,[a,base.id]);
+          assert.equal(held.passage_verified,true,"stale passed page is a no-op on current evidence");
+          await pool.query(`UPDATE policy_benefits SET formula_value=25 WHERE account_id=$1 AND id=$2`,[a,base.id]);
+          await annotateBenefitEvidence(a,doc,pages);
+          await annotateBenefitEvidence(a,doc,stale);
+          const [wrong]=await rows(`SELECT passage_verified FROM policy_benefits WHERE account_id=$1 AND id=$2`,[a,base.id]);
+          assert.equal(wrong.passage_verified,false,"stale page cannot promote a held result");
+          await pool.query(`UPDATE policy_benefits SET formula_value=1250 WHERE account_id=$1 AND id=$2`,[a,base.id]);
+          await annotateBenefitEvidence(a,doc,pages);
+          const [again]=await rows(`SELECT passage_verified FROM policy_benefits WHERE account_id=$1 AND id=$2`,[a,base.id]);
+          assert.equal(again.passage_verified,true,"current source restores the preexisting verified result");
+          // Interpose a committed rename immediately before the real annotation
+          // UPDATE. This tests row CAS, not an artificial source or pass-bit seed.
+          await pool.query("UPDATE policy_benefits SET formula_value=25 WHERE account_id=$1 AND id=$2",[a,base.id]);
+          await annotateBenefitEvidence(a,doc,pages);
+          await pool.query("UPDATE policy_benefits SET formula_value=1250 WHERE account_id=$1 AND id=$2",[a,base.id]);
+          const originalQuery=pool.query;
+          let interposed=false;
+          pool.query=(async (sql:string,params:unknown[])=>{
+            if(!interposed&&sql.includes("UPDATE policy_benefits b SET source_text_start")&&params[1]===base.id){
+              interposed=true;
+              await Reflect.apply(originalQuery,pool,["UPDATE policy_benefits SET benefit_name='Loss of hearing' WHERE account_id=$1 AND id=$2",[a,base.id]]);
+            }
+            return Reflect.apply(originalQuery,pool,[sql,params]);
+          }) as typeof pool.query;
+          try{await annotateBenefitEvidence(a,doc,pages);}finally{pool.query=originalQuery;}
+          assert.equal(interposed,true);
+          const [renamed]=await rows("SELECT benefit_name,passage_verified FROM policy_benefits WHERE account_id=$1 AND id=$2",[a,base.id]);
+          assert.equal(renamed.benefit_name,"Loss of hearing");assert.equal(renamed.passage_verified,false);
+          await pool.query("UPDATE policy_benefits SET benefit_name=$3 WHERE account_id=$1 AND id=$2",[a,base.id,base.benefit_name]);
+          await annotateBenefitEvidence(a,doc,pages);
+          const [restored]=await rows("SELECT passage_verified FROM policy_benefits WHERE account_id=$1 AND id=$2",[a,base.id]);
+          assert.equal(restored.passage_verified,true);
+        }
+        if(i===0||i===2){
+          for(const conditions of i===0?[["until age 70"]]:[["until age 65","until age 70"],["until age 65","subject to a different restriction"]]){
+            await pool.query("UPDATE policy_benefits SET conditions=$3::jsonb WHERE account_id=$1 AND id=$2",[a,base.id,JSON.stringify(conditions)]);
+            await annotateBenefitEvidence(a,doc,pages);
+            const [heldCondition]=await rows("SELECT passage_verified FROM policy_benefits WHERE account_id=$1 AND id=$2",[a,base.id]);
+            assert.equal(heldCondition.passage_verified,false);
+          }
+        }
+        await pool.query(`UPDATE policy_benefits SET formula_kind=$2,formula_value=$3::numeric,currency=$4,conditions=$5::jsonb,basis_inferred=$6,offset_days=$7,maximum_days=$8,tier=$9,row_kind=$10 WHERE account_id=$11 AND id=$1`,[base.id,base.formula_kind,base.formula_value,base.currency,JSON.stringify(base.conditions),base.basis_inferred,base.offset_days,base.maximum_days,base.tier,base.row_kind,a]);
+      }
+      await annotateBenefitEvidence(a,doc,pages);
+    });
+    await t("E6: narrow sum-insured request selects structured coverage only for the explicitly printed own monetary role",async()=>{
+      const {matchesCoverageSumInsuredRequest}=await import("@/lib/chat/policy-answer");
+      const good={source:"coverage",title:"Personal Accident",quote:"Personal Accident cover with a Sum Insured of S$123,000 for Avery Example.",amount:123000,currency:"SGD"};
+      assert.equal(matchesCoverageSumInsuredRequest(good,"Avery Example"),true);
+      for(const quote of ["Personal Accident sum insured: S$123,000","Basic Personal Accident sum assured: SGD 123,000","Sum insured: S$123,000","Personal Accident sum insured is S$123,000","Personal Accident sum insured: S$123,000.","Personal Accident sum insured: S$123,000, until age 65","Personal Accident sum insured: S$123,000 for Avery Example, until age 65"]){
+        assert.equal(matchesCoverageSumInsuredRequest({...good,quote},"Avery Example"),true,quote);
+      }
+      for(const quote of ["Annual premium based on a sum insured of S$123,000","Personal Accident 25% of sum insured of S$123,000","Personal Accident expense cap S$123,000","Personal Accident sum insured of S$123,000; sum assured S$80,000","Personal Accident sum insured: US$123,000","Personal Accident sum insured: S$123,001","Personal Accident sum insured: S$123,000.000","Personal Accident sum insured: S$12,3,000","Personal Accident sum insured based on annual premium S$123,000","Personal Accident sum insured of S$100,000; cap S$123,000","Personal Accident sum insured of S$123,000 or S$200,000","Personal Accident sum insured of S$123,000–150,000","Personal Accident sum insured: S$123,000 × 2","Personal Accident sum insured: S$123,000 times 2","Personal Accident sum insured: S$123,000 x2","Personal Accident sum insured: S$123,000 + 500","Personal Accident sum insured: S$123,000 / 2","Personal Accident sum insured: S$123,000 subject to 5%","Personal Accident sum insured: S$123,000 or actual expenses","Personal Accident sum insured: S$123,000 per year","Personal Accident sum insured: S$123,000, whichever is lesser","Personal Accident sum insured: S$123,000 reduced to 80,000 at age 65","Personal Accident sum insured: S$123,000 subject to maximum 80,000","Personal Accident sum insured: S$123,000 less 25,000","Annual premium\nPersonal Accident sum insured: S$123,000","Personal Accident sum insured: S$123,000 million","Personal Accident sum insured: S$123,000 less 20%","Personal Accident sum insured: S$123,000 for Rowan Example","Personal Accident sum insured: S$123,000 for Avery Example or Rowan Example","Personal Accident sum insured: S$123,000 until age 150","Personal Accident sum insured: S$123,000 for Avery Exampleuntil age 65"]){
+        assert.equal(matchesCoverageSumInsuredRequest({...good,quote}),false,quote);
+      }
+      assert.equal(matchesCoverageSumInsuredRequest(good),false,"named coverage requires the independently selected member");
+      for(const bad of [{source:"benefit"},{source:"premium"},{title:"Annual premium",quote:"Annual premium sum insured: S$123,000"},{title:"Deductible",quote:"Deductible sum insured: S$123,000"},{amount:0},{currency:null},{quote:null}]){
+        assert.equal(matchesCoverageSumInsuredRequest({...good,...bad},"Avery Example"),false);
+      }
+    });
+    await t("E6: direct arithmetic source cannot be reduced to its first monetary token",async()=>{
+      const {arithmeticAmountNeedsHold,arithmeticHeldSourceMatch,printedAmount,symbolicShareCapSource}=await import("@/lib/chat/policy-answer");
+      const label="Loss of speech";
+      for(const cell of ["10–25% of S$5,000","25% of S$5,000","20 per cent of S$5,000","half of HK$5,000","25% of $5,000","2 x S$5,000","25% of S$5,000, maximum S$800"]){
+        const quote=label+"\t"+cell,first=printedAmount(cell);
+        assert.equal(arithmeticAmountNeedsHold(quote,quote,cell,first.amount,first.currency),true,cell);
+      }
+      for(const title of ["Co-insurance (you pay)","Annual premium"]){
+        const cell="S$1,250 (25% of S$5,000)",line=title+"\t"+cell,first=printedAmount(cell);
+        assert.equal(arithmeticAmountNeedsHold(line,line,cell,first.amount,first.currency),true,title);
+      }
+      const multi="Loss of speech\tS$5,000\t25% of S$5,000";
+      assert.equal(arithmeticAmountNeedsHold(multi,"Loss of speech\tS$5,000","S$5,000",5000,"SGD"),true);
+      const held={line:"Loss of speech\t10–25% of S$5,000",label:"Loss of speech",value:"10–25% of S$5,000"};
+      const neighbor="Fracture of arm\tS$5,000",page=held.line+"\n"+neighbor;
+      assert.equal(arithmeticHeldSourceMatch(page,[held],"S$5,000","Loss of speech"),true);
+      assert.equal(arithmeticHeldSourceMatch(page,[held],"S$5,000","Loss of speech",held.line.indexOf("S$5,000"),held.line.length),true);
+      const neighborStart=page.lastIndexOf("S$5,000");
+      assert.equal(arithmeticHeldSourceMatch(page,[held],"S$5,000","Fracture of arm",neighborStart,page.length),false);
+      assert.equal(arithmeticHeldSourceMatch(page,[held],neighbor,"Fracture of arm"),false);
+      assert.equal(arithmeticHeldSourceMatch(page,[held],"10–25% of S$5,000","Loss of speech"),true);
+      const duplicates=neighbor+"\n"+held.line+"\n"+held.line;
+      const firstHeld=duplicates.indexOf("S$5,000",neighbor.length);
+      const secondHeld=duplicates.lastIndexOf("S$5,000");
+      assert.equal(arithmeticHeldSourceMatch(duplicates,[held,held],"S$5,000","Loss of speech",firstHeld,firstHeld+"S$5,000".length),true);
+      assert.equal(arithmeticHeldSourceMatch(duplicates,[held,held],"S$5,000","Loss of speech",secondHeld,secondHeld+"S$5,000".length),true);
+      const firstNeighbor=neighbor.indexOf("S$5,000");
+      assert.equal(arithmeticHeldSourceMatch(duplicates,[held,held],"S$5,000","Fracture of arm",firstNeighbor,firstNeighbor+"S$5,000".length),false);
+      assert.equal(arithmeticHeldSourceMatch(duplicates,[held,held],neighbor,"Fracture of arm"),false);
+      assert.equal(arithmeticHeldSourceMatch(duplicates,[held,held],neighbor),false);
+      assert.equal(arithmeticHeldSourceMatch(duplicates,[held,held],"S$5,000"),true);
+      // The historical V1 real route fixture flattens a page into one line.
+      // A genuine fixed amount must not be held by an unrelated symbolic share.
+      const flat="Schedule of Benefits - Accident Fracture of arm S$1,000 Fracture of leg S$1,500 Accident medical reimbursement Up to S$2,000 per accident Accidental death 100% of Sum Insured SYNTHETIC TEST DOCUMENT - NOT A REAL INSURANCE POLICY Page 2 of 3";
+      for(const [quote,amount,currency] of [
+        ["Fracture of arm S$1,000",1000,"SGD"],["Fracture of leg S$1,500",1500,"SGD"],
+        ["Accident medical reimbursement Up to S$2,000 per accident",2000,"SGD"],["Accidental death 100% of Sum Insured",null,null]
+      ] as const)assert.equal(arithmeticAmountNeedsHold(flat,quote,quote,amount,currency),false,quote);
+      for(const cell of ["10–25% of S$5,000","25% of HK$5,000","half of S$5,000","20 per cent of 5000","twenty five percent of SGD 5000","2 × S$5,000","25% of the limit S$5,000","25% of the stated sum S$5,000","25% of the printed sum insured: S$5,000","25% of the specified amount S$5,000"]){
+        const quote="Loss of speech "+cell,neighbor="Fracture of wrist S$5,000",source=flat+" "+quote+" "+neighbor;
+        const clipped=cell.includes("HK$")?"HK$5,000":cell.includes("SGD")?"SGD 5000":cell.includes("S$")?"S$5,000":"5000";
+        assert.equal(arithmeticAmountNeedsHold(source,quote,quote,5000,"SGD"),true,cell);
+        assert.equal(arithmeticAmountNeedsHold(source,clipped,clipped,5000,"SGD"),true,cell+" clipped denominator");
+        assert.equal(arithmeticAmountNeedsHold(source,neighbor,neighbor,5000,"SGD"),false,cell+" distinct neighbor");
+        const at=source.lastIndexOf("S$5,000");
+        assert.equal(arithmeticAmountNeedsHold(source,"S$5,000","S$5,000",5000,"SGD",at,at+"S$5,000".length,"Fracture of wrist"),false,cell+" separately bound clipped neighbor");
+      }
+      const flatHeld={line:"Loss of speech 10–25% of S$5,000",label:"Loss of speech",value:"10–25% of S$5,000"},flatNeighbor="Fracture of arm S$5,000";
+      const repeated=flatNeighbor+" "+flatHeld.line+" "+flatHeld.line;
+      assert.equal(arithmeticHeldSourceMatch(repeated,[flatHeld,flatHeld],flatNeighbor,"Fracture of arm",0,flatNeighbor.length),false);
+      for(const at of [repeated.indexOf("S$5,000",flatNeighbor.length),repeated.lastIndexOf("S$5,000")])
+        assert.equal(arithmeticHeldSourceMatch(repeated,[flatHeld,flatHeld],"S$5,000","Loss of speech",at,at+"S$5,000".length),true);
+      assert.equal(arithmeticHeldSourceMatch(repeated,[flatHeld,flatHeld],"S$5,000"),true);
+      // Symbolic share + an explicit ceiling is a separate role from a
+      // literal denominator. Preserve the printed cap wording only, never
+      // the cap as an unconditional fixed amount or a clipped operand.
+      for(const [name,cell,amount,currency] of [
+        ["Early-stage female cancers","25% of the sum assured, up to S$25,000",25000,"SGD"],
+        ["Angioplasty","10% of the sum insured, subject to a maximum of SGD 25,000 per life assured",25000,"SGD"],
+        ["Permanent disability","15% of Sum Insured, capped at RM5,000",5000,"MYR"],
+        ["Loss of speech","20% of the sum insured or A$10,000, whichever is lower",10000,"AUD"],
+        ["Loss of hearing","7.5 per cent of the sum assured, limited to US$2,500 per claim",2500,"USD"]
+      ] as const){
+        const q=name+"\t"+cell;
+        const cap=symbolicShareCapSource(q,q);assert.ok(cap,name);assert.equal(cap.amount,amount);assert.equal(cap.currency,currency);
+        assert.equal(arithmeticAmountNeedsHold(q,q,cell,amount,currency),false,name);
+        assert.equal(arithmeticAmountNeedsHold(q,q,cell,null,null),false,name+" source wording");
+        assert.equal(arithmeticAmountNeedsHold(q,q,cell,amount+1,currency),true,name+" wrong amount");
+        assert.equal(arithmeticAmountNeedsHold(q,q,cell,amount,currency==="SGD"?"USD":"SGD"),true,name+" wrong currency");
+        const raw=cell.match(/(?:S\$|SGD |RM|A\$|US\$)[\d,]+/)![0];
+        assert.equal(arithmeticAmountNeedsHold(q,raw,raw,amount,currency),true,name+" clipped cap");
+        assert.equal(symbolicShareCapSource(q+"\n"+q,q),null,name+" duplicate ambiguous");
+      }
+      for(const [name,cell] of [
+        ["Life benefit","25% of S$100,000, up to S$25,000"],
+        ["Life benefit","10–25% of the sum assured, up to S$25,000"],
+        ["Life benefit","25% of the sum assured, up to S$25,000 reduced by prior claims"],
+        ["Life benefit","25% of the sum assured, up to S$25,000 or S$10,000"],
+        ["Life benefit","25% of the sum assured or S$25,000, whichever is higher"],
+        ["Life benefit","25% of the sum assured, up to $25,000"],
+        ["Annual premium","25% of the sum assured, up to S$25,000"],
+        ["Deductible","25% of the sum assured, up to S$25,000"]
+      ]){
+        const q=name+"\t"+cell;assert.equal(symbolicShareCapSource(q,q),null,q);
+        const first=printedAmount(cell);assert.equal(arithmeticAmountNeedsHold(q,q,cell,first.amount,first.currency),true,q);
+      }
+      const symbolicFlat="Fracture of arm S$25,000 Early-stage female cancers 25% of the sum assured, up to S$25,000";
+      assert.equal(arithmeticAmountNeedsHold(symbolicFlat,"S$25,000","S$25,000",25000,"SGD"),true);
+      assert.equal(arithmeticAmountNeedsHold(symbolicFlat,"Fracture of arm S$25,000","Fracture of arm S$25,000",25000,"SGD"),false);
+      assert.equal(arithmeticAmountNeedsHold(symbolicFlat,"S$25,000","S$25,000",25000,"SGD",symbolicFlat.indexOf("S$25,000"),symbolicFlat.indexOf("S$25,000")+"S$25,000".length,"Fracture of arm"),false);
+      for(const cell of ["S$1,250 (25% of S$5,000)","S$1,000","S$100 per day","Up to S$800 per event","25% of the sum insured","25% up to S$5,000"]){
+        const quote=label+"\t"+cell,first=printedAmount(cell);
+        assert.equal(arithmeticAmountNeedsHold(quote,quote,cell,first.amount,first.currency),false,cell);
+      }
+    });
+    await t("E6: a complete symbolic share with an explicit cap is printed wording, not a fixed monetary answer",async()=>{
+      const { answerPolicyQuestion }=await import("@/lib/chat/policy-answer");
+      const personName="Typed Symbolic Cap",id=await member(a,personName),role="Loss of speech",cell="15% of the sum assured, up to S$5,000";
+      const doc=await ingest(a,id,`${PREFIX}-symbolic-share-cap.pdf`,await schedulePdf({product:`${PREFIX}-SymbolicCap`,policyNumber:`${PREFIX}-SYMBOLIC-CAP`,insured:personName,sumInsured:123000,
+        pages:[["Schedule of Benefits",[role,cell],["Fracture of arm","S$1,000"]]]}));
+      const [stored]=await rows("SELECT formula_kind,formula_value::float v,quote,source_page FROM policy_benefits WHERE account_id=$1 AND policy_id=$2 AND benefit_name=$3",[a,doc,role]);
+      assert.ok(stored);assert.equal(stored.formula_kind,"sum_insured");assert.equal(stored.v,.15);assert.equal(stored.source_page,2);assert.ok(stored.quote.replace(/\s+/g," ").includes(cell));
+      const [page]=await rows("SELECT text,extraction_method FROM policy_pages WHERE account_id=$1 AND policy_id=$2 AND page_number=2",[a,doc]);
+      assert.equal(page.extraction_method,"native");assert.ok(page.text.replace(/\s+/g," ").includes(role+" "+cell));
+      const people=[{id,display_name:personName,preferred_name:null,relationship:"other"}];
+      const answer=await answerPolicyQuestion({accountId:a,question:"What do my accident documents say about Loss of speech?",people});
+      assert.equal(answer.handled,true);assert.equal(answer.modelCalls,0);
+      const text=[answer.answer.summary,...answer.answer.details].join(" ");
+      assert.match(text,/15% of the sum assured, up to S\$5,000/i);assert.doesNotMatch(text,/amount not confirmed/i);
+      assert.ok(answer.answer.citations.some(c=>c.policyId===doc&&c.pageStart===2&&c.excerpt?.replace(/\s+/g," ").includes(cell)));
+      assert.ok(answer.answer.policyStatedLimits.every(c=>c.amount!==5000||c.citation.policyId!==doc),"the printed ceiling is not a fixed payment/card");
+      const own=await answerPolicyQuestion({accountId:a,question:"What is the fracture of arm benefit?",people});
+      assert.equal(own.handled,true);assert.ok(own.answer.policyStatedLimits.some(c=>c.amount===1000&&c.currency==="SGD"&&c.citation.policyId===doc&&c.citation.pageStart===2));
+      // The actual final source read cannot use a cached formerly unique
+      // quote after a duplicate or changed qualification appears. Synthetic
+      // page changes only, exact original native source restored each time.
+      const line=page.text.split(/\r?\n/).find((s:string)=>s.replace(/\s+/g," ").trim()===role+" "+cell);assert.ok(line);
+      for(const changed of [page.text+"\n"+line,page.text.replace(line,line+", reduced by any earlier claim")]){
+        assert.notEqual(changed,page.text);
+        try{
+          await pool.query("UPDATE policy_pages SET text=$3 WHERE account_id=$1 AND policy_id=$2 AND page_number=2",[a,doc,changed]);
+          const stale=await answerPolicyQuestion({accountId:a,question:"What do my accident documents say about Loss of speech?",people});
+          assert.equal(stale.handled,true);assert.match(stale.answer.summary,/amount not confirmed/i);
+          assert.doesNotMatch([stale.answer.summary,...stale.answer.details].join(" "),/S\$5,000/);
+          assert.ok(stale.answer.policyStatedLimits.every(c=>c.amount!==5000||c.citation.policyId!==doc));
+          for(const c of stale.answer.citations.filter(c=>c.policyId===doc&&c.excerpt?.includes(cell))){
+            assert.ok(changed.includes("reduced by any earlier claim"),"duplicate original source is ambiguous");
+            assert.ok(c.excerpt?.includes("reduced by any earlier claim"),"only complete current qualified source, never the stale capped wording");
+          }
+        }finally{await pool.query("UPDATE policy_pages SET text=$3 WHERE account_id=$1 AND policy_id=$2 AND page_number=2",[a,doc,page.text]);}
+      }
+      // Identical text but a non-native current source must not retain the
+      // native source-only role. No assumption about image blur or OCR quality.
+      try{
+        await pool.query("UPDATE policy_pages SET extraction_method='ocr' WHERE account_id=$1 AND policy_id=$2 AND page_number=2",[a,doc]);
+        const nonNative=await answerPolicyQuestion({accountId:a,question:"What do my accident documents say about Loss of speech?",people});
+        assert.equal(nonNative.handled,true);assert.match(nonNative.answer.summary,/amount not confirmed/i);
+        assert.doesNotMatch([nonNative.answer.summary,...nonNative.answer.details].join(" "),/S\$5,000|unreadable|clearer copy|blurred/i);
+        assert.ok(nonNative.answer.policyStatedLimits.every(c=>c.amount!==5000||c.citation.policyId!==doc));
+      }finally{await pool.query("UPDATE policy_pages SET extraction_method='native' WHERE account_id=$1 AND policy_id=$2 AND page_number=2",[a,doc]);}
+      const restored=await answerPolicyQuestion({accountId:a,question:"What do my accident documents say about Loss of speech?",people});
+      assert.match([restored.answer.summary,...restored.answer.details].join(" "),/15% of the sum assured, up to S\$5,000/i);
+    });
+    await t("E6: duplicate arithmetic source offsets cannot expose a clipped denominator, while the same-valued neighbor stays readable",async()=>{
+      const personName="Typed Duplicate Source",id=await member(a,personName);
+      const {answerPolicyQuestion}=await import("@/lib/chat/policy-answer");
+      const role="Loss of speech",cell="10–25% of S$5,000";
+      const doc=await ingest(a,id,PREFIX+"-duplicate-arithmetic.pdf",await schedulePdf({product:PREFIX+"-DuplicatePA",policyNumber:PREFIX+"-DUP-001",insured:personName,pages:[["Schedule of Benefits",["Fracture of arm","S$5,000"],[role,cell],[role,cell]]]}));
+      const [page]=await rows("SELECT text,extraction_method FROM policy_pages WHERE account_id=$1 AND policy_id=$2 AND page_number=2",[a,doc]);
+      assert.equal(page.extraction_method,"native");
+      const exactRows=page.text.split(/\r?\n/).filter((l:string)=>l.replace(/\s+/g," ").trim()===role+" "+cell);
+      assert.equal(exactRows.length,2);
+      const offsets=[...page.text.matchAll(/S\$5,000/g)].map((m:RegExpMatchArray)=>m.index!);
+      assert.equal(offsets.length,3);
+      const second=offsets[2];
+      const [stored]=await rows("SELECT id,quote,formula_kind,formula_value::text,currency,source_text_start,source_text_end FROM policy_benefits WHERE account_id=$1 AND policy_id=$2 AND benefit_name=$3 ORDER BY id",[a,doc,role]);
+      assert.ok(stored);
+      const person={id,display_name:personName,preferred_name:null,relationship:"other"};
+      try{
+        // Actual synthetic persisted row, deliberately misattributed to the
+        // SECOND exact duplicate's operand. No source text or pass bit seed.
+        await pool.query("UPDATE policy_benefits SET quote=$3,formula_kind='fixed',formula_value=5000,currency='SGD',source_text_start=$4,source_text_end=$5 WHERE account_id=$1 AND id=$2",[a,stored.id,"S$5,000",second,second+"S$5,000".length]);
+        const held=await answerPolicyQuestion({accountId:a,question:"What do my accident documents say about Loss of speech?",people:[person]});
+        assert.equal(held.handled,true);assert.equal(held.modelCalls,0);
+        assert.ok(held.answer.policyStatedLimits.every(f=>f.amount!==5000&&f.amount!==25&&f.amount!==10));
+        assert.doesNotMatch([held.answer.summary,...held.answer.details].join(" "),/(?:S\$|SGD\s*|\$)\s*(?:10|25|500|1250|1,250|5000|5,000)(?:\.00)?(?![\d,.])/i);
+        assert.match([held.answer.summary,...held.answer.details].join(" "),/Amount not confirmed/i);
+        assert.ok(held.answer.citations.every(c=>c.policyId!==doc||!c.excerpt?.includes(cell)),"ambiguous duplicate cannot acquire a source-only citation");
+        const own=await answerPolicyQuestion({accountId:a,question:"What is the fracture of arm amount?",people:[person]});
+        assert.equal(own.handled,true);assert.equal(own.modelCalls,0);
+        assert.ok(own.answer.policyStatedLimits.some(f=>f.amount===5000&&f.currency==="SGD"&&f.citation.policyId===doc&&f.citation.pageStart===2&&/Fracture of arm/i.test(f.quote)));
+      }finally{await pool.query("UPDATE policy_benefits SET quote=$3,formula_kind=$4,formula_value=$5::numeric,currency=$6,source_text_start=$7,source_text_end=$8 WHERE account_id=$1 AND id=$2",[a,stored.id,stored.quote,stored.formula_kind,stored.formula_value,stored.currency,stored.source_text_start,stored.source_text_end]);}
+    });
+    await t("E6: a readable unsupported rule retains its source and neighboring verified fact, unlike an unread page", async () => {
+      const { loadBenefitCatalog }=await import("@/lib/policies/benefit-catalog");
+      const { readPolicyFile }=await import("@/lib/storage");
+      const { answerPolicyQuestion }=await import("@/lib/chat/policy-answer");
+      const { unreadablePagesAdvice,notReadPagesAdvice }=await import("@/lib/documents/failure-advice");
+      const { unreadPageNumbers }=await import("@/lib/documents/upload-problems");
+      const cases=[
+        {person:"Typed Clear Cap",tag:"CAP",label:"Accidental medical expenses",cell:"Up to S$800 per event",sum:123000,formula:"expense_cap",value:800},
+        {person:"Typed Clear Formula",tag:"FORMULA",label:"Loss of speech",cell:"10–25% of S$5,000",sum:234000,formula:"none",value:null},
+      ] as const;
+      for(const c of cases){
+        const id=await member(a,c.person),product=`${PREFIX}-Clear-${c.tag}`;
+        const bytes=await schedulePdf({product,policyNumber:`${PREFIX}-CLEAR-${c.tag}`,insured:c.person,sumInsured:c.sum,
+          pages:[["Schedule of Benefits",[c.label,c.cell],["Fracture of arm","S$1,000"],...(c.value==null?[["Fracture of leg","S$5,000"] as Row]:[])]]});
+        const doc=await ingest(a,id,`${PREFIX}-clear-${c.tag}.pdf`,bytes);
+        const [policy]=await rows(`SELECT processing_status,processing_message,storage_key,file_hash,page_count FROM policies WHERE account_id=$1 AND id=$2`,[a,doc]);
+        assert.equal(policy.processing_status,"ready");assert.equal(policy.page_count,3);
+        assert.deepEqual(unreadPageNumbers(policy.processing_message),[]);
+        assert.equal(notReadPagesAdvice(policy.processing_message),null);assert.equal(unreadablePagesAdvice(policy.processing_message),null);
+        const saved=Buffer.from(await readPolicyFile(policy.storage_key));assert.ok(saved.equals(bytes));
+        assert.equal(String(policy.file_hash).replace(/^sha256:/,""),createHash("sha256").update(bytes).digest("hex"));
+        const pages=await rows(`SELECT page_number,text,extraction_method FROM policy_pages WHERE account_id=$1 AND policy_id=$2 ORDER BY page_number`,[a,doc]);
+        assert.deepEqual(pages.map(p=>[p.page_number,p.extraction_method]),[[1,"native"],[2,"native"],[3,"native"]]);
+        assert.ok(pages[1].text.replace(/\s+/g," ").includes(c.label+" "+c.cell));
+        const catalog=await loadBenefitCatalog(a,[doc]),rule=catalog.find(b=>b.benefitName===c.label);
+        assert.ok(rule);assert.equal(rule.formulaKind,c.formula);assert.equal(rule.formulaValue,c.value);
+        assert.equal(rule.sourcePage,2);assert.ok(rule.quote.replace(/\s+/g," ").includes(c.cell));
+        const [neighbor]=await rows(`SELECT formula_value::float v,passage_verified FROM policy_benefits WHERE account_id=$1 AND policy_id=$2 AND benefit_name='Fracture of arm'`,[a,doc]);
+        assert.equal(neighbor.v,1000);assert.equal(neighbor.passage_verified,true);
+        const [coverage]=await rows("SELECT c.family_member_id,c.category,c.amount::float v,c.currency,c.source_page,c.evidence_text,c.evidence_verified,c.confirmed,c.passage_verified,c.source_text_start,c.source_text_end,p.file_hash,p.lifecycle_state,p.superseded_at,p.family_member_id AS uploaded_member FROM policy_coverages c JOIN policies p ON p.id=c.policy_id AND p.account_id=c.account_id WHERE c.account_id=$1 AND c.policy_id=$2",[a,doc]);
+        assert.ok(coverage,"the authored independent coverage must exist");
+        assert.equal(coverage.family_member_id,id);assert.equal(coverage.uploaded_member,id);
+        assert.equal(coverage.category,"Personal Accident");assert.equal(coverage.v,c.sum);assert.equal(coverage.currency,"SGD");assert.equal(coverage.source_page,1);
+        assert.equal(coverage.lifecycle_state,"active");assert.equal(coverage.superseded_at,null);assert.equal(coverage.file_hash,createHash("sha256").update(bytes).digest("hex"));
+        assert.equal(coverage.evidence_verified,true);assert.equal(coverage.confirmed,true);assert.equal(coverage.passage_verified,true);
+        const coverQuote="Personal Accident cover with a Sum Insured of S$"+c.sum.toLocaleString("en-US")+" for "+c.person+".";
+        assert.equal(coverage.evidence_text,coverQuote);
+        assert.ok(pages[0].text.slice(coverage.source_text_start,coverage.source_text_end).replace(/\s+/g," ").includes(coverQuote));
+        const person={id,display_name:c.person,preferred_name:null,relationship:"other"};
+        const own=await answerPolicyQuestion({accountId:a,question:"What is the personal accident sum insured?",people:[person]});
+        assert.equal(own.handled,true);assert.equal(own.modelCalls,0);
+        const keptOwn=own.kept.filter(f=>f.policyId===doc&&f.subjectId===id&&f.amount===c.sum&&f.currency==="SGD"&&f.page===1);
+        const exactOwn=own.answer.policyStatedLimits.filter(f=>f.amount===c.sum&&f.citation.policyId===doc);
+        const reasons=own.rejected.map(r=>/household|person|version|deleted|replaced|released/i.test(r.reason)?"ownership_or_currentness":/page|passage/i.test(r.reason)?"source":/currency|unit|period|condition|row/i.test(r.reason)?"semantic":"other");
+        const diag=JSON.stringify({fixture:c.tag,keptOwn:keptOwn.length,exactCards:exactOwn.length,ownCitations:own.answer.citations.filter(x=>x.policyId===doc).length,rejected:reasons,visibleAmount:[own.answer.summary,...own.answer.details].join(" ").includes("S$"+c.sum.toLocaleString("en-US"))});
+        assert.ok(own.answer.policyStatedLimits.some(f=>f.amount===c.sum&&f.citation.policyId===doc),diag);
+        assert.ok(keptOwn.length>0,diag);
+        assert.ok(exactOwn.some(f=>f.currency==="SGD"&&f.citation.pageStart===1&&f.quote.includes(coverQuote)),diag);
+        const ask=await answerPolicyQuestion({accountId:a,question:`What do my accident documents say about ${c.label}?`,people:[person]});
+        assert.equal(ask.modelCalls,0);
+        const visible=[ask.answer.summary,...ask.answer.details].join(" ");
+        assert.doesNotMatch(visible,/\b(?:not covered|no cover|uninsured|upload a clearer copy|clearer copy)\b/i);
+        if(c.value!=null){
+          assert.equal(ask.handled,true);assert.ok(visible.trim().length>0);
+          assert.match(visible,/S\$800/);assert.match(visible,/up to|limit/i);
+          assert.ok(ask.answer.citations.some(f=>f.policyId===doc&&f.pageStart===2));
+        }else{
+          const forbidden=new Set([10,25,5000,1250,500]);
+          assert.ok(ask.answer.policyStatedLimits.every(f=>!forbidden.has(f.amount)),"readable unsupported expression cannot be a confirmed monetary limit");
+          assert.equal(ask.handled,true,"readable unsupported expression must not fall through to an invented answer");
+          assert.ok(ask.answer.citations.some(f=>f.policyId===doc&&f.pageStart===2&&f.excerpt?.includes(c.cell)),"current readable original source is cited without presenting its operand as a limit");
+          const neighborAnswer=await answerPolicyQuestion({accountId:a,question:"What are the fracture of arm and fracture of leg amounts?",people:[person]});
+          assert.equal(neighborAnswer.handled,true);assert.equal(neighborAnswer.modelCalls,0);
+          assert.ok(neighborAnswer.answer.policyStatedLimits.some(f=>f.amount===1000&&f.currency==="SGD"&&f.citation.policyId===doc&&f.citation.pageStart===2&&/Fracture of arm/i.test(f.quote)),"the separate verified neighboring fact remains useful");
+          assert.ok(neighborAnswer.answer.policyStatedLimits.every(f=>!forbidden.has(f.amount)||(f.amount===5000&&f.citation.policyId===doc&&f.citation.pageStart===2&&/Fracture of leg/i.test(f.quote))),"only the independently printed same amount may be shown in a neighboring answer");
+          assert.ok(neighborAnswer.answer.policyStatedLimits.some(f=>f.amount===5000&&f.currency==="SGD"&&f.citation.policyId===doc&&f.citation.pageStart===2&&/Fracture of leg/i.test(f.quote)),"the separately located same-amount row remains useful");
+          const [badRow]=await rows("SELECT id,quote,formula_kind,formula_value::text,currency FROM policy_benefits WHERE account_id=$1 AND policy_id=$2 AND benefit_name=$3",[a,doc,c.label]);
+          assert.ok(badRow);
+          try{
+            await pool.query("UPDATE policy_benefits SET quote=$3,formula_kind='fixed',formula_value=5000,currency='SGD' WHERE account_id=$1 AND id=$2",[a,badRow.id,"S$5,000"]);
+            const clipped=await answerPolicyQuestion({accountId:a,question:`What do my accident documents say about ${c.label}?`,people:[person]});
+            assert.equal(clipped.handled,true);assert.equal(clipped.modelCalls,0);
+            assert.ok(clipped.answer.policyStatedLimits.every(f=>!forbidden.has(f.amount)),"clipped persisted denominator cannot be a confirmed monetary limit");
+          assert.doesNotMatch([clipped.answer.summary,...clipped.answer.details].join(" "),/(?:S\$|SGD\s*|\$)\s*(?:10|25|500|1250|1,250|5000|5,000)(?:\.00)?(?![\d,.])/i);
+          }finally{await pool.query("UPDATE policy_benefits SET quote=$3,formula_kind=$4,formula_value=$5::numeric,currency=$6 WHERE account_id=$1 AND id=$2",[a,badRow.id,badRow.quote,badRow.formula_kind,badRow.formula_value,badRow.currency]);}
+          // The answer body must not present formula operands or computed
+          // candidate dollars as an answer. The independent S$1,000 benefit
+          // and S$234,000 own coverage remain legitimate.
+          assert.doesNotMatch(visible,/(?:S\$|SGD\s*|\$)\s*(?:10|25|500|1250|1,250|5000|5,000)(?:\.00)?(?![\d,.])/i);
+          // The deterministic helper may explicitly decline, in which case
+          // the caller still owes the customer an honest fallback answer.
+          // An empty declined answer is NOT customer-facing acceptance.
+          if(ask.handled){
+            assert.ok(visible.trim().length>0);
+            assert.match(visible,/(?:could not|cannot|can't|unable to)\s+(?:be\s+)?(?:verify|confirm|check|calculate)|not (?:shown|confirmed|verified)|requires? (?:review|confirmation)|insufficient evidence/i);
+          }else{
+            assert.equal(ask.answer.summary,"");assert.deepEqual(ask.answer.details,[]);
+            assert.deepEqual(ask.answer.policyStatedLimits,[]);
+            assert.equal(ask.answer.confidence,"insufficient_evidence");
+            // Actual route fallback / displayed Ask remains HOLD until a
+            // separate synthetic scripted end-to-end proof; no provider call.
+          }
+        }
+      }
+      // Real unreadable-image and transient service-not-read witnesses remain separately mandatory in documents:upload-failure-paths-test.
     });
   } finally {
     await cleanup();

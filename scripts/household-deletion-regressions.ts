@@ -93,6 +93,7 @@ async function main() {
     await db.exec(await readFile(path.resolve(file), "utf8"));
   }
   await db.exec("GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO authenticated;");
+  await db.exec(await readFile(path.resolve("scripts/fixtures/daily-learning-app-review.sql"), "utf8"));
 
   let tail = Promise.resolve();
   const acquire = async () => {
@@ -134,6 +135,11 @@ async function main() {
     await testAsync("DELETE /api/household: owner types the exact household name and it is really, permanently gone -- cascading through family members, policies, claim-evidence documents, and household bookkeeping", async () => {
       const owner = "e0000000-0000-4000-8000-000000000001";
       const householdId = await seedHousehold("The Rivera Household", owner);
+      await pool.query(`INSERT INTO daily_learning_choices(account_id,wording_version,chosen_by,owner_epoch,consent_epoch,chosen_at)
+        SELECT household_id,'daily-v1',user_id,daily_learning_role_epoch,gen_random_uuid(),clock_timestamp() FROM household_members WHERE household_id=$1 AND role='owner'`,[householdId]);
+      await pool.query("INSERT INTO daily_learning_guided_events(account_id,outcome) VALUES($1,'failed')",[householdId]);
+      assert.equal((await pool.query("SELECT 1 FROM daily_learning_choices WHERE account_id=$1",[householdId])).rows.length,1,"pre-delete choice present");
+      assert.equal((await pool.query("SELECT 1 FROM daily_learning_guided_events WHERE account_id=$1",[householdId])).rows.length,1,"pre-delete fixed guided event present");
       const memberRow = await pool.query<{ id: string }>(`INSERT INTO family_members(id,account_id,display_name,relationship) VALUES (gen_random_uuid(),$1,'Jordan','self') RETURNING id`, [householdId]);
       const familyMemberId = memberRow.rows[0].id;
       const policyRow = await pool.query<{ id: string }>(
@@ -160,6 +166,9 @@ async function main() {
       assert.equal(account.rows.length, 0, "the accounts row must be genuinely, permanently gone");
       const members = await pool.query(`SELECT 1 FROM household_members WHERE household_id=$1`, [householdId]);
       assert.equal(members.rows.length, 0, "household_members must cascade-delete");
+      assert.equal((await pool.query("SELECT 1 FROM daily_learning_choices WHERE account_id=$1",[householdId])).rows.length,0,"private choice must cascade-delete");
+      assert.equal((await pool.query("SELECT 1 FROM daily_learning_guided_events WHERE account_id=$1",[householdId])).rows.length,0,"fixed guided signals must cascade-delete");
+      console.log("nightly authority actual household DELETE route: choice and guided rows cascade");
       const family = await pool.query(`SELECT 1 FROM family_members WHERE id=$1`, [familyMemberId]);
       assert.equal(family.rows.length, 0, "family_members must cascade-delete");
       const policies = await pool.query(`SELECT 1 FROM policies WHERE id=$1`, [policyId]);

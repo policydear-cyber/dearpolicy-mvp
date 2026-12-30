@@ -1,5 +1,6 @@
 /** The public site's address and wording shared by the landing page, Learn metadata, robots.txt and the sitemap. */
 
+import { classifyGuidedEntryMode } from "@/lib/release/guided-entry-mode";
 export { SHARE_IMAGE } from "@/lib/public-site/share-image";
 
 export const SITE_NAME = "DearPolicy";
@@ -19,4 +20,9 @@ export function siteUrl(env: Record<string, string | undefined> = process.env): 
   } catch {
     return "https://dearpolicy-mvp.vercel.app";
   }
+}
+
+/** Public copy uses only the same server-owned release flag as the app gate. */
+export function publicGuidedEntryMode(env: Record<string, string | undefined> = process.env) {
+  return classifyGuidedEntryMode(env.DEARPOLICY_BETA_GUIDED_FACTS);
 }

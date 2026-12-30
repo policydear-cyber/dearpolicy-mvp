@@ -14,7 +14,7 @@ import { benefitName, benefitNames, qualifierText } from "./headline";
 import { coverSheet, kindOfName } from "@/components/cover-kinds";
 import type { Household } from "@/lib/simple-chat/library";
 import { documentId, escapeText, unreadable } from "@/lib/simple-chat/library";
-import { type ServerFigure, LEFT_OUT_AMOUNT, LEFT_OUT_FACT, docLabel, childrenSaid, conditionApplies, locateQuote, matchMember, membersNamedIn, readModelAnswer, rowWithContinuation, sentences, statesMoney, readStayRule, documentOwnWords, verifyAnswer, type StayRule } from "@/lib/simple-chat/verify";
+import { type ServerFigure, LEFT_OUT_AMOUNT, LEFT_OUT_FACT, docLabel, childrenSaid, conditionApplies, locateQuote, matchMember, membersNamedIn, readModelAnswer, stripUntrustedRowMetadata, registerCheckedRowMetadata, type CheckedRowMetadata, rowWithContinuation, sentences, statesMoney, readStayRule, documentOwnWords, verifyAnswer, type StayRule } from "@/lib/simple-chat/verify";
 import { CAP_WORDS, POLICY_START } from "./check";
 import { noteMultiple, sameNote, type Multiplier, type RowFacts } from "./multiplier";
 import { withoutChildLimit } from "./child-limit";
@@ -1034,6 +1034,8 @@ const POLICY_ONLY_WORDS = new Set(("what what's whats how much many is are does 
  * person the document is linked to and the table holds a row for is named, never only the one the model picked (live
  * 637c547: a group scheme's hospital cash named one of the two insured people). Each card is that person's own row. */
 export function amountsFromRows(json: unknown, rows: ChatRow[], household: Household, now: Date = new Date(), question = "", earlier: string[] = [], forNobody = false, withheld: WithheldRow[] = []): { json: unknown; report: RowReport } {
+  json=stripUntrustedRowMetadata(json);
+  const rowProof=new WeakMap<object,CheckedRowMetadata>();
   // A row's kind of fracture: its own name's, else the one its page prints as its table's heading (kindAbove).
   const kindCache = new Map<string, string | null>();
   const fractureKindOf = (r: ChatRow): string | null => {
@@ -1333,10 +1335,9 @@ export function amountsFromRows(json: unknown, rows: ChatRow[], household: House
       // A printed cover period never changes what a card says: every policy on file is treated as in force (DC, 31 Oct).
       // The row's own printed conditions ride with it, so a total is never worked out past a cap the model left out
       // (Critic R275 M1).
-      if (st) st.rowConditions = r.conditions;
-      // What its line prints beside the amount goes with it, and a figure the household pays is never worked out as a payout.
-      if (st && r.besideAmount) st.rowBeside = r.besideAmount;
-      if (st && r.youPay) Object.assign(st, { rowYouPay: true, perDay: null, ofBill: null, alternativeGroup: null });
+      // The proof never travels as JSON and is attached only to this object built from a checked row.
+      if (st) rowProof.set(st,{rowConditions:[...r.conditions],...(r.besideAmount?{rowBeside:r.besideAmount}:{}),...(r.youPay?{rowYouPay:true as const}:{})});
+      if (st && r.youPay) Object.assign(st, { perDay: null, ofBill: null, alternativeGroup: null });
       // A row condition paying a multiple of the amount in one case ("a compound fracture is paid at double the Section 3
       // amount"), named by the model in "multiplierNote": the card keeps the row's single amount, and the chat's checks add
       // the multiple as a condition in the note's own printed words with its figure worked out within the printed maximum
@@ -1497,7 +1498,9 @@ export function amountsFromRows(json: unknown, rows: ChatRow[], household: House
   // pass 22 Dec: "when did it happen, was an ambulance used?" was asked while S$1,250 and S$120,000 waited on the kind),
   // unless the model's own question already asks about the kind.
   const asksKind = typeof asked === "string" && new RegExp(String.raw`\b(?:${KIND_WORDS})\b`, "i").test(asked) && /\bfractur|\bbreak|\bbroken\b/i.test(asked);
-  return { json: { ...(json as object), statements, ...(ask && !asksKind ? { question: ask } : {}) }, report };
+  const checked={ ...(json as object), statements, ...(ask && !asksKind ? { question: ask } : {}) };
+  registerCheckedRowMetadata(checked,rowProof);
+  return { json:checked, report };
 }
 /** A row's section and benefit together: "Simple Fracture or Other Fracture: Arm, Elbow, Wrist or Ribs (Other Fracture)". */
 const fullName = (r: ChatRow) => [r.section, r.benefit].filter(Boolean).join(": ");

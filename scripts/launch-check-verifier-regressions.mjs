@@ -39,17 +39,19 @@
  * which was the difference between a reliable OOM and a reliable pass.
  */
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 
 let cases = 0;
 
-function runOnly(id, timeoutMs = 90_000) {
+function runOnly(id, timeoutMs = 90_000, env = process.env) {
   const result = spawnSync(process.execPath, ["--import", "tsx", "scripts/launch-check.ts", `--only=${id}`, "--json"], {
     cwd: process.cwd(),
     encoding: "utf8",
     timeout: timeoutMs,
-    env: process.env,
+    env,
   });
   assert.equal(result.status, 0, `scripts/launch-check.ts --only=${id} --json must exit 0; stderr:\n${result.stderr}`);
   const lastLine = (result.stdout ?? "").trim().split("\n").pop() ?? "";
@@ -299,34 +301,68 @@ function testPolicyStateProtectionIsSensitiveToTheRealMigrations() {
 }
 
 function testProductionJobExecutionIsSensitiveToTheRealSource() {
-  // Baseline in CI: the trigger is wired in code, but CRON_SECRET is not set
-  // in the CI environment, so the honest status is external configuration.
   const id = "production_job_execution";
-  const baseline = statusOf(runOnly(id), id);
-  assert.notEqual(baseline, "blocked_by_code", `expected no code gap at baseline, got ${baseline}`);
-  // The once-daily schedule (all Vercel Hobby allows) must never read as a
-  // sufficient trigger: at baseline the reason names it as a backstop.
-  const baselineItem = runOnly(id).find((r) => r.id === id);
-  assert.equal(baselineItem.status, "blocked_by_external_configuration", `a daily-only trigger must stay blocked, got ${baselineItem.status}`);
-  assert.match(baselineItem.blockingReason ?? "", /backstop, not a trigger/, `the daily-only trigger must be named, got: ${baselineItem.blockingReason}`);
+  const env = { ...process.env };
+  delete env.CRON_SECRET;
+  delete env.JOB_RUNNER_EXTERNAL_SCHEDULER_CONFIRMED;
+  const read = () => runOnly(id, 90_000, env);
+  const baselineItem = read().find((r) => r.id === id);
+  const baseline = baselineItem.status;
+  assert.equal(baseline, "blocked_by_external_configuration", `the native cron is wired, but CI has no CRON_SECRET: ${baseline}`);
+  assert.match(baselineItem.blockingReason ?? "", /CRON_SECRET/, "missing secret must block even with a frequent trigger");
+  sabotageRunRestore("vercel.json", '"schedule": "*/5 * * * *"', '"schedule": "0 3 * * *"', () => {
+    const item = runOnly(id, 90_000, { ...env, CRON_SECRET: "synthetic-not-a-real-secret" }).find((r) => r.id === id);
+    assert.equal(item.status, "blocked_by_external_configuration");
+    assert.match(item.blockingReason ?? "", /backstop, not a trigger/, "a daily-only queue must remain blocked");
+  });
   const sabotages = [
-    ["the vercel.json cron removed", "vercel.json", '    { "path": "/api/internal/jobs/run", "schedule": "0 3 * * *" }\n', "", /no cron entry for \/api\/internal\/jobs\/run/],
+    ["the queue cron removed", "vercel.json", '    { "path": "/api/internal/jobs/run", "schedule": "*/5 * * * *" },\n', "", /no cron entry for \/api\/internal\/jobs\/run/],
+    ["maintenance cron sped up", "vercel.json", '"schedule": "0 3 * * *"', '"schedule": "*/5 * * * *"', /must schedule .*maintenance exactly once daily/],
+    ["maintenance cron missing", "vercel.json", ',\n    { "path": "/api/internal/jobs/maintenance", "schedule": "0 3 * * *" }', "", /must schedule .*maintenance exactly once daily/],
     ["a job type dropped from PRODUCTION_JOB_TYPES", "lib/jobs/processors.ts", "  { jobType: CHAT_ANALYSIS_JOB_TYPE, process: processChatAnalysisJob },\n", "", /CHAT_ANALYSIS_JOB_TYPE is enqueued but has no processor/],
-    ["the middleware exemption removed", "middleware.ts", '  "/api/internal/jobs/run",\n', "", /does not exempt \/api\/internal\/jobs\/run/],
+    ["the queue middleware exemption removed", "middleware.ts", '  "/api/internal/jobs/run",\n', "", /does not exempt \/api\/internal\/jobs\/run/],
+    ["the maintenance middleware exemption removed", "middleware.ts", '  "/api/internal/jobs/maintenance",\n', "", /does not exempt \/api\/internal\/jobs\/maintenance/],
+    ["the maintenance authorization removed", "app/api/internal/jobs/maintenance/route.ts", 'authorizeJobRunner(request.headers.get("authorization"))', '{ ok: true }', /does not authenticate the caller with authorizeJobRunner/],
+    ["the maintenance cleanup moved into queue", "app/api/internal/jobs/run/route.ts", '    const summary = await runJobBatch', '    await forgetOldFeedback();\n    const summary = await runJobBatch', /runs daily-only forgetOldFeedback/],
   ];
   for (const [label, file, find, replaceWith, reason] of sabotages) {
     sabotageRunRestore(file, find, replaceWith, () => {
-      const item = runOnly(id).find((r) => r.id === id);
+      const item = read().find((r) => r.id === id);
       assert.equal(item.status, "blocked_by_code", `${label} must flip ${id} to blocked_by_code, got ${item.status}`);
       assert.match(item.blockingReason, reason, `${label} must be named in the blocking reason, got: ${item.blockingReason}`);
     });
     console.log(`  [${id}] sabotage (${label}) -> blocked_by_code naming it; restored.`);
   }
-  assert.equal(statusOf(runOnly(id), id), baseline, "status must return to baseline after every restore");
+  assert.equal(statusOf(read(), id), baseline, "status must return to baseline after every restore");
   cases++;
 }
 
+function testBuildResourceClassification() {
+  const dir=mkdtempSync(join(tmpdir(),"dp-build-classifier-"));
+  const npm=join(dir,"npm");
+  const oom="  2: 0x122d180 v8::Utils::ReportOOMFailure(v8::internal::Isolate*, char const*, v8::OOMDetails const&)\n  3: 0x122d457 v8::internal::V8::FatalProcessOutOfMemory(v8::internal::Isolate*, char const*, v8::OOMDetails const&)\nFailed to type check.";
+  const env={...process.env,PATH:dir+":"+process.env.PATH};
+  try {
+    for(const [label,output,expected] of [
+      ["exact paired fatal frames",oom,"resource_blocked"],
+      ["ordinary code error","Type error: fixture does not compile","blocked_by_code"],
+      ["arbitrary heap wording","JavaScript heap out of memory in a quoted test","blocked_by_code"],
+      ["only one native frame",oom.split("\n")[0],"blocked_by_code"],
+      ["mixed explicit type error and fatal frames","Type error: fixture does not compile\n"+oom,"blocked_by_code"]
+    ]){
+      // Only the nested child npm command is synthetic; launch-check itself is
+      // actually spawned, returning the same production_build JSON result path.
+      writeFileSync(npm,"#!/bin/sh\n[ \"$#\" = 2 ] && [ \"$1\" = run ] && [ \"$2\" = build ] || exit 99\ncat <<'DP_BUILD_FIXTURE' >&2\n"+output+"\nDP_BUILD_FIXTURE\nexit 1\n",{mode:0o700});
+      const result=runOnly("production_build",20000,env).find(r=>r.id==="production_build");
+      assert.equal(result?.status,expected,label);
+      assert.ok(result?.blockingReason,label);
+      cases++;
+    }
+  } finally {rmSync(dir,{recursive:true,force:true});}
+}
+
 function main() {
+  testBuildResourceClassification();
   testMalwareScanningConfigurationIsSensitiveToTheRealRegistry();
   testRedactionVerificationIsSensitiveToTheRealRedactionEngine();
   testModelPromptSchemaGovernanceIsSensitiveToTheRealChokepointWiring();
@@ -336,7 +372,7 @@ function main() {
   testHardcodedVerifiersCanNoLongerExistUndetected();
 
   console.log(
-    `\nlaunch-check verifier regressions passed: ${cases} cases (real sabotage-and-restore cycles against the VERIFIER ITSELF -- infrastructure_table_protection (5 sabotages), policy_state_protection (7 sabotages), production_job_execution (3 sabotages), ` +
+    `\nlaunch-check verifier regressions passed: ${cases} cases (real sabotage-and-restore cycles against the VERIFIER ITSELF -- infrastructure_table_protection (5 sabotages), policy_state_protection (7 sabotages), production_job_execution (8 sabotages plus daily-only negative control), ` +
       "malware_scanning_configuration, redaction_verification, and model_prompt_schema_governance each proven to flip STATUS under a real " +
       "production-file sabotage (the last also proven to name the specific sabotaged chokepoint in its blocking reason) and flip back after " +
       "an exact byte-restore -- plus a structural guard confirming none of the 6 previously-hardcoded verifiers has silently regressed back " +

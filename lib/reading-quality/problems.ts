@@ -103,6 +103,10 @@ export const REPORT_KIND_CODES = Object.keys(REPORT_KINDS) as [ReportKind, ...Re
 
 /** How long a report is kept (the form and the privacy notice say so). */
 export const KEEP_REPORTS_DAYS = 90;
+
+/** Stable, non-sensitive response when reports cannot be durably kept. */
+export const REPORT_UNAVAILABLE_CODE = "reading_reports_unavailable";
+export const REPORT_UNAVAILABLE_MESSAGE = "Reports aren’t available just now. Please try again later.";
 /** How long a masked layout is kept (the choice on Account settings says so). */
 export const KEEP_LAYOUTS_DAYS = 180;
 /** Report cards, which hold codes only. */

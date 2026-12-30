@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { requireHouseholdContext, routeErrorResponse } from "@/lib/auth/request-context";
+import { guidedChatHeld,GUIDED_CHAT_HELD } from "@/lib/chat/guided-mode";
 import { scheduleChatDrain,scheduleRequestDrain } from "@/lib/jobs/request-drain";
 import { cancelChatJob,getChatJob } from "@/lib/chat/jobs";
 import { sanitizeStoredAnswer } from "@/lib/chat/monetary-boundary";
@@ -22,6 +23,7 @@ export async function GET(request:NextRequest,{params}:{params:Promise<{id:strin
   try{
     const {id}=await params;z.string().uuid().parse(id);
     const ctx=await requireHouseholdContext(request);
+    if(guidedChatHeld())return NextResponse.json({error:GUIDED_CHAT_HELD},{status:409,headers:{"Cache-Control":"no-store"}});
     scheduleRequestDrain(); // bounded job drain after the response (lib/jobs/request-drain.ts)
     scheduleChatDrain(); // Round 10: and the chat lane, so an answer never waits behind a document job
     const job=await getChatJob(ctx.householdId,id);

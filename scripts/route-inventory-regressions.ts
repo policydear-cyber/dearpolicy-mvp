@@ -79,6 +79,7 @@ const CLASSIFICATION_PATTERN = /export const ROUTE_AUTH\s*=\s*"([a-z-]+)"\s*as c
  * handler is owner-only unless it is added here on purpose. */
 export const MEMBER_ALLOWED_MUTATIONS: Record<string, string> = {
   "app/api/chat/route.ts POST": "asking a question (Ask DearPolicy is for every member)",
+  "app/api/chat/guided/route.ts POST": "read-only fixed document fact lookup for a signed-in household member",
   "app/api/chat/jobs/[id]/route.ts DELETE": "cancelling one's own question while it is answered",
   "app/api/feedback/route.ts POST": "a note to us; it changes nothing in the household",
   "app/api/reading-reports/route.ts POST": "a note to us that something was read wrongly; it changes nothing on the page",

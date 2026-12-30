@@ -21,6 +21,7 @@ async function mock(page: Page, policies: unknown[]) {
     if (p === "/api/household") return json(route, { activeHouseholdId: "h1", memberships: [{ householdId: "h1", role: "owner" }] });
     if (p === "/api/policies") return json(route, { policies });
     if (p === "/api/family") return json(route, { family: [alex] });
+    if (p === "/api/chat/guided") return json(route, { enabled: false });
     if (p === "/api/chat/history") return json(route, { conversations: [], nextCursor: null });
     return json(route, {});
   });

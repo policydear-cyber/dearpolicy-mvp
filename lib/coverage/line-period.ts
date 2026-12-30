@@ -48,6 +48,13 @@ const periodsIn = (t: string) => PATTERNS.filter(([, re]) => re.test(t)).map(([p
 // The same words, read only where they start: right after a figure ("S$150/day", "S$2,000 per month"), after any currency
 // printed behind it ("2,000 SGD a month", "500.000 ₫ mỗi ngày"; capitals or a currency sign only, never a word).
 const AFTER = WORDS.map(([p, ws]) => [p, new RegExp("^\\s*(?:" + ws.map(spaced).join("|") + ")" + E + "|^\\s*(?:" + CJK[p].join("|") + ")", "iu")] as const);
+/** Does the printed text immediately after an existing amount start
+ * with a known period alias? A negative-only display concern: unlike
+ * printedLinePeriod, this does not choose a figure, unit or role. */
+export function hasPrintedPeriodSuffix(suffix:string):boolean {
+  const attached=suffix.replace(/^\s*[,;:]?\s*\(?\s*(?:(?:paid|payable)\s+)?/i,"");
+  return AFTER.some(([,pattern])=>pattern.test(attached));
+}
 const FIGURE = /\d(?:[\d.,'’ \u00a0]*\d)?/g;
 /** Whether a printed figure is this amount, in any grouping ("3,000", "3.000", "3 000", "3000.00"). */
 const isAmount = (figure: string, amount: number) => {

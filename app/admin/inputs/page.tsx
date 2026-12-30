@@ -48,7 +48,7 @@ export default async function AdminInputsPage() {
             <div className="admin-table-scroll"><table className="admin-table">
               <thead><tr><th scope="col">Kind</th><th scope="col" className="num">Total</th><th scope="col" className="num">Went well</th><th scope="col">How it went</th></tr></thead>
               <tbody>
-                {view.inputs.map((r) => <tr key={r.input}><td>{r.input}</td><td className="num">{r.total}</td><td className="num">{r.total ? percent(r.well / r.total) : ""}</td><td>{r.outcomes.length ? r.outcomes.map((o) => `${o.label} ${o.count}`).join(" · ") : <span className="muted">None yet</span>}</td></tr>)}
+                {view.inputs.map((r) => <tr key={r.input}><td>{r.input}</td><td className="num">{r.total}</td><td className="num">{r.eligible ? percent(r.well / r.eligible) : ""}</td><td>{r.outcomes.length ? r.outcomes.map((o) => `${o.label} ${o.count}`).join(" · ") : <span className="muted">None yet</span>}</td></tr>)}
                 <tr><td>“Something wrong?” reports</td><td className="num">{view.notes.reports}</td><td /><td><Link className="admin-row-link" href="/admin/reading">Read them</Link></td></tr>
                 <tr><td>Feedback and suggestions</td><td className="num">{view.notes.feedback}</td><td /><td><Link className="admin-row-link" href="/admin/feedback">Read them</Link></td></tr>
               </tbody>

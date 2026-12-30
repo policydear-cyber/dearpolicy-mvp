@@ -1,7 +1,7 @@
 /**
  * The beta terms of use (app/terms/page.tsx): public, static, published only with the privacy notice, saying the
  * not-advice line, that the insurer decides claims, that uploads stay the household's, how to delete the account and that
- * there is no warranty, with the law and contact left To confirm. Links (footer, sign-up, sign-in), robots and the
+ * there is no warranty, with unresolved legal passages left To confirm. Links (footer, sign-up, sign-in), robots and the
  * sitemap show them only once published, and Contact only once its address is set. Pure: reads source files only.
  *   npm run privacy:terms-test
  */
@@ -29,15 +29,18 @@ t("promises only controls the app has: the owner decides who joins (no per-membe
 t("says what a household needs: not advice, the insurer decides, uploads stay theirs, deleting, no warranty", () => {
   for (const w of [/It is not financial advice\./, /It does not decide claims\.<\/strong> Your insurer decides what is paid/, /What you upload stays yours/, /household owner can delete the whole household from the app/, /<ToConfirm>how to ask us to close it/, /without any promise that it is complete, error-free or always available/]) assert.match(page, w, String(w));
 });
-t("the law, the operator and the contact stay To confirm while unpublished", () => {
-  for (const w of [/<ToConfirm>which law governs these terms/, /<ToConfirm>the name of the business or person operating DearPolicy/, /<ToConfirm>a contact email address/]) assert.match(page, w, String(w));
-  if ((page.match(/<ToConfirm>/g) ?? []).length) assert.equal(PRIVACY_NOTICE_FINAL, false, "terms with passages still To confirm cannot be published");
+t("confirmed operator and contact are exact; unresolved legal terms stay To confirm and unpublished", () => {
+  assert.match(page, /DearPolicy is run by DearPolicy Pte Ltd, based in Singapore\./);
+  assert.match(page, /href="mailto:Hello@dearpolicy\.com">Hello@dearpolicy\.com<\/a>/);
+  assert.equal((page.match(/<ToConfirm>/g) ?? []).length, 5);
+  for (const w of [/<ToConfirm>the date these terms are published/, /<ToConfirm>how to ask us to close it/, /<ToConfirm>the limit on our liability/, /<ToConfirm>which law governs these terms/, /<ToConfirm>how we tell you about a change to these terms/]) assert.match(page, w, String(w));
+  assert.equal(PRIVACY_NOTICE_FINAL, false);
 });
 t("linked from the footer, sign-up and sign-in only once published; Contact only with its address", () => {
-  assert.match(shell, /\{PRIVACY_NOTICE_FINAL && <>[\s\S]{0,300}href="\/privacy"[\s\S]{0,200}href="\/terms"[\s\S]{0,120}\{CONTACT_EMAIL && <>[\s\S]{0,200}mailto:\$\{CONTACT_EMAIL\}/);
+  assert.match(shell, /\{PRIVACY_NOTICE_FINAL && <>[\s\S]{0,300}href="\/privacy"[\s\S]{0,200}href="\/terms"[\s\S]{0,120}<\/>}\s*\{CONTACT_EMAIL && <>[\s\S]{0,200}mailto:\$\{CONTACT_EMAIL\}/);
   assert.match(readFileSync("app/signup/signup-view.tsx", "utf8"), /\{PRIVACY_NOTICE_FINAL \? \([\s\S]{0,200}href="\/terms"/);
   assert.match(readFileSync("app/login/page.tsx", "utf8"), /\{PRIVACY_NOTICE_FINAL \? \([\s\S]{0,200}href="\/terms"/);
-  if (!PRIVACY_NOTICE_FINAL) assert.equal(CONTACT_EMAIL === null || typeof CONTACT_EMAIL === "string", true);
+  assert.equal(CONTACT_EMAIL, "Hello@dearpolicy.com");
 });
 t("search engines see them only once published", () => {
   const allow = robots().rules;

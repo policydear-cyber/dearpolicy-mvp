@@ -311,6 +311,26 @@ async function main() {
       }
     });
 
+    await testAsync("GET /api/internal/jobs/maintenance: 503 without CRON_SECRET and 401 on a wrong token", async () => {
+      const { GET } = await import("@/app/api/internal/jobs/maintenance/route");
+      const previous = process.env.CRON_SECRET;
+      const request = (authorization?: string) => new NextRequest("http://localhost/api/internal/jobs/maintenance", {
+        headers: authorization ? { authorization } : {},
+      });
+      try {
+        delete process.env.CRON_SECRET;
+        assert.equal((await GET(request("Bearer anything-at-all-here"))).status, 503);
+        process.env.CRON_SECRET = "c".repeat(48);
+        assert.equal((await GET(request())).status, 401);
+        const wrong = await GET(request(`Bearer ${"d".repeat(48)}`));
+        assert.equal(wrong.status, 401);
+        assert.equal(wrong.headers.get("cache-control"), "no-store");
+      } finally {
+        if (previous === undefined) delete process.env.CRON_SECRET;
+        else process.env.CRON_SECRET = previous;
+      }
+    });
+
     // ---- Request-driven drain (lib/jobs/request-drain.ts): the prompt
     // trigger on Vercel Hobby, where Cron runs at most once a day.
     await pool.query(`DELETE FROM background_jobs`);

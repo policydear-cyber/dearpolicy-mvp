@@ -146,6 +146,13 @@ async function main() {
   const jobRunnerLookalike = await middleware(new NextRequest("http://localhost/api/internal/jobs/run-evil", { method: "GET" }));
   assert.equal(jobRunnerLookalike.status, 401, "a similarly-named path must NOT inherit the job runner's session exemption");
 
+  const maintenance = await middleware(new NextRequest("http://localhost/api/internal/jobs/maintenance", { method: "GET" }));
+  assert.notEqual(maintenance.status, 401, "daily maintenance reaches its own bearer authentication");
+  assert.notEqual(maintenance.status, 403, "daily maintenance is not a browser form");
+  for (const suffix of ["-evil", "/evil"]) {
+    const lookalike = await middleware(new NextRequest(`http://localhost/api/internal/jobs/maintenance${suffix}`, { method: "GET" }));
+    assert.equal(lookalike.status, 401, "maintenance exemption must apply to exactly its named path");
+  }
   console.log("middleware() CSRF-wiring regressions passed.");
 }
 

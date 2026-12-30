@@ -66,10 +66,14 @@ CREATE TABLE IF NOT EXISTS input_outcomes (
   account_id uuid NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
   input text NOT NULL,
   place text NOT NULL,
-  outcome text NOT NULL CHECK (outcome IN ('answered', 'not_found', 'asked_back', 'saved', 'refused', 'failed')),
+  outcome text NOT NULL CHECK (outcome IN ('answered', 'not_found', 'asked_back', 'saved', 'refused', 'failed', 'cancelled')),
   problems text[] NOT NULL DEFAULT '{}',
   created_at timestamptz NOT NULL DEFAULT now()
 );
+-- Also upgrade an existing optional recorder on the administrator's explicit start/upgrade.
+ALTER TABLE input_outcomes DROP CONSTRAINT IF EXISTS input_outcomes_outcome_check;
+ALTER TABLE input_outcomes ADD CONSTRAINT input_outcomes_outcome_check
+  CHECK (outcome IN ('answered', 'not_found', 'asked_back', 'saved', 'refused', 'failed', 'cancelled'));
 CREATE INDEX IF NOT EXISTS idx_input_outcomes_created ON input_outcomes(created_at);
 CREATE INDEX IF NOT EXISTS idx_input_outcomes_account ON input_outcomes(account_id);
 

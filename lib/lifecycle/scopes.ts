@@ -70,7 +70,8 @@ export class InternalReadAuthorizationError extends Error {}
  * "amendment_removal_metadata": lib/lifecycle/amendment-metadata.ts reads document METADATA (never text) of removed
  * amendments, so an answer says a policy's current terms are unconfirmed instead of treating the deletion as the
  * insurer reversing the amendment. */
-const ALLOWED_INTERNAL_READ_CONTEXTS = ["deletion_coordinator", "amendment_removal_metadata"] as const;
+// "guided_scan_inventory" is a boolean metadata-only hold across retained policy history, never a source read.
+const ALLOWED_INTERNAL_READ_CONTEXTS = ["deletion_coordinator", "amendment_removal_metadata", "guided_scan_inventory"] as const;
 export type InternalReadContext = (typeof ALLOWED_INTERNAL_READ_CONTEXTS)[number];
 
 /** Names and authorizes an application read that deliberately does NOT

@@ -63,6 +63,73 @@ async function main() {
   if (!/保证满期价值 Guaranteed maturity value/.test(bilingual) || !/S\$17,220/.test(bilingual)) setup.push("the Chinese/English endowment page lost its text: " + bilingual.slice(0, 120));
   if (setup.length) { out("FIXTURE FAILED:\n- " + setup.join("\n- ")); process.exit(1); }
 
+  // Same complete rate in explicitly named rider treatment columns is not
+  // a collapsed plan choice. The old mandatory 324-turn battery remains.
+  const { nativeDailyTableSources, nativeDailyTableConcernRows } = await import("@/lib/chat/policy-answer");
+  const riderHead = "MEDIGUARD CO-PAY RIDER - BENEFITS\nRider benefit\tPanel or pre-authorised treatment\tOther treatment";
+  const copay = "Deductible and co-insurance\tRider pays 95%; you pay a 5% co-payment\tRider pays 95%; you pay a 5% co-payment";
+  const max = "Maximum co-payment per policy year\tS$3,000\tNo maximum";
+  const label = "Restructured hospital cash (A or B1 ward only)";
+  const value = "S$80 per day, up to 30 days per admission";
+  const row = label + "\t" + value + "\t" + value;
+  const end = "Pro-ration\tNot paid by the rider\tNot paid by the rider";
+  const riderPage = [riderHead,copay,max,row,end].join("\n");
+  const check = (pass: boolean, name: string) => { if (!pass) throw new Error("daily rider source control: "+name); };
+  const shape = nativeDailyTableSources(riderPage);
+  check(shape.length===1&&shape[0].label===label&&shape[0].quote===row&&shape[0].amount===80&&shape[0].currency==="SGD"&&shape[0].text===label+": "+value,"identical complete rate and ward/admission scope");
+  const wrapped = riderPage.replace(row,"Restructured hospital cash (A or\tS$80 per day, up to 30 days per\tS$80 per day, up to 30 days per\nB1 ward only)\tadmission\tadmission");
+  check(nativeDailyTableSources(wrapped).length===1&&nativeDailyTableSources(wrapped)[0].label===label&&nativeDailyTableSources(wrapped)[0].text===shape[0].text,"strict aligned wrap retains exact role");
+  for(const [name,bad] of [
+    ["wrong amount",riderPage.replace(row,label+"\t"+value+"\t"+value.replace("S$80","S$90"))],
+    ["wrong currency",riderPage.replace(row,label+"\t"+value+"\t"+value.replace("S$","US$"))],
+    ["wrong duration",riderPage.replace(row,label+"\t"+value+"\t"+value.replace("30 days","60 days"))],
+    ["wrong period",riderPage.replace(row,label+"\t"+value+"\t"+value.replace("per admission","per policy year"))],
+    ["missing qualifier",riderPage.replace(row,label+"\t"+value+"\tS$80 per day")],
+    ["additional condition",riderPage.replace(row,label+"\t"+value+"\t"+value+", subject to approval")],
+    ["wrong column role",riderPage.replace("Other treatment","Premium payable")],
+    ["wrong rider",riderPage.replace("CO-PAY RIDER","INCOME RIDER")],
+    ["wrong ward scope",riderPage.replace(label,"Restructured hospital cash (any ward)")],
+    ["no heading",riderPage.replace("MEDIGUARD CO-PAY RIDER - BENEFITS\n","")],
+    ["preceding condition",riderPage.replace("\nRider benefit","\nOnly for approved claims\nRider benefit")],
+    ["following condition",riderPage.replace(row,row+"\nOnly if approved by insurer.")],
+    ["foreign source row",riderPage.replace(row,"Fracture of arm\tS$80\tS$80")],
+    ["duplicate differing row",riderPage+"\n"+row.replaceAll("S$80","S$90")],
+    ["duplicate same row",riderPage+"\n"+row],
+    ["ambiguous adjacent cap",riderPage.replace(copay,"Alternative amount\tS$80\tS$80")],
+    ["malformed sibling",riderPage.replace(copay,copay+" only for Plan B")],
+  ] as const){
+    check(nativeDailyTableSources(bad).length===0,name);
+    if(!["foreign source row"].includes(name))check(nativeDailyTableConcernRows(bad).length>0,name+" remains a concern");
+  }
+  const preamble="Policy Schedule\nPolicy number: THI-MG-4410298\nTemasek Harbour Insurance\n";
+  const administrative="\nThe Co-Pay Rider premium cannot be paid from MediSave.\nThe rider ends when the MediGuard plan ends.\nTemasek Harbour Insurance (fictitious insurer - synthetic test document)   Page 3";
+  check(nativeDailyTableSources(preamble+riderPage+administrative).length===1,"known preamble, distinct administrative metadata and footer");
+  check(nativeDailyTableSources(riderPage+"\nPage 3 of 4").length===1,"benign page footer");
+  for(const [name,bad] of [
+    ["outside condition before heading","Only for hospitalisation outside Singapore\n"+riderPage],
+    ["condition between preamble and heading",preamble+"Only for hospitalisation outside Singapore\n"+riderPage],
+    ["approval after separate sibling",riderPage+"\nSubject to prior written approval for all rider benefits."],
+    ["approval after administrative metadata",riderPage+administrative+"\nSubject to prior written approval for all rider benefits."],
+    ["unknown trailing table row",riderPage+"\nAlternative benefit amount\tS$20\tS$20"],
+    ["footer with hidden condition",riderPage+"\nOnly for hospitalisation outside Singapore Page 3"],
+    ["different lifecycle plan",riderPage+administrative.replace("MediGuard plan","Other plan")],
+    ["unresolved continued rider terms",riderPage+"\nThe schedule of benefits continues on the next page."],
+  ] as const)check(nativeDailyTableSources(bad).length===0&&nativeDailyTableConcernRows(bad).length>0,name+" held");
+  const neighbour="Fracture of arm\tS$80";
+  check(nativeDailyTableConcernRows(neighbour).length===0,"distinct equal-value neighbour not newly held");
+  out("daily rider source controls: ok");
+  // The authored printed page 3 is final PDF page 4: make.py prepends
+  // the synthetic extraction control page. Verify the actual persisted
+  // native source rather than treating the printed footer as citation ID.
+  let riderPageNumber: number | null = null;
+  if(!process.env.R9_INGEST_SEED){
+    const nativePages=(await h.db.query<{page_number:number;text:string;method:string|null}>(
+      "SELECT page_number,text,to_jsonb(pp)->>'extraction_method' AS method FROM policy_pages pp WHERE policy_id=$1 AND account_id=$2 ORDER BY page_number",
+      [h.docs.shield,F.ACCOUNT])).rows;
+    const sources=nativePages.filter(p=>p.method==="native"&&nativeDailyTableSources(p.text).some(r=>r.label===label&&r.amount===80&&r.currency==="SGD"&&/30 days per admission/i.test(r.text)));
+    check(sources.length===1&&sources[0].page_number===4,"actual fixture unique native rider source at final PDF page 4");
+    riderPageNumber=sources[0].page_number;
+  }
   const { battery } = await import("./r7/battery");
   const { POST } = await import("@/app/api/chat/route");
   const today = new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);
@@ -124,6 +191,13 @@ async function main() {
         hits.push(...detectR8(a, { userText }, g));
         hits.push(...R9.detectR9(a, g9));
         const all = visibleFields(a).map((f) => f.text).join("\n");
+        if(t.say==="How much does my rider give for each day in a restructured ward?"&&!process.env.R9_INGEST_SEED){
+          const said=visibleFields(a).filter(f=>!/quote|citation/.test(f.where)).map(f=>f.text).join("\n");
+          if(!/S\$80 per day/i.test(said)||!/A or B1 ward only/i.test(said)||!/30 days per admission/i.test(said)||
+             !(a.citations??[]).some(c=>c.policyId===h.docs.shield&&c.pageStart===riderPageNumber&&riderPageNumber!==null)||
+             (a.policyStatedLimits??[]).some(c=>c.citation.policyId===h.docs.shield&&[80,30,2400].includes(c.amount))||/S\$2,?400\b/i.test(said))
+            hits.push({rule:"daily rider source role lost",text:"expected exact own native PDF page, daily rate and exact ward/admission limit, never a fixed card or calculated total"});
+        }
         for (const m of mentions) if (!m.test(all)) hits.push({ rule: "answer ignores the question", text: "expected " + m + " in: " + a.summary.slice(0, 200) });
         if (e.asksPerson && a.questions[0]?.id !== "claim_person") hits.push({ rule: "ambiguous person not asked", text: a.summary.slice(0, 200) });
         const same = repeatedAnswer(prev, t.say, a); if (same) hits.push(same);

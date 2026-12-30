@@ -11,7 +11,13 @@ const failures: string[] = [];
 function test(name: string, fn: () => void) {
   try { fn(); passed++; } catch (error) { failures.push(`${name}: ${error instanceof Error ? error.message : String(error)}`); }
 }
-const demo = readFileSync("components/public/landing-demo.tsx", "utf8");
+const fullDemo = readFileSync("components/public/landing-demo.tsx", "utf8");
+const split = fullDemo.indexOf("const GUIDED_QUESTIONS");
+assert.ok(split > 0, "distinct fixed topics");
+const demo = fullDemo.slice(0, split);
+const guidedDemo = fullDemo.slice(split, fullDemo.indexOf("function GuidedLandingDemo", split));
+const guidedView = fullDemo.slice(fullDemo.indexOf("function GuidedLandingDemo", split), fullDemo.indexOf("export function LandingDemo", split));
+const guidedAnswers = [...guidedDemo.matchAll(/answer: <>([\s\S]*?)<\/>,/g)].map(m => m[1]);
 const reveal = readFileSync("components/public/landing-reveal.tsx", "utf8");
 const page = readFileSync("app/welcome/page.tsx", "utf8");
 const outcomes = readFileSync("components/public/landing-outcomes.tsx", "utf8");
@@ -153,6 +159,41 @@ test("M10 bounded typing and an eight-second readable complete result repeat onl
   assert.doesNotMatch(outcomes, /landing-outcome-visual|function SamplePerson\b|function SampleSource\b|SampleDocuments compact/);
   assert.match(outcomes, /<div className="landing-outcome-copy"><span className="landing-outcome-count">0\{i \+ 1\}<\/span><h3>\{item\.title\}<\/h3><p>\{item\.text\}<\/p>/);
   assert.doesNotMatch(page + outcomes, /sample policies|>Demo ·|>Interactive demo/);
+});
+
+test("Guided demo has four distinct fictional fixed topics, not a claim assessment", () => {
+  assert.equal(guidedAnswers.length, 4);
+  assert.equal((guidedDemo.match(/cite: "/g) ?? []).length, 4);
+  for (const a of guidedAnswers.slice(0, 3)) assert.match(a, /fictional schedule states/);
+  for (const a of guidedAnswers) assert.doesNotMatch(a, /\bwill (?:be )?pa(?:y|id)\b|you(?:&rsquo;|')ll get|guarantee|advice|\bcovered\.|\bnot covered\b(?! *:)/i);
+  assert.match(guidedAnswers[3], /can&rsquo;t confirm cancellation terms[\s\S]*doesn&rsquo;t mean there are none/);
+  assert.doesNotMatch(guidedDemo, /Broken wrist|Days in hospital/);
+});
+test("Guided and unavailable use only static fixed topics, with immediate keyboard selection and an honest cited source", () => {
+  assert.match(fullDemo, /return mode === "legacy" \? <LegacyLandingDemo \/> : <GuidedLandingDemo \/>/);
+  assert.match(css, /\.landing-demo\.landing-guided-demo \{ grid-template-areas: "chat" "source" "picks"; gap: var\(--sp-3\); \}/);
+  assert.doesNotMatch(guidedView, /aria-live="polite" key=/);
+  assert.match(guidedView, /data-stage="result" data-instant=""/);
+  assert.match(guidedView, /role="tablist" aria-label="Try a policy topic"/);
+  assert.match(guidedView, /role="tab"[^>]*aria-selected=\{x\.id === q\.id\}/);
+  assert.match(guidedView, /role="tabpanel"[^>]*aria-live="polite">/);
+  assert.match(guidedView, /tabIndex=\{x\.id === q\.id \? 0 : -1\}/);
+  assert.match(guidedView, /e\.key === "ArrowRight"[\s\S]*e\.key === "ArrowLeft"[\s\S]*e\.key === "Home"[\s\S]*e\.key === "End"/);
+  assert.match(guidedView, /document\.getElementById\(.*\)\?\.focus\(\)/);
+  assert.match(guidedView, /\{excerpt && <div key=\{q\.id\} className="landing-source-stack">/);
+  assert.match(guidedView, /!excerpt && <div className="landing-source-missing"/);
+  assert.doesNotMatch(guidedView, /landing-demo-composer|landing-play-demo|requestAnimationFrame|fetch\(|IntersectionObserver|<input|<textarea|<form/);
+  assert.match(page, /Fictional examples, not a live policy lookup/);
+  assert.match(page, /Guided beta\. Open-ended chat and claim estimates aren’t available/);
+  assert.match(page, /Policy checks are temporarily unavailable/);
+  assert.match(page, /guided \? <LandingProductPreview guided \/> : <LandingProductPreview \/>/);
+  const guidedHero = outcomes.slice(outcomes.indexOf("if (guided) return"), outcomes.indexOf("\n  return <figure"));
+  assert.match(guidedHero, /<strong>Critical illness<\/strong>/);
+  assert.match(guidedHero, /<strong>Named illnesses<\/strong><span>in the policy<\/span>/);
+  assert.match(guidedHero, /As listed in the schedule\./);
+  assert.match(guidedHero, /Harbourline CI Protect<br \/><b>Policy schedule · Page 1<\/b>/);
+  assert.match(guidedHero, /Illustration · invented details/);
+  assert.doesNotMatch(guidedHero, /HospitalCash|HospitalCare|Hospital cash|From day 2|30 days a year|[$€£¥]/);
 });
 
 console.log(`landing motion: ${passed} passed, ${failures.length} failed`);

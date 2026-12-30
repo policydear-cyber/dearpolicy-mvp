@@ -94,6 +94,7 @@ html:has(.public-shell .public-header :focus-visible) { scroll-padding-top: 0px;
 .landing-source-panel { grid-area: source; min-width: 0; align-self: center; display: grid; gap: var(--sp-2); padding: clamp(16px, 3vw, 36px); background: var(--landing-sage); border-radius: 2px; }
 .landing-source-label { display: flex; align-items: center; gap: var(--sp-1); color: var(--landing-sage-ink); font-size: var(--fs-sm); font-weight: 650; }
 .landing-source-label .icon { width: 16px; height: 16px; flex: none; }
+.landing-demo.landing-guided-demo { grid-template-areas: "chat" "source" "picks"; gap: var(--sp-3); }
 .landing-chat-frame { grid-area: chat; min-width: 0; background: var(--landing-paper); border: 1px solid var(--landing-line); border-radius: 16px; padding: clamp(14px, 2vw, 22px); display: grid; gap: var(--sp-3); }
 .landing-demo-window-head { display: flex; flex-wrap: wrap; min-height: 44px; justify-content: space-between; align-items: center; gap: var(--sp-2); border-bottom: 1px solid var(--landing-line); padding-bottom: var(--sp-2); }
 .landing-demo-window-head > .landing-demo-title { display: inline-flex; align-items: center; gap: var(--sp-2); color: var(--landing-ink); }

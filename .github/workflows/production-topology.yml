@@ -60,6 +60,25 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Nightly reviewer disposable core proof (fixture only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          NODE_BIN="$(command -v node)"
+          test "${NODE_BIN:0:1}" = "/"
+          SAFE_PATH="$(dirname "$NODE_BIN"):/usr/bin:/bin"
+          PRIVATE_HOME="$(mktemp -d /tmp/dp-daily-review-home.XXXXXX)"
+          chmod 700 "$PRIVATE_HOME"
+          trap 'case "$PRIVATE_HOME" in /tmp/dp-daily-review-home.*) rm -rf -- "$PRIVATE_HOME";; esac' EXIT
+          # In-process PGlite must not connect to the existing topology service or any socket.
+          env -i PATH="$SAFE_PATH" HOME="$PRIVATE_HOME" NODE_ENV=test PG_TEST_BINDIR=/not-used LANG=C LC_ALL=C TZ=UTC "$NODE_BIN" --experimental-transform-types --import ./scripts/reading-quality/daily-learning-pg-no-network.mjs --import ./scripts/reading-quality/daily-learning-native-types.mjs --import ./scripts/coverage/no-network.ts --test scripts/reading-quality/daily-learning-test.ts scripts/reading-quality/daily-learning-job-test.ts scripts/reading-quality/daily-learning-consent-test.ts
+          env -i PATH="$SAFE_PATH" HOME="$PRIVATE_HOME" NODE_ENV=test LANG=C LC_ALL=C TZ=UTC "$NODE_BIN" node_modules/typescript/bin/tsc --noEmit
+          # Real concurrency requires preinstalled host PostgreSQL, not the existing topology service.
+          PG_INIT="$(find /usr/lib/postgresql -type f -path '*/bin/initdb' -print 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [[ -z "$PG_INIT" ]]; then echo "Required isolated host PostgreSQL binaries unavailable" >&2; exit 1; fi
+          PG_BIN="$(dirname "$PG_INIT")"
+          if [[ ! -x "$PG_BIN/initdb" || ! -x "$PG_BIN/postgres" || ! -x "$PG_BIN/pg_ctl" ]]; then echo "Required isolated host PostgreSQL binaries unavailable" >&2; exit 1; fi
+          env -i PATH="$SAFE_PATH" HOME="$PRIVATE_HOME" NODE_ENV=test PG_TEST_BINDIR="$PG_BIN" LANG=C LC_ALL=C TZ=UTC "$NODE_BIN" --experimental-transform-types --import ./scripts/reading-quality/daily-learning-pg-no-network.mjs --import ./scripts/reading-quality/daily-learning-native-types.mjs --import ./scripts/coverage/no-network.ts --test scripts/reading-quality/daily-learning-postgres-race-test.mjs
       - name: Apply the repository schema to the local CI database
         run: node --import tsx scripts/topology/apply-schema.ts
       - name: Seed one synthetic household with three synthetic documents and queued jobs
@@ -129,13 +148,79 @@ jobs:
         run: |
           mkdir -p logs
           nohup node scripts/topology/fake-virustotal.mjs > logs/fake.log 2>&1 &
-          nohup npx next start -p 3100 > logs/app.log 2>&1 &
+          nohup node node_modules/next/dist/bin/next start -p 3100 > logs/app.log 2>&1 &
+          python3 - "$!" > .topology-app.identity <<'PY'
+          import os, pathlib, sys
+          pid = int(sys.argv[1])
+          proc = pathlib.Path("/proc") / str(pid)
+          assert pid > 1 and proc.joinpath("cwd").resolve() == pathlib.Path(os.environ["GITHUB_WORKSPACE"]).resolve()
+          birth = proc.joinpath("stat").read_text().rsplit(")", 1)[1].split()[19]
+          assert birth.isdigit()
+          print(pid, birth)
+          PY
           for url in http://127.0.0.1:4010/__health http://127.0.0.1:3100/api/health; do
             for i in $(seq 1 60); do curl -sf -o /dev/null "$url" && break; sleep 2; done
             curl -sf -o /dev/null "$url" || { echo "not ready: $url"; exit 1; }
           done
       - name: Prove the worker starts, claims and completes a synthetic scan via the cron endpoint
         run: node --import tsx scripts/topology/prove.ts
+      - name: Rehearse process restart and durable lease recovery (synthetic only)
+        env:
+          NODE_ENV: production
+          SUPABASE_URL: http://127.0.0.1:4010/synthetic-supabase
+          SUPABASE_SERVICE_ROLE_KEY: synthetic-topology-service-role
+          SUPABASE_ANON_KEY: synthetic-topology-anon
+          TELEMETRY_PSEUDONYM_SECRET: synthetic-topology-pseudonym-secret-0000000000
+          TELEMETRY_INTENTIONALLY_DISABLED: "true"
+        run: |
+          set -euo pipefail
+          cp .topology-seed.json .topology-original-seed.json
+          TOPOLOGY_RUN_ID="$TOPOLOGY_RUN_ID-restart" node --import tsx scripts/topology/seed.ts
+          node --import tsx scripts/topology/restart-recovery.ts prepare
+          python3 - <<'PY'
+          import os, pathlib, select, signal
+          pid_text, expected_birth = pathlib.Path(".topology-app.identity").read_text().split()
+          pid = int(pid_text)
+          assert pid > 1 and expected_birth.isdigit()
+          proc = pathlib.Path("/proc") / str(pid)
+          # The pidfd pins the exact process; validation after opening it
+          # prevents sending a signal to a recycled PID.
+          fd = os.pidfd_open(pid)
+          try:
+              assert proc.joinpath("cwd").resolve() == pathlib.Path(os.environ["GITHUB_WORKSPACE"]).resolve()
+              assert proc.joinpath("stat").read_text().rsplit(")", 1)[1].split()[19] == expected_birth
+              signal.pidfd_send_signal(fd, signal.SIGTERM)
+              waiter = select.poll()
+              waiter.register(fd, select.POLLIN)
+              assert waiter.poll(20000), "original app did not exit"
+          finally:
+              os.close(fd)
+          print("Original local app exited (exact pidfd)")
+          PY
+          if curl -sS --max-time 2 -o /dev/null http://127.0.0.1:3100/api/health; then echo "Original local server still reachable"; exit 1; fi
+          nohup node node_modules/next/dist/bin/next start -p 3100 > logs/restart-app.log 2>&1 &
+          replacement=$!
+          python3 - "$replacement" > .topology-app-replacement.identity <<'PY'
+          import os, pathlib, sys
+          pid = int(sys.argv[1])
+          proc = pathlib.Path("/proc") / str(pid)
+          assert pid > 1 and proc.joinpath("cwd").resolve() == pathlib.Path(os.environ["GITHUB_WORKSPACE"]).resolve()
+          birth = proc.joinpath("stat").read_text().rsplit(")", 1)[1].split()[19]
+          assert birth.isdigit()
+          identity = f"{pid} {birth}"
+          assert identity != pathlib.Path(".topology-app.identity").read_text().strip()
+          print(identity)
+          PY
+          for i in $(seq 1 60); do curl -sf --max-time 3 -o /dev/null http://127.0.0.1:3100/api/health && break; sleep 2; done
+          python3 - <<'PY'
+          import os, pathlib
+          pid, birth = pathlib.Path(".topology-app-replacement.identity").read_text().split()
+          proc = pathlib.Path("/proc") / pid
+          assert proc.joinpath("cwd").resolve() == pathlib.Path(os.environ["GITHUB_WORKSPACE"]).resolve()
+          assert proc.joinpath("stat").read_text().rsplit(")", 1)[1].split()[19] == birth
+          PY
+          curl -sf --max-time 3 -o /dev/null http://127.0.0.1:3100/api/health
+          node --import tsx scripts/topology/restart-recovery.ts prove
       - name: Service logs on failure (synthetic data only)
         if: failure()
         run: for f in logs/*.log missing-secret.log adapter-*.log; do [ -f "$f" ] && { echo "===== $f"; tail -n 200 "$f"; }; done

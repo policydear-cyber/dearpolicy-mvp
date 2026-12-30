@@ -4,6 +4,7 @@ import { z } from "zod";
 import { query } from "@/lib/db/client";
 import { requireHouseholdContext, routeErrorResponse } from "@/lib/auth/request-context";
 import { getConversation } from "@/lib/chat/store";
+import { guidedChatHeld,GUIDED_CHAT_HELD } from "@/lib/chat/guided-mode";
 import { sanitizeStoredAnswer } from "@/lib/chat/monetary-boundary";
 import { invalidateAnswersWithDeletedPolicies } from "@/lib/chat/stale-answers";
 import type { ChatAnswer } from "@/types";
@@ -15,6 +16,7 @@ export async function GET(request:NextRequest,{params}:{params:Promise<{id:strin
   try{
     const {id}=await params;z.string().uuid().parse(id);
     const ctx=await requireHouseholdContext(request),accountId=ctx.householdId;
+    if(guidedChatHeld())return NextResponse.json({error:GUIDED_CHAT_HELD},{status:409,headers:{"Cache-Control":"no-store"}});
     const conversation=await getConversation(accountId,id);
     if(!conversation)return NextResponse.json({error:"Chat not found."},{status:404});
     const cursor=new URL(request.url).searchParams.get("cursor");if(cursor)z.string().uuid().parse(cursor);

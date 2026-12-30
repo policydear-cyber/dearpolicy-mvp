@@ -3133,3 +3133,15 @@ button.nav-more-link { width: 100%; border: 0; background: transparent; font-fam
   .home-cards .coverage-card.covered { padding-block: var(--sp-2); gap: var(--sp-1); }
   .home-cards .coverage-grid[data-cols] { row-gap: var(--sp-4); }
 }
+
+/* At high zoom the Send button can squeeze the draft to a single letter.
+   Keep both controls usable without covering the result being read. */
+.chat-page { container: chat / inline-size; }
+.chat-composer textarea:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+@container chat (max-width: 240px) {
+  .chat-composer { grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); padding: var(--sp-1); }
+  .chat-composer textarea { min-width: 0; max-height: 64px; padding-block: var(--sp-1); }
+  .chat-composer textarea::placeholder { line-height: 1.15; }
+  .chat-composer .button { width: 100%; min-width: 0; padding-inline: var(--sp-1); }
+  .message-body, .policy-limit-source { padding-inline: var(--sp-2); }
+}

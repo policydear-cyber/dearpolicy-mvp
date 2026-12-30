@@ -6,6 +6,7 @@ import { activePredicate } from "@/lib/lifecycle/scopes";
 import { requireHouseholdContext, requireHouseholdOwnerContext, routeErrorResponse } from "@/lib/auth/request-context";
 import { anotherHouseholdIsOpen } from "@/lib/household/shown-household";
 import { ChatConflict,deleteHistory,listConversations } from "@/lib/chat/store";
+import { guidedChatHeld } from "@/lib/chat/guided-mode";
 
 export const runtime="nodejs";
 export const ROUTE_AUTH = "household-member" as const;
@@ -17,6 +18,10 @@ export async function GET(request:NextRequest){
     if(!["all","family"].includes(scope))z.string().uuid().parse(scope);
     const cursor=url.searchParams.get("cursor");if(cursor)z.string().uuid().parse(cursor);
     // The page keeps whose chats these are, and names that household with each question and deletion.
+    if(guidedChatHeld()){
+      const data=ctx.role==="owner"?await listConversations(accountId,scope,cursor):{conversations:[],nextCursor:null};
+      return NextResponse.json({conversations:data.conversations.map(row=>({id:row.id,title:"Previous chat",family_member_id:null,updated_at:row.updated_at,revision:row.revision})),nextCursor:data.nextCursor,householdId:accountId},{headers:{"Cache-Control":"no-store"}});
+    }
     return NextResponse.json({...await listConversations(accountId,scope,cursor),householdId:accountId});
   }catch(error){
     if(error instanceof z.ZodError)return NextResponse.json({error:"History lookup failed"},{status:400});

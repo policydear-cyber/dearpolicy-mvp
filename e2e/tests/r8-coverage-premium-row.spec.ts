@@ -59,3 +59,87 @@ for (const width of [390, 1280]) test(`Coverage shows a premium row as a premium
   await expect(life).not.toContainText("Annual Premium");
   await expect(life.getByTestId("table-row")).toContainText("Waiver of Premium");
 });
+
+/** Reading reports must fail closed if their store is not ready (all requests intercepted, no customer data). */
+for (const width of [390, 1280]) test(`Reading report availability and stale readiness (${width}px)`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 900 });
+  await mock(page);
+  let available = false, rejectPost = true, posts = 0;
+  await page.route("**/api/reading-reports", async route => {
+    if (route.request().method() === "GET") return json(route, { kept: available, fixed: { documents: [], people: [] } });
+    posts++;
+    if (rejectPost) return json(route, { code: "reading_reports_unavailable", error: "Reports aren’t available just now. Please try again later." }, 503);
+    return json(route, { ok: true });
+  });
+  await page.goto("/ledger");
+  const opener = page.getByRole("button", { name: /Something wrong.*Tell us/i });
+  await expect(opener).toBeVisible();
+  await opener.click();
+  const availability = page.getByTestId("tell-us-availability");
+  await expect(availability).toContainText("Reports aren’t available just now");
+  await expect(page.getByTestId("tell-us")).toHaveCount(0);
+  expect(posts).toBe(0);
+  await availability.getByRole("button", { name: "Cancel" }).click();
+  await expect(opener).toBeFocused();
+  available = true;
+  await opener.click();
+  const report = page.getByTestId("tell-us");
+  await expect(report.getByRole("combobox")).toBeFocused();
+  await expect(report).toContainText("Please leave out names, policy numbers, amounts and health details.");
+  await report.getByRole("combobox").selectOption("wrong_amount");
+  await report.locator("textarea").fill("Synthetic note, wrong plan.");
+  await report.getByRole("button", { name: "Send" }).click();
+  await expect(availability).toContainText("we couldn’t confirm it was saved");
+  await expect(page.getByText("Thanks. We’ll look into it.")).toHaveCount(0);
+  expect(posts).toBe(1);
+  rejectPost = false;
+  await availability.getByRole("button", { name: "Try again" }).click();
+  await expect(report.locator("textarea")).toHaveValue("Synthetic note, wrong plan.");
+  await expect(report.getByRole("combobox")).toHaveValue("wrong_amount");
+  await report.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByText("Thanks. We’ll look into it.")).toBeFocused();
+  expect(posts).toBe(2);
+});
+
+for (const width of [390,1280]) test("BETA-REP-UI: no unverified form and stale rejection retains draft ("+width+")", async ({page})=>{
+  await page.setViewportSize({width,height:900}); await mock(page);
+  let available=false, posts=0, stale=true, malformed=false;
+  const marker="Synthetic wrong plan, please check.";
+  const unavailable={code:"reading_reports_unavailable",error:"Reports aren’t available just now. Please try again later."};
+  await page.route("**/api/reading-reports", async route=>{
+    if(route.request().method()==="GET")return json(route,{kept:available,fixed:{documents:[],people:[]}});
+    posts++;
+    if(stale){available=false;return json(route,unavailable,503);}
+    if(malformed)return json(route,{oops:true});
+    const body=route.request().postDataJSON();
+    expect(body.kind).toBe("wrong_amount"); expect(body.message).toBe(marker);
+    return json(route,{ok:true});
+  });
+  await page.goto("/ledger");
+  await page.getByRole("button",{name:/Something wrong.*Tell us/i}).first().click();
+  const availability=page.getByTestId("tell-us-availability");
+  await expect(availability).toBeVisible();
+  await expect(page.getByTestId("tell-us")).toHaveCount(0);
+  await expect(page.getByRole("button",{name:"Send",exact:true})).toHaveCount(0); expect(posts).toBe(0);
+  available=true;
+  await availability.getByRole("button",{name:/Try again/i}).click();
+  const form=page.getByTestId("tell-us");
+  await expect(form).toBeVisible();
+  await form.getByRole("combobox").selectOption("wrong_amount");
+  await form.locator("textarea").fill(marker);
+  await form.getByRole("button",{name:"Send",exact:true}).click();
+  await expect(availability).toBeVisible();
+  await expect(availability).toContainText(/couldn’t confirm it was saved|could not confirm it was saved/i);
+  await expect(form).toHaveCount(0);
+  await expect(page.getByText(/Thanks. We’ll look into it./)).toHaveCount(0);
+  expect(posts).toBe(1);
+  available=true; stale=false;
+  await availability.getByRole("button",{name:/Try again/i}).click();
+  await expect(form).toBeVisible(); await expect(form.locator("textarea")).toHaveValue(marker);
+  malformed=true;
+  await form.getByRole("button",{name:"Send",exact:true}).click();
+  // Malformed transport success must not be accepted; implementation may present error as readiness or form alert.
+  await expect(page.getByText(/Thanks. We’ll look into it./)).toHaveCount(0);
+  await expect.poll(()=>posts).toBe(2);
+  // Use a separate fresh session positive control (or verified retry) with 200 {ok:true}; do not require exact generic error wording for malformed body.
+});

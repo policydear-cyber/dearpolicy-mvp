@@ -1,5 +1,17 @@
 # Production background-job topology
 
+## Closed-beta draft update (2026-12-27)
+
+Vercel team metadata now reports Pro, for which Vercel supports minute-granularity legacy Cron. The proposed beta schedule separates two authenticated GET endpoints rather than running global maintenance 288 times a day:
+
+| Endpoint | Proposed cadence (UTC) | Work |
+|---|---|---|
+| `/api/internal/jobs/run` | every five minutes (`*/5 * * * *`) | bounded job batch, stuck table/image work requeue, self-kick |
+| `/api/internal/jobs/maintenance` | daily (`0 3 * * *`) | deleted document scrub then purge, due schedule changes, reading/feedback/input retention |
+
+Both require the existing CRON_SECRET bearer; exact middleware exceptions, counts-only or boolean response, no caller-selected job types. Request and self-kick processing remain in place. Config and synthetic topology proof do **not** verify actual production firing or providers. An authorized operator must confirm both schedules, successful local/staged proof, actual production job completion and bounded queue age/cost before relying on this. The existing Vercel legacy Cron support is documented at https://vercel.com/docs/schedules/cron-jobs/manage-cron-jobs; no migration to Schedules is needed for this draft. To roll back, restore the previous approved deployment/config together; never remove CRON_SECRET or skip retention. Historical September audit below is retained as history, not today's topology.
+
+
 Audited against `main` at `7335fd7a` (2026-09-26), and against branch `claude/vercel-cron-job-runner`, which adds the runner described below. Status words:
 - **operational**: runs in production today;
 - **blocked by code**: cannot run in production as written;

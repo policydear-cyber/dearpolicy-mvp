@@ -2,6 +2,7 @@
 import { useEffect, useCallback, useState } from "react";
 import { useParams } from "next/navigation";
 import { OwnerOnlyNote, useCanManageHousehold } from "@/components/household-role";
+import { GuidedClaimsUnavailable, useGuidedEntryMode } from "@/components/guided-entry-mode";
 import {
   DOCUMENT_TYPE_GROUPS, DOCUMENT_TYPE_OPTIONS, buildEvidenceUploadForm, defaultDocumentTypeFor, documentTypeGroup, documentTypeLabel, evidenceStatusDisplay,
   POLICY_DEFINITION_REVIEW_REQUIRED_MESSAGE,
@@ -110,6 +111,10 @@ function nextSteps(tone: ClaimDisplay["tone"], canManage = true): string[] {
 }
 
 export default function ClaimEvidencePage() {
+  const mode = useGuidedEntryMode();
+  return mode === "legacy" ? <LegacyClaimEvidencePage/> : <GuidedClaimsUnavailable/>;
+}
+function LegacyClaimEvidencePage() {
   const params = useParams<{ id: string }>();
   const claimSessionId = params.id;
   // Adding, rejecting or deleting a claim document is the household owner's (components/household-role).
