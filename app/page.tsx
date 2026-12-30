@@ -131,9 +131,11 @@ export default function DashboardPage(){
   {/* When the page could not load, it says so once and shows nothing else about the household: no "no document on file" card, no ask box (Live tester, 26 Nov: it said both that it could not load and that no document was on file). */}
   {data?.error&&<div className="alert error" role="alert"><strong>DearPolicy couldn&rsquo;t load your family&rsquo;s cover just now.</strong><small>Your documents are safe. Please try again in a moment.</small><button type="button" className="button secondary alert-retry" data-testid="home-try-again" disabled={loading} onClick={()=>void load(want.current)}>{loading?"Trying…":"Try again"}</button></div>}
   {emptyPortfolio?<>
-   {/* A new household gets one thing to do at a time: the steps below carry the only button, so nothing on the page sends
-       them to Ask before there is a document to ask about. */}
-   <header className="page-header portfolio-hero">{role==="owner"?<div><h1>Let&rsquo;s read your first policy.</h1><p className="lead" data-testid="home-hero-lead">{heroLead}</p></div>:role==="member"?<MemberNothingYet notRead={data?.uploadsNotRead??0} broken={data?.uploadsBroken===true}/>:<div><h1>Nothing has been read yet.</h1></div>}
+   {/* Once someone is listed, put the first upload before Add person and the completed step.
+       A document already waiting to be read keeps its own next step below. */}
+   <header className="page-header portfolio-hero">{role==="owner"?<div><h1>Let&rsquo;s read your first policy.</h1>
+    {!!data?.family?.length&&(data?.uploadsNotRead??0)===0&&<Link href="/policies" className="button primary" style={{marginBlock:"var(--sp-3)",maxWidth:"100%",textAlign:"center",overflowWrap:"anywhere"}}>Upload a document</Link>}
+    <p className="lead" data-testid="home-hero-lead">{heroLead}</p></div>:role==="member"?<MemberNothingYet notRead={data?.uploadsNotRead??0} broken={data?.uploadsBroken===true}/>:<div><h1>Nothing has been read yet.</h1></div>}
     {/* Drawn sheets (docs/brand.md): decoration only, no household figure; shown beside the title on wide screens. */}
     <div className="chat-fan hero-fan" aria-hidden="true"><PolicySheet card="hospital" icon="documents" title="Policy"/><PolicySheet card="ci" icon="documents" title="Schedule"/><PolicySheet card="accident" icon="documents" title="Wording"/></div></header>
    {!!data?.family?.length&&people}
@@ -269,7 +271,7 @@ function EmptyPortfolio({hasFamily,people=0,notRead=0,broken=false}:{hasFamily:b
    <li className={state(1)}><span className="step-mark" aria-hidden="true">{hasFamily?<Icon name="check"/>:"1"}</span><div><strong><Icon name={hasFamily?"checkCircle":"family"}/>{hasFamily?(people===1?"1 person added":`${people} people added`):"Add the people your policies cover"}</strong>{!hasFamily&&<span>Yourself is enough to start.</span>}{!hasFamily&&<Link href="/family" className="button primary">Add family members</Link>}</div></li>
    {/* Uploads made but none read yet: the step says what will work, never "Upload a policy document" as if nothing
        happened (new-household score round 2, 15 Dec). */}
-   <li className={state(2)}><span className="step-mark" aria-hidden="true">2</span><div><strong><Icon name="upload"/>{notRead>0?"Upload a document DearPolicy can read":"Upload a policy document"}</strong><span>{notRead>0?"The insurer\u2019s original PDF, or a clear scan or photo of each page, reads best.":"A policy schedule, certificate, renewal notice or benefits booklet. A PDF, a scan or a photo is fine."}</span>{hasFamily&&<Link href="/policies" className="button primary">{notRead>0?"Upload another document":"Upload a document"}</Link>}</div></li>
+   <li className={state(2)}><span className="step-mark" aria-hidden="true">2</span><div><strong><Icon name="upload"/>{notRead>0?"Upload a document DearPolicy can read":"Upload a policy document"}</strong><span>{notRead>0?"The insurer\u2019s original PDF, or a clear scan or photo of each page, reads best.":"A policy schedule, certificate, renewal notice or benefits booklet. A PDF, a scan or a photo is fine."}</span>{hasFamily&&notRead>0&&<Link href="/policies" className="button primary">Upload another document</Link>}</div></li>
    <li className={state(3)}><span className="step-mark" aria-hidden="true">3</span><div><strong><Icon name="ask"/>{guidedMode==="legacy"?"Ask a question":guidedMode==="guided"?"Check a policy fact":"Read your policy"}</strong><span>{guidedMode==="legacy"?<>In your own words. For example, &ldquo;What should I do after a car accident?&rdquo;</>:guidedMode==="guided"?"Choose a listed topic, then find the printed fact and source page.":"Guided policy checks aren’t available right now."}</span></div></li>
   </ol>
  </section>;
