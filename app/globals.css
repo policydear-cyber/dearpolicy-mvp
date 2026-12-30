@@ -109,7 +109,7 @@
   --landing-on-gold: #23372d; --landing-gold-hover: #ffe0b5;
   --landing-cover-ci: #7a5429; --landing-cover-accident: #8d452e; --landing-cover-hospital: #35604a; --landing-on-cover: #fffdf9;
   --landing-product-glow: #597761; --landing-product-edge: #809381; --landing-product-shadow: #0b211b66;
-  --outcome-width: min(84%, 840px); --outcome-gap: var(--sp-3);
+  --outcome-width: 100%; --outcome-gap: var(--sp-3);
 
 }
 :root[data-theme="dark"] {

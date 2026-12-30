@@ -43,6 +43,8 @@ type Cover={personId:string;coverKey:string;notInForce?:string|null;product:stri
   pagesOnFile?:string;
   /** The benefits its document prints without saying whose they are. */
   alsoPrinted?:string;
+  /** What the household pays of a claim itself, quoted (lib/benefit-table/pay-part.ts). */
+  payPart?:string;
   /** What the insurer's bonus statement says this pays on death, quoted (lib/policies/bonus-statement.ts). */
   bonusStatement?:string;
   /** The printed last day of a trip that is over (ISO). Absent for any other cover. */
@@ -205,6 +207,7 @@ function CoverCard({cover,rows:allRows,reading,listedWith,shared,sameAs,person,p
     {cover.paidPart&&cover.notionalSum!=null?<p className="cov-reading" data-testid="table-paid-part">The insurer&rsquo;s letter of {cover.paidPart.on} says: &ldquo;{cover.paidPart.words}&rdquo;{cover.paidPart.cut?<> Read the whole letter on the <Link className="text-link" href="/policies">Documents page</Link>.</>:null}</p>:null}
     {/* A renewal: the earlier schedule of this policy is on file, replaced by this one, and not counted (round 27). */}
     {cover.earlierSchedules?.length?<p className="muted cov-reading" data-testid="table-earlier-schedule">{earlierScheduleLine(cover.earlierSchedules,day,money)}{" "}{cover.earlierSchedules.map((e,i)=><PageLink key={i} source={{documentId:e.documentId,document:e.document,page:e.page,excerpt:""}}/>)}</p>:null}
+    {cover.payPart?<p className="cov-reading" data-testid="table-pay-part">{cover.payPart}</p>:null}
     {cover.alsoPrinted?<p className="cov-reading" data-testid="table-also-printed">{cover.alsoPrinted}</p>:null}
     {/* A status the schedule prints on this cover's own row ("Manual Lapse"): said in the schedule's words, never hidden. */}
     {cover.pagesOnFile?<p className="cov-reading" data-testid="table-pages-on-file">{cover.pagesOnFile}</p>:null}

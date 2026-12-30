@@ -218,6 +218,16 @@ test("The page looks for the answer only while it is shown and online", async ({
   await context.setOffline(false);
   await expect(page.getByText(ANSWER.summary).first()).toBeVisible();
 });
+test("The page stops looking after a while, and coming back starts it again", async ({ page }) => {
+  const seen = await stoppedWaiting(page, () => saved([], { pendingJob: { id: "j1", message: "Is dental covered?" } }));
+  await comeBack(page);
+  await expect.poll(() => seen.looks).toBe(1);
+  for (let i = 0; i < 35; i++) { await page.clock.fastForward(61_000); await page.waitForTimeout(100); }
+  expect(seen.looks).toBe(21);
+  await expect(page.getByRole("button", { name: "Check for the answer" })).toBeVisible();
+  await comeBack(page);
+  await expect.poll(() => seen.looks).toBe(22);
+});
 test("Still on its way and lost again after the button: the notice and its button stay", async ({ page }) => {
   await stoppedWaiting(page, () => saved([], { pendingJob: { id: "j1", message: "Is dental covered?" } }));
   await page.getByRole("button", { name: "Check for the answer" }).click();
