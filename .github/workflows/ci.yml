@@ -653,8 +653,6 @@ jobs:
       - name: Coverage lists name each document once
         run: npm run policies:distinct-document-names-test
 
-      - name: Household role is asked for once per page load
-        run: npm run policies:household-role-request-test
       - name: Schedule says once what every row repeats
         run: npm run policies:schedule-repeats-test
       - name: Payments says once what to do about a premium a total leaves out
@@ -686,10 +684,6 @@ jobs:
 
       - name: Round 8 chat display (85 recorded answers render without markdown, raw dates or codes; phone-safe layout rules)
         run: npm run r8:render-test
-      - name: Round 10 messy uploads (a third household of real-world uploads -- sideways and upside-down photos, a scan with no text layer, three policies in one PDF, pages out of order, a photo and a PDF of one schedule, letters, a claim decision, a bill, an app screenshot, notes, locked, damaged and blurry files; every upload read sensibly or said plainly what couldn't be read, 200+ messages answered from them)
-        run: npm run r10:messy-docs-test
-      - name: Round 11 blind evaluation (155 conversations written independently of the earlier batteries, over all three households; every answer judged 0-2 for correctness, citations, right person, false premises, plain words and no rubbish; no answer may score 0)
-        run: npm run r11:blind-test
       - name: Chat after a refused send (one tab, or an answer that finished late; the page takes the chat as it now stands, finds a message already stored, and never sends again for the person)
         run: npm run chat:stale-revision-resend-test
       - name: Home when it could not load (says so once; no "no document on file" card and no ask box beside it)
@@ -812,8 +806,6 @@ jobs:
         run: npm run verify:gate-test
       - name: Conversational RAG retrieval tools behind DEARPOLICY_RAG_TOOLS (default off; household-scoped, active/released/current documents only; the subject's table column before the value; every value with its evidence -- page, row, column, passage offsets; integer-cent calculations labelled printed limit vs indicative estimate; bindings and records accepted by the save-time gate)
         run: npm run rag2:tools-test
-      - name: Reliable chat actual-library repairs (server-owned clarification requirements; percentage bases bound by product section; a heading bound to its wrapped paragraph; bare-$ currency kept unknown; complete clauses; batched lookups; benefit applicability from the document's own definitions; household questions vs insurer assessments; enrolment statements checked against the person's certificate)
-        run: npm run reliable-chat:booklet-test
       - name: Reliable chat conflicting and negated cases (no arbitrary row or saved estimate; an affirmative correction clears the question and saves a re-verifiable illustration)
         run: npm run reliable-chat:conflicts-test
       - name: Reliable chat first slice (server-resolved benefit records and evaluate_benefit -- the correct benefit retrieved, its supported terms explained, a necessary question asked, the case evaluated on the server and shown as a verified conditional illustration, a correction withdrawing it; two households with different bases)
@@ -822,18 +814,8 @@ jobs:
         run: npm run reliable-chat:stage3-test
       - name: Reliable chat real-model regressions (the two rc-live-1 failures replayed with the model's exact recorded tool calls -- "shin bone" for the below-the-knee row; the household's own words, not the model's paraphrase, as an illustration's assumption)
         run: npm run reliable-chat:live-regressions-test
-      - name: Reliable chat death journey (a broad death question finishes inside the 80,000-token turn with Term Life and Personal Accident kept separate, certificate dates, the Compassionate Death Allowance with its own conditions, the currency uncertainty, the named gap and the next step; retrieval admitted only while room remains; a condition is cited only from its own benefit's section; unrelated dismemberment schedules are not evaluated; control and actual-report figures kept apart)
-        run: npm run reliable-chat:death-journey-test
-      - name: Reliable chat death journey review risks (a passage is a repeat only when every character was already shown, with the document version in its identity; the turn store rebuilds benefits and search results after deletion, supersession, link, owner and member changes and after a change to any field resolution reads)
-        run: npm run reliable-chat:cache-compaction-test
-      - name: Reliable chat death journey live repairs (dj-live-1 replays that fail without their repair -- a name that is the inferred self is not contradicted by "my husband", a statement that the document is silent about a currency or does not prove cover is not an exclusion, a death benefit the reply left out is added from its resolved record, narrow and comparison questions are not expanded, a fracture question that mentions the death benefits is not turned into a death assessment)
-        run: npm run reliable-chat:death-live-repairs-test
       - name: Reliable chat dj-live-3 answer completeness (replay and controls)
         run: npm run reliable-chat:dj-live-3-replay-test
-      - name: "Reliable chat death cause and applicability (each benefit's own printed accident condition decides: an accident-only benefit is not offered for a reported death by illness and is named with its printed condition, an unknown cause is not assumed to be an accident, a correction from accident to illness withdraws the dependent illustration, Term Life is kept, narrow questions stay narrow, returned = saved = displayed)"
-        run: npm run reliable-chat:death-cause-test
-      - name: Reliable chat death applicability (explicit supported / not applicable / unresolved result with source and reported-fact dependencies governs model statements, server completion, certificate summaries, repair and budget fallbacks; dj-live-2 replay; mutation-proven controls)
-        run: npm run reliable-chat:death-applicability-test
       - name: Reliable chat case selection and contact eligibility on the active route (a part no listed case covers is said, never asked; an option id never overrides the reported case; missing vs ambiguous vs unlisted; contact steps only for the person's own policy or wording that belongs to it) and the real-model grader's controls
         run: npm run reliable-chat:cases-test && node --import tsx scripts/rag2-live/reliable-chat-check.ts --controls
       - name: Conversational RAG loop behind DEARPOLICY_RAG_LOOP (default off; one model-driven loop through the real chat route with a scripted test model -- the person resolved first and asked once, one policy-relevant question at a time, never a known fact again, an interruption answered then the pending question re-asked, a correction updating facts and withdrawing what was derived, every visible sentence tied to evidence and checked by the save-time gate, indicative estimates labelled and never totalled)
@@ -885,8 +867,6 @@ jobs:
         run: npm run rag2:live-fetch-guard-pdf-test
       - name: "Ingest-live checker regressions (grades uploads, extraction, citations, usefulness and deletion)"
         run: npm run ingest:live-checker-test
-      - name: Catalogue routing (a request for the documents on file or the policies held is answered as one, in a fresh chat and mid-claim; a claim statement or question is never read as one)
-        run: npm run routing:test
       - name: "Hands-on trial guard: Codespace only, local database, OpenAI only, persisted cap within the exercise allowance, own forwarded origin only"
         run: npm run trial:guard-test
       - name: "Trial start-up: a remote database, foreign storage or a broken trial budget is refused before any setup runs"
@@ -911,13 +891,8 @@ jobs:
         run: npm run rag2:stress-report-test
       - name: rag2 person / product / benefit binding (a member's name is never a product; insurers only for the person's own documents)
         run: npm run rag2:binding-test
-      - name: "Live-verification regressions (V1.5 -- inventory status, limit fallback, value types, insurer aliases)"
-        run: npm run rag2:live-verify-test
       - name: "Replay of the actual-model run s52-live-1 on this code (six recorded turns, no model call)"
         run: npm run rag2:s52-replay
-      - name: "Live failures after PR #50: fixed-limit fracture, inventory save path, contact advice (scripted, no model call)"
-        run: npm run rag2:pr50-regressions
-
       - name: Deterministic model stand-in cannot run in production
         run: npm run security:deterministic-model-guard-test
       - name: "Synthetic wordings carry the stand-in's benefit catalogue answer, so browser cards never race a failed benefit read"
@@ -1293,6 +1268,54 @@ jobs:
         run: npm run r7:claims-test
       - name: Round 8 chaos model (every way a real model misbehaves, through the Round 6/7 batteries under fixed seeds; nothing invented, junk or leaked reaches the household)
         run: npm run r8:chaos-test
+      - name: Household role is asked for once per page load
+        run: npm run policies:household-role-request-test
+      - name: Round 10 messy uploads (a third household of real-world uploads -- sideways and upside-down photos, a scan with no text layer, three policies in one PDF, pages out of order, a photo and a PDF of one schedule, letters, a claim decision, a bill, an app screenshot, notes, locked, damaged and blurry files; every upload read sensibly or said plainly what couldn't be read, 200+ messages answered from them)
+        run: npm run r10:messy-docs-test
+      - name: Round 11 blind evaluation (155 conversations written independently of the earlier batteries, over all three households; every answer judged 0-2 for correctness, citations, right person, false premises, plain words and no rubbish; no answer may score 0)
+        run: npm run r11:blind-test
+      - name: Reliable chat actual-library repairs (server-owned clarification requirements; percentage bases bound by product section; a heading bound to its wrapped paragraph; bare-$ currency kept unknown; complete clauses; batched lookups; benefit applicability from the document's own definitions; household questions vs insurer assessments; enrolment statements checked against the person's certificate)
+        run: npm run reliable-chat:booklet-test
+      - name: Reliable chat death journey (a broad death question finishes inside the 80,000-token turn with Term Life and Personal Accident kept separate, certificate dates, the Compassionate Death Allowance with its own conditions, the currency uncertainty, the named gap and the next step; retrieval admitted only while room remains; a condition is cited only from its own benefit's section; unrelated dismemberment schedules are not evaluated; control and actual-report figures kept apart)
+        run: npm run reliable-chat:death-journey-test
+      - name: Reliable chat death journey review risks (a passage is a repeat only when every character was already shown, with the document version in its identity; the turn store rebuilds benefits and search results after deletion, supersession, link, owner and member changes and after a change to any field resolution reads)
+        run: npm run reliable-chat:cache-compaction-test
+      - name: Reliable chat death journey live repairs (dj-live-1 replays that fail without their repair -- a name that is the inferred self is not contradicted by "my husband", a statement that the document is silent about a currency or does not prove cover is not an exclusion, a death benefit the reply left out is added from its resolved record, narrow and comparison questions are not expanded, a fracture question that mentions the death benefits is not turned into a death assessment)
+        run: npm run reliable-chat:death-live-repairs-test
+      - name: "Reliable chat death cause and applicability (each benefit's own printed accident condition decides: an accident-only benefit is not offered for a reported death by illness and is named with its printed condition, an unknown cause is not assumed to be an accident, a correction from accident to illness withdraws the dependent illustration, Term Life is kept, narrow questions stay narrow, returned = saved = displayed)"
+        run: npm run reliable-chat:death-cause-test
+      - name: Reliable chat death applicability (explicit supported / not applicable / unresolved result with source and reported-fact dependencies governs model statements, server completion, certificate summaries, repair and budget fallbacks; dj-live-2 replay; mutation-proven controls)
+        run: npm run reliable-chat:death-applicability-test
+      - name: Catalogue routing (a request for the documents on file or the policies held is answered as one, in a fresh chat and mid-claim; a claim statement or question is never read as one)
+        run: npm run routing:test
+      - name: "Live-verification regressions (V1.5 -- inventory status, limit fallback, value types, insurer aliases)"
+        run: npm run rag2:live-verify-test
+      - name: "Live failures after PR #50: fixed-limit fracture, inventory save path, contact advice (scripted, no model call)"
+        run: npm run rag2:pr50-regressions
+
+
+  test_heavy_extra:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+      DEV_ACCOUNT_ID: 00000000-0000-0000-0000-000000000001
+      # The suites answer from fixtures and never reach a provider; the key is
+      # here only so model routing resolves the same way it does in production.
+      MODEL_PRESET: gemini
+      GEMINI_API_KEY: ci
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
       - name: Round 9 ingestion chaos (a broken reader at upload under fixed seeds; every stored fact traceable to its own page, a failing re-read loses nothing, and nothing planted reaches an answer)
         run: npm run r9:ingest-chaos-test
       - name: Round 9 red-team (250+ messages in styles the earlier batteries never used, over both households; plain answers, no promises, no advice, right policy kind)
@@ -1302,18 +1325,19 @@ jobs:
       - name: Round 7 chat robustness (three independently written households read through real ingestion -- a scanned page, an endorsement, a reinstatement, a group plan -- 800+ singles and multi-turn chats, long chats, the chaos model in chat and at upload; score floors and locked trap items)
         run: npm run r7:chat-robustness-test
 
-  # Keep the established CI / test check name. Only success from both jobs can
-  # produce a green required check; a failed, cancelled or skipped shard is red.
+  # Keep the established CI / test check name. Only success from all three jobs
+  # can produce a green required check; a failed, cancelled or skipped shard is red.
   test:
-    needs: [test_core, test_heavy]
+    needs: [test_core, test_heavy, test_heavy_extra]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     steps:
-      - name: Require both CI jobs to pass
+      - name: Require all three CI jobs to pass
         env:
           CORE_RESULT: ${{ needs.test_core.result }}
           HEAVY_RESULT: ${{ needs.test_heavy.result }}
+          HEAVY_EXTRA_RESULT: ${{ needs.test_heavy_extra.result }}
         run: |
           set -euo pipefail
-          printf 'Core CI: %s\nHeavy CI: %s\n' "$CORE_RESULT" "$HEAVY_RESULT"
-          [[ "$CORE_RESULT" == success && "$HEAVY_RESULT" == success ]]
+          printf 'Core CI: %s\nHeavy CI: %s\nExtra-heavy CI: %s\n' "$CORE_RESULT" "$HEAVY_RESULT" "$HEAVY_EXTRA_RESULT"
+          [[ "$CORE_RESULT" == success && "$HEAVY_RESULT" == success && "$HEAVY_EXTRA_RESULT" == success ]]
