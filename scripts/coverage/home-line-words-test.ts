@@ -40,6 +40,11 @@ test("a sum in millions keeps its words, however it is written (Critic on #1635)
   const death = (besideAmount: string) => home("Death", [income({ benefit: "Death benefit", pays: "amount", besideAmount, figure: { kind: "printed", amount: 1500000, currency: "SGD" } as Row["figure"] })]);
   for (const sum of ["S$1,500,000", "S$1.5 mil", "S$1.5 million", "S$1.5m"]) for (const words of ["until age 65", "if death is by accident"]) assert.equal(death(`${sum}, ${words}`), `S$1,500,000 · ${words}`, sum);
 });
+test("a sentence printed under the line stands on Home as the row's own condition (Critic on the line below)", () => {
+  const said = "Payable only if death happens after the first 24 months.";
+  const shown = home("Death", [income({ benefit: "Death benefit", pays: "amount", besideAmount: undefined, conditions: [said], figure: { kind: "printed", amount: 100000, currency: "SGD" } as Row["figure"] })]);
+  assert.ok(shown === null || /24 months/.test(shown), String(shown)); assert.notEqual(shown, "S$100,000");
+});
 test("a plain amount is as before", () => { assert.match(home("Disability Income", [income()]) ?? "", /3,000 a month$/); });
 if (failures.length) console.error(failures.join("\n"));
 console.log(`home line words: ${passed} passed, ${failures.length} failed`);

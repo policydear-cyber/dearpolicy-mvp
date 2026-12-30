@@ -24,6 +24,7 @@ import { printedDay } from "./dates";
 import { eachPersonLine, noOneLeftOut } from "./each-person-line";
 import { oneThing, thingRow, type ThingInsured } from "./thing-insured";
 import { payPartLines } from "./pay-part";
+import { lineBelow } from "./line-below";
 import { childColumn, childLimitIn, printedLife, withoutChildLimit, type ChildLimit, type PrintedLife, childLimitNotes, childShareAllowed } from "./child-limit";
 import { ageStep, mayChangeStep, takesStepBack, type AgeStep } from "@/lib/documents/age-step";
 import type { PaidPart } from "@/lib/documents/paid-part";
@@ -2959,6 +2960,12 @@ export function checkReading(doc: SourceDoc, raw: unknown, o: { coverLineRows?: 
   const names = [...new Set([...out.benefits.map((b) => b.benefit), ...out.covers.map((c) => c.cover ?? "")])].filter(Boolean);
   const ties = takenOffSentences(doc.pages, { product: out.product, people: [...out.namedPeople, ...out.covers.map((c) => c.person ?? ""), ...(doc.people ?? [])], benefits: names });
   if (ties.length) for (const b of out.benefits) for (const said of takenOffFor(b.benefit, names, ties, { benefits: out.benefits.map((x) => x.benefit), line: b.rowText ?? b.source.excerpt })) if (!b.conditions.some((c) => flat(c).includes(flat(said)))) { b.conditions = [...b.conditions, said]; b.quoted = [...(b.quoted ?? []), said]; }
+  // "Payable only if death happens after the first 12 months." on the line under the amount.
+  if (out.kind === "personal_proof") for (const b of out.benefits) {
+    const said = b.value != null || b.pays === "as_charged" ? lineBelow(b, doc.pages, out.benefits.map((x) => x.benefit), [...out.namedPeople, ...out.covers.map((c) => c.person ?? ""), ...(doc.people ?? [])]) : null;
+    // The row's own, as if the reading had kept it: Home and every total take it as a condition (Critic).
+    if (said) b.conditions = [...b.conditions, said];
+  }
   return out;
 }
 

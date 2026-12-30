@@ -16,7 +16,7 @@ import { letterBody, letterSentences } from "@/lib/policies/letter-body";
 import { letterIsFor } from "@/lib/policies/letter-person";
 import { dayOf, dayText } from "@/lib/policies/policy-dates";
 
-const DATE = PRINTED_DATE.replace(/^\(/, "(?<day>"), AMOUNT = String.raw`(?:(?:\p{Sc}|[A-Z]{1,3}\p{Sc}|[A-Z]{3}\s?|RM\s?|Rp\.?\s?)\d[\d,]*(?:\.\d{1,2})?|\d{1,3}(?:\.\d+)?\s?%)`;
+const DATE = PRINTED_DATE.replace(/^\(/, "(?<day>"), AMOUNT = String.raw`(?:(?:\p{Sc}|[A-Z]{1,3}\p{Sc}|[A-Z]{3}\s?|RM\s?|Rp\.?\s?)\d[\d,]*(?:\.\d{1,2})?|\d{1,3}(?:\.\d+)?\s?%|\d{1,3}(?:\.\d+)?\s+times\s+(?:your|the)\s+(?:\p{L}+\s+){0,3}(?:salary|pay|wages?|earnings))`;
 const TERM = String.raw`(?:excess|deductible|co-?payment|co-?insurance|(?:sum\s+(?:assured|insured))|limit|cover(?:age)?|benefit)`;
 const SUBJECT = String.raw`(?:your|the)\s+(?:(?!premium)[\p{L}-]+\s+){0,3}${TERM}(?:\s+(?:for|on|under)\s+(?:this|your|the)\s+(?:policy|plan))?`;
 const EACH = String.raw`(?:\s+(?:(?:for\s+)?(?:each|every|per|an?)\s+(?:claim|year|policy\s+year|day|month|visit|accident|event)))?`;
@@ -58,12 +58,13 @@ const ADDS = [
   String.raw`${POLICY}\s+(?:now\s+excludes(?!\s+(?:nothing|no)\b)|(?:is|will\s+be)\s+(?:now\s+)?subject\s+to\s+(?:a|an|the|this)\s+(?:new\s+)?exclusion)\s+`,
   String.raw`[^.]{2,100}?\s+(?:is|are|will\s+be)\s+(?:now\s+)?excluded\s+from\s+${POLICY}`,
   String.raw`we\s+(?:have\s+)?accepted\s+your\s+(?:application|proposal)\s+with\s+${EXCLUSION}`,
+  String.raw`your\s+(?:application|proposal)\s+(?:has\s+been|is|was)\s+(?:accepted|approved)\s+with\s+${EXCLUSION}`,
   String.raw`(?:${POLICY}|we)\s+(?:will\s+)?no\s+longer\s+(?:covers?|pays?\s+for)\s+(?!${NO_COVER})`,
 ].map((x) => new RegExp(String.raw`^(?:${FROM_DAY},?\s+)?${x}`, "iu"));
 /** "We have accepted your application with a change.": the letter then says in its own words what is left out ("Claims for asthma are not
  * covered."), which alone could be a refused claim (TE2 round 212: said on no page beside the full sum). */
 const CHANGED = String.raw`(?:with|on|subject\s+to|but\s+with)\s+(?:(?:an?|one|two|three|some|the|this|these|following)\s+){0,2}(?:(?:special|changed|revised|modified|different|new|amended|non-standard|additional|further)\s+)?(?:changes?|terms|conditions?|restrictions?|limitations?)`;
-const ACCEPTED = new RegExp(String.raw`^(?:we(?:[’']ve|\s+have|\s+can(?:\s+only)?|\s+are\s+(?:pleased|able|happy)\s+to)?\s+(?:now\s+)?(?:accept(?:ed)?|approved?)\s+your\s+(?:application|proposal)(?:\s+for\s+[^.]{2,60}?)?|your\s+(?:application|proposal)(?:\s+for\s+[^.]{2,60}?)?\s+(?:has\s+(?:now\s+)?been|is|was)\s+(?:accepted|approved)|we\s+(?:can|are\s+able\s+to)\s+(?:only\s+)?offer\s+you\s+(?:this\s+)?cover),?\s+${CHANGED}\b`, "iu");
+const ACCEPTED = new RegExp(String.raw`^(?:we(?:[’']ve|\s+have|\s+can(?:\s+only)?|\s+are\s+(?:pleased|able|happy)\s+to)?\s+(?:now\s+)?(?:accept(?:ed)?|approved?)\s+your\s+(?:application|proposal)(?:\s+for\s+[^.]{2,60}?)?|your\s+(?:application|proposal)(?:\s+for\s+[^.]{2,60}?)?\s+(?:has\s+(?:now\s+)?been|is|was)\s+(?:accepted|approved)|we\s+(?:can|are\s+able\s+to)\s+(?:only\s+)?offer\s+you\s+(?:(?:this|the)\s+)?(?:cover|plan|policy)),?\s+${CHANGED}\b`, "iu");
 const NOT = String.raw`(?:(?:is|are|will)\s+(?:not|no\s+longer)|isn[’']t|aren[’']t|won[’']t)`, WONT = String.raw`(?:(?:will|does|do|can)\s*not|won[’']t|doesn[’']t|don[’']t|can[’']t|no\s+longer)`;
 const LEAVES_OUT = [
   String.raw`[^.]{2,120}?\s${NOT}\s+(?:be\s+)?covered\b`, String.raw`[^.]{2,120}?\s(?:is|are|will\s+be)\s+excluded\b`,
@@ -72,8 +73,10 @@ const LEAVES_OUT = [
   String.raw`there\s+is\s+no\s+cover\s+for\s`, String.raw`not\s+covered\s*:`,
 ].map((x) => new RegExp(`^${x}`, "iu"));
 /** What a policy costs or how it is run, and nothing left out at all, is no exclusion (Critic on #1638). */
-const NOT_LEFT_OUT = /\b(?:premiums?|payments?|interest|fees?|charges?|tax(?:es)?|gst|loans?|commissions?|bonus(?:es)?|refunds?|(?:medical|health)\s+(?:checks?|reports?|examinations?)|nothing)\b|\bno\s+(?:\p{L}+\s+){1,3}(?:is|are)\s+excluded\b|^(?:please|if|you\s+(?:can|may))\b|\b(?:claim|request)\s+(?:of|dated|number|no\.?)\b/iu;
-const leavesOut = (s: string) => LEAVES_OUT.some((re) => re.test(s)) && !NOT_LEFT_OUT.test(s) && !new RegExp(String.raw`^${NO_COVER}`, "iu").test(s);
+const NOT_LEFT_OUT = /\b(?:premiums?|payments?|interest|fees?|charges?|tax(?:es)?|gst|loans?|commissions?|bonus(?:es)?|refunds?|gifts?|vouchers?|change\s+of\s+address|(?:in|by)\s+this\s+(?:letter|notice)|from\s+this\s+offer|(?:medical|health)\s+(?:checks?|reports?|examinations?)|nothing)\b|\bno\s+(?:\p{L}+\s+){1,3}(?:is|are)\s+excluded\b|^(?:please|if|you\s+(?:can|may))\b|\b(?:claim|request)\s+(?:of|dated|number|no\.?)\b/iu;
+/** What the exclusion goes on to say is no part of it: "Asthma is not covered unless you pay an extra premium." */
+const itself = (s: string) => { const head = s.split(/,?\s+(?:unless|until|even)\b|,\s+(?:and|but|while|so)\b/iu)[0]; return LEAVES_OUT.some((re) => re.test(head)) ? head : s; };
+const leavesOut = (s: string) => LEAVES_OUT.some((re) => re.test(s)) && !NOT_LEFT_OUT.test(itself(s)) && !new RegExp(String.raw`^${NO_COVER}`, "iu").test(s);
 /** A later letter that may take an exclusion off, or an earlier letter back: it is quoted too, never read as an answer. */
 const SPEAKS_OF_EXCLUSION = /\bexclu(?:sions?|ded?|des)\b|\b(?:covered?|cover\s+you)\b[^.]{0,80}\bagain\b|\bnow\s+(?:covered\b|covers?\b|pays?\s+for\b)|\b(?:in\s+error|by\s+mistake|disregard|ignore)\b/iu;
 
@@ -119,7 +122,7 @@ export function exclusionAdded(letters: readonly Letter[]): { day: number | null
   if (at < 0) return null;
   const later = letters.slice(0, at).some((d) => letterSentences(d.pages.map((p) => p.text).join("\n\n")).some((s) => SPEAKS_OF_EXCLUSION.test(s)));
   // An acceptance on changed terms may still be an offer, and says so in too many ways: Home only says that it speaks of one.
-  const adds = letterSentences(letters[at].pages.map((p) => p.text).join("\n\n")).some((s) => ADDS.some((re) => re.test(s)));
+  const adds = letterSentences(letters[at].pages.map((p) => p.text).join("\n\n")).some((s) => ADDS.some((re) => re.test(s)) && !/\b(?:accepted|approved)\b/iu.test(s));
   return { day: letters[at].day, adds: !later && adds && !!exclusionLetterOf(letters[at].pages)!.words };
 }
 /** Home's line for it: which policy, and that Coverage has the letter's words (DC 16 Dec: nothing more). Pure. */

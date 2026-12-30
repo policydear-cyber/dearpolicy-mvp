@@ -206,6 +206,8 @@ jobs:
         run: npm run benefit-table:premium-row-test
       - name: Coverage shows what a benefit's own line prints beside its amount
         run: npm run benefit-table:line-qualifier-test
+      - name: A condition on the line under an amount shows with it (no model, network or database)
+        run: npm run benefit-table:line-below-test
       - name: Words beside an amount are its own line's
         run: npm run benefit-table:own-words-test
       - name: What the household pays is never listed as a benefit paid

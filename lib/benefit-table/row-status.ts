@@ -128,14 +128,24 @@ const SHARE = String.raw`\d{1,3}(?:\.\d+)?\s?%(?:\s+of\s+(?:the\s+|your\s+|each\
 /** A row's one amount, however it is printed: "S$500", "S$500 - S$5,000 per visit", "between S$50 and S$400", "80% of the bill, up to
  * S$500 a year". A second amount only as the end of a range or a most, never another benefit's own. */
 const ROW_AMOUNT = String.raw`(?:(?:up\s+to\s+)?${FIGURE}${EVERY}(?:\s*(?:-|\u2013|\u2014|\bto\b)\s*${FIGURE}${EVERY})?|(?:from\s+${FIGURE}\s+to|between\s+${FIGURE}\s+and)\s+${FIGURE}${EVERY}|(?:up\s+to\s+)?${SHARE})(?:\s*,?\s+(?:up\s+to|max(?:imum|\.)?(?:\s+of)?)\s+${FIGURE}${EVERY})?(?:\s*,?\s+(?:up\s+to|until|to)\s+age\s+\d{2})?`;
+/** Or that it has stopped: "Critical illness: S$50,000 (cancelled)". Only the bare word, straight after the amount; a benefit about a cancelled
+ * trip or event names it. */
+const STOPPED = String.raw`(?:(?:cover|benefit|rider)\s+)?(?:cancell?ed|lapsed|terminated|suspended|withdrawn|removed|discontinued|no\s+longer\s+(?:in\s+force|covered|provided|included)|not\s+in\s+force)`;
+const CANCELLED_THING = /\b(?:flights?|trips?|travel|journeys?|holidays?|events?|tickets?|bookings?|tours?|class(?:es)?|appointments?|fares?|deposits?|cancel\p{L}*|licen[cs]es?)\b/iu;
+/** The bare word is the cover's own only on a row that names a cover or an insured risk: "Wisdom teeth: S$300 (removed)", "Lost card: S$500
+ * (cancelled)" and "Loss of job: S$900 a month (terminated)" say what is paid for, and "Annual limit: S$100,000 (removed)" is good news (Critic). */
+const NAMES_COVER = /\b(?:riders?|cover(?:age)?|benefits?|plans?|insurance|protection|death|life|illness(?:es)?|cancer|disabilit(?:y|ies)|disablement|dental|maternity|outpatient|inpatient|medical|hospitali[sz]ation|(?:hospital|daily)\s+(?:cash|income|benefit)|personal\s+accident|accidental|long[\s-]term\s+care|funeral|physiotherapy)\b/iu;
+const LIMIT_ROW = /\b(?:limits?|deductible|excess|co-?pay(?:ment)?|co-?insurance|cap|exclusions?|waiting|loading|loss\s+of|lost)\b/iu;
+const coverStopped = (name: string, word: string) => !CANCELLED_THING.test(name) && !LIMIT_ROW.test(name) && (NAMES_COVER.test(name) || /^(?:(?:cover|benefit|rider)\s|no\s+longer|not\s+in\s+force)/iu.test(word));
 /** The words straight after the row's one amount, or after its name where it prints no figure. */
 const NOT_TAKEN_END = new RegExp(String.raw`^([^\d,;]{3,90}?)(?:[:\s\-\u2013\u2014]\s*${ROW_AMOUNT})?\s*(?:[([]\s*(${NOT_TAKEN})\s*[)\]]|(?:[\t:,;]|\s[-\u2013\u2014]|\s{2})\s*(${NOT_TAKEN}))\s*[.*\u2020]?\s*$`, "i");
+const STOPPED_END = new RegExp(String.raw`^([^\d,;]{3,90}?)[:\s\-\u2013\u2014]\s*${ROW_AMOUNT}\s*(?:[([]\s*(${STOPPED})\s*[)\]]|(?:[\t:,;]|\s[-\u2013\u2014]|\s{2})\s*(${STOPPED}))\s*[.*\u2020]?\s*$`, "i");
 /** Or in a bracket after its name: "Dental (not taken up): S$500". */
 const NOT_TAKEN_NAME = new RegExp(String.raw`^([^\d,;:([]{3,90}?)\s*[([]\s*(${NOT_TAKEN})\s*[)\]]\s*[:\s]\s*${ROW_AMOUNT}\s*[.]?\s*$`, "i");
 const ONE_FIGURE = new RegExp(FIGURE);
 export const isNotTaken = (status: string | null | undefined) => !!status && new RegExp(`^${NOT_TAKEN}$`, "i").test(status.trim());
 /** Whether a row prints such words at all, before its page is fetched. */
-export const mayBeNotTaken = (quote: string | null | undefined) => new RegExp(NOT_TAKEN, "i").test(quote ?? "");
+export const mayBeNotTaken = (quote: string | null | undefined) => new RegExp(`${NOT_TAKEN}|${STOPPED}`, "i").test(quote ?? "");
 /** A heading's cell that says whether a cover was chosen, whole: never "Spouse's choice" or "Plan B selected". */
 const CHOICE_HEADING = /^(?:(?:cover|benefit|your)\s+)?(?:status|select(?:ed|ion)|taken(?:\s+up)?|chosen|choice|opted(?:\s+for)?|elected|purchased)\s*\??(?:\s*\((?:yes|y)\s*\/\s*(?:no|n)\))?$/i;
 /** Whether the last cell of row `at` can be the row's own status: no heading stands above it, or that heading is about a choice.
@@ -162,7 +172,7 @@ export function notTakenOnPage(pageText: string | null | undefined, excerpt: str
   if (want.length < 8) return null;
   const lines = (pageText ?? "").split("\n"), rows = lines.flatMap((l, i) => (squash(l).includes(want) ? [i] : []));
   const found = rows.map((i) => {
-    const line = lines[i].trim(), end = NOT_TAKEN_END.exec(line), name = end ? null : NOT_TAKEN_NAME.exec(line), said = end ? end[2] ?? end[3] : name?.[2];
+    const line = lines[i].trim(), stopped = STOPPED_END.exec(line), end = NOT_TAKEN_END.exec(line) ?? (stopped && coverStopped(stopped[1], stopped[2] ?? stopped[3]) ? stopped : null), name = end ? null : NOT_TAKEN_NAME.exec(line), said = end ? end[2] ?? end[3] : name?.[2];
     if (!said || /\b(?:claims?|applications?|requests?|leave|refunds?|proposals?|offers?|appeals?|loans?)\b/i.test((end ?? name)![1])) return null;
     if (/^\s*(?:\p{Ll}|[([]|[Ff]or\b)/u.test(lines[i + 1] ?? "") || (/^\s*[-\u2013\u2014]/.test(lines[i + 1] ?? "") && !/^[-\u2013\u2014]/.test(line)) || (end && !ownStatusCell(lines, i))) return null;
     return said.replace(/\s+/g, " ");
