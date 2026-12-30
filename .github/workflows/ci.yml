@@ -1194,6 +1194,8 @@ jobs:
         run: npm run simple:trip-over-note-test
       - name: What a line prints beside its amount goes with it in Ask
         run: npm run simple:beside-amount-test
+      - name: A deductible or co-payment in Ask says it is the household's own money
+        run: npm run simple:own-share-row-test
       - name: Ask never promises what no page prints
         run: npm run simple:unprinted-promise-test
 
