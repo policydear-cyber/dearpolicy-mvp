@@ -66,7 +66,7 @@ export function uploadFailureMessage(step: UploadStep, outcome: { status: number
  * text is ever taken for a page list. */
 export function unreadPageNumbers(message: string | null | undefined): number[] {
   const notes = [unreadablePagesAdvice(message)?.what, notReadPagesAdvice(message)?.what].filter(Boolean) as string[];
-  const pages = notes.flatMap((note) => (note.split(/,? so anything printed/)[0].match(/\d+/g) ?? []).map(Number));
+  const pages = notes.flatMap((note) => (note.match(/^(?:Page \d+|Pages \d+(?:, \d+)* and \d+)/)?.[0].match(/\d+/g) ?? []).map(Number));
   return [...new Set(pages)].sort((a, b) => a - b);
 }
 
@@ -74,6 +74,14 @@ export function unreadPageNumbers(message: string | null | undefined): number[] 
 export function pageList(pages: number[]): string {
   if (pages.length === 1) return "page " + pages[0];
   return "pages " + pages.slice(0, -1).join(", ") + " and " + pages[pages.length - 1];
+}
+
+/** Presentation only. Extra notes and errors still need attention even when the first sentence describes units. */
+export function unitOnly(d: { processing_status: string; processing_message: string | null; processing_error?: string | null }): boolean {
+  const message = (d.processing_message ?? "").trim();
+  const part = readInPartAdvice(message);
+  return d.processing_status === "ready" && !d.processing_error && !!part && !part.next && !part.again &&
+    message === `Read in part. ${part.what}`;
 }
 
 /** How a document's status label reads. A document with any page not read, or whose cover reading has not finished, is
@@ -84,9 +92,11 @@ export function documentReadLabel(doc: { processing_status: string; processing_m
   if (doc.processing_status === "failed") return { label: "Could not be read", fullyRead: false, tone: "failed" };
   if (doc.processing_status !== "ready") return { label: "Reading", fullyRead: false, tone: "reading" };
   const message = doc.processing_message;
-  if (unreadPageNumbers(message).length) return { label: "Some pages not read", fullyRead: false, tone: "partial" };
-  if (coverReadingPending(message)) return { label: "Not fully read", fullyRead: false, tone: "partial" };
-  if (readInPartAdvice(message)) return { label: "Some amounts not used", fullyRead: false, tone: "partial" };
+  if (unreadPageNumbers(message).length) return { label: "Pages to check", fullyRead: false, tone: "partial" };
+  const pending = coverReadingPending(message);
+  if (pending) return { label: pending.automaticWasScheduled ? "Cover to check" : "Details to check", fullyRead: false, tone: "partial" };
+  const part = readInPartAdvice(message);
+  if (part) return { label: unitOnly(doc) ? "Policy units" : "Details to check", fullyRead: false, tone: "partial" };
   return { label: "Ready", fullyRead: true, tone: "ready" };
 }
 
@@ -94,28 +104,40 @@ export function documentReadLabel(doc: { processing_status: string; processing_m
  * unread pages (or says how many documents when there are several), so "ready" is never said of a document with a page
  * missing. `name` gives a document's household name. A problem is said straight away: an opening "Finished." read as
  * success (Test engineer walk-through, 14 Dec). */
-export function readingFinishedSummary<T extends { processing_status: string; processing_message: string | null; processing_error?: string | null }>(docs: T[], name: (doc: T) => string, setAside = 0, coming: readonly { name: string; from: string | null }[] = []): { text: string; problem: boolean } {
+export function readingFinishedSummary<T extends { processing_status: string; processing_message: string | null; processing_error?: string | null; needs_review?: boolean; review_reason?: string | null }>(docs: T[], name: (doc: T) => string, setAside = 0, coming: readonly { name: string; from: string | null }[] = []): { text: string; problem: boolean } {
   const locked = docs.filter(waitsForPassword).length;
   const failed = docs.filter((d) => d.processing_status === "failed").length - locked;
-  const partly = docs.filter((d) => d.processing_status === "ready" && !documentReadLabel(d).fullyRead);
+  const notFullyRead = docs.filter((d) => d.processing_status === "ready" && !documentReadLabel(d).fullyRead);
+  // The unit note and the review may refer to different items, even with equal counts.
+  const reviewedUnits = notFullyRead.filter((d) => unitOnly(d) && (d.needs_review || d.review_reason));
+  const units = notFullyRead.filter((d) => unitOnly(d) && !d.needs_review && !d.review_reason);
+  const partly = notFullyRead.filter((d) => !unitOnly(d));
+  const unitsText = units.length === 1
+    ? `${name(units[0])} was read. Some values are expressed in policy units rather than currency.`
+    : units.length > 1 ? `${units.length} documents were read. Some values are expressed in policy units rather than currency.` : "";
   const parts: string[] = [];
   if (failed) parts.push(`${failed === 1 ? "One document" : `${failed} documents`} could not be read.`);
   if (locked) parts.push(`${locked === 1 ? "One PDF needs its password" : `${locked} PDFs need their passwords`} before DearPolicy can read ${locked === 1 ? "it" : "them"}.`);
+  if (reviewedUnits.length) parts.push(reviewedUnits.length === 1
+    ? `${name(reviewedUnits[0])} uses policy units. Some details still need confirmation.`
+    : `${reviewedUnits.length} documents use policy units and have details that still need confirmation.`);
   if (partly.length === 1) {
     const pages = unreadPageNumbers(partly[0].processing_message);
+    const pending = coverReadingPending(partly[0].processing_message);
     parts.push(pages.length
-      ? `We couldn't read ${pageList(pages)} of ${name(partly[0])} yet. Answers won't use ${pages.length === 1 ? "that page" : "those pages"} until ${pages.length === 1 ? "it's" : "they're"} read.`
-      : readInPartAdvice(partly[0].processing_message) ? `${name(partly[0])} was read, but some amounts on it aren't used yet.`
-      : `${name(partly[0])} wasn't fully read yet.`);
-  } else if (partly.length > 1) parts.push(`${partly.length} documents weren't fully read yet.`);
+      ? `${name(partly[0])}: ${pageList(pages)} ${pages.length === 1 ? "needs" : "need"} another reading before ${pages.length === 1 ? "it" : "they"} can support answers.`
+      : pending?.automaticWasScheduled ? `An automatic cover check was scheduled for ${name(partly[0])}.`
+      : `${name(partly[0])} has details to check before they can be confirmed.`);
+  } else if (partly.length > 1) parts.push(`${partly.length} documents have details to check.`);
   // An upload set aside once read (the same policy as a document already on file: lib/rag/ingest.ts) is said, so the
   // household knows it worked and doesn't upload it again (TE2 round 93 #2).
   const aside = setAside > 0 ? `${setAside === 1 ? "One upload matched a document" : `${setAside} uploads matched documents`} already on file for the same policy, so answers use ${setAside === 1 ? "that one" : "those"}.` : "";
   // One set aside until its own start (lib/policies/coming-schedules.ts) is no copy: the day it takes over is said.
   const later = coming.map((c) => `${c.name} starts on ${isoDateWords(c.from) ?? "a later date"}. Until then, DearPolicy uses the schedule in force now.`).join(" ");
-  if (later) { const rest = parts.length || aside ? readingFinishedSummary(docs, name, setAside) : null; return rest ? { ...rest, text: `${later} ${rest.text}` } : { text: later, problem: false }; }
+  if (later) { const rest = parts.length || unitsText || aside ? readingFinishedSummary(docs, name, setAside) : null; return rest ? { ...rest, text: `${later} ${rest.text}` } : { text: later, problem: false }; }
+  if (!parts.length && unitsText) return { text: [aside, unitsText].filter(Boolean).join(" "), problem: false };
   if (!parts.length) return { text: aside ? `${aside} Home has been updated.` : "Your documents are ready. Home has been updated.", problem: false };
-  return { text: `${aside ? `${aside} ` : ""}${parts.join(" ")}${READING_FINISHED_TAIL}`, problem: true };
+  return { text: `${[aside, ...parts, unitsText].filter(Boolean).join(" ")}${READING_FINISHED_TAIL}`, problem: true };
 }
 const READING_FINISHED_TAIL = " See below for what to do.";
 /** The messages for an upload whose last step was not confirmed: it may be on file, so "Not uploaded." never goes in
