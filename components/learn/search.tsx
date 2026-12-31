@@ -14,14 +14,16 @@ function words(text: string): string[] {
   return text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 }
 
-/** True when a and b differ by at most one inserted, deleted or changed letter. */
+/** True when a and b differ by at most one insertion, deletion, substitution or adjacent-letter swap. */
 function oneSlip(a: string, b: string): boolean {
   if (Math.abs(a.length - b.length) > 1) return false;
   let i = 0, j = 0, slips = 0;
   while (i < a.length && j < b.length) {
     if (a[i] === b[j]) { i++; j++; continue; }
     if (++slips > 1) return false;
-    if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; }
+    if (a.length > b.length) i++; else if (b.length > a.length) j++;
+    else if (i + 1 < a.length && j + 1 < b.length && a[i] === b[j + 1] && a[i + 1] === b[j]) { i += 2; j += 2; }
+    else { i++; j++; }
   }
   return slips + (a.length - i) + (b.length - j) <= 1;
 }

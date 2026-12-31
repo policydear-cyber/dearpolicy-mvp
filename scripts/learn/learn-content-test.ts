@@ -471,6 +471,19 @@ async function main() {
     assert.equal(first("careshield"), "/learn/sg-careshield-life");
     assert.equal(first("What is MediShield Life"), "/learn/sg-medishield-life");
     assert.equal(first("medisheld"), "/learn/sg-medishield-life", "a typing slip still finds it");
+    // An adjacent transposition is one common keyboard slip, not two substitutions.
+    for (const [query, href] of [
+      ["medishiedl", "/learn/sg-medishield-life"],
+      ["careshiled", "/learn/sg-careshield-life"],
+      ["deductbile", "/learn/terms#deductible"],
+      ["deductilbe", "/learn/terms#deductible"],
+      ["hosptial", "/learn/claims-hospital-stay"],
+      ["hosptial bill", "/learn/claims-hospital-stay"],
+      ["premuim", "/learn/terms#premium"],
+      ["accidnet", "/learn/claims-accident"],
+    ]) assert.ok(searchLearn(index, query).some((r) => r.href === href), query);
+    assert.deepEqual(searchLearn(index, "medishiedl xylophone"), [], "all search words must still match");
+    assert.deepEqual(searchLearn(index, "carehsilde"), [], "two adjacent swaps are not one typing slip");
     assert.equal(first("dependant protection scheme"), "/learn/sg-dependants-protection-scheme");
     assert.equal(first("DPS"), "/learn/sg-dependants-protection-scheme");
     assert.ok(searchLearn(index, "rider").some((r) => r.href === "/learn/sg-integrated-shield-plans"));
