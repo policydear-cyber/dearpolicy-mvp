@@ -73,6 +73,13 @@ export function searchLearn(entries: LearnSearchEntry[], query: string, max = 8)
   return ranked.length || max < 1 ? ranked : glossaryQuestion(entries, query);
 }
 
+function resultSummary(typed: boolean, count: number): string {
+  if (!typed) return "";
+  if (count === 0) return "No guides or terms found.";
+  if (count === 8) return "Showing 8 matches. Refine your search if needed.";
+  return count === 1 ? "Showing 1 match." : `Showing ${count} matches.`;
+}
+
 export function LearnSearch({ entries }: { entries: LearnSearchEntry[] }) {
   const [query, setQuery] = useState("");
   const id = useId();
@@ -83,7 +90,8 @@ export function LearnSearch({ entries }: { entries: LearnSearchEntry[] }) {
     <div className="learn-search" role="search">
       <label htmlFor={id}>Search the library</label>
       <input ref={input} id={id} type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="For example: deductible, rider" autoComplete="off" data-testid="learn-search" />
-      <div aria-live="polite">
+      <div role="status" className={typed && results.length ? "note" : "sr-only"}>{resultSummary(typed, results.length)}</div>
+      <div>
         {typed ? (results.length ? (
           <ul className="learn-results" data-testid="learn-results">
             {results.map((r) => (
