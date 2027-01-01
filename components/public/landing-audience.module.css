@@ -9,7 +9,7 @@
 .hero { display: grid; grid-template-columns: minmax(0, 47fr) minmax(0, 53fr); gap: clamp(1.5rem, 4.5vw, 3.5rem); align-items: center; }
 .label { margin: 0 0 .75rem; color: var(--landing-clay); text-transform: uppercase; letter-spacing: .09em; font-size: .8rem; font-weight: 750; }
 .professional .hero h1 { font-size: clamp(2.7rem, 5vw, 4.9rem); line-height: 1.02; letter-spacing: -.045em; max-width: 15ch; margin: 0 0 1.3rem; }
-.hero h1 span { color: var(--landing-clay); display: block; }
+.hero h1 span span { color: var(--landing-clay); display: block; }
 .lead { color: var(--landing-muted); max-width: 42ch; font-size: clamp(1rem, 1.6vw, 1.25rem); }
 .note { color: var(--landing-muted); font-size: .85rem; }
 .actions { display: flex; flex-wrap: wrap; gap: .75rem; margin: 1.5rem 0 .75rem; }
@@ -60,4 +60,75 @@
   .calculator { grid-template-columns: minmax(0, 1fr); }
   .calculator input { width: 100%; max-width: 100%; }
   .total { grid-column: auto; display: grid; grid-template-columns: minmax(0, 1fr); }
+}
+
+.professional .mobile { display: none; }
+
+@media (max-width: 640px) {
+  /* Keep the viewport as the only scroll container. Nothing covers a focused field. */
+  html:has(body .professional) { scroll-padding-top: 0; }
+  :global(.public-header):has(~ main .professional) { position: static; flex-wrap: wrap; }
+  :global(.public-header):has(~ main .professional) nav { flex-wrap: wrap; }
+  .switchWrap:has(+ .professional) .switch { border-radius: 28px; }
+  .professional.professional {
+    padding: 0;
+    gap: 0;
+    overflow-wrap: anywhere;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .professional .mobile { display: inline; }
+  .plan > .mobile:first-child { color: var(--landing-clay); font-weight: 700; margin-bottom: 1rem; }
+  .professional .wide, .professional .label, .hero .status, .hero .lead,
+  .hero .note, .hero .secondary, .photo figcaption, .outcomeGrid,
+  .pricing > p, .plan > p:first-of-type, .featured ul { display: none; }
+
+  .hero, .outcomes, .plan {
+    min-height: 100svh;
+    min-height: 100dvh;
+    padding: 2rem 6vw;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: stretch;
+  }
+  .hero {
+    min-height: calc(100svh - 129px);
+    min-height: calc(100dvh - 129px);
+    padding: 1rem 5vw;
+    gap: clamp(1rem, 3svh, 2rem);
+    text-align: center;
+  }
+  .photo { order: -1; aspect-ratio: 1.5; max-height: 34svh; width: 100%; }
+  .professional .hero h1 {
+    color: var(--landing-ink);
+    font-size: clamp(2rem, 9.7vw, 3rem);
+    line-height: 1.09;
+    margin: 0 auto;
+    max-width: none;
+  }
+  .actions { margin: clamp(1rem, 3svh, 2rem) 0 .65rem; justify-content: center; }
+  .hero p.mobile { font-size: .88rem; color: var(--landing-muted); }
+  .outcomes, .pricing { scroll-margin: 0; }
+  .outcomes p.mobile:first-child { color: var(--landing-gold); margin: 0 0 1rem; font-weight: 700; }
+  .professional .outcomes h2 { font-size: clamp(2.25rem, 11vw, 4rem); line-height: 1.1; }
+  .outcomes h2 + p { margin: .5rem 0 0; font-size: 1.15rem; color: var(--landing-forest-muted); }
+
+  .pricing > h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .planGrid { margin: 0; gap: 0; }
+  .plan { border: 0; border-radius: 0; }
+  .professional .plan h3 { font-size: 2rem; margin: 0; }
+  .plan .price { font-size: 2.7rem; margin: 1.25rem 0; }
+  .plan li { margin-block: .6rem; }
+  .plan a.mobile { display: flex; align-items: center; min-height: 48px; margin-top: 1rem; color: var(--landing-clay); font-weight: 700; }
+  .plan a.mobile:focus-visible { outline: 3px solid var(--landing-clay); outline-offset: 3px; }
+  .plan .agencyRate { line-height: 1.45; margin: 1rem 0 1.5rem; }
+  .calculator { gap: 1rem; }
+  .total { padding-top: 1rem; border-top: 1px solid var(--landing-line); }
+  .total output { font-size: 2rem; }
+  .calculator:has(input[aria-invalid="true"]) output { font-size: 1rem; }
+}
+
+@media (max-width: 640px) and (prefers-reduced-motion: no-preference) {
+  html:has(.professional):not(:has(:focus-visible, input:focus)) { scroll-snap-type: y proximity; }
+  :global(.public-header):has(~ main .professional), .outcomes, .plan { scroll-snap-align: start; }
 }
