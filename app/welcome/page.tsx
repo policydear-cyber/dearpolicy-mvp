@@ -5,6 +5,7 @@ import { SHARE_IMAGE, SITE_DESCRIPTION } from "@/lib/public-site/site";
 import { PricingSection } from "@/components/public/pricing-section";
 import { LandingDemo } from "@/components/public/landing-demo";
 import { LandingReveal } from "@/components/public/landing-reveal";
+import { LandingAudience } from "@/components/public/landing-audience";
 import { LandingProductPreview, LandingOutcomes } from "@/components/public/landing-outcomes";
 
 /**
@@ -26,6 +27,7 @@ export const metadata: Metadata = {
 
 export default function WelcomePage() {
   return (
+    <LandingAudience>
     <div className="landing" data-testid="landing">
       <LandingReveal />
       <section className="landing-hero" data-hero-variant="care" aria-labelledby="landing-title">
@@ -95,5 +97,6 @@ export default function WelcomePage() {
       </section>
 
     </div>
+    </LandingAudience>
   );
 }
