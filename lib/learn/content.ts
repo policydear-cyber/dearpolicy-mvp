@@ -161,7 +161,7 @@ export const TERMS: LearnTerm[] = [
     definition: "A health condition that existed, or had symptoms, before the cover started. Many policies exclude or limit these, and the definition varies, so check your wording and what was declared on the application.",
     match: ["pre-existing condition", "pre-existing conditions", "preexisting condition"] },
   { id: "exclusion", term: "Exclusion",
-    definition: "Something a policy says it does not cover. Exclusions are listed in the policy wording. If something is not mentioned in your documents, that alone does not mean it is excluded.",
+    definition: "Something a policy says it does not cover. Check both the general policy wording and any personal exclusions in your own schedule, certificate or later endorsement. If something is not mentioned in your documents, that alone does not mean it is excluded.",
     match: ["exclusion", "exclusions"] },
   { id: "policy-wording", term: "Policy wording", alsoCalled: ["policy contract", "terms and conditions", "policy document"],
     definition: "The full contract: definitions, what is covered, conditions, exclusions and how to claim. It is often the same for everyone with that product, so it explains cover but does not on its own prove that you have it.",
@@ -297,7 +297,7 @@ export const GENERAL_GUIDES: LearnGuide[] = [
           "Rider or supplementary benefit: extra cover added to the main policy, usually with its own amount and conditions.",
           "Endorsement: a later change to the policy. It can change what the schedule said.",
           "Benefit illustration or product summary: what the policy might do, usually before you bought it. Projected figures are not guaranteed unless it says so.",
-          "Renewal notice or premium notice: what is due to keep the policy going.",
+          "Renewal notice or premium notice: what is due. It does not prove that the premium was paid or that the policy is still in force. Check the current policy status with your insurer before relying on it.",
         ] },
       ] },
       { heading: "Reading them together", blocks: [
