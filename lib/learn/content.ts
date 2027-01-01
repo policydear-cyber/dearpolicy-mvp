@@ -472,13 +472,13 @@ export const GENERAL_GUIDES: LearnGuide[] = [
         ] },
         { kind: "list", items: [
           "What the insurer asks for depends on the policy and the event. Your policy wording and the insurer's claim form are the best guide.",
-          "One event can be claimable under more than one policy, for example an accident policy and a hospital policy. Policies set their own rules on claiming from more than one.",
+          "More than one policy may cover the same event. Together, medical expense policies generally reimburse no more than the actual eligible expenses. A fixed cash benefit may pay separately if its terms allow.",
           "If you disagree with a decision, ask the insurer for the reason in writing and how to appeal. Many places also have an independent complaints or dispute service.",
         ] },
         { kind: "cards", prompt: "Myth or fact? Tap each card.", cards: [
           { front: "\"If my documents don't mention it, I'm not covered.\"", back: "Not necessarily. Missing information is not an exclusion. A policy you have not uploaded, or a page not yet read, may cover it." },
           { front: "\"The amount in my policy is what I will receive.\"", back: "It is the amount the policy states. The insurer checks the claim against the terms and decides what it pays." },
-          { front: "\"I can only claim from one policy.\"", back: "Sometimes more than one policy can respond to the same event. Each policy sets its own rules on this." },
+          { front: "\"I can only claim from one policy.\"", back: "Not always. Total reimbursement across policies is generally limited to actual eligible medical expenses. A fixed cash benefit, such as a daily hospital payment, may be paid separately under its own terms." },
           { front: "\"There's no rush to tell the insurer.\"", back: "Many policies set a time limit for telling them and for sending documents. The claims section says what yours needs." },
         ] },
         { kind: "quiz", question: "Planned surgery is booked for next month under a hospital policy. What is worth checking first?",
