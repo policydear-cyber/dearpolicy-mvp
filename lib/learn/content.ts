@@ -161,7 +161,7 @@ export const TERMS: LearnTerm[] = [
     definition: "A health condition that existed, or had symptoms, before the cover started. Many policies exclude or limit these, and the definition varies, so check your wording and what was declared on the application.",
     match: ["pre-existing condition", "pre-existing conditions", "preexisting condition"] },
   { id: "exclusion", term: "Exclusion",
-    definition: "Something a policy says it does not cover. Exclusions are listed in the policy wording. If something is not mentioned in your documents, that alone does not mean it is excluded.",
+    definition: "Something a policy says it does not cover. Check both the general policy wording and any personal exclusions in your own schedule, certificate or later endorsement. If something is not mentioned in your documents, that alone does not mean it is excluded.",
     match: ["exclusion", "exclusions"] },
   { id: "policy-wording", term: "Policy wording", alsoCalled: ["policy contract", "terms and conditions", "policy document"],
     definition: "The full contract: definitions, what is covered, conditions, exclusions and how to claim. It is often the same for everyone with that product, so it explains cover but does not on its own prove that you have it.",
@@ -297,7 +297,7 @@ export const GENERAL_GUIDES: LearnGuide[] = [
           "Rider or supplementary benefit: extra cover added to the main policy, usually with its own amount and conditions.",
           "Endorsement: a later change to the policy. It can change what the schedule said.",
           "Benefit illustration or product summary: what the policy might do, usually before you bought it. Projected figures are not guaranteed unless it says so.",
-          "Renewal notice or premium notice: what is due to keep the policy going.",
+          "Renewal notice or premium notice: what is due. It does not prove that the premium was paid or that the policy is still in force. Check the current policy status with your insurer before relying on it.",
         ] },
       ] },
       { heading: "Reading them together", blocks: [
@@ -472,13 +472,13 @@ export const GENERAL_GUIDES: LearnGuide[] = [
         ] },
         { kind: "list", items: [
           "What the insurer asks for depends on the policy and the event. Your policy wording and the insurer's claim form are the best guide.",
-          "One event can be claimable under more than one policy, for example an accident policy and a hospital policy. Policies set their own rules on claiming from more than one.",
+          "More than one policy may cover the same event. Together, medical expense policies generally reimburse no more than the actual eligible expenses. A fixed cash benefit may pay separately if its terms allow.",
           "If you disagree with a decision, ask the insurer for the reason in writing and how to appeal. Many places also have an independent complaints or dispute service.",
         ] },
         { kind: "cards", prompt: "Myth or fact? Tap each card.", cards: [
           { front: "\"If my documents don't mention it, I'm not covered.\"", back: "Not necessarily. Missing information is not an exclusion. A policy you have not uploaded, or a page not yet read, may cover it." },
           { front: "\"The amount in my policy is what I will receive.\"", back: "It is the amount the policy states. The insurer checks the claim against the terms and decides what it pays." },
-          { front: "\"I can only claim from one policy.\"", back: "Sometimes more than one policy can respond to the same event. Each policy sets its own rules on this." },
+          { front: "\"I can only claim from one policy.\"", back: "Not always. Total reimbursement across policies is generally limited to actual eligible medical expenses. A fixed cash benefit, such as a daily hospital payment, may be paid separately under its own terms." },
           { front: "\"There's no rush to tell the insurer.\"", back: "Many policies set a time limit for telling them and for sending documents. The claims section says what yours needs." },
         ] },
         { kind: "quiz", question: "Planned surgery is booked for next month under a hospital policy. What is worth checking first?",

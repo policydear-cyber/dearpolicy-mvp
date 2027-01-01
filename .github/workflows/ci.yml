@@ -41,6 +41,9 @@ jobs:
       - name: Type check
         run: npm run typecheck
 
+      - name: Public Learn content and search regression
+        run: npm run learn:content-test
+
       - name: Brand colour tokens and contrast
         run: npm run brand:tokens-test
 

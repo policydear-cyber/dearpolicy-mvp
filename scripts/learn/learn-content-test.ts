@@ -465,12 +465,49 @@ async function main() {
     assert.match(html, /\d+ min read/);
   });
 
+  await t("search: recover only otherwise empty, unambiguous single-term questions", () => {
+    const index = learnSearchIndex();
+    const query = "How does my dedcutible work";
+    for (const [question, id] of [
+      [query, "deductible"],
+      ["  HOW does   a dedcutible work? ", "deductible"],
+      ["How does my reimbursement work?", "reimbursement"],
+      ["What does beneficiary mean?", "beneficiary"],
+      ["How does my benfeiciary work?", "beneficiary"],
+      ["How does a rider work?", "rider"],
+    ]) assert.deepEqual(searchLearn(index, question).map((e) => e.href), [`/learn/terms#${id}`], question);
+    for (const question of [
+      "How does my dedcutible work abroad?", "How does my dedcutible and premium work?",
+      "How does my impatient work?", "How does my river work?", "How does my xylophone work?",
+      "How does my deductable work?", "What does my dedcutibel mean?", "What does my work mean?",
+    ]) assert.deepEqual(searchLearn(index, question), [], question);
+    assert.deepEqual(searchLearn(index, query, 0), []);
+    const term = index.find((e) => e.href === "/learn/terms#deductible")!;
+    assert.deepEqual(searchLearn([term, { ...term, href: "/learn/terms#other" }], query), []);
+    assert.deepEqual(searchLearn([{ ...term, href: "/learn/other" }], query), []);
+    const guide = { ...term, title: "Guide", href: "/learn/guide", text: "Deductible at work" };
+    assert.deepEqual(searchLearn([term, guide], query), [guide]);
+  });
+
   await t("search: finds articles and terms by name, short name and a one-letter slip; nothing for unrelated words", () => {
     const index = learnSearchIndex();
     const first = (q: string) => searchLearn(index, q)[0]?.href;
     assert.equal(first("careshield"), "/learn/sg-careshield-life");
     assert.equal(first("What is MediShield Life"), "/learn/sg-medishield-life");
     assert.equal(first("medisheld"), "/learn/sg-medishield-life", "a typing slip still finds it");
+    // An adjacent transposition is one common keyboard slip, not two substitutions.
+    for (const [query, href] of [
+      ["medishiedl", "/learn/sg-medishield-life"],
+      ["careshiled", "/learn/sg-careshield-life"],
+      ["deductbile", "/learn/terms#deductible"],
+      ["deductilbe", "/learn/terms#deductible"],
+      ["hosptial", "/learn/claims-hospital-stay"],
+      ["hosptial bill", "/learn/claims-hospital-stay"],
+      ["premuim", "/learn/terms#premium"],
+      ["accidnet", "/learn/claims-accident"],
+    ]) assert.ok(searchLearn(index, query).some((r) => r.href === href), query);
+    assert.deepEqual(searchLearn(index, "medishiedl xylophone"), [], "all search words must still match");
+    assert.deepEqual(searchLearn(index, "carehsilde"), [], "two adjacent swaps are not one typing slip");
     assert.equal(first("dependant protection scheme"), "/learn/sg-dependants-protection-scheme");
     assert.equal(first("DPS"), "/learn/sg-dependants-protection-scheme");
     assert.ok(searchLearn(index, "rider").some((r) => r.href === "/learn/sg-integrated-shield-plans"));

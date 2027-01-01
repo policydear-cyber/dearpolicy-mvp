@@ -50,6 +50,10 @@
 .learn-results li + li { border-top: 1px solid var(--line); }
 .learn-results a { display: grid; gap: 2px; min-height: 44px; padding: var(--sp-2) var(--sp-3); color: var(--ink); }
 .learn-results a:hover, .learn-results a:focus-visible { background: var(--surface-2); outline: none; }
+.learn-results a:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: -4px; box-shadow: none; border-radius: var(--r-md); }
+.learn-empty { display: grid; justify-items: start; gap: var(--sp-3); padding-block: var(--sp-2); }
+.learn-empty p { margin: 0; }
+.learn-empty .text-link { display: inline-flex; align-items: center; min-height: 44px; }
 .learn-results span { color: var(--muted); font-size: var(--fs-xs); }
 
 .learn-shelf-nav { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: 0 0 var(--sp-2); }
