@@ -115,11 +115,18 @@ const SCENARIO_CONDITION=/\b(?:if|when|after|suppose|supposing|in case|were to|s
 const EVENT_WORD=/\b(?:broke|broken|breaks?|fractur\w*|injur\w*|hurt|dies?|died|death|dead|passed away|hospitali[sz]\w*|admitted|warded|diagnos\w*|crash\w*|collision|stolen|theft|delayed|cancell?ed|sick|falls?|fell)\b|\bin an accident\b|\baccidentally\b/;
 export function describesAScenario(text:string){
   const lower=(text??"").toLowerCase();
+  // In a standalone question about existing cover, death names the benefit.
+  if(/^what(?: is|['’]s) (?:my|our|his|her|their) (?:group |accidental )?death cover(?:age)?[?.!]*$/.test(lower.trim())||
+     /^how much (?:group |accidental )?death cover(?:age)? (?:do (?:i|we|they)|does (?:he|she)) have[?.!]*$/.test(lower.trim()))return false;
   // Round 9: "if she fracture her skull how much the PA give": a condition and a question about what it pays.
   // ("check if he got critical illness cover" uses "if" for "whether": it imagines nothing.)
   const whether=/\b(?:check|see|know|wondering|ask(?:ing|ed)?|confirm|find out|tell me) (?:if|whether)\b/.test(lower);
   const cue=COVERAGE_ONLY_CUE.test(lower)&&!(whether&&!/\b(?:what if|claim\w*|payout|pay out|pays?)\b/.test(lower))||!whether&&/\b(?:if|in case|suppose)\b[^?]{0,80}\b(?:how much|give|gives|get|gets|pays?|claim)\b|\b(?:how much|give|gives|get|gets|pays?)\b[^?]{0,80}\b(?:if|in case)\b/.test(lower);
-  const conditional=SCENARIO_CONDITION.test(lower.replace(/\b(?:check|see|know|wondering|ask(?:ing|ed)?|confirm|find out|tell me) (?:if|whether)\b/g,""));
+  // In a limit question, "when we travel" supplies context. Keep all event and claim cues.
+  const conditionText=/^\s*how much (?:overseas medical|travel medical|travel) cover(?:age)? (?:do|does) /.test(lower)
+    && questionTraits(lower).every(t=>t==="travel_disruption")
+    ? lower.replace(/\bhave when (?:(?:i|we|you|they) travel|(?:he|she) travels)[?.!]*\s*$/, "have") : lower;
+  const conditional=SCENARIO_CONDITION.test(conditionText.replace(/\b(?:check|see|know|wondering|ask(?:ing|ed)?|confirm|find out|tell me) (?:if|whether)\b/g,""));
   if(!cue&&!(/\bcover\w*\b/.test(lower)&&(conditional||EVENT_WORD.test(lower)&&!whether)))return false;
   return questionTraits(lower).length>0;
 }
